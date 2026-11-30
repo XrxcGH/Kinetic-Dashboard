@@ -1,0 +1,213 @@
+// Session recorder: captures every message the robot sends as JSONL lines {"lt": localMs, "m": msg}.
+// It lives at module level, so recording continues while the user switches pages.
+// Desktop app: lines are appended every 500 ms through native.recorder.*; in a plain browser (or if the main
+// process cannot record) they are kept in memory, downloaded on stop, and listed for this session.
+//   const recording = useRecorder((s) => s.recording);  startRecording();  stopRecording();  (also on the store)
+import { create } from 'zustand';
+import type { ServerMsg } from '@shared/protocol';
+import { isReplaying, onRobotMessage, robotNowMs, useRobot } from '../robot/store';
+import { isElectron, native } from '../lib/ipc';
+import { notify, notifyError } from './toast';
+import { browserDownload, fileStamp } from './files';
+import { formatBytes } from './format';
+
+/** A recording kept in memory (browser, or when the desktop app could not write the file). */
+export interface MemoryRecording {
+  name: string;
+  text: string;
+  size: number;
+  modified: number;
+  messages: number;
+}
+
+export interface RecorderState {
+  recording: boolean;
+  /** Date.now() when the recording started. */
+  startedAt: number | null;
+  /** Messages and bytes captured so far (updated every 500 ms). */
+  messages: number;
+  bytes: number;
+  /** File being written (desktop app), null in memory mode. */
+  file: string | null;
+  name: string | null;
+  mode: 'native' | 'memory' | null;
+  /** Recordings kept in memory during this session (newest first). */
+  memory: MemoryRecording[];
+  /** Increments every time a recording is finished, so lists know to refresh. */
+  savedCount: number;
+  /** Same as the module functions startRecording / stopRecording / toggleRecording. */
+  startRecording(name?: string): Promise<void>;
+  stopRecording(): Promise<void>;
+  toggleRecording(): Promise<void>;
+}
+
+export const useRecorder = create<RecorderState>(() => ({
+  recording: false,
+  startedAt: null,
+  messages: 0,
+  bytes: 0,
+  file: null,
+  name: null,
+  mode: null,
+  memory: [],
+  savedCount: 0,
+  startRecording: (name?: string) => startRecording(name),
+  stopRecording: () => stopRecording(),
+  toggleRecording: () => toggleRecording(),
+}));
+
+let unsubscribe: (() => void) | null = null;
+let flushTimer: number | null = null;
+let buffer: string[] = [];
+let memLines: string[] = [];
+let msgCount = 0;
+let byteCount = 0;
+let chain: Promise<void> = Promise.resolve();
+let starting = false;
+
+function line(lt: number, m: ServerMsg): string {
+  return JSON.stringify({ lt, m });
+}
+
+/** Messages that recreate the current robot state, so a recording can be replayed on its own. */
+function snapshotMessages(): ServerMsg[] {
+  const s = useRobot.getState();
+  const now = robotNowMs();
+  const out: ServerMsg[] = [];
+  if (s.hello) out.push({ ...s.hello, ts: now });
+  out.push({ t: 'topics', topics: Object.values(s.topics) });
+  if (s.opModes.length) out.push({ t: 'opmodes', list: s.opModes });
+  if (s.opModeState) out.push(s.opModeState);
+  if (s.tunables.length) out.push({ t: 'tunables', groups: s.tunables });
+  if (s.devices) out.push(s.devices);
+  if (s.gamepadStatus) out.push(s.gamepadStatus);
+  if (s.telemetry) out.push(s.telemetry);
+  if (Object.keys(s.values).length) out.push({ t: 'values', ts: now, v: s.values });
+  return out;
+}
+
+function switchToMemory(failedLines: string[], err: unknown) {
+  const st = useRecorder.getState();
+  if (st.mode === 'memory') return;
+  memLines = failedLines.slice();
+  useRecorder.setState({ mode: 'memory', file: null });
+  notify(`The desktop app could not write the recording (${err instanceof Error ? err.message : String(err)}). Recording in memory instead; it downloads when you stop.`, 'warn');
+}
+
+function flush() {
+  const st = useRecorder.getState();
+  if (buffer.length) {
+    const lines = buffer;
+    buffer = [];
+    if (st.mode === 'native') {
+      chain = chain.then(
+        () => native.recorder.append(lines).catch((e) => switchToMemory(lines, e)),
+        () => undefined,
+      );
+    } else {
+      for (const l of lines) memLines.push(l);
+    }
+  }
+  if (st.messages !== msgCount || st.bytes !== byteCount) useRecorder.setState({ messages: msgCount, bytes: byteCount });
+}
+
+export async function startRecording(name?: string): Promise<void> {
+  const st = useRecorder.getState();
+  if (st.recording || starting) return;
+  if (isReplaying()) {
+    notify('You cannot record while replaying a recording. Exit replay first.', 'warn');
+    return;
+  }
+  starting = true;
+  const recName = (name || `recording-${fileStamp()}`).replace(/[\\/:*?"<>|]/g, '_');
+  let mode: 'native' | 'memory' = 'memory';
+  let file: string | null = null;
+  if (isElectron) {
+    try {
+      const r = await native.recorder.start(recName);
+      file = r?.file ?? null;
+      mode = 'native';
+    } catch (e) {
+      notify(`The desktop app could not start a recording file (${e instanceof Error ? e.message : String(e)}). Recording in memory instead.`, 'warn');
+    }
+  }
+  buffer = [];
+  memLines = [];
+  msgCount = 0;
+  byteCount = 0;
+  chain = Promise.resolve();
+  const t0 = performance.now();
+  for (const m of snapshotMessages()) {
+    const l = line(t0, m);
+    buffer.push(l);
+    msgCount++;
+    byteCount += l.length + 1;
+  }
+  unsubscribe = onRobotMessage((msg, lt) => {
+    const l = line(lt, msg);
+    buffer.push(l);
+    msgCount++;
+    byteCount += l.length + 1;
+  });
+  flushTimer = window.setInterval(flush, 500);
+  useRecorder.setState({ recording: true, startedAt: Date.now(), messages: msgCount, bytes: byteCount, file, name: recName, mode });
+  starting = false;
+  flush();
+}
+
+export async function stopRecording(): Promise<void> {
+  const st = useRecorder.getState();
+  if (!st.recording) return;
+  if (unsubscribe) {
+    unsubscribe();
+    unsubscribe = null;
+  }
+  if (flushTimer != null) {
+    clearInterval(flushTimer);
+    flushTimer = null;
+  }
+  flush();
+  await chain.catch(() => undefined);
+  const name = st.name ?? `recording-${fileStamp()}`;
+  const mode = useRecorder.getState().mode;
+  if (mode === 'native') {
+    try {
+      const r = await native.recorder.stop();
+      const file = r?.file ?? st.file;
+      notify(`Saved ${formatBytes(r?.bytes ?? byteCount)} (${msgCount.toLocaleString()} messages).`, 'ok', {
+        title: 'Recording saved',
+        action: file ? { label: 'Show in folder', onClick: () => void native.shell.showItemInFolder(file) } : undefined,
+      });
+    } catch (e) {
+      notifyError('Could not finish the recording file', e);
+    }
+  } else {
+    const text = memLines.join('\n') + (memLines.length ? '\n' : '');
+    const rec: MemoryRecording = { name, text, size: text.length, modified: Date.now(), messages: memLines.length };
+    useRecorder.setState((s) => ({ memory: [rec, ...s.memory].slice(0, 20) }));
+    try {
+      browserDownload(`${name}.jsonl`, text, 'application/x-ndjson');
+    } catch {
+      /* the in-memory copy is still listed */
+    }
+    notify(`${msgCount.toLocaleString()} messages (${formatBytes(text.length)}). It was downloaded and is listed under Recordings for this session.`, 'ok', {
+      title: 'Recording finished',
+    });
+    memLines = [];
+  }
+  buffer = [];
+  useRecorder.setState((s) => ({
+    recording: false,
+    startedAt: null,
+    file: null,
+    name: null,
+    mode: null,
+    messages: msgCount,
+    bytes: byteCount,
+    savedCount: s.savedCount + 1,
+  }));
+}
+
+export function toggleRecording(): Promise<void> {
+  return useRecorder.getState().recording ? stopRecording() : startRecording();
+}

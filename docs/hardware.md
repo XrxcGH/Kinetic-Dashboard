@@ -1,0 +1,29 @@
+# Hardware
+
+The **Hardware** page shows the devices of the robot's active configuration and lets you test each one.
+
+## Configured devices
+
+Every motor, servo, sensor, camera, and hub in the active configuration, grouped by type, with its name, class, and port. The configuration name is shown at the top.
+
+## Name check
+
+A name that is off by one letter or one capital is the most common reason a robot does not start. Kinetic compares the names your code expects with the configuration:
+
+- The expected names come from your constants' `Hardware` group when it has one (for example `BioBuzzConstants.Hardware`), or from a list you type.
+- Each name shows **✓ present** (green) or **✕ missing** (red). A missing name shows the closest configured name, so `frontleft` vs. `frontLeft` is obvious.
+
+## Live readings
+
+Turn on the **hardware monitor** to read every motor's power, encoder position, velocity, and (at 5 Hz or slower) current, and every servo's position. It is off by default because each reading costs a little time on the robot's bus; turn it off when you test loop timing. Readings also appear as `HW/<device>/…` topics for graphs.
+
+## Device tester
+
+> **Put the robot on blocks.** Wheels and mechanisms move.
+
+1. Click **Start the device tester**. Kinetic runs the OpMode **Kinetic Device Tester** (INIT and START).
+2. Motors: hold the power slider (hold-to-run: the motor stops when you let go or if the laptop loses the connection for 1 s).
+3. Servos: set a position. Continuous-rotation servos: hold a power.
+4. **STOP ALL** (red) stops every device at once. Stopping the OpMode does too.
+
+Use it to check wiring, directions, and encoders one device at a time, before any OpMode drives the robot.

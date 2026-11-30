@@ -1,0 +1,59 @@
+/* Settings page. */
+.settings {
+  max-width: 1400px;
+}
+.settings-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -6px 0 14px;
+}
+.settings-jump a {
+  text-decoration: none;
+  font-family: var(--font-ui);
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+.settings-jump a:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.settings-section {
+  scroll-margin-top: 12px;
+  min-width: 0;
+}
+.settings-sub {
+  margin: -4px 0 12px;
+  font-style: italic;
+}
+.settings-actions {
+  margin-top: 12px;
+}
+.settings-row {
+  margin: 12px 0;
+}
+.settings-path {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  padding: 7px 10px;
+}
+.settings .form-grid {
+  grid-template-columns: minmax(120px, max-content) minmax(0, 1fr);
+}
+.settings .table td .truncate {
+  display: inline-block;
+  max-width: 220px;
+  vertical-align: bottom;
+}
+@media (max-width: 620px) {
+  .settings .form-grid {
+    grid-template-columns: 1fr;
+  }
+}

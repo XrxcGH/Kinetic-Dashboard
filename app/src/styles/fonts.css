@@ -1,0 +1,35 @@
+/* Brand fonts, bundled with the app so Kinetic looks the same on the robot's Wi-Fi (no internet).
+   Archivo (display), Inter (body), and Spline Sans Mono (labels, data, buttons).  Variable fonts: one file per family
+   covers every weight.  SIL Open Font License 1.1: see ../assets/fonts/OFL.txt. */
+
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 600 900;
+  font-display: swap;
+  src: url('../assets/fonts/archivo-800-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('../assets/fonts/inter-400-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: italic;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('../assets/fonts/inter-400-italic-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Spline Sans Mono';
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('../assets/fonts/spline-sans-mono-400-latin.woff2') format('woff2');
+}

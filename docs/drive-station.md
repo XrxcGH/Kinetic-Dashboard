@@ -1,0 +1,28 @@
+# Drive Station
+
+The **Drive Station** page runs OpModes from the laptop, with large controls and large telemetry. The real Driver Station must stay connected: it is the emergency stop, and it can always stop an OpMode that Kinetic started.
+
+## Run an OpMode
+
+1. Pick the OpMode in the list. It is grouped by TeleOp and Autonomous and by the OpMode's group; type to search. Recently used OpModes are at the top.
+2. **INIT** (purple). The robot runs the OpMode's INIT code; its telemetry appears.
+3. **START** (green). For Autonomous OpModes a 30-second countdown runs; TeleOp shows the time since START.
+4. **STOP** (red). Always available. **Escape** also stops the OpMode while this page is open, and the red STOP button in the top bar works on every page.
+
+The state (INIT or RUNNING) and the time since it began are shown next to the buttons.
+
+## Laptop gamepad
+
+Drive or press buttons without the Xbox controller in your hands, or with a second controller plugged into the laptop.
+
+| Source | How |
+|---|---|
+| **On-screen controller** | Click and hold the buttons, D-pad, and triggers; drag the sticks. |
+| **Keyboard** | The page shows the key map (for example WASD for the left stick and the arrow keys for the right stick). |
+| **A controller plugged into the laptop** | Pick it in the list (Xbox and most USB or Bluetooth controllers work). |
+
+Choose the target, **gamepad 1** or **gamepad 2**, and turn on **Enable**. The robot uses the laptop gamepad while Kinetic keeps sending it; it lets go 0.5 s after Kinetic stops (when you disable it, leave the page, or the laptop loses the connection).
+
+> A real Driver Station gamepad that moves overrides the laptop gamepad. Buttons use Xbox names: A, B, X, Y, LB, RB, LT, RT, View (back), Menu (start), and the D-pad.
+
+Use it for menus at INIT (for example D-pad left for RED in the Auto Route Picker) and for slow, careful tests. Keep a person at the Driver Station.

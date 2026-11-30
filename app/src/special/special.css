@@ -1,0 +1,442 @@
+/* Local styles for the specialized widgets and pages (field, shooter, hardware...).  Prefix: sp-.
+   Colors come from the theme variables only; motion uses the shared tokens with fallbacks. */
+
+.sp-fill {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+.sp-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+.sp-grow {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+}
+.sp-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.sp-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.sp-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+.sp-overlay-text {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 3px 7px;
+  pointer-events: none;
+  color: var(--text-2);
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sp-btn-on {
+  background: var(--accent-soft) !important;
+  border-color: var(--accent) !important;
+  color: var(--text) !important;
+}
+.sp-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.sp-stat .label {
+  white-space: nowrap;
+}
+.sp-stat .v {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sp-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px 12px;
+}
+
+/* visually hidden, still read by screen readers */
+.sp-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* aim bar (Limelight) */
+.sp-aimbar {
+  position: relative;
+  height: 22px;
+  border-radius: 11px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.sp-aimbar .band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--go-soft);
+  border-left: 1px solid var(--go);
+  border-right: 1px solid var(--go);
+}
+.sp-aimbar .center {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  left: 50%;
+  background: var(--border-strong);
+}
+.sp-aimbar .marker {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  width: 8px;
+  margin-left: -4px;
+  border-radius: 4px;
+  background: var(--warn);
+  will-change: left;
+}
+.sp-aimbar .marker.ok {
+  background: var(--go);
+}
+.sp-aimbar .marker.off {
+  background: var(--muted);
+}
+
+/* camera */
+.sp-camera {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.sp-camera img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.sp-camera svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.sp-camera .sp-cam-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #b9afd2;
+  text-align: center;
+  padding: 12px;
+  font-size: 13px;
+}
+.sp-camera .sp-cam-bar {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity var(--dur, 180ms) var(--ease, ease-out);
+}
+.sp-camera:hover .sp-cam-bar,
+.sp-camera:focus-within .sp-cam-bar {
+  opacity: 1;
+}
+.sp-camera .sp-cam-status {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  font-size: 11px;
+  color: #ece6f7;
+  background: rgba(0, 0, 0, 0.45);
+  border-radius: 4px;
+  padding: 1px 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* editable numeric table cells */
+.sp-cell-input {
+  width: 100%;
+  min-width: 56px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  padding: 3px 5px;
+  border-radius: 4px;
+  transition: border-color var(--dur-fast, 120ms) var(--ease, ease-out), background var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.sp-cell-input:hover {
+  border-color: var(--border);
+}
+.sp-cell-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--bg-2);
+}
+.sp-cell-input.bad {
+  border-color: var(--stop);
+  background: var(--stop-soft);
+}
+.sp-row-near td {
+  background: var(--accent-soft);
+}
+.sp-row-flash td {
+  animation: sp-row-flash 0.9s var(--ease, ease-out);
+}
+@keyframes sp-row-flash {
+  from {
+    background: var(--go-soft);
+  }
+  to {
+    background: transparent;
+  }
+}
+
+/* warnings list */
+.sp-warn {
+  font-size: 12px;
+  color: var(--warn);
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+.sp-warn.err {
+  color: var(--stop);
+}
+
+/* gain editor */
+.sp-gain {
+  display: grid;
+  grid-template-columns: minmax(60px, max-content) minmax(70px, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+.sp-gain .input {
+  width: 100%;
+  font-family: var(--font-mono);
+}
+.sp-gain-btns {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+
+/* banner */
+.sp-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--warn);
+  background: var(--warn-soft);
+  color: var(--text);
+  flex-wrap: wrap;
+}
+.sp-banner.err {
+  border-color: var(--stop);
+  background: var(--stop-soft);
+}
+.sp-banner.info {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* hold-to-run button */
+.sp-hold {
+  user-select: none;
+  touch-action: none;
+}
+.sp-hold.held {
+  background: var(--go) !important;
+  border-color: var(--go) !important;
+  color: #fff !important;
+  box-shadow: 0 0 0 3px var(--go-soft);
+}
+.sp-stop-all {
+  font-size: 18px;
+  font-weight: 700;
+  padding: 12px 22px;
+  letter-spacing: 0.04em;
+}
+
+/* device cards */
+.sp-dev-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+.sp-dev {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  transition: border-color var(--dur, 180ms) var(--ease, ease-out), box-shadow var(--dur, 180ms) var(--ease, ease-out);
+}
+.sp-dev.active {
+  border-color: var(--go);
+  box-shadow: 0 0 0 2px var(--go-soft);
+}
+
+/* countdown */
+.sp-countdown {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 44px;
+  line-height: 1;
+}
+
+/* telemetry lines */
+.sp-tele {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.sp-tele > div {
+  padding: 2px 6px;
+  border-radius: 3px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.sp-tele .ok {
+  background: var(--go-soft);
+  color: var(--go);
+  font-weight: 600;
+}
+.sp-tele .err {
+  background: var(--stop-soft);
+  color: var(--stop);
+  font-weight: 600;
+}
+.sp-tele .warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-weight: 600;
+}
+
+/* ready-made page grids */
+.sp-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 100%;
+}
+.sp-shooter-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  align-items: stretch;
+}
+.sp-shooter-grid > .panel {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+@media (max-width: 1180px) {
+  .sp-shooter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.sp-autos {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+  height: 100%;
+  min-height: 560px;
+}
+.sp-autos > * {
+  min-width: 0;
+  min-height: 0;
+}
+@media (max-width: 1100px) {
+  .sp-autos {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+  .sp-autos .sp-autos-field {
+    height: min(80vh, 720px);
+  }
+}
+.sp-panel-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+/* mecanum / odometry */
+.sp-big-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 26px;
+  line-height: 1.05;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-row-flash td {
+    animation: none;
+  }
+  .sp-camera .sp-cam-bar,
+  .sp-cell-input,
+  .sp-dev {
+    transition: none;
+  }
+}

@@ -1,0 +1,39 @@
+# Test day
+
+The **Test Day** page turns a markdown checklist (for example your project's `docs/TEST_DAY.md`) into an interactive checklist next to the live robot. Results are saved as you go, survive restarts, and export as a markdown report.
+
+## Open a checklist
+
+Kinetic opens `docs/TEST_DAY.md` (or `TEST-DAY.md`) of your project folder by itself. To use another file, click **Open…** or pick one of your project's markdown files from the list.
+
+Any markdown works:
+
+| In the markdown | On the page |
+|---|---|
+| `## Section` and `### Subsection` headings | Collapsible sections with a done count (✓ when all passed, ✕ when one failed). |
+| `- [ ] **2.1.1** Do this.` | A step with **Pass** (✓), **Fail** (✕), and **Skip** (–) buttons. The bold number becomes the step number. |
+| Indented lines after a step (`You should see: …`, `If not: …`) | The step's details; "You should see" lines stand out, "If not" lines are in italics. |
+| Indented `> **STOP** …` lines | A warning box. When the step **fails**, it turns red and shakes so nobody misses it. |
+| `____` | A fill-in box (for example, battery volts or a measured distance). |
+| Paragraphs and tables | Shown as they are. |
+
+## Work through it
+
+1. Click a step (or press **J** / **K** to move). The selected step has a purple outline; the next open step has a **next** badge.
+2. When a step names an OpMode in quotes or bold (for example **"Manual TeleOp"**), the step shows **INIT**, **START**, and **STOP** buttons for it.
+3. When a step quotes a telemetry caption (for example "Heading / pitch / roll (deg)"), the selected step shows its **live value**.
+4. Click **Capture values** to save the matching telemetry (or the whole telemetry screen) inside the step, with the time.
+5. Mark the result: **P** pass, **F** fail, **S** skip, **U** undo. After a pass or skip, the next open step is selected.
+6. Click **Add a note** for anything worth writing down.
+
+The right-hand panel always shows the robot connection, battery voltage, the active OpMode with **START** and **STOP**, and the full telemetry. On narrow windows it moves above the list.
+
+## Export the report
+
+Click **Export report**. With a project folder chosen, the report goes to `docs/test-results/<date>-<checklist>.md`; otherwise Kinetic asks where to save it. The report has a summary table, every step with its result and time, your notes, the fill-in values (in bold), the captures, the battery voltage at the start and the end, and the commit that was on the robot.
+
+Commit the report with your code so the whole team sees what was tested.
+
+## Start over
+
+**New session** clears every result of this checklist after asking. Export the report first if you need it.

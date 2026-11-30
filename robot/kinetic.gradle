@@ -1,0 +1,138 @@
+// Kinetic build snapshot.
+//
+// Copy this file next to TeamCode/build.gradle and add this line to TeamCode/build.gradle:
+//
+//     apply from: 'kinetic.gradle'
+//
+// On every build (Android Studio or the command line) it writes two APK assets that the Kinetic server serves:
+//   kinetic/build.json   git commit, branch, dirty flag, build time, user, host, last commit message, project folder
+//   kinetic/source.zip   TeamCode/src/main/** plus build.json, so the dashboard can show the code that is running
+// Git is optional: without it, build.json simply has fewer fields.
+
+def kineticGenRoot = layout.buildDirectory.dir('generated/kinetic-assets')
+def kineticModuleDir = projectDir // TeamCode
+def kineticRepoDir = rootDir
+
+def kineticSnapshot = tasks.register('kineticSnapshot') {
+    group = 'kinetic'
+    description = 'Writes kinetic/build.json and kinetic/source.zip into the generated assets folder.'
+
+    // Capture plain values at configuration time; the action below never touches `project`.
+    def outRoot = kineticGenRoot
+    def srcMain = new File(kineticModuleDir, 'src/main')
+    def moduleName = kineticModuleDir.name
+    def repoDir = kineticRepoDir
+    def projectName = kineticRepoDir.name
+
+    outputs.dir(outRoot)
+    outputs.upToDateWhen { false } // build info changes on every build
+
+    doLast { Task task ->
+        File outDir = new File(outRoot.get().asFile, 'kinetic')
+        outDir.mkdirs()
+
+        // ---- build.json ----------------------------------------------------------------------------------
+        def git = { List<String> args ->
+            try {
+                def cmd = ['git'] + args
+                def pb = new ProcessBuilder(cmd).directory(repoDir)
+                pb.redirectError(ProcessBuilder.Redirect.DISCARD)
+                def p = pb.start()
+                def text = p.inputStream.getText('UTF-8').trim()
+                if (!p.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)) {
+                    p.destroyForcibly()
+                    return null
+                }
+                return p.exitValue() == 0 ? text : null
+            } catch (Exception ignored) {
+                return null // git is not installed or this is not a git checkout
+            }
+        }
+
+        def info = new LinkedHashMap<String, Object>()
+        def commit = git(['rev-parse', 'HEAD'])
+        if (commit) {
+            info.commit = commit
+            def branch = git(['rev-parse', '--abbrev-ref', 'HEAD'])
+            if (branch) info.branch = branch
+            def status = git(['status', '--porcelain'])
+            if (status != null) info.dirty = !status.isEmpty()
+        }
+        info.time = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()
+        def user = System.getProperty('user.name')
+        if (user) info.user = user
+        def host = null
+        try {
+            host = java.net.InetAddress.localHost.hostName
+        } catch (Exception ignored) {
+            host = System.getenv('COMPUTERNAME') ?: System.getenv('HOSTNAME')
+        }
+        if (host) info.host = host
+        if (commit) {
+            def message = git(['log', '-1', '--pretty=%s'])
+            if (message) info.message = message
+        }
+        info.project = projectName
+
+        byte[] buildJson = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(info)).getBytes('UTF-8')
+        new File(outDir, 'build.json').bytes = buildJson
+
+        // ---- source.zip ----------------------------------------------------------------------------------
+        def skipDirs = ['build', '.gradle', '.idea', '.git', '.cxx', 'generated', 'intermediates', 'outputs'] as Set
+        long maxFileBytes = 4L * 1024 * 1024 // skip very large files (models, media)
+        File zipFile = new File(outDir, 'source.zip')
+        File tmpZip = new File(outDir, 'source.zip.tmp')
+        int files = 0
+        def zos = new java.util.zip.ZipOutputStream(new BufferedOutputStream(new FileOutputStream(tmpZip)))
+        try {
+            def be = new java.util.zip.ZipEntry('build.json')
+            zos.putNextEntry(be)
+            zos.write(buildJson)
+            zos.closeEntry()
+
+            def addDir
+            addDir = { File dir, String prefix ->
+                File[] children = dir.listFiles()
+                if (children == null) return
+                children = children.sort { it.name }
+                for (File f : children) {
+                    if (f.isDirectory()) {
+                        if (!skipDirs.contains(f.name)) addDir(f, prefix + f.name + '/')
+                    } else if (f.isFile() && f.length() <= maxFileBytes) {
+                        def e = new java.util.zip.ZipEntry(prefix + f.name)
+                        e.time = f.lastModified()
+                        zos.putNextEntry(e)
+                        f.withInputStream { ins -> zos << ins }
+                        zos.closeEntry()
+                        files++
+                    }
+                }
+            }
+            if (srcMain.isDirectory()) addDir(srcMain, moduleName + '/src/main/')
+        } finally {
+            zos.close()
+        }
+        zipFile.delete()
+        if (!tmpZip.renameTo(zipFile)) {
+            zipFile.bytes = tmpZip.bytes
+            tmpZip.delete()
+        }
+        task.logger.info("Kinetic: wrote build.json (${info.commit ?: 'no git'}) and source.zip (${files} files)")
+    }
+}
+
+// Package the generated folder as APK assets (works whether this file is applied before or after the Android plugin).
+['com.android.application', 'com.android.library'].each { id ->
+    plugins.withId(id) {
+        android.sourceSets.main.assets.srcDir(kineticGenRoot.get().asFile)
+    }
+}
+
+// Run the snapshot before every build, and before anything that reads the asset folders.
+tasks.configureEach { t ->
+    def n = t.name
+    if (n == 'kineticSnapshot') return
+    if (n == 'preBuild' || (n.startsWith('merge') && n.endsWith('Assets')) || n.toLowerCase().contains('lint')) {
+        t.dependsOn(kineticSnapshot)
+    }
+}

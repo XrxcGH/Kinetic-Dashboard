@@ -1,0 +1,48 @@
+// Registers every IPC channel of shared/ipc.ts (KineticNativeApi).  Channel name = "<namespace>.<method>", args positional.
+// The `Channel` type below makes TypeScript fail if a channel of the contract has no handler.
+import { ipcMain } from 'electron';
+import type { KineticNativeApi } from '../../shared/ipc';
+import { adbHandlers } from './adb';
+import { appHandlers } from './appHandlers';
+import { apkPath, startBuild } from './build';
+import { gitHandlers } from './git';
+import { killProc } from './proc';
+import { installLib, projectInfo } from './project';
+import { downloadRobotLog, downloadSource, downloadSourceAsProject } from './robot';
+import { fieldDocs, writeTunables } from './source';
+import { detectTools, openInAndroidStudio, openInVSCode } from './tools';
+import { str } from './util';
+
+type Channel = { [NS in keyof KineticNativeApi]: `${NS & string}.${keyof KineticNativeApi[NS] & string}` }[keyof KineticNativeApi];
+type Handler = (...args: unknown[]) => unknown;
+
+const handlers: Record<Channel, Handler> = {
+  ...appHandlers,
+  ...gitHandlers,
+  ...adbHandlers,
+  'tools.detect': () => detectTools(true),
+  'tools.openInAndroidStudio': openInAndroidStudio,
+  'tools.openInVSCode': openInVSCode,
+  'project.info': projectInfo,
+  'project.installKinetic': installLib,
+  'build.start': startBuild,
+  'build.apkPath': apkPath,
+  'proc.kill': (id) => killProc(str(id, 'id')),
+  'robot.downloadSource': downloadSource,
+  'robot.downloadSourceAsProject': downloadSourceAsProject,
+  'robot.downloadRobotLog': downloadRobotLog,
+  'source.writeTunables': writeTunables,
+  'source.fieldDocs': fieldDocs,
+};
+
+export const CHANNELS = Object.keys(handlers);
+
+export function registerIpc() {
+  for (const [channel, fn] of Object.entries(handlers)) {
+    ipcMain.handle(channel, async (e, ...args) => {
+      // Only the app's own pages may call native code (embedded <webview> robot pages may not).
+      if (e.sender.getType() === 'webview') throw new Error('Not allowed');
+      return fn(...args);
+    });
+  }
+}

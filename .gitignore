@@ -1,0 +1,10 @@
+node_modules/
+app/dist/
+app/dist-electron/
+app/release/
+robot/sim/out/
+robot/test/out/
+robot/sim/kinetic-data/
+*.log
+.DS_Store
+Thumbs.db

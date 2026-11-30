@@ -1,0 +1,730 @@
+// The robot connection and everything the robot tells us, as one zustand store.
+// Every page and widget reads robot state from here (useRobot(selector)) and sends commands through its actions.
+//
+// Replay mode: startReplay(name, entries) disconnects from the robot and feeds a recording's messages through the
+// same handle() path with their original timing, so every page and widget shows the recorded data as if live.
+// While replaying: source === 'replay', status === 'connected' (so widgets render data), send() returns false, and
+// request() rejects.  Check `source` (or isReplaying()) when you need to know whether the data is live.
+import { create } from 'zustand';
+import type {
+  ClientMsg, DevicesMsg, GamepadStatusMsg, HelloMsg, LogMsg, OpModeInfo, OpModeStateMsg, ResultMsg, ServerMsg,
+  TelemetryMsg, TopicInfo, TopicValue, TunableField, TunableGroup,
+} from '@shared/protocol';
+import { DEFAULT_PORT, DEFAULT_ROBOT_HOST, PROTOCOL_VERSION } from '@shared/protocol';
+import { clearHistory, pushSample, toNumber } from './history';
+import { notify } from '../components/toast';
+
+export type ConnStatus = 'disconnected' | 'connecting' | 'connected';
+
+/** Where the robot data comes from: the live robot connection, or a recording being replayed. */
+export type DataSource = 'live' | 'replay';
+
+/** One recorded server message: lt = local performance.now() ms when it arrived, m = the message. */
+export interface ReplayEntry {
+  lt: number;
+  m: ServerMsg;
+}
+
+export interface ReplayInfo {
+  name: string;
+  durationMs: number;
+  /** Current position in ms from the start of the recording (updated about 10 times a second). */
+  positionMs: number;
+  playing: boolean;
+  speed: number;
+}
+
+export const REPLAY_BLOCKED_MESSAGE = 'Replay mode: not connected to the robot';
+
+export interface RobotStore {
+  host: string;
+  port: number;
+  status: ConnStatus;
+  autoReconnect: boolean;
+  lastError: string | null;
+  latencyMs: number | null;
+  connectedSince: number | null;
+  hello: HelloMsg | null;
+
+  topics: Record<string, TopicInfo>;
+  values: Record<string, TopicValue>;
+  /** Robot time (ms) of the last value update per topic. */
+  valueTs: Record<string, number>;
+
+  opModes: OpModeInfo[];
+  opModeState: OpModeStateMsg | null;
+  telemetry: TelemetryMsg | null;
+  logs: LogMsg[];
+  tunables: TunableGroup[];
+  tunableById: Record<string, TunableField>;
+  devices: DevicesMsg | null;
+  gamepadStatus: GamepadStatusMsg | null;
+
+  /** 'live' = robot connection, 'replay' = a recording is being played back (see startReplay). */
+  source: DataSource;
+  /** Replay transport state; null when live. */
+  replay: ReplayInfo | null;
+
+  connect(host?: string, port?: number): void;
+  disconnect(): void;
+  setAutoReconnect(on: boolean): void;
+  send(msg: ClientMsg): boolean;
+  /** Sends a command with a req id and resolves with the robot's ResultMsg (rejects on timeout / not connected). */
+  request(msg: ClientMsg, timeoutMs?: number): Promise<ResultMsg>;
+  setTopic(name: string, value: TopicValue): Promise<ResultMsg>;
+  tune(id: string, value: unknown): Promise<ResultMsg>;
+  tuneSave(ids?: string[]): Promise<ResultMsg>;
+  tuneRevert(ids?: string[]): Promise<ResultMsg>;
+  opMode(action: 'init' | 'start' | 'stop', name?: string): Promise<ResultMsg>;
+  clearLogs(): void;
+
+  /** Disconnects from the robot (remembering whether to reconnect later) and plays the recording back. */
+  startReplay(name: string, entries: ReplayEntry[]): void;
+  replayPlay(): void;
+  replayPause(): void;
+  /** Jumps to ms from the start of the recording (state is rebuilt by fast-forwarding from the start). */
+  replaySeek(ms: number): void;
+  replaySetSpeed(speed: number): void;
+  /** Leaves replay mode, clears the replayed data, and reconnects if we were connected before. */
+  exitReplay(): void;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Raw message listeners (recorder, test-day auto capture...).  Called for every server message.
+// Not called for replayed messages.
+// ------------------------------------------------------------------------------------------------
+type Listener = (msg: ServerMsg, localTime: number) => void;
+const listeners = new Set<Listener>();
+export function onRobotMessage(cb: Listener): () => void {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}
+
+// ------------------------------------------------------------------------------------------------
+// Replay engine state (module level so robotNowMs() can read it without touching React state).
+// ------------------------------------------------------------------------------------------------
+let replayActive = false;
+let rEntries: ReplayEntry[] = [];
+/** ms from the first entry, per entry. */
+let rRel: number[] = [];
+/** Index of the next entry to feed. */
+let rIdx = 0;
+let rPlaying = false;
+let rSpeed = 1;
+/** Position (ms) at wall time rAnchor. */
+let rPos = 0;
+let rAnchor = 0;
+let rDuration = 0;
+/** Robot ts of the last fed message that carries the robot's current time, and its replay position. */
+let rLastTs: number | null = null;
+let rLastTsRel = 0;
+let rTimer: number | null = null;
+let rLastUiUpdate = 0;
+/** Reconnect when replay ends? (we were connected or auto-reconnecting when it started) */
+let rPrevReconnect = false;
+let lastBlockedToast = 0;
+
+function replayPosition(): number {
+  if (!rPlaying) return rPos;
+  return Math.min(rDuration, rPos + (performance.now() - rAnchor) * rSpeed);
+}
+
+/** true while a recording is being replayed. */
+export function isReplaying(): boolean {
+  return replayActive;
+}
+
+function replayBlocked() {
+  const now = performance.now();
+  if (now - lastBlockedToast > 3000) {
+    lastBlockedToast = now;
+    notify(REPLAY_BLOCKED_MESSAGE, 'warn');
+  }
+}
+
+/** Estimated robot clock (ms) right now: robot ts - local performance.now(), best (max) offset seen. */
+let clockOffset: number | null = null;
+export function robotNowMs(): number {
+  if (replayActive) return rLastTs == null ? 0 : rLastTs + (replayPosition() - rLastTsRel);
+  return clockOffset == null ? 0 : performance.now() + clockOffset;
+}
+
+export function robotHttpUrl(path: string): string {
+  const { host, port } = useRobot.getState();
+  if (/^https?:\/\//.test(path)) return path;
+  return `http://${host}:${port}${path.startsWith('/') ? '' : '/'}${path}`;
+}
+
+const MAX_LOGS = 3000;
+let ws: WebSocket | null = null;
+let reconnectTimer: number | null = null;
+let pingTimer: number | null = null;
+let reqCounter = 1;
+const pending = new Map<number, { resolve: (r: ResultMsg) => void; reject: (e: Error) => void; timer: number }>();
+const pingSent = new Map<number, number>();
+
+// Value batches are applied to React state at most once per animation frame.
+let pendingValues: Record<string, TopicValue> | null = null;
+let pendingTs: Record<string, number> | null = null;
+let flushScheduled = false;
+
+/**
+ * When non-null, handle() writes state changes here instead of calling set() (used to fast-forward a replay
+ * without re-rendering for every message).  Committed with one set().
+ */
+let draft: Partial<RobotStore> | null = null;
+
+function loadSaved() {
+  try {
+    const s = JSON.parse(localStorage.getItem('kinetic.connection') || '{}');
+    return { host: typeof s.host === 'string' ? s.host : DEFAULT_ROBOT_HOST, port: typeof s.port === 'number' ? s.port : DEFAULT_PORT };
+  } catch {
+    return { host: DEFAULT_ROBOT_HOST, port: DEFAULT_PORT };
+  }
+}
+
+export const useRobot = create<RobotStore>((set, get) => {
+  function flushValues() {
+    flushScheduled = false;
+    if (!pendingValues) return;
+    const v = pendingValues;
+    const ts = pendingTs!;
+    pendingValues = null;
+    pendingTs = null;
+    set((s) => ({ values: { ...s.values, ...v }, valueTs: { ...s.valueTs, ...ts } }));
+  }
+
+  function indexTunables(groups: TunableGroup[]) {
+    const byId: Record<string, TunableField> = {};
+    for (const g of groups) for (const f of g.fields) byId[f.id] = f;
+    return byId;
+  }
+
+  /** The current state including uncommitted draft changes. */
+  function view(): RobotStore {
+    return draft ? ({ ...get(), ...draft } as RobotStore) : get();
+  }
+
+  /** set(), or a write into the draft while fast-forwarding a replay. */
+  function apply(patch: Partial<RobotStore> | ((s: RobotStore) => Partial<RobotStore>)) {
+    const p = typeof patch === 'function' ? patch(view()) : patch;
+    if (draft) Object.assign(draft, p);
+    else set(p);
+  }
+
+  function handle(msg: ServerMsg) {
+    switch (msg.t) {
+      case 'hello':
+        if (msg.protocol !== PROTOCOL_VERSION) {
+          apply({ lastError: `Robot speaks protocol ${msg.protocol}, this app speaks ${PROTOCOL_VERSION}. Update one of them.` });
+        }
+        clockOffset = msg.ts - performance.now();
+        // The robot replays its recent log right after hello on every new connection: start the list fresh so lines
+        // are not shown twice after a reconnect.
+        apply({ hello: msg, logs: [] });
+        break;
+      case 'topics': {
+        const topics: Record<string, TopicInfo> = {};
+        for (const t of msg.topics) topics[t.name] = t;
+        apply({ topics });
+        break;
+      }
+      case 'announce':
+        apply((s) => {
+          const topics = { ...s.topics };
+          for (const t of msg.topics) topics[t.name] = t;
+          return { topics };
+        });
+        break;
+      case 'unannounce':
+        apply((s) => {
+          const topics = { ...s.topics };
+          const values = { ...s.values };
+          for (const n of msg.names) {
+            delete topics[n];
+            delete values[n];
+          }
+          return { topics, values };
+        });
+        break;
+      case 'values': {
+        const off = msg.ts - performance.now();
+        if (clockOffset == null || off > clockOffset) clockOffset = off;
+        if (!pendingValues) {
+          pendingValues = {};
+          pendingTs = {};
+        }
+        for (const name in msg.v) {
+          const value = msg.v[name];
+          pendingValues[name] = value;
+          pendingTs![name] = msg.ts;
+          const hist = msg.h?.[name];
+          if (hist) {
+            for (const [ts, val] of hist) pushSample(name, ts / 1000, val);
+          } else {
+            const n = toNumber(value);
+            if (Number.isFinite(n)) pushSample(name, msg.ts / 1000, n);
+          }
+        }
+        if (!flushScheduled && !draft) {
+          flushScheduled = true;
+          requestAnimationFrame(flushValues);
+        }
+        break;
+      }
+      case 'opmodes':
+        apply({ opModes: msg.list });
+        break;
+      case 'opmodeState':
+        apply({ opModeState: msg });
+        break;
+      case 'telemetry':
+        apply({ telemetry: msg });
+        break;
+      case 'log':
+        if (draft) {
+          // Fast-forward: append in place, trim once in a while.
+          if (!draft.logs) draft.logs = get().logs.slice();
+          draft.logs.push(msg);
+          if (draft.logs.length > MAX_LOGS * 2) draft.logs.splice(0, draft.logs.length - MAX_LOGS);
+          break;
+        }
+        set((s) => {
+          const logs = s.logs.length >= MAX_LOGS ? s.logs.slice(s.logs.length - MAX_LOGS + 1) : s.logs.slice();
+          logs.push(msg);
+          return { logs };
+        });
+        break;
+      case 'tunables':
+        apply({ tunables: msg.groups, tunableById: indexTunables(msg.groups) });
+        break;
+      case 'tunable':
+        apply((s) => {
+          const groups = s.tunables.map((g) =>
+            g.name === msg.field.group ? { ...g, fields: g.fields.map((f) => (f.id === msg.field.id ? msg.field : f)) } : g,
+          );
+          return { tunables: groups, tunableById: { ...s.tunableById, [msg.field.id]: msg.field } };
+        });
+        break;
+      case 'devices':
+        apply({ devices: msg });
+        break;
+      case 'gamepadStatus':
+        apply({ gamepadStatus: msg });
+        break;
+      case 'result': {
+        const p = pending.get(msg.re);
+        if (p) {
+          clearTimeout(p.timer);
+          pending.delete(msg.re);
+          p.resolve(msg);
+        }
+        break;
+      }
+      case 'pong': {
+        const sent = pingSent.get(msg.id);
+        if (sent != null) {
+          pingSent.delete(msg.id);
+          set({ latencyMs: Math.round(performance.now() - sent) });
+        }
+        break;
+      }
+    }
+  }
+
+  function scheduleReconnect() {
+    if (reconnectTimer != null || !get().autoReconnect || replayActive) return;
+    reconnectTimer = window.setTimeout(() => {
+      reconnectTimer = null;
+      if (get().autoReconnect && get().status === 'disconnected' && !replayActive) get().connect();
+    }, 1500);
+  }
+
+  function cleanupSocket() {
+    if (pingTimer != null) {
+      clearInterval(pingTimer);
+      pingTimer = null;
+    }
+    for (const [, p] of pending) {
+      clearTimeout(p.timer);
+      p.reject(new Error('Disconnected from the robot'));
+    }
+    pending.clear();
+  }
+
+  /** Closes the socket without triggering a reconnect. */
+  function closeSocketQuietly() {
+    if (reconnectTimer != null) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    if (ws) {
+      const s = ws;
+      ws = null;
+      s.onclose = null;
+      s.onerror = null;
+      s.onmessage = null;
+      try {
+        s.close();
+      } catch {
+        /* ignore */
+      }
+    }
+    cleanupSocket();
+  }
+
+  /** Forgets everything the robot (or a replay) told us. */
+  function resetRobotData() {
+    pendingValues = null;
+    pendingTs = null;
+    clockOffset = null;
+    clearHistory();
+    set({
+      hello: null,
+      topics: {},
+      values: {},
+      valueTs: {},
+      opModes: [],
+      opModeState: null,
+      telemetry: null,
+      logs: [],
+      tunables: [],
+      tunableById: {},
+      devices: null,
+      gamepadStatus: null,
+      latencyMs: null,
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------- replay engine
+
+  /** Feeds every entry whose position is <= pos.  Large batches are applied with one set(). */
+  function feedUntil(pos: number, forceDraft = false) {
+    let end = rIdx;
+    while (end < rEntries.length && rRel[end] <= pos) end++;
+    if (end === rIdx) return;
+    const useDraft = forceDraft || end - rIdx > 200;
+    if (useDraft) draft = {};
+    try {
+      for (let i = rIdx; i < end; i++) {
+        const m = rEntries[i].m;
+        if (!m || typeof m !== 'object' || m.t === 'pong' || m.t === 'result') continue;
+        const ts = (m as { ts?: unknown }).ts;
+        if (typeof ts === 'number' && Number.isFinite(ts) && m.t !== 'opmodeState') {
+          rLastTs = ts;
+          rLastTsRel = rRel[i];
+        }
+        try {
+          handle(m);
+        } catch (e) {
+          console.error('Replay: bad message', e);
+        }
+      }
+    } finally {
+      rIdx = end;
+      if (useDraft) {
+        const d = draft!;
+        draft = null;
+        if (d.logs && d.logs.length > MAX_LOGS) d.logs = d.logs.slice(d.logs.length - MAX_LOGS);
+        set(d);
+        flushValues();
+      }
+    }
+  }
+
+  function seekTo(ms: number) {
+    const target = Math.max(0, Math.min(rDuration, Number.isFinite(ms) ? ms : 0));
+    resetRobotData();
+    rIdx = 0;
+    rLastTs = null;
+    rLastTsRel = 0;
+    feedUntil(target, true);
+    rPos = target;
+    rAnchor = performance.now();
+    const r = get().replay;
+    if (r) set({ replay: { ...r, positionMs: target, playing: rPlaying } });
+  }
+
+  function tick() {
+    if (!replayActive || !rPlaying) return;
+    const pos = replayPosition();
+    feedUntil(pos);
+    const r = get().replay;
+    if (!r) return;
+    if (pos >= rDuration) {
+      rPos = rDuration;
+      rPlaying = false;
+      set({ replay: { ...r, positionMs: rDuration, playing: false } });
+      return;
+    }
+    const now = performance.now();
+    if (now - rLastUiUpdate > 100) {
+      rLastUiUpdate = now;
+      set({ replay: { ...r, positionMs: pos } });
+    }
+  }
+
+  /** Stops replaying and clears its data.  reconnect = reconnect if we were connected before the replay. */
+  function stopReplay(reconnect: boolean) {
+    if (!replayActive) return;
+    replayActive = false;
+    rPlaying = false;
+    if (rTimer != null) {
+      clearInterval(rTimer);
+      rTimer = null;
+    }
+    rEntries = [];
+    rRel = [];
+    rIdx = 0;
+    rLastTs = null;
+    resetRobotData();
+    set({ source: 'live', replay: null, status: 'disconnected', connectedSince: null, autoReconnect: rPrevReconnect, lastError: null });
+    if (reconnect && rPrevReconnect) get().connect();
+  }
+
+  const saved = loadSaved();
+
+  return {
+    host: saved.host,
+    port: saved.port,
+    status: 'disconnected',
+    autoReconnect: true,
+    lastError: null,
+    latencyMs: null,
+    connectedSince: null,
+    hello: null,
+    topics: {},
+    values: {},
+    valueTs: {},
+    opModes: [],
+    opModeState: null,
+    telemetry: null,
+    logs: [],
+    tunables: [],
+    tunableById: {},
+    devices: null,
+    gamepadStatus: null,
+    source: 'live',
+    replay: null,
+
+    connect(host, port) {
+      // Connecting to a robot ends any replay.
+      if (replayActive) stopReplay(false);
+      const h = (host ?? get().host).trim() || DEFAULT_ROBOT_HOST;
+      const p = port ?? get().port;
+      try {
+        localStorage.setItem('kinetic.connection', JSON.stringify({ host: h, port: p }));
+      } catch {
+        /* ignore */
+      }
+      if (ws) {
+        ws.onclose = null;
+        ws.close();
+        ws = null;
+      }
+      cleanupSocket();
+      set({ host: h, port: p, status: 'connecting', autoReconnect: true });
+      let sock: WebSocket;
+      try {
+        sock = new WebSocket(`ws://${h}:${p}/ws`);
+      } catch (e) {
+        set({ status: 'disconnected', lastError: String(e) });
+        scheduleReconnect();
+        return;
+      }
+      ws = sock;
+      sock.onopen = () => {
+        if (ws !== sock) return;
+        set({ status: 'connected', lastError: null, connectedSince: Date.now() });
+        pingTimer = window.setInterval(() => {
+          const id = reqCounter++;
+          pingSent.set(id, performance.now());
+          get().send({ t: 'ping', id });
+          if (pingSent.size > 20) pingSent.clear();
+        }, 1000);
+      };
+      sock.onmessage = (ev) => {
+        if (ws !== sock) return;
+        let msg: ServerMsg;
+        try {
+          msg = JSON.parse(typeof ev.data === 'string' ? ev.data : '');
+        } catch {
+          return;
+        }
+        const now = performance.now();
+        handle(msg);
+        for (const l of listeners) {
+          try {
+            l(msg, now);
+          } catch (e) {
+            console.error(e);
+          }
+        }
+      };
+      sock.onerror = () => {
+        if (ws !== sock) return;
+        set({ lastError: `Cannot reach ws://${h}:${p}/ws. Is the laptop on the robot Wi-Fi and the robot app running?` });
+      };
+      sock.onclose = () => {
+        if (ws !== sock) return;
+        ws = null;
+        cleanupSocket();
+        set({ status: 'disconnected', connectedSince: null, latencyMs: null, opModeState: null });
+        scheduleReconnect();
+      };
+    },
+
+    disconnect() {
+      if (replayActive) stopReplay(false);
+      set({ autoReconnect: false });
+      if (reconnectTimer != null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (ws) {
+        const s = ws;
+        ws = null;
+        s.onclose = null;
+        s.close();
+      }
+      cleanupSocket();
+      set({ status: 'disconnected', connectedSince: null, latencyMs: null });
+    },
+
+    setAutoReconnect(on) {
+      set({ autoReconnect: on });
+      if (on && get().status === 'disconnected' && !replayActive) get().connect();
+    },
+
+    send(msg) {
+      if (replayActive) {
+        replayBlocked();
+        return false;
+      }
+      if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+      ws.send(JSON.stringify(msg));
+      return true;
+    },
+
+    request(msg, timeoutMs = 5000) {
+      return new Promise<ResultMsg>((resolve, reject) => {
+        if (replayActive) {
+          reject(new Error(REPLAY_BLOCKED_MESSAGE));
+          return;
+        }
+        const req = reqCounter++;
+        const withReq = { ...msg, req } as ClientMsg;
+        if (!get().send(withReq)) {
+          reject(new Error('Not connected to the robot'));
+          return;
+        }
+        const timer = window.setTimeout(() => {
+          pending.delete(req);
+          reject(new Error('The robot did not answer in time'));
+        }, timeoutMs);
+        pending.set(req, { resolve, reject, timer });
+      });
+    },
+
+    setTopic(name, value) {
+      return get().request({ t: 'set', name, value });
+    },
+    tune(id, value) {
+      return get().request({ t: 'tune', id, value });
+    },
+    tuneSave(ids) {
+      return get().request({ t: 'tuneSave', ids });
+    },
+    tuneRevert(ids) {
+      return get().request({ t: 'tuneRevert', ids });
+    },
+    opMode(action, name) {
+      return get().request({ t: 'opmode', action, name }, 10000);
+    },
+    clearLogs() {
+      set({ logs: [] });
+    },
+
+    // ------------------------------------------------------------------------------------ replay
+    startReplay(name, entries) {
+      const list = (entries ?? []).filter(
+        (e) => e && typeof e.lt === 'number' && Number.isFinite(e.lt) && e.m && typeof e.m === 'object' && typeof e.m.t === 'string',
+      );
+      if (!list.length) {
+        notify('This recording has no messages to replay.', 'warn');
+        return;
+      }
+      list.sort((a, b) => a.lt - b.lt);
+      if (!replayActive) {
+        const s = get();
+        rPrevReconnect = s.status !== 'disconnected' || s.autoReconnect;
+      }
+      closeSocketQuietly();
+      if (rTimer != null) clearInterval(rTimer);
+      replayActive = true;
+      rEntries = list;
+      const t0 = list[0].lt;
+      rRel = list.map((e) => e.lt - t0);
+      rDuration = rRel[rRel.length - 1];
+      rSpeed = 1;
+      rPlaying = true;
+      rLastUiUpdate = 0;
+      set({
+        source: 'replay',
+        status: 'connected',
+        autoReconnect: false,
+        lastError: null,
+        latencyMs: null,
+        connectedSince: Date.now(),
+        replay: { name, durationMs: rDuration, positionMs: 0, playing: true, speed: 1 },
+      });
+      seekTo(0);
+      rTimer = window.setInterval(tick, 16);
+    },
+
+    replayPlay() {
+      if (!replayActive) return;
+      if (replayPosition() >= rDuration) seekTo(0);
+      rPos = replayPosition();
+      rAnchor = performance.now();
+      rPlaying = true;
+      const r = get().replay;
+      if (r) set({ replay: { ...r, playing: true, positionMs: rPos } });
+    },
+
+    replayPause() {
+      if (!replayActive) return;
+      rPos = replayPosition();
+      rPlaying = false;
+      const r = get().replay;
+      if (r) set({ replay: { ...r, playing: false, positionMs: rPos } });
+    },
+
+    replaySeek(ms) {
+      if (!replayActive) return;
+      seekTo(ms);
+    },
+
+    replaySetSpeed(speed) {
+      if (!replayActive) return;
+      const sp = Math.max(0.05, Math.min(16, Number.isFinite(speed) ? speed : 1));
+      rPos = replayPosition();
+      rAnchor = performance.now();
+      rSpeed = sp;
+      const r = get().replay;
+      if (r) set({ replay: { ...r, speed: sp, positionMs: rPos } });
+    },
+
+    exitReplay() {
+      stopReplay(true);
+    },
+  };
+});
+
+/** Subscribe to one topic's latest value. */
+export function useTopicValue<T = TopicValue>(name: string | undefined): T | undefined {
+  return useRobot((s) => (name ? (s.values[name] as T | undefined) : undefined));
+}
+export function useTopicInfo(name: string | undefined): TopicInfo | undefined {
+  return useRobot((s) => (name ? s.topics[name] : undefined));
+}

@@ -1,0 +1,149 @@
+package com.kinetic.core;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URLDecoder;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+
+/** Minimal HTTP/1.1 request parsing and response writing. */
+public final class HttpUtil {
+    private HttpUtil() {
+    }
+
+    public static final class Request {
+        public String method;
+        public String target; // raw request target
+        public String path; // decoded path without query
+        public String query; // raw query or ""
+        public final Map<String, String> headers = new LinkedHashMap<String, String>(); // lower-case keys
+
+        public String header(String name) {
+            return headers.get(name.toLowerCase(Locale.ROOT));
+        }
+
+        public String param(String name) {
+            if (query == null || query.isEmpty()) return null;
+            for (String part : query.split("&")) {
+                int eq = part.indexOf('=');
+                String k = eq < 0 ? part : part.substring(0, eq);
+                if (k.equals(name)) {
+                    try {
+                        return eq < 0 ? "" : URLDecoder.decode(part.substring(eq + 1), "UTF-8");
+                    } catch (Exception e) {
+                        return null;
+                    }
+                }
+            }
+            return null;
+        }
+    }
+
+    /** Reads the request line and headers (max 32 KB). Returns null on a clean end of stream before any byte. */
+    public static Request readRequest(InputStream in) throws IOException {
+        ByteArrayOutputStream buf = new ByteArrayOutputStream(512);
+        int prev1 = -1, prev2 = -1, prev3 = -1;
+        while (true) {
+            int b = in.read();
+            if (b < 0) {
+                if (buf.size() == 0) return null;
+                throw new IOException("connection closed during the request head");
+            }
+            buf.write(b);
+            if (buf.size() > 32768) throw new IOException("request head too large");
+            if (b == '\n' && (prev1 == '\n' || (prev1 == '\r' && prev2 == '\n'))) break;
+            prev3 = prev2;
+            prev2 = prev1;
+            prev1 = b;
+        }
+        String head = new String(buf.toByteArray(), WsCodec.UTF8);
+        String[] lines = head.split("\r?\n");
+        if (lines.length == 0) throw new IOException("empty request");
+        String[] rl = lines[0].split(" ");
+        if (rl.length < 2) throw new IOException("bad request line");
+        Request r = new Request();
+        r.method = rl[0].toUpperCase(Locale.ROOT);
+        r.target = rl[1];
+        int q = r.target.indexOf('?');
+        String rawPath = q < 0 ? r.target : r.target.substring(0, q);
+        r.query = q < 0 ? "" : r.target.substring(q + 1);
+        try {
+            r.path = URLDecoder.decode(rawPath.replace("+", "%2B"), "UTF-8");
+        } catch (Exception e) {
+            r.path = rawPath;
+        }
+        for (int i = 1; i < lines.length; i++) {
+            String l = lines[i];
+            int c = l.indexOf(':');
+            if (c > 0) r.headers.put(l.substring(0, c).trim().toLowerCase(Locale.ROOT), l.substring(c + 1).trim());
+        }
+        return r;
+    }
+
+    public static String reason(int code) {
+        switch (code) {
+            case 200:
+                return "OK";
+            case 204:
+                return "No Content";
+            case 400:
+                return "Bad Request";
+            case 404:
+                return "Not Found";
+            case 405:
+                return "Method Not Allowed";
+            case 426:
+                return "Upgrade Required";
+            case 500:
+                return "Internal Server Error";
+            case 502:
+                return "Bad Gateway";
+            case 503:
+                return "Service Unavailable";
+            default:
+                return "Status";
+        }
+    }
+
+    /** Writes the status line and standard headers (CORS, no-cache, Connection: close). contentLength &lt; 0 = unknown. */
+    public static void writeHead(OutputStream out, int code, String contentType, long contentLength, String extraHeaders)
+            throws IOException {
+        StringBuilder sb = new StringBuilder();
+        sb.append("HTTP/1.1 ").append(code).append(' ').append(reason(code)).append("\r\n");
+        if (contentType != null) sb.append("Content-Type: ").append(contentType).append("\r\n");
+        if (contentLength >= 0) sb.append("Content-Length: ").append(contentLength).append("\r\n");
+        sb.append("Access-Control-Allow-Origin: *\r\n");
+        sb.append("Cache-Control: no-cache, no-store\r\n");
+        sb.append("Connection: close\r\n");
+        if (extraHeaders != null) sb.append(extraHeaders);
+        sb.append("\r\n");
+        out.write(sb.toString().getBytes(WsCodec.UTF8));
+    }
+
+    public static void send(OutputStream out, int code, String contentType, byte[] body) throws IOException {
+        writeHead(out, code, contentType, body.length, null);
+        out.write(body);
+        out.flush();
+    }
+
+    public static void sendText(OutputStream out, int code, String text) throws IOException {
+        send(out, code, "text/plain; charset=utf-8", text.getBytes(WsCodec.UTF8));
+    }
+
+    public static void sendJson(OutputStream out, Object value) throws IOException {
+        send(out, 200, "application/json; charset=utf-8", Json.write(value).getBytes(WsCodec.UTF8));
+    }
+
+    public static void sendPreflight(OutputStream out) throws IOException {
+        writeHead(out, 204, null, 0, "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
+                + "Access-Control-Allow-Headers: *\r\nAccess-Control-Max-Age: 600\r\n");
+        out.flush();
+    }
+
+    public static String htmlEscape(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+    }
+}
