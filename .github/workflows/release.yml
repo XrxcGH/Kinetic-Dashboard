@@ -84,34 +84,46 @@ jobs:
           npm run build
           node scripts/prepack.mjs
 
-      - name: Create the draft release
-        # The changelog section for this version comes first, then GitHub's generated list of changes.
+      - name: Check that the tag has no release yet
+        # electron-builder creates the draft itself. It looks for an existing release through the REST release list,
+        # which can leave drafts out, so a draft made earlier would end up as a second, duplicate draft. Start clean.
         run: |
-          $draft = gh release view $env:TAG --json isDraft --jq .isDraft 2> $null
+          $view = gh release view $env:TAG --json isDraft --jq .isDraft 2> $null
           $exists = $LASTEXITCODE -eq 0
           $global:LASTEXITCODE = 0
           if ($exists) {
-            # electron-builder uploads only to a draft (EP_DRAFT); with a published release it would skip the upload
-            # and the run would still look green.
-            if ("$draft".Trim() -ne 'true') { throw "Release $env:TAG is already published. Release a new version instead." }
-            Write-Host "Draft release $env:TAG already exists; uploading to it."
-            exit 0
+            if ("$view".Trim() -ne 'true') { throw "Release $env:TAG is already published. Release a new version instead." }
+            throw "A draft release for $env:TAG already exists. Delete it on GitHub, then re-run this workflow."
+          }
+
+      - name: Build the installer and upload it to a new draft
+        working-directory: app
+        env:
+          EP_DRAFT: 'true' # never publish from CI: the maintainer publishes the draft
+        run: npx electron-builder --win nsis --publish always
+
+      - name: Name the draft and add the notes
+        # The changelog section for this version comes first, then GitHub's generated list of changes. The draft is
+        # found through GraphQL (ordered by creation), which lists drafts reliably.
+        run: |
+          $owner, $repo = $env:GITHUB_REPOSITORY.Split('/')
+          $query = 'query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){releases(first:20,orderBy:{field:CREATED_AT,direction:DESC}){nodes{databaseId tagName isDraft releaseAssets(first:20){nodes{name}}}}}}'
+          $nodes = (gh api graphql -f query=$query -f owner=$owner -f repo=$repo | ConvertFrom-Json).data.repository.releases.nodes
+          $draft = $nodes | Where-Object { $_.isDraft -and $_.tagName -eq $env:TAG } | Select-Object -First 1
+          if (-not $draft) { throw "electron-builder did not create a draft release for $env:TAG." }
+          $assets = @($draft.releaseAssets.nodes | ForEach-Object { $_.name })
+          foreach ($want in @("Kinetic-$env:VERSION-setup.exe", "Kinetic-$env:VERSION-setup.exe.blockmap", 'latest.yml')) {
+            if ($assets -notcontains $want) { throw "The draft for $env:TAG is missing $want (it has: $($assets -join ', '))." }
           }
           $changelog = Get-Content docs/changelog.md -Raw
           $escaped = [regex]::Escape($env:VERSION)
           # "## 1.2.0" or "## 1.2.0 (date)", never "## 1.2.0-beta.1" for 1.2.0.
           $m = [regex]::Match($changelog, "(?ms)^##\s+$escaped(?![-.\w])[^\r\n]*\r?\n(.*?)(?=^##\s|\z)")
           $notes = if ($m.Success) { $m.Groups[1].Value.Trim() } else { '' }
-          Set-Content -Path release-notes.md -Value $notes -Encoding utf8
-          $flags = @('--draft', '--verify-tag', '--generate-notes', '--title', "Kinetic $env:TAG", '--notes-file', 'release-notes.md')
-          if ($env:VERSION -match '-') { $flags += '--prerelease' }
-          gh release create $env:TAG @flags
-
-      - name: Build the installer and upload it to the draft
-        working-directory: app
-        env:
-          EP_DRAFT: 'true' # never publish from CI: the maintainer publishes the draft
-        run: npx electron-builder --win nsis --publish always
+          $generated = gh api -X POST "repos/$env:GITHUB_REPOSITORY/releases/generate-notes" -f tag_name=$env:TAG --jq .body
+          $body = (@($notes, ($generated -join "`n")) | Where-Object { $_ }) -join "`n`n"
+          $payload = @{ name = "Kinetic $env:TAG"; body = $body; prerelease = ($env:VERSION -match '-') } | ConvertTo-Json -Compress
+          $payload | gh api -X PATCH "repos/$env:GITHUB_REPOSITORY/releases/$($draft.databaseId)" --input - --jq '.name + " (draft: " + (.draft|tostring) + ")"'
 
       - name: Keep the build as a workflow artifact
         uses: actions/upload-artifact@v4
