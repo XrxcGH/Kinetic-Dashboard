@@ -1,8 +1,8 @@
 # Kinetic robot library
 
 Kinetic is a live dashboard for FTC robots. This folder holds the robot side: a small server that runs inside the Robot
-Controller app (one port, 5810, for HTTP and WebSocket), a public `Kinetic` API for team code, FTC SDK glue that captures
-telemetry and OpModes automatically, a laptop simulator, and tests.
+Controller app (one port for HTTP and WebSocket: 5810, or 5812 when 5810 is taken), a public `Kinetic` API for team
+code, FTC SDK glue that captures telemetry and OpModes automatically, a laptop simulator, and tests.
 
 ```
 robot/
@@ -58,8 +58,38 @@ before 12.0 are untested. `docs/robot-setup.md` states the same.
 ## Connect
 
 1. Join the laptop to the Control Hub's Wi-Fi network.
-2. Open the Kinetic desktop app and connect to `192.168.43.1:5810` (the default).
-3. Open `http://192.168.43.1:5810/` in a browser to check that the server is running.
+2. Open the Kinetic desktop app and connect to `192.168.43.1:5810` (the default; the server uses 5812 instead when
+   5810 is taken, see "Server port" below).
+3. Open `http://192.168.43.1:5810/` (or `:5812/`) in a browser to check that the server is running.
+
+## Server port
+
+The server tries port 5810 first and port 5812 when 5810 is in use (for example by another tool). NextFTC v2's
+telemetry server (`FtcTelemetry`) also uses 5810, so when it is in your robot code Kinetic leaves 5810 to it and starts on
+5812 instead. Kinetic never changes NextFTC's settings. The robot reports the port it chose and why in the `hello`
+message (`serverPort`: `{port, reason, config}`, where `reason` is `configured`, `fallback-busy`, or
+`fallback-nextftc`), and in `GET /api/info`.
+
+To change the ports or the NextFTC policy, use the app's Settings > Network (it sends the `serverConfig` command while no
+OpMode runs) or edit `/sdcard/FIRST/kinetic/server.json`, then restart the Robot Controller app:
+
+```json
+{
+  "port": 5810,
+  "fallbackPort": 5812,
+  "nextFtc": "yield"
+}
+```
+
+`nextFtc` is `"yield"` (the default: move to the fallback port when NextFTC is present) or `"keep"` (stay on `port`;
+NextFTC's server then cannot open 5810). Each port is a whole number from 1024 to 65535, and the two must differ. Ports
+5800 to 5809 (the Limelight), 8000 (FTC Dashboard), 8001 and 8002 (Panels), and 8080 (the Robot Controller's web server)
+are refused. A missing file means the defaults; an invalid one is ignored with one warning in the robot log. If neither
+port is free, the robot keeps running without the dashboard and logs an error naming both ports.
+
+The robot also lists other dashboards and libraries it finds in the robot code (FTC Dashboard, Panels, NextFTC, Ivy,
+FTCLib, SolversLib, and others) in `hello.coexist`, so the app can show what runs alongside Kinetic. These are class-name
+checks only: Kinetic never runs any of their code.
 
 ## What you get without writing any code
 
@@ -152,7 +182,7 @@ the chooser's options) and only changes the value, so a robot-side menu and the 
 The FTC Competition Manual allows only the Driver Station on the robot's Wi-Fi network during matches and prohibits
 third-party telemetry and streaming tools (the rules are quoted in
 [Match rules](../docs/controllers.md#match-rules)). Kinetic is for practice, test days, and the pit. Competition mode
-turns the server off completely: port 5810 stays closed, every Kinetic call returns after one check (inputs return their
+turns the server off completely: its port stays closed, every Kinetic call returns after one check (inputs return their
 defaults), and telemetry is no longer captured. Turn it on with the Driver Station OpMode **Kinetic Competition Mode**
 (group "Kinetic"; START switches it), the flag file `/sdcard/FIRST/kinetic.competition`, or
 `Kinetic.competitionMode(true)`. The app's **Competition mode** switch (Settings > Network) keeps the laptop from
@@ -186,7 +216,7 @@ The dashboard can save its layout on the robot (`/sdcard/FIRST/kinetic/layout.js
 `GET /api/layout`. If no saved layout exists, the server serves the APK asset `kinetic/layout.json`; to ship a default
 layout with your code, put it at `TeamCode/src/main/assets/kinetic/layout.json`.
 
-## HTTP endpoints (port 5810)
+## HTTP endpoints (port 5810, or the fallback port)
 
 | Path | Content |
 |------|---------|
@@ -243,11 +273,18 @@ robot\sim\run-sim.ps1                       # Windows
 robot/sim/run-sim.sh                        # macOS / Linux
 robot\sim\run-sim.ps1 --port 5810 --source C:\path\to\TeamCode\src\main
 robot\sim\run-sim.ps1 --demo-gamepad          # moving demo input for the Controllers page
+robot\sim\run-sim.ps1 --port-busy             # 5810 answers 404, so the simulator starts on 5812
+robot\sim\run-sim.ps1 --coexist ftcDashboard,panels,nextFtc   # report these tools in hello.coexist
 ```
 
-Then connect the desktop app to `localhost:5810`. `--source` is the folder served as `/api/source.zip` (a TeamCode
-module folder or its `src/main`). `--storage` (default `robot/sim/data`) holds the simulator's `tunables.json`,
-`layout.json`, and robot log. The simulated OpModes are the demo robot's; hold the right trigger of virtual gamepad 1
+Then connect the desktop app to `localhost:5810`. `--fallback-port` (default 5812) is the port the simulator uses when
+`--port` is in use; the startup line prints the port and the reason. `--port-busy` first holds `--port` with a stand-in
+server that answers every request with 404, like another tool's server, to try the fallback and the app's port probe on
+a laptop. `--coexist` takes comma-separated tool ids (`ftcDashboard`, `ftcDashboardLimelight`, `panels`,
+`panelsLimelight`, `nextFtc`, `nextFtcCore`, `ivy`, `nextControl`, `nextFtcV2OpMode`, `ftclib`, `solverslib`, and
+`pedroAutoTune`) and reports each in `hello.coexist` with the note "simulated". `--source` is the folder served as
+`/api/source.zip` (a TeamCode module folder or its `src/main`). `--storage` (default `robot/sim/data`) holds the
+simulator's `tunables.json`, `layout.json`, and robot log. The simulated OpModes are the demo robot's; hold the right trigger of virtual gamepad 1
 to spin up the shooter, press A to feed, and use the left stick to drive. Autonomous OpModes follow the route chosen in
 the `Auto/Route` chooser and stop after 30 s.
 
@@ -265,8 +302,8 @@ robot\test\run-tests.ps1
 
 Compiles the library and tests with plain `javac` and runs them with JUnit 4 (JSON, WebSocket framing, tunables and
 `@KineticTunable`, topic batching, the wire shape of every API call, allocation of cached handles, units, competition
-mode, the adapters against fakes with the real method names, the Auto Builder runtime, and an end-to-end WebSocket
-session).
+mode, the adapters against fakes with the real method names, the Auto Builder runtime, an end-to-end WebSocket
+session, and the server port with its fallback and `server.json`).
 
 ## Safety
 

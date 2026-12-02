@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
+import java.net.BindException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -14,11 +15,13 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -38,6 +41,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class KineticCore {
     public static final int PROTOCOL_VERSION = 1;
     public static final int DEFAULT_PORT = 5810;
+    /** The port Kinetic tries when its port is in use, or first when it yields 5810 to NextFTC (ServerConfig). */
+    public static final int FALLBACK_PORT = 5812;
+    /** Why the server is on its port (hello serverPort.reason): the configured port, the fallback because the port was
+     * in use, or the fallback because NextFTC's telemetry server is in the robot code and the policy is "yield". */
+    public static final String REASON_CONFIGURED = "configured", REASON_FALLBACK_BUSY = "fallback-busy",
+            REASON_FALLBACK_NEXTFTC = "fallback-nextftc";
     public static final String VERSION = "1.3.0";
     public static final String DEVICE_TESTER_OPMODE = "Kinetic Device Tester";
     public static final String STOP_OPMODE = "$Stop$Robot$";
@@ -132,6 +141,17 @@ public final class KineticCore {
     private volatile boolean appWroteFlagFile;
     private volatile boolean startRequested;
     private volatile int startPort;
+    /** The ports start tries, in order, and the reason reported for the first one (later ones: fallback-busy). */
+    private volatile int[] startPorts;
+    private volatile String startFirstReason = REASON_CONFIGURED;
+    /** Why the server is on its current port (null before the first successful start). */
+    private volatile String portReason;
+    /** The saved port settings reported in hello (serverPort.config); null when the platform did not set them. */
+    private volatile ServerConfig serverConfigInfo;
+    /** Ports whose failed bind was already logged (each is logged once per process). Guarded by this core. */
+    private final Set<Integer> bindFailLogged = new HashSet<Integer>();
+    /** Other dashboards and libraries found in the robot code (hello coexist); null = not reported. */
+    private volatile List<Map<String, Object>> coexist;
     /** Incremented by every start: the server's loops exit when it changes, so a quick stop/start never runs two. */
     private volatile int generation;
     private volatile boolean liveTuning = true;
@@ -552,13 +572,24 @@ public final class KineticCore {
 
     private void onCompetitionOff() {
         logInternal("info", "Kinetic competition mode is off");
-        if (startRequested && !running) {
-            int p = port != 0 ? port : startPort; // the port it had, so the app reconnects to the same address
-            try {
-                start(p, storageDir);
-            } catch (Throwable t) {
-                logInternal("error", "Cannot restart the Kinetic server on port " + p + ": " + t);
-            }
+        restartAfterCompetition();
+    }
+
+    /**
+     * Starts a server that had been started before competition mode: first on the port it had (so the app reconnects to
+     * the same address, keeping its previous reason), then on the saved list like {@link #startOnFirstFree}. Never calls
+     * {@code start(int, File)}, which would replace the saved list with one port. Never throws.
+     */
+    private synchronized void restartAfterCompetition() {
+        try {
+            if (!startRequested || running) return;
+            int had = port;
+            String hadReason = portReason;
+            prepareStart(storageDir, startPort); // a flag file that appeared meanwhile keeps it off
+            if (off) return;
+            bindFirstFree(had, hadReason);
+        } catch (Throwable t) {
+            logInternal("error", "Cannot restart the Kinetic server: " + t);
         }
     }
 
@@ -597,10 +628,95 @@ public final class KineticCore {
     /**
      * Starts the server (idempotent). storageDir holds tunables.json and layout.json. While competition mode is on (the
      * flag file exists or robot code asked), the storage folder is still set up but the port is not opened; the server
-     * starts when competition mode turns off.
+     * starts when competition mode turns off. Binds exactly this port and throws when it cannot (see
+     * {@link #startOnFirstFree} for a list of ports with a fallback).
      */
     public synchronized void start(int port, File storageDir) throws IOException {
         if (running) return;
+        prepareStart(storageDir, port);
+        startPorts = new int[]{port};
+        startFirstReason = REASON_CONFIGURED;
+        if (off) {
+            logInternal("warn", "Kinetic competition mode is on (sources: " + joinList(competitionSources())
+                    + "); the server is not started");
+            return;
+        }
+        ServerSocket ss = bindOn(port);
+        portReason = REASON_CONFIGURED;
+        startOn(ss);
+    }
+
+    /**
+     * Starts the server on the first port of {@code ports} that is free (idempotent: returns the bound port when it
+     * already runs). The list and {@code firstReason} are saved, so leaving competition mode tries them again. The first
+     * port reports {@code firstReason} ({@link #REASON_CONFIGURED} or {@link #REASON_FALLBACK_NEXTFTC}), a later one
+     * {@link #REASON_FALLBACK_BUSY}. Each port whose bind fails is logged once. While competition mode is on it binds
+     * nothing and returns -1, like {@link #start}. Returns the bound port, or -1 when none was free. Never throws.
+     */
+    public synchronized int startOnFirstFree(int[] ports, String firstReason, File storageDir) {
+        try {
+            if (running) return port;
+            int[] list = ports != null && ports.length > 0 ? ports.clone() : new int[]{DEFAULT_PORT};
+            prepareStart(storageDir, list[0]);
+            startPorts = list;
+            startFirstReason = firstReason != null ? firstReason : REASON_CONFIGURED;
+            if (off) {
+                logInternal("warn", "Kinetic competition mode is on (sources: " + joinList(competitionSources())
+                        + "); the server is not started");
+                return -1;
+            }
+            return bindFirstFree(0, null);
+        } catch (Throwable t) {
+            logInternal("error", "Cannot start the Kinetic server: " + t);
+            return -1;
+        }
+    }
+
+    /** Why the server is on its port: "configured", "fallback-busy", or "fallback-nextftc"; null before the first start. */
+    public String portReason() {
+        return portReason;
+    }
+
+    /** The ports the last start call tries, in order (a copy; null before the first start call). */
+    int[] startPorts() {
+        int[] p = startPorts;
+        return p == null ? null : p.clone();
+    }
+
+    /** The saved port settings reported in hello as serverPort.config (the FTC glue sets what it read from server.json). */
+    public void setServerConfigInfo(ServerConfig c) {
+        serverConfigInfo = c;
+    }
+
+    /** The port settings reported in hello, or null. */
+    public ServerConfig serverConfigInfo() {
+        return serverConfigInfo;
+    }
+
+    /**
+     * The other dashboards and libraries found in the robot code, reported in hello as {@code coexist} (each entry: id,
+     * and optionally version, ports, and note). Stores a copy; null clears it. Hello is not sent again (a second hello
+     * would reset the app's log list): new connections and {@code GET /api/info} see the new list.
+     */
+    public void setCoexist(List<Map<String, Object>> entries) {
+        if (entries == null) {
+            coexist = null;
+            return;
+        }
+        List<Map<String, Object>> copy = new ArrayList<Map<String, Object>>(entries.size());
+        for (Map<String, Object> e : entries) {
+            if (e != null) copy.add(Collections.unmodifiableMap(new LinkedHashMap<String, Object>(e)));
+        }
+        coexist = Collections.unmodifiableList(copy);
+    }
+
+    /** The list set by {@link #setCoexist}, or null. */
+    public List<Map<String, Object>> coexist() {
+        return coexist;
+    }
+
+    /** The storage folder, the start request, and the flag-file vote: the part of starting that never binds. */
+    private void prepareStart(File storageDir, int port) {
         if (storageDir != null) {
             if (!storageDir.isDirectory() && !storageDir.mkdirs()) {
                 logInternal("warn", "Cannot create the storage folder " + storageDir);
@@ -615,14 +731,33 @@ public final class KineticCore {
             if (flag != null && flag.exists()) setCompetitionVote(VOTE_FILE, true);
         } catch (Throwable ignored) {
         }
-        if (off) {
-            logInternal("warn", "Kinetic competition mode is on (sources: " + joinList(competitionSources())
-                    + "); the server is not started");
-            return;
-        }
+    }
+
+    /** Opens the listening socket on this port (0 = any free port); throws when the port cannot be bound. */
+    private static ServerSocket bindOn(int port) throws IOException {
         ServerSocket ss = new ServerSocket();
-        ss.setReuseAddress(true);
-        ss.bind(new InetSocketAddress(port));
+        try {
+            ss.setReuseAddress(true);
+            ss.bind(new InetSocketAddress(port));
+        } catch (IOException e) {
+            closeQuietly(ss);
+            throw e;
+        } catch (RuntimeException e) {
+            closeQuietly(ss); // a port outside 0 to 65535
+            throw e;
+        }
+        return ss;
+    }
+
+    private static void closeQuietly(ServerSocket ss) {
+        try {
+            ss.close();
+        } catch (IOException ignored) {
+        }
+    }
+
+    /** Starts the server's threads on a bound socket. */
+    private void startOn(ServerSocket ss) {
         this.serverSocket = ss;
         this.port = ss.getLocalPort();
         running = true;
@@ -654,6 +789,49 @@ public final class KineticCore {
         });
         publishOpModeTopics();
         logInternal("info", "Kinetic " + VERSION + " listening on port " + this.port);
+    }
+
+    /**
+     * The shared bind loop: tries {@code firstPort} with {@code firstPortReason} when firstPort is non-zero, then the
+     * saved list ({@link #startPorts}: index 0 with {@link #startFirstReason}, later ones fallback-busy), each port once.
+     * Starts on the first that binds and returns it; -1 (one error log) when none does. Caller holds this core's lock.
+     */
+    private int bindFirstFree(int firstPort, String firstPortReason) {
+        int[] list = startPorts != null ? startPorts : new int[]{startPort};
+        List<Integer> ports = new ArrayList<Integer>();
+        List<String> reasons = new ArrayList<String>();
+        if (firstPort > 0) {
+            ports.add(firstPort);
+            reasons.add(firstPortReason != null ? firstPortReason : REASON_CONFIGURED);
+        }
+        for (int i = 0; i < list.length; i++) {
+            if (list[i] != 0 && ports.contains(list[i])) continue; // port 0 (any free port) is never a duplicate
+            ports.add(list[i]);
+            reasons.add(i == 0 ? startFirstReason : REASON_FALLBACK_BUSY);
+        }
+        for (int i = 0; i < ports.size(); i++) {
+            int p = ports.get(i);
+            ServerSocket ss;
+            try {
+                ss = bindOn(p);
+            } catch (IOException | RuntimeException e) {
+                if (bindFailLogged.add(p)) {
+                    String what = e instanceof BindException ? "is in use" : "cannot be opened (" + e.getMessage() + ")";
+                    logInternal("warn", "Port " + p + " " + what
+                            + (i + 1 < ports.size() ? "; trying " + ports.get(i + 1) : ""));
+                }
+                continue;
+            }
+            portReason = reasons.get(i);
+            startOn(ss);
+            return this.port;
+        }
+        List<String> names = new ArrayList<String>();
+        for (Integer p : ports) names.add(String.valueOf(p));
+        logInternal("error", "Cannot start the Kinetic server: " + (names.size() == 1 ? "port " : "ports ")
+                + joinList(names) + (names.size() == 1 ? " is" : " are") + " not free. The robot keeps running without"
+                + " the dashboard.");
+        return -1;
     }
 
     public synchronized void stop() {
@@ -875,8 +1053,18 @@ public final class KineticCore {
         features.put("roles", true);
         features.put("gamepadMonitor", gamepadSource != null);
         features.put("controls", true);
-        return Json.obj("protocol", PROTOCOL_VERSION, "server", "kinetic-robot/" + VERSION, "ts", round3(now()),
-                "robot", robot, "build", buildInfo(), "cameras", new ArrayList<Object>(cameras), "features", features);
+        Map<String, Object> hello = Json.obj("protocol", PROTOCOL_VERSION, "server", "kinetic-robot/" + VERSION, "ts",
+                round3(now()), "robot", robot, "build", buildInfo(), "cameras", new ArrayList<Object>(cameras),
+                "features", features);
+        if (running) {
+            Map<String, Object> sp = Json.obj("port", port, "reason", portReason != null ? portReason : REASON_CONFIGURED);
+            ServerConfig cfg = serverConfigInfo;
+            if (cfg != null) sp.put("config", cfg.toJson());
+            hello.put("serverPort", sp);
+        }
+        List<Map<String, Object>> co = coexist;
+        if (co != null) hello.put("coexist", new ArrayList<Object>(co));
+        return hello;
     }
 
     private String helloJson() {
@@ -1383,6 +1571,9 @@ public final class KineticCore {
             } else if ("layoutPut".equals(t)) {
                 handleLayoutPut(m);
                 reply(c, req, null, null);
+            } else if ("serverConfig".equals(t)) {
+                File f = handleServerConfig(m);
+                reply(c, req, null, Json.obj("restartNeeded", true, "file", f.getAbsolutePath()));
             } else {
                 throw new IllegalArgumentException("Unknown command '" + t + "'");
             }
@@ -1805,6 +1996,29 @@ public final class KineticCore {
         Double v = Json.num(m, "value");
         if (!"stop".equals(prop) && v == null) throw new IllegalArgumentException("hwSet " + prop + " needs a value");
         return h.handle(name, prop, v == null ? 0 : v);
+    }
+
+    /**
+     * The app's serverConfig command: saves the port settings in server.json (used when the Robot Controller app next
+     * starts). Refused while an OpMode runs. Returns the file.
+     */
+    File handleServerConfig(Map<String, Object> m) throws IOException {
+        if ("RUNNING".equals(opState)) {
+            throw new IllegalStateException("Stop the OpMode first; the port is saved only while no OpMode runs.");
+        }
+        File dir = storageDir;
+        if (dir == null) throw new IOException("Kinetic has no storage folder");
+        if (!m.containsKey("port") || !m.containsKey("fallbackPort") || !m.containsKey("nextFtc")) {
+            throw new IllegalArgumentException("serverConfig needs port, fallbackPort, and nextFtc");
+        }
+        ServerConfig cfg = ServerConfig.parse(m);
+        cfg.validate();
+        File f = cfg.write(dir);
+        serverConfigInfo = cfg;
+        logInternal("info", "Dashboard: saved the server port settings (port " + cfg.port + ", fallback "
+                + cfg.fallbackPort + ", NextFTC: " + cfg.nextFtc + ") in " + f.getAbsolutePath()
+                + "; restart the Robot Controller app to use them");
+        return f;
     }
 
     private void handleLayoutPut(Map<String, Object> m) throws IOException {

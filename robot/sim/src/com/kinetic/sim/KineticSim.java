@@ -21,6 +21,7 @@ import com.kinetic.core.Json;
 import com.kinetic.core.LogSink;
 import com.kinetic.core.OpModeControl;
 import com.kinetic.core.OpModeInfo;
+import com.kinetic.core.ServerConfig;
 import com.kinetic.core.KineticCore;
 import com.kinetic.sim.BioBuzzConstants.Hardware;
 import com.kinetic.sim.BioBuzzConstants.Shooter;
@@ -37,6 +38,9 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -61,8 +65,13 @@ import java.util.zip.ZipOutputStream;
  * battery builders, plus {@code @KineticTunable} on {@link BioBuzzConstants}), so every value carries {@code meta.role},
  * group, and units, while the topic names stay the ones the sim published before roles existed.
  *
- * <p>Usage: java -cp out com.kinetic.sim.KineticSim [--port 5810] [--source DIR] [--storage DIR] [--examples DIR]
- * [--demo-gamepad]
+ * <p>Usage: java -cp out com.kinetic.sim.KineticSim [--port 5810] [--fallback-port 5812] [--port-busy] [--source DIR]
+ * [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist ID,ID,...]
+ *
+ * <p>Ports: the server starts on --port, or on --fallback-port when --port is in use (hello serverPort.reason
+ * "fallback-busy"). --port-busy first holds --port with a stand-in server that answers every request with 404, like
+ * another tool's server, so the fallback and the app's port probe can be tried on a laptop. --coexist reports these
+ * tool ids in hello.coexist (each with the note "simulated"), for the app's "Running alongside" card.
  */
 public final class KineticSim {
     static final double DT = 0.02;
@@ -157,6 +166,12 @@ public final class KineticSim {
     final SimAuto simAuto = new SimAuto(this);
     /** --examples: folder with the example kinetic.project.json, paths/, and autos/ (null = robot/sim/assets/kinetic). */
     File examplesDir;
+    /** --fallback-port: the port the server uses when the primary port is in use. */
+    int fallbackPort = KineticCore.FALLBACK_PORT;
+    /** --port-busy: hold the primary port with a stand-in server that answers 404, so the server starts on the fallback. */
+    boolean portBusy;
+    /** --coexist: tool ids reported in hello.coexist (null = not reported). */
+    List<String> coexistIds;
 
     // ---- Kinetic API handles (set up in run() before the server starts). The topic NAMES are the ones the sim published
     // before roles existed (saved layouts depend on them); the builders only add roles, groups, units, and a few
@@ -224,6 +239,9 @@ public final class KineticSim {
     public static void main(String[] args) throws Exception {
         System.setProperty("java.awt.headless", "true");
         int port = KineticCore.DEFAULT_PORT;
+        int fallbackPort = KineticCore.FALLBACK_PORT;
+        boolean portBusy = false;
+        List<String> coexist = null;
         File source = null;
         File storage = new File("kinetic-sim-data");
         File examples = null;
@@ -231,13 +249,22 @@ public final class KineticSim {
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
             if ((a.equals("--port") || a.equals("-p")) && i + 1 < args.length) port = Integer.parseInt(args[++i]);
+            else if (a.equals("--fallback-port") && i + 1 < args.length) fallbackPort = Integer.parseInt(args[++i]);
+            else if (a.equals("--port-busy")) portBusy = true;
+            else if (a.equals("--coexist") && i + 1 < args.length) coexist = coexistIds(args[++i]);
             else if (a.equals("--source") && i + 1 < args.length) source = new File(args[++i]);
             else if (a.equals("--storage") && i + 1 < args.length) storage = new File(args[++i]);
             else if (a.equals("--examples") && i + 1 < args.length) examples = new File(args[++i]);
             else if (a.equals("--demo-gamepad")) demoGamepad = true;
             else if (a.equals("--help") || a.equals("-h")) {
-                System.out.println("Usage: KineticSim [--port 5810] [--source DIR] [--storage DIR] [--examples DIR]"
-                        + " [--demo-gamepad]");
+                System.out.println("Usage: KineticSim [--port 5810] [--fallback-port 5812] [--port-busy] [--source DIR]"
+                        + " [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist ID,ID,...]");
+                System.out.println("  --fallback-port N  the port to use when --port is in use (default "
+                        + KineticCore.FALLBACK_PORT + ")");
+                System.out.println("  --port-busy        hold --port with a stand-in server that answers 404, so the"
+                        + " simulator starts on the fallback port");
+                System.out.println("  --coexist IDS      report these tool ids (comma-separated, for example"
+                        + " ftcDashboard,panels,nextFtc) in hello.coexist");
                 System.out.println("  --demo-gamepad  start with the \"" + DEMO_GAMEPAD + "\" toggle on: the gamepad"
                         + " monitor shows moving demo input (the robot does not move)");
                 return;
@@ -248,7 +275,78 @@ public final class KineticSim {
         KineticSim sim = new KineticSim();
         sim.examplesDir = examples;
         sim.demoGamepadDefault = demoGamepad;
+        sim.fallbackPort = fallbackPort;
+        sim.portBusy = portBusy;
+        sim.coexistIds = coexist;
         sim.run(port, source, storage);
+    }
+
+    /** The ids of --coexist: comma-separated, blanks and repeats skipped. */
+    static List<String> coexistIds(String text) {
+        List<String> out = new ArrayList<String>();
+        for (String id : text.split(",")) {
+            String t = id.trim();
+            if (!t.isEmpty() && !out.contains(t)) out.add(t);
+        }
+        return out;
+    }
+
+    /** hello.coexist entries for the --coexist ids: {id, note: "simulated"}. */
+    static List<Map<String, Object>> coexistEntries(List<String> ids) {
+        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
+        for (String id : ids) out.add(Json.obj("id", id, "note", "simulated"));
+        return out;
+    }
+
+    /**
+     * --port-busy: binds {@code port} (without SO_REUSEADDR, like another program) and answers every request on a daemon
+     * thread with "404 Not Found", then closes, the way another tool's server answers /ws: the app sees a failed
+     * WebSocket, not a hang. Returns the socket (kept open while the simulator runs).
+     */
+    static ServerSocket holdPort(int port) throws IOException {
+        final ServerSocket ss = new ServerSocket();
+        ss.bind(new InetSocketAddress(port));
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                while (!ss.isClosed()) {
+                    Socket s = null;
+                    try {
+                        s = ss.accept();
+                        s.setSoTimeout(2000);
+                        readRequestHead(s.getInputStream());
+                        byte[] body = "Not found (the simulator's --port-busy stand-in)\n".getBytes("UTF-8");
+                        String head = "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain; charset=utf-8\r\n"
+                                + "Content-Length: " + body.length + "\r\nConnection: close\r\n\r\n";
+                        s.getOutputStream().write(head.getBytes("UTF-8"));
+                        s.getOutputStream().write(body);
+                        s.getOutputStream().flush();
+                    } catch (IOException ignored) {
+                        // a client that went away
+                    } finally {
+                        if (s != null) {
+                            try {
+                                s.close();
+                            } catch (IOException ignored) {
+                            }
+                        }
+                    }
+                }
+            }
+        }, "sim-port-busy");
+        t.setDaemon(true);
+        t.start();
+        return ss;
+    }
+
+    /** Reads up to the blank line that ends an HTTP request head (at most 16 KiB), so closing never resets the client. */
+    private static void readRequestHead(InputStream in) throws IOException {
+        int matched = 0, n = 0, b;
+        byte[] end = {'\r', '\n', '\r', '\n'};
+        while (matched < 4 && n++ < 16384 && (b = in.read()) >= 0) {
+            if (b == end[matched]) matched++;
+            else matched = b == '\r' ? 1 : 0;
+        }
     }
 
     void run(int port, final File source, File storage) throws Exception {
@@ -341,11 +439,21 @@ public final class KineticSim {
         });
 
         core.setOpModes(Arrays.asList(OPMODES));
-        core.start(port, storage);
+        if (coexistIds != null) core.setCoexist(coexistEntries(coexistIds));
+        if (portBusy) {
+            holdPort(port);
+            System.out.println("--port-busy: a stand-in server that answers 404 holds port " + port);
+        }
+        core.setServerConfigInfo(new ServerConfig(port, fallbackPort, ServerConfig.NEXTFTC_YIELD));
+        int bound = core.startOnFirstFree(new int[]{port, fallbackPort}, KineticCore.REASON_CONFIGURED, storage);
+        if (bound < 0) {
+            throw new IOException("Cannot start the simulator: " + (port == fallbackPort ? "port " + port + " is"
+                    : "ports " + port + " and " + fallbackPort + " are") + " not free");
+        }
         core.refreshDevices();
         System.out.println();
         System.out.println("Kinetic simulator running: http://localhost:" + core.port() + "/  (WebSocket ws://localhost:"
-                + core.port() + "/ws)");
+                + core.port() + "/ws), port reason: " + core.portReason());
         System.out.println("Storage: " + storage.getAbsolutePath() + (source != null ? "   Source: " + source : ""));
         System.out.println("Press Ctrl+C to stop.");
         System.out.println();

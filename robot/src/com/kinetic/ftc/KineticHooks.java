@@ -7,11 +7,13 @@ import android.os.Build;
 
 import com.kinetic.Kinetic;
 import com.kinetic.KineticRoles;
+import com.kinetic.adapt.KineticCoexist;
 import com.kinetic.core.AssetLister;
 import com.kinetic.core.AssetProvider;
 import com.kinetic.core.LogSink;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.LimelightLink;
+import com.kinetic.core.ServerConfig;
 import com.qualcomm.ftccommon.FtcEventLoop;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
@@ -135,9 +137,19 @@ public final class KineticHooks {
         try {
             // competition mode: while this file exists the server never opens its port (checked again every second)
             core.setCompetitionFlagFile(new File(AppUtil.FIRST_FOLDER, KineticCore.COMPETITION_FILE_NAME));
-            core.start(KineticCore.DEFAULT_PORT, new File(AppUtil.FIRST_FOLDER, "kinetic"));
+            // the port from /sdcard/FIRST/kinetic/server.json (5810, fallback 5812); with NextFTC's telemetry server in
+            // the code and the "yield" policy, Kinetic starts on the fallback and leaves 5810 to NextFTC
+            File dir = new File(AppUtil.FIRST_FOLDER, "kinetic");
+            ServerConfig cfg = ServerConfig.read(dir, core);
+            boolean nextFtc = KineticCoexist.present(KineticCoexist.NEXT_FTC);
+            core.setServerConfigInfo(cfg);
+            int p = core.startOnFirstFree(cfg.portOrder(nextFtc), cfg.firstReason(nextFtc), dir);
+            if (p < 0 && !core.off()) {
+                core.logInternal("info", "To use other ports, edit " + new File(dir, ServerConfig.FILE_NAME)
+                        + " and restart the Robot Controller app.");
+            }
         } catch (Throwable t) {
-            core.logInternal("error", "Cannot start the Kinetic server on port " + KineticCore.DEFAULT_PORT + ": " + t);
+            core.logInternal("error", "Cannot start the Kinetic server: " + t);
         }
         limelight = new LimelightLink(core);
         updateLimelightHost();

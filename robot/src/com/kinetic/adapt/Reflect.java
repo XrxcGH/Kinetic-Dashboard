@@ -339,4 +339,67 @@ final class Reflect {
     static String nameOf(Object o) {
         return o == null ? "null" : o.getClass().getName();
     }
+
+    // ------------------------------------------------------------------------------------------------ class probes
+
+    /**
+     * Finds a class by name without initializing it, or returns null (the test seam behind {@link #findClass}: tests map
+     * real vendor class names to synthetic fakes).
+     */
+    interface ClassProbe {
+        Class<?> find(String name);
+    }
+
+    /** The default probe: {@code Class.forName(name, false, loader)}; null on any failure, LinkageError included. */
+    private static final ClassProbe DEFAULT_PROBE = new ClassProbe() {
+        @Override
+        public Class<?> find(String name) {
+            try {
+                return Class.forName(name, false, Reflect.class.getClassLoader());
+            } catch (Throwable t) {
+                return null;
+            }
+        }
+    };
+
+    /** Marks a cached probe whose class was not found. */
+    private static final class Absent {
+        private Absent() {
+        }
+    }
+
+    private static final Class<?> ABSENT = Absent.class;
+    /** Probe results per class name ({@link #ABSENT} when not found). */
+    private static final ConcurrentHashMap<String, Class<?>> CLASSES = new ConcurrentHashMap<String, Class<?>>();
+    private static volatile ClassProbe probe = DEFAULT_PROBE;
+
+    /** Replaces the class probe (tests); null restores the default. Either way the cache is cleared. */
+    static void setClassProbe(ClassProbe p) {
+        probe = p != null ? p : DEFAULT_PROBE;
+        CLASSES.clear();
+    }
+
+    /**
+     * The class named {@code name}, or null when it is not in the app. Never initializes the class (no static
+     * initializer runs) and never throws. Cached per name, so a repeated probe costs one map lookup.
+     */
+    static Class<?> findClass(String name) {
+        if (name == null) return null;
+        Class<?> c = CLASSES.get(name);
+        if (c == null) {
+            Class<?> found = null;
+            try {
+                found = probe.find(name);
+            } catch (Throwable ignored) {
+            }
+            c = found != null ? found : ABSENT;
+            CLASSES.put(name, c);
+        }
+        return c == ABSENT ? null : c;
+    }
+
+    /** True when the class named {@code name} is in the app (see {@link #findClass}). */
+    static boolean classPresent(String name) {
+        return findClass(name) != null;
+    }
 }
