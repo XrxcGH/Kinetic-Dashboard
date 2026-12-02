@@ -478,7 +478,7 @@ async function visitDashboard(page, combo, p) {
     await capture(page, combo, p, 'Side panel closed');
   });
   await step(combo, p, 'Add widget (side panel: Widgets)', async () => {
-    await page.click('.dash-add');
+    await page.click('.titlebar button.tb-action[title="Add a widget (A)"]');
     await settle(page, 400);
     await capture(page, combo, p, 'Add widget (side panel: Widgets)', { shotAlways: true });
   });
