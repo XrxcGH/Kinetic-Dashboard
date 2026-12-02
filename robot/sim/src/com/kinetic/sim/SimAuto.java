@@ -27,10 +27,12 @@ import java.util.Locale;
  *   <li>{@link SimDrivetrain}: the sim's holonomic physics as a {@link KineticDrivetrain}. Field-relative commands
  *   become target velocities that the robot reaches under acceleration limits, so the controller has real lag to
  *   correct.</li>
- *   <li>Named commands that drive the sim's mechanisms: {@code spinUp} (flywheel to launch speed), {@code intake} and
- *   {@code stopIntake} (intake on and off; pieces arrive while it runs, up to {@link #CAPACITY}), and {@code score}
- *   (spins up, waits until at speed, feeds until the robot holds no pieces or {@link #SCORE_TIMEOUT_S} passes). Each
- *   one logs what it did (source "auto").</li>
+ *   <li>Named commands that drive the sim's mechanisms: {@code spinUp} (flywheel to launch speed), {@code intake} (a
+ *   command: the intake runs and pieces arrive until the robot holds {@link #CAPACITY}; it also ends when its path
+ *   marker or its deadline or race group ends, or when another command turns the intake off, and it leaves the intake
+ *   off), {@code stopIntake} (intake off; older autos use it), and {@code score} (intake off, spins up, waits until at
+ *   speed, feeds until the robot holds no pieces or {@link #SCORE_TIMEOUT_S} passes). Each one logs what it did
+ *   (source "auto").</li>
  *   <li>Files: the runtime's endpoints serve {@code <--storage>/autos} (the SD card folder). On the first run (no such
  *   folder yet) the example project, paths, and autos from {@code robot/sim/assets/kinetic} are copied there.</li>
  * </ul>
@@ -165,11 +167,10 @@ final class SimAuto {
                         KineticSim.shotTable(sim.rangeToGoal()), sim.rangeToGoal()));
             }
         });
-        KineticNamedCommands.register("intake", new Runnable() {
+        KineticNamedCommands.register("intake", new KineticCommandFactory() {
             @Override
-            public void run() {
-                intakeOn = true;
-                log(String.format(Locale.US, "intake: intake on (holding %d of %d pieces)", pieces(), CAPACITY));
+            public KineticCommand create() {
+                return new IntakeCommand();
             }
         });
         KineticNamedCommands.register("stopIntake", new Runnable() {
@@ -191,7 +192,41 @@ final class SimAuto {
         return (int) Math.floor(held + 1e-9);
     }
 
-    /** Spins up, waits until the flywheel is at speed (and settled), then feeds until the robot is empty. */
+    /**
+     * Runs the intake until the robot is full ({@link #CAPACITY} pieces), or until something ends it first: the end of
+     * the path whose event marker started it, the deadline or race group it runs in, or another command that turns the
+     * intake off ({@code score}, {@code stopIntake}, or a second intake that ended). The intake is off afterwards.
+     */
+    final class IntakeCommand implements KineticCommand {
+        @Override
+        public void initialize() {
+            intakeOn = true;
+            log(String.format(Locale.US, "intake: intake on (holding %d of %d pieces)", pieces(), CAPACITY));
+        }
+
+        @Override
+        public void execute() {
+            // pieces arrive in update() while intakeOn is set
+        }
+
+        @Override
+        public boolean isFinished() {
+            // also ends when another command turned the intake off, so a parallel group never waits on it forever
+            return !intakeOn || pieces() >= CAPACITY;
+        }
+
+        @Override
+        public void end(boolean interrupted) {
+            intakeOn = false;
+            log(String.format(Locale.US, pieces() >= CAPACITY ? "intake: full, intake off (holding %d of %d pieces)"
+                    : "intake: intake off (holding %d of %d pieces)", pieces(), CAPACITY));
+        }
+    }
+
+    /**
+     * Spins up, waits until the flywheel is at speed (and settled), then feeds until the robot is empty. The intake is
+     * off while it feeds.
+     */
     final class ScoreCommand implements KineticCommand {
         double t0;
         int shots0, pieces0;
@@ -201,6 +236,7 @@ final class SimAuto {
             t0 = KineticCommands.nowS();
             shots0 = sim.shots;
             pieces0 = pieces();
+            intakeOn = false; // no intaking while feeding
             scoring = true;
             feedRequest = false;
             double aim = aimErrorDeg();
