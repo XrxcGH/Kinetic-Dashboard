@@ -12,7 +12,7 @@ import { Switch } from '../components/Switch';
 import { GamepadPanel } from './driver/gamepad/GamepadPanel';
 import { sendStop } from '../robot/stopOpMode';
 import { rovingKeyDown, rovingTabIndex } from '../lib/a11y';
-import { NotConnected } from '../components/notConnected';
+import { COMPETITION_SETTINGS_PLACE, NotConnected, useCompetitionOffKind, type CompetitionOff } from '../components/notConnected';
 import { PRODUCT } from '@shared/names';
 import { readLS, writeLS } from '../lib/storage';
 import { activeOpModeName } from '../robot/selectors';
@@ -91,6 +91,8 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
   const controlOn = useRobot((s) => s.hello?.features.opmodeControl);
   const noLibrary = useRobot((s) => s.noLibrary);
   const connected = status === 'connected';
+  // Competition mode keeps Kinetic off the robot on purpose: say so instead of "connect" (Connect is disabled).
+  const competition = useCompetitionOffKind();
 
   const [selected, setSelectedState] = useState<string | null>(() => readLS('kinetic.driver.selected'));
   const [recent, setRecent] = useState<string[]>(loadRecent);
@@ -123,9 +125,13 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
   const canStart = connected && controlOn !== false && state === 'INIT';
 
   const why = !connected
-    ? noLibrary
-      ? `The robot's code has no ${PRODUCT} library, so run OpModes from the Driver Station for now.`
-      : 'Connect to the robot to run OpModes.'
+    ? competition === 'local'
+      ? `Competition mode is on, so ${PRODUCT} does not connect to the robot. Turn it off in ${COMPETITION_SETTINGS_PLACE} to run OpModes from here.`
+      : competition === 'robot'
+        ? 'The robot has competition mode on, so run OpModes from the Driver Station.'
+        : noLibrary
+          ? `The robot's code has no ${PRODUCT} library, so run OpModes from the Driver Station for now.`
+          : 'Connect to the robot to run OpModes.'
     : controlOn === false
       ? "This robot's Kinetic server cannot control OpModes (feature turned off)."
       : state === 'RUNNING'
@@ -228,7 +234,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
 
       <div className="ds-col-run">
         <section className="panel ds-run" aria-label="Run the OpMode">
-          <RunStatus opState={opState} opModes={opModes} connected={connected} />
+          <RunStatus opState={opState} opModes={opModes} connected={connected} competition={competition} />
 
           <ol className="ds-steps" aria-label="Steps to run an OpMode">
             {steps.map((s) => (
@@ -302,10 +308,13 @@ const RunStatus = memo(function RunStatus({
   opState,
   opModes,
   connected,
+  competition,
 }: {
   opState: OpModeStateMsg | null;
   opModes: OpModeInfo[];
   connected: boolean;
+  /** Competition mode keeps Kinetic off the robot (the pill and the OpMode line say so). */
+  competition: CompetitionOff;
 }) {
   const [, setTick] = useState(0);
   const [autoStop, setAutoStopState] = useState(() => readLS('kinetic.driver.autoStop') !== '0');
@@ -348,7 +357,9 @@ const RunStatus = memo(function RunStatus({
   };
 
   const pill = !connected
-    ? { cls: 'off', word: 'Not connected', icon: <Icon d={IC.plug} size={18} /> }
+    ? competition
+      ? { cls: 'off', word: 'Off', icon: <Icon d={IC.power} size={18} /> }
+      : { cls: 'off', word: 'Not connected', icon: <Icon d={IC.plug} size={18} /> }
     : state === 'RUNNING'
       ? { cls: 'run', word: 'Running', icon: <span className="ds-pill-live" /> }
       : state === 'INIT'
@@ -369,7 +380,7 @@ const RunStatus = memo(function RunStatus({
           <div className="ds-active">
             <span className="ds-active-kind">{active ? (FLAVOR_LABEL[flavor ?? ''] ?? 'OpMode') : 'OpMode'}</span>
             <span className="ds-active-name truncate" title={active ?? undefined}>
-              {connected ? active ?? 'None running' : 'Not connected to the robot'}
+              {connected ? active ?? 'None running' : competition ? 'Competition mode is on' : 'Not connected to the robot'}
             </span>
           </div>
         </div>

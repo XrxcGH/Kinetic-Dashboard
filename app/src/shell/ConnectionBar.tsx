@@ -15,6 +15,7 @@ import {
   visibleOpModeName,
 } from '../robot/selectors';
 import { competitionStatusText } from '../robot/competitionStatus';
+import { formatVolts } from '../robot/format';
 import { useTheme } from '../lib/theme';
 import { navigate, openDoc, SETUP_DOC } from '../lib/nav';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
@@ -213,7 +214,7 @@ export function ConnectionBar() {
         { k: replay ? 'Source' : 'Robot', v: replay ? 'A recording (not connected)' : robotName },
         ...(connected && !replay ? [{ k: 'Address', v: addrText(host, port) }, { k: 'Round trip', v: latencyText }] : []),
         { k: 'OpMode', v: opName ? `${opWord}: ${opName}` : 'None running' },
-        ...(typeof battery === 'number' ? [{ k: 'Battery', v: `${battery.toFixed(2)} V (${batteryWord})` }] : []),
+        ...(typeof battery === 'number' ? [{ k: 'Battery', v: `${formatVolts(battery)} (${batteryWord})` }] : []),
         ...(build ? [{ k: 'Code on the robot', v: `${build}${hello?.build?.time ? `, built ${hello.build.time}` : ''}` }] : []),
       ]
     : [];
@@ -319,8 +320,8 @@ export function ConnectionBar() {
               </button>
             )}
             {typeof battery === 'number' && (
-              <span className={`badge ${batteryInfo?.badge} connbar-battery`} title={`Battery ${battery.toFixed(2)} V (${batteryWord})`}>
-                <span aria-hidden>{batteryInfo?.icon}</span> {battery.toFixed(2)} V
+              <span className={`badge ${batteryInfo?.badge} connbar-battery`} title={`Battery ${formatVolts(battery)} (${batteryWord})`}>
+                <span aria-hidden>{batteryInfo?.icon}</span> {formatVolts(battery)}
               </span>
             )}
             {showBuild && (
