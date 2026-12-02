@@ -26,7 +26,7 @@ import {
   tunableTitle,
   unitsOf,
 } from '../components/tunables/tunableMeta';
-import { askConfirm } from '../components/Modal';
+import { confirmRevertAll, revertableCount, revertField } from '../components/tunables/revertAll';
 import { notify, notifyError } from '../components/toast';
 import { chooseProjectDir, useProjectDir } from '../lib/appSettings';
 import { WriteToCodeModal, type WriteToCodeState } from './tunables/WriteToCodeModal';
@@ -96,11 +96,7 @@ const TunableRow = memo(function TunableRow({ field, doc, connected }: { field: 
   const revert = async () => {
     setBusy(true);
     try {
-      const r = await useRobot.getState().tuneRevert([field.id]);
-      if (r.ok) notify(`${title} is back to its default.`, 'ok');
-      else notify(`Could not revert ${title}: ${r.error ?? 'the robot refused.'}`, 'err');
-    } catch (e) {
-      notifyError(`Could not revert ${title}`, e);
+      await revertField(field);
     } finally {
       setBusy(false);
     }
@@ -597,31 +593,12 @@ export default function TunablesPage() {
     }
   };
 
-  const revertAll = async () => {
-    const n = allFields.filter((f) => f.modified || f.saved).length;
-    const ok = await askConfirm({
-      title: 'Revert every tunable?',
-      message: (
-        <>
-          All {plural(n, 'changed field')} go back to the values compiled into the code, and every value saved on the robot is forgotten. This
-          cannot be undone.
-        </>
-      ),
-      okLabel: 'Revert all',
-      danger: true,
+  const revertAll = () =>
+    confirmRevertAll({
+      count: revertableCount(allFields),
+      filtered: filtering || selection != null,
+      onBusy: (b) => setBusy(b ? 'revert' : null),
     });
-    if (!ok) return;
-    setBusy('revert');
-    try {
-      const r = await useRobot.getState().tuneRevert();
-      if (r.ok) notify('Every tunable is back to its compiled default.', 'ok');
-      else notify(`Could not revert: ${r.error ?? 'the robot refused.'}`, 'err');
-    } catch (e) {
-      notifyError('Could not revert', e);
-    } finally {
-      setBusy(null);
-    }
-  };
 
   const previewWrite = async (dirOverride?: string) => {
     if (!isElectron) {

@@ -51,20 +51,9 @@ export function groupInSelection(groupName: string, selection: string | null): b
   return groupName === selection || groupName.startsWith(selection + '.');
 }
 
-export interface FieldFilters {
-  modified: boolean;
-  saved: boolean;
-  readOnly: boolean;
-}
-
-export function fieldMatches(f: TunableField, terms: string[], filters: FieldFilters, doc?: FieldDoc): boolean {
-  if (filters.modified && !f.modified) return false;
-  if (filters.saved && !f.saved) return false;
-  if (filters.readOnly && !f.readOnly) return false;
-  if (!terms.length) return true;
-  const hay = `${f.id} ${f.type} ${doc?.doc ?? ''} ${doc?.marker ?? ''}`.toLowerCase();
-  return terms.every((t) => hay.includes(t));
-}
+// The search moved to components/tunables/search.ts (shared with the dashboard Tunables card); re-exported here so the
+// page's imports stay the same.
+export { fieldMatches, type FieldFilters } from '../../components/tunables/search';
 
 /** A Java class name with nested-class `$` separators written as dots. */
 export const norm = (s: string) => s.replace(/\$/g, '.');
