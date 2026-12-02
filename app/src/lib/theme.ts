@@ -1,7 +1,9 @@
 // Light / dark theme ("ink" = dark, default; "paper" = light).  Colors are CSS variables in styles/brand.css;
 // canvas-drawn widgets (graphs, field) read them with cssVar() so they follow the theme too.
 import { create } from 'zustand';
+import { overlayHeightFor } from '@shared/titlebar';
 import { isElectron, native } from './ipc';
+import { useUiScale } from './uiScale';
 
 export type ThemeName = 'dark' | 'light';
 
@@ -81,6 +83,25 @@ function mirrorToNative(t: ThemeName) {
   }
 }
 
+/**
+ * Tells the Electron main process the title bar's theme and overlay height (DIPs, from the UI scale), so the native
+ * window buttons match the bar (TITLEBAR-SPEC section 5).  Main picks the colors itself.  Called on every theme change
+ * and by the title bar on mount and on every UI scale change.  Resolves (never rejects) after main applied it; does
+ * nothing in a plain browser.
+ */
+export function syncTitleBarOverlay(): Promise<void> {
+  if (!isElectron) return Promise.resolve();
+  try {
+    const theme = useTheme.getState().theme;
+    const height = overlayHeightFor(useUiScale.getState().scale);
+    return native.window.setTitleBar({ theme, height }).catch(() => {
+      /* an older main process, or no window yet */
+    });
+  } catch {
+    return Promise.resolve();
+  }
+}
+
 export const useTheme = create<{ theme: ThemeName; setTheme(t: ThemeName): void; toggle(): void }>((set, get) => ({
   theme: initial(),
   setTheme(t) {
@@ -94,6 +115,7 @@ export const useTheme = create<{ theme: ThemeName; setTheme(t: ThemeName): void;
     applyTheme(t);
     mirrorToNative(t);
     set({ theme: t });
+    void syncTitleBarOverlay();
   },
   toggle() {
     get().setTheme(get().theme === 'dark' ? 'light' : 'dark');

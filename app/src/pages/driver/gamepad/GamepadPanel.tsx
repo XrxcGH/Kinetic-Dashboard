@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GamepadState } from '@shared/protocol';
 import { useRobot } from '../../../robot/store';
+import { setKeyboardDriving } from '../../../robot/drivingStore';
 import { Switch } from '../../../components/Switch';
 import { notify } from '../../../components/toast';
 import { VirtualGamepad } from './VirtualGamepad';
@@ -180,6 +181,12 @@ export function GamepadPanel() {
       notify('Virtual gamepad turned off: the robot disconnected.', 'warn');
     }
   }, [status, setEnabled]);
+
+  // The title bar ignores Alt, F10, and the menu keys while the keyboard drives (robot/drivingStore.ts).
+  useEffect(() => {
+    setKeyboardDriving(source === 'keyboard' && enabled);
+    return () => setKeyboardDriving(false);
+  }, [source, enabled]);
 
   // ------------------------------------------------------------------ keyboard source
   useEffect(() => {

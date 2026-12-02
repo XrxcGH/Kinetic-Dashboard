@@ -21,7 +21,7 @@
 .docs-nav {
   position: sticky;
   top: 0;
-  max-height: calc(100vh - var(--bar-h, 56px) - var(--status-h, 28px) - 150px);
+  max-height: calc(100vh - var(--titlebar-offset, 0px) - var(--bar-h, 48px) - var(--status-h, 28px) - 150px);
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -158,7 +158,7 @@
 .doc-toc {
   position: sticky;
   top: var(--space-2, 8px);
-  max-height: calc(100vh - var(--bar-h, 56px) - var(--status-h, 28px) - 150px);
+  max-height: calc(100vh - var(--titlebar-offset, 0px) - var(--bar-h, 48px) - var(--status-h, 28px) - 150px);
   overflow: auto;
   flex-direction: column;
   gap: 6px;

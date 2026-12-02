@@ -7,8 +7,9 @@
    after it and may refine them (selectors here are kept low-specificity on purpose: states use :where()).
 
    SHARED CLASSES (use them in every page and widget; do not redefine them)
-     shell    .app > .nav (.nav-brand, .nav-section > .nav-section-title + .nav-item(.active) > .nav-icon + .nav-label),
-              .main > .connbar, .page-wrap > .page(.fill), .replay-bar, .statusbar
+     shell    .shell > .titlebar (shell/titlebar/titlebar.css) + .app.app-body > .nav (.nav-section > .nav-section-title +
+              .nav-item(.active) > .nav-icon + .nav-label, then .nav-foot > .nav-collapse-btn), .main > .connbar,
+              .page-wrap > .page(.fill), .replay-bar, .statusbar
      layout   .page-header (h1, then .page-sub on its own line, and a right-aligned .toolbar), .toolbar, .row, .col,
               .split, .scroll (overflow auto), .spacer (flex: 1)
      cards    .panel (12 px radius, 20 px padding, resting shadow; change the padding with --panel-pad),
@@ -74,10 +75,22 @@ body {
 /* ====================================================================================================
    APP SHELL
    ==================================================================================================== */
-.app {
+.shell {
   display: flex;
+  flex-direction: column;
   height: 100%;
   min-width: 0;
+}
+/* The nav | main row under the title bar.  Its 1 px top rule is the title bar's bottom edge, so the overlay height can
+   equal the bar height exactly (TITLEBAR-SPEC 3.2). */
+.app {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.app-body {
+  border-top: 1px solid var(--titlebar-divider);
 }
 
 /* ---------------------------------------------------------------- left navigation */
@@ -87,7 +100,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-3) 10px var(--space-4);
+  /* No bottom padding: the sticky .nav-foot carries it, so nothing scrolls into view below the toggle. */
+  padding: var(--space-3) 10px 0;
   background: var(--bg-2);
   border-right: 1px solid var(--border);
   overflow-x: hidden;
@@ -100,69 +114,9 @@ body {
 .nav-collapsed .nav {
   width: var(--nav-w-collapsed);
 }
-.nav-brand {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  height: 44px;
-  padding: 0 8px;
-  margin-bottom: var(--space-2);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  cursor: pointer;
-  user-select: none;
-  transition: background-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
-}
-.nav-brand:where(:hover) {
-  background: var(--panel-hover);
-}
-.nav-brand:where(:active) {
-  transform: scale(0.98);
-}
-.nav-logo {
-  width: 28px;
-  flex: none;
-  display: inline-flex;
-  justify-content: center;
-  color: var(--accent);
-  font-weight: 800;
-  font-size: 18px;
-  letter-spacing: -3px;
-  padding-right: 3px; /* the tight tracking also trims the last glyph; this re-centers the mark */
-}
-.nav-title {
-  font-family: var(--font-head);
-  font-size: 19px;
-  font-weight: 800;
-  font-style: normal;
-  letter-spacing: -0.02em;
-  text-transform: uppercase;
-}
-.nav-toggle {
-  margin-left: auto;
-  padding-right: 4px;
-  color: var(--muted);
-  font-size: 16px;
-  line-height: 1;
-  opacity: 0;
-}
-.nav-brand:where(:hover, :focus-visible) .nav-toggle {
-  opacity: 1;
-}
-.nav-title,
-.nav-toggle,
 .nav-label {
   transition: opacity var(--dur) var(--ease);
 }
-.nav-collapsed .nav-title,
-.nav-collapsed .nav-toggle,
 .nav-collapsed .nav-label {
   opacity: 0;
 }
@@ -278,11 +232,11 @@ body {
 .nav-label {
   min-width: 0;
 }
-/* Below 1200 px the menu is a rail; the logo button opens it over the page. */
+/* Below 1200 px the menu is a rail; the toggle at its foot opens it over the page, below the title bar. */
 .nav-overlay .nav {
   position: fixed;
   left: 0;
-  top: 0;
+  top: var(--titlebar-offset, 0px);
   bottom: 0;
   z-index: 90;
   width: var(--nav-w);
@@ -293,17 +247,17 @@ body {
 }
 .nav-scrim {
   position: fixed;
-  inset: 0;
+  inset: var(--titlebar-offset, 0px) 0 0 0;
   z-index: 89;
   background: var(--overlay);
 }
 @media (max-height: 760px) {
   .nav {
     padding-top: var(--space-2);
-    padding-bottom: var(--space-2);
   }
-  .nav-brand {
-    margin-bottom: 0;
+  .nav-foot {
+    padding-top: var(--space-1);
+    padding-bottom: var(--space-2);
   }
   .nav-item {
     padding-top: 7px;
@@ -316,6 +270,57 @@ body {
     height: 22px;
     padding-top: 4px;
   }
+}
+
+/* The collapse toggle, pinned to the foot of the nav (it stays in view when the nav scrolls): « and "Collapse" while
+   expanded, » alone in the rail (it expands).  32 px tall, its icon in the nav icons' 20 px column. */
+.nav-foot {
+  position: sticky;
+  bottom: 0;
+  flex: none;
+  margin-top: auto;
+  padding: var(--space-2) 0 var(--space-4);
+  background: var(--bg-2);
+}
+.nav-collapse-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.nav-collapse-btn:where(:hover) {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+.nav-collapse-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  flex: none;
+  font-size: 16px;
+  line-height: 1;
+}
+.nav-collapse-text {
+  min-width: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+.nav-collapsed .nav-collapse-text {
+  opacity: 0;
 }
 
 /* ---------------------------------------------------------------- main column and page container */
@@ -353,7 +358,7 @@ body {
   box-shadow: none;
 }
 
-/* ---------------------------------------------------------------- connection bar (top) */
+/* ---------------------------------------------------------------- connection bar (top, 48 px: --bar-h) */
 /* ConnectionBar fits itself to the width by levels (useFitLevel): shorter status text, the build chip and other
    details into the "Robot details" popover, a compact address field, and only then a shortened OpMode name
    (.connbar-tight).  Below the tight level nothing on the bar shrinks below its content, so the fit can measure
@@ -1482,9 +1487,17 @@ input[type='range']:focus-visible {
 /* ====================================================================================================
    OVERLAYS: modal, menu, toast
    ==================================================================================================== */
+/* Popovers, dialogs, and toasts take clicks even where they cover the title bar's drag region (TITLEBAR-SPEC 8).
+   Always set explicitly; never rely on inheritance. */
+:is(.menu, .modal, .modal-backdrop, .toast, .toast-lane, [role='dialog']) {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
 .modal-backdrop {
   position: fixed;
-  inset: 0;
+  /* Below the title bar: it stays visible, draggable, and usable for the window buttons (its HTML controls are inert
+     while a modal is open). */
+  inset: var(--titlebar-offset, 0px) 0 0 0;
   z-index: 100;
   display: flex;
   align-items: center;
@@ -1498,7 +1511,7 @@ input[type='range']:focus-visible {
 .modal {
   width: min(720px, 92vw);
   max-width: calc(100vw - 32px);
-  max-height: min(86vh, calc(100vh - 32px));
+  max-height: min(86vh, calc(100vh - var(--titlebar-offset, 0px) - 32px));
   overflow: auto;
   padding: var(--space-6);
   background: var(--panel);
@@ -1823,7 +1836,7 @@ input[type='range']:focus-visible {
 .tab:focus-visible,
 .seg button:focus-visible,
 .nav-item:focus-visible,
-.nav-brand:focus-visible {
+.nav-collapse-btn:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -2162,6 +2175,6 @@ input[type='range']:focus-visible {
     padding: var(--space-2);
   }
   .modal {
-    max-height: calc(100vh - 16px);
+    max-height: calc(100vh - var(--titlebar-offset, 0px) - 16px);
   }
 }

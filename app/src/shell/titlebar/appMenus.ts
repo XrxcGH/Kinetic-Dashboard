@@ -1,0 +1,184 @@
+// The title bar's app-wide menu items (TITLEBAR-SPEC section 4.2): File, Edit (the text commands), View, Robot (the FTC
+// part that makes the row Kinetic's own; it only calls existing actions), and Help.  The active page adds its own items
+// above these (mergeMenu.ts).  "Desktop" items are left out of the browser build.  Every Settings link navigates with
+// { section }, which SettingsPage routes through SECTION_TAB (a `tab` param is ignored).
+import { DEFAULT_PORT } from '@shared/protocol';
+import { sanitizeDsFit } from '@shared/windowFit';
+import type { WindowState } from '@shared/ipc';
+import type { MenuEntry } from '../../components/Menu';
+import { notify } from '../../components/toast';
+import { flushAppSettings, peekAppSetting } from '../../lib/appSettings';
+import { ipcErrorText, native } from '../../lib/ipc';
+import { navigate, openDoc } from '../../lib/nav';
+import type { ThemeName } from '../../lib/theme';
+import { UI_SCALES } from '../../lib/uiScaleMath';
+import { ROBOT_HOSTS } from '../../robot/selectors';
+import { sendStop } from '../../robot/stopOpMode';
+import { useRobot } from '../../robot/store';
+import type { MenuId } from './titlebarStore';
+
+export type TextCommand = 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll';
+
+/** The hook values the menus read (TitleBar fills it on every render; the menus are built when one opens). */
+export interface AppMenuContext {
+  /** In the Kinetic desktop app (not a plain browser). */
+  desktop: boolean;
+  /** A development build (npm run dev): Reload and Developer tools show. */
+  devBuild: boolean;
+  windowState: WindowState;
+  theme: ThemeName;
+  setTheme(t: ThemeName): void;
+  uiScale: number;
+  setUiScale(z: number): void;
+  /** The side menu: the user's choice, and whether the window is too narrow for anything but the rail. */
+  navCollapsed: boolean;
+  narrowWindow: boolean;
+  setNavCollapsed(on: boolean): void;
+  robot: { status: string; source: string; host: string; opActive: boolean };
+  recording: boolean;
+  recordBusy: boolean;
+  toggleRecording(): void;
+  /** The text field the user came from (the return target), when it takes text; the Text group needs it. */
+  textTarget: HTMLElement | null;
+  runText(cmd: TextCommand): void;
+}
+
+/** "90 %" for 0.9. */
+export function scaleLabel(z: number): string {
+  return `${Math.round(z * 100)} %`;
+}
+
+const SIDE_WORDS = { right: 'on the right', left: 'on the left', bottom: 'at the bottom' } as const;
+
+/** View > Fit beside the Driver Station: Fit now with the saved side and space, then a toast with the result. */
+export async function fitBesideDsNow(): Promise<void> {
+  const settingsAction = { label: 'Settings', onClick: () => navigate('settings', { section: 'window' }) };
+  try {
+    await flushAppSettings();
+    const r = await native.window.fitBesideDs();
+    const { side } = sanitizeDsFit({ side: peekAppSetting('dsDockSide'), size: peekAppSetting('dsDockSize') });
+    const where = SIDE_WORDS[side];
+    if (!r.ok) notify('Kinetic could not fit its window.', 'warn', { action: settingsAction });
+    else if (r.tooSmall) notify('This screen is too small to leave room for the Driver Station, so Kinetic fills it.', 'warn', { action: settingsAction });
+    else if (r.clamped) notify(`This screen leaves room for only ${r.reserve} px ${where} for the Driver Station.`, 'info', { action: settingsAction });
+    else notify(`Kinetic now leaves ${r.reserve} px ${where} for the Driver Station.`, 'ok', { action: settingsAction });
+  } catch (e) {
+    notify(`Kinetic could not fit its window: ${ipcErrorText(e)}`, 'err', { action: settingsAction });
+  }
+}
+
+function fileItems(c: AppMenuContext): MenuEntry[] {
+  return [
+    { label: 'Manage layouts…', onSelect: () => navigate('settings', { section: 'layouts' }) },
+    { label: 'Settings…', shortcut: 'Ctrl+,', onSelect: () => navigate('settings') },
+    ...(c.desktop
+      ? ([{ kind: 'sep' }, { label: 'Exit', shortcut: 'Alt+F4', onSelect: () => void native.window.close().catch(() => {}) }] as MenuEntry[])
+      : []),
+  ];
+}
+
+function editItems(c: AppMenuContext): MenuEntry[] {
+  // The text group only when the user came from a text field; otherwise it is left out (never two dead Ctrl+Z rows).
+  if (!c.textTarget) return [];
+  const run = (cmd: TextCommand) => () => c.runText(cmd);
+  return [
+    { kind: 'title', label: 'Text' },
+    { label: 'Undo', shortcut: 'Ctrl+Z', onSelect: run('undo') },
+    { label: 'Redo', shortcut: 'Ctrl+Y', onSelect: run('redo') },
+    { kind: 'sep' },
+    { label: 'Cut', shortcut: 'Ctrl+X', onSelect: run('cut') },
+    { label: 'Copy', shortcut: 'Ctrl+C', onSelect: run('copy') },
+    c.desktop
+      ? { label: 'Paste', shortcut: 'Ctrl+V', onSelect: run('paste') }
+      : { label: 'Paste', shortcut: 'Ctrl+V', disabled: true, desc: 'Use Ctrl+V', onSelect: () => {} },
+    { label: 'Select all', shortcut: 'Ctrl+A', onSelect: run('selectAll') },
+  ];
+}
+
+function viewItems(c: AppMenuContext): MenuEntry[] {
+  const items: MenuEntry[] = [
+    { kind: 'title', label: 'Theme' },
+    { label: 'Ink (dark)', checked: c.theme === 'dark', onSelect: () => c.setTheme('dark') },
+    { label: 'Paper (light)', checked: c.theme === 'light', onSelect: () => c.setTheme('light') },
+    { kind: 'title', label: 'UI scale' },
+    ...UI_SCALES.map(
+      (z): MenuEntry => ({ label: scaleLabel(z), checked: c.uiScale === z, shortcut: z === 1 ? 'Ctrl+0' : undefined, onSelect: () => c.setUiScale(z) }),
+    ),
+    { kind: 'sep' },
+    {
+      label: 'Collapse the side menu',
+      checked: c.narrowWindow || c.navCollapsed,
+      disabled: c.narrowWindow,
+      desc: c.narrowWindow ? 'Collapses by itself in a narrow window' : undefined,
+      onSelect: () => c.setNavCollapsed(!c.navCollapsed),
+    },
+  ];
+  if (c.desktop) {
+    items.push(
+      { kind: 'sep' },
+      { label: 'Full screen', shortcut: 'F11', checked: c.windowState.fullScreen, onSelect: () => void native.window.setFullScreen(!c.windowState.fullScreen).catch(() => {}) },
+      { label: 'Fit beside the Driver Station', onSelect: () => void fitBesideDsNow() },
+    );
+    if (c.devBuild) {
+      items.push(
+        { label: 'Reload', shortcut: 'Ctrl+R', onSelect: () => void native.window.reload().catch(() => {}) },
+        { label: 'Developer tools', shortcut: 'F12', onSelect: () => void native.window.toggleDevTools().catch(() => {}) },
+      );
+    }
+  }
+  return items;
+}
+
+function robotItems(c: AppMenuContext): MenuEntry[] {
+  const replay = c.robot.source === 'replay';
+  const replayHint = replay ? 'Stop the replay first' : undefined;
+  const linked = c.robot.status === 'connected' || c.robot.status === 'connecting';
+  return [
+    linked && !replay
+      ? { label: 'Disconnect', onSelect: () => useRobot.getState().disconnect() }
+      : { label: 'Connect', disabled: replay, desc: replayHint, onSelect: () => useRobot.getState().connect() },
+    { kind: 'title', label: 'Connect to' },
+    ...ROBOT_HOSTS.map(
+      (h): MenuEntry => ({
+        label: h.menuLabel,
+        desc: replayHint ?? h.addr,
+        checked: !replay && c.robot.host === h.addr,
+        disabled: replay,
+        onSelect: () => useRobot.getState().connect(h.addr, DEFAULT_PORT),
+      }),
+    ),
+    { kind: 'sep' },
+    { label: 'Stop the OpMode', danger: true, disabled: replay || !c.robot.opActive, onSelect: () => void sendStop() },
+    {
+      label: c.recording ? 'Stop recording' : 'Start recording',
+      disabled: c.recordBusy || (replay && !c.recording),
+      desc: replay && !c.recording ? replayHint : undefined,
+      onSelect: () => c.toggleRecording(),
+    },
+    { kind: 'sep' },
+    { label: 'Robot Web Apps', onSelect: () => navigate('integrations') },
+    { label: 'Hardware and device check', onSelect: () => navigate('hardware') },
+  ];
+}
+
+function helpItems(c: AppMenuContext): MenuEntry[] {
+  return [
+    { label: 'Kinetic help', shortcut: 'F1', onSelect: () => navigate('docs') },
+    { label: 'Getting started', onSelect: () => void openDoc('getting-started.md') },
+    { label: 'Keyboard shortcuts', onSelect: () => navigate('settings', { section: 'shortcuts' }) },
+    ...(c.desktop ? ([{ label: 'Check for updates', onSelect: () => void native.update.checkNow().catch(() => {}) }] as MenuEntry[]) : []),
+    { kind: 'sep' },
+    { label: 'About Kinetic', onSelect: () => navigate('settings', { section: 'about' }) },
+  ];
+}
+
+/** The app-wide items of each menu, built from `ctx` when the menu opens. */
+export function buildAppMenus(ctx: AppMenuContext): Record<MenuId, () => MenuEntry[]> {
+  return {
+    file: () => fileItems(ctx),
+    edit: () => editItems(ctx),
+    view: () => viewItems(ctx),
+    robot: () => robotItems(ctx),
+    help: () => helpItems(ctx),
+  };
+}

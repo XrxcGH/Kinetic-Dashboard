@@ -22,6 +22,14 @@
                 --tabstrip-bg / --tab-text / --tab-active-bg / --tab-active-text (the purple tab strip)
                 --tab-chip-bg (darkening fill of a mode tag inside a tab)
                 --focus-ring-head (focus ring for controls that sit on purple chrome)
+                --tabstrip-tool-text / -line / -hover / -on / -on-thumb / -warn (controls placed ON the tab strip: the
+                Dashboard's Auto tabs, Lock, and Saved tools; each follows the team-derived strip, see the ratios)
+     title bar  --titlebar-bg (a neutral bar, never team-colored)  --titlebar-text  --titlebar-muted (center context)
+                --titlebar-text-dim (window not focused)  --titlebar-hover (menu button hover / open fill)
+                --titlebar-divider (the rule under the bar)  --titlebar-mark (the mark, focus ring, and open-menu
+                underline: the team color pushed to 3:1 on the bar and the hover fill; set at run time by the title
+                bar from titlebarAccent() in shared/titlebar.ts).  The bg / text / muted / dim / hover values are
+                copies of TITLEBAR_COLORS in shared/titlebar.ts (CSS cannot import TS); a test compares them.
      buttons    --btn-primary-bg / --btn-primary-hover / --btn-primary-text
                 --go-btn / --go-btn-hover / --on-go, --stop-btn / --stop-btn-hover / --on-stop,
                 --warn-btn / --warn-btn-hover / --on-warn (filled status buttons and their text)
@@ -47,7 +55,11 @@
      --dur-move 220ms (layout moves).  All four durations collapse to almost zero under prefers-reduced-motion.
      --control-h 36px  --control-h-sm 28px  --card-head-h 36px  --widget-pad 12px
      --page-pad 24px (16px when the window is 1200 px wide or less)
-     --nav-w 224px  --nav-w-collapsed 64px  --bar-h 56px (connection bar)  --status-h 28px (status bar)
+     --nav-w 224px  --nav-w-collapsed 64px  --bar-h 48px (connection bar)  --status-h 28px (status bar)
+     --titlebar-h (the title bar's height: 40px, or the measured caption overlay height while it shows; never 0)
+     --titlebar-offset (where overlays start: --titlebar-h, or 0px while the bar is hidden in full screen)
+     --titlebar-reserve-right (the space for the native window buttons; 0px in a browser)  --css-zoom (the CSS zoom
+     on <html>: 1 in the desktop app, the UI scale in a plain browser; set by lib/uiScale.ts)
      --focus-ring (box-shadow: 2 px of --bg, then 2 px of --accent; use it on :focus-visible of custom controls)
      --focus-ring-head (inset ring in --card-head-text for controls that sit ON a purple bar, where --accent
      cannot reach 3:1)
@@ -69,6 +81,13 @@
      --tab-text on --tabstrip-bg 8.00 / 8.54, on a hovered tab 5.65 / 5.94 (a mode tag there sits on the darker
        --tab-chip-bg); --tab-active-text on --tab-active-bg 11.80 / 9.92
      --tab-active-bg against --tabstrip-bg (pill shape, needs 3:1) ........................... 7.69 / 9.92
+     tab-strip tools on --tabstrip-bg: --tabstrip-tool-text 8.00 / 8.54; -line 8.00 / 8.54 (3:1); -on 7.69 / 9.92
+       (3:1) with -on-thumb on it 11.80 / 9.92 (3:1); -warn (the paused icon, 3:1) 5.89 / 5.89.  They reuse the tab
+       tokens, so a team-derived strip keeps them: lib/appearance.ts holds --tab-text at 4.5:1 or more on every
+       strip, and the amber stays above 3:1 on any strip that does (3.10 on the lightest strip that rule allows)
+     title bar on --titlebar-bg: text 17.69 / 13.39, muted 12.31 / 9.14, dim 7.92 / 5.39; text on --titlebar-hover
+       14.67 / 11.33; --titlebar-mark (Iris) on the bar 4.41 / 5.32 and on the hover fill 3.66 / 4.50 (3:1 for
+       every team color, by construction); --titlebar-divider 2.45 / 1.73 (decorative)
      button text: primary and its hover, accent, go, stop, warn (and hovers), default ....... 4.71 / 5.09
      --border-input on every surface (needs 3:1) ............................................. 3.61 / 3.31
      focus ring --accent on every surface (needs 3:1) ........................................ 5.76 / 5.52
@@ -117,6 +136,15 @@
   --tab-active-bg: #e6dbf6;
   --tab-active-text: #2a1b45;
   --tab-chip-bg: rgba(10, 6, 18, 0.28);
+
+  /* Title bar (TITLEBAR-SPEC 3.1): copies of TITLEBAR_COLORS.dark in shared/titlebar.ts. */
+  --titlebar-bg: #0d0914;
+  --titlebar-text: #f5f1fb;
+  --titlebar-muted: #d2c8e4;
+  --titlebar-text-dim: #aa9fc2;
+  --titlebar-hover: #241b36;
+  --titlebar-divider: #57477f;
+  --titlebar-mark: #876ba9;
 
   --btn-primary-bg: #7551a1;
   --btn-primary-hover: #8360ad;
@@ -194,6 +222,15 @@
   --tab-active-bg: #fdfbff;
   --tab-active-text: #4e356e;
   --tab-chip-bg: rgba(10, 6, 18, 0.28);
+
+  /* Title bar (TITLEBAR-SPEC 3.1): copies of TITLEBAR_COLORS.light in shared/titlebar.ts. */
+  --titlebar-bg: #e7def3;
+  --titlebar-text: #1e1530;
+  --titlebar-muted: #3d3154;
+  --titlebar-text-dim: #5f5378;
+  --titlebar-hover: #d8cbea;
+  --titlebar-divider: #b7a5d4;
+  --titlebar-mark: #6b4a94;
 
   --btn-primary-bg: #6b4a94;
   --btn-primary-hover: #5a3d80;
@@ -301,6 +338,18 @@
   --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
   --focus-ring-head: inset 0 0 0 2px var(--card-head-text);
 
+  /* Controls placed ON the tab strip (the Dashboard's tools slot, TITLEBAR-SPEC 4.3).  They reuse the tab tokens, so
+     they follow a team-derived strip.  Text and icons: -text; borders, the off switch track, and icons that are not
+     text: -line; hover fill: -hover; a switch that is on and a pressed button: -on with -on-thumb (or -on-text) on it;
+     the amber "paused" icon (never the only cue): -warn.  The focus ring there is --focus-ring-head. */
+  --tabstrip-tool-text: var(--tab-text);
+  --tabstrip-tool-line: var(--tab-text);
+  --tabstrip-tool-hover: var(--card-head-hover);
+  --tabstrip-tool-on: var(--tab-active-bg);
+  --tabstrip-tool-on-thumb: var(--tab-active-text);
+  --tabstrip-tool-on-text: var(--tab-active-text);
+  --tabstrip-tool-warn: var(--gold);
+
   /* Motion */
   --ease: cubic-bezier(0.22, 0.8, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
@@ -318,8 +367,13 @@
   --page-pad: 24px;
   --nav-w: 224px;
   --nav-w-collapsed: 64px;
-  --bar-h: 56px;
+  --bar-h: 48px;
   --status-h: 28px;
+  /* The title bar writes the measured values on <html> (shell/titlebar/TitleBar.tsx); these are the defaults. */
+  --titlebar-h: 40px;
+  --titlebar-offset: 40px;
+  --titlebar-reserve-right: 0px;
+  --css-zoom: 1;
 }
 
 /* Smaller windows get a tighter page gutter. */

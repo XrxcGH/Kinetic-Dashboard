@@ -35,7 +35,7 @@ import { Grid } from '../dashboard/Grid';
 import { DASH_GRID_PANEL_ID, TabBar, dashTabId, promptNewTab } from '../dashboard/TabBar';
 import { scrollBehavior } from '../lib/a11y';
 import { SidePanel } from '../dashboard/SidePanel';
-import { MenuBar } from '../dashboard/MenuBar';
+import { MenuBar } from '../shell/MenuBar';
 import { DashIcon } from '../dashboard/icons';
 import type { MenuAnchor } from '../dashboard/WidgetFrame';
 import { AboutModal, LoadFromRobotModal, ShortcutsModal, WidgetSettingsModal } from '../dashboard/dialogs';

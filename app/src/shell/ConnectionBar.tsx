@@ -25,10 +25,10 @@ const LV_ICON_STATUS = 5; // the status shows its icon only (the status bar belo
 const LV_TIGHT = 6; // last resort: the OpMode name may shorten (full name in its tooltip and in the details)
 
 /**
- * Top bar (56 px), in three groups: connection (address well with the link dot and recent addresses, connect /
- * disconnect, link status), robot (active OpMode with a global STOP, battery, build), and tools (recording / replay
- * status and the theme switch).  It degrades by levels as the window narrows (see useFitLevel): nothing is cut or
- * drawn over something else at any width the app supports.
+ * Connection bar (48 px, --bar-h; under the title bar), in three groups: connection (address well with the link dot
+ * and recent addresses, connect / disconnect, link status), robot (active OpMode with a global STOP, battery, build),
+ * and tools (recording / replay status and the theme switch).  It degrades by levels as the window narrows (see
+ * useFitLevel): nothing is cut or drawn over something else at any width the app supports.
  */
 export function ConnectionBar() {
   const host = useRobot((s) => s.host);
@@ -194,7 +194,8 @@ export function ConnectionBar() {
     : [];
 
   return (
-    <header ref={barRef} className={`connbar${tight ? ' connbar-tight' : ''}`} aria-label="Robot connection">
+    // A <section>, not a <header>: the title bar is the page's one banner landmark.
+    <section ref={barRef} className={`connbar${tight ? ' connbar-tight' : ''}`} aria-label="Robot connection">
       <div className="connbar-group">
         <div className="connbar-addr" ref={addrRef}>
           <span className={`dot ${dot}`} aria-hidden />
@@ -325,7 +326,7 @@ export function ConnectionBar() {
       {detailsOpen && showDetails && detailsRef.current && (
         <DetailsPopover anchor={detailsRef.current} rows={detailRows} onClose={() => setDetailsOpen(false)} />
       )}
-    </header>
+    </section>
   );
 }
 

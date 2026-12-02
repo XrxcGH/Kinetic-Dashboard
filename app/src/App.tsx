@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { pages, useNavPages } from './pages';
+import { TitleBar } from './shell/titlebar/TitleBar';
+import { useTitleBar } from './shell/titlebar/titlebarStore';
+import { documentTitle } from './shell/titlebar/titleText';
+import { useNarrowWindow, useNavCollapse } from './shell/navCollapse';
 import { ConnectionBar } from './shell/ConnectionBar';
 import { ToastHost } from './components/toast';
 import { DialogHost } from './components/Modal';
@@ -11,7 +15,6 @@ import { useUiScale } from './lib/uiScale';
 import { useAppearance } from './lib/appearance';
 import { useRobot } from './robot/store';
 import { navigate, useNav } from './lib/nav';
-import { NAV_COLLAPSED_KEY } from './lib/storage';
 import { ensureLayoutLoaded } from './dashboard/layoutStore';
 import { makeDefaultLayout } from './dashboard/widgetFactory';
 import { startRobotEvents } from './dashboard/robotEvents';
@@ -19,38 +22,19 @@ import { startFieldBridge } from './autobuilder/fieldBridge';
 
 /** Pages that manage their own scrolling and padding (full-bleed). */
 const FILL_PAGES = new Set(['dashboard', 'autobuilder']);
-/** Below this width (CSS px, after the UI scale) the menu becomes a rail; theme.css uses the same 1200 px. */
-const NARROW_BELOW = 1200;
-
-/**
- * True when the window is narrower than NARROW_BELOW CSS px.  In the desktop app the UI scale is page zoom, so
- * innerWidth is already in CSS px; in a plain browser it is CSS zoom on <html>, which innerWidth ignores, so it is
- * divided out here (cssZoom is 1 in the desktop app).
- */
-function useNarrowWindow(): boolean {
-  const cssZoom = useUiScale((s) => s.cssZoom);
-  const measure = () => window.innerWidth / (cssZoom || 1) < NARROW_BELOW;
-  const [narrow, setNarrow] = useState(measure);
-  useEffect(() => {
-    const on = () => setNarrow(measure());
-    on();
-    window.addEventListener('resize', on);
-    return () => window.removeEventListener('resize', on);
-  }, [cssZoom]);
-  return narrow;
-}
 
 export default function App() {
   const pageId = useNav((s) => s.page);
   useUiScale((s) => s.scale);
   useAppearance(); // team color and corner radius settings -> CSS variables
   const narrow = useNarrowWindow();
-  const [collapsedPref, setCollapsedPref] = useState(() => localStorage.getItem(NAV_COLLAPSED_KEY) === '1');
-  // Below ~1200 px the menu collapses automatically; the logo button opens it until the window grows again.
+  // The user's choice (View > Collapse the side menu and the nav-foot toggle share it; remembered on this computer).
+  const { collapsed: collapsedPref, toggle: toggleCollapsedPref } = useNavCollapse();
+  // Below ~1200 px the menu collapses automatically; the toggle at its foot opens it until the window grows again.
   const [narrowOpen, setNarrowOpen] = useState(false);
   const collapsed = narrow ? !narrowOpen : collapsedPref;
   const overlay = narrow && narrowOpen;
-  const brandRef = useRef<HTMLButtonElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     // Connect on start-up (auto-reconnects until the user presses Disconnect).
@@ -61,14 +45,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem(NAV_COLLAPSED_KEY, collapsedPref ? '1' : '0');
-  }, [collapsedPref]);
-
-  useEffect(() => {
     if (!narrow) setNarrowOpen(false);
   }, [narrow]);
 
-  const toggleNav = () => (narrow ? setNarrowOpen((v) => !v) : setCollapsedPref((v) => !v));
+  const toggleNav = () => (narrow ? setNarrowOpen((v) => !v) : toggleCollapsedPref());
 
   const page = pages.find((p) => p.id === pageId) ?? pages[0];
   const Page = page.component;
@@ -76,86 +56,95 @@ export default function App() {
   const navPages = useNavPages(page.id);
   const sections = Array.from(new Set(navPages.map((p) => p.section)));
 
+  // The window title (taskbar and Alt+Tab): "Dashboard · Match day — Kinetic"; the layout comes from the page's title
+  // bar contribution (only the Dashboard has one).
+  const layoutName = useTitleBar((s) => (s.pageId === page.id ? s.context : null));
+  useEffect(() => {
+    document.title = documentTitle(page.label, layoutName);
+  }, [page.label, layoutName]);
+
   return (
-    <div className={`app ${collapsed ? 'nav-collapsed' : ''} ${overlay ? 'nav-overlay' : ''}`}>
-      <nav
-        className="nav"
-        aria-label="Pages"
-        // The overlay menu (narrow windows) closes with Escape and when the focus leaves it, so Tab never walks into
-        // the page it covers.  Escape is not stopped or prevented: page-level Escape handlers (STOP on Drive
-        // Station and Hardware) still run.
-        onKeyDown={(e) => {
-          if (overlay && e.key === 'Escape') {
-            setNarrowOpen(false);
-            brandRef.current?.focus();
-          }
-        }}
-        onBlur={(e) => {
-          const to = e.relatedTarget as Node | null;
-          // relatedTarget is null when the whole window loses the focus (Alt+Tab): keep the menu open then.
-          if (overlay && to && !e.currentTarget.contains(to)) setNarrowOpen(false);
-        }}
-      >
-        <button
-          ref={brandRef}
-          className="nav-brand"
-          onClick={toggleNav}
-          title={collapsed ? 'Expand the menu' : 'Collapse the menu'}
-          aria-label={collapsed ? 'Expand the menu' : 'Collapse the menu'}
-          aria-expanded={!collapsed}
+    <div className="shell">
+      <TitleBar pageId={page.id} pageLabel={page.label} />
+      <div className={`app app-body ${collapsed ? 'nav-collapsed' : ''} ${overlay ? 'nav-overlay' : ''}`}>
+        <nav
+          className="nav"
+          aria-label="Pages"
+          // The overlay menu (narrow windows) closes with Escape and when the focus leaves it, so Tab never walks into
+          // the page it covers.  Escape is not stopped or prevented: page-level Escape handlers (STOP on Drive
+          // Station and Hardware) still run.
+          onKeyDown={(e) => {
+            if (overlay && e.key === 'Escape') {
+              setNarrowOpen(false);
+              toggleRef.current?.focus();
+            }
+          }}
+          onBlur={(e) => {
+            const to = e.relatedTarget as Node | null;
+            // relatedTarget is null when the whole window loses the focus (Alt+Tab): keep the menu open then.
+            if (overlay && to && !e.currentTarget.contains(to)) setNarrowOpen(false);
+          }}
         >
-          <span className="nav-logo" aria-hidden>
-            ◢◤
-          </span>
-          {/* The word and the labels stay in the DOM so the menu can collapse smoothly (CSS fades them out). */}
-          <span className="nav-title" aria-hidden>
-            Kinetic
-          </span>
-          <span className="nav-toggle" aria-hidden>
-            «
-          </span>
-        </button>
-        {sections.map((section) => (
-          <div key={section} className="nav-section" role="group" aria-label={section}>
-            <div className="nav-section-title" aria-hidden>
-              {section}
+          {sections.map((section) => (
+            <div key={section} className="nav-section" role="group" aria-label={section}>
+              <div className="nav-section-title" aria-hidden>
+                {section}
+              </div>
+              {navPages
+                .filter((p) => p.section === section)
+                .map((p) => (
+                  <button
+                    key={p.id}
+                    className={`nav-item ${p.id === page.id ? 'active' : ''}`}
+                    onClick={() => {
+                      navigate(p.id);
+                      if (narrow) setNarrowOpen(false);
+                    }}
+                    title={`${p.label}: ${p.hint}`}
+                    aria-current={p.id === page.id ? 'page' : undefined}
+                  >
+                    <span className="nav-icon" aria-hidden>
+                      <NavIcon id={p.id} fallback={p.icon} />
+                    </span>
+                    <span className="nav-label truncate">{p.label}</span>
+                  </button>
+                ))}
             </div>
-            {navPages
-              .filter((p) => p.section === section)
-              .map((p) => (
-                <button
-                  key={p.id}
-                  className={`nav-item ${p.id === page.id ? 'active' : ''}`}
-                  onClick={() => {
-                    navigate(p.id);
-                    if (narrow) setNarrowOpen(false);
-                  }}
-                  title={`${p.label}: ${p.hint}`}
-                  aria-current={p.id === page.id ? 'page' : undefined}
-                >
-                  <span className="nav-icon" aria-hidden>
-                    <NavIcon id={p.id} fallback={p.icon} />
-                  </span>
-                  <span className="nav-label truncate">{p.label}</span>
-                </button>
-              ))}
+          ))}
+          <div className="nav-foot">
+            <button
+              ref={toggleRef}
+              className="nav-collapse-btn"
+              onClick={toggleNav}
+              title={collapsed ? 'Expand the side menu' : 'Collapse the side menu'}
+              aria-label={collapsed ? 'Expand the side menu' : 'Collapse the side menu'}
+              aria-expanded={!collapsed}
+            >
+              <span className="nav-collapse-icon" aria-hidden>
+                {collapsed ? '»' : '«'}
+              </span>
+              {/* Stays in the DOM so the menu can collapse smoothly (CSS fades it out). */}
+              <span className="nav-collapse-text" aria-hidden>
+                Collapse
+              </span>
+            </button>
           </div>
-        ))}
-      </nav>
-      {overlay && <div className="nav-scrim fade-in" onClick={() => setNarrowOpen(false)} aria-hidden />}
-      <div className="main">
-        <ConnectionBar />
-        <div className="page-wrap">
-          {/* tabIndex -1: the focus can be put here (never by Tab) when the control that had it goes away. */}
-          <main key={page.id} className={`page page-anim ${FILL_PAGES.has(page.id) ? 'fill' : ''}`} aria-label={page.label} tabIndex={-1}>
-            <Page />
-          </main>
+        </nav>
+        {overlay && <div className="nav-scrim fade-in" onClick={() => setNarrowOpen(false)} aria-hidden />}
+        <div className="main">
+          <ConnectionBar />
+          <div className="page-wrap">
+            {/* tabIndex -1: the focus can be put here (never by Tab) when the control that had it goes away. */}
+            <main key={page.id} className={`page page-anim ${FILL_PAGES.has(page.id) ? 'fill' : ''}`} aria-label={page.label} tabIndex={-1}>
+              <Page />
+            </main>
+          </div>
+          {/* The toast lane: closed when empty; while a toast shows it opens and the page area above gets shorter, so a
+              toast never covers a card or the field.  It sits above the replay bar, which therefore never moves. */}
+          <ToastHost />
+          <ReplayBar />
+          <StatusBar />
         </div>
-        {/* The toast lane: closed when empty; while a toast shows it opens and the page area above gets shorter, so a
-            toast never covers a card or the field.  It sits above the replay bar, which therefore never moves. */}
-        <ToastHost />
-        <ReplayBar />
-        <StatusBar />
       </div>
       <DialogHost />
       <UpdatePrompt />
