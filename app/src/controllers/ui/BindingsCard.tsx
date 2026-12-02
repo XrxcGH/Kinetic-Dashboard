@@ -3,7 +3,7 @@
 // delete per row), the project chip (Q4), and the card actions: Add binding, Import from robot (a picker when no robot
 // map matches the shown OpMode), Suggest from tunables, Scan TeleOp source… (desktop app with a project folder), and
 // Export CSV, Export JSON, and Copy as Java.  Narrow cards stack each row (a container query), so nothing clips.
-import { useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import type { ControlMap, ControlProfile } from '../types';
 import type { FamilyDef } from '../families.ts';
 import { comboName } from '../families.ts';
@@ -67,7 +67,7 @@ export function BindingsCard(p: BindingsCardProps) {
 
   const guesses = rows.filter((r) => !r.binding.confirmed).length;
   const sub = rows.length
-    ? `${plural(rows.length, 'binding')}${guesses ? `, ${guessText(guesses, 'unconfirmed ')}` : ''} · ${map?.name ?? ALL_TELEOPS}`
+    ? `${plural(rows.length, 'label')}${guesses ? `, ${guessText(guesses, 'unconfirmed ')}` : ''} · ${map?.name ?? ALL_TELEOPS}`
     : `No labels yet · ${map?.name ?? ALL_TELEOPS}`;
 
   /** Copies a robot map's labels into the shown map (created on the first edit). */
@@ -106,7 +106,7 @@ export function BindingsCard(p: BindingsCardProps) {
         notify(
           connected
             ? 'No gamepad-button tunables found. A constants enum with button names (A, B, DPAD_UP, …) gives suggestions here.'
-            : 'Not connected to a robot. Suggestions come from the robot’s tunables.',
+            : 'Not connected to a robot. Suggestions come from the robot\'s tunables.',
           'info',
         );
         return;
@@ -160,15 +160,16 @@ export function BindingsCard(p: BindingsCardProps) {
   };
 
   const exportItems: MenuEntry[] = [
-    { label: 'Export CSV', desc: 'This map, for a spreadsheet', disabled: !map, onSelect: () => void exportCsv() },
-    { label: 'Export JSON', desc: 'This profile, to share with a teammate', disabled: !p.profile, onSelect: () => void exportJson() },
+    { label: 'Export CSV…', desc: 'This map, for a spreadsheet', disabled: !map, onSelect: () => void exportCsv() },
+    { label: 'Export JSON…', desc: 'This profile, to share with a teammate', disabled: !p.profile, onSelect: () => void exportJson() },
     { label: 'Copy as Java', desc: 'Kinetic.controls(…) for your TeleOp', disabled: !map, onSelect: () => void copyJava() },
   ];
   const robotItems: MenuEntry[] = [
     { kind: 'title', label: 'Copy labels from' },
     ...p.robotMaps.map((rm): MenuEntry => ({ label: rm.value.name, desc: rm.value.opMode ? `OpMode ${rm.value.opMode}` : undefined, onSelect: () => importFrom(rm) })),
   ];
-  const scanReason = !p.projectDir ? 'Choose a project folder on the Code page first' : null;
+  const scanReason = !p.projectDir ? 'Choose a project folder on the Code & Deploy page first' : null;
+  const addRef = useRef<HTMLButtonElement>(null);
 
   return (
     <section className="panel pg-card ctl-bindings" aria-labelledby="ctl-bindings-title">
@@ -182,7 +183,7 @@ export function BindingsCard(p: BindingsCardProps) {
       </CardHead>
 
       <div className="ctl-bind-actions">
-        <button type="button" className="btn small primary" onClick={() => p.onEdit({ pad: 1, control: null })}>
+        <button ref={addRef} type="button" className="btn small primary" onClick={() => p.onEdit({ pad: 1, control: null })}>
           <Icon name="plus" size={14} />
           Add binding
         </button>
@@ -211,10 +212,10 @@ export function BindingsCard(p: BindingsCardProps) {
         </button>
         {exportMenu.at && <PopupMenu x={exportMenu.at.x} y={exportMenu.at.y} items={exportItems} onClose={exportMenu.close} label="Export labels" minWidth={240} />}
       </div>
-      {scanReason && isElectron && <p className="hint ctl-bind-hint">Scan TeleOp source: {scanReason.toLowerCase()}.</p>}
+      {scanReason && isElectron && <p className="hint ctl-bind-hint">Scan TeleOp source needs a project folder: choose one on the Code &amp; Deploy page.</p>}
 
       {([1, 2] as const).map((k) => (
-        <PadTable key={k} pad={k} role={p.roles[k]} family={families[k]} rows={rows.filter((r) => r.binding.pad === k)} profile={p.profile} map={map} onEdit={p.onEdit} />
+        <PadTable key={k} pad={k} role={p.roles[k]} family={families[k]} rows={rows.filter((r) => r.binding.pad === k)} profile={p.profile} map={map} onEdit={p.onEdit} addRef={addRef} />
       ))}
     </section>
   );
@@ -228,6 +229,7 @@ function PadTable({
   profile,
   map,
   onEdit,
+  addRef,
 }: {
   pad: 1 | 2;
   role: string;
@@ -236,11 +238,25 @@ function PadTable({
   profile: ControlProfile | null;
   map: ControlMap | null;
   onEdit(t: EditorTarget): void;
+  /** Add binding: where the focus goes when the last row is deleted. */
+  addRef: RefObject<HTMLButtonElement | null>;
 }) {
   const titleId = `ctl-bind-pad-${pad}`;
+  // Each row's Edit button: the focus moves there after Confirm (that button goes away) and to a neighbor's after
+  // Delete (the row goes away), so a keyboard user is never sent back to the top of the window.
+  const editRefs = useRef(new Map<string, HTMLButtonElement>());
+  const focusEdit = (id: string | null) => requestAnimationFrame(() => ((id ? editRefs.current.get(id) : null) ?? addRef.current)?.focus());
   const confirm = (id: string) => {
     if (!profile || !map) return;
     updateControls((s) => ({ settings: confirmBinding(s, profile.id, map.id, id, Date.now()) }));
+    focusEdit(id);
+  };
+  const remove = (id: string) => {
+    if (!profile || !map) return;
+    const i = rows.findIndex((r) => r.binding.id === id);
+    const next = rows[i + 1] ?? rows[i - 1];
+    deleteBindingWithUndo(profile.id, map.id, id);
+    focusEdit(next ? next.binding.id : null);
   };
   return (
     <div className="ctl-bind-pad">
@@ -300,6 +316,10 @@ function PadTable({
                         className="btn ghost small icon"
                         aria-label={`Edit ${name}: ${b.action}`}
                         title="Edit"
+                        ref={(el) => {
+                          if (el) editRefs.current.set(b.id, el);
+                          else editRefs.current.delete(b.id);
+                        }}
                         onClick={() => onEdit({ pad, control: b.control, bindingId: b.id })}
                       >
                         <Icon name="pencil" size={15} />
@@ -315,7 +335,7 @@ function PadTable({
                           className="btn ghost small icon"
                           aria-label={`Delete ${name}: ${b.action}`}
                           title="Delete"
-                          onClick={() => deleteBindingWithUndo(profile!.id, map!.id, b.id)}
+                          onClick={() => remove(b.id)}
                         >
                           <Icon name="trash" size={15} />
                         </button>

@@ -175,7 +175,8 @@ const JAVA_MODE: Record<string, string> = { press: '.press()', hold: '.hold()', 
  *     .operator("dpad_left", "Red alliance").press().initOnly();
  */
 export function copyAsJava(m: ControlMap, o: { includeUnconfirmed?: boolean } = {}): string {
-  const lines = [`Kinetic.controls(${javaString(m.name)})`];
+  // a map for every OpMode (no opMode, "All TeleOps") is the robot's Default map, which the app shows for any OpMode
+  const lines = [m.opMode ? `Kinetic.controls(${javaString(m.name)})` : 'Kinetic.controls()'];
   if (m.opMode && m.opMode !== m.name) lines.push(`    .opMode(${javaString(m.opMode)})`);
   for (const b of mapBindings(m)) {
     if (!b.confirmed && !o.includeUnconfirmed) continue;
@@ -267,6 +268,12 @@ export function mergeProjectProfiles(
     const fp = fileById.get(lp.id);
     if (fp) {
       fileById.delete(lp.id);
+      // a hand- or git-merged file can hold the profile and its tombstone: a delete newer than both copies wins
+      const gone = removed[lp.id];
+      if (gone !== undefined && gone >= Math.max(lp.updated, fp.updated)) {
+        changed.push(lp.name);
+        continue;
+      }
       if (fp.updated > lp.updated) {
         profiles.push(withLocalGuesses(fp, lp));
         changed.push(fp.name);

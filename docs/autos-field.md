@@ -103,7 +103,7 @@ Save the field with a route as an image, to print for the drive team, post for s
 |---|---|
 | **Field** widget (Dashboard) | The **Export PNG** tool. On a small widget it is in **More tools**. |
 | **Autos & Field** page | **Export PNG** in the Field card's title bar. Its **⋯** menu (**Export choices**) has **Options…**, **Copy to clipboard**, **Save PNG…**, and **All routes…**. |
-| **Auto Builder** | The location menu (the first toolbar button): **Export <auto> as PNG…** and **Export all autos as PNG…** (see [Auto Builder](auto-builder.md#export-autos-as-images)). |
+| **Auto Builder** | The location menu (the first toolbar button): **Export \<auto\> as PNG…** and **Export all autos as PNG…** (see [Auto Builder](auto-builder.md#export-autos-as-images)). |
 
 The first time, **Export PNG** opens the options (**Export field PNG**); after that, one click saves with the same options (the Save dialog in the desktop app, a download in a browser). **Options…** opens them again.
 

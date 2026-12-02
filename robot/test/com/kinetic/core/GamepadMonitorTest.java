@@ -109,7 +109,7 @@ public class GamepadMonitorTest {
     @Test
     public void onAfterTheCommandWithRolesAndGroups() {
         core.onClientMessage(client, "{\"t\":\"gamepadMonitor\",\"enabled\":true,\"hz\":25}");
-        core.gamepadMonitorTick(System.currentTimeMillis());
+        core.gamepadMonitorTick(KineticCore.monoMs());
         assertTrue(core.isGamepadMonitorOn());
         Topic p1 = core.topics().get(PAD1), p2 = core.topics().get(PAD2), t1 = core.topics().get(TYPE1);
         assertNotNull(p1);
@@ -209,6 +209,21 @@ public class GamepadMonitorTest {
         Map<String, Object> third = drain();
         assertFalse("an equal sample is not published", third.containsKey(PAD1));
         assertFalse(third.containsKey(PAD2));
+    }
+
+    @Test
+    public void aRestartSendsTheFirstSampleEvenWhenItIsUnchanged() {
+        monitor(client, true, 50, 0);
+        core.gamepadMonitorTick(0);
+        drain();
+        monitor(client, false, 50, 10);
+        core.gamepadMonitorTick(20);
+        monitor(client, true, 50, 40);
+        core.gamepadMonitorTick(40);
+        Map<String, Object> v = drain();
+        assertTrue("the first sample after a restart goes out", v.containsKey(PAD1));
+        core.gamepadMonitorTick(60);
+        assertFalse("then an equal sample is not sent again", drain().containsKey(PAD1));
     }
 
     @Test

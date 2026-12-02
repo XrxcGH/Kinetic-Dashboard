@@ -247,8 +247,8 @@ the `Auto/Route` chooser and stop after 30 s.
 `--demo-gamepad` (or the toggle `Sim/Demo gamepad` in the app) shows moving demo input on the Controllers page's Robot
 source with no controller: gamepad 1 presses every button in turn (350 ms each), rolls both sticks around their edge,
 and ramps both triggers, and gamepad 2 presses the face buttons in turn. The demo only feeds the gamepad monitor; the
-simulated robot does not move. The sim TeleOp also declares its controls with `Kinetic.controls("Sim TeleOp")`, so
-**Import from robot** on the page has labels to copy.
+simulated robot does not move. The sim's TeleOps also declare their controls with `Kinetic.controls()` (the map for
+every OpMode without its own), so the Controllers page shows them as **From robot** while a TeleOp runs.
 
 ## Tests
 

@@ -18,10 +18,29 @@ export async function writeAtomic(file: string, data: string | Uint8Array): Prom
   try {
     if (typeof data === 'string') await fsp.writeFile(tmp, data, 'utf8');
     else await fsp.writeFile(tmp, data);
-    await fsp.rename(tmp, file);
+    await renameRetrying(tmp, file);
   } catch (e) {
     await fsp.rm(tmp, { force: true }).catch(() => undefined);
     throw e;
+  }
+}
+
+const LOCKED = new Set(['EPERM', 'EBUSY', 'EACCES']);
+
+/**
+ * On Windows a rename over a file fails while another program briefly holds it (an IDE indexing, antivirus, or a
+ * OneDrive or Dropbox sync): try again 3 times, 100 ms apart, then say so in plain words.
+ */
+async function renameRetrying(tmp: string, file: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await fsp.rename(tmp, file);
+      return;
+    } catch (e) {
+      if (!LOCKED.has((e as NodeJS.ErrnoException).code ?? '')) throw e;
+      if (attempt >= 3) throw new Error(`${path.basename(file)} could not be replaced: another program has it open, or it is read-only. Close it and try again.`);
+      await new Promise((r) => setTimeout(r, 100));
+    }
   }
 }
 

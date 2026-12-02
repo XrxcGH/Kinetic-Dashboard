@@ -5,7 +5,7 @@ import type { ControlMapValue, TopicInfo } from '@shared/protocol';
 import type { Binding, ControlMap } from './types';
 import { GAMEPAD_TOPICS } from '../../shared/protocol.ts';
 import { bindingKey } from './controlIds.ts';
-import { ACTION_MAX, NOTE_MAX, newId, normalizeBinding } from './bindingsModel.ts';
+import { ACTION_MAX, ALL_TELEOPS, NOTE_MAX, newId, normalizeBinding } from './bindingsModel.ts';
 
 export const CONTROL_MAP_ROLE = 'controlMap';
 
@@ -71,7 +71,13 @@ export function robotBindings(m: RobotMap): Binding[] {
   return out;
 }
 
-/** The map for the running OpMode: by opMode (a map without one is for the OpMode of its name), then by name. */
+/** The name Kinetic.controls() publishes (KineticControls.DEFAULT_NAME): labels for every OpMode without a map of its own. */
+export const ROBOT_DEFAULT_MAP = 'Default';
+
+/**
+ * The map for the running OpMode: by opMode (a map without one is for the OpMode of its name), then by name, then the
+ * robot's map for every OpMode (Kinetic.controls(), "Default", or one named "All TeleOps"), also when no OpMode runs.
+ */
 export function matchRobotMap(maps: readonly RobotMap[], opMode: string | null | undefined, mapName?: string | null): RobotMap | null {
   if (opMode) {
     const byOp = maps.find((m) => (m.value.opMode ?? m.value.name) === opMode);
@@ -82,7 +88,8 @@ export function matchRobotMap(maps: readonly RobotMap[], opMode: string | null |
     const byName = maps.find((m) => m.value.name === name);
     if (byName) return byName;
   }
-  return null;
+  const everyOpMode = (m: RobotMap) => [ROBOT_DEFAULT_MAP, ALL_TELEOPS].includes(m.value.opMode ?? m.value.name);
+  return maps.find(everyOpMode) ?? null;
 }
 
 export interface ViewRow {

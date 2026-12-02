@@ -287,7 +287,7 @@ The location menu (the first toolbar button) has two image exports, to print an 
 
 | Item | What it saves |
 |---|---|
-| **Export <auto> as PNG…** (for example **Export Near 3 as PNG…**) | A route sheet of the open auto (or path): the field with the route, its numbered steps with times, the legend, and the start pose. It opens the options (**Export auto PNG**), with a preview, **Copy**, and **Save PNG…**. **Alliance** picks **As shown**, **Red**, or **Blue**. |
+| **Export \<auto\> as PNG…** (for example **Export Near 3 as PNG…**) | A route sheet of the open auto (or path): the field with the route, its numbered steps with times, the legend, and the start pose. It opens the options (**Export auto PNG**), with a preview, **Copy**, and **Save PNG…**. **Alliance** picks **As shown**, **Red**, or **Blue**. |
 | **Export all autos as PNG…** | One route sheet per auto of the open location (and, with **Include paths**, per path), for **Red**, **Blue**, or **Both**, with an optional contact sheet (`index.png`). |
 
 Both draw the files as they are in the editor, unsaved changes included. The options and the folder they go to are described in [Export the field as a PNG](autos-field.md#export-the-field-as-a-png).

@@ -38,7 +38,7 @@ Kinetic is a practice, test-day, and pit tool. It must not be used during matche
 
 Every control has a callout box with its name and its label. A control with no label reads **Add action**. On a narrow window the callouts would be too small to read, so the diagram shows numbered badges instead, with a numbered list of the labels under it.
 
-**Keyboard.** The callouts of one diagram are one Tab stop: the arrow keys move between them, **Home** and **End** jump to the first and last, and **Enter** or **Space** opens the label editor. In the compact list, each row is a button.
+**Keyboard.** The callouts of one diagram are one Tab stop: the arrow keys move between them, **Home** and **End** jump to the first and last, and **Enter** or **Space** opens the label editor. The compact list works the same way: it is one Tab stop, the arrow keys move between rows, and **Enter** or **Space** opens the label editor.
 
 The diagram always shows, even with no controller and no robot, so you can label buttons and export a sheet anywhere.
 
@@ -49,7 +49,7 @@ The diagram always shows, even with no controller and no robot, so you can label
 | **This laptop** | Controllers plugged into this laptop (or paired over Bluetooth), through the browser's controller support. No robot needed; works in the desktop app and in a browser. | The controller and its cable work. |
 | **Robot** | `gamepad1` and `gamepad2` on the robot, as the Driver Station sends them. Needs a connected robot whose Kinetic library reports gamepads (version 1.3.0 or newer). | The whole path works: controller → Driver Station → robot. |
 
-Kinetic remembers your choice on this laptop. Before you choose, it shows **Robot** when a robot is connected and reports gamepads, and **This laptop** otherwise. If the source you chose cannot show anything, a note says why and offers the other one.
+Kinetic remembers your choice on this laptop. Before you choose, it shows **Robot** when a robot is connected and reports gamepads, and **This laptop** otherwise. If the source you chose cannot show anything, a note says why and, when it can help, offers the other source or Code & Deploy.
 
 **The Robot source** asks the robot to send its gamepads only while this page shows the Robot source, and the robot stops by itself a few seconds after the page closes or the laptop goes to sleep (see [The gamepad monitor](robot-api.md#the-gamepad-monitor)). The status chip on each card says what the robot reports:
 
@@ -152,11 +152,11 @@ The card's buttons:
 - **Import from robot**: copies the labels the robot code declares into this map.
 - **Suggest from tunables**: guesses from your gamepad-button tunables (below).
 - **Scan TeleOp source…**: guesses from your Java code (desktop app, with a project folder).
-- **Export**: **Export CSV** (this map, for a spreadsheet), **Export JSON** (this profile, to share with a teammate), and **Copy as Java** (`Kinetic.controls(…)` code for your TeleOp).
+- **Export**: **Export CSV…** (this map, for a spreadsheet), **Export JSON…** (this profile, to share with a teammate), and **Copy as Java** (`Kinetic.controls(…)` code for your TeleOp).
 
 ### Labels from your robot code
 
-Robot code can declare its labels with `Kinetic.controls("Main TeleOp").driver("rb", "Intake").hold()`, so the labels live next to the code that reads the buttons. The page shows them with the badge **From robot**, on the map of the OpMode they belong to, wherever you have no label of your own for that control. See [Controller labels](robot-api.md#controller-labels) for the calls. **Copy as Java** writes these calls for you from the labels you typed.
+Robot code can declare its labels with `Kinetic.controls("Main TeleOp").driver("rb", "Intake").hold()`, so the labels live next to the code that reads the buttons. The page shows them with the badge **From robot**, on the map of the OpMode they belong to, wherever you have no label of your own for that control. See [Controller labels](robot-api.md#controller-labels) for the calls. **Copy as Java** writes these calls for you from the labels you typed. For the **All TeleOps** map it writes `Kinetic.controls()`, the robot's map for every OpMode without one of its own, so TeleOps that share a layout need only one call.
 
 ### Suggestions from tunables
 
@@ -164,7 +164,7 @@ If your constants class has gamepad-button settings (an enum field such as `SHOO
 
 ### Scan the TeleOp source
 
-In the desktop app, with your project folder set on the **Code & Deploy** page, **Scan TeleOp source…** reads the Java and Kotlin files under `TeamCode/src/main/java` and lists where each OpMode reads a gamepad (`gamepad1.a`, `gamepad2.left_trigger`, FTCLib and SolversLib `GamepadKeys`, and similar). It guesses the action from the code it guards and the mode from how the button is read. The dialog groups the guesses by OpMode: "These are guesses from your code. Check each one." Uncheck the ones you do not want, and add the rest to the shown map. The Kinetic library's own folder is skipped.
+In the desktop app, with your project folder set on the **Code & Deploy** page, **Scan TeleOp source…** reads the Java and Kotlin files under `TeamCode/src/main/java` and `TeamCode/src/main/kotlin` and lists where each OpMode reads a gamepad (`gamepad1.a`, `gamepad2.left_trigger`, FTCLib and SolversLib `GamepadKeys`, and similar). It guesses the action from the code it guards and the mode from how the button is read. The dialog groups the guesses by OpMode: "These are guesses from your code. Check each one." Pick the OpMode, uncheck the ones you do not want, and click **Import**: the guesses go into that OpMode's map (Kinetic adds the map if needed), and the page switches to it. The Kinetic library's own folder is skipped.
 
 **Every suggestion and every scan result is an unconfirmed guess.** Guesses are never written to the project file, and the exported sheet leaves them out unless you turn on **Include unconfirmed guesses**.
 
@@ -179,14 +179,14 @@ A **profile** is one set of labels, usually one per robot. A **map** is the labe
 **The profile button** in the header lists your profiles, and has:
 
 - **Use this profile for every robot** (a check mark when on): always show this profile. When it is off, Kinetic shows the profile made for the connected robot (by the robot's name), else the one you used last.
-- **Use this profile for <robot name>**: when the connected robot has a profile of its own elsewhere.
+- **Use this profile for \<robot name\>**: when the connected robot has a profile of its own elsewhere.
 - **New profile…**, **Rename…**, **Duplicate**, and **Delete…**.
 - **Import JSON…** and **Export JSON…**: a profile as a file (see [Share labels with your team](#share-labels-with-your-team)).
 - **Save to project…**: the project file (below).
 
 Your first label creates a profile named after the robot (or **My robot**).
 
-**Labels** in the source bar picks the map. **The running OpMode** (the default) follows the OpMode on the robot: its own map when you made one, else **All TeleOps**, the map for every TeleOp without its own. You can also pick a map, or **Add map for <OpMode>** to give a TeleOp its own labels.
+**Labels** in the source bar picks the map. **The running OpMode** (the default) follows the OpMode on the robot: its own map when you made one, else **All TeleOps**, the map for every TeleOp without its own. You can also pick a map, or **Add map for \<OpMode\>** to give a TeleOp its own labels.
 
 Labels are saved on this laptop as you type, in the app settings, so they survive reinstalls and every Kinetic window sees them.
 
@@ -196,7 +196,7 @@ Labels are saved on this laptop as you type, in the app settings, so they surviv
 |---|---|
 | **Save to project…** (profile button) | Every profile, in a file in your robot code, for git. |
 | **Export JSON…** and **Import JSON…** (profile button) | One profile as a file. Importing a profile with the same name as one you have asks: **Merge** (the imported label wins where both have one) or **Replace**. |
-| **Export CSV** (Action labels card) | One map, for a spreadsheet. |
+| **Export CSV…** (Action labels card) | One map, for a spreadsheet. |
 | **Copy as Java** (Action labels card) | One map as `Kinetic.controls(…)` code, so the robot declares the labels. |
 | **Export PNG** (header) | A printable controller sheet. |
 
@@ -205,7 +205,7 @@ Labels are saved on this laptop as you type, in the app settings, so they surviv
 **Save to project…** writes your profiles to `TeamCode/src/main/assets/kinetic/controls.json` in the project folder set on the **Code & Deploy** page (desktop app only). The file sits with your robot code, so commit it to git and teammates get the same labels when they pull.
 
 - **You see the change first.** The dialog **Save labels to the project** shows the file, the profiles it adds, changes, and removes, and the lines that change. Nothing is written until you click **Apply**.
-- **A backup.** Before it overwrites the file, Kinetic copies the old one to `controls.json.kinetic-bak` next to it.
+- **A backup.** Before it overwrites the file, Kinetic copies the old one to `controls.json.kinetic-bak` next to it. Only the version before the most recent save is kept. Add `TeamCode/src/main/assets/kinetic/*.kinetic-bak` to your `.gitignore` so the backup stays out of git and out of the robot app.
 - **Someone else changed it.** If the file changes on disk after the preview (for example after a `git pull`), Apply writes nothing and says "The file changed since this preview. Review it again." The preview then refreshes.
 - **Read back.** When you open the page, Kinetic reads the file and keeps the newer copy of each profile, yours or the file's. When the file had newer profiles, a notice says how many it loaded.
 - **Deleted profiles stay deleted for teammates.** The file remembers which profiles were deleted, so an older copy on a teammate's laptop does not bring them back.
@@ -223,7 +223,7 @@ Labels are saved on this laptop as you type, in the app settings, so they surviv
 | **Theme** | **Ink** (dark), **Paper** (light), or **Print** (white, the default). |
 | **Scale** | **1×**, **2×** (the default), or **3×**. A very large image is saved at a lower scale, and a notice says so. |
 | **Team** | Your team number and name, shared with [Settings > Network](settings.md#network): changing them here changes them there. **Edit in Settings** opens that card. |
-| **Pads** | **Auto** (both gamepads when gamepad 2 has a label, else gamepad 1), **Gamepad 1**, **Gamepad 2**, or **Both side by side**. |
+| **Gamepads** | **Auto** (both gamepads when gamepad 2 has a label, else gamepad 1), **Gamepad 1**, **Gamepad 2**, or **Both side by side**. |
 | **Title** | Empty means the map's name plus "controls", for example "All TeleOps controls". |
 | **Robot and OpMode** | A line under the title. |
 | **Date** | Adds today's date. |

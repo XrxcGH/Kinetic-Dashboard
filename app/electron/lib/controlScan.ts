@@ -19,7 +19,7 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import type { ControlScanHit } from '../../shared/ipc';
-import { LIB, TEAMCODE_JAVA_PATH } from '../../shared/names.ts';
+import { LIB, TEAMCODE_JAVA_PATH, TEAMCODE_KOTLIN_PATH } from '../../shared/names.ts';
 import { CONTROL_IDS } from '../../shared/protocol.ts';
 
 export const SCAN_MAX_FILES = 2000;
@@ -634,15 +634,22 @@ async function sourceFiles(root: string, max: number): Promise<{ files: string[]
 }
 
 /**
- * Scans <projectDir>/TeamCode/src/main/java.  Hit files are project-relative with '/' separators
+ * Scans <projectDir>/TeamCode/src/main/java and TeamCode/src/main/kotlin.  Hit files are project-relative with '/' separators
  * ("TeamCode/src/main/java/org/firstinspires/ftc/teamcode/MainTeleOp.java").  Unreadable files are skipped.
  */
 export async function scanProjectControls(projectDir: string, limits: ScanLimits = {}): Promise<ProjectScan> {
   const maxFiles = limits.maxFiles ?? SCAN_MAX_FILES;
   const maxBytes = limits.maxFileBytes ?? SCAN_MAX_FILE_BYTES;
   const maxHits = limits.maxHits ?? SCAN_MAX_HITS;
-  const root = path.join(projectDir, ...TEAMCODE_JAVA_PATH.split('/'));
-  const { files, truncated: tooMany } = await sourceFiles(root, maxFiles);
+  // src/main/java (Java, and Kotlin kept there) and src/main/kotlin (the Gradle Kotlin source set), one file budget
+  const files: string[] = [];
+  let tooMany = false;
+  for (const rel of [TEAMCODE_JAVA_PATH, TEAMCODE_KOTLIN_PATH]) {
+    const found = await sourceFiles(path.join(projectDir, ...rel.split('/')), maxFiles - files.length);
+    files.push(...found.files);
+    tooMany = tooMany || found.truncated;
+    if (tooMany) break;
+  }
   const hits: ControlScanHit[] = [];
   const skipped: string[] = [];
   let read = 0;

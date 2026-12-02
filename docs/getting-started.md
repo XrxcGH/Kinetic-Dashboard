@@ -59,7 +59,7 @@ If the dot stays red and the status bar reads **Robot: disconnected**, see [Trou
 | **Help** | These guides. |
 | **Settings** | Your team number, the robot address, the theme and team color, layouts, the project folder, and shortcuts. See [Settings](settings.md). |
 
-The top bar has the robot address, **Connect** or **Disconnect**, the OpMode and its state, a red **STOP** button while an OpMode runs, the battery, and the theme button (Ink, dark, or Paper, light). The status bar at the bottom shows the connection, your team number (**Team 12345**, once you set it in **Settings > Network**), the robot and its OpMode, the latency, the battery, and the app version on every page.
+The top bar has the robot address, **Connect** or **Disconnect**, the OpMode and its state, a red **STOP** button while an OpMode runs, the battery, and the theme button (Ink for dark, or Paper for light). The status bar at the bottom shows the connection, your team number (**Team 12345**, once you set it in **Settings > Network**), the robot and its OpMode, the latency, the battery, and the app version on every page.
 
 ### Your first widget
 

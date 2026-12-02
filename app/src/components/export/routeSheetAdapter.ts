@@ -122,7 +122,7 @@ export function makeRouteSheetAdapter(cfg: RouteSheetAdapterConfig): SheetAdapte
       return data;
     }
     const data = cfg.empty?.() ?? null;
-    if (!data) throw new Error('There is no route or field to export here');
+    if (!data) throw new Error('There is no route or field to export here.');
     return data;
   };
 

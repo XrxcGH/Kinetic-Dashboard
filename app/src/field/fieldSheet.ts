@@ -313,7 +313,7 @@ function sheetCanvas(w: number, h: number, scale: SheetScale, target?: HTMLCanva
   target.width = Math.max(1, Math.round(w * scale));
   target.height = Math.max(1, Math.round(h * scale));
   const ctx = target.getContext('2d');
-  if (!ctx) throw new Error('Canvas drawing is not available');
+  if (!ctx) throw new Error('Canvas drawing is not available.');
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   auditFrame(ctx);
   return { canvas: target, ctx };

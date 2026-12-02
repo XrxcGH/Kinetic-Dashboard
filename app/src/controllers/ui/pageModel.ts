@@ -113,7 +113,7 @@ export function scanHitBinding(hit: ControlScanHit): Binding | null {
     if (m && isControlId(m) && m !== combo.control && !withIds.includes(m)) withIds.push(m);
   }
   const action = (hit.action || '').replace(/\s+/g, ' ').trim().slice(0, ACTION_MAX);
-  const note = hit.pad == null ? 'Pad not known; check it.' : '';
+  const note = hit.pad == null ? 'Gamepad not known. Check it.' : '';
   return {
     id: newId('b'),
     pad: hit.pad ?? 1,
@@ -183,7 +183,7 @@ export function sourceBadge(row: ViewRow): SourceBadge {
   const b = row.binding;
   if (row.origin === 'robot') return { text: 'From robot', tone: 'info', detail: 'Declared by the robot code (Kinetic.controls); edit it to keep your own copy.' };
   if (!b.confirmed) {
-    if (b.source === 'tunable') return { text: 'Unconfirmed guess', tone: 'warn', detail: 'From a tunable; the pad is not known, so check it.' };
+    if (b.source === 'tunable') return { text: 'Unconfirmed guess', tone: 'warn', detail: 'From a tunable. The gamepad is not known, so check it.' };
     const where = b.ref?.file ? ` (${b.ref.file.split(/[\\/]/).pop()}${b.ref.line ? `:${b.ref.line}` : ''})` : '';
     return { text: 'Unconfirmed guess', tone: 'warn', detail: `Found in your code${where}; check it.` };
   }

@@ -38,7 +38,7 @@ export interface PageDef {
 export const pages: PageDef[] = [
   { id: 'dashboard', label: 'Dashboard', icon: '▦', section: 'Robot', component: DashboardPage, hint: 'Tabs of live widgets: drag robot values onto the grid, then move and resize them' },
   { id: 'driver', label: 'Drive Station', icon: '▶', section: 'Robot', component: DriverPage, hint: 'Choose, INIT, START, and STOP OpModes; telemetry; laptop gamepad' },
-  { id: 'controllers', label: 'Controllers', icon: '◎', section: 'Robot', component: ControllersPage, hint: 'Test controllers and label what each button does.' },
+  { id: 'controllers', label: 'Controllers', icon: '◎', section: 'Robot', component: ControllersPage, hint: 'Test controllers and label what each button does' },
   { id: 'testday', label: 'Test Day', icon: '☑', section: 'Robot', component: TestDayPage, hint: 'Run a markdown checklist (docs/TEST_DAY.md) with live values and notes' },
   { id: 'hardware', label: 'Hardware', icon: '⚙', section: 'Robot', component: HardwarePage, hint: 'Configured devices, name check, live readings, and the device tester' },
   { id: 'tunables', label: 'Tunables', icon: '⚖', section: 'Tune', component: TunablesPage, hint: 'Edit constants live, save on the robot, write them back into the code' },

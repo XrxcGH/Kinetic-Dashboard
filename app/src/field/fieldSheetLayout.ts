@@ -496,9 +496,12 @@ export function routeFileName(title: string, alliance: Alliance | null): string 
   return exportFileName([title, alliance ? allianceWord(alliance) : ''], 'png');
 }
 
-/** The same names with " (2)", " (3)", … before the extension on repeats (case-insensitive, as Windows compares). */
-export function uniqueFileNames(names: readonly string[]): string[] {
-  const seen = new Set<string>();
+/**
+ * The same names with " (2)", " (3)", … before the extension on repeats (case-insensitive, as Windows compares).  reserved:
+ * names already taken in the folder (the contact sheet's index.png), which a route never gets.
+ */
+export function uniqueFileNames(names: readonly string[], reserved: readonly string[] = []): string[] {
+  const seen = new Set<string>(reserved.map((r) => r.toLowerCase()));
   return names.map((n) => {
     const dot = n.lastIndexOf('.');
     const stem = dot > 0 ? n.slice(0, dot) : n;

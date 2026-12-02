@@ -97,11 +97,30 @@
       const r = R(el);
       return r.width > 0.5 && r.height > 0.5;
     };
+    // A visually hidden ("sr-only") ancestor hides its whole subtree too: a <thead> clipped to 1x1 px still lays its <th>
+    // cells out at full size, but none of them paints.  A tiny ancestor only counts when it clips (overflow or clip).
+    const hidesSubtree = new Map();
+    const srOnlyAncestor = (el) => {
+      const p = el.parentElement;
+      if (!p || p === document.body) return false;
+      let v = hidesSubtree.get(p);
+      if (v === undefined) {
+        const s = cs(p);
+        const r = R(p);
+        v =
+          s.clipPath === 'inset(50%)' ||
+          (s.position === 'absolute' && !!s.clip && s.clip !== 'auto') ||
+          ((r.width <= 2 || r.height <= 2) && s.overflow !== 'visible') ||
+          srOnlyAncestor(p);
+        hidesSubtree.set(p, v);
+      }
+      return v;
+    };
     const srOnly = (el) => {
       const r = R(el);
       if (r.width <= 2 || r.height <= 2) return true;
       const s = cs(el);
-      return s.clipPath === 'inset(50%)' || (s.position === 'absolute' && s.clip && s.clip !== 'auto');
+      return s.clipPath === 'inset(50%)' || (s.position === 'absolute' && s.clip && s.clip !== 'auto') || srOnlyAncestor(el);
     };
     const clipsX = (s) => s.overflowX !== 'visible' || s.contain.includes('paint');
     const clipsY = (s) => s.overflowY !== 'visible' || s.contain.includes('paint');

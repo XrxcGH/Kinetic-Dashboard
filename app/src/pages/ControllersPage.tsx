@@ -240,7 +240,7 @@ export default function ControllersPage() {
       notifyError('Could not save the JSON', e);
     }
   };
-  const saveReason = !isElectron ? 'Only in the desktop app' : !projectDir ? 'Choose a project folder on the Code page first' : null;
+  const saveReason = !isElectron ? 'Only in the desktop app' : !projectDir ? 'Choose a project folder on the Code & Deploy page first' : null;
 
   const profileItems: MenuEntry[] = [
     { kind: 'title', label: 'Profiles' },
@@ -296,6 +296,7 @@ export default function ControllersPage() {
             className="btn small ctl-profile-btn"
             aria-haspopup="menu"
             aria-expanded={!!profileMenu.at}
+            aria-label={`Profile: ${profile?.name ?? 'My robot'}`}
             onClick={(e) => profileMenu.openBelow(e.currentTarget)}
             title="Profiles: one set of labels per robot"
           >

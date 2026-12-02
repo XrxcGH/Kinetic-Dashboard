@@ -3,7 +3,7 @@
 // component feeds them the live samples the card receives (feed() on the handle: refs only, a React render only when
 // a state changes) and says every result in words plus an icon, never color alone.  Checklist milestones and the drift
 // verdict are always announced (a polite live region), independent of "Announce presses".
-import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { ControlId } from '@shared/protocol';
 import type { PadInput } from '../types';
 import type { FamilyDef } from '../families.ts';
@@ -178,6 +178,16 @@ export const TestPanel = forwardRef<TestHandle, TestPanelProps>(function TestPan
 
   const progress = checklistProgress(checklist);
   const countdown = driftCountdown(drift, now);
+  // "Not applicable" goes away when its control is seen: if it had the focus, the focus moves to the checklist heading
+  // instead of falling to the top of the window.
+  const chkHeadRef = useRef<HTMLHeadingElement>(null);
+  const naFocus = useRef<ControlId | null>(null);
+  useLayoutEffect(() => {
+    const id = naFocus.current;
+    if (!id || !checklist.seen[id]) return;
+    naFocus.current = null;
+    if (!document.activeElement || document.activeElement === document.body) chkHeadRef.current?.focus({ preventScroll: true });
+  });
 
   return (
     <div className="ctl-test" role="region" aria-label={`${padLabel} tests`}>
@@ -187,7 +197,9 @@ export const TestPanel = forwardRef<TestHandle, TestPanelProps>(function TestPan
 
       <section className="ctl-test-sec" aria-labelledby={`${uid}-chk`}>
         <div className="ctl-test-head">
-          <h3 id={`${uid}-chk`}>Press every button</h3>
+          <h3 id={`${uid}-chk`} ref={chkHeadRef} tabIndex={-1}>
+            Press every button
+          </h3>
           {progress.done ? (
             <span className="badge ok">
               <Icon name="check" size={13} />
@@ -217,7 +229,7 @@ export const TestPanel = forwardRef<TestHandle, TestPanelProps>(function TestPan
                   <span className="ctl-check-state">{seen ? 'Seen' : na ? 'Not applicable' : sub ?? 'Not seen yet'}</span>
                 </span>
                 {!seen && (
-                  <button type="button" className="btn small ghost ctl-check-na" aria-pressed={na} onClick={() => toggleNa(item.id)} title={na ? `Count ${name} again` : `${name} is not on this controller`}>
+                  <button type="button" className="btn small ghost ctl-check-na" aria-pressed={na} onClick={() => toggleNa(item.id)} onFocus={() => (naFocus.current = item.id)} onBlur={(e) => { if (e.relatedTarget) naFocus.current = null; }} title={na ? `Count ${name} again` : `${name} is not on this controller`}>
                     {na ? 'Count it' : 'Not applicable'}
                   </button>
                 )}
@@ -283,7 +295,7 @@ export const TestPanel = forwardRef<TestHandle, TestPanelProps>(function TestPan
         <div className="ctl-test-head">
           <h3 id={`${uid}-range`}>Range</h3>
         </div>
-        <p className="hint">Roll each stick around its edge, and squeeze each trigger fully, then let go.</p>
+        <p className="hint">Roll each stick around its edge. Squeeze each trigger all the way, then let go.</p>
         <div className="ctl-range">
           <RangeRing best={range.left} label={STICK_NAMES.left_stick} />
           <RangeRing best={range.right} label={STICK_NAMES.right_stick} />

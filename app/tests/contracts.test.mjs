@@ -152,7 +152,7 @@ test('team identity: normalized number and name', () => {
   // normalizing twice changes nothing
   const once = normalizeTeamIdentity({ number: '0012', name: ` ${'é'.repeat(70)} ` });
   assert.deepEqual(normalizeTeamIdentity(once), once);
-  assert.equal(once.number, '0012', 'leading zeros are kept');
+  assert.equal(once.number, '12', 'leading zeros are dropped (FTC team numbers have none)');
 });
 
 test('team identity: label and line for each empty and filled case', () => {

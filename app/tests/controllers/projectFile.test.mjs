@@ -99,6 +99,24 @@ test('tombstones: an older local profile is removed; a newer one wins; deleted h
   assert.deepEqual(mergeTombstones({ a: 1, b: 5 }, { b: 3, c: 2 }), { a: 1, b: 5, c: 2 });
 });
 
+test('a git-merged file with a profile and its newer tombstone: the delete wins on both sides', () => {
+  const file = parseProjectFile(projectFileText(settings([profile('p', 'Shared', 100)]), { p: 300 })).value;
+  const r = mergeProjectProfiles(settings([profile('p', 'Shared', 200)]), file);
+  assert.deepEqual(r.settings.profiles, []);
+  assert.deepEqual(r.changed, ['Shared']);
+  // an edit after the delete keeps it
+  assert.deepEqual(mergeProjectProfiles(settings([profile('p', 'Shared', 400)]), file).settings.profiles.map((x) => x.id), ['p']);
+});
+
+test('save after a pull: the merged text keeps a teammate profile and a newer teammate edit (prepareProjectSave merges first)', () => {
+  const local = settings([profile('p', 'Shared', 100, [b(1, 'a', 'Old')]), profile('mine', 'Mine', 100)]);
+  const pulled = parseProjectFile(projectFileText(settings([profile('p', 'Shared', 300, [b(1, 'a', 'New')]), profile('q', 'Teammate', 250)]))).value;
+  const m = mergeProjectProfiles(local, pulled);
+  const saved = JSON.parse(projectFileText(m.settings, m.removed));
+  assert.deepEqual(saved.profiles.map((x) => x.id), ['p', 'mine', 'q']);
+  assert.equal(saved.profiles[0].maps[0].pads[1].bindings[0].action, 'New');
+});
+
 test('a malformed file gives error text, never a throw', () => {
   const bad = ['', 'not json', '[]', '{"kinetic":"autos","version":1,"profiles":[]}', '{"kinetic":"controls","version":2,"profiles":[]}', '{"kinetic":"controls","version":1}', '\uFEFF{"kinetic":"controls","version":1,"profiles":"x"}'];
   for (const t of bad) {

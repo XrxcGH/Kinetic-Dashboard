@@ -100,6 +100,8 @@ export function StatusBar() {
             </span>
           </>
         )}
+        {/* the label gives way at the tightest level; screen readers still get it (sr-only takes no width) */}
+        {teamText && level >= LV_NO_TEAM && <span className="sr-only">{teamText} · </span>}
         {hasRobot ? (
           <>
             {level < LV_NO_ROBOT_NAME && (

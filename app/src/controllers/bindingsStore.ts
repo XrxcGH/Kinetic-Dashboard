@@ -100,10 +100,15 @@ export function flushControls(): void {
   void setAppSetting(CONTROLS_REMOVED_KEY, removed);
 }
 
+/** File text as Kinetic writes it: no BOM, LF line ends (git for Windows checks files out with CRLF by default). */
+export function normalizeFileText(t: string): string {
+  return t.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+}
+
 function projectStatusFor(p: ProjectState, settings: ControlsSettings, removed: Record<string, number>): ProjectStatus {
   if (!p.dir || p.status === 'none' || p.status === 'stale') return p.status;
   if (p.text == null) return settings.profiles.length ? 'changed' : 'saved';
-  return projectFileText(settings, removed) === p.text ? 'saved' : 'changed';
+  return projectFileText(settings, removed) === normalizeFileText(p.text) ? 'saved' : 'changed';
 }
 
 /** Applies a pure edit to the live settings and schedules the save. */
@@ -260,8 +265,13 @@ function setProject(patch: Partial<ProjectState>): void {
  * Reads controls.json and merges it into the app settings copy (on page mount).  A toast says what changed, only when
  * something did.  No project folder: status none.
  */
+let loadSeq = 0;
+
 export async function loadProjectCopy(projectDir: string): Promise<void> {
+  // the project folder can change while a read is in flight: only the newest call may set the state
+  const token = ++loadSeq;
   await loadControls();
+  if (token !== loadSeq) return;
   if (!isElectron || !projectDir) {
     setProject({ ...NO_PROJECT });
     return;
@@ -270,9 +280,14 @@ export async function loadProjectCopy(projectDir: string): Promise<void> {
   try {
     read = await native.controls.read(projectDir);
   } catch (e) {
-    setProject({ status: 'none', dir: projectDir, hash: null, text: null, error: ipcErrorText(e) });
+    if (token !== loadSeq) return;
+    // no chip (nothing is known about the file), so say why once instead of leaving the user guessing
+    const error = ipcErrorText(e);
+    setProject({ status: 'none', dir: projectDir, hash: null, text: null, error });
+    notify(`Could not read controls.json: ${error}`, 'warn');
     return;
   }
+  if (token !== loadSeq) return;
   if (!read) {
     const { settings, removed } = useControlsStore.getState();
     const project: ProjectState = { status: 'saved', dir: projectDir, hash: null, text: null, error: null };
@@ -319,23 +334,47 @@ export interface PreparedSave {
   text: string;
   /** What changes, by profile name. */
   diff: { added: string[]; changed: string[]; removed: string[] };
-  /** autoFileHash of the file the dry run saw (null = no file): the stale check for Apply. */
+  /** autoFileHash of the file's bytes the dry run saw (null = no file; from the main process): the stale check for Apply. */
   baseHash: string | null;
+  /** Profiles merged in from the file before the preview (changed in the project since the page read it). */
+  loaded: string[];
 }
 
-/** "Save to project…": the dry run (nothing is written) for ProjectSaveDialog. */
+/**
+ * "Save to project…": the dry run (nothing is written) for ProjectSaveDialog.  The file as it is NOW is merged in first
+ * (a teammate's profiles and newer edits that arrived with git since the page read it), so a save never drops them.
+ */
 export async function prepareProjectSave(projectDir: string): Promise<PreparedSave> {
-  const { settings, removed } = useControlsStore.getState();
-  const text = projectFileText(settings, removed);
-  const result = await native.controls.write(projectDir, text, { dryRun: true });
+  const st = useControlsStore.getState();
+  let text = projectFileText(st.settings, st.removed);
+  let result = await native.controls.write(projectDir, text, { dryRun: true });
   let before: ControlsProjectFile | null = null;
+  let loaded: string[] = [];
   if (result.before != null) {
     const p = parseProjectFile(result.before);
-    if (p.ok) before = p.value;
+    if (p.ok) {
+      before = p.value;
+      const m = mergeProjectProfiles(st.settings, p.value, st.removed);
+      const merged = projectFileText(m.settings, m.removed);
+      if (merged !== text) {
+        loaded = m.changed;
+        const settings = m.changed.length ? m.settings : st.settings;
+        useControlsStore.setState({
+          settings,
+          removed: m.removed,
+          project: { status: 'changed', dir: projectDir, hash: result.baseHash, text: result.before, error: null },
+        });
+        scheduleSave();
+        text = projectFileText(settings, m.removed);
+        result = await native.controls.write(projectDir, text, { dryRun: true });
+        const again = result.before != null ? parseProjectFile(result.before) : null;
+        before = again?.ok ? again.value : null;
+      }
+    }
   }
   const after = parseProjectFile(text);
   const diff = after.ok ? projectDiff(before, after.value) : { added: [], changed: [], removed: [] };
-  return { dir: projectDir, result, text, diff, baseHash: result.before == null ? null : autoFileHash(result.before) };
+  return { dir: projectDir, result, text, diff, baseHash: result.baseHash, loaded };
 }
 
 /**

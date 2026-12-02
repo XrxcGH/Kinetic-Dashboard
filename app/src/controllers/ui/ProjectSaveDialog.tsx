@@ -2,7 +2,7 @@
 // the path, every profile added, changed, and removed, the before and after JSON as a line diff, and the backup note.
 // Only Apply writes, with the dry run's hash as the stale check; a stale result says so and runs the dry run again.
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { applyProjectSave, prepareProjectSave, type PreparedSave } from '../bindingsStore';
+import { applyProjectSave, normalizeFileText, prepareProjectSave, type PreparedSave } from '../bindingsStore';
 import { joinList } from '../text.ts';
 import { collapseDiff, lineDiff, type DiffRow } from '../../autobuilder/ioCore';
 import { Modal } from '../../components/Modal';
@@ -37,17 +37,18 @@ export function ProjectSaveDialog({ projectDir, onClose }: { projectDir: string;
 
   const rows: DiffRow[] | null = useMemo(() => {
     if (!prepared) return null;
-    const ops = lineDiff(prepared.result.before ?? '', prepared.result.after);
+    // compared as Kinetic writes it: a CRLF checkout or a BOM is not a change of every line
+    const ops = lineDiff(normalizeFileText(prepared.result.before ?? ''), prepared.result.after);
     return ops ? collapseDiff(ops) : null;
   }, [prepared]);
 
-  const same = !!prepared && prepared.result.before === prepared.result.after;
+  const same = !!prepared && prepared.result.before != null && normalizeFileText(prepared.result.before) === prepared.result.after;
   const d = prepared?.diff;
   const summary = d
     ? [
-        d.added.length ? `Added: ${joinList(d.added)}` : '',
-        d.changed.length ? `Changed: ${joinList(d.changed)}` : '',
-        d.removed.length ? `Removed: ${joinList(d.removed)}` : '',
+        d.added.length ? `Profiles added: ${joinList(d.added)}` : '',
+        d.changed.length ? `Profiles changed: ${joinList(d.changed)}` : '',
+        d.removed.length ? `Profiles removed: ${joinList(d.removed)}` : '',
       ].filter(Boolean)
     : [];
 
@@ -61,7 +62,7 @@ export function ProjectSaveDialog({ projectDir, onClose }: { projectDir: string;
         await dryRun();
         return;
       }
-      if (r.written) notify(`Saved ${r.file.split(/[\\/]/).pop()} to the project`, 'ok', r.backup ? { title: 'Saved to project' } : undefined);
+      if (r.written) notify(`Saved ${r.file.split(/[\\/]/).pop()} to the project.${r.backup ? ' ' + BACKUP_NOTE.replace('A backup is kept', 'The old file is kept') : ''}`, 'ok');
       onClose();
     } catch (e) {
       setError(ipcErrorText(e));
@@ -96,6 +97,11 @@ export function ProjectSaveDialog({ projectDir, onClose }: { projectDir: string;
             <span className="label">File</span>
             <PathText path={prepared.result.file} />
           </div>
+        )}
+        {prepared && prepared.loaded.length > 0 && (
+          <Callout kind="info" role="status">
+            The project file changed since this page read it. Kinetic loaded {joinList(prepared.loaded)} from it first, so this save keeps them.
+          </Callout>
         )}
         {stale && (
           <Callout kind="warn" role="status">

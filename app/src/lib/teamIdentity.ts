@@ -21,9 +21,9 @@ function text(v: unknown): string {
   return typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '';
 }
 
-/** Team number: the digits of the input, at most 6 ("#12 345" becomes "12345"). */
+/** Team number: the digits of the input without leading zeros, at most 6 ("#12 345" becomes "12345", "0412" "412"). */
 export function normalizeTeamNumber(v: unknown): string {
-  return text(v).replace(/\D+/g, '').slice(0, TEAM_NUMBER_MAX_DIGITS);
+  return text(v).replace(/\D+/g, '').replace(/^0+(?=\d)/, '').slice(0, TEAM_NUMBER_MAX_DIGITS);
 }
 
 /** Team name: control characters removed, runs of spaces collapsed, trimmed, and at most 60 characters. */

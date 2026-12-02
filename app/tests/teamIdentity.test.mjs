@@ -35,14 +35,16 @@ test('normalizeTeamIdentity: missing, null, and wrong shapes give the empty team
   assert.ok(Object.isFrozen(EMPTY_TEAM));
 });
 
-test('normalizeTeamNumber: digits only, at most 6, leading zeros kept', () => {
+test('normalizeTeamNumber: digits only, at most 6, no leading zeros', () => {
   assert.equal(TEAM_NUMBER_MAX_DIGITS, 6);
   assert.equal(normalizeTeamNumber('12345'), '12345');
   assert.equal(normalizeTeamNumber(' #12 345 '), '12345');
   assert.equal(normalizeTeamNumber('Team 7-1'), '71');
   assert.equal(normalizeTeamNumber('123456'), '123456', 'six digits fit');
   assert.equal(normalizeTeamNumber('1234567'), '123456', 'a seventh digit is dropped');
-  assert.equal(normalizeTeamNumber('0042'), '0042');
+  assert.equal(normalizeTeamNumber('0042'), '42', 'FTC team numbers have no leading zeros');
+  assert.equal(normalizeTeamNumber('FTC #0412'), '412');
+  assert.equal(normalizeTeamNumber('000'), '0');
   assert.equal(normalizeTeamNumber(98765), '98765');
   assert.equal(normalizeTeamNumber(NaN), '');
   assert.equal(normalizeTeamNumber(Infinity), '');
@@ -76,7 +78,7 @@ test('normalizeTeamIdentity: idempotent, and extra keys are dropped', () => {
   const once = normalizeTeamIdentity({ number: '00 12', name: ` ${'é'.repeat(70)} `, color: '#fff' });
   assert.deepEqual(Object.keys(once).sort(), ['name', 'number']);
   assert.deepEqual(normalizeTeamIdentity(once), once);
-  assert.equal(once.number, '0012');
+  assert.equal(once.number, '12');
   assert.equal(once.name, 'é'.repeat(60));
 });
 

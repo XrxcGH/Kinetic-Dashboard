@@ -48,13 +48,20 @@ export const DIAGRAM_STYLE: Readonly<Record<StyleRole, string>> = {
   well: '--bg-2',
   deadzone: '--muted',
   stickDot: '--text',
-  triggerBar: '--btn-primary-bg',
+  // a light team color's title-bar color can be near the well; --accent reads at 4.5:1 or more on every surface
+  triggerBar: '--accent',
   badge: '--btn-primary-bg',
   badgeText: '--btn-primary-text',
 };
 
-/** The PNG sheet uses the export accent pair for its badges (section 8.5); every other role is the same as on screen. */
+/**
+ * The PNG sheet uses the export accent pair for its badges (section 8.5), the export accent line for the trigger bar,
+ * and --border-input (3:1 or more) for the silhouette, so the controller shape survives a black-and-white print.  Every
+ * other role is the same as on screen.
+ */
 export const EXPORT_STYLE_OVERRIDES: Readonly<Partial<Record<StyleRole, string>>> = {
+  bodyStroke: '--border-input',
+  triggerBar: '--export-accent-line',
   badge: '--export-accent-fill',
   badgeText: '--export-accent-fill-text',
 };
