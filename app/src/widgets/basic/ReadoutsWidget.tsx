@@ -3,7 +3,8 @@
 // role bind on items.N.topic, so the default tabs' rows find the status line, the heading, the position, the tags seen,
 // the game piece, and the camera target on any team's robot.  Rows that the robot does not send (once its topic list is
 // complete) fold into one footer, "Not sent: Tags seen, Game piece", with Show how.  Rows scroll inside the card when
-// it is shorter than its rows; nothing clips.
+// it is shorter than its rows; nothing clips: a value too wide for its row wraps (a position between x and y, its units
+// always with the last number), and a long label wraps too.
 import { useMemo, useState } from 'react';
 import type { TopicInfo, TopicValue } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
@@ -248,23 +249,33 @@ export function rowsHelp(rows: readonly { bind?: RoleBind }[]): BindId[] {
   return out;
 }
 
+const NBSP = ' ';
+
+/**
+ * A value's words as they wrap: a position ("x 12.3, y 45.6") may break only between x and y, so each coordinate keeps
+ * its letter (a non-breaking space inside each); other values wrap at their own spaces.
+ */
+export function wrapText(format: ReadoutFormat, text: string): string {
+  return format === 'pose' ? text.replace(/\b([xy]) /g, `$1${NBSP}`) : text;
+}
+
 function ReadoutValue({ row }: { row: RowView }) {
   const { state, shown, item } = row;
   if (state === 'value' && shown) {
     const tone = shown.tone === 'plain' ? '' : ` tone-${shown.tone}`;
     const full = `${shown.glyph ? shown.glyph + ' ' : ''}${shown.text}${shown.units ? ' ' + shown.units : ''}`;
     return (
-      // The glyph and the units always show; a long value truncates between them (the tooltip has it whole).
+      // Nothing truncates: a value too wide for its row wraps, with the glyph on its first word and the units on its
+      // last (non-breaking spaces join them).
       <span className={`rdout-value mono${tone}`} title={`${full}\n${item.topic}`}>
         {shown.glyph && (
           <span className="rdout-glyph" aria-hidden>
-            {shown.glyph}{' '}
+            {shown.glyph}
+            {NBSP}
           </span>
         )}
-        <span className="rdout-text" data-audit-allow-truncate>
-          {shown.text}
-        </span>
-        {shown.units && <span className="rdout-units"> {shown.units}</span>}
+        <span className="rdout-text">{wrapText(item.format, shown.text)}</span>
+        {shown.units && <span className="rdout-units">{NBSP + shown.units}</span>}
       </span>
     );
   }
@@ -280,12 +291,11 @@ function ReadoutValue({ row }: { row: RowView }) {
     <span className={`rdout-value${state === 'missing' ? ' tone-warn' : ' tone-off'}`} title={tip}>
       {state === 'missing' && (
         <span className="rdout-glyph" aria-hidden>
-          {STATUS_GLYPH.warn}{' '}
+          {STATUS_GLYPH.warn}
+          {NBSP}
         </span>
       )}
-      <span className="rdout-text" data-audit-allow-truncate>
-        {text}
-      </span>
+      <span className="rdout-text">{text}</span>
     </span>
   );
 }
@@ -379,9 +389,7 @@ function ReadoutsWidget({ config, height }: WidgetProps<ReadoutsConfig>) {
         <dl className="rdout-rows">
           {shownRows.map((r) => (
             <div key={r.i} className="rdout-row">
-              <dt className="rdout-label" title={r.item.label} data-audit-allow-truncate>
-                {r.item.label || 'Unnamed'}
-              </dt>
+              <dt className="rdout-label">{r.item.label || 'Unnamed'}</dt>
               <dd className="rdout-dd">
                 <ReadoutValue row={r} />
               </dd>

@@ -695,8 +695,8 @@ test('any team: the Readouts card shows the Pedro heading and position by role, 
   const cfg = M.effectiveConfig(M.readoutsDefaults(), { topics: PEDRO_LAUNCHER.topics }).config;
   assert.deepEqual(cfg.items.map((i) => i.topic), ['', 'Robot/HeadingDeg', 'Field/Robot', '', '', '']);
   const html = renderCard(M, 'readouts', cfg, pedroConnected(), { width: 222, height: 186 });
-  assert.match(html, /<span class="rdout-text" data-audit-allow-truncate="true">90\.0<\/span><span class="rdout-units"> deg<\/span>/);
-  assert.match(html, /<span class="rdout-text" data-audit-allow-truncate="true">x 72\.5, y 36\.0<\/span><span class="rdout-units"> in<\/span>/);
+  assert.match(html, /<span class="rdout-text">90\.0<\/span><span class="rdout-units">\u00a0deg<\/span>/);
+  assert.match(html, /<span class="rdout-text">x\u00a072\.5, y\u00a036\.0<\/span><span class="rdout-units">\u00a0in<\/span>/);
   assert.match(html, /Not sent: Status, Tags seen, Game piece, Target in view/);
   assert.doesNotMatch(html, /Limelight|Shooter\//);
 });

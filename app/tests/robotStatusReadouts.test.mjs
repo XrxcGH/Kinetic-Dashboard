@@ -253,13 +253,20 @@ test('coverageLine: hidden with no discovery points; a dash offline; Checking…
   assert.deepEqual(M.coverageLine(M.summarizeCoverage([entry('battery', 'battery', true)]), true), { text: '1 of 1 found', tone: 'ok' });
 });
 
-test('statusTier: 4×4 shows every row, 4×3 three rows and a one-line step, 3×3 two rows and an icon step', () => {
+test('statusTier: 4×4 shows every row, 4×3 three rows and a two-line step, 3×3 two rows and an icon step', () => {
   // Content sizes at 64 px cells with 10 px gaps, a 36 px title bar, and 12 px padding.
   const content = (w, h) => [w * 64 - 10 - 24, h * 64 - 10 - 36 - 24];
   assert.deepEqual(M.statusTier(...content(4, 4)), { rows: ['connection', 'opMode', 'loopTime', 'link', 'says', 'coverage'], footer: 'full' });
   assert.deepEqual(M.statusTier(...content(5, 3)), { rows: ['connection', 'opMode', 'loopTime'], footer: 'line' });
   assert.deepEqual(M.statusTier(...content(4, 3)), { rows: ['connection', 'opMode', 'loopTime'], footer: 'line' });
   assert.deepEqual(M.statusTier(...content(3, 3)), { rows: ['connection', 'opMode'], footer: 'icon' });
+});
+
+test('wrapText: a position breaks only between x and y; other values keep their own spaces', () => {
+  assert.equal(M.wrapText('pose', 'x 12.3, y 45.6'), 'x\u00a012.3, y\u00a045.6');
+  assert.equal(M.wrapText('pose', 'x -1,234.5, y 0.0'), 'x\u00a0-1,234.5, y\u00a00.0');
+  assert.equal(M.wrapText('text', 'x marks the spot'), 'x marks the spot');
+  assert.equal(M.wrapText('number', '90.0'), '90.0');
 });
 
 test('rowsHelp: the binds of the unresolved rows, once each, in row order (the help dialog filtered to the card)', () => {
@@ -406,6 +413,26 @@ test('render Robot status: connected to the simulator with an OpMode running', (
   assert.match(html, /✓ Ready/);
 });
 
+test('render Robot status at 4×3: three rows and the next step clamped to two lines, its full text kept', () => {
+  // 4×3 content: 4 * 64 - 10 - 24 wide, 3 * 64 - 10 - 36 - 24 tall.
+  const html = render(STATUS(), M.robotStatusDefaults(), { status: 'disconnected', source: 'live' }, { width: 222, height: 122 });
+  assert.match(html, /Loop time/);
+  assert.doesNotMatch(html, /Laptop link/);
+  // The whole step is in the live region; the clamp is visual only and marked as intended, with the tooltip.
+  assert.match(
+    html,
+    /<div class="rstat-step rstat-step-line tone-info" role="status" aria-live="polite">.*<span class="rstat-step-text rstat-step-clamp" title="Join the robot&#x27;s Wi-Fi, then press Connect at the top\." data-audit-allow-truncate="">Join the robot&#x27;s Wi-Fi, then press Connect at the top\.<\/span>/s,
+  );
+  // Until the browser measures it clipped, the words are not a toggle.
+  assert.doesNotMatch(html, /role="button"/);
+});
+
+test('render Robot status at 4×4: the full step never clamps and carries no truncation marker', () => {
+  const html = render(STATUS(), M.robotStatusDefaults(), { status: 'disconnected', source: 'live' }, SIZE_4x4);
+  assert.match(html, /<span class="rstat-step-text">Join the robot&#x27;s Wi-Fi, then press Connect at the top\.<\/span>/);
+  assert.doesNotMatch(html, /rstat-step-clamp/);
+});
+
 test('render Robot status at 3×3: two rows and the next step as an icon button that reads it', () => {
   const html = render(STATUS(), M.robotStatusDefaults(), { status: 'disconnected', source: 'live' }, SIZE_3x3);
   assert.doesNotMatch(html, /Loop time/);
@@ -458,6 +485,8 @@ test('render Robot status: the Dashboard data row and next step read the real co
   const html = withLayout(layout, () => render(STATUS(), M.robotStatusDefaults(), state, { width: 286, height: 250 }));
   assert.match(html, /class="rstat-label-text">Dashboard data</);
   assert.match(html, new RegExp(`tone-warn"[^>]*>${sum.found} of ${sum.total} found<`));
+  // The count never truncates: it wraps (no truncation marker), and What's missing? wraps under it (rstat-cov).
+  assert.match(html, new RegExp(`<span class="rstat-op rstat-cov"><span class="rstat-text rstat-text-wrap tone-warn" title="[^"]*">${sum.found} of ${sum.total} found<`));
   const n = sum.missingCards;
   assert.match(html, new RegExp(n === 1 ? '1 card is waiting for data\\.' : `${n} cards are waiting for data\\.`));
   // One What's missing? button: the footer's, since missing data is the next step.
@@ -469,7 +498,7 @@ test('render Robot status: the Dashboard data row and next step read the real co
   assert.doesNotMatch(checking, /waiting for data/);
   // Not connected: a dash, not a count.
   const offline = withLayout(layout, () => render(STATUS(), M.robotStatusDefaults(), { status: 'disconnected', source: 'live' }, { width: 286, height: 250 }));
-  assert.match(offline, /Dashboard data<\/span><\/dt><dd class="rstat-value"><span class="rstat-op"><span class="rstat-text tone-off"[^>]*>–</);
+  assert.match(offline, /Dashboard data<\/span><\/dt><dd class="rstat-value"><span class="rstat-op rstat-cov"><span class="rstat-text rstat-text-wrap tone-off"[^>]*>–</);
   // A layout with no discovery points hides the row.
   assert.doesNotMatch(render(STATUS(), M.robotStatusDefaults(), state, { width: 286, height: 250 }), /Dashboard data/);
 });
@@ -479,11 +508,13 @@ test('render Readouts: values, the status glyph, and unresolved rows folded into
   const html = render(READOUTS(), cfg, connected(), { width: 222, height: 186 });
   assert.match(html, /<dl class="rdout-rows"/);
   assert.match(html, /Ready to run/);
-  assert.match(html, /<span class="rdout-glyph" aria-hidden="true">✓ <\/span><span class="rdout-text"[^>]*>Ready to run<\/span>/);
-  // Only the value truncates: the glyph and the units sit outside the truncating span.
-  assert.match(html, /<span class="rdout-text" data-audit-allow-truncate="true">90\.0<\/span><span class="rdout-units"> deg<\/span>/);
-  assert.match(html, /<span class="rdout-text" data-audit-allow-truncate="true">x 12\.3, y 45\.6<\/span><span class="rdout-units"> in<\/span>/);
-  assert.doesNotMatch(html, /class="rdout-value[^"]*"[^>]*data-audit-allow-truncate/);
+  assert.match(html, /<span class="rdout-glyph" aria-hidden="true">✓\u00a0<\/span><span class="rdout-text">Ready to run<\/span>/);
+  // Nothing truncates (§6.4): the value wraps, the units join its last number, and a position breaks only between x
+  // and y (non-breaking spaces everywhere else).
+  assert.match(html, /<span class="rdout-text">90\.0<\/span><span class="rdout-units">\u00a0deg<\/span>/);
+  assert.match(html, /<span class="rdout-text">x\u00a012\.3, y\u00a045\.6<\/span><span class="rdout-units">\u00a0in<\/span>/);
+  assert.doesNotMatch(html, /class="rdout-(value|text|label)[^"]*"[^>]*data-audit-allow-truncate/);
+  assert.match(html, /<dt class="rdout-label">Position<\/dt>/);
   assert.match(html, /Not sent: Tags seen, Game piece/);
   assert.match(html, /Show how/);
   assert.doesNotMatch(html, /<dt[^>]*>Tags seen</);
@@ -508,5 +539,5 @@ test('render Readouts: offline, looking, and the empty state when nothing resolv
   assert.match(empty, /ws-empty/);
   assert.match(render(READOUTS(), { items: [] }, connected(), SIZE_4x4), /No rows yet/);
   // A topic the user chose that the robot does not publish: a warning word with its glyph.
-  assert.match(render(READOUTS(), { items: [{ label: 'Lift', topic: 'Lift/Pos', format: 'number' }] }, connected(), SIZE_4x4), /tone-warn[^>]*><span class="rdout-glyph" aria-hidden="true">! <\/span><span class="rdout-text"[^>]*>Isn&#x27;t published/);
+  assert.match(render(READOUTS(), { items: [{ label: 'Lift', topic: 'Lift/Pos', format: 'number' }] }, connected(), SIZE_4x4), /tone-warn[^>]*><span class="rdout-glyph" aria-hidden="true">!\u00a0<\/span><span class="rdout-text">Isn&#x27;t published/);
 });

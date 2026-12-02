@@ -4,13 +4,15 @@
 // "unresolved": its three optional role binds (items.0 status, items.1 statusLevel, items.2 loopTime) only fill rows.
 //
 // Size tiers (the minimum is 3×3): four rows or taller shows every row and the whole next step; three rows tall and
-// four or more columns wide shows Connection, OpMode, and Loop time with the next step on one truncating line; 3×3
-// shows Connection and OpMode, and the next step is an icon button whose name reads it.
+// four or more columns wide shows Connection, OpMode, and Loop time with the next step clamped to two lines (a longer
+// step opens to its full text on a click, a tap, Enter, or Space, and its name is always the full text); 3×3 shows
+// Connection and OpMode, and the next step is an icon button whose name reads it.  The Dashboard data count never
+// truncates: What's missing? wraps under it when the row is narrow.
 //
 // The "Dashboard data" row and next-step rule 4 read the layout's coverage (§2.5: dashboard/slotCoverage.ts through
 // useCoverageSummary), and What's missing? opens the shared help dialog in list mode (dashboard/SlotHelpDialog.tsx).
 // Also here, shared with ReadoutsWidget.tsx: the status level rules (statusLevelOf, levelMark) and numberOf.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { TopicValue } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import type { RoleBind } from '../../dashboard/roleBind';
@@ -221,9 +223,9 @@ const ROW_LABEL: Record<StatusRowId, string> = {
   coverage: 'Dashboard data',
 };
 
-function Row({ id, compact, children, tip }: { id: StatusRowId; compact: boolean; children: ReactNode; tip?: string }) {
+function Row({ id, compact, children, tip, className }: { id: StatusRowId; compact: boolean; children: ReactNode; tip?: string; className?: string }) {
   return (
-    <div className="rstat-row" title={tip ?? (compact ? ROW_LABEL[id] : undefined)}>
+    <div className={className ? `rstat-row ${className}` : 'rstat-row'} title={tip ?? (compact ? ROW_LABEL[id] : undefined)}>
       <dt className={compact ? 'rstat-label rstat-label-icon' : 'rstat-label'}>
         <StateIcon name={ROW_ICON[id]} size={15} className="rstat-icon" />
         <span className={compact ? 'sr-only' : 'rstat-label-text'}>{ROW_LABEL[id]}</span>
@@ -233,9 +235,14 @@ function Row({ id, compact, children, tip }: { id: StatusRowId; compact: boolean
   );
 }
 
-function Value({ line }: { line: Line }) {
+/** A row's value: one truncating line with a tooltip, or (`wrap`) words that wrap and never truncate. */
+function Value({ line, wrap }: { line: Line; wrap?: boolean }) {
   return (
-    <span className={`rstat-text tone-${line.tone}`} title={line.tip ? `${line.text}\n${line.tip}` : line.text} data-audit-allow-truncate>
+    <span
+      className={`rstat-text${wrap ? ' rstat-text-wrap' : ''} tone-${line.tone}`}
+      title={line.tip ? `${line.text}\n${line.tip}` : line.text}
+      data-audit-allow-truncate={wrap ? undefined : ''}
+    >
       {line.text}
     </span>
   );
@@ -353,12 +360,15 @@ function RobotStatusWidget({ config, width, height }: WidgetProps<RobotStatusCon
                   <Value line={sayLine()} />
                 </Row>
               );
+            // One What's missing? per card: when it is the next step, the footer has the button.
+            const missingBtn = live && coverage.missing.length > 0 && step.kind !== 'missing';
             return (
-              <Row key={id} id={id} compact={compact}>
-                <span className="rstat-op">
-                  {cov && <Value line={cov} />}
-                  {/* One What's missing? per card: when it is the next step, the footer has the button. */}
-                  {live && coverage.missing.length > 0 && step.kind !== 'missing' && (
+              // The count never truncates: What's missing? wraps under it when the row is too narrow for both, and the
+              // label stays level with the count.
+              <Row key={id} id={id} compact={compact} className={missingBtn ? 'rstat-row-cov' : undefined}>
+                <span className="rstat-op rstat-cov">
+                  {cov && <Value line={cov} wrap />}
+                  {missingBtn && (
                     <button type="button" className="btn small ghost rstat-link" onClick={showMissing}>
                       What's missing?
                     </button>
@@ -395,15 +405,59 @@ function NextStepView({ step, mode, onMissing }: { step: NextStep; mode: 'full' 
   return (
     <div className={`rstat-step rstat-step-${mode} tone-${tone}`} role="status" aria-live="polite">
       {!ready && <StateIcon name={STEP_ICON[step.kind]} size={15} className="rstat-step-icon-mark" />}
-      <span className="rstat-step-text" title={step.text} data-audit-allow-truncate={mode === 'line' ? '' : undefined}>
-        {step.text}
-      </span>
+      <StepText text={step.text} clamp={mode === 'line'} />
       {step.kind === 'missing' && (
         <button type="button" className="btn small rstat-link" onClick={onMissing}>
           What's missing?
         </button>
       )}
     </div>
+  );
+}
+
+/**
+ * The next step's words.  With `clamp` (the 4×3 and 5×3 tier) they show at most two lines; when they are longer, the
+ * words become a toggle (a click, a tap, Enter, or Space) that opens them to their full text and closes them again.
+ * The clamp is visual only, so the live region and the toggle's name always read the whole step.
+ */
+function StepText({ text, clamp }: { text: string; clamp: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [clipped, setClipped] = useState(false);
+  const [open, setOpen] = useState(false);
+  // A new step starts closed, and so does the step when the card moves to or from the clamped tier.
+  useEffect(() => setOpen(false), [text, clamp]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!clamp || open || !el) {
+      if (!clamp) setClipped(false);
+      return;
+    }
+    const check = () => setClipped(el.scrollHeight > el.clientHeight + 1);
+    check();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [clamp, open, text]);
+
+  const toggle = clamp && (clipped || open);
+  const clamped = clamp && !open;
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setOpen((o) => !o);
+    }
+  };
+  return (
+    <span
+      ref={ref}
+      className={`rstat-step-text${clamped ? ' rstat-step-clamp' : ''}${toggle ? ' rstat-step-toggle' : ''}`}
+      title={clamped ? text : undefined}
+      data-audit-allow-truncate={clamped ? '' : undefined}
+      {...(toggle ? { role: 'button', tabIndex: 0, 'aria-expanded': open, onClick: () => setOpen((o) => !o), onKeyDown: onKey } : {})}
+    >
+      {text}
+    </span>
   );
 }
 
