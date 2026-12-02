@@ -15,6 +15,7 @@ import { useTopicNamesOfKind } from '../robot/discover';
 import { clearStartPoses, clearTrails, getStartPose, markStartPose } from '../robot/poseTrail';
 import { HeadButton, Icon, InlineState, PanelCard, Stat } from '../components/panelKit';
 import { useInterval } from '../lib/hooks';
+import { navigate } from '../lib/nav';
 import { deg, fx, numArray, wrapDeg } from '../lib/num';
 import { readJSON, usePersistentConfig, writeJSON } from '../lib/storage';
 import '../components/panelKit.css';
@@ -177,7 +178,20 @@ export default function AutosPage() {
           <FieldView config={field} setConfig={setField} />
         </PanelCard>
         {/* Beside the field on wide windows, under it on narrow ones (grid: .sp-autos in components/panelKit.css). */}
-        <PanelCard icon="list" title="Planned route" className="rs-autos-route">
+        <PanelCard
+          icon="list"
+          title="Planned route"
+          className="rs-autos-route"
+          actions={
+            <HeadButton
+              icon="pencil"
+              label="Auto Builder"
+              showLabel
+              title="Open the Auto Builder to draw and change autos; Send to robot updates them without a redeploy"
+              onClick={() => navigate('autobuilder')}
+            />
+          }
+        >
           <RouteSteps />
         </PanelCard>
         <div className="sp-autos-side">
