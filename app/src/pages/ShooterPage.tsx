@@ -3,13 +3,16 @@
 // panel shows when this robot has what it needs (a camera or vision topics, a SHOT_TABLE tunable, flywheel topics or
 // gains); a robot with none of them gets one setup card instead of a page of empty panels.  The navigation shows the
 // page only for such robots (useShooterPageRelevant in shooter/shooterSources.ts).  Panel settings are saved on this laptop.
-import { useId, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
 import { Modal } from '../components/Modal';
 import type { WidgetSettingsProps } from '../dashboard/types';
 import { openDoc } from '../lib/nav';
 import { useRobot } from '../robot/store';
 import { CameraView, CameraSettings, CAMERA_DEFAULTS, type CameraConfig } from '../widgets/special/CameraWidget';
 import { LimelightReadout, LimelightSettings, LIMELIGHT_DEFAULTS, type LimelightConfig } from '../widgets/special/LimelightWidget';
+import { autoVisionPrefix, visionSourceGroups } from '../widgets/special/visionTopics';
+import { groupOfPrefix } from '../robot/roles';
+import { Seg } from '../components/pickers';
 import { ShotTableEditor, ShotTableSettings } from '../widgets/special/ShotTableWidget';
 import { SHOT_TABLE_DEFAULTS, type ShotTableConfig } from '../tuning/shotTable';
 import { ControlTuner, FLYWHEEL_DEFAULTS, TunerSettings, type TunerConfig } from '../widgets/special/TunerWidgets';
@@ -144,6 +147,49 @@ function QuickRunSettings({
   );
 }
 
+// ------------------------------------------------------------------------------------------------ vision source
+
+/**
+ * With more than one camera on the robot (vision roles in more than one group), a switch above the aim readout that
+ * sets its prefix to "<camera>/" (saved with the readout settings).  A segmented switch where the names fit the
+ * readout's column, else a select.
+ */
+function VisionSourceSwitch({ prefix, onPick }: { prefix: string; onPick(prefix: string): void }) {
+  const topics = useRobot((s) => s.topics);
+  const groups = useMemo(() => visionSourceGroups(topics), [topics]);
+  const current = groupOfPrefix(autoVisionPrefix(topics, prefix))?.toLowerCase();
+  if (groups.length < 2) return null;
+  const value = groups.find((g) => g.toLowerCase() === current) ?? '';
+  // About 8 px a character at 13 px semibold, plus each button's padding: the readout column is at least 250 px.
+  const fitsSeg = groups.length <= 4 && 8 + groups.length * 26 + groups.join('').length * 8 <= 190;
+  return (
+    <div className="row" style={{ gap: 8, minWidth: 0, marginBottom: 10, flexWrap: 'wrap' }}>
+      <span className="label">Source</span>
+      {fitsSeg ? (
+        <Seg
+          ariaLabel="Vision source"
+          value={value}
+          onChange={(g) => onPick(`${g}/`)}
+          options={groups.map((g) => ({ value: g, label: g, title: `Read the ${g} vision topics` }))}
+        />
+      ) : (
+        <select className="select" style={{ minWidth: 0, maxWidth: '100%' }} value={value} onChange={(e) => onPick(`${e.target.value}/`)} aria-label="Vision source">
+          {!value && (
+            <option value="" disabled>
+              Choose a camera
+            </option>
+          )}
+          {groups.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------------------------------------ page
 
 const SHOW_ALL_KEY = 'kinetic.shooter.showAll';
@@ -254,7 +300,8 @@ export default function ShooterPage() {
                     </div>
                   )}
                   {showReadout ? (
-                    <div>
+                    <div style={{ minWidth: 0 }}>
+                      <VisionSourceSwitch prefix={ll.prefix} onPick={(prefix) => setLl({ prefix })} />
                       <LimelightReadout config={{ ...ll, showCamera: false }} onSettings={() => setReadoutOpen(true)} />
                     </div>
                   ) : (

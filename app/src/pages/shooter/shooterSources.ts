@@ -7,18 +7,21 @@ import { LIMELIGHT_DEFAULTS } from '../../widgets/special/LimelightWidget';
 import { FLYWHEEL_DEFAULTS } from '../../widgets/special/TunerWidgets';
 import { guessShooterTopics } from '../../tuning/shooterTopics';
 import { findShotTable, hasFlywheelGains } from '../../robot/discover';
+import { shooterGroup, visionGroups } from '../../robot/roles';
+import { autoVisionPrefix, hasVisionSource } from '../../widgets/special/visionTopics';
 import { PAGE_KEY } from '../../lib/storage';
 
 export interface ShooterSources {
-  /** A robot camera, or topics of vision code (Limelight/, Vision/, AprilTag/...). */
+  /** A robot camera, topics with vision roles, or topics of vision code (Limelight/, Vision/, AprilTag/...). */
   vision: boolean;
-  /** Topics under the readout prefix (Limelight/ by default): the aim readout has something to show. */
+  /** Topics under the readout prefix (Limelight/ by default) or with vision roles in its camera group, or another
+   *  camera the readout finds by itself: the aim readout has something to show. */
   readout: boolean;
   /** A camera or topics that are the Limelight's. */
   limelight: boolean;
   /** A shot table tunable (SHOT_TABLE, or a double[][] named like one). */
   shotTable: boolean;
-  /** Flywheel topics (Shooter/VelocityTps or this robot's own), or flywheel gains. */
+  /** A shooter mechanism group (by role), flywheel topics (Shooter/VelocityTps or this robot's own), or flywheel gains. */
   flywheel: boolean;
 }
 const NONE: ShooterSources = { vision: false, readout: false, limelight: false, shotTable: false, flywheel: false };
@@ -36,13 +39,14 @@ function computeSources(s: RobotStore, prefix: string): ShooterSources {
   const names = Object.keys(s.topics);
   const cams = s.hello?.cameras ?? [];
   const pre = prefix.trim();
-  const readout = !!pre && names.some((n) => n.startsWith(pre));
+  const readout = !!pre && hasVisionSource(s.topics, autoVisionPrefix(s.topics, pre));
   const limelight = names.some((n) => /^limelight\//i.test(n)) || cams.some((c) => isLimelightCamera(c.name));
-  const vision = readout || limelight || cams.length > 0 || names.some((n) => VISION_TOPIC.test(n));
+  const vision = readout || limelight || cams.length > 0 || visionGroups(s.topics).length > 0 || names.some((n) => VISION_TOPIC.test(n));
   const shotTable = !!findShotTable(s.tunableById);
   const g = guessShooterTopics(s.topics);
-  // Gains named like a flywheel's only: an arm's or a lift's PIDF does not make a shooter.
-  const flywheel = names.includes(FLYWHEEL_DEFAULTS.measTopic) || (!!g.target && !!g.actual) || hasFlywheelGains(s.tunableById);
+  // A mechanism named like a shooter, or gains named like a flywheel's: an arm's or a lift's PIDF does not make a shooter.
+  const flywheel =
+    !!shooterGroup(s.topics) || names.includes(FLYWHEEL_DEFAULTS.measTopic) || (!!g.target && !!g.actual) || hasFlywheelGains(s.tunableById);
   const out = { vision, readout, limelight, shotTable, flywheel };
   if (memos.size > 8) memos.clear();
   memos.set(prefix, { topics: s.topics, tunables: s.tunableById, hello: s.hello, out });

@@ -396,11 +396,42 @@ export function poseTags(pose: readonly number[] | undefined | null): number | u
   return fin(t) ? t : undefined;
 }
 
-/** The topic to read tag counts from: the setting when set, else Limelight/tagCount, else Limelight/valid, else ''. */
+/**
+ * The topic with this meta.role, first by group name (A-Z, case-insensitive; no group last), then shorter names, then
+ * A-Z; or undefined.  An inline loop (this module has no runtime imports).
+ */
+const NO_GROUP = String.fromCharCode(0xffff); // sorts after every group name
+
+function firstTopicWithRole(topics: Record<string, TopicInfo>, role: string): string | undefined {
+  let best: { name: string; group: string } | undefined;
+  for (const name in topics) {
+    const meta = topics[name]?.meta as { role?: unknown; group?: unknown } | undefined;
+    if (!meta || meta.role !== role) continue;
+    const group = typeof meta.group === 'string' && meta.group.trim() ? meta.group.trim().toLowerCase() : NO_GROUP;
+    if (
+      !best ||
+      group < best.group ||
+      (group === best.group && (name.length < best.name.length || (name.length === best.name.length && name < best.name)))
+    )
+      best = { name, group };
+  }
+  return best?.name;
+}
+
+/**
+ * The topic to read tag counts from: the setting when set; else the topic with role poseSource (the odometry's tag
+ * count), then role tagCount, then Limelight/tagCount, then role visionValid, then Limelight/valid; else ''.
+ */
 export function resolveTagsTopic(topics: Record<string, TopicInfo>, setting: string): string {
   const s = (setting ?? '').trim();
   if (s) return s;
+  const poseSource = firstTopicWithRole(topics, 'poseSource');
+  if (poseSource) return poseSource;
+  const tagCount = firstTopicWithRole(topics, 'tagCount');
+  if (tagCount) return tagCount;
   if (topics['Limelight/tagCount']) return 'Limelight/tagCount';
+  const valid = firstTopicWithRole(topics, 'visionValid');
+  if (valid) return valid;
   if (topics['Limelight/valid']) return 'Limelight/valid';
   return '';
 }

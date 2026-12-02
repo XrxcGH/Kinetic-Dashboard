@@ -1,8 +1,9 @@
 // Camera widget: an MJPEG stream in an <img> from one of the robot's cameras (the robot library lists them in hello and
 // /api/info; "Automatic" shows a team camera first and the Limelight after it), a port on the robot address, or any
-// URL.  Reconnects by itself, draws a crosshair and an optional tx/ty target marker, and saves PNG snapshots.  Its
-// waiting, offline, "no camera", and error screens are the shared WidgetState.
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+// URL.  Reconnects by itself, draws a crosshair and an optional tx/ty target marker (by default the shown camera's own
+// vision topics, found by role: visionTopics.ts), and saves PNG snapshots.  Its waiting, offline, "no camera", and error
+// screens are the shared WidgetState.
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { HTTP_ENDPOINTS, type CameraInfo, type HelloMsg } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useOpenSettings, useTopicValues } from '../../dashboard/widgetEnv';
@@ -14,6 +15,7 @@ import { useElementSize } from '../../lib/canvas';
 import { num } from '../../lib/num';
 import { Icon } from '../../components/panelKit';
 import { WidgetState, measureEm } from '../basic/common';
+import { cameraTargetTopics, isLimelightName, targetOnCamera, type TargetTopics } from './visionTopics';
 import '../../components/panelKit.css';
 import './camera.css';
 
@@ -32,6 +34,7 @@ export interface CameraConfig {
   directPort: number;
   crosshair: boolean;
   showTarget: boolean;
+  /** The marker's topics.  The built-in Limelight/ names mean automatic: the shown camera's topics with the roles. */
   txTopic: string;
   tyTopic: string;
   validTopic: string;
@@ -56,8 +59,10 @@ export const CAMERA_DEFAULTS: CameraConfig = {
 
 /** Whether a robot camera is the Limelight (the library names it "Limelight"). */
 export function isLimelightCamera(name: string | undefined): boolean {
-  return !!name && /limelight/i.test(name);
+  return isLimelightName(name);
 }
+
+const BUILT_IN_TARGET: TargetTopics = { tx: CAMERA_DEFAULTS.txTopic, ty: CAMERA_DEFAULTS.tyTopic, valid: CAMERA_DEFAULTS.validTopic };
 
 // ------------------------------------------------------------------------------------------------ robot cameras
 
@@ -175,6 +180,13 @@ export function CameraView({
   const url =
     config.source === 'custom' ? config.url.trim() : config.source === 'direct' ? `http://${host}:${config.directPort || 5800}/` : cam ? robotHttpUrl(cam.url) : '';
   const camName = config.source === 'custom' ? 'The camera' : config.source === 'direct' ? `Port ${config.directPort || 5800}` : cam?.name ?? 'The camera';
+  // The marker's topics: the shown robot camera's own (by role) while they are the built-in names.
+  const topics = useRobot((s) => s.topics);
+  const shownCamera = fromRobot ? cam?.name : undefined;
+  const target = useMemo(
+    () => cameraTargetTopics(topics, shownCamera, { tx: config.txTopic, ty: config.tyTopic, valid: config.validTopic }, BUILT_IN_TARGET),
+    [topics, shownCamera, config.txTopic, config.tyTopic, config.validTopic],
+  );
 
   const cardSettings = useOpenSettings();
   const openSettings = onSettings ?? cardSettings;
@@ -283,9 +295,12 @@ export function CameraView({
 
   const dense = !!compact || box.height < 170 || box.width < 230;
   const live = status === 'live' && !!src;
-  // Limelight/tx/ty belong to the Limelight's picture: on another robot camera the marker would point at nothing.
+  // A camera's tx/ty (Limelight/tx: the Limelight's) belong to its own picture: on another robot camera the marker
+  // would point at nothing.
   const targetOn =
-    config.showTarget && (config.source !== 'robot' || !/^limelight\//i.test(config.txTopic.trim()) || isLimelightCamera(cam?.name));
+    config.showTarget &&
+    !!target.tx &&
+    (config.source !== 'robot' || targetOnCamera(topics, target.tx, cam?.name, cameras.map((c) => c.name)));
 
   const errorHint =
     config.source === 'custom'
@@ -364,7 +379,7 @@ export function CameraView({
                 </g>
               </>
             )}
-            {targetOn && <TargetMarker config={config} ox={0} oy={0} dw={dw} dh={dh} />}
+            {targetOn && <TargetMarker config={config} topics={target} ox={0} oy={0} dw={dw} dh={dh} />}
           </svg>
         )}
       </div>
@@ -393,8 +408,8 @@ export function CameraView({
   );
 }
 
-function TargetMarker({ config, ox, oy, dw, dh }: { config: CameraConfig; ox: number; oy: number; dw: number; dh: number }) {
-  const [txRaw, tyRaw, valid] = useTopicValues([config.txTopic, config.tyTopic, config.validTopic]);
+function TargetMarker({ config, topics, ox, oy, dw, dh }: { config: CameraConfig; topics: TargetTopics; ox: number; oy: number; dw: number; dh: number }) {
+  const [txRaw, tyRaw, valid] = useTopicValues([topics.tx, topics.ty, topics.valid]);
   const tx = num(txRaw);
   const ty = num(tyRaw);
   if (tx == null || ty == null || valid === false) return null;
@@ -527,7 +542,10 @@ export function CameraSettings({ config: raw, setConfig }: WidgetSettingsProps<C
           </label>
         </div>
       </Row>
-      <Row label="tx / ty / valid topics" hint="Angles in degrees from any vision code. Limelight/ topics are drawn only on the Limelight's own picture.">
+      <Row
+        label="tx / ty / valid topics"
+        hint="Angles in degrees from any vision code. Left at the Limelight/ names, the marker reads the shown camera's own vision topics (found by role). A camera's topics are drawn only on its own picture."
+      >
         <div className="col">
           <TopicInput value={config.txTopic} onChange={(v) => setConfig({ txTopic: v })} placeholder="tx topic" />
           <TopicInput value={config.tyTopic} onChange={(v) => setConfig({ tyTopic: v })} placeholder="ty topic" />

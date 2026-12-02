@@ -230,6 +230,22 @@ test('pose tags and tags topic resolution', () => {
   assert.equal(resolveTagsTopic(validOnly, ''), 'Limelight/valid');
   assert.equal(resolveTagsTopic({}, ''), '');
 
+  // roles beat the old names; the setting beats roles
+  const role = (name, type, meta) => ({ name, type, writable: false, kind: 'value', meta });
+  const withRoles = {
+    ...both,
+    'Webcam/count': role('Webcam/count', 'double', { role: 'tagCount', group: 'Webcam' }),
+    'Front/n': role('Front/n', 'double', { role: 'tagCount', group: 'Front' }),
+    'Cam/seen': role('Cam/seen', 'boolean', { role: 'visionValid', group: 'Cam' }),
+  };
+  assert.equal(resolveTagsTopic(withRoles, ''), 'Front/n'); // first by group name
+  assert.equal(resolveTagsTopic(withRoles, 'Vision/Tags'), 'Vision/Tags');
+  const odo = { ...withRoles, 'Robot/Tags': role('Robot/Tags', 'double', { role: 'poseSource', group: 'Robot' }) };
+  assert.equal(resolveTagsTopic(odo, ''), 'Robot/Tags'); // the odometry's own tag count first
+  assert.equal(resolveTagsTopic({ ...both, 'Cam/seen': withRoles['Cam/seen'] }, ''), 'Limelight/tagCount'); // a count before valid
+  assert.equal(resolveTagsTopic({ ...validOnly, 'Cam/seen': withRoles['Cam/seen'] }, ''), 'Cam/seen');
+  assert.equal(resolveTagsTopic({ 'X/n': role('X/n', 'double', { role: 'tagCount' }), 'Front/n': withRoles['Front/n'] }, ''), 'Front/n'); // no group last
+
   assert.equal(tagsFromValue(3), 3);
   assert.equal(tagsFromValue(NaN), undefined);
   assert.equal(tagsFromValue(true), 1);

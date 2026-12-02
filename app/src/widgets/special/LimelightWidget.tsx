@@ -1,6 +1,9 @@
 // Vision target widget (Limelight or any vision code): target valid, big tx with an aim bar (green inside the
-// tolerance) over a tick scale, ty, ta, fps, range, and AprilTag chips, read from topics under a prefix (default
-// "Limelight/"), with an optional small camera.  With nothing under the prefix it shows the shared WidgetState.
+// tolerance) over a tick scale, ty, ta, fps, latency, range, and AprilTag chips, with an optional small camera.  It reads
+// the camera named by its prefix (default "Limelight/"): each value by role in that group, else "<prefix>tx" and the
+// other old names (visionTopics.ts).  With the built-in prefix and no Limelight, it finds the robot's other camera.
+// With nothing to read it shows the shared WidgetState.
+import { useMemo } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useOpenSettings, useTopicValues } from '../../dashboard/widgetEnv';
 import { CameraView, CAMERA_DEFAULTS } from './CameraWidget';
@@ -8,6 +11,9 @@ import { useOpModeSeen, useTopicState, WidgetState, type WidgetStateKind } from 
 import { NumberInput, Row } from '../../components/pickers';
 import { clamp, fx, num } from '../../lib/num';
 import { Stat } from '../../components/panelKit';
+import { useRobot } from '../../robot/store';
+import { groupOfPrefix, tagIdList } from '../../robot/roles';
+import { autoVisionPrefix, BUILTIN_VISION_PREFIX, visionLeafTopics, visionSourceGroups } from './visionTopics';
 import '../../components/panelKit.css';
 import './limelight.css';
 
@@ -20,7 +26,7 @@ export interface LimelightConfig {
   showCamera: boolean;
 }
 
-export const LIMELIGHT_DEFAULTS: LimelightConfig = { prefix: 'Limelight/', tolerance: 1.5, barRange: 27, showCamera: false };
+export const LIMELIGHT_DEFAULTS: LimelightConfig = { prefix: BUILTIN_VISION_PREFIX, tolerance: 1.5, barRange: 27, showCamera: false };
 
 function tickLabel(v: number): string {
   const r = Math.round(v * 10) / 10;
@@ -76,27 +82,37 @@ export function LimelightReadout({
   onSettings?: () => void;
 }) {
   const config = { ...LIMELIGHT_DEFAULTS, ...raw };
-  const p = config.prefix;
-  // One throttled subscription (the widget's update period) for all seven Limelight topics.
-  const [validRaw, txRaw, tyRaw, taRaw, fpsRaw, rangeRaw, tagsRaw] = useTopicValues([
-    p + 'valid',
-    p + 'tx',
-    p + 'ty',
-    p + 'ta',
-    p + 'fps',
-    p + 'rangeIn',
-    p + 'tags',
+  // The topic list changes only when topics are announced, so these stay cheap at the data rate.
+  const topics = useRobot((s) => s.topics);
+  const p = useMemo(() => autoVisionPrefix(topics, config.prefix), [topics, config.prefix]);
+  const leaf = useMemo(() => visionLeafTopics(topics, p), [topics, p]);
+  const autoGroup = p !== config.prefix ? groupOfPrefix(p) : undefined;
+  const sourceCamera = useMemo(() => {
+    const g = groupOfPrefix(p)?.toLowerCase();
+    return visionSourceGroups(topics).find((s) => s.toLowerCase() === g) ?? 'Limelight';
+  }, [topics, p]);
+  // One throttled subscription (the widget's update period) for every value the readout shows.
+  const [validRaw, txRaw, tyRaw, taRaw, fpsRaw, rangeRaw, tagsRaw, latencyRaw] = useTopicValues([
+    leaf.valid,
+    leaf.tx,
+    leaf.ty,
+    leaf.ta,
+    leaf.fps,
+    leaf.range,
+    leaf.tags,
+    leaf.latency,
   ]);
   const tx = num(txRaw);
   const ty = num(tyRaw);
   const ta = num(taRaw);
   const fps = num(fpsRaw);
   const range = num(rangeRaw);
+  const latency = num(latencyRaw);
   const valid = validRaw === true || validRaw === 1;
   const known = validRaw !== undefined;
-  // Something under the prefix: the readout draws (with dashes for what is still missing).
-  const st = useTopicState([p + 'valid', p + 'tx', p + 'ty', p + 'tags'], known || tx != null || ty != null);
-  const tags = Array.isArray(tagsRaw) ? tagsRaw.map(String) : typeof tagsRaw === 'string' && tagsRaw ? tagsRaw.split(/[,\s]+/) : [];
+  // Something to read: the readout draws (with dashes for what is still missing).
+  const st = useTopicState([leaf.valid, leaf.tx, leaf.ty, leaf.tags], known || tx != null || ty != null);
+  const tags = tagIdList(tagsRaw);
   const aimed = valid && tx != null && Math.abs(tx) < config.tolerance;
   const barRange = config.barRange > 0 ? config.barRange : 27;
   const markerPct = tx != null ? 50 + (clamp(tx, -barRange, barRange) / barRange) * 50 : 50;
@@ -105,7 +121,10 @@ export function LimelightReadout({
   // density: how much fits in the card (the camera takes the rest when it is on)
   const h = height ?? 1000;
   const w = width ?? 1000;
-  const room = config.showCamera ? h - 130 : h;
+  const spare = config.showCamera ? h - 130 : h;
+  // "Found automatically: <camera>" (one 18 px line) only where it leaves the full layout's room.
+  const autoNote = !!autoGroup && (height == null || spare >= 236 + 22);
+  const room = autoNote ? spare - 22 : spare;
   const full = room >= 236;
   const showScale = room >= 150;
   const showTags = room >= 190;
@@ -114,6 +133,10 @@ export function LimelightReadout({
   const txSize = big ? 56 : !showScale ? 26 : Math.round(clamp(Math.min(full ? room - 184 : room - 124, widthCap), 26, 56));
   const info = w < 200 ? `ty ${fx(ty)}° · ${fx(range)} in` : `ty ${fx(ty)}° · ta ${fx(ta, 2)}% · ${fx(range)} in`;
   const infoInline = !full && w >= 380;
+  // Latency next to fps, only where the second badge also fits beside both (never at the card's minimum size).
+  const showLatency = latency != null && w >= 340;
+  // The small camera: the camera group read now (a vision source), else the Limelight as before (a prefix of old names).
+  const camera = { ...CAMERA_DEFAULTS, camera: sourceCamera, txTopic: leaf.tx, tyTopic: leaf.ty, validTopic: leaf.valid };
 
   if (st) {
     const kind = p.trim() ? st : 'unbound';
@@ -128,7 +151,7 @@ export function LimelightReadout({
       <div className="sp-col sp-fill ws-host" style={{ gap: 8 }}>
         <VisionState kind={kind} prefix={p} compact onSettings={onSettings} />
         <div className="sp-grow" style={{ minHeight: 110 }}>
-          <CameraView config={{ ...CAMERA_DEFAULTS, camera: 'Limelight', txTopic: p + 'tx', tyTopic: p + 'ty', validTopic: p + 'valid' }} compact />
+          <CameraView config={camera} compact />
         </div>
       </div>
     );
@@ -136,6 +159,15 @@ export function LimelightReadout({
 
   return (
     <div className="sp-col sp-fill" style={{ gap: full ? 10 : 6 }}>
+      {autoNote && (
+        <div
+          className="hint sp-ellipsis"
+          style={{ margin: 0, lineHeight: '18px' }}
+          title={`Nothing is published under ${config.prefix}, so the readout shows the ${autoGroup} vision topics. Change the prefix in the settings.`}
+        >
+          Found automatically: {autoGroup}
+        </div>
+      )}
       <div className="row" style={{ justifyContent: 'space-between', gap: 6, flexWrap: 'nowrap', minWidth: 0 }}>
         <span className="row" style={{ gap: 6, minWidth: 0, flexWrap: 'nowrap', overflow: 'hidden' }} aria-live="polite">
           <span className={`badge ${!known ? 'off' : valid ? 'ok' : 'err'}`}>{!known ? 'No data' : valid ? '✓ Target' : '✕ No target'}</span>
@@ -148,8 +180,13 @@ export function LimelightReadout({
           {valid && !aimed && tx != null && w >= 250 && <span className="badge warn">{tx > 0 ? 'Right →' : '← Left'}</span>}
         </span>
         {(fps != null || w >= 250) && (
-          <span className="mono muted" style={{ fontSize: 12, whiteSpace: 'nowrap', flex: 'none' }} title="Camera frames per second">
+          <span
+            className="mono muted"
+            style={{ fontSize: 12, whiteSpace: 'nowrap', flex: 'none' }}
+            title={showLatency ? 'Camera frames per second, and the latency of the vision result' : 'Camera frames per second'}
+          >
             {fx(fps, 0)} fps
+            {showLatency && <> · {fx(latency, 0)} ms</>}
           </span>
         )}
       </div>
@@ -216,7 +253,7 @@ export function LimelightReadout({
       )}
       {config.showCamera && (
         <div className="sp-grow" style={{ minHeight: 110 }}>
-          <CameraView config={{ ...CAMERA_DEFAULTS, camera: 'Limelight', txTopic: p + 'tx', tyTopic: p + 'ty', validTopic: p + 'valid' }} compact />
+          <CameraView config={camera} compact />
         </div>
       )}
     </div>
@@ -227,13 +264,40 @@ function LimelightWidget({ config, width, height }: WidgetProps<LimelightConfig>
   return <LimelightReadout config={config} width={width} height={height} />;
 }
 
+/** Buttons that set the prefix to one of the robot's cameras ("<group>/"); the one read now is pressed and checked. */
+function VisionSourceChips({ prefix, onPick }: { prefix: string; onPick(prefix: string): void }) {
+  const topics = useRobot((s) => s.topics);
+  const groups = useMemo(() => visionSourceGroups(topics), [topics]);
+  const current = groupOfPrefix(autoVisionPrefix(topics, prefix))?.toLowerCase();
+  if (!groups.length) return null;
+  return (
+    <Row label="Sources" hint="Vision sources on this robot. Pick one to read its topics; the prefix changes to its name.">
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap', minWidth: 0 }} role="group" aria-label="Vision sources on this robot">
+        {groups.map((g) => {
+          const on = g.toLowerCase() === current;
+          return (
+            <button key={g} type="button" className={`btn small ${on ? '' : 'ghost'}`} aria-pressed={on} onClick={() => onPick(`${g}/`)} title={`Read the ${g} vision topics`}>
+              {on && <span aria-hidden>✓</span>}
+              {g}
+            </button>
+          );
+        })}
+      </div>
+    </Row>
+  );
+}
+
 export function LimelightSettings({ config: raw, setConfig }: WidgetSettingsProps<LimelightConfig>) {
   const config = { ...LIMELIGHT_DEFAULTS, ...raw };
   return (
     <div className="form-grid">
-      <Row label="Topic prefix" hint="Reads <prefix>valid, tx, ty, ta, fps, tags, and rangeIn. Any vision code can publish them, such as a Limelight or an AprilTag processor on a webcam.">
+      <Row
+        label="Topic prefix"
+        hint="Reads the vision topics of the camera with this name (found by role), else <prefix>valid, tx, ty, ta, fps, tags, rangeIn, and latencyMs. Any vision code can publish them, such as a Limelight or an AprilTag processor on a webcam."
+      >
         <input className="input mono" value={config.prefix} onChange={(e) => setConfig({ prefix: e.target.value })} aria-label="Topic prefix" spellCheck={false} />
       </Row>
+      <VisionSourceChips prefix={config.prefix} onPick={(prefix) => setConfig({ prefix })} />
       <Row label="Aim tolerance (deg)" hint="Green when |tx| is below this.">
         <NumberInput value={config.tolerance} onChange={(v) => setConfig({ tolerance: v })} min={0.1} step={0.1} ariaLabel="Aim tolerance (deg)" />
       </Row>
@@ -253,7 +317,7 @@ export const limelightWidget: WidgetDefinition<LimelightConfig> = {
   type: 'limelight',
   name: 'Vision target (Limelight)',
   category: 'Field & Vision',
-  description: 'Target found or not, tx with an aim bar, ty, ta, fps, range, and AprilTag IDs, from Limelight/ topics or any other prefix.',
+  description: 'Target found or not, tx with an aim bar, ty, ta, fps, latency, range, and AprilTag IDs, from the vision topics of any camera (Limelight/ by default).',
   defaultSize: { w: 5, h: 5 },
   minSize: { w: 3, h: 3 },
   icon: '🎯',
