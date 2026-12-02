@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { OpModeInfo, TelemetryItem } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
-import { BATTERY, batteryLevel } from '../../robot/selectors';
+import { BATTERY, batteryLevel, useBatteryVolts } from '../../robot/selectors';
 import { navigate } from '../../lib/nav';
 import { notify, notifyError } from '../../components/toast';
 import { Icon } from '../../components/icons';
@@ -90,7 +90,7 @@ export function LivePanel() {
   const status = useRobot((s) => s.status);
   const state = useRobot((s) => s.opModeState);
   const tel = useRobot((s) => s.telemetry);
-  const battery = useRobot((s) => s.values['Robot/Battery'] as number | undefined);
+  const battery = useBatteryVolts();
   const active = state?.name && !state.name.startsWith('$') && state.state !== 'STOPPED' ? state : null;
   const [busy, setBusy] = useState(false);
   const act = async (action: 'start' | 'stop') => {

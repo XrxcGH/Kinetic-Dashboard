@@ -1,5 +1,5 @@
 // Recording files: JSONL, one {"lt": localMs, "m": ServerMsg} object per line (see robot/recorder.ts).
-import type { ServerMsg, TopicInfo } from '@shared/protocol';
+import { roleMetaOf, type ServerMsg, type TopicInfo } from '@shared/protocol';
 import type { ReplayEntry } from '../../robot/store';
 import { toNumber } from '../../robot/history';
 import { buildLabel, visibleOpModeName } from '../../robot/selectors';
@@ -43,6 +43,10 @@ export interface TopicStat {
   samples: number;
   /** Samples that convert to a number (plottable). */
   numeric: number;
+  /** The recorded topic's meta.role (what the value means), when the robot code set one. */
+  role?: string;
+  /** The recorded topic's meta.group (which mechanism, camera, or drive it belongs to), when set. */
+  group?: string;
 }
 
 export interface RecordingSummary {
@@ -119,13 +123,17 @@ export function summarize(rec: ParsedRecording): RecordingSummary {
     }
   }
   for (const [name, info] of infos) {
-    const s = stats.get(name);
+    let s = stats.get(name);
     if (s) {
       s.type = info.type;
       s.units = info.meta?.units;
     } else {
-      stats.set(name, { name, type: info.type, units: info.meta?.units, samples: 0, numeric: 0 });
+      s = { name, type: info.type, units: info.meta?.units, samples: 0, numeric: 0 };
+      stats.set(name, s);
     }
+    const meta = roleMetaOf(info);
+    if (typeof meta.role === 'string' && meta.role) s.role = meta.role;
+    if (typeof meta.group === 'string' && meta.group.trim()) s.group = meta.group.trim();
   }
   const topics = Array.from(stats.values()).sort((a, b) => a.name.localeCompare(b.name));
   return { messages: rec.entries.length, durationMs: rec.durationMs, byType, topics, opModes: Array.from(opModes), logs, robotName, sim, build };

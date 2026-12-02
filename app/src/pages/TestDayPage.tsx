@@ -9,6 +9,8 @@ import {
   clearSession, emptyResult, loadSession, reportMarkdown, saveSession, type ItemResult, type ItemStatus, type Session,
 } from './testday/session';
 import { useRobot } from '../robot/store';
+import { batteryTopic, useBatteryVolts } from '../robot/selectors';
+import { toNumber } from '../robot/history';
 import { isElectron, native } from '../lib/ipc';
 import { useProjectDir, chooseProjectDir } from '../lib/appSettings';
 import { notify, notifyError } from '../components/toast';
@@ -149,7 +151,7 @@ export default function TestDayPage() {
   }, [session]);
 
   // Battery at the start of the session (first reading).
-  const battery = useRobot((s) => s.values['Robot/Battery'] as number | undefined);
+  const battery = useBatteryVolts();
   const robotConnected = useRobot((s) => s.status === 'connected' && s.source === 'live' && s.opModes.length > 0);
   useEffect(() => {
     if (session && typeof battery === 'number' && session.robot?.batteryStart == null) {
@@ -249,9 +251,11 @@ export default function TestDayPage() {
       const matched = matchTelemetry(tel?.items, phrases);
       const lines = matched.length ? matched : tel?.items ?? [];
       const st = useRobot.getState();
+      const rawVolts = st.values[batteryTopic(st.topics)];
+      const volts = typeof rawVolts === 'number' || typeof rawVolts === 'string' ? toNumber(rawVolts) : NaN;
       const head = [
         st.opModeState?.name && !st.opModeState.name.startsWith('$') ? `OpMode: ${st.opModeState.name} (${st.opModeState.state})` : 'OpMode: none',
-        typeof st.values['Robot/Battery'] === 'number' ? `Battery: ${(st.values['Robot/Battery'] as number).toFixed(2)} V` : null,
+        Number.isFinite(volts) ? `Battery: ${volts.toFixed(2)} V` : null,
       ].filter(Boolean) as string[];
       const text = [...head, ...(lines.length ? [telemetryText(lines)] : ['(no telemetry: connect to the robot and run the OpMode)'])].join('\n');
       setSession((s) => {

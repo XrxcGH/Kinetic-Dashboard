@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react';
 import { extractSeries, seriesToCsv, summarize, type ParsedRecording } from './recording';
 import { RecordingPlot } from './RecordingPlot';
+import { preferredSeries } from './preferredSeries';
 import { formatDuration } from '../../lib/format';
 import { saveTextFile } from '../../lib/files';
 import { baseName } from '../../lib/paths';
@@ -9,14 +10,11 @@ import { notify, notifyError } from '../../components/toast';
 import { Icon } from '../../components/icons';
 import { SearchInput } from '../../components/pageKit';
 
-const PREFERRED = ['Shooter/VelocityTps', 'Shooter/TargetTps', 'Robot/Battery'];
-
 export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecording; onClose(): void; onReplay(): void }) {
   const summary = useMemo(() => summarize(rec), [rec]);
   const numericTopics = useMemo(() => summary.topics.filter((t) => t.numeric > 0), [summary]);
   const [selected, setSelected] = useState<string[]>(() => {
-    const names = new Set(numericTopics.map((t) => t.name));
-    const pick = PREFERRED.filter((n) => names.has(n));
+    const pick = preferredSeries(numericTopics);
     if (!pick.length) {
       const first = numericTopics.find((t) => !t.name.startsWith('HW/'));
       if (first) pick.push(first.name);

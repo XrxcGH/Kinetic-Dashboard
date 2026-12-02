@@ -7,7 +7,7 @@ import { toNumber } from '../../robot/history';
 import { formatNumber } from '../../lib/format';
 import { SERIES_COLORS } from '../../lib/theme';
 import { useRobot } from '../../robot/store';
-import { BATTERY_LOW, BATTERY_WARN } from '../../robot/selectors';
+import { BATTERY_LOW, BATTERY_WARN, batteryTopic } from '../../robot/selectors';
 import {
   Check,
   Field,
@@ -675,7 +675,7 @@ export const gyro: WidgetDefinition<GyroCfg> = droppable<GyroCfg>({
   defaultSize: { w: 3, h: 3 },
   minSize: { w: 2, h: 2 },
   defaultConfig: (t) => ({ topic: t?.name ?? '', units: t?.kind === 'pose' || /rad/i.test(t?.name ?? '') ? 'rad' : 'deg', ccwPositive: true, fromPose: t?.kind === 'pose' }),
-  fit: (t) => (t.kind === 'pose' ? 3 : /heading|yaw|gyro|imu/i.test(t.name) ? 7 : 0),
+  fit: (t) => (roleMetaOf(t).role === 'heading' ? 8 : t.kind === 'pose' ? 3 : /heading|yaw|gyro|imu/i.test(t.name) ? 7 : 0),
   component: Gyro,
   settings: ({ config, setConfig }) => (
     <>
@@ -845,7 +845,9 @@ interface BatteryCfg {
 }
 
 function Battery({ config, width, height }: WidgetProps<BatteryCfg>) {
-  const topic = config.topic || 'Robot/Battery';
+  const topics = useRobot((s) => s.topics);
+  const autoTopic = useMemo(() => batteryTopic(topics), [topics]);
+  const topic = config.topic || autoTopic;
   const raw = useThrottledTopic(topic);
   const st = useTopicState(topic, raw !== undefined);
   if (st) return <TopicState kind={st} topic={topic} icon={st === 'missing' || st === 'waiting' ? 'battery' : undefined} />;
@@ -901,7 +903,7 @@ export const battery: WidgetDefinition<BatteryCfg> = {
   icon: '🔋',
   defaultSize: { w: 3, h: 2 },
   minSize: { w: 2, h: 2 },
-  // The component still falls back to Robot/Battery for an empty topic (older layouts and older app versions).
+  // An empty topic (older layouts and older app versions) reads the batteryVolts role, else Robot/Battery.
   defaultConfig: (t) => ({ topic: t?.name ?? '', ...batteryRoles(t) }),
   fit: (t) => (t.name === 'Robot/Battery' || roleMetaOf(t).role === 'batteryVolts' ? 9 : /battery/i.test(t.name) ? 5 : 0),
   component: Battery,
