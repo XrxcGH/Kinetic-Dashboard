@@ -1,6 +1,7 @@
 // Field widget: the 144 x 144 in field with every robot pose, paths, overlays, a fading trail, a measure tool,
 // markers, a "zero here" reference (drift checks), the start-pose ghost, and odometry vs vision comparison.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { AUTO_TOPICS, type FieldOverlay, type TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
@@ -32,8 +33,17 @@ import { drawLegend, mixColor, routeColors, tagGlyph, type RouteDrawInput, type 
 import { useFieldAppDefaults } from '../../lib/appSettings';
 import { useOpModeSeen, WidgetState, type StateIconName, type WidgetStateKind } from '../basic/common';
 import { listText } from '../../lib/text';
+import { leafName } from '../../lib/format';
+import type { RouteSheetData, RouteSheetField } from '../../field/fieldSheet';
+import type { RouteSheetOptions } from '../../field/fieldSheetLayout';
+import { ExportPngDialog } from '../../components/export/ExportPngDialog';
+import { exportSave } from '../../components/export/exportActions';
+import { readExportOptions } from '../../components/export/exportOptions';
+import { makeRouteSheetAdapter, type RouteSheetSource } from '../../components/export/routeSheetAdapter';
+import type { SheetAdapter } from '../../components/export/types';
 import {
   displayFrameOf, FIELD_DEFAULTS, fieldSizeOf, keepOutAlliance, keepOutsFit, inchesText, resolveFieldConfig, robotSizeOf, tilesOf, topicFrameOf, type FieldConfig,
+  type ResolvedFieldConfig,
 } from './fieldConfig';
 import { CHIP, splitTools, type ToolSpec } from './fieldToolbar';
 import { FieldSettings } from './FieldSettings';
@@ -118,6 +128,139 @@ function cssSize(s: { width: number; height: number }, zoom: number): { width: n
   return zoom === 1 ? s : { width: s.width / zoom, height: s.height / zoom };
 }
 
+// ------------------------------------------------------------------------------------------------ PNG export
+
+/** The topic lists a field view shows (as FieldView picks them). */
+interface ViewTopics {
+  poseTopics: string[];
+  pathTopics: string[];
+  overlayTopics: string[];
+  /** The routes shown (none when routes are hidden). */
+  routeTopics: string[];
+  allRouteTopics: string[];
+}
+
+/** A field overlay topic's value (an object or JSON text), or undefined when it is not one. */
+function overlayOf(val: unknown): FieldOverlay | undefined {
+  let ov: unknown = val;
+  if (typeof val === 'string') {
+    try {
+      ov = JSON.parse(val);
+    } catch {
+      return undefined;
+    }
+  }
+  return ov && typeof ov === 'object' && Array.isArray((ov as FieldOverlay).ops) ? (ov as FieldOverlay) : undefined;
+}
+
+/**
+ * What this view shows now, as route sheets (CONTROLLERS-SPEC 8.1): its field (preset, size, rotation, mirror, frame,
+ * robot size), its overlays and paths, and one source per route it shows, with the robot's pose and the route progress
+ * at click time (drawn only when the export options include them).  `empty` is the field without a route.
+ */
+function viewSheetSources(c: ResolvedFieldConfig, t: ViewTopics): { sources: RouteSheetSource[]; empty: RouteSheetData } {
+  const st = useRobot.getState();
+  const S = fieldSizeOf(c);
+  const frameOfTopic = (name: string): Frame => topicFrameOf(st.topics[name], c.frame);
+  const main = t.poseTopics[0];
+  const rs = robotSizeOf(c, st, t.poseTopics, t.allRouteTopics);
+  const field: RouteSheetField = {
+    S,
+    tiles: tilesOf(c),
+    presetId: c.preset ?? null,
+    frame: displayFrameOf(c.frame, main ? st.topics[main] : undefined),
+    rot: c.rotation,
+    mirror: c.mirror,
+    robotW: rs.w,
+    robotL: rs.l,
+  };
+  const overlays: OverlayDraw[] = [];
+  for (const name of t.overlayTopics) {
+    const ov = overlayOf(st.values[name]);
+    if (ov) overlays.push({ ops: ov.ops, frame: asFieldFrame(ov.frame) ?? frameOfTopic(name) });
+  }
+  const paths: PathDraw[] = [];
+  t.pathTopics.forEach((name, i) => {
+    const pts = numArray(st.values[name]);
+    if (pts && pts.length >= 4) paths.push({ pts, frame: frameOfTopic(name), color: st.topics[name]?.meta?.color, index: i });
+  });
+  let robot: RouteSheetData['robot'] = null;
+  const pose = main ? numArray(st.values[main]) : undefined;
+  if (main && pose && pose.length >= 2) {
+    const frame = frameOfTopic(main);
+    const [x, y] = fromFrame(frame, S, pose[0], pose[1]);
+    const source = c.poseSource === 'off' ? 'unknown' : poseSourceOf(readTags(st, pose, c.tagsTopic));
+    robot = { x, y, h: frameHeadingToPedro(frame, pose[2] ?? 0), source };
+  }
+  const sources: RouteSheetSource[] = [];
+  for (const name of t.routeTopics) {
+    const plan = parseRoutePlan(st.values[name]);
+    if (!plan) continue;
+    const data: RouteSheetData = {
+      plan,
+      name: leafName(name),
+      topic: name,
+      color: st.topics[name]?.meta?.color,
+      field,
+      overlays,
+      paths,
+      progress: num(st.values[progressTopicName(name)]) ?? undefined,
+      robot,
+    };
+    sources.push({ key: `live:${name}`, name: plan.name ?? plan.id ?? leafName(name), kind: 'live', perAlliance: false, ownAlliance: plan.alliance ?? null, sheet: () => data });
+  }
+  return { sources, empty: { plan: null, name: 'Field', topic: '', field, overlays, paths, robot } };
+}
+
+/**
+ * The PNG export of a field view (the Field widget's "Export PNG" tool and the Autos & Field header button): the route
+ * sheet adapter for this view's routes (one sheet per route; the export options pick which), the live sources for
+ * "All routes…", the alliance to start that dialog on, and the view's rotation and mirror (so "As on screen" draws the
+ * project's autos as this view shows the field).  Takes the view's stored config, as FieldView does.
+ */
+export function useFieldSheetExport(raw: FieldConfig): {
+  adapter: SheetAdapter<RouteSheetOptions>;
+  sources(): RouteSheetSource[];
+  alliance(): 'red' | 'blue';
+  view(): { rot: Rotation; mirror: boolean };
+} {
+  const [appDefaults] = useFieldAppDefaults();
+  const fp = useFieldProject();
+  const config = resolveFieldConfig(raw, appDefaults, fp.project?.robot);
+  const autoPoses = useTopicNamesOfKind('pose');
+  const autoPaths = useTopicNamesOfKind('path');
+  const autoOverlays = useTopicNamesOfKind('field');
+  const autoRoutes = useTopicNamesOfKind('route');
+  const allRouteTopics = pick(config.routeTopics, autoRoutes);
+  const topics: ViewTopics = {
+    poseTopics: pick(config.poseTopics, autoPoses).filter((n) => n !== config.compareTopic),
+    pathTopics: pick(config.pathTopics, autoPaths),
+    overlayTopics: pick(config.overlayTopics, autoOverlays),
+    routeTopics: config.showRoute ? allRouteTopics : [],
+    allRouteTopics,
+  };
+  const ref = useRef({ config, topics });
+  ref.current = { config, topics };
+  const get = useCallback(() => viewSheetSources(ref.current.config, ref.current.topics), []);
+  // The route picker's choices: the shown routes by name (the first is the default, value '').  The hook follows the
+  // route topics' values only (a route is published once, not streamed), so a route that arrives after the view opened
+  // is listed; the choices are compared by their text, so the adapter (and the dialog's preview) stays put otherwise.
+  const routeValues = useRobot(useShallow((st) => topics.routeTopics.map((n) => st.values[n])));
+  const choices = topics.routeTopics
+    .map((n, i) => ({ n, plan: parseRoutePlan(routeValues[i]) }))
+    .filter((x) => x.plan)
+    .map((x, i) => ({ value: i === 0 ? '' : `live:${x.n}`, label: x.plan?.name ?? x.plan?.id ?? leafName(x.n) }));
+  const choicesKey = JSON.stringify(choices);
+  const adapter = useMemo(
+    () => makeRouteSheetAdapter({ title: 'Export field PNG', sources: () => get().sources, empty: () => get().empty, routeChoices: JSON.parse(choicesKey), live: true }),
+    [choicesKey, get],
+  );
+  const sources = useCallback(() => get().sources, [get]);
+  const alliance = useCallback(() => keepOutAlliance(useRobot.getState(), ref.current.topics.allRouteTopics, { defaultAlliance: 'red' }), []);
+  const view = useCallback(() => ({ rot: ref.current.config.rotation, mirror: ref.current.config.mirror }), []);
+  return { adapter, sources, alliance, view };
+}
+
 export function FieldView({
   config: raw,
   setConfig,
@@ -157,6 +300,14 @@ export function FieldView({
   const allRouteTopics = pick(config.routeTopics, autoRoutes);
   const routeTopics = config.showRoute ? allRouteTopics : [];
   const [tool, setTool] = useState<Tool>('none');
+  // PNG export (the "Export PNG" tool): the route sheet of this view; the options dialog on first use
+  const sheet = useFieldSheetExport(raw);
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportPng = () => {
+    const stored = readExportOptions(sheet.adapter);
+    if (!stored.configured) setExportOpen(true);
+    else void exportSave(sheet.adapter, stored);
+  };
   /** The text readout: one row per pose, the pose source, and one per route (rows wrap; the full text is also the
    *  canvas's accessible name). */
   const [readoutRows, setReadoutRows] = useState<string[]>([]);
@@ -1086,6 +1237,13 @@ export function FieldView({
       onClick: () => setConfig({ showKeepOuts: !config.showKeepOuts }),
     });
   }
+  tools.push({
+    key: 'export',
+    icon: 'download',
+    label: 'Export PNG',
+    title: 'Export PNG: this field and its route as an image to print or share (the first time, choose the options)',
+    onClick: exportPng,
+  });
   if (!compact) {
     tools.push({
       key: 'rotate',
@@ -1212,6 +1370,7 @@ export function FieldView({
       {moreAt && overflowItems.length > 0 && (
         <PopupMenu x={moreAt.x} y={moreAt.y} items={overflowItems} onClose={closeMore} label="More field tools" minWidth={220} />
       )}
+      <ExportPngDialog adapter={sheet.adapter} open={exportOpen} onClose={() => setExportOpen(false)} />
       <div ref={footRef} className="sp-field-foot" style={footShown ? undefined : { display: 'none' }}>
         {chip && (
           <div className="sp-field-state">

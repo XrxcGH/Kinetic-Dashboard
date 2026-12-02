@@ -55,13 +55,16 @@ function planTools(w: number, h: number, labels: string[]): { side: boolean; ico
   return labeled.field >= Math.max(labeled.field, icons.field) * 0.9 ? labeled : icons;
 }
 
-/** Tools that move into the "More tools" menu first when the card is small (they are also in the widget settings). */
-const VIEW_TOOLS = new Set(['rotate', 'mirror', 'keepOuts']);
+/**
+ * Tools that move into the "More tools" menu first when the card is small: the view tools (they are also in the widget
+ * settings) and Export PNG (used now and then, never while driving).
+ */
+const VIEW_TOOLS = new Set(['rotate', 'mirror', 'keepOuts', 'export']);
 
 /**
  * Which tools stay as chips and which go into the "More tools" menu, so the field keeps at least about 70 % of the
  * short side of the card: all chips when they fit, then the view tools (rotate, mirror, no-go areas) move into the
- * menu, then everything but Measure (and the active tool, so it can be seen and stopped).
+ * menu (with Export PNG), then everything but Measure (and the active tool, so it can be seen and stopped).
  */
 export function splitTools(w: number, h: number, tools: ToolSpec[], more: ToolSpec) {
   const short = Math.max(0, Math.min(w, h));

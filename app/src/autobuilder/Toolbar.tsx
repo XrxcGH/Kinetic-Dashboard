@@ -1,9 +1,13 @@
 // Auto Builder header toolbar: location menu, the open file's name with its unsaved and robot states, undo/redo,
-// editing tools, alliance preview and view options, project settings, Save, and Send to robot.
-import { useRef, type ReactNode } from 'react';
+// editing tools, alliance preview and view options, project settings, Save, and Send to robot.  The location menu also
+// exports route sheets (CONTROLLERS-SPEC 8.1): the open auto or path as a PNG, and every auto of the project at once.
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { AllianceColor } from '@shared/protocol';
 import { PopupMenu, useMenu, type MenuEntry } from '../components/Menu';
+import { ExportAllDialog } from '../components/export/ExportAllDialog';
+import { ExportPngDialog } from '../components/export/ExportPngDialog';
+import { makeRouteSheetAdapter } from '../components/export/routeSheetAdapter';
 import { isElectron } from '../lib/ipc';
 import { useRobot } from '../robot/store';
 import { openConflict } from './ConflictDialog';
@@ -19,6 +23,7 @@ import {
   sendActiveToRobot,
   locationLabel,
 } from './io';
+import { openFileSource, openRouteSources } from './exportRoutes';
 import { activeEntry, anyDirty, undoTarget, useAutoBuilder, type EditorTool, type RobotSync, type ViewState } from './store';
 
 const TOOLS: { id: EditorTool; label: string; icon: AbIconName; pathOnly: boolean; hint: string }[] = [
@@ -105,6 +110,21 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
   };
   const robotStatus = useRobot((r) => r.status);
   const locMenu = useMenu();
+  // PNG export: the open file's route sheet (drawn from the store when the dialog draws, unsaved edits included)
+  const [exportOne, setExportOne] = useState(false);
+  const [exportAll, setExportAll] = useState(false);
+  const fileSheet = useMemo(
+    () =>
+      makeRouteSheetAdapter({
+        title: 'Export auto PNG',
+        sources: () => {
+          const src = openFileSource();
+          return src ? [src] : [];
+        },
+        alliance: true,
+      }),
+    [],
+  );
   const viewMenu = useMenu();
   const locBtn = useRef<HTMLButtonElement>(null);
   const viewBtn = useRef<HTMLButtonElement>(null);
@@ -130,6 +150,13 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
     { label: 'Import a file…', onSelect: () => void importFile() },
     { label: entry ? `Export ${entry.name}…` : 'Export the open file…', onSelect: () => s.active && void exportFile(s.active), disabled: !s.active },
     { label: 'Export the project settings…', onSelect: () => void exportFile('project') },
+    {
+      label: entry ? `Export ${entry.name} as PNG…` : 'Export the open auto as PNG…',
+      onSelect: () => setExportOne(true),
+      disabled: !entry,
+      desc: 'A route sheet to print or share: the field, the route, and its numbered steps',
+    },
+    { label: 'Export all autos as PNG…', onSelect: () => setExportAll(true) },
   ];
 
   const setView = (patch: Partial<ViewState>) => s.setView(patch);
@@ -319,6 +346,18 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
 
       {locMenu.at && <PopupMenu x={locMenu.at.x} y={locMenu.at.y} items={locItems} onClose={locMenu.close} label="Location" minWidth={280} />}
       {viewMenu.at && <PopupMenu x={viewMenu.at.x} y={viewMenu.at.y} items={viewItems} onClose={viewMenu.close} label="View" minWidth={240} />}
+      <ExportPngDialog adapter={fileSheet} open={exportOne && !!entry} onClose={() => setExportOne(false)} />
+      {exportAll && (
+        <ExportAllDialog
+          title="Export all autos as PNG"
+          onClose={() => setExportAll(false)}
+          defaultAlliance={shown}
+          load={async () => {
+            const all = openRouteSources();
+            return { live: [], ...all, note: all.autos.length ? undefined : 'This project has no autos yet.' };
+          }}
+        />
+      )}
     </div>
   );
 }
