@@ -4,7 +4,7 @@ Open **Settings** from the left navigation (or the gear in the Dashboard tools).
 
 | Tab | What is in it |
 |---|---|
-| **Network** | Where the robot is and how often widgets redraw. |
+| **Network** | Your team number and name, where the robot is, and how often widgets redraw. |
 | **Appearance** | The theme, team color, corner radius, UI scale, and the dashboard grid. |
 | **Layouts** | Named dashboard layouts, layouts on the robot, and automatic tabs. |
 | **Project** | Your robot code folder, and the field and robot defaults. |
@@ -13,6 +13,16 @@ Open **Settings** from the left navigation (or the gear in the Dashboard tools).
 | **About** | The app version, the robot, the code on the robot, and updates. |
 
 ## Network
+
+**Team** (the first card) holds your team number and name. Both are empty until you type them; Kinetic works the same for any team.
+
+| Setting | What it does |
+|---|---|
+| **Team number** | Your FTC team number, up to 6 digits (anything else you type or paste is dropped, so "Team 12345" becomes 12345). It shows as **Team 12345** in the middle of the status bar, and on exported images. |
+| **Team name** | Optional, up to 60 characters. It shows on exported images (for example "Team 12345 Robo Rangers") and in the status bar's tooltip. |
+| **Clear** | Empties both. |
+
+The export dialogs of the [Controllers](controllers.md#export-a-controller-sheet) page and the [field](autos-field.md#export-the-field-as-a-png) show the same number and name: change them there or here, it is one setting. On a narrow window, the status bar hides the app version, the robot name, and then the team label before it shortens the connection or hides the battery; the tooltip of the middle of the status bar still has the team.
 
 | Setting | What it does |
 |---|---|
@@ -30,7 +40,7 @@ Shorter periods look smoother and use more of the laptop's CPU. **Reset to 50 ms
 |---|---|
 | **Theme** | **Ink** (dark, the default) or **Paper** (light). The button in the top bar switches it too. |
 | **UI scale** | Makes everything bigger or smaller, for reading the screen from a step away. |
-| **Team color** | Colors the widget title bars, the tab strip, and the primary buttons. Pick a preset (Iris, the Kinetic purple, is the default), pick any color, or type its hex code (for example `#6b4a94`). **Reset** goes back to Iris. Kinetic adjusts the text so it stays readable on any color, in both themes. |
+| **Team color** | Colors the widget title bars, the tab strip, the primary buttons, and exported images (adjusted so they stay readable). Pick a preset (Iris, the Kinetic purple, is the default), pick any color, or type its hex code (for example `#6b4a94`). **Reset** goes back to Iris. Kinetic adjusts the text so it stays readable on any color, in both themes. |
 | **Corner radius** | How round the cards, panels, and widgets are: 0 px (square) to 20 px (round). The default is 12 px. A preview shows the result. |
 | **Show grid** | Draws the faint grid lines behind the widgets. |
 | **Grid size** | The size of one grid cell: 48, 56, 64 (the default), 80, 96, or 128 px. Smaller cells place widgets more precisely; saved layouts keep their cell positions. |

@@ -2,6 +2,18 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- New **Controllers** page, in the left menu under **Robot**: test controllers and label what each button does. Xbox, PlayStation, Logitech F310, Switch Pro, and generic diagrams light up as you press, with a "press every button" checklist, a stick drift check, and a range check.
+- Controllers: test a controller plugged into the laptop, or pick **Robot** to see what the robot really gets from the Driver Station's controllers.
+- Controllers: label each button with what it does (press, hold, toggle, combos such as LB + A, and INIT-only buttons). Labels can come from your robot code, be suggested from your button tunables, or be guessed from your TeleOp code, and you can share them with your team in a file next to your code (`controls.json`, for git).
+- Controllers: **Export PNG** saves a printable controller sheet with your labels.
+- Field widget, Autos & Field, and Auto Builder: **Export PNG** saves the field with a route and its numbered steps as an image to print or share. **All routes…** and **Export all autos as PNG…** save every route at once.
+- Your team number and name, in **Settings > Network**: the number shows as **Team 12345** in the status bar, and both go on exported images. Exports also use your team color.
+- Drive Station: a **Test on Controllers** button under the laptop gamepad.
+- Robot library: `Kinetic.controls("TeleOp").driver("rb", "Intake").hold()` declares what each button does, and the Controllers page shows it. The robot also sends its real gamepads to the Controllers page, only while that page asks and never in competition mode.
+- Simulator: `--demo-gamepad` (or the **Sim/Demo gamepad** toggle) shows moving controller input on the Controllers page with no controller plugged in.
+
 ## 1.2.0
 
 - The **Auto Builder** is in the left menu now, under **Tune**, right after **Autos & Field**. Draw paths, build autos, and send them to the robot without a redeploy.

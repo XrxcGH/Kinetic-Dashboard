@@ -17,6 +17,7 @@ Topic names use `/` to make folders, for example `Arm/Angle` or `Drive/Heading`.
 | Tune a flywheel, arm, or lift | [`Kinetic.mechanism`](#mechanisms-and-motors) with [`Kinetic.pidf`](#live-gains) or [`@KineticTunable`](#tunable-constants) fields |
 | Change a value from the laptop | [`Kinetic.number`, `toggle`, `text`, `chooser`, `button`](#get-input-from-the-laptop) |
 | Pick an auto before START | [`Kinetic.chooser`](#get-input-from-the-laptop) |
+| Label what each gamepad button does | [`Kinetic.controls`](#controller-labels) |
 | Show a planned auto | [`Kinetic.route`](#planned-autonomous-routes), or the [Auto Builder](#autos-from-the-auto-builder) |
 | Turn Kinetic off for an event | [Competition mode](#competition-mode) |
 
@@ -225,6 +226,52 @@ Each call creates the control on first use and returns its current value (the de
 
 Your code can also change these values with `Kinetic.put(...)` (for example when the D-pad changes the route): the laptop shows the new value, and the next `chooser`/`number` call returns whichever side changed last. Every chooser appears in the **Auto choices** card and the **Choosers** panel of the Autos & Field page, under any name.
 
+## Controller labels
+
+`Kinetic.controls` declares what each gamepad button does in an OpMode. The app's [Controllers](controllers.md) page shows these labels on its controller diagrams (with the badge **From robot**), and they go on the printable controller sheet. The labels are documentation only: they do not change what a button does.
+
+```java
+@Override
+public void init() {
+    Kinetic.controls("Main TeleOp")                    // the OpMode's name, as the Driver Station shows it
+        .driver("left_stick", "Drive")                 // a whole stick is an axis by default
+        .driver("right_stick_x", "Turn")
+        .driver("rb", "Intake").hold()
+        .driver("lb+a", "Reset heading").note("Face away from the drivers first")
+        .operator("dpad_up", "Arm up").hold()
+        .operator("dpad_left", "Red alliance").initOnly();
+}
+```
+
+| Call | What it does |
+|---|---|
+| `Kinetic.controls(name)` | The map named `name` (the same instance for the same name), published as `Kinetic/Controls/<name>`. `Kinetic.controls()` is the map named "Default". |
+| `driver(control, action)`, `operator(control, action)` | Adds a label on gamepad 1 or gamepad 2. A later label for the same gamepad, control, and held controls replaces it. |
+| `bind(gamepad, control, action)` | The same for gamepad `1` or `2`. |
+| `press()`, `hold()`, `toggle()`, `axis()`, `mode(m)` | How the label added last works: once per press (the default for buttons and triggers), while held, on and off, or analog (the default for sticks and stick axes). `mode` takes `KineticControls.PRESS`, `HOLD`, `TOGGLE`, `AXIS`, or `OTHER`. |
+| `initOnly()` | The label added last works during INIT only (shown as "INIT: Red alliance"). |
+| `note(text)` | A note on the label added last. |
+| `opMode(name)` | The OpMode this map belongs to. It defaults to the map's name, so name the map after the OpMode (as the Driver Station lists it), or call `opMode`. |
+| `clear()` | Removes every label of this map. |
+| `KineticControls.normalize(control)` | The control id a name stands for (`"lb"` is `left_bumper`, `"cross"` is `a`), as the app reads it. |
+
+- **Controls.** SDK field names (`a`, `dpad_up`, `left_bumper`, `left_trigger`, `back`, `start`, `guide`, `left_stick_button`, `touchpad`), a whole stick (`left_stick`, `right_stick`), or one stick axis (`left_stick_x`, `right_stick_y`, and so on). PlayStation and Xbox names work too (`cross`, `circle`, `square`, `triangle`, `options`, `share`, `view`, `menu`), and so do short names (`lb`, `rb`, `lt`, `rt`, `ls`, `rs`, `l3`, `r3`, `up`, `down`). Case, spaces, `-`, and `.` do not matter. `"x"` is always the SDK field `x`, which is Square on a PlayStation controller. A combo is written `"lb+a"`: the last part is the button, and the earlier parts are held first. A name Kinetic does not know is kept as written, and the app lists it under **Not on the diagram**.
+- **Where to call it.** Once, in `init()` (or in `runOpMode()` before `waitForStart()`). Declaring the same map again at the next INIT sends nothing, because nothing changed.
+- **Which map the app shows.** The app matches a map to the running OpMode by its OpMode name, then by the map's name. **Import from robot** on the Controllers page copies any map into the shown profile.
+- **Limits.** An action is at most 80 characters and a note at most 200 (longer text is cut, and the log says so once). At most 64 labels per map and 32 maps; extra ones are logged once and ignored.
+- **Copy as Java** on the Controllers page writes these calls for you from labels you typed in the app.
+- In [competition mode](#competition-mode), every call returns at once and nothing is published.
+
+### The gamepad monitor
+
+The Controllers page can show the robot's real `gamepad1` and `gamepad2`, as the Driver Station sends them. Your code needs nothing for this: the library reads the gamepads of the active OpMode.
+
+- **Only on request.** The robot sends the gamepads only while a laptop asks: the Controllers page, with its **Robot** source, asks for 25 updates a second and renews the request every 2 seconds. The robot stops by itself when that laptop disconnects or has not renewed the request for 5 seconds (for example, when the laptop went to sleep).
+- **Topics.** `Kinetic/Gamepad1` and `Kinetic/Gamepad2` (a list of 13 numbers: the sticks, triggers, buttons, touchpad, and whether a controller is assigned; role `gamepad`), sent when a value changes and once a second when nothing changes, and `Kinetic/Gamepad1/Type` and `Kinetic/Gamepad2/Type` (the SDK's controller type, such as `XBOX_360`; role `gamepadType`). The layout is in [Protocol](protocol.md#gamepad-monitor-and-controller-labels). Session recordings keep them, so a replay shows them too.
+- **Cost.** The library samples on its own gamepad thread (the one that copies the laptop gamepad), never on your OpMode's thread, and a failure there is logged once and never reaches your code.
+- **Off in competition mode**, and while no laptop is connected.
+- **It never calls the SDK's "was pressed" or "was released" methods.** In the SDK, each button has one shared "was pressed" flag that is cleared when it is read. If Kinetic read it, your code would miss button presses. Kinetic reads only the plain button, stick, and trigger values, so your OpMode's own edge detection works exactly as before.
+
 ## Tuning
 
 Kinetic offers three ways to tune, from most permanent to least:
@@ -432,7 +479,7 @@ How every adapter behaves:
 
 ## Competition mode
 
-FTC's Competition Manual allows only the Driver Station on the robot's Wi-Fi during matches and prohibits third-party telemetry and streaming tools (rules R704 and R904; see [At competitions](getting-started.md#at-competitions) for what they say). Kinetic is a practice, test-day, and pit tool, so it has a competition mode that turns the server off completely.
+FTC's Competition Manual allows only the Driver Station on the robot's Wi-Fi during matches and prohibits third-party telemetry and streaming tools (see [Match rules](controllers.md#match-rules) for the rules, and [At competitions](getting-started.md#at-competitions) for the steps before an event). Kinetic is a practice, test-day, and pit tool, so it has a competition mode that turns the server off completely.
 
 | Turn it on with | Lasts |
 |---|---|
@@ -446,7 +493,7 @@ Any one source turns it on; it is off only when all are off. `Kinetic.isCompetit
 |---|---|
 | The Kinetic server is stopped (a connected laptop is told first, then disconnected within a quarter second), so port 5810 is closed. | Your OpModes and the Driver Station, unchanged. Telemetry goes only to the Driver Station. |
 | Every `Kinetic`, handle, builder, and adapter call returns after one check: inputs return their defaults, `button` returns `false`, `pidf` returns its defaults, and `tunable` returns your getter's value. | `Kinetic.tunables(...)` and the values saved on the robot (a local file). Revert them or copy them into your code before an event: the Competition Mode OpMode lists them. |
-| The telemetry capture, hardware monitor, laptop gamepad, OpMode control, device tester commands, cameras, and Limelight forwarding. | Log lines, written to the robot's log file for reading after the match. |
+| The telemetry capture, hardware monitor, laptop gamepad, gamepad monitor, OpMode control, device tester commands, cameras, and Limelight forwarding. | Log lines, written to the robot's log file for reading after the match. |
 
 When the last source turns off, the server starts again in the same robot app.
 
@@ -488,6 +535,9 @@ Every role is sent with its topic now. The app's widgets are moving from fixed d
 | `batteryVolts` (`BATTERY_VOLTS`) | V | `Kinetic.battery`, and the hub reading → `Robot/Battery` | Top bar, status bar, Test Day, battery widgets |
 | `status` (`STATUS`) | text | `Kinetic.status` → `Robot/Status` | Status bar |
 | `statusLevel` (`STATUS_LEVEL`) | `ok`, `info`, `warn`, `error` | `Kinetic.status(level, text)` → `Robot/StatusLevel` | Status bar color |
+| `gamepad` (`GAMEPAD`) | `double[13]` gamepad snapshot (`meta.group` `gamepad1` or `gamepad2`) | The [gamepad monitor](#the-gamepad-monitor) → `Kinetic/Gamepad1`, `Kinetic/Gamepad2` | Controllers page, Robot source |
+| `gamepadType` (`GAMEPAD_TYPE`) | text, the SDK controller type | The gamepad monitor → `Kinetic/Gamepad1/Type`, `Kinetic/Gamepad2/Type` | Controllers page (which diagram to draw) |
+| `controlMap` (`CONTROL_MAP`) | JSON, the labels of one map | [`Kinetic.controls(n)`](#controller-labels) → `Kinetic/Controls/<n>` | Controllers page labels and the controller sheet |
 
 `KineticRoles` also names the metadata keys (`META_ROLE`, `META_GROUP`, `META_UNITS`, `META_LABEL`, `META_DESCRIPTION`, `META_MIN`, `META_MAX`, `META_STEP`, `META_WHEEL`, `META_GAIN`, `META_RELATIVE`, `META_FRAME`). The wire format is in [Protocol](protocol.md).
 
@@ -908,6 +958,7 @@ Other defaults that are names, not topics:
 - The OpMode **Kinetic Device Tester** (group "Kinetic") for testing each motor and servo from the laptop.
 - The OpMode **Kinetic Competition Mode** (group "Kinetic") for turning Kinetic off before an event, from the Driver Station (see [Competition mode](#competition-mode)).
 - The laptop gamepad (copied into `gamepad1` or `gamepad2`).
+- The [gamepad monitor](#the-gamepad-monitor): the robot's real `gamepad1` and `gamepad2` for the Controllers page, sent only while that page asks.
 - With a Limelight 3A in the active configuration: the Limelight stream at `/camera/limelight`, and the Limelight web UI forwarded to `http://192.168.43.1:5801` (see [Cameras](#cameras)).
 
 ## Autos from the Auto Builder

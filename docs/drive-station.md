@@ -26,3 +26,5 @@ Choose the target, **gamepad 1** or **gamepad 2**, and turn on **Enable**. The r
 > A real Driver Station gamepad that moves overrides the laptop gamepad. Buttons use Xbox names: A, B, X, Y, LB, RB, LT, RT, View (back), Menu (start), and the D-pad.
 
 Use it for menus at INIT (for example D-pad left for RED in the Auto Route Picker) and for slow, careful tests. Keep a person at the Driver Station.
+
+**Test on Controllers**, under the controller picture, opens the [Controllers](controllers.md) page: a checklist of every button, a stick drift check, and labels for what each button does in your TeleOp. Its **Robot** source shows what the robot really gets from the Driver Station's controllers. The laptop gamepad stops when you leave this page, so test the laptop gamepad itself here.

@@ -127,11 +127,60 @@ On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics
 | `opmode` | `init` (with a name), `start`, or `stop`. |
 | `gamepad` | Laptop gamepad state for slot 1 or 2, sent 20 to 50 times a second. The robot stops using it 500 ms after the last message. |
 | `hwMonitor`, `hwSet` | Live device readings; commands for the device tester OpMode only. |
+| `gamepadMonitor` | Asks the robot to publish its real `gamepad1` and `gamepad2` (`enabled`, `hz`), renewed every 2 s. See [Gamepad monitor and controller labels](#gamepad-monitor-and-controller-labels). Only when `hello.features.gamepadMonitor` is true. |
 | `layoutPut` | Stores a dashboard layout on the robot. |
 | `ping`, `sync` | Latency; resend everything. |
 | `competition` | Switches the robot to competition mode (`enabled: true`, sent once). The robot writes its flag file, answers with `result`, sends `competition`, and closes every connection. Only when `hello.features.competitionMode` is true. |
 
 Commands that carry `req` get a `result` message with the same number (`ok`, and `error` text when it failed).
+
+## Gamepad monitor and controller labels
+
+The [Controllers](controllers.md) page reads the robot's real gamepads through the **gamepad monitor**, and the action labels robot code declares with `Kinetic.controls`. The TypeScript names are in the "Gamepad monitor and controller labels" section of [`app/shared/protocol.ts`](../app/shared/protocol.ts) (`GAMEPAD_TOPICS`, `GAMEPAD_BITS`, `GAMEPAD_FLAGS`, `CONTROL_IDS`, and `ControlMapValue`); the Java side is `com.kinetic.core.GamepadSnapshot` and `com.kinetic.KineticControls`.
+
+**Features.** `hello.features.gamepadMonitor` is true when the robot can sample its gamepads (the FTC glue or the simulator provides them), and `hello.features.controls` is true when the library has `Kinetic.controls`.
+
+**The lease.** The app sends `{"t": "gamepadMonitor", "enabled": true, "hz": 25}` when the Controllers page shows its Robot source, again every 2 s (`GAMEPAD_MONITOR_RENEW_MS`) and after every reconnect, and `enabled: false` when the page closes or switches source. `hz` is clamped to 5 to 50 (default 25). The robot keeps one request per connection and samples at the highest rate requested; a request ends when its connection closes, when it sends `enabled: false`, or when no renewal arrived for 5 s (`GAMEPAD_MONITOR_LEASE_MS`), so a sleeping laptop does not keep the monitor on. Nothing is sampled in competition mode or while no laptop is connected.
+
+**Topics** (kind `value`):
+
+| Topic | Type | Role | Value |
+|---|---|---|---|
+| `Kinetic/Gamepad1`, `Kinetic/Gamepad2` | `double[]` | `gamepad` (`meta.group` `gamepad1`, `gamepad2`) | The snapshot below. Sent when it changes, and again once a second while it does not, so the app treats a snapshot older than 2 s as stale. |
+| `Kinetic/Gamepad1/Type`, `Kinetic/Gamepad2/Type` | `string` | `gamepadType` | The SDK `Gamepad.Type` name (`XBOX_360`, `LOGITECH_F310`, `SONY_PS4`, `SONY_PS4_SUPPORTED_BY_KERNEL`, `UNKNOWN`), or `""`. Sent when it changes. |
+| `Kinetic/Controls/<name>` | `json` | `controlMap` (`meta.label` = the name) | One `Kinetic.controls` map, below. |
+
+When the monitor stops, the last values stay in the topic store. Session recordings keep these topics like any others.
+
+**The snapshot** (`double[13]`, layout version 1):
+
+| Index | Meaning |
+|---|---|
+| 0 | Layout version, `1`. |
+| 1-4 | `left_stick_x`, `left_stick_y`, `right_stick_x`, `right_stick_y`, rounded to 0.001, with the SDK's signs (y is negative when the stick is pushed up). |
+| 5-6 | `left_trigger`, `right_trigger`, 0 to 1, rounded to 0.001. |
+| 7 | Button bits, bit 0 first: `a`, `b`, `x`, `y`, `dpad_up`, `dpad_down`, `dpad_left`, `dpad_right`, `left_bumper`, `right_bumper`, `back`, `start`, `guide`, `left_stick_button`, `right_stick_button`, `touchpad`, `touchpad_finger_1`, `touchpad_finger_2` (bits 0 to 17; an integer, exact in a double). |
+| 8-11 | Touchpad finger 1 x and y, finger 2 x and y (-1 to 1; 0 when the finger is up or the controller has no touchpad), rounded to 0.001. |
+| 12 | Flags: 1 = a controller is assigned on the Driver Station (`id != -1`), 2 = a Kinetic laptop gamepad is driving this slot, 4 = synthetic (`id == -2`), 8 = no OpMode is active (the other values are 0). |
+
+There is no time field: the SDK's gamepad timestamp is in the Driver Station's clock, so the app measures "Last input" from value changes itself. A snapshot with another version or length shows the status "Gamepad data not supported". The robot never calls the SDK's "was pressed" or "was released" getters, which clear a flag that team code reads (see [The gamepad monitor](robot-api.md#the-gamepad-monitor)).
+
+**A control map** (`ControlMapValue`):
+
+```json
+{
+  "v": 1,
+  "name": "Main TeleOp",
+  "opMode": "Main TeleOp",
+  "bindings": [
+    { "pad": 1, "control": "left_stick", "action": "Drive", "mode": "axis" },
+    { "pad": 1, "control": "a", "with": ["left_bumper"], "action": "Reset heading", "mode": "press", "note": "Face away from the drivers first" },
+    { "pad": 2, "control": "dpad_left", "action": "Red alliance", "mode": "press", "initOnly": true }
+  ]
+}
+```
+
+`control` is a control id from `CONTROL_IDS` (the SDK field names, plus `left_stick`, `right_stick`, and the four stick axes), or the text as written when the library did not recognize it. `with` lists the controls held first. `mode` is `press`, `hold`, `toggle`, `axis`, or `other`. `opMode` defaults to the map's name; the app matches maps to the running OpMode by `opMode`, then by `name`. The robot publishes the whole map again after every change, and an unchanged map is not sent again.
 
 ## Auto Builder files and endpoints
 
@@ -255,6 +304,8 @@ curl -X PUT -H "Content-Type: application/json" --data-binary @"Near 3.kauto" \
 ### Desktop app (Electron IPC)
 
 The app reads and writes a project folder through the `autos` namespace of [`app/shared/ipc.ts`](../app/shared/ipc.ts): `projectRoot(projectDir)` (the `TeamCode/src/main/assets/kinetic` folder of a project, not created), `chooseFolder()`, `list(root)`, `read(root, rel)`, `write(root, rel, text)`, `remove(root, rel)` (moves the file to the trash), and `rename(root, from, to)`. A root must end with `TeamCode/src/main/assets/kinetic` or be a folder the user chose; relative paths follow the same rule as the robot, links that lead out of the root are refused, and writes are checked (size, a JSON object with `version` 1) and atomic.
+
+The Controllers page saves its profiles in the same folder through the separate `controls` namespace: `projectFile(projectDir)`, `read(projectDir)`, and `write(projectDir, text, { dryRun, baseHash })`. The file is `TeamCode/src/main/assets/kinetic/controls.json` (`{ "kinetic": "controls", "version": 1, "profiles": [...], "removed": { "<profile id>": <time> } }`, at most 256 KiB). A dry run returns the text before and after and the file's hash; a write with a `baseHash` that no longer matches the file writes nothing and returns `stale: true`; otherwise the old file is copied to `controls.json.kinetic-bak` and the new one is written atomically. `autos.write` never writes this file.
 
 ### Runtime topics
 
