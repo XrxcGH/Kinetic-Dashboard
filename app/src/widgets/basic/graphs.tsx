@@ -42,9 +42,13 @@ import {
   gaugeValueSize,
   hasLimits,
   niceTickMarks,
+  TICK_FONT,
+  TICK_LEN,
   type GaugeLimits,
   type LabelBox,
 } from './ticks';
+import { niceScale, niceScaleWidth } from './niceScale';
+import { outsideEndLabels } from './dialLayout';
 
 /** The topic holds something that is not a number (a string or an array). */
 function NotANumber({ topic }: { topic: string }) {
@@ -343,6 +347,12 @@ export interface GaugeDialProps {
   name?: string;
   /** Ease the needle: only when updates are at least 50 ms apart (see the motion rules). */
   smooth?: boolean;
+  /**
+   * Take keyboard focus (DEFAULT-TABS §11): Tab stops on the dial, which shows the widget body's focus ring and is read
+   * out by its aria-label (the value, units, and range).  Off where a host already focuses a wrapper around the dial
+   * (a Mechanisms card), so Tab does not stop twice.
+   */
+  focusable?: boolean;
 }
 
 /** Ticks closer than this (px along the tick circle) are too dense: a nice scale then drops its minor ticks. */
@@ -352,7 +362,7 @@ const MIN_TICK_GAP = 4;
  * The radial dial itself, with no topic of its own: the gauge widget, the Mechanisms card, and the Robot speed card
  * draw their values with it.  The dial spans 252 degrees with the gap at the bottom, where the value sits.
  */
-export function GaugeDial({ value, min, max, units, precision, options = {}, width, height, name = '', smooth = true }: GaugeDialProps) {
+export function GaugeDial({ value, min, max, units, precision, options = {}, width, height, name = '', smooth = true, focusable = false }: GaugeDialProps) {
   const n = value ?? NaN;
   const has = Number.isFinite(n);
   const frac = has ? clamp((n - min) / (max - min || 1), 0, 1) : 0;
@@ -384,8 +394,8 @@ export function GaugeDial({ value, min, max, units, precision, options = {}, wid
   const valueY0 = cy + r * (showUnits ? 0.5 : 0.58);
   // Even: five labels around the dial, or three, or the two ends.  Nice: the majors, or every other one, or the two
   // ends.  Whichever set keeps every neighbor apart (long numbers such as -1000 or 2800 on a small dial would otherwise
-  // run into each other).  The value number sits between the end labels and shrinks to stay there; only on a dial too
-  // small for that do the end labels give way.
+  // run into each other).  The value number sits between the end labels and shrinks to stay there; on a dial too
+  // small for that the end labels move outside the arc (below), or give way where the card has no room there either.
   const nice = options.scale === 'nice';
   const marks = nice ? niceTickMarks(min, max) : null;
   const majors = marks ? marks.filter((m) => m.kind === 'major').map((m) => m.v) : [];
@@ -406,9 +416,30 @@ export function GaugeDial({ value, min, max, units, precision, options = {}, wid
   const lift = showUnits ? clamp(valueY0 + unitsStep + unitsFont * 0.25 + 1 - height, 0, r * 0.12) : 0;
   const valueY = valueY0 - lift;
   const unitsY = valueY + unitsStep;
-  const dialLabels = ring
-    ? labelsFor([centeredTextBox(cx, valueY, chars, valueFont), ...(showUnits ? [centeredTextBox(cx, unitsY, units!.length, unitsFont)] : [])])
-    : null;
+  const valueBoxes = [centeredTextBox(cx, valueY, chars, valueFont), ...(showUnits ? [centeredTextBox(cx, unitsY, units!.length, unitsFont)] : [])];
+  const inside = ring ? labelsFor(valueBoxes) : null;
+  // Where the number leaves no room for the end labels inside the dial (a small dial: the Speed card, a Mechanisms
+  // card), they move outside the arc, beside its round caps, when the card has the room there.  The range then stays
+  // on the dial and the number keeps its size.
+  const dialLabels = (() => {
+    if (!inside) return null;
+    const last = inside.placed.length - 1;
+    if (last < 1 || (inside.shown.includes(0) && inside.shown.includes(last))) return inside;
+    const kept = inside.shown.filter((i) => i !== 0 && i !== last);
+    const ends = outsideEndLabels(
+      inside.placed[0].text,
+      inside.placed[last].text,
+      // A target notch at either end of the range sits just outside the cap, so a dial with one keeps that room too
+      // (its corners reach 1.17 notch lengths out), whatever the target is now: the labels do not come and go.
+      { cx, cy, r, sw, start: GAUGE_START, end: GAUGE_START + GAUGE_SWEEP, width, height, font: labelFont, clear: withTarget ? notch * 1.2 : 0 },
+      [...valueBoxes, ...kept.map((i) => inside.placed[i].box)],
+    );
+    if (!ends) return inside;
+    const placed = [...inside.placed];
+    placed[0] = ends[0];
+    placed[last] = ends[1];
+    return { placed, shown: [0, ...kept, last] };
+  })();
   // A nice scale keeps its minor ticks only while they stay apart.
   const shownMarks = (() => {
     if (!marks) return null;
@@ -447,7 +478,14 @@ export function GaugeDial({ value, min, max, units, precision, options = {}, wid
   const valueWords = has ? `${numText}${units ? ` ${units}` : ''}${status.words ? `, ${status.words}` : ''}` : 'no data';
   const targetWords = tf != null ? `, target ${formatNumber(target as number, precision)}` : '';
   return (
-    <svg className="bw-dial" width={width} height={height} role="img" aria-label={`${name ? `${name}: ` : ''}${valueWords}${targetWords}, range ${tickLabel(min)} to ${tickLabel(max)}`}>
+    <svg
+      className="bw-dial"
+      width={width}
+      height={height}
+      role="img"
+      tabIndex={focusable ? 0 : undefined}
+      aria-label={`${name ? `${name}: ` : ''}${valueWords}${targetWords}, range ${tickLabel(min)} to ${tickLabel(max)}`}
+    >
       <path className="bw-dial-track" d={arcPath(cx, cy, r, GAUGE_START, GAUGE_START + GAUGE_SWEEP)} strokeWidth={sw} />
       {bands.map((b, i) => (
         <path key={`band${i}`} d={arcPath(cx, cy, r, angleOf(b.f0), angleOf(b.f1))} strokeWidth={sw} style={{ fill: 'none', stroke: b.level === 'err' ? 'var(--stop-soft)' : 'var(--warn-soft)' }} />
@@ -478,12 +516,14 @@ export function GaugeDial({ value, min, max, units, precision, options = {}, wid
         <line x1={cx + r * 0.12} y1={cy} x2={cx + inner - (showTicks ? tickLen * 0.4 : 0)} y2={cy} strokeWidth={Math.max(2.5, r * 0.05)} />
       </g>
       <circle className="bw-dial-hub" cx={cx} cy={cy} r={Math.max(3.5, r * 0.085)} />
-      <text className="bw-dial-number mono" x={cx} y={valueY} textAnchor="middle" fontSize={valueFont}>
+      {/* The number and units have a halo in the card color (basic.css .bw-dial-halo), so the needle passing under
+          them at low values never runs through the digits. */}
+      <text className="bw-dial-number bw-dial-halo mono" x={cx} y={valueY} textAnchor="middle" fontSize={valueFont} strokeWidth={Math.max(3, valueFont * 0.24)}>
         {glyph && <tspan style={{ fill: status.level === 'err' ? 'var(--stop)' : 'var(--warn)' }}>{glyph}</tspan>}
         {numText}
       </text>
       {showUnits && (
-        <text className="bw-dial-units" x={cx} y={unitsY} textAnchor="middle" fontSize={unitsFont}>
+        <text className="bw-dial-units bw-dial-halo" x={cx} y={unitsY} textAnchor="middle" fontSize={unitsFont} strokeWidth={Math.max(3, unitsFont * 0.3)}>
           {units}
         </text>
       )}
@@ -517,6 +557,7 @@ function Gauge({ config, width, height, updatePeriodMs }: WidgetProps<GaugeCfg>)
       height={height}
       name={shortName(config.topic)}
       smooth={(updatePeriodMs ?? 50) >= 50}
+      focusable
     />
   );
 }
@@ -546,22 +587,29 @@ function RangeSettings({ config, setConfig }: { config: RangeCfg; setConfig(patc
   );
 }
 
+/** The Scale setting of a gauge or a bar: labels on even splits of the range, or on round 1-2-5 steps. */
+function ScaleField({ nice, onChange }: { nice: boolean; onChange: (scale: 'even' | 'nice') => void }) {
+  return (
+    <Field label="Scale" group hint="Nice numbers put the labels on round steps (for example 4, 6, 8, 10, and 12).">
+      <Seg
+        label="Scale"
+        value={nice ? 'nice' : 'even'}
+        options={[
+          { value: 'even', label: 'Even' },
+          { value: 'nice', label: 'Nice numbers' },
+        ]}
+        onChange={onChange}
+      />
+    </Field>
+  );
+}
+
 /** The gauge's settings: the range, the scale, the amber and red limits, and the target topic. */
 function GaugeSettings({ config, setConfig }: WidgetSettingsProps<GaugeCfg>) {
   return (
     <>
       <RangeSettings config={config} setConfig={setConfig} />
-      <Field label="Scale" group hint="Nice numbers put the labels on round steps (for example 4, 6, 8, 10, and 12).">
-        <Seg
-          label="Scale"
-          value={config.scale === 'nice' ? 'nice' : 'even'}
-          options={[
-            { value: 'even', label: 'Even' },
-            { value: 'nice', label: 'Nice numbers' },
-          ]}
-          onChange={(scale) => setConfig({ scale })}
-        />
-      </Field>
+      <ScaleField nice={config.scale === 'nice'} onChange={(scale) => setConfig({ scale })} />
       <ThresholdFields config={config} setConfig={setConfig} above />
       <Field label="Target topic" hint="Optional. A notch outside the dial marks this value, for example a setpoint.">
         <TopicPicker value={config.targetTopic ?? ''} types={['double']} onChange={(targetTopic) => setConfig({ targetTopic })} />
@@ -640,7 +688,7 @@ function Gyro({ config, width, height, updatePeriodMs }: WidgetProps<GyroCfg>) {
   const base = Math.max(r * 0.5, inner - Math.max(10, r * 0.34));
   const half = Math.max(4, r * 0.1);
   return (
-    <svg className="bw-dial" width={width} height={height} role="img" aria-label={`Heading ${formatNumber(deg, 1)} degrees`}>
+    <svg className="bw-dial" width={width} height={height} role="img" tabIndex={0} aria-label={`Heading ${formatNumber(deg, 1)} degrees`}>
       <circle className="bw-dial-face" cx={cx} cy={cy} r={r} strokeWidth={sw} />
       {showTicks &&
         Array.from({ length: 36 }, (_, i) => {
@@ -721,10 +769,78 @@ interface BarCfg extends RangeCfg {
   inverted?: boolean;
   warnBelow?: number;
   errBelow?: number;
+  /**
+   * The scale's labels: 'even' splits the range in four (0, 25, 50, 75, 100), 'nice' puts them on round 1-2-5 steps
+   * (4, 6, 8, 10, 12 for 4-13 V).  Absent: the widget's own default (nice for the voltage view, even for a number bar).
+   */
+  scale?: 'even' | 'nice';
 }
 
+/**
+ * A tick scale on round numbers (niceScale.ts): the majors of a 1-2-5 step wherever they fall, minors between them,
+ * and a short tick at an end that is not on a step.  The same look and props as TickScale.
+ */
+function NiceTickScale({
+  min,
+  max,
+  length,
+  vertical = false,
+  reverse = false,
+  labels = true,
+  inset = 0,
+}: {
+  min: number;
+  max: number;
+  length: number;
+  vertical?: boolean;
+  reverse?: boolean;
+  labels?: boolean;
+  inset?: number;
+}) {
+  const s = niceScale(min, max, { length, vertical, reverse, inset }, labels);
+  if (!s.ticks.length) return null;
+  if (vertical) {
+    return (
+      <svg className="bw-ticks" width={niceScaleWidth(min, max, labels)} height={length} aria-hidden focusable="false">
+        {s.ticks.map((t, i) => (
+          <line key={i} className={t.major ? 'major' : 'minor'} x1={0} x2={t.major ? TICK_LEN : TICK_LEN * 0.55} y1={t.p} y2={t.p} />
+        ))}
+        {s.shown.map((i) => (
+          <text key={i} className="mono" x={s.labels[i].x} y={s.labels[i].y} fontSize={TICK_FONT} dominantBaseline="central">
+            {s.labels[i].text}
+          </text>
+        ))}
+      </svg>
+    );
+  }
+  return (
+    <svg className="bw-ticks" width={length} height={s.shown.length ? SCALE_H : SCALE_H_TICKS} aria-hidden focusable="false">
+      {s.ticks.map((t, i) => (
+        <line key={i} className={t.major ? 'major' : 'minor'} x1={t.p} x2={t.p} y1={0} y2={t.major ? TICK_LEN : TICK_LEN * 0.55} />
+      ))}
+      {s.shown.map((i) => (
+        <text key={i} className="mono" x={s.labels[i].x} y={s.labels[i].y} fontSize={TICK_FONT} textAnchor={s.labels[i].anchor}>
+          {s.labels[i].text}
+        </text>
+      ))}
+    </svg>
+  );
+}
+
+/** The number bar's scale: on round numbers or even quarters (BarCfg.scale, else the widget's default). */
+const barNice = (config: BarCfg, niceDefault: boolean) => (config.scale ? config.scale === 'nice' : niceDefault);
+
 /** The value on top, a rounded bar, and a labeled tick scale underneath (or beside it when vertical). */
-function NumberBar({ config, width, height, updatePeriodMs }: WidgetProps<BarCfg>) {
+function NumberBar(props: WidgetProps<BarCfg>) {
+  return <BarView {...props} niceDefault={false} />;
+}
+
+/** The voltage view: a number bar whose scale is on round volts by default (4, 6, 8, 10, 12 for 4-13 V). */
+function VoltageBar(props: WidgetProps<BarCfg>) {
+  return <BarView {...props} niceDefault />;
+}
+
+function BarView({ config, width, height, updatePeriodMs, niceDefault }: WidgetProps<BarCfg> & { niceDefault: boolean }) {
   const raw = useThrottledTopic(config.topic);
   const st = useTopicState(config.topic, raw !== undefined);
   if (st) return <TopicState kind={st} topic={config.topic} />;
@@ -754,14 +870,18 @@ function NumberBar({ config, width, height, updatePeriodMs }: WidgetProps<BarCfg
     'aria-valuenow': n,
     'aria-valuetext': `${text}${status === 'err' ? ', too low' : status === 'warn' ? ', low' : ''}`,
     'aria-label': shortName(config.topic),
+    // A meter takes keyboard focus like the gauges (DEFAULT-TABS §11); the widget body's focus ring shows on it.
+    tabIndex: 0,
   };
+  const nice = barNice(config, niceDefault);
+  const Scale = nice ? NiceTickScale : TickScale;
 
   if (config.vertical) {
     const valueFont = clamp(Math.min(height * 0.2, (width * 0.94) / Math.max(1, shown.length * 0.6)), 12, 26);
     const valueH = Math.ceil(valueFont * 1.25);
     const barLen = Math.max(8, height - valueH - 6);
     const labels = width >= 56;
-    const scaleW = scaleWidth(min, max, labels);
+    const scaleW = nice ? niceScaleWidth(min, max, labels) : scaleWidth(min, max, labels);
     const trackW = clamp(width - scaleW - 6, 10, 36);
     return (
       <div className={`bw-bar vertical ${status}`} {...meter}>
@@ -775,7 +895,7 @@ function NumberBar({ config, width, height, updatePeriodMs }: WidgetProps<BarCfg
               <i key={m.cls} className={`bw-bar-mark ${m.cls}`} style={{ bottom: `${posOf(m.v) * 100}%` }} />
             ))}
           </div>
-          <TickScale min={min} max={max} length={barLen} vertical labels={labels} reverse={config.inverted} inset={1} />
+          <Scale min={min} max={max} length={barLen} vertical labels={labels} reverse={config.inverted} inset={1} />
         </div>
       </div>
     );
@@ -798,14 +918,26 @@ function NumberBar({ config, width, height, updatePeriodMs }: WidgetProps<BarCfg
           <i key={m.cls} className={`bw-bar-mark ${m.cls}`} style={{ left: `${posOf(m.v) * 100}%` }} />
         ))}
       </div>
-      {ticks && <TickScale min={min} max={max} length={Math.max(10, width)} labels={labels} reverse={config.inverted} inset={1} />}
+      {ticks && <Scale min={min} max={max} length={Math.max(10, width)} labels={labels} reverse={config.inverted} inset={1} />}
     </div>
   );
 }
 
-const barSettings = (p: WidgetSettingsProps<BarCfg>) => (
+/** The bar's settings: the range, the scale (showing the widget's default), the limits, and the layout. */
+const barSettingsFor = (niceDefault: boolean) =>
+  function BarSettings(p: WidgetSettingsProps<BarCfg>) {
+    return (
+      <>
+        <RangeSettings {...p} />
+        <ScaleField nice={barNice(p.config, niceDefault)} onChange={(scale) => p.setConfig({ scale })} />
+        <BarOptions {...p} />
+      </>
+    );
+  };
+
+/** The bar's limits and layout. */
+const BarOptions = (p: WidgetSettingsProps<BarCfg>) => (
   <>
-    <RangeSettings {...p} />
     <ThresholdFields config={p.config} setConfig={p.setConfig} />
     <Check checked={!!p.config.vertical} onChange={(vertical) => p.setConfig({ vertical })}>
       Vertical (the scale moves to the side)
@@ -828,7 +960,7 @@ export const numberBar: WidgetDefinition<BarCfg> = droppable<BarCfg>({
   defaultConfig: (t) => ({ topic: t?.name ?? '', min: (t?.meta?.min as number) ?? 0, max: (t?.meta?.max as number) ?? 100, units: (t?.meta?.units as string) ?? '' }),
   fit: (t) => (t.type === 'double' ? 2 : 0),
   component: NumberBar,
-  settings: barSettings,
+  settings: barSettingsFor(false),
 });
 
 export const voltage: WidgetDefinition<BarCfg> = {
@@ -843,8 +975,8 @@ export const voltage: WidgetDefinition<BarCfg> = {
   // From the gallery (no topic): the topic is found by role, so the card works with any team's battery topic.
   defaultConfig: (t) => ({ topic: t?.name ?? '', ...batteryRoles(t), min: 4, max: 13, units: 'V', precision: 2, warnBelow: BATTERY_WARN, errBelow: BATTERY_LOW }),
   fit: (t) => (/volt|battery/i.test(t.name) && t.type === 'double' ? 7 : 0),
-  component: NumberBar,
-  settings: barSettings,
+  component: VoltageBar,
+  settings: barSettingsFor(true),
 };
 
 // ------------------------------------------------------------------------------------------------ battery

@@ -1006,6 +1006,17 @@
   font-family: var(--font-ui, sans-serif);
   font-weight: 500;
 }
+/* A halo in the card color around the value and its units (stroke-width is set per size in graphs.tsx GaugeDial):
+   the needle passes under them at low values, and the digits stay whole and readable over it. */
+.bw-dial-halo {
+  paint-order: stroke fill;
+  stroke: var(--panel);
+  stroke-linejoin: round;
+}
+/* A card inside a group widget is filled with --panel-2 (dashboard.css .wf.wf-nested). */
+.wf-nested .bw-dial-halo {
+  stroke: var(--panel-2);
+}
 .bw-needle > line {
   stroke: var(--text);
   stroke-linecap: round;
@@ -1026,6 +1037,21 @@
   stroke: var(--bg-2);
   stroke-width: 1.5;
   stroke-linejoin: round;
+}
+
+/* Keyboard focus on a gauge, gyro, robot speed dial, number bar, or voltage view (DEFAULT-TABS §11).  They fill the
+   widget box to its edges, so the inset ring other focusable content gets (dashboard.css .wf-content [tabindex]) would
+   cover their end labels and the track's ends.  The same 2 px accent band is drawn just outside the widget box
+   instead, in the body's padding (8 px or more on these widgets), where it never touches the content.  Only the
+   innermost widget box gets it: a group widget's own box, around a nested card with the focused dial, does not. */
+.wf .wf-content :is(.bw-dial, .bw-bar)[tabindex]:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.wf-content:has(:is(.bw-dial, .bw-bar)[tabindex]:focus-visible):not(:has(.wf-content :is(.bw-dial, .bw-bar)[tabindex]:focus-visible)) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 /* ---------------------------------------------------------------------------------- number bar, voltage view */
