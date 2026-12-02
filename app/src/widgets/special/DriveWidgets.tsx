@@ -687,6 +687,7 @@ function RobotSpeedWidget({ config, width, height, updatePeriodMs }: WidgetProps
         height={Math.max(40, height - lineH)}
         name={`Robot speed${turnText ? `, ${turnText}` : ''}`}
         smooth={(updatePeriodMs ?? 50) >= 50}
+        focusable
       />
       {turnText && (
         <div className="muted sp-ellipsis" style={{ height: lineH, lineHeight: `${lineH}px`, fontSize: 12.5, maxWidth: '100%', flex: 'none' }} title={turnText} aria-hidden>

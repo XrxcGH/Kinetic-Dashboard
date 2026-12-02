@@ -21,7 +21,7 @@ The robot library opens **one TCP port, 5810**, on the Robot Controller (the sam
 
 The library also forwards TCP ports **5800** and **5801** to the Limelight (`172.29.0.1`), so its web UI opens from the laptop.
 
-Every HTTP answer allows cross-origin requests.
+Every HTTP answer carries `Access-Control-Allow-Origin: *`, so any page can read. A CORS preflight (`OPTIONS`) allows `PUT`, `DELETE`, and `POST` only for the Kinetic app's own origins: the installed app (`null` or `file://`) and a page on this laptop (`http://` or `https://` `localhost`, `127.0.0.1`, or `[::1]`, any port, such as the development server). Every other origin, and a request with no `Origin`, gets `GET` and `HEAD` only, so a web page open on a laptop on the robot's network cannot write or delete the robot's files.
 
 ## Time
 
@@ -103,6 +103,37 @@ Each step has a `kind`; the shapes are in [The planned route](autos-field.md#the
 
 The number topic `<route topic>Step` (route `Field/Auto` → `Field/AutoStep`, kind `value`, type `double`) is the index of the step the robot is doing now, counting from 0 in the order of `steps`. `-1`, or no such topic, means the route is not running. Steps before the index are drawn as finished and the step at the index as current. Robot API: `Kinetic.routeStep(name, index)`.
 
+## Roles and topic meta
+
+A topic's `meta` (in `topics`, `announce`, and `/api/topics`) can carry these keys, all optional. The robot library sets them; the app ignores a key or a role it does not know, so a newer library works with an older app.
+
+| Key | Value |
+|---|---|
+| `role` | What the value means (below). |
+| `group` | Which mechanism, camera, drive, or odometry the value belongs to (`Kinetic.mechanism("Arm")` gives `Arm`). Widgets that show one instance match it without regard to case. |
+| `units` | Plain words or a short symbol, shown as is (`in`, `ticks/s`, `ms`). |
+| `label`, `description` | A short display name and one sentence. |
+| `min`, `max`, `step` | The range and step of a number (sliders use them). |
+| `wheel` | For `wheelPower` and `wheelVelocity`: `fl`, `fr`, `bl`, `br`, or `l` and `r` for a two-sided drive. |
+| `gain` | For `gain`: `kP`, `kI`, `kD`, or `kF`. |
+| `relative` | For `chassisSpeeds` and `chassisCommand`: `field` or `robot`. |
+| `frame`, `robot` | On `Field/` topics: see [Field topics](#field-topics). |
+
+**Roles** (`TOPIC_ROLES` in `protocol.ts`, `KineticRoles` in the library):
+
+| Group | Roles |
+|---|---|
+| Mechanism (`Kinetic.mechanism`, `motor`, `pidf`) | `setpoint`, `measured`, `output`, `atTarget`, `error`, `position`, `velocity`, `current`, `gain` |
+| Drive and odometry (`Kinetic.drive`, `odometry`) | `wheelPower`, `wheelVelocity`, `chassisSpeeds`, `chassisCommand`, `heading`, `poseSource` |
+| Vision (`Kinetic.vision`) | `visionValid`, `tx`, `ty`, `ta`, `tagIds`, `tagCount`, `tagId`, `targetRange`, `bearing`, `tagYaw`, `latencyMs`, `fps`, `visionStatus`, `visionPose` (a `pose` topic) |
+| Power and status (`Kinetic.battery`, `status`) | `batteryVolts`, `status`, `statusLevel`, `loopTime` (one OpMode loop, ms) |
+| Game pieces | `gamePiece` (true while the robot holds one) |
+| Gamepads (gamepad monitor, `Kinetic.controls`) | `gamepad`, `gamepadType`, `controlMap` |
+
+What each role means, and which call sends it, is in [Roles](robot-api.md#roles).
+
+**How the app finds a topic.** For each value a widget needs and the user has not chosen: the topics with the role, within the widget's `group` when it has one (read-only topics before writable ones except for `gain`, then shorter names, then A to Z); then the older names in `ROLE_FALLBACK_NAMES` (`Robot/Battery`, `Robot/LoopMs`, `Robot/Status`, `Robot/StatusLevel`, `Drive/HeadingDeg`, `Field/Vision`, the `Shooter/` names `TargetTps`, `VelocityTps`, `AtSpeed`, and `RangeIn`, and the `Limelight/` leaves `valid`, `tx`, `ty`, `ta`, `tags`, `tagCount`, `tagId`, `rangeIn`, `fps`, `ageMs` for `latencyMs`, and `status`); then, for a few widgets, a name pattern or the main pose. A user's choice always wins. See [How widgets find your data](robot-api.md#how-widgets-find-your-data).
+
 ## Robot to app
 
 On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics`, `values` (everything), `tunables`, `devices`, `telemetry`, and `gamepadStatus`. After that:
@@ -133,6 +164,27 @@ On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics
 | `competition` | Switches the robot to competition mode (`enabled: true`, sent once). The robot writes its flag file, answers with `result`, sends `competition`, and closes every connection. Only when `hello.features.competitionMode` is true. |
 
 Commands that carry `req` get a `result` message with the same number (`ok`, and `error` text when it failed).
+
+## Tunables
+
+`tunables` lists every group with its fields (`id` is `<Group>.<FIELD>`, plus `type`, `value`, `defaultValue`, `saved`, `modified`, and `readOnly`). A field with `@KineticTunable` also carries these keys, flat on the field (not nested under `meta`): `label`, `units`, `min`, `max`, `step`, `description`, `role` (such as `gain` or `setpoint`), `declared` (true when the annotation is present and its range is valid), and `whileRunning` (false: the robot refuses a change while an OpMode is running). A class with `@KineticTunable` carries `label` and `description` on its group. The robot enforces `min` and `max`: a `tune` or a saved value outside them gets a `result` with a readable `error`.
+
+The `tunables` message and `GET /api/tunables` also carry `protocol` (`kinetic-tuning/1`), `overrides` (how many fields differ from the code), and `snapshot`: one line per such field, `<id> = <value>   (code <default>)`, with `, saved on the robot` inside the parentheses when it is saved there (after two comment lines that start with `#`). The app's **Snapshot…** shows it.
+
+The read-only boolean topic `Kinetic/LiveTuning` is false while the robot code locks live tuning (`Kinetic.liveTuning(false)`); the robot then refuses `set`, `tune`, `tuneSave`, and `tuneRevert`. `hello.features.liveTuning` gives the state at connect.
+
+## Competition mode
+
+`hello.features.competitionMode` is true when the robot accepts the `competition` command. The app sends `{"t": "competition", "enabled": true, "req": 7}` once, when the user turns on **Competition mode** (app setting `competitionMode`) while connected. The robot writes the flag file `/sdcard/FIRST/kinetic.competition`, answers with `result`, and sends:
+
+```json
+{"t": "competition", "enabled": true, "sources": ["app"], "closingInMs": 250,
+ "flagFile": "/sdcard/FIRST/kinetic.competition", "message": "Competition mode is on: the Kinetic server stops so only the Driver Station talks to the robot."}
+```
+
+`message` is one sentence for the app (the robot's text also names the [match rules](controllers.md#match-rules)). `sources` lists what turned it on: `code` (`Kinetic.competitionMode(true)`), `file` (the flag file), and `app` (this command). `flagFile` is `null` when the file could not be written. After `closingInMs` the robot closes every connection and stops listening on port 5810 until competition mode is turned off on the robot (see [Competition mode](robot-api.md#competition-mode)). While the app setting is on, the app makes no robot connection and no HTTP request to the robot.
+
+Other `hello.features` keys: `roles` (the library sets `meta.role`), `gamepadMonitor`, and `controls` (see below).
 
 ## Gamepad monitor and controller labels
 

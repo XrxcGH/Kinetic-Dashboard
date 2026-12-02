@@ -8,7 +8,7 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 
 | Guide | Read it when |
 |---|---|
-| [Getting started](getting-started.md) | You are opening Kinetic for the first time. |
+| [Getting started](getting-started.md) | You are opening Kinetic for the first time: install, connect, and a tour of the window and Kinetic's title bar. |
 | [Put Kinetic in your robot code](robot-setup.md) | Your robot code does not have the Kinetic library yet (any Android Studio FTC project; [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks) too). |
 | [Without the Kinetic library](getting-started.md#without-the-kinetic-library) | You want to try Kinetic before changing your robot code. |
 | [Test day](test-day.md) | You are about to run a checklist such as `docs/TEST_DAY.md`. |
@@ -17,11 +17,11 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 
 | Guide | What it covers |
 |---|---|
-| [Dashboard and widgets](dashboard.md) | The menus, tabs, the widget grid (drag, resize, and lock), the Topics and Widgets side panel, layouts on the laptop and the robot, automatic tab switching, and shortcuts. |
-| [Widget reference](widgets.md) | Every widget and what it is for. |
+| [Dashboard and widgets](dashboard.md) | The Dashboard's menus in Kinetic's title bar, the default tabs and how their cards find your robot's data, the widget grid (drag, resize, and lock), the Topics and Widgets side panel, layouts on the laptop and the robot, automatic tab switching, and shortcuts. |
+| [Widget reference](widgets.md) | Every widget and what it is for, what a card says when it has no data, and how widgets find their data by themselves. |
 | [Drive Station](drive-station.md) | Choosing, INIT, START, and STOP of OpModes; the match timer; the laptop gamepad. |
 | [Controllers](controllers.md) | Testing controllers (a button checklist, stick drift, and the Driver Station path to the robot), labeling what each button does, sharing the labels with your team, exporting a controller sheet as a PNG, and the match rules for controllers and Kinetic. |
-| [Tuning](tuning.md) | Live constants, saving them on the robot, writing them back into the code, and the PID tuner. |
+| [Tuning](tuning.md) | Live constants with their labels, units, and ranges, saving them on the robot, a snapshot of tuned values, writing them back into the code, and the PID and flywheel tuners. |
 | [Shooter and vision](shooter-vision.md) | For robots with a shooter or a Limelight: the Limelight view, shot table builder, flywheel tuning, and the trajectory estimate. |
 | [Autos and the field](autos-field.md) | The 2D field, the planned route and how to read it, tag fix vs odometry, odometry checks, picking and running autos, and exporting routes as PNG images. |
 | [Auto Builder](auto-builder.md) | Drawing paths on the field, robot size and speed limits, no-go areas and collision warnings, building autos from paths, waits, named commands, and groups, sending them to the robot without a redeploy, and tuning the path follower. |
@@ -29,13 +29,13 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 | [Code and deploy](code-deploy.md) | Getting code from GitHub, a folder, or the robot; building; deploying over Wi-Fi or USB. |
 | [Logs and replay](logs-replay.md) | Robot logs, recordings, and replaying a recording through every widget. |
 | [Robot web apps](integrations.md) | The Robot Controller console, FTC Dashboard and Panels, the Pedro Pathing tuner and Limelight UI if your robot uses them, Android Studio, and VS Code. |
-| [Settings](settings.md) | Your team number and name, the robot address, update rates, the theme, team color, corners, grid, named layouts, the project folder, and advanced options. |
+| [Settings](settings.md) | Your team number and name, the robot address, competition mode, update rates, the theme, the window and its title bar (including fitting beside the FTC Driver Station), team color, corners, grid, named layouts, the project folder, and advanced options. |
 
 ## Reference
 
 | Guide | What it covers |
 |---|---|
-| [Robot API](robot-api.md) | The Java calls your robot code can make (`Kinetic.put`, `Kinetic.chooser`, `Kinetic.tunables`, `Kinetic.route`, `Kinetic.controls`, and more), cameras, field frames, and the topic names some widgets look for. |
+| [Robot API](robot-api.md) | The Java calls your robot code can make (`Kinetic.put`, `Kinetic.chooser`, `Kinetic.tunables`, `Kinetic.route`, `Kinetic.controls`, and more), cameras, field frames, roles, and how widgets and the default tabs find your data. |
 | [Protocol](protocol.md) | How the app and the robot talk (for people extending Kinetic). |
 | [Troubleshooting](troubleshooting.md) | What to do when something does not connect, build, or deploy. |
 | [Changelog](changelog.md) | What changed in each version of the app and the robot library. |
@@ -51,4 +51,4 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 - **The Driver Station stays the emergency stop.** Keep it in someone's hands whenever the robot can move. Kinetic's STOP buttons are a convenience, not a replacement.
 - Put the robot **on blocks** before using the device tester or spinning mechanisms from the laptop.
 - Kinetic changes the robot only when you ask it to: tuned values, OpMode commands, the laptop gamepad, and the device tester.
-- Kinetic is for practice, test days, and the pit, never during matches: turn on competition mode before an event (see [Match rules](controllers.md#match-rules)).
+- Kinetic is for practice, test days, and the pit, never during matches: turn on competition mode before an event, on the robot and in the app (**Settings → Network**). See [At competitions](getting-started.md#at-competitions) and [Match rules](controllers.md#match-rules).

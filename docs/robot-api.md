@@ -121,7 +121,19 @@ There are two ways to say which frame your numbers are in:
 
 So a team with FTC-frame poses that does neither sees the robot shifted by half a field and turned by 90 degrees. Either fix works; the line of code fixes it for every laptop.
 
-One topic can also carry its own frame: `Kinetic.odometry(name).frame("ftc")`, `Kinetic.vision(name).frame("ftc")`, and the adapters (Pedro poses are `pedro`; Road Runner, Limelight, and AprilTag poses are `ftc`) set it on their own topics, and it wins over `setFieldFrame`.
+One topic can also carry its own frame, and it wins over `setFieldFrame`. Use it when one pose comes from another library than the rest, for example a Limelight pose (FTC frame) on a Pedro robot:
+
+| Call | Frame of |
+|---|---|
+| `Kinetic.pose("Vision", x, y, heading, "ftc")` and `Kinetic.pose(name, x, y, heading, tagsInView, "ftc")` | That pose |
+| `Kinetic.path(name, xy, "ftc")` and `Kinetic.pathPoints(name, list, "ftc")` | That path |
+| `Kinetic.field(name, "ftc")` | That drawing |
+| `Kinetic.route(name, "ftc")` | That planned route |
+| `Kinetic.odometry(name).frame("ftc")` and `Kinetic.vision(name).frame("ftc")` | Their poses |
+
+The adapters set it on their own topics too (Pedro poses are `pedro`; Road Runner, Limelight, and AprilTag poses are `ftc`). A frame of `null`, or a later call without a frame, follows `setFieldFrame` again.
+
+`setFieldFrame` and `setRobotSize` can be called at any time: the poses, paths, drawings, and routes already on the field are sent again with the new frame or size right away, so the Field widget redraws them without a restart.
 
 ### Robot size
 
@@ -464,7 +476,7 @@ KineticAdapters.motor("Shooter", flywheel);          // Shooter/power, Shooter/p
 | `pinpoint(driver)`, `pinpoint(driver, poseName)` | A `GoBildaPinpointDriver` (SDK 10 and later, and the older goBILDA driver) | `Field/<poseName>` (default `Pinpoint`, in your `setFieldFrame` frame), `<poseName>/Velocity`, `<poseName>/HeadingDeg`, `<poseName>/Status` |
 | `otos(sensor)`, `otos(sensor, poseName)` | A `SparkFunOTOS` | `Field/<poseName>` (default `OTOS`, in your `setFieldFrame` frame), `<poseName>/Velocity`, `<poseName>/HeadingDeg`. One I2C read (about 1 ms) per call. |
 | `limelight(ll, name)`, `limelight(ll, name, megaTag2)` | A `Limelight3A` | The [vision](#vision) leaves under `<name>/` (default `Limelight`): `valid`, `tx`, `ty`, `ta`, `tags`, `tagCount`, the nearest tag's `tagId`, `rangeIn`, `bearingDeg`, `yawDeg`, `latencyMs`, `fps`, and `status` (`OK`, `STALE` after 1 s without a new result, `NO_RESULT`, `DISCONNECTED`, `STOPPED`); with tags in view, the robot pose (`getBotpose()`, or `getBotpose_MT2()` with `megaTag2 = true`) as `Field/<name>` (frame `ftc`) |
-| `aprilTags(src, name)`, `aprilTags(src, name, anglesInRadians)`, `aprilTags(src, name, anglesInRadians, visionPortal)` | An `AprilTagProcessor` or a `List` of `AprilTagDetection`; optionally the `VisionPortal` for fps and camera state | The vision leaves under `<name>/` (default `AprilTags`): `valid`, `tags`, `tagCount`, the nearest tag's `tagId`, `rangeIn`, `bearingDeg`, `yawDeg`, `tx` (= −bearing), `ty` (= elevation), `latencyMs`, `fps`, `status`; the robot pose as `Field/<name>` (frame `ftc`) when the SDK computed one (a camera pose set on the processor) |
+| `aprilTags(src, name)`, `aprilTags(src, name, anglesInRadians)`, `aprilTags(src, name, anglesInRadians, visionPortal)` | An `AprilTagProcessor` or a `List` of `AprilTagDetection`; optionally the `VisionPortal` for fps and camera state | The vision leaves under `<name>/` (default `AprilTags`): `valid`, `tags`, `tagCount`, the nearest tag's `tagId`, `rangeIn`, `bearingDeg`, `yawDeg`, `tx` (= −bearing), `ty` (= elevation), `latencyMs`, `fps`, `status`; the robot pose as `Field/<name>` (frame `ftc`) when the SDK computed one (a camera pose set on the processor). The pose comes from the best detection that has a place on the field: a tag group (cluster) before a single tag, and among groups the one with more tags found; then the closest; then the larger decision margin. Tags with no field position (such as a season's obelisk tags) never move the robot pose. `tagCount` counts each tag of a group that was found. |
 | `ftcDashboardPacket(packet)`, `ftcDashboardPacket(packet, prefix)` | An FTC Dashboard `TelemetryPacket` | Each key as a topic (under `<prefix>/` when given), as a number, boolean, or text; `addLine` lines go to the Kinetic log. The field overlay is not converted: draw it with `Kinetic.field`. It does not send the packet to FTC Dashboard. |
 | `motor(name, m)`, `motor(name, m, current)` | A `DcMotor`, `DcMotorEx`, `Servo`, or `CRServo` | The same as [`Kinetic.motor`](#mechanisms-and-motors) |
 
@@ -501,7 +513,7 @@ When the last source turns off, the server starts again in the same robot app.
 
 A role says what a value means; the topic name stays yours. The structured calls (`mechanism`, `vision`, `odometry`, `drive`, `pidf`, `motor`, `status`, `battery`) and the adapters set roles for you. For your own topics, use `Kinetic.topic(name).role(KineticRoles.SETPOINT)` (any constant below) or `@KineticTunable(role = KineticRoles.GAIN)`. `meta.group` names the mechanism, camera, drive, or odometry the value belongs to, so two cameras or two mechanisms stay apart.
 
-Every role is sent with its topic now. The app's widgets are moving from fixed default names to roles: until a widget uses roles, it starts on the default name in [Topic names the built-in widgets look for](#topic-names-the-built-in-widgets-look-for), and you can point it at your topic in its settings.
+Every role is sent with its topic, and the app's widgets look for roles first: a widget with no topic chosen takes the topic with the role it needs, then the usual name, as [How widgets find your data](#how-widgets-find-your-data) explains. A topic you choose in a widget's settings always wins. An app that does not know a role ignores it, so a newer library works with an older app.
 
 | Role (`KineticRoles`) | Value | Sent by | Meant for |
 |---|---|---|---|
@@ -531,10 +543,12 @@ Every role is sent with its topic now. The app's widgets are moving from fixed d
 | `latencyMs` (`LATENCY_MS`) | ms | `vision(n).latencyMs` | Vision card, Test Day vision check |
 | `fps` (`FPS`) | frames/s | `vision(n).fps` | Vision card |
 | `visionStatus` (`VISION_STATUS`) | text | `vision(n).status` → `n/status` | Vision card status line |
-| `visionPose` (`VISION_POSE`) | pose, inches and radians | `vision(n).robotPose` → `Field/<n>` | Field widget's compare pose |
-| `batteryVolts` (`BATTERY_VOLTS`) | V | `Kinetic.battery`, and the hub reading → `Robot/Battery` | Top bar, status bar, Test Day, battery widgets |
-| `status` (`STATUS`) | text | `Kinetic.status` → `Robot/Status` | Status bar |
+| `visionPose` (`VISION_POSE`) | pose, inches and radians | `vision(n).robotPose` → `Field/<n>` | Field widget's vision ghost (never its main pose unless it is the only pose) |
+| `batteryVolts` (`BATTERY_VOLTS`) | V | `Kinetic.battery`, and the hub reading → `Robot/Battery` | Connection bar, status bar, Test Day, battery widgets |
+| `status` (`STATUS`) | text | `Kinetic.status` → `Robot/Status` | Status bar, **Robot status** card |
 | `statusLevel` (`STATUS_LEVEL`) | `ok`, `info`, `warn`, `error` | `Kinetic.status(level, text)` → `Robot/StatusLevel` | Status bar color |
+| `loopTime` (`LOOP_TIME`) | ms, one OpMode loop | your own topic, for example `Robot/LoopMs` | The default tabs' **Loop time** gauge and the **Robot status** card |
+| `gamePiece` (`GAME_PIECE`) | boolean, true while the robot holds a game piece | your own topic (a touch, distance, color, or beam-break sensor) | The default tabs' **Game piece** card |
 | `gamepad` (`GAMEPAD`) | `double[13]` gamepad snapshot (`meta.group` `gamepad1` or `gamepad2`) | The [gamepad monitor](#the-gamepad-monitor) → `Kinetic/Gamepad1`, `Kinetic/Gamepad2` | Controllers page, Robot source |
 | `gamepadType` (`GAMEPAD_TYPE`) | text, the SDK controller type | The gamepad monitor → `Kinetic/Gamepad1/Type`, `Kinetic/Gamepad2/Type` | Controllers page (which diagram to draw) |
 | `controlMap` (`CONTROL_MAP`) | JSON, the labels of one map | [`Kinetic.controls(n)`](#controller-labels) → `Kinetic/Controls/<n>` | Controllers page labels and the controller sheet |
@@ -907,48 +921,156 @@ The Camera widget's **Robot camera** source lists the robot's cameras under **Ca
 
 **USB webcams.** A webcam on the Control Hub has no stream address: the FTC SDK hands its frames to `VisionPortal` inside the Robot Controller app, and the Kinetic library has no way to stream those frames yet. Until it does:
 
-- Send what the camera finds as topics: `KineticAdapters.aprilTags(processor, "Webcam", false, visionPortal)` sends the tags, the nearest tag's range and bearing, and the SDK's robot pose (see [A VisionPortal webcam team](#a-visionportal-webcam-team)), or send your own values with [`Kinetic.vision`](#vision). Widgets show those like any other value, and the Field widget can compare the vision pose with the robot's pose.
+- Send what the camera finds as topics: `KineticAdapters.aprilTags(processor, "Webcam", false, visionPortal)` sends the tags, the nearest tag's range and bearing, and the SDK's robot pose (see [A VisionPortal webcam team](#a-visionportal-webcam-team)), or send your own values with [`Kinetic.vision`](#vision). Widgets show those like any other value, and the Field widget draws the vision pose as a ghost beside the robot's odometry pose.
 - To see the image, use the Driver Station's camera preview during INIT, or, if your code uses FTC Dashboard, its camera view (`FtcDashboard.getInstance().startCameraStream(visionPortal, fps)`) on **Robot Web Apps**.
 
 **Changing the Limelight forwarding.** `Kinetic.limelightHost` is the Limelight's address on the hub's USB network. Set it to another address to forward a Limelight there even when the configuration does not list one, or to `null` to turn the Limelight camera and the forwarded ports off even when the configuration has one. Kinetic checks it about once a second and at every INIT, so any place in your code works, for example an `@OnCreateEventLoop` method.
 
-## Topic names the built-in widgets look for
+<a id="topic-names-the-built-in-widgets-look-for"></a>
 
-Most widgets show whatever topic you choose. A few built-in widgets and the Shooter & Vision page start out pointed at the names below (the names the [example robot](examples/team-38063.md) sends). Two ways to use them:
+## How widgets find your data
 
-- **Send these names** from your code, and the widgets work with no setup.
-- **Keep your own names**, and point each widget at them: open the widget's settings (the gear in its title bar, or **Choose topic** on a card that says a topic isn't published) and pick your topics. Most of these are plain numbers or booleans, so a Number, Boolean box, or Graph card works too.
+Every widget shows whatever topic you choose in its settings. When you have not chosen one, many widgets find their data by themselves, so they work on any robot and with any topic names. Each one tries, in this order:
 
-None of these are sent by the library itself; your code sends them with `Kinetic.put` and the other calls above. Two calls send them with their [roles](#roles) as well: `Kinetic.vision("Limelight")` (and the Limelight adapter with the name `"Limelight"`) uses the `Limelight/` leaf names below, and `Kinetic.mechanism("Shooter").names("TargetTps", "VelocityTps", "AtSpeed")` the `Shooter/` ones. Telemetry captions always start with `Telemetry/`, so they never match these names; point the widgets at them instead.
+1. **The topic you chose** in the widget's settings (the gear in its title bar, or **Choose topic** on a card). Your choice always wins and is never replaced.
+2. **A role**: a topic your code sends with the [role](#roles) the widget needs, such as `batteryVolts` or `measured`. A widget that shows one mechanism or camera looks only in that group (`meta.group`), so two cameras or two mechanisms stay apart. The structured calls (`mechanism`, `vision`, `odometry`, `drive`, `pidf`, `status`, and `battery`) and the adapters send roles for you.
+3. **The usual name**: the names older robot code and the simulator send, listed below.
+4. **A guess**, for a few widgets only: a topic whose name looks right (such as a boolean named like "has sample"), or the robot's main pose. A widget that guessed shows a small **Found automatically** icon in its title bar.
 
-| Topic | Type | Unit | Used by |
+The widget's settings show what it found under **Data source** (for example "Automatic: Robot/Battery (found by role batteryVolts)"), with **Use automatic** after you chose a topic yourself. So you can send the roles, send the usual names, or keep your own names and choose them in the settings. Telemetry captions always start with `Telemetry/`, so they never match a role or a usual name; choose them in the settings instead.
+
+| Widget | Roles it looks for | Group | Usual names |
 |---|---|---|---|
-| `Limelight/valid` | boolean | | Vision target widget (target found), Camera widget (aim marker), Field widget (pose source, when the pose has no tag count) |
-| `Limelight/tx`, `Limelight/ty` | number | degrees | Vision target widget, Camera widget's aim marker |
-| `Limelight/ta` | number | % of image | Vision target widget |
-| `Limelight/tags` | number list or text | tag IDs | Vision target widget's tag chips |
-| `Limelight/tagCount` | number | tags | Field widget's pose source (preferred over `Limelight/valid`) |
-| `Limelight/rangeIn` | number | inches | Vision target widget |
-| `Limelight/fps` | number | frames/s | Vision target widget |
-| `Limelight/status` | text | | Text card on the default layout |
-| `Shooter/VelocityTps` | number | ticks/s | Flywheel tuner (measured), Shot table (live speed), default shooter graph |
-| `Shooter/TargetTps` | number | ticks/s | Flywheel tuner (setpoint), Shot table (record row), Trajectory, default shooter graph |
-| `Shooter/AtSpeed` | boolean | | Flywheel tuner's at-speed band, default "At speed" card |
-| `Shooter/RangeIn` | number | inches | Shot table (record row), Trajectory (live distance) |
-| `Shooter/Record row` | button | | Shot table's **Record row**, when set to press the robot's button |
-| Any chooser, such as `Auto/Route` or `Auto/Alliance` | chooser | | The **Auto choices** card on the default layout and the **Choosers** panel of the Autos & Field page show every chooser the robot offers, under any name (create them with `Kinetic.chooser`) |
-| `Field/Robot` | pose | inches, radians | The robot on the Field widget (any pose topic works; the widget draws every pose topic by default) |
-| `Field/Vision` | pose | inches, radians | The Field widget's "compare" pose |
-| `Field/Auto`, `Field/AutoStep` | route, number | | The planned route and its current step (`Kinetic.route("Auto")`, `Kinetic.routeStep("Auto", i)`); any route name works |
-| `HW/<device>/power`, `/velocity` | number | | Mecanum drive widget (sent by the hardware monitor). It uses `frontLeft`, `frontRight`, `backLeft`, and `backRight` when the robot has them, and otherwise matches common drive motor names such as `leftFront`, `front_left`, or `lf` |
+| **Battery** (with no topic chosen), the default tabs' battery cards, the connection bar, and the status bar | `batteryVolts` | | `Robot/Battery` (the library sends the hub's reading by itself) |
+| **Robot status**, **Readouts** on Setup, and the status bar | `status`, `statusLevel` | | `Robot/Status`, `Robot/StatusLevel` |
+| **Gyro (heading dial)** on the default tabs | `heading` | | `Drive/HeadingDeg`, then a number named `heading` or `yaw` (found automatically), then the main pose |
+| **Robot speed** | `chassisSpeeds` | | Worked out from the main pose |
+| **Mecanum drive** | `wheelPower`, else `wheelVelocity`, with `meta.wheel` (`fl`, `fr`, `bl`, `br`) | The first drive group | `HW/<device>/power` from the hardware monitor: `frontLeft`, `frontRight`, `backLeft`, and `backRight`, or common names such as `leftFront`, `front_left`, or `lf`. A drive with only `l` and `r` wheels is a two-sided drive, which the card names but does not draw. |
+| **Mechanisms** | `measured`, `setpoint`, `atTarget` | Each mechanism group | `Shooter/VelocityTps`, `Shooter/TargetTps`, `Shooter/AtSpeed` |
+| **Flywheel tuner**, **Shot table**, **Trajectory** | `setpoint`, `measured`, `atTarget`, `targetRange`, and the group's `gain` topics | The shooter group: a mechanism group named like shoot, flywheel, launch, outtake, cannon, or catapult, or the one you pick in **Mechanism** | `Shooter/TargetTps`, `Shooter/VelocityTps`, `Shooter/AtSpeed`, `Shooter/RangeIn`; while connected, other shooter or flywheel topics by name (found automatically) |
+| **PID tuner** | `setpoint`, `measured`, `output`, `error`, and the group's `gain` topics | The group you pick in **Mechanism** | None: choose the topics, or a mechanism |
+| **Vision target (Limelight)** | `visionValid`, `tx`, `ty`, `ta`, `tagIds`, `tagCount`, `tagId`, `targetRange`, `fps`, `latencyMs`, `visionStatus` | The camera group named by its prefix (default `Limelight`), else the first camera group (found automatically) | `<prefix>valid`, `<prefix>tx`, and so on: `Limelight/valid`, `tx`, `ty`, `ta`, `tags`, `tagCount`, `tagId`, `rangeIn`, `fps`, `ageMs` (latency), `status` |
+| **Camera** aim marker | `tx`, `ty` | A camera group | `Limelight/tx`, `Limelight/ty` |
+| **Field** | Every pose topic; `visionPose` for the vision ghost; `poseSource` or `tagCount` for the pose source | | The main pose is drawn as the first robot; `Field/Vision` is the vision ghost; `Limelight/tagCount`, else `Limelight/valid`, for the pose source |
+| **Auto choices** and the Autos & Field page's **Choosers** panel | Every chooser (`Kinetic.chooser`), under any name | | |
+| **Shot table** (its table) | A `double[][]` tunable | | `SHOT_TABLE`, else a `double[][]` whose name has SHOT, SHOOT, FLYWHEEL, or LAUNCH in it, else a TABLE or LOOKUP `double[][]` in a shooter group (such as `Constants.Shooter`) |
+
+**The main pose.** The Field widget draws the main pose as the first robot, and the default tabs' heading, speed, and position cards read it. It is the pose your odometry sends: a pose topic that is not a vision pose comes first, then a pose whose group also sends a `heading` or `chassisSpeeds` topic (`Kinetic.odometry` and the localizer adapters do), then `Field/Robot`, then the shortest name, then A to Z. A vision pose is the main pose only when it is the only pose, so the Field widget keeps following your odometry even while an auto runs, and draws the vision pose as a faded ghost.
+
+Older code that sends the usual names keeps working: `Kinetic.vision("Limelight")` (and the Limelight adapter with the name `"Limelight"`) uses the `Limelight/` leaf names above with their roles, and `Kinetic.mechanism("Shooter").names("TargetTps", "VelocityTps", "AtSpeed")` the `Shooter/` ones.
 
 Other defaults that are names, not topics:
 
-- **Shot table**: the first tunable named `SHOT_TABLE` (a `double[][]` of `{distance, speed}` rows), else a `double[][]` whose name has SHOT, SHOOT, FLYWHEEL, or LAUNCH in it, else a TABLE or LOOKUP `double[][]` in a shooter group (such as `Constants.Shooter`). Choose another in the widget's settings.
-- **Shooter topics**: when the robot does not send the `Shooter/` names above, the flywheel tuner, shot table, and trajectory look for its own shooter or flywheel topics (names with shoot, flywheel, launch, or outtake) and use those until you choose others.
 - **Shooter & Vision quick-run buttons**: the OpModes named **Shooter Tuner** and **Limelight Diagnostic**, else the first OpMode whose name fits (change them with **Quick-run OpModes** on that page).
 - **Hardware name check**: the string fields of a tunables group named `Hardware` (or `HardwareNames`, `HardwareMap`, or `HardwareConfig`), for example `MyConstants.Hardware`, or a list you type on the Hardware page.
-- **Limelight prefix**: the Vision target widget reads `<prefix>valid`, `<prefix>tx`, and so on; change the prefix (default `Limelight/`) in its settings to read another camera's topics, for example `Vision/`.
+- **Shot table record button**: `Shooter/Record row`, when the Shot table's **Record row** is set to press the robot's button.
+
+## How the default tabs find your data
+
+The default **Setup**, **Autonomous**, **TeleOp**, and **Testing** tabs (see [Dashboard and widgets](dashboard.md#tabs)) are the same for every robot. Each card finds its data the way [How widgets find your data](#how-widgets-find-your-data) says: your choice, then a role, then the usual name, then, for a few, a guess. A card that finds nothing says what it needs, and **Show me how** shows the code below for it. The **Robot status** card counts what was found ("Dashboard data: 9 of 13 found"), and **What's missing?** lists the rest.
+
+Many robots send a value only while an OpMode runs, so press INIT before you add code. The cards that list what the robot offers (**Robot buttons**, **Commands**, **Setpoints**, **Auto choices**, the camera, the drive, and **Tunables**) fill from [Get input from the laptop](#get-input-from-the-laptop), [Cameras](#cameras), [Drivetrain](#drivetrain), and [Tunable constants](#tunable-constants).
+
+| Data | Cards | Role | Usual name | Last resort |
+|---|---|---|---|---|
+| [Battery](#default-tabs-battery) | Battery (Setup, Autonomous, and Testing), the battery gauge (TeleOp) | `batteryVolts` | `Robot/Battery` | |
+| [Loop time](#default-tabs-loop-time) | Loop time, Robot status | `loopTime` | `Robot/LoopMs` | |
+| [Status](#default-tabs-status) | Robot status, Readouts | `status`, `statusLevel` | `Robot/Status`, `Robot/StatusLevel` | |
+| [Heading](#default-tabs-heading) | Heading, Readouts | `heading` | `Drive/HeadingDeg` | A number named `heading` or `yaw`; the main pose |
+| [Speed](#default-tabs-speed) | Speed | `chassisSpeeds` | | The main pose |
+| [Game piece](#default-tabs-game-piece) | Game piece, Readouts | `gamePiece` | | A boolean named like "has sample" or "beam break" |
+| [Vision](#default-tabs-vision) | Target in view, Readouts, Position | `visionValid`, `tagCount` | `Limelight/valid`, `Limelight/tagCount` | |
+| [Position](#default-tabs-position) | Position, Readouts, Field | (the main pose) | `Field/Robot` | |
+| [Mechanisms](#default-tabs-mechanisms) | Mechanisms, Target vs. actual | `measured`, `setpoint`, `atTarget` | `Shooter/VelocityTps`, `Shooter/TargetTps`, `Shooter/AtSpeed` | |
+
+### Default tabs: battery
+
+The library sends the Control Hub's battery reading as `Robot/Battery` by itself, so this card usually needs no code. If your robot reads the battery another way, send it yourself:
+
+```java
+Kinetic.battery(voltageSensor.getVoltage());
+```
+
+### Default tabs: loop time
+
+The loop time is how long one pass of your OpMode's loop takes, in milliseconds. A slow loop makes the robot feel laggy. Send it from your loop with the `loopTime` role:
+
+```java
+Kinetic.topic("Robot/LoopMs").role(KineticRoles.LOOP_TIME).units("ms").put(loopMs);
+```
+
+`loopMs` is your own measurement, for example the time since the last pass from an `ElapsedTime`. Add `import com.kinetic.KineticRoles;`.
+
+### Default tabs: status
+
+One line, in words, that tells the drive team whether the robot is ready. The level (`ok`, `info`, `warn`, or `error`) colors it:
+
+```java
+Kinetic.status("ok", "Ready to run");
+```
+
+### Default tabs: heading
+
+Which way the robot faces. `Kinetic.odometry` sends the heading (`<name>/HeadingDeg`, role `heading`) with the pose:
+
+```java
+Kinetic.odometry("Drive").pose(x, y, headingRad).send();
+```
+
+Without it, the card takes `Drive/HeadingDeg`, a number named `heading`, `headingDeg`, `yaw`, or `yawDeg` (found automatically), or the heading of the [main pose](#how-widgets-find-your-data).
+
+### Default tabs: speed
+
+How fast the robot drives and turns. Send the velocity with the pose (inches per second and radians per second):
+
+```java
+Kinetic.odometry("Drive").pose(x, y, h).velocity(vx, vy, omega).send();
+```
+
+Without a velocity, the card works the speed out from the main pose.
+
+### Default tabs: game piece
+
+Whether the robot holds a game piece, from a touch, distance, color, or beam-break sensor. Send a boolean with the `gamePiece` role:
+
+```java
+Kinetic.topic("Intake/HasPiece").role(KineticRoles.GAME_PIECE).put(hasPiece);
+```
+
+Without the role, the card takes a boolean whose name says so, such as `Intake/hasSample`, `HasArtifact`, `holdingBall`, or `BeamBreak` (found automatically).
+
+### Default tabs: vision
+
+Whether the camera sees a target, and how many AprilTags it sees. The Limelight adapter and `Kinetic.vision` send both with their roles:
+
+```java
+KineticAdapters.limelight(limelight, "Front");
+// or, from your own vision code:
+Kinetic.vision("Front").valid(seen).target(tx, ty, ta).send();
+Kinetic.vision("Front").tagCount(n).send();
+```
+
+Without the roles, the cards take `Limelight/valid` and `Limelight/tagCount`. See [Vision](#vision).
+
+### Default tabs: position
+
+Where the robot thinks it is. The Field and Position cards read the [main pose](#how-widgets-find-your-data), so they never disagree:
+
+```java
+Kinetic.odometry("Drive").pose(x, y, heading).send();
+```
+
+`Kinetic.pose("Robot", x, y, heading)` (topic `Field/Robot`) works too, and so do the localizer [adapters](#adapters-for-libraries-you-already-use). Tell Kinetic your [field frame](#field-frames).
+
+### Default tabs: mechanisms
+
+Whether each mechanism reaches its target. Every `Kinetic.mechanism` group gets its own dial, with a notch at the setpoint:
+
+```java
+Kinetic.mechanism("Arm").setpoint(target).measured(arm.getCurrentPosition()).send();
+```
+
+The **Target vs. actual** graph on **Testing** draws the first mechanism's setpoint and measured value. Without mechanism groups, both use `Shooter/TargetTps`, `Shooter/VelocityTps`, and `Shooter/AtSpeed`. See [Mechanisms and motors](#mechanisms-and-motors).
 
 ## Built in, no code needed
 

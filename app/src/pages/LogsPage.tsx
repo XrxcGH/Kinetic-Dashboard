@@ -73,9 +73,9 @@ export default function LogsPage() {
         {tab === 'robot' &&
           (blocked ? (
             <div className="panel">
-              <EmptyState icon="cpu" title="Not connected: competition mode is on">
+              <EmptyState icon="cpu" title="Competition mode is on">
                 The robot log comes straight from the Control Hub, and Kinetic makes no robot connection in competition mode.
-                Turn it off in Settings or on the banner to load the log.
+                Turn it off in Settings &gt; Network or on the banner to load the log.
               </EmptyState>
             </div>
           ) : (

@@ -171,6 +171,11 @@ final class Out {
         private Slot status;
         private Slot pose;
         private String poseFrame;
+        /** "Field/" + name, built once. */
+        private final String poseName;
+        /** The team-frame pose topic and the meta instance last seen with {@code group = name} (skips the check). */
+        private Topic groupedTopic;
+        private Map<String, Object> groupedMeta;
         private final double[] scratch = new double[4];
 
         private final Map<String, Object> fieldVel;
@@ -185,6 +190,7 @@ final class Out {
 
         Odom(String name) {
             this.name = name;
+            poseName = FIELD_PREFIX + name;
             fieldVel = meta("role", KineticRoles.CHASSIS_SPEEDS, "group", name, "units", "in/s, in/s, rad/s",
                     "relative", "field");
             robotVel = meta("role", KineticRoles.CHASSIS_SPEEDS, "group", name, "units", "in/s, in/s, rad/s",
@@ -195,10 +201,13 @@ final class Out {
         }
 
         /**
-         * Publishes the pose (inches, radians) as {@code Field/<name>}. {@code frame} null = the team's
-         * {@code Kinetic.setFieldFrame} (published through {@link Kinetic#pose}, so {@code setRobotSize} applies too).
-         * A frame that differs from the team's is set as this topic's own {@code meta.frame}. {@code tags} &lt; 0 = a
-         * 3-element pose. Also publishes {@code <name>/HeadingDeg} when {@code publishHeading}.
+         * Publishes the pose (inches, radians) as {@code Field/<name>} with {@code meta.group = name} (as
+         * {@code KineticOdometry} does, so the app ranks it as the odometry pose of the group that owns
+         * {@code <name>/HeadingDeg} and {@code <name>/Velocity}). {@code frame} null = the team's
+         * {@code Kinetic.setFieldFrame} (published through {@link Kinetic#pose}, so {@code setRobotSize} applies too;
+         * the group is added to that topic's meta once and kept by later frame or size changes). A frame that differs
+         * from the team's is set as this topic's own {@code meta.frame}. {@code tags} &lt; 0 = a 3-element pose. Also
+         * publishes {@code <name>/HeadingDeg} when {@code publishHeading}.
          */
         void pose(double x, double y, double h, int tags, String frame, boolean publishHeading) {
             if (Double.isNaN(x) || Double.isNaN(y) || Double.isNaN(h)) return;
@@ -206,9 +215,10 @@ final class Out {
             if (frame == null || frame.equals(teamFrame)) {
                 if (tags < 0) Kinetic.pose(name, x, y, h);
                 else Kinetic.pose(name, x, y, h, tags);
+                groupTeamFramePose();
             } else {
                 if (pose == null || !frame.equals(poseFrame)) {
-                    pose = arraySlot(FIELD_PREFIX + name, "pose", meta("frame", frame));
+                    pose = arraySlot(poseName, "pose", meta("frame", frame, "group", name));
                     poseFrame = frame;
                 }
                 scratch[0] = x;
@@ -218,6 +228,33 @@ final class Out {
                 pose.put(scratch, tags < 0 ? 3 : 4);
             }
             if (publishHeading) heading.put(Math.toDegrees(h));
+        }
+
+        /**
+         * Adds {@code meta.group = name} to the topic {@link Kinetic#pose} wrote (other keys kept). Kinetic's field meta
+         * updates ({@code setFieldFrame}, {@code setRobotSize}, a topic frame) replace only {@code frame} and
+         * {@code robot}, so the group stays. Per loop: one map lookup and two reference compares; the meta is copied
+         * only when the topic was (re)defined without the group. Does nothing when no topic exists (competition mode).
+         */
+        private void groupTeamFramePose() {
+            try {
+                TopicStore s = store();
+                Topic t = s.get(poseName);
+                if (t == null) return;
+                Map<String, Object> m = t.meta();
+                if (t == groupedTopic && m == groupedMeta) return;
+                if (m == null || !name.equals(m.get("group"))) {
+                    Map<String, Object> next = m == null ? new LinkedHashMap<String, Object>()
+                            : new LinkedHashMap<String, Object>(m);
+                    next.put("group", name);
+                    t = s.define(poseName, t.type(), t.kind(), t.writable(), Collections.unmodifiableMap(next), null);
+                    m = t.meta();
+                }
+                groupedTopic = t;
+                groupedMeta = m;
+            } catch (Throwable e) {
+                Reflect.fail("Kinetic adapter pose group(" + name + ")", e);
+            }
         }
 
         /** Publishes {@code [vx, vy, omega]} (in/s, rad/s); {@code fieldRelative} sets {@code meta.relative}. */

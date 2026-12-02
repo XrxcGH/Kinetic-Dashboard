@@ -21,10 +21,28 @@ function odometryGroups(topics: TopicMap): Set<string> {
   return out;
 }
 
+const FIELD_PREFIX = 'Field/';
+
+/**
+ * The odometry group a pose belongs to, lowercase: its meta.group; with no meta.group, the leaf X of "Field/X".
+ * The fallback covers robots on a library before 1.4.0, whose odometry adapters (KineticAdapters pedro, roadRunner,
+ * pinpoint, otos, ...) sent Field/X with only meta.frame (or the team's field meta) while X/HeadingDeg and X/Velocity
+ * carry meta.group X.  It only counts when group X owns a heading or chassisSpeeds topic, which Kinetic Auto's
+ * Field/Target and Field/AutoPose never do (no Target or AutoPose group publishes those roles), and it never moves a
+ * pose across the vision half (rule 1 comes first).  An explicit meta.group always wins, so a pose whose group is
+ * another name is never re-grouped by its name.
+ */
+function poseGroup(name: string, group: unknown): string | undefined {
+  if (typeof group === 'string') return group ? group.toLowerCase() : undefined;
+  if (group !== undefined && group !== null) return undefined;
+  // "Field/" alone gives '', which no odometry group has (odometryGroups skips an empty group).
+  return name.startsWith(FIELD_PREFIX) ? name.slice(FIELD_PREFIX.length).toLowerCase() : undefined;
+}
+
 /**
  * Kind-pose topics, best first: (1) poses without a vision role before vision poses; within each half (2) an
- * odometry pose first (meta.group set, and some topic of that group has role heading or chassisSpeeds), (3) the name
- * "Field/Robot", (4) shorter names, (5) A-Z.
+ * odometry pose first (its group, meta.group or else the leaf of a "Field/X" name with no meta.group, has a topic
+ * with role heading or chassisSpeeds), (3) the name "Field/Robot", (4) shorter names, (5) A-Z.
  */
 export function rankPoseTopics(topics: TopicMap): string[] {
   const odo = odometryGroups(topics);
@@ -32,11 +50,11 @@ export function rankPoseTopics(topics: TopicMap): string[] {
   for (const name in topics) {
     const t = topics[name];
     if (t.kind !== 'pose') continue;
-    const g = roleMetaOf(t).group;
+    const g = poseGroup(name, roleMetaOf(t).group);
     rows.push({
       name,
       vision: isVisionPose(t) ? 1 : 0,
-      odometry: typeof g === 'string' && g && odo.has(g.toLowerCase()) ? 0 : 1,
+      odometry: g !== undefined && odo.has(g) ? 0 : 1,
       robot: name === 'Field/Robot' ? 0 : 1,
     });
   }

@@ -6,27 +6,27 @@
 |---|---|
 | The laptop is on the **robot's** Wi-Fi | Windows Wi-Fi menu. The Driver Station's network name is the same one. |
 | The address is right | `192.168.43.1` for a Control Hub, `192.168.49.1` for a phone robot controller, `localhost` for the simulator. |
-| The robot app runs Kinetic | The deployed code must include the Kinetic library (see [Put Kinetic in your robot code](robot-setup.md)). Open `http://192.168.43.1:5810/` in a browser: it says Kinetic is running. If `http://192.168.43.1:8080` (the RC console) opens but `:5810` does not, the robot is reachable and the library is not installed: install it and deploy, or see [Without the Kinetic library](getting-started.md#without-the-kinetic-library). Kinetic notices this by itself after about 20 seconds and shows **! No Kinetic library on the robot** in the top bar; click it for the setup guide. |
+| The robot app runs Kinetic | The deployed code must include the Kinetic library (see [Put Kinetic in your robot code](robot-setup.md)). Open `http://192.168.43.1:5810/` in a browser: it says Kinetic is running. If `http://192.168.43.1:8080` (the RC console) opens but `:5810` does not, the robot is reachable and the library is not installed: install it and deploy, or see [Without the Kinetic library](getting-started.md#without-the-kinetic-library). Kinetic notices this by itself after about 20 seconds and shows **! No Kinetic library on the robot** in the connection bar (the row under Kinetic's title bar); click it for the setup guide. |
 | Your team uses OnBot Java or Blocks only | The library has to be built into the Robot Controller app once from Android Studio: see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks). |
 | A VPN or a second network is not in the way | Turn off VPNs; unplug Ethernet if the laptop prefers it over Wi-Fi. |
-| Competition mode is off | With [competition mode](#kinetic-is-off-competition-mode) on, the robot never opens port 5810, so Kinetic cannot connect (and may say there is no Kinetic library). |
+| Competition mode is off | With competition mode on in the app (**Settings → Network**), Kinetic does not try to connect: a banner says so and the connection bar reads **Off: competition mode**. Click **Turn off** on the banner. With [competition mode](#kinetic-is-off-competition-mode) on the robot, the robot never opens port 5810, so Kinetic cannot connect. |
 
 Kinetic reconnects by itself every 1.5 s, so after a robot restart just wait.
 
 ## Kinetic is off: competition mode
 
-Competition mode turns the Kinetic server off on the robot, for events (see [At competitions](getting-started.md#at-competitions)). The robot log says "Kinetic competition mode is on (sources: ...)", and Kinetic shows the robot as disconnected. To use Kinetic again:
+Competition mode turns the Kinetic server off on the robot, for events (see [At competitions](getting-started.md#at-competitions)). The robot log says "Kinetic competition mode is on (sources: ...)". When the robot tells the app it is turning off, the connection bar reads **Off: competition mode**; otherwise Kinetic shows the robot as disconnected. To use Kinetic again:
 
 | Turned on by | Turn it off |
 |---|---|
 | The Driver Station OpMode **Kinetic Competition Mode**, or the flag file | Run **Kinetic Competition Mode** again (INIT shows the state and what turned it on; START switches it), or delete the file: `adb shell rm /sdcard/FIRST/kinetic.competition`. |
 | `Kinetic.competitionMode(true)` in your code | Remove the call (or call `Kinetic.competitionMode(false)`) and deploy. |
 
-When nothing asks for competition mode any more, the server starts again within about a second; reconnect from the laptop. While it is on, every Kinetic call in your code does nothing and `Kinetic.number`, `chooser`, and the other inputs return their defaults, so an OpMode that reads its settings from the laptop runs with the defaults written in your code.
+When nothing asks for competition mode any more, the server starts again within about a second; reconnect from the laptop. If competition mode is also on in the app, turn it off first: **Turn off** on the banner, or **Settings → Network → Competition mode**. While it is on, every Kinetic call in your code does nothing and `Kinetic.number`, `chooser`, and the other inputs return their defaults, so an OpMode that reads its settings from the laptop runs with the defaults written in your code.
 
 ## At an event
 
-- Turn competition mode on before the event and keep the laptop off the robot's Wi-Fi during matches: the FTC rules allow only the Driver Station on the robot's network and prohibit third-party telemetry tools (see [Match rules](controllers.md#match-rules)). Kinetic is for practice, test days, and the pit, where the event allows the robot's Wi-Fi. See [At competitions](getting-started.md#at-competitions) for the steps.
+- Turn competition mode on before the event, on the robot and in the app (**Settings → Network**), and keep the laptop off the robot's Wi-Fi during matches: the FTC rules allow only the Driver Station on the robot's network and prohibit third-party telemetry tools (see [Match rules](controllers.md#match-rules)). Kinetic is for practice, test days, and the pit, where the event allows the robot's Wi-Fi. See [At competitions](getting-started.md#at-competitions) for the steps.
 - Values saved on the robot from the **Tunables** page still apply in competition mode. Write them into your code or revert them before the event (see [Values saved on the robot](#values-saved-on-the-robot)).
 - To look at a match afterward, read the robot log (`robotControllerLog.txt`): Kinetic's log lines are written there in competition mode too.
 
@@ -71,6 +71,8 @@ When nothing asks for competition mode any more, the server starts again within 
 
 The robot is connected, but its code does not send the topic that card shows (or sends it only while a certain OpMode runs). Run that OpMode first. If the message stays, click **Choose topic** on the card and pick one of your robot's topics, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
 
+A card on the default tabs (Setup, Autonomous, TeleOp, and Testing) looks for its data by role instead, and says the value isn't sent yet. Click **Show me how** on it for the few lines of robot code that send that value, or **Choose topic** in that dialog when your robot sends it under another name. See [How the default tabs find your data](robot-api.md#how-the-default-tabs-find-your-data).
+
 ## Controllers
 
 Problems on the [Controllers](controllers.md) page:
@@ -88,6 +90,14 @@ Problems on the [Controllers](controllers.md) page:
 | **Robot does not report gamepads** | The robot's Kinetic library is older than the app: update it on **Code & Deploy** (or **Settings > About**), build, and deploy. Until then, use **This laptop**. |
 | A button is labeled "X" but the PlayStation controller's X does something else | Kinetic follows the SDK: `x` is **Square**, and **Cross** is `a`. |
 | **Save to project…** is grayed out | It needs the desktop app and a project folder (set it on the **Code & Deploy** page). |
+
+## The title bar or window buttons look wrong
+
+Kinetic draws its own title bar (the top row of the window) with the Windows window buttons at its right end. If the window buttons are missing or drawn over the menus, the window will not drag, or Snap Layouts does not open, turn on **Use the Windows title bar** in **Settings → Appearance → Window** and click **Restart now**. Kinetic then uses the standard Windows frame, and its menus sit in their own row under it. While a Windows high-contrast theme is on, Kinetic uses the Windows title bar by itself. See [Window](settings.md#window).
+
+## Kinetic does not fit beside the Driver Station
+
+**Fit beside the Driver Station** (**Settings → Appearance → Window**) only leaves space for the FTC Driver Station: it never moves the other window, so drag that window into the space yourself. Kinetic fits itself each time it starts, and **View → Fit beside the Driver Station** (or **Fit now** in Settings) fits it again after you change the screen or the side. If the space is too small or too large, change **Space to leave** (200 to 1200 px). It needs the Kinetic desktop app.
 
 ## The robot is drawn off the field, shifted, or turned
 

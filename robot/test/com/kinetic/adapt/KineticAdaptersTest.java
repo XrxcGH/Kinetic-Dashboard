@@ -139,6 +139,7 @@ public class KineticAdaptersTest {
         assertArrayEquals(new double[]{72, 36, Math.PI / 2}, arr("Field/PedroA"), EPS);
         assertEquals("pose", topic("Field/PedroA").kind());
         assertEquals("pedro", meta("Field/PedroA", "frame"));
+        assertEquals("the pose's group owns the heading, like KineticOdometry", "PedroA", meta("Field/PedroA", "group"));
         assertArrayEquals(new double[]{5, -3, 0.25}, arr("PedroA/Velocity"), EPS);
         assertEquals("chassisSpeeds", meta("PedroA/Velocity", "role"));
         assertEquals("field", meta("PedroA/Velocity", "relative"));
@@ -242,6 +243,7 @@ public class KineticAdaptersTest {
         KineticAdapters.roadRunner(new Pose2d(10, -20, 0.5), null, "RrA");
         assertArrayEquals(new double[]{10, -20, 0.5}, arr("Field/RrA"), EPS);
         assertEquals("ftc", meta("Field/RrA", "frame"));
+        assertEquals("RrA", meta("Field/RrA", "group"));
         assertEquals(Math.toDegrees(0.5), d("RrA/HeadingDeg"), EPS);
         assertNull(store().get("RrA/Velocity"));
     }
@@ -289,6 +291,7 @@ public class KineticAdaptersTest {
         assertEquals("field", meta("PpA/Velocity", "relative"));
         assertEquals(Math.toDegrees(-0.5), d("PpA/HeadingDeg"), EPS);
         assertEquals("READY", val("PpA/Status"));
+        assertEquals("the team-frame pose carries the group too", "PpA", meta("Field/PpA", "group"));
         assertEquals(0, pp.updates + pp.setPositions + pp.resets);
 
         Object before = val("PpA/HeadingDeg");
@@ -298,6 +301,32 @@ public class KineticAdaptersTest {
         KineticAdapters.pinpoint(pp, "PpA");
         assertNotSame(before, val("PpA/HeadingDeg"));
         assertEquals(Math.toDegrees(0.25), d("PpA/HeadingDeg"), EPS);
+    }
+
+    @Test
+    public void aTeamFramePoseKeepsItsGroupOtherMetaAndMetaInstanceAcrossLoops() {
+        // A team-frame adapter pose goes through Kinetic.pose, which sends no group; Out adds it once.
+        store().define("Field/PpKeep", Topic.DOUBLE_ARR, "pose", false,
+                Collections.<String, Object>singletonMap("note", "kept"), null);
+        GoBildaPinpointDriver pp = new GoBildaPinpointDriver();
+        KineticAdapters.pinpoint(pp, "PpKeep");
+        assertEquals("PpKeep", meta("Field/PpKeep", "group"));
+        assertEquals("kept", meta("Field/PpKeep", "note"));
+        assertNull("no role: the odometry pose is not a vision pose", meta("Field/PpKeep", "role"));
+        Map<String, Object> m = topic("Field/PpKeep").meta();
+        pp.headingRad = 0.75;
+        KineticAdapters.pinpoint(pp, "PpKeep");
+        assertEquals(0.75, arr("Field/PpKeep")[2], EPS);
+        assertSame("an unchanged meta is not copied again", m, topic("Field/PpKeep").meta());
+
+        // Removed (a test or a restart): the next loop sends the group again.
+        store().remove("Field/PpKeep");
+        KineticAdapters.pinpoint(pp, "PpKeep");
+        assertEquals("PpKeep", meta("Field/PpKeep", "group"));
+
+        // The OTOS goes through the same path.
+        KineticAdapters.otos(new SparkFunOTOS(), "OtGroup");
+        assertEquals("OtGroup", meta("Field/OtGroup", "group"));
     }
 
     @Test

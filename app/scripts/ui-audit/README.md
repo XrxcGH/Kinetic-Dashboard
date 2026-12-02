@@ -19,6 +19,7 @@ npx vite --port 5180 --strictPort   # Vite dev server, http://localhost:5180 (le
 npm run audit:ui -- --quick         # about 2 minutes: 1366x768 only
 npm run audit:ui                    # full run, about 8 to 10 minutes
 npm run audit:ui -- --matrix        # the full run plus 150 % at every size and the accent sweep (release check)
+npm run audit:ui -- --quick --states competition   # only the competition mode passes
 ```
 
 Options (after `--`):
@@ -37,7 +38,9 @@ Options (after `--`):
 | `--headful` | off | Show the browser (for debugging the audit itself) |
 | `--matrix` | off | Full run only: adds every page at 1024x640, 1366x768, 1920x1080, and 2560x1440 at 150 % (and 2560x1440 at 125 %), both themes, and the accent sweep. The whole TITLEBAR-SPEC section 11 matrix; run it before a release |
 | `--sweep` | off | Adds only the accent sweep (also with `--quick`): the Dashboard at 1024x640 x 125 %, both themes, side panel open, once per team-color preset of `src/lib/accentPresets.ts` (Gold is one of them) |
-| `--app-settings JSON` | none | App settings seeded into every combo, on top of the standard ones, for example `'{"competitionMode":true}'` (or set `UI_AUDIT_APP_SETTINGS`). A key set to `null` is removed, so the app uses its default |
+| `--app-settings JSON` | none | App settings seeded into every combo, on top of the standard ones, for example `'{"textInputSendButton":false}'` (or set `UI_AUDIT_APP_SETTINGS`). A key set to `null` is removed, so the app uses its default. For competition mode, use the `competition` state (`--states competition`) instead: seeding `competitionMode` into every combo keeps the connected passes from connecting |
+| `--states a,b` | every state | Only the combos in these robot states: `connected`, `disconnected`, `competition`, `teleop`, and `auto` (`running` is both OpMode passes). Combines with `--quick`, `--pages`, and the rest |
+| `--list` | off | Print the combos the other options select, one JSON line each (id, robot state, theme, size, scale, pages, and seeded app settings), and exit. Needs no app, simulator, or browser (the simulator is assumed reachable) |
 
 ## What it visits
 
@@ -63,6 +66,12 @@ Options (after `--`):
   `textInputSendButton: false`: Send must be hidden until something is typed, so the tab is checked again while
   typing in two of them ("…: typing", then Escape cancels; nothing is sent). The light combos keep the default (Send
   always shown on every input).
+- **Competition mode** (the `competition` combos): when it opens the app (and again after a recovery reload), the audit
+  waits for the competition banner (`role="region"`, "Competition mode") and the connection bar's "Off: competition
+  mode" (or "Off" when the bar is tight) with Connect disabled, and reports an error when they do not show; it never
+  clicks Connect. The banner is part of the window, so every page's screens include it. On Settings it
+  opens Network, scrolls to the **Competition mode** card, and checks it with its switch on ("Network: Competition mode
+  on"; an error when the switch is off or missing).
 - **Settings > Appearance > Window** (deep combos): in the browser build every control of the Window card must be
   disabled ("Needs the Kinetic desktop app"); "Appearance: Window card (browser)".
 - **Auto Builder**, in every combination, before its tabs and view switches (so they see the editor, not the
@@ -96,22 +105,25 @@ Options (after `--`):
 | Themes | dark, light | dark, light | |
 | UI scale | 100 %, 125 % | 100 %, 125 % (1024, 1366, 1920) | 125 % at 2560x1440; 150 % at 1024, 1366, 1920, and 2560 |
 | Team color | default, Gold `#c58a0a` | default, Gold | the accent sweep: every preset at 1024x640 x 125 % (`--sweep` alone adds just this) |
-| Robot | connected to the simulator, disconnected | the same | |
+| Robot | connected to the simulator, disconnected | the same, at 1024, 1366, and 1920 (disconnected) | |
+| Competition mode | 1366x768, both themes: Dashboard, Drive Station, Settings, Logs & Recordings, and Robot Web Apps, with `competitionMode: true` (no robot connection on purpose) | the same at 1024x640 and 1366x768 | |
 | OpMode running | "Manual TeleOp", then the first autonomous | the same, at two sizes | |
 | Title bar | `?titlebar=desktop` | the same, plus one plain-browser run (1024x640 x 100 % x dark, Dashboard with the side panel open, no reserve and no team number) and one forced `?titlebarLevel=4` run (1024x640 x 125 %, both themes, Dashboard and Settings, every menu opened: the single Menu button) | |
 | Text inputs | dark: `textInputSendButton: false`; light: the default | the same, in every deep combo | |
 
 Settings are set the way the app stores them in a browser: `kinetic.theme`, `kinetic.uiScale` (CSS zoom),
 `kinetic.appSettings.accentColor`, `kinetic.connection` (host and port of `--sim`); "disconnected" presses
-Disconnect in the connection bar.
+Disconnect in the connection bar; "competition" seeds `competitionMode: true` (below) and presses nothing, because
+the app never connects with that setting on (API-DESIGN 8.6).
 
 **App settings seed** (`cfg.appSettings`): `prelude.js` merges an object of app settings into `kinetic.appSettings`
 the same way as the team color, on every load (a key set to `null` is removed, so the app uses its default). Every
 combo gets `APP_SETTINGS` from `audit.mjs`, then its own keys, then `--app-settings`. Today that is a 6-digit team
 number, `teamIdentity: { number: "888888" }` (the longest the app takes), so the status bar's "Team 888888" label is
 checked at every size; the plain-browser run sets `teamIdentity: null` (no team, the app's default), and the deep
-dark combos add `textInputSendButton: false`. A later run seeds another setting by adding it to a combo's
-`appSettings` in `combos()` (for example `competitionMode: true`), or to every combo with `--app-settings`. The
+dark combos add `textInputSendButton: false`. The competition combos seed `competitionMode: true`
+(`COMPETITION` in `audit.mjs`; `--app-settings` cannot turn it off there). A later run seeds another setting by
+adding it to a combo's `appSettings` in `combos()`, or to every combo with `--app-settings`. The
 report's notes list the seed. The OpMode passes start the OpMode through the simulator's WebSocket and stop it
 afterwards (an OpMode that was already running is left alone).
 

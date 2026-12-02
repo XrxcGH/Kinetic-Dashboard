@@ -92,7 +92,7 @@ export function competitionStatusText(s: CompetitionState): CompetitionStatusTex
       kind: 'local',
       short: 'Off',
       full: COMPETITION_OFF_TEXT,
-      long: `${COMPETITION_LOCAL_ERROR} Turn it off in Settings or on the banner.`,
+      long: `${COMPETITION_LOCAL_ERROR} Turn it off in Settings > Network or on the banner.`,
       tone: 'muted',
     };
   if (s.status === 'connected')

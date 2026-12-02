@@ -42,7 +42,7 @@ import { readExportOptions } from '../../components/export/exportOptions';
 import { makeRouteSheetAdapter, type RouteSheetSource } from '../../components/export/routeSheetAdapter';
 import type { SheetAdapter } from '../../components/export/types';
 import {
-  displayFrameOf, FIELD_DEFAULTS, fieldPoseTopics, fieldSizeOf, ghostAgeText, ghostCaptureAgeTopic, ghostState, ghostValidTopic, keepOutAlliance,
+  displayFrameOf, FIELD_DEFAULTS, fieldPoseTopics, fieldSizeOf, ghostCaptureAgeTopic, ghostReadoutText, ghostState, ghostValidTopic, keepOutAlliance,
   keepOutsFit, inchesText, resolveFieldConfig, robotSizeOf, tilesOf, topicFrameOf, type FieldConfig, type ResolvedFieldConfig,
 } from './fieldConfig';
 import { CHIP, splitTools, type ToolSpec } from './fieldToolbar';
@@ -795,9 +795,9 @@ export function FieldView({
           placer,
           labelPrio: 80,
         });
-        const age = gs.ageMs != null ? `, ${ghostAgeText(gs.ageMs)}` : '';
         // In the info box from INFO_POSE_FIELD up, like the pose source line: on smaller fields the box would crowd the
-        // field and its tile labels (the canvas's accessible name still has the comparison).
+        // field and its tile labels.  The rows under the field and the canvas's accessible name always have the
+        // comparison and its age (ghostText).
         const boxed = fieldPx >= INFO_POSE_FIELD;
         const mainName = poses[0];
         const main = mainName ? numArray(st.values[mainName]) : undefined;
@@ -819,12 +819,12 @@ export function FieldView({
           placer.line(a0, a1, b0, b1, 0.8);
           const d = Math.hypot(cx - mx, cy - my);
           const dh = wrapDeg(deg(ch - frameHeadingToPedro(mainFrame, main[2] ?? 0)));
-          ghostLine = `${poseLabel(cmpTopic)} vs ${poseLabel(mainName)}: ${d.toFixed(1)} in, ${dh.toFixed(1)}°`;
-          if (boxed) info.push({ text: ghostLine + age, color: col });
+          ghostLine = ghostReadoutText(poseLabel(cmpTopic), { main: poseLabel(mainName), d, dh }, gs.ageMs);
+          if (boxed) info.push({ text: ghostLine, color: col });
         } else {
           // no main pose to compare with (a typed topic need not be a camera's, so no "vision pose" here)
-          ghostLine = poseLabel(cmpTopic);
-          if (age && boxed) info.push({ text: `${poseLabel(cmpTopic)}: ${ghostAgeText(gs.ageMs!)}`, color: col });
+          ghostLine = ghostReadoutText(poseLabel(cmpTopic), null, gs.ageMs);
+          if (gs.ageMs != null && boxed) info.push({ text: ghostLine, color: col });
         }
       }
     }
@@ -1087,9 +1087,14 @@ export function FieldView({
     // No pose: the state line under the field says so (and why); the accessible name gets the same words.
     if (!rows.length) full.push(st.status === 'connected' || st.source === 'replay' ? 'No robot pose yet' : 'Waiting for the robot');
     if (poseSrc.current.text) rows.push(poseSrc.current.text);
+    // the vision ghost while it shows, with its age (VISION V3): a row under the field and in the accessible name, at
+    // every field size (the info box on the field shows it only from INFO_POSE_FIELD up).  Once a vision pose has
+    // arrived the row stays while the ghost hides (no target, or 1 s old), so the field does not jump by a row each
+    // time the camera finds or loses its tags.
+    const cmp = listsRef.current.compareTopic;
+    if (ghostText.current) rows.push(`Vision ghost: ${ghostText.current}`);
+    else if (cmp && (numArray(st.values[cmp])?.length ?? 0) >= 2) rows.push(`Vision ghost: ${poseLabel(cmp)}, hidden (no fresh pose)`);
     full.push(...rows);
-    // the vision ghost while it shows (the canvas's accessible name only; the info box on the field shows it too)
-    if (ghostText.current) full.push(`Vision ghost: ${ghostText.current}`);
     for (const name of listsRef.current.routeTopics.slice(0, 2)) {
       const plan = parseRoutePlan(st.values[name]);
       if (!plan) continue;

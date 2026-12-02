@@ -1,7 +1,7 @@
 // Unit tests for src/dashboard/slotHelp.ts, the words and snippets behind the default tabs' empty states and the
 // "Show me how" dialog (DEFAULT-TABS-SPEC §5, test U5).  Every slot and every bind has help; every snippet uses only
-// the Kinetic library's real API (checked against the Java source); the copy is American English.
-// The check that each docs anchor exists as a heading waits for the docs step (PARALLEL-SCHEDULE amendment 11).
+// the Kinetic library's real API (checked against the Java source); the copy is American English; and every docs link
+// ("Open the guide") lands on a heading or an explicit <a id> that exists in docs/ (PARALLEL-SCHEDULE amendment 11).
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -126,25 +126,84 @@ test('docs links name a docs page that exists and a heading-style anchor', () =>
     assert.ok(existsSync(DOCS + h.doc.page), `${h.id}: docs/${h.doc.page}`);
     assert.match(h.doc.anchor, /^[a-z0-9]+(?:-[a-z0-9]+)*$/, `${h.id}: anchor slug`);
   }
-  // Every bind links to the robot API's "How the default tabs find your data" section (headings added by the docs step).
+  // Every bind links to a subheading of the robot API's "How the default tabs find your data" section.
   for (const id of BIND_IDS) {
     assert.equal(BIND_HELP[id].doc.page, 'robot-api.md', id);
     assert.match(BIND_HELP[id].doc.anchor, /^default-tabs-/, id);
   }
 });
 
-/** GitHub-style heading anchors of a docs page (the slug rule of src/pages/docs/markdown.ts slugify). */
-function headingSlugs(page) {
+/** The slug rule of src/pages/docs/markdown.ts slugify (GitHub-style). */
+const slugify = (text) =>
+  text
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+    .replace(/\s/g, '-');
+
+/**
+ * The anchors a docs page has, as the app's docs page gives them (src/pages/docs/markdown.ts renderMarkdown): each ATX
+ * heading outside fenced code, by the text it shows (links keep their text; backticks and emphasis marks drop), with
+ * -1, -2, ... on a repeated slug; and every explicit <a id="..."> or <a name="..."> (kept by the renderer, found by
+ * DocsPage's getElementById), such as robot-api.md's old "topic-names-the-built-in-widgets-look-for".
+ */
+function anchorsOf(markdown) {
   const out = new Set();
-  for (const m of readFileSync(DOCS + page, 'utf8').matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)) {
-    out.add(m[1].trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-'));
+  const used = new Map();
+  let fence = null;
+  for (const line of markdown.split(/\r?\n/)) {
+    const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (f) {
+      if (!fence) fence = f[1][0];
+      else if (f[1][0] === fence) fence = null;
+      continue;
+    }
+    if (fence) continue;
+    for (const a of line.matchAll(/<a\s+(?:[^>]*\s)?(?:id|name)\s*=\s*"([^"]+)"/gi)) out.add(a[1]);
+    const h = /^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
+    if (!h) continue;
+    const shown = h[1].replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/<[^>]+>/g, '').replace(/[`*]/g, '');
+    const base = slugify(shown) || 'section';
+    const n = used.get(base) ?? 0;
+    used.set(base, n + 1);
+    out.add(n ? `${base}-${n}` : base);
   }
   return out;
 }
 
-test('the card help links to docs headings that exist today', () => {
-  // The default-tabs-* anchors wait for the docs step (amendment 11); the cards link to sections that already exist.
-  for (const h of Object.values(CARD_HELP)) assert.ok(headingSlugs(h.doc.page).has(h.doc.anchor), `${h.id}: docs/${h.doc.page}#${h.doc.anchor}`);
+const docAnchors = (page) => anchorsOf(readFileSync(DOCS + page, 'utf8'));
+
+test('the anchor reader follows the docs page: duplicates, code fences, links, and explicit anchors', () => {
+  const md = [
+    '# Guide',
+    '## Vision',
+    '```powershell',
+    '# not a heading',
+    '```',
+    '### Default tabs: game piece',
+    '## Vision',
+    '## The [field](x.md#y) and `Field/Robot`',
+    '<a id="old-name"></a>',
+  ].join('\n');
+  assert.deepEqual(
+    [...anchorsOf(md)].sort(),
+    ['default-tabs-game-piece', 'guide', 'old-name', 'the-field-and-fieldrobot', 'vision', 'vision-1'],
+  );
+  // The robot API keeps the old section name as a working link (an explicit anchor) after the rename.
+  const api = docAnchors('robot-api.md');
+  for (const a of ['roles', 'how-widgets-find-your-data', 'how-the-default-tabs-find-your-data', 'topic-names-the-built-in-widgets-look-for'])
+    assert.ok(api.has(a), `robot-api.md#${a}`);
+});
+
+test('every docs link of the help (BIND_HELP and CARD_HELP) lands on an anchor that exists', () => {
+  const cache = new Map();
+  for (const h of ALL_HELP) {
+    if (!cache.has(h.doc.page)) cache.set(h.doc.page, docAnchors(h.doc.page));
+    assert.ok(cache.get(h.doc.page).has(h.doc.anchor), `${h.id}: docs/${h.doc.page}#${h.doc.anchor}`);
+  }
+  // Each bind has its own entry under "How the default tabs find your data" (tagCount shares the vision entry).
+  const bindAnchors = new Set(BIND_IDS.map((id) => BIND_HELP[id].doc.anchor));
+  assert.ok(bindAnchors.size >= BIND_IDS.length - 1, 'at most one shared default-tabs anchor');
 });
 
 // ---------------------------------------------------------------------------------------------- snippets use real API
@@ -267,4 +326,31 @@ test('every allowed name exists in the robot library source', () => {
   // The builders return their class from the root call that starts the chain.
   const kinetic = java('Kinetic.java');
   for (const [root, [cls]] of Object.entries(BUILDERS)) assert.match(kinetic, new RegExp(`public static ${cls} ${root}\\(`), `Kinetic.${root} returns ${cls}`);
+});
+
+// ---------------------------------------------------------------------------------------------- W5F copy fixes
+
+test('L4: the camera help title names what the robot sends ("Send a camera stream")', () => {
+  assert.equal(helpTitle(CARD_HELP.camera), 'Send a camera stream');
+  assert.equal(notSentTitle(CARD_HELP.camera), "A camera stream isn't sent yet");
+});
+
+test('L6: the status hint quotes its examples in curly quotes, like the rest of the app', () => {
+  assert.match(BIND_HELP.status.hint, /\u201cReady\u201d or \u201cArm not homed\u201d/);
+  for (const h of ALL_HELP) for (const k of ['hint', 'why', 'note']) assert.doesNotMatch(h[k] ?? '', /(?:^|\s)"[A-Z][^"]*"/, `${h.id}.${k}: no straight quotes around UI words`);
+});
+
+test('the loop-time help does not claim the library sends it, and points to the guide that has the snippet', () => {
+  if (KINETIC_LOOP_SHIPPED) return;
+  const h = BIND_HELP.loopTime;
+  for (const t of [h.hint, h.note ?? '']) {
+    assert.doesNotMatch(t, /times telemetry\.update\(\)|by itself, so|update the Kinetic library/i);
+  }
+  assert.match(h.note ?? '', /loopTime role/);
+  assert.match(h.note ?? '', /guide/);
+  assert.deepEqual(h.doc, { page: 'robot-api.md', anchor: 'default-tabs-loop-time' });
+  // The guide's section really has a loopTime topic snippet to copy.
+  const doc = readFileSync(DOCS + 'robot-api.md', 'utf8');
+  const section = doc.slice(doc.indexOf('### Default tabs: loop time'), doc.indexOf('### Default tabs: status'));
+  assert.match(section, /Kinetic\.topic\("Robot\/LoopMs"\)\.role\(KineticRoles\.LOOP_TIME\)/);
 });

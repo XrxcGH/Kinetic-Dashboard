@@ -9,7 +9,7 @@
 // controls are inert, but the bar stays draggable and the native buttons work.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ALT_IDLE, altTracker, type AltEvent, type AltState } from '@shared/altKey';
-import { TITLEBAR_HEIGHT, titlebarAccent, type WindowKeyAction } from '@shared/titlebar';
+import { titlebarAccent, type WindowKeyAction } from '@shared/titlebar';
 import type { WindowState } from '@shared/ipc';
 import type { MenuEntry } from '../../components/Menu';
 import { DashIcon } from '../../dashboard/icons';
@@ -32,6 +32,7 @@ import { setNavCollapsed, useNarrowWindow, useNavCollapse } from '../navCollapse
 import { buildAppMenus, type AppMenuContext, type TextCommand } from './appMenus';
 import { hasEnabledItem, mergeMenu } from './mergeMenu';
 import { titlebarLayout, type TitlebarLayout, type TitlebarLevel } from './titlebarLayout';
+import { titlebarMetrics } from './titlebarMeasure';
 import { MENU_ORDER, currentContribution, useTitleBar, type MenuId } from './titlebarStore';
 import { APP_NAME, centerSegments, robotSegment } from './titleText';
 import './titlebar.css';
@@ -77,24 +78,26 @@ function isEditable(el: Element | null): el is HTMLElement {
 
 /**
  * Writes the measured height, the caption reserve, and the overlay offset on :root (TITLEBAR-SPEC sections 5 and 7).
- * The Window Controls Overlay rectangle is used only while the overlay is visible: in a browser, in the native frame,
- * and in full screen it is 0 x 0 (`visible` is false), and the bar is 40 px with no reserve.
+ * The Window Controls Overlay rectangle is used only while caption buttons are drawn: in the app, out of full screen,
+ * with the overlay visible.  In a browser and in the native frame `visible` is false; in full screen Electron keeps it
+ * true although no caption buttons are drawn, so full screen is checked on its own.  In all three the bar is 40 px with
+ * no reserve (titlebarMetrics in titlebarMeasure.ts, unit-tested).
  */
 function measureTitlebar(fullScreen: boolean): void {
   const root = document.documentElement.style;
-  let h = TITLEBAR_HEIGHT;
-  let reserve = '0px';
   const wco = (navigator as Navigator & { windowControlsOverlay?: { visible: boolean; getTitlebarAreaRect(): DOMRect } }).windowControlsOverlay;
-  if (isElectron && wco?.visible === true) {
-    const r = wco.getTitlebarAreaRect();
-    h = r.height >= 32 ? r.height : TITLEBAR_HEIGHT;
-    reserve = `${Math.max(0, window.innerWidth - (r.x + r.width))}px`;
-  } else if (DESKTOP_PLACEHOLDER) {
-    reserve = 'calc(138px / var(--css-zoom, 1))';
-  }
-  root.setProperty('--titlebar-h', `${h}px`);
-  root.setProperty('--titlebar-reserve-right', reserve);
-  root.setProperty('--titlebar-offset', fullScreen ? '0px' : `${h}px`);
+  const overlayVisible = wco?.visible === true;
+  const m = titlebarMetrics({
+    electron: isElectron,
+    fullScreen,
+    overlayVisible,
+    overlayRect: isElectron && !fullScreen && overlayVisible && wco ? wco.getTitlebarAreaRect() : null,
+    innerWidth: window.innerWidth,
+    placeholder: DESKTOP_PLACEHOLDER,
+  });
+  root.setProperty('--titlebar-h', `${m.height}px`);
+  root.setProperty('--titlebar-reserve-right', m.reserve);
+  root.setProperty('--titlebar-offset', m.offset);
 }
 
 /** The Kinetic mark: ◢ in the team-derived --titlebar-mark, ◤ in the bar's text color.  Decorative. */

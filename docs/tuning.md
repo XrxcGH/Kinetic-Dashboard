@@ -14,10 +14,15 @@ Kinetic lists every registered constants class (see [Put Kinetic in your robot c
 | **Saved** badge | Saved on the robot: applied at every robot start. |
 | Gray, read-only | `static final` in the code (Java copies those values when it compiles, so they cannot change live). |
 | FIXED / ADD / VERIFY / TUNE badge and text | The field's comment from the code (when a project folder is chosen). |
+| A label, with the Java name under it | The field's `@KineticTunable(label = ...)`. Its `description` shows with the field. |
+| Units and range chips | `units`, and the range the robot enforces (`min` and `max`). Kinetic refuses a typed value outside the range before it sends anything. **Range ignored (see the robot log)** means the declared range is not valid, so the robot does not enforce it. |
+| **Locked while running** | `@KineticTunable(whileRunning = false)`: the robot refuses a change while an OpMode is running (for example a gear ratio or a zero). Change it between OpModes. |
 
 Every type works: numbers, true/false switches, text, enum dropdowns, lists, and tables (for example a shot table with one row per distance).
 
 Use the search box and the filters (**Changed**, **Saved on robot**, **Read-only**) to find values fast.
+
+When the robot code locks live tuning (`Kinetic.liveTuning(false)`), the page still shows the values, and a note says the robot refuses changes until its code unlocks them. See [Tunable constants](robot-api.md#tunable-constants) for `@KineticTunable`.
 
 ## When a change takes effect
 
@@ -32,14 +37,16 @@ Use the search box and the filters (**Changed**, **Saved on robot**, **Read-only
 | **Save to robot** | Saves the changed values on the robot (`/sdcard/FIRST/kinetic/tunables.json`). They are applied at every start until reverted. |
 | **Revert all** | Every field back to the code's values. |
 | **Write to code…** | Shows each change as before/after, then writes the new values into the `.java` files of your project folder. Only the values change; comments and formatting stay. Build and deploy afterward. |
+| **Snapshot…** | Lists every value on the robot that differs from your code, one line each (`<id> = <value>   (code <default>)`), with **Copy** and **Write to code…**. Use it to copy tuned values by hand, for example on a laptop without the project folder or for an OnBot Java team. |
 
 > Saved values make the robot differ from the code. The Driver Station shows a line at INIT while that is true. Before an event, write them into the code and revert the saved values.
 
 ## Tuning widgets on the dashboard
 
-- **Number slider / number input / toggle / tunable** widgets edit one tunable or one robot input right on a dashboard tab.
-- **PID tuner**: pick a setpoint topic and a measurement topic, then the gains (kP, kI, kD, kF). It graphs setpoint, measurement, and error, measures rise time, overshoot, settling time, and steady-state error, and keeps a history of the gain sets you tried (click one to restore it). Quick buttons halve, double, or nudge a gain by 10%.
-- **Flywheel tuner**: target vs. measured speed, the at-speed band, the dip when a ball is fed, and the flywheel PIDF gains.
+- **Number slider / number input / toggle / tunable** widgets edit one tunable or one robot input right on a dashboard tab. A slider takes its range from `@KineticTunable` when you set none.
+- **Tunables**: every tunable constant in one card, with search, **Changed only**, **Revert all**, and a button that opens this page. The default **Testing** tab has one.
+- **PID tuner**: pick a mechanism in **Mechanism** (its topics and live `Kinetic.pidf` gains follow), or pick a setpoint topic and a measurement topic, then the gains (kP, kI, kD, kF). It graphs setpoint, measurement, and error, measures rise time, overshoot, settling time, and steady-state error, and keeps a history of the gain sets you tried (click one to restore it). Quick buttons halve, double, or nudge a gain by 10%.
+- **Flywheel tuner**: target vs. measured speed, the at-speed band, the dip when a ball is fed, and the flywheel PIDF gains. **Mechanism** is **Automatic** (your shooter group) or any other mechanism. Its gains are the live gains your code sends with `Kinetic.pidf` until you pick others; **Back to automatic** returns to them. See [How widgets find your data](robot-api.md#how-widgets-find-your-data).
 
 ## A good tuning loop
 
