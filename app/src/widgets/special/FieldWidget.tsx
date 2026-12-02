@@ -5,21 +5,21 @@ import { AUTO_TOPICS, type FieldOverlay, type TopicInfo } from '@shared/protocol
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
-import { cssVar, SERIES_COLORS } from '../../lib/theme';
+import { cssVar, SERIES_COLORS, useTheme } from '../../lib/theme';
 import { askText } from '../../components/Modal';
 import { PopupMenu, type MenuEntry } from '../../components/Menu';
 import { useUiScale } from '../../lib/uiScale';
 import { pick, useTopicNamesOfKind } from '../../robot/discover';
 import {
-  aroundCands, chipBox, cornerAnchor, drawChipText, drawField, FIELD_TILE_BAND, fieldRect, drawInfoBox, drawOp, drawRobot, frameHeadingToPedro, fromFrame, LABEL_MIN_PX, makeView,
-  pedroHeadingToFrame, pedroVectorToFrame, Placer, poly, speedColor, tileName, toField, toFrame, toScreen, type Frame, type Rotation, type View,
+  aroundCands, chipBox, cornerAnchor, drawChipText, fieldRect, drawInfoBox, drawRobot, frameHeadingToPedro, fromFrame, LABEL_MIN_PX, pedroHeadingToFrame, pedroVectorToFrame,
+  Placer, speedColor, tileName, toField, toFrame, toScreen, type Frame, type Rotation, type View,
 } from '../../field/fieldView';
+import { drawFieldScene, LABEL_FIELD, makeFramePlacer, sceneView, SMALL_FIELD, type FieldScene, type OverlayDraw, type PathDraw, type SceneColors } from '../../field/fieldScene';
 import { fieldPreset } from '../../field/presets';
 import { requestFieldProject, useFieldProject } from '../../field/projectInfo';
-import { drawKeepOutAreas } from '../../field/keepOutDraw';
 import { opModeKind } from '../../robot/opMode';
 import { clearTrails, getStartPose, getTrail, trackPose, trailVersion } from '../../robot/poseTrail';
-import { palette, prepCanvas, resolveColor, uiFont, useCanvasLoop, useElementSize, withAlpha } from '../../lib/canvas';
+import { palette, prepCanvas, resolveColorWith, uiFont, useCanvasLoop, useElementSize, withAlpha } from '../../lib/canvas';
 import { useInterval } from '../../lib/hooks';
 import { deg, fx, num, numArray, wrapDeg } from '../../lib/num';
 import { Icon, Tool } from '../../components/panelKit';
@@ -28,7 +28,7 @@ import {
   asFieldFrame, fmt1, OdoUncertainty, parseRoutePlan, planSummary, poseSourceOf, poseTags, progressTopicName, resolveTagsTopic,
   tagsFromValue, type PoseSource,
 } from '../../field/routePlan';
-import { drawLegend, drawRoute, mixColor, routeColors, tagGlyph, type LegendKind, type RouteHit } from '../../field/routeDraw';
+import { drawLegend, mixColor, routeColors, tagGlyph, type RouteDrawInput, type RouteHit } from '../../field/routeDraw';
 import { useFieldAppDefaults } from '../../lib/appSettings';
 import { useOpModeSeen, WidgetState, type StateIconName, type WidgetStateKind } from '../basic/common';
 import { listText } from '../../lib/text';
@@ -39,6 +39,9 @@ import { CHIP, splitTools, type ToolSpec } from './fieldToolbar';
 import { FieldSettings } from './FieldSettings';
 import '../../components/panelKit.css';
 import './field.css';
+
+// Dev builds: window.__kineticFieldParity for scripts/ui-audit/field-parity.mjs (left out of production builds).
+if (import.meta.env.DEV) void import('../../field/fieldParity.dev');
 
 // The config and its defaults (fieldConfig.ts) and the settings form (FieldSettings.tsx) live beside this file; the
 // Autos page and the widget registry import them from here.
@@ -56,10 +59,7 @@ export const POSE_HINT =
 const PULSE_MS = 2000;
 /** Pose source color cross-fade. */
 const FADE_MS = 200;
-/** Field side (px) under which labels, drive-leg numbers, counts, and the legend are left out (shapes stay). */
-const SMALL_FIELD = 220;
-/** Field side (px) from which step labels are drawn. */
-const LABEL_FIELD = 260;
+// SMALL_FIELD (no labels, counts, or legend under it) and LABEL_FIELD (step labels from it) live in field/fieldScene.ts.
 /** Field side (px) from which the pose source line is also in the info box. */
 const INFO_POSE_FIELD = 300;
 /** Space (px) between the field (with its tools) and the state line and readout under it (.sp-field gap). */
@@ -229,43 +229,20 @@ export function FieldView({
     const c = cfgRef.current;
     const { poseTopics: poses, pathTopics: paths, overlayTopics: overlays, routeTopics: routes, allRouteTopics } = listsRef.current;
     const S = fieldSizeOf(c);
-    // The tile letters and numbers get a band outside the field when the canvas has room (makeView decides).
-    const v = makeView(w, h, S, c.rotation, c.mirror, 10, FIELD_TILE_BAND);
-    viewRef.current = v;
     const st = useRobot.getState();
+    // Colors from the document (an export passes exportPalette's instead): palette() is paletteFrom(the document,
+    // SERIES_COLORS), and cssVar resolves a topic's "--accent" style color.
     const P = palette();
+    const colors: SceneColors = { P, read: cssVar, RC: routeColors(P, cssVar, useTheme.getState().theme), series: SERIES_COLORS };
+    const { read, RC, series } = colors;
     const disp = displayFrame();
     const rs = robotSizeOf(c, st, poses, allRouteTopics);
     const tiles = tilesOf(c);
-    ctx.clearRect(0, 0, w, h);
-    // One label layout for the whole frame: every layer below registers what it draws (lines, dots, footprints,
-    // boxes) and asks for its labels with a priority; flush() at the end places and draws them all, highest first.
-    // One placer per widget, reset every frame: its grid, records, and candidate lists are reused (no garbage per frame).
-    const placer = (placerRef.current ??= new Placer(w, h, { deferred: true })).reset(w, h);
-    const preset = fieldPreset(c.preset);
-    drawField(ctx, v, tiles, P, disp, placer);
-    if (preset) {
-      // Text only where it is readable (about 500 px of field or more); shapes always.
-      const labels = v.scale >= 3.5;
-      for (const op of preset.ops) if (labels || op.op !== 'text') drawOp(ctx, v, op, 'pedro', rs.w, rs.l, placer, 30);
-    }
-
-    // the Auto Builder project's no-go areas (only on a field of the size the project is for), under everything the
-    // robot sends.  No OpMode running counts as AUTO (the planning view); AUTO-only areas are muted in TeleOp.
-    const project = projectRef.current;
-    if (c.showKeepOuts && project && keepOutsFit(project, S)) {
-      drawKeepOutAreas(ctx, v, project.keepOuts, {
-        P,
-        placer,
-        alliance: keepOutAlliance(st, allRouteTopics, project),
-        autoNow: opModeKind(st.opModeState, st.opModes) !== 'teleop',
-        labels: S * v.scale >= LABEL_FIELD,
-      });
-    }
 
     // overlays (JSON text is parsed once per new value, not on every redraw)
     const cache = overlayCache.current;
     for (const key of [...cache.keys()]) if (!overlays.includes(key)) cache.delete(key);
+    const overlayDraws: OverlayDraw[] = [];
     for (const name of overlays) {
       const val = st.values[name] as FieldOverlay | string | undefined;
       let entry = cache.get(name);
@@ -283,51 +260,27 @@ export function FieldView({
       }
       const ov = entry.ov;
       if (!ov || !Array.isArray(ov.ops)) continue;
-      const frame = asFieldFrame(ov.frame) ?? frameOf(st.topics[name]);
-      for (const op of ov.ops) drawOp(ctx, v, op, frame, rs.w, rs.l, placer, 40);
+      overlayDraws.push({ ops: ov.ops, frame: asFieldFrame(ov.frame) ?? frameOf(st.topics[name]) });
     }
 
-    // paths
+    // paths (the series color after the pose's when a path has no color of its own)
+    const pathDraws: PathDraw[] = [];
     paths.forEach((name, i) => {
       const pts = numArray(st.values[name]);
       if (!pts || pts.length < 4) return;
       const info = st.topics[name];
-      const frame = frameOf(info);
-      const conv: number[] = [];
-      const scr: number[] = [];
-      for (let k = 0; k + 1 < pts.length; k += 2) {
-        const p = fromFrame(frame, S, pts[k], pts[k + 1]);
-        conv.push(...p);
-        scr.push(...toScreen(v, p[0], p[1]));
-      }
-      placer.path(scr, false, 0.8);
-      ctx.save();
-      ctx.strokeStyle = resolveColor(info?.meta?.color, SERIES_COLORS[(i + 1) % SERIES_COLORS.length]);
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([8, 5]);
-      poly(ctx, v, conv, false);
-      ctx.stroke();
-      ctx.restore();
+      pathDraws.push({ pts, frame: frameOf(info), color: info?.meta?.color, index: i });
     });
 
     let animating = false;
     const tNow = performance.now();
     const dt = Math.min(0.2, (tNow - lastFrame.current) / 1000);
     lastFrame.current = tNow;
-    /** prio: on small fields only the one line with the lowest prio is kept (0 = measure, 1 = hovered step, 2 =
-     *  pointer position); lines without one (pose source, compare, reference) stay out there, they would cover the field. */
-    const info: { text: string; color?: string; prio?: number }[] = [];
-    const RC = routeColors(P);
-    const fieldPx = S * v.scale;
-    const small = fieldPx < SMALL_FIELD;
     const reduceMotion = prefersReducedMotion();
-    const chipFont = uiFont(LABEL_MIN_PX, 600);
 
-    // planned routes (kind 'route'; parsed once per value by parseRoutePlan): above overlays and paths, below
-    // markers, trails, and robots
-    const legendKinds = new Set<LegendKind>();
+    // planned routes (kind 'route'; parsed once per value by parseRoutePlan), with the current step's capped pulse
     let legendInk = P.accent;
-    const hitLists: RouteHit[][] = [];
+    const routeDraws: RouteDrawInput[] = [];
     const seen = progressSeen.current;
     for (const key of [...seen.keys()]) if (!routes.includes(key)) seen.delete(key);
     routes.forEach((name, ri) => {
@@ -335,8 +288,8 @@ export function FieldView({
       if (!plan || !plan.steps.length) return;
       const topic = st.topics[name];
       const frame: Frame = plan.frame ?? frameOf(topic);
-      const allianceInk = plan.alliance === 'red' ? RC.red : plan.alliance === 'blue' ? RC.blue : resolveColor(topic?.meta?.color, P.accent);
-      const ink = resolveColor(plan.color, allianceInk);
+      const allianceInk = plan.alliance === 'red' ? RC.red : plan.alliance === 'blue' ? RC.blue : resolveColorWith(read, topic?.meta?.color, P.accent);
+      const ink = resolveColorWith(read, plan.color, allianceInk);
       if (ri === 0) legendInk = ink;
       const cur = num(st.values[progressTopicName(name)]);
       const curStep = cur != null && cur >= 0 ? Math.floor(cur) : -1;
@@ -352,15 +305,48 @@ export function FieldView({
         pulse = (since % 1000) / 1000;
         animating = true;
       }
-      const r = drawRoute(
-        ctx,
-        { topic: name, plan, frame, ink, robotW: rs.w, robotL: rs.l, current: cur, pulse },
-        { view: v, colors: RC, placer, labels: c.routeLabels && fieldPx >= LABEL_FIELD, small },
-      );
-      // the list fills up at flush (badge spots), so keep the list itself
-      hitLists.push(r.hits);
-      r.kinds.forEach((k) => legendKinds.add(k));
+      routeDraws.push({ topic: name, plan, frame, ink, robotW: rs.w, robotL: rs.l, current: cur, pulse });
     });
+
+    // the Auto Builder project's no-go areas (only on a field of the size the project is for), under everything the
+    // robot sends.  No OpMode running counts as AUTO (the planning view); AUTO-only areas are muted in TeleOp.
+    const project = projectRef.current;
+    const scene: FieldScene = {
+      S,
+      tiles,
+      frame: disp,
+      rot: c.rotation,
+      mirror: c.mirror,
+      preset: fieldPreset(c.preset) ?? null,
+      robotW: rs.w,
+      robotL: rs.l,
+      keepOuts:
+        c.showKeepOuts && project && keepOutsFit(project, S)
+          ? { areas: project.keepOuts, alliance: keepOutAlliance(st, allRouteTopics, project), autoNow: opModeKind(st.opModeState, st.opModes) !== 'teleop' }
+          : null,
+      overlays: overlayDraws,
+      paths: pathDraws,
+      routes: routeDraws,
+      legendInk,
+    };
+    // The tile letters and numbers get a band outside the field when the canvas has room (makeView decides).
+    const v = sceneView(w, h, scene);
+    viewRef.current = v;
+    ctx.clearRect(0, 0, w, h);
+    const fieldPx = S * v.scale;
+    const small = fieldPx < SMALL_FIELD;
+    // One label layout for the whole frame: every layer below registers what it draws (lines, dots, footprints,
+    // boxes) and asks for its labels with a priority; flush() at the end places and draws them all, highest first.
+    // One placer per widget, reset every frame: its grid, records, and candidate lists are reused (no garbage per frame).
+    const placer = (placerRef.current = makeFramePlacer(w, h, placerRef.current));
+    // field, preset, no-go areas, overlays, paths, and routes (field/fieldScene.ts, shared with the PNG export)
+    const out = drawFieldScene(ctx, v, colors, placer, scene, { labels: c.routeLabels && fieldPx >= LABEL_FIELD, small });
+    const hitLists = out.hits;
+    const legendKinds = out.legendKinds;
+    /** prio: on small fields only the one line with the lowest prio is kept (0 = measure, 1 = hovered step, 2 =
+     *  pointer position); lines without one (pose source, compare, reference) stay out there, they would cover the field. */
+    const info: { text: string; color?: string; prio?: number }[] = [];
+    const chipFont = uiFont(LABEL_MIN_PX, 600);
 
     // hovered step: a ring on the canvas and its tooltip first in the info box.  Badge spots are only known after the
     // labels are placed (at the end of the frame), so the pointer is matched against the last frame's targets; they
@@ -460,7 +446,7 @@ export function FieldView({
     poses.forEach((name, i) => {
       const topic = st.topics[name];
       const frame = frameOf(topic);
-      const color = resolveColor(topic?.meta?.color, SERIES_COLORS[i % SERIES_COLORS.length]);
+      const color = resolveColorWith(read, topic?.meta?.color, series[i % series.length]);
       if (trailMs > 0) {
         const trail = getTrail(name);
         const ref = now > 0 ? now : trail.length ? trail[trail.length - 1].t : 0;
@@ -496,6 +482,7 @@ export function FieldView({
           const [gx, gy] = fromFrame(frame, S, sp.x, sp.y);
           drawRobot(ctx, v, gx, gy, frameHeadingToPedro(frame, sp.h), {
             color: P.muted,
+            P,
             w: rs.w,
             l: rs.l,
             ghost: true,
@@ -525,7 +512,7 @@ export function FieldView({
       }
       shown.current.set(name, sh);
       if (i !== 0) {
-        drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, w: rs.w, l: rs.l, label: c.showLabels ? poseLabel(name) : undefined, placer, labelPrio: 90 });
+        drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, label: c.showLabels ? poseLabel(name) : undefined, placer, labelPrio: 90 });
         return;
       }
       mainShown = sh;
@@ -603,6 +590,7 @@ export function FieldView({
       }
       drawRobot(ctx, v, sh.x, sh.y, sh.h, {
         color: drawColor,
+        P,
         w: rs.w,
         l: rs.l,
         dash: src === 'odometry' ? [6, 4] : undefined,
@@ -631,6 +619,7 @@ export function FieldView({
         const col = P.alt;
         drawRobot(ctx, v, cx, cy, ch, {
           color: col,
+          P,
           w: rs.w,
           l: rs.l,
           ghost: true,

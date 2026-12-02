@@ -2,14 +2,14 @@
 // text live in routePlan.ts (shared with the Autos page); this file only draws.  Every step kind has its own SHAPE
 // (diamond, star, clock square, flag, checkered flag, pin) besides its color, and text says the rest (numbers, counts,
 // labels, the hover tooltip), so color is never the only cue.
-import { cssVar } from '../lib/theme';
+import type { ThemeName } from '../lib/theme';
 import {
   aroundCands, aroundInto, chipBox, cornerAnchor, drawChipText, fitText, frameHeadingToPedro, fromFrame, LABEL_MIN_PX, Placer, putCand, readableInk, ringCands, toScreen, type BoxRect, type Circle,
   type Frame, type View,
 } from './fieldView';
 import { auditText } from '../lib/canvasAudit';
 import { fmt1, fmtCount, ROUTE_KIND_LABEL, stepState, stepTimeText, type RoutePlanView, type RouteStepView, type StepState } from './routePlan';
-import { uiFont, withAlpha, type Palette } from '../lib/canvas';
+import { uiFont, withAlpha, type Palette, type TokenReader } from '../lib/canvas';
 
 // ------------------------------------------------------------------------------------------------ colors
 
@@ -36,18 +36,22 @@ const FALLBACK: Record<'dark' | 'light', Omit<RouteColors, 'text' | 'panel' | 'h
   light: { red: '#b3261e', blue: '#2a58b8', intake: '#1d6b3f', score: '#7f5700', wait: '#5c566b', error: '#a14800', fix: '#0b6e4b', odo: '#9a4a00' },
 };
 
-let colorKey = '';
-let colorCache: RouteColors | null = null;
+/** The last colors per token reader (cssVar on screen; an export's reader is new per export, so it never sticks). */
+const colorCache = new WeakMap<TokenReader, { key: string; colors: RouteColors }>();
 
-/** The route and pose-source colors of the current theme (read once per theme or team color change, not per frame). */
-export function routeColors(P: Palette): RouteColors {
-  const root = document.documentElement;
-  const theme = root.dataset.theme === 'light' ? 'light' : 'dark';
-  const key = `${theme}|${root.getAttribute('style') ?? ''}|${P.text}|${P.panel}|${P.bg}`;
-  if (colorCache && key === colorKey) return colorCache;
+/**
+ * The route and pose-source colors: the --route-* and --pose-* tokens read through `read` (cssVar on screen,
+ * exportPalette(theme, accent).read in an export), the brand.css values of `theme` where one is missing, and the text,
+ * badge, and halo colors from `P`.  Cached per reader, theme, and palette, so the draw loop does not read the tokens
+ * every frame.
+ */
+export function routeColors(P: Palette, read: TokenReader, theme: ThemeName): RouteColors {
+  const key = `${theme}|${P.text}|${P.panel}|${P.bg}|${P.muted}`;
+  const hit = colorCache.get(read);
+  if (hit && hit.key === key) return hit.colors;
   const f = FALLBACK[theme];
-  const v = (name: string, fb: string) => cssVar(name) || fb;
-  colorCache = {
+  const v = (name: string, fb: string) => read(name).trim() || fb;
+  const colors: RouteColors = {
     red: v('--route-red', f.red),
     blue: v('--route-blue', f.blue),
     intake: v('--route-intake', f.intake),
@@ -61,8 +65,8 @@ export function routeColors(P: Palette): RouteColors {
     halo: P.bg,
     muted: P.muted,
   };
-  colorKey = key;
-  return colorCache;
+  colorCache.set(read, { key, colors });
+  return colors;
 }
 
 /** Mixes two #rrggbb colors (k = 0 -> a, 1 -> b); any other color format switches at the halfway point. */

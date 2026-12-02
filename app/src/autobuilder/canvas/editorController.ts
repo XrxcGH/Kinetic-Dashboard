@@ -45,6 +45,7 @@ import { fieldPreset } from '../../field/presets';
 import { drawLegend, drawRoute, routeColors, type LegendKind } from '../../field/routeDraw';
 import { asFieldFrame, parseRoutePlan, type RoutePlanView } from '../../field/routePlan';
 import { monoFont, palette, prepCanvas, uiFont, withAlpha } from '../../lib/canvas';
+import { cssVar, useTheme } from '../../lib/theme';
 import { numArray } from '../../lib/num';
 import { autoTimeline, pathIssues, pathTrajectory } from '../derived';
 import { angleBetween, dragShapeHandle, keepOutHandles, snapAngleDeg, snapAroundAnchor, snapPoint, translateShape, GUIDE_SNAP_PX, type KeepOutHandle, type SnapGuide } from '../math/editor';
@@ -513,7 +514,7 @@ export class FieldEditorController {
       ctx.globalAlpha = 0.85;
       const rw = project.robot.widthIn + 2 * project.robot.bumperIn;
       const rl = project.robot.lengthIn + 2 * project.robot.bumperIn;
-      for (const op of preset.ops) if (fieldPx >= 380 || op.op !== 'text') drawOp(ctx, v, op, 'pedro', rw, rl, placer, 30);
+      for (const op of preset.ops) if (fieldPx >= 380 || op.op !== 'text') drawOp(ctx, v, op, 'pedro', rw, rl, { P, read: cssVar }, placer, 30);
       ctx.restore();
     }
 
@@ -1176,7 +1177,7 @@ export class FieldEditorController {
     const { s, project } = m;
     const tl = am.tl;
     const P = C.P;
-    const RC = routeColors(P);
+    const RC = routeColors(P, cssVar, useTheme.getState().theme);
     const ink = m.alliance === 'red' ? RC.red : RC.blue;
     const fieldPx = m.S * m.view.scale;
     const sel = s.selection;
@@ -1423,7 +1424,7 @@ export class FieldEditorController {
       if (!v || v.length < 3) return;
       const frame = asFieldFrame(r.topics[topic]?.meta?.frame) ?? 'pedro';
       const [x, y] = fromFrame(frame, m.S, v[0], v[1]);
-      drawRobot(ctx, m.view, x, y, frameHeadingToPedro(frame, v[2]), { color: ghost ? C.ink : C.live, w: rw, l: rl, ghost, label, labelBelow: ghost });
+      drawRobot(ctx, m.view, x, y, frameHeadingToPedro(frame, v[2]), { color: ghost ? C.ink : C.live, P: C.P, w: rw, l: rl, ghost, label, labelBelow: ghost });
     };
     draw(AUTO_TOPICS.target, 'Target', true);
     draw(AUTO_TOPICS.pose, 'Robot (live)', false);
@@ -1464,7 +1465,7 @@ export class FieldEditorController {
       const [lx, ly] = outside ? [this.w - 8, this.h - 8] : cornerAnchor(m.view, this.w, this.h, 'br', 8);
       hud(drawSpeedLegend(ctx, lx, ly, m.pm.vPhys, C, 'br', compact));
     } else if (m.am && this.h > 260 && this.w > 360 && this.autoKinds.size) {
-      const RC = routeColors(P);
+      const RC = routeColors(P, cssVar, useTheme.getState().theme);
       // with the placer: the least crowded corner (the route, the field chips), and the legend registers itself there
       avoid.push(drawLegend(ctx, this.autoKinds, m.alliance === 'red' ? RC.red : RC.blue, RC, P, this.w, this.h, avoid, freeX >= 102 ? { placer } : { placer, view: m.view }));
     }
