@@ -397,6 +397,12 @@ test('any team: robot features of the Pedro + launcher robot, before and after t
   // The snippet's measured topic is the shooter speed, found by role under the team's own name.
   const after = topicFeatures(PEDRO_LAUNCHER_MECHANISM.topics, 0);
   assert.ok(after.has('shooterSpeed'));
+  // Kinetic.mechanism("Launcher") is a mechanism group named like a shooter: the flywheel, so the Tuning tab gets the
+  // Flywheel tuner card (found by role, with no Shooter/VelocityTps).  The motor adapter alone (velocity, not
+  // measured) makes no mechanism group, so the robot before the snippet has no flywheel.
+  assert.ok(after.has('flywheel'));
+  assert.equal(shooterGroup(PEDRO_LAUNCHER_MECHANISM.topics), 'Launcher');
+  assert.ok(!topicFeatures(PEDRO_LAUNCHER.topics, 0).has('flywheel'));
   for (const f of ['camera', 'limelight', 'llValid', 'llStatus', 'llAngles', 'atSpeed', 'range', 'choosers']) assert.ok(!after.has(f), f);
 });
 
@@ -605,7 +611,7 @@ function loadAnyTeamBundle() {
           `export { ControlTuner, MechanismRow } from ${src('src/widgets/special/TunerWidgets.tsx')};`,
           `export { effectiveConfig } from ${src('src/dashboard/roleBind.ts')};`,
           `export { coverageOf, summarizeCoverage } from ${src('src/dashboard/slotCoverage.ts')};`,
-          `export { detectRobotFeatures } from ${src('src/dashboard/defaultLayout.ts')};`,
+          `export { detectRobotFeatures, makeDefaultLayout } from ${src('src/dashboard/defaultLayout.ts')};`,
           `export { COMPARE_AUTO, displayFrameOf, effectiveCompareTopic, fieldPoseTopics, topicFrameOf } from ${src('src/widgets/special/fieldConfig.ts')};`,
           `export { useLayout } from ${src('src/dashboard/layoutStore.ts')};`,
           `export { useRobot } from ${src('src/robot/store.ts')};`,
@@ -686,8 +692,38 @@ test('any team: detectRobotFeatures (topics, cameras, and tunables) on the Pedro
   const st = (r) => ({ topics: r.topics, hello: { cameras: r.cameras }, tunableById: r.tunableById });
   // LAUNCHER_TARGET_VELOCITY is a constant, not a gain or a shot table.
   assert.deepEqual([...M.detectRobotFeatures(st(PEDRO_LAUNCHER))], []);
-  assert.deepEqual([...M.detectRobotFeatures(st(PEDRO_LAUNCHER_MECHANISM))], ['shooterSpeed']);
+  // The mechanism snippet's Launcher group is a flywheel by role (the orchestrator's W5F decision: any team's
+  // launcher gets the Flywheel tuner card).
+  assert.deepEqual([...M.detectRobotFeatures(st(PEDRO_LAUNCHER_MECHANISM))].sort(), ['flywheel', 'shooterSpeed']);
   assert.deepEqual([...M.detectRobotFeatures(st(ROLES_ONLY))].sort(), ['camera', 'limelight', 'llValid', 'shooterSpeed']);
+});
+
+test('any team: the Tuning tab gets the Flywheel tuner for a launcher found by role, and keeps the PID tuner for an arm', async () => {
+  const M = await loadAnyTeamBundle();
+  const st = (r) => ({ topics: r.topics, hello: { cameras: r.cameras }, tunableById: r.tunableById });
+  // The first-start estimate reads the window size (no Grid on screen in node): a 1600 x 1000 window.
+  const saved = { w: globalThis.innerWidth, h: globalThis.innerHeight };
+  Object.assign(globalThis, { innerWidth: 1600, innerHeight: 1000 });
+  try {
+    const tuningTypes = (r) => {
+      const layout = M.makeDefaultLayout(M.detectRobotFeatures(st(r)), { name: 'any-team-test' });
+      const tuning = layout.tabs.find((t) => t.name === 'Tuning');
+      assert.ok(tuning, 'a Tuning tab');
+      return tuning.widgets.map((w) => w.type);
+    };
+    // Kinetic.mechanism("Launcher") (the 18233-shaped robot after the snippet): the Flywheel tuner, not the PID tuner.
+    const launcher = tuningTypes(PEDRO_LAUNCHER_MECHANISM);
+    assert.ok(launcher.includes('flywheelTuner'), launcher.join());
+    assert.ok(!launcher.includes('pidTuner'), launcher.join());
+    // Before the snippet (motor adapter only) and the roles-only robot's Arm group: the generic PID tuner.
+    for (const r of [PEDRO_LAUNCHER, ROLES_ONLY]) {
+      const types = tuningTypes(r);
+      assert.ok(types.includes('pidTuner'), types.join());
+      assert.ok(!types.includes('flywheelTuner'), types.join());
+    }
+  } finally {
+    Object.assign(globalThis, { innerWidth: saved.w, innerHeight: saved.h });
+  }
 });
 
 test('any team: the Readouts card shows the Pedro heading and position by role, and lists what is not sent', async () => {

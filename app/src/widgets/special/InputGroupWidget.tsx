@@ -12,6 +12,7 @@ import { useRobot } from '../../robot/store';
 import { useCompetitionOff, useRobotLive } from '../../robot/selectors';
 import { useElementSize } from '../../lib/canvas';
 import { formatNumber } from '../../lib/format';
+import { listText } from '../../lib/text';
 import { Switch } from '../../components/Switch';
 import { notify } from '../../components/toast';
 import { TopicListInput } from '../../components/pickers';
@@ -187,6 +188,21 @@ export function emptyCopy(config: Partial<InputGroupConfig>, opModeSeen: boolean
         : `Sliders show here for Kinetic.number("Arm/Target", 0, 0, 90, 1).${later}`,
     };
   return { title: 'No robot inputs yet', hint: `Buttons, toggles, and numbers show here when the robot code makes them with Kinetic.button, Kinetic.toggle, or Kinetic.number.${later}` };
+}
+
+/**
+ * The offline hint, built from what the card holds (Oxford comma): "Connect to the robot to use its buttons." for
+ * Commands, "... its sliders." for Setpoints, "... its buttons and toggles." for Setup's Robot buttons, and all three
+ * for a card that shows every kind.  Numbers are named sliders, as the card draws a number with a range.
+ */
+export function offlineHint(config: Partial<InputGroupConfig>): string {
+  const kinds = new Set(Array.isArray(config.kinds) && config.kinds.length ? config.kinds : INPUT_KINDS);
+  const words: string[] = [];
+  if (kinds.has('button')) words.push('buttons');
+  if (kinds.has('toggle')) words.push('toggles');
+  if (kinds.has('number') || config.tunableRoles?.length) words.push('sliders');
+  // kinds this version does not know (a damaged save) name nothing: say all three rather than "its ."
+  return `Connect to the robot to use its ${listText(words.length ? words : ['buttons', 'toggles', 'sliders'])}.`;
 }
 
 // ------------------------------------------------------------------------------------------------ rows
@@ -419,7 +435,7 @@ function InputGroupWidget({ config }: WidgetProps<InputGroupConfig>) {
         action={null}
       />
     );
-  if (!live) return <WidgetState kind="offline" hint="Connect to the robot to use its buttons, toggles, and sliders." />;
+  if (!live) return <WidgetState kind="offline" hint={offlineHint(config)} />;
   const found = rows.filter((r) => r.kind !== 'missing');
   if (!found.length && !listed) return <WidgetState kind="waiting" title="Looking for robot inputs" hint="Connected. Waiting for the robot's list of topics." />;
   if (!rows.length) {

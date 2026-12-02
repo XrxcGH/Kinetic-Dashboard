@@ -147,3 +147,38 @@ test('knownFeatures drops names this version does not know', () => {
   assert.ok(isRobotFeature('shotTable'));
   assert.ok(!isRobotFeature('ShotTable'));
 });
+
+// ---------------------------------------------------------------------------------------------- flywheel by role
+
+test('a mechanism group named like a shooter is a flywheel, under any name', () => {
+  for (const g of ['Launcher', 'Flywheel', 'Shooter', 'outtake', 'Cannon', 'Catapult', 'TopShooter']) {
+    const f = topicFeatures(topics([[`${g}/Speed`, 'double', { role: 'measured', group: g }]]));
+    assert.ok(f.has('flywheel'), g);
+    assert.ok(f.has('shooterSpeed'), g);
+  }
+  // A setpoint alone also makes the group a mechanism group (the tuner then asks for the measurement).
+  assert.ok(topicFeatures(topics([['Launcher/Goal', 'double', { role: 'setpoint', group: 'Launcher' }]])).has('flywheel'));
+});
+
+test('an arm, a lift, or a group not named like a shooter is never a flywheel (SHOOTER_GROUP_HINT)', () => {
+  for (const g of ['Arm', 'Lift', 'Slides', 'Wrist', 'Intake', 'Thing']) {
+    const f = topicFeatures(
+      topics([
+        [`${g}/Pos`, 'double', { role: 'measured', group: g }],
+        [`${g}/Goal`, 'double', { role: 'setpoint', group: g }],
+      ]),
+    );
+    assert.ok(!f.has('flywheel'), g);
+  }
+  // Shooter-like names without a group, or with a role that is not a mechanism's, do not count.
+  assert.ok(!topicFeatures(topics([['Launcher/velocity', 'double', { role: 'velocity', group: 'Launcher' }]])).has('flywheel'));
+  assert.ok(!topicFeatures(topics([['Launcher/Speed', 'double', { role: 'measured' }]])).has('flywheel'));
+  // An arm beside a launcher: the launcher makes the flywheel.
+  const both = topicFeatures(
+    topics([
+      ['Arm/Pos', 'double', { role: 'measured', group: 'Arm' }],
+      ['Launcher/Measured', 'double', { role: 'measured', group: 'Launcher' }],
+    ]),
+  );
+  assert.ok(both.has('flywheel'));
+});
