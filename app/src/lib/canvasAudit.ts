@@ -38,6 +38,7 @@ export const canvasAuditOn = (): boolean => !!G.__kineticAudit;
 function entry(ctx: CanvasRenderingContext2D): AuditCanvas | null {
   const c = ctx.canvas as HTMLCanvasElement;
   if (!c || !c.dataset) return null; // OffscreenCanvas
+  if (c.dataset.kineticExport) return null; // a detached PNG export canvas (lib/pngExport.ts): never on screen
   let id = c.dataset.auditId;
   if (!id) id = c.dataset.auditId = `c${(G.__kineticCanvasSeq = (G.__kineticCanvasSeq ?? 0) + 1)}`;
   const reg = (G.__kineticCanvasText ??= {});

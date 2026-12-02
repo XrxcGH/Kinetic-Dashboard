@@ -43,6 +43,7 @@ function __kineticAuditPrelude(cfg) {
   const entry = (ctx) => {
     const c = ctx && ctx.canvas;
     if (!c || !c.dataset) return null;
+    if (c.dataset.kineticExport) return null; // detached PNG export canvas: never on screen
     let id = c.dataset.auditId;
     if (!id) id = c.dataset.auditId = `c${(G.__kineticCanvasSeq = (G.__kineticCanvasSeq ?? 0) + 1)}`;
     const r = reg();

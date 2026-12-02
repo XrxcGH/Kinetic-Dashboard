@@ -11,6 +11,7 @@ import { VirtualGamepad } from './VirtualGamepad';
 import { rovingKeyDown, rovingTabIndex } from '../../../lib/a11y';
 import { isTextTarget } from '../../../lib/dom';
 import { readLS, writeLS } from '../../../lib/storage';
+import { navigate } from '../../../lib/nav';
 import {
   BUTTONS, KEYBOARD_HELP, MAPPED_KEYS, gamepadApiAvailable, keyboardState, listPads, neutralGamepad, readPad,
   sameGamepad, samePadList, type GamepadButton, type GamepadSource, type PadInfo,
@@ -357,6 +358,9 @@ export function GamepadPanel() {
               {sourceLabel} → gamepad{slot}
             </span>
             <span className="hint">{enabled ? 'Sending to the robot' : 'Preview only: not sent to the robot'}</span>
+            <button type="button" className="btn ghost small" onClick={() => navigate('controllers')} title="Open the Controllers page: button checklist, stick drift, and action labels">
+              Test on Controllers
+            </button>
           </div>
         </div>
 

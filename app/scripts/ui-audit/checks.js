@@ -1105,7 +1105,8 @@
           const ch = c.height * kc;
           if ((cssBox.l < -0.5 || cssBox.t < -0.5 || cssBox.r > cw + 0.5 || cssBox.b > ch + 0.5) && once('out' + A.it.text))
             add('canvas-label-outside', c, inter(A.v, cr), A.it.text, `Canvas label "${A.it.text}" runs outside its canvas (${cname}) and is cut.`, { src: A.it.src });
-          if (A.it.px && A.it.px * k < 10 - 0.01 && once('small' + A.it.text))
+          // the PNG export dialog's preview is drawn at 0.5x on purpose: its text size is the PNG's, not the screen's
+          if (A.it.px && A.it.px * k < 10 - 0.01 && !c.matches('[data-export-preview]') && once('small' + A.it.text))
             add('canvas-label-small', c, A.v, A.it.text, `Canvas label "${A.it.text}" is ${Math.round(A.it.px * k * 10) / 10} px on screen (under 10 px) in ${cname}.`, { src: A.it.src });
           if (A.hiddenBy) {
             if (once('hid' + A.it.text))

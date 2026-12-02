@@ -1351,6 +1351,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* no press "squash" and no color fades for the virtual gamepad (CONTROLLERS-SPEC section 4.2) */
+  .vg-shape {
+    transition: none;
+  }
+  .vg-g.on .vg-shape {
+    transform: none;
+  }
   .ds-pill-live,
   .btn.ds-btn.ds-ready,
   .btn.ds-btn.ds-pending,
