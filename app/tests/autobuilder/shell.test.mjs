@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { autoFileHash } from '../../shared/protocol.ts';
 import {
-  autoPathNames, autosUsingPath, collapseDiff, compareWithRobot, copyName, filesForSend, formatSeconds, freshProject, groupByFolder,
+  autoPathNames, autosUsingPath, collapseDiff, compareWithRobot, copyName, filesForSend, formatClockSeconds, freshProject, groupByFolder,
   lineDiff, matchesQuery, parseImported, parseLoaded,
 } from '../../src/autobuilder/ioCore.ts';
 import { EXAMPLE_AUTO_NAMES, EXAMPLE_PATH_NAMES, examplePathsAndAutos } from '../../src/autobuilder/examples.ts';
@@ -145,13 +145,13 @@ test('browser: search and folder grouping', () => {
   assert.deepEqual(groupByFolder(items, 'right').map((x) => x.folder), ['Right']);
 });
 
-test('copyName and formatSeconds', () => {
+test('copyName and formatClockSeconds', () => {
   const taken = new Set(['A copy', 'A copy 2']);
   assert.equal(copyName('A', (n) => taken.has(n)), 'A copy 3');
   assert.equal(copyName('B', () => false), 'B copy');
   assert.ok(copyName('x'.repeat(64), () => false).length <= 64);
-  assert.equal(formatSeconds(1.234), '1.23 s');
-  assert.equal(formatSeconds(-0.001), '0.00 s');
+  assert.equal(formatClockSeconds(1.234), '1.23 s');
+  assert.equal(formatClockSeconds(-0.001), '0.00 s');
 });
 
 test('freshProject: field defaults and the preset no-go areas in the frame', () => {

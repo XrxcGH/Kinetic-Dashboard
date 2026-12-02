@@ -67,18 +67,6 @@ export interface TimelinePose {
   path: string | null;
 }
 
-/** The node at an index path, or null. */
-export function commandAt(root: KCommandNode, path: NodePath): KCommandNode | null {
-  let n: KCommandNode = root;
-  for (const i of path) {
-    if (!isGroupNode(n)) return null;
-    const c: KCommandNode | undefined = n.children[i];
-    if (!c) return null;
-    n = c;
-  }
-  return n;
-}
-
 const containsPath = (n: KCommandNode): boolean => n.type === 'path' || (isGroupNode(n) && n.children.some(containsPath));
 
 /** Command tree validation.  knownNamed = null skips the unknown-name warnings. */

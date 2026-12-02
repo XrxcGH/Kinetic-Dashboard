@@ -131,6 +131,27 @@ export function formatNumber(v: number | null | undefined, decimals = 2): string
   return s === '-0' ? '0' : s;
 }
 
+/** Unit widths in a number box (px: the 11.5 px UI font plus the unit's 6 px right padding). */
+const UNIT_PX: Record<string, number> = {
+  in: 16, '°': 12, 'in/s': 26, 'in/s²': 31, '°/s': 22, '°/s²': 27, s: 12, lb: 16, 'lb·in²': 34, RPM: 32, '%': 18, ':1': 14,
+};
+/** Box widths (content px) at which the step buttons can show; panels.css has one container rule per value. */
+export const STEPPER_ROOMS = [120, 128, 136, 144, 152, 160, 176, 192] as const;
+
+/**
+ * The narrowest number box (content px, one of STEPPER_ROOMS) that fits the longest value the field can hold (sign,
+ * whole digits from min and max, else three, and `decimals` decimals; 7.8 px per 13 px mono digit), its unit, the
+ * input padding (12), and the two 24 px step buttons with their borders (50).  A narrower box hides the buttons, so
+ * the number is never cut.  null: the buttons never fit.
+ */
+export function stepperRoom(o: { unit?: string; decimals: number; min?: number; max?: number }): number | null {
+  const big = o.min !== undefined && o.max !== undefined ? Math.max(Math.abs(o.min), Math.abs(o.max)) : 999;
+  const chars = (o.min === undefined || o.min < 0 ? 1 : 0) + String(Math.trunc(big)).length + (o.decimals > 0 ? 1 + o.decimals : 0);
+  const unitPx = o.unit ? UNIT_PX[o.unit] ?? 6 + o.unit.length * 8 : 0;
+  const need = 62 + chars * 7.8 + unitPx;
+  return STEPPER_ROOMS.find((r) => r >= need) ?? null;
+}
+
 /** One stepper step from `v` (snapped to the step grid, clamped to the rule). */
 export function stepValue(v: number | null, dir: 1 | -1, step: number, rule: NumberRule): number {
   const base = v ?? (rule.min !== undefined && !rule.minExclusive ? rule.min : 0);
@@ -219,13 +240,6 @@ export function convertShape(shape: KKeepOutShape, from: AutoFrame, to: AutoFram
   }
 }
 
-/** Center and a size of a shape (for type changes and labels). */
-export function shapeCenter(shape: KKeepOutShape): KPoint {
-  if (shape.type !== 'polygon') return { x: shape.cx, y: shape.cy };
-  const n = shape.points.length || 1;
-  return { x: shape.points.reduce((s, p) => s + p.x, 0) / n, y: shape.points.reduce((s, p) => s + p.y, 0) / n };
-}
-
 /** Converts a shape to another type, keeping its center and size. */
 export function changeShapeType(shape: KKeepOutShape, type: KKeepOutShape['type']): KKeepOutShape {
   if (shape.type === type) return shape;
@@ -273,7 +287,7 @@ export function changeShapeType(shape: KKeepOutShape, type: KKeepOutShape['type'
 }
 
 /** A new keep-out of the given type at the middle of the field (project frame), with a fresh id and name. */
-export function newKeepOut(project: KProject, type: KKeepOutShape['type']): KKeepOut {
+export function newKeepOutAtCenter(project: KProject, type: KKeepOutShape['type']): KKeepOut {
   const S = project.fieldSizeIn;
   const c = fromPedro(project.frame, S, S / 2, S / 2);
   const rect: KKeepOutShape = { type: 'rect', cx: round3(c.x), cy: round3(c.y), w: 12, h: 12, rotationDeg: 0 };

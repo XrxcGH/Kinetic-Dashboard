@@ -8,7 +8,7 @@ import { checkTrajectory, type CollisionIssue } from './math/collision';
 import { flipPath, flipsFor } from './math/frames';
 import { buildTimeline, pathNamesOf, validateCommandTree, type AutoTimeline, type CommandIssue } from './math/timeline';
 import { tryGenerateTrajectory, type TrajectoryResult } from './math/trajectory';
-import { allPaths, fileKey, parseFileKey, useAutoBuilder, type FileKey } from './store';
+import { allPaths, fileKey, useAutoBuilder } from './store';
 
 export type { CollisionIssue } from './math/collision';
 export type { AutoTimeline, CommandIssue } from './math/timeline';
@@ -31,11 +31,6 @@ function memo<V>(m: Memo<V>, a: object, b: object, k: string, make: () => V): V 
 
 const trajMemo: Memo<TrajectoryResult> = new WeakMap();
 const issueMemo: Memo<CollisionIssue[]> = new WeakMap();
-
-/** The path as driven by `alliance` (flipped when that alliance is not the drawn one). */
-export function pathFor(path: KPath, project: KProject, alliance?: AllianceColor | null): KPath {
-  return flipsFor(project, alliance ?? null) ? flipPath(path, project) : path;
-}
 
 export function pathTrajectory(path: KPath, project: KProject, alliance?: AllianceColor | null): TrajectoryResult {
   const flip = flipsFor(project, alliance ?? null);
@@ -95,12 +90,6 @@ export function usePathTrajectory(name: string | null): TrajectoryResult | null 
   return useMemo(() => (path ? pathTrajectory(path, project, alliance) : null), [path, project, alliance]);
 }
 
-export function useActiveTrajectory(): TrajectoryResult | null {
-  const active = useAutoBuilder((s) => s.active);
-  const name = active && parseFileKey(active).kind === 'path' ? parseFileKey(active).name : null;
-  return usePathTrajectory(name);
-}
-
 export function useAutoTimeline(name: string | null): AutoTimeline | null {
   const auto = useAutoBuilder((s) => (name ? (s.files[fileKey('auto', name)]?.doc as KAuto | undefined) : undefined));
   const files = useAutoBuilder((s) => s.files);
@@ -137,16 +126,4 @@ export function useKnownCommandNames(): string[] {
     }
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [files, project, robotNames]);
-}
-
-export function useIssues(key: FileKey | null): { collisions: CollisionIssue[]; commands: CommandIssue[] } {
-  const files = useAutoBuilder((s) => s.files);
-  const project = useAutoBuilder((s) => s.project);
-  const known = useKnownCommandNames();
-  return useMemo(() => {
-    if (!key || !files[key]) return { collisions: [], commands: [] };
-    const e = files[key];
-    if (e.kind === 'path') return { collisions: pathIssues(e.doc as KPath, project), commands: [] };
-    return autoIssues(e.doc as KAuto, allPaths({ files } as never), project, new Set(known));
-  }, [key, files, project, known]);
 }

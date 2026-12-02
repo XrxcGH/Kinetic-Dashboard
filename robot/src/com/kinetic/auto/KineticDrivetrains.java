@@ -1,6 +1,8 @@
 package com.kinetic.auto;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -79,7 +81,8 @@ public final class KineticDrivetrains {
 
     /**
      * Mecanum powers through {@link KineticMecanum}; the motors (FL, FR, BL, BR) may be any objects with a
-     * setPower(double) method (DcMotor, DcMotorEx, CRServo, ...), found by reflection.
+     * setPower(double) method (DcMotor, DcMotorEx, CRServo, ...), found by reflection, or FTCLib, SolversLib, or NextFTC
+     * motors (see {@link #setPower(Object, double)}).
      */
     public static KineticDrivetrain mecanum(PoseSource pose, final KineticMecanum mecanum, final Object fl,
             final Object fr, final Object bl, final Object br) {
@@ -187,29 +190,113 @@ public final class KineticDrivetrains {
         for (Object m : motors) setPower(m, power);
     }
 
-    private static final Map<Class<?>, Method> SET_POWER = new HashMap<Class<?>, Method>();
+    /**
+     * How one class takes a power, looked up once: (a) its own setPower(double); else (b) the inner SDK motor in its
+     * public field motorEx, else motor (FTCLib and SolversLib wrappers; the field is read per call); else (c)
+     * setThrottle(double) (NextFTC's motors). set(double) is never used: its meaning differs between libraries.
+     */
+    private static final class Setter {
+        Method direct;
+        Field inner;
+        Method throttle;
+        boolean warnedNullInner;
+    }
 
-    /** Calls motor.setPower(power) by reflection (warns once per class without such a method). */
-    public static void setPower(Object motor, double power) {
-        if (motor == null) return;
-        Method m;
-        Class<?> c = motor.getClass();
-        synchronized (SET_POWER) {
-            if (SET_POWER.containsKey(c)) {
-                m = SET_POWER.get(c);
-            } else {
-                m = null;
-                try {
-                    m = c.getMethod("setPower", double.class);
-                } catch (Throwable t) {
-                    KineticCommands.warn(c.getName() + " has no setPower(double) method; it cannot drive");
+    private static final Map<Class<?>, Setter> SETTERS = new HashMap<Class<?>, Setter>();
+
+    private static Setter setter(Class<?> c) {
+        synchronized (SETTERS) {
+            Setter s = SETTERS.get(c);
+            if (s != null) return s;
+            s = new Setter();
+            s.direct = method(c, "setPower");
+            if (s.direct == null) {
+                s.inner = innerField(c, "motorEx");
+                if (s.inner == null) s.inner = innerField(c, "motor");
+                s.throttle = method(c, "setThrottle");
+                if (s.inner == null && s.throttle == null) {
+                    KineticCommands.warn(c.getName() + " has no setPower(double), no motorEx or motor field with"
+                            + " setPower(double), and no setThrottle(double); it cannot drive");
                 }
-                SET_POWER.put(c, m);
+            }
+            SETTERS.put(c, s);
+            return s;
+        }
+    }
+
+    private static Method method(Class<?> c, String name) {
+        try {
+            return accessible(c.getMethod(name, double.class));
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** A public, non-primitive instance field (a wrapper's inner SDK motor), or null. */
+    private static Field innerField(Class<?> c, String name) {
+        try {
+            Field f = c.getField(name);
+            if (f.getType().isPrimitive() || Modifier.isStatic(f.getModifiers())) return null;
+            if (!Modifier.isPublic(f.getDeclaringClass().getModifiers())) {
+                try {
+                    f.setAccessible(true);
+                } catch (Throwable ignored) {
+                }
+            }
+            return f;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** Public methods of a non-public class (a private or anonymous motor class) need setAccessible. */
+    private static Method accessible(Method m) {
+        if (!Modifier.isPublic(m.getDeclaringClass().getModifiers())) {
+            try {
+                m.setAccessible(true);
+            } catch (Throwable ignored) {
             }
         }
-        if (m == null) return;
+        return m;
+    }
+
+    /**
+     * Sets a motor's power by reflection: its setPower(double), else the setPower(double) of the SDK motor inside an
+     * FTCLib or SolversLib wrapper (public field motorEx or motor), else setThrottle(double) (NextFTC). Warns once per
+     * class when none of them fits.
+     */
+    public static void setPower(Object motor, double power) {
+        if (motor == null) return;
+        Class<?> c = motor.getClass();
+        Setter s = setter(c);
         try {
-            m.invoke(motor, power);
+            if (s.direct != null) {
+                s.direct.invoke(motor, power);
+                return;
+            }
+            if (s.inner != null) {
+                Object inner = s.inner.get(motor);
+                if (inner != null && inner != motor) {
+                    Method m = setter(inner.getClass()).direct;
+                    if (m != null) {
+                        m.invoke(inner, power);
+                        return;
+                    }
+                } else if (s.throttle == null) {
+                    boolean warn;
+                    synchronized (SETTERS) {
+                        warn = !s.warnedNullInner;
+                        s.warnedNullInner = true;
+                    }
+                    if (warn) {
+                        KineticCommands.warn(c.getName() + "'s " + s.inner.getName() + " field is null"
+                                + (motor instanceof Iterable ? " (a motor group: pass its motors one by one)" : "")
+                                + "; it cannot drive");
+                    }
+                    return;
+                }
+            }
+            if (s.throttle != null) s.throttle.invoke(motor, power);
         } catch (Throwable t) {
             KineticCommands.warn("setPower failed on " + c.getSimpleName() + ": " + t);
         }

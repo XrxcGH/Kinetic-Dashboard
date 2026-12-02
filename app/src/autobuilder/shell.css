@@ -231,12 +231,13 @@
   .ab-tb-title {
     gap: 6px;
   }
+  /* Visually hidden, but one line tall, so the hidden words stay centered on the icon next to them (a 1 px tall box
+     hangs its text below the row). */
   .ab-loc-text,
   .ab-chip-dirty .ab-chip-word,
   .ab-btn-label {
     position: absolute;
     width: 1px;
-    height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
@@ -718,17 +719,13 @@
   text-align: left;
   white-space: nowrap;
 }
-button.ab-tl-mark {
+/* The steps of an auto can be clicked: on the block, or up to 12 px from it (Timeline.tsx). */
+.ab-tl-pick {
   cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+  transition: background-color var(--dur-fast) var(--ease);
 }
-button.ab-tl-mark:hover {
+.ab-tl-pick:hover {
   background: var(--panel-hover);
-}
-button.ab-tl-mark:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-  z-index: 2;
 }
 .ab-tl-mark.selected {
   border-width: 2px;
@@ -795,7 +792,7 @@ button.ab-tl-mark:focus-visible {
   border-radius: 50%;
   background: var(--text-2);
 }
-button.ab-tl-point {
+.ab-tl-point.ab-tl-pick {
   width: 12px;
   border-left-width: 2px;
   transform: translateX(-1px);
@@ -934,7 +931,7 @@ button.ab-tl-point {
 }
 .ab-firstrun-options {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-3);
   text-align: left;
 }
 .ab-option {

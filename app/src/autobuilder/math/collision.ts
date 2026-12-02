@@ -149,22 +149,6 @@ export function circlePolyDist(c: KPoint, r: number, P: KPoint[]): number {
   return Math.max(0, pointPolyDist(c, P) - r);
 }
 
-/** Distance from a point to a shape (0 inside); shape and point in the same frame. */
-export function pointShapeDistance(p: KPoint, shape: KKeepOutShape): number {
-  if (shape.type === 'circle') {
-    const dx = p.x - shape.cx;
-    const dy = p.y - shape.cy;
-    return Math.max(0, Math.sqrt(dx * dx + dy * dy) - shape.r);
-  }
-  return pointPolyDist(p, shapePolygon(shape)!);
-}
-
-/** Distance between a shape and a polygon (0 when they overlap); same frame. */
-export function shapePolygonDistance(shape: KKeepOutShape, poly: KPoint[]): number {
-  if (shape.type === 'circle') return circlePolyDist({ x: shape.cx, y: shape.cy }, shape.r, poly);
-  return polyPolyDist(shapePolygon(shape)!, poly);
-}
-
 /** True when a footprint at `dist` from a keep-out collides with it (see the header). */
 export function collidesAt(dist: number, marginIn: number): boolean {
   return dist <= 0 || dist < marginIn;

@@ -14,7 +14,9 @@ The robot code sends its pose (`Kinetic.pose("Robot", x, y, heading)`) and the p
 - the **BIOBUZZ 2026-27 field** (141.35 in square, 23.5 in tiles): the HIVE frame, its feet and keep-out, both alliances' UP and DOWN cells with their tag IDs and aim points, the FLOWERs, GARDENs, and LOADING ZONEs. This is a built-in drawing measured from the official field CAD (dimensions only; the CAD is not distributed). Kinetic does not read your code's field constants: your code's coordinates place the robot, so check a known pose, such as a start position, against the drawing. For another season or a practice field, choose **Plain tiles** (see [Field and robot settings](#field-and-robot-settings));
 - anything else the robot draws (`Kinetic.field(...)`), such as the aim line.
 
-Tools: turn the view to look from the RED or the BLUE side, hover for coordinates, **measure** (click two points for the distance and angle), drop labeled **markers**, set a **reference point** to read drift, show or hide the route **legend**, and clear the trail.
+Tools: turn the view to look from the RED or the BLUE side, hover for coordinates, **measure** (click two points for the distance and angle), drop labeled **markers**, set a **reference point** to read drift, show or hide the route **legend**, show or hide the **No-go areas**, and clear the trail.
+
+**No-go areas.** The **No-go areas** tool (off by default) draws the no-go areas of your [Auto Builder](auto-builder.md#no-go-areas-and-collision-warnings) project on the field, with their names: hatched where they apply now, and dashed for the other alliance and for AUTO-only areas during TeleOp. The tool shows when the project has at least one area turned on; the same switch is the **No-go areas** check box under **Show** in the field's settings, whose hint says where the project came from. The open Auto Builder project wins, then the project in your project folder, then the robot's `kinetic.project.json`. A project made for a field of another size is not drawn.
 
 Until the robot sends a pose, a small note at the top of the field says why: **Waiting for the robot** (not connected), or **No robot pose yet** (connected; poses usually appear once an OpMode runs). If an OpMode ran and still no pose arrived, it says **This robot publishes no pose** and how to add one: call `Kinetic.pose("Robot", x, y, headingRadians)` in the OpMode loop. On a large field the note shows that hint under it; on a small one, hover the note.
 
@@ -26,7 +28,7 @@ On a small field (under about 220 px), the info box in the bottom-right corner s
 
 - **Field drawing**: BIOBUZZ 2026-27 (the default) or **Plain tiles** (a plain 12 ft field of 6 x 6 tiles; a field's own settings can change its size and tile count).
 - **Field frame**: how to read poses whose robot code does not name a frame (see [Field frames](#field-frames)). **Automatic** (the default) uses Pedro for them.
-- **Robot size**: **Automatic** (the default) uses the size the robot code publishes (`Kinetic.setRobotSize(width, length)`, or the robot size of a planned route), else 18 x 18 in, the FTC maximum. **Custom** sets your robot's width and length for when the code does not publish them.
+- **Robot size**: **Automatic** (the default) uses the size the robot code publishes (`Kinetic.setRobotSize(width, length)`, or the robot size of a planned route), else the Auto Builder project's robot (with bumpers), else 18 x 18 in, the FTC maximum. **Custom** sets your robot's width and length for when the code does not publish them and there is no Auto Builder project.
 
 Each Field widget, and the Autos & Field page (the **Field settings** button), can override any of these; **Use the app defaults** clears the overrides. Fields saved by an older version of Kinetic keep the values they saved.
 

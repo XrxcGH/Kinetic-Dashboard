@@ -10,7 +10,7 @@ import { keepOutsForProject, PRESET_KEEP_OUTS } from '../presets';
 import { useAutoBuilder } from '../store';
 import { Msg, NumberField, Segmented, SwitchRow, TextField, newGesture } from './controls';
 import { useProjectEditor } from './hooks';
-import { changeShapeType, mirrorKeepOut, newKeepOut, removeKeepOut, SCOPE_LABEL, shapeSummary, updateKeepOut } from './logic';
+import { changeShapeType, mirrorKeepOut, newKeepOutAtCenter, removeKeepOut, SCOPE_LABEL, shapeSummary, updateKeepOut } from './logic';
 
 const SHAPE_GLYPH: Record<KKeepOutShape['type'], string> = { rect: '▭', circle: '◯', polygon: '⬠' };
 const SHAPE_NAME: Record<KKeepOutShape['type'], string> = { rect: 'Rectangle', circle: 'Circle', polygon: 'Polygon' };
@@ -41,9 +41,9 @@ export function KeepOutPanel({ wide, inlineEditor = true }: { wide?: boolean; in
     done();
   };
   const menuItems: MenuEntry[] = [
-    { label: 'Rectangle', icon: SHAPE_GLYPH.rect, onSelect: () => add(newKeepOut(useAutoBuilder.getState().project, 'rect')) },
-    { label: 'Circle', icon: SHAPE_GLYPH.circle, onSelect: () => add(newKeepOut(useAutoBuilder.getState().project, 'circle')) },
-    { label: 'Polygon', icon: SHAPE_GLYPH.polygon, onSelect: () => add(newKeepOut(useAutoBuilder.getState().project, 'polygon')) },
+    { label: 'Rectangle', icon: SHAPE_GLYPH.rect, onSelect: () => add(newKeepOutAtCenter(useAutoBuilder.getState().project, 'rect')) },
+    { label: 'Circle', icon: SHAPE_GLYPH.circle, onSelect: () => add(newKeepOutAtCenter(useAutoBuilder.getState().project, 'circle')) },
+    { label: 'Polygon', icon: SHAPE_GLYPH.polygon, onSelect: () => add(newKeepOutAtCenter(useAutoBuilder.getState().project, 'polygon')) },
     { kind: 'sep' },
     { label: 'Draw a rectangle on the field', onSelect: () => setTool('keepOutRect') },
     { label: 'Draw a circle on the field', onSelect: () => setTool('keepOutCircle') },
