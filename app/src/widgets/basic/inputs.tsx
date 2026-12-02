@@ -1,14 +1,16 @@
 // Input widgets: number slider, number input, toggle switch, toggle button, text input, chooser (dropdown),
 // chooser (buttons), button, preset button, and the tunable editor.  Inputs drive a writable robot topic
-// (Kinetic.number / toggle / text / chooser / button) or a tunable constant.
+// (Kinetic.number / toggle / text / chooser / button) or a tunable constant.  Also exports the parts the Robot inputs
+// card (widgets/special/InputGroupWidget.tsx) reuses: RobotButton, RangeSlider, and resolveSliderRange.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { TopicInfo } from '@shared/protocol';
+import type { TopicInfo, TunableField } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useRobot } from '../../robot/store';
 import { useOpenSettings, useTextSendButton, useThrottledTopic } from '../../dashboard/widgetEnv';
 import { formatNumber, formatValue } from '../../lib/format';
 import { Switch } from '../../components/Switch';
 import { TunableEditor } from '../../components/tunables/TunableEditor';
+import { declaredStep, tunableRange } from '../../components/tunables/tunableMeta';
 import { notify, notifyError } from '../../components/toast';
 import {
   BindingPicker,
@@ -78,33 +80,82 @@ function Sending({ on }: { on: boolean }) {
   return on ? <span className="spinner bw-sending" role="status" aria-label="Sending to the robot" /> : null;
 }
 
-// ------------------------------------------------------------------------------------------------ number slider
+// ------------------------------------------------------------------------------------------------ slider range
 
-interface SliderCfg {
-  binding: Binding;
+/** A slider's range: both bounds finite with max above min, and a step above 0. */
+export interface SliderRange {
   min: number;
   max: number;
+  step: number;
+}
+
+/** Range settings a card can save (the number slider's config, a Robot inputs row). */
+export interface RangeCfg {
+  min?: number;
+  max?: number;
   step?: number;
   divisions?: number;
+}
+
+type RangeMeta = { min?: unknown; max?: unknown; step?: unknown } | undefined;
+
+const finiteNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+const positive = (n: unknown): n is number => finiteNum(n) && n > 0;
+
+/**
+ * The range of a number slider (DEFAULT-TABS-SPEC §6.11).  Each bound comes from the first source that has it: the
+ * card's config, then the bound tunable (its declared @KineticTunable range only), then the topic's meta.min / max.
+ * The step: the config's step, then its divisions, then the tunable's declared step (1 for a declared whole number),
+ * then meta.step, else 1/100 of the range.  null when no source gives both bounds with max above min.
+ */
+export function resolveSliderRange(cfg: RangeCfg | undefined, tunable?: TunableField, meta?: RangeMeta): SliderRange | null {
+  const c = cfg ?? {};
+  const t = tunable ? tunableRange(tunable) : {};
+  const min = [c.min, t.min, meta?.min].find(finiteNum);
+  const max = [c.max, t.max, meta?.max].find(finiteNum);
+  if (min === undefined || max === undefined || !(max > min)) return null;
+  const divisions = positive(c.divisions) ? (max - min) / c.divisions : undefined;
+  const step = [c.step, divisions, tunable ? declaredStep(tunable) : undefined, meta?.step].find(positive) ?? (max - min) / 100;
+  return { min, max, step };
+}
+
+// ------------------------------------------------------------------------------------------------ number slider
+
+interface SliderCfg extends RangeCfg {
+  binding: Binding;
   publishWhileDragging?: boolean;
 }
 
-/** The value on top, a rounded track with a round thumb, and a labeled tick scale underneath. */
-function NumberSlider({ config, width, height }: WidgetProps<SliderCfg>) {
-  const b = useBinding(config.binding);
-  const robotValue = typeof b.value === 'number' ? b.value : NaN;
+export interface RangeSliderProps extends SliderRange {
+  /** The robot's value (NaN while there is none). */
+  value: number;
+  /** Size of the box the slider fills (px): the head, the track, and the tick scale scale with it. */
+  width: number;
+  height: number;
+  /** Accessible name. */
+  label: string;
+  disabled?: boolean;
+  /** Why it cannot be changed right now ('' when it can); the tooltip. */
+  locked?: string;
+  /** Send while dragging (at most every 80 ms), not only on release. */
+  publishWhileDragging?: boolean;
+  /** Sends a value to the robot; resolves when the robot answered. */
+  set(v: number): Promise<unknown>;
+}
+
+/**
+ * The value on top, a rounded track with a round thumb, and a labeled tick scale underneath (the parts that fit the
+ * height).  It keeps the dragged value until the robot answered, with a spinner while a value travels.  Used by the
+ * number slider widget and by the Robot inputs card's slider rows.
+ */
+export function RangeSlider({ value: robotValue, min, max, step, width, height, label, disabled, locked, publishWhileDragging, set }: RangeSliderProps) {
   const [draft, setDraft] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const lastSent = useRef(0);
-  const min = config.min ?? 0;
-  const max = config.max ?? 1;
-  const step = config.step ?? (config.divisions ? (max - min) / config.divisions : (max - min) / 100);
-  if (!bindingLabel(config.binding)) return <Unbound what="a robot input" />;
-  if (!b.connected || !b.exists) return <Missing binding={config.binding} />;
   const shown = draft ?? robotValue;
   const send = async (v: number) => {
     setBusy(true);
-    await b.set(v);
+    await set(v);
     setBusy(false);
   };
   const release = () => {
@@ -122,7 +173,7 @@ function NumberSlider({ config, width, height }: WidgetProps<SliderCfg>) {
   const frac = clamp(((Number.isFinite(shown) ? shown : min) - min) / (max - min || 1), 0, 1);
   const rangeStyle = { '--bw-thumb': `${thumb}px`, '--bw-fill': `${thumb / 2 + frac * Math.max(0, width - thumb)}px` } as CSSProperties;
   return (
-    <div className={`bw-slider ${draft != null ? 'dragging' : ''}`} title={lockedReason(b) || (head ? undefined : `${bindingLabel(config.binding)}: ${text}`)}>
+    <div className={`bw-slider ${draft != null ? 'dragging' : ''}`} title={locked || (head ? undefined : `${label}: ${text}`)}>
       {head && (
         <div className="bw-slider-head" style={{ height: Math.ceil(valueFont * 1.2) }}>
           {!labels && <span className="mono bw-slider-end">{tickLabel(min)}</span>}
@@ -140,15 +191,15 @@ function NumberSlider({ config, width, height }: WidgetProps<SliderCfg>) {
         max={max}
         step={step}
         value={Number.isFinite(shown) ? shown : min}
-        disabled={!b.writable}
-        aria-label={bindingLabel(config.binding)}
+        disabled={disabled}
+        aria-label={label}
         aria-valuetext={text}
         onChange={(e) => {
           const v = Number(e.target.value);
           setDraft(v);
-          if (config.publishWhileDragging && performance.now() - lastSent.current > 80) {
+          if (publishWhileDragging && performance.now() - lastSent.current > 80) {
             lastSent.current = performance.now();
-            void b.set(v);
+            void set(v);
           }
         }}
         onPointerUp={release}
@@ -161,18 +212,49 @@ function NumberSlider({ config, width, height }: WidgetProps<SliderCfg>) {
   );
 }
 
+/** A number slider: the bound input's range from the config, the tunable, or the topic (§6.11), else "No range". */
+function NumberSlider({ config, width, height }: WidgetProps<SliderCfg>) {
+  const b = useBinding(config.binding);
+  const openSettings = useOpenSettings();
+  if (!bindingLabel(config.binding)) return <Unbound what="a robot input" />;
+  if (!b.connected || !b.exists) return <Missing binding={config.binding} />;
+  const range = resolveSliderRange(config, b.tunable, b.topic?.meta);
+  if (!range)
+    return (
+      <WidgetState
+        kind="missing"
+        title="No range for this setpoint"
+        hint="Set a minimum and maximum here, or declare them in the robot code."
+        action={openSettings ? { label: 'Open settings', onClick: openSettings, icon: 'gear' } : null}
+      />
+    );
+  return (
+    <RangeSlider
+      {...range}
+      value={typeof b.value === 'number' ? b.value : NaN}
+      width={width}
+      height={height}
+      label={bindingLabel(config.binding)}
+      disabled={!b.writable}
+      locked={lockedReason(b)}
+      publishWhileDragging={config.publishWhileDragging}
+      set={(v) => b.set(v)}
+    />
+  );
+}
+
 function SliderSettings({ config, setConfig }: WidgetSettingsProps<SliderCfg>) {
   return (
     <>
       <BindingPicker value={config.binding} valueTypes="number" onChange={(binding) => setConfig({ binding })} />
       <FieldGrid>
-        <Field label="Minimum">
-          <NumberInput value={config.min} onChange={(min) => setConfig({ min: min ?? 0 })} />
+        <Field label="Minimum" hint="Empty = the range declared in the robot code.">
+          <NumberInput value={config.min} onChange={(min) => setConfig({ min })} placeholder="From the robot" />
         </Field>
-        <Field label="Maximum">
-          <NumberInput value={config.max} onChange={(max) => setConfig({ max: max ?? 1 })} />
+        <Field label="Maximum" hint="Empty = the range declared in the robot code.">
+          <NumberInput value={config.max} onChange={(max) => setConfig({ max })} placeholder="From the robot" />
         </Field>
-        <Field label="Step" hint="Empty = 1/100 of the range.">
+        <Field label="Step" hint="Empty = the robot's step, else 1/100 of the range.">
           <NumberInput value={config.step} onChange={(step) => setConfig({ step })} placeholder="Automatic" />
         </Field>
         <Field label="Divisions" hint="Snaps to this many equal steps.">
@@ -194,10 +276,11 @@ export const numberSlider: WidgetDefinition<SliderCfg> = droppableInput<SliderCf
   icon: '🎚️',
   defaultSize: { w: 4, h: 2 },
   minSize: { w: 2, h: 2 },
+  // No meta range: min and max stay empty (the slider then asks for one), never a made-up 0 to 1.
   defaultConfig: (t) => ({
     binding: bindingFromTopic(t),
-    min: (t?.meta?.min as number) ?? 0,
-    max: (t?.meta?.max as number) ?? 1,
+    min: t?.meta?.min as number | undefined,
+    max: t?.meta?.max as number | undefined,
     step: t?.meta?.step as number | undefined,
   }),
   fit: (t) => (t.writable && t.type === 'double' ? (t.meta?.min != null && t.meta?.max != null ? 7 : 4) : 0),
@@ -260,9 +343,13 @@ function NumberInputWidget({ config, width, height }: WidgetProps<NumInCfg>) {
             setEditing(false);
             setText(Number.isFinite(value) ? String(value) : '');
           }}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setEditing(true);
+            setText(e.target.value);
+          }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') void commit(Number(text));
+            // An empty field is not 0 (Number('') is 0).
+            if (e.key === 'Enter') void commit(text.trim() ? Number(text) : NaN);
             if (e.key === 'Escape') (e.target as HTMLInputElement).blur();
             if (e.key === 'ArrowUp' && Number.isFinite(value)) {
               e.preventDefault();
@@ -673,28 +760,43 @@ export const splitChooser: WidgetDefinition<ChooserCfg> = droppable<ChooserCfg>(
 
 // ------------------------------------------------------------------------------------------------ buttons
 
-function PressButton({ config, width, height }: WidgetProps<{ topic: string; text?: string }>) {
-  const info = useRobot((s) => s.topics[config.topic]);
-  const connected = useRobot((s) => s.status === 'connected');
+export interface RobotButtonProps {
+  /** The button topic (kind 'button'); a press sends true. */
+  topic: string;
+  text: string;
+  disabled?: boolean;
+  /** Why it cannot be pressed ('' when it can); the tooltip instead of "Press <topic>". */
+  reason?: string;
+  /** Default 'btn primary bw-fill' (fills its box). */
+  className?: string;
+  style?: CSSProperties;
+  /** The tooltip while it can be pressed (default "Press <topic>"). */
+  title?: string;
+  /** Its text may be cut to two lines on purpose (the full text is in the tooltip). */
+  allowTruncate?: boolean;
+}
+
+/**
+ * One press of a robot button: sends true to the topic, with a spinner while it travels, a ✓ in the corner when the
+ * robot took it, and an error toast when it refused.  Used by the Button widget and the Robot inputs card.
+ */
+export function RobotButton({ topic, text, disabled, reason, className = 'btn primary bw-fill', style, title, allowTruncate }: RobotButtonProps) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  if (!config.topic) return <Unbound what="a button topic" />;
-  if (!connected || !info) return <Missing binding={{ kind: 'topic', name: config.topic }} />;
-  const text = config.text || shortName(config.topic) || 'Press';
-  const reason = !info.writable ? 'The robot does not accept presses on this topic.' : '';
   return (
     <button
       type="button"
-      className={`btn primary bw-fill ${busy ? 'busy' : ''}`}
-      disabled={!info.writable}
-      style={{ fontSize: fitSize(width - 24, height - 10, emWidth(text), 13, 34, 1.3) }}
-      title={reason || `Press ${config.topic}`}
+      className={`${className} ${busy ? 'busy' : ''}`}
+      disabled={disabled}
+      style={style}
+      title={reason || title || `Press ${topic}`}
+      data-audit-allow-truncate={allowTruncate || undefined}
       onClick={async () => {
         setBusy(true);
         try {
-          const r = await useRobot.getState().setTopic(config.topic, true);
+          const r = await useRobot.getState().setTopic(topic, true);
           if (!r.ok) notify(r.error || 'The robot refused the press', 'err');
           else {
             setDone(true);
@@ -715,6 +817,23 @@ function PressButton({ config, width, height }: WidgetProps<{ topic: string; tex
         </span>
       )}
     </button>
+  );
+}
+
+function PressButton({ config, width, height }: WidgetProps<{ topic: string; text?: string }>) {
+  const info = useRobot((s) => s.topics[config.topic]);
+  const connected = useRobot((s) => s.status === 'connected');
+  if (!config.topic) return <Unbound what="a button topic" />;
+  if (!connected || !info) return <Missing binding={{ kind: 'topic', name: config.topic }} />;
+  const text = config.text || shortName(config.topic) || 'Press';
+  return (
+    <RobotButton
+      topic={config.topic}
+      text={text}
+      disabled={!info.writable}
+      reason={!info.writable ? 'The robot does not accept presses on this topic.' : ''}
+      style={{ fontSize: fitSize(width - 24, height - 10, emWidth(text), 13, 34, 1.3) }}
+    />
   );
 }
 
