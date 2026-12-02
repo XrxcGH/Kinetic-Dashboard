@@ -1,9 +1,10 @@
-// dialog.*, fs.*, and shell.* channels, and the file search used by source.*.
-import { BrowserWindow, dialog, shell } from 'electron';
+// dialog.*, fs.*, clipboard.*, and shell.* channels, and the file search used by source.*.
+import { BrowserWindow, clipboard, dialog, nativeImage, shell } from 'electron';
 import type fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import type { FileFilter } from '../../shared/ipc';
+import { pngData, writeBinaryFile } from '../lib/atomicWrite';
 import { absPath, optStr, str, type Handler } from './util';
 
 const SKIP_DIRS = new Set(['build', '.git', 'node_modules', '.gradle', '.idea', 'release', 'dist', 'dist-electron', 'out']);
@@ -104,6 +105,14 @@ export const fileHandlers = {
     } catch {
       return null;
     }
+  },
+  'fs.writeBinary': (p, data) => writeBinaryFile(p, data),
+
+  'clipboard.writePng': async (data) => {
+    const bytes = pngData(data);
+    const image = nativeImage.createFromBuffer(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    if (image.isEmpty()) throw new Error('The PNG image could not be read');
+    clipboard.writeImage(image);
   },
 
   'shell.openExternal': async (url) => {
