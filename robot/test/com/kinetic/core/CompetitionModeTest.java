@@ -11,6 +11,7 @@ import java.io.FileOutputStream;
 import java.net.ConnectException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
@@ -339,22 +340,28 @@ public class CompetitionModeTest {
             byte[] buf = new byte[4096];
             assertTrue(in.read(buf) > 0);
             core.setCompetitionVote(KineticCore.VOTE_CODE, true);
-            long deadline = System.currentTimeMillis() + 3000;
+            // the server stops after the closing delay (bounded wait, not a fixed sleep)
+            waitFor("server stop", new Check() {
+                @Override
+                public boolean ok() {
+                    return !core.isRunning();
+                }
+            });
+            // then a bounded poll of up to 2 s: the stream must end (end of stream or a reset). A read that times out
+            // means the connection is still open, so it is polled again, never counted as closed.
+            s.setSoTimeout(100);
+            long deadline = System.currentTimeMillis() + 2000;
             boolean closed = false;
-            while (System.currentTimeMillis() < deadline) {
-                int n;
+            while (!closed && System.currentTimeMillis() < deadline) {
                 try {
-                    n = in.read(buf);
+                    if (in.read(buf) < 0) closed = true;
+                } catch (SocketTimeoutException e) {
+                    // nothing arrived within 100 ms: poll again
                 } catch (java.io.IOException e) {
                     closed = true; // reset by the robot
-                    break;
-                }
-                if (n < 0) {
-                    closed = true;
-                    break;
                 }
             }
-            assertTrue("the stream still flows after competition mode stopped the server", closed);
+            assertTrue("the stream did not end within 2 s after competition mode stopped the server", closed);
         } finally {
             s.close();
         }

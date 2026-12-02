@@ -15,7 +15,9 @@ import java.util.List;
  * Replaces {@code opMode.telemetry} (installed in onOpModePreInit). Every call is delegated to the SDK's telemetry, so the
  * Driver Station shows exactly what it showed before; a parallel model of the lines mirrors TelemetryImpl's semantics
  * (lines, retained items, auto-clear on the first add after update(), decimal formatting) and is published to Kinetic
- * on every update(): one TelemetryMsg snapshot plus one "Telemetry/&lt;caption&gt;" topic per caption.
+ * on every update(): one TelemetryMsg snapshot plus one "Telemetry/&lt;caption&gt;" topic per caption. In competition
+ * mode ({@link KineticCore#off()}) update() and tryUpdateIfDirty() only update the Driver Station: no snapshot is built,
+ * so value producers are not evaluated a second time and nothing is handed to the core.
  */
 public final class KineticTelemetry implements Telemetry, TelemetryInternal {
     private static final int MAX_LINES = 255;
@@ -138,6 +140,15 @@ public final class KineticTelemetry implements Telemetry, TelemetryInternal {
     }
 
     // ------------------------------------------------------------------------------------------------ snapshot
+
+    /** True while competition mode is on (the core ignores telemetry then). Never throws. */
+    private boolean kineticOff() {
+        try {
+            return core.off();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
 
     private String sepCV() {
         try {
@@ -357,23 +368,29 @@ public final class KineticTelemetry implements Telemetry, TelemetryInternal {
         List<String[]> items = new ArrayList<String[]>();
         List<Object[]> captions = new ArrayList<Object[]>();
         boolean result;
+        boolean publish = !kineticOff();
         synchronized (lock) {
             maybeAddNoticeLocked();
             result = delegate.update();
-            try {
-                publishSnapshotLocked(items, captions);
-            } catch (Throwable ignored) {
-                // never break the OpMode because of the dashboard
+            if (publish) {
+                try {
+                    publishSnapshotLocked(items, captions);
+                } catch (Throwable ignored) {
+                    // never break the OpMode because of the dashboard
+                }
             }
+            // the model keeps following the SDK in competition mode, so a snapshot is right again once it turns off
             try {
                 clearOnAdd = delegate.isAutoClear();
             } catch (Throwable t) {
                 clearOnAdd = true;
             }
         }
-        try {
-            core.publishTelemetry(opModeName, items, captions);
-        } catch (Throwable ignored) {
+        if (publish) {
+            try {
+                core.publishTelemetry(opModeName, items, captions);
+            } catch (Throwable ignored) {
+            }
         }
         return result;
     }
@@ -489,10 +506,11 @@ public final class KineticTelemetry implements Telemetry, TelemetryInternal {
         List<String[]> items = new ArrayList<String[]>();
         List<Object[]> captions = new ArrayList<Object[]>();
         boolean sent;
+        boolean publish = !kineticOff();
         synchronized (lock) {
             maybeAddNoticeLocked();
             sent = ((TelemetryInternal) delegate).tryUpdateIfDirty();
-            if (sent) {
+            if (sent && publish) {
                 // The SDK flushed dirty telemetry to the Driver Station on its own (code that never calls update()):
                 // publish the same snapshot. TelemetryImpl sets clearOnAdd only for user update() calls (verified in
                 // its bytecode: UpdateReason.USER), so clearOnAdd is deliberately left unchanged here.
@@ -503,7 +521,7 @@ public final class KineticTelemetry implements Telemetry, TelemetryInternal {
                 }
             }
         }
-        if (sent) {
+        if (sent && publish) {
             try {
                 core.publishTelemetry(opModeName, items, captions);
             } catch (Throwable ignored) {
