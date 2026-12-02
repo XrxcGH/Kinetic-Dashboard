@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useRobot } from '../../robot/store';
-import { useOpenSettings, useThrottledTopic } from '../../dashboard/widgetEnv';
+import { useOpenSettings, useTextSendButton, useThrottledTopic } from '../../dashboard/widgetEnv';
 import { formatNumber, formatValue } from '../../lib/format';
 import { Switch } from '../../components/Switch';
 import { TunableEditor } from '../../components/tunables/TunableEditor';
@@ -417,6 +417,10 @@ function TextInputWidget({ config, width, height }: WidgetProps<{ binding: Bindi
   const [text, setText] = useState(value);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Hooks stay above the Unbound / Missing early returns.
+  const [always] = useTextSendButton();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const sendRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!dirty) setText(value);
   }, [value, dirty]);
@@ -426,15 +430,22 @@ function TextInputWidget({ config, width, height }: WidgetProps<{ binding: Bindi
     setBusy(true);
     const ok = await b.set(text);
     setBusy(false);
-    if (ok) setDirty(false);
+    if (!ok) return;
+    // With the setting off, a clicked Send is about to unmount; hand focus back to the input so it is not lost.
+    if (!always && sendRef.current && document.activeElement === sendRef.current) inputRef.current?.focus();
+    setDirty(false);
   };
   const hint = height >= 62;
   const ctl = clamp(height - (hint ? 22 : 0), 22, 40);
   const compact = width < 176;
+  // With the setting off, Send appears only while there is something to send; the input then fills the row.  The row
+  // height (ctl) does not change, and the input stays mounted first in the row, so focus stays put when Send appears.
+  const showSend = always || dirty || busy;
   return (
     <div className="bw-textin" title={lockedReason(b) || undefined}>
       <div className="bw-textin-row" style={{ height: ctl }}>
         <input
+          ref={inputRef}
           className={`input ${dirty ? 'bw-dirty' : ''}`}
           value={text}
           disabled={!b.writable}
@@ -449,16 +460,19 @@ function TextInputWidget({ config, width, height }: WidgetProps<{ binding: Bindi
             if (e.key === 'Escape') setDirty(false);
           }}
         />
-        <button
-          type="button"
-          className={`btn primary bw-send ${compact ? 'icon' : ''} ${busy ? 'busy' : ''}`}
-          disabled={!b.writable || !dirty}
-          onClick={commit}
-          aria-label="Send to the robot"
-          title="Send to the robot (Enter)"
-        >
-          {compact ? '↵' : 'Send'}
-        </button>
+        {showSend && (
+          <button
+            ref={sendRef}
+            type="button"
+            className={`btn primary bw-send ${compact ? 'icon' : ''} ${busy ? 'busy' : ''} ${always ? '' : 'bw-send-in'}`}
+            disabled={!b.writable || !dirty}
+            onClick={commit}
+            aria-label="Send to the robot"
+            title="Send to the robot (Enter)"
+          >
+            {compact ? '↵' : 'Send'}
+          </button>
+        )}
       </div>
       {hint && <span className="hint bw-input-hint truncate">{dirty ? 'Not sent yet: Enter sends, Esc cancels' : 'Type, then press Enter to send'}</span>}
     </div>
@@ -469,7 +483,8 @@ export const textInput: WidgetDefinition<{ binding: Binding }> = droppableInput<
   type: 'text-input',
   name: 'Text input',
   category: 'Inputs',
-  description: 'Type text for a robot text input or a string tunable; Enter or Send applies it.',
+  description:
+    'Type text for a robot text input or a string tunable; Enter applies it, or Send (always shown unless turned off in Settings).',
   icon: '✏️',
   defaultSize: { w: 4, h: 2 },
   minSize: { w: 2, h: 2 },

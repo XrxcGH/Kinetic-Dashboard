@@ -1245,6 +1245,11 @@ input[type='range'].bw-range:disabled {
   height: 100%;
   min-height: 0;
 }
+/* Send shown only while there is unsent text (the "Always show a Send button" setting is off): it fades in.  The fill
+   is backwards only, so the button's own opacity (disabled) applies once the fade ends. */
+.btn.bw-send.bw-send-in {
+  animation: kf-fade-in var(--dur-fast) var(--ease) backwards;
+}
 
 /* ---------------------------------------------------------------------------------- toggle switch */
 .bw-toggle {
@@ -1898,6 +1903,7 @@ input[type='range'].bw-range:disabled {
   .bw-fill-done,
   .bw-alert,
   .btn.bw-log-latest,
+  .btn.bw-send.bw-send-in,
   .ws-in,
   .ws-offline .ws-tile,
   .ws-waiting .ws-tile {

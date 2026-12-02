@@ -40,6 +40,18 @@ export function useDefaultUpdatePeriod(): number {
   return normalizeUpdatePeriod(raw);
 }
 
+/**
+ * App setting (boolean): "Always show a Send button on text inputs" (Settings).  Default on.  When off, the Text input
+ * widget shows its Send button only while there is unsent text (or a send is in progress); Enter always sends.
+ */
+export const TEXT_SEND_BUTTON_KEY = 'textInputSendButton';
+
+/** The Send-button setting and its setter.  Only an explicit false turns it off; unset or any other value means on. */
+export function useTextSendButton(): [boolean, (v: boolean) => void] {
+  const [raw, setRaw] = useAppSetting<unknown>(TEXT_SEND_BUTTON_KEY, true);
+  return [raw !== false, (v: boolean) => setRaw(v)];
+}
+
 export const DEFAULT_GRAPH_PERIOD_MS = 33;
 /** App setting (number, ms): how often graphs draw new samples (Settings → Network, "Default graph period"). */
 export const DEFAULT_GRAPH_PERIOD_KEY = 'defaultGraphPeriodMs';
