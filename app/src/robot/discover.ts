@@ -1,9 +1,75 @@
 // Finding topics and tunables automatically, so widgets work with any team's code but default to sensible picks.
-import type { TopicInfo, TopicKind, TunableField } from '@shared/protocol';
+// Roles first (roles.ts and poseRank.ts: pure, re-exported here), legacy names second.
+import { useMemo } from 'react';
+import { roleGroups, type RoleName, type TopicInfo, type TopicKind, type TunableField } from '@shared/protocol';
 import { useRobot } from './store';
 import { progressTopicName } from '../field/routePlan';
+import { rankPoseTopics } from './poseRank';
+import { roleTopicFor, type RoleTopicResult, type RoleTopicSpec, type TopicMap } from './roles';
+
+export {
+  MECHANISM_ROLES,
+  SHOOTER_GROUP_HINT,
+  VISION_POSE_ROLES,
+  VISION_ROLES,
+  batteryTopic,
+  findRoleGains,
+  groupOfPrefix,
+  mechanismGroups,
+  roleTopicFor,
+  shooterGroup,
+  tagIdList,
+  topicGroup,
+  visionGroups,
+} from './roles';
+export type { RoleTopicResult, RoleTopicSpec, TopicMap } from './roles';
+export { autoCompareTopic, mainPoseTopic, rankPoseTopics } from './poseRank';
 
 const SEP = '\u0001';
+
+/** A per-topic-map cache: the topics object changes only when topics are announced or removed, not on values. */
+function cachedOn<T>(fn: (topics: TopicMap) => T): (topics: TopicMap) => T {
+  const cache = new WeakMap<TopicMap, T>();
+  return (topics) => {
+    if (cache.has(topics)) return cache.get(topics) as T;
+    const v = fn(topics);
+    cache.set(topics, v);
+    return v;
+  };
+}
+
+const rankedJoined = cachedOn((topics) => rankPoseTopics(topics).join(SEP));
+
+/** Kind-pose topics ranked best first (rankPoseTopics), re-rendering only when the ranked list changes. */
+export function useRankedPoseTopics(): string[] {
+  const joined = useRobot((s) => rankedJoined(s.topics));
+  return useMemo(() => (joined ? joined.split(SEP) : []), [joined]);
+}
+
+// roleGroups per topic map and role list (the selector runs on every value batch; the map changes far less often)
+const roleGroupsCache = new WeakMap<TopicMap, Map<string, string>>();
+function roleGroupsJoined(topics: TopicMap, roles: readonly RoleName[]): string {
+  let byRoles = roleGroupsCache.get(topics);
+  if (!byRoles) roleGroupsCache.set(topics, (byRoles = new Map()));
+  const key = roles.join(SEP);
+  let joined = byRoles.get(key);
+  if (joined === undefined) byRoles.set(key, (joined = roleGroups(topics, roles).join(SEP)));
+  return joined;
+}
+
+/** The distinct meta.group values of topics with any of these roles (sorted), re-rendering only when they change. */
+export function useRoleGroups(roles: readonly RoleName[]): string[] {
+  const joined = useRobot((s) => roleGroupsJoined(s.topics, roles));
+  return useMemo(() => (joined ? joined.split(SEP) : []), [joined]);
+}
+
+/** roleTopicFor on the live topic map, memoized on the map and on the spec's values (not its identity). */
+export function useRoleTopic(spec: RoleTopicSpec): RoleTopicResult {
+  const topics = useRobot((s) => s.topics);
+  const key = JSON.stringify([spec.configured ?? '', spec.builtIn, spec.role, spec.groups ?? null, spec.fallbackNames ?? null]);
+  const specRef = useMemo(() => spec, [key]); // keyed on the values
+  return useMemo(() => roleTopicFor(topics, specRef), [topics, specRef]);
+}
 
 /** Names of every topic of a kind, re-rendering only when that list changes. */
 export function useTopicNamesOfKind(kind: TopicKind): string[] {

@@ -1,0 +1,112 @@
+// Unit tests for the role helpers in shared/protocol.ts (API-DESIGN section 13, app cases) and the parity check
+// between TOPIC_ROLES and the robot library's KineticRoles.java (every role constant on one side is on the other).
+// Other queue items that add roles extend this file.
+// Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts module directly with type stripping)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  ROLE_FALLBACK_NAMES,
+  TOPIC_ROLES,
+  findTopicByRole,
+  isTopicRole,
+  resolveRoleTopic,
+  roleGroups,
+  roleMetaOf,
+  topicsByRole,
+} from '../shared/protocol.ts';
+
+function topics(rows) {
+  const out = {};
+  for (const [name, meta, writable = false] of rows) out[name] = { name, type: 'double', writable, ...(meta ? { meta } : {}) };
+  return out;
+}
+
+const T = topics([
+  ['Shooter/VelocityTps', { role: 'measured', group: 'Shooter' }],
+  ['Aim/Measured', { role: 'measured', group: 'Aim' }],
+  ['Aim/M', { role: 'measured', group: 'aim' }, true],
+  ['Lift/Height', { role: 'measured', group: 'LIFT' }],
+  ['Arm/kP', { role: 'gain', group: 'Arm', gain: 'kP' }, true],
+  ['Arm/kPshadow', { role: 'gain', group: 'Arm', gain: 'kP' }, false],
+  ['Cam/tx', { role: 'tx', group: 'Cam' }],
+  ['Cam2/tx', { role: 'tx', group: 'Cam2' }],
+  ['Cam2/valid', { role: 'visionValid', group: 'Cam2' }],
+  ['NoGroup/tx', { role: 'tx' }],
+  ['Plain/Value', undefined],
+]);
+
+test('findTopicByRole: group matching is case-insensitive', () => {
+  assert.equal(findTopicByRole(T, 'measured', 'lift'), 'Lift/Height');
+  assert.equal(findTopicByRole(T, 'measured', 'SHOOTER'), 'Shooter/VelocityTps');
+  assert.equal(findTopicByRole(T, 'measured', 'Elevator'), undefined);
+});
+
+test('topicsByRole: read-only before writable, then shorter names, then A-Z; an empty group means any', () => {
+  assert.deepEqual(topicsByRole(T, 'measured', 'Aim'), ['Aim/Measured', 'Aim/M']);
+  assert.deepEqual(topicsByRole(T, 'measured'), ['Lift/Height', 'Aim/Measured', 'Shooter/VelocityTps', 'Aim/M']);
+  assert.deepEqual(topicsByRole(T, 'measured', ''), topicsByRole(T, 'measured'));
+  assert.deepEqual(topicsByRole(T, 'tx'), ['Cam/tx', 'Cam2/tx', 'NoGroup/tx']);
+});
+
+test('topicsByRole: gains are writable by design, so writable gains come first', () => {
+  assert.deepEqual(topicsByRole(T, 'gain', 'Arm'), ['Arm/kP', 'Arm/kPshadow']);
+});
+
+test('resolveRoleTopic: the role first, then the fallback names that are published', () => {
+  assert.equal(resolveRoleTopic(T, 'tx', 'Cam2'), 'Cam2/tx');
+  const legacy = topics([['Limelight/tx', undefined], ['Robot/Battery', undefined], ['Robot/LoopMs', undefined]]);
+  assert.equal(resolveRoleTopic(legacy, 'tx'), 'Limelight/tx');
+  assert.equal(resolveRoleTopic(legacy, 'batteryVolts'), 'Robot/Battery');
+  assert.equal(resolveRoleTopic(legacy, 'loopTime'), 'Robot/LoopMs');
+  assert.equal(resolveRoleTopic(legacy, 'ty'), undefined, 'fallback not published');
+  assert.equal(resolveRoleTopic({}, 'tx'), undefined);
+  // a role with no fallback names
+  assert.equal(resolveRoleTopic(legacy, 'gamePiece'), undefined);
+});
+
+test('an unknown role string resolves by role and has no fallback', () => {
+  const t = topics([['Claw/Holding', { role: 'teamRole', group: 'Claw' }]]);
+  assert.equal(findTopicByRole(t, 'teamRole'), 'Claw/Holding');
+  assert.equal(resolveRoleTopic(t, 'teamRole', 'claw'), 'Claw/Holding');
+  assert.equal(resolveRoleTopic(t, 'otherRole'), undefined);
+  assert.deepEqual(roleGroups(t, ['teamRole']), ['Claw']);
+  assert.equal(isTopicRole('teamRole'), false);
+  assert.equal(isTopicRole('gamePiece'), true);
+});
+
+test('roleGroups: distinct groups (case-insensitive, first spelling kept), sorted; topics without a group skipped', () => {
+  assert.deepEqual(roleGroups(T, ['measured']), ['Aim', 'LIFT', 'Shooter']);
+  assert.deepEqual(roleGroups(T, ['tx', 'visionValid']), ['Cam', 'Cam2']);
+  assert.deepEqual(roleGroups(T, ['status']), []);
+});
+
+test('roleMetaOf: an empty object when a topic has no meta', () => {
+  assert.deepEqual(roleMetaOf(undefined), {});
+  assert.deepEqual(roleMetaOf(T['Plain/Value']), {});
+  assert.equal(roleMetaOf(T['Cam/tx']).group, 'Cam');
+});
+
+test('ROLE_FALLBACK_NAMES: keyed by known roles only; the status and loop time names', () => {
+  for (const k of Object.keys(ROLE_FALLBACK_NAMES)) assert.ok(isTopicRole(k), k);
+  assert.deepEqual(ROLE_FALLBACK_NAMES.loopTime, ['Robot/LoopMs']);
+  assert.deepEqual(ROLE_FALLBACK_NAMES.status, ['Robot/Status']);
+  assert.deepEqual(ROLE_FALLBACK_NAMES.statusLevel, ['Robot/StatusLevel']);
+});
+
+test('TOPIC_ROLES: no duplicates', () => {
+  assert.equal(new Set(TOPIC_ROLES).size, TOPIC_ROLES.length);
+});
+
+// ------------------------------------------------------------------------------------------------ Java parity
+
+test('TOPIC_ROLES and KineticRoles.java list the same roles', () => {
+  const java = readFileSync(new URL('../../robot/src/com/kinetic/KineticRoles.java', import.meta.url), 'utf8');
+  const javaRoles = new Map();
+  for (const m of java.matchAll(/public\s+static\s+final\s+String\s+([A-Z0-9_]+)\s*=\s*"([^"]*)"\s*;/g)) {
+    if (!m[1].startsWith('META_')) javaRoles.set(m[2], m[1]);
+  }
+  assert.ok(javaRoles.size > 30, `parsed ${javaRoles.size} role constants`);
+  for (const [value, name] of javaRoles) assert.ok(TOPIC_ROLES.includes(value), `KineticRoles.${name} = "${value}" is not in TOPIC_ROLES`);
+  for (const role of TOPIC_ROLES) assert.ok(javaRoles.has(role), `TOPIC_ROLES '${role}' has no KineticRoles constant`);
+});

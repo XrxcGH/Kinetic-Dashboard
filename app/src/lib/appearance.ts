@@ -2,88 +2,18 @@
 // radius (app setting `cornerRadius`).  brand.css holds the defaults (Iris, 12 px); this module only overrides the
 // CSS variables on <html> when a setting differs, and removes the overrides when it is back at the default.
 // Every derived text/background pair, including the hover, focus, and selected states, is pushed to WCAG AA (4.5:1)
-// by lightening or darkening the team color away from its text color.
+// by lightening or darkening the team color away from its text color.  The color math lives in shared/colorMath.ts
+// and the presets in ./accentPresets.ts (both pure); the old names are re-exported here.
 import { useLayoutEffect } from 'react';
+import { BLACK, WHITE, contrast, mix, over, parseHex, toHex, untilAll, untilContrast, type Rgb } from '@shared/colorMath';
+import { DEFAULT_ACCENT } from './accentPresets';
 import { useAppSetting } from './appSettings';
 import { useTheme, type ThemeName } from './theme';
 
-export interface AccentPreset {
-  name: string;
-  hex: string;
-}
+export { contrast, parseHex } from '@shared/colorMath';
+export { ACCENT_PRESETS, DEFAULT_ACCENT, type AccentPreset } from './accentPresets';
 
-export const DEFAULT_ACCENT = '#6b4a94'; // Iris
 export const DEFAULT_CORNER_RADIUS = 12;
-
-/** Team-color presets shown in Settings.  Iris is the default look from brand.css. */
-export const ACCENT_PRESETS: AccentPreset[] = [
-  { name: 'Iris', hex: DEFAULT_ACCENT },
-  { name: 'Violet', hex: '#7a4fd0' },
-  { name: 'Orchid', hex: '#a2509e' },
-  { name: 'Indigo', hex: '#4a57b8' },
-  { name: 'Teal', hex: '#237f86' },
-  { name: 'Moss', hex: '#3f7355' },
-  { name: 'Ember', hex: '#b8452a' },
-  { name: 'Gold', hex: '#c58a0a' },
-  { name: 'Slate', hex: '#56617a' },
-];
-
-// ------------------------------------------------------------------------------------------------ color math
-
-type Rgb = [number, number, number];
-const HEX = /^#?([0-9a-f]{6})$/i;
-
-export function parseHex(hex: string | undefined | null): Rgb | null {
-  const m = HEX.exec((hex ?? '').trim());
-  if (!m) return null;
-  const n = parseInt(m[1], 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-function toHex([r, g, b]: Rgb): string {
-  const h = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
-  return `#${h(r)}${h(g)}${h(b)}`;
-}
-
-function mix(a: Rgb, b: Rgb, t: number): Rgb {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-}
-
-function luminance([r, g, b]: Rgb): number {
-  const f = (v: number) => {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-  };
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-}
-
-export function contrast(a: Rgb, b: Rgb): number {
-  const la = luminance(a);
-  const lb = luminance(b);
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
-
-/** Moves `color` toward `toward` in small steps until it has at least `ratio` contrast against `against`. */
-function untilContrast(color: Rgb, against: Rgb, toward: Rgb, ratio = 4.5): Rgb {
-  return untilAll(color, toward, (c) => contrast(c, against) >= ratio);
-}
-
-const WHITE: Rgb = [255, 255, 255];
-const BLACK: Rgb = [0, 0, 0];
-
-/** Moves `color` toward `toward` in small steps until `ok` holds (or `toward` is reached). */
-function untilAll(color: Rgb, toward: Rgb, ok: (c: Rgb) => boolean): Rgb {
-  for (let i = 0; i <= 40; i++) {
-    const c = mix(color, toward, i / 40);
-    if (ok(c)) return c;
-  }
-  return toward;
-}
-
-/** `c` at opacity `a` composited over the opaque `bg`. */
-function over(c: Rgb, a: number, bg: Rgb): Rgb {
-  return mix(bg, c, a);
-}
 
 /** Surfaces and inks of each theme (the values of brand.css) that the derived colors must read on. */
 const THEME: Record<

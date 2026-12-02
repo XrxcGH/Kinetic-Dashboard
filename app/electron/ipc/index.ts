@@ -19,6 +19,33 @@ import { updateHandlers } from '../updater';
 
 type Channel = { [NS in keyof KineticNativeApi]: `${NS & string}.${keyof KineticNativeApi[NS] & string}` }[keyof KineticNativeApi];
 
+/** Placeholder for a contract channel whose handler lands in a later step (Controllers IPC). */
+const notYet: Handler = () => {
+  throw new Error('Not available yet');
+};
+
+// Stubs for the contract channels added ahead of their handlers.  The Controllers IPC step replaces the first group
+// (files, clipboard, source, controls) and the title bar main-process step replaces `window.*` (electron/ipc/window.ts).
+const stubHandlers = {
+  'fs.writeBinary': notYet,
+  'clipboard.writePng': notYet,
+  'source.scanControls': notYet,
+  'controls.projectFile': notYet,
+  'controls.read': notYet,
+  'controls.write': notYet,
+  // window.*: return quietly, as the real handlers do when there is no window
+  'window.state': () => ({ frame: 'native', maximized: false, fullScreen: false, focused: true }),
+  'window.setTitleBar': () => undefined,
+  'window.close': () => undefined,
+  'window.setFullScreen': () => undefined,
+  'window.edit': () => undefined,
+  'window.toggleDevTools': () => undefined,
+  'window.reload': () => undefined,
+  'window.busy': () => ({ jobs: [] }),
+  'window.relaunch': () => undefined,
+  'window.fitBesideDs': () => ({ ok: false, reserve: 0, clamped: false, tooSmall: false }),
+} satisfies Partial<Record<Channel, Handler>>;
+
 const handlers: Record<Channel, Handler> = {
   ...settingsHandlers,
   ...fileHandlers,
@@ -27,6 +54,7 @@ const handlers: Record<Channel, Handler> = {
   ...adbHandlers,
   ...autosHandlers,
   ...updateHandlers,
+  ...stubHandlers,
   'tools.detect': () => detectTools(true),
   'tools.openInAndroidStudio': openInAndroidStudio,
   'tools.openInVSCode': openInVSCode,
