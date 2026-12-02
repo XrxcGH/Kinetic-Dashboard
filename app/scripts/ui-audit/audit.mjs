@@ -5,6 +5,7 @@
 //   npm run audit:ui -- [--base http://localhost:5180] [--sim ws://localhost:5810/ws] [--out DIR] [--quick]
 //                       [--jobs 3] [--pages dashboard,autos] [--browser PATH] [--no-running] [--headful]
 //                       [--matrix] [--sweep] [--app-settings '{"key":value}']
+//                       [--states connected,disconnected,competition,teleop,auto] [--list]
 //
 // See scripts/ui-audit/README.md.  Writes <out>/<run-id>/report.md, report.json, and shots/.
 import fs from 'node:fs';
@@ -44,9 +45,27 @@ const EXTRA_APP_SETTINGS = (() => {
   } catch {
     /* reported below */
   }
-  console.error(`[ui-audit] --app-settings must be a JSON object, for example '{"competitionMode":true}' (got ${raw}).`);
+  console.error(`[ui-audit] --app-settings must be a JSON object, for example '{"textInputSendButton":false}' (got ${raw}).`);
   process.exit(2);
 })();
+/** The robot states of the matrix: a combo is in exactly one (an OpMode pass is "teleop" or "auto"). */
+const STATES = ['connected', 'disconnected', 'competition', 'teleop', 'auto'];
+/** --states: only the combos in these states ("running" is teleop and auto); every state by default. */
+const ONLY_STATES = (() => {
+  const list = (opt('states', '') || '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+    .flatMap((s) => (s === 'running' ? ['teleop', 'auto'] : [s]));
+  const bad = list.filter((s) => !STATES.includes(s));
+  if (bad.length) {
+    console.error(`[ui-audit] --states takes ${STATES.join(', ')}, or running (got ${bad.join(', ')}).`);
+    process.exit(2);
+  }
+  return list;
+})();
+/** --list: print the combos of the run (the simulator assumed reachable) and exit; no app, simulator, or browser. */
+const LIST = flag('list');
 const BASE = opt('base', process.env.UI_AUDIT_BASE || 'http://localhost:5180').replace(/\/$/, '');
 const SIM = opt('sim', process.env.UI_AUDIT_SIM || 'ws://localhost:5810/ws');
 const OUT_ROOT = path.resolve(opt('out', process.env.UI_AUDIT_OUT || path.join(os.tmpdir(), 'kinetic-ui-audit')));
@@ -75,7 +94,7 @@ const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').sl
 const RUN_ID = `${stamp}${QUICK ? '-quick' : ''}`;
 const OUT = path.join(OUT_ROOT, RUN_ID);
 const SHOTS = path.join(OUT, 'shots');
-fs.mkdirSync(SHOTS, { recursive: true });
+if (!LIST) fs.mkdirSync(SHOTS, { recursive: true });
 
 const PRELUDE = fs.readFileSync(path.join(HERE, 'prelude.js'), 'utf8');
 const CHECKS = fs.readFileSync(path.join(HERE, 'checks.js'), 'utf8');
@@ -168,6 +187,16 @@ const AUDIT_TEAM = { number: '888888', name: '' };
 const APP_SETTINGS = { teamIdentity: AUDIT_TEAM };
 /** The query string of a normal run: the desktop app's caption-button reserve (TITLEBAR-SPEC 11). */
 const DESKTOP_QUERY = '?titlebar=desktop';
+/**
+ * The competition state (API-DESIGN 8.6, item 5 C1): the app setting `competitionMode` is on, so Kinetic never connects
+ * to the robot. It shows the competition banner and "Off: competition mode" on the connection bar, and Settings >
+ * Network shows the Competition mode card switched on. Audited on the pages that look different without a robot or
+ * that would otherwise reach the robot over HTTP (the Dashboard, the Drive Station, Settings, Logs, and Robot Web Apps).
+ */
+const COMPETITION_PAGES = ['dashboard', 'driver', 'settings', 'logs', 'integrations'];
+const COMPETITION = { conn: 'competition', pages: COMPETITION_PAGES, appSettings: { competitionMode: true } };
+/** The robot state of a combo (one of STATES). */
+const comboState = (c) => c.run || c.conn;
 
 /** The team-color presets of Settings (src/lib/accentPresets.ts), for the accent sweep. */
 async function loadAccentPresets() {
@@ -200,6 +229,8 @@ function combos(simOk, presets) {
     const k = { vw, vh, theme, scale: 1, accent: null, accentName: null, conn: simOk ? 'connected' : 'disconnected', run: null, deep: false, pages: null, query: DESKTOP_QUERY, tags: [], ...o };
     if (!simOk && k.conn === 'connected') k.conn = 'disconnected';
     k.appSettings = { ...APP_SETTINGS, ...(o.appSettings || {}), ...EXTRA_APP_SETTINGS };
+    // The competition state is the seeded setting, so --app-settings cannot turn it off there.
+    if (k.conn === 'competition') k.appSettings.competitionMode = true;
     k.url = `${BASE}/${k.query}`;
     const color = k.accentName ? k.accentName.toLowerCase() : k.accent ? 'gold' : 'default-color';
     k.label = `${vw}x${vh} ${k.theme} ${Math.round(k.scale * 100)}% ${color} ${k.run ? `running-${k.run}` : k.conn}${k.tags.length ? ' ' + k.tags.join(' ') : ''}`;
@@ -216,6 +247,7 @@ function combos(simOk, presets) {
     c('m', 'light', { accent: GOLD });
     c('m', 'dark', { conn: 'disconnected' });
     c('m', 'light', { conn: 'disconnected' });
+    for (const theme of THEMES) c('m', theme, COMPETITION);
     if (RUNNING && simOk) {
       c('m', 'dark', { run: 'teleop' });
       c('m', 'dark', { run: 'auto' });
@@ -227,6 +259,8 @@ function combos(simOk, presets) {
     for (const size of ['s', 'm', 'l']) for (const theme of THEMES) c(size, theme, { scale: 1.25 });
     for (const size of ['m', 'l']) for (const theme of THEMES) c(size, theme, { accent: GOLD });
     for (const size of ['s', 'm', 'l']) for (const theme of THEMES) c(size, theme, { conn: 'disconnected' });
+    // Competition mode on (no robot connection on purpose): the banner and the connection bar's "Off" state.
+    for (const size of ['s', 'm']) for (const theme of THEMES) c(size, theme, COMPETITION);
     // The browser build with no caption-button reserve, and no team number (the app's defaults).
     c('s', 'dark', { query: '', pages: ['dashboard'], sidePanel: true, appSettings: { teamIdentity: null }, tags: ['plain-browser', 'no-team'] });
     // The narrowest title bar: the five menus folded into one Menu button.
@@ -297,8 +331,23 @@ const isConnected = () => {
   return btn && !/connecting|not connected|no .* library/i.test(st);
 };
 const isDisconnected = () => [...document.querySelectorAll('.connbar button')].some((b) => b.textContent.trim() === 'Connect');
+// Competition mode: the banner is up, the connection bar says "Off" ("Off: competition mode", or "Off" when the bar is
+// tight), and its Connect button is disabled.
+const isCompetitionOff = () => {
+  const banner = document.querySelector('[role="region"][aria-label="Competition mode"], .competition-banner');
+  const connect = [...document.querySelectorAll('.connbar button')].find((b) => b.textContent.trim() === 'Connect');
+  const st = document.querySelector('.connbar-status')?.textContent || '';
+  return !!banner && !!connect && connect.disabled && /\bOff\b/.test(st);
+};
 
 async function ensureConnection(page, combo) {
+  if (combo.conn === 'competition') {
+    // The app never connects in this state, so nothing is clicked (Connect is disabled anyway): wait for the state.
+    await page
+      .waitForFunction(isCompetitionOff, { timeout: 10000 })
+      .catch(() => errors.push({ combo: combo.label, where: 'competition', message: 'Competition mode did not show: no competition banner, or the connection bar is not "Off: competition mode" with Connect disabled' }));
+    return;
+  }
   const want = combo.conn === 'disconnected' && !combo.run ? 'err' : 'ok';
   if (want === 'err') {
     // Disconnect stops the auto-reconnect.
@@ -838,6 +887,33 @@ async function visitWindowCard(page, combo, p) {
   });
 }
 
+/**
+ * Settings > Network > Competition mode in the competition state: the card with its switch on (the seeded setting),
+ * next to the robot address controls that cannot connect. "Network: Competition mode on".
+ */
+async function visitCompetitionCard(page, combo, p) {
+  const state = 'Network: Competition mode on';
+  await step(combo, p, state, async () => {
+    await closeDialogs(page);
+    const ok = await page.evaluate(() => {
+      const t = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => /network/i.test(x.textContent || ''));
+      t?.click();
+      return !!t;
+    });
+    if (!ok) throw new Error('The Settings Network tab was not found');
+    await page.waitForSelector('#settings-competition', { timeout: 5000 });
+    await page.evaluate(() => document.getElementById('settings-competition')?.scrollIntoView({ block: 'start' }));
+    await settle(page, 300);
+    const on = await page.evaluate(() => {
+      const sw = document.querySelector('#settings-competition :is([role=switch], input[type=checkbox])');
+      return sw ? sw.getAttribute('aria-checked') === 'true' || sw.checked === true : null;
+    });
+    await capture(page, combo, p, state, { shotAlways: true });
+    if (on === null) throw new Error('The Competition mode card has no switch');
+    if (!on) throw new Error('The Competition mode switch is off although competitionMode was seeded on');
+  });
+}
+
 // The Field settings "No-go areas" check box (item 2 S6). Until it exists, the Autos page part of the Auto Builder
 // step is skipped (main() adds a note), so the audit does not report a missing control as an error.
 const HAS_NOGO_SETTING = (() => {
@@ -1311,6 +1387,7 @@ async function auditCombo(browser, combo, allPages) {
         if (p.id === 'dashboard' && combo.textInput) await visitTextInput(page, combo, p);
         await closeDialogs(page);
       }
+      if (p.id === 'settings' && combo.conn === 'competition') await visitCompetitionCard(page, combo, p);
     }
   } finally {
     await context.close().catch(() => {});
@@ -1474,7 +1551,21 @@ function writeReport(meta, groups, pagesIn) {
 }
 
 // ------------------------------------------------------------------------------------------------ main
+/** --states: is this combo's robot state one of them (every state when the option is not given). */
+const wantState = (c) => !ONLY_STATES.length || ONLY_STATES.includes(comboState(c));
+
+/** --list: the combos of the run, one JSON line each, with their state and pages (the simulator assumed reachable). */
+async function listCombos() {
+  let pages = readPages();
+  if (ONLY_PAGES.length) pages = pages.filter((p) => ONLY_PAGES.includes(p.id));
+  const presets = SWEEP ? await loadAccentPresets() : [];
+  const list = combos(true, presets).filter((c) => comboPages(c, pages).length && wantState(c));
+  for (const c of list)
+    console.log(JSON.stringify({ id: c.id, state: comboState(c), theme: c.theme, size: [c.vw, c.vh], scale: c.scale, deep: c.deep, pages: comboPages(c, pages).map((p) => p.id), appSettings: c.appSettings }));
+}
+
 async function main() {
+  if (LIST) return listCombos();
   // the app must be up
   try {
     const r = await fetch(BASE);
@@ -1494,10 +1585,13 @@ async function main() {
 
   const before = await simState();
   const simOk = !!before;
-  if (!simOk) notes.push(`Simulator not reachable at ${SIM}: every pass ran disconnected and the OpMode passes were skipped.`);
+  if (!simOk) notes.push(`Simulator not reachable at ${SIM}: every pass that connects ran disconnected (the competition passes never connect) and the OpMode passes were skipped.`);
   const presets = SWEEP ? await loadAccentPresets() : [];
   if (SWEEP && !presets.length) notes.push('The accent sweep found no presets in src/lib/accentPresets.ts.');
-  const list = combos(simOk, presets).filter((c) => comboPages(c, pages).length);
+  const list = combos(simOk, presets).filter((c) => comboPages(c, pages).length && wantState(c));
+  if (ONLY_STATES.length) notes.push(`Only the robot states ${ONLY_STATES.join(', ')} (--states).`);
+  if (list.some((c) => c.conn === 'competition'))
+    notes.push(`The competition combos seed competitionMode: true (no robot connection on purpose; the banner and "Off: competition mode" must show) on ${COMPETITION_PAGES.filter((id) => pages.some((p) => p.id === id)).join(', ')}.`);
   notes.push(`Seeded app settings: ${JSON.stringify({ ...APP_SETTINGS, ...EXTRA_APP_SETTINGS })} in every combo (the plain-browser run has no team number); every combo opens ${DESKTOP_QUERY} unless its line below names another URL query.`);
   log(`${list.length} combos × ${pages.length} pages, ${JOBS} at a time → ${OUT}`);
 
