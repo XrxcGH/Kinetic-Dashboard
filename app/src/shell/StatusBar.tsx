@@ -3,7 +3,8 @@
 // Like the connection bar, it fits itself to the width by levels (useFitLevel) instead of cutting text.
 import { useRef } from 'react';
 import { useRobot } from '../robot/store';
-import { addrText, BATTERY, batteryLevel, OP_STATE, visibleOpModeName, type BatteryLevel } from '../robot/selectors';
+import { addrText, BATTERY, batteryLevel, OP_STATE, useBatteryVolts, useCompetitionOff, visibleOpModeName, type BatteryLevel } from '../robot/selectors';
+import { competitionStatusText } from '../robot/competitionStatus';
 import { UpdateChip } from './update/UpdateChip';
 import { useFitLevel } from './useFitLevel';
 import { useAppInfo } from '../lib/hooks';
@@ -29,11 +30,12 @@ export function StatusBar() {
   const opModeState = useRobot((s) => s.opModeState);
   const latencyMs = useRobot((s) => s.latencyMs);
   const source = useRobot((s) => s.source);
-  // Rounded in the selector so the bar re-renders when the shown digit changes, not on every sample.
-  const battery = useRobot((s) => {
-    const v = s.values['Robot/Battery'];
-    return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10) / 10 : null;
-  });
+  // The battery by role (batteryVolts, else Robot/Battery), shown to one decimal.
+  const volts = useBatteryVolts();
+  const battery = volts == null ? null : Math.round(volts * 10) / 10;
+  const competitionOff = useCompetitionOff();
+  const competitionLocal = useRobot((s) => s.competitionLocal);
+  const competitionRobot = useRobot((s) => s.competitionRobot);
   const version = useAppInfo()?.version || null;
   const [team] = useTeamIdentity();
   const teamText = teamLabel(team); // '' when no number is set: no label and no separator
@@ -43,6 +45,11 @@ export function StatusBar() {
   const connected = status === 'connected' && !replay;
   const connecting = status === 'connecting' && !replay;
   const addr = addrText(host, port);
+  // Competition mode keeps Kinetic off the robot on purpose: the same status word as the connection bar.
+  const comp =
+    competitionOff && !connected && !replay
+      ? competitionStatusText({ local: competitionLocal, robot: competitionRobot, remembered: false, status, source, host })
+      : null;
 
   const hasRobot = connected || replay;
   const robotName = hello?.robot.name ? `${hello.robot.name}${hello.robot.sim ? ' (simulator)' : ''}` : replay ? 'Recording' : 'Robot';
@@ -51,7 +58,7 @@ export function StatusBar() {
   const showBattery = battery != null && hasRobot;
 
   // What is shown, for the fit (the latency and battery readings keep their width: tabular digits).
-  const fitKey = [status, source, addr, robotName, opName ?? '', opModeState?.state ?? '', showBattery, version ?? '', teamText].join('|');
+  const fitKey = [status, source, addr, robotName, opName ?? '', opModeState?.state ?? '', showBattery, version ?? '', teamText, !!comp].join('|');
   const level = useFitLevel(barRef, LV_TIGHT, fitKey);
   const tight = level >= LV_TIGHT;
 
@@ -64,7 +71,9 @@ export function StatusBar() {
           text: level >= LV_SHORT_CONN ? 'Robot: connected' : `Robot: connected (${addr})`,
           tip: `Connected to the robot at ${addr}`,
         }
-      : connecting
+      : comp
+        ? { tone: 'off', icon: '⏻', text: level >= LV_SHORT_CONN ? 'Robot: off' : 'Robot: off (competition mode)', tip: comp.long }
+        : connecting
         ? {
             tone: 'warn',
             icon: '',

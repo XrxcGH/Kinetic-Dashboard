@@ -10,7 +10,7 @@ import { isElectron, native, openExternal } from '../lib/ipc';
 import { joinPath } from '../lib/paths';
 import { useProjectDir } from '../lib/appSettings';
 import { notify } from '../components/toast';
-import { useRobot, type RobotStore } from '../robot/store';
+import { robotRequestsBlocked, useRobot, type RobotStore } from '../robot/store';
 import { githubPage } from './code/logic';
 import { PRODUCT } from '@shared/names';
 import { Icon, type IconName } from '../components/icons';
@@ -122,7 +122,8 @@ function robotHasLimelight(s: RobotStore): boolean {
   return hit;
 }
 
-type Reach = 'checking' | 'up' | 'down';
+/** 'off': not checked, because competition mode keeps Kinetic off the robot. */
+type Reach = 'checking' | 'up' | 'down' | 'off';
 
 async function probe(url: string, timeoutMs = 2500): Promise<boolean> {
   try {
@@ -172,8 +173,15 @@ export default function IntegrationsPage() {
   const { tabs, view } = useTabs();
   const [reach, setReach] = useState<Record<string, Reach>>({});
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
+  const blocked = useRobot(robotRequestsBlocked);
 
   const check = useCallback(async () => {
+    // Competition mode: no port probes (the cards say "Not checked").
+    if (robotRequestsBlocked()) {
+      setReach(Object.fromEntries(APPS.map((a) => [a.id, 'off' as Reach])));
+      setCheckedAt(null);
+      return;
+    }
     setReach(Object.fromEntries(APPS.map((a) => [a.id, 'checking' as Reach])));
     await Promise.all(
       APPS.map(async (a) => {
@@ -182,7 +190,7 @@ export default function IntegrationsPage() {
       }),
     );
     setCheckedAt(Date.now());
-  }, [host]);
+  }, [host, blocked]);
 
   useEffect(() => {
     void check();
@@ -190,13 +198,18 @@ export default function IntegrationsPage() {
     return () => clearInterval(t);
   }, [check]);
 
+  // Competition mode: the robot pages opened here earlier are closed, so their web views never load from the robot.
+  useEffect(() => {
+    if (blocked) useTabs.setState({ tabs: [], active: null, view: 'apps' });
+  }, [blocked]);
+
   // Listed: the RC console, every app this robot uses, and every app that answers.  The rest wait in "Not found".
   const expected = (a: WebApp) => !a.lib || libs.has(a.lib);
   const shown = APPS.filter((a) => expected(a) || (reach[a.id] === 'up' && !a.onRcServer));
   const others = APPS.filter((a) => !shown.includes(a));
   const upCount = shown.filter((a) => reach[a.id] === 'up').length;
   const checking = Object.values(reach).some((r) => r === 'checking');
-  const showViewer = view === 'tabs' && tabs.length > 0;
+  const showViewer = view === 'tabs' && tabs.length > 0 && !blocked;
 
   return (
     <div className={`wa-page fade-in ${showViewer ? 'fill' : ''}`}>
@@ -234,7 +247,13 @@ export default function IntegrationsPage() {
               Open tabs ({tabs.length})
             </button>
           </div>
-          <button className={`btn ${checking ? 'busy' : ''}`} onClick={() => void check()} aria-label="Check which robot pages answer" title="Ask every robot page again">
+          <button
+            className={`btn ${checking ? 'busy' : ''}`}
+            onClick={() => void check()}
+            disabled={blocked}
+            aria-label="Check which robot pages answer"
+            title={blocked ? 'Competition mode is on, so Kinetic does not contact the robot' : 'Ask every robot page again'}
+          >
             {!checking && <Icon name="refresh" />} Check again
           </button>
         </div>
@@ -247,11 +266,16 @@ export default function IntegrationsPage() {
             <div className="wa-section-head">
               <h2 id="robot-apps-title">On the robot</h2>
               <span className={`badge ${!checkedAt ? 'off' : upCount ? 'ok' : 'warn'}`} role="status" aria-live="polite">
-                {checkedAt ? `${upCount ? '✓' : '!'} ${upCount} of ${shown.length} answer` : '… Checking'}
+                {blocked ? 'Not checked: competition mode' : checkedAt ? `${upCount ? '✓' : '!'} ${upCount} of ${shown.length} answer` : '… Checking'}
               </span>
               {checkedAt && <span className="hint">Checked at {new Date(checkedAt).toLocaleTimeString()}. {PRODUCT} checks again every 20 seconds.</span>}
             </div>
-            {checkedAt != null && upCount === 0 && (
+            {blocked && (
+              <Callout kind="info">
+                Competition mode is on, so {PRODUCT} does not contact the robot. Turn it off in Settings or on the banner to check these pages.
+              </Callout>
+            )}
+            {!blocked && checkedAt != null && upCount === 0 && (
               <Callout kind="warn">
                 No robot page answers at <span className="mono">{host}</span>. Join the robot Wi-Fi and make sure the Control Hub is on. You can still
                 open a page; it loads once the robot answers.
@@ -321,7 +345,9 @@ function AppCard({
         <span
           className={`badge ${reach === 'up' ? 'ok' : reach === 'down' && expected ? 'err' : 'off'}`}
           title={
-            reach === 'up'
+            reach === 'off'
+              ? `Competition mode is on, so ${PRODUCT} does not contact the robot.`
+              : reach === 'up'
               ? 'Something answers at this address'
               : rcAnswers
                 ? `The Robot Controller answers at this address whether or not ${app.name} is in the robot code, and no chosen project names it.`
@@ -332,7 +358,9 @@ function AppCard({
                 : 'Checking whether this page answers'
           }
         >
-          {reach === 'up' ? (
+          {reach === 'off' ? (
+            'Not checked'
+          ) : reach === 'up' ? (
             '✓ Answers'
           ) : rcAnswers ? (
             'Not found'
@@ -359,10 +387,11 @@ function AppCard({
       <div className="cd-actions">
         {canEmbed && (
           <button
-            className={`btn ${reach === 'down' ? '' : 'primary'}`}
+            className={`btn ${reach === 'down' || reach === 'off' ? '' : 'primary'}`}
             onClick={() => openTab(url, app.name)}
+            disabled={reach === 'off'}
             aria-label={`Open ${app.name} here`}
-            title="Open this page in a tab inside the app"
+            title={reach === 'off' ? `Competition mode is on, so ${PRODUCT} does not open robot pages` : 'Open this page in a tab inside the app'}
           >
             Open here
           </button>

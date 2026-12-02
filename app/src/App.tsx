@@ -5,6 +5,7 @@ import { useTitleBar } from './shell/titlebar/titlebarStore';
 import { documentTitle } from './shell/titlebar/titleText';
 import { useNarrowWindow, useNavCollapse } from './shell/navCollapse';
 import { ConnectionBar } from './shell/ConnectionBar';
+import { CompetitionBanner } from './shell/CompetitionBanner';
 import { ToastHost } from './components/toast';
 import { DialogHost } from './components/Modal';
 import { UpdatePrompt } from './shell/update/UpdatePrompt';
@@ -14,6 +15,7 @@ import { NavIcon } from './shell/NavIcons';
 import { useUiScale } from './lib/uiScale';
 import { useAppearance } from './lib/appearance';
 import { useRobot } from './robot/store';
+import { loadCompetitionSetting } from './robot/competition';
 import { navigate, useNav } from './lib/nav';
 import { ensureLayoutLoaded } from './dashboard/layoutStore';
 import { makeDefaultLayout } from './dashboard/widgetFactory';
@@ -37,8 +39,9 @@ export default function App() {
   const toggleRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    // Connect on start-up (auto-reconnects until the user presses Disconnect).
-    useRobot.getState().connect();
+    // Connect on start-up (auto-reconnects until the user presses Disconnect), once the competition mode setting is
+    // known: while it is on, connect() makes no robot connection.
+    void loadCompetitionSetting().then(() => useRobot.getState().connect());
     startRobotEvents();
     startFieldBridge();
     void ensureLayoutLoaded(makeDefaultLayout);
@@ -133,6 +136,7 @@ export default function App() {
         {overlay && <div className="nav-scrim fade-in" onClick={() => setNarrowOpen(false)} aria-hidden />}
         <div className="main">
           <ConnectionBar />
+          <CompetitionBanner />
           <div className="page-wrap">
             {/* tabIndex -1: the focus can be put here (never by Tab) when the control that had it goes away. */}
             <main key={page.id} className={`page page-anim ${FILL_PAGES.has(page.id) ? 'fill' : ''}`} aria-label={page.label} tabIndex={-1}>

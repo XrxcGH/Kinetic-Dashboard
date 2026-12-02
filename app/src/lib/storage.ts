@@ -16,6 +16,8 @@ export const UI_SCALE_KEY = 'kinetic.uiScale';
 export const DROP_PICK_BEST_KEY = 'kinetic.dropPickBest';
 /** Id of the page shown (lib/nav.ts). */
 export const PAGE_KEY = 'kinetic.page';
+/** JSON string[]: robot addresses that announced competition mode (robot/store.ts; list helpers in robot/competitionStatus.ts). */
+export const COMPETITION_HOSTS_KEY = 'kinetic.competitionHosts';
 
 // ------------------------------------------------------------------------------------------------ raw strings
 

@@ -2,7 +2,19 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DEFAULT_PORT } from '@shared/protocol';
 import { useRobot } from '../robot/store';
-import { activeOpModeName, addrText, BATTERY, batteryLevel, buildLabel, opStateInfo, ROBOT_HOSTS, visibleOpModeName } from '../robot/selectors';
+import {
+  activeOpModeName,
+  addrText,
+  BATTERY,
+  batteryLevel,
+  buildLabel,
+  opStateInfo,
+  ROBOT_HOSTS,
+  useBatteryVolts,
+  useCompetitionOff,
+  visibleOpModeName,
+} from '../robot/selectors';
+import { competitionStatusText } from '../robot/competitionStatus';
 import { useTheme } from '../lib/theme';
 import { navigate, openDoc, SETUP_DOC } from '../lib/nav';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
@@ -40,7 +52,10 @@ export function ConnectionBar() {
   const lastError = useRobot((s) => s.lastError);
   const noLibrary = useRobot((s) => s.noLibrary);
   const source = useRobot((s) => s.source);
-  const battery = useRobot((s) => s.values['Robot/Battery'] as number | undefined);
+  const battery = useBatteryVolts();
+  const competitionOff = useCompetitionOff();
+  const competitionLocal = useRobot((s) => s.competitionLocal);
+  const competitionRobot = useRobot((s) => s.competitionRobot);
   const recording = useRecorder((s) => s.recording);
   const recStarted = useRecorder((s) => s.startedAt);
   const { theme, toggle } = useTheme();
@@ -90,9 +105,12 @@ export function ConnectionBar() {
   const replay = source === 'replay';
   const connected = status === 'connected';
   const hasRobot = connected || replay;
+  // Competition mode keeps Kinetic off the robot on purpose (the app setting, or the robot's announcement): not an error.
+  const compOff = competitionOff && !connected && !replay;
+  const comp = compOff ? competitionStatusText({ local: competitionLocal, robot: competitionRobot, remembered: false, status, source, host }) : null;
   // The robot app answered on port 8080 but Kinetic did not: the robot's code has no Kinetic library.
-  const missingLib = noLibrary && !connected && !replay;
-  const dot = replay ? 'info' : connected ? 'ok' : status === 'connecting' ? 'warn live' : 'err';
+  const missingLib = noLibrary && !connected && !replay && !compOff;
+  const dot = replay ? 'info' : connected ? 'ok' : compOff ? 'off' : status === 'connecting' ? 'warn live' : 'err';
   const opName = visibleOpModeName(opModeState);
   const opActive = activeOpModeName(opModeState) != null;
   const robotName = `${hello?.robot.name ?? 'Robot'}${hello?.robot.sim ? ' (simulator)' : ''}`;
@@ -109,6 +127,7 @@ export function ConnectionBar() {
     status,
     source,
     missingLib,
+    compOff,
     robotName,
     // The reading has a fixed slot for up to "999 ms" (.connbar-latency), so only a longer one needs a new fit.
     latencyMs != null && Math.round(latencyMs) >= 1000,
@@ -129,7 +148,9 @@ export function ConnectionBar() {
     ? 'Replaying a recording (not connected)'
     : connected
       ? `${robotName} · ${latencyText}`
-      : missingLib
+      : comp
+        ? comp.full
+        : missingLib
         ? `No ${PRODUCT} library on the robot`
         : status === 'connecting'
           ? 'Connecting…'
@@ -144,9 +165,11 @@ export function ConnectionBar() {
         : lv >= LV_NO_LATENCY
           ? robotName
           : fullStatus
-      : missingLib && lv >= LV_SHORT_STATUS
-        ? `No ${PRODUCT} library`
-        : fullStatus;
+      : comp && lv >= LV_SHORT_STATUS
+        ? comp.short
+        : missingLib && lv >= LV_SHORT_STATUS
+          ? `No ${PRODUCT} library`
+          : fullStatus;
   // On screen, the round trip sits in a fixed-width slot so the bar does not jump (or need a new fit) as it changes.
   const statusShown =
     connected && !replay && lv < LV_NO_LATENCY ? (
@@ -177,8 +200,10 @@ export function ConnectionBar() {
       : []),
   ];
 
-  const statusIcon = replay ? '⟲' : connected ? '✓' : missingLib ? '!' : status === 'connecting' ? '…' : '✕';
-  const statusTone = connected && !replay ? 'text-go' : replay ? 'text-accent' : missingLib || status === 'connecting' ? 'text-warn' : 'muted';
+  const statusIcon = replay ? '⟲' : connected ? '✓' : compOff ? '⏻' : missingLib ? '!' : status === 'connecting' ? '…' : '✕';
+  const statusTone = connected && !replay ? 'text-go' : replay ? 'text-accent' : compOff ? 'muted' : missingLib || status === 'connecting' ? 'text-warn' : 'muted';
+  // The tooltip names the two ways back while competition mode keeps Kinetic off.
+  const statusTip = comp ? comp.long : lastError ?? fullStatus;
   const themeLabel = `Switch to the ${theme === 'dark' ? 'paper (light)' : 'ink (dark)'} theme`;
   const opWord = opModeState?.state ?? '';
   const opTip = opName ? `${opWord}: ${opName}` : 'No OpMode is running';
@@ -225,7 +250,18 @@ export function ConnectionBar() {
           </button>
         </div>
         {status === 'disconnected' || replay ? (
-          <button className="btn primary" onClick={() => connectTo(addr)} disabled={replay} title={replay ? 'Exit the replay first' : 'Connect to the robot'}>
+          <button
+            className="btn primary"
+            onClick={() => connectTo(addr)}
+            disabled={replay || competitionLocal}
+            title={
+              replay
+                ? 'Exit the replay first'
+                : competitionLocal
+                  ? 'Competition mode is on. Turn it off in Settings or on the banner.'
+                  : 'Connect to the robot'
+            }
+          >
             Connect
           </button>
         ) : (
@@ -249,7 +285,7 @@ export function ConnectionBar() {
           {statusText}
         </button>
       ) : (
-        <span className={`connbar-status${iconOnly ? ' icon-only' : ''}`} title={lastError ?? fullStatus}>
+        <span className={`connbar-status${iconOnly ? ' icon-only' : ''}`} title={statusTip}>
           <span className={`connbar-status-icon ${statusTone}`} aria-hidden>
             {statusIcon}
           </span>

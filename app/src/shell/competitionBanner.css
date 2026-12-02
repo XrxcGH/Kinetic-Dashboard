@@ -1,0 +1,31 @@
+/* Competition mode banner (shell/CompetitionBanner.tsx): a strip under the connection bar while the setting is on.
+   Tokens only, each with a fallback.  The text is --text on the warn soft fill (AA in ink and paper, brand.css); it
+   wraps on narrow windows instead of being cut. */
+.competition-banner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1, 4px) var(--space-3, 12px);
+  min-width: 0;
+  padding: 6px var(--space-3, 12px);
+  border-bottom: 1px solid var(--border);
+  background: var(--warn-soft);
+  color: var(--text);
+}
+.competition-banner-icon {
+  flex: none;
+  font-weight: 700;
+  color: var(--warn);
+}
+.competition-banner-text {
+  flex: 1 1 320px;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.competition-banner-off {
+  flex: none;
+}

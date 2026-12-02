@@ -1,12 +1,13 @@
 // Logs & Recordings: the live Kinetic message log, the robot controller log, and the session recorder
 // (record everything the robot sends, plot it, export CSV, or replay it through every page).
 import { useEffect } from 'react';
-import { useRobot } from '../robot/store';
+import { robotRequestsBlocked, useRobot } from '../robot/store';
 import { useNav } from '../lib/nav';
 import { formatDuration } from '../lib/format';
 import { useNow } from '../lib/hooks';
 import { useRecordToggle, useRecorder } from '../robot/recorder';
 import { Icon, type IconName } from '../components/icons';
+import { EmptyState } from '../components/pageKit';
 import { setTab, useLogsUi, type TabId } from './logs/logsUi';
 import { LiveLog } from './logs/LiveLog';
 import { RobotLog } from './logs/RobotLog';
@@ -22,6 +23,8 @@ const TABS: { id: TabId; label: string; hint: string; icon: IconName }[] = [
 export default function LogsPage() {
   const tab = useLogsUi((s) => s.tab);
   const navTab = useNav((s) => s.params.tab);
+  // Competition mode: the robot log is never asked for (it comes straight from the Control Hub).
+  const blocked = useRobot(robotRequestsBlocked);
 
   useEffect(() => {
     if (navTab === 'live' || navTab === 'robot' || navTab === 'recordings') setTab(navTab);
@@ -67,7 +70,17 @@ export default function LogsPage() {
       </div>
       <div className="logs-tab-body fade-in" key={tab}>
         {tab === 'live' && <LiveLog />}
-        {tab === 'robot' && <RobotLog />}
+        {tab === 'robot' &&
+          (blocked ? (
+            <div className="panel">
+              <EmptyState icon="cpu" title="Not connected: competition mode is on">
+                The robot log comes straight from the Control Hub, and Kinetic makes no robot connection in competition mode.
+                Turn it off in Settings or on the banner to load the log.
+              </EmptyState>
+            </div>
+          ) : (
+            <RobotLog />
+          ))}
         {tab === 'recordings' && <RecordingsTab />}
       </div>
     </div>

@@ -7,7 +7,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSPro
 import { HTTP_ENDPOINTS, type CameraInfo, type HelloMsg } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useOpenSettings, useTopicValues } from '../../dashboard/widgetEnv';
-import { robotHttpUrl, useRobot } from '../../robot/store';
+import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../../robot/store';
+import { isRobotUrl } from '../../robot/competitionStatus';
 import { notify } from '../../components/toast';
 import { fileStamp } from '../../lib/files';
 import { NumberInput, Row, Seg, TopicInput } from '../../components/pickers';
@@ -91,7 +92,7 @@ function isCameraInfo(c: unknown): c is CameraInfo {
 async function refreshCameras() {
   const st = useRobot.getState();
   const hello = st.hello;
-  if (pollInflight || !hello || st.status !== 'connected' || st.source !== 'live') return;
+  if (pollInflight || !hello || st.status !== 'connected' || st.source !== 'live' || robotRequestsBlocked(st)) return;
   pollInflight = true;
   try {
     const r = await fetch(robotHttpUrl(HTTP_ENDPOINTS.info), { cache: 'no-store', signal: AbortSignal.timeout(3000) });
@@ -179,6 +180,8 @@ export function CameraView({
   const host = useRobot((s) => s.host);
   const connected = useRobot((s) => s.status === 'connected');
   const replay = useRobot((s) => s.source === 'replay');
+  // Competition mode: no stream from the robot (robot cameras, its port 5800, or a custom URL on the robot's address).
+  const blocked = useRobot(robotRequestsBlocked);
   const cameras = useRobotCameras(fromRobot && connected && !replay);
   const candidates = fromRobot ? cameraCandidates(cameras, config.camera) : [];
   const candKey = candidates.map((c) => `${c.name}|${c.url}`).join('\n');
@@ -248,7 +251,8 @@ export function CameraView({
     setNonce((n) => n + 1);
   };
 
-  const waitingRobot = config.source !== 'custom' && (!connected || replay);
+  const blockedHere = blocked && (config.source !== 'custom' || isRobotUrl(url, host));
+  const waitingRobot = (config.source !== 'custom' && (!connected || replay)) || blockedHere;
   const noCamera = fromRobot && connected && !replay && candidates.length === 0;
   const src = url && !waitingRobot && !noCamera ? `${url}${url.includes('?') ? '&' : '?'}k=${nonce}` : '';
 
@@ -321,7 +325,14 @@ export function CameraView({
   let state: ReactNode = null;
   if (replay && config.source !== 'custom')
     state = <WidgetState kind="empty" overlay icon="camera" title="No camera in a replay" hint="Recordings keep the robot's values, not its video." />;
-  else if (waitingRobot) state = <WidgetState kind="offline" overlay hint="The picture shows here once the app connects to the robot." />;
+  else if (waitingRobot)
+    state = (
+      <WidgetState
+        kind="offline"
+        overlay
+        hint={blockedHere ? 'Competition mode is on, so Kinetic does not connect to the robot.' : 'The picture shows here once the app connects to the robot.'}
+      />
+    );
   else if (noCamera)
     state = (
       <WidgetState

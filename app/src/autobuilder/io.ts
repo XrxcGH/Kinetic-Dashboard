@@ -28,7 +28,7 @@ import { notify } from '../components/toast';
 import { getAppSetting } from '../lib/appSettings';
 import { isElectron, native } from '../lib/ipc';
 import { baseName } from '../lib/paths';
-import { robotHttpUrl, useRobot } from '../robot/store';
+import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../robot/store';
 import { autoIssues, pathIssues } from './derived';
 import { EXAMPLE_AUTO_NAMES, EXAMPLE_COMMANDS, EXAMPLE_PATH_NAMES, examplePathsAndAutos } from './examples';
 import { autosUsingPath, compareWithRobot, copyName, draftKeeperAction, filesForSend, freshProject, parseImported, parseLoaded, type LoadedText } from './ioCore';
@@ -105,6 +105,8 @@ export function robotConnected(): boolean {
 // ------------------------------------------------------------------------------------------------ robot HTTP
 
 async function robotFetch(rel: string | null, init?: RequestInit): Promise<Response> {
+  // Competition mode: no robot request at all (the usual "not connected" error).
+  if (robotRequestsBlocked()) throw new Error('Not connected to the robot: competition mode is on in Settings');
   const path = rel === null ? HTTP_ENDPOINTS.autos : `${HTTP_ENDPOINTS.autosFile}?path=${encodeURIComponent(rel)}`;
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), ROBOT_TIMEOUT_MS);

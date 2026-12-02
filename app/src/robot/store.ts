@@ -10,9 +10,19 @@ import type {
   ClientMsg, CompetitionMsg, DevicesMsg, GamepadStatusMsg, HelloMsg, LogMsg, OpModeInfo, OpModeStateMsg, ResultMsg,
   ServerMsg, TelemetryMsg, TopicInfo, TopicValue, TunableField, TunableGroup, TunablesManifestExtras,
 } from '@shared/protocol';
-import { DEFAULT_PORT, DEFAULT_ROBOT_HOST, PROTOCOL_VERSION } from '@shared/protocol';
+import { COMPETITION_SETTING_KEY, DEFAULT_PORT, DEFAULT_ROBOT_HOST, PROTOCOL_VERSION } from '@shared/protocol';
 import { clearHistory, pushSample, toNumber } from './history';
 import { notify } from '../components/toast';
+import { COMPETITION_HOSTS_KEY, readJSON, writeJSON } from '../lib/storage';
+import {
+  COMPETITION_LOCAL_ERROR,
+  COMPETITION_ROBOT_DEFAULT,
+  competitionOffHint,
+  forgetHost,
+  isLocalHost,
+  isRememberedHost,
+  rememberHost,
+} from './competitionStatus';
 
 export type ConnStatus = 'disconnected' | 'connecting' | 'connected';
 
@@ -39,9 +49,6 @@ export const REPLAY_BLOCKED_MESSAGE = 'Replay mode: not connected to the robot';
 /** Port of the FTC Robot Controller app's own web server (the RC console, OnBot Java, Blocks). */
 export const RC_CONSOLE_PORT = 8080;
 
-function isLocalHost(h: string) {
-  return /^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?)$/i.test(h);
-}
 function unreachableText(h: string, p: number) {
   return isLocalHost(h)
     ? `Cannot reach ws://${h}:${p}/ws. Is the simulator running on this laptop?`
@@ -52,7 +59,8 @@ function noLibraryText(h: string, p: number) {
   return (
     `The Robot Controller app answers at ${h}, but Kinetic does not (port ${p}), so the robot's code does not include the Kinetic robot library. ` +
     'Add it from Code & Deploy (Install Kinetic), then build and deploy. Plain telemetry, Blocks, and OnBot Java code ' +
-    'show telemetry on the Driver Station, not in Kinetic; the Robot Controller console is on the Robot Web Apps page.'
+    'show telemetry on the Driver Station, not in Kinetic; the Robot Controller console is on the Robot Web Apps page. ' +
+    'If competition mode is on, the server stays off on purpose.'
   );
 }
 
@@ -190,6 +198,21 @@ export function robotNowMs(): number {
   return clockOffset == null ? 0 : performance.now() + clockOffset;
 }
 
+/**
+ * The one gate for robot requests (API-DESIGN 8.6, FTC rules R704 and R904): true while the competition mode setting is
+ * on, when the app makes no robot connection.  connect() refuses then, and every robot HTTP request that is not already
+ * conditioned on a live connection checks this first and shows its usual "not connected" state.  Also a store
+ * selector: useRobot(robotRequestsBlocked).
+ */
+export function robotRequestsBlocked(s: Pick<RobotStore, 'competitionLocal'> = useRobot.getState()): boolean {
+  return s.competitionLocal;
+}
+
+/** Remembers that `host` turned Kinetic off for competition mode (its connection failures then say so). */
+export function rememberCompetitionHost(host: string): void {
+  writeJSON(COMPETITION_HOSTS_KEY, rememberHost(readJSON<unknown>(COMPETITION_HOSTS_KEY, []), host));
+}
+
 export function robotHttpUrl(path: string): string {
   const { host, port } = useRobot.getState();
   if (/^https?:\/\//.test(path)) return path;
@@ -214,6 +237,17 @@ let flushScheduled = false;
  * without re-rendering for every message).  Committed with one set().
  */
 let draft: Partial<RobotStore> | null = null;
+
+/**
+ * The competition mode setting as last saved on this computer (lib/appSettings.ts keeps a localStorage copy), so the
+ * store starts blocked before the settings file has loaded; robot/competition.ts loadCompetitionSetting() confirms it.
+ * Read here by key rather than through lib/appSettings.ts, which would pull lib/ipc.ts (it reads `window` on load) into
+ * every node test that bundles this store.
+ */
+function savedCompetitionLocal(): boolean {
+  const v = readJSON<Record<string, unknown> | null>('kinetic.appSettings', null);
+  return !!v && typeof v === 'object' && v[COMPETITION_SETTING_KEY] === true;
+}
 
 function loadSaved() {
   try {
@@ -366,6 +400,21 @@ export const useRobot = create<RobotStore>((set, get) => {
         }
         break;
       }
+      case 'competition': {
+        // The robot is about to stop its Kinetic server.  A recording's message is history, not the robot's state now.
+        if (replayActive || draft || !msg.enabled) break;
+        const s = get();
+        rememberCompetitionHost(s.host);
+        // The reconnect loop pauses until the user presses Connect.
+        if (reconnectTimer != null) {
+          clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+        set({ competitionRobot: msg, autoReconnect: false });
+        // Once per announcement, and not when this app turned it on (Settings already said so).
+        if (s.competitionRobot == null && !s.competitionLocal) notify((msg.message || COMPETITION_ROBOT_DEFAULT).trim(), 'info');
+        break;
+      }
       case 'pong': {
         const sent = pingSent.get(msg.id);
         if (sent != null) {
@@ -387,11 +436,16 @@ export const useRobot = create<RobotStore>((set, get) => {
   let rcUpSince: number | null = null;
   const connectedHosts = new Set<string>();
   function explainFailure(h: string, p: number) {
+    // A robot that announced competition mode keeps its server off on purpose: say so, and do not probe it.
+    if (isRememberedHost(readJSON<unknown>(COMPETITION_HOSTS_KEY, []), h)) {
+      set({ lastError: competitionOffHint(h), noLibrary: false });
+      return;
+    }
     const s = get();
     const known = s.noLibrary && probeHost === h;
     set({ lastError: known ? noLibraryText(h, p) : unreachableText(h, p) });
     // The simulator and other local servers are not Robot Controllers (and port 8080 may be anything there).
-    if (isLocalHost(h) || probing || (probeHost === h && Date.now() - probeAt < 10_000)) return;
+    if (isLocalHost(h) || probing || robotRequestsBlocked(s) || (probeHost === h && Date.now() - probeAt < 10_000)) return;
     if (probeHost !== h) rcUpSince = null;
     probing = true;
     probeHost = h;
@@ -404,7 +458,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       .then((up) => {
         probing = false;
         const now = get();
-        if (now.status === 'connected' || now.host !== h || now.source === 'replay') return;
+        if (now.status === 'connected' || now.host !== h || now.source === 'replay' || robotRequestsBlocked(now)) return;
         if (!up) rcUpSince = null;
         else rcUpSince ??= Date.now();
         const settle = connectedHosts.has(h) ? 60_000 : 20_000;
@@ -590,16 +644,27 @@ export const useRobot = create<RobotStore>((set, get) => {
     tunablesInfo: {},
     devices: null,
     gamepadStatus: null,
-    competitionLocal: false,
+    competitionLocal: savedCompetitionLocal(),
     competitionRobot: null,
     source: 'live',
     replay: null,
 
     connect(host, port) {
-      // Connecting to a robot ends any replay.
-      if (replayActive) stopReplay(false);
       const h = (host ?? get().host).trim() || DEFAULT_ROBOT_HOST;
       const p = port ?? get().port;
+      // Competition mode (the app setting): no robot connection at all.  The address is kept; no reconnect is scheduled.
+      if (get().competitionLocal) {
+        writeJSON('kinetic.connection', { host: h, port: p });
+        if (h !== get().host) set({ noLibrary: false, competitionRobot: null });
+        set({ host: h, port: p });
+        if (!replayActive) {
+          closeSocketQuietly();
+          set({ status: 'disconnected', connectedSince: null, latencyMs: null, topicsListed: false, lastError: COMPETITION_LOCAL_ERROR });
+        }
+        return;
+      }
+      // Connecting to a robot ends any replay.
+      if (replayActive) stopReplay(false);
       try {
         localStorage.setItem('kinetic.connection', JSON.stringify({ host: h, port: p }));
       } catch {
@@ -612,7 +677,8 @@ export const useRobot = create<RobotStore>((set, get) => {
       }
       cleanupSocket();
       if (h !== get().host) set({ noLibrary: false });
-      set({ host: h, port: p, status: 'connecting', autoReconnect: true, topicsListed: false });
+      // Every connect() is the user's (the reconnect loop pauses after the robot's competition message), so it clears it.
+      set({ host: h, port: p, status: 'connecting', autoReconnect: true, topicsListed: false, competitionRobot: null });
       let sock: WebSocket;
       try {
         sock = new WebSocket(`ws://${h}:${p}/ws`);
@@ -626,6 +692,9 @@ export const useRobot = create<RobotStore>((set, get) => {
         if (ws !== sock) return;
         connectedHosts.add(h);
         rcUpSince = null;
+        // Kinetic answers again: the robot left competition mode.
+        const remembered = readJSON<unknown>(COMPETITION_HOSTS_KEY, []);
+        if (isRememberedHost(remembered, h)) writeJSON(COMPETITION_HOSTS_KEY, forgetHost(remembered, h));
         set({ status: 'connected', lastError: null, noLibrary: false, connectedSince: Date.now() });
         pingTimer = window.setInterval(() => {
           const id = reqCounter++;
@@ -738,7 +807,19 @@ export const useRobot = create<RobotStore>((set, get) => {
     },
 
     setCompetitionLocal(on) {
-      set({ competitionLocal: !!on });
+      const v = !!on;
+      if (v === get().competitionLocal) return;
+      set({ competitionLocal: v });
+      if (v) {
+        // On: drop the robot connection now (a replay reads a file and keeps going).
+        if (!replayActive) {
+          closeSocketQuietly();
+          set({ status: 'disconnected', connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false, lastError: COMPETITION_LOCAL_ERROR });
+        }
+      } else if (get().lastError === COMPETITION_LOCAL_ERROR) {
+        // Off: no automatic connect here (the banner's Turn off connects once; Settings leaves it to the user).
+        set({ lastError: null });
+      }
     },
 
     // ------------------------------------------------------------------------------------ replay

@@ -1,5 +1,5 @@
-// Settings > Network: the team (number and name), the robot address and port, auto-reconnect, and the widget and graph
-// update periods.
+// Settings > Network: the team (number and name), the robot address and port, auto-reconnect, competition mode
+// (CompetitionCard.tsx), and the widget and graph update periods.
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { DEFAULT_PORT, DEFAULT_ROBOT_HOST } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
@@ -9,12 +9,14 @@ import { normalizeTeamName, normalizeTeamNumber, TEAM_NAME_MAX_LENGTH, TEAM_NUMB
 import { DEFAULT_GRAPH_PERIOD_KEY, DEFAULT_GRAPH_PERIOD_MS, DEFAULT_UPDATE_PERIOD_KEY, DEFAULT_UPDATE_PERIOD_MS } from '../../dashboard/widgetEnv';
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
 import { Card, IC, Icon, num, Row, Toggle } from './blocks';
+import { CompetitionCard } from './CompetitionCard';
 
 export function NetworkTab() {
   return (
     <div className="settings-cards">
       <TeamCard />
       <ConnectionCard />
+      <CompetitionCard />
       <RatesCard />
     </div>
   );

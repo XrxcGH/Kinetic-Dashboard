@@ -6,7 +6,7 @@ import { mergeLayout, type MergeMode } from './layoutStore';
 import { fetchRobotLayout } from './layoutFiles';
 import { Modal } from '../components/Modal';
 import { notify } from '../components/toast';
-import { useRobot } from '../robot/store';
+import { robotRequestsBlocked, useRobot } from '../robot/store';
 
 export { WidgetSettingsModal } from './WidgetSettingsModal';
 export { exportLayoutFile, fetchRobotLayout, openLayoutFile, saveLayoutToRobot } from './layoutFiles';
@@ -87,11 +87,18 @@ export function LoadFromRobotModal({ onClose }: { onClose(): void }) {
   const [mode, setMode] = useState<MergeMode>('overwrite');
   const [loading, setLoading] = useState(true);
   const connected = status === 'connected';
+  const blocked = useRobot(robotRequestsBlocked);
 
   // Asks when the dialog opens, and again when the robot connects while it is open (no need to reopen it).
   useEffect(() => {
     if (layout) return;
     let alive = true;
+    // Competition mode: no robot request; the dialog shows its "not connected" text.
+    if (robotRequestsBlocked()) {
+      setLoading(false);
+      setError('Not connected');
+      return;
+    }
     setLoading(true);
     setError(null);
     fetchRobotLayout().then(
@@ -101,7 +108,7 @@ export function LoadFromRobotModal({ onClose }: { onClose(): void }) {
     return () => {
       alive = false;
     };
-  }, [connected]);
+  }, [connected, blocked]);
 
   const summary = useMemo(() => layout?.tabs.map((t) => `${t.name} (${t.widgets.length})`).join(', '), [layout]);
 
@@ -137,7 +144,9 @@ export function LoadFromRobotModal({ onClose }: { onClose(): void }) {
       )}
       {error && !loading && (
         <p className="text-stop" role="alert">
-          ✕ {!connected ? 'The robot is not connected. Connect from the top bar, and this dialog asks the robot again.' : /[.?]$/.test(error) ? error : `${error}.`}
+          ✕ {blocked
+            ? 'The robot is not connected: competition mode is on. Turn it off in Settings or on the banner to ask the robot.'
+            : !connected ? 'The robot is not connected. Connect from the top bar, and this dialog asks the robot again.' : /[.?]$/.test(error) ? error : `${error}.`}
         </p>
       )}
       {layout && (
