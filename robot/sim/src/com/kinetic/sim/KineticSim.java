@@ -9,6 +9,7 @@ import com.kinetic.KineticRoles;
 import com.kinetic.KineticTopic;
 import com.kinetic.KineticVision;
 import com.kinetic.RoutePlan;
+import com.kinetic.auto.KineticFrames;
 import com.kinetic.core.AssetProvider;
 import com.kinetic.core.DeviceInfo;
 import com.kinetic.core.DeviceProvider;
@@ -90,6 +91,13 @@ public final class KineticSim {
 
     final KineticCore core = KineticCore.get();
     final Random rnd = new Random(38063);
+    /**
+     * Noise of the vision pose ("Field/Limelight") only. A second generator with its own fixed seed, so {@link #rnd} draws
+     * exactly the same sequence as before and every older topic keeps its values.
+     */
+    final Random visionRnd = new Random(5045);
+    /** The noisy vision pose (Pedro frame, then x and y in the FTC frame), reused every tick. */
+    final double[] visionPedro = new double[3], visionXy = new double[2];
     final long startMs = System.currentTimeMillis();
 
     // pose (pedro frame, inches/radians) and Limelight results: read by the camera thread
@@ -153,7 +161,10 @@ public final class KineticSim {
     // new leaves (Shooter/Output, Shooter/Error, Limelight/tagId, ..., Drive/<wheel>/..., Robot/Velocity, Aim/...).
     /** "Shooter/TargetTps", "Shooter/VelocityTps", "Shooter/AtSpeed" (setpoint, measured, atTarget) plus Output and Error. */
     KineticMechanism shooterMech;
-    /** "Limelight/valid", "tx", "ty", "ta", "tagCount", "rangeIn" as before, plus tagId, bearingDeg, yawDeg, ageMs, fps, status. */
+    /**
+     * "Limelight/valid", "tx", "ty", "ta", "tagCount", "rangeIn" as before, plus tagId, bearingDeg, yawDeg, ageMs, fps,
+     * status, and the vision pose "Field/Limelight" (role visionPose, FTC frame; {@link #sendVisionPose}).
+     */
     KineticVision limelight;
     /** "Field/Robot" (the pose, as before) and "Robot/Velocity" (field-relative chassis speeds). */
     KineticOdometry odometry;
@@ -309,6 +320,7 @@ public final class KineticSim {
         Kinetic.button("Shooter/Record row");
         Kinetic.toggle("Drive/Slow mode", false);
         Kinetic.number("Shooter/Offset tps", 0);
+        Kinetic.number("Arm/Target deg", 0, 0, 90, 1); // a ranged number: the Setpoints card shows it as a slider
         simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), System.currentTimeMillis());
         declareControls();
         setUpRoleTopics();
@@ -974,7 +986,10 @@ public final class KineticSim {
         double tagYawDeg = Math.toDegrees(wrap(Math.atan2(lookY, lookX) - (blue ? Math.PI / 2 : -Math.PI / 2)));
         limelight.valid(llValid).target(llTx, llTy, llTa).tagCount(tagCount).status("OK").fps(Math.round(1.0 / DT))
                 .latencyMs(Math.round((20 + 4 * Math.sin(simTime * 1.3)) * 10) / 10.0);
-        if (llValid) limelight.tag(ids[0], range, bearingDeg, tagYawDeg);
+        if (llValid) {
+            limelight.tag(ids[0], range, bearingDeg, tagYawDeg);
+            sendVisionPose(lookN, bearing, tagCount);
+        }
         limelight.send();
         if (!llValid) llRangeTopic.put(0.0); // as before: rangeIn reads 0 without a target (tagId, bearing, yaw keep the last)
         llTagsTopic.put(idNames);
@@ -1167,7 +1182,8 @@ public final class KineticSim {
         sendRobotSize();
         shooterMech = Kinetic.mechanism("Shooter").names("TargetTps", "VelocityTps", "AtSpeed").units("ticks/s")
                 .publishError(true);
-        limelight = Kinetic.vision("Limelight").leaf(KineticRoles.LATENCY_MS, "ageMs"); // the demo robot's name for it
+        limelight = Kinetic.vision("Limelight").leaf(KineticRoles.LATENCY_MS, "ageMs") // the demo robot's name for it
+                .frame("ftc"); // "Field/Limelight" is in the FTC frame, like a real Limelight's botpose
         // the same handles the vision builder uses for these leaves (cached per name), so the meta matches
         llRangeTopic = Kinetic.topic("Limelight/rangeIn").role(KineticRoles.TARGET_RANGE).group("Limelight").units("in");
         // tag ids stay a string[] (as before, and as older robot code publishes them); the vision builder would send numbers
@@ -1227,6 +1243,56 @@ public final class KineticSim {
         if (incidenceDeg > 55) n = Math.min(n, 1);
         else if (incidenceDeg > 45) n = Math.min(n, 2);
         return Math.max(1, n);
+    }
+
+    /**
+     * Range error (1 sigma) as a fraction of the camera-to-tag distance at 60 in. The fraction grows with the distance
+     * (VISION-TOOLS-SPEC §10: a 1 px tag-size error is about 3% at 60 in and 5% at 100 in); this is half a pixel, so
+     * 1.5% (0.9 in) at 60 in and 2.5% (2.5 in) at 100 in.
+     */
+    static final double VISION_RANGE_SIGMA = 0.015;
+    /** Bearing error (1 sigma), deg: about 1.3 in sideways at 100 in (1 deg is about 1.75 in there). */
+    static final double VISION_BEARING_SIGMA_DEG = 0.75;
+    /** Heading error (1 sigma), deg: this much up close plus 1 deg per 100 in. */
+    static final double VISION_HEADING_SIGMA_DEG = 0.5;
+    /** Frames the pipeline drops while a tag is in view: this many up close, up to 10% at 130 in and beyond. */
+    static final double VISION_DROPOUT = 0.02;
+
+    /**
+     * Stages the vision pose for "Field/Limelight" while the Limelight block reports a valid target. This is the sim
+     * robot's truth plus noise, not a PnP solve: the error grows with the distance to the tag (along the line of sight
+     * for range, with the square of the distance; across it for bearing, in proportion) and shrinks with more tags in
+     * view, and a few frames drop out, more at long range. Only the pose drops out (as when the solve fails on a frame);
+     * "Limelight/valid" and the other leaves are unchanged.
+     * Every draw comes from {@link #visionRnd}, never {@link #rnd}.
+     */
+    void sendVisionPose(double tagDistIn, double bearingRad, int tagCount) {
+        double[] p = visionPedro;
+        if (!visionPose(poseX, poseY, heading, tagDistIn, bearingRad, tagCount, visionRnd, p)) return; // dropped frame
+        KineticFrames.fromPedroInto(KineticFrames.FTC, FIELD, p[0], p[1], visionXy, 0);
+        limelight.robotPose(visionXy[0], visionXy[1], wrap(p[2] + Math.PI / 2)); // FTC heading = Pedro heading + 90 deg
+    }
+
+    /**
+     * The noisy pose (Pedro frame, inches and radians) a camera would report for the true pose (x, y, h), seeing
+     * {@code tagCount} tags {@code tagDistIn} inches away along the field bearing {@code bearingRad}. Writes {x, y, h}
+     * into {@code out} and returns true, or returns false (and leaves {@code out}) for a dropped frame. Draws from
+     * {@code r} only, always the same number of times.
+     */
+    static boolean visionPose(double x, double y, double h, double tagDistIn, double bearingRad, int tagCount, Random r,
+                              double[] out) {
+        double far = clamp((tagDistIn - 60) / 70, 0, 1);
+        boolean dropped = r.nextDouble() < VISION_DROPOUT + 0.08 * far;
+        double k = 1 / Math.sqrt(Math.max(1, tagCount)); // more tags, less noise
+        double along = r.nextGaussian() * VISION_RANGE_SIGMA * (tagDistIn / 60) * tagDistIn * k;
+        double across = r.nextGaussian() * Math.toRadians(VISION_BEARING_SIGMA_DEG) * tagDistIn * k;
+        double dh = r.nextGaussian() * Math.toRadians(VISION_HEADING_SIGMA_DEG + tagDistIn / 100) * k;
+        if (dropped) return false;
+        double c = Math.cos(bearingRad), s = Math.sin(bearingRad);
+        out[0] = x + along * c - across * s;
+        out[1] = y + along * s + across * c;
+        out[2] = wrap(h + dh);
+        return true;
     }
 
     static double shotTable(double range) {
