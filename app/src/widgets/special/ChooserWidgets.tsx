@@ -5,11 +5,11 @@ import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../d
 import { useRobot, useTopicInfo } from '../../robot/store';
 import { useThrottledTopic } from '../../dashboard/widgetEnv';
 import { notifyError } from '../../components/toast';
-import { pick, useTopicNamesOfKind } from '../../special/discover';
-import { Row, TopicListInput } from '../../special/pickers';
-import { Icon, InlineState } from '../../special/ui';
+import { pick, useTopicNamesOfKind } from '../../robot/discover';
+import { Row, TopicListInput } from '../../components/pickers';
+import { Icon, InlineState } from '../../components/panelKit';
 import { shortName, WidgetState } from '../basic/common';
-import '../../special/special.css';
+import '../../components/panelKit.css';
 
 export function ChooserControl({ name, label }: { name: string; label?: string }) {
   const info = useTopicInfo(name);

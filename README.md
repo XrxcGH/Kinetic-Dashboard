@@ -51,7 +51,7 @@ The installer is the only Windows build. Installed copies update themselves from
 
 ## Example integration
 
-[`docs/team-38063.md`](docs/team-38063.md) shows one real robot's code with Kinetic: what team 38063 added to its 2026-27 BIOBUZZ robot (a shooter, a Limelight, Pedro Pathing autos) and the topics it sends. It is an example, not a requirement.
+[`docs/examples/team-38063.md`](docs/examples/team-38063.md) shows one real robot's code with Kinetic: what team 38063 added to its 2026-27 BIOBUZZ robot (a shooter, a Limelight, Pedro Pathing autos) and the topics it sends. It is an example, not a requirement.
 
 ## License
 

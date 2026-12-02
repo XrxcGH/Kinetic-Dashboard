@@ -8,13 +8,15 @@ import { ChooserGroup } from '../widgets/special/ChooserWidgets';
 import { OdometryView, ODOMETRY_DEFAULTS, type OdometryConfig } from '../widgets/special/DriveWidgets';
 import { useOpModeSeen } from '../widgets/basic/common';
 import { Modal } from '../components/Modal';
-import { OpModeRunner } from '../special/OpModeRunner';
-import { RouteSteps } from '../special/RouteSteps';
-import { useTopicNamesOfKind } from '../special/discover';
-import { clearStartPoses, clearTrails, getStartPose, markStartPose } from '../special/poseTrail';
-import { HeadButton, Icon, InlineState, PanelCard, Stat } from '../special/ui';
-import { deg, fx, numArray, useInterval, usePersistentConfig, wrapDeg } from '../special/util';
-import '../special/special.css';
+import { OpModeRunner } from '../components/OpModeRunner';
+import { RouteSteps } from './autos/RouteSteps';
+import { useTopicNamesOfKind } from '../robot/discover';
+import { clearStartPoses, clearTrails, getStartPose, markStartPose } from '../robot/poseTrail';
+import { HeadButton, Icon, InlineState, PanelCard, Stat } from '../components/panelKit';
+import { useInterval } from '../lib/hooks';
+import { deg, fx, numArray, wrapDeg } from '../lib/num';
+import { usePersistentConfig } from '../lib/storage';
+import '../components/panelKit.css';
 
 const FIELD_KEY = 'kinetic.autos.field';
 
@@ -184,7 +186,7 @@ export default function AutosPage() {
         >
           <FieldView config={field} setConfig={setField} />
         </PanelCard>
-        {/* Beside the field on wide windows, under it on narrow ones (layout: special/routeSteps.css). */}
+        {/* Beside the field on wide windows, under it on narrow ones (layout: pages/autos/routeSteps.css). */}
         <PanelCard icon="list" title="Planned route" className="rs-autos-route">
           <RouteSteps />
         </PanelCard>

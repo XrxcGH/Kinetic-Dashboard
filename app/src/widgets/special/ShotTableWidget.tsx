@@ -6,18 +6,20 @@ import type { TunableField } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useRobot } from '../../robot/store';
 import { notify } from '../../components/toast';
-import { findShotTable } from '../../special/discover';
+import { findShotTable } from '../../robot/discover';
 import {
   checkRows, inRange, isSorted, recordRow, rowsToJava, rowsToValue, sortRows, useShotDrafts, velocityAt, type ShotRow,
-} from '../../special/shotTable';
-import { useWriteToCode } from '../../special/writeCode';
-import { useOpenSettings } from '../../dashboard/widgetEnv';
+} from '../../tuning/shotTable';
+import { useWriteToCode } from '../../tuning/writeCode';
+import { useOpenSettings, useTopicValues } from '../../dashboard/widgetEnv';
 import { shortName, WidgetState } from '../basic/common';
-import { useShooterTopic } from './shooterTopics';
-import { NumberInput, Row, TopicInput, TunablePicker } from '../../special/pickers';
-import { errorText, fx, monoFont, num, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useStyleVersion, useTopicValues, withAlpha } from '../../special/util';
-import { Icon } from '../../special/ui';
-import '../../special/special.css';
+import { useShooterTopic } from '../../tuning/shooterTopics';
+import { NumberInput, Row, TopicInput, TunablePicker } from '../../components/pickers';
+import { monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useStyleVersion, withAlpha } from '../../lib/canvas';
+import { fx, num } from '../../lib/num';
+import { errorText } from '../../lib/text';
+import { Icon } from '../../components/panelKit';
+import '../../components/panelKit.css';
 
 export interface ShotTableConfig {
   /** null = automatic: the first tunable named SHOT_TABLE. */

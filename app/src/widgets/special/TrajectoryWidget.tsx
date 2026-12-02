@@ -4,15 +4,18 @@ import { useEffect, useMemo, useRef } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useRobot } from '../../robot/store';
 import { notify } from '../../components/toast';
-import { findShotTable } from '../../special/discover';
-import { parseRows, sortRows, velocityAt } from '../../special/shotTable';
-import { exitSpeed, hits, impliedEfficiency, MODEL_DEFAULTS, simulate, solveSpeed, tpsFor, type ShooterModel } from '../../special/trajectory';
-import { NumberInput, Row, Seg, TopicInput, TunablePicker } from '../../special/pickers';
-import { fx, monoFont, num, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, usePersistentConfig, useStyleVersion, useTopicValues, withAlpha } from '../../special/util';
-import { Icon, Stat } from '../../special/ui';
+import { findShotTable } from '../../robot/discover';
+import { parseRows, sortRows, velocityAt } from '../../tuning/shotTable';
+import { exitSpeed, hits, impliedEfficiency, MODEL_DEFAULTS, simulate, solveSpeed, tpsFor, type ShooterModel } from '../../tuning/trajectory';
+import { NumberInput, Row, Seg, TopicInput, TunablePicker } from '../../components/pickers';
+import { useTopicValues } from '../../dashboard/widgetEnv';
+import { monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useStyleVersion, withAlpha } from '../../lib/canvas';
+import { fx, num } from '../../lib/num';
+import { usePersistentConfig } from '../../lib/storage';
+import { Icon, Stat } from '../../components/panelKit';
 import { shortName, WidgetState } from '../basic/common';
-import { useShooterTopic } from './shooterTopics';
-import '../../special/special.css';
+import { useShooterTopic } from '../../tuning/shooterTopics';
+import '../../components/panelKit.css';
 
 export interface TrajectoryConfig {
   useLiveDistance: boolean;

@@ -224,7 +224,7 @@ export interface KineticNativeApi {
 // ---------------------------------------------------------------------------------------------------------------
 // Auto-update.  electron/updater.ts drives electron-updater (GitHub provider XrxcGH/Kinetic-Dashboard, or the generic
 // provider at KINETIC_UPDATE_URL for local tests).  Checks 10 s after start and every 4 hours; quiet when offline or
-// rate-limited.  components/update/* shows the status-bar chip, the "ready" prompt, and the "what's new" toast.
+// rate-limited.  shell/update/* shows the status-bar chip, the "ready" prompt, and the "what's new" toast.
 // ---------------------------------------------------------------------------------------------------------------
 
 export type UpdateState =

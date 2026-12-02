@@ -2,9 +2,7 @@
 // pedro coordinates for the red alliance (one tile in from the red audience corner) and converted to the project's
 // frame, clear of the default no-go areas of the BIOBUZZ preset.  Pure and test-importable.
 import type { KAuto, KPath, KPoint, KProject } from '@shared/protocol';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { fromPedro, rotationFromPedro } from './math/frames.ts';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { newAuto, newPath } from './model.ts';
 
 interface Leg {

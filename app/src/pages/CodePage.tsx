@@ -5,21 +5,21 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import type { AdbDevice, GitBranch, ProjectInfo, ToolsInfo } from '@shared/ipc';
 import type { BuildInfo } from '@shared/protocol';
 import { isElectron, native } from '../lib/ipc';
-import { useAppSetting, useProjectDir } from '../components/appSettings';
+import { useAppSetting, useProjectDir } from '../lib/appSettings';
 import { askConfirm } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
 import { Switch } from '../components/Switch';
 import { useRobot } from '../robot/store';
-import { buildAndDeploy, runJob, useCode } from '../code/codeStore';
-import { Console, StepList } from '../code/Console';
-import { compareRobotCode, dirName, formatSize, formatWhen, githubPage, joinPath, repoFolderName } from '../code/logic';
-import { APK_REL, DEFAULT_COMMIT_MESSAGE, DEFAULT_TASK, LIB_GRADLE, LIB_JAVA_PATH, PRODUCT, WIFI_ADB } from '../code/names';
-import { Icon, type IconName } from '../code/icons';
-import { Callout, CardHead, EmptyState, PathText } from '../code/ui';
-import { openDoc, SETUP_DOC } from '../code/notConnected';
+import { buildAndDeploy, runJob, useCode } from './code/codeStore';
+import { Console, StepList } from './code/Console';
+import { compareRobotCode, dirName, formatSize, formatWhen, githubPage, joinPath, repoFolderName } from './code/logic';
+import { APK_REL, DEFAULT_COMMIT_MESSAGE, DEFAULT_TASK, LIB_GRADLE, LIB_JAVA_PATH, PRODUCT, WIFI_ADB } from '@shared/names';
+import { Icon, type IconName } from '../components/icons';
+import { Callout, CardHead, EmptyState, PathText } from '../components/pageKit';
+import { openDoc, SETUP_DOC } from '../components/notConnected';
 import { navigate } from '../lib/nav';
-import '../code/code.css';
-import { rovingKeyDown } from '../special/pickers';
+import './code/code.css';
+import { rovingKeyDown } from '../components/pickers';
 
 interface Ctx {
   dir: string;

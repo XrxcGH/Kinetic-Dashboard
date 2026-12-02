@@ -71,7 +71,7 @@ public class KineticPathfinderTest {
                 KineticPathfinder.find(20, 70, 0, 70.674, 70.674, 0, p, "red", true).error);
         assertEquals(KineticPathfinder.ERR_START,
                 KineticPathfinder.find(70.674, 70.674, 0, 20, 70, 0, p, "red", true).error);
-        // same messages as TS pathfind.ts (app/tests/autobuilder-fixtures.test.mjs pins them too)
+        // same messages as TS pathfind.ts (app/tests/autobuilder/fixtures.test.mjs pins them too)
         assertEquals("The start or the goal is not a number",
                 KineticPathfinder.find(Double.NaN, 70, 0, 20, 70, 0, p, "red", true).error);
         assertEquals("The start or the goal is not a number",

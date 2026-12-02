@@ -7,7 +7,7 @@
 import type { LogMsg, OpModeInfo, OpModeStateMsg } from '@shared/protocol';
 import { robotNowMs, useRobot } from '../robot/store';
 import { notify, type ToastKind } from '../components/toast';
-import { getAppSetting } from '../components/appSettings';
+import { getAppSetting } from '../lib/appSettings';
 import { navigate } from '../lib/nav';
 import type { TabMode } from './types';
 import { selectTab, useLayout } from './layoutStore';

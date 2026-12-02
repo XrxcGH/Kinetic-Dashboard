@@ -6,7 +6,6 @@ import type {
   KConstraintZone, KControllerGains, KEventMarker, KKeepOut, KKeepOutShape, KMechanism, KMotionState, KNamedCommandInfo,
   KPath, KPid, KPoint, KPointTowardsZone, KPose, KProject, KRobotConfig, KRotationTarget, KWaypoint,
 } from '@shared/protocol';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { AUTO_PROJECT_FILE, isValidAutoPath } from '../../shared/protocol.ts';
 
 export type FileKind = 'path' | 'auto';

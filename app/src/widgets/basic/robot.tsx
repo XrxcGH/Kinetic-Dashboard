@@ -4,7 +4,7 @@ import type { LogLevel, LogMsg, OpModeInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive, useThrottledRobot } from '../../dashboard/widgetEnv';
-import { formatClock } from '../../components/format';
+import { formatClock } from '../../lib/format';
 import { notify, notifyError } from '../../components/toast';
 import { Field, FieldGrid, NumberInput, Seg, StateIcon, WidgetState, clamp, measureEm, useFontsVersion } from './common';
 

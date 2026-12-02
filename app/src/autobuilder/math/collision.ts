@@ -11,9 +11,7 @@
 //  - Issues of one trajectory are sorted by t0S, then obstacle order (keep-outs in list order, then the wall).
 import type { AllianceColor, KKeepOut, KKeepOutShape, KPoint, KProject, KRobotConfig } from '@shared/protocol';
 import type { Trajectory } from './trajectory';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { sampleAt, DEG } from './trajectory.ts';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { convertPoint, toPedro } from './frames.ts';
 
 export const COLLIDE_DT_S = 0.02;

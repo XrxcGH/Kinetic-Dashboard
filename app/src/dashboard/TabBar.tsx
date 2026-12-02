@@ -17,12 +17,12 @@ import {
   useLayout,
 } from './layoutStore';
 import { currentOpModeKey } from './robotEvents';
-import { prefersReducedMotion, scrollBehavior } from './a11y';
+import { prefersReducedMotion, scrollBehavior } from '../lib/a11y';
 import { DashIcon } from './icons';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { askConfirm, askText } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
-import { saveTextFile } from '../components/files';
+import { saveTextFile } from '../lib/files';
 
 /** Short tag shown inside a tab that follows the robot. */
 const MODE_TAG: Record<TabMode, string> = { none: '', auto: 'Auto', teleop: 'TeleOp', testing: 'Test', disabled: 'Setup' };

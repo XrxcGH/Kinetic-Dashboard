@@ -6,7 +6,7 @@ import { create } from 'zustand';
 import type { DashboardLayout, DashboardTab, TabMode, WidgetInstance } from './types';
 import { isElectron, native } from '../lib/ipc';
 import { notify } from '../components/toast';
-import { getAppSetting, setAppSetting, useAppSetting } from '../components/appSettings';
+import { getAppSetting, setAppSetting, useAppSetting } from '../lib/appSettings';
 
 /** Default grid pitch in px (cell + gap).  The live value is a setting: see useGridSize(). */
 export const CELL = 64;
@@ -15,7 +15,7 @@ export const GAP = 10;
 export const LIST_LAYOUT_TYPE = 'list-layout';
 
 // ------------------------------------------------------------------------------------------------ app settings
-// Keys shared with the Settings page (read and written with useAppSetting / setAppSetting from components/appSettings).
+// Keys shared with the Settings page (read and written with useAppSetting / setAppSetting from lib/appSettings).
 
 /** number: grid pitch in px, one of GRID_SIZES (default 64). */
 export const GRID_SIZE_KEY = 'gridSize';

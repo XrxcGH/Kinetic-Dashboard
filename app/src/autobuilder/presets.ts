@@ -1,4 +1,4 @@
-// Default no-go areas contributed by the season field presets (app/src/special/fields).  A new project copies them into
+// Default no-go areas contributed by the season field presets (app/src/field/presets).  A new project copies them into
 // kinetic.project.json keepOut with source 'preset:<presetId>:<structureId>' so the robot never needs preset knowledge;
 // teams toggle or edit them there.  Coordinates are PEDRO (corner origin); keepOutsForProject converts to the frame.
 // Pure and test-importable.

@@ -1,4 +1,4 @@
-// Unit tests for src/special/routePlan.ts (route plan parsing, end-pose inference, progress, pose source, odometry ring).
+// Unit tests for src/field/routePlan.ts (route plan parsing, end-pose inference, progress, pose source, odometry ring).
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts module directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,7 +21,7 @@ import {
   stepState,
   stepTimeText,
   tagsFromValue,
-} from '../src/special/routePlan.ts';
+} from '../src/field/routePlan.ts';
 
 const H = -Math.PI / 2;
 const plan = () => ({

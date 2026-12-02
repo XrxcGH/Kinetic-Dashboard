@@ -6,17 +6,20 @@ import { getSeries, latestTime } from '../../robot/history';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { notify } from '../../components/toast';
 import { askConfirm } from '../../components/Modal';
-import { findFlywheelPidf, gainScore } from '../../special/discover';
-import { ResponseGraph } from '../../special/ResponseGraph';
-import { computeStepStats, type StepStats } from '../../special/stepResponse';
-import { GainEditor, tuneValue } from '../../special/GainEditor';
-import { NumberInput, Row, TopicInput, TunablePicker } from '../../special/pickers';
-import { clamp, fx, useElementSize, useInterval, useTopicValues } from '../../special/util';
-import { useWriteToCode } from '../../special/writeCode';
-import { Icon, Stat } from '../../special/ui';
+import { findFlywheelPidf, gainScore } from '../../robot/discover';
+import { ResponseGraph } from '../../tuning/ResponseGraph';
+import { computeStepStats, type StepStats } from '../../tuning/stepResponse';
+import { GainEditor, tuneValue } from '../../tuning/GainEditor';
+import { NumberInput, Row, TopicInput, TunablePicker } from '../../components/pickers';
+import { useTopicValues } from '../../dashboard/widgetEnv';
+import { useElementSize } from '../../lib/canvas';
+import { useInterval } from '../../lib/hooks';
+import { clamp, fx } from '../../lib/num';
+import { useWriteToCode } from '../../tuning/writeCode';
+import { Icon, Stat } from '../../components/panelKit';
 import { shortName, Unbound, useOpModeSeen, useTopicState, WidgetState } from '../basic/common';
-import { useShooterTopic } from './shooterTopics';
-import '../../special/special.css';
+import { useShooterTopic } from '../../tuning/shooterTopics';
+import '../../components/panelKit.css';
 
 export interface GainSet {
   time: number; // Date.now()

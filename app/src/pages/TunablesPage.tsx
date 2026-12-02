@@ -8,11 +8,11 @@ import type { TunableField, TunableGroup } from '@shared/protocol';
 import { useRobot } from '../robot/store';
 import { isElectron, native } from '../lib/ipc';
 import { navigate, useNav } from '../lib/nav';
-import { TunableEditor, formatTunableValue } from '../components/TunableEditor';
+import { TunableEditor, formatTunableValue } from '../components/tunables/TunableEditor';
 import { askConfirm } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
-import { chooseProjectDir, useProjectDir } from '../components/appSettings';
-import { WriteToCodeModal, type WriteToCodeState } from '../components/tunables/WriteToCodeModal';
+import { chooseProjectDir, useProjectDir } from '../lib/appSettings';
+import { WriteToCodeModal, type WriteToCodeState } from './tunables/WriteToCodeModal';
 import {
   buildTree,
   fieldMatches,
@@ -24,11 +24,11 @@ import {
   markerHint,
   type FieldFilters,
   type TreeNode,
-} from '../components/tunables/tree';
-import { scrollBehavior } from '../dashboard/a11y';
-import { NotConnected, openDoc, SETUP_DOC } from '../code/notConnected';
-import { PRODUCT } from '../code/names';
-import '../styles/tunables.css';
+} from './tunables/tree';
+import { scrollBehavior } from '../lib/a11y';
+import { NotConnected, openDoc, SETUP_DOC } from '../components/notConnected';
+import { PRODUCT } from '@shared/names';
+import '../components/tunables/tunables.css';
 
 /** Heading id of "Recommended: make your constants tunable" in docs/robot-setup.md. */
 const TUNABLES_DOC_HASH = 'recommended-make-your-constants-tunable';

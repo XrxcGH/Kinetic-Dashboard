@@ -864,7 +864,7 @@ The Camera widget's **Robot camera** source lists the robot's cameras under **Ca
 
 ## Topic names the built-in widgets look for
 
-Most widgets show whatever topic you choose. A few built-in widgets and the Shooter & Vision page start out pointed at the names below (the names the [example robot](team-38063.md) sends). Two ways to use them:
+Most widgets show whatever topic you choose. A few built-in widgets and the Shooter & Vision page start out pointed at the names below (the names the [example robot](examples/team-38063.md) sends). Two ways to use them:
 
 - **Send these names** from your code, and the widgets work with no setup.
 - **Keep your own names**, and point each widget at them: open the widget's settings (the gear in its title bar, or **Choose topic** on a card that says a topic isn't published) and pick your topics. Most of these are plain numbers or booleans, so a Number, Boolean box, or Graph card works too.

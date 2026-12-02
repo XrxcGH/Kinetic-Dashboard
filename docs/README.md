@@ -43,7 +43,7 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 
 | Guide | What it covers |
 |---|---|
-| [Example: team 38063's robot](team-38063.md) | One real robot's code with Kinetic (the simulator's demo robot): what team 38063 added to its BIOBUZZ code, the topics it sends, and how Kinetic maps to its `TEST_DAY.md`. Your robot does not need any of it. |
+| [Example: team 38063's robot](examples/team-38063.md) | One real robot's code with Kinetic (the simulator's demo robot): what team 38063 added to its BIOBUZZ code, the topics it sends, and how Kinetic maps to its `TEST_DAY.md`. Your robot does not need any of it. |
 
 ## Safety, always
 

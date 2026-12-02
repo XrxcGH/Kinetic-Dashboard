@@ -4,11 +4,8 @@
 // tolerances are in the same units (convert screen pixels to inches with the view scale first).
 import type { AutoFrame, KKeepOutShape, KPoint } from '@shared/protocol';
 import type { PathSampling } from './trajectory';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { pointInPolygon, segDist, shapePolygon } from './collision.ts';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { fromPedro } from './frames.ts';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { DEG, RAD2DEG, wrapDeg } from './trajectory.ts';
 
 export const SNAP_GRID_IN = 0.5;

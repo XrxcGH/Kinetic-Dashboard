@@ -2,12 +2,12 @@
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useThrottledTopic } from '../../dashboard/widgetEnv';
 import { Switch } from '../../components/Switch';
-import { useNamesWithPrefix } from '../../special/discover';
-import { groupHwNames, HW_PREFIX, sortProps, useHwMonitor } from '../../special/hw';
+import { useNamesWithPrefix } from '../../robot/discover';
+import { groupHwNames, HW_PREFIX, sortProps, useHwMonitor } from '../../robot/hw';
 import { useRobot } from '../../robot/store';
-import { Row } from '../../special/pickers';
+import { Row } from '../../components/pickers';
 import { WidgetState } from '../basic/common';
-import '../../special/special.css';
+import '../../components/panelKit.css';
 
 export interface HwMonitorConfig {
   filter: string;

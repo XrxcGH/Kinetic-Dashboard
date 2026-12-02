@@ -9,8 +9,8 @@
 //     hint: 'Draw paths on the field and chain them into autos; send them to the robot without a redeploy' }
 // right after the 'autos' entry.
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { openDoc, useNotConnectedText } from '../code/notConnected';
-import { chooseProjectDir, useProjectDir } from '../components/appSettings';
+import { openDoc, useNotConnectedText } from '../components/notConnected';
+import { chooseProjectDir, useProjectDir } from '../lib/appSettings';
 import { isElectron } from '../lib/ipc';
 import { useRobot } from '../robot/store';
 import { Browser } from './Browser';

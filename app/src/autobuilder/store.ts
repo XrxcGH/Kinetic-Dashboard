@@ -3,7 +3,7 @@
 // in io.ts.
 import { create } from 'zustand';
 import { autoFileHash, type AllianceColor, type KAuto, type KCommandNode, type KPath, type KProject, type RobotAutoList } from '@shared/protocol';
-import type { Rotation } from '../special/fieldView';
+import type { Rotation } from '../field/fieldView';
 import { closeGesture, emptyHistory, record, redo as historyRedo, undo as historyUndo, type History } from './history';
 import { defaultProject, newAuto, newPath, serializeAuto, serializePath, serializeProject, type FileKind } from './model';
 

@@ -1,7 +1,7 @@
 // Field frames and alliance flips.  Pure and test-importable.
-// toPedro / fromPedro / rotationToPedro / rotationFromPedro MUST stay identical to app/src/special/routePlan.ts
+// toPedro / fromPedro / rotationToPedro / rotationFromPedro MUST stay identical to app/src/field/routePlan.ts
 // framePointToPedro / pedroPointToFrame / frameHeadingToPedro / pedroHeadingToFrame (the Field widget's convention) and
-// to Java com.kinetic.auto.KineticFrames.  tests/autobuilder-model.test.mjs compares them with routePlan.ts.
+// to Java com.kinetic.auto.KineticFrames.  tests/autobuilder/model.test.mjs compares them with routePlan.ts.
 //   pedro: origin at the red audience corner, x right, y up, 0..S (the drawing frame).
 //   ftc:   official FTC field frame, origin at the center; FTC (x, y) = (S/2 − pedroY, pedroX − S/2); heading = pedro + 90°.
 import type { AllianceFlip, AutoFrame, KPath, KPoint, KPose, KProject } from '@shared/protocol';

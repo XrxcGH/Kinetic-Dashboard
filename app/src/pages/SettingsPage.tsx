@@ -6,7 +6,7 @@
 //   Developer   advanced: automatic-tab test patterns, protocol and version info, app data folder
 //   Shortcuts   keyboard shortcuts
 //   About       versions and what is connected
-// Shared app-setting keys (components/appSettings.ts): gridSize, showGrid, layoutLocked, defaultUpdatePeriodMs,
+// Shared app-setting keys (lib/appSettings.ts): gridSize, showGrid, layoutLocked, defaultUpdatePeriodMs,
 // defaultGraphPeriodMs, cornerRadius, accentColor, rememberWindow.  Changes are saved right away.
 // navigate('settings', { section }) still works: old section ids (connection, layouts, autotabs, ...) map to a tab.
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
@@ -21,11 +21,11 @@ import { askConfirm, askText } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
 import {
   chooseProjectDir, DEFAULT_ROBOT_SIZE_IN, getAppSetting, setAppSetting, useAppSetting, useFieldAppDefaults, useProjectDir, type FieldFrameSetting,
-} from '../components/appSettings';
-import { DEFAULT_FIELD_PRESET, FIELD_PRESETS } from '../special/fields';
-import { ACCENT_PRESETS } from '../components/appearance';
-import { fileStamp, openTextFile, saveTextFile } from '../components/files';
-import { UI_SCALES, setUiScale, useUiScale } from '../components/uiScale';
+} from '../lib/appSettings';
+import { DEFAULT_FIELD_PRESET, FIELD_PRESETS } from '../field/presets';
+import { ACCENT_PRESETS } from '../lib/appearance';
+import { fileStamp, openTextFile, saveTextFile } from '../lib/files';
+import { UI_SCALES, setUiScale, useUiScale } from '../lib/uiScale';
 import {
   GRID_SIZES,
   GRID_SIZE_LABELS,
@@ -45,13 +45,13 @@ import {
 } from '../dashboard/layoutStore';
 import { LoadFromRobotModal, SHORTCUTS, saveLayoutToRobot } from '../dashboard/dialogs';
 import { DEFAULT_TESTING_PATTERNS, setTestingPatterns, type TestingPatterns } from '../dashboard/robotEvents';
-import { scrollBehavior } from '../dashboard/a11y';
-import { rovingKeyDown, rovingTabIndex } from '../special/pickers';
+import { scrollBehavior } from '../lib/a11y';
+import { rovingKeyDown, rovingTabIndex } from '../components/pickers';
 // A cycle (index.ts imports this page), but these are only called while rendering, after both modules have loaded.
 import { optionalPages, setPageVisibility, usePageVisibility, type PageVisibility } from './index';
 import type { ThemeName } from '../lib/theme';
-import '../styles/settings.css';
-import { UpdatesPanel } from '../components/update/UpdatesPanel';
+import './settings/settings.css';
+import { UpdatesPanel } from '../shell/update/UpdatesPanel';
 
 const THEMES: readonly ThemeName[] = ['dark', 'light'];
 

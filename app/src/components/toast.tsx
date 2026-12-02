@@ -13,7 +13,7 @@
 import { useRef, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { create } from 'zustand';
 import { restoreFocus } from '../lib/focus';
-import { cssZoomFactor } from './uiScale';
+import { cssZoomFactor } from '../lib/uiScale';
 
 export type ToastKind = 'info' | 'ok' | 'warn' | 'err';
 

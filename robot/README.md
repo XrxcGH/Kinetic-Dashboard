@@ -256,7 +256,7 @@ state overwrites the injected one.
 Runs the same server on your laptop with fake OpModes, physics, telemetry, a fake Limelight stream, tunables, and
 devices, so the desktop app can be tested without a robot. It is a demo of one real robot: team 38063's 2026-27
 BIOBUZZ robot (its OpModes, its `BioBuzzConstants` tunables, a shooter, a Limelight, Pedro Pathing autos, and the Pedro
-field frame; see `docs/team-38063.md`). None of that is required on your robot.
+field frame; see `docs/examples/team-38063.md`). None of that is required on your robot.
 
 ```powershell
 robot\sim\run-sim.ps1                       # Windows

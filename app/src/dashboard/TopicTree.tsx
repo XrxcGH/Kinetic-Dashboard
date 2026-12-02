@@ -4,14 +4,14 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TopicInfo } from '@shared/protocol';
 import { useRobot } from '../robot/store';
-import { formatValue } from '../components/format';
+import { formatValue } from '../lib/format';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { notify } from '../components/toast';
 import { setDragPayload, TOPIC_MIME } from './dragState';
 import { activeTab, addTab, addWidgetAuto, addWidgetsAuto, ensureUnlocked, useLayout } from './layoutStore';
 import { autoPopulateWidgets, fittingWidgets, makeInstance, topicInfoFor, widgetTopics } from './widgetFactory';
 import { DashIcon } from './icons';
-import { parseRoutePlan } from '../special/routePlan';
+import { parseRoutePlan } from '../field/routePlan';
 
 interface Folder {
   path: string; // "Shooter" or "Shooter/PID"

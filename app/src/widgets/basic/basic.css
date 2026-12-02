@@ -1704,7 +1704,7 @@ input[type='range'].bw-range:disabled {
 /* INIT / START / STOP that cannot be pressed right now keep their identity: outlined (dashed, so "not now" never
    relies on color) in their own color, on a faint tint of it, with the label in that color at full strength
    (--accent, --go, and --stop are text colors: 4.5:1 or more on the card in both themes and with any team color).
-   Shared by the OpMode control widget and the page OpMode runner (special/OpModeRunner.tsx). */
+   Shared by the OpMode control widget and the page OpMode runner (components/OpModeRunner.tsx). */
 .btn.op-keep {
   --op-ink: var(--accent);
 }

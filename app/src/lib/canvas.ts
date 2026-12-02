@@ -1,0 +1,197 @@
+// Canvas drawing helpers shared by widgets and pages: element sizing, device-pixel canvases, redraws after a style
+// change, and theme colors and fonts.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { cssVar, seriesColor } from './theme';
+import { clamp } from './num';
+
+/** Measures an element with ResizeObserver (content box, CSS pixels). */
+export function useElementSize<T extends HTMLElement = HTMLDivElement>(): [RefObject<T>, { width: number; height: number }] {
+  const ref = useRef<T>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const r = el.getBoundingClientRect();
+      setSize((s) => (Math.abs(s.width - r.width) < 0.5 && Math.abs(s.height - r.height) < 0.5 ? s : { width: r.width, height: r.height }));
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, size];
+}
+
+/** Sizes a canvas for the device pixel ratio and returns a context scaled to CSS pixels. */
+export function prepCanvas(canvas: HTMLCanvasElement, w: number, h: number): CanvasRenderingContext2D | null {
+  const dpr = window.devicePixelRatio || 1;
+  const bw = Math.max(1, Math.round(w * dpr));
+  const bh = Math.max(1, Math.round(h * dpr));
+  if (canvas.width !== bw || canvas.height !== bh) {
+    canvas.width = bw;
+    canvas.height = bh;
+  }
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return ctx;
+}
+
+// ------------------------------------------------------------------------------------------------ style changes
+
+// Canvas and uPlot drawings read the theme's CSS variables (palette(), cssVar()).  They must re-read them after the
+// variables actually changed on <html>: the theme (data-theme), the team color and the corner radius (inline custom
+// properties), and the UI scale (zoom).  Keying on the theme store is not enough, because the app writes those
+// attributes in its own effects, which React runs after the children's effects.  A MutationObserver on <html>
+// fires after the change is in the DOM, so a redraw keyed on this version always sees the new values.
+let styleVersion = 0;
+const styleListeners = new Set<() => void>();
+let styleObserver: MutationObserver | null = null;
+
+function watchRootStyle() {
+  if (styleObserver || typeof MutationObserver === 'undefined' || typeof document === 'undefined') return;
+  styleObserver = new MutationObserver(() => {
+    styleVersion++;
+    styleListeners.forEach((l) => l());
+  });
+  styleObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style', 'class'] });
+}
+
+function subscribeRootStyle(cb: () => void): () => void {
+  watchRootStyle();
+  styleListeners.add(cb);
+  return () => {
+    styleListeners.delete(cb);
+  };
+}
+
+function rootStyleVersion(): number {
+  watchRootStyle();
+  return styleVersion;
+}
+
+/**
+ * A number that changes after the theme, team color, corner radius, or UI scale changed on <html>.  Use it as an
+ * effect dependency (or just call it to re-render) wherever colors or radii are read from CSS variables.
+ */
+export function useStyleVersion(): number {
+  return useSyncExternalStore(subscribeRootStyle, rootStyleVersion);
+}
+
+/**
+ * Runs draw() in requestAnimationFrame whenever markDirty() was called (or every frame while `continuous`).
+ * Returns markDirty.  Theme, team color, and corner radius changes mark it dirty automatically.
+ */
+export function useCanvasLoop(draw: () => boolean | void, continuous = false): () => void {
+  const dirty = useRef(true);
+  const drawRef = useRef(draw);
+  drawRef.current = draw;
+  const contRef = useRef(continuous);
+  contRef.current = continuous;
+  useEffect(
+    () =>
+      subscribeRootStyle(() => {
+        dirty.current = true;
+      }),
+    [],
+  );
+  useEffect(() => {
+    let raf = 0;
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      if (!dirty.current && !contRef.current) return;
+      dirty.current = false;
+      // draw() may return true to ask for another frame (animations still easing).
+      if (drawRef.current()) dirty.current = true;
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return useCallback(() => {
+    dirty.current = true;
+  }, []);
+}
+
+/** A color from a topic/op ("--accent" = CSS variable, anything else = CSS color) with a fallback. */
+export function resolveColor(c: unknown, fallback: string): string {
+  if (typeof c !== 'string' || !c) return fallback;
+  if (c.startsWith('--')) return cssVar(c) || fallback;
+  return c;
+}
+
+/** Same color with an alpha (#rgb, #rrggbb, rgb(), and rgba() are converted; any other CSS color goes through color-mix). */
+export function withAlpha(color: string, a: number): string {
+  const c = color.trim();
+  const alpha = clamp(a, 0, 1);
+  if (!c) return c;
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c);
+  if (m) {
+    let hex = m[1];
+    if (hex.length === 3) hex = hex.split('').map((ch) => ch + ch).join('');
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+  const f = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(c);
+  if (f) return `rgba(${f[1]},${f[2]},${f[3]},${alpha})`;
+  return `color-mix(in srgb, ${c} ${Math.round(alpha * 100)}%, transparent)`;
+}
+
+/** Theme colors for canvas drawing, read once per frame (call it inside draw(), themes can change). */
+export interface Palette {
+  bg: string;
+  bg2: string;
+  panel: string;
+  panel2: string;
+  border: string;
+  borderStrong: string;
+  text: string;
+  text2: string;
+  muted: string;
+  accent: string;
+  accentStrong: string;
+  go: string;
+  stop: string;
+  warn: string;
+  /** A second data color that is never the same as the accent. */
+  alt: string;
+  /** Corner radius (px) for rounded shapes inside a widget (plot areas, info boxes): --radius-sm, 0 allowed. */
+  radius: number;
+}
+
+export function palette(): Palette {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback;
+  const text = v('--text', '#f5f1fb');
+  const accent = v('--accent', '#b79ce0');
+  const info = v('--info', '');
+  const accentStrong = v('--accent-strong', accent);
+  const r = parseFloat(v('--radius-sm', '8'));
+  return {
+    bg: v('--bg', '#15101f'),
+    bg2: v('--bg-2', '#110c1a'),
+    panel: v('--panel', '#1f1832'),
+    panel2: v('--panel-2', '#281f40'),
+    border: v('--border', '#3b2f58'),
+    borderStrong: v('--border-strong', '#57477f'),
+    text,
+    text2: v('--text-2', text),
+    muted: v('--muted', '#aa9fc2'),
+    accent,
+    accentStrong,
+    go: v('--go', '#7cc69a'),
+    stop: v('--stop', '#f08e77'),
+    warn: v('--warn', '#ffb81c'),
+    alt: info && info.toLowerCase() !== accent.toLowerCase() ? info : seriesColor(4),
+    radius: Number.isFinite(r) ? Math.max(0, r) : 8,
+  };
+}
+
+export function uiFont(px: number, weight = 400): string {
+  return `${weight} ${px}px ${cssVar('--font-ui') || 'system-ui, sans-serif'}`;
+}
+export function monoFont(px: number, weight = 400): string {
+  return `${weight} ${px}px ${cssVar('--font-mono') || 'monospace'}`;
+}

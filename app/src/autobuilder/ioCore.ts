@@ -3,11 +3,8 @@
 // grouping and search, copy names, and a first project.  Pure and test-importable (node --test): type-only imports
 // from @shared, runtime imports with the .ts extension.  The side effects (IPC, HTTP, dialogs) live in io.ts.
 import type { AutoFrame, KAuto, KCommandNode, KPath, KProject, RobotAutoFile, RobotAutoList } from '@shared/protocol';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { AUTO_PROJECT_FILE, autoFileHash } from '../../shared/protocol.ts';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { defaultProject, parseAutoText, parsePathText, parseProjectText, parseRelPath, relPathFor, serializeAuto, serializePath, serializeProject } from './model.ts';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { keepOutsForProject } from './presets.ts';
 import type { FileKind } from './model';
 

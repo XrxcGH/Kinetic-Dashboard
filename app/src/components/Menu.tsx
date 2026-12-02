@@ -10,7 +10,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { captureReturnFocus, focusIsLost, menuOpeners, restoreFocus } from '../lib/focus';
-import { cssZoomFactor, useUiScale } from './uiScale';
+import { cssZoomFactor, useUiScale } from '../lib/uiScale';
 
 export type MenuEntry =
   | {

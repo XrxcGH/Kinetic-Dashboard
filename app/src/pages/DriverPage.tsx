@@ -7,14 +7,14 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { OpModeInfo, OpModeStateMsg } from '@shared/protocol';
 import { robotNowMs, useRobot } from '../robot/store';
 import { notify, notifyError } from '../components/toast';
-import { formatDuration } from '../components/format';
+import { formatDuration } from '../lib/format';
 import { Switch } from '../components/Switch';
-import { GamepadPanel } from '../components/gamepad/GamepadPanel';
-import { notifyStopFailed, sendStop } from '../components/stopOpMode';
-import { rovingKeyDown, rovingTabIndex } from '../special/pickers';
-import { NotConnected } from '../code/notConnected';
-import { PRODUCT } from '../code/names';
-import '../styles/driver.css';
+import { GamepadPanel } from './driver/gamepad/GamepadPanel';
+import { notifyStopFailed, sendStop } from '../robot/stopOpMode';
+import { rovingKeyDown, rovingTabIndex } from '../components/pickers';
+import { NotConnected } from '../components/notConnected';
+import { PRODUCT } from '@shared/names';
+import './driver/driver.css';
 
 // ------------------------------------------------------------------------------------------------ helpers
 
@@ -58,7 +58,7 @@ const FLAVOR_TAG: Record<string, string> = { TELEOP: 'TeleOp', AUTONOMOUS: 'Auto
 
 type FlavorFilter = 'ALL' | 'TELEOP' | 'AUTONOMOUS';
 
-// STOP lives in components/stopOpMode.ts so the connection bar shares it; re-exported for existing imports.
+// STOP lives in robot/stopOpMode.ts so the connection bar shares it; re-exported for existing imports.
 export { notifyStopFailed, sendStop };
 
 // ------------------------------------------------------------------------------------------------ icons

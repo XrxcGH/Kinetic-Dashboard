@@ -252,7 +252,7 @@ public class KineticTrajectoryTest {
         assertEquals("A path needs at least two waypoints", err[0]);
     }
 
-    /** Constraint messages, the same as TS trajectory.ts (app/tests/autobuilder-fixtures.test.mjs pins them too). */
+    /** Constraint messages, the same as TS trajectory.ts (app/tests/autobuilder/fixtures.test.mjs pins them too). */
     @Test
     public void constraintMessagesMatchTypeScript() throws Exception {
         KineticPath ok = KineticModelTest.path("straight");

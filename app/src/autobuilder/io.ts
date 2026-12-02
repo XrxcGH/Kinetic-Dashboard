@@ -25,7 +25,7 @@ import {
 import { create } from 'zustand';
 import { askConfirm, askText } from '../components/Modal';
 import { notify } from '../components/toast';
-import { getAppSetting } from '../components/appSettings';
+import { getAppSetting } from '../lib/appSettings';
 import { isElectron, native } from '../lib/ipc';
 import { robotHttpUrl, useRobot } from '../robot/store';
 import { autoIssues, pathIssues } from './derived';

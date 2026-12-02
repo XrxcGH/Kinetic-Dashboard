@@ -16,11 +16,12 @@
 // - Double-clicking a path of an open auto opens that path.
 import { AUTO_TOPICS, type AllianceColor, type KAuto, type KKeepOut, type KPath, type KPoint, type KProject } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
-import { cornerAnchor, drawField, fieldRect, drawInfoBox, drawOp, drawRobot, fitText, frameHeadingToPedro, fromFrame, makeView, toField, toScreen, type BoxRect, type View } from '../../special/fieldView';
-import { fieldPreset } from '../../special/fields';
-import { drawLegend, drawRoute, Placer, routeColors, type LegendKind } from '../../special/routeDraw';
-import { asFieldFrame, parseRoutePlan } from '../../special/routePlan';
-import { monoFont, numArray, palette, prepCanvas, uiFont, withAlpha } from '../../special/util';
+import { cornerAnchor, drawField, fieldRect, drawInfoBox, drawOp, drawRobot, fitText, frameHeadingToPedro, fromFrame, makeView, toField, toScreen, type BoxRect, type View } from '../../field/fieldView';
+import { fieldPreset } from '../../field/presets';
+import { drawLegend, drawRoute, Placer, routeColors, type LegendKind } from '../../field/routeDraw';
+import { asFieldFrame, parseRoutePlan } from '../../field/routePlan';
+import { monoFont, palette, prepCanvas, uiFont, withAlpha } from '../../lib/canvas';
+import { numArray } from '../../lib/num';
 import { autoTimeline, pathIssues, pathTrajectory } from '../derived';
 import { dragShapeHandle, keepOutHandles, snapAngleDeg, snapAroundAnchor, snapPoint, translateShape, GUIDE_SNAP_PX, type KeepOutHandle, type SnapGuide } from '../math/editor';
 import { collisionStretches, collidingObstacleIds, shapePolygon, type CollisionIssue } from '../math/collision';

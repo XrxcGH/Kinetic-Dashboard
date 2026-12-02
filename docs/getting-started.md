@@ -81,7 +81,7 @@ cd Kinetic-Dashboard/robot/sim
 
 Then type `localhost` in the address box and press **Enter**. The simulator needs a JDK, preferably 17 (what FTC builds with). It looks in `JAVA_HOME`, your `PATH`, and the usual install folders (Eclipse Temurin, Microsoft, Azul Zulu, Amazon Corretto, Oracle, and the JDK inside Android Studio), prefers 17 and then 21, and prints the one it uses. With no JDK it stops and says what to install.
 
-Your robot does not need any of the demo's parts. Kinetic does not expect a class named `BioBuzzConstants`, a shooter, a Limelight, Pedro Pathing, or the BIOBUZZ topic names: they are one team's code. [Team 38063's robot](team-38063.md) shows what that team added, as a worked example.
+Your robot does not need any of the demo's parts. Kinetic does not expect a class named `BioBuzzConstants`, a shooter, a Limelight, Pedro Pathing, or the BIOBUZZ topic names: they are one team's code. [Team 38063's robot](examples/team-38063.md) shows what that team added, as a worked example.
 
 ## Without the Kinetic library
 

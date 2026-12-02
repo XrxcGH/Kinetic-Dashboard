@@ -5,17 +5,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEVICE_TESTER_OPMODE, type DeviceInfo, type DeviceType } from '@shared/protocol';
 import { useRobot } from '../robot/store';
 import { notify } from '../components/toast';
-import { expectedDeviceNames, useNamesWithPrefix } from '../special/discover';
-import { groupHwNames, HW_PREFIX, sortProps, useHwMonitor } from '../special/hw';
+import { expectedDeviceNames, useNamesWithPrefix } from '../robot/discover';
+import { groupHwNames, HW_PREFIX, sortProps, useHwMonitor } from '../robot/hw';
 import { HwMonitorSwitch, HwValue } from '../widgets/special/HardwareMonitorWidget';
-import { useOpModeActions } from '../special/OpModeRunner';
-import { Empty, HeadButton, Icon, PanelCard } from '../special/ui';
-import { closestName, errorText, usePersistentState } from '../special/util';
-import { useProjectDir } from '../components/appSettings';
+import { useOpModeActions } from '../components/OpModeRunner';
+import { Empty, HeadButton, Icon, PanelCard } from '../components/panelKit';
+import { usePersistentState } from '../lib/storage';
+import { closestName, errorText } from '../lib/text';
+import { useProjectDir } from '../lib/appSettings';
 import { isElectron, native } from '../lib/ipc';
 import { StateIcon } from '../widgets/basic/common';
-import { NotConnected } from '../code/notConnected';
-import '../special/special.css';
+import { NotConnected } from '../components/notConnected';
+import '../components/panelKit.css';
 
 const TYPE_ORDER: DeviceType[] = [
   'DcMotor', 'Servo', 'CRServo', 'IMU', 'Pinpoint', 'Limelight', 'Webcam', 'DistanceSensor', 'ColorSensor', 'TouchSensor',

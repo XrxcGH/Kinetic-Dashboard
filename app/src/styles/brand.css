@@ -38,7 +38,7 @@
      --radius-md 10px (menus, nav items)           --radius 12px (cards, panels, widgets)
      --radius-lg 16px (modals, drawers)            --radius-pill 999px (badges, switches, pills)
      ALWAYS use these variables for corners, never a fixed pixel value: the "Corner radius" setting (0 to 20 px)
-     rewrites all of them at run time (components/appearance.ts).  The "Team color" setting rewrites the accent,
+     rewrites all of them at run time (lib/appearance.ts).  The "Team color" setting rewrites the accent,
      chrome, and primary-button tokens the same way, re-derived per theme so every pair below stays AA.
      --space-1 4px  --space-2 8px  --space-3 12px  --space-4 16px  --space-5 20px  --space-6 24px  --space-8 32px
      --shadow-1 (resting card)  --shadow-2 (hover, raised)  --shadow-3 (dragging, modals, drawers, menus)
@@ -59,7 +59,7 @@
 
    MEASURED CONTRAST (WCAG 2.1 relative luminance, computed from the values below; AA needs 4.5:1 for text and
    3:1 for large text, input borders, graph lines, and focus rings).  Re-measure after changing any value; the team
-   colors are derived and clamped in components/appearance.ts, which lists its own lowest ratios.  Lowest ratio of
+   colors are derived and clamped in lib/appearance.ts, which lists its own lowest ratios.  Lowest ratio of
    each group, ink / paper:
      text (--text, --text-2, --muted, --accent, --accent-strong, --go, --stop, --warn, --info)
        on --bg, --bg-2, --panel, --panel-2, --panel-hover, and --bg under --bg-glow ......... 5.50 / 5.26
@@ -248,7 +248,7 @@
 }
 
 /* ---------------------------------------------------------------- Route and pose source
-   Field widget route layer (special/routeDraw.ts) and the main robot's pose source (tag fix vs odometry).  Read on
+   Field widget route layer (field/routeDraw.ts) and the main robot's pose source (tag fix vs odometry).  Read on
    the canvas with cssVar(); routeDraw.ts keeps the same values as fallbacks.  Every color is a graphic on the field
    (needs 3:1, WCAG 1.4.11) and is also used as info-box text on --panel (needs 4.5:1).  Lowest ratio against
    --bg, --bg-2, --panel, --panel-2, --field-bg, and --field-tile, ink / paper:

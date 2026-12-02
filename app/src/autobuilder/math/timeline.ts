@@ -15,9 +15,7 @@
 //    "Marker “X” cannot drive a path".
 import type { AllianceColor, AutoFrame, KAuto, KCommandNode, KPath, KPose, KProject, RoutePlan, RouteStep, RouteStepKind } from '@shared/protocol';
 import type { Trajectory } from './trajectory';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { DEG, sampleAt, timeAtT, trajectoryPolyline } from './trajectory.ts';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { convertPoint, convertRotation, flipPose, flipsFor } from './frames.ts';
 
 /** Index path from the root's children: [] = root, [2, 0] = first child of the root's third child. */

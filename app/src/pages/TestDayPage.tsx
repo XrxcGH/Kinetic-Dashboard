@@ -4,22 +4,22 @@
 // Results survive restarts (localStorage) and export as a markdown report into the project's docs/test-results folder.
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { marked } from 'marked';
-import { parseChecklist, quotedPhrases, type Checklist, type ChecklistItem } from '../testday/parse';
+import { parseChecklist, quotedPhrases, type Checklist, type ChecklistItem } from './testday/parse';
 import {
   clearSession, emptyResult, loadSession, reportMarkdown, saveSession, type ItemResult, type ItemStatus, type Session,
-} from '../testday/session';
+} from './testday/session';
 import { useRobot } from '../robot/store';
 import { isElectron, native } from '../lib/ipc';
 import { navigate } from '../lib/nav';
-import { useProjectDir, chooseProjectDir } from '../components/appSettings';
+import { useProjectDir, chooseProjectDir } from '../lib/appSettings';
 import { notify, notifyError } from '../components/toast';
 import { askConfirm } from '../components/Modal';
-import { browserDownload, fileStamp } from '../components/files';
+import { browserDownload, fileStamp } from '../lib/files';
 import { DEVICE_TESTER_OPMODE, type OpModeInfo, type TelemetryItem } from '@shared/protocol';
-import { Icon, type IconName } from '../code/icons';
-import { scrollBehavior } from '../dashboard/a11y';
-import { rovingKeyDown, rovingTabIndex } from '../special/pickers';
-import './testday.css';
+import { Icon, type IconName } from '../components/icons';
+import { scrollBehavior } from '../lib/a11y';
+import { rovingKeyDown, rovingTabIndex } from '../components/pickers';
+import './testday/testday.css';
 
 const TD_FILTERS = ['all', 'todo', 'fail'] as const;
 

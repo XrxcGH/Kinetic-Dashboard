@@ -4,7 +4,7 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import type { AllianceColor, AllianceFlip, AutoFrame, CollisionMode, DrivetrainType, KMechanism, KNamedCommandInfo, KPid, KProject, KRobotConfig } from '@shared/protocol';
 import { Modal } from '../../components/Modal';
-import { FIELD_PRESETS } from '../../special/fields';
+import { FIELD_PRESETS } from '../../field/presets';
 import { motorWheelSpeedIn } from '../model';
 import { canRedo, canUndo, useAutoBuilder, type ProjectTab } from '../store';
 import { ConstraintsEditor } from './ConstraintsEditor';

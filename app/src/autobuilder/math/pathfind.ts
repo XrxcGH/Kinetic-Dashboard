@@ -13,11 +13,8 @@
 //  - Step 8 samples the fitted pedro path; a sample's cell is (floor(x / GRID_IN), floor(y / GRID_IN)); outside the
 //    grid counts as blocked.
 import type { AllianceColor, KPath, KPoint, KPose, KProject, KWaypoint } from '@shared/protocol';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { activeKeepOuts, pointPolyDist, shapeToPedro } from './collision.ts';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { fromPedro, toPedro } from './frames.ts';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { EPS_LEN, MIN_PATH_LEN_IN, samplePath } from './trajectory.ts';
 
 export const GRID_IN = 2.0;

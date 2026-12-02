@@ -45,7 +45,7 @@ import {
 } from '../dashboard/layoutStore';
 import { Grid } from '../dashboard/Grid';
 import { DASH_GRID_PANEL_ID, TabBar, dashTabId } from '../dashboard/TabBar';
-import { scrollBehavior } from '../dashboard/a11y';
+import { scrollBehavior } from '../lib/a11y';
 import { SidePanel, clampPanelWidth, type SidePanelTab } from '../dashboard/SidePanel';
 import { MenuBar, type MenuDef } from '../dashboard/MenuBar';
 import { DashIcon } from '../dashboard/icons';
@@ -65,12 +65,12 @@ import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { Switch } from '../components/Switch';
 import { askConfirm, askText } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
-import { openTextFile } from '../components/files';
-import { useUiScale } from '../components/uiScale';
+import { openTextFile } from '../lib/files';
+import { useUiScale } from '../lib/uiScale';
 import { useRobot } from '../robot/store';
 import { isElectron, native } from '../lib/ipc';
 import { navigate } from '../lib/nav';
-import '../styles/dashboard.css';
+import '../dashboard/dashboard.css';
 
 /** How long the side panel slides out before it is removed (matches .side-panel.closing in dashboard.css). */
 const PANEL_CLOSE_MS = 170;

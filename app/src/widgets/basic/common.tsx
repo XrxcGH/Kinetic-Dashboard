@@ -34,7 +34,7 @@ import { useRobot } from '../../robot/store';
 import { useOpenSettings } from '../../dashboard/widgetEnv';
 import { notify, notifyError } from '../../components/toast';
 import { cssVar } from '../../lib/theme';
-import { rovingKeyDown, rovingTabIndex } from '../../special/pickers';
+import { rovingKeyDown, rovingTabIndex } from '../../components/pickers';
 import './basic.css';
 import { SCALE_H, SCALE_H_TICKS, TICK_FONT, TICK_LEN, pickLabelSet, placeScaleLabels, scaleAlong, scaleRun, scaleWidth, tickLabels } from './ticks';
 

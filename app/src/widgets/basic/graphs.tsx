@@ -4,7 +4,7 @@ import type { TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useThrottledTopic } from '../../dashboard/widgetEnv';
 import { toNumber } from '../../robot/history';
-import { formatNumber } from '../../components/format';
+import { formatNumber } from '../../lib/format';
 import { SERIES_COLORS } from '../../lib/theme';
 import { useRobot } from '../../robot/store';
 import {

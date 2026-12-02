@@ -9,14 +9,14 @@ import { robotHttpUrl, useRobot } from '../robot/store';
 import { isElectron, native } from '../lib/ipc';
 import { navigate, useNav } from '../lib/nav';
 import { notify, notifyError } from '../components/toast';
-import { saveTextFile, browserDownload, fileStamp, openTextFile } from '../components/files';
-import { formatBytes, formatDuration } from '../components/format';
-import { startRecording, stopRecording, useRecorder } from '../components/recorder';
-import { parseRecording, type ParsedRecording } from '../components/recordings/recording';
-import { RecordingViewer } from '../components/recordings/RecordingViewer';
-import { Icon, type IconName } from '../code/icons';
-import { Callout, CardHead, EmptyState, PathText, SearchInput } from '../code/ui';
-import '../styles/logs.css';
+import { saveTextFile, browserDownload, fileStamp, openTextFile } from '../lib/files';
+import { formatBytes, formatDuration } from '../lib/format';
+import { startRecording, stopRecording, useRecorder } from '../robot/recorder';
+import { parseRecording, type ParsedRecording } from './logs/recording';
+import { RecordingViewer } from './logs/RecordingViewer';
+import { Icon, type IconName } from '../components/icons';
+import { Callout, CardHead, EmptyState, PathText, SearchInput } from '../components/pageKit';
+import './logs/logs.css';
 
 type TabId = 'live' | 'robot' | 'recordings';
 const TABS: { id: TabId; label: string; hint: string; icon: IconName }[] = [

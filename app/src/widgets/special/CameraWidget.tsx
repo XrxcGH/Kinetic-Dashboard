@@ -5,15 +5,16 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { HTTP_ENDPOINTS, type CameraInfo, type HelloMsg } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
-import { useOpenSettings } from '../../dashboard/widgetEnv';
+import { useOpenSettings, useTopicValues } from '../../dashboard/widgetEnv';
 import { robotHttpUrl, useRobot } from '../../robot/store';
 import { notify } from '../../components/toast';
-import { fileStamp } from '../../components/files';
-import { NumberInput, Row, Seg, TopicInput } from '../../special/pickers';
-import { num, useElementSize, useTopicValues } from '../../special/util';
-import { Icon } from '../../special/ui';
+import { fileStamp } from '../../lib/files';
+import { NumberInput, Row, Seg, TopicInput } from '../../components/pickers';
+import { useElementSize } from '../../lib/canvas';
+import { num } from '../../lib/num';
+import { Icon } from '../../components/panelKit';
 import { WidgetState, measureEm } from '../basic/common';
-import '../../special/special.css';
+import '../../components/panelKit.css';
 
 const clampNum = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
@@ -399,7 +400,7 @@ function TargetMarker({ config, ox, oy, dw, dh }: { config: CameraConfig; ox: nu
   const x = cx + (tx / (config.hfov / 2)) * (dw / 2);
   const y = cy - (ty / (config.vfov / 2)) * (dh / 2);
   // The readout always stays inside the picture: beside the marker (right, else left) when it fits there, otherwise
-  // above or below it, on one line or, in a narrow picture, two (tx over ty).  12 px mono semibold (special.css).
+  // above or below it, on one line or, in a narrow picture, two (tx over ty).  12 px mono semibold (panelKit.css).
   const parts = [`tx ${tx.toFixed(1)}°`, `ty ${ty.toFixed(1)}°`];
   // A monospaced face: one advance times the length (live values would otherwise fill the shared measure cache).
   const textW = (s: string) => measureEm('0', 'mono', 600) * 12 * [...s].length + 4; // + the 3.5 px halo stroke

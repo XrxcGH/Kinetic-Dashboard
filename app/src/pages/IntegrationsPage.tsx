@@ -7,16 +7,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import type { ToolsInfo } from '@shared/ipc';
 import { isElectron, native } from '../lib/ipc';
-import { useProjectDir } from '../components/appSettings';
+import { useProjectDir } from '../lib/appSettings';
 import { notify } from '../components/toast';
 import { useRobot, type RobotStore } from '../robot/store';
-import { githubPage } from '../code/logic';
-import { PRODUCT } from '../code/names';
-import { Icon, type IconName } from '../code/icons';
-import { Callout, CardHead } from '../code/ui';
-import '../code/code.css';
-import { rovingKeyDown, rovingTabIndex } from '../special/pickers';
-import '../special/special.css';
+import { githubPage } from './code/logic';
+import { PRODUCT } from '@shared/names';
+import { Icon, type IconName } from '../components/icons';
+import { Callout, CardHead } from '../components/pageKit';
+import './code/code.css';
+import { rovingKeyDown, rovingTabIndex } from '../components/pickers';
+import '../components/panelKit.css';
 
 const VIEWS = ['apps', 'tabs'] as const;
 

@@ -4,14 +4,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isElectron, native } from '../lib/ipc';
 import { useNav } from '../lib/nav';
-import { useProjectDir } from '../components/appSettings';
+import { useProjectDir } from '../lib/appSettings';
 import { notify } from '../components/toast';
-import { docTitle, folderOf, isExampleDoc, linkOrder, renderMarkdown, snippet, type DocEntry } from '../code/docs';
-import { PRODUCT } from '../code/names';
-import { Icon } from '../code/icons';
-import { Callout, EmptyState, PathText, SearchInput } from '../code/ui';
-import { prefersReducedMotion } from '../dashboard/a11y';
-import '../code/code.css';
+import { docTitle, folderOf, isExampleDoc, linkOrder, renderMarkdown, snippet, type DocEntry } from './docs/markdown';
+import { PRODUCT } from '@shared/names';
+import { Icon } from '../components/icons';
+import { Callout, EmptyState, PathText, SearchInput } from '../components/pageKit';
+import { prefersReducedMotion } from '../lib/a11y';
+import './code/code.css';
 
 const LAST_DOC_KEY = 'kinetic.help.lastDoc';
 

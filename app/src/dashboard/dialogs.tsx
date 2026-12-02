@@ -24,7 +24,7 @@ import { DashIcon } from './icons';
 import { isElectron, native } from '../lib/ipc';
 import { Modal, askConfirm } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
-import { fileStamp, openTextFile, saveTextFile } from '../components/files';
+import { fileStamp, openTextFile, saveTextFile } from '../lib/files';
 import { robotHttpUrl, useRobot } from '../robot/store';
 
 // ------------------------------------------------------------------------------------------------ widget settings

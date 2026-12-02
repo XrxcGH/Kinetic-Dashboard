@@ -2,13 +2,13 @@
 // tolerance) over a tick scale, ty, ta, fps, range, and AprilTag chips, read from topics under a prefix (default
 // "Limelight/"), with an optional small camera.  With nothing under the prefix it shows the shared WidgetState.
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
-import { useOpenSettings } from '../../dashboard/widgetEnv';
+import { useOpenSettings, useTopicValues } from '../../dashboard/widgetEnv';
 import { CameraView, CAMERA_DEFAULTS } from './CameraWidget';
 import { useOpModeSeen, useTopicState, WidgetState, type WidgetStateKind } from '../basic/common';
-import { NumberInput, Row } from '../../special/pickers';
-import { clamp, fx, num, useTopicValues } from '../../special/util';
-import { Stat } from '../../special/ui';
-import '../../special/special.css';
+import { NumberInput, Row } from '../../components/pickers';
+import { clamp, fx, num } from '../../lib/num';
+import { Stat } from '../../components/panelKit';
+import '../../components/panelKit.css';
 
 export interface LimelightConfig {
   prefix: string;

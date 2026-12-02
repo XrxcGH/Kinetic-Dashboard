@@ -1,16 +1,14 @@
 // Pure geometry for the Auto Builder field canvas: the alliance "display" transform, Bezier points by waypoint t, the
 // curve polyline used for drawing and hit-testing, nearest t on the curve, keep-out shape helpers (flip for mirrored
 // keep-outs, shapes from drag gestures), and small naming helpers.  No DOM, no React: test-importable
-// (tests/autobuilder-canvas.test.mjs).
+// (tests/autobuilder/canvas.test.mjs).
 //
 // Frames: a path is drawn in its DISPLAY form, which is the file's path flipped for the previewed alliance when that
 // alliance is not the drawn one (math/frames.ts flipPath).  Every flip is an involution in pedro, so the same function
 // maps display -> file and file -> display (`flipDisp`).  Implementation choice: the flipped preview stays
 // editable; every edit converts the pointer back to the file coordinates with flipDisp.
 import type { AllianceFlip, AutoFrame, KKeepOut, KKeepOutShape, KPath, KPoint } from '@shared/protocol';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { bezierDeriv, bezierPoint, segmentControls, wrapDeg, RAD2DEG } from '../math/trajectory.ts';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { flipPoint, flipRotation } from '../math/frames.ts';
 
 const len = (dx: number, dy: number) => Math.sqrt(dx * dx + dy * dy);

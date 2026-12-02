@@ -7,7 +7,7 @@
 import { useEffect, useRef } from 'react';
 import { getSeries, latestTime } from '../../robot/history';
 import { SERIES_COLORS, useTheme } from '../../lib/theme';
-import { formatNumber } from '../../components/format';
+import { formatNumber } from '../../lib/format';
 import { normalizeGraphPeriod, useDefaultGraphPeriod, useDefaultUpdatePeriod, useWidgetEnv } from '../../dashboard/widgetEnv';
 
 export interface ChartSeries {

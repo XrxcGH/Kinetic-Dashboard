@@ -2,11 +2,8 @@
 // store.editPath / editAuto; never mutate documents in place.  Test-importable.
 // Every operation returns the SAME object when nothing changes (no history entry).
 import type { AllianceColor, KCommandNode, KConstraintZone, KEventMarker, KPath, KPoint, KPointTowardsZone, KProject, KRotationTarget, KWaypoint } from '@shared/protocol';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { segmentControls, splitBezier } from './math/trajectory.ts';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { convertPoint, flipPoint, flipsFor } from './math/frames.ts';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { findPath } from './math/pathfind.ts';
 
 const len = (dx: number, dy: number) => Math.sqrt(dx * dx + dy * dy);

@@ -27,10 +27,10 @@ import {
   useLayout,
   writeLayoutAutoRecord,
 } from './layoutStore';
-import { leafName } from '../components/format';
-import { cssZoomFactor } from '../components/uiScale';
+import { leafName } from '../lib/format';
+import { cssZoomFactor } from '../lib/uiScale';
 import { notify } from '../components/toast';
-import { findShotTable, hasFlywheelGains } from '../special/discover';
+import { findShotTable, hasFlywheelGains } from '../robot/discover';
 
 /** The pitch (px) that widget definitions' defaultSize and minSize are written for. */
 const DESIGN_CELL = 64;

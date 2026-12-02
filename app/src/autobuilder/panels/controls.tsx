@@ -6,7 +6,7 @@
 // closes the gesture with store.endGesture).
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { cssZoomFactor } from '../../components/uiScale';
+import { cssZoomFactor } from '../../lib/uiScale';
 import { formatNumber, metricHint, metricText, parseNumberText, stepValue, type NumberRule } from './logic';
 
 let gestureSeq = 0;

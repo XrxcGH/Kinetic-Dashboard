@@ -8,7 +8,7 @@ contextBridge.exposeInMainWorld('kineticNative', {
     ipcRenderer.on(channel, listener);
     return () => ipcRenderer.removeListener(channel, listener);
   },
-  /** UI scale as Chromium page zoom (components/uiScale.ts), so media queries and pointer math stay in one unit. */
+  /** UI scale as Chromium page zoom (lib/uiScale.ts), so media queries and pointer math stay in one unit. */
   setZoomFactor: (factor: number) => {
     if (typeof factor === 'number' && Number.isFinite(factor) && factor >= 0.5 && factor <= 3) webFrame.setZoomFactor(factor);
   },

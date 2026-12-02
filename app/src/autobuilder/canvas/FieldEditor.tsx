@@ -4,7 +4,7 @@
 // accessible description (aria-label summary, a visually hidden list of the items, a live region for edits).
 import { useEffect, useId, useRef, useState } from 'react';
 import type { KAuto, KPath } from '@shared/protocol';
-import { useStyleVersion } from '../../special/util';
+import { useStyleVersion } from '../../lib/canvas';
 import { pathIssues, pathTrajectory, autoTimeline } from '../derived';
 import { activeEntry, useAutoBuilder, type AutoBuilderState } from '../store';
 import { describeSelection, FieldEditorController, FIELD_EDITOR_HELP } from './editorController';

@@ -36,7 +36,7 @@ The shot table is the list of flywheel speeds per distance that the robot interp
 
 The **Shot session** panel follows a typical tuning session: each recorded row gets the taped distance and the result (scored, high, short, or wide) and a note. Export the session as markdown or CSV.
 
-For a robot with a shooter tuning OpMode wired to Kinetic, the speed, the range, flywheel on/off, and **Record row** work from the laptop, and the recorded rows appear in the list. [Team 38063's robot](team-38063.md) is an example of that wiring.
+For a robot with a shooter tuning OpMode wired to Kinetic, the speed, the range, flywheel on/off, and **Record row** work from the laptop, and the recorded rows appear in the list. [Team 38063's robot](examples/team-38063.md) is an example of that wiring.
 
 ## Flywheel tuning
 

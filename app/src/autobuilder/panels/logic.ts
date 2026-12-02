@@ -14,9 +14,7 @@
 import type {
   AllianceFlip, AllianceScope, AutoFrame, KCommandNode, KConstraints, KKeepOut, KKeepOutShape, KPoint, KProject, KRobotConfig,
 } from '@shared/protocol';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { convertPoint, convertRotation, flipPoint, flipRotation, fromPedro } from '../math/frames.ts';
-// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
 import { motorWheelSpeedIn, type ConstraintPresetId } from '../model.ts';
 
 // ------------------------------------------------------------------------------------------------ numbers

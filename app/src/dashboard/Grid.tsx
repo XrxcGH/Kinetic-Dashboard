@@ -39,11 +39,11 @@ import {
 import { WidgetFrame, useStableCallback, type ChildDrop, type MenuAnchor } from './WidgetFrame';
 import { getDragPayload, onDragPayloadChange, setDragPayload } from './dragState';
 import { fittingWidgets, listLayoutSize, makeInstance, makeListLayout, scheduleDefaultLayoutFit, sizeOf, topicInfoFor } from './widgetFactory';
-import { CARD_KEYS_HINT_ID, onGridAnnounce } from './a11y';
+import { CARD_KEYS_HINT_ID, onGridAnnounce } from '../lib/a11y';
 import { DashIcon } from './icons';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { notify } from '../components/toast';
-import { leafName } from '../components/format';
+import { leafName } from '../lib/format';
 
 interface Rect {
   x: number;

@@ -3,16 +3,18 @@
 // "push 48 in, read about 48").
 import { useEffect, useState, type ReactNode } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
-import { useOpenSettings, useThrottledTopic } from '../../dashboard/widgetEnv';
+import { useOpenSettings, useThrottledTopic, useTopicValues } from '../../dashboard/widgetEnv';
 import { useRobot } from '../../robot/store';
-import { useNamesWithPrefix, useTopicNamesOfKind } from '../../special/discover';
-import { groupHwNames, HW_PREFIX, useHwMonitor } from '../../special/hw';
+import { useNamesWithPrefix, useTopicNamesOfKind } from '../../robot/discover';
+import { groupHwNames, HW_PREFIX, useHwMonitor } from '../../robot/hw';
 import { WidgetState } from '../basic/common';
-import { getTravel, poseSpeed, trackPose } from '../../special/poseTrail';
-import { NumberInput, Row, Seg, TopicInput } from '../../special/pickers';
-import { clamp, deg, fx, listText, num, numArray, useInterval, useTopicValues, wrapDeg } from '../../special/util';
-import { Icon, Stat } from '../../special/ui';
-import '../../special/special.css';
+import { getTravel, poseSpeed, trackPose } from '../../robot/poseTrail';
+import { NumberInput, Row, Seg, TopicInput } from '../../components/pickers';
+import { useInterval } from '../../lib/hooks';
+import { clamp, deg, fx, num, numArray, wrapDeg } from '../../lib/num';
+import { listText } from '../../lib/text';
+import { Icon, Stat } from '../../components/panelKit';
+import '../../components/panelKit.css';
 
 // ------------------------------------------------------------------------------------------------ mecanum
 

@@ -5,7 +5,7 @@ import { useMemo, useRef } from 'react';
 import type { AllianceScope, KKeepOut, KKeepOutShape, KPoint } from '@shared/protocol';
 import { askConfirm } from '../../components/Modal';
 import { PopupMenu, useMenu, type MenuEntry } from '../../components/Menu';
-import { fieldPreset } from '../../special/fields';
+import { fieldPreset } from '../../field/presets';
 import { keepOutsForProject, PRESET_KEEP_OUTS } from '../presets';
 import { useAutoBuilder } from '../store';
 import { Msg, NumberField, Segmented, SwitchRow, TextField, newGesture } from './controls';

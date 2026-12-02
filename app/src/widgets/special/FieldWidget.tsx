@@ -7,26 +7,28 @@ import { robotNowMs, useRobot } from '../../robot/store';
 import { cssVar, SERIES_COLORS } from '../../lib/theme';
 import { askText } from '../../components/Modal';
 import { PopupMenu, type MenuEntry } from '../../components/Menu';
-import { useUiScale } from '../../components/uiScale';
-import { pick, useTopicNamesOfKind } from '../../special/discover';
+import { useUiScale } from '../../lib/uiScale';
+import { pick, useTopicNamesOfKind } from '../../robot/discover';
 import {
   aroundCands, chipBox, cornerAnchor, drawChipText, drawField, fieldRect, drawInfoBox, drawOp, drawRobot, frameHeadingToPedro, fromFrame, LABEL_MIN_PX, makeView,
   pedroHeadingToFrame, pedroVectorToFrame, Placer, poly, speedColor, tileName, toField, toFrame, toScreen, type Frame, type Rotation, type View,
-} from '../../special/fieldView';
-import { DEFAULT_FIELD_PRESET, FIELD_PRESETS, fieldPreset } from '../../special/fields';
-import { clearTrails, getStartPose, getTrail, trackPose, trailVersion } from '../../special/poseTrail';
-import { NumberInput, Row, Seg, TopicInput, TopicListInput } from '../../special/pickers';
-import { deg, fx, num, numArray, palette, prepCanvas, resolveColor, uiFont, useCanvasLoop, useElementSize, useInterval, withAlpha, wrapDeg } from '../../special/util';
-import { Icon, Tool, type IconName } from '../../special/ui';
-import { prefersReducedMotion } from '../../dashboard/a11y';
+} from '../../field/fieldView';
+import { DEFAULT_FIELD_PRESET, FIELD_PRESETS, fieldPreset } from '../../field/presets';
+import { clearTrails, getStartPose, getTrail, trackPose, trailVersion } from '../../robot/poseTrail';
+import { NumberInput, Row, Seg, TopicInput, TopicListInput } from '../../components/pickers';
+import { palette, prepCanvas, resolveColor, uiFont, useCanvasLoop, useElementSize, withAlpha } from '../../lib/canvas';
+import { useInterval } from '../../lib/hooks';
+import { deg, fx, num, numArray, wrapDeg } from '../../lib/num';
+import { Icon, Tool, type IconName } from '../../components/panelKit';
+import { prefersReducedMotion } from '../../lib/a11y';
 import {
   asFieldFrame, fmt1, OdoUncertainty, parseRoutePlan, planSummary, poseSourceOf, poseTags, progressTopicName, resolveTagsTopic, robotSizeFromMeta,
   tagsFromValue, type PoseSource,
-} from '../../special/routePlan';
-import { drawLegend, drawRoute, mixColor, routeColors, tagGlyph, type LegendKind, type RouteHit } from '../../special/routeDraw';
-import { DEFAULT_ROBOT_SIZE_IN, useFieldAppDefaults, type FieldAppDefaults, type FieldFrameSetting } from '../../components/appSettings';
+} from '../../field/routePlan';
+import { drawLegend, drawRoute, mixColor, routeColors, tagGlyph, type LegendKind, type RouteHit } from '../../field/routeDraw';
+import { DEFAULT_ROBOT_SIZE_IN, useFieldAppDefaults, type FieldAppDefaults, type FieldFrameSetting } from '../../lib/appSettings';
 import { useOpModeSeen, WidgetState, type StateIconName, type WidgetStateKind } from '../basic/common';
-import '../../special/special.css';
+import '../../components/panelKit.css';
 
 export interface FieldMarker {
   x: number; // pedro inches
@@ -56,7 +58,7 @@ export interface FieldConfig {
   /** Robot footprint override (in).  undefined = the robot code's size (pose meta, then a route plan), else the app default, else 18 x 18. */
   robotW?: number;
   robotL?: number;
-  /** Built-in field drawing (special/fields), or 'plain' for a plain tile field of fieldSize.  undefined = the app default. */
+  /** Built-in field drawing (field/presets), or 'plain' for a plain tile field of fieldSize.  undefined = the app default. */
   preset?: string;
   fieldSize: number;
   tiles: number;

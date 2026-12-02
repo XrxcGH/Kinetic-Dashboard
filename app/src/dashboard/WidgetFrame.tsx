@@ -23,7 +23,7 @@ import {
 } from './layoutStore';
 import { WidgetEnvContext, useDefaultUpdatePeriod, useRobotLive, type WidgetEnv } from './widgetEnv';
 import { setDragPayload } from './dragState';
-import { CARD_KEYS_HINT_ID, announceGrid } from './a11y';
+import { CARD_KEYS_HINT_ID, announceGrid } from '../lib/a11y';
 import { DashIcon } from './icons';
 import { WidgetState } from '../widgets/basic/common';
 

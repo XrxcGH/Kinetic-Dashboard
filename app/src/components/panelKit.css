@@ -1,0 +1,1729 @@
+/* Local styles for the specialized widgets and pages (field, shooter, hardware...).  Prefix: sp-.
+   Colors come from the theme variables only (fallbacks are the "ink" values of the refresh spec); shape and motion use
+   the shared tokens with fallbacks.  Shared classes (.btn, .input, .panel, .badge, .table...) are used as they are. */
+
+/* ------------------------------------------------------------------------------------------------ layout helpers */
+.sp-fill {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+.sp-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+.sp-grow {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+}
+.sp-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.sp-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+/* A scrolling root that keeps 4 px of room on every side, so focus rings and hover shadows are never cut off. */
+.sp-bleed {
+  overflow: auto;
+  margin: -4px;
+  padding: 4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+}
+.sp-abs {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.sp-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  border-radius: inherit;
+}
+.sp-canvas:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent, #b79ce0);
+}
+.sp-icon {
+  flex: none;
+  display: block;
+}
+
+/* visually hidden, still read by screen readers */
+.sp-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ------------------------------------------------------------------------------------------------ small pieces */
+
+/* Rounded area that holds a canvas or a graph. */
+.sp-plot {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border-radius: var(--inner-radius, max(0px, calc(var(--radius, 12px) - 2px)));
+  background: var(--bg-2, #110c1a);
+  border: 1px solid var(--border, #3b2f58);
+  overflow: hidden;
+}
+
+/* Stat tiles: a small label over a live number. */
+.sp-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+.sp-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: var(--inner-radius, max(0px, calc(var(--radius, 12px) - 2px)));
+  background: var(--panel-2, #281f40);
+  border: 1px solid var(--border, #3b2f58);
+}
+/* tile caption: a small mono eyebrow, a little tighter than .label so it fits a narrow tile */
+.sp-stat .k {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted, #aa9fc2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sp-stat .v {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 1.2, not tighter: the 22-24 px mono digits overflow a 1.1 line box, which pulls their ink toward the tile's edge. */
+.sp-stat.big .v {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.sp-stat.go {
+  background: var(--go-soft, rgba(124, 198, 154, 0.14));
+  border-color: var(--go, #7cc69a);
+}
+.sp-stat.warn {
+  background: var(--warn-soft, rgba(255, 184, 28, 0.13));
+  border-color: var(--warn, #ffb81c);
+}
+.sp-stat.stop {
+  background: var(--stop-soft, rgba(240, 142, 119, 0.14));
+  border-color: var(--stop, #f08e77);
+}
+.sp-stats.dense {
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 6px;
+}
+/* Dense tiles keep the 8 px inset of every other card (the caption and the number never touch the tile's edge); they
+   save room with the narrower columns and the tighter gap instead. */
+.sp-stats.dense .sp-stat {
+  padding: 8px;
+  gap: 0;
+}
+.sp-stats.dense .sp-stat .v {
+  font-size: 14px;
+}
+.sp-stat .u {
+  margin-left: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted, #aa9fc2);
+}
+/* Pose tiles (x, y, heading): three across; the numbers shrink with the container, and a narrow card stacks them. */
+.sp-cq {
+  container-type: inline-size;
+}
+.sp-stats.sp-pose {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.sp-stats.sp-pose .sp-stat.big .v {
+  font-size: 22px;
+}
+@container (max-width: 390px) {
+  .sp-stats.sp-pose .sp-stat.big {
+    padding: 8px;
+  }
+  .sp-stats.sp-pose .sp-stat.big .v {
+    font-size: 19px;
+  }
+}
+/* A narrow card keeps the tiles' 8 px inset; the smaller numbers do the shrinking. */
+@container (max-width: 330px) {
+  .sp-stats.sp-pose .sp-stat.big .v {
+    font-size: 16.5px;
+  }
+  .sp-stats.sp-pose .sp-stat.big .u {
+    display: none;
+  }
+}
+@container (max-width: 250px) {
+  .sp-stats.sp-pose {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sp-stats.sp-pose > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* One line of live values in a soft rounded strip. */
+.sp-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: var(--inner-radius, max(0px, calc(var(--radius, 12px) - 2px)));
+  background: var(--panel-2, #281f40);
+  border: 1px solid var(--border, #3b2f58);
+  font-size: 13px;
+}
+.sp-strip .kv1 {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+  color: var(--muted, #aa9fc2);
+}
+.sp-strip .kv1 b {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text, #f5f1fb);
+}
+
+/* A state as one group (InlineState in panelKit.tsx): the state's tile at the left edge, the title beside it on the tile's
+   center line, and the hint in words under the title.  The tile keeps its 24 px place while a 'waiting' state is
+   still pending, so the words never jump. */
+.sp-inline-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.sp-inline-state > .ws {
+  flex: none;
+  width: 24px;
+}
+.sp-inline-state-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sp-inline-state-title {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  color: var(--text-2, #ddd5ec);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.sp-inline-state-text > .hint {
+  overflow-wrap: anywhere;
+}
+/* A 'waiting' state shows only after WidgetState's short delay (a value that arrives right after connecting causes no
+   flash); its words wait with the tile, keeping their place. */
+.sp-inline-state > .ws-pending + .sp-inline-state-text {
+  visibility: hidden;
+}
+
+/* Friendly "nothing here yet" state: muted icon, a short title, and a hint, centered. */
+.sp-empty {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  color: var(--muted, #aa9fc2);
+  padding: 12px;
+}
+.sp-empty .ico {
+  font-size: 28px;
+  line-height: 1;
+  opacity: 0.85;
+}
+.sp-empty .ttl {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text-2, #d2c8e4);
+}
+.sp-empty .sub {
+  font-size: 12.5px;
+  line-height: 1.45;
+  max-width: 44ch;
+}
+.sp-empty.small {
+  gap: 3px;
+  padding: 6px;
+}
+.sp-empty.small .ico {
+  font-size: 20px;
+}
+.sp-empty.small .ttl {
+  font-size: 13px;
+}
+
+/* warnings list */
+.sp-warn {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--warn, #ffb81c);
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+.sp-warn.err {
+  color: var(--stop, #f08e77);
+}
+.sp-note {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted, #aa9fc2);
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+.sp-note.go {
+  color: var(--go, #7cc69a);
+}
+
+/* banner */
+.sp-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--inner-radius, max(0px, calc(var(--radius, 12px) - 2px)));
+  border: 1px solid var(--warn, #ffb81c);
+  background: var(--warn-soft, rgba(255, 184, 28, 0.13));
+  color: var(--text, #f5f1fb);
+  flex-wrap: wrap;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.sp-banner.err {
+  border-color: var(--stop, #f08e77);
+  background: var(--stop-soft, rgba(240, 142, 119, 0.14));
+}
+.sp-banner.info {
+  border-color: var(--border-strong, #57477f);
+  background: var(--accent-soft, rgba(183, 156, 224, 0.16));
+}
+.sp-banner.slim {
+  padding: 8px 12px;
+  font-size: 12.5px;
+}
+
+/* Collapsible block with a rounded summary row. */
+.sp-details > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm, 8px);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  color: var(--text-2, #d2c8e4);
+  font-weight: 600;
+  font-size: 13px;
+  transition: background var(--dur-fast, 120ms) var(--ease, ease-out), color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.sp-details > summary::-webkit-details-marker {
+  display: none;
+}
+.sp-details > summary::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--dur, 180ms) var(--ease, ease-out);
+  flex: none;
+  margin-right: 2px;
+}
+.sp-details[open] > summary::before {
+  transform: rotate(45deg);
+}
+.sp-details > summary:hover {
+  background: var(--panel-hover, #32274e);
+  color: var(--text, #f5f1fb);
+}
+.sp-details > .sp-details-body {
+  padding: 8px 2px 2px;
+}
+
+/* ------------------------------------------------------------------------------------------------ tool chips */
+.sp-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.sp-tools.rail {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  align-content: start;
+  justify-items: stretch;
+}
+.sp-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  min-width: 30px;
+  padding: 0 11px 0 9px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--border, #3b2f58);
+  background: var(--panel-2, #281f40);
+  color: var(--text, #f5f1fb);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast, 120ms) var(--ease, ease-out),
+    border-color var(--dur-fast, 120ms) var(--ease, ease-out),
+    box-shadow var(--dur-fast, 120ms) var(--ease, ease-out),
+    transform var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.sp-tool .sp-icon {
+  color: var(--accent, #b79ce0);
+}
+.sp-tool:hover:not(:disabled) {
+  background: var(--panel-hover, #32274e);
+  border-color: var(--border-strong, #57477f);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-1, 0 1px 3px rgba(8, 4, 16, 0.4));
+}
+.sp-tool:active:not(:disabled) {
+  transform: scale(0.96);
+  box-shadow: none;
+}
+.sp-tool:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.sp-tool.on {
+  background: var(--accent-soft, rgba(183, 156, 224, 0.16));
+  border-color: var(--accent, #b79ce0);
+  box-shadow: inset 0 0 0 1px var(--accent, #b79ce0);
+}
+.sp-tool.icon-only {
+  padding: 0;
+  width: 30px;
+}
+.sp-tools.rail .sp-tool:not(.icon-only) {
+  justify-content: flex-start;
+}
+
+/* ------------------------------------------------------------------------------------------------ field */
+/* The field card: the tools and the field (.sp-field-main: tools on top, or a rail at the left with .side), then the
+   state line and readout under both (.sp-field-foot), so nothing is ever drawn over the field.  FieldWidget plans the
+   tools with the foot's measured height and these gaps (TOOLS_GAP 8, FOOT_GAP 6). */
+.sp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.sp-field.pad {
+  padding: 8px;
+}
+.sp-field-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sp-field.side > .sp-field-main {
+  flex-direction: row;
+}
+.sp-field-main > .sp-tools {
+  flex: none;
+}
+.sp-field-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  border-radius: var(--inner-radius, max(0px, calc(var(--radius, 12px) - 2px)));
+  background: var(--bg-2, #110c1a);
+  border: 1px solid var(--border, #3b2f58);
+  overflow: hidden;
+}
+.sp-field-stage.tool {
+  cursor: crosshair;
+}
+/* The pointer is over a route step (its tooltip is in the info box); FieldWidget toggles the class while drawing. */
+.sp-field-stage.route-hover:not(.tool) {
+  cursor: help;
+}
+.sp-field-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+/* No robot pose yet: the shared compact state (tile and title) on its own line under the field, left aligned with
+   the readout, and its hint beside it where the card is wide enough (the tooltip and the screen reader have it
+   always).  The words wrap instead of being cut. */
+.sp-field-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  min-height: 24px;
+  min-width: 0;
+  padding: 0 4px;
+}
+.sp-field-state > .ws {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+}
+.sp-field-state > .ws .ws-in {
+  justify-content: flex-start;
+}
+.sp-field-state > .ws:not(.ws-tile-only) .ws-title {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 18px;
+}
+.sp-field-state-hint {
+  flex: 1 1 220px;
+  min-width: 0;
+  color: var(--muted, #aa9fc2);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+/* The waiting state shows after a short delay; its hint waits with it. */
+.sp-field-state > .ws-pending + .sp-field-state-hint {
+  visibility: hidden;
+}
+/* The readout: one row per part (pose, pose source, route).  A row wraps onto more lines rather than being cut; the
+   field above shrinks to make room. */
+.sp-field-readout {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted, #aa9fc2);
+  padding: 0 4px;
+  min-width: 0;
+}
+.sp-field-readout-row {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------------------------------------ camera */
+.sp-camera {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg-2, #110c1a);
+  border-radius: var(--inner-radius, max(0px, calc(var(--radius, 12px) - 2px)));
+  overflow: hidden;
+  isolation: isolate;
+}
+.sp-camera.flush {
+  border-radius: 0;
+}
+/* The displayed picture rectangle (CameraView sets its place and size in percent; until the picture size is known
+   it fills the well).  The image is contained in it, so the whole frame is always visible and never cropped. */
+.sp-cam-frame {
+  position: absolute;
+  inset: 0;
+}
+.sp-camera .sp-cam-frame img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+  object-position: center;
+}
+.sp-camera svg.sp-cam-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* Overlay marks are drawn twice (a wide halo under a thin line) so they read on any picture. */
+.sp-cam-overlay .halo {
+  stroke: var(--bg-2, #110c1a);
+  fill: none;
+  opacity: 0.7;
+}
+.sp-cam-overlay .cross {
+  stroke: var(--text, #f5f1fb);
+  fill: none;
+  opacity: 0.9;
+}
+.sp-cam-overlay .target {
+  stroke: var(--go, #7cc69a);
+  fill: none;
+}
+.sp-cam-overlay text {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--text, #f5f1fb);
+  stroke: var(--bg-2, #110c1a);
+  stroke-width: 3.5px;
+  paint-order: stroke;
+  stroke-linejoin: round;
+}
+.sp-cam-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--panel, #1f1832) 88%, transparent);
+  border: 1px solid var(--border, #3b2f58);
+  color: var(--text, #f5f1fb);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+button.sp-cam-chip {
+  cursor: pointer;
+  transition:
+    background var(--dur-fast, 120ms) var(--ease, ease-out),
+    border-color var(--dur-fast, 120ms) var(--ease, ease-out),
+    transform var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+button.sp-cam-chip:hover {
+  background: var(--panel-hover, #32274e);
+  border-color: var(--accent, #b79ce0);
+}
+button.sp-cam-chip:active {
+  transform: scale(0.96);
+}
+.sp-cam-chip.icon-only {
+  width: 26px;
+  padding: 0;
+  justify-content: center;
+}
+.sp-cam-status {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 2;
+}
+.sp-cam-bar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+  opacity: 0;
+  transform: translateY(-3px);
+  transition: opacity var(--dur, 180ms) var(--ease, ease-out), transform var(--dur, 180ms) var(--ease, ease-out);
+}
+.sp-camera:hover .sp-cam-bar,
+.sp-camera:focus-within .sp-cam-bar {
+  opacity: 1;
+  transform: none;
+}
+@media (hover: none) {
+  .sp-cam-bar {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------ Limelight */
+.sp-aim {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.sp-aimbar {
+  position: relative;
+  height: 18px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--bg-2, #110c1a);
+  border: 1px solid var(--border-input, #8a7bb0);
+  overflow: hidden;
+}
+.sp-aimbar .band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--go-soft, rgba(124, 198, 154, 0.14));
+  border-left: 1px solid var(--go, #7cc69a);
+  border-right: 1px solid var(--go, #7cc69a);
+}
+.sp-aimbar .center {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  left: 50%;
+  background: var(--border-strong, #57477f);
+}
+.sp-aimbar .marker {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 10px;
+  margin-left: -5px;
+  border-radius: min(5px, var(--radius-xs, 6px));
+  background: var(--warn, #ffb81c);
+  will-change: left;
+}
+.sp-aimbar .marker.ok {
+  background: var(--go, #7cc69a);
+}
+.sp-aimbar .marker.off {
+  background: var(--muted, #aa9fc2);
+}
+/* Tick scale under a bar: 5 labeled major ticks with minor ticks between them. */
+.sp-scale {
+  position: relative;
+  height: 22px;
+  margin: 0 1px;
+  color: var(--muted, #aa9fc2);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  line-height: 1;
+}
+.sp-scale i {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 4px;
+  background: var(--border-strong, #57477f);
+}
+.sp-scale i.major {
+  height: 7px;
+  background: var(--muted, #aa9fc2);
+}
+.sp-scale span {
+  position: absolute;
+  top: 10px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.sp-scale span.first {
+  transform: none;
+}
+.sp-scale span.last {
+  transform: translateX(-100%);
+}
+.sp-tx {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.sp-tx .num-big {
+  line-height: 1;
+}
+
+/* ------------------------------------------------------------------------------------------------ tables */
+/* A table of inputs (shot table rows): the cells are controls, so the rows need less padding of their own. */
+.table.sp-edit-table td {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+/* Rows of inputs share 8 px between them (4 + 4); the last row keeps the same 8 px to the box's bottom edge. */
+.table.sp-edit-table tbody tr:last-child td {
+  padding-bottom: 8px;
+}
+/* The inputs carry their own inner space, so the columns sit closer; a header wraps its unit onto a second line
+   ("Speed / (ticks/s)") before the table would have to scroll sideways in a narrow column. */
+.table.sp-edit-table th,
+.table.sp-edit-table td {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.table.sp-edit-table th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+.table.sp-edit-table th:first-child,
+.table.sp-edit-table td:first-child {
+  padding-left: 12px;
+  padding-right: 4px;
+}
+/* A table of live numbers inside a widget card: more rows in the same height. */
+.table.sp-dense-table th {
+  padding: 7px 10px;
+}
+.table.sp-dense-table td {
+  padding: 6px 10px;
+}
+/* editable numeric table cells */
+.sp-cell-input {
+  width: 100%;
+  min-width: 56px;
+  height: 30px;
+  background: var(--bg-2, #110c1a);
+  border: 1px solid var(--border-input, #8a7bb0);
+  color: var(--text, #f5f1fb);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  padding: 0 8px;
+  border-radius: var(--radius-xs, 6px);
+  transition: border-color var(--dur-fast, 120ms) var(--ease, ease-out), background var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.sp-cell-input:hover {
+  border-color: var(--accent, #b79ce0);
+}
+.sp-cell-input:focus,
+.sp-cell-input:focus-visible {
+  outline: none;
+  border-color: var(--accent, #b79ce0);
+  background: var(--bg-2, #110c1a);
+  box-shadow: var(--focus-ring, 0 0 0 2px var(--bg, #15101f), 0 0 0 4px var(--accent, #b79ce0));
+}
+.sp-cell-input.bad {
+  border-color: var(--stop, #f08e77);
+  background: var(--stop-soft, rgba(240, 142, 119, 0.14));
+}
+.sp-row-near td {
+  background: var(--accent-soft, rgba(183, 156, 224, 0.16));
+}
+.sp-row-near td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent, #b79ce0);
+}
+.sp-row-flash td {
+  animation: sp-row-flash 0.9s var(--ease, ease-out);
+}
+@keyframes sp-row-flash {
+  from {
+    background: var(--go-soft, rgba(124, 198, 154, 0.14));
+  }
+  to {
+    background: transparent;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------ gain editor */
+.sp-gain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 10px;
+  border-radius: var(--inner-radius, max(0px, calc(var(--radius, 12px) - 2px)));
+  background: var(--panel-2, #281f40);
+  border: 1px solid var(--border, #3b2f58);
+  min-width: 0;
+}
+/* The name keeps its own width (the stepper wraps under it first); a name wider than the whole row breaks across lines
+   instead of being cut. */
+.sp-gain > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.sp-gain-name {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 13px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sp-gain-quick {
+  flex: 1 1 100%;
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.sp-stepper {
+  display: inline-flex;
+  align-items: stretch;
+  height: 32px;
+  max-width: 100%;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--border-input, #8a7bb0);
+  background: var(--bg-2, #110c1a);
+  overflow: hidden;
+  transition: border-color var(--dur-fast, 120ms) var(--ease, ease-out), box-shadow var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.sp-stepper:focus-within {
+  border-color: var(--accent, #b79ce0);
+}
+.sp-stepper:has(input:focus-visible) {
+  box-shadow: var(--focus-ring, 0 0 0 2px var(--bg, #15101f), 0 0 0 4px var(--accent, #b79ce0));
+}
+.sp-stepper button {
+  width: 32px;
+  flex: none;
+  border: 0;
+  background: var(--panel, #1f1832);
+  color: var(--text, #f5f1fb);
+  font-family: var(--font-ui);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--dur-fast, 120ms) var(--ease, ease-out), color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.sp-stepper button:hover:not(:disabled) {
+  background: var(--panel-hover, #32274e);
+  color: var(--accent-strong, #cbb6ee);
+}
+.sp-stepper button:active:not(:disabled) {
+  background: var(--accent-soft, rgba(183, 156, 224, 0.16));
+}
+.sp-stepper button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.sp-stepper button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent, #b79ce0);
+}
+.sp-stepper input {
+  width: 72px;
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  border-left: 1px solid var(--border, #3b2f58);
+  border-right: 1px solid var(--border, #3b2f58);
+  background: transparent;
+  color: var(--text, #f5f1fb);
+  text-align: center;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  padding: 0 4px;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.sp-stepper input::-webkit-outer-spin-button,
+.sp-stepper input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.sp-stepper input:focus,
+.sp-stepper input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.sp-stepper input:disabled {
+  opacity: 0.6;
+}
+/* In a gain row the stepper takes the free width so long gains (0.000123456) stay readable; a narrow row wraps it
+   onto its own full-width line instead of clipping the value. */
+.sp-gain > .sp-stepper {
+  display: flex;
+  flex: 1 1 150px;
+  min-width: 0;
+  max-width: 100%;
+}
+.sp-gain > .sp-stepper input {
+  width: auto;
+  min-width: 9ch;
+  flex: 1 1 0;
+}
+.sp-quick {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--border-strong, #57477f);
+  background: transparent;
+  color: var(--text-2, #d2c8e4);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--dur-fast, 120ms) var(--ease, ease-out),
+    border-color var(--dur-fast, 120ms) var(--ease, ease-out),
+    color var(--dur-fast, 120ms) var(--ease, ease-out),
+    transform var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.sp-quick:hover:not(:disabled) {
+  background: var(--accent-soft, rgba(183, 156, 224, 0.16));
+  border-color: var(--accent, #b79ce0);
+  color: var(--text, #f5f1fb);
+}
+.sp-quick:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.sp-quick:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+/* Sub-card inside a widget (step test, history). */
+.sp-subcard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--inner-radius, max(0px, calc(var(--radius, 12px) - 2px)));
+  border: 1px solid var(--border, #3b2f58);
+  background: color-mix(in srgb, var(--panel-2, #281f40) 55%, transparent);
+  min-width: 0;
+}
+.sp-history-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2, #d2c8e4);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast, 120ms) var(--ease, ease-out), border-color var(--dur-fast, 120ms) var(--ease, ease-out), color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.sp-history-item:hover {
+  background: var(--panel-hover, #32274e);
+  border-color: var(--border-strong, #57477f);
+  color: var(--text, #f5f1fb);
+}
+/* Chart legend: starts at the card's left edge like the rows around it. */
+.sp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 4px 12px;
+  font-size: 12px;
+  color: var(--text-2, #d2c8e4);
+  min-width: 0;
+}
+.sp-legend .item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.sp-legend .swatch {
+  width: 16px;
+  height: 0;
+  border-top: 3px solid currentColor;
+  border-radius: 2px;
+  flex: none;
+}
+.sp-legend .swatch.dash {
+  border-top-style: dashed;
+}
+.sp-legend .swatch.thin {
+  border-top-width: 1.5px;
+}
+.sp-legend .swatch.dot {
+  width: 9px;
+  height: 9px;
+  border: 0;
+  border-radius: 50%;
+  background: currentColor;
+}
+.sp-legend .swatch.diamond {
+  width: 9px;
+  height: 9px;
+  border: 0;
+  border-radius: 1px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+
+/* ------------------------------------------------------------------------------------------------ chooser */
+.sp-chooser {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.sp-chooser-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 16px;
+  line-height: 16px;
+}
+.sp-chooser-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.sp-confirm {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--go, #7cc69a);
+  background: var(--go-soft, rgba(124, 198, 154, 0.14));
+}
+.sp-confirm.wait {
+  color: var(--muted, #aa9fc2);
+  background: transparent;
+}
+
+/* ------------------------------------------------------------------------------------------------ mecanum */
+.sp-mec {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+/* Only the drawing itself (a WidgetState over it has svg icons of its own). */
+.sp-mec > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.sp-mec-chassis {
+  fill: var(--accent-soft, rgba(183, 156, 224, 0.16));
+  stroke: var(--border-strong, #57477f);
+  stroke-width: 3;
+}
+.sp-mec-front {
+  stroke: var(--accent, #b79ce0);
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.sp-mec-label {
+  fill: var(--muted, #aa9fc2);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 600;
+}
+.sp-mec-wheel {
+  fill: var(--panel-2, #281f40);
+  stroke: var(--border-strong, #57477f);
+  stroke-width: 2;
+}
+.sp-mec-wheel.bad {
+  stroke: var(--stop, #f08e77);
+  stroke-width: 3.5;
+}
+.sp-mec-roller {
+  stroke: var(--border-strong, #57477f);
+  stroke-width: 2;
+  stroke-linecap: round;
+  opacity: 0.8;
+}
+.sp-mec-arrow {
+  stroke: var(--accent, #b79ce0);
+  fill: var(--accent, #b79ce0);
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+.sp-mec-arrow.bad {
+  stroke: var(--stop, #f08e77);
+  fill: var(--stop, #f08e77);
+}
+.sp-mec-value {
+  fill: var(--text, #f5f1fb);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 17px;
+  font-weight: 600;
+}
+.sp-mec-value.bad {
+  fill: var(--stop, #f08e77);
+}
+.sp-mec-chassis-arrow {
+  stroke: var(--go, #7cc69a);
+  fill: var(--go, #7cc69a);
+  stroke-width: 11;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sp-mec-halo {
+  stroke: var(--panel, #1f1832);
+  fill: var(--panel, #1f1832);
+  stroke-width: 16;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.85;
+}
+.sp-mec-turn {
+  stroke: var(--warn, #ffb81c);
+  fill: none;
+  stroke-width: 4.5;
+  stroke-linecap: round;
+}
+.sp-mec-turn-head {
+  fill: var(--warn, #ffb81c);
+}
+.sp-mec-rest {
+  fill: var(--muted, #aa9fc2);
+}
+/* No wheel data: a faint dashed outline under the WidgetState, quiet enough that the state's text reads on it. */
+.sp-mec.nodata > svg {
+  opacity: 0.28;
+}
+.sp-mec.nodata .sp-mec-chassis,
+.sp-mec.nodata .sp-mec-wheel {
+  stroke-dasharray: 7 6;
+}
+
+/* ------------------------------------------------------------------------------------------------ OpMode runner */
+.sp-runner {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  container-type: inline-size;
+}
+.sp-runner-now {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: var(--inner-radius, max(0px, calc(var(--radius, 12px) - 2px)));
+  background: var(--panel-2, #281f40);
+  border: 1px solid var(--border, #3b2f58);
+}
+.sp-runner-name {
+  font-family: var(--font-head);
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1.2;
+}
+.sp-countdown {
+  font-family: var(--font-head);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  font-size: 46px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.sp-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.btn.sp-big-btn {
+  min-height: 52px;
+  padding: 0 8px;
+  border-radius: var(--inner-radius, max(0px, calc(var(--radius, 12px) - 2px)));
+  font-size: 15px;
+  font-weight: 700;
+  gap: 6px;
+  min-width: 0;
+}
+/* One step of the runner: its label, then the control 6 px under it (the runner's 14 px separates the steps). */
+.sp-runner-step {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.sp-step-num {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted, #aa9fc2);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+@container (max-width: 280px) {
+  .sp-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------ device tester */
+.btn.sp-hold {
+  user-select: none;
+  touch-action: none;
+  width: 100%;
+  min-height: 46px;
+  border-radius: var(--inner-radius, max(0px, calc(var(--radius, 12px) - 2px)));
+  font-size: 14px;
+  font-weight: 700;
+}
+.btn.sp-hold.held {
+  background: var(--go-btn, var(--go, #7cc69a)) !important;
+  border-color: var(--go-btn, var(--go, #7cc69a)) !important;
+  color: var(--on-go, var(--accent-text, #1a1228)) !important;
+  box-shadow: 0 0 0 4px var(--go-soft, rgba(124, 198, 154, 0.14));
+  transform: scale(0.99);
+}
+.btn.sp-stop-all {
+  min-height: 60px;
+  padding: 0 32px;
+  border-radius: var(--radius, 12px);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  gap: 10px;
+}
+.sp-stop-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.sp-dev-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 12px;
+}
+.sp-dev {
+  border: 1px solid var(--border, #3b2f58);
+  border-radius: var(--radius, 12px);
+  background: var(--panel-2, #281f40);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  transition: border-color var(--dur, 180ms) var(--ease, ease-out), box-shadow var(--dur, 180ms) var(--ease, ease-out);
+}
+.sp-dev:hover {
+  border-color: var(--border-strong, #57477f);
+}
+.sp-dev.active {
+  border-color: var(--go, #7cc69a);
+  box-shadow: 0 0 0 3px var(--go-soft, rgba(124, 198, 154, 0.14));
+}
+.sp-dev-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.sp-dev-name {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 14px;
+}
+.sp-dev-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 1;
+  min-width: 62px;
+  text-align: right;
+}
+.sp-dev-live {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 12px;
+  color: var(--muted, #aa9fc2);
+}
+.sp-dev-live .mono {
+  color: var(--text-2, #d2c8e4);
+}
+.sp-chiprow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sp-chiprow .sp-quick {
+  height: 28px;
+  min-width: 44px;
+  font-size: 12px;
+}
+.sp-quick.on {
+  background: var(--accent-soft, rgba(183, 156, 224, 0.16));
+  border-color: var(--accent, #b79ce0);
+  color: var(--text, #f5f1fb);
+  box-shadow: inset 0 0 0 1px var(--accent, #b79ce0);
+}
+.sp-tester-body {
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: opacity var(--dur, 180ms) var(--ease, ease-out);
+}
+.sp-tester-body:disabled {
+  opacity: 0.55;
+}
+
+/* Rounded slider (track fill comes from --sp-a / --sp-b, set in the markup). */
+input[type='range'].sp-range {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  --sp-a: 0%;
+  --sp-b: 50%;
+}
+input[type='range'].sp-range::-webkit-slider-runnable-track {
+  height: 10px;
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--border-input, #8a7bb0);
+  background: linear-gradient(
+    to right,
+    var(--bg-2, #110c1a) var(--sp-a),
+    var(--accent, #b79ce0) var(--sp-a),
+    var(--accent, #b79ce0) var(--sp-b),
+    var(--bg-2, #110c1a) var(--sp-b)
+  );
+}
+input[type='range'].sp-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -7px;
+  border-radius: 50%;
+  background: var(--accent, #b79ce0);
+  border: 3px solid var(--panel, #1f1832);
+  box-shadow: 0 0 0 1px var(--border-input, #8a7bb0);
+  transition: transform var(--dur-fast, 120ms) var(--ease, ease-out), box-shadow var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+input[type='range'].sp-range:hover:not(:disabled)::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+input[type='range'].sp-range:active:not(:disabled)::-webkit-slider-thumb {
+  transform: scale(1.18);
+}
+input[type='range'].sp-range:focus,
+input[type='range'].sp-range:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+input[type='range'].sp-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px var(--bg, #15101f), 0 0 0 4px var(--accent, #b79ce0);
+}
+input[type='range'].sp-range:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ------------------------------------------------------------------------------------------------ telemetry lines */
+.sp-tele {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sp-tele > div {
+  padding: 3px 8px;
+  border-radius: var(--radius-xs, 6px);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.sp-tele .ok {
+  background: var(--go-soft, rgba(124, 198, 154, 0.14));
+  color: var(--go, #7cc69a);
+  font-weight: 600;
+}
+.sp-tele .err {
+  background: var(--stop-soft, rgba(240, 142, 119, 0.14));
+  color: var(--stop, #f08e77);
+  font-weight: 600;
+}
+.sp-tele .warn {
+  background: var(--warn-soft, rgba(255, 184, 28, 0.13));
+  color: var(--warn, #ffb81c);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------------------------------------ pages */
+.sp-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 100%;
+  min-width: 0;
+}
+/* Page panel: the shared .panel with its purple .panel-head; these only lay out what sits in the header and body. */
+.panel.sp-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sp-panel > .panel-head {
+  flex: none;
+  min-width: 0;
+}
+.sp-panel-ico {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+  flex: none;
+}
+.sp-panel-title {
+  margin: 0;
+  color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.sp-panel-sub {
+  font-size: 12.5px;
+  font-weight: 500;
+  opacity: 0.88;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.sp-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  flex: none;
+}
+/* Labeled head buttons sit on the title's inset; an icon-only last button pulls out by its own inner padding, so its
+   glyph lines up with that inset instead of its hover box. */
+.sp-panel-actions:has(> .sp-head-btn.icon:last-child) {
+  margin-right: -6px;
+}
+.panel-head .sp-head-btn.on {
+  background: var(--card-head-hover, rgba(17, 10, 28, 0.24));
+  box-shadow: inset 0 0 0 1px var(--card-head-text, #fbf8ff);
+}
+.sp-panel-body {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+}
+.sp-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text, #f5f1fb);
+}
+.sp-shooter-grid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  align-items: stretch;
+}
+.sp-shooter-grid > .panel {
+  min-width: 0;
+}
+.sp-span-all {
+  grid-column: 1 / -1;
+}
+.sp-ll-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.sp-ll-cam {
+  aspect-ratio: 4 / 3;
+  min-height: 170px;
+}
+@media (max-width: 1280px) {
+  .sp-shooter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.sp-autos {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr) minmax(330px, 430px);
+  flex: 1;
+  min-height: 560px;
+}
+.sp-autos > * {
+  min-width: 0;
+  min-height: 0;
+}
+.sp-autos-side {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow: auto;
+  /* room for the cards' shadows and focus rings inside the scroll area */
+  margin: -4px;
+  padding: 4px;
+}
+.sp-autos-side > .panel {
+  flex: none;
+}
+@media (max-width: 1240px) {
+  .sp-autos {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    flex: none;
+  }
+  .sp-autos .sp-autos-field {
+    height: min(78vh, 720px);
+    min-height: 380px;
+  }
+  /* stacked under the field: the side panels flow in as many columns as fit */
+  .sp-autos-side {
+    overflow: visible;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+    align-items: start;
+  }
+}
+.sp-hw-check td {
+  vertical-align: middle;
+}
+
+/* ------------------------------------------------------------------------------------------------ reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .sp-row-flash td {
+    animation: none;
+  }
+  .sp-tool,
+  .sp-quick,
+  .sp-cam-bar,
+  button.sp-cam-chip,
+  .sp-cell-input,
+  .sp-stepper,
+  .sp-stepper button,
+  .sp-history-item,
+  .sp-details > summary,
+  .sp-details > summary::before,
+  .sp-dev,
+  .sp-tester-body,
+  input[type='range'].sp-range::-webkit-slider-thumb {
+    transition: none;
+  }
+  .sp-tool:hover:not(:disabled),
+  .sp-tool:active:not(:disabled),
+  .sp-quick:active:not(:disabled),
+  button.sp-cam-chip:active,
+  .btn.sp-hold.held {
+    transform: none;
+  }
+}
+
+/* Remove button inside a topic chip (settings forms). */
+.sp-chip-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-right: -3px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted, #aa9fc2);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--dur-fast, 120ms) var(--ease, ease-out), color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.sp-chip-x:hover {
+  background: var(--stop-soft, rgba(240, 142, 119, 0.14));
+  color: var(--stop, #f08e77);
+}
+
+/* Chooser buttons while a choice is being sent: still focusable, visibly waiting. */
+.sp-chooser .seg button[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}

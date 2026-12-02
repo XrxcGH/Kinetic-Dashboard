@@ -6,9 +6,9 @@ import type { TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useRobot } from '../../robot/store';
 import { useOpenSettings, useThrottledTopic } from '../../dashboard/widgetEnv';
-import { formatNumber, formatValue } from '../../components/format';
+import { formatNumber, formatValue } from '../../lib/format';
 import { Switch } from '../../components/Switch';
-import { TunableEditor } from '../../components/TunableEditor';
+import { TunableEditor } from '../../components/tunables/TunableEditor';
 import { notify, notifyError } from '../../components/toast';
 import {
   BindingPicker,

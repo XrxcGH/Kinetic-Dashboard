@@ -2,7 +2,7 @@
 import type { TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useThrottledTopic as useTopicValue } from '../../dashboard/widgetEnv';
-import { formatValue, formatNumber } from '../../components/format';
+import { formatValue, formatNumber } from '../../lib/format';
 import { toNumber } from '../../robot/history';
 import { cssVar } from '../../lib/theme';
 import {

@@ -14,15 +14,15 @@ import { LimelightReadout, LimelightSettings, LIMELIGHT_DEFAULTS, type Limelight
 import { ShotTableEditor, ShotTableSettings, SHOT_TABLE_DEFAULTS, type ShotTableConfig } from '../widgets/special/ShotTableWidget';
 import { ControlTuner, FLYWHEEL_DEFAULTS, TunerSettings, type TunerConfig } from '../widgets/special/TunerWidgets';
 import { TrajectorySettings, TrajectoryView, TRAJECTORY_DEFAULTS, type TrajectoryConfig } from '../widgets/special/TrajectoryWidget';
-import { guessShooterTopics } from '../widgets/special/shooterTopics';
+import { guessShooterTopics } from '../tuning/shooterTopics';
 import { WidgetState } from '../widgets/basic/common';
-import { findShotTable, hasFlywheelGains } from '../special/discover';
-import { ShotSession } from '../special/ShotSession';
-import { OpModeQuick } from '../special/OpModeRunner';
-import { HeadButton, Icon, PanelCard } from '../special/ui';
-import type { IconName as SharedIconName } from '../code/icons';
-import { usePersistentConfig, usePersistentState } from '../special/util';
-import '../special/special.css';
+import { findShotTable, hasFlywheelGains } from '../robot/discover';
+import { ShotSession } from './shooter/ShotSession';
+import { OpModeQuick } from '../components/OpModeRunner';
+import { HeadButton, Icon, PanelCard } from '../components/panelKit';
+import type { IconName as SharedIconName } from '../components/icons';
+import { usePersistentConfig, usePersistentState } from '../lib/storage';
+import '../components/panelKit.css';
 
 // ------------------------------------------------------------------------------------------------ what the robot has
 

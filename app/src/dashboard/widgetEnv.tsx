@@ -4,7 +4,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { TopicValue } from '@shared/protocol';
 import { useRobot, type RobotStore } from '../robot/store';
-import { useAppSetting } from '../components/appSettings';
+import { useAppSetting } from '../lib/appSettings';
 
 export interface WidgetEnv {
   id: string;
@@ -119,6 +119,21 @@ export function useThrottledRobot<T>(selector: (s: RobotStore) => T, equal: (a: 
 /** Throttled latest value of one topic (undefined when missing). */
 export function useThrottledTopic<T = TopicValue>(name: string | undefined): T | undefined {
   return useThrottledRobot((s) => (name ? (s.values[name] as T | undefined) : undefined));
+}
+
+function sameItems(a: readonly unknown[], b: readonly unknown[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false;
+  return true;
+}
+
+/**
+ * The latest values of several topics (undefined for an empty name or a missing topic), re-rendered at most once per
+ * the widget's update period with a single subscription and timer.  Outside a widget card the period is 50 ms.
+ */
+export function useTopicValues(names: readonly (string | undefined)[]): unknown[] {
+  return useThrottledRobot((s) => names.map((n) => (n ? s.values[n] : undefined)), sameItems);
 }
 
 /** true when robot data is flowing: connected live, or replaying a recording. */
