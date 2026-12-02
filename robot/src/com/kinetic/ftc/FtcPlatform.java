@@ -3,6 +3,8 @@ package com.kinetic.ftc;
 import com.kinetic.core.DeviceInfo;
 import com.kinetic.core.DeviceProvider;
 import com.kinetic.core.GamepadSink;
+import com.kinetic.core.GamepadSnapshot;
+import com.kinetic.core.GamepadSource;
 import com.kinetic.core.GamepadState;
 import com.kinetic.core.HardwareMonitor;
 import com.kinetic.core.OpModeControl;
@@ -35,6 +37,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMeta;
 import org.firstinspires.ftc.robotcore.internal.opmode.RegisteredOpModes;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -53,7 +56,7 @@ import java.util.Set;
  * Device classes that only newer SDKs or vendors provide (Limelight 3A, goBILDA Pinpoint) are recognized by class name,
  * never imported, so this compiles and runs on every SDK Kinetic supports.
  */
-final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonitor, GamepadSink,
+final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonitor, GamepadSink, GamepadSource,
         OpModeManagerNotifier.Notifications {
 
     private final OpModeManagerImpl manager;
@@ -449,5 +452,124 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
         }
         // copy() serializes and parses, which also updates the PS aliases, trigger flags, and edge detection
         target.copy(v);
+    }
+
+    // ------------------------------------------------------------------------------------------------ gamepad monitor
+
+    /** Gamepad fields that not every SDK has (looked up once; null when missing). */
+    private static final Field TOUCHPAD = gamepadField("touchpad");
+    private static final Field FINGER_1 = gamepadField("touchpad_finger_1");
+    private static final Field FINGER_2 = gamepadField("touchpad_finger_2");
+    private static final Field FINGER_1_X = gamepadField("touchpad_finger_1_x");
+    private static final Field FINGER_1_Y = gamepadField("touchpad_finger_1_y");
+    private static final Field FINGER_2_X = gamepadField("touchpad_finger_2_x");
+    private static final Field FINGER_2_Y = gamepadField("touchpad_finger_2_y");
+    private static final Field TYPE = gamepadField("type");
+    private static final Field ID = gamepadField("id");
+    private static final int ID_UNASSOCIATED = -1, ID_SYNTHETIC = -2;
+
+    private volatile boolean missingLogged;
+
+    private static Field gamepadField(String name) {
+        try {
+            return Gamepad.class.getField(name);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
+     * Fills a gamepad snapshot of the active OpMode's gamepad1 or gamepad2 for the app's Controllers page. Plain field
+     * reads only (the fields are volatile; a torn read across fields is harmless for display).
+     * <p>It must never call the SDK's edge getters (the "was pressed" and "was released" methods of each button): in
+     * SDK 12 they read one shared latch per button that is cleared when read, so any extra caller would steal presses
+     * from the team's code. It never reads the gamepad's timestamp either (the Driver Station's clock, not the robot's).
+     */
+    @Override
+    public String sample(int slot, double[] out) {
+        OpMode op = manager.getActiveOpMode();
+        String name = manager.getActiveOpModeName();
+        Gamepad g = null;
+        if (op != null && name != null && !OpModeManagerImpl.DEFAULT_OP_MODE_NAME.equals(name)) {
+            g = slot == 1 ? op.gamepad1 : op.gamepad2;
+        }
+        if (g == null) {
+            GamepadSnapshot.clear(out);
+            GamepadSnapshot.setFlag(out, GamepadSnapshot.FLAG_NO_OPMODE, true);
+            return "";
+        }
+        if (!missingLogged) {
+            missingLogged = true;
+            if (TOUCHPAD == null || FINGER_1_X == null || TYPE == null || ID == null) {
+                core.logInternal("info", "This SDK's Gamepad has no touchpad, type, or id field; the Controllers page"
+                        + " shows 0 or nothing for them");
+            }
+        }
+        int b = 0;
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_A, g.a);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_B, g.b);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_X, g.x);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_Y, g.y);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_DPAD_UP, g.dpad_up);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_DPAD_DOWN, g.dpad_down);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_DPAD_LEFT, g.dpad_left);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_DPAD_RIGHT, g.dpad_right);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_LEFT_BUMPER, g.left_bumper);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_RIGHT_BUMPER, g.right_bumper);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_BACK, g.back);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_START, g.start);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_GUIDE, g.guide);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_LEFT_STICK_BUTTON, g.left_stick_button);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_RIGHT_STICK_BUTTON, g.right_stick_button);
+        boolean f1 = readBoolean(FINGER_1, g), f2 = readBoolean(FINGER_2, g);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_TOUCHPAD, readBoolean(TOUCHPAD, g));
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_TOUCHPAD_FINGER_1, f1);
+        b = GamepadSnapshot.bit(b, GamepadSnapshot.BIT_TOUCHPAD_FINGER_2, f2);
+        int id = ID == null ? 0 : readInt(ID, g);
+        int flags = 0;
+        flags = GamepadSnapshot.bit(flags, GamepadSnapshot.FLAG_ASSIGNED, id != ID_UNASSOCIATED);
+        flags = GamepadSnapshot.bit(flags, GamepadSnapshot.FLAG_SYNTHETIC, id == ID_SYNTHETIC);
+        GamepadSnapshot.pack(out, g.left_stick_x, g.left_stick_y, g.right_stick_x, g.right_stick_y, g.left_trigger,
+                g.right_trigger, b,
+                f1 ? readFloat(FINGER_1_X, g) : 0, f1 ? readFloat(FINGER_1_Y, g) : 0,
+                f2 ? readFloat(FINGER_2_X, g) : 0, f2 ? readFloat(FINGER_2_Y, g) : 0, flags);
+        return typeName(g);
+    }
+
+    private static boolean readBoolean(Field f, Gamepad g) {
+        if (f == null) return false;
+        try {
+            return f.getBoolean(g);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static double readFloat(Field f, Gamepad g) {
+        if (f == null) return 0;
+        try {
+            return f.getFloat(g);
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    private static int readInt(Field f, Gamepad g) {
+        try {
+            return f.getInt(g);
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    /** The SDK's Gamepad.Type name (XBOX_360, LOGITECH_F310, SONY_PS4, ...), or "" when unknown. */
+    private static String typeName(Gamepad g) {
+        if (TYPE == null) return "";
+        try {
+            Object t = TYPE.get(g);
+            return t instanceof Enum ? ((Enum<?>) t).name() : "";
+        } catch (Throwable e) {
+            return "";
+        }
     }
 }

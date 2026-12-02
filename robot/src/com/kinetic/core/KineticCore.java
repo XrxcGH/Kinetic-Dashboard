@@ -12,7 +12,9 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -24,12 +26,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * The Kinetic robot server: one TCP port for HTTP (GET /api/...) and WebSocket (/ws), the topic store, tunables, telemetry
- * snapshots, OpMode state, gamepad injection, and the hardware monitor. Pure Java; platform specifics come in through the
- * small interfaces in this package (FTC glue in com.kinetic.ftc, simulator in com.kinetic.sim).
+ * snapshots, OpMode state, gamepad injection, the gamepad monitor, and the hardware monitor. Pure Java; platform
+ * specifics come in through the small interfaces in this package (FTC glue in com.kinetic.ftc, simulator in
+ * com.kinetic.sim).
  *
  * Threads (all daemon): one accept thread, one reader thread per connection, one writer thread per WebSocket client, one
  * broadcaster (50 Hz) that emits every server-to-client message in order, one gamepad injector (50 Hz), and one hardware
- * monitor. Robot threads only touch concurrent queues and short per-topic locks.
+ * monitor. The gamepad thread also samples the Driver Station gamepads for the gamepad monitor. Robot threads only
+ * touch concurrent queues and short per-topic locks.
  */
 public final class KineticCore {
     public static final int PROTOCOL_VERSION = 1;
@@ -48,6 +52,15 @@ public final class KineticCore {
     public static final int COMPETITION_CLOSING_MS = 250;
     /** Read-only boolean topic: false while robot code locked live tuning. */
     public static final String LIVE_TUNING_TOPIC = "Kinetic/LiveTuning";
+    /** Gamepad monitor: a request lapses when the app has not renewed it for this long (GAMEPAD_MONITOR_LEASE_MS). */
+    public static final long GAMEPAD_MONITOR_LEASE_MS = 5000;
+    /** Gamepad monitor: rate limits and default (hz of GamepadMonitorCmd). */
+    public static final double GAMEPAD_MONITOR_MIN_HZ = 5, GAMEPAD_MONITOR_MAX_HZ = 50, GAMEPAD_MONITOR_DEFAULT_HZ = 25;
+    /**
+     * Gamepad monitor: an unchanged snapshot is sent again after this long, so the app (which treats a snapshot older
+     * than 2 s as stale) can tell an idle controller from a robot that stopped reporting.
+     */
+    public static final long GAMEPAD_MONITOR_KEEPALIVE_MS = 1000;
 
     private static final long START_NANOS = System.nanoTime();
     private static final KineticCore INSTANCE = new KineticCore();
@@ -92,6 +105,7 @@ public final class KineticCore {
     private final ConcurrentHashMap<String, HttpHandler> routes = new ConcurrentHashMap<String, HttpHandler>();
     private final CopyOnWriteArrayList<Map<String, Object>> cameras = new CopyOnWriteArrayList<Map<String, Object>>();
     private final CopyOnWriteArrayList<Tunables.Listener> tunableListeners = new CopyOnWriteArrayList<Tunables.Listener>();
+    private final CopyOnWriteArrayList<Runnable> cycleHooks = new CopyOnWriteArrayList<Runnable>();
     private final AtomicInteger clientIds = new AtomicInteger();
     private final ArrayDeque<String> logRing = new ArrayDeque<String>();
     private static final int LOG_RING_SIZE = 200;
@@ -119,6 +133,7 @@ public final class KineticCore {
     private volatile DeviceProvider deviceProvider;
     private volatile HardwareMonitor hardwareMonitor;
     private volatile GamepadSink gamepadSink;
+    private volatile GamepadSource gamepadSource;
     private volatile AssetProvider assets;
     private volatile LogSink logSink;
     private volatile File robotLogFile;
@@ -153,6 +168,21 @@ public final class KineticCore {
     private final Slot[] slots = {new Slot(1), new Slot(2)};
     private volatile boolean hwEnabled;
     private volatile double hwHz = 5;
+
+    // gamepad monitor: one lease per requesting client {hz, last renewal ms}, guarded by monitorLock; the rest is touched
+    // by the gamepad thread only (and by tests through gamepadMonitorTick)
+    private final Object monitorLock = new Object();
+    private final Map<WsClient, double[]> monitorLeases = new LinkedHashMap<WsClient, double[]>();
+    private boolean monitorOn;
+    private long monitorTicks;
+    private final double[][] padScratch = {GamepadSnapshot.create(), GamepadSnapshot.create()};
+    private final double[][] padLast = {GamepadSnapshot.create(), GamepadSnapshot.create()};
+    private final boolean[] padHasLast = new boolean[2];
+    private final long[] padSentMs = new long[2];
+    private final String[] padType = new String[2];
+    private final Topic[] padTopics = new Topic[2];
+    private final Topic[] padTypeTopics = new Topic[2];
+    private final Map<String, long[]> monitorFails = new ConcurrentHashMap<String, long[]>();
 
     private static final class Slot {
         final int n;
@@ -250,6 +280,20 @@ public final class KineticCore {
 
     public void setGamepadSink(GamepadSink s) {
         this.gamepadSink = s;
+    }
+
+    /**
+     * Runs r on the broadcaster thread before every send cycle (50 Hz while the server runs). Adding the same object
+     * again does nothing. r must be quick; what it throws is ignored. The facade uses it to publish control maps whose
+     * last change waited for more calls (Kinetic.controls).
+     */
+    public void addCycleHook(Runnable r) {
+        if (r != null) cycleHooks.addIfAbsent(r);
+    }
+
+    /** The platform's reader of the Driver Station gamepads (the gamepad monitor); null turns the monitor off. */
+    public void setGamepadSource(GamepadSource s) {
+        this.gamepadSource = s;
     }
 
     public void setAssets(AssetProvider a) {
@@ -616,6 +660,10 @@ public final class KineticCore {
         }
         for (WsClient c : clients) c.close();
         clients.clear();
+        synchronized (monitorLock) {
+            monitorLeases.clear();
+            monitorOn = false;
+        }
         // camera streams and other open HTTP responses end too (competition mode: nothing keeps flowing)
         for (Socket s : httpSockets.keySet()) {
             try {
@@ -817,6 +865,8 @@ public final class KineticCore {
         features.put("competitionMode", true);
         features.put("liveTuning", liveTuning);
         features.put("roles", true);
+        features.put("gamepadMonitor", gamepadSource != null);
+        features.put("controls", true);
         return Json.obj("protocol", PROTOCOL_VERSION, "server", "kinetic-robot/" + VERSION, "ts", round3(now()),
                 "robot", robot, "build", buildInfo(), "cameras", new ArrayList<Object>(cameras), "features", features);
     }
@@ -899,6 +949,13 @@ public final class KineticCore {
         boolean errorLogged = false;
         while (running && gen == generation) {
             long t0 = System.currentTimeMillis();
+            for (Runnable h : cycleHooks) {
+                try {
+                    h.run();
+                } catch (Throwable ignored) {
+                    // a hook never stops the broadcaster
+                }
+            }
             try {
                 tick();
                 if (t0 - lastTunablePoll >= 1000) {
@@ -1112,6 +1169,9 @@ public final class KineticCore {
 
     void onClientClosed(WsClient c) {
         clients.remove(c);
+        synchronized (monitorLock) {
+            monitorLeases.remove(c);
+        }
         logInternal("info", "Dashboard disconnected (" + c.remote + ")");
     }
 
@@ -1306,6 +1366,9 @@ public final class KineticCore {
             } else if ("hwMonitor".equals(t)) {
                 handleHwMonitor(m);
                 reply(c, req, null, null);
+            } else if ("gamepadMonitor".equals(t)) {
+                handleGamepadMonitor(c, m, System.currentTimeMillis());
+                reply(c, req, null, null);
             } else if ("hwSet".equals(t)) {
                 String msg = handleHwSet(m);
                 reply(c, req, null, msg == null ? null : Json.obj("msg", msg));
@@ -1495,6 +1558,11 @@ public final class KineticCore {
                 }
             }
             try {
+                gamepadMonitorTick(System.currentTimeMillis());
+            } catch (Throwable t) {
+                monitorFail("gamepadMonitor", t);
+            }
+            try {
                 Thread.sleep(20);
             } catch (InterruptedException e) {
                 return;
@@ -1513,6 +1581,163 @@ public final class KineticCore {
             }
         }
         broadcast(gamepadStatusJson(), false);
+    }
+
+    // ------------------------------------------------------------------------------------------------ gamepad monitor
+
+    /**
+     * The app's GamepadMonitorCmd: enabled:true starts or renews this client's request (a lease of
+     * {@link #GAMEPAD_MONITOR_LEASE_MS}) at hz (5..50, default 25); enabled:false ends it (and never fails, so the app
+     * can always stop it). The monitor runs while any client holds a live lease, at the highest rate asked for.
+     */
+    void handleGamepadMonitor(WsClient c, Map<String, Object> m, long nowMs) {
+        boolean enabled = Json.bool(m, "enabled", false);
+        if (enabled && gamepadSource == null) {
+            throw new IllegalStateException("The gamepad monitor is not available on this robot");
+        }
+        Double hzD = Json.num(m, "hz");
+        double hz = hzD == null || Double.isNaN(hzD) ? GAMEPAD_MONITOR_DEFAULT_HZ
+                : Math.max(GAMEPAD_MONITOR_MIN_HZ, Math.min(GAMEPAD_MONITOR_MAX_HZ, hzD));
+        synchronized (monitorLock) {
+            if (enabled) {
+                monitorLeases.put(c, new double[]{hz, nowMs});
+            } else {
+                monitorLeases.remove(c);
+            }
+        }
+    }
+
+    /** True while some client held a live gamepad monitor lease at the last tick (tests and diagnostics). */
+    boolean isGamepadMonitorOn() {
+        synchronized (monitorLock) {
+            return monitorOn;
+        }
+    }
+
+    /**
+     * One 20 ms tick of the gamepad thread: drops lapsed and closed leases, then every round(50 / hz) ticks samples both
+     * slots, unless competition mode is on or no dashboard is connected. Each slot is sampled into a reused scratch buffer
+     * and published (as a copy: the store keeps the reference it gets) only when it changed, or again after
+     * {@link #GAMEPAD_MONITOR_KEEPALIVE_MS} so the app can tell an idle controller from a silent robot. The type topic is
+     * written only when it changes. A failure in one slot never stops the other.
+     */
+    void gamepadMonitorTick(long nowMs) {
+        double hz = 0;
+        boolean wasOn, lapsed = false;
+        synchronized (monitorLock) {
+            Iterator<Map.Entry<WsClient, double[]>> it = monitorLeases.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<WsClient, double[]> e = it.next();
+                if (e.getKey().isClosed()) {
+                    it.remove();
+                } else if (nowMs - (long) e.getValue()[1] > GAMEPAD_MONITOR_LEASE_MS) {
+                    it.remove();
+                    lapsed = true;
+                } else {
+                    hz = Math.max(hz, e.getValue()[0]);
+                }
+            }
+            wasOn = monitorOn;
+            monitorOn = hz > 0;
+        }
+        if (hz <= 0) {
+            if (wasOn) {
+                logInternal("info", lapsed ? "Gamepad monitor off: the app stopped renewing it" : "Gamepad monitor off");
+            }
+            return;
+        }
+        if (!wasOn) {
+            logInternal("info", "Gamepad monitor on at " + Math.round(hz) + " Hz");
+            monitorTicks = 0;
+            padHasLast[0] = false;
+            padHasLast[1] = false;
+        }
+        long every = Math.max(1, Math.round(50 / hz));
+        long tick = monitorTicks++;
+        if (tick % every != 0) return;
+        GamepadSource src = gamepadSource;
+        if (src == null || off || !isDashboardConnected()) return;
+        for (int i = 0; i < 2; i++) {
+            try {
+                samplePad(src, i, nowMs);
+            } catch (Throwable t) {
+                monitorFail("gamepadMonitor(slot " + (i + 1) + ")", t);
+            }
+        }
+    }
+
+    private void samplePad(GamepadSource src, int i, long nowMs) {
+        int slot = i + 1;
+        double[] scratch = padScratch[i];
+        GamepadSnapshot.clear(scratch);
+        String type = src.sample(slot, scratch);
+        if (type == null) return; // no data for this slot
+        scratch[GamepadSnapshot.VERSION_INDEX] = GamepadSnapshot.VERSION;
+        boolean injected;
+        Slot s = slots[i];
+        synchronized (s) {
+            injected = s.enabled;
+        }
+        GamepadSnapshot.setFlag(scratch, GamepadSnapshot.FLAG_INJECTED, injected);
+
+        String name = GamepadSnapshot.topic(slot);
+        Topic t = padTopics[i];
+        if (t == null || store.get(name) != t) {
+            t = store.define(name, Topic.DOUBLE_ARR, null, false, Collections.unmodifiableMap(Json.obj(
+                    "role", GamepadSnapshot.ROLE, "group", "gamepad" + slot)), null);
+            padTopics[i] = t;
+            padHasLast[i] = false;
+        }
+        if (!padHasLast[i] || !Arrays.equals(scratch, padLast[i])) {
+            System.arraycopy(scratch, 0, padLast[i], 0, GamepadSnapshot.LENGTH);
+            padHasLast[i] = true;
+            padSentMs[i] = nowMs;
+            store.setValue(t, scratch.clone(), now());
+        } else if (nowMs - padSentMs[i] >= GAMEPAD_MONITOR_KEEPALIVE_MS) {
+            padSentMs[i] = nowMs;
+            synchronized (t) {
+                t.value = null; // an equal value is otherwise skipped; sent again so the app sees the robot is live
+                store.setValue(t, scratch.clone(), now());
+            }
+        }
+
+        String typeName = GamepadSnapshot.typeTopic(slot);
+        Topic tt = padTypeTopics[i];
+        if (tt == null || store.get(typeName) != tt) {
+            tt = store.define(typeName, Topic.STRING, null, false, Collections.unmodifiableMap(Json.obj(
+                    "role", GamepadSnapshot.TYPE_ROLE, "group", "gamepad" + slot)), null);
+            padTypeTopics[i] = tt;
+            padType[i] = null;
+        }
+        if (!type.equals(padType[i])) {
+            padType[i] = type;
+            store.setValue(tt, type, now());
+        }
+    }
+
+    /** Logs a gamepad monitor failure: the first one per key, then at most one "(repeated N times)" line every 10 s. */
+    private void monitorFail(String key, Throwable t) {
+        try {
+            long now = System.currentTimeMillis();
+            long[] st = monitorFails.get(key);
+            if (st == null) {
+                monitorFails.put(key, new long[]{0, now});
+                logInternal("error", key + " failed: " + t);
+                return;
+            }
+            long repeated = -1;
+            synchronized (st) {
+                st[0]++;
+                if (now - st[1] >= 10000) {
+                    repeated = st[0];
+                    st[0] = 0;
+                    st[1] = now;
+                }
+            }
+            if (repeated > 0) logInternal("error", key + " failed again (repeated " + repeated + " times): " + t);
+        } catch (Throwable ignored) {
+            // never stop the gamepad thread
+        }
     }
 
     private void handleHwMonitor(Map<String, Object> m) {
