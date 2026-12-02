@@ -631,6 +631,22 @@ export class FieldEditorController {
         const [cx, cy] = toScreen(m.view, px, py);
         this.registerFootprint(placer, { pts, cx, cy });
       }
+      // the route's markers (the start mark, the park flag, and the end flag): drawRoute blocks them only as it draws
+      // them, after the first flush, so the field chips (LOAD, HIVE) keep off the same circles here
+      const fs = m.S * m.view.scale < 220 ? 12 : 16;
+      const robotR = (Math.hypot(pv.robot?.w ?? 2 * hw, pv.robot?.l ?? 2 * hl) / 2) * m.view.scale;
+      const markerAt = (pose: readonly number[], dx: number, r: number, error?: boolean) => {
+        const [sx, sy] = toScreen(m.view, ...fromFrame(frame, m.S, pose[0], pose[1]));
+        if (dx === 0) placer.block(sx, sy, error ? r + 5 : r);
+        else placer.block(sx + fs * dx, sy - fs * 0.5, error ? r + 5 : r);
+      };
+      for (const st of pv.steps) {
+        if (!st.pose) continue;
+        if (st.kind === 'start') markerAt(st.pose, 0, Math.min(robotR, 14), !!st.error);
+        else if (st.kind === 'park') markerAt(st.pose, 0.3, fs * 0.62, !!st.error);
+        else if (st.kind === 'end') markerAt(st.pose, 0.35, fs * 0.62, !!st.error);
+      }
+      if (!pv.hasExplicitEnd && pv.endPose) markerAt(pv.endPose, 0.35, fs * 0.62);
     }
     for (const d of am.tl.drives) {
       const st = d.traj.states;

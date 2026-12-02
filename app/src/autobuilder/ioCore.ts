@@ -309,3 +309,15 @@ export function formatClockSeconds(s: number, digits = 2): string {
   const v = Number.isFinite(s) ? Math.max(0, s) : 0;
   return `${v.toFixed(digits)} s`;
 }
+
+// ------------------------------------------------------------------------------------------------ recovery drafts
+
+/**
+ * What the draft keeper does with the stored recovery draft: write the current unsaved work over it, remove it, or
+ * keep it.  A draft that was offered (Restore) and not restored yet is kept while nothing is unsaved, so closing the
+ * window or dismissing the offer does not lose it; new unsaved work replaces it, and Save or Restore clears it.
+ */
+export function draftKeeperAction(hasUnsaved: boolean, offeredDraftPending: boolean): 'write' | 'remove' | 'keep' {
+  if (hasUnsaved) return 'write';
+  return offeredDraftPending ? 'keep' : 'remove';
+}

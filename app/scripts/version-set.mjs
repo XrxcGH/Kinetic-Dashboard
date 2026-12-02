@@ -4,11 +4,13 @@
 //   app/package.json "version"             the desktop app (electron-builder names the installer and latest.yml after it)
 //   app/package-lock.json                  the same number, so `npm ci` sees a lock file in step
 //   robot/src/com/kinetic/core/KineticCore.java  VERSION, the robot library (hello.server "kinetic-robot/1.2.0")
-//   docs/changelog.md                      a "## 1.2.0 (unreleased)" section to fill in (skipped with --no-changelog)
+//   docs/changelog.md                      its "## Unreleased" heading renamed to "## 1.2.0", or without one, a
+//                                          "## 1.2.0 (unreleased)" section to fill in (skipped with --no-changelog)
 // It does not commit, tag, or push.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withVersionSection } from './changelog-section.mjs';
 
 const app = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repo = path.join(app, '..');
@@ -57,17 +59,8 @@ rewrite(path.join(repo, 'robot', 'src', 'com', 'kinetic', 'core', 'KineticCore.j
   return re.test(t) ? t.replace(re, `$1${version}$2`) : null;
 });
 
-// The changelog: a section for this version, unless it already has one.
-if (!noChangelog) {
-  const file = path.join(repo, 'docs', 'changelog.md');
-  rewrite(file, (t) => {
-    const esc = version.replace(/[.]/g, '\\.');
-    if (new RegExp(`^##\\s+${esc}(\\s|$)`, 'm').test(t)) return t;
-    const section = `## ${version} (unreleased)\n\n- Describe what changed for teams (new pages, fixes, robot library changes).\n\n`;
-    const at = t.search(/^##\s/m);
-    return at < 0 ? `${t.trimEnd()}\n\n${section}` : t.slice(0, at) + section + t.slice(at);
-  });
-}
+// The changelog: a section for this version, unless it already has one ("## Unreleased" becomes it).
+if (!noChangelog) rewrite(path.join(repo, 'docs', 'changelog.md'), (t) => withVersionSection(t, version));
 
 console.log(changed.length ? `[version:set] ${version}: updated ${changed.join(', ')}` : `[version:set] everything already says ${version}`);
 console.log(`[version:set] next: fill in docs/changelog.md, commit, then "git tag v${version}" and "git push origin v${version}".`);

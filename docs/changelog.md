@@ -1,15 +1,17 @@
 # Changelog
 
-What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` adds the section for a new version.
+What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.2.0
 
 - The **Auto Builder** is in the left menu now, under **Tune**, right after **Autos & Field**. Draw paths, build autos, and send them to the robot without a redeploy.
+- Auto Builder: number fields have bigger − and + buttons, a click on or next to a step in the timeline selects it, and field labels such as LOAD and HIVE keep clear of tile numbers, marks, your path, its handles, and the robot.
+- Auto Builder: **Project settings** shows the **Effective turning radius**, with a hint for your drivetrain.
 - Field widget and Autos & Field page: a new **No-go areas** option shows your Auto Builder project's no-go areas, hatched, outlined, and named.
 - The field draws your robot at the size from your Auto Builder project when the robot code does not send its size.
-- Auto Builder: field labels such as LOAD and HIVE no longer sit on tile numbers or marks.
 - Autos & Field: an **Auto Builder** button on the Planned route card.
-- Project settings: **Effective turning radius**, with a hint for your drivetrain.
+- Hardware page: a text setting in your hardware names class that is not a device name, such as an AprilTag family, no longer shows as **Missing**.
+- Robot library: motor and drivetrain readouts now work with FTCLib, SolversLib, and NextFTC motors. Kinetic reads power, velocity, and position through the wrapper or the SDK motor inside it, shows the leader (the first motor) of a motor group, and drives NextFTC motors with setThrottle.
 - Simulator: the intake stops when the robot is full or its step ends, and scoring turns it off. The example no-go areas are now named "Blue half" and "Red half".
 
 ## 1.1.0

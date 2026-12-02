@@ -1,6 +1,6 @@
 // Field widget: the 144 x 144 in field with every robot pose, paths, overlays, a fading trail, a measure tool,
 // markers, a "zero here" reference (drift checks), the start-pose ghost, and odometry vs vision comparison.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AUTO_TOPICS, type FieldOverlay, type TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
@@ -140,11 +140,11 @@ export function FieldView({
   // drawing grows with the UI scale like the rest of the interface.
   const zoom = useUiScale((s) => s.cssZoom) || 1;
   const [rootRef, rootPx] = useElementSize<HTMLDivElement>();
-  const [boxRef, sizePx] = useElementSize<HTMLDivElement>();
+  /** The canvas box.  Its size is measured right after layout, not kept in React state (see fitCanvas below). */
+  const boxRef = useRef<HTMLDivElement>(null);
   /** The state line and readout under the field, measured (its rows wrap; the tools plan with its real height). */
   const [footRef, footPx] = useElementSize<HTMLDivElement>();
   const root = cssSize(rootPx, zoom);
-  const size = cssSize(sizePx, zoom);
   const foot = cssSize(footPx, zoom);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const autoPoses = useTopicNamesOfKind('pose');
@@ -189,8 +189,8 @@ export function FieldView({
   listsRef.current = { poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics };
   const toolRef = useRef(tool);
   toolRef.current = tool;
-  const sizeRef = useRef(size);
-  sizeRef.current = size;
+  /** The canvas box in CSS px, as last measured by fitCanvas (the size the canvas is drawn at). */
+  const sizeRef = useRef({ width: 0, height: 0 });
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
   const projectRef = useRef(fp.project);
@@ -217,7 +217,7 @@ export function FieldView({
     return displayFrameOf(cfgRef.current.frame, main ? useRobot.getState().topics[main] : undefined);
   }
 
-  const markDirty = useCanvasLoop(() => {
+  const drawFrame = (): boolean | void => {
     const canvas = canvasRef.current;
     const { width: w, height: h } = sizeRef.current;
     if (!canvas || w < 4 || h < 4) return;
@@ -809,9 +809,39 @@ export function FieldView({
     placer.flush();
     lastHits.current = hitLists.flat();
     return animating;
-  });
+  };
+  const markDirty = useCanvasLoop(drawFrame);
 
-  // Redraw on data, size, config, and trail changes.  Only this widget's own topics count: the store's values
+  // The canvas is stretched to its box by CSS, so between a layout change and the next draw the old drawing shows
+  // scaled to the new box, and its labels shrink under the readable size with it (the readout and the tools under and
+  // beside the field change its size often: the readout arrives, its rows wrap, the tools rail gains labels).  So the
+  // box is measured right after layout and the canvas redrawn at once, before anything is painted or read: after every
+  // commit of this view (its own tools and readout move the box), and from a ResizeObserver for anything else (the
+  // card or the window resized), whose callbacks run after layout and before paint.  Same size: nothing to do.
+  const fitCanvas = () => {
+    const el = boxRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const z = zoomRef.current;
+    const width = r.width / z;
+    const height = r.height / z;
+    const s = sizeRef.current;
+    if (Math.abs(s.width - width) < 0.5 && Math.abs(s.height - height) < 0.5) return;
+    sizeRef.current = { width, height };
+    if (drawFrame()) markDirty();
+  };
+  const fitRef = useRef(fitCanvas);
+  fitRef.current = fitCanvas;
+  useLayoutEffect(() => fitRef.current());
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => fitRef.current());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Redraw on data, config, and trail changes (a new size is drawn by fitCanvas).  Only this widget's own topics count: the store's values
   // object changes on every flush (about 50 Hz) even when only unrelated telemetry moved.
   useEffect(
     () =>
@@ -841,8 +871,6 @@ export function FieldView({
     [markDirty],
   );
   useEffect(markDirty, [
-    size.width,
-    size.height,
     zoom,
     JSON.stringify(config),
     poseTopics.join(),

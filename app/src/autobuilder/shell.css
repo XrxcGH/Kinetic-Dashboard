@@ -1104,11 +1104,28 @@
   font-weight: 700;
   text-align: center;
 }
+/* Added (robot) and removed (here) lines: the theme's go and stop colors mixed into a neutral base, not the
+   translucent --go-soft / --stop-soft, which over the lavender --bg-2 read as gray-lavender in the light theme.
+   Text stays at least 4.5:1 on both tints in both themes (text about 13:1, line numbers and signs about 5:1). */
+.ab-conflict {
+  --ab-diff-base: #000;
+}
+:root[data-theme='light'] .ab-conflict {
+  --ab-diff-base: #fff;
+}
 .ab-diff-add {
-  background: var(--go-soft);
+  background: color-mix(in srgb, var(--go) 18%, var(--ab-diff-base, #000));
 }
 .ab-diff-del {
-  background: var(--stop-soft);
+  background: color-mix(in srgb, var(--stop) 18%, var(--ab-diff-base, #000));
+}
+.ab-diff-row.ab-diff-add .ab-diff-sign,
+span.ab-diff-sign.ab-diff-add {
+  color: var(--go);
+}
+.ab-diff-row.ab-diff-del .ab-diff-sign,
+span.ab-diff-sign.ab-diff-del {
+  color: var(--stop);
 }
 span.ab-diff-sign.ab-diff-add,
 span.ab-diff-sign.ab-diff-del {

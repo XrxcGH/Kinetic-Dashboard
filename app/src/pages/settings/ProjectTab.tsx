@@ -145,8 +145,8 @@ function FieldDefaultsCard() {
           label="Robot size"
           hint={
             sizeMode === 'auto'
-              ? `The size the robot code publishes (Kinetic.setRobotSize, or a route's robot size), else ${DEFAULT_ROBOT_SIZE_IN} × ${DEFAULT_ROBOT_SIZE_IN} in, the FTC maximum.`
-              : 'Width (side to side) by length (front to back), in inches. Used when the robot code does not publish its size.'
+              ? `The size the robot code publishes (Kinetic.setRobotSize, or a route's robot size), else the Auto Builder project's robot (with bumpers), else ${DEFAULT_ROBOT_SIZE_IN} × ${DEFAULT_ROBOT_SIZE_IN} in, the FTC maximum.`
+              : 'Width (side to side) by length (front to back), in inches. Used when the robot code does not publish its size and there is no Auto Builder project.'
           }
           labelId="set-robot-size-label"
           stack
