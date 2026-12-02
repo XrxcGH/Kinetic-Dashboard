@@ -1,5 +1,10 @@
 package com.kinetic;
 
+import com.kinetic.adapt.fakes.ftclib.Motor;
+import com.kinetic.adapt.fakes.ftclib.MotorEx;
+import com.kinetic.adapt.fakes.ftclib.MotorGroup;
+import com.kinetic.adapt.fakes.ftclib.SdkMotor;
+import com.kinetic.adapt.fakes.ftclib.SolversMotor;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.LogSink;
 
@@ -110,5 +115,20 @@ public class KineticCompetitionApiTest {
         Kinetic.put("C/after", 1.0);
         assertEquals(1.0, (Double) KineticTestSupport.value("C/after"), 0);
         assertNull(store().get("C/d"));
+    }
+
+    @Test
+    public void ftcLibMotorPublishesNothing() {
+        Kinetic.competitionMode(true);
+        SdkMotor sdk = new SdkMotor(0.5, 10, 100);
+        MotorEx ex = new MotorEx(sdk);
+        MotorGroup group = new MotorGroup(new Motor(new SdkMotor(0.2, 1, 2)));
+        Kinetic.motor("CFtcLib", ex);
+        Kinetic.motor("CFtcLib", ex, true);
+        Kinetic.motor("CGroup", group);
+        Kinetic.motor("CSolvers", new SolversMotor());
+        assertEquals("no topic created", 0, store().size());
+        assertEquals(0, ex.getCalls + ex.setCalls + group.getCalls + sdk.setPowers);
+        assertFalse(logs.toString(), logs.toString().contains("followers are not shown"));
     }
 }

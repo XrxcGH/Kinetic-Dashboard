@@ -329,4 +329,18 @@ public class KineticBuildersTest {
         assertTrue(KineticTestSupport.core().batteryFromCodeWithin(3000));
         assertFalse(topic("Robot/Battery").writable());
     }
+
+    @Test
+    public void gamePieceAndLoopTimeRoles() {
+        assertEquals("gamePiece", KineticRoles.GAME_PIECE);
+        assertEquals("loopTime", KineticRoles.LOOP_TIME);
+        Kinetic.topic("Intake/HasPiece").role(KineticRoles.GAME_PIECE).group("Intake").put(true);
+        assertRole("Intake/HasPiece", "gamePiece", "Intake", null);
+        assertEquals(Boolean.TRUE, value("Intake/HasPiece"));
+        assertEquals(Topic.BOOLEAN, topic("Intake/HasPiece").type());
+        Kinetic.topic("Robot/LoopMs").role(KineticRoles.LOOP_TIME).units("ms").put(18.4);
+        assertRole("Robot/LoopMs", "loopTime", null, "ms");
+        assertEquals(18.4, (Double) value("Robot/LoopMs"), 0);
+        assertFalse(topic("Robot/LoopMs").writable());
+    }
 }

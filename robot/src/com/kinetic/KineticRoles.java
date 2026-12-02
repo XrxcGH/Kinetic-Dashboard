@@ -88,6 +88,22 @@ public final class KineticRoles {
     public static final String STATUS = "status";
     /** Status level: ok, info, warn, or error. */
     public static final String STATUS_LEVEL = "statusLevel";
+    /** How long one OpMode loop takes (double, milliseconds). */
+    public static final String LOOP_TIME = "loopTime";
+
+    // ---- game pieces
+
+    /** True while the robot holds a game piece (boolean; a touch, distance, color, or beam-break sensor). */
+    public static final String GAME_PIECE = "gamePiece";
+
+    // ---- gamepad monitor and Kinetic.controls
+
+    /** A Driver Station gamepad snapshot ({@code double[13]}, "Kinetic/Gamepad1" and "Kinetic/Gamepad2"). */
+    public static final String GAMEPAD = "gamepad";
+    /** The SDK's {@code Gamepad.Type} name of a Driver Station gamepad (string). */
+    public static final String GAMEPAD_TYPE = "gamepadType";
+    /** One OpMode's control map from {@code Kinetic.controls(...)} (json, "Kinetic/Controls/&lt;name&gt;"). */
+    public static final String CONTROL_MAP = "controlMap";
 
     // ---- meta keys
 
