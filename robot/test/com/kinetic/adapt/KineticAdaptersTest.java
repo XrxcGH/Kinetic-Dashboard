@@ -11,10 +11,18 @@ import com.kinetic.adapt.fakes.rr.Vector2d;
 import com.kinetic.adapt.fakes.rr05.SampleMecanumDrive;
 import com.kinetic.adapt.fakes.sdk.AngleUnit;
 import com.kinetic.adapt.fakes.sdk.AprilTagClusterDetection;
+import com.kinetic.adapt.fakes.sdk.AprilTagClusterDetectionMeta;
+import com.kinetic.adapt.fakes.sdk.AprilTagClusterMetadata;
 import com.kinetic.adapt.fakes.sdk.AprilTagDetection;
+import com.kinetic.adapt.fakes.sdk.AprilTagMetadata;
 import com.kinetic.adapt.fakes.sdk.AprilTagPoseFtc;
 import com.kinetic.adapt.fakes.sdk.AprilTagProcessor;
 import com.kinetic.adapt.fakes.sdk.AprilTagSingleDetection;
+import com.kinetic.adapt.fakes.sdk.AprilTagSingleDetectionMeta;
+import com.kinetic.adapt.fakes.sdk.MethodOnlyClusterMetadata;
+import com.kinetic.adapt.fakes.sdk.OpaqueClusterMetadata;
+import com.kinetic.adapt.fakes.sdk.Quaternion;
+import com.kinetic.adapt.fakes.sdk.VectorF;
 import com.kinetic.adapt.fakes.sdk.CRServoImpl;
 import com.kinetic.adapt.fakes.sdk.DcMotorImplEx;
 import com.kinetic.adapt.fakes.sdk.DistanceUnit;
@@ -455,6 +463,160 @@ public class KineticAdaptersTest {
         KineticAdapters.aprilTags(p, "AtC");
         assertTrue("a cluster has no id", Double.isNaN(d("AtC/tagId")));
         assertEquals(12, d("AtC/rangeIn"), EPS);
+    }
+
+    // AprilTags with SDK 12 metadata: A1 (no field pose), A2 (which pose), A3 (cluster tag count)
+
+    private static final DistanceUnit IN = DistanceUnit.INCH;
+
+    private static AprilTagPoseFtc ftcAt(double range) {
+        return new AprilTagPoseFtc(0, range, 0, 0, 0, 0, range, 0, 0);
+    }
+
+    /** A tag the library places on the field (a wall tag turned 90 degrees). */
+    private static AprilTagMetadata placed(int id) {
+        return new AprilTagMetadata(id, "Tag " + id, 4, new VectorF(-72, 48, 6), IN,
+                new Quaternion(0.7071f, 0, 0, 0.7071f, 0));
+    }
+
+    private static AprilTagSingleDetectionMeta single(int id, float margin, AprilTagMetadata meta, double range,
+            double poseX) {
+        return new AprilTagSingleDetectionMeta(id, margin, meta, ftcAt(range), pose3d(IN, poseX, 0, 0, 0),
+                System.nanoTime(), IN);
+    }
+
+    @Test
+    public void aprilTagsUseOnlyTagsWithAFieldPoseForTheRobotPose() {
+        AprilTagProcessor p = new AprilTagProcessor();
+        // the nearest tags have no field pose: the short constructor (zero, identity), null metadata, null fields
+        p.detections.add(single(21, 90, new AprilTagMetadata(21, "Obelisk", 4, IN), 10, 1));
+        p.detections.add(single(22, 90, null, 11, 2));
+        p.detections.add(single(23, 90, new AprilTagMetadata(23, "Loose", 4, null, IN, null), 12, 3));
+        p.detections.add(new AprilTagSingleDetectionMeta(20, 30, placed(20), ftcAt(40), pose3d(IN, -10, 30, 0, 90),
+                System.nanoTime(), IN));
+        KineticAdapters.aprilTags(p, "AtMeta");
+        // the ftcPose leaves still come from the nearest tag
+        assertEquals(21, d("AtMeta/tagId"), EPS);
+        assertEquals(10, d("AtMeta/rangeIn"), EPS);
+        assertEquals(4, d("AtMeta/tagCount"), EPS);
+        assertArrayEquals(new double[]{21, 22, 23, 20}, arr("AtMeta/tags"), EPS);
+        // the robot pose only from the placed tag, counted alone
+        assertArrayEquals(new double[]{-10, 30, Math.PI / 2, 1}, arr("Field/AtMeta"), 1e-9);
+        assertEquals(0, p.freshCalls);
+
+        // only tags without a field pose: no robot pose at all
+        List<AprilTagDetection> l = new ArrayList<AprilTagDetection>();
+        l.add(single(21, 90, new AprilTagMetadata(21, "Obelisk", 4, IN), 10, 1));
+        l.add(new AprilTagClusterDetectionMeta(100, new AprilTagClusterMetadata(new ArrayList<
+                com.kinetic.adapt.fakes.sdk.AprilTagClusterMemberMetadata>(), "Loose", "L", new VectorF(0, 0, 0), IN,
+                new Quaternion()), ftcAt(20), pose3d(IN, 5, 5, 0, 0), System.nanoTime(), IN));
+        KineticAdapters.aprilTags(l, "AtObelisk");
+        assertEquals(21, d("AtObelisk/tagId"), EPS);
+        assertNull(store().get("Field/AtObelisk"));
+    }
+
+    @Test
+    public void fieldPoseRuleForMetadata() {
+        assertFalse(KineticAdapters.hasFieldPose(null));
+        assertFalse(KineticAdapters.hasFieldPose(new AprilTagMetadata(5, "a", 4, IN)));
+        assertFalse(KineticAdapters.hasFieldPose(new AprilTagMetadata(5, "a", 4, new VectorF(0, 0, 0), IN,
+                new Quaternion(-1, 0, 0, 0, 0))));
+        assertFalse("an all-zero quaternion is unset", KineticAdapters.hasFieldPose(new AprilTagMetadata(5, "a", 4,
+                new VectorF(0, 0, 0), IN, new Quaternion(0, 0, 0, 0, 0))));
+        assertTrue("a turned tag at the origin is placed", KineticAdapters.hasFieldPose(new AprilTagMetadata(5, "a", 4,
+                new VectorF(0, 0, 0), IN, new Quaternion(0.7071f, 0, 0, 0.7071f, 0))));
+        assertTrue(KineticAdapters.hasFieldPose(new AprilTagMetadata(5, "a", 4, new VectorF(0, 0, 0.5f), IN, null)));
+        assertTrue(KineticAdapters.hasFieldPose(placed(5)));
+        assertTrue("metadata of an unknown shape is not dropped", KineticAdapters.hasFieldPose("not metadata"));
+        assertTrue(KineticAdapters.hasFieldPose(AprilTagClusterMetadata.of("Hive", 3, 10, 20)));
+    }
+
+    @Test
+    public void aprilTagsRankClustersByTagsFoundThenRangeThenMargin() {
+        List<AprilTagDetection> l = new ArrayList<AprilTagDetection>();
+        l.add(single(5, 90, placed(5), 5, 1));
+        l.add(new AprilTagClusterDetectionMeta(50, AprilTagClusterMetadata.of("Hive", 4, 10, 20), ftcAt(60),
+                pose3d(IN, 2, 0, 0, 0), System.nanoTime(), IN)); // 2 of 4 found
+        l.add(new AprilTagClusterDetectionMeta(100, AprilTagClusterMetadata.of("Wall", 4, 30, 40), ftcAt(80),
+                pose3d(IN, 3, 0, 0, 0), System.nanoTime(), IN)); // 4 of 4 found
+        KineticAdapters.aprilTags(l, "AtRank");
+        assertArrayEquals("the cluster with the most tags found; 1 + 2 + 4 tags behind usable poses",
+                new double[]{3, 0, 0, 7}, arr("Field/AtRank"), 1e-9);
+        assertEquals(7, d("AtRank/tagCount"), EPS);
+        assertArrayEquals("clusters have no id", new double[]{5}, arr("AtRank/tags"), EPS);
+        assertEquals("the nearest detection's leaves", 5, d("AtRank/tagId"), EPS);
+
+        // single tags only: the smallest range, then the larger decision margin
+        l.clear();
+        l.add(single(1, 80, placed(1), 30, 1));
+        l.add(single(2, 10, placed(2), 20, 2));
+        l.add(single(3, 60, placed(3), 20, 3));
+        l.add(single(4, 99, placed(4), 20.5, 4));
+        KineticAdapters.aprilTags(l, "AtRank2");
+        assertArrayEquals(new double[]{3, 0, 0, 4}, arr("Field/AtRank2"), 1e-9);
+
+        // the order itself
+        double nan = Double.NaN;
+        assertTrue("a cluster beats a single tag", KineticAdapters.betterPose(true, 1, 99, nan, false, 1, 1, 100));
+        assertFalse(KineticAdapters.betterPose(false, 1, 1, 100, true, 1, 99, nan));
+        assertTrue("more tags found", KineticAdapters.betterPose(true, 3, 50, nan, true, 2, 10, nan));
+        assertTrue("a tie on tags found: the closer", KineticAdapters.betterPose(true, 2, 10, nan, true, 2, 50, nan));
+        assertTrue("a missing range is farthest", KineticAdapters.betterPose(false, 1, 10, 5, false, 1, nan, 99));
+        assertTrue("same range: larger margin", KineticAdapters.betterPose(false, 1, 10, 50, false, 1, 10, 20));
+        assertTrue(KineticAdapters.betterPose(false, 1, 10, 1, false, 1, 10, nan));
+        assertFalse("a full tie keeps the earlier", KineticAdapters.betterPose(false, 1, 10, 20, false, 1, 10, 20));
+        assertFalse(KineticAdapters.betterPose(true, 2, 10, nan, true, 2, 10, nan));
+    }
+
+    @Test
+    public void aprilTagClustersCountTheirMembersFound() {
+        AprilTagClusterMetadata three = AprilTagClusterMetadata.of("Three", 3, 10, 20);
+        MethodOnlyClusterMetadata four = new MethodOnlyClusterMetadata(4);
+        List<AprilTagDetection> l = new ArrayList<AprilTagDetection>();
+        l.add(new AprilTagClusterDetectionMeta(100, three, ftcAt(30), pose3d(IN, 1, 0, 0, 0), System.nanoTime(), IN));
+        l.add(new AprilTagClusterDetectionMeta(40, AprilTagClusterMetadata.of("Five", 5, 30, 40), ftcAt(40),
+                pose3d(IN, 2, 0, 0, 0), System.nanoTime(), IN)); // 2 of 5
+        l.add(new AprilTagClusterDetectionMeta(75, four, ftcAt(50), null, System.nanoTime(), IN)); // 3 of 4, no pose
+        l.add(new AprilTagSingleDetectionMeta(9, 50, placed(9), ftcAt(60), null, System.nanoTime(), IN));
+        KineticAdapters.aprilTags(l, "AtCount");
+        assertEquals(3 + 2 + 3 + 1, d("AtCount/tagCount"), EPS);
+        assertArrayEquals(new double[]{1, 0, 0, 5}, arr("Field/AtCount"), 1e-9);
+        assertEquals("the package-private list is read, the protected method is not called", 0, three.memberIdCalls);
+        assertEquals("without the list, the protected getter is read", 1, four.memberIdCalls);
+
+        // a member list Kinetic cannot read: the cluster counts as 1 tag, logged once
+        l.clear();
+        l.add(new AprilTagClusterDetectionMeta(100, new OpaqueClusterMetadata(), ftcAt(30), pose3d(IN, 7, 0, 0, 0),
+                System.nanoTime(), IN));
+        for (int i = 0; i < 3; i++) KineticAdapters.aprilTags(l, "AtOpaque");
+        assertEquals(1, d("AtOpaque/tagCount"), EPS);
+        assertArrayEquals(new double[]{7, 0, 0, 1}, arr("Field/AtOpaque"), 1e-9);
+        assertEquals(1, logsContaining("has no readable member list"));
+
+        assertEquals(1, KineticAdapters.clusterTagsFound(-1, 100));
+        assertEquals(1, KineticAdapters.clusterTagsFound(0, 50));
+        assertEquals(4, KineticAdapters.clusterTagsFound(4, Double.NaN));
+        assertEquals(1, KineticAdapters.clusterTagsFound(4, 0));
+        assertEquals(4, KineticAdapters.clusterTagsFound(4, 150));
+        assertEquals(2, KineticAdapters.clusterTagsFound(5, 40));
+        assertEquals(3, KineticAdapters.clusterTagsFound(3, 100));
+        assertEquals(-1, KineticAdapters.clusterMembers(null));
+        assertEquals(3, KineticAdapters.clusterMembers(three));
+    }
+
+    @Test
+    public void aprilTagsWithMetadataPublishNothingInCompetitionMode() {
+        KineticCore core = KineticCore.get();
+        core.setCompetitionVote(KineticCore.VOTE_CODE, true);
+        try {
+            List<AprilTagDetection> l = new ArrayList<AprilTagDetection>();
+            l.add(single(20, 50, placed(20), 30, 1));
+            KineticAdapters.aprilTags(l, "AtComp");
+            assertNull(store().get("AtComp/valid"));
+            assertNull(store().get("Field/AtComp"));
+        } finally {
+            core.setCompetitionVote(KineticCore.VOTE_CODE, false);
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ FTC Dashboard

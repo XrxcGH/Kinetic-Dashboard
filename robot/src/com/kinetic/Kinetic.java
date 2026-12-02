@@ -22,6 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   Kinetic.put("Shooter/Velocity", flywheel.getVelocity());
  *   Kinetic.put("Shooter/Velocity", flywheel.getVelocity(), "ticks/s");   // with units
  *   Kinetic.pose("Robot", x, y, heading);              // or pose("Robot", x, y, heading, tagsInView)
+ *   Kinetic.path("Target", xy, "ftc");                 // a frame on one topic wins over setFieldFrame
  *   Kinetic.route("Auto").start(x0, y0, h0).drive(path).park(x1, y1, h1).send();
  *   double kP = Kinetic.number("Tuning/kP", 0.02);
  *   String route = Kinetic.chooser("Auto/Route", new String[]{"Near", "Far"}, "Near");
@@ -75,6 +76,11 @@ public final class Kinetic {
     private static volatile double[] robotSize = null;
     /** Meta of the Field/ topics: only what the robot code set (null = none, so the dashboard's own settings apply). */
     private static volatile Map<String, Object> frameMeta = null;
+    /**
+     * Per-topic frames ("Field/&lt;name&gt;" to "pedro" or "ftc") named with the frame overloads of pose, path, field, and
+     * route, or by {@link #topicFrame}; such a frame wins over setFieldFrame. A call without a frame removes the entry.
+     */
+    private static final ConcurrentHashMap<String, String> OWN_FRAMES = new ConcurrentHashMap<String, String>();
 
     // handle registries (one instance per name)
     private static final ConcurrentHashMap<String, KineticTopic> TOPICS = new ConcurrentHashMap<String, KineticTopic>();
@@ -539,11 +545,13 @@ public final class Kinetic {
      * "ftc" = the official FTC field frame (Road Runner, SparkFun OTOS, SDK AprilTag poses), origin at the field center,
      * +y from the red wall toward blue, -72..72 in. Headings are radians, counter-clockwise, 0 = +x of that frame.
      * Without this call the topics carry no frame and the dashboard's Frame setting decides (Automatic = Pedro).
-     * A frame set on one topic ({@link KineticOdometry#frame}, {@link KineticVision#frame}) wins over this one.
+     * A frame set on one topic ({@link KineticOdometry#frame}, {@link KineticVision#frame}, or the frame overloads such
+     * as {@link #pose(String, double, double, double, String)}) wins over this one. Every Field/ pose, path, field, and
+     * route topic that already exists is re-announced with the new frame right away (once, and only when it changes).
      */
     public static void setFieldFrame(String frame) {
         fieldFrame = "ftc".equalsIgnoreCase(frame) ? "ftc" : "pedro";
-        frameMeta = buildFieldMeta();
+        updateFieldMeta();
     }
 
     /** The frame named with {@link #setFieldFrame(String)}, or null when the robot code has not named one. */
@@ -554,12 +562,85 @@ public final class Kinetic {
     /**
      * The robot's footprint in inches (width = side to side, length = front to back), sent as {@code meta.robot} on every
      * pose topic and drawn by the dashboard's Field widgets unless a field overrides it. Without this call the dashboard
-     * uses a route's robot size, its own setting, or 18 x 18 in.
+     * uses a route's robot size, its own setting, or 18 x 18 in. Field/ topics that already exist are re-announced with
+     * the new size right away (once, and only when it changes).
      */
     public static void setRobotSize(double widthIn, double lengthIn) {
         if (!(widthIn > 0) || !(lengthIn > 0) || Double.isInfinite(widthIn) || Double.isInfinite(lengthIn)) return;
         robotSize = new double[]{widthIn, lengthIn};
-        frameMeta = buildFieldMeta();
+        updateFieldMeta();
+    }
+
+    /** Rebuilds the global field meta; when it changed, re-announces the existing Field/ topics. */
+    private static synchronized void updateFieldMeta() {
+        Map<String, Object> before = frameMeta;
+        Map<String, Object> after = buildFieldMeta();
+        if (before != null && TopicStore.metaEquals(before, after)) return; // same values: keep it, announce nothing
+        frameMeta = after;
+        reannounceFieldTopics(before, after);
+    }
+
+    /**
+     * Re-defines every existing "Field/" topic of kind pose, path, field, or route with the new frame and robot size, so
+     * a path or route sent once (and not on every loop) follows a later setFieldFrame or setRobotSize. A topic keeps
+     * its own frame: one named with a frame overload or {@link #topicFrame}, or one whose frame is not the one the
+     * previous global meta set (an adapter's or a builder's {@code frame(...)}; remembered from then on). Other meta keys
+     * (role, group) stay. Never throws.
+     */
+    private static void reannounceFieldTopics(Map<String, Object> before, Map<String, Object> after) {
+        try {
+            Object beforeFrame = before == null ? null : before.get("frame");
+            TopicStore s = store();
+            for (Topic t : s.all()) {
+                String name = t.name;
+                if (!name.startsWith("Field/") || !isFieldKind(t.kind())) continue;
+                Map<String, Object> m = t.meta();
+                String own = OWN_FRAMES.get(name);
+                if (own == null) {
+                    Object cur = m == null ? null : m.get("frame");
+                    if (cur != null && !cur.equals(beforeFrame)) {
+                        // set by its own writer: remember it, so a later change back to this frame keeps it too
+                        own = normFrame(String.valueOf(cur));
+                        OWN_FRAMES.put(name, own);
+                    }
+                }
+                Map<String, Object> next = withFieldMeta(m, after, own);
+                if (next != null && !TopicStore.metaEquals(next, m)) {
+                    s.define(name, t.type(), t.kind(), t.writable(), next, null);
+                }
+            }
+        } catch (Throwable e) {
+            failOnce("fieldMeta", "Field", e);
+        }
+    }
+
+    private static boolean isFieldKind(String kind) {
+        return "pose".equals(kind) || "path".equals(kind) || "field".equals(kind) || "route".equals(kind);
+    }
+
+    /** "pedro" or "ftc" for a frame name; null for null (follow setFieldFrame). */
+    private static String normFrame(String frame) {
+        return frame == null ? null : ("ftc".equalsIgnoreCase(frame) ? "ftc" : "pedro");
+    }
+
+    /**
+     * Records the frame of one "Field/&lt;name&gt;" topic (null = follow setFieldFrame), so setFieldFrame keeps it. For
+     * library code that defines its own field topics (builders and adapters); the public frame overloads call it too.
+     */
+    static void topicFrame(String fullName, String frame) {
+        if (fullName == null) return;
+        String f = normFrame(frame);
+        if (f == null) {
+            if (!OWN_FRAMES.isEmpty()) OWN_FRAMES.remove(fullName);
+        } else if (!f.equals(OWN_FRAMES.get(fullName))) {
+            OWN_FRAMES.put(fullName, f);
+        }
+    }
+
+    /** {@link #topicFrame} for "Field/&lt;name&gt;"; builds no name when there is nothing to record (the per-loop case). */
+    private static void ownFrame(String name, String frame) {
+        if (frame == null && OWN_FRAMES.isEmpty()) return;
+        topicFrame("Field/" + name, frame);
     }
 
     private static Map<String, Object> buildFieldMeta() {
@@ -577,17 +658,21 @@ public final class Kinetic {
         TopicStore s = store();
         Topic t = s.get(full);
         Map<String, Object> meta = frameMeta;
-        if (t == null || !type.equals(t.type()) || !kind.equals(t.kind()) || !fieldMetaMatches(t, meta)) {
-            t = s.define(full, type, kind, false, mergeFieldMeta(t == null ? null : t.meta(), meta), null);
+        String own = OWN_FRAMES.isEmpty() ? null : OWN_FRAMES.get(full);
+        if (t == null || !type.equals(t.type()) || !kind.equals(t.kind()) || !fieldMetaMatches(t, meta, own)) {
+            t = s.define(full, type, kind, false, withFieldMeta(t == null ? null : t.meta(), meta, own), null);
         }
         return t;
     }
 
-    /** Compares only the keys setFieldFrame and setRobotSize own (frame, robot); role and group set by helpers stay. */
-    private static boolean fieldMetaMatches(Topic t, Map<String, Object> meta) {
+    /**
+     * Compares only the keys setFieldFrame and setRobotSize own (frame, robot), with the topic's own frame (when set) in
+     * place of the global one; role and group set by helpers stay.
+     */
+    private static boolean fieldMetaMatches(Topic t, Map<String, Object> meta, String own) {
         Map<String, Object> m = t.meta();
-        if (m == meta) return true;
-        Object f = meta == null ? null : meta.get("frame");
+        if (m == meta && own == null) return true;
+        Object f = own != null ? own : meta == null ? null : meta.get("frame");
         Object mf = m == null ? null : m.get("frame");
         if (f == null ? mf != null : !f.equals(mf)) return false;
         Object r = meta == null ? null : meta.get("robot");
@@ -605,6 +690,19 @@ public final class Kinetic {
         return out;
     }
 
+    /** Like {@link #mergeFieldMeta}, then the topic's own frame (when not null) in place of the global one. */
+    private static Map<String, Object> withFieldMeta(Map<String, Object> existing, Map<String, Object> global,
+            String own) {
+        if (own == null) return mergeFieldMeta(existing, global);
+        Map<String, Object> out = existing == null ? new LinkedHashMap<String, Object>()
+                : new LinkedHashMap<String, Object>(existing);
+        out.remove("frame");
+        out.remove("robot");
+        if (global != null) out.putAll(global);
+        out.put("frame", own);
+        return out;
+    }
+
     /** Robot pose on the field: topic "Field/&lt;name&gt;" = [x, y, headingRad] (inches). */
     public static void pose(String name, double xIn, double yIn, double headingRad) {
         pose(name, xIn, yIn, headingRad, -1);
@@ -616,8 +714,24 @@ public final class Kinetic {
      * location), 0 as an odometry-only estimate. A negative count publishes the plain 3-element pose (source unknown).
      */
     public static void pose(String name, double xIn, double yIn, double headingRad, int tagsInView) {
+        pose(name, xIn, yIn, headingRad, tagsInView, null);
+    }
+
+    /**
+     * Robot pose in a named frame: like {@link #pose(String, double, double, double)}, sent with this topic's own
+     * {@code meta.frame} ("pedro" or "ftc"; null = follow {@link #setFieldFrame}). The topic's frame wins over
+     * setFieldFrame, so a pose computed in the FTC frame draws right whatever frame the team named. A later call
+     * without a frame follows setFieldFrame again.
+     */
+    public static void pose(String name, double xIn, double yIn, double headingRad, String frame) {
+        pose(name, xIn, yIn, headingRad, -1, frame);
+    }
+
+    /** Robot pose with its source ({@link #pose(String, double, double, double, int)}) in a named frame. */
+    public static void pose(String name, double xIn, double yIn, double headingRad, int tagsInView, String frame) {
         if (off()) return;
         try {
+            ownFrame(name, frame);
             Topic t = fieldTopic(name, Topic.DOUBLE_ARR, "pose");
             double[] v = tagsInView < 0 ? new double[]{xIn, yIn, headingRad}
                     : new double[]{xIn, yIn, headingRad, tagsInView};
@@ -629,8 +743,18 @@ public final class Kinetic {
 
     /** Path on the field: topic "Field/&lt;name&gt;" = [x0, y0, x1, y1, ...] (inches). */
     public static void path(String name, double[] xyIn) {
+        path(name, xyIn, null);
+    }
+
+    /**
+     * Path in a named frame: like {@link #path(String, double[])}, sent with this topic's own {@code meta.frame}
+     * ("pedro" or "ftc"; null = follow {@link #setFieldFrame}), which wins over setFieldFrame. A later call without a
+     * frame follows setFieldFrame again.
+     */
+    public static void path(String name, double[] xyIn, String frame) {
         if (off()) return;
         try {
+            ownFrame(name, frame);
             Topic t = fieldTopic(name, Topic.DOUBLE_ARR, "path");
             store().setValue(t, xyIn == null ? new double[0] : xyIn.clone(), KineticCore.now());
         } catch (Throwable e) {
@@ -640,6 +764,11 @@ public final class Kinetic {
 
     /** Same as {@link #path(String, double[])} with a list of {x, y} points. */
     public static void pathPoints(String name, List<double[]> xyPoints) {
+        pathPoints(name, xyPoints, null);
+    }
+
+    /** Same as {@link #path(String, double[], String)} with a list of {x, y} points. */
+    public static void pathPoints(String name, List<double[]> xyPoints, String frame) {
         if (off()) return;
         try {
             int n = xyPoints == null ? 0 : xyPoints.size();
@@ -649,7 +778,7 @@ public final class Kinetic {
                 flat[2 * i] = p != null && p.length > 0 ? p[0] : 0;
                 flat[2 * i + 1] = p != null && p.length > 1 ? p[1] : 0;
             }
-            path(name, flat);
+            path(name, flat, frame);
         } catch (Throwable e) {
             failOnce("pathPoints", name, e);
         }
@@ -657,6 +786,16 @@ public final class Kinetic {
 
     /** Starts a field overlay drawing; call {@link FieldDraw#send()} to publish it as topic "Field/&lt;name&gt;". */
     public static FieldDraw field(String name) {
+        return field(name, null);
+    }
+
+    /**
+     * Starts a field overlay drawing whose points are in a named frame ("pedro" or "ftc"; null = follow
+     * {@link #setFieldFrame}): {@link FieldDraw#send()} publishes it with that {@code meta.frame}, which wins over
+     * setFieldFrame. Starting a drawing of the same name without a frame follows setFieldFrame again.
+     */
+    public static FieldDraw field(String name, String frame) {
+        ownFrame(name, frame);
         return new FieldDraw(name);
     }
 
@@ -664,7 +803,7 @@ public final class Kinetic {
         if (off()) return;
         try {
             Topic t = fieldTopic(name, Topic.JSON, "field");
-            store().setValue(t, new Json.Raw(json), KineticCore.now());
+            store().setValue(t, new Json.Raw(jsonWithOwnFrame(name, json)), KineticCore.now());
         } catch (Throwable e) {
             failOnce("field.send", name, e);
         }
@@ -675,6 +814,16 @@ public final class Kinetic {
      * "route"). Send it when the route changes, not every loop.
      */
     public static RoutePlan route(String name) {
+        return route(name, null);
+    }
+
+    /**
+     * Starts a planned route whose points are in a named frame ("pedro" or "ftc"; null = follow {@link #setFieldFrame}):
+     * {@link RoutePlan#send()} publishes it with that {@code meta.frame}, which wins over setFieldFrame. Starting a
+     * route of the same name without a frame follows setFieldFrame again.
+     */
+    public static RoutePlan route(String name, String frame) {
+        ownFrame(name, frame);
         return new RoutePlan(name);
     }
 
@@ -682,10 +831,56 @@ public final class Kinetic {
         if (off()) return;
         try {
             Topic t = fieldTopic(name, Topic.JSON, "route");
-            store().setValue(t, new Json.Raw(json), KineticCore.now());
+            store().setValue(t, new Json.Raw(jsonWithOwnFrame(name, json)), KineticCore.now());
         } catch (Throwable e) {
             failOnce("route.send", name, e);
         }
+    }
+
+    /**
+     * The overlay or route JSON with its top-level "frame" set to the topic's own frame (from {@link #field(String,
+     * String)} or {@link #route(String, String)}), because the app reads that frame before the topic's meta. Unchanged
+     * when the topic has no own frame or the JSON has no top-level "frame" that is null or a string.
+     */
+    static String jsonWithOwnFrame(String name, String json) {
+        String own = OWN_FRAMES.isEmpty() || json == null ? null : OWN_FRAMES.get("Field/" + name);
+        if (own == null) return json;
+        int depth = 0;
+        int n = json.length();
+        for (int i = 0; i < n; i++) {
+            char c = json.charAt(i);
+            if (c == '"') {
+                if (depth == 1 && json.startsWith("\"frame\":", i)) {
+                    int v = i + 8;
+                    int end = -1;
+                    if (json.startsWith("null", v)) {
+                        end = v + 4;
+                    } else if (v < n && json.charAt(v) == '"') {
+                        end = stringEnd(json, v);
+                    }
+                    if (end < 0) return json;
+                    return json.substring(0, v) + '"' + own + '"' + json.substring(end);
+                }
+                int e = stringEnd(json, i);
+                if (e < 0) return json;
+                i = e - 1;
+            } else if (c == '{' || c == '[') {
+                depth++;
+            } else if (c == '}' || c == ']') {
+                depth--;
+            }
+        }
+        return json;
+    }
+
+    /** The index just past the JSON string literal that starts at {@code start} (a quote), or -1 when it never ends. */
+    private static int stringEnd(String s, int start) {
+        for (int i = start + 1; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '\\') i++;
+            else if (c == '"') return i + 1;
+        }
+        return -1;
     }
 
     /**

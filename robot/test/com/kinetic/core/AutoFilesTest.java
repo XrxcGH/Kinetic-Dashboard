@@ -327,10 +327,21 @@ public class AutoFilesTest {
                     .DELETE().build(), HttpResponse.BodyHandlers.ofString());
             assertEquals(200, del.statusCode());
 
-            HttpResponse<String> pre = http.send(HttpRequest.newBuilder(URI.create(base + "/api/autos/file?path=" + rel))
-                    .method("OPTIONS", HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
-            assertEquals(204, pre.statusCode());
-            assertTrue(pre.headers().firstValue("Access-Control-Allow-Methods").orElse("").contains("PUT"));
+            // preflight: the app's origins may write and delete; any other origin (or none) may only read
+            String[] app = {"null", "file://", "http://localhost:5180", "http://127.0.0.1:5173", "http://localhost",
+                    "https://LOCALHOST:8443", "http://[::1]:5180"};
+            for (String origin : app) {
+                String m = preflight(http, base + "/api/autos/file?path=" + rel, origin);
+                assertTrue(origin + ": " + m, m.contains("PUT") && m.contains("DELETE") && m.contains("GET"));
+            }
+            String[] foreign = {null, "http://example.com", "http://192.168.43.1:8080", "http://localhost.evil.com",
+                    "http://evil.com:5180", "http://localhost:51a0", "http://127.0.0.1.nip.io", "chrome-extension://abc",
+                    ""};
+            for (String origin : foreign) {
+                String m = preflight(http, base + "/api/autos/file?path=" + rel, origin);
+                assertTrue(origin + ": " + m, m.contains("GET"));
+                assertFalse(origin + ": " + m, m.contains("PUT") || m.contains("DELETE") || m.contains("POST"));
+            }
 
             assertEquals(413, raw(port, "PUT /api/autos/file?path=paths/big.kpath HTTP/1.1\r\nHost: x\r\n"
                     + "Content-Type: application/json\r\nContent-Length: " + (AutoFiles.MAX_BYTES + 1) + "\r\n\r\n"));
@@ -341,6 +352,35 @@ public class AutoFilesTest {
         } finally {
             core.stop();
         }
+    }
+
+    /** Sends an OPTIONS request (with an Origin header unless null) and returns Access-Control-Allow-Methods. */
+    static String preflight(HttpClient http, String url, String origin) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url))
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                .header("Access-Control-Request-Method", "PUT");
+        if (origin != null && !origin.isEmpty()) b.header("Origin", origin);
+        HttpResponse<String> r = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(204, r.statusCode());
+        assertEquals("Origin", r.headers().firstValue("Vary").orElse(null));
+        return r.headers().firstValue("Access-Control-Allow-Methods").orElse("");
+    }
+
+    @Test
+    public void appOriginRule() {
+        assertTrue(HttpUtil.isAppOrigin("null"));
+        assertTrue(HttpUtil.isAppOrigin(" file:// "));
+        assertTrue(HttpUtil.isAppOrigin("http://localhost:5180"));
+        assertTrue(HttpUtil.isAppOrigin("http://127.0.0.1"));
+        assertTrue(HttpUtil.isAppOrigin("http://[::1]:65535"));
+        assertFalse(HttpUtil.isAppOrigin(null));
+        assertFalse(HttpUtil.isAppOrigin(""));
+        assertFalse(HttpUtil.isAppOrigin("http://localhost:"));
+        assertFalse(HttpUtil.isAppOrigin("http://localhost:1234567"));
+        assertFalse(HttpUtil.isAppOrigin("http://localhost/path"));
+        assertFalse(HttpUtil.isAppOrigin("http://[::1]evil.com"));
+        assertFalse(HttpUtil.isAppOrigin("ftp://localhost"));
+        assertFalse(HttpUtil.isAppOrigin("http://192.168.43.1:8080"));
     }
 
     /** Sends a raw request and returns the status code. */

@@ -1061,32 +1061,215 @@ public final class KineticAdapters {
 
     // ================================================================================================ VisionPortal AprilTags
 
-    /** One AprilTag detection class: SDK 12 keeps {@code id} on AprilTagSingleDetection, none on cluster detections. */
+    /**
+     * One AprilTag detection class. SDK 12 keeps {@code id}, {@code decisionMargin}, and {@code metadata}
+     * ({@code AprilTagMetadata}) on AprilTagSingleDetection, and {@code percentClusterFound} and {@code metadata}
+     * ({@code AprilTagClusterMetadata}) on AprilTagClusterDetection (verified with javap against 12.0.0). Older SDKs
+     * have no clusters and keep {@code id}, {@code decisionMargin}, and {@code metadata} on AprilTagDetection itself,
+     * where {@code getField} finds them too. A detection class with no {@code metadata} field is read as before.
+     */
     private static final class DetectionAccess {
-        final Field id, ftcPose, robotPose, stamp, distanceUnit;
+        final Field id, ftcPose, robotPose, stamp, distanceUnit, metadata, margin, percent;
+        /** A cluster detection (it has {@code percentClusterFound}). */
+        final boolean cluster;
         final String key;
 
         DetectionAccess(Class<?> c) {
             key = "Kinetic.aprilTags: " + c.getName();
             id = publicNumberField(c, new String[]{"id"});
-            Field f = null, rp = null, du = null;
-            try {
-                f = c.getField("ftcPose");
-            } catch (Throwable ignored) {
-            }
-            try {
-                rp = c.getField("robotPose");
-            } catch (Throwable ignored) {
-            }
-            try {
-                du = c.getField("distanceUnit");
-            } catch (Throwable ignored) {
-            }
-            ftcPose = f;
-            robotPose = rp;
-            distanceUnit = du;
+            ftcPose = publicField(c, "ftcPose");
+            robotPose = publicField(c, "robotPose");
+            distanceUnit = publicField(c, "distanceUnit");
+            metadata = publicField(c, "metadata");
             stamp = publicNumberField(c, new String[]{"frameAcquisitionNanoTime"});
+            margin = publicNumberField(c, new String[]{"decisionMargin"});
+            percent = publicNumberField(c, new String[]{"percentClusterFound"});
+            cluster = percent != null;
         }
+    }
+
+    /** {@code c.getField(name)} made accessible, or null. */
+    private static Field publicField(Class<?> c, String name) {
+        try {
+            Field f = c.getField(name);
+            try {
+                f.setAccessible(true);
+            } catch (Throwable ignored) {
+            }
+            return f;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * Tag or cluster metadata ({@code AprilTagMetadata}, {@code AprilTagClusterMetadata}): public {@code fieldPosition}
+     * ({@code VectorF}) and {@code fieldOrientation} ({@code Quaternion}); a cluster's members are the package-private
+     * {@code clusterMembers} list or the protected {@code getMemberIds()}, both read with setAccessible.
+     */
+    private static final class TagMetaAccess {
+        final Field position, orientation, members;
+        final Method memberIds;
+        final String key;
+        /** The "no readable member list" note was written (it is logged once per class). */
+        volatile boolean membersNoted;
+
+        TagMetaAccess(Class<?> c) {
+            key = "Kinetic.aprilTags: " + c.getName();
+            position = publicField(c, "fieldPosition");
+            orientation = publicField(c, "fieldOrientation");
+            members = Reflect.field(c, "clusterMembers");
+            memberIds = members != null ? null : declaredMethod(c, "getMemberIds");
+        }
+    }
+
+    /** {@code VectorF}: {@code getData()} returns its float components. */
+    private static final class VectorAccess {
+        final Method data;
+        final String key;
+
+        VectorAccess(Class<?> c) {
+            key = "Kinetic.aprilTags: " + c.getName();
+            data = Reflect.method(c, "getData", 0);
+        }
+    }
+
+    /** {@code Quaternion}: public float {@code w, x, y, z}. */
+    private static final class QuatAccess {
+        final Field w, x, y, z;
+        final String key;
+
+        QuatAccess(Class<?> c) {
+            key = "Kinetic.aprilTags: " + c.getName();
+            w = publicNumberField(c, new String[]{"w"});
+            x = publicNumberField(c, new String[]{"x"});
+            y = publicNumberField(c, new String[]{"y"});
+            z = publicNumberField(c, new String[]{"z"});
+        }
+    }
+
+    /** A no-argument method declared on {@code c} or a superclass, any access, made accessible; null when absent. */
+    private static Method declaredMethod(Class<?> c, String name) {
+        for (Class<?> k = c; k != null && k != Object.class; k = k.getSuperclass()) {
+            try {
+                Method m = k.getDeclaredMethod(name);
+                m.setAccessible(true);
+                return m;
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static final ConcurrentHashMap<Class<?>, TagMetaAccess> TAG_METAS = new ConcurrentHashMap<Class<?>, TagMetaAccess>();
+    private static final ConcurrentHashMap<Class<?>, VectorAccess> VECTORS = new ConcurrentHashMap<Class<?>, VectorAccess>();
+    private static final ConcurrentHashMap<Class<?>, QuatAccess> QUATS = new ConcurrentHashMap<Class<?>, QuatAccess>();
+    /** Below this, a field position component is zero and a quaternion component is 0 or 1. */
+    private static final double META_EPS = 1e-6;
+
+    private static TagMetaAccess tagMeta(Class<?> c) {
+        TagMetaAccess a = TAG_METAS.get(c);
+        if (a == null) {
+            a = new TagMetaAccess(c);
+            TAG_METAS.putIfAbsent(c, a);
+        }
+        return a;
+    }
+
+    /**
+     * A1: true when the tag or cluster metadata places it on the field. The SDK gives a tag that its library has no field
+     * position for a position of zero and an identity orientation (or null), which makes {@code robotPose} relative to
+     * the tag; such a detection is not used for the robot pose. Null metadata has no field pose. Metadata of an unknown
+     * shape (neither field present) counts as placed, so nothing is dropped that could not be checked.
+     */
+    static boolean hasFieldPose(Object meta) {
+        if (meta == null) return false;
+        TagMetaAccess ma = tagMeta(meta.getClass());
+        if (ma.position == null && ma.orientation == null) return true;
+        Object pos = Reflect.get(meta, ma.position, ma.key);
+        Object rot = Reflect.get(meta, ma.orientation, ma.key);
+        return !isZeroVector(pos) || !isIdentity(rot);
+    }
+
+    /** Null, or every component within {@link #META_EPS} of 0. An unreadable vector is not zero. */
+    private static boolean isZeroVector(Object v) {
+        if (v == null) return true;
+        Class<?> c = v.getClass();
+        VectorAccess va = VECTORS.get(c);
+        if (va == null) {
+            va = new VectorAccess(c);
+            VECTORS.putIfAbsent(c, va);
+        }
+        Object data = Reflect.invoke(v, va.data, NO_ARGS, va.key);
+        if (!(data instanceof float[])) return false;
+        for (float f : (float[]) data) if (!(Math.abs(f) <= META_EPS)) return false;
+        return true;
+    }
+
+    /** Null, the identity (w = ±1, x = y = z = 0), or all zero (unset). An unreadable quaternion is not identity. */
+    private static boolean isIdentity(Object q) {
+        if (q == null) return true;
+        Class<?> c = q.getClass();
+        QuatAccess qa = QUATS.get(c);
+        if (qa == null) {
+            qa = new QuatAccess(c);
+            QUATS.putIfAbsent(c, qa);
+        }
+        double w = Reflect.getDouble(q, qa.w, qa.key), x = Reflect.getDouble(q, qa.x, qa.key),
+                y = Reflect.getDouble(q, qa.y, qa.key), z = Reflect.getDouble(q, qa.z, qa.key);
+        if (!(Math.abs(x) <= META_EPS) || !(Math.abs(y) <= META_EPS) || !(Math.abs(z) <= META_EPS)) return false;
+        return Math.abs(Math.abs(w) - 1) <= META_EPS || Math.abs(w) <= META_EPS;
+    }
+
+    /**
+     * A3: the number of member tags of a cluster's metadata, or -1 when it cannot be read (no metadata, or the member
+     * list is not accessible: logged once per class).
+     */
+    static int clusterMembers(Object meta) {
+        if (meta == null) return -1;
+        TagMetaAccess ma = tagMeta(meta.getClass());
+        Object list = ma.members != null ? Reflect.get(meta, ma.members, ma.key)
+                : Reflect.invoke(meta, ma.memberIds, NO_ARGS, ma.key);
+        if (list instanceof java.util.Collection) return ((java.util.Collection<?>) list).size();
+        if (!ma.membersNoted) {
+            ma.membersNoted = true;
+            Reflect.note("aprilTags:members:" + meta.getClass().getName(), ma.key
+                    + " has no readable member list; each cluster counts as 1 tag");
+        }
+        return -1;
+    }
+
+    /**
+     * A3: the tags of a cluster detection seen in this frame: its member count times {@code percentClusterFound}
+     * percent, rounded, at least 1 and at most the member count; the member count when the percent is missing; 1 when
+     * the members cannot be read.
+     */
+    static int clusterTagsFound(int members, double percent) {
+        if (members <= 0) return 1;
+        if (Double.isNaN(percent)) return members;
+        long found = Math.round(members * percent / 100.0);
+        return (int) Math.max(1, Math.min(members, found));
+    }
+
+    /**
+     * A2: true when detection A should give the robot pose rather than detection B. The order is a constant: (1) a
+     * cluster before a single tag, and among clusters the one with more tags found; (2) the smaller
+     * {@code ftcPose.range} (a missing range is farthest); (3) among single tags, the larger decision margin (clusters
+     * have none). A full tie keeps B (the earlier detection).
+     */
+    static boolean betterPose(boolean aCluster, int aFound, double aRange, double aMargin, boolean bCluster, int bFound,
+            double bRange, double bMargin) {
+        if (aCluster != bCluster) return aCluster;
+        if (aCluster && aFound != bFound) return aFound > bFound;
+        double ar = Double.isNaN(aRange) ? Double.POSITIVE_INFINITY : aRange;
+        double br = Double.isNaN(bRange) ? Double.POSITIVE_INFINITY : bRange;
+        if (ar != br) return ar < br;
+        if (!aCluster) {
+            double am = Double.isNaN(aMargin) ? Double.NEGATIVE_INFINITY : aMargin;
+            double bm = Double.isNaN(bMargin) ? Double.NEGATIVE_INFINITY : bMargin;
+            if (am != bm) return am > bm;
+        }
+        return false;
     }
 
     /** AprilTagPoseFtc: public fields {@code x, y, z, yaw, pitch, roll, range, bearing, elevation}. */
@@ -1123,8 +1306,9 @@ public final class KineticAdapters {
     /**
      * Publishes VisionPortal AprilTag detections as camera {@code name} (null = "AprilTags"):
      * <ul>
-     *   <li>{@code valid} (any detection), {@code tags} (ids; cluster detections have none), {@code tagCount} (all
-     *   detections);</li>
+     *   <li>{@code valid} (any detection), {@code tags} (ids; cluster detections have none), {@code tagCount} (every
+     *   tag in view: a cluster counts the members found, its member count from the metadata times
+     *   {@code percentClusterFound}, or 1 when the metadata cannot be read);</li>
      *   <li>the nearest tag with an {@code ftcPose}: {@code tagId} (NaN for a cluster), {@code rangeIn},
      *   {@code bearingDeg} (+ = left, the SDK convention), {@code yawDeg}, {@code tx = -bearing} (+ = right, the
      *   Limelight convention), and {@code ty = elevation};</li>
@@ -1133,7 +1317,12 @@ public final class KineticAdapters {
      *   {@code getCameraState()} name); otherwise fps counted from distinct frame times while tags are in view, and
      *   status {@code OK} or {@code NO_TAGS};</li>
      *   <li>the robot pose when a detection has {@code robotPose} (SDK 10.1+ with a camera pose set) as
-     *   {@code Field/<name>} (inches, radians, frame {@code ftc}, role {@code visionPose}).</li>
+     *   {@code Field/<name>} (inches, radians, frame {@code ftc}, role {@code visionPose}), with the tags behind every
+     *   usable pose as the tag count. A detection whose metadata has no field pose (position zero and orientation
+     *   identity, or null, such as DECODE's obelisk tags) is never used for it, though its {@code ftcPose} leaves are
+     *   still published. Among the rest the pose comes from, in this fixed order: a cluster before a single tag (the
+     *   cluster with the most tags found first), then the smallest {@code ftcPose.range}, then (single tags) the larger
+     *   {@code decisionMargin}.</li>
      * </ul>
      * Reads {@code getDetections()} (never {@code getFreshDetections()}, which would take fresh frames away from the
      * team's code). Distances use the detection's {@code distanceUnit} (inches by default); angles are degrees unless
@@ -1180,8 +1369,13 @@ public final class KineticAdapters {
                     bestElev = Double.NaN, bestYaw = Double.NaN;
             long newest = 0;
             int k = 0;
+            int tagCount = 0;
+            // the robot pose: the best detection with a usable pose (A1, A2) and the tags behind every usable pose
             Object robotPose = null;
-            int robotPoses = 0;
+            int poseTags = 0;
+            boolean poseCluster = false;
+            int poseFound = 0;
+            double poseRange = Double.NaN, poseMargin = Double.NaN;
             for (int i = 0; i < n; i++) {
                 Object d = list.get(i);
                 if (d == null) continue;
@@ -1197,21 +1391,39 @@ public final class KineticAdapters {
                     long s = (long) Reflect.getDouble(d, da.stamp, da.key);
                     if (s > newest) newest = s;
                 }
-                Object rp = Reflect.get(d, da.robotPose, da.key);
-                if (rp != null) {
-                    robotPoses++;
-                    if (robotPose == null) robotPose = rp;
-                }
+                Object meta = da.metadata == null ? null : Reflect.get(d, da.metadata, da.key);
+                // A3: a cluster counts the tags of it found in this frame
+                int tags = da.cluster
+                        ? clusterTagsFound(clusterMembers(meta), Reflect.getDouble(d, da.percent, da.key)) : 1;
+                tagCount += tags;
                 Object fp = Reflect.get(d, da.ftcPose, da.key);
-                if (fp == null) continue;
-                FtcPoseAccess fa = FTC_POSES.get(fp.getClass());
-                if (fa == null) {
-                    fa = new FtcPoseAccess(fp.getClass());
-                    FTC_POSES.putIfAbsent(fp.getClass(), fa);
+                FtcPoseAccess fa = null;
+                double range = Double.NaN;
+                if (fp != null) {
+                    fa = FTC_POSES.get(fp.getClass());
+                    if (fa == null) {
+                        fa = new FtcPoseAccess(fp.getClass());
+                        FTC_POSES.putIfAbsent(fp.getClass(), fa);
+                    }
+                    double unit = Reflect.inchesPer(Reflect.enumName(Reflect.get(d, da.distanceUnit, da.key)));
+                    range = Reflect.getDouble(fp, fa.range, fa.key) * (Double.isNaN(unit) ? 1.0 : unit);
                 }
-                double unit = Reflect.inchesPer(Reflect.enumName(Reflect.get(d, da.distanceUnit, da.key)));
-                double range = Reflect.getDouble(fp, fa.range, fa.key) * (Double.isNaN(unit) ? 1.0 : unit);
-                if (range < best) {
+                // A1: a tag with no field pose (zero position, identity orientation) gives a tag-relative robotPose
+                Object rp = Reflect.get(d, da.robotPose, da.key);
+                if (rp != null && (da.metadata == null || hasFieldPose(meta))) {
+                    poseTags += tags;
+                    double margin = da.margin == null ? Double.NaN : Reflect.getDouble(d, da.margin, da.key);
+                    if (robotPose == null || betterPose(da.cluster, tags, range, margin, poseCluster, poseFound,
+                            poseRange, poseMargin)) {
+                        robotPose = rp;
+                        poseCluster = da.cluster;
+                        poseFound = tags;
+                        poseRange = range;
+                        poseMargin = margin;
+                    }
+                }
+                // the nearest detection's ftcPose leaves, with or without a field pose
+                if (fa != null && range < best) {
                     best = range;
                     bestId = id;
                     bestBearing = Reflect.getDouble(fp, fa.bearing, fa.key) * angScale;
@@ -1220,7 +1432,7 @@ public final class KineticAdapters {
                 }
             }
             v.valid.put(n > 0);
-            v.tags(k, n);
+            v.tags(k, tagCount);
             if (best < Double.POSITIVE_INFINITY) {
                 v.tagId.put(bestId);
                 v.rangeIn.put(best);
@@ -1252,7 +1464,7 @@ public final class KineticAdapters {
             if (robotPose != null) {
                 P3 p3 = P3S.get()[1];
                 if (readPose3d(robotPose, p3, 1.0) && !Double.isNaN(p3.yawRad)) {
-                    v.robotPose(p3.x, p3.y, p3.yawRad, robotPoses);
+                    v.robotPose(p3.x, p3.y, p3.yawRad, poseTags);
                 }
             }
         } catch (Throwable t) {
@@ -1518,5 +1730,6 @@ public final class KineticAdapters {
         Reflect.resetLogForTests();
         PACKET_STATES.clear();
         PACKET_STATES_BY_PREFIX.clear();
+        TAG_METAS.clear();
     }
 }

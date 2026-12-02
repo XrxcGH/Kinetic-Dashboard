@@ -1177,7 +1177,7 @@ public final class KineticCore {
 
     private void handleHttp(HttpUtil.Request req, OutputStream out) throws IOException {
         if ("OPTIONS".equals(req.method)) {
-            HttpUtil.sendPreflight(out);
+            HttpUtil.sendPreflight(out, req.header("origin"));
             return;
         }
         String p = req.path;
