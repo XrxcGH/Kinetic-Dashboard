@@ -18,6 +18,7 @@ npx vite --port 5180 --strictPort   # Vite dev server, http://localhost:5180 (le
 # start the simulator too (ws://localhost:5810/ws); without it every pass runs disconnected
 npm run audit:ui -- --quick         # about 2 minutes: 1366x768 only
 npm run audit:ui                    # full run, about 8 to 10 minutes
+npm run audit:ui -- --matrix        # the full run plus 150 % at every size and the accent sweep (release check)
 ```
 
 Options (after `--`):
@@ -34,6 +35,9 @@ Options (after `--`):
 | `--browser PATH` | Edge, then Chrome | Browser executable (or set `UI_AUDIT_BROWSER`) |
 | `--settle MS` | 450 quick / 600 full | Wait after each navigation before measuring |
 | `--headful` | off | Show the browser (for debugging the audit itself) |
+| `--matrix` | off | Full run only: adds every page at 1024x640, 1366x768, 1920x1080, and 2560x1440 at 150 % (and 2560x1440 at 125 %), both themes, and the accent sweep. The whole TITLEBAR-SPEC section 11 matrix; run it before a release |
+| `--sweep` | off | Adds only the accent sweep (also with `--quick`): the Dashboard at 1024x640 x 125 %, both themes, side panel open, once per team-color preset of `src/lib/accentPresets.ts` (Gold is one of them) |
+| `--app-settings JSON` | none | App settings seeded into every combo, on top of the standard ones, for example `'{"competitionMode":true}'` (or set `UI_AUDIT_APP_SETTINGS`). A key set to `null` is removed, so the app uses its default |
 
 ## What it visits
 
@@ -46,8 +50,21 @@ Options (after `--`):
 - **Toasts** are checked where they first appear (with `toast-covers` and the usual layout checks), then closed,
   and the page is checked again ("Toasts closed"). Toasts get no exemption: they are not treated as a floating
   layer, so text under one would also be `text-overlap`.
-- **Dashboard extras**: side panel closed, Add widget (the Widgets gallery), Topics, each menu of the menu bar,
-  Keyboard shortcuts, About, and the settings dialog of three widgets (a Field widget first when there is one).
+- **The title bar** is opened with `?titlebar=desktop` in every combo (the shipped app is installer-only, so the
+  desktop's 138 px caption-button reserve is always there), except the plain-browser run.
+- **Dashboard extras**: side panel closed, Add widget (the Widgets gallery), Topics, each menu of the title bar,
+  Keyboard shortcuts, About, and the settings dialog of three widgets (a Field widget first when there is one). Then
+  the **Edit menu** with the layout locked through "Lock layout" ("Menu: Edit (layout locked)": the item must show
+  the closed padlock and the ✓; the layout is unlocked again) and **Clear layout…** ("Dialog: Clear layout": the
+  confirmation is checked, then cancelled, and the layout must keep its widgets).
+- **Text input tab** (deep combos, last on the Dashboard): no default tab has a Text input, so the audit adds a
+  "Text input" tab to the saved layout (through `prelude.js` on a reload) with Text inputs at the default size,
+  compact (under 176 px wide, Send becomes ↵), and wide, bound to the simulator's `Auto/Route`. The dark combos seed
+  `textInputSendButton: false`: Send must be hidden until something is typed, so the tab is checked again while
+  typing in two of them ("…: typing", then Escape cancels; nothing is sent). The light combos keep the default (Send
+  always shown on every input).
+- **Settings > Appearance > Window** (deep combos): in the browser build every control of the Window card must be
+  disabled ("Needs the Kinetic desktop app"); "Appearance: Window card (browser)".
 - **Auto Builder**, in every combination, before its tabs and view switches (so they see the editor, not the
   first-run card): clicks **Start with example autos** on the first-run card and checks the editor with the
   examples open ("Example autos"). In the deep combinations it then opens the first example path ("Example path"),
@@ -73,18 +90,29 @@ Options (after `--`):
   exists in `src/`.
 - **The whole page**: when the page area scrolls, the audit scrolls it a screen at a time and checks each screen.
 
-| Combination | Quick | Full |
-|---|---|---|
-| Window sizes | 1366x768 | 1024x640, 1366x768, 1600x900, 1920x1080, 2560x1440 (deep); 1024, 1366, 1920 for the other passes |
-| Themes | dark, light | dark, light |
-| UI scale | 100 %, 125 % | 100 %, 125 % |
-| Team color | default, Gold `#c58a0a` | default, Gold |
-| Robot | connected to the simulator, disconnected | the same |
-| OpMode running | "Manual TeleOp", then the first autonomous | the same, at two sizes |
+| Combination | Quick | Full | `--matrix` adds |
+|---|---|---|---|
+| Window sizes | 1366x768 | 1024x640, 1366x768, 1600x900, 1920x1080, 2560x1440 (deep); 1024, 1366, 1920 for the other passes; `min` 1000x640 (Kinetic's smallest window, DEFAULT-TABS-SPEC 9), deep, Dashboard only | |
+| Themes | dark, light | dark, light | |
+| UI scale | 100 %, 125 % | 100 %, 125 % (1024, 1366, 1920) | 125 % at 2560x1440; 150 % at 1024, 1366, 1920, and 2560 |
+| Team color | default, Gold `#c58a0a` | default, Gold | the accent sweep: every preset at 1024x640 x 125 % (`--sweep` alone adds just this) |
+| Robot | connected to the simulator, disconnected | the same | |
+| OpMode running | "Manual TeleOp", then the first autonomous | the same, at two sizes | |
+| Title bar | `?titlebar=desktop` | the same, plus one plain-browser run (1024x640 x 100 % x dark, Dashboard with the side panel open, no reserve and no team number) and one forced `?titlebarLevel=4` run (1024x640 x 125 %, both themes, Dashboard and Settings, every menu opened: the single Menu button) | |
+| Text inputs | dark: `textInputSendButton: false`; light: the default | the same, in every deep combo | |
 
 Settings are set the way the app stores them in a browser: `kinetic.theme`, `kinetic.uiScale` (CSS zoom),
 `kinetic.appSettings.accentColor`, `kinetic.connection` (host and port of `--sim`); "disconnected" presses
-Disconnect in the connection bar. The OpMode passes start the OpMode through the simulator's WebSocket and stop it
+Disconnect in the connection bar.
+
+**App settings seed** (`cfg.appSettings`): `prelude.js` merges an object of app settings into `kinetic.appSettings`
+the same way as the team color, on every load (a key set to `null` is removed, so the app uses its default). Every
+combo gets `APP_SETTINGS` from `audit.mjs`, then its own keys, then `--app-settings`. Today that is a 6-digit team
+number, `teamIdentity: { number: "888888" }` (the longest the app takes), so the status bar's "Team 888888" label is
+checked at every size; the plain-browser run sets `teamIdentity: null` (no team, the app's default), and the deep
+dark combos add `textInputSendButton: false`. A later run seeds another setting by adding it to a combo's
+`appSettings` in `combos()` (for example `competitionMode: true`), or to every combo with `--app-settings`. The
+report's notes list the seed. The OpMode passes start the OpMode through the simulator's WebSocket and stop it
 afterwards (an OpMode that was already running is left alone).
 
 ## What it checks
@@ -117,6 +145,13 @@ afterwards (an OpMode that was already running is left alone).
 | `canvas-label-hidden` | medium | A canvas label is drawn under an opaque box (an info box, a legend) |
 | `canvas-label-small` | low | A canvas label under 10 px on screen. Not for the PNG export dialog's preview (`canvas[data-export-preview]`): it is drawn at 0.5x on purpose, so its text is the PNG's size, not the screen's. Every other canvas label check runs on it |
 | `focus-ring` | high | Controllers page: the drawn focus ring (`.ctl-focus`) of a callout focused with Tab is not visible, or its stroke is under 3:1 against the card (WCAG 2.4.11 / 1.4.11) |
+| `titlebar-drag` | high | A control inside `.titlebar` (`button`, `input`, `[role=menuitem]`, `[tabindex]`, …) does not compute `-webkit-app-region: no-drag`: in the desktop app a click on it would drag the window. Chromium computes `app-region` in a plain browser too, so the audit sees the desktop app's drag regions (the check is skipped in a browser that does not compute it) |
+| `titlebar-drag-outside` | high | A visible interactive element that is not inside `.titlebar` but covers part of it (a popover clamped to the top of the window) is not `no-drag`, itself or through the nearest box around it that sets a region (`app-region` is not inherited, but a `no-drag` `.menu` or dialog covers its items): the bar's drag region would take its clicks |
+| `titlebar-clip` | high | The title bar's content is wider than the bar (`scrollWidth > clientWidth`), or an element of the bar runs outside it (open menus, the off-screen measuring copy `.tb-measure`, and tooltips are left out) |
+| `titlebar-overlap` | high | The centered title (`.tb-center`) runs into the menus (`.tb-left`), the quick actions (`.tb-actions`), or the caption-button reserve (the bar's right padding, `--titlebar-reserve-right`); or the quick actions run into the reserve |
+| `titlebar-height` | medium | `.titlebar` is not `--titlebar-h` tall (within 0.5 CSS px), `--titlebar-h` is not a px length, or it is under 40 px |
+| `tabstrip-tool-clip` | high | The Dashboard tab-strip tools (`.dash-strip-tools`: Auto tabs, Lock, Saved, the side-panel toggle) are wider than their group, or a tool is cut by the group or the strip, at any fit level |
+| `tabstrip-tool-contrast` | medium | On `--tabstrip-bg` (team-derived): tool text under 4.5:1, or under 3:1 for icons, a visible button border, a pressed fill, the Auto tabs switch track (its border when off, its fill when on or paused) and its thumb against the track, or the focus ring color (`--card-head-text`, drawn after a 2 px gap of the strip). Disabled controls are exempt. TITLEBAR-SPEC 4.3; the accent sweep runs it for every preset |
 | `hscroll` | low | A small box scrolls sideways, or a canvas of placed items does (a box whose overflowing content has only absolutely positioned children, like the dashboard grid, where widgets keep their x / y and narrow windows scroll instead) |
 
 The padding, gap, and alignment checks look at cards: boxes with a background or border and rounded corners, at

@@ -18,6 +18,13 @@
 //   font-small, target-small, contrast
 //   canvas-label-overlap, canvas-label-crowded, canvas-label-hidden, canvas-label-on-mark, canvas-label-on-line,
 //   canvas-label-outside, canvas-label-small
+//   titlebar-drag                  a control in .titlebar that does not compute -webkit-app-region: no-drag
+//   titlebar-drag-outside          an interactive element over .titlebar (not in it) not no-drag, itself or by a box around it
+//   titlebar-clip, titlebar-overlap  .titlebar content cut or running out of the bar; the center over a cluster or
+//                                  the caption-button reserve (the quick actions over the reserve too)
+//   titlebar-height                .titlebar height is not --titlebar-h (within 0.5 px), or --titlebar-h is under 40
+//   tabstrip-tool-clip, tabstrip-tool-contrast  the Dashboard tab-strip tools: cut, or text under 4.5:1 and icons,
+//                                  borders, switch tracks and thumbs, pressed fills, and the focus ring under 3:1
 (() => {
   const SEV = {
     'clip-text': 3,
@@ -47,6 +54,13 @@
     'canvas-label-small': 1,
     hscroll: 1,
     'clip-text-allowed': 1,
+    'titlebar-drag': 3,
+    'titlebar-drag-outside': 3,
+    'titlebar-clip': 3,
+    'titlebar-overlap': 3,
+    'titlebar-height': 2,
+    'tabstrip-tool-clip': 3,
+    'tabstrip-tool-contrast': 2,
   };
 
   const OVERLAY_ID = '__kinetic_audit_overlay';
@@ -1176,6 +1190,196 @@
           }
         }
       }
+    }
+
+    // ------------------------------------------------------------------------------------------ title bar
+    // TITLEBAR-SPEC section 11.  Chromium computes -webkit-app-region (drag / no-drag / none) outside Electron too, so
+    // the browser audit sees the drag regions the desktop app will have.  Each check is its own function.
+    const appRegion = (el) => {
+      const s = cs(el);
+      return s.webkitAppRegion || s.appRegion || s.getPropertyValue('-webkit-app-region') || s.getPropertyValue('app-region') || '';
+    };
+    const sidesOver = (r, box) =>
+      Object.entries({ left: box.left - r.left, right: r.right - box.right, top: box.top - r.top, bottom: r.bottom - box.bottom })
+        .filter(([, v]) => v > 0.5)
+        .map(([k, v]) => `${k} ${Math.round(v / Z)} px`);
+    const overlapPx = (a, b) => {
+      const x = inter(a, b);
+      return x.right - x.left > 0.5 && x.bottom - x.top > 0.5 ? x : null;
+    };
+
+    /** Every control inside the bar must compute no-drag, or a click on it drags the window. */
+    function checkTitlebarNoDrag(bar) {
+      const CTRL = 'button, input, select, textarea, a[href], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [tabindex]';
+      for (const el of bar.querySelectorAll(CTRL)) {
+        if (!allSet.has(el) || ignored(el) || el.closest('.tb-measure')) continue;
+        const v = appRegion(el);
+        if (v === 'no-drag') continue;
+        add('titlebar-drag', el, R(el), labelOf(el), `A title bar control computes -webkit-app-region: ${v || 'none'}, not no-drag: in the desktop app a click on it would drag the window (titlebar.css).`, { region: v });
+      }
+    }
+
+    /**
+     * The region that takes an element's clicks in Electron: its own app-region, or else that of its nearest ancestor
+     * that sets one.  app-region is not inherited, but a no-drag box covers its children, so an item of a `.menu`
+     * popover computes none and is still clickable.
+     */
+    const effectiveRegion = (el) => {
+      for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+        const v = appRegion(n);
+        if (v && v !== 'none') return v;
+      }
+      return appRegion(el);
+    };
+
+    /** Anything interactive drawn over the bar from outside it (a popover clamped to the top) must be no-drag too. */
+    function checkTitlebarOutsideNoDrag(bar) {
+      const br = R(bar);
+      const INTERACTIVE =
+        'button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=checkbox], [role=switch], [role=radio], [role=slider], [tabindex]:not([tabindex="-1"])';
+      for (const el of all) {
+        if (bar.contains(el) || ignored(el) || srOnly(el) || !el.matches(INTERACTIVE)) continue;
+        const x = overlapPx(inter(R(el), clipFor(el)), br);
+        if (!x) continue;
+        const v = effectiveRegion(el);
+        if (v === 'no-drag') continue;
+        add('titlebar-drag-outside', el, x, labelOf(el), `An interactive element outside the title bar covers it by ${Math.round((x.right - x.left) / Z)}x${Math.round((x.bottom - x.top) / Z)} px, and neither it nor a box around it computes -webkit-app-region: no-drag (${v || 'none'}): in the desktop app the bar's drag region would take its clicks. Give it no-drag, or keep it below the bar (--titlebar-offset).`, { region: v });
+      }
+    }
+
+    /** Nothing in the bar is cut or runs out of it; the center keeps clear of both clusters and the reserve. */
+    function checkTitlebarFit(bar) {
+      const br = R(bar);
+      if (bar.scrollWidth > bar.clientWidth + 1)
+        add('titlebar-clip', bar, br, 'Title bar', `The title bar's content is wider than the bar: ${bar.scrollWidth} px in ${bar.clientWidth} px (CSS px).`, { scrollWidth: bar.scrollWidth, clientWidth: bar.clientWidth });
+      const flagged = new Set();
+      for (const el of bar.querySelectorAll('*')) {
+        if (!allSet.has(el) || ignored(el) || el.ownerSVGElement || el.closest('.tb-measure, [role=menu], .menu, [role=tooltip], [aria-modal="true"]')) continue;
+        if (flagged.has(el.parentElement)) {
+          flagged.add(el);
+          continue;
+        }
+        const sides = sidesOver(R(el), br);
+        if (!sides.length) continue;
+        flagged.add(el);
+        add('titlebar-clip', el, inter(R(el), VIEW), labelOf(el), `Runs outside the title bar (${sides.join(', ')}).`);
+      }
+      const center = bar.querySelector(':scope > .tb-center');
+      const reserveW = px(cs(bar).paddingRight) * Z;
+      const reserve = reserveW > 0.5 ? { left: br.right - reserveW, right: br.right, top: br.top, bottom: br.bottom } : null;
+      const parts = [
+        ['the menus', bar.querySelector(':scope > .tb-left')],
+        ['the quick actions', bar.querySelector(':scope > .tb-actions')],
+      ].filter(([, el]) => el && allSet.has(el));
+      if (center && allSet.has(center)) {
+        const cr = R(center);
+        for (const [name, el] of parts) {
+          const x = overlapPx(cr, R(el));
+          if (x) add('titlebar-overlap', center, x, labelOf(center), `The centered title runs into ${name} by ${Math.round((x.right - x.left) / Z)} px (CSS px).`, { other: sel(el) });
+        }
+        const x = reserve && overlapPx(cr, reserve);
+        if (x) add('titlebar-overlap', center, x, labelOf(center), `The centered title runs into the caption-button reserve by ${Math.round((x.right - x.left) / Z)} px (CSS px).`);
+      }
+      const actions = parts.find(([name]) => name === 'the quick actions')?.[1];
+      const ax = actions && reserve && overlapPx(R(actions), reserve);
+      if (ax) add('titlebar-overlap', actions, ax, labelOf(actions), `The quick actions run into the caption-button reserve by ${Math.round((ax.right - ax.left) / Z)} px (CSS px).`);
+    }
+
+    /** The bar is exactly --titlebar-h tall (within 0.5 px), and --titlebar-h is never under 40. */
+    function checkTitlebarHeight(bar) {
+      const raw = (cs(bar).getPropertyValue('--titlebar-h') || getComputedStyle(document.documentElement).getPropertyValue('--titlebar-h')).trim();
+      const want = /^-?[\d.]+px$/.test(raw) ? parseFloat(raw) : NaN;
+      const have = R(bar).height / Z;
+      if (!Number.isFinite(want)) {
+        add('titlebar-height', bar, R(bar), 'Title bar', `--titlebar-h is not a px length ("${raw || 'unset'}"); the bar is ${Math.round(have * 10) / 10} px tall.`, { raw });
+        return;
+      }
+      if (Math.abs(have - want) > 0.5)
+        add('titlebar-height', bar, R(bar), 'Title bar', `The title bar is ${Math.round(have * 10) / 10} px tall, but --titlebar-h is ${want} px (CSS px; within 0.5 px expected).`, { have, want });
+      if (want < 40 - 1e-6) add('titlebar-height', bar, R(bar), 'Title bar', `--titlebar-h is ${want} px, under the 40 px minimum.`, { want });
+    }
+
+    /**
+     * The Dashboard tab-strip tools (TITLEBAR-SPEC 4.3) sit on --tabstrip-bg, which follows the team color: nothing is
+     * cut, text is 4.5:1, and icons, borders, the switch track and thumb (on, off, and paused), the pressed fill, and the
+     * focus ring color are 3:1.  Disabled controls are exempt (WCAG).
+     */
+    function checkTabstripTools() {
+      for (const group of document.querySelectorAll('.dash-strip-tools')) {
+        if (!allSet.has(group) || ignored(group) || covered(group)) continue;
+        const strip = group.closest('.dash-strip') || group.parentElement;
+        const stripBg = bgOf(strip);
+        const level = group.getAttribute('data-level') ?? '?';
+        // cut: the group's content wider than the group, or a tool outside what the group and the strip show
+        if (group.scrollWidth > group.clientWidth + 1)
+          add('tabstrip-tool-clip', group, R(group), labelOf(group), `The tab-strip tools need ${group.scrollWidth} px in ${group.clientWidth} px at level ${level} (CSS px).`, { level });
+        const shown = inter(textClip(group), paddingBox(strip));
+        for (const tool of group.querySelectorAll(':scope > *, :scope > * > *')) {
+          if (!allSet.has(tool) || ignored(tool) || srOnly(tool)) continue;
+          const sides = sidesOver(R(tool), shown);
+          if (sides.length) add('tabstrip-tool-clip', tool, inter(R(tool), VIEW), labelOf(tool), `A tab-strip tool is cut at level ${level} (${sides.join(', ')}).`, { level });
+        }
+        const low = (el, rect, what, fg, bg, need, extra = {}) => {
+          if (!fg || !bg || fg[3] < 0.05) return;
+          const f = over(fg, bg);
+          const r = ratio(f, bg);
+          if (r + 0.005 < need)
+            add('tabstrip-tool-contrast', el, rect, labelOf(el) || what, `${what} ${hex(f)} on ${hex(bg)} is ${r.toFixed(2)}:1 (needs ${need}:1) at level ${level}.`, { ratio: Math.round(r * 100) / 100, what, ...extra });
+        };
+        const off = (el) => !!el.closest(':disabled, [aria-disabled="true"], .disabled');
+        // text
+        for (const t of texts) {
+          if (!group.contains(t.el) || srOnly(t.el) || inkless(t.el) || off(t.el)) continue;
+          low(t.el, t.box, `Text "${t.text.slice(0, 30)}"`, rgba(cs(t.el).color), bgOf(t.el), 4.5);
+        }
+        // icons: the stroke (or fill) of the first drawn shape
+        for (const svg of group.querySelectorAll('svg')) {
+          if (!allSet.has(svg) || off(svg)) continue;
+          const shape = svg.querySelector('path, circle, rect, line, polyline, polygon, ellipse') || svg;
+          const ss = getComputedStyle(shape);
+          const paint = ss.stroke && ss.stroke !== 'none' ? ss.stroke : ss.fill && ss.fill !== 'none' ? ss.fill : ss.color;
+          low(svg, R(svg), 'Icon', rgba(paint), bgOf(svg.parentElement), 3);
+        }
+        // buttons: a visible border, and the pressed fill
+        for (const b of group.querySelectorAll('button, [role=button]')) {
+          if (!allSet.has(b) || off(b)) continue;
+          const s = cs(b);
+          const behind = bgOf(b.parentElement);
+          const border = rgba(s.borderTopColor);
+          const fill = rgba(s.backgroundColor);
+          if (px(s.borderTopWidth) > 0 && border[3] > 0.05 && !(fill[3] > 0.95 && hex(border) === hex(fill))) low(b, R(b), 'Button border', border, behind, 3);
+          if (b.getAttribute('aria-pressed') === 'true' && fill[3] > 0.05) low(b, R(b), 'Pressed fill', fill, behind, 3);
+        }
+        // switches: the track (its border when off, its fill when on or paused) and the thumb on the track
+        for (const track of group.querySelectorAll('.switch-track')) {
+          if (!allSet.has(track) || off(track)) continue;
+          const s = cs(track);
+          const behind = bgOf(track.parentElement);
+          const fill = rgba(s.backgroundColor);
+          const on = fill[3] > 0.05;
+          if (on) low(track, R(track), 'Switch track', fill, behind, 3);
+          else if (px(s.borderTopWidth) > 0) low(track, R(track), 'Switch track border', rgba(s.borderTopColor), behind, 3);
+          const thumb = getComputedStyle(track, '::after');
+          if (thumb.content !== 'none' && behind) low(track, R(track), `Switch thumb (${on ? 'on' : 'off'})`, rgba(thumb.backgroundColor), on ? over(fill, behind) : behind, 3);
+        }
+        // the focus ring: a gap of the strip, then --card-head-text (dashboard.css .dash-stool:focus-visible)
+        const ring = cs(group).getPropertyValue('--card-head-text').trim();
+        if (ring && stripBg) low(group, R(group), 'Focus ring (--card-head-text)', rgba(ring), stripBg, 3);
+      }
+    }
+
+    {
+      const bar = document.querySelector('.titlebar');
+      if (bar && allSet.has(bar) && !ignored(bar)) {
+        // only when the browser computes app-region at all (body is 'none' then)
+        if (appRegion(document.body)) {
+          checkTitlebarNoDrag(bar);
+          checkTitlebarOutsideNoDrag(bar);
+        }
+        checkTitlebarFit(bar);
+        checkTitlebarHeight(bar);
+      }
+      checkTabstripTools();
     }
 
     stats.ms = Math.round(performance.now() - t0);

@@ -104,3 +104,44 @@ test('fitBesideDsBounds sanitizes its own side and size', () => {
   assert.equal(fitBesideDsBounds(FHD, 'right', NaN).reserve, 480, 'a bad size is the default');
   assert.equal(fitBesideDsBounds(FHD, 'right', 50).reserve, 200, 'the minimum space');
 });
+
+test('every work area, side, and size: the window stays in the work area and keeps its minimum, or fills it when too small', () => {
+  const works = [
+    { x: 0, y: 0, width: 1920, height: 1040 },
+    { x: 0, y: 0, width: 1366, height: 728 },
+    { x: 0, y: 0, width: 1280, height: 680 },
+    { x: 48, y: 0, width: 1872, height: 1080 },
+    { x: 0, y: 40, width: 2560, height: 1400 },
+    { x: -2560, y: -200, width: 2560, height: 1440 },
+    { x: 0, y: 0, width: 900, height: 600 },
+  ];
+  for (const work of works) {
+    for (const side of ['right', 'left', 'bottom']) {
+      for (const size of [0, 199, 200, 260, 480, 1200, 5000, NaN]) {
+        const r = fitBesideDsBounds(work, side, size);
+        const b = r.bounds;
+        const at = `${JSON.stringify(work)} ${side} ${size}`;
+        assert.ok(b.x >= work.x && b.y >= work.y && b.x + b.width <= work.x + work.width && b.y + b.height <= work.y + work.height, `inside the work area: ${at}`);
+        if (r.tooSmall) {
+          assert.deepEqual(b, work, `fills the work area: ${at}`);
+          assert.equal(r.reserve, 0);
+          continue;
+        }
+        // it shrinks along the chosen side only, and never under Kinetic's minimum there
+        if (side === 'bottom') {
+          assert.ok(b.height >= WINDOW_MIN.height, `keeps its minimum height: ${at}`);
+          assert.equal(b.width, work.width, at);
+        } else {
+          assert.ok(b.width >= WINDOW_MIN.width, `keeps its minimum width: ${at}`);
+          assert.equal(b.height, work.height, at);
+        }
+        assert.ok(r.reserve >= DS_SIZE_MIN && r.reserve <= DS_SIZE_MAX, `reserve in range: ${at}`);
+        // the space left is exactly the reserve, on the chosen side
+        if (side === 'right') assert.equal(work.x + work.width - (b.x + b.width), r.reserve, at);
+        if (side === 'left') assert.equal(b.x - work.x, r.reserve, at);
+        if (side === 'bottom') assert.equal(work.y + work.height - (b.y + b.height), r.reserve, at);
+        assert.equal(r.clamped, r.reserve < sanitizeDsFit({ side, size }).size, `clamped: ${at}`);
+      }
+    }
+  }
+});

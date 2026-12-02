@@ -297,3 +297,67 @@ test('altTracker: no arm with Ctrl, Shift, Meta, composition, a held button, or 
   assert.equal(run([{ type: 'pointerdown', buttons: 1 }, { type: 'pointerup', buttons: 0 }, down('Alt'), up('Alt')]).toggles, 1);
   assert.equal(run([{ type: 'pointerdown', buttons: 1 }, { type: 'blur' }, down('Alt'), up('Alt')]).toggles, 1, 'blur clears a held button');
 });
+
+// ------------------------------------------------------------------------------------------------ color copies (W5)
+
+/** `--name: value;` declarations of the first `selector { … }` block (comments stripped). */
+function declarations(css, selectorRe) {
+  const m = selectorRe.exec(css);
+  assert.ok(m, `block ${selectorRe}`);
+  const start = css.indexOf('{', m.index) + 1;
+  const end = css.indexOf('}', start);
+  const out = {};
+  for (const d of css.slice(start, end).matchAll(/([\w-]+)\s*:\s*([^;]+);/g)) out[d[1]] = d[2].trim();
+  return out;
+}
+
+test('color copies: every --titlebar-* color in brand.css and the index.html pre-paint strip equal TITLEBAR_COLORS', () => {
+  const brand = readFileSync(new URL('../src/styles/brand.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const blocks = { dark: declarations(brand, /:root,\s*:root\[data-theme='dark'\]\s*\{/), light: declarations(brand, /:root\[data-theme='light'\]\s*\{/) };
+  // token -> TITLEBAR_COLORS key; the divider (decorative, --border-strong) and the mark (titlebarAccent) are derived
+  const COPY = { '--titlebar-bg': 'bg', '--titlebar-text': 'text', '--titlebar-muted': 'muted', '--titlebar-text-dim': 'dim', '--titlebar-hover': 'hover' };
+  const DERIVED = new Set(['--titlebar-divider', '--titlebar-mark']);
+  for (const th of THEMES) {
+    const tokens = Object.entries(blocks[th]).filter(([k, v]) => k.startsWith('--titlebar-') && /^#[0-9a-f]{3,8}$/i.test(v));
+    assert.ok(tokens.length >= Object.keys(COPY).length, `${th}: --titlebar-* colors found`);
+    for (const [k, v] of tokens) {
+      if (DERIVED.has(k)) continue;
+      assert.ok(k in COPY, `${th}: ${k} is a title bar color with no copy in TITLEBAR_COLORS (shared/titlebar.ts)`);
+      assert.equal(v.toLowerCase(), TITLEBAR_COLORS[th][COPY[k]], `${th} ${k}`);
+    }
+    for (const k of Object.keys(COPY)) assert.ok(k in blocks[th], `${th}: brand.css declares ${k}`);
+    assert.equal(blocks[th]['--titlebar-mark'].toLowerCase(), titlebarAccent(ACCENT_PRESETS[0].hex, th), `${th} --titlebar-mark is titlebarAccent(Iris)`);
+  }
+  // index.html: the strip painted before the app loads, one per theme, is exactly the bar color
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const style = (/<style>([\s\S]*?)<\/style>/.exec(html) ?? [])[1] ?? '';
+  const pre = { dark: declarations(style, /(^|\n)\s*html\s*\{/), light: declarations(style, /html\[data-theme='light'\]\s*\{/) };
+  for (const th of THEMES) {
+    const colors = [...(pre[th]['background-image'] ?? '').matchAll(/#[0-9a-f]{3,8}/gi)].map((m) => m[0].toLowerCase());
+    assert.ok(colors.length >= 1, `${th}: index.html pre-paint has a --titlebar-bg strip`);
+    for (const c of colors) assert.equal(c, TITLEBAR_COLORS[th].bg, `${th}: index.html pre-paint strip`);
+  }
+});
+
+// ------------------------------------------------------------------------------------------------ pure imports
+
+test('the title bar helpers stay pure: no appearance.ts, uiScale.ts, ipc.ts, React, Electron, or @shared imports', () => {
+  const seen = new Set();
+  const walk = (url) => {
+    if (seen.has(url.href)) return;
+    seen.add(url.href);
+    const src = readFileSync(url, 'utf8');
+    for (const m of src.matchAll(/^\s*(?:import|export)\s+(type\s+)?[^'";]*?from\s+['"]([^'"]+)['"]/gm)) {
+      const [, typeOnly, spec] = m;
+      if (spec.startsWith('node:')) continue;
+      assert.ok(spec.startsWith('.'), `${url.pathname}: imports ${spec} (only relative, .ts-suffixed imports run under node)`);
+      assert.doesNotMatch(spec, /(^|\/)(appearance|uiScale|ipc)(\.ts)?$/, `${url.pathname}: imports ${spec}`);
+      if (!typeOnly) {
+        assert.match(spec, /\.ts$/, `${url.pathname}: ${spec} needs its .ts suffix`);
+        walk(new URL(spec, url));
+      }
+    }
+  };
+  for (const f of ['../shared/titlebar.ts', '../shared/colorMath.ts', '../shared/altKey.ts', '../src/lib/accentPresets.ts']) walk(new URL(f, import.meta.url));
+  assert.ok(seen.size >= 4);
+});

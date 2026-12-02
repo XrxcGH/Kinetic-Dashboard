@@ -1,6 +1,7 @@
 // Injected into every page the UI audit opens, before the app's own scripts (page.evaluateOnNewDocument).
 // It is a plain function source: audit.mjs calls it with the combo's settings as its single argument.
-//   1. Seeds localStorage with the combo (theme, UI scale, team color, robot address, optional pages shown).
+//   1. Seeds localStorage with the combo (theme, UI scale, team color, robot address, optional pages shown, and any
+//      app settings in cfg.appSettings, such as the team number or textInputSendButton).
 //   2. Turns on the canvas registry (globalThis.__kineticAudit) and records EVERY canvas label, small filled mark
 //      (dots, badges, arrowheads), and stroked line into globalThis.__kineticCanvasText, the same registry the app's
 //      own semantic hooks (src/lib/canvasAudit.ts) write to.  So canvases the app does not hook are audited too.
@@ -25,7 +26,29 @@ function __kineticAuditPrelude(cfg) {
     ls.setItem('kinetic.uiScale', String(cfg.scale));
     ls.setItem('kinetic.connection', JSON.stringify({ host: cfg.host, port: cfg.port }));
     merge('kinetic.appSettings', { accentColor: cfg.accent || null });
+    // Any other app settings (the browser build keeps them in kinetic.appSettings; lib/appSettings.ts reads it at
+    // start-up), merged the same way: a key set to null is removed, so the app uses its default.  Seeded on every
+    // load, so a reload keeps the combo's settings.
+    if (cfg.appSettings && typeof cfg.appSettings === 'object' && !Array.isArray(cfg.appSettings)) merge('kinetic.appSettings', cfg.appSettings);
     if (cfg.showPages && cfg.showPages.length) merge('kinetic.pageVisibility', Object.fromEntries(cfg.showPages.map((id) => [id, 'show'])));
+    // A Dashboard tab the audit asked for before a reload (audit.mjs visitTextInput): added to the saved layout here,
+    // before the app reads it, so a layout save on unload cannot undo it.
+    try {
+      const ss = window.sessionStorage;
+      const addTab = ss.getItem('kinetic.__auditAddTab');
+      if (addTab) {
+        ss.removeItem('kinetic.__auditAddTab');
+        const tab = JSON.parse(addTab);
+        const key = `kinetic.layout.${ls.getItem('kinetic.layoutName') || 'default'}`;
+        const layout = JSON.parse(ls.getItem(key) || 'null');
+        if (tab && tab.id && layout && Array.isArray(layout.tabs)) {
+          layout.tabs = layout.tabs.filter((t) => t && t.id !== tab.id).concat(tab);
+          ls.setItem(key, JSON.stringify(layout));
+        }
+      }
+    } catch {
+      /* a bad request: the audit reports the missing tab */
+    }
     if (!ls.getItem('kinetic.__auditSeeded')) {
       ls.setItem('kinetic.navCollapsed', '0');
       if (cfg.startPage) ls.setItem('kinetic.page', cfg.startPage);

@@ -4,12 +4,13 @@
 //
 //   npm run audit:ui -- [--base http://localhost:5180] [--sim ws://localhost:5810/ws] [--out DIR] [--quick]
 //                       [--jobs 3] [--pages dashboard,autos] [--browser PATH] [--no-running] [--headful]
+//                       [--matrix] [--sweep] [--app-settings '{"key":value}']
 //
 // See scripts/ui-audit/README.md.  Writes <out>/<run-id>/report.md, report.json, and shots/.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import puppeteer from 'puppeteer-core';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -25,10 +26,27 @@ const opt = (name, def) => {
   return eq ? eq.slice(name.length + 3) : def;
 };
 if (flag('help') || flag('h')) {
-  console.log(fs.readFileSync(path.join(HERE, 'audit.mjs'), 'utf8').split('\n').slice(0, 9).join('\n'));
+  console.log(fs.readFileSync(path.join(HERE, 'audit.mjs'), 'utf8').split('\n').slice(0, 10).join('\n'));
   process.exit(0);
 }
 const QUICK = flag('quick');
+/** The whole title bar matrix (TITLEBAR-SPEC 11): every page at s, m, l, and xl x 100/125/150 %, plus the accent sweep. */
+const MATRIX = flag('matrix');
+/** The accent sweep alone: the Dashboard at s x 125 %, both themes, side panel open, once per team-color preset. */
+const SWEEP = MATRIX || flag('sweep');
+/** App settings seeded into every combo (kinetic.appSettings), on top of the standard ones (see APP_SETTINGS). */
+const EXTRA_APP_SETTINGS = (() => {
+  const raw = opt('app-settings', process.env.UI_AUDIT_APP_SETTINGS || '');
+  if (!raw) return {};
+  try {
+    const v = JSON.parse(raw);
+    if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+  } catch {
+    /* reported below */
+  }
+  console.error(`[ui-audit] --app-settings must be a JSON object, for example '{"competitionMode":true}' (got ${raw}).`);
+  process.exit(2);
+})();
 const BASE = opt('base', process.env.UI_AUDIT_BASE || 'http://localhost:5180').replace(/\/$/, '');
 const SIM = opt('sim', process.env.UI_AUDIT_SIM || 'ws://localhost:5810/ws');
 const OUT_ROOT = path.resolve(opt('out', process.env.UI_AUDIT_OUT || path.join(os.tmpdir(), 'kinetic-ui-audit')));
@@ -138,21 +156,62 @@ const simOp = (action, name) => simCall({ t: 'opmode', action, name, req: ++reqI
 const activeName = (st) => (st?.name && !st.name.startsWith('$') && st.state !== 'STOPPED' ? st.name : null);
 
 // ------------------------------------------------------------------------------------------------ combos
-const SIZES = { s: [1024, 640], m: [1366, 768], w: [1600, 900], l: [1920, 1080], xl: [2560, 1440] };
+// min is Kinetic's smallest window (shared/windowFit.ts WINDOW_MIN; DEFAULT-TABS-SPEC 9): the Dashboard only.
+const SIZES = { min: [1000, 640], s: [1024, 640], m: [1366, 768], w: [1600, 900], l: [1920, 1080], xl: [2560, 1440] };
 const GOLD = '#c58a0a';
-function combos(simOk) {
+/**
+ * App settings every combo starts with (merged into kinetic.appSettings by prelude.js; a combo's own appSettings and
+ * --app-settings go on top, and null removes a key).  A 6-digit team number, the longest the app takes, keeps the
+ * status bar's "Team <n>" label (Settings > Network) in every combo; the plain-browser run leaves it unset.
+ */
+const AUDIT_TEAM = { number: '888888', name: '' };
+const APP_SETTINGS = { teamIdentity: AUDIT_TEAM };
+/** The query string of a normal run: the desktop app's caption-button reserve (TITLEBAR-SPEC 11). */
+const DESKTOP_QUERY = '?titlebar=desktop';
+
+/** The team-color presets of Settings (src/lib/accentPresets.ts), for the accent sweep. */
+async function loadAccentPresets() {
+  const file = path.join(APP, 'src', 'lib', 'accentPresets.ts');
+  try {
+    const m = await import(pathToFileURL(file).href); // Node 22.18+ / 23.6+ strips the types
+    if (Array.isArray(m.ACCENT_PRESETS) && m.ACCENT_PRESETS.length) return m.ACCENT_PRESETS.map((p) => ({ name: p.name, hex: p.hex }));
+  } catch {
+    /* an older Node: read the list as text */
+  }
+  const src = fs.readFileSync(file, 'utf8');
+  const def = /DEFAULT_ACCENT\s*=\s*'(#[0-9a-fA-F]{6})'/.exec(src)?.[1];
+  return [...src.matchAll(/\{\s*name:\s*'([^']+)',\s*hex:\s*(?:'(#[0-9a-fA-F]{6})'|DEFAULT_ACCENT)\s*\}/g)].map((m) => ({ name: m[1], hex: m[2] || def }));
+}
+
+/**
+ * Every combination of the run.  Options on a combo, besides size, theme, scale, team color, and robot state:
+ *   deep         tabs, view switches, menus, dialogs, and the page extras (the visit* functions)
+ *   pages        only these page ids (the min size, the plain-browser, level-4, and accent sweep runs)
+ *   query        the URL query: ?titlebar=desktop by default, '' for the plain-browser run, plus titlebarLevel=4
+ *   appSettings  app settings for this combo, on top of APP_SETTINGS
+ *   textInput    deep combos: a "Text input" tab is added and visited (dark: textInputSendButton false)
+ *   shellMenus   every title bar menu is opened on each page (the level-4 run: the single Menu button)
+ *   sidePanel    the Dashboard is also checked with the side panel open (plain-browser run, accent sweep)
+ */
+function combos(simOk, presets) {
   const list = [];
   const c = (size, theme, o = {}) => {
     const [vw, vh] = SIZES[size];
-    const k = { vw, vh, theme, scale: 1, accent: null, conn: simOk ? 'connected' : 'disconnected', run: null, deep: false, ...o };
+    const k = { vw, vh, theme, scale: 1, accent: null, accentName: null, conn: simOk ? 'connected' : 'disconnected', run: null, deep: false, pages: null, query: DESKTOP_QUERY, tags: [], ...o };
     if (!simOk && k.conn === 'connected') k.conn = 'disconnected';
-    k.label = `${vw}x${vh} ${k.theme} ${Math.round(k.scale * 100)}% ${k.accent ? 'gold' : 'default-color'} ${k.run ? `running-${k.run}` : k.conn}`;
+    k.appSettings = { ...APP_SETTINGS, ...(o.appSettings || {}), ...EXTRA_APP_SETTINGS };
+    k.url = `${BASE}/${k.query}`;
+    const color = k.accentName ? k.accentName.toLowerCase() : k.accent ? 'gold' : 'default-color';
+    k.label = `${vw}x${vh} ${k.theme} ${Math.round(k.scale * 100)}% ${color} ${k.run ? `running-${k.run}` : k.conn}${k.tags.length ? ' ' + k.tags.join(' ') : ''}`;
     k.id = slug(k.label);
     list.push(k);
   };
+  // Deep combos also visit a tab of Text inputs; in the dark ones Send shows only while there is text to send.
+  const deep = (theme) => ({ deep: true, textInput: true, ...(theme === 'dark' ? { appSettings: { textInputSendButton: false } } : {}) });
+  const THEMES = ['dark', 'light'];
   if (QUICK) {
-    c('m', 'dark', { deep: true });
-    c('m', 'light', { deep: true });
+    c('m', 'dark', deep('dark'));
+    c('m', 'light', deep('light'));
     c('m', 'dark', { scale: 1.25 });
     c('m', 'light', { accent: GOLD });
     c('m', 'dark', { conn: 'disconnected' });
@@ -162,15 +221,29 @@ function combos(simOk) {
       c('m', 'dark', { run: 'auto' });
     }
   } else {
-    for (const size of ['s', 'm', 'w', 'l', 'xl']) for (const theme of ['dark', 'light']) c(size, theme, { deep: true });
-    for (const size of ['s', 'm', 'l']) for (const theme of ['dark', 'light']) c(size, theme, { scale: 1.25 });
-    for (const size of ['m', 'l']) for (const theme of ['dark', 'light']) c(size, theme, { accent: GOLD });
-    for (const size of ['s', 'm', 'l']) for (const theme of ['dark', 'light']) c(size, theme, { conn: 'disconnected' });
+    for (const size of ['s', 'm', 'w', 'l', 'xl']) for (const theme of THEMES) c(size, theme, deep(theme));
+    // Kinetic's smallest window: the Dashboard's deep visit (DEFAULT-TABS-SPEC 9).
+    for (const theme of THEMES) c('min', theme, { ...deep(theme), pages: ['dashboard'], tags: ['dashboard-only'] });
+    for (const size of ['s', 'm', 'l']) for (const theme of THEMES) c(size, theme, { scale: 1.25 });
+    for (const size of ['m', 'l']) for (const theme of THEMES) c(size, theme, { accent: GOLD });
+    for (const size of ['s', 'm', 'l']) for (const theme of THEMES) c(size, theme, { conn: 'disconnected' });
+    // The browser build with no caption-button reserve, and no team number (the app's defaults).
+    c('s', 'dark', { query: '', pages: ['dashboard'], sidePanel: true, appSettings: { teamIdentity: null }, tags: ['plain-browser', 'no-team'] });
+    // The narrowest title bar: the five menus folded into one Menu button.
+    for (const theme of THEMES) c('s', theme, { scale: 1.25, query: `${DESKTOP_QUERY}&titlebarLevel=4`, pages: ['dashboard', 'settings'], shellMenus: true, tags: ['titlebar-level-4'] });
+    if (MATRIX) {
+      // Every page at s, m, l, and xl x 100/125/150 %: 100 % is the deep pass above, and 125 % at s, m, and l too.
+      for (const theme of THEMES) c('xl', theme, { scale: 1.25 });
+      for (const size of ['s', 'm', 'l', 'xl']) for (const theme of THEMES) c(size, theme, { scale: 1.5 });
+    }
     if (RUNNING && simOk) {
-      for (const size of ['m', 'l']) for (const theme of ['dark', 'light']) c(size, theme, { run: 'teleop' });
+      for (const size of ['m', 'l']) for (const theme of THEMES) c(size, theme, { run: 'teleop' });
       for (const size of ['m', 'l']) c(size, 'dark', { run: 'auto' });
     }
   }
+  // The accent sweep (TITLEBAR-SPEC 4.3 and 11): the tab-strip tools on every team-derived strip.  Gold is one of the
+  // presets, so the Gold run is part of it.
+  if (SWEEP) for (const p of presets) for (const theme of THEMES) c('s', theme, { scale: 1.25, accent: p.hex, accentName: p.name, pages: ['dashboard'], sidePanel: true, tags: ['accent-sweep'] });
   return list;
 }
 
@@ -205,10 +278,11 @@ async function openCombo(browser, combo, pages) {
     basePort: BASE_PORT,
     showPages: pages.filter((p) => p.optional).map((p) => p.id),
     startPage: pages[0]?.id,
+    appSettings: combo.appSettings,
   };
   await page.evaluateOnNewDocument(`${PRELUDE}\n;__kineticAuditPrelude(${JSON.stringify(cfg)});`);
   page.on('pageerror', (e) => errors.push({ combo: combo.label, where: 'page', message: String(e?.message || e).slice(0, 300) }));
-  await page.goto(BASE, { waitUntil: 'load', timeout: 30000 });
+  await page.goto(combo.url, { waitUntil: 'load', timeout: 30000 });
   await page.waitForSelector('nav.nav .nav-item', { timeout: 20000 });
   await page.evaluate(CHECKS);
   await ensureConnection(page, combo);
@@ -218,11 +292,11 @@ async function openCombo(browser, combo, pages) {
 // The connection bar: a Disconnect button while connected or connecting, a Connect button otherwise; the status
 // text says "Connecting…" until the robot answers.
 const isConnected = () => {
-  const btn = [...document.querySelectorAll('header button, .connbar button')].some((b) => b.textContent.trim() === 'Disconnect');
+  const btn = [...document.querySelectorAll('.connbar button')].some((b) => b.textContent.trim() === 'Disconnect');
   const st = document.querySelector('.connbar-status')?.textContent || '';
   return btn && !/connecting|not connected|no .* library/i.test(st);
 };
-const isDisconnected = () => [...document.querySelectorAll('header button, .connbar button')].some((b) => b.textContent.trim() === 'Connect');
+const isDisconnected = () => [...document.querySelectorAll('.connbar button')].some((b) => b.textContent.trim() === 'Connect');
 
 async function ensureConnection(page, combo) {
   const want = combo.conn === 'disconnected' && !combo.run ? 'err' : 'ok';
@@ -431,7 +505,9 @@ async function visitViewSwitches(page, combo, p) {
     const out = [];
     const parents = new Set([...document.querySelectorAll('main.page button[aria-pressed]')].map((b) => b.parentElement));
     for (const par of parents) {
-      if (!par || par.closest('[aria-modal="true"]')) continue;
+      // The tab-strip tools (Lock and the side-panel toggle are independent toggles, not one switch: pressing Lock as
+      // the "other choice" would leave the layout locked) and the title bar are not view switches.
+      if (!par || par.closest('[aria-modal="true"], .dash-strip-tools, .titlebar')) continue;
       const kids = [...par.children].filter((k) => k.getBoundingClientRect().width > 0);
       const btns = kids.filter((k) => k.tagName === 'BUTTON' && k.hasAttribute('aria-pressed'));
       if (btns.length < 2 || btns.length > 5 || btns.length !== kids.filter((k) => k.tagName === 'BUTTON').length) continue;
@@ -496,16 +572,8 @@ async function visitDashboard(page, combo, p) {
     if (await panelOpen()) await page.click('.dash-panel-toggle');
     await settle(page, 200);
   });
-  // menus of the menu bar
-  const menus = await page.evaluate(() => [...document.querySelectorAll('[role="menubar"] > [role="menuitem"], [role="menubar"] [role="menuitem"][aria-haspopup]')].map((m) => m.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean));
-  for (const name of [...new Set(menus)].slice(0, 8)) {
-    await step(combo, p, `Menu: ${name}`, async () => {
-      await page.evaluate((n) => [...document.querySelectorAll('[role="menubar"] [role="menuitem"]')].find((m) => m.textContent.replace(/\s+/g, ' ').trim() === n)?.click(), name);
-      await settle(page, 250);
-      await capture(page, combo, p, `Menu: ${name}`);
-      await closeDialogs(page);
-    });
-  }
+  await visitMenus(page, combo, p);
+  await visitEditMenu(page, combo, p);
   await step(combo, p, 'Dialog: Keyboard shortcuts', async () => {
     await page.evaluate(() => document.activeElement?.blur?.());
     await page.keyboard.type('?');
@@ -557,6 +625,217 @@ async function visitDashboard(page, combo, p) {
       await closeDialogs(page);
     });
   }
+}
+
+// ------------------------------------------------------------------------------------------------ title bar visits
+/** Each menu of the title bar's menu bar (File … Help, or the single Menu button at level 4), opened and checked. */
+async function visitMenus(page, combo, p) {
+  const menus = await page
+    .evaluate(() => [...document.querySelectorAll('[role="menubar"] > [role="menuitem"], [role="menubar"] [role="menuitem"][aria-haspopup]')].map((m) => m.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean))
+    .catch(() => []);
+  for (const name of [...new Set(menus)].slice(0, 8)) {
+    await step(combo, p, `Menu: ${name}`, async () => {
+      await closeDialogs(page);
+      await page.evaluate((n) => [...document.querySelectorAll('[role="menubar"] [role="menuitem"]')].find((m) => m.textContent.replace(/\s+/g, ' ').trim() === n)?.click(), name);
+      await settle(page, 250);
+      await capture(page, combo, p, `Menu: ${name}`);
+      await closeDialogs(page);
+    });
+  }
+}
+
+/**
+ * Opens the title bar menu with the Dashboard's Edit items: Edit, or the single Menu button at level 4.  Right after a
+ * menu closed with Escape, the first click on its button can be taken as "close", so it clicks again when no menu opened.
+ */
+async function openEditMenu(page) {
+  for (let i = 0; i < 2; i++) {
+    const found = await page.evaluate(() => {
+      const btns = [...document.querySelectorAll('.titlebar [role="menubar"] [role="menuitem"]')];
+      const name = (m) => m.textContent.replace(/\s+/g, ' ').trim();
+      const b = btns.find((m) => /^edit$/i.test(name(m))) ?? btns.find((m) => /^menu$/i.test(name(m)));
+      b?.click();
+      return !!b;
+    });
+    if (!found) return false;
+    if (await page.waitForSelector('[role="menu"]', { timeout: 600 }).then(() => true, () => false)) return true;
+  }
+  return false;
+}
+
+/**
+ * The Dashboard's Edit menu (TITLEBAR-SPEC 4.3, item 4 S9): with the layout locked through "Lock layout", the item
+ * shows the closed padlock and the ✓ (checked, then unlocked again); then "Clear layout…" opens its confirmation,
+ * which is checked and cancelled, and the layout keeps its widgets.
+ */
+async function visitEditMenu(page, combo, p) {
+  const lockItem = () =>
+    page.evaluate(() => {
+      const it = [...document.querySelectorAll('[role="menu"] [role="menuitemcheckbox"]')].find((m) => /lock layout/i.test(m.textContent || ''));
+      return it ? { checked: it.getAttribute('aria-checked') === 'true', icon: !!it.querySelector('.menu-icon svg'), check: (it.querySelector('.menu-check')?.textContent || '').trim() } : null;
+    });
+  const toggleLock = async () => {
+    await closeDialogs(page);
+    if (!(await openEditMenu(page))) throw new Error('The Edit menu was not found in the title bar');
+    await sleep(200);
+    if (!(await clickMenuItem(page, /^\s*Lock layout/))) throw new Error('"Lock layout" not found in the Edit menu');
+    await sleep(250);
+    if (await dismissToasts(page)) await sleep(150);
+  };
+  await step(combo, p, 'Menu: Edit (layout locked)', async () => {
+    // start unlocked (the tab-strip Lock tool), so the menu's toggle locks
+    if (await page.evaluate(() => document.querySelector('.dash-lock')?.getAttribute('aria-pressed') === 'true')) {
+      await page.click('.dash-lock');
+      await sleep(200);
+      await dismissToasts(page);
+    }
+    await toggleLock(); // lock
+    try {
+      await closeDialogs(page);
+      await openEditMenu(page);
+      await settle(page, 250);
+      const it = await lockItem();
+      if (!it) throw new Error('"Lock layout" not found in the Edit menu');
+      await capture(page, combo, p, 'Menu: Edit (layout locked)', { shotAlways: true });
+      if (!it.checked || !it.icon || it.check !== '✓')
+        throw new Error(`With the layout locked, "Lock layout" shows ${it.icon ? 'its padlock' : 'no padlock'} and ${it.check === '✓' ? 'the ✓' : 'no ✓'} (aria-checked ${it.checked})`);
+    } finally {
+      // unlock through the menu again; the tab-strip Lock tool is the fallback
+      const locked = () => page.evaluate(() => document.querySelector('.dash-lock')?.getAttribute('aria-pressed') === 'true').catch(() => false);
+      await toggleLock().catch((e) => errors.push({ combo: combo.label, where: `${p.label} › unlock`, message: String(e?.message || e).slice(0, 300) }));
+      await closeDialogs(page);
+      if (await locked()) {
+        errors.push({ combo: combo.label, where: `${p.label} › unlock`, message: '"Lock layout" in the Edit menu did not unlock the layout; used the tab-strip Lock tool' });
+        await page.click('.dash-lock').catch(() => {});
+        await sleep(200);
+        await dismissToasts(page);
+      }
+    }
+  });
+  await step(combo, p, 'Dialog: Clear layout', async () => {
+    await closeDialogs(page);
+    const count = () => page.evaluate(() => document.querySelectorAll('main.page [data-widget-id]').length);
+    const before = await count();
+    if (!(await openEditMenu(page))) throw new Error('The Edit menu was not found in the title bar');
+    await sleep(200);
+    if (!(await clickMenuItem(page, /^\s*Clear layout/))) throw new Error('"Clear layout…" not found in the Edit menu');
+    await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 }).catch(async () => {
+      const why = await page.evaluate(() => ({ locked: document.querySelector('.dash-lock')?.getAttribute('aria-pressed'), toasts: [...document.querySelectorAll('.toast')].map((t) => t.textContent.slice(0, 80)) })).catch(() => ({}));
+      throw new Error(`"Clear layout…" opened no confirmation (lock pressed: ${why.locked}; toasts: ${(why.toasts || []).join(' | ') || 'none'})`);
+    });
+    await settle(page, 300);
+    await capture(page, combo, p, 'Dialog: Clear layout', { shotAlways: true });
+    const cancelled = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => x.textContent.trim() === 'Cancel');
+      b?.click();
+      return !!b;
+    });
+    if (!cancelled) await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 3000 });
+    await settle(page, 200);
+    const after = await count();
+    if (after < before) throw new Error(`Cancel on "Clear layout…" removed widgets (${before} before, ${after} after)`);
+  });
+}
+
+/** The Dashboard with the side panel open (the plain-browser run and the accent sweep). */
+async function visitSidePanel(page, combo, p) {
+  await step(combo, p, 'Side panel open', async () => {
+    await closeDialogs(page);
+    const pressed = () => page.evaluate(() => document.querySelector('.dash-panel-toggle')?.getAttribute('aria-pressed') === 'true');
+    if (!(await pressed())) await page.click('.dash-panel-toggle');
+    await page.waitForFunction(() => document.querySelector('.dash-panel-toggle')?.getAttribute('aria-pressed') === 'true', { timeout: 3000 });
+    await settle(page, 400);
+    await capture(page, combo, p, 'Side panel open', { shotAlways: true });
+  });
+}
+
+/**
+ * A "Text input" tab for the deep combos (no default tab has one): Text inputs at their default size, compact (under
+ * 176 px, Send becomes ↵), and wide, bound to the simulator's Auto/Route (a chooser, its only writable string topic).
+ * prelude.js adds the tab to the saved layout on the next load (so a layout save on unload cannot undo it).  With
+ * textInputSendButton false (the dark combos) Send shows only while there is text to send, so the tab is also checked
+ * while typing (then Escape).
+ */
+const TEXT_INPUT_BINDING = { kind: 'topic', name: 'Auto/Route' };
+const TEXT_INPUT_TAB = {
+  id: 'audit-text-input',
+  name: 'Text input',
+  widgets: [
+    { id: 'audit-ti-default', type: 'text-input', title: 'Route', x: 0, y: 0, w: 4, h: 2, config: { binding: TEXT_INPUT_BINDING } },
+    { id: 'audit-ti-compact', type: 'text-input', title: 'Route', x: 4, y: 0, w: 2, h: 2, config: { binding: TEXT_INPUT_BINDING } },
+    { id: 'audit-ti-wide', type: 'text-input', title: 'Route name for this match', x: 0, y: 2, w: 8, h: 2, config: { binding: TEXT_INPUT_BINDING } },
+  ],
+};
+async function visitTextInput(page, combo, p) {
+  const sendOff = combo.appSettings?.textInputSendButton === false;
+  const state = `Text input tab (Send ${sendOff ? 'while there is text' : 'always'})`;
+  const selectTab = () =>
+    page.evaluate((name) => {
+      const t = [...document.querySelectorAll('main.page [role="tab"]')].find((x) => (x.textContent || '').replace(/\s+/g, ' ').trim().startsWith(name));
+      t?.click();
+      return !!t;
+    }, TEXT_INPUT_TAB.name);
+  const ok = await step(combo, p, state, async () => {
+    await closeDialogs(page);
+    await page.evaluate((tab) => sessionStorage.setItem('kinetic.__auditAddTab', JSON.stringify(tab)), TEXT_INPUT_TAB);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('nav.nav .nav-item', { timeout: 20000 });
+    await page.evaluate(CHECKS);
+    await ensureConnection(page, combo);
+    await goPage(page, p);
+    await page.waitForFunction((name) => [...document.querySelectorAll('main.page [role="tab"]')].some((x) => (x.textContent || '').trim().startsWith(name)), { timeout: 8000 }, TEXT_INPUT_TAB.name);
+    if (!(await selectTab())) throw new Error('The Text input tab was not found after the reload');
+    await page.waitForSelector('[data-widget-id="audit-ti-default"]', { timeout: 5000 });
+    if (combo.conn === 'connected') await page.waitForSelector('[data-widget-id="audit-ti-default"] .bw-textin input', { timeout: 8000 });
+    await settle(page, 400);
+    await capture(page, combo, p, state, { shotAlways: true });
+    if (combo.conn !== 'connected') return;
+    const sends = await page.evaluate(() => document.querySelectorAll('main.page [data-widget-id^="audit-ti-"] .bw-send').length);
+    if (sendOff ? sends !== 0 : sends !== TEXT_INPUT_TAB.widgets.length)
+      throw new Error(`With textInputSendButton ${sendOff ? 'false' : 'true'}, ${sends} of ${TEXT_INPUT_TAB.widgets.length} Text inputs show Send before anything is typed`);
+  });
+  if (!ok || !sendOff || combo.conn !== 'connected') return;
+  await step(combo, p, `${state}: typing`, async () => {
+    await page.click('[data-widget-id="audit-ti-default"] .bw-textin input');
+    await page.keyboard.type(' (edited)');
+    await page.click('[data-widget-id="audit-ti-compact"] .bw-textin input');
+    await page.keyboard.type('x');
+    await settle(page, 300);
+    const sends = await page.evaluate(() => document.querySelectorAll('main.page [data-widget-id^="audit-ti-"] .bw-send').length);
+    await capture(page, combo, p, `${state}: typing`, { shotAlways: true });
+    // Escape cancels each edit (nothing is sent)
+    for (const id of ['audit-ti-compact', 'audit-ti-default']) {
+      await page.focus(`[data-widget-id="${id}"] .bw-textin input`);
+      await page.keyboard.press('Escape');
+    }
+    await page.evaluate(() => document.activeElement?.blur?.());
+    if (sends !== 2) throw new Error(`After typing in two Text inputs, ${sends} show Send (2 expected)`);
+  });
+}
+
+/** Settings > Appearance > Window in the browser build: every control is shown disabled ("Needs the Kinetic desktop app"). */
+async function visitWindowCard(page, combo, p) {
+  const state = 'Appearance: Window card (browser)';
+  await step(combo, p, state, async () => {
+    await closeDialogs(page);
+    const ok = await page.evaluate(() => {
+      const t = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => /appearance/i.test(x.textContent || ''));
+      t?.click();
+      return !!t;
+    });
+    if (!ok) throw new Error('The Settings Appearance tab was not found');
+    await page.waitForSelector('#settings-window', { timeout: 5000 });
+    await page.evaluate(() => document.getElementById('settings-window')?.scrollIntoView({ block: 'start' }));
+    await settle(page, 300);
+    const enabled = await page.evaluate(() =>
+      [...document.querySelectorAll('#settings-window :is(input, select, textarea, button, [role=switch], [role=radio])')]
+        .filter((b) => !b.disabled && b.getAttribute('aria-disabled') !== 'true' && b.getBoundingClientRect().width > 0)
+        .map((b) => (b.getAttribute('aria-label') || b.getAttribute('name') || b.textContent || b.tagName).trim().slice(0, 40)),
+    );
+    await capture(page, combo, p, state, { shotAlways: true });
+    if (enabled.length) throw new Error(`The Window card has controls enabled in the browser build: ${enabled.slice(0, 5).join(', ')}`);
+  });
 }
 
 // The Field settings "No-go areas" check box (item 2 S6). Until it exists, the Autos page part of the Auto Builder
@@ -982,7 +1261,12 @@ async function visitFieldExport(page, combo, p) {
   });
 }
 
-async function auditCombo(browser, combo, pages) {
+/** The pages a combo visits: all of them, or only its own list (the min size, plain-browser, level-4, and sweep runs). */
+const comboPages = (combo, pages) => (combo.pages ? pages.filter((p) => combo.pages.includes(p.id)) : pages);
+
+async function auditCombo(browser, combo, allPages) {
+  const pages = comboPages(combo, allPages);
+  if (!pages.length) return;
   let ctxPage;
   try {
     ctxPage = await withTimeout(openCombo(browser, combo, pages), 60000, `open ${combo.label}`);
@@ -1007,19 +1291,24 @@ async function auditCombo(browser, combo, pages) {
       });
       if (!ok) {
         // recover: reload the app on this page
-        await page.goto(BASE, { waitUntil: 'load' }).catch(() => {});
+        await page.goto(combo.url, { waitUntil: 'load' }).catch(() => {});
         await page.evaluate(CHECKS).catch(() => {});
         await ensureConnection(page, combo).catch(() => {});
         continue;
       }
       if (p.id === 'autobuilder') await visitAutoBuilder(page, combo, p);
       if (p.id === 'controllers') await visitControllers(page, combo, p);
+      if (p.id === 'dashboard' && combo.sidePanel) await visitSidePanel(page, combo, p);
+      if (combo.shellMenus) await visitMenus(page, combo, p);
       if (combo.deep) {
         await visitTabs(page, combo, p);
         await visitViewSwitches(page, combo, p);
         if (p.id === 'dashboard') await visitDashboard(page, combo, p);
         if (p.id === 'dashboard') await visitFieldExport(page, combo, p);
         if (p.id === 'autos') await visitAutosExport(page, combo, p);
+        if (p.id === 'settings') await visitWindowCard(page, combo, p);
+        // last on the Dashboard: it reloads the app with the extra tab
+        if (p.id === 'dashboard' && combo.textInput) await visitTextInput(page, combo, p);
         await closeDialogs(page);
       }
     }
@@ -1071,6 +1360,13 @@ const CHECK_INFO = {
   'canvas-label-outside': 'Canvas label cut at the canvas edge',
   'canvas-label-small': 'Canvas label under 10 px',
   'focus-ring': 'Drawn focus ring missing or under 3:1',
+  'titlebar-drag': 'Title bar control is not no-drag',
+  'titlebar-drag-outside': 'Element over the title bar is not no-drag',
+  'titlebar-clip': 'Title bar content cut or outside the bar',
+  'titlebar-overlap': 'Title bar center runs into a cluster or the reserve',
+  'titlebar-height': 'Title bar height is not --titlebar-h (or under 40)',
+  'tabstrip-tool-clip': 'Tab-strip tool cut',
+  'tabstrip-tool-contrast': 'Tab-strip tool under 4.5:1 text or 3:1 non-text',
 };
 const SEV_NAME = { 3: 'high', 2: 'medium', 1: 'low' };
 /** Findings in the app frame (menu, connection bar, status bar) are listed once, under this pseudo page. */
@@ -1110,7 +1406,7 @@ function writeReport(meta, groups, pagesIn) {
   const totals = {};
   for (const g of groups) totals[g.check] = (totals[g.check] || 0) + 1;
   md.push(`# Kinetic UI audit ${RUN_ID}`, '');
-  md.push(`- Mode: **${QUICK ? 'quick' : 'full'}**, ${meta.combos.length} combos, ${results.length} screens checked, ${((Date.now() - T0) / 60000).toFixed(1)} min`);
+  md.push(`- Mode: **${QUICK ? 'quick' : 'full'}${MATRIX ? ' + matrix' : SWEEP ? ' + accent sweep' : ''}**, ${meta.combos.length} combos, ${results.length} screens checked, ${((Date.now() - T0) / 60000).toFixed(1)} min`);
   md.push(`- App: ${BASE}  Simulator: ${SIM} (${meta.simOk ? 'reachable' : 'NOT reachable: connected passes ran disconnected'})`);
   md.push(`- Browser: ${meta.exe}`);
   if (meta.running.length) md.push(`- OpMode passes: ${meta.running.join('; ')}`);
@@ -1138,7 +1434,8 @@ function writeReport(meta, groups, pagesIn) {
     }
   }
   md.push('', '## Combos', '');
-  for (const c of meta.combos) md.push(`- \`${c.id}\`: ${c.label}${c.deep ? ' (tabs, panels, menus, and dialogs too)' : ''}`);
+  for (const c of meta.combos)
+    md.push(`- \`${c.id}\`: ${c.label}${c.deep ? ' (tabs, panels, menus, and dialogs too)' : ''}${c.pages ? ` (pages: ${c.pages.join(', ')})` : ''}${c.query !== DESKTOP_QUERY ? ` (URL query: ${c.query || 'none'})` : ''}`);
   for (const p of pages) {
     const pg = groups.filter((g) => g.page === p.id);
     md.push('', `## ${p.label} (${pg.length})`, '');
@@ -1198,7 +1495,10 @@ async function main() {
   const before = await simState();
   const simOk = !!before;
   if (!simOk) notes.push(`Simulator not reachable at ${SIM}: every pass ran disconnected and the OpMode passes were skipped.`);
-  const list = combos(simOk);
+  const presets = SWEEP ? await loadAccentPresets() : [];
+  if (SWEEP && !presets.length) notes.push('The accent sweep found no presets in src/lib/accentPresets.ts.');
+  const list = combos(simOk, presets).filter((c) => comboPages(c, pages).length);
+  notes.push(`Seeded app settings: ${JSON.stringify({ ...APP_SETTINGS, ...EXTRA_APP_SETTINGS })} in every combo (the plain-browser run has no team number); every combo opens ${DESKTOP_QUERY} unless its line below names another URL query.`);
   log(`${list.length} combos × ${pages.length} pages, ${JOBS} at a time → ${OUT}`);
 
   const { browser, exe } = await launch();
@@ -1260,7 +1560,7 @@ async function main() {
     await cleanup();
   }
   const groups = aggregate();
-  writeReport({ combos: list.map((c) => ({ id: c.id, label: c.label, deep: c.deep })), simOk, exe, running, notes }, groups, pages);
+  writeReport({ combos: list.map((c) => ({ id: c.id, label: c.label, deep: c.deep, pages: c.pages, query: c.query, appSettings: c.appSettings })), simOk, exe, running, notes }, groups, pages);
   const bySev = [3, 2, 1].map((s) => groups.filter((g) => g.sev === s).length);
   log(`${groups.length} unique findings (high ${bySev[0]}, medium ${bySev[1]}, low ${bySev[2]}), ${errors.length} errors`);
   log(`report: ${path.join(OUT, 'report.md')}`);
