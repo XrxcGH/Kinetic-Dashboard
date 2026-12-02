@@ -17,7 +17,7 @@ import { makeDefaultLayout } from './dashboard/widgetFactory';
 import { startRobotEvents } from './dashboard/robotEvents';
 
 /** Pages that manage their own scrolling and padding (full-bleed). */
-const FILL_PAGES = new Set(['dashboard']);
+const FILL_PAGES = new Set(['dashboard', 'autobuilder']);
 /** Below this width (CSS px, after the UI scale) the menu becomes a rail; theme.css uses the same 1200 px. */
 const NARROW_BELOW = 1200;
 

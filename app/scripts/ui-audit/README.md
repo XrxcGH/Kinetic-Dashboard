@@ -37,8 +37,8 @@ Options (after `--`):
 
 ## What it visits
 
-- **Every page** listed in `src/pages/index.ts`, read at run time, so a page added later (an Auto Builder page, say)
-  is audited with no change here. Optional pages (Shooter & Vision) are forced on.
+- **Every page** listed in `src/pages/index.ts`, read at run time, so a page added later is audited with no change
+  here. Optional pages (Shooter & Vision) are forced on.
 - **Every tab** of every tab list on a page (Settings sections, dashboard tabs, Logs, Code, and so on), in the
   "deep" combinations.
 - **View switches** that are not tab lists (a row of 2 to 5 `aria-pressed` buttons with one pressed, like the
@@ -48,6 +48,16 @@ Options (after `--`):
   layer, so text under one would also be `text-overlap`.
 - **Dashboard extras**: side panel closed, Add widget (the Widgets gallery), Topics, each menu of the menu bar,
   Keyboard shortcuts, About, and the settings dialog of three widgets (a Field widget first when there is one).
+- **Auto Builder**, in every combination, before its tabs and view switches (so they see the editor, not the
+  first-run card): clicks **Start with example autos** on the first-run card and checks the editor with the
+  examples open ("Example autos"). In the deep combinations it then opens the first example path ("Example path"),
+  each tab of **Project settings** ("Project settings: Robot", "Constraints", "Field", "Controller and commands",
+  and "No-go areas"), and, in windows under 1180 px wide (1024x640 in a full run), the **File list** drawer
+  ("File list drawer"). Last, it goes to Autos & Field, ticks **No-go areas** in Field settings, checks the field
+  with the open project's no-go areas drawn ("No-go areas on", listed under Autos & Field), unticks it again (the
+  Autos page settings persist), and goes back to the Auto Builder. That last part is skipped, with a note in the
+  report, while the Field settings have no No-go areas check box. Each combination is a fresh browser context, so
+  the examples never leak into the next one.
 - **The whole page**: when the page area scrolls, the audit scrolls it a screen at a time and checks each screen.
 
 | Combination | Quick | Full |
