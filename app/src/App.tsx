@@ -15,6 +15,7 @@ import { NAV_COLLAPSED_KEY } from './lib/storage';
 import { ensureLayoutLoaded } from './dashboard/layoutStore';
 import { makeDefaultLayout } from './dashboard/widgetFactory';
 import { startRobotEvents } from './dashboard/robotEvents';
+import { startFieldBridge } from './autobuilder/fieldBridge';
 
 /** Pages that manage their own scrolling and padding (full-bleed). */
 const FILL_PAGES = new Set(['dashboard', 'autobuilder']);
@@ -55,6 +56,7 @@ export default function App() {
     // Connect on start-up (auto-reconnects until the user presses Disconnect).
     useRobot.getState().connect();
     startRobotEvents();
+    startFieldBridge();
     void ensureLayoutLoaded(makeDefaultLayout);
   }, []);
 

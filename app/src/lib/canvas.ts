@@ -1,5 +1,5 @@
 // Canvas drawing helpers shared by widgets and pages: element sizing, device-pixel canvases, redraws after a style
-// change, and theme colors and fonts.
+// change, theme colors and fonts, and the hatch pattern of no-go areas.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { cssVar, seriesColor } from './theme';
 import { clamp } from './num';
@@ -137,6 +137,41 @@ export function withAlpha(color: string, a: number): string {
   const f = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(c);
   if (f) return `rgba(${f[1]},${f[2]},${f[3]},${alpha})`;
   return `color-mix(in srgb, ${c} ${Math.round(alpha * 100)}%, transparent)`;
+}
+
+const hatchCache = new Map<string, CanvasPattern | null>();
+
+/** 45° hatch pattern in `color` (crisp at the device pixel ratio): no-go areas in the Auto Builder and the Field widget. */
+export function hatch(ctx: CanvasRenderingContext2D, color: string, alpha: number): CanvasPattern | string {
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  const key = `${color}|${alpha}|${dpr}`;
+  let pat = hatchCache.get(key);
+  if (pat === undefined) {
+    const size = Math.round(9 * dpr);
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const g = c.getContext('2d');
+    pat = null;
+    if (g) {
+      g.strokeStyle = withAlpha(color, alpha);
+      g.lineWidth = 1.6 * dpr;
+      g.beginPath();
+      // three strokes so the diagonal tiles seamlessly
+      g.moveTo(-size, size * 2);
+      g.lineTo(size * 2, -size);
+      g.moveTo(-size, size);
+      g.lineTo(size, -size);
+      g.moveTo(0, size * 2);
+      g.lineTo(size * 2, 0);
+      g.stroke();
+      pat = ctx.createPattern(c, 'repeat');
+      if (pat && typeof DOMMatrix !== 'undefined') pat.setTransform(new DOMMatrix().scale(1 / dpr, 1 / dpr));
+    }
+    if (hatchCache.size > 32) hatchCache.clear();
+    hatchCache.set(key, pat);
+  }
+  return pat ?? withAlpha(color, alpha * 0.5);
 }
 
 /** Theme colors for canvas drawing, read once per frame (call it inside draw(), themes can change). */

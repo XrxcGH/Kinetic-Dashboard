@@ -1,7 +1,7 @@
 // Field widget: the 144 x 144 in field with every robot pose, paths, overlays, a fading trail, a measure tool,
 // markers, a "zero here" reference (drift checks), the start-pose ghost, and odometry vs vision comparison.
 import { useEffect, useRef, useState } from 'react';
-import type { FieldOverlay, TopicInfo } from '@shared/protocol';
+import { AUTO_TOPICS, type FieldOverlay, type TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
@@ -15,6 +15,9 @@ import {
   pedroHeadingToFrame, pedroVectorToFrame, Placer, poly, speedColor, tileName, toField, toFrame, toScreen, type Frame, type Rotation, type View,
 } from '../../field/fieldView';
 import { fieldPreset } from '../../field/presets';
+import { requestFieldProject, useFieldProject } from '../../field/projectInfo';
+import { drawKeepOutAreas } from '../../field/keepOutDraw';
+import { opModeKind } from '../../robot/opMode';
 import { clearTrails, getStartPose, getTrail, trackPose, trailVersion } from '../../robot/poseTrail';
 import { palette, prepCanvas, resolveColor, uiFont, useCanvasLoop, useElementSize, withAlpha } from '../../lib/canvas';
 import { useInterval } from '../../lib/hooks';
@@ -29,7 +32,9 @@ import { drawLegend, drawRoute, mixColor, routeColors, tagGlyph, type LegendKind
 import { useFieldAppDefaults } from '../../lib/appSettings';
 import { useOpModeSeen, WidgetState, type StateIconName, type WidgetStateKind } from '../basic/common';
 import { listText } from '../../lib/text';
-import { displayFrameOf, FIELD_DEFAULTS, fieldSizeOf, resolveFieldConfig, robotSizeOf, tilesOf, topicFrameOf, type FieldConfig } from './fieldConfig';
+import {
+  displayFrameOf, FIELD_DEFAULTS, fieldSizeOf, keepOutAlliance, keepOutsFit, inchesText, resolveFieldConfig, robotSizeOf, tilesOf, topicFrameOf, type FieldConfig,
+} from './fieldConfig';
 import { CHIP, splitTools, type ToolSpec } from './fieldToolbar';
 import { FieldSettings } from './FieldSettings';
 import '../../components/panelKit.css';
@@ -126,7 +131,9 @@ export function FieldView({
   flush?: boolean;
 }) {
   const [appDefaults] = useFieldAppDefaults();
-  const config = resolveFieldConfig(raw, appDefaults);
+  // The Auto Builder project (robot size and no-go areas), published by autobuilder/fieldBridge.ts
+  const fp = useFieldProject();
+  const config = resolveFieldConfig(raw, appDefaults, fp.project?.robot);
   // Every size below is in CSS px.  useElementSize measures screen px, which differ from CSS px only under the CSS
   // zoom fallback of the UI scale (a plain browser; the desktop app zooms the page itself and cssZoom is 1).  Dividing
   // it out keeps the layout thresholds, the drawing, and the label sizes the same as in the desktop app, where the
@@ -186,6 +193,14 @@ export function FieldView({
   sizeRef.current = size;
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
+  const projectRef = useRef(fp.project);
+  projectRef.current = fp.project;
+
+  // Load the project once a field is shown, and again when the robot connects (the bridge skips repeats).
+  const liveConnected = useRobot((s) => s.status === 'connected' && s.source === 'live');
+  useEffect(() => {
+    requestFieldProject();
+  }, [liveConnected]);
 
   useEffect(() => {
     if (config.compareTopic) trackPose(config.compareTopic);
@@ -233,6 +248,19 @@ export function FieldView({
       // Text only where it is readable (about 500 px of field or more); shapes always.
       const labels = v.scale >= 3.5;
       for (const op of preset.ops) if (labels || op.op !== 'text') drawOp(ctx, v, op, 'pedro', rs.w, rs.l, placer, 30);
+    }
+
+    // the Auto Builder project's no-go areas (only on a field of the size the project is for), under everything the
+    // robot sends.  No OpMode running counts as AUTO (the planning view); AUTO-only areas are muted in TeleOp.
+    const project = projectRef.current;
+    if (c.showKeepOuts && project && keepOutsFit(project, S)) {
+      drawKeepOutAreas(ctx, v, project.keepOuts, {
+        P,
+        placer,
+        alliance: keepOutAlliance(st, allRouteTopics, project),
+        autoNow: opModeKind(st.opModeState, st.opModes) !== 'teleop',
+        labels: S * v.scale >= LABEL_FIELD,
+      });
     }
 
     // overlays (JSON text is parsed once per new value, not on every redraw)
@@ -789,7 +817,10 @@ export function FieldView({
     () =>
       useRobot.subscribe((s, p) => {
         if (s.topics !== p.topics) return markDirty();
+        // no-go areas: AUTO-only ones follow the OpMode
+        if (cfgRef.current.showKeepOuts && (s.opModeState !== p.opModeState || s.opModes !== p.opModes)) return markDirty();
         if (s.values === p.values) return;
+        if (cfgRef.current.showKeepOuts && s.values[AUTO_TOPICS.alliance] !== p.values[AUTO_TOPICS.alliance]) return markDirty();
         // every route topic, also when routes are hidden: a plan's robot size sets the footprint
         const { poseTopics: poses, pathTopics: paths, overlayTopics: overlays, allRouteTopics: routes } = listsRef.current;
         for (const n of poses) if (s.values[n] !== p.values[n]) return markDirty();
@@ -820,6 +851,7 @@ export function FieldView({
     routeTopics.join(),
     allRouteTopics.join(),
     tool,
+    fp.project,
     markDirty,
   ]);
   useInterval(() => {
@@ -969,7 +1001,11 @@ export function FieldView({
   }
 
   const routeCount = routeTopics.length ? `, ${routeTopics.length} planned route${routeTopics.length === 1 ? '' : 's'}` : '';
-  const ariaLabel = `Field view, ${poseTopics.length} robot pose${poseTopics.length === 1 ? '' : 's'}, ${pathTopics.length} path${pathTopics.length === 1 ? '' : 's'}${routeCount}. ${readout}${chip ? ` ${chip.hint}` : ''}`;
+  const enabledKeepOuts = fp.project ? fp.project.keepOuts.filter((k) => k.enabled).length : 0;
+  const keepOutsFitHere = !!fp.project && keepOutsFit(fp.project, fieldSizeOf(config));
+  const keepOutsShown = config.showKeepOuts && keepOutsFitHere ? enabledKeepOuts : 0;
+  const keepOutCount = keepOutsShown ? `, ${keepOutsShown} no-go area${keepOutsShown === 1 ? '' : 's'} shown` : '';
+  const ariaLabel = `Field view, ${poseTopics.length} robot pose${poseTopics.length === 1 ? '' : 's'}, ${pathTopics.length} path${pathTopics.length === 1 ? '' : 's'}${routeCount}${keepOutCount}. ${readout}${chip ? ` ${chip.hint}` : ''}`;
   const poseSourceAvail = useRobot((s) => {
     if (config.poseSource === 'off' || !mainTopic) return false;
     const p = s.values[mainTopic];
@@ -1017,6 +1053,20 @@ export function FieldView({
       pressed: config.showLegend,
       checkable: true,
       onClick: () => setConfig({ showLegend: !config.showLegend }),
+    });
+  }
+  if (enabledKeepOuts > 0 && fp.project) {
+    tools.push({
+      key: 'keepOuts',
+      icon: 'nogo',
+      label: 'No-go areas',
+      title: keepOutsFitHere
+        ? `Show or hide the no-go areas from ${fp.project.label}: hatched and named where the robot must not drive`
+        : `The no-go areas from ${fp.project.label} are for a ${inchesText(fp.project.fieldSizeIn)} in field; this field is ${inchesText(fieldSizeOf(config))} in`,
+      ariaLabel: 'No-go areas',
+      pressed: config.showKeepOuts,
+      checkable: true,
+      onClick: () => setConfig({ showKeepOuts: !config.showKeepOuts }),
     });
   }
   if (!compact) {

@@ -7,6 +7,7 @@
 import type { LogMsg, OpModeInfo, OpModeStateMsg } from '@shared/protocol';
 import { robotNowMs, useRobot } from '../robot/store';
 import { activeOpModeName } from '../robot/selectors';
+import { opModeKind } from '../robot/opMode';
 import { notify, type ToastKind } from '../components/toast';
 import { getAppSetting } from '../lib/appSettings';
 import { navigate } from '../lib/nav';
@@ -76,9 +77,8 @@ export function modeForOpMode(state: OpModeStateMsg | null, opModes: OpModeInfo[
   const group = info?.group ?? '';
   if (matchesAny(group, patterns.groups) || matchesAny(name, patterns.names)) return 'testing';
   if (info?.flavor === 'SYSTEM') return 'testing';
-  if (info?.flavor === 'AUTONOMOUS') return 'auto';
-  if (info?.flavor === 'TELEOP') return 'teleop';
-  return /auto/i.test(name) ? 'auto' : 'teleop';
+  // the flavor, else "auto" in the name (robot/opMode.ts; the Field widget uses the same rule)
+  return opModeKind(state, opModes) ?? 'disabled';
 }
 
 /** Identity of "the current OpMode run": changes when another OpMode starts or the OpMode stops. */
