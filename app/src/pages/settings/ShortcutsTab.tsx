@@ -1,6 +1,40 @@
-// Settings > Shortcuts: the keyboard shortcuts.
+// Settings > Shortcuts: the keyboard shortcuts.  "Everywhere" lists the title bar and app-wide keys (TITLEBAR-SPEC section
+// 10); SHORTCUTS (dashboard/dialogs.tsx) stays the Dashboard list, so the card's "On the Dashboard, unless noted." holds.
 import { SHORTCUTS } from '../../dashboard/dialogs';
 import { Card, IC } from './blocks';
+
+/** Keys and what they do; ' / ' separates alternatives (shown with "or"). */
+interface ShortcutRow {
+  keys: string;
+  what: string;
+}
+
+/**
+ * App-wide keys, before the Dashboard rows.  Only a bare F10 opens the menus: Shift+F10 stays the context-menu key
+ * (TabBar, TopicTree, WidgetFrame, and the Auto Builder).
+ */
+const EVERYWHERE: ShortcutRow[] = [
+  { keys: 'Alt / F10', what: "Move to the menus in Kinetic's title bar, and back" },
+  { keys: 'Alt+F', what: 'Open the File menu' },
+  { keys: 'Alt+E', what: 'Open the Edit menu' },
+  { keys: 'Alt+V', what: 'Open the View menu' },
+  { keys: 'Alt+R', what: 'Open the Robot menu' },
+  { keys: 'Alt+H', what: 'Open the Help menu' },
+  { keys: 'Esc', what: 'Close a menu' },
+  { keys: 'Ctrl+,', what: 'Open Settings' },
+  { keys: 'F1', what: 'Open Help' },
+  { keys: 'F11', what: 'Turn full screen on or off (desktop app)' },
+  { keys: 'Ctrl+=', what: 'Make the UI bigger' },
+  { keys: 'Ctrl+-', what: 'Make the UI smaller' },
+  { keys: 'Ctrl+0', what: 'Set the UI scale back to 100%' },
+];
+
+/** The Dashboard list, plus two keys of other pages (noted in their text). */
+const DASHBOARD: ShortcutRow[] = [
+  ...SHORTCUTS,
+  { keys: 'Space', what: 'Play or pause a replay' },
+  { keys: 'Ctrl+F', what: 'Search on the Tunables page' },
+];
 
 function Keys({ keys }: { keys: string }) {
   return (
@@ -12,6 +46,26 @@ function Keys({ keys }: { keys: string }) {
         </span>
       ))}
     </span>
+  );
+}
+
+function Group({ title, rows }: { title: string; rows: ShortcutRow[] }) {
+  return (
+    <tbody>
+      <tr>
+        <th scope="rowgroup" colSpan={2} className="settings-table-group">
+          {title}
+        </th>
+      </tr>
+      {rows.map((s) => (
+        <tr key={s.keys}>
+          <td className="settings-keys-cell">
+            <Keys keys={s.keys} />
+          </td>
+          <td>{s.what}</td>
+        </tr>
+      ))}
+    </tbody>
   );
 }
 
@@ -27,28 +81,8 @@ export function ShortcutsTab() {
                 <th scope="col">Action</th>
               </tr>
             </thead>
-            <tbody>
-              {SHORTCUTS.map((s) => (
-                <tr key={s.keys}>
-                  <td className="settings-keys-cell">
-                    <Keys keys={s.keys} />
-                  </td>
-                  <td>{s.what}</td>
-                </tr>
-              ))}
-              <tr>
-                <td className="settings-keys-cell">
-                  <Keys keys="Space" />
-                </td>
-                <td>Play or pause a replay</td>
-              </tr>
-              <tr>
-                <td className="settings-keys-cell">
-                  <Keys keys="Ctrl+F" />
-                </td>
-                <td>Search on the Tunables page</td>
-              </tr>
-            </tbody>
+            <Group title="Everywhere" rows={EVERYWHERE} />
+            <Group title="Dashboard" rows={DASHBOARD} />
           </table>
         </div>
       </Card>

@@ -572,6 +572,74 @@
   color: var(--text-2);
   white-space: nowrap; /* "px · Extra large" stays on one line; the row wraps it below the buttons when narrow */
 }
+/* A wrapper that only carries data-setting (the audit's hook); the switch inside lays out as if it were not there. */
+.settings-toggle-hook {
+  display: contents;
+}
+
+/* ------------------------------------------------------------------ window (Appearance) */
+/* The restart notice under "Use the Windows title bar" (inside a live region that stays in place when empty). */
+.settings-restart {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px) var(--space-3, 12px);
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+}
+.settings-restart-text {
+  flex: 1 1 260px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+}
+/* "Restart anyway" confirmation: what a restart stops. */
+.settings-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+.settings-confirm-list {
+  margin: 0;
+  padding-left: 20px;
+}
+/* Side, Space to leave, and Fit now belong to "Fit beside the Driver Station": indented under it. */
+.settings-subrows {
+  display: flex;
+  flex-direction: column;
+  padding-left: var(--space-5, 20px);
+}
+.settings-subrows > .settings-row {
+  padding: 12px 0;
+}
+.input.settings-px-input {
+  width: 110px;
+  padding-right: 36px;
+  text-align: right;
+  font-weight: 600;
+}
+.settings-fit-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px) var(--space-3, 12px);
+  padding: 12px 0 2px;
+  border-top: 1px solid var(--border);
+}
+.settings-fit-result {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.settings-fit-result:empty {
+  flex-basis: 0;
+}
 
 /* ------------------------------------------------------------------ layouts */
 .settings-table-box {
@@ -746,6 +814,21 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+/* "Everywhere" and "Dashboard" group headings inside the table: they scroll with their rows (only the column header
+   row sticks) and read as headings, not as the small uppercase column labels. */
+.table .settings-table-group {
+  position: static;
+  padding: 12px 12px 8px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-family: var(--font-head);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
 }
 .settings-about {
   display: flex;

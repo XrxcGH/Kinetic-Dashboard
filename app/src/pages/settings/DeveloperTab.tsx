@@ -1,9 +1,9 @@
-// Settings > Developer: automatic-tab test patterns, protocol and versions, and the app data folder.
+// Settings > Developer: automatic-tab test patterns, protocol and versions, the app data folder, and the developer tools.
 import { useEffect, useRef, useState } from 'react';
 import { PROTOCOL_VERSION } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
 import { buildLabel } from '../../robot/selectors';
-import { isElectron, native } from '../../lib/ipc';
+import { ipcErrorText, isElectron, native } from '../../lib/ipc';
 import { notify, notifyError } from '../../components/toast';
 import { getAppSetting, setAppSetting } from '../../lib/appSettings';
 import { DEFAULT_TESTING_PATTERNS, setTestingPatterns, TESTING_PATTERNS_KEY, type TestingPatterns } from '../../dashboard/robotEvents';
@@ -24,6 +24,7 @@ export function DeveloperTab() {
         <PatternsCard />
         <VersionsCard />
         <DataFolderCard />
+        <DevToolsCard />
       </div>
     </>
   );
@@ -153,6 +154,33 @@ function DataFolderCard() {
           Open the app data folder
         </button>
         {!isElectron && <span className="hint">Needs the Kinetic desktop app.</span>}
+      </div>
+    </Card>
+  );
+}
+
+/** A console window with a prompt, for the developer tools card. */
+const DEVTOOLS_ICON = 'M4.5 4.5h15A1.5 1.5 0 0 1 21 6v12a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V6a1.5 1.5 0 0 1 1.5-1.5zM7 9.5l3 2.5-3 2.5M12.5 15H17';
+
+/**
+ * Open developer tools (TITLEBAR-SPEC section 12): Chromium's tools for Kinetic's own page, also in an installed build,
+ * which has no Ctrl+Shift+I because the default menu is gone.  The same button closes them again.
+ */
+function DevToolsCard() {
+  const open = async () => {
+    try {
+      await native.window.toggleDevTools();
+    } catch (e) {
+      notify(`Could not open the developer tools: ${ipcErrorText(e)}`, 'err');
+    }
+  };
+  return (
+    <Card id="devtools" title="Developer tools" sub="The console, network, and page inspector for Kinetic itself. Useful when you report a problem with Kinetic." icon={DEVTOOLS_ICON}>
+      <div className="toolbar settings-actions">
+        <button className="btn" onClick={() => void open()} disabled={!isElectron}>
+          Open developer tools
+        </button>
+        {isElectron ? <span className="hint">Press it again to close them.</span> : <span className="hint">Needs the Kinetic desktop app.</span>}
       </div>
     </Card>
   );
