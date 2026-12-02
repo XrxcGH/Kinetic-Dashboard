@@ -1,18 +1,36 @@
 // Tunables: edit the robot's constants live, save them on the robot, and write them back into the Java code.
-// Layout: page header with the three actions (always visible; only the list scrolls), a filter bar, the group tree
-// on the left, and the fields grouped in rounded rows on the right.  Each row states its status with an icon and a
-// word (Modified, Saved, Read-only), never with color alone.
+// Layout: page header with the actions (always visible; only the list scrolls), a filter bar, the group tree on the
+// left, and the fields grouped in rounded rows on the right.  Each row states its status with an icon and a word
+// (Modified, Saved, Read-only), never with color alone.  @KineticTunable metadata adds a label (the Java name below
+// it), a description, units and range chips, and "Locked while running"; Snapshot shows the robot's paste-ready list
+// of tuned values; live Kinetic.pidf gains get their own group at the top.
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { FieldDoc } from '@shared/ipc';
-import type { TunableField, TunableGroup } from '@shared/protocol';
+import type { TopicInfo, TunableField, TunableGroup } from '@shared/protocol';
 import { useRobot } from '../robot/store';
 import { isElectron, native } from '../lib/ipc';
 import { openDoc, SETUP_DOC, useNav } from '../lib/nav';
-import { TunableEditor, formatTunableValue } from '../components/tunables/TunableEditor';
+import {
+  TopicNumberEditor,
+  TunableEditor,
+  formatTunableValue,
+  useLiveTuningLocked,
+  useTunableLock,
+} from '../components/tunables/TunableEditor';
+import {
+  LOCK_REASON,
+  liveGainTopics,
+  rangeIgnored,
+  rangeText,
+  tunableSnapshot,
+  tunableTitle,
+  unitsOf,
+} from '../components/tunables/tunableMeta';
 import { askConfirm } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
 import { chooseProjectDir, useProjectDir } from '../lib/appSettings';
 import { WriteToCodeModal, type WriteToCodeState } from './tunables/WriteToCodeModal';
+import { SnapshotModal } from './tunables/SnapshotModal';
 import {
   buildTree,
   fieldMatches,
@@ -61,17 +79,28 @@ function softBreaks(text: string) {
 
 const TunableRow = memo(function TunableRow({ field, doc, connected }: { field: TunableField; doc?: FieldDoc; connected: boolean }) {
   const [busy, setBusy] = useState(false);
+  const lockReason = useTunableLock(field);
   const isWide = /\[\]\[\]$/.test(field.type) || (/\[\]$/.test(field.type) && Array.isArray(field.value) && field.value.length > 4);
-  const canRevert = connected && !field.readOnly && (field.modified || field.saved);
+  const canRevert = connected && !field.readOnly && !lockReason && (field.modified || field.saved);
+  const title = tunableTitle(field);
+  const hasLabel = title !== field.name;
+  // The declared description first; the Javadoc from the project sources only when the robot code has none.
+  const description = typeof field.description === 'string' ? field.description.trim() : '';
+  const help = description || doc?.doc || '';
+  const helpTitle = description ? description : doc?.doc ? `${doc.doc}\n\n${doc.file}:${doc.line}` : '';
+  const units = unitsOf(field);
+  const range = rangeText(field, !units);
+  const ignored = rangeIgnored(field);
+  const hasChips = !!units || !!range || field.whileRunning === false || ignored;
 
   const revert = async () => {
     setBusy(true);
     try {
       const r = await useRobot.getState().tuneRevert([field.id]);
-      if (r.ok) notify(`${field.name} is back to its default.`, 'ok');
-      else notify(`Could not revert ${field.name}: ${r.error ?? 'the robot refused.'}`, 'err');
+      if (r.ok) notify(`${title} is back to its default.`, 'ok');
+      else notify(`Could not revert ${title}: ${r.error ?? 'the robot refused.'}`, 'err');
     } catch (e) {
-      notifyError(`Could not revert ${field.name}`, e);
+      notifyError(`Could not revert ${title}`, e);
     } finally {
       setBusy(false);
     }
@@ -85,8 +114,8 @@ const TunableRow = memo(function TunableRow({ field, doc, connected }: { field: 
     >
       <div className="tn-name-cell">
         <div className="tn-name-line">
-          <span className="tn-name mono" title={field.id}>
-            {softBreaks(field.name)}
+          <span className={`tn-name ${hasLabel ? 'tn-label' : 'mono'}`} title={field.id}>
+            {hasLabel ? title : softBreaks(field.name)}
           </span>
           <span className="chip tn-type">{field.type}</span>
           {doc?.marker && (
@@ -95,9 +124,38 @@ const TunableRow = memo(function TunableRow({ field, doc, connected }: { field: 
             </span>
           )}
         </div>
-        {doc?.doc && (
-          <div className="tn-doc" title={`${doc.doc}\n\n${doc.file}:${doc.line}`}>
-            {doc.doc}
+        {hasLabel && (
+          <div className="tn-java mono" title={field.id}>
+            {softBreaks(field.name)}
+          </div>
+        )}
+        {help && (
+          <div className="tn-doc" title={helpTitle}>
+            {help}
+          </div>
+        )}
+        {hasChips && (
+          <div className="tn-meta-chips">
+            {units && (
+              <span className="chip tn-meta-chip" title="Units">
+                {units}
+              </span>
+            )}
+            {range && (
+              <span className="chip tn-meta-chip" title="Range the robot enforces">
+                {range}
+              </span>
+            )}
+            {field.whileRunning === false && (
+              <span className="badge off tn-meta-badge" title="The robot refuses a change to this value while an OpMode is running.">
+                <Icon d={IC.lock} size={12} /> Locked while running
+              </span>
+            )}
+            {ignored && (
+              <span className="tn-meta-muted" title="The declared range is not valid, so the robot does not enforce it. The robot log says why.">
+                Range ignored (see the robot log)
+              </span>
+            )}
           </div>
         )}
         {field.readOnly && field.readOnlyReason && (
@@ -108,6 +166,11 @@ const TunableRow = memo(function TunableRow({ field, doc, connected }: { field: 
       </div>
       <div className="tn-edit-cell">
         <TunableEditor field={field} />
+        {!field.readOnly && lockReason === LOCK_REASON.running && (
+          <div className="tn-lock-note">
+            <Icon d={IC.lock} size={12} /> {lockReason}
+          </div>
+        )}
       </div>
       <div className="tn-status-cell">
         <div className="tn-default mono" title={`Compiled default: ${defaultText}`}>
@@ -138,8 +201,8 @@ const TunableRow = memo(function TunableRow({ field, doc, connected }: { field: 
             className={`btn small ghost tn-revert ${busy ? 'busy' : ''}`}
             disabled={!canRevert || busy}
             onClick={revert}
-            title="Back to the compiled default (also forgets the value saved on the robot)"
-            aria-label={`Revert ${field.name}`}
+            title={lockReason ? `${lockReason}.` : 'Back to the compiled default (also forgets the value saved on the robot)'}
+            aria-label={`Revert ${title}`}
           >
             {!busy && <Icon d={IC.revert} size={13} />} Revert
           </button>
@@ -170,6 +233,9 @@ const GroupSection = memo(function GroupSection({
   const saved = fields.filter((f) => f.saved).length;
   const parts = group.name.split('.');
   const last = parts.pop();
+  // The declared label replaces the class path; the class name stays in the tooltip.
+  const label = typeof group.label === 'string' ? group.label.trim() : '';
+  const description = typeof group.description === 'string' ? group.description.trim() : '';
   return (
     <section className={`tn-group ${collapsed ? 'collapsed' : ''}`} data-group={group.name}>
       <button className="tn-group-head" onClick={() => onToggle(group.name)} aria-expanded={!collapsed} title={group.className}>
@@ -177,8 +243,14 @@ const GroupSection = memo(function GroupSection({
           <Icon d={IC.chevron} size={14} />
         </span>
         <span className="tn-group-name truncate">
-          {parts.length > 0 && <span className="tn-group-path">{parts.join('.')}.</span>}
-          <strong>{last}</strong>
+          {label ? (
+            <strong>{label}</strong>
+          ) : (
+            <>
+              {parts.length > 0 && <span className="tn-group-path">{parts.join('.')}.</span>}
+              <strong>{last}</strong>
+            </>
+          )}
         </span>
         <span className="tn-group-meta">
           {modified > 0 && (
@@ -196,9 +268,79 @@ const GroupSection = memo(function GroupSection({
       </button>
       {!collapsed && (
         <div className="tn-group-body">
+          {description && <p className="tn-group-desc">{description}</p>}
           {fields.map((f) => (
             <TunableRow key={f.id} field={f} doc={lookupDoc(docs, f)} connected={connected} />
           ))}
+        </div>
+      )}
+    </section>
+  );
+});
+
+// ------------------------------------------------------------------------------------------------ live gains
+
+/** Gain name for a live gain topic: its meta.gain (kP, kI, kD, kF), else the last segment of the topic name. */
+function gainName(t: TopicInfo): string {
+  const g = t.meta?.gain;
+  return typeof g === 'string' && g ? g : (t.name.split('/').pop() ?? t.name);
+}
+
+/**
+ * "Live gains from robot code" (Kinetic.pidf(...) topics): number boxes that send a set command each.  The robot does
+ * not save them; the starting value lives in the robot code.
+ */
+const LiveGainsSection = memo(function LiveGainsSection({ topics }: { topics: TopicInfo[] }) {
+  const [collapsed, setCollapsed] = useState(false);
+  return (
+    <section className={`tn-group ${collapsed ? 'collapsed' : ''}`} data-group="live-gains">
+      <button className="tn-group-head" onClick={() => setCollapsed((c) => !c)} aria-expanded={!collapsed}>
+        <span className={`tn-caret ${collapsed ? '' : 'open'}`} aria-hidden="true">
+          <Icon d={IC.chevron} size={14} />
+        </span>
+        <span className="tn-group-name truncate">
+          <strong>Live gains from robot code</strong>
+        </span>
+        <span className="tn-group-meta">
+          <span className="tn-group-count">{plural(topics.length, 'gain')}</span>
+        </span>
+      </button>
+      {!collapsed && (
+        <div className="tn-group-body">
+          <p className="tn-group-desc">Not saved on the robot: set the starting value in Kinetic.pidf(...).</p>
+          {topics.map((t) => {
+            const group = (typeof t.meta?.group === 'string' && t.meta.group) || t.name.split('/')[0];
+            const label = `${group} ${gainName(t)}`;
+            const m = t.meta ?? {};
+            const range = rangeText({ name: t.name, type: 'double', declared: true, min: m.min, max: m.max, step: m.step, units: m.units });
+            return (
+              <div className="tn-row" key={t.name} data-topic={t.name}>
+                <div className="tn-name-cell">
+                  <div className="tn-name-line">
+                    <span className="tn-name tn-label" title={t.name}>
+                      {label}
+                    </span>
+                    <span className="chip tn-type">{t.type}</span>
+                  </div>
+                  <div className="tn-java mono" title={t.name}>
+                    {softBreaks(t.name)}
+                  </div>
+                  {range && (
+                    <div className="tn-meta-chips">
+                      <span className="chip tn-meta-chip" title="Range from the robot code">
+                        {range}
+                      </span>
+                    </div>
+                  )}
+                </div>
+                <div className="tn-edit-cell">
+                  <TopicNumberEditor topic={t} label={label} />
+                </div>
+                <div className="tn-status-cell" />
+                <div className="tn-actions" />
+              </div>
+            );
+          })}
         </div>
       )}
     </section>
@@ -314,6 +456,8 @@ export default function TunablesPage() {
   const groups = useRobot((s) => s.tunables);
   const status = useRobot((s) => s.status);
   const hasTunablesFeature = useRobot((s) => s.hello?.features.tunables);
+  const topics = useRobot((s) => s.topics);
+  const liveLocked = useLiveTuningLocked();
   const navParams = useNav((s) => s.params);
   const connected = status === 'connected';
   const [projectDir] = useProjectDir();
@@ -324,6 +468,7 @@ export default function TunablesPage() {
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
   const [busy, setBusy] = useState<'save' | 'revert' | 'write' | null>(null);
   const [diff, setDiff] = useState<WriteToCodeState | null>(null);
+  const [snapOpen, setSnapOpen] = useState(false);
   const [docs, setDocs] = useState<Map<string, FieldDoc>>(() => new Map());
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -333,6 +478,16 @@ export default function TunablesPage() {
   const modifiedFields = useMemo(() => allFields.filter((f) => f.modified && !f.readOnly), [allFields]);
   const savedCount = useMemo(() => allFields.filter((f) => f.saved).length, [allFields]);
   const roCount = useMemo(() => allFields.filter((f) => f.readOnly).length, [allFields]);
+  const gainTopics = useMemo(() => liveGainTopics(topics), [topics]);
+  // The robot's snapshot text and overrides count (tunablesInfo) arrive only with a full tunables list, so after a
+  // live change they are stale.  The same text in the same format is rebuilt from the current fields instead.
+  // The count matches the snapshot's lines: every field that differs from the code, read-only ones included.
+  const snapshot = useMemo(() => tunableSnapshot(groups), [groups]);
+  const overrides = useMemo(() => allFields.filter((f) => f.modified).length, [allFields]);
+  // When nothing differs any more (a revert), the snapshot closes and does not pop up again on the next change.
+  useEffect(() => {
+    if (!snapshot) setSnapOpen(false);
+  }, [snapshot]);
 
   // Field Javadoc + markers from the project sources (desktop app with a project folder only; silent otherwise).
   const classKey = useMemo(() => Array.from(new Set(groups.map((g) => g.className))).sort().join('|'), [groups]);
@@ -527,6 +682,19 @@ export default function TunablesPage() {
           {modifiedFields.length > 0 && <span className="tn-btn-count">{modifiedFields.length}</span>}
         </button>
         <button
+          className="btn"
+          disabled={!snapshot}
+          onClick={() => setSnapOpen(true)}
+          title={
+            snapshot
+              ? 'The values on the robot that differ from your code, ready to paste into it'
+              : 'Nothing to list: every value on the robot equals your code'
+          }
+        >
+          <Icon d={IC.list} size={15} /> Snapshot…
+          {overrides > 0 && <span className="tn-btn-count">{overrides}</span>}
+        </button>
+        <button
           className={`btn primary ${busy === 'write' ? 'busy' : ''}`}
           disabled={busy != null || (!modifiedFields.length && isElectron)}
           onClick={() => void previewWrite()}
@@ -587,6 +755,12 @@ export default function TunablesPage() {
         <div className="tn-banner warn" role="status">
           <Icon d={IC.warn} size={16} />
           <span>Not connected: these are the values from the last connection. Editing is turned off until the robot is back.</span>
+        </div>
+      )}
+      {connected && liveLocked && (
+        <div className="tn-banner warn" role="status">
+          <Icon d={IC.lock} size={16} />
+          <span>{LOCK_REASON.liveTuning}: the values show here, but the robot refuses changes until its code unlocks them.</span>
         </div>
       )}
 
@@ -681,22 +855,28 @@ export default function TunablesPage() {
               </div>
             </div>
           ) : (
-            visible.map(({ group, fields }) => (
-              <GroupSection
-                key={group.name}
-                group={group}
-                fields={fields}
-                collapsed={collapsedGroups.has(group.name) && !filtering}
-                onToggle={toggleGroup}
-                docs={docs}
-                connected={connected}
-              />
-            ))
+            <>
+              {gainTopics.length > 0 && !filtering && selection == null && <LiveGainsSection topics={gainTopics} />}
+              {visible.map(({ group, fields }) => (
+                <GroupSection
+                  key={group.name}
+                  group={group}
+                  fields={fields}
+                  collapsed={collapsedGroups.has(group.name) && !filtering}
+                  onToggle={toggleGroup}
+                  docs={docs}
+                  connected={connected}
+                />
+              ))}
+            </>
           )}
         </div>
       </div>
 
       {diff && <WriteToCodeModal state={diff} onClose={() => setDiff(null)} onChangeFolder={() => void changeFolder()} />}
+      {snapOpen && snapshot && (
+        <SnapshotModal snapshot={snapshot} overrides={overrides} onClose={() => setSnapOpen(false)} onWriteToCode={() => void previewWrite()} />
+      )}
     </div>
   );
 }

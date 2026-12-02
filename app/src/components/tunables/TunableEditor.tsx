@@ -4,8 +4,12 @@
 // Booleans: switch.  Strings / chars: text box.  Enums: dropdown.  1-D arrays: one box per element (+ / x).
 // double[][] / int[][]: editable table with add / remove row.  Read-only fields are grayed out with the reason.
 // `compact` (dashboard widget): shorter controls that fill the width of a 12 px padded card.
+// @KineticTunable metadata (tunableMeta.ts): a declared step drives the step buttons, a declared range clamps them and
+// refuses a typed value outside it before anything is sent, units follow the number, and a declared field with both
+// bounds gets a range slider in the full editor.  The editor is locked (with the reason) while the robot code locks
+// live tuning, and while an OpMode runs for a field declared with whileRunning = false.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
-import type { TunableField } from '@shared/protocol';
+import { LIVE_TUNING_TOPIC, type TopicInfo, type TunableField } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
 import { Switch } from '../Switch';
 import { notify, notifyError } from '../toast';
@@ -25,9 +29,39 @@ import {
   tunableValuesEqual,
   type Parsed,
 } from './values';
+import {
+  clampToRange,
+  declaredStep,
+  LOCK_REASON,
+  liveTuningLocked,
+  rangeError,
+  sliderRange,
+  tunableLockReason,
+  tunableRange,
+  tunableTitle,
+  unitsOf,
+  valueWithUnits,
+} from './tunableMeta';
+import { LINE_ICONS, LineIcon } from '../LineIcon';
 import './tunables.css';
 
 export { formatTunableValue, tunableArrayDepth, tunableElementType, tunableValuesEqual } from './values';
+
+// ------------------------------------------------------------------------------------------------ lock state
+
+/** true while the robot code locks live tuning (Kinetic.liveTuning(false)); the robot then refuses every change. */
+export function useLiveTuningLocked(): boolean {
+  const topic = useRobot((s) => s.values[LIVE_TUNING_TOPIC]);
+  const hello = useRobot((s) => s.hello?.features.liveTuning);
+  return liveTuningLocked(topic, hello);
+}
+
+/** Why this field cannot be changed right now (live-tuning lock, or whileRunning = false while running), or null. */
+export function useTunableLock(field: Pick<TunableField, 'whileRunning'>): string | null {
+  const locked = useLiveTuningLocked();
+  const opState = useRobot((s) => s.opModeState?.state);
+  return tunableLockReason(field, opState, locked);
+}
 
 // ------------------------------------------------------------------------------------------------ commit hook
 
@@ -49,12 +83,12 @@ function useCommit(field: TunableField) {
     try {
       const r = await useRobot.getState().tune(f.id, value);
       if (!r.ok) {
-        notify(`Could not set ${f.name}: ${r.error ?? 'the robot refused the value.'}`, 'err');
+        notify(`Could not set ${tunableTitle(f)}: ${r.error ?? 'the robot refused the value.'}`, 'err');
         return false;
       }
       return true;
     } catch (e) {
-      notifyError(`Could not set ${f.name}`, e);
+      notifyError(`Could not set ${tunableTitle(f)}`, e);
       return false;
     } finally {
       if (alive.current) setPending(false);
@@ -146,6 +180,29 @@ function DraftInput({ value, parse, onCommit, disabled, className, style, title,
   );
 }
 
+// ------------------------------------------------------------------------------------------------ range check
+
+type RangeMeta = Parameters<typeof rangeError>[0];
+
+/** scalarParser plus the declared range: a number outside it is refused, with the reason, before anything is sent. */
+function rangedParser(elType: string, meta: RangeMeta): (text: string) => Parsed {
+  const base = scalarParser(elType);
+  return (text) => {
+    const p = base(text);
+    if (p.ok && typeof p.value === 'number') {
+      const err = rangeError(meta, p.value);
+      if (err) return { ok: false, error: err };
+    }
+    return p;
+  };
+}
+
+/** rangedParser for one element type of a field (the field itself, or each element of an array or table). */
+function useRangedParser(field: TunableField, elType: string): (text: string) => Parsed {
+  const { name, type, declared, min, max, units } = field;
+  return useMemo(() => rangedParser(elType, { name, type, declared, min, max, units }), [elType, name, type, declared, min, max, units]);
+}
+
 // ------------------------------------------------------------------------------------------------ per-type editors
 
 interface EditorProps {
@@ -158,8 +215,12 @@ interface EditorProps {
 function NumberEditor({ field, disabled, compact, commit }: EditorProps) {
   const isInt = INT_TYPES.has(field.type);
   const value = typeof field.value === 'number' ? field.value : Number(field.value);
-  const step = useMemo(() => stepFor(field), [field.id, field.type, field.defaultValue]);
-  const parse = useMemo(() => scalarParser(field.type), [field.type]);
+  const title = tunableTitle(field);
+  const units = unitsOf(field);
+  // A declared step wins; an undeclared field keeps the app's step from the magnitude of its default.
+  const declStep = declaredStep(field);
+  const step = useMemo(() => declStep ?? stepFor(field), [declStep, field.id, field.type, field.defaultValue]);
+  const parse = useRangedParser(field, field.type);
   const bump = (dir: 1 | -1, e: ReactMouseEvent) => {
     const mult = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
     const s = isInt ? Math.max(1, Math.round(step * mult)) : step * mult;
@@ -167,18 +228,24 @@ function NumberEditor({ field, disabled, compact, commit }: EditorProps) {
     next = isInt ? Math.round(next) : cleanNumber(next);
     const range = INT_RANGE[field.type];
     if (range) next = Math.min(range[1], Math.max(range[0], next));
+    next = clampToRange(field, next);
     void commit(next);
   };
   const stepText = numText(isInt ? Math.max(1, Math.round(step)) : step);
-  return (
+  const slider = compact ? null : sliderRange(field);
+  // The step buttons stop at a declared bound (one-sided ranges and the compact editor included).
+  const bounds = tunableRange(field);
+  const atMin = bounds.min !== undefined && Number.isFinite(value) && value <= bounds.min;
+  const atMax = bounds.max !== undefined && Number.isFinite(value) && value >= bounds.max;
+  const control = (
     <div className={`tn-num ${compact ? 'compact' : ''} ${disabled ? 'disabled' : ''}`}>
       <button
         type="button"
         className="tn-step"
-        disabled={disabled}
+        disabled={disabled || atMin}
         onClick={(e) => bump(-1, e)}
-        title={`- ${stepText}  (Shift: x10, Alt: /10)`}
-        aria-label={`Decrease ${field.name}`}
+        title={atMin ? 'At the lowest allowed value' : `- ${stepText}  (Shift: x10, Alt: /10)`}
+        aria-label={`Decrease ${title}`}
       >
         −
       </button>
@@ -188,19 +255,122 @@ function NumberEditor({ field, disabled, compact, commit }: EditorProps) {
         onCommit={commit}
         disabled={disabled}
         className={`tn-num-input ${compact ? 'compact' : ''}`}
-        ariaLabel={field.name}
+        ariaLabel={units ? `${title} (${units})` : title}
         title={isInt ? `${field.type}: whole numbers only` : field.type}
       />
       <button
         type="button"
         className="tn-step"
-        disabled={disabled}
+        disabled={disabled || atMax}
         onClick={(e) => bump(1, e)}
-        title={`+ ${stepText}  (Shift: x10, Alt: /10)`}
-        aria-label={`Increase ${field.name}`}
+        title={atMax ? 'At the highest allowed value' : `+ ${stepText}  (Shift: x10, Alt: /10)`}
+        aria-label={`Increase ${title}`}
       >
         +
       </button>
+    </div>
+  );
+  if (!units && !slider) return control;
+  return (
+    <div className={`tn-num-wrap ${compact ? 'compact' : ''}`}>
+      <div className="tn-num-line">
+        {control}
+        {units && (
+          <span className="tn-units" aria-hidden="true">
+            {units}
+          </span>
+        )}
+      </div>
+      {slider && (
+        <RangeSlider
+          min={slider.min}
+          max={slider.max}
+          step={slider.step}
+          isInt={isInt}
+          value={value}
+          units={units}
+          title={title}
+          disabled={disabled}
+          commit={commit}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Slider over a declared range: follows the robot's value and commits once on release (mouse, touch, or key). */
+function RangeSlider({
+  min,
+  max,
+  step,
+  isInt,
+  value,
+  units,
+  title,
+  disabled,
+  commit,
+}: {
+  min: number;
+  max: number;
+  step?: number;
+  isInt: boolean;
+  value: number;
+  units: string;
+  title: string;
+  disabled: boolean;
+  commit(v: unknown): Promise<boolean>;
+}) {
+  const [drag, setDrag] = useState<number | null>(null);
+  const ref = useRef<HTMLInputElement>(null);
+  const commitRef = useRef(commit);
+  commitRef.current = commit;
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  // React's onChange follows every input event; the native change event fires once, when the slider is released.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onRelease = () => {
+      const raw = Number(el.value);
+      if (!Number.isFinite(raw)) return;
+      const v = isInt ? Math.round(raw) : cleanNumber(raw);
+      void commitRef.current(v).finally(() => {
+        if (alive.current) setDrag(null);
+      });
+    };
+    el.addEventListener('change', onRelease);
+    return () => el.removeEventListener('change', onRelease);
+  }, [isInt]);
+  const shown = drag ?? (Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : min);
+  const sliderStep = step ?? (isInt ? 1 : cleanNumber((max - min) / 100));
+  const shownText = valueWithUnits(shown, units);
+  return (
+    <div className="tn-slider">
+      <span className="tn-slider-end mono" aria-hidden="true">
+        {numText(min)}
+      </span>
+      <input
+        ref={ref}
+        type="range"
+        className="tn-range"
+        min={min}
+        max={max}
+        step={sliderStep}
+        value={shown}
+        disabled={disabled}
+        onChange={(e) => setDrag(Number(e.target.value))}
+        aria-label={`${title} slider`}
+        aria-valuetext={shownText}
+        title={shownText}
+      />
+      <span className="tn-slider-end mono" aria-hidden="true">
+        {numText(max)}
+      </span>
     </div>
   );
 }
@@ -215,7 +385,7 @@ function BooleanEditor({ field, disabled, compact, commit }: EditorProps) {
       onChange={(v) => void commit(v)}
       label={
         <span className={`tn-bool mono ${on ? 'on' : ''}`}>
-          <span className="sr-only">{field.name}: </span>
+          <span className="sr-only">{tunableTitle(field)}: </span>
           {on ? '✓ true' : '✕ false'}
         </span>
       }
@@ -234,7 +404,7 @@ function TextEditor({ field, disabled, commit }: EditorProps) {
       disabled={disabled}
       maxLength={isChar ? 1 : undefined}
       className={isChar ? 'tn-char' : 'tn-text'}
-      ariaLabel={field.name}
+      ariaLabel={tunableTitle(field)}
     />
   );
 }
@@ -244,7 +414,7 @@ function EnumEditor({ field, disabled, commit }: EditorProps) {
   const cur = typeof field.value === 'string' ? field.value : String(field.value ?? '');
   const all = options.includes(cur) || !cur ? options : [cur, ...options];
   return (
-    <select className="select tn-enum" value={cur} disabled={disabled} onChange={(e) => void commit(e.target.value)} aria-label={field.name}>
+    <select className="select tn-enum" value={cur} disabled={disabled} onChange={(e) => void commit(e.target.value)} aria-label={tunableTitle(field)}>
       {all.map((o) => (
         <option key={o} value={o}>
           {o}
@@ -257,7 +427,7 @@ function EnumEditor({ field, disabled, commit }: EditorProps) {
 function ArrayEditor({ field, disabled, compact, commit }: EditorProps) {
   const arr: unknown[] = Array.isArray(field.value) ? field.value : [];
   const el = tunableElementType(field.type);
-  const parse = useMemo(() => scalarParser(el), [el]);
+  const parse = useRangedParser(field, el);
   const setAt = (i: number, v: unknown) => {
     const next = arr.slice();
     next[i] = v;
@@ -312,7 +482,7 @@ function MatrixEditor({ field, disabled, compact, commit }: EditorProps) {
   const rows: unknown[][] = Array.isArray(field.value) ? field.value.map((r) => (Array.isArray(r) ? r : [])) : [];
   const cols = rows.reduce((m, r) => Math.max(m, r.length), 0);
   const el = tunableElementType(field.type);
-  const parse = useMemo(() => scalarParser(el), [el]);
+  const parse = useRangedParser(field, el);
   const setCell = (r: number, c: number, v: unknown) =>
     commit(rows.map((row, i) => (i === r ? Array.from({ length: Math.max(row.length, c + 1) }, (_, j) => (j === c ? v : row[j] ?? 0)) : row)));
   const addRow = () => {
@@ -398,13 +568,16 @@ export function TunableEditor({ field, compact }: { field: TunableField; compact
     }
   }, [field.value]);
 
+  const lockReason = useTunableLock(field);
   const ro = !!field.readOnly;
-  const disabled = ro || !connected;
+  const disabled = ro || !connected || lockReason != null;
   const title = ro
     ? field.readOnlyReason || 'Read-only: this field cannot be tuned live.'
     : !connected
       ? 'Connect to the robot to edit this value.'
-      : undefined;
+      : lockReason
+        ? `${lockReason}.`
+        : undefined;
   const props: EditorProps = { field, disabled, compact: !!compact, commit };
 
   const depth = tunableArrayDepth(field.type);
@@ -420,6 +593,76 @@ export function TunableEditor({ field, compact }: { field: TunableField; compact
     <div ref={ref} className={`tn-editor ${compact ? 'compact' : ''} ${ro ? 'ro' : ''} ${depth ? 'tn-editor-array' : ''}`} title={title}>
       {body}
       {ro && compact && <span className="badge off tn-ro-tag">Read-only</span>}
+      {!ro && compact && lockReason && (
+        <span className="badge off tn-ro-tag" title={`${lockReason}.`}>
+          <LineIcon d={LINE_ICONS.lock} size={12} className="tn-ic" /> Locked
+          <span className="sr-only">: {lockReason}</span>
+        </span>
+      )}
+      {pending && <span className="spinner tn-pending" role="status" aria-label="Sending to the robot" />}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ live gain topic
+
+/**
+ * Number box for a writable robot topic (a live gain from Kinetic.pidf(...)): one setTopic per edit, nothing is kept
+ * or resent after a reconnect.  The topic's meta min / max refuse a typed value outside them before it is sent.
+ */
+export function TopicNumberEditor({ topic, label }: { topic: TopicInfo; label: string }): JSX.Element {
+  const value = useRobot((s) => s.values[topic.name]);
+  const connected = useRobot((s) => s.status === 'connected');
+  const locked = useLiveTuningLocked();
+  const [pending, setPending] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const units = typeof topic.meta?.units === 'string' ? topic.meta.units.trim() : '';
+  const { min, max } = topic.meta ?? {};
+  const parse = useMemo(
+    () => rangedParser('double', { name: topic.name, type: 'double', declared: true, min, max, units }),
+    [topic.name, min, max, units],
+  );
+  const commit = async (v: unknown): Promise<boolean> => {
+    setPending(true);
+    try {
+      const r = await useRobot.getState().setTopic(topic.name, v);
+      if (!r.ok) notify(`Could not set ${label}: ${r.error ?? 'the robot refused the value.'}`, 'err');
+      return r.ok;
+    } catch (e) {
+      notifyError(`Could not set ${label}`, e);
+      return false;
+    } finally {
+      if (alive.current) setPending(false);
+    }
+  };
+  const disabled = !connected || locked;
+  const title = !connected ? 'Connect to the robot to edit this value.' : locked ? `${LOCK_REASON.liveTuning}.` : undefined;
+  return (
+    <div className="tn-editor" title={title}>
+      <div className="tn-num-line">
+        <div className={`tn-num ${disabled ? 'disabled' : ''}`}>
+          <DraftInput
+            value={typeof value === 'number' ? value : undefined}
+            parse={parse}
+            onCommit={commit}
+            disabled={disabled}
+            className="tn-num-input tn-num-solo"
+            ariaLabel={units ? `${label} (${units})` : label}
+            placeholder="—"
+          />
+        </div>
+        {units && (
+          <span className="tn-units" aria-hidden="true">
+            {units}
+          </span>
+        )}
+      </div>
       {pending && <span className="spinner tn-pending" role="status" aria-label="Sending to the robot" />}
     </div>
   );
