@@ -1,6 +1,6 @@
 // One test session per checklist file: item results, notes, fill-in blanks, and captured robot values.
 // Saved in localStorage so a crash or restart never loses the morning's results; exported as a markdown report.
-import type { Checklist, ChecklistItem } from './parse';
+import { BLANK, type Checklist, type ChecklistItem } from './parse';
 
 export type ItemStatus = 'todo' | 'pass' | 'fail' | 'skip';
 
@@ -70,7 +70,7 @@ const STATUS_WORD: Record<ItemStatus, string> = { todo: '[ ] not done', pass: '[
 /** Fills the "____" blanks of a line with the typed values (empty blanks stay "____"). */
 export function fillBlanks(line: string, values: string[], start: number): { text: string; used: number } {
   let i = 0;
-  const text = line.replace(/_{3,}/g, () => {
+  const text = line.replace(BLANK, () => {
     const v = values[start + i++];
     return v && v.trim() ? `**${v.trim()}**` : '____';
   });
@@ -94,10 +94,8 @@ export function reportMarkdown(s: Session, list: Checklist): string {
   out.push('|---:|---:|---:|---:|');
   out.push(`| ${counts.pass} | ${counts.fail} | ${counts.skip} | ${counts.todo} |`);
   out.push('');
-  let lastSection = '';
   for (const block of list.blocks) {
     if (block.kind === 'heading') {
-      lastSection = block.id;
       out.push(`${'#'.repeat(Math.min(block.level + 1, 6))} ${block.text}`);
       out.push('');
       continue;
@@ -124,7 +122,6 @@ export function reportMarkdown(s: Session, list: Checklist): string {
       out.push('  ```');
     }
   }
-  void lastSection;
   out.push('');
   return out.join('\n');
 }

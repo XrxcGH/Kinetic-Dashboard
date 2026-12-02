@@ -73,6 +73,15 @@ public class KineticTuningApiTest {
     }
 
     @Test
+    public void infiniteTopicBoundKeepsBetweenText() {
+        // handleSet keys on the presence of meta.min / meta.max, not finiteness: an infinite bound still reads "between"
+        assertEquals(-5.0, Kinetic.topic("Inf/lo").min(Double.NEGATIVE_INFINITY).max(10).number(-5), 0);
+        assertEquals("Inf/lo must be between -Infinity and 10, not 11", setError("Inf/lo", 11));
+        assertEquals(5.0, Kinetic.topic("Inf/hi").min(0).max(Double.POSITIVE_INFINITY).number(5), 0);
+        assertEquals("Inf/hi must be between 0 and Infinity, not -1", setError("Inf/hi", -1));
+    }
+
+    @Test
     public void enumChooser() {
         assertSame(Auto.NEAR, Kinetic.chooser("Auto/Route", Auto.NEAR));
         Topic t = topic("Auto/Route");

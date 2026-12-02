@@ -11,7 +11,7 @@ The robot code sends its pose (`Kinetic.pose("Robot", x, y, heading)`) and the p
 - the **planned route** of the chosen auto, step by step: the drive legs, where the robot intakes and scores, waits, parks, and ends (see [The planned route](#the-planned-route));
 - the **path** being driven, the **target** pose it holds, and the chosen route's **start pose** as a ghost;
 - a second pose, for example the vision estimate, and the distance between the two;
-- the **BIOBUZZ 2026-27 field** (141.35 in square, 23.5 in tiles): the HIVE frame, its feet and keep-out, both alliances' UP and DOWN cells with their tag IDs and aim points, the FLOWERs, GARDENs, and LOADING ZONEs. This is a built-in drawing measured from CAD (it was copied once from team 38063's field model). Kinetic does not read your code's field constants: your code's coordinates place the robot, so check a known pose, such as a start position, against the drawing. For another season or a practice field, choose **Plain tiles** (see [Field and robot settings](#field-and-robot-settings));
+- the **BIOBUZZ 2026-27 field** (141.35 in square, 23.5 in tiles): the HIVE frame, its feet and keep-out, both alliances' UP and DOWN cells with their tag IDs and aim points, the FLOWERs, GARDENs, and LOADING ZONEs. This is a built-in drawing measured from the official field CAD (dimensions only; the CAD is not distributed). Kinetic does not read your code's field constants: your code's coordinates place the robot, so check a known pose, such as a start position, against the drawing. For another season or a practice field, choose **Plain tiles** (see [Field and robot settings](#field-and-robot-settings));
 - anything else the robot draws (`Kinetic.field(...)`), such as the aim line.
 
 Tools: turn the view to look from the RED or the BLUE side, hover for coordinates, **measure** (click two points for the distance and angle), drop labeled **markers**, set a **reference point** to read drift, show or hide the route **legend**, and clear the trail.
@@ -32,21 +32,14 @@ Each Field widget, and the Autos & Field page (the **Field settings** button), c
 
 ## Field frames
 
-Poses, paths, overlays, and routes are in one of two frames. The robot code names its frame once, at start:
-
-```java
-Kinetic.setFieldFrame("pedro"); // Pedro Pathing
-Kinetic.setFieldFrame("ftc");   // Road Runner, SparkFun OTOS, SDK AprilTag poses: the official FTC field frame
-```
+Poses, paths, overlays, and routes are in one of two frames:
 
 | Frame | Origin | Axes | Range |
 |---|---|---|---|
 | `pedro` | The corner where the red alliance wall meets the audience side | +x from the red wall toward blue, +y away from the audience | 0 to 144 in |
 | `ftc` | The field center | +y from the red wall toward blue; +x at right angles to it (here, toward the audience) | -72 to 72 in |
 
-Headings are radians, counter-clockwise, 0 along the frame's +x. The two frames are turned 90 degrees from each other: x<sub>pedro</sub> = y<sub>ftc</sub> + 72, y<sub>pedro</sub> = 72 − x<sub>ftc</sub>, and heading<sub>pedro</sub> = heading<sub>ftc</sub> − 90°, the same conversion as Pedro Pathing's `FTCCoordinates`. So an FTC-frame robot at (0, 0) with heading 0 is drawn at the field center, facing the audience wall.
-
-When the code names no frame, the field uses its **Frame** setting (and the app default under it; **Automatic** means Pedro). Hover readouts, the measure tool, and the reference readout use the frame of the main robot (or the one chosen in the field's settings), so the numbers match your telemetry. The small x and y arrows on the field show that frame: in a corner for Pedro, at the center for FTC.
+Headings are radians, counter-clockwise, 0 along the frame's +x, and the two frames are turned 90 degrees from each other. Hover readouts, the measure tool, and the reference readout use the frame of the main robot, shown by the small x and y arrows on the field (in a corner for Pedro, at the center for FTC). How to name the frame in your code, and what the field does when the code names none, is in [Field frames](robot-api.md#field-frames).
 
 ## How to read the field
 
@@ -118,9 +111,9 @@ Screen readers hear the pose source and the route too. After the robot's positio
 
 ## Check odometry
 
-1. Click **Reset reference** on the odometry readout.
-2. Push the robot a known distance along a tape (for example 48 in forward, then 48 in left).
-3. Read **distance since reset**. It should match the tape within about 1 in.
+1. Click **Reset here** on the odometry readout.
+2. Push the robot a known distance along a tape, for example 48 in forward.
+3. Read **Moved** (the straight-line distance from the reset point). It should match the tape within about 1.5 in (the widget's tolerance). For a second leg, press **Reset here** again first.
 
 After an autonomous path test, the readout shows how far the robot ended from where it started. Watch the pose source while you push: when the camera sees tags, the robot turns green (tag fix); when it loses them, it turns amber and the uncertainty ring starts to grow.
 

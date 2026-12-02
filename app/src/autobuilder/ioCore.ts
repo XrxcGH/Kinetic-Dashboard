@@ -4,11 +4,12 @@
 // from @shared, runtime imports with the .ts extension.  The side effects (IPC, HTTP, dialogs) live in io.ts.
 import type { AutoFrame, KAuto, KCommandNode, KPath, KProject, RobotAutoFile, RobotAutoList } from '@shared/protocol';
 import { AUTO_PROJECT_FILE, autoFileHash } from '../../shared/protocol.ts';
-import { defaultProject, parseAutoText, parsePathText, parseProjectText, parseRelPath, relPathFor, serializeAuto, serializePath, serializeProject } from './model.ts';
+import { defaultProject, parseAutoText, parseDocText, parsePathText, parseProjectText, parseRelPath, relPathFor, serializeDoc, serializeProject } from './model.ts';
 import { keepOutsForProject } from './presets.ts';
+import { baseName } from '../lib/paths.ts';
 import type { FileKind } from './model';
 
-/** Same shapes as the store's (kept here so this module stays free of zustand). */
+/** The store's RobotSync and DocOrigin (defined here, so this module stays free of zustand; the store re-exports them). */
 export type RobotSyncState = 'unknown' | 'same' | 'differs' | 'robot-only' | 'local-only';
 export type DocOriginKind = 'project' | 'robot' | 'new' | 'import';
 
@@ -65,18 +66,18 @@ export function parseLoaded(texts: LoadedText[], origin: DocOriginKind): LoadRes
       for (const w of r.warnings) out.warnings.push(`${path}: ${w}`);
       continue;
     }
-    const r = rel.kind === 'path' ? parsePathText(text, rel.name) : parseAutoText(text, rel.name);
+    const r = parseDocText(rel.kind, text, rel.name);
     if (!r.ok) {
       out.errors.push({ path, error: r.error });
       continue;
     }
     for (const w of r.warnings) out.warnings.push(`${path}: ${w}`);
-    const doc = r.value as KPath | KAuto;
+    const doc = r.value;
     out.entries.push({
       kind: rel.kind,
       name: rel.name,
       doc,
-      savedJson: rel.kind === 'path' ? serializePath(doc as KPath) : serializeAuto(doc as KAuto),
+      savedJson: serializeDoc(rel.kind, doc),
       hash: autoFileHash(text),
       origin,
     });
@@ -87,7 +88,7 @@ export function parseLoaded(texts: LoadedText[], origin: DocOriginKind): LoadRes
 
 /** Parses one imported file by its extension (.kpath, .kauto, or kinetic.project.json / .json). */
 export function parseImported(fileName: string, text: string): { kind: FileKind | 'project'; doc: KPath | KAuto | KProject } | { error: string } {
-  const base = fileName.replace(/^.*[\\/]/, '');
+  const base = baseName(fileName);
   const lower = base.toLowerCase();
   const stem = base.replace(/\.[^.]+$/, '');
   if (lower.endsWith('.kpath')) {

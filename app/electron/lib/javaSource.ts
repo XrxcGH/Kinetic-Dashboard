@@ -343,7 +343,6 @@ function parseFieldStatement(toks: Tok[], s: number, end: number): FieldDecl[] {
   return out;
 }
 
-
 function typeText(toks: Tok[], from: number, to: number): string {
   if (from < 0 || from >= to) return '';
   let s = '';
@@ -686,7 +685,7 @@ function itemText(src: string, it: ArrItem | undefined): string | undefined {
 
 /** 1-D array edit: in place when the length is unchanged, else rebuilt (multi-line kept multi-line). */
 function edit1D(
-  src: string, toks: Tok[], node: ArrNode, values: unknown[], base: Base, typeName: string, eol: string,
+  src: string, node: ArrNode, values: unknown[], base: Base, typeName: string, eol: string,
   repl: Repl[], warnings: string[],
 ) {
   if (values.length === node.items.length) {
@@ -736,7 +735,7 @@ function edit2D(
     rows.forEach((row, i) => {
       const it = node.items[i];
       if (it.node && it.node.items.length === row.length) {
-        edit1D(src, toks, it.node, row, base, typeName, eol, repl, warnings);
+        edit1D(src, it.node, row, base, typeName, eol, repl, warnings);
       } else {
         const text = rowText(row, it);
         if (text !== itemText(src, it)) repl.push({ s: it.s, e: it.e, text });
@@ -882,7 +881,7 @@ export function applyTunablesToSource(src: string, file: string, changes: Tunabl
           warnings.push(`"${initText.trim()}" was replaced by an array literal`);
         } else {
           const node = parseArray(toks, open);
-          if (dims === 1) edit1D(src, toks, node, values, base, typeName, eol, repl, warnings);
+          if (dims === 1) edit1D(src, node, values, base, typeName, eol, repl, warnings);
           else if (dims === 2) edit2D(src, toks, node, values, base, typeName, eol, repl, warnings);
           else throw new Error(`${dims}-D arrays are not supported`);
         }

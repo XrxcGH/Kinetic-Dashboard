@@ -1,0 +1,105 @@
+/* Mecanum widget (DriveWidgets.tsx): the chassis drawing, wheel arrows, and values.  sp-mec prefix.
+   Colors come from the theme variables only, each with a fallback; shape and motion use the shared tokens.  It loads
+   after components/panelKit.css (the shared sp- kit). */
+
+/* ------------------------------------------------------------------------------------------------ mecanum */
+.sp-mec {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+/* Only the drawing itself (a WidgetState over it has svg icons of its own). */
+.sp-mec > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.sp-mec-chassis {
+  fill: var(--accent-soft, rgba(183, 156, 224, 0.16));
+  stroke: var(--border-strong, #57477f);
+  stroke-width: 3;
+}
+.sp-mec-front {
+  stroke: var(--accent, #b79ce0);
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.sp-mec-label {
+  fill: var(--muted, #aa9fc2);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 600;
+}
+.sp-mec-wheel {
+  fill: var(--panel-2, #281f40);
+  stroke: var(--border-strong, #57477f);
+  stroke-width: 2;
+}
+.sp-mec-wheel.bad {
+  stroke: var(--stop, #f08e77);
+  stroke-width: 3.5;
+}
+.sp-mec-roller {
+  stroke: var(--border-strong, #57477f);
+  stroke-width: 2;
+  stroke-linecap: round;
+  opacity: 0.8;
+}
+.sp-mec-arrow {
+  stroke: var(--accent, #b79ce0);
+  fill: var(--accent, #b79ce0);
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+.sp-mec-arrow.bad {
+  stroke: var(--stop, #f08e77);
+  fill: var(--stop, #f08e77);
+}
+.sp-mec-value {
+  fill: var(--text, #f5f1fb);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 17px;
+  font-weight: 600;
+}
+.sp-mec-value.bad {
+  fill: var(--stop, #f08e77);
+}
+.sp-mec-chassis-arrow {
+  stroke: var(--go, #7cc69a);
+  fill: var(--go, #7cc69a);
+  stroke-width: 11;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sp-mec-halo {
+  stroke: var(--panel, #1f1832);
+  fill: var(--panel, #1f1832);
+  stroke-width: 16;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.85;
+}
+.sp-mec-turn {
+  stroke: var(--warn, #ffb81c);
+  fill: none;
+  stroke-width: 4.5;
+  stroke-linecap: round;
+}
+.sp-mec-turn-head {
+  fill: var(--warn, #ffb81c);
+}
+.sp-mec-rest {
+  fill: var(--muted, #aa9fc2);
+}
+/* No wheel data: a faint dashed outline under the WidgetState, quiet enough that the state's text reads on it. */
+.sp-mec.nodata > svg {
+  opacity: 0.28;
+}
+.sp-mec.nodata .sp-mec-chassis,
+.sp-mec.nodata .sp-mec-wheel {
+  stroke-dasharray: 7 6;
+}

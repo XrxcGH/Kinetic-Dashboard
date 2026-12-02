@@ -1,7 +1,6 @@
 // Hardware monitor helpers: HW/<device>/<prop> topics and the monitor on/off command, shared by the Hardware page and
 // the hardware monitor widget.
 import { create } from 'zustand';
-import { DEVICE_TESTER_OPMODE } from '@shared/protocol';
 import { useRobot } from './store';
 import { notify } from '../components/toast';
 import { errorText } from '../lib/text';
@@ -65,8 +64,3 @@ export const useHwMonitor = create<HwMonitorState>((setState, get) => ({
 useRobot.subscribe((s, p) => {
   if (s.status !== p.status && s.status !== 'connected') useHwMonitor.setState({ enabled: false });
 });
-
-export function testerRunning(): boolean {
-  const st = useRobot.getState().opModeState;
-  return !!st && st.name === DEVICE_TESTER_OPMODE && (st.state === 'INIT' || st.state === 'RUNNING');
-}

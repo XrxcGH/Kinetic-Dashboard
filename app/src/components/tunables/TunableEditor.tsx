@@ -5,136 +5,29 @@
 // double[][] / int[][]: editable table with add / remove row.  Read-only fields are grayed out with the reason.
 // `compact` (dashboard widget): shorter controls that fill the width of a 12 px padded card.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
-import type { TunableField, TunableType } from '@shared/protocol';
+import type { TunableField } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
 import { Switch } from '../Switch';
 import { notify, notifyError } from '../toast';
+import { restartAnimation } from '../../lib/dom';
+import {
+  INT_RANGE,
+  INT_TYPES,
+  NUMERIC_TYPES,
+  cleanNumber,
+  defaultElement,
+  numText,
+  scalarFormat,
+  scalarParser,
+  stepFor,
+  tunableArrayDepth,
+  tunableElementType,
+  tunableValuesEqual,
+  type Parsed,
+} from './values';
 import './tunables.css';
 
-const INT_TYPES = new Set<string>(['int', 'long', 'short', 'byte']);
-const INT_RANGE: Record<string, [number, number]> = {
-  byte: [-128, 127],
-  short: [-32768, 32767],
-  int: [-2147483648, 2147483647],
-  long: [Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER],
-};
-const NUMERIC_TYPES = new Set<string>(['double', 'float', 'int', 'long', 'short', 'byte']);
-
-/** 'double[][]' -> 'double', 'int[]' -> 'int', 'double' -> 'double'. */
-export function tunableElementType(t: TunableType | string): string {
-  return t.replace(/\[\]/g, '');
-}
-export function tunableArrayDepth(t: TunableType | string): number {
-  return (t.match(/\[\]/g) || []).length;
-}
-
-function cleanNumber(n: number): number {
-  return Number.isFinite(n) ? parseFloat(n.toPrecision(12)) : n;
-}
-
-function numText(n: number): string {
-  if (!Number.isFinite(n)) return String(n);
-  return String(cleanNumber(n));
-}
-
-/** Display text for any tunable value: strings are quoted, arrays bracketed, numbers without float noise. */
-export function formatTunableValue(v: unknown): string {
-  if (v === undefined) return '—';
-  if (v === null) return 'null';
-  if (typeof v === 'number') return numText(v);
-  if (typeof v === 'boolean') return v ? 'true' : 'false';
-  if (typeof v === 'string') return JSON.stringify(v);
-  if (Array.isArray(v)) return '[' + v.map((x) => formatTunableValue(x)).join(', ') + ']';
-  try {
-    return JSON.stringify(v);
-  } catch {
-    return String(v);
-  }
-}
-
-/** Deep equality with a tiny relative tolerance for numbers (Java float -> JSON double round trips). */
-export function tunableValuesEqual(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a === 'number' && typeof b === 'number') {
-    if (Number.isNaN(a) && Number.isNaN(b)) return true;
-    return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
-  }
-  if (Array.isArray(a) && Array.isArray(b)) {
-    if (a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i++) if (!tunableValuesEqual(a[i], b[i])) return false;
-    return true;
-  }
-  if (a && b && typeof a === 'object' && typeof b === 'object') {
-    try {
-      return JSON.stringify(a) === JSON.stringify(b);
-    } catch {
-      return false;
-    }
-  }
-  return false;
-}
-
-function replayClass(el: Element | null, cls: string) {
-  if (!el) return;
-  el.classList.remove(cls);
-  void (el as HTMLElement).offsetWidth;
-  el.classList.add(cls);
-}
-
-type Parsed = { ok: true; value: unknown } | { ok: false; error?: string };
-
-/** Parser for one scalar of the given element type. */
-function scalarParser(elType: string): (text: string) => Parsed {
-  if (NUMERIC_TYPES.has(elType)) {
-    const isInt = INT_TYPES.has(elType);
-    return (text) => {
-      const t = text.trim();
-      if (!t) return { ok: false };
-      const n = Number(t);
-      if (!Number.isFinite(n)) return { ok: false, error: `"${t}" is not a number.` };
-      if (!isInt) return { ok: true, value: n };
-      const r = Math.round(n);
-      const [lo, hi] = INT_RANGE[elType] ?? INT_RANGE.long;
-      if (r < lo || r > hi) return { ok: false, error: `${r} is out of range for ${elType} (${lo} to ${hi}).` };
-      return { ok: true, value: r };
-    };
-  }
-  if (elType === 'char') {
-    return (text) => (text.length ? { ok: true, value: text.slice(0, 1) } : { ok: false, error: 'A char needs exactly one character.' });
-  }
-  if (elType === 'boolean') {
-    return (text) => {
-      const t = text.trim().toLowerCase();
-      if (t === 'true' || t === '1') return { ok: true, value: true };
-      if (t === 'false' || t === '0') return { ok: true, value: false };
-      return { ok: false, error: 'Use true or false.' };
-    };
-  }
-  return (text) => ({ ok: true, value: text });
-}
-
-function scalarFormat(v: unknown): string {
-  if (v === undefined || v === null) return '';
-  if (typeof v === 'number') return numText(v);
-  return String(v);
-}
-
-function defaultElement(elType: string, sample: unknown): unknown {
-  if (sample !== undefined) return Array.isArray(sample) ? sample.slice() : sample;
-  if (NUMERIC_TYPES.has(elType)) return 0;
-  if (elType === 'boolean') return false;
-  return '';
-}
-
-/** Step size for the +/- buttons, from the magnitude of the compiled default (stable while tuning). */
-function stepFor(field: TunableField): number {
-  const isInt = INT_TYPES.has(field.type);
-  const base = typeof field.defaultValue === 'number' && field.defaultValue !== 0 ? field.defaultValue : typeof field.value === 'number' ? field.value : 0;
-  const d = Math.abs(base);
-  if (!d) return isInt ? 1 : 0.1;
-  const step = Math.pow(10, Math.floor(Math.log10(d)) - 1);
-  return isInt ? Math.max(1, Math.round(step)) : step;
-}
+export { formatTunableValue, tunableArrayDepth, tunableElementType, tunableValuesEqual } from './values';
 
 // ------------------------------------------------------------------------------------------------ commit hook
 
@@ -206,7 +99,7 @@ function DraftInput({ value, parse, onCommit, disabled, className, style, title,
     if (text === formatted) return;
     const p = parse(text);
     if (!p.ok) {
-      replayClass(ref.current, 'tn-shake');
+      restartAnimation(ref.current, 'tn-shake');
       if (p.error) notify(p.error, 'warn');
       setText(formatted);
       return;
@@ -265,7 +158,7 @@ interface EditorProps {
 function NumberEditor({ field, disabled, compact, commit }: EditorProps) {
   const isInt = INT_TYPES.has(field.type);
   const value = typeof field.value === 'number' ? field.value : Number(field.value);
-  const step = useMemo(() => stepFor(field), [field.id, field.type, field.defaultValue]); // eslint-disable-line react-hooks/exhaustive-deps
+  const step = useMemo(() => stepFor(field), [field.id, field.type, field.defaultValue]);
   const parse = useMemo(() => scalarParser(field.type), [field.type]);
   const bump = (dir: 1 | -1, e: ReactMouseEvent) => {
     const mult = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
@@ -501,7 +394,7 @@ export function TunableEditor({ field, compact }: { field: TunableField; compact
   useEffect(() => {
     if (!tunableValuesEqual(prev.current, field.value)) {
       prev.current = field.value;
-      replayClass(ref.current, 'tn-flash');
+      restartAnimation(ref.current, 'tn-flash');
     }
   }, [field.value]);
 

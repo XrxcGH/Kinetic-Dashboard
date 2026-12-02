@@ -4,9 +4,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  capWarnings, changeProjectFrame, changeShapeType, flipShape, formatNumber, insertionPoint, keyboardMove, matchingPreset, mirrorKeepOut,
-  nodeAtPath, nodeSpans, parseNumberText, patchRobot, pathAfterMove, removeKeepOut, robotWarnings, stepValue, updateKeepOut,
+  capWarnings, changeProjectFrame, changeShapeType, formatNumber, insertionPoint, keyboardMove, matchingPreset, mirrorKeepOut,
+  nodeSpans, parseNumberText, patchRobot, pathAfterMove, removeKeepOut, robotWarnings, stepValue, updateKeepOut,
 } from '../../src/autobuilder/panels/logic.ts';
+import { nodeAtPath } from '../../src/autobuilder/commandTree.ts';
+import { flipShape } from '../../src/autobuilder/canvas/geometry.ts';
 import { constraintPreset, defaultProject, motorWheelSpeedIn, physicalLimits } from '../../src/autobuilder/model.ts';
 import { moveCommand } from '../../src/autobuilder/pathEdit.ts';
 import { keepOutsForProject } from '../../src/autobuilder/presets.ts';

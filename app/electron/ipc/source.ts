@@ -3,9 +3,9 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import type { FieldDoc, SourceEdit, TunableChange } from '../../shared/ipc';
 import { applyTunablesToSource, fieldDocsInSource, splitClassName } from '../lib/javaSource';
-import { findFiles } from './appHandlers';
+import { findFiles } from './files';
 import { TEAMCODE_JAVA } from './project';
-import { absPath, exists, str } from './util';
+import { absPath, errText, exists, str } from './util';
 
 /** Resolves the .java file declaring a JVM class name (top-level class = the part before '$'). */
 export async function resolveClassFile(projectDir: string, className: string, cache: Map<string, string | null>): Promise<string | null> {
@@ -33,6 +33,11 @@ export async function resolveClassFile(projectDir: string, className: string, ca
   return found;
 }
 
+/** A failed edit for one requested change. */
+function failed(file: string, c: TunableChange, error: string): SourceEdit {
+  return { file, field: c.field, className: c.className, line: 0, before: '', after: '', ok: false, error };
+}
+
 function checkChanges(v: unknown): TunableChange[] {
   if (!Array.isArray(v)) throw new Error('changes must be an array');
   return v.map((c, i) => {
@@ -52,7 +57,7 @@ export async function writeTunables(dirArg: unknown, changesArg: unknown, dryRun
   for (const c of changes) {
     const file = await resolveClassFile(dir, c.className, cache);
     if (!file) {
-      edits.push({ file: '', field: c.field, className: c.className, line: 0, before: '', after: '', ok: false, error: `No .java file for ${c.className} under ${path.join(dir, TEAMCODE_JAVA)}` });
+      edits.push(failed('', c, `No .java file for ${c.className} under ${path.join(dir, TEAMCODE_JAVA)}`));
       continue;
     }
     byFile.set(file, [...(byFile.get(file) ?? []), c]);
@@ -62,7 +67,7 @@ export async function writeTunables(dirArg: unknown, changesArg: unknown, dryRun
     try {
       text = await fsp.readFile(file, 'utf8');
     } catch (e) {
-      for (const c of list) edits.push({ file, field: c.field, className: c.className, line: 0, before: '', after: '', ok: false, error: `Cannot read ${file}: ${e}` });
+      for (const c of list) edits.push(failed(file, c, `Cannot read ${file}: ${e}`));
       continue;
     }
     try {
@@ -70,7 +75,7 @@ export async function writeTunables(dirArg: unknown, changesArg: unknown, dryRun
       edits.push(...res.edits);
       if (!dryRun && res.text !== text) await fsp.writeFile(file, res.text, 'utf8');
     } catch (e) {
-      for (const c of list) edits.push({ file, field: c.field, className: c.className, line: 0, before: '', after: '', ok: false, error: String(e instanceof Error ? e.message : e) });
+      for (const c of list) edits.push(failed(file, c, errText(e)));
     }
   }
   // Same order as the request.

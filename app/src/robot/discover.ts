@@ -7,13 +7,7 @@ const SEP = '\u0001';
 
 /** Names of every topic of a kind, re-rendering only when that list changes. */
 export function useTopicNamesOfKind(kind: TopicKind): string[] {
-  const joined = useRobot((s) => {
-    const out: string[] = [];
-    for (const name in s.topics) if (s.topics[name].kind === kind) out.push(name);
-    out.sort();
-    return out.join(SEP);
-  });
-  return joined ? joined.split(SEP) : [];
+  return useTopicNames((t) => t.kind === kind);
 }
 
 /** Every topic name (sorted), re-rendering only when the set of names changes. */

@@ -17,9 +17,9 @@ import type { AllianceColor, AutoFrame, KAuto, KCommandNode, KPath, KPose, KProj
 import type { Trajectory } from './trajectory';
 import { DEG, sampleAt, timeAtT, trajectoryPolyline } from './trajectory.ts';
 import { convertPoint, convertRotation, flipPose, flipsFor } from './frames.ts';
+import { isGroupNode, pathNamesOf, walkCommands, type NodePath } from '../commandTree.ts';
 
-/** Index path from the root's children: [] = root, [2, 0] = first child of the root's third child. */
-export type NodePath = number[];
+export { pathNamesOf };
 
 export interface TimelineItem {
   node: NodePath;
@@ -67,23 +67,11 @@ export interface TimelinePose {
   path: string | null;
 }
 
-const isGroup = (n: KCommandNode): n is Extract<KCommandNode, { children: KCommandNode[] }> =>
-  n.type === 'sequential' || n.type === 'parallel' || n.type === 'race' || n.type === 'deadline';
-
-/** Depth-first visit of every node with its index path (the root first). */
-export function walkCommands(root: KCommandNode, visit: (node: KCommandNode, path: NodePath, parent: KCommandNode | null) => void): void {
-  const rec = (n: KCommandNode, p: NodePath, parent: KCommandNode | null) => {
-    visit(n, p, parent);
-    if (isGroup(n)) n.children.forEach((c, i) => rec(c, [...p, i], n));
-  };
-  rec(root, [], null);
-}
-
 /** The node at an index path, or null. */
 export function commandAt(root: KCommandNode, path: NodePath): KCommandNode | null {
   let n: KCommandNode = root;
   for (const i of path) {
-    if (!isGroup(n)) return null;
+    if (!isGroupNode(n)) return null;
     const c: KCommandNode | undefined = n.children[i];
     if (!c) return null;
     n = c;
@@ -91,16 +79,7 @@ export function commandAt(root: KCommandNode, path: NodePath): KCommandNode | nu
   return n;
 }
 
-/** Path names in time order (DFS order of path nodes). */
-export function pathNamesOf(auto: KAuto): string[] {
-  const out: string[] = [];
-  walkCommands(auto.command, (n) => {
-    if (n.type === 'path') out.push(n.path);
-  });
-  return out;
-}
-
-const containsPath = (n: KCommandNode): boolean => n.type === 'path' || (isGroup(n) && n.children.some(containsPath));
+const containsPath = (n: KCommandNode): boolean => n.type === 'path' || (isGroupNode(n) && n.children.some(containsPath));
 
 /** Command tree validation.  knownNamed = null skips the unknown-name warnings. */
 export function validateCommandTree(root: KCommandNode, knownPaths: Set<string>, knownNamed: Set<string> | null): CommandIssue[] {

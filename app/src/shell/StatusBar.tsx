@@ -1,16 +1,12 @@
 // Bottom status bar, always visible: connection on the left, robot and OpMode in the middle,
 // and latency, battery, and the app version on the right.  The replay bar sits above it.
 // Like the connection bar, it fits itself to the width by levels (useFitLevel) instead of cutting text.
-import { useEffect, useRef, useState } from 'react';
-import { DEFAULT_PORT } from '@shared/protocol';
+import { useRef } from 'react';
 import { useRobot } from '../robot/store';
-import { isElectron, native } from '../lib/ipc';
+import { addrText, BATTERY, batteryLevel, OP_STATE, visibleOpModeName, type BatteryLevel } from '../robot/selectors';
 import { UpdateChip } from './update/UpdateChip';
-import { useFitLevel } from './ConnectionBar';
-
-/** Battery thresholds (volts), the same ones the connection bar uses. */
-const BATTERY_LOW = 12;
-const BATTERY_WARN = 12.6;
+import { useFitLevel } from './useFitLevel';
+import { useAppInfo } from '../lib/hooks';
 
 // Levels, in the order details give way (each one is also in a tooltip or on the connection bar).
 const LV_NO_VERSION = 1; // the app version (Settings > About has it)
@@ -19,31 +15,8 @@ const LV_SHORT_CONN = 3; // "Robot: connected (localhost)" -> "Robot: connected"
 const LV_NO_BATTERY = 4; // the battery (the connection bar shows it)
 const LV_TIGHT = 5; // last resort: the OpMode name in the middle may shorten (full text in its tooltip)
 
-const OP_STATE: Record<string, { icon: string; word: string }> = {
-  RUNNING: { icon: '▶', word: 'Running' },
-  INIT: { icon: '◐', word: 'INIT' }, // the FTC state name stays in capitals
-  STOPPED: { icon: '■', word: 'Stopped' },
-};
-
-function useAppVersion(): string | null {
-  const [version, setVersion] = useState<string | null>(null);
-  useEffect(() => {
-    if (!isElectron) return;
-    let alive = true;
-    native.app
-      .info()
-      .then((info) => {
-        if (alive && info?.version) setVersion(info.version);
-      })
-      .catch(() => {
-        /* The version is a nicety; the bar works without it. */
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
-  return version;
-}
+/** Text color for each battery level (the thresholds are the connection bar's). */
+const BATTERY_TONE: Record<BatteryLevel, string> = { low: 'text-stop', warn: 'text-warn', good: 'text-go' };
 
 export function StatusBar() {
   const status = useRobot((s) => s.status);
@@ -58,17 +31,17 @@ export function StatusBar() {
     const v = s.values['Robot/Battery'];
     return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10) / 10 : null;
   });
-  const version = useAppVersion();
+  const version = useAppInfo()?.version || null;
   const barRef = useRef<HTMLElement>(null);
 
   const replay = source === 'replay';
   const connected = status === 'connected' && !replay;
   const connecting = status === 'connecting' && !replay;
-  const addr = `${host}${port !== DEFAULT_PORT ? `:${port}` : ''}`;
+  const addr = addrText(host, port);
 
   const hasRobot = connected || replay;
   const robotName = hello?.robot.name ? `${hello.robot.name}${hello.robot.sim ? ' (simulator)' : ''}` : replay ? 'Recording' : 'Robot';
-  const opName = opModeState?.name && !opModeState.name.startsWith('$') ? opModeState.name : null;
+  const opName = visibleOpModeName(opModeState);
   const opState = opName && opModeState ? OP_STATE[opModeState.state] : undefined;
   const showBattery = battery != null && hasRobot;
 
@@ -97,9 +70,10 @@ export function StatusBar() {
   const tipWord = opState ? (opModeState?.state === 'INIT' ? 'in INIT' : opState.word.toLowerCase()) : '';
   const centerTip = hasRobot ? `${robotName}: ${opName ? `${opName}${tipWord ? ` (${tipWord})` : ''}` : 'no OpMode is active'}` : 'Waiting for a robot';
 
-  const batteryTone = battery == null ? '' : battery < BATTERY_LOW ? 'text-stop' : battery < BATTERY_WARN ? 'text-warn' : 'text-go';
-  const batteryIcon = battery == null ? '' : battery < BATTERY_LOW ? '✕' : battery < BATTERY_WARN ? '!' : '✓';
-  const batteryWord = battery == null ? '' : battery < BATTERY_LOW ? 'low: charge it' : battery < BATTERY_WARN ? 'getting low' : 'good';
+  const batteryLvl = battery == null ? null : batteryLevel(battery);
+  const batteryTone = batteryLvl ? BATTERY_TONE[batteryLvl] : '';
+  const batteryIcon = batteryLvl ? BATTERY[batteryLvl].icon : '';
+  const batteryWord = batteryLvl ? BATTERY[batteryLvl].word : '';
 
   return (
     <footer ref={barRef} className={`statusbar${tight ? ' statusbar-tight' : ''}`} aria-label="Status">

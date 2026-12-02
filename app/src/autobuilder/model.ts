@@ -10,6 +10,9 @@ import { AUTO_PROJECT_FILE, isValidAutoPath } from '../../shared/protocol.ts';
 
 export type FileKind = 'path' | 'auto';
 
+/** The AUTO period (s): the preview marks its end and longer paths and autos get a warning. */
+export const AUTO_PERIOD_S = 30;
+
 export type ParseResult<T> = { ok: true; value: T; warnings: string[] } | { ok: false; error: string };
 
 // ------------------------------------------------------------------------------------------------ defaults
@@ -89,18 +92,19 @@ export function physicalLimits(project: KProject): { velIn: number; angVelDeg: n
 
 export type ConstraintPresetId = 'gentle' | 'normal' | 'aggressive';
 export const CONSTRAINT_PRESET_LABELS: Record<ConstraintPresetId, string> = { gentle: 'Gentle', normal: 'Normal', aggressive: 'Aggressive' };
+/** Per preset: [share of the physical top speed, max acceleration (in/s^2), max turn rate (deg/s), max turn acceleration (deg/s^2)]. */
+export const CONSTRAINT_PRESET_TABLE: Record<ConstraintPresetId, [number, number, number, number]> = {
+  gentle: [0.5, 30, 180, 360],
+  normal: [0.75, 60, 270, 540],
+  aggressive: [1, 100, 360, 720],
+};
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
 /** Constraint presets scaled to the robot's physical speed (UI only). */
 export function constraintPreset(id: ConstraintPresetId, project: KProject): KConstraints {
   const v = physicalLimits(project).velIn;
-  const t: Record<ConstraintPresetId, [number, number, number, number]> = {
-    gentle: [0.5, 30, 180, 360],
-    normal: [0.75, 60, 270, 540],
-    aggressive: [1, 100, 360, 720],
-  };
-  const [f, acc, w, alpha] = t[id];
+  const [f, acc, w, alpha] = CONSTRAINT_PRESET_TABLE[id];
   return { maxVelIn: round1(v * f), maxAccIn: acc, maxDecIn: null, maxAngVelDeg: w, maxAngAccDeg: alpha, maxCentripetalIn: null, unlimited: false };
 }
 
@@ -530,6 +534,9 @@ export function normalizeProject(raw: unknown): ParseResult<KProject> {
 export const parsePathText = (text: string, fileName?: string) => fromText(text, (r) => normalizePath(r, fileName));
 export const parseAutoText = (text: string, fileName?: string) => fromText(text, (r) => normalizeAuto(r, fileName));
 export const parseProjectText = (text: string) => fromText(text, normalizeProject);
+/** Parses a .kpath or .kauto file's text by kind; name (no extension) wins over the name inside. */
+export const parseDocText = (kind: FileKind, text: string, name?: string): ParseResult<KPath | KAuto> =>
+  kind === 'path' ? parsePathText(text, name) : parseAutoText(text, name);
 
 // ------------------------------------------------------------------------------------------------ serialization
 
@@ -674,6 +681,8 @@ export function canonicalProject(p: KProject): KProject {
 export const serializePath = (p: KPath): string => text(canonicalPath(p));
 export const serializeAuto = (a: KAuto): string => text(canonicalAuto(a));
 export const serializeProject = (p: KProject): string => text(canonicalProject(p));
+/** A path or auto document as its file text, by kind. */
+export const serializeDoc = (kind: FileKind, doc: KPath | KAuto): string => (kind === 'path' ? serializePath(doc as KPath) : serializeAuto(doc as KAuto));
 
 /** Rounds an editor-written coordinate to 3 decimals (the editor's write precision). */
 export function round3(n: number): number {

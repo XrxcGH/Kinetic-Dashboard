@@ -8,9 +8,9 @@
 // `zoom` on <html>; there, media queries still see the unzoomed window, and code that needs the real width divides
 // by cssZoom (see useNarrowWindow in App.tsx).
 import { create } from 'zustand';
+import { readLS, UI_SCALE_KEY, writeLS } from './storage';
 
 export const UI_SCALES = [0.9, 1, 1.1, 1.25, 1.5] as const;
-const KEY = 'kinetic.uiScale';
 
 interface ZoomBridge {
   setZoomFactor?(factor: number): void;
@@ -18,12 +18,8 @@ interface ZoomBridge {
 const bridge = (): ZoomBridge | undefined => (window as unknown as { kineticNative?: ZoomBridge }).kineticNative;
 
 function read(): number {
-  try {
-    const v = parseFloat(localStorage.getItem(KEY) || '1');
-    return (UI_SCALES as readonly number[]).includes(v) ? v : 1;
-  } catch {
-    return 1;
-  }
+  const v = parseFloat(readLS(UI_SCALE_KEY) || '1');
+  return (UI_SCALES as readonly number[]).includes(v) ? v : 1;
 }
 
 /** Applies the scale and returns the CSS zoom left on <html> (1 when the desktop app zooms the page itself). */
@@ -54,11 +50,7 @@ export const useUiScale = create<{ scale: number; cssZoom: number }>(() => {
 });
 
 export function setUiScale(scale: number) {
-  try {
-    localStorage.setItem(KEY, String(scale));
-  } catch {
-    /* ignore */
-  }
+  writeLS(UI_SCALE_KEY, String(scale));
   const cssZoom = apply(scale);
   useUiScale.setState({ scale, cssZoom });
 }

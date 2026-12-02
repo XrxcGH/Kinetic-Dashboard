@@ -9,16 +9,11 @@ import com.kinetic.auto.KineticCommands;
 import com.kinetic.auto.KineticDrivetrain;
 import com.kinetic.auto.KineticFrames;
 import com.kinetic.auto.KineticNamedCommands;
-import com.kinetic.auto.KineticProject;
 import com.kinetic.core.AutoFiles;
-import com.kinetic.sim.BioBuzzConstants.Shooter;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -82,8 +77,7 @@ final class SimAuto {
         double vx, vy, w;
 
         private String frame() {
-            KineticProject p = KineticAuto.project();
-            return p.frame;
+            return KineticAuto.project().frame;
         }
 
         private double size() {
@@ -109,7 +103,7 @@ final class SimAuto {
 
         @Override
         public void driveFieldRelative(double vxInPerS, double vyInPerS, double omegaRadPerS) {
-            if (!finite(vxInPerS) || !finite(vyInPerS) || !finite(omegaRadPerS)) {
+            if (!Double.isFinite(vxInPerS) || !Double.isFinite(vyInPerS) || !Double.isFinite(omegaRadPerS)) {
                 vxInPerS = 0;
                 vyInPerS = 0;
                 omegaRadPerS = 0;
@@ -158,10 +152,6 @@ final class SimAuto {
             double c = Math.cos(sim.heading), sn = Math.sin(sim.heading);
             return new double[]{vx * c + vy * sn, -vx * sn + vy * c, w};
         }
-    }
-
-    static boolean finite(double v) {
-        return !Double.isNaN(v) && !Double.isInfinite(v);
     }
 
     // ------------------------------------------------------------------------------------------------ named commands
@@ -277,7 +267,7 @@ final class SimAuto {
         KineticAuto.initLoop();
         KineticAutoPlan plan = KineticAuto.plan();
         double[] sp = plan != null ? plan.startPose() : null;
-        if (sp != null && finite(sp[0]) && finite(sp[1]) && finite(sp[2])) {
+        if (sp != null && Double.isFinite(sp[0]) && Double.isFinite(sp[1]) && Double.isFinite(sp[2])) {
             // field staff put the robot on the start pose of the chosen auto (once per auto, alliance, and pose)
             String key = KineticAuto.loadedAuto() + "|" + KineticAuto.alliance() + "|"
                     + String.format(Locale.US, "%.3f,%.3f,%.2f", sp[0], sp[1], sp[2]);
@@ -413,19 +403,8 @@ final class SimAuto {
         if (!from.isFile() || to.exists()) return 0;
         File parent = to.getParentFile();
         if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("Cannot create " + parent);
-        InputStream in = new FileInputStream(from);
-        try {
-            OutputStream out = new FileOutputStream(to);
-            try {
-                byte[] buf = new byte[16384];
-                int k;
-                while ((k = in.read(buf)) > 0) out.write(buf, 0, k);
-            } finally {
-                out.close();
-            }
-        } finally {
-            in.close();
-        }
+        // not Files.copy(Path, Path): on Windows it keeps the source's modified time; a fresh copy is stamped now
+        Files.write(to.toPath(), Files.readAllBytes(from.toPath()));
         return 1;
     }
 }

@@ -6,6 +6,8 @@ import com.kinetic.auto.KineticDrivetrain;
 import com.kinetic.auto.KineticNamedCommands;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 
+import java.util.Locale;
+
 /**
  * An autonomous OpMode that runs the autos made in the Kinetic Auto Builder. Subclass it, add
  * {@code @Autonomous}, and give it a drivetrain:
@@ -104,7 +106,7 @@ public abstract class KineticAutoOpMode extends OpMode {
         }
         try {
             telemetry.addData("Status", KineticAuto.status());
-            telemetry.addData("Time", String.format(java.util.Locale.US, "%.1f s", KineticAuto.elapsedS()));
+            telemetry.addData("Time", String.format(Locale.US, "%.1f s", KineticAuto.elapsedS()));
             String path = KineticAuto.currentPath();
             if (!path.isEmpty()) telemetry.addData("Path", path);
             addWarnings();

@@ -90,10 +90,6 @@
   --moss: #3f7355;
   --ember: #b8452a;
   --gold: #ffb81c;
-  /* Legacy names from the Graphite palette; kept so old references resolve to the new ink and paper. */
-  --graphite: #1a1228;
-  --paper: #fbf8ff;
-  --stone: #86759f;
 
   /* ink (dark, default): purple-tinted surfaces */
   --bg: #15101f;
@@ -173,7 +169,6 @@
 
 :root[data-theme='light'] {
   /* paper (light): lavender paper, purple chrome */
-  --graphite: #1e1530;
   --bg: #f6f2fb;
   --bg-2: #eee7f7;
   --panel: #fdfbff;

@@ -14,6 +14,7 @@ import { useRef, type FocusEvent as ReactFocusEvent, type KeyboardEvent as React
 import { create } from 'zustand';
 import { restoreFocus } from '../lib/focus';
 import { cssZoomFactor } from '../lib/uiScale';
+import { errorText } from '../lib/text';
 
 export type ToastKind = 'info' | 'ok' | 'warn' | 'err';
 
@@ -122,8 +123,7 @@ export function dismissToast(id: number) {
 
 /** Shows an error toast for a rejected promise / failed ResultMsg. */
 export function notifyError(prefix: string, e: unknown) {
-  const msg = e instanceof Error ? e.message : typeof e === 'string' ? e : JSON.stringify(e);
-  notify(`${prefix}: ${msg}`, 'err');
+  notify(`${prefix}: ${errorText(e)}`, 'err');
 }
 
 const TOAST_ICON: Record<ToastKind, string> = { info: 'i', ok: '✓', warn: '!', err: '✕' };
@@ -135,17 +135,11 @@ export function ToastHost() {
   const cameFrom = useRef<HTMLElement | null>(null);
   const stackRef = useRef<HTMLDivElement>(null);
 
-  const setHover = (id: number, on: boolean) => {
+  /** Pauses a toast's timer while it is hovered or focused (`key`), and resumes it when that ends. */
+  const setPaused = (id: number, key: 'hovered' | 'focused', on: boolean) => {
     const t = timers.get(id);
     if (!t) return;
-    t.hovered = on;
-    if (on) stopTimer(id);
-    else startTimer(id);
-  };
-  const setFocused = (id: number, on: boolean) => {
-    const t = timers.get(id);
-    if (!t) return;
-    t.focused = on;
+    t[key] = on;
     if (on) stopTimer(id);
     else startTimer(id);
   };
@@ -177,11 +171,11 @@ export function ToastHost() {
             <div
               key={t.id}
               className={`toast ${t.kind === 'info' ? '' : t.kind} ${t.leaving ? 'leaving' : ''}`}
-              onMouseEnter={() => setHover(t.id, true)}
-              onMouseLeave={() => setHover(t.id, false)}
-              onFocus={() => setFocused(t.id, true)}
+              onMouseEnter={() => setPaused(t.id, 'hovered', true)}
+              onMouseLeave={() => setPaused(t.id, 'hovered', false)}
+              onFocus={() => setPaused(t.id, 'focused', true)}
               onBlur={(e: ReactFocusEvent<HTMLDivElement>) => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(t.id, false);
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPaused(t.id, 'focused', false);
               }}
               onKeyDown={(e: ReactKeyboardEvent<HTMLDivElement>) => {
                 if (e.key !== 'Escape') return;

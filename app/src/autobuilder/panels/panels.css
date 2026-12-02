@@ -654,8 +654,7 @@
 .ab-ko-list,
 .ab-issue-list,
 .ab-mech-list,
-.ab-named-list,
-.ab-cmd-msgs {
+.ab-named-list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1084,7 +1083,9 @@ button.ab-cmd-chev:hover {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  list-style: none;
   margin: 4px 0 0 40px;
+  padding: 0;
 }
 .ab-cmd-enddrop,
 .ab-cmd-empty {

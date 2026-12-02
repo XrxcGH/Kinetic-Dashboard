@@ -1,6 +1,5 @@
 package com.kinetic.core;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -12,10 +11,12 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicLong;
@@ -188,12 +189,18 @@ public final class AutoFiles {
     }
 
     private static void addAsset(Map<String, byte[]> m, AssetProvider a, String rel) {
+        byte[] b = readAsset(a, rel);
+        if (b != null) m.put(rel, b);
+    }
+
+    /** The APK asset kinetic/rel, or null when it is missing, unreadable, or larger than MAX_BYTES. */
+    private static byte[] readAsset(AssetProvider a, String rel) {
         byte[] b = null;
         try {
             b = a.read(ASSET_DIR + "/" + rel);
         } catch (Throwable ignored) {
         }
-        if (b != null && b.length <= MAX_BYTES) m.put(rel, b);
+        return b != null && b.length <= MAX_BYTES ? b : null;
     }
 
     /** The APK copy of rel, or null. */
@@ -204,9 +211,8 @@ public final class AutoFiles {
         if (b != null || assets() instanceof AssetLister) return b;
         byte[] d = apkDirect.get(rel);
         if (d == null) {
-            Map<String, byte[]> one = new HashMap<String, byte[]>();
-            addAsset(one, assets(), rel);
-            d = one.containsKey(rel) ? one.get(rel) : MISSING;
+            d = readAsset(assets(), rel);
+            if (d == null) d = MISSING;
             apkDirect.put(rel, d);
         }
         return d == MISSING ? null : d;
@@ -312,16 +318,18 @@ public final class AutoFiles {
     public synchronized String[] names(String dir) {
         String ext = PATHS_DIR.equals(dir) ? PATH_EXT : AUTO_EXT;
         TreeSet<String> set = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
-        for (String rel : sdRels()) {
-            if (rel.startsWith(dir + "/")) set.add(rel.substring(dir.length() + 1, rel.length() - ext.length()));
-        }
+        addNames(set, sdRels(), dir, ext);
         Map<String, byte[]> apk = apkListed();
-        if (apk != null) {
-            for (String rel : apk.keySet()) {
-                if (rel.startsWith(dir + "/")) set.add(rel.substring(dir.length() + 1, rel.length() - ext.length()));
-            }
-        }
+        if (apk != null) addNames(set, apk.keySet(), dir, ext);
         return set.toArray(new String[0]);
+    }
+
+    /** Adds the names (without dir/ and ext) of the paths in rels that are inside dir. */
+    private static void addNames(Set<String> set, Collection<String> rels, String dir, String ext) {
+        String prefix = dir + "/";
+        for (String rel : rels) {
+            if (rel.startsWith(prefix)) set.add(rel.substring(prefix.length(), rel.length() - ext.length()));
+        }
     }
 
     /**
@@ -345,11 +353,7 @@ public final class AutoFiles {
         InputStream in = null;
         try {
             in = new FileInputStream(f);
-            ByteArrayOutputStream bo = new ByteArrayOutputStream((int) Math.min(f.length(), MAX_BYTES) + 16);
-            byte[] buf = new byte[16384];
-            int n;
-            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
-            return bo.toByteArray();
+            return Io.readAll(in);
         } catch (IOException e) {
             return null;
         } finally {

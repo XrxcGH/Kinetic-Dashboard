@@ -1,0 +1,188 @@
+// Live robot parts of Test Day: the side panel (status, active OpMode, telemetry screen), the OpMode buttons of a step,
+// and the telemetry values a step quotes.
+import { useState } from 'react';
+import type { OpModeInfo, TelemetryItem } from '@shared/protocol';
+import { useRobot } from '../../robot/store';
+import { BATTERY, batteryLevel } from '../../robot/selectors';
+import { navigate } from '../../lib/nav';
+import { notify, notifyError } from '../../components/toast';
+import { Icon } from '../../components/icons';
+
+/** Telemetry items whose caption (or line start) matches one of the phrases. */
+export function matchTelemetry(items: TelemetryItem[] | undefined, phrases: string[]): TelemetryItem[] {
+  if (!items || phrases.length === 0) return [];
+  const want = phrases.map((p) => p.toLowerCase());
+  const out: TelemetryItem[] = [];
+  for (const it of items) {
+    const cap = (it.k ?? '').trim().toLowerCase();
+    const line = it.v.trim().toLowerCase();
+    if (cap && want.some((w) => cap === w || (w.length >= 4 && cap.startsWith(w)))) out.push(it);
+    else if (!cap && want.some((w) => w.length >= 4 && line.startsWith(w))) out.push(it);
+  }
+  return out;
+}
+
+export function telemetryText(items: TelemetryItem[]): string {
+  return items.map((i) => (i.k ? `${i.k}: ${i.v}` : i.v)).join('\n');
+}
+
+/** INIT / START / STOP for an OpMode named in a step. */
+export function OpModeButtons({ op }: { op: OpModeInfo }) {
+  const state = useRobot((s) => s.opModeState);
+  const connected = useRobot((s) => s.status === 'connected');
+  const [busy, setBusy] = useState(false);
+  const active = state?.name === op.name && state.state !== 'STOPPED';
+  const run = async (action: 'init' | 'start' | 'stop') => {
+    setBusy(true);
+    try {
+      const verb = action === 'init' ? 'INIT' : action;
+      const r = await useRobot.getState().opMode(action, action === 'init' ? op.name : undefined);
+      if (!r.ok) notify(r.error || `Could not ${verb} ${op.name}`, 'err');
+    } catch (e) {
+      notifyError(`Could not ${action === 'init' ? 'INIT' : action} ${op.name}`, e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <span className="testday-opmode">
+      <span className="chip truncate" title={`${op.flavor === 'AUTONOMOUS' ? 'Autonomous' : 'TeleOp'} OpMode`}>
+        {op.flavor === 'AUTONOMOUS' ? 'Auto' : 'TeleOp'}: {op.name}
+      </span>
+      {!active && (
+        <button className={`btn small primary ${busy ? 'busy' : ''}`} disabled={!connected} onClick={() => run('init')}>
+          INIT
+        </button>
+      )}
+      {active && state?.state === 'INIT' && (
+        <button className={`btn small go ${busy ? 'busy' : ''}`} onClick={() => run('start')}>
+          {!busy && <Icon name="play" size={12} />} START
+        </button>
+      )}
+      {active && (
+        <button className={`btn small stop ${busy ? 'busy' : ''}`} onClick={() => run('stop')}>
+          {!busy && <Icon name="stop" size={12} />} STOP
+        </button>
+      )}
+      {active && <span className={`badge ${state?.state === 'RUNNING' ? 'ok' : 'warn'}`}>{state?.state === 'RUNNING' ? '● Running' : '◐ INIT'}</span>}
+    </span>
+  );
+}
+
+/** Live telemetry values for the captions a step quotes (shown on the selected step only). */
+export function LiveValues({ phrases }: { phrases: string[] }) {
+  const tel = useRobot((s) => s.telemetry);
+  const matched = matchTelemetry(tel?.items, phrases);
+  if (matched.length === 0) return null;
+  return (
+    <span className="testday-live" aria-live="off">
+      {matched.slice(0, 6).map((m, i) => (
+        <span key={i} className="testday-live-chip" title={m.k ? `${m.k}: ${m.v}` : m.v}>
+          {m.k && <b>{m.k}:</b>} <span className="mono">{m.v}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Right side: robot status, the active OpMode with START / STOP, and the telemetry screen. */
+export function LivePanel() {
+  const status = useRobot((s) => s.status);
+  const state = useRobot((s) => s.opModeState);
+  const tel = useRobot((s) => s.telemetry);
+  const battery = useRobot((s) => s.values['Robot/Battery'] as number | undefined);
+  const active = state?.name && !state.name.startsWith('$') && state.state !== 'STOPPED' ? state : null;
+  const [busy, setBusy] = useState(false);
+  const act = async (action: 'start' | 'stop') => {
+    setBusy(true);
+    try {
+      const r = await useRobot.getState().opMode(action);
+      if (!r.ok) notify(r.error || `Could not ${action} the OpMode`, 'err');
+    } catch (e) {
+      notifyError(`Could not ${action} the OpMode`, e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <aside className="testday-side panel" aria-label="Live robot">
+      <div className="td-side-head">
+        <Icon name="robot" size={18} />
+        <h2>Live robot</h2>
+        <span className="spacer" />
+        <span className={`badge ${status === 'connected' ? 'ok' : status === 'connecting' ? 'warn' : 'off'}`} role="status">
+          <span className={`dot ${status === 'connected' ? 'ok' : status === 'connecting' ? 'warn' : 'err'}`} />
+          {status === 'connected' ? 'Connected' : status === 'connecting' ? 'Connecting…' : 'Not connected'}
+        </span>
+        {typeof battery === 'number' && (
+          <span className={`badge mono ${BATTERY[batteryLevel(battery)].badge}`} title="Battery voltage">
+            {batteryLevel(battery) === 'low' ? '! ' : ''}
+            {battery.toFixed(2)} V
+          </span>
+        )}
+      </div>
+      <div className="td-side-body">
+        {status !== 'connected' ? (
+          <div className="td-offline">
+            <Icon name="wifi" size={18} />
+            <span>
+              <strong>Not connected</strong>
+              Join the robot's Wi-Fi; Kinetic connects by itself. You can still tick boxes and take notes.
+            </span>
+          </div>
+        ) : (
+          <>
+            <div className="td-side-op">
+              <span className={`badge ${active?.state === 'RUNNING' ? 'ok' : active ? 'warn' : 'off'}`}>
+                {active ? `${active.state === 'RUNNING' ? '● RUNNING' : '◐ INIT'}` : '○ No OpMode'}
+              </span>
+              {active && (
+                <b className="truncate" title={active.name ?? ''}>
+                  {active.name}
+                </b>
+              )}
+            </div>
+            <div className="td-side-actions">
+              {active?.state === 'INIT' && (
+                <button className={`btn go ${busy ? 'busy' : ''}`} onClick={() => act('start')}>
+                  {!busy && <Icon name="play" size={14} />} START
+                </button>
+              )}
+              {active && (
+                <button className={`btn stop ${busy ? 'busy' : ''}`} onClick={() => act('stop')}>
+                  {!busy && <Icon name="stop" size={14} />} STOP
+                </button>
+              )}
+              {!active && (
+                <button className="btn" onClick={() => navigate('driver')}>
+                  Choose an OpMode…
+                </button>
+              )}
+            </div>
+          </>
+        )}
+        <div className="td-tel">
+          <div className="label">Telemetry</div>
+          <div className="testday-telemetry mono" aria-live="off">
+            {tel?.items?.length ? (
+              tel.items.map((it, i) => (
+                <div key={i} className="testday-tel-line">
+                  {it.k ? (
+                    <>
+                      <span className="muted">{it.k}: </span>
+                      {it.v}
+                    </>
+                  ) : (
+                    it.v
+                  )}
+                </div>
+              ))
+            ) : (
+              <div className="nodata">{status === 'connected' ? 'No telemetry yet. Run an OpMode to see its screen here.' : 'No telemetry yet.'}</div>
+            )}
+          </div>
+        </div>
+      </div>
+    </aside>
+  );
+}

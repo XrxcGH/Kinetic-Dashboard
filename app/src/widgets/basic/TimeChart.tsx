@@ -7,7 +7,8 @@
 import { useEffect, useRef } from 'react';
 import { getSeries, latestTime } from '../../robot/history';
 import { SERIES_COLORS, useTheme } from '../../lib/theme';
-import { formatNumber } from '../../lib/format';
+import { formatNumber, leafName } from '../../lib/format';
+import { lowerBound } from '../../lib/num';
 import { normalizeGraphPeriod, useDefaultGraphPeriod, useDefaultUpdatePeriod, useWidgetEnv } from '../../dashboard/widgetEnv';
 
 export interface ChartSeries {
@@ -82,18 +83,6 @@ function niceStep(range: number, target: number): number {
   const mag = Math.pow(10, Math.floor(Math.log10(raw || 1)));
   const n = raw / mag;
   return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * mag;
-}
-
-/** Index of the first sample with t >= x (binary search). */
-function lowerBound(t: number[], x: number): number {
-  let lo = 0;
-  let hi = t.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (t[mid] < x) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
 }
 
 function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -427,7 +416,7 @@ export function TimeChart({
           const i = Math.min(vis.end - 1, Math.max(vis.start, lowerBound(vis.data.t, t)));
           const color = resolveColor(p.series[si].color, si);
           const v = vis.data.v[i];
-          rows.push({ label: p.series[si].label || p.series[si].topic.split('/').pop() || '', value: formatNumber(v), color });
+          rows.push({ label: p.series[si].label || leafName(p.series[si].topic), value: formatNumber(v), color });
           // Marker where the cursor meets the line.
           const y = yOf(v);
           if (y >= top && y <= top + h) {

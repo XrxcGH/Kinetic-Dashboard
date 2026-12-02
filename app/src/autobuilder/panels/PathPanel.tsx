@@ -3,13 +3,12 @@
 import { useMemo } from 'react';
 import type { KPath } from '@shared/protocol';
 import { usePathTrajectory } from '../derived';
+import { AUTO_PERIOD_S } from '../model';
 import { fileKey, useAutoBuilder } from '../store';
 import { ConstraintsEditor } from './ConstraintsEditor';
 import { Msg, NumberField, SelectField, SwitchRow, TextField, newGesture } from './controls';
 import { usePathEditor, usePhysical } from './hooks';
 import { capWarnings, formatNumber, formatSeconds } from './logic';
-
-const AUTO_S = 30;
 
 export function PathPanel({ pathName }: { pathName: string }) {
   const path = useAutoBuilder((s) => s.files[fileKey('path', pathName)]?.doc as KPath | undefined);
@@ -45,7 +44,7 @@ export function PathPanel({ pathName }: { pathName: string }) {
           traj?.error && <Msg kind="error">{traj.error}</Msg>
         )}
       </div>
-      {traj?.traj && traj.traj.totalTimeS > AUTO_S && <Msg kind="warn">This path alone is longer than the 30 s AUTO period.</Msg>}
+      {traj?.traj && traj.traj.totalTimeS > AUTO_PERIOD_S && <Msg kind="warn">This path alone is longer than the 30 s AUTO period.</Msg>}
 
       <h4 className="ab-sub">Constraints</h4>
       <SwitchRow

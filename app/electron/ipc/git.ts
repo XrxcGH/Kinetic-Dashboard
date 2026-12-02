@@ -1,11 +1,18 @@
 // git.* channels and the git part of project.info.  Every call is `git -C <dir> ...` without a shell.
 import path from 'node:path';
-import type { CommandResult, GitBranch, ProcHandle, ProjectInfo } from '../../shared/ipc';
+import type { CommandResult, GitBranch, GitCommit, ProcHandle, ProjectInfo } from '../../shared/ipc';
 import { parseStatus } from '../lib/parse';
 import { startProc } from './proc';
-import { absPath, notOption, run, str } from './util';
+import { absPath, notOption, run, str, type Handler } from './util';
 
 const GIT_ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', LANG: 'C' };
+/** `git log --format`: hash, subject, committer date (ISO), author name, separated by U+001F. */
+const COMMIT_FORMAT = '--format=%H%x1f%s%x1f%cI%x1f%an';
+
+function parseCommit(line: string): GitCommit {
+  const [hash, subject, date, author] = line.split('\x1f');
+  return { hash, subject, date, author };
+}
 
 export function git(dir: string, args: string[], timeoutMs = 60_000): Promise<CommandResult> {
   return run('git', ['-C', dir, ...args], { env: GIT_ENV, timeoutMs });
@@ -17,13 +24,9 @@ export async function gitInfo(dir: string): Promise<ProjectInfo['git']> {
   const s = parseStatus(st.stdout);
   const [remote, last] = await Promise.all([
     git(dir, ['remote', 'get-url', 'origin'], 10_000),
-    git(dir, ['log', '-1', '--format=%H%x1f%s%x1f%cI%x1f%an'], 10_000),
+    git(dir, ['log', '-1', COMMIT_FORMAT], 10_000),
   ]);
-  let lastCommit = null;
-  if (last.ok && last.stdout.trim()) {
-    const [hash, subject, date, author] = last.stdout.trim().split('\x1f');
-    lastCommit = { hash, subject, date, author };
-  }
+  const lastCommit = last.ok && last.stdout.trim() ? parseCommit(last.stdout.trim()) : null;
   let branch = s.branch;
   if (branch === '(detached)' && lastCommit) branch = `(detached at ${lastCommit.hash.slice(0, 7)})`;
   return {
@@ -85,18 +88,12 @@ function clone(urlArg: unknown, parentArg: unknown, branchArg: unknown): ProcHan
   });
 }
 
-async function log(dirArg: unknown, n: unknown) {
+async function log(dirArg: unknown, n: unknown): Promise<GitCommit[]> {
   const dir = absPath(dirArg, 'dir');
   const count = typeof n === 'number' && n > 0 ? Math.min(500, Math.floor(n)) : 20;
-  const r = await git(dir, ['log', `-${count}`, '--format=%H%x1f%s%x1f%cI%x1f%an']);
+  const r = await git(dir, ['log', `-${count}`, COMMIT_FORMAT]);
   if (!r.ok) return [];
-  return r.stdout
-    .split(/\r?\n/)
-    .filter(Boolean)
-    .map((l) => {
-      const [hash, subject, date, author] = l.split('\x1f');
-      return { hash, subject, date, author };
-    });
+  return r.stdout.split(/\r?\n/).filter(Boolean).map(parseCommit);
 }
 
 async function diff(dirArg: unknown): Promise<string> {
@@ -119,7 +116,6 @@ async function commit(dirArg: unknown, messageArg: unknown, filesArg: unknown): 
   return git(dir, ['commit', '-a', '-m', message]);
 }
 
-type Handler = (...args: unknown[]) => unknown;
 export const gitHandlers = {
   'git.branches': branches,
   'git.checkout': checkout,

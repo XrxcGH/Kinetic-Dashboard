@@ -72,7 +72,7 @@ A card can name a topic your robot does not send, for example a card from a layo
 
 ## 5. Try it without a robot
 
-The simulator is a demo: it plays **team 38063's 2026-27 BIOBUZZ robot**, so every page has something to show. It has that robot's OpModes, telemetry, a flywheel and shot table, a moving robot with its planned autonomous route on the BIOBUZZ field, a fake Limelight that sees AprilTags only when facing the goal, the `BioBuzzConstants` tunables, and a hardware list.
+The simulator plays a demo shooter robot for the 2026-27 BIOBUZZ season, so every page has something to show. It has that robot's OpModes, telemetry, a flywheel and shot table, a moving robot with its planned autonomous route on the BIOBUZZ field, a fake Limelight that sees AprilTags only when facing the goal, the `BioBuzzConstants` tunables, and a hardware list.
 
 ```powershell
 cd Kinetic-Dashboard/robot/sim
@@ -81,7 +81,7 @@ cd Kinetic-Dashboard/robot/sim
 
 Then type `localhost` in the address box and press **Enter**. The simulator needs a JDK, preferably 17 (what FTC builds with). It looks in `JAVA_HOME`, your `PATH`, and the usual install folders (Eclipse Temurin, Microsoft, Azul Zulu, Amazon Corretto, Oracle, and the JDK inside Android Studio), prefers 17 and then 21, and prints the one it uses. With no JDK it stops and says what to install.
 
-Your robot does not need any of the demo's parts. Kinetic does not expect a class named `BioBuzzConstants`, a shooter, a Limelight, Pedro Pathing, or the BIOBUZZ topic names: they are one team's code. [Team 38063's robot](examples/team-38063.md) shows what that team added, as a worked example.
+Your robot does not need any of the demo's parts. Kinetic does not expect a class named `BioBuzzConstants`, a shooter, a Limelight, Pedro Pathing, or the demo's topic names: they belong to one robot's code. [Example: team 38063's robot](examples/team-38063.md) shows what one team added, as a worked example.
 
 ## Without the Kinetic library
 
@@ -130,15 +130,4 @@ This is a summary of the 2026-2027 Competition Manual (Team Update 11): R704 is 
 
 ## Keyboard shortcuts
 
-On the Dashboard, press **?** for the full list (it is also in **Settings → Shortcuts**). The most useful ones:
-
-| Keys | Action |
-|---|---|
-| **Esc** (Drive Station page) | STOP the running OpMode |
-| **1** … **9** (or **Ctrl+1** … **Ctrl+9**) | Switch dashboard tab |
-| **L** (or **E**) | Lock or unlock the dashboard layout |
-| **A** / **T** | Open the Widgets panel / show or hide the Topics panel |
-| **Ctrl+Z** / **Ctrl+Y** | Undo / redo the last layout change |
-| **Ctrl+S** / **Ctrl+Shift+S** | Save the layout now / save a copy as a JSON file |
-| **Ctrl+O** / **Ctrl+D** | Open a layout file / download the layout stored on the robot |
-| **P**, **F**, **S** (Test Day page) | Pass, fail, or skip the selected step |
+Two pages have their own keys: **Esc** on the Drive Station page stops the running OpMode, and **P**, **F**, and **S** on the Test Day page pass, fail, or skip the selected step. On the Dashboard, press **?** for the full list (it is also in **Settings → Shortcuts**); the dashboard keys are in [Keyboard shortcuts](dashboard.md#keyboard-shortcuts).

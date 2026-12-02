@@ -4,7 +4,8 @@
 // Colors come from the theme tokens in pages/driver/driver.css (.vg-*); pressed buttons fill and dip (CSS transitions).
 import { memo, useId, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import type { GamepadState } from '@shared/protocol';
-import { clamp, round3, toCircle, type GamepadButton } from './state';
+import { round3, toCircle, type GamepadButton } from './state';
+import { clamp } from '../../../lib/num';
 
 export interface VirtualGamepadProps {
   state: GamepadState;

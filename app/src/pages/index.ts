@@ -9,7 +9,8 @@ import DashboardPage from './DashboardPage';
 import DriverPage from './DriverPage';
 import TunablesPage from './TunablesPage';
 import TestDayPage from './TestDayPage';
-import ShooterPage, { useShooterPageRelevant } from './ShooterPage';
+import ShooterPage from './ShooterPage';
+import { useShooterPageRelevant } from './shooter/shooterSources';
 import AutosPage from './AutosPage';
 import HardwarePage from './HardwarePage';
 import CodePage from './CodePage';
@@ -17,6 +18,7 @@ import IntegrationsPage from './IntegrationsPage';
 import LogsPage from './LogsPage';
 import DocsPage from './DocsPage';
 import SettingsPage from './SettingsPage';
+import { readJSON } from '../lib/storage';
 
 export interface PageDef {
   id: string;
@@ -61,12 +63,8 @@ export type PageVisibility = 'auto' | 'show' | 'hide';
 
 const VIS_KEY = 'kinetic.pageVisibility';
 let visibility: Record<string, PageVisibility> = (() => {
-  try {
-    const v = JSON.parse(localStorage.getItem(VIS_KEY) ?? '{}') as unknown;
-    return v && typeof v === 'object' ? (v as Record<string, PageVisibility>) : {};
-  } catch {
-    return {};
-  }
+  const v = readJSON<unknown>(VIS_KEY, {});
+  return v && typeof v === 'object' ? (v as Record<string, PageVisibility>) : {};
 })();
 const visListeners = new Set<() => void>();
 function subscribeVisibility(l: () => void) {

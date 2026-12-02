@@ -24,9 +24,14 @@ export const DEFAULT_UPDATE_PERIOD_MS = 50;
 /** App setting (number, ms): redraw period of widgets that have no period of their own.  Default 50. */
 export const DEFAULT_UPDATE_PERIOD_KEY = 'defaultUpdatePeriodMs';
 
-export function normalizeUpdatePeriod(v: unknown): number {
+/** A period setting in whole ms between lo and hi (a numeric string counts), or the fallback when it is not a number. */
+function clampMs(v: unknown, lo: number, hi: number, fallback: number): number {
   const n = typeof v === 'string' ? parseFloat(v) : v;
-  return typeof n === 'number' && Number.isFinite(n) ? Math.min(5000, Math.max(10, Math.round(n))) : DEFAULT_UPDATE_PERIOD_MS;
+  return typeof n === 'number' && Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : fallback;
+}
+
+export function normalizeUpdatePeriod(v: unknown): number {
+  return clampMs(v, 10, 5000, DEFAULT_UPDATE_PERIOD_MS);
 }
 
 /** React hook: the update period (ms) for widgets without their own setting. */
@@ -40,8 +45,7 @@ export const DEFAULT_GRAPH_PERIOD_MS = 33;
 export const DEFAULT_GRAPH_PERIOD_KEY = 'defaultGraphPeriodMs';
 
 export function normalizeGraphPeriod(v: unknown): number {
-  const n = typeof v === 'string' ? parseFloat(v) : v;
-  return typeof n === 'number' && Number.isFinite(n) ? Math.min(2000, Math.max(8, Math.round(n))) : DEFAULT_GRAPH_PERIOD_MS;
+  return clampMs(v, 8, 2000, DEFAULT_GRAPH_PERIOD_MS);
 }
 
 /** The "Default graph period" app setting, normalized (8 to 2000 ms, 33 when unset). */
@@ -136,7 +140,5 @@ export function useTopicValues(names: readonly (string | undefined)[]): unknown[
   return useThrottledRobot((s) => names.map((n) => (n ? s.values[n] : undefined)), sameItems);
 }
 
-/** true when robot data is flowing: connected live, or replaying a recording. */
-export function useRobotLive(): boolean {
-  return useRobot((s) => s.status === 'connected' || s.source === 'replay');
-}
+/** true when robot data is flowing (moved to robot/selectors; re-exported for the widgets). */
+export { useRobotLive } from '../robot/selectors';

@@ -1,142 +1,21 @@
 // Shot table widget: edits a double[][] {distance_in, speed_tps} tunable (by default the first one named SHOT_TABLE),
 // charts it with the robot's interpolation, marks the live range and speeds, records rows from the robot's live
 // values, sends them live, saves them on the robot, and writes them back into the code.
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { TunableField } from '@shared/protocol';
+import { useEffect, useRef, useState } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useRobot } from '../../robot/store';
 import { notify } from '../../components/toast';
-import { findShotTable } from '../../robot/discover';
 import {
-  checkRows, inRange, isSorted, recordRow, rowsToJava, rowsToValue, sortRows, useShotDrafts, velocityAt, type ShotRow,
+  inRange, isSorted, rowsToJava, rowsToValue, SHOT_TABLE_DEFAULTS, sortRows, useShotDrafts, useShotTable, velocityAt, type ShotRow, type ShotTableConfig,
 } from '../../tuning/shotTable';
 import { useWriteToCode } from '../../tuning/writeCode';
 import { useOpenSettings, useTopicValues } from '../../dashboard/widgetEnv';
 import { shortName, WidgetState } from '../basic/common';
-import { useShooterTopic } from '../../tuning/shooterTopics';
 import { NumberInput, Row, TopicInput, TunablePicker } from '../../components/pickers';
 import { monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useStyleVersion, withAlpha } from '../../lib/canvas';
 import { fx, num } from '../../lib/num';
-import { errorText } from '../../lib/text';
 import { Icon } from '../../components/panelKit';
 import '../../components/panelKit.css';
-
-export interface ShotTableConfig {
-  /** null = automatic: the first tunable named SHOT_TABLE. */
-  tunableId: string | null;
-  rangeTopic: string;
-  targetTopic: string;
-  actualTopic: string;
-  /** Robot button pressed together with "Record row" (so the robot logs it too) when pressRobotButton is on. */
-  recordButtonTopic: string;
-  pressRobotButton: boolean;
-  minSpeed: number;
-  maxSpeed: number;
-  /** "Record row" replaces the nearest row when it is closer than this (in); otherwise it adds a row. */
-  replaceWithin: number;
-  showChart: boolean;
-}
-
-export const SHOT_TABLE_DEFAULTS: ShotTableConfig = {
-  tunableId: null,
-  rangeTopic: 'Shooter/RangeIn',
-  targetTopic: 'Shooter/TargetTps',
-  actualTopic: 'Shooter/VelocityTps',
-  recordButtonTopic: 'Shooter/Record row',
-  pressRobotButton: false,
-  minSpeed: 200,
-  maxSpeed: 2800,
-  replaceWithin: 1.0,
-  showChart: true,
-};
-
-/** Everything about the bound shot table: robot value, shared draft, and the actions. */
-export function useShotTable(raw: ShotTableConfig) {
-  const merged = { ...SHOT_TABLE_DEFAULTS, ...raw };
-  // Still on the built-in Shooter/ names and this robot has none of them: read its own range and speed topics.
-  const range = useShooterTopic(merged.rangeTopic, SHOT_TABLE_DEFAULTS.rangeTopic, 'range');
-  const target = useShooterTopic(merged.targetTopic, SHOT_TABLE_DEFAULTS.targetTopic, 'target');
-  const actual = useShooterTopic(merged.actualTopic, SHOT_TABLE_DEFAULTS.actualTopic, 'actual');
-  const config = { ...merged, rangeTopic: range.name, targetTopic: target.name, actualTopic: actual.name };
-  const byId = useRobot((s) => s.tunableById);
-  const field: TunableField | undefined = config.tunableId ? byId[config.tunableId] : findShotTable(byId);
-  const id = field?.id ?? config.tunableId ?? '';
-  const draft = useShotDrafts((s) => (id ? s.drafts[id] : undefined));
-  const robotValue = field?.value;
-  useEffect(() => {
-    if (id && field) useShotDrafts.getState().sync(id, robotValue);
-  }, [id, field, robotValue]);
-  const rows = draft?.rows ?? [];
-  const sorted = useMemo(() => (isSorted(rows) ? rows : sortRows(rows.filter((r) => Number.isFinite(r.d) && Number.isFinite(r.v)))), [rows]);
-  const problems = useMemo(() => checkRows(rows, config.minSpeed, config.maxSpeed), [rows, config.minSpeed, config.maxSpeed]);
-  const hasErrors = problems.some((p) => p.level === 'err');
-
-  function setRows(next: ShotRow[], flash = -1) {
-    if (id) useShotDrafts.getState().setRows(id, next, flash);
-  }
-
-  async function send(): Promise<boolean> {
-    if (!field) return false;
-    if (field.readOnly) {
-      notify(`${field.name} is read-only on the robot: ${field.readOnlyReason ?? 'it cannot be changed live.'}`, 'err');
-      return false;
-    }
-    if (hasErrors) {
-      notify('Fix the red problems in the table first (the robot would refuse it).', 'err');
-      return false;
-    }
-    const value = rowsToValue(sortRows(rows));
-    try {
-      const r = await useRobot.getState().tune(field.id, value);
-      if (!r.ok) throw new Error(r.error || 'refused');
-      useShotDrafts.getState().reset(field.id, value);
-      notify(`Sent ${rows.length} rows to the robot (live, not saved yet).`, 'ok');
-      return true;
-    } catch (e) {
-      notify(`Send failed: ${errorText(e)}`, 'err');
-      return false;
-    }
-  }
-
-  async function save() {
-    if (!field) return;
-    if (draft?.dirty && !(await send())) return;
-    try {
-      const r = await useRobot.getState().tuneSave([field.id]);
-      if (!r.ok) throw new Error(r.error || 'refused');
-      notify('Saved on the robot. It is used at every robot start until you revert it.', 'ok');
-    } catch (e) {
-      notify(`Save failed: ${errorText(e)}`, 'err');
-    }
-  }
-
-  /** Records {current range, current target speed}; returns what was recorded or null. */
-  function record(): { d: number; v: number; actual?: number; index: number; replaced: boolean } | null {
-    const st = useRobot.getState();
-    const d = num(st.values[config.rangeTopic]);
-    const v = num(st.values[config.targetTopic]);
-    if (d == null || v == null) {
-      notify(`Need live values for ${config.rangeTopic} and ${config.targetTopic} to record a row.`, 'warn');
-      return null;
-    }
-    if (!id) {
-      notify('No shot table tunable found. Pick one in the widget settings.', 'warn');
-      return null;
-    }
-    if (!(v > 0)) {
-      notify('The target speed is 0. Spin the flywheel up to the speed that scores, then record.', 'warn');
-      return null;
-    }
-    const res = recordRow(rows, d, v, config.replaceWithin);
-    setRows(res.rows, res.index);
-    if (config.pressRobotButton && config.recordButtonTopic && st.topics[config.recordButtonTopic]?.writable) {
-      st.setTopic(config.recordButtonTopic, true).catch(() => undefined);
-    }
-    return { d: res.rows[res.index].d, v: res.rows[res.index].v, actual: num(st.values[config.actualTopic]), index: res.index, replaced: res.replaced };
-  }
-
-  return { config, field, id, draft, rows, sorted, problems, hasErrors, setRows, send, save, record };
-}
 
 /** Why there is no table to edit: offline, or no double[][] tunable named SHOT_TABLE (or the chosen one) on the robot. */
 function NoShotTable({ tunableId, onSettings, page }: { tunableId: string | null; onSettings?: () => void; page?: boolean }) {

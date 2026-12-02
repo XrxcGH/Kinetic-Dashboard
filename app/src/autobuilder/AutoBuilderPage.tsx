@@ -9,7 +9,9 @@
 //     hint: 'Draw paths on the field and chain them into autos; send them to the robot without a redeploy' }
 // right after the 'autos' entry.
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { openDoc, useNotConnectedText } from '../components/notConnected';
+import { useNotConnectedText } from '../components/notConnected';
+import { isTextTarget } from '../lib/dom';
+import { openDoc } from '../lib/nav';
 import { chooseProjectDir, useProjectDir } from '../lib/appSettings';
 import { isElectron } from '../lib/ipc';
 import { useRobot } from '../robot/store';
@@ -34,26 +36,13 @@ import {
 } from './io';
 import { FieldEditorSlot, InspectorSlot, ProjectSettingsDialogSlot } from './slots';
 import { Timeline } from './Timeline';
-import { TOOL_KEYS } from './Toolbar';
-import { Toolbar } from './Toolbar';
+import { Toolbar, TOOL_KEYS } from './Toolbar';
 import { canRedo, canUndo, parseFileKey, useAutoBuilder, type DocEntry, type EditorTool, type HistoryKey } from './store';
 import './shell.css';
 
 const PATH_ONLY_TOOLS: EditorTool[] = ['addWaypoint', 'rotationTarget', 'eventMarker', 'constraintZone', 'pointTowards'];
 const BROWSER_KEY = 'kinetic.autoBuilder.browserOpen';
 const NARROW_PX = 1180;
-
-function isTextTarget(t: EventTarget | null): boolean {
-  const el = t as HTMLElement | null;
-  if (!el) return false;
-  if (el.isContentEditable) return true;
-  if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true;
-  if (el.tagName === 'INPUT') {
-    const type = (el as HTMLInputElement).type;
-    return !['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'color'].includes(type);
-  }
-  return false;
-}
 
 /** Keyboard shortcuts of the shell (the canvas handles its own when it has the focus and marks them handled). */
 function useShortcuts(pageRef: RefObject<HTMLElement>) {

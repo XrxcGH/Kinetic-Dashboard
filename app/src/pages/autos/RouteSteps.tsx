@@ -9,22 +9,11 @@ import { useRobot } from '../../robot/store';
 import { leafName } from '../../lib/format';
 import { scrollBehavior } from '../../lib/a11y';
 import { useRouteProgress, useTopicNamesOfKind } from '../../robot/discover';
-import { fmt1, parseRoutePlan, planDurationSec, stepState, stepTimeText, type RoutePlanView, type RouteStepView, type StepState } from '../../field/routePlan';
+import { fmt1, fmtCount, parseRoutePlan, planDurationSec, ROUTE_KIND_LABEL, stepState, stepTimeText, type RoutePlanView, type RouteStepView, type StepState } from '../../field/routePlan';
 import { Empty, Icon } from '../../components/panelKit';
 import './routeSteps.css';
 
 // ------------------------------------------------------------------------------------------------ glyphs
-
-const KIND_LABEL: Record<RouteStepKind, string> = {
-  start: 'Start',
-  drive: 'Drive',
-  intake: 'Intake',
-  score: 'Score',
-  wait: 'Wait',
-  park: 'Park',
-  end: 'End',
-  marker: 'Marker',
-};
 
 /** A 5-point star around (12, 12), the same shape as the canvas score marker. */
 const STAR = (() => {
@@ -132,12 +121,12 @@ export function StepGlyph({ kind, error, size = 22 }: { kind: RouteStepKind; err
 // ------------------------------------------------------------------------------------------------ rows
 
 function plural(n: number, one: string, many: string): string {
-  return `${Number.isInteger(n) ? n : fmt1(n)} ${n === 1 ? one : many}`;
+  return `${fmtCount(n)} ${n === 1 ? one : many}`;
 }
 
 /** The small second line: kind, count, wait time, approximate pose, planned time. */
 function metaParts(s: RouteStepView): string[] {
-  const out: string[] = [KIND_LABEL[s.kind]];
+  const out: string[] = [ROUTE_KIND_LABEL[s.kind]];
   if (s.count != null && (s.kind === 'intake' || s.kind === 'score')) out.push(plural(s.count, 'piece', 'pieces'));
   if (s.kind === 'wait' && s.seconds != null && s.label) out.push(`${fmt1(s.seconds)} s`);
   if (s.nominal) out.push('approximate pose');

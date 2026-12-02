@@ -6,7 +6,7 @@ import org.junit.Test;
 
 import java.io.File;
 import java.net.URISyntaxException;
-import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -57,18 +57,15 @@ public class AutoFixturesTest {
     }
 
     @Test
-    public void appCopyIsIdenticalWhenPresent() throws Exception {
+    public void everyInputIsPresent() {
+        // the only copy of the fixtures: the app tests (app/tests/autobuilder) read this folder too
         File dir = fixtureDir();
-        File app = new File(dir, "../../../../app/tests/fixtures/auto");
-        if (!app.isDirectory()) return;
-        for (File f : AutoFixtureGen.inputs(dir)) {
-            assertTrue("app copy of " + f.getName(),
-                    Arrays.equals(Files.readAllBytes(f.toPath()), Files.readAllBytes(new File(app, f.getName()).toPath())));
-        }
-        for (File f : AutoFixtureGen.inputs(new File(dir, "expected"))) {
-            assertTrue("app copy of expected/" + f.getName(), Arrays.equals(Files.readAllBytes(f.toPath()),
-                    Files.readAllBytes(new File(app, "expected/" + f.getName()).toPath())));
-        }
+        List<String> names = new ArrayList<String>();
+        names.add("project.json");
+        for (String n : AutoFixtureGen.PATHS) names.add(n + ".kpath");
+        for (String n : AutoFixtureGen.PATHFIND) names.add(n + ".json");
+        for (String n : AutoFixtureGen.AUTOS) names.add(n + ".kauto");
+        for (String n : names) assertTrue("missing " + n + " in " + dir, new File(dir, n).isFile());
     }
 
     @SuppressWarnings("unchecked")

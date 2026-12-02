@@ -3,10 +3,9 @@ package com.kinetic.auto;
 import com.kinetic.core.Json;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -18,16 +17,16 @@ import java.util.Map;
 /**
  * Writes the cross-language Auto Builder fixtures. Not a test (the JUnit runner only picks *Test).
  * <pre>
- *   java -cp robot/test/out com.kinetic.auto.AutoFixtureGen robot/test/fixtures/auto app/tests/fixtures/auto
+ *   java -cp robot/test/out com.kinetic.auto.AutoFixtureGen robot/test/fixtures/auto
  * </pre>
- * Reads the inputs in args[0], writes expected/*.json into args[0] and args[1], and copies the inputs to args[1]
- * (byte-identical). Run it after any change to the Java math and keep both folders.
+ * Reads the inputs in args[0] and writes expected/*.json there. It is the only copy: the app tests
+ * (app/tests/autobuilder) read the same folder. Run it after any change to the Java math.
  */
 public final class AutoFixtureGen {
     private AutoFixtureGen() {
     }
 
-    static final Charset UTF8 = Charset.forName("UTF-8");
+    static final Charset UTF8 = StandardCharsets.UTF_8;
 
     /** Path fixtures (file name without .kpath), each gets expected/NAME.traj.json for the default alliance. */
     public static final String[] PATHS = {"straight", "s-curve", "rotation-targets", "constraint-zones",
@@ -209,45 +208,18 @@ public final class AutoFixtureGen {
 
     // ------------------------------------------------------------------------------------------------ main
 
-    /** Input file names (everything in the fixture folder except expected/). */
-    static List<File> inputs(File dir) {
-        List<File> out = new ArrayList<File>();
-        File[] files = dir.listFiles();
-        if (files == null) return out;
-        Arrays.sort(files);
-        for (File f : files) {
-            if (f.isFile()) out.add(f);
-        }
-        return out;
-    }
-
-    static void write(File f, byte[] bytes) throws IOException {
-        File parent = f.getParentFile();
-        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("Cannot create " + parent);
-        OutputStream os = new FileOutputStream(f);
-        try {
-            os.write(bytes);
-        } finally {
-            os.close();
-        }
-    }
-
     public static void main(String[] args) throws IOException {
-        if (args.length < 1) {
-            System.err.println("Usage: AutoFixtureGen <robot fixture dir> [<app fixture dir>]");
+        if (args.length != 1) {
+            System.err.println("Usage: AutoFixtureGen <fixture dir>");
             System.exit(2);
         }
-        File robotDir = new File(args[0]);
-        File appDir = args.length > 1 ? new File(args[1]) : null;
-        Map<String, Object> expected = generate(robotDir);
+        File dir = new File(args[0]);
+        Map<String, Object> expected = generate(dir);
+        File expectedDir = new File(dir, "expected");
+        Files.createDirectories(expectedDir.toPath());
         for (Map.Entry<String, Object> e : expected.entrySet()) {
-            byte[] bytes = pretty(e.getValue()).getBytes(UTF8);
-            write(new File(new File(robotDir, "expected"), e.getKey()), bytes);
-            if (appDir != null) write(new File(new File(appDir, "expected"), e.getKey()), bytes);
+            Files.write(new File(expectedDir, e.getKey()).toPath(), pretty(e.getValue()).getBytes(UTF8));
         }
-        if (appDir != null) {
-            for (File f : inputs(robotDir)) write(new File(appDir, f.getName()), Files.readAllBytes(f.toPath()));
-        }
-        System.out.println("Wrote " + expected.size() + " expected files" + (appDir != null ? " (and the app copy)" : ""));
+        System.out.println("Wrote " + expected.size() + " expected files");
     }
 }

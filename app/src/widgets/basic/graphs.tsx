@@ -7,6 +7,7 @@ import { toNumber } from '../../robot/history';
 import { formatNumber } from '../../lib/format';
 import { SERIES_COLORS } from '../../lib/theme';
 import { useRobot } from '../../robot/store';
+import { BATTERY_LOW, BATTERY_WARN } from '../../robot/selectors';
 import {
   Check,
   Field,
@@ -14,7 +15,9 @@ import {
   NumberInput,
   SCALE_H,
   SCALE_H_TICKS,
+  STATUS_GLYPH,
   Seg,
+  ThresholdFields,
   TickScale,
   TopicPicker,
   TopicState,
@@ -360,7 +363,8 @@ function Gauge({ config, width, height, updatePeriodMs }: WidgetProps<GaugeCfg>)
   );
 }
 
-function RangeSettings({ config, setConfig }: WidgetSettingsProps<GaugeCfg>) {
+/** Topic, range, units, and decimals.  Takes the settings props of any config that extends GaugeCfg (the bar's too). */
+function RangeSettings({ config, setConfig }: { config: GaugeCfg; setConfig(patch: Partial<GaugeCfg>): void }) {
   return (
     <>
       <Field label="Topic">
@@ -617,15 +621,8 @@ function NumberBar({ config, width, height, updatePeriodMs }: WidgetProps<BarCfg
 
 const barSettings = (p: WidgetSettingsProps<BarCfg>) => (
   <>
-    <RangeSettings {...(p as unknown as WidgetSettingsProps<GaugeCfg>)} />
-    <FieldGrid>
-      <Field label="Amber below">
-        <NumberInput value={p.config.warnBelow} onChange={(warnBelow) => p.setConfig({ warnBelow })} />
-      </Field>
-      <Field label="Red below">
-        <NumberInput value={p.config.errBelow} onChange={(errBelow) => p.setConfig({ errBelow })} />
-      </Field>
-    </FieldGrid>
+    <RangeSettings {...p} />
+    <ThresholdFields config={p.config} setConfig={p.setConfig} />
     <Check checked={!!p.config.vertical} onChange={(vertical) => p.setConfig({ vertical })}>
       Vertical (the scale moves to the side)
     </Check>
@@ -654,12 +651,12 @@ export const voltage: WidgetDefinition<BarCfg> = {
   type: 'voltage',
   name: 'Voltage view',
   category: 'Robot',
-  description: 'A voltage bar (4 to 13 V by default) with a labeled scale that turns amber below 12.6 V and red below 12 V.',
+  description: `A voltage bar (4 to 13 V by default) with a labeled scale that turns amber below ${BATTERY_WARN} V and red below ${BATTERY_LOW} V.`,
   icon: '⚡',
   bodyPadding: 10,
   defaultSize: { w: 4, h: 2 },
   minSize: { w: 2, h: 2 },
-  defaultConfig: (t) => ({ topic: t?.name ?? 'Robot/Battery', min: 4, max: 13, units: 'V', precision: 2, warnBelow: 12.6, errBelow: 12 }),
+  defaultConfig: (t) => ({ topic: t?.name ?? 'Robot/Battery', min: 4, max: 13, units: 'V', precision: 2, warnBelow: BATTERY_WARN, errBelow: BATTERY_LOW }),
   fit: (t) => (/volt|battery/i.test(t.name) && t.type === 'double' ? 7 : 0),
   component: NumberBar,
   settings: barSettings,
@@ -689,11 +686,11 @@ function Battery({ config, width, height }: WidgetProps<{ topic: string }>) {
         </span>
         {badge ? (
           <span className={`badge ${status}`}>
-            {status === 'ok' ? '✓' : status === 'warn' ? '!' : '✕'} {word}
+            {STATUS_GLYPH[status]} {word}
           </span>
         ) : (
           <span className={`bw-battery-mark ${status}`} title={word} aria-hidden>
-            {status === 'ok' ? '✓' : status === 'warn' ? '!' : '✕'}
+            {STATUS_GLYPH[status]}
           </span>
         )}
       </div>

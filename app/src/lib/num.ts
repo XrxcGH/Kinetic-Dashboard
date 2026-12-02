@@ -47,3 +47,15 @@ export function roundSig(v: number, digits = 10): number {
   if (!Number.isFinite(v) || v === 0) return v;
   return parseFloat(v.toPrecision(digits));
 }
+
+/** Index of the first sample with t >= x in a sorted array (binary search); t.length when there is none. */
+export function lowerBound(t: number[], x: number): number {
+  let lo = 0;
+  let hi = t.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (t[mid] < x) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}

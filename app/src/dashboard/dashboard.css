@@ -458,8 +458,6 @@
   min-height: 0;
   overflow: auto;
   position: relative;
-}
-.grid-scroll {
   /* The vertical scrollbar's room is always kept, so the column count does not change when it comes and goes. */
   scrollbar-gutter: stable;
 }
@@ -1177,7 +1175,6 @@
   color: var(--stop);
 }
 
-.wf-unknown,
 .wf-error {
   height: 100%;
   display: flex;
@@ -1192,29 +1189,6 @@
   font-size: 13px;
   line-height: 1.4;
   color: var(--muted);
-}
-.wf-unknown strong,
-.wf-error strong {
-  color: var(--text);
-}
-.wf-state-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-sm, 8px);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.wf-state-icon.stop {
-  background: var(--stop-soft);
-  color: var(--stop);
-}
-.wf-error-msg {
-  max-width: 100%;
-  font-family: var(--font-mono);
-  font-size: 12px;
 }
 
 /* List layout: a card that stacks cards. */
@@ -1422,6 +1396,8 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
+  border-radius: 0 0 var(--radius, 12px) var(--radius, 12px);
   animation: kf-fade-in var(--dur, 180ms) var(--ease) both;
 }
 .tt,
@@ -1602,6 +1578,12 @@
 .tt-topic.used .tt-name::after {
   content: ' ✓';
   font-size: 11px;
+}
+.tt-route-icon {
+  display: inline-flex;
+  margin-right: 5px;
+  vertical-align: -2px;
+  color: var(--accent);
 }
 .tt-writable {
   margin-left: 5px;
@@ -1948,10 +1930,6 @@
 }
 .sd-close {
   flex: none;
-}
-.sd-body {
-  overflow: hidden;
-  border-radius: 0 0 var(--radius, 12px) var(--radius, 12px);
 }
 .about-text {
   min-width: 0;

@@ -22,11 +22,15 @@ export const LABEL_SETS: readonly (readonly number[])[] = [
   [0, 4],
 ];
 
+/** A rounded scale number as text, with -0 written as "0". */
+function numText(n: number): string {
+  return String(Object.is(n, -0) ? 0 : n);
+}
+
 /** One scale number with at most two decimals and no trailing zeros ("12.6", "2800", "0"). */
 export function tickLabel(v: number): string {
   if (!Number.isFinite(v)) return '';
-  const n = Number(v.toFixed(Math.abs(v) >= 1000 ? 0 : 2));
-  return String(Object.is(n, -0) ? 0 : n);
+  return numText(Number(v.toFixed(Math.abs(v) >= 1000 ? 0 : 2)));
 }
 
 /** Five labels from min to max with as few decimals as they need ("4", "6.25", "8.5", "10.75", "13"). */
@@ -35,10 +39,7 @@ export function tickLabels(min: number, max: number, count = 5): string[] {
   const span = Math.abs(max - min) || 1;
   let d = 0;
   while (d < 3 && vals.some((v) => Math.abs(v - Number(v.toFixed(d))) > span * 1e-6)) d++;
-  return vals.map((v) => {
-    const n = Number(v.toFixed(d));
-    return String(Object.is(n, -0) ? 0 : n);
-  });
+  return vals.map((v) => numText(Number(v.toFixed(d))));
 }
 
 /** Width of `text` in the mono font at `font` px. */

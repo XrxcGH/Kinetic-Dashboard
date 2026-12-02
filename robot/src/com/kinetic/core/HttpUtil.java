@@ -47,7 +47,7 @@ public final class HttpUtil {
     /** Reads the request line and headers (max 32 KB). Returns null on a clean end of stream before any byte. */
     public static Request readRequest(InputStream in) throws IOException {
         ByteArrayOutputStream buf = new ByteArrayOutputStream(512);
-        int prev1 = -1, prev2 = -1, prev3 = -1;
+        int prev1 = -1, prev2 = -1;
         while (true) {
             int b = in.read();
             if (b < 0) {
@@ -57,7 +57,6 @@ public final class HttpUtil {
             buf.write(b);
             if (buf.size() > 32768) throw new IOException("request head too large");
             if (b == '\n' && (prev1 == '\n' || (prev1 == '\r' && prev2 == '\n'))) break;
-            prev3 = prev2;
             prev2 = prev1;
             prev1 = b;
         }

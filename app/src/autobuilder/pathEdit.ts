@@ -5,10 +5,11 @@ import type { AllianceColor, KCommandNode, KConstraintZone, KEventMarker, KPath,
 import { segmentControls, splitBezier } from './math/trajectory.ts';
 import { convertPoint, flipPoint, flipsFor } from './math/frames.ts';
 import { findPath } from './math/pathfind.ts';
+import { round3 } from './model.ts';
+import { isGroupNode, resolveMove } from './commandTree.ts';
 
 const len = (dx: number, dy: number) => Math.sqrt(dx * dx + dy * dy);
-const r3 = (n: number) => Math.round(n * 1000) / 1000;
-const r3p = (p: KPoint | null): KPoint | null => (p ? { x: r3(p.x), y: r3(p.y) } : null);
+const r3p = (p: KPoint | null): KPoint | null => (p ? { x: round3(p.x), y: round3(p.y) } : null);
 
 /** Applies a t mapping to every t-valued field (rotation targets, markers incl. endT, zones). */
 function remapTs(p: KPath, map: (t: number) => number): Pick<KPath, 'rotationTargets' | 'eventMarkers' | 'constraintZones' | 'pointTowardsZones'> {
@@ -31,19 +32,24 @@ function withWaypoint(p: KPath, i: number, w: KWaypoint): KPath {
   return { ...p, waypoints };
 }
 
-/** Moves anchor i (its controls move with it).  Locked waypoints do not move. */
-export function moveAnchor(p: KPath, i: number, x: number, y: number): KPath {
-  const w = p.waypoints[i];
-  if (!w || w.locked) return p;
+/** The waypoint with its anchor at (x, y); its controls move with it. */
+function shiftWaypoint(w: KWaypoint, x: number, y: number): KWaypoint {
   const dx = x - w.anchor.x;
   const dy = y - w.anchor.y;
-  if (dx === 0 && dy === 0) return p;
-  return withWaypoint(p, i, {
+  return {
     ...w,
     anchor: { x, y },
     prevControl: w.prevControl ? add(w.prevControl, dx, dy) : null,
     nextControl: w.nextControl ? add(w.nextControl, dx, dy) : null,
-  });
+  };
+}
+
+/** Moves anchor i (its controls move with it).  Locked waypoints do not move. */
+export function moveAnchor(p: KPath, i: number, x: number, y: number): KPath {
+  const w = p.waypoints[i];
+  if (!w || w.locked) return p;
+  if (x - w.anchor.x === 0 && y - w.anchor.y === 0) return p;
+  return withWaypoint(p, i, shiftWaypoint(w, x, y));
 }
 
 /**
@@ -187,14 +193,7 @@ export function setLinked(p: KPath, i: number, name: string | null, project: KPr
     const at = project.linkedWaypoints[name];
     if (at) {
       const q = convertPoint(project.frame, p.frame, project.fieldSizeIn, at.x, at.y);
-      const dx = q.x - w.anchor.x;
-      const dy = q.y - w.anchor.y;
-      nw = {
-        ...nw,
-        anchor: { x: q.x, y: q.y },
-        prevControl: w.prevControl ? add(w.prevControl, dx, dy) : null,
-        nextControl: w.nextControl ? add(w.nextControl, dx, dy) : null,
-      };
+      nw = shiftWaypoint(nw, q.x, q.y);
     }
   } else delete nw.linkedName;
   return withWaypoint(p, i, nw);
@@ -208,16 +207,9 @@ export function applyLinkedMove(paths: Record<string, KPath>, name: string, x: n
     let changed = false;
     const waypoints = p.waypoints.map((w) => {
       if (w.linkedName !== name) return w;
-      const dx = x - w.anchor.x;
-      const dy = y - w.anchor.y;
-      if (dx === 0 && dy === 0) return w;
+      if (x - w.anchor.x === 0 && y - w.anchor.y === 0) return w;
       changed = true;
-      return {
-        ...w,
-        anchor: { x, y },
-        prevControl: w.prevControl ? add(w.prevControl, dx, dy) : null,
-        nextControl: w.nextControl ? add(w.nextControl, dx, dy) : null,
-      };
+      return shiftWaypoint(w, x, y);
     });
     if (changed) out[k] = { ...p, waypoints };
   }
@@ -239,6 +231,13 @@ export const addConstraintZone = (p: KPath, z: KConstraintZone): KPath => ({ ...
 export const addPointTowardsZone = (p: KPath, z: KPointTowardsZone): KPath => ({ ...p, pointTowardsZones: [...p.pointTowardsZones, z] });
 
 type ListKey = 'rotationTargets' | 'eventMarkers' | 'constraintZones' | 'pointTowardsZones';
+/** The path list that holds each kind of list item (selection kinds and the panels' list kinds). */
+export const LIST_KEY = {
+  rotationTarget: 'rotationTargets',
+  eventMarker: 'eventMarkers',
+  constraintZone: 'constraintZones',
+  pointTowardsZone: 'pointTowardsZones',
+} as const;
 export function updateItem<K extends ListKey>(p: KPath, key: K, index: number, patch: Partial<KPath[K][number]>): KPath {
   const list = p[key] as KPath[K][number][];
   if (!list[index]) return p;
@@ -305,15 +304,12 @@ export function routeAround(p: KPath, iFrom: number, iTo: number, project: KProj
   return { path: { ...p, waypoints, ...remapTs(p, map) }, warning: res.warning, error: null };
 }
 
-// ---- command trees (index paths as in math/timeline.ts)
-
-type Group = Extract<KCommandNode, { children: KCommandNode[] }>;
-const isGroup = (n: KCommandNode): n is Group => n.type === 'sequential' || n.type === 'parallel' || n.type === 'race' || n.type === 'deadline';
+// ---- command trees (index paths as in commandTree.ts)
 
 /** Returns a copy of the tree with the node at `path` replaced by fn(node) (null = removed). */
 function mapAt(root: KCommandNode, path: number[], fn: (n: KCommandNode) => KCommandNode | null): KCommandNode {
   if (!path.length) return fn(root) ?? root;
-  if (!isGroup(root)) return root;
+  if (!isGroupNode(root)) return root;
   const [i, ...rest] = path;
   const child = root.children[i];
   if (!child) return root;
@@ -329,7 +325,7 @@ function mapAt(root: KCommandNode, path: number[], fn: (n: KCommandNode) => KCom
 
 export function insertCommand(root: KCommandNode, parent: number[], index: number, cmd: KCommandNode): KCommandNode {
   return mapAt(root, parent, (n) => {
-    if (!isGroup(n)) return n;
+    if (!isGroupNode(n)) return n;
     const children = n.children.slice();
     children.splice(Math.max(0, Math.min(index, children.length)), 0, cmd);
     return { type: n.type, children };
@@ -344,45 +340,11 @@ export function replaceCommand(root: KCommandNode, node: number[], cmd: KCommand
   return mapAt(root, node, () => cmd);
 }
 
-/** Moves a node to (toParent, toIndex); toParent/toIndex refer to the tree BEFORE the removal. */
-// Refused (same root returned): moving the root, moving a node into itself or its own subtree, a missing node, a
-// target that is not a group, and moves that land in the same place.
+/**
+ * Moves a node to (toParent, toIndex); toParent/toIndex refer to the tree BEFORE the removal.  Refused (same root
+ * returned) as in commandTree.resolveMove.
+ */
 export function moveCommand(root: KCommandNode, from: number[], toParent: number[], toIndex: number): KCommandNode {
-  if (!from.length) return root;
-  if (toParent.length >= from.length && from.every((v, i) => toParent[i] === v)) return root;
-  const node = nodeAt(root, from);
-  const target = nodeAt(root, toParent);
-  if (!node || !target || !isGroup(target)) return root;
-  const d = from.length - 1;
-  const fi = from[d];
-  const sameParent = toParent.length === d && toParent.every((v, i) => from[i] === v);
-  let index = Math.max(0, Math.min(toIndex, target.children.length));
-  if (sameParent) {
-    if (index === fi || index === fi + 1) return root;
-    if (index > fi) index -= 1;
-  }
-  const parent = toParent.slice();
-  if (parent.length > d && from.slice(0, d).every((v, i) => parent[i] === v) && parent[d] > fi) parent[d] -= 1;
-  return insertCommand(removeCommand(root, from), parent, index, node);
-}
-
-function nodeAt(root: KCommandNode, path: number[]): KCommandNode | null {
-  let n: KCommandNode = root;
-  for (const i of path) {
-    if (!isGroup(n) || !n.children[i]) return null;
-    n = n.children[i];
-  }
-  return n;
-}
-
-export function renamePathRefs(root: KCommandNode, from: string, to: string): KCommandNode {
-  if (root.type === 'path') return root.path === from ? { type: 'path', path: to } : root;
-  if (!isGroup(root)) return root;
-  let changed = false;
-  const children = root.children.map((c) => {
-    const n = renamePathRefs(c, from, to);
-    if (n !== c) changed = true;
-    return n;
-  });
-  return changed ? { type: root.type, children } : root;
+  const m = resolveMove(root, from, toParent, toIndex);
+  return m ? insertCommand(removeCommand(root, from), m.parent, m.index, m.node) : root;
 }

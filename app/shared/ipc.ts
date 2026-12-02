@@ -2,7 +2,7 @@
  * IPC contract between the renderer (React UI) and the Electron main process.
  * The preload script exposes a generic bridge: window.kineticNative = { invoke(channel, ...args), on(channel, cb) }.
  * src/lib/ipc.ts wraps it in the typed `native` object below.  electron/ipc/*.ts implement every channel.
- * Keep method names == channel names (e.g. native.git.status(dir) -> channel "git.status").
+ * Keep method names == channel names (e.g. native.git.branches(dir) -> channel "git.branches").
  */
 
 export interface AppInfo {
@@ -44,10 +44,11 @@ export interface ProjectInfo {
     remote: string | null;
     ahead: number;
     behind: number;
-    lastCommit: { hash: string; subject: string; date: string; author: string } | null;
+    lastCommit: GitCommit | null;
   };
 }
 
+export interface GitCommit { hash: string; subject: string; date: string; author: string }
 export interface GitBranch { name: string; current: boolean; remote: boolean; lastCommitDate?: string }
 export interface CommandResult { ok: boolean; code: number; stdout: string; stderr: string }
 
@@ -87,6 +88,9 @@ export interface SourceEdit {
 }
 export interface FieldDoc { className: string; field: string; doc: string; marker?: string; file: string; line: number }
 
+/** A file-type filter for the open and save dialogs. */
+export interface FileFilter { name: string; extensions: string[] }
+
 export interface LayoutFileInfo { name: string; file: string; modified: number }
 export interface RecordingInfo { name: string; file: string; size: number; modified: number }
 
@@ -99,8 +103,8 @@ export interface KineticNativeApi {
   };
   dialog: {
     openFolder(title?: string, defaultPath?: string): Promise<string | null>;
-    openFile(title?: string, filters?: { name: string; extensions: string[] }[]): Promise<string | null>;
-    saveFile(title?: string, defaultName?: string, filters?: { name: string; extensions: string[] }[]): Promise<string | null>;
+    openFile(title?: string, filters?: FileFilter[]): Promise<string | null>;
+    saveFile(title?: string, defaultName?: string, filters?: FileFilter[]): Promise<string | null>;
   };
   fs: {
     readText(path: string): Promise<string>;
@@ -131,7 +135,7 @@ export interface KineticNativeApi {
     fetch(dir: string): Promise<CommandResult>;
     pull(dir: string): Promise<CommandResult>;
     clone(url: string, parentDir: string, branch?: string): Promise<ProcHandle>;
-    log(dir: string, n?: number): Promise<{ hash: string; subject: string; date: string; author: string }[]>;
+    log(dir: string, n?: number): Promise<GitCommit[]>;
     diff(dir: string): Promise<string>;
     commit(dir: string, message: string, files?: string[]): Promise<CommandResult>;
   };

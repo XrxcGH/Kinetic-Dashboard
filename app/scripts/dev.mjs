@@ -1,7 +1,6 @@
 // Dev mode: Vite dev server (hot reload) for the renderer + esbuild for main/preload + Electron.
 import { createServer } from 'vite';
-import { spawn } from 'node:child_process';
-import { execSync } from 'node:child_process';
+import { execSync, spawn } from 'node:child_process';
 import electronPath from 'electron';
 
 const server = await createServer({ configFile: 'vite.config.ts' });

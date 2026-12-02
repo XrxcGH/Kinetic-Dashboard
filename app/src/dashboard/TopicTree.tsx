@@ -4,13 +4,17 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TopicInfo } from '@shared/protocol';
 import { useRobot } from '../robot/store';
-import { formatValue } from '../lib/format';
+import { formatValue, leafName } from '../lib/format';
+import { readJSON, TOPIC_TREE_OPEN_KEY, writeJSON } from '../lib/storage';
+import { createFocusRequest, useInterval } from '../lib/hooks';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { notify } from '../components/toast';
 import { setDragPayload, TOPIC_MIME } from './dragState';
 import { activeTab, addTab, addWidgetAuto, addWidgetsAuto, ensureUnlocked, useLayout } from './layoutStore';
-import { autoPopulateWidgets, fittingWidgets, makeInstance, topicInfoFor, widgetTopics } from './widgetFactory';
+import { autoPopulateWidgets, bestWidget, fittingWidgets, makeInstance, topicInfoFor, widgetTopics } from './widgetFactory';
+import type { WidgetInstance } from './types';
 import { DashIcon } from './icons';
+import { PanelSearch } from './PanelSearch';
 import { parseRoutePlan } from '../field/routePlan';
 
 interface Folder {
@@ -56,17 +60,7 @@ function allTopicsIn(f: Folder): string[] {
 
 type Row = { kind: 'folder'; folder: Folder; depth: number } | { kind: 'topic'; name: string; depth: number };
 
-const OPEN_KEY = 'kinetic.topicTreeOpen';
-
-function useTick(ms: number) {
-  const [, setT] = useState(0);
-  useEffect(() => {
-    const id = window.setInterval(() => setT((t) => t + 1), ms);
-    return () => clearInterval(id);
-  }, [ms]);
-}
-
-let handledFocusKey = 0;
+const useSearchFocus = createFocusRequest();
 
 /** `focusKey` changes when the panel wants the search box focused (the T shortcut). */
 export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
@@ -75,7 +69,7 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Set<string>>(() => {
     try {
-      return new Set(JSON.parse(localStorage.getItem(OPEN_KEY) || '[]'));
+      return new Set(readJSON<string[]>(TOPIC_TREE_OPEN_KEY, []));
     } catch {
       return new Set();
     }
@@ -85,15 +79,11 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const activeTabWidgets = useLayout((s) => s.layout.tabs.find((t) => t.id === s.activeTabId)?.widgets);
-  useTick(250);
+  // Re-renders the tree every 250 ms (live values, and value names that arrive without an announcement).
+  const [, setTick] = useState(0);
+  useInterval(() => setTick((t) => t + 1), 250);
 
-  useEffect(() => {
-    // Each request is honored once, also when it arrives together with the panel opening.
-    if (focusKey > handledFocusKey) {
-      handledFocusKey = focusKey;
-      searchRef.current?.focus();
-    }
-  }, [focusKey]);
+  useSearchFocus(focusKey, () => searchRef.current?.focus());
 
   // Names: announced topics plus values without an announcement.  Values change at 50 Hz, so the list of value names
   // is checked on the tree's own 250 ms tick (not on every store update) and only replaced when a name was added.
@@ -129,11 +119,7 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
   }, [tree, open, q]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(OPEN_KEY, JSON.stringify(Array.from(open)));
-    } catch {
-      /* ignore */
-    }
+    writeJSON(TOPIC_TREE_OPEN_KEY, Array.from(open));
   }, [open]);
 
   useEffect(() => {
@@ -178,10 +164,10 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
   const addAllHere = (f: Folder) => {
     const tab = activeTab();
     if (!tab || !ensureUnlocked('add widgets')) return;
-    const list: ReturnType<typeof makeInstance>[] = [];
+    const list: WidgetInstance[] = [];
     for (const name of allTopicsIn(f)) {
       const info = topicInfoFor(name);
-      const def = fittingWidgets(info)[0]?.def;
+      const def = bestWidget(info);
       if (def) list.push(makeInstance(def, info));
     }
     // One step: a single Ctrl+Z removes them all.
@@ -290,31 +276,7 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
 
   return (
     <div className="tt">
-      <div className="sd-search">
-        <DashIcon name="search" className="sd-search-icon" />
-        <input
-          ref={searchRef}
-          className="input sd-search-input"
-          placeholder="Search topics"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label="Search topics"
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') {
-              e.preventDefault();
-              listRef.current?.focus();
-            } else if (e.key === 'Escape' && query) {
-              e.stopPropagation();
-              setQuery('');
-            }
-          }}
-        />
-        {query && (
-          <button className="sd-search-clear" onClick={() => setQuery('')} aria-label="Clear the search" title="Clear the search">
-            <DashIcon name="close" size={12} />
-          </button>
-        )}
-      </div>
+      <PanelSearch inputRef={searchRef} label="Search topics" value={query} onChange={setQuery} onArrowDown={() => listRef.current?.focus()} />
       <div className="sd-hint hint">
         {names.length ? (
           <>
@@ -435,7 +397,7 @@ const TopicRow = memo(function TopicRow({
   onAdd(name: string): void;
   onMenu(name: string, x: number, y: number): void;
 }) {
-  const leaf = name.slice(name.lastIndexOf('/') + 1);
+  const leaf = leafName(name);
   const type = info?.type ?? (value === undefined ? '?' : Array.isArray(value) ? 'array' : typeof value === 'number' ? 'double' : typeof value);
   const isRoute = info?.kind === 'route';
   const text = value === undefined ? '—' : isRoute ? routeValueText(value) : formatValue(value);
@@ -471,7 +433,7 @@ const TopicRow = memo(function TopicRow({
       </span>
       <span className="tt-name truncate">
         {isRoute && (
-          <span aria-hidden title="Planned route" style={{ display: 'inline-flex', marginRight: 5, verticalAlign: -2, color: 'var(--accent)' }}>
+          <span className="tt-route-icon" aria-hidden title="Planned route">
             <DashIcon name="route" size={13} />
           </span>
         )}

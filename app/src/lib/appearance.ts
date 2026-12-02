@@ -65,9 +65,7 @@ export function contrast(a: Rgb, b: Rgb): number {
 
 /** Moves `color` toward `toward` in small steps until it has at least `ratio` contrast against `against`. */
 function untilContrast(color: Rgb, against: Rgb, toward: Rgb, ratio = 4.5): Rgb {
-  let c = color;
-  for (let i = 0; i <= 40 && contrast(c, against) < ratio; i++) c = mix(color, toward, i / 40);
-  return c;
+  return untilAll(color, toward, (c) => contrast(c, against) >= ratio);
 }
 
 const WHITE: Rgb = [255, 255, 255];
@@ -165,12 +163,9 @@ export function accentVariables(hex: string, theme: ThemeName): Record<string, s
   const accentStrong = theme === 'dark' ? mix(accent, WHITE, 0.3) : mix(accent, BLACK, 0.28);
   const accentText = contrast(t.paper, accent) >= contrast(t.ink, accent) ? t.paper : t.ink;
 
-  // Primary buttons: the team color with readable text; the hover moves away from the text too.
-  const btnLight = contrast(t.paper, base) >= contrast(t.ink, base);
-  const btnText = btnLight ? t.paper : t.ink;
-  const btnAway = btnLight ? BLACK : WHITE;
-  const btn = untilContrast(base, btnText, btnAway);
-  const btnHover = untilContrast(mix(btn, btnAway, 0.12), btnText, btnAway);
+  // Primary buttons: the title-bar color and text; the hover moves away from the text too.
+  const btn = head;
+  const btnHover = untilContrast(mix(head, headAway, 0.12), headText, headAway);
 
   // Active tab pill.
   const tabActiveBg = theme === 'dark' ? mix(base, WHITE, 0.82) : t.panel;
@@ -190,7 +185,7 @@ export function accentVariables(hex: string, theme: ThemeName): Record<string, s
     '--accent-text': toHex(accentText),
     '--btn-primary-bg': toHex(btn),
     '--btn-primary-hover': toHex(btnHover),
-    '--btn-primary-text': toHex(btnText),
+    '--btn-primary-text': toHex(headText),
     '--info': toHex(accent),
     '--info-soft': rgba(accent, theme === 'dark' ? 0.14 : 0.1),
     '--grid-line': rgba(accent, theme === 'dark' ? 0.07 : 0.08),

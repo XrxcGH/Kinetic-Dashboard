@@ -1,13 +1,15 @@
 // Widgets tab of the side panel: every widget as a small card (icon, name, its full description, default size).
 // Drag a card onto the grid to place it (the grid shows a green or red outline at the widget's size), or click it /
 // press Enter to add it at the first free spot.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { createFocusRequest } from '../lib/hooks';
 import type { WidgetCategory } from './types';
 import { allWidgets } from './registry';
 import { LIST_LAYOUT_TYPE, useGridSize } from './layoutStore';
 import { listLayoutSize, sizeOf } from './widgetFactory';
 import { WIDGET_MIME, setDragPayload } from './dragState';
 import { DashIcon } from './icons';
+import { PanelSearch } from './PanelSearch';
 
 type GalleryCategory = WidgetCategory | 'Layout';
 
@@ -69,7 +71,7 @@ export interface WidgetGalleryProps {
   focusKey?: number;
 }
 
-let handledFocusKey = 0;
+const useSearchFocus = createFocusRequest();
 
 export function WidgetGallery({ onAdd, focusKey = 0 }: WidgetGalleryProps) {
   const [query, setQuery] = useState('');
@@ -77,19 +79,15 @@ export function WidgetGallery({ onAdd, focusKey = 0 }: WidgetGalleryProps) {
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const cell = useGridSize();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // `cell` on purpose: the entries' sizes are in cells of the current grid.
   const entries = useMemo(buildEntries, [cell]);
   // Roving focus: only one card is in the Tab order (the last one focused, else the first); arrows move between them.
   const [focusedType, setFocusedType] = useState<string | null>(null);
 
-  useEffect(() => {
-    // Each request is honored once, also when it arrives together with the panel opening.
-    if (focusKey > handledFocusKey) {
-      handledFocusKey = focusKey;
-      searchRef.current?.focus();
-      searchRef.current?.select();
-    }
-  }, [focusKey]);
+  useSearchFocus(focusKey, () => {
+    searchRef.current?.focus();
+    searchRef.current?.select();
+  });
 
   const categories = useMemo(() => {
     const present = new Set(entries.map((e) => e.category));
@@ -118,35 +116,18 @@ export function WidgetGallery({ onAdd, focusKey = 0 }: WidgetGalleryProps) {
 
   return (
     <div className="wg">
-      <div className="sd-search">
-        <DashIcon name="search" className="sd-search-icon" />
-        <input
-          ref={searchRef}
-          className="input sd-search-input"
-          placeholder="Search widgets"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label="Search widgets"
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') {
-              e.preventDefault();
-              listRef.current?.querySelector<HTMLElement>('.wg-card')?.focus();
-            } else if (e.key === 'Enter') {
-              // Enter in the search box adds the first match.
-              const first = groups[0]?.items[0];
-              if (first) onAdd(first.type);
-            } else if (e.key === 'Escape' && query) {
-              e.stopPropagation();
-              setQuery('');
-            }
-          }}
-        />
-        {query && (
-          <button className="sd-search-clear" onClick={() => setQuery('')} aria-label="Clear the search" title="Clear the search">
-            <DashIcon name="close" size={12} />
-          </button>
-        )}
-      </div>
+      <PanelSearch
+        inputRef={searchRef}
+        label="Search widgets"
+        value={query}
+        onChange={setQuery}
+        onArrowDown={() => listRef.current?.querySelector<HTMLElement>('.wg-card')?.focus()}
+        onEnter={() => {
+          // Enter in the search box adds the first match.
+          const first = groups[0]?.items[0];
+          if (first) onAdd(first.type);
+        }}
+      />
       <div className="wg-cats" role="group" aria-label="Widget categories">
         {(['All', ...categories] as (GalleryCategory | 'All')[]).map((c) => (
           <button

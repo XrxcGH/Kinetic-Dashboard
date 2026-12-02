@@ -4,11 +4,11 @@
 // labels, the hover tooltip), so color is never the only cue.
 import { cssVar } from '../lib/theme';
 import {
-  aroundCands, aroundInto, chipBox, cornerAnchor, drawChipText, fitText, frameHeadingToPedro, fromFrame, LABEL_MIN_PX, Placer, putCand, readableOn, ringCands, toScreen, type BoxRect, type Frame,
-  type View,
+  aroundCands, aroundInto, chipBox, cornerAnchor, drawChipText, fitText, frameHeadingToPedro, fromFrame, LABEL_MIN_PX, Placer, putCand, readableInk, ringCands, toScreen, type BoxRect, type Circle,
+  type Frame, type View,
 } from './fieldView';
 import { auditText } from '../lib/canvasAudit';
-import { fmt1, stepState, stepTimeText, type RoutePlanView, type RouteStepView, type StepState } from './routePlan';
+import { fmt1, fmtCount, ROUTE_KIND_LABEL, stepState, stepTimeText, type RoutePlanView, type RouteStepView, type StepState } from './routePlan';
 import { uiFont, withAlpha, type Palette } from '../lib/canvas';
 
 // ------------------------------------------------------------------------------------------------ colors
@@ -198,15 +198,8 @@ export function tagGlyph(ctx: Ctx, x: number, y: number, s: number, color: strin
 
 // ------------------------------------------------------------------------------------------------ placement
 
-interface Circle {
-  x: number;
-  y: number;
-  r: number;
-}
-
-// The one label layout of a frame (fieldView.ts): route shapes, lines, badges, and labels register there with the
-// field's own structure, tile labels, and robot labels, so nothing collides.  Re-exported for older imports.
-export { Placer };
+// The one label layout of a frame (fieldView.ts Placer): route shapes, lines, badges, and labels register there with
+// the field's own structure, tile labels, and robot labels, so nothing collides.
 
 /** Label priorities in the frame's placer (higher is placed first; see fieldView.ts). */
 const PRIO = { currentBadge: 95, currentLabel: 94, badge: 60, tag: 58, label: 55, count: 45 } as const;
@@ -503,7 +496,7 @@ export function drawRoute(ctx: Ctx, input: RouteDrawInput, o: RouteDrawOptions):
           ctx.stroke();
           ctx.setLineDash([]);
           at = { x: sx, y: sy, r: shape + 2 };
-          if (!small && s.count != null) textRows.push({ x: sx, y: sy, r: shape + 2, text: `+${fmtN(s.count)}`, color: C.intake, alpha: a });
+          if (!small && s.count != null) textRows.push({ x: sx, y: sy, r: shape + 2, text: `+${fmtCount(s.count)}`, color: C.intake, alpha: a });
         }
         break;
       }
@@ -539,7 +532,7 @@ export function drawRoute(ctx: Ctx, input: RouteDrawInput, o: RouteDrawOptions):
           ctx.stroke();
           ctx.setLineDash([]);
           at = { x: sx, y: sy, r: shape + 3 };
-          if (!small && s.count != null) textRows.push({ x: sx, y: sy, r: shape + 3, text: `×${fmtN(s.count)}`, color: C.score, alpha: a });
+          if (!small && s.count != null) textRows.push({ x: sx, y: sy, r: shape + 3, text: `×${fmtCount(s.count)}`, color: C.score, alpha: a });
         }
         break;
       }
@@ -639,7 +632,7 @@ export function drawRoute(ctx: Ctx, input: RouteDrawInput, o: RouteDrawOptions):
     const font = uiFont(LABEL_MIN_PX, 700);
     for (const t of textRows) {
       const b = chipBox(ctx, font, t.text, 3, 0);
-      const color = readableOn(t.color, C.panel, C.text);
+      const color = readableInk(t.color, C.panel, C.text);
       // below, right, left, and above the shape, then its corners and one and two steps further out
       const cands = placer.list();
       putCand(cands, 0, t.x - b.w / 2, t.y + t.r + 2);
@@ -820,10 +813,6 @@ export function drawRoute(ctx: Ctx, input: RouteDrawInput, o: RouteDrawOptions):
   return { hits, kinds };
 }
 
-function fmtN(n: number): string {
-  return Number.isInteger(n) ? String(n) : fmt1(n);
-}
-
 function toCircle([x, y]: [number, number], r: number): Circle {
   return { x, y, r };
 }
@@ -867,14 +856,7 @@ function endFlag(ctx: Ctx, x: number, y: number, ink: string, C: RouteColors, sm
 
 const LEGEND_ORDER: LegendKind[] = ['drive', 'start', 'intake', 'score', 'wait', 'park', 'end', 'marker', 'nominal', 'error', 'fix', 'odo'];
 const LEGEND_TEXT: Record<LegendKind, string> = {
-  drive: 'Drive',
-  start: 'Start',
-  intake: 'Intake',
-  score: 'Score',
-  wait: 'Wait',
-  park: 'Park',
-  end: 'End',
-  marker: 'Marker',
+  ...ROUTE_KIND_LABEL,
   nominal: 'Approximate',
   error: 'Flagged',
   fix: 'Tag fix',

@@ -35,6 +35,18 @@ const CLOSE_W = 30;
 export const DASH_GRID_PANEL_ID = 'dash-grid-panel';
 export const dashTabId = (id: string) => `dash-tab-${id}`;
 
+/** Asks for a name and adds an empty tab (the + button, the Edit menu, and the empty layout). */
+export async function promptNewTab() {
+  const name = await askText({
+    title: 'New tab',
+    label: 'Tab name',
+    initial: `Tab ${useLayout.getState().layout.tabs.length + 1}`,
+    okLabel: 'Add tab',
+    validate: (v) => (v.trim() ? null : 'Type a name.'),
+  });
+  if (name) addTab(name.trim());
+}
+
 export function TabBar() {
   const tabs = useLayout((s) => s.layout.tabs);
   const activeId = useLayout((s) => s.activeTabId);
@@ -111,17 +123,6 @@ export function TabBar() {
     listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [activeId, tabs.length]);
 
-  const newTab = async () => {
-    const name = await askText({
-      title: 'New tab',
-      label: 'Tab name',
-      initial: `Tab ${tabs.length + 1}`,
-      okLabel: 'Add tab',
-      validate: (v) => (v.trim() ? null : 'Type a name.'),
-    });
-    if (name) addTab(name.trim());
-  };
-
   const remove = async (t: DashboardTab) => {
     if (t.widgets.length) {
       const ok = await askConfirm({
@@ -167,6 +168,13 @@ export function TabBar() {
       { label: 'Export tab as JSON…', icon: <DashIcon name="export" />, onSelect: () => void exportTab(t) },
       { label: 'Delete tab…', icon: <DashIcon name="trash" />, shortcut: 'Delete', danger: true, onSelect: () => void remove(t) },
     ];
+  };
+
+  /** Ends renaming: a new, non-empty name is applied (Enter and leaving the field). */
+  const commitRename = (t: DashboardTab, value: string) => {
+    const v = value.trim();
+    if (v && v !== t.name) renameTab(t.id, v);
+    setRenaming(null);
   };
 
   const focusTab = (i: number) => window.requestAnimationFrame(() => listRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[i]?.focus());
@@ -312,20 +320,14 @@ export function TabBar() {
                   onKeyDown={(e) => {
                     e.stopPropagation();
                     if (e.key === 'Enter') {
-                      const v = (e.target as HTMLInputElement).value.trim();
-                      if (v && v !== t.name) renameTab(t.id, v);
-                      setRenaming(null);
+                      commitRename(t, (e.target as HTMLInputElement).value);
                       focusTab(i);
                     } else if (e.key === 'Escape') {
                       setRenaming(null);
                       focusTab(i);
                     }
                   }}
-                  onBlur={(e) => {
-                    const v = e.target.value.trim();
-                    if (v && v !== t.name) renameTab(t.id, v);
-                    setRenaming(null);
-                  }}
+                  onBlur={(e) => commitRename(t, e.target.value)}
                 />
               ) : (
                 // data-text reserves the width of the bold (active) label, so tabs do not shift when the selection changes.
@@ -363,7 +365,7 @@ export function TabBar() {
           <DashIcon name="moveRight" size={14} />
         </button>
       )}
-      <button className="dash-tab-add" onClick={() => void newTab()} aria-label="Add a tab" title="Add a tab">
+      <button className="dash-tab-add" onClick={() => void promptNewTab()} aria-label="Add a tab" title="Add a tab">
         <DashIcon name="plus" size={16} />
       </button>
       {menu && <PopupMenu x={menu.x} y={menu.y} items={menuItems(menu.tab)} onClose={() => setMenu(null)} label={`Tab ${menu.tab.name}`} minWidth={270} returnFocus={() => document.querySelector<HTMLElement>('.dash-tab.active') ?? document.querySelector<HTMLElement>('.dash-tab')} />}

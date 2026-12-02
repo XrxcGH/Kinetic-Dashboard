@@ -10,17 +10,16 @@
      shell    .app > .nav (.nav-brand, .nav-section > .nav-section-title + .nav-item(.active) > .nav-icon + .nav-label),
               .main > .connbar, .page-wrap > .page(.fill), .replay-bar, .statusbar
      layout   .page-header (h1, then .page-sub on its own line, and a right-aligned .toolbar), .toolbar, .row, .col,
-              .split, .grid-2 / .grid-3 (responsive card grids), .scroll (overflow auto), .spacer (flex: 1)
+              .split, .scroll (overflow auto), .spacer (flex: 1)
      cards    .panel (12 px radius, 20 px padding, resting shadow; change the padding with --panel-pad),
               .panel-title (heading inside a panel), .panel-head (purple header bar as the first child of a .panel),
-              .card (the panel look without padding, clips its children) > .card-head (purple title bar) + .card-body,
-              .elevate-hover (lifts 2 px with a deeper shadow on hover)
+              .card (the panel look without padding, clips its children) > .card-head (purple title bar)
      buttons  .btn (36 px) + .primary (Iris) | .go (green) | .stop (red) | .warn (amber) | .ghost | .small (28 px) |
               .icon (square) | .busy (spinner, blocks clicks) | .block (full width)
      inputs   .input, .select, .textarea (+ .small for 28 px), .checkbox (label wrapping an input), .slider,
               .switch (label > input + .switch-track; add .big) or <Switch/> from components/Switch.tsx,
-              .seg > button(.active) segmented control, .form-grid (label / control grid), .field-row
-     text     h1-h4, .muted, .mono, .label (mono eyebrow), .hint, .big-value, .num-big, .code (pre block), .kbd,
+              .seg > button(.active) segmented control, .form-grid (label / control grid)
+     text     h1-h4, .muted, .mono, .label (mono eyebrow), .hint, .num-big, .code (pre block), .kbd,
               .text-go / .text-stop / .text-warn / .text-accent, .truncate (one line + ellipsis; add a title tooltip)
      status   .badge (pill) + .ok | .warn | .err | .info | .off ;  .dot + .ok | .warn | .err | .info | .off ;  .chip
      data     .table (comfortable rows, sticky header, no zebra) inside an optional .table-box (rounded, scrolls),
@@ -34,8 +33,7 @@
               .nodata (muted "no data" centered in its box), .skeleton (shimmer placeholder), .spinner (.lg)
 
    MOTION (durations come from tokens that collapse under prefers-reduced-motion; see the end of this file)
-     enter    .fade-in, .slide-up (fade + 8 px rise), .slide-down, .slide-in-right, .pop-in (fade + scale),
-              .drawer-in-right / .drawer-in-left (slide in from a window edge), .page-anim (page entrance)
+     enter    .fade-in, .slide-up (fade + 8 px rise), .slide-down, .pop-in (fade + scale), .page-anim (page entrance)
      lists    .stagger > * (children rise in with a small per-child delay, first 12 children)
      state    .pulse (soft breathing opacity), .flash (brief accent highlight; change the element's key to replay),
               .shake (error nudge), .btn.busy, .skeleton, <span className="spinner" />
@@ -54,7 +52,7 @@
                (.card-head, .panel-head, tab strips) use var(--focus-ring-head) instead.  Icon-only buttons need
                aria-label; toasts and the status bar are aria-live="polite"; tie labels to inputs.
      type      14 px body text, 13 px in dense tables and buttons, 11 px minimum for captions, line-height >= 1.4,
-               tabular numbers (.mono / .num-big / .big-value) for live values.  UI scale (90-150 %) is CSS zoom.
+               tabular numbers (.mono / .num-big) for live values.  UI scale (90-150 %) is CSS zoom.
    ===================================================================================================== */
 
 * {
@@ -354,10 +352,6 @@ body {
   outline: none;
   box-shadow: none;
 }
-.page-placeholder {
-  color: var(--muted);
-  padding: 40px;
-}
 
 /* ---------------------------------------------------------------- connection bar (top) */
 /* ConnectionBar fits itself to the width by levels (useFitLevel): shorter status text, the build chip and other
@@ -507,12 +501,12 @@ body {
   text-align: left;
 }
 .rec-dot {
-  width: 9px;
-  height: 9px;
-  flex: none;
+  display: inline-block;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   background: var(--stop);
-  display: inline-block;
+  flex: none;
 }
 .connbar-theme-icon {
   display: inline-grid;
@@ -714,16 +708,6 @@ body {
   gap: var(--space-4);
   min-height: 0;
 }
-.grid-2 {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
-  gap: var(--space-4);
-}
-.grid-3 {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
-  gap: var(--space-4);
-}
 .scroll {
   overflow: auto;
   min-height: 0;
@@ -755,9 +739,6 @@ body {
   border-radius: var(--radius);
   box-shadow: var(--shadow-1);
   overflow: hidden;
-}
-.card-body {
-  padding: var(--widget-pad);
 }
 /* Purple title bars: .card-head inside a .card, .panel-head as the first child of a padded .panel. */
 .card-head,
@@ -801,14 +782,6 @@ body {
   outline: none;
   box-shadow: var(--focus-ring-head);
 }
-.elevate-hover {
-  transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease);
-}
-.elevate-hover:where(:hover) {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-2);
-  border-color: var(--border-strong);
-}
 
 /* ====================================================================================================
    TEXT
@@ -832,12 +805,6 @@ body {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.45;
-}
-.big-value {
-  font-family: var(--font-mono);
-  font-size: 28px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 .num-big {
   font-family: var(--font-mono);
@@ -1293,12 +1260,6 @@ input[type='range']:focus-visible {
   letter-spacing: 0;
   text-transform: none;
 }
-.field-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
 
 /* ====================================================================================================
    STATUS
@@ -1704,10 +1665,6 @@ input[type='range']:focus-visible {
   margin: 6px 4px;
   background: var(--border);
 }
-.menu-search {
-  width: calc(100% - 4px);
-  margin: 2px 2px 6px;
-}
 
 /* Toasts: one placement for the whole app.  .toast-lane is a row of the app's column, between the page area and the
    replay and status bars.  Closed it is 0 px tall; .open grows it to its toasts' height (grid rows 0fr -> 1fr, so the
@@ -1982,16 +1939,6 @@ input[type='range']:focus-visible {
     transform: none;
   }
 }
-@keyframes kf-slide-in-right {
-  from {
-    opacity: 0;
-    transform: translateX(16px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
 @keyframes kf-pop-in {
   from {
     opacity: 0;
@@ -2037,26 +1984,6 @@ input[type='range']:focus-visible {
   from {
     opacity: 0;
     transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes kf-drawer-in-right {
-  from {
-    opacity: 0.4;
-    transform: translateX(100%);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes kf-drawer-in-left {
-  from {
-    opacity: 0.4;
-    transform: translateX(-100%);
   }
   to {
     opacity: 1;
@@ -2133,17 +2060,8 @@ input[type='range']:focus-visible {
 .slide-down {
   animation: kf-slide-down var(--dur-slow) var(--ease) both;
 }
-.slide-in-right {
-  animation: kf-slide-in-right var(--dur-slow) var(--ease) both;
-}
 .pop-in {
   animation: kf-pop-in var(--dur) var(--ease-spring) both;
-}
-.drawer-in-right {
-  animation: kf-drawer-in-right var(--dur-slow) var(--ease) both;
-}
-.drawer-in-left {
-  animation: kf-drawer-in-left var(--dur-slow) var(--ease) both;
 }
 .pulse {
   animation: kf-pulse 1.6s var(--ease-in-out) infinite;
@@ -2227,9 +2145,6 @@ input[type='range']:focus-visible {
    RESPONSIVE (1024 x 640 up to 4K)
    ==================================================================================================== */
 @media (max-width: 900px) {
-  .grid-2 {
-    grid-template-columns: 1fr;
-  }
   .split {
     flex-direction: column;
   }

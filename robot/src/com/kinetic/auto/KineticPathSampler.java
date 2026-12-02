@@ -12,6 +12,7 @@ import static com.kinetic.auto.KineticAutoMath.EPS_LEN;
 import static com.kinetic.auto.KineticAutoMath.MIN_PATH_LEN_IN;
 import static com.kinetic.auto.KineticAutoMath.RAD2DEG;
 import static com.kinetic.auto.KineticAutoMath.RES_IN;
+import static com.kinetic.auto.KineticAutoMath.finite;
 
 /**
  * Fixed-resolution arc-length sampling of a path's cubic Bezier segments, in the
@@ -219,10 +220,6 @@ public final class KineticPathSampler {
                 corner[q] = true;
             }
         }
-    }
-
-    private static boolean finite(double v) {
-        return !Double.isNaN(v) && !Double.isInfinite(v);
     }
 
     // ------------------------------------------------------------------------------------------------ Bezier (2.3)

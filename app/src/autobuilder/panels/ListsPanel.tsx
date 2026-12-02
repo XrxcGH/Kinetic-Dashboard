@@ -4,7 +4,7 @@
 import type { AllianceColor, KCommandNode, KConstraintZone, KEventMarker, KPath, KPointTowardsZone, KProject, KRotationTarget } from '@shared/protocol';
 import { pathTrajectory } from '../derived';
 import { sampleAt } from '../math/trajectory';
-import { addConstraintZone, addEventMarker, addPointTowardsZone, addRotationTarget, removeItem, updateItem } from '../pathEdit';
+import { addConstraintZone, addEventMarker, addPointTowardsZone, addRotationTarget, LIST_KEY, removeItem, updateItem } from '../pathEdit';
 import { fileKey, useAutoBuilder, type Selection } from '../store';
 import { MarkerCommandTree } from './CommandTree';
 import { ConstraintsEditor } from './ConstraintsEditor';
@@ -13,12 +13,6 @@ import { useCommandSuggestions, usePathEditor, usePhysical, useRegisteredCommand
 import { formatNumber } from './logic';
 
 export type ListKind = 'rotationTarget' | 'eventMarker' | 'constraintZone' | 'pointTowardsZone';
-const LIST_KEY = {
-  rotationTarget: 'rotationTargets',
-  eventMarker: 'eventMarkers',
-  constraintZone: 'constraintZones',
-  pointTowardsZone: 'pointTowardsZones',
-} as const;
 export const LIST_TITLE: Record<ListKind, string> = {
   rotationTarget: 'Rotation targets',
   eventMarker: 'Event markers',

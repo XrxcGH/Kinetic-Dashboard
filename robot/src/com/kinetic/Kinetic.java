@@ -2,6 +2,7 @@ package com.kinetic;
 
 import com.kinetic.core.Json;
 import com.kinetic.core.KineticCore;
+import com.kinetic.core.LimelightLink;
 import com.kinetic.core.Topic;
 import com.kinetic.core.TopicStore;
 import com.kinetic.core.Tunables;
@@ -48,8 +49,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * the server does not run and every call here returns after one volatile read: inputs return their default, buttons
  * return false. Saved tunables still apply and logs still reach the robot's log file.
  *
- * <p><b>Overloads.</b> A boxed number ({@code Integer}, {@code Double}) now resolves to {@link #put(String, Object)},
- * which publishes it as the same double topic as before. {@code Kinetic.put(name, null)} is ambiguous (as before): write
+ * <p><b>Overloads.</b> A boxed number ({@code Integer}, {@code Double}) resolves to {@link #put(String, Object)}, which
+ * publishes it as a double topic, like a primitive number. {@code Kinetic.put(name, null)} is ambiguous: write
  * {@code Kinetic.put(name, (String) null)}.
  */
 public final class Kinetic {
@@ -61,7 +62,7 @@ public final class Kinetic {
      * the camera and the 5800/5801 forwarders exist only while the active configuration has a Limelight 3A; another
      * address turns them on regardless, and null turns them off.
      */
-    public static volatile String limelightHost = "172.29.0.1";
+    public static volatile String limelightHost = LimelightLink.DEFAULT_HOST;
 
     /** Same as {@link TunableListener}, for code that prefers {@code Kinetic.TunableListener}. */
     public interface TunableListener extends com.kinetic.TunableListener {
@@ -580,7 +581,7 @@ public final class Kinetic {
     }
 
     /** Compares only the keys setFieldFrame and setRobotSize own (frame, robot); role and group set by helpers stay. */
-    static boolean fieldMetaMatches(Topic t, Map<String, Object> meta) {
+    private static boolean fieldMetaMatches(Topic t, Map<String, Object> meta) {
         Map<String, Object> m = t.meta();
         if (m == meta) return true;
         Object f = meta == null ? null : meta.get("frame");
@@ -592,7 +593,7 @@ public final class Kinetic {
     }
 
     /** The topic's meta with frame and robot replaced by the global ones (other keys kept). */
-    static Map<String, Object> mergeFieldMeta(Map<String, Object> existing, Map<String, Object> global) {
+    private static Map<String, Object> mergeFieldMeta(Map<String, Object> existing, Map<String, Object> global) {
         if (existing == null || existing.isEmpty()) return global;
         Map<String, Object> out = new LinkedHashMap<String, Object>(existing);
         out.remove("frame");
@@ -601,25 +602,9 @@ public final class Kinetic {
         return out;
     }
 
-    private static boolean metaMatches(Topic t, Map<String, Object> meta) {
-        Map<String, Object> m = t.meta();
-        if (m == meta) return true;
-        return m != null && m.size() == meta.size() && String.valueOf(meta.get("frame")).equals(String.valueOf(m.get("frame")));
-    }
-
-    private static Map<String, Object> metaOf(Topic t) {
-        return t.meta();
-    }
-
     /** Robot pose on the field: topic "Field/&lt;name&gt;" = [x, y, headingRad] (inches). */
     public static void pose(String name, double xIn, double yIn, double headingRad) {
-        if (off()) return;
-        try {
-            Topic t = fieldTopic(name, Topic.DOUBLE_ARR, "pose");
-            store().setValue(t, new double[]{xIn, yIn, headingRad}, KineticCore.now());
-        } catch (Throwable e) {
-            failOnce("pose", name, e);
-        }
+        pose(name, xIn, yIn, headingRad, -1);
     }
 
     /**
@@ -809,14 +794,11 @@ public final class Kinetic {
 
     // ------------------------------------------------------------------------------------------------ inputs
 
-    private static Topic input(String name, String type, String kind, Object def, Map<String, Object> meta) {
+    private static Topic input(String name, String type, String kind, Object def) {
         TopicStore s = store();
         Topic t = s.get(name);
-        if (t != null && t.writable() && kind.equals(t.kind()) && type.equals(t.type())
-                && (meta == null || metaMatches(t, meta))) {
-            return t;
-        }
-        return s.define(name, type, kind, true, meta, def);
+        if (t != null && t.writable() && kind.equals(t.kind()) && type.equals(t.type())) return t;
+        return s.define(name, type, kind, true, null, def);
     }
 
     /** A number the dashboard can edit; returns the current value (def until changed). */
@@ -825,7 +807,7 @@ public final class Kinetic {
         try {
             Topic t = store().get(name);
             if (t == null || !t.writable() || !"number".equals(t.kind()) || !Topic.DOUBLE.equals(t.type())) {
-                t = input(name, Topic.DOUBLE, "number", Double.valueOf(def), null); // boxes only when defining
+                t = input(name, Topic.DOUBLE, "number", Double.valueOf(def)); // boxes only when defining
             }
             Object v = t.value();
             return v instanceof Double ? (Double) v : def;
@@ -858,7 +840,7 @@ public final class Kinetic {
     public static boolean toggle(String name, boolean def) {
         if (off()) return def;
         try {
-            Topic t = input(name, Topic.BOOLEAN, "toggle", def, null);
+            Topic t = input(name, Topic.BOOLEAN, "toggle", def);
             Object v = t.value();
             return v instanceof Boolean ? (Boolean) v : def;
         } catch (Throwable e) {
@@ -871,7 +853,7 @@ public final class Kinetic {
     public static String text(String name, String def) {
         if (off()) return def;
         try {
-            Topic t = input(name, Topic.STRING, "text", def == null ? "" : def, null);
+            Topic t = input(name, Topic.STRING, "text", def == null ? "" : def);
             Object v = t.value();
             return v instanceof String ? (String) v : def;
         } catch (Throwable e) {
@@ -900,7 +882,8 @@ public final class Kinetic {
         Topic t = store().get(name);
         boolean ok = t != null && t.writable() && "chooser".equals(t.kind()) && Topic.STRING.equals(t.type());
         if (ok) {
-            Object cur = metaOf(t) == null ? null : metaOf(t).get("options");
+            Map<String, Object> m = t.meta();
+            Object cur = m == null ? null : m.get("options");
             ok = cur == opts || (cur instanceof String[] && Arrays.equals((String[]) cur, opts));
         }
         if (!ok) {
@@ -955,7 +938,7 @@ public final class Kinetic {
     public static boolean button(String name) {
         if (off()) return false;
         try {
-            Topic t = input(name, Topic.BOOLEAN, "button", Boolean.FALSE, null);
+            Topic t = input(name, Topic.BOOLEAN, "button", Boolean.FALSE);
             return store().consumeButton(t);
         } catch (Throwable e) {
             failOnce("button", name, e);

@@ -5,13 +5,9 @@
 //   pedro: origin at the red audience corner, x right, y up, 0..S (the drawing frame).
 //   ftc:   official FTC field frame, origin at the center; FTC (x, y) = (S/2 − pedroY, pedroX − S/2); heading = pedro + 90°.
 import type { AllianceFlip, AutoFrame, KPath, KPoint, KPose, KProject } from '@shared/protocol';
+import { wrapDeg } from './trajectory.ts';
 
 export const FRAME_CONVENTION_VERSION = 2;
-
-/** a − 360·ceil((a − 180) / 360): result in (−180, 180]. */
-function wrap(a: number): number {
-  return a - 360 * Math.ceil((a - 180) / 360);
-}
 
 /** Frame point -> pedro. */
 export function toPedro(frame: AutoFrame, S: number, x: number, y: number): KPoint {
@@ -25,12 +21,12 @@ export function fromPedro(frame: AutoFrame, S: number, x: number, y: number): KP
 
 /** Frame rotation (deg) -> pedro rotation (deg), wrapped to (−180, 180]. */
 export function rotationToPedro(frame: AutoFrame, rotationDeg: number): number {
-  return frame === 'ftc' ? wrap(rotationDeg - 90) : rotationDeg;
+  return frame === 'ftc' ? wrapDeg(rotationDeg - 90) : rotationDeg;
 }
 
 /** Pedro rotation (deg) -> frame rotation (deg), wrapped to (−180, 180]. */
 export function rotationFromPedro(frame: AutoFrame, rotationDeg: number): number {
-  return frame === 'ftc' ? wrap(rotationDeg + 90) : rotationDeg;
+  return frame === 'ftc' ? wrapDeg(rotationDeg + 90) : rotationDeg;
 }
 
 export function convertPoint(from: AutoFrame, to: AutoFrame, S: number, x: number, y: number): KPoint {
@@ -57,11 +53,11 @@ export function flipPedroRotation(flip: AllianceFlip, rotationDeg: number): numb
     case 'none':
       return rotationDeg;
     case 'mirrorX':
-      return wrap(180 - rotationDeg);
+      return wrapDeg(180 - rotationDeg);
     case 'mirrorY':
-      return wrap(-rotationDeg);
+      return wrapDeg(-rotationDeg);
     case 'rotate180':
-      return wrap(rotationDeg + 180);
+      return wrapDeg(rotationDeg + 180);
   }
 }
 

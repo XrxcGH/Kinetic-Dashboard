@@ -2,16 +2,15 @@
 // Safety: the root must be <project>/TeamCode/src/main/assets/kinetic or a folder the user chose with autos.chooseFolder;
 // relative paths must pass isValidAutoPath and stay inside the root after resolving symlinks; writes are size-capped,
 // must be a JSON object with version 1, and are atomic (temp file + rename); deletes go to the OS trash.
-import { BrowserWindow, dialog, shell } from 'electron';
+import { dialog, shell } from 'electron';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import type { AutoFileEntry, AutoRootInfo } from '../../shared/ipc';
 import { AUTO_FILE_MAX_BYTES, AUTO_FILE_VERSION, AUTO_PROJECT_FILE, autoFileHash, isValidAutoPath } from '../../shared/protocol';
-import { getSettings, setSettings } from './appHandlers';
-import { absPath, isWin, optStr, str } from './util';
-
-type Handler = (...args: unknown[]) => unknown;
+import { parentWindow } from './files';
+import { getSettings, setSettings } from './settings';
+import { absPath, errText, isWin, optStr, str, type Handler } from './util';
 
 const SETTING_KEY = 'autoBuilderFolders';
 const PROJECT_SUFFIX = ['TeamCode', 'src', 'main', 'assets', 'kinetic'];
@@ -84,7 +83,7 @@ function checkContent(rel: string, text: string): void {
   try {
     v = JSON.parse(text);
   } catch (e) {
-    throw new Error(`${rel} is not valid JSON: ${e instanceof Error ? e.message : String(e)}`);
+    throw new Error(`${rel} is not valid JSON: ${errText(e)}`);
   }
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(`${rel} must be a JSON object`);
   if ((v as { version?: unknown }).version !== AUTO_FILE_VERSION) throw new Error(`${rel} must have version ${AUTO_FILE_VERSION}`);
@@ -136,8 +135,7 @@ export const autosHandlers = {
     return { root, exists: fs.existsSync(root), projectDir: dir };
   },
   'autos.chooseFolder': async (defaultPath): Promise<string | null> => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
-    const r = await dialog.showOpenDialog(win, {
+    const r = await dialog.showOpenDialog(parentWindow(), {
       title: 'Choose a folder for Auto Builder files',
       defaultPath: optStr(defaultPath, 'defaultPath'),
       properties: ['openDirectory', 'createDirectory'],

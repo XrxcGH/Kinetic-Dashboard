@@ -5,20 +5,13 @@ import { Modal } from '../../components/Modal';
 import { notify, notifyError } from '../../components/toast';
 import { native } from '../../lib/ipc';
 import { navigate } from '../../lib/nav';
-
-const norm = (s: string) => s.replace(/\$/g, '.');
-const simpleClass = (s: string) => norm(s).split('.').pop() ?? s;
+import { baseName } from '../../lib/paths';
+import { plural } from '../../lib/text';
+import { norm, simpleClass } from './tree';
 
 function sameTarget(e: { className: string; field: string }, c: TunableChange) {
   return e.field === c.field && (norm(e.className) === norm(c.className) || simpleClass(e.className) === simpleClass(c.className));
 }
-
-function fileName(path: string) {
-  const i = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
-  return i >= 0 ? path.slice(i + 1) : path;
-}
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export interface WriteToCodeState {
   dir: string;
@@ -142,7 +135,7 @@ export function WriteToCodeModal({
                     {e.field}
                   </span>
                   <span className="tn-diff-file truncate" title={e.file}>
-                    {fileName(e.file)}
+                    {baseName(e.file)}
                     {e.line ? `:${e.line}` : ''}
                   </span>
                   <span className="spacer" />

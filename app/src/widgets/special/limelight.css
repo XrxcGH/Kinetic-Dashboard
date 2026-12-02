@@ -1,0 +1,95 @@
+/* Limelight widget (LimelightWidget.tsx; the Shooter page shows its readout too): the aim bar, its tick scale, and the
+   tx line.  sp-aim, sp-scale, and sp-tx prefixes.
+   Colors come from the theme variables only, each with a fallback; shape and motion use the shared tokens.  It loads
+   after components/panelKit.css (the shared sp- kit). */
+
+/* ------------------------------------------------------------------------------------------------ Limelight */
+.sp-aim {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.sp-aimbar {
+  position: relative;
+  height: 18px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--bg-2, #110c1a);
+  border: 1px solid var(--border-input, #8a7bb0);
+  overflow: hidden;
+}
+.sp-aimbar .band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--go-soft, rgba(124, 198, 154, 0.14));
+  border-left: 1px solid var(--go, #7cc69a);
+  border-right: 1px solid var(--go, #7cc69a);
+}
+.sp-aimbar .center {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  left: 50%;
+  background: var(--border-strong, #57477f);
+}
+.sp-aimbar .marker {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 10px;
+  margin-left: -5px;
+  border-radius: min(5px, var(--radius-xs, 6px));
+  background: var(--warn, #ffb81c);
+  will-change: left;
+}
+.sp-aimbar .marker.ok {
+  background: var(--go, #7cc69a);
+}
+.sp-aimbar .marker.off {
+  background: var(--muted, #aa9fc2);
+}
+/* Tick scale under a bar: 5 labeled major ticks with minor ticks between them. */
+.sp-scale {
+  position: relative;
+  height: 22px;
+  margin: 0 1px;
+  color: var(--muted, #aa9fc2);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  line-height: 1;
+}
+.sp-scale i {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 4px;
+  background: var(--border-strong, #57477f);
+}
+.sp-scale i.major {
+  height: 7px;
+  background: var(--muted, #aa9fc2);
+}
+.sp-scale span {
+  position: absolute;
+  top: 10px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.sp-scale span.first {
+  transform: none;
+}
+.sp-scale span.last {
+  transform: translateX(-100%);
+}
+.sp-tx {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.sp-tx .num-big {
+  line-height: 1;
+}

@@ -14,15 +14,18 @@
 // checks the publisher's signature only when app-update.yml has a publisherName, which electron-builder writes when
 // signing is configured (win.signtoolOptions / CSC_LINK).  Leave verifyUpdateCodeSignature at its default: with
 // signing configured, an update signed by someone else is refused.
-import { app, BrowserWindow, shell } from 'electron';
+import { app, shell } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { LibraryVersions, UpdateStatus } from '../shared/ipc';
+import { LIB, PRODUCT } from '../shared/names';
 import { compareVersions, extractVersion, isVersion } from '../shared/semver';
-import { getSettings, setSettings, appInfo } from './ipc/appHandlers';
+import { broadcast } from './ipc/events';
+import { TEAMCODE_JAVA } from './ipc/project';
+import { appInfo, getSettings, setSettings } from './ipc/settings';
 import { UpdateController } from './lib/updateLogic';
-import { optStr, readTextSafe } from './ipc/util';
+import { errText, optStr, readTextSafe } from './ipc/util';
 
 export const RELEASES_URL = 'https://github.com/XrxcGH/Kinetic-Dashboard/releases';
 const FIRST_CHECK_MS = 10_000;
@@ -68,12 +71,6 @@ const logger = {
 
 let controller: UpdateController | null = null;
 
-function broadcast(status: UpdateStatus) {
-  for (const w of BrowserWindow.getAllWindows()) {
-    if (!w.isDestroyed()) w.webContents.send('update.state', status);
-  }
-}
-
 function settingBool(key: string, fallback: boolean): boolean {
   const v = getSettings()[key];
   return typeof v === 'boolean' ? v : fallback;
@@ -83,7 +80,7 @@ function saveSettings(patch: Record<string, unknown>) {
   try {
     setSettings(patch);
   } catch (e) {
-    writeLog('warn', `Could not save update settings: ${e instanceof Error ? e.message : String(e)}`);
+    writeLog('warn', `Could not save update settings: ${errText(e)}`);
   }
 }
 
@@ -98,7 +95,7 @@ function unsupportedReason(override: string | null): string | null {
   if (!app.isPackaged) return 'Updates work in the installed app only; this is a development build.';
   if (process.platform !== 'win32') return 'Automatic updates are set up for the Windows installer only.';
   const exeDir = path.dirname(process.execPath);
-  const installed = fs.existsSync(path.join(exeDir, `Uninstall ${app.getName()}.exe`)) || fs.existsSync(path.join(exeDir, 'Uninstall Kinetic.exe'));
+  const installed = fs.existsSync(path.join(exeDir, `Uninstall ${PRODUCT}.exe`));
   if (!installed) return 'This copy of Kinetic was not installed with the installer, so it cannot update itself. Install it with Kinetic-x.y.z-setup.exe.';
   if (!override && !fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) return 'This build has no update feed (app-update.yml is missing).';
   return null;
@@ -125,7 +122,7 @@ function detectWhatsNew(current: string): UpdateStatus['whatsNew'] {
   };
 }
 
-/** Starts the updater: call once, after the window exists. */
+/** Starts the updater: call once, before the window exists (its first update.status call needs it running). */
 export function initUpdater() {
   if (controller) return;
   const current = app.getVersion();
@@ -147,7 +144,7 @@ export function initUpdater() {
     now: () => Date.now(),
     compareVersions,
     log: (level, m) => writeLog(level, m),
-    onChange: broadcast,
+    onChange: (status) => broadcast('update.state', status),
     onChecked: (at) => saveSettings({ updateLastChecked: at }),
     onDownloaded: (d) => saveSettings({ updateDownloaded: d }),
   });
@@ -162,19 +159,19 @@ export function initUpdater() {
 // ------------------------------------------------------------------------------------------------ robot library
 
 const VERSION_RE = /public\s+static\s+final\s+String\s+VERSION\s*=\s*"([^"]+)"/;
-const CORE = path.join('com', 'kinetic', 'core', 'KineticCore.java');
+const CORE = path.join('com', LIB, 'core', 'KineticCore.java');
 
 function readLibVersion(file: string): string | null {
   const text = readTextSafe(file);
   const m = text ? VERSION_RE.exec(text) : null;
-  return m && isVersion(m[1]) ? m[1] : m ? extractVersion(m[1]) : null;
+  return m ? extractVersion(m[1]) : null;
 }
 
 export function libraryVersions(projectDirArg: unknown): LibraryVersions {
   const projectDir = optStr(projectDirArg, 'projectDir');
   const bundled = readLibVersion(path.join(appInfo().robotLibDir, 'src', CORE));
   let project: string | null = null;
-  if (projectDir && path.isAbsolute(projectDir)) project = readLibVersion(path.join(projectDir, 'TeamCode', 'src', 'main', 'java', CORE));
+  if (projectDir && path.isAbsolute(projectDir)) project = readLibVersion(path.join(projectDir, TEAMCODE_JAVA, CORE));
   return { bundled, project };
 }
 

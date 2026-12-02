@@ -6,8 +6,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { KAuto, KPath } from '@shared/protocol';
 import { useStyleVersion } from '../../lib/canvas';
 import { pathIssues, pathTrajectory, autoTimeline } from '../derived';
-import { activeEntry, useAutoBuilder, type AutoBuilderState } from '../store';
-import { describeSelection, FieldEditorController, FIELD_EDITOR_HELP } from './editorController';
+import { activeEntry, allPaths, useAutoBuilder, type AutoBuilderState } from '../store';
+import { describeSelection, FieldEditorController, FIELD_EDITOR_HELP, fmt } from './editorController';
 import './canvas.css';
 
 export interface FieldEditorProps {
@@ -19,8 +19,6 @@ interface Summary {
   items: string[];
   listLabel: string;
 }
-
-const fmt = (n: number, d = 1) => (Number.isFinite(n) ? n.toFixed(d) : '—');
 
 function summarize(s: AutoBuilderState): Summary {
   const e = activeEntry(s);
@@ -54,9 +52,7 @@ function summarize(s: AutoBuilderState): Summary {
     return { label: `${parts.join(', ')}. ${s.selection.kind === 'none' ? 'Nothing selected' : `Selected: ${sel}`}.`, items, listLabel: `Items of path ${e.name}` };
   }
   const a = e.doc as KAuto;
-  const paths: Record<string, KPath> = {};
-  for (const f of Object.values(s.files)) if (f.kind === 'path') paths[f.name] = f.doc as KPath;
-  const tl = autoTimeline(a, paths, project, alliance);
+  const tl = autoTimeline(a, allPaths(s), project, alliance);
   const drives = tl.drives.slice().sort((x, y) => x.t0 - y.t0);
   const items = drives.map((d, i) => `Path ${i + 1}: ${d.path}, from ${fmt(d.t0, 2)} to ${fmt(d.t1, 2)} seconds`);
   if (a.startingPose) items.unshift(`Starting pose at (${fmt(a.startingPose.x)}, ${fmt(a.startingPose.y)}), ${fmt(a.startingPose.rotationDeg, 0)} degrees`);
@@ -91,7 +87,7 @@ function useSummary(): Summary {
       unsub();
       if (timer) clearTimeout(timer);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Runs once: `sum` only seeds the last summary, and the subscription reads the store itself.
   }, []);
   return sum;
 }

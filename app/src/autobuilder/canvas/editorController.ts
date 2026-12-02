@@ -16,14 +16,14 @@
 // - Double-clicking a path of an open auto opens that path.
 import { AUTO_TOPICS, type AllianceColor, type KAuto, type KKeepOut, type KPath, type KPoint, type KProject } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
-import { cornerAnchor, drawField, fieldRect, drawInfoBox, drawOp, drawRobot, fitText, frameHeadingToPedro, fromFrame, makeView, toField, toScreen, type BoxRect, type View } from '../../field/fieldView';
+import { cornerAnchor, drawField, FIELD_TILE_BAND, fieldRect, drawInfoBox, drawOp, drawRobot, fitText, frameHeadingToPedro, fromFrame, makeView, Placer, toField, toScreen, type BoxRect, type View } from '../../field/fieldView';
 import { fieldPreset } from '../../field/presets';
-import { drawLegend, drawRoute, Placer, routeColors, type LegendKind } from '../../field/routeDraw';
+import { drawLegend, drawRoute, routeColors, type LegendKind } from '../../field/routeDraw';
 import { asFieldFrame, parseRoutePlan } from '../../field/routePlan';
 import { monoFont, palette, prepCanvas, uiFont, withAlpha } from '../../lib/canvas';
 import { numArray } from '../../lib/num';
 import { autoTimeline, pathIssues, pathTrajectory } from '../derived';
-import { dragShapeHandle, keepOutHandles, snapAngleDeg, snapAroundAnchor, snapPoint, translateShape, GUIDE_SNAP_PX, type KeepOutHandle, type SnapGuide } from '../math/editor';
+import { angleBetween, dragShapeHandle, keepOutHandles, snapAngleDeg, snapAroundAnchor, snapPoint, translateShape, GUIDE_SNAP_PX, type KeepOutHandle, type SnapGuide } from '../math/editor';
 import { collisionStretches, collidingObstacleIds, shapePolygon, type CollisionIssue } from '../math/collision';
 import { convertPoint, flipPath, flipPose, flipsFor, fromPedro, toPedro } from '../math/frames';
 import { poseAtTime, routePlanFor, type AutoTimeline } from '../math/timeline';
@@ -39,11 +39,13 @@ import {
   insertWaypoint,
   moveAnchor,
   moveControl,
+  LIST_KEY,
   nudgeWaypoint,
   removeItem,
   updateItem,
 } from '../pathEdit';
-import { activeEntry, canUndo, fileKey, useAutoBuilder, type AutoBuilderState, type HistoryKey, type Selection } from '../store';
+import { round3 } from '../model';
+import { activeEntry, allPaths, fileKey, undoTarget, useAutoBuilder, type AutoBuilderState, type HistoryKey, type Selection } from '../store';
 import {
   alertBadge,
   drawAnchor,
@@ -62,7 +64,6 @@ import {
   haloText,
   hatch,
   hoverHalo,
-  numberBadge,
   pathOf,
   ring,
   textBox,
@@ -70,7 +71,6 @@ import {
   type ToScreen,
 } from './draw';
 import {
-  angleTo,
   circleFromDrag,
   clampInteriorT,
   clampT,
@@ -83,7 +83,6 @@ import {
   newKeepOut,
   nextName,
   pointOnPath,
-  r3,
   rectFromCorners,
   roundShape,
   setKeepOutShape,
@@ -134,8 +133,6 @@ interface Model {
   am: AutoModel | null;
 }
 
-/** Width (px) of the band outside the field that holds the tile letters and numbers (the Field widget's value). */
-const TILE_BAND = 20;
 const dispCache = new WeakMap<KPath, WeakMap<KProject, KPath>>();
 function displayPath(p: KPath, project: KProject, flip: boolean): KPath {
   if (!flip) return p;
@@ -207,12 +204,12 @@ const TOOL_HINT: Partial<Record<AutoBuilderState['tool'], string>> = {
   measure: 'Drag to measure a distance',
 };
 
-const fmt = (n: number, d = 1) => (Number.isFinite(n) ? n.toFixed(d) : '—');
+/** A number with d decimals, or a dash when it is not finite (canvas text and the field's accessible summary). */
+export const fmt = (n: number, d = 1) => (Number.isFinite(n) ? n.toFixed(d) : '—');
 
 // ------------------------------------------------------------------------------------------------ controller
 
 export class FieldEditorController {
-  private ctx: CanvasRenderingContext2D | null = null;
   private w = 0;
   private h = 0;
   private raf = 0;
@@ -348,7 +345,7 @@ export class FieldEditorController {
     const flipping = flipsFor(project, alliance);
     // The tile letters and numbers go in a band outside the field (as on the Field widget), so they never sit under
     // the field's own labels, the path, or a legend.
-    const view = makeView(this.w, this.h, S, s.view.rot, s.view.mirror, 14, TILE_BAND);
+    const view = makeView(this.w, this.h, S, s.view.rot, s.view.mirror, 14, FIELD_TILE_BAND);
     const pscr: ToScreen = (x, y) => {
       const p = toPedro(project.frame, S, x, y);
       return toScreen(view, p.x, p.y);
@@ -396,9 +393,7 @@ export class FieldEditorController {
       };
     } else if (e && e.kind === 'auto') {
       const doc = e.doc as KAuto;
-      const paths: Record<string, KPath> = {};
-      for (const f of Object.values(s.files)) if (f.kind === 'path') paths[f.name] = f.doc as KPath;
-      am = { name: e.name, doc, tl: autoTimeline(doc, paths, project, alliance) };
+      am = { name: e.name, doc, tl: autoTimeline(doc, allPaths(s), project, alliance) };
     }
     return { s, project, S, tiles, alliance, flipping, view, pscr, pinv, pm, am };
   }
@@ -407,7 +402,6 @@ export class FieldEditorController {
 
   private draw() {
     const ctx = prepCanvas(this.canvas, this.w, this.h);
-    this.ctx = ctx;
     if (!ctx) return;
     const m = this.buildModel();
     this.model = m;
@@ -946,7 +940,7 @@ export class FieldEditorController {
       const [x, y] = m.pscr(pose.x, pose.y);
       const selected = sel.kind === 'startingPose';
       const item: HitItem = { kind: 'startPose' };
-      if (isHovItem(this.hover, item)) hoverHalo(ctx, x, y, 14, C);
+      if (sameItem(this.hover, item)) hoverHalo(ctx, x, y, 14, C);
       ring(ctx, x, y, 8, C.accent, 3);
       if (selected) ring(ctx, x, y, 12, C.ink, 1.5);
       scene.points.push({ item, x, y, r: HIT_PX.anchor, priority: PRIORITY.startPose });
@@ -959,7 +953,7 @@ export class FieldEditorController {
         const kx = x + ((ex - x) / L) * want;
         const ky = y + ((ey - y) / L) * want;
         const kItem: HitItem = { kind: 'startPoseKnob' };
-        drawKnob(ctx, x, y, kx, ky, C.accent, { selected: false, hovered: isHovItem(this.hover, kItem) }, C);
+        drawKnob(ctx, x, y, kx, ky, C.accent, { selected: false, hovered: sameItem(this.hover, kItem) }, C);
         haloText(ctx, `${fmt(pose.rotationDeg, 0)}°`, kx, ky - 15, C.ink, C.halo, monoFont(10, 600));
         scene.points.push({ item: kItem, x: kx, y: ky, r: HIT_PX.knob, priority: PRIORITY.startPoseKnob });
       }
@@ -1248,7 +1242,7 @@ export class FieldEditorController {
         this.addOnPath(m, pm, tool, near, e.shiftKey);
         return;
       } else {
-        const t = e.shiftKey ? snapT(near) : r3(near);
+        const t = e.shiftKey ? snapT(near) : round3(near);
         begin({ kind: 'zoneDraft', zone: tool === 'constraintZone' ? 'constraint' : 'pointTowards', t0: t, t1: t }, fileKey('path', pm.name));
         this.schedule();
         return;
@@ -1256,7 +1250,7 @@ export class FieldEditorController {
     }
     if (pm && tool === 'addWaypoint' && (!hit || hit.item.kind === 'curve' || hit.item.kind === 'keepOut')) {
       const d = this.toDoc(pm, pm.inv(pt.x, pt.y));
-      const q = e.shiftKey ? this.snapDoc(m, pm, d, -1).p : { x: r3(d.x), y: r3(d.y) };
+      const q = e.shiftKey ? this.snapDoc(m, pm, d, -1).p : { x: round3(d.x), y: round3(d.y) };
       const n = pm.doc.waypoints.length;
       this.edit('path', pm.name, (p) => addWaypointAtEnd(p, q.x, q.y), { gesture, select: { kind: 'waypoint', index: n, handle: 'anchor' } });
       this.announce(`Waypoint ${n + 1} added at (${fmt(q.x)}, ${fmt(q.y)})`);
@@ -1370,7 +1364,7 @@ export class FieldEditorController {
       return;
     }
     const d = this.toDoc(pm, pm.inv(pt.x, pt.y));
-    const q = { x: r3(d.x), y: r3(d.y) };
+    const q = { x: round3(d.x), y: round3(d.y) };
     this.edit('path', pm.name, (p) => addWaypointAtEnd(p, q.x, q.y), { select: { kind: 'waypoint', index: n, handle: 'anchor' } });
     this.announce(`Waypoint ${n + 1} added at (${fmt(q.x)}, ${fmt(q.y)})`);
   }
@@ -1390,7 +1384,7 @@ export class FieldEditorController {
         this.announce('Rotation targets need a holonomic drivetrain');
         return;
       }
-      const t = clampInteriorT(shift ? snapT(t0) : r3(t0), n);
+      const t = clampInteriorT(shift ? snapT(t0) : round3(t0), n);
       let rot = 0;
       if (pm.traj) rot = flipDispRotation(pm.dflip, sampleAt(pm.traj, timeAtT(pm.traj, t)).rotationDeg);
       const rotationDeg = Math.round(rot);
@@ -1398,7 +1392,7 @@ export class FieldEditorController {
       this.edit('path', pm.name, (p) => addRotationTarget(p, { t, rotationDeg }), { select: { kind: 'rotationTarget', index } });
       this.announce(`Rotation target added at t ${fmt(t, 2)}, ${rotationDeg}°`);
     } else {
-      const t = clampT(shift ? snapT(t0) : r3(t0), n);
+      const t = clampT(shift ? snapT(t0) : round3(t0), n);
       const name = nextName(
         pm.doc.eventMarkers.map((x) => x.name),
         'Marker',
@@ -1545,7 +1539,7 @@ export class FieldEditorController {
   }
 
   private snapProject(m: Model, p: KPoint, shift: boolean): KPoint {
-    if (!shift) return { x: r3(p.x), y: r3(p.y) };
+    if (!shift) return { x: round3(p.x), y: round3(p.y) };
     const r = snapPoint(p.x, p.y, { frame: m.project.frame, fieldSizeIn: m.S, tiles: m.tiles, tolIn: GUIDE_SNAP_PX / m.view.scale });
     this.recordGuides(r.guides, r.source, { x: r.x, y: r.y }, 'project');
     return { x: r.x, y: r.y };
@@ -1590,7 +1584,7 @@ export class FieldEditorController {
       case 'anchor': {
         if (!pm || !disp) return;
         let q = this.toDoc(pm, { x: disp.x - d.dx, y: disp.y - d.dy });
-        q = mv.shift ? this.snapDoc(m, pm, q, d.index).p : { x: r3(q.x), y: r3(q.y) };
+        q = mv.shift ? this.snapDoc(m, pm, q, d.index).p : { x: round3(q.x), y: round3(q.y) };
         this.edit('path', pm.name, (p) => moveAnchor(p, d.index, q.x, q.y), { ...g, select: { kind: 'waypoint', index: d.index, handle: 'anchor' } });
         this.dragReadout = `(${fmt(q.x)}, ${fmt(q.y)}) in`;
         return;
@@ -1600,7 +1594,7 @@ export class FieldEditorController {
         let q = this.toDoc(pm, disp);
         const a = pm.doc.waypoints[d.index]?.anchor;
         if (!a) return;
-        q = mv.shift ? snapAroundAnchor(a, q) : { x: r3(q.x), y: r3(q.y) };
+        q = mv.shift ? snapAroundAnchor(a, q) : { x: round3(q.x), y: round3(q.y) };
         this.edit('path', pm.name, (p) => moveControl(p, d.index, d.which, q.x, q.y, { breakSymmetry: mv.alt }), { ...g, select: { kind: 'waypoint', index: d.index, handle: d.which } });
         const dx = q.x - a.x;
         const dy = q.y - a.y;
@@ -1620,7 +1614,7 @@ export class FieldEditorController {
           const w = pm.disp.waypoints[d.which === 'start' ? 0 : pm.disp.waypoints.length - 1];
           center = w.anchor;
         }
-        let r = flipDispRotation(pm.dflip, angleTo(center, disp));
+        let r = flipDispRotation(pm.dflip, angleBetween(center, disp));
         r = mv.shift ? snapAngleDeg(r) : Math.round(wrapDeg(r) * 10) / 10;
         if (d.kind === 'rotKnob') this.edit('path', pm.name, (p) => updateItem(p, 'rotationTargets', d.index, { rotationDeg: r }), { ...g, select: { kind: 'rotationTarget', index: d.index } });
         else {
@@ -1639,7 +1633,7 @@ export class FieldEditorController {
         const near = nearestOnCurve(pm.curve, disp.x, disp.y);
         if (!near) return;
         const n = pm.doc.waypoints.length;
-        let t = mv.shift ? snapT(near.t) : r3(near.t);
+        let t = mv.shift ? snapT(near.t) : round3(near.t);
         if (d.kind === 'rotTarget') {
           t = clampInteriorT(t, n);
           this.edit('path', pm.name, (p) => updateItem(p, 'rotationTargets', d.index, { t }), { ...g, select: { kind: 'rotationTarget', index: d.index } });
@@ -1670,7 +1664,7 @@ export class FieldEditorController {
       case 'aim': {
         if (!pm || !disp) return;
         let q = this.toDoc(pm, { x: disp.x - d.dx, y: disp.y - d.dy });
-        q = mv.shift ? this.snapDoc(m, pm, q, -1).p : { x: r3(q.x), y: r3(q.y) };
+        q = mv.shift ? this.snapDoc(m, pm, q, -1).p : { x: round3(q.x), y: round3(q.y) };
         this.edit('path', pm.name, (p) => updateItem(p, 'pointTowardsZones', d.index, { x: q.x, y: q.y }), { ...g, select: { kind: 'pointTowardsZone', index: d.index } });
         this.dragReadout = `aim (${fmt(q.x)}, ${fmt(q.y)}) in`;
         return;
@@ -1691,13 +1685,13 @@ export class FieldEditorController {
           next = { ...shown, x: q.x, y: q.y };
           this.dragReadout = `start (${fmt(q.x)}, ${fmt(q.y)}) in`;
         } else {
-          let r = angleTo(shown, p);
+          let r = angleBetween(shown, p);
           r = mv.shift ? snapAngleDeg(r) : Math.round(wrapDeg(r) * 10) / 10;
           next = { ...shown, rotationDeg: r };
           this.dragReadout = `rotation ${fmt(r, 0)}°`;
         }
         const stored = flip ? flipPose(flip, m.project.frame, S, next) : next;
-        const rounded = { x: r3(stored.x), y: r3(stored.y), rotationDeg: Math.round(stored.rotationDeg * 10) / 10 };
+        const rounded = { x: round3(stored.x), y: round3(stored.y), rotationDeg: Math.round(stored.rotationDeg * 10) / 10 };
         this.edit('auto', am.name, (a) => ({ ...a, startingPose: rounded }), { ...g, select: { kind: 'startingPose' } });
         return;
       }
@@ -1780,8 +1774,8 @@ export class FieldEditorController {
         let t0 = Math.min(d.t0, d.t1);
         let t1 = Math.max(d.t0, d.t1);
         if (t1 - t0 < 0.02) {
-          t0 = clampT(r3(t0 - 0.25), n);
-          t1 = clampT(r3(t0 + 0.5), n);
+          t0 = clampT(round3(t0 - 0.25), n);
+          t1 = clampT(round3(t0 + 0.5), n);
         }
         if (d.zone === 'constraint') {
           const name = nextName(
@@ -1800,7 +1794,7 @@ export class FieldEditorController {
           // aim at the field center by default (drag the crosshair to change it)
           const c = fromPedro(pm.doc.frame, m.S, m.S / 2, m.S / 2);
           const index = pm.doc.pointTowardsZones.length;
-          this.edit('path', pm.name, (p) => addPointTowardsZone(p, { name, minT: t0, maxT: t1, x: r3(c.x), y: r3(c.y), offsetDeg: 0, mechanism: null }), { select: { kind: 'pointTowardsZone', index } });
+          this.edit('path', pm.name, (p) => addPointTowardsZone(p, { name, minT: t0, maxT: t1, x: round3(c.x), y: round3(c.y), offsetDeg: 0, mechanism: null }), { select: { kind: 'pointTowardsZone', index } });
           this.announce(`${name} added from t ${fmt(t0, 2)} to ${fmt(t1, 2)}; drag the crosshair to aim`);
         }
         s.setTool('select');
@@ -1869,7 +1863,7 @@ export class FieldEditorController {
     const s = useAutoBuilder.getState();
     const S = m.S;
     const pos = convertPoint(pm.doc.frame, m.project.frame, S, at.x, at.y);
-    const rounded = { x: r3(pos.x), y: r3(pos.y) };
+    const rounded = { x: round3(pos.x), y: round3(pos.y) };
     s.editProject((p) => {
       const cur = p.linkedWaypoints[name];
       if (cur && cur.x === rounded.x && cur.y === rounded.y) return p;
@@ -1880,7 +1874,7 @@ export class FieldEditorController {
       const p = f.doc as KPath;
       if (!p.waypoints.some((w) => w.linkedName === name)) continue;
       const q = convertPoint(m.project.frame, p.frame, S, rounded.x, rounded.y);
-      s.editPath(f.name, (doc) => applyLinkedMove({ [f.name]: doc }, name, r3(q.x), r3(q.y))[f.name] ?? doc);
+      s.editPath(f.name, (doc) => applyLinkedMove({ [f.name]: doc }, name, round3(q.x), round3(q.y))[f.name] ?? doc);
     }
   }
 
@@ -1892,7 +1886,7 @@ export class FieldEditorController {
     const key = e.key;
     if (mod && !e.altKey && (key === 'z' || key === 'Z' || key === 'y' || key === 'Y')) {
       const redo = key === 'y' || key === 'Y' || ((key === 'z' || key === 'Z') && e.shiftKey);
-      const hk = this.undoKey(s, redo);
+      const hk = undoTarget(s, redo, this.lastHistoryKey);
       if (hk) {
         e.preventDefault();
         if (redo) s.redo(hk);
@@ -1948,15 +1942,6 @@ export class FieldEditorController {
     }
   };
 
-  private undoKey(s: AutoBuilderState, redo: boolean): HistoryKey | null {
-    const can = (k: HistoryKey | null): k is HistoryKey => !!k && (redo ? canRedoKey(s, k) : canUndo(s, k));
-    if (s.selection.kind === 'keepOut' && can('project')) return 'project';
-    if (this.lastHistoryKey && can(this.lastHistoryKey)) return this.lastHistoryKey;
-    if (s.active && can(s.active)) return s.active;
-    if (can('project')) return 'project';
-    return null;
-  }
-
   private nudgeOpts(): { gesture: string } {
     const now = performance.now();
     if (now - this.nudgeGesture.at > 800 || !this.nudgeGesture.id) this.nudgeGesture.id = `nudge:${Date.now()}`;
@@ -1974,7 +1959,7 @@ export class FieldEditorController {
     const dy = doc.y - at.y;
     const L = Math.sqrt(dx * dx + dy * dy) || 1;
     // the field axes are axis-aligned on screen (rotations are multiples of 90°): round away the float noise
-    return { x: r3((dx / L) * step), y: r3((dy / L) * step) };
+    return { x: round3((dx / L) * step), y: round3((dy / L) * step) };
   }
 
   private nudge(m: Model, sel: Selection, dir: [number, number], big: boolean) {
@@ -2007,7 +1992,7 @@ export class FieldEditorController {
         const rt = pm.doc.rotationTargets[sel.index];
         if (!rt) return;
         if (along) {
-          const t = clampInteriorT(r3(rt.t + along * tStep), pm.doc.waypoints.length);
+          const t = clampInteriorT(round3(rt.t + along * tStep), pm.doc.waypoints.length);
           this.edit('path', pm.name, (p) => updateItem(p, 'rotationTargets', sel.index, { t }), { ...opts, select: sel });
           this.announce(`t ${fmt(t, 2)}`);
         } else {
@@ -2022,8 +2007,8 @@ export class FieldEditorController {
         const mk = pm.doc.eventMarkers[sel.index];
         if (!mk) return;
         const n = pm.doc.waypoints.length;
-        const t = clampT(r3(mk.t + along * tStep), n);
-        const endT = typeof mk.endT === 'number' ? clampT(r3(mk.endT + (t - mk.t)), n) : mk.endT;
+        const t = clampT(round3(mk.t + along * tStep), n);
+        const endT = typeof mk.endT === 'number' ? clampT(round3(mk.endT + (t - mk.t)), n) : mk.endT;
         this.edit('path', pm.name, (p) => updateItem(p, 'eventMarkers', sel.index, typeof endT === 'number' ? { t, endT } : { t }), { ...opts, select: sel });
         this.announce(`${mk.name} at t ${fmt(t, 2)}`);
         return;
@@ -2038,14 +2023,14 @@ export class FieldEditorController {
           const zp = z as { x: number; y: number };
           const dlt = this.screenDelta(pm.scr, pm.inv, { x: zp.x, y: zp.y }, dir, step, pm.dflip);
           const aim = z as { x: number; y: number };
-          this.edit('path', pm.name, (p) => updateItem(p, 'pointTowardsZones', sel.index, { x: r3(aim.x + dlt.x), y: r3(aim.y + dlt.y) }), { ...opts, select: sel });
+          this.edit('path', pm.name, (p) => updateItem(p, 'pointTowardsZones', sel.index, { x: round3(aim.x + dlt.x), y: round3(aim.y + dlt.y) }), { ...opts, select: sel });
           this.announce('Aim point moved');
           return;
         }
         if (!along) return;
         const n = pm.doc.waypoints.length;
         const shift = Math.max(-z.minT, Math.min(n - 1 - z.maxT, along * tStep));
-        this.edit('path', pm.name, (p) => updateItem(p, key, sel.index, { minT: r3(z.minT + shift), maxT: r3(z.maxT + shift) }), { ...opts, select: sel });
+        this.edit('path', pm.name, (p) => updateItem(p, key, sel.index, { minT: round3(z.minT + shift), maxT: round3(z.maxT + shift) }), { ...opts, select: sel });
         this.announce(`${z.name} from t ${fmt(z.minT + shift, 2)} to ${fmt(z.maxT + shift, 2)}`);
         return;
       }
@@ -2075,7 +2060,7 @@ export class FieldEditorController {
         const flip = m.flipping ? m.project.allianceFlip : null;
         const dflip: DisplayFlip | undefined = flip ? { flip, frame: m.project.frame, S: m.S } : undefined;
         const dlt = this.screenDelta(m.pscr, m.pinv, sp, dir, step, dflip);
-        this.edit('auto', am.name, (a) => ({ ...a, startingPose: { ...sp, x: r3(sp.x + dlt.x), y: r3(sp.y + dlt.y) } }), { ...opts, select: sel });
+        this.edit('auto', am.name, (a) => ({ ...a, startingPose: { ...sp, x: round3(sp.x + dlt.x), y: round3(sp.y + dlt.y) } }), { ...opts, select: sel });
         this.announce('Starting pose moved');
         return;
       }
@@ -2104,7 +2089,7 @@ export class FieldEditorController {
       case 'constraintZone':
       case 'pointTowardsZone': {
         if (!pm) return;
-        const key = ({ rotationTarget: 'rotationTargets', eventMarker: 'eventMarkers', constraintZone: 'constraintZones', pointTowardsZone: 'pointTowardsZones' } as const)[sel.kind];
+        const key = LIST_KEY[sel.kind];
         const label = { rotationTarget: 'Rotation target', eventMarker: 'Event marker', constraintZone: 'Constraint zone', pointTowardsZone: 'Point-towards zone' }[sel.kind];
         this.edit('path', pm.name, (p) => removeItem(p, key, sel.index), { select: none });
         this.announce(`${label} ${sel.index + 1} deleted`);
@@ -2180,14 +2165,6 @@ export class FieldEditorController {
 
 // ------------------------------------------------------------------------------------------------ helpers
 
-function isHovItem(a: HitItem | null, b: HitItem): boolean {
-  return sameItem(a, b);
-}
-
-function canRedoKey(s: AutoBuilderState, k: HistoryKey): boolean {
-  return k === 'project' ? s.projectEntry.history.future.length > 0 : (s.files[k as Exclude<HistoryKey, 'project'>]?.history.future.length ?? 0) > 0;
-}
-
 function sortedIndex(list: { t: number }[], t: number): number {
   let i = list.length;
   while (i > 0 && list[i - 1].t > t) i--;
@@ -2213,7 +2190,7 @@ function timeAtDistanceSafe(traj: Trajectory, d: number): number {
 function roundWaypoint(p: KPath, i: number): KPath {
   const w = p.waypoints[i];
   if (!w) return p;
-  const rp = (q: KPoint | null) => (q ? { x: r3(q.x), y: r3(q.y) } : null);
+  const rp = (q: KPoint | null) => (q ? { x: round3(q.x), y: round3(q.y) } : null);
   const waypoints = p.waypoints.slice();
   waypoints[i] = { ...w, anchor: rp(w.anchor)!, prevControl: rp(w.prevControl), nextControl: rp(w.nextControl) };
   return { ...p, waypoints };

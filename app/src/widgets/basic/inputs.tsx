@@ -667,7 +667,7 @@ function PressButton({ config, width, height }: WidgetProps<{ topic: string; tex
   useEffect(() => () => window.clearTimeout(timer.current), []);
   if (!config.topic) return <Unbound what="a button topic" />;
   if (!connected || !info) return <Missing binding={{ kind: 'topic', name: config.topic }} />;
-  const text = config.text || config.topic.split('/').pop() || 'Press';
+  const text = config.text || shortName(config.topic) || 'Press';
   const reason = !info.writable ? 'The robot does not accept presses on this topic.' : '';
   return (
     <button

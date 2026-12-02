@@ -2,6 +2,7 @@
 import type { ServerMsg, TopicInfo } from '@shared/protocol';
 import type { ReplayEntry } from '../../robot/store';
 import { toNumber } from '../../robot/history';
+import { buildLabel, visibleOpModeName } from '../../robot/selectors';
 
 export interface ParsedRecording {
   name: string;
@@ -88,7 +89,7 @@ export function summarize(rec: ParsedRecording): RecordingSummary {
       case 'hello':
         robotName = m.robot?.name;
         sim = m.robot?.sim;
-        if (m.build?.commit) build = `${m.build.branch ?? '?'}@${m.build.commit.slice(0, 7)}${m.build.dirty ? '*' : ''}`;
+        build = buildLabel(m.build) ?? build;
         break;
       case 'topics':
       case 'announce':
@@ -107,9 +108,11 @@ export function summarize(rec: ParsedRecording): RecordingSummary {
           }
         }
         break;
-      case 'opmodeState':
-        if (m.name && !m.name.startsWith('$')) opModes.add(m.name);
+      case 'opmodeState': {
+        const name = visibleOpModeName(m);
+        if (name) opModes.add(name);
         break;
+      }
       case 'log':
         logs++;
         break;

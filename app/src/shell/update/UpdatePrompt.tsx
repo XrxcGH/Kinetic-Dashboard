@@ -7,7 +7,7 @@
 //   - the robot-library notice after an update, when the robot's code or the project has an older Kinetic library.
 // Keyboard: the dialog traps Tab, Escape = Later (components/Modal).
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
-import { native } from '../../lib/ipc';
+import { native, openExternal } from '../../lib/ipc';
 import { navigate } from '../../lib/nav';
 import { useRobot } from '../../robot/store';
 import { flushAppSettings, useProjectDir } from '../../lib/appSettings';
@@ -26,7 +26,7 @@ export function ReleaseNotes({ notes, version }: { notes: string; version: strin
     if (!a) return;
     e.preventDefault();
     const href = a.getAttribute('data-ext');
-    if (href) void native.shell.openExternal(href).catch(() => {});
+    if (href) openExternal(href);
   };
   if (!html) {
     return (

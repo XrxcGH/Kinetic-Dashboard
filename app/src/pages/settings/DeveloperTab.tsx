@@ -1,0 +1,159 @@
+// Settings > Developer: automatic-tab test patterns, protocol and versions, and the app data folder.
+import { useEffect, useRef, useState } from 'react';
+import { PROTOCOL_VERSION } from '@shared/protocol';
+import { useRobot } from '../../robot/store';
+import { buildLabel } from '../../robot/selectors';
+import { isElectron, native } from '../../lib/ipc';
+import { notify, notifyError } from '../../components/toast';
+import { getAppSetting, setAppSetting } from '../../lib/appSettings';
+import { DEFAULT_TESTING_PATTERNS, setTestingPatterns, TESTING_PATTERNS_KEY, type TestingPatterns } from '../../dashboard/robotEvents';
+import { Card, IC, Icon, Row } from './blocks';
+import { useAppInfo } from '../../lib/hooks';
+
+export function DeveloperTab() {
+  return (
+    <>
+      <div className="settings-banner" role="note">
+        <Icon d={IC.warn} size={18} />
+        <div>
+          <strong>Advanced settings</strong>
+          <span>These change how Kinetic decides which tab to show and expose internals for troubleshooting. The defaults are right for most teams.</span>
+        </div>
+      </div>
+      <div className="settings-cards">
+        <PatternsCard />
+        <VersionsCard />
+        <DataFolderCard />
+      </div>
+    </>
+  );
+}
+
+function PatternsCard() {
+  const [groups, setGroups] = useState(DEFAULT_TESTING_PATTERNS.groups.join(', '));
+  const [names, setNames] = useState(DEFAULT_TESTING_PATTERNS.names.join(', '));
+  const loadedRef = useRef(false);
+
+  useEffect(() => {
+    void getAppSetting<TestingPatterns>(TESTING_PATTERNS_KEY).then((p) => {
+      loadedRef.current = true;
+      if (p && Array.isArray(p.groups) && Array.isArray(p.names)) {
+        setGroups(p.groups.join(', '));
+        setNames(p.names.join(', '));
+      }
+    });
+  }, []);
+
+  const split = (s: string) =>
+    s
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean);
+
+  const save = () => {
+    const p: TestingPatterns = { groups: split(groups), names: split(names) };
+    setTestingPatterns(p);
+    void setAppSetting(TESTING_PATTERNS_KEY, p);
+    notify('Testing patterns saved.', 'ok', { timeoutMs: 1800 });
+  };
+
+  const reset = () => {
+    setGroups(DEFAULT_TESTING_PATTERNS.groups.join(', '));
+    setNames(DEFAULT_TESTING_PATTERNS.names.join(', '));
+    setTestingPatterns(DEFAULT_TESTING_PATTERNS);
+    void setAppSetting(TESTING_PATTERNS_KEY, DEFAULT_TESTING_PATTERNS);
+  };
+
+  return (
+    <Card
+      id="patterns"
+      title="Automatic-tab test patterns"
+      sub="An OpMode whose group or name has one of these words (whole words) counts as a test or tuning OpMode, and selects the Testing tab."
+      icon={IC.tabs}
+      wide
+    >
+      <div className="settings-rows">
+        <Row label="Testing if the group has one of these words" htmlFor="set-groups" stack>
+          <input id="set-groups" className="input settings-wide-input" value={groups} spellCheck={false} onChange={(e) => setGroups(e.target.value)} onBlur={save} />
+        </Row>
+        <Row label="Testing if the name has one of these words" htmlFor="set-names" stack>
+          <input id="set-names" className="input settings-wide-input" value={names} spellCheck={false} onChange={(e) => setNames(e.target.value)} onBlur={save} />
+        </Row>
+      </div>
+      <p className="hint settings-note">Comma-separated, not case-sensitive, and a plural "s" also matches ("Test" matches "Tests" but not "Contest"). Saved when you leave a box.</p>
+      <div className="toolbar settings-actions">
+        <button className="btn" onClick={save}>
+          Save patterns
+        </button>
+        <button className="btn ghost" onClick={reset}>
+          Reset to defaults
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+function VersionsCard() {
+  const hello = useRobot((s) => s.hello);
+  const info = useAppInfo();
+  const features = hello ? Object.entries(hello.features as unknown as Record<string, unknown>) : [];
+  return (
+    <Card id="developer" title="Protocol and versions" icon={IC.code}>
+      <div className="kv settings-kv">
+        <span>App version</span>
+        <span className="mono">{info ? `${info.version}${info.isPackaged ? '' : ' (development)'}` : isElectron ? '…' : 'Browser preview'}</span>
+        <span>Platform</span>
+        <span className="mono">{info?.platform ?? navigator.platform}</span>
+        <span>App protocol</span>
+        <span className="mono">{PROTOCOL_VERSION}</span>
+        <span>Robot protocol</span>
+        <span className="mono">{hello ? hello.protocol : 'Not connected'}</span>
+        <span>Robot server</span>
+        <span className="mono">{hello ? hello.server : 'Not connected'}</span>
+        <span>Code on the robot</span>
+        <span className="mono settings-break">
+          {hello?.build?.commit ? `${buildLabel(hello.build)} · ${hello.build.time ?? ''}` : '—'}
+        </span>
+      </div>
+      {features.length > 0 && (
+        <div className="settings-features">
+          <span className="label">Robot features</span>
+          <div className="settings-feature-list">
+            {features.map(([k, v]) => (
+              <span key={k} className={`badge ${v === false ? 'off' : 'ok'}`}>
+                {v === false ? '✕' : '✓'} {k}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function DataFolderCard() {
+  const info = useAppInfo();
+  const open = async () => {
+    if (!info) return;
+    try {
+      const err = await native.shell.openPath(info.userDataDir);
+      if (err) notify(`Could not open the folder: ${err}`, 'err');
+    } catch (e) {
+      notifyError('Could not open the folder', e);
+    }
+  };
+  return (
+    <Card id="data" title="App data folder" sub="Layouts, settings, and recordings that Kinetic keeps on this laptop." icon={IC.folder}>
+      <div className={`settings-path ${info ? '' : 'unset'}`} title={info?.userDataDir}>
+        <Icon d={IC.folder} size={18} />
+        <span className="mono truncate">{info ? info.userDataDir : isElectron ? 'Loading…' : "This browser's storage"}</span>
+      </div>
+      <div className="toolbar settings-actions">
+        <button className="btn" onClick={() => void open()} disabled={!isElectron || !info}>
+          Open the app data folder
+        </button>
+        {!isElectron && <span className="hint">Needs the Kinetic desktop app.</span>}
+      </div>
+    </Card>
+  );
+}

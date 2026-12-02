@@ -58,14 +58,12 @@ public final class PortForwarder {
         }
         server = s;
         boundPort = s.getLocalPort();
-        Thread t = new Thread(new Runnable() {
+        Io.daemon("kinetic-forward-" + listenPort, new Runnable() {
             @Override
             public void run() {
                 acceptLoop(s);
             }
-        }, "kinetic-forward-" + listenPort);
-        t.setDaemon(true);
-        t.start();
+        });
         return true;
     }
 
@@ -111,14 +109,12 @@ public final class PortForwarder {
                 closeQuietly(client);
                 break;
             }
-            Thread t = new Thread(new Runnable() {
+            Io.daemon("kinetic-forward-conn", new Runnable() {
                 @Override
                 public void run() {
                     connect(client);
                 }
-            }, "kinetic-forward-conn");
-            t.setDaemon(true);
-            t.start();
+            });
         }
     }
 
@@ -134,14 +130,12 @@ public final class PortForwarder {
             closeQuietly(up);
             return;
         }
-        Thread t = new Thread(new Runnable() {
+        Io.daemon("kinetic-forward-down", new Runnable() {
             @Override
             public void run() {
                 pipe(up, client);
             }
-        }, "kinetic-forward-down");
-        t.setDaemon(true);
-        t.start();
+        });
         pipe(client, up);
     }
 

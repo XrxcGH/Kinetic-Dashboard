@@ -1,6 +1,7 @@
 package com.kinetic.adapt;
 
 import com.kinetic.Kinetic;
+import com.kinetic.KineticRoles;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.Topic;
 import com.kinetic.core.TopicStore;
@@ -184,10 +185,13 @@ final class Out {
 
         Odom(String name) {
             this.name = name;
-            fieldVel = meta("role", "chassisSpeeds", "group", name, "units", "in/s, in/s, rad/s", "relative", "field");
-            robotVel = meta("role", "chassisSpeeds", "group", name, "units", "in/s, in/s, rad/s", "relative", "robot");
+            fieldVel = meta("role", KineticRoles.CHASSIS_SPEEDS, "group", name, "units", "in/s, in/s, rad/s",
+                    "relative", "field");
+            robotVel = meta("role", KineticRoles.CHASSIS_SPEEDS, "group", name, "units", "in/s, in/s, rad/s",
+                    "relative", "robot");
             velocity = arraySlot(name + "/Velocity", "value", fieldVel);
-            heading = doubleSlot(name + "/HeadingDeg", meta("role", "heading", "group", name, "units", "deg"));
+            heading = doubleSlot(name + "/HeadingDeg", meta("role", KineticRoles.HEADING, "group", name,
+                    "units", "deg"));
         }
 
         /**
@@ -266,21 +270,24 @@ final class Out {
 
         Vision(String name) {
             this.name = name;
-            valid = boolSlot(name + "/valid", meta("role", "visionValid", "group", name));
-            tx = doubleSlot(name + "/tx", meta("role", "tx", "group", name, "units", "deg"));
-            ty = doubleSlot(name + "/ty", meta("role", "ty", "group", name, "units", "deg"));
-            ta = doubleSlot(name + "/ta", meta("role", "ta", "group", name, "units", "%"));
-            tags = arraySlot(name + "/tags", "value", meta("role", "tagIds", "group", name));
-            tagCount = doubleSlot(name + "/tagCount", meta("role", "tagCount", "group", name));
-            tagId = doubleSlot(name + "/tagId", meta("role", "tagId", "group", name));
-            rangeIn = doubleSlot(name + "/rangeIn", meta("role", "targetRange", "group", name, "units", "in"));
-            bearingDeg = doubleSlot(name + "/bearingDeg", meta("role", "bearing", "group", name, "units", "deg"));
-            yawDeg = doubleSlot(name + "/yawDeg", meta("role", "tagYaw", "group", name, "units", "deg"));
-            latencyMs = doubleSlot(name + "/latencyMs", meta("role", "latencyMs", "group", name, "units", "ms"));
-            fps = doubleSlot(name + "/fps", meta("role", "fps", "group", name, "units", "Hz"));
-            status = stringSlot(name + "/status", meta("role", "visionStatus", "group", name));
+            valid = boolSlot(name + "/valid", meta("role", KineticRoles.VISION_VALID, "group", name));
+            tx = doubleSlot(name + "/tx", meta("role", KineticRoles.TX, "group", name, "units", "deg"));
+            ty = doubleSlot(name + "/ty", meta("role", KineticRoles.TY, "group", name, "units", "deg"));
+            ta = doubleSlot(name + "/ta", meta("role", KineticRoles.TA, "group", name, "units", "%"));
+            tags = arraySlot(name + "/tags", "value", meta("role", KineticRoles.TAG_IDS, "group", name));
+            tagCount = doubleSlot(name + "/tagCount", meta("role", KineticRoles.TAG_COUNT, "group", name));
+            tagId = doubleSlot(name + "/tagId", meta("role", KineticRoles.TAG_ID, "group", name));
+            rangeIn = doubleSlot(name + "/rangeIn", meta("role", KineticRoles.TARGET_RANGE, "group", name,
+                    "units", "in"));
+            bearingDeg = doubleSlot(name + "/bearingDeg", meta("role", KineticRoles.BEARING, "group", name,
+                    "units", "deg"));
+            yawDeg = doubleSlot(name + "/yawDeg", meta("role", KineticRoles.TAG_YAW, "group", name, "units", "deg"));
+            latencyMs = doubleSlot(name + "/latencyMs", meta("role", KineticRoles.LATENCY_MS, "group", name,
+                    "units", "ms"));
+            fps = doubleSlot(name + "/fps", meta("role", KineticRoles.FPS, "group", name, "units", "Hz"));
+            status = stringSlot(name + "/status", meta("role", KineticRoles.VISION_STATUS, "group", name));
             robotPose = arraySlot(FIELD_PREFIX + name, "pose",
-                    meta("role", "visionPose", "group", name, "frame", "ftc"));
+                    meta("role", KineticRoles.VISION_POSE, "group", name, "frame", "ftc"));
         }
 
         /** Publishes the first {@code n} ids of {@link #ids} and the count {@code count}. */
@@ -352,11 +359,14 @@ final class Out {
         final Slot power, position, servoPosition, velocity, current;
 
         Motor(String name) {
-            power = doubleSlot(name + "/power", meta("role", "output", "group", name, "units", "power"));
-            position = doubleSlot(name + "/position", meta("role", "position", "group", name, "units", "ticks"));
-            servoPosition = doubleSlot(name + "/position", meta("role", "position", "group", name, "units", "0..1"));
-            velocity = doubleSlot(name + "/velocity", meta("role", "velocity", "group", name, "units", "ticks/s"));
-            current = doubleSlot(name + "/current", meta("role", "current", "group", name, "units", "A"));
+            power = doubleSlot(name + "/power", meta("role", KineticRoles.OUTPUT, "group", name, "units", "power"));
+            position = doubleSlot(name + "/position", meta("role", KineticRoles.POSITION, "group", name,
+                    "units", "ticks"));
+            servoPosition = doubleSlot(name + "/position", meta("role", KineticRoles.POSITION, "group", name,
+                    "units", "0..1"));
+            velocity = doubleSlot(name + "/velocity", meta("role", KineticRoles.VELOCITY, "group", name,
+                    "units", "ticks/s"));
+            current = doubleSlot(name + "/current", meta("role", KineticRoles.CURRENT, "group", name, "units", "A"));
         }
     }
 

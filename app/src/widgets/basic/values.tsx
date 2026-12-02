@@ -1,7 +1,7 @@
 // Value widgets: text, large text, number, boolean box, string list, color views, boolean grid, value + sparkline.
-import type { TopicInfo } from '@shared/protocol';
+import type { TopicInfo, TopicType } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
-import { useThrottledTopic as useTopicValue } from '../../dashboard/widgetEnv';
+import { useThrottledTopic } from '../../dashboard/widgetEnv';
 import { formatValue, formatNumber } from '../../lib/format';
 import { toNumber } from '../../robot/history';
 import { cssVar } from '../../lib/theme';
@@ -10,15 +10,17 @@ import {
   Field,
   FieldGrid,
   NumberInput,
+  STATUS_GLYPH,
+  ThresholdFields,
   TopicPicker,
   TopicState,
   Unbound,
   WidgetState,
+  type StatusKind,
   clamp,
   droppable,
   fitSize,
   fitWrapped,
-  isTopicType,
   measureEm,
   readableOn,
   shortName,
@@ -38,7 +40,7 @@ interface TextCfg {
 
 /** The value centered over a thin rule, units after it. */
 function TextDisplay({ config, width, height }: WidgetProps<TextCfg>) {
-  const v = useTopicValue(config.topic);
+  const v = useThrottledTopic(config.topic);
   const st = useTopicState(config.topic, v !== undefined);
   useFontsVersion();
   if (st || v === undefined) return <TopicState kind={st ?? 'waiting'} topic={config.topic} />;
@@ -107,7 +109,7 @@ export const textDisplay: WidgetDefinition<TextCfg> = droppable<TextCfg>({
 // ------------------------------------------------------------------------------------------------ large text
 
 function LargeText({ config, width, height }: WidgetProps<TextCfg>) {
-  const v = useTopicValue(config.topic);
+  const v = useThrottledTopic(config.topic);
   const st = useTopicState(config.topic, v !== undefined);
   useFontsVersion();
   if (st || v === undefined) return <TopicState kind={st ?? 'waiting'} topic={config.topic} />;
@@ -149,7 +151,7 @@ interface NumberCfg extends TextCfg {
 }
 
 function NumberDisplay({ config, width, height }: WidgetProps<NumberCfg>) {
-  const raw = useTopicValue(config.topic);
+  const raw = useThrottledTopic(config.topic);
   const state = useTopicState(config.topic, raw !== undefined);
   useFontsVersion();
   if (state || raw === undefined) return <TopicState kind={state ?? 'waiting'} topic={config.topic} />;
@@ -169,7 +171,7 @@ function NumberDisplay({ config, width, height }: WidgetProps<NumberCfg>) {
   const hasThresholds = config.warnBelow != null || config.errBelow != null || config.warnAbove != null || config.errAbove != null;
   const st = hasThresholds ? thresholdClass(n, config.warnBelow, config.errBelow, config.warnAbove, config.errAbove) : '';
   const word = st === 'ok' ? 'in range' : st === 'warn' ? 'warning' : st === 'err' ? 'out of range' : '';
-  const icon = st === 'ok' ? '✓' : st === 'warn' ? '!' : '✕';
+  const icon = STATUS_GLYPH[st as StatusKind] ?? STATUS_GLYPH.err;
   // The value is mono (0.6 em each); the icon is 0.72 em plus a 0.22 em gap; units are Inter 500 at max(11 px, half
   // size) with a 0.3 em margin, after a 0.22 em gap.  Correct once for the 11 px floor of the units at small sizes.
   const baseEm = text.length * 0.6 + (st ? measureEm(icon, 'ui', 800) * 0.72 + 0.22 : 0);
@@ -199,20 +201,7 @@ function NumberSettings(p: WidgetSettingsProps<NumberCfg>) {
     <>
       <TextSettings {...p} />
       <Field label="Thresholds" group hint="Leave a box empty to skip it. Inside the limits the number is green with a ✓; outside it turns amber (!) or red (✕).">
-        <FieldGrid>
-          <Field label="Amber below">
-            <NumberInput value={config.warnBelow} onChange={(warnBelow) => setConfig({ warnBelow })} />
-          </Field>
-          <Field label="Red below">
-            <NumberInput value={config.errBelow} onChange={(errBelow) => setConfig({ errBelow })} />
-          </Field>
-          <Field label="Amber above">
-            <NumberInput value={config.warnAbove} onChange={(warnAbove) => setConfig({ warnAbove })} />
-          </Field>
-          <Field label="Red above">
-            <NumberInput value={config.errAbove} onChange={(errAbove) => setConfig({ errAbove })} />
-          </Field>
-        </FieldGrid>
+        <ThresholdFields config={config} setConfig={setConfig} above />
       </Field>
     </>
   );
@@ -280,7 +269,7 @@ function boolLayout(text: string, icon: string, width: number, height: number): 
 
 /** One big rounded rectangle: Moss with a check when true, Ember with a cross when false. */
 function BooleanBox({ config, width, height }: WidgetProps<BoolCfg>) {
-  const raw = useTopicValue(config.topic);
+  const raw = useThrottledTopic(config.topic);
   const st = useTopicState(config.topic, raw !== undefined);
   useFontsVersion();
   if (st) return <TopicState kind={st} topic={config.topic} />;
@@ -366,7 +355,7 @@ export const booleanBox: WidgetDefinition<BoolCfg> = droppable<BoolCfg>({
 // ------------------------------------------------------------------------------------------------ string list
 
 function StringList({ config }: WidgetProps<{ topic: string }>) {
-  const v = useTopicValue(config.topic);
+  const v = useThrottledTopic(config.topic);
   const st = useTopicState(config.topic, v !== undefined);
   if (st) return <TopicState kind={st} topic={config.topic} />;
   if (!Array.isArray(v)) return <div className="bw-text-long mono">{formatValue(v)}</div>;
@@ -400,24 +389,37 @@ export const stringList: WidgetDefinition<{ topic: string }> = droppable<{ topic
   defaultConfig: (t) => ({ topic: t?.name ?? '' }),
   fit: (t) => (t.type.endsWith('[]') ? (t.type === 'string[]' ? 6 : 3) : 0),
   component: StringList,
-  settings: ({ config, setConfig }) => (
-    <Field label="Topic" hint="An array topic: string[], double[], or boolean[].">
-      <TopicPicker value={config.topic} types={['string[]', 'double[]', 'boolean[]']} onChange={(topic) => setConfig({ topic })} />
-    </Field>
-  ),
+  settings: topicSettings('An array topic: string[], double[], or boolean[].', ['string[]', 'double[]', 'boolean[]']),
 });
 
 // ------------------------------------------------------------------------------------------------ color views
 
 const HEX = /^#?[0-9a-f]{6}$/i;
 
+/** A "#RRGGBB" or "RRGGBB" string, trimmed and with the leading #. */
+function asHex(s: string): string {
+  const t = s.trim();
+  return t.startsWith('#') ? t : `#${t}`;
+}
+
+/** The settings of a one-topic widget: a topic picker limited to `types`, with a hint. */
+function topicSettings(hint: string, types: TopicType[]) {
+  return function TopicSettings({ config, setConfig }: WidgetSettingsProps<{ topic: string }>) {
+    return (
+      <Field label="Topic" hint={hint}>
+        <TopicPicker value={config.topic} types={types} onChange={(topic) => setConfig({ topic })} />
+      </Field>
+    );
+  };
+}
+
 function SingleColor({ config }: WidgetProps<{ topic: string }>) {
-  const v = useTopicValue(config.topic);
+  const v = useThrottledTopic(config.topic);
   const st = useTopicState(config.topic, v !== undefined);
   if (st) return <TopicState kind={st} topic={config.topic} />;
   if (typeof v !== 'string' || !HEX.test(v.trim()))
     return <WidgetState kind="error" title="Not a #RRGGBB color" hint={`${config.topic} holds ${formatValue(v)}. Choose a topic that holds a color such as #6B4A94.`} />;
-  const c = (v.trim().startsWith('#') ? v.trim() : `#${v.trim()}`).toUpperCase();
+  const c = asHex(v).toUpperCase();
   return (
     <div className="bw-color" style={{ background: c }} role="img" aria-label={`Color ${c}`}>
       <span className="bw-color-chip mono">{c}</span>
@@ -437,19 +439,15 @@ export const singleColor: WidgetDefinition<{ topic: string }> = droppable<{ topi
   defaultConfig: (t) => ({ topic: t?.name ?? '' }),
   fit: (t) => (t.type === 'string' && /colou?r|led/i.test(t.name) ? 6 : 0),
   component: SingleColor,
-  settings: ({ config, setConfig }) => (
-    <Field label="Topic" hint='A string topic that holds a color such as "#6B4A94".'>
-      <TopicPicker value={config.topic} types={['string']} onChange={(topic) => setConfig({ topic })} />
-    </Field>
-  ),
+  settings: topicSettings('A string topic that holds a color such as "#6B4A94".', ['string']),
 });
 
 function MultiColor({ config }: WidgetProps<{ topic: string }>) {
-  const v = useTopicValue(config.topic);
+  const v = useThrottledTopic(config.topic);
   const st = useTopicState(config.topic, v !== undefined);
   if (st) return <TopicState kind={st} topic={config.topic} />;
   const colors = Array.isArray(v)
-    ? (v.filter((x) => typeof x === 'string' && HEX.test(x.trim())) as string[]).map((c) => (c.trim().startsWith('#') ? c.trim() : `#${c.trim()}`))
+    ? (v.filter((x) => typeof x === 'string' && HEX.test(x.trim())) as string[]).map(asHex)
     : [];
   if (colors.length === 0)
     return <WidgetState kind="error" title="No #RRGGBB colors" hint={`${config.topic} has no colors such as #6B4A94 right now.`} />;
@@ -475,11 +473,7 @@ export const multiColor: WidgetDefinition<{ topic: string }> = droppable<{ topic
   defaultConfig: (t) => ({ topic: t?.name ?? '' }),
   fit: (t) => (t.type === 'string[]' && /colou?r|led/i.test(t.name) ? 6 : 0),
   component: MultiColor,
-  settings: ({ config, setConfig }) => (
-    <Field label="Topic" hint='A string[] topic of colors such as ["#6B4A94", "#3F7355"].'>
-      <TopicPicker value={config.topic} types={['string[]']} onChange={(topic) => setConfig({ topic })} />
-    </Field>
-  ),
+  settings: topicSettings('A string[] topic of colors such as ["#6B4A94", "#3F7355"].', ['string[]']),
 });
 
 // ------------------------------------------------------------------------------------------------ boolean grid
@@ -489,7 +483,7 @@ interface GridCfg {
 }
 
 function BoolCell({ topic, label }: { topic: string; label?: string }) {
-  const b = truthy(useTopicValue(topic));
+  const b = truthy(useThrottledTopic(topic));
   const cls = b === undefined ? 'unknown' : b ? 'on' : 'off';
   const name = label || shortName(topic) || 'No topic';
   const word = b === undefined ? 'no data' : b ? 'true' : 'false';
@@ -575,7 +569,7 @@ interface SparkCfg extends TextCfg {
 }
 
 function Sparkline({ config, width, height }: WidgetProps<SparkCfg>) {
-  const raw = useTopicValue(config.topic);
+  const raw = useThrottledTopic(config.topic);
   const st = useTopicState(config.topic, raw !== undefined);
   if (st || raw === undefined) return <TopicState kind={st ?? 'waiting'} topic={config.topic} />;
   const n = toNumber(raw);
@@ -620,4 +614,3 @@ export const sparkline: WidgetDefinition<SparkCfg> = droppable<SparkCfg>({
 });
 
 export const valueWidgets = [textDisplay, largeText, numberDisplay, booleanBox, stringList, singleColor, multiColor, booleanGrid, sparkline];
-export { truthy, isTopicType };

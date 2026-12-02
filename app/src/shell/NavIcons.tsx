@@ -1,0 +1,101 @@
+import type { ReactNode } from 'react';
+
+const S = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+const F = { fill: 'currentColor', stroke: 'none' } as const;
+
+/** Kinetic's line icons for the left menu, one per page (16 px grid, currentColor), in the dashboard icon style. */
+const NAV_ICONS: Record<string, ReactNode> = {
+  dashboard: (
+    <>
+      <rect {...S} x="2.4" y="2.4" width="4.8" height="4.8" rx="1.2" />
+      <rect {...S} x="8.8" y="2.4" width="4.8" height="4.8" rx="1.2" />
+      <rect {...S} x="2.4" y="8.8" width="4.8" height="4.8" rx="1.2" />
+      <rect {...S} x="8.8" y="8.8" width="4.8" height="4.8" rx="1.2" />
+    </>
+  ),
+  // Drive Station: a gamepad.
+  driver: (
+    <>
+      <path {...S} d="M5.2 4.6h5.6a3.4 3.4 0 0 1 3.3 4.2l-.6 2.6a1.5 1.5 0 0 1-2.6.7L9.7 10.8H6.3l-1.2 1.3a1.5 1.5 0 0 1-2.6-.7l-.6-2.6a3.4 3.4 0 0 1 3.3-4.2z" />
+      <path {...S} d="M5.2 6.9v2.2M4.1 8h2.2" />
+      <circle {...F} cx="10.6" cy="7.2" r="0.75" />
+      <circle {...F} cx="11.6" cy="8.8" r="0.75" />
+    </>
+  ),
+  // Test Day: a checklist.
+  testday: <path {...S} d="M7 4h6.2M7 8h6.2M7 12h6.2M2.4 4l1 1 1.7-1.9M2.4 8l1 1 1.7-1.9M2.4 12l1 1 1.7-1.9" />,
+  // Hardware: a chip.
+  hardware: (
+    <>
+      <rect {...S} x="4" y="4" width="8" height="8" rx="1.4" />
+      <rect {...S} x="6.4" y="6.4" width="3.2" height="3.2" rx="0.5" />
+      <path {...S} d="M6.2 1.8V4M9.8 1.8V4M6.2 12v2.2M9.8 12v2.2M1.8 6.2H4M1.8 9.8H4M12 6.2h2.2M12 9.8h2.2" />
+    </>
+  ),
+  // Tunables: sliders.
+  tunables: (
+    <>
+      <path {...S} d="M2.4 4h2.1M7.5 4h6.1M2.4 8h6.6M12 8h1.6M2.4 12h.6M6 12h7.6" />
+      <circle {...S} cx="6" cy="4" r="1.5" />
+      <circle {...S} cx="10.5" cy="8" r="1.5" />
+      <circle {...S} cx="4.5" cy="12" r="1.5" />
+    </>
+  ),
+  // Shooter & Vision: a crosshair.
+  shooter: (
+    <>
+      <circle {...S} cx="8" cy="8" r="5" />
+      <path {...S} d="M8 1.6v3M8 11.4v3M1.6 8h3M11.4 8h3" />
+      <circle {...F} cx="8" cy="8" r="0.9" />
+    </>
+  ),
+  // Autos & Field: a path between two points on the field.
+  autos: (
+    <>
+      <rect {...S} x="2" y="2" width="12" height="12" rx="2" />
+      <path {...S} d="M5 11c1.6 0 1.6-3 3-3s1.4-3 3-3" />
+      <circle {...F} cx="5" cy="11" r="1.1" />
+      <circle {...F} cx="11" cy="5" r="1.1" />
+    </>
+  ),
+  // Code & Deploy: upload.
+  code: <path {...S} d="M8 10.2V2.6M5 5.4l3-2.8 3 2.8M3 9.6v2.5a1.3 1.3 0 0 0 1.3 1.3h7.4a1.3 1.3 0 0 0 1.3-1.3V9.6" />,
+  // Robot Web Apps: a browser window.
+  integrations: (
+    <>
+      <rect {...S} x="2" y="3" width="12" height="10" rx="1.6" />
+      <path {...S} d="M2 6.2h12M4.2 4.6h.01M5.9 4.6h.01" />
+    </>
+  ),
+  // Logs & Recordings: a page of lines.
+  logs: (
+    <>
+      <rect {...S} x="3" y="2" width="10" height="12" rx="1.4" />
+      <path {...S} d="M5.6 5.4h4.8M5.6 8h4.8M5.6 10.6h3" />
+    </>
+  ),
+  // Help: a question mark in a circle.
+  docs: (
+    <>
+      <circle {...S} cx="8" cy="8" r="6" />
+      <path {...S} d="M6.3 6.4a1.8 1.8 0 1 1 2.5 1.7c-.5.2-.8.6-.8 1.1v.3M8 11.4h.01" />
+    </>
+  ),
+  // Settings: the same gear the dashboard's Settings button uses.
+  settings: (
+    <>
+      <circle {...S} cx="8" cy="8" r="2.1" />
+      <path {...S} d="M8 1.9v1.6M8 12.5v1.6M1.9 8h1.6M12.5 8h1.6M3.7 3.7l1.1 1.1M11.2 11.2l1.1 1.1M12.3 3.7l-1.1 1.1M4.8 11.2l-1.1 1.1" />
+    </>
+  ),
+};
+
+export function NavIcon({ id, fallback }: { id: string; fallback: string }) {
+  const icon = NAV_ICONS[id];
+  if (!icon) return <>{fallback}</>;
+  return (
+    <svg width={18} height={18} viewBox="0 0 16 16" aria-hidden focusable="false">
+      {icon}
+    </svg>
+  );
+}

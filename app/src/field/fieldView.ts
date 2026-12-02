@@ -35,6 +35,10 @@ const SIN: Record<Rotation, number> = { 0: 0, 90: 1, 180: 0, 270: -1 };
 
 /** The smallest field (px) that still gets outside label bands; smaller fields keep every pixel for the field. */
 const MIN_BAND_FIELD = 200;
+
+/** The tile label band (px) the Field widget and the Auto Builder canvas pass to makeView. */
+export const FIELD_TILE_BAND = 20;
+
 /** Smallest text drawn on a field canvas (px): a label that would need less is left out, never shrunk. */
 export const LABEL_MIN_PX = 11;
 
@@ -873,22 +877,6 @@ export class Placer {
     this.evCrossed = crossed;
     return box;
   }
-
-  // ---- immediate helpers (kept for callers that place one thing at a time)
-
-  /** The nearest free spot for a circle of radius r, searching rings around (x, y); always returns a spot. */
-  circle(x: number, y: number, r: number): [number, number] {
-    let out: [number, number] = [x, y];
-    this.run({ prio: 0, round: true, w: 2 * r, h: 2 * r, cands: ringCands(x, y, r, 4, this), keep: true, lineCost: 0, softCost: 0, draw: () => {}, placed: (b) => b && (out = [b.x + r, b.y + r]) });
-    return out;
-  }
-
-  /** A free spot for a w x h box among the candidate top-left corners, or null (then the text is left out). */
-  rect(cands: [number, number][], w: number, h: number): BoxRect | null {
-    let out: BoxRect | null = null;
-    this.run({ prio: 0, w, h, cands, lineCost: 0, softCost: 0, maxCost: Infinity, draw: () => {}, placed: (b) => (out = b) });
-    return out;
-  }
 }
 
 // ------------------------------------------------------------------------------------------------ colors
@@ -919,7 +907,7 @@ const readableCache = new Map<string, string>();
  * The color moved toward `ink` (the theme text color) just enough for `min`:1 contrast on `bg`, so a field drawing's
  * own label colors stay readable (WCAG AA) on the label chips in both themes.  Unparseable colors become `ink`.
  */
-export function readableOn(color: string, bg: string, ink: string, min = 4.5): string {
+export function readableInk(color: string, bg: string, ink: string, min = 4.5): string {
   const key = `${color}|${bg}|${ink}|${min}`;
   const hit = readableCache.get(key);
   if (hit) return hit;
@@ -1422,7 +1410,7 @@ export function drawOp(
         const panel = cssVar('--panel');
         const ink = cssVar('--text');
         const b = chipBox(ctx, font, op.text, 4, 1);
-        const color = readableOn(text, panel, ink);
+        const color = readableInk(text, panel, ink);
         placer.label({
           prio,
           w: b.w,

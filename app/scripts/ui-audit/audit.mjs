@@ -62,8 +62,8 @@ fs.mkdirSync(SHOTS, { recursive: true });
 const PRELUDE = fs.readFileSync(path.join(HERE, 'prelude.js'), 'utf8');
 const CHECKS = fs.readFileSync(path.join(HERE, 'checks.js'), 'utf8');
 
-const log = (...a) => console.log(`[ui-audit ${((Date.now() - T0) / 1000).toFixed(0).padStart(4)}s]`, ...a);
 const T0 = Date.now();
+const log = (...a) => console.log(`[ui-audit ${((Date.now() - T0) / 1000).toFixed(0).padStart(4)}s]`, ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'x';
 const withTimeout = (p, ms, what) => {
@@ -200,7 +200,7 @@ async function openCombo(browser, combo, pages) {
     theme: combo.theme,
     scale: combo.scale,
     accent: combo.accent,
-    host: combo.conn === 'connected' || combo.run ? SIM_HOST : SIM_HOST,
+    host: SIM_HOST,
     port: SIM_PORT,
     basePort: BASE_PORT,
     showPages: pages.filter((p) => p.optional).map((p) => p.id),
@@ -319,7 +319,14 @@ async function capture(page, combo, pageDef, state, { shotAlways = false, scope 
       shotFlagged ??= p;
     }
   }
-  if (scroll) await page.evaluate((y) => document.querySelector('[data-audit-scroller]') && (document.querySelector('[data-audit-scroller]').scrollTop = y), scroll.top).catch(() => {});
+  if (scroll) {
+    await page
+      .evaluate((y) => {
+        const el = document.querySelector('[data-audit-scroller]');
+        if (el) el.scrollTop = y;
+      }, scroll.top)
+      .catch(() => {});
+  }
   results.push({ combo: combo.label, comboId: combo.id, page: pageDef.id, pageLabel: pageDef.label, state: state || '', findings: all, stats, shot, shotFlagged });
 }
 
@@ -414,8 +421,6 @@ async function visitTabs(page, combo, p) {
   }
 }
 
-const clickBy = (page, fn, arg) => page.evaluate(fn, arg);
-
 /**
  * Radio-like view switches that are not tab lists (the Field card's "Red side / Blue side / Top"): a parent whose
  * children are 2 to 5 buttons that all carry aria-pressed, exactly one pressed.  Each other choice is visited, then
@@ -478,7 +483,7 @@ async function visitDashboard(page, combo, p) {
     await capture(page, combo, p, 'Add widget (side panel: Widgets)', { shotAlways: true });
   });
   await step(combo, p, 'Side panel: Topics', async () => {
-    const ok = await clickBy(page, () => {
+    const ok = await page.evaluate(() => {
       const t = [...document.querySelectorAll('.sd-tabs [role="tab"]')].find((x) => /topic/i.test(x.textContent));
       t?.click();
       return !!t;
@@ -495,7 +500,7 @@ async function visitDashboard(page, combo, p) {
   const menus = await page.evaluate(() => [...document.querySelectorAll('[role="menubar"] > [role="menuitem"], [role="menubar"] [role="menuitem"][aria-haspopup]')].map((m) => m.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean));
   for (const name of [...new Set(menus)].slice(0, 8)) {
     await step(combo, p, `Menu: ${name}`, async () => {
-      await clickBy(page, (n) => [...document.querySelectorAll('[role="menubar"] [role="menuitem"]')].find((m) => m.textContent.replace(/\s+/g, ' ').trim() === n)?.click(), name);
+      await page.evaluate((n) => [...document.querySelectorAll('[role="menubar"] [role="menuitem"]')].find((m) => m.textContent.replace(/\s+/g, ' ').trim() === n)?.click(), name);
       await settle(page, 250);
       await capture(page, combo, p, `Menu: ${name}`);
       await closeDialogs(page);
@@ -510,9 +515,9 @@ async function visitDashboard(page, combo, p) {
     await closeDialogs(page);
   });
   await step(combo, p, 'Dialog: About', async () => {
-    await clickBy(page, () => [...document.querySelectorAll('[role="menubar"] [role="menuitem"]')].find((m) => /^help$/i.test(m.textContent.trim()))?.click());
+    await page.evaluate(() => [...document.querySelectorAll('[role="menubar"] [role="menuitem"]')].find((m) => /^help$/i.test(m.textContent.trim()))?.click());
     await sleep(200);
-    const ok = await clickBy(page, () => {
+    const ok = await page.evaluate(() => {
       const it = [...document.querySelectorAll('[role="menu"] [role="menuitem"], [role="menu"] button')].find((m) => /about/i.test(m.textContent));
       it?.click();
       return !!it;
@@ -538,7 +543,7 @@ async function visitDashboard(page, combo, p) {
   for (const w of picks) {
     const state = `Dialog: Widget settings (${w.title})`;
     await step(combo, p, state, async () => {
-      await clickBy(page, (id) => document.querySelector(`[data-widget-id="${id}"] .wf-btn-settings`)?.click(), w.id);
+      await page.evaluate((id) => document.querySelector(`[data-widget-id="${id}"] .wf-btn-settings`)?.click(), w.id);
       await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
       await settle(page, 300);
       await capture(page, combo, p, state, { shotAlways: true });
@@ -636,7 +641,7 @@ const SEV_NAME = { 3: 'high', 2: 'medium', 1: 'low' };
 /** Findings in the app frame (menu, connection bar, status bar) are listed once, under this pseudo page. */
 const SHELL = { id: '_shell', label: 'App frame (menu, connection bar, status bar)' };
 
-function aggregate(allCombos) {
+function aggregate() {
   const map = new Map();
   for (const r of results) {
     for (const f of r.findings) {
@@ -743,7 +748,7 @@ async function main() {
     const r = await fetch(BASE);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
   } catch (e) {
-    console.error(`[ui-audit] The app is not reachable at ${BASE} (${e.message}). Start it with "npm run web" (or pass --base).`);
+    console.error(`[ui-audit] The app is not reachable at ${BASE} (${e.message}). Start it with "npx vite --port 5180 --strictPort" (or pass --base).`);
     process.exit(2);
   }
   let pages = readPages();
@@ -812,7 +817,7 @@ async function main() {
   } finally {
     await cleanup();
   }
-  const groups = aggregate(list);
+  const groups = aggregate();
   writeReport({ combos: list.map((c) => ({ id: c.id, label: c.label, deep: c.deep })), simOk, exe, running, notes }, groups, pages);
   const bySev = [3, 2, 1].map((s) => groups.filter((g) => g.sev === s).length);
   log(`${groups.length} unique findings (high ${bySev[0]}, medium ${bySev[1]}, low ${bySev[2]}), ${errors.length} errors`);

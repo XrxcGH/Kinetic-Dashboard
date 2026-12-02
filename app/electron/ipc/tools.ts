@@ -4,7 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import type { CommandResult, JdkInfo, ToolsInfo } from '../../shared/ipc';
 import { sortJdks } from '../lib/parse';
-import { getSettings } from './appHandlers';
+import { getSettings } from './settings';
 import { absPath, exists, isDir, isMac, isWin, launchDetached, listDirs, readTextSafe, which } from './util';
 
 /** JAVA_VERSION from a JDK's `release` file. */

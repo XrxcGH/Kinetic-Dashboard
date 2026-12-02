@@ -106,5 +106,5 @@ Deploying an Android Studio build replaces the Robot Controller app, not your pr
 
 - The Driver Station remains in charge: the DS can stop any OpMode, and a real DS gamepad overrides the laptop gamepad as soon as it moves.
 - If no laptop is connected, Kinetic does nothing except keep a small server waiting.
-- Values saved on the robot from the **Tunables** page are applied at every start until you clear them. INIT shows a line on the Driver Station when saved values differ from the code. Clear them (or write them into the code) before an event.
-- FTC rules do not allow a laptop to control the robot during a match. Use Kinetic in the shop and the pits.
+- Values saved on the robot from the **Tunables** page are applied at every start until you clear them: see [Values saved on the robot](troubleshooting.md#values-saved-on-the-robot).
+- FTC rules keep laptops off the robot's Wi-Fi during matches: see [At competitions](getting-started.md#at-competitions) for the rules and the steps before an event.

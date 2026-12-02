@@ -6,24 +6,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { parseAutoText, parsePathText, parseProjectText } from '../../src/autobuilder/model.ts';
 import { flipPath, flipsFor } from '../../src/autobuilder/math/frames.ts';
 import { generateTrajectory } from '../../src/autobuilder/math/trajectory.ts';
 import { buildTimeline, pathNamesOf, routePlanFor } from '../../src/autobuilder/math/timeline.ts';
+import { EXP, TOL, near, readText } from './helpers.mjs';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const DIR = join(here, '..', 'fixtures', 'auto');
-const EXP = join(DIR, 'expected');
 const AUTOS = ['demo'];
-const TOL = 1e-6;
 
-const readText = (f) => readFileSync(join(DIR, f), 'utf8');
-
-function near(a, b, what) {
-  assert.ok(Number.isFinite(a) && Math.abs(a - b) <= TOL * Math.max(1, Math.abs(b)), `${what}: TS ${a} vs Java ${b}`);
-}
 function nearRad(a, b, what) {
   let d = (a - b) % (2 * Math.PI);
   if (d > Math.PI) d -= 2 * Math.PI;

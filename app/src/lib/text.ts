@@ -1,4 +1,4 @@
-// Text helpers shared by pages and widgets: closest-name hints, Oxford-comma lists, and error messages.
+// Text helpers shared by pages and widgets: closest-name hints, plurals, Oxford-comma lists, and error messages.
 
 /** Levenshtein edit distance. */
 export function editDistance(a: string, b: string): number {
@@ -34,6 +34,11 @@ export function closestName(expected: string, candidates: string[]): { name: str
   else if (best.distance <= 3) hint = `${best.distance} letters off`;
   else hint = 'not close';
   return { ...best, hint };
+}
+
+/** "1 field", "2 fields" (for nouns that take a plain "s"). */
+export function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
 }
 
 /** Joins words with commas and an Oxford "and" ("a", "a and b", "a, b, and c"). */

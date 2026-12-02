@@ -34,3 +34,17 @@ export function onNative<K extends keyof KineticNativeEvents>(channel: K, cb: (p
   if (!bridge) return () => {};
   return bridge.on(channel, cb as (p: unknown) => void);
 }
+
+/** The message of a failed native call, without Electron's "Error invoking remote method '…': Error: " prefix. */
+export function ipcErrorText(e: unknown): string {
+  return e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e);
+}
+
+/**
+ * Opens a web page outside the app: in the system browser (desktop app) or a new tab (plain browser).  `onError` hears
+ * a failure in the desktop app; without it the failure is ignored.
+ */
+export function openExternal(url: string, onError?: (e: unknown) => void): void {
+  if (isElectron) void native.shell.openExternal(url).catch(onError ?? (() => {}));
+  else window.open(url, '_blank', 'noopener');
+}

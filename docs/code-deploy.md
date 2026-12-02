@@ -6,7 +6,7 @@ The **Code & Deploy** page does what Android Studio's Run button does, plus the 
 
 Pick your project folder (the one with `gradlew`, `TeamCode`, and `FtcRobotController`). This page is for **Android Studio** projects. OnBot Java and Blocks programs live on the Control Hub and are edited in the RC console (open it from **Robot Web Apps**), so there is no folder to choose; to add Kinetic to such a robot, see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks).
 
-Git is optional. Without it (or without a GitHub remote), use the **Local folder** source; builds and deploys work the same. Kinetic shows the branch, uncommitted files, the last commit, and whether you are ahead of or behind GitHub. **Open in Android Studio**, **Open in VS Code**, and **Show in Explorer** open the same folder.
+Git is optional. Without it (or without a GitHub remote), use the **Local folder** source; builds and deploys work the same. Kinetic shows the branch, uncommitted files, the last commit, and whether you are ahead of or behind GitHub. **Open in Android Studio**, **Open in VS Code**, and **Show folder** open the same folder.
 
 ## Get code: three ways
 
@@ -21,10 +21,10 @@ The **From the robot** card also compares the robot's commit with your folder: "
 ## Build
 
 1. Choose the **JDK**. Kinetic lists every JDK it finds and recommends **JDK 17** (Adoptium or Microsoft before Android Studio's bundled one). Your choice is remembered.
-2. **Offline** is turned on by itself when there is no internet (on the robot's Wi-Fi). Gradle then uses the libraries it already downloaded. Build once with internet after changing dependencies.
+2. **Offline build** is turned on by itself when there is no internet (on the robot's Wi-Fi). Gradle then uses the libraries it already downloaded. Build once with internet after changing dependencies.
 3. Click **Build**. The console shows Gradle's output live; errors are red and warnings amber. **Cancel** stops the build.
 
-The result is `TeamCode/build/outputs/apk/debug/TeamCode-debug.apk`, the same file Android Studio makes.
+The result is `TeamCode/build/outputs/apk/debug/TeamCode-debug.apk`, the same file Android Studio makes; **Show in folder** opens its folder.
 
 ## Deploy
 
@@ -33,7 +33,7 @@ The result is `TeamCode/build/outputs/apk/debug/TeamCode-debug.apk`, the same fi
 | **Wi-Fi** (Control Hub) | Join the robot's Wi-Fi and click **Connect** (runs `adb connect 192.168.43.1:5555`). |
 | **USB** | Plug the laptop into the Control Hub's USB-C port. It appears in the list by itself. |
 
-**Install APK** installs the built APK (or one you choose). With **Restart the robot app** on, Kinetic restarts the Robot Controller app so the new code runs.
+**Install last build** installs the APK from the last build without building again, and **Install an .apk…** installs any APK file you choose. With **Restart the robot app after install** on, Kinetic restarts the Robot Controller app so the new code runs.
 
 ## Build & Deploy in one click
 

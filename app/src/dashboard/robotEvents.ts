@@ -6,6 +6,7 @@
 // startRobotEvents() is called once by App.
 import type { LogMsg, OpModeInfo, OpModeStateMsg } from '@shared/protocol';
 import { robotNowMs, useRobot } from '../robot/store';
+import { activeOpModeName } from '../robot/selectors';
 import { notify, type ToastKind } from '../components/toast';
 import { getAppSetting } from '../lib/appSettings';
 import { navigate } from '../lib/nav';
@@ -21,6 +22,9 @@ export interface TestingPatterns {
   /** OpMode name has any of these as a whole word or phrase (case-insensitive) -> Testing. */
   names: string[];
 }
+
+/** App setting (lib/appSettings.ts) with the user's TestingPatterns; the Settings page edits it. */
+export const TESTING_PATTERNS_KEY = 'testingPatterns';
 
 /**
  * Words that mark a test, tuning, or diagnostic OpMode.  They match whole words only, so "Contest Auto", "Fastest
@@ -66,20 +70,20 @@ export function matchesAny(text: string, list: string[]): boolean {
 
 /** Which tab mode an OpMode state asks for. */
 export function modeForOpMode(state: OpModeStateMsg | null, opModes: OpModeInfo[]): TabMode {
-  if (!state || !state.name || state.name.startsWith('$') || state.state === 'STOPPED') return 'disabled';
-  const info = opModes.find((o) => o.name === state.name);
+  const name = activeOpModeName(state);
+  if (name == null) return 'disabled';
+  const info = opModes.find((o) => o.name === name);
   const group = info?.group ?? '';
-  if (matchesAny(group, patterns.groups) || matchesAny(state.name, patterns.names)) return 'testing';
+  if (matchesAny(group, patterns.groups) || matchesAny(name, patterns.names)) return 'testing';
   if (info?.flavor === 'SYSTEM') return 'testing';
   if (info?.flavor === 'AUTONOMOUS') return 'auto';
   if (info?.flavor === 'TELEOP') return 'teleop';
-  return /auto/i.test(state.name) ? 'auto' : 'teleop';
+  return /auto/i.test(name) ? 'auto' : 'teleop';
 }
 
 /** Identity of "the current OpMode run": changes when another OpMode starts or the OpMode stops. */
 export function opModeKey(state: OpModeStateMsg | null): string | null {
-  if (!state || !state.name || state.name.startsWith('$') || state.state === 'STOPPED') return null;
-  return state.name;
+  return activeOpModeName(state);
 }
 
 function applyAutoSwitch(force: boolean) {
@@ -127,7 +131,7 @@ export function startRobotEvents() {
   if (started) return;
   started = true;
 
-  void getAppSetting<TestingPatterns>('testingPatterns').then((p) => {
+  void getAppSetting<TestingPatterns>(TESTING_PATTERNS_KEY).then((p) => {
     if (p && Array.isArray(p.groups) && Array.isArray(p.names)) patterns = p;
   });
 

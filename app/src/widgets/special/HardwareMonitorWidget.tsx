@@ -5,6 +5,7 @@ import { Switch } from '../../components/Switch';
 import { useNamesWithPrefix } from '../../robot/discover';
 import { groupHwNames, HW_PREFIX, sortProps, useHwMonitor } from '../../robot/hw';
 import { useRobot } from '../../robot/store';
+import { useRobotLive } from '../../robot/selectors';
 import { Row } from '../../components/pickers';
 import { WidgetState } from '../basic/common';
 import '../../components/panelKit.css';
@@ -49,7 +50,7 @@ export function HwMonitorTable({ filter }: { filter: string }) {
   const names = useNamesWithPrefix(HW_PREFIX);
   const monitorOn = useHwMonitor((s) => s.enabled);
   const monitorBusy = useHwMonitor((s) => s.busy);
-  const live = useRobot((s) => s.status === 'connected' || s.source === 'replay');
+  const live = useRobotLive();
   const replay = useRobot((s) => s.source === 'replay');
   const groups = groupHwNames(names);
   const f = filter.trim().toLowerCase();
@@ -107,7 +108,7 @@ export function HwMonitorTable({ filter }: { filter: string }) {
 
 function HardwareMonitorWidget({ config: raw }: WidgetProps<HwMonitorConfig>) {
   const config = { ...HW_MONITOR_DEFAULTS, ...raw };
-  const live = useRobot((s) => s.status === 'connected' || s.source === 'replay');
+  const live = useRobotLive();
   return (
     <div className={`sp-col sp-fill ${live ? '' : 'ws-host'}`} style={{ gap: 10 }}>
       {config.showControls && <HwMonitorSwitch small />}

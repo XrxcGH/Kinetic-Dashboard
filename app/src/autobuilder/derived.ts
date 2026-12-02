@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { AUTO_TOPICS, type AllianceColor, type KAuto, type KPath, type KProject } from '@shared/protocol';
 import { useRobot } from '../robot/store';
+import { walkCommands } from './commandTree';
 import { checkTrajectory, type CollisionIssue } from './math/collision';
 import { flipPath, flipsFor } from './math/frames';
 import { buildTimeline, pathNamesOf, validateCommandTree, type AutoTimeline, type CommandIssue } from './math/timeline';
@@ -108,10 +109,15 @@ export function useAutoTimeline(name: string | null): AutoTimeline | null {
   return useMemo(() => (auto ? autoTimeline(auto, allPaths({ files } as never), project, alliance) : null), [auto, files, project, alliance]);
 }
 
+/** The strings of the robot's command list (topic Kinetic/Auto/Commands, a string array); null when it is not a list. */
+export function robotCommandList(v: unknown): string[] | null {
+  return Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === 'string') : null;
+}
+
 /** Names the robot registered (topic Kinetic/Auto/Commands, a string array), [] when not published. */
 export function useRobotCommandNames(): string[] {
   const v = useRobot((s) => s.values[AUTO_TOPICS.commands]);
-  return useMemo(() => (Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === 'string' && x.length > 0) : []), [v]);
+  return useMemo(() => (robotCommandList(v) ?? []).filter((x) => x.length > 0), [v]);
 }
 
 /** Named-command names known to the editor (robot topic, markers, autos, project hints). */
@@ -124,13 +130,10 @@ export function useKnownCommandNames(): string[] {
     for (const n of robotNames) names.add(n);
     for (const e of Object.values(files)) {
       if (e.kind === 'path') for (const m of (e.doc as KPath).eventMarkers) if (!m.command && m.name) names.add(m.name);
-      if (e.kind === 'auto') {
-        const visit = (n: KAuto['command']) => {
+      if (e.kind === 'auto')
+        walkCommands((e.doc as KAuto).command, (n) => {
           if (n.type === 'named' && n.name) names.add(n.name);
-          if ('children' in n) n.children.forEach(visit);
-        };
-        visit((e.doc as KAuto).command);
-      }
+        });
     }
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [files, project, robotNames]);

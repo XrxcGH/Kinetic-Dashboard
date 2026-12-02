@@ -1,22 +1,17 @@
 // Cross-language Auto Builder fixtures: the TypeScript math must reproduce the Java snapshots in
-// tests/fixtures/auto/expected/ (written by robot/test/com/kinetic/auto/AutoFixtureGen.java) within the shared tolerance
-// |a − b| <= 1e-6 · max(1, |b|) (angles compared through wrapDeg); discrete outputs (sample counts, issue lists,
-// messages, waypoint counts) must be equal.  Run: npm test.
+// robot/test/fixtures/auto/expected/ (written by robot/test/com/kinetic/auto/AutoFixtureGen.java) within the shared
+// tolerance |a − b| <= 1e-6 · max(1, |b|) (angles compared through wrapDeg); discrete outputs (sample counts, issue
+// lists, messages, waypoint counts) must be equal.  Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { parsePathText, parseProjectText } from '../../src/autobuilder/model.ts';
 import { flipPath } from '../../src/autobuilder/math/frames.ts';
-import { generateTrajectory, sampleAt, samplePath, timeAtT, tryGenerateTrajectory, wrapDeg } from '../../src/autobuilder/math/trajectory.ts';
+import { generateTrajectory, sampleAt, samplePath, timeAtT, tryGenerateTrajectory } from '../../src/autobuilder/math/trajectory.ts';
 import { checkTrajectory, collisionStretches, segSegDist } from '../../src/autobuilder/math/collision.ts';
 import { findPath } from '../../src/autobuilder/math/pathfind.ts';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const DIR = join(here, '..', 'fixtures', 'auto');
-const EXP = join(DIR, 'expected');
-const ROBOT_DIR = join(here, '..', '..', '..', 'robot', 'test', 'fixtures', 'auto');
+import { DIR, EXP, near, nearDeg, readText } from './helpers.mjs';
 
 // Same lists as AutoFixtureGen.
 const PATHS = ['straight', 's-curve', 'rotation-targets', 'constraint-zones', 'point-towards', 'end-velocity', 'reversed-tank', 'corner', 'unlimited', 'collide'];
@@ -24,16 +19,7 @@ const FLIPS = ['mirrorX', 'mirrorY', 'rotate180'];
 const ISSUES = ['collide', 'straight'];
 const PATHFIND = ['pathfind-1', 'pathfind-2'];
 
-const TOL = 1e-6;
-const readText = (f) => readFileSync(join(DIR, f), 'utf8');
 const readExpected = (f) => JSON.parse(readFileSync(join(EXP, f), 'utf8'));
-
-function near(a, b, what) {
-  assert.ok(Number.isFinite(a) && Math.abs(a - b) <= TOL * Math.max(1, Math.abs(b)), `${what}: TS ${a} vs Java ${b}`);
-}
-function nearDeg(a, b, what) {
-  assert.ok(Number.isFinite(a) && Math.abs(wrapDeg(a - b)) <= TOL * Math.max(1, Math.abs(b)), `${what}: TS ${a} vs Java ${b} (deg)`);
-}
 
 function loadProject() {
   const r = parseProjectText(readText('project.json'));
@@ -100,27 +86,21 @@ function checkPath(path, project) {
 
 // ------------------------------------------------------------------------------------------------ folders
 
-test('fixtures: the app copy is byte-identical to robot/test/fixtures/auto', (t) => {
-  if (!existsSync(ROBOT_DIR)) {
-    t.skip('robot fixtures not present');
-    return;
-  }
-  const list = (root) => {
-    const out = [];
-    const walk = (rel) => {
-      for (const n of readdirSync(join(root, rel)).sort()) {
-        const r = rel ? `${rel}/${n}` : n;
-        if (statSync(join(root, r)).isDirectory()) walk(r);
-        else out.push(r);
-      }
-    };
-    walk('');
-    return out;
-  };
-  const a = list(DIR);
-  const b = list(ROBOT_DIR);
-  assert.deepEqual(a, b, 'file lists differ');
-  for (const f of a) assert.ok(readFileSync(join(DIR, f)).equals(readFileSync(join(ROBOT_DIR, f))), `${f} differs`);
+test('fixtures: robot/test/fixtures/auto has every input and Java snapshot', () => {
+  const files = [
+    'project.json',
+    'demo.kauto',
+    ...PATHS.map((n) => `${n}.kpath`),
+    ...PATHFIND.map((n) => `${n}.json`),
+    ...PATHS.map((n) => `expected/${n}.traj.json`),
+    ...FLIPS.map((f) => `expected/s-curve.${f}.traj.json`),
+    ...ISSUES.map((n) => `expected/${n}.issues.json`),
+    ...PATHFIND.map((n) => `expected/${n}.json`),
+    'expected/demo.timeline.json',
+    'expected/demo.blue.timeline.json',
+  ];
+  const missing = files.filter((f) => !existsSync(join(DIR, f)));
+  assert.deepEqual(missing, [], `missing in ${DIR}`);
 });
 
 test('fixtures: the project parses with the fixture keep-outs', () => {

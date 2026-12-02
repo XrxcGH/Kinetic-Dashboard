@@ -5,16 +5,19 @@
 // the UI scale); computed styles, clientWidth, and scrollWidth are CSS px.  Z (the zoom on <html>) converts between
 // them.  Every rect in a finding is visual px in the viewport, so it can be outlined on a screenshot.
 //
-// Checks (ids used in the report):
+// Checks (ids used in the report; README.md describes each one):
 //   clip-text, clip-text-allowed   text cut by an overflow:hidden/clip ancestor, or ellipsized
 //   clip-element                   a control or box cut by an overflow:hidden ancestor
 //   page-hscroll, viewport-overflow, card-overflow, hscroll
 //   text-overlap                   two text runs drawn on top of each other
+//   chip-overlap                   badges, chips, or buttons that run into each other
 //   toast-covers                   a toast drawn over a card, a panel, or a canvas (toasts belong in their lane)
 //   toast-lane-tall                the open toast lane is taller than the page area it leaves
 //   padding-asym, padding-small, padding-asym-v, gap-uneven, icon-misalign
+//   align-inconsistent             one row of a card is centered while its siblings are left-aligned, or the reverse
 //   font-small, target-small, contrast
-//   canvas-label-overlap, canvas-label-on-mark, canvas-label-on-line, canvas-label-outside, canvas-label-small
+//   canvas-label-overlap, canvas-label-crowded, canvas-label-hidden, canvas-label-on-mark, canvas-label-on-line,
+//   canvas-label-outside, canvas-label-small
 (() => {
   const SEV = {
     'clip-text': 3,

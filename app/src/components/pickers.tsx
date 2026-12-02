@@ -1,8 +1,9 @@
 // Small form controls used by the specialized widgets' settings: topic and tunable pickers, number fields, segmented control.
-import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import type { TopicInfo, TunableField } from '@shared/protocol';
 import { useRobot } from '../robot/store';
 import { useTopicNames } from '../robot/discover';
+import { rovingKeyDown, rovingTabIndex } from '../lib/a11y';
 import './panelKit.css';
 
 /** Text input with suggestions from the robot's topic list (any name may be typed, even one the robot has not sent yet). */
@@ -198,47 +199,6 @@ export function NumberInput({
       }}
     />
   );
-}
-
-const ROVING_KEYS = new Set(['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown', 'Home', 'End']);
-
-/**
- * Keyboard for a radiogroup (WAI-ARIA radio pattern): Left / Up pick the previous option, Right / Down the next one
- * (wrapping), Home / End the first / last; disabled options are skipped and focus follows the choice.  Put it on the
- * role="radiogroup" element; its role="radio" children must be in the same order as `values`.  Give the checked radio
- * tabIndex 0 and the others -1 (see rovingTabIndex) so the whole group is one Tab stop.  For a tablist, pass
- * itemRole 'tab' (the selected tab moves with the arrows the same way).
- */
-export function rovingKeyDown<T>(
-  e: KeyboardEvent<HTMLElement>,
-  values: readonly T[],
-  current: T,
-  onChange: (v: T) => void,
-  isDisabled?: (v: T, index: number) => boolean,
-  itemRole: 'radio' | 'tab' = 'radio',
-): void {
-  if (!ROVING_KEYS.has(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
-  const enabled = values.map((_, i) => i).filter((i) => !isDisabled?.(values[i], i));
-  if (!enabled.length) return;
-  e.preventDefault();
-  const pos = enabled.indexOf(values.indexOf(current));
-  let next: number;
-  if (e.key === 'Home') next = enabled[0];
-  else if (e.key === 'End') next = enabled[enabled.length - 1];
-  else {
-    const dir = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
-    next = pos < 0 ? enabled[dir > 0 ? 0 : enabled.length - 1] : enabled[(pos + dir + enabled.length) % enabled.length];
-  }
-  if (values[next] !== current) onChange(values[next]);
-  e.currentTarget.querySelectorAll<HTMLElement>(`[role="${itemRole}"]`)[next]?.focus();
-}
-
-/** tabIndex for option `index` of a radiogroup: the checked option, or the first enabled one when none is checked. */
-export function rovingTabIndex<T>(values: readonly T[], current: T, index: number, isDisabled?: (v: T, index: number) => boolean): 0 | -1 {
-  const sel = values.indexOf(current);
-  if (sel >= 0 && !isDisabled?.(values[sel], sel)) return index === sel ? 0 : -1;
-  const first = values.findIndex((v, i) => !isDisabled?.(v, i));
-  return index === first ? 0 : -1;
 }
 
 /** Segmented control (.seg): a radiogroup, one Tab stop, arrow keys move the choice. */

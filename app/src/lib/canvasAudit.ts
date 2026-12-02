@@ -47,6 +47,11 @@ function entry(ctx: CanvasRenderingContext2D): AuditCanvas | null {
   return e;
 }
 
+/** The point (x, y) in context units, mapped through the transform `m` to canvas pixels. */
+function tx(m: DOMMatrix, x: number, y: number) {
+  return { x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f };
+}
+
 function bbox(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number) {
   const m = ctx.getTransform();
   const xs: number[] = [];
@@ -57,8 +62,9 @@ function bbox(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number,
     [x1, y1],
     [x0, y1],
   ]) {
-    xs.push(m.a * x + m.c * y + m.e);
-    ys.push(m.b * x + m.d * y + m.f);
+    const p = tx(m, x, y);
+    xs.push(p.x);
+    ys.push(p.y);
   }
   const l = Math.min(...xs);
   const t = Math.min(...ys);
@@ -105,7 +111,7 @@ export function auditSegment(ctx: CanvasRenderingContext2D, x0: number, y0: numb
   const e = entry(ctx);
   if (!e) return;
   const m = ctx.getTransform();
-  const a = { x: m.a * x0 + m.c * y0 + m.e, y: m.b * x0 + m.d * y0 + m.f };
-  const b = { x: m.a * x1 + m.c * y1 + m.e, y: m.b * x1 + m.d * y1 + m.f };
+  const a = tx(m, x0, y0);
+  const b = tx(m, x1, y1);
   e.items.push({ kind: 'seg', src, x: a.x, y: a.y, x2: b.x, y2: b.y, w: 0, h: 0 });
 }

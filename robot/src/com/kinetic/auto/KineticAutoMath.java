@@ -48,4 +48,9 @@ public final class KineticAutoMath {
     static double clamp(double v, double lo, double hi) {
         return v < lo ? lo : (v > hi ? hi : v);
     }
+
+    /** Neither NaN nor infinite. */
+    static boolean finite(double v) {
+        return !Double.isNaN(v) && !Double.isInfinite(v);
+    }
 }

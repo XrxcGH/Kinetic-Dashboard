@@ -316,15 +316,8 @@
   }
 }
 
-/* ---- Autos & Field page: the "Planned route" card beside the field (wide), or under it (narrow).
-   (0,2,0) selectors, so these win over the page's .sp-autos rules in panelKit.css at every width. */
-.sp-autos.rs-autos {
-  grid-template-columns: minmax(0, 1fr) minmax(330px, 430px);
-  grid-template-rows: auto minmax(0, 1fr);
-  grid-template-areas:
-    'field route'
-    'field side';
-}
+/* ---- Autos & Field page: the "Planned route" card beside the field (wide), or under it (narrow).  The page grid and
+   its areas are the .sp-autos rules in panelKit.css. */
 .rs-autos > .sp-autos-field {
   grid-area: field;
 }
@@ -350,26 +343,13 @@
     white-space: nowrap;
   }
 }
-/* very wide windows: a column of its own, as tall as the field, so the other cards keep their room */
+/* very wide windows: a column of its own, as tall as the field (panelKit.css), so the list needs no cap */
 @media (min-width: 1800px) {
-  .sp-autos.rs-autos {
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px) minmax(330px, 430px);
-    grid-template-rows: minmax(0, 1fr);
-    grid-template-areas: 'field route side';
-  }
   .rs-autos > .rs-autos-route .rs-list {
     max-height: none;
   }
 }
 @media (max-width: 1240px) {
-  .sp-autos.rs-autos {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
-    grid-template-areas:
-      'field'
-      'route'
-      'side';
-  }
   .rs-autos > .rs-autos-route .rs-list {
     max-height: min(60vh, 560px);
   }

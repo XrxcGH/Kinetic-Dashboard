@@ -1,0 +1,237 @@
+// Reading and writing dashboard layouts: validation of layout files, the stored layouts (native.layouts.* in the
+// desktop app, localStorage in a plain browser), the copy written while the window closes, the index of named
+// layouts, and the record of what the default layout generator made.  layoutStore re-exports everything here.
+import type { DashboardLayout, DashboardTab, TabMode, WidgetInstance } from './types';
+import { isElectron, native } from '../lib/ipc';
+import { readLS, removeLS, writeLS } from '../lib/storage';
+
+/**
+ * Robot states a tab can follow.  The ids are saved in layouts ('disabled' = no OpMode running); never rename them.
+ * The user-facing name of 'disabled' is "Setup" everywhere (the tab tag, this menu, Settings, and the guide).
+ */
+export const TAB_MODES: { mode: TabMode; label: string; hint: string }[] = [
+  { mode: 'none', label: 'Never', hint: 'This tab is only opened by hand' },
+  { mode: 'auto', label: 'Autonomous', hint: 'Opens when an Autonomous OpMode is in INIT or running' },
+  { mode: 'teleop', label: 'TeleOp', hint: 'Opens when a TeleOp OpMode is in INIT or running' },
+  { mode: 'testing', label: 'Testing', hint: 'Opens when a test, tuner, or diagnostic OpMode is in INIT or running' },
+  { mode: 'disabled', label: 'Setup (no OpMode)', hint: 'Opens when no OpMode is running (before a match, between runs)' },
+];
+
+export function uid(prefix = 'w'): string {
+  return `${prefix}-${Math.random().toString(36).slice(2, 8)}${(Date.now() % 1e6).toString(36)}`;
+}
+
+// ------------------------------------------------------------------------------------------------ validation
+
+function num(v: unknown, d: number, min = 0): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.round(v)) : d;
+}
+
+function cleanWidget(w: unknown): WidgetInstance | null {
+  if (!w || typeof w !== 'object') return null;
+  const o = w as Record<string, unknown>;
+  if (typeof o.type !== 'string') return null;
+  const out: WidgetInstance = {
+    id: typeof o.id === 'string' && o.id ? o.id : uid(),
+    type: o.type,
+    title: typeof o.title === 'string' ? o.title : '',
+    x: num(o.x, 0),
+    y: num(o.y, 0),
+    w: num(o.w, 3, 1),
+    h: num(o.h, 2, 1),
+    config: o.config && typeof o.config === 'object' ? (o.config as Record<string, unknown>) : {},
+  };
+  if (typeof o.updatePeriodMs === 'number') out.updatePeriodMs = o.updatePeriodMs;
+  if (Array.isArray(o.children)) out.children = o.children.map(cleanWidget).filter((c): c is WidgetInstance => !!c);
+  return out;
+}
+
+/**
+ * JSON.parse for a layout or tab file, with a message a student can act on instead of the parser's own text
+ * ("Unexpected token < in JSON at position 0").
+ */
+export function parseLayoutJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(
+      'This file is not a Kinetic tab or layout file (it is not valid JSON). Choose a .json file saved from Kinetic with Layout > Save a copy as a file (Ctrl+Shift+S).',
+    );
+  }
+}
+
+/**
+ * Parses and sanitizes a layout object; throws with a readable message when it is not a dashboard layout.
+ * It keeps every widget's saved position and size: fitLayout() applies today's minimum sizes separately, so the
+ * callers that load or apply a layout can offer to undo that step.
+ */
+export function validateLayout(data: unknown): DashboardLayout {
+  if (!data || typeof data !== 'object') throw new Error('This file is not a Kinetic layout (it is not a JSON object).');
+  const o = data as Record<string, unknown>;
+  if (!Array.isArray(o.tabs)) throw new Error('This file is not a Kinetic layout (it has no tabs list).');
+  const tabs: DashboardTab[] = o.tabs.map((t, i) => {
+    const to = (t ?? {}) as Record<string, unknown>;
+    const tab: DashboardTab = {
+      id: typeof to.id === 'string' && to.id ? to.id : uid('tab'),
+      name: typeof to.name === 'string' && to.name.trim() ? to.name : `Tab ${i + 1}`,
+      widgets: Array.isArray(to.widgets) ? to.widgets.map(cleanWidget).filter((w): w is WidgetInstance => !!w) : [],
+    };
+    if (typeof to.mode === 'string' && TAB_MODES.some((m) => m.mode === to.mode)) tab.mode = to.mode as TabMode;
+    return tab;
+  });
+  // Ids must be unique (imported tabs may collide).
+  const seen = new Set<string>();
+  for (const tab of tabs) {
+    if (seen.has(tab.id)) tab.id = uid('tab');
+    seen.add(tab.id);
+  }
+  return { version: 1, tabs };
+}
+
+// ------------------------------------------------------------------------------------------------ stored layouts
+
+const LS_PREFIX = 'kinetic.layout.';
+const LS_INDEX = 'kinetic.layouts';
+/**
+ * The copy written while the window closes (key per layout name).  The native save started at that moment may not
+ * finish before the app quits, so the next start prefers this copy and writes it to disk properly.
+ */
+const LS_PENDING = 'kinetic.layoutPending.';
+/** Per layout name: what the default layout generator made (see widgetFactory.adaptLayoutToRobot). */
+const LS_AUTO = 'kinetic.layoutAuto.';
+
+export async function writeLayout(name: string, layout: DashboardLayout): Promise<void> {
+  if (isElectron) {
+    await native.layouts.save(name, layout);
+    return;
+  }
+  writeLS(LS_PREFIX + name, JSON.stringify(layout));
+  const index = readIndex().filter((e) => e.name !== name);
+  index.push({ name, modified: Date.now() });
+  writeLS(LS_INDEX, JSON.stringify(index));
+}
+
+/** The browser copy of a layout (also kept in the desktop app, as a fallback when the native save fails). */
+export function writeBrowserCopy(name: string, layout: DashboardLayout) {
+  writeLS(LS_PREFIX + name, JSON.stringify(layout));
+}
+
+function readIndex(): { name: string; modified: number }[] {
+  try {
+    const v = JSON.parse(readLS(LS_INDEX) || '[]');
+    return Array.isArray(v) ? v.filter((e) => e && typeof e.name === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Writes the copy that the next start prefers (see LS_PENDING). */
+export function writePending(name: string, layout: DashboardLayout) {
+  writeLS(LS_PENDING + name, JSON.stringify({ savedAt: Date.now(), layout }));
+}
+
+export function clearPending(name: string) {
+  removeLS(LS_PENDING + name);
+}
+
+function readPending(name: string): DashboardLayout | null {
+  const raw = readLS(LS_PENDING + name);
+  if (!raw) return null;
+  try {
+    const o = JSON.parse(raw) as { layout?: unknown };
+    return validateLayout(o.layout);
+  } catch {
+    clearPending(name);
+    return null;
+  }
+}
+
+/** Reads a stored layout as it was saved (sanitized, not yet fitted to today's minimum sizes). */
+export async function readLayout(name: string): Promise<DashboardLayout | null> {
+  if (isElectron) {
+    const pending = readPending(name);
+    if (pending) {
+      // The last change before the window closed: put it on disk now.
+      void native.layouts.save(name, pending).then(
+        () => clearPending(name),
+        () => {},
+      );
+      return pending;
+    }
+    try {
+      const data = await native.layouts.load(name);
+      if (data) return validateLayout(data);
+    } catch {
+      /* fall back to localStorage */
+    }
+  }
+  const raw = readLS(LS_PREFIX + name);
+  if (!raw) return null;
+  try {
+    return validateLayout(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+export async function listLayouts(): Promise<{ name: string; modified: number }[]> {
+  if (isElectron) {
+    try {
+      const list = await native.layouts.list();
+      return list.map((l) => ({ name: l.name, modified: l.modified }));
+    } catch {
+      /* fall back */
+    }
+  }
+  return readIndex().sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function deleteLayout(name: string): Promise<void> {
+  if (isElectron) {
+    try {
+      await native.layouts.remove(name);
+    } catch {
+      /* fall through to localStorage cleanup */
+    }
+  }
+  removeLS(LS_PREFIX + name);
+  clearPending(name);
+  removeLS(LS_AUTO + name);
+  writeLS(LS_INDEX, JSON.stringify(readIndex().filter((e) => e.name !== name)));
+}
+
+/** Writes a layout under a name without switching to it (import into the library). */
+export async function storeLayout(name: string, layout: DashboardLayout): Promise<void> {
+  await writeLayout(name, validateLayout(layout));
+}
+
+// ------------------------------------------------------------------------------------------------ generated default
+
+export interface LayoutAutoRecord {
+  /**
+   * Signature of the layout as the generator made it (widgetFactory.layoutSignature), or null when the layout was not
+   * generated.  The layout counts as untouched while its signature still matches.
+   */
+  sig: string | null;
+  /** Robot features the layout already has cards for, or that the user was already offered (never offered twice). */
+  features: string[];
+}
+
+export function readLayoutAutoRecord(name: string): LayoutAutoRecord | null {
+  const raw = readLS(LS_AUTO + name);
+  if (!raw) return null;
+  try {
+    const o = JSON.parse(raw) as Partial<LayoutAutoRecord> | null;
+    if (!o || typeof o !== 'object') return null;
+    return {
+      sig: typeof o.sig === 'string' ? o.sig : null,
+      features: Array.isArray(o.features) ? o.features.filter((f): f is string => typeof f === 'string') : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writeLayoutAutoRecord(name: string, rec: LayoutAutoRecord) {
+  writeLS(LS_AUTO + name, JSON.stringify(rec));
+}

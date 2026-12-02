@@ -33,6 +33,10 @@ import java.util.Set;
  * call returns at once (inputs return their default).
  */
 public final class KineticTopic {
+    /** The meta keys every handle owns (set through the setters; a merge replaces them, see merge). */
+    private static final Set<String> CORE_KEYS = Collections.unmodifiableSet(new HashSet<String>(Arrays.asList(
+            "role", "group", "units", "label", "description", "min", "max", "step")));
+
     private final String name;
 
     // configuration, guarded by this
@@ -40,6 +44,7 @@ public final class KineticTopic {
     private volatile double min = Double.NaN, max = Double.NaN;
     private double step = Double.NaN;
     private LinkedHashMap<String, Object> extra;
+    /** Extra keys this handle set through meta(key, value); with CORE_KEYS, the keys it owns in the topic's meta. */
     private final Set<String> owned = new HashSet<String>();
 
     /** Immutable meta built at configuration time; null until a setter was called. */
@@ -109,7 +114,7 @@ public final class KineticTopic {
      * it returns; on a readout it is the display range. NaN removes it.
      */
     public synchronized KineticTopic min(double min) {
-        if (!sameNum(min, this.min)) {
+        if (!Kinetic.sameBits(min, this.min)) {
             this.min = min;
             rebuild();
         }
@@ -118,7 +123,7 @@ public final class KineticTopic {
 
     /** Highest value (see {@link #min(double)}). NaN removes it. */
     public synchronized KineticTopic max(double max) {
-        if (!sameNum(max, this.max)) {
+        if (!Kinetic.sameBits(max, this.max)) {
             this.max = max;
             rebuild();
         }
@@ -127,7 +132,7 @@ public final class KineticTopic {
 
     /** Increment for the app's slider and arrows. NaN removes it. */
     public synchronized KineticTopic step(double step) {
-        if (!sameNum(step, this.step)) {
+        if (!Kinetic.sameBits(step, this.step)) {
             this.step = step;
             rebuild();
         }
@@ -141,7 +146,7 @@ public final class KineticTopic {
     public synchronized KineticTopic meta(String key, String value) {
         if (key == null) return this;
         if (reservedString(key, value)) return this;
-        if ("min".equals(key) || "max".equals(key) || "step".equals(key)) return this;
+        if (isRange(key)) return this;
         putExtra(key, value);
         return this;
     }
@@ -159,9 +164,7 @@ public final class KineticTopic {
 
     /** Same as {@link #meta(String, String)} for a boolean. */
     public synchronized KineticTopic meta(String key, boolean value) {
-        if (key == null || isReservedString(key) || "min".equals(key) || "max".equals(key) || "step".equals(key)) {
-            return this;
-        }
+        if (key == null || isReservedString(key) || isRange(key)) return this;
         putExtra(key, Boolean.valueOf(value));
         return this;
     }
@@ -169,6 +172,10 @@ public final class KineticTopic {
     private static boolean isReservedString(String key) {
         return "role".equals(key) || "group".equals(key) || "units".equals(key) || "label".equals(key)
                 || "description".equals(key);
+    }
+
+    private static boolean isRange(String key) {
+        return "min".equals(key) || "max".equals(key) || "step".equals(key);
     }
 
     private boolean reservedString(String key, String value) {
@@ -202,14 +209,6 @@ public final class KineticTopic {
         if (!Double.isNaN(max)) m.put("max", max);
         if (!Double.isNaN(step)) m.put("step", step);
         if (extra != null) m.putAll(extra);
-        owned.add("role");
-        owned.add("group");
-        owned.add("units");
-        owned.add("label");
-        owned.add("description");
-        owned.add("min");
-        owned.add("max");
-        owned.add("step");
         meta = Collections.unmodifiableMap(m);
         metaDirty = true;
     }
@@ -220,15 +219,6 @@ public final class KineticTopic {
 
     static boolean same(String a, String b) {
         return a == null ? b == null : a.equals(b);
-    }
-
-    static boolean sameNum(double a, double b) {
-        return Double.doubleToLongBits(a) == Double.doubleToLongBits(b);
-    }
-
-    /** The current meta map of this handle (immutable), or null when no metadata was set. */
-    Map<String, Object> metaMap() {
-        return meta;
     }
 
     // ------------------------------------------------------------------------------------------------ topic access
@@ -278,7 +268,7 @@ public final class KineticTopic {
         if (existing == null || existing.isEmpty() || existing == mine) return mine;
         LinkedHashMap<String, Object> out = new LinkedHashMap<String, Object>();
         for (Map.Entry<String, Object> e : existing.entrySet()) {
-            if (!owned.contains(e.getKey())) out.put(e.getKey(), e.getValue());
+            if (!CORE_KEYS.contains(e.getKey()) && !owned.contains(e.getKey())) out.put(e.getKey(), e.getValue());
         }
         out.putAll(mine);
         return TopicStore.metaEquals(out, mine) ? mine : Collections.unmodifiableMap(out);
@@ -526,7 +516,10 @@ public final class KineticTopic {
         }
     }
 
-    /** The topic of {@link #number(double)} (defined with def when missing). For KineticPidf and Kinetic.tunable. */
+    /**
+     * The topic of {@link #number(double)}, defined when missing with def clamped to the range. Kinetic.tunable also
+     * uses it.
+     */
     Topic numberTopic(double def) {
         TopicStore s = Kinetic.store();
         Topic t = cachedInput(s, Topic.DOUBLE, "number");

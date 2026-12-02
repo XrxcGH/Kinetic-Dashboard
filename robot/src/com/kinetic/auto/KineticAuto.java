@@ -14,7 +14,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Runs Auto Builder autos on the robot. Static, like {@link Kinetic}:
@@ -1308,10 +1307,5 @@ public final class KineticAuto {
         } catch (Throwable ignored) {
             // never throw into robot code
         }
-    }
-
-    /** Names of the paths the loaded auto drives (for tests and tools). */
-    static synchronized Set<String> loadedPaths() {
-        return loaded == null ? Collections.<String>emptySet() : new LinkedHashSet<String>(loaded.paths.keySet());
     }
 }

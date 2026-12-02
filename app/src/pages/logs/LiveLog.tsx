@@ -1,0 +1,223 @@
+// The Kinetic log tab: live messages from the robot code and Kinetic, with level, source, and text filters.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { LogLevel, LogMsg } from '@shared/protocol';
+import { useRobot } from '../../robot/store';
+import { notify, notifyError } from '../../components/toast';
+import { saveTextFile, fileStamp } from '../../lib/files';
+import { Icon } from '../../components/icons';
+import { EmptyState, SearchInput } from '../../components/pageKit';
+import { highlight, useStickToBottom } from './logView';
+
+const LEVELS: LogLevel[] = ['debug', 'info', 'warn', 'error'];
+const LEVEL_LABEL: Record<LogLevel, string> = { debug: 'Debug', info: 'Info', warn: 'Warning', error: 'Error' };
+const MAX_ROWS = 1500;
+const logIds = new WeakMap<LogMsg, number>();
+let nextLogId = 1;
+function logId(m: LogMsg): number {
+  let id = logIds.get(m);
+  if (id == null) {
+    id = nextLogId++;
+    logIds.set(m, id);
+  }
+  return id;
+}
+
+/** store.logs, re-read at most every 150 ms (logs can arrive in bursts); frozen while paused. */
+function useThrottledLogs(paused: boolean): LogMsg[] {
+  const [logs, setLogs] = useState(() => useRobot.getState().logs);
+  useEffect(() => {
+    if (paused) return;
+    setLogs(useRobot.getState().logs);
+    let timer: number | null = null;
+    const unsub = useRobot.subscribe((s, prev) => {
+      if (s.logs === prev.logs || timer != null) return;
+      timer = window.setTimeout(() => {
+        timer = null;
+        setLogs(useRobot.getState().logs);
+      }, 150);
+    });
+    return () => {
+      unsub();
+      if (timer != null) clearTimeout(timer);
+    };
+  }, [paused]);
+  return logs;
+}
+
+export function LiveLog() {
+  const [paused, setPaused] = useState(false);
+  const [levels, setLevels] = useState<Set<LogLevel>>(() => new Set(LEVELS));
+  const [src, setSrc] = useState('');
+  const [query, setQuery] = useState('');
+  const logs = useThrottledLogs(paused);
+  const firstId = useRef<number | null>(null);
+  if (firstId.current == null) firstId.current = logs.length ? logId(logs[logs.length - 1]) : 0;
+
+  const sources = useMemo(() => {
+    const s = new Set<string>();
+    for (const m of logs) s.add(m.src);
+    return Array.from(s).sort();
+  }, [logs]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const out = logs.filter(
+      (m) => levels.has(m.level) && (!src || m.src === src) && (!q || m.msg.toLowerCase().includes(q) || m.src.toLowerCase().includes(q)),
+    );
+    return out;
+  }, [logs, levels, src, query]);
+  const rows = filtered.length > MAX_ROWS ? filtered.slice(filtered.length - MAX_ROWS) : filtered;
+  const { ref, onScroll, atBottom, jump } = useStickToBottom(rows);
+
+  const levelCounts = useMemo(() => {
+    const c: Record<LogLevel, number> = { debug: 0, info: 0, warn: 0, error: 0 };
+    for (const m of logs) if (c[m.level] != null) c[m.level]++;
+    return c;
+  }, [logs]);
+  const filtersChanged = levels.size !== LEVELS.length || !!src || !!query.trim();
+  const resetFilters = () => {
+    setLevels(new Set(LEVELS));
+    setSrc('');
+    setQuery('');
+  };
+
+  const toggleLevel = (l: LogLevel) =>
+    setLevels((s) => {
+      const n = new Set(s);
+      if (n.has(l)) n.delete(l);
+      else n.add(l);
+      return n;
+    });
+
+  const exportLog = async () => {
+    const lines = filtered.map((m) => `${(m.ts / 1000).toFixed(3)}\t${m.level.toUpperCase()}\t${m.src}\t${m.msg.replace(/\n/g, ' | ')}`);
+    try {
+      const path = await saveTextFile(`kinetic-log-${fileStamp()}.txt`, lines.join('\n') + '\n', [{ name: 'Text', extensions: ['txt', 'log'] }]);
+      if (path) notify(`Exported ${lines.length.toLocaleString()} messages${path !== 'download' ? ` to ${path}` : ''}.`, 'ok');
+    } catch (e) {
+      notifyError('Could not export the log', e);
+    }
+  };
+
+  return (
+    <div className="log-card">
+      <div className="logs-toolbar">
+        <div className="logs-filter-group" role="group" aria-label="Show these levels">
+          {LEVELS.map((l) => (
+            <button
+              key={l}
+              className={`lvl-toggle ${l} ${levels.has(l) ? 'on' : ''}`}
+              onClick={() => toggleLevel(l)}
+              aria-pressed={levels.has(l)}
+              title={`${levels.has(l) ? 'Hide' : 'Show'} ${LEVEL_LABEL[l].toLowerCase()} messages`}
+            >
+              <span className="lvl-mark" aria-hidden>
+                <Icon name="check" size={10} />
+              </span>
+              {LEVEL_LABEL[l]}
+              <span className="lvl-n">{levelCounts[l].toLocaleString()}</span>
+            </button>
+          ))}
+        </div>
+        <select className="select" value={src} onChange={(e) => setSrc(e.target.value)} title="Show one source only" aria-label="Source">
+          <option value="">All sources</option>
+          {sources.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+        <SearchInput placeholder="Search messages" aria-label="Search messages" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <div className="spacer" />
+        {paused && (
+          <span className="log-paused-banner" role="status">
+            <Icon name="pause" size={12} /> Paused
+          </span>
+        )}
+        <button
+          className={`btn small ${paused ? 'go' : ''}`}
+          onClick={() => setPaused(!paused)}
+          title={paused ? 'Show new messages again' : 'Freeze the view to read it (messages are still collected)'}
+        >
+          <Icon name={paused ? 'play' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause'}
+        </button>
+        <button className="btn small" onClick={exportLog} disabled={!filtered.length} title="Save the messages shown (with the current filters) to a text file">
+          <Icon name="download" size={14} /> Export
+        </button>
+        <button
+          className="btn small ghost"
+          onClick={() => {
+            useRobot.getState().clearLogs();
+            if (paused) setPaused(false);
+          }}
+          disabled={!logs.length}
+          title="Remove every message from this view"
+        >
+          <Icon name="trash" size={14} /> Clear
+        </button>
+      </div>
+      <div className="log-list" ref={ref} onScroll={onScroll} role="log" aria-label="Kinetic log messages" tabIndex={0}>
+        {rows.length === 0 &&
+          (logs.length === 0 ? (
+            <EmptyState icon="list" title="No messages yet">
+              Messages from the robot code, telemetry.log() lines, and Kinetic notices show up here as they arrive.
+            </EmptyState>
+          ) : (
+            <EmptyState
+              icon="filter"
+              title="No messages match the filters"
+              actions={
+                <button className="btn small" onClick={resetFilters}>
+                  Show all messages
+                </button>
+              }
+            >
+              {logs.length.toLocaleString()} message{logs.length === 1 ? ' is' : 's are'} hidden by the level, source, or search filter.
+            </EmptyState>
+          ))}
+        {rows.map((m) => {
+          const id = logId(m);
+          const nl = m.src === 'notify' ? m.msg.indexOf('\n') : -1;
+          return (
+            <div key={id} className={`log-row ${m.level} ${id > (firstId.current ?? 0) ? 'new' : ''}`}>
+              <span className="log-ts" title="Robot time (seconds since the Kinetic server started)">
+                {(m.ts / 1000).toFixed(3)}
+              </span>
+              <span className="log-lvl">{LEVEL_LABEL[m.level] ?? m.level}</span>
+              <span className="log-src" title={m.src}>
+                {m.src}
+              </span>
+              <span className="log-msg">
+                {nl >= 0 ? (
+                  <>
+                    <span className="log-title">{highlight(m.msg.slice(0, nl), query.trim())}</span> {highlight(m.msg.slice(nl + 1), query.trim())}
+                  </>
+                ) : (
+                  highlight(m.msg, query.trim())
+                )}
+              </span>
+            </div>
+          );
+        })}
+        {!atBottom && rows.length > 0 && (
+          <div className="log-jump">
+            <button className="btn small primary pop-in" onClick={jump} title="Jump to the newest message and follow new ones">
+              <Icon name="arrowDown" size={14} /> Latest
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="logs-status">
+        <span className="logs-count" role="status">
+          Showing {filtered.length.toLocaleString()} of {logs.length.toLocaleString()} messages
+          {filtered.length > MAX_ROWS ? ` (the last ${MAX_ROWS.toLocaleString()} are listed)` : ''}
+        </span>
+        {filtersChanged && logs.length > 0 && (
+          <button className="btn ghost small" onClick={resetFilters}>
+            Reset filters
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

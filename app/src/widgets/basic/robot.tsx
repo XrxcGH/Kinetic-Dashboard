@@ -5,10 +5,9 @@ import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { formatClock } from '../../lib/format';
+import { isIdleOpMode } from '../../robot/opMode';
 import { notify, notifyError } from '../../components/toast';
 import { Field, FieldGrid, NumberInput, Seg, StateIcon, WidgetState, clamp, measureEm, useFontsVersion } from './common';
-
-const isIdle = (name: string | null | undefined) => !name || name.startsWith('$');
 
 // ------------------------------------------------------------------------------------------------ match timer
 
@@ -28,8 +27,8 @@ function MatchTimer({ config, width, height }: WidgetProps<TimerCfg>) {
   const opModes = useRobot((s) => s.opModes);
   const [, tick] = useState(0);
   const flavor = useMemo(() => opModes.find((o) => o.name === state?.name)?.flavor, [opModes, state?.name]);
-  const running = state?.state === 'RUNNING' && !isIdle(state.name);
-  const inInit = state?.state === 'INIT' && !isIdle(state.name);
+  const running = state?.state === 'RUNNING' && !isIdleOpMode(state.name);
+  const inInit = state?.state === 'INIT' && !isIdleOpMode(state.name);
   // The clock only needs to redraw while an OpMode runs.
   useEffect(() => {
     if (!running) return;
@@ -160,7 +159,7 @@ function OpModeControl({ width, height }: WidgetProps<Record<string, never>>) {
   const [choice, setChoice] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   useFontsVersion();
-  const active = !isIdle(state?.name) && state?.state !== 'STOPPED' ? state : null;
+  const active = !isIdleOpMode(state?.name) && state?.state !== 'STOPPED' ? state : null;
   useEffect(() => {
     if (active?.name) setChoice(active.name);
   }, [active?.name]);
@@ -452,7 +451,8 @@ const LEVEL_NAME: Record<LogLevel, string> = { debug: 'Debug', info: 'Info', war
 
 /**
  * A stable React key per message.  The store keeps each message object as it is while trimming old ones, so the
- * object itself is the identity (an index or ts + source would shift or collide).  LogsPage.tsx has the same helper.
+ * object itself is the identity (an index or ts + source would shift or collide).  pages/logs/LiveLog.tsx has the same
+ * helper.
  */
 const logIds = new WeakMap<LogMsg, number>();
 let nextLogId = 1;

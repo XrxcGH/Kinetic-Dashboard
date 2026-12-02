@@ -3,6 +3,7 @@
 // telemetry lines with READY / REFUSED / PROBLEM highlighted, and the planned route (topic kind 'route') step by step.
 import { useCallback, useState } from 'react';
 import { useRobot } from '../robot/store';
+import { useRobotLive } from '../robot/selectors';
 import { FieldView, FIELD_DEFAULTS, FieldSettings, POSE_HINT, type FieldConfig } from '../widgets/special/FieldWidget';
 import { ChooserGroup } from '../widgets/special/ChooserWidgets';
 import { OdometryView, ODOMETRY_DEFAULTS, type OdometryConfig } from '../widgets/special/DriveWidgets';
@@ -15,8 +16,9 @@ import { clearStartPoses, clearTrails, getStartPose, markStartPose } from '../ro
 import { HeadButton, Icon, InlineState, PanelCard, Stat } from '../components/panelKit';
 import { useInterval } from '../lib/hooks';
 import { deg, fx, numArray, wrapDeg } from '../lib/num';
-import { usePersistentConfig } from '../lib/storage';
+import { readJSON, usePersistentConfig, writeJSON } from '../lib/storage';
 import '../components/panelKit.css';
+import './autos/autos.css';
 
 const FIELD_KEY = 'kinetic.autos.field';
 
@@ -27,36 +29,24 @@ const FIELD_KEY = 'kinetic.autos.field';
  */
 function useFieldOverrides(): [FieldConfig, (patch: Partial<FieldConfig>) => void] {
   const [stored, setStored] = useState<Partial<FieldConfig>>(() => {
-    try {
-      const v = JSON.parse(localStorage.getItem(FIELD_KEY) || '{}');
-      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
-    } catch {
-      return {};
-    }
+    const v = readJSON<unknown>(FIELD_KEY, {});
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Partial<FieldConfig>) : {};
   });
   const set = useCallback((patch: Partial<FieldConfig>) => {
     setStored((prev) => {
       const next: Record<string, unknown> = { ...prev, ...patch };
       for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k];
-      try {
-        localStorage.setItem(FIELD_KEY, JSON.stringify(next));
-      } catch {
-        /* private mode, quota */
-      }
+      writeJSON(FIELD_KEY, next);
       return next as Partial<FieldConfig>;
     });
   }, []);
   return [{ ...FIELD_DEFAULTS, ...stored }, set];
 }
 
-function useLive(): boolean {
-  return useRobot((s) => s.status === 'connected' || s.source === 'replay');
-}
-
 function PoseCheck() {
   const poses = useTopicNamesOfKind('pose');
   const main = poses[0];
-  const live = useLive();
+  const live = useRobotLive();
   const opModeSeen = useOpModeSeen();
   const pose = numArray(useRobot((s) => (main ? s.values[main] : undefined)));
   const [, tick] = useState(0);
@@ -128,7 +118,7 @@ function classify(text: string): '' | 'ok' | 'err' | 'warn' {
 
 function TelemetryLines() {
   const items = useRobot((s) => s.telemetry?.items);
-  const live = useLive();
+  const live = useRobotLive();
   if (!items || items.length === 0)
     return live ? (
       <InlineState kind="empty" icon="telemetry" title="No telemetry yet" hint="Lines from the running OpMode show up here." />
@@ -186,7 +176,7 @@ export default function AutosPage() {
         >
           <FieldView config={field} setConfig={setField} />
         </PanelCard>
-        {/* Beside the field on wide windows, under it on narrow ones (layout: pages/autos/routeSteps.css). */}
+        {/* Beside the field on wide windows, under it on narrow ones (grid: .sp-autos in components/panelKit.css). */}
         <PanelCard icon="list" title="Planned route" className="rs-autos-route">
           <RouteSteps />
         </PanelCard>

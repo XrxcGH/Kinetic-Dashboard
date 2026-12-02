@@ -1,11 +1,14 @@
 package com.kinetic.adapt;
 
+import com.kinetic.Kinetic;
 import com.kinetic.core.KineticCore;
 
+import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -103,7 +106,7 @@ final class Reflect {
 
     // ------------------------------------------------------------------------------------------------ lookups (once per class)
 
-    private static void open(java.lang.reflect.AccessibleObject o) {
+    private static void open(AccessibleObject o) {
         try {
             o.setAccessible(true); // a public method declared on a non-public class needs this to be invoked
         } catch (Throwable ignored) {
@@ -314,19 +317,19 @@ final class Reflect {
      */
     static double inchesPer(String unitName) {
         if (unitName == null) return Double.NaN;
-        String u = unitName.toUpperCase(java.util.Locale.ROOT);
+        String u = unitName.toUpperCase(Locale.ROOT);
         if (u.equals("INCH") || u.equals("INCHES") || u.equals("IN")) return 1.0;
-        if (u.equals("METER") || u.equals("METERS") || u.equals("M")) return 39.37007874015748;
-        if (u.equals("CM") || u.equals("CENTIMETER") || u.equals("CENTIMETERS")) return 0.3937007874015748;
-        if (u.equals("MM") || u.equals("MILLIMETER") || u.equals("MILLIMETERS")) return 0.03937007874015748;
-        if (u.equals("FOOT") || u.equals("FEET") || u.equals("FT")) return 12.0;
+        if (u.equals("METER") || u.equals("METERS") || u.equals("M")) return Kinetic.Units.IN_PER_M;
+        if (u.equals("CM") || u.equals("CENTIMETER") || u.equals("CENTIMETERS")) return Kinetic.Units.IN_PER_CM;
+        if (u.equals("MM") || u.equals("MILLIMETER") || u.equals("MILLIMETERS")) return Kinetic.Units.IN_PER_MM;
+        if (u.equals("FOOT") || u.equals("FEET") || u.equals("FT")) return Kinetic.Units.IN_PER_FT;
         return Double.NaN;
     }
 
     /** Radians per one unit of an angle-unit enum constant ({@code RADIANS}, {@code DEGREES}); NaN when unknown. */
     static double radiansPer(String unitName) {
         if (unitName == null) return Double.NaN;
-        String u = unitName.toUpperCase(java.util.Locale.ROOT);
+        String u = unitName.toUpperCase(Locale.ROOT);
         if (u.startsWith("RAD")) return 1.0;
         if (u.startsWith("DEG")) return Math.PI / 180.0;
         return Double.NaN;

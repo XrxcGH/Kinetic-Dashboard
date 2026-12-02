@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useOpenSettings, useThrottledTopic, useTopicValues } from '../../dashboard/widgetEnv';
 import { useRobot } from '../../robot/store';
+import { useRobotLive } from '../../robot/selectors';
 import { useNamesWithPrefix, useTopicNamesOfKind } from '../../robot/discover';
 import { groupHwNames, HW_PREFIX, useHwMonitor } from '../../robot/hw';
 import { WidgetState } from '../basic/common';
@@ -15,6 +16,7 @@ import { clamp, deg, fx, num, numArray, wrapDeg } from '../../lib/num';
 import { listText } from '../../lib/text';
 import { Icon, Stat } from '../../components/panelKit';
 import '../../components/panelKit.css';
+import './mecanum.css';
 
 // ------------------------------------------------------------------------------------------------ mecanum
 
@@ -146,7 +148,7 @@ function describeMotion(a: ReturnType<typeof analyzeMecanum>): string {
 export function MecanumView({ config: raw, height }: { config: MecanumConfig; /** Content height in px when known (the widget hides the extras when it is short). */ height?: number }) {
   const config = { ...MECANUM_DEFAULTS, ...raw };
   const wheels = useWheelTopics(config);
-  const live = useRobot((s) => s.status === 'connected' || s.source === 'replay');
+  const live = useRobotLive();
   const replay = useRobot((s) => s.source === 'replay');
   const monitorOn = useHwMonitor((s) => s.enabled);
   const monitorBusy = useHwMonitor((s) => s.busy);
@@ -395,7 +397,7 @@ export const ODOMETRY_DEFAULTS: OdometryConfig = { poseTopic: '', reference: nul
 
 /** No pose topic chosen and none published: offline, waiting for the list, or "the robot publishes no pose". */
 function OdometryEmpty() {
-  const live = useRobot((s) => s.status === 'connected' || s.source === 'replay');
+  const live = useRobotLive();
   const listed = useRobot((s) => s.topicsListed);
   if (!live) return <WidgetState kind="offline" hint="Connect to the robot, or replay a recording, to see its position." />;
   if (!listed) return <WidgetState kind="waiting" icon="field" title="Looking for a pose" hint="Connected. Waiting for the robot's list of topics." />;

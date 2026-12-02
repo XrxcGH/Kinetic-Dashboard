@@ -1,6 +1,8 @@
 # Auto Builder
 
-The **Auto Builder** page is where you make autonomous routines without writing path code. You draw **paths** on the field, chain them with **named commands**, **waits**, and **groups** into an **auto**, and send the files to the robot. The robot runs them with `KineticAutoOpMode`, and you can change an auto between matches without rebuilding the robot app.
+The Auto Builder page arrives in the next release; this guide describes it ahead of time.
+
+The **Auto Builder** page is where you make autonomous routines without writing path code. You draw **paths** on the field, chain them with **named commands**, **waits**, and **groups** into an **auto**, and send the files to the robot. The robot runs them with `KineticAutoOpMode`, and you can change an auto at practice, or in the pit where the event allows the robot's Wi-Fi, without rebuilding the robot app.
 
 If you know PathPlanner from FRC, the ideas are the same: waypoints with Bezier handles, rotation targets, event markers, constraint zones, point-towards zones, linked waypoints, and autos built from sequential, parallel, race, and deadline groups. Kinetic uses inches, degrees, and the FTC field.
 
@@ -267,7 +269,7 @@ When the robot runs the open auto, the field also shows the live robot pose and 
 | Action | Where the files go | When to use it |
 |---|---|---|
 | **Save** (Ctrl+S) | The open location: usually `TeamCode/src/main/assets/kinetic/` in your project | Always. The files are built into the robot app at the next deploy and kept in Git with your code. |
-| **Send to robot** | The robot's SD card, `/sdcard/FIRST/kinetic/autos/` | Changing an auto without rebuilding: at practice, or between matches. The robot reloads it during the next INIT. |
+| **Send to robot** | The robot's SD card, `/sdcard/FIRST/kinetic/autos/` | Changing an auto without rebuilding: at practice, or in the pit where the event allows the robot's Wi-Fi. The robot reloads it during the next INIT. |
 
 - **Send to robot** saves the files first (when a folder is open) and sends the project file, the auto, and every path it uses.
 - **Which copy runs?** The robot uses the newer of the two: the SD card copy, or the copy built into the app. After a deploy, the app's copies are newer, so save before you deploy.
@@ -299,6 +301,8 @@ The robot follows each trajectory with feedforward (the planned speed) plus a PI
 | `Auto/Controller/End tolerance in` | 1.0 | How close the robot must be to the end of a path. |
 | `Auto/Controller/End tolerance deg` | 2.0 | How close its rotation must be. |
 | `Auto/Controller/End timeout s` | 0.5 | How long it may take after the planned end to get there before the auto moves on. |
+
+A path finishes when its planned time is up and the robot is within both end tolerances, or when the end timeout passes, or at once if the path ends with a velocity above 0.
 
 How to tune:
 

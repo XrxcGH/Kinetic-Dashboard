@@ -21,6 +21,7 @@ import com.kinetic.core.LogSink;
 import com.kinetic.core.OpModeControl;
 import com.kinetic.core.OpModeInfo;
 import com.kinetic.core.KineticCore;
+import com.kinetic.sim.BioBuzzConstants.Hardware;
 import com.kinetic.sim.BioBuzzConstants.Shooter;
 import com.kinetic.sim.BioBuzzConstants.Vision;
 
@@ -43,6 +44,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Random;
 import java.util.TimeZone;
 import java.util.concurrent.ConcurrentHashMap;
@@ -62,6 +64,9 @@ import java.util.zip.ZipOutputStream;
  */
 public final class KineticSim {
     static final double DT = 0.02;
+    /** DT in milliseconds and nanoseconds, for the real-time loop in run(). */
+    static final double DT_MS = DT * 1000;
+    static final long DT_NS = Math.round(DT * 1e9);
     // BIOBUZZ 2026-27 field, measured from the official field CAD (dimensions only; the CAD is not distributed):
     // 141.348 in square, Pedro frame, origin at the RED audience corner.
     static final double FIELD = 141.348;
@@ -180,6 +185,17 @@ public final class KineticSim {
             new OpModeInfo("PedroPathingAuto_Strafe", "", "AUTONOMOUS", "ANDROID_STUDIO")};
 
     static final String[] ROUTES = {"self_shoot_only", "self_shoot_step_off", "self_anchor_shoot_park", "partner_safe_rear_wall_b6"};
+    static final String[] ALLIANCES = {"RED", "BLUE"};
+
+    /** The "Auto/Route" chooser: which sim route the Auto Route Picker runs. */
+    static String route() {
+        return Kinetic.chooser("Auto/Route", ROUTES, ROUTES[0]);
+    }
+
+    /** The "Auto/Alliance" chooser (RED or BLUE). */
+    static String alliance() {
+        return Kinetic.chooser("Auto/Alliance", ALLIANCES, ALLIANCES[0]);
+    }
 
     public static void main(String[] args) throws Exception {
         System.setProperty("java.awt.headless", "true");
@@ -259,16 +275,19 @@ public final class KineticSim {
             }
         });
         core.camera("Limelight", new FakeCamera(this));
-        for (String m : new String[]{"frontLeft", "frontRight", "backLeft", "backRight", "flywheel", "intakeMotor"}) {
+        for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
+                Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
             motors.put(m, new double[3]);
         }
-        for (String s : new String[]{"feeder", "servoLeft", "servoRight"}) crServos.put(s, new double[3]);
+        for (String s : new String[]{Hardware.FEEDER, Hardware.LEFT_INTAKE_SERVO, Hardware.RIGHT_INTAKE_SERVO}) {
+            crServos.put(s, new double[3]);
+        }
 
         // team-style registrations before the server starts (saved overrides are applied at start)
         Kinetic.setFieldFrame("pedro"); // like a robot that uses Pedro Pathing: poses are in the Pedro frame
         Kinetic.tunables(BioBuzzConstants.class);
-        Kinetic.chooser("Auto/Route", ROUTES, ROUTES[0]);
-        Kinetic.chooser("Auto/Alliance", new String[]{"RED", "BLUE"}, "RED");
+        route();
+        alliance();
         Kinetic.button("Shooter/Record row");
         Kinetic.toggle("Drive/Slow mode", false);
         Kinetic.number("Shooter/Offset tps", 0);
@@ -307,8 +326,9 @@ public final class KineticSim {
                 core.logInternal("error", "Simulator step failed: " + t);
                 t.printStackTrace();
             }
-            loopMs = (System.nanoTime() - t0) / 1e6 + 19.0 + rnd.nextDouble() * 2;
-            next += 20_000_000L;
+            // the reported loop time: the step's own time plus DT, give or take 1 ms
+            loopMs = (System.nanoTime() - t0) / 1e6 + (DT_MS - 1) + rnd.nextDouble() * 2;
+            next += DT_NS;
             long sleep = (next - System.nanoTime()) / 1_000_000L;
             if (sleep > 0) Thread.sleep(sleep);
             else next = System.nanoTime();
@@ -392,7 +412,7 @@ public final class KineticSim {
         atSpeedNotified = false;
         if (isKineticAuto(active)) {
             // KineticAuto publishes the route ("Field/Auto") of the chosen Auto Builder auto; the sim's own routes stay out
-            blue = "BLUE".equals(Kinetic.chooser("Auto/Alliance", new String[]{"RED", "BLUE"}, "RED"));
+            blue = "BLUE".equals(alliance());
             simAuto.init(blue);
             simAuto.initLoop(blue);
             return;
@@ -424,7 +444,7 @@ public final class KineticSim {
             Kinetic.notify("info", "Autonomous started", active + ": " + (name.isEmpty() ? "no auto" : name) + ", 30 s");
             Kinetic.selectTab("Auto");
         } else if (isAuto(active)) {
-            String r = Kinetic.chooser("Auto/Route", ROUTES, ROUTES[0]);
+            String r = route();
             Kinetic.notify("info", "Autonomous started", active + ": route " + r + ", 30 s");
             Kinetic.selectTab("Auto");
         } else {
@@ -668,8 +688,8 @@ public final class KineticSim {
      * and alliance stay locked then.
      */
     void syncRoutePlan(boolean autoLive) {
-        String route = Kinetic.chooser("Auto/Route", ROUTES, ROUTES[0]);
-        String alliance = Kinetic.chooser("Auto/Alliance", new String[]{"RED", "BLUE"}, "RED");
+        String route = route();
+        String alliance = alliance();
         blue = "BLUE".equals(alliance);
         String opMode = autoLive ? active : "Auto Route Picker";
         String key = opMode + "|" + route + "|" + alliance;
@@ -726,14 +746,16 @@ public final class KineticSim {
         simTime += DT;
         Runnable r;
         while ((r = commands.poll()) != null) r.run();
+        // active changes only in the commands above, so this holds for the whole step
+        boolean tester = KineticCore.DEVICE_TESTER_OPMODE.equals(active);
         GamepadState g1 = gamepad1 != null ? gamepad1 : new GamepadState();
         boolean running = "RUNNING".equals(state);
         boolean active_ = running || "INIT".equals(state);
         double now = t();
 
         // ---- inputs (exercise the Kinetic API like team code does)
-        String route = Kinetic.chooser("Auto/Route", ROUTES, ROUTES[0]);
-        String alliance = Kinetic.chooser("Auto/Alliance", new String[]{"RED", "BLUE"}, "RED");
+        String route = route();
+        String alliance = alliance();
         boolean autoLive = active != null && isAuto(active) && active_;
         boolean kineticAuto = isKineticAuto(active) && active_;
         if (kineticAuto) {
@@ -759,7 +781,7 @@ public final class KineticSim {
         double vx = 0, vy = 0, omega = 0; // robot frame: forward, left, ccw
         double maxV = BioBuzzConstants.Robot.MAX_SPEED_IN_PER_SEC * (slow ? 0.4 : 1.0);
         double maxW = Math.toRadians(BioBuzzConstants.Robot.MAX_TURN_DEG_PER_SEC) * (slow ? 0.5 : 1.0);
-        double range = Math.hypot(goalX() - poseX, goalY() - poseY);
+        double range = rangeToGoal();
         boolean wantSpin = false;
         feeding = false;
         double tableTps = shotTable(range) + offset;
@@ -778,8 +800,7 @@ public final class KineticSim {
                 motors.get("intakeMotor")[0] = simAuto.intakeOn ? 1.0 : 0;
                 if (wantSpin) targetTps = tableTps;
             }
-        } else if (running && !isAuto(active) && !isKineticAuto(active)
-                && !KineticCore.DEVICE_TESTER_OPMODE.equals(active)) {
+        } else if (running && !isAuto(active) && !isKineticAuto(active) && !tester) {
             vx = -g1.left_stick_y * maxV;
             vy = -g1.left_stick_x * maxV;
             omega = -g1.right_stick_x * maxW;
@@ -805,10 +826,10 @@ public final class KineticSim {
                 feeding = cmd[4] > 0;
                 motors.get("intakeMotor")[0] = cmd[5] > 0 ? 1.0 : 0;
             }
-        } else if (KineticCore.DEVICE_TESTER_OPMODE.equals(active) && active_) {
+        } else if (tester && active_) {
             applyTesterCommands(now);
         }
-        if (!wantSpin && !KineticCore.DEVICE_TESTER_OPMODE.equals(active)) targetTps = Shooter.FLYWHEEL_IDLE_TPS;
+        if (!wantSpin && !tester) targetTps = Shooter.FLYWHEEL_IDLE_TPS;
 
         // ---- drive kinematics (field frame)
         double c = Math.cos(heading), s = Math.sin(heading);
@@ -817,7 +838,7 @@ public final class KineticSim {
         heading = wrap(heading + omega * DT);
         double fl = (vx - vy - omega * 10) / Math.max(1, maxV), fr = (vx + vy + omega * 10) / Math.max(1, maxV);
         double bl = (vx + vy - omega * 10) / Math.max(1, maxV), br = (vx - vy + omega * 10) / Math.max(1, maxV);
-        if (!KineticCore.DEVICE_TESTER_OPMODE.equals(active)) {
+        if (!tester) {
             setMotor("frontLeft", fl);
             setMotor("frontRight", fr);
             setMotor("backLeft", bl);
@@ -827,8 +848,7 @@ public final class KineticSim {
         // ---- flywheel physics: first-order lag toward F-scaled target, noise, dips when a ball is fed
         double ffScale = Shooter.FLYWHEEL_APPLY_PIDF ? Shooter.FLYWHEEL_PIDF_F / 12.5 : 0.9;
         double tau = 0.35 * 40.0 / Math.max(1.0, Shooter.FLYWHEEL_PIDF_P);
-        double cmdTarget = KineticCore.DEVICE_TESTER_OPMODE.equals(active)
-                ? motors.get("flywheel")[0] * 2800 : targetTps;
+        double cmdTarget = tester ? motors.get("flywheel")[0] * 2800 : targetTps;
         double ss = cmdTarget * ffScale;
         if (cmdTarget <= 1) tau = 1.2; // coasting down
         flywheelTps += (ss - flywheelTps) * Math.min(1, DT / tau) + rnd.nextGaussian() * (cmdTarget > 0 ? 6 : 0.5);
@@ -842,7 +862,7 @@ public final class KineticSim {
             flywheelTps -= targetTps * Shooter.SHOT_DIP_FRAC * 2.5;
             if (kineticAuto) simAuto.onShot();
         }
-        if (!KineticCore.DEVICE_TESTER_OPMODE.equals(active)) {
+        if (!tester) {
             motors.get("flywheel")[0] = clamp(flywheelTps / 2800, 0, 1);
             crServos.get("feeder")[0] = feeding ? Shooter.FEEDER_FORWARD_POWER : 0;
             double intake = motors.get("intakeMotor")[0];
@@ -944,14 +964,15 @@ public final class KineticSim {
             sendRobotSize(); // the Robot tunables changed: every pose topic gets the new footprint
         }
         publishStatus();
-        int routeIdx = autoLive && running && simRoute != null && "RUNNING".equals(state) ? stepIdx : -1;
+        // state, not running: the autonomous period can end (stopOpMode) during this step
+        int routeIdx = autoLive && simRoute != null && "RUNNING".equals(state) ? stepIdx : -1;
         // while "Kinetic Auto" is active, KineticAuto publishes the progress topic (Field/AutoStep)
         if (!kineticAuto && routeIdx != lastStepSent) {
             lastStepSent = routeIdx;
             Kinetic.routeStep("Auto", routeIdx);
         }
         if (tick % 10 == 0) {
-            // Only what changes: the field itself is drawn by the app (BIOBUZZ 2026-27 from the robot code's field model).
+            // Only what changes: the field itself is drawn by the app (its built-in BIOBUZZ 2026-27 drawing).
             Kinetic.field("Overlay")
                     .circle(goalX(), goalY(), 2.0, blue ? "#4a78b5" : "#c8553d")
                     .line(new double[]{poseX, poseY, goalX(), goalY()}, llValid ? "#7cc69a" : "#7a756c")
@@ -1135,8 +1156,7 @@ public final class KineticSim {
     /** "Robot/Status" and "Robot/StatusLevel": rebuilt only when the OpMode, its state, or the battery warning changes. */
     void publishStatus() {
         boolean low = lowBatteryNotified;
-        if (statusSent && state.equals(statusState) && (active == null ? statusActive == null : active.equals(statusActive))
-                && low == statusLow) {
+        if (statusSent && state.equals(statusState) && Objects.equals(active, statusActive) && low == statusLow) {
             return;
         }
         statusSent = true;
@@ -1251,24 +1271,29 @@ public final class KineticSim {
     // ------------------------------------------------------------------------------------------------ devices
 
     List<DeviceInfo> devices() {
+        String motor = "com.qualcomm.robotcore.hardware.DcMotorImplEx";
+        String crServo = "com.qualcomm.robotcore.hardware.CRServoImplEx";
+        String hub = "com.qualcomm.hardware.lynx.LynxModule";
         List<DeviceInfo> l = new ArrayList<DeviceInfo>();
-        String mc = "com.qualcomm.hardware.lynx.LynxDcMotorController";
-        l.add(new DeviceInfo("frontLeft", "DcMotor", "com.qualcomm.robotcore.hardware.DcMotorImplEx", "Control Hub, port 0", 0));
-        l.add(new DeviceInfo("backLeft", "DcMotor", "com.qualcomm.robotcore.hardware.DcMotorImplEx", "Control Hub, port 1", 1));
-        l.add(new DeviceInfo("frontRight", "DcMotor", "com.qualcomm.robotcore.hardware.DcMotorImplEx", "Control Hub, port 2", 2));
-        l.add(new DeviceInfo("backRight", "DcMotor", "com.qualcomm.robotcore.hardware.DcMotorImplEx", "Control Hub, port 3", 3));
-        l.add(new DeviceInfo("flywheel", "DcMotor", "com.qualcomm.robotcore.hardware.DcMotorImplEx", "Expansion Hub 2, port 0", 0));
-        l.add(new DeviceInfo("intakeMotor", "DcMotor", "com.qualcomm.robotcore.hardware.DcMotorImplEx", "Expansion Hub 2, port 1", 1));
-        l.add(new DeviceInfo("feeder", "CRServo", "com.qualcomm.robotcore.hardware.CRServoImplEx", "Control Hub, servo port 0", 0));
-        l.add(new DeviceInfo("servoLeft", "CRServo", "com.qualcomm.robotcore.hardware.CRServoImplEx", "Control Hub, servo port 1", 1));
-        l.add(new DeviceInfo("servoRight", "CRServo", "com.qualcomm.robotcore.hardware.CRServoImplEx", "Control Hub, servo port 2", 2));
-        l.add(new DeviceInfo("pinpoint", "Pinpoint", "com.qualcomm.hardware.gobilda.GoBildaPinpointDriver", "Control Hub, I2C bus 1, address 0x31", null));
-        l.add(new DeviceInfo("limelight", "Limelight", "com.qualcomm.hardware.limelightvision.Limelight3A", "Ethernet over USB, 172.29.0.1", null));
-        l.add(new DeviceInfo("imu", "IMU", "com.qualcomm.hardware.rev.RevHubImuImpl", "Control Hub, I2C bus 0, address 0x28", null));
-        l.add(new DeviceInfo("Control Hub", "LynxModule", "com.qualcomm.hardware.lynx.LynxModule", "Embedded; module 173", null));
-        l.add(new DeviceInfo("Expansion Hub 2", "LynxModule", "com.qualcomm.hardware.lynx.LynxModule", "RS485; module 2", null));
-        l.add(new DeviceInfo("Control Hub voltage", "VoltageSensor", "com.qualcomm.hardware.lynx.LynxVoltageSensor", "Embedded; module 173", null));
-        if (mc.isEmpty()) l.clear();
+        l.add(new DeviceInfo(Hardware.FRONT_LEFT_MOTOR, "DcMotor", motor, "Control Hub, port 0", 0));
+        l.add(new DeviceInfo(Hardware.BACK_LEFT_MOTOR, "DcMotor", motor, "Control Hub, port 1", 1));
+        l.add(new DeviceInfo(Hardware.FRONT_RIGHT_MOTOR, "DcMotor", motor, "Control Hub, port 2", 2));
+        l.add(new DeviceInfo(Hardware.BACK_RIGHT_MOTOR, "DcMotor", motor, "Control Hub, port 3", 3));
+        l.add(new DeviceInfo(Hardware.FLYWHEEL, "DcMotor", motor, "Expansion Hub 2, port 0", 0));
+        l.add(new DeviceInfo(Hardware.INTAKE_MOTOR, "DcMotor", motor, "Expansion Hub 2, port 1", 1));
+        l.add(new DeviceInfo(Hardware.FEEDER, "CRServo", crServo, "Control Hub, servo port 0", 0));
+        l.add(new DeviceInfo(Hardware.LEFT_INTAKE_SERVO, "CRServo", crServo, "Control Hub, servo port 1", 1));
+        l.add(new DeviceInfo(Hardware.RIGHT_INTAKE_SERVO, "CRServo", crServo, "Control Hub, servo port 2", 2));
+        l.add(new DeviceInfo(Hardware.PINPOINT, "Pinpoint", "com.qualcomm.hardware.gobilda.GoBildaPinpointDriver",
+                "Control Hub, I2C bus 1, address 0x31", null));
+        l.add(new DeviceInfo(Hardware.LIMELIGHT, "Limelight", "com.qualcomm.hardware.limelightvision.Limelight3A",
+                "Ethernet over USB, 172.29.0.1", null));
+        l.add(new DeviceInfo(Hardware.IMU, "IMU", "com.qualcomm.hardware.rev.RevHubImuImpl",
+                "Control Hub, I2C bus 0, address 0x28", null));
+        l.add(new DeviceInfo("Control Hub", "LynxModule", hub, "Embedded; module 173", null));
+        l.add(new DeviceInfo("Expansion Hub 2", "LynxModule", hub, "RS485; module 2", null));
+        l.add(new DeviceInfo("Control Hub voltage", "VoltageSensor", "com.qualcomm.hardware.lynx.LynxVoltageSensor",
+                "Embedded; module 173", null));
         return l;
     }
 

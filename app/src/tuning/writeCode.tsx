@@ -8,14 +8,11 @@ import { Modal } from '../components/Modal';
 import { notify } from '../components/toast';
 import { chooseProjectDir, getAppSetting } from '../lib/appSettings';
 import { errorText } from '../lib/text';
+import { baseName } from '../lib/paths';
 
 export interface CodeChange {
   field: TunableField;
   value: unknown;
-}
-
-function baseName(p: string) {
-  return p.split(/[\\/]/).pop() ?? p;
 }
 
 export function useWriteToCode(): { start(changes: CodeChange[]): Promise<void>; dialog: ReactNode; busy: boolean } {

@@ -1,7 +1,7 @@
 // uPlot chart of recorded topics over time.  Drag to zoom, double-click to reset.  Colors follow the theme.
 import { useEffect, useRef } from 'react';
 import uPlot from 'uplot';
-import { SERIES_COLORS, cssVar } from '../../lib/theme';
+import { cssVar, seriesColor } from '../../lib/theme';
 import { useStyleVersion } from '../../lib/canvas';
 import { formatNumber } from '../../lib/format';
 
@@ -34,7 +34,7 @@ export function RecordingPlot({ times, columns, names }: { times: number[]; colu
         { label: 'Time (s)', value: (_u, v) => (v == null ? '–' : v.toFixed(3)) },
         ...names.map((n, i) => ({
           label: n,
-          stroke: SERIES_COLORS[i % SERIES_COLORS.length],
+          stroke: seriesColor(i),
           width: 1.5,
           spanGaps: true,
           points: { show: false },

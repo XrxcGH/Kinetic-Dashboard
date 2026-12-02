@@ -1,5 +1,6 @@
 // Virtual gamepad state helpers: neutral state, keyboard mapping, browser Gamepad API (physical controller) reader.
 import type { GamepadState } from '@shared/protocol';
+import { clamp } from '../../../lib/num';
 
 export type GamepadSource = 'screen' | 'keyboard' | 'physical';
 
@@ -58,10 +59,6 @@ export function neutralGamepad(): GamepadState {
     left_stick_button: false,
     right_stick_button: false,
   };
-}
-
-export function clamp(v: number, lo: number, hi: number): number {
-  return v < lo ? lo : v > hi ? hi : v;
 }
 
 /** Rounds to 3 decimals so the wire stays small and equality checks are stable. */

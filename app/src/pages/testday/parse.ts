@@ -31,7 +31,8 @@ export interface Checklist {
   items: ChecklistItem[];
 }
 
-const BLANK = /_{3,}/g;
+/** A fill-in blank: three or more underscores (global; use with match or replace only). */
+export const BLANK = /_{3,}/g;
 
 export function countBlanks(s: string): number {
   return (s.match(BLANK) || []).length;

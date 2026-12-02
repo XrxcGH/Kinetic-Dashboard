@@ -3,23 +3,26 @@
 import { ipcMain } from 'electron';
 import type { KineticNativeApi } from '../../shared/ipc';
 import { adbHandlers } from './adb';
-import { appHandlers } from './appHandlers';
 import { autosHandlers } from './autos';
 import { apkPath, startBuild } from './build';
+import { fileHandlers } from './files';
 import { gitHandlers } from './git';
 import { killProc } from './proc';
 import { installLib, projectInfo } from './project';
 import { downloadRobotLog, downloadSource, downloadSourceAsProject } from './robot';
+import { settingsHandlers } from './settings';
 import { fieldDocs, writeTunables } from './source';
+import { storageHandlers } from './storage';
 import { detectTools, openInAndroidStudio, openInVSCode } from './tools';
-import { str } from './util';
+import { str, type Handler } from './util';
 import { updateHandlers } from '../updater';
 
 type Channel = { [NS in keyof KineticNativeApi]: `${NS & string}.${keyof KineticNativeApi[NS] & string}` }[keyof KineticNativeApi];
-type Handler = (...args: unknown[]) => unknown;
 
 const handlers: Record<Channel, Handler> = {
-  ...appHandlers,
+  ...settingsHandlers,
+  ...fileHandlers,
+  ...storageHandlers,
   ...gitHandlers,
   ...adbHandlers,
   ...autosHandlers,

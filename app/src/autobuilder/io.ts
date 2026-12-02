@@ -27,11 +27,12 @@ import { askConfirm, askText } from '../components/Modal';
 import { notify } from '../components/toast';
 import { getAppSetting } from '../lib/appSettings';
 import { isElectron, native } from '../lib/ipc';
+import { baseName } from '../lib/paths';
 import { robotHttpUrl, useRobot } from '../robot/store';
 import { autoIssues, pathIssues } from './derived';
 import { EXAMPLE_AUTO_NAMES, EXAMPLE_COMMANDS, EXAMPLE_PATH_NAMES, examplePathsAndAutos } from './examples';
 import { autosUsingPath, compareWithRobot, copyName, filesForSend, freshProject, parseImported, parseLoaded, type LoadedText } from './ioCore';
-import { isValidName, parseAutoText, parsePathText, parseProjectText, relPathFor, sanitizeName, serializeAuto, serializePath, serializeProject } from './model';
+import { isValidName, parseDocText, parseProjectText, parseRelPath, relPathFor, sanitizeName, serializeDoc, serializeProject } from './model';
 import {
   allPaths,
   fileKey,
@@ -82,7 +83,7 @@ export function textOf(key: HistoryKey): string | null {
   if (key === 'project') return serializeProject(s.project);
   const e = s.files[key];
   if (!e) return null;
-  return e.kind === 'path' ? serializePath(e.doc as KPath) : serializeAuto(e.doc as KAuto);
+  return serializeDoc(e.kind, e.doc);
 }
 
 export function locationLabel(loc: StorageLocation): string {
@@ -507,9 +508,9 @@ export async function robotCanonical(key: HistoryKey): Promise<{ raw: string; ca
     return r.ok ? { raw, canonical: serializeProject(r.value), error: null } : { raw, canonical: raw, error: r.error };
   }
   const { kind, name } = parseFileKey(key);
-  const r = kind === 'path' ? parsePathText(raw, name) : parseAutoText(raw, name);
+  const r = parseDocText(kind, raw, name);
   if (!r.ok) return { raw, canonical: raw, error: r.error };
-  return { raw, canonical: kind === 'path' ? serializePath(r.value as KPath) : serializeAuto(r.value as KAuto), error: null };
+  return { raw, canonical: serializeDoc(kind, r.value), error: null };
 }
 
 /** Conflict action: replaces the local document with the robot's copy (one undoable edit; Save keeps it). */
@@ -524,15 +525,10 @@ export async function takeRobotCopy(key: HistoryKey): Promise<boolean> {
       return true;
     }
     const { kind, name } = parseFileKey(key);
-    if (kind === 'path') {
-      const p = parsePathText(raw, name);
-      if (!p.ok) throw new Error(p.error);
-      st().editPath(name, () => p.value, { select: { kind: 'none' } });
-    } else {
-      const p = parseAutoText(raw, name);
-      if (!p.ok) throw new Error(p.error);
-      st().editAuto(name, () => p.value, { select: { kind: 'none' } });
-    }
+    const p = parseDocText(kind, raw, name);
+    if (!p.ok) throw new Error(p.error);
+    if (kind === 'path') st().editPath(name, () => p.value as KPath, { select: { kind: 'none' } });
+    else st().editAuto(name, () => p.value as KAuto, { select: { kind: 'none' } });
     return true;
   });
   if (!r) return false;
@@ -566,9 +562,9 @@ export async function getFromRobot(rel: string): Promise<boolean> {
   const name = m[2];
   const r = await withBusy('Reading the robot copy…', `Could not get ${rel}`, async () => {
     const raw = await robotRead(rel);
-    const p = kind === 'path' ? parsePathText(raw, name) : parseAutoText(raw, name);
+    const p = parseDocText(kind, raw, name);
     if (!p.ok) throw new Error(p.error);
-    return st().addFile({ kind, name, doc: p.value as KPath | KAuto, savedJson: null, origin: 'robot' }, { activate: true });
+    return st().addFile({ kind, name, doc: p.value, savedJson: null, origin: 'robot' }, { activate: true });
   });
   if (!r) return false;
   st().setRobotSync(r, 'differs');
@@ -612,7 +608,7 @@ export async function sendActiveToRobot(): Promise<boolean> {
     if (!ok) return false;
   }
   // Save the files being sent first when the location is a folder (folder and robot stay the same).
-  const keys: HistoryKey[] = rels.map((rel) => (rel === AUTO_PROJECT_FILE ? 'project' : relToKey(rel))).filter((k): k is HistoryKey => k !== null);
+  const keys: HistoryKey[] = rels.map((rel) => relToKey(rel)).filter((k): k is HistoryKey => k !== null);
   if (s.location.kind === 'project') {
     const unsaved = keys.filter((k) => (k === 'project' ? st().projectEntry.dirty : st().files[k]?.dirty));
     if (unsaved.length) {
@@ -635,9 +631,9 @@ export async function sendActiveToRobot(): Promise<boolean> {
   return true;
 }
 
-function relToKey(rel: string): FileKey | null {
-  const m = /^(paths|autos)\/(.+)\.(kpath|kauto)$/.exec(rel);
-  return m ? fileKey(m[1] === 'paths' ? 'path' : 'auto', m[2]) : null;
+function relToKey(rel: string): HistoryKey | null {
+  const r = parseRelPath(rel);
+  return r === 'project' ? 'project' : r ? fileKey(r.kind, r.name) : null;
 }
 
 // ------------------------------------------------------------------------------------------------ file operations
@@ -780,7 +776,7 @@ export async function importFile(): Promise<void> {
     return;
   }
   const doc = r.doc as KPath | KAuto;
-  const stem = f.name.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '');
+  const stem = baseName(f.name).replace(/\.[^.]+$/, '');
   const base = isValidName(doc.name) ? doc.name : sanitizeName(stem, r.kind === 'path' ? 'Imported path' : 'Imported auto');
   const name = uniqueName(st(), r.kind, base);
   st().addFile({ kind: r.kind, name, doc: { ...doc, name }, savedJson: null, origin: 'import' }, { activate: true });
@@ -847,7 +843,7 @@ export function writeDrafts(): void {
       project: s.projectEntry.dirty && s.projectEntry.savedJson !== null ? serializeProject(s.project) : null,
       files: (Object.values(s.files) as DocEntry[])
         .filter((e) => e.dirty)
-        .map((e) => ({ kind: e.kind, name: e.name, text: e.kind === 'path' ? serializePath(e.doc as KPath) : serializeAuto(e.doc as KAuto) })),
+        .map((e) => ({ kind: e.kind, name: e.name, text: serializeDoc(e.kind, e.doc) })),
     };
     localStorage.setItem(DRAFTS_KEY, JSON.stringify(d));
   } catch {
@@ -895,12 +891,12 @@ function restoreDrafts(d: Drafts): void {
   }
   for (const f of d.files) {
     const key = fileKey(f.kind, f.name);
-    const r = f.kind === 'path' ? parsePathText(f.text, f.name) : parseAutoText(f.text, f.name);
+    const r = parseDocText(f.kind, f.text, f.name);
     if (!r.ok) continue;
     if (st().files[key]) {
       if (f.kind === 'path') st().editPath(f.name, () => r.value as KPath);
       else st().editAuto(f.name, () => r.value as KAuto);
-    } else st().addFile({ kind: f.kind, name: f.name, doc: r.value as KPath | KAuto, savedJson: null, origin: 'new' });
+    } else st().addFile({ kind: f.kind, name: f.name, doc: r.value, savedJson: null, origin: 'new' });
     restored++;
   }
   clearDrafts();

@@ -111,7 +111,7 @@ Count only tags from a fresh camera frame for `tagsInView` (for example frames a
 | `"pedro"` | 0 to 144 in, origin in the corner where the red alliance wall meets the audience side, +x from the red wall toward blue, +y away from the audience | Pedro Pathing | `Kinetic.setFieldFrame("pedro")` |
 | `"ftc"` | The official FTC field coordinate system: −72 to 72 in, origin at the field center, +y from the red wall toward blue | Road Runner, SparkFun OTOS, the SDK's AprilTag localization, the Limelight's botpose, and most other code | `Kinetic.setFieldFrame("ftc")` |
 
-The two frames are turned 90 degrees from each other, not only shifted: Kinetic converts positions and headings the same way Pedro Pathing's `FTCCoordinates` does.
+The two frames are turned 90 degrees from each other, not only shifted: Kinetic converts positions and headings the same way Pedro Pathing's `FTCCoordinates` does: x<sub>pedro</sub> = y<sub>ftc</sub> + 72, y<sub>pedro</sub> = 72 − x<sub>ftc</sub>, and heading<sub>pedro</sub> = heading<sub>ftc</sub> − 90° (with half the field size for 72). For example, an FTC-frame robot at (0, 0) with heading 0 is drawn at the field center, facing the audience wall.
 
 There are two ways to say which frame your numbers are in:
 
@@ -831,7 +831,7 @@ public class LiftTestOnBot extends LinearOpMode {
 }
 ```
 
-The [Auto Builder](#autos-from-the-auto-builder) runner is plain Java 8 too; write its commands as anonymous classes in OnBot Java.
+The [Auto Builder](#autos-from-the-auto-builder) runner is plain Java 8 too, so its commands can be anonymous classes, but its OpMode is built from Android Studio with the library; writing it in OnBot Java has not been tested.
 
 ## Other
 
@@ -912,13 +912,15 @@ Other defaults that are names, not topics:
 
 ## Autos from the Auto Builder
 
+The Auto Builder page arrives in the next release; the `com.kinetic.auto` runtime below is in the library now.
+
 The [Auto Builder](auto-builder.md) makes path and auto files; the `com.kinetic.auto` package runs them on the robot. Your code supplies three things:
 
 1. **A drivetrain** (`KineticDrivetrain`): the robot's pose from your localizer, a way to reset it, and a way to drive at field-relative speeds.
 2. **Named commands** (`KineticNamedCommands`): what `intake`, `score`, and the other names in your autos do.
 3. **An OpMode** that runs the chosen auto: subclass `KineticAutoOpMode` and add `@Autonomous`.
 
-Everything is plain Java 8 with no other libraries, so it works in Android Studio and OnBot Java. Like the rest of Kinetic, no call throws into your code: failures are logged, listed on the Driver Station and in the topic `Kinetic/Auto/Warnings`, and leave the robot stopped.
+Everything is plain Java 8 with no other libraries. The library and this OpMode are built into the Robot Controller app once from Android Studio (see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks)); after that, paths and autos change with **Send to robot** and need no rebuild. Writing the OpMode in OnBot Java has not been tested. Like the rest of Kinetic, no call throws into your code: failures are logged, listed on the Driver Station and in the topic `Kinetic/Auto/Warnings`, and leave the robot stopped.
 
 ### A complete mecanum auto OpMode
 
@@ -926,6 +928,17 @@ This OpMode runs every auto on the robot with a mecanum drivetrain and a goBILDA
 
 ```java
 package org.firstinspires.ftc.teamcode;
+
+// Example only: copy this file into TeamCode/src/main/java/org/firstinspires/ftc/teamcode/ and change the hardware names,
+// motor directions, and odometry offsets to match your robot. It is not compiled into the Kinetic library.
+//
+// It runs the autos you make in the Kinetic desktop app's Auto Builder: during INIT pick the auto (and the alliance)
+// on the dashboard, press START, and the robot follows the paths and runs the named commands below. Files sent from the
+// desktop app with "Send to robot" reload on the next INIT without rebuilding the robot app.
+//
+// Hardware: a mecanum drivetrain (four motors) and a goBILDA Pinpoint odometry computer. With another localizer
+// (SparkFun OTOS, three-wheel odometry, Road Runner, Pedro Pathing), only the PoseSource below changes: return the robot
+// pose in inches and radians in the Auto Builder project's frame, counter-clockwise positive.
 
 import com.kinetic.auto.KineticAuto;
 import com.kinetic.auto.KineticCommand;
@@ -955,9 +968,10 @@ public class KineticAutoExample extends KineticAutoOpMode {
 
     @Override
     protected KineticDrivetrain createDrivetrain() {
-        // Localizer: the pose of the tracking point in the project's frame, in inches and radians
+        // --- odometry: the Pinpoint reports the pose of its tracking point (set the offsets so it is the robot center,
+        // or enter the same offset as "Tracking offset" in the Auto Builder's robot settings)
         pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, "pinpoint");
-        pinpoint.setOffsets(-84.0, -168.0, DistanceUnit.MM);   // your pod offsets
+        pinpoint.setOffsets(-84.0, -168.0, DistanceUnit.MM);   // x pod left of center, y pod behind center (yours differ)
         pinpoint.setEncoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
         pinpoint.setEncoderDirections(GoBildaPinpointDriver.EncoderDirection.FORWARD,
                 GoBildaPinpointDriver.EncoderDirection.FORWARD);
@@ -977,13 +991,14 @@ public class KineticAutoExample extends KineticAutoOpMode {
             }
         };
 
-        // Drive motors: power 1 on all four must drive the robot forward
+        // --- drive motors: power 1 on all four must drive the robot forward
         DcMotor fl = motor("frontLeft", DcMotorSimple.Direction.REVERSE);
         DcMotor fr = motor("frontRight", DcMotorSimple.Direction.FORWARD);
         DcMotor bl = motor("backLeft", DcMotorSimple.Direction.REVERSE);
         DcMotor br = motor("backRight", DcMotorSimple.Direction.FORWARD);
 
-        // Wheel speed, track width, wheelbase, and feedforward come from the project's Robot and Controller settings
+        // wheel speed, track width, wheelbase, and feedforward come from the Auto Builder project (robot and controller
+        // settings); strafeMultiplier makes up for mecanum strafing slower than it drives
         KineticMecanum mecanum = KineticMecanum.fromProject(KineticAuto.project()).strafeMultiplier(1.1);
         return KineticDrivetrains.mecanum(pose, mecanum, fl, fr, bl, br);
     }
@@ -1001,7 +1016,7 @@ public class KineticAutoExample extends KineticAutoOpMode {
         intake = hardwareMap.get(DcMotor.class, "intake");
         claw = hardwareMap.get(Servo.class, "claw");
 
-        // "score": open the claw, wait, close it
+        // "score": open the claw, wait for the piece to drop, close it again
         KineticNamedCommands.register("score", new KineticCommandFactory() {
             @Override
             public KineticCommand create() {
@@ -1022,7 +1037,7 @@ public class KineticAutoExample extends KineticAutoOpMode {
             }
         });
 
-        // "intake": runs until interrupted (use it in a deadline group or a zoned marker)
+        // "intake": run the intake until the command is interrupted (use it in a deadline group or a zoned marker)
         KineticNamedCommands.register("intake", new KineticCommandFactory() {
             @Override
             public KineticCommand create() {
@@ -1040,7 +1055,7 @@ public class KineticAutoExample extends KineticAutoOpMode {
             }
         });
 
-        // "waitForPiece": checks a condition every loop (here it gives up after 1.5 s)
+        // "waitForPiece": a condition checked every loop (here: give up after 1.5 s)
         KineticNamedCommands.register("waitForPiece", new KineticCommandFactory() {
             @Override
             public KineticCommand create() {
@@ -1057,13 +1072,13 @@ public class KineticAutoExample extends KineticAutoOpMode {
 
     @Override
     protected void configure(KineticAuto.Options options) {
-        // options.alliance = "blue";        // fix the alliance instead of the dashboard's Auto/Alliance chooser
+        // options.alliance = "blue";        // fix the alliance instead of using the dashboard's "Auto/Alliance" chooser
         // options.collisionMode = "refuse"; // refuse to start an auto whose paths enter a no-go area
     }
 
     @Override
     protected void onUpdate() {
-        // per-loop subsystem work (lift PID, shooter speed, ...)
+        // per-loop subsystem work goes here (lift PID, shooter speed, ...)
     }
 }
 ```
@@ -1266,17 +1281,7 @@ if (KineticAuto.isRunning()) {
 
 ### Controller tuning
 
-The runner follows each trajectory with feedforward plus PID on x, y (shared translation gains), and rotation. The defaults come from the project's **Controller and commands** tab; these dashboard numbers override them while the robot runs, so you can tune without a redeploy:
-
-| Topic | Default | Unit |
-|---|---|---|
-| `Auto/Controller/Translation/kP`, `kI`, `kD` | 3, 0, 0 | (in/s) per inch |
-| `Auto/Controller/Rotation/kP`, `kI`, `kD` | 3, 0, 0 | (rad/s) per radian |
-| `Auto/Controller/End tolerance in` | 1.0 | inches |
-| `Auto/Controller/End tolerance deg` | 2.0 | degrees |
-| `Auto/Controller/End timeout s` | 0.5 | seconds after the planned end |
-
-A path finishes when its planned time is up and the robot is within both tolerances (or the timeout passes, or the path ends with a velocity above 0). Graph `Kinetic/Auto/Error/Distance` while you tune; see [Tune the controller live](auto-builder.md#tune-the-controller-live).
+The runner follows each trajectory with feedforward plus PID on x, y (shared translation gains), and rotation. The `Auto/Controller/*` dashboard numbers override the project's controller settings (gains, end tolerances, and end timeout) while the robot runs, so you can tune without a redeploy: the topics, their defaults, and how to tune are in [Tune the controller live](auto-builder.md#tune-the-controller-live).
 
 ### Topics the runner publishes
 
@@ -1298,7 +1303,4 @@ Points are in the robot code's field frame (`Kinetic.setFieldFrame`, else Pedro)
 
 ### Where the robot finds the files
 
-The robot reads `kinetic.project.json`, `paths/<name>.kpath`, and `autos/<name>.kauto` from two places and uses the newer copy of each file:
-
-- **Built into the robot app:** the files saved in `TeamCode/src/main/assets/kinetic/` (Android Studio projects).
-- **The SD card:** `/sdcard/FIRST/kinetic/autos/`, written by **Send to robot**. OnBot Java and Blocks teams use only this one.
+The robot reads the project, path, and auto files from the robot app (`TeamCode/src/main/assets/kinetic/`) and the SD card (`/sdcard/FIRST/kinetic/autos/`, written by **Send to robot**; OnBot Java and Blocks teams use only this one), and uses the newer copy of each file: see [Files and where they live](protocol.md#files-and-where-they-live).

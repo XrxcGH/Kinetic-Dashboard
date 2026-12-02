@@ -3,14 +3,14 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import type { CommandResult, ProjectInfo } from '../../shared/ipc';
-import { appInfo } from './appHandlers';
+import { LIB_GRADLE, TEAMCODE_JAVA_PATH } from '../../shared/names';
+import { appInfo } from './settings';
 import { gitInfo } from './git';
-import { absPath, exists, isDir, LIB, PRODUCT, readTextSafe } from './util';
+import { absPath, errText, exists, isDir, LIB, PRODUCT, readTextSafe } from './util';
 
-export const TEAMCODE_JAVA = path.join('TeamCode', 'src', 'main', 'java');
+export const TEAMCODE_JAVA = path.join(...TEAMCODE_JAVA_PATH.split('/'));
 /** Folder of the robot library inside TeamCode's Java sources (com/<lib>). */
 export const libJavaDir = (projectDir: string) => path.join(projectDir, TEAMCODE_JAVA, 'com', LIB);
-const LIB_GRADLE = `${LIB}.gradle`;
 const APPLY_LINE = `apply from: '${LIB_GRADLE}'`;
 
 export function isFtcProject(dir: string): boolean {
@@ -33,7 +33,7 @@ export async function projectInfo(dirArg: unknown): Promise<ProjectInfo> {
     isFtcProject: isFtcProject(dir),
     hasKinetic: isDir(libJavaDir(dir)),
     hasKineticGradle: appliesLibGradle(dir),
-    git: isDir(path.join(dir, '.git')) || exists(path.join(dir, '.git')) ? await gitInfo(dir) : null,
+    git: exists(path.join(dir, '.git')) ? await gitInfo(dir) : null,
   };
 }
 
@@ -76,6 +76,6 @@ export async function installLib(dirArg: unknown): Promise<CommandResult> {
     } else lines.push(`Note: ${gradleSrc} does not exist yet, so the build info / source snapshot step was skipped.`);
     return { ok: true, code: 0, stdout: lines.join('\n'), stderr: '' };
   } catch (e) {
-    return { ok: false, code: -1, stdout: lines.join('\n'), stderr: e instanceof Error ? e.message : String(e) };
+    return { ok: false, code: -1, stdout: lines.join('\n'), stderr: errText(e) };
   }
 }

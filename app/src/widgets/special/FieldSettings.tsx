@@ -1,0 +1,226 @@
+// The Field widget's settings form (also on the Autos page): topics, frame, field drawing, robot size, view, trail,
+// and markers.
+import type { WidgetSettingsProps } from '../../dashboard/types';
+import { useRobot } from '../../robot/store';
+import { pick, useTopicNamesOfKind } from '../../robot/discover';
+import type { Rotation } from '../../field/fieldView';
+import { DEFAULT_FIELD_PRESET, FIELD_PRESETS, fieldPreset } from '../../field/presets';
+import { NumberInput, Row, Seg, TopicInput, TopicListInput } from '../../components/pickers';
+import { useFieldAppDefaults, type FieldAppDefaults } from '../../lib/appSettings';
+import {
+  FIELD_DEFAULTS, resolveFieldConfig, robotSizeOf, robotSizeText, type FieldConfig, type FrameSetting, type RobotSizeSource,
+} from './fieldConfig';
+
+const FRAME_OPTIONS: { value: FrameSetting; label: string }[] = [
+  { value: 'auto', label: 'Automatic: the frame the robot code names, else Pedro' },
+  { value: 'pedro', label: 'Pedro: origin in the red audience corner, 0 to 144 in' },
+  { value: 'ftc', label: 'FTC field frame: origin at the center, -72 to 72 in' },
+];
+
+/** The robot size the field would use without its own override (for the settings hint). */
+function useAutoRobotSize(app: FieldAppDefaults, poseSetting: string[] | null, routeSetting: string[] | null): { w: number; l: number; source: RobotSizeSource } {
+  const autoPoses = useTopicNamesOfKind('pose');
+  const autoRoutes = useTopicNamesOfKind('route');
+  const poses = pick(poseSetting, autoPoses);
+  const routes = pick(routeSetting, autoRoutes);
+  // a string, so the selector result compares by value
+  const key = useRobot((s) => {
+    const r = robotSizeOf({ appRobot: app.robotW && app.robotL ? { w: app.robotW, l: app.robotL } : undefined }, s, poses, routes);
+    return `${r.w}|${r.l}|${r.source}`;
+  });
+  const [w, l, source] = key.split('|');
+  return { w: Number(w), l: Number(l), source: source as RobotSizeSource };
+}
+
+export function FieldSettings({ config: raw, setConfig }: WidgetSettingsProps<FieldConfig>) {
+  const [app] = useFieldAppDefaults();
+  const config = { ...FIELD_DEFAULTS, ...raw };
+  const resolved = resolveFieldConfig(raw, app);
+  const autoSize = useAutoRobotSize(app, config.poseTopics, config.routeTopics);
+  const customSize = !!(config.robotW && config.robotL);
+  const appPresetName = FIELD_PRESETS.find((p) => p.id === (app.preset ?? DEFAULT_FIELD_PRESET))?.name ?? 'Plain tiles';
+  const appFrameName = { auto: 'Automatic', pedro: 'Pedro', ftc: 'FTC field frame' }[app.frame ?? 'auto'];
+  const overridden = config.frame !== undefined || config.preset !== undefined || customSize;
+  return (
+    <div className="form-grid">
+      <Row label="Robots (pose topics)">
+        <TopicListInput value={config.poseTopics} onChange={(v) => setConfig({ poseTopics: v })} autoText="Automatic: every pose topic" filter={(t) => t.kind === 'pose' || t.type === 'double[]'} />
+      </Row>
+      <Row label="Paths">
+        <TopicListInput value={config.pathTopics} onChange={(v) => setConfig({ pathTopics: v })} autoText="Automatic: every path topic" filter={(t) => t.kind === 'path' || t.type === 'double[]'} />
+      </Row>
+      <Row label="Overlays">
+        <TopicListInput value={config.overlayTopics} onChange={(v) => setConfig({ overlayTopics: v })} autoText="Automatic: every field overlay topic" filter={(t) => t.kind === 'field' || t.type === 'json'} />
+      </Row>
+      <Row
+        label="Routes"
+        hint="Planned autonomous routes (topic kind route): drive lines, intake and score spots, waits, park, and the end pose. The robot's progress topic (the route name plus Step) dims finished steps and highlights the current one."
+      >
+        <TopicListInput value={config.routeTopics} onChange={(v) => setConfig({ routeTopics: v })} autoText="Automatic: every route topic" filter={(t) => t.kind === 'route' || t.type === 'json'} />
+      </Row>
+      <Row label="Route display" hint="Labels and the legend are left out when the field is too small to read them; the shapes stay.">
+        <div className="row" style={{ gap: 14, flexWrap: 'wrap' }}>
+          <label className="checkbox">
+            <input type="checkbox" checked={config.showRoute} onChange={(e) => setConfig({ showRoute: e.target.checked })} /> Show routes
+          </label>
+          <label className="checkbox">
+            <input type="checkbox" checked={config.routeLabels} onChange={(e) => setConfig({ routeLabels: e.target.checked })} /> Step labels
+          </label>
+          <label className="checkbox">
+            <input type="checkbox" checked={config.showLegend} onChange={(e) => setConfig({ showLegend: e.target.checked })} /> Legend
+          </label>
+        </div>
+      </Row>
+      <Row
+        label="Pose source"
+        hint="Tag fix: the first robot is drawn green and solid with a tag glyph while AprilTags confirm its pose. Odometry only: amber and dashed, with a ring that grows with the distance and time since the last fix. The tag count comes from the pose's 4th value, else the tags topic (automatic: Limelight/tagCount, else Limelight/valid)."
+      >
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <Seg
+            ariaLabel="Pose source"
+            value={config.poseSource}
+            onChange={(v) => setConfig({ poseSource: v })}
+            options={[
+              { value: 'auto', label: 'Show' },
+              { value: 'off', label: 'Off' },
+            ]}
+          />
+          <TopicInput value={config.tagsTopic} onChange={(v) => setConfig({ tagsTopic: v })} placeholder="Tags topic: automatic" />
+        </div>
+      </Row>
+      <Row label="Compare with" hint="A second pose, e.g. the vision estimate, drawn dashed with its distance to the first robot. Empty = off.">
+        <TopicInput value={config.compareTopic} onChange={(v) => setConfig({ compareTopic: v })} placeholder="Field/Vision" />
+      </Row>
+      <Row
+        label="Frame"
+        hint="Topics whose robot code names a frame (Kinetic.setFieldFrame) always use it; this frame is for the others and for the readouts. The FTC field frame is the official one (Road Runner, SparkFun OTOS, and SDK AprilTag poses): +y from the red wall toward blue, turned 90° from Pedro."
+      >
+        <select
+          className="select"
+          value={config.frame ?? ''}
+          onChange={(e) => setConfig({ frame: (e.target.value || undefined) as FrameSetting | undefined })}
+          aria-label="Frame"
+          style={{ maxWidth: '100%' }}
+        >
+          <option value="">App default ({appFrameName})</option>
+          {FRAME_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </Row>
+      <Row label="View" hint="Rotate and mirror to look at the field from the red or blue driver side.">
+        <div className="row" style={{ gap: 14 }}>
+          <Seg
+            ariaLabel="View rotation"
+            value={config.rotation}
+            onChange={(v) => setConfig({ rotation: v })}
+            options={[0, 90, 180, 270].map((r) => ({ value: r as Rotation, label: `${r}°` }))}
+          />
+          <label className="checkbox">
+            <input type="checkbox" checked={config.mirror} onChange={(e) => setConfig({ mirror: e.target.checked })} /> Mirror
+          </label>
+        </div>
+      </Row>
+      <Row
+        label="Robot size (in)"
+        hint={
+          customSize
+            ? 'Width (side to side) and length (front to back), for this field only.'
+            : `Automatic: ${robotSizeText(autoSize)}. The robot code can publish its size with Kinetic.setRobotSize(width, length).`
+        }
+      >
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <Seg
+            ariaLabel="Robot size"
+            value={customSize ? 'custom' : 'auto'}
+            onChange={(v) => {
+              if (v === 'auto') setConfig({ robotW: undefined, robotL: undefined });
+              else setConfig({ robotW: autoSize.w, robotL: autoSize.l });
+            }}
+            options={[
+              { value: 'auto', label: 'Automatic' },
+              { value: 'custom', label: 'Custom' },
+            ]}
+          />
+          {customSize && (
+            <span className="row" style={{ gap: 6 }}>
+              <NumberInput value={config.robotW!} onChange={(v) => setConfig({ robotW: v })} min={1} max={40} step={0.1} width={80} ariaLabel="Robot width (in)" /> ×
+              <NumberInput value={config.robotL!} onChange={(v) => setConfig({ robotL: v })} min={1} max={40} step={0.1} width={80} ariaLabel="Robot length (in)" />
+            </span>
+          )}
+        </div>
+      </Row>
+      <Row
+        label="Field drawing"
+        hint="BIOBUZZ 2026-27 is a built-in drawing measured from the official field CAD (dimensions only; the CAD is not distributed), in the Pedro frame. Your code's coordinates place the robot, so check a known start pose against it. Choose Plain tiles for another season or a practice field."
+      >
+        <select
+          className="select"
+          value={config.preset ?? ''}
+          onChange={(e) => setConfig({ preset: e.target.value || undefined })}
+          aria-label="Field drawing"
+          style={{ maxWidth: '100%' }}
+        >
+          <option value="">App default ({appPresetName})</option>
+          {FIELD_PRESETS.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </Row>
+      {!fieldPreset(resolved.preset) && (
+        <Row label="Plain field size">
+          <div className="row" style={{ flexWrap: 'wrap' }}>
+            <NumberInput value={config.fieldSize} onChange={(v) => setConfig({ fieldSize: v })} min={24} max={400} ariaLabel="Field size (in)" /> in,
+            <NumberInput value={config.tiles} onChange={(v) => setConfig({ tiles: Math.round(v) })} min={1} max={20} width={72} ariaLabel="Tiles per side" /> tiles per side
+          </div>
+        </Row>
+      )}
+      <Row label="Defaults" hint="The app defaults are in Settings > Project > Field and robot.">
+        <div className="row">
+          <button
+            className="btn small"
+            disabled={!overridden}
+            onClick={() => setConfig({ frame: undefined, preset: undefined, robotW: undefined, robotL: undefined })}
+          >
+            Use the app defaults
+          </button>
+        </div>
+      </Row>
+      <Row label="Trail">
+        <div className="row" style={{ gap: 10 }}>
+          <NumberInput value={config.trailSeconds} onChange={(v) => setConfig({ trailSeconds: v })} min={0} max={120} width={76} ariaLabel="Trail length (s)" /> s
+          <label className="checkbox">
+            <input type="checkbox" checked={config.trailBySpeed} onChange={(e) => setConfig({ trailBySpeed: e.target.checked })} /> Color by speed
+          </label>
+        </div>
+      </Row>
+      <Row label="Show">
+        <div className="row" style={{ gap: 14 }}>
+          <label className="checkbox">
+            <input type="checkbox" checked={config.showStartGhost} onChange={(e) => setConfig({ showStartGhost: e.target.checked })} /> Start-pose ghost
+          </label>
+          <label className="checkbox">
+            <input type="checkbox" checked={config.showLabels} onChange={(e) => setConfig({ showLabels: e.target.checked })} /> Labels
+          </label>
+          <label className="checkbox">
+            <input type="checkbox" checked={config.smooth} onChange={(e) => setConfig({ smooth: e.target.checked })} /> Smooth motion
+          </label>
+        </div>
+      </Row>
+      <Row label="Markers">
+        <div className="row">
+          <span className="muted">
+            {config.markers.length} marker{config.markers.length === 1 ? '' : 's'}
+          </span>
+          <button className="btn small" disabled={!config.markers.length} onClick={() => setConfig({ markers: [] })}>
+            Remove all
+          </button>
+        </div>
+      </Row>
+    </div>
+  );
+}

@@ -1,7 +1,8 @@
 // Unit tests for the pure main-process helpers: zip reader, robot-code folder layout, git/adb parsers, JDK ranking.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readZip, safeEntryPath, writeZip } from '../electron/lib/zip.ts';
+import { readZip, safeEntryPath } from '../electron/lib/zip.ts';
+import { writeZip } from './helpers/zip.mjs';
 import { projectPathForZipEntry, robotCodeFolderName } from '../electron/lib/robotCode.ts';
 import { parseDevices, parseStatus, sortJdks } from '../electron/lib/parse.ts';
 

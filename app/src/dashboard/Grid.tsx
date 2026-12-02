@@ -36,7 +36,7 @@ import {
   useLayout,
   useShowGrid,
 } from './layoutStore';
-import { WidgetFrame, useStableCallback, type ChildDrop, type MenuAnchor } from './WidgetFrame';
+import { WidgetFrame, type ChildDrop, type MenuAnchor } from './WidgetFrame';
 import { getDragPayload, onDragPayloadChange, setDragPayload } from './dragState';
 import { fittingWidgets, listLayoutSize, makeInstance, makeListLayout, scheduleDefaultLayoutFit, sizeOf, topicInfoFor } from './widgetFactory';
 import { CARD_KEYS_HINT_ID, onGridAnnounce } from '../lib/a11y';
@@ -44,6 +44,8 @@ import { DashIcon } from './icons';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { notify } from '../components/toast';
 import { leafName } from '../lib/format';
+import { DROP_PICK_BEST_KEY, readLS, writeLS } from '../lib/storage';
+import { useStableCallback } from '../lib/hooks';
 
 interface Rect {
   x: number;
@@ -84,7 +86,6 @@ interface ActiveMove {
   blocked: Rect | null;
 }
 
-const PICK_BEST_KEY = 'kinetic.dropPickBest';
 const ALL_HANDLES: ('s' | 'w' | 'e' | 'n' | 'sw' | 'nw' | 'se' | 'ne')[] = ['s', 'w', 'e', 'n', 'sw', 'nw', 'se', 'ne'];
 
 /**
@@ -111,11 +112,15 @@ export interface GridProps {
   onWidgetCreated?(inst: WidgetInstance): void;
 }
 
+/** The list layout (its id) that `el` is inside, if any. */
+function containerIdOf(el: Element | null | undefined): string | undefined {
+  return (el?.closest('[data-container-id]') as HTMLElement | null | undefined)?.dataset.containerId;
+}
+
 export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, onAddWidget, onShowTopics, onWidgetCreated }: GridProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const cell = useGridSize();
-  const gap = GAP;
   const [showGrid] = useShowGrid();
   const [view, setView] = useState({ w: 0, h: 0 });
   const selection = useLayout((s) => s.selection);
@@ -169,11 +174,11 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     return () => ro.disconnect();
   }, []);
 
-  const fitCols = Math.max(4, Math.floor((view.w - gap) / cell));
-  const fitRows = Math.max(2, Math.floor((view.h - gap) / cell));
+  const fitCols = Math.max(4, Math.floor((view.w - GAP) / cell));
+  const fitRows = Math.max(2, Math.floor((view.h - GAP) / cell));
   const usedCols = tab.widgets.reduce((m, w) => Math.max(m, w.x + w.w), 0);
   const cols = Math.max(fitCols, usedCols);
-  const gridWidth = cols * cell + gap;
+  const gridWidth = cols * cell + GAP;
 
   useEffect(() => {
     if (view.w <= 0) return;
@@ -202,7 +207,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
         const min = minCellsOf(w.type);
         return { i: w.id, x: w.x, y: w.y, w: w.w, h: w.h, minW: Math.min(min.w, w.w), minH: Math.min(min.h, w.h) };
       }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // `cell` on purpose: minCellsOf() answers in cells of the current grid size.
     [tab.widgets, cell],
   );
 
@@ -219,7 +224,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     const { r, k } = wrapScale();
     const x = (clientX - r.left) / k;
     const y = (clientY - r.top) / k;
-    return { cx: Math.max(0, Math.floor((x - gap / 2) / cell)), cy: Math.max(0, Math.floor((y - gap / 2) / cell)) };
+    return { cx: Math.max(0, Math.floor((x - GAP / 2) / cell)), cy: Math.max(0, Math.floor((y - GAP / 2) / cell)) };
   };
 
   /** The cells an element covers right now (a card that follows the pointer). */
@@ -227,10 +232,10 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     const { r, k } = wrapScale();
     const b = el.getBoundingClientRect();
     return {
-      x: Math.round(((b.left - r.left) / k - gap) / cell),
-      y: Math.round(((b.top - r.top) / k - gap) / cell),
-      w: Math.max(1, Math.round((b.width / k + gap) / cell)),
-      h: Math.max(1, Math.round((b.height / k + gap) / cell)),
+      x: Math.round(((b.left - r.left) / k - GAP) / cell),
+      y: Math.round(((b.top - r.top) / k - GAP) / cell),
+      w: Math.max(1, Math.round((b.width / k + GAP) / cell)),
+      h: Math.max(1, Math.round((b.height / k + GAP) / cell)),
     };
   };
 
@@ -313,7 +318,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
       const def = isList ? undefined : widgetDef(p.type);
       if (!isList && !def) return null;
       if (hit) {
-        const container = (hit.closest('[data-container-id]') as HTMLElement | null)?.dataset.containerId;
+        const container = containerIdOf(hit);
         if (container && !isList) return { rect: null, ok: true, containerId: container, label: 'Add to this list' };
         return { rect: null, ok: false, widgetId: hit.dataset.widgetId, label: 'Taken: drop on an empty spot' };
       }
@@ -325,7 +330,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
 
     // A list child being dragged out.
     if (hit) {
-      const container = (hit.closest('[data-container-id]') as HTMLElement | null)?.dataset.containerId;
+      const container = containerIdOf(hit);
       if (container && container !== p.parentId) return { rect: null, ok: true, containerId: container, label: 'Move to this list' };
       if (container === p.parentId) return null;
       return { rect: null, ok: false, widgetId: hit.dataset.widgetId, label: 'Taken: drop on an empty spot' };
@@ -427,12 +432,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     const target: DropTarget = pv.containerId ? { kind: 'container', id: pv.containerId } : { kind: 'grid', x: pv.rect!.x, y: pv.rect!.y };
     const candidates = fittingWidgets(topic);
     if (!candidates.length) return;
-    let pickBest = false;
-    try {
-      pickBest = localStorage.getItem(PICK_BEST_KEY) === '1';
-    } catch {
-      /* ignore */
-    }
+    const pickBest = readLS(DROP_PICK_BEST_KEY) === '1';
     if (candidates.length === 1 || pickBest || e.altKey) createFromTopic(candidates[0].def, topic, target);
     else setPick({ x: e.clientX, y: e.clientY, topic, candidates, target });
   };
@@ -452,7 +452,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
       if (!dragged || dragged.type === LIST_LAYOUT_TYPE) return null;
       const p = pointOf(e);
       const hit = p ? widgetUnder(p.x, p.y, el) : null;
-      return (hit?.closest('[data-container-id]') as HTMLElement | null)?.dataset.containerId ?? null;
+      return containerIdOf(hit) ?? null;
     } catch {
       return null;
     }
@@ -530,11 +530,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
           desc: 'Skip this menu next time. Turn it back on in Settings → Layouts. Alt+drop also skips it.',
           checked: false,
           onSelect: () => {
-            try {
-              localStorage.setItem(PICK_BEST_KEY, '1');
-            } catch {
-              /* ignore */
-            }
+            writeLS(DROP_PICK_BEST_KEY, '1');
             createFromTopic(pick.candidates[0].def, pick.topic, pick.target);
           },
         },
@@ -542,9 +538,9 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     : [];
 
   const px = (r: Rect) => ({
-    transform: `translate(${gap + r.x * cell}px, ${gap + r.y * cell}px)`,
-    width: r.w * cell - gap,
-    height: r.h * cell - gap,
+    transform: `translate(${GAP + r.x * cell}px, ${GAP + r.y * cell}px)`,
+    width: r.w * cell - GAP,
+    height: r.h * cell - GAP,
   });
 
   const busy = !!active || !!preview || panelDrag;
@@ -567,7 +563,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
       <div
         ref={wrapRef}
         className={wrapClass}
-        style={{ width: gridWidth, '--cell': `${cell}px`, '--gap': `${gap}px` } as React.CSSProperties}
+        style={{ width: gridWidth, '--cell': `${cell}px`, '--gap': `${GAP}px` } as React.CSSProperties}
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onDrop={onDrop}
@@ -583,9 +579,9 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
             layout={layout}
             cols={cols}
             width={gridWidth}
-            rowHeight={cell - gap}
-            margin={[gap, gap]}
-            containerPadding={[gap, gap]}
+            rowHeight={cell - GAP}
+            margin={[GAP, GAP]}
+            containerPadding={[GAP, GAP]}
             compactType={null}
             preventCollision
             isDraggable={editing}

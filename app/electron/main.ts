@@ -4,17 +4,17 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { registerIpc } from './ipc';
 import { initUpdater } from './updater';
-import { getSettings, setSettings, shutdownRecorder } from './ipc/appHandlers';
 import { killAll } from './ipc/proc';
-import { LIB, PRODUCT } from './ipc/util';
+import { getSettings, setSettings } from './ipc/settings';
+import { shutdownRecorder } from './ipc/storage';
+import { INK_BG, LOCAL_FILE_SCHEME, PAPER_BG, PRODUCT } from '../shared/names';
 
 const isDev = !!process.env.KINETIC_DEV_URL;
 
-/**
- * <LIB>-file://local/<absolute path>: serves local IMAGES (docs pictures) to the renderer in dev (http origin) and
- * packaged (file origin) alike.  Only image types are served.
+/*
+ * <LOCAL_FILE_SCHEME>://local/<absolute path>: serves local IMAGES (docs pictures) to the renderer in dev (http origin)
+ * and packaged (file origin) alike.  Only image types are served.
  */
-export const LOCAL_FILE_SCHEME = `${LIB}-file`;
 const IMAGE_EXT = /\.(png|jpe?g|gif|svg|webp|bmp|ico|avif)$/i;
 protocol.registerSchemesAsPrivileged([
   { scheme: LOCAL_FILE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
@@ -98,9 +98,9 @@ function rememberBounds(win: BrowserWindow) {
 /** Window color before the first paint: --bg of the theme the renderer saved ("light" = paper, else ink). */
 function windowBackground(): string {
   try {
-    return getSettings().theme === 'light' ? '#f6f2fb' : '#15101f';
+    return getSettings().theme === 'light' ? PAPER_BG : INK_BG;
   } catch {
-    return '#15101f';
+    return INK_BG;
   }
 }
 
@@ -113,8 +113,9 @@ function createWindow() {
     ...(saved && saved.x != null && saved.y != null ? { x: saved.x, y: saved.y } : {}),
     minWidth: 1000,
     minHeight: 640,
-    // The --bg of the saved theme (styles/brand.css and index.html; keep the three in step).  The renderer mirrors
-    // its theme into the settings file (lib/theme.ts), so a paper user never sees an ink window first.
+    // The --bg of the saved theme (INK_BG and PAPER_BG in shared/names.ts, styles/brand.css, and index.html; keep the
+    // three in step).  The renderer mirrors its theme into the settings file (lib/theme.ts), so a paper user never
+    // sees an ink window first.
     backgroundColor: windowBackground(),
     // Shown on 'ready-to-show' (after the first paint) instead of right away.
     show: false,

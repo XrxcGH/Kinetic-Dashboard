@@ -9,11 +9,9 @@ interface Sub {
 }
 const subs = new Map<string, Sub>();
 const early = new Map<string, { out: ProcOutputEvent[]; exit?: ProcExitEvent; at: number }>();
-let installed = false;
 
+/** Listens to the process events (once, when this module loads). */
 function install() {
-  if (installed) return;
-  installed = true;
   onNative('proc.output', (e) => {
     const s = subs.get(e.id);
     if (s) s.onOutput(e);
@@ -47,7 +45,6 @@ export async function followProc(
   onOutput: (e: ProcOutputEvent) => void,
   onStart?: (id: string) => void,
 ): Promise<ProcExitEvent> {
-  install();
   const handle = await start();
   onStart?.(handle.id);
   return new Promise<ProcExitEvent>((resolve) => {

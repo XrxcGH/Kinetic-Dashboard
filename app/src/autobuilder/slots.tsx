@@ -1,39 +1,12 @@
-// The shell loads the canvas and panel components through Vite's glob import (lazy, behind an error boundary), so it
-// compiles (tsc) and runs whether or not those files exist or load yet; a calm placeholder shows in their place
-// until they do.  Once canvas/FieldEditor.tsx,
-// panels/Inspector.tsx, and panels/ProjectSettingsDialog.tsx are final, these can become plain imports.
+// The shell loads the canvas and panel components lazily (each in its own chunk), behind an error boundary: a calm
+// placeholder shows in their place while they load and when one fails to load.
 import { Component, Suspense, lazy, type ComponentType, type ReactNode } from 'react';
-import type { ProjectTab } from './store';
+import type { FieldEditorProps } from './canvas/FieldEditor';
+import type { ProjectSettingsDialogProps } from './panels/ProjectSettingsDialog';
 
-export interface FieldEditorProps {
-  className?: string;
-}
-export interface ProjectSettingsDialogProps {
-  open: boolean;
-  tab: ProjectTab;
-  onTab(t: ProjectTab): void;
-  onClose(): void;
-}
-
-type Loader = () => Promise<Record<string, unknown>>;
-const canvasMods = import.meta.glob('./canvas/FieldEditor.tsx') as Record<string, Loader>;
-const inspectorMods = import.meta.glob('./panels/Inspector.tsx') as Record<string, Loader>;
-const dialogMods = import.meta.glob('./panels/ProjectSettingsDialog.tsx') as Record<string, Loader>;
-
-function lazySlot<P>(mods: Record<string, Loader>, name: string): ComponentType<P> | null {
-  const load = Object.values(mods)[0];
-  if (!load) return null;
-  return lazy(async () => {
-    const m = await load();
-    const c = m[name] ?? m.default;
-    if (typeof c !== 'function' && (typeof c !== 'object' || c === null)) throw new Error(`${name} is not exported`);
-    return { default: c as ComponentType<P> };
-  }) as unknown as ComponentType<P>;
-}
-
-const FieldEditorLazy = lazySlot<FieldEditorProps>(canvasMods, 'FieldEditor');
-const InspectorLazy = lazySlot<Record<string, never>>(inspectorMods, 'Inspector');
-const ProjectSettingsDialogLazy = lazySlot<ProjectSettingsDialogProps>(dialogMods, 'ProjectSettingsDialog');
+const FieldEditorLazy = lazy(() => import('./canvas/FieldEditor').then((m) => ({ default: m.FieldEditor })));
+const InspectorLazy = lazy(() => import('./panels/Inspector').then((m) => ({ default: m.Inspector })));
+const ProjectSettingsDialogLazy = lazy(() => import('./panels/ProjectSettingsDialog').then((m) => ({ default: m.ProjectSettingsDialog })));
 
 class SlotBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -48,9 +21,8 @@ class SlotBoundary extends Component<{ fallback: ReactNode; children: ReactNode 
   }
 }
 
-/** Renders a parallel-built component, or the fallback while it loads / when it is missing or fails. */
-function Slot<P extends object>({ C, props, fallback, loading }: { C: ComponentType<P> | null; props: P; fallback: ReactNode; loading?: ReactNode }) {
-  if (!C) return <>{fallback}</>;
+/** Renders a lazily loaded component, or the fallback when it fails (`loading` while it loads). */
+function Slot<P extends object>({ C, props, fallback, loading }: { C: ComponentType<P>; props: P; fallback: ReactNode; loading?: ReactNode }) {
   return (
     <SlotBoundary fallback={fallback}>
       <Suspense fallback={loading ?? null}>
@@ -64,7 +36,7 @@ export function FieldEditorSlot({ fallback, ...props }: FieldEditorProps & { fal
   return <Slot C={FieldEditorLazy} props={props} fallback={fallback} />;
 }
 export function InspectorSlot({ fallback }: { fallback: ReactNode }) {
-  return <Slot C={InspectorLazy} props={{} as Record<string, never>} fallback={fallback} />;
+  return <Slot C={InspectorLazy} props={{}} fallback={fallback} />;
 }
 export function ProjectSettingsDialogSlot(props: ProjectSettingsDialogProps) {
   return <Slot C={ProjectSettingsDialogLazy} props={props} fallback={null} />;

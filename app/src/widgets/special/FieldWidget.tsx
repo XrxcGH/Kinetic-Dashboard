@@ -2,198 +2,46 @@
 // markers, a "zero here" reference (drift checks), the start-pose ghost, and odometry vs vision comparison.
 import { useEffect, useRef, useState } from 'react';
 import type { FieldOverlay, TopicInfo } from '@shared/protocol';
-import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
+import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
+import { useRobotLive } from '../../robot/selectors';
 import { cssVar, SERIES_COLORS } from '../../lib/theme';
 import { askText } from '../../components/Modal';
 import { PopupMenu, type MenuEntry } from '../../components/Menu';
 import { useUiScale } from '../../lib/uiScale';
 import { pick, useTopicNamesOfKind } from '../../robot/discover';
 import {
-  aroundCands, chipBox, cornerAnchor, drawChipText, drawField, fieldRect, drawInfoBox, drawOp, drawRobot, frameHeadingToPedro, fromFrame, LABEL_MIN_PX, makeView,
+  aroundCands, chipBox, cornerAnchor, drawChipText, drawField, FIELD_TILE_BAND, fieldRect, drawInfoBox, drawOp, drawRobot, frameHeadingToPedro, fromFrame, LABEL_MIN_PX, makeView,
   pedroHeadingToFrame, pedroVectorToFrame, Placer, poly, speedColor, tileName, toField, toFrame, toScreen, type Frame, type Rotation, type View,
 } from '../../field/fieldView';
-import { DEFAULT_FIELD_PRESET, FIELD_PRESETS, fieldPreset } from '../../field/presets';
+import { fieldPreset } from '../../field/presets';
 import { clearTrails, getStartPose, getTrail, trackPose, trailVersion } from '../../robot/poseTrail';
-import { NumberInput, Row, Seg, TopicInput, TopicListInput } from '../../components/pickers';
 import { palette, prepCanvas, resolveColor, uiFont, useCanvasLoop, useElementSize, withAlpha } from '../../lib/canvas';
 import { useInterval } from '../../lib/hooks';
 import { deg, fx, num, numArray, wrapDeg } from '../../lib/num';
-import { Icon, Tool, type IconName } from '../../components/panelKit';
+import { Icon, Tool } from '../../components/panelKit';
 import { prefersReducedMotion } from '../../lib/a11y';
 import {
-  asFieldFrame, fmt1, OdoUncertainty, parseRoutePlan, planSummary, poseSourceOf, poseTags, progressTopicName, resolveTagsTopic, robotSizeFromMeta,
+  asFieldFrame, fmt1, OdoUncertainty, parseRoutePlan, planSummary, poseSourceOf, poseTags, progressTopicName, resolveTagsTopic,
   tagsFromValue, type PoseSource,
 } from '../../field/routePlan';
 import { drawLegend, drawRoute, mixColor, routeColors, tagGlyph, type LegendKind, type RouteHit } from '../../field/routeDraw';
-import { DEFAULT_ROBOT_SIZE_IN, useFieldAppDefaults, type FieldAppDefaults, type FieldFrameSetting } from '../../lib/appSettings';
+import { useFieldAppDefaults } from '../../lib/appSettings';
 import { useOpModeSeen, WidgetState, type StateIconName, type WidgetStateKind } from '../basic/common';
+import { listText } from '../../lib/text';
+import { displayFrameOf, FIELD_DEFAULTS, fieldSizeOf, resolveFieldConfig, robotSizeOf, tilesOf, topicFrameOf, type FieldConfig } from './fieldConfig';
+import { CHIP, splitTools, type ToolSpec } from './fieldToolbar';
+import { FieldSettings } from './FieldSettings';
 import '../../components/panelKit.css';
+import './field.css';
 
-export interface FieldMarker {
-  x: number; // pedro inches
-  y: number;
-  label: string;
-}
-
-/** The widget's Frame setting: 'auto' follows the frame the robot code names (Kinetic.setFieldFrame), else Pedro. */
-export type FrameSetting = FieldFrameSetting;
-
-export interface FieldConfig {
-  /** null = every topic of kind 'pose'. */
-  poseTopics: string[] | null;
-  /** null = every topic of kind 'path'. */
-  pathTopics: string[] | null;
-  /** null = every topic of kind 'field'. */
-  overlayTopics: string[] | null;
-  /** A second pose (e.g. the vision estimate) drawn as a ghost with its distance to the main pose. '' = none. */
-  compareTopic: string;
-  /**
-   * Frame for the readouts and for topics that do not say their frame.  undefined = the app default (Settings > Project >
-   * Field and robot), 'auto' = the main pose topic's frame, else Pedro.
-   */
-  frame?: FrameSetting;
-  rotation: Rotation;
-  mirror: boolean;
-  /** Robot footprint override (in).  undefined = the robot code's size (pose meta, then a route plan), else the app default, else 18 x 18. */
-  robotW?: number;
-  robotL?: number;
-  /** Built-in field drawing (field/presets), or 'plain' for a plain tile field of fieldSize.  undefined = the app default. */
-  preset?: string;
-  fieldSize: number;
-  tiles: number;
-  trailSeconds: number;
-  trailBySpeed: boolean;
-  showStartGhost: boolean;
-  showLabels: boolean;
-  smooth: boolean;
-  markers: FieldMarker[];
-  reference: { x: number; y: number; h: number } | null;
-  /** null = every topic of kind 'route' (planned autonomous routes). */
-  routeTopics: string[] | null;
-  showRoute: boolean;
-  /** The legend box in a field corner (route shapes and pose source); also the "Legend" tool chip. */
-  showLegend: boolean;
-  /** Step labels beside the route shapes (only when the field is large enough to read them). */
-  routeLabels: boolean;
-  /** 'auto': color the main robot by its pose source (tag fix vs odometry only); 'off': the series color. */
-  poseSource: 'auto' | 'off';
-  /** Tag count topic, used when the pose has no 4th value; '' = automatic: Limelight/tagCount, else Limelight/valid. */
-  tagsTopic: string;
-}
-
-/** Field side length in inches: the preset's, else the configured size. */
-export function fieldSizeOf(c: Pick<FieldConfig, 'preset' | 'fieldSize'>): number {
-  const p = fieldPreset(c.preset);
-  if (p) return p.size;
-  return c.fieldSize > 0 ? c.fieldSize : 144;
-}
-
-/** Tiles per side: the preset's, else the configured count. */
-function tilesOf(c: Pick<FieldConfig, 'preset' | 'tiles'>): number {
-  const p = fieldPreset(c.preset);
-  return Math.max(1, Math.round(p ? p.tiles : c.tiles));
-}
-
-/**
- * Field defaults.  The preset, frame, and robot size are left out on purpose: a field follows the app defaults
- * (Settings > Project > Field and robot) and the robot code until the user overrides them in its own settings.
- */
-export const FIELD_DEFAULTS: FieldConfig = {
-  poseTopics: null,
-  pathTopics: null,
-  overlayTopics: null,
-  compareTopic: 'Field/Vision',
-  rotation: 0,
-  mirror: false,
-  fieldSize: 144,
-  tiles: 6,
-  trailSeconds: 10,
-  trailBySpeed: true,
-  showStartGhost: true,
-  showLabels: true,
-  smooth: true,
-  markers: [],
-  reference: null,
-  routeTopics: null,
-  showRoute: true,
-  showLegend: true,
-  routeLabels: true,
-  poseSource: 'auto',
-  tagsTopic: '',
-};
-
-/** A field config with the app defaults filled in (the robot size stays an override; see robotSizeOf). */
-export interface ResolvedFieldConfig extends FieldConfig {
-  frame: FrameSetting;
-  preset: string;
-  /** The app default robot size, when set in Settings. */
-  appRobot?: { w: number; l: number };
-}
-
-export function resolveFieldConfig(raw: Partial<FieldConfig>, app: FieldAppDefaults): ResolvedFieldConfig {
-  const c = { ...FIELD_DEFAULTS, ...raw };
-  return {
-    ...c,
-    frame: c.frame ?? app.frame ?? 'auto',
-    preset: c.preset ?? app.preset ?? DEFAULT_FIELD_PRESET,
-    appRobot: app.robotW && app.robotL ? { w: app.robotW, l: app.robotL } : undefined,
-  };
-}
-
-/** The frame a topic's numbers are in: its meta.frame, else the widget's Frame setting ('auto' = Pedro). */
-export function topicFrameOf(topic: TopicInfo | undefined, setting: FrameSetting): Frame {
-  return asFieldFrame(topic?.meta?.frame) ?? (setting === 'auto' ? 'pedro' : setting);
-}
-
-/** The frame of the readouts (hover, measure, robot text): the setting, or with 'auto' the main pose topic's frame. */
-export function displayFrameOf(setting: FrameSetting, mainTopic: TopicInfo | undefined): Frame {
-  return setting === 'auto' ? topicFrameOf(mainTopic, 'auto') : setting;
-}
-
-export type RobotSizeSource = 'widget' | 'robot' | 'route' | 'app' | 'default';
-
-/**
- * The robot footprint to draw: the widget's own size when set, else the size the robot code publishes (the main pose
- * topic's meta, then the first route plan with a robot), else the app default, else 18 x 18 in (the FTC maximum).
- */
-export function robotSizeOf(
-  c: Pick<ResolvedFieldConfig, 'robotW' | 'robotL' | 'appRobot'>,
-  st: { topics: Record<string, TopicInfo>; values: Record<string, unknown> },
-  poseTopics: readonly string[],
-  routeTopics: readonly string[],
-): { w: number; l: number; source: RobotSizeSource } {
-  if (c.robotW && c.robotL && c.robotW > 0 && c.robotL > 0) return { w: c.robotW, l: c.robotL, source: 'widget' };
-  for (const name of poseTopics) {
-    const r = robotSizeFromMeta(st.topics[name]?.meta);
-    if (r) return { ...r, source: 'robot' };
-  }
-  for (const name of routeTopics) {
-    const r = parseRoutePlan(st.values[name])?.robot;
-    if (r) return { ...r, source: 'route' };
-  }
-  if (c.appRobot) return { ...c.appRobot, source: 'app' };
-  return { w: DEFAULT_ROBOT_SIZE_IN, l: DEFAULT_ROBOT_SIZE_IN, source: 'default' };
-}
-
-const fmtIn = (n: number) => String(Math.round(n * 100) / 100);
-
-/** "17.62 × 17.8 in from the robot code" and the like, for settings hints. */
-export function robotSizeText(r: { w: number; l: number; source: RobotSizeSource }): string {
-  const size = `${fmtIn(r.w)} × ${fmtIn(r.l)} in`;
-  switch (r.source) {
-    case 'widget':
-      return `${size}, set here`;
-    case 'robot':
-      return `${size}, from the robot code`;
-    case 'route':
-      return `${size}, from the robot code's route`;
-    case 'app':
-      return `${size}, the app default`;
-    default:
-      return `${size}, the FTC maximum (the robot code does not publish its size)`;
-  }
-}
+// The config and its defaults (fieldConfig.ts) and the settings form (FieldSettings.tsx) live beside this file; the
+// Autos page and the widget registry import them from here.
+export {
+  displayFrameOf, FIELD_DEFAULTS, fieldSizeOf, resolveFieldConfig, robotSizeOf, robotSizeText, topicFrameOf,
+  type FieldConfig, type FieldMarker, type FrameSetting, type ResolvedFieldConfig, type RobotSizeSource,
+} from './fieldConfig';
+export { FieldSettings } from './FieldSettings';
 
 /** How to publish a pose, for the empty state and the screen reader readout. */
 export const POSE_HINT =
@@ -209,8 +57,6 @@ const SMALL_FIELD = 220;
 const LABEL_FIELD = 260;
 /** Field side (px) from which the pose source line is also in the info box. */
 const INFO_POSE_FIELD = 300;
-/** Band (px) outside the field for the tile letters and numbers, when the canvas has room for it (makeView). */
-const TILE_BAND = 20;
 /** Space (px) between the field (with its tools) and the state line and readout under it (.sp-field gap). */
 const FOOT_GAP = 6;
 type Corner = 'br' | 'bl' | 'tr' | 'tl';
@@ -250,94 +96,16 @@ interface Shown {
   h: number;
 }
 
-function shortName(name: string) {
+/** A pose topic's label: its last part, or the last two for a ".../Robot" topic ("Vision/Robot"). */
+function poseLabel(name: string) {
   const parts = name.split('/');
   return parts.length > 1 && parts[parts.length - 1].toLowerCase() === 'robot' ? parts.slice(-2).join('/') : parts[parts.length - 1];
-}
-
-interface ToolSpec {
-  key: string;
-  icon: IconName;
-  label: string;
-  title: string;
-  ariaLabel?: string;
-  pressed?: boolean;
-  /** A toggle shown with a check mark in the "More tools" menu (pressed = checked). */
-  checkable?: boolean;
-  disabled?: boolean;
-  onClick(): void;
 }
 
 /** One parsed field overlay per topic, re-parsed only when the topic's JSON text changes. */
 interface OverlayCacheEntry {
   src: unknown;
   ov?: FieldOverlay;
-}
-
-const CHIP = 30; // tool chip height (and the width of an icon-only chip), px
-const CHIP_GAP = 6;
-const TOOLS_GAP = 8; // between the tools and the field
-
-function chipWidth(label: string): number {
-  return 46 + Math.ceil(label.length * 6.9);
-}
-
-/**
- * Where the tool chips go so the square field stays as large as possible: a wrapping bar on top or a rail at the
- * left, with labels when that costs little field (under a tenth), icons only (the label stays as the tooltip and the
- * accessible name) when the card is small.
- */
-function planTools(w: number, h: number, labels: string[]): { side: boolean; iconOnly: boolean; rows: number; field: number } {
-  const n = labels.length;
-  const measure = (side: boolean, iconOnly: boolean) => {
-    const widths = labels.map((l) => (iconOnly ? CHIP : chipWidth(l)));
-    if (side) {
-      const rows = Math.max(1, Math.min(n, Math.floor((h + CHIP_GAP) / (CHIP + CHIP_GAP))));
-      const cols = Math.ceil(n / rows);
-      let rail = 0;
-      for (let c = 0; c < cols; c++) rail += Math.max(...widths.slice(c * rows, (c + 1) * rows)) + (c ? CHIP_GAP : 0);
-      return { side, iconOnly, rows, field: Math.min(w - rail - TOOLS_GAP, h) };
-    }
-    let rows = 1;
-    let x = 0;
-    for (const cw of widths) {
-      if (x > 0 && x + CHIP_GAP + cw > w) {
-        rows++;
-        x = cw;
-      } else x += (x > 0 ? CHIP_GAP : 0) + cw;
-    }
-    return { side, iconOnly, rows, field: Math.min(w, h - rows * CHIP - (rows - 1) * CHIP_GAP - TOOLS_GAP) };
-  };
-  const better = (a: ReturnType<typeof measure>, b: ReturnType<typeof measure>) => (b.field > a.field ? b : a);
-  const labeled = better(measure(false, false), measure(true, false));
-  const icons = better(measure(false, true), measure(true, true));
-  return labeled.field >= Math.max(labeled.field, icons.field) * 0.9 ? labeled : icons;
-}
-
-/** Tools that move into the "More tools" menu first when the card is small (they are also in the widget settings). */
-const VIEW_TOOLS = new Set(['rotate', 'mirror']);
-
-/**
- * Which tools stay as chips and which go into the "More tools" menu, so the field keeps at least about 70 % of the
- * short side of the card: all chips when they fit, then the view tools (rotate, mirror) move into the menu, then
- * everything but Measure (and the active tool, so it can be seen and stopped).
- */
-function splitTools(w: number, h: number, tools: ToolSpec[], more: ToolSpec) {
-  const short = Math.max(0, Math.min(w, h));
-  const attempt = (direct: ToolSpec[], overflow: ToolSpec[]) => {
-    const shown = overflow.length ? [...direct, more] : direct;
-    return { direct: shown, overflow, plan: planTools(w, h, shown.map((t) => t.label)) };
-  };
-  const all = attempt(tools, []);
-  if (all.plan.field >= short * 0.8) return all;
-  const lessView = attempt(
-    tools.filter((t) => !VIEW_TOOLS.has(t.key)),
-    tools.filter((t) => VIEW_TOOLS.has(t.key)),
-  );
-  if (lessView.overflow.length && lessView.plan.field >= short * 0.7) return lessView;
-  const keep = (t: ToolSpec) => t.key === 'measure' || (!!t.pressed && !t.checkable);
-  const minimal = attempt(tools.filter(keep), tools.filter((t) => !keep(t)));
-  return [all, lessView, minimal].reduce((a, b) => (b.plan.field > a.plan.field ? b : a));
 }
 
 /** A measured size in screen px, as CSS px (same object while the zoom is 1, so effects keyed on it stay quiet). */
@@ -447,7 +215,7 @@ export function FieldView({
     const { poseTopics: poses, pathTopics: paths, overlayTopics: overlays, routeTopics: routes, allRouteTopics } = listsRef.current;
     const S = fieldSizeOf(c);
     // The tile letters and numbers get a band outside the field when the canvas has room (makeView decides).
-    const v = makeView(w, h, S, c.rotation, c.mirror, 10, TILE_BAND);
+    const v = makeView(w, h, S, c.rotation, c.mirror, 10, FIELD_TILE_BAND);
     viewRef.current = v;
     const st = useRobot.getState();
     const P = palette();
@@ -729,7 +497,7 @@ export function FieldView({
       }
       shown.current.set(name, sh);
       if (i !== 0) {
-        drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, w: rs.w, l: rs.l, label: c.showLabels ? shortName(name) : undefined, placer, labelPrio: 90 });
+        drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, w: rs.w, l: rs.l, label: c.showLabels ? poseLabel(name) : undefined, placer, labelPrio: 90 });
         return;
       }
       mainShown = sh;
@@ -811,7 +579,7 @@ export function FieldView({
         l: rs.l,
         dash: src === 'odometry' ? [6, 4] : undefined,
         fillAlpha: src === 'odometry' ? 0.12 : undefined,
-        label: c.showLabels ? shortName(name) + (small ? '' : suffix) : undefined,
+        label: c.showLabels ? poseLabel(name) + (small ? '' : suffix) : undefined,
         placer,
         labelPrio: 100,
       });
@@ -838,7 +606,7 @@ export function FieldView({
           w: rs.w,
           l: rs.l,
           ghost: true,
-          label: c.showLabels ? shortName(c.compareTopic) : undefined,
+          label: c.showLabels ? poseLabel(c.compareTopic) : undefined,
           labelBelow: true,
           placer,
           labelPrio: 80,
@@ -862,7 +630,7 @@ export function FieldView({
           placer.line(a0, a1, b0, b1, 0.8);
           const d = Math.hypot(cx - mx, cy - my);
           const dh = wrapDeg(deg(ch - frameHeadingToPedro(mainFrame, main[2] ?? 0)));
-          info.push({ text: `${shortName(c.compareTopic)} vs ${shortName(mainName)}: ${d.toFixed(1)} in, ${dh.toFixed(1)}°`, color: col });
+          info.push({ text: `${poseLabel(c.compareTopic)} vs ${poseLabel(mainName)}: ${d.toFixed(1)} in, ${dh.toFixed(1)}°`, color: col });
         }
       }
     }
@@ -1077,7 +845,7 @@ export function FieldView({
       const tf = frameOf(st.topics[name]);
       const [x, y] = toFrame(disp, S, ...fromFrame(tf, S, p[0], p[1]));
       const hd = pedroHeadingToFrame(disp, frameHeadingToPedro(tf, p[2] ?? 0));
-      rows.push(`${shortName(name)}: x ${fx(x)}, y ${fx(y)}, heading ${fx(wrapDeg(deg(hd)))}°`);
+      rows.push(`${poseLabel(name)}: x ${fx(x)}, y ${fx(y)}, heading ${fx(wrapDeg(deg(hd)))}°`);
     }
     // No pose: the state line under the field says so (and why); the accessible name gets the same words.
     if (!rows.length) full.push(st.status === 'connected' || st.source === 'replay' ? 'No robot pose yet' : 'Waiting for the robot');
@@ -1095,7 +863,7 @@ export function FieldView({
       // the amber "!" on the canvas, in words
       const flagged = plan.steps.filter((x) => x.error).map((x) => x.number);
       if (flagged.length) {
-        const list = flagged.length < 3 ? flagged.join(' and ') : `${flagged.slice(0, -1).join(', ')}, and ${flagged[flagged.length - 1]}`;
+        const list = listText(flagged.map(String));
         tail += ` Flagged by the checker: step${flagged.length === 1 ? '' : 's'} ${list}.`;
       }
       rows.push(planSummary(plan, { end: false }) + tail);
@@ -1176,7 +944,7 @@ export function FieldView({
 
   // Empty state: the field keeps drawing; a state line under it (never over it) says why there is no robot and how to
   // get one.
-  const live = useRobot((s) => s.status === 'connected' || s.source === 'replay');
+  const live = useRobotLive();
   const hasPose = useRobot((s) =>
     poseTopics.some((n) => {
       const v = s.values[n];
@@ -1413,220 +1181,6 @@ export function FieldView({
 
 function FieldWidget({ config, setConfig }: WidgetProps<FieldConfig>) {
   return <FieldView config={config} setConfig={setConfig} compact={false} flush />;
-}
-
-const FRAME_OPTIONS: { value: FrameSetting; label: string }[] = [
-  { value: 'auto', label: 'Automatic: the frame the robot code names, else Pedro' },
-  { value: 'pedro', label: 'Pedro: origin in the red audience corner, 0 to 144 in' },
-  { value: 'ftc', label: 'FTC field frame: origin at the center, -72 to 72 in' },
-];
-
-/** The robot size the field would use without its own override (for the settings hint). */
-function useAutoRobotSize(app: FieldAppDefaults, poseSetting: string[] | null, routeSetting: string[] | null): { w: number; l: number; source: RobotSizeSource } {
-  const autoPoses = useTopicNamesOfKind('pose');
-  const autoRoutes = useTopicNamesOfKind('route');
-  const poses = pick(poseSetting, autoPoses);
-  const routes = pick(routeSetting, autoRoutes);
-  // a string, so the selector result compares by value
-  const key = useRobot((s) => {
-    const r = robotSizeOf({ appRobot: app.robotW && app.robotL ? { w: app.robotW, l: app.robotL } : undefined }, s, poses, routes);
-    return `${r.w}|${r.l}|${r.source}`;
-  });
-  const [w, l, source] = key.split('|');
-  return { w: Number(w), l: Number(l), source: source as RobotSizeSource };
-}
-
-export function FieldSettings({ config: raw, setConfig }: WidgetSettingsProps<FieldConfig>) {
-  const [app] = useFieldAppDefaults();
-  const config = { ...FIELD_DEFAULTS, ...raw };
-  const resolved = resolveFieldConfig(raw, app);
-  const autoSize = useAutoRobotSize(app, config.poseTopics, config.routeTopics);
-  const customSize = !!(config.robotW && config.robotL);
-  const appPresetName = FIELD_PRESETS.find((p) => p.id === (app.preset ?? DEFAULT_FIELD_PRESET))?.name ?? 'Plain tiles';
-  const appFrameName = { auto: 'Automatic', pedro: 'Pedro', ftc: 'FTC field frame' }[app.frame ?? 'auto'];
-  const overridden = config.frame !== undefined || config.preset !== undefined || customSize;
-  return (
-    <div className="form-grid">
-      <Row label="Robots (pose topics)">
-        <TopicListInput value={config.poseTopics} onChange={(v) => setConfig({ poseTopics: v })} autoText="Automatic: every pose topic" filter={(t) => t.kind === 'pose' || t.type === 'double[]'} />
-      </Row>
-      <Row label="Paths">
-        <TopicListInput value={config.pathTopics} onChange={(v) => setConfig({ pathTopics: v })} autoText="Automatic: every path topic" filter={(t) => t.kind === 'path' || t.type === 'double[]'} />
-      </Row>
-      <Row label="Overlays">
-        <TopicListInput value={config.overlayTopics} onChange={(v) => setConfig({ overlayTopics: v })} autoText="Automatic: every field overlay topic" filter={(t) => t.kind === 'field' || t.type === 'json'} />
-      </Row>
-      <Row
-        label="Routes"
-        hint="Planned autonomous routes (topic kind route): drive lines, intake and score spots, waits, park, and the end pose. The robot's progress topic (the route name plus Step) dims finished steps and highlights the current one."
-      >
-        <TopicListInput value={config.routeTopics} onChange={(v) => setConfig({ routeTopics: v })} autoText="Automatic: every route topic" filter={(t) => t.kind === 'route' || t.type === 'json'} />
-      </Row>
-      <Row label="Route display" hint="Labels and the legend are left out when the field is too small to read them; the shapes stay.">
-        <div className="row" style={{ gap: 14, flexWrap: 'wrap' }}>
-          <label className="checkbox">
-            <input type="checkbox" checked={config.showRoute} onChange={(e) => setConfig({ showRoute: e.target.checked })} /> Show routes
-          </label>
-          <label className="checkbox">
-            <input type="checkbox" checked={config.routeLabels} onChange={(e) => setConfig({ routeLabels: e.target.checked })} /> Step labels
-          </label>
-          <label className="checkbox">
-            <input type="checkbox" checked={config.showLegend} onChange={(e) => setConfig({ showLegend: e.target.checked })} /> Legend
-          </label>
-        </div>
-      </Row>
-      <Row
-        label="Pose source"
-        hint="Tag fix: the first robot is drawn green and solid with a tag glyph while AprilTags confirm its pose. Odometry only: amber and dashed, with a ring that grows with the distance and time since the last fix. The tag count comes from the pose's 4th value, else the tags topic (automatic: Limelight/tagCount, else Limelight/valid)."
-      >
-        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
-          <Seg
-            ariaLabel="Pose source"
-            value={config.poseSource}
-            onChange={(v) => setConfig({ poseSource: v })}
-            options={[
-              { value: 'auto', label: 'Show' },
-              { value: 'off', label: 'Off' },
-            ]}
-          />
-          <TopicInput value={config.tagsTopic} onChange={(v) => setConfig({ tagsTopic: v })} placeholder="Tags topic: automatic" />
-        </div>
-      </Row>
-      <Row label="Compare with" hint="A second pose, e.g. the vision estimate, drawn dashed with its distance to the first robot. Empty = off.">
-        <TopicInput value={config.compareTopic} onChange={(v) => setConfig({ compareTopic: v })} placeholder="Field/Vision" />
-      </Row>
-      <Row
-        label="Frame"
-        hint="Topics whose robot code names a frame (Kinetic.setFieldFrame) always use it; this frame is for the others and for the readouts. The FTC field frame is the official one (Road Runner, SparkFun OTOS, and SDK AprilTag poses): +y from the red wall toward blue, turned 90° from Pedro."
-      >
-        <select
-          className="select"
-          value={config.frame ?? ''}
-          onChange={(e) => setConfig({ frame: (e.target.value || undefined) as FrameSetting | undefined })}
-          aria-label="Frame"
-          style={{ maxWidth: '100%' }}
-        >
-          <option value="">App default ({appFrameName})</option>
-          {FRAME_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-      </Row>
-      <Row label="View" hint="Rotate and mirror to look at the field from the red or blue driver side.">
-        <div className="row" style={{ gap: 14 }}>
-          <Seg
-            ariaLabel="View rotation"
-            value={config.rotation}
-            onChange={(v) => setConfig({ rotation: v })}
-            options={[0, 90, 180, 270].map((r) => ({ value: r as Rotation, label: `${r}°` }))}
-          />
-          <label className="checkbox">
-            <input type="checkbox" checked={config.mirror} onChange={(e) => setConfig({ mirror: e.target.checked })} /> Mirror
-          </label>
-        </div>
-      </Row>
-      <Row
-        label="Robot size (in)"
-        hint={
-          customSize
-            ? 'Width (side to side) and length (front to back), for this field only.'
-            : `Automatic: ${robotSizeText(autoSize)}. The robot code can publish its size with Kinetic.setRobotSize(width, length).`
-        }
-      >
-        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
-          <Seg
-            ariaLabel="Robot size"
-            value={customSize ? 'custom' : 'auto'}
-            onChange={(v) => {
-              if (v === 'auto') setConfig({ robotW: undefined, robotL: undefined });
-              else setConfig({ robotW: autoSize.w, robotL: autoSize.l });
-            }}
-            options={[
-              { value: 'auto', label: 'Automatic' },
-              { value: 'custom', label: 'Custom' },
-            ]}
-          />
-          {customSize && (
-            <span className="row" style={{ gap: 6 }}>
-              <NumberInput value={config.robotW!} onChange={(v) => setConfig({ robotW: v })} min={1} max={40} step={0.1} width={80} ariaLabel="Robot width (in)" /> ×
-              <NumberInput value={config.robotL!} onChange={(v) => setConfig({ robotL: v })} min={1} max={40} step={0.1} width={80} ariaLabel="Robot length (in)" />
-            </span>
-          )}
-        </div>
-      </Row>
-      <Row
-        label="Field drawing"
-        hint="BIOBUZZ 2026-27 is a built-in drawing measured from the official field CAD (dimensions only; the CAD is not distributed), in the Pedro frame. Your code's coordinates place the robot, so check a known start pose against it. Choose Plain tiles for another season or a practice field."
-      >
-        <select
-          className="select"
-          value={config.preset ?? ''}
-          onChange={(e) => setConfig({ preset: e.target.value || undefined })}
-          aria-label="Field drawing"
-          style={{ maxWidth: '100%' }}
-        >
-          <option value="">App default ({appPresetName})</option>
-          {FIELD_PRESETS.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </Row>
-      {!fieldPreset(resolved.preset) && (
-        <Row label="Plain field size">
-          <div className="row" style={{ flexWrap: 'wrap' }}>
-            <NumberInput value={config.fieldSize} onChange={(v) => setConfig({ fieldSize: v })} min={24} max={400} ariaLabel="Field size (in)" /> in,
-            <NumberInput value={config.tiles} onChange={(v) => setConfig({ tiles: Math.round(v) })} min={1} max={20} width={72} ariaLabel="Tiles per side" /> tiles per side
-          </div>
-        </Row>
-      )}
-      <Row label="Defaults" hint="The app defaults are in Settings > Project > Field and robot.">
-        <div className="row">
-          <button
-            className="btn small"
-            disabled={!overridden}
-            onClick={() => setConfig({ frame: undefined, preset: undefined, robotW: undefined, robotL: undefined })}
-          >
-            Use the app defaults
-          </button>
-        </div>
-      </Row>
-      <Row label="Trail">
-        <div className="row" style={{ gap: 10 }}>
-          <NumberInput value={config.trailSeconds} onChange={(v) => setConfig({ trailSeconds: v })} min={0} max={120} width={76} ariaLabel="Trail length (s)" /> s
-          <label className="checkbox">
-            <input type="checkbox" checked={config.trailBySpeed} onChange={(e) => setConfig({ trailBySpeed: e.target.checked })} /> Color by speed
-          </label>
-        </div>
-      </Row>
-      <Row label="Show">
-        <div className="row" style={{ gap: 14 }}>
-          <label className="checkbox">
-            <input type="checkbox" checked={config.showStartGhost} onChange={(e) => setConfig({ showStartGhost: e.target.checked })} /> Start-pose ghost
-          </label>
-          <label className="checkbox">
-            <input type="checkbox" checked={config.showLabels} onChange={(e) => setConfig({ showLabels: e.target.checked })} /> Labels
-          </label>
-          <label className="checkbox">
-            <input type="checkbox" checked={config.smooth} onChange={(e) => setConfig({ smooth: e.target.checked })} /> Smooth motion
-          </label>
-        </div>
-      </Row>
-      <Row label="Markers">
-        <div className="row">
-          <span className="muted">
-            {config.markers.length} marker{config.markers.length === 1 ? '' : 's'}
-          </span>
-          <button className="btn small" disabled={!config.markers.length} onClick={() => setConfig({ markers: [] })}>
-            Remove all
-          </button>
-        </div>
-      </Row>
-    </div>
-  );
 }
 
 export const fieldWidget: WidgetDefinition<FieldConfig> = {

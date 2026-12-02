@@ -5,6 +5,7 @@
 import { useMemo, type ReactNode } from 'react';
 import type { KAuto, KPath } from '@shared/protocol';
 import { useAutoTimeline } from '../derived';
+import { LIST_KEY } from '../pathEdit';
 import { fileKey, parseFileKey, useAutoBuilder, type FileKey, type Selection } from '../store';
 import { CommandTree } from './CommandTree';
 import { Msg, NumberField, Section, SwitchRow, TextField, newGesture } from './controls';
@@ -101,7 +102,7 @@ function PathInspector({ name }: { name: string }) {
         <PathPanel pathName={name} />
       </Section>
       {LIST_KINDS.map((k) => {
-        const n = path[`${k}s` as 'rotationTargets'].length;
+        const n = path[LIST_KEY[k]].length;
         return (
           <Section key={k} id={`list-${k}`} title={LIST_TITLE[k]} defaultOpen={n > 0} badge={<span className="ab-sec-count mono">{n}</span>}>
             <ItemList pathName={name} kind={k} />
@@ -128,7 +129,7 @@ function pathSelection(path: KPath, s: Selection): JSX.Element | null {
     case 'eventMarker':
     case 'constraintZone':
     case 'pointTowardsZone': {
-      const list = path[`${s.kind}s` as 'rotationTargets'] as unknown[];
+      const list = path[LIST_KEY[s.kind]] as unknown[];
       if (!list[s.index]) return null;
       const named = (list[s.index] as { name?: string }).name;
       return (

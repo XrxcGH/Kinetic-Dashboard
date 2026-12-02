@@ -1,5 +1,4 @@
 // robot.* : HTTP downloads from the robot library's server (port 5810 by default).
-import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { HTTP_ENDPOINTS, type BuildInfo } from '../../shared/protocol';
@@ -122,6 +121,6 @@ export async function downloadRobotLog(hostArg: unknown, portArg: unknown, fileA
   const r = await get(b + HTTP_ENDPOINTS.robotLog, 30_000);
   if (!r.ok) throw new Error(`${b}${HTTP_ENDPOINTS.robotLog}: HTTP ${r.status}`);
   await fsp.mkdir(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()));
+  await fsp.writeFile(file, Buffer.from(await r.arrayBuffer()));
   return file;
 }

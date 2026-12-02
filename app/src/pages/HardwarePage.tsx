@@ -14,9 +14,11 @@ import { usePersistentState } from '../lib/storage';
 import { closestName, errorText } from '../lib/text';
 import { useProjectDir } from '../lib/appSettings';
 import { isElectron, native } from '../lib/ipc';
+import { joinPath } from '../lib/paths';
 import { StateIcon } from '../widgets/basic/common';
 import { NotConnected } from '../components/notConnected';
 import '../components/panelKit.css';
+import './hardware/hardware.css';
 
 const TYPE_ORDER: DeviceType[] = [
   'DcMotor', 'Servo', 'CRServo', 'IMU', 'Pinpoint', 'Limelight', 'Webcam', 'DistanceSensor', 'ColorSensor', 'TouchSensor',
@@ -41,8 +43,7 @@ const SKIP_SOURCE = /[\\/](build|\.gradle|\.git|generated)[\\/]|[\\/]com[\\/]kin
 
 /** Scans TeamCode (or the whole project) for the device names its code passes to hardwareMap. */
 async function scanCodeDeviceNames(projectDir: string): Promise<{ names: string[]; files: number }> {
-  const sep = projectDir.includes('\\') ? '\\' : '/';
-  const teamCode = `${projectDir}${sep}TeamCode`;
+  const teamCode = joinPath(projectDir, 'TeamCode');
   const root = (await native.fs.exists(teamCode).catch(() => false)) ? teamCode : projectDir;
   const found = [...(await native.fs.findFiles(root, '*.java').catch(() => [])), ...(await native.fs.findFiles(root, '*.kt').catch(() => []))];
   const files = found.filter((f) => !SKIP_SOURCE.test(f)).slice(0, 800);
@@ -378,7 +379,6 @@ function HoldButton({ name, power, onHeld }: { name: string; power: number; onHe
         sendSet(name, 'power', 0);
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
     <button

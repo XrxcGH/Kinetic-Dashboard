@@ -4,7 +4,7 @@ import { app, BrowserWindow } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { registerIpc } from '../../electron/ipc';
-import { setSettings } from '../../electron/ipc/appHandlers';
+import { setSettings } from '../../electron/ipc/settings';
 
 const out = process.env.CAPTURE_OUT || '.';
 const projectDir = process.env.CAPTURE_PROJECT || '';
@@ -30,7 +30,7 @@ app.whenReady().then(async () => {
   for (const theme of themes) {
     for (const page of pages) {
       await win.webContents.executeJavaScript(
-        `localStorage.setItem('kinetic.page', ${JSON.stringify(page)}); localStorage.setItem('kinetic.theme', ${JSON.stringify(theme)}); localStorage.setItem('kinetic.theme', ${JSON.stringify(theme)}); true`,
+        `localStorage.setItem('kinetic.page', ${JSON.stringify(page)}); localStorage.setItem('kinetic.theme', ${JSON.stringify(theme)}); true`,
       );
       await win.webContents.reload();
       await new Promise((r) => win.webContents.once('did-finish-load', r));

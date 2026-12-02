@@ -1,0 +1,34 @@
+/* Autos & Field page (pages/AutosPage.tsx): the telemetry lines.  sp-tele prefix.
+   Colors come from the theme variables only, each with a fallback; shape and motion use the shared tokens.  It loads
+   after components/panelKit.css (the shared sp- kit). */
+
+/* ------------------------------------------------------------------------------------------------ telemetry lines */
+.sp-tele {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sp-tele > div {
+  padding: 3px 8px;
+  border-radius: var(--radius-xs, 6px);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.sp-tele .ok {
+  background: var(--go-soft, rgba(124, 198, 154, 0.14));
+  color: var(--go, #7cc69a);
+  font-weight: 600;
+}
+.sp-tele .err {
+  background: var(--stop-soft, rgba(240, 142, 119, 0.14));
+  color: var(--stop, #f08e77);
+  font-weight: 600;
+}
+.sp-tele .warn {
+  background: var(--warn-soft, rgba(255, 184, 28, 0.13));
+  color: var(--warn, #ffb81c);
+  font-weight: 600;
+}

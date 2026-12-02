@@ -1,0 +1,206 @@
+// One checklist step of Test Day: its result buttons, notes, fill-in blanks, OpMode buttons, live values, and captures.
+import { Fragment, memo, useMemo, useState } from 'react';
+import { quotedPhrases, type ChecklistItem } from './parse';
+import type { ItemResult, ItemStatus } from './session';
+import { useRobot } from '../../robot/store';
+import { Icon, type IconName } from '../../components/icons';
+import { handleLink, inlineHtml } from './markdown';
+import { LiveValues, OpModeButtons } from './LivePanel';
+
+const STATUS_LABEL: Record<ItemStatus, string> = { todo: 'Not done', pass: 'Passed', fail: 'Failed', skip: 'Skipped' };
+type DoneStatus = Exclude<ItemStatus, 'todo'>;
+const STATUS_ICON: Record<DoneStatus, IconName> = { pass: 'check', fail: 'x', skip: 'skip' };
+const RESULT_BUTTONS: { status: DoneStatus; label: string; key: string }[] = [
+  { status: 'pass', label: 'Pass', key: 'P' },
+  { status: 'fail', label: 'Fail', key: 'F' },
+  { status: 'skip', label: 'Skip', key: 'S' },
+];
+
+interface ItemCardProps {
+  item: ChecklistItem;
+  result: ItemResult;
+  selected: boolean;
+  isNext: boolean;
+  baseDir: string;
+  /** Text of the section heading: OpModes named there apply to every step of the section. */
+  context: string;
+  onSelect(id: string): void;
+  onStatus(id: string, s: ItemStatus): void;
+  onUpdate(id: string, patch: Partial<ItemResult>): void;
+  onCapture(id: string, phrases: string[]): void;
+}
+
+export const ItemCard = memo(function ItemCard({ item, result, selected, isNext, baseDir, context, onSelect, onStatus, onUpdate, onCapture }: ItemCardProps) {
+  const phrases = useMemo(() => quotedPhrases([item.text, ...item.body, ...item.callouts].join(' ')), [item]);
+  const opModes = useRobot((s) => s.opModes);
+  const linkedOpModes = useMemo(() => {
+    const own = phrases.map((p) => p.toLowerCase());
+    const ownMatch = opModes.filter((o) => o.name.length >= 3 && own.includes(o.name.toLowerCase()));
+    if (ownMatch.length) return ownMatch;
+    // The section heading names the OpMode for all its steps, quoted or not (e.g. "2.2 Manual TeleOp: drive ...").
+    const lower = quotedPhrases(context).map((p) => p.toLowerCase());
+    const heading = context.toLowerCase();
+    return opModes.filter(
+      (o) => o.name.length >= 3 && (lower.includes(o.name.toLowerCase()) || (o.name.length >= 6 && heading.includes(o.name.toLowerCase()))),
+    );
+  }, [opModes, phrases, context]);
+  const [showNotes, setShowNotes] = useState(!!result.notes);
+  const status = result.status;
+  let blankIndex = 0;
+
+  const renderWithBlanks = (md: string) => {
+    const parts = md.split(/_{3,}/);
+    return parts.map((part, i) => {
+      const node = <span key={`p${i}`} dangerouslySetInnerHTML={{ __html: inlineHtml(part) }} />;
+      if (i === parts.length - 1) return node;
+      const bi = blankIndex++;
+      return (
+        <Fragment key={`f${i}`}>
+          {node}
+          <input
+            className="input testday-blank mono"
+            value={result.blanks[bi] ?? ''}
+            placeholder="____"
+            aria-label={`Fill-in value ${bi + 1} for step ${item.num ?? ''}`}
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => {
+              const blanks = [...result.blanks];
+              blanks[bi] = e.target.value;
+              onUpdate(item.id, { blanks });
+            }}
+          />
+        </Fragment>
+      );
+    });
+  };
+
+  return (
+    <div
+      id={`td-${item.id}`}
+      className={`testday-item slide-up status-${status} ${selected ? 'selected' : ''} ${isNext ? 'next' : ''}`}
+      onClick={(e) => {
+        onSelect(item.id);
+        handleLink(e, baseDir);
+      }}
+      tabIndex={0}
+      onFocus={() => onSelect(item.id)}
+      aria-label={`Step ${item.num ?? ''}: ${STATUS_LABEL[status]}`}
+    >
+      <div className="testday-item-head">
+        <span className={`td-state ${status === 'todo' ? (isNext ? 'next' : '') : status}`} key={status} aria-hidden>
+          {status === 'todo' ? isNext ? <span className="td-state-dot" /> : null : <Icon name={STATUS_ICON[status]} size={16} />}
+        </span>
+        <div className="testday-item-text">
+          {item.num && <span className="testday-num mono">{item.num}</span>}
+          {renderWithBlanks(item.text)}
+          {isNext && status === 'todo' && <span className="badge info testday-next-badge">Next step</span>}
+          {status !== 'todo' && result.doneAt && (
+            <span className="td-done" title={new Date(result.doneAt).toLocaleString()}>
+              {STATUS_LABEL[status]} at {new Date(result.doneAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+            </span>
+          )}
+        </div>
+        <div className="testday-status" role="group" aria-label="Result">
+          {RESULT_BUTTONS.map((b) => (
+            <button
+              key={b.status}
+              className={`tick ${b.status} ${status === b.status ? 'on' : ''}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onStatus(item.id, status === b.status ? 'todo' : b.status);
+              }}
+              title={status === b.status ? `${STATUS_LABEL[b.status]}. Press again to undo (U)` : `${b.label} (${b.key})`}
+              aria-pressed={status === b.status}
+            >
+              <Icon name={STATUS_ICON[b.status]} size={16} />
+              {b.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {item.body.length > 0 && (
+        <div className="testday-body">
+          {item.body.map((line, i) => {
+            const kind = /^you should see/i.test(line) ? 'see' : /^if not/i.test(line) ? 'ifnot' : '';
+            return (
+              <div key={i} className={`testday-line ${kind}`}>
+                {kind && <Icon name={kind === 'see' ? 'eye' : 'alert'} size={15} />}
+                <span className="td-line-text">{renderWithBlanks(line)}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {item.callouts.length > 0 && (
+        <div className={`testday-callout ${status === 'fail' ? 'active' : ''}`} role={status === 'fail' ? 'alert' : undefined}>
+          <span className="td-callout-icon" aria-hidden>
+            <Icon name="stopSign" size={18} />
+          </span>
+          <div className="td-callout-body">
+            {status === 'fail' && <b>This step failed. Follow this: </b>}
+            {item.callouts.map((c, i) => (
+              <Fragment key={i}>
+                {i > 0 && ' '}
+                <span dangerouslySetInnerHTML={{ __html: inlineHtml(c) }} />
+              </Fragment>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {(linkedOpModes.length > 0 || selected) && (
+        <div className="testday-tools row" onClick={(e) => e.stopPropagation()}>
+          {linkedOpModes.map((o) => (
+            <OpModeButtons key={o.name} op={o} />
+          ))}
+          {selected && <LiveValues phrases={phrases} />}
+          <span className="spacer" />
+          <button className="btn small" onClick={() => onCapture(item.id, phrases)} title="Save the robot's current values in this step">
+            <Icon name="camera" size={14} /> Capture values
+          </button>
+          <button className="btn small ghost" onClick={() => setShowNotes(!showNotes)} aria-expanded={showNotes}>
+            <Icon name="pencil" size={14} /> {showNotes ? 'Hide notes' : result.notes ? 'Notes' : 'Add a note'}
+          </button>
+        </div>
+      )}
+
+      {showNotes && (
+        <textarea
+          className="textarea testday-notes fade-in"
+          placeholder="What you saw, the numbers you measured, what you changed…"
+          value={result.notes}
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => onUpdate(item.id, { notes: e.target.value })}
+          aria-label={`Notes for step ${item.num ?? ''}`}
+        />
+      )}
+
+      {result.captures.length > 0 && (
+        <details className="testday-captures" onClick={(e) => e.stopPropagation()}>
+          <summary>
+            <Icon name="chevron" size={12} />
+            {result.captures.length} capture{result.captures.length === 1 ? '' : 's'}
+          </summary>
+          {result.captures.map((c, i) => (
+            <div key={i} className="testday-capture">
+              <div className="row">
+                <span className="hint">{new Date(c.at).toLocaleTimeString()}</span>
+                <span className="spacer" />
+                <button
+                  className="btn ghost small"
+                  aria-label="Delete this capture"
+                  onClick={() => onUpdate(item.id, { captures: result.captures.filter((_, j) => j !== i) })}
+                >
+                  Delete
+                </button>
+              </div>
+              <pre className="code">{c.text}</pre>
+            </div>
+          ))}
+        </details>
+      )}
+    </div>
+  );
+});

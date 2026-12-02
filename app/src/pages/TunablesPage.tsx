@@ -7,7 +7,7 @@ import type { FieldDoc } from '@shared/ipc';
 import type { TunableField, TunableGroup } from '@shared/protocol';
 import { useRobot } from '../robot/store';
 import { isElectron, native } from '../lib/ipc';
-import { navigate, useNav } from '../lib/nav';
+import { openDoc, SETUP_DOC, useNav } from '../lib/nav';
 import { TunableEditor, formatTunableValue } from '../components/tunables/TunableEditor';
 import { askConfirm } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
@@ -26,59 +26,20 @@ import {
   type TreeNode,
 } from './tunables/tree';
 import { scrollBehavior } from '../lib/a11y';
-import { NotConnected, openDoc, SETUP_DOC } from '../components/notConnected';
+import { NotConnected } from '../components/notConnected';
 import { PRODUCT } from '@shared/names';
+import { plural } from '../lib/text';
+import { restartAnimation } from '../lib/dom';
 import '../components/tunables/tunables.css';
+import { LINE_ICONS, LineIcon, type LineIconProps } from '../components/LineIcon';
 
 /** Heading id of "Recommended: make your constants tunable" in docs/robot-setup.md. */
 const TUNABLES_DOC_HASH = 'recommended-make-your-constants-tunable';
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-function replayClass(el: Element | null, cls: string) {
-  if (!el) return;
-  el.classList.remove(cls);
-  void (el as HTMLElement).offsetWidth;
-  el.classList.add(cls);
-}
-
 // ------------------------------------------------------------------------------------------------ icons
 
-const IC = {
-  pencil: 'M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5zM14.5 6l3.5 3.5',
-  check: 'M5 12.5l4.5 4.5L19 7.5',
-  lock: 'M7.5 11V8a4.5 4.5 0 0 1 9 0v3M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z',
-  revert: 'M4 9h10a5.5 5.5 0 0 1 0 11H8M4 9l4-4M4 9l4 4',
-  upload: 'M12 16V4M7 9l5-5 5 5M5 20h14',
-  code: 'M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5l-3 14',
-  search: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM20.5 20.5L16 16',
-  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
-  plug: 'M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4',
-  sliders: 'M5 4v6M5 14v6M12 4v2M12 10v10M19 4v9M19 17v3M3 12h4M10 8h4M17 15h4',
-  warn: 'M12 4L2.5 20h19zM12 10v4.5M12 17.5h.01',
-  chevron: 'M9 6l6 6-6 6',
-  layers: 'M12 4l9 4.5-9 4.5-9-4.5zM3 13l9 4.5 9-4.5',
-};
-
-function Icon({ d, size = 14 }: { d: string; size?: number }) {
-  return (
-    <svg
-      className="tn-ic"
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d={d} />
-    </svg>
-  );
-}
+const IC = LINE_ICONS;
+const Icon = ({ size = 14, ...p }: LineIconProps) => <LineIcon className="tn-ic" size={size} {...p} />;
 
 /**
  * A Java identifier with line-break chances after "_" and "." and between camelCase words, so a long name
@@ -421,7 +382,7 @@ export default function TunablesPage() {
       const el = listRef.current?.querySelector(`[data-tid="${CSS.escape(focus)}"]`);
       if (el) {
         el.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
-        replayClass(el, 'tn-focus');
+        restartAnimation(el, 'tn-focus');
       }
     }, 80);
   }, [navParams, allFields]);

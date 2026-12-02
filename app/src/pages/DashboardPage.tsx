@@ -6,17 +6,10 @@
 //   side panel Topics and Widgets tabs (hideable, resizable)
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WidgetInstance } from '../dashboard/types';
-import { allWidgets, widgetDef } from '../dashboard/registry';
+import { widgetDef } from '../dashboard/registry';
 import {
-  GRID_SIZES,
-  GRID_SIZE_LABELS,
   LIST_LAYOUT_TYPE,
-  SIDE_PANEL_DEFAULT,
-  SIDE_PANEL_TAB_KEY,
-  SIDE_PANEL_VISIBLE_KEY,
-  SIDE_PANEL_WIDTH_KEY,
   activeTab,
-  addTab,
   addWidgetAuto,
   clearTab,
   copyWidgets,
@@ -24,85 +17,43 @@ import {
   ensureLayoutLoaded,
   ensureUnlocked,
   importTabsJson,
-  minCellsOf,
   moveWidgetsToTab,
   pasteWidgets,
-  redo,
   removeWidgetsAnimated,
   replaceLayout,
   resizeWidget,
-  saveNow,
   selectTab,
   setAutoSwitch,
   setLocked,
   setSelection,
-  sidePanelStartsOpen,
-  undo,
   useGridSizeSetting,
   useLayout,
   useLayoutLocked,
   useShowGrid,
 } from '../dashboard/layoutStore';
 import { Grid } from '../dashboard/Grid';
-import { DASH_GRID_PANEL_ID, TabBar, dashTabId } from '../dashboard/TabBar';
+import { DASH_GRID_PANEL_ID, TabBar, dashTabId, promptNewTab } from '../dashboard/TabBar';
 import { scrollBehavior } from '../lib/a11y';
-import { SidePanel, clampPanelWidth, type SidePanelTab } from '../dashboard/SidePanel';
-import { MenuBar, type MenuDef } from '../dashboard/MenuBar';
+import { SidePanel } from '../dashboard/SidePanel';
+import { MenuBar } from '../dashboard/MenuBar';
 import { DashIcon } from '../dashboard/icons';
 import type { MenuAnchor } from '../dashboard/WidgetFrame';
-import {
-  AboutModal,
-  LoadFromRobotModal,
-  ShortcutsModal,
-  WidgetSettingsModal,
-  exportLayoutFile,
-  openLayoutFile,
-  saveLayoutToRobot,
-} from '../dashboard/dialogs';
-import { fittingWidgets, makeDefaultLayout, makeInstance, makeListLayout, topicInfoFor, widgetTopics } from '../dashboard/widgetFactory';
-import { currentOpModeKey, modeForOpMode } from '../dashboard/robotEvents';
+import { AboutModal, LoadFromRobotModal, ShortcutsModal, WidgetSettingsModal } from '../dashboard/dialogs';
+import { fittingWidgets, makeDefaultLayout, makeInstance, makeListLayout, showAsConfig, topicInfoFor, widgetTopics } from '../dashboard/widgetFactory';
+import { modeForOpMode } from '../dashboard/robotEvents';
+import { buildDashMenus } from '../dashboard/dashMenus';
+import { useDashShortcuts, type DashShortcutActions } from '../dashboard/useDashShortcuts';
+import { useSidePanelState } from '../dashboard/useSidePanelState';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { Switch } from '../components/Switch';
-import { askConfirm, askText } from '../components/Modal';
+import { askConfirm } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
 import { openTextFile } from '../lib/files';
 import { useUiScale } from '../lib/uiScale';
 import { useRobot } from '../robot/store';
-import { isElectron, native } from '../lib/ipc';
 import { navigate } from '../lib/nav';
+import { readLS, writeLS } from '../lib/storage';
 import '../dashboard/dashboard.css';
-
-/** How long the side panel slides out before it is removed (matches .side-panel.closing in dashboard.css). */
-const PANEL_CLOSE_MS = 170;
-/** Search-focus requests for the side panel; a counter that survives leaving and reopening the page. */
-let focusSeq = 0;
-
-function readLS(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-function writeLS(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    /* ignore */
-  }
-}
-
-function isTyping(e: KeyboardEvent) {
-  const t = e.target as HTMLElement | null;
-  if (!t) return false;
-  return t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
-}
-
-/** true when the user has highlighted text (Ctrl+C / Ctrl+A then work on the text, not on the widgets). */
-function hasTextSelection() {
-  const s = window.getSelection?.();
-  return !!s && !s.isCollapsed && s.toString().trim() !== '';
-}
 
 /**
  * Removes widgets (with the fade-out) and keeps the keyboard focus on the grid: when the focus was on a removed card,
@@ -148,21 +99,6 @@ function showGettingStartedTip() {
   );
 }
 
-/** Opens one of the guides shipped with the app on the Help page. */
-async function openGuide(file: string) {
-  if (isElectron) {
-    try {
-      const info = await native.app.info();
-      const sep = info.docsDir.includes('\\') ? '\\' : '/';
-      navigate('docs', { path: `${info.docsDir}${sep}${file}` });
-      return;
-    } catch {
-      /* fall through to the Help page */
-    }
-  }
-  navigate('docs');
-}
-
 export default function DashboardPage() {
   const loaded = useLayout((s) => s.loaded);
   const tabs = useLayout((s) => s.layout.tabs);
@@ -182,17 +118,13 @@ export default function DashboardPage() {
   const cssZoom = useUiScale((s) => s.cssZoom);
   const tab = tabs.find((t) => t.id === activeId) ?? tabs[0];
 
-  const [panelOpen, setPanelOpen] = useState(sidePanelStartsOpen);
-  const [panelClosing, setPanelClosing] = useState(false);
-  const [panelTab, setPanelTabState] = useState<SidePanelTab>(() => (readLS(SIDE_PANEL_TAB_KEY) === 'widgets' ? 'widgets' : 'topics'));
-  const [panelWidth, setPanelWidthState] = useState(() => clampPanelWidth(parseFloat(readLS(SIDE_PANEL_WIDTH_KEY) ?? '') || SIDE_PANEL_DEFAULT));
-  const [focusKey, setFocusKey] = useState(0);
+  const { panelOpen, panelClosing, panelShown, panelTab, panelWidth, focusKey, setPanelTab, setPanelWidth, openPanel, closePanel, togglePanelTab } =
+    useSidePanelState();
   const [settingsFor, setSettingsFor] = useState<{ tabId: string; id: string } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[]; label: string } | null>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [loadRobot, setLoadRobot] = useState(false);
-  const closeTimer = useRef<number | null>(null);
 
   useEffect(() => {
     void ensureLayoutLoaded(makeDefaultLayout);
@@ -203,59 +135,10 @@ export default function DashboardPage() {
     if (loaded && !locked && readLS(DASH_TIP_KEY) !== '1') showGettingStartedTip();
   }, [loaded, locked]);
 
-  useEffect(
-    () => () => {
-      if (closeTimer.current != null) clearTimeout(closeTimer.current);
-    },
-    [],
-  );
-
   // If the stored active tab vanished, show the first one.
   useEffect(() => {
     if (loaded && tabs.length && !tabs.some((t) => t.id === activeId)) selectTab(tabs[0].id, false);
   }, [loaded, tabs, activeId]);
-
-  // ---------------------------------------------------------------------------------------- side panel
-
-  const setPanelTab = (t: SidePanelTab) => {
-    writeLS(SIDE_PANEL_TAB_KEY, t);
-    setPanelTabState(t);
-  };
-  const setPanelWidth = (px: number) => {
-    const w = clampPanelWidth(px);
-    writeLS(SIDE_PANEL_WIDTH_KEY, String(w));
-    setPanelWidthState(w);
-  };
-  const openPanel = (t: SidePanelTab, focusSearch = false) => {
-    if (closeTimer.current != null) clearTimeout(closeTimer.current);
-    closeTimer.current = null;
-    writeLS(SIDE_PANEL_VISIBLE_KEY, '1');
-    setPanelClosing(false);
-    setPanelTab(t);
-    setPanelOpen(true);
-    if (focusSearch) setFocusKey(++focusSeq);
-  };
-  const closePanel = () => {
-    writeLS(SIDE_PANEL_VISIBLE_KEY, '0');
-    if (!panelOpen || panelClosing) return;
-    // Focus inside the panel would be lost with it: hand it to the panel toggle before the slide-out starts.
-    if (document.querySelector('.side-panel')?.contains(document.activeElement)) document.querySelector<HTMLElement>('.dash-panel-toggle')?.focus();
-    setPanelClosing(true);
-    closeTimer.current = window.setTimeout(() => {
-      closeTimer.current = null;
-      setPanelOpen(false);
-      setPanelClosing(false);
-    }, PANEL_CLOSE_MS);
-  };
-  const panelShown = panelOpen && !panelClosing;
-  const togglePanelTab = (t: SidePanelTab, focusSearch = false) => {
-    if (panelShown && panelTab === t && !focusSearch) closePanel();
-    else openPanel(t, focusSearch);
-  };
-
-  // The keyboard handler below is installed once; it reads the latest state through this ref.
-  const live = useRef({ togglePanelTab, panelShown, panelTab });
-  live.current = { togglePanelTab, panelShown, panelTab };
 
   // ---------------------------------------------------------------------------------------- widgets
 
@@ -279,7 +162,7 @@ export default function DashboardPage() {
       revealWidget(inst.id);
       return;
     }
-    const def = widgetDef(type) ?? allWidgets.find((w) => w.type === type);
+    const def = widgetDef(type);
     if (!def) return;
     const inst = addWidgetAuto(t.id, makeInstance(def));
     revealWidget(inst.id);
@@ -318,9 +201,8 @@ export default function DashboardPage() {
                 icon: <span aria-hidden>{c.def.icon ?? ''}</span>,
                 onSelect: () => {
                   // Grows only when the new type needs more room, and only into free cells (one undo step).
-                  const fresh = makeInstance(c.def, topicInfoFor(topics[0]));
-                  const min = minCellsOf(c.def.type);
-                  resizeWidget(t.id, inst.id, Math.max(inst.w, min.w), Math.max(inst.h, min.h), { type: c.def.type, config: fresh.config });
+                  const next = showAsConfig(c.def, topicInfoFor(topics[0]), inst);
+                  resizeWidget(t.id, inst.id, next.w, next.h, { type: c.def.type, config: next.config });
                 },
               })),
             ]
@@ -397,17 +279,6 @@ export default function DashboardPage() {
     if (ok) clearTab(t.id);
   };
 
-  const newTab = async () => {
-    const name = await askText({
-      title: 'New tab',
-      label: 'Tab name',
-      initial: `Tab ${useLayout.getState().layout.tabs.length + 1}`,
-      okLabel: 'Add tab',
-      validate: (v) => (v.trim() ? null : 'Type a name.'),
-    });
-    if (name) addTab(name.trim());
-  };
-
   const paste = () => {
     const t = activeTab();
     if (t && ensureUnlocked('paste widgets')) pasteWidgets(t.id);
@@ -423,169 +294,44 @@ export default function DashboardPage() {
 
   // ---------------------------------------------------------------------------------------- menus
 
-  const menus: MenuDef[] = [
-    {
-      id: 'layout',
-      label: 'Layout',
-      items: () => [
-        { kind: 'title', label: `Layout "${layoutName}"` },
-        { label: 'Open from a file…', icon: <DashIcon name="folder" />, shortcut: 'Ctrl+O', desc: 'A layout JSON file on this laptop', onSelect: () => void openLayoutFile() },
-        { label: 'Save now', icon: <DashIcon name="save" />, shortcut: 'Ctrl+S', desc: 'Layouts also save by themselves', onSelect: () => void saveNow(false) },
-        { label: 'Save a copy as a file…', icon: <DashIcon name="export" />, shortcut: 'Ctrl+Shift+S', onSelect: () => void exportLayoutFile() },
-        { kind: 'sep' },
-        {
-          label: 'Download from robot…',
-          icon: <DashIcon name="fromRobot" />,
-          shortcut: 'Ctrl+D',
-          desc: 'Overwrite matching tabs, merge, or full reload',
-          onSelect: () => setLoadRobot(true),
-        },
-        { label: 'Upload to robot', icon: <DashIcon name="toRobot" />, desc: 'Other laptops can then download it', onSelect: () => void saveLayoutToRobot() },
-        { kind: 'sep' },
-        { label: 'Import tabs from a file…', icon: <DashIcon name="import" />, onSelect: () => void importTabs() },
-        { label: 'Manage layouts…', icon: <DashIcon name="list" />, desc: 'Named layouts, in Settings', onSelect: () => navigate('settings', { section: 'layouts', tab: 'layouts' }) },
-        { kind: 'sep' },
-        { label: 'Reset to the default layout…', icon: <DashIcon name="reset" />, danger: true, onSelect: () => void resetDefault() },
-      ],
-    },
-    {
-      id: 'edit',
-      label: 'Edit',
-      items: () => [
-        { label: 'Undo', icon: <DashIcon name="undo" />, shortcut: 'Ctrl+Z', disabled: !canUndo, onSelect: undo },
-        { label: 'Redo', icon: <DashIcon name="redo" />, shortcut: 'Ctrl+Y', disabled: !canRedo, onSelect: redo },
-        { kind: 'sep' },
-        {
-          label: 'Copy selected widgets',
-          icon: <DashIcon name="copy" />,
-          shortcut: 'Ctrl+C',
-          disabled: !selection.length,
-          onSelect: () => tab && copyWidgets(tab.id, selection),
-        },
-        { label: 'Paste widgets', icon: <DashIcon name="duplicate" />, shortcut: 'Ctrl+V', disabled: !hasClipboard, onSelect: paste },
-        {
-          label: 'Select all widgets',
-          icon: <DashIcon name="selectAll" />,
-          shortcut: 'Ctrl+A',
-          disabled: locked || !tab?.widgets.length,
-          onSelect: () => tab && setSelection(tab.widgets.map((w) => w.id)),
-        },
-        { kind: 'sep' },
-        { label: 'Lock layout', text: 'Lock layout', shortcut: 'L', desc: 'No moving or resizing; widgets keep working', checked: locked, onSelect: toggleLock },
-        { kind: 'sep' },
-        { label: 'New tab…', icon: <DashIcon name="plus" />, onSelect: () => void newTab() },
-        { label: 'Clear this tab…', icon: <DashIcon name="trash" />, danger: true, disabled: !tab?.widgets.length, onSelect: () => void clearCurrentTab() },
-      ],
-    },
-    {
-      id: 'view',
-      label: 'View',
-      items: () => [
-        { kind: 'title', label: 'Side panel' },
-        { label: 'Topics', text: 'Topics', shortcut: 'T', checked: panelShown && panelTab === 'topics', onSelect: () => togglePanelTab('topics') },
-        { label: 'Widgets', text: 'Widgets', shortcut: 'A', checked: panelShown && panelTab === 'widgets', onSelect: () => togglePanelTab('widgets') },
-        { kind: 'sep' },
-        { label: 'Show grid', text: 'Show grid', checked: showGrid, onSelect: () => setShowGrid(!showGrid) },
-        { kind: 'title', label: 'Grid size' },
-        ...GRID_SIZES.map((px) => ({
-          label: `${GRID_SIZE_LABELS[px]} · ${px} px`,
-          text: GRID_SIZE_LABELS[px],
-          checked: gridSize === px,
-          onSelect: () => setGridSize(px),
-        })),
-        { kind: 'sep' },
-        {
-          label: 'Auto tabs',
-          text: 'Auto tabs',
-          desc: 'Tabs follow the robot: Setup, Autonomous, TeleOp, or Testing opens with the OpMode',
-          checked: autoSwitch,
-          onSelect: () => setAutoSwitch(!autoSwitch),
-        },
-      ],
-    },
-    {
-      id: 'help',
-      label: 'Help',
-      items: () => [
-        { label: 'Keyboard shortcuts', icon: <DashIcon name="keyboard" />, shortcut: '?', onSelect: () => setShowShortcuts(true) },
-        { label: 'Dashboard guide', icon: <DashIcon name="book" />, desc: 'Tabs, cards, layouts, and the robot', onSelect: () => void openGuide('dashboard.md') },
-        { label: 'Widget reference', icon: <DashIcon name="widgets" />, desc: 'What every widget shows and needs', onSelect: () => void openGuide('widgets.md') },
-        { label: 'Show the getting-started tip', icon: <DashIcon name="help" />, desc: 'Move, resize, and bind a widget', onSelect: showGettingStartedTip },
-        { kind: 'sep' },
-        { label: 'About Kinetic', icon: <DashIcon name="info" />, onSelect: () => setShowAbout(true) },
-      ],
-    },
-  ];
+  const menus = buildDashMenus({
+    layoutName,
+    tab,
+    selection,
+    canUndo,
+    canRedo,
+    hasClipboard,
+    locked,
+    panelShown,
+    panelTab,
+    showGrid,
+    gridSize,
+    autoSwitch,
+    togglePanelTab,
+    setShowGrid,
+    setGridSize,
+    paste,
+    toggleLock,
+    importTabs,
+    resetDefault,
+    clearCurrentTab,
+    openLoadRobot: () => setLoadRobot(true),
+    openShortcuts: () => setShowShortcuts(true),
+    openAbout: () => setShowAbout(true),
+    showGettingStartedTip,
+  });
 
   // ---------------------------------------------------------------------------------------- shortcuts
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (document.querySelector('.modal-backdrop, .menu')) return; // a dialog or menu has the keyboard
-      if (isTyping(e)) return;
-      const ctrl = e.ctrlKey || e.metaKey;
-      const st = useLayout.getState();
-      const t = activeTab();
-      const k = e.key.toLowerCase();
-      if (ctrl && k === 'z' && !e.shiftKey) {
-        e.preventDefault();
-        undo();
-      } else if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) {
-        e.preventDefault();
-        redo();
-      } else if (ctrl && k === 's' && e.shiftKey) {
-        e.preventDefault();
-        void exportLayoutFile();
-      } else if (ctrl && k === 's') {
-        e.preventDefault();
-        void saveNow(false);
-      } else if (ctrl && k === 'o') {
-        e.preventDefault();
-        void openLayoutFile();
-      } else if (ctrl && k === 'd') {
-        e.preventDefault();
-        setLoadRobot(true);
-      } else if (ctrl && k === 'c' && st.selection.length && t && !hasTextSelection()) {
-        // Highlighted text (in a Log or Telemetry widget, say) is copied by the browser as usual.
-        e.preventDefault();
-        copyWidgets(t.id, st.selection);
-      } else if (ctrl && k === 'v' && t) {
-        e.preventDefault();
-        if (ensureUnlocked('paste widgets')) pasteWidgets(t.id);
-      } else if (ctrl && k === 'a' && !st.locked && t && !hasTextSelection()) {
-        e.preventDefault();
-        setSelection(t.widgets.map((w) => w.id));
-      } else if (/^[1-9]$/.test(e.key) && !e.altKey) {
-        const target = st.layout.tabs[parseInt(e.key, 10) - 1];
-        if (target) {
-          e.preventDefault();
-          selectTab(target.id, true, currentOpModeKey());
-        }
-      } else if (ctrl || e.altKey) {
-        return;
-      } else if (k === 'e' || k === 'l') {
-        e.preventDefault();
-        const next = !st.locked;
-        setLocked(next);
-        notify(next ? 'Layout locked. Press L to unlock it.' : 'Layout unlocked. Drag title bars to move, edges to resize.', 'info', { timeoutMs: 1800 });
-      } else if (k === 't') {
-        e.preventDefault();
-        live.current.togglePanelTab('topics');
-      } else if (k === 'a') {
-        e.preventDefault();
-        live.current.togglePanelTab('widgets', true);
-      } else if (e.key === '?') {
-        e.preventDefault();
-        setShowShortcuts(true);
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && !st.locked && st.selection.length && t) {
-        e.preventDefault();
-        removeKeepingFocus(t.id, st.selection);
-      } else if (e.key === 'Escape') {
-        if (st.selection.length) setSelection([]);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  // The keyboard handler is installed once; it reads the latest page through this ref.
+  const live = useRef<DashShortcutActions>(null!);
+  live.current = {
+    togglePanelTab,
+    openLoadRobot: () => setLoadRobot(true),
+    openShortcuts: () => setShowShortcuts(true),
+    paste,
+    removeWidgets: removeKeepingFocus,
+  };
+  useDashShortcuts(live);
 
   // ---------------------------------------------------------------------------------------- auto switch status
   const opState = useRobot((s) => s.opModeState);
@@ -725,7 +471,7 @@ export default function DashboardPage() {
                 <div className="empty-title">This layout has no tabs</div>
                 <p className="empty-hint">Add a tab to start a dashboard, or bring back the default Setup, Autonomous, TeleOp, Testing, and Tuning tabs.</p>
                 <div className="empty-actions">
-                  <button className="btn primary" onClick={() => void newTab()}>
+                  <button className="btn primary" onClick={() => void promptNewTab()}>
                     <DashIcon name="plus" /> Add a tab
                   </button>
                   <button className="btn" onClick={applyDefaultLayout}>

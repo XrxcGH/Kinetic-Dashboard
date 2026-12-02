@@ -1,103 +1,19 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DEFAULT_PORT } from '@shared/protocol';
 import { useRobot } from '../robot/store';
+import { activeOpModeName, addrText, BATTERY, batteryLevel, buildLabel, opStateInfo, ROBOT_HOSTS, visibleOpModeName } from '../robot/selectors';
 import { useTheme } from '../lib/theme';
-import { navigate } from '../lib/nav';
+import { navigate, openDoc, SETUP_DOC } from '../lib/nav';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { getAppSetting, setAppSetting } from '../lib/appSettings';
 import { useRecorder } from '../robot/recorder';
 import { formatDuration } from '../lib/format';
+import { useNow } from '../lib/hooks';
 import { sendStop } from '../robot/stopOpMode';
 import { cssZoomFactor } from '../lib/uiScale';
-import { openDoc, SETUP_DOC } from '../components/notConnected';
 import { PRODUCT } from '@shared/names';
-
-const PRESET_HOSTS: { host: string; label: string }[] = [
-  { host: '192.168.43.1', label: 'Control Hub Wi-Fi' },
-  { host: '192.168.49.1', label: 'Phone Robot Controller (Wi-Fi Direct)' },
-  { host: 'localhost', label: 'Simulator on this laptop' },
-];
-
-function addrText(host: string, port: number) {
-  return `${host}${port !== DEFAULT_PORT ? ':' + port : ''}`;
-}
-
-/**
- * Fits a one-line bar to its width by levels instead of by clipping.  Level 0 shows everything; each higher level
- * is a more compact form that the component renders (shorter text, a detail moved into a popover).  After every
- * render the bar is measured and, while its content is wider than the bar, the level goes up one step.  When the
- * bar's width or `contentKey` (what is shown: names, states) changes, it starts again from level 0, so a wider
- * window gets the full form back (a content change while the focus is on the bar, or while `hold` is set, only steps
- * further, so a focused part is not re-mounted).  Changes inside the bar that are not in `contentKey` (a timer, a
- * reading) are watched too and step further when they no longer fit.  The steps run in layout effects, before the
- * browser paints, so nothing flickers.
- *
- * It measures the bar itself (scrollWidth against clientWidth), so it works for any team's robot and OpMode names,
- * in any UI scale (page zoom in the desktop app, CSS zoom in a browser), where a @media breakpoint would guess.
- * The bar's parts must not shrink below their content on levels under `max`, or the overflow would not show.
- */
-export function useFitLevel(ref: RefObject<HTMLElement | null>, max: number, contentKey: string, hold = false): number {
-  const [level, setLevel] = useState(0);
-  const [width, setWidth] = useState(0);
-  const [fonts, setFonts] = useState(0);
-  const [grew, setGrew] = useState(0);
-  const sizeRef = useRef('');
-  const contentRef = useRef('');
-  const levelRef = useRef(level);
-  levelRef.current = level;
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    let alive = true;
-    const ro = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect.width ?? 0;
-      setWidth(Math.round(w));
-    });
-    ro.observe(el);
-    // A part that changes on its own (a timer, a reading, a chip that appears later) can outgrow the bar without a
-    // new contentKey: after any change inside the bar, check once and step further if it no longer fits.
-    const mo = new MutationObserver(() => {
-      if (levelRef.current < max && el.scrollWidth > el.clientWidth + 1) setGrew((n) => n + 1);
-    });
-    mo.observe(el, { childList: true, characterData: true, subtree: true });
-    // Text widths change once the web fonts arrive (and again if a face loads later).
-    const bump = () => {
-      if (alive) setFonts((n) => n + 1);
-    };
-    document.fonts?.ready.then(bump).catch(() => {
-      /* measured again on the next resize */
-    });
-    document.fonts?.addEventListener?.('loadingdone', bump);
-    return () => {
-      alive = false;
-      ro.disconnect();
-      mo.disconnect();
-      document.fonts?.removeEventListener?.('loadingdone', bump);
-    };
-  }, [ref, max]);
-
-  const sizeKey = `${width}|${fonts}`;
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const resized = sizeRef.current !== sizeKey;
-    const changed = contentRef.current !== contentKey;
-    sizeRef.current = sizeKey;
-    contentRef.current = contentKey;
-    // Starting again from the full form re-mounts the parts that give way, so while the focus is on the bar (or the
-    // caller holds it, e.g. with a popover open) a content change only steps further; the next resize starts over.
-    const focused = !!document.activeElement && document.activeElement !== el && el.contains(document.activeElement);
-    if ((resized || (changed && !hold && !focused)) && level !== 0) {
-      setLevel(0);
-      return;
-    }
-    if (level < max && el.scrollWidth > el.clientWidth + 1) setLevel(level + 1);
-  }, [sizeKey, contentKey, hold, grew, level, max, ref]);
-
-  return level;
-}
+import { useFitLevel } from './useFitLevel';
 
 // Connection bar levels, in the order details give way.  The connection state, the OpMode state and name, and the
 // battery stay; the robot name, round-trip time, and code build move into the "Robot details" popover.
@@ -177,15 +93,16 @@ export function ConnectionBar() {
   // The robot app answered on port 8080 but Kinetic did not: the robot's code has no Kinetic library.
   const missingLib = noLibrary && !connected && !replay;
   const dot = replay ? 'info' : connected ? 'ok' : status === 'connecting' ? 'warn live' : 'err';
-  const opName = opModeState?.name && !opModeState.name.startsWith('$') ? opModeState.name : null;
-  const opActive = !!opName && (opModeState?.state === 'INIT' || opModeState?.state === 'RUNNING');
+  const opName = visibleOpModeName(opModeState);
+  const opActive = activeOpModeName(opModeState) != null;
   const robotName = `${hello?.robot.name ?? 'Robot'}${hello?.robot.sim ? ' (simulator)' : ''}`;
   const latencyText = `${latencyMs != null ? Math.round(latencyMs) : '–'} ms`;
-  const build = hello?.build?.commit ? `${hello.build.branch ?? '?'}@${hello.build.commit.slice(0, 7)}${hello.build.dirty ? '*' : ''}` : null;
+  const build = buildLabel(hello?.build);
   const buildTip = hello?.build?.commit
     ? `Code on the robot: ${hello.build.branch ?? ''} ${hello.build.commit} built ${hello.build.time ?? ''}${hello.build.dirty ? ' with uncommitted changes' : ''}`
     : '';
-  const batteryWord = typeof battery === 'number' ? (battery < 12 ? 'low: charge it' : battery < 12.6 ? 'getting low' : 'good') : '';
+  const batteryInfo = typeof battery === 'number' ? BATTERY[batteryLevel(battery)] : null;
+  const batteryWord = batteryInfo?.word ?? '';
 
   // What is shown, for the fit: a change here measures the bar again from the full form.
   const fitKey = [
@@ -250,16 +167,13 @@ export function ConnectionBar() {
     if (!showDetails) setDetailsOpen(false);
   }, [showDetails]);
 
+  // Recent addresses that are not already in the preset list.
+  const otherRecent = recent.filter((r) => !ROBOT_HOSTS.some((p) => p.addr === r));
   const recentItems: MenuEntry[] = [
     { kind: 'title', label: 'Robot addresses' },
-    ...PRESET_HOSTS.map((p) => ({ label: p.host, text: p.host, desc: p.label, checked: addr === p.host, onSelect: () => connectTo(p.host) })),
-    ...(recent.filter((r) => !PRESET_HOSTS.some((p) => p.host === r)).length
-      ? [
-          { kind: 'title' as const, label: 'Recent' },
-          ...recent
-            .filter((r) => !PRESET_HOSTS.some((p) => p.host === r))
-            .map((r) => ({ label: r, text: r, checked: addr === r, onSelect: () => connectTo(r) })),
-        ]
+    ...ROBOT_HOSTS.map((p) => ({ label: p.addr, text: p.addr, desc: p.menuLabel, checked: addr === p.addr, onSelect: () => connectTo(p.addr) })),
+    ...(otherRecent.length
+      ? [{ kind: 'title' as const, label: 'Recent' }, ...otherRecent.map((r) => ({ label: r, text: r, checked: addr === r, onSelect: () => connectTo(r) }))]
       : []),
   ];
 
@@ -346,12 +260,12 @@ export function ConnectionBar() {
           <div className="sep" />
           <div className="connbar-group connbar-robot">
             <span
-              className={`badge ${opModeState?.state === 'RUNNING' ? 'ok' : opModeState?.state === 'INIT' ? 'warn' : 'off'} connbar-op`}
+              className={`badge ${opStateInfo(opModeState?.state).tone} connbar-op`}
               title={opTip}
             >
               {opName ? (
                 <>
-                  <span aria-hidden>{opModeState?.state === 'RUNNING' ? '▶' : opModeState?.state === 'INIT' ? '◐' : '■'}</span>
+                  <span aria-hidden>{opStateInfo(opModeState?.state).icon}</span>
                   <strong>{opWord}</strong>
                   {/* Shortened only on the last level, with the full name in the badge's tooltip and the details. */}
                   <span className={`connbar-op-name${tight ? ' truncate' : ''}`} data-audit-allow-truncate={tight ? '' : undefined} title={tight ? opName : undefined}>
@@ -368,8 +282,8 @@ export function ConnectionBar() {
               </button>
             )}
             {typeof battery === 'number' && (
-              <span className={`badge ${battery < 12 ? 'err' : battery < 12.6 ? 'warn' : 'ok'} connbar-battery`} title={`Battery ${battery.toFixed(2)} V (${batteryWord})`}>
-                <span aria-hidden>{battery < 12 ? '✕' : battery < 12.6 ? '!' : '✓'}</span> {battery.toFixed(2)} V
+              <span className={`badge ${batteryInfo?.badge} connbar-battery`} title={`Battery ${battery.toFixed(2)} V (${batteryWord})`}>
+                <span aria-hidden>{batteryInfo?.icon}</span> {battery.toFixed(2)} V
               </span>
             )}
             {showBuild && (
@@ -480,7 +394,7 @@ function DetailsPopover({ anchor, rows, onClose }: { anchor: HTMLElement; rows: 
       window.removeEventListener('resize', onResize);
     };
     // Set up once per opening: onClose only flips a flag in the bar, so a new function each render changes nothing.
-  }, [anchor]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [anchor]);
 
   return createPortal(
     <div
@@ -522,11 +436,7 @@ function DetailsPopover({ anchor, rows, onClose }: { anchor: HTMLElement; rows: 
 }
 
 function RecIndicator({ startedAt }: { startedAt: number | null }) {
-  const [, setT] = useState(0);
-  useEffect(() => {
-    const id = window.setInterval(() => setT((t) => t + 1), 1000);
-    return () => clearInterval(id);
-  }, []);
+  useNow(1000); // re-render every second for the elapsed time
   return (
     <button className="btn small connbar-rec" onClick={() => navigate('logs')} title="Recording every robot message. Open Logs & Recordings to stop.">
       <span className="rec-dot pulse" aria-hidden />

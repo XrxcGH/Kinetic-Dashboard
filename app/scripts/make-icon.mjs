@@ -1,6 +1,6 @@
-// Generates build/icon.png (256x256): a Graphite square with an Iris Light "K" (brand colors, sharp corners, no
-// gradient) — no external tools.
-// Usage: node scripts/make-icon.mjs [out.png] [size]
+// Generates build/icon.png: an Iris Light "K" on a flat Graphite square (brand colors, nearly sharp corners), with no
+// external tools.
+// Usage: node scripts/make-icon.mjs [out.png] [size]   (default build/icon.png, 256)
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -34,8 +34,7 @@ const lower = [[0.46, 0.50], [0.56, 0.44], [0.79, 0.78], [0.63, 0.78]];
 const inK = (x, y) => inPoly(x, y, stem) || inPoly(x, y, upper) || inPoly(x, y, lower);
 
 // Graphite background, Iris Light letter.
-const c1 = [0x1c, 0x21, 0x26];
-const c2 = [0x1c, 0x21, 0x26];
+const graphite = [0x1c, 0x21, 0x26];
 const ink = [0xa9, 0x8c, 0xd1];
 
 const px = Buffer.alloc(S * (S * 4 + 1));
@@ -55,10 +54,8 @@ for (let y = 0; y < S; y++) {
         }
       }
     const n = SS * SS;
-    const t = (x + y) / (2 * S);
-    const base = c1.map((a, i) => a + (c2[i] - a) * t);
     const a = fg / Math.max(1, bg);
-    const rgb = base.map((c, i) => Math.round(c * (1 - a) + ink[i] * a));
+    const rgb = graphite.map((c, i) => Math.round(c * (1 - a) + ink[i] * a));
     const o = y * (S * 4 + 1) + 1 + x * 4;
     px[o] = rgb[0];
     px[o + 1] = rgb[1];

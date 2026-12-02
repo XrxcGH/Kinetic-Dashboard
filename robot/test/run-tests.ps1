@@ -27,13 +27,10 @@ $hamcrest = Get-ChildItem (Join-Path $m2 'org.hamcrest\hamcrest-core\1.3') -Recu
 if (-not $junit -or -not $hamcrest) { throw "JUnit 4.13.2 / hamcrest-core 1.3 not found under $m2" }
 $cp = "$($junit.FullName);$($hamcrest.FullName)"
 
+# the library without com.kinetic.ftc (it needs the FTC SDK), then the tests
 $sources = @()
-$sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic') -Filter *.java -File
-$sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic\core') -Filter *.java -File -Recurse
-if (Test-Path (Join-Path $robot 'src\com\kinetic\auto')) {
-    $sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic\auto') -Filter *.java -File -Recurse
-}
-$sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic\adapt') -Filter *.java -File -Recurse
+$sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic') -Filter *.java -File -Recurse |
+    Where-Object { $_.FullName -notmatch '[\\/]com[\\/]kinetic[\\/]ftc[\\/]' }
 $sources += Get-ChildItem (Join-Path $here 'com') -Filter *.java -File -Recurse
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null

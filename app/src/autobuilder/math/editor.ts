@@ -7,6 +7,7 @@ import type { PathSampling } from './trajectory';
 import { pointInPolygon, segDist, shapePolygon } from './collision.ts';
 import { fromPedro } from './frames.ts';
 import { DEG, RAD2DEG, wrapDeg } from './trajectory.ts';
+import { round3 } from '../model.ts';
 
 export const SNAP_GRID_IN = 0.5;
 export const SNAP_ANGLE_DEG = 15;
@@ -14,10 +15,7 @@ export const SNAP_ANGLE_DEG = 15;
 export const CURVE_HIT_PX = 6;
 export const GUIDE_SNAP_PX = 6;
 
-/** Rounds a coordinate the way the editor writes it (3 decimals). */
-export function round3(n: number): number {
-  return Math.round(n * 1000) / 1000;
-}
+/** A point rounded the way the editor writes it (3 decimals). */
 export function roundPoint(p: KPoint): KPoint {
   return { x: round3(p.x), y: round3(p.y) };
 }

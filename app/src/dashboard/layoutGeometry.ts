@@ -1,0 +1,129 @@
+// Grid geometry of a dashboard layout: overlap tests, free spots, and fitting widgets to their minimum sizes.
+// Pure (no React, no store, no DOM), so tests/layoutGeometry.test.mjs runs it in node: keep the imports relative with
+// the .ts suffix and type-only.
+import type { DashboardLayout, WidgetInstance } from './types.ts';
+
+export type Box = { x: number; y: number; w: number; h: number };
+
+function overlaps(a: Box, b: Box) {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+export function isFree(widgets: WidgetInstance[], r: Box, ignoreId?: string) {
+  if (r.x < 0 || r.y < 0) return false;
+  return !widgets.some((w) => w.id !== ignoreId && overlaps(w, r));
+}
+
+/** First free spot (row by row) for a w x h widget within `cols` columns. */
+export function findFreeSpot(widgets: WidgetInstance[], w: number, h: number, cols: number): { x: number; y: number } {
+  const width = Math.max(cols, w);
+  for (let y = 0; y < 500; y++) {
+    for (let x = 0; x + w <= width; x++) {
+      if (isFree(widgets, { x, y, w, h })) return { x, y };
+    }
+  }
+  return { x: 0, y: widgets.reduce((m, o) => Math.max(m, o.y + o.h), 0) };
+}
+
+// ------------------------------------------------------------------------------------------------ minimum sizes
+
+type MinSizeOf = (type: string) => { w: number; h: number } | undefined;
+let minSizeOf: MinSizeOf = () => undefined;
+
+/**
+ * Registered by widgetFactory, which knows the widget definitions (this file does not import them).  The resolver
+ * answers in cells of the current grid size, also for the list layout type.
+ */
+export function setMinSizeResolver(fn: MinSizeOf) {
+  minSizeOf = fn;
+}
+
+/** The smallest size (cells of the current grid) a widget of this type should have; 1 x 1 when it has none. */
+export function minCellsOf(type: string): { w: number; h: number } {
+  return minSizeOf(type) ?? { w: 1, h: 1 };
+}
+
+/**
+ * After `mover` took new cells, pushes every widget it now overlaps out of the way (down, or right when `axis` is
+ * 'x'), and so on for anything those widgets then overlap.  Only widgets that are actually in the way move, so the
+ * rest of the arrangement stays as it was.  `moved` collects the ids of the widgets that moved.
+ */
+function pushAway(all: WidgetInstance[], mover: WidgetInstance, axis: 'x' | 'y', moved: Set<string>) {
+  const queue: WidgetInstance[] = [mover];
+  let guard = 0;
+  while (queue.length && guard++ < 5000) {
+    const a = queue.shift()!;
+    for (const o of all) {
+      if (o === a || !overlaps(a, o)) continue;
+      if (axis === 'y') o.y = a.y + a.h;
+      else o.x = a.x + a.w;
+      moved.add(o.id);
+      queue.push(o);
+    }
+  }
+}
+
+/**
+ * Makes every widget at least as large as its definition's minimum size, without overlaps.  Layouts saved before
+ * cards had a title bar and padding contain 1-row widgets that would have no usable body now.  A widget grows into
+ * free cells below (or above) it, and right (or left) of it, when it can; otherwise it grows in place and only the
+ * widgets in the way move down (or right), which keeps the rest of the arrangement.  A list layout whose children
+ * grew gets taller by the same amount, so it does not start to scroll.  The input is not changed.
+ */
+export function fitToMinSizes(widgets: WidgetInstance[]): { widgets: WidgetInstance[]; grown: number; moved: number } {
+  let grown = 0;
+  const extraH = new Map<string, number>();
+  const out = widgets.map((w) => {
+    if (!w.children?.length) return { ...w };
+    // Inside a list layout only the height of a child counts.
+    let extra = 0;
+    const children = w.children.map((c) => {
+      const min = minSizeOf(c.type);
+      if (!min || c.h >= min.h) return c;
+      grown++;
+      extra += min.h - c.h;
+      return { ...c, h: min.h };
+    });
+    if (extra) extraH.set(w.id, extra);
+    return { ...w, children };
+  });
+  const moved = new Set<string>();
+  const order = out.slice().sort((a, b) => a.y - b.y || a.x - b.x);
+  for (const w of order) {
+    const min = minSizeOf(w.type) ?? { w: 1, h: 1 };
+    const wantH = Math.max(min.h, w.h + (extraH.get(w.id) ?? 0));
+    const dw = min.w - w.w;
+    const dh = wantH - w.h;
+    if (dw <= 0 && dh <= 0) continue;
+    if (!extraH.has(w.id)) grown++;
+    if (dh > 0) {
+      const below: Box = { x: w.x, y: w.y + w.h, w: w.w, h: dh };
+      const above: Box = { x: w.x, y: w.y - dh, w: w.w, h: dh };
+      if (!isFree(out, below, w.id) && isFree(out, above, w.id)) w.y -= dh;
+      w.h += dh;
+      pushAway(out, w, 'y', moved);
+    }
+    if (dw > 0) {
+      const right: Box = { x: w.x + w.w, y: w.y, w: dw, h: w.h };
+      const left: Box = { x: w.x - dw, y: w.y, w: dw, h: w.h };
+      if (!isFree(out, right, w.id) && isFree(out, left, w.id)) w.x -= dw;
+      w.w += dw;
+      pushAway(out, w, 'x', moved);
+    }
+  }
+  return { widgets: grown ? out : widgets, grown, moved: moved.size };
+}
+
+/** fitToMinSizes() for every tab of a layout.  Returns the same layout object when nothing had to grow. */
+export function fitLayout(layout: DashboardLayout): { layout: DashboardLayout; grown: number; moved: number } {
+  let grown = 0;
+  let moved = 0;
+  const tabs = layout.tabs.map((t) => {
+    const r = fitToMinSizes(t.widgets);
+    if (!r.grown) return t;
+    grown += r.grown;
+    moved += r.moved;
+    return { ...t, widgets: r.widgets };
+  });
+  return { layout: grown ? { ...layout, tabs } : layout, grown, moved };
+}

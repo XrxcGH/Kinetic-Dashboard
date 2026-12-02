@@ -1,0 +1,235 @@
+// Settings > Network: the robot address and port, auto-reconnect, and the widget and graph update periods.
+import { useEffect, useRef, useState } from 'react';
+import { DEFAULT_PORT, DEFAULT_ROBOT_HOST } from '@shared/protocol';
+import { useRobot } from '../../robot/store';
+import { ROBOT_HOSTS } from '../../robot/selectors';
+import { useAppSetting } from '../../lib/appSettings';
+import { DEFAULT_GRAPH_PERIOD_KEY, DEFAULT_GRAPH_PERIOD_MS, DEFAULT_UPDATE_PERIOD_KEY, DEFAULT_UPDATE_PERIOD_MS } from '../../dashboard/widgetEnv';
+import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
+import { Card, IC, Icon, num, Row, Toggle } from './blocks';
+
+export function NetworkTab() {
+  return (
+    <div className="settings-cards">
+      <ConnectionCard />
+      <RatesCard />
+    </div>
+  );
+}
+
+function ConnectionCard() {
+  const host = useRobot((s) => s.host);
+  const port = useRobot((s) => s.port);
+  const status = useRobot((s) => s.status);
+  const autoReconnect = useRobot((s) => s.autoReconnect);
+  const lastError = useRobot((s) => s.lastError);
+  const source = useRobot((s) => s.source);
+  const [h, setH] = useState(host);
+  const [p, setP] = useState(String(port));
+  const [customMode, setCustomMode] = useState(false);
+  const hostRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    setH(host);
+    setP(String(port));
+  }, [host, port]);
+
+  const connect = () => useRobot.getState().connect(h.trim() || DEFAULT_ROBOT_HOST, parseInt(p, 10) || DEFAULT_PORT);
+  const active = customMode ? 'custom' : ROBOT_HOSTS.find((x) => x.addr === h.trim())?.id ?? 'custom';
+  const presetIds = [...ROBOT_HOSTS.map((x) => x.id), 'custom'];
+  const dirty = h.trim() !== host || (parseInt(p, 10) || DEFAULT_PORT) !== port;
+
+  return (
+    <Card id="connection" title="Robot connection" sub="The laptop talks to the robot over its Wi-Fi." icon={IC.network} wide>
+      <div
+        className="settings-presets"
+        role="radiogroup"
+        aria-label="Robot address presets"
+        onKeyDown={(e) =>
+          rovingKeyDown(e, presetIds, active, (id) => {
+            const p = ROBOT_HOSTS.find((x) => x.id === id);
+            setCustomMode(!p);
+            if (p) setH(p.addr);
+          })
+        }
+      >
+        {ROBOT_HOSTS.map((x, i) => (
+          <button
+            key={x.id}
+            role="radio"
+            aria-checked={active === x.id}
+            tabIndex={rovingTabIndex(presetIds, active, i)}
+            className={`settings-preset ${active === x.id ? 'active' : ''}`}
+            onClick={() => {
+              setCustomMode(false);
+              setH(x.addr);
+            }}
+          >
+            <span className="settings-preset-check" aria-hidden="true">
+              {active === x.id && <Icon d={IC.check} size={13} />}
+            </span>
+            <span className="settings-preset-text">
+              <span className="settings-preset-label">{x.label}</span>
+              <span className="settings-preset-addr mono">{x.addr}</span>
+            </span>
+          </button>
+        ))}
+        <button
+          role="radio"
+          aria-checked={active === 'custom'}
+          tabIndex={rovingTabIndex(presetIds, active, presetIds.length - 1)}
+          className={`settings-preset ${active === 'custom' ? 'active' : ''}`}
+          onClick={() => {
+            setCustomMode(true);
+            hostRef.current?.focus();
+            hostRef.current?.select();
+          }}
+        >
+          <span className="settings-preset-check" aria-hidden="true">
+            {active === 'custom' && <Icon d={IC.check} size={13} />}
+          </span>
+          <span className="settings-preset-text">
+            <span className="settings-preset-label">Custom</span>
+            <span className="settings-preset-addr">Type any address</span>
+          </span>
+        </button>
+      </div>
+
+      <div className="settings-rows">
+        <Row label="Robot address" hint="An IP address or a host name." htmlFor="set-host">
+          <input
+            id="set-host"
+            ref={hostRef}
+            className="input mono settings-host"
+            value={h}
+            spellCheck={false}
+            onChange={(e) => {
+              setCustomMode(false);
+              setH(e.target.value);
+            }}
+            onKeyDown={(e) => e.key === 'Enter' && connect()}
+          />
+        </Row>
+        <Row label="Port" hint={`The Kinetic server on the robot listens on ${DEFAULT_PORT} unless you changed it.`} htmlFor="set-port">
+          <input
+            id="set-port"
+            className="input mono settings-port"
+            inputMode="numeric"
+            value={p}
+            onChange={(e) => setP(e.target.value.replace(/\D/g, ''))}
+            onKeyDown={(e) => e.key === 'Enter' && connect()}
+          />
+        </Row>
+        <Row label="Reconnect automatically" hint="Keep trying when the connection drops, for example after a robot restart.">
+          <Toggle name="Reconnect automatically" checked={autoReconnect} onChange={(v) => useRobot.getState().setAutoReconnect(v)} />
+        </Row>
+        <Row label="Status">
+          <span role="status" aria-live="polite" className="settings-status">
+            {source === 'replay' ? (
+              <span className="badge info">⟲ Replaying a recording</span>
+            ) : status === 'connected' ? (
+              <span className="badge ok">✓ Connected</span>
+            ) : status === 'connecting' ? (
+              <span className="badge warn">
+                <span className="spinner" /> Connecting
+              </span>
+            ) : (
+              <span className="badge err">✕ Not connected</span>
+            )}
+            {lastError && status !== 'connected' && <span className="hint settings-status-err">{lastError}</span>}
+          </span>
+        </Row>
+      </div>
+
+      <div className="toolbar settings-actions">
+        <button className="btn primary" onClick={connect} disabled={source === 'replay'}>
+          <Icon d={IC.plug} size={15} /> {status === 'connected' && dirty ? 'Connect to this address' : 'Connect'}
+        </button>
+        <button className="btn" onClick={() => useRobot.getState().disconnect()} disabled={status === 'disconnected'}>
+          Disconnect
+        </button>
+        {source === 'replay' && <span className="hint">Stop the replay to connect to a robot.</span>}
+      </div>
+    </Card>
+  );
+}
+
+function PeriodField({ id, value, onChange, presets, min = 10, max = 2000 }: { id: string; value: number; onChange(v: number): void; presets: number[]; min?: number; max?: number }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const commit = () => {
+    const n = Math.round(Number(text));
+    if (!text.trim() || !Number.isFinite(n)) {
+      setText(String(value));
+      return;
+    }
+    const v = Math.max(min, Math.min(max, n));
+    setText(String(v));
+    if (v !== value) onChange(v);
+  };
+  const hz = 1000 / value;
+  return (
+    <div className="settings-period">
+      <div className="settings-period-top">
+        <span className="settings-unit-wrap">
+          <input
+            id={id}
+            className="input mono settings-period-input"
+            inputMode="numeric"
+            value={text}
+            onChange={(e) => setText(e.target.value.replace(/[^\d]/g, ''))}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+              else if (e.key === 'Escape') setText(String(value));
+            }}
+            aria-describedby={`${id}-hz`}
+          />
+          <span className="settings-unit" aria-hidden="true">
+            ms
+          </span>
+        </span>
+        <span className="settings-period-hz mono" id={`${id}-hz`}>
+          ≈ {hz >= 10 ? hz.toFixed(0) : hz.toFixed(1)} per second
+        </span>
+      </div>
+      <div className="seg settings-seg" role="group" aria-label="Common values in milliseconds">
+        {presets.map((x) => (
+          <button key={x} className={value === x ? 'active' : ''} aria-pressed={value === x} onClick={() => onChange(x)}>
+            {x}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function RatesCard() {
+  const [widgetRaw, setWidget] = useAppSetting<number>(DEFAULT_UPDATE_PERIOD_KEY, DEFAULT_UPDATE_PERIOD_MS);
+  const [graphRaw, setGraph] = useAppSetting<number>(DEFAULT_GRAPH_PERIOD_KEY, DEFAULT_GRAPH_PERIOD_MS);
+  const widget = num(widgetRaw, 50);
+  const graph = num(graphRaw, 33);
+  return (
+    <Card id="rates" title="Update rates" sub="How often widgets redraw. Shorter periods look smoother and use more of the laptop's CPU." icon={IC.clock} wide>
+      <div className="settings-rows">
+        <Row label="Default widget period" hint="Used by every widget that does not set its own update period." htmlFor="set-period" stack>
+          <PeriodField id="set-period" value={widget} onChange={setWidget} presets={[20, 33, 50, 100, 200, 500]} />
+        </Row>
+        <Row label="Default graph period" hint="Used by every graph that does not set its own update period." htmlFor="set-graph-period" stack>
+          <PeriodField id="set-graph-period" value={graph} onChange={setGraph} presets={[16, 33, 50, 100, 200]} />
+        </Row>
+      </div>
+      <div className="toolbar settings-actions">
+        <button
+          className="btn ghost"
+          disabled={widget === 50 && graph === 33}
+          onClick={() => {
+            setWidget(50);
+            setGraph(33);
+          }}
+        >
+          Reset to 50 ms and 33 ms
+        </button>
+      </div>
+    </Card>
+  );
+}

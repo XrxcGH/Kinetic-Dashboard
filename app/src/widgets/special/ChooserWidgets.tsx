@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useRobot, useTopicInfo } from '../../robot/store';
+import { useRobotLive } from '../../robot/selectors';
 import { useThrottledTopic } from '../../dashboard/widgetEnv';
 import { notifyError } from '../../components/toast';
 import { pick, useTopicNamesOfKind } from '../../robot/discover';
@@ -10,6 +11,7 @@ import { Row, TopicListInput } from '../../components/pickers';
 import { Icon, InlineState } from '../../components/panelKit';
 import { shortName, WidgetState } from '../basic/common';
 import '../../components/panelKit.css';
+import './chooser.css';
 
 export function ChooserControl({ name, label }: { name: string; label?: string }) {
   const info = useTopicInfo(name);
@@ -29,7 +31,7 @@ export function ChooserControl({ name, label }: { name: string; label?: string }
       setBusy(false);
     }
   };
-  const title = label ?? name.split('/').pop() ?? name;
+  const title = label ?? shortName(name);
   const useSeg = options.length > 0 && options.length <= 4 && options.join('').length <= 36;
   const confirmed = !busy && cur !== '' && (options.length === 0 || options.includes(cur));
   const readOnly = !!info && !info.writable;
@@ -113,7 +115,7 @@ export interface ChooserGroupConfig {
 export function ChooserGroup({ topics, compact }: { topics: string[] | null; compact?: boolean }) {
   const auto = useTopicNamesOfKind('chooser');
   const list = pick(topics, auto);
-  const live = useRobot((s) => s.status === 'connected' || s.source === 'replay');
+  const live = useRobotLive();
   const listed = useRobot((s) => s.topicsListed);
   const State = compact ? InlineState : WidgetState;
   const offlineHint = 'Connect to the robot to choose its route, alliance, and other options.';

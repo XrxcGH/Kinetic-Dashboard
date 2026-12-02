@@ -2,10 +2,12 @@
 // preview, dialogs, and undo/redo per file.  Canvas and panels only call the actions below; IO (disk, robot) lives
 // in io.ts.
 import { create } from 'zustand';
-import { autoFileHash, type AllianceColor, type KAuto, type KCommandNode, type KPath, type KProject, type RobotAutoList } from '@shared/protocol';
+import { autoFileHash, type AllianceColor, type KAuto, type KPath, type KProject, type RobotAutoList } from '@shared/protocol';
 import type { Rotation } from '../field/fieldView';
+import { renamePathRefs } from './commandTree';
+import type { DocOriginKind, LoadError, RobotSyncState } from './ioCore';
 import { closeGesture, emptyHistory, record, redo as historyRedo, undo as historyUndo, type History } from './history';
-import { defaultProject, newAuto, newPath, serializeAuto, serializePath, serializeProject, type FileKind } from './model';
+import { defaultProject, newAuto, newPath, serializeAuto, serializeDoc, serializeProject, type FileKind } from './model';
 
 export type { FileKind } from './model';
 
@@ -13,9 +15,10 @@ export type { FileKind } from './model';
 
 export type FileKey = `path:${string}` | `auto:${string}`;
 export type HistoryKey = FileKey | 'project';
-export type DocOrigin = 'project' | 'robot' | 'new' | 'import';
+export type DocOrigin = DocOriginKind;
 /** How the robot's copy compares with this file's saved text. */
-export type RobotSync = 'unknown' | 'same' | 'differs' | 'robot-only' | 'local-only';
+export type RobotSync = RobotSyncState;
+export type { LoadError };
 
 export type DocOf<K extends FileKind> = K extends 'path' ? KPath : KAuto;
 
@@ -96,12 +99,6 @@ export interface LoadEntry {
   doc: KPath | KAuto;
   savedJson: string | null;
   origin: DocOrigin;
-}
-
-/** A file at the location that could not be parsed (left untouched there). */
-export interface LoadError {
-  path: string;
-  error: string;
 }
 
 export interface LoadExtras {
@@ -195,9 +192,8 @@ export function parseFileKey(key: FileKey): { kind: FileKind; name: string } {
 
 const NONE: Selection = { kind: 'none' };
 
-function serialize(kind: FileKind, doc: KPath | KAuto): string {
-  return kind === 'path' ? serializePath(doc as KPath) : serializeAuto(doc as KAuto);
-}
+/** A document differs from its saved text (or was never saved). */
+const isDirty = (serialized: string, savedJson: string | null) => savedJson === null || serialized !== savedJson;
 
 function makeEntry(e: LoadEntry): DocEntry {
   const savedJson = e.savedJson;
@@ -206,24 +202,11 @@ function makeEntry(e: LoadEntry): DocEntry {
     name: e.name,
     doc: e.doc,
     savedJson,
-    dirty: savedJson === null || serialize(e.kind, e.doc) !== savedJson,
+    dirty: isDirty(serializeDoc(e.kind, e.doc), savedJson),
     history: emptyHistory(),
     origin: e.origin,
     robotSync: 'unknown',
   };
-}
-
-/** Replaces every { type: 'path', path: from } with `to` in a command tree (same object when nothing changed). */
-function renamePathInTree(node: KCommandNode, from: string, to: string): KCommandNode {
-  if (node.type === 'path') return node.path === from ? { type: 'path', path: to } : node;
-  if (node.type === 'named' || node.type === 'wait') return node;
-  let changed = false;
-  const children = node.children.map((c) => {
-    const n = renamePathInTree(c, from, to);
-    if (n !== c) changed = true;
-    return n;
-  });
-  return changed ? { type: node.type, children } : node;
 }
 
 function initialState() {
@@ -279,7 +262,7 @@ export const useAutoBuilder = create<AutoBuilderState>((set, get) => {
       ...e,
       doc: next,
       history: record(e.history, e.doc, opts?.gesture),
-      dirty: e.savedJson === null || serialize(kind, next) !== e.savedJson,
+      dirty: isDirty(serializeDoc(kind, next), e.savedJson),
     };
     set((s) => ({ files: { ...s.files, [key]: entry as DocEntry }, ...(opts?.select ? { selection: opts.select } : {}) }));
   }
@@ -292,7 +275,7 @@ export const useAutoBuilder = create<AutoBuilderState>((set, get) => {
       if (!r) return;
       const [doc, history] = r;
       const pe = s.projectEntry;
-      set({ project: doc, projectEntry: { ...pe, history, dirty: pe.savedJson === null || serializeProject(doc) !== pe.savedJson } });
+      set({ project: doc, projectEntry: { ...pe, history, dirty: isDirty(serializeProject(doc), pe.savedJson) } });
       return;
     }
     const e = s.files[key];
@@ -300,7 +283,7 @@ export const useAutoBuilder = create<AutoBuilderState>((set, get) => {
     const r = step(e.history as History<KPath | KAuto>, e.doc);
     if (!r) return;
     const [doc, history] = r;
-    const entry: DocEntry = { ...e, doc, history, dirty: e.savedJson === null || serialize(e.kind, doc) !== e.savedJson };
+    const entry: DocEntry = { ...e, doc, history, dirty: isDirty(serializeDoc(e.kind, doc), e.savedJson) };
     set({ files: { ...s.files, [key]: entry }, selection: NONE });
   }
 
@@ -328,7 +311,7 @@ export const useAutoBuilder = create<AutoBuilderState>((set, get) => {
         project: p,
         projectEntry: {
           savedJson: projectSavedJson,
-          dirty: projectSavedJson === null || serializeProject(p) !== projectSavedJson,
+          dirty: isDirty(serializeProject(p), projectSavedJson),
           history: emptyHistory<KProject>(),
         },
         files,
@@ -402,10 +385,10 @@ export const useAutoBuilder = create<AutoBuilderState>((set, get) => {
           files[to] = { ...v, name: newName, doc, dirty: true, robotSync: 'unknown' };
         } else if (e.kind === 'path' && v.kind === 'auto') {
           const a = v.doc as KAuto;
-          const command = renamePathInTree(a.command, e.name, newName);
+          const command = renamePathRefs(a.command, e.name, newName);
           if (command !== a.command) {
             const doc: KAuto = { ...a, command };
-            files[k] = { ...v, doc, history: record(v.history, v.doc), dirty: v.savedJson === null || serializeAuto(doc) !== v.savedJson };
+            files[k] = { ...v, doc, history: record(v.history, v.doc), dirty: isDirty(serializeAuto(doc), v.savedJson) };
           } else files[k] = v;
         } else files[k] = v;
       }
@@ -443,7 +426,7 @@ export const useAutoBuilder = create<AutoBuilderState>((set, get) => {
         projectEntry: {
           ...pe,
           history: record(pe.history, s.project, opts?.gesture),
-          dirty: pe.savedJson === null || serializeProject(next) !== pe.savedJson,
+          dirty: isDirty(serializeProject(next), pe.savedJson),
         },
         ...(opts?.select ? { selection: opts.select } : {}),
       });
@@ -471,12 +454,12 @@ export const useAutoBuilder = create<AutoBuilderState>((set, get) => {
       const s = get();
       const savedHashes = { ...s.savedHashes, [key]: hash ?? autoFileHash(savedJson) };
       if (key === 'project') {
-        set({ projectEntry: { ...s.projectEntry, savedJson, dirty: serializeProject(s.project) !== savedJson }, savedHashes });
+        set({ projectEntry: { ...s.projectEntry, savedJson, dirty: isDirty(serializeProject(s.project), savedJson) }, savedHashes });
         return;
       }
       const e = s.files[key];
       if (!e) return;
-      set({ files: { ...s.files, [key]: { ...e, savedJson, dirty: serialize(e.kind, e.doc) !== savedJson } }, savedHashes });
+      set({ files: { ...s.files, [key]: { ...e, savedJson, dirty: isDirty(serializeDoc(e.kind, e.doc), savedJson) } }, savedHashes });
     },
 
     markUnsaved(key) {
@@ -579,6 +562,20 @@ export function canUndo(s: AutoBuilderState, key: HistoryKey | null): boolean {
 export function canRedo(s: AutoBuilderState, key: HistoryKey | null): boolean {
   if (!key) return false;
   return key === 'project' ? s.projectEntry.history.future.length > 0 : (s.files[key]?.history.future.length ?? 0) > 0;
+}
+
+/**
+ * What Undo / Redo act on: the project (no-go areas) while a no-go area is selected and it has history, else
+ * `preferred` (the canvas passes the document it last edited), else the open file, else the project (a no-go area
+ * drawn while the file has no history).  The toolbar buttons and the canvas's Ctrl+Z / Ctrl+Y share this rule, so the
+ * buttons are never disabled while the keys still have something to undo.
+ */
+export function undoTarget(s: AutoBuilderState, redo: boolean, preferred: HistoryKey | null = null): HistoryKey | null {
+  const can = (k: HistoryKey | null): k is HistoryKey => (redo ? canRedo(s, k) : canUndo(s, k));
+  if (s.selection.kind === 'keepOut' && can('project')) return 'project';
+  if (can(preferred)) return preferred;
+  if (can(s.active)) return s.active;
+  return can('project') ? 'project' : null;
 }
 
 export function anyDirty(s: AutoBuilderState): boolean {

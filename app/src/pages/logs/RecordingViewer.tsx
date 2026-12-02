@@ -4,6 +4,7 @@ import { extractSeries, seriesToCsv, summarize, type ParsedRecording } from './r
 import { RecordingPlot } from './RecordingPlot';
 import { formatDuration } from '../../lib/format';
 import { saveTextFile } from '../../lib/files';
+import { baseName } from '../../lib/paths';
 import { notify, notifyError } from '../../components/toast';
 import { Icon } from '../../components/icons';
 import { SearchInput } from '../../components/pageKit';
@@ -40,7 +41,7 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
     }
     try {
       const csv = seriesToCsv(selected, data);
-      const base = rec.name.replace(/\.jsonl$/i, '').replace(/^.*[\\/]/, '');
+      const base = baseName(rec.name.replace(/\.jsonl$/i, ''));
       const path = await saveTextFile(`${base}.csv`, csv, [{ name: 'CSV', extensions: ['csv'] }], 'text/csv');
       if (path) notify(`Exported ${data.times.length.toLocaleString()} rows${path !== 'download' ? ` to ${path}` : ''}.`, 'ok');
     } catch (e) {
@@ -55,7 +56,7 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
           <Icon name="arrowLeft" size={14} /> All recordings
         </button>
         <h2 className="truncate" title={rec.name}>
-          {rec.name.replace(/^.*[\\/]/, '')}
+          {baseName(rec.name)}
         </h2>
         <div className="spacer" />
         <button

@@ -56,10 +56,8 @@ export function asFieldFrame(v: unknown): FieldFrame | undefined {
  */
 export function robotSizeFromMeta(meta: Record<string, unknown> | undefined | null): { w: number; l: number } | undefined {
   if (!meta) return undefined;
-  const r = meta.robot as { w?: unknown; l?: unknown } | null | undefined;
-  const w = r && typeof r === 'object' ? r.w : meta.robotW;
-  const l = r && typeof r === 'object' ? r.l : meta.robotL;
-  return fin(w) && fin(l) && w > 0 && l > 0 ? { w, l } : undefined;
+  const r = meta.robot;
+  return readSize(r && typeof r === 'object' ? r : { w: meta.robotW, l: meta.robotL });
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -85,7 +83,7 @@ export interface RouteStepView extends RouteStep {
 export interface RoutePlanView {
   name?: string;
   id?: string;
-  frame?: 'pedro' | 'ftc';
+  frame?: FieldFrame;
   alliance?: 'red' | 'blue';
   color?: string;
   robot?: { w: number; l: number };
@@ -101,6 +99,18 @@ export type PoseSource = 'fix' | 'odometry' | 'unknown';
 
 export const ROUTE_STEP_KINDS: readonly RouteStepKind[] = ['start', 'drive', 'intake', 'score', 'wait', 'park', 'end', 'marker'];
 
+/** The display name of each step kind (the legend and the route step list). */
+export const ROUTE_KIND_LABEL: Record<RouteStepKind, string> = {
+  start: 'Start',
+  drive: 'Drive',
+  intake: 'Intake',
+  score: 'Score',
+  wait: 'Wait',
+  park: 'Park',
+  end: 'End',
+  marker: 'Marker',
+};
+
 // ---------------------------------------------------------------------------------------------------------------
 // Formatting
 // ---------------------------------------------------------------------------------------------------------------
@@ -111,7 +121,8 @@ export function fmt1(n: number): string {
   return (r === 0 ? 0 : r).toFixed(1);
 }
 
-function fmtCount(n: number): string {
+/** A whole number as is, else one decimal. */
+export function fmtCount(n: number): string {
   return Number.isInteger(n) ? String(n) : fmt1(n);
 }
 
@@ -127,6 +138,12 @@ const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 const KIND_SET = new Set<string>(ROUTE_STEP_KINDS);
 const BAD = Symbol('bad');
+
+/** A footprint {w, l} when both are finite and positive, else undefined. */
+function readSize(o: { w?: unknown; l?: unknown }): { w: number; l: number } | undefined {
+  const { w, l } = o;
+  return fin(w) && fin(l) && w > 0 && l > 0 ? { w, l } : undefined;
+}
 
 /** Pose [x, y, h?]: undefined when absent, BAD when present but malformed.  Heading defaults to 0 for [x, y]. */
 function readPose(v: unknown): XYH | undefined | typeof BAD {
@@ -272,15 +289,14 @@ function buildPlan(v: unknown): RoutePlanView | null {
   if (name) plan.name = name;
   const id = str(r.id);
   if (id) plan.id = id;
-  if (r.frame === 'pedro' || r.frame === 'ftc') plan.frame = r.frame;
+  const frame = asFieldFrame(r.frame);
+  if (frame) plan.frame = frame;
   const alliance = typeof r.alliance === 'string' ? r.alliance.trim().toLowerCase() : '';
   if (alliance === 'red' || alliance === 'blue') plan.alliance = alliance;
   const color = str(r.color);
   if (color) plan.color = color;
-  const robot = r.robot as { w?: unknown; l?: unknown } | null | undefined;
-  if (robot && typeof robot === 'object' && fin(robot.w) && fin(robot.l) && robot.w > 0 && robot.l > 0) {
-    plan.robot = { w: robot.w, l: robot.l };
-  }
+  const robot = r.robot && typeof r.robot === 'object' ? readSize(r.robot) : undefined;
+  if (robot) plan.robot = robot;
   if (fin(r.totalSec) && r.totalSec >= 0) plan.totalSec = r.totalSec;
   return plan;
 }

@@ -97,19 +97,3 @@ export function githubPage(remote: string | null | undefined): string | null {
   const m = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(remote.trim());
   return m ? `https://github.com/${m[1]}/${m[2]}` : null;
 }
-
-/** Joins a folder and a relative path with the folder's separator style. */
-export function joinPath(dir: string, rel: string): string {
-  const sep = dir.includes('\\') ? '\\' : '/';
-  return dir.replace(/[\\/]+$/, '') + sep + rel.split(/[\\/]+/).join(sep);
-}
-
-export function dirName(p: string): string {
-  const i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
-  return i > 0 ? p.slice(0, i) : p;
-}
-
-export function baseName(p: string): string {
-  const i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
-  return p.slice(i + 1);
-}

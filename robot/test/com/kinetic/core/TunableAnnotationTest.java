@@ -1,5 +1,7 @@
 package com.kinetic.core;
 
+import com.kinetic.KineticTunable;
+
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -231,5 +233,25 @@ public class TunableAnnotationTest {
         } finally {
             core.stop();
         }
+    }
+
+    /** Explicit infinite bounds: open ends, like an omitted min or max. */
+    public static class InfiniteBounds {
+        @KineticTunable(min = Double.NEGATIVE_INFINITY, max = 10)
+        public static double LOW_OPEN = 5;
+        @KineticTunable(min = 0, max = Double.POSITIVE_INFINITY)
+        public static double HIGH_OPEN = 5;
+    }
+
+    @Test
+    public void infiniteAnnotationBoundUsesOneSidedText() {
+        // checkRange keys on finiteness: an infinite bound is open, so the rule is one-sided
+        InfiniteBounds.LOW_OPEN = 5;
+        InfiniteBounds.HIGH_OPEN = 5;
+        core.tunables().register(InfiniteBounds.class);
+        assertEquals("TunableAnnotationTest.InfiniteBounds.LOW_OPEN must be at most 10, not 11",
+                error("TunableAnnotationTest.InfiniteBounds.LOW_OPEN", 11));
+        assertEquals("TunableAnnotationTest.InfiniteBounds.HIGH_OPEN must be at least 0, not -1",
+                error("TunableAnnotationTest.InfiniteBounds.HIGH_OPEN", -1));
     }
 }

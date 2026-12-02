@@ -2,7 +2,7 @@
 // gallery).  It can be hidden, and its left edge drags to resize it between SIDE_PANEL_MIN and SIDE_PANEL_MAX px
 // (arrow keys work on the focused edge).  The page keeps the open state, the tab, and the width.
 import { useRef, useState } from 'react';
-import { SIDE_PANEL_DEFAULT, SIDE_PANEL_MAX, SIDE_PANEL_MIN } from './layoutStore';
+import { SIDE_PANEL_DEFAULT, SIDE_PANEL_MAX, SIDE_PANEL_MIN, clampPanelWidth } from './layoutStore';
 import { TopicTree } from './TopicTree';
 import { WidgetGallery } from './WidgetGallery';
 import { DashIcon, type DashIconName } from './icons';
@@ -13,10 +13,6 @@ const TABS: { id: SidePanelTab; label: string; icon: DashIconName; key: string }
   { id: 'topics', label: 'Topics', icon: 'topics', key: 'T' },
   { id: 'widgets', label: 'Widgets', icon: 'widgets', key: 'A' },
 ];
-
-export function clampPanelWidth(w: number): number {
-  return Math.round(Math.min(SIDE_PANEL_MAX, Math.max(SIDE_PANEL_MIN, Number.isFinite(w) ? w : SIDE_PANEL_DEFAULT)));
-}
 
 export interface SidePanelProps {
   tab: SidePanelTab;

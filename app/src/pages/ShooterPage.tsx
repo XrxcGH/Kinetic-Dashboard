@@ -2,125 +2,26 @@
 // and aim readout, shot table editor, shot session, flywheel tuner, and the trajectory estimate.  Each
 // panel shows when this robot has what it needs (a camera or vision topics, a SHOT_TABLE tunable, flywheel topics or
 // gains); a robot with none of them gets one setup card instead of a page of empty panels.  The navigation shows the
-// page only for such robots (useShooterPageRelevant, pages/index.ts).  Panel settings are saved on this laptop.
-import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode } from 'react';
+// page only for such robots (useShooterPageRelevant in shooter/shooterSources.ts).  Panel settings are saved on this laptop.
+import { useId, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
 import { Modal } from '../components/Modal';
 import type { WidgetSettingsProps } from '../dashboard/types';
-import { isElectron, native } from '../lib/ipc';
-import { navigate } from '../lib/nav';
-import { useRobot, type RobotStore } from '../robot/store';
-import { CameraView, CameraSettings, CAMERA_DEFAULTS, isLimelightCamera, type CameraConfig } from '../widgets/special/CameraWidget';
+import { openDoc } from '../lib/nav';
+import { useRobot } from '../robot/store';
+import { CameraView, CameraSettings, CAMERA_DEFAULTS, type CameraConfig } from '../widgets/special/CameraWidget';
 import { LimelightReadout, LimelightSettings, LIMELIGHT_DEFAULTS, type LimelightConfig } from '../widgets/special/LimelightWidget';
-import { ShotTableEditor, ShotTableSettings, SHOT_TABLE_DEFAULTS, type ShotTableConfig } from '../widgets/special/ShotTableWidget';
+import { ShotTableEditor, ShotTableSettings } from '../widgets/special/ShotTableWidget';
+import { SHOT_TABLE_DEFAULTS, type ShotTableConfig } from '../tuning/shotTable';
 import { ControlTuner, FLYWHEEL_DEFAULTS, TunerSettings, type TunerConfig } from '../widgets/special/TunerWidgets';
 import { TrajectorySettings, TrajectoryView, TRAJECTORY_DEFAULTS, type TrajectoryConfig } from '../widgets/special/TrajectoryWidget';
-import { guessShooterTopics } from '../tuning/shooterTopics';
 import { WidgetState } from '../widgets/basic/common';
-import { findShotTable, hasFlywheelGains } from '../robot/discover';
 import { ShotSession } from './shooter/ShotSession';
 import { OpModeQuick } from '../components/OpModeRunner';
 import { HeadButton, Icon, PanelCard } from '../components/panelKit';
 import type { IconName as SharedIconName } from '../components/icons';
 import { usePersistentConfig, usePersistentState } from '../lib/storage';
+import { useShooterSources } from './shooter/shooterSources';
 import '../components/panelKit.css';
-
-// ------------------------------------------------------------------------------------------------ what the robot has
-
-export interface ShooterSources {
-  /** A robot camera, or topics of vision code (Limelight/, Vision/, AprilTag/...). */
-  vision: boolean;
-  /** Topics under the readout prefix (Limelight/ by default): the aim readout has something to show. */
-  readout: boolean;
-  /** A camera or topics that are the Limelight's. */
-  limelight: boolean;
-  /** A shot table tunable (SHOT_TABLE, or a double[][] named like one). */
-  shotTable: boolean;
-  /** Flywheel topics (Shooter/VelocityTps or this robot's own), or flywheel gains. */
-  flywheel: boolean;
-}
-const NONE: ShooterSources = { vision: false, readout: false, limelight: false, shotTable: false, flywheel: false };
-const KEYS = Object.keys(NONE) as (keyof ShooterSources)[];
-const anySource = (s: ShooterSources) => s.vision || s.shotTable || s.flywheel;
-
-const VISION_TOPIC = /^(limelight|vision|apriltags?|camera|photon\w*)\//i;
-
-// Computed from the topic list, the tunables, and hello, which change far less often than the values: cached per
-// set of references, so the store selector below stays cheap at the data rate.
-const memos = new Map<string, { topics: unknown; tunables: unknown; hello: unknown; out: ShooterSources }>();
-function computeSources(s: RobotStore, prefix: string): ShooterSources {
-  const memo = memos.get(prefix);
-  if (memo && s.topics === memo.topics && s.tunableById === memo.tunables && s.hello === memo.hello) return memo.out;
-  const names = Object.keys(s.topics);
-  const cams = s.hello?.cameras ?? [];
-  const pre = prefix.trim();
-  const readout = !!pre && names.some((n) => n.startsWith(pre));
-  const limelight = names.some((n) => /^limelight\//i.test(n)) || cams.some((c) => isLimelightCamera(c.name));
-  const vision = readout || limelight || cams.length > 0 || names.some((n) => VISION_TOPIC.test(n));
-  const shotTable = !!findShotTable(s.tunableById);
-  const g = guessShooterTopics(s.topics);
-  // Gains named like a flywheel's only: an arm's or a lift's PIDF does not make a shooter.
-  const flywheel = names.includes(FLYWHEEL_DEFAULTS.measTopic) || (!!g.target && !!g.actual) || hasFlywheelGains(s.tunableById);
-  const out = { vision, readout, limelight, shotTable, flywheel };
-  if (memos.size > 8) memos.clear();
-  memos.set(prefix, { topics: s.topics, tunables: s.tunableById, hello: s.hello, out });
-  return out;
-}
-const encode = (s: ShooterSources) => KEYS.map((k) => (s[k] ? '1' : '0')).join('');
-const decode = (bits: string): ShooterSources => Object.fromEntries(KEYS.map((k, i) => [k, bits[i] === '1'])) as unknown as ShooterSources;
-
-// What the last robot that sent its topic list had, remembered on this laptop, so the page and its nav entry stay put
-// while the robot is off (and appear at start-up for a team that has a shooter).
-const SEEN_KEY = 'kinetic.shooter.seen';
-let seenBits: string | null = (() => {
-  try {
-    const bits = localStorage.getItem(SEEN_KEY);
-    if (bits != null) return bits;
-    // A laptop that used this page before the page became optional keeps it until a robot says otherwise.
-    const usedBefore =
-      localStorage.getItem('kinetic.page') === 'shooter' ||
-      ['camera', 'limelight', 'shotTable', 'flywheel', 'trajectory', 'tunerOpMode'].some((k) => localStorage.getItem(`kinetic.shooter.${k}`) != null);
-    return usedBefore ? encode({ vision: true, readout: true, limelight: true, shotTable: true, flywheel: true }) : null;
-  } catch {
-    return null;
-  }
-})();
-const seenListeners = new Set<() => void>();
-function setSeen(bits: string) {
-  if (bits === seenBits) return;
-  seenBits = bits;
-  try {
-    localStorage.setItem(SEEN_KEY, bits);
-  } catch {
-    /* private mode */
-  }
-  seenListeners.forEach((l) => l());
-}
-function subscribeSeen(l: () => void) {
-  seenListeners.add(l);
-  return () => {
-    seenListeners.delete(l);
-  };
-}
-
-/**
- * What this robot has for the page.  While connected (after the topic list arrived) it is what the robot publishes;
- * otherwise what the last robot had.  `known` is false when there is neither.
- */
-export function useShooterSources(prefix = LIMELIGHT_DEFAULTS.prefix): ShooterSources & { live: boolean; known: boolean } {
-  const live = useRobot((s) => s.status === 'connected' && s.source === 'live' && s.topicsListed);
-  const bits = useRobot((s) => (s.status === 'connected' && s.topicsListed ? encode(computeSources(s, prefix)) : ''));
-  const seen = useSyncExternalStore(subscribeSeen, () => seenBits);
-  useEffect(() => {
-    if (live && bits) setSeen(bits);
-  }, [live, bits]);
-  const use = bits || seen;
-  return useMemo(() => ({ ...(use ? decode(use) : NONE), live: !!bits, known: !!use }), [use, bits]);
-}
-
-/** Whether the navigation should list this page: the robot (or the last one) has a camera, vision, a shot table, or a flywheel. */
-export function useShooterPageRelevant(): boolean {
-  return anySource(useShooterSources());
-}
 
 // ------------------------------------------------------------------------------------------------ panel
 
@@ -187,21 +88,6 @@ function Panel<C>({
 
 function FlywheelSettings(p: WidgetSettingsProps<TunerConfig>) {
   return <TunerSettings mode="flywheel" {...p} />;
-}
-
-/** Opens one of the guides shipped with the app on the Help page. */
-async function openGuide(file: string) {
-  if (isElectron) {
-    try {
-      const info = await native.app.info();
-      const sep = info.docsDir.includes('\\') ? '\\' : '/';
-      navigate('docs', { path: `${info.docsDir}${sep}${file}` });
-      return;
-    } catch {
-      /* fall through to the Help page */
-    }
-  }
-  navigate('docs');
 }
 
 // ------------------------------------------------------------------------------------------------ quick-run OpModes
@@ -333,7 +219,7 @@ export default function ShooterPage() {
             <button type="button" className="btn" onClick={() => setShowAll(true)}>
               Show the panels anyway
             </button>
-            <button type="button" className="btn ghost" onClick={() => void openGuide('shooter-vision.md')}>
+            <button type="button" className="btn ghost" onClick={() => void openDoc('shooter-vision.md')}>
               Open the shooter and vision guide
             </button>
           </div>

@@ -6,7 +6,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import type { ToolsInfo } from '@shared/ipc';
-import { isElectron, native } from '../lib/ipc';
+import { isElectron, native, openExternal } from '../lib/ipc';
+import { joinPath } from '../lib/paths';
 import { useProjectDir } from '../lib/appSettings';
 import { notify } from '../components/toast';
 import { useRobot, type RobotStore } from '../robot/store';
@@ -15,7 +16,8 @@ import { PRODUCT } from '@shared/names';
 import { Icon, type IconName } from '../components/icons';
 import { Callout, CardHead } from '../components/pageKit';
 import './code/code.css';
-import { rovingKeyDown, rovingTabIndex } from '../components/pickers';
+import './integrations/integrations.css';
+import { rovingKeyDown, rovingTabIndex } from '../lib/a11y';
 import '../components/panelKit.css';
 
 const VIEWS = ['apps', 'tabs'] as const;
@@ -87,11 +89,10 @@ function useProjectLibs(dir: string | null | undefined): Set<Lib> {
       return;
     }
     let alive = true;
-    const sep = dir.includes('\\') ? '\\' : '/';
     void (async () => {
       let text = '';
       for (const rel of GRADLE_FILES) {
-        const p = dir + sep + rel.split('/').join(sep);
+        const p = joinPath(dir, rel);
         try {
           if (await native.fs.exists(p)) text += '\n' + (await native.fs.readText(p));
         } catch {
@@ -153,9 +154,9 @@ function closeTab(id: number) {
   });
 }
 
-function openExternal(url: string) {
-  if (isElectron) void native.shell.openExternal(url).catch((e) => notify(String(e), 'err'));
-  else window.open(url, '_blank', 'noopener');
+/** Opens a web page outside the app and reports a failure. */
+function openPage(url: string) {
+  openExternal(url, (e) => notify(String(e), 'err'));
 }
 
 export default function IntegrationsPage() {
@@ -368,7 +369,7 @@ function AppCard({
         )}
         <button
           className={`btn ${canEmbed ? 'ghost' : reach === 'down' ? '' : 'primary'}`}
-          onClick={() => openExternal(url)}
+          onClick={() => openPage(url)}
           aria-label={`Open ${app.name} in the browser`}
           title="Open this page in your web browser"
         >
@@ -384,7 +385,7 @@ function DocList({ links }: { links: DocLink[] }) {
     <ul className="wa-links">
       {links.map((d) => (
         <li key={d.url}>
-          <button className="wa-link" onClick={() => openExternal(d.url)} title={d.url}>
+          <button className="wa-link" onClick={() => openPage(d.url)} title={d.url}>
             <Icon name="external" />
             <span className="wa-link-text">
               <strong>{d.name}</strong>
@@ -489,7 +490,7 @@ function Viewer() {
           <Icon name="globe" size={14} />
           <input readOnly value={st?.url || current.url} aria-label="Page address" onFocus={(e) => e.currentTarget.select()} />
         </label>
-        <button className="btn small" onClick={() => openExternal(st?.url || current.url)} aria-label="Open this page in the browser" title="Open this page in your web browser">
+        <button className="btn small" onClick={() => openPage(st?.url || current.url)} aria-label="Open this page in the browser" title="Open this page in your web browser">
           <Icon name="external" size={14} /> Browser
         </button>
         <button className="btn small ghost" onClick={() => closeTab(current.id)} aria-label="Close this tab">
@@ -577,7 +578,7 @@ function ToolsSection({ libs }: { libs: Set<Lib> }) {
             <button
               className="btn"
               disabled={!gh}
-              onClick={() => gh && openExternal(gh)}
+              onClick={() => gh && openPage(gh)}
               title={gh ? 'Open the repository in your web browser' : 'Choose a project with a GitHub remote on the Code & Deploy page'}
             >
               <Icon name="external" /> Open GitHub page

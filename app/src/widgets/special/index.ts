@@ -1,4 +1,4 @@
-// OWNER: specialized widgets work (field, camera/Limelight, shot table, flywheel/PID tuner, hardware...).
+// Specialized widgets: field, camera, Limelight, shot table, trajectory, tuners, hardware, choosers, drive.
 import type { WidgetDefinition } from '../../dashboard/types';
 import { fieldWidget } from './FieldWidget';
 import { cameraWidget } from './CameraWidget';

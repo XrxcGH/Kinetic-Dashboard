@@ -6,10 +6,10 @@ import type { KPath } from '@shared/protocol';
 import { useAutoTimeline, usePathTrajectory } from './derived';
 import { AbIcon } from './icons';
 import { formatSeconds } from './ioCore';
+import { AUTO_PERIOD_S } from './model';
 import { timeAtT } from './math/trajectory';
 import { parseFileKey, useAutoBuilder, type PreviewState } from './store';
 
-export const AUTO_PERIOD_S = 30;
 const SPEEDS: PreviewState['speed'][] = [0.5, 1, 2];
 
 interface Mark {

@@ -48,8 +48,8 @@ Animations follow the system's reduce motion setting; turn that on to switch the
 |---|---|
 | **Load** | Switches the dashboard to that layout. |
 | **Rename**, **Export**, **Delete** | Renames it, saves it as a JSON file, or deletes it (the layout in use cannot be deleted). |
-| **Save current as…** | Saves the dashboard you have now under a new name. |
-| **Open from file…** | Adds a layout JSON file from this laptop to the list, and offers to use it. |
+| **Save this layout as…** | Saves the dashboard you have now under a new name. |
+| **Add from a file…** | Adds a layout JSON file from this laptop to the list, and offers to use it. |
 | **Download from robot…** | Loads the layout stored on the robot: overwrite matching tabs, merge, or full reload. |
 | **Upload to robot** | Stores this layout on the robot, so other laptops can download it. |
 | **Pick the widget for me** | When you drop a topic on the dashboard, use the best-fitting widget without asking. |
@@ -64,7 +64,7 @@ The folder with your FTC robot code (the one that contains `TeamCode`). **Tunabl
 
 | Setting | What it does |
 |---|---|
-| **Field drawing** | **BIOBUZZ 2026-27** (a built-in drawing measured from CAD) or **Plain tiles** for another season or a practice field. |
+| **Field drawing** | **BIOBUZZ 2026-27** (a built-in drawing measured from the official field CAD; dimensions only, the CAD is not distributed) or **Plain tiles** for another season or a practice field. |
 | **Field frame** | How to read poses when the robot code names no frame: **Automatic** (Pedro), **Pedro**, or **FTC field frame** (Road Runner, SparkFun OTOS, SDK AprilTag poses). Code that calls `Kinetic.setFieldFrame` always wins. See [Field frames](robot-api.md#field-frames). |
 | **Robot size** | **Automatic** uses the size the robot code publishes (`Kinetic.setRobotSize`, or a route's robot size), else 18 × 18 in. **Custom** sets a width and length in inches for robots whose code does not publish one. |
 

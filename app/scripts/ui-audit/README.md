@@ -14,10 +14,10 @@ You need the renderer and, for the "connected" passes, the robot simulator:
 
 ```
 cd app
-npm run web                      # Vite dev server, http://localhost:5180 (leave it running)
+npx vite --port 5180 --strictPort   # Vite dev server, http://localhost:5180 (leave it running)
 # start the simulator too (ws://localhost:5810/ws); without it every pass runs disconnected
-npm run audit:ui -- --quick      # about 2 minutes: 1366x768 only
-npm run audit:ui                 # full run, about 8 to 10 minutes
+npm run audit:ui -- --quick         # about 2 minutes: 1366x768 only
+npm run audit:ui                    # full run, about 8 to 10 minutes
 ```
 
 Options (after `--`):

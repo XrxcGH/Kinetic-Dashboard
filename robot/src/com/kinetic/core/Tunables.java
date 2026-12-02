@@ -12,7 +12,9 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -56,6 +58,11 @@ public final class Tunables {
         boolean declared = true, whileRunning = true;
 
         boolean hasRange() {
+            return hasRange(min, max);
+        }
+
+        /** True when either bound is finite (an infinite bound is open). */
+        static boolean hasRange(double min, double max) {
             return min > Double.NEGATIVE_INFINITY || max < Double.POSITIVE_INFINITY;
         }
     }
@@ -209,7 +216,7 @@ public final class Tunables {
             return;
         }
         // getDeclaredClasses() order is unspecified; sort by the order of appearance in the binary name for stability
-        java.util.Arrays.sort(nested, new java.util.Comparator<Class<?>>() {
+        Arrays.sort(nested, new Comparator<Class<?>>() {
             @Override
             public int compare(Class<?> a, Class<?> b) {
                 return a.getName().compareTo(b.getName());
@@ -275,7 +282,7 @@ public final class Tunables {
                 step = 0;
             }
             m.step = step;
-            boolean hasRange = min > Double.NEGATIVE_INFINITY || max < Double.POSITIVE_INFINITY;
+            boolean hasRange = Annotation.hasRange(min, max);
             if (problem == null && (Double.isNaN(min) || Double.isNaN(max))) {
                 problem = "min and max must be numbers";
             } else if (problem == null && min > max) {
@@ -332,20 +339,22 @@ public final class Tunables {
         return sb.toString();
     }
 
+    /**
+     * "between min and max", "at least min", or "at most max". Each caller decides which bounds count: a field's range
+     * by finiteness, a topic's meta by key presence (so an infinite bound there still reads "between").
+     */
+    static String ruleText(boolean hasMin, double min, boolean hasMax, double max) {
+        if (hasMin && hasMax) return "between " + fmt(min) + " and " + fmt(max);
+        return hasMin ? "at least " + fmt(min) : "at most " + fmt(max);
+    }
+
     /** Refuses a converted value outside the entry's range (every element of an array). */
     private static void checkRange(Entry e, Object v) {
         Annotation a = e.ann;
         if (a == null || !a.hasRange()) return;
         String bad = firstOutside(v, a.min, a.max);
         if (bad == null) return;
-        String rule;
-        if (a.min > Double.NEGATIVE_INFINITY && a.max < Double.POSITIVE_INFINITY) {
-            rule = "between " + fmt(a.min) + " and " + fmt(a.max);
-        } else if (a.min > Double.NEGATIVE_INFINITY) {
-            rule = "at least " + fmt(a.min);
-        } else {
-            rule = "at most " + fmt(a.max);
-        }
+        String rule = ruleText(a.min > Double.NEGATIVE_INFINITY, a.min, a.max < Double.POSITIVE_INFINITY, a.max);
         String what = e.type.endsWith("]") ? "Every value of " + e.id : e.id;
         throw new OutOfRangeException(what + " must be " + rule + ", not " + bad);
     }
@@ -788,11 +797,7 @@ public final class Tunables {
     static String readFile(File f) throws IOException {
         InputStream in = new FileInputStream(f);
         try {
-            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
-            return new String(bo.toByteArray(), WsCodec.UTF8);
+            return new String(Io.readAll(in), WsCodec.UTF8);
         } finally {
             in.close();
         }

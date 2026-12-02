@@ -1,0 +1,200 @@
+// Code & Deploy, Deploy card: install the APK over Wi-Fi or USB with adb and check what the robot runs.
+import { useCallback, useEffect, useState } from 'react';
+import type { AdbDevice } from '@shared/ipc';
+import { ipcErrorText, native } from '../../lib/ipc';
+import { useAppSetting } from '../../lib/appSettings';
+import { notify, notifyError } from '../../components/toast';
+import { buildAndDeploy, useCode } from './codeStore';
+import { StepList } from './Console';
+import { WIFI_ADB } from '@shared/names';
+import { Icon } from '../../components/icons';
+import { Callout, CardHead } from '../../components/pageKit';
+import { AsyncButton, useBuildOptions, type Ctx } from './shared';
+
+export function DeployCard({ ctx }: { ctx: Ctx }) {
+  const [kind, setKind] = useAppSetting<'wifi' | 'usb'>('deployTarget', 'wifi');
+  const [address, setAddress] = useAppSetting<string>('deployWifiAddress', WIFI_ADB);
+  const [restart, setRestart] = useAppSetting<boolean>('restartAfterInstall', true);
+  const [devices, setDevices] = useState<AdbDevice[] | null>(null);
+  const [devError, setDevError] = useState<string | null>(null);
+  const [serial, setSerial] = useState('');
+  const status = useCode((s) => s.status);
+  const pipeline = useCode((s) => s.pipelineRunning);
+  const busy = status === 'running' || pipeline;
+  const o = useBuildOptions(ctx);
+
+  const refresh = useCallback(async () => {
+    try {
+      const d = await native.adb.devices();
+      setDevices(d);
+      setDevError(null);
+      setSerial((cur) => (d.some((x) => x.serial === cur) ? cur : (d.find((x) => x.transport === 'usb' && x.state === 'device')?.serial ?? '')));
+    } catch (e) {
+      setDevices([]);
+      setDevError(ipcErrorText(e));
+    }
+  }, []);
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const usb = (devices ?? []).filter((d) => d.transport === 'usb');
+  const wifiConnected = (devices ?? []).some((d) => d.transport === 'wifi' && d.state === 'device' && d.serial === (address.includes(':') ? address : `${address}:5555`));
+  const target = kind === 'wifi' ? ({ kind: 'wifi', address } as const) : ({ kind: 'usb', serial } as const);
+  const targetOk = kind === 'wifi' ? !!address.trim() : !!serial;
+  const canDeploy = !!ctx.info?.isFtcProject && targetOk && !busy;
+
+  const connect = async () => {
+    const r = await native.adb.connect(address);
+    if (r.ok) notify((r.stdout || 'Connected.').trim(), 'ok');
+    else notify(`${(r.stdout + r.stderr).trim()}\nIs the laptop on the robot Wi-Fi?`, 'err', { title: 'adb connect failed' });
+    void refresh();
+  };
+  const deploy = async (build: boolean, apkPath?: string) => {
+    try {
+      const ok = await buildAndDeploy({
+        dir: ctx.dir,
+        jdk: o.jdk || undefined,
+        offline: o.offline,
+        target,
+        restart,
+        build,
+        apk: apkPath,
+        hasLib: !!ctx.info?.hasKinetic,
+        hasKineticGradle: !!ctx.info?.hasKineticGradle,
+        hasGit: !!ctx.info?.git,
+      });
+      notify(ok ? 'Deployed to the robot.' : 'Deploy stopped: see the step list.', ok ? 'ok' : 'err');
+    } catch (e) {
+      notifyError('Could not deploy to the robot', e);
+    }
+    void refresh();
+  };
+  const installOther = async () => {
+    const p = await native.dialog.openFile('Choose an APK to install', [{ name: 'Android app', extensions: ['apk'] }]);
+    if (p) await deploy(false, p);
+  };
+
+  return (
+    <section className="panel pg-card cd-card" aria-labelledby="deploy-title">
+      <CardHead icon="rocket" title="Deploy" id="deploy-title" sub="Install the app on the Control Hub over Wi-Fi or a USB cable">
+        {kind === 'wifi' ? (
+          <span className={`badge ${wifiConnected ? 'ok' : 'off'}`}>{wifiConnected ? '✓ adb connected' : '○ adb not connected'}</span>
+        ) : (
+          <span className={`badge ${serial ? 'ok' : 'off'}`}>{serial ? '✓ USB device ready' : '○ No USB device'}</span>
+        )}
+      </CardHead>
+      <div className="cd-field">
+        <span className="cd-field-label" id="target-label">
+          How is the robot connected?
+        </span>
+        <div className="cd-choices" role="radiogroup" aria-labelledby="target-label">
+          {(
+            [
+              ['wifi', 'Wi-Fi', 'This laptop is on the robot Wi-Fi', 'wifi'],
+              ['usb', 'USB cable', 'The Control Hub is plugged into this laptop', 'usb'],
+            ] as const
+          ).map(([id, label, hint, icon]) => (
+            <button
+              key={id}
+              role="radio"
+              aria-checked={kind === id}
+              className={`cd-choice ${kind === id ? 'active' : ''}`}
+              onClick={() => setKind(id)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setKind(id === 'wifi' ? 'usb' : 'wifi');
+                  const other = e.currentTarget.parentElement?.querySelector<HTMLElement>(`[data-kind="${id === 'wifi' ? 'usb' : 'wifi'}"]`);
+                  other?.focus();
+                }
+              }}
+              data-kind={id}
+              tabIndex={kind === id ? 0 : -1}
+            >
+              <span className="cd-choice-icon" aria-hidden>
+                <Icon name={icon} size={18} />
+              </span>
+              <span className="cd-choice-text">
+                <span className="cd-choice-title">{label}</span>
+                <span className="cd-choice-hint">{hint}</span>
+              </span>
+              <span className="cd-choice-mark" aria-hidden>
+                <Icon name="check" size={12} />
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+      {kind === 'wifi' ? (
+        <div className="cd-field fade-in">
+          <label htmlFor="wifi-addr">Robot address for adb</label>
+          <div className="cd-inline">
+            <input id="wifi-addr" className="input mono" value={address} onChange={(e) => setAddress(e.target.value)} placeholder={WIFI_ADB} />
+            <AsyncButton onClick={connect} disabled={!address.trim() || busy} title="Run adb connect now (Deploy also does this by itself)">
+              <Icon name="wifi" /> Connect
+            </AsyncButton>
+          </div>
+          <span className={`hint ${wifiConnected ? 'text-go' : ''}`}>
+            {wifiConnected ? '✓ adb is connected to the robot.' : `Join the robot Wi-Fi first. Deploy connects automatically. A Control Hub answers at ${WIFI_ADB}.`}
+          </span>
+        </div>
+      ) : (
+        <div className="cd-field fade-in">
+          <span className="cd-field-label">USB devices</span>
+          {usb.length === 0 ? (
+            devices == null ? (
+              <span className="hint">
+                <span className="spinner" aria-hidden /> Looking for devices…
+              </span>
+            ) : (
+              <Callout>No USB device found. Plug the Control Hub into this laptop (some cables only charge), then press Refresh.</Callout>
+            )
+          ) : (
+            <ul className="cd-file-list" role="radiogroup" aria-label="USB devices">
+              {usb.map((d) => (
+                <li key={d.serial}>
+                  <label className="checkbox" style={{ flex: 1, minWidth: 0 }}>
+                    <input type="radio" name="usb-device" checked={serial === d.serial} onChange={() => setSerial(d.serial)} disabled={d.state !== 'device'} />
+                    <span className="truncate" title={`Serial ${d.serial}`}>
+                      {d.model ?? d.serial}
+                    </span>
+                  </label>
+                  <span className={`badge ${d.state === 'device' ? 'ok' : 'warn'}`}>{d.state === 'device' ? '✓ Ready' : `! ${d.state}`}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="cd-actions">
+            <AsyncButton className="btn small" onClick={refresh} ariaLabel="Refresh the device list" title="Look for USB devices again">
+              <Icon name="refresh" size={14} /> Refresh
+            </AsyncButton>
+          </div>
+        </div>
+      )}
+      {devError && <Callout kind="err">{devError}</Callout>}
+      <label className="checkbox" title="After the install, start the robot app again so the new code runs">
+        <input type="checkbox" checked={restart} onChange={(e) => setRestart(e.target.checked)} />
+        Restart the robot app after install
+      </label>
+      <div className="cd-actions">
+        <button
+          className="btn go cd-big-btn"
+          onClick={() => void deploy(true)}
+          disabled={!canDeploy}
+          title="Build the APK, install it on the robot, and check that the robot runs it"
+        >
+          <Icon name="rocket" size={18} /> Build &amp; Deploy
+        </button>
+        <button className="btn" onClick={() => void deploy(false)} disabled={!canDeploy} title="Install the APK from the last build, without building again">
+          Install last build
+        </button>
+        <button className="btn ghost" onClick={() => void installOther()} disabled={!targetOk || busy} title="Install any .apk file from this laptop">
+          Install an .apk…
+        </button>
+      </div>
+      {!ctx.info?.isFtcProject && <span className="hint">Choose an FTC project folder first (Project card).</span>}
+      <StepList />
+    </section>
+  );
+}

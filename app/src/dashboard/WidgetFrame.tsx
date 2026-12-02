@@ -24,7 +24,8 @@ import {
 import { WidgetEnvContext, useDefaultUpdatePeriod, useRobotLive, type WidgetEnv } from './widgetEnv';
 import { setDragPayload } from './dragState';
 import { CARD_KEYS_HINT_ID, announceGrid } from '../lib/a11y';
-import { DashIcon } from './icons';
+import { DashIcon, type DashIconName } from './icons';
+import { useStableCallback } from '../lib/hooks';
 import { WidgetState } from '../widgets/basic/common';
 
 /** What a keyboard move or resize that did not happen is announced as. */
@@ -82,7 +83,11 @@ class WidgetErrorBoundary extends Component<{ children: ReactNode; resetKey: unk
 
 // ------------------------------------------------------------------------------------------------ size
 
-function useElementSize<T extends HTMLElement>(): [React.RefObject<T>, { width: number; height: number }] {
+/**
+ * The element's content box (clientWidth / clientHeight, rounded), kept current with a ResizeObserver.  Not the same
+ * measurement as lib/canvas useElementSize (getBoundingClientRect), so the two stay separate.
+ */
+function useContentBoxSize<T extends HTMLElement>(): [React.RefObject<T>, { width: number; height: number }] {
   const ref = useRef<T>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
@@ -102,6 +107,35 @@ function useElementSize<T extends HTMLElement>(): [React.RefObject<T>, { width: 
 }
 
 // ------------------------------------------------------------------------------------------------ frame
+
+interface TitleButtonProps {
+  className: string;
+  icon: DashIconName;
+  label: string;
+  title: string;
+  /** Opens a menu (aria-haspopup). */
+  menu?: boolean;
+  onClick(e: React.MouseEvent<HTMLButtonElement>): void;
+}
+
+/** A title-bar button: its click and mouse-down stop at the button, so they never select or drag the card. */
+function TitleButton({ className, icon, label, title, menu, onClick }: TitleButtonProps) {
+  return (
+    <button
+      className={className}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick(e);
+      }}
+      onMouseDown={(e) => e.stopPropagation()}
+      aria-label={label}
+      aria-haspopup={menu ? 'menu' : undefined}
+      title={title}
+    >
+      <DashIcon name={icon} size={15} />
+    </button>
+  );
+}
 
 export interface WidgetFrameProps {
   tabId: string;
@@ -144,7 +178,7 @@ function WidgetFrameImpl({
   const isList = inst.type === LIST_LAYOUT_TYPE;
   const def = isList ? undefined : widgetDef(inst.type);
   const nested = !!parentId;
-  const [contentRef, size] = useElementSize<HTMLDivElement>();
+  const [contentRef, size] = useContentBoxSize<HTMLDivElement>();
   const [renaming, setRenaming] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const blockedTimer = useRef<number | null>(null);
@@ -173,9 +207,7 @@ function WidgetFrameImpl({
   const setConfig = useCallback((patch: Record<string, unknown>) => setWidgetConfig(tabId, inst.id, patch), [tabId, inst.id]);
   // "Open the settings" for the widget itself (WidgetState's "Choose topic"): a stable callback that always opens the
   // current instance, so a config change does not re-render every widget through a new env.
-  const settingsRef = useRef({ onSettings, inst });
-  settingsRef.current = { onSettings, inst };
-  const openSettings = useCallback(() => settingsRef.current.onSettings(settingsRef.current.inst), []);
+  const openSettings = useStableCallback(() => onSettings(inst));
   const period = inst.updatePeriodMs ?? defaultPeriod;
   const env = useMemo<WidgetEnv>(
     () => ({ id: inst.id, updatePeriodMs: period, editing, connected: live, openSettings }),
@@ -374,46 +406,25 @@ function WidgetFrameImpl({
           </span>
         )}
         <span className="wf-title-side wf-actions">
-          <button
+          <TitleButton
             className="wf-btn wf-btn-settings wf-nodrag"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSettings(inst);
-            }}
-            onMouseDown={(e) => e.stopPropagation()}
-            aria-label={`Settings for ${title}`}
+            icon="gear"
+            label={`Settings for ${title}`}
             title="Widget settings: choose its robot value, title, and size (Enter)"
-          >
-            <DashIcon name="gear" size={15} />
-          </button>
-          <button
+            onClick={() => onSettings(inst)}
+          />
+          <TitleButton
             className="wf-btn wf-btn-more wf-nodrag"
+            icon="more"
+            label={`More actions for ${title}`}
+            title="More actions"
+            menu
             onClick={(e) => {
-              e.stopPropagation();
               const r = e.currentTarget.getBoundingClientRect();
               onContextMenu({ clientX: r.left, clientY: r.bottom + 4 }, inst);
             }}
-            onMouseDown={(e) => e.stopPropagation()}
-            aria-label={`More actions for ${title}`}
-            aria-haspopup="menu"
-            title="More actions"
-          >
-            <DashIcon name="more" size={15} />
-          </button>
-          {editing && (
-            <button
-              className="wf-btn wf-nodrag danger"
-              onClick={(e) => {
-                e.stopPropagation();
-                remove();
-              }}
-              onMouseDown={(e) => e.stopPropagation()}
-              aria-label={`Remove ${title}`}
-              title="Remove widget (Delete)"
-            >
-              <DashIcon name="close" size={15} />
-            </button>
-          )}
+          />
+          {editing && <TitleButton className="wf-btn wf-nodrag danger" icon="close" label={`Remove ${title}`} title="Remove widget (Delete)" onClick={remove} />}
         </span>
       </div>
       <div className={`wf-body${isList ? ' wf-list-body' : ''}`} style={pad ? { padding: nested ? Math.min(pad, 8) : pad } : undefined}>
@@ -480,13 +491,4 @@ function ListLayoutBody({
       ))}
     </div>
   );
-}
-
-/** Keeps a stable callback identity for memoized frames. */
-export function useStableCallback<T extends (...args: never[]) => unknown>(fn: T): T {
-  const ref = useRef(fn);
-  useEffect(() => {
-    ref.current = fn;
-  });
-  return useCallback(((...args) => ref.current(...args)) as T, []);
 }

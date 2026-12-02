@@ -1,6 +1,6 @@
 # Protocol
 
-This page is for people extending Kinetic. The exact message fields are defined in [`app/shared/protocol.ts`](../app/shared/protocol.ts), the single source of truth for both sides.
+This page is for people extending Kinetic. The exact message fields are defined in [`app/shared/protocol.ts`](../app/shared/protocol.ts), the source of truth; the Java side mirrors it by hand.
 
 ## Transport
 
@@ -16,7 +16,8 @@ The robot library opens **one TCP port, 5810**, on the Robot Controller (the sam
 | `GET /api/tunables`, `/api/topics` | Snapshots as JSON (for scripts). `/api/topics` has `topics` (name, type, kind, meta) and `values`. |
 | `GET /api/layout` | A dashboard layout stored on the robot. |
 | `GET /api/logs/robot` | The end of the Robot Controller log. |
-| `GET /camera/limelight` | The Limelight's MJPEG stream, passed through. |
+| `GET /camera/<name>` | A registered camera's MJPEG stream, passed through (the name in lowercase, spaces as `-`): `/camera/limelight` while a Limelight 3A is configured, or a camera added with `Kinetic.camera`. |
+| `/api/autos`, `/api/autos/file` | Auto Builder files on the robot: `GET` the list, and `GET`, `PUT`, or `DELETE` one file. See [Robot endpoints](#robot-endpoints). |
 
 The library also forwards TCP ports **5800** and **5801** to the Limelight (`172.29.0.1`), so its web UI opens from the laptop.
 
@@ -30,7 +31,7 @@ Every HTTP answer allows cross-origin requests.
 
 Topics under `Field/` carry a `kind` that tells the Field widget how to draw them. Units are inches and radians (counter-clockwise, 0 along the frame's +x). Their `meta` carries only what the robot code set:
 
-- `meta.frame`, after `Kinetic.setFieldFrame(...)`: `pedro` (Pedro Pathing: origin in the red alliance wall / audience corner, +x toward blue, +y away from the audience, 0 to 144 in) or `ftc` (the official FTC field frame: origin at the field center, +y from the red wall toward blue, +x at right angles to it, -72 to 72 in). The two are turned 90 degrees apart: x<sub>pedro</sub> = y<sub>ftc</sub> + 72, y<sub>pedro</sub> = 72 − x<sub>ftc</sub>, heading<sub>pedro</sub> = heading<sub>ftc</sub> − 90° (with half the field size for 72), like Pedro Pathing's `FTCCoordinates`. Without `meta.frame` the Field widget uses its **Frame** setting (**Automatic** = Pedro). See [Field frames](autos-field.md#field-frames).
+- `meta.frame`, after `Kinetic.setFieldFrame(...)`: `pedro` (Pedro Pathing: origin in the red alliance wall / audience corner, +x toward blue, +y away from the audience, 0 to 144 in) or `ftc` (the official FTC field frame: origin at the field center, +y from the red wall toward blue, +x at right angles to it, -72 to 72 in). The two are turned 90 degrees apart: x<sub>pedro</sub> = y<sub>ftc</sub> + 72, y<sub>pedro</sub> = 72 − x<sub>ftc</sub>, heading<sub>pedro</sub> = heading<sub>ftc</sub> − 90° (with half the field size for 72), like Pedro Pathing's `FTCCoordinates`. Without `meta.frame` the Field widget uses its **Frame** setting (**Automatic** = Pedro). See [Field frames](robot-api.md#field-frames).
 - `meta.robot`, after `Kinetic.setRobotSize(width, length)`: the robot footprint `{ "w": 17.62, "l": 17.8 }` in inches, which the Field widget draws unless the user set a size.
 
 | Kind | Type | Value |
@@ -115,6 +116,7 @@ On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics
 | `tunable` | One constant changed (by any laptop or by the robot). |
 | `log` | A log line; `src: "notify"` is a notification, `src: "selectTab"` switches the dashboard tab. |
 | `devices`, `gamepadStatus`, `result`, `pong` | Device list, laptop-gamepad state, command answers, latency. |
+| `competition` | Just before the robot turns its Kinetic server off for competition mode: who turned it on (`sources`), the flag file, a one-sentence message, and the delay before the connection closes (`closingInMs`). |
 
 ## App to robot
 
@@ -127,10 +129,13 @@ On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics
 | `hwMonitor`, `hwSet` | Live device readings; commands for the device tester OpMode only. |
 | `layoutPut` | Stores a dashboard layout on the robot. |
 | `ping`, `sync` | Latency; resend everything. |
+| `competition` | Switches the robot to competition mode (`enabled: true`, sent once). The robot writes its flag file, answers with `result`, sends `competition`, and closes every connection. Only when `hello.features.competitionMode` is true. |
 
 Commands that carry `req` get a `result` message with the same number (`ok`, and `error` text when it failed).
 
 ## Auto Builder files and endpoints
+
+The Auto Builder page arrives in the next release; the `com.kinetic.auto` runtime and the endpoints below are in the library now.
 
 The [Auto Builder](auto-builder.md) stores each project as three kinds of JSON files. The TypeScript types are in the "Auto Builder" section of [`app/shared/protocol.ts`](../app/shared/protocol.ts) (`KProject`, `KPath`, `KAuto`, `KCommandNode`, and the `RobotAuto*` responses); the Java classes in `com.kinetic.auto` read the same fields. Units are inches, degrees, and seconds.
 

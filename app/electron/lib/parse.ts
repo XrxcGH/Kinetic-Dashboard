@@ -1,4 +1,4 @@
-// Pure parsers for git / adb output (unit-tested in tests/parse.test.mjs).
+// Pure parsers for git / adb output (unit-tested in tests/mainHelpers.test.mjs).
 import type { AdbDevice, JdkInfo } from '../../shared/ipc';
 
 /** Parses `git status --porcelain=v1 -b -z`. */

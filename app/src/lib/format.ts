@@ -36,13 +36,6 @@ export function formatValue(v: unknown, fmt: NumberFormat = {}): string {
   }
 }
 
-/** Short type text for a value (used in the topic tree when no TopicInfo exists). */
-export function valueTypeName(v: unknown): string {
-  if (Array.isArray(v)) return v.length && typeof v[0] === 'string' ? 'string[]' : typeof v[0] === 'boolean' ? 'boolean[]' : 'double[]';
-  if (typeof v === 'number') return 'double';
-  return typeof v;
-}
-
 /** 83500 -> "1:23.5", 5000 -> "0:05" */
 export function formatDuration(ms: number, tenths = false): string {
   if (!Number.isFinite(ms) || ms < 0) ms = 0;
@@ -59,11 +52,6 @@ export function formatClock(ms: number, millis = true): string {
   const d = new Date(ms);
   const p = (n: number, w = 2) => String(n).padStart(w, '0');
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}${millis ? '.' + p(d.getMilliseconds(), 3) : ''}`;
-}
-
-/** Robot ms -> "12.345 s" */
-export function formatRobotTime(ms: number): string {
-  return `${(ms / 1000).toFixed(3)} s`;
 }
 
 export function formatBytes(n: number): string {

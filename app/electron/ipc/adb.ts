@@ -1,10 +1,9 @@
 // adb.* : list devices, connect over Wi-Fi, install the APK, restart the Robot Controller app.
-import path from 'node:path';
 import type { AdbDevice, CommandResult, ProcHandle } from '../../shared/ipc';
 import { parseDevices } from '../lib/parse';
 import { startProc } from './proc';
 import { detectTools } from './tools';
-import { absPath, exists, notOption, run, str } from './util';
+import { absPath, exists, notOption, run, str, type Handler } from './util';
 
 /** applicationId of every FTC SDK project (build.common.gradle) and its launcher activity (FtcRobotController manifest). */
 export const RC_PACKAGE = 'com.qualcomm.ftcrobotcontroller';
@@ -77,7 +76,6 @@ async function shellCmd(cmd: unknown, serial: unknown): Promise<CommandResult> {
   return run(adb(), [...serialArgs(serial), 'shell', c], { timeoutMs: 60_000 });
 }
 
-type Handler = (...args: unknown[]) => unknown;
 export const adbHandlers = {
   'adb.devices': devices,
   'adb.connect': connect,
@@ -87,8 +85,3 @@ export const adbHandlers = {
   'adb.pull': pull,
   'adb.shell': shellCmd,
 } satisfies Record<string, Handler>;
-
-export const adbDir = () => {
-  const p = detectTools().adb;
-  return p ? path.dirname(p) : null;
-};

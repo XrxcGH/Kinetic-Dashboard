@@ -19,7 +19,7 @@ import {
   sendActiveToRobot,
   locationLabel,
 } from './io';
-import { activeEntry, anyDirty, canRedo, canUndo, useAutoBuilder, type AutoBuilderState, type EditorTool, type HistoryKey, type RobotSync, type ViewState } from './store';
+import { activeEntry, anyDirty, undoTarget, useAutoBuilder, type EditorTool, type RobotSync, type ViewState } from './store';
 
 const TOOLS: { id: EditorTool; label: string; icon: AbIconName; pathOnly: boolean; hint: string }[] = [
   { id: 'select', label: 'Select', icon: 'cursor', pathOnly: false, hint: 'Select and drag (V)' },
@@ -70,16 +70,6 @@ function IconButton({ icon, label, onClick, disabled, shortcut, pressed, classNa
       {children}
     </button>
   );
-}
-
-/** What the Undo / Redo buttons act on: the project (no-go areas) while a no-go area is selected and it has
- *  history, else the open file, else the project (a no-go area drawn while the file has no history).  Close to the
- *  canvas's Ctrl+Z / Ctrl+Y rule, so the buttons are never disabled while the keys still have something to undo. */
-export function undoTarget(s: AutoBuilderState, redo: boolean): HistoryKey | null {
-  const can = (k: HistoryKey) => (redo ? canRedo(s, k) : canUndo(s, k));
-  if (s.selection.kind === 'keepOut' && can('project')) return 'project';
-  if (s.active && can(s.active)) return s.active;
-  return can('project') ? 'project' : null;
 }
 
 export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { onToggleBrowser(): void; browserOpen: boolean; browserCollapsible: boolean }) {

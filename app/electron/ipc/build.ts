@@ -1,13 +1,13 @@
 // build.* : run the project's own Gradle wrapper (same as Android Studio) with a chosen JDK.
 import path from 'node:path';
 import type { BuildOptions, ProcHandle } from '../../shared/ipc';
-import { checkInternet } from './appHandlers';
+import { APK_REL, DEFAULT_TASK } from '../../shared/names';
+import { checkInternet } from './settings';
 import { emitOutput, startProc } from './proc';
 import { detectTools, readJdk } from './tools';
 import { absPath, exists, isDir, isWin } from './util';
 
-export const DEFAULT_TASK = ':TeamCode:assembleDebug';
-export const APK_REL = path.join('TeamCode', 'build', 'outputs', 'apk', 'debug', 'TeamCode-debug.apk');
+const APK_PATH = path.join(...APK_REL.split('/'));
 
 /** Gradle task names and flags only: no spaces or shell characters (they go through cmd.exe on Windows). */
 const SAFE_ARG = /^[A-Za-z0-9_:.\-=/@+,]+$/;
@@ -17,7 +17,7 @@ export function checkGradleArg(a: unknown): string {
 }
 
 export function apkPath(dirArg: unknown): string | null {
-  const p = path.join(absPath(dirArg, 'dir'), APK_REL);
+  const p = path.join(absPath(dirArg, 'dir'), APK_PATH);
   return exists(p) ? p : null;
 }
 
@@ -60,7 +60,7 @@ export async function startBuild(optsArg: unknown): Promise<ProcHandle> {
 
   const onExit = (code: number, id: string) => {
     if (code === 0) {
-      const apk = path.join(dir, APK_REL);
+      const apk = path.join(dir, APK_PATH);
       if (exists(apk)) emitOutput(id, 'info', `APK: ${apk}`);
     }
   };

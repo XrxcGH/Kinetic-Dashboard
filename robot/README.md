@@ -11,10 +11,10 @@ robot/
                                    KineticMechanism, KineticDrive, KineticPidf), KineticRoles, @KineticTunable
   src/com/kinetic/adapt/...        KineticAdapters: one-line publishers for Pedro Pathing, Road Runner, Pinpoint, OTOS,
                                    Limelight 3A, VisionPortal AprilTags, and FTC Dashboard packets (reflection only)
-  src/com/kinetic/auto/...         Auto Builder runtime (paths, autos, named commands, KineticAutoOpMode)
+  src/com/kinetic/auto/...         Auto Builder runtime (paths, autos, named commands)
   src/com/kinetic/core/...         pure Java: server, JSON, topics, tunables, telemetry, gamepad, logs
   src/com/kinetic/ftc/...          FTC SDK glue (hooks, telemetry wrapper, OpModes, devices, Limelight, device tester,
-                                   Kinetic Competition Mode)
+                                   Kinetic Competition Mode, KineticAutoOpMode)
   examples/                        KineticAutoExample.java (an Auto Builder OpMode)
   kinetic.gradle                   build snapshot (build.json + source.zip packaged as APK assets)
   sim/                             simulator (no robot needed)
@@ -50,8 +50,9 @@ Requirements: an Android Studio FTC project (OnBot Java and Blocks: see `docs/ro
 minSdk 24. The library uses only `java.*` plus the SDK.
 
 FTC SDK: tested with **12.0**. Devices that only newer SDKs or vendors provide (Limelight 3A, goBILDA Pinpoint) and
-libraries such as Pedro Pathing, Road Runner, and FTC Dashboard are recognized by class and method name, never imported, and the library is written to build on **SDK 8.1 or newer** (the first with
-the universal `IMU` interface); versions before 12.0 are untested. `docs/robot-setup.md` states the same.
+libraries such as Pedro Pathing, Road Runner, and FTC Dashboard are recognized by class and method name, never imported,
+and the library is written to build on **SDK 8.1 or newer** (the first with the universal `IMU` interface); versions
+before 12.0 are untested. `docs/robot-setup.md` states the same.
 
 ## Connect
 
@@ -79,82 +80,40 @@ the universal `IMU` interface); versions before 12.0 are untested. `docs/robot-s
 ## API
 
 The full reference, with roles, units, frames, cost, a migration table, and complete examples for Pedro Pathing, Road
-Runner, VisionPortal, Limelight, arm or lift PIDF, and OnBot Java teams, is `docs/robot-api.md`. In short: all methods are
-static on `com.kinetic.Kinetic`, thread-safe, cheap enough for loop code, never throw into robot code (problems are logged
-once instead), work before the server starts, and do nothing in competition mode.
+Runner, VisionPortal, Limelight, arm or lift PIDF, and OnBot Java teams, is [`docs/robot-api.md`](../docs/robot-api.md).
+In short: all methods are static on `com.kinetic.Kinetic`, thread-safe, cheap enough for loop code, never throw into
+robot code (problems are logged once instead), work before the server starts, and do nothing in competition mode. The
+entry points:
 
 ```java
 // Values (dashboard topics, "/"-separated names such as "Arm/Angle")
-void put(String name, double v);                 // also float, int, long
-void put(String name, double v, String units);   // units sent once as meta.units
-void put(String name, boolean v);
-void put(String name, String v);
-void put(String name, Enum<?> v);                // its name()
-void put(String name, double[] v);               // also float[], int[], long[], boolean[], String[]
-void put(String name, List<?> v);                // number, string, or boolean list; else JSON (converts every call)
-void put(String name, Map<String, ?> v);         // JSON object
-void put(String name, Object v);                 // boxed numbers, CharSequence, arrays, collections, ...
-void putJson(String name, String json);          // must be valid JSON
+void put(String name, double v);                 // also units, booleans, text, enums, arrays, lists, maps, and JSON
 KineticTopic topic(String name);                 // cached handle: units, label, description, role, group, min/max/step
 KineticGroup group(String prefix);               // the whole value and input API under "prefix/"
 
 // Field (topics under "Field/"; inches and radians)
-void pose(String name, double xIn, double yIn, double headingRad);                  // "Field/<name>", kind pose
-void pose(String name, double xIn, double yIn, double headingRad, int tagsInView); // with the pose source
-void path(String name, double[] xyIn);                                               // [x0, y0, x1, y1, ...]
-void pathPoints(String name, List<double[]> xyPoints);
-FieldDraw field(String name);   // .circle .line .poly .rect .text .robot ... .send()
-RoutePlan route(String name);   // planned autonomous route ... .send()
-void routeStep(String name, int index);
-void setFieldFrame(String frame);   // "pedro" (0..144 in, corner origin) or "ftc" (-72..72 in, center origin)
-String fieldFrame();
-void setRobotSize(double widthIn, double lengthIn);
+void pose(String name, double xIn, double yIn, double headingRad);   // also with int tagsInView (the pose source)
+void path(String name, double[] xyIn);           // [x0, y0, x1, y1, ...]
+FieldDraw field(String name);                    // .circle .line .poly .rect .text .robot ... .send()
+RoutePlan route(String name);                    // planned autonomous route ... .send(); progress with routeStep
+void setFieldFrame(String frame);                // "pedro" (0..144 in, corner origin) or "ftc" (-72..72 in, center)
 
 // Structured helpers (your names, Kinetic's roles): stage values, then send()
-KineticOdometry odometry(String name);     // Field/<name>, <name>/Velocity, <name>/HeadingDeg; unit conversion
-KineticVision vision(String name);         // <name>/valid, tx, ty, ta, tags, tagCount, tagId, rangeIn, ..., Field/<name>
-KineticMechanism mechanism(String name);   // <name>/Setpoint, Measured, Output, AtTarget, Error, ... (renamable)
-KineticDrive drive(String name);           // wheel powers and velocities, chassis speeds, drive command
-void motor(String name, Object motor);                    // <name>/power, position, velocity (reflection)
-void motor(String name, Object motor, boolean current);   // plus <name>/current (one extra hub command)
+KineticOdometry odometry(String name);   KineticVision vision(String name);
+KineticMechanism mechanism(String name); KineticDrive drive(String name);
 
 // Inputs from the dashboard: the first call creates the writable topic; every call returns the current value
-double  number(String name, double def);
-double  number(String name, double def, double min, double max, double step);   // range enforced by the robot
-boolean toggle(String name, boolean def);
-String  text(String name, String def);
-String  chooser(String name, String[] options, String def);
-<E extends Enum<E>> E chooser(String name, E def);
-boolean button(String name);    // true once per dashboard press, then the topic resets to false
+double number(String name, double def);          // also toggle, text, chooser, and button
 
 // Tuning
-void tunables(Class<?>... classes);                      // fields may carry @KineticTunable (range, units, role, ...)
-void addTunableListener(TunableListener l);              // (id, value) -> { ... }; Kinetic.TunableListener also works
+void tunables(Class<?>... classes);              // fields may carry @KineticTunable (range, units, role, ...)
+void addTunableListener(TunableListener l);      // (id, value) -> { ... }; Kinetic.TunableListener also works
 KineticPidf pidf(String name, double kP, double kI, double kD, double kF);   // <name>/kP ... live gains
-double tunable(String name, KineticDoubleGetter g, KineticDoubleSetter s);    // a value your code owns
-double tunable(String name, KineticDoubleGetter g, KineticDoubleSetter s, double min, double max, double step);
-void liveTuning(boolean enabled);                        // false: the robot refuses every change from the laptop
-boolean isLiveTuning();
 
-// Status, logs, and misc
-void status(String text);                                // Robot/Status
-void status(String level, String text);                  // plus Robot/StatusLevel: ok, info, warn, or error
-void battery(double volts);                              // Robot/Battery
-void log(String msg);
-void log(String level, String src, String msg);          // level: debug, info, warn, or error
-void info(String src, String msg);                       // also warn(src, msg) and error(src, msg)
-void notify(String level, String title, String body);    // toast notification on the dashboard
-void selectTab(String tabName);                          // switch the dashboard to that tab
-boolean isDashboardConnected();
-void camera(String name, String upstreamMjpegUrl);       // an HTTP MJPEG stream, proxied at /camera/<lowercase name>
-boolean removeCamera(String name);
-static volatile String limelightHost = "172.29.0.1";    // default: forward only when a Limelight 3A is configured;
-                                                         // another address: always; null: never
-
-// Competition mode (FTC rules R704 and R904)
+// Status, logs, cameras, and competition mode (FTC rules R704 and R904)
+void status(String text);   void log(String msg);   void notify(String level, String title, String body);
+void camera(String name, String upstreamMjpegUrl);
 void competitionMode(boolean on);
-boolean isCompetitionMode();
-// Kinetic.Units: metersToInches, millimetersToInches, inchesToMeters, degreesToRadians, radiansToDegrees, wrapRadians
 ```
 
 Adapters for the libraries teams already use are in `com.kinetic.adapt.KineticAdapters` (reflection only, read only; call
@@ -254,9 +213,10 @@ state overwrites the injected one.
 ## Simulator
 
 Runs the same server on your laptop with fake OpModes, physics, telemetry, a fake Limelight stream, tunables, and
-devices, so the desktop app can be tested without a robot. It is a demo of one real robot: team 38063's 2026-27
-BIOBUZZ robot (its OpModes, its `BioBuzzConstants` tunables, a shooter, a Limelight, Pedro Pathing autos, and the Pedro
-field frame; see `docs/examples/team-38063.md`). None of that is required on your robot.
+devices, so the desktop app can be tested without a robot. It plays a demo shooter robot for the 2026-27 BIOBUZZ season
+(its OpModes, the `BioBuzzConstants` tunables, a shooter, a Limelight, Pedro Pathing autos, and the Pedro field frame;
+[Example: team 38063's robot](../docs/examples/team-38063.md) shows the real robot code it is modeled on). None of that
+is required on your robot.
 
 ```powershell
 robot\sim\run-sim.ps1                       # Windows
@@ -266,7 +226,7 @@ robot\sim\run-sim.ps1 --port 5810 --source C:\path\to\TeamCode\src\main
 
 Then connect the desktop app to `localhost:5810`. `--source` is the folder served as `/api/source.zip` (a TeamCode
 module folder or its `src/main`). `--storage` (default `robot/sim/data`) holds the simulator's `tunables.json`,
-`layout.json`, and robot log. The simulated OpModes mirror team 38063's list; hold the right trigger of virtual gamepad 1
+`layout.json`, and robot log. The simulated OpModes are the demo robot's; hold the right trigger of virtual gamepad 1
 to spin up the shooter, press A to feed, and use the left stick to drive. Autonomous OpModes follow the route chosen in
 the `Auto/Route` chooser and stop after 30 s.
 

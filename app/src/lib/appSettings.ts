@@ -1,9 +1,10 @@
 // App settings stored by the Electron main process (native.app.getSettings / setSettings), with a localStorage
 // fallback in a plain browser.  Known keys: projectDir (FTC project folder), recentHosts (string[]), fieldDefaults
 // (FieldAppDefaults: the field preset, frame, and robot size new Field widgets and the Autos page follow).
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { create } from 'zustand';
 import { isElectron, native } from './ipc';
+import type { FieldAppDefaults } from './fieldDefaults';
 
 const LS_KEY = 'kinetic.appSettings';
 
@@ -23,6 +24,13 @@ interface SettingsState {
 const useSettingsStore = create<SettingsState>(() => ({ loaded: false, values: readLocal() }));
 let loading: Promise<void> | null = null;
 
+// Writes are batched: the store updates at once (live previews such as the team color picker stay instant), and the
+// changed keys go to localStorage and the settings file at most every FLUSH_MS, not on every input event.
+const FLUSH_MS = 250;
+let pending: Record<string, unknown> | null = null;
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let waiters: (() => void)[] = [];
+
 export function loadAppSettings(): Promise<void> {
   if (loading) return loading;
   loading = (async () => {
@@ -40,17 +48,15 @@ export function loadAppSettings(): Promise<void> {
   return loading;
 }
 
+/** The value the store has now, without waiting for the settings file (before it loads: the localStorage copy). */
+export function peekAppSetting<T = unknown>(key: string): T | undefined {
+  return useSettingsStore.getState().values[key] as T | undefined;
+}
+
 export async function getAppSetting<T = unknown>(key: string): Promise<T | undefined> {
   await loadAppSettings();
   return useSettingsStore.getState().values[key] as T | undefined;
 }
-
-// Writes are batched: the store updates at once (live previews such as the team color picker stay instant), and the
-// changed keys go to localStorage and the settings file at most every FLUSH_MS, not on every input event.
-const FLUSH_MS = 250;
-let pending: Record<string, unknown> | null = null;
-let flushTimer: ReturnType<typeof setTimeout> | null = null;
-let waiters: (() => void)[] = [];
 
 /** Writes the batched setting changes now.  Called on a timer, and when the window is closing. */
 export function flushAppSettings(): Promise<void> {
@@ -124,24 +130,12 @@ export async function chooseProjectDir(current?: string): Promise<string | null>
 
 // ------------------------------------------------------------------------------------------------ field and robot
 
-/** 'auto': the frame the robot code names (Kinetic.setFieldFrame), else Pedro. */
-export type FieldFrameSetting = 'auto' | 'pedro' | 'ftc';
-
-/**
- * App-wide defaults of the Field widgets and the Autos page (Settings > Project > Field and robot).  A field stores its
- * own value only when the user overrides it in its settings; unset keys follow these.  Unset here: the built-in
- * season field, 'auto', and the size the robot code publishes (else 18 x 18 in, the FTC maximum).
- */
-export interface FieldAppDefaults {
-  preset?: string;
-  frame?: FieldFrameSetting;
-  robotW?: number;
-  robotL?: number;
-}
+// FieldFrameSetting, FieldAppDefaults, and DEFAULT_ROBOT_SIZE_IN live in the pure lib/fieldDefaults.ts (node-tested
+// modules import them from there); they are re-exported here.
+export { DEFAULT_ROBOT_SIZE_IN } from './fieldDefaults';
+export type { FieldAppDefaults, FieldFrameSetting } from './fieldDefaults';
 
 export const FIELD_DEFAULTS_KEY = 'fieldDefaults';
-/** Robot footprint (in) when neither the widget, the robot code, nor the app setting gives one: the FTC size limit. */
-export const DEFAULT_ROBOT_SIZE_IN = 18;
 
 const posNum = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined);
 
@@ -173,23 +167,4 @@ export function useFieldAppDefaults(): [FieldAppDefaults, (patch: Partial<FieldA
     void setAppSetting(FIELD_DEFAULTS_KEY, normalizeFieldDefaults({ ...cur, ...patch }));
   };
   return [value, set];
-}
-
-/** Small helper so components can wait for a promise once without boilerplate. */
-export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): { data: T | undefined; error: unknown; loading: boolean; reload(): void } {
-  const [state, setState] = useState<{ data: T | undefined; error: unknown; loading: boolean }>({ data: undefined, error: null, loading: true });
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    setState((s) => ({ ...s, loading: true }));
-    fn().then(
-      (data) => alive && setState({ data, error: null, loading: false }),
-      (error) => alive && setState({ data: undefined, error, loading: false }),
-    );
-    return () => {
-      alive = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, tick]);
-  return { ...state, reload: () => setTick((t) => t + 1) };
 }

@@ -1,6 +1,7 @@
 // Step-response statistics from topic history (setpoint vs measurement): rise time, overshoot, settling time,
 // steady-state error, and dips (a flywheel slowing down when a ball is fed).
 import type { Series } from '../robot/history';
+import { lowerBound } from '../lib/num';
 
 export interface StepStats {
   stepAt: number | null; // robot s of the last setpoint step
@@ -17,21 +18,10 @@ export interface StepStats {
   band: number;
 }
 
-export function lowerIndex(t: number[], x: number): number {
-  let lo = 0;
-  let hi = t.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (t[mid] < x) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
-}
-
 /** Value of a step-held series at time x (last sample at or before x), NaN before the first sample. */
 export function heldAt(s: Series | undefined, x: number): number {
   if (!s || !s.t.length) return NaN;
-  const i = lowerIndex(s.t, x + 1e-9) - 1;
+  const i = lowerBound(s.t, x + 1e-9) - 1;
   return i >= 0 ? s.v[i] : NaN;
 }
 
@@ -64,7 +54,7 @@ export function computeStepStats(
   const from = k >= 0 ? setpoint.v[k - 1] : NaN;
   stats.from = from;
   stats.stepAt = k >= 0 ? tStep : null;
-  const start = lowerIndex(meas.t, tStep);
+  const start = lowerBound(meas.t, tStep);
   let rise: number | null = null;
   let peak = -Infinity;
   let trough = Infinity;
@@ -92,7 +82,7 @@ export function computeStepStats(
   if (settledAt != null) {
     if (k >= 0) stats.settlingTime = settledAt - tStep;
     // steady-state error and dips after settling
-    const s0 = lowerIndex(meas.t, settledAt);
+    const s0 = lowerBound(meas.t, settledAt);
     let sum = 0;
     let n = 0;
     let inDip = false;

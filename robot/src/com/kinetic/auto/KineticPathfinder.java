@@ -10,6 +10,7 @@ import static com.kinetic.auto.KineticAutoMath.GRID_IN;
 import static com.kinetic.auto.KineticAutoMath.NEAREST_FREE_CELLS;
 import static com.kinetic.auto.KineticAutoMath.PATHFIND_CLEAR_IN;
 import static com.kinetic.auto.KineticAutoMath.SQRT2;
+import static com.kinetic.auto.KineticAutoMath.finite;
 
 /**
  * Grid A* around the no-go areas with string-pulling and a Bezier fit. All work happens in pedro
@@ -205,10 +206,6 @@ public final class KineticPathfinder {
         } catch (RuntimeException ex) {
             return new Result(null, null, "Route around failed: " + ex.getMessage());
         }
-    }
-
-    private static boolean finite(double v) {
-        return !Double.isNaN(v) && !Double.isInfinite(v);
     }
 
     /** Step 3: the cell containing the point, or the nearest free cell within NEAREST_FREE_CELLS; −1 when none. */

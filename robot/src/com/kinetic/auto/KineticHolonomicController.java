@@ -49,10 +49,6 @@ public final class KineticHolonomicController {
         px = py = pr = 0;
     }
 
-    private static double clamp(double v, double lo, double hi) {
-        return v < lo ? lo : (v > hi ? hi : v);
-    }
-
     /** The default each dashboard number was last read with (to follow project changes nobody tuned over). */
     private static final Map<String, Double> LAST_DEFAULTS = new HashMap<String, Double>();
 
@@ -106,7 +102,7 @@ public final class KineticHolonomicController {
         double rkP = num("Rotation/kP", defaults.rotationKP);
         double rkI = num("Rotation/kI", defaults.rotationKI);
         double rkD = num("Rotation/kD", defaults.rotationKD);
-        double dt = clamp(Double.isNaN(dtS) ? 0.02 : dtS, 0.001, 0.1);
+        double dt = KineticAutoMath.clamp(Double.isNaN(dtS) ? 0.02 : dtS, 0.001, 0.1);
 
         double h = target.headingDeg * KineticAutoMath.DEG;
         double ffx = target.velIn * Math.cos(h);
@@ -121,9 +117,9 @@ public final class KineticHolonomicController {
         erDeg = KineticAutoMath.shortestDeltaDeg(hr * KineticAutoMath.RAD2DEG, target.rotationDeg);
         double er = erDeg * KineticAutoMath.DEG;
 
-        ix = clamp(ix + ex * dt, -I_MAX_TRANSLATION, I_MAX_TRANSLATION);
-        iy = clamp(iy + ey * dt, -I_MAX_TRANSLATION, I_MAX_TRANSLATION);
-        ir = clamp(ir + er * dt, -I_MAX_ROTATION, I_MAX_ROTATION);
+        ix = KineticAutoMath.clamp(ix + ex * dt, -I_MAX_TRANSLATION, I_MAX_TRANSLATION);
+        iy = KineticAutoMath.clamp(iy + ey * dt, -I_MAX_TRANSLATION, I_MAX_TRANSLATION);
+        ir = KineticAutoMath.clamp(ir + er * dt, -I_MAX_ROTATION, I_MAX_ROTATION);
         double dx = first ? 0 : (ex - px) / dt;
         double dy = first ? 0 : (ey - py) / dt;
         double dr = first ? 0 : (er - pr) / dt;

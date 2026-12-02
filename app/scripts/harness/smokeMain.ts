@@ -6,7 +6,7 @@
 import { app, ipcMain } from 'electron';
 import path from 'node:path';
 import { registerIpc, CHANNELS } from '../../electron/ipc';
-import { eventTaps } from '../../electron/ipc/proc';
+import { eventTaps } from '../../electron/ipc/events';
 
 const projectDir = process.env.SMOKE_PROJECT || '';
 const doBuild = process.env.SMOKE_BUILD === '1';

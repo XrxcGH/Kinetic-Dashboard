@@ -10,10 +10,10 @@
 import type { AllianceFlip, AutoFrame, KKeepOut, KKeepOutShape, KPath, KPoint } from '@shared/protocol';
 import { bezierDeriv, bezierPoint, segmentControls, wrapDeg, RAD2DEG } from '../math/trajectory.ts';
 import { flipPoint, flipRotation } from '../math/frames.ts';
+import { round3 } from '../model.ts';
 
 const len = (dx: number, dy: number) => Math.sqrt(dx * dx + dy * dy);
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
-export const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 // ------------------------------------------------------------------------------------------------ display transform
 
@@ -150,12 +150,7 @@ export function clampInteriorT(t: number, waypointCount: number): number {
 
 /** Shift-snap of a waypoint t to multiples of `step` (0.05 by default), rounded to 3 decimals. */
 export function snapT(t: number, step = 0.05): number {
-  return r3(Math.round(t / step) * step);
-}
-
-/** Angle (deg) from a to b, in the frame of the two points. */
-export function angleTo(a: KPoint, b: KPoint): number {
-  return Math.atan2(b.y - a.y, b.x - a.x) * RAD2DEG;
+  return round3(Math.round(t / step) * step);
 }
 
 // ------------------------------------------------------------------------------------------------ keep-outs
@@ -165,7 +160,7 @@ export function flipShape(shape: KKeepOutShape, flip: AllianceFlip, frame: AutoF
   if (flip === 'none') return shape;
   const fp = (p: KPoint) => {
     const q = flipPoint(flip, frame, S, p.x, p.y);
-    return { x: r3(q.x), y: r3(q.y) };
+    return { x: round3(q.x), y: round3(q.y) };
   };
   if (shape.type === 'circle') {
     const c = fp({ x: shape.cx, y: shape.cy });
@@ -173,7 +168,7 @@ export function flipShape(shape: KKeepOutShape, flip: AllianceFlip, frame: AutoF
   }
   if (shape.type === 'polygon') return { type: 'polygon', points: shape.points.map(fp) };
   const c = fp({ x: shape.cx, y: shape.cy });
-  return { ...shape, cx: c.x, cy: c.y, rotationDeg: r3(wrapDeg(flipRotation(flip, frame, shape.rotationDeg))) };
+  return { ...shape, cx: c.x, cy: c.y, rotationDeg: round3(wrapDeg(flipRotation(flip, frame, shape.rotationDeg))) };
 }
 
 /**
@@ -208,9 +203,9 @@ export function sameShape(a: KKeepOutShape, b: KKeepOutShape): boolean {
 
 /** Rounds every coordinate of a shape to 3 decimals (the editor's write rule). */
 export function roundShape(shape: KKeepOutShape): KKeepOutShape {
-  if (shape.type === 'polygon') return { type: 'polygon', points: shape.points.map((p) => ({ x: r3(p.x), y: r3(p.y) })) };
-  if (shape.type === 'circle') return { ...shape, cx: r3(shape.cx), cy: r3(shape.cy), r: r3(shape.r) };
-  return { ...shape, cx: r3(shape.cx), cy: r3(shape.cy), w: r3(shape.w), h: r3(shape.h), rotationDeg: r3(shape.rotationDeg) };
+  if (shape.type === 'polygon') return { type: 'polygon', points: shape.points.map((p) => ({ x: round3(p.x), y: round3(p.y) })) };
+  if (shape.type === 'circle') return { ...shape, cx: round3(shape.cx), cy: round3(shape.cy), r: round3(shape.r) };
+  return { ...shape, cx: round3(shape.cx), cy: round3(shape.cy), w: round3(shape.w), h: round3(shape.h), rotationDeg: round3(shape.rotationDeg) };
 }
 
 /** A field-aligned rectangle spanned by two corners (min side `minIn`; a click makes a `clickIn` square). */

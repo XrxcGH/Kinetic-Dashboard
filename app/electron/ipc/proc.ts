@@ -1,9 +1,9 @@
 // Long-running processes (Gradle builds, adb install, git clone).  Each gets an id; its output is streamed to every
 // window as 'proc.output' events (complete lines, several per event), then one 'proc.exit'.
 import { spawn } from 'node:child_process';
-import { BrowserWindow } from 'electron';
 import type { ProcExitEvent, ProcHandle, ProcOutputEvent } from '../../shared/ipc';
-import { isWin, killTree } from './util';
+import { broadcast } from './events';
+import { errText, isWin, killTree } from './util';
 
 interface Running {
   pid?: number;
@@ -12,16 +12,6 @@ interface Running {
 }
 const procs = new Map<string, Running>();
 let counter = 0;
-
-/** Extra listeners for main-to-renderer events (used by the headless smoke test). */
-export const eventTaps = new Set<(channel: string, payload: unknown) => void>();
-
-export function broadcast(channel: string, payload: unknown) {
-  for (const tap of eventTaps) tap(channel, payload);
-  for (const w of BrowserWindow.getAllWindows()) {
-    if (!w.isDestroyed()) w.webContents.send(channel, payload);
-  }
-}
 
 export function emitOutput(id: string, stream: ProcOutputEvent['stream'], text: string) {
   broadcast('proc.output', { id, stream, text } satisfies ProcOutputEvent);
@@ -86,7 +76,7 @@ export function startProc(cmd: string, args: string[], opts: StartOptions = {}):
         detached: !isWin, // own process group so the whole tree can be killed
       });
     } catch (e) {
-      emitOutput(id, 'stderr', String(e instanceof Error ? e.message : e));
+      emitOutput(id, 'stderr', errText(e));
       procs.delete(id);
       opts.onExit?.(-1, id);
       emitExit(id, -1);
@@ -128,8 +118,4 @@ export function killProc(id: string) {
 
 export function killAll() {
   for (const id of [...procs.keys()]) killProc(id);
-}
-
-export function runningCount() {
-  return procs.size;
 }

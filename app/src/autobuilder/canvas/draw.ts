@@ -5,6 +5,7 @@
 import type { KRobotConfig } from '@shared/protocol';
 import { cssVar, seriesColors } from '../../lib/theme';
 import { fitText, speedColor, type BoxRect } from '../../field/fieldView';
+import { diamondPath } from '../../field/routeDraw';
 import { monoFont, uiFont, withAlpha, type Palette } from '../../lib/canvas';
 import { footprintCorners } from '../math/collision';
 import { DEG } from '../math/trajectory';
@@ -169,24 +170,6 @@ export function alertBadge(ctx: Ctx, x: number, y: number, C: EditorColors, r = 
   ctx.restore();
 }
 
-/** A numbered round badge (auto path order). */
-export function numberBadge(ctx: Ctx, x: number, y: number, n: number, fill: string, text: string, halo: string, r = 9) {
-  ctx.save();
-  ctx.fillStyle = fill;
-  ctx.strokeStyle = halo;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = text;
-  ctx.font = uiFont(n > 9 ? 9 : 11, 800);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(String(n), x, y + 0.5);
-  ctx.restore();
-}
-
 // ------------------------------------------------------------------------------------------------ path pieces
 
 /** Waypoint anchor: a numbered disc (a square when locked), with a chain badge when linked. */
@@ -329,12 +312,7 @@ export function drawDiamond(ctx: Ctx, x: number, y: number, color: string, st: {
   ctx.fillStyle = color;
   ctx.strokeStyle = C.halo;
   ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(x, y - d);
-  ctx.lineTo(x + d, y);
-  ctx.lineTo(x, y + d);
-  ctx.lineTo(x - d, y);
-  ctx.closePath();
+  diamondPath(ctx, x, y, d);
   ctx.fill();
   ctx.stroke();
   if (st.selected) ring(ctx, x, y, d + 4, C.ink, 1.5);
@@ -435,8 +413,10 @@ export function drawSpeedBand(ctx: Ctx, pts: readonly [number, number][], v: rea
   ctx.restore();
 }
 
-/** Speed legend: "Speed" + a gradient bar with "0" and the max (in/s) at its ends.  Returns its box. */
-/** anchor: the corner of the box at (x, y) ('br' / 'tr': x is its right edge). */
+/**
+ * Speed legend: "Slow", a gradient bar, and "Fast", with "0" and the max (in/s) under the bar's ends.  anchor: the corner
+ * of the box at (x, y) ('br' / 'tr': x is its right edge).  Returns its box.
+ */
 export function drawSpeedLegend(ctx: Ctx, x: number, y: number, vMax: number, C: EditorColors, anchor: LegendAnchor = 'bl', compact = false): BoxRect {
   if (compact) return drawSpeedLegendCompact(ctx, x, y, vMax, C, anchor);
   const barW = 96;
@@ -477,8 +457,9 @@ export function drawSpeedLegend(ctx: Ctx, x: number, y: number, vMax: number, C:
   return { x: bx, y: by, w, h };
 }
 
-/** One-row legend for small canvases: "Speed 0 [bar] 67 in/s". */
 type LegendAnchor = 'bl' | 'tl' | 'br' | 'tr';
+
+/** One-row legend for small canvases: "Speed 0 [bar] 67 in/s". */
 function drawSpeedLegendCompact(ctx: Ctx, x: number, y: number, vMax: number, C: EditorColors, anchor: LegendAnchor): BoxRect {
   const barW = 56;
   const pad = 6;

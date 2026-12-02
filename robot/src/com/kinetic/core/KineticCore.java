@@ -34,12 +34,20 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class KineticCore {
     public static final int PROTOCOL_VERSION = 1;
     public static final int DEFAULT_PORT = 5810;
-    public static final String VERSION = "1.0.0";
+    public static final String VERSION = "1.1.0";
     public static final String DEVICE_TESTER_OPMODE = "Kinetic Device Tester";
     public static final String STOP_OPMODE = "$Stop$Robot$";
     public static final String LAYOUT_FILE = "layout.json";
     /** U+2215 DIVISION SLASH: replaces '/' in telemetry captions so they stay one topic level. */
     public static final char DIVISION_SLASH = (char) 0x2215;
+    /** Name of the competition flag file in the FIRST folder: {@code /sdcard/FIRST/kinetic.competition}. */
+    public static final String COMPETITION_FILE_NAME = "kinetic.competition";
+    /** Competition-mode sources (bits of a vote mask): robot code, the flag file, and the app's command. */
+    public static final int VOTE_CODE = 1, VOTE_FILE = 2, VOTE_APP = 4;
+    /** How long the server keeps running after it tells the app it is closing (CompetitionMsg.closingInMs). */
+    public static final int COMPETITION_CLOSING_MS = 250;
+    /** Read-only boolean topic: false while robot code locked live tuning. */
+    public static final String LIVE_TUNING_TOPIC = "Kinetic/LiveTuning";
 
     private static final long START_NANOS = System.nanoTime();
     private static final KineticCore INSTANCE = new KineticCore();
@@ -136,6 +144,9 @@ public final class KineticCore {
     private volatile String telemetryJson;
     private volatile boolean telemetryDirty;
     private volatile boolean tunablesDirty;
+    /** When robot code last published "Robot/Battery" itself (Kinetic.battery). */
+    private volatile long batteryFromCodeNanos;
+    private volatile boolean batteryFromCodeSeen;
     private double lastTelemetrySent = -1e9;
 
     // gamepad + hardware monitor
@@ -339,15 +350,6 @@ public final class KineticCore {
 
     // ------------------------------------------------------------------------------------------------ competition mode
 
-    /** Name of the competition flag file in the FIRST folder: {@code /sdcard/FIRST/kinetic.competition}. */
-    public static final String COMPETITION_FILE_NAME = "kinetic.competition";
-    /** Competition-mode sources (bits of a vote mask): robot code, the flag file, and the app's command. */
-    public static final int VOTE_CODE = 1, VOTE_FILE = 2, VOTE_APP = 4;
-    /** How long the server keeps running after it tells the app it is closing (CompetitionMsg.closingInMs). */
-    public static final int COMPETITION_CLOSING_MS = 250;
-    /** Read-only boolean topic: false while robot code locked live tuning. */
-    public static final String LIVE_TUNING_TOPIC = "Kinetic/LiveTuning";
-
     /**
      * True while competition mode is on (any source): the server does not run, and the Kinetic API returns at once.
      * One volatile read; called at the top of every Kinetic API call.
@@ -482,7 +484,7 @@ public final class KineticCore {
         if (!running) return;
         broadcast(competitionJson(), false);
         final int g = generation;
-        startThread("kinetic-competition", new Runnable() {
+        Io.daemon("kinetic-competition", new Runnable() {
             @Override
             public void run() {
                 try {
@@ -574,25 +576,25 @@ public final class KineticCore {
         running = true;
         final int gen = ++generation;
         final ServerSocket acceptOn = ss;
-        startThread("kinetic-accept", new Runnable() {
+        Io.daemon("kinetic-accept", new Runnable() {
             @Override
             public void run() {
                 acceptLoop(acceptOn, gen);
             }
         });
-        startThread("kinetic-broadcast", new Runnable() {
+        Io.daemon("kinetic-broadcast", new Runnable() {
             @Override
             public void run() {
                 broadcastLoop(gen);
             }
         });
-        startThread("kinetic-gamepad", new Runnable() {
+        Io.daemon("kinetic-gamepad", new Runnable() {
             @Override
             public void run() {
                 gamepadLoop(gen);
             }
         });
-        startThread("kinetic-hwmon", new Runnable() {
+        Io.daemon("kinetic-hwmon", new Runnable() {
             @Override
             public void run() {
                 hwMonitorLoop(gen);
@@ -624,12 +626,6 @@ public final class KineticCore {
         httpSockets.clear();
     }
 
-    private static void startThread(String name, Runnable r) {
-        Thread t = new Thread(r, name);
-        t.setDaemon(true);
-        t.start();
-    }
-
     // ------------------------------------------------------------------------------------------------ logging
 
     public void log(String level, String src, String msg) {
@@ -643,7 +639,7 @@ public final class KineticCore {
                 if (offSink != null) offSink.log(lv, s, m);
                 return;
             }
-            String json =Json.write(Json.obj("t", "log", "ts", round3(now()), "level", lv, "src", s, "msg", m));
+            String json = Json.write(Json.obj("t", "log", "ts", round3(now()), "level", lv, "src", s, "msg", m));
             boolean transient_ = "notify".equals(s) || "selectTab".equals(s);
             if (!transient_) {
                 synchronized (logRing) {
@@ -726,9 +722,7 @@ public final class KineticCore {
         DeviceProvider p = deviceProvider;
         if (p == null) return;
         try {
-            List<DeviceInfo> l = p.listDevices();
-            devices = l == null ? null : new ArrayList<DeviceInfo>(l);
-            configName = p.configName();
+            loadDevices(p);
             broadcast(devicesJson(), false);
         } catch (Throwable t) {
             logInternal("warn", "Cannot list devices: " + t);
@@ -768,9 +762,6 @@ public final class KineticCore {
             // never throw into robot code
         }
     }
-
-    private volatile long batteryFromCodeNanos;
-    private volatile boolean batteryFromCodeSeen;
 
     /** Robot code published "Robot/Battery" itself (Kinetic.battery): the hub monitor skips its write for a while. */
     public void noteBatteryFromCode() {
@@ -1019,12 +1010,16 @@ public final class KineticCore {
 
     private void refreshDevicesQuiet() {
         try {
-            DeviceProvider p = deviceProvider;
-            List<DeviceInfo> l = p.listDevices();
-            devices = l == null ? null : new ArrayList<DeviceInfo>(l);
-            configName = p.configName();
+            loadDevices(deviceProvider);
         } catch (Throwable ignored) {
         }
+    }
+
+    /** Reads the device list and the configuration name from the provider. */
+    private void loadDevices(DeviceProvider p) {
+        List<DeviceInfo> l = p.listDevices();
+        devices = l == null ? null : new ArrayList<DeviceInfo>(l);
+        configName = p.configName();
     }
 
     // ------------------------------------------------------------------------------------------------ connections
@@ -1039,7 +1034,7 @@ public final class KineticCore {
                 if (running && gen == generation && !ss.isClosed()) logInternal("warn", "Accept failed: " + e.getMessage());
                 continue;
             }
-            startThread("kinetic-conn", new Runnable() {
+            Io.daemon("kinetic-conn", new Runnable() {
                 @Override
                 public void run() {
                     handleConnection(s);
@@ -1364,9 +1359,7 @@ public final class KineticCore {
                 double min = lo instanceof Number ? ((Number) lo).doubleValue() : Double.NEGATIVE_INFINITY;
                 double max = hi instanceof Number ? ((Number) hi).doubleValue() : Double.POSITIVE_INFINITY;
                 if (d < min || d > max) {
-                    String rule = lo instanceof Number && hi instanceof Number
-                            ? "between " + Tunables.fmt(min) + " and " + Tunables.fmt(max)
-                            : lo instanceof Number ? "at least " + Tunables.fmt(min) : "at most " + Tunables.fmt(max);
+                    String rule = Tunables.ruleText(lo instanceof Number, min, hi instanceof Number, max);
                     throw new IllegalArgumentException(name + " must be " + rule + ", not " + Tunables.fmt(d));
                 }
             }
@@ -1509,6 +1502,19 @@ public final class KineticCore {
         }
     }
 
+    /** Convenience for platforms: stops the gamepad injection of both slots (zeroes them once). */
+    public void stopGamepads() {
+        for (Slot s : slots) {
+            synchronized (s) {
+                if (s.enabled) {
+                    s.enabled = false;
+                    s.zeroPending = true;
+                }
+            }
+        }
+        broadcast(gamepadStatusJson(), false);
+    }
+
     private void handleHwMonitor(Map<String, Object> m) {
         if (hardwareMonitor == null) throw new IllegalStateException("The hardware monitor is not available");
         boolean en = Json.bool(m, "enabled", false);
@@ -1575,18 +1581,5 @@ public final class KineticCore {
         if (f.exists() && !f.delete()) throw new IOException("Cannot replace " + f);
         if (!tmp.renameTo(f)) throw new IOException("Cannot write " + f);
         logInternal("info", "Dashboard layout saved on the robot");
-    }
-
-    /** Convenience for platforms: stops the gamepad injection of both slots (zeroes them once). */
-    public void stopGamepads() {
-        for (Slot s : slots) {
-            synchronized (s) {
-                if (s.enabled) {
-                    s.enabled = false;
-                    s.zeroPending = true;
-                }
-            }
-        }
-        broadcast(gamepadStatusJson(), false);
     }
 }

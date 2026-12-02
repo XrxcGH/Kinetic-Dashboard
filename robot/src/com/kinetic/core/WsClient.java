@@ -134,14 +134,12 @@ public final class WsClient {
     }
 
     void startWriter() {
-        Thread w = new Thread(new Runnable() {
+        Io.daemon("kinetic-ws-writer-" + id, new Runnable() {
             @Override
             public void run() {
                 writerLoop();
             }
-        }, "kinetic-ws-writer-" + id);
-        w.setDaemon(true);
-        w.start();
+        });
     }
 
     private void writerLoop() {
@@ -224,7 +222,7 @@ public final class WsClient {
     private void closeSoon() {
         // let the writer flush a pending close frame, then close
         queue.add(CLOSE_TOKEN);
-        Thread t = new Thread(new Runnable() {
+        Io.daemon("kinetic-ws-close-" + id, new Runnable() {
             @Override
             public void run() {
                 try {
@@ -233,9 +231,7 @@ public final class WsClient {
                 }
                 close();
             }
-        }, "kinetic-ws-close-" + id);
-        t.setDaemon(true);
-        t.start();
+        });
     }
 
     void close() {

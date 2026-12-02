@@ -1,0 +1,82 @@
+// The Field widget's tool chips: where they go (a wrapping bar on top or a rail at the left, with or without labels)
+// and which ones move into the "More tools" menu when the card is small.  Pure layout math.
+import type { IconName } from '../../components/panelKit';
+
+export interface ToolSpec {
+  key: string;
+  icon: IconName;
+  label: string;
+  title: string;
+  ariaLabel?: string;
+  pressed?: boolean;
+  /** A toggle shown with a check mark in the "More tools" menu (pressed = checked). */
+  checkable?: boolean;
+  disabled?: boolean;
+  onClick(): void;
+}
+
+export const CHIP = 30; // tool chip height (and the width of an icon-only chip), px
+const CHIP_GAP = 6;
+const TOOLS_GAP = 8; // between the tools and the field
+
+function chipWidth(label: string): number {
+  return 46 + Math.ceil(label.length * 6.9);
+}
+
+/**
+ * Where the tool chips go so the square field stays as large as possible: a wrapping bar on top or a rail at the
+ * left, with labels when that costs little field (under a tenth), icons only (the label stays as the tooltip and the
+ * accessible name) when the card is small.
+ */
+function planTools(w: number, h: number, labels: string[]): { side: boolean; iconOnly: boolean; rows: number; field: number } {
+  const n = labels.length;
+  const measure = (side: boolean, iconOnly: boolean) => {
+    const widths = labels.map((l) => (iconOnly ? CHIP : chipWidth(l)));
+    if (side) {
+      const rows = Math.max(1, Math.min(n, Math.floor((h + CHIP_GAP) / (CHIP + CHIP_GAP))));
+      const cols = Math.ceil(n / rows);
+      let rail = 0;
+      for (let c = 0; c < cols; c++) rail += Math.max(...widths.slice(c * rows, (c + 1) * rows)) + (c ? CHIP_GAP : 0);
+      return { side, iconOnly, rows, field: Math.min(w - rail - TOOLS_GAP, h) };
+    }
+    let rows = 1;
+    let x = 0;
+    for (const cw of widths) {
+      if (x > 0 && x + CHIP_GAP + cw > w) {
+        rows++;
+        x = cw;
+      } else x += (x > 0 ? CHIP_GAP : 0) + cw;
+    }
+    return { side, iconOnly, rows, field: Math.min(w, h - rows * CHIP - (rows - 1) * CHIP_GAP - TOOLS_GAP) };
+  };
+  const better = (a: ReturnType<typeof measure>, b: ReturnType<typeof measure>) => (b.field > a.field ? b : a);
+  const labeled = better(measure(false, false), measure(true, false));
+  const icons = better(measure(false, true), measure(true, true));
+  return labeled.field >= Math.max(labeled.field, icons.field) * 0.9 ? labeled : icons;
+}
+
+/** Tools that move into the "More tools" menu first when the card is small (they are also in the widget settings). */
+const VIEW_TOOLS = new Set(['rotate', 'mirror']);
+
+/**
+ * Which tools stay as chips and which go into the "More tools" menu, so the field keeps at least about 70 % of the
+ * short side of the card: all chips when they fit, then the view tools (rotate, mirror) move into the menu, then
+ * everything but Measure (and the active tool, so it can be seen and stopped).
+ */
+export function splitTools(w: number, h: number, tools: ToolSpec[], more: ToolSpec) {
+  const short = Math.max(0, Math.min(w, h));
+  const attempt = (direct: ToolSpec[], overflow: ToolSpec[]) => {
+    const shown = overflow.length ? [...direct, more] : direct;
+    return { direct: shown, overflow, plan: planTools(w, h, shown.map((t) => t.label)) };
+  };
+  const all = attempt(tools, []);
+  if (all.plan.field >= short * 0.8) return all;
+  const lessView = attempt(
+    tools.filter((t) => !VIEW_TOOLS.has(t.key)),
+    tools.filter((t) => VIEW_TOOLS.has(t.key)),
+  );
+  if (lessView.overflow.length && lessView.plan.field >= short * 0.7) return lessView;
+  const keep = (t: ToolSpec) => t.key === 'measure' || (!!t.pressed && !t.checkable);
+  const minimal = attempt(tools.filter(keep), tools.filter((t) => !keep(t)));
+  return [all, lessView, minimal].reduce((a, b) => (b.plan.field > a.plan.field ? b : a));
+}

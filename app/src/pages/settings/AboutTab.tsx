@@ -1,0 +1,70 @@
+// Settings > About: versions, what is connected, and updates.
+import { PROTOCOL_VERSION } from '@shared/protocol';
+import { useRobot } from '../../robot/store';
+import { buildLabel } from '../../robot/selectors';
+import { isElectron } from '../../lib/ipc';
+import { UpdatesPanel } from '../../shell/update/UpdatesPanel';
+import { Card, IC } from './blocks';
+import { useAppInfo } from '../../lib/hooks';
+
+export function AboutTab() {
+  const hello = useRobot((s) => s.hello);
+  const info = useAppInfo();
+  return (
+    <div className="settings-cards">
+      <Card id="about" title="About Kinetic" icon={IC.info} wide>
+        <div className="settings-about">
+          <div className="settings-about-mark" aria-hidden="true">
+            ◢◤
+          </div>
+          <div className="settings-about-text">
+            <div className="settings-about-name">Kinetic</div>
+            <div className="settings-about-tag">
+              A real-time dashboard for FTC robots: live telemetry on a grid of widgets, tuning, OpMode control, and code deploy, built for shop sessions
+              and test days.
+            </div>
+            <div className="settings-about-ver mono">
+              {info ? `Version ${info.version}${info.isPackaged ? '' : ' (development)'}` : isElectron ? 'Version …' : 'Browser preview'}
+            </div>
+          </div>
+        </div>
+        <div className="kv settings-kv">
+          <span>Platform</span>
+          <span className="mono">{info?.platform ?? navigator.platform}</span>
+          <span>Protocol version</span>
+          <span className="mono">{PROTOCOL_VERSION}</span>
+          <span>Robot server</span>
+          <span className="mono">{hello ? `${hello.server} (protocol ${hello.protocol})` : 'Not connected'}</span>
+          <span>Robot</span>
+          <span>
+            {hello ? (
+              <>
+                <strong>{hello.robot.name}</strong>
+                {hello.robot.sim ? ' · simulator' : ''}
+                {hello.robot.sdk ? ` · SDK ${hello.robot.sdk}` : ''}
+                {hello.robot.device ? ` · ${hello.robot.device}` : ''}
+              </>
+            ) : (
+              '—'
+            )}
+          </span>
+          <span>Code on the robot</span>
+          <span className="mono settings-break">
+            {hello?.build?.commit ? `${buildLabel(hello.build)} · ${hello.build.time ?? ''}` : '—'}
+          </span>
+          {info && (
+            <>
+              <span>Data folder</span>
+              <span className="mono truncate" title={info.userDataDir}>
+                {info.userDataDir}
+              </span>
+            </>
+          )}
+        </div>
+      </Card>
+      <Card id="updates" title="Updates" sub="New versions come from GitHub Releases and install when Kinetic restarts" icon={IC.download} wide>
+        <UpdatesPanel />
+      </Card>
+    </div>
+  );
+}

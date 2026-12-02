@@ -2,7 +2,7 @@
 // (resolved against the doc's own folder), external links open in the browser, images load from disk.
 // navigate('docs', { path: '<absolute .md>', hash: 'heading-slug' }) opens any markdown file.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isElectron, native } from '../lib/ipc';
+import { isElectron, native, openExternal } from '../lib/ipc';
 import { useNav } from '../lib/nav';
 import { useProjectDir } from '../lib/appSettings';
 import { notify } from '../components/toast';
@@ -11,13 +11,11 @@ import { PRODUCT } from '@shared/names';
 import { Icon } from '../components/icons';
 import { Callout, EmptyState, PathText, SearchInput } from '../components/pageKit';
 import { prefersReducedMotion } from '../lib/a11y';
+import { joinPath, sameFile } from '../lib/paths';
 import './code/code.css';
+import './docs/docs.css';
 
 const LAST_DOC_KEY = 'kinetic.help.lastDoc';
-
-function sameFile(a: string, b: string) {
-  return a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase();
-}
 
 async function loadDocs(dir: string, group: DocEntry['group'], recursive: boolean): Promise<DocEntry[]> {
   if (!dir || !(await native.fs.exists(dir))) return [];
@@ -69,8 +67,7 @@ function DocsDesktop() {
     let alive = true;
     (async () => {
       const info = await native.app.info();
-      const sep = info.docsDir.includes('\\') ? '\\' : '/';
-      const [top, moved] = await Promise.all([loadDocs(info.docsDir, 'app', false), loadDocs(`${info.docsDir}${sep}examples`, 'example', false)]);
+      const [top, moved] = await Promise.all([loadDocs(info.docsDir, 'app', false), loadDocs(joinPath(info.docsDir, 'examples'), 'example', false)]);
       // One team's notes are examples, listed apart from the guides so they never read as setup steps.
       const docs = top.filter((d) => !isExampleDoc(d.path));
       const examples = [...top.filter((d) => isExampleDoc(d.path)).map((d) => ({ ...d, group: 'example' as const })), ...moved];
@@ -106,9 +103,8 @@ function DocsDesktop() {
       return;
     }
     (async () => {
-      const sep = projectDir.includes('\\') ? '\\' : '/';
-      const docs = await loadDocs(`${projectDir}${sep}docs`, 'project', true);
-      const readmePath = `${projectDir}${sep}README.md`;
+      const docs = await loadDocs(joinPath(projectDir, 'docs'), 'project', true);
+      const readmePath = joinPath(projectDir, 'README.md');
       if (await native.fs.exists(readmePath)) {
         const text = await native.fs.readText(readmePath).catch(() => '');
         docs.unshift({ path: readmePath, text, title: `${docTitle(text, readmePath)} (README)`, group: 'project' });
@@ -159,7 +155,6 @@ function DocsDesktop() {
     const all = [...appDocs, ...exampleDocs, ...projDocs];
     const target = (last && all.find((d) => sameFile(d.path, last!))) || appDocs[0] || projDocs[0];
     if (target) void open(target.path, undefined, false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params, loaded, projDocs.length]);
 
   const rendered = useMemo(() => (current ? renderMarkdown(current.text, current.path) : null), [current]);
@@ -183,7 +178,7 @@ function DocsDesktop() {
     const doc = a.getAttribute('data-doc');
     if (ext) {
       e.preventDefault();
-      void native.shell.openExternal(ext).catch((err) => notify(String(err), 'err'));
+      openExternal(ext, (err) => notify(String(err), 'err'));
     } else if (anchor != null) {
       e.preventDefault();
       document.getElementById(anchor)?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });

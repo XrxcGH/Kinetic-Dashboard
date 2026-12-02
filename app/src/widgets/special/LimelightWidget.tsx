@@ -9,6 +9,7 @@ import { NumberInput, Row } from '../../components/pickers';
 import { clamp, fx, num } from '../../lib/num';
 import { Stat } from '../../components/panelKit';
 import '../../components/panelKit.css';
+import './limelight.css';
 
 export interface LimelightConfig {
   prefix: string;

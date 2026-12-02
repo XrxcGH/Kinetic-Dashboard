@@ -11,13 +11,13 @@ import type { KAuto, KCommandNode } from '@shared/protocol';
 import { PopupMenu, type MenuEntry } from '../../components/Menu';
 import { useAutoTimeline } from '../derived';
 import { validateCommandTree, type CommandIssue } from '../math/timeline';
+import { isGroupNode, nodeAtPath, type NodePath } from '../commandTree';
 import { insertCommand, moveCommand, removeCommand, replaceCommand } from '../pathEdit';
 import { fileKey, useAutoBuilder } from '../store';
 import { NameCombo, NumberField, newGesture } from './controls';
 import { useAutoEditor, useCommandSuggestions, useRegisteredCommands } from './hooks';
 import {
-  GROUP_HINT, GROUP_LABEL, formatSeconds, insertionPoint, isGroupNode, keyboardMove, nodeAtPath, nodeLabel, nodeSpans, pathAfterMove,
-  samePath, type MoveKey, type NodePath,
+  GROUP_HINT, GROUP_LABEL, formatSeconds, insertionPoint, keyboardMove, nodeLabel, nodeSpans, pathAfterMove, samePath, type MoveKey,
 } from './logic';
 import './panels.css';
 

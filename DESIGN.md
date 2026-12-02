@@ -7,13 +7,16 @@ What Kinetic is made of, the decisions behind it, and what has and has not been 
 ```
 laptop (Kinetic app, Electron)                     Robot Controller (Control Hub, SDK 12)
 ┌────────────────────────────────────┐            ┌─────────────────────────────────────────────┐
-│ renderer: React pages + widgets     │  WebSocket │ com.kinetic.core   server on port 5810      │
-│   robot/store.ts  (one socket)      │ ◄────────► │   topics, tunables, logs, OpModes, devices  │
-│   robot/history.ts (graph samples)  │   JSON     │ com.kinetic.ftc    SDK glue (hooks,         │
-│ main: git, Gradle, adb, files       │   HTTP     │   telemetry wrapper, OpMode control,        │
-│   (IPC, shared/ipc.ts)              │            │   gamepad copy, Limelight forwarding)       │
-└────────────────────────────────────┘            │ team code: Kinetic.put / pose / chooser ... │
-                                                   └─────────────────────────────────────────────┘
+│ renderer: React pages + widgets    │  WebSocket │ com.kinetic.core   server on port 5810      │
+│   robot/store.ts  (one socket)     │ ◄────────► │   topics, tunables, logs, OpModes, devices  │
+│   robot/history.ts (graph samples) │   JSON     │ com.kinetic.ftc    SDK glue (hooks,         │
+│ main: git, Gradle, adb, files      │   HTTP     │   telemetry wrapper, OpMode control,        │
+│   (IPC, shared/ipc.ts)             │            │   gamepad copy, Limelight forwarding)       │
+└────────────────────────────────────┘            │ com.kinetic.adapt  library adapters (Pedro, │
+                                                  │   Road Runner, Pinpoint, OTOS, Limelight)   │
+                                                  │ com.kinetic.auto   Auto Builder runner      │
+                                                  │ team code: Kinetic.put / pose / chooser ... │
+                                                  └─────────────────────────────────────────────┘
 ```
 
 The contract between the two halves is one file, [`app/shared/protocol.ts`](app/shared/protocol.ts). The Java side mirrors it by hand.
@@ -26,7 +29,7 @@ The contract between the two halves is one file, [`app/shared/protocol.ts`](app/
 | Telemetry captured by wrapping `opMode.telemetry` before INIT | Every OpMode's telemetry becomes live topics with zero code changes. The SDK only casts telemetry after an `instanceof TelemetryInternal` check (verified with `javap`), so a wrapper that implements both interfaces and delegates everything is safe. |
 | Tunables are `public static` fields, not a new API | It is what FTC Dashboard and Panels already use; teams keep one constants class. `static final` primitives are inlined by javac and cannot be tuned, so Kinetic lists them as read-only and says why. |
 | Write-back edits only the initializer text | Tuned values go back into the `.java` file without touching comments, formatting, or line endings, and the change is shown before it is written. |
-| Field drawings are generated from the robot code | The BIOBUZZ field in the app comes from the team's own `FieldModel` (the numbers the route planner uses), so the picture cannot disagree with the robot. |
+| Field drawings are built in | The BIOBUZZ 2026-27 drawing was measured once from the official field CAD (dimensions only; the CAD is not distributed) and ships with the app. Kinetic never reads a team's field constants: the poses the robot code sends place the robot on the drawing, and **Plain tiles** covers any other field. |
 | The Driver Station stays in charge | Kinetic never disables the DS, a real DS gamepad overrides the laptop gamepad, the laptop gamepad lets go 0.5 s after the last message, and the device tester's motor commands stop after 1 s without a refresh. |
 | Code from the robot | `kinetic.gradle` packs the source and the git commit into the APK, so a laptop can see and download exactly what is deployed. |
 | Visual identity | Kinetic's own look in the Iris purple family: an Ink (dark, default) and a Paper (light) theme, an optional team color for widget title bars, the tab strip, and primary buttons, Archivo, Inter, and Spline Sans Mono (bundled, the robot Wi-Fi has no internet), rounded cards (12 px by default, 0 to 20 px in Settings) with purple title bars and soft shadows, short animations that follow the system's reduce motion setting, and WCAG AA contrast measured in both themes. Concepts borrowed from FRC's Elastic (cards, drag and resize from any edge, tabs per match phase, layouts on the robot, a status bar) use FTC terms throughout. |
@@ -36,12 +39,12 @@ The contract between the two halves is one file, [`app/shared/protocol.ts`](app/
 
 | What | How |
 |---|---|
-| The robot library compiles against the FTC SDK 12.0 jars and android-34 | `javac -source 8 -target 8`; the team project's `:TeamCode:assembleDebug` succeeds with it (AGP 8.13, Gradle 9.1, JDK 17). |
+| The robot library compiles against the FTC SDK 12.0 jars and android-34 | `javac -source 8 -target 8`; a real team project's `:TeamCode:assembleDebug` succeeds with it (AGP 8.13, Gradle 9.1, JDK 17). |
 | The APK carries `kinetic/build.json` and `kinetic/source.zip` | Listed inside the built APK. |
-| The team's 1,135 unit tests pass with the integration | `:TeamCode:testDebugUnitTest`. |
-| Robot core: JSON, WebSocket framing, tunables of every type, batching, the end-to-end message flow | 22 JUnit tests (`robot/test/run-tests.ps1`). |
-| App: Java source rewriting, zip handling, tool detection helpers | 25 Node tests (`npm test`). |
-| The whole app against the simulator | Drive Station (INIT, START, STOP, telemetry, laptop gamepad), dashboard tabs and automatic tab switching, tunables, Limelight view, field, hardware name check, recording and replay, Test Day with the real `TEST_DAY.md`, Code & Deploy against the real project. |
+| A real team project's own unit tests still pass with the library and its integration in it | `:TeamCode:testDebugUnitTest`. |
+| Robot library: JSON, WebSocket framing, tunables of every type and `@KineticTunable`, topic batching, the wire shape of every API call, units, competition mode, the adapters against fakes, the Auto Builder runtime (paths, commands, collisions, the shared file fixtures), and an end-to-end WebSocket session | JUnit 4 (`robot/test/run-tests.ps1`). |
+| App: Java source rewriting, zip handling, the git, adb, and JDK parsers, path and text helpers, the updater, layout geometry, field and route plan parsing, tunable values, tick scales, and the Auto Builder model, math, canvas, and file fixtures | Node's test runner (`npm test`). |
+| The whole app against the simulator | Drive Station (INIT, START, STOP, telemetry, laptop gamepad), dashboard tabs and automatic tab switching, tunables, Limelight view, field, hardware name check, recording and replay, Test Day with a real team's checklist, Code & Deploy against a real project. |
 | Packaging | `npm run dist` builds the NSIS installer (the only Windows build) and `latest.yml`; the packaged app starts. |
 | Auto-update | An installed 1.0.0 finds, downloads, and offers a 1.0.1 served from a local update feed (`KINETIC_UPDATE_URL`). |
 

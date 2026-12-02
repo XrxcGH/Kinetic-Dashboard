@@ -183,7 +183,7 @@ function waitForRobot(sinceMs: number, timeoutMs: number): Promise<boolean> {
 }
 
 /** "at 3:41:07 PM" today, otherwise "Nov 30, 3:41 PM". */
-function formatWhen(ms: number): string {
+function builtWhen(ms: number): string {
   const d = new Date(ms);
   const today = new Date().toDateString() === d.toDateString();
   return today ? `at ${d.toLocaleTimeString()}` : `on ${d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`;
@@ -193,10 +193,9 @@ function formatWhen(ms: number): string {
 export async function buildAndDeploy(o: DeployOptions): Promise<boolean> {
   if (isBusy() || useCode.getState().pipelineRunning) throw new Error('A job is already running.');
   cancelPipeline = false;
-  const wifi = o.target.kind === 'wifi';
   const steps: Step[] = [
     ...(o.build ? [{ id: 'build', label: 'Build the APK', status: 'pending' as StepStatus }] : []),
-    ...(wifi ? [{ id: 'connect', label: `Connect to ${o.target.kind === 'wifi' ? o.target.address : ''} over Wi-Fi`, status: 'pending' as StepStatus }] : []),
+    ...(o.target.kind === 'wifi' ? [{ id: 'connect', label: `Connect to ${o.target.address} over Wi-Fi`, status: 'pending' as StepStatus }] : []),
     { id: 'install', label: 'Install on the robot', status: 'pending' },
     ...(o.restart
       ? [
@@ -211,6 +210,10 @@ export async function buildAndDeploy(o: DeployOptions): Promise<boolean> {
     setStep(id, { status: 'fail', detail });
     useCode.setState((s) => ({ pipelineRunning: false, steps: s.steps.map((st) => (st.status === 'pending' ? { ...st, status: 'skipped' } : st)) }));
     return false;
+  };
+  const succeed = () => {
+    useCode.setState({ pipelineRunning: false });
+    return true;
   };
   const cancelled = (id: string) => fail(id, 'Canceled.');
   let buildStartedAt: number | null = null;
@@ -229,7 +232,7 @@ export async function buildAndDeploy(o: DeployOptions): Promise<boolean> {
     if (!apk) return fail(o.build ? 'build' : 'install', 'No APK found. Build first.');
 
     // 2. connect (Wi-Fi)
-    let serial = o.target.kind === 'usb' ? o.target.serial : o.target.address.includes(':') ? o.target.address : `${o.target.address}:5555`;
+    const serial = o.target.kind === 'usb' ? o.target.serial : o.target.address.includes(':') ? o.target.address : `${o.target.address}:5555`;
     if (o.target.kind === 'wifi') {
       setStep('connect', { status: 'running' });
       const r = await native.adb.connect(o.target.address);
@@ -246,10 +249,7 @@ export async function buildAndDeploy(o: DeployOptions): Promise<boolean> {
     if (!inst.ok) return fail('install', 'adb install failed: read the console. Try another USB cable, or reconnect Wi-Fi.');
     setStep('install', { status: 'ok' });
 
-    if (!o.restart) {
-      useCode.setState({ pipelineRunning: false });
-      return true;
-    }
+    if (!o.restart) return succeed();
     // 4. restart
     setStep('restart', { status: 'running' });
     const restartAt = Date.now();
@@ -262,8 +262,7 @@ export async function buildAndDeploy(o: DeployOptions): Promise<boolean> {
     if (!o.hasLib) {
       setStep('wait', { status: 'skipped', detail: `The ${PRODUCT} robot library is not in this project, so there is no connection to wait for.` });
       setStep('verify', { status: 'skipped' });
-      useCode.setState({ pipelineRunning: false });
-      return true;
+      return succeed();
     }
     setStep('wait', { status: 'running', detail: 'The robot app takes about 10 to 20 s to start.' });
     const robot = useRobot.getState();
@@ -278,8 +277,7 @@ export async function buildAndDeploy(o: DeployOptions): Promise<boolean> {
     setStep('verify', { status: 'running' });
     const done = (status: StepStatus, detail: string) => {
       setStep('verify', { status, detail });
-      useCode.setState({ pipelineRunning: false });
-      return true;
+      return succeed();
     };
     const build = useRobot.getState().hello?.build ?? null;
     if (!build) {
@@ -291,7 +289,7 @@ export async function buildAndDeploy(o: DeployOptions): Promise<boolean> {
       );
     }
     const builtAt = build.time ? Date.parse(build.time) : NaN;
-    const builtText = Number.isFinite(builtAt) ? formatWhen(builtAt) : null;
+    const builtText = Number.isFinite(builtAt) ? builtWhen(builtAt) : null;
     const head = o.hasGit === false ? null : ((await native.git.log(o.dir, 1).catch(() => []))[0]?.hash ?? null);
     if (build.commit && head) {
       if (!sameCommit(build.commit, head)) {

@@ -1,0 +1,46 @@
+/* Chooser widgets (ChooserWidgets.tsx): the head, the row, and the confirm mark.  sp-chooser and sp-confirm prefixes.
+   Colors come from the theme variables only, each with a fallback; shape and motion use the shared tokens.  It loads
+   after components/panelKit.css (the shared sp- kit). */
+
+/* ------------------------------------------------------------------------------------------------ chooser */
+.sp-chooser {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.sp-chooser-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 16px;
+  line-height: 16px;
+}
+.sp-chooser-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.sp-confirm {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--go, #7cc69a);
+  background: var(--go-soft, rgba(124, 198, 154, 0.14));
+}
+.sp-confirm.wait {
+  color: var(--muted, #aa9fc2);
+  background: transparent;
+}
+
+/* Chooser buttons while a choice is being sent: still focusable, visibly waiting. */
+.sp-chooser .seg button[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}

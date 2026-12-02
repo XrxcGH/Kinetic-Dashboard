@@ -1,6 +1,6 @@
 // Pure helpers behind the Auto Builder panels (inspector, command tree, project settings, keep-out list).  No React and
 // no DOM, so node --test can import this file directly (type-only imports from @shared, runtime imports with the .ts
-// extension and a ts-ignore line).
+// extension).
 //
 // Implementation choices (documented here, used only by the editor):
 //  - Number fields accept a value only when it parses and lies inside [min, max] (or above an exclusive minimum); until
@@ -12,10 +12,13 @@
 //  - Mirrored keep-outs (mirrorOf) follow their original's shape (flipped), margin, AUTO-only flag, and enabled flag;
 //    their name, id, and alliance scope stay their own.
 import type {
-  AllianceFlip, AllianceScope, AutoFrame, KCommandNode, KConstraints, KKeepOut, KKeepOutShape, KPoint, KProject, KRobotConfig,
+  AllianceScope, AutoFrame, KCommandNode, KConstraints, KKeepOut, KKeepOutShape, KPoint, KProject, KRobotConfig,
 } from '@shared/protocol';
-import { convertPoint, convertRotation, flipPoint, flipRotation, fromPedro } from '../math/frames.ts';
-import { motorWheelSpeedIn, type ConstraintPresetId } from '../model.ts';
+import { convertPoint, convertRotation, fromPedro } from '../math/frames.ts';
+import { wrapDeg } from '../math/trajectory.ts';
+import { flipShape } from '../canvas/geometry.ts';
+import { CONSTRAINT_PRESET_TABLE, motorWheelSpeedIn, round3, type ConstraintPresetId } from '../model.ts';
+import { isGroupNode, nodeAtPath, resolveMove, type GroupNode, type NodePath } from '../commandTree.ts';
 
 // ------------------------------------------------------------------------------------------------ numbers
 
@@ -146,16 +149,10 @@ export function stepValue(v: number | null, dir: 1 | -1, step: number, rule: Num
 
 // ------------------------------------------------------------------------------------------------ constraints
 
-const PRESET_TABLE: Record<ConstraintPresetId, [number, number, number, number]> = {
-  gentle: [0.5, 30, 180, 360],
-  normal: [0.75, 60, 270, 540],
-  aggressive: [1, 100, 360, 720],
-};
-
 /** Which preset (or 'unlimited') the constraints equal; null = custom values.  presets come from model.constraintPreset. */
 export function matchingPreset(c: KConstraints, presets: Record<ConstraintPresetId, KConstraints>): ConstraintPresetId | 'unlimited' | null {
   if (c.unlimited) return 'unlimited';
-  for (const id of Object.keys(PRESET_TABLE) as ConstraintPresetId[]) {
+  for (const id of Object.keys(CONSTRAINT_PRESET_TABLE) as ConstraintPresetId[]) {
     const p = presets[id];
     if (
       Math.abs(p.maxVelIn - c.maxVelIn) < 1e-9 &&
@@ -211,7 +208,7 @@ export function convertShape(shape: KKeepOutShape, from: AutoFrame, to: AutoFram
   switch (shape.type) {
     case 'rect': {
       const c = pt(shape.cx, shape.cy);
-      return { ...shape, cx: c.x, cy: c.y, rotationDeg: wrap180(convertRotation(from, to, shape.rotationDeg)) };
+      return { ...shape, cx: c.x, cy: c.y, rotationDeg: wrapDeg(convertRotation(from, to, shape.rotationDeg)) };
     }
     case 'circle': {
       const c = pt(shape.cx, shape.cy);
@@ -221,39 +218,6 @@ export function convertShape(shape: KKeepOutShape, from: AutoFrame, to: AutoFram
       return { type: 'polygon', points: shape.points.map((p) => pt(p.x, p.y)) };
   }
 }
-
-/** The shape as the other alliance sees it (alliance flip, in the project frame). */
-export function flipShape(shape: KKeepOutShape, flip: AllianceFlip, frame: AutoFrame, S: number): KKeepOutShape {
-  if (flip === 'none') return shape;
-  const pt = (x: number, y: number) => flipPoint(flip, frame, S, x, y);
-  switch (shape.type) {
-    case 'rect': {
-      const c = pt(shape.cx, shape.cy);
-      return { ...shape, cx: r3(c.x), cy: r3(c.y), rotationDeg: r3(wrap180(flipRotation(flip, frame, shape.rotationDeg))) };
-    }
-    case 'circle': {
-      const c = pt(shape.cx, shape.cy);
-      return { ...shape, cx: r3(c.x), cy: r3(c.y) };
-    }
-    case 'polygon':
-      // Mirroring reverses the winding; keep the vertex order (either winding is valid).
-      return { type: 'polygon', points: shape.points.map((p) => {
-        const q = pt(p.x, p.y);
-        return { x: r3(q.x), y: r3(q.y) };
-      }) };
-  }
-}
-
-function wrap180(d: number): number {
-  let a = d % 360;
-  if (a > 180) a -= 360;
-  if (a <= -180) a += 360;
-  return a === 0 ? 0 : a;
-}
-const r3 = (n: number) => {
-  const v = Math.round(n * 1000) / 1000;
-  return v === 0 ? 0 : v;
-};
 
 /** Center and a size of a shape (for type changes and labels). */
 export function shapeCenter(shape: KKeepOutShape): KPoint {
@@ -292,19 +256,19 @@ export function changeShapeType(shape: KKeepOutShape, type: KKeepOutShape['type'
     w = Math.max(0.5, x1 - x0);
     h = Math.max(0.5, y1 - y0);
   }
-  if (type === 'rect') return { type: 'rect', cx: r3(cx), cy: r3(cy), w: r3(w), h: r3(h), rotationDeg: r3(rot) };
-  if (type === 'circle') return { type: 'circle', cx: r3(cx), cy: r3(cy), r: r3(Math.max(w, h) / 2) };
+  if (type === 'rect') return { type: 'rect', cx: round3(cx), cy: round3(cy), w: round3(w), h: round3(h), rotationDeg: round3(rot) };
+  if (type === 'circle') return { type: 'circle', cx: round3(cx), cy: round3(cy), r: round3(Math.max(w, h) / 2) };
   if (shape.type === 'circle') {
     const pts: KPoint[] = [];
     for (let k = 0; k < 8; k++) {
       const a = ((k * 45 + 22.5) * Math.PI) / 180;
-      pts.push({ x: r3(cx + shape.r * Math.cos(a)), y: r3(cy + shape.r * Math.sin(a)) });
+      pts.push({ x: round3(cx + shape.r * Math.cos(a)), y: round3(cy + shape.r * Math.sin(a)) });
     }
     return { type: 'polygon', points: pts };
   }
   const c = Math.cos((rot * Math.PI) / 180);
   const s = Math.sin((rot * Math.PI) / 180);
-  const corner = (fx: number, fy: number) => ({ x: r3(cx + fx * c - fy * s), y: r3(cy + fx * s + fy * c) });
+  const corner = (fx: number, fy: number) => ({ x: round3(cx + fx * c - fy * s), y: round3(cy + fx * s + fy * c) });
   return { type: 'polygon', points: [corner(w / 2, h / 2), corner(-w / 2, h / 2), corner(-w / 2, -h / 2), corner(w / 2, -h / 2)] };
 }
 
@@ -312,7 +276,7 @@ export function changeShapeType(shape: KKeepOutShape, type: KKeepOutShape['type'
 export function newKeepOut(project: KProject, type: KKeepOutShape['type']): KKeepOut {
   const S = project.fieldSizeIn;
   const c = fromPedro(project.frame, S, S / 2, S / 2);
-  const rect: KKeepOutShape = { type: 'rect', cx: r3(c.x), cy: r3(c.y), w: 12, h: 12, rotationDeg: 0 };
+  const rect: KKeepOutShape = { type: 'rect', cx: round3(c.x), cy: round3(c.y), w: 12, h: 12, rotationDeg: 0 };
   return {
     id: uniqueKeepOutId(project, 'k'),
     name: uniqueKeepOutName(project, 'No-go area'),
@@ -402,7 +366,7 @@ export function changeProjectFrame(project: KProject, frame: AutoFrame): KProjec
   const linkedWaypoints: Record<string, KPoint> = {};
   for (const [k, v] of Object.entries(project.linkedWaypoints)) {
     const q = convertPoint(from, frame, S, v.x, v.y);
-    linkedWaypoints[k] = { x: r3(q.x), y: r3(q.y) };
+    linkedWaypoints[k] = { x: round3(q.x), y: round3(q.y) };
   }
   return {
     ...project,
@@ -415,11 +379,11 @@ export function changeProjectFrame(project: KProject, frame: AutoFrame): KProjec
 function roundShape(s: KKeepOutShape): KKeepOutShape {
   switch (s.type) {
     case 'rect':
-      return { ...s, cx: r3(s.cx), cy: r3(s.cy), rotationDeg: r3(s.rotationDeg) };
+      return { ...s, cx: round3(s.cx), cy: round3(s.cy), rotationDeg: round3(s.rotationDeg) };
     case 'circle':
-      return { ...s, cx: r3(s.cx), cy: r3(s.cy) };
+      return { ...s, cx: round3(s.cx), cy: round3(s.cy) };
     case 'polygon':
-      return { type: 'polygon', points: s.points.map((p) => ({ x: r3(p.x), y: r3(p.y) })) };
+      return { type: 'polygon', points: s.points.map((p) => ({ x: round3(p.x), y: round3(p.y) })) };
   }
 }
 
@@ -439,46 +403,16 @@ export const SCOPE_LABEL: Record<AllianceScope, string> = { both: 'Both alliance
 
 // ------------------------------------------------------------------------------------------------ command trees
 
-export type NodePath = number[];
-type Group = Extract<KCommandNode, { children: KCommandNode[] }>;
-export const isGroupNode = (n: KCommandNode | null | undefined): n is Group =>
-  !!n && (n.type === 'sequential' || n.type === 'parallel' || n.type === 'race' || n.type === 'deadline');
-
-export function nodeAtPath(root: KCommandNode, path: NodePath): KCommandNode | null {
-  let n: KCommandNode = root;
-  for (const i of path) {
-    if (!isGroupNode(n) || !n.children[i]) return null;
-    n = n.children[i];
-  }
-  return n;
-}
-
 export const samePath = (a: NodePath | null | undefined, b: NodePath | null | undefined) =>
   !!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]);
-
-/** True when `inner` is `outer` or inside it. */
-export const isWithin = (inner: NodePath, outer: NodePath) => inner.length >= outer.length && outer.every((v, i) => inner[i] === v);
 
 /**
  * Where a node lands after pathEdit.moveCommand(root, from, toParent, toIndex) (same index rules), or null when that
  * move is refused.
  */
 export function pathAfterMove(root: KCommandNode, from: NodePath, toParent: NodePath, toIndex: number): NodePath | null {
-  if (!from.length) return null;
-  if (isWithin(toParent, from)) return null;
-  const target = nodeAtPath(root, toParent);
-  if (!nodeAtPath(root, from) || !isGroupNode(target)) return null;
-  const d = from.length - 1;
-  const fi = from[d];
-  const sameParent = toParent.length === d && toParent.every((v, i) => from[i] === v);
-  let index = Math.max(0, Math.min(toIndex, target.children.length));
-  if (sameParent) {
-    if (index === fi || index === fi + 1) return null;
-    if (index > fi) index -= 1;
-  }
-  const parent = toParent.slice();
-  if (parent.length > d && from.slice(0, d).every((v, i) => parent[i] === v) && parent[d] > fi) parent[d] -= 1;
-  return [...parent, index];
+  const m = resolveMove(root, from, toParent, toIndex);
+  return m ? [...m.parent, m.index] : null;
 }
 
 export type MoveKey = 'up' | 'down' | 'in' | 'out';
@@ -518,7 +452,7 @@ export function insertionPoint(root: KCommandNode, selected: NodePath | null): {
   return { parent: [], index: isGroupNode(root) ? root.children.length : 0 };
 }
 
-export const GROUP_LABEL: Record<Group['type'], string> = {
+export const GROUP_LABEL: Record<GroupNode['type'], string> = {
   sequential: 'Sequential group',
   parallel: 'Parallel group',
   race: 'Race group',
@@ -526,7 +460,7 @@ export const GROUP_LABEL: Record<Group['type'], string> = {
 };
 
 /** One-line explanation of how a group ends. */
-export const GROUP_HINT: Record<Group['type'], string> = {
+export const GROUP_HINT: Record<GroupNode['type'], string> = {
   sequential: 'Runs its steps one after another',
   parallel: 'Runs its steps together and ends when all of them end',
   race: 'Runs its steps together and ends when the first one ends',

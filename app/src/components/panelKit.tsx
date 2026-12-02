@@ -3,7 +3,7 @@
 import { forwardRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react';
 import { Icon as SharedIcon, type IconName as SharedIconName } from './icons';
 import { useNotConnectedText } from './notConnected';
-import { WidgetState, type StateIconName, type WidgetStateKind } from '../widgets/basic/common';
+import { WidgetState, type StateIconName, type WidgetStateKind } from './WidgetState';
 import './panelKit.css';
 
 // ------------------------------------------------------------------------------------------------ icons

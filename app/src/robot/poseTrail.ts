@@ -19,7 +19,6 @@ const extra = new Set<string>();
 /** Pose of each topic when the last OpMode started (state became RUNNING), or set by hand. */
 const startPoses = new Map<string, PosePoint>();
 let version = 0;
-let started = false;
 
 function isPoseTopic(name: string): boolean {
   if (extra.has(name)) return true;
@@ -57,9 +56,8 @@ function push(name: string, t: number, v: unknown) {
   version++;
 }
 
-function ensureStarted() {
-  if (started) return;
-  started = true;
+/** Subscribes to the robot messages (once, when this module loads). */
+function startListening() {
   let lastState = '';
   onRobotMessage((msg) => {
     if (msg.t === 'opmodeState') {
@@ -77,18 +75,15 @@ function ensureStarted() {
 
 /** Starts recording a topic even if the robot did not mark it as kind 'pose' (e.g. a vision pose). */
 export function trackPose(name: string) {
-  ensureStarted();
   if (name) extra.add(name);
 }
 
 export function getTrail(name: string): PosePoint[] {
-  ensureStarted();
   return trails.get(name) ?? [];
 }
 
 /** Total inches traveled by a pose topic since the app started listening (teleports ignored). */
 export function getTravel(name: string): number {
-  ensureStarted();
   return travel.get(name) ?? 0;
 }
 
@@ -107,11 +102,6 @@ export function clearStartPoses() {
   version++;
 }
 
-export function latestPose(name: string): PosePoint | undefined {
-  const arr = trails.get(name);
-  return arr && arr.length ? arr[arr.length - 1] : undefined;
-}
-
 export function clearTrails(name?: string) {
   if (name) trails.delete(name);
   else trails.clear();
@@ -120,7 +110,6 @@ export function clearTrails(name?: string) {
 
 /** Changes whenever any trail changes (cheap "dirty" check for canvases). */
 export function trailVersion(): number {
-  ensureStarted();
   return version;
 }
 
@@ -143,4 +132,4 @@ export function poseSpeed(name: string): { speed: number; omegaDegS: number } | 
   return { speed: Math.hypot(last.x - first.x, last.y - first.y) / dt, omegaDegS: (dh * 180) / Math.PI / dt };
 }
 
-ensureStarted();
+startListening();

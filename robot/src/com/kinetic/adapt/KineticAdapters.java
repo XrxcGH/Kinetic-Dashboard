@@ -523,8 +523,6 @@ public final class KineticAdapters {
 
     // ================================================================================================ goBILDA Pinpoint
 
-    private static final double IN_PER_MM = 0.03937007874015748;
-
     /** Members of one Pinpoint driver class: SDK 10+ unit-argument getters, else the older no-argument (mm) getters. */
     private static final class PinpointAccess {
         final Reflect.Call posX, posY, heading, velX, velY, headingVel;
@@ -599,11 +597,11 @@ public final class KineticAdapters {
                 vy = Reflect.invokeDouble(driver, a.velY, a.key);
                 w = Reflect.invokeDouble(driver, a.headingVel, a.key);
             } else {
-                x = Reflect.invokeDouble(driver, a.lPosX, a.key) * IN_PER_MM;
-                y = Reflect.invokeDouble(driver, a.lPosY, a.key) * IN_PER_MM;
+                x = Reflect.invokeDouble(driver, a.lPosX, a.key) * Kinetic.Units.IN_PER_MM;
+                y = Reflect.invokeDouble(driver, a.lPosY, a.key) * Kinetic.Units.IN_PER_MM;
                 h = Reflect.invokeDouble(driver, a.lHeading, a.key);
-                vx = Reflect.invokeDouble(driver, a.lVelX, a.key) * IN_PER_MM;
-                vy = Reflect.invokeDouble(driver, a.lVelY, a.key) * IN_PER_MM;
+                vx = Reflect.invokeDouble(driver, a.lVelX, a.key) * Kinetic.Units.IN_PER_MM;
+                vy = Reflect.invokeDouble(driver, a.lVelY, a.key) * Kinetic.Units.IN_PER_MM;
                 w = Reflect.invokeDouble(driver, a.lHeadingVel, a.key);
             }
             o.pose(x, y, h, -1, null, true);
@@ -869,8 +867,6 @@ public final class KineticAdapters {
 
     // ================================================================================================ Limelight 3A
 
-    private static final double IN_PER_M = 39.37007874015748;
-
     private static final class LimelightAccess {
         final Method latest, connected, running;
         final String key;
@@ -1017,7 +1013,8 @@ public final class KineticAdapters {
                     }
                     double id = Reflect.invokeDouble(f, fa.id, fa.key);
                     if (!Double.isNaN(id)) v.ids[k++] = id;
-                    if (readPose3d(Reflect.invoke(f, fa.targetPoseRobotSpace, NO_ARGS, fa.key), p3, IN_PER_M)) {
+                    Object tagPose = Reflect.invoke(f, fa.targetPoseRobotSpace, NO_ARGS, fa.key);
+                    if (readPose3d(tagPose, p3, Kinetic.Units.IN_PER_M)) {
                         double range = Math.sqrt(p3.x * p3.x + p3.y * p3.y + p3.z * p3.z);
                         if (range < best) {
                             best = range;
@@ -1052,7 +1049,8 @@ public final class KineticAdapters {
             if (tagCount > 0) {
                 Method bp = megaTag2 && ra.botposeMt2 != null ? ra.botposeMt2 : ra.botpose;
                 P3 p3 = P3S.get()[1];
-                if (readPose3d(Reflect.invoke(r, bp, NO_ARGS, ra.key), p3, IN_PER_M) && !Double.isNaN(p3.yawRad)) {
+                if (readPose3d(Reflect.invoke(r, bp, NO_ARGS, ra.key), p3, Kinetic.Units.IN_PER_M)
+                        && !Double.isNaN(p3.yawRad)) {
                     v.robotPose(p3.x, p3.y, p3.yawRad, (int) tagCount);
                 }
             }

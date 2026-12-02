@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import type { UpdateStatus } from '@shared/ipc';
 import { isElectron, native, onNative } from '../../lib/ipc';
 import { useRobot } from '../../robot/store';
+import { activeOpModeName } from '../../robot/selectors';
 
 /** Notes shown in the "what's new" dialog. */
 export interface NotesView {
@@ -58,9 +59,7 @@ export function showNotes(view: NotesView | null) {
 export function useRobotBusy(): boolean {
   return useRobot((s) => {
     if (s.source !== 'live' || s.status !== 'connected') return false;
-    const op = s.opModeState;
-    if (!op || !op.name || op.name.startsWith('$')) return false;
-    return op.state === 'INIT' || op.state === 'RUNNING';
+    return activeOpModeName(s.opModeState) != null;
   });
 }
 

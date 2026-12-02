@@ -1,5 +1,5 @@
-/* Logs & Recordings page, recording viewer, and the replay bar.  Tokens only, each with a fallback; the shared
-   classes (.btn, .input, .select, .panel, .badge, .chip, .seg, .tabs, .table) are styled globally. */
+/* Logs & Recordings page and the recording viewer (the replay bar is in shell/replayBar.css).  Tokens only, each
+   with a fallback; the shared classes (.btn, .input, .select, .panel, .badge, .chip, .seg, .tabs, .table) are styled globally. */
 
 /* ---------------------------------------------------------------- page layout */
 .logs-page {
@@ -560,14 +560,6 @@
   color: var(--accent);
   margin-top: 2px;
 }
-.rec-dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--stop);
-  flex: none;
-}
 .rec-header-btn {
   gap: 8px;
 }
@@ -753,107 +745,6 @@
   background: var(--accent-soft);
 }
 
-/* ---------------------------------------------------------------- replay bar (a floating rounded card) */
-.replay-bar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 10px var(--space-3, 12px);
-  flex-wrap: wrap;
-  margin: 0 var(--space-3, 12px) var(--space-2, 8px);
-  padding: var(--space-2, 8px) var(--space-3, 12px);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius, 12px);
-  background: var(--panel);
-  box-shadow: var(--shadow-2, var(--shadow));
-  z-index: 20;
-  min-width: 0;
-}
-.replay-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: var(--control-h-sm, 28px);
-  font-family: var(--font-ui);
-  font-weight: 600;
-  font-size: 12px;
-  letter-spacing: 0;
-  white-space: nowrap;
-  color: var(--accent);
-  border-radius: var(--radius-pill, 999px);
-  padding: 0 12px 0 10px;
-  background: var(--accent-soft);
-}
-.replay-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-.replay-bar .btn.replay-play {
-  width: 40px;
-  min-width: 40px;
-  height: 40px;
-  min-height: 40px;
-  padding: 0;
-  border-radius: 50%;
-  font-size: 15px;
-}
-.replay-speed button {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.replay-time {
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-/* Scrubber: a rounded track; the part already played is filled with the accent (the thumb's shadow draws it). */
-.replay-scrub {
-  -webkit-appearance: none;
-  appearance: none;
-  flex: 1 1 220px;
-  min-width: 140px;
-  height: 14px;
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--border-input, var(--border-strong));
-  border-radius: var(--radius-pill, 999px);
-  background: var(--bg-2);
-  overflow: hidden;
-  cursor: pointer;
-  transition: border-color var(--dur-fast, 120ms) var(--ease, ease-out);
-}
-.replay-scrub:hover {
-  border-color: var(--accent);
-}
-.replay-scrub::-webkit-slider-runnable-track {
-  height: 100%;
-  background: transparent;
-  border: none;
-}
-.replay-scrub::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 12px;
-  height: 12px;
-  border: none;
-  border-radius: 50%;
-  background: var(--accent-strong, var(--accent));
-  box-shadow: calc(-100vw - 6px) 0 0 100vw var(--accent);
-}
-.replay-scrub:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring, 0 0 0 3px var(--accent-soft));
-}
-.replay-name {
-  max-width: 240px;
-  font-size: 12.5px;
-  color: var(--text-2);
-}
-
 /* ---------------------------------------------------------------- motion */
 @keyframes rec-ring {
   from {
@@ -913,8 +804,5 @@
   }
   .log-row .log-msg {
     grid-column: 1 / -1;
-  }
-  .replay-name {
-    display: none;
   }
 }

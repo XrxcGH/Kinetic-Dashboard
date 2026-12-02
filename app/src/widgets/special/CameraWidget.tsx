@@ -15,7 +15,10 @@ import { num } from '../../lib/num';
 import { Icon } from '../../components/panelKit';
 import { WidgetState, measureEm } from '../basic/common';
 import '../../components/panelKit.css';
+import './camera.css';
 
+// Not lib/num clamp: when the box is too small for the label (hi < lo), this keeps it at `lo` (the top or left edge),
+// where clamp would answer `hi`.
 const clampNum = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
 export type CameraSource = 'robot' | 'direct' | 'custom';
@@ -400,7 +403,7 @@ function TargetMarker({ config, ox, oy, dw, dh }: { config: CameraConfig; ox: nu
   const x = cx + (tx / (config.hfov / 2)) * (dw / 2);
   const y = cy - (ty / (config.vfov / 2)) * (dh / 2);
   // The readout always stays inside the picture: beside the marker (right, else left) when it fits there, otherwise
-  // above or below it, on one line or, in a narrow picture, two (tx over ty).  12 px mono semibold (panelKit.css).
+  // above or below it, on one line or, in a narrow picture, two (tx over ty).  12 px mono semibold (camera.css).
   const parts = [`tx ${tx.toFixed(1)}°`, `ty ${ty.toFixed(1)}°`];
   // A monospaced face: one advance times the length (live values would otherwise fill the shared measure cache).
   const textW = (s: string) => measureEm('0', 'mono', 600) * 12 * [...s].length + 4; // + the 3.5 px halo stroke

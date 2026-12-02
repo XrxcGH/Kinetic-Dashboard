@@ -1,7 +1,6 @@
 package com.kinetic.core;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -194,13 +193,7 @@ public final class TopicStore {
         if (a == null || b == null) return false;
         if (a.size() != b.size()) return false;
         for (Map.Entry<String, Object> e : a.entrySet()) {
-            Object o = b.get(e.getKey());
-            Object v = e.getValue();
-            if (v instanceof Object[] && o instanceof Object[]) {
-                if (!Arrays.equals((Object[]) v, (Object[]) o)) return false;
-            } else if (!Topic.sameValue(v, o)) {
-                return false;
-            }
+            if (!Topic.sameValue(e.getValue(), b.get(e.getKey()))) return false;
         }
         return true;
     }

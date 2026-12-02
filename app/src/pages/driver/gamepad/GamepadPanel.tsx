@@ -8,39 +8,15 @@ import { useRobot } from '../../../robot/store';
 import { Switch } from '../../../components/Switch';
 import { notify } from '../../../components/toast';
 import { VirtualGamepad } from './VirtualGamepad';
-import { rovingKeyDown, rovingTabIndex } from '../../../components/pickers';
+import { rovingKeyDown, rovingTabIndex } from '../../../lib/a11y';
+import { isTextTarget } from '../../../lib/dom';
+import { readLS, writeLS } from '../../../lib/storage';
 import {
   BUTTONS, KEYBOARD_HELP, MAPPED_KEYS, gamepadApiAvailable, keyboardState, listPads, neutralGamepad, readPad,
   sameGamepad, samePadList, type GamepadButton, type GamepadSource, type PadInfo,
 } from './state';
 
 const SEND_INTERVAL_MS = 33; // ~30 Hz
-
-function lsGet(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-function lsSet(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    /* ignore */
-  }
-}
-
-function isTextTarget(t: EventTarget | null): boolean {
-  if (!(t instanceof HTMLElement)) return false;
-  if (t.isContentEditable) return true;
-  if (t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return true;
-  if (t instanceof HTMLInputElement) {
-    const type = t.type;
-    return !['checkbox', 'radio', 'button', 'submit', 'range', 'color', 'reset'].includes(type);
-  }
-  return false;
-}
 
 const SOURCES: Array<{ id: GamepadSource; label: string; title: string }> = [
   { id: 'screen', label: 'On-screen', title: 'Click and hold the buttons, drag the sticks' },
@@ -54,10 +30,10 @@ export function GamepadPanel() {
   const gpStatus = useRobot((s) => s.gamepadStatus);
 
   const [source, setSourceState] = useState<GamepadSource>(() => {
-    const v = lsGet('kinetic.driver.gpSource');
+    const v = readLS('kinetic.driver.gpSource');
     return v === 'keyboard' || v === 'physical' ? v : 'screen';
   });
-  const [slot, setSlotState] = useState<1 | 2>(() => (lsGet('kinetic.driver.gpSlot') === '2' ? 2 : 1));
+  const [slot, setSlotState] = useState<1 | 2>(() => (readLS('kinetic.driver.gpSlot') === '2' ? 2 : 1));
   const [enabled, setEnabledState] = useState(false);
   const [display, setDisplay] = useState<GamepadState>(neutralGamepad);
   const [latched, setLatched] = useState<ReadonlySet<GamepadButton>>(() => new Set());
@@ -118,7 +94,7 @@ export function GamepadPanel() {
     }
     sourceRef.current = s;
     setSourceState(s);
-    lsSet('kinetic.driver.gpSource', s);
+    writeLS('kinetic.driver.gpSource', s);
     resetInputs();
     refresh();
   };
@@ -131,7 +107,7 @@ export function GamepadPanel() {
     }
     slotRef.current = n;
     setSlotState(n);
-    lsSet('kinetic.driver.gpSlot', String(n));
+    writeLS('kinetic.driver.gpSlot', String(n));
   };
 
   const setPadIndex = (i: number | null) => {
@@ -245,14 +221,12 @@ export function GamepadPanel() {
       window.removeEventListener('gamepadconnected', update);
       window.removeEventListener('gamepaddisconnected', update);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source]);
   // Pick the first controller when one appears later (found by the 1 s poll).
   useEffect(() => {
     if (source === 'physical' && pads.length && (padIndex == null || !pads.some((p) => p.index === padIndex))) {
       setPadIndex(pads[0].index);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pads, source]);
 
   // ------------------------------------------------------------------ on-screen controller input

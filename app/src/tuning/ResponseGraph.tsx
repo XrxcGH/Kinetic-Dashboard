@@ -6,7 +6,8 @@ import uPlot from 'uplot';
 import { getSeries, latestTime } from '../robot/history';
 import { robotNowMs } from '../robot/store';
 import { cssVar } from '../lib/theme';
-import { heldAt, lowerIndex } from './stepResponse';
+import { heldAt } from './stepResponse';
+import { lowerBound } from '../lib/num';
 import { palette, useElementSize, useStyleVersion } from '../lib/canvas';
 import { useDefaultGraphPeriod } from '../dashboard/widgetEnv';
 import '../components/panelKit.css';
@@ -108,7 +109,6 @@ export function ResponseGraph(p: ResponseGraphProps) {
       u.destroy();
       plotRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [styleVersion, hasBand, hasOut, showErr]);
 
   // uPlot sizes in layout px: clientWidth/Height, not the measured box (getBoundingClientRect is in screen px, which
@@ -148,7 +148,7 @@ export function ResponseGraph(p: ResponseGraphProps) {
       const base = ms && ms.t.length ? ms : sp;
       const xs: number[] = [];
       if (base && base.t.length) {
-        const i0 = Math.max(0, lowerIndex(base.t, t0) - 1);
+        const i0 = Math.max(0, lowerBound(base.t, t0) - 1);
         const n = base.t.length - i0;
         const stride = Math.max(1, Math.ceil(n / MAX_POINTS));
         for (let i = i0; i < base.t.length; i += stride) xs.push(base.t[i]);

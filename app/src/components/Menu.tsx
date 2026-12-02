@@ -47,7 +47,9 @@ export interface PopupMenuProps {
   returnFocus?: () => HTMLElement | null | undefined;
 }
 
-const firstSelectable = (items: MenuEntry[]) => items.findIndex((i) => (i.kind ?? 'item') === 'item' && !(i as { disabled?: boolean }).disabled);
+/** An enabled item (not a title or a separator). */
+const isSelectable = (i: MenuEntry) => (i.kind ?? 'item') === 'item' && !(i as { disabled?: boolean }).disabled;
+const firstSelectable = (items: MenuEntry[]) => items.findIndex(isSelectable);
 
 export function PopupMenu({ x, y, items, onClose, label, minWidth, header, footer, returnFocus }: PopupMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -136,7 +138,7 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
     setFocus(firstSelectable(items));
   }, [items]);
 
-  const selectable = items.map((i, idx) => ((i.kind ?? 'item') === 'item' && !(i as { disabled?: boolean }).disabled ? idx : -1)).filter((i) => i >= 0);
+  const selectable = items.map((i, idx) => (isSelectable(i) ? idx : -1)).filter((i) => i >= 0);
 
   const move = (dir: number) => {
     if (!selectable.length) return;
@@ -147,9 +149,8 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
 
   const activate = (idx: number) => {
     const it = items[idx];
-    if (!it || (it.kind ?? 'item') !== 'item') return;
+    if (!it || !isSelectable(it)) return;
     const item = it as Extract<MenuEntry, { onSelect(): void }>;
-    if (item.disabled) return;
     onClose();
     item.onSelect();
   };

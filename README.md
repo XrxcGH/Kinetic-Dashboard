@@ -16,13 +16,13 @@ Kinetic is for any FTC robot. Telemetry, OpMode control, tuning, and the device 
 
 ## Quick start
 
-1. Build or download the app (see below) and open it.
+1. Download the installer from the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest) (or build the app, see below) and open it.
 2. Add the robot library to your code: **Code & Deploy → Install Kinetic into this project**, then **Build & Deploy** (or see [`docs/robot-setup.md`](docs/robot-setup.md)). This needs an Android Studio project; OnBot Java and Blocks teams, see [OnBot Java and Blocks](docs/robot-setup.md#onbot-java-and-blocks).
 3. Join the robot's Wi-Fi. Kinetic connects to `192.168.43.1` by itself.
 
 Without the library, the robot web apps, builds and deploys, Test Day, and recordings still work: see [Without the Kinetic library](docs/getting-started.md#without-the-kinetic-library).
 
-No robot? Run the simulator (`robot/sim/run-sim.ps1`) and connect to `localhost`. It is a demo that plays team 38063's 2026-27 robot, with its shooter, Limelight, and Pedro Pathing autos; your robot needs none of those.
+No robot? Run the simulator (`robot/sim/run-sim.ps1`) and connect to `localhost`. It plays a demo robot for the 2026-27 season, with a shooter, a Limelight, and Pedro Pathing autos; your robot needs none of those.
 
 ## Build the app
 
@@ -51,8 +51,10 @@ The installer is the only Windows build. Installed copies update themselves from
 
 ## Example integration
 
-[`docs/examples/team-38063.md`](docs/examples/team-38063.md) shows one real robot's code with Kinetic: what team 38063 added to its 2026-27 BIOBUZZ robot (a shooter, a Limelight, Pedro Pathing autos) and the topics it sends. It is an example, not a requirement.
+[Example: team 38063's robot](docs/examples/team-38063.md) shows one real team's robot code with Kinetic: what the team added (for a shooter, a Limelight, and Pedro Pathing autos) and the topics it sends. It is an example, not a requirement.
 
 ## License
 
-MIT.
+[MIT](LICENSE).
+
+Contributors: start with [DESIGN.md](DESIGN.md) for how Kinetic is put together and what has been verified.

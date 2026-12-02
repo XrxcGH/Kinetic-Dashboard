@@ -85,7 +85,6 @@ export function OpModeRunner({
       void act('stop');
       notify('Autonomous period over (30 s): STOP sent.', 'info');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remaining, stopAtZero]);
 
   const sel = selected && list.some((o) => o.name === selected) ? selected : '';

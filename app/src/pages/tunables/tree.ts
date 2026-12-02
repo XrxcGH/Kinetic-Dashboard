@@ -66,7 +66,10 @@ export function fieldMatches(f: TunableField, terms: string[], filters: FieldFil
   return terms.every((t) => hay.includes(t));
 }
 
-const norm = (s: string) => s.replace(/\$/g, '.');
+/** A Java class name with nested-class `$` separators written as dots. */
+export const norm = (s: string) => s.replace(/\$/g, '.');
+/** The simple name of a Java class (the part after the last dot). */
+export const simpleClass = (s: string) => norm(s).split('.').pop() ?? s;
 
 export function docKey(className: string, field: string): string {
   return `${norm(className)}#${field}`;
@@ -99,8 +102,6 @@ export function markerClass(marker: string | undefined): string {
       return 'warn';
     case 'ADD':
       return 'err';
-    case 'FIXED':
-      return 'off';
     default:
       return 'off';
   }

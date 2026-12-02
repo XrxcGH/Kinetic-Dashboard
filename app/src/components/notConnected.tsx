@@ -1,9 +1,7 @@
-// The "not connected" empty state shared by the robot pages (Drive Station, Tunables, Hardware, Test Day...), and
-// the helper that opens one of the app's guides on the Help page.
+// The "not connected" empty state shared by the robot pages (Drive Station, Tunables, Hardware, Test Day...).
 //
 //   <NotConnected icon="robot" what="its OpModes" />        page-sized empty state (the shared .empty look)
 //   <NotConnected icon="list" what="telemetry" compact />   smaller, for a card
-//   openDoc('robot-setup.md', 'recommended-make-your-constants-tunable')
 //
 // Two cases, told apart by the robot store's `noLibrary` (set when a failed connection finds the Robot Controller
 // app answering on port 8080 but nothing on the Kinetic port):
@@ -12,30 +10,11 @@
 //     install it (Code & Deploy), how to add it (Help), and the Robot Controller console (Robot Web Apps).
 // A robot that has the library (and connects) never sees the second case.
 import type { ReactNode } from 'react';
-import { isElectron, native } from '../lib/ipc';
-import { navigate } from '../lib/nav';
+import { navigate, openDoc, SETUP_DOC } from '../lib/nav';
 import { useRobot } from '../robot/store';
 import { Icon, type IconName } from './icons';
 import { PRODUCT } from '@shared/names';
 import './pageKit.css';
-
-/** The guide that explains how to add the robot library. */
-export const SETUP_DOC = 'robot-setup.md';
-
-/** Opens one of the guides shipped with the app (docs/<file>) on the Help page, at a heading when `hash` is given. */
-export async function openDoc(file: string, hash?: string) {
-  if (isElectron) {
-    try {
-      const info = await native.app.info();
-      const sep = info.docsDir.includes('\\') ? '\\' : '/';
-      navigate('docs', { path: `${info.docsDir}${sep}${file}`, ...(hash ? { hash } : {}) });
-      return;
-    } catch {
-      /* fall through to the Help page */
-    }
-  }
-  navigate('docs');
-}
 
 export interface NotConnectedText {
   /** The robot app answers, but its code has no Kinetic library. */

@@ -2,7 +2,8 @@
 // It lives at module level, so recording continues while the user switches pages.
 // Desktop app: lines are appended every 500 ms through native.recorder.*; in a plain browser (or if the main
 // process cannot record) they are kept in memory, downloaded on stop, and listed for this session.
-//   const recording = useRecorder((s) => s.recording);  startRecording();  stopRecording();  (also on the store)
+//   const recording = useRecorder((s) => s.recording);  startRecording();  stopRecording();  useRecordToggle()
+import { useState } from 'react';
 import { create } from 'zustand';
 import type { ServerMsg } from '@shared/protocol';
 import { isReplaying, onRobotMessage, robotNowMs, useRobot } from './store';
@@ -35,10 +36,6 @@ export interface RecorderState {
   memory: MemoryRecording[];
   /** Increments every time a recording is finished, so lists know to refresh. */
   savedCount: number;
-  /** Same as the module functions startRecording / stopRecording / toggleRecording. */
-  startRecording(name?: string): Promise<void>;
-  stopRecording(): Promise<void>;
-  toggleRecording(): Promise<void>;
 }
 
 export const useRecorder = create<RecorderState>(() => ({
@@ -51,9 +48,6 @@ export const useRecorder = create<RecorderState>(() => ({
   mode: null,
   memory: [],
   savedCount: 0,
-  startRecording: (name?: string) => startRecording(name),
-  stopRecording: () => stopRecording(),
-  toggleRecording: () => toggleRecording(),
 }));
 
 let unsubscribe: (() => void) | null = null;
@@ -65,8 +59,24 @@ let byteCount = 0;
 let chain: Promise<void> = Promise.resolve();
 let starting = false;
 
-function line(lt: number, m: ServerMsg): string {
-  return JSON.stringify({ lt, m });
+/** Adds one message to the buffer as a JSONL line and counts it. */
+function capture(lt: number, m: ServerMsg) {
+  const l = JSON.stringify({ lt, m });
+  buffer.push(l);
+  msgCount++;
+  byteCount += l.length + 1;
+}
+
+/** Stops listening to the robot and stops the flush timer. */
+function detach() {
+  if (unsubscribe) {
+    unsubscribe();
+    unsubscribe = null;
+  }
+  if (flushTimer != null) {
+    clearInterval(flushTimer);
+    flushTimer = null;
+  }
 }
 
 /** Messages that recreate the current robot state, so a recording can be replayed on its own. */
@@ -139,30 +149,13 @@ export async function startRecording(name?: string): Promise<void> {
     byteCount = 0;
     chain = Promise.resolve();
     const t0 = performance.now();
-    for (const m of snapshotMessages()) {
-      const l = line(t0, m);
-      buffer.push(l);
-      msgCount++;
-      byteCount += l.length + 1;
-    }
-    unsubscribe = onRobotMessage((msg, lt) => {
-      const l = line(lt, msg);
-      buffer.push(l);
-      msgCount++;
-      byteCount += l.length + 1;
-    });
+    for (const m of snapshotMessages()) capture(t0, m);
+    unsubscribe = onRobotMessage((msg, lt) => capture(lt, msg));
     flushTimer = window.setInterval(flush, 500);
     useRecorder.setState({ recording: true, startedAt: Date.now(), messages: msgCount, bytes: byteCount, file, name: recName, mode });
   } catch (e) {
     // Undo a half-started recording (listener, timer, open native file) so the next attempt starts clean.
-    if (unsubscribe) {
-      unsubscribe();
-      unsubscribe = null;
-    }
-    if (flushTimer != null) {
-      clearInterval(flushTimer);
-      flushTimer = null;
-    }
+    detach();
     buffer = [];
     memLines = [];
     if (mode === 'native') await native.recorder.stop().catch(() => undefined);
@@ -176,14 +169,7 @@ export async function startRecording(name?: string): Promise<void> {
 export async function stopRecording(): Promise<void> {
   const st = useRecorder.getState();
   if (!st.recording) return;
-  if (unsubscribe) {
-    unsubscribe();
-    unsubscribe = null;
-  }
-  if (flushTimer != null) {
-    clearInterval(flushTimer);
-    flushTimer = null;
-  }
+  detach();
   flush();
   await chain.catch(() => undefined);
   const name = st.name ?? `recording-${fileStamp()}`;
@@ -226,6 +212,25 @@ export async function stopRecording(): Promise<void> {
   }));
 }
 
-export function toggleRecording(): Promise<void> {
-  return useRecorder.getState().recording ? stopRecording() : startRecording();
+/**
+ * React hook for a Record / Stop button: `toggle` starts or stops the recording and reports a failure; `busy` is true
+ * while it runs.
+ */
+export function useRecordToggle(): { busy: boolean; toggle(): Promise<void> } {
+  const recording = useRecorder((s) => s.recording);
+  const [busy, setBusy] = useState(false);
+  const toggle = async () => {
+    // Capture the action before awaiting, so the error names what the user actually clicked.
+    const stopping = recording;
+    setBusy(true);
+    try {
+      if (stopping) await stopRecording();
+      else await startRecording();
+    } catch (e) {
+      notifyError(stopping ? 'Could not stop the recording' : 'Could not start the recording', e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, toggle };
 }

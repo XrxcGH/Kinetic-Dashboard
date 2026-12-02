@@ -1,7 +1,16 @@
 // Shot table math (same as the robot's ShotTable.java: straight-line interpolation between rows, clamped to the
-// first / last row outside the table) plus a shared draft store, so the shot table widget and the shot session
-// panel edit the same rows.
+// first / last row outside the table) plus a shared draft store and the useShotTable hook, so the shot table widget
+// and the shot session panel edit the same rows.
+import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
+import type { TunableField } from '@shared/protocol';
+import { useRobot } from '../robot/store';
+import { findShotTable } from '../robot/discover';
+import { notify } from '../components/toast';
+import { num } from '../lib/num';
+import { readJSON, writeJSON } from '../lib/storage';
+import { errorText } from '../lib/text';
+import { useShooterTopic } from './shooterTopics';
 
 export interface ShotRow {
   d: number; // distance (in)
@@ -131,20 +140,12 @@ interface DraftStore {
 
 const LS_KEY = 'kinetic.shotDrafts';
 function loadSaved(): Record<string, { rows: ShotRow[]; base: string }> {
-  try {
-    return JSON.parse(localStorage.getItem(LS_KEY) || '{}') ?? {};
-  } catch {
-    return {};
-  }
+  return readJSON<Record<string, { rows: ShotRow[]; base: string }> | null>(LS_KEY, {}) ?? {};
 }
 function persist(drafts: Record<string, Draft>) {
   const out: Record<string, { rows: ShotRow[]; base: string }> = {};
   for (const id in drafts) if (drafts[id].dirty) out[id] = { rows: drafts[id].rows, base: drafts[id].base };
-  try {
-    localStorage.setItem(LS_KEY, JSON.stringify(out));
-  } catch {
-    /* ignore */
-  }
+  writeJSON(LS_KEY, out);
 }
 
 export const useShotDrafts = create<DraftStore>((set, get) => ({
@@ -187,3 +188,122 @@ export const useShotDrafts = create<DraftStore>((set, get) => ({
 useShotDrafts.subscribe((s, p) => {
   if (s.drafts !== p.drafts) persist(s.drafts);
 });
+
+// ------------------------------------------------------------------------------------------------ bound shot table
+
+export interface ShotTableConfig {
+  /** null = automatic: the first tunable named SHOT_TABLE. */
+  tunableId: string | null;
+  rangeTopic: string;
+  targetTopic: string;
+  actualTopic: string;
+  /** Robot button pressed together with "Record row" (so the robot logs it too) when pressRobotButton is on. */
+  recordButtonTopic: string;
+  pressRobotButton: boolean;
+  minSpeed: number;
+  maxSpeed: number;
+  /** "Record row" replaces the nearest row when it is closer than this (in); otherwise it adds a row. */
+  replaceWithin: number;
+  showChart: boolean;
+}
+
+export const SHOT_TABLE_DEFAULTS: ShotTableConfig = {
+  tunableId: null,
+  rangeTopic: 'Shooter/RangeIn',
+  targetTopic: 'Shooter/TargetTps',
+  actualTopic: 'Shooter/VelocityTps',
+  recordButtonTopic: 'Shooter/Record row',
+  pressRobotButton: false,
+  minSpeed: 200,
+  maxSpeed: 2800,
+  replaceWithin: 1.0,
+  showChart: true,
+};
+
+/** Everything about the bound shot table: robot value, shared draft, and the actions. */
+export function useShotTable(raw: ShotTableConfig) {
+  const merged = { ...SHOT_TABLE_DEFAULTS, ...raw };
+  // Still on the built-in Shooter/ names and this robot has none of them: read its own range and speed topics.
+  const range = useShooterTopic(merged.rangeTopic, SHOT_TABLE_DEFAULTS.rangeTopic, 'range');
+  const target = useShooterTopic(merged.targetTopic, SHOT_TABLE_DEFAULTS.targetTopic, 'target');
+  const actual = useShooterTopic(merged.actualTopic, SHOT_TABLE_DEFAULTS.actualTopic, 'actual');
+  const config = { ...merged, rangeTopic: range.name, targetTopic: target.name, actualTopic: actual.name };
+  const byId = useRobot((s) => s.tunableById);
+  const field: TunableField | undefined = config.tunableId ? byId[config.tunableId] : findShotTable(byId);
+  const id = field?.id ?? config.tunableId ?? '';
+  const draft = useShotDrafts((s) => (id ? s.drafts[id] : undefined));
+  const robotValue = field?.value;
+  useEffect(() => {
+    if (id && field) useShotDrafts.getState().sync(id, robotValue);
+  }, [id, field, robotValue]);
+  const rows = draft?.rows ?? [];
+  const sorted = useMemo(() => (isSorted(rows) ? rows : sortRows(rows.filter((r) => Number.isFinite(r.d) && Number.isFinite(r.v)))), [rows]);
+  const problems = useMemo(() => checkRows(rows, config.minSpeed, config.maxSpeed), [rows, config.minSpeed, config.maxSpeed]);
+  const hasErrors = problems.some((p) => p.level === 'err');
+
+  function setRows(next: ShotRow[], flash = -1) {
+    if (id) useShotDrafts.getState().setRows(id, next, flash);
+  }
+
+  async function send(): Promise<boolean> {
+    if (!field) return false;
+    if (field.readOnly) {
+      notify(`${field.name} is read-only on the robot: ${field.readOnlyReason ?? 'it cannot be changed live.'}`, 'err');
+      return false;
+    }
+    if (hasErrors) {
+      notify('Fix the red problems in the table first (the robot would refuse it).', 'err');
+      return false;
+    }
+    const value = rowsToValue(sortRows(rows));
+    try {
+      const r = await useRobot.getState().tune(field.id, value);
+      if (!r.ok) throw new Error(r.error || 'refused');
+      useShotDrafts.getState().reset(field.id, value);
+      notify(`Sent ${rows.length} rows to the robot (live, not saved yet).`, 'ok');
+      return true;
+    } catch (e) {
+      notify(`Send failed: ${errorText(e)}`, 'err');
+      return false;
+    }
+  }
+
+  async function save() {
+    if (!field) return;
+    if (draft?.dirty && !(await send())) return;
+    try {
+      const r = await useRobot.getState().tuneSave([field.id]);
+      if (!r.ok) throw new Error(r.error || 'refused');
+      notify('Saved on the robot. It is used at every robot start until you revert it.', 'ok');
+    } catch (e) {
+      notify(`Save failed: ${errorText(e)}`, 'err');
+    }
+  }
+
+  /** Records {current range, current target speed}; returns what was recorded or null. */
+  function record(): { d: number; v: number; actual?: number; index: number; replaced: boolean } | null {
+    const st = useRobot.getState();
+    const d = num(st.values[config.rangeTopic]);
+    const v = num(st.values[config.targetTopic]);
+    if (d == null || v == null) {
+      notify(`Need live values for ${config.rangeTopic} and ${config.targetTopic} to record a row.`, 'warn');
+      return null;
+    }
+    if (!id) {
+      notify('No shot table tunable found. Pick one in the widget settings.', 'warn');
+      return null;
+    }
+    if (!(v > 0)) {
+      notify('The target speed is 0. Spin the flywheel up to the speed that scores, then record.', 'warn');
+      return null;
+    }
+    const res = recordRow(rows, d, v, config.replaceWithin);
+    setRows(res.rows, res.index);
+    if (config.pressRobotButton && config.recordButtonTopic && st.topics[config.recordButtonTopic]?.writable) {
+      st.setTopic(config.recordButtonTopic, true).catch(() => undefined);
+    }
+    return { d: res.rows[res.index].d, v: res.rows[res.index].v, actual: num(st.values[config.actualTopic]), index: res.index, replaced: res.replaced };
+  }
+
+  return { config, field, id, draft, rows, sorted, problems, hasErrors, setRows, send, save, record };
+}

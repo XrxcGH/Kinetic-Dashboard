@@ -3,7 +3,7 @@
 import { useCallback, useMemo } from 'react';
 import { AUTO_TOPICS, type KAuto, type KPath, type KProject } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
-import { useKnownCommandNames } from '../derived';
+import { robotCommandList, useKnownCommandNames } from '../derived';
 import { physicalLimits } from '../model';
 import { fileKey, useAutoBuilder, type Selection } from '../store';
 
@@ -54,7 +54,7 @@ export function useRegisteredCommands(): { names: Set<string> | null; source: 'r
   const robotList = useRobot((s) => s.values[AUTO_TOPICS.commands]);
   const declared = useAutoBuilder((s) => s.project.namedCommands);
   return useMemo(() => {
-    const fromRobot = Array.isArray(robotList) ? (robotList as unknown[]).filter((v): v is string => typeof v === 'string') : null;
+    const fromRobot = robotCommandList(robotList);
     const fromProject = Object.keys(declared ?? {});
     if (!fromRobot && !fromProject.length) return { names: null, source: 'none' as const };
     return { names: new Set([...(fromRobot ?? []), ...fromProject]), source: fromRobot ? ('robot' as const) : ('project' as const) };

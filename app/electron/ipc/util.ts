@@ -4,13 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { CommandResult } from '../../shared/ipc';
 
+export { LIB, PRODUCT } from '../../shared/names';
+
 export const isWin = process.platform === 'win32';
 export const isMac = process.platform === 'darwin';
 
-/** Library id used in robot-library paths (com/<LIB>/..., <LIB>.gradle). */
-export const LIB = 'kinetic';
-/** User-visible product name. */
-export const PRODUCT = 'Kinetic';
+/** An IPC channel handler (arguments arrive unchecked from the renderer). */
+export type Handler = (...args: unknown[]) => unknown;
 
 // ---------------------------------------------------------------- argument validation
 export function str(v: unknown, what: string): string {
@@ -110,7 +110,7 @@ export function run(cmd: string, args: string[], opts: RunOptions = {}): Promise
       const so: SpawnOptions = { cwd: opts.cwd, env: opts.env ?? process.env, windowsHide: true };
       child = spawn(cmd, args, so);
     } catch (e) {
-      finish({ ok: false, code: -1, stdout: '', stderr: String(e instanceof Error ? e.message : e) });
+      finish({ ok: false, code: -1, stdout: '', stderr: errText(e) });
       return;
     }
     const timer = opts.timeoutMs

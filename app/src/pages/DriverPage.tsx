@@ -10,28 +10,16 @@ import { notify, notifyError } from '../components/toast';
 import { formatDuration } from '../lib/format';
 import { Switch } from '../components/Switch';
 import { GamepadPanel } from './driver/gamepad/GamepadPanel';
-import { notifyStopFailed, sendStop } from '../robot/stopOpMode';
-import { rovingKeyDown, rovingTabIndex } from '../components/pickers';
+import { sendStop } from '../robot/stopOpMode';
+import { rovingKeyDown, rovingTabIndex } from '../lib/a11y';
 import { NotConnected } from '../components/notConnected';
 import { PRODUCT } from '@shared/names';
+import { readLS, writeLS } from '../lib/storage';
+import { activeOpModeName } from '../robot/selectors';
 import './driver/driver.css';
+import { LINE_ICONS, LineIcon, type LineIconProps } from '../components/LineIcon';
 
 // ------------------------------------------------------------------------------------------------ helpers
-
-function lsGet(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-function lsSet(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    /* ignore */
-  }
-}
 
 const RECENT_KEY = 'kinetic.driver.recent';
 const MAX_RECENT = 5;
@@ -39,18 +27,11 @@ const AUTO_MS = 30_000;
 
 function loadRecent(): string[] {
   try {
-    const v = JSON.parse(lsGet(RECENT_KEY) || '[]');
+    const v = JSON.parse(readLS(RECENT_KEY) || '[]');
     return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, MAX_RECENT) : [];
   } catch {
     return [];
   }
-}
-
-/** The OpMode currently INIT / RUNNING, or null ("$Stop$Robot$" and null mean none). */
-function activeName(st: OpModeStateMsg | null): string | null {
-  if (!st || st.state === 'STOPPED') return null;
-  if (!st.name || st.name.startsWith('$')) return null;
-  return st.name;
 }
 
 const FLAVOR_LABEL: Record<string, string> = { TELEOP: 'TeleOp', AUTONOMOUS: 'Autonomous', SYSTEM: 'System' };
@@ -58,42 +39,10 @@ const FLAVOR_TAG: Record<string, string> = { TELEOP: 'TeleOp', AUTONOMOUS: 'Auto
 
 type FlavorFilter = 'ALL' | 'TELEOP' | 'AUTONOMOUS';
 
-// STOP lives in robot/stopOpMode.ts so the connection bar shares it; re-exported for existing imports.
-export { notifyStopFailed, sendStop };
-
 // ------------------------------------------------------------------------------------------------ icons
 
-const IC = {
-  power: 'M12 3.5v8M7 6.6a7.5 7.5 0 1 0 10 0',
-  play: 'M8 5.2v13.6a1 1 0 0 0 1.5.9l11-6.8a1 1 0 0 0 0-1.8l-11-6.8A1 1 0 0 0 8 5.2z',
-  stop: 'M8 5.5h8A2.5 2.5 0 0 1 18.5 8v8a2.5 2.5 0 0 1-2.5 2.5H8A2.5 2.5 0 0 1 5.5 16V8A2.5 2.5 0 0 1 8 5.5z',
-  check: 'M5 12.5l4.5 4.5L19 7.5',
-  search: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM20.5 20.5L16 16',
-  lines: 'M4 6.5h16M4 12h10M4 17.5h13',
-  list: 'M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01',
-  plug: 'M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4',
-  pause: 'M9 6v12M15 6v12',
-};
-
-function Icon({ d, size = 16, solid }: { d: string; size?: number; solid?: boolean }) {
-  return (
-    <svg
-      className="ds-ic"
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill={solid ? 'currentColor' : 'none'}
-      stroke={solid ? 'none' : 'currentColor'}
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d={d} />
-    </svg>
-  );
-}
+const IC = LINE_ICONS;
+const Icon = (p: LineIconProps) => <LineIcon className="ds-ic" {...p} />;
 
 // ------------------------------------------------------------------------------------------------ page
 
@@ -143,17 +92,17 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
   const noLibrary = useRobot((s) => s.noLibrary);
   const connected = status === 'connected';
 
-  const [selected, setSelectedState] = useState<string | null>(() => lsGet('kinetic.driver.selected'));
+  const [selected, setSelectedState] = useState<string | null>(() => readLS('kinetic.driver.selected'));
   const [recent, setRecent] = useState<string[]>(loadRecent);
   const [busy, setBusy] = useState<null | 'init' | 'start'>(null);
   const [stopBusy, setStopBusy] = useState(false);
 
   const setSelected = useCallback((name: string | null) => {
     setSelectedState(name);
-    if (name) lsSet('kinetic.driver.selected', name);
+    if (name) writeLS('kinetic.driver.selected', name);
   }, []);
 
-  const active = activeName(opState);
+  const active = activeOpModeName(opState);
   const state = opState?.state ?? 'STOPPED';
 
   // Follow the robot: when an OpMode is INIT / RUNNING (maybe started from the Driver Station), select it.
@@ -164,7 +113,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
   const pushRecent = (name: string) => {
     setRecent((r) => {
       const next = [name, ...r.filter((x) => x !== name)].slice(0, MAX_RECENT);
-      lsSet(RECENT_KEY, JSON.stringify(next));
+      writeLS(RECENT_KEY, JSON.stringify(next));
       return next;
     });
   };
@@ -359,10 +308,10 @@ const RunStatus = memo(function RunStatus({
   connected: boolean;
 }) {
   const [, setTick] = useState(0);
-  const [autoStop, setAutoStopState] = useState(() => lsGet('kinetic.driver.autoStop') !== '0');
+  const [autoStop, setAutoStopState] = useState(() => readLS('kinetic.driver.autoStop') !== '0');
   const stoppedFor = useRef<number | null>(null);
 
-  const active = activeName(opState);
+  const active = activeOpModeName(opState);
   const state = opState?.state ?? 'STOPPED';
   const flavor = active ? opModes.find((o) => o.name === active)?.flavor : undefined;
   const isAuto = flavor === 'AUTONOMOUS';
@@ -395,7 +344,7 @@ const RunStatus = memo(function RunStatus({
 
   const setAutoStop = (on: boolean) => {
     setAutoStopState(on);
-    lsSet('kinetic.driver.autoStop', on ? '1' : '0');
+    writeLS('kinetic.driver.autoStop', on ? '1' : '0');
   };
 
   const pill = !connected
@@ -466,14 +415,14 @@ interface Section {
 function OpModeChooser({ opModes, selected, active, activeState, recent, connected, onSelect, onInit }: ChooserProps) {
   const [query, setQuery] = useState('');
   const [flavor, setFlavorState] = useState<FlavorFilter>(() => {
-    const v = lsGet('kinetic.driver.flavor');
+    const v = readLS('kinetic.driver.flavor');
     return v === 'TELEOP' || v === 'AUTONOMOUS' ? v : 'ALL';
   });
   const listRef = useRef<HTMLDivElement>(null);
 
   const setFlavor = (f: FlavorFilter) => {
     setFlavorState(f);
-    lsSet('kinetic.driver.flavor', f);
+    writeLS('kinetic.driver.flavor', f);
   };
 
   const q = query.trim().toLowerCase();
@@ -672,13 +621,13 @@ function TelemetryPanel() {
   const status = useRobot((s) => s.status);
   const logs = useRobot((s) => s.logs);
   const [font, setFontState] = useState(() => {
-    const n = Number(lsGet('kinetic.driver.telFont'));
+    const n = Number(readLS('kinetic.driver.telFont'));
     return Number.isFinite(n) && n >= 11 && n <= 44 ? n : 18;
   });
   const setFont = (n: number) => {
     const v = Math.max(11, Math.min(44, n));
     setFontState(v);
-    lsSet('kinetic.driver.telFont', String(v));
+    writeLS('kinetic.driver.telFont', String(v));
   };
 
   const telLog = useMemo(() => {

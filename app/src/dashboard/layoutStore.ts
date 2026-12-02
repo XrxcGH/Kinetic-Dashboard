@@ -1,12 +1,32 @@
-// Dashboard layout state: tabs of widgets, the layout lock, selection, clipboard, undo, autosave, named layouts,
-// and the grid size (cell pitch) setting.
-// Persistence: native.layouts.* in the desktop app, localStorage in a plain browser.
+// Dashboard layout state: tabs of widgets, the layout lock, selection, clipboard, undo, and autosave.
+// The geometry (layoutGeometry.ts), the grid and side panel settings (layoutSettings.ts), and reading and writing
+// layouts (layoutPersistence.ts) live in their own files; this file re-exports them, so importers use layoutStore.
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { DashboardLayout, DashboardTab, TabMode, WidgetInstance } from './types';
 import { isElectron, native } from '../lib/ipc';
 import { notify } from '../components/toast';
-import { getAppSetting, setAppSetting, useAppSetting } from '../lib/appSettings';
+import { getAppSetting, peekAppSetting, setAppSetting, useAppSetting } from '../lib/appSettings';
+import { readLS, writeLS } from '../lib/storage';
+import { findFreeSpot, fitLayout, isFree, minCellsOf, type Box } from './layoutGeometry';
+import { ACTIVE_TAB_KEY, LAYOUT_LOCKED_KEY } from './layoutSettings';
+import {
+  clearPending,
+  deleteLayout,
+  parseLayoutJson,
+  readLayout,
+  readLayoutAutoRecord,
+  uid,
+  validateLayout,
+  writeBrowserCopy,
+  writeLayout,
+  writeLayoutAutoRecord,
+  writePending,
+} from './layoutPersistence';
+
+export * from './layoutGeometry';
+export * from './layoutSettings';
+export * from './layoutPersistence';
 
 /** Default grid pitch in px (cell + gap).  The live value is a setting: see useGridSize(). */
 export const CELL = 64;
@@ -14,179 +34,11 @@ export const CELL = 64;
 export const GAP = 10;
 export const LIST_LAYOUT_TYPE = 'list-layout';
 
-// ------------------------------------------------------------------------------------------------ app settings
-// Keys shared with the Settings page (read and written with useAppSetting / setAppSetting from lib/appSettings).
-
-/** number: grid pitch in px, one of GRID_SIZES (default 64). */
-export const GRID_SIZE_KEY = 'gridSize';
-/** boolean: draw the faint grid on the canvas (default true). */
-export const SHOW_GRID_KEY = 'showGrid';
-/** boolean: lock the layout, so widgets cannot be moved or resized (default false). */
-export const LAYOUT_LOCKED_KEY = 'layoutLocked';
-
-/** The copy of the app settings that appSettings.ts keeps in localStorage (readable before the settings have loaded). */
-function readStoredSetting(key: string): unknown {
-  try {
-    const all = JSON.parse(localStorage.getItem('kinetic.appSettings') || '{}');
-    return all && typeof all === 'object' ? (all as Record<string, unknown>)[key] : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Allowed grid pitches in px (app setting 'gridSize'). */
-export const GRID_SIZES = [48, 56, 64, 80, 96, 128] as const;
-export type GridSize = (typeof GRID_SIZES)[number];
-export const DEFAULT_GRID_SIZE: GridSize = 64;
-export const GRID_SIZE_LABELS: Record<GridSize, string> = {
-  48: 'Compact',
-  56: 'Cozy',
-  64: 'Standard',
-  80: 'Large',
-  96: 'Extra large',
-  128: 'Giant',
-};
-
-export function normalizeGridSize(v: unknown): GridSize {
-  const n = typeof v === 'string' ? parseFloat(v) : v;
-  return (GRID_SIZES as readonly number[]).includes(n as number) ? (n as GridSize) : DEFAULT_GRID_SIZE;
-}
-
-/** Last grid size seen (for code outside React, such as the default layout generator). */
-let gridSizeCache: GridSize = normalizeGridSize(readStoredSetting(GRID_SIZE_KEY));
-export function getGridSize(): GridSize {
-  return gridSizeCache;
-}
-
-/** Saves the grid size with the app settings (a value outside GRID_SIZES becomes the default). */
-export function setGridSize(px: number) {
-  gridSizeCache = normalizeGridSize(px);
-  void setAppSetting(GRID_SIZE_KEY, gridSizeCache);
-}
-
-/** React hook: the grid pitch in px (cell + gap), one of GRID_SIZES. */
-export function useGridSize(): GridSize {
-  const [raw] = useAppSetting<number>(GRID_SIZE_KEY, DEFAULT_GRID_SIZE);
-  const px = normalizeGridSize(raw);
-  gridSizeCache = px;
-  return px;
-}
-
-/** React hook: [gridSize, setGridSize] for a settings control. */
-export function useGridSizeSetting(): [GridSize, (px: number) => void] {
-  return [useGridSize(), setGridSize];
-}
-
-/** React hook: [showGrid, setShowGrid] (the faint grid on the dashboard canvas). */
-export function useShowGrid(): [boolean, (on: boolean) => void] {
-  const [raw, setRaw] = useAppSetting<boolean>(SHOW_GRID_KEY, true);
-  return [raw !== false, setRaw];
-}
-
-const LS_PREFIX = 'kinetic.layout.';
-const LS_INDEX = 'kinetic.layouts';
 const LS_CURRENT = 'kinetic.layoutName';
-const LS_ACTIVE_TAB = 'kinetic.activeTab';
 const LS_AUTOSWITCH = 'kinetic.autoSwitch';
-/** '0' when the side panel (Topics and Widgets) is hidden.  The key predates the Widgets tab, hence its name. */
-export const SIDE_PANEL_VISIBLE_KEY = 'kinetic.topicTreeVisible';
-/** 'topics' or 'widgets': the tab the side panel shows. */
-export const SIDE_PANEL_TAB_KEY = 'kinetic.sidePanelTab';
-/** Width of the side panel in px (SIDE_PANEL_MIN to SIDE_PANEL_MAX). */
-export const SIDE_PANEL_WIDTH_KEY = 'kinetic.sidePanelWidth';
-export const SIDE_PANEL_MIN = 260;
-export const SIDE_PANEL_MAX = 480;
-export const SIDE_PANEL_DEFAULT = 304;
 const UNDO_LIMIT = 60;
 /** How long a removed widget fades out before it leaves the layout (matches .wf.removing in dashboard.css). */
 const REMOVE_ANIM_MS = 170;
-
-/**
- * Robot states a tab can follow.  The ids are saved in layouts ('disabled' = no OpMode running); never rename them.
- * The user-facing name of 'disabled' is "Setup" everywhere (the tab tag, this menu, Settings, and the guide).
- */
-export const TAB_MODES: { mode: TabMode; label: string; hint: string }[] = [
-  { mode: 'none', label: 'Never', hint: 'This tab is only opened by hand' },
-  { mode: 'auto', label: 'Autonomous', hint: 'Opens when an Autonomous OpMode is in INIT or running' },
-  { mode: 'teleop', label: 'TeleOp', hint: 'Opens when a TeleOp OpMode is in INIT or running' },
-  { mode: 'testing', label: 'Testing', hint: 'Opens when a test, tuner, or diagnostic OpMode is in INIT or running' },
-  { mode: 'disabled', label: 'Setup (no OpMode)', hint: 'Opens when no OpMode is running (before a match, between runs)' },
-];
-
-export function tabModeLabel(m: TabMode | undefined): string {
-  return TAB_MODES.find((t) => t.mode === (m ?? 'none'))?.label ?? 'Never';
-}
-
-export function uid(prefix = 'w'): string {
-  return `${prefix}-${Math.random().toString(36).slice(2, 8)}${(Date.now() % 1e6).toString(36)}`;
-}
-
-// ------------------------------------------------------------------------------------------------ validation
-
-function num(v: unknown, d: number, min = 0): number {
-  return typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.round(v)) : d;
-}
-
-function cleanWidget(w: unknown): WidgetInstance | null {
-  if (!w || typeof w !== 'object') return null;
-  const o = w as Record<string, unknown>;
-  if (typeof o.type !== 'string') return null;
-  const out: WidgetInstance = {
-    id: typeof o.id === 'string' && o.id ? o.id : uid(),
-    type: o.type,
-    title: typeof o.title === 'string' ? o.title : '',
-    x: num(o.x, 0),
-    y: num(o.y, 0),
-    w: num(o.w, 3, 1),
-    h: num(o.h, 2, 1),
-    config: o.config && typeof o.config === 'object' ? (o.config as Record<string, unknown>) : {},
-  };
-  if (typeof o.updatePeriodMs === 'number') out.updatePeriodMs = o.updatePeriodMs;
-  if (Array.isArray(o.children)) out.children = o.children.map(cleanWidget).filter((c): c is WidgetInstance => !!c);
-  return out;
-}
-
-/**
- * JSON.parse for a layout or tab file, with a message a student can act on instead of the parser's own text
- * ("Unexpected token < in JSON at position 0").
- */
-export function parseLayoutJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new Error(
-      'This file is not a Kinetic tab or layout file (it is not valid JSON). Choose a .json file saved from Kinetic with Layout > Save a copy as a file (Ctrl+Shift+S).',
-    );
-  }
-}
-
-/**
- * Parses and sanitizes a layout object; throws with a readable message when it is not a dashboard layout.
- * It keeps every widget's saved position and size: fitLayout() applies today's minimum sizes separately, so the
- * callers that load or apply a layout can offer to undo that step.
- */
-export function validateLayout(data: unknown): DashboardLayout {
-  if (!data || typeof data !== 'object') throw new Error('This file is not a Kinetic layout (it is not a JSON object).');
-  const o = data as Record<string, unknown>;
-  if (!Array.isArray(o.tabs)) throw new Error('This file is not a Kinetic layout (it has no tabs list).');
-  const tabs: DashboardTab[] = o.tabs.map((t, i) => {
-    const to = (t ?? {}) as Record<string, unknown>;
-    const tab: DashboardTab = {
-      id: typeof to.id === 'string' && to.id ? to.id : uid('tab'),
-      name: typeof to.name === 'string' && to.name.trim() ? to.name : `Tab ${i + 1}`,
-      widgets: Array.isArray(to.widgets) ? to.widgets.map(cleanWidget).filter((w): w is WidgetInstance => !!w) : [],
-    };
-    if (typeof to.mode === 'string' && TAB_MODES.some((m) => m.mode === to.mode)) tab.mode = to.mode as TabMode;
-    return tab;
-  });
-  // Ids must be unique (imported tabs may collide).
-  const seen = new Set<string>();
-  for (const tab of tabs) {
-    if (seen.has(tab.id)) tab.id = uid('tab');
-    seen.add(tab.id);
-  }
-  return { version: 1, tabs };
-}
 
 /** Deep copy with fresh ids (paste, duplicate, import). */
 export function cloneWidget(w: WidgetInstance): WidgetInstance {
@@ -200,133 +52,6 @@ export function cloneWidget(w: WidgetInstance): WidgetInstance {
 
 export function cloneTab(t: DashboardTab, name?: string): DashboardTab {
   return { ...t, id: uid('tab'), name: name ?? t.name, widgets: t.widgets.map(cloneWidget) };
-}
-
-// ------------------------------------------------------------------------------------------------ geometry
-
-function overlaps(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) {
-  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-}
-
-export function isFree(widgets: WidgetInstance[], r: { x: number; y: number; w: number; h: number }, ignoreId?: string) {
-  if (r.x < 0 || r.y < 0) return false;
-  return !widgets.some((w) => w.id !== ignoreId && overlaps(w, r));
-}
-
-/** First free spot (row by row) for a w x h widget within `cols` columns. */
-export function findFreeSpot(widgets: WidgetInstance[], w: number, h: number, cols: number): { x: number; y: number } {
-  const width = Math.max(cols, w);
-  for (let y = 0; y < 500; y++) {
-    for (let x = 0; x + w <= width; x++) {
-      if (isFree(widgets, { x, y, w, h })) return { x, y };
-    }
-  }
-  return { x: 0, y: widgets.reduce((m, o) => Math.max(m, o.y + o.h), 0) };
-}
-
-// ------------------------------------------------------------------------------------------------ minimum sizes
-
-type MinSizeOf = (type: string) => { w: number; h: number } | undefined;
-let minSizeOf: MinSizeOf = () => undefined;
-
-/**
- * Registered by widgetFactory, which knows the widget definitions (this file does not import them).  The resolver
- * answers in cells of the current grid size, also for the list layout type.
- */
-export function setMinSizeResolver(fn: MinSizeOf) {
-  minSizeOf = fn;
-}
-
-/** The smallest size (cells of the current grid) a widget of this type should have; 1 x 1 when it has none. */
-export function minCellsOf(type: string): { w: number; h: number } {
-  return minSizeOf(type) ?? { w: 1, h: 1 };
-}
-
-type Box = { x: number; y: number; w: number; h: number };
-
-/**
- * After `mover` took new cells, pushes every widget it now overlaps out of the way (down, or right when `axis` is
- * 'x'), and so on for anything those widgets then overlap.  Only widgets that are actually in the way move, so the
- * rest of the arrangement stays as it was.  `moved` collects the ids of the widgets that moved.
- */
-function pushAway(all: WidgetInstance[], mover: WidgetInstance, axis: 'x' | 'y', moved: Set<string>) {
-  const queue: WidgetInstance[] = [mover];
-  let guard = 0;
-  while (queue.length && guard++ < 5000) {
-    const a = queue.shift()!;
-    for (const o of all) {
-      if (o === a || !overlaps(a, o)) continue;
-      if (axis === 'y') o.y = a.y + a.h;
-      else o.x = a.x + a.w;
-      moved.add(o.id);
-      queue.push(o);
-    }
-  }
-}
-
-/**
- * Makes every widget at least as large as its definition's minimum size, without overlaps.  Layouts saved before
- * cards had a title bar and padding contain 1-row widgets that would have no usable body now.  A widget grows into
- * free cells below (or above) it, and right (or left) of it, when it can; otherwise it grows in place and only the
- * widgets in the way move down (or right), which keeps the rest of the arrangement.  A list layout whose children
- * grew gets taller by the same amount, so it does not start to scroll.  The input is not changed.
- */
-export function fitToMinSizes(widgets: WidgetInstance[]): { widgets: WidgetInstance[]; grown: number; moved: number } {
-  let grown = 0;
-  const extraH = new Map<string, number>();
-  const out = widgets.map((w) => {
-    if (!w.children?.length) return { ...w };
-    // Inside a list layout only the height of a child counts.
-    let extra = 0;
-    const children = w.children.map((c) => {
-      const min = minSizeOf(c.type);
-      if (!min || c.h >= min.h) return c;
-      grown++;
-      extra += min.h - c.h;
-      return { ...c, h: min.h };
-    });
-    if (extra) extraH.set(w.id, extra);
-    return { ...w, children };
-  });
-  const moved = new Set<string>();
-  const order = out.slice().sort((a, b) => a.y - b.y || a.x - b.x);
-  for (const w of order) {
-    const min = minSizeOf(w.type) ?? { w: 1, h: 1 };
-    const wantH = Math.max(min.h, w.h + (extraH.get(w.id) ?? 0));
-    const dw = min.w - w.w;
-    const dh = wantH - w.h;
-    if (dw <= 0 && dh <= 0) continue;
-    if (!extraH.has(w.id)) grown++;
-    if (dh > 0) {
-      const below: Box = { x: w.x, y: w.y + w.h, w: w.w, h: dh };
-      const above: Box = { x: w.x, y: w.y - dh, w: w.w, h: dh };
-      if (!isFree(out, below, w.id) && isFree(out, above, w.id)) w.y -= dh;
-      w.h += dh;
-      pushAway(out, w, 'y', moved);
-    }
-    if (dw > 0) {
-      const right: Box = { x: w.x + w.w, y: w.y, w: dw, h: w.h };
-      const left: Box = { x: w.x - dw, y: w.y, w: dw, h: w.h };
-      if (!isFree(out, right, w.id) && isFree(out, left, w.id)) w.x -= dw;
-      w.w += dw;
-      pushAway(out, w, 'x', moved);
-    }
-  }
-  return { widgets: grown ? out : widgets, grown, moved: moved.size };
-}
-
-/** fitToMinSizes() for every tab of a layout.  Returns the same layout object when nothing had to grow. */
-export function fitLayout(layout: DashboardLayout): { layout: DashboardLayout; grown: number; moved: number } {
-  let grown = 0;
-  let moved = 0;
-  const tabs = layout.tabs.map((t) => {
-    const r = fitToMinSizes(t.widgets);
-    if (!r.grown) return t;
-    grown += r.grown;
-    moved += r.moved;
-    return { ...t, widgets: r.widgets };
-  });
-  return { layout: grown ? { ...layout, tabs } : layout, grown, moved };
 }
 
 /** The note after widgets were enlarged; `canUndo` adds an Undo button (one Ctrl+Z restores the saved sizes). */
@@ -344,9 +69,6 @@ function noteGrown(grown: number, moved: number, canUndo: boolean) {
 let visibleCols = 14;
 let visibleRows = 9;
 let visibleMeasured = false;
-export function setVisibleCols(n: number) {
-  visibleCols = Math.max(4, n);
-}
 export function getVisibleCols() {
   return visibleCols;
 }
@@ -361,31 +83,6 @@ export function getVisibleSize(): { cols: number; rows: number; measured: boolea
   return { cols: visibleCols, rows: visibleRows, measured: visibleMeasured };
 }
 
-/** On the first start the side panel opens only in a window at least this wide (CSS px), so the grid has room. */
-const PANEL_FIRST_RUN_MIN_WIDTH = 1600;
-
-/**
- * Whether the side panel is open when the Dashboard opens.  The user's own choice is kept.  On the very first start
- * the panel opens only in a wide window, so the default layout (which is drawn for the grid beside the panel) fits
- * without sideways scrolling; the answer is saved, so the page and the default layout generator agree.  Someone who
- * used an earlier version (who never toggled the panel) keeps the old default: open.
- */
-export function sidePanelStartsOpen(): boolean {
-  const stored = readLS(SIDE_PANEL_VISIBLE_KEY);
-  if (stored === '0') return false;
-  if (stored != null) return true;
-  if (readLS(LS_ACTIVE_TAB) != null || readLS('kinetic.topicTreeOpen') != null) return true;
-  let open = true;
-  try {
-    const zoom = parseFloat(localStorage.getItem('kinetic.uiScale') ?? '') || 1;
-    open = window.innerWidth / zoom >= PANEL_FIRST_RUN_MIN_WIDTH;
-  } catch {
-    /* keep it open */
-  }
-  writeLS(SIDE_PANEL_VISIBLE_KEY, open ? '1' : '0');
-  return open;
-}
-
 // ------------------------------------------------------------------------------------------------ store
 
 export interface LayoutState {
@@ -396,8 +93,6 @@ export interface LayoutState {
   activeTabId: string;
   /** true = widgets cannot be moved, resized, selected, or removed with Delete (they stay interactive).  Persisted. */
   locked: boolean;
-  /** Mirror of !locked, kept for code written for the old "edit mode". */
-  editing: boolean;
   /** Selected widget ids (click a title bar; Shift+click adds). */
   selection: string[];
   clipboard: WidgetInstance[] | null;
@@ -414,32 +109,16 @@ export interface LayoutState {
   removing: string[];
 }
 
-function readLS(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-function writeLS(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    /* quota or private mode */
-  }
-}
-
 // The layout is unlocked unless the user locked it (app setting 'layoutLocked').  The old "edit mode" was never saved
 // (it was off after every start), so there is no earlier choice to carry over: everyone starts unlocked.
-const initialLocked = readStoredSetting(LAYOUT_LOCKED_KEY) === true;
+const initialLocked = peekAppSetting(LAYOUT_LOCKED_KEY) === true;
 
 export const useLayout = create<LayoutState>(() => ({
   layout: { version: 1, tabs: [] },
   name: readLS(LS_CURRENT) || 'default',
   loaded: false,
-  activeTabId: readLS(LS_ACTIVE_TAB) || '',
+  activeTabId: readLS(ACTIVE_TAB_KEY) || '',
   locked: initialLocked,
-  editing: !initialLocked,
   selection: [],
   clipboard: null,
   undoStack: [],
@@ -460,80 +139,6 @@ const set = useLayout.setState;
 let saveTimer: number | null = null;
 let saveErrorShown = false;
 
-async function writeLayout(name: string, layout: DashboardLayout): Promise<void> {
-  if (isElectron) {
-    await native.layouts.save(name, layout);
-    return;
-  }
-  writeLS(LS_PREFIX + name, JSON.stringify(layout));
-  const index = readIndex().filter((e) => e.name !== name);
-  index.push({ name, modified: Date.now() });
-  writeLS(LS_INDEX, JSON.stringify(index));
-}
-
-function readIndex(): { name: string; modified: number }[] {
-  try {
-    const v = JSON.parse(readLS(LS_INDEX) || '[]');
-    return Array.isArray(v) ? v.filter((e) => e && typeof e.name === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-/**
- * The copy written while the window closes (key per layout name).  The native save started at that moment may not
- * finish before the app quits, so the next start prefers this copy and writes it to disk properly.
- */
-const LS_PENDING = 'kinetic.layoutPending.';
-
-function clearPending(name: string) {
-  try {
-    localStorage.removeItem(LS_PENDING + name);
-  } catch {
-    /* ignore */
-  }
-}
-
-function readPending(name: string): DashboardLayout | null {
-  const raw = readLS(LS_PENDING + name);
-  if (!raw) return null;
-  try {
-    const o = JSON.parse(raw) as { layout?: unknown };
-    return validateLayout(o.layout);
-  } catch {
-    clearPending(name);
-    return null;
-  }
-}
-
-/** Reads a stored layout as it was saved (sanitized, not yet fitted to today's minimum sizes). */
-async function readLayout(name: string): Promise<DashboardLayout | null> {
-  if (isElectron) {
-    const pending = readPending(name);
-    if (pending) {
-      // The last change before the window closed: put it on disk now.
-      void native.layouts.save(name, pending).then(
-        () => clearPending(name),
-        () => {},
-      );
-      return pending;
-    }
-    try {
-      const data = await native.layouts.load(name);
-      if (data) return validateLayout(data);
-    } catch {
-      /* fall back to localStorage */
-    }
-  }
-  const raw = readLS(LS_PREFIX + name);
-  if (!raw) return null;
-  try {
-    return validateLayout(JSON.parse(raw));
-  } catch {
-    return null;
-  }
-}
-
 export async function saveNow(silent = true): Promise<boolean> {
   if (saveTimer != null) {
     clearTimeout(saveTimer);
@@ -551,7 +156,7 @@ export async function saveNow(silent = true): Promise<boolean> {
     return true;
   } catch (e) {
     // The main process may not implement layouts yet: keep a browser copy so nothing is lost.
-    writeLS(LS_PREFIX + name, JSON.stringify(layout));
+    writeBrowserCopy(name, layout);
     if (!saveErrorShown || !silent) {
       saveErrorShown = true;
       notify(`Could not save the layout to disk (${e instanceof Error ? e.message : String(e)}). A copy was kept in the app's local storage.`, 'warn');
@@ -572,47 +177,15 @@ function scheduleSave() {
 window.addEventListener('beforeunload', () => {
   if (get().dirty) {
     const { name, layout } = get();
-    writeLS(LS_PREFIX + name, JSON.stringify(layout));
+    writeBrowserCopy(name, layout);
     if (isElectron) {
-      writeLS(LS_PENDING + name, JSON.stringify({ savedAt: Date.now(), layout }));
+      writePending(name, layout);
       void native.layouts.save(name, layout).catch(() => {});
     }
   }
 });
 
-// ------------------------------------------------------------------------------------------------ generated default
-
-/** Per layout name: what the default layout generator made (see widgetFactory.adaptLayoutToRobot). */
-const LS_AUTO = 'kinetic.layoutAuto.';
-
-export interface LayoutAutoRecord {
-  /**
-   * Signature of the layout as the generator made it (widgetFactory.layoutSignature), or null when the layout was not
-   * generated.  The layout counts as untouched while its signature still matches.
-   */
-  sig: string | null;
-  /** Robot features the layout already has cards for, or that the user was already offered (never offered twice). */
-  features: string[];
-}
-
-export function readLayoutAutoRecord(name: string): LayoutAutoRecord | null {
-  const raw = readLS(LS_AUTO + name);
-  if (!raw) return null;
-  try {
-    const o = JSON.parse(raw) as Partial<LayoutAutoRecord> | null;
-    if (!o || typeof o !== 'object') return null;
-    return {
-      sig: typeof o.sig === 'string' ? o.sig : null,
-      features: Array.isArray(o.features) ? o.features.filter((f): f is string => typeof f === 'string') : [],
-    };
-  } catch {
-    return null;
-  }
-}
-
-export function writeLayoutAutoRecord(name: string, rec: LayoutAutoRecord) {
-  writeLS(LS_AUTO + name, JSON.stringify(rec));
-}
+// ------------------------------------------------------------------------------------------------ loading and named layouts
 
 /** Loads the current layout (or generates the default one).  Called once by the dashboard / App. */
 let loadPromise: Promise<void> | null = null;
@@ -641,18 +214,6 @@ export function ensureLayoutLoaded(makeDefault: () => DashboardLayout): Promise<
   return loadPromise;
 }
 
-export async function listLayouts(): Promise<{ name: string; modified: number }[]> {
-  if (isElectron) {
-    try {
-      const list = await native.layouts.list();
-      return list.map((l) => ({ name: l.name, modified: l.modified }));
-    } catch {
-      /* fall back */
-    }
-  }
-  return readIndex().sort((a, b) => a.name.localeCompare(b.name));
-}
-
 export async function switchLayout(name: string): Promise<boolean> {
   if (get().dirty) await saveNow(true);
   const raw = await readLayout(name);
@@ -676,28 +237,6 @@ export async function saveLayoutAs(name: string): Promise<void> {
   await saveNow(false);
 }
 
-export async function deleteLayout(name: string): Promise<void> {
-  if (isElectron) {
-    try {
-      await native.layouts.remove(name);
-    } catch {
-      /* fall through to localStorage cleanup */
-    }
-  }
-  try {
-    localStorage.removeItem(LS_PREFIX + name);
-  } catch {
-    /* ignore */
-  }
-  clearPending(name);
-  try {
-    localStorage.removeItem(LS_AUTO + name);
-  } catch {
-    /* ignore */
-  }
-  writeLS(LS_INDEX, JSON.stringify(readIndex().filter((e) => e.name !== name)));
-}
-
 export async function renameLayout(oldName: string, newName: string): Promise<void> {
   const layout = oldName === get().name ? get().layout : await readLayout(oldName);
   if (!layout) throw new Error(`Layout "${oldName}" could not be read.`);
@@ -710,11 +249,6 @@ export async function renameLayout(oldName: string, newName: string): Promise<vo
     writeLS(LS_CURRENT, newName);
     set({ name: newName });
   }
-}
-
-/** Writes a layout under a name without switching to it (import into the library). */
-export async function storeLayout(name: string, layout: DashboardLayout): Promise<void> {
-  await writeLayout(name, validateLayout(layout));
 }
 
 export async function readNamedLayout(name: string): Promise<DashboardLayout | null> {
@@ -739,35 +273,35 @@ export function commit(fn: (l: DashboardLayout) => DashboardLayout, opts: { undo
   scheduleSave();
 }
 
-export function undo() {
-  const { undoStack, layout } = get();
-  if (!undoStack.length) {
-    notify('Nothing to undo.', 'info', { timeoutMs: 1500 });
-    return;
-  }
-  const prev = undoStack[undoStack.length - 1];
-  set((s) => ({
-    layout: prev,
-    undoStack: s.undoStack.slice(0, -1),
-    redoStack: [...s.redoStack, layout],
-    dirty: true,
-    activeTabId: prev.tabs.some((t) => t.id === s.activeTabId) ? s.activeTabId : prev.tabs[0]?.id ?? '',
-  }));
+/**
+ * One undo or redo step: the last layout of the `from` stack is shown, and the current layout goes onto the `to`
+ * stack.  Returns false when `from` is empty.
+ */
+function step(from: 'undoStack' | 'redoStack', to: 'undoStack' | 'redoStack'): boolean {
+  const { layout } = get();
+  const stack = get()[from];
+  if (!stack.length) return false;
+  const next = stack[stack.length - 1];
+  set((s) => {
+    const patch: Partial<LayoutState> = {
+      layout: next,
+      dirty: true,
+      activeTabId: next.tabs.some((t) => t.id === s.activeTabId) ? s.activeTabId : next.tabs[0]?.id ?? '',
+    };
+    patch[from] = s[from].slice(0, -1);
+    patch[to] = [...s[to], layout];
+    return patch;
+  });
   scheduleSave();
+  return true;
+}
+
+export function undo() {
+  if (!step('undoStack', 'redoStack')) notify('Nothing to undo.', 'info', { timeoutMs: 1500 });
 }
 
 export function redo() {
-  const { redoStack, layout } = get();
-  if (!redoStack.length) return;
-  const next = redoStack[redoStack.length - 1];
-  set((s) => ({
-    layout: next,
-    redoStack: s.redoStack.slice(0, -1),
-    undoStack: [...s.undoStack, layout],
-    dirty: true,
-    activeTabId: next.tabs.some((t) => t.id === s.activeTabId) ? s.activeTabId : next.tabs[0]?.id ?? '',
-  }));
-  scheduleSave();
+  step('redoStack', 'undoStack');
 }
 
 /** Replaces every tab (undoable).  Widgets below today's minimum size are enlarged, with a note. */
@@ -777,6 +311,11 @@ export function replaceLayout(layout: DashboardLayout) {
   const tabs = get().layout.tabs;
   if (!tabs.some((t) => t.id === get().activeTabId)) selectTab(tabs[0]?.id ?? '', false);
   noteGrown(fit.grown, fit.moved, false);
+}
+
+/** The tab with this id in the current layout. */
+function tabById(id: string): DashboardTab | undefined {
+  return get().layout.tabs.find((t) => t.id === id);
 }
 
 /** Applies fn to one tab; no undo step when fn returns the tab unchanged. */
@@ -828,7 +367,7 @@ export function activeTab(): DashboardTab | undefined {
 }
 
 export function selectTab(id: string, manual = true, opModeKey: string | null = null) {
-  writeLS(LS_ACTIVE_TAB, id);
+  writeLS(ACTIVE_TAB_KEY, id);
   set((s) => ({
     activeTabId: id,
     selection: [],
@@ -845,7 +384,7 @@ export function setAutoSwitch(on: boolean) {
 /** Brings the store in step with the 'layoutLocked' app setting (which the Settings page can also change). */
 export function syncLocked(on: boolean) {
   if (get().locked === on) return;
-  set({ locked: on, editing: !on, selection: on ? [] : get().selection });
+  set({ locked: on, selection: on ? [] : get().selection });
 }
 
 /** Locks or unlocks the layout (moving, resizing, selecting).  Saved with the app settings. */
@@ -873,11 +412,6 @@ void getAppSetting<boolean>(LAYOUT_LOCKED_KEY).then(
   (v) => syncLocked(v === true),
   () => {},
 );
-
-/** Old name: "editing" is the unlocked state. */
-export function setEditing(on: boolean) {
-  setLocked(!on);
-}
 
 /**
  * Guard for actions that change the arrangement (add, remove, paste, drop).  Returns true when the layout is unlocked;
@@ -945,7 +479,7 @@ export function moveTab(id: string, toIndex: number) {
 }
 
 export function duplicateTab(id: string) {
-  const tab = get().layout.tabs.find((t) => t.id === id);
+  const tab = tabById(id);
   if (!tab) return;
   const copy = cloneTab(tab, `${tab.name} copy`);
   delete copy.mode;
@@ -966,7 +500,7 @@ export function addWidget(tabId: string, w: WidgetInstance) {
 
 /** Adds a widget at the first free spot of the tab. */
 export function addWidgetAuto(tabId: string, w: Omit<WidgetInstance, 'x' | 'y'>): WidgetInstance {
-  const tab = get().layout.tabs.find((t) => t.id === tabId);
+  const tab = tabById(tabId);
   const spot = findFreeSpot(tab?.widgets ?? [], w.w, w.h, getVisibleCols());
   const inst = { ...w, ...spot } as WidgetInstance;
   addWidget(tabId, inst);
@@ -975,7 +509,7 @@ export function addWidgetAuto(tabId: string, w: Omit<WidgetInstance, 'x' | 'y'>)
 
 /** Adds several widgets at free spots in one step (a single Ctrl+Z removes them all). */
 export function addWidgetsAuto(tabId: string, ws: Omit<WidgetInstance, 'x' | 'y'>[]): WidgetInstance[] {
-  const tab = get().layout.tabs.find((t) => t.id === tabId);
+  const tab = tabById(tabId);
   if (!tab || !ws.length) return [];
   let widgets = tab.widgets.slice();
   const added: WidgetInstance[] = [];
@@ -1043,7 +577,7 @@ export function removeWidgetsAnimated(tabId: string, ids: string[]) {
 
 /** Positions from the grid after a drag / resize (only top-level widgets). */
 export function applyPositions(tabId: string, items: { i: string; x: number; y: number; w: number; h: number }[]) {
-  const tab = get().layout.tabs.find((t) => t.id === tabId);
+  const tab = tabById(tabId);
   if (!tab) return;
   const byId = new Map(items.map((i) => [i.i, i]));
   let changed = false;
@@ -1071,7 +605,7 @@ export function nudgeWidget(
   delta: { dx?: number; dy?: number; dw?: number; dh?: number },
   min: { w: number; h: number } = { w: 1, h: 1 },
 ): NudgeResult {
-  const tab = get().layout.tabs.find((t) => t.id === tabId);
+  const tab = tabById(tabId);
   const w = tab?.widgets.find((x) => x.id === id);
   if (!tab || !w) return { ok: false, reason: 'edge' };
   const next = {
@@ -1101,7 +635,7 @@ export function resizeWidget(
   h: number,
   opts: { type?: string; config?: Record<string, unknown>; patch?: Partial<WidgetInstance> } = {},
 ): boolean {
-  const tab = get().layout.tabs.find((t) => t.id === tabId);
+  const tab = tabById(tabId);
   const inst = findWidget(tab, id);
   if (!tab || !inst) return false;
   const type = opts.type ?? inst.type;
@@ -1122,7 +656,7 @@ export function resizeWidget(
 }
 
 export function duplicateWidgets(tabId: string, ids: string[]) {
-  const tab = get().layout.tabs.find((t) => t.id === tabId);
+  const tab = tabById(tabId);
   if (!tab) return;
   let widgets = tab.widgets.slice();
   const added: string[] = [];
@@ -1155,7 +689,7 @@ export function duplicateWidgets(tabId: string, ids: string[]) {
 }
 
 export function copyWidgets(tabId: string, ids: string[]) {
-  const tab = get().layout.tabs.find((t) => t.id === tabId);
+  const tab = tabById(tabId);
   const ws = ids.map((id) => findWidget(tab, id)).filter((w): w is WidgetInstance => !!w);
   if (!ws.length) return;
   set({ clipboard: JSON.parse(JSON.stringify(ws)) });
@@ -1173,7 +707,7 @@ export function pasteWidgets(tabId: string) {
     notify('The widget clipboard is empty. Select widgets and press Ctrl+C first.', 'info', { timeoutMs: 2500 });
     return;
   }
-  const tab = get().layout.tabs.find((t) => t.id === tabId);
+  const tab = tabById(tabId);
   if (!tab) return;
   let widgets = tab.widgets.slice();
   const added: string[] = [];
@@ -1194,26 +728,35 @@ export function pasteWidgets(tabId: string) {
   if (!get().locked) set({ selection: added });
 }
 
+/** List child `id` taken out of its list layout: the widgets without it, and the child (undefined when no list has it). */
+function takeChild(widgets: WidgetInstance[], id: string): { widgets: WidgetInstance[]; child: WidgetInstance | undefined } {
+  let child: WidgetInstance | undefined;
+  const out = widgets.map((w) => {
+    if (!w.children) return w;
+    const found = w.children.find((c) => c.id === id);
+    if (!found) return w;
+    child = found;
+    return { ...w, children: w.children.filter((c) => c.id !== id) };
+  });
+  return { widgets: out, child };
+}
+
 /** Moves a top-level widget into a list layout (as its last child, or at index). */
 export function moveIntoContainer(tabId: string, widgetId: string, containerId: string, index?: number) {
   if (widgetId === containerId) return;
   mapTab(tabId, (t) => {
     let moving: WidgetInstance | undefined;
     // Take it out of wherever it is.
-    let widgets = t.widgets.filter((w) => {
+    const rest = t.widgets.filter((w) => {
       if (w.id === widgetId) {
         moving = w;
         return false;
       }
       return true;
     });
-    widgets = widgets.map((w) => {
-      if (!w.children) return w;
-      const found = w.children.find((c) => c.id === widgetId);
-      if (!found) return w;
-      moving = found;
-      return { ...w, children: w.children.filter((c) => c.id !== widgetId) };
-    });
+    const taken = takeChild(rest, widgetId);
+    const widgets = taken.widgets;
+    moving = taken.child ?? moving;
     if (!moving || moving.type === LIST_LAYOUT_TYPE) return t;
     const child: WidgetInstance = { ...moving, x: 0, y: 0 };
     return {
@@ -1231,24 +774,16 @@ export function moveIntoContainer(tabId: string, widgetId: string, containerId: 
 /** Moves a child out of its list layout onto the grid at x, y (at w x h when given, as the drop outline showed). */
 export function moveOutOfContainer(tabId: string, widgetId: string, x: number, y: number, w?: number, h?: number) {
   mapTab(tabId, (t) => {
-    let moving: WidgetInstance | undefined;
-    const widgets = t.widgets.map((w) => {
-      if (!w.children) return w;
-      const found = w.children.find((c) => c.id === widgetId);
-      if (!found) return w;
-      moving = found;
-      return { ...w, children: w.children.filter((c) => c.id !== widgetId) };
-    });
-    if (!moving) return t;
-    const m: WidgetInstance = moving;
+    const { widgets, child: m } = takeChild(t.widgets, widgetId);
+    if (!m) return t;
     const min = minCellsOf(m.type);
     return { ...t, widgets: [...widgets, { ...m, x, y, w: w ?? Math.max(2, min.w, m.w), h: h ?? Math.max(min.h, m.h) }] };
   });
 }
 
 export function moveWidgetsToTab(fromTabId: string, ids: string[], toTabId: string) {
-  const from = get().layout.tabs.find((t) => t.id === fromTabId);
-  const to = get().layout.tabs.find((t) => t.id === toTabId);
+  const from = tabById(fromTabId);
+  const to = tabById(toTabId);
   if (!from || !to || fromTabId === toTabId) return;
   const idSet = new Set(ids);
   // Top-level widgets, plus list children whose list is not moving too (a moving list carries its children).
@@ -1289,7 +824,7 @@ export function exportLayoutJson(): string {
 }
 
 export function exportTabJson(tabId: string): string | null {
-  const tab = get().layout.tabs.find((t) => t.id === tabId);
+  const tab = tabById(tabId);
   if (!tab) return null;
   return JSON.stringify({ kind: 'kinetic-tab', version: 1, tab }, null, 2);
 }

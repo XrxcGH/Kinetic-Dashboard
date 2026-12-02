@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useRobot, type ReplayInfo } from '../robot/store';
 import { formatDuration } from '../lib/format';
-import '../pages/logs/logs.css';
+import { baseName } from '../lib/paths';
+import './replayBar.css';
 
 const SPEEDS = [0.25, 0.5, 1, 2, 4];
 
@@ -81,7 +82,7 @@ function ReplayBarInner({ replay }: { replay: ReplayInfo }) {
         aria-valuetext={`${formatDuration(pos, true)} of ${formatDuration(replay.durationMs, true)}`}
       />
       <span className="replay-name truncate" title={replay.name}>
-        {replay.name.replace(/^.*[\\/]/, '')}
+        {baseName(replay.name)}
       </span>
       <button className="btn small replay-exit" onClick={() => st().exitReplay()} title="Stop replaying and reconnect to the robot">
         Exit replay
