@@ -61,6 +61,7 @@ import java.util.zip.ZipOutputStream;
  * group, and units, while the topic names stay the ones the sim published before roles existed.
  *
  * <p>Usage: java -cp out com.kinetic.sim.KineticSim [--port 5810] [--source DIR] [--storage DIR] [--examples DIR]
+ * [--demo-gamepad]
  */
 public final class KineticSim {
     static final double DT = 0.02;
@@ -106,6 +107,16 @@ public final class KineticSim {
 
     // gamepads (null = released)
     volatile GamepadState gamepad1, gamepad2;
+    /** The Driver Station gamepads the gamepad monitor reads (the injected pads, else the demo, else neutral). */
+    final SimGamepads simGamepads = new SimGamepads(new SimGamepads.Pads() {
+        @Override
+        public GamepadState pad(int slot) {
+            return slot == 1 ? gamepad1 : slot == 2 ? gamepad2 : null;
+        }
+    });
+    /** --demo-gamepad: the default of the "Sim/Demo gamepad" toggle. */
+    boolean demoGamepadDefault;
+    static final String DEMO_GAMEPAD = "Sim/Demo gamepad";
 
     // OpMode state machine (only touched on the sim thread)
     final ConcurrentLinkedQueue<Runnable> commands = new ConcurrentLinkedQueue<Runnable>();
@@ -203,14 +214,19 @@ public final class KineticSim {
         File source = null;
         File storage = new File("kinetic-sim-data");
         File examples = null;
+        boolean demoGamepad = false;
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
             if ((a.equals("--port") || a.equals("-p")) && i + 1 < args.length) port = Integer.parseInt(args[++i]);
             else if (a.equals("--source") && i + 1 < args.length) source = new File(args[++i]);
             else if (a.equals("--storage") && i + 1 < args.length) storage = new File(args[++i]);
             else if (a.equals("--examples") && i + 1 < args.length) examples = new File(args[++i]);
+            else if (a.equals("--demo-gamepad")) demoGamepad = true;
             else if (a.equals("--help") || a.equals("-h")) {
-                System.out.println("Usage: KineticSim [--port 5810] [--source DIR] [--storage DIR] [--examples DIR]");
+                System.out.println("Usage: KineticSim [--port 5810] [--source DIR] [--storage DIR] [--examples DIR]"
+                        + " [--demo-gamepad]");
+                System.out.println("  --demo-gamepad  start with the \"" + DEMO_GAMEPAD + "\" toggle on: the gamepad"
+                        + " monitor shows moving demo input (the robot does not move)");
                 return;
             } else {
                 System.err.println("Unknown argument: " + a);
@@ -218,6 +234,7 @@ public final class KineticSim {
         }
         KineticSim sim = new KineticSim();
         sim.examplesDir = examples;
+        sim.demoGamepadDefault = demoGamepad;
         sim.run(port, source, storage);
     }
 
@@ -274,6 +291,7 @@ public final class KineticSim {
                 else gamepad2 = s;
             }
         });
+        core.setGamepadSource(simGamepads);
         core.camera("Limelight", new FakeCamera(this));
         for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
                 Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
@@ -291,6 +309,8 @@ public final class KineticSim {
         Kinetic.button("Shooter/Record row");
         Kinetic.toggle("Drive/Slow mode", false);
         Kinetic.number("Shooter/Offset tps", 0);
+        simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), System.currentTimeMillis());
+        declareControls();
         setUpRoleTopics();
 
         // Auto Builder files: <storage>/autos is the SD card folder the robot endpoints serve; the first run gets examples
@@ -450,6 +470,20 @@ public final class KineticSim {
         } else {
             Kinetic.notify("info", active + " started", "Hold the right trigger on gamepad 1 to spin up the shooter.");
         }
+    }
+
+    /**
+     * The action labels of the sim's TeleOp (the driver-controlled branch of {@link #step}): published as
+     * "Kinetic/Controls/Sim TeleOp" for the app's Controllers page. Keep them in step with that code.
+     */
+    static void declareControls() {
+        Kinetic.controls("Sim TeleOp")
+                .driver("left_stick", "Drive")
+                .driver("right_stick_x", "Turn")
+                .driver("right_trigger", "Spin up flywheel").hold()
+                .driver("a", "Shoot (when up to speed)").hold()
+                .driver("right_bumper", "Intake").hold()
+                .driver("left_bumper", "Reverse intake").hold();
     }
 
     /** An autonomous that follows one of the sim's own routes (not "Kinetic Auto", which runs Auto Builder autos). */
@@ -768,6 +802,8 @@ public final class KineticSim {
             syncRoutePlan(autoLive);
         }
         boolean slow = Kinetic.toggle("Drive/Slow mode", false);
+        // the demo only feeds the gamepad monitor's snapshot, never g1 above, so the robot does not move
+        simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), System.currentTimeMillis());
         double offset = Kinetic.number("Shooter/Offset tps", 0);
         if (Kinetic.button("Shooter/Record row")) {
             String row = String.format(Locale.US, "%.1f in, %.0f tps", llRange, targetTps);
