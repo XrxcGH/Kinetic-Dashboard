@@ -12,7 +12,7 @@ export interface FieldPreset {
   ops: FieldOp[];
 }
 
-export const FIELD_PRESETS: FieldPreset[] = [BIOBUZZ_2026, { id: 'plain', name: 'Plain tiles (size below)', size: 0, tiles: 6, ops: [] }];
+export const FIELD_PRESETS: FieldPreset[] = [BIOBUZZ_2026, { id: 'plain', name: 'Plain tiles', size: 0, tiles: 6, ops: [] }];
 
 /** The current season's field, used by new field widgets. */
 export const DEFAULT_FIELD_PRESET = BIOBUZZ_2026.id;

@@ -4,7 +4,24 @@ The **Test Day** page turns a markdown checklist (for example your project's `do
 
 ## Open a checklist
 
-Kinetic opens `docs/TEST_DAY.md` (or `TEST-DAY.md`) of your project folder by itself. To use another file, click **Open…** or pick one of your project's markdown files from the list.
+Kinetic opens `docs/TEST_DAY.md` (or `TEST-DAY.md`) of your project folder by itself. To use another file, click **Open…** or pick one under **Checklists in your project** (the project's markdown files that have at least one `- [ ]` box).
+
+No checklist yet? Click **Create a starter checklist**. Kinetic writes a generic `docs/TEST_DAY.md` into your project (it never overwrites one): battery, wiring, the configuration name, the hardware name check, driving, two blanks for your mechanisms, autonomous, and wrap-up. With the robot connected, it names your real TeleOp and Autonomous OpModes, so those steps get INIT and START buttons. Without a project folder it asks where to save. Or save something like this yourself and grow it over the season:
+
+```markdown
+## 1. Before power
+
+- [ ] **1.1** Battery above 12.6 V. Battery: ____ V
+- [ ] **1.2** Wires, wheels, and mechanisms checked by hand.
+
+## 2. On the robot
+
+- [ ] **2.1** The Hardware page shows every expected name present.
+- [ ] **2.2** INIT and START "My TeleOp"; every motor turns the right way.
+    You should see: the robot drives forward when the left stick is pushed forward.
+    If not: check the motor direction in the code.
+- [ ] **2.3** Run the autonomous OpMode from its start pose. It ended ____ in from the planned spot.
+```
 
 Any markdown works:
 

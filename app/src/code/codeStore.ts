@@ -132,7 +132,17 @@ export interface DeployOptions {
   apk?: string;
   /** robot library installed: wait for the robot connection and compare commits */
   hasLib: boolean;
+  /**
+   * kinetic.gradle applied in TeamCode/build.gradle: the APK carries build.json, so the verify step can tell which
+   * code the robot runs.  Without it the robot connects but reports no build, and verify is skipped (not failed).
+   */
+  hasKineticGradle?: boolean;
+  /** the project is a git repository (commit comparison); without git, verify compares the build time instead */
+  hasGit?: boolean;
 }
+
+/** Seconds of slack when comparing the robot's build time (whole seconds, laptop clock) with this deploy's start. */
+const BUILD_TIME_SLACK_MS = 5_000;
 
 let cancelPipeline = false;
 
@@ -172,6 +182,13 @@ function waitForRobot(sinceMs: number, timeoutMs: number): Promise<boolean> {
   });
 }
 
+/** "at 3:41:07 PM" today, otherwise "Nov 30, 3:41 PM". */
+function formatWhen(ms: number): string {
+  const d = new Date(ms);
+  const today = new Date().toDateString() === d.toDateString();
+  return today ? `at ${d.toLocaleTimeString()}` : `on ${d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`;
+}
+
 /** Build -> connect -> install -> restart -> wait for the robot -> check the commit.  Returns true when all passed. */
 export async function buildAndDeploy(o: DeployOptions): Promise<boolean> {
   if (isBusy() || useCode.getState().pipelineRunning) throw new Error('A job is already running.');
@@ -195,10 +212,12 @@ export async function buildAndDeploy(o: DeployOptions): Promise<boolean> {
     useCode.setState((s) => ({ pipelineRunning: false, steps: s.steps.map((st) => (st.status === 'pending' ? { ...st, status: 'skipped' } : st)) }));
     return false;
   };
-  const cancelled = (id: string) => fail(id, 'Cancelled.');
+  const cancelled = (id: string) => fail(id, 'Canceled.');
+  let buildStartedAt: number | null = null;
   try {
     // 1. build
     if (o.build) {
+      buildStartedAt = Date.now();
       setStep('build', { status: 'running' });
       const exit = await runJob('Build', () => native.build.start({ dir: o.dir, jdk: o.jdk, offline: o.offline }));
       if (exit.code === -2 || cancelPipeline) return cancelled('build');
@@ -254,20 +273,44 @@ export async function buildAndDeploy(o: DeployOptions): Promise<boolean> {
     if (!back) return fail('wait', `No ${PRODUCT} connection after 90 s. Check the robot address in the top bar and that the robot app started.`);
     setStep('wait', { status: 'ok', detail: `Connected to ${useRobot.getState().host}.` });
 
-    // 6. verify the commit
+    // 6. verify which code the robot runs.  The install already worked, so a missing way to check (no kinetic.gradle,
+    // no git) is "skipped" or a build-time check, never a failure.
     setStep('verify', { status: 'running' });
+    const done = (status: StepStatus, detail: string) => {
+      setStep('verify', { status, detail });
+      useCode.setState({ pipelineRunning: false });
+      return true;
+    };
     const build = useRobot.getState().hello?.build ?? null;
-    const head = (await native.git.log(o.dir, 1).catch(() => []))[0]?.hash ?? null;
-    if (!build?.commit) return fail('verify', 'The robot did not report a commit (built outside git?).');
-    if (head && !sameCommit(build.commit, head)) {
-      return fail('verify', `The robot runs ${build.commit.slice(0, 7)}, but your folder is at ${head.slice(0, 7)}. The install may not have taken effect.`);
+    if (!build) {
+      return done(
+        'skipped',
+        o.hasKineticGradle === false
+          ? 'Apply kinetic.gradle in TeamCode/build.gradle to check which code the robot runs.'
+          : 'The robot did not report its build, so there is nothing to compare. Applying kinetic.gradle in TeamCode/build.gradle adds it.',
+      );
     }
-    setStep('verify', {
-      status: 'ok',
-      detail: `The robot runs ${build.commit.slice(0, 7)}${build.dirty ? ' with uncommitted changes' : ''}${build.time ? `, built ${new Date(build.time).toLocaleTimeString()}` : ''}.`,
-    });
-    useCode.setState({ pipelineRunning: false });
-    return true;
+    const builtAt = build.time ? Date.parse(build.time) : NaN;
+    const builtText = Number.isFinite(builtAt) ? formatWhen(builtAt) : null;
+    const head = o.hasGit === false ? null : ((await native.git.log(o.dir, 1).catch(() => []))[0]?.hash ?? null);
+    if (build.commit && head) {
+      if (!sameCommit(build.commit, head)) {
+        return fail('verify', `The robot runs ${build.commit.slice(0, 7)}, but your folder is at ${head.slice(0, 7)}. The install may not have taken effect.`);
+      }
+      return done('ok', `The robot runs ${build.commit.slice(0, 7)}${build.dirty ? ' with uncommitted changes' : ''}${builtText ? `, built ${builtText}` : ''}.`);
+    }
+    // No commit to compare (no git on this laptop or in this folder): compare the build time instead.
+    if (!builtText) return done('skipped', 'The robot did not report a commit or a build time, so there is nothing to compare.');
+    let since: number | null = buildStartedAt != null ? buildStartedAt - BUILD_TIME_SLACK_MS : null;
+    if (since == null) {
+      // Installed an existing APK: its build info is written when that build started, a few minutes before the APK.
+      const st = await native.fs.stat(apk).catch(() => null);
+      if (st) since = st.modified - 15 * 60_000;
+    }
+    if (since != null && builtAt < since) {
+      return fail('verify', `The robot runs code built ${builtText}, which is older than this deploy. The install may not have taken effect.`);
+    }
+    return done('ok', `No git commit to compare, so the build time was checked: the robot runs code built ${builtText}.`);
   } catch (e) {
     const running = useCode.getState().steps.find((s) => s.status === 'running');
     return fail(running?.id ?? 'install', e instanceof Error ? e.message : String(e));

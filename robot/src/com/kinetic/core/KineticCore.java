@@ -78,6 +78,8 @@ public final class KineticCore {
     private final TopicStore store = new TopicStore();
     private final Tunables tunables = new Tunables(this);
     private final CopyOnWriteArrayList<WsClient> clients = new CopyOnWriteArrayList<WsClient>();
+    /** Open HTTP connections (camera streams are long responses): stop() closes them with the server. */
+    private final Map<Socket, Boolean> httpSockets = new ConcurrentHashMap<Socket, Boolean>();
     private final ConcurrentLinkedQueue<Out> outbox = new ConcurrentLinkedQueue<Out>();
     private final ConcurrentHashMap<String, HttpHandler> routes = new ConcurrentHashMap<String, HttpHandler>();
     private final CopyOnWriteArrayList<Map<String, Object>> cameras = new CopyOnWriteArrayList<Map<String, Object>>();
@@ -85,11 +87,24 @@ public final class KineticCore {
     private final AtomicInteger clientIds = new AtomicInteger();
     private final ArrayDeque<String> logRing = new ArrayDeque<String>();
     private static final int LOG_RING_SIZE = 200;
+    private final AutoFiles autoFiles = new AutoFiles(this);
 
     private volatile boolean running;
     private volatile ServerSocket serverSocket;
     private volatile int port;
     private volatile File storageDir;
+
+    // competition mode and the live-tuning lock (see the "competition mode" section)
+    private final Object competitionLock = new Object();
+    private volatile boolean off;
+    private volatile int votes;
+    private volatile File competitionFlagFile;
+    private volatile boolean appWroteFlagFile;
+    private volatile boolean startRequested;
+    private volatile int startPort;
+    /** Incremented by every start: the server's loops exit when it changes, so a quick stop/start never runs two. */
+    private volatile int generation;
+    private volatile boolean liveTuning = true;
 
     // platform
     private volatile OpModeControl opModeControl;
@@ -232,6 +247,16 @@ public final class KineticCore {
         this.sourceAvailable = null;
     }
 
+    /** The platform's asset provider (files built into the robot app), or null. */
+    public AssetProvider assets() {
+        return assets;
+    }
+
+    /** Auto Builder files: SD card copies under &lt;storageDir&gt;/autos merged with the APK's kinetic/ assets. */
+    public AutoFiles autoFiles() {
+        return autoFiles;
+    }
+
     public void setLogSink(LogSink s) {
         this.logSink = s;
     }
@@ -288,9 +313,238 @@ public final class KineticCore {
         cameras.add(Json.obj("name", name, "url", path));
     }
 
+    /**
+     * Unregisters a camera: its /camera/&lt;name&gt; route is removed and it is no longer listed in hello, /api/info, or
+     * the status page. Returns false if no camera had that name.
+     */
+    public synchronized boolean removeCamera(String name) {
+        if (name == null) return false;
+        boolean removed = false;
+        for (Map<String, Object> c : cameras) {
+            if (name.equals(c.get("name"))) {
+                cameras.remove(c);
+                removed = true;
+            }
+        }
+        if (removed) routes.remove(cameraPath(name));
+        return removed;
+    }
+
+    /** Names of the registered cameras, in registration order. */
+    public List<String> cameraNames() {
+        List<String> out = new ArrayList<String>();
+        for (Map<String, Object> c : cameras) out.add(String.valueOf(c.get("name")));
+        return out;
+    }
+
+    // ------------------------------------------------------------------------------------------------ competition mode
+
+    /** Name of the competition flag file in the FIRST folder: {@code /sdcard/FIRST/kinetic.competition}. */
+    public static final String COMPETITION_FILE_NAME = "kinetic.competition";
+    /** Competition-mode sources (bits of a vote mask): robot code, the flag file, and the app's command. */
+    public static final int VOTE_CODE = 1, VOTE_FILE = 2, VOTE_APP = 4;
+    /** How long the server keeps running after it tells the app it is closing (CompetitionMsg.closingInMs). */
+    public static final int COMPETITION_CLOSING_MS = 250;
+    /** Read-only boolean topic: false while robot code locked live tuning. */
+    public static final String LIVE_TUNING_TOPIC = "Kinetic/LiveTuning";
+
+    /**
+     * True while competition mode is on (any source): the server does not run, and the Kinetic API returns at once.
+     * One volatile read; called at the top of every Kinetic API call.
+     */
+    public boolean off() {
+        return off;
+    }
+
+    /**
+     * Where the competition flag file lives (the FTC glue sets {@code /sdcard/FIRST/kinetic.competition}, the simulator
+     * its storage folder). Set it before {@link #start}: start checks it so the port is never opened while it exists.
+     */
+    public void setCompetitionFlagFile(File f) {
+        competitionFlagFile = f;
+    }
+
+    public File competitionFlagFile() {
+        return competitionFlagFile;
+    }
+
+    /** The sources that turned competition mode on: "code", "file", "app" (empty when it is off). */
+    public List<String> competitionSources() {
+        int v = votes;
+        List<String> out = new ArrayList<String>();
+        if ((v & VOTE_CODE) != 0) out.add("code");
+        if ((v & VOTE_FILE) != 0) out.add("file");
+        if ((v & VOTE_APP) != 0) out.add("app");
+        return out;
+    }
+
+    /**
+     * Adds or clears competition-mode votes (a mask of VOTE_CODE, VOTE_FILE, VOTE_APP). Any vote turns competition mode
+     * on: a running server tells the app (CompetitionMsg), then stops after {@link #COMPETITION_CLOSING_MS}. When the
+     * last vote clears, a server that had been started is started again on the same port. Never throws.
+     */
+    public void setCompetitionVote(int mask, boolean on) {
+        try {
+            int before, after;
+            synchronized (competitionLock) {
+                before = votes;
+                after = on ? (before | mask) : (before & ~mask);
+                if (after == before) return;
+                votes = after;
+                off = after != 0;
+            }
+            // outside competitionLock: start() and stop() lock this core (start() takes competitionLock inside it)
+            if (before == 0 && after != 0) {
+                onCompetitionOn();
+            } else if (before != 0 && after == 0) {
+                onCompetitionOff();
+            }
+        } catch (Throwable t) {
+            logInternal("error", "Competition mode switch failed: " + t);
+        }
+    }
+
+    /**
+     * Checks the flag file (one File.exists): present adds the file vote; absent clears it, and also the app's vote when
+     * the app's command wrote the file. The FTC glue calls this once a second, so adb push / adb shell rm act live.
+     */
+    public void checkCompetitionFlagFile() {
+        try {
+            File f = competitionFlagFile;
+            if (f == null) return;
+            int v = votes;
+            if (f.exists()) {
+                if ((v & VOTE_FILE) == 0) setCompetitionVote(VOTE_FILE, true);
+            } else {
+                int clear = VOTE_FILE | (appWroteFlagFile ? VOTE_APP : 0);
+                if ((v & clear) != 0) {
+                    appWroteFlagFile = false;
+                    setCompetitionVote(clear, false);
+                }
+            }
+        } catch (Throwable t) {
+            logInternal("warn", "Cannot check the competition flag file: " + t);
+        }
+    }
+
+    /**
+     * Creates (on) or deletes (off) the flag file and updates the votes to match (deleting also clears the app's vote).
+     * Returns true when the file is now in the requested state. Used by the Driver Station OpMode and the app's command.
+     */
+    public boolean writeCompetitionFlag(boolean on) {
+        File f = competitionFlagFile;
+        boolean ok = false;
+        if (on) {
+            ok = writeCompetitionFlagFileOnly();
+        } else if (f != null) {
+            try {
+                ok = !f.exists() || f.delete();
+            } catch (Throwable t) {
+                logInternal("warn", "Cannot delete the competition flag file " + f + ": " + t);
+            }
+        }
+        if (on && ok) {
+            setCompetitionVote(VOTE_FILE, true);
+        } else if (!on && ok) {
+            appWroteFlagFile = false;
+            setCompetitionVote(VOTE_FILE | VOTE_APP, false);
+        }
+        return ok;
+    }
+
+    /** Creates the flag file (votes unchanged). True when it exists afterwards. */
+    private boolean writeCompetitionFlagFileOnly() {
+        File f = competitionFlagFile;
+        if (f == null) return false;
+        try {
+            File dir = f.getParentFile();
+            if (dir != null && !dir.isDirectory()) dir.mkdirs();
+            if (!f.exists()) {
+                FileOutputStream fo = new FileOutputStream(f);
+                try {
+                    fo.write(("Kinetic competition mode: while this file exists, the Kinetic server does not run.\n"
+                            + "Delete it (Driver Station OpMode \"Kinetic Competition Mode\", or adb shell rm "
+                            + f.getAbsolutePath() + ") to turn Kinetic back on.\n").getBytes(WsCodec.UTF8));
+                } finally {
+                    fo.close();
+                }
+            }
+            return f.exists();
+        } catch (Throwable t) {
+            logInternal("warn", "Cannot write the competition flag file " + f + ": " + t);
+            return false;
+        }
+    }
+
+    private void onCompetitionOn() {
+        logInternal("warn", "Kinetic competition mode is on (sources: " + joinList(competitionSources())
+                + "); the Kinetic server " + (running ? "stops" : "does not run"));
+        if (!running) return;
+        broadcast(competitionJson(), false);
+        final int g = generation;
+        startThread("kinetic-competition", new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Thread.sleep(COMPETITION_CLOSING_MS);
+                } catch (InterruptedException ignored) {
+                }
+                synchronized (KineticCore.this) {
+                    if (off && generation == g && running) stop();
+                }
+            }
+        });
+    }
+
+    private void onCompetitionOff() {
+        logInternal("info", "Kinetic competition mode is off");
+        if (startRequested && !running) {
+            int p = port != 0 ? port : startPort; // the port it had, so the app reconnects to the same address
+            try {
+                start(p, storageDir);
+            } catch (Throwable t) {
+                logInternal("error", "Cannot restart the Kinetic server on port " + p + ": " + t);
+            }
+        }
+    }
+
+    private String competitionJson() {
+        File f = competitionFlagFile;
+        String path = null;
+        try {
+            if (f != null && f.exists()) path = f.getAbsolutePath();
+        } catch (Throwable ignored) {
+        }
+        return Json.write(Json.obj("t", "competition", "enabled", true, "sources", competitionSources(),
+                "closingInMs", COMPETITION_CLOSING_MS, "flagFile", path, "message",
+                "Competition mode is on: the Kinetic server stops so only the Driver Station talks to the robot"
+                        + " (FTC rules R704 and R904)."));
+    }
+
+    /** False while robot code locked live tuning: set, tune, tuneSave, and tuneRevert are refused. */
+    public boolean liveTuning() {
+        return liveTuning;
+    }
+
+    /** Locks (false) or unlocks (true) live tuning, and publishes {@link #LIVE_TUNING_TOPIC}. Default true. */
+    public void setLiveTuning(boolean on) {
+        boolean changed = liveTuning != on;
+        liveTuning = on;
+        store.put(LIVE_TUNING_TOPIC, Topic.BOOLEAN, on);
+        if (changed) logInternal("info", on ? "Live tuning unlocked by the robot code" : "Live tuning locked by the robot code");
+    }
+
+    private void requireLiveTuning() {
+        if (!liveTuning) throw new IllegalStateException("Live tuning is locked by the robot code");
+    }
+
     // ------------------------------------------------------------------------------------------------ lifecycle
 
-    /** Starts the server (idempotent). storageDir holds tunables.json and layout.json. */
+    /**
+     * Starts the server (idempotent). storageDir holds tunables.json and layout.json. While competition mode is on (the
+     * flag file exists or robot code asked), the storage folder is still set up but the port is not opened; the server
+     * starts when competition mode turns off.
+     */
     public synchronized void start(int port, File storageDir) throws IOException {
         if (running) return;
         if (storageDir != null) {
@@ -300,34 +554,48 @@ public final class KineticCore {
             this.storageDir = storageDir;
             tunables.setStorageDir(storageDir);
         }
+        startPort = port;
+        startRequested = true;
+        File flag = competitionFlagFile;
+        try {
+            if (flag != null && flag.exists()) setCompetitionVote(VOTE_FILE, true);
+        } catch (Throwable ignored) {
+        }
+        if (off) {
+            logInternal("warn", "Kinetic competition mode is on (sources: " + joinList(competitionSources())
+                    + "); the server is not started");
+            return;
+        }
         ServerSocket ss = new ServerSocket();
         ss.setReuseAddress(true);
         ss.bind(new InetSocketAddress(port));
         this.serverSocket = ss;
         this.port = ss.getLocalPort();
         running = true;
+        final int gen = ++generation;
+        final ServerSocket acceptOn = ss;
         startThread("kinetic-accept", new Runnable() {
             @Override
             public void run() {
-                acceptLoop();
+                acceptLoop(acceptOn, gen);
             }
         });
         startThread("kinetic-broadcast", new Runnable() {
             @Override
             public void run() {
-                broadcastLoop();
+                broadcastLoop(gen);
             }
         });
         startThread("kinetic-gamepad", new Runnable() {
             @Override
             public void run() {
-                gamepadLoop();
+                gamepadLoop(gen);
             }
         });
         startThread("kinetic-hwmon", new Runnable() {
             @Override
             public void run() {
-                hwMonitorLoop();
+                hwMonitorLoop(gen);
             }
         });
         publishOpModeTopics();
@@ -346,6 +614,14 @@ public final class KineticCore {
         }
         for (WsClient c : clients) c.close();
         clients.clear();
+        // camera streams and other open HTTP responses end too (competition mode: nothing keeps flowing)
+        for (Socket s : httpSockets.keySet()) {
+            try {
+                s.close();
+            } catch (IOException ignored) {
+            }
+        }
+        httpSockets.clear();
     }
 
     private static void startThread(String name, Runnable r) {
@@ -361,7 +637,13 @@ public final class KineticCore {
             String lv = normalizeLevel(level);
             String s = src == null || src.isEmpty() ? "robot" : src;
             String m = msg == null ? "" : msg;
-            String json = Json.write(Json.obj("t", "log", "ts", round3(now()), "level", lv, "src", s, "msg", m));
+            if (off) {
+                // competition mode: only the robot's own log file (no in-memory ring, nothing queued for the app)
+                LogSink offSink = logSink;
+                if (offSink != null) offSink.log(lv, s, m);
+                return;
+            }
+            String json =Json.write(Json.obj("t", "log", "ts", round3(now()), "level", lv, "src", s, "msg", m));
             boolean transient_ = "notify".equals(s) || "selectTab".equals(s);
             if (!transient_) {
                 synchronized (logRing) {
@@ -458,6 +740,7 @@ public final class KineticCore {
      * items: {caption or null, display text}. captions: {caption, raw value (Number, Boolean, or String)}.
      */
     public void publishTelemetry(String opMode, List<String[]> items, List<Object[]> captions) {
+        if (off) return; // competition mode
         try {
             List<Object> its = new ArrayList<Object>(items.size());
             for (String[] it : items) {
@@ -484,6 +767,20 @@ public final class KineticCore {
         } catch (Throwable t) {
             // never throw into robot code
         }
+    }
+
+    private volatile long batteryFromCodeNanos;
+    private volatile boolean batteryFromCodeSeen;
+
+    /** Robot code published "Robot/Battery" itself (Kinetic.battery): the hub monitor skips its write for a while. */
+    public void noteBatteryFromCode() {
+        batteryFromCodeNanos = System.nanoTime();
+        batteryFromCodeSeen = true;
+    }
+
+    /** True when robot code published "Robot/Battery" in the last {@code ms} milliseconds. */
+    public boolean batteryFromCodeWithin(long ms) {
+        return batteryFromCodeSeen && System.nanoTime() - batteryFromCodeNanos < ms * 1000000L;
     }
 
     public void putHardware(String name, double v) {
@@ -526,6 +823,9 @@ public final class KineticCore {
         if (sim) robot.put("sim", true);
         Map<String, Object> features = Json.obj("opmodeControl", opModeControl != null, "gamepad", gamepadSink != null,
                 "hwMonitor", hardwareMonitor != null, "source", isSourceAvailable(), "tunables", true);
+        features.put("competitionMode", true);
+        features.put("liveTuning", liveTuning);
+        features.put("roles", true);
         return Json.obj("protocol", PROTOCOL_VERSION, "server", "kinetic-robot/" + VERSION, "ts", round3(now()),
                 "robot", robot, "build", buildInfo(), "cameras", new ArrayList<Object>(cameras), "features", features);
     }
@@ -565,7 +865,9 @@ public final class KineticCore {
     }
 
     private String tunablesJson() {
-        return Json.write(Json.obj("t", "tunables", "groups", tunables.groupsJson()));
+        Map<String, Object> m = Json.obj("t", "tunables");
+        m.putAll(tunables.manifestJson());
+        return Json.write(m);
     }
 
     public Map<String, Object> buildInfo() {
@@ -601,10 +903,10 @@ public final class KineticCore {
 
     // ------------------------------------------------------------------------------------------------ broadcaster
 
-    private void broadcastLoop() {
+    private void broadcastLoop(int gen) {
         long lastTunablePoll = 0, lastPing = 0;
         boolean errorLogged = false;
-        while (running) {
+        while (running && gen == generation) {
             long t0 = System.currentTimeMillis();
             try {
                 tick();
@@ -727,15 +1029,14 @@ public final class KineticCore {
 
     // ------------------------------------------------------------------------------------------------ connections
 
-    private void acceptLoop() {
-        while (running) {
-            ServerSocket ss = serverSocket;
-            if (ss == null) return;
+    private void acceptLoop(ServerSocket ss, int gen) {
+        while (running && gen == generation) {
+            if (ss.isClosed()) return;
             final Socket s;
             try {
                 s = ss.accept();
             } catch (IOException e) {
-                if (running) logInternal("warn", "Accept failed: " + e.getMessage());
+                if (running && gen == generation && !ss.isClosed()) logInternal("warn", "Accept failed: " + e.getMessage());
                 continue;
             }
             startThread("kinetic-conn", new Runnable() {
@@ -749,6 +1050,16 @@ public final class KineticCore {
 
     private void handleConnection(Socket s) {
         boolean ws = false;
+        httpSockets.put(s, Boolean.TRUE);
+        if (!running) {
+            // stop() ran between accept and here: it could not see this socket
+            httpSockets.remove(s);
+            try {
+                s.close();
+            } catch (IOException ignored) {
+            }
+            return;
+        }
         try {
             s.setTcpNoDelay(true);
             s.setSoTimeout(15000);
@@ -762,10 +1073,19 @@ public final class KineticCore {
                 handleWebSocket(s, req, in, out);
                 return;
             }
+            if ("PUT".equals(req.method) || "POST".equals(req.method)) {
+                long n = HttpUtil.contentLength(req);
+                if (n > AutoFiles.MAX_BYTES) {
+                    HttpUtil.sendText(out, 413, "The request body is larger than " + AutoFiles.MAX_BYTES + " bytes");
+                    return;
+                }
+                if (n >= 0) req.body = HttpUtil.readBody(in, (int) n);
+            }
             handleHttp(req, out);
         } catch (Throwable t) {
             // client went away or bad request
         } finally {
+            httpSockets.remove(s);
             if (!ws) {
                 try {
                     s.close();
@@ -805,12 +1125,18 @@ public final class KineticCore {
             HttpUtil.sendPreflight(out);
             return;
         }
-        if (!"GET".equals(req.method) && !"HEAD".equals(req.method)) {
+        String p = req.path;
+        if (p.length() > 1 && p.endsWith("/")) p = p.substring(0, p.length() - 1);
+        boolean read = "GET".equals(req.method) || "HEAD".equals(req.method);
+        boolean autoWrite = p.equals("/api/autos/file") && ("PUT".equals(req.method) || "DELETE".equals(req.method));
+        if (!read && !autoWrite) {
             HttpUtil.sendText(out, 405, "Only GET is supported");
             return;
         }
-        String p = req.path;
-        if (p.length() > 1 && p.endsWith("/")) p = p.substring(0, p.length() - 1);
+        if (AutoFiles.handles(p)) {
+            autoFiles.handle(req, out);
+            return;
+        }
         HttpHandler custom = routes.get(p);
         if (custom != null) {
             custom.handle(req, out);
@@ -836,7 +1162,7 @@ public final class KineticCore {
                 out.flush();
             }
         } else if (p.equals("/api/tunables")) {
-            HttpUtil.sendJson(out, Json.obj("groups", tunables.groupsJson()));
+            HttpUtil.sendJson(out, tunables.manifestJson());
         } else if (p.equals("/api/topics")) {
             HttpUtil.sendJson(out, Json.obj("topics", store.all(), "values", store.allValues()));
         } else if (p.equals("/api/logs/robot")) {
@@ -861,7 +1187,7 @@ public final class KineticCore {
         sb.append("<p>Open the Kinetic desktop app and connect to this robot (port ").append(port)
                 .append("). WebSocket endpoint: <code>/ws</code>.</p><ul>");
         String[] links = {"/api/info", "/api/build", "/api/topics", "/api/tunables", "/api/logs/robot", "/api/layout",
-                "/api/source.zip"};
+                "/api/autos", "/api/source.zip"};
         for (String l : links) sb.append("<li><a href=\"").append(l).append("\">").append(l).append("</a></li>");
         for (Map<String, Object> c : cameras) {
             String u = String.valueOf(c.get("url"));
@@ -948,17 +1274,30 @@ public final class KineticCore {
             } else if ("set".equals(t)) {
                 handleSet(m);
                 reply(c, req, null, null);
+            } else if ("competition".equals(t)) {
+                if (!Json.bool(m, "enabled", false)) {
+                    throw new IllegalArgumentException("Competition mode can be turned off only on the robot: the Driver"
+                            + " Station OpMode \"Kinetic Competition Mode\", or delete the flag file");
+                }
+                boolean written = competitionFlagFile != null && writeCompetitionFlagFileOnly();
+                appWroteFlagFile = written;
+                logInternal("info", "Dashboard: competition mode on" + (written ? " (flag file " + competitionFlagFile + ")" : ""));
+                reply(c, req, null, null);
+                setCompetitionVote(VOTE_APP, true);
             } else if ("tune".equals(t)) {
+                requireLiveTuning();
                 String id = Json.str(m, "id");
                 if (id == null) throw new IllegalArgumentException("tune needs an id");
                 tunables.set(id, m.get("value"));
                 reply(c, req, null, tunables.fieldJson(id));
             } else if ("tuneSave".equals(t)) {
+                requireLiveTuning();
                 List<String> ids = stringList(m.get("ids"));
                 List<String> done = tunables.save(ids);
                 if (!done.isEmpty()) logInternal("info", "Saved tuned values: " + joinList(done));
                 reply(c, req, null, Json.obj("ids", done));
             } else if ("tuneRevert".equals(t)) {
+                requireLiveTuning();
                 List<String> ids = stringList(m.get("ids"));
                 List<String> done = tunables.revert(ids);
                 if (!done.isEmpty()) logInternal("info", "Reverted tuned values: " + joinList(done));
@@ -1011,12 +1350,27 @@ public final class KineticCore {
         Topic t = store.get(name);
         if (t == null) throw new IllegalArgumentException("Unknown topic '" + name + "'");
         if (!t.writable) throw new IllegalArgumentException("Topic '" + name + "' is read-only");
+        if (off) throw new IllegalStateException("Kinetic competition mode is on");
+        requireLiveTuning();
         Object v = m.get("value");
         Object conv;
         String type = t.type;
         if (Topic.DOUBLE.equals(type)) {
             if (!(v instanceof Number)) throw new IllegalArgumentException(name + " needs a number");
-            conv = ((Number) v).doubleValue();
+            double d = ((Number) v).doubleValue();
+            Map<String, Object> meta = t.meta;
+            if (meta != null && "number".equals(t.kind)) {
+                Object lo = meta.get("min"), hi = meta.get("max");
+                double min = lo instanceof Number ? ((Number) lo).doubleValue() : Double.NEGATIVE_INFINITY;
+                double max = hi instanceof Number ? ((Number) hi).doubleValue() : Double.POSITIVE_INFINITY;
+                if (d < min || d > max) {
+                    String rule = lo instanceof Number && hi instanceof Number
+                            ? "between " + Tunables.fmt(min) + " and " + Tunables.fmt(max)
+                            : lo instanceof Number ? "at least " + Tunables.fmt(min) : "at most " + Tunables.fmt(max);
+                    throw new IllegalArgumentException(name + " must be " + rule + ", not " + Tunables.fmt(d));
+                }
+            }
+            conv = d;
         } else if (Topic.BOOLEAN.equals(type)) {
             if (!(v instanceof Boolean)) throw new IllegalArgumentException(name + " needs true or false");
             conv = v;
@@ -1054,7 +1408,10 @@ public final class KineticCore {
         } else {
             conv = new Json.Raw(Json.write(v));
         }
-        store.setValue(t, conv, now());
+        synchronized (t) {
+            t.lastSetByDashboardSeq++;
+            store.setValue(t, conv, now());
+        }
     }
 
     private void handleOpMode(Map<String, Object> m) throws Exception {
@@ -1112,8 +1469,8 @@ public final class KineticCore {
         }
     }
 
-    private void gamepadLoop() {
-        while (running) {
+    private void gamepadLoop(int gen) {
+        while (running && gen == generation) {
             for (Slot s : slots) {
                 GamepadState apply = null;
                 boolean zero = false, timedOut = false;
@@ -1161,8 +1518,8 @@ public final class KineticCore {
         hwEnabled = en;
     }
 
-    private void hwMonitorLoop() {
-        while (running) {
+    private void hwMonitorLoop(int gen) {
+        while (running && gen == generation) {
             long sleep = 200;
             if (hwEnabled) {
                 HardwareMonitor mon = hardwareMonitor;

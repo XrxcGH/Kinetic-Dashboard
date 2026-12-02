@@ -29,7 +29,8 @@ The contract between the two halves is one file, [`app/shared/protocol.ts`](app/
 | Field drawings are generated from the robot code | The BIOBUZZ field in the app comes from the team's own `FieldModel` (the numbers the route planner uses), so the picture cannot disagree with the robot. |
 | The Driver Station stays in charge | Kinetic never disables the DS, a real DS gamepad overrides the laptop gamepad, the laptop gamepad lets go 0.5 s after the last message, and the device tester's motor commands stop after 1 s without a refresh. |
 | Code from the robot | `kinetic.gradle` packs the source and the git commit into the APK, so a laptop can see and download exactly what is deployed. |
-| Visual identity | The team brand system: Graphite / Paper / Iris, Archivo, Inter, and Spline Sans Mono (bundled, the robot Wi-Fi has no internet), sharp corners, hairline rules, WCAG AA contrast measured in both themes. |
+| Visual identity | Kinetic's own look in the Iris purple family: an Ink (dark, default) and a Paper (light) theme, an optional team color for widget title bars, the tab strip, and primary buttons, Archivo, Inter, and Spline Sans Mono (bundled, the robot Wi-Fi has no internet), rounded cards (12 px by default, 0 to 20 px in Settings) with purple title bars and soft shadows, short animations that follow the system's reduce motion setting, and WCAG AA contrast measured in both themes. Concepts borrowed from FRC's Elastic (cards, drag and resize from any edge, tabs per match phase, layouts on the robot, a status bar) use FTC terms throughout. |
+| Dashboard interaction | The layout is unlocked by default: cards move by the title bar and resize from all four edges and corners, with a snapping preview that turns red where a card cannot go. **Lock layout** (L) freezes the arrangement but keeps controls working, so a student can learn by doing and undo (Ctrl+Z) any layout change. |
 
 ## Verified
 
@@ -41,7 +42,8 @@ The contract between the two halves is one file, [`app/shared/protocol.ts`](app/
 | Robot core: JSON, WebSocket framing, tunables of every type, batching, the end-to-end message flow | 22 JUnit tests (`robot/test/run-tests.ps1`). |
 | App: Java source rewriting, zip handling, tool detection helpers | 25 Node tests (`npm test`). |
 | The whole app against the simulator | Drive Station (INIT, START, STOP, telemetry, laptop gamepad), dashboard tabs and automatic tab switching, tunables, Limelight view, field, hardware name check, recording and replay, Test Day with the real `TEST_DAY.md`, Code & Deploy against the real project. |
-| Packaging | `npm run dist` builds the portable `.exe` and the installer; the packaged app starts. |
+| Packaging | `npm run dist` builds the NSIS installer (the only Windows build) and `latest.yml`; the packaged app starts. |
+| Auto-update | An installed 1.0.0 finds, downloads, and offers a 1.0.1 served from a local update feed (`KINETIC_UPDATE_URL`). |
 
 ## Not verified yet (needs a Control Hub)
 

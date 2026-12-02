@@ -13,7 +13,7 @@ The robot library opens **one TCP port, 5810**, on the Robot Controller (the sam
 | `GET /api/info` | The `hello` message as JSON. |
 | `GET /api/build` | Build information of the deployed code (commit, branch, uncommitted changes, time, user, computer). |
 | `GET /api/source.zip` | The source code packed into the app at build time by `kinetic.gradle`. |
-| `GET /api/tunables`, `/api/topics` | Snapshots as JSON (for scripts). |
+| `GET /api/tunables`, `/api/topics` | Snapshots as JSON (for scripts). `/api/topics` has `topics` (name, type, kind, meta) and `values`. |
 | `GET /api/layout` | A dashboard layout stored on the robot. |
 | `GET /api/logs/robot` | The end of the Robot Controller log. |
 | `GET /camera/limelight` | The Limelight's MJPEG stream, passed through. |
@@ -25,6 +25,82 @@ Every HTTP answer allows cross-origin requests.
 ## Time
 
 `ts` fields are the robot's clock in milliseconds since the Kinetic server started. The app estimates the offset to its own clock, so graphs and the match timer use robot time.
+
+## Field topics
+
+Topics under `Field/` carry a `kind` that tells the Field widget how to draw them. Units are inches and radians (counter-clockwise, 0 along the frame's +x). Their `meta` carries only what the robot code set:
+
+- `meta.frame`, after `Kinetic.setFieldFrame(...)`: `pedro` (Pedro Pathing: origin in the red alliance wall / audience corner, +x toward blue, +y away from the audience, 0 to 144 in) or `ftc` (the official FTC field frame: origin at the field center, +y from the red wall toward blue, +x at right angles to it, -72 to 72 in). The two are turned 90 degrees apart: x<sub>pedro</sub> = y<sub>ftc</sub> + 72, y<sub>pedro</sub> = 72 − x<sub>ftc</sub>, heading<sub>pedro</sub> = heading<sub>ftc</sub> − 90° (with half the field size for 72), like Pedro Pathing's `FTCCoordinates`. Without `meta.frame` the Field widget uses its **Frame** setting (**Automatic** = Pedro). See [Field frames](autos-field.md#field-frames).
+- `meta.robot`, after `Kinetic.setRobotSize(width, length)`: the robot footprint `{ "w": 17.62, "l": 17.8 }` in inches, which the Field widget draws unless the user set a size.
+
+| Kind | Type | Value |
+|---|---|---|
+| `pose` | `double[]` | `[x, y, heading, tags?]`. The optional 4th number is the count of AprilTags the pose is checked against right now: `1` or more = **tag fix** (the true location), `0` = **odometry only** (an estimate), absent = unknown. |
+| `path` | `double[]` | `[x0, y0, x1, y1, ...]`. |
+| `field` | `json` | An overlay drawing (`FieldOverlay`). |
+| `route` | `json` | A planned autonomous route (`RoutePlan`, below). |
+
+When a pose has no 4th number, the Field widget may read the tag count from another topic instead (its **Tags topic** setting; by default `Limelight/tagCount`, else `Limelight/valid`). A number counts as itself, `true`/`false` as 1/0, and an array (tag IDs) as its length.
+
+### Route plans
+
+A `route` topic's value is a `RoutePlan` object, or the same as a JSON string (the app accepts both). Robot API: `Kinetic.route(name)...send()`.
+
+For example, the simulator's shortest route (shoot 4 from the start, no drive):
+
+```json
+{
+  "name": "Self: shoot 4 from the start, no drive",
+  "id": "self_shoot_only",
+  "frame": "pedro",
+  "alliance": "red",
+  "robot": { "w": 16, "l": 17.5 },
+  "totalSec": 2.6,
+  "steps": [
+    { "kind": "start", "pose": [57.924, 9.77, -1.5708], "t0": 0, "t1": 0 },
+    { "kind": "score", "label": "Shoot 4 at the UP cell", "pose": [57.924, 9.77, -1.5708],
+      "target": [57.924, 54.156], "count": 4, "t0": 0, "t1": 2.6 },
+    { "kind": "end", "pose": [57.924, 9.77, -1.5708], "t0": 2.6, "t1": 2.6,
+      "note": "Stays on the anchor start (no drive)." }
+  ]
+}
+```
+
+While it runs, `Field/AutoStep` counts up through the step indexes (0, 1, ...); before START and after STOP it is `-1`. The robot's pose `Field/Robot` reads, for example, `[57.924, 9.77, -1.5708, 4]`: four tags in view, a tag fix.
+
+| Field | Meaning |
+|---|---|
+| `name`, `id` | Title and machine id. |
+| `frame` | `pedro` or `ftc`; when absent or `null` (the code named no frame): the topic's `meta.frame`, else the widget's frame. |
+| `alliance` | `red` or `blue`: the path color. |
+| `color` | A CSS color that replaces the alliance color. |
+| `robot` | Footprint `{ w, l }` in inches of the route's shapes; default: the field's robot size. When neither the field's settings nor `meta.robot` give a size, the field also draws the live robot at this size. |
+| `totalSec` | Planned length of the route, in seconds. |
+| `steps` | The steps, in order. |
+
+Each step has a `kind`; the shapes are in [The planned route](autos-field.md#the-planned-route).
+
+| Step field | Used by | Meaning |
+|---|---|---|
+| `kind` | every step | `start`, `drive`, `intake`, `score`, `wait`, `park`, `end`, or `marker`. |
+| `pose` | `start`, `intake`, `score`, `wait`, `park`, `end`, `marker` | `[x, y, heading]`: where the robot stands during the step. A marker's pose is `[x, y, 0]`; its heading is not used. |
+| `path` | `drive` | `[x0, y0, x1, y1, ...]`, the leg sampled every few inches. |
+| `target` | `intake`, `score` | `[x, y]`: what is picked up, or the aim point. |
+| `count` | `intake`, `score` | Pieces taken, or pieces launched. |
+| `seconds` | `wait` | How long it waits. |
+| `label` | any (always for `marker`) | Short text, for example "Intake FLOWER 2 (+3)". |
+| `t0`, `t1` | any | Planned start and end, in seconds from the start of autonomous. |
+| `nominal` | any | `true`: the pose is decided at run time (drawn dashed). |
+| `error` | any | `true`: the robot code's own route checker flagged this step. |
+| `note` | any | Free text, shown under the step in the **Planned route** list (and as its tooltip). |
+
+- Without an `end` step, the route ends at the last step with a pose, walking back from the end and **skipping markers** (their heading is a placeholder). A final drive leg ends at its last point, with the heading of the pose before it.
+- The app keeps any step it can draw. A step with an unknown kind or a broken `pose`, `path`, or `target` (not finite numbers) is dropped; the other steps keep their original index, so progress still lines up. Optional numbers that are not finite are ignored. Leave out a value rather than sending `null` or `NaN`.
+- The app parses a plan once per value, not once per frame, so a large plan costs nothing while it stays the same. Send a new value only when the route changes.
+
+### Route progress
+
+The number topic `<route topic>Step` (route `Field/Auto` → `Field/AutoStep`, kind `value`, type `double`) is the index of the step the robot is doing now, counting from 0 in the order of `steps`. `-1`, or no such topic, means the route is not running. Steps before the index are drawn as finished and the step at the index as current. Robot API: `Kinetic.routeStep(name, index)`.
 
 ## Robot to app
 
@@ -53,3 +129,130 @@ On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics
 | `ping`, `sync` | Latency; resend everything. |
 
 Commands that carry `req` get a `result` message with the same number (`ok`, and `error` text when it failed).
+
+## Auto Builder files and endpoints
+
+The [Auto Builder](auto-builder.md) stores each project as three kinds of JSON files. The TypeScript types are in the "Auto Builder" section of [`app/shared/protocol.ts`](../app/shared/protocol.ts) (`KProject`, `KPath`, `KAuto`, `KCommandNode`, and the `RobotAuto*` responses); the Java classes in `com.kinetic.auto` read the same fields. Units are inches, degrees, and seconds.
+
+### Files and where they live
+
+| Relative path | Contents |
+|---|---|
+| `kinetic.project.json` | `KProject`: the robot, default constraints, field, frame, alliance flip, controller gains, linked waypoints, and no-go areas. |
+| `paths/<name>.kpath` | `KPath`: one path. |
+| `autos/<name>.kauto` | `KAuto`: one auto. |
+
+| Location | Root folder |
+|---|---|
+| Robot project (Android Studio), built into the robot app | `TeamCode/src/main/assets/kinetic/` (in the app: the assets folder `kinetic/`) |
+| Robot SD card, written by **Send to robot** | `/sdcard/FIRST/kinetic/autos/` |
+| Simulator | `<--storage folder>/autos/` |
+
+- **Flat names.** There are no subfolders: the file name without its extension is the file's identity, and the `name` field inside must equal it. `folder` is only for grouping in the editor.
+- **Valid paths** (`isValidAutoPath` in TypeScript, `AutoFiles.validPath` in Java): exactly `kinetic.project.json`, `paths/NAME.kpath`, or `autos/NAME.kauto`, where NAME is 1 to 64 characters of letters, digits, spaces, `_`, `.`, and `-`, starts with a letter or digit, does not end with a space or `.`, does not contain `..`, and is not a Windows device name (`con`, `nul`, `com1`, and so on).
+- **Size and encoding.** UTF-8, at most `AUTO_FILE_MAX_BYTES` (1,048,576 bytes).
+- **Version.** Every file has `"version": 1`.
+- **Hash.** `autoFileHash` / `AutoFiles.hash`: FNV-1a 32-bit over the UTF-8 bytes, as 8 lowercase hex digits (`""` → `811c9dc5`, `"a"` → `e40c292c`, `"kinetic"` → `6fefd814`). The app compares hashes to tell whether the robot's copy differs.
+- **Newer wins.** The robot uses the SD card copy when there is no copy in the app, or when the SD card file is at least as new as the app's install time (`PackageInfo.lastUpdateTime`); otherwise the copy built into the app.
+- **Parsing is tolerant.** Missing optional fields get their defaults, unknown fields are ignored (and dropped when the editor saves), and missing or non-finite geometry is an error that names the field, for example `waypoints[2].anchor.x is not a number`.
+
+### `kinetic.project.json`
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `frame` | `"pedro"` or `"ftc"` | `"pedro"` | Coordinate frame of the project (see [Field topics](#field-topics) for the two frames). |
+| `fieldPreset`, `fieldSizeIn`, `fieldTiles` | text, number, number | `"biobuzz-2026"`, 141.348, 6 | Field drawing and size (wall to wall). |
+| `robot` | object | see below | The robot block. |
+| `holonomic` | boolean | `true` | Default drive style of paths. |
+| `defaultConstraints` | constraints | 40 in/s, 40 in/s², 270 deg/s, 540 deg/s² | Speed limits of paths that use the project defaults. |
+| `batteryScale` | 0.5 to 1 | 1 | Scales the physical top speed. |
+| `allianceFlip` | `"none"`, `"mirrorX"`, `"mirrorY"`, `"rotate180"` | `"mirrorX"` | How the other alliance's version is made. Defined in the pedro frame: `mirrorX` is x → S − x, rotation → 180° − r; `mirrorY` is y → S − y, rotation → −r; `rotate180` is both, rotation + 180°. |
+| `defaultAlliance` | `"red"` or `"blue"` | `"red"` | The alliance the files are drawn for. |
+| `controller` | object | | `translation` and `rotation` `{ kP, kI, kD }` (3, 0, 0 each) and `feedforward` `{ kV, kA, kStatic }` (0, 0, 0). |
+| `linkedWaypoints` | `{ name: { x, y } }` | `{}` | Shared positions of linked waypoints. |
+| `keepOut` | no-go area list | `[]` | See below. |
+| `wallMarginIn` | number | 0 | Clearance from the field walls. |
+| `collisionMode` | `"warn"` or `"refuse"` | `"warn"` | What the robot does with an auto that hits a no-go area. |
+| `namedCommands` | `{ name: { previewSeconds?, description? } }` | `{}` | Editor hints only. |
+
+`robot`: `widthIn`, `lengthIn` (frame, 18 × 18), `bumperIn` (added on each side, 0), `drivetrain` (`mecanum`, `xdrive`, `swerve`, or `tank`), `trackWidthIn` (14), `wheelbaseIn` (13), `wheelDiameterIn` (4.094), `maxWheelSpeedIn` (in/s at the wheel; about 66.9 for 312 RPM), `motor` (`{ rpm, gearRatio }` or `null`), `massLb` (30), `moiLbIn2` (or `null`), `trackingOffset` (`{ xIn, yIn }` from the frame center, x forward, y left), and `mechanisms` (`[{ name, xIn, yIn, headingDeg }]`).
+
+Constraints (`KConstraints`, also used by paths and zones): `maxVelIn`, `maxAccIn`, `maxDecIn` (`null` = `maxAccIn`), `maxAngVelDeg`, `maxAngAccDeg`, `maxCentripetalIn` (`null` = `maxAccIn`), and `unlimited` (only the physical limits apply). Values must be above 0.
+
+No-go areas (`KKeepOut`): `id` (stable, `[A-Za-z0-9_-]`), `name`, `shape` (`{ type: "rect", cx, cy, w, h, rotationDeg }`, `{ type: "circle", cx, cy, r }`, or `{ type: "polygon", points: [{ x, y }, ...] }` with 3 or more points), `marginIn`, `alliance` (`"both"`, `"red"`, or `"blue"`: robots of which alliance avoid it), `autoOnly`, `enabled`, `source` (`"preset:<preset>:<structure>"` when it came from a field preset), and `mirrorOf` (the id of the area it mirrors). Shapes are real field coordinates in the project frame and are never flipped.
+
+### `paths/<name>.kpath`
+
+| Field | Meaning |
+|---|---|
+| `name`, `folder`, `frame` | The file name, display folder, and the frame the path is drawn in. |
+| `waypoints` | 2 or more `{ anchor: { x, y }, prevControl, nextControl, linkedName?, locked? }`. Segment i is a cubic Bezier from `anchor[i]` through `nextControl[i]` and `prevControl[i+1]` to `anchor[i+1]`; a `null` control is the anchor itself. |
+| `rotationTargets` | `[{ t, rotationDeg }]`. |
+| `eventMarkers` | `[{ name, t, endT?, command }]`. `endT` makes a zoned marker; `command` `null` runs the named command called `name`. |
+| `constraintZones` | `[{ name, minT, maxT, constraints }]`; the first matching zone wins. |
+| `pointTowardsZones` | `[{ name, minT, maxT, x, y, offsetDeg, mechanism? }]`. |
+| `globalConstraints`, `useDefaultConstraints` | The path's own limits, used when `useDefaultConstraints` is `false`. |
+| `idealStartingState`, `goalEndState` | `{ velocityIn, rotationDeg }` at the start and the end. |
+| `reversed` | Non-holonomic paths drive backward. |
+| `holonomic` | `true`, `false`, or absent (the project's default). |
+
+Positions `t`, `endT`, `minT`, and `maxT` are in waypoint units: `0` is the first waypoint, `1.5` is halfway between the second and the third.
+
+### `autos/<name>.kauto`
+
+```json
+{
+  "version": 1,
+  "name": "Near 3",
+  "folder": null,
+  "startingPose": null,
+  "resetPose": true,
+  "command": { "type": "sequential", "children": [
+    { "type": "path", "path": "Near 1" },
+    { "type": "named", "name": "score" },
+    { "type": "deadline", "children": [
+      { "type": "path", "path": "Near 2" },
+      { "type": "named", "name": "intake" } ] },
+    { "type": "wait", "seconds": 0.5 }
+  ] }
+}
+```
+
+- `startingPose`: `{ x, y, rotationDeg }`, or `null` for the start of the first path.
+- `resetPose` (default `true`): reset the robot's pose to the starting pose at START.
+- Command nodes: `sequential`, `parallel`, `race`, and `deadline` (`children`; the first child of a deadline is the deadline), `path` (`path`: a path name), `named` (`name`), and `wait` (`seconds`). The root is a `sequential` node. Two paths may not run at the same time, and a marker's command may not contain a path.
+
+### Robot endpoints
+
+Both are on the robot's port 5810 (`HTTP_ENDPOINTS.autos` and `HTTP_ENDPOINTS.autosFile`):
+
+| Request | Success | Errors |
+|---|---|---|
+| `GET /api/autos` | 200 `RobotAutoList`: `{ root, apkTime, version, files }` | 503 when the robot has neither a storage folder nor files in the app |
+| `GET /api/autos/file?path=REL` | 200, the file's bytes as `application/json; charset=utf-8`, with headers `X-Kinetic-Source` (`sdcard` or `apk`) and `X-Kinetic-Hash` | 400 bad path, 404 missing |
+| `PUT /api/autos/file?path=REL` | 200 `RobotAutoPutResult`: `{ ok, path, size, mtime, hash }` | 400 bad path, not UTF-8, not JSON, not an object, `version` not 1, or `name` not the file name; 411 no `Content-Length`; 413 larger than 1 MiB (not read); 415 a `Content-Type` that is not JSON (none is fine); 503 no storage folder; 500 the write failed |
+| `DELETE /api/autos/file?path=REL` | 200 `RobotAutoDeleteResult`: `{ ok, path, deleted, apkCopy }` | 400 bad path; 404 no SD card copy (the message says when only the app has the file) |
+| `OPTIONS` | 204, allowing `GET, PUT, DELETE, POST, OPTIONS` | |
+
+- Each `files` entry (`RobotAutoFile`) is `{ path, size, mtime, hash, source, sdcard, apk }`: the effective copy's size, time in milliseconds, hash, and source, and which copies exist. `root` is the SD card folder (`null` when there is none), `apkTime` the app's install time in milliseconds (or `null`), and `version` a counter that goes up with every write and delete.
+- PUT stores the body exactly as received: it writes `<file>.tmp`, syncs it, and renames it over the old file. DELETE removes only the SD card copy; a copy built into the app stays.
+- Errors are one-sentence `text/plain` messages, which the app shows as they are. Responses expose the `X-Kinetic-*` headers to cross-origin requests.
+- PUT and DELETE are accepted only on `/api/autos/file`; every other path still answers 405.
+- The runner reloads changed files during INIT (at most once a second) and at START, never while an auto runs.
+
+For example, with curl:
+
+```sh
+curl http://192.168.43.1:5810/api/autos
+curl "http://192.168.43.1:5810/api/autos/file?path=autos/Near%203.kauto"
+curl -X PUT -H "Content-Type: application/json" --data-binary @"Near 3.kauto" \
+     "http://192.168.43.1:5810/api/autos/file?path=autos/Near%203.kauto"
+```
+
+### Desktop app (Electron IPC)
+
+The app reads and writes a project folder through the `autos` namespace of [`app/shared/ipc.ts`](../app/shared/ipc.ts): `projectRoot(projectDir)` (the `TeamCode/src/main/assets/kinetic` folder of a project, not created), `chooseFolder()`, `list(root)`, `read(root, rel)`, `write(root, rel, text)`, `remove(root, rel)` (moves the file to the trash), and `rename(root, from, to)`. A root must end with `TeamCode/src/main/assets/kinetic` or be a folder the user chose; relative paths follow the same rule as the robot, links that lead out of the root are refused, and writes are checked (size, a JSON object with `version` 1) and atomic.
+
+### Runtime topics
+
+While a `KineticAuto` runs, the robot publishes `Field/Auto` (a route plan built from the auto: a `start` step, a `drive` step per path with its event markers as `marker` steps, a step per named command (`intake` when the name contains "intake"; `score` for "score", "shoot", or "launch"; `park` for "park"; else `marker`), a `wait` step per wait, and `end`), `Field/AutoStep`, `Field/AutoPose`, `Field/Target`, `Field/AutoTrajectory`, and `Kinetic/Auto/*` (`Status`, `Name`, `Path`, `Time`, `Error/X`, `Error/Y`, `Error/Rotation`, `Error/Distance`, `Commands`, `Autos`, `Warnings`), plus the choosers `Auto/Routine` and `Auto/Alliance` and the controller numbers `Auto/Controller/*`. The names are in `AUTO_TOPICS` in `protocol.ts`; their meaning is in the [Robot API](robot-api.md#topics-the-runner-publishes).

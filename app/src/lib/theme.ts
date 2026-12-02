@@ -1,12 +1,15 @@
-// Light / dark theme ("ink" = dark, default; "paper" = light).  Colors are CSS variables in styles/theme.css;
+// Light / dark theme ("ink" = dark, default; "paper" = light).  Colors are CSS variables in styles/brand.css;
 // canvas-drawn widgets (graphs, field) read them with cssVar() so they follow the theme too.
 import { create } from 'zustand';
+import { isElectron, native } from './ipc';
 
 export type ThemeName = 'dark' | 'light';
 
+const THEME_KEY = 'kinetic.theme';
+
 function initial(): ThemeName {
   try {
-    const t = localStorage.getItem('kinetic.theme');
+    const t = localStorage.getItem(THEME_KEY);
     if (t === 'light' || t === 'dark') return t;
   } catch {
     /* ignore */
@@ -14,14 +17,82 @@ function initial(): ThemeName {
   return 'dark';
 }
 
+// ------------------------------------------------------------------------------------------------ series colors
+
+/**
+ * Graph, field, and recording line colors, one set per theme (Kinetic hues: lavender, teal, rose, lime, orchid,
+ * periwinkle, apricot, sand; no sky blue).  Plain #rrggbb strings, because canvas strokes, uPlot, and
+ * <input type="color"> cannot take var().  Every color reaches at least 3:1 (WCAG 1.4.11, graphical objects) on
+ * every surface a line is drawn on in its theme: --bg, --bg-2, --panel, --panel-2, --field-bg, and --field-tile.
+ *   ink   lowest 5.87 (rose on --panel-2)
+ *   paper lowest 3.86 (teal on --field-tile #e4daf1); 4.26 or more on --panel
+ * Keep the two lists in the same order: index i is the same hue in both themes.
+ */
+export const SERIES_COLORS_INK: readonly string[] = ['#b99cf5', '#4fc8bd', '#f2799c', '#b5d65e', '#e693d8', '#8fa3f5', '#efab5f', '#d9c49c'];
+export const SERIES_COLORS_PAPER: readonly string[] = ['#6a45c4', '#0f7a70', '#b8325f', '#5f7414', '#a0388f', '#3f55c0', '#a3540e', '#7a6540'];
+
+/**
+ * The series colors of the CURRENT theme.  The array is updated in place when the theme changes (before React
+ * re-renders), so `SERIES_COLORS[i % SERIES_COLORS.length]` read at draw or render time always matches the theme.
+ * Prefer seriesColor(i).  CSS can use var(--series-1) … var(--series-8), which follow the theme without a re-render.
+ */
+export const SERIES_COLORS: string[] = [...SERIES_COLORS_INK];
+
+/** The series colors of the current (or the given) theme. */
+export function seriesColors(theme?: ThemeName): readonly string[] {
+  if (theme) return theme === 'light' ? SERIES_COLORS_PAPER : SERIES_COLORS_INK;
+  return SERIES_COLORS;
+}
+
+/** Series color i of the current theme (wraps around), as #rrggbb. */
+export function seriesColor(i: number): string {
+  const n = SERIES_COLORS.length;
+  return SERIES_COLORS[((Math.trunc(i) % n) + n) % n];
+}
+
+function syncSeries(t: ThemeName) {
+  const set = seriesColors(t);
+  for (let i = 0; i < set.length; i++) SERIES_COLORS[i] = set[i];
+}
+
+// ------------------------------------------------------------------------------------------------ apply
+
+/** Sets the theme on <html> (data-theme, color-scheme, --series-N) and the series colors.  Idempotent. */
+export function applyTheme(t: ThemeName) {
+  syncSeries(t);
+  const root = document.documentElement;
+  root.dataset.theme = t;
+  root.style.colorScheme = t;
+  SERIES_COLORS.forEach((c, i) => root.style.setProperty(`--series-${i + 1}`, c));
+}
+
+/**
+ * Mirrors the theme into the desktop app's settings file, so the Electron main process can paint the window in the
+ * right color before the page loads (no dark flash for paper users).  Does nothing in a plain browser.
+ */
+function mirrorToNative(t: ThemeName) {
+  if (!isElectron) return;
+  try {
+    native.app.setSettings({ theme: t }).catch(() => {
+      /* a convenience only */
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
 export const useTheme = create<{ theme: ThemeName; setTheme(t: ThemeName): void; toggle(): void }>((set, get) => ({
   theme: initial(),
   setTheme(t) {
     try {
-      localStorage.setItem('kinetic.theme', t);
+      localStorage.setItem(THEME_KEY, t);
     } catch {
       /* ignore */
     }
+    // Apply before the store notifies React, so components that redraw on the theme change already read the new
+    // CSS variables and series colors.
+    applyTheme(t);
+    mirrorToNative(t);
     set({ theme: t });
   },
   toggle() {
@@ -29,16 +100,22 @@ export const useTheme = create<{ theme: ThemeName; setTheme(t: ThemeName): void;
   },
 }));
 
-export function applyTheme(t: ThemeName) {
-  document.documentElement.dataset.theme = t;
-  document.documentElement.style.colorScheme = t;
+applyTheme(useTheme.getState().theme);
+// Users who chose a theme before it was mirrored: copy it once at start-up (only when the file differs), so the next
+// launch opens without a flash.
+if (isElectron) {
+  native.app
+    .getSettings()
+    .then((s) => {
+      const t = useTheme.getState().theme;
+      if (s?.theme !== t) mirrorToNative(t);
+    })
+    .catch(() => {
+      /* ignore */
+    });
 }
-applyTheme(initial());
 
 /** Reads a CSS variable from :root, e.g. cssVar('--accent').  Call it when drawing (themes can change). */
 export function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
-
-/** Series colors for graphs (theme-independent hues that read on both paper and ink). */
-export const SERIES_COLORS = ['#a78bfa', '#38bdf8', '#f59e0b', '#34d399', '#f472b6', '#facc15', '#fb7185', '#2dd4bf'];

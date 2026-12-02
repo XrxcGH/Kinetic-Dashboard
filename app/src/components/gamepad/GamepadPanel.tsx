@@ -8,6 +8,7 @@ import { useRobot } from '../../robot/store';
 import { Switch } from '../Switch';
 import { notify } from '../toast';
 import { VirtualGamepad } from './VirtualGamepad';
+import { rovingKeyDown, rovingTabIndex } from '../../special/pickers';
 import {
   BUTTONS, KEYBOARD_HELP, MAPPED_KEYS, gamepadApiAvailable, keyboardState, listPads, neutralGamepad, readPad,
   sameGamepad, samePadList, type GamepadButton, type GamepadSource, type PadInfo,
@@ -317,10 +318,10 @@ export function GamepadPanel() {
 
   let statusBadge: JSX.Element;
   if (!connected) statusBadge = <span className="badge off">Not connected</span>;
-  else if (featureOn === false) statusBadge = <span className="badge err">Not supported by the robot</span>;
+  else if (featureOn === false) statusBadge = <span className="badge err">✕ Not supported by the robot</span>;
   else if (!enabled) statusBadge = <span className="badge off">Off</span>;
-  else if (!sendOk) statusBadge = <span className="badge err">Cannot send</span>;
-  else if (injecting) statusBadge = <span className="badge ok">Driving gamepad{slot}</span>;
+  else if (!sendOk) statusBadge = <span className="badge err">✕ Cannot send</span>;
+  else if (injecting) statusBadge = <span className="badge ok">● Driving gamepad{slot}</span>;
   else
     statusBadge = (
       <span className="badge warn" title="The robot injects only while an OpMode is INIT or RUNNING">
@@ -329,15 +330,41 @@ export function GamepadPanel() {
     );
 
   const pressedNames = BUTTONS.filter((b) => display[b]).length;
+  const anyHeld =
+    latched.size > 0 ||
+    pressedNames > 0 ||
+    !!(display.left_stick_x || display.right_stick_x || display.left_stick_y || display.right_stick_y || display.left_trigger || display.right_trigger);
+  const sourceLabel = SOURCES.find((s) => s.id === source)?.label ?? '';
 
   return (
-    <section className="panel ds-pad">
-      <div className="panel-title ds-pad-title">
-        <span>Virtual gamepad</span>
-        {statusBadge}
+    <section className="panel ds-pad" aria-labelledby="ds-pad-title">
+      <div className="ds-card-head ds-pad-head">
+        <span className="ds-card-icon" aria-hidden="true">
+          <PadIcon d={IC_PAD} />
+        </span>
+        <h2 id="ds-pad-title" className="ds-card-title">
+          Virtual gamepad
+        </h2>
+        <span role="status" aria-live="polite">
+          {statusBadge}
+        </span>
         <span className="spacer" />
-        <span title={enableWhy || (enabled ? 'Stop sending (the robot zeroes the gamepad)' : `Send this gamepad to the robot as gamepad${slot}`)}>
-          <Switch big checked={enabled} disabled={!enabled && !canEnable} onChange={(on) => setEnabled(on)} label={enabled ? 'On' : 'Enable'} />
+        <span
+          className={`ds-pad-enable ${enabled ? 'on' : ''}`}
+          title={enableWhy || (enabled ? 'Stop sending (the robot zeroes the gamepad)' : `Send this gamepad to the robot as gamepad${slot}`)}
+        >
+          <Switch
+            big
+            checked={enabled}
+            disabled={!enabled && !canEnable}
+            onChange={(on) => setEnabled(on)}
+            label={
+              <>
+                <span className="sr-only">Virtual gamepad: </span>
+                {enabled ? 'On' : 'Enable'}
+              </>
+            }
+          />
         </span>
       </div>
 
@@ -351,14 +378,29 @@ export function GamepadPanel() {
             onStick={onStick}
             onTrigger={onTrigger}
           />
+          <div className="ds-pad-caption">
+            <span className={`badge ${enabled ? 'ok' : 'off'}`}>
+              {sourceLabel} → gamepad{slot}
+            </span>
+            <span className="hint">{enabled ? 'Sending to the robot' : 'Preview only: not sent to the robot'}</span>
+          </div>
         </div>
 
         <div className="ds-pad-side">
+          {enableWhy && !enabled && (
+            <div className={`ds-pad-note ${featureOn === false && connected ? 'err' : ''}`}>
+              <PadIcon d={IC_INFO} />
+              <span>{enableWhy}</span>
+            </div>
+          )}
+
           <div className="ds-pad-field">
-            <div className="label">Input</div>
-            <div className="seg" role="tablist">
-              {SOURCES.map((s) => (
-                <button key={s.id} className={source === s.id ? 'active' : ''} onClick={() => setSource(s.id)} title={s.title}>
+            <div className="label" id="ds-pad-input-label">
+              Input
+            </div>
+            <div className="seg" role="radiogroup" aria-labelledby="ds-pad-input-label" onKeyDown={(e) => rovingKeyDown(e, SOURCES.map((s) => s.id), source, setSource)}>
+              {SOURCES.map((s, i) => (
+                <button key={s.id} role="radio" aria-checked={source === s.id} tabIndex={rovingTabIndex(SOURCES.map((x) => x.id), source, i)} className={source === s.id ? 'active' : ''} onClick={() => setSource(s.id)} title={s.title}>
                   {s.label}
                 </button>
               ))}
@@ -366,15 +408,22 @@ export function GamepadPanel() {
           </div>
 
           {source === 'physical' && (
-            <div className="ds-pad-field slide-down">
-              <div className="label">Controller</div>
+            <div className="ds-pad-field ds-pad-field-wide slide-down">
+              <label className="label" htmlFor="ds-pad-controller">
+                Controller
+              </label>
               {!gamepadApiAvailable() ? (
-                <div className="hint text-stop">This window cannot read controllers (no Gamepad API).</div>
+                <div className="ds-pad-note err">
+                  <span>✕ This window cannot read controllers (no Gamepad API).</span>
+                </div>
               ) : pads.length === 0 ? (
-                <div className="hint">No controller found. Plug one in, then press any button on it to wake it up.</div>
+                <div className="ds-pad-note">
+                  <span>No controller found. Plug one in, then press any button on it to wake it up.</span>
+                </div>
               ) : (
                 <>
                   <select
+                    id="ds-pad-controller"
                     className="select ds-pad-select"
                     value={padIndex ?? ''}
                     onChange={(e) => setPadIndex(e.target.value === '' ? null : Number(e.target.value))}
@@ -386,7 +435,9 @@ export function GamepadPanel() {
                     ))}
                   </select>
                   {pads.find((p) => p.index === padIndex)?.standard === false && (
-                    <div className="hint text-warn">This controller has no standard mapping; buttons may be mixed up.</div>
+                    <div className="ds-pad-note warn">
+                      <span>! This controller has no standard mapping; buttons may be mixed up.</span>
+                    </div>
                   )}
                 </>
               )}
@@ -394,10 +445,12 @@ export function GamepadPanel() {
           )}
 
           <div className="ds-pad-field">
-            <div className="label">Send as</div>
-            <div className="seg">
-              {([1, 2] as const).map((n) => (
-                <button key={n} className={slot === n ? 'active' : ''} onClick={() => setSlot(n)}>
+            <div className="label" id="ds-pad-slot-label">
+              Send as
+            </div>
+            <div className="seg" role="radiogroup" aria-labelledby="ds-pad-slot-label" onKeyDown={(e) => rovingKeyDown(e, [1, 2] as const, slot, setSlot)}>
+              {([1, 2] as const).map((n, i) => (
+                <button key={n} role="radio" aria-checked={slot === n} tabIndex={rovingTabIndex([1, 2] as const, slot, i)} className={slot === n ? 'active' : ''} onClick={() => setSlot(n)}>
                   gamepad{n}
                 </button>
               ))}
@@ -405,63 +458,95 @@ export function GamepadPanel() {
           </div>
 
           <div className="ds-pad-field">
-            <div className="label">Robot</div>
+            <div className="label">On the robot</div>
             <div className="ds-pad-slots">
-              <span className={`dot ${gpStatus?.slot1.injecting ? 'ok' : 'off'}`} /> gamepad1 {gpStatus?.slot1.injecting ? 'virtual' : 'idle'}
-              <span className={`dot ${gpStatus?.slot2.injecting ? 'ok' : 'off'}`} style={{ marginLeft: 10 }} /> gamepad2{' '}
-              {gpStatus?.slot2.injecting ? 'virtual' : 'idle'}
+              {([1, 2] as const).map((n) => {
+                const inj = n === 1 ? gpStatus?.slot1.injecting : gpStatus?.slot2.injecting;
+                return (
+                  <span key={n} className={`ds-pad-slot ${inj ? 'on' : ''}`}>
+                    <span className={`dot ${inj ? 'ok' : 'off'}`} />
+                    <strong>gamepad{n}</strong> {inj ? 'virtual' : 'idle'}
+                  </span>
+                );
+              })}
             </div>
           </div>
 
-          {enableWhy && !enabled && <div className="hint">{enableWhy}</div>}
-
           {source === 'screen' && (
-            <div className="hint">
-              Click and hold buttons, drag the sticks, and press lower on a trigger to pull it harder. Shift+click latches a
-              button; release a stick with Shift held to keep it there.{' '}
-              {(latched.size > 0 || pressedNames > 0 || display.left_stick_x || display.right_stick_x || display.left_stick_y || display.right_stick_y) ? (
-                <button className="btn small ghost" onClick={centerAll}>
-                  Release all
-                </button>
-              ) : null}
+            <div className="ds-pad-note">
+              <span>
+                Click and hold buttons, drag the sticks, and press lower on a trigger to pull it harder. <span className="kbd">Shift</span>+click latches a
+                button; release a stick with <span className="kbd">Shift</span> held to keep it there.
+                {anyHeld && (
+                  <>
+                    <br />
+                    <button className="btn small" onClick={centerAll}>
+                      Release all
+                    </button>
+                  </>
+                )}
+              </span>
             </div>
           )}
 
           {source === 'keyboard' && (
             <div className="ds-keymap slide-down">
               <div className="label">Keyboard mapping</div>
-              <table className="ds-keymap-table">
-                <tbody>
-                  {KEYBOARD_HELP.map(([keys, what]) => (
-                    <tr key={keys}>
-                      <td>
-                        {keys.split(/(, | \/ )/).map((part, i) =>
-                          part === ', ' || part === ' / ' ? (
-                            <span key={i} className="muted">
-                              {part}
-                            </span>
-                          ) : (
-                            <span key={i} className="kbd">
-                              {part}
-                            </span>
-                          ),
-                        )}
-                      </td>
-                      <td>{what}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <dl className="ds-keymap-list">
+                {KEYBOARD_HELP.map(([keys, what]) => (
+                  <div key={keys}>
+                    <dt>
+                      {keys.split(/(, | \/ )/).map((part, i) =>
+                        part === ', ' ? null : part === ' / ' ? (
+                          <span key={i} className="muted">
+                            or
+                          </span>
+                        ) : (
+                          <span key={i} className="kbd">
+                            {part}
+                          </span>
+                        ),
+                      )}
+                    </dt>
+                    <dd>{what}</dd>
+                  </div>
+                ))}
+              </dl>
               <div className="hint">Keys are ignored while you type in a text box.</div>
             </div>
           )}
         </div>
       </div>
 
-      <div className="hint ds-pad-hint">
-        A real Driver Station gamepad that changes state overrides the virtual one, and the Driver Station stays your emergency
-        stop.
+      <div className="hint ds-pad-foot">
+        <PadIcon d={IC_SHIELD} />
+        <span>A real Driver Station gamepad that changes state overrides the virtual one, and the Driver Station stays your emergency stop.</span>
       </div>
     </section>
+  );
+}
+
+const IC_PAD =
+  'M7 8h10a4.5 4.5 0 0 1 4.4 5.4l-.7 3.4a2.5 2.5 0 0 1-4.4 1L14.5 16h-5l-1.8 1.8a2.5 2.5 0 0 1-4.4-1l-.7-3.4A4.5 4.5 0 0 1 7 8zM8 10.8v3M6.5 12.3h3M15.5 11.3h.01M17.3 13.3h.01';
+const IC_INFO = 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 11v5.5M12 7.5h.01';
+const IC_SHIELD = 'M12 3l8 3v6c0 4.5-3.2 7.9-8 9c-4.8-1.1-8-4.5-8-9V6z';
+
+function PadIcon({ d, size = 16 }: { d: string; size?: number }) {
+  return (
+    <svg
+      className="ds-ic"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={d} />
+    </svg>
   );
 }

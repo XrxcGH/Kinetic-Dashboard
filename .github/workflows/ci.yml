@@ -1,0 +1,66 @@
+# Checks every push and pull request: app unit tests, both TypeScript projects, the renderer build, and the robot
+# library's JUnit tests.  Builds no installer and publishes nothing (release.yml does that for v* tags).
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # Node 24: the app tests import .ts files through Node's built-in type stripping.
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Fetch JUnit for the robot library tests
+        # robot/test/run-tests.ps1 looks for the jars in the Gradle cache layout.
+        run: |
+          $base = Join-Path $env:USERPROFILE '.gradle\caches\modules-2\files-2.1'
+          $junit = Join-Path $base 'junit\junit\4.13.2\ci'
+          $hamcrest = Join-Path $base 'org.hamcrest\hamcrest-core\1.3\ci'
+          New-Item -ItemType Directory -Force $junit, $hamcrest | Out-Null
+          Invoke-WebRequest https://repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar -OutFile (Join-Path $junit 'junit-4.13.2.jar')
+          Invoke-WebRequest https://repo1.maven.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar -OutFile (Join-Path $hamcrest 'hamcrest-core-1.3.jar')
+
+      - name: Install app dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: App unit tests
+        working-directory: app
+        run: npm test
+
+      - name: Type check (renderer and main process)
+        working-directory: app
+        run: npm run typecheck
+
+      - name: Renderer build
+        working-directory: app
+        run: npm run build:renderer
+
+      - name: Robot library tests
+        run: ./robot/test/run-tests.ps1

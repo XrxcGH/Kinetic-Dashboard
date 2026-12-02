@@ -6,8 +6,11 @@ import { isElectron, native } from '../lib/ipc';
 import { useNav } from '../lib/nav';
 import { useProjectDir } from '../components/appSettings';
 import { notify } from '../components/toast';
-import { docTitle, folderOf, linkOrder, renderMarkdown, snippet, type DocEntry } from '../code/docs';
+import { docTitle, folderOf, isExampleDoc, linkOrder, renderMarkdown, snippet, type DocEntry } from '../code/docs';
 import { PRODUCT } from '../code/names';
+import { Icon } from '../code/icons';
+import { Callout, EmptyState, PathText, SearchInput } from '../code/ui';
+import { prefersReducedMotion } from '../dashboard/a11y';
 import '../code/code.css';
 
 const LAST_DOC_KEY = 'kinetic.help.lastDoc';
@@ -28,20 +31,19 @@ async function loadDocs(dir: string, group: DocEntry['group'], recursive: boolea
   return out;
 }
 
-function prefersReducedMotion() {
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-}
-
 export default function DocsPage() {
   if (!isElectron) {
     return (
       <div className="fade-in">
         <header className="page-header">
           <h1>Help</h1>
+          <span className="page-sub">How to use {PRODUCT}, and your project’s own docs.</span>
         </header>
-        <div className="panel empty">
-          <strong>The help pages are read from disk in the {PRODUCT} desktop app.</strong> In a browser, read the markdown files in the{' '}
-          <code className="chip">docs</code> folder of the {PRODUCT} repository.
+        <div className="panel">
+          <EmptyState icon="book" title="Help opens in the desktop app">
+            The help pages are read from disk in the {PRODUCT} desktop app. In a browser, read the markdown files in the{' '}
+            <code className="chip">docs</code> folder of the {PRODUCT} repository.
+          </EmptyState>
         </div>
       </div>
     );
@@ -53,6 +55,7 @@ function DocsDesktop() {
   const [projectDir] = useProjectDir();
   const params = useNav((s) => s.params);
   const [appDocs, setAppDocs] = useState<DocEntry[]>([]);
+  const [exampleDocs, setExampleDocs] = useState<DocEntry[]>([]);
   const [projDocs, setProjDocs] = useState<DocEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [current, setCurrent] = useState<{ path: string; text: string; hash?: string } | null>(null);
@@ -66,7 +69,12 @@ function DocsDesktop() {
     let alive = true;
     (async () => {
       const info = await native.app.info();
-      const docs = await loadDocs(info.docsDir, 'app', false);
+      const sep = info.docsDir.includes('\\') ? '\\' : '/';
+      const [top, moved] = await Promise.all([loadDocs(info.docsDir, 'app', false), loadDocs(`${info.docsDir}${sep}examples`, 'example', false)]);
+      // One team's notes (team-38063.md...) are examples, listed apart from the guides so they never read as setup steps.
+      const docs = top.filter((d) => !isExampleDoc(d.path));
+      const examples = [...top.filter((d) => isExampleDoc(d.path)).map((d) => ({ ...d, group: 'example' as const })), ...moved];
+      examples.sort((a, b) => a.title.localeCompare(b.title));
       const readme = docs.find((d) => /readme\.md$/i.test(d.path));
       const order = readme ? linkOrder(readme.text) : [];
       const rank = (d: DocEntry) => {
@@ -77,6 +85,7 @@ function DocsDesktop() {
       docs.sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title));
       if (alive) {
         setAppDocs(docs);
+        setExampleDocs(examples);
         setLoaded(true);
       }
     })().catch((e) => {
@@ -147,7 +156,7 @@ function DocsDesktop() {
     } catch {
       /* ignore */
     }
-    const all = [...appDocs, ...projDocs];
+    const all = [...appDocs, ...exampleDocs, ...projDocs];
     const target = (last && all.find((d) => sameFile(d.path, last!))) || appDocs[0] || projDocs[0];
     if (target) void open(target.path, undefined, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -201,7 +210,12 @@ function DocsDesktop() {
     q ? list.filter((d) => d.title.toLowerCase().includes(q.toLowerCase()) || d.text.toLowerCase().includes(q.toLowerCase())) : list;
   const shownApp = filter(appDocs);
   const shownProj = filter(projDocs);
-  const currentEntry = current ? [...appDocs, ...projDocs].find((d) => sameFile(d.path, current.path)) : undefined;
+  const shownExamples = filter(exampleDocs);
+  const currentEntry = current ? [...appDocs, ...exampleDocs, ...projDocs].find((d) => sameFile(d.path, current.path)) : undefined;
+  // "On this page": the second- and third-level headings of the open doc (shown beside wide articles only).
+  const outline = rendered ? rendered.headings.filter((h) => h.level === 2 || h.level === 3) : [];
+  const jumpTo = (id: string) =>
+    document.getElementById(id)?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
 
   const navList = (list: DocEntry[], label: string) => (
     <ul className="docs-nav-list" aria-label={label}>
@@ -228,15 +242,17 @@ function DocsDesktop() {
       </header>
       <div className="docs-layout">
         <nav className="panel docs-nav" aria-label="Help pages">
-          <input
-            className="input"
-            type="search"
+          <SearchInput
             placeholder="Search the docs…"
             aria-label="Search the docs by title or text"
+            title="Search every page by its title or its text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <div className="cd-section-label">{PRODUCT} guides</div>
+          <div className="cd-section-label">
+            <Icon name="book" size={13} /> {PRODUCT} guides
+            {loaded && <span className="docs-count">{shownApp.length}</span>}
+          </div>
           {!loaded ? (
             <span className="hint">
               <span className="spinner" aria-hidden /> Loading…
@@ -244,50 +260,97 @@ function DocsDesktop() {
           ) : shownApp.length ? (
             navList(shownApp, `${PRODUCT} guides`)
           ) : (
-            <span className="hint">{q ? 'No match.' : 'No guides found.'}</span>
+            <span className="hint">{q ? `No guide mentions “${q}”.` : 'No guides found.'}</span>
           )}
-          <div className="cd-section-label">Project docs</div>
+          {exampleDocs.length > 0 && (!q || shownExamples.length > 0) && (
+            <>
+              <div className="cd-section-label" title="Notes from one team's robot: how they wired Kinetic in. Your robot will differ.">
+                <Icon name="file" size={13} /> Examples
+                <span className="docs-count">{shownExamples.length}</span>
+              </div>
+              {navList(shownExamples, 'Examples from other teams')}
+            </>
+          )}
+          <div className="cd-section-label">
+            <Icon name="folder" size={13} /> Project docs
+            {projectDir && <span className="docs-count">{shownProj.length}</span>}
+          </div>
           {!projectDir ? (
             <span className="hint">Choose a project on the Code &amp; Deploy page to see its docs here.</span>
           ) : shownProj.length ? (
             navList(shownProj, 'Project docs')
           ) : (
-            <span className="hint">{q ? 'No match.' : 'This project has no docs folder or README.'}</span>
+            <span className="hint">{q ? `No project doc mentions “${q}”.` : 'This project has no docs folder or README.'}</span>
           )}
         </nav>
         <main className="panel docs-main">
           {error && (
-            <div className="cd-callout err" role="alert" style={{ marginBottom: 12 }}>
-              <span className="cd-callout-icon" aria-hidden>
-                ✕
-              </span>
-              <div className="cd-callout-body">{error}</div>
-            </div>
+            <Callout kind="err" role="alert" className="docs-error">
+              {error}
+            </Callout>
           )}
           {current && rendered ? (
             <>
               <div className="doc-crumb">
-                <button className="btn ghost small" onClick={back} disabled={!history.length} aria-label="Back to the previous page">
-                  ← Back
+                <button
+                  className="btn ghost small"
+                  onClick={back}
+                  disabled={!history.length}
+                  aria-label="Back to the previous page"
+                  title={history.length ? 'Back to the page you read before' : 'No earlier page yet'}
+                >
+                  <Icon name="arrowLeft" size={14} /> Back
                 </button>
-                <span className="badge off">{currentEntry?.group === 'project' ? 'Project' : currentEntry?.group === 'app' ? PRODUCT : 'File'}</span>
-                <span className="truncate mono" title={current.path} style={{ flex: '1 1 200px', minWidth: 0 }}>
-                  {current.path}
+                <span className="badge info">
+                  {currentEntry?.group === 'project' ? 'Project' : currentEntry?.group === 'app' ? PRODUCT : currentEntry?.group === 'example' ? 'Example' : 'File'}
                 </span>
-                <button className="btn ghost small" onClick={() => void native.shell.openPath(current.path)} aria-label="Open this file in its default editor">
-                  ✎ Open file
+                <PathText path={current.path} />
+                <button
+                  className="btn ghost small"
+                  onClick={() => void native.shell.openPath(current.path)}
+                  aria-label="Open this file in its default editor"
+                  title="Open the markdown file in its default editor"
+                >
+                  <Icon name="pencil" size={14} /> Open file
                 </button>
               </div>
-              <article
-                ref={article}
-                key={current.path}
-                className="doc-article"
-                onClick={onArticleClick}
-                dangerouslySetInnerHTML={{ __html: rendered.html }}
-              />
+              {currentEntry?.group === 'example' && (
+                <Callout kind="info" className="docs-example-note">
+                  This is an example: one team’s notes on how they added {PRODUCT} to their robot. Your robot’s names and files will differ; the{' '}
+                  {PRODUCT} guides apply to every team.
+                </Callout>
+              )}
+              <div className={`doc-body ${outline.length >= 3 ? 'has-toc' : ''}`}>
+                <article
+                  ref={article}
+                  key={current.path}
+                  className="doc-article"
+                  onClick={onArticleClick}
+                  dangerouslySetInnerHTML={{ __html: rendered.html }}
+                />
+                {outline.length >= 3 && (
+                  <nav className="doc-toc" aria-label="On this page">
+                    <div className="cd-section-label">On this page</div>
+                    <ul>
+                      {outline.map((h) => (
+                        <li key={h.id}>
+                          <button className={`l${h.level}`} onClick={() => jumpTo(h.id)}>
+                            {h.text}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </nav>
+                )}
+              </div>
             </>
           ) : (
-            loaded && !error && <div className="empty">Choose a page on the left.</div>
+            loaded &&
+            !error && (
+              <EmptyState icon="book" title="Choose a page">
+                Pick a guide on the left, or search for a word. Start with Getting started if this is your first time with {PRODUCT}.
+              </EmptyState>
+            )
           )}
         </main>
       </div>

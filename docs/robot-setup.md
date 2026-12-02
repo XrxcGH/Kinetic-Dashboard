@@ -1,6 +1,10 @@
 # Put Kinetic in your robot code
 
-Kinetic works with **any** FTC Android Studio project (FTC SDK 9 or newer; tested with SDK 12.0). The robot side is a small Java library with no extra Gradle dependencies. It starts by itself when the Robot Controller app starts, and it does not change how your OpModes run.
+Kinetic works with **any** FTC Android Studio project: any drivetrain, any path follower (Pedro Pathing, Road Runner, or your own), with or without a camera. The robot side is a small Java library with no extra Gradle dependencies. It starts by itself when the Robot Controller app starts, and it does not change how your OpModes run.
+
+**FTC SDK:** tested with **SDK 12.0**. The library imports no device class that only newer SDKs have (it recognizes a Limelight 3A or a goBILDA Pinpoint by class name), and it is written to build on **SDK 8.1 or newer** (the first SDK with the universal `IMU` interface), but versions before 12.0 have not been tested. If a build fails inside `com/kinetic`, update the SDK to 12.0 or report the error with your SDK version. The library compiles at the Java 8 language level with Android minSdk 24, the same as the FTC project template.
+
+Writing **OnBot Java** or **Blocks**? See [OnBot Java and Blocks](#onbot-java-and-blocks).
 
 ## The quick way
 
@@ -22,6 +26,8 @@ Kinetic works with **any** FTC Android Studio project (FTC SDK 9 or newer; teste
 
 Android Studio keeps working exactly as before: the same Gradle wrapper, the same Run button. `kinetic.gradle` only adds a small build step that packs a copy of your source code and the git commit into the app, so Kinetic can show **which code is on the robot** and download it later.
 
+`kinetic.gradle` is optional. Without it, everything else works, but the robot reports no build: **From the robot** on **Code & Deploy** has nothing to download, and **Build & Deploy** skips its "the robot runs this code" check. Git is optional too: without it, the build info has no commit, and Kinetic compares build times instead.
+
 ## What you get with no other code
 
 | Feature | How it works |
@@ -30,8 +36,10 @@ Android Studio keeps working exactly as before: the same Gradle wrapper, the sam
 | OpMode list and control | Kinetic lists your OpModes and can INIT, START, and STOP them. |
 | Devices and battery | The robot configuration's devices, battery voltage, and (when you turn it on) live motor and servo readings. |
 | Laptop gamepad | A controller plugged into the laptop, or the on-screen one, can act as gamepad 1 or 2. |
-| Limelight | The camera stream and the Limelight web UI are forwarded to the laptop. |
-| Code on the robot | The commit, branch, build time, and source code of what is deployed. |
+| Limelight (if you have one) | When the active configuration has a Limelight 3A, its camera stream and web UI are forwarded to the laptop. Robots without one get no camera and no extra ports. |
+| Code on the robot | The commit, branch, build time, and source code of what is deployed (needs `kinetic.gradle`). |
+
+Telemetry captions are the easiest way to feed widgets: `telemetry.addData("Arm angle", angle)` is the topic `Telemetry/Arm angle`, and a number keeps its type, so it can be graphed.
 
 ## Recommended: make your constants tunable
 
@@ -49,6 +57,7 @@ public final class DashboardSetup {
     @OnCreateEventLoop
     public static void register(Context context, FtcEventLoop eventLoop) {
         Kinetic.tunables(Constants.class);     // your constants class(es); nested classes are included
+        // Kinetic.setFieldFrame("ftc");       // if your code sends poses: "ftc" or "pedro" (see "Which field frame?")
     }
 }
 ```
@@ -60,14 +69,38 @@ public final class DashboardSetup {
 Telemetry is captured for free. For graphs, the field, and dropdowns, a few calls help (full list: [Robot API](robot-api.md)):
 
 ```java
-Kinetic.put("Shooter/VelocityTps", flywheel.getVelocity());   // a number to graph
-Kinetic.put("Shooter/AtSpeed", atSpeed);                       // a green/red indicator
+Kinetic.put("Arm/Angle", arm.getAngleDeg());                   // a number to graph
+Kinetic.put("Intake/HasPiece", hasPiece);                      // a green/red indicator
+Kinetic.setFieldFrame("ftc");                                  // once: which field frame your poses use (see below)
 Kinetic.pose("Robot", x, y, headingRadians);                   // the robot on the field (inches)
 String route = Kinetic.chooser("Auto/Route", new String[]{"Left", "Right"}, "Left");  // a dropdown on the laptop
-if (Kinetic.button("Shooter/Record row")) { /* ... */ }        // a button on the laptop
+if (Kinetic.button("Arm/Zero")) { /* ... */ }                  // a button on the laptop
 ```
 
-Every call is cheap, thread-safe, and never throws into your code.
+Every call is cheap, thread-safe, and never throws into your code. Name topics after your own mechanisms. A few built-in widgets look for particular names by default (for example `Shooter/VelocityTps` or `Limelight/tx`); sending those names makes them work with no setup, and any widget can be pointed at other names in its settings. See [Topic names the built-in widgets look for](robot-api.md#topic-names-the-built-in-widgets-look-for).
+
+### Which field frame?
+
+Tell Kinetic which coordinates your poses and paths use, once, before the first `pose`, `path`, `field`, or `route` call (an `@OnCreateEventLoop` method like the one above is a good place). Without the call, the app assumes Pedro unless someone changes **Settings → Project → Field and robot** on each laptop. Add `Kinetic.setRobotSize(widthIn, lengthIn)` next to it so the field draws your robot at its real size.
+
+| Your localization | Call |
+|---|---|
+| Pedro Pathing (0 to 144 in, origin in a field corner) | `Kinetic.setFieldFrame("pedro");` |
+| Road Runner, SparkFun OTOS, SDK AprilTag localization, or anything else in the FTC field frame (origin at the field center) | `Kinetic.setFieldFrame("ftc");` |
+
+See [The field](robot-api.md#the-field) for the details.
+
+## OnBot Java and Blocks
+
+The Kinetic library is a set of Java files that must be **compiled into the Robot Controller app**, and the one-click install and `kinetic.gradle` need an Android Studio project. What that means for each kind of team:
+
+| Your team writes | What works |
+|---|---|
+| **Android Studio** (Java in `TeamCode`) | Everything. Use the quick install above. |
+| **Blocks** | Blocks programs cannot call `Kinetic.put`, but they do not need to for the basics. If someone builds the Robot Controller app with the library once (the FTC project from GitHub, plus Kinetic, from Android Studio or Kinetic's **Code & Deploy**) and deploys it, Blocks OpModes keep working as before and Kinetic sees them like any other OpMode: the OpMode list, INIT / START / STOP, and every `telemetry` line as a topic. Not yet tested on a real robot with Blocks OpModes. |
+| **OnBot Java** | The same as Blocks: build and deploy the Robot Controller app with the library once from Android Studio, then keep writing OnBot Java. Telemetry capture and OpMode control need no calls in your code. Uploading the `com/kinetic` files through the OnBot Java editor instead is **not supported**: the library starts from Robot Controller start-up hooks and is not tested under OnBot Java's compiler. Calling `Kinetic.put` from OnBot Java code is not tested either. |
+
+Deploying an Android Studio build replaces the Robot Controller app, not your programs: Blocks and OnBot Java programs are stored on the Control Hub and stay there. If nobody on the team can build from Android Studio, use Kinetic [without the library](getting-started.md#without-the-kinetic-library) for now.
 
 ## Safety and competition
 

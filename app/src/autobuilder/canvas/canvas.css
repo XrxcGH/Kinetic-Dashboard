@@ -1,0 +1,47 @@
+/* Auto Builder field canvas (owner: canvas agent).  Tokens only; motion off under reduced motion. */
+
+.ab-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ab-canvas-surface {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Keyboard focus ring drawn INSIDE the canvas area (an overlay above the canvas), so a parent with overflow: hidden
+   never clips it. */
+.ab-canvas::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: var(--radius-sm);
+  box-shadow:
+    inset 0 0 0 2px var(--accent),
+    inset 0 0 0 4px var(--bg);
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+
+.ab-canvas:has(.ab-canvas-surface:focus-visible)::after {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ab-canvas::after {
+    transition: none;
+  }
+}

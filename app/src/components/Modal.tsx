@@ -3,8 +3,14 @@
 //   if (await askConfirm({ title: 'Delete tab?', message: '...', danger: true })) ...
 //   const name = await askText({ title: 'Rename', initial: 'Tab 1' });   // null when cancelled
 // <DialogHost/> is mounted once in App.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+//
+// The dialog renders into document.body (a portal), so it always covers the whole window, whatever the page around
+// it does with overflow or transforms.  The title row and the action row stay in place; the body scrolls.  Keyboard:
+// Escape closes the top dialog, Tab stays inside it, and the focus returns to where it was when the dialog closes.
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { create } from 'zustand';
+import { captureReturnFocus, focusIsLost, restoreFocus } from '../lib/focus';
 
 export interface ModalProps {
   title: ReactNode;
@@ -14,21 +20,95 @@ export interface ModalProps {
   width?: number | string;
   /** Extra element in the header, right of the title. */
   headerExtra?: ReactNode;
+  /** id of the element that describes the dialog (aria-describedby), e.g. a confirmation's message. */
+  describedBy?: string;
+  /** 'alertdialog' for confirmations of destructive actions; 'dialog' otherwise. */
+  role?: 'dialog' | 'alertdialog';
+  /**
+   * Where the focus goes on close when the element that opened the dialog is gone (removed widget, closed menu
+   * item).  Without it, the focus goes to the page content.
+   */
+  returnFocus?: () => HTMLElement | null | undefined;
 }
 
-export function Modal({ title, onClose, children, actions, width, headerExtra }: ModalProps) {
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+
+/** Open dialogs, bottom to top: only the top one reacts to Escape. */
+const openModals: symbol[] = [];
+/** Dialog element -> where it gives the focus back (for a dialog opened from inside another one). */
+const dialogReturns = new WeakMap<Element, HTMLElement | null>();
+
+export function Modal({ title, onClose, children, actions, width, headerExtra, describedBy, role = 'dialog', returnFocus }: ModalProps) {
   const downOnBackdrop = useRef(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const returnFocusRef = useRef(returnFocus);
+  returnFocusRef.current = returnFocus;
+  // The element to give the focus back to, read during the FIRST render: a child's autoFocus is applied in the
+  // commit, before any effect of this component runs, so an effect would already see the focus inside the dialog.
+  const [returnTo] = useState(captureReturnFocus);
+  // When this dialog replaces another one (the next queued confirm), the opener is a button of that dialog, which
+  // is about to go away: then fall back to where that dialog would have returned the focus.
+  const [openerDialog] = useState(() => returnTo?.closest('.modal') ?? null);
+
   useEffect(() => {
+    const me = Symbol('modal');
+    openModals.push(me);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
+      if (e.key !== 'Escape' || openModals[openModals.length - 1] !== me) return;
+      // An open popup menu (it lives outside the dialog) handles Escape itself; close the dialog on the next press.
+      const menu = document.querySelector('.menu');
+      if (menu && !dialogRef.current?.contains(menu) && menu.contains(document.activeElement)) return;
+      e.stopPropagation();
+      onCloseRef.current();
     };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
-  return (
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      const at = openModals.indexOf(me);
+      if (at >= 0) openModals.splice(at, 1);
+    };
+  }, []);
+
+  // Move the focus into the dialog (unless a child already took it), and give it back on close: to the opener, or
+  // (when the opener is gone) to returnFocus(), or to the page content.  Left alone when the focus already moved
+  // somewhere deliberate (for example a page the dialog navigated to focused its own field).
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (el) dialogReturns.set(el, returnTo);
+    if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    return () => {
+      if (!focusIsLost(el)) return;
+      restoreFocus(returnTo, () => returnFocusRef.current?.() ?? (openerDialog ? dialogReturns.get(openerDialog) : null));
+    };
+  }, [returnTo, openerDialog]);
+
+  // Keep Tab inside the dialog.
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Tab' || e.defaultPrevented) return;
+    const el = dialogRef.current;
+    if (!el || !el.contains(e.target as Node)) return; // from a portal child such as a popup menu
+    const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((n) => n.getClientRects().length > 0);
+    if (!items.length) {
+      e.preventDefault();
+      return;
+    }
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || active === el)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && active === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
+  return createPortal(
     <div
       className="modal-backdrop"
       onMouseDown={(e) => {
@@ -39,18 +119,29 @@ export function Modal({ title, onClose, children, actions, width, headerExtra }:
         downOnBackdrop.current = false;
       }}
     >
-      <div className="modal" style={width ? { width } : undefined} role="dialog" aria-modal="true">
+      <div
+        ref={dialogRef}
+        className="modal modal-sticky"
+        style={width ? { width } : undefined}
+        role={role}
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={describedBy}
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+      >
         <div className="modal-head">
-          <h2>{title}</h2>
+          <h2 id={titleId}>{title}</h2>
           {headerExtra}
-          <button className="btn ghost icon modal-x" onClick={onClose} title="Close (Esc)">
-            ×
+          <button type="button" className="btn ghost icon modal-x" onClick={onClose} title="Close (Esc)" aria-label="Close">
+            <span aria-hidden>×</span>
           </button>
         </div>
-        {children}
+        <div className="modal-body">{children}</div>
         {actions && <div className="modal-actions">{actions}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -106,6 +197,7 @@ export function askText(opts: {
 function TextDialog({ req }: { req: TextReq }) {
   const [value, setValue] = useState(req.initial ?? '');
   const inputRef = useRef<HTMLInputElement>(null);
+  const inputId = useId();
   useEffect(() => {
     inputRef.current?.focus();
     inputRef.current?.select();
@@ -137,18 +229,31 @@ function TextDialog({ req }: { req: TextReq }) {
       }
     >
       <div className="col">
-        {req.label && <div className="label">{req.label}</div>}
+        {req.label && (
+          <label className="label" htmlFor={inputId}>
+            {req.label}
+          </label>
+        )}
         <input
           ref={inputRef}
+          id={inputId}
           className="input"
           value={value}
           placeholder={req.placeholder}
+          aria-label={req.label ? undefined : req.title}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${inputId}-error` : undefined}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') ok();
           }}
         />
-        {error && <div className="hint text-stop">{error}</div>}
+        {error && (
+          <div id={`${inputId}-error`} className="hint text-stop slide-down" role="alert">
+            <span aria-hidden>✕ </span>
+            {error}
+          </div>
+        )}
       </div>
     </Modal>
   );
@@ -156,6 +261,7 @@ function TextDialog({ req }: { req: TextReq }) {
 
 function ConfirmDialog({ req }: { req: ConfirmReq }) {
   const okRef = useRef<HTMLButtonElement>(null);
+  const descId = useId();
   useEffect(() => okRef.current?.focus(), []);
   const done = (v: boolean) => {
     req.resolve(v);
@@ -166,6 +272,8 @@ function ConfirmDialog({ req }: { req: ConfirmReq }) {
       title={req.title}
       onClose={() => done(false)}
       width={460}
+      role={req.danger ? 'alertdialog' : 'dialog'}
+      describedBy={req.message ? descId : undefined}
       actions={
         <>
           <button className="btn" onClick={() => done(false)}>
@@ -177,7 +285,11 @@ function ConfirmDialog({ req }: { req: ConfirmReq }) {
         </>
       }
     >
-      {req.message && <div style={{ color: 'var(--text-2)' }}>{req.message}</div>}
+      {req.message && (
+        <div id={descId} style={{ color: 'var(--text-2)' }}>
+          {req.message}
+        </div>
+      )}
     </Modal>
   );
 }

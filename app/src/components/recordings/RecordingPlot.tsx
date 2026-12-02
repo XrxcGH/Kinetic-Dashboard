@@ -1,12 +1,14 @@
 // uPlot chart of recorded topics over time.  Drag to zoom, double-click to reset.  Colors follow the theme.
 import { useEffect, useRef } from 'react';
 import uPlot from 'uplot';
-import { SERIES_COLORS, cssVar, useTheme } from '../../lib/theme';
+import { SERIES_COLORS, cssVar } from '../../lib/theme';
+import { useStyleVersion } from '../../special/util';
 import { formatNumber } from '../format';
 
 export function RecordingPlot({ times, columns, names }: { times: number[]; columns: (number | null)[][]; names: string[] }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const theme = useTheme((s) => s.theme);
+  // Bumps after the theme, team color, or corner radius is applied to <html>, so the rebuilt plot reads the new colors.
+  const styleVersion = useStyleVersion();
 
   useEffect(() => {
     const el = hostRef.current;
@@ -54,7 +56,7 @@ export function RecordingPlot({ times, columns, names }: { times: number[]; colu
       ro.disconnect();
       u.destroy();
     };
-  }, [times, columns, names, theme]);
+  }, [times, columns, names, styleVersion]);
 
   if (!names.length) return <div className="nodata">Pick one or more numeric topics on the left to plot them.</div>;
   if (!times.length) return <div className="nodata">The selected topics have no numeric samples in this recording.</div>;

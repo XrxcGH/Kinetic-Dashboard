@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "name": "Two cycle",
+  "folder": "Examples",
+  "startingPose": null,
+  "resetPose": true,
+  "command": {
+    "type": "sequential",
+    "children": [
+      { "type": "named", "name": "spinUp" },
+      { "type": "named", "name": "score" },
+      { "type": "path", "path": "Start to flower" },
+      { "type": "wait", "seconds": 1 },
+      { "type": "named", "name": "stopIntake" },
+      {
+        "type": "parallel",
+        "children": [
+          { "type": "path", "path": "Flower to launch spot" },
+          { "type": "named", "name": "spinUp" }
+        ]
+      },
+      { "type": "named", "name": "score" }
+    ]
+  }
+}

@@ -7,12 +7,114 @@ The **Autos & Field** page is for running and checking autonomous routes and odo
 The robot code sends its pose (`Kinetic.pose("Robot", x, y, heading)`) and the path it is following. The field view shows:
 
 - the robot outline with its heading, and a fading **trail** colored by speed;
+- where the pose comes from: a **tag fix** (checked against AprilTags) or an **odometry estimate** (see [Pose source](#pose-source-tag-fix-or-odometry));
+- the **planned route** of the chosen auto, step by step: the drive legs, where the robot intakes and scores, waits, parks, and ends (see [The planned route](#the-planned-route));
 - the **path** being driven, the **target** pose it holds, and the chosen route's **start pose** as a ghost;
 - a second pose, for example the vision estimate, and the distance between the two;
-- the **BIOBUZZ 2026-27 field** (141.35 in square, 23.5 in tiles): the HIVE frame, its feet and keep-out, both alliances' UP and DOWN cells with their tag IDs and aim points, the FLOWERs, GARDENs, and LOADING ZONEs. Kinetic generates it from the robot code's own field model (the CAD-derived numbers the route planner uses), so the drawing and the robot agree to the hundredth of an inch;
+- the **BIOBUZZ 2026-27 field** (141.35 in square, 23.5 in tiles): the HIVE frame, its feet and keep-out, both alliances' UP and DOWN cells with their tag IDs and aim points, the FLOWERs, GARDENs, and LOADING ZONEs. This is a built-in drawing measured from CAD (it was copied once from team 38063's field model). Kinetic does not read your code's field constants: your code's coordinates place the robot, so check a known pose, such as a start position, against the drawing. For another season or a practice field, choose **Plain tiles** (see [Field and robot settings](#field-and-robot-settings));
 - anything else the robot draws (`Kinetic.field(...)`), such as the aim line.
 
-Tools: turn the view to look from the RED or the BLUE side, hover for coordinates, **measure** (click two points for the distance and angle), drop labeled **markers**, set a **reference point** to read drift, and clear the trail.
+Tools: turn the view to look from the RED or the BLUE side, hover for coordinates, **measure** (click two points for the distance and angle), drop labeled **markers**, set a **reference point** to read drift, show or hide the route **legend**, and clear the trail.
+
+Until the robot sends a pose, a small note at the top of the field says why: **Waiting for the robot** (not connected), or **No robot pose yet** (connected; poses usually appear once an OpMode runs). If an OpMode ran and still no pose arrived, it says **This robot publishes no pose** and how to add one: call `Kinetic.pose("Robot", x, y, headingRadians)` in the OpMode loop. On a large field the note shows that hint under it; on a small one, hover the note.
+
+On a small field (under about 220 px), the info box in the bottom-right corner shrinks to one short line in small type, and it shows only while you hover, measure, or point at a route step, so it never covers much of the field.
+
+## Field and robot settings
+
+**Settings > Project > Field and robot** sets the defaults for every Field widget and the Autos & Field page:
+
+- **Field drawing**: BIOBUZZ 2026-27 (the default) or **Plain tiles** (a plain 12 ft field of 6 x 6 tiles; a field's own settings can change its size and tile count).
+- **Field frame**: how to read poses whose robot code does not name a frame (see [Field frames](#field-frames)). **Automatic** (the default) uses Pedro for them.
+- **Robot size**: **Automatic** (the default) uses the size the robot code publishes (`Kinetic.setRobotSize(width, length)`, or the robot size of a planned route), else 18 x 18 in, the FTC maximum. **Custom** sets your robot's width and length for when the code does not publish them.
+
+Each Field widget, and the Autos & Field page (the **Field settings** button), can override any of these; **Use the app defaults** clears the overrides. Fields saved by an older version of Kinetic keep the values they saved.
+
+## Field frames
+
+Poses, paths, overlays, and routes are in one of two frames. The robot code names its frame once, at start:
+
+```java
+Kinetic.setFieldFrame("pedro"); // Pedro Pathing
+Kinetic.setFieldFrame("ftc");   // Road Runner, SparkFun OTOS, SDK AprilTag poses: the official FTC field frame
+```
+
+| Frame | Origin | Axes | Range |
+|---|---|---|---|
+| `pedro` | The corner where the red alliance wall meets the audience side | +x from the red wall toward blue, +y away from the audience | 0 to 144 in |
+| `ftc` | The field center | +y from the red wall toward blue; +x at right angles to it (here, toward the audience) | -72 to 72 in |
+
+Headings are radians, counter-clockwise, 0 along the frame's +x. The two frames are turned 90 degrees from each other: x<sub>pedro</sub> = y<sub>ftc</sub> + 72, y<sub>pedro</sub> = 72 − x<sub>ftc</sub>, and heading<sub>pedro</sub> = heading<sub>ftc</sub> − 90°, the same conversion as Pedro Pathing's `FTCCoordinates`. So an FTC-frame robot at (0, 0) with heading 0 is drawn at the field center, facing the audience wall.
+
+When the code names no frame, the field uses its **Frame** setting (and the app default under it; **Automatic** means Pedro). Hover readouts, the measure tool, and the reference readout use the frame of the main robot (or the one chosen in the field's settings), so the numbers match your telemetry. The small x and y arrows on the field show that frame: in a corner for Pedro, at the center for FTC.
+
+## How to read the field
+
+A quick guide for drivers and anyone watching an auto:
+
+1. **The dashed line is the plan.** It shows where the robot is supposed to drive, in its alliance color, with arrowheads pointing the way it goes. The numbered badges (1, 2, 3, ...) give the order of the steps.
+2. **Shapes say what happens there.** A diamond is an intake (a dashed ring next to it marks the game pieces it picks up, with `+3` for three pieces). A star is a shot (the dashed arrow points at what it aims for, with `×3` for three shots). A square with a clock is a wait. A flag is the park spot. A checkered flag marks where the route ends. The **legend** in a corner of the field names every shape.
+3. **Faded steps are done; the ringed one is happening now.** While the auto runs, finished steps dim, the current step's marker gets a double ring (it pulses for a moment when the step starts, and stays still if your computer is set to reduce motion), and upcoming steps look normal.
+4. **The robot outline with the heading arrow and the trail is the live robot.** Compare it with the plan: if the robot is far from the dashed line, the auto or the odometry needs a look.
+5. **Green and solid means the camera confirms the position.** The robot sees AprilTags, so its position is a **tag fix** (the true location).
+6. **Amber and dashed, with a ring, means it is an estimate.** No tags are in view, so the position comes from odometry alone. The dashed ring around the robot shows how far off it might be; it grows the longer and farther the robot drives without seeing a tag, and snaps back when a tag is seen again.
+7. **An amber outline with a "!" is a problem the robot code found** in that step (for example, a step its own route checker refuses). Hover it for the step, and read its note in the **Planned route** list for why.
+
+Hover any step's marker for the details in the info box, for example "Step 4 · Score 3 at the UP cell · t 6.2–8.0 s" (the step number, what it does, and its planned start and end time in seconds from the start of autonomous).
+
+## The planned route
+
+When the robot code sends a planned route (`Kinetic.route(...)`, see the [Robot API](robot-api.md#planned-autonomous-routes)), the field draws it above the field drawing and any overlays, and below the trail and the live robots. Each step has its own shape, so no step depends on color alone:
+
+| Step | Shape on the field | Color | What it means | Fields it needs |
+|---|---|---|---|---|
+| **Start** | Robot footprint (lightly filled, solid outline) with a heading arrow and an **S** badge | Path color | Where the robot starts. | `pose` |
+| **Drive** | Dashed line with arrowheads (at the end of each leg, and in the middle of legs longer than 24 in) | Path color | A planned move. | `path` |
+| **Intake** | **Diamond** at the stance pose, a faint dashed footprint, and a dashed ring around the pieces, with `+count` | Green | The robot stands here and picks up pieces at the ring. | `pose`, `target`, `count` |
+| **Score** | **Star** at the stance pose, a faint footprint, and a dashed arrow to the aim point, with `×count` | Amber (gold) | The robot shoots from here at the arrow's tip. | `pose`, `target`, `count` |
+| **Wait** | Rounded **square with a clock**, with the time (for example `2.0 s`) | Gray | The robot waits here. | `pose`, `seconds` |
+| **Park** | Bold dashed footprint with a **flag** badge (**P**) | Path color | Where the robot parks. | `pose` |
+| **End** | Bold dashed footprint with a **checkered flag** and an **End** tag | Path color | Where the route ends. Without an end step, the route ends at the last pose of the last step that has one (markers do not count). | `pose` |
+| **Marker** | Small **triangle pin** with its label | Path color | A labeled point of interest; it has no heading. | `pose`, `label` |
+
+- The **path color** is the alliance's red or blue, or the color the plan names. The step colors are chosen to stand out from the field tiles in both the dark and the light theme.
+- A step whose pose is decided at run time (**nominal**, for example a shooting spot the robot picks on the field) is drawn **dashed**.
+- A step the robot code's own checker flagged (**error**) gets an **amber outline and a "!" badge**.
+- Every step has a numbered badge (a drive's badge sits at the middle of its leg); badges that would overlap are nudged apart.
+- Step labels are drawn only when the field is large enough to read them, with an outline behind the text so it reads in both themes. Turn them off with **Step labels** under **Route display** in the widget's settings.
+
+### Progress
+
+While the auto runs, the robot sends the number of the step it is on (`Field/AutoStep` for the route `Field/Auto`):
+
+| Step state | How it looks |
+|---|---|
+| Finished | Dimmed (about 40 % strength). |
+| Now | Normal, with a double ring around its marker that pulses for about 2 s when the step starts (no pulse when the computer asks for reduced motion). |
+| Coming up | Normal. |
+| Not running (`-1`, or no progress topic) | Every step normal. |
+
+The **Planned route** card on the Autos & Field page lists the same steps: one row per step with the same shape icon as the field, its number, its label, and its planned time. Its header shows the route's name, the alliance, the number of steps, the planned seconds, and the status ("Not running", "Running step 3", or "Finished"). The current step is highlighted with a **Now** tag, finished steps get a check mark and dim, and a flagged step says "! Checker error" with its note. Below the list, "Ends at (x, y), heading h°" gives the end pose ("Ends at about" when the plan has no end step). When the robot publishes more than one route, a **Route topic** picker chooses which one to list.
+
+### Legend
+
+The legend names each shape: Drive (dashed line), Start (S), Intake (diamond), Score (star), Wait (clock), Park (flag), End (checkered flag), Marker (pin), Approximate (a dashed, hollow shape for a nominal step), Flagged (the "!" for a checker error), and the two pose sources, Tag fix and Odometry (shown while the robot says where its pose comes from). It sits in a corner of the field. Show or hide it with the **Legend** tool or the **Legend** check box under **Route display** in the settings. It lists only the shapes on the field. When the field is small (under about 260 px), or the legend would cover more than a fifth of the field or not fit beside the info box, it is left out so it never covers the field or gets cut off; on a small widget the **Legend** tool shows as an icon or moves into **More tools**.
+
+## Pose source: tag fix or odometry
+
+The main robot (the first pose topic) shows where its pose comes from. The robot code says how many AprilTags the pose is checked against right now, as a 4th number in the pose (`Kinetic.pose("Robot", x, y, heading, tagsInView)`):
+
+| Source | When | How it looks | Info box |
+|---|---|---|---|
+| **Tag fix** | 1 or more tags in view | **Green**, solid outline and fill, a small tag badge, and "· tags 2" after the label. | "Pose: tag fix (2 tags)" |
+| **Odometry estimate** | 0 tags in view | **Amber**, dashed outline, and a dashed **uncertainty ring**; "· odometry 4.2 s" after the label. | "Pose: odometry only, 4.2 s since tags" ("no tag fix yet" before the first fix) |
+| **Unknown** | The robot does not say | The robot's usual color, as before. | Nothing extra. |
+
+The uncertainty ring is a rough guide, not a measurement. It sits outside the robot's corners by 1 in, plus 2 % of the distance driven since the last tag fix, plus 0.25 in for every second since that fix, up to 12 in. It resets as soon as a tag is seen again. The change between the two looks fades over about 0.2 s.
+
+When the pose has no 4th number, the widget reads the tag count from the tags topic in its **Pose source** setting. Left empty ("Tags topic: automatic"), it uses `Limelight/tagCount` if the robot sends it, else `Limelight/valid` (true counts as one tag). A pose that has a 4th number always wins. Set **Pose source** to **Off** to draw the robot in its usual color always.
+
+Screen readers hear the pose source and the route too. After the robot's position, the field's description says, for example, "Pose: odometry only, 4.2 s since tags" and "Route Self anchor, shoot, park: 7 steps, about 8.4 s, ends at x 22.0, y 120.5." While the auto runs, it adds the current step ("Now on step 3: …"), and it names any steps the checker flagged.
 
 ## Check odometry
 
@@ -20,11 +122,12 @@ Tools: turn the view to look from the RED or the BLUE side, hover for coordinate
 2. Push the robot a known distance along a tape (for example 48 in forward, then 48 in left).
 3. Read **distance since reset**. It should match the tape within about 1 in.
 
-After an autonomous path test, the readout shows how far the robot ended from where it started.
+After an autonomous path test, the readout shows how far the robot ended from where it started. Watch the pose source while you push: when the camera sees tags, the robot turns green (tag fix); when it loses them, it turns amber and the uncertainty ring starts to grow.
 
 ## Pick and run an auto
 
 - Every **chooser** the robot offers (for example **Route** and **Alliance**) appears as a dropdown or as buttons. The robot's own menu (D-pad) keeps working; whichever changed last wins.
+- When you change the route or the alliance, the robot sends the new plan and the field redraws it, so you can check the whole route before INIT and START.
 - The Autonomous OpModes are listed with **INIT**, **START** (with a 30-second countdown), and **STOP**.
 - Telemetry lines with READY, REFUSED, PROBLEM, Waiting, or Stopped are highlighted, so a refused route is obvious.
 

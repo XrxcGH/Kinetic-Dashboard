@@ -9,7 +9,12 @@ import { expectedDeviceNames, useNamesWithPrefix } from '../special/discover';
 import { groupHwNames, HW_PREFIX, sortProps, useHwMonitor } from '../special/hw';
 import { HwMonitorSwitch, HwValue } from '../widgets/special/HardwareMonitorWidget';
 import { useOpModeActions } from '../special/OpModeRunner';
+import { Empty, HeadButton, Icon, PanelCard } from '../special/ui';
 import { closestName, errorText, usePersistentState } from '../special/util';
+import { useProjectDir } from '../components/appSettings';
+import { isElectron, native } from '../lib/ipc';
+import { StateIcon } from '../widgets/basic/common';
+import { NotConnected } from '../code/notConnected';
 import '../special/special.css';
 
 const TYPE_ORDER: DeviceType[] = [
@@ -24,9 +29,81 @@ const TYPE_LABEL: Partial<Record<DeviceType, string>> = {
 
 // ------------------------------------------------------------------------------------------------ expected names
 
-function ExpectedNames({ devices }: { devices: DeviceInfo[] }) {
+// Device names in the robot code: string literals (or String constants) passed to hardwareMap, in Java or Kotlin.
+//   hardwareMap.get(DcMotor.class, "frontLeft")   hardwareMap.get("frontLeft")   hardwareMap.dcMotor.get("arm")
+//   hardwareMap.tryGet(Servo.class, "claw")       hardwareMap.get(DcMotorEx::class.java, "lift")
+//   hardwareMap.get(DcMotor.class, Names.FRONT_LEFT)  with  static final String FRONT_LEFT = "frontLeft"
+const HW_CALL =
+  /hardwareMap\s*(?:!!)?\.\s*(?:(?:get|tryGet)\s*\(\s*(?:[\w.:<>?]+(?:\.class|::class(?:\.java)?)\s*,\s*)?|\w+\s*\.\s*get\s*\(\s*)("(?:[^"\\\n]|\\.)+"|[A-Za-z_][\w.]*)\s*\)/g;
+const STRING_CONST = /(?:\bString\s+|\b(?:const\s+)?val\s+)([A-Za-z_]\w*)\s*(?::\s*String\s*)?=\s*"((?:[^"\\\n]|\\.)*)"/g;
+const SKIP_SOURCE = /[\\/](build|\.gradle|\.git|generated)[\\/]|[\\/]com[\\/]kinetic[\\/]/;
+
+/** Scans TeamCode (or the whole project) for the device names its code passes to hardwareMap. */
+async function scanCodeDeviceNames(projectDir: string): Promise<{ names: string[]; files: number }> {
+  const sep = projectDir.includes('\\') ? '\\' : '/';
+  const teamCode = `${projectDir}${sep}TeamCode`;
+  const root = (await native.fs.exists(teamCode).catch(() => false)) ? teamCode : projectDir;
+  const found = [...(await native.fs.findFiles(root, '*.java').catch(() => [])), ...(await native.fs.findFiles(root, '*.kt').catch(() => []))];
+  const files = found.filter((f) => !SKIP_SOURCE.test(f)).slice(0, 800);
+  const literals = new Set<string>();
+  const idents = new Set<string>();
+  const consts = new Map<string, Set<string>>();
+  let scanned = 0;
+  for (let i = 0; i < files.length; i += 24) {
+    const batch = files.slice(i, i + 24);
+    const texts = await Promise.all(batch.map((f) => native.fs.readText(f).catch(() => '')));
+    for (const raw of texts) {
+      if (!raw) continue;
+      scanned++;
+      // Drop comments (block, then line comments that do not start inside a string or a URL).
+      const text = raw.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:"])\/\/[^\n]*/g, '$1');
+      for (const m of text.matchAll(STRING_CONST)) {
+        const set = consts.get(m[1]) ?? new Set<string>();
+        set.add(m[2]);
+        consts.set(m[1], set);
+      }
+      if (!text.includes('hardwareMap')) continue;
+      for (const m of text.matchAll(HW_CALL)) {
+        const arg = m[1];
+        if (arg.startsWith('"')) literals.add(arg.slice(1, -1).replace(/\\(.)/g, '$1'));
+        else idents.add(arg.split('.').pop()!);
+      }
+    }
+  }
+  // A constant counts only when it has one value everywhere (two classes with the same field name are ambiguous).
+  for (const id of idents) {
+    const vals = consts.get(id);
+    if (vals && vals.size === 1) literals.add([...vals][0]);
+  }
+  const names = [...literals].filter((n) => n.trim() && n.length <= 64).sort((a, b) => a.localeCompare(b));
+  return { names, files: scanned };
+}
+
+/** Device names found in the project's code (null while scanning, or without a project folder). */
+function useCodeDeviceNames(): { names: string[]; files: number } | null {
+  const [projectDir] = useProjectDir();
+  const [found, setFound] = useState<{ names: string[]; files: number } | null>(null);
+  useEffect(() => {
+    if (!isElectron || !projectDir) return setFound(null);
+    let alive = true;
+    scanCodeDeviceNames(projectDir).then(
+      (r) => alive && setFound(r),
+      () => alive && setFound(null),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [projectDir]);
+  return found;
+}
+
+function ExpectedNames({ devices, checked }: { devices: DeviceInfo[]; checked: boolean }) {
   const groups = useRobot((s) => s.tunables);
-  const auto = useMemo(() => expectedDeviceNames(groups), [groups]);
+  const fromTunables = useMemo(() => expectedDeviceNames(groups), [groups]);
+  const fromCode = useCodeDeviceNames();
+  // Precedence: your own list, then a Hardware group of text tunables, then the names the code passes to hardwareMap.
+  const auto = fromTunables.length ? fromTunables : (fromCode?.names ?? []);
+  const autoSource: 'tunables' | 'code' | null = fromTunables.length ? 'tunables' : fromCode?.names.length ? 'code' : null;
   const [custom, setCustom] = usePersistentState<string[] | null>('kinetic.hw.expected', null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -41,100 +118,141 @@ function ExpectedNames({ devices }: { devices: DeviceInfo[] }) {
   const extra = names.filter((n) => !expectedSet.has(n));
 
   return (
-    <section className="panel slide-up" aria-label="Expected device names">
-      <div className="panel-title">
-        Expected names
-        {expected.length > 0 &&
-          (missing ? <span className="badge err">✕ {missing} missing</span> : <span className="badge ok">✓ all {expected.length} present</span>)}
-        <span className="spacer" />
-        <button
-          className="btn small ghost"
+    <PanelCard
+      icon="clipboard"
+      title="Expected names"
+      sub="Does the robot configuration have every device the code asks for?"
+      actions={
+        <HeadButton
+          icon={editing ? 'x' : 'pencil'}
+          label={editing ? 'Cancel' : 'Edit list'}
+          showLabel
           onClick={() => {
             setDraft(expected.join('\n'));
             setEditing(!editing);
           }}
-        >
-          {editing ? 'Cancel' : 'Edit list'}
-        </button>
-      </div>
-      <div className="hint" style={{ marginBottom: 8 }}>
-        {custom
-          ? 'Your own list (saved on this laptop).'
-          : auto.length
-            ? 'Found in the code: the text constants in Hardware groups (for example Constants.Hardware.FRONT_LEFT_MOTOR = "frontLeft").'
-            : 'No Hardware group of text constants found in the tunables. Press Edit list to type the names your code uses.'}
-      </div>
-      {editing ? (
-        <div className="col">
-          <textarea className="textarea mono" rows={8} value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="Expected device names, one per line" />
-          <div className="row">
-            <button
-              className="btn small primary"
-              onClick={() => {
-                setCustom(
-                  draft
-                    .split(/\n|,/)
-                    .map((s) => s.trim())
-                    .filter(Boolean),
-                );
-                setEditing(false);
-              }}
-            >
-              Save list
-            </button>
-            <button
-              className="btn small ghost"
-              onClick={() => {
-                setCustom(null);
-                setEditing(false);
-              }}
-            >
-              Use the names from the code
-            </button>
-          </div>
-        </div>
-      ) : expected.length === 0 ? null : (
-        <table className="table" aria-label="Expected device names check">
-          <thead>
-            <tr>
-              <th>Name in the code</th>
-              <th>In the robot configuration?</th>
-              <th>Closest configured name</th>
-            </tr>
-          </thead>
-          <tbody className="stagger">
-            {results.map((r) => (
-              <tr key={r.name}>
-                <td className="mono">{r.name}</td>
-                <td>{r.present ? <span className="badge ok">✓ PRESENT</span> : <span className="badge err">✕ MISSING</span>}</td>
-                <td>
-                  {r.close && r.close.distance <= 4 ? (
-                    <span>
-                      <span className="mono text-warn">"{r.close.name}"</span> <span className="hint">({r.close.hint}; rename one to match)</span>
-                    </span>
-                  ) : r.present ? (
-                    ''
-                  ) : (
-                    <span className="hint">nothing close: add it in Configure Robot</span>
-                  )}
-                </td>
-              </tr>
+        />
+      }
+    >
+      <div className="sp-col" style={{ gap: 12 }}>
+        <div className="row" style={{ gap: 10 }}>
+          {expected.length > 0 &&
+            (!checked ? (
+              <span className="badge off" aria-live="polite">
+                ○ {expected.length} name{expected.length === 1 ? '' : 's'}, not checked yet
+              </span>
+            ) : missing ? (
+              <span className="badge err" aria-live="polite">
+                ✕ {missing} missing
+              </span>
+            ) : (
+              <span className="badge ok" aria-live="polite">
+                ✓ All {expected.length} present
+              </span>
             ))}
-          </tbody>
-        </table>
-      )}
-      {!editing && extra.length > 0 && devices.length > 0 && (
-        <div className="hint" style={{ marginTop: 8 }}>
-          Configured but not in the list: <span className="mono">{extra.join(', ')}</span>
+          <span className="hint" style={{ flex: '1 1 260px', minWidth: 0 }}>
+            {custom
+              ? 'Your own list (saved on this laptop).'
+              : autoSource === 'tunables'
+                ? 'From the robot: the text constants in Hardware groups of the tunables (for example Constants.Hardware.FRONT_LEFT_MOTOR = "frontLeft").'
+                : autoSource === 'code'
+                  ? `Found in your code: the names passed to hardwareMap in ${fromCode!.files} source file${fromCode!.files === 1 ? '' : 's'} of the project folder.`
+                  : fromCode
+                    ? 'No hardwareMap names found in the project folder. Press Edit list to type the names your code uses.'
+                    : 'Choose the project folder (Code & Deploy) to find the names in your code, or press Edit list to type them.'}
+            {!checked && expected.length > 0 && ' Connect to the robot to check them against its configuration.'}
+          </span>
         </div>
-      )}
-    </section>
+        {editing ? (
+          <div className="col" style={{ gap: 10 }}>
+            <textarea className="textarea mono" rows={8} value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="Expected device names, one per line" spellCheck={false} />
+            <div className="row">
+              <button
+                className="btn primary"
+                onClick={() => {
+                  setCustom(
+                    draft
+                      .split(/\n|,/)
+                      .map((s) => s.trim())
+                      .filter(Boolean),
+                  );
+                  setEditing(false);
+                }}
+              >
+                <Icon name="check" size={15} /> Save list
+              </button>
+              <button
+                className="btn ghost"
+                onClick={() => {
+                  setCustom(null);
+                  setEditing(false);
+                }}
+              >
+                Use the names from the code
+              </button>
+            </div>
+          </div>
+        ) : expected.length === 0 ? (
+          <Empty icon={<StateIcon name="list" size={24} />} title="No expected names yet" page>
+            Press Edit list and type the device names your code uses, one per line.
+          </Empty>
+        ) : (
+          <div className="table-box">
+            <table className="table sp-hw-check" aria-label="Expected device names check">
+              <thead>
+                <tr>
+                  <th>Name in the code</th>
+                  <th>In the robot configuration?</th>
+                  <th>Closest configured name</th>
+                </tr>
+              </thead>
+              <tbody className="stagger">
+                {results.map((r) => (
+                  <tr key={r.name}>
+                    <td className="mono" style={{ fontWeight: 600 }}>
+                      {r.name}
+                    </td>
+                    <td>
+                      {!checked ? (
+                        <span className="badge off">○ Not checked</span>
+                      ) : r.present ? (
+                        <span className="badge ok">✓ Present</span>
+                      ) : (
+                        <span className="badge err">✕ Missing</span>
+                      )}
+                    </td>
+                    <td>
+                      {!checked ? (
+                        ''
+                      ) : r.close && r.close.distance <= 4 ? (
+                        <span>
+                          <span className="mono text-warn">"{r.close.name}"</span> <span className="hint">({r.close.hint}; rename one to match)</span>
+                        </span>
+                      ) : r.present ? (
+                        ''
+                      ) : (
+                        <span className="hint">Nothing close: add it in Configure Robot</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {!editing && extra.length > 0 && devices.length > 0 && (
+          <div className="hint">
+            Configured but not in the list: <span className="mono">{extra.join(', ')}</span>
+          </div>
+        )}
+      </div>
+    </PanelCard>
   );
 }
 
 // ------------------------------------------------------------------------------------------------ devices
 
-function DevicesTable({ devices }: { devices: DeviceInfo[] }) {
+function DevicesTable({ devices, connected }: { devices: DeviceInfo[]; connected: boolean }) {
   const hwNames = useNamesWithPrefix(HW_PREFIX);
   const hw = useMemo(() => groupHwNames(hwNames), [hwNames]);
   const byType = useMemo(() => {
@@ -142,18 +260,25 @@ function DevicesTable({ devices }: { devices: DeviceInfo[] }) {
     for (const d of devices) m.set(d.type, [...(m.get(d.type) ?? []), d]);
     return TYPE_ORDER.filter((t) => m.has(t)).map((t) => [t, m.get(t)!.sort((a, b) => a.name.localeCompare(b.name))] as const);
   }, [devices]);
-  if (!devices.length) return <div className="empty">No devices yet. Connect to the robot; the active configuration is listed here.</div>;
+  if (!devices.length)
+    return connected ? (
+      <Empty icon={<StateIcon name="list" size={24} />} title="No devices yet" page>
+        The robot has not listed its active configuration yet, or the configuration has no devices.
+      </Empty>
+    ) : (
+      <NotConnected icon="usb" what="the devices of its active configuration" compact />
+    );
   return (
-    <div className="col" style={{ gap: 14 }}>
+    <div className="col" style={{ gap: 18 }}>
       {byType.map(([type, list]) => {
         const props = sortProps(Array.from(new Set(list.flatMap((d) => hw.get(d.name) ?? []))));
         return (
-          <div key={type} className="col" style={{ gap: 4 }}>
-            <h3>
-              {TYPE_LABEL[type] ?? type} <span className="muted" style={{ fontSize: 13 }}>({list.length})</span>
+          <div key={type} className="col" style={{ gap: 8 }}>
+            <h3 className="sp-section-title">
+              {TYPE_LABEL[type] ?? type} <span className="badge off">{list.length}</span>
             </h3>
-            <div className="scroll">
-              <table className="table">
+            <div className="table-box">
+              <table className="table" aria-label={TYPE_LABEL[type] ?? type}>
                 <thead>
                   <tr>
                     <th>Name</th>
@@ -277,9 +402,15 @@ function HoldButton({ name, power, onHeld }: { name: string; power: number; onHe
       aria-label={`Hold to run ${name} at power ${power.toFixed(2)}`}
       title="Hold (mouse or Space) to run; let go to stop"
     >
-      {held ? '● RUNNING' : 'Hold to run'}
+      <Icon name={held ? 'record' : 'play'} size={15} /> {held ? 'Running: let go to stop' : 'Hold to run'}
     </button>
   );
+}
+
+/** Track fill of a .sp-range slider from fraction a to fraction b (0..1), lined up with the thumb's center. */
+function rangeFill(a: number, b: number): React.CSSProperties {
+  const at = (f: number) => `calc(11px + (100% - 22px) * ${Math.max(0, Math.min(1, f)).toFixed(4)})`;
+  return { ['--sp-a' as string]: at(Math.min(a, b)), ['--sp-b' as string]: at(Math.max(a, b)) } as React.CSSProperties;
 }
 
 function MotorCard({ d }: { d: DeviceInfo }) {
@@ -287,34 +418,35 @@ function MotorCard({ d }: { d: DeviceInfo }) {
   const [held, setHeld] = useState(false);
   return (
     <div className={`sp-dev ${held ? 'active' : ''}`}>
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <span className="mono" style={{ fontWeight: 700 }}>
+      <div className="sp-dev-head">
+        <span className="sp-dev-name sp-ellipsis" title={d.name}>
           {d.name}
         </span>
-        <span className="hint">{d.type === 'CRServo' ? 'CR servo' : 'motor'}</span>
+        <span className="badge off">{d.type === 'CRServo' ? 'CR servo' : 'Motor'}</span>
       </div>
-      <label className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
-        <span className="hint">Power</span>
-        <input
-          type="range"
-          className="slider"
-          min={-1}
-          max={1}
-          step={0.05}
-          value={power}
-          onChange={(e) => setPower(Number(e.target.value))}
-          style={{ flex: 1 }}
-          aria-label={`${d.name} power`}
-        />
-        <span className="mono" style={{ width: 46, textAlign: 'right' }}>
-          {power.toFixed(2)}
+      <div className="sp-dev-head">
+        <span className="label">Power</span>
+        <span className="sp-dev-value">
+          {power > 0 ? '+' : power < 0 ? '−' : ''}
+          {Math.abs(power).toFixed(2)}
         </span>
-      </label>
-      <div className="row" style={{ gap: 4 }}>
+      </div>
+      <input
+        type="range"
+        className="sp-range"
+        min={-1}
+        max={1}
+        step={0.05}
+        value={power}
+        onChange={(e) => setPower(Number(e.target.value))}
+        style={rangeFill(0.5, (power + 1) / 2)}
+        aria-label={`${d.name} power`}
+      />
+      <div className="sp-chiprow" role="group" aria-label={`${d.name} power presets`}>
         {[-1, -0.5, -0.2, 0.2, 0.5, 1].map((p) => (
-          <button key={p} className={`btn small ${power === p ? 'sp-btn-on' : ''}`} onClick={() => setPower(p)} aria-label={`Set power ${p}`}>
-            {p > 0 ? '+' : ''}
-            {p}
+          <button type="button" key={p} className={`sp-quick ${power === p ? 'on' : ''}`} aria-pressed={power === p} onClick={() => setPower(p)} aria-label={`Set power ${p}`}>
+            {p > 0 ? '+' : '−'}
+            {Math.abs(p)}
           </button>
         ))}
       </div>
@@ -337,34 +469,32 @@ function ServoCard({ d }: { d: DeviceInfo }) {
   };
   return (
     <div className="sp-dev">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <span className="mono" style={{ fontWeight: 700 }}>
+      <div className="sp-dev-head">
+        <span className="sp-dev-name sp-ellipsis" title={d.name}>
           {d.name}
         </span>
-        <span className="hint">servo</span>
+        <span className="badge off">Servo</span>
       </div>
-      <label className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
-        <span className="hint">Position</span>
-        <input
-          type="range"
-          className="slider"
-          min={0}
-          max={1}
-          step={0.01}
-          value={pos}
-          onChange={(e) => send(Number(e.target.value))}
-          onPointerUp={(e) => send(Number((e.target as HTMLInputElement).value), true)}
-          onKeyUp={(e) => send(Number((e.target as HTMLInputElement).value), true)}
-          style={{ flex: 1 }}
-          aria-label={`${d.name} position`}
-        />
-        <span className="mono" style={{ width: 46, textAlign: 'right' }}>
-          {pos.toFixed(2)}
-        </span>
-      </label>
-      <div className="row" style={{ gap: 4 }}>
+      <div className="sp-dev-head">
+        <span className="label">Position</span>
+        <span className="sp-dev-value">{pos.toFixed(2)}</span>
+      </div>
+      <input
+        type="range"
+        className="sp-range"
+        min={0}
+        max={1}
+        step={0.01}
+        value={pos}
+        onChange={(e) => send(Number(e.target.value))}
+        onPointerUp={(e) => send(Number((e.target as HTMLInputElement).value), true)}
+        onKeyUp={(e) => send(Number((e.target as HTMLInputElement).value), true)}
+        style={rangeFill(0, pos)}
+        aria-label={`${d.name} position`}
+      />
+      <div className="sp-chiprow" role="group" aria-label={`${d.name} position presets`}>
         {[0, 0.25, 0.5, 0.75, 1].map((p) => (
-          <button key={p} className="btn small" onClick={() => send(p, true)} aria-label={`Move ${d.name} to ${p}`}>
+          <button type="button" key={p} className={`sp-quick ${pos === p ? 'on' : ''}`} onClick={() => send(p, true)} aria-label={`Move ${d.name} to ${p}`}>
             {p}
           </button>
         ))}
@@ -379,7 +509,7 @@ function LiveLine({ name }: { name: string }) {
   if (!raw.length) return null;
   const names = sortProps(raw.map((n) => n.split('/').pop() ?? n)).map((p) => `${HW_PREFIX}${name}/${p}`);
   return (
-    <div className="row hint" style={{ gap: 10 }}>
+    <div className="sp-dev-live" aria-label={`${name} live readings`}>
       {names.map((n) => (
         <span key={n}>
           {n.split('/').pop()} <HwValue name={n} />
@@ -425,59 +555,77 @@ function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
   }
 
   return (
-    <section className="panel slide-up" aria-label="Device tester">
-      <div className="panel-title">
-        Device tester
-        {active ? <span className="badge ok">● {state!.state === 'RUNNING' ? 'RUNNING' : 'INIT'}</span> : <span className="badge off">■ off</span>}
-        <span className="spacer" />
-        {active ? (
-          <button className={`btn small ${busy === 'stop' ? 'busy' : ''}`} onClick={() => act('stop')} disabled={!!busy}>
-            Stop the tester OpMode
+    <PanelCard icon="cpu" title="Device tester" sub="Run one motor or servo at a time">
+      <div className="sp-col" style={{ gap: 14 }}>
+        <div className="row" style={{ gap: 10 }}>
+          <span aria-live="polite">
+            {active ? <span className="badge ok">● {state!.state === 'RUNNING' ? 'Running' : 'INIT'}</span> : <span className="badge off">■ Off</span>}
+          </span>
+          <span className="hint" style={{ flex: '1 1 220px', minWidth: 0 }}>
+            {active ? 'The tester OpMode is running. Hold a button to run a motor.' : `Starts the "${DEVICE_TESTER_OPMODE}" OpMode on the robot.`}
+          </span>
+          {active ? (
+            <button className={`btn ${busy === 'stop' ? 'busy' : ''}`} onClick={() => act('stop')} disabled={!!busy}>
+              <Icon name="stop" size={15} /> Stop the tester OpMode
+            </button>
+          ) : (
+            <button className={`btn primary ${busy ? 'busy' : ''}`} onClick={startTester} disabled={!connected || !has || !!busy || otherRunning} title={`INIT and START "${DEVICE_TESTER_OPMODE}"`}>
+              <Icon name="play" size={15} /> Start device tester
+            </button>
+          )}
+        </div>
+        <div className="sp-banner" role="alert">
+          {/* One paragraph, so the sentence runs on after the bold lead-in and wraps to the banner's full width. */}
+          <span>
+            <b>⚠ Robot on blocks.</b> Wheels off the floor, hands and cables clear. Motors run only while you hold the button. Esc or STOP ALL stops
+            everything.
+          </span>
+        </div>
+        {!has && connected && <div className="sp-note">The robot has no "{DEVICE_TESTER_OPMODE}" OpMode. Update the robot code with the current Kinetic robot library.</div>}
+        {otherRunning && (
+          <div className="sp-warn">
+            <span aria-hidden>▲</span>
+            <span>Another OpMode ({state?.name}) is running. Stop it first.</span>
+          </div>
+        )}
+        <div className="sp-stop-row">
+          <button className="btn stop sp-stop-all" onClick={stopAll} disabled={!connected} aria-label="Stop all devices">
+            <Icon name="stop" size={22} /> STOP ALL
           </button>
-        ) : (
-          <button className={`btn small primary ${busy ? 'busy' : ''}`} onClick={startTester} disabled={!connected || !has || !!busy || otherRunning} title={`INIT and START "${DEVICE_TESTER_OPMODE}"`}>
-            ▶ Start device tester
-          </button>
-        )}
-      </div>
-      <div className="sp-banner" role="alert" style={{ marginBottom: 10 }}>
-        <b>⚠ Robot on blocks!</b>
-        <span>Wheels off the floor, hands and cables clear. Motors run only while you hold the button. Esc or STOP ALL stops everything.</span>
-      </div>
-      {!has && connected && <div className="hint">The robot has no "{DEVICE_TESTER_OPMODE}" OpMode. Update the robot code with the current Kinetic robot library.</div>}
-      {otherRunning && <div className="hint text-warn">Another OpMode ({state?.name}) is running. Stop it first.</div>}
-      <div className="row" style={{ marginBottom: 12 }}>
-        <button className="btn stop sp-stop-all" onClick={stopAll} disabled={!connected} aria-label="Stop all devices">
-          ■ STOP ALL
-        </button>
-        <span className="hint">
-          Shortcut: <span className="kbd">Esc</span>
-        </span>
-      </div>
-      <fieldset disabled={!active} style={{ border: 'none', padding: 0, margin: 0, opacity: active ? 1 : 0.55 }}>
-        {motors.length > 0 && (
-          <>
-            <h3 style={{ marginBottom: 6 }}>Motors and continuous servos</h3>
-            <div className="sp-dev-grid">
-              {motors.map((d) => (
-                <MotorCard key={d.name} d={d} />
-              ))}
+          <span className="hint">
+            Shortcut: <span className="kbd">Esc</span>
+          </span>
+        </div>
+        {/* Each heading is grouped with its grid (8 px under it); the groups follow the card's 14 px rhythm. */}
+        <fieldset className="sp-tester-body" disabled={!active} aria-label="Devices to test" style={{ gap: 14 }}>
+          {motors.length > 0 && (
+            <div className="sp-col" style={{ gap: 8 }}>
+              <h3 className="sp-section-title">Motors and continuous servos</h3>
+              <div className="sp-dev-grid">
+                {motors.map((d) => (
+                  <MotorCard key={d.name} d={d} />
+                ))}
+              </div>
             </div>
-          </>
-        )}
-        {servos.length > 0 && (
-          <>
-            <h3 style={{ margin: '12px 0 6px' }}>Servos</h3>
-            <div className="sp-dev-grid">
-              {servos.map((d) => (
-                <ServoCard key={d.name} d={d} />
-              ))}
+          )}
+          {servos.length > 0 && (
+            <div className="sp-col" style={{ gap: 8 }}>
+              <h3 className="sp-section-title">Servos</h3>
+              <div className="sp-dev-grid">
+                {servos.map((d) => (
+                  <ServoCard key={d.name} d={d} />
+                ))}
+              </div>
             </div>
-          </>
-        )}
-        {!motors.length && !servos.length && <div className="hint">No motors or servos in the configuration.</div>}
-      </fieldset>
-    </section>
+          )}
+          {!motors.length && !servos.length && (
+            <Empty icon={<StateIcon name="gear" size={24} />} title="No motors or servos" page>
+              {connected ? 'The active configuration has none.' : 'Connect to the robot to list them.'}
+            </Empty>
+          )}
+        </fieldset>
+      </div>
+    </PanelCard>
   );
 }
 
@@ -485,25 +633,23 @@ export default function HardwarePage() {
   const devicesMsg = useRobot((s) => s.devices);
   const devices = devicesMsg?.devices ?? [];
   const monitorOn = useHwMonitor((s) => s.enabled);
+  const connected = useRobot((s) => s.status === 'connected');
   return (
     <div className="sp-page">
       <div className="page-header" style={{ marginBottom: 0 }}>
         <h1>Hardware</h1>
-        <span className="page-sub">
-          {devicesMsg ? `Configuration "${devicesMsg.configName ?? '?'}": ${devices.length} devices` : 'Not connected'}
-        </span>
+        <span className="page-sub">{devicesMsg ? `Configuration "${devicesMsg.configName ?? '?'}": ${devices.length} device${devices.length === 1 ? '' : 's'}` : 'Not connected'}</span>
         <div className="toolbar">
           <HwMonitorSwitch />
         </div>
       </div>
-      <ExpectedNames devices={devices} />
-      <section className="panel slide-up" aria-label="Configured devices">
-        <div className="panel-title">
-          Configured devices
-          {!monitorOn && <span className="hint">Turn on live readings to see power, position, velocity, and current.</span>}
+      <ExpectedNames devices={devices} checked={!!devicesMsg} />
+      <PanelCard icon="usb" title="Configured devices" sub={monitorOn ? 'Live readings are on' : undefined}>
+        <div className="sp-col" style={{ gap: 12 }}>
+          {!monitorOn && devices.length > 0 && <div className="sp-note">Turn on live readings (top right) to see power, position, velocity, and current.</div>}
+          <DevicesTable devices={devices} connected={connected} />
         </div>
-        <DevicesTable devices={devices} />
-      </section>
+      </PanelCard>
       <DeviceTester devices={devices} />
     </div>
   );

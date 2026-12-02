@@ -451,10 +451,19 @@ public final class KineticTelemetry implements Telemetry, TelemetryInternal {
         delegate.setDisplayFormat(displayFormat);
     }
 
-    @Override
+    // No @Override and a reflective call: Telemetry.setNumDecimalPlaces does not exist in every SDK Kinetic supports.
     public void setNumDecimalPlaces(int minDecimalPlaces, int maxDecimalPlaces) {
         synchronized (lock) {
-            delegate.setNumDecimalPlaces(minDecimalPlaces, maxDecimalPlaces);
+            try {
+                Telemetry.class.getMethod("setNumDecimalPlaces", int.class, int.class)
+                        .invoke(delegate, minDecimalPlaces, maxDecimalPlaces);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                Throwable c = e.getCause();
+                if (c instanceof RuntimeException) throw (RuntimeException) c;
+                if (c instanceof Error) throw (Error) c;
+            } catch (Throwable ignored) {
+                // this SDK's Telemetry has no setNumDecimalPlaces
+            }
             try {
                 decimalFormat.setMinimumFractionDigits(minDecimalPlaces);
                 decimalFormat.setMaximumFractionDigits(maxDecimalPlaces);

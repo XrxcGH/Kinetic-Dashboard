@@ -14,7 +14,12 @@ import { buildAndDeploy, runJob, useCode } from '../code/codeStore';
 import { Console, StepList } from '../code/Console';
 import { compareRobotCode, dirName, formatSize, formatWhen, githubPage, joinPath, repoFolderName } from '../code/logic';
 import { APK_REL, DEFAULT_COMMIT_MESSAGE, DEFAULT_TASK, LIB_GRADLE, LIB_JAVA_PATH, PRODUCT, WIFI_ADB } from '../code/names';
+import { Icon, type IconName } from '../code/icons';
+import { Callout, CardHead, EmptyState, PathText } from '../code/ui';
+import { openDoc, SETUP_DOC } from '../code/notConnected';
+import { navigate } from '../lib/nav';
 import '../code/code.css';
+import { rovingKeyDown } from '../special/pickers';
 
 interface Ctx {
   dir: string;
@@ -69,18 +74,6 @@ function AsyncButton({
   );
 }
 
-function Callout({ kind = 'info', icon, children }: { kind?: 'info' | 'warn' | 'ok' | 'err'; icon?: string; children: ReactNode }) {
-  const i = icon ?? { info: 'i', warn: '!', ok: '✓', err: '✕' }[kind];
-  return (
-    <div className={`cd-callout ${kind === 'info' ? '' : kind}`}>
-      <span className="cd-callout-icon" aria-hidden>
-        {i}
-      </span>
-      <div className="cd-callout-body">{children}</div>
-    </div>
-  );
-}
-
 // =====================================================================================================
 export default function CodePage() {
   if (!isElectron) {
@@ -90,9 +83,11 @@ export default function CodePage() {
           <h1>Code &amp; Deploy</h1>
           <span className="page-sub">Get code, build, and deploy</span>
         </header>
-        <div className="panel empty">
-          <strong>Desktop app only.</strong> Building and deploying need the {PRODUCT} desktop app (they run Gradle, git, and adb on this
-          computer). Open {PRODUCT} from the Start menu, or run <code className="chip">npm run dev</code>.
+        <div className="panel">
+          <EmptyState icon="desktop" title="Desktop app only">
+            Building and deploying run Gradle, git, and adb on this computer, so they need the {PRODUCT} desktop app. Open {PRODUCT} from the
+            Start menu, or run <code className="chip">npm run dev</code>.
+          </EmptyState>
         </div>
       </div>
     );
@@ -153,11 +148,21 @@ function CodePageDesktop() {
         <h1>Code &amp; Deploy</h1>
         <span className="page-sub">Get code, build, and deploy over Wi-Fi or USB, without Android Studio.</span>
         <div className="toolbar">
-          <span className={`badge ${online ? 'ok' : online === false ? 'warn' : 'off'}`} role="status" aria-live="polite">
+          <span
+            className={`badge ${online ? 'ok' : online === false ? 'warn' : 'off'}`}
+            role="status"
+            aria-live="polite"
+            title={
+              online === false
+                ? 'GitHub and first-time Gradle downloads need internet. On the robot Wi-Fi, builds run offline.'
+                : 'GitHub and Gradle downloads need internet'
+            }
+          >
             {online ? '✓ Internet' : online === false ? '! No internet (robot Wi-Fi?)' : '… Checking internet'}
           </span>
           <button
-            className="btn small"
+            className="btn"
+            title="Check the project, the tools, and the internet again"
             onClick={() => {
               ctx.reload();
               reloadTools();
@@ -165,7 +170,7 @@ function CodePageDesktop() {
             }}
             aria-label="Refresh project, tools, and internet status"
           >
-            ↻ Refresh
+            <Icon name="refresh" /> Refresh
           </button>
         </div>
       </header>
@@ -191,7 +196,7 @@ function ProjectCard({ ctx, recent }: { ctx: Ctx; recent: string[] }) {
   const open = async (what: 'studio' | 'code') => {
     const r = what === 'studio' ? await native.tools.openInAndroidStudio(dir) : await native.tools.openInVSCode(dir);
     if (r.ok) notify(what === 'studio' ? 'Opening Android Studio…' : 'Opening VS Code…', 'ok');
-    else notify(r.stderr || 'Could not start it.', 'err');
+    else notify(r.stderr || `Could not start ${what === 'studio' ? 'Android Studio' : 'VS Code'}.`, 'err');
   };
   const install = async () => {
     const ok = await askConfirm({
@@ -224,23 +229,25 @@ function ProjectCard({ ctx, recent }: { ctx: Ctx; recent: string[] }) {
   };
 
   return (
-    <section className="panel cd-card" aria-labelledby="proj-title">
-      <h2 className="panel-title" id="proj-title">
-        Project
-        <span className="spacer" />
+    <section className="panel pg-card cd-card" aria-labelledby="proj-title">
+      <CardHead icon="folder" title="Project" id="proj-title" sub="The FTC project folder on this laptop">
         {info && (
           <span className={`badge ${info.isFtcProject ? 'ok' : 'err'}`}>{info.isFtcProject ? '✓ FTC project' : '✕ Not an FTC project'}</span>
         )}
-      </h2>
+      </CardHead>
       <div className="cd-path" aria-label="Project folder">
-        <span aria-hidden>📁</span>
-        <span className="truncate" title={dir || undefined}>
-          {dir || <span className="muted">No project folder chosen yet</span>}
-        </span>
+        <Icon name="folder" />
+        <PathText path={dir} placeholder="No project folder chosen yet" />
+        {dir && (
+          <button className="btn ghost small" onClick={() => void native.shell.openPath(dir)} title="Show this folder in the file manager">
+            Show folder
+          </button>
+        )}
       </div>
+      {!dir && <span className="hint">Choose the folder that holds TeamCode and FtcRobotController, or clone one from GitHub in the next card.</span>}
       <div className="cd-actions">
-        <button className="btn primary" onClick={choose}>
-          Choose folder…
+        <button className={`btn ${dir ? '' : 'primary'}`} onClick={choose}>
+          <Icon name="folder" /> {dir ? 'Choose another folder…' : 'Choose folder…'}
         </button>
         {recent.filter((r) => r !== dir).length > 0 && (
           <select
@@ -248,6 +255,7 @@ function ProjectCard({ ctx, recent }: { ctx: Ctx; recent: string[] }) {
             aria-label="Open a recent project"
             value=""
             onChange={(e) => e.target.value && ctx.setDir(e.target.value)}
+            title="Switch to a project you opened before"
             style={{ flex: '1 1 160px', minWidth: 0 }}
           >
             <option value="">Recent projects…</option>
@@ -267,7 +275,7 @@ function ProjectCard({ ctx, recent }: { ctx: Ctx; recent: string[] }) {
           {!info.isFtcProject && (
             <>
               <dt>FTC project</dt>
-              <dd>✕ No: an FTC project has gradlew, TeamCode, and FtcRobotController. Choose the folder that contains them.</dd>
+              <dd>✕ No: an Android Studio FTC project has gradlew, TeamCode, and FtcRobotController. Choose the folder that contains them.</dd>
             </>
           )}
           {git ? (
@@ -338,58 +346,87 @@ function ProjectCard({ ctx, recent }: { ctx: Ctx; recent: string[] }) {
             disabled={!tools?.androidStudio}
             title={tools?.androidStudio ?? 'Android Studio was not found'}
           >
-            Open in Android Studio
+            <Icon name="external" /> Open in Android Studio
           </button>
           <button className="btn" onClick={() => void open('code')} disabled={!tools?.vscode} title={tools?.vscode ?? 'VS Code was not found'}>
-            Open in VS Code
-          </button>
-          <button className="btn" onClick={() => void native.shell.openPath(dir)}>
-            Show folder
+            <Icon name="code" /> Open in VS Code
           </button>
         </div>
       )}
       {info?.isFtcProject && !info.hasKinetic && (
         <Callout kind="info">
           <strong>Live telemetry, tuning, and “what code is on the robot?” need the {PRODUCT} robot library</strong> in this project.
-          <div className="cd-actions" style={{ marginTop: 8 }}>
+          <div className="cd-actions" style={{ marginTop: 10 }}>
             <AsyncButton className="btn primary" onClick={install}>
-              Install {PRODUCT} into this project
+              <Icon name="download" /> Install {PRODUCT} into this project
             </AsyncButton>
           </div>
         </Callout>
       )}
+      {(!dir || (info && !info.isFtcProject)) && <OnRobotCodeNote />}
     </section>
+  );
+}
+
+/**
+ * For teams whose code is not an Android Studio project: Blocks and OnBot Java are edited and built on the Control
+ * Hub itself, so this page (and Kinetic's live data, which needs the robot library) does not apply to them.
+ */
+function OnRobotCodeNote() {
+  return (
+    <Callout kind="info" icon="robot">
+      <strong>Using Blocks or OnBot Java?</strong> That code is edited and built on the Control Hub: open the Robot Controller console on the Robot
+      Web Apps page (port 8080). Build, Deploy, and Write to code here need an Android Studio project, and so do {PRODUCT}’s live pages, because
+      they need the {PRODUCT} robot library in the code.
+      <div className="cd-actions" style={{ marginTop: 10 }}>
+        <button className="btn small" onClick={() => navigate('integrations')}>
+          <Icon name="external" size={14} /> Robot Web Apps
+        </button>
+        <button className="btn small ghost" onClick={() => void openDoc(SETUP_DOC)}>
+          <Icon name="book" size={14} /> Put {PRODUCT} in your robot code
+        </button>
+      </div>
+    </Callout>
   );
 }
 
 // ===================================================================================================== Get code
 function GetCodeCard({ ctx }: { ctx: Ctx }) {
-  const [tab, setTab] = useAppSetting<'github' | 'local' | 'robot'>('codeSourceTab', 'github');
-  const tabs: [typeof tab, string][] = [
-    ['github', 'GitHub'],
-    ['local', 'Local folder'],
-    ['robot', 'From the robot'],
+  // No saved choice yet: GitHub when the project (or this laptop) uses git with a remote, else Local folder, so a team
+  // without git or GitHub does not start on a tab that cannot work for them.
+  const [saved, setTab] = useAppSetting<'github' | 'local' | 'robot' | ''>('codeSourceTab', '');
+  const autoTab = ctx.info ? (ctx.info.git?.remote ? 'github' : 'local') : ctx.tools && !ctx.tools.git ? 'local' : 'github';
+  const tab = saved || autoTab;
+  const tabs: [typeof tab, string, IconName][] = [
+    ['github', 'GitHub', 'cloud'],
+    ['local', 'Local folder', 'folder'],
+    ['robot', 'From the robot', 'robot'],
   ];
   return (
-    <section className="panel cd-card" aria-labelledby="get-title">
-      <h2 className="panel-title" id="get-title">
-        Get code
-      </h2>
-      <div className="tabs" role="tablist" aria-label="Where the code comes from">
-        {tabs.map(([id, label]) => (
+    <section className="panel pg-card cd-card" aria-labelledby="get-title">
+      <CardHead icon="download" title="Get code" id="get-title" sub="From GitHub, a folder on this laptop, or the robot itself" />
+      <div
+        className="tabs"
+        role="tablist"
+        aria-label="Where the code comes from"
+        onKeyDown={(e) => rovingKeyDown(e, tabs.map(([id]) => id), tab, setTab, undefined, 'tab')}
+      >
+        {tabs.map(([id, label, icon]) => (
           <button
             key={id}
             role="tab"
             aria-selected={tab === id}
+            aria-controls="get-tabpanel"
+            tabIndex={tab === id ? 0 : -1}
             className={`tab ${tab === id ? 'active' : ''}`}
             onClick={() => setTab(id)}
             id={`get-tab-${id}`}
           >
-            {label}
+            <Icon name={icon} size={15} /> {label}
           </button>
         ))}
       </div>
-      <div role="tabpanel" aria-labelledby={`get-tab-${tab}`} className="col fade-in" key={tab} style={{ gap: 12 }}>
+      <div role="tabpanel" id="get-tabpanel" aria-labelledby={`get-tab-${tab}`} className="cd-tab-body fade-in" key={tab}>
         {tab === 'github' && <GitHubTab ctx={ctx} />}
         {tab === 'local' && <LocalTab ctx={ctx} />}
         {tab === 'robot' && <RobotTab ctx={ctx} />}
@@ -449,6 +486,16 @@ function GitHubTab({ ctx }: { ctx: Ctx }) {
   const local = branches.filter((b) => !b.remote);
   const remote = branches.filter((b) => b.remote && !local.some((l) => b.name.endsWith('/' + l.name)));
   const page = githubPage(git?.remote);
+  const noGit = !!ctx.tools && !ctx.tools.git;
+
+  if (noGit) {
+    return (
+      <EmptyState icon="branch" title="Git isn't installed on this laptop" compact>
+        GitHub needs Git. Install Git for Windows and press Refresh, or copy the project onto this laptop (a USB stick, or Download ZIP on GitHub)
+        and open it from Local folder. Building and deploying work without Git.
+      </EmptyState>
+    );
+  }
 
   return (
     <>
@@ -457,25 +504,26 @@ function GitHubTab({ ctx }: { ctx: Ctx }) {
           <div className="cd-field">
             <span className="cd-field-label">Remote</span>
             <div className="cd-path">
+              <Icon name="cloud" />
               <span className="truncate" title={git.remote ?? undefined}>
-                {git.remote ?? 'No remote (origin) configured'}
+                {git.remote ?? <span className="pg-path-none">No remote (origin) configured</span>}
               </span>
               {page && (
-                <button className="btn ghost small" onClick={() => void native.shell.openExternal(page)} aria-label="Open the GitHub page">
-                  ↗ GitHub
+                <button className="btn ghost small" onClick={() => void native.shell.openExternal(page)} aria-label="Open the GitHub page" title={page}>
+                  <Icon name="external" size={14} /> GitHub
                 </button>
               )}
             </div>
           </div>
           <div className="cd-actions">
             <AsyncButton onClick={() => run('fetch')} disabled={!online || !git.remote} title={!online ? offlineHint : 'Download new commits and branches (changes nothing in your files)'}>
-              ⇣ Fetch
+              <Icon name="refresh" /> Fetch
             </AsyncButton>
             <AsyncButton onClick={() => run('pull')} disabled={!online || !git.remote} title={!online ? offlineHint : 'Fetch and fast-forward the current branch'}>
-              ⇊ Pull
+              <Icon name="download" /> Pull
             </AsyncButton>
-            {!online && <span className="hint">{offlineHint}</span>}
           </div>
+          {online === false && <Callout kind="warn">{offlineHint}</Callout>}
           <div className="cd-field">
             <label htmlFor="branch-select">Branch</label>
             <div className="cd-inline">
@@ -498,8 +546,8 @@ function GitHubTab({ ctx }: { ctx: Ctx }) {
                   </optgroup>
                 )}
               </select>
-              <AsyncButton className="btn primary" onClick={checkout} disabled={!target || target === git.branch}>
-                Switch branch
+              <AsyncButton className="btn primary" onClick={checkout} disabled={!target || target === git.branch} title="Check out the chosen branch">
+                <Icon name="branch" /> Switch branch
               </AsyncButton>
             </div>
             {git.dirty && target !== git.branch && (
@@ -508,9 +556,11 @@ function GitHubTab({ ctx }: { ctx: Ctx }) {
           </div>
         </>
       ) : (
-        <p className="hint" style={{ margin: 0 }}>
-          {dir ? 'This folder is not a git repository.' : 'Choose a project folder, or clone one from GitHub below.'}
-        </p>
+        <Callout>
+          {dir
+            ? 'This folder is not a git repository, so there is nothing to fetch or pull. You can still clone a repository below.'
+            : 'Choose a project folder, or clone one from GitHub below.'}
+        </Callout>
       )}
       <div className="cd-field">
         <label htmlFor="clone-url">Clone a repository</label>
@@ -531,9 +581,10 @@ function GitHubTab({ ctx }: { ctx: Ctx }) {
             onChange={(e) => setCloneBranch(e.target.value)}
           />
           <AsyncButton className="btn" onClick={clone} disabled={!online || !/^(https?:\/\/|git@)\S+$/.test(url.trim())} title={!online ? offlineHint : undefined}>
-            Clone into…
+            <Icon name="download" /> Clone into…
           </AsyncButton>
         </div>
+        <span className="hint">Paste the repository address from GitHub (Code, then HTTPS). A new subfolder is created for it.</span>
       </div>
     </>
   );
@@ -547,13 +598,13 @@ function LocalTab({ ctx }: { ctx: Ctx }) {
   };
   return (
     <>
-      <p style={{ margin: 0 }}>
+      <p>
         Use any FTC project on this computer: a USB stick copy, a teammate’s folder, or code you downloaded from the robot. {PRODUCT} builds it
         with the project’s own Gradle wrapper, like Android Studio.
       </p>
       <div className="cd-actions">
         <button className="btn primary" onClick={choose}>
-          Choose folder…
+          <Icon name="folder" /> Choose folder…
         </button>
       </div>
       {recent.length > 0 && (
@@ -562,9 +613,8 @@ function LocalTab({ ctx }: { ctx: Ctx }) {
           <ul className="cd-file-list" aria-label="Recent projects">
             {recent.map((r) => (
               <li key={r}>
-                <span className="truncate" title={r}>
-                  {r}
-                </span>
+                <Icon name="folder" size={15} />
+                <PathText path={r} />
                 {r === ctx.dir ? (
                   <span className="badge ok">✓ Open</span>
                 ) : (
@@ -585,11 +635,15 @@ function RobotTab({ ctx }: { ctx: Ctx }) {
   const status = useRobot((s) => s.status);
   const host = useRobot((s) => s.host);
   const port = useRobot((s) => s.port);
+  const source = useRobot((s) => s.source);
+  const noLibrary = useRobot((s) => s.noLibrary);
   const build = useRobot((s) => s.hello?.build ?? null) as BuildInfo | null;
   const [downloadDir, setDownloadDir] = useAppSetting<string>('robotDownloadDir', '');
   const [result, setResult] = useState<{ dir: string; buildable: boolean } | null>(null);
   const head = ctx.info?.git?.lastCommit?.hash ?? null;
   const cmp = compareRobotCode(build, head, ctx.info?.git?.dirty);
+  // Without a build report the robot has no source snapshot either (both come from kinetic.gradle); a replay has none.
+  const canDownload = status === 'connected' && !!build && source !== 'replay';
 
   const download = async () => {
     const dest = await native.dialog.openFolder('Where to save the robot code (a new folder is created inside)', downloadDir || (ctx.dir ? dirName(ctx.dir) : undefined));
@@ -642,21 +696,40 @@ function RobotTab({ ctx }: { ctx: Ctx }) {
           )}
         </>
       ) : (
-        <p className="hint" style={{ margin: 0 }}>
-          Join the robot Wi-Fi and connect (top bar) to see which code the robot runs.
-        </p>
+        <Callout kind={noLibrary ? 'warn' : 'info'}>
+          {noLibrary
+            ? `The robot app answers, but its code has no ${PRODUCT} robot library, so it cannot report which code it runs. Install ${PRODUCT} into the project (Project card), then build and deploy.`
+            : 'Join the robot Wi-Fi and connect (top bar) to see which code the robot runs.'}
+        </Callout>
       )}
       <div className="cd-actions">
-        <AsyncButton className="btn primary" onClick={download} title={`Downloads http://${host}:${port}/api/source.zip`}>
-          ⇣ Download the robot’s code…
+        <AsyncButton
+          className="btn primary"
+          onClick={download}
+          disabled={!canDownload}
+          title={
+            status !== 'connected'
+              ? `Connect to the robot first (its code needs the ${PRODUCT} robot library)`
+              : !build
+                ? `The robot keeps no copy of its code: apply ${LIB_GRADLE} in TeamCode/build.gradle, then build and deploy once`
+                : `Downloads http://${host}:${port}/api/source.zip`
+          }
+        >
+          <Icon name="download" /> Download the robot’s code…
         </AsyncButton>
-        <span className="hint">The robot keeps a copy of the source it was built from.</span>
+        <span className="hint">
+          {status !== 'connected'
+            ? `Needs a connection to the robot, and the ${PRODUCT} robot library and ${LIB_GRADLE} in its code.`
+            : build
+              ? 'The robot keeps a copy of the source it was built from.'
+              : `This robot keeps no copy of its code. Apply ${LIB_GRADLE} in TeamCode/build.gradle (Install ${PRODUCT} does it), then build and deploy once.`}
+        </span>
       </div>
       {result && (
         <Callout kind="ok">
           <div className="col" style={{ gap: 6 }}>
-            <span>
-              Saved to <span className="mono">{result.dir}</span>
+            <span className="pg-inline" style={{ maxWidth: '100%' }}>
+              <span style={{ flex: 'none' }}>Saved to</span> <PathText path={result.dir} />
             </span>
             {!result.buildable && <span className="hint">It holds only the TeamCode sources (no Gradle files), so it cannot be built on its own.</span>}
             <div className="cd-actions">
@@ -718,19 +791,38 @@ function BuildCard({ ctx }: { ctx: Ctx }) {
   const canBuild = !!ctx.dir && !!ctx.info?.isFtcProject && !!opts.jdk && !running;
 
   const build = () => runJob('Build', () => native.build.start({ dir: ctx.dir, jdk: opts.jdk || undefined, offline: opts.offline }));
+  const chosenJdk = jdks.find((j) => j.path === opts.jdk);
+  const whyNot = !ctx.dir
+    ? 'Choose a project folder first (Project card)'
+    : !ctx.info?.isFtcProject
+      ? 'Choose an FTC project first (Project card)'
+      : !opts.jdk
+        ? 'Install JDK 17 first, then press Refresh'
+        : undefined;
 
   return (
-    <section className="panel cd-card span-all" aria-labelledby="build-title">
-      <h2 className="panel-title" id="build-title">
-        Build
-        <span className="hint" style={{ fontFamily: 'var(--font-ui)', fontWeight: 400 }}>
-          <code className="chip">{DEFAULT_TASK}</code> with the project’s Gradle wrapper
-        </span>
-      </h2>
-      <div className="cd-actions" style={{ alignItems: 'flex-end' }}>
-        <div className="cd-field" style={{ flex: '1 1 300px' }}>
+    <section className="panel pg-card cd-card span-all" aria-labelledby="build-title">
+      <CardHead
+        icon="box"
+        title="Build"
+        id="build-title"
+        sub={
+          <>
+            Runs <span className="mono">{DEFAULT_TASK}</span> with the project’s own Gradle wrapper, like Android Studio
+          </>
+        }
+      />
+      <div className="cd-options">
+        <div className="cd-field" style={{ flex: '1 1 320px' }}>
           <label htmlFor="jdk-select">Java (JDK)</label>
-          <select id="jdk-select" className="select" value={opts.jdk} onChange={(e) => opts.setJdk(e.target.value)} disabled={running}>
+          <select
+            id="jdk-select"
+            className="select"
+            value={opts.jdk}
+            onChange={(e) => opts.setJdk(e.target.value)}
+            disabled={running || jdks.length === 0}
+            title={chosenJdk?.path ?? 'The Java Development Kit that runs Gradle. FTC projects build with JDK 17.'}
+          >
             {jdks.length === 0 && <option value="">No JDK found: install JDK 17 (Eclipse Temurin)</option>}
             {jdks.map((j) => (
               <option key={j.path} value={j.path} title={j.path}>
@@ -739,6 +831,18 @@ function BuildCard({ ctx }: { ctx: Ctx }) {
               </option>
             ))}
           </select>
+          <span className="cd-field-note">
+            {chosenJdk ? (
+              <>
+                {chosenJdk.path === ctx.tools?.recommendedJdk && <span className="badge ok">✓ Recommended</span>}
+                <PathText path={chosenJdk.path} />
+              </>
+            ) : ctx.tools ? (
+              'FTC projects build with JDK 17. Install Eclipse Temurin 17, then press Refresh.'
+            ) : (
+              'Looking for installed JDKs…'
+            )}
+          </span>
         </div>
         <div className="cd-field" style={{ flex: '0 1 auto' }}>
           <span className="cd-field-label" id="offline-label">
@@ -751,28 +855,29 @@ function BuildCard({ ctx }: { ctx: Ctx }) {
             label={opts.offlineAuto ? 'On (no internet)' : opts.offline ? 'On' : 'Off'}
             title="Gradle --offline: use only downloaded dependencies (needed on the robot Wi-Fi)"
           />
+          <span className="cd-field-note">Needed on the robot Wi-Fi.</span>
         </div>
         <span className="spacer" />
         {running && status === 'running' ? null : (
-          <button className="btn go cd-big-btn" onClick={() => void build()} disabled={!canBuild} title={!ctx.info?.isFtcProject ? 'Choose an FTC project first' : undefined}>
-            ▶ Build
+          <button className="btn go cd-big-btn" onClick={() => void build()} disabled={!canBuild} title={whyNot ?? 'Build the APK without installing it'}>
+            <Icon name="play" /> Build
           </button>
         )}
       </div>
-      {opts.jdk && /Android Studio/.test(jdks.find((j) => j.path === opts.jdk)?.source ?? '') && (
+      {opts.jdk && /Android Studio/.test(chosenJdk?.source ?? '') && (
         <Callout kind="warn">Android Studio’s bundled Java fails on some computers. If the build fails early, pick an Eclipse Adoptium or Microsoft JDK 17.</Callout>
       )}
       <Console />
       {apk && (
-        <div className="cd-actions" style={{ fontSize: 14 }}>
+        <div className="cd-artifact fade-in">
           <span className="badge info">APK</span>
-          <span className="mono truncate" title={apk.path} style={{ flex: '1 1 260px', minWidth: 0 }}>
+          <span className="mono truncate" title={apk.path}>
             {APK_REL}
           </span>
-          <strong>{formatSize(apk.size)}</strong>
+          <strong className="mono">{formatSize(apk.size)}</strong>
           <span className="hint">built {formatWhen(apk.modified)}</span>
-          <button className="btn small" onClick={() => void native.shell.showItemInFolder(apk.path)}>
-            Show in folder
+          <button className="btn small" onClick={() => void native.shell.showItemInFolder(apk.path)} title={apk.path}>
+            <Icon name="folder" size={14} /> Show in folder
           </button>
         </div>
       )}
@@ -831,10 +936,12 @@ function DeployCard({ ctx }: { ctx: Ctx }) {
         build,
         apk: apkPath,
         hasLib: !!ctx.info?.hasKinetic,
+        hasKineticGradle: !!ctx.info?.hasKineticGradle,
+        hasGit: !!ctx.info?.git,
       });
       notify(ok ? 'Deployed to the robot.' : 'Deploy stopped: see the step list.', ok ? 'ok' : 'err');
     } catch (e) {
-      notifyError('Deploy', e);
+      notifyError('Could not deploy to the robot', e);
     }
     void refresh();
   };
@@ -844,21 +951,54 @@ function DeployCard({ ctx }: { ctx: Ctx }) {
   };
 
   return (
-    <section className="panel cd-card" aria-labelledby="deploy-title">
-      <h2 className="panel-title" id="deploy-title">
-        Deploy
-      </h2>
+    <section className="panel pg-card cd-card" aria-labelledby="deploy-title">
+      <CardHead icon="rocket" title="Deploy" id="deploy-title" sub="Install the app on the Control Hub over Wi-Fi or a USB cable">
+        {kind === 'wifi' ? (
+          <span className={`badge ${wifiConnected ? 'ok' : 'off'}`}>{wifiConnected ? '✓ adb connected' : '○ adb not connected'}</span>
+        ) : (
+          <span className={`badge ${serial ? 'ok' : 'off'}`}>{serial ? '✓ USB device ready' : '○ No USB device'}</span>
+        )}
+      </CardHead>
       <div className="cd-field">
         <span className="cd-field-label" id="target-label">
-          Robot connection
+          How is the robot connected?
         </span>
-        <div className="seg" role="radiogroup" aria-labelledby="target-label">
-          <button role="radio" aria-checked={kind === 'wifi'} className={kind === 'wifi' ? 'active' : ''} onClick={() => setKind('wifi')}>
-            Wi-Fi
-          </button>
-          <button role="radio" aria-checked={kind === 'usb'} className={kind === 'usb' ? 'active' : ''} onClick={() => setKind('usb')}>
-            USB cable
-          </button>
+        <div className="cd-choices" role="radiogroup" aria-labelledby="target-label">
+          {(
+            [
+              ['wifi', 'Wi-Fi', 'This laptop is on the robot Wi-Fi', 'wifi'],
+              ['usb', 'USB cable', 'The Control Hub is plugged into this laptop', 'usb'],
+            ] as const
+          ).map(([id, label, hint, icon]) => (
+            <button
+              key={id}
+              role="radio"
+              aria-checked={kind === id}
+              className={`cd-choice ${kind === id ? 'active' : ''}`}
+              onClick={() => setKind(id)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setKind(id === 'wifi' ? 'usb' : 'wifi');
+                  const other = e.currentTarget.parentElement?.querySelector<HTMLElement>(`[data-kind="${id === 'wifi' ? 'usb' : 'wifi'}"]`);
+                  other?.focus();
+                }
+              }}
+              data-kind={id}
+              tabIndex={kind === id ? 0 : -1}
+            >
+              <span className="cd-choice-icon" aria-hidden>
+                <Icon name={icon} size={18} />
+              </span>
+              <span className="cd-choice-text">
+                <span className="cd-choice-title">{label}</span>
+                <span className="cd-choice-hint">{hint}</span>
+              </span>
+              <span className="cd-choice-mark" aria-hidden>
+                <Icon name="check" size={12} />
+              </span>
+            </button>
+          ))}
         </div>
       </div>
       {kind === 'wifi' ? (
@@ -866,28 +1006,32 @@ function DeployCard({ ctx }: { ctx: Ctx }) {
           <label htmlFor="wifi-addr">Robot address for adb</label>
           <div className="cd-inline">
             <input id="wifi-addr" className="input mono" value={address} onChange={(e) => setAddress(e.target.value)} placeholder={WIFI_ADB} />
-            <AsyncButton onClick={connect} disabled={!address.trim() || busy}>
-              Connect
+            <AsyncButton onClick={connect} disabled={!address.trim() || busy} title="Run adb connect now (Deploy also does this by itself)">
+              <Icon name="wifi" /> Connect
             </AsyncButton>
           </div>
-          <span className="hint">
-            {wifiConnected ? '✓ adb is connected to the robot.' : 'Join the robot Wi-Fi first. Deploy connects automatically.'}
+          <span className={`hint ${wifiConnected ? 'text-go' : ''}`}>
+            {wifiConnected ? '✓ adb is connected to the robot.' : `Join the robot Wi-Fi first. Deploy connects automatically. A Control Hub answers at ${WIFI_ADB}.`}
           </span>
         </div>
       ) : (
         <div className="cd-field fade-in">
           <span className="cd-field-label">USB devices</span>
           {usb.length === 0 ? (
-            <span className="hint">
-              {devices == null ? 'Looking for devices…' : 'No USB device. Plug the Control Hub into this laptop (some cables only charge), then press Refresh.'}
-            </span>
+            devices == null ? (
+              <span className="hint">
+                <span className="spinner" aria-hidden /> Looking for devices…
+              </span>
+            ) : (
+              <Callout>No USB device found. Plug the Control Hub into this laptop (some cables only charge), then press Refresh.</Callout>
+            )
           ) : (
             <ul className="cd-file-list" role="radiogroup" aria-label="USB devices">
               {usb.map((d) => (
                 <li key={d.serial}>
                   <label className="checkbox" style={{ flex: 1, minWidth: 0 }}>
                     <input type="radio" name="usb-device" checked={serial === d.serial} onChange={() => setSerial(d.serial)} disabled={d.state !== 'device'} />
-                    <span className="truncate" title={d.serial}>
+                    <span className="truncate" title={`Serial ${d.serial}`}>
                       {d.model ?? d.serial}
                     </span>
                   </label>
@@ -897,25 +1041,30 @@ function DeployCard({ ctx }: { ctx: Ctx }) {
             </ul>
           )}
           <div className="cd-actions">
-            <AsyncButton className="btn small" onClick={refresh} ariaLabel="Refresh the device list">
-              ↻ Refresh
+            <AsyncButton className="btn small" onClick={refresh} ariaLabel="Refresh the device list" title="Look for USB devices again">
+              <Icon name="refresh" size={14} /> Refresh
             </AsyncButton>
           </div>
         </div>
       )}
       {devError && <Callout kind="err">{devError}</Callout>}
-      <label className="checkbox">
+      <label className="checkbox" title="After the install, start the robot app again so the new code runs">
         <input type="checkbox" checked={restart} onChange={(e) => setRestart(e.target.checked)} />
         Restart the robot app after install
       </label>
       <div className="cd-actions">
-        <button className="btn go cd-big-btn" onClick={() => void deploy(true)} disabled={!canDeploy}>
-          ⇪ Build &amp; Deploy
+        <button
+          className="btn go cd-big-btn"
+          onClick={() => void deploy(true)}
+          disabled={!canDeploy}
+          title="Build the APK, install it on the robot, and check that the robot runs it"
+        >
+          <Icon name="rocket" size={18} /> Build &amp; Deploy
         </button>
-        <button className="btn" onClick={() => void deploy(false)} disabled={!canDeploy} title="Install the APK from the last build">
+        <button className="btn" onClick={() => void deploy(false)} disabled={!canDeploy} title="Install the APK from the last build, without building again">
           Install last build
         </button>
-        <button className="btn ghost" onClick={() => void installOther()} disabled={!targetOk || busy}>
+        <button className="btn ghost" onClick={() => void installOther()} disabled={!targetOk || busy} title="Install any .apk file from this laptop">
           Install an .apk…
         </button>
       </div>
@@ -962,20 +1111,33 @@ function CommitCard({ ctx }: { ctx: Ctx }) {
   };
 
   return (
-    <section className="panel cd-card" aria-labelledby="commit-title">
-      <h2 className="panel-title" id="commit-title">
-        Commit
-        <span className="spacer" />
+    <section className="panel pg-card cd-card" aria-labelledby="commit-title">
+      <CardHead icon="commit" title="Commit" id="commit-title" sub="Save tuned values and code changes in the git history">
         {git && (git.dirty ? <span className="badge warn">● {files.length} changed</span> : <span className="badge ok">✓ Clean</span>)}
-      </h2>
+      </CardHead>
       {!git ? (
-        <p className="hint" style={{ margin: 0 }}>
-          {ctx.dir ? 'Not a git repository.' : 'Choose a project folder first.'}
-        </p>
+        <EmptyState compact icon="commit" title={ctx.dir ? 'Not a git repository' : 'No project yet'}>
+          {ctx.dir ? 'This folder has no git history, so there is nothing to commit.' : 'Choose a project folder first (Project card).'}
+        </EmptyState>
       ) : !git.dirty ? (
-        <p style={{ margin: 0 }}>Nothing to commit. Values written back from the Tunables page show up here.</p>
+        <EmptyState compact icon="check" title="Nothing to commit">
+          Values you write back from the Tunables page show up here, ready to commit.
+        </EmptyState>
       ) : (
         <>
+          <div className="cd-list-head">
+            <span>
+              <strong>{selected.size}</strong> of {files.length} file{files.length === 1 ? '' : 's'} selected
+            </span>
+            <span className="spacer" />
+            <button
+              className="btn ghost small"
+              onClick={() => setSelected(selected.size === files.length ? new Set() : new Set(files))}
+              title="Select every changed file, or none"
+            >
+              {selected.size === files.length ? 'Select none' : 'Select all'}
+            </button>
+          </div>
           <ul className="cd-file-list" aria-label="Changed files">
             {files.map((f) => (
               <li key={f}>
@@ -1002,15 +1164,15 @@ function CommitCard({ ctx }: { ctx: Ctx }) {
             <textarea id="commit-msg" className="textarea" rows={2} value={message} onChange={(e) => setMessage(e.target.value)} />
           </div>
           <div className="cd-actions">
-            <AsyncButton className="btn primary" onClick={commit} disabled={!selected.size || !message.trim()}>
-              ✓ Commit {selected.size} file{selected.size === 1 ? '' : 's'}…
+            <AsyncButton className="btn primary" onClick={commit} disabled={!selected.size || !message.trim()} title="Commit on this computer (push it later from your git tool)">
+              <Icon name="check" /> Commit {selected.size} file{selected.size === 1 ? '' : 's'}…
             </AsyncButton>
             <AsyncButton className="btn ghost" onClick={showDiff}>
               {diff != null ? 'Hide changes' : 'Show changes'}
             </AsyncButton>
           </div>
           {diff != null && (
-            <pre className="code fade-in" style={{ maxHeight: 320 }} aria-label="Changes (git diff)">
+            <pre className="code cd-diff fade-in" aria-label="Changes (git diff)" tabIndex={0}>
               {diff.split('\n').map((l, i) => (
                 <div key={i} className={l.startsWith('+') && !l.startsWith('+++') ? 'diff-after' : l.startsWith('-') && !l.startsWith('---') ? 'diff-before' : undefined}>
                   {l || ' '}

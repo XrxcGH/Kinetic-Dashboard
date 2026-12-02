@@ -1,0 +1,83 @@
+{
+  "fixture": "collide",
+  "issues": [
+    {
+      "pathName": "collide",
+      "alliance": "red",
+      "obstacleId": "post",
+      "t0S": 0.28,
+      "t1S": 0.8,
+      "durationS": 0.54,
+      "tStart": 0.026126520177275403,
+      "tEnd": 0.2108580334673365,
+      "x": 21.814333308914083,
+      "y": 86.60422494611589,
+      "message": "collide enters “Post” for 0.5 s near (22, 87)"
+    },
+    {
+      "pathName": "collide",
+      "alliance": "red",
+      "obstacleId": "hive",
+      "t0S": 1.02,
+      "t1S": 3.04,
+      "durationS": 2.04,
+      "tStart": 0.338637613862468,
+      "tEnd": 1.442791634053557,
+      "x": 73.54223790311174,
+      "y": 72.07359908630113,
+      "message": "collide enters “HIVE” for 2.0 s near (74, 72)"
+    },
+    {
+      "pathName": "collide",
+      "alliance": "red",
+      "obstacleId": "ramp",
+      "t0S": 3.6,
+      "t1S": 4.908419743078659,
+      "durationS": 1.34,
+      "tStart": 1.6699500501340596,
+      "tEnd": 2,
+      "x": 129.25336664492656,
+      "y": 16.365107372873993,
+      "message": "collide enters “Ramp” for 1.3 s near (129, 16)"
+    },
+    {
+      "pathName": "collide",
+      "alliance": "red",
+      "obstacleId": "wall",
+      "t0S": 4.62,
+      "t1S": 4.908419743078659,
+      "durationS": 0.32,
+      "tStart": 1.9826717532791425,
+      "tEnd": 2,
+      "x": 129.9975798825621,
+      "y": 8.440558354656766,
+      "message": "collide leaves the field for 0.3 s near (130, 8)"
+    },
+    {
+      "pathName": "collide",
+      "alliance": "blue",
+      "obstacleId": "hive",
+      "t0S": 1.02,
+      "t1S": 3.04,
+      "durationS": 2.04,
+      "tStart": 0.338637613862468,
+      "tEnd": 1.442791634053557,
+      "x": 67.80576209688827,
+      "y": 72.07359908630113,
+      "message": "collide enters “HIVE” for 2.0 s near (68, 72) on the blue alliance"
+    },
+    {
+      "pathName": "collide",
+      "alliance": "blue",
+      "obstacleId": "wall",
+      "t0S": 4.62,
+      "t1S": 4.908419743078659,
+      "durationS": 0.32,
+      "tStart": 1.9826717532791425,
+      "tEnd": 2,
+      "x": 11.350420117437906,
+      "y": 8.440558354656766,
+      "message": "collide leaves the field for 0.3 s near (11, 8) on the blue alliance"
+    }
+  ]
+}

@@ -10,8 +10,8 @@ Every motor, servo, sensor, camera, and hub in the active configuration, grouped
 
 A name that is off by one letter or one capital is the most common reason a robot does not start. Kinetic compares the names your code expects with the configuration:
 
-- The expected names come from your constants' `Hardware` group when it has one (for example `BioBuzzConstants.Hardware`), or from a list you type.
-- Each name shows **✓ present** (green) or **✕ missing** (red). A missing name shows the closest configured name, so `frontleft` vs. `frontLeft` is obvious.
+- The expected names come from, in this order: a list you type (it is remembered); the string constants of a tunables group named `Hardware` when your code registers one (for example `MyConstants.Hardware`, holding `FRONT_LEFT = "frontLeft"` and so on); or the names your TeamCode passes to `hardwareMap.get(...)`, found by reading the `.java` and `.kt` files of the project folder. The hint under the check says which source it used.
+- Each name shows **✓ present** (green) or **✕ missing** (red). A missing name shows the closest configured name, so `frontleft` vs. `frontLeft` is obvious. While the robot is not connected, names show **○ Not checked**.
 
 ## Live readings
 

@@ -184,10 +184,112 @@ export interface KineticNativeApi {
     list(): Promise<RecordingInfo[]>;
     read(file: string): Promise<string>;
   };
+  /** Auto Builder files in a project folder (see the "Auto Builder" section below). */
+  autos: {
+    /** <projectDir>/TeamCode/src/main/assets/kinetic (not created). */
+    projectRoot(projectDir: string): Promise<AutoRootInfo>;
+    /** Folder dialog; the chosen folder becomes an allowed root (saved in the app setting autoBuilderFolders). */
+    chooseFolder(defaultPath?: string): Promise<string | null>;
+    /** kinetic.project.json, paths/*.kpath, autos/*.kauto with valid names; [] when the folder does not exist. */
+    list(root: string): Promise<AutoFileEntry[]>;
+    read(root: string, relPath: string): Promise<string>;
+    /** Creates folders; text must be a JSON object with version 1, at most AUTO_FILE_MAX_BYTES; atomic. */
+    write(root: string, relPath: string, text: string): Promise<AutoFileEntry>;
+    /** Moves the file to the OS trash. */
+    remove(root: string, relPath: string): Promise<void>;
+    /** Fails when toRel exists. */
+    rename(root: string, fromRel: string, toRel: string): Promise<AutoFileEntry>;
+  };
+  /** Auto-update from GitHub Releases (see the "Auto-update" section below).  The renderer never talks to GitHub. */
+  update: {
+    /** The current state; the same object 'update.state' events push on every change. */
+    status(): Promise<UpdateStatus>;
+    /** Checks now (Settings > About "Check for updates").  Errors show in the state, never thrown. */
+    checkNow(): Promise<UpdateStatus>;
+    /** Downloads the available update (when "Download updates automatically" is off). */
+    download(): Promise<UpdateStatus>;
+    /** Quits, installs the downloaded update silently, and starts the new version. */
+    restartAndInstall(): Promise<void>;
+    /** Opens the GitHub release page of `version` (or the list of all releases) in the system browser. */
+    openReleasePage(version?: string): Promise<void>;
+    /** Saves the update settings (app settings updateAutoDownload / updateBeta) and applies them at once. */
+    setOptions(opts: { autoDownload?: boolean; allowPrerelease?: boolean }): Promise<UpdateStatus>;
+    /** Marks the one-time "Updated to X" notice as shown. */
+    ackWhatsNew(): Promise<void>;
+    /** Robot library version bundled with the app and the one installed in projectDir (when given). */
+    libraryVersions(projectDir?: string): Promise<LibraryVersions>;
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Auto-update.  electron/updater.ts drives electron-updater (GitHub provider XrxcGH/Kinetic-Dashboard, or the generic
+// provider at KINETIC_UPDATE_URL for local tests).  Checks 10 s after start and every 4 hours; quiet when offline or
+// rate-limited.  components/update/* shows the status-bar chip, the "ready" prompt, and the "what's new" toast.
+// ---------------------------------------------------------------------------------------------------------------
+
+export type UpdateState =
+  | { kind: 'idle' }
+  | { kind: 'checking' }
+  | { kind: 'available'; version: string; notes: string; date: string | null }
+  | { kind: 'notAvailable'; version: string }
+  | { kind: 'downloading'; version: string; percent: number; bytesPerSecond: number; transferred: number; total: number }
+  | { kind: 'downloaded'; version: string; notes: string; date: string | null }
+  | { kind: 'error'; message: string };
+
+/** Shown once after the app restarted into a newer version. */
+export interface WhatsNewInfo {
+  from: string;
+  version: string;
+  /** Release notes saved when the update was downloaded (markdown or GitHub's HTML); '' when unknown. */
+  notes: string;
+  url: string;
+}
+
+export interface UpdateStatus {
+  state: UpdateState;
+  currentVersion: string;
+  /** false in development builds and in copies that were not installed with the installer. */
+  supported: boolean;
+  unsupportedReason: string | null;
+  /** Time (ms since the epoch) of the last finished check, or null. */
+  lastChecked: number | null;
+  autoDownload: boolean;
+  allowPrerelease: boolean;
+  /** "github:XrxcGH/Kinetic-Dashboard" or the KINETIC_UPDATE_URL override. */
+  feed: string;
+  /** The updater's log file (userData/logs/updater.log). */
+  logFile: string;
+  whatsNew: WhatsNewInfo | null;
+}
+
+export interface LibraryVersions {
+  /** KineticCore.VERSION of the robot library this app installs (null when it cannot be read). */
+  bundled: string | null;
+  /** KineticCore.VERSION in <projectDir>/TeamCode/src/main/java/com/kinetic (null when not installed or unknown). */
+  project: string | null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Auto Builder.  root = an absolute folder that ends with TeamCode/src/main/assets/kinetic, or one chosen with
+// autos.chooseFolder.  relPath = "kinetic.project.json" | "paths/<name>.kpath" | "autos/<name>.kauto"
+// (isValidAutoPath in shared/protocol.ts).  Files outside the root (.., symlinks) are refused.
+// ---------------------------------------------------------------------------------------------------------------
+
+export interface AutoRootInfo {
+  root: string;
+  exists: boolean;
+  projectDir: string | null;
+}
+export interface AutoFileEntry {
+  path: string; // relative, forward slashes
+  size: number;
+  mtime: number; // ms since the epoch
+  hash: string; // autoFileHash (FNV-1a 32) of the bytes
 }
 
 /** Events pushed from main to renderer. */
 export interface KineticNativeEvents {
   'proc.output': ProcOutputEvent;
   'proc.exit': ProcExitEvent;
+  'update.state': UpdateStatus;
 }

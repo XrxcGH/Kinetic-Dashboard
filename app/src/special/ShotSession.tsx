@@ -11,6 +11,8 @@ import { sortRows } from './shotTable';
 import { computeStepStats } from './stepResponse';
 import { NumberInput } from './pickers';
 import { fx, usePersistentState } from './util';
+import { Empty, Icon } from './ui';
+import './special.css';
 
 export type ShotResult = '' | 'score' | 'high' | 'low' | 'miss';
 
@@ -121,20 +123,20 @@ export function ShotSession({ tableConfig }: { tableConfig: ShotTableConfig }) {
   }
 
   return (
-    <div className="col" style={{ gap: 10, minHeight: 0 }}>
-      <div className="row">
+    <div className="col" style={{ gap: 14, minHeight: 0, minWidth: 0 }}>
+      <div className="sp-toolbar">
         <button className="btn primary" onClick={record} disabled={!connected} title="Take the live range and target speed: adds a session shot and a shot table row">
-          ● Record shot
+          <Icon name="record" size={14} /> Record shot
         </button>
-        <span className="hint">
+        <span className="badge off" aria-live="polite">
           {shots.length} shot{shots.length === 1 ? '' : 's'} this session
         </span>
         <span className="spacer" />
         <button className="btn small" disabled={!shots.length} onClick={() => exportAs('md')}>
-          Export Markdown
+          <Icon name="download" size={14} /> Markdown
         </button>
         <button className="btn small" disabled={!shots.length} onClick={() => exportAs('csv')}>
-          Export CSV
+          <Icon name="download" size={14} /> CSV
         </button>
         <button
           className="btn small ghost"
@@ -145,8 +147,9 @@ export function ShotSession({ tableConfig }: { tableConfig: ShotTableConfig }) {
               () => notify('Could not copy.', 'err'),
             )
           }
+          title="Copy the session as Markdown"
         >
-          Copy
+          <Icon name="copy" size={14} /> Copy
         </button>
         <button
           className="btn small ghost"
@@ -159,24 +162,22 @@ export function ShotSession({ tableConfig }: { tableConfig: ShotTableConfig }) {
           New session
         </button>
       </div>
-      <details open={showGuide} onToggle={(e) => setShowGuide((e.target as HTMLDetailsElement).open)}>
-        <summary className="label" style={{ cursor: 'pointer' }}>
-          How to run a shot session (TEST_DAY 2.6)
-        </summary>
-        <ol className="hint" style={{ margin: '6px 0 0', paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 3 }}>
+      <details className="sp-details" open={showGuide} onToggle={(e) => setShowGuide((e.target as HTMLDetailsElement).open)}>
+        <summary>How to run a shot session (TEST_DAY 2.6)</summary>
+        <ol className="hint sp-details-body" style={{ margin: 0, paddingLeft: 30, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
           <li>Robot on the start place, 1 ball loaded, nobody behind the robot.</li>
-          <li>Run the shooter tuner OpMode (INIT, START), spin up, wait for AT SPEED, and feed one ball.</li>
+          <li>Run the shooter tuner OpMode (INIT, START), spin up, wait for At speed, and feed one ball.</li>
           <li>Find the lowest speed that scores, then press Record shot.</li>
           <li>Tape the distance from the ball exit to the middle of the opening; type it in Taped and mark the result.</li>
           <li>Repeat at 2 or 3 other distances, then Send live, Save on robot, and Write to code.</li>
         </ol>
       </details>
       {shots.length === 0 ? (
-        <div className="empty" style={{ padding: 18 }}>
-          No shots recorded yet.
-        </div>
+        <Empty icon="🎯" title="No shots recorded yet" page>
+          {connected ? 'Spin up, find the speed that scores, and press Record shot.' : 'Connect to the robot, then press Record shot after a scoring shot.'}
+        </Empty>
       ) : (
-        <div className="scroll" style={{ maxHeight: 360 }}>
+        <div className="table-box" style={{ maxHeight: 380 }}>
           <table className="table" aria-label="Shots recorded this session">
             <thead>
               <tr>
@@ -208,7 +209,7 @@ export function ShotSession({ tableConfig }: { tableConfig: ShotTableConfig }) {
                         value={s.tapedIn ?? NaN}
                         onChange={(v) => update(s.id, { tapedIn: v })}
                         step={0.1}
-                        width={74}
+                        width={84}
                         title="Taped distance (in)"
                       />
                     </td>
@@ -216,24 +217,25 @@ export function ShotSession({ tableConfig }: { tableConfig: ShotTableConfig }) {
                     <td className="mono">{s.targetTps.toFixed(0)}</td>
                     <td className="mono">{s.dipPct != null ? `${s.dipPct.toFixed(1)}%` : '—'}</td>
                     <td>
-                      <div className="seg" role="radiogroup" aria-label={`Result of shot ${i + 1}`}>
+                      {/* Toggle buttons (a second press clears the result), so not radios. */}
+                      <div className="seg" role="group" aria-label={`Result of shot ${i + 1}`} style={{ flexWrap: 'nowrap' }}>
                         {RESULTS.map((r) => (
-                          <button key={r.value} className={s.result === r.value ? 'active' : ''} role="radio" aria-checked={s.result === r.value} onClick={() => update(s.id, { result: s.result === r.value ? '' : r.value })}>
+                          <button type="button" key={r.value} className={s.result === r.value ? 'active' : ''} aria-pressed={s.result === r.value} onClick={() => update(s.id, { result: s.result === r.value ? '' : r.value })}>
                             {r.label}
                           </button>
                         ))}
                       </div>
                     </td>
-                    <td style={{ minWidth: 120 }}>
+                    <td style={{ minWidth: 140 }}>
                       <input className="sp-cell-input" style={{ fontFamily: 'var(--font-ui)' }} value={s.note} onChange={(e) => update(s.id, { note: e.target.value })} placeholder="note" aria-label={`Note for shot ${i + 1}`} />
                     </td>
                     <td>
-                      <div className="row" style={{ flexWrap: 'nowrap', gap: 2 }}>
+                      <div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
                         <button className="btn small" disabled={s.tapedIn == null} onClick={() => applyTape(s)} title="Use the taped distance for this row in the shot table (keeps the speed)">
                           Use tape
                         </button>
                         <button className="btn small ghost icon" aria-label={`Delete shot ${i + 1}`} title="Delete" onClick={() => setShots((l) => l.filter((x) => x.id !== s.id))}>
-                          ×
+                          <Icon name="x" size={14} />
                         </button>
                       </div>
                     </td>

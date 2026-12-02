@@ -1,0 +1,1524 @@
+package com.kinetic.adapt;
+
+import com.kinetic.Kinetic;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * One-line publishers for the libraries FTC teams already use: Pedro Pathing (including Ivy), Road Runner, the goBILDA
+ * Pinpoint, the SparkFun OTOS, the Limelight 3A, VisionPortal AprilTags, FTC Dashboard's {@code TelemetryPacket}, and
+ * any motor or servo. Call one per loop after the team's own {@code update()}:
+ *
+ * <pre>
+ *   follower.update();
+ *   KineticAdapters.pedro(follower);                    // Field/Robot, Robot/Velocity, Robot/HeadingDeg, Field/Path
+ *   KineticAdapters.limelight(limelight, "Limelight");  // Limelight/valid, tx, ty, ta, tags, ... and Field/Limelight
+ *   KineticAdapters.motor("Shooter", flywheel, false);  // Shooter/power, Shooter/position, Shooter/velocity
+ * </pre>
+ *
+ * <h2>Rules every adapter follows</h2>
+ * <ul>
+ *   <li><b>Reflection only.</b> This class imports nothing from Pedro Pathing, Road Runner, FTC Dashboard, or the FTC
+ *   SDK, so it compiles everywhere the rest of Kinetic does (Android Studio and OnBot Java) whether or not a team has
+ *   those libraries. Members are found by name and parameter list, never by package. Unit arguments such as
+ *   {@code DistanceUnit.INCH} or {@code AngleUnit.RADIANS} are found through the method's own parameter type.</li>
+ *   <li><b>Never throws.</b> A null argument, or an object without the expected members, returns quietly and logs one
+ *   warning per adapter and class to the Kinetic log ("Kinetic.pedro: com.example.Foo has no pose() or getPose();
+ *   nothing published"). A member that throws is logged once, then at most once per 10 seconds; a value that cannot be
+ *   read is skipped, never guessed.</li>
+ *   <li><b>No side effects.</b> Adapters only read. They never call {@code update()}, {@code follow()},
+ *   {@code setPose()}, {@code start()}, {@code pipelineSwitch()}, {@code getFreshDetections()}, or the Limelight's
+ *   {@code getStatus()} (an HTTP request to the camera on every call). Keep calling your own {@code update()}.</li>
+ *   <li><b>Cheap per loop.</b> Members are looked up once per class and cached; topics are cached per name; a value
+ *   that did not change allocates nothing. Reflection boxes each primitive a method returns (a few small objects per
+ *   call), and the vendor's own getters may allocate (for example {@code getDetections()} copies its list).</li>
+ *   <li><b>Threading.</b> Any thread may call any adapter, but drive each source (one follower, one camera, one
+ *   name) from one thread, normally the OpMode thread: a source's small scratch buffers are not shared.</li>
+ *   <li><b>Competition mode.</b> When the core has competition mode on, every adapter returns at once.</li>
+ * </ul>
+ *
+ * <h2>Wire shape</h2>
+ * Field values are inches and radians. An odometry source named {@code N} publishes {@code Field/N} (kind
+ * {@code pose}, {@code [x, y, heading]}), {@code N/Velocity} ({@code [vx, vy, omega]}, role {@code chassisSpeeds},
+ * {@code meta.relative} = {@code field} or {@code robot}), and {@code N/HeadingDeg} (role {@code heading}). A camera
+ * named {@code N} publishes {@code N/valid}, {@code tx}, {@code ty}, {@code ta}, {@code tags}, {@code tagCount},
+ * {@code tagId}, {@code rangeIn}, {@code bearingDeg}, {@code yawDeg}, {@code latencyMs}, {@code fps}, {@code status},
+ * and its robot pose as {@code Field/N} (role {@code visionPose}). Each topic carries {@code meta.role} and
+ * {@code meta.group = N}, so the dashboard's widgets find them without typing names.
+ *
+ * <h2>Field frames</h2>
+ * Pedro poses and paths carry {@code meta.frame = "pedro"}; Road Runner, Limelight, and AprilTag poses carry
+ * {@code "ftc"}. When that frame is the one named with {@code Kinetic.setFieldFrame}, the pose goes through
+ * {@code Kinetic.pose} so {@code Kinetic.setRobotSize} applies too; otherwise the topic gets its own frame and the
+ * dashboard's robot size setting. Pinpoint and OTOS poses are in whatever frame the team set the sensor up in, so they
+ * follow {@code Kinetic.setFieldFrame}.
+ */
+public final class KineticAdapters {
+    private KineticAdapters() {
+    }
+
+    private static final Object[] NO_ARGS = Reflect.NO_ARGS;
+    /** Points sampled along a Pedro path (t = 0 .. 1) when the current path changes. */
+    static final int PATH_SAMPLES = 33;
+
+    // ================================================================================================ shared shapes
+
+    /**
+     * Reads x, y, and a third value (heading or omega) from a small value object, by public field first (no boxing),
+     * then by method. One instance per (shape, class), built once.
+     */
+    private static final class Triple {
+        final Field fx, fy, fh;
+        final Method mx, my, mh;
+        final String key;
+
+        Triple(Class<?> c, String key, String[] xNames, String[] yNames, String[] hNames) {
+            this.key = key;
+            fx = publicNumberField(c, xNames);
+            fy = publicNumberField(c, yNames);
+            fh = publicNumberField(c, hNames);
+            mx = fx != null ? null : Reflect.method(c, 0, xNames);
+            my = fy != null ? null : Reflect.method(c, 0, yNames);
+            mh = fh != null ? null : Reflect.method(c, 0, hNames);
+        }
+
+        boolean hasXY() {
+            return (fx != null || mx != null) && (fy != null || my != null);
+        }
+
+        boolean hasH() {
+            return fh != null || mh != null;
+        }
+
+        double x(Object o) {
+            return fx != null ? Reflect.getDouble(o, fx, key) : Reflect.invokeDouble(o, mx, key);
+        }
+
+        double y(Object o) {
+            return fy != null ? Reflect.getDouble(o, fy, key) : Reflect.invokeDouble(o, my, key);
+        }
+
+        double h(Object o) {
+            if (fh != null) return Reflect.getDouble(o, fh, key);
+            return mh != null ? Reflect.invokeDouble(o, mh, key) : Double.NaN;
+        }
+    }
+
+    private static Field publicNumberField(Class<?> c, String[] names) {
+        for (String n : names) {
+            try {
+                Field f = c.getField(n);
+                Class<?> t = f.getType();
+                if (t == double.class || t == float.class || t == int.class || t == long.class) {
+                    try {
+                        f.setAccessible(true);
+                    } catch (Throwable ignored) {
+                    }
+                    return f;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static final String[] X = {"x", "getX"};
+    private static final String[] Y = {"y", "getY"};
+    private static final String[] HEADING = {"heading", "getHeading", "h"};
+    private static final String[] VX = {"vx", "getXComponent", "getX", "x"};
+    private static final String[] VY = {"vy", "getYComponent", "getY", "y"};
+    private static final String[] OMEGA = {"omega", "getOmega"};
+
+    /** Pose-like objects: Pedro 3 {@code x()/y()/heading()}, Pedro 1/2 {@code getX()/getY()/getHeading()}, points. */
+    private static final ConcurrentHashMap<Class<?>, Triple> POSES = new ConcurrentHashMap<Class<?>, Triple>();
+    /** Velocity-like objects: Pedro 3 {@code Velocity} fields {@code vx/vy/omega}, Pedro 1/2 {@code Vector}. */
+    private static final ConcurrentHashMap<Class<?>, Triple> VELOCITIES = new ConcurrentHashMap<Class<?>, Triple>();
+
+    private static Triple pose(Class<?> c) {
+        Triple t = POSES.get(c);
+        if (t == null) {
+            t = new Triple(c, "Kinetic adapter: reading " + c.getName(), X, Y, HEADING);
+            POSES.putIfAbsent(c, t);
+        }
+        return t;
+    }
+
+    private static Triple velocity(Class<?> c) {
+        Triple t = VELOCITIES.get(c);
+        if (t == null) {
+            t = new Triple(c, "Kinetic adapter: reading " + c.getName(), VX, VY, OMEGA);
+            VELOCITIES.putIfAbsent(c, t);
+        }
+        return t;
+    }
+
+    private static String nameOr(String name, String def) {
+        return name == null || name.isEmpty() ? def : name;
+    }
+
+    // ================================================================================================ Pedro Pathing
+
+    /** Members of one Follower class. Pedro 3: pose(), velocity(), currentPath(); Pedro 1/2: getPose(), ... */
+    private static final class PedroAccess {
+        final Method pose, velocity, angularVelocity, path;
+        final String key;
+
+        PedroAccess(Class<?> c) {
+            key = "Kinetic.pedro: " + c.getName();
+            pose = Reflect.method(c, 0, "pose", "getPose");
+            velocity = Reflect.method(c, 0, "velocity", "getVelocity");
+            angularVelocity = Reflect.method(c, "getAngularVelocity", 0);
+            path = Reflect.method(c, 0, "currentPath", "getCurrentPath");
+            if (pose == null) Reflect.note(key, key + " has no pose() or getPose(); nothing published");
+        }
+    }
+
+    private static final ConcurrentHashMap<Class<?>, PedroAccess> PEDRO = new ConcurrentHashMap<Class<?>, PedroAccess>();
+    /** Pedro paths: Pedro 3 {@code get(double t)}, Pedro 1/2 {@code getPoint(double t)}. */
+    private static final ConcurrentHashMap<Class<?>, Method[]> PEDRO_PATHS = new ConcurrentHashMap<Class<?>, Method[]>();
+
+    /**
+     * Publishes a Pedro Pathing {@code Follower} as pose {@code "Robot"} and its current path as {@code "Path"}.
+     * Same as {@code pedro(follower, "Robot", "Path")}.
+     *
+     * @param follower the team's {@code Follower} (Pedro 3.x, 2.x, or 1.x). Ivy teams pass the same Follower they give
+     *                 {@code PedroCommands.follow}; Ivy has no pose API of its own.
+     */
+    public static void pedro(Object follower) {
+        pedro(follower, "Robot", "Path");
+    }
+
+    /**
+     * Publishes a Pedro Pathing {@code Follower}: {@code Field/<poseName>} (inches, radians, {@code meta.frame =
+     * "pedro"}), {@code <poseName>/Velocity} ({@code [vx, vy, omega]}, field-relative), {@code <poseName>/HeadingDeg},
+     * and, when {@code pathName} is not null, the current path as {@code Field/<pathName>} (33 points sampled from
+     * t = 0 to 1, published again only when the follower switches to a different path object; the last path stays
+     * drawn when the follower is idle).
+     *
+     * <p>Members read (the Pedro 3 name first, then the 1.x/2.x name): {@code pose()} / {@code getPose()} with
+     * {@code x()}, {@code y()}, {@code heading()} or {@code getX()}, {@code getY()}, {@code getHeading()};
+     * {@code velocity()} (fields {@code vx}, {@code vy}, {@code omega}) / {@code getVelocity()} ({@code getXComponent()},
+     * {@code getYComponent()}, with {@code getAngularVelocity()} on 2.x); {@code currentPath()} with {@code get(t)} /
+     * {@code getCurrentPath()} with {@code getPoint(t)}. Velocity is published as field-relative: true for Pedro 3 with
+     * the Pinpoint localizer; other localizers are assumed to match. Never calls {@code update()}.
+     *
+     * @param follower the team's Follower; null logs once and returns
+     * @param poseName odometry name (null = "Robot")
+     * @param pathName path topic leaf under {@code Field/}, or null for no path
+     */
+    public static void pedro(Object follower, String poseName, String pathName) {
+        if (Reflect.off()) return;
+        try {
+            if (follower == null) {
+                Reflect.note("pedro:null", "Kinetic.pedro: the follower is null; nothing published");
+                return;
+            }
+            Class<?> c = follower.getClass();
+            PedroAccess a = PEDRO.get(c);
+            if (a == null) {
+                a = new PedroAccess(c);
+                PEDRO.putIfAbsent(c, a);
+            }
+            if (a.pose == null) return;
+            Out.Odom o = Out.odom(nameOr(poseName, "Robot"));
+
+            Object p = Reflect.invoke(follower, a.pose, NO_ARGS, a.key);
+            if (p != null) {
+                Triple t = pose(p.getClass());
+                o.pose(t.x(p), t.y(p), t.h(p), -1, "pedro", true);
+            }
+
+            if (a.velocity != null) {
+                Object v = Reflect.invoke(follower, a.velocity, NO_ARGS, a.key);
+                if (v != null) {
+                    Triple t = velocity(v.getClass());
+                    if (t.hasXY()) {
+                        double w = t.hasH() ? t.h(v) : Reflect.invokeDouble(follower, a.angularVelocity, a.key);
+                        o.velocity(t.x(v), t.y(v), w, true);
+                    }
+                }
+            }
+
+            if (pathName != null && a.path != null) {
+                Object path = Reflect.invoke(follower, a.path, NO_ARGS, a.key);
+                if (path != null && path != o.lastPath) {
+                    o.lastPath = path;
+                    publishPedroPath(path, pathName);
+                }
+            }
+        } catch (Throwable t) {
+            Reflect.fail("Kinetic.pedro", t);
+        }
+    }
+
+    private static void publishPedroPath(Object path, String pathName) {
+        Class<?> c = path.getClass();
+        Method[] m = PEDRO_PATHS.get(c);
+        if (m == null) {
+            Method get = Reflect.doubleArgMethod(c, "get", 1);
+            if (get == null) get = Reflect.doubleArgMethod(c, "getPoint", 1);
+            m = new Method[]{get};
+            PEDRO_PATHS.putIfAbsent(c, m);
+            if (get == null) {
+                Reflect.note("pedro-path:" + c.getName(),
+                        "Kinetic.pedro: path class " + c.getName() + " has no get(double) or getPoint(double); path not drawn");
+            }
+        }
+        if (m[0] == null) return;
+        String key = "Kinetic.pedro: " + c.getName() + ".get";
+        double[] xy = new double[PATH_SAMPLES * 2];
+        int n = 0;
+        for (int i = 0; i < PATH_SAMPLES; i++) {
+            Object pt = Reflect.invoke(path, m[0], new Object[]{(double) i / (PATH_SAMPLES - 1)}, key);
+            if (pt == null) continue;
+            Triple t = pose(pt.getClass());
+            double x = t.x(pt), y = t.y(pt);
+            if (Double.isNaN(x) || Double.isNaN(y)) continue;
+            xy[n++] = x;
+            xy[n++] = y;
+        }
+        if (n >= 4) Out.path(pathName, xy, n, "pedro");
+    }
+
+    // ================================================================================================ Road Runner
+
+    /** How a Road Runner object yields a pose (decided once per class). */
+    private static final class RrAccess {
+        static final int NONE = 0, POSE2D = 1, XYH = 2, VIA_METHOD = 3, VIA_FIELD = 4;
+        final int mode;
+        // POSE2D: position (Vector2d) and heading (Rotation2d), by field or getter
+        final Field position, heading;
+        final Method getPosition, getHeading;
+        // XYH (Road Runner 0.5 Pose2d): getX(), getY(), getHeading() returning double
+        final Triple xyh;
+        // VIA_METHOD: getPose() / getPoseEstimate(); VIA_FIELD: localizer / pose
+        final Method via;
+        final Field viaField;
+        final String key;
+
+        RrAccess(Class<?> c) {
+            key = "Kinetic.roadRunner: " + c.getName();
+            Field pf = Reflect.field(c, "position");
+            Field hf = Reflect.field(c, "heading");
+            if (pf != null && !pf.getType().isPrimitive() && hf != null && !hf.getType().isPrimitive()) {
+                mode = POSE2D;
+                position = pf;
+                heading = hf;
+                getPosition = null;
+                getHeading = null;
+                xyh = null;
+                via = null;
+                viaField = null;
+                return;
+            }
+            Method gp = Reflect.method(c, "getPosition", 0);
+            Method gh = Reflect.method(c, "getHeading", 0);
+            position = null;
+            heading = null;
+            if (gp != null && gh != null && !gp.getReturnType().isPrimitive() && !gh.getReturnType().isPrimitive()
+                    && gh.getReturnType() != Double.class) {
+                mode = POSE2D;
+                getPosition = gp;
+                getHeading = gh;
+                xyh = null;
+                via = null;
+                viaField = null;
+                return;
+            }
+            getPosition = null;
+            getHeading = null;
+            Method gx = Reflect.method(c, "getX", 0);
+            if (gx != null && gh != null && Reflect.method(c, "getY", 0) != null
+                    && (gh.getReturnType() == double.class || gh.getReturnType() == Double.class)) {
+                mode = XYH;
+                xyh = new Triple(c, key, X, Y, HEADING);
+                via = null;
+                viaField = null;
+                return;
+            }
+            xyh = null;
+            Method v = Reflect.method(c, 0, "getPose", "getPoseEstimate");
+            if (v != null && !v.getReturnType().isPrimitive()) {
+                mode = VIA_METHOD;
+                via = v;
+                viaField = null;
+                return;
+            }
+            via = null;
+            Field vf = Reflect.field(c, "localizer");
+            if (vf == null || vf.getType().isPrimitive()) vf = Reflect.field(c, "pose");
+            if (vf != null && !vf.getType().isPrimitive()) {
+                mode = VIA_FIELD;
+                viaField = vf;
+                return;
+            }
+            viaField = null;
+            mode = NONE;
+        }
+    }
+
+    private static final ConcurrentHashMap<Class<?>, RrAccess> RR = new ConcurrentHashMap<Class<?>, RrAccess>();
+
+    private static RrAccess rr(Class<?> c) {
+        RrAccess a = RR.get(c);
+        if (a == null) {
+            a = new RrAccess(c);
+            RR.putIfAbsent(c, a);
+        }
+        return a;
+    }
+
+    /** Rotation2d: fields {@code real}/{@code imag} (heading = atan2(imag, real)), else {@code toDouble()}. */
+    private static final class RotAccess {
+        final Field real, imag;
+        final Method toDouble, getReal, getImag;
+        final String key;
+
+        RotAccess(Class<?> c) {
+            key = "Kinetic.roadRunner: " + c.getName();
+            real = publicNumberField(c, new String[]{"real"});
+            imag = publicNumberField(c, new String[]{"imag"});
+            toDouble = Reflect.method(c, "toDouble", 0);
+            getReal = Reflect.method(c, "getReal", 0);
+            getImag = Reflect.method(c, "getImag", 0);
+        }
+
+        double radians(Object r) {
+            if (r instanceof Number) return ((Number) r).doubleValue();
+            if (real != null && imag != null) {
+                return Math.atan2(Reflect.getDouble(r, imag, key), Reflect.getDouble(r, real, key));
+            }
+            if (toDouble != null) return Reflect.invokeDouble(r, toDouble, key);
+            if (getReal != null && getImag != null) {
+                return Math.atan2(Reflect.invokeDouble(r, getImag, key), Reflect.invokeDouble(r, getReal, key));
+            }
+            return Double.NaN;
+        }
+    }
+
+    private static final ConcurrentHashMap<Class<?>, RotAccess> ROTS = new ConcurrentHashMap<Class<?>, RotAccess>();
+
+    private static RotAccess rot(Class<?> c) {
+        RotAccess a = ROTS.get(c);
+        if (a == null) {
+            a = new RotAccess(c);
+            ROTS.putIfAbsent(c, a);
+        }
+        return a;
+    }
+
+    /** PoseVelocity2d: {@code linearVel} (Vector2d) and {@code angVel}, by field or getter. */
+    private static final class RrVelAccess {
+        final Field linear, ang;
+        final Method getLinear, getAng;
+        final Triple xyh;
+        final String key;
+
+        RrVelAccess(Class<?> c) {
+            key = "Kinetic.roadRunner: " + c.getName();
+            Field lf = Reflect.field(c, "linearVel");
+            linear = lf != null && !lf.getType().isPrimitive() ? lf : null;
+            ang = publicNumberField(c, new String[]{"angVel"});
+            getLinear = linear != null ? null : Reflect.method(c, "getLinearVel", 0);
+            getAng = ang != null ? null : Reflect.method(c, "getAngVel", 0);
+            // Road Runner 0.5: a Pose2d velocity with getX(), getY(), getHeading()
+            xyh = linear == null && getLinear == null ? new Triple(c, key, X, Y, HEADING) : null;
+        }
+    }
+
+    private static final ConcurrentHashMap<Class<?>, RrVelAccess> RR_VELS = new ConcurrentHashMap<Class<?>, RrVelAccess>();
+
+    /**
+     * Publishes a Road Runner pose as {@code "Robot"}. Same as {@code roadRunner(poseSource, null, "Robot")}.
+     *
+     * @param poseSource a {@code Pose2d}, a localizer with {@code getPose()}, or a drive ({@code MecanumDrive},
+     *                   {@code TankDrive}) with a {@code localizer} or {@code pose} field
+     */
+    public static void roadRunner(Object poseSource) {
+        roadRunner(poseSource, null, "Robot");
+    }
+
+    /**
+     * Publishes a Road Runner pose: {@code Field/<poseName>} (inches, radians, {@code meta.frame = "ftc"}),
+     * {@code <poseName>/HeadingDeg}, and, when {@code poseVelocity} is given, {@code <poseName>/Velocity} as
+     * robot-relative {@code [vx, vy, omega]}.
+     *
+     * <p>{@code poseSource} may be a Road Runner 1.0 {@code Pose2d} (fields {@code position} → {@code Vector2d} with
+     * {@code x}, {@code y}; {@code heading} → {@code Rotation2d} with {@code real}, {@code imag}, read as
+     * {@code atan2(imag, real)}, the same as {@code toDouble()}), a localizer with {@code getPose()}, a drive with a
+     * {@code localizer} field (2024 quickstart) or a public {@code pose} field (older quickstart), or a Road Runner 0.5
+     * {@code Pose2d} ({@code getX()}, {@code getY()}, {@code getHeading()}) or drive ({@code getPoseEstimate()}). Kotlin
+     * properties without {@code @JvmField} are read through their getters.
+     *
+     * <p>{@code poseVelocity} is the {@code PoseVelocity2d} the team's own {@code updatePoseEstimate()} or
+     * {@code localizer.update()} returned (fields {@code linearVel}, {@code angVel}); this adapter never calls those
+     * methods itself. Road Runner 1.0 names come from its published sources (the jar was not on the machine that
+     * verified the other adapters); a wrong name only skips that value.
+     *
+     * @param poseSource   pose, localizer, or drive; null logs once and returns
+     * @param poseVelocity the latest {@code PoseVelocity2d}, or null for no velocity
+     * @param poseName     odometry name (null = "Robot")
+     */
+    public static void roadRunner(Object poseSource, Object poseVelocity, String poseName) {
+        if (Reflect.off()) return;
+        try {
+            if (poseSource == null) {
+                Reflect.note("roadRunner:null", "Kinetic.roadRunner: the pose source is null; nothing published");
+                return;
+            }
+            Out.Odom o = Out.odom(nameOr(poseName, "Robot"));
+            Object p = poseSource;
+            for (int depth = 0; depth < 4 && p != null; depth++) {
+                RrAccess a = rr(p.getClass());
+                if (a.mode == RrAccess.POSE2D) {
+                    Object pos = a.position != null ? Reflect.get(p, a.position, a.key)
+                            : Reflect.invoke(p, a.getPosition, NO_ARGS, a.key);
+                    Object hd = a.heading != null ? Reflect.get(p, a.heading, a.key)
+                            : Reflect.invoke(p, a.getHeading, NO_ARGS, a.key);
+                    if (pos == null || hd == null) return;
+                    Triple v = pose(pos.getClass());
+                    o.pose(v.x(pos), v.y(pos), rot(hd.getClass()).radians(hd), -1, "ftc", true);
+                    break;
+                } else if (a.mode == RrAccess.XYH) {
+                    o.pose(a.xyh.x(p), a.xyh.y(p), a.xyh.h(p), -1, "ftc", true);
+                    break;
+                } else if (a.mode == RrAccess.VIA_METHOD) {
+                    p = Reflect.invoke(p, a.via, NO_ARGS, a.key);
+                } else if (a.mode == RrAccess.VIA_FIELD) {
+                    p = Reflect.get(p, a.viaField, a.key);
+                } else {
+                    Reflect.note(a.key, a.key + " is not a Pose2d and has no getPose(), localizer, or pose; nothing published");
+                    return;
+                }
+            }
+            if (poseVelocity != null) publishRrVelocity(o, poseVelocity);
+        } catch (Throwable t) {
+            Reflect.fail("Kinetic.roadRunner", t);
+        }
+    }
+
+    private static void publishRrVelocity(Out.Odom o, Object vel) {
+        Class<?> c = vel.getClass();
+        RrVelAccess a = RR_VELS.get(c);
+        if (a == null) {
+            a = new RrVelAccess(c);
+            RR_VELS.putIfAbsent(c, a);
+        }
+        if (a.xyh != null) {
+            if (a.xyh.hasXY()) o.velocity(a.xyh.x(vel), a.xyh.y(vel), a.xyh.h(vel), false);
+            else Reflect.note(a.key, a.key + " has no linearVel or getX(); velocity not published");
+            return;
+        }
+        Object lin = a.linear != null ? Reflect.get(vel, a.linear, a.key) : Reflect.invoke(vel, a.getLinear, NO_ARGS, a.key);
+        double w = a.ang != null ? Reflect.getDouble(vel, a.ang, a.key) : Reflect.invokeDouble(vel, a.getAng, a.key);
+        if (lin == null) return;
+        Triple t = pose(lin.getClass());
+        o.velocity(t.x(lin), t.y(lin), w, false);
+    }
+
+    // ================================================================================================ goBILDA Pinpoint
+
+    private static final double IN_PER_MM = 0.03937007874015748;
+
+    /** Members of one Pinpoint driver class: SDK 10+ unit-argument getters, else the older no-argument (mm) getters. */
+    private static final class PinpointAccess {
+        final Reflect.Call posX, posY, heading, velX, velY, headingVel;
+        final Method lPosX, lPosY, lHeading, lVelX, lVelY, lHeadingVel, status;
+        final boolean modern, legacy;
+        final String key;
+
+        PinpointAccess(Class<?> c) {
+            key = "Kinetic.pinpoint: " + c.getName();
+            posX = Reflect.enumMethod(c, "getPosX", "INCH", "DistanceUnit");
+            posY = Reflect.enumMethod(c, "getPosY", "INCH", "DistanceUnit");
+            heading = Reflect.enumMethod(c, "getHeading", "RADIANS", "AngleUnit");
+            velX = Reflect.enumMethod(c, "getVelX", "INCH", "DistanceUnit");
+            velY = Reflect.enumMethod(c, "getVelY", "INCH", "DistanceUnit");
+            headingVel = Reflect.enumMethod(c, "getHeadingVelocity", "RADIANS", "UnnormalizedAngleUnit");
+            lPosX = Reflect.method(c, "getPosX", 0);
+            lPosY = Reflect.method(c, "getPosY", 0);
+            lHeading = Reflect.method(c, "getHeading", 0);
+            lVelX = Reflect.method(c, "getVelX", 0);
+            lVelY = Reflect.method(c, "getVelY", 0);
+            lHeadingVel = Reflect.method(c, "getHeadingVelocity", 0);
+            status = Reflect.method(c, "getDeviceStatus", 0);
+            modern = posX != null && posY != null && heading != null;
+            legacy = !modern && lPosX != null && lPosY != null && lHeading != null;
+            if (!modern && !legacy) {
+                Reflect.note(key, key + " has no getPosX(DistanceUnit) or getPosX(); nothing published");
+            }
+        }
+    }
+
+    private static final ConcurrentHashMap<Class<?>, PinpointAccess> PINPOINT = new ConcurrentHashMap<Class<?>, PinpointAccess>();
+
+    /** Publishes a goBILDA Pinpoint as pose {@code "Pinpoint"}. Same as {@code pinpoint(driver, "Pinpoint")}. */
+    public static void pinpoint(Object driver) {
+        pinpoint(driver, "Pinpoint");
+    }
+
+    /**
+     * Publishes a goBILDA Pinpoint ({@code GoBildaPinpointDriver}): {@code Field/<poseName>} (inches, radians, in the
+     * frame named with {@code Kinetic.setFieldFrame}), {@code <poseName>/Velocity} (field-relative in/s and rad/s),
+     * {@code <poseName>/HeadingDeg}, and {@code <poseName>/Status} (the device status name, for example {@code READY}).
+     *
+     * <p>Reads the values the team's own {@code update()} fetched, so it adds no I2C traffic: SDK 10+ (verified against
+     * SDK 12.0.0) {@code getPosX(DistanceUnit.INCH)}, {@code getPosY(INCH)}, {@code getHeading(AngleUnit.RADIANS)},
+     * {@code getVelX(INCH)}, {@code getVelY(INCH)}, {@code getHeadingVelocity(UnnormalizedAngleUnit.RADIANS)},
+     * {@code getDeviceStatus()}; the older goBILDA driver's no-argument getters (millimeters and radians) otherwise.
+     *
+     * @param driver   the Pinpoint driver; null logs once and returns
+     * @param poseName odometry name (null = "Pinpoint")
+     */
+    public static void pinpoint(Object driver, String poseName) {
+        if (Reflect.off()) return;
+        try {
+            if (driver == null) {
+                Reflect.note("pinpoint:null", "Kinetic.pinpoint: the driver is null; nothing published");
+                return;
+            }
+            Class<?> c = driver.getClass();
+            PinpointAccess a = PINPOINT.get(c);
+            if (a == null) {
+                a = new PinpointAccess(c);
+                PINPOINT.putIfAbsent(c, a);
+            }
+            if (!a.modern && !a.legacy) return;
+            Out.Odom o = Out.odom(nameOr(poseName, "Pinpoint"));
+            double x, y, h, vx, vy, w;
+            if (a.modern) {
+                x = Reflect.invokeDouble(driver, a.posX, a.key);
+                y = Reflect.invokeDouble(driver, a.posY, a.key);
+                h = Reflect.invokeDouble(driver, a.heading, a.key);
+                vx = Reflect.invokeDouble(driver, a.velX, a.key);
+                vy = Reflect.invokeDouble(driver, a.velY, a.key);
+                w = Reflect.invokeDouble(driver, a.headingVel, a.key);
+            } else {
+                x = Reflect.invokeDouble(driver, a.lPosX, a.key) * IN_PER_MM;
+                y = Reflect.invokeDouble(driver, a.lPosY, a.key) * IN_PER_MM;
+                h = Reflect.invokeDouble(driver, a.lHeading, a.key);
+                vx = Reflect.invokeDouble(driver, a.lVelX, a.key) * IN_PER_MM;
+                vy = Reflect.invokeDouble(driver, a.lVelY, a.key) * IN_PER_MM;
+                w = Reflect.invokeDouble(driver, a.lHeadingVel, a.key);
+            }
+            o.pose(x, y, h, -1, null, true);
+            o.velocity(vx, vy, w, true);
+            if (a.status != null) o.status(Reflect.enumName(Reflect.invoke(driver, a.status, NO_ARGS, a.key)));
+        } catch (Throwable t) {
+            Reflect.fail("Kinetic.pinpoint", t);
+        }
+    }
+
+    // ================================================================================================ SparkFun OTOS
+
+    /** Members of one OTOS class: {@code getPosVelAcc(Pose2D, Pose2D, Pose2D)}, else getPosition()/getVelocity(). */
+    private static final class OtosAccess {
+        final Method posVelAcc, getPosition, getVelocity, linearUnit, angularUnit;
+        final Class<?> bufferType;
+        final Triple buffer;
+        final String key;
+
+        OtosAccess(Class<?> c) {
+            key = "Kinetic.otos: " + c.getName();
+            Method pva = null;
+            Class<?> bt = null;
+            try {
+                for (Method m : c.getMethods()) {
+                    Class<?>[] p = m.getParameterTypes();
+                    if (m.getName().equals("getPosVelAcc") && p.length == 3 && p[0] == p[1] && p[1] == p[2]
+                            && !p[0].isPrimitive()) {
+                        try {
+                            m.setAccessible(true);
+                        } catch (Throwable ignored) {
+                        }
+                        pva = m;
+                        bt = p[0];
+                        break;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            Triple t = bt == null ? null : new Triple(bt, key, new String[]{"x"}, new String[]{"y"}, new String[]{"h"});
+            if (t != null && (!t.hasXY() || !t.hasH())) {
+                pva = null;
+                bt = null;
+                t = null;
+            }
+            posVelAcc = pva;
+            bufferType = bt;
+            buffer = t;
+            getPosition = Reflect.method(c, "getPosition", 0);
+            getVelocity = Reflect.method(c, "getVelocity", 0);
+            linearUnit = Reflect.method(c, "getLinearUnit", 0);
+            angularUnit = Reflect.method(c, "getAngularUnit", 0);
+            if (posVelAcc == null && getPosition == null) {
+                Reflect.note(key, key + " has no getPosVelAcc(...) or getPosition(); nothing published");
+            }
+        }
+    }
+
+    private static final ConcurrentHashMap<Class<?>, OtosAccess> OTOS = new ConcurrentHashMap<Class<?>, OtosAccess>();
+
+    /** Publishes a SparkFun OTOS as pose {@code "OTOS"}. Same as {@code otos(sensor, "OTOS")}. */
+    public static void otos(Object sensor) {
+        otos(sensor, "OTOS");
+    }
+
+    /**
+     * Publishes a SparkFun OTOS ({@code SparkFunOTOS}): {@code Field/<poseName>} (inches, radians, in the frame named
+     * with {@code Kinetic.setFieldFrame}), {@code <poseName>/Velocity} (field-relative), and
+     * {@code <poseName>/HeadingDeg}.
+     *
+     * <p>Reads position and velocity with one {@code getPosVelAcc(Pose2D, Pose2D, Pose2D)} burst into three buffers
+     * this adapter creates once per sensor (public fields {@code x}, {@code y}, {@code h}); without that method, with
+     * {@code getPosition()} and {@code getVelocity()}. Units come from {@code getLinearUnit()} and
+     * {@code getAngularUnit()} (driver-side settings, no I2C), read on the first call; the SDK's defaults, inches and
+     * degrees, are assumed when they cannot be read. Cost: one I2C read of about 1 ms per call, so call it once per
+     * loop. Verified against FTC SDK 12.0.0.
+     *
+     * @param sensor   the OTOS; null logs once and returns
+     * @param poseName odometry name (null = "OTOS")
+     */
+    public static void otos(Object sensor, String poseName) {
+        if (Reflect.off()) return;
+        try {
+            if (sensor == null) {
+                Reflect.note("otos:null", "Kinetic.otos: the sensor is null; nothing published");
+                return;
+            }
+            Class<?> c = sensor.getClass();
+            OtosAccess a = OTOS.get(c);
+            if (a == null) {
+                a = new OtosAccess(c);
+                OTOS.putIfAbsent(c, a);
+            }
+            if (a.posVelAcc == null && a.getPosition == null) return;
+            Out.Odom o = Out.odom(nameOr(poseName, "OTOS"));
+            if (Double.isNaN(o.otosInchesPer)) {
+                double lin = a.linearUnit == null ? Double.NaN
+                        : Reflect.inchesPer(Reflect.enumName(Reflect.invoke(sensor, a.linearUnit, NO_ARGS, a.key)));
+                double ang = a.angularUnit == null ? Double.NaN
+                        : Reflect.radiansPer(Reflect.enumName(Reflect.invoke(sensor, a.angularUnit, NO_ARGS, a.key)));
+                o.otosRadiansPer = Double.isNaN(ang) ? Math.PI / 180.0 : ang;
+                o.otosInchesPer = Double.isNaN(lin) ? 1.0 : lin;
+            }
+            double k = o.otosInchesPer, r = o.otosRadiansPer;
+
+            if (a.posVelAcc != null) {
+                if (o.otosBuffers == null || o.otosBufferType != a.bufferType) {
+                    Object p = Reflect.newInstance(a.bufferType), v = Reflect.newInstance(a.bufferType),
+                            acc = Reflect.newInstance(a.bufferType);
+                    o.otosBuffers = p != null && v != null && acc != null ? new Object[]{p, v, acc} : null;
+                    o.otosBufferType = a.bufferType;
+                }
+                Object[] b = o.otosBuffers;
+                if (b != null) {
+                    Reflect.invoke(sensor, a.posVelAcc, b, a.key);
+                    Triple t = a.buffer;
+                    o.pose(t.x(b[0]) * k, t.y(b[0]) * k, t.h(b[0]) * r, -1, null, true);
+                    o.velocity(t.x(b[1]) * k, t.y(b[1]) * k, t.h(b[1]) * r, true);
+                    return;
+                }
+            }
+            Object p = Reflect.invoke(sensor, a.getPosition, NO_ARGS, a.key);
+            if (p != null) {
+                Triple t = otosPose(p.getClass(), a.key);
+                o.pose(t.x(p) * k, t.y(p) * k, t.h(p) * r, -1, null, true);
+            }
+            Object v = Reflect.invoke(sensor, a.getVelocity, NO_ARGS, a.key);
+            if (v != null) {
+                Triple t = otosPose(v.getClass(), a.key);
+                o.velocity(t.x(v) * k, t.y(v) * k, t.h(v) * r, true);
+            }
+        } catch (Throwable t) {
+            Reflect.fail("Kinetic.otos", t);
+        }
+    }
+
+    private static final ConcurrentHashMap<Class<?>, Triple> OTOS_POSES = new ConcurrentHashMap<Class<?>, Triple>();
+
+    private static Triple otosPose(Class<?> c, String key) {
+        Triple t = OTOS_POSES.get(c);
+        if (t == null) {
+            t = new Triple(c, key, new String[]{"x"}, new String[]{"y"}, new String[]{"h"});
+            OTOS_POSES.putIfAbsent(c, t);
+        }
+        return t;
+    }
+
+    // ================================================================================================ Pose3D (SDK navigation)
+
+    /**
+     * SDK {@code Pose3D}: {@code getPosition()} → {@code Position} (public {@code x}, {@code y}, {@code z},
+     * {@code unit}); {@code getOrientation()} → {@code YawPitchRollAngles} with {@code getYaw(AngleUnit)}.
+     */
+    private static final class Pose3dAccess {
+        final Method position, orientation;
+        final String key;
+
+        Pose3dAccess(Class<?> c) {
+            key = "Kinetic adapter: reading " + c.getName();
+            position = Reflect.method(c, "getPosition", 0);
+            orientation = Reflect.method(c, "getOrientation", 0);
+        }
+    }
+
+    private static final class PositionAccess {
+        final Field x, y, z, unit;
+        final String key;
+
+        PositionAccess(Class<?> c) {
+            key = "Kinetic adapter: reading " + c.getName();
+            x = publicNumberField(c, new String[]{"x"});
+            y = publicNumberField(c, new String[]{"y"});
+            z = publicNumberField(c, new String[]{"z"});
+            Field u = null;
+            try {
+                u = c.getField("unit");
+            } catch (Throwable ignored) {
+            }
+            unit = u;
+        }
+
+        /** Inches per unit of this position (its {@code unit} field; meters when absent, the Limelight's unit). */
+        double inchesPer(Object p, double def) {
+            double k = Reflect.inchesPer(Reflect.enumName(Reflect.get(p, unit, key)));
+            return Double.isNaN(k) ? def : k;
+        }
+    }
+
+    /** YawPitchRollAngles: {@code getYaw(AngleUnit.RADIANS)} and {@code getYaw(AngleUnit.DEGREES)}. */
+    private static final class YawAccess {
+        final Reflect.Call rad, deg;
+        final String key;
+
+        YawAccess(Class<?> c) {
+            key = "Kinetic adapter: reading " + c.getName();
+            rad = Reflect.enumMethod(c, "getYaw", "RADIANS", "AngleUnit");
+            deg = Reflect.enumMethod(c, "getYaw", "DEGREES", "AngleUnit");
+        }
+    }
+
+    private static final ConcurrentHashMap<Class<?>, Pose3dAccess> POSE3D = new ConcurrentHashMap<Class<?>, Pose3dAccess>();
+    private static final ConcurrentHashMap<Class<?>, PositionAccess> POSITIONS = new ConcurrentHashMap<Class<?>, PositionAccess>();
+    private static final ConcurrentHashMap<Class<?>, YawAccess> YAWS = new ConcurrentHashMap<Class<?>, YawAccess>();
+
+    private static Pose3dAccess pose3d(Class<?> c) {
+        Pose3dAccess a = POSE3D.get(c);
+        if (a == null) {
+            a = new Pose3dAccess(c);
+            POSE3D.putIfAbsent(c, a);
+        }
+        return a;
+    }
+
+    private static PositionAccess position(Class<?> c) {
+        PositionAccess a = POSITIONS.get(c);
+        if (a == null) {
+            a = new PositionAccess(c);
+            POSITIONS.putIfAbsent(c, a);
+        }
+        return a;
+    }
+
+    private static YawAccess yaw(Class<?> c) {
+        YawAccess a = YAWS.get(c);
+        if (a == null) {
+            a = new YawAccess(c);
+            YAWS.putIfAbsent(c, a);
+        }
+        return a;
+    }
+
+    /** Scratch for one Pose3D read: x, y, z in inches, yaw in radians. */
+    private static final class P3 {
+        double x, y, z, yawRad, yawDeg;
+    }
+
+    /**
+     * Reads a Pose3D into {@code out} (inches, radians and degrees). {@code defInchesPer} is used when the position has
+     * no readable unit. Returns false when the pose or its position cannot be read.
+     */
+    private static boolean readPose3d(Object pose, P3 out, double defInchesPer) {
+        if (pose == null) return false;
+        Pose3dAccess a = pose3d(pose.getClass());
+        Object pos = Reflect.invoke(pose, a.position, NO_ARGS, a.key);
+        if (pos == null) return false;
+        PositionAccess pa = position(pos.getClass());
+        double k = pa.inchesPer(pos, defInchesPer);
+        out.x = Reflect.getDouble(pos, pa.x, pa.key) * k;
+        out.y = Reflect.getDouble(pos, pa.y, pa.key) * k;
+        out.z = Reflect.getDouble(pos, pa.z, pa.key) * k;
+        Object o = Reflect.invoke(pose, a.orientation, NO_ARGS, a.key);
+        if (o != null) {
+            YawAccess ya = yaw(o.getClass());
+            out.yawRad = Reflect.invokeDouble(o, ya.rad, ya.key);
+            out.yawDeg = Reflect.invokeDouble(o, ya.deg, ya.key);
+            if (Double.isNaN(out.yawDeg) && !Double.isNaN(out.yawRad)) out.yawDeg = Math.toDegrees(out.yawRad);
+        } else {
+            out.yawRad = Double.NaN;
+            out.yawDeg = Double.NaN;
+        }
+        return !Double.isNaN(out.x) && !Double.isNaN(out.y);
+    }
+
+    // ================================================================================================ Limelight 3A
+
+    private static final double IN_PER_M = 39.37007874015748;
+
+    private static final class LimelightAccess {
+        final Method latest, connected, running;
+        final String key;
+
+        LimelightAccess(Class<?> c) {
+            key = "Kinetic.limelight: " + c.getName();
+            latest = Reflect.method(c, "getLatestResult", 0);
+            connected = Reflect.method(c, "isConnected", 0);
+            running = Reflect.method(c, "isRunning", 0);
+            if (latest == null) Reflect.note(key, key + " has no getLatestResult(); nothing published");
+        }
+    }
+
+    private static final class LLResultAccess {
+        final Method valid, tx, ty, ta, fiducials, captureLatency, targetingLatency, staleness, stamp, botposeTagCount,
+                botpose, botposeMt2;
+        final String key;
+
+        LLResultAccess(Class<?> c) {
+            key = "Kinetic.limelight: " + c.getName();
+            valid = Reflect.method(c, "isValid", 0);
+            tx = Reflect.method(c, "getTx", 0);
+            ty = Reflect.method(c, "getTy", 0);
+            ta = Reflect.method(c, "getTa", 0);
+            fiducials = Reflect.method(c, "getFiducialResults", 0);
+            captureLatency = Reflect.method(c, "getCaptureLatency", 0);
+            targetingLatency = Reflect.method(c, "getTargetingLatency", 0);
+            staleness = Reflect.method(c, "getStaleness", 0);
+            stamp = Reflect.method(c, "getControlHubTimeStamp", 0);
+            botposeTagCount = Reflect.method(c, "getBotposeTagCount", 0);
+            botpose = Reflect.method(c, "getBotpose", 0);
+            botposeMt2 = Reflect.method(c, "getBotpose_MT2", 0);
+        }
+    }
+
+    private static final class FiducialAccess {
+        final Method id, targetPoseRobotSpace, txDeg;
+        final String key;
+
+        FiducialAccess(Class<?> c) {
+            key = "Kinetic.limelight: " + c.getName();
+            id = Reflect.method(c, "getFiducialId", 0);
+            targetPoseRobotSpace = Reflect.method(c, "getTargetPoseRobotSpace", 0);
+            txDeg = Reflect.method(c, "getTargetXDegrees", 0);
+        }
+    }
+
+    private static final ConcurrentHashMap<Class<?>, LimelightAccess> LL = new ConcurrentHashMap<Class<?>, LimelightAccess>();
+    private static final ConcurrentHashMap<Class<?>, LLResultAccess> LL_RESULTS = new ConcurrentHashMap<Class<?>, LLResultAccess>();
+    private static final ConcurrentHashMap<Class<?>, FiducialAccess> LL_FIDUCIALS = new ConcurrentHashMap<Class<?>, FiducialAccess>();
+    /** Scratch Pose3D reads, one per thread-owned call (the adapters run on one thread per source). */
+    private static final ThreadLocal<P3[]> P3S = new ThreadLocal<P3[]>() {
+        @Override
+        protected P3[] initialValue() {
+            return new P3[]{new P3(), new P3()};
+        }
+    };
+
+    /** Limelight status after this many milliseconds without a new result. */
+    static final double LIMELIGHT_STALE_MS = 1000;
+
+    /** Publishes a Limelight 3A with MegaTag 1 robot poses. Same as {@code limelight(limelight3A, name, false)}. */
+    public static void limelight(Object limelight3A, String name) {
+        limelight(limelight3A, name, false);
+    }
+
+    /**
+     * Publishes a Limelight 3A ({@code Limelight3A}) as camera {@code name} (null = "Limelight"):
+     * <ul>
+     *   <li>{@code valid}, {@code tx}, {@code ty} (degrees, + = target right and up), {@code ta} (% of the image);</li>
+     *   <li>{@code tags} (AprilTag ids in view) and {@code tagCount};</li>
+     *   <li>the nearest tag: {@code tagId}, {@code rangeIn} (straight-line distance from the robot origin to the tag,
+     *   from {@code getTargetPoseRobotSpace()}), {@code bearingDeg} (+ = left, so {@code -getTargetXDegrees()}), and
+     *   {@code yawDeg} (the tag pose's yaw in robot space);</li>
+     *   <li>{@code latencyMs} = capture + targeting latency + staleness; {@code fps} = distinct
+     *   {@code getControlHubTimeStamp()} values per second (counted here);</li>
+     *   <li>{@code status}: {@code OK}, {@code STALE} (no new result for 1 s), {@code NO_RESULT}, {@code DISCONNECTED}
+     *   ({@code isConnected()} false), or {@code STOPPED} ({@code isRunning()} false);</li>
+     *   <li>when {@code getBotposeTagCount() > 0}: the robot pose {@code getBotpose()} (or {@code getBotpose_MT2()} with
+     *   {@code megaTag2}) as {@code Field/<name>} (inches, radians, frame {@code ftc}, role {@code visionPose}), so the
+     *   Field widget can draw it next to odometry.</li>
+     * </ul>
+     * A null result publishes {@code valid = false} and the status only. Never calls {@code getStatus()} (an HTTP request
+     * to the camera on every call), {@code start()}, or {@code pipelineSwitch()}. Verified against FTC SDK 12.0.0.
+     *
+     * @param limelight3A the Limelight; null logs once and returns
+     * @param name        camera name (null = "Limelight")
+     * @param megaTag2    true to publish {@code getBotpose_MT2()} (needs {@code updateRobotOrientation} each loop)
+     */
+    public static void limelight(Object limelight3A, String name, boolean megaTag2) {
+        if (Reflect.off()) return;
+        try {
+            if (limelight3A == null) {
+                Reflect.note("limelight:null", "Kinetic.limelight: the Limelight is null; nothing published");
+                return;
+            }
+            Class<?> c = limelight3A.getClass();
+            LimelightAccess a = LL.get(c);
+            if (a == null) {
+                a = new LimelightAccess(c);
+                LL.putIfAbsent(c, a);
+            }
+            if (a.latest == null) return;
+            Out.Vision v = Out.vision(nameOr(name, "Limelight"));
+            boolean running = a.running == null || Reflect.invokeBool(limelight3A, a.running, a.key, true);
+            boolean connected = a.connected == null || Reflect.invokeBool(limelight3A, a.connected, a.key, true);
+            Object r = Reflect.invoke(limelight3A, a.latest, NO_ARGS, a.key);
+            if (r == null) {
+                v.valid.put(false);
+                v.status.put(!running ? "STOPPED" : !connected ? "DISCONNECTED" : "NO_RESULT");
+                return;
+            }
+            Class<?> rc = r.getClass();
+            LLResultAccess ra = LL_RESULTS.get(rc);
+            if (ra == null) {
+                ra = new LLResultAccess(rc);
+                LL_RESULTS.putIfAbsent(rc, ra);
+            }
+            boolean valid = Reflect.invokeBool(r, ra.valid, ra.key, false);
+            v.valid.put(valid);
+            if (valid) {
+                v.tx.put(Reflect.invokeDouble(r, ra.tx, ra.key));
+                v.ty.put(Reflect.invokeDouble(r, ra.ty, ra.key));
+                v.ta.put(Reflect.invokeDouble(r, ra.ta, ra.key));
+            }
+
+            // fiducials: ids, count, nearest tag
+            Object fl = Reflect.invoke(r, ra.fiducials, NO_ARGS, ra.key);
+            if (fl instanceof List) {
+                List<?> list = (List<?>) fl;
+                int n = list.size();
+                v.ensureIds(n);
+                P3 p3 = P3S.get()[0];
+                double best = Double.POSITIVE_INFINITY, bestId = Double.NaN, bestBearing = Double.NaN, bestYaw = Double.NaN;
+                int k = 0;
+                for (int i = 0; i < n; i++) {
+                    Object f = list.get(i);
+                    if (f == null) continue;
+                    Class<?> fc = f.getClass();
+                    FiducialAccess fa = LL_FIDUCIALS.get(fc);
+                    if (fa == null) {
+                        fa = new FiducialAccess(fc);
+                        LL_FIDUCIALS.putIfAbsent(fc, fa);
+                    }
+                    double id = Reflect.invokeDouble(f, fa.id, fa.key);
+                    if (!Double.isNaN(id)) v.ids[k++] = id;
+                    if (readPose3d(Reflect.invoke(f, fa.targetPoseRobotSpace, NO_ARGS, fa.key), p3, IN_PER_M)) {
+                        double range = Math.sqrt(p3.x * p3.x + p3.y * p3.y + p3.z * p3.z);
+                        if (range < best) {
+                            best = range;
+                            bestId = id;
+                            bestBearing = -Reflect.invokeDouble(f, fa.txDeg, fa.key);
+                            bestYaw = p3.yawDeg;
+                        }
+                    }
+                }
+                v.tags(k, n);
+                if (best < Double.POSITIVE_INFINITY) {
+                    v.tagId.put(bestId);
+                    v.rangeIn.put(best);
+                    v.bearingDeg.put(bestBearing);
+                    v.yawDeg.put(bestYaw);
+                }
+            }
+
+            double stale = Reflect.invokeDouble(r, ra.staleness, ra.key);
+            double lat = Reflect.invokeDouble(r, ra.captureLatency, ra.key)
+                    + Reflect.invokeDouble(r, ra.targetingLatency, ra.key) + (Double.isNaN(stale) ? 0 : stale);
+            if (!Double.isNaN(lat)) v.latencyMs.put(lat);
+            Object stamp = Reflect.invoke(r, ra.stamp, NO_ARGS, ra.key);
+            if (stamp instanceof Number) {
+                double fps = v.frame(((Number) stamp).longValue(), System.nanoTime());
+                if (!Double.isNaN(fps)) v.fps.put(fps);
+            }
+            v.status.put(!running ? "STOPPED" : !connected ? "DISCONNECTED"
+                    : stale > LIMELIGHT_STALE_MS ? "STALE" : "OK");
+
+            double tagCount = Reflect.invokeDouble(r, ra.botposeTagCount, ra.key);
+            if (tagCount > 0) {
+                Method bp = megaTag2 && ra.botposeMt2 != null ? ra.botposeMt2 : ra.botpose;
+                P3 p3 = P3S.get()[1];
+                if (readPose3d(Reflect.invoke(r, bp, NO_ARGS, ra.key), p3, IN_PER_M) && !Double.isNaN(p3.yawRad)) {
+                    v.robotPose(p3.x, p3.y, p3.yawRad, (int) tagCount);
+                }
+            }
+        } catch (Throwable t) {
+            Reflect.fail("Kinetic.limelight", t);
+        }
+    }
+
+    // ================================================================================================ VisionPortal AprilTags
+
+    /** One AprilTag detection class: SDK 12 keeps {@code id} on AprilTagSingleDetection, none on cluster detections. */
+    private static final class DetectionAccess {
+        final Field id, ftcPose, robotPose, stamp, distanceUnit;
+        final String key;
+
+        DetectionAccess(Class<?> c) {
+            key = "Kinetic.aprilTags: " + c.getName();
+            id = publicNumberField(c, new String[]{"id"});
+            Field f = null, rp = null, du = null;
+            try {
+                f = c.getField("ftcPose");
+            } catch (Throwable ignored) {
+            }
+            try {
+                rp = c.getField("robotPose");
+            } catch (Throwable ignored) {
+            }
+            try {
+                du = c.getField("distanceUnit");
+            } catch (Throwable ignored) {
+            }
+            ftcPose = f;
+            robotPose = rp;
+            distanceUnit = du;
+            stamp = publicNumberField(c, new String[]{"frameAcquisitionNanoTime"});
+        }
+    }
+
+    /** AprilTagPoseFtc: public fields {@code x, y, z, yaw, pitch, roll, range, bearing, elevation}. */
+    private static final class FtcPoseAccess {
+        final Field range, bearing, elevation, yaw;
+        final String key;
+
+        FtcPoseAccess(Class<?> c) {
+            key = "Kinetic.aprilTags: " + c.getName();
+            range = publicNumberField(c, new String[]{"range"});
+            bearing = publicNumberField(c, new String[]{"bearing"});
+            elevation = publicNumberField(c, new String[]{"elevation"});
+            yaw = publicNumberField(c, new String[]{"yaw"});
+        }
+    }
+
+    private static final ConcurrentHashMap<Class<?>, Method> TAG_SOURCES = new ConcurrentHashMap<Class<?>, Method>();
+    private static final ConcurrentHashMap<Class<?>, DetectionAccess> DETECTIONS = new ConcurrentHashMap<Class<?>, DetectionAccess>();
+    private static final ConcurrentHashMap<Class<?>, FtcPoseAccess> FTC_POSES = new ConcurrentHashMap<Class<?>, FtcPoseAccess>();
+    private static final ConcurrentHashMap<Class<?>, Method[]> PORTALS = new ConcurrentHashMap<Class<?>, Method[]>();
+    /** Marker for "this class has no getDetections()" in {@link #TAG_SOURCES}. */
+    private static final Method NO_METHOD = Reflect.method(Object.class, "toString", 0);
+
+    /** Publishes VisionPortal AprilTags with angles in degrees. Same as {@code aprilTags(source, name, false, null)}. */
+    public static void aprilTags(Object processorOrDetections, String name) {
+        aprilTags(processorOrDetections, name, false, null);
+    }
+
+    /** Same as {@code aprilTags(source, name, anglesInRadians, null)}. */
+    public static void aprilTags(Object processorOrDetections, String name, boolean anglesInRadians) {
+        aprilTags(processorOrDetections, name, anglesInRadians, null);
+    }
+
+    /**
+     * Publishes VisionPortal AprilTag detections as camera {@code name} (null = "AprilTags"):
+     * <ul>
+     *   <li>{@code valid} (any detection), {@code tags} (ids; cluster detections have none), {@code tagCount} (all
+     *   detections);</li>
+     *   <li>the nearest tag with an {@code ftcPose}: {@code tagId} (NaN for a cluster), {@code rangeIn},
+     *   {@code bearingDeg} (+ = left, the SDK convention), {@code yawDeg}, {@code tx = -bearing} (+ = right, the
+     *   Limelight convention), and {@code ty = elevation};</li>
+     *   <li>{@code latencyMs} from the newest {@code frameAcquisitionNanoTime} to now;</li>
+     *   <li>{@code fps} and {@code status} from {@code visionPortal} when given ({@code getFps()},
+     *   {@code getCameraState()} name); otherwise fps counted from distinct frame times while tags are in view, and
+     *   status {@code OK} or {@code NO_TAGS};</li>
+     *   <li>the robot pose when a detection has {@code robotPose} (SDK 10.1+ with a camera pose set) as
+     *   {@code Field/<name>} (inches, radians, frame {@code ftc}, role {@code visionPose}).</li>
+     * </ul>
+     * Reads {@code getDetections()} (never {@code getFreshDetections()}, which would take fresh frames away from the
+     * team's code). Distances use the detection's {@code distanceUnit} (inches by default); angles are degrees unless
+     * the processor was built with radians ({@code anglesInRadians}). Verified against FTC SDK 12.0.0, where {@code id}
+     * moved from {@code AprilTagDetection} to {@code AprilTagSingleDetection}; older SDKs are read the same way.
+     *
+     * @param processorOrDetections an {@code AprilTagProcessor} or a {@code List} of {@code AprilTagDetection}; null
+     *                              logs once and returns
+     * @param name                  camera name (null = "AprilTags")
+     * @param anglesInRadians       true when the processor reports angles in radians
+     * @param visionPortal          the {@code VisionPortal}, for fps and camera state, or null
+     */
+    public static void aprilTags(Object processorOrDetections, String name, boolean anglesInRadians, Object visionPortal) {
+        if (Reflect.off()) return;
+        try {
+            if (processorOrDetections == null) {
+                Reflect.note("aprilTags:null", "Kinetic.aprilTags: the processor is null; nothing published");
+                return;
+            }
+            List<?> list;
+            if (processorOrDetections instanceof List) {
+                list = (List<?>) processorOrDetections;
+            } else {
+                Class<?> c = processorOrDetections.getClass();
+                Method m = TAG_SOURCES.get(c);
+                if (m == null) {
+                    Method found = Reflect.method(c, "getDetections", 0);
+                    m = found == null ? NO_METHOD : found;
+                    TAG_SOURCES.putIfAbsent(c, m);
+                    if (found == null) {
+                        Reflect.note("aprilTags:" + c.getName(), "Kinetic.aprilTags: " + c.getName()
+                                + " has no getDetections() and is not a List; nothing published");
+                    }
+                }
+                if (m == NO_METHOD) return;
+                Object o = Reflect.invoke(processorOrDetections, m, NO_ARGS, "Kinetic.aprilTags: getDetections");
+                list = o instanceof List ? (List<?>) o : null;
+            }
+            Out.Vision v = Out.vision(nameOr(name, "AprilTags"));
+            int n = list == null ? 0 : list.size();
+            v.ensureIds(n);
+            double angScale = anglesInRadians ? 180.0 / Math.PI : 1.0;
+            double best = Double.POSITIVE_INFINITY, bestId = Double.NaN, bestBearing = Double.NaN,
+                    bestElev = Double.NaN, bestYaw = Double.NaN;
+            long newest = 0;
+            int k = 0;
+            Object robotPose = null;
+            int robotPoses = 0;
+            for (int i = 0; i < n; i++) {
+                Object d = list.get(i);
+                if (d == null) continue;
+                Class<?> dc = d.getClass();
+                DetectionAccess da = DETECTIONS.get(dc);
+                if (da == null) {
+                    da = new DetectionAccess(dc);
+                    DETECTIONS.putIfAbsent(dc, da);
+                }
+                double id = da.id == null ? Double.NaN : Reflect.getDouble(d, da.id, da.key);
+                if (!Double.isNaN(id)) v.ids[k++] = id;
+                if (da.stamp != null) {
+                    long s = (long) Reflect.getDouble(d, da.stamp, da.key);
+                    if (s > newest) newest = s;
+                }
+                Object rp = Reflect.get(d, da.robotPose, da.key);
+                if (rp != null) {
+                    robotPoses++;
+                    if (robotPose == null) robotPose = rp;
+                }
+                Object fp = Reflect.get(d, da.ftcPose, da.key);
+                if (fp == null) continue;
+                FtcPoseAccess fa = FTC_POSES.get(fp.getClass());
+                if (fa == null) {
+                    fa = new FtcPoseAccess(fp.getClass());
+                    FTC_POSES.putIfAbsent(fp.getClass(), fa);
+                }
+                double unit = Reflect.inchesPer(Reflect.enumName(Reflect.get(d, da.distanceUnit, da.key)));
+                double range = Reflect.getDouble(fp, fa.range, fa.key) * (Double.isNaN(unit) ? 1.0 : unit);
+                if (range < best) {
+                    best = range;
+                    bestId = id;
+                    bestBearing = Reflect.getDouble(fp, fa.bearing, fa.key) * angScale;
+                    bestElev = Reflect.getDouble(fp, fa.elevation, fa.key) * angScale;
+                    bestYaw = Reflect.getDouble(fp, fa.yaw, fa.key) * angScale;
+                }
+            }
+            v.valid.put(n > 0);
+            v.tags(k, n);
+            if (best < Double.POSITIVE_INFINITY) {
+                v.tagId.put(bestId);
+                v.rangeIn.put(best);
+                v.bearingDeg.put(bestBearing);
+                v.yawDeg.put(bestYaw);
+                v.tx.put(-bestBearing);
+                v.ty.put(bestElev);
+            }
+            long now = System.nanoTime();
+            if (newest > 0) v.latencyMs.put((now - newest) / 1e6);
+
+            Method[] pm = null;
+            if (visionPortal != null) {
+                Class<?> pc = visionPortal.getClass();
+                pm = PORTALS.get(pc);
+                if (pm == null) {
+                    pm = new Method[]{Reflect.method(pc, "getFps", 0), Reflect.method(pc, "getCameraState", 0)};
+                    PORTALS.putIfAbsent(pc, pm);
+                }
+            }
+            double fps = pm != null && pm[0] != null ? Reflect.invokeDouble(visionPortal, pm[0], "Kinetic.aprilTags: getFps")
+                    : newest > 0 ? v.frame(newest, now) : Double.NaN;
+            if (!Double.isNaN(fps)) v.fps.put(fps);
+            String state = pm != null && pm[1] != null
+                    ? Reflect.enumName(Reflect.invoke(visionPortal, pm[1], NO_ARGS, "Kinetic.aprilTags: getCameraState"))
+                    : null;
+            v.status.put(state != null ? state : n > 0 ? "OK" : "NO_TAGS");
+
+            if (robotPose != null) {
+                P3 p3 = P3S.get()[1];
+                if (readPose3d(robotPose, p3, 1.0) && !Double.isNaN(p3.yawRad)) {
+                    v.robotPose(p3.x, p3.y, p3.yawRad, robotPoses);
+                }
+            }
+        } catch (Throwable t) {
+            Reflect.fail("Kinetic.aprilTags", t);
+        }
+    }
+
+    // ================================================================================================ FTC Dashboard packet
+
+    /** One TelemetryPacket class: private {@code data} map (or {@code getData()}), {@code log} list, overlay ops. */
+    private static final class PacketAccess {
+        final Field data, log, overlay;
+        final Method getData;
+        final String key;
+
+        PacketAccess(Class<?> c) {
+            key = "Kinetic.ftcDashboardPacket: " + c.getName();
+            Field d = Reflect.field(c, "data");
+            data = d != null && Map.class.isAssignableFrom(d.getType()) ? d : null;
+            getData = data != null ? null : Reflect.method(c, "getData", 0);
+            Field l = Reflect.field(c, "log");
+            log = l != null && List.class.isAssignableFrom(l.getType()) ? l : null;
+            overlay = Reflect.field(c, "fieldOverlay");
+            if (data == null && getData == null) {
+                Reflect.note(key, key + " has no data map; nothing published");
+            }
+        }
+    }
+
+    /** Per-prefix state: key to topic name cache and the last log lines seen. */
+    private static final class PacketState {
+        final String prefix;
+        final ConcurrentHashMap<String, String> names = new ConcurrentHashMap<String, String>();
+        List<String> lastLog = new ArrayList<String>();
+
+        PacketState(String prefix) {
+            this.prefix = prefix;
+        }
+
+        String name(String key) {
+            if (prefix.isEmpty()) return key;
+            String n = names.get(key);
+            if (n == null) {
+                n = prefix + key;
+                names.putIfAbsent(key, n);
+            }
+            return n;
+        }
+    }
+
+    private static final ConcurrentHashMap<Class<?>, PacketAccess> PACKETS = new ConcurrentHashMap<Class<?>, PacketAccess>();
+    /** Packet state by the prefix as passed (one lookup, no allocation per call). */
+    private static final ConcurrentHashMap<String, PacketState> PACKET_STATES = new ConcurrentHashMap<String, PacketState>();
+    /** Packet state by normalized prefix ("Dash/"). */
+    private static final ConcurrentHashMap<String, PacketState> PACKET_STATES_BY_PREFIX = new ConcurrentHashMap<String, PacketState>();
+
+    /** Mirrors an FTC Dashboard {@code TelemetryPacket} with its keys as topic names. */
+    public static void ftcDashboardPacket(Object telemetryPacket) {
+        ftcDashboardPacket(telemetryPacket, null);
+    }
+
+    /**
+     * Mirrors an FTC Dashboard {@code TelemetryPacket} ({@code com.acmerobotics.dashboard.telemetry}) into Kinetic
+     * topics, so a team can keep its {@code packet.put(...)} calls: each key becomes a topic (under {@code prefix + "/"}
+     * when a prefix is given). {@code put} has already turned every value into text, so each one is published as a
+     * number when it parses as one ({@code NaN} and {@code Infinity} included, so a value never flips type), as a
+     * boolean for {@code true}/{@code false}, and as text otherwise. Lines added with {@code addLine} go to the Kinetic
+     * log ({@code info}, source {@code dashboard}) when they change. The field overlay ({@code fieldOverlay()}) is not
+     * converted (its translate, rotate, and scale operations need a full transform stack); a non-empty overlay is
+     * logged once as not supported; draw with {@code Kinetic.field(...)} instead.
+     *
+     * <p>Reads the packet's private {@code data} map (a {@code SortedMap<String, String>}), else a {@code getData()}
+     * method. Names come from the FTC Dashboard 0.4.x sources (the jar was not on the machine that verified the other
+     * adapters). Cost: one string parse per key per call; call it where you call {@code sendTelemetryPacket}. Does not
+     * send the packet to FTC Dashboard.
+     *
+     * @param telemetryPacket the packet; null logs once and returns
+     * @param prefix          topic prefix (for example "Dash"), or null for none
+     */
+    public static void ftcDashboardPacket(Object telemetryPacket, String prefix) {
+        if (Reflect.off()) return;
+        try {
+            if (telemetryPacket == null) {
+                Reflect.note("packet:null", "Kinetic.ftcDashboardPacket: the packet is null; nothing published");
+                return;
+            }
+            Class<?> c = telemetryPacket.getClass();
+            PacketAccess a = PACKETS.get(c);
+            if (a == null) {
+                a = new PacketAccess(c);
+                PACKETS.putIfAbsent(c, a);
+            }
+            String px = prefix == null ? "" : prefix;
+            PacketState st = PACKET_STATES.get(px);
+            if (st == null) {
+                // "Dash" and "Dash/" share one state (one name cache, one log history)
+                String norm = px.isEmpty() ? "" : (px.endsWith("/") ? px : px + "/");
+                PacketState n = new PacketState(norm);
+                st = PACKET_STATES_BY_PREFIX.putIfAbsent(norm, n);
+                if (st == null) st = n;
+                PACKET_STATES.putIfAbsent(px, st);
+            }
+
+            Object data = a.data != null ? Reflect.get(telemetryPacket, a.data, a.key)
+                    : Reflect.invoke(telemetryPacket, a.getData, NO_ARGS, a.key);
+            if (data instanceof Map) {
+                for (Map.Entry<?, ?> e : ((Map<?, ?>) data).entrySet()) {
+                    Object k = e.getKey();
+                    if (k == null) continue;
+                    String topic = st.name(k.toString());
+                    Object val = e.getValue();
+                    String s = val == null ? "null" : val.toString();
+                    if (s.equals("true") || s.equals("false")) {
+                        Kinetic.put(topic, s.equals("true"));
+                    } else {
+                        double d = parseNumber(s);
+                        if (d == d || s.equals("NaN")) Kinetic.put(topic, d);
+                        else Kinetic.put(topic, s);
+                    }
+                }
+            }
+
+            Object lg = Reflect.get(telemetryPacket, a.log, a.key);
+            if (lg instanceof List) {
+                List<?> lines = (List<?>) lg;
+                if (!lines.equals(st.lastLog)) {
+                    int same = 0;
+                    int m = Math.min(lines.size(), st.lastLog.size());
+                    while (same < m && String.valueOf(lines.get(same)).equals(st.lastLog.get(same))) same++;
+                    List<String> copy = new ArrayList<String>(lines.size());
+                    for (int i = 0; i < lines.size(); i++) {
+                        String line = String.valueOf(lines.get(i));
+                        copy.add(line);
+                        if (i >= same) Kinetic.log("info", "dashboard", line);
+                    }
+                    st.lastLog = copy;
+                }
+            }
+
+            if (a.overlay != null) {
+                Object ov = Reflect.get(telemetryPacket, a.overlay, a.key);
+                if (ov != null) {
+                    Field ops = Reflect.field(ov.getClass(), "ops");
+                    Object list = Reflect.get(ov, ops, a.key);
+                    if (list instanceof List && !((List<?>) list).isEmpty()) {
+                        Reflect.note("packet-overlay", "Kinetic.ftcDashboardPacket: the field overlay is not converted; "
+                                + "draw with Kinetic.field(...) to see it on Kinetic's field");
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Reflect.fail("Kinetic.ftcDashboardPacket", t);
+        }
+    }
+
+    /**
+     * Parses a decimal number (Java's {@code Double.toString} forms, {@code NaN}, {@code Infinity}) without throwing;
+     * NaN when {@code s} is not one. Checks the characters first, so ordinary text costs no exception.
+     */
+    static double parseNumber(String s) {
+        int n = s.length();
+        if (n == 0 || n > 64) return Double.NaN;
+        if (s.equals("NaN")) return Double.NaN;
+        if (s.equals("Infinity") || s.equals("+Infinity")) return Double.POSITIVE_INFINITY;
+        if (s.equals("-Infinity")) return Double.NEGATIVE_INFINITY;
+        boolean digit = false;
+        for (int i = 0; i < n; i++) {
+            char ch = s.charAt(i);
+            if (ch >= '0' && ch <= '9') {
+                digit = true;
+            } else if (ch == '.' || ch == 'e' || ch == 'E') {
+                // allowed
+            } else if ((ch == '-' || ch == '+') && (i == 0 || s.charAt(i - 1) == 'e' || s.charAt(i - 1) == 'E')) {
+                // sign at the start or after the exponent
+            } else {
+                return Double.NaN;
+            }
+        }
+        if (!digit) return Double.NaN;
+        try {
+            return Double.parseDouble(s);
+        } catch (Throwable t) {
+            return Double.NaN;
+        }
+    }
+
+    // ================================================================================================ motors and servos
+
+    private static final class MotorAccess {
+        final Method power, currentPosition, position, velocity;
+        final Reflect.Call current;
+        final String key;
+
+        MotorAccess(Class<?> c) {
+            key = "Kinetic.motor: " + c.getName();
+            power = Reflect.method(c, "getPower", 0);
+            currentPosition = Reflect.method(c, "getCurrentPosition", 0);
+            position = currentPosition != null ? null : Reflect.method(c, "getPosition", 0);
+            velocity = Reflect.method(c, "getVelocity", 0);
+            current = Reflect.enumMethod(c, "getCurrent", "AMPS", "CurrentUnit");
+            if (power == null && currentPosition == null && position == null && velocity == null) {
+                Reflect.note(key, key + " has no getPower(), getCurrentPosition(), getPosition(), or getVelocity(); "
+                        + "nothing published");
+            }
+        }
+    }
+
+    private static final ConcurrentHashMap<Class<?>, MotorAccess> MOTORS = new ConcurrentHashMap<Class<?>, MotorAccess>();
+
+    /** Same as {@code motor(name, motor, false)} (no current reading). */
+    public static void motor(String name, Object motor) {
+        motor(name, motor, false);
+    }
+
+    /**
+     * Publishes a motor or servo under {@code name}: {@code <name>/power} ({@code getPower()}, role {@code output},
+     * units {@code power}), {@code <name>/position} ({@code getCurrentPosition()}, role {@code position}, units
+     * {@code ticks}; a servo's {@code getPosition()} with units {@code 0..1}), {@code <name>/velocity}
+     * ({@code getVelocity()}, DcMotorEx only, role {@code velocity}, {@code ticks/s}), and, when {@code current} is
+     * true, {@code <name>/current} ({@code getCurrent(CurrentUnit.AMPS)}, role {@code current}, {@code A}). A CRServo
+     * publishes power only. The lowercase leaves match the hardware monitor's {@code HW/<device>/<prop>} names.
+     *
+     * <p>Cost: each read is a hub transaction unless the team turned on bulk caching; {@code getCurrent} is never part
+     * of bulk data (one extra command, about 1 to 3 ms), which is why it is opt-in.
+     *
+     * @param name    topic prefix, for example "Shooter"; null or empty logs once and returns
+     * @param motor   a {@code DcMotor}, {@code DcMotorEx}, {@code Servo}, or {@code CRServo}; null logs once and returns
+     * @param current true to read the motor current too
+     */
+    public static void motor(String name, Object motor, boolean current) {
+        if (Reflect.off()) return;
+        try {
+            if (motor == null || name == null || name.isEmpty()) {
+                Reflect.note("motor:null", "Kinetic.motor: the motor or its name is null; nothing published");
+                return;
+            }
+            Class<?> c = motor.getClass();
+            MotorAccess a = MOTORS.get(c);
+            if (a == null) {
+                a = new MotorAccess(c);
+                MOTORS.putIfAbsent(c, a);
+            }
+            Out.Motor o = Out.motor(name);
+            if (a.power != null) putIfNumber(o.power, Reflect.invokeDouble(motor, a.power, a.key));
+            if (a.currentPosition != null) putIfNumber(o.position, Reflect.invokeDouble(motor, a.currentPosition, a.key));
+            else if (a.position != null) putIfNumber(o.servoPosition, Reflect.invokeDouble(motor, a.position, a.key));
+            if (a.velocity != null) putIfNumber(o.velocity, Reflect.invokeDouble(motor, a.velocity, a.key));
+            if (current && a.current != null) putIfNumber(o.current, Reflect.invokeDouble(motor, a.current, a.key));
+        } catch (Throwable t) {
+            Reflect.fail("Kinetic.motor", t);
+        }
+    }
+
+    private static void putIfNumber(Out.Slot s, double v) {
+        if (!Double.isNaN(v)) s.put(v);
+    }
+
+    // ================================================================================================ tests
+
+    /** Forgets cached per-name state and logged notes (tests only; member caches per class are kept). */
+    static void resetForTests() {
+        Out.resetForTests();
+        Reflect.resetLogForTests();
+        PACKET_STATES.clear();
+        PACKET_STATES_BY_PREFIX.clear();
+    }
+}

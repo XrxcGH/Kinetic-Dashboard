@@ -1,10 +1,13 @@
 // Tunables: edit the robot's constants live, save them on the robot, and write them back into the Java code.
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+// Layout: page header with the three actions (always visible; only the list scrolls), a filter bar, the group tree
+// on the left, and the fields grouped in rounded rows on the right.  Each row states its status with an icon and a
+// word (Modified, Saved, Read-only), never with color alone.
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { FieldDoc } from '@shared/ipc';
 import type { TunableField, TunableGroup } from '@shared/protocol';
 import { useRobot } from '../robot/store';
 import { isElectron, native } from '../lib/ipc';
-import { useNav } from '../lib/nav';
+import { navigate, useNav } from '../lib/nav';
 import { TunableEditor, formatTunableValue } from '../components/TunableEditor';
 import { askConfirm } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
@@ -22,7 +25,13 @@ import {
   type FieldFilters,
   type TreeNode,
 } from '../components/tunables/tree';
+import { scrollBehavior } from '../dashboard/a11y';
+import { NotConnected, openDoc, SETUP_DOC } from '../code/notConnected';
+import { PRODUCT } from '../code/names';
 import '../styles/tunables.css';
+
+/** Heading id of "Recommended: make your constants tunable" in docs/robot-setup.md. */
+const TUNABLES_DOC_HASH = 'recommended-make-your-constants-tunable';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -31,6 +40,60 @@ function replayClass(el: Element | null, cls: string) {
   el.classList.remove(cls);
   void (el as HTMLElement).offsetWidth;
   el.classList.add(cls);
+}
+
+// ------------------------------------------------------------------------------------------------ icons
+
+const IC = {
+  pencil: 'M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5zM14.5 6l3.5 3.5',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  lock: 'M7.5 11V8a4.5 4.5 0 0 1 9 0v3M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z',
+  revert: 'M4 9h10a5.5 5.5 0 0 1 0 11H8M4 9l4-4M4 9l4 4',
+  upload: 'M12 16V4M7 9l5-5 5 5M5 20h14',
+  code: 'M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5l-3 14',
+  search: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM20.5 20.5L16 16',
+  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  plug: 'M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4',
+  sliders: 'M5 4v6M5 14v6M12 4v2M12 10v10M19 4v9M19 17v3M3 12h4M10 8h4M17 15h4',
+  warn: 'M12 4L2.5 20h19zM12 10v4.5M12 17.5h.01',
+  chevron: 'M9 6l6 6-6 6',
+  layers: 'M12 4l9 4.5-9 4.5-9-4.5zM3 13l9 4.5 9-4.5',
+};
+
+function Icon({ d, size = 14 }: { d: string; size?: number }) {
+  return (
+    <svg
+      className="tn-ic"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={d} />
+    </svg>
+  );
+}
+
+/**
+ * A Java identifier with line-break chances after "_" and "." and between camelCase words, so a long name
+ * (CRUISE_SPEED_IN_PER_SEC, BioBuzzConstants) wraps at a word boundary in a narrow column instead of being cut.
+ */
+function softBreaks(text: string) {
+  // After "_", after a "." that starts a name (not inside a number like 0.85), and before a camelCase capital.
+  const parts = text.split(/(?<=_)|(?<=\.)(?=[A-Za-z])|(?<=[a-z0-9])(?=[A-Z])/);
+  if (parts.length < 2) return text;
+  return parts.map((p, i) => (
+    <span key={i}>
+      {i > 0 && <wbr />}
+      {p}
+    </span>
+  ));
 }
 
 // ------------------------------------------------------------------------------------------------ row
@@ -55,15 +118,14 @@ const TunableRow = memo(function TunableRow({ field, doc, connected }: { field: 
 
   const defaultText = formatTunableValue(field.defaultValue);
   return (
-    <div className={`tn-row ${isWide ? 'wide' : ''} ${field.readOnly ? 'ro' : ''}`} data-tid={field.id}>
-      <span
-        className={`tn-mod ${field.modified ? 'on' : ''}`}
-        title={field.modified ? 'Modified: differs from the value compiled into the code' : 'Same as the compiled default'}
-      />
+    <div
+      className={`tn-row ${isWide ? 'wide' : ''} ${field.readOnly ? 'ro' : ''} ${field.modified && !field.readOnly ? 'modified' : ''}`}
+      data-tid={field.id}
+    >
       <div className="tn-name-cell">
         <div className="tn-name-line">
-          <span className="tn-name mono truncate" title={field.id}>
-            {field.name}
+          <span className="tn-name mono" title={field.id}>
+            {softBreaks(field.name)}
           </span>
           <span className="chip tn-type">{field.type}</span>
           {doc?.marker && (
@@ -77,32 +139,50 @@ const TunableRow = memo(function TunableRow({ field, doc, connected }: { field: 
             {doc.doc}
           </div>
         )}
-        {field.readOnly && (
+        {field.readOnly && field.readOnlyReason && (
           <div className="tn-ro-reason" title={field.readOnlyReason}>
-            Read-only{field.readOnlyReason ? `: ${field.readOnlyReason}` : ''}
+            {field.readOnlyReason}
           </div>
         )}
       </div>
       <div className="tn-edit-cell">
         <TunableEditor field={field} />
       </div>
-      <div className="tn-default mono truncate" title={`Compiled default: ${defaultText}`}>
-        <span className="tn-default-label">default</span> {defaultText}
+      <div className="tn-status-cell">
+        <div className="tn-default mono" title={`Compiled default: ${defaultText}`}>
+          <span className="tn-default-label">Default</span> {softBreaks(defaultText)}
+        </div>
+        <div className="tn-states">
+          {field.readOnly ? (
+            <span className="badge off tn-state" title={field.readOnlyReason || 'This field cannot be tuned live.'}>
+              <Icon d={IC.lock} size={12} /> Read-only
+            </span>
+          ) : (
+            field.modified && (
+              <span className="badge info tn-state" title="Differs from the value compiled into the code">
+                <Icon d={IC.pencil} size={12} /> Modified
+              </span>
+            )
+          )}
+          {field.saved && (
+            <span className="badge ok tn-state" title="An override is saved on the robot and applied every time the robot starts.">
+              <Icon d={IC.check} size={12} /> Saved
+            </span>
+          )}
+        </div>
       </div>
       <div className="tn-actions">
-        {field.saved && (
-          <span className="badge ok" title="An override is saved on the robot and applied every time the robot starts.">
-            saved
-          </span>
+        {!field.readOnly && (
+          <button
+            className={`btn small ghost tn-revert ${busy ? 'busy' : ''}`}
+            disabled={!canRevert || busy}
+            onClick={revert}
+            title="Back to the compiled default (also forgets the value saved on the robot)"
+            aria-label={`Revert ${field.name}`}
+          >
+            {!busy && <Icon d={IC.revert} size={13} />} Revert
+          </button>
         )}
-        <button
-          className={`btn small ghost ${busy ? 'busy' : ''}`}
-          disabled={!canRevert || busy}
-          onClick={revert}
-          title="Back to the compiled default (also forgets the value saved on the robot)"
-        >
-          ↺ Revert
-        </button>
       </div>
     </div>
   );
@@ -125,22 +205,36 @@ const GroupSection = memo(function GroupSection({
   docs: Map<string, FieldDoc>;
   connected: boolean;
 }) {
-  const modified = fields.filter((f) => f.modified).length;
+  const modified = fields.filter((f) => f.modified && !f.readOnly).length;
+  const saved = fields.filter((f) => f.saved).length;
   const parts = group.name.split('.');
   const last = parts.pop();
   return (
-    <section className="tn-group" data-group={group.name}>
+    <section className={`tn-group ${collapsed ? 'collapsed' : ''}`} data-group={group.name}>
       <button className="tn-group-head" onClick={() => onToggle(group.name)} aria-expanded={!collapsed} title={group.className}>
-        <span className={`tn-caret ${collapsed ? '' : 'open'}`}>▸</span>
-        <span className="truncate">
-          {parts.length > 0 && <span className="muted">{parts.join('.')}.</span>}
+        <span className={`tn-caret ${collapsed ? '' : 'open'}`} aria-hidden="true">
+          <Icon d={IC.chevron} size={14} />
+        </span>
+        <span className="tn-group-name truncate">
+          {parts.length > 0 && <span className="tn-group-path">{parts.join('.')}.</span>}
           <strong>{last}</strong>
         </span>
-        <span className="tn-group-count muted">{plural(fields.length, 'field')}</span>
-        {modified > 0 && <span className="badge info">{modified} modified</span>}
+        <span className="tn-group-meta">
+          {modified > 0 && (
+            <span className="badge info">
+              <Icon d={IC.pencil} size={12} /> {modified} modified
+            </span>
+          )}
+          {saved > 0 && (
+            <span className="badge ok">
+              <Icon d={IC.check} size={12} /> {saved} saved
+            </span>
+          )}
+          <span className="tn-group-count">{plural(fields.length, 'field')}</span>
+        </span>
       </button>
       {!collapsed && (
-        <div className="tn-group-body stagger">
+        <div className="tn-group-body">
           {fields.map((f) => (
             <TunableRow key={f.id} field={f} doc={lookupDoc(docs, f)} connected={connected} />
           ))}
@@ -167,49 +261,88 @@ function TreeView({
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const items = flattenTree(tree, collapsed);
-  const toggle = (key: string) =>
+  const setOpen = (key: string, open: boolean) =>
     setCollapsed((s) => {
+      if (s.has(key) === !open) return s;
       const n = new Set(s);
-      if (n.has(key)) n.delete(key);
+      if (open) n.delete(key);
       else n.add(key);
       return n;
     });
+
+  // Arrow keys: up / down move between rows, right expands, left collapses.
+  const onKey = (e: ReactKeyboardEvent<HTMLButtonElement>, node: TreeNode | null) => {
+    const rows = Array.from(e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('.tn-tree-item') ?? []);
+    const i = rows.indexOf(e.currentTarget);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus();
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      rows[e.key === 'Home' ? 0 : rows.length - 1]?.focus();
+    } else if (node?.children.length && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+      e.preventDefault();
+      setOpen(node.key, e.key === 'ArrowRight');
+    }
+  };
+
   return (
     <nav className="tn-tree panel" aria-label="Tunable groups">
-      <button className={`tn-tree-item ${selection == null ? 'active' : ''}`} onClick={() => onSelect(null)}>
-        <span className="tn-caret-space" />
-        <span className="truncate">All groups</span>
+      <div className="tn-tree-title label">Groups</div>
+      <button className={`tn-tree-item root ${selection == null ? 'active' : ''}`} aria-current={selection == null ? 'true' : undefined} onClick={() => onSelect(null)} onKeyDown={(e) => onKey(e, null)}>
+        <span className="tn-tree-lead" aria-hidden="true">
+          <Icon d={IC.layers} size={14} />
+        </span>
+        <span className="tn-tree-label">All groups</span>
+        {modified > 0 && (
+          <span className="tn-tree-mod" title={`${modified} modified`}>
+            <Icon d={IC.pencil} size={11} />
+            {modified}
+            <span className="sr-only"> modified</span>
+          </span>
+        )}
         <span className="tn-tree-count">{total}</span>
-        {modified > 0 && <span className="tn-mod on" title={`${modified} modified`} />}
       </button>
-      {items.map((n) => (
-        <button
-          key={n.key}
-          className={`tn-tree-item ${selection === n.key ? 'active' : ''}`}
-          style={{ paddingLeft: 8 + n.depth * 14 }}
-          onClick={() => onSelect(n.key)}
-          title={n.key}
-        >
-          {n.children.length ? (
-            <span
-              className={`tn-caret ${collapsed.has(n.key) ? '' : 'open'}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                toggle(n.key);
-              }}
-              role="button"
-              aria-label={collapsed.has(n.key) ? 'Expand' : 'Collapse'}
-            >
-              ▸
-            </span>
-          ) : (
-            <span className="tn-caret-space" />
-          )}
-          <span className="truncate">{n.label}</span>
-          <span className="tn-tree-count">{n.total}</span>
-          {n.modified > 0 && <span className="tn-mod on" title={`${n.modified} modified`} />}
-        </button>
-      ))}
+      {items.map((n) => {
+        const open = !collapsed.has(n.key);
+        return (
+          <button
+            key={n.key}
+            className={`tn-tree-item ${selection === n.key ? 'active' : ''}`}
+            style={{ paddingLeft: 8 + n.depth * 16 }}
+            aria-current={selection === n.key ? 'true' : undefined}
+            aria-expanded={n.children.length ? open : undefined}
+            onClick={() => onSelect(n.key)}
+            onKeyDown={(e) => onKey(e, n)}
+            title={n.key}
+          >
+            {n.children.length ? (
+              <span
+                className={`tn-caret tn-tree-lead ${open ? 'open' : ''}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setOpen(n.key, !open);
+                }}
+                title={open ? 'Collapse' : 'Expand'}
+                aria-hidden="true"
+              >
+                <Icon d={IC.chevron} size={13} />
+              </span>
+            ) : (
+              <span className="tn-tree-lead tn-tree-leaf" aria-hidden="true" />
+            )}
+            <span className="tn-tree-label">{softBreaks(n.label)}</span>
+            {n.modified > 0 && (
+              <span className="tn-tree-mod" title={`${n.modified} modified`}>
+                <Icon d={IC.pencil} size={11} />
+                {n.modified}
+                <span className="sr-only"> modified</span>
+              </span>
+            )}
+            <span className="tn-tree-count">{n.total}</span>
+          </button>
+        );
+      })}
     </nav>
   );
 }
@@ -287,7 +420,7 @@ export default function TunablesPage() {
     window.setTimeout(() => {
       const el = listRef.current?.querySelector(`[data-tid="${CSS.escape(focus)}"]`);
       if (el) {
-        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        el.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
         replayClass(el, 'tn-focus');
       }
     }, 80);
@@ -325,6 +458,11 @@ export default function TunablesPage() {
       }),
     [],
   );
+
+  const clearFilters = () => {
+    setSearch('');
+    setFilters({ modified: false, saved: false, readOnly: false });
+  };
 
   // ---------------------------------------------------------------------------------------------- actions
 
@@ -407,26 +545,25 @@ export default function TunablesPage() {
 
   const header = (
     <div className="page-header tn-header">
-      <div className="col" style={{ gap: 2, minWidth: 0 }}>
-        <h1>Tunables</h1>
-        <div className="page-sub">Edit constants live, save them on the robot, and write them back into your code.</div>
-      </div>
-      <div className="toolbar">
-        <button
-          className={`btn go ${busy === 'save' ? 'busy' : ''}`}
-          disabled={!connected || !modifiedFields.length || busy != null}
-          onClick={saveToRobot}
-          title="Save the modified values on the robot (/sdcard/FIRST/kinetic/tunables.json); they are applied at every robot start"
-        >
-          Save to robot{modifiedFields.length ? ` (${modifiedFields.length})` : ''}
-        </button>
+      <h1>Tunables</h1>
+      <span className="page-sub">Edit constants live, save them on the robot, and write them back into your code.</span>
+      <div className="toolbar tn-header-actions">
         <button
           className={`btn ${busy === 'revert' ? 'busy' : ''}`}
           disabled={!connected || busy != null || !allFields.some((f) => f.modified || f.saved)}
           onClick={revertAll}
           title="Every field back to its compiled default; forgets the values saved on the robot"
         >
-          ↺ Revert all
+          {busy !== 'revert' && <Icon d={IC.revert} size={15} />} Revert all
+        </button>
+        <button
+          className={`btn go ${busy === 'save' ? 'busy' : ''}`}
+          disabled={!connected || !modifiedFields.length || busy != null}
+          onClick={saveToRobot}
+          title="Save the modified values on the robot (/sdcard/FIRST/kinetic/tunables.json); they are applied at every robot start"
+        >
+          {busy !== 'save' && <Icon d={IC.upload} size={15} />} Save to robot
+          {modifiedFields.length > 0 && <span className="tn-btn-count">{modifiedFields.length}</span>}
         </button>
         <button
           className={`btn primary ${busy === 'write' ? 'busy' : ''}`}
@@ -438,104 +575,120 @@ export default function TunablesPage() {
               : 'Needs the Kinetic desktop app: it edits the .java files in your project folder'
           }
         >
-          Write to code…
+          {busy !== 'write' && <Icon d={IC.code} size={15} />} Write to code…
         </button>
       </div>
     </div>
   );
 
   if (!groups.length) {
+    const offline = status !== 'connected';
     return (
       <div className="tn-page page-anim">
         {header}
-        <div className="panel empty tn-empty">
-          {status !== 'connected' ? (
-            <>
-              <h3>Not connected to the robot</h3>
-              <p className="muted">Connect from the bar above (robot Wi-Fi: 192.168.43.1, simulator: localhost) to see and edit its tunables.</p>
-            </>
-          ) : (
-            <>
-              <h3>This robot has no tunables</h3>
-              <p className="muted">
-                {hasTunablesFeature === false
-                  ? 'The robot code was built without tunables support.'
-                  : 'The robot code does not publish any tunable constants yet. See Help to learn how to make a constants class tunable.'}
-              </p>
-            </>
-          )}
-        </div>
+        {offline ? (
+          <NotConnected
+            className="panel tn-empty"
+            iconNode={<Icon d={IC.plug} size={26} />}
+            what="its tunables"
+            title="Not connected to the robot"
+            hint={`Connect from the bar above (robot Wi-Fi: 192.168.43.1, simulator: localhost) to see and edit its tunables. The robot's code needs the ${PRODUCT} robot library.`}
+          />
+        ) : (
+          <div className="panel empty tn-empty">
+            <div className="empty-icon">
+              <Icon d={IC.sliders} size={26} />
+            </div>
+            <div className="empty-title">This robot has no tunables</div>
+            <div className="empty-hint">
+              {hasTunablesFeature === false
+                ? 'The robot code was built without tunables support.'
+                : `The robot code does not register a constants class yet. Register it once with Kinetic.tunables(Constants.class), and its public static fields become tunable here.`}
+            </div>
+            <div className="empty-actions">
+              <button className="btn primary" onClick={() => void openDoc(SETUP_DOC, TUNABLES_DOC_HASH)}>
+                How to make constants tunable
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
+
+  const projectName = projectDir ? projectDir.split(/[\\/]/).filter(Boolean).pop() : '';
 
   return (
     <div className="tn-page page-anim">
       {header}
 
       {!connected && (
-        <div className="tn-banner warn slide-down">
-          Not connected: these are the values from the last connection. Editing is turned off until the robot is back.
+        <div className="tn-banner warn" role="status">
+          <Icon d={IC.warn} size={16} />
+          <span>Not connected: these are the values from the last connection. Editing is turned off until the robot is back.</span>
         </div>
       )}
 
       <div className="tn-filterbar">
-        <input
-          ref={searchRef}
-          className="input tn-search"
-          placeholder="Search name, group, or doc  (Ctrl+F)"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') setSearch('');
-          }}
-          aria-label="Search tunables"
-        />
-        <div className="row tn-filters">
+        <div className="tn-search-wrap">
+          <Icon d={IC.search} size={15} />
+          <input
+            ref={searchRef}
+            className="input tn-search"
+            placeholder="Search name, group, or doc"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setSearch('');
+            }}
+            aria-label="Search tunables"
+            title="Search name, group, type, or doc (Ctrl+F)"
+          />
+          <span className="kbd tn-search-kbd" aria-hidden="true">
+            Ctrl+F
+          </span>
+        </div>
+        <div className="tn-filters" role="group" aria-label="Filters">
           <button
             className={`tn-filter ${filters.modified ? 'active' : ''}`}
             onClick={() => setFilters((f) => ({ ...f, modified: !f.modified }))}
             aria-pressed={filters.modified}
           >
-            <span className="tn-mod on" /> Modified <span className="tn-filter-n">{modifiedFields.length}</span>
+            <Icon d={IC.pencil} size={13} /> Modified <span className="tn-filter-n">{modifiedFields.length}</span>
           </button>
           <button
             className={`tn-filter ${filters.saved ? 'active' : ''}`}
             onClick={() => setFilters((f) => ({ ...f, saved: !f.saved }))}
             aria-pressed={filters.saved}
           >
-            Saved on robot <span className="tn-filter-n">{savedCount}</span>
+            <Icon d={IC.check} size={13} /> Saved on robot <span className="tn-filter-n">{savedCount}</span>
           </button>
           <button
             className={`tn-filter ${filters.readOnly ? 'active' : ''}`}
             onClick={() => setFilters((f) => ({ ...f, readOnly: !f.readOnly }))}
             aria-pressed={filters.readOnly}
           >
-            Read-only <span className="tn-filter-n">{roCount}</span>
+            <Icon d={IC.lock} size={13} /> Read-only <span className="tn-filter-n">{roCount}</span>
           </button>
           {filtering && (
-            <button
-              className="btn small ghost"
-              onClick={() => {
-                setSearch('');
-                setFilters({ modified: false, saved: false, readOnly: false });
-              }}
-            >
+            <button className="btn small ghost" onClick={clearFilters}>
               Clear
             </button>
           )}
         </div>
         <div className="spacer" />
-        <span className="hint">
-          {filtering || selection ? `${visibleCount} of ${allFields.length}` : plural(allFields.length, 'field')}
+        <span className="tn-count" aria-live="polite">
+          {filtering || selection ? `${visibleCount} of ${allFields.length} fields` : plural(allFields.length, 'field')}
         </span>
         {isElectron && (
-          <span className="hint tn-project truncate" title={projectDir || 'No project folder chosen'}>
-            Project:{' '}
-            <button className="tn-link" onClick={() => void chooseProjectDir(projectDir)}>
-              {projectDir ? projectDir.split(/[\\/]/).filter(Boolean).pop() : 'choose…'}
-            </button>
-          </span>
+          <button
+            className="tn-project"
+            onClick={() => void chooseProjectDir(projectDir)}
+            title={projectDir ? `Project folder: ${projectDir}\nClick to choose another folder` : 'Choose your FTC project folder (the one with TeamCode)'}
+          >
+            <Icon d={IC.folder} size={14} />
+            <span className="truncate">{projectName || 'Choose project…'}</span>
+          </button>
         )}
       </div>
 
@@ -543,9 +696,28 @@ export default function TunablesPage() {
         <TreeView tree={tree} selection={selection} onSelect={setSelection} total={allFields.length} modified={modifiedFields.length} />
         <div className="tn-list panel" ref={listRef}>
           {visible.length === 0 ? (
-            <div className="empty">
-              No tunables match{terms.length ? ` "${search}"` : ''}
-              {filters.modified || filters.saved || filters.readOnly ? ' with these filters' : ''}.
+            <div className="empty tn-empty tn-empty-inline">
+              <div className="empty-icon">
+                <Icon d={IC.search} size={26} />
+              </div>
+              <div className="empty-title">No tunables match</div>
+              <div className="empty-hint">
+                Nothing matches{terms.length ? ` “${search.trim()}”` : ''}
+                {filters.modified || filters.saved || filters.readOnly ? ' with these filters' : ''}
+                {selection ? ` in ${selection}` : ''}.
+              </div>
+              <div className="empty-actions">
+                {filtering && (
+                  <button className="btn small" onClick={clearFilters}>
+                    Clear the filters
+                  </button>
+                )}
+                {selection && (
+                  <button className="btn small" onClick={() => setSelection(null)}>
+                    Show all groups
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             visible.map(({ group, fields }) => (

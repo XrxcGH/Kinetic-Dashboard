@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "name": "Flower to launch spot",
+  "folder": "Examples",
+  "frame": "pedro",
+  "waypoints": [
+    { "anchor": { "x": 16, "y": 47.281 }, "prevControl": null, "nextControl": { "x": 24, "y": 40 } },
+    { "anchor": { "x": 40, "y": 28 }, "prevControl": { "x": 32, "y": 32 }, "nextControl": { "x": 50, "y": 23 } },
+    { "anchor": { "x": 57.924, "y": 18 }, "prevControl": { "x": 54, "y": 20 }, "nextControl": null }
+  ],
+  "rotationTargets": [],
+  "eventMarkers": [],
+  "constraintZones": [],
+  "pointTowardsZones": [],
+  "globalConstraints": { "maxVelIn": 40, "maxAccIn": 40, "maxDecIn": null, "maxAngVelDeg": 270, "maxAngAccDeg": 540, "maxCentripetalIn": null, "unlimited": false },
+  "useDefaultConstraints": true,
+  "idealStartingState": { "velocityIn": 0, "rotationDeg": 180 },
+  "goalEndState": { "velocityIn": 0, "rotationDeg": -90 },
+  "reversed": false
+}

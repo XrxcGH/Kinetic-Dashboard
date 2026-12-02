@@ -1,6 +1,7 @@
 // Small helpers shared by the specialized widgets and pages (field, shooter, hardware...).
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { cssVar, useTheme } from '../lib/theme';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { cssVar, seriesColor } from '../lib/theme';
+import { useThrottledRobot } from '../dashboard/widgetEnv';
 
 export function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
@@ -124,9 +125,50 @@ export function prepCanvas(canvas: HTMLCanvasElement, w: number, h: number): Can
   return ctx;
 }
 
+// ------------------------------------------------------------------------------------------------ style changes
+
+// Canvas and uPlot drawings read the theme's CSS variables (palette(), cssVar()).  They must re-read them after the
+// variables actually changed on <html>: the theme (data-theme), the team color and the corner radius (inline custom
+// properties), and the UI scale (zoom).  Keying on the theme store is not enough, because the app writes those
+// attributes in its own effects, which React runs after the children's effects.  A MutationObserver on <html>
+// fires after the change is in the DOM, so a redraw keyed on this version always sees the new values.
+let styleVersion = 0;
+const styleListeners = new Set<() => void>();
+let styleObserver: MutationObserver | null = null;
+
+function watchRootStyle() {
+  if (styleObserver || typeof MutationObserver === 'undefined' || typeof document === 'undefined') return;
+  styleObserver = new MutationObserver(() => {
+    styleVersion++;
+    styleListeners.forEach((l) => l());
+  });
+  styleObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style', 'class'] });
+}
+
+function subscribeRootStyle(cb: () => void): () => void {
+  watchRootStyle();
+  styleListeners.add(cb);
+  return () => {
+    styleListeners.delete(cb);
+  };
+}
+
+function rootStyleVersion(): number {
+  watchRootStyle();
+  return styleVersion;
+}
+
+/**
+ * A number that changes after the theme, team color, corner radius, or UI scale changed on <html>.  Use it as an
+ * effect dependency (or just call it to re-render) wherever colors or radii are read from CSS variables.
+ */
+export function useStyleVersion(): number {
+  return useSyncExternalStore(subscribeRootStyle, rootStyleVersion);
+}
+
 /**
  * Runs draw() in requestAnimationFrame whenever markDirty() was called (or every frame while `continuous`).
- * Returns markDirty.  Theme switches mark it dirty automatically.
+ * Returns markDirty.  Theme, team color, and corner radius changes mark it dirty automatically.
  */
 export function useCanvasLoop(draw: () => boolean | void, continuous = false): () => void {
   const dirty = useRef(true);
@@ -134,10 +176,13 @@ export function useCanvasLoop(draw: () => boolean | void, continuous = false): (
   drawRef.current = draw;
   const contRef = useRef(continuous);
   contRef.current = continuous;
-  const theme = useTheme((s) => s.theme);
-  useEffect(() => {
-    dirty.current = true;
-  }, [theme]);
+  useEffect(
+    () =>
+      subscribeRootStyle(() => {
+        dirty.current = true;
+      }),
+    [],
+  );
   useEffect(() => {
     let raf = 0;
     const loop = () => {
@@ -173,16 +218,90 @@ export function resolveColor(c: unknown, fallback: string): string {
   return c;
 }
 
-/** Same color with an alpha (works for #rgb / #rrggbb; other formats returned unchanged with globalAlpha advice). */
+/** Same color with an alpha (#rgb, #rrggbb, rgb(), and rgba() are converted; any other CSS color goes through color-mix). */
 export function withAlpha(color: string, a: number): string {
-  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim());
-  if (!m) return color;
-  let hex = m[1];
-  if (hex.length === 3) hex = hex.split('').map((c) => c + c).join('');
-  const r = parseInt(hex.slice(0, 2), 16);
-  const g = parseInt(hex.slice(2, 4), 16);
-  const b = parseInt(hex.slice(4, 6), 16);
-  return `rgba(${r},${g},${b},${clamp(a, 0, 1)})`;
+  const c = color.trim();
+  const alpha = clamp(a, 0, 1);
+  if (!c) return c;
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c);
+  if (m) {
+    let hex = m[1];
+    if (hex.length === 3) hex = hex.split('').map((ch) => ch + ch).join('');
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+  const f = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(c);
+  if (f) return `rgba(${f[1]},${f[2]},${f[3]},${alpha})`;
+  return `color-mix(in srgb, ${c} ${Math.round(alpha * 100)}%, transparent)`;
+}
+
+/** Theme colors for canvas drawing, read once per frame (call it inside draw(), themes can change). */
+export interface Palette {
+  bg: string;
+  bg2: string;
+  panel: string;
+  panel2: string;
+  border: string;
+  borderStrong: string;
+  text: string;
+  text2: string;
+  muted: string;
+  accent: string;
+  accentStrong: string;
+  go: string;
+  stop: string;
+  warn: string;
+  /** A second data color that is never the same as the accent. */
+  alt: string;
+  /** Corner radius (px) for rounded shapes inside a widget (plot areas, info boxes): --radius-sm, 0 allowed. */
+  radius: number;
+}
+
+export function palette(): Palette {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback;
+  const text = v('--text', '#f5f1fb');
+  const accent = v('--accent', '#b79ce0');
+  const info = v('--info', '');
+  const accentStrong = v('--accent-strong', accent);
+  const r = parseFloat(v('--radius-sm', '8'));
+  return {
+    bg: v('--bg', '#15101f'),
+    bg2: v('--bg-2', '#110c1a'),
+    panel: v('--panel', '#1f1832'),
+    panel2: v('--panel-2', '#281f40'),
+    border: v('--border', '#3b2f58'),
+    borderStrong: v('--border-strong', '#57477f'),
+    text,
+    text2: v('--text-2', text),
+    muted: v('--muted', '#aa9fc2'),
+    accent,
+    accentStrong,
+    go: v('--go', '#7cc69a'),
+    stop: v('--stop', '#f08e77'),
+    warn: v('--warn', '#ffb81c'),
+    alt: info && info.toLowerCase() !== accent.toLowerCase() ? info : seriesColor(4),
+    radius: Number.isFinite(r) ? Math.max(0, r) : 8,
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ throttled topics
+
+function sameItems(a: readonly unknown[], b: readonly unknown[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false;
+  return true;
+}
+
+/**
+ * The latest values of several topics (undefined for an empty name or a missing topic), re-rendered at most once per
+ * the widget's update period with a single subscription and timer.  Outside a widget card the period is 50 ms.
+ */
+export function useTopicValues(names: readonly (string | undefined)[]): unknown[] {
+  return useThrottledRobot((s) => names.map((n) => (n ? s.values[n] : undefined)), sameItems);
 }
 
 export function uiFont(px: number, weight = 400): string {

@@ -1,9 +1,10 @@
-import { app, BrowserWindow, net, protocol, shell } from 'electron';
+import { app, BrowserWindow, net, protocol, screen, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { registerIpc } from './ipc';
-import { shutdownRecorder } from './ipc/appHandlers';
+import { initUpdater } from './updater';
+import { getSettings, setSettings, shutdownRecorder } from './ipc/appHandlers';
 import { killAll } from './ipc/proc';
 import { LIB, PRODUCT } from './ipc/util';
 
@@ -38,14 +39,85 @@ function openExternalSafe(url: string) {
   if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url);
 }
 
+interface SavedBounds {
+  x?: number;
+  y?: number;
+  width: number;
+  height: number;
+  maximized?: boolean;
+}
+
+/** The saved window placement (setting "rememberWindow", on by default), if it is still on a connected display. */
+function savedBounds(): SavedBounds | null {
+  try {
+    const s = getSettings();
+    if (s.rememberWindow === false) return null;
+    const b = s.windowBounds as SavedBounds | undefined;
+    if (!b || typeof b.width !== 'number' || typeof b.height !== 'number') return null;
+    const width = Math.max(1000, Math.round(b.width));
+    const height = Math.max(640, Math.round(b.height));
+    if (typeof b.x !== 'number' || typeof b.y !== 'number') return { width, height, maximized: !!b.maximized };
+    // Keep the position only if the title bar would be reachable on some display.
+    const visible = screen.getAllDisplays().some((d) => {
+      const a = d.workArea;
+      return b.x! + width > a.x + 80 && b.x! < a.x + a.width - 80 && b.y! >= a.y - 10 && b.y! < a.y + a.height - 80;
+    });
+    return visible ? { x: Math.round(b.x), y: Math.round(b.y), width, height, maximized: !!b.maximized } : { width, height, maximized: !!b.maximized };
+  } catch {
+    return null;
+  }
+}
+
+function rememberBounds(win: BrowserWindow) {
+  let timer: NodeJS.Timeout | null = null;
+  const save = () => {
+    timer = null;
+    try {
+      if (win.isDestroyed() || getSettings().rememberWindow === false) return;
+      const maximized = win.isMaximized();
+      const b = maximized || win.isMinimized() || win.isFullScreen() ? win.getNormalBounds() : win.getBounds();
+      setSettings({ windowBounds: { x: b.x, y: b.y, width: b.width, height: b.height, maximized } });
+    } catch {
+      /* the settings file is a convenience: never block the window on it */
+    }
+  };
+  const schedule = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(save, 400);
+  };
+  win.on('resize', schedule);
+  win.on('move', schedule);
+  win.on('maximize', schedule);
+  win.on('unmaximize', schedule);
+  win.on('close', () => {
+    if (timer) clearTimeout(timer);
+    save();
+  });
+}
+
+/** Window color before the first paint: --bg of the theme the renderer saved ("light" = paper, else ink). */
+function windowBackground(): string {
+  try {
+    return getSettings().theme === 'light' ? '#f6f2fb' : '#15101f';
+  } catch {
+    return '#15101f';
+  }
+}
+
 function createWindow() {
   const icon = path.join(__dirname, '..', 'build', 'icon.png');
+  const saved = savedBounds();
   const win = new BrowserWindow({
-    width: 1600,
-    height: 960,
+    width: saved?.width ?? 1600,
+    height: saved?.height ?? 960,
+    ...(saved && saved.x != null && saved.y != null ? { x: saved.x, y: saved.y } : {}),
     minWidth: 1000,
     minHeight: 640,
-    backgroundColor: '#120e1c',
+    // The --bg of the saved theme (styles/brand.css and index.html; keep the three in step).  The renderer mirrors
+    // its theme into the settings file (lib/theme.ts), so a paper user never sees an ink window first.
+    backgroundColor: windowBackground(),
+    // Shown on 'ready-to-show' (after the first paint) instead of right away.
+    show: false,
     title: PRODUCT,
     icon: fs.existsSync(icon) ? icon : undefined,
     autoHideMenuBar: true,
@@ -57,6 +129,19 @@ function createWindow() {
       webviewTag: true, // Robot Web Apps page embeds robot web pages (RC console, Pedro tuner, Limelight UI)
     },
   });
+
+  // maximize() on a hidden window shows it at once on Windows, so it happens here, together with show().  The timer
+  // is a safety net for a page that never paints (dev server down, load error).
+  let shown = false;
+  const reveal = () => {
+    if (shown || win.isDestroyed()) return;
+    shown = true;
+    if (saved?.maximized) win.maximize();
+    win.show();
+  };
+  win.once('ready-to-show', reveal);
+  setTimeout(reveal, 3000);
+  rememberBounds(win);
 
   // Links with target=_blank open in the system browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -90,6 +175,13 @@ app.on('web-contents-created', (_e, contents) => {
 app.whenReady().then(() => {
   registerLocalFileProtocol();
   registerIpc();
+  // Before the window, so the renderer's first update.status call finds it running.  A failure here must never keep
+  // the window from opening: the renderer then simply shows no update UI.
+  try {
+    initUpdater();
+  } catch (e) {
+    console.error('[updater] could not start:', e);
+  }
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

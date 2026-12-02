@@ -4,7 +4,7 @@ Change constants **while the robot runs**, keep the good values on the robot, an
 
 ## Tunables page
 
-Kinetic lists every registered constants class (see [Put Kinetic in your robot code](robot-setup.md#recommended-make-your-constants-tunable)) as groups, for example `BioBuzzConstants.Shooter`.
+Kinetic lists every registered constants class (see [Put Kinetic in your robot code](robot-setup.md#recommended-make-your-constants-tunable)) as groups, for example `MyConstants.Arm` for a nested class `Arm` inside `MyConstants`.
 
 | You see | Meaning |
 |---|---|
@@ -12,7 +12,7 @@ Kinetic lists every registered constants class (see [Put Kinetic in your robot c
 | **default** | The value compiled into the code. |
 | A purple dot | Changed from the code's value. |
 | **Saved** badge | Saved on the robot: applied at every robot start. |
-| Grey, read-only | `static final` in the code (Java copies those values when it compiles, so they cannot change live). |
+| Gray, read-only | `static final` in the code (Java copies those values when it compiles, so they cannot change live). |
 | FIXED / ADD / VERIFY / TUNE badge and text | The field's comment from the code (when a project folder is chosen). |
 
 Every type works: numbers, true/false switches, text, enum dropdowns, lists, and tables (for example a shot table with one row per distance).

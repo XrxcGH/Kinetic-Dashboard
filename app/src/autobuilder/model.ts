@@ -1,0 +1,683 @@
+// Auto Builder file model: defaults, factories, tolerant parsing (normalize*), canonical serialization, names, and the
+// robot's physical limits.  Pure and test-importable (node --test): type-only imports from @shared, runtime imports with
+// the .ts extension.  The Java mirror is com.kinetic.auto (KineticProject, KineticPath, KineticAutoFile).
+import type {
+  AllianceColor, AllianceFlip, AllianceScope, AutoFrame, CollisionMode, DrivetrainType, KAuto, KCommandNode, KConstraints,
+  KConstraintZone, KControllerGains, KEventMarker, KKeepOut, KKeepOutShape, KMechanism, KMotionState, KNamedCommandInfo,
+  KPath, KPid, KPoint, KPointTowardsZone, KPose, KProject, KRobotConfig, KRotationTarget, KWaypoint,
+} from '@shared/protocol';
+// @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
+import { AUTO_PROJECT_FILE, isValidAutoPath } from '../../shared/protocol.ts';
+
+export type FileKind = 'path' | 'auto';
+
+export type ParseResult<T> = { ok: true; value: T; warnings: string[] } | { ok: false; error: string };
+
+// ------------------------------------------------------------------------------------------------ defaults
+
+export const DEFAULT_FIELD_PRESET_ID = 'biobuzz-2026';
+export const DEFAULT_FIELD_SIZE_IN = 141.348;
+
+/** Wheel surface speed (in/s) from motor RPM, gear ratio (motor turns per wheel turn), and wheel diameter. */
+export function motorWheelSpeedIn(rpm: number, gearRatio: number, wheelDiameterIn: number): number {
+  return ((rpm / 60) * Math.PI * wheelDiameterIn) / gearRatio;
+}
+
+export function defaultConstraints(): KConstraints {
+  return { maxVelIn: 40, maxAccIn: 40, maxDecIn: null, maxAngVelDeg: 270, maxAngAccDeg: 540, maxCentripetalIn: null, unlimited: false };
+}
+
+export function defaultRobot(): KRobotConfig {
+  return {
+    widthIn: 18,
+    lengthIn: 18,
+    bumperIn: 0,
+    drivetrain: 'mecanum',
+    trackWidthIn: 14,
+    wheelbaseIn: 13,
+    wheelDiameterIn: 4.094,
+    maxWheelSpeedIn: motorWheelSpeedIn(312, 1, 4.094),
+    motor: { rpm: 312, gearRatio: 1 },
+    massLb: 30,
+    moiLbIn2: null,
+    trackingOffset: { xIn: 0, yIn: 0 },
+    mechanisms: [],
+  };
+}
+
+export function defaultController(): KControllerGains {
+  return { translation: { kP: 3, kI: 0, kD: 0 }, rotation: { kP: 3, kI: 0, kD: 0 }, feedforward: { kV: 0, kA: 0, kStatic: 0 } };
+}
+
+/** A new project.  The editor adds the field preset's default keep-outs (presets.ts) when it creates one. */
+export function defaultProject(): KProject {
+  return {
+    version: 1,
+    frame: 'pedro',
+    fieldPreset: DEFAULT_FIELD_PRESET_ID,
+    fieldSizeIn: DEFAULT_FIELD_SIZE_IN,
+    fieldTiles: 6,
+    robot: defaultRobot(),
+    holonomic: true,
+    defaultConstraints: defaultConstraints(),
+    batteryScale: 1,
+    allianceFlip: 'mirrorX',
+    defaultAlliance: 'red',
+    controller: defaultController(),
+    linkedWaypoints: {},
+    keepOut: [],
+    wallMarginIn: 0,
+    collisionMode: 'warn',
+    namedCommands: {},
+  };
+}
+
+/** Physical caps (design 2.6): vPhys (in/s), wPhys (deg/s), and the effective turning radius (in). */
+export function physicalLimits(project: KProject): { velIn: number; angVelDeg: number; radiusIn: number } {
+  const r = project.robot;
+  // mecanum wheel speed for a turn is omega·(trackWidth/2 + wheelbase/2) (KineticMecanum); swerve and X-drive use the
+  // distance to the wheel
+  const rEff =
+    r.drivetrain === 'tank'
+      ? r.trackWidthIn / 2
+      : r.drivetrain === 'mecanum'
+        ? (r.trackWidthIn + r.wheelbaseIn) / 2
+        : Math.sqrt((r.trackWidthIn / 2) * (r.trackWidthIn / 2) + (r.wheelbaseIn / 2) * (r.wheelbaseIn / 2));
+  const velIn = r.maxWheelSpeedIn * project.batteryScale;
+  const angVelDeg = (velIn / rEff) * (180 / Math.PI);
+  return { velIn, angVelDeg, radiusIn: rEff };
+}
+
+export type ConstraintPresetId = 'gentle' | 'normal' | 'aggressive';
+export const CONSTRAINT_PRESET_LABELS: Record<ConstraintPresetId, string> = { gentle: 'Gentle', normal: 'Normal', aggressive: 'Aggressive' };
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+/** Constraint presets scaled to the robot's physical speed (UI only). */
+export function constraintPreset(id: ConstraintPresetId, project: KProject): KConstraints {
+  const v = physicalLimits(project).velIn;
+  const t: Record<ConstraintPresetId, [number, number, number, number]> = {
+    gentle: [0.5, 30, 180, 360],
+    normal: [0.75, 60, 270, 540],
+    aggressive: [1, 100, 360, 720],
+  };
+  const [f, acc, w, alpha] = t[id];
+  return { maxVelIn: round1(v * f), maxAccIn: acc, maxDecIn: null, maxAngVelDeg: w, maxAngAccDeg: alpha, maxCentripetalIn: null, unlimited: false };
+}
+
+/** Converts a pedro point into the project frame (same rule as math/frames.ts fromPedro; kept local so this stays pure). */
+function pedroToFrame(frame: AutoFrame, S: number, x: number, y: number): KPoint {
+  return frame === 'ftc' ? { x: S / 2 - y, y: x - S / 2 } : { x, y };
+}
+
+/** A new straight path from a to b (project frame); defaults to one tile in from the red audience corner, 48 in to the right. */
+export function newPath(name: string, project: KProject, a?: KPoint, b?: KPoint): KPath {
+  const S = project.fieldSizeIn;
+  const tile = S / project.fieldTiles;
+  const A = a ?? pedroToFrame(project.frame, S, tile, tile);
+  const B = b ?? pedroToFrame(project.frame, S, tile + 48, tile);
+  const dx = (B.x - A.x) / 3;
+  const dy = (B.y - A.y) / 3;
+  return {
+    version: 1,
+    name,
+    frame: project.frame,
+    waypoints: [
+      { anchor: { ...A }, prevControl: null, nextControl: { x: A.x + dx, y: A.y + dy } },
+      { anchor: { ...B }, prevControl: { x: B.x - dx, y: B.y - dy }, nextControl: null },
+    ],
+    rotationTargets: [],
+    eventMarkers: [],
+    constraintZones: [],
+    pointTowardsZones: [],
+    globalConstraints: { ...project.defaultConstraints },
+    useDefaultConstraints: true,
+    idealStartingState: { velocityIn: 0, rotationDeg: 0 },
+    goalEndState: { velocityIn: 0, rotationDeg: 0 },
+    reversed: false,
+  };
+}
+
+export function newAuto(name: string): KAuto {
+  return { version: 1, name, startingPose: null, resetPose: true, command: { type: 'sequential', children: [] } };
+}
+
+// ------------------------------------------------------------------------------------------------ names and paths
+
+const NAME_RE = /^[A-Za-z0-9](?:[A-Za-z0-9 _.-]{0,62}[A-Za-z0-9_-])?$/;
+
+/** A valid file name (no extension): letters, digits, space, _ . -; starts with a letter or digit. */
+export function isValidName(name: string): boolean {
+  return NAME_RE.test(name) && isValidAutoPath(`paths/${name}.kpath`);
+}
+
+export function relPathFor(kind: FileKind, name: string): string {
+  return kind === 'path' ? `paths/${name}.kpath` : `autos/${name}.kauto`;
+}
+
+/** { kind, name } for "paths/x.kpath" / "autos/x.kauto"; 'project' for kinetic.project.json; null otherwise. */
+export function parseRelPath(rel: string): { kind: FileKind; name: string } | 'project' | null {
+  if (!isValidAutoPath(rel)) return null;
+  if (rel === AUTO_PROJECT_FILE) return 'project';
+  const m = /^(paths|autos)\/(.+)\.(kpath|kauto)$/.exec(rel);
+  if (!m) return null;
+  return { kind: m[1] === 'paths' ? 'path' : 'auto', name: m[2] };
+}
+
+/** Turns any text into a valid name ("" -> fallback). */
+export function sanitizeName(text: string, fallback = 'New path'): string {
+  let s = text.replace(/[^A-Za-z0-9 _.-]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\.{2,}/g, '.');
+  s = s.replace(/^[^A-Za-z0-9]+/, '').replace(/[ .]+$/, '').slice(0, 64).replace(/[ .]+$/, '');
+  return isValidName(s) ? s : fallback;
+}
+
+// ------------------------------------------------------------------------------------------------ parsing
+
+class ParseError extends Error {}
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
+
+function obj(v: unknown, where: string): Obj {
+  if (!isObj(v)) throw new ParseError(`${where} is not an object`);
+  return v;
+}
+function num(v: unknown, where: string): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) throw new ParseError(`${where} is not a number`);
+  return v;
+}
+function numOr(v: unknown, def: number, where: string): number {
+  return v === undefined || v === null ? def : num(v, where);
+}
+function pos(v: unknown, where: string): number {
+  const n = num(v, where);
+  if (n <= 0) throw new ParseError(`${where} must be greater than 0`);
+  return n;
+}
+function posOrNull(v: unknown, where: string): number | null {
+  return v === undefined || v === null ? null : pos(v, where);
+}
+function strOr(v: unknown, def: string): string {
+  return typeof v === 'string' ? v : def;
+}
+function boolOr(v: unknown, def: boolean): boolean {
+  return typeof v === 'boolean' ? v : def;
+}
+function arr(v: unknown, where: string): unknown[] {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v)) throw new ParseError(`${where} is not a list`);
+  return v;
+}
+function oneOf<T extends string>(v: unknown, options: readonly T[], def: T): T {
+  return typeof v === 'string' && (options as readonly string[]).includes(v) ? (v as T) : def;
+}
+function point(v: unknown, where: string): KPoint {
+  const o = obj(v, where);
+  return { x: num(o.x, `${where}.x`), y: num(o.y, `${where}.y`) };
+}
+function pointOrNull(v: unknown, where: string): KPoint | null {
+  return v === undefined || v === null ? null : point(v, where);
+}
+
+const FRAMES = ['pedro', 'ftc'] as const;
+
+export function parseConstraints(v: unknown, where: string, fallback?: KConstraints): KConstraints {
+  if ((v === undefined || v === null) && fallback) return { ...fallback };
+  const o = obj(v, where);
+  return {
+    maxVelIn: pos(o.maxVelIn, `${where}.maxVelIn`),
+    maxAccIn: pos(o.maxAccIn, `${where}.maxAccIn`),
+    maxDecIn: posOrNull(o.maxDecIn, `${where}.maxDecIn`),
+    maxAngVelDeg: pos(o.maxAngVelDeg, `${where}.maxAngVelDeg`),
+    maxAngAccDeg: pos(o.maxAngAccDeg, `${where}.maxAngAccDeg`),
+    maxCentripetalIn: posOrNull(o.maxCentripetalIn, `${where}.maxCentripetalIn`),
+    unlimited: boolOr(o.unlimited, false),
+  };
+}
+
+function parseMotion(v: unknown, where: string): KMotionState {
+  if (v === undefined || v === null) return { velocityIn: 0, rotationDeg: 0 };
+  const o = obj(v, where);
+  const velocityIn = numOr(o.velocityIn, 0, `${where}.velocityIn`);
+  if (velocityIn < 0) throw new ParseError(`${where}.velocityIn must not be negative`);
+  return { velocityIn, rotationDeg: numOr(o.rotationDeg, 0, `${where}.rotationDeg`) };
+}
+
+export function parseCommand(v: unknown, where: string): KCommandNode {
+  const o = obj(v, where);
+  switch (o.type) {
+    case 'sequential':
+    case 'parallel':
+    case 'race':
+    case 'deadline':
+      return { type: o.type, children: arr(o.children, `${where}.children`).map((c, i) => parseCommand(c, `${where}.children[${i}]`)) };
+    case 'path':
+      return { type: 'path', path: strOr(o.path, '') };
+    case 'named':
+      return { type: 'named', name: strOr(o.name, '') };
+    case 'wait': {
+      const seconds = numOr(o.seconds, 0, `${where}.seconds`);
+      if (seconds < 0) throw new ParseError(`${where}.seconds must not be negative`);
+      return { type: 'wait', seconds };
+    }
+    default:
+      throw new ParseError(`${where}.type is not a command type`);
+  }
+}
+
+function parsePathObj(o: Obj, fileName: string | undefined, warnings: string[]): KPath {
+  if (o.version !== 1) throw new ParseError('version must be 1');
+  const name = strOr(o.name, fileName ?? '');
+  if (fileName !== undefined && name !== fileName) warnings.push(`The file name "${fileName}" and the path name "${name}" differ; the file name is used.`);
+  const wps = arr(o.waypoints, 'waypoints');
+  if (wps.length < 2) throw new ParseError('waypoints needs at least 2 waypoints');
+  const waypoints: KWaypoint[] = wps.map((w, i) => {
+    const wo = obj(w, `waypoints[${i}]`);
+    const wp: KWaypoint = {
+      anchor: point(wo.anchor, `waypoints[${i}].anchor`),
+      prevControl: i === 0 ? null : pointOrNull(wo.prevControl, `waypoints[${i}].prevControl`),
+      nextControl: i === wps.length - 1 ? null : pointOrNull(wo.nextControl, `waypoints[${i}].nextControl`),
+    };
+    if (typeof wo.linkedName === 'string' && wo.linkedName) wp.linkedName = wo.linkedName;
+    if (wo.locked === true) wp.locked = true;
+    return wp;
+  });
+  const rotationTargets: KRotationTarget[] = arr(o.rotationTargets, 'rotationTargets').map((r, i) => {
+    const ro = obj(r, `rotationTargets[${i}]`);
+    return { t: num(ro.t, `rotationTargets[${i}].t`), rotationDeg: num(ro.rotationDeg, `rotationTargets[${i}].rotationDeg`) };
+  });
+  const eventMarkers: KEventMarker[] = arr(o.eventMarkers, 'eventMarkers').map((m, i) => {
+    const mo = obj(m, `eventMarkers[${i}]`);
+    const em: KEventMarker = {
+      name: strOr(mo.name, ''),
+      t: num(mo.t, `eventMarkers[${i}].t`),
+      command: mo.command === undefined || mo.command === null ? null : parseCommand(mo.command, `eventMarkers[${i}].command`),
+    };
+    if (mo.endT !== undefined && mo.endT !== null) em.endT = num(mo.endT, `eventMarkers[${i}].endT`);
+    return em;
+  });
+  const globalConstraints = parseConstraints(o.globalConstraints, 'globalConstraints', defaultConstraints());
+  const constraintZones: KConstraintZone[] = arr(o.constraintZones, 'constraintZones').map((z, i) => {
+    const zo = obj(z, `constraintZones[${i}]`);
+    return {
+      name: strOr(zo.name, ''),
+      minT: num(zo.minT, `constraintZones[${i}].minT`),
+      maxT: num(zo.maxT, `constraintZones[${i}].maxT`),
+      constraints: parseConstraints(zo.constraints, `constraintZones[${i}].constraints`, globalConstraints),
+    };
+  });
+  const pointTowardsZones: KPointTowardsZone[] = arr(o.pointTowardsZones, 'pointTowardsZones').map((z, i) => {
+    const zo = obj(z, `pointTowardsZones[${i}]`);
+    const pz: KPointTowardsZone = {
+      name: strOr(zo.name, ''),
+      minT: num(zo.minT, `pointTowardsZones[${i}].minT`),
+      maxT: num(zo.maxT, `pointTowardsZones[${i}].maxT`),
+      x: num(zo.x, `pointTowardsZones[${i}].x`),
+      y: num(zo.y, `pointTowardsZones[${i}].y`),
+      offsetDeg: numOr(zo.offsetDeg, 0, `pointTowardsZones[${i}].offsetDeg`),
+    };
+    if (typeof zo.mechanism === 'string' && zo.mechanism) pz.mechanism = zo.mechanism;
+    return pz;
+  });
+  const path: KPath = {
+    version: 1,
+    name: fileName ?? name,
+    frame: oneOf(o.frame, FRAMES, 'pedro'),
+    waypoints,
+    rotationTargets,
+    eventMarkers,
+    constraintZones,
+    pointTowardsZones,
+    globalConstraints,
+    useDefaultConstraints: boolOr(o.useDefaultConstraints, true),
+    idealStartingState: parseMotion(o.idealStartingState, 'idealStartingState'),
+    goalEndState: parseMotion(o.goalEndState, 'goalEndState'),
+    reversed: boolOr(o.reversed, false),
+  };
+  if (typeof o.folder === 'string' && o.folder) path.folder = o.folder;
+  if (typeof o.holonomic === 'boolean') path.holonomic = o.holonomic;
+  return path;
+}
+
+function parseAutoObj(o: Obj, fileName: string | undefined, warnings: string[]): KAuto {
+  if (o.version !== 1) throw new ParseError('version must be 1');
+  const name = strOr(o.name, fileName ?? '');
+  if (fileName !== undefined && name !== fileName) warnings.push(`The file name "${fileName}" and the auto name "${name}" differ; the file name is used.`);
+  let startingPose: KPose | null = null;
+  if (o.startingPose !== undefined && o.startingPose !== null) {
+    const p = obj(o.startingPose, 'startingPose');
+    startingPose = { x: num(p.x, 'startingPose.x'), y: num(p.y, 'startingPose.y'), rotationDeg: numOr(p.rotationDeg, 0, 'startingPose.rotationDeg') };
+  }
+  let command: KCommandNode = o.command === undefined || o.command === null ? { type: 'sequential', children: [] } : parseCommand(o.command, 'command');
+  if (command.type !== 'sequential') {
+    warnings.push('The root command was not a sequential group; it was wrapped in one.');
+    command = { type: 'sequential', children: [command] };
+  }
+  const auto: KAuto = { version: 1, name: fileName ?? name, startingPose, resetPose: boolOr(o.resetPose, true), command };
+  if (typeof o.folder === 'string' && o.folder) auto.folder = o.folder;
+  return auto;
+}
+
+function parsePid(v: unknown, where: string, def: KPid): KPid {
+  if (v === undefined || v === null) return { ...def };
+  const o = obj(v, where);
+  return { kP: numOr(o.kP, def.kP, `${where}.kP`), kI: numOr(o.kI, def.kI, `${where}.kI`), kD: numOr(o.kD, def.kD, `${where}.kD`) };
+}
+
+function parseRobot(v: unknown): KRobotConfig {
+  const d = defaultRobot();
+  if (v === undefined || v === null) return d;
+  const o = obj(v, 'robot');
+  const motor = isObj(o.motor) ? { rpm: pos(o.motor.rpm, 'robot.motor.rpm'), gearRatio: pos(o.motor.gearRatio, 'robot.motor.gearRatio') } : null;
+  const to = isObj(o.trackingOffset) ? o.trackingOffset : {};
+  const bumperIn = numOr(o.bumperIn, d.bumperIn, 'robot.bumperIn');
+  if (bumperIn < 0) throw new ParseError('robot.bumperIn must not be negative');
+  const r: KRobotConfig = {
+    widthIn: o.widthIn === undefined ? d.widthIn : pos(o.widthIn, 'robot.widthIn'),
+    lengthIn: o.lengthIn === undefined ? d.lengthIn : pos(o.lengthIn, 'robot.lengthIn'),
+    bumperIn,
+    drivetrain: oneOf<DrivetrainType>(o.drivetrain, ['mecanum', 'xdrive', 'swerve', 'tank'], d.drivetrain),
+    trackWidthIn: o.trackWidthIn === undefined ? d.trackWidthIn : pos(o.trackWidthIn, 'robot.trackWidthIn'),
+    wheelbaseIn: o.wheelbaseIn === undefined ? d.wheelbaseIn : pos(o.wheelbaseIn, 'robot.wheelbaseIn'),
+    wheelDiameterIn: o.wheelDiameterIn === undefined ? d.wheelDiameterIn : pos(o.wheelDiameterIn, 'robot.wheelDiameterIn'),
+    maxWheelSpeedIn: o.maxWheelSpeedIn === undefined ? d.maxWheelSpeedIn : pos(o.maxWheelSpeedIn, 'robot.maxWheelSpeedIn'),
+    motor,
+    massLb: o.massLb === undefined ? d.massLb : pos(o.massLb, 'robot.massLb'),
+    moiLbIn2: o.moiLbIn2 === undefined || o.moiLbIn2 === null ? null : pos(o.moiLbIn2, 'robot.moiLbIn2'),
+    trackingOffset: { xIn: numOr(to.xIn, 0, 'robot.trackingOffset.xIn'), yIn: numOr(to.yIn, 0, 'robot.trackingOffset.yIn') },
+    mechanisms: arr(o.mechanisms, 'robot.mechanisms').map((m, i): KMechanism => {
+      const mo = obj(m, `robot.mechanisms[${i}]`);
+      return {
+        name: strOr(mo.name, `Mechanism ${i + 1}`),
+        xIn: numOr(mo.xIn, 0, `robot.mechanisms[${i}].xIn`),
+        yIn: numOr(mo.yIn, 0, `robot.mechanisms[${i}].yIn`),
+        headingDeg: numOr(mo.headingDeg, 0, `robot.mechanisms[${i}].headingDeg`),
+      };
+    }),
+  };
+  return r;
+}
+
+function parseShape(v: unknown, where: string): KKeepOutShape {
+  const o = obj(v, where);
+  switch (o.type) {
+    case 'rect':
+      return {
+        type: 'rect',
+        cx: num(o.cx, `${where}.cx`),
+        cy: num(o.cy, `${where}.cy`),
+        w: pos(o.w, `${where}.w`),
+        h: pos(o.h, `${where}.h`),
+        rotationDeg: numOr(o.rotationDeg, 0, `${where}.rotationDeg`),
+      };
+    case 'circle':
+      return { type: 'circle', cx: num(o.cx, `${where}.cx`), cy: num(o.cy, `${where}.cy`), r: pos(o.r, `${where}.r`) };
+    case 'polygon': {
+      const points = arr(o.points, `${where}.points`).map((p, i) => point(p, `${where}.points[${i}]`));
+      if (points.length < 3) throw new ParseError(`${where}.points needs at least 3 points`);
+      return { type: 'polygon', points };
+    }
+    default:
+      throw new ParseError(`${where}.type must be rect, circle, or polygon`);
+  }
+}
+
+function parseKeepOut(v: unknown, i: number): KKeepOut {
+  const where = `keepOut[${i}]`;
+  const o = obj(v, where);
+  const marginIn = numOr(o.marginIn, 0, `${where}.marginIn`);
+  if (marginIn < 0) throw new ParseError(`${where}.marginIn must not be negative`);
+  const k: KKeepOut = {
+    id: typeof o.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(o.id) ? o.id : `k${i + 1}`,
+    name: strOr(o.name, `No-go area ${i + 1}`),
+    shape: parseShape(o.shape, `${where}.shape`),
+    marginIn,
+    alliance: oneOf<AllianceScope>(o.alliance, ['both', 'red', 'blue'], 'both'),
+    autoOnly: boolOr(o.autoOnly, false),
+    enabled: boolOr(o.enabled, true),
+  };
+  if (typeof o.source === 'string' && o.source) k.source = o.source;
+  if (typeof o.mirrorOf === 'string' && o.mirrorOf) k.mirrorOf = o.mirrorOf;
+  return k;
+}
+
+function parseProjectObj(o: Obj, warnings: string[]): KProject {
+  if (o.version !== 1) throw new ParseError('version must be 1');
+  const d = defaultProject();
+  const robot = parseRobot(o.robot);
+  const dc = defaultController();
+  const c = isObj(o.controller) ? o.controller : {};
+  const ff = isObj(c.feedforward) ? c.feedforward : {};
+  const linked: Record<string, KPoint> = {};
+  if (isObj(o.linkedWaypoints)) for (const [k, v] of Object.entries(o.linkedWaypoints)) linked[k] = point(v, `linkedWaypoints.${k}`);
+  const named: Record<string, KNamedCommandInfo> = {};
+  if (isObj(o.namedCommands))
+    for (const [k, v] of Object.entries(o.namedCommands)) {
+      if (!isObj(v)) continue;
+      const info: KNamedCommandInfo = {};
+      if (typeof v.previewSeconds === 'number' && Number.isFinite(v.previewSeconds) && v.previewSeconds >= 0) info.previewSeconds = v.previewSeconds;
+      if (typeof v.description === 'string') info.description = v.description;
+      named[k] = info;
+    }
+  const keepOut = arr(o.keepOut, 'keepOut').map(parseKeepOut);
+  const ids = new Set<string>();
+  for (const k of keepOut) {
+    if (ids.has(k.id)) {
+      let n = 2;
+      while (ids.has(`${k.id}-${n}`)) n++;
+      warnings.push(`Two no-go areas had the id "${k.id}"; one was renamed.`);
+      k.id = `${k.id}-${n}`;
+    }
+    ids.add(k.id);
+  }
+  const batteryScale = numOr(o.batteryScale, 1, 'batteryScale');
+  return {
+    version: 1,
+    frame: oneOf(o.frame, FRAMES, d.frame),
+    fieldPreset: strOr(o.fieldPreset, d.fieldPreset),
+    fieldSizeIn: o.fieldSizeIn === undefined ? d.fieldSizeIn : pos(o.fieldSizeIn, 'fieldSizeIn'),
+    fieldTiles: o.fieldTiles === undefined ? d.fieldTiles : Math.max(1, Math.round(pos(o.fieldTiles, 'fieldTiles'))),
+    robot,
+    holonomic: boolOr(o.holonomic, robot.drivetrain !== 'tank'),
+    defaultConstraints: parseConstraints(o.defaultConstraints, 'defaultConstraints', d.defaultConstraints),
+    batteryScale: Math.min(1, Math.max(0.5, batteryScale)),
+    allianceFlip: oneOf<AllianceFlip>(o.allianceFlip, ['none', 'mirrorX', 'mirrorY', 'rotate180'], d.allianceFlip),
+    defaultAlliance: oneOf<AllianceColor>(o.defaultAlliance, ['red', 'blue'], d.defaultAlliance),
+    controller: {
+      translation: parsePid(c.translation, 'controller.translation', dc.translation),
+      rotation: parsePid(c.rotation, 'controller.rotation', dc.rotation),
+      feedforward: {
+        kV: numOr(ff.kV, 0, 'controller.feedforward.kV'),
+        kA: numOr(ff.kA, 0, 'controller.feedforward.kA'),
+        kStatic: numOr(ff.kStatic, 0, 'controller.feedforward.kStatic'),
+      },
+    },
+    linkedWaypoints: linked,
+    keepOut,
+    wallMarginIn: Math.max(0, numOr(o.wallMarginIn, 0, 'wallMarginIn')),
+    collisionMode: oneOf<CollisionMode>(o.collisionMode, ['warn', 'refuse'], 'warn'),
+    namedCommands: named,
+  };
+}
+
+function run<T>(raw: unknown, f: (o: Obj, warnings: string[]) => T): ParseResult<T> {
+  const warnings: string[] = [];
+  try {
+    return { ok: true, value: f(obj(raw, 'The file'), warnings), warnings };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+function fromText<T>(text: string, f: (raw: unknown) => ParseResult<T>): ParseResult<T> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (e) {
+    return { ok: false, error: `Not valid JSON: ${e instanceof Error ? e.message : String(e)}` };
+  }
+  return f(raw);
+}
+
+/** Parses a .kpath object; fileName (no extension) wins over the name inside. */
+export function normalizePath(raw: unknown, fileName?: string): ParseResult<KPath> {
+  return run(raw, (o, w) => parsePathObj(o, fileName, w));
+}
+export function normalizeAuto(raw: unknown, fileName?: string): ParseResult<KAuto> {
+  return run(raw, (o, w) => parseAutoObj(o, fileName, w));
+}
+export function normalizeProject(raw: unknown): ParseResult<KProject> {
+  return run(raw, (o, w) => parseProjectObj(o, w));
+}
+export const parsePathText = (text: string, fileName?: string) => fromText(text, (r) => normalizePath(r, fileName));
+export const parseAutoText = (text: string, fileName?: string) => fromText(text, (r) => normalizeAuto(r, fileName));
+export const parseProjectText = (text: string) => fromText(text, normalizeProject);
+
+// ------------------------------------------------------------------------------------------------ serialization
+
+const P = (p: KPoint): KPoint => ({ x: p.x, y: p.y });
+const C = (c: KConstraints): KConstraints => ({
+  maxVelIn: c.maxVelIn,
+  maxAccIn: c.maxAccIn,
+  maxDecIn: c.maxDecIn ?? null,
+  maxAngVelDeg: c.maxAngVelDeg,
+  maxAngAccDeg: c.maxAngAccDeg,
+  maxCentripetalIn: c.maxCentripetalIn ?? null,
+  unlimited: !!c.unlimited,
+});
+function cmd(c: KCommandNode): KCommandNode {
+  switch (c.type) {
+    case 'path':
+      return { type: 'path', path: c.path };
+    case 'named':
+      return { type: 'named', name: c.name };
+    case 'wait':
+      return { type: 'wait', seconds: c.seconds };
+    default:
+      return { type: c.type, children: c.children.map(cmd) };
+  }
+}
+const text = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
+
+/** Canonical object (key order of the interfaces) for a path. */
+export function canonicalPath(p: KPath): KPath {
+  const out: KPath = {
+    version: 1,
+    name: p.name,
+    ...(p.folder ? { folder: p.folder } : {}),
+    frame: p.frame,
+    waypoints: p.waypoints.map((w) => ({
+      anchor: P(w.anchor),
+      prevControl: w.prevControl ? P(w.prevControl) : null,
+      nextControl: w.nextControl ? P(w.nextControl) : null,
+      ...(w.linkedName ? { linkedName: w.linkedName } : {}),
+      ...(w.locked ? { locked: true } : {}),
+    })),
+    rotationTargets: p.rotationTargets.map((r) => ({ t: r.t, rotationDeg: r.rotationDeg })),
+    eventMarkers: p.eventMarkers.map((m) => ({
+      name: m.name,
+      t: m.t,
+      ...(m.endT !== undefined && m.endT !== null ? { endT: m.endT } : {}),
+      command: m.command ? cmd(m.command) : null,
+    })),
+    constraintZones: p.constraintZones.map((z) => ({ name: z.name, minT: z.minT, maxT: z.maxT, constraints: C(z.constraints) })),
+    pointTowardsZones: p.pointTowardsZones.map((z) => ({
+      name: z.name,
+      minT: z.minT,
+      maxT: z.maxT,
+      x: z.x,
+      y: z.y,
+      offsetDeg: z.offsetDeg,
+      ...(z.mechanism ? { mechanism: z.mechanism } : {}),
+    })),
+    globalConstraints: C(p.globalConstraints),
+    useDefaultConstraints: p.useDefaultConstraints,
+    idealStartingState: { velocityIn: p.idealStartingState.velocityIn, rotationDeg: p.idealStartingState.rotationDeg },
+    goalEndState: { velocityIn: p.goalEndState.velocityIn, rotationDeg: p.goalEndState.rotationDeg },
+    reversed: p.reversed,
+  };
+  if (typeof p.holonomic === 'boolean') out.holonomic = p.holonomic;
+  return out;
+}
+
+export function canonicalAuto(a: KAuto): KAuto {
+  return {
+    version: 1,
+    name: a.name,
+    ...(a.folder ? { folder: a.folder } : {}),
+    startingPose: a.startingPose ? { x: a.startingPose.x, y: a.startingPose.y, rotationDeg: a.startingPose.rotationDeg } : null,
+    resetPose: a.resetPose !== false,
+    command: cmd(a.command),
+  };
+}
+
+function shapeOut(s: KKeepOutShape): KKeepOutShape {
+  switch (s.type) {
+    case 'rect':
+      return { type: 'rect', cx: s.cx, cy: s.cy, w: s.w, h: s.h, rotationDeg: s.rotationDeg };
+    case 'circle':
+      return { type: 'circle', cx: s.cx, cy: s.cy, r: s.r };
+    case 'polygon':
+      return { type: 'polygon', points: s.points.map(P) };
+  }
+}
+
+export function canonicalProject(p: KProject): KProject {
+  const r = p.robot;
+  return {
+    version: 1,
+    frame: p.frame,
+    fieldPreset: p.fieldPreset,
+    fieldSizeIn: p.fieldSizeIn,
+    fieldTiles: p.fieldTiles,
+    robot: {
+      widthIn: r.widthIn,
+      lengthIn: r.lengthIn,
+      bumperIn: r.bumperIn,
+      drivetrain: r.drivetrain,
+      trackWidthIn: r.trackWidthIn,
+      wheelbaseIn: r.wheelbaseIn,
+      wheelDiameterIn: r.wheelDiameterIn,
+      maxWheelSpeedIn: r.maxWheelSpeedIn,
+      motor: r.motor ? { rpm: r.motor.rpm, gearRatio: r.motor.gearRatio } : null,
+      massLb: r.massLb,
+      moiLbIn2: r.moiLbIn2 ?? null,
+      trackingOffset: { xIn: r.trackingOffset.xIn, yIn: r.trackingOffset.yIn },
+      mechanisms: r.mechanisms.map((m) => ({ name: m.name, xIn: m.xIn, yIn: m.yIn, headingDeg: m.headingDeg })),
+    },
+    holonomic: p.holonomic,
+    defaultConstraints: C(p.defaultConstraints),
+    batteryScale: p.batteryScale,
+    allianceFlip: p.allianceFlip,
+    defaultAlliance: p.defaultAlliance,
+    controller: {
+      translation: { ...p.controller.translation },
+      rotation: { ...p.controller.rotation },
+      feedforward: { ...p.controller.feedforward },
+    },
+    linkedWaypoints: Object.fromEntries(Object.entries(p.linkedWaypoints).map(([k, v]) => [k, P(v)])),
+    keepOut: p.keepOut.map((k) => ({
+      id: k.id,
+      name: k.name,
+      shape: shapeOut(k.shape),
+      marginIn: k.marginIn,
+      alliance: k.alliance,
+      autoOnly: k.autoOnly,
+      enabled: k.enabled,
+      ...(k.source ? { source: k.source } : {}),
+      ...(k.mirrorOf ? { mirrorOf: k.mirrorOf } : {}),
+    })),
+    wallMarginIn: p.wallMarginIn,
+    collisionMode: p.collisionMode,
+    ...(p.namedCommands && Object.keys(p.namedCommands).length ? { namedCommands: p.namedCommands } : {}),
+  };
+}
+
+export const serializePath = (p: KPath): string => text(canonicalPath(p));
+export const serializeAuto = (a: KAuto): string => text(canonicalAuto(a));
+export const serializeProject = (p: KProject): string => text(canonicalProject(p));
+
+/** Rounds an editor-written coordinate to 3 decimals (the editor's write precision). */
+export function round3(n: number): number {
+  const r = Math.round(n * 1000) / 1000;
+  return r === 0 ? 0 : r;
+}

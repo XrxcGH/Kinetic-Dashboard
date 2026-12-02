@@ -42,21 +42,22 @@ function ReplayBarInner({ replay }: { replay: ReplayInfo }) {
   };
 
   return (
-    <div className="replay-bar slide-up" role="toolbar" aria-label="Replay controls">
+    <div className="replay-bar slide-up" role="group" aria-label="Replay controls">
       <span className="replay-tag" title="The data on every page comes from this recording, not from the robot">
-        <span className="replay-dot pulse" />
-        REPLAY
+        <span className="replay-dot pulse" aria-hidden />
+        Replay
       </span>
       <button
         className="btn primary replay-play"
         onClick={() => (replay.playing ? st().replayPause() : st().replayPlay())}
         title={replay.playing ? 'Pause (Space)' : atEnd ? 'Play again from the start (Space)' : 'Play (Space)'}
+        aria-label={replay.playing ? 'Pause' : atEnd ? 'Play again from the start' : 'Play'}
       >
-        {replay.playing ? '❚❚' : atEnd ? '↻' : '▶'}
+        <span aria-hidden>{replay.playing ? '❚❚' : atEnd ? '↻' : '▶'}</span>
       </button>
-      <div className="seg replay-speed" title="Playback speed">
+      <div className="seg replay-speed" role="group" aria-label="Playback speed" title="Playback speed">
         {SPEEDS.map((s) => (
-          <button key={s} className={replay.speed === s ? 'active' : ''} onClick={() => st().replaySetSpeed(s)}>
+          <button key={s} className={replay.speed === s ? 'active' : ''} aria-pressed={replay.speed === s} onClick={() => st().replaySetSpeed(s)}>
             {s}×
           </button>
         ))}
@@ -77,6 +78,7 @@ function ReplayBarInner({ replay }: { replay: ReplayInfo }) {
         onBlur={commit}
         title="Drag to seek"
         aria-label="Replay position"
+        aria-valuetext={`${formatDuration(pos, true)} of ${formatDuration(replay.durationMs, true)}`}
       />
       <span className="replay-name truncate" title={replay.name}>
         {replay.name.replace(/^.*[\\/]/, '')}

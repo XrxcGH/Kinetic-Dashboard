@@ -1,12 +1,15 @@
 // Live uPlot graph of setpoint vs measurement (+ band, error, output) over the last N seconds, from topic history.
-// Draws in requestAnimationFrame at ~30 fps; no React re-render per frame.
+// Draws in requestAnimationFrame at most once per the "Default graph period" app setting (33 ms unless changed);
+// no React re-render per frame.
 import { useEffect, useRef } from 'react';
 import uPlot from 'uplot';
 import { getSeries, latestTime } from '../robot/history';
 import { robotNowMs } from '../robot/store';
-import { cssVar, useTheme } from '../lib/theme';
+import { cssVar } from '../lib/theme';
 import { heldAt, lowerIndex } from './stepResponse';
-import { useElementSize } from './util';
+import { palette, useElementSize, useStyleVersion } from './util';
+import { useDefaultGraphPeriod } from '../dashboard/widgetEnv';
+import './special.css';
 
 export interface ResponseGraphProps {
   setpointTopic: string;
@@ -29,38 +32,57 @@ export function ResponseGraph(p: ResponseGraphProps) {
   const plotRef = useRef<uPlot | null>(null);
   const propsRef = useRef(p);
   propsRef.current = p;
-  const theme = useTheme((s) => s.theme);
+  const period = useDefaultGraphPeriod();
+  const periodRef = useRef(period);
+  periodRef.current = period;
+  // Changes after the theme, team color, or corner radius is applied to <html> (not before, as the theme store would).
+  const styleVersion = useStyleVersion();
   const hasBand = p.bandFrac != null;
   const hasOut = !!p.outputTopic;
   const showErr = !!p.showError;
 
-  // (re)create the plot when the theme or the series set changes
+  // (re)create the plot when the theme, team color, or the series set changes
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const text = cssVar('--text-2');
-    const grid = cssVar('--border');
+    const P = palette();
+    const text = P.text2;
+    const grid = P.border;
     const font = `11px ${cssVar('--font-mono') || 'monospace'}`;
+    // A value axis is as wide as its longest label ("-22.5", "1250") plus the tick and the gap, so no label is cut at
+    // the canvas edge whatever the range; the time axis below keeps a fixed height.
+    const valueAxisSize: uPlot.Axis.Size = (self, values, axisIdx, cycleNum) => {
+      const ax = self.axes[axisIdx] as uPlot.Axis & { _size?: number };
+      if (cycleNum > 1 && ax._size) return ax._size;
+      const longest = (values ?? []).reduce((a, v) => (v != null && String(v).length > a.length ? String(v) : a), '');
+      const ctx = self.ctx;
+      ctx.save();
+      ctx.font = font;
+      const w = longest ? ctx.measureText(longest).width : 0;
+      ctx.restore();
+      return Math.ceil(w + (ax.ticks?.size ?? 10) + (ax.gap ?? 5) + 4);
+    };
     const axis = (scale: string, side?: number): uPlot.Axis => ({
       scale,
       ...(side != null ? { side } : {}),
       stroke: text,
       font,
       grid: { stroke: grid, width: 1 },
-      ticks: { stroke: grid, width: 1 },
-      size: 46,
+      ticks: { stroke: grid, width: 1, size: 8 },
+      gap: 5,
+      size: scale === 'x' ? 34 : valueAxisSize,
     });
     const series: uPlot.Series[] = [
       {},
-      { label: p.setpointLabel ?? 'Setpoint', stroke: cssVar('--warn'), width: 2, paths: uPlot.paths.stepped!({ align: 1 }) },
-      { label: p.measLabel ?? 'Measured', stroke: cssVar('--accent'), width: 2 },
+      { label: p.setpointLabel ?? 'Setpoint', stroke: P.warn, width: 2, paths: uPlot.paths.stepped!({ align: 1 }) },
+      { label: p.measLabel ?? 'Measured', stroke: P.accent, width: 2.5 },
     ];
     if (hasBand) {
-      series.push({ label: 'Band −', stroke: cssVar('--go'), width: 1, dash: [4, 4] });
-      series.push({ label: 'Band +', stroke: cssVar('--go'), width: 1, dash: [4, 4] });
+      series.push({ label: 'Band −', stroke: P.go, width: 1.25, dash: [5, 4] });
+      series.push({ label: 'Band +', stroke: P.go, width: 1.25, dash: [5, 4] });
     }
-    if (showErr) series.push({ label: 'Error', stroke: cssVar('--stop'), width: 1, scale: 'err' });
-    if (hasOut) series.push({ label: 'Output', stroke: cssVar('--info'), width: 1, scale: 'out' });
+    if (showErr) series.push({ label: 'Error', stroke: P.stop, width: 1.25, scale: 'err' });
+    if (hasOut) series.push({ label: 'Output', stroke: P.alt, width: 1.25, scale: 'out' });
     const axes: uPlot.Axis[] = [{ ...axis('x'), values: (_u, vals) => vals.map((v) => `${v.toFixed(0)}s`) }, axis('y')];
     if (showErr) axes.push({ ...axis('err', 1), grid: { show: false } });
     else if (hasOut) axes.push({ ...axis('out', 1), grid: { show: false } });
@@ -87,29 +109,41 @@ export function ResponseGraph(p: ResponseGraphProps) {
       plotRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [theme, hasBand, hasOut, showErr]);
+  }, [styleVersion, hasBand, hasOut, showErr]);
 
+  // uPlot sizes in layout px: clientWidth/Height, not the measured box (getBoundingClientRect is in screen px, which
+  // the UI scale's CSS zoom in a browser makes larger, and the plot would then overflow its box).
   useEffect(() => {
     const u = plotRef.current;
     const el = ref.current;
-    if (u && el && size.width > 0 && size.height > 0) u.setSize({ width: Math.max(100, size.width), height: Math.max(60, size.height) });
+    if (u && el && size.width > 0 && size.height > 0) u.setSize({ width: Math.max(100, el.clientWidth), height: Math.max(60, el.clientHeight) });
   }, [size.width, size.height]);
 
-  // data loop
+  // data loop: rebuilds the columns only when something changed (new samples, the clock moved, or the options), so an
+  // idle, paused, or disconnected tuner does not redraw 30 times a second.  A recreated plot always gets its data.
   useEffect(() => {
     let raf = 0;
     let last = 0;
+    let lastKey = '';
+    let lastPlot: uPlot | null = null;
     const loop = (ts: number) => {
       raf = requestAnimationFrame(loop);
-      if (ts - last < 33) return;
-      last = ts;
       const u = plotRef.current;
       if (!u) return;
+      // A new plot (theme or series change) gets its data right away; new samples wait for the period (rAF jitter
+      // of a few ms must not skip a whole frame).
+      if (u === lastPlot && ts - last < periodRef.current - 4) return;
+      last = ts;
       const q = propsRef.current;
       const sp = getSeries(q.setpointTopic);
       const ms = getSeries(q.measTopic);
       const out = q.outputTopic ? getSeries(q.outputTopic) : undefined;
       const now = robotNowMs() > 0 ? robotNowMs() / 1000 : latestTime();
+      const tail = (s: typeof sp) => (s && s.t.length ? `${s.t.length}:${s.t[s.t.length - 1]}` : '0');
+      const key = `${now}|${q.setpointTopic}|${q.measTopic}|${q.outputTopic ?? ''}|${tail(sp)}|${tail(ms)}|${tail(out)}|${q.windowSec}|${q.bandFrac}|${q.bandFloor}`;
+      if (u === lastPlot && key === lastKey) return;
+      lastPlot = u;
+      lastKey = key;
       const t0 = now - q.windowSec;
       const base = ms && ms.t.length ? ms : sp;
       const xs: number[] = [];
@@ -145,27 +179,29 @@ export function ResponseGraph(p: ResponseGraphProps) {
     return () => cancelAnimationFrame(raf);
   }, [hasBand, hasOut, showErr]);
 
-  const legend: { label: string; color: string; dash?: boolean }[] = [
-    { label: p.setpointLabel ?? 'Setpoint', color: 'var(--warn)' },
-    { label: p.measLabel ?? 'Measured', color: 'var(--accent)' },
+  const P = palette();
+  const legend: { label: string; color: string; dash?: boolean; thin?: boolean }[] = [
+    { label: p.setpointLabel ?? 'Setpoint', color: P.warn },
+    { label: p.measLabel ?? 'Measured', color: P.accent },
   ];
-  if (hasBand) legend.push({ label: `±${((p.bandFrac ?? 0) * 100).toFixed(0)}% band`, color: 'var(--go)', dash: true });
-  if (showErr) legend.push({ label: 'Error (right axis)', color: 'var(--stop)' });
-  if (hasOut && !showErr) legend.push({ label: 'Output (right axis)', color: 'var(--info)' });
-  else if (hasOut) legend.push({ label: 'Output', color: 'var(--info)' });
+  if (hasBand) legend.push({ label: `±${((p.bandFrac ?? 0) * 100).toFixed(0)}% band`, color: P.go, dash: true });
+  if (showErr) legend.push({ label: 'Error (right axis)', color: P.stop, thin: true });
+  if (hasOut && !showErr) legend.push({ label: 'Output (right axis)', color: P.alt, thin: true });
+  else if (hasOut) legend.push({ label: 'Output', color: P.alt, thin: true });
   return (
-    <div className="sp-col sp-fill" style={{ gap: 2 }}>
-      <div
-        ref={ref}
-        className="sp-grow"
-        role="img"
-        aria-label={`Graph of ${p.setpointLabel ?? 'setpoint'} and ${p.measLabel ?? 'measurement'} over the last ${p.windowSec} seconds`}
-        style={{ overflow: 'hidden' }}
-      />
-      <div className="row hint" style={{ gap: 12, justifyContent: 'center' }} aria-hidden>
+    <div className="sp-col sp-fill" style={{ gap: 6 }}>
+      <div className="sp-plot sp-grow">
+        <div
+          ref={ref}
+          role="img"
+          aria-label={`Graph of ${p.setpointLabel ?? 'setpoint'} and ${p.measLabel ?? 'measurement'} over the last ${p.windowSec} seconds`}
+          style={{ position: 'absolute', inset: '8px 8px 2px 2px', overflow: 'hidden' }}
+        />
+      </div>
+      <div className="sp-legend" aria-hidden>
         {legend.map((l) => (
-          <span key={l.label} className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
-            <span style={{ width: 14, height: 0, borderTop: `2px ${l.dash ? 'dashed' : 'solid'} ${l.color}` }} />
+          <span key={l.label} className="item">
+            <span className={`swatch ${l.dash ? 'dash' : ''} ${l.thin ? 'thin' : ''}`} style={{ color: l.color }} />
             {l.label}
           </span>
         ))}

@@ -14,13 +14,15 @@ import { formatBytes, formatDuration } from '../components/format';
 import { startRecording, stopRecording, useRecorder } from '../components/recorder';
 import { parseRecording, type ParsedRecording } from '../components/recordings/recording';
 import { RecordingViewer } from '../components/recordings/RecordingViewer';
+import { Icon, type IconName } from '../code/icons';
+import { Callout, CardHead, EmptyState, PathText, SearchInput } from '../code/ui';
 import '../styles/logs.css';
 
 type TabId = 'live' | 'robot' | 'recordings';
-const TABS: { id: TabId; label: string; hint: string }[] = [
-  { id: 'live', label: 'Kinetic log', hint: 'Messages from the robot code and Kinetic, live' },
-  { id: 'robot', label: 'Robot log', hint: 'The tail of robotControllerLog.txt on the Control Hub' },
-  { id: 'recordings', label: 'Recordings', hint: 'Record a session, plot it, export CSV, or replay it' },
+const TABS: { id: TabId; label: string; hint: string; icon: IconName }[] = [
+  { id: 'live', label: 'Kinetic log', hint: 'Messages from the robot code and Kinetic, live', icon: 'list' },
+  { id: 'robot', label: 'Robot log', hint: 'The tail of robotControllerLog.txt on the Control Hub', icon: 'cpu' },
+  { id: 'recordings', label: 'Recordings', hint: 'Record a session, plot it, export CSV, or replay it', icon: 'record' },
 ];
 
 /** UI state that survives leaving the page (open recording, chosen tab). */
@@ -62,16 +64,31 @@ export default function LogsPage() {
           <RecordButton />
         </div>
       </div>
-      <div className="tabs logs-tabs" role="tablist">
+      <div
+        className="tabs logs-tabs"
+        role="tablist"
+        aria-label="Logs and recordings"
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+          const i = TABS.findIndex((t) => t.id === tab);
+          const next = TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length];
+          setTab(next.id);
+          e.currentTarget.querySelector<HTMLElement>(`[data-tab="${next.id}"]`)?.focus();
+          e.preventDefault();
+        }}
+      >
         {TABS.map((t) => (
           <button
             key={t.id}
             role="tab"
             aria-selected={tab === t.id}
+            tabIndex={tab === t.id ? 0 : -1}
+            data-tab={t.id}
             className={`tab ${tab === t.id ? 'active' : ''}`}
             onClick={() => setTab(t.id)}
             title={t.hint}
           >
+            <Icon name={t.icon} size={14} />
             {t.label}
           </button>
         ))}
@@ -152,31 +169,33 @@ function RecordButton() {
   const now = useNow(1000, recording);
   const [busy, setBusy] = useState(false);
   const click = async () => {
+    // Capture the action before awaiting, so the error names what the user actually clicked.
+    const stopping = recording;
     setBusy(true);
     try {
-      if (recording) await stopRecording();
+      if (stopping) await stopRecording();
       else await startRecording();
     } catch (e) {
-      notifyError('Recorder', e);
+      notifyError(stopping ? 'Could not stop the recording' : 'Could not start the recording', e);
     } finally {
       setBusy(false);
     }
   };
   if (recording) {
     return (
-      <button className={`btn stop ${busy ? 'busy' : ''}`} onClick={click} title="Stop recording and save the file">
-        ■ Stop recording <span className="mono">{formatDuration(now - (startedAt ?? now))}</span>
+      <button className={`btn stop rec-header-btn ${busy ? 'busy' : ''}`} onClick={click} title="Stop recording and save the file">
+        {!busy && <Icon name="stop" size={12} />} Stop recording <span className="mono">{formatDuration(now - (startedAt ?? now))}</span>
       </button>
     );
   }
   return (
     <button
-      className={`btn ${busy ? 'busy' : ''}`}
+      className={`btn rec-header-btn ${busy ? 'busy' : ''}`}
       onClick={click}
       disabled={replaying}
-      title={replaying ? 'You cannot record while replaying a recording' : 'Record everything the robot sends'}
+      title={replaying ? 'You cannot record while replaying a recording' : 'Record everything the robot sends, from any page'}
     >
-      {!busy && <span className="rec-dot" />} Record
+      {!busy && <span className="rec-dot" aria-hidden />} Record
     </button>
   );
 }
@@ -184,6 +203,7 @@ function RecordButton() {
 // ================================================================================================ live log
 
 const LEVELS: LogLevel[] = ['debug', 'info', 'warn', 'error'];
+const LEVEL_LABEL: Record<LogLevel, string> = { debug: 'Debug', info: 'Info', warn: 'Warning', error: 'Error' };
 const MAX_ROWS = 1500;
 const logIds = new WeakMap<LogMsg, number>();
 let nextLogId = 1;
@@ -243,6 +263,18 @@ function LiveLog() {
   const rows = filtered.length > MAX_ROWS ? filtered.slice(filtered.length - MAX_ROWS) : filtered;
   const { ref, onScroll, atBottom, jump } = useStickToBottom(rows);
 
+  const levelCounts = useMemo(() => {
+    const c: Record<LogLevel, number> = { debug: 0, info: 0, warn: 0, error: 0 };
+    for (const m of logs) if (c[m.level] != null) c[m.level]++;
+    return c;
+  }, [logs]);
+  const filtersChanged = levels.size !== LEVELS.length || !!src || !!query.trim();
+  const resetFilters = () => {
+    setLevels(new Set(LEVELS));
+    setSrc('');
+    setQuery('');
+  };
+
   const toggleLevel = (l: LogLevel) =>
     setLevels((s) => {
       const n = new Set(s);
@@ -262,14 +294,26 @@ function LiveLog() {
   };
 
   return (
-    <>
+    <div className="log-card">
       <div className="logs-toolbar">
-        {LEVELS.map((l) => (
-          <button key={l} className={`lvl-toggle ${l} ${levels.has(l) ? 'on' : ''}`} onClick={() => toggleLevel(l)} aria-pressed={levels.has(l)}>
-            {l}
-          </button>
-        ))}
-        <select className="select" value={src} onChange={(e) => setSrc(e.target.value)} title="Show one source only">
+        <div className="logs-filter-group" role="group" aria-label="Show these levels">
+          {LEVELS.map((l) => (
+            <button
+              key={l}
+              className={`lvl-toggle ${l} ${levels.has(l) ? 'on' : ''}`}
+              onClick={() => toggleLevel(l)}
+              aria-pressed={levels.has(l)}
+              title={`${levels.has(l) ? 'Hide' : 'Show'} ${LEVEL_LABEL[l].toLowerCase()} messages`}
+            >
+              <span className="lvl-mark" aria-hidden>
+                <Icon name="check" size={10} />
+              </span>
+              {LEVEL_LABEL[l]}
+              <span className="lvl-n">{levelCounts[l].toLocaleString()}</span>
+            </button>
+          ))}
+        </div>
+        <select className="select" value={src} onChange={(e) => setSrc(e.target.value)} title="Show one source only" aria-label="Source">
           <option value="">All sources</option>
           {sources.map((s) => (
             <option key={s} value={s}>
@@ -277,38 +321,54 @@ function LiveLog() {
             </option>
           ))}
         </select>
-        <input className="input search" placeholder="Search messages" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <span className="logs-count">
-          {filtered.length.toLocaleString()} of {logs.length.toLocaleString()}
-          {filtered.length > MAX_ROWS ? ` (showing the last ${MAX_ROWS.toLocaleString()})` : ''}
-        </span>
+        <SearchInput placeholder="Search messages" aria-label="Search messages" value={query} onChange={(e) => setQuery(e.target.value)} />
         <div className="spacer" />
-        {paused && <span className="log-paused-banner">Paused</span>}
-        <button className={`btn small ${paused ? 'go' : ''}`} onClick={() => setPaused(!paused)} title="Freeze the view to read it">
-          {paused ? '▶ Resume' : '❚❚ Pause'}
+        {paused && (
+          <span className="log-paused-banner" role="status">
+            <Icon name="pause" size={12} /> Paused
+          </span>
+        )}
+        <button
+          className={`btn small ${paused ? 'go' : ''}`}
+          onClick={() => setPaused(!paused)}
+          title={paused ? 'Show new messages again' : 'Freeze the view to read it (messages are still collected)'}
+        >
+          <Icon name={paused ? 'play' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause'}
         </button>
-        <button className="btn small" onClick={exportLog} disabled={!filtered.length} title="Save the messages shown (with the current filters)">
-          Export
+        <button className="btn small" onClick={exportLog} disabled={!filtered.length} title="Save the messages shown (with the current filters) to a text file">
+          <Icon name="download" size={14} /> Export
         </button>
         <button
-          className="btn small"
+          className="btn small ghost"
           onClick={() => {
             useRobot.getState().clearLogs();
             if (paused) setPaused(false);
           }}
           disabled={!logs.length}
+          title="Remove every message from this view"
         >
-          Clear
+          <Icon name="trash" size={14} /> Clear
         </button>
       </div>
-      <div className="log-list" ref={ref} onScroll={onScroll}>
-        {rows.length === 0 && (
-          <div className="empty">
-            {logs.length === 0
-              ? 'No messages yet. Robot code messages, telemetry.log() lines, and Kinetic notices show up here.'
-              : 'No messages match the filters.'}
-          </div>
-        )}
+      <div className="log-list" ref={ref} onScroll={onScroll} role="log" aria-label="Kinetic log messages" tabIndex={0}>
+        {rows.length === 0 &&
+          (logs.length === 0 ? (
+            <EmptyState icon="list" title="No messages yet">
+              Messages from the robot code, telemetry.log() lines, and Kinetic notices show up here as they arrive.
+            </EmptyState>
+          ) : (
+            <EmptyState
+              icon="filter"
+              title="No messages match the filters"
+              actions={
+                <button className="btn small" onClick={resetFilters}>
+                  Show all messages
+                </button>
+              }
+            >
+              {logs.length.toLocaleString()} message{logs.length === 1 ? ' is' : 's are'} hidden by the level, source, or search filter.
+            </EmptyState>
+          ))}
         {rows.map((m) => {
           const id = logId(m);
           const nl = m.src === 'notify' ? m.msg.indexOf('\n') : -1;
@@ -317,7 +377,7 @@ function LiveLog() {
               <span className="log-ts" title="Robot time (seconds since the Kinetic server started)">
                 {(m.ts / 1000).toFixed(3)}
               </span>
-              <span className="log-lvl">{m.level}</span>
+              <span className="log-lvl">{LEVEL_LABEL[m.level] ?? m.level}</span>
               <span className="log-src" title={m.src}>
                 {m.src}
               </span>
@@ -335,13 +395,24 @@ function LiveLog() {
         })}
         {!atBottom && rows.length > 0 && (
           <div className="log-jump">
-            <button className="btn small primary pop-in" onClick={jump}>
-              ↓ Latest
+            <button className="btn small primary pop-in" onClick={jump} title="Jump to the newest message and follow new ones">
+              <Icon name="arrowDown" size={14} /> Latest
             </button>
           </div>
         )}
       </div>
-    </>
+      <div className="logs-status">
+        <span className="logs-count" role="status">
+          Showing {filtered.length.toLocaleString()} of {logs.length.toLocaleString()} messages
+          {filtered.length > MAX_ROWS ? ` (the last ${MAX_ROWS.toLocaleString()} are listed)` : ''}
+        </span>
+        {filtersChanged && logs.length > 0 && (
+          <button className="btn ghost small" onClick={resetFilters}>
+            Reset filters
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -451,54 +522,70 @@ function RobotLog() {
   };
 
   if (replaying) {
-    return <div className="panel empty">The robot log is not available while you replay a recording. Exit replay to load it from the robot.</div>;
+    return (
+      <div className="panel">
+        <EmptyState icon="cpu" title="Not available during a replay">
+          The robot log comes straight from the Control Hub. Exit the replay (bar at the bottom) to load it from the robot.
+        </EmptyState>
+      </div>
+    );
   }
 
   return (
-    <>
+    <div className="log-card">
       <div className="logs-toolbar">
         <button className={`btn small primary ${loading ? 'busy' : ''}`} onClick={load} title="Download the log tail from the robot again">
-          ↻ Refresh
+          {!loading && <Icon name="refresh" size={14} />} Refresh
         </button>
-        <input className="input search" placeholder="Search the log" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <SearchInput placeholder="Search the log" aria-label="Search the robot log" value={query} onChange={(e) => setQuery(e.target.value)} />
         {q && (
-          <>
-            <span className="logs-count">{matches.length.toLocaleString()} matching lines</span>
-            <label className="checkbox hint">
-              <input type="checkbox" checked={onlyMatches} onChange={(e) => setOnlyMatches(e.target.checked)} />
-              Only matching lines
-            </label>
-          </>
+          <label className="checkbox hint" title="Hide the lines that do not contain the search text">
+            <input type="checkbox" checked={onlyMatches} onChange={(e) => setOnlyMatches(e.target.checked)} />
+            Only matching lines
+          </label>
         )}
-        <label className="checkbox hint">
+        <label className="checkbox hint" title="Break long lines instead of scrolling sideways">
           <input type="checkbox" checked={wrap} onChange={(e) => setWrap(e.target.checked)} />
           Wrap lines
         </label>
         <div className="spacer" />
-        {fetchedAt && (
-          <span className="logs-count" title={new Date(fetchedAt).toLocaleString()}>
-            {allLines.length.toLocaleString()} lines · loaded {new Date(fetchedAt).toLocaleTimeString()}
-          </span>
-        )}
-        <button className={`btn small ${saving ? 'busy' : ''}`} onClick={save} title="Save the robot log to a file">
-          Save…
+        <button className={`btn small ${saving ? 'busy' : ''}`} onClick={save} title="Save the whole robot log to a file">
+          {!saving && <Icon name="download" size={14} />} Save…
         </button>
       </div>
       {error && (
-        <div className="badge err" style={{ alignSelf: 'flex-start', whiteSpace: 'normal' }}>
+        <Callout kind="err" role="alert" className="logs-error">
           Could not load the robot log: {error}. {status !== 'connected' ? 'Connect to the robot first.' : 'Is the robot app running?'}
-        </div>
+        </Callout>
       )}
-      <div className={`robot-log ${wrap ? 'wrap' : ''}`} ref={ref} onScroll={onScroll}>
+      <div className={`robot-log ${wrap ? 'wrap' : ''}`} ref={ref} onScroll={onScroll} role="log" aria-label="Robot controller log" tabIndex={0}>
         {text == null && !loading && !error && (
-          <div className="empty">{status === 'connected' ? 'Press Refresh to load the robot log.' : 'Connect to the robot, then press Refresh to load its log.'}</div>
+          <EmptyState
+            icon="cpu"
+            title={status === 'connected' ? 'The robot log is not loaded yet' : 'Connect to the robot first'}
+            actions={
+              status === 'connected' ? (
+                <button className="btn primary small" onClick={load}>
+                  <Icon name="refresh" size={14} /> Load the robot log
+                </button>
+              ) : undefined
+            }
+          >
+            {status === 'connected'
+              ? 'This is the tail of robotControllerLog.txt on the Control Hub: crashes, hardware warnings, and Android messages.'
+              : 'Join the robot Wi-Fi. Once Kinetic is connected, the log of the Control Hub loads here.'}
+          </EmptyState>
         )}
         {text == null && loading && (
-          <div className="rec-loading">
-            <span className="spinner" /> Loading the robot log…
+          <div className="rec-loading" role="status">
+            <span className="spinner" aria-hidden /> Loading the robot log…
           </div>
         )}
-        {text != null && shown.length === 0 && <div className="empty">{q ? 'No lines match.' : 'The robot log is empty.'}</div>}
+        {text != null && shown.length === 0 && (
+          <EmptyState icon={q ? 'search' : 'cpu'} title={q ? 'No lines match' : 'The robot log is empty'}>
+            {q ? `No line contains “${q}”.` : 'The Control Hub has not written anything yet.'}
+          </EmptyState>
+        )}
         {shown.map((l) => (
           <div key={l.no} className={`rl-line ${l.lvl}`}>
             <span className="rl-no">{l.no}</span>
@@ -507,16 +594,26 @@ function RobotLog() {
         ))}
         {!atBottom && shown.length > 0 && (
           <div className="log-jump">
-            <button className="btn small primary pop-in" onClick={jump}>
-              ↓ End
+            <button className="btn small primary pop-in" onClick={jump} title="Jump to the end of the log">
+              <Icon name="arrowDown" size={14} /> End
             </button>
           </div>
         )}
       </div>
-      {allLines.length >= MAX_ROBOT_LINES && (
-        <div className="hint">Showing the last {MAX_ROBOT_LINES.toLocaleString()} lines. Save the log to read all of it.</div>
-      )}
-    </>
+      <div className="logs-status">
+        <span className="logs-count" role="status" title={fetchedAt ? new Date(fetchedAt).toLocaleString() : undefined}>
+          {fetchedAt
+            ? `${allLines.length.toLocaleString()} lines · loaded at ${new Date(fetchedAt).toLocaleTimeString()}`
+            : loading
+              ? 'Loading…'
+              : 'Not loaded'}
+          {q ? ` · ${matches.length.toLocaleString()} matching` : ''}
+        </span>
+        {allLines.length >= MAX_ROBOT_LINES && (
+          <span className="hint">Showing the last {MAX_ROBOT_LINES.toLocaleString()} lines. Save the log to read all of it.</span>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -619,43 +716,56 @@ function RecorderPanel() {
   const [busy, setBusy] = useState(false);
 
   const click = async () => {
+    // Capture the action before awaiting, so the error names what the user actually clicked.
+    const stopping = rec.recording;
     setBusy(true);
     try {
-      if (rec.recording) await stopRecording();
+      if (stopping) await stopRecording();
       else await startRecording();
     } catch (e) {
-      notifyError('Recorder', e);
+      notifyError(stopping ? 'Could not stop the recording' : 'Could not start the recording', e);
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="panel rec-control">
-      <div className="panel-title">
-        Recorder
-        {rec.recording && (
-          <span className="badge err">
-            <span className="rec-dot pulse" /> REC
+    <div className={`panel pg-card rec-control ${rec.recording ? 'on' : ''}`}>
+      <CardHead icon="record" title="Recorder" sub="Capture a session to plot, export, or replay">
+        {rec.recording ? (
+          <span className="badge err" role="status">
+            <span className="rec-dot pulse" aria-hidden /> Recording
           </span>
+        ) : (
+          <span className="badge off">○ Idle</span>
         )}
+      </CardHead>
+      {/* The status and its button: stacked in the narrow column, side by side when the card spans the page. */}
+      <div className="rec-main">
+        <div className={`rec-hero ${rec.recording ? 'on' : ''}`}>
+          <span className="rec-orb" aria-hidden>
+            <span className="rec-orb-dot" />
+          </span>
+          <div className="rec-hero-text">
+            <span className="rec-hero-title">{rec.recording ? 'Recording' : replaying ? 'Replaying a recording' : 'Ready to record'}</span>
+            <span className="rec-hero-time" aria-label="Recording time">
+              {formatDuration(rec.recording ? now - (rec.startedAt ?? now) : 0)}
+            </span>
+          </div>
+        </div>
+        <button
+          className={`btn rec-big-btn ${rec.recording ? 'stop' : ''} ${busy ? 'busy' : ''}`}
+          onClick={click}
+          disabled={replaying && !rec.recording}
+          title={replaying ? 'You cannot record while replaying a recording' : rec.recording ? 'Stop and save the recording' : 'Start recording everything the robot sends'}
+        >
+          {!busy && <span className="rec-icon" aria-hidden />}
+          {rec.recording ? 'Stop recording' : 'Record'}
+        </button>
       </div>
-      <button
-        className={`btn rec-big-btn ${rec.recording ? 'stop' : ''} ${busy ? 'busy' : ''}`}
-        onClick={click}
-        disabled={replaying && !rec.recording}
-        title={replaying ? 'You cannot record while replaying a recording' : undefined}
-      >
-        {!busy && <span className="rec-icon" />}
-        {rec.recording ? 'Stop recording' : 'Record'}
-      </button>
       {rec.recording ? (
         <>
           <div className="rec-live">
-            <div className="rec-stat">
-              <div className="label">Time</div>
-              <span className="num-big">{formatDuration(now - (rec.startedAt ?? now))}</span>
-            </div>
             <div className="rec-stat">
               <div className="label">Messages</div>
               <span className="num-big">{rec.messages.toLocaleString()}</span>
@@ -665,17 +775,37 @@ function RecorderPanel() {
               <span className="num-big">{formatBytes(rec.bytes)}</span>
             </div>
           </div>
-          <div className="hint truncate" title={rec.file ?? undefined}>
-            {rec.mode === 'native' && rec.file ? `Saving to ${rec.file}` : 'Kept in memory; it downloads when you stop.'}
+          <div className="rec-note">
+            {rec.mode === 'native' && rec.file ? (
+              <>
+                <span style={{ flex: 'none' }}>Saving to</span> <PathText path={rec.file} />
+              </>
+            ) : (
+              'Kept in memory; it downloads when you stop.'
+            )}
           </div>
-          {status !== 'connected' && <div className="badge warn">Not connected: nothing is being captured until the robot connects.</div>}
+          {status !== 'connected' && (
+            <Callout kind="warn">Not connected: nothing is captured until the robot connects.</Callout>
+          )}
         </>
       ) : (
-        <div className="hint">
-          Records everything the robot sends (values, telemetry, logs, OpMode changes, and tunables) so you can plot it, export
-          CSV, or replay it later through every page. Recording keeps going when you switch pages.
-          {status !== 'connected' && !replaying && <div style={{ marginTop: 6 }}>Connect to the robot first to capture data.</div>}
-        </div>
+        <>
+          <ul className="rec-steps">
+            <li>
+              <Icon name="record" size={14} />
+              <span>Records everything the robot sends: values, telemetry, logs, OpMode changes, and tunables.</span>
+            </li>
+            <li>
+              <Icon name="chart" size={14} />
+              <span>Afterward, plot it, export CSV, or replay it through every page.</span>
+            </li>
+            <li>
+              <Icon name="check" size={14} />
+              <span>Recording keeps going when you switch pages.</span>
+            </li>
+          </ul>
+          {status !== 'connected' && !replaying && <Callout>Connect to the robot first to capture data.</Callout>}
+        </>
       )}
     </div>
   );
@@ -725,27 +855,34 @@ function RecordingsList({
   ].sort((a, b) => b.modified - a.modified);
 
   return (
-    <div className="panel">
-      <div className="panel-title">
-        Recordings
-        <div className="spacer" />
+    <div className="panel pg-card rec-library">
+      <CardHead
+        icon="list"
+        title="Recordings"
+        sub={items.length ? `${items.length} saved session${items.length === 1 ? '' : 's'}, newest first` : 'Saved sessions appear here'}
+      >
         {isElectron && (
-          <button className={`btn small ghost ${listing ? 'busy' : ''}`} onClick={() => setRefreshTick((t) => t + 1)} title="Refresh the list">
-            ↻
+          <button
+            className={`btn small ghost icon ${listing ? 'busy' : ''}`}
+            onClick={() => setRefreshTick((t) => t + 1)}
+            title="Refresh the list"
+            aria-label="Refresh the list of recordings"
+          >
+            {!listing && <Icon name="refresh" size={14} />}
           </button>
         )}
-        <button className={`btn small ${loadingKey === 'import' ? 'busy' : ''}`} onClick={onImport} title="Open a .jsonl recording file">
-          Open file…
+        <button className={`btn small ${loadingKey === 'import' ? 'busy' : ''}`} onClick={onImport} title="Open a .jsonl recording file from this laptop">
+          {loadingKey !== 'import' && <Icon name="folder" size={14} />} Open file…
         </button>
-      </div>
-      {listError && <div className="badge warn" style={{ whiteSpace: 'normal', marginBottom: 8 }}>Could not list recordings: {listError}</div>}
-      <div className="rec-list">
+      </CardHead>
+      {listError && <Callout kind="warn">Could not list recordings: {listError}</Callout>}
+      <div className="rec-list table-box">
         {items.length === 0 ? (
-          <div className="empty">
+          <EmptyState icon="record" title="No recordings yet">
             {isElectron
-              ? 'No recordings yet. Press Record while the robot is connected.'
-              : 'No recordings in this session yet. In the browser, recordings download as .jsonl files; use Open file… to view one again.'}
-          </div>
+              ? 'Press Record while the robot is connected. The session is saved here when you stop.'
+              : 'In the browser, recordings download as .jsonl files. Use Open file… to view one again.'}
+          </EmptyState>
         ) : (
           <table className="table">
             <thead>
@@ -753,17 +890,20 @@ function RecordingsList({
                 <th>Name</th>
                 <th>Date</th>
                 <th>Size</th>
-                <th />
+                <th>
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody className="stagger">
               {items.map((it) => (
                 <tr key={it.key}>
                   <td className="rec-name" title={it.file ?? it.name}>
+                    <Icon name="file" size={15} />
                     {displayName(it.name)}
                     {!it.file && (
-                      <span className="badge off" style={{ marginLeft: 6 }}>
-                        memory
+                      <span className="badge off" style={{ marginLeft: 8 }} title="Kept in memory for this session only">
+                        In memory
                       </span>
                     )}
                   </td>
@@ -771,15 +911,25 @@ function RecordingsList({
                   <td className="muted mono">{formatBytes(it.size)}</td>
                   <td>
                     <div className="rec-actions">
-                      <button className={`btn small ${loadingKey === it.key ? 'busy' : ''}`} onClick={() => onOpen(it)} disabled={!!loadingKey}>
+                      <button
+                        className={`btn small ${loadingKey === it.key ? 'busy' : ''}`}
+                        onClick={() => onOpen(it)}
+                        disabled={!!loadingKey}
+                        title="Look inside: topics, a plot, and CSV export"
+                      >
                         Open
                       </button>
-                      <button className="btn small primary" onClick={() => onReplay(it)} disabled={!!loadingKey} title="Replay through every page">
-                        ▶ Replay
+                      <button className="btn small primary" onClick={() => onReplay(it)} disabled={!!loadingKey} title="Play it back through every page, as if the robot were live">
+                        <Icon name="play" size={12} /> Replay
                       </button>
                       {it.file && (
-                        <button className="btn small ghost" onClick={() => void native.shell.showItemInFolder(it.file!)} title="Show in folder">
-                          ⧉
+                        <button
+                          className="btn small ghost icon"
+                          onClick={() => void native.shell.showItemInFolder(it.file!)}
+                          title="Show in folder"
+                          aria-label={`Show ${displayName(it.name)} in its folder`}
+                        >
+                          <Icon name="folder" size={14} />
                         </button>
                       )}
                     </div>

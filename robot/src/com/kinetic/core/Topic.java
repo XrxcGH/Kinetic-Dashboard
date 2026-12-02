@@ -53,6 +53,14 @@ public final class Topic implements Json.JsonWritable {
         return value;
     }
 
+    /**
+     * How many times a dashboard has set this topic (a "set" command) since it was created. Robot code compares it with
+     * the count it saw last to tell an edit from the app apart from its own writes.
+     */
+    public synchronized long dashboardSetCount() {
+        return lastSetByDashboardSeq;
+    }
+
     /** Appends a numeric sample; caller holds the lock. */
     void addSample(double ts, double v) {
         if (sampleCount == sampleTs.length) {

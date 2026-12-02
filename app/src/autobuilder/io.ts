@@ -1,0 +1,936 @@
+// Auto Builder IO (AUTO-DESIGN.md 6.7): open a location (project folder through the autos.* IPC, another chosen
+// folder, or the robot over HTTP), save, send to the robot, compare with the robot (conflicts), new / duplicate /
+// rename / delete, import / export of single files, example autos, and recovery drafts of unsaved work.
+// The pure parts (parsing loaded texts, sync states, diff, grouping) are in ioCore.ts.
+//
+// Decisions (not fixed by the design):
+// - savedJson is the CANONICAL text of the parsed document (so a hand-formatted file does not show as unsaved), and
+//   store.savedHashes holds the hash of the bytes actually stored; robot sync compares those hashes.
+// - "Send to robot" first saves the files it sends when the location is a folder, so the project folder and the robot
+//   never hold different unsaved versions.
+// - Leaving the page keeps everything (the store lives on); closing the window keeps unsaved work as a recovery draft
+//   in this browser's storage, offered again the next time the same location opens (Electron cannot show a native
+//   "leave?" prompt without main-process support).
+import {
+  AUTO_PROJECT_FILE,
+  AUTO_TOPICS,
+  HTTP_ENDPOINTS,
+  type KAuto,
+  type KPath,
+  type KProject,
+  type RobotAutoDeleteResult,
+  type RobotAutoList,
+  type RobotAutoPutResult,
+} from '@shared/protocol';
+import { create } from 'zustand';
+import { askConfirm, askText } from '../components/Modal';
+import { notify } from '../components/toast';
+import { getAppSetting } from '../components/appSettings';
+import { isElectron, native } from '../lib/ipc';
+import { robotHttpUrl, useRobot } from '../robot/store';
+import { autoIssues, pathIssues } from './derived';
+import { EXAMPLE_AUTO_NAMES, EXAMPLE_COMMANDS, EXAMPLE_PATH_NAMES, examplePathsAndAutos } from './examples';
+import { autosUsingPath, compareWithRobot, copyName, filesForSend, freshProject, parseImported, parseLoaded, type LoadedText } from './ioCore';
+import { isValidName, parseAutoText, parsePathText, parseProjectText, relPathFor, sanitizeName, serializeAuto, serializePath, serializeProject } from './model';
+import {
+  allPaths,
+  fileKey,
+  parseFileKey,
+  uniqueName,
+  useAutoBuilder,
+  type AutoBuilderState,
+  type DocEntry,
+  type FileKey,
+  type FileKind,
+  type HistoryKey,
+  type RobotSync,
+  type StorageLocation,
+} from './store';
+
+const st = () => useAutoBuilder.getState();
+
+/** Shell flags: started = the user opened or started something this session (the first-run screen is done). */
+export const useShell = create<{ started: boolean }>(() => ({ started: false }));
+
+const LAST_LOCATION_KEY = 'kinetic.autoBuilder.location';
+const DRAFTS_KEY = 'kinetic.autoBuilder.drafts';
+const ROBOT_TIMEOUT_MS = 8000;
+
+/**
+ * Work that would be lost: an unsaved file, or project settings that were saved before or edited since (a fresh
+ * default project that nobody touched does not count).
+ */
+export function hasUnsavedWork(s: AutoBuilderState): boolean {
+  if ((Object.values(s.files) as DocEntry[]).some((e) => e.dirty)) return true;
+  const pe = s.projectEntry;
+  return pe.dirty && (pe.savedJson !== null || pe.history.past.length > 0);
+}
+
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+// ------------------------------------------------------------------------------------------------ names and text
+
+export function relOf(key: HistoryKey): string {
+  if (key === 'project') return AUTO_PROJECT_FILE;
+  const { kind, name } = parseFileKey(key);
+  return relPathFor(kind, name);
+}
+
+/** Current text of a document (what Save writes). */
+export function textOf(key: HistoryKey): string | null {
+  const s = st();
+  if (key === 'project') return serializeProject(s.project);
+  const e = s.files[key];
+  if (!e) return null;
+  return e.kind === 'path' ? serializePath(e.doc as KPath) : serializeAuto(e.doc as KAuto);
+}
+
+export function locationLabel(loc: StorageLocation): string {
+  if (loc.kind === 'robot') return 'Robot';
+  if (loc.kind === 'project') return loc.root;
+  return 'Not saved yet';
+}
+
+function robotAddress(): string {
+  const { host, port } = useRobot.getState();
+  return `${host}:${port}`;
+}
+
+export function robotConnected(): boolean {
+  const r = useRobot.getState();
+  return r.status === 'connected' && r.source === 'live';
+}
+
+// ------------------------------------------------------------------------------------------------ robot HTTP
+
+async function robotFetch(rel: string | null, init?: RequestInit): Promise<Response> {
+  const path = rel === null ? HTTP_ENDPOINTS.autos : `${HTTP_ENDPOINTS.autosFile}?path=${encodeURIComponent(rel)}`;
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), ROBOT_TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch(robotHttpUrl(path), { ...init, cache: 'no-store', signal: ctrl.signal });
+  } catch {
+    throw new Error(`Could not reach the robot at ${robotAddress()}`);
+  } finally {
+    window.clearTimeout(timer);
+  }
+  if (!res.ok) {
+    let text = '';
+    try {
+      text = (await res.text()).trim();
+    } catch {
+      /* no body */
+    }
+    // An older Kinetic library answers every /api/autos path with "Not found: <path>" (no Auto Builder endpoints).
+    if (res.status === 404 && (rel === null || text.startsWith('Not found: /api/autos'))) {
+      throw new Error('The robot code does not include the Auto Builder runtime (update the Kinetic library)');
+    }
+    throw new Error(text || `The robot answered ${res.status}`);
+  }
+  return res;
+}
+
+export async function robotList(): Promise<RobotAutoList> {
+  const r = await robotFetch(null);
+  const v = (await r.json()) as RobotAutoList;
+  if (!v || !Array.isArray(v.files)) throw new Error('The robot sent an unexpected file list');
+  return v;
+}
+
+export async function robotRead(rel: string): Promise<string> {
+  return (await robotFetch(rel)).text();
+}
+
+export async function robotWrite(rel: string, text: string): Promise<RobotAutoPutResult> {
+  const r = await robotFetch(rel, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: text });
+  return (await r.json()) as RobotAutoPutResult;
+}
+
+export async function robotDelete(rel: string): Promise<RobotAutoDeleteResult> {
+  const r = await robotFetch(rel, { method: 'DELETE' });
+  return (await r.json()) as RobotAutoDeleteResult;
+}
+
+// ------------------------------------------------------------------------------------------------ backends
+
+interface Backend {
+  list(): Promise<string[]>;
+  read(rel: string): Promise<string>;
+  /** Returns the hash of the stored bytes. */
+  write(rel: string, text: string): Promise<string>;
+  remove(rel: string): Promise<void>;
+}
+
+function backendFor(loc: StorageLocation): Backend | null {
+  if (loc.kind === 'project') {
+    const root = loc.root;
+    return {
+      list: async () => (await native.autos.list(root)).map((f) => f.path),
+      read: (rel) => native.autos.read(root, rel),
+      write: async (rel, text) => (await native.autos.write(root, rel, text)).hash,
+      remove: (rel) => native.autos.remove(root, rel),
+    };
+  }
+  if (loc.kind === 'robot') {
+    return {
+      list: async () => (await robotList()).files.map((f) => f.path),
+      read: robotRead,
+      write: async (rel, text) => (await robotWrite(rel, text)).hash,
+      remove: async (rel) => {
+        const r = await robotDelete(rel);
+        if (r.apkCopy) notify(`${rel} is also built into the robot app, so that copy stays until the next deploy.`, 'info');
+      },
+    };
+  }
+  return null;
+}
+
+/** Runs an IO step with the busy text set, turning errors into a toast.  Returns null on failure. */
+async function withBusy<T>(text: string, fail: string, run: () => Promise<T>): Promise<T | null> {
+  st().setBusy(text);
+  try {
+    return await run();
+  } catch (e) {
+    notify(`${fail}: ${errText(e)}`, 'err');
+    return null;
+  } finally {
+    st().setBusy(null);
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ open
+
+function rememberLocation(loc: StorageLocation) {
+  useShell.setState({ started: true });
+  try {
+    if (loc.kind === 'none') localStorage.removeItem(LAST_LOCATION_KEY);
+    else localStorage.setItem(LAST_LOCATION_KEY, JSON.stringify(loc));
+  } catch {
+    /* storage blocked: nothing to remember */
+  }
+}
+
+export function lastLocation(): StorageLocation | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(LAST_LOCATION_KEY) || 'null');
+    if (v && v.kind === 'robot') return { kind: 'robot' };
+    if (v && v.kind === 'project' && typeof v.root === 'string' && v.root) return { kind: 'project', root: v.root };
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+/** A new project following the app's field defaults (Settings > Project > Field and robot). */
+async function newProjectFromAppDefaults(): Promise<KProject> {
+  const d = ((await getAppSetting<Record<string, unknown>>('fieldDefaults').catch(() => undefined)) ?? {}) as {
+    preset?: unknown;
+    frame?: unknown;
+    robotW?: unknown;
+    robotL?: unknown;
+  };
+  return freshProject({
+    preset: typeof d.preset === 'string' && d.preset ? d.preset : undefined,
+    frame: d.frame === 'ftc' || d.frame === 'pedro' ? d.frame : undefined,
+    robotW: typeof d.robotW === 'number' ? d.robotW : undefined,
+    robotL: typeof d.robotL === 'number' ? d.robotL : undefined,
+  });
+}
+
+async function confirmDiscard(action: string): Promise<boolean> {
+  if (!hasUnsavedWork(st())) return true;
+  return askConfirm({
+    title: 'Discard unsaved changes?',
+    message: `Some files have changes that are not saved. ${action} replaces them.`,
+    okLabel: 'Discard changes',
+    danger: true,
+  });
+}
+
+/** Loads every file of a location into the editor.  Returns false when canceled or failed. */
+export async function openLocation(loc: StorageLocation, opts: { skipConfirm?: boolean; quiet?: boolean } = {}): Promise<boolean> {
+  if (!opts.skipConfirm && !(await confirmDiscard('Opening another location'))) return false;
+  const backend = backendFor(loc);
+  if (!backend) {
+    st().loadAll(loc, await newProjectFromAppDefaults(), null, []);
+    rememberLocation(loc);
+    return true;
+  }
+  const label = loc.kind === 'robot' ? 'the robot' : 'the folder';
+  const ok = await withBusy(loc.kind === 'robot' ? 'Reading the robot…' : 'Opening…', `Could not open ${label}`, async () => {
+    const rels = await backend.list();
+    const texts: LoadedText[] = [];
+    // A handful at a time: the robot serves files one by one.
+    for (let i = 0; i < rels.length; i += 6) {
+      const chunk = rels.slice(i, i + 6);
+      const read = await Promise.all(chunk.map(async (rel) => ({ path: rel, text: await backend.read(rel) })));
+      texts.push(...read);
+    }
+    const r = parseLoaded(texts, loc.kind === 'robot' ? 'robot' : 'project');
+    const hashes: Record<string, string> = {};
+    if (r.projectHash) hashes.project = r.projectHash;
+    for (const e of r.entries) hashes[fileKey(e.kind, e.name)] = e.hash;
+    const project = r.project ?? (await newProjectFromAppDefaults());
+    st().loadAll(
+      loc,
+      project,
+      r.project ? r.projectSavedJson : null,
+      r.entries.map((e) => ({ kind: e.kind, name: e.name, doc: e.doc, savedJson: e.savedJson, origin: e.origin })),
+      { hashes, errors: r.errors },
+    );
+    if (r.errors.length) notify(`${r.errors.length === 1 ? 'One file' : `${r.errors.length} files`} could not be read. The file list shows why.`, 'warn');
+    return true;
+  });
+  if (!ok) return false;
+  rememberLocation(loc);
+  if (loc.kind === 'robot') markAllRobotSame();
+  else if (robotConnected()) void refreshRobot({ quiet: true });
+  if (!opts.quiet) offerDrafts(loc);
+  return true;
+}
+
+/** The project folder's assets/kinetic folder (Settings > Project folder), or null when no project folder is set. */
+export async function projectRootInfo(): Promise<{ root: string; exists: boolean; projectDir: string } | null> {
+  if (!isElectron) return null;
+  const dir = await getAppSetting<string>('projectDir');
+  if (!dir) return null;
+  try {
+    const info = await native.autos.projectRoot(dir);
+    return { root: info.root, exists: info.exists, projectDir: dir };
+  } catch {
+    return null;
+  }
+}
+
+export async function openProjectFolder(): Promise<boolean> {
+  const info = await projectRootInfo();
+  if (!info) {
+    notify('Choose your FTC project folder in Settings first, or open another folder.', 'warn');
+    return false;
+  }
+  return openLocation({ kind: 'project', root: info.root });
+}
+
+export async function openOtherFolder(): Promise<boolean> {
+  if (!isElectron) {
+    notify('Folders can be opened in the Kinetic desktop app.', 'warn');
+    return false;
+  }
+  const cur = st().location;
+  const dir = await native.autos.chooseFolder(cur.kind === 'project' ? cur.root : undefined).catch((e) => {
+    notify(`Could not open the folder dialog: ${errText(e)}`, 'err');
+    return null;
+  });
+  if (!dir) return false;
+  return openLocation({ kind: 'project', root: dir });
+}
+
+export function openRobot(): Promise<boolean> {
+  return openLocation({ kind: 'robot' });
+}
+
+/** First run: a new project (kinetic.project.json with the field's default no-go areas) saved in a folder. */
+export async function createProjectAt(root: string): Promise<boolean> {
+  if (!(await confirmDiscard('Creating a project'))) return false;
+  const project = await newProjectFromAppDefaults();
+  const text = serializeProject(project);
+  const ok = await withBusy('Creating the project…', 'Could not create the project', async () => {
+    const entry = await native.autos.write(root, AUTO_PROJECT_FILE, text);
+    st().loadAll({ kind: 'project', root }, project, text, [], { hashes: { project: entry.hash } });
+    return true;
+  });
+  if (!ok) return false;
+  rememberLocation({ kind: 'project', root });
+  notify('Created the Auto Builder project. Add a path to start.', 'ok');
+  return true;
+}
+
+/** First run without a location: an unsaved project in the editor (Save asks where to put it). */
+export async function startUnsaved(): Promise<void> {
+  if (!(await confirmDiscard('Starting a new project'))) return;
+  st().loadAll({ kind: 'none' }, await newProjectFromAppDefaults(), null, []);
+  rememberLocation({ kind: 'none' });
+}
+
+/** Adds the example paths and autos (renamed when a name is taken) and opens the first auto. */
+export function addExamples(): void {
+  const s = st();
+  const { paths, autos } = examplePathsAndAutos(s.project);
+  const pathNames = new Map<string, string>();
+  for (const p of paths) {
+    const name = uniqueName(st(), 'path', p.name);
+    pathNames.set(p.name, name);
+    st().addFile({ kind: 'path', name, doc: { ...p, name }, savedJson: null, origin: 'new' });
+  }
+  let first: FileKey | null = null;
+  for (const a of autos) {
+    const name = uniqueName(st(), 'auto', a.name);
+    const rename = (n: KAuto['command']): KAuto['command'] =>
+      n.type === 'path' ? { type: 'path', path: pathNames.get(n.path) ?? n.path } : 'children' in n ? { type: n.type, children: n.children.map(rename) } : n;
+    const key = st().addFile({ kind: 'auto', name, doc: { ...a, name, command: rename(a.command) }, savedJson: null, origin: 'new' });
+    first = first ?? key;
+  }
+  const missing = Object.keys(EXAMPLE_COMMANDS).filter((n) => !s.project.namedCommands?.[n]);
+  if (missing.length)
+    st().editProject((p) => ({ ...p, namedCommands: { ...(p.namedCommands ?? {}), ...Object.fromEntries(missing.map((n) => [n, EXAMPLE_COMMANDS[n]])) } }));
+  if (first) st().setActive(first);
+  notify(`Added ${EXAMPLE_PATH_NAMES.length} example paths and ${EXAMPLE_AUTO_NAMES.length} autos in the Examples folder. Save to keep them.`, 'ok');
+}
+
+// ------------------------------------------------------------------------------------------------ save
+
+/** Where Save goes when nothing is open yet: the project folder, else a chosen folder, else the robot. */
+async function chooseSaveLocation(): Promise<StorageLocation | null> {
+  const info = await projectRootInfo();
+  if (info) return { kind: 'project', root: info.root };
+  if (isElectron) {
+    const dir = await native.autos.chooseFolder().catch(() => null);
+    return dir ? { kind: 'project', root: dir } : null;
+  }
+  if (robotConnected()) return { kind: 'robot' };
+  notify('Connect to the robot first: in a web browser, files are saved on the robot.', 'warn');
+  return null;
+}
+
+function dirtyKeys(): HistoryKey[] {
+  const s = st();
+  const keys: HistoryKey[] = [];
+  if (s.projectEntry.dirty) keys.push('project');
+  for (const [k, e] of Object.entries(s.files) as [FileKey, DocEntry][]) if (e.dirty) keys.push(k);
+  return keys;
+}
+
+async function writeKeys(backend: Backend, keys: HistoryKey[]): Promise<number> {
+  let n = 0;
+  for (const key of keys) {
+    const text = textOf(key);
+    if (text === null) continue;
+    const hash = await backend.write(relOf(key), text);
+    st().markSaved(key, text, hash);
+    n++;
+  }
+  return n;
+}
+
+/** Saves every unsaved file (the project first) to the open location.  Returns false on failure or cancel. */
+export async function saveAll(): Promise<boolean> {
+  let loc = st().location;
+  if (loc.kind === 'none') {
+    const chosen = await chooseSaveLocation();
+    if (!chosen) return false;
+    loc = chosen;
+    st().setLocation(loc);
+    rememberLocation(loc);
+  }
+  const backend = backendFor(loc)!;
+  const keys = dirtyKeys();
+  if (!keys.length) {
+    notify('Everything is saved.', 'info', { timeoutMs: 2500 });
+    return true;
+  }
+  const n = await withBusy(loc.kind === 'robot' ? 'Saving on the robot…' : 'Saving…', 'Could not save', () => writeKeys(backend, keys));
+  if (n === null) return false;
+  clearDrafts();
+  notify(`Saved ${n === 1 ? 'one file' : `${n} files`}${loc.kind === 'robot' ? ' on the robot' : ''}.`, 'ok', { timeoutMs: 2500 });
+  if (loc.kind === 'robot') markAllRobotSame();
+  else if (robotConnected()) void refreshRobot({ quiet: true });
+  return true;
+}
+
+/** Saves one file (and the project when it is unsaved, so the file can be read with it). */
+export async function saveOne(key: FileKey): Promise<boolean> {
+  if (st().location.kind === 'none') return saveAll();
+  const backend = backendFor(st().location)!;
+  const keys: HistoryKey[] = [];
+  if (st().projectEntry.dirty) keys.push('project');
+  if (st().files[key]?.dirty) keys.push(key);
+  if (!keys.length) return true;
+  const n = await withBusy('Saving…', 'Could not save', () => writeKeys(backend, keys));
+  return n !== null;
+}
+
+// ------------------------------------------------------------------------------------------------ robot sync
+
+function markAllRobotSame() {
+  const s = st();
+  const map: Partial<Record<HistoryKey, RobotSync>> = { project: s.projectEntry.savedJson === null ? 'local-only' : 'same' };
+  for (const [k, e] of Object.entries(s.files) as [FileKey, DocEntry][]) map[k] = e.savedJson === null ? 'local-only' : 'same';
+  st().setRobotSyncMany(map);
+}
+
+/** Lists the robot's files and compares them with the saved local copies (conflicts, robot-only files). */
+export async function refreshRobot(opts: { quiet?: boolean } = {}): Promise<RobotAutoList | null> {
+  let list: RobotAutoList;
+  try {
+    list = await robotList();
+  } catch (e) {
+    if (!opts.quiet) notify(`Could not list the robot's autos: ${errText(e)}`, 'err');
+    return null;
+  }
+  const s = st();
+  st().setRobotFiles(list);
+  if (s.location.kind === 'robot') {
+    markAllRobotSame();
+    return list;
+  }
+  const keys: HistoryKey[] = ['project', ...(Object.keys(s.files) as FileKey[])];
+  const { sync } = compareWithRobot(
+    keys.map((k) => ({ rel: relOf(k), hash: s.savedHashes[k] ?? null })),
+    list,
+  );
+  const map: Partial<Record<HistoryKey, RobotSync>> = {};
+  for (const k of keys) map[k] = sync[relOf(k)] ?? 'unknown';
+  st().setRobotSyncMany(map);
+  return list;
+}
+
+/** Robot files that have no local file (shown in the browser with a "Get" action). */
+export function robotOnlyFiles(list: RobotAutoList | null, files: Record<FileKey, DocEntry>): { rel: string; kind: FileKind; name: string }[] {
+  if (!list) return [];
+  const out: { rel: string; kind: FileKind; name: string }[] = [];
+  for (const f of list.files) {
+    const m = /^(paths|autos)\/(.+)\.(kpath|kauto)$/.exec(f.path);
+    if (!m) continue;
+    const kind: FileKind = m[1] === 'paths' ? 'path' : 'auto';
+    if (!files[fileKey(kind, m[2])]) out.push({ rel: f.path, kind, name: m[2] });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Robot's copy of a file as canonical text (raw text when it cannot be parsed). */
+export async function robotCanonical(key: HistoryKey): Promise<{ raw: string; canonical: string; error: string | null }> {
+  const rel = relOf(key);
+  const raw = await robotRead(rel);
+  if (key === 'project') {
+    const r = parseProjectText(raw);
+    return r.ok ? { raw, canonical: serializeProject(r.value), error: null } : { raw, canonical: raw, error: r.error };
+  }
+  const { kind, name } = parseFileKey(key);
+  const r = kind === 'path' ? parsePathText(raw, name) : parseAutoText(raw, name);
+  if (!r.ok) return { raw, canonical: raw, error: r.error };
+  return { raw, canonical: kind === 'path' ? serializePath(r.value as KPath) : serializeAuto(r.value as KAuto), error: null };
+}
+
+/** Conflict action: replaces the local document with the robot's copy (one undoable edit; Save keeps it). */
+export async function takeRobotCopy(key: HistoryKey): Promise<boolean> {
+  const rel = relOf(key);
+  const r = await withBusy('Reading the robot copy…', 'Could not read the robot copy', async () => {
+    const raw = await robotRead(rel);
+    if (key === 'project') {
+      const p = parseProjectText(raw);
+      if (!p.ok) throw new Error(p.error);
+      st().replaceProject(p.value);
+      return true;
+    }
+    const { kind, name } = parseFileKey(key);
+    if (kind === 'path') {
+      const p = parsePathText(raw, name);
+      if (!p.ok) throw new Error(p.error);
+      st().editPath(name, () => p.value, { select: { kind: 'none' } });
+    } else {
+      const p = parseAutoText(raw, name);
+      if (!p.ok) throw new Error(p.error);
+      st().editAuto(name, () => p.value, { select: { kind: 'none' } });
+    }
+    return true;
+  });
+  if (!r) return false;
+  const where = st().location.kind === 'project' ? ' Save to keep it in the project folder.' : '';
+  notify(`Loaded the robot's copy of ${rel}.${where} Undo brings your copy back.`, 'ok');
+  return true;
+}
+
+/** Conflict action: sends this file as it is now (saving it first when the location is a folder). */
+export async function sendThisCopy(key: HistoryKey): Promise<boolean> {
+  if (key !== 'project' && st().location.kind === 'project' && st().files[key]?.dirty) if (!(await saveOne(key))) return false;
+  if (key === 'project' && st().location.kind === 'project' && st().projectEntry.dirty) {
+    const n = await withBusy('Saving…', 'Could not save', () => writeKeys(backendFor(st().location)!, ['project']));
+    if (n === null) return false;
+  }
+  const text = textOf(key);
+  if (text === null) return false;
+  const ok = await withBusy('Sending to the robot…', 'Could not send', () => robotWrite(relOf(key), text));
+  if (!ok) return false;
+  if (st().location.kind === 'robot') st().markSaved(key, text, ok.hash);
+  notify(`Sent ${relOf(key)} to the robot.`, 'ok', { timeoutMs: 2500 });
+  await refreshRobot({ quiet: true });
+  return true;
+}
+
+/** Downloads a file that only the robot has into the editor (unsaved here until Save). */
+export async function getFromRobot(rel: string): Promise<boolean> {
+  const m = /^(paths|autos)\/(.+)\.(kpath|kauto)$/.exec(rel);
+  if (!m) return false;
+  const kind: FileKind = m[1] === 'paths' ? 'path' : 'auto';
+  const name = m[2];
+  const r = await withBusy('Reading the robot copy…', `Could not get ${rel}`, async () => {
+    const raw = await robotRead(rel);
+    const p = kind === 'path' ? parsePathText(raw, name) : parseAutoText(raw, name);
+    if (!p.ok) throw new Error(p.error);
+    return st().addFile({ kind, name, doc: p.value as KPath | KAuto, savedJson: null, origin: 'robot' }, { activate: true });
+  });
+  if (!r) return false;
+  st().setRobotSync(r, 'differs');
+  notify(`Got ${name} from the robot. Save to keep it in the project.`, 'ok');
+  return true;
+}
+
+// ------------------------------------------------------------------------------------------------ send to robot
+
+/** Sends the open file and everything it needs (project file, the auto's paths), warning first about problems. */
+export async function sendActiveToRobot(): Promise<boolean> {
+  const s = st();
+  const key = s.active;
+  if (!key) {
+    notify('Open a path or an auto first.', 'info');
+    return false;
+  }
+  const e = s.files[key];
+  const paths = allPaths(s);
+  const { rels, missing } = filesForSend(e.kind, e.name, e.doc, new Set(Object.keys(paths)));
+  // Problems: collisions, command errors, missing paths.
+  const robotNames = useRobot.getState().values[AUTO_TOPICS.commands];
+  const known = Array.isArray(robotNames) ? new Set((robotNames as unknown[]).filter((x): x is string => typeof x === 'string')) : null;
+  const problems: string[] = [];
+  if (e.kind === 'path') for (const i of pathIssues(e.doc as KPath, s.project)) problems.push(i.message);
+  else {
+    const r = autoIssues(e.doc as KAuto, paths, s.project, known);
+    for (const i of r.commands) if (i.level === 'error') problems.push(i.message);
+    for (const i of r.collisions) problems.push(i.message);
+  }
+  for (const m of missing) if (!problems.some((p) => p.includes(m))) problems.push(`Path “${m}” does not exist`);
+  if (problems.length) {
+    const uniq = [...new Set(problems)];
+    const ok = await askConfirm({
+      title: 'Send with problems?',
+      message: `${uniq.slice(0, 4).join('. ')}${uniq.length > 4 ? `, and ${uniq.length - 4} more` : ''}. The robot runs it as drawn${
+        s.project.collisionMode === 'refuse' ? ', or refuses to start it because the project is set to refuse collisions' : ''
+      }.`,
+      okLabel: 'Send anyway',
+    });
+    if (!ok) return false;
+  }
+  // Save the files being sent first when the location is a folder (folder and robot stay the same).
+  const keys: HistoryKey[] = rels.map((rel) => (rel === AUTO_PROJECT_FILE ? 'project' : relToKey(rel))).filter((k): k is HistoryKey => k !== null);
+  if (s.location.kind === 'project') {
+    const unsaved = keys.filter((k) => (k === 'project' ? st().projectEntry.dirty : st().files[k]?.dirty));
+    if (unsaved.length) {
+      const n = await withBusy('Saving…', 'Could not save', () => writeKeys(backendFor(st().location)!, unsaved));
+      if (n === null) return false;
+    }
+  }
+  const sent = await withBusy('Sending to the robot…', 'Could not send to the robot', async () => {
+    for (const k of keys) {
+      const text = textOf(k);
+      if (text === null) continue;
+      const r = await robotWrite(relOf(k), text);
+      if (st().location.kind === 'robot') st().markSaved(k, text, r.hash);
+    }
+    return keys.length;
+  });
+  if (sent === null) return false;
+  notify(`Sent ${e.name} to the robot (${sent} files). It loads the next time the auto starts.`, 'ok');
+  await refreshRobot({ quiet: true });
+  return true;
+}
+
+function relToKey(rel: string): FileKey | null {
+  const m = /^(paths|autos)\/(.+)\.(kpath|kauto)$/.exec(rel);
+  return m ? fileKey(m[1] === 'paths' ? 'path' : 'auto', m[2]) : null;
+}
+
+// ------------------------------------------------------------------------------------------------ file operations
+
+const nameError = (kind: FileKind, current: string | null) => (v: string) => {
+  const n = v.trim();
+  if (!n) return 'Type a name';
+  if (!isValidName(n)) return 'Use letters, digits, spaces, _ . and -, starting with a letter or digit (up to 64)';
+  if (n !== current && st().files[fileKey(kind, n)]) return `A ${kind} with this name already exists`;
+  return null;
+};
+
+export async function newFile(kind: FileKind, folder?: string | null): Promise<FileKey | null> {
+  const suggested = uniqueName(st(), kind, kind === 'path' ? 'New path' : 'New auto');
+  const name = await askText({
+    title: kind === 'path' ? 'New path' : 'New auto',
+    label: 'Name',
+    initial: suggested,
+    okLabel: 'Create',
+    validate: nameError(kind, null),
+  });
+  if (name === null) return null;
+  const n = name.trim();
+  return kind === 'path' ? st().createPath(n, folder ?? null) : st().createAuto(n, folder ?? null);
+}
+
+export function duplicateFile(key: FileKey): FileKey | null {
+  const e = st().files[key];
+  if (!e) return null;
+  const name = copyName(e.name, (n) => !!st().files[fileKey(e.kind, n)] || !isValidName(n));
+  const k = st().duplicate(key, name);
+  if (k) notify(`Duplicated as ${name}.`, 'ok', { timeoutMs: 2500 });
+  return k;
+}
+
+export async function renameFile(key: FileKey): Promise<FileKey | null> {
+  const s = st();
+  const e = s.files[key];
+  if (!e) return null;
+  const name = await askText({ title: `Rename ${e.kind}`, label: 'Name', initial: e.name, okLabel: 'Rename', validate: nameError(e.kind, e.name) });
+  if (name === null || name.trim() === e.name) return null;
+  const newName = name.trim();
+  const wasStored = !!s.savedHashes[key];
+  // Autos that use the path and were saved before: saved again with the new reference.
+  const cleanAutos =
+    e.kind === 'path'
+      ? (Object.values(s.files) as DocEntry[])
+          .filter((a) => a.kind === 'auto' && !a.dirty && !!s.savedHashes[fileKey('auto', a.name)])
+          .map((a) => a.name)
+      : [];
+  const to = st().renameFile(key, newName);
+  if (!to) {
+    notify(`Could not rename: ${newName} is taken.`, 'err');
+    return null;
+  }
+  const backend = backendFor(st().location);
+  if (backend && wasStored) {
+    await withBusy('Renaming…', 'Could not rename the stored file', async () => {
+      const text = textOf(to)!;
+      st().markSaved(to, text, await backend.write(relOf(to), text));
+      await backend.remove(relPathFor(e.kind, e.name));
+      const changed = cleanAutos.map((a) => fileKey('auto', a)).filter((k) => st().files[k]?.dirty);
+      await writeKeys(backend, changed);
+      return true;
+    });
+  }
+  return to;
+}
+
+export async function deleteFile(key: FileKey): Promise<boolean> {
+  const s = st();
+  const e = s.files[key];
+  if (!e) return false;
+  const users = e.kind === 'path' ? autosUsingPath((Object.values(s.files) as DocEntry[]).filter((a) => a.kind === 'auto').map((a) => ({ name: a.name, doc: a.doc as KAuto })), e.name) : [];
+  const stored = !!s.savedHashes[key];
+  const where =
+    !stored ? 'It was never saved, so it is gone for good.' : s.location.kind === 'robot' ? 'It is removed from the robot.' : 'The file goes to the Recycle Bin (Trash), where you can restore it.';
+  const ok = await askConfirm({
+    title: `Delete ${e.name}?`,
+    message: `${users.length ? `Used by ${users.join(', ')}: ${users.length === 1 ? 'that auto' : 'those autos'} will show a missing path. ` : ''}${where}`,
+    okLabel: 'Delete',
+    danger: true,
+  });
+  if (!ok) return false;
+  const backend = backendFor(s.location);
+  if (backend && stored) {
+    const r = await withBusy('Deleting…', 'Could not delete', async () => {
+      await backend.remove(relOf(key));
+      return true;
+    });
+    if (!r) return false;
+  }
+  st().removeFile(key);
+  return true;
+}
+
+// ------------------------------------------------------------------------------------------------ import / export
+
+function pickFile(accept: string): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.style.display = 'none';
+    let done = false;
+    const finish = (f: File | null) => {
+      if (done) return;
+      done = true;
+      input.remove();
+      resolve(f);
+    };
+    input.addEventListener('change', () => finish(input.files?.[0] ?? null));
+    input.addEventListener('cancel', () => finish(null));
+    document.body.appendChild(input);
+    input.click();
+  });
+}
+
+/** Imports one .kpath, .kauto, or kinetic.project.json file (renamed when its name is taken). */
+export async function importFile(): Promise<void> {
+  const f = await pickFile('.kpath,.kauto,.json,application/json');
+  if (!f) return;
+  if (f.size > 1048576) {
+    notify(`${f.name} is larger than 1 MB.`, 'err');
+    return;
+  }
+  const text = await f.text();
+  const r = parseImported(f.name, text);
+  if ('error' in r) {
+    notify(`Could not import ${f.name}: ${r.error}`, 'err');
+    return;
+  }
+  if (r.kind === 'project') {
+    const ok = await askConfirm({
+      title: 'Replace the project settings?',
+      message: 'The robot, constraints, field, controller, and no-go area settings are replaced by the imported ones. Undo brings them back.',
+      okLabel: 'Replace',
+    });
+    if (ok) st().replaceProject(r.doc as KProject);
+    return;
+  }
+  const doc = r.doc as KPath | KAuto;
+  const stem = f.name.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '');
+  const base = isValidName(doc.name) ? doc.name : sanitizeName(stem, r.kind === 'path' ? 'Imported path' : 'Imported auto');
+  const name = uniqueName(st(), r.kind, base);
+  st().addFile({ kind: r.kind, name, doc: { ...doc, name }, savedJson: null, origin: 'import' }, { activate: true });
+  notify(name === base ? `Imported ${name}. Save to keep it.` : `Imported as ${name} (the name was taken). Save to keep it.`, 'ok');
+  if (r.kind === 'path' && (doc as KPath).frame !== st().project.frame)
+    notify(`${name} is drawn in the ${(doc as KPath).frame === 'ftc' ? 'FTC' : 'Pedro'} frame; the project uses the other one. It is converted when the robot runs it.`, 'info');
+}
+
+/** Saves a copy of one file (or the project file) where the user chooses. */
+export async function exportFile(key: HistoryKey): Promise<void> {
+  const text = textOf(key);
+  if (text === null) return;
+  const fileName = relOf(key).replace(/^.*\//, '');
+  if (isElectron) {
+    const ext = fileName.replace(/^.*\./, '');
+    const target = await native.dialog
+      .saveFile('Export a copy', fileName, [{ name: ext === 'json' ? 'Kinetic project' : ext === 'kpath' ? 'Kinetic path' : 'Kinetic auto', extensions: [ext] }])
+      .catch(() => null);
+    if (!target) return;
+    try {
+      await native.fs.writeText(target, text);
+      notify(`Exported ${fileName}.`, 'ok', { timeoutMs: 2500 });
+    } catch (e) {
+      notify(`Could not export: ${errText(e)}`, 'err');
+    }
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+// ------------------------------------------------------------------------------------------------ recovery drafts
+
+interface Drafts {
+  savedAt: number;
+  location: StorageLocation;
+  project: string | null;
+  files: { kind: FileKind; name: string; text: string }[];
+}
+
+function sameLocation(a: StorageLocation, b: StorageLocation): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === 'project' && b.kind === 'project') return a.root.toLowerCase() === b.root.toLowerCase();
+  return true;
+}
+
+/** Writes the unsaved documents to this browser's storage (cleared when nothing is unsaved). */
+export function writeDrafts(): void {
+  const s = st();
+  try {
+    if (!hasUnsavedWork(s)) {
+      localStorage.removeItem(DRAFTS_KEY);
+      return;
+    }
+    const d: Drafts = {
+      savedAt: Date.now(),
+      location: s.location,
+      project: s.projectEntry.dirty && s.projectEntry.savedJson !== null ? serializeProject(s.project) : null,
+      files: (Object.values(s.files) as DocEntry[])
+        .filter((e) => e.dirty)
+        .map((e) => ({ kind: e.kind, name: e.name, text: e.kind === 'path' ? serializePath(e.doc as KPath) : serializeAuto(e.doc as KAuto) })),
+    };
+    localStorage.setItem(DRAFTS_KEY, JSON.stringify(d));
+  } catch {
+    /* storage blocked or full: no draft */
+  }
+}
+
+export function clearDrafts(): void {
+  try {
+    localStorage.removeItem(DRAFTS_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+function readDrafts(): Drafts | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFTS_KEY) || 'null') as Drafts | null;
+    if (!d || !Array.isArray(d.files) || !d.location) return null;
+    return d;
+  } catch {
+    return null;
+  }
+}
+
+/** After opening a location: offers the unsaved work of the last session there (toast with Restore). */
+function offerDrafts(loc: StorageLocation): void {
+  const d = readDrafts();
+  if (!d || !sameLocation(d.location, loc) || (!d.files.length && !d.project)) return;
+  const n = d.files.length + (d.project ? 1 : 0);
+  notify(`${n === 1 ? 'One file has' : `${n} files have`} unsaved changes from ${new Date(d.savedAt).toLocaleString()}.`, 'info', {
+    title: 'Unsaved changes found',
+    action: { label: 'Restore', onClick: () => restoreDrafts(d) },
+  });
+}
+
+function restoreDrafts(d: Drafts): void {
+  let restored = 0;
+  if (d.project) {
+    const r = parseProjectText(d.project);
+    if (r.ok) {
+      st().replaceProject(r.value);
+      restored++;
+    }
+  }
+  for (const f of d.files) {
+    const key = fileKey(f.kind, f.name);
+    const r = f.kind === 'path' ? parsePathText(f.text, f.name) : parseAutoText(f.text, f.name);
+    if (!r.ok) continue;
+    if (st().files[key]) {
+      if (f.kind === 'path') st().editPath(f.name, () => r.value as KPath);
+      else st().editAuto(f.name, () => r.value as KAuto);
+    } else st().addFile({ kind: f.kind, name: f.name, doc: r.value as KPath | KAuto, savedJson: null, origin: 'new' });
+    restored++;
+  }
+  clearDrafts();
+  notify(`Restored ${restored === 1 ? 'one file' : `${restored} files`}. Save to keep them.`, 'ok');
+}
+
+/** Keeps a recovery draft while there is unsaved work (debounced) and when the window closes.  Returns a cleanup. */
+export function startDraftKeeper(): () => void {
+  let timer: number | null = null;
+  const schedule = () => {
+    if (timer !== null) window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      timer = null;
+      writeDrafts();
+    }, 1500);
+  };
+  const unsub = useAutoBuilder.subscribe((s, prev) => {
+    if (s.files !== prev.files || s.project !== prev.project || s.projectEntry !== prev.projectEntry) schedule();
+  });
+  const now = () => writeDrafts();
+  window.addEventListener('pagehide', now);
+  window.addEventListener('beforeunload', now);
+  return () => {
+    unsub();
+    if (timer !== null) {
+      window.clearTimeout(timer);
+      writeDrafts();
+    }
+    window.removeEventListener('pagehide', now);
+    window.removeEventListener('beforeunload', now);
+  };
+}
+

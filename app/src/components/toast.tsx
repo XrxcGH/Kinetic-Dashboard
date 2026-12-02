@@ -1,6 +1,19 @@
 // Toast notifications.  notify('Saved', 'ok') from anywhere (no React needed); <ToastHost/> is mounted once in App.
-// At most 4 toasts are shown; they slide in and out.
+// At most 4 toasts are shown (2 in a short window); they slide in and out.
+//
+// Placement (one rule for the whole app): toasts never float over the page.  <ToastHost/> is a lane in the app's
+// column, between the page area and the replay and status bars.  It is closed (0 px) when no toast shows; while one
+// does, it opens smoothly and the page area gets shorter by its height, so cards, the field, and any other content
+// stay fully visible.  The UI audit's toast-covers check flags a toast drawn over a card, a panel, or a canvas.
+//
+// Timing (WCAG 2.2.1): the countdown pauses while the pointer is over a toast or the keyboard focus is inside it,
+// and resumes with the time that was left.  A toast with an action button stays until it is closed, so nobody has
+// to race a timer to reach Undo.  Escape closes the toast that has the focus, and the focus then goes back to where
+// it was before it entered the toast.
+import { useRef, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { create } from 'zustand';
+import { restoreFocus } from '../lib/focus';
+import { cssZoomFactor } from './uiScale';
 
 export type ToastKind = 'info' | 'ok' | 'warn' | 'err';
 
@@ -27,21 +40,81 @@ let nextId = 1;
 
 export interface NotifyOptions {
   title?: string;
+  /** A button on the toast.  Toasts with an action stay until they are closed (timeoutMs is ignored). */
   action?: ToastAction;
-  /** ms before it disappears (default 4 s, errors 8 s).  0 = stays until closed. */
+  /** ms before it disappears (default 5 s, errors 12 s).  0 = stays until closed. */
   timeoutMs?: number;
+}
+
+const DEFAULT_MS = 5000;
+const ERROR_MS = 12000;
+
+/** Countdown of each toast; paused while hovered or focused. */
+interface Timer {
+  remaining: number;
+  started: number;
+  handle?: number;
+  hovered: boolean;
+  focused: boolean;
+}
+const timers = new Map<number, Timer>();
+
+function startTimer(id: number) {
+  const t = timers.get(id);
+  if (!t || t.handle != null || t.hovered || t.focused) return;
+  t.started = performance.now();
+  t.handle = window.setTimeout(() => {
+    t.handle = undefined;
+    dismissToast(id);
+  }, Math.max(0, t.remaining));
+}
+
+function stopTimer(id: number) {
+  const t = timers.get(id);
+  if (!t || t.handle == null) return;
+  window.clearTimeout(t.handle);
+  t.handle = undefined;
+  t.remaining = Math.max(1500, t.remaining - (performance.now() - t.started)); // never vanish right after leaving
+}
+
+function dropTimer(id: number) {
+  const t = timers.get(id);
+  if (t?.handle != null) window.clearTimeout(t.handle);
+  timers.delete(id);
+}
+
+/**
+ * Toasts shown at once.  The lane pushes the page up, so in a short window (under 720 CSS px, like 1024x640, or
+ * 1366x768 at 125 %) only 2 are kept and the page area stays usable; otherwise 4.
+ */
+function maxToasts(): number {
+  return window.innerHeight / cssZoomFactor() < 720 ? 2 : 4;
 }
 
 export function notify(text: string, kind: ToastKind = 'info', opts: NotifyOptions = {}): number {
   const id = nextId++;
   const toast: Toast = { id, kind, text, title: opts.title, action: opts.action };
-  useToasts.setState((s) => ({ toasts: [...s.toasts.filter((t) => !t.leaving).slice(-3), toast] }));
-  const timeout = opts.timeoutMs ?? (kind === 'err' ? 8000 : opts.action ? 9000 : 4000);
-  if (timeout > 0) window.setTimeout(() => dismissToast(id), timeout);
+  useToasts.setState((s) => {
+    // Over the cap, the oldest toast without a button goes first: a toast with one (Undo, Got it) waits to be closed.
+    const kept = s.toasts.filter((t) => !t.leaving);
+    while (kept.length >= maxToasts()) {
+      const i = kept.findIndex((t) => !t.action);
+      kept.splice(i >= 0 ? i : 0, 1);
+    }
+    // Toasts pushed out by the cap lose their timers too.
+    for (const t of s.toasts) if (!kept.includes(t)) dropTimer(t.id);
+    return { toasts: [...kept, toast] };
+  });
+  const timeout = opts.action ? 0 : opts.timeoutMs ?? (kind === 'err' ? ERROR_MS : DEFAULT_MS);
+  if (timeout > 0) {
+    timers.set(id, { remaining: timeout, started: 0, hovered: false, focused: false });
+    startTimer(id);
+  }
   return id;
 }
 
 export function dismissToast(id: number) {
+  dropTimer(id);
   // Slide out, then remove.
   useToasts.setState((s) => ({ toasts: s.toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t)) }));
   window.setTimeout(() => useToasts.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), 200);
@@ -53,35 +126,102 @@ export function notifyError(prefix: string, e: unknown) {
   notify(`${prefix}: ${msg}`, 'err');
 }
 
+const TOAST_ICON: Record<ToastKind, string> = { info: 'i', ok: '✓', warn: '!', err: '✕' };
+const TOAST_WORD: Record<ToastKind, string> = { info: 'Note', ok: 'Done', warn: 'Warning', err: 'Error' };
+
 export function ToastHost() {
   const toasts = useToasts((s) => s.toasts);
-  if (!toasts.length) return null;
+  // Where the focus was before it entered the toast stack, to give it back when a focused toast closes.
+  const cameFrom = useRef<HTMLElement | null>(null);
+  const stackRef = useRef<HTMLDivElement>(null);
+
+  const setHover = (id: number, on: boolean) => {
+    const t = timers.get(id);
+    if (!t) return;
+    t.hovered = on;
+    if (on) stopTimer(id);
+    else startTimer(id);
+  };
+  const setFocused = (id: number, on: boolean) => {
+    const t = timers.get(id);
+    if (!t) return;
+    t.focused = on;
+    if (on) stopTimer(id);
+    else startTimer(id);
+  };
+
+  /** Closes a toast; when it held the focus, the focus goes back to where it came from. */
+  const close = (id: number, el: HTMLElement | null) => {
+    const hadFocus = !!el && el.contains(document.activeElement);
+    dismissToast(id);
+    if (hadFocus) {
+      const back = cameFrom.current;
+      cameFrom.current = null;
+      restoreFocus(back);
+    }
+  };
+
+  const onStackFocus = (e: ReactFocusEvent<HTMLDivElement>) => {
+    const from = e.relatedTarget as HTMLElement | null;
+    if (!from || !stackRef.current?.contains(from)) cameFrom.current = from instanceof HTMLElement ? from : null;
+  };
+
+  // The lane opens while any toast is showing and closes as the last one leaves (it slides out while the lane
+  // shrinks).  The live region stays mounted (empty) so screen readers announce the first toast too.
+  const open = toasts.some((t) => !t.leaving);
   return (
-    <div className="toast-stack" role="status" aria-live="polite">
-      {toasts.map((t) => (
-        <div key={t.id} className={`toast ${t.kind === 'info' ? '' : t.kind} ${t.leaving ? 'leaving' : ''}`}>
-          <div className="toast-body">
-            {t.title && <div className="toast-title">{t.title}</div>}
-            {t.text}
-            {t.action && (
-              <div style={{ marginTop: 8 }}>
-                <button
-                  className="btn small primary"
-                  onClick={() => {
-                    t.action!.onClick();
-                    dismissToast(t.id);
-                  }}
-                >
-                  {t.action.label}
-                </button>
+    <div className={`toast-lane ${open ? 'open' : ''}`}>
+      <div className="toast-lane-clip">
+        <div ref={stackRef} className="toast-stack" role="status" aria-live="polite" onFocus={onStackFocus}>
+          {toasts.map((t) => (
+            <div
+              key={t.id}
+              className={`toast ${t.kind === 'info' ? '' : t.kind} ${t.leaving ? 'leaving' : ''}`}
+              onMouseEnter={() => setHover(t.id, true)}
+              onMouseLeave={() => setHover(t.id, false)}
+              onFocus={() => setFocused(t.id, true)}
+              onBlur={(e: ReactFocusEvent<HTMLDivElement>) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(t.id, false);
+              }}
+              onKeyDown={(e: ReactKeyboardEvent<HTMLDivElement>) => {
+                if (e.key !== 'Escape') return;
+                e.stopPropagation();
+                close(t.id, e.currentTarget);
+              }}
+            >
+              <span className="toast-icon" aria-hidden>
+                {TOAST_ICON[t.kind]}
+              </span>
+              <div className="toast-body">
+                <span className="sr-only">{TOAST_WORD[t.kind]}: </span>
+                {t.title && <div className="toast-title">{t.title}</div>}
+                {t.text}
+                {t.action && (
+                  <div className="toast-action">
+                    <button
+                      className="btn small primary"
+                      onClick={(e) => {
+                        t.action!.onClick();
+                        close(t.id, e.currentTarget.closest('.toast'));
+                      }}
+                    >
+                      {t.action.label}
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-          <button className="toast-close" onClick={() => dismissToast(t.id)} title="Close">
-            ×
-          </button>
+              <button
+                className="toast-close"
+                onClick={(e) => close(t.id, e.currentTarget.closest('.toast'))}
+                title="Close (Esc)"
+                aria-label="Close this message"
+              >
+                <span aria-hidden>×</span>
+              </button>
+            </div>
+          ))}
         </div>
-      ))}
+      </div>
     </div>
   );
 }

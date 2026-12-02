@@ -22,6 +22,11 @@ export interface WidgetProps<C = Record<string, unknown>> {
   updatePeriodMs?: number;
   /** false while there is no robot data source (not connected and not replaying).  The host also greys the widget. */
   connected?: boolean;
+  /**
+   * Opens this widget's settings dialog (the gear in the title bar).  Also available as useOpenSettings() from
+   * dashboard/widgetEnv.tsx, which WidgetState uses for its "Choose topic" action.  Undefined outside the dashboard.
+   */
+  openSettings?(): void;
 }
 
 export interface WidgetSettingsProps<C = Record<string, unknown>> {
@@ -50,6 +55,10 @@ export interface WidgetDefinition<C = any> {
    * Return the new config, or null when this widget cannot take the topic.
    */
   acceptTopic?(config: C, topic: TopicInfo): C | null;
+  /** Padding (px) between the card edge and the widget content. Default 12. Use 0 for edge-to-edge content (camera, field). */
+  bodyPadding?: number;
+  /** One emoji or symbol shown in the Add Widget gallery. */
+  icon?: string;
   /** Optional: topic names this widget shows (used by the topic tree to highlight and by auto-populate to skip). */
   topicsOf?(config: C): string[];
 }

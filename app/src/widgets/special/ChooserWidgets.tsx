@@ -1,19 +1,24 @@
-// Chooser group / auto selector: every chooser topic (kind 'chooser') as a segmented control or a dropdown.
+// Chooser group / auto selector: every chooser topic (kind 'chooser') as a segmented control or a dropdown, with a
+// green check once the robot reports the chosen option (like the Auto Mode chooser of an FRC dashboard).
 import { useState } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
-import { useRobot, useTopicInfo, useTopicValue } from '../../robot/store';
+import { useRobot, useTopicInfo } from '../../robot/store';
+import { useThrottledTopic } from '../../dashboard/widgetEnv';
 import { notifyError } from '../../components/toast';
 import { pick, useTopicNamesOfKind } from '../../special/discover';
 import { Row, TopicListInput } from '../../special/pickers';
+import { Icon, InlineState } from '../../special/ui';
+import { shortName, WidgetState } from '../basic/common';
 import '../../special/special.css';
 
 export function ChooserControl({ name, label }: { name: string; label?: string }) {
   const info = useTopicInfo(name);
-  const value = useTopicValue(name);
+  const value = useThrottledTopic(name);
   const [busy, setBusy] = useState(false);
   const options = (info?.meta?.options as string[] | undefined) ?? [];
   const cur = typeof value === 'string' ? value : '';
   const set = async (v: string) => {
+    if (busy) return;
     setBusy(true);
     try {
       const r = await useRobot.getState().setTopic(name, v);
@@ -26,32 +31,72 @@ export function ChooserControl({ name, label }: { name: string; label?: string }
   };
   const title = label ?? name.split('/').pop() ?? name;
   const useSeg = options.length > 0 && options.length <= 4 && options.join('').length <= 36;
+  const confirmed = !busy && cur !== '' && (options.length === 0 || options.includes(cur));
+  const readOnly = !!info && !info.writable;
+  // A chosen topic that this robot does not publish (its full topic list arrived without it).
+  const missing = useRobot((s) => !info && s.topicsListed && s.values[name] === undefined && s.source === 'live');
+  if (missing)
+    return (
+      <div className="sp-chooser">
+        <div className="sp-chooser-head">
+          <span className="label sp-ellipsis" title={name}>
+            {title}
+          </span>
+        </div>
+        <WidgetState kind="missing" compact title={`${shortName(name)} isn't published`} hint={`The robot code publishes no chooser named ${name}.`} />
+      </div>
+    );
   return (
-    <div className="col" style={{ gap: 4, minWidth: 0 }}>
-      <div className="row" style={{ gap: 6 }}>
+    <div className="sp-chooser">
+      <div className="sp-chooser-head">
         <span className="label sp-ellipsis" title={name}>
           {title}
         </span>
-        {busy && <span className="spinner" aria-label="Sending" />}
+        {readOnly && <span className="badge off">Read-only</span>}
       </div>
-      {useSeg ? (
-        <div className="seg" role="radiogroup" aria-label={title} style={{ flexWrap: 'wrap' }}>
-          {options.map((o) => (
-            <button key={o} className={o === cur ? 'active' : ''} role="radio" aria-checked={o === cur} disabled={busy || !info?.writable} onClick={() => set(o)}>
-              {o}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <select className="select" value={cur} disabled={busy || !info?.writable} onChange={(e) => set(e.target.value)} aria-label={title} style={{ width: '100%' }}>
-          {!options.includes(cur) && <option value={cur}>{cur || '(none)'}</option>}
-          {options.map((o) => (
-            <option key={o} value={o}>
-              {o}
-            </option>
-          ))}
-        </select>
-      )}
+      <div className="sp-chooser-row">
+        {useSeg ? (
+          // Toggle buttons, not radios: each press is a write to the robot (with a pending state), so arrow keys must
+          // not change the choice.  While sending, the buttons stay focusable (aria-disabled) so focus is not lost.
+          <div className="seg" role="group" aria-label={title} aria-busy={busy || undefined} style={{ flexWrap: 'wrap', minWidth: 0 }}>
+            {options.map((o) => (
+              <button
+                type="button"
+                key={o}
+                className={o === cur ? 'active' : ''}
+                aria-pressed={o === cur}
+                aria-disabled={busy || undefined}
+                disabled={!info?.writable}
+                onClick={() => set(o)}
+              >
+                {o}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <select className="select" value={cur} disabled={busy || !info?.writable} onChange={(e) => set(e.target.value)} aria-label={title} style={{ flex: 1, minWidth: 0, width: '100%' }}>
+            {!options.includes(cur) && <option value={cur}>{cur || '(none)'}</option>}
+            {options.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+        )}
+        {busy ? (
+          <span className="sp-confirm wait" role="status" aria-label="Sending to the robot">
+            <span className="spinner" aria-hidden />
+          </span>
+        ) : confirmed ? (
+          <span className="sp-confirm pop-in" role="img" aria-label={`The robot uses ${cur}`} title={`The robot reports: ${cur}`}>
+            <Icon name="check" size={15} />
+          </span>
+        ) : (
+          <span className="sp-confirm wait" role="img" aria-label="Nothing chosen yet" title="Nothing chosen yet">
+            –
+          </span>
+        )}
+      </div>
     </div>
   );
 }
@@ -60,12 +105,33 @@ export interface ChooserGroupConfig {
   topics: string[] | null;
 }
 
-export function ChooserGroup({ topics }: { topics: string[] | null }) {
+/**
+ * Every chooser of the robot.  On a dashboard card the offline, waiting, and empty states are the widget-size
+ * WidgetState (it needs the card's fixed height); with `compact` (a page panel that grows with its content) they are a
+ * one-row InlineState with the hint written out.
+ */
+export function ChooserGroup({ topics, compact }: { topics: string[] | null; compact?: boolean }) {
   const auto = useTopicNamesOfKind('chooser');
   const list = pick(topics, auto);
-  if (!list.length) return <div className="nodata">No choosers on the robot.</div>;
+  const live = useRobot((s) => s.status === 'connected' || s.source === 'replay');
+  const listed = useRobot((s) => s.topicsListed);
+  const State = compact ? InlineState : WidgetState;
+  const offlineHint = 'Connect to the robot to choose its route, alliance, and other options.';
+  // Both forms say so when the robot answers without the Kinetic library (WidgetState's own offline title, or InlineState's).
+  if (!live) return compact ? <InlineState kind="offline" what="its choosers" title="Waiting for the robot" hint={offlineHint} /> : <WidgetState kind="offline" hint={offlineHint} />;
+  if (!list.length)
+    return listed ? (
+      <State
+        kind="empty"
+        icon="list"
+        title="No choosers on this robot"
+        hint="Routes, alliance, and start side show here when the robot code offers them with Kinetic.chooser(...)."
+      />
+    ) : (
+      <State kind="waiting" icon="list" title="Looking for choosers" hint="Connected. Waiting for the robot's list of topics." />
+    );
   return (
-    <div className="col" style={{ gap: 10 }}>
+    <div className="col" style={{ gap: 8 }}>
       {list.map((n) => (
         <ChooserControl key={n} name={n} />
       ))}
@@ -75,7 +141,7 @@ export function ChooserGroup({ topics }: { topics: string[] | null }) {
 
 function ChooserGroupWidget({ config }: WidgetProps<ChooserGroupConfig>) {
   return (
-    <div className="sp-fill scroll">
+    <div className="sp-bleed ws-host">
       <ChooserGroup topics={config.topics} />
     </div>
   );
@@ -93,11 +159,12 @@ function ChooserGroupSettings({ config, setConfig }: WidgetSettingsProps<Chooser
 
 export const chooserGroupWidget: WidgetDefinition<ChooserGroupConfig> = {
   type: 'chooserGroup',
-  name: 'Choosers (Auto Selector)',
+  name: 'Chooser group',
   category: 'Inputs',
-  description: 'Every chooser (route, alliance, ...) as buttons or a dropdown, like an auto selector.',
+  description: 'Every chooser (route, alliance, and so on) as buttons or a dropdown, like an auto selector.',
   defaultSize: { w: 4, h: 3 },
-  minSize: { w: 2, h: 2 },
+  minSize: { w: 3, h: 2 },
+  icon: '🔀',
   defaultConfig: (topic) => ({ topics: topic && topic.kind === 'chooser' ? [topic.name] : null }),
   fit: (t) => (t.kind === 'chooser' ? 6 : 0),
   component: ChooserGroupWidget,

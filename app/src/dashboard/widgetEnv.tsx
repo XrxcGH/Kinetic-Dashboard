@@ -4,6 +4,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { TopicValue } from '@shared/protocol';
 import { useRobot, type RobotStore } from '../robot/store';
+import { useAppSetting } from '../components/appSettings';
 
 export interface WidgetEnv {
   id: string;
@@ -12,9 +13,42 @@ export interface WidgetEnv {
   editing: boolean;
   /** true when robot data is flowing (connected or replaying). */
   connected: boolean;
+  /**
+   * Opens this widget's settings dialog (the same as the gear in its title bar).  Set by WidgetFrame; undefined outside
+   * a dashboard card (special pages), so callers must treat it as optional.  WidgetState uses it for "Choose topic".
+   */
+  openSettings?: () => void;
 }
 
 export const DEFAULT_UPDATE_PERIOD_MS = 50;
+/** App setting (number, ms): redraw period of widgets that have no period of their own.  Default 50. */
+export const DEFAULT_UPDATE_PERIOD_KEY = 'defaultUpdatePeriodMs';
+
+export function normalizeUpdatePeriod(v: unknown): number {
+  const n = typeof v === 'string' ? parseFloat(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) ? Math.min(5000, Math.max(10, Math.round(n))) : DEFAULT_UPDATE_PERIOD_MS;
+}
+
+/** React hook: the update period (ms) for widgets without their own setting. */
+export function useDefaultUpdatePeriod(): number {
+  const [raw] = useAppSetting<number>(DEFAULT_UPDATE_PERIOD_KEY, DEFAULT_UPDATE_PERIOD_MS);
+  return normalizeUpdatePeriod(raw);
+}
+
+export const DEFAULT_GRAPH_PERIOD_MS = 33;
+/** App setting (number, ms): how often graphs draw new samples (Settings → Network, "Default graph period"). */
+export const DEFAULT_GRAPH_PERIOD_KEY = 'defaultGraphPeriodMs';
+
+export function normalizeGraphPeriod(v: unknown): number {
+  const n = typeof v === 'string' ? parseFloat(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) ? Math.min(2000, Math.max(8, Math.round(n))) : DEFAULT_GRAPH_PERIOD_MS;
+}
+
+/** The "Default graph period" app setting, normalized (8 to 2000 ms, 33 when unset). */
+export function useDefaultGraphPeriod(): number {
+  const [raw] = useAppSetting<number>(DEFAULT_GRAPH_PERIOD_KEY, DEFAULT_GRAPH_PERIOD_MS);
+  return normalizeGraphPeriod(raw);
+}
 
 export const WidgetEnvContext = createContext<WidgetEnv>({
   id: '',
@@ -25,6 +59,11 @@ export const WidgetEnvContext = createContext<WidgetEnv>({
 
 export function useWidgetEnv(): WidgetEnv {
   return useContext(WidgetEnvContext);
+}
+
+/** The host's "open this widget's settings" callback (undefined outside a dashboard card). */
+export function useOpenSettings(): (() => void) | undefined {
+  return useContext(WidgetEnvContext).openSettings;
 }
 
 /**

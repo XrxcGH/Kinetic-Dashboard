@@ -324,6 +324,41 @@ public class EndToEndTest {
         assertEquals("*", pre.headers().firstValue("access-control-allow-origin").orElse(""));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    public void rolesFeaturesAndManifest() throws Exception {
+        Client c = new Client().connect();
+        Map<String, Object> hello = c.next("hello");
+        Map<String, Object> features = (Map<String, Object>) hello.get("features");
+        assertEquals(true, features.get("competitionMode"));
+        assertEquals(true, features.get("liveTuning"));
+        assertEquals(true, features.get("roles"));
+        Map<String, Object> tun = c.next("tunables");
+        assertEquals("kinetic-tuning/1", tun.get("protocol"));
+        assertTrue(tun.containsKey("overrides"));
+        assertTrue(tun.containsKey("snapshot"));
+        // a builder's role meta arrives in the announce
+        Kinetic.mechanism("E2EMech").units("ticks/s").setpoint(1200).send();
+        Map<String, Object> meta = null;
+        long deadline = System.currentTimeMillis() + 5000;
+        while (meta == null && System.currentTimeMillis() < deadline) {
+            Map<String, Object> ann = c.next("announce");
+            for (Object o : (List<Object>) ann.get("topics")) {
+                Map<String, Object> t = (Map<String, Object>) o;
+                if ("E2EMech/Setpoint".equals(t.get("name"))) meta = (Map<String, Object>) t.get("meta");
+            }
+        }
+        assertNotNull(meta);
+        assertEquals("setpoint", meta.get("role"));
+        assertEquals("E2EMech", meta.get("group"));
+        assertEquals("ticks/s", meta.get("units"));
+        assertEquals(1200L, c.nextValue("E2EMech/Setpoint"));
+        Map<String, Object> api = Json.parseObject(get("/api/tunables").body());
+        assertEquals("kinetic-tuning/1", api.get("protocol"));
+        assertTrue(api.containsKey("groups"));
+        c.ws.sendClose(WebSocket.NORMAL_CLOSURE, "bye").get();
+    }
+
     static HttpResponse<String> get(String path) throws Exception {
         return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + core.port() + path)).build(),
                 HttpResponse.BodyHandlers.ofString());

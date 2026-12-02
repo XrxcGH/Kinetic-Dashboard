@@ -4,7 +4,9 @@ The **Code & Deploy** page does what Android Studio's Run button does, plus the 
 
 ## Choose the project
 
-Pick your project folder (the one with `gradlew`, `TeamCode`, and `FtcRobotController`). Kinetic shows the branch, uncommitted files, the last commit, and whether you are ahead of or behind GitHub. **Open in Android Studio**, **Open in VS Code**, and **Show in Explorer** open the same folder.
+Pick your project folder (the one with `gradlew`, `TeamCode`, and `FtcRobotController`). This page is for **Android Studio** projects. OnBot Java and Blocks programs live on the Control Hub and are edited in the RC console (open it from **Robot Web Apps**), so there is no folder to choose; to add Kinetic to such a robot, see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks).
+
+Git is optional. Without it (or without a GitHub remote), use the **Local folder** source; builds and deploys work the same. Kinetic shows the branch, uncommitted files, the last commit, and whether you are ahead of or behind GitHub. **Open in Android Studio**, **Open in VS Code**, and **Show in Explorer** open the same folder.
 
 ## Get code: three ways
 
@@ -35,7 +37,7 @@ The result is `TeamCode/build/outputs/apk/debug/TeamCode-debug.apk`, the same fi
 
 ## Build & Deploy in one click
 
-**Build & Deploy** builds, installs, restarts the robot app, waits for Kinetic to reconnect, and checks that the robot now reports the commit you built. Each step shows ✓, ✕, or a spinner. If a step fails, the console shows why and the later steps do not run.
+**Build & Deploy** builds, installs, restarts the robot app, waits for Kinetic to reconnect, and checks that the robot now reports the commit you built (without git it compares the build time; without `kinetic.gradle` the check is skipped, not failed). Each step shows ✓, ✕, or a spinner. If a step fails, the console shows why and the later steps do not run.
 
 ## Write tuned values into the code
 

@@ -5,6 +5,8 @@ import type { OpModeFlavor, OpModeInfo } from '@shared/protocol';
 import { robotNowMs, useRobot } from '../robot/store';
 import { notify } from '../components/toast';
 import { errorText, useInterval, usePersistentState } from './util';
+import { Icon, InlineState } from './ui';
+import './special.css';
 
 type Busy = '' | 'init' | 'start' | 'stop';
 
@@ -87,60 +89,76 @@ export function OpModeRunner({
   const sel = selected && list.some((o) => o.name === selected) ? selected : '';
   const initSel = active?.state === 'INIT' && active.name === sel;
 
+  const timeTone = remaining == null ? 'muted' : remaining <= 5 ? 'text-stop' : remaining <= 10 ? 'text-warn' : 'text-go';
+
   return (
-    <div className="col" style={{ gap: 10 }}>
-      {title && <div className="panel-title">{title}</div>}
-      <div className="row" style={{ alignItems: 'center', gap: 12 }}>
-        <div className="col" style={{ gap: 2, minWidth: 0, flex: 1 }}>
+    <div className="sp-runner">
+      {title && <h3 className="sp-section-title">{title}</h3>}
+      <div className="sp-runner-now" style={{ flexWrap: 'wrap' }}>
+        <div className="col" style={{ gap: 4, minWidth: 0, flex: 1 }}>
           <span className="label">Now</span>
-          <span className="sp-ellipsis" style={{ fontWeight: 700 }} title={active?.name ?? ''}>
+          <span className="sp-runner-name sp-ellipsis" title={active?.name ?? ''}>
             {active ? active.name : 'No OpMode'}
           </span>
-          <span>
+          <span aria-live="polite">
             {active ? (
-              <span className={`badge ${running ? 'ok' : 'info'}`}>{running ? '▶ RUNNING' : '◐ INIT'}</span>
+              <span className={`badge ${running ? 'ok' : 'info'}`}>{running ? '▶ Running' : '◐ INIT'}</span>
             ) : (
-              <span className="badge off">■ STOPPED</span>
+              <span className="badge off">■ Stopped</span>
             )}
           </span>
         </div>
         {countdownSec != null && (
-          <div className="col" style={{ alignItems: 'flex-end', gap: 2 }} aria-label="Autonomous time left">
+          <div className="col" style={{ alignItems: 'flex-end', gap: 2, flex: 'none' }} role="timer" aria-label="Autonomous time left">
             <span className="label">Auto time left</span>
-            <span className={`sp-countdown ${remaining == null ? 'muted' : remaining <= 5 ? 'text-stop' : remaining <= 10 ? 'text-warn' : ''}`}>
-              {(remaining ?? countdownSec).toFixed(1)}
-            </span>
+            <span className={`sp-countdown ${timeTone}`}>{(remaining ?? countdownSec).toFixed(1)}</span>
           </div>
         )}
       </div>
-      <select className="select" value={sel} onChange={(e) => setSelected(e.target.value)} aria-label="OpMode to run" disabled={!list.length}>
-        <option value="">{list.length ? 'Choose an OpMode…' : connected ? 'No OpModes of this kind' : 'Not connected'}</option>
-        {groups.map(([g, items]) => (
-          <optgroup key={g} label={g}>
-            {items.map((o) => (
-              <option key={o.name} value={o.name}>
-                {o.name}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </select>
-      <div className="row" style={{ gap: 8 }}>
-        <button className={`btn primary ${busy === 'init' ? 'busy' : ''}`} disabled={!sel || !connected || !!busy || running} onClick={() => act('init', sel)} title="Run the OpMode's init">
-          INIT
-        </button>
-        <button className={`btn go ${busy === 'start' ? 'busy' : ''}`} disabled={!initSel || !!busy} onClick={() => act('start')} title="Press PLAY">
-          ▶ START
-        </button>
-        <button className={`btn stop ${busy === 'stop' ? 'busy' : ''}`} disabled={!active || !!busy} onClick={() => act('stop')} title="Stop the OpMode now">
-          ■ STOP
-        </button>
-        {countdownSec != null && (
-          <label className="checkbox hint" title="Send STOP when the 30 s autonomous period ends">
-            <input type="checkbox" checked={stopAtZero} onChange={(e) => setStopAtZero(e.target.checked)} /> Stop at 0
-          </label>
-        )}
+      <label className="sp-runner-step">
+        <span className="sp-step-num">Step 1 · Choose</span>
+        <select
+          className="select"
+          value={sel}
+          onChange={(e) => setSelected(e.target.value)}
+          aria-label="OpMode to run"
+          disabled={!list.length}
+          title={sel || (connected ? 'Choose an OpMode' : 'Connect to the robot to choose an OpMode')}
+          style={{ width: '100%', minWidth: 0, textOverflow: 'ellipsis' }}
+        >
+          <option value="">{list.length || !connected ? 'Choose an OpMode…' : 'No OpModes of this kind'}</option>
+          {groups.map(([g, items]) => (
+            <optgroup key={g} label={g}>
+              {items.map((o) => (
+                <option key={o.name} value={o.name}>
+                  {o.name}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      <div className="sp-runner-step">
+        <span className="sp-step-num">Step 2 · INIT, then start</span>
+        <div className="sp-steps" role="group" aria-label="OpMode controls">
+          <button className={`btn primary sp-big-btn op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!sel || !connected || !!busy || running} onClick={() => act('init', sel)} title={sel ? `Initialize ${sel}` : 'Choose an OpMode first'}>
+            <Icon name="power" size={18} /> INIT
+          </button>
+          <button className={`btn go sp-big-btn op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!initSel || !!busy} onClick={() => act('start')} title={initSel ? `Start ${sel}` : 'INIT an OpMode first'}>
+            <Icon name="play" size={18} /> START
+          </button>
+          <button className={`btn stop sp-big-btn op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!active || !!busy} onClick={() => act('stop')} title="Stop the OpMode now">
+            <Icon name="stop" size={18} /> STOP
+          </button>
+        </div>
       </div>
+      {/* Its own row of the runner (14 px under the buttons, like every other row), at the left edge, hint in words. */}
+      {!connected && <InlineState kind="offline" what="its OpModes" title="Waiting for the robot" hint="Connect to the robot to run OpModes. The Driver Station app stays the emergency stop." />}
+      {countdownSec != null && (
+        <label className="checkbox hint" title="Send STOP when the 30 s autonomous period ends">
+          <input type="checkbox" checked={stopAtZero} onChange={(e) => setStopAtZero(e.target.checked)} /> Send STOP when the time reaches 0
+        </label>
+      )}
     </div>
   );
 }
@@ -154,18 +172,22 @@ export function OpModeQuick({ name, label }: { name: string; label?: string }) {
   const mine = state?.name === name && state.state !== 'STOPPED';
   const running = mine && state?.state === 'RUNNING';
   return (
-    <div className="row" style={{ gap: 6 }} role="group" aria-label={`Run ${name}`}>
-      <span className="hint">{label ?? name}:</span>
-      {mine ? <span className={`badge ${running ? 'ok' : 'info'}`}>{running ? '▶ RUNNING' : '◐ INIT'}</span> : null}
-      <button className={`btn small primary ${busy === 'init' ? 'busy' : ''}`} disabled={!!busy || running} onClick={() => act('init', name)}>
-        INIT
-      </button>
-      <button className={`btn small go ${busy === 'start' ? 'busy' : ''}`} disabled={!!busy || !mine || running} onClick={() => act('start')}>
-        ▶ START
-      </button>
-      <button className={`btn small stop ${busy === 'stop' ? 'busy' : ''}`} disabled={!!busy || !mine} onClick={() => act('stop')}>
-        ■ STOP
-      </button>
+    <div className="sp-strip" style={{ gap: 8 }} role="group" aria-label={`Run ${name}`}>
+      <span className="sp-ellipsis" style={{ fontWeight: 600, maxWidth: 200 }} title={name}>
+        {label ?? name}
+      </span>
+      {mine ? <span className={`badge ${running ? 'ok' : 'info'}`}>{running ? '▶ Running' : '◐ INIT'}</span> : null}
+      <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+        <button className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!!busy || running} onClick={() => act('init', name)} title={`Initialize ${name}`}>
+          INIT
+        </button>
+        <button className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!!busy || !mine || running} onClick={() => act('start')} title={mine ? `Start ${name}` : `INIT ${name} first`}>
+          <Icon name="play" size={13} /> START
+        </button>
+        <button className={`btn small stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!!busy || !mine} onClick={() => act('stop')} title="Stop the OpMode now">
+          <Icon name="stop" size={13} /> STOP
+        </button>
+      </span>
     </div>
   );
 }

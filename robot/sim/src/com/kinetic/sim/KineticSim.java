@@ -1,6 +1,14 @@
 package com.kinetic.sim;
 
 import com.kinetic.Kinetic;
+import com.kinetic.KineticDrive;
+import com.kinetic.KineticMechanism;
+import com.kinetic.KineticOdometry;
+import com.kinetic.KineticPidf;
+import com.kinetic.KineticRoles;
+import com.kinetic.KineticTopic;
+import com.kinetic.KineticVision;
+import com.kinetic.RoutePlan;
 import com.kinetic.core.AssetProvider;
 import com.kinetic.core.DeviceInfo;
 import com.kinetic.core.DeviceProvider;
@@ -46,7 +54,11 @@ import java.util.zip.ZipOutputStream;
  * Laptop simulator of a Kinetic robot: runs the real Kinetic core with fake OpModes, physics, devices, gamepad injection,
  * a Limelight MJPEG stream, and the team's tunables, so the desktop app can be developed without a robot.
  *
- * Usage: java -cp out com.kinetic.sim.KineticSim [--port 5810] [--source DIR] [--storage DIR]
+ * <p>It publishes through the role API ({@link #setUpRoleTopics}: mechanism, vision, odometry, drive, PIDF, status, and
+ * battery builders, plus {@code @KineticTunable} on {@link BioBuzzConstants}), so every value carries {@code meta.role},
+ * group, and units, while the topic names stay the ones the sim published before roles existed.
+ *
+ * <p>Usage: java -cp out com.kinetic.sim.KineticSim [--port 5810] [--source DIR] [--storage DIR] [--examples DIR]
  */
 public final class KineticSim {
     static final double DT = 0.02;
@@ -55,6 +67,8 @@ public final class KineticSim {
     // Aim point of each alliance's UP cell at match start (RED HIVE axis x = 57.924 in).
     static final double RED_GOAL_X = 57.924, RED_GOAL_Y = 54.156;
     static final double BLUE_GOAL_X = 83.424, BLUE_GOAL_Y = 87.192;
+    // Center of the AprilTag sticker on each alliance's UP cell at match start (official field CAD, Pedro frame, inches).
+    static final double RED_TAG_X = 57.932, RED_TAG_Y = 57.787, BLUE_TAG_X = 83.432, BLUE_TAG_Y = 83.561, TAG_Z = 49.666;
     // RED anchor start: centered on the HIVE axis, front touching the audience wall (front extent 9.77 in), facing the wall.
     static final double RED_START_X = 57.924, RED_START_Y = 9.77, RED_START_H = -Math.PI / 2;
     volatile boolean blue;
@@ -94,11 +108,14 @@ public final class KineticSim {
     double stateT0;
     double loopMs = 20;
 
-    // autonomous route following
-    double[] route;
-    int routeIdx;
-    double routePause;
-    int lap;
+    // autonomous route: the steps the sim robot follows, also published as the route plan "Field/Auto"
+    List<SimStep> simRoute;
+    int stepIdx, legIdx, shotsAtStep;
+    int lastStepSent = Integer.MIN_VALUE;
+    double stepT0;
+    String planKey;
+    // AprilTags in view (IDs of the UP cell's tags): read by the camera thread
+    volatile int[] llTagIds = new int[0];
 
     // devices: name -> {power, positionTicks, velocityTps}
     final Map<String, double[]> motors = new LinkedHashMap<String, double[]>();
@@ -107,6 +124,46 @@ public final class KineticSim {
     final ConcurrentHashMap<String, double[]> testerCmds = new ConcurrentHashMap<String, double[]>();
 
     PrintWriter logFile;
+
+    // Auto Builder autos ("Kinetic Auto" OpMode): sim time (s, +DT per step; the auto runner's clock) and the runner glue
+    volatile double simTime;
+    final SimAuto simAuto = new SimAuto(this);
+    /** --examples: folder with the example kinetic.project.json, paths/, and autos/ (null = robot/sim/assets/kinetic). */
+    File examplesDir;
+
+    // ---- Kinetic API handles (set up in run() before the server starts). The topic NAMES are the ones the sim published
+    // before roles existed (team 38063's layouts depend on them); the builders only add roles, groups, units, and a few
+    // new leaves (Shooter/Output, Shooter/Error, Limelight/tagId, ..., Drive/<wheel>/..., Robot/Velocity, Aim/...).
+    /** "Shooter/TargetTps", "Shooter/VelocityTps", "Shooter/AtSpeed" (setpoint, measured, atTarget) plus Output and Error. */
+    KineticMechanism shooterMech;
+    /** "Limelight/valid", "tx", "ty", "ta", "tagCount", "rangeIn" as before, plus tagId, bearingDeg, yawDeg, ageMs, fps, status. */
+    KineticVision limelight;
+    /** "Field/Robot" (the pose, as before) and "Robot/Velocity" (field-relative chassis speeds). */
+    KineticOdometry odometry;
+    /** "Drive/frontLeft/power" ... "Drive/backRight/velocity", "Drive/Chassis", "Drive/Command". */
+    KineticDrive drive;
+    /** Topics the builders do not own, with their roles: same names and types as before. */
+    KineticTopic llTagsTopic, llRangeTopic, headingTopic, shooterRangeTopic, shotsTopic;
+    /** Live gains of the route follower's heading controller ("Aim/kP".."Aim/kF"); the defaults reproduce the old law. */
+    KineticPidf aimPid;
+    /** The heading controller's readouts while a sim route runs ("Aim/Setpoint", "Aim/Measured", ...), in degrees. */
+    KineticMechanism aimMech;
+    double aimInt, aimPrevErr, aimLastT = Double.NEGATIVE_INFINITY;
+    /** Robot size last sent with Kinetic.setRobotSize (re-sent when the Robot tunables change). */
+    double sentWidthIn, sentLengthIn;
+    /** Pose at the previous tick, for the measured velocity. */
+    double prevPoseX = Double.NaN, prevPoseY, prevHeading;
+    /** What the last Kinetic.status line was built from (state, OpMode, low battery): it is rebuilt only on a change. */
+    String statusState, statusActive;
+    boolean statusLow, statusSent;
+
+    double rangeToGoal() {
+        return Math.hypot(goalX() - poseX, goalY() - poseY);
+    }
+
+    static boolean isKineticAuto(String name) {
+        return SimAuto.OPMODE.equals(name);
+    }
 
     static final OpModeInfo[] OPMODES = {
             new OpModeInfo("Manual TeleOp", "0 Competition", "TELEOP", "ANDROID_STUDIO"),
@@ -117,6 +174,7 @@ public final class KineticSim {
             new OpModeInfo("Shooter Tuner", "AutoShoot", "TELEOP", "ANDROID_STUDIO"),
             new OpModeInfo(KineticCore.DEVICE_TESTER_OPMODE, "Kinetic", "TELEOP", "ANDROID_STUDIO"),
             new OpModeInfo("Auto Route Picker", "2 Autonomous", "AUTONOMOUS", "ANDROID_STUDIO"),
+            new OpModeInfo(SimAuto.OPMODE, "2 Autonomous", "AUTONOMOUS", "ANDROID_STUDIO"),
             new OpModeInfo("PedroPathingAuto_Forward", "", "AUTONOMOUS", "ANDROID_STUDIO"),
             new OpModeInfo("PedroPathingAuto_Strafe", "", "AUTONOMOUS", "ANDROID_STUDIO")};
 
@@ -127,19 +185,23 @@ public final class KineticSim {
         int port = KineticCore.DEFAULT_PORT;
         File source = null;
         File storage = new File("kinetic-sim-data");
+        File examples = null;
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
             if ((a.equals("--port") || a.equals("-p")) && i + 1 < args.length) port = Integer.parseInt(args[++i]);
             else if (a.equals("--source") && i + 1 < args.length) source = new File(args[++i]);
             else if (a.equals("--storage") && i + 1 < args.length) storage = new File(args[++i]);
+            else if (a.equals("--examples") && i + 1 < args.length) examples = new File(args[++i]);
             else if (a.equals("--help") || a.equals("-h")) {
-                System.out.println("Usage: KineticSim [--port 5810] [--source DIR] [--storage DIR]");
+                System.out.println("Usage: KineticSim [--port 5810] [--source DIR] [--storage DIR] [--examples DIR]");
                 return;
             } else {
                 System.err.println("Unknown argument: " + a);
             }
         }
-        new KineticSim().run(port, source, storage);
+        KineticSim sim = new KineticSim();
+        sim.examplesDir = examples;
+        sim.run(port, source, storage);
     }
 
     void run(int port, final File source, File storage) throws Exception {
@@ -202,12 +264,27 @@ public final class KineticSim {
         for (String s : new String[]{"feeder", "servoLeft", "servoRight"}) crServos.put(s, new double[3]);
 
         // team-style registrations before the server starts (saved overrides are applied at start)
+        Kinetic.setFieldFrame("pedro"); // like team 38063's DashboardSetup: poses are in the Pedro frame
         Kinetic.tunables(BioBuzzConstants.class);
         Kinetic.chooser("Auto/Route", ROUTES, ROUTES[0]);
         Kinetic.chooser("Auto/Alliance", new String[]{"RED", "BLUE"}, "RED");
         Kinetic.button("Shooter/Record row");
         Kinetic.toggle("Drive/Slow mode", false);
         Kinetic.number("Shooter/Offset tps", 0);
+        setUpRoleTopics();
+
+        // Auto Builder files: <storage>/autos is the SD card folder the robot endpoints serve; the first run gets examples
+        int installed = SimAuto.installExamples(storage, SimAuto.findExamples(examplesDir));
+        if (installed > 0) {
+            System.out.println("Installed " + installed + " example Auto Builder files in "
+                    + new File(storage, com.kinetic.core.AutoFiles.SD_SUBDIR).getAbsolutePath());
+        }
+        com.kinetic.auto.KineticCommands.setClock(new com.kinetic.auto.KineticClock() {
+            @Override
+            public double nowS() {
+                return simTime;
+            }
+        });
 
         core.setOpModes(Arrays.asList(OPMODES));
         core.start(port, storage);
@@ -302,6 +379,7 @@ public final class KineticSim {
             core.setHwSetHandler(null);
             testerCmds.clear();
         }
+        if (isKineticAuto(name)) simAuto.stop();
         core.setOpModeState(name, "STOPPED");
         if (why != null) core.log("info", "opmode", name + " " + why);
         // the SDK switches to its idle OpMode after a stop
@@ -311,15 +389,16 @@ public final class KineticSim {
     void onInit() {
         shots = 0;
         atSpeedNotified = false;
-        if (isAuto(active)) {
-            String alliance = Kinetic.chooser("Auto/Alliance", new String[]{"RED", "BLUE"}, "RED");
-            blue = "BLUE".equals(alliance);
-            poseX = blue ? FIELD - RED_START_X : RED_START_X;
-            poseY = blue ? FIELD - RED_START_Y : RED_START_Y;
-            heading = blue ? RED_START_H + Math.PI : RED_START_H;
-            route = buildRoute(active);
-            Kinetic.path("Path", route);
+        if (isKineticAuto(active)) {
+            // KineticAuto publishes the route ("Field/Auto") of the chosen Auto Builder auto; the sim's own routes stay out
+            blue = "BLUE".equals(Kinetic.chooser("Auto/Alliance", new String[]{"RED", "BLUE"}, "RED"));
+            simAuto.init(blue);
+            simAuto.initLoop(blue);
+            return;
         }
+        // rebuild the route now (not on the next tick): an INIT and a START can arrive in the same tick
+        planKey = null;
+        syncRoutePlan(isAuto(active));
         if (KineticCore.DEVICE_TESTER_OPMODE.equals(active)) {
             core.setHwSetHandler(new HwSetHandler() {
                 @Override
@@ -331,11 +410,19 @@ public final class KineticSim {
     }
 
     void onStart() {
-        routeIdx = 0;
-        routePause = 0;
-        lap = 0;
+        // a chooser change that arrived after the last INIT tick still counts: the route locks from here on
+        if (isAuto(active)) syncRoutePlan(true);
+        stepIdx = 0;
+        legIdx = 1;
+        stepT0 = t();
+        shotsAtStep = shots;
         core.log("info", "telemetry", active + " started");
-        if (isAuto(active)) {
+        if (isKineticAuto(active)) {
+            simAuto.start();
+            String name = com.kinetic.auto.KineticAuto.loadedAuto();
+            Kinetic.notify("info", "Autonomous started", active + ": " + (name.isEmpty() ? "no auto" : name) + ", 30 s");
+            Kinetic.selectTab("Auto");
+        } else if (isAuto(active)) {
             String r = Kinetic.chooser("Auto/Route", ROUTES, ROUTES[0]);
             Kinetic.notify("info", "Autonomous started", active + ": route " + r + ", 30 s");
             Kinetic.selectTab("Auto");
@@ -344,37 +431,298 @@ public final class KineticSim {
         }
     }
 
+    /** An autonomous that follows one of the sim's own routes (not "Kinetic Auto", which runs Auto Builder autos). */
     static boolean isAuto(String name) {
+        if (isKineticAuto(name)) return false;
         for (OpModeInfo o : OPMODES) if (o.name.equals(name)) return "AUTONOMOUS".equals(o.flavor);
         return false;
     }
 
-    double[] buildRoute(String opMode) {
-        double x0 = poseX, y0 = poseY;
-        if ("PedroPathingAuto_Forward".equals(opMode)) return new double[]{x0, y0, x0, y0 + 48};
-        if ("PedroPathingAuto_Strafe".equals(opMode)) return new double[]{x0, y0, x0 + 48 * (x0 < 72 ? 1 : -1), y0};
-        String r = Kinetic.chooser("Auto/Route", ROUTES, ROUTES[0]);
-        // RED waypoints that keep clear of the HIVE frame (x 45.9..95.4, y 51.2..90.1); BLUE is the half-turn image.
-        double[] red;
-        if ("self_shoot_only".equals(r)) {
-            red = new double[]{RED_START_X, RED_START_Y};
-        } else if ("self_shoot_step_off".equals(r)) {
-            red = new double[]{RED_START_X, RED_START_Y, RED_START_X, RED_START_Y + 14};
-        } else if ("self_anchor_shoot_park".equals(r)) {
-            red = new double[]{RED_START_X, RED_START_Y, 34, 22, 22, 48, 18, 80, 14, 106};
-        } else {
-            // partner_safe_rear_wall_b6: to the FLOWER on the RED wall, then back to shoot from the anchor
-            red = new double[]{RED_START_X, RED_START_Y, 30, 30, 15, 47.3, 30, 30, RED_START_X, RED_START_Y + 4};
+    // ------------------------------------------------------------------------------------------------ autonomous routes
+
+    // RED poses the sim routes share (BLUE is the half-turn image). They keep clear of the HIVE frame (x 45.9..95.4,
+    // y 51.2..90.1) and match the team's poses where the team has one (SelfTipRoutes, PartnerTipRoutes).
+    /** Left corridor x and the y at which the robot slides along the audience wall (front edge 5 in off it). */
+    static final double CORRIDOR_X = 30.0, SLIDE_Y = 14.8, CORRIDOR_END_Y = 84.0;
+    /** Park in the RED LOADING ZONE (x 0..11.573, y 94.6..117.3): facing +x, 4 in off the red wall. */
+    static final double PARK_X = 12.0, PARK_Y = 108.0, PARK_H = 0.0;
+    /** The FLOWER on the RED wall and the robot's stance in front of it (front edge 5.2 in off the wall, facing it). */
+    static final double FLOWER_X = 2.634, FLOWER_Y = 47.281, FLOWER_STANCE_X = 15.0;
+
+    /**
+     * One step of a sim route. The same list drives the sim robot ({@link #followRoute}) and is published as the route
+     * plan "Field/Auto" ({@link #publishPlan}), so the drawing matches the motion.
+     */
+    static final class SimStep {
+        final String kind; // start, drive, intake, score, wait, park, end (the RouteStepKind names)
+        String label;
+        String note;
+        double[] path;     // drive: [x0, y0, x1, y1, ...]; the first point is where the leg starts
+        double x, y, h;    // pose during the step (drive: the pose at the end of the leg)
+        double tx, ty;     // intake: where the pieces are; score: the aim point
+        int count;         // pieces taken (intake) or launched (score)
+        double seconds;    // wait
+        double t0, t1;     // planned start and end (s from the start of autonomous)
+        boolean error;
+
+        SimStep(String kind, double x, double y, double h) {
+            this.kind = kind;
+            this.x = x;
+            this.y = y;
+            this.h = h;
         }
-        if (!blue) return red;
-        double[] out = new double[red.length];
-        for (int i = 0; i < red.length; i++) out[i] = FIELD - red[i];
-        return out;
+    }
+
+    /** Builds a RED route step by step, tracking the robot pose after each step. */
+    static final class RouteBuilder {
+        final List<SimStep> steps = new ArrayList<SimStep>();
+        double x, y, h;
+
+        private RouteBuilder add(SimStep s) {
+            steps.add(s);
+            x = s.x;
+            y = s.y;
+            h = s.h;
+            return this;
+        }
+
+        RouteBuilder start(double sx, double sy, double sh) {
+            return add(new SimStep("start", sx, sy, sh));
+        }
+
+        /** Drives through the waypoints (x1, y1, x2, y2, ...) while turning to {@code endH}. */
+        RouteBuilder drive(String label, double endH, double... xy) {
+            SimStep s = new SimStep("drive", xy[xy.length - 2], xy[xy.length - 1], endH);
+            s.label = label;
+            s.path = new double[xy.length + 2];
+            s.path[0] = x;
+            s.path[1] = y;
+            System.arraycopy(xy, 0, s.path, 2, xy.length);
+            return add(s);
+        }
+
+        /** Picks up {@code n} pieces at (px, py) from the current pose. */
+        RouteBuilder intake(double px, double py, int n, String label) {
+            SimStep s = new SimStep("intake", x, y, h);
+            s.tx = px;
+            s.ty = py;
+            s.count = n;
+            s.label = label;
+            return add(s);
+        }
+
+        /** Launches {@code n} pieces at (ax, ay) from the current spot, the shooter (the back, camera side) toward it. */
+        RouteBuilder score(double ax, double ay, int n, String label) {
+            double sh = wrap(Math.atan2(ay - y, ax - x) - Math.toRadians(Vision.CAMERA_YAW_DEG));
+            SimStep s = new SimStep("score", x, y, sh);
+            s.tx = ax;
+            s.ty = ay;
+            s.count = n;
+            s.label = label;
+            return add(s);
+        }
+
+        RouteBuilder waitHere(double sec) {
+            SimStep s = new SimStep("wait", x, y, h);
+            s.seconds = sec;
+            return add(s);
+        }
+
+        RouteBuilder park() {
+            return add(new SimStep("park", x, y, h));
+        }
+
+        RouteBuilder end() {
+            return add(new SimStep("end", x, y, h));
+        }
+
+        RouteBuilder note(String n) {
+            steps.get(steps.size() - 1).note = n;
+            return this;
+        }
+
+        RouteBuilder error() {
+            steps.get(steps.size() - 1).error = true;
+            return this;
+        }
+    }
+
+    /** Title of each sim route (what the plan's "name" shows). */
+    static String routeTitle(String opMode, String routeId) {
+        if ("PedroPathingAuto_Forward".equals(opMode)) return "Pedro: 48 in straight off the wall";
+        if ("PedroPathingAuto_Strafe".equals(opMode)) return "Pedro: 48 in strafe along the wall";
+        if ("self_shoot_only".equals(routeId)) return "Self: shoot 4 from the start, no drive";
+        if ("self_shoot_step_off".equals(routeId)) return "Self: shoot 4 and step off the wall";
+        if ("self_anchor_shoot_park".equals(routeId)) return "Self: shoot 4, up the corridor, park in the LOADING ZONE";
+        return "Partner: wait, shoot 4, take 3 at the FLOWER, shoot 3";
+    }
+
+    /**
+     * The steps of a sim route for an OpMode (the Auto Route Picker uses {@code routeId}) and alliance, with planned
+     * times. Built for RED, then turned half a turn for BLUE (x' = FIELD - x, y' = FIELD - y, h' = h + PI).
+     */
+    static List<SimStep> buildRoute(String opMode, String routeId, boolean blueAlliance) {
+        RouteBuilder b = new RouteBuilder().start(RED_START_X, RED_START_Y, RED_START_H);
+        b.note("Anchor start: front edge on the audience wall, in line with the HIVE, facing the wall.");
+        if ("PedroPathingAuto_Forward".equals(opMode)) {
+            b.drive("48 in off the wall", RED_START_H, RED_START_X, RED_START_Y + 48).end();
+        } else if ("PedroPathingAuto_Strafe".equals(opMode)) {
+            b.drive("48 in along the wall", RED_START_H, RED_START_X + 48, RED_START_Y).end();
+        } else if ("self_shoot_only".equals(routeId)) {
+            b.score(RED_GOAL_X, RED_GOAL_Y, 4, "Shoot 4 at the UP cell").end()
+                    .note("Stays on the anchor start (no drive).");
+        } else if ("self_shoot_step_off".equals(routeId)) {
+            b.score(RED_GOAL_X, RED_GOAL_Y, 4, "Shoot 4 at the UP cell")
+                    .drive("Off the wall", RED_START_H, CORRIDOR_X, SLIDE_Y)
+                    .note("Slides sideways along the audience wall, the front still toward it, to 5 in off the wall.")
+                    .end();
+        } else if ("self_anchor_shoot_park".equals(routeId)) {
+            b.score(RED_GOAL_X, RED_GOAL_Y, 4, "Shoot 4 at the UP cell")
+                    .drive("Along the wall", RED_START_H, CORRIDOR_X, SLIDE_Y)
+                    .drive("Up the corridor", RED_START_H, CORRIDOR_X, CORRIDOR_END_Y)
+                    .note("Backwards (the shooter end first) up the left corridor, clear of the HIVE.")
+                    .drive("Into the LOADING ZONE", PARK_H, PARK_X, PARK_Y)
+                    .park().note("In the LOADING ZONE, 4 in off the alliance wall.");
+        } else {
+            // partner_safe_rear_wall_b6 (sim version): the partner tips first; then a FLOWER pick-up and a second volley
+            b.waitHere(1.5).note("Waits for the partner's volley.")
+                    .score(RED_GOAL_X, RED_GOAL_Y, 4, "Shoot 4 at the UP cell")
+                    .drive("To the FLOWER on the alliance wall", Math.PI, CORRIDOR_X, 30, FLOWER_STANCE_X, FLOWER_Y)
+                    .intake(FLOWER_X, FLOWER_Y, 3, "Intake FLOWER (+3)").error()
+                    .note("The team's route checker flags FLOWER pick-ups (ERROR until the wheel reach is measured).")
+                    .drive("Back to the shooting spot", RED_START_H, CORRIDOR_X, 30, RED_START_X, RED_START_Y + 4)
+                    .score(RED_GOAL_X, RED_GOAL_Y, 3, "Shoot 3 at the UP cell")
+                    .end();
+        }
+        List<SimStep> steps = b.steps;
+        planTimes(steps);
+        if (blueAlliance) {
+            for (SimStep s : steps) {
+                s.x = FIELD - s.x;
+                s.y = FIELD - s.y;
+                s.h = wrap(s.h + Math.PI);
+                s.tx = FIELD - s.tx;
+                s.ty = FIELD - s.ty;
+                if (s.path != null) for (int i = 0; i < s.path.length; i++) s.path[i] = FIELD - s.path[i];
+            }
+        }
+        return steps;
+    }
+
+    /** True when the next step after {@code i} that is not a wait is a score (spin the flywheel up early). */
+    static boolean scoresNext(List<SimStep> steps, int i) {
+        for (int k = i + 1; k < steps.size(); k++) {
+            String kind = steps.get(k).kind;
+            if ("score".equals(kind)) return true;
+            if (!"wait".equals(kind)) return false;
+        }
+        return false;
+    }
+
+    /** Time to turn {@code a} radians with the follower's turn law (3 rad/s cap, gain 3 /s, done at 0.06 rad). */
+    static double turnSec(double a) {
+        if (a < 0.06) return 0;
+        return Math.max(0, a - 1) / 3 + Math.log(Math.min(a, 1) / 0.06) / 3;
+    }
+
+    /** Fills t0 and t1 of each step from the sim's speeds: a rough plan, like a real robot's estimate. */
+    static void planTimes(List<SimStep> steps) {
+        double t = 0, h = 0;
+        boolean spun = false;
+        for (int i = 0; i < steps.size(); i++) {
+            SimStep s = steps.get(i);
+            double dur = 0;
+            boolean spinning = false;
+            if ("drive".equals(s.kind)) {
+                double d = 0;
+                for (int k = 2; k + 1 < s.path.length; k += 2) {
+                    d += Math.hypot(s.path[k] - s.path[k - 2], s.path[k + 1] - s.path[k - 1]);
+                }
+                dur = Math.max(d / BioBuzzConstants.Auto.CRUISE_SPEED_IN_PER_SEC + 0.5, turnSec(Math.abs(wrap(s.h - h))));
+                spinning = scoresNext(steps, i);
+            } else if ("intake".equals(s.kind)) {
+                dur = s.count * BioBuzzConstants.Auto.INTAKE_SEC_PER_PIECE;
+            } else if ("score".equals(s.kind)) {
+                // the flywheel needs about 1 s from rest; then one piece every FEED_SECONDS_PER_SHOT
+                dur = (spun ? BioBuzzConstants.Auto.SETTLE_SEC : Math.max(BioBuzzConstants.Auto.SETTLE_SEC, 1.0))
+                        + Math.max(0, s.count - 1) * Shooter.FEED_SECONDS_PER_SHOT + 0.1;
+            } else if ("wait".equals(s.kind)) {
+                dur = s.seconds;
+                spinning = scoresNext(steps, i);
+            } else if ("park".equals(s.kind)) {
+                dur = 0.3;
+            }
+            s.t0 = round2(t);
+            t += dur;
+            s.t1 = round2(t);
+            h = s.h;
+            spun = spinning;
+        }
+    }
+
+    /**
+     * Follows the route and alliance choosers, like a picker in init_loop(): when either changes (or {@link #planKey} was
+     * cleared), rebuilds the route. With {@code autoLive} (an autonomous in INIT, or at START) the robot is also placed on
+     * the start pose; otherwise the plan is only published as a preview. Not called while an autonomous runs, so the route
+     * and alliance stay locked then.
+     */
+    void syncRoutePlan(boolean autoLive) {
+        String route = Kinetic.chooser("Auto/Route", ROUTES, ROUTES[0]);
+        String alliance = Kinetic.chooser("Auto/Alliance", new String[]{"RED", "BLUE"}, "RED");
+        blue = "BLUE".equals(alliance);
+        String opMode = autoLive ? active : "Auto Route Picker";
+        String key = opMode + "|" + route + "|" + alliance;
+        if (key.equals(planKey)) return;
+        planKey = key;
+        if (autoLive) prepareAuto(opMode, route);
+        else publishPlan(opMode, route, buildRoute(opMode, route, blue));
+    }
+
+    /** Places the robot on the route's start pose and publishes the route (plan "Field/Auto" and path "Field/Path"). */
+    void prepareAuto(String opMode, String routeId) {
+        simRoute = buildRoute(opMode, routeId, blue);
+        SimStep s0 = simRoute.get(0);
+        poseX = s0.x;
+        poseY = s0.y;
+        heading = s0.h;
+        stepIdx = 0;
+        legIdx = 1;
+        List<double[]> pts = new ArrayList<double[]>();
+        for (SimStep s : simRoute) {
+            if (s.path == null) continue;
+            for (int k = pts.isEmpty() ? 0 : 2; k + 1 < s.path.length; k += 2) pts.add(new double[]{s.path[k], s.path[k + 1]});
+        }
+        if (pts.isEmpty()) pts.add(new double[]{s0.x, s0.y});
+        Kinetic.pathPoints("Path", pts);
+        publishPlan(opMode, routeId, simRoute);
+    }
+
+    /** Publishes the steps as the route plan "Field/Auto" (shapes on the Field widget, the list on the Autos page). */
+    void publishPlan(String opMode, String routeId, List<SimStep> steps) {
+        boolean picker = "Auto Route Picker".equals(opMode);
+        RoutePlan p = Kinetic.route("Auto").name(routeTitle(opMode, routeId)).id(picker ? routeId : opMode)
+                .alliance(blue ? "blue" : "red")
+                .robot(BioBuzzConstants.Robot.WIDTH_IN, BioBuzzConstants.Robot.LENGTH_IN)
+                .totalSec(steps.isEmpty() ? 0 : steps.get(steps.size() - 1).t1);
+        for (SimStep s : steps) {
+            if ("start".equals(s.kind)) p.start(s.x, s.y, s.h);
+            else if ("drive".equals(s.kind)) p.drive(s.path, s.label);
+            else if ("intake".equals(s.kind)) p.intake(s.x, s.y, s.h, s.tx, s.ty, s.count, s.label);
+            else if ("score".equals(s.kind)) p.score(s.x, s.y, s.h, s.tx, s.ty, s.count, s.label);
+            else if ("wait".equals(s.kind)) p.waitAt(s.x, s.y, s.h, s.seconds);
+            else if ("park".equals(s.kind)) p.park(s.x, s.y, s.h);
+            else p.end(s.x, s.y, s.h);
+            p.times(s.t0, s.t1);
+            if (s.error) p.error();
+            if (s.note != null) p.note(s.note);
+        }
+        p.send();
     }
 
     // ------------------------------------------------------------------------------------------------ simulation step
 
     void step(int tick) {
+        simTime += DT;
         Runnable r;
         while ((r = commands.poll()) != null) r.run();
         GamepadState g1 = gamepad1 != null ? gamepad1 : new GamepadState();
@@ -385,7 +733,17 @@ public final class KineticSim {
         // ---- inputs (exercise the Kinetic API like team code does)
         String route = Kinetic.chooser("Auto/Route", ROUTES, ROUTES[0]);
         String alliance = Kinetic.chooser("Auto/Alliance", new String[]{"RED", "BLUE"}, "RED");
-        blue = "BLUE".equals(alliance);
+        boolean autoLive = active != null && isAuto(active) && active_;
+        boolean kineticAuto = isKineticAuto(active) && active_;
+        if (kineticAuto) {
+            // init_loop(): the alliance stays open until START, like the sim's own routes
+            if (!running) {
+                blue = "BLUE".equals(alliance);
+                simAuto.initLoop(blue);
+            }
+        } else if (!(autoLive && running)) {
+            syncRoutePlan(autoLive);
+        }
         boolean slow = Kinetic.toggle("Drive/Slow mode", false);
         double offset = Kinetic.number("Shooter/Offset tps", 0);
         if (Kinetic.button("Shooter/Record row")) {
@@ -404,7 +762,23 @@ public final class KineticSim {
         boolean wantSpin = false;
         feeding = false;
         double tableTps = shotTable(range) + offset;
-        if (running && !isAuto(active) && !KineticCore.DEVICE_TESTER_OPMODE.equals(active)) {
+        if (running && kineticAuto) {
+            if (now - stateT0 > BioBuzzConstants.Auto.AUTO_DURATION_SEC) {
+                stopOpMode("finished: the 30 s autonomous period ended");
+            } else {
+                // loop(): KineticAuto.update() drives SimDrivetrain; the physics below integrates what it reaches
+                simAuto.update(DT);
+                double[] cmd = simAuto.drivetrain.step(DT);
+                vx = cmd[0];
+                vy = cmd[1];
+                omega = cmd[2];
+                wantSpin = simAuto.spinning();
+                feeding = simAuto.feeding();
+                motors.get("intakeMotor")[0] = simAuto.intakeOn ? 1.0 : 0;
+                if (wantSpin) targetTps = tableTps;
+            }
+        } else if (running && !isAuto(active) && !isKineticAuto(active)
+                && !KineticCore.DEVICE_TESTER_OPMODE.equals(active)) {
             vx = -g1.left_stick_y * maxV;
             vy = -g1.left_stick_x * maxV;
             omega = -g1.right_stick_x * maxW;
@@ -417,17 +791,18 @@ public final class KineticSim {
             }
             feeding = wantSpin && g1.a && flywheelTps >= Shooter.MANUAL_MIN_TPS;
             motors.get("intakeMotor")[0] = g1.right_bumper ? 1.0 : g1.left_bumper ? -0.5 : 0;
-        } else if (running && isAuto(active) && this.route != null) {
+        } else if (running && isAuto(active) && simRoute != null) {
             double autoT = now - stateT0;
             if (autoT > BioBuzzConstants.Auto.AUTO_DURATION_SEC) {
                 stopOpMode("finished: the 30 s autonomous period ended");
             } else {
-                double[] cmd = followRoute(range, tableTps);
+                double[] cmd = followRoute(tableTps, now);
                 vx = cmd[0];
                 vy = cmd[1];
                 omega = cmd[2];
                 wantSpin = cmd[3] > 0;
                 feeding = cmd[4] > 0;
+                motors.get("intakeMotor")[0] = cmd[5] > 0 ? 1.0 : 0;
             }
         } else if (KineticCore.DEVICE_TESTER_OPMODE.equals(active) && active_) {
             applyTesterCommands(now);
@@ -464,6 +839,7 @@ public final class KineticSim {
             lastShotT = now;
             shots++;
             flywheelTps -= targetTps * Shooter.SHOT_DIP_FRAC * 2.5;
+            if (kineticAuto) simAuto.onShot();
         }
         if (!KineticCore.DEVICE_TESTER_OPMODE.equals(active)) {
             motors.get("flywheel")[0] = clamp(flywheelTps / 2800, 0, 1);
@@ -494,35 +870,85 @@ public final class KineticSim {
                     battery));
         }
 
-        // ---- Limelight (camera looks along heading + CAMERA_YAW_DEG)
+        // ---- Limelight: the camera (mount offsets from the vision constants) looks at the tag sticker of the alliance's UP
+        // cell. Sticker centers and normals are from the official BIOBUZZ field CAD (Pedro frame): RED audience cell
+        // (57.932, 57.787, 49.666), normal (0, -0.5, -0.866); BLUE far cell (83.432, 83.561, 49.666), normal (0, 0.5, -0.866).
+        double camCos = Math.cos(heading), camSin = Math.sin(heading);
+        double camX = poseX + Vision.CAMERA_FORWARD_IN * camCos - Vision.CAMERA_LEFT_IN * camSin;
+        double camY = poseY + Vision.CAMERA_FORWARD_IN * camSin + Vision.CAMERA_LEFT_IN * camCos;
+        double tagX = blue ? BLUE_TAG_X : RED_TAG_X, tagY = blue ? BLUE_TAG_Y : RED_TAG_Y;
         double camH = heading + Math.toRadians(Vision.CAMERA_YAW_DEG);
-        double bearing = Math.atan2(goalY() - poseY, goalX() - poseX);
+        double flat = Math.max(1e-6, Math.hypot(tagX - camX, tagY - camY));
+        double bearing = Math.atan2(tagY - camY, tagX - camX);
         double tx = -Math.toDegrees(wrap(bearing - camH));
-        double ty = Math.toDegrees(Math.atan2(38.0 - Vision.CAMERA_HEIGHT_IN, range)) + 10 - Vision.CAMERA_PITCH_UP_DEG / 4;
+        double ty = Math.toDegrees(Math.atan2(TAG_Z - Vision.CAMERA_HEIGHT_IN, flat)) - Vision.CAMERA_PITCH_UP_DEG;
         if (Vision.CAMERA_RESULTS_ROLLED_180) {
             tx = -tx;
             ty = -ty;
         }
-        llValid = Math.abs(tx) < 29.8 && range < 130;
+        // the stickers face down and outward (60 degrees below horizontal); past 65 degrees off that normal they are seen
+        // edge-on and not decoded
+        double lookX = camX - tagX, lookY = camY - tagY, lookZ = Vision.CAMERA_HEIGHT_IN - TAG_Z;
+        double lookN = Math.max(1e-6, Math.sqrt(lookX * lookX + lookY * lookY + lookZ * lookZ));
+        double faceDot = (lookY * (blue ? 0.5 : -0.5) + lookZ * -0.866) / lookN;
+        double incidence = Math.toDegrees(Math.acos(clamp(faceDot, -1, 1)));
+        llValid = Math.abs(tx) < 29.8 && range < 130 && incidence < 65;
         llTx = llValid ? tx + rnd.nextGaussian() * 0.15 : 0;
         llTy = llValid ? ty + rnd.nextGaussian() * 0.1 : 0;
         llTa = llValid ? clamp(2400.0 / (range * range), 0.01, 10) : 0;
         llRange = range;
+        int tagCount = llValid ? visibleTags(range, tx, incidence) : 0;
+        // the UP cell at match start (manual 9.9 and the field CAD): RED audience cell, tags 34..37; BLUE far cell, 42..45
+        int[] ids = new int[tagCount];
+        String[] idNames = new String[tagCount];
+        for (int i = 0; i < tagCount; i++) {
+            ids[i] = (blue ? 42 : 34) + i;
+            idNames[i] = String.valueOf(ids[i]);
+        }
+        llTagIds = ids;
 
-        // ---- topics
-        Kinetic.put("Shooter/TargetTps", targetTps);
-        Kinetic.put("Shooter/VelocityTps", flywheelTps);
-        Kinetic.put("Shooter/RangeIn", range);
-        Kinetic.put("Shooter/AtSpeed", atSpeed);
-        Kinetic.put("Shooter/Shots", shots);
-        Kinetic.put("Limelight/tx", llTx);
-        Kinetic.put("Limelight/ty", llTy);
-        Kinetic.put("Limelight/ta", llTa);
-        Kinetic.put("Limelight/valid", llValid);
-        Kinetic.put("Limelight/tags", llValid ? new String[]{"24"} : new String[0]);
-        Kinetic.put("Limelight/rangeIn", llValid ? range : 0);
-        Kinetic.put("Drive/HeadingDeg", Math.toDegrees(heading));
-        Kinetic.pose("Robot", poseX, poseY, heading);
+        // ---- topics (same names and types as before the role API; the builders add roles, groups, and units)
+        shooterMech.setpoint(targetTps).measured(flywheelTps).atTarget(atSpeed)
+                .output(motors.get("flywheel")[0]).send();
+        shooterRangeTopic.put(range);
+        shotsTopic.put(shots);
+        // bearing (+ = left, FTC SDK) and yaw of the nearest tag, from the true geometry (before the 180-degree roll flip)
+        double bearingDeg = Math.toDegrees(wrap(bearing - camH));
+        double tagYawDeg = Math.toDegrees(wrap(Math.atan2(lookY, lookX) - (blue ? Math.PI / 2 : -Math.PI / 2)));
+        limelight.valid(llValid).target(llTx, llTy, llTa).tagCount(tagCount).status("OK").fps(Math.round(1.0 / DT))
+                .latencyMs(Math.round((20 + 4 * Math.sin(simTime * 1.3)) * 10) / 10.0);
+        if (llValid) limelight.tag(ids[0], range, bearingDeg, tagYawDeg);
+        limelight.send();
+        if (!llValid) llRangeTopic.put(0.0); // as before: rangeIn reads 0 without a target (tagId, bearing, yaw keep the last)
+        llTagsTopic.put(idNames);
+        headingTopic.put(Math.toDegrees(heading));
+        // "Field/Robot": 4th element = AprilTags the pose is checked against now (0 = odometry only)
+        odometry.pose(poseX, poseY, heading).tagsInView(tagCount);
+        if (!Double.isNaN(prevPoseX)) {
+            odometry.velocity((poseX - prevPoseX) / DT, (poseY - prevPoseY) / DT, wrap(heading - prevHeading) / DT);
+        }
+        odometry.send();
+        prevPoseX = poseX;
+        prevPoseY = poseY;
+        prevHeading = heading;
+        drive.wheels(motors.get("frontLeft")[0], motors.get("frontRight")[0], motors.get("backLeft")[0],
+                        motors.get("backRight")[0])
+                .wheelVelocities(motors.get("frontLeft")[2], motors.get("frontRight")[2], motors.get("backLeft")[2],
+                        motors.get("backRight")[2])
+                .chassis(vx, vy, omega)
+                .command(clamp(vx / Math.max(1, maxV), -1, 1), clamp(vy / Math.max(1, maxV), -1, 1),
+                        clamp(omega / Math.max(1e-6, maxW), -1, 1))
+                .send();
+        if (BioBuzzConstants.Robot.WIDTH_IN != sentWidthIn || BioBuzzConstants.Robot.LENGTH_IN != sentLengthIn) {
+            sendRobotSize(); // the Robot tunables changed: every pose topic gets the new footprint
+        }
+        publishStatus();
+        int routeIdx = autoLive && running && simRoute != null && "RUNNING".equals(state) ? stepIdx : -1;
+        // while "Kinetic Auto" is active, KineticAuto publishes the progress topic (Field/AutoStep)
+        if (!kineticAuto && routeIdx != lastStepSent) {
+            lastStepSent = routeIdx;
+            Kinetic.routeStep("Auto", routeIdx);
+        }
         if (tick % 10 == 0) {
             // Only what changes: the field itself is drawn by the app (BIOBUZZ 2026-27 from the robot code's field model).
             Kinetic.field("Overlay")
@@ -530,7 +956,7 @@ public final class KineticSim {
                     .line(new double[]{poseX, poseY, goalX(), goalY()}, llValid ? "#7cc69a" : "#7a756c")
                     .send();
         }
-        if (tick % 50 == 0) Kinetic.put("Robot/Battery", round2(battery));
+        if (tick % 50 == 0) Kinetic.battery(round2(battery)); // "Robot/Battery" (role batteryVolts, units V)
         if (!isAuto(active) || !active_) {
             if (tick % 5 == 0) trail();
         }
@@ -551,47 +977,199 @@ public final class KineticSim {
         Kinetic.pathPoints("Trail", trailPts);
     }
 
-    double[] followRoute(double range, double tableTps) {
-        double[] out = new double[5];
-        if (routeIdx * 2 + 3 >= route.length) {
-            lap++;
-            if (lap >= BioBuzzConstants.Auto.LAPS || route.length <= 4) {
-                // park and hold
+    /**
+     * Runs the current route step: returns {vx, vy, omega (robot frame), spin, feed, intake}. Drive legs are holonomic:
+     * the robot turns toward the leg's end heading while it translates. Steps end on what the robot did (arrived, shots
+     * fired, pieces taken, time waited), so the progress topic follows the real motion.
+     */
+    double[] followRoute(double tableTps, double now) {
+        double[] out = new double[6];
+        if (simRoute == null || simRoute.isEmpty()) return out;
+        if (stepIdx >= simRoute.size()) stepIdx = simRoute.size() - 1;
+        SimStep s = simRoute.get(stepIdx);
+        double el = now - stepT0;
+        boolean spinNext = scoresNext(simRoute, stepIdx);
+        if ("start".equals(s.kind)) {
+            advance(now);
+        } else if ("drive".equals(s.kind)) {
+            int n = s.path.length / 2;
+            if (legIdx < 1) legIdx = 1;
+            if (n < 2 || legIdx > n - 1) {
+                advance(now);
                 return out;
             }
-            routeIdx = 0;
-            poseX = route[0];
-            poseY = route[1];
-        }
-        if (routePause > 0) {
-            routePause -= DT;
+            double px = s.path[2 * legIdx], py = s.path[2 * legIdx + 1];
+            double d = Math.hypot(px - poseX, py - poseY);
+            while (legIdx < n - 1 && d < 3) {
+                // pass through intermediate waypoints without stopping
+                legIdx++;
+                px = s.path[2 * legIdx];
+                py = s.path[2 * legIdx + 1];
+                d = Math.hypot(px - poseX, py - poseY);
+            }
+            boolean lastPt = legIdx >= n - 1;
+            if (lastPt && d < 1.0 && Math.abs(wrap(s.h - heading)) < 0.06) {
+                advance(now);
+            } else {
+                double v = lastPt ? Math.min(BioBuzzConstants.Auto.CRUISE_SPEED_IN_PER_SEC, d * 3)
+                        : BioBuzzConstants.Auto.CRUISE_SPEED_IN_PER_SEC;
+                double fx = d > 1e-6 ? (px - poseX) / d * v : 0, fy = d > 1e-6 ? (py - poseY) / d * v : 0;
+                toRobotFrame(out, fx, fy);
+                out[2] = turnToward(s.h);
+            }
+            out[3] = spinNext ? 1 : 0;
+        } else if ("intake".equals(s.kind)) {
+            hold(out, s.x, s.y, s.h);
+            out[5] = 1;
+            if (el >= s.count * BioBuzzConstants.Auto.INTAKE_SEC_PER_PIECE) advance(now);
+        } else if ("score".equals(s.kind)) {
+            // turn the shooter (back of the robot, camera side) toward the aim point, settle, feed while at speed
+            double want = wrap(Math.atan2(s.ty - poseY, s.tx - poseX) - Math.toRadians(Vision.CAMERA_YAW_DEG));
+            hold(out, s.x, s.y, want);
             out[3] = 1;
-            targetTps = tableTps;
-            out[4] = atSpeed ? 1 : 0;
-            // turn the shooter (back of the robot, camera side) toward the goal
-            double want = Math.atan2(goalY() - poseY, goalX() - poseX) - Math.toRadians(Vision.CAMERA_YAW_DEG);
-            out[2] = clamp(wrap(want - heading) * 4, -3, 3);
-            return out;
+            boolean aimed = Math.abs(wrap(want - heading)) < 0.05;
+            out[4] = el >= BioBuzzConstants.Auto.SETTLE_SEC && aimed && atSpeed ? 1 : 0;
+            if (shots - shotsAtStep >= s.count) {
+                advance(now);
+                out[4] = 0;
+            } else if (el > s.t1 - s.t0 + 4) {
+                core.log("warn", "auto", "Score step " + (stepIdx + 1) + " timed out after " + (shots - shotsAtStep)
+                        + " of " + s.count + " shots");
+                advance(now);
+                out[4] = 0;
+            }
+        } else if ("wait".equals(s.kind)) {
+            hold(out, s.x, s.y, s.h);
+            out[3] = spinNext ? 1 : 0;
+            if (el >= s.seconds) advance(now);
+        } else if ("park".equals(s.kind)) {
+            hold(out, s.x, s.y, s.h);
+            if (el >= 0.3) advance(now);
+        } else {
+            hold(out, s.x, s.y, s.h); // end: hold the final pose
         }
-        double tx = route[routeIdx * 2 + 2], ty = route[routeIdx * 2 + 3];
-        double dx = tx - poseX, dy = ty - poseY;
-        double d = Math.hypot(dx, dy);
-        if (d < 1.5) {
-            routeIdx++;
-            boolean shootStop = ty >= 90;
-            if (shootStop) routePause = BioBuzzConstants.Auto.SETTLE_SEC + 2.2;
-            return out;
-        }
-        double v = Math.min(BioBuzzConstants.Auto.CRUISE_SPEED_IN_PER_SEC, d * 3);
-        double fx = dx / d * v, fy = dy / d * v;
+        if (out[3] > 0) targetTps = tableTps;
+        return out;
+    }
+
+    /** Next step; the last step stays current (the robot holds its final pose until the period ends). */
+    void advance(double now) {
+        if (stepIdx >= simRoute.size() - 1) return;
+        stepIdx++;
+        stepT0 = now;
+        legIdx = 1;
+        shotsAtStep = shots;
+    }
+
+    /** Field-frame velocity (in/s) into robot-frame commands out[0] (forward) and out[1] (left). */
+    void toRobotFrame(double[] out, double fx, double fy) {
         double c = Math.cos(heading), s = Math.sin(heading);
         out[0] = fx * c + fy * s;
         out[1] = -fx * s + fy * c;
-        double want = Math.atan2(dy, dx);
-        out[2] = clamp(wrap(want - heading) * 3, -3, 3);
-        out[3] = ty >= 80 ? 1 : 0; // spin up on the way to a shooting pose
-        if (out[3] > 0) targetTps = tableTps;
-        return out;
+    }
+
+    /**
+     * Turn rate (rad/s, capped at 3) toward heading {@code h}: a PIDF on the heading error with the live "Aim" gains
+     * (kP 3, kI 0, kD 0, kF 0 by default, which is the old fixed law {@code clamp(3 * error, -3, 3)}). kF is a static
+     * push in the error's direction. The integral and derivative restart when the controller was idle for a few ticks.
+     * Publishes the "Aim" readouts (degrees) so the app's PID tuner can show the response to a gain change.
+     */
+    double turnToward(double h) {
+        double err = wrap(h - heading);
+        double kP = 3, kI = 0, kD = 0, kF = 0;
+        if (aimPid != null) {
+            kP = aimPid.p();
+            kI = aimPid.i();
+            kD = aimPid.d();
+            kF = aimPid.f();
+        }
+        if (simTime - aimLastT > 2.5 * DT) {
+            aimInt = 0;
+            aimPrevErr = err;
+        }
+        aimLastT = simTime;
+        aimInt = clamp(aimInt + err * DT, -1, 1);
+        double deriv = wrap(err - aimPrevErr) / DT;
+        aimPrevErr = err;
+        double w = clamp(kP * err + kI * aimInt + kD * deriv + kF * Math.signum(err), -3, 3);
+        if (aimMech != null) {
+            aimMech.setpoint(Math.toDegrees(wrap(h))).measured(Math.toDegrees(heading)).error(Math.toDegrees(err))
+                    .output(w / 3).atTarget(Math.abs(err) < 0.06).send();
+        }
+        return w;
+    }
+
+    // ------------------------------------------------------------------------------------------------ roles and meta
+
+    /**
+     * Creates the role-carrying handles (before the server starts, like a team's init code). Topic names are unchanged
+     * from the sim's plain {@code Kinetic.put} days; only meta (role, group, units) and a few new leaves are added.
+     */
+    void setUpRoleTopics() {
+        sendRobotSize();
+        shooterMech = Kinetic.mechanism("Shooter").names("TargetTps", "VelocityTps", "AtSpeed").units("ticks/s")
+                .publishError(true);
+        limelight = Kinetic.vision("Limelight").leaf(KineticRoles.LATENCY_MS, "ageMs"); // the team's name for it
+        // the same handles the vision builder uses for these leaves (cached per name), so the meta matches
+        llRangeTopic = Kinetic.topic("Limelight/rangeIn").role(KineticRoles.TARGET_RANGE).group("Limelight").units("in");
+        // tag ids stay a string[] (as before and as team 38063 publishes them); the vision builder would send numbers
+        llTagsTopic = Kinetic.topic("Limelight/tags").role(KineticRoles.TAG_IDS).group("Limelight");
+        odometry = Kinetic.odometry("Robot").publishHeading(false); // the heading keeps its old name, Drive/HeadingDeg
+        headingTopic = Kinetic.topic("Drive/HeadingDeg").role(KineticRoles.HEADING).group("Robot").units("deg");
+        drive = Kinetic.drive("Drive").velocityUnits("ticks/s");
+        shooterRangeTopic = Kinetic.topic("Shooter/RangeIn").role(KineticRoles.TARGET_RANGE).group("Shooter").units("in");
+        shotsTopic = Kinetic.topic("Shooter/Shots").group("Shooter");
+        aimPid = Kinetic.pidf("Aim", 3, 0, 0, 0).range(0, 20).step(0.05)
+                .description("Heading controller of the sim's autonomous routes (turn rate capped at 3 rad/s).");
+        aimMech = Kinetic.mechanism("Aim").units("deg");
+    }
+
+    /** Sends the Robot tunables' footprint as meta.robot on every pose topic. */
+    void sendRobotSize() {
+        sentWidthIn = BioBuzzConstants.Robot.WIDTH_IN;
+        sentLengthIn = BioBuzzConstants.Robot.LENGTH_IN;
+        Kinetic.setRobotSize(sentWidthIn, sentLengthIn);
+    }
+
+    /** "Robot/Status" and "Robot/StatusLevel": rebuilt only when the OpMode, its state, or the battery warning changes. */
+    void publishStatus() {
+        boolean low = lowBatteryNotified;
+        if (statusSent && state.equals(statusState) && (active == null ? statusActive == null : active.equals(statusActive))
+                && low == statusLow) {
+            return;
+        }
+        statusSent = true;
+        statusState = state;
+        statusActive = active;
+        statusLow = low;
+        if (active == null || "STOPPED".equals(state)) {
+            Kinetic.status(low ? "warn" : "info",
+                    low ? "Battery low: swap it before the next match" : "Simulator ready: pick an OpMode");
+        } else if ("INIT".equals(state)) {
+            Kinetic.status(low ? "warn" : "info", active + ": initialized, press START");
+        } else {
+            Kinetic.status(low ? "warn" : "ok", active + ": running" + (low ? " (battery low)" : ""));
+        }
+    }
+
+    /** Holds (x, y) and turns to h. */
+    void hold(double[] out, double x, double y, double h) {
+        toRobotFrame(out, clamp((x - poseX) * 4, -12, 12), clamp((y - poseY) * 4, -12, 12));
+        out[2] = turnToward(h);
+    }
+
+    /**
+     * AprilTags of the 4-tag cell the camera sees: all 4 up close and straight on, fewer with range, toward the edge of
+     * the field of view, and at a slant to the cell's face ({@code incidenceDeg}, 0 = straight on).
+     */
+    static int visibleTags(double range, double txDeg, double incidenceDeg) {
+        int n = range < 50 ? 4 : range < 75 ? 3 : range < 100 ? 2 : 1;
+        double a = Math.abs(txDeg);
+        if (a > 26) n = Math.min(n, 1);
+        else if (a > 20) n = Math.min(n, 2);
+        if (incidenceDeg > 55) n = Math.min(n, 1);
+        else if (incidenceDeg > 45) n = Math.min(n, 2);
+        return Math.max(1, n);
     }
 
     static double shotTable(double range) {
@@ -620,6 +1198,7 @@ public final class KineticSim {
                 add(items, caps, "Alliance", alliance, null);
             }
         }
+        if (isKineticAuto(active)) simAuto.telemetry(items, caps, init);
         if (KineticCore.DEVICE_TESTER_OPMODE.equals(active)) {
             add(items, caps, "Device Tester", "Send commands from Kinetic (Devices tab).", null);
             for (Map.Entry<String, double[]> e : testerCmds.entrySet()) {
@@ -634,8 +1213,11 @@ public final class KineticSim {
             add(items, caps, "Flywheel (tps)", fmt0(flywheelTps), flywheelTps);
             add(items, caps, "Heading / pitch / roll (deg)", String.format(Locale.US, "%.1f / %.1f / %.1f",
                     Math.toDegrees(heading), rnd.nextGaussian() * 0.2, rnd.nextGaussian() * 0.2), null);
-            add(items, caps, "Limelight", llValid ? String.format(Locale.US, "tag 24, tx %.1f, range %.1f in", llTx, range)
-                    : "no tag", null);
+            int[] ids = llTagIds;
+            String tagIds = ids.length == 0 ? "" : ids.length == 1 ? "tag " + ids[0]
+                    : ids.length + " tags (" + ids[0] + "-" + ids[ids.length - 1] + ")";
+            add(items, caps, "Limelight", ids.length > 0 ? String.format(Locale.US, "%s, tx %.1f, range %.1f in",
+                    tagIds, llTx, range) : "no tag (odometry only)", null);
             add(items, caps, "Frame", alliance, null);
             add(items, caps, "Pose", String.format(Locale.US, "(%.1f, %.1f, %.0f deg)", poseX, poseY,
                     Math.toDegrees(heading)), null);
@@ -650,6 +1232,11 @@ public final class KineticSim {
             caps.add(new Object[]{"A", g1.a});
             if ("RUNNING".equals(state) && isAuto(active)) {
                 add(items, caps, "Auto time", String.format(Locale.US, "%.1f s", t() - stateT0), t() - stateT0);
+                if (simRoute != null && stepIdx < simRoute.size()) {
+                    SimStep st = simRoute.get(stepIdx);
+                    add(items, caps, "Route step", String.format(Locale.US, "%d/%d %s%s", stepIdx + 1, simRoute.size(),
+                            st.kind, st.label != null ? ": " + st.label : ""), null);
+                }
             }
         }
         core.publishTelemetry(active, items, caps);

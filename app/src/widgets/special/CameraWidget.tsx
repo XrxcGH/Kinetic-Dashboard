@@ -1,19 +1,28 @@
-// Camera widget: MJPEG stream in an <img> (robot proxy /camera/limelight by default, the Limelight port 5800 on the
-// robot, or any URL), with reconnect, a crosshair, an optional tx/ty target marker, and PNG snapshots.
-import { useEffect, useRef, useState } from 'react';
-import { HTTP_ENDPOINTS } from '@shared/protocol';
+// Camera widget: an MJPEG stream in an <img> from one of the robot's cameras (the robot library lists them in hello and
+// /api/info; "Automatic" shows a team camera first and the Limelight after it), a port on the robot address, or any
+// URL.  Reconnects by itself, draws a crosshair and an optional tx/ty target marker, and saves PNG snapshots.  Its
+// waiting, offline, "no camera", and error screens are the shared WidgetState.
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { HTTP_ENDPOINTS, type CameraInfo, type HelloMsg } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
-import { robotHttpUrl, useRobot, useTopicValue } from '../../robot/store';
+import { useOpenSettings } from '../../dashboard/widgetEnv';
+import { robotHttpUrl, useRobot } from '../../robot/store';
 import { notify } from '../../components/toast';
 import { fileStamp } from '../../components/files';
 import { NumberInput, Row, Seg, TopicInput } from '../../special/pickers';
-import { num, useElementSize } from '../../special/util';
+import { num, useElementSize, useTopicValues } from '../../special/util';
+import { Icon } from '../../special/ui';
+import { WidgetState, measureEm } from '../basic/common';
 import '../../special/special.css';
+
+const clampNum = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
 export type CameraSource = 'robot' | 'direct' | 'custom';
 
 export interface CameraConfig {
   source: CameraSource;
+  /** robot: the name of the robot camera to show; '' = automatic (a team camera first, then the Limelight). */
+  camera: string;
   /** custom: absolute URL.  direct: port on the robot (default 5800). */
   url: string;
   directPort: number;
@@ -29,6 +38,7 @@ export interface CameraConfig {
 
 export const CAMERA_DEFAULTS: CameraConfig = {
   source: 'robot',
+  camera: '',
   url: '',
   directPort: 5800,
   crosshair: true,
@@ -40,33 +50,144 @@ export const CAMERA_DEFAULTS: CameraConfig = {
   vfov: 42,
 };
 
-function useStreamUrl(c: CameraConfig): string {
-  const host = useRobot((s) => s.host);
-  const port = useRobot((s) => s.port);
-  const helloCam = useRobot((s) => s.hello?.cameras?.[0]?.url);
-  if (c.source === 'custom') return c.url.trim();
-  if (c.source === 'direct') return `http://${host}:${c.directPort || 5800}/`;
-  void port;
-  return robotHttpUrl(helloCam || HTTP_ENDPOINTS.limelightStream);
+/** Whether a robot camera is the Limelight (the library names it "Limelight"). */
+export function isLimelightCamera(name: string | undefined): boolean {
+  return !!name && /limelight/i.test(name);
 }
+
+// ------------------------------------------------------------------------------------------------ robot cameras
+
+// The hello message lists the cameras once, at connect.  The library can add one later (the Limelight appears when
+// the hardware map with a Limelight 3A is attached, at OpMode INIT), so while a robot camera view is on screen the
+// list is read again from /api/info: right away, after OpMode changes, and every 15 s.  One poller serves every view.
+type CameraList = { hello: HelloMsg; list: CameraInfo[] };
+let fetchedCameras: CameraList | null = null;
+const cameraListeners = new Set<() => void>();
+let pollUsers = 0;
+let pollTimer: number | undefined;
+let pollUnsub: (() => void) | undefined;
+let pollInflight = false;
+
+function isCameraInfo(c: unknown): c is CameraInfo {
+  return !!c && typeof (c as CameraInfo).name === 'string' && typeof (c as CameraInfo).url === 'string';
+}
+
+async function refreshCameras() {
+  const st = useRobot.getState();
+  const hello = st.hello;
+  if (pollInflight || !hello || st.status !== 'connected' || st.source !== 'live') return;
+  pollInflight = true;
+  try {
+    const r = await fetch(robotHttpUrl(HTTP_ENDPOINTS.info), { cache: 'no-store', signal: AbortSignal.timeout(3000) });
+    if (!r.ok) return;
+    const j = (await r.json()) as { cameras?: unknown };
+    if (!Array.isArray(j?.cameras) || useRobot.getState().hello !== hello) return;
+    const list = j.cameras.filter(isCameraInfo).map((c) => ({ name: c.name, url: c.url }));
+    const before = fetchedCameras?.hello === hello ? fetchedCameras.list : hello.cameras ?? [];
+    if (JSON.stringify(before) !== JSON.stringify(list) || fetchedCameras?.hello !== hello) {
+      fetchedCameras = { hello, list };
+      cameraListeners.forEach((l) => l());
+    }
+  } catch {
+    /* an older robot library or a slow network: keep the hello list */
+  } finally {
+    pollInflight = false;
+  }
+}
+
+function startCameraPoll(): () => void {
+  if (pollUsers++ === 0) {
+    void refreshCameras();
+    pollTimer = window.setInterval(() => void refreshCameras(), 15_000);
+    pollUnsub = useRobot.subscribe((s, p) => {
+      if (s.hello !== p.hello || s.opModeState?.state !== p.opModeState?.state) window.setTimeout(() => void refreshCameras(), 1500);
+    });
+  }
+  return () => {
+    if (--pollUsers === 0) {
+      window.clearInterval(pollTimer);
+      pollUnsub?.();
+      pollUnsub = undefined;
+    }
+  };
+}
+
+function subscribeCameras(l: () => void) {
+  cameraListeners.add(l);
+  return () => {
+    cameraListeners.delete(l);
+  };
+}
+
+/** The robot's cameras (empty while not connected).  `watch` keeps the list fresh while the caller is on screen. */
+export function useRobotCameras(watch = true): CameraInfo[] {
+  const hello = useRobot((s) => s.hello);
+  const fetched = useSyncExternalStore(subscribeCameras, () => fetchedCameras);
+  useEffect(() => (watch ? startCameraPoll() : undefined), [watch]);
+  if (!hello) return EMPTY;
+  if (fetched && fetched.hello === hello) return fetched.list;
+  return hello.cameras ?? EMPTY;
+}
+const EMPTY: CameraInfo[] = [];
+
+/**
+ * The robot cameras to try, in order: the one named `preferred` alone when the robot has it, otherwise every camera
+ * with the team's own cameras before the Limelight (the library registers the Limelight by itself).
+ */
+export function cameraCandidates(list: CameraInfo[], preferred: string | undefined): CameraInfo[] {
+  const want = preferred?.trim().toLowerCase();
+  const named = want ? list.find((c) => c.name.toLowerCase() === want) : undefined;
+  if (named) return [named];
+  return [...list.filter((c) => !isLimelightCamera(c.name)), ...list.filter((c) => isLimelightCamera(c.name))];
+}
+
+// ------------------------------------------------------------------------------------------------ view
 
 type Status = 'connecting' | 'live' | 'error';
 
-export function CameraView({ config: raw, compact }: { config: CameraConfig; compact?: boolean }) {
+export function CameraView({
+  config: raw,
+  compact,
+  flush,
+  onSettings,
+}: {
+  config: CameraConfig;
+  compact?: boolean;
+  /** Edge to edge inside a widget card (the card rounds the corners). */
+  flush?: boolean;
+  /** Opens the camera settings (pages); on a dashboard card the card's own settings are used. */
+  onSettings?: () => void;
+}) {
   const config = { ...CAMERA_DEFAULTS, ...raw };
-  const url = useStreamUrl(config);
+  const fromRobot = config.source === 'robot';
+  const host = useRobot((s) => s.host);
   const connected = useRobot((s) => s.status === 'connected');
+  const replay = useRobot((s) => s.source === 'replay');
+  const cameras = useRobotCameras(fromRobot && connected && !replay);
+  const candidates = fromRobot ? cameraCandidates(cameras, config.camera) : [];
+  const candKey = candidates.map((c) => `${c.name}|${c.url}`).join('\n');
+  const [attempt, setAttempt] = useState(0);
+  const cam = fromRobot ? candidates[Math.min(attempt, Math.max(0, candidates.length - 1))] : undefined;
+  const url =
+    config.source === 'custom' ? config.url.trim() : config.source === 'direct' ? `http://${host}:${config.directPort || 5800}/` : cam ? robotHttpUrl(cam.url) : '';
+  const camName = config.source === 'custom' ? 'The camera' : config.source === 'direct' ? `Port ${config.directPort || 5800}` : cam?.name ?? 'The camera';
+
+  const cardSettings = useOpenSettings();
+  const openSettings = onSettings ?? cardSettings;
   const [nonce, setNonce] = useState(0);
   const [status, setStatus] = useState<Status>('connecting');
-  const [cors, setCors] = useState(config.source === 'robot');
+  const [cors, setCors] = useState(fromRobot);
   const imgRef = useRef<HTMLImageElement>(null);
   const [boxRef, box] = useElementSize<HTMLDivElement>();
   const [natural, setNatural] = useState({ w: 640, h: 480 });
 
+  // A new camera list starts again with the first camera.
+  useEffect(() => setAttempt(0), [candKey]);
+
   useEffect(() => {
     setStatus('connecting');
-    setCors(config.source === 'robot');
-  }, [url, nonce, config.source]);
+    setCors(fromRobot);
+  }, [url, nonce, fromRobot]);
 
   // MJPEG <img> fires no reliable load event: poll the decoded size.
   useEffect(() => {
@@ -74,20 +195,39 @@ export function CameraView({ config: raw, compact }: { config: CameraConfig; com
       const img = imgRef.current;
       if (img && img.naturalWidth > 0) {
         setStatus((s) => (s === 'error' ? s : 'live'));
-        setNatural((n) => (n.w === img.naturalWidth && n.h === img.naturalHeight ? n : { w: img.naturalWidth, h: img.naturalHeight }));
+        const w = img.naturalWidth;
+        const h = img.naturalHeight;
+        setNatural((n) => (n.w === w && n.h === h ? n : { w, h }));
       }
     }, 500);
     return () => clearInterval(id);
   }, []);
 
-  // retry every 5 s while broken
+  // Retry every 5 s while broken, from the first camera again.
   useEffect(() => {
     if (status !== 'error') return;
-    const id = window.setTimeout(() => setNonce((n) => n + 1), 5000);
+    const id = window.setTimeout(() => {
+      setAttempt(0);
+      setNonce((n) => n + 1);
+    }, 5000);
     return () => clearTimeout(id);
   }, [status]);
 
-  const src = url ? `${url}${url.includes('?') ? '&' : '?'}k=${nonce}` : '';
+  // Try again as soon as the robot connects (the stream comes from the robot unless a custom URL is set).
+  const wasConnected = useRef(connected);
+  useEffect(() => {
+    if (connected && !wasConnected.current && config.source !== 'custom') setNonce((n) => n + 1);
+    wasConnected.current = connected;
+  }, [connected, config.source]);
+
+  const reconnect = () => {
+    setAttempt(0);
+    setNonce((n) => n + 1);
+  };
+
+  const waitingRobot = config.source !== 'custom' && (!connected || replay);
+  const noCamera = fromRobot && connected && !replay && candidates.length === 0;
+  const src = url && !waitingRobot && !noCamera ? `${url}${url.includes('?') ? '&' : '?'}k=${nonce}` : '';
 
   function snapshot() {
     const img = imgRef.current;
@@ -112,146 +252,269 @@ export function CameraView({ config: raw, compact }: { config: CameraConfig; com
         notify('Snapshot saved to your Downloads folder.', 'ok');
       }, 'image/png');
     } catch {
-      notify('The camera server does not allow snapshots (no CORS header). Use the robot-proxied stream.', 'err');
+      notify('The camera server does not allow snapshots (no CORS header). Use a robot camera instead of a custom URL.', 'err');
     }
   }
 
-  // displayed image rectangle inside the box (object-fit: contain)
+  // The whole picture is always shown (contain, letterboxed on the well color), never cropped.  The frame is the
+  // displayed image rectangle, placed in percent of the well so it stays right at any UI scale; the image and the
+  // overlay both live in it, so the crosshair and the target marker line up with the picture exactly.
   const scale = Math.min(box.width / natural.w, box.height / natural.h) || 0;
   const dw = natural.w * scale;
   const dh = natural.h * scale;
-  const ox = (box.width - dw) / 2;
-  const oy = (box.height - dh) / 2;
+  const frameStyle: CSSProperties | undefined =
+    box.width > 0 && box.height > 0 && dw > 0 && dh > 0
+      ? {
+          left: `${((box.width - dw) / 2 / box.width) * 100}%`,
+          top: `${((box.height - dh) / 2 / box.height) * 100}%`,
+          width: `${(dw / box.width) * 100}%`,
+          height: `${(dh / box.height) * 100}%`,
+        }
+      : undefined;
+  const cx = dw / 2;
+  const cy = dh / 2;
+  const readNatural = (img: HTMLImageElement) => {
+    if (img.naturalWidth > 0) setNatural((n) => (n.w === img.naturalWidth && n.h === img.naturalHeight ? n : { w: img.naturalWidth, h: img.naturalHeight }));
+  };
+
+  const dense = !!compact || box.height < 170 || box.width < 230;
+  const live = status === 'live' && !!src;
+  // Limelight/tx/ty belong to the Limelight's picture: on another robot camera the marker would point at nothing.
+  const targetOn =
+    config.showTarget && (config.source !== 'robot' || !/^limelight\//i.test(config.txTopic.trim()) || isLimelightCamera(cam?.name));
+
+  const errorHint =
+    config.source === 'custom'
+      ? `Nothing answers at ${url || 'the URL in the settings'}. Retrying every 5 seconds.`
+      : config.source === 'direct'
+        ? `Nothing answers on port ${config.directPort || 5800} of the robot. Retrying every 5 seconds.`
+        : isLimelightCamera(cam?.name)
+          ? `${camName} does not answer. Check its USB 3 cable and power. Retrying every 5 seconds.`
+          : `${camName} does not answer. Is it plugged in and powered? Retrying every 5 seconds.`;
+
+  let state: ReactNode = null;
+  if (replay && config.source !== 'custom')
+    state = <WidgetState kind="empty" overlay icon="camera" title="No camera in a replay" hint="Recordings keep the robot's values, not its video." />;
+  else if (waitingRobot) state = <WidgetState kind="offline" overlay hint="The picture shows here once the app connects to the robot." />;
+  else if (noCamera)
+    state = (
+      <WidgetState
+        kind="missing"
+        overlay
+        icon="camera"
+        title="No camera on this robot"
+        hint="Add one with Kinetic.camera(...) in the robot code, or show a custom URL."
+        action={openSettings ? { label: 'Camera settings', onClick: openSettings, icon: 'gear' } : null}
+      />
+    );
+  else if (!src && config.source === 'custom')
+    state = (
+      <WidgetState
+        kind="unbound"
+        overlay
+        icon="camera"
+        title="Choose a stream URL"
+        hint="Enter an MJPEG or image address in the camera settings."
+        action={openSettings ? { label: 'Camera settings', onClick: openSettings, icon: 'gear' } : null}
+      />
+    );
+  else if (status === 'error')
+    state = <WidgetState kind="error" overlay icon="camera" title="Camera not available" hint={errorHint} action={{ label: 'Reconnect', onClick: reconnect, icon: 'refresh' }} />;
+  else if (status === 'connecting') state = <WidgetState kind="waiting" overlay icon="camera" title={`Connecting to ${camName}`} hint="The picture shows as soon as the stream answers." />;
 
   return (
-    <div ref={boxRef} className="sp-camera" role="group" aria-label="Camera stream">
-      {src && (
-        <img
-          key={`${src}-${cors ? 'c' : 'n'}`}
-          ref={imgRef}
-          src={src}
-          alt="Live camera"
-          crossOrigin={cors ? 'anonymous' : undefined}
-          onLoad={() => setStatus('live')}
-          onError={() => {
-            if (cors) setCors(false);
-            else setStatus('error');
-          }}
-          style={{ visibility: status === 'error' ? 'hidden' : 'visible' }}
-        />
-      )}
-      {status === 'live' && (
-        <svg viewBox={`0 0 ${Math.max(1, box.width)} ${Math.max(1, box.height)}`} aria-hidden>
-          {config.crosshair && (
-            <g stroke="rgba(255,255,255,0.75)" strokeWidth={1}>
-              <line x1={ox + dw / 2} y1={oy} x2={ox + dw / 2} y2={oy + dh} strokeDasharray="4 4" />
-              <line x1={ox} y1={oy + dh / 2} x2={ox + dw} y2={oy + dh / 2} strokeDasharray="4 4" />
-              <circle cx={ox + dw / 2} cy={oy + dh / 2} r={10} fill="none" />
-            </g>
-          )}
-          {config.showTarget && <TargetMarker config={config} ox={ox} oy={oy} dw={dw} dh={dh} />}
-        </svg>
-      )}
-      {status !== 'live' && (
-        <div className="sp-cam-empty">
-          {status === 'connecting' ? (
-            <>
-              <span className="spinner lg" aria-hidden />
-              <div>Connecting to the camera…</div>
-            </>
-          ) : (
-            <>
-              <div style={{ fontSize: 15, fontWeight: 600 }}>✕ No stream</div>
-              <div className="mono" style={{ fontSize: 12, wordBreak: 'break-all' }}>
-                {url || 'No URL set'}
-              </div>
-              {!compact && (
-                <div style={{ fontSize: 12, maxWidth: 360 }}>
-                  {connected ? 'The robot is connected, but the camera does not answer. Is the Limelight plugged in and powered?' : 'Not connected to the robot.'} Retrying every 5
-                  seconds.
-                </div>
-              )}
-            </>
-          )}
-          <button className="btn small" onClick={() => setNonce((n) => n + 1)}>
-            ⟳ Reconnect
-          </button>
-        </div>
-      )}
-      <div className="sp-cam-status" aria-live="polite">
-        <span className={`dot ${status === 'live' ? 'ok' : status === 'error' ? 'err' : 'warn'}`} aria-hidden />
-        {status === 'live' ? 'LIVE' : status === 'error' ? 'NO STREAM' : 'CONNECTING'}
+    <div ref={boxRef} className={`sp-camera ws-host ${flush ? 'flush' : ''}`} role="group" aria-label={cam ? `Camera stream: ${cam.name}` : 'Camera stream'}>
+      <div className="sp-cam-frame" style={frameStyle}>
+        {src && (
+          <img
+            key={`${src}-${cors ? 'c' : 'n'}`}
+            ref={imgRef}
+            src={src}
+            alt={cam ? `Live picture from ${cam.name}` : 'Live camera'}
+            crossOrigin={cors ? 'anonymous' : undefined}
+            onLoad={(e) => {
+              readNatural(e.currentTarget);
+              setStatus('live');
+            }}
+            onError={() => {
+              if (cors) setCors(false);
+              else if (fromRobot && attempt + 1 < candidates.length) setAttempt((a) => a + 1);
+              else setStatus('error');
+            }}
+            style={{ visibility: live ? 'visible' : 'hidden' }}
+          />
+        )}
+        {live && dw > 0 && dh > 0 && (
+          <svg className="sp-cam-overlay" viewBox={`0 0 ${dw} ${dh}`} aria-hidden>
+            {config.crosshair && (
+              <>
+                <g className="halo" strokeWidth={3}>
+                  <line x1={cx} y1={0} x2={cx} y2={dh} />
+                  <line x1={0} y1={cy} x2={dw} y2={cy} />
+                  <circle cx={cx} cy={cy} r={10} />
+                </g>
+                <g className="cross" strokeWidth={1.25}>
+                  <line x1={cx} y1={0} x2={cx} y2={dh} strokeDasharray="5 5" />
+                  <line x1={0} y1={cy} x2={dw} y2={cy} strokeDasharray="5 5" />
+                  <circle cx={cx} cy={cy} r={10} />
+                </g>
+              </>
+            )}
+            {targetOn && <TargetMarker config={config} ox={0} oy={0} dw={dw} dh={dh} />}
+          </svg>
+        )}
       </div>
-      <div className="sp-cam-bar">
-        <button className="btn small" onClick={() => setNonce((n) => n + 1)} aria-label="Reconnect the stream" title="Reconnect">
-          ⟳
-        </button>
-        <button className="btn small" onClick={snapshot} aria-label="Save a snapshot as PNG" title="Snapshot (PNG)">
-          ⧉ Snapshot
-        </button>
-      </div>
+      {!live && state}
+      {/* Live: a small dot (the camera's name is its tooltip and is read out); the states above say everything else. */}
+      <span className="sp-sr-only" aria-live="polite">
+        {live ? `${camName} is live` : status === 'error' && !waitingRobot && !noCamera ? 'Camera not available' : ''}
+      </span>
+      {live && (
+        <>
+          <div className="sp-cam-chip sp-cam-status icon-only" title={`${cam?.name ?? 'Camera'}: live`} aria-hidden>
+            <span className="dot ok" />
+          </div>
+          <div className="sp-cam-bar">
+            <button type="button" className="sp-cam-chip icon-only" onClick={reconnect} aria-label="Reconnect the stream" title="Reconnect">
+              <Icon name="rotate" size={14} />
+            </button>
+            <button type="button" className={`sp-cam-chip ${dense ? 'icon-only' : ''}`} onClick={snapshot} aria-label="Save a snapshot as PNG" title="Snapshot (PNG)">
+              <Icon name="camera" size={14} />
+              {!dense && <span>Snapshot</span>}
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }
 
 function TargetMarker({ config, ox, oy, dw, dh }: { config: CameraConfig; ox: number; oy: number; dw: number; dh: number }) {
-  const tx = num(useTopicValue(config.txTopic));
-  const ty = num(useTopicValue(config.tyTopic));
-  const valid = useTopicValue(config.validTopic);
+  const [txRaw, tyRaw, valid] = useTopicValues([config.txTopic, config.tyTopic, config.validTopic]);
+  const tx = num(txRaw);
+  const ty = num(tyRaw);
   if (tx == null || ty == null || valid === false) return null;
-  const x = ox + dw / 2 + (tx / (config.hfov / 2)) * (dw / 2);
-  const y = oy + dh / 2 - (ty / (config.vfov / 2)) * (dh / 2);
+  const cx = ox + dw / 2;
+  const cy = oy + dh / 2;
+  const x = cx + (tx / (config.hfov / 2)) * (dw / 2);
+  const y = cy - (ty / (config.vfov / 2)) * (dh / 2);
+  // The readout always stays inside the picture: beside the marker (right, else left) when it fits there, otherwise
+  // above or below it, on one line or, in a narrow picture, two (tx over ty).  12 px mono semibold (special.css).
+  const parts = [`tx ${tx.toFixed(1)}°`, `ty ${ty.toFixed(1)}°`];
+  // A monospaced face: one advance times the length (live values would otherwise fill the shared measure cache).
+  const textW = (s: string) => measureEm('0', 'mono', 600) * 12 * [...s].length + 4; // + the 3.5 px halo stroke
+  const pad = 4;
+  const lineH = 14;
+  const oneW = textW(parts.join(' '));
+  const lines = oneW <= dw - 2 * pad ? [parts.join(' ')] : parts;
+  const w = Math.max(...lines.map(textW));
+  const blockH = lines.length * lineH;
+  const left = ox + pad;
+  const right = ox + dw - pad;
+  const top = oy + pad;
+  const bottom = oy + dh - pad;
+  let lx: number; // left edge of the text block
+  let by: number; // baseline of its first line
+  if (x + 15 + w <= right || x - 15 - w >= left) {
+    lx = x + 15 + w <= right ? x + 15 : x - 15 - w;
+    by = clampNum(y - 12, top + 11, bottom - blockH + 11);
+  } else {
+    lx = clampNum(x - w / 2, left, Math.max(left, right - w));
+    // Above the marker's ring when there is room, else under it.
+    by = y - 14 - blockH >= top ? y - 14 - blockH + 11 : y + 14 + 11;
+  }
+  // A target past the edge of the camera's view puts the marker outside the picture: the readout still stays in it.
+  lx = clampNum(lx, left, right - w);
+  by = clampNum(by, top + 11, bottom - blockH + 11);
   return (
     <g>
-      <line x1={ox + dw / 2} y1={oy + dh / 2} x2={x} y2={y} stroke="#22c55e" strokeWidth={1.5} strokeDasharray="3 3" />
-      <circle cx={x} cy={y} r={9} fill="none" stroke="#22c55e" strokeWidth={2.5} />
-      <text x={x + 12} y={y - 10} fill="#ffffff" fontSize={12} fontFamily="monospace" stroke="#000" strokeWidth={3} paintOrder="stroke">
-        tx {tx.toFixed(1)}° ty {ty.toFixed(1)}°
+      <line className="halo" x1={cx} y1={cy} x2={x} y2={y} strokeWidth={4} />
+      <circle className="halo" cx={x} cy={y} r={10} strokeWidth={5.5} />
+      <line className="target" x1={cx} y1={cy} x2={x} y2={y} strokeWidth={1.75} strokeDasharray="4 4" />
+      <circle className="target" cx={x} cy={y} r={10} strokeWidth={2.75} />
+      <text x={lx + 2} y={by}>
+        {lines.map((s, i) => (
+          <tspan key={i} x={lx + 2} dy={i ? lineH : 0}>
+            {s}
+          </tspan>
+        ))}
       </text>
     </g>
   );
 }
 
 function CameraWidget({ config }: WidgetProps<CameraConfig>) {
-  return <CameraView config={config} />;
+  return <CameraView config={config} flush />;
 }
 
 export function CameraSettings({ config: raw, setConfig }: WidgetSettingsProps<CameraConfig>) {
   const config = { ...CAMERA_DEFAULTS, ...raw };
+  const cameras = useRobotCameras(config.source === 'robot');
+  const auto = cameraCandidates(cameras, '')[0];
+  const chosen = cameraCandidates(cameras, config.camera)[0];
+  const known = !config.camera || cameras.some((c) => c.name.toLowerCase() === config.camera.trim().toLowerCase());
   return (
     <div className="form-grid">
       <Row
         label="Source"
         hint={
           config.source === 'robot'
-            ? 'Through the robot app (/camera/limelight), works on the robot Wi-Fi.'
+            ? `A camera the robot code registers, through the robot app${chosen ? ` (${chosen.url})` : ''}. Works on the robot Wi-Fi.`
             : config.source === 'direct'
-              ? 'Straight from the Limelight port on the robot address.'
+              ? 'A port on the robot address, such as 5800 for the Limelight stream.'
               : 'Any MJPEG or image URL.'
         }
       >
         <Seg
+          ariaLabel="Camera source"
           value={config.source}
           onChange={(v) => setConfig({ source: v })}
           options={[
-            { value: 'robot', label: 'Robot proxy' },
-            { value: 'direct', label: 'Direct :5800' },
+            { value: 'robot', label: 'Robot camera' },
+            { value: 'direct', label: 'Robot port' },
             { value: 'custom', label: 'Custom URL' },
           ]}
         />
       </Row>
+      {config.source === 'robot' && (
+        <Row
+          label="Camera"
+          hint={
+            cameras.length
+              ? 'Automatic shows your own camera first and the Limelight after it.'
+              : 'No camera list yet: connect to the robot. A Limelight 3A appears by itself; other cameras need Kinetic.camera(...) in the robot code.'
+          }
+        >
+          <select className="select" value={config.camera} onChange={(e) => setConfig({ camera: e.target.value })} aria-label="Robot camera">
+            <option value="">{auto ? `Automatic (${auto.name})` : 'Automatic'}</option>
+            {cameras.map((c) => (
+              <option key={c.name} value={c.name}>
+                {c.name}
+              </option>
+            ))}
+            {!known && <option value={config.camera}>{`${config.camera} (not on this robot now)`}</option>}
+          </select>
+        </Row>
+      )}
       {config.source === 'custom' && (
         <Row label="URL">
-          <input className="input mono" value={config.url} onChange={(e) => setConfig({ url: e.target.value })} placeholder="http://172.29.0.1:5800/" />
+          <input
+            className="input mono"
+            value={config.url}
+            onChange={(e) => setConfig({ url: e.target.value })}
+            placeholder="http://192.168.43.1:8080/stream"
+            aria-label="Stream URL"
+            spellCheck={false}
+          />
         </Row>
       )}
       {config.source === 'direct' && (
         <Row label="Port">
-          <NumberInput value={config.directPort} onChange={(v) => setConfig({ directPort: Math.round(v) })} min={1} max={65535} />
+          <NumberInput value={config.directPort} onChange={(v) => setConfig({ directPort: Math.round(v) })} min={1} max={65535} ariaLabel="Port" />
         </Row>
       )}
       <Row label="Overlay">
-        <div className="row">
+        <div className="row" style={{ gap: 14 }}>
           <label className="checkbox">
             <input type="checkbox" checked={config.crosshair} onChange={(e) => setConfig({ crosshair: e.target.checked })} /> Crosshair
           </label>
@@ -260,17 +523,17 @@ export function CameraSettings({ config: raw, setConfig }: WidgetSettingsProps<C
           </label>
         </div>
       </Row>
-      <Row label="tx / ty / valid topics">
+      <Row label="tx / ty / valid topics" hint="Angles in degrees from any vision code. Limelight/ topics are drawn only on the Limelight's own picture.">
         <div className="col">
-          <TopicInput value={config.txTopic} onChange={(v) => setConfig({ txTopic: v })} />
-          <TopicInput value={config.tyTopic} onChange={(v) => setConfig({ tyTopic: v })} />
-          <TopicInput value={config.validTopic} onChange={(v) => setConfig({ validTopic: v })} />
+          <TopicInput value={config.txTopic} onChange={(v) => setConfig({ txTopic: v })} placeholder="tx topic" />
+          <TopicInput value={config.tyTopic} onChange={(v) => setConfig({ tyTopic: v })} placeholder="ty topic" />
+          <TopicInput value={config.validTopic} onChange={(v) => setConfig({ validTopic: v })} placeholder="valid topic" />
         </div>
       </Row>
-      <Row label="Field of view (deg)" hint="Horizontal and vertical. Limelight 3A: 54.5 and 42.">
+      <Row label="Field of view (deg)" hint="Horizontal and vertical, from your camera's specs. Limelight 3A: 54.5 and 42.">
         <div className="row">
-          <NumberInput value={config.hfov} onChange={(v) => setConfig({ hfov: v })} min={10} max={180} /> ×
-          <NumberInput value={config.vfov} onChange={(v) => setConfig({ vfov: v })} min={10} max={180} />
+          <NumberInput value={config.hfov} onChange={(v) => setConfig({ hfov: v })} min={10} max={180} ariaLabel="Horizontal field of view" /> ×
+          <NumberInput value={config.vfov} onChange={(v) => setConfig({ vfov: v })} min={10} max={180} ariaLabel="Vertical field of view" />
         </div>
       </Row>
     </div>
@@ -281,9 +544,11 @@ export const cameraWidget: WidgetDefinition<CameraConfig> = {
   type: 'camera',
   name: 'Camera',
   category: 'Field & Vision',
-  description: 'Live camera (Limelight) stream with a crosshair, the tx/ty target, reconnect, and snapshots.',
+  description: 'Live picture from a robot camera, a robot port, or any URL, with a crosshair, the tx/ty target, reconnect, and snapshots.',
   defaultSize: { w: 5, h: 4 },
   minSize: { w: 2, h: 2 },
+  bodyPadding: 0,
+  icon: '📷',
   defaultConfig: () => ({ ...CAMERA_DEFAULTS }),
   component: CameraWidget,
   settings: CameraSettings,

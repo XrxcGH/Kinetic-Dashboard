@@ -36,17 +36,49 @@ export interface ReplayInfo {
 
 export const REPLAY_BLOCKED_MESSAGE = 'Replay mode: not connected to the robot';
 
+/** Port of the FTC Robot Controller app's own web server (the RC console, OnBot Java, Blocks). */
+export const RC_CONSOLE_PORT = 8080;
+
+function isLocalHost(h: string) {
+  return /^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?)$/i.test(h);
+}
+function unreachableText(h: string, p: number) {
+  return isLocalHost(h)
+    ? `Cannot reach ws://${h}:${p}/ws. Is the simulator running on this laptop?`
+    : `Cannot reach ws://${h}:${p}/ws. Is the laptop on the robot Wi-Fi and the robot app running? ` +
+        'The robot also needs the Kinetic robot library in its code (Help, Put Kinetic in your robot code).';
+}
+function noLibraryText(h: string, p: number) {
+  return (
+    `The Robot Controller app answers at ${h}, but Kinetic does not (port ${p}), so the robot's code does not include the Kinetic robot library. ` +
+    'Add it from Code & Deploy (Install Kinetic), then build and deploy. Plain telemetry, Blocks, and OnBot Java code ' +
+    'show telemetry on the Driver Station, not in Kinetic; the Robot Controller console is on the Robot Web Apps page.'
+  );
+}
+
 export interface RobotStore {
   host: string;
   port: number;
   status: ConnStatus;
   autoReconnect: boolean;
   lastError: string | null;
+  /**
+   * true when the last failed connection found the FTC Robot Controller app answering on its own web server (port
+   * 8080) but nothing on the Kinetic port: the robot's code does not include the Kinetic robot library (plain
+   * telemetry, Blocks, OnBot Java, or an Android Studio project without it).  Pages show setup help instead of
+   * "connect".  Reset by a successful connection or a new address.
+   */
+  noLibrary: boolean;
   latencyMs: number | null;
   connectedSince: number | null;
   hello: HelloMsg | null;
 
   topics: Record<string, TopicInfo>;
+  /**
+   * true once the robot's full topic list (the 'topics' message) arrived for the current connection or replay.  Until
+   * then a topic missing from `topics` may still come; after it, a missing topic is not published by this robot.
+   */
+  topicsListed: boolean;
   values: Record<string, TopicValue>;
   /** Robot time (ms) of the last value update per topic. */
   valueTs: Record<string, number>;
@@ -221,12 +253,12 @@ export const useRobot = create<RobotStore>((set, get) => {
         clockOffset = msg.ts - performance.now();
         // The robot replays its recent log right after hello on every new connection: start the list fresh so lines
         // are not shown twice after a reconnect.
-        apply({ hello: msg, logs: [] });
+        apply({ hello: msg, logs: [], topicsListed: false });
         break;
       case 'topics': {
         const topics: Record<string, TopicInfo> = {};
         for (const t of msg.topics) topics[t.name] = t;
-        apply({ topics });
+        apply({ topics, topicsListed: true });
         break;
       }
       case 'announce':
@@ -332,6 +364,42 @@ export const useRobot = create<RobotStore>((set, get) => {
     }
   }
 
+  // ---- Why did the connection fail?  "Not reachable" vs. "the robot app runs, but without the Kinetic library".
+  // The Robot Controller app answers on 8080 a few seconds before the Kinetic server is up (app restart, deploy), so
+  // "no library" needs the RC console up and Kinetic down for a while: 20 s, or 60 s for an address that connected
+  // before in this session (a robot that had the library is most likely restarting).
+  let probeHost = '';
+  let probeAt = 0;
+  let probing = false;
+  let rcUpSince: number | null = null;
+  const connectedHosts = new Set<string>();
+  function explainFailure(h: string, p: number) {
+    const s = get();
+    const known = s.noLibrary && probeHost === h;
+    set({ lastError: known ? noLibraryText(h, p) : unreachableText(h, p) });
+    // The simulator and other local servers are not Robot Controllers (and port 8080 may be anything there).
+    if (isLocalHost(h) || probing || (probeHost === h && Date.now() - probeAt < 10_000)) return;
+    if (probeHost !== h) rcUpSince = null;
+    probing = true;
+    probeHost = h;
+    probeAt = Date.now();
+    void fetch(`http://${h}:${RC_CONSOLE_PORT}/`, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(2500) })
+      .then(
+        () => true, // an opaque response still means something answered
+        () => false,
+      )
+      .then((up) => {
+        probing = false;
+        const now = get();
+        if (now.status === 'connected' || now.host !== h || now.source === 'replay') return;
+        if (!up) rcUpSince = null;
+        else rcUpSince ??= Date.now();
+        const settle = connectedHosts.has(h) ? 60_000 : 20_000;
+        const noLib = up && rcUpSince != null && Date.now() - rcUpSince >= settle;
+        set({ noLibrary: noLib, lastError: noLib ? noLibraryText(h, p) : unreachableText(h, p) });
+      });
+  }
+
   function scheduleReconnect() {
     if (reconnectTimer != null || !get().autoReconnect || replayActive) return;
     reconnectTimer = window.setTimeout(() => {
@@ -382,6 +450,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     set({
       hello: null,
       topics: {},
+      topicsListed: false,
       values: {},
       valueTs: {},
       opModes: [],
@@ -490,10 +559,12 @@ export const useRobot = create<RobotStore>((set, get) => {
     status: 'disconnected',
     autoReconnect: true,
     lastError: null,
+    noLibrary: false,
     latencyMs: null,
     connectedSince: null,
     hello: null,
     topics: {},
+    topicsListed: false,
     values: {},
     valueTs: {},
     opModes: [],
@@ -523,7 +594,8 @@ export const useRobot = create<RobotStore>((set, get) => {
         ws = null;
       }
       cleanupSocket();
-      set({ host: h, port: p, status: 'connecting', autoReconnect: true });
+      if (h !== get().host) set({ noLibrary: false });
+      set({ host: h, port: p, status: 'connecting', autoReconnect: true, topicsListed: false });
       let sock: WebSocket;
       try {
         sock = new WebSocket(`ws://${h}:${p}/ws`);
@@ -535,7 +607,9 @@ export const useRobot = create<RobotStore>((set, get) => {
       ws = sock;
       sock.onopen = () => {
         if (ws !== sock) return;
-        set({ status: 'connected', lastError: null, connectedSince: Date.now() });
+        connectedHosts.add(h);
+        rcUpSince = null;
+        set({ status: 'connected', lastError: null, noLibrary: false, connectedSince: Date.now() });
         pingTimer = window.setInterval(() => {
           const id = reqCounter++;
           pingSent.set(id, performance.now());
@@ -563,13 +637,14 @@ export const useRobot = create<RobotStore>((set, get) => {
       };
       sock.onerror = () => {
         if (ws !== sock) return;
-        set({ lastError: `Cannot reach ws://${h}:${p}/ws. Is the laptop on the robot Wi-Fi and the robot app running?` });
+        // Only a connection that never opened says anything about reachability.
+        if (get().status === 'connecting') explainFailure(h, p);
       };
       sock.onclose = () => {
         if (ws !== sock) return;
         ws = null;
         cleanupSocket();
-        set({ status: 'disconnected', connectedSince: null, latencyMs: null, opModeState: null });
+        set({ status: 'disconnected', connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false });
         scheduleReconnect();
       };
     },
@@ -588,7 +663,7 @@ export const useRobot = create<RobotStore>((set, get) => {
         s.close();
       }
       cleanupSocket();
-      set({ status: 'disconnected', connectedSince: null, latencyMs: null });
+      set({ status: 'disconnected', connectedSince: null, latencyMs: null, topicsListed: false });
     },
 
     setAutoReconnect(on) {

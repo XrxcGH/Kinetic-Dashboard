@@ -1,0 +1,1 @@
+{ "start": { "x": 45, "y": 70, "rotationDeg": 90 }, "goal": { "x": 100, "y": 120, "rotationDeg": 0 }, "alliance": "red", "autoPeriod": true }

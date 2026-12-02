@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "name": "constraint-zones",
+  "frame": "pedro",
+  "waypoints": [
+    { "anchor": { "x": 20, "y": 110 }, "prevControl": null, "nextControl": { "x": 36, "y": 116 } },
+    { "anchor": { "x": 70, "y": 120 }, "prevControl": { "x": 54, "y": 120 }, "nextControl": { "x": 86, "y": 120 } },
+    { "anchor": { "x": 120, "y": 110 }, "prevControl": { "x": 104, "y": 116 }, "nextControl": null }
+  ],
+  "rotationTargets": [],
+  "eventMarkers": [],
+  "constraintZones": [
+    { "name": "A", "minT": 0.4, "maxT": 1.2, "constraints": { "maxVelIn": 12, "maxAccIn": 40, "maxDecIn": 20, "maxAngVelDeg": 270, "maxAngAccDeg": 540, "maxCentripetalIn": null, "unlimited": false } },
+    { "name": "B", "minT": 1.0, "maxT": 1.6, "constraints": { "maxVelIn": 30, "maxAccIn": 40, "maxDecIn": 20, "maxAngVelDeg": 270, "maxAngAccDeg": 540, "maxCentripetalIn": null, "unlimited": false } }
+  ],
+  "pointTowardsZones": [],
+  "globalConstraints": { "maxVelIn": 40, "maxAccIn": 40, "maxDecIn": 20, "maxAngVelDeg": 270, "maxAngAccDeg": 540, "maxCentripetalIn": null, "unlimited": false },
+  "useDefaultConstraints": false,
+  "idealStartingState": { "velocityIn": 0, "rotationDeg": 0 },
+  "goalEndState": { "velocityIn": 0, "rotationDeg": 0 },
+  "reversed": false
+}

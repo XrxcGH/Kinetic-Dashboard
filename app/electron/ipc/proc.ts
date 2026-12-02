@@ -104,7 +104,7 @@ export function startProc(cmd: string, args: string[], opts: StartOptions = {}):
       out.end();
       err.end();
       procs.delete(id);
-      if (entry.killed) emitOutput(id, 'info', 'Cancelled.');
+      if (entry.killed) emitOutput(id, 'info', 'Canceled.');
       opts.onExit?.(code, id);
       emitExit(id, code);
     };

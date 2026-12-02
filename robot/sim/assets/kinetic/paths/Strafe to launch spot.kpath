@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "name": "Strafe to launch spot",
+  "folder": "Examples",
+  "frame": "pedro",
+  "waypoints": [
+    { "anchor": { "x": 57.924, "y": 9.77 }, "prevControl": null, "nextControl": { "x": 57.924, "y": 20 } },
+    { "anchor": { "x": 30, "y": 30 }, "prevControl": { "x": 42, "y": 30 }, "nextControl": null }
+  ],
+  "rotationTargets": [],
+  "eventMarkers": [{ "name": "spinUp", "t": 0.5, "endT": null, "command": null }],
+  "constraintZones": [],
+  "pointTowardsZones": [
+    { "name": "Aim the shooter at the goal", "minT": 0.3, "maxT": 1, "x": 57.924, "y": 54.156, "offsetDeg": 0, "mechanism": "shooter" }
+  ],
+  "globalConstraints": { "maxVelIn": 40, "maxAccIn": 40, "maxDecIn": null, "maxAngVelDeg": 270, "maxAngAccDeg": 540, "maxCentripetalIn": null, "unlimited": false },
+  "useDefaultConstraints": true,
+  "idealStartingState": { "velocityIn": 0, "rotationDeg": -90 },
+  "goalEndState": { "velocityIn": 0, "rotationDeg": -139.14 },
+  "reversed": false
+}

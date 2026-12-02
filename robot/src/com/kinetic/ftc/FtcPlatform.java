@@ -10,8 +10,6 @@ import com.kinetic.core.OpModeInfo;
 import com.kinetic.core.KineticCore;
 import com.qualcomm.ftccommon.configuration.RobotConfigFile;
 import com.qualcomm.ftccommon.configuration.RobotConfigFileManager;
-import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
-import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl;
@@ -37,6 +35,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMeta;
 import org.firstinspires.ftc.robotcore.internal.opmode.RegisteredOpModes;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -48,8 +47,11 @@ import java.util.Set;
  * FTC implementation of the Kinetic platform hooks, bound to one event loop's OpModeManagerImpl. Also the OpMode
  * listener (the SDK keeps listeners in a WeakReferenceSet, so {@link KineticHooks} holds this object strongly).
  *
- * Hardware is always enumerated with {@code HardwareMap.unsafeIterable()}: the regular iterator logs a warning and
- * initializes every lazily initialized I2C device, which Kinetic must never trigger.
+ * Hardware is always enumerated with {@code HardwareMap.unsafeIterable()} when the SDK has it: there the regular
+ * iterator logs a warning and initializes every lazily initialized I2C device, which Kinetic must never trigger.
+ *
+ * Device classes that only newer SDKs or vendors provide (Limelight 3A, goBILDA Pinpoint) are recognized by class name,
+ * never imported, so this compiles and runs on every SDK Kinetic supports.
  */
 final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonitor, GamepadSink,
         OpModeManagerNotifier.Notifications {
@@ -155,7 +157,10 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
             }
             lastName = name;
             KineticHooks.updateLimelightHost();
-            if (opMode != null && opMode.telemetry != null && !(opMode.telemetry instanceof KineticTelemetry)) {
+            if (core.off()) {
+                // competition mode: the OpMode keeps the SDK's own telemetry object (zero overhead)
+                currentTelemetry = null;
+            } else if (opMode != null && opMode.telemetry != null && !(opMode.telemetry instanceof KineticTelemetry)) {
                 KineticTelemetry w = new KineticTelemetry(opMode.telemetry, name, core);
                 opMode.telemetry = w;
                 currentTelemetry = w;
@@ -208,8 +213,9 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
         if (d instanceof DcMotor) return "DcMotor";
         if (d instanceof CRServo) return "CRServo";
         if (d instanceof Servo) return "Servo";
-        if (d instanceof Limelight3A) return "Limelight";
-        if (d instanceof GoBildaPinpointDriver) return "Pinpoint";
+        String cn = d.getClass().getName();
+        if (isLimelight(cn)) return "Limelight";
+        if (cn.contains("Pinpoint")) return "Pinpoint";
         if (d instanceof IMU) return "IMU";
         if (d instanceof VoltageSensor) return "VoltageSensor";
         if (d instanceof ColorSensor) return "ColorSensor";
@@ -235,12 +241,51 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
         return names.iterator().next();
     }
 
+    /** The Limelight 3A driver class (com.qualcomm.hardware.limelightvision.Limelight3A, SDK 10.0 and newer). */
+    static boolean isLimelight(String className) {
+        return className != null && className.endsWith(".Limelight3A");
+    }
+
+    /**
+     * Whether the hardware map holds a Limelight 3A: TRUE or FALSE once it holds any device, null while it is empty
+     * (the configuration is not loaded yet, or has no devices at all).
+     */
+    static Boolean limelightConfigured(List<HardwareDevice> devices) {
+        if (devices == null || devices.isEmpty()) return null;
+        for (HardwareDevice d : devices) {
+            if (d != null && isLimelight(d.getClass().getName())) return Boolean.TRUE;
+        }
+        return Boolean.FALSE;
+    }
+
+    private static volatile boolean unsafeIterableLookedUp;
+    private static volatile Method unsafeIterable;
+
+    /**
+     * hm.unsafeIterable() when the SDK has it (it skips the lazy I2C initialization the regular iterator triggers);
+     * the map itself on older SDKs, which initialize every device when the configuration loads anyway.
+     */
+    @SuppressWarnings("unchecked")
+    private static Iterable<HardwareDevice> iterableOf(HardwareMap hm) throws Exception {
+        if (!unsafeIterableLookedUp) {
+            Method m = null;
+            try {
+                m = HardwareMap.class.getMethod("unsafeIterable");
+            } catch (Throwable ignored) {
+            }
+            unsafeIterable = m;
+            unsafeIterableLookedUp = true;
+        }
+        Method m = unsafeIterable;
+        return m != null ? (Iterable<HardwareDevice>) m.invoke(hm) : hm;
+    }
+
     /** Devices of the hardware map, without initializing anything. */
     static List<HardwareDevice> devicesOf(HardwareMap hm) {
         List<HardwareDevice> out = new ArrayList<HardwareDevice>();
         if (hm == null) return out;
         try {
-            Iterator<HardwareDevice> it = hm.unsafeIterable().iterator();
+            Iterator<HardwareDevice> it = iterableOf(hm).iterator();
             while (it.hasNext()) {
                 HardwareDevice d = it.next();
                 if (d != null) out.add(d);
@@ -293,11 +338,15 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
         }
     }
 
-    /** Lowest voltage of all voltage sensors (hubs), or NaN. */
-    double batteryVolts() {
-        HardwareMap hm = hardwareMap();
+    /** Devices of the current hardware map (empty until the configuration is loaded). */
+    List<HardwareDevice> devices() {
+        return devicesOf(hardwareMap());
+    }
+
+    /** Lowest voltage of all voltage sensors (hubs) among the given devices, or NaN. */
+    static double batteryVolts(List<HardwareDevice> devices) {
         double min = Double.NaN;
-        for (HardwareDevice d : devicesOf(hm)) {
+        for (HardwareDevice d : devices) {
             if (!(d instanceof VoltageSensor)) continue;
             try {
                 double v = ((VoltageSensor) d).getVoltage();

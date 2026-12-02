@@ -15,11 +15,32 @@ function base(hostArg: unknown, portArg: unknown): string {
   return `http://${host}:${port}`;
 }
 
+/** The FTC Robot Controller app's own web server (the RC console).  It answers whether or not the Kinetic library is in the code. */
+const RC_CONSOLE_PORT = 8080;
+
+/** true when something answers at http://host:8080 within a short timeout. */
+async function rcConsoleAnswers(url: string): Promise<boolean> {
+  try {
+    const u = new URL(url);
+    await fetch(`http://${u.hostname}:${RC_CONSOLE_PORT}/`, { signal: AbortSignal.timeout(2500) });
+    return true; // any HTTP answer (even an error status) means the Robot Controller app is running
+  } catch {
+    return false;
+  }
+}
+
 async function get(url: string, timeoutMs: number): Promise<Response> {
   try {
     return await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
   } catch (e) {
     const why = e instanceof Error && e.name === 'TimeoutError' ? 'timed out' : e instanceof Error ? e.message : String(e);
+    if (await rcConsoleAnswers(url)) {
+      throw new Error(
+        `The robot app is running, but the ${PRODUCT} robot library is not in its code, so there is nothing to download from ${url} (${why}). ` +
+          `Install ${PRODUCT} into the project (Code & Deploy page), apply kinetic.gradle, then build and deploy once. ` +
+          'Blocks and OnBot Java code is on the Robot Controller console (Robot Web Apps page).',
+      );
+    }
     throw new Error(`Cannot reach ${url} (${why}). Is the laptop on the robot Wi-Fi and the robot app running?`);
   }
 }

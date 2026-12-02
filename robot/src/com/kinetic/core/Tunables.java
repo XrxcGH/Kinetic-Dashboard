@@ -1,5 +1,7 @@
 package com.kinetic.core;
 
+import com.kinetic.KineticTunable;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -21,6 +23,10 @@ import java.util.TreeMap;
 /**
  * Live-tunable static fields (reflection over registered classes and their nested classes, recursively), with saved
  * overrides persisted as JSON ({id: value}) in the storage directory and applied at registration.
+ *
+ * <p>Fields and classes may carry {@link KineticTunable}: its label, units, range, step, description, role, and
+ * whileRunning flag are published with the field, and the range and whileRunning rules are enforced here (a set, save,
+ * or revert that breaks them is refused with a readable message; a saved value outside the range is ignored at start).
  */
 public final class Tunables {
     public static final String FILE_NAME = "tunables.json";
@@ -33,6 +39,27 @@ public final class Tunables {
         void onChanged(String id, Object value);
     }
 
+    /** Manifest version sent with the tunables ("protocol" in TunablesMsg and /api/tunables). */
+    public static final String TUNING_PROTOCOL = "kinetic-tuning/1";
+
+    /** Thrown when a value is outside a field's @KineticTunable range (a refusal, not a type error). */
+    static final class OutOfRangeException extends IllegalArgumentException {
+        OutOfRangeException(String msg) {
+            super(msg);
+        }
+    }
+
+    /** What a field's {@link KineticTunable} says, after validation. */
+    static final class Annotation {
+        String label = "", units = "", description = "", role = "";
+        double min = Double.NEGATIVE_INFINITY, max = Double.POSITIVE_INFINITY, step = 0;
+        boolean declared = true, whileRunning = true;
+
+        boolean hasRange() {
+            return min > Double.NEGATIVE_INFINITY || max < Double.POSITIVE_INFINITY;
+        }
+    }
+
     public static final class Entry {
         public final String id, group, name, className, type;
         final Field field;
@@ -42,6 +69,8 @@ public final class Tunables {
         final String[] enumValues;
         final Object defaultValue; // deep copy captured at registration
         final String defaultJson;
+        /** The field's @KineticTunable after validation; null when the field has none. */
+        Annotation ann;
         String lastJson;
         boolean savedApplied;
 
@@ -73,6 +102,7 @@ public final class Tunables {
     private static final class Group {
         final String name, className;
         final List<Entry> fields = new ArrayList<Entry>();
+        String label = "", description = "";
 
         Group(String name, String className) {
             this.name = name;
@@ -125,6 +155,13 @@ public final class Tunables {
 
     private void walk(Class<?> c, Class<?> top) {
         if (c.isEnum() || c.isAnnotation() || c.isAnonymousClass() || c.isLocalClass() || c.isSynthetic()) return;
+        KineticTunable classAnn = null;
+        try {
+            classAnn = c.getAnnotation(KineticTunable.class);
+        } catch (Throwable ignored) {
+            // unreadable annotation: treat the class as unannotated
+        }
+        if (classAnn != null && classAnn.exclude()) return;
         String group = groupName(c, top);
         Field[] fs;
         try {
@@ -138,13 +175,25 @@ public final class Tunables {
             if (!Modifier.isStatic(mod) || !Modifier.isPublic(mod) || f.isSynthetic()) continue;
             String type = typeOf(f.getType());
             if (type == null) continue;
+            KineticTunable fieldAnn = null;
+            try {
+                fieldAnn = f.getAnnotation(KineticTunable.class);
+            } catch (Throwable ignored) {
+                // unreadable annotation: treat the field as unannotated
+            }
+            if (fieldAnn != null && fieldAnn.exclude()) continue;
             try {
                 f.setAccessible(true);
                 Object v = f.get(null);
                 Entry e = new Entry(group, f, type, deepCopy(v));
+                if (fieldAnn != null) e.ann = readAnnotation(e.id, type, v, fieldAnn);
                 Group g = groups.get(group);
                 if (g == null) {
                     g = new Group(group, c.getName());
+                    if (classAnn != null) {
+                        g.label = classAnn.label() == null ? "" : classAnn.label();
+                        g.description = classAnn.description() == null ? "" : classAnn.description();
+                    }
                     groups.put(group, g);
                 }
                 g.fields.add(e);
@@ -200,6 +249,116 @@ public final class Tunables {
         return null;
     }
 
+    /** True for the types a numeric range applies to (numbers and arrays or tables of numbers). */
+    static boolean isNumericType(String type) {
+        return "double".equals(type) || "float".equals(type) || "int".equals(type) || "long".equals(type)
+                || "short".equals(type) || "byte".equals(type) || "double[]".equals(type) || "float[]".equals(type)
+                || "int[]".equals(type) || "long[]".equals(type) || "double[][]".equals(type) || "int[][]".equals(type);
+    }
+
+    /**
+     * Validates a field's annotation. Never throws: a problem is logged once and the field is published as undeclared
+     * ({@code declared: false}) without a range.
+     */
+    private Annotation readAnnotation(String id, String type, Object codeValue, KineticTunable a) {
+        Annotation m = new Annotation();
+        try {
+            m.label = a.label() == null ? "" : a.label();
+            m.units = a.units() == null ? "" : a.units();
+            m.description = a.description() == null ? "" : a.description();
+            m.role = a.role() == null ? "" : a.role();
+            m.whileRunning = a.whileRunning();
+            double min = a.min(), max = a.max(), step = a.step();
+            String problem = null;
+            if (Double.isNaN(step) || Double.isInfinite(step) || step < 0) {
+                problem = "step must be a finite number of 0 or more, not " + fmt(step);
+                step = 0;
+            }
+            m.step = step;
+            boolean hasRange = min > Double.NEGATIVE_INFINITY || max < Double.POSITIVE_INFINITY;
+            if (problem == null && (Double.isNaN(min) || Double.isNaN(max))) {
+                problem = "min and max must be numbers";
+            } else if (problem == null && min > max) {
+                problem = "min " + fmt(min) + " is greater than max " + fmt(max);
+            } else if (problem == null && hasRange && !isNumericType(type)) {
+                problem = "a range applies only to number fields";
+            } else if (problem == null && hasRange) {
+                String bad = firstOutside(codeValue, min, max);
+                if (bad != null) problem = "the code value " + bad + " is outside " + rangeText(min, max);
+            }
+            if (problem != null) {
+                m.declared = false;
+                core.logInternal("error", id + ": " + problem + "; its range is ignored (@KineticTunable)");
+            } else {
+                m.min = min;
+                m.max = max;
+            }
+        } catch (Throwable t) {
+            m.declared = false;
+            m.min = Double.NEGATIVE_INFINITY;
+            m.max = Double.POSITIVE_INFINITY;
+            core.logInternal("error", id + ": cannot read @KineticTunable: " + t);
+        }
+        return m;
+    }
+
+    /** The first number in v (a number or a nested array of numbers) outside [min, max], formatted; null if none. */
+    static String firstOutside(Object v, double min, double max) {
+        if (v == null) return null;
+        if (v instanceof Number) {
+            double d = ((Number) v).doubleValue();
+            return d < min || d > max ? fmt(d) : null;
+        }
+        if (v.getClass().isArray()) {
+            int n = Array.getLength(v);
+            for (int i = 0; i < n; i++) {
+                String s = firstOutside(Array.get(v, i), min, max);
+                if (s != null) return s;
+            }
+        }
+        return null;
+    }
+
+    static String rangeText(double min, double max) {
+        if (min > Double.NEGATIVE_INFINITY && max < Double.POSITIVE_INFINITY) return fmt(min) + ".." + fmt(max);
+        if (min > Double.NEGATIVE_INFINITY) return "the minimum " + fmt(min);
+        return "the maximum " + fmt(max);
+    }
+
+    static String fmt(double d) {
+        StringBuilder sb = new StringBuilder();
+        if (Double.isNaN(d) || Double.isInfinite(d)) return String.valueOf(d);
+        Json.writeDouble(sb, d);
+        return sb.toString();
+    }
+
+    /** Refuses a converted value outside the entry's range (every element of an array). */
+    private static void checkRange(Entry e, Object v) {
+        Annotation a = e.ann;
+        if (a == null || !a.hasRange()) return;
+        String bad = firstOutside(v, a.min, a.max);
+        if (bad == null) return;
+        String rule;
+        if (a.min > Double.NEGATIVE_INFINITY && a.max < Double.POSITIVE_INFINITY) {
+            rule = "between " + fmt(a.min) + " and " + fmt(a.max);
+        } else if (a.min > Double.NEGATIVE_INFINITY) {
+            rule = "at least " + fmt(a.min);
+        } else {
+            rule = "at most " + fmt(a.max);
+        }
+        String what = e.type.endsWith("]") ? "Every value of " + e.id : e.id;
+        throw new OutOfRangeException(what + " must be " + rule + ", not " + bad);
+    }
+
+    /** True when the entry may not change now (whileRunning = false and an OpMode is RUNNING). */
+    private boolean lockedWhileRunning(Entry e) {
+        return e.ann != null && !e.ann.whileRunning && "RUNNING".equals(core.opModeState());
+    }
+
+    private static String whileRunningMessage(Entry e) {
+        return e.id + " can change only while no OpMode is running";
+    }
+
     static Object deepCopy(Object v) {
         if (v == null || !v.getClass().isArray()) return v;
         int n = Array.getLength(v);
@@ -248,9 +407,52 @@ public final class Tunables {
         for (Group g : groups.values()) {
             List<Object> fs = new ArrayList<Object>();
             for (Entry e : g.fields) fs.add(fieldJsonLocked(e));
-            out.add(Json.obj("name", g.name, "className", g.className, "fields", fs));
+            Map<String, Object> gm = Json.obj("name", g.name, "className", g.className, "fields", fs);
+            if (!g.label.isEmpty()) gm.put("label", g.label);
+            if (!g.description.isEmpty()) gm.put("description", g.description);
+            out.add(gm);
         }
         return out;
+    }
+
+    /**
+     * The full tunables manifest: {@code groups} (as {@link #groupsJson()}), {@code protocol} ({@link #TUNING_PROTOCOL}),
+     * {@code overrides} (how many fields differ from the code), and {@code snapshot} (paste-ready text listing them).
+     * Used by TunablesMsg and GET /api/tunables.
+     */
+    public synchronized Map<String, Object> manifestJson() {
+        return Json.obj("groups", groupsJson(), "protocol", TUNING_PROTOCOL, "overrides", overrideCount(),
+                "snapshot", snapshotText());
+    }
+
+    /** Number of fields whose current value differs from the value compiled into the code. */
+    public synchronized int overrideCount() {
+        int n = 0;
+        for (Entry e : entries.values()) {
+            if (!Json.write(currentValue(e)).equals(e.defaultJson)) n++;
+        }
+        return n;
+    }
+
+    /**
+     * Paste-ready text: a two-line header, then one line per field whose value differs from the code,
+     * {@code "<id> = <value>   (code <default>[, saved on the robot])"}. Empty when nothing differs. This is how a tuned
+     * value becomes permanent: a person types it into the named constant and redeploys; Kinetic never edits Java itself.
+     */
+    public synchronized String snapshotText() {
+        StringBuilder sb = new StringBuilder();
+        for (Entry e : entries.values()) {
+            String cur = Json.write(currentValue(e));
+            if (cur.equals(e.defaultJson)) continue;
+            if (sb.length() == 0) {
+                sb.append("# Kinetic tuning snapshot: values on the robot that differ from the code.\n");
+                sb.append("# Type each one into the named constant and redeploy. Kinetic never edits your Java on its own.\n");
+            }
+            sb.append(e.id).append(" = ").append(cur).append("   (code ").append(e.defaultJson);
+            if (saved.containsKey(e.id)) sb.append(", saved on the robot");
+            sb.append(")\n");
+        }
+        return sb.toString();
     }
 
     public synchronized Map<String, Object> fieldJson(String id) {
@@ -269,6 +471,18 @@ public final class Tunables {
         if (e.readOnly) {
             m.put("readOnly", true);
             m.put("readOnlyReason", e.readOnlyReason);
+        }
+        Annotation a = e.ann;
+        if (a != null) {
+            if (!a.label.isEmpty()) m.put("label", a.label);
+            if (!a.units.isEmpty()) m.put("units", a.units);
+            if (a.min > Double.NEGATIVE_INFINITY) m.put("min", a.min);
+            if (a.max < Double.POSITIVE_INFINITY) m.put("max", a.max);
+            if (a.step > 0) m.put("step", a.step);
+            if (!a.description.isEmpty()) m.put("description", a.description);
+            if (!a.role.isEmpty()) m.put("role", a.role);
+            m.put("declared", a.declared);
+            m.put("whileRunning", a.whileRunning);
         }
         return m;
     }
@@ -295,6 +509,7 @@ public final class Tunables {
             Entry e = entries.get(id);
             if (e == null) throw new IllegalArgumentException("Unknown tunable '" + id + "'");
             if (e.readOnly) throw new IllegalArgumentException(e.id + " is read-only (" + e.readOnlyReason + ")");
+            if (lockedWhileRunning(e)) throw new IllegalArgumentException(whileRunningMessage(e));
             applyLocked(e, jsonValue);
             newValue = currentValue(e);
         }
@@ -304,6 +519,7 @@ public final class Tunables {
     private void applyLocked(Entry e, Object jsonValue) {
         Class<?> t = e.field.getType();
         Object v = convert(t, jsonValue, e.id);
+        checkRange(e, v);
         try {
             if (e.finalArray) {
                 Object target = e.field.get(null);
@@ -431,9 +647,10 @@ public final class Tunables {
         List<String> changed = new ArrayList<String>();
         synchronized (this) {
             if (storageDir == null) throw new IOException("Kinetic has no storage folder yet");
+            refuseLockedWhileRunning(ids);
             if (ids == null) {
                 for (Entry e : entries.values()) {
-                    if (e.readOnly) continue;
+                    if (e.readOnly || lockedWhileRunning(e)) continue;
                     Object cur = currentValue(e);
                     String j = Json.write(cur);
                     if (!j.equals(e.defaultJson)) {
@@ -460,10 +677,20 @@ public final class Tunables {
         return changed;
     }
 
+    /** Refuses (before anything changes) a save or revert that names a field locked while an OpMode is RUNNING. */
+    private void refuseLockedWhileRunning(Collection<String> ids) {
+        if (ids == null) return;
+        for (String id : ids) {
+            Entry e = entries.get(id);
+            if (e != null && lockedWhileRunning(e)) throw new IllegalArgumentException(whileRunningMessage(e));
+        }
+    }
+
     /** Restores compiled defaults and forgets saved overrides (ids null = all). Returns the ids reverted. */
     public List<String> revert(Collection<String> ids) throws IOException {
         List<String> changed = new ArrayList<String>();
         synchronized (this) {
+            refuseLockedWhileRunning(ids);
             Collection<String> targets = ids != null ? ids : new ArrayList<String>(entries.keySet());
             for (String id : targets) {
                 Entry e = entries.get(id);
@@ -471,6 +698,7 @@ public final class Tunables {
                     if (ids != null && saved.remove(id) == null) throw new IOException("Unknown tunable '" + id + "'");
                     continue;
                 }
+                if (ids == null && lockedWhileRunning(e)) continue;
                 boolean wasSaved = saved.remove(id) != null;
                 String cur = Json.write(currentValue(e));
                 if (!e.readOnly && !cur.equals(e.defaultJson)) {
@@ -516,6 +744,8 @@ public final class Tunables {
             try {
                 applyLocked(e, v);
                 applied.add(e.id + " = " + Json.write(v));
+            } catch (OutOfRangeException ex) {
+                core.logInternal("warn", "Saved value for " + e.id + " ignored: " + ex.getMessage());
             } catch (Exception ex) {
                 core.logInternal("error", "Saved value for " + e.id + " ignored: " + ex.getMessage());
             }

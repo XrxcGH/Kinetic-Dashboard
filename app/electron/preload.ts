@@ -1,5 +1,5 @@
 // Preload: a generic, minimal bridge.  The typed API lives in src/lib/ipc.ts (renderer) and shared/ipc.ts (contract).
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webFrame } from 'electron';
 
 contextBridge.exposeInMainWorld('kineticNative', {
   invoke: (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args),
@@ -7,5 +7,9 @@ contextBridge.exposeInMainWorld('kineticNative', {
     const listener = (_e: unknown, payload: unknown) => cb(payload);
     ipcRenderer.on(channel, listener);
     return () => ipcRenderer.removeListener(channel, listener);
+  },
+  /** UI scale as Chromium page zoom (components/uiScale.ts), so media queries and pointer math stay in one unit. */
+  setZoomFactor: (factor: number) => {
+    if (typeof factor === 'number' && Number.isFinite(factor) && factor >= 0.5 && factor <= 3) webFrame.setZoomFactor(factor);
   },
 });

@@ -119,39 +119,57 @@ export async function startRecording(name?: string): Promise<void> {
     return;
   }
   starting = true;
-  const recName = (name || `recording-${fileStamp()}`).replace(/[\\/:*?"<>|]/g, '_');
+  // Whatever happens below, clear the guard: a throw must not leave later start attempts silently ignored.
   let mode: 'native' | 'memory' = 'memory';
-  let file: string | null = null;
-  if (isElectron) {
-    try {
-      const r = await native.recorder.start(recName);
-      file = r?.file ?? null;
-      mode = 'native';
-    } catch (e) {
-      notify(`The desktop app could not start a recording file (${e instanceof Error ? e.message : String(e)}). Recording in memory instead.`, 'warn');
+  try {
+    const recName = (name || `recording-${fileStamp()}`).replace(/[\\/:*?"<>|]/g, '_');
+    let file: string | null = null;
+    if (isElectron) {
+      try {
+        const r = await native.recorder.start(recName);
+        file = r?.file ?? null;
+        mode = 'native';
+      } catch (e) {
+        notify(`The desktop app could not start a recording file (${e instanceof Error ? e.message : String(e)}). Recording in memory instead.`, 'warn');
+      }
     }
+    buffer = [];
+    memLines = [];
+    msgCount = 0;
+    byteCount = 0;
+    chain = Promise.resolve();
+    const t0 = performance.now();
+    for (const m of snapshotMessages()) {
+      const l = line(t0, m);
+      buffer.push(l);
+      msgCount++;
+      byteCount += l.length + 1;
+    }
+    unsubscribe = onRobotMessage((msg, lt) => {
+      const l = line(lt, msg);
+      buffer.push(l);
+      msgCount++;
+      byteCount += l.length + 1;
+    });
+    flushTimer = window.setInterval(flush, 500);
+    useRecorder.setState({ recording: true, startedAt: Date.now(), messages: msgCount, bytes: byteCount, file, name: recName, mode });
+  } catch (e) {
+    // Undo a half-started recording (listener, timer, open native file) so the next attempt starts clean.
+    if (unsubscribe) {
+      unsubscribe();
+      unsubscribe = null;
+    }
+    if (flushTimer != null) {
+      clearInterval(flushTimer);
+      flushTimer = null;
+    }
+    buffer = [];
+    memLines = [];
+    if (mode === 'native') await native.recorder.stop().catch(() => undefined);
+    throw e;
+  } finally {
+    starting = false;
   }
-  buffer = [];
-  memLines = [];
-  msgCount = 0;
-  byteCount = 0;
-  chain = Promise.resolve();
-  const t0 = performance.now();
-  for (const m of snapshotMessages()) {
-    const l = line(t0, m);
-    buffer.push(l);
-    msgCount++;
-    byteCount += l.length + 1;
-  }
-  unsubscribe = onRobotMessage((msg, lt) => {
-    const l = line(lt, msg);
-    buffer.push(l);
-    msgCount++;
-    byteCount += l.length + 1;
-  });
-  flushTimer = window.setInterval(flush, 500);
-  useRecorder.setState({ recording: true, startedAt: Date.now(), messages: msgCount, bytes: byteCount, file, name: recName, mode });
-  starting = false;
   flush();
 }
 

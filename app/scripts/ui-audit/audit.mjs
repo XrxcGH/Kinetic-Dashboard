@@ -1,0 +1,825 @@
+// Kinetic UI audit: opens every page of the renderer (the Vite dev server) in headless Edge or Chrome, across window
+// sizes, themes, UI scales, team colors, and robot states, and reports clipped text, overflow, overlapping text,
+// uneven padding and gaps, small text and targets, low contrast, and colliding canvas labels.
+//
+//   npm run audit:ui -- [--base http://localhost:5180] [--sim ws://localhost:5810/ws] [--out DIR] [--quick]
+//                       [--jobs 3] [--pages dashboard,autos] [--browser PATH] [--no-running] [--headful]
+//
+// See scripts/ui-audit/README.md.  Writes <out>/<run-id>/report.md, report.json, and shots/.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const APP = path.resolve(HERE, '..', '..');
+
+// ------------------------------------------------------------------------------------------------ options
+const argv = process.argv.slice(2);
+const flag = (name) => argv.includes(`--${name}`);
+const opt = (name, def) => {
+  const i = argv.indexOf(`--${name}`);
+  if (i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--')) return argv[i + 1];
+  const eq = argv.find((a) => a.startsWith(`--${name}=`));
+  return eq ? eq.slice(name.length + 3) : def;
+};
+if (flag('help') || flag('h')) {
+  console.log(fs.readFileSync(path.join(HERE, 'audit.mjs'), 'utf8').split('\n').slice(0, 9).join('\n'));
+  process.exit(0);
+}
+const QUICK = flag('quick');
+const BASE = opt('base', process.env.UI_AUDIT_BASE || 'http://localhost:5180').replace(/\/$/, '');
+const SIM = opt('sim', process.env.UI_AUDIT_SIM || 'ws://localhost:5810/ws');
+const OUT_ROOT = path.resolve(opt('out', process.env.UI_AUDIT_OUT || path.join(os.tmpdir(), 'kinetic-ui-audit')));
+const JOBS = Math.max(1, parseInt(opt('jobs', '3'), 10) || 3);
+const ONLY_PAGES = (opt('pages', '') || '').split(',').map((s) => s.trim()).filter(Boolean);
+const RUNNING = !flag('no-running');
+const HEADFUL = flag('headful');
+const SETTLE_MS = parseInt(opt('settle', QUICK ? '450' : '600'), 10);
+const STATE_TIMEOUT_MS = 25000;
+const BROWSERS = [
+  opt('browser', process.env.UI_AUDIT_BROWSER || ''),
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+].filter(Boolean);
+
+const simUrl = new URL(SIM.replace(/^ws/, 'http'));
+const SIM_HOST = simUrl.hostname;
+const SIM_PORT = parseInt(simUrl.port || '5810', 10);
+const BASE_PORT = new URL(BASE).port;
+
+const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+const RUN_ID = `${stamp}${QUICK ? '-quick' : ''}`;
+const OUT = path.join(OUT_ROOT, RUN_ID);
+const SHOTS = path.join(OUT, 'shots');
+fs.mkdirSync(SHOTS, { recursive: true });
+
+const PRELUDE = fs.readFileSync(path.join(HERE, 'prelude.js'), 'utf8');
+const CHECKS = fs.readFileSync(path.join(HERE, 'checks.js'), 'utf8');
+
+const log = (...a) => console.log(`[ui-audit ${((Date.now() - T0) / 1000).toFixed(0).padStart(4)}s]`, ...a);
+const T0 = Date.now();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'x';
+const withTimeout = (p, ms, what) => {
+  let timer;
+  return Promise.race([p, new Promise((_, rej) => (timer = setTimeout(() => rej(new Error(`timeout after ${ms} ms: ${what}`)), ms)))]).finally(() => clearTimeout(timer));
+};
+
+// ------------------------------------------------------------------------------------------------ pages
+/** Every page from src/pages/index.ts (id, label, optional), in navigation order, so new pages are audited too. */
+function readPages() {
+  const src = fs.readFileSync(path.join(APP, 'src', 'pages', 'index.ts'), 'utf8');
+  const start = src.indexOf('export const pages');
+  const body = start >= 0 ? src.slice(start, src.indexOf('];', start)) : src;
+  const out = [];
+  const re = /\bid:\s*'([^']+)',\s*label:\s*'([^']+)'/g;
+  let m;
+  const idx = [];
+  while ((m = re.exec(body))) idx.push({ id: m[1], label: m[2], at: m.index });
+  idx.forEach((p, i) => {
+    const chunk = body.slice(p.at, i + 1 < idx.length ? idx[i + 1].at : body.length);
+    out.push({ id: p.id, label: p.label, optional: /optional:\s*true/.test(chunk) });
+  });
+  return out;
+}
+
+// ------------------------------------------------------------------------------------------------ simulator
+function simCall(send, { waitFor, timeoutMs = 4000 } = {}) {
+  return new Promise((resolve) => {
+    let ws;
+    const got = { opmodes: null, state: null, result: null };
+    const done = () => {
+      try {
+        ws.close();
+      } catch {
+        /* ignore */
+      }
+      resolve(got);
+    };
+    const timer = setTimeout(done, timeoutMs);
+    try {
+      ws = new WebSocket(SIM);
+    } catch {
+      clearTimeout(timer);
+      resolve(null);
+      return;
+    }
+    ws.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
+    ws.onopen = () => send && ws.send(JSON.stringify(send));
+    ws.onmessage = (e) => {
+      let m;
+      try {
+        m = JSON.parse(e.data);
+      } catch {
+        return;
+      }
+      if (m.t === 'opmodes') got.opmodes = m.list;
+      if (m.t === 'opmodeState') got.state = m;
+      if (m.t === 'result') got.result = m;
+      if (waitFor && waitFor(got)) {
+        clearTimeout(timer);
+        done();
+      }
+    };
+  });
+}
+let reqId = 100;
+const simState = () => simCall(null, { waitFor: (g) => g.opmodes && g.state, timeoutMs: 2500 });
+const simOp = (action, name) => simCall({ t: 'opmode', action, name, req: ++reqId }, { waitFor: (g) => !!g.result, timeoutMs: 5000 });
+const activeName = (st) => (st?.name && !st.name.startsWith('$') && st.state !== 'STOPPED' ? st.name : null);
+
+// ------------------------------------------------------------------------------------------------ combos
+const SIZES = { s: [1024, 640], m: [1366, 768], w: [1600, 900], l: [1920, 1080], xl: [2560, 1440] };
+const GOLD = '#c58a0a';
+function combos(simOk) {
+  const list = [];
+  const c = (size, theme, o = {}) => {
+    const [vw, vh] = SIZES[size];
+    const k = { vw, vh, theme, scale: 1, accent: null, conn: simOk ? 'connected' : 'disconnected', run: null, deep: false, ...o };
+    if (!simOk && k.conn === 'connected') k.conn = 'disconnected';
+    k.label = `${vw}x${vh} ${k.theme} ${Math.round(k.scale * 100)}% ${k.accent ? 'gold' : 'default-color'} ${k.run ? `running-${k.run}` : k.conn}`;
+    k.id = slug(k.label);
+    list.push(k);
+  };
+  if (QUICK) {
+    c('m', 'dark', { deep: true });
+    c('m', 'light', { deep: true });
+    c('m', 'dark', { scale: 1.25 });
+    c('m', 'light', { accent: GOLD });
+    c('m', 'dark', { conn: 'disconnected' });
+    c('m', 'light', { conn: 'disconnected' });
+    if (RUNNING && simOk) {
+      c('m', 'dark', { run: 'teleop' });
+      c('m', 'dark', { run: 'auto' });
+    }
+  } else {
+    for (const size of ['s', 'm', 'w', 'l', 'xl']) for (const theme of ['dark', 'light']) c(size, theme, { deep: true });
+    for (const size of ['s', 'm', 'l']) for (const theme of ['dark', 'light']) c(size, theme, { scale: 1.25 });
+    for (const size of ['m', 'l']) for (const theme of ['dark', 'light']) c(size, theme, { accent: GOLD });
+    for (const size of ['s', 'm', 'l']) for (const theme of ['dark', 'light']) c(size, theme, { conn: 'disconnected' });
+    if (RUNNING && simOk) {
+      for (const size of ['m', 'l']) for (const theme of ['dark', 'light']) c(size, theme, { run: 'teleop' });
+      for (const size of ['m', 'l']) c(size, 'dark', { run: 'auto' });
+    }
+  }
+  return list;
+}
+
+// ------------------------------------------------------------------------------------------------ results
+const results = []; // { combo, page, state, findings, shot, shotFlagged, stats }
+const errors = [];
+
+// ------------------------------------------------------------------------------------------------ browser work
+async function launch() {
+  const exe = BROWSERS.find((p) => fs.existsSync(p));
+  if (!exe) throw new Error('No Edge or Chrome found; pass --browser PATH.');
+  const browser = await puppeteer.launch({
+    executablePath: exe,
+    headless: !HEADFUL,
+    defaultViewport: null,
+    args: ['--hide-scrollbars', '--force-color-profile=srgb', '--font-render-hinting=none', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--no-first-run'],
+  });
+  return { browser, exe };
+}
+
+async function openCombo(browser, combo, pages) {
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  await page.setViewport({ width: combo.vw, height: combo.vh, deviceScaleFactor: 1 });
+  const cfg = {
+    theme: combo.theme,
+    scale: combo.scale,
+    accent: combo.accent,
+    host: combo.conn === 'connected' || combo.run ? SIM_HOST : SIM_HOST,
+    port: SIM_PORT,
+    basePort: BASE_PORT,
+    showPages: pages.filter((p) => p.optional).map((p) => p.id),
+    startPage: pages[0]?.id,
+  };
+  await page.evaluateOnNewDocument(`${PRELUDE}\n;__kineticAuditPrelude(${JSON.stringify(cfg)});`);
+  page.on('pageerror', (e) => errors.push({ combo: combo.label, where: 'page', message: String(e?.message || e).slice(0, 300) }));
+  await page.goto(BASE, { waitUntil: 'load', timeout: 30000 });
+  await page.waitForSelector('nav.nav .nav-item', { timeout: 20000 });
+  await page.evaluate(CHECKS);
+  await ensureConnection(page, combo);
+  return { context, page };
+}
+
+// The connection bar: a Disconnect button while connected or connecting, a Connect button otherwise; the status
+// text says "Connecting…" until the robot answers.
+const isConnected = () => {
+  const btn = [...document.querySelectorAll('header button, .connbar button')].some((b) => b.textContent.trim() === 'Disconnect');
+  const st = document.querySelector('.connbar-status')?.textContent || '';
+  return btn && !/connecting|not connected|no .* library/i.test(st);
+};
+const isDisconnected = () => [...document.querySelectorAll('header button, .connbar button')].some((b) => b.textContent.trim() === 'Connect');
+
+async function ensureConnection(page, combo) {
+  const want = combo.conn === 'disconnected' && !combo.run ? 'err' : 'ok';
+  if (want === 'err') {
+    // Disconnect stops the auto-reconnect.
+    for (let i = 0; i < 20; i++) {
+      const clicked = await page.evaluate(() => {
+        const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Disconnect');
+        if (b) b.click();
+        return !!b;
+      });
+      if (!clicked && (await page.evaluate(isDisconnected))) break;
+      await sleep(250);
+    }
+    await page.waitForFunction(isDisconnected, { timeout: 5000 }).catch(() => {});
+  } else {
+    await page.waitForFunction(isConnected, { timeout: 10000 }).catch(() => errors.push({ combo: combo.label, where: 'connect', message: `Did not connect to the simulator at ${SIM_HOST}:${SIM_PORT}` }));
+    if (combo.run) await sleep(800); // telemetry and values start flowing
+  }
+}
+
+async function settle(page, ms = SETTLE_MS) {
+  await sleep(ms);
+  await page.evaluate(() => document.fonts?.ready).catch(() => {});
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))).catch(() => {});
+}
+
+/** Runs the checks on the current screen, saves screenshots, and records the result. */
+async function capture(page, combo, pageDef, state, { shotAlways = false, scope = null } = {}) {
+  // a reload (crash recovery) loses the injected checks
+  if (!(await page.evaluate(() => !!window.__uiAudit))) await page.evaluate(CHECKS);
+  const base = path.join(SHOTS, combo.id, `${pageDef.id}${state ? '__' + slug(state) : ''}`);
+  fs.mkdirSync(path.dirname(base), { recursive: true });
+  // The page area scrolls (main.page): the checks only see what is on screen, so step through it (unless a dialog
+  // is open, which covers the page anyway).
+  const scroll = await page.evaluate(() => {
+    document.querySelectorAll('[data-audit-scroller]').forEach((e) => e.removeAttribute('data-audit-scroller'));
+    const main = document.querySelector('main.page');
+    if (!main || document.querySelector('[aria-modal="true"]')) return null;
+    // the page area, or the biggest scrolling region inside it (pages that scroll a column instead)
+    const cands = [main, ...main.querySelectorAll('*')].filter((e) => {
+      const s = getComputedStyle(e);
+      return (s.overflowY === 'auto' || s.overflowY === 'scroll') && e.scrollHeight > e.clientHeight + 24 && e.clientHeight > 150;
+    });
+    if (!cands.length) return null;
+    cands.sort((x, y) => y.clientWidth * y.clientHeight - x.clientWidth * x.clientHeight);
+    const m = cands[0];
+    m.setAttribute('data-audit-scroller', '');
+    return { h: m.scrollHeight, c: m.clientHeight, top: m.scrollTop };
+  });
+  const positions = [scroll ? scroll.top : 0];
+  if (scroll && scroll.h > scroll.c + 24) {
+    positions[0] = 0;
+    for (let y = scroll.c * 0.85; positions.length < 6; y += scroll.c * 0.85) {
+      positions.push(Math.min(Math.round(y), scroll.h - scroll.c));
+      if (y >= scroll.h - scroll.c) break;
+    }
+  }
+  const all = [];
+  const seen = new Set();
+  let shot = null;
+  let shotFlagged = null;
+  let stats = null;
+  for (let i = 0; i < positions.length; i++) {
+    if (scroll) {
+      await page.evaluate((y) => {
+        const m = document.querySelector('[data-audit-scroller]');
+        if (m) m.scrollTop = y;
+      }, positions[i]);
+      if (i > 0 || scroll.top !== positions[0]) await settle(page, 120);
+    }
+    const res = await page.evaluate((o) => window.__uiAudit.run(o), { scope });
+    stats = stats ? { ...stats, ms: stats.ms + res.stats.ms } : res.stats;
+    const fresh = res.findings.filter((f) => {
+      const k = `${f.check}|${f.sel}|${f.text.slice(0, 60)}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    for (const f of fresh) f.scrollY = positions[i];
+    all.push(...fresh);
+    const suffix = i ? `__s${i + 1}` : '';
+    if (shotAlways || fresh.length) {
+      const p = `${base}${suffix}.png`;
+      await page.screenshot({ path: p });
+      shot ??= p;
+    }
+    if (fresh.length) {
+      await page.evaluate((f) => window.__uiAudit.outline(f), fresh);
+      const p = `${base}${suffix}__flagged.png`;
+      await page.screenshot({ path: p });
+      await page.evaluate(() => window.__uiAudit.clearOutline());
+      for (const f of fresh) f.shot = p;
+      shotFlagged ??= p;
+    }
+  }
+  if (scroll) await page.evaluate((y) => document.querySelector('[data-audit-scroller]') && (document.querySelector('[data-audit-scroller]').scrollTop = y), scroll.top).catch(() => {});
+  results.push({ combo: combo.label, comboId: combo.id, page: pageDef.id, pageLabel: pageDef.label, state: state || '', findings: all, stats, shot, shotFlagged });
+}
+
+/** Closes toasts and tips (they are audited on the screen where they first appear, then would cover later screens). */
+async function dismissToasts(page) {
+  return page
+    .evaluate(() => {
+      let n = 0;
+      for (const b of document.querySelectorAll('.toast button, .toast-stack button, [class*="toast"] button')) {
+        const t = `${b.getAttribute('aria-label') || ''} ${b.getAttribute('title') || ''} ${b.textContent || ''}`;
+        if (/dismiss|close|got it|^\s*[×✕x]\s*$/i.test(t)) {
+          b.click();
+          n++;
+        }
+      }
+      return n;
+    })
+    .catch(() => 0);
+}
+
+async function step(combo, pageDef, state, fn) {
+  try {
+    await withTimeout(fn(), STATE_TIMEOUT_MS, `${pageDef.id} ${state}`);
+    return true;
+  } catch (e) {
+    errors.push({ combo: combo.label, where: `${pageDef.label}${state ? ' › ' + state : ''}`, message: String(e?.message || e).slice(0, 300) });
+    return false;
+  }
+}
+
+async function goPage(page, p) {
+  const ok = await page.evaluate((label) => {
+    const b = [...document.querySelectorAll('nav.nav button.nav-item')].find((x) => (x.getAttribute('title') || '').startsWith(label + ':'));
+    if (b) b.click();
+    return !!b;
+  }, p.label);
+  if (!ok) {
+    // not in the menu (an optional page): open it the way the app restores the last page
+    await page.evaluate((id) => localStorage.setItem('kinetic.page', id), p.id);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('nav.nav .nav-item', { timeout: 20000 });
+    await page.evaluate(CHECKS);
+  }
+  await page.waitForFunction((label) => document.querySelector('main.page')?.getAttribute('aria-label') === label, { timeout: 8000 }, p.label);
+}
+
+const closeDialogs = async (page) => {
+  for (let i = 0; i < 3; i++) {
+    const open = await page.evaluate(() => !!document.querySelector('[aria-modal="true"], [role="menu"]'));
+    if (!open) return;
+    await page.keyboard.press('Escape');
+    await sleep(150);
+  }
+};
+
+/** Every tab of every tab list on the page (not the side menu). */
+async function visitTabs(page, combo, p) {
+  const lists = await page.evaluate(() =>
+    [...document.querySelectorAll('main.page [role="tablist"]')]
+      .filter((l) => l.getBoundingClientRect().width > 0)
+      .map((l, i) => {
+        l.setAttribute('data-audit-tablist', String(i));
+        const tabs = [...l.querySelectorAll('[role="tab"]')].filter((t) => t.getBoundingClientRect().width > 0);
+        return { i, label: l.getAttribute('aria-label') || `tabs ${i + 1}`, tabs: tabs.map((t) => (t.getAttribute('aria-label') || t.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40)), selected: tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true') };
+      }),
+  );
+  for (const l of lists.slice(0, 3)) {
+    for (let t = 0; t < Math.min(l.tabs.length, 12); t++) {
+      if (t === l.selected) continue;
+      const state = `${l.label}: ${l.tabs[t] || 'tab ' + (t + 1)}`;
+      await step(combo, p, state, async () => {
+        const ok = await page.evaluate((li, ti) => {
+          const l = document.querySelector(`[data-audit-tablist="${li}"]`);
+          const tabs = l ? [...l.querySelectorAll('[role="tab"]')].filter((x) => x.getBoundingClientRect().width > 0) : [];
+          if (!tabs[ti]) return false;
+          tabs[ti].click();
+          return true;
+        }, l.i, t);
+        if (!ok) return;
+        await settle(page, Math.min(SETTLE_MS, 400));
+        await capture(page, combo, p, state);
+      });
+    }
+    if (l.selected >= 0)
+      await page
+        .evaluate((li, ti) => {
+          const l = document.querySelector(`[data-audit-tablist="${li}"]`);
+          const tabs = l ? [...l.querySelectorAll('[role="tab"]')].filter((x) => x.getBoundingClientRect().width > 0) : [];
+          tabs[ti]?.click();
+        }, l.i, l.selected)
+        .catch(() => {});
+  }
+}
+
+const clickBy = (page, fn, arg) => page.evaluate(fn, arg);
+
+/**
+ * Radio-like view switches that are not tab lists (the Field card's "Red side / Blue side / Top"): a parent whose
+ * children are 2 to 5 buttons that all carry aria-pressed, exactly one pressed.  Each other choice is visited, then
+ * the original one is pressed again.
+ */
+async function visitViewSwitches(page, combo, p) {
+  const groups = await page.evaluate(() => {
+    const out = [];
+    const parents = new Set([...document.querySelectorAll('main.page button[aria-pressed]')].map((b) => b.parentElement));
+    for (const par of parents) {
+      if (!par || par.closest('[aria-modal="true"]')) continue;
+      const kids = [...par.children].filter((k) => k.getBoundingClientRect().width > 0);
+      const btns = kids.filter((k) => k.tagName === 'BUTTON' && k.hasAttribute('aria-pressed'));
+      if (btns.length < 2 || btns.length > 5 || btns.length !== kids.filter((k) => k.tagName === 'BUTTON').length) continue;
+      const pressed = btns.filter((b) => b.getAttribute('aria-pressed') === 'true');
+      if (pressed.length !== 1) continue;
+      const gi = out.length;
+      par.setAttribute('data-audit-switch', String(gi));
+      out.push({ i: gi, labels: btns.map((b) => (b.getAttribute('aria-label') || b.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 30)), selected: btns.indexOf(pressed[0]) });
+    }
+    return out.slice(0, 2);
+  });
+  const press = (gi, bi) =>
+    page.evaluate(
+      (g, b) => {
+        const par = document.querySelector(`[data-audit-switch="${g}"]`);
+        const btns = par ? [...par.children].filter((k) => k.tagName === 'BUTTON' && k.hasAttribute('aria-pressed') && k.getBoundingClientRect().width > 0) : [];
+        btns[b]?.click();
+        return !!btns[b];
+      },
+      gi,
+      bi,
+    );
+  for (const g of groups) {
+    for (let b = 0; b < g.labels.length; b++) {
+      if (b === g.selected) continue;
+      const state = `View: ${g.labels[b] || 'option ' + (b + 1)}`;
+      await step(combo, p, state, async () => {
+        if (!(await press(g.i, b))) return;
+        await settle(page, Math.min(SETTLE_MS, 400));
+        await capture(page, combo, p, state);
+      });
+    }
+    await press(g.i, g.selected).catch(() => {});
+    await settle(page, 150);
+  }
+}
+
+/** Dashboard extras: side panel closed / Widgets / Topics, menus, Shortcuts, About, three widget settings dialogs. */
+async function visitDashboard(page, combo, p) {
+  const panelOpen = () => page.evaluate(() => document.querySelector('.dash-panel-toggle')?.getAttribute('aria-pressed') === 'true');
+  await step(combo, p, 'Side panel closed', async () => {
+    if (await panelOpen()) await page.click('.dash-panel-toggle');
+    await settle(page, 300);
+    await capture(page, combo, p, 'Side panel closed');
+  });
+  await step(combo, p, 'Add widget (side panel: Widgets)', async () => {
+    await page.click('.dash-add');
+    await settle(page, 400);
+    await capture(page, combo, p, 'Add widget (side panel: Widgets)', { shotAlways: true });
+  });
+  await step(combo, p, 'Side panel: Topics', async () => {
+    const ok = await clickBy(page, () => {
+      const t = [...document.querySelectorAll('.sd-tabs [role="tab"]')].find((x) => /topic/i.test(x.textContent));
+      t?.click();
+      return !!t;
+    });
+    if (!ok) return;
+    await settle(page, 400);
+    await capture(page, combo, p, 'Side panel: Topics');
+  });
+  await step(combo, p, 'close panel', async () => {
+    if (await panelOpen()) await page.click('.dash-panel-toggle');
+    await settle(page, 200);
+  });
+  // menus of the menu bar
+  const menus = await page.evaluate(() => [...document.querySelectorAll('[role="menubar"] > [role="menuitem"], [role="menubar"] [role="menuitem"][aria-haspopup]')].map((m) => m.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean));
+  for (const name of [...new Set(menus)].slice(0, 8)) {
+    await step(combo, p, `Menu: ${name}`, async () => {
+      await clickBy(page, (n) => [...document.querySelectorAll('[role="menubar"] [role="menuitem"]')].find((m) => m.textContent.replace(/\s+/g, ' ').trim() === n)?.click(), name);
+      await settle(page, 250);
+      await capture(page, combo, p, `Menu: ${name}`);
+      await closeDialogs(page);
+    });
+  }
+  await step(combo, p, 'Dialog: Keyboard shortcuts', async () => {
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await page.keyboard.type('?');
+    await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+    await settle(page, 300);
+    await capture(page, combo, p, 'Dialog: Keyboard shortcuts', { shotAlways: true });
+    await closeDialogs(page);
+  });
+  await step(combo, p, 'Dialog: About', async () => {
+    await clickBy(page, () => [...document.querySelectorAll('[role="menubar"] [role="menuitem"]')].find((m) => /^help$/i.test(m.textContent.trim()))?.click());
+    await sleep(200);
+    const ok = await clickBy(page, () => {
+      const it = [...document.querySelectorAll('[role="menu"] [role="menuitem"], [role="menu"] button')].find((m) => /about/i.test(m.textContent));
+      it?.click();
+      return !!it;
+    });
+    if (!ok) throw new Error('About Kinetic menu item not found');
+    await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+    await settle(page, 300);
+    await capture(page, combo, p, 'Dialog: About', { shotAlways: true });
+    await closeDialogs(page);
+  });
+  // widget settings for three different widgets (a field first when there is one)
+  const picks = await page.evaluate(() => {
+    const btns = [...document.querySelectorAll('.wf .wf-btn-settings')].filter((b) => b.getBoundingClientRect().width > 0);
+    const named = btns.map((b) => ({ id: b.closest('[data-widget-id]')?.getAttribute('data-widget-id'), title: (b.getAttribute('aria-label') || '').replace(/^Settings for /, ''), hasCanvas: !!b.closest('.wf')?.querySelector('canvas') }));
+    const out = [];
+    const field = named.find((n) => /field/i.test(n.title));
+    if (field) out.push(field);
+    const canvas = named.find((n) => n.hasCanvas && !out.includes(n));
+    if (canvas) out.push(canvas);
+    for (const n of named) if (out.length < 3 && !out.includes(n) && !out.some((o) => o.title === n.title)) out.push(n);
+    return out.slice(0, 3);
+  });
+  for (const w of picks) {
+    const state = `Dialog: Widget settings (${w.title})`;
+    await step(combo, p, state, async () => {
+      await clickBy(page, (id) => document.querySelector(`[data-widget-id="${id}"] .wf-btn-settings`)?.click(), w.id);
+      await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+      await settle(page, 300);
+      await capture(page, combo, p, state, { shotAlways: true });
+      await closeDialogs(page);
+    });
+  }
+}
+
+async function auditCombo(browser, combo, pages) {
+  let ctxPage;
+  try {
+    ctxPage = await withTimeout(openCombo(browser, combo, pages), 60000, `open ${combo.label}`);
+  } catch (e) {
+    errors.push({ combo: combo.label, where: 'start', message: String(e?.message || e).slice(0, 300) });
+    return;
+  }
+  const { context, page } = ctxPage;
+  try {
+    for (const p of pages) {
+      const ok = await step(combo, p, '', async () => {
+        await closeDialogs(page);
+        await goPage(page, p);
+        await settle(page, combo.run ? SETTLE_MS + 300 : SETTLE_MS);
+        await capture(page, combo, p, '', { shotAlways: true });
+        // Toasts are audited where they first appear; the page under them is audited again once they are closed
+        // (otherwise the first page's content under a toast is only seen in the deep combos).
+        if (await dismissToasts(page)) {
+          await settle(page, 250);
+          await capture(page, combo, p, 'Toasts closed');
+        }
+      });
+      if (!ok) {
+        // recover: reload the app on this page
+        await page.goto(BASE, { waitUntil: 'load' }).catch(() => {});
+        await page.evaluate(CHECKS).catch(() => {});
+        await ensureConnection(page, combo).catch(() => {});
+        continue;
+      }
+      if (combo.deep) {
+        await visitTabs(page, combo, p);
+        await visitViewSwitches(page, combo, p);
+        if (p.id === 'dashboard') await visitDashboard(page, combo, p);
+        await closeDialogs(page);
+      }
+    }
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
+
+async function pool(items, n, fn) {
+  let i = 0;
+  const workers = Array.from({ length: Math.min(n, items.length) }, async () => {
+    while (i < items.length) {
+      const k = items[i++];
+      const t = Date.now();
+      await fn(k);
+      log(`done ${k.label} (${((Date.now() - t) / 1000).toFixed(1)} s)`);
+    }
+  });
+  await Promise.all(workers);
+}
+
+// ------------------------------------------------------------------------------------------------ report
+const CHECK_INFO = {
+  'clip-text': 'Clipped or truncated text',
+  'clip-text-allowed': 'Allowed truncation without a tooltip',
+  'clip-element': 'Element cut by its container',
+  'page-hscroll': 'Sideways page scroll',
+  hscroll: 'Box scrolls sideways',
+  'viewport-overflow': 'Runs past the window edge',
+  'card-overflow': 'Sticks out of its card/panel',
+  'text-overlap': 'Overlapping text',
+  'toast-covers': 'Toast covers a card, panel, or canvas',
+  'toast-lane-tall': 'Toast lane taller than the page area',
+  'padding-asym': 'Uneven left/right padding',
+  'padding-asym-v': 'Uneven top/bottom padding',
+  'padding-small': 'Padding under 8 px',
+  'gap-uneven': 'Uneven vertical gaps',
+  'icon-misalign': 'Icon and text not centered',
+  'chip-overlap': 'Badges, chips, or buttons run into each other',
+  'align-inconsistent': 'Row not aligned with its siblings',
+  'canvas-label-hidden': 'Canvas label hidden under a box',
+  'font-small': 'Text under 11 px',
+  'target-small': 'Click target under 24x24',
+  contrast: 'Low text contrast',
+  'canvas-label-overlap': 'Canvas labels collide',
+  'canvas-label-crowded': 'Canvas labels nearly touch (under 3 px)',
+  'canvas-label-on-mark': 'Canvas label on a dot/badge',
+  'canvas-label-on-line': 'Canvas label crossed by a line',
+  'canvas-label-outside': 'Canvas label cut at the canvas edge',
+  'canvas-label-small': 'Canvas label under 10 px',
+};
+const SEV_NAME = { 3: 'high', 2: 'medium', 1: 'low' };
+/** Findings in the app frame (menu, connection bar, status bar) are listed once, under this pseudo page. */
+const SHELL = { id: '_shell', label: 'App frame (menu, connection bar, status bar)' };
+
+function aggregate(allCombos) {
+  const map = new Map();
+  for (const r of results) {
+    for (const f of r.findings) {
+      // one finding per element and text on a page, across sizes, themes, and the page's tabs and dialogs; live
+      // numbers (latency, battery, timestamps) do not make a new finding
+      const pageId = f.shell ? SHELL.id : r.page;
+      // Canvas labels are mostly fixed names ("UP 42-45" and "UP 34-37" are different labels): only decimals there.
+      const norm = f.check.startsWith('canvas') ? f.text.replace(/\d+[.:]\d+/g, '#') : f.text.replace(/\d+(?:[.:]\d+)*/g, '#');
+      const key = [f.check, pageId, f.sel, norm.slice(0, 60)].join('|');
+      let g = map.get(key);
+      if (!g) {
+        g = { key, check: f.check, sev: f.sev, page: pageId, pageLabel: f.shell ? SHELL.label : r.pageLabel, state: r.state, sel: f.sel, ctx: f.ctx, text: f.text, detail: f.detail, data: f.data, rect: f.rect, where: [], states: new Set(), shot: f.shot || r.shotFlagged, details: new Set() };
+        map.set(key, g);
+      }
+      g.where.push(r.combo);
+      g.states.add(f.shell ? `${r.pageLabel}${r.state ? ' › ' + r.state : ''}` : r.state || '(page)');
+      g.details.add(f.detail);
+    }
+  }
+  const groups = [...map.values()].map((g) => ({ ...g, where: [...new Set(g.where)], states: [...g.states], details: [...g.details] }));
+  // contrast below 3:1 is worse than a near miss
+  for (const g of groups) if (g.check === 'contrast' && g.data?.ratio < 3) g.sev = 3;
+  groups.sort((a, b) => b.sev - a.sev || b.where.length - a.where.length || a.check.localeCompare(b.check));
+  return groups;
+}
+
+function writeReport(meta, groups, pagesIn) {
+  const pages = [SHELL, ...pagesIn];
+  const rel = (p) => (p ? path.relative(OUT, p).split(path.sep).join('/') : '');
+  const md = [];
+  const totals = {};
+  for (const g of groups) totals[g.check] = (totals[g.check] || 0) + 1;
+  md.push(`# Kinetic UI audit ${RUN_ID}`, '');
+  md.push(`- Mode: **${QUICK ? 'quick' : 'full'}**, ${meta.combos.length} combos, ${results.length} screens checked, ${((Date.now() - T0) / 60000).toFixed(1)} min`);
+  md.push(`- App: ${BASE}  Simulator: ${SIM} (${meta.simOk ? 'reachable' : 'NOT reachable: connected passes ran disconnected'})`);
+  md.push(`- Browser: ${meta.exe}`);
+  if (meta.running.length) md.push(`- OpMode passes: ${meta.running.join('; ')}`);
+  for (const n of meta.notes) md.push(`- Note: ${n}`);
+  md.push(`- Pages: ${pages.map((p) => p.label).join(', ')}`);
+  md.push('', '## Totals (unique findings, deduplicated across sizes and themes)', '');
+  md.push('| Check | Severity | Unique | ', '|---|---|---|');
+  const sevOf = (k) => Math.max(...groups.filter((g) => g.check === k).map((g) => g.sev));
+  for (const [k, n] of Object.entries(totals).sort((a, b) => sevOf(b[0]) - sevOf(a[0]) || b[1] - a[1])) md.push(`| ${CHECK_INFO[k] || k} (\`${k}\`) | ${SEV_NAME[sevOf(k)]} | ${n} |`);
+  md.push('', '### Page × check', '');
+  const checks = Object.keys(totals);
+  md.push(`| Page | ${checks.map((c) => `\`${c}\``).join(' | ')} |`, `|---|${checks.map(() => '---').join('|')}|`);
+  for (const p of pages) {
+    const row = checks.map((c) => groups.filter((g) => g.page === p.id && g.check === c).length || '');
+    md.push(`| ${p.label} | ${row.join(' | ')} |`);
+  }
+  if (errors.length) {
+    md.push('', '## Errors while auditing', '');
+    const seen = new Set();
+    for (const e of errors) {
+      const k = e.where + e.message;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      md.push(`- **${e.where}** (${e.combo}): ${e.message}`);
+    }
+  }
+  md.push('', '## Combos', '');
+  for (const c of meta.combos) md.push(`- \`${c.id}\`: ${c.label}${c.deep ? ' (tabs, panels, menus, and dialogs too)' : ''}`);
+  for (const p of pages) {
+    const pg = groups.filter((g) => g.page === p.id);
+    md.push('', `## ${p.label} (${pg.length})`, '');
+    const shotsForPage = results.filter((r) => r.page === p.id && !r.state && r.shot).slice(0, 4);
+    if (shotsForPage.length) md.push(`Screenshots: ${shotsForPage.map((r) => `[${r.comboId}](${rel(r.shot)})`).join(', ')}`, '');
+    if (!pg.length) {
+      md.push('No findings.');
+      continue;
+    }
+    const byCheck = new Map();
+    for (const g of pg) {
+      if (!byCheck.has(g.check)) byCheck.set(g.check, []);
+      byCheck.get(g.check).push(g);
+    }
+    for (const [check, list] of [...byCheck.entries()].sort((a, b) => b[1][0].sev - a[1][0].sev)) {
+      md.push(`### ${CHECK_INFO[check] || check} (${list.length})`, '');
+      list.slice(0, 60).forEach((g, i) => {
+        const where = g.where.length === meta.combos.length ? 'every combo' : g.where.length > 6 ? `${g.where.length} of ${meta.combos.length} combos, e.g. ${g.where.slice(0, 4).join('; ')}` : g.where.join('; ');
+        const sub = g.states.filter((x) => x !== '(page)');
+        const states = sub.length ? `_(${g.states.includes('(page)') ? 'page; ' : ''}${sub.slice(0, 3).join('; ')}${sub.length > 3 ? `; +${sub.length - 3} more` : ''})_ ` : '';
+        md.push(`${i + 1}. **[${SEV_NAME[g.sev]}]** ${g.text ? `"${g.text.replace(/\|/g, '\\|')}" ` : ''}${states}${g.ctx ? `in ${g.ctx} ` : ''}`);
+        md.push(`   - ${g.details.slice(0, 2).join(' / ')}${g.details.length > 2 ? ` (+${g.details.length - 2} variants)` : ''}`);
+        if (g.check === 'gap-uneven' && g.data?.children) md.push(`   - children: ${g.data.children.join(' · ')}`);
+        md.push(`   - \`${g.sel}\``);
+        md.push(`   - seen in: ${where}${g.shot ? ` · [flagged screenshot](${rel(g.shot)})` : ''}`);
+      });
+      if (list.length > 60) md.push(`- … and ${list.length - 60} more (see report.json)`);
+      md.push('');
+    }
+  }
+  fs.writeFileSync(path.join(OUT, 'report.md'), md.join('\n'));
+  fs.writeFileSync(
+    path.join(OUT, 'report.json'),
+    JSON.stringify({ runId: RUN_ID, quick: QUICK, base: BASE, sim: SIM, ...meta, minutes: (Date.now() - T0) / 60000, totals, errors, findings: groups, screens: results.map((r) => ({ combo: r.combo, page: r.page, state: r.state, count: r.findings.length, shot: r.shot && rel(r.shot), shotFlagged: r.shotFlagged && rel(r.shotFlagged), stats: r.stats })) }, null, 1),
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ main
+async function main() {
+  // the app must be up
+  try {
+    const r = await fetch(BASE);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  } catch (e) {
+    console.error(`[ui-audit] The app is not reachable at ${BASE} (${e.message}). Start it with "npm run web" (or pass --base).`);
+    process.exit(2);
+  }
+  let pages = readPages();
+  const notes = [];
+  if (ONLY_PAGES.length) pages = pages.filter((p) => ONLY_PAGES.includes(p.id));
+  if (fs.existsSync(path.join(APP, 'src', 'autobuilder')) && !pages.some((p) => /auto.?builder|builder/i.test(p.id + p.label)))
+    notes.push('src/autobuilder exists but no Auto Builder page is registered in src/pages/index.ts yet; it is audited automatically once it is.');
+
+  const before = await simState();
+  const simOk = !!before;
+  if (!simOk) notes.push(`Simulator not reachable at ${SIM}: every pass ran disconnected and the OpMode passes were skipped.`);
+  const list = combos(simOk);
+  log(`${list.length} combos × ${pages.length} pages, ${JOBS} at a time → ${OUT}`);
+
+  const { browser, exe } = await launch();
+  const running = [];
+  let startedByUs = null;
+  const cleanup = async () => {
+    if (startedByUs) await simOp('stop', startedByUs).catch(() => {});
+    startedByUs = null;
+    await browser.close().catch(() => {});
+  };
+  process.on('SIGINT', () => {
+    cleanup().finally(() => process.exit(130));
+  });
+  try {
+    const idle = list.filter((c) => !c.run);
+    const already = activeName(before?.state);
+    if (already) notes.push(`An OpMode was already active on the simulator (${already} ${before.state.state}); the "idle" passes saw it running.`);
+    await pool(idle, JOBS, (c) => auditCombo(browser, c, pages));
+
+    for (const kind of ['teleop', 'auto']) {
+      const runs = list.filter((c) => c.run === kind);
+      if (!runs.length) continue;
+      const st = await simState();
+      const ops = st?.opmodes || [];
+      const pick =
+        kind === 'teleop'
+          ? ops.find((o) => o.name === 'Manual TeleOp') || ops.find((o) => o.flavor === 'TELEOP')
+          : ops.find((o) => o.flavor === 'AUTONOMOUS');
+      if (!pick) {
+        notes.push(`No ${kind} OpMode on the simulator; skipped those passes.`);
+        continue;
+      }
+      const cur = activeName(st?.state);
+      if (cur && cur !== pick.name) {
+        notes.push(`Skipped the ${kind} pass: another OpMode (${cur}) is active on the simulator and was left alone.`);
+        continue;
+      }
+      if (!cur) {
+        await simOp('init', pick.name);
+        await sleep(600);
+        await simOp('start', pick.name);
+        startedByUs = pick.name;
+        await sleep(800);
+      }
+      running.push(`${kind}: "${pick.name}"${cur ? ' (already running)' : ''}`);
+      log(`OpMode ${pick.name} running`);
+      await pool(runs, JOBS, (c) => auditCombo(browser, c, pages));
+      if (startedByUs) {
+        await simOp('stop', startedByUs);
+        startedByUs = null;
+        await sleep(500);
+      }
+    }
+  } finally {
+    await cleanup();
+  }
+  const groups = aggregate(list);
+  writeReport({ combos: list.map((c) => ({ id: c.id, label: c.label, deep: c.deep })), simOk, exe, running, notes }, groups, pages);
+  const bySev = [3, 2, 1].map((s) => groups.filter((g) => g.sev === s).length);
+  log(`${groups.length} unique findings (high ${bySev[0]}, medium ${bySev[1]}, low ${bySev[2]}), ${errors.length} errors`);
+  log(`report: ${path.join(OUT, 'report.md')}`);
+}
+
+main().then(() => process.exit(0), (e) => {
+  console.error('[ui-audit] failed:', e);
+  process.exit(1);
+});

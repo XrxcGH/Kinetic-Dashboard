@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "Score and park",
+  "folder": "Examples",
+  "startingPose": null,
+  "resetPose": true,
+  "command": {
+    "type": "sequential",
+    "children": [
+      { "type": "named", "name": "spinUp" },
+      { "type": "named", "name": "score" },
+      { "type": "path", "path": "Start to loading zone" }
+    ]
+  }
+}

@@ -7,8 +7,11 @@ import com.kinetic.core.TopicStore;
 import com.kinetic.core.Tunables;
 
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Kinetic: a live dashboard for FTC robots. Static, thread-safe, and cheap to call from OpMode loops; every method may be
@@ -16,105 +19,553 @@ import java.util.Map;
  *
  * <pre>
  *   Kinetic.put("Shooter/Velocity", flywheel.getVelocity());
- *   Kinetic.pose("Robot", x, y, heading);
+ *   Kinetic.put("Shooter/Velocity", flywheel.getVelocity(), "ticks/s");   // with units
+ *   Kinetic.pose("Robot", x, y, heading);              // or pose("Robot", x, y, heading, tagsInView)
+ *   Kinetic.route("Auto").start(x0, y0, h0).drive(path).park(x1, y1, h1).send();
  *   double kP = Kinetic.number("Tuning/kP", 0.02);
  *   String route = Kinetic.chooser("Auto/Route", new String[]{"Near", "Far"}, "Near");
  *   if (Kinetic.button("Shooter/Record row")) { ... }
  *   Kinetic.tunables(MyConstants.class);
+ *
+ *   // structured helpers: your names, Kinetic's roles, so every app widget finds the data
+ *   Kinetic.mechanism("Shooter").units("ticks/s").tolerance(40).setpoint(target).measured(velocity).send();
+ *   Kinetic.vision("Limelight").valid(ok).target(tx, ty, ta).tags(ids).send();
+ *   Kinetic.odometry("Robot").pose(x, y, heading).velocity(vx, vy, omega).send();
+ *   Kinetic.drive("Drive").wheels(fl, fr, bl, br).send();
+ *   KineticPidf pid = Kinetic.pidf("Arm", 0.01, 0, 0.0005, 0.1);
+ *   Kinetic.status("warn", "Battery low");
  * </pre>
+ *
+ * <p><b>Cost.</b> Plain value writes ({@code put} of a number, boolean, string, or enum) allocate nothing when the value
+ * is unchanged, and one boxed {@code Double} when a number changes. Handles ({@link #topic}, {@link #group},
+ * {@link #mechanism}, {@link #vision}, {@link #odometry}, {@link #drive}, {@link #pidf}) are cached per name: after the
+ * first call for a name, getting one is a single map lookup. {@code put} of a List, Map, or Object converts (allocates);
+ * keep those out of tight loops.
+ *
+ * <p><b>Competition mode.</b> FTC rules R704 and R904 allow only the Driver Station on the robot's network during
+ * matches. While competition mode is on ({@link #competitionMode(boolean)}, the flag file
+ * {@code /sdcard/FIRST/kinetic.competition}, the app's command, or the Driver Station OpMode "Kinetic Competition Mode"),
+ * the server does not run and every call here returns after one volatile read: inputs return their default, buttons
+ * return false. Saved tunables still apply and logs still reach the robot's log file.
+ *
+ * <p><b>Overloads.</b> A boxed number ({@code Integer}, {@code Double}) now resolves to {@link #put(String, Object)},
+ * which publishes it as the same double topic as before. {@code Kinetic.put(name, null)} is ambiguous (as before): write
+ * {@code Kinetic.put(name, (String) null)}.
  */
 public final class Kinetic {
     private Kinetic() {
     }
 
-    /** Address of the Limelight on the Control Hub's USB network (camera proxy and port forwarding). */
+    /**
+     * Address of the Limelight on the Control Hub's USB network (camera proxy and port forwarding). With the default,
+     * the camera and the 5800/5801 forwarders exist only while the active configuration has a Limelight 3A; another
+     * address turns them on regardless, and null turns them off.
+     */
     public static volatile String limelightHost = "172.29.0.1";
 
     /** Same as {@link TunableListener}, for code that prefers {@code Kinetic.TunableListener}. */
     public interface TunableListener extends com.kinetic.TunableListener {
     }
 
-    private static volatile String fieldFrame = "pedro";
-    private static volatile Map<String, Object> frameMeta = Json.obj("frame", "pedro");
+    /** The frame named with setFieldFrame; null until the robot code names one. */
+    private static volatile String fieldFrame = null;
+    /** Robot footprint {width, length} (in) from setRobotSize; null until set. */
+    private static volatile double[] robotSize = null;
+    /** Meta of the Field/ topics: only what the robot code set (null = none, so the dashboard's own settings apply). */
+    private static volatile Map<String, Object> frameMeta = null;
+
+    // handle registries (one instance per name)
+    private static final ConcurrentHashMap<String, KineticTopic> TOPICS = new ConcurrentHashMap<String, KineticTopic>();
+    private static final ConcurrentHashMap<String, KineticGroup> GROUPS = new ConcurrentHashMap<String, KineticGroup>();
+    private static final ConcurrentHashMap<String, KineticPidf> PIDFS = new ConcurrentHashMap<String, KineticPidf>();
+    private static final ConcurrentHashMap<String, KineticOdometry> ODOMETRY =
+            new ConcurrentHashMap<String, KineticOdometry>();
+    private static final ConcurrentHashMap<String, KineticVision> VISION = new ConcurrentHashMap<String, KineticVision>();
+    private static final ConcurrentHashMap<String, KineticMechanism> MECHANISMS =
+            new ConcurrentHashMap<String, KineticMechanism>();
+    private static final ConcurrentHashMap<String, KineticDrive> DRIVES = new ConcurrentHashMap<String, KineticDrive>();
+    private static final ConcurrentHashMap<String, TunableState> TUNABLE_STATES =
+            new ConcurrentHashMap<String, TunableState>();
+    private static final ConcurrentHashMap<Class<?>, EnumInfo> ENUMS = new ConcurrentHashMap<Class<?>, EnumInfo>();
+    private static final ConcurrentHashMap<String, long[]> FAILS = new ConcurrentHashMap<String, long[]>();
+    private static final KineticTopic NULL_TOPIC = new KineticTopic(null);
+
+    static final boolean[] NO_BOOLEANS = new boolean[0];
+    static final String[] NO_STRINGS = new String[0];
 
     private static KineticCore core() {
         return KineticCore.get();
     }
 
-    private static TopicStore store() {
+    static TopicStore store() {
         return KineticCore.get().topics();
     }
 
-    private static void fail(String what, Throwable t) {
+    /** True while competition mode is on (one volatile read). */
+    static boolean off() {
+        return KineticCore.get().off();
+    }
+
+    static Map<String, Object> frameMeta() {
+        return frameMeta;
+    }
+
+    /**
+     * Logs a failure of a per-loop call without flooding the log: the first failure per call and topic is logged, then at
+     * most one "(repeated N times)" line every 10 s. Never throws.
+     */
+    static void failOnce(String what, String name, Throwable t) {
         try {
-            core().logInternal("error", what + " failed: " + t);
+            String key = what + "(" + name + ")";
+            long now = System.currentTimeMillis();
+            long[] st = FAILS.get(key);
+            if (st == null) {
+                if (FAILS.size() > 500) FAILS.clear();
+                FAILS.put(key, new long[]{0, now});
+                core().logInternal("error", key + " failed: " + t);
+                return;
+            }
+            long repeated = -1;
+            synchronized (st) {
+                st[0]++;
+                if (now - st[1] >= 10000) {
+                    repeated = st[0];
+                    st[0] = 0;
+                    st[1] = now;
+                }
+            }
+            if (repeated > 0) core().logInternal("error", key + " failed again (repeated " + repeated + " times): " + t);
+        } catch (Throwable ignored) {
+            // never throw into robot code
+        }
+    }
+
+    /** Logs a message once per key (warnings about how an API is used). */
+    static void logOnce(String key, String level, String msg) {
+        try {
+            if (FAILS.putIfAbsent("once:" + key, new long[]{0, 0}) == null) core().logInternal(level, msg);
         } catch (Throwable ignored) {
         }
     }
 
+    static boolean sameBits(double a, double b) {
+        return Double.doubleToLongBits(a) == Double.doubleToLongBits(b);
+    }
+
+    static double[] toDoubles(float[] v) {
+        if (v == null) return new double[0];
+        double[] d = new double[v.length];
+        for (int i = 0; i < v.length; i++) d[i] = v[i];
+        return d;
+    }
+
+    static double[] toDoubles(int[] v) {
+        if (v == null) return new double[0];
+        double[] d = new double[v.length];
+        for (int i = 0; i < v.length; i++) d[i] = v[i];
+        return d;
+    }
+
+    static double[] toDoubles(long[] v) {
+        if (v == null) return new double[0];
+        double[] d = new double[v.length];
+        for (int i = 0; i < v.length; i++) d[i] = v[i];
+        return d;
+    }
+
     // ------------------------------------------------------------------------------------------------ values
 
+    /** Publishes a number: topic type double. No allocation when the value is unchanged. */
     public static void put(String name, double v) {
+        if (off()) return;
         try {
-            store().put(name, Topic.DOUBLE, v);
+            store().putDouble(name, v);
         } catch (Throwable t) {
-            fail("put(" + name + ")", t);
+            failOnce("put", name, t);
         }
     }
 
+    /** Publishes a float as a double topic. */
+    public static void put(String name, float v) {
+        put(name, (double) v);
+    }
+
+    /** Publishes an int as a double topic (the same topic an int published before this overload existed). */
+    public static void put(String name, int v) {
+        put(name, (double) v);
+    }
+
+    /** Publishes a long as a double topic (exact up to 2^53). */
+    public static void put(String name, long v) {
+        put(name, (double) v);
+    }
+
+    /** Publishes a boolean: topic type boolean. */
     public static void put(String name, boolean v) {
+        if (off()) return;
         try {
-            store().put(name, Topic.BOOLEAN, v);
+            store().put(name, Topic.BOOLEAN, v ? Boolean.TRUE : Boolean.FALSE);
         } catch (Throwable t) {
-            fail("put(" + name + ")", t);
+            failOnce("put", name, t);
         }
     }
 
+    /** Publishes a string: topic type string (null is sent as ""). */
     public static void put(String name, String v) {
+        if (off()) return;
         try {
             store().put(name, Topic.STRING, v == null ? "" : v);
         } catch (Throwable t) {
-            fail("put(" + name + ")", t);
+            failOnce("put", name, t);
         }
     }
 
+    /** Publishes an enum constant's {@code name()} as a string topic (null is sent as ""). */
+    public static void put(String name, Enum<?> v) {
+        put(name, v == null ? "" : v.name());
+    }
+
+    /** Publishes a double array (copied: the caller may reuse its array). Null is sent as an empty array. */
     public static void put(String name, double[] v) {
+        if (off()) return;
         try {
             store().put(name, Topic.DOUBLE_ARR, v == null ? new double[0] : v.clone());
         } catch (Throwable t) {
-            fail("put(" + name + ")", t);
+            failOnce("put", name, t);
         }
     }
 
+    /** Publishes a float array as a double array. */
+    public static void put(String name, float[] v) {
+        if (off()) return;
+        try {
+            store().put(name, Topic.DOUBLE_ARR, toDoubles(v));
+        } catch (Throwable t) {
+            failOnce("put", name, t);
+        }
+    }
+
+    /** Publishes an int array as a double array. */
+    public static void put(String name, int[] v) {
+        if (off()) return;
+        try {
+            store().put(name, Topic.DOUBLE_ARR, toDoubles(v));
+        } catch (Throwable t) {
+            failOnce("put", name, t);
+        }
+    }
+
+    /** Publishes a long array as a double array (exact up to 2^53). */
+    public static void put(String name, long[] v) {
+        if (off()) return;
+        try {
+            store().put(name, Topic.DOUBLE_ARR, toDoubles(v));
+        } catch (Throwable t) {
+            failOnce("put", name, t);
+        }
+    }
+
+    /** Publishes a boolean array: topic type boolean[]. */
+    public static void put(String name, boolean[] v) {
+        if (off()) return;
+        try {
+            store().put(name, Topic.BOOLEAN_ARR, v == null ? new boolean[0] : v.clone());
+        } catch (Throwable t) {
+            failOnce("put", name, t);
+        }
+    }
+
+    /** Publishes a string array: topic type string[]. */
     public static void put(String name, String[] v) {
+        if (off()) return;
         try {
             store().put(name, Topic.STRING_ARR, v == null ? new String[0] : v.clone());
         } catch (Throwable t) {
-            fail("put(" + name + ")", t);
+            failOnce("put", name, t);
         }
+    }
+
+    /**
+     * Publishes a list: all numbers → double[]; all strings (CharSequence) → string[]; all booleans → boolean[];
+     * anything else (mixed, nested, null elements) → a JSON array. An empty list keeps the topic's current array type
+     * (double[] for a new topic). Converts on every call; not for tight loops.
+     */
+    public static void put(String name, List<?> v) {
+        put(name, (Object) v);
+    }
+
+    /** Publishes a map as a JSON object (keys as given, values written as JSON). Converts on every call. */
+    public static void put(String name, Map<String, ?> v) {
+        put(name, (Object) v);
+    }
+
+    /**
+     * Publishes any value: null → "" (string); Number → double; Boolean; CharSequence and Character → string; Enum →
+     * its name; arrays → the matching array type (Object[] follows the List rule); Collection → the List rule; Map → JSON
+     * object; JSON-writable objects → JSON; anything else → {@code String.valueOf(v)}. A RoutePlan or FieldDraw is
+     * refused with a log line (publish those with their {@code send()}).
+     */
+    public static void put(String name, Object v) {
+        if (off()) return;
+        try {
+            TopicStore s = store();
+            Topic cur = s.get(name);
+            Object[] out = new Object[1];
+            String type = convert(name, v, cur == null ? null : cur.type(), out);
+            if (type == null) return;
+            if (Topic.DOUBLE.equals(type)) s.putDouble(name, ((Double) out[0]).doubleValue());
+            else s.put(name, type, out[0]);
+        } catch (Throwable t) {
+            failOnce("put", name, t);
+        }
+    }
+
+    /**
+     * Publishes a number with its units ("ticks/s", "in", "deg", "V"); the units are sent once as {@code meta.units}
+     * (re-announced only when they change). Same cost as {@link #put(String, double)} after the first call.
+     */
+    public static void put(String name, double v, String units) {
+        if (off()) return;
+        topic(name).units(units).put(v);
+    }
+
+    /**
+     * Converts a value to a topic type and wire value (out[0]). Returns null when the value is refused. curType is the
+     * topic's current type (an empty list keeps it).
+     */
+    static String convert(String name, Object v, String curType, Object[] out) {
+        if (v == null) {
+            out[0] = "";
+            return Topic.STRING;
+        }
+        if (v instanceof Double) {
+            out[0] = v;
+            return Topic.DOUBLE;
+        }
+        if (v instanceof Number) {
+            out[0] = Double.valueOf(((Number) v).doubleValue());
+            return Topic.DOUBLE;
+        }
+        if (v instanceof Boolean) {
+            out[0] = v;
+            return Topic.BOOLEAN;
+        }
+        if (v instanceof CharSequence || v instanceof Character) {
+            out[0] = v.toString();
+            return Topic.STRING;
+        }
+        if (v instanceof Enum) {
+            out[0] = ((Enum<?>) v).name();
+            return Topic.STRING;
+        }
+        if (v instanceof double[]) {
+            out[0] = ((double[]) v).clone();
+            return Topic.DOUBLE_ARR;
+        }
+        if (v instanceof float[]) {
+            out[0] = toDoubles((float[]) v);
+            return Topic.DOUBLE_ARR;
+        }
+        if (v instanceof int[]) {
+            out[0] = toDoubles((int[]) v);
+            return Topic.DOUBLE_ARR;
+        }
+        if (v instanceof long[]) {
+            out[0] = toDoubles((long[]) v);
+            return Topic.DOUBLE_ARR;
+        }
+        if (v instanceof short[]) {
+            short[] a = (short[]) v;
+            double[] d = new double[a.length];
+            for (int i = 0; i < a.length; i++) d[i] = a[i];
+            out[0] = d;
+            return Topic.DOUBLE_ARR;
+        }
+        if (v instanceof byte[]) {
+            byte[] a = (byte[]) v;
+            double[] d = new double[a.length];
+            for (int i = 0; i < a.length; i++) d[i] = a[i];
+            out[0] = d;
+            return Topic.DOUBLE_ARR;
+        }
+        if (v instanceof boolean[]) {
+            out[0] = ((boolean[]) v).clone();
+            return Topic.BOOLEAN_ARR;
+        }
+        if (v instanceof char[]) {
+            out[0] = new String((char[]) v);
+            return Topic.STRING;
+        }
+        if (v instanceof String[]) {
+            out[0] = ((String[]) v).clone();
+            return Topic.STRING_ARR;
+        }
+        if (v instanceof Object[]) return convertCollection(Arrays.asList((Object[]) v), curType, out);
+        if (v instanceof Collection) return convertCollection((Collection<?>) v, curType, out);
+        if (v instanceof Map) {
+            out[0] = new Json.Raw(Json.write(v));
+            return Topic.JSON;
+        }
+        if (v instanceof Json.Raw) {
+            Json.parse(((Json.Raw) v).json);
+            out[0] = v;
+            return Topic.JSON;
+        }
+        if (v instanceof RoutePlan || v instanceof FieldDraw) {
+            logOnce("put-builder:" + name, "warn", "Kinetic.put(" + name + ", " + v.getClass().getSimpleName()
+                    + ") ignored: publish a " + v.getClass().getSimpleName() + " with its send()");
+            return null;
+        }
+        if (v instanceof Json.JsonWritable) {
+            out[0] = new Json.Raw(Json.write(v));
+            return Topic.JSON;
+        }
+        out[0] = String.valueOf(v);
+        return Topic.STRING;
+    }
+
+    private static String convertCollection(Collection<?> c, String curType, Object[] out) {
+        int n = c.size();
+        if (n == 0) {
+            if (Topic.STRING_ARR.equals(curType)) {
+                out[0] = new String[0];
+                return Topic.STRING_ARR;
+            }
+            if (Topic.BOOLEAN_ARR.equals(curType)) {
+                out[0] = new boolean[0];
+                return Topic.BOOLEAN_ARR;
+            }
+            if (Topic.JSON.equals(curType)) {
+                out[0] = new Json.Raw("[]");
+                return Topic.JSON;
+            }
+            out[0] = new double[0];
+            return Topic.DOUBLE_ARR;
+        }
+        boolean allNum = true, allStr = true, allBool = true;
+        for (Object o : c) {
+            if (!(o instanceof Number)) allNum = false;
+            if (!(o instanceof CharSequence)) allStr = false;
+            if (!(o instanceof Boolean)) allBool = false;
+        }
+        if (allNum) {
+            double[] d = new double[n];
+            int i = 0;
+            for (Object o : c) {
+                if (i >= n) break;
+                d[i++] = ((Number) o).doubleValue();
+            }
+            out[0] = i == n ? d : Arrays.copyOf(d, i);
+            return Topic.DOUBLE_ARR;
+        }
+        if (allStr) {
+            String[] a = new String[n];
+            int i = 0;
+            for (Object o : c) {
+                if (i >= n) break;
+                a[i++] = o.toString();
+            }
+            out[0] = i == n ? a : Arrays.copyOf(a, i);
+            return Topic.STRING_ARR;
+        }
+        if (allBool) {
+            boolean[] a = new boolean[n];
+            int i = 0;
+            for (Object o : c) {
+                if (i >= n) break;
+                a[i++] = (Boolean) o;
+            }
+            out[0] = i == n ? a : Arrays.copyOf(a, i);
+            return Topic.BOOLEAN_ARR;
+        }
+        out[0] = new Json.Raw(Json.write(c));
+        return Topic.JSON;
     }
 
     /** Publishes a JSON value (must be valid JSON; invalid JSON is logged and ignored). */
     public static void putJson(String name, String json) {
+        if (off()) return;
         try {
             Json.parse(json);
             store().put(name, Topic.JSON, new Json.Raw(json));
         } catch (Throwable t) {
-            fail("putJson(" + name + ")", t);
+            failOnce("putJson", name, t);
         }
+    }
+
+    /**
+     * A handle on one topic: metadata (units, role, group, label, description, range) and allocation-free writes.
+     * Cached: the same instance for the same name. See {@link KineticTopic}.
+     */
+    public static KineticTopic topic(String name) {
+        if (name == null) return NULL_TOPIC;
+        KineticTopic h = TOPICS.get(name);
+        if (h == null) {
+            KineticTopic n = new KineticTopic(name);
+            h = TOPICS.putIfAbsent(name, n);
+            if (h == null) h = n;
+        }
+        return h;
+    }
+
+    /**
+     * A name prefix over the whole value and input API: {@code Kinetic.group("Shooter").put("Velocity", v)} publishes
+     * "Shooter/Velocity". "Shooter" and "Shooter/" are the same group. Cached per prefix. See {@link KineticGroup}.
+     */
+    public static KineticGroup group(String prefix) {
+        String key = prefix == null ? "" : prefix;
+        KineticGroup g = GROUPS.get(key);
+        if (g != null) return g;
+        String norm = KineticGroup.normalize(key);
+        g = GROUPS.get(norm);
+        if (g == null) {
+            KineticGroup n = new KineticGroup(norm);
+            g = GROUPS.putIfAbsent(norm, n);
+            if (g == null) g = n;
+        }
+        GROUPS.putIfAbsent(key, g);
+        return g;
     }
 
     // ------------------------------------------------------------------------------------------------ field
 
-    /** Field frame for pose/path/field topics: "pedro" (default, 0..144 in) or "ftc" (-72..72 in, origin at center). */
+    /**
+     * Names the field frame of every pose, path, field, and route topic (and of route and overlay JSON):
+     * "pedro" = Pedro Pathing's frame, origin in the red alliance wall / audience corner, +x toward blue, 0..144 in;
+     * "ftc" = the official FTC field frame (Road Runner, SparkFun OTOS, SDK AprilTag poses), origin at the field center,
+     * +y from the red wall toward blue, -72..72 in. Headings are radians, counter-clockwise, 0 = +x of that frame.
+     * Without this call the topics carry no frame and the dashboard's Frame setting decides (Automatic = Pedro).
+     * A frame set on one topic ({@link KineticOdometry#frame}, {@link KineticVision#frame}) wins over this one.
+     */
     public static void setFieldFrame(String frame) {
-        String f = "ftc".equalsIgnoreCase(frame) ? "ftc" : "pedro";
-        fieldFrame = f;
-        frameMeta = Json.obj("frame", f);
+        fieldFrame = "ftc".equalsIgnoreCase(frame) ? "ftc" : "pedro";
+        frameMeta = buildFieldMeta();
     }
 
+    /** The frame named with {@link #setFieldFrame(String)}, or null when the robot code has not named one. */
     public static String fieldFrame() {
         return fieldFrame;
+    }
+
+    /**
+     * The robot's footprint in inches (width = side to side, length = front to back), sent as {@code meta.robot} on every
+     * pose topic and drawn by the dashboard's Field widgets unless a field overrides it. Without this call the dashboard
+     * uses a route's robot size, its own setting, or 18 x 18 in.
+     */
+    public static void setRobotSize(double widthIn, double lengthIn) {
+        if (!(widthIn > 0) || !(lengthIn > 0) || Double.isInfinite(widthIn) || Double.isInfinite(lengthIn)) return;
+        robotSize = new double[]{widthIn, lengthIn};
+        frameMeta = buildFieldMeta();
+    }
+
+    private static Map<String, Object> buildFieldMeta() {
+        String f = fieldFrame;
+        double[] r = robotSize;
+        if (f == null && r == null) return null;
+        Map<String, Object> m = Json.obj();
+        if (f != null) m.put("frame", f);
+        if (r != null) m.put("robot", Json.obj("w", r[0], "l", r[1]));
+        return m;
     }
 
     private static Topic fieldTopic(String name, String type, String kind) {
@@ -122,10 +573,32 @@ public final class Kinetic {
         TopicStore s = store();
         Topic t = s.get(full);
         Map<String, Object> meta = frameMeta;
-        if (t == null || !type.equals(t.type()) || !kind.equals(t.kind()) || !metaMatches(t, meta)) {
-            t = s.define(full, type, kind, false, meta, null);
+        if (t == null || !type.equals(t.type()) || !kind.equals(t.kind()) || !fieldMetaMatches(t, meta)) {
+            t = s.define(full, type, kind, false, mergeFieldMeta(t == null ? null : t.meta(), meta), null);
         }
         return t;
+    }
+
+    /** Compares only the keys setFieldFrame and setRobotSize own (frame, robot); role and group set by helpers stay. */
+    static boolean fieldMetaMatches(Topic t, Map<String, Object> meta) {
+        Map<String, Object> m = t.meta();
+        if (m == meta) return true;
+        Object f = meta == null ? null : meta.get("frame");
+        Object mf = m == null ? null : m.get("frame");
+        if (f == null ? mf != null : !f.equals(mf)) return false;
+        Object r = meta == null ? null : meta.get("robot");
+        Object mr = m == null ? null : m.get("robot");
+        return r == mr || (r != null && r.equals(mr));
+    }
+
+    /** The topic's meta with frame and robot replaced by the global ones (other keys kept). */
+    static Map<String, Object> mergeFieldMeta(Map<String, Object> existing, Map<String, Object> global) {
+        if (existing == null || existing.isEmpty()) return global;
+        Map<String, Object> out = new LinkedHashMap<String, Object>(existing);
+        out.remove("frame");
+        out.remove("robot");
+        if (global != null) out.putAll(global);
+        return out;
     }
 
     private static boolean metaMatches(Topic t, Map<String, Object> meta) {
@@ -140,26 +613,46 @@ public final class Kinetic {
 
     /** Robot pose on the field: topic "Field/&lt;name&gt;" = [x, y, headingRad] (inches). */
     public static void pose(String name, double xIn, double yIn, double headingRad) {
+        if (off()) return;
         try {
             Topic t = fieldTopic(name, Topic.DOUBLE_ARR, "pose");
             store().setValue(t, new double[]{xIn, yIn, headingRad}, KineticCore.now());
         } catch (Throwable e) {
-            fail("pose(" + name + ")", e);
+            failOnce("pose", name, e);
+        }
+    }
+
+    /**
+     * Robot pose with its source: topic "Field/&lt;name&gt;" = [x, y, headingRad, tagsInView] (inches). tagsInView is the
+     * number of AprilTags the pose is checked against right now: 1 or more draws the pose as a tag fix (the true
+     * location), 0 as an odometry-only estimate. A negative count publishes the plain 3-element pose (source unknown).
+     */
+    public static void pose(String name, double xIn, double yIn, double headingRad, int tagsInView) {
+        if (off()) return;
+        try {
+            Topic t = fieldTopic(name, Topic.DOUBLE_ARR, "pose");
+            double[] v = tagsInView < 0 ? new double[]{xIn, yIn, headingRad}
+                    : new double[]{xIn, yIn, headingRad, tagsInView};
+            store().setValue(t, v, KineticCore.now());
+        } catch (Throwable e) {
+            failOnce("pose", name, e);
         }
     }
 
     /** Path on the field: topic "Field/&lt;name&gt;" = [x0, y0, x1, y1, ...] (inches). */
     public static void path(String name, double[] xyIn) {
+        if (off()) return;
         try {
             Topic t = fieldTopic(name, Topic.DOUBLE_ARR, "path");
             store().setValue(t, xyIn == null ? new double[0] : xyIn.clone(), KineticCore.now());
         } catch (Throwable e) {
-            fail("path(" + name + ")", e);
+            failOnce("path", name, e);
         }
     }
 
     /** Same as {@link #path(String, double[])} with a list of {x, y} points. */
     public static void pathPoints(String name, List<double[]> xyPoints) {
+        if (off()) return;
         try {
             int n = xyPoints == null ? 0 : xyPoints.size();
             double[] flat = new double[n * 2];
@@ -170,7 +663,7 @@ public final class Kinetic {
             }
             path(name, flat);
         } catch (Throwable e) {
-            fail("pathPoints(" + name + ")", e);
+            failOnce("pathPoints", name, e);
         }
     }
 
@@ -180,11 +673,137 @@ public final class Kinetic {
     }
 
     static void sendField(String name, String json) {
+        if (off()) return;
         try {
             Topic t = fieldTopic(name, Topic.JSON, "field");
             store().setValue(t, new Json.Raw(json), KineticCore.now());
         } catch (Throwable e) {
-            fail("field(" + name + ").send", e);
+            failOnce("field.send", name, e);
+        }
+    }
+
+    /**
+     * Starts a planned autonomous route; call {@link RoutePlan#send()} to publish it as topic "Field/&lt;name&gt;" (kind
+     * "route"). Send it when the route changes, not every loop.
+     */
+    public static RoutePlan route(String name) {
+        return new RoutePlan(name);
+    }
+
+    static void sendRoute(String name, String json) {
+        if (off()) return;
+        try {
+            Topic t = fieldTopic(name, Topic.JSON, "route");
+            store().setValue(t, new Json.Raw(json), KineticCore.now());
+        } catch (Throwable e) {
+            failOnce("route.send", name, e);
+        }
+    }
+
+    /**
+     * Route progress: topic "Field/&lt;name&gt;Step" = index of the step of route "Field/&lt;name&gt;" the robot is doing now
+     * (0-based); -1 = the route is not running. Cheap enough to call every loop.
+     */
+    public static void routeStep(String name, int index) {
+        if (off()) return;
+        try {
+            store().put("Field/" + name + "Step", Topic.DOUBLE, (double) index);
+        } catch (Throwable e) {
+            failOnce("routeStep", name, e);
+        }
+    }
+
+    /**
+     * Odometry for the Field widgets and the app's speed readouts, with unit conversion: {@code pose}, {@code velocity},
+     * and {@code tagsInView} published by one {@code send()} as "Field/&lt;name&gt;" (kind pose), "&lt;name&gt;/Velocity"
+     * (role chassisSpeeds), and "&lt;name&gt;/HeadingDeg" (role heading). Cached per name. See {@link KineticOdometry}.
+     */
+    public static KineticOdometry odometry(String name) {
+        String key = name == null ? "" : name;
+        KineticOdometry o = ODOMETRY.get(key);
+        if (o == null) {
+            KineticOdometry n = new KineticOdometry(name);
+            o = ODOMETRY.putIfAbsent(key, n);
+            if (o == null) o = n;
+        }
+        return o;
+    }
+
+    /**
+     * Vision readouts (valid, tx, ty, ta, tags, nearest tag, latency, fps, status, robot pose) under "&lt;name&gt;/",
+     * each with its role and {@code meta.group = name}, so the app's vision card and Field widget find them. Cached per
+     * name. See {@link KineticVision}.
+     */
+    public static KineticVision vision(String name) {
+        String key = name == null ? "" : name;
+        KineticVision v = VISION.get(key);
+        if (v == null) {
+            KineticVision n = new KineticVision(name);
+            v = VISION.putIfAbsent(key, n);
+            if (v == null) v = n;
+        }
+        return v;
+    }
+
+    /**
+     * A mechanism's setpoint, measured value, output, at-target flag, error, position, velocity, and current under
+     * "&lt;name&gt;/", each with its role, so the app's tuners and graphs find them. Cached per name. See
+     * {@link KineticMechanism}.
+     */
+    public static KineticMechanism mechanism(String name) {
+        String key = name == null ? "" : name;
+        KineticMechanism m = MECHANISMS.get(key);
+        if (m == null) {
+            KineticMechanism n = new KineticMechanism(name);
+            m = MECHANISMS.putIfAbsent(key, n);
+            if (m == null) m = n;
+        }
+        return m;
+    }
+
+    /**
+     * Wheel powers and velocities, measured chassis speeds, and the drive command under "&lt;name&gt;/", each with its role
+     * (the app's Mecanum widget reads them). Cached per name. See {@link KineticDrive}.
+     */
+    public static KineticDrive drive(String name) {
+        String key = name == null ? "" : name;
+        KineticDrive d = DRIVES.get(key);
+        if (d == null) {
+            KineticDrive n = new KineticDrive(name);
+            d = DRIVES.putIfAbsent(key, n);
+            if (d == null) d = n;
+        }
+        return d;
+    }
+
+    /**
+     * Publishes a motor's (or servo's) state through reflection, so no SDK type is needed here: {@code getPower()} →
+     * "&lt;name&gt;/power" (role output), {@code getCurrentPosition()} → "&lt;name&gt;/position" (role position, ticks),
+     * {@code getVelocity()} → "&lt;name&gt;/velocity" (role velocity, ticks/s; DcMotorEx only). A Servo publishes
+     * {@code getPosition()} as "&lt;name&gt;/position" (0..1); a CRServo its power. Lowercase leaves match the hardware
+     * monitor's {@code HW/<device>/<prop>}.
+     *
+     * <p>Cost: each read is a hub transaction unless the team enabled bulk caching. Methods are looked up once per class.
+     */
+    public static void motor(String name, Object motor) {
+        motor(name, motor, false);
+    }
+
+    /**
+     * Same as {@link #motor(String, Object)}; with {@code current = true} also {@code getCurrent(CurrentUnit.AMPS)} →
+     * "&lt;name&gt;/current" (role current, A). Current is never in bulk data: one extra hub command (about 1 to 3 ms).
+     */
+    public static void motor(String name, Object motor, boolean current) {
+        if (off() || name == null || motor == null) return;
+        KineticMotors.publish(name, motor, current);
+    }
+
+    /** Removes a camera registered with {@link #camera(String, String)}; false if none had that name. */
+    public static boolean removeCamera(String name) {
+        try {
+            return core().removeCamera(name);
+        } catch (Throwable t) {
+            return false;
         }
     }
 
@@ -202,79 +821,279 @@ public final class Kinetic {
 
     /** A number the dashboard can edit; returns the current value (def until changed). */
     public static double number(String name, double def) {
+        if (off()) return def;
         try {
-            Topic t = input(name, Topic.DOUBLE, "number", def, null);
+            Topic t = store().get(name);
+            if (t == null || !t.writable() || !"number".equals(t.kind()) || !Topic.DOUBLE.equals(t.type())) {
+                t = input(name, Topic.DOUBLE, "number", Double.valueOf(def), null); // boxes only when defining
+            }
             Object v = t.value();
             return v instanceof Double ? (Double) v : def;
         } catch (Throwable e) {
-            fail("number(" + name + ")", e);
+            failOnce("number", name, e);
             return def;
         }
     }
 
+    /**
+     * A number the dashboard can edit within a range: {@code meta.min}, {@code meta.max}, and {@code meta.step} are sent
+     * with it, the robot refuses a set outside {@code [min, max]} ("Shooter/kP must be between 0 and 2, not 3"), and the
+     * value returned is clamped to the range (NaN returns def). Use NaN for an open end. Invalid arguments (min &gt; max,
+     * infinite bounds, a negative or non-finite step) are logged once and the plain {@link #number(String, double)} is
+     * used instead.
+     */
+    public static double number(String name, double def, double min, double max, double step) {
+        if (off()) return def;
+        if (name == null) return def;
+        if (Double.isInfinite(min) || Double.isInfinite(max) || (!Double.isNaN(min) && !Double.isNaN(max) && min > max)
+                || Double.isInfinite(step) || step < 0) {
+            logOnce("number-range:" + name, "error", "Kinetic.number(" + name + "): invalid range (min " + min + ", max "
+                    + max + ", step " + step + "); the range is ignored");
+            return number(name, def);
+        }
+        return topic(name).min(min).max(max).step(step).number(def);
+    }
+
     /** An on/off switch the dashboard can flip. */
     public static boolean toggle(String name, boolean def) {
+        if (off()) return def;
         try {
             Topic t = input(name, Topic.BOOLEAN, "toggle", def, null);
             Object v = t.value();
             return v instanceof Boolean ? (Boolean) v : def;
         } catch (Throwable e) {
-            fail("toggle(" + name + ")", e);
+            failOnce("toggle", name, e);
             return def;
         }
     }
 
     /** A text field the dashboard can edit. */
     public static String text(String name, String def) {
+        if (off()) return def;
         try {
             Topic t = input(name, Topic.STRING, "text", def == null ? "" : def, null);
             Object v = t.value();
             return v instanceof String ? (String) v : def;
         } catch (Throwable e) {
-            fail("text(" + name + ")", e);
+            failOnce("text", name, e);
             return def;
         }
     }
 
     /** A drop-down chooser (like FRC's SendableChooser); returns the selected option. */
     public static String chooser(String name, String[] options, String def) {
+        if (off()) return def;
         try {
-            String[] opts = options == null ? new String[0] : options.clone();
-            String d = def != null ? def : (opts.length > 0 ? opts[0] : "");
-            Topic t = store().get(name);
-            boolean ok = t != null && t.writable() && "chooser".equals(t.kind()) && Topic.STRING.equals(t.type());
-            if (ok) {
-                Object cur = metaOf(t) == null ? null : metaOf(t).get("options");
-                ok = cur instanceof String[] && Arrays.equals((String[]) cur, opts);
-            }
-            if (!ok) t = store().define(name, Topic.STRING, "chooser", true, Json.obj("options", opts, "default", d), d);
-            Object v = t.value();
-            return v instanceof String ? (String) v : d;
+            return chooserImpl(name, options == null ? NO_STRINGS : options, def, true);
         } catch (Throwable e) {
-            fail("chooser(" + name + ")", e);
+            failOnce("chooser", name, e);
+            return def;
+        }
+    }
+
+    /**
+     * copy: opts belongs to the caller (copied only when the topic is defined, so an unchanged chooser called every loop
+     * allocates nothing); false for a private array.
+     */
+    private static String chooserImpl(String name, String[] opts, String def, boolean copy) {
+        String d = def != null ? def : (opts.length > 0 ? opts[0] : "");
+        Topic t = store().get(name);
+        boolean ok = t != null && t.writable() && "chooser".equals(t.kind()) && Topic.STRING.equals(t.type());
+        if (ok) {
+            Object cur = metaOf(t) == null ? null : metaOf(t).get("options");
+            ok = cur == opts || (cur instanceof String[] && Arrays.equals((String[]) cur, opts));
+        }
+        if (!ok) {
+            String[] o = copy && opts.length > 0 ? opts.clone() : opts;
+            t = store().define(name, Topic.STRING, "chooser", true, Json.obj("options", o, "default", d), d);
+        }
+        Object v = t.value();
+        return v instanceof String ? (String) v : d;
+    }
+
+    private static final class EnumInfo {
+        final Object[] constants;
+        final String[] names;
+
+        EnumInfo(Class<?> c) {
+            constants = c.getEnumConstants();
+            names = new String[constants.length];
+            for (int i = 0; i < constants.length; i++) names[i] = ((Enum<?>) constants[i]).name();
+        }
+    }
+
+    /**
+     * A drop-down of an enum's constants (by {@code name()}); returns the selected constant, or def when nothing valid is
+     * selected. The option list is built once per enum class. def null returns null (logged once).
+     */
+    @SuppressWarnings("unchecked")
+    public static <E extends Enum<E>> E chooser(String name, E def) {
+        if (def == null) {
+            logOnce("chooser-null:" + name, "error", "Kinetic.chooser(" + name + ", null): pass a default constant");
+            return null;
+        }
+        if (off()) return def;
+        try {
+            Class<E> cls = def.getDeclaringClass();
+            EnumInfo info = ENUMS.get(cls);
+            if (info == null) {
+                info = new EnumInfo(cls);
+                ENUMS.putIfAbsent(cls, info);
+            }
+            String sel = chooserImpl(name, info.names, def.name(), false);
+            for (int i = 0; i < info.names.length; i++) {
+                if (info.names[i].equals(sel)) return (E) info.constants[i];
+            }
+            return def;
+        } catch (Throwable e) {
+            failOnce("chooser", name, e);
             return def;
         }
     }
 
     /** True once per dashboard press (the topic is reset to false when this returns true). */
     public static boolean button(String name) {
+        if (off()) return false;
         try {
             Topic t = input(name, Topic.BOOLEAN, "button", Boolean.FALSE, null);
             return store().consumeButton(t);
         } catch (Throwable e) {
-            fail("button(" + name + ")", e);
+            failOnce("button", name, e);
             return false;
         }
     }
 
+    // ------------------------------------------------------------------------------------------------ tuning
+
+    /**
+     * Four live gains under "&lt;name&gt;/" ({@code kP}, {@code kI}, {@code kD}, {@code kF}): writable numbers with role
+     * gain, {@code meta.group = name}, and {@code meta.gain}, so the app's PID and flywheel tuners list them. The defaults
+     * are used only when the topics are created; later calls for the same name return the cached handle. Values are
+     * session-only: for values that survive a restart, use static fields with {@link #tunables(Class[])} and
+     * {@code @KineticTunable(role = KineticRoles.GAIN)}.
+     *
+     * <pre>
+     *   KineticPidf pid = Kinetic.pidf("Arm", 0.01, 0, 0.0005, 0.1);
+     *   if (pid.changed()) controller.setPIDF(pid.p(), pid.i(), pid.d(), pid.f());
+     * </pre>
+     */
+    public static KineticPidf pidf(String name, double kP, double kI, double kD, double kF) {
+        String key = name == null ? "" : name;
+        KineticPidf p = PIDFS.get(key);
+        if (p == null) {
+            KineticPidf n = new KineticPidf(name, kP, kI, kD, kF);
+            p = PIDFS.putIfAbsent(key, n);
+            if (p == null) {
+                p = n;
+                p.publish(); // the app lists the gains before the first p() call
+            }
+        }
+        return p;
+    }
+
+    private static final class TunableState {
+        final KineticTopic handle;
+        long seen;
+
+        TunableState(KineticTopic h) {
+            handle = h;
+        }
+    }
+
+    /**
+     * A writable number whose value the robot code owns: call it every loop. When the app set a new value since the last
+     * call, {@code setter.set(v)} runs ON THE CALLING THREAD and v is returned; otherwise {@code getter.get()} is read,
+     * published when it changed, and returned. No callback ever runs on a network thread. A getter or setter that throws
+     * is logged once. Lambdas are fine: {@code Kinetic.tunable("Arm/kP", () -> pid.kP, v -> pid.kP = v)}.
+     */
+    public static double tunable(String name, KineticDoubleGetter getter, KineticDoubleSetter setter) {
+        return tunableImpl(name, getter, setter, Double.NaN, Double.NaN, Double.NaN, false);
+    }
+
+    /** Same as {@link #tunable(String, KineticDoubleGetter, KineticDoubleSetter)} with a range the robot enforces. */
+    public static double tunable(String name, KineticDoubleGetter getter, KineticDoubleSetter setter, double min,
+            double max, double step) {
+        return tunableImpl(name, getter, setter, min, max, step, true);
+    }
+
+    private static double read(String name, KineticDoubleGetter getter) {
+        if (getter == null) return Double.NaN;
+        try {
+            return getter.get();
+        } catch (Throwable t) {
+            failOnce("tunable.get", name, t);
+            return Double.NaN;
+        }
+    }
+
+    private static double tunableImpl(String name, KineticDoubleGetter getter, KineticDoubleSetter setter, double min,
+            double max, double step, boolean ranged) {
+        if (off() || name == null) return read(name, getter);
+        try {
+            TunableState st = TUNABLE_STATES.get(name);
+            if (st == null) {
+                TunableState n = new TunableState(topic(name));
+                st = TUNABLE_STATES.putIfAbsent(name, n);
+                if (st == null) st = n;
+            }
+            KineticTopic h = st.handle;
+            if (ranged) h.min(min).max(max).step(step);
+            double g = read(name, getter);
+            Topic t = h.numberTopic(g);
+            synchronized (st) {
+                long seq = t.dashboardSetCount();
+                if (seq != st.seen) {
+                    st.seen = seq;
+                    Object v = t.value();
+                    double nv = h.clamp(v instanceof Double ? ((Double) v).doubleValue() : g, g);
+                    if (setter != null) {
+                        try {
+                            setter.set(nv);
+                        } catch (Throwable e) {
+                            failOnce("tunable.set", name, e);
+                        }
+                    }
+                    return nv;
+                }
+            }
+            store().setDouble(t, g, KineticCore.now());
+            return g;
+        } catch (Throwable e) {
+            failOnce("tunable", name, e);
+            return read(name, getter);
+        }
+    }
+
+    /**
+     * Locks (false) or unlocks (true) live tuning: while locked, the app's set, tune, save, and revert commands are
+     * refused with "Live tuning is locked by the robot code" (inputs keep returning their current values). Published as
+     * the read-only topic "Kinetic/LiveTuning". Default true.
+     */
+    public static void liveTuning(boolean enabled) {
+        try {
+            core().setLiveTuning(enabled);
+        } catch (Throwable t) {
+            failOnce("liveTuning", "", t);
+        }
+    }
+
+    /** False while robot code locked live tuning with {@link #liveTuning(boolean)}. */
+    public static boolean isLiveTuning() {
+        return core().liveTuning();
+    }
+
     // ------------------------------------------------------------------------------------------------ tunables
 
-    /** Registers classes (and their nested classes) for live tuning; saved overrides are applied now. */
+    /**
+     * Registers classes (and their nested classes) for live tuning; saved overrides are applied now. Fields may carry
+     * {@link KineticTunable} (label, units, a range the robot enforces, step, description, role, whileRunning). Works in
+     * competition mode too (registration and saved values are local files).
+     */
     public static void tunables(Class<?>... classes) {
         try {
             core().tunables().register(classes);
         } catch (Throwable e) {
-            fail("tunables", e);
+            failOnce("tunables", "", e);
         }
     }
 
@@ -288,7 +1107,63 @@ public final class Kinetic {
         });
     }
 
-    // ------------------------------------------------------------------------------------------------ misc
+    // ------------------------------------------------------------------------------------------------ status and power
+
+    /** One line of robot status for the app's status bar: topic "Robot/Status" (role status). The level is unchanged. */
+    public static void status(String text) {
+        if (off()) return;
+        try {
+            topic("Robot/Status").role(KineticRoles.STATUS).put(text);
+            if (store().get("Robot/StatusLevel") == null) {
+                topic("Robot/StatusLevel").role(KineticRoles.STATUS_LEVEL).put("info");
+            }
+        } catch (Throwable t) {
+            failOnce("status", "Robot/Status", t);
+        }
+    }
+
+    /**
+     * Status with a level that colors the app's status bar: "Robot/Status" plus "Robot/StatusLevel" (role statusLevel),
+     * one of ok, info, warn, or error ("warning" → warn, "err"/"fail" → error, "good"/"success" → ok, anything else →
+     * info).
+     */
+    public static void status(String level, String text) {
+        if (off()) return;
+        try {
+            topic("Robot/StatusLevel").role(KineticRoles.STATUS_LEVEL).put(statusLevel(level));
+            topic("Robot/Status").role(KineticRoles.STATUS).put(text);
+        } catch (Throwable t) {
+            failOnce("status", "Robot/Status", t);
+        }
+    }
+
+    static String statusLevel(String level) {
+        if (level == null) return "info";
+        if (level.regionMatches(true, 0, "ok", 0, 2) || level.regionMatches(true, 0, "good", 0, 4)
+                || level.regionMatches(true, 0, "success", 0, 7)) {
+            return "ok";
+        }
+        if (level.regionMatches(true, 0, "warn", 0, 4)) return "warn";
+        if (level.regionMatches(true, 0, "err", 0, 3) || level.regionMatches(true, 0, "fail", 0, 4)) return "error";
+        return "info";
+    }
+
+    /**
+     * Battery voltage: topic "Robot/Battery" (role batteryVolts, units V), read by the app's connection bar, status bar,
+     * Test Day page, and battery widgets. On a Control Hub Kinetic already publishes the hub's voltage once a second; it
+     * pauses that while robot code called this in the last 3 s, so the two never fight.
+     */
+    public static void battery(double volts) {
+        if (off()) return;
+        try {
+            core().noteBatteryFromCode();
+            topic("Robot/Battery").role(KineticRoles.BATTERY_VOLTS).units("V").put(volts);
+        } catch (Throwable t) {
+            failOnce("battery", "Robot/Battery", t);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ logs and misc
 
     public static void log(String msg) {
         core().log("info", "robot", msg);
@@ -297,6 +1172,21 @@ public final class Kinetic {
     /** level: debug, info, warn, or error. src: a short tag shown in the dashboard log. */
     public static void log(String level, String src, String msg) {
         core().log(level, src, msg);
+    }
+
+    /** Same as {@code log("info", src, msg)}. */
+    public static void info(String src, String msg) {
+        core().log("info", src, msg);
+    }
+
+    /** Same as {@code log("warn", src, msg)}. */
+    public static void warn(String src, String msg) {
+        core().log("warn", src, msg);
+    }
+
+    /** Same as {@code log("error", src, msg)}. */
+    public static void error(String src, String msg) {
+        core().log("error", src, msg);
     }
 
     /** Shows a toast notification on the dashboard (level = color: info, warn, or error). */
@@ -322,7 +1212,78 @@ public final class Kinetic {
         try {
             core().camera(name, upstreamMjpegUrl);
         } catch (Throwable e) {
-            fail("camera(" + name + ")", e);
+            failOnce("camera", name, e);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ competition mode
+
+    /**
+     * Turns competition mode on or off from robot code. On: a running Kinetic server tells the app, then stops within a
+     * quarter second, and every Kinetic call becomes a no-op (inputs return their defaults). {@code competitionMode(false)}
+     * clears only the code's own request: the flag file ({@code /sdcard/FIRST/kinetic.competition}) or the app's command
+     * keep it on until the file is deleted (Driver Station OpMode "Kinetic Competition Mode", or
+     * {@code adb shell rm /sdcard/FIRST/kinetic.competition}). When nothing asks for it any more, the server starts again.
+     *
+     * <p>Why: FTC Competition Manual rules R704 and R904 allow only the Driver Station on the robot's network during
+     * matches, and no third-party telemetry.
+     */
+    public static void competitionMode(boolean on) {
+        try {
+            core().setCompetitionVote(KineticCore.VOTE_CODE, on);
+        } catch (Throwable t) {
+            failOnce("competitionMode", "", t);
+        }
+    }
+
+    /** True while competition mode is on, from any source (code, flag file, or the app). */
+    public static boolean isCompetitionMode() {
+        return off();
+    }
+
+    // ------------------------------------------------------------------------------------------------ units
+
+    /**
+     * Unit helpers. Kinetic's wire units for anything drawn on the field are inches and radians; the builders convert
+     * from the team's units ({@link KineticOdometry#inMeters()}, {@link KineticVision#inMillimeters()}, ...).
+     */
+    public static final class Units {
+        public static final double IN_PER_M = 39.37007874015748;
+        public static final double IN_PER_CM = 0.3937007874015748;
+        public static final double IN_PER_MM = 0.03937007874015748;
+        public static final double IN_PER_FT = 12.0;
+
+        private Units() {
+        }
+
+        public static double metersToInches(double m) {
+            return m * IN_PER_M;
+        }
+
+        public static double millimetersToInches(double mm) {
+            return mm * IN_PER_MM;
+        }
+
+        public static double inchesToMeters(double in) {
+            return in / IN_PER_M;
+        }
+
+        /** Same as Math.toRadians, for symmetry. */
+        public static double degreesToRadians(double deg) {
+            return Math.toRadians(deg);
+        }
+
+        public static double radiansToDegrees(double rad) {
+            return Math.toDegrees(rad);
+        }
+
+        /** An angle wrapped to (-pi, pi]. NaN and infinities stay NaN. */
+        public static double wrapRadians(double rad) {
+            if (Double.isNaN(rad) || Double.isInfinite(rad)) return Double.NaN;
+            double a = rad % (2 * Math.PI);
+            if (a <= -Math.PI) a += 2 * Math.PI;
+            else if (a > Math.PI) a -= 2 * Math.PI;
+            return a;
         }
     }
 }

@@ -1,13 +1,19 @@
 // Drive Station: the laptop version of the REV Driver Station screen.
-// OpMode chooser (TeleOp / Autonomous, groups, search, recently used), INIT / START / STOP (Esc = STOP anywhere on
-// this page), run state with elapsed time and an optional 30 s Autonomous auto-stop, a large telemetry mirror, and
-// the virtual gamepad (on-screen controller, keyboard, or a controller plugged into the laptop).
+// Staged flow: 1 choose an OpMode (TeleOp / Autonomous, groups, search, recently used) -> 2 INIT -> 3 START, with STOP
+// always available (Esc = STOP anywhere on this page).  Shows the run state with elapsed time and an optional 30 s
+// Autonomous auto-stop, a large telemetry mirror, and the virtual gamepad (on-screen controller, keyboard, or a
+// controller plugged into the laptop).
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { OpModeInfo, OpModeStateMsg } from '@shared/protocol';
 import { robotNowMs, useRobot } from '../robot/store';
 import { notify, notifyError } from '../components/toast';
 import { formatDuration } from '../components/format';
+import { Switch } from '../components/Switch';
 import { GamepadPanel } from '../components/gamepad/GamepadPanel';
+import { notifyStopFailed, sendStop } from '../components/stopOpMode';
+import { rovingKeyDown, rovingTabIndex } from '../special/pickers';
+import { NotConnected } from '../code/notConnected';
+import { PRODUCT } from '../code/names';
 import '../styles/driver.css';
 
 // ------------------------------------------------------------------------------------------------ helpers
@@ -48,22 +54,45 @@ function activeName(st: OpModeStateMsg | null): string | null {
 }
 
 const FLAVOR_LABEL: Record<string, string> = { TELEOP: 'TeleOp', AUTONOMOUS: 'Autonomous', SYSTEM: 'System' };
+const FLAVOR_TAG: Record<string, string> = { TELEOP: 'TeleOp', AUTONOMOUS: 'Auto', SYSTEM: 'System' };
 
 type FlavorFilter = 'ALL' | 'TELEOP' | 'AUTONOMOUS';
 
-/** Sends STOP; used by the button and the Esc key. */
-async function sendStop(): Promise<void> {
-  const st = useRobot.getState();
-  if (st.status !== 'connected') {
-    notify('Not connected to the robot. Use the Driver Station to stop the robot.', 'err');
-    return;
-  }
-  try {
-    const r = await st.opMode('stop');
-    if (!r.ok) notifyError('STOP failed', r.error ?? 'the robot refused');
-  } catch (e) {
-    notifyError('STOP failed', e);
-  }
+// STOP lives in components/stopOpMode.ts so the connection bar shares it; re-exported for existing imports.
+export { notifyStopFailed, sendStop };
+
+// ------------------------------------------------------------------------------------------------ icons
+
+const IC = {
+  power: 'M12 3.5v8M7 6.6a7.5 7.5 0 1 0 10 0',
+  play: 'M8 5.2v13.6a1 1 0 0 0 1.5.9l11-6.8a1 1 0 0 0 0-1.8l-11-6.8A1 1 0 0 0 8 5.2z',
+  stop: 'M8 5.5h8A2.5 2.5 0 0 1 18.5 8v8a2.5 2.5 0 0 1-2.5 2.5H8A2.5 2.5 0 0 1 5.5 16V8A2.5 2.5 0 0 1 8 5.5z',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  search: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM20.5 20.5L16 16',
+  lines: 'M4 6.5h16M4 12h10M4 17.5h13',
+  list: 'M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01',
+  plug: 'M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4',
+  pause: 'M9 6v12M15 6v12',
+};
+
+function Icon({ d, size = 16, solid }: { d: string; size?: number; solid?: boolean }) {
+  return (
+    <svg
+      className="ds-ic"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill={solid ? 'currentColor' : 'none'}
+      stroke={solid ? 'none' : 'currentColor'}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={d} />
+    </svg>
+  );
 }
 
 // ------------------------------------------------------------------------------------------------ page
@@ -87,16 +116,15 @@ export default function DriverPage() {
     <div className="ds-page page-anim">
       <div className="page-header">
         <h1>Drive Station</h1>
-        <span className="page-sub">Choose, INIT, start, and stop OpModes from the laptop.</span>
+        <span className="page-sub">Choose an OpMode, INIT it, then start and stop it from the laptop.</span>
         <div className="toolbar">
-          <span className="hint">
+          <span className="ds-esc-hint">
             <span className="kbd">Esc</span> stops the OpMode
           </span>
         </div>
       </div>
       <div className="ds-grid">
-        <OpModePanel stopPing={stopPing} />
-        <TelemetryPanel />
+        <OpModeControl stopPing={stopPing} />
         <GamepadPanel />
       </div>
     </div>
@@ -105,11 +133,14 @@ export default function DriverPage() {
 
 // ------------------------------------------------------------------------------------------------ OpMode control
 
-function OpModePanel({ stopPing }: { stopPing: number }) {
+type StepState = 'done' | 'current' | 'todo';
+
+function OpModeControl({ stopPing }: { stopPing: number }) {
   const status = useRobot((s) => s.status);
   const opModes = useRobot((s) => s.opModes);
   const opState = useRobot((s) => s.opModeState);
   const controlOn = useRobot((s) => s.hello?.features.opmodeControl);
+  const noLibrary = useRobot((s) => s.noLibrary);
   const connected = status === 'connected';
 
   const [selected, setSelectedState] = useState<string | null>(() => lsGet('kinetic.driver.selected'));
@@ -143,7 +174,9 @@ function OpModePanel({ stopPing }: { stopPing: number }) {
   const canStart = connected && controlOn !== false && state === 'INIT';
 
   const why = !connected
-    ? 'Connect to the robot to run OpModes.'
+    ? noLibrary
+      ? `The robot's code has no ${PRODUCT} library, so run OpModes from the Driver Station for now.`
+      : 'Connect to the robot to run OpModes.'
     : controlOn === false
       ? "This robot's Kinetic server cannot control OpModes (feature turned off)."
       : state === 'RUNNING'
@@ -154,7 +187,7 @@ function OpModePanel({ stopPing }: { stopPing: number }) {
             ? `"${selected}" is not on this robot.`
             : state === 'INIT'
               ? 'Initialized. Press START when ready.'
-              : '';
+              : 'Ready. Press INIT to initialize it.';
 
   const doInit = async (name = selected) => {
     if (!name || busy) return;
@@ -192,55 +225,125 @@ function OpModePanel({ stopPing }: { stopPing: number }) {
     }
   };
 
+  // The three stages: choose -> INIT -> START.
+  const chosen = !!active || !!selectedInfo;
+  const steps: Array<{ n: number; label: string; detail: string; state: StepState }> = [
+    {
+      n: 1,
+      label: 'Choose',
+      detail: chosen ? (active ?? selected ?? '') : 'Pick an OpMode',
+      state: chosen ? 'done' : 'current',
+    },
+    {
+      n: 2,
+      label: 'INIT',
+      detail: state === 'INIT' ? 'Initialized' : state === 'RUNNING' ? 'Done' : 'Initialize it',
+      state: state === 'INIT' || state === 'RUNNING' ? 'done' : chosen ? 'current' : 'todo',
+    },
+    {
+      n: 3,
+      label: 'START',
+      detail: state === 'RUNNING' ? 'Running' : 'Run it',
+      state: state === 'RUNNING' ? 'done' : state === 'INIT' ? 'current' : 'todo',
+    },
+  ];
+  const whyTone = !connected || controlOn === false ? 'off' : state === 'INIT' ? 'warn' : state === 'RUNNING' ? 'run' : '';
+
   return (
-    <section className="panel ds-control">
-      <RunStatus opState={opState} opModes={opModes} connected={connected} />
+    <>
+      <section className="panel ds-choose" aria-labelledby="ds-choose-title">
+        <div className="ds-card-head">
+          <span className={`ds-step-num ${chosen ? 'done' : ''}`} aria-hidden="true">
+            {chosen ? <Icon d={IC.check} size={14} /> : 1}
+          </span>
+          <h2 id="ds-choose-title" className="ds-card-title">
+            Choose an OpMode
+          </h2>
+          <span className="spacer" />
+          {opModes.length > 0 && <span className="ds-card-meta">{opModes.length} on the robot</span>}
+        </div>
+        <OpModeChooser
+          opModes={opModes}
+          selected={selected}
+          active={active}
+          activeState={state}
+          recent={recent}
+          connected={connected}
+          onSelect={setSelected}
+          onInit={(name) => {
+            setSelected(name);
+            if (connected && controlOn !== false && state !== 'RUNNING') void doInit(name);
+          }}
+        />
+      </section>
 
-      <div className="ds-actions">
-        <button
-          className={`btn ds-btn ${state === 'INIT' ? 'warn' : 'primary'} ${busy === 'init' ? 'busy' : ''}`}
-          disabled={!canInit}
-          onClick={() => doInit()}
-          title={selected ? `Initialize ${selected}` : 'Choose an OpMode first'}
-        >
-          <span className="ds-btn-label">INIT</span>
-          <span className="ds-btn-sub truncate">{state === 'INIT' && active ? active : selected ?? 'no OpMode'}</span>
-        </button>
-        <button
-          className={`btn ds-btn go ${busy === 'start' ? 'busy' : ''}`}
-          disabled={!canStart}
-          onClick={doStart}
-          title={canStart ? `Start ${active ?? selected}` : 'INIT an OpMode first'}
-        >
-          <span className="ds-btn-label">▶ START</span>
-          <span className="ds-btn-sub">{state === 'INIT' ? 'ready' : 'after INIT'}</span>
-        </button>
-        <button
-          key={stopPing}
-          className={`btn ds-btn stop ${stopPing ? 'ds-ping' : ''}`}
-          onClick={doStop}
-          title="Stop the OpMode (Esc)"
-        >
-          <span className="ds-btn-label">■ STOP</span>
-          <span className="ds-btn-sub">{stopBusy ? <span className="spinner" /> : 'Esc'}</span>
-        </button>
+      <div className="ds-col-run">
+        <section className="panel ds-run" aria-label="Run the OpMode">
+          <RunStatus opState={opState} opModes={opModes} connected={connected} />
+
+          <ol className="ds-steps" aria-label="Steps to run an OpMode">
+            {steps.map((s) => (
+              <li key={s.n} className={`ds-step ${s.state}`} aria-current={s.state === 'current' ? 'step' : undefined}>
+                <span className="ds-step-dot" aria-hidden="true">
+                  {s.state === 'done' ? <Icon d={IC.check} size={13} /> : s.n}
+                </span>
+                <span className="ds-step-text">
+                  <span className="ds-step-label">{s.label}</span>
+                  <span className="ds-step-detail truncate" title={s.detail}>
+                    {s.detail}
+                  </span>
+                </span>
+                <span className="sr-only">{s.state === 'done' ? ' (done)' : s.state === 'current' ? ' (next)' : ''}</span>
+              </li>
+            ))}
+          </ol>
+
+          <div className="ds-actions">
+            <button
+              className={`btn ds-btn ds-btn-init ${state === 'INIT' ? 'warn' : 'primary'} ${busy === 'init' ? 'ds-pending' : ''}`}
+              disabled={!canInit}
+              aria-busy={busy === 'init'}
+              onClick={() => doInit()}
+              title={selected ? `Initialize ${selected}` : 'Choose an OpMode first'}
+            >
+              <span className="ds-btn-icon">{busy === 'init' ? <span className="spinner lg" /> : <Icon d={IC.power} size={26} />}</span>
+              <span className="ds-btn-label">INIT</span>
+              <span className="ds-btn-sub">{state === 'INIT' && active ? active : selected ?? 'No OpMode chosen'}</span>
+            </button>
+            <button
+              className={`btn ds-btn ds-btn-start go ${busy === 'start' ? 'ds-pending' : ''} ${canStart ? 'ds-ready' : ''}`}
+              disabled={!canStart}
+              aria-busy={busy === 'start'}
+              onClick={doStart}
+              title={canStart ? `Start ${active ?? selected}` : 'INIT an OpMode first'}
+            >
+              <span className="ds-btn-icon">{busy === 'start' ? <span className="spinner lg" /> : <Icon d={IC.play} size={26} solid />}</span>
+              <span className="ds-btn-label">START</span>
+              <span className="ds-btn-sub">{state === 'INIT' ? 'Ready' : state === 'RUNNING' ? 'Running' : 'After INIT'}</span>
+            </button>
+            <button
+              key={stopPing}
+              className={`btn ds-btn ds-btn-stop stop ${stopPing ? 'ds-ping' : ''} ${stopBusy ? 'ds-pending-soft' : ''}`}
+              aria-busy={stopBusy}
+              onClick={doStop}
+              title="Stop the OpMode (Esc)"
+            >
+              <span className="ds-btn-icon">{stopBusy ? <span className="spinner lg" /> : <Icon d={IC.stop} size={26} solid />}</span>
+              <span className="ds-btn-label">STOP</span>
+              <span className="ds-btn-sub">
+                Press <span className="ds-btn-key">Esc</span>
+              </span>
+            </button>
+          </div>
+
+          <div className={`ds-why ${whyTone}`} role="status" aria-live="polite">
+            {why}
+          </div>
+        </section>
+
+        <TelemetryPanel />
       </div>
-      <div className={`ds-why hint ${state === 'INIT' ? 'text-warn' : ''}`}>{why || ' '}</div>
-
-      <OpModeChooser
-        opModes={opModes}
-        selected={selected}
-        active={active}
-        activeState={state}
-        recent={recent}
-        connected={connected}
-        onSelect={setSelected}
-        onInit={(name) => {
-          setSelected(name);
-          if (connected && controlOn !== false && state !== 'RUNNING') void doInit(name);
-        }}
-      />
-    </section>
+    </>
   );
 }
 
@@ -295,36 +398,48 @@ const RunStatus = memo(function RunStatus({
     lsSet('kinetic.driver.autoStop', on ? '1' : '0');
   };
 
-  const stateClass = !connected ? 'muted' : state === 'RUNNING' ? 'text-go' : state === 'INIT' ? 'text-warn' : 'muted';
+  const pill = !connected
+    ? { cls: 'off', word: 'Not connected', icon: <Icon d={IC.plug} size={18} /> }
+    : state === 'RUNNING'
+      ? { cls: 'run', word: 'Running', icon: <span className="ds-pill-live" /> }
+      : state === 'INIT'
+        ? { cls: 'init', word: 'Initialized', icon: <Icon d={IC.pause} size={18} /> }
+        : { cls: 'idle', word: 'Stopped', icon: <Icon d={IC.stop} size={16} solid /> };
+
+  const clockLabel = countdown ? 'Autonomous left' : state === 'STOPPED' || !connected ? 'Elapsed' : state === 'INIT' ? 'In INIT for' : 'Running for';
+  const low = countdown && remaining < 5000;
 
   return (
     <div className="ds-status">
       <div className="ds-status-main">
         <div className="ds-status-left">
-          <div className="label">{active ? (FLAVOR_LABEL[flavor ?? ''] ?? 'OpMode') : 'OpMode'}</div>
-          <div className={`ds-state-word ${stateClass}`} key={`${state}-${connected}`}>
-            {connected ? state : 'OFFLINE'}
+          <div className={`ds-pill ${pill.cls}`} key={`${state}-${connected}`} role="status" aria-live="polite">
+            {pill.icon}
+            <span>{pill.word}</span>
           </div>
-          <div className="ds-active-name truncate" title={active ?? undefined}>
-            {connected ? active ?? 'No OpMode running' : 'Not connected to the robot'}
+          <div className="ds-active">
+            <span className="ds-active-kind">{active ? (FLAVOR_LABEL[flavor ?? ''] ?? 'OpMode') : 'OpMode'}</span>
+            <span className="ds-active-name truncate" title={active ?? undefined}>
+              {connected ? active ?? 'None running' : 'Not connected to the robot'}
+            </span>
           </div>
         </div>
         <div className="ds-status-right">
-          <div className="label">{countdown ? 'Autonomous left' : state === 'STOPPED' ? 'Elapsed' : `${state === 'INIT' ? 'In INIT' : 'Running'} for`}</div>
-          <div className={`ds-clock num-big ${countdown && remaining < 5000 ? 'text-stop' : ''}`}>
+          <div className="label">{clockLabel}</div>
+          <div className={`ds-clock num-big ${low ? 'low' : ''} ${connected && state !== 'STOPPED' ? 'live' : ''}`}>
             {connected && state !== 'STOPPED' ? formatDuration(countdown ? remaining : elapsed, true) : '–:––'}
           </div>
         </div>
       </div>
       {countdown && (
-        <div className="ds-auto-bar" title="Autonomous period (30 s)">
-          <div className="ds-auto-fill" style={{ width: `${(remaining / AUTO_MS) * 100}%` }} />
+        <div className="ds-auto-bar" title="Autonomous period (30 s)" role="progressbar" aria-label="Autonomous time left" aria-valuemin={0} aria-valuemax={30} aria-valuenow={Math.round(remaining / 1000)}>
+          <div className={`ds-auto-fill ${low ? 'low' : ''}`} style={{ transform: `scaleX(${remaining / AUTO_MS})` }} />
         </div>
       )}
-      <label className="checkbox hint ds-autostop">
-        <input type="checkbox" checked={autoStop} onChange={(e) => setAutoStop(e.target.checked)} />
-        Stop Autonomous OpModes after 30 seconds (while this page is open)
-      </label>
+      <div className="ds-autostop">
+        <Switch checked={autoStop} onChange={setAutoStop} label="Stop Autonomous OpModes after 30 seconds" title="Works while this page is open" />
+        <span className="hint">While this page is open.</span>
+      </div>
     </div>
   );
 });
@@ -420,72 +535,116 @@ function OpModeChooser({ opModes, selected, active, activeState, recent, connect
     return { t, a };
   }, [opModes]);
 
+  const filters: Array<{ id: FlavorFilter; label: string; count?: number }> = [
+    { id: 'ALL', label: 'All' },
+    { id: 'TELEOP', label: 'TeleOp', count: counts.t },
+    { id: 'AUTONOMOUS', label: 'Auto', count: counts.a },
+  ];
+
   return (
     <div className="ds-chooser">
       <div className="ds-chooser-bar">
-        <input
-          className="input ds-search"
-          placeholder="Search OpModes…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') {
-              e.preventDefault();
-              move(1);
-            } else if (e.key === 'ArrowUp') {
-              e.preventDefault();
-              move(-1);
-            } else if (e.key === 'Enter') {
-              if (!flat.some((o) => o.name === selected) && flat[0]) onSelect(flat[0].name);
-            }
-          }}
-          title="Type to filter; arrow keys move the selection; double-click an OpMode to INIT it"
-        />
-        <div className="seg">
-          <button className={flavor === 'ALL' ? 'active' : ''} onClick={() => setFlavor('ALL')}>
-            All
-          </button>
-          <button className={flavor === 'TELEOP' ? 'active' : ''} onClick={() => setFlavor('TELEOP')}>
-            TeleOp <span className="ds-count">{counts.t}</span>
-          </button>
-          <button className={flavor === 'AUTONOMOUS' ? 'active' : ''} onClick={() => setFlavor('AUTONOMOUS')}>
-            Auto <span className="ds-count">{counts.a}</span>
-          </button>
+        <div className="ds-search-wrap">
+          <Icon d={IC.search} size={15} />
+          <input
+            className="input ds-search"
+            placeholder="Search OpModes…"
+            aria-label="Search OpModes"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                move(1);
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                move(-1);
+              } else if (e.key === 'Enter') {
+                if (!flat.some((o) => o.name === selected) && flat[0]) onSelect(flat[0].name);
+              }
+            }}
+            title="Type to filter; arrow keys move the selection; double-click an OpMode to INIT it"
+          />
+        </div>
+        <div className="seg ds-flavor-seg" role="radiogroup" aria-label="Show" onKeyDown={(e) => rovingKeyDown(e, filters.map((f) => f.id), flavor, setFlavor)}>
+          {filters.map((f, i) => (
+            <button key={f.id} role="radio" aria-checked={flavor === f.id} tabIndex={rovingTabIndex(filters.map((x) => x.id), flavor, i)} className={flavor === f.id ? 'active' : ''} onClick={() => setFlavor(f.id)}>
+              {f.label}
+              {f.count != null && <span className="ds-count">{f.count}</span>}
+            </button>
+          ))}
         </div>
       </div>
 
       <div className="ds-list" ref={listRef}>
         {!connected && opModes.length === 0 ? (
-          <div className="empty">Connect to the robot to see its OpModes.</div>
+          <NotConnected className="ds-empty" iconNode={<Icon d={IC.plug} size={26} />} what="its OpModes" />
         ) : opModes.length === 0 ? (
-          <div className="empty">The robot has not sent its OpMode list yet.</div>
+          <div className="empty ds-empty">
+            <span className="empty-icon">
+              <span className="spinner lg" />
+            </span>
+            <div className="empty-title">Waiting for the OpMode list</div>
+            <div className="empty-hint">The robot has not sent its OpModes yet.</div>
+          </div>
         ) : sections.length === 0 ? (
-          <div className="empty">No OpMode matches “{query}”.</div>
+          <div className="empty ds-empty">
+            <span className="empty-icon">
+              <Icon d={IC.search} size={26} />
+            </span>
+            <div className="empty-title">No OpMode matches</div>
+            <div className="empty-hint">
+              {q ? `Nothing matches “${query.trim()}”` : 'Nothing matches this filter'}.{' '}
+              <button
+                className="ds-link"
+                onClick={() => {
+                  setQuery('');
+                  setFlavor('ALL');
+                }}
+              >
+                Show all OpModes
+              </button>
+            </div>
+          </div>
         ) : (
           sections.map((sec) => (
-            <div key={sec.key} className="ds-section fade-in">
-              <div className="ds-section-title">{sec.title}</div>
+            <div key={sec.key} className="ds-section">
+              <div className="ds-section-title">
+                <span>{sec.title}</span>
+                <span className="ds-section-n">{sec.groups.reduce((n, g) => n + g.items.length, 0)}</span>
+              </div>
               {sec.groups.map((g) => (
                 <div key={g.group || '_'} className="ds-group">
-                  {g.group && sec.key !== 'recent' && <div className="ds-group-title truncate">{g.group}</div>}
+                  {g.group && sec.key !== 'recent' && (
+                    <div className="ds-group-title truncate" title={g.group}>
+                      {g.group}
+                    </div>
+                  )}
                   {g.items.map((o) => {
                     const isActive = o.name === active;
+                    const isSel = o.name === selected;
+                    const fl = o.flavor === 'AUTONOMOUS' ? 'auto' : o.flavor === 'TELEOP' ? 'tele' : 'sys';
                     return (
                       <button
                         key={o.name}
                         data-op={o.name}
-                        className={`ds-item ${o.name === selected ? 'selected' : ''} ${isActive ? 'active' : ''}`}
+                        className={`ds-item ${isSel ? 'selected' : ''} ${isActive ? 'active' : ''}`}
+                        aria-pressed={isSel}
                         onClick={() => onSelect(o.name)}
                         onDoubleClick={() => onInit(o.name)}
                         title={`${o.name}${o.group ? ` (${o.group})` : ''}: double-click to INIT`}
                       >
-                        <span className={`ds-flavor ${o.flavor === 'AUTONOMOUS' ? 'auto' : o.flavor === 'TELEOP' ? 'tele' : 'sys'}`}>
-                          {o.flavor === 'AUTONOMOUS' ? 'A' : o.flavor === 'TELEOP' ? 'T' : 'S'}
-                        </span>
-                        <span className="ds-item-name truncate">{o.name}</span>
+                        <span className={`ds-flavor ${fl}`}>{FLAVOR_TAG[o.flavor] ?? 'OpMode'}</span>
+                        <span className="ds-item-name">{o.name}</span>
                         {sec.key === 'recent' && o.group && <span className="ds-item-group truncate">{o.group}</span>}
-                        {isActive && (
-                          <span className={`badge ${activeState === 'RUNNING' ? 'ok' : 'warn'}`}>{activeState}</span>
+                        {isActive ? (
+                          <span className={`badge ${activeState === 'RUNNING' ? 'ok' : 'warn'}`}>{activeState === 'RUNNING' ? '● Running' : '◐ INIT'}</span>
+                        ) : (
+                          isSel && (
+                            <span className="ds-item-check" aria-hidden="true">
+                              <Icon d={IC.check} size={15} />
+                            </span>
+                          )
                         )}
                       </button>
                     );
@@ -495,6 +654,12 @@ function OpModeChooser({ opModes, selected, active, activeState, recent, connect
             </div>
           ))
         )}
+      </div>
+      <div className="ds-chooser-foot hint">
+        <span>
+          <span className="kbd">↑</span> <span className="kbd">↓</span> move the selection
+        </span>
+        <span>Double-click to INIT</span>
       </div>
     </div>
   );
@@ -526,34 +691,58 @@ function TelemetryPanel() {
   const items = telemetry?.items ?? [];
 
   return (
-    <section className="panel ds-tel">
-      <div className="panel-title">
-        <span>Telemetry</span>
+    <section className="panel ds-tel" aria-labelledby="ds-tel-title">
+      <div className="ds-card-head ds-tel-head">
+        <span className="ds-card-icon" aria-hidden="true">
+          <Icon d={IC.lines} size={16} />
+        </span>
+        <h2 id="ds-tel-title" className="ds-card-title">
+          Telemetry
+        </h2>
         {telemetry?.opMode && (
-          <span className="chip truncate" title={telemetry.opMode}>
+          <span className="chip truncate ds-tel-op" title={telemetry.opMode}>
             {telemetry.opMode}
           </span>
         )}
         <TelemetryAge ts={telemetry?.ts ?? null} connected={connected} />
         <span className="spacer" />
-        <button className="btn small ghost" onClick={() => setFont(font - 2)} title="Smaller text" disabled={font <= 11}>
-          A−
-        </button>
-        <button className="btn small ghost" onClick={() => setFont(font + 2)} title="Larger text" disabled={font >= 44}>
-          A+
-        </button>
+        <div className="ds-font" role="group" aria-label="Telemetry text size">
+          <button className="btn small ghost" onClick={() => setFont(font - 2)} title="Smaller text" aria-label="Smaller text" disabled={font <= 11}>
+            A−
+          </button>
+          <span className="ds-font-n" aria-hidden="true">
+            {font}
+          </span>
+          <button className="btn small ghost" onClick={() => setFont(font + 2)} title="Larger text" aria-label="Larger text" disabled={font >= 44}>
+            A+
+          </button>
+        </div>
       </div>
       <div className="ds-tel-body" style={{ fontSize: font }}>
         {!connected && !telemetry ? (
-          <div className="empty">Not connected. Telemetry shows up here while an OpMode runs.</div>
+          <NotConnected
+            className="ds-empty"
+            iconNode={<Icon d={IC.plug} size={26} />}
+            what="telemetry"
+            hint={`Telemetry shows up here while an OpMode runs. Connect from the bar above; the robot's code needs the ${PRODUCT} robot library.`}
+          />
         ) : items.length === 0 ? (
-          <div className="empty">No telemetry yet. Start an OpMode that calls telemetry.update().</div>
+          <div className="empty ds-empty">
+            <span className="empty-icon">
+              <Icon d={IC.lines} size={26} />
+            </span>
+            <div className="empty-title">No telemetry yet</div>
+            <div className="empty-hint">
+              Start an OpMode that calls <span className="mono">telemetry.update()</span>.
+            </div>
+          </div>
         ) : (
           items.map((it, i) =>
             it.k != null && it.k !== '' ? (
               <div key={`${i}:${it.k}`} className="ds-tel-row">
-                <span className="ds-tel-k">{it.k}</span>
-                <span className="ds-tel-sep">:</span>
+                <span className="ds-tel-k" title={it.k}>
+                  {it.k}
+                </span>
                 <span className="ds-tel-v">{it.v}</span>
               </div>
             ) : (
@@ -565,8 +754,10 @@ function TelemetryPanel() {
         )}
         {telLog.length > 0 && (
           <div className="ds-tel-log">
+            <div className="ds-tel-log-title">Telemetry log</div>
             {telLog.map((l, i) => (
               <div key={`${l.ts}:${i}`} className={`ds-tel-logline ${l.level}`}>
+                {l.level === 'error' ? '✕ ' : l.level === 'warn' ? '! ' : ''}
                 {l.msg}
               </div>
             ))}
@@ -587,7 +778,7 @@ function TelemetryAge({ ts, connected }: { ts: number | null; connected: boolean
   const now = robotNowMs();
   if (now <= 0) return null;
   const age = Math.max(0, now - ts);
-  if (age < 1500) return <span className="badge ok">live</span>;
+  if (age < 1500) return <span className="badge ok">● Live</span>;
   return (
     <span className="badge off" title="Time since the last telemetry.update()">
       {age < 60_000 ? `${(age / 1000).toFixed(0)} s ago` : `${Math.floor(age / 60_000)} min ago`}

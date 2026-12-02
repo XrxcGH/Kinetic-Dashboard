@@ -1,41 +1,125 @@
 // Robot Web Apps: the web pages served by the robot (RC console, FTC Dashboard, Panels, Pedro tuner, Limelight),
-// with reachability, an embedded tabbed viewer (<webview>), and launchers for desktop tools and docs.
-import { useCallback, useEffect, useRef, useState } from 'react';
+// with reachability, an embedded tabbed viewer (<webview>), and launchers for desktop tools and docs.  The RC console
+// is always listed; the others are listed when they answer or this robot uses them (the project's Gradle files name
+// the library, or the robot has a Limelight).  The rest wait under "Not found on this robot", so a team without them
+// does not see a wall of "No answer" cards.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import type { ToolsInfo } from '@shared/ipc';
 import { isElectron, native } from '../lib/ipc';
 import { useProjectDir } from '../components/appSettings';
 import { notify } from '../components/toast';
-import { useRobot } from '../robot/store';
+import { useRobot, type RobotStore } from '../robot/store';
 import { githubPage } from '../code/logic';
 import { PRODUCT } from '../code/names';
+import { Icon, type IconName } from '../code/icons';
+import { Callout, CardHead } from '../code/ui';
 import '../code/code.css';
+import { rovingKeyDown, rovingTabIndex } from '../special/pickers';
+import '../special/special.css';
+
+const VIEWS = ['apps', 'tabs'] as const;
 
 interface WebApp {
   id: string;
   name: string;
+  icon: IconName;
   desc: string;
   url(host: string): string;
   /** MJPEG streams and similar: open in the browser only. */
   noEmbed?: boolean;
+  /** Listed first only when the project or robot uses this library (or the app answers); none = always listed. */
+  lib?: Lib;
+  /**
+   * Served by the Robot Controller's own web server (port 8080), which answers every path: an answer does not show
+   * that the app is in the robot code, so it never lists the app by itself.
+   */
+  onRcServer?: boolean;
 }
 
+/** A library a robot project can use; it decides which apps and docs are listed first. */
+type Lib = 'dash' | 'panels' | 'pedro' | 'rr' | 'limelight';
+
 const APPS: WebApp[] = [
-  { id: 'rc', name: 'Robot Controller console', desc: 'The Control Hub’s own pages: configuration, OpMode list, logs, OnBot Java, and updates.', url: (h) => `http://${h}:8080` },
-  { id: 'dash', name: 'FTC Dashboard', desc: 'ACME Robotics FTC Dashboard, when the project includes it.', url: (h) => `http://${h}:8080/dash` },
-  { id: 'panels', name: 'Panels', desc: 'FTControl Panels, when the project includes it.', url: (h) => `http://${h}:8001` },
-  { id: 'pedro', name: 'Pedro Pathing tuner', desc: 'Pedro Pathing tuning and path visualizer.', url: (h) => `http://${h}:10158` },
-  { id: 'll', name: 'Limelight (through the robot)', desc: `Limelight settings and pipelines, forwarded by the ${PRODUCT} robot library over the robot Wi-Fi.`, url: (h) => `http://${h}:5801` },
-  { id: 'llstream', name: 'Limelight camera stream', desc: 'The raw Limelight video stream (MJPEG).', url: (h) => `http://${h}:5800`, noEmbed: true },
-  { id: 'llusb', name: 'Limelight (USB, direct)', desc: 'When the Limelight is plugged straight into this laptop by USB.', url: () => 'http://172.29.0.1:5801' },
-  { id: 'lllocal', name: 'Limelight (limelight.local)', desc: 'When the Limelight is on the same network as this laptop.', url: () => 'http://limelight.local:5801' },
+  { id: 'rc', name: 'Robot Controller console', icon: 'cpu', desc: 'The Control Hub’s own pages: configuration, OpMode list, logs, OnBot Java, and updates.', url: (h) => `http://${h}:8080` },
+  { id: 'dash', name: 'FTC Dashboard', icon: 'chart', desc: 'ACME Robotics FTC Dashboard, when the project includes it.', url: (h) => `http://${h}:8080/dash`, lib: 'dash', onRcServer: true },
+  { id: 'panels', name: 'Panels', icon: 'grid', desc: 'FTControl Panels, when the project includes it.', url: (h) => `http://${h}:8001`, lib: 'panels' },
+  { id: 'pedro', name: 'Pedro Pathing tuner', icon: 'route', desc: 'Pedro Pathing tuning and path visualizer.', url: (h) => `http://${h}:10158`, lib: 'pedro' },
+  { id: 'll', name: 'Limelight (through the robot)', icon: 'eye', desc: `Limelight settings and pipelines, forwarded by the ${PRODUCT} robot library over the robot Wi-Fi.`, url: (h) => `http://${h}:5801`, lib: 'limelight' },
+  { id: 'llstream', name: 'Limelight camera stream', icon: 'video', desc: 'The raw Limelight video stream (MJPEG).', url: (h) => `http://${h}:5800`, noEmbed: true, lib: 'limelight' },
+  { id: 'llusb', name: 'Limelight (USB, direct)', icon: 'usb', desc: 'When the Limelight is plugged straight into this laptop by USB.', url: () => 'http://172.29.0.1:5801', lib: 'limelight' },
+  { id: 'lllocal', name: 'Limelight (limelight.local)', icon: 'wifi', desc: 'When the Limelight is on the same network as this laptop.', url: () => 'http://limelight.local:5801', lib: 'limelight' },
 ];
 
-const DOC_LINKS = [
+interface DocLink {
+  name: string;
+  url: string;
+  desc: string;
+  /** Listed with the others only when the project or robot uses this library; none = always listed. */
+  lib?: Lib;
+}
+
+const DOC_LINKS: DocLink[] = [
   { name: 'FTC Docs', url: 'https://ftc-docs.firstinspires.org', desc: 'Official FIRST Tech Challenge documentation.' },
-  { name: 'Pedro Pathing docs', url: 'https://pedropathing.com/docs', desc: 'Path following, tuning, and examples.' },
-  { name: 'Limelight docs', url: 'https://docs.limelightvision.io', desc: 'Pipelines, AprilTags, and the FTC API.' },
+  { name: 'Game Manual 0', url: 'https://gm0.org', desc: 'The community guide to building and programming FTC robots.' },
+  { name: 'Road Runner docs', url: 'https://rr.brott.dev/docs/v1-0/installation/', desc: 'Motion planning, localization, and tuning.', lib: 'rr' },
+  { name: 'FTC Dashboard docs', url: 'https://acmerobotics.github.io/ftc-dashboard/', desc: 'Live telemetry, graphs, and config variables in the browser.', lib: 'dash' },
+  { name: 'Pedro Pathing docs', url: 'https://pedropathing.com/docs', desc: 'Path following, tuning, and examples.', lib: 'pedro' },
+  { name: 'Limelight docs', url: 'https://docs.limelightvision.io', desc: 'Pipelines, AprilTags, and the FTC API.', lib: 'limelight' },
 ];
+
+// ------------------------------------------------------------------------------------------------ what this robot uses
+
+const LIB_PATTERNS: [Exclude<Lib, 'limelight'>, RegExp][] = [
+  ['dash', /acmerobotics[.:]dashboard|ftc-dashboard/i],
+  ['rr', /roadrunner/i],
+  ['pedro', /pedropathing/i],
+  ['panels', /bylazar/i],
+];
+const GRADLE_FILES = ['build.dependencies.gradle', 'build.gradle', 'TeamCode/build.gradle', 'TeamCode/build.gradle.kts', 'build.dependencies.gradle.kts'];
+
+/** Libraries named in the chosen project's Gradle files (desktop app only). */
+function useProjectLibs(dir: string | null | undefined): Set<Lib> {
+  const [libs, setLibs] = useState<Set<Lib>>(() => new Set());
+  useEffect(() => {
+    if (!isElectron || !dir) {
+      setLibs(new Set());
+      return;
+    }
+    let alive = true;
+    const sep = dir.includes('\\') ? '\\' : '/';
+    void (async () => {
+      let text = '';
+      for (const rel of GRADLE_FILES) {
+        const p = dir + sep + rel.split('/').join(sep);
+        try {
+          if (await native.fs.exists(p)) text += '\n' + (await native.fs.readText(p));
+        } catch {
+          /* unreadable: skip */
+        }
+      }
+      if (alive) setLibs(new Set(LIB_PATTERNS.filter(([, re]) => re.test(text)).map(([lib]) => lib)));
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [dir]);
+  return libs;
+}
+
+// Whether the robot has a Limelight: a Limelight camera or Limelight/ topics, or a Limelight 3A in its configuration.
+// Cached per topic list, so the store selector stays cheap at the data rate.
+const limelightMemo = new WeakMap<object, boolean>();
+function robotHasLimelight(s: RobotStore): boolean {
+  if (s.hello?.cameras?.some((c) => /limelight/i.test(c.name))) return true;
+  if (s.devices?.devices.some((d) => d.type === 'Limelight' || /\.Limelight3A$/.test(d.className))) return true;
+  let hit = limelightMemo.get(s.topics);
+  if (hit === undefined) {
+    hit = Object.keys(s.topics).some((n) => /^limelight\//i.test(n));
+    limelightMemo.set(s.topics, hit);
+  }
+  return hit;
+}
 
 type Reach = 'checking' | 'up' | 'down';
 
@@ -76,6 +160,14 @@ function openExternal(url: string) {
 
 export default function IntegrationsPage() {
   const host = useRobot((s) => s.host);
+  const [dir] = useProjectDir();
+  const projectLibs = useProjectLibs(dir);
+  const limelight = useRobot(robotHasLimelight);
+  const libs = useMemo(() => {
+    const out = new Set(projectLibs);
+    if (limelight) out.add('limelight');
+    return out;
+  }, [projectLibs, limelight]);
   const { tabs, view } = useTabs();
   const [reach, setReach] = useState<Record<string, Reach>>({});
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
@@ -97,88 +189,211 @@ export default function IntegrationsPage() {
     return () => clearInterval(t);
   }, [check]);
 
-  const upCount = Object.values(reach).filter((r) => r === 'up').length;
+  // Listed: the RC console, every app this robot uses, and every app that answers.  The rest wait in "Not found".
+  const expected = (a: WebApp) => !a.lib || libs.has(a.lib);
+  const shown = APPS.filter((a) => expected(a) || (reach[a.id] === 'up' && !a.onRcServer));
+  const others = APPS.filter((a) => !shown.includes(a));
+  const upCount = shown.filter((a) => reach[a.id] === 'up').length;
+  const checking = Object.values(reach).some((r) => r === 'checking');
+  const showViewer = view === 'tabs' && tabs.length > 0;
 
   return (
-    <div className="fade-in col" style={{ gap: 16, minHeight: 0 }}>
-      <header className="page-header" style={{ marginBottom: 0 }}>
+    <div className={`wa-page fade-in ${showViewer ? 'fill' : ''}`}>
+      <header className="page-header">
         <h1>Robot Web Apps</h1>
         <span className="page-sub">
           Pages served by the robot at <span className="mono">{host}</span>, and your desktop tools.
         </span>
         <div className="toolbar">
-          <div className="seg" role="tablist" aria-label="View">
-            <button role="tab" aria-selected={view === 'apps'} className={view === 'apps' ? 'active' : ''} onClick={() => useTabs.setState({ view: 'apps' })}>
+          <div
+            className="seg"
+            role="radiogroup"
+            aria-label="View"
+            onKeyDown={(e) => rovingKeyDown(e, VIEWS, view, (v) => useTabs.setState({ view: v }), (v) => v === 'tabs' && !tabs.length)}
+          >
+            <button
+              role="radio"
+              aria-checked={view === 'apps'}
+              tabIndex={rovingTabIndex(VIEWS, view, 0, (v) => v === 'tabs' && !tabs.length)}
+              className={view === 'apps' ? 'active' : ''}
+              onClick={() => useTabs.setState({ view: 'apps' })}
+              title="The list of robot pages and tools"
+            >
               Apps
             </button>
             <button
-              role="tab"
-              aria-selected={view === 'tabs'}
+              role="radio"
+              aria-checked={view === 'tabs'}
+              tabIndex={rovingTabIndex(VIEWS, view, 1, (v) => v === 'tabs' && !tabs.length)}
               className={view === 'tabs' ? 'active' : ''}
               onClick={() => useTabs.setState({ view: 'tabs' })}
               disabled={!tabs.length}
+              title={tabs.length ? `The robot pages you opened inside ${PRODUCT}` : `Press Open here on an app to open it inside ${PRODUCT}`}
             >
               Open tabs ({tabs.length})
             </button>
           </div>
-          <button className="btn small" onClick={() => void check()} aria-label="Check which robot pages answer">
-            ↻ Check again
+          <button className={`btn ${checking ? 'busy' : ''}`} onClick={() => void check()} aria-label="Check which robot pages answer" title="Ask every robot page again">
+            {!checking && <Icon name="refresh" />} Check again
           </button>
         </div>
       </header>
-      {view === 'tabs' && tabs.length ? (
+      {showViewer ? (
         <Viewer />
       ) : (
         <>
-          <section aria-labelledby="robot-apps-title" className="col" style={{ gap: 10 }}>
-            <div className="row">
+          <section aria-labelledby="robot-apps-title" className="wa-section">
+            <div className="wa-section-head">
               <h2 id="robot-apps-title">On the robot</h2>
-              <span className="hint" role="status" aria-live="polite">
-                {checkedAt ? `${upCount} of ${APPS.length} answer · checked ${new Date(checkedAt).toLocaleTimeString()}` : 'Checking…'}
+              <span className={`badge ${!checkedAt ? 'off' : upCount ? 'ok' : 'warn'}`} role="status" aria-live="polite">
+                {checkedAt ? `${upCount ? '✓' : '!'} ${upCount} of ${shown.length} answer` : '… Checking'}
               </span>
+              {checkedAt && <span className="hint">Checked at {new Date(checkedAt).toLocaleTimeString()}. {PRODUCT} checks again every 20 seconds.</span>}
             </div>
-            <div className="grid-3 stagger">
-              {APPS.map((a) => (
-                <AppCard key={a.id} app={a} url={a.url(host)} reach={reach[a.id] ?? 'checking'} />
+            {checkedAt != null && upCount === 0 && (
+              <Callout kind="warn">
+                No robot page answers at <span className="mono">{host}</span>. Join the robot Wi-Fi and make sure the Control Hub is on. You can still
+                open a page; it loads once the robot answers.
+              </Callout>
+            )}
+            <div className="wa-grid stagger">
+              {shown.map((a) => (
+                <AppCard key={a.id} app={a} url={a.url(host)} reach={reach[a.id] ?? 'checking'} expected={expected(a)} />
               ))}
             </div>
+            {others.length > 0 && (
+              <details className="sp-details" style={{ marginTop: 12 }}>
+                <summary title="Apps that are not part of this robot's code, or do not answer right now">Not found on this robot ({others.length})</summary>
+                <div className="sp-details-body">
+                  <p className="hint" style={{ margin: '0 0 10px' }}>
+                    {dir
+                      ? 'The project does not name these libraries, and they do not answer.'
+                      : 'They do not answer. Choose the project on the Code & Deploy page to match them to its libraries.'}{' '}
+                    {others.some((a) => a.onRcServer) && 'The Robot Controller answers for FTC Dashboard’s address whether or not the code includes it, so that answer does not count. '}
+                    {PRODUCT} keeps checking them; one that answers moves up.
+                  </p>
+                  <div className="wa-grid">
+                    {others.map((a) => (
+                      <AppCard key={a.id} app={a} url={a.url(host)} reach={reach[a.id] ?? 'checking'} expected={false} />
+                    ))}
+                  </div>
+                </div>
+              </details>
+            )}
           </section>
-          <ToolsSection />
+          <ToolsSection libs={libs} />
         </>
       )}
     </div>
   );
 }
 
-function AppCard({ app, url, reach }: { app: WebApp; url: string; reach: Reach }) {
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    notify('Address copied.', 'ok');
+  } catch {
+    notify('Could not copy the address.', 'err');
+  }
+}
+
+function AppCard({
+  app,
+  url,
+  reach,
+  expected = true,
+}: {
+  app: WebApp;
+  url: string;
+  reach: Reach;
+  /** false: not part of this robot's code as far as the app knows, so no answer is normal (no red badge). */
+  expected?: boolean;
+}) {
   const canEmbed = isElectron && !app.noEmbed;
+  // The Robot Controller's server answers for an app it hosts whether or not the app is in the code: "not found" then.
+  const rcAnswers = !expected && !!app.onRcServer && reach === 'up';
+  if (rcAnswers) reach = 'down';
+  const quietDown = reach === 'down' && !expected;
   return (
-    <article className="panel wa-card" aria-labelledby={`app-${app.id}`}>
-      <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
-        <h3 id={`app-${app.id}`} style={{ flex: 1, minWidth: 0 }}>
-          {app.name}
-        </h3>
-        <span className={`badge ${reach === 'up' ? 'ok' : reach === 'down' ? 'err' : 'off'}`}>
-          {reach === 'up' ? '✓ Answers' : reach === 'down' ? '✕ No answer' : '… Checking'}
+    <article className={`panel wa-card ${quietDown ? 'down quiet' : reach}`} aria-labelledby={`app-${app.id}`}>
+      <CardHead icon={app.icon} title={app.name} id={`app-${app.id}`} level={3} plain>
+        <span
+          className={`badge ${reach === 'up' ? 'ok' : reach === 'down' && expected ? 'err' : 'off'}`}
+          title={
+            reach === 'up'
+              ? 'Something answers at this address'
+              : rcAnswers
+                ? `The Robot Controller answers at this address whether or not ${app.name} is in the robot code, and no chosen project names it.`
+                : quietDown
+                ? 'Nothing answers at this address. That is normal when the robot code does not include this app.'
+                : reach === 'down'
+                ? 'Nothing answers at this address. Is the laptop on the robot Wi-Fi, and is this app part of the robot code?'
+                : 'Checking whether this page answers'
+          }
+        >
+          {reach === 'up' ? (
+            '✓ Answers'
+          ) : rcAnswers ? (
+            'Not found'
+          ) : quietDown ? (
+            'Not running'
+          ) : reach === 'down' ? (
+            '✕ No answer'
+          ) : (
+            <>
+              <span className="spinner" aria-hidden /> Checking
+            </>
+          )}
         </span>
+      </CardHead>
+      <div className="wa-url">
+        <span className="truncate" title={url}>
+          {url}
+        </span>
+        <button className="btn ghost icon small" onClick={() => void copyText(url)} aria-label={`Copy the address of ${app.name}`} title="Copy the address">
+          <Icon name="copy" size={14} />
+        </button>
       </div>
-      <div className="wa-url truncate" title={url}>
-        {url}
-      </div>
-      <p className="wa-desc" style={{ margin: 0 }}>
-        {app.desc}
-      </p>
+      <p className="wa-desc">{app.desc}</p>
       <div className="cd-actions">
         {canEmbed && (
-          <button className="btn primary small" onClick={() => openTab(url, app.name)} aria-label={`Open ${app.name} here`}>
+          <button
+            className={`btn ${reach === 'down' ? '' : 'primary'}`}
+            onClick={() => openTab(url, app.name)}
+            aria-label={`Open ${app.name} here`}
+            title="Open this page in a tab inside the app"
+          >
             Open here
           </button>
         )}
-        <button className="btn small" onClick={() => openExternal(url)} aria-label={`Open ${app.name} in the browser`}>
-          ↗ Open in browser
+        <button
+          className={`btn ${canEmbed ? 'ghost' : reach === 'down' ? '' : 'primary'}`}
+          onClick={() => openExternal(url)}
+          aria-label={`Open ${app.name} in the browser`}
+          title="Open this page in your web browser"
+        >
+          <Icon name="external" /> {canEmbed ? 'Browser' : 'Open in browser'}
         </button>
       </div>
     </article>
+  );
+}
+
+function DocList({ links }: { links: DocLink[] }) {
+  return (
+    <ul className="wa-links">
+      {links.map((d) => (
+        <li key={d.url}>
+          <button className="wa-link" onClick={() => openExternal(d.url)} title={d.url}>
+            <Icon name="external" />
+            <span className="wa-link-text">
+              <strong>{d.name}</strong>
+              <span>{d.desc}</span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -237,48 +452,57 @@ function Viewer() {
   const st = state[current.id];
   const wv = () => views.current.get(current.id);
   return (
-    <section className="wa-viewer fill" aria-label="Embedded robot pages">
+    <section className="wa-viewer" aria-label="Embedded robot pages">
       <div className="wa-tabs" role="tablist" aria-label="Open pages">
         {tabs.map((t) => (
           <div key={t.id} className={`wa-tab ${t.id === current.id ? 'active' : ''}`}>
-            <button role="tab" aria-selected={t.id === current.id} onClick={() => useTabs.setState({ active: t.id })} title={t.url}>
-              {t.title}
+            <button className="wa-tab-main" role="tab" aria-selected={t.id === current.id} onClick={() => useTabs.setState({ active: t.id })} title={`${t.title}\n${t.url}`}>
+              {state[t.id]?.loading ? <span className="spinner" aria-hidden /> : <Icon name="globe" size={14} />}
+              <span className="truncate">{t.title}</span>
             </button>
-            <button className="wa-close" onClick={() => closeTab(t.id)} aria-label={`Close ${t.title}`} title="Close tab">
-              ×
+            <button className="wa-close" onClick={() => closeTab(t.id)} aria-label={`Close ${t.title}`} title="Close this tab">
+              <Icon name="x" size={12} />
             </button>
           </div>
         ))}
+        <button
+          className="btn ghost icon small"
+          onClick={() => useTabs.setState({ view: 'apps' })}
+          aria-label="Open another robot page"
+          title="Back to the app list to open another page"
+          style={{ flex: 'none' }}
+        >
+          <Icon name="plus" size={14} />
+        </button>
       </div>
       <div className="wa-toolbar">
-        <button className="btn icon small" onClick={() => wv()?.goBack()} disabled={!st?.back} aria-label="Back">
-          ←
+        <button className="btn ghost icon small" onClick={() => wv()?.goBack()} disabled={!st?.back} aria-label="Back" title="Back">
+          <Icon name="arrowLeft" />
         </button>
-        <button className="btn icon small" onClick={() => wv()?.goForward()} disabled={!st?.fwd} aria-label="Forward">
-          →
+        <button className="btn ghost icon small" onClick={() => wv()?.goForward()} disabled={!st?.fwd} aria-label="Forward" title="Forward">
+          <Icon name="arrowRight" />
         </button>
-        <button className={`btn icon small ${st?.loading ? 'busy' : ''}`} onClick={() => wv()?.reload()} aria-label="Reload">
-          ↻
+        <button className={`btn ghost icon small ${st?.loading ? 'busy' : ''}`} onClick={() => wv()?.reload()} aria-label="Reload" title="Reload this page">
+          {!st?.loading && <Icon name="refresh" />}
         </button>
-        <input className="input" readOnly value={st?.url || current.url} aria-label="Page address" />
-        <button className="btn small" onClick={() => openExternal(st?.url || current.url)} aria-label="Open this page in the browser">
-          ↗ Browser
+        <label className="wa-address" title="The address of this page (read-only)">
+          <Icon name="globe" size={14} />
+          <input readOnly value={st?.url || current.url} aria-label="Page address" onFocus={(e) => e.currentTarget.select()} />
+        </label>
+        <button className="btn small" onClick={() => openExternal(st?.url || current.url)} aria-label="Open this page in the browser" title="Open this page in your web browser">
+          <Icon name="external" size={14} /> Browser
         </button>
         <button className="btn small ghost" onClick={() => closeTab(current.id)} aria-label="Close this tab">
-          Close
+          Close tab
         </button>
       </div>
       {st?.error && (
-        <div className="cd-callout err" role="alert" style={{ margin: 8 }}>
-          <span className="cd-callout-icon" aria-hidden>
-            ✕
-          </span>
-          <div className="cd-callout-body">
-            <strong>The page did not load:</strong> {st.error}. Is the laptop on the robot Wi-Fi, and is this app running on the robot?
-          </div>
-        </div>
+        <Callout kind="err" role="alert">
+          <strong>The page did not load:</strong> {st.error}. Is the laptop on the robot Wi-Fi, and is this app running on the robot?
+        </Callout>
       )}
       <div className="wa-frame">
+        {st?.loading && <div className="wa-loading" aria-hidden />}
         {tabs.map((t) => (
           <webview key={t.id} ref={bind(t.id)} src={t.url} partition="persist:robot-web-apps" className={t.id === current.id ? '' : 'hidden'} />
         ))}
@@ -287,7 +511,7 @@ function Viewer() {
   );
 }
 
-function ToolsSection() {
+function ToolsSection({ libs }: { libs: Set<Lib> }) {
   const [dir] = useProjectDir();
   const [tools, setTools] = useState<ToolsInfo | null>(null);
   const [remote, setRemote] = useState<string | null>(null);
@@ -317,59 +541,60 @@ function ToolsSection() {
   };
   const noProject = !dir ? 'Choose a project on the Code & Deploy page first' : undefined;
   return (
-    <section aria-labelledby="tools-title" className="col" style={{ gap: 10 }}>
-      <h2 id="tools-title">Tools and docs</h2>
-      <div className="grid-3 stagger">
-        <article className="panel wa-card">
-          <h3>Desktop tools</h3>
-          <p className="wa-desc" style={{ margin: 0 }}>
+    <section aria-labelledby="tools-title" className="wa-section">
+      <div className="wa-section-head">
+        <h2 id="tools-title">Tools and docs</h2>
+        <span className="hint">Editors, REV tools, and reference pages on this laptop and the web.</span>
+      </div>
+      <div className="wa-grid stagger">
+        <article className="panel wa-card" aria-labelledby="tools-desktop">
+          <CardHead icon="desktop" title="Desktop tools" id="tools-desktop" level={3} plain />
+          <p className="wa-desc">
             Open the current project{dir ? '' : ' (none chosen yet)'} in an editor, or start a REV tool.
+            {!isElectron && ' These need the desktop app.'}
           </p>
-          {!isElectron && <span className="hint">Desktop app only.</span>}
           <div className="cd-actions">
-            <button className="btn small" disabled={!isElectron || !dir || !tools?.androidStudio} title={noProject ?? tools?.androidStudio ?? 'Android Studio was not found'} onClick={() => void launch('studio')}>
+            <button className="btn" disabled={!isElectron || !dir || !tools?.androidStudio} title={noProject ?? tools?.androidStudio ?? 'Android Studio was not found'} onClick={() => void launch('studio')}>
               Android Studio
             </button>
-            <button className="btn small" disabled={!isElectron || !dir || !tools?.vscode} title={noProject ?? tools?.vscode ?? 'VS Code was not found'} onClick={() => void launch('code')}>
+            <button className="btn" disabled={!isElectron || !dir || !tools?.vscode} title={noProject ?? tools?.vscode ?? 'VS Code was not found'} onClick={() => void launch('code')}>
               VS Code
             </button>
-            <button className="btn small" disabled={!isElectron || !tools?.revHardwareClient} title={tools?.revHardwareClient ?? 'REV Hardware Client is not installed'} onClick={() => void launch('rev')}>
+            <button className="btn" disabled={!isElectron || !tools?.revHardwareClient} title={tools?.revHardwareClient ?? 'REV Hardware Client is not installed'} onClick={() => void launch('rev')}>
               REV Hardware Client
             </button>
           </div>
         </article>
-        <article className="panel wa-card">
-          <h3>Project on GitHub</h3>
-          <div className="wa-url truncate" title={gh ?? remote ?? undefined}>
-            {gh ?? remote ?? 'No GitHub remote'}
+        <article className="panel wa-card" aria-labelledby="tools-github">
+          <CardHead icon="branch" title="Project on GitHub" id="tools-github" level={3} plain />
+          <div className="wa-url">
+            <span className="truncate" title={gh ?? remote ?? undefined}>
+              {gh ?? remote ?? 'No GitHub remote'}
+            </span>
           </div>
-          <p className="wa-desc" style={{ margin: 0 }}>
-            Issues, pull requests, and the code history (needs internet).
-          </p>
+          <p className="wa-desc">Issues, pull requests, and the code history (needs internet).</p>
           <div className="cd-actions">
-            <button className="btn small" disabled={!gh} onClick={() => gh && openExternal(gh)}>
-              ↗ Open GitHub page
+            <button
+              className="btn"
+              disabled={!gh}
+              onClick={() => gh && openExternal(gh)}
+              title={gh ? 'Open the repository in your web browser' : 'Choose a project with a GitHub remote on the Code & Deploy page'}
+            >
+              <Icon name="external" /> Open GitHub page
             </button>
           </div>
         </article>
-        <article className="panel wa-card">
-          <h3>Documentation</h3>
-          <ul className="col" style={{ gap: 6, margin: 0, padding: 0, listStyle: 'none' }}>
-            {DOC_LINKS.map((d) => (
-              <li key={d.url}>
-                <a
-                  href={d.url}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    openExternal(d.url);
-                  }}
-                >
-                  <strong>{d.name}</strong>
-                </a>
-                <span className="hint"> · {d.desc}</span>
-              </li>
-            ))}
-          </ul>
+        <article className="panel wa-card" aria-labelledby="tools-docs">
+          <CardHead icon="book" title="Documentation" id="tools-docs" level={3} plain />
+          <DocList links={DOC_LINKS.filter((d) => !d.lib || libs.has(d.lib))} />
+          {DOC_LINKS.some((d) => d.lib && !libs.has(d.lib)) && (
+            <details className="sp-details">
+              <summary>More docs</summary>
+              <div className="sp-details-body">
+                <DocList links={DOC_LINKS.filter((d) => d.lib && !libs.has(d.lib))} />
+              </div>
+            </details>
+          )}
         </article>
       </div>
     </section>

@@ -1,12 +1,17 @@
-// Mecanum drive widget (wheel arrows sized by power + chassis motion + a flag on a wheel that disagrees) and the
-// odometry widget (pose readout, distance traveled and moved since a reset, speed: "push 48 in, read about 48").
-import { useEffect, useState } from 'react';
+// Mecanum drive widget (a robot outline with four wheel arrows sized by power, a bold chassis arrow, and a flag on a
+// wheel that disagrees) and the odometry widget (pose readout, distance traveled and moved since a reset, speed:
+// "push 48 in, read about 48").
+import { useEffect, useState, type ReactNode } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
-import { useTopicValue } from '../../robot/store';
-import { useTopicNamesOfKind } from '../../special/discover';
+import { useOpenSettings, useThrottledTopic } from '../../dashboard/widgetEnv';
+import { useRobot } from '../../robot/store';
+import { useNamesWithPrefix, useTopicNamesOfKind } from '../../special/discover';
+import { groupHwNames, HW_PREFIX, useHwMonitor } from '../../special/hw';
+import { WidgetState } from '../basic/common';
 import { getTravel, poseSpeed, trackPose } from '../../special/poseTrail';
 import { NumberInput, Row, Seg, TopicInput } from '../../special/pickers';
-import { deg, fx, num, numArray, useInterval, wrapDeg } from '../../special/util';
+import { clamp, deg, fx, listText, num, numArray, useInterval, useTopicValues, wrapDeg } from '../../special/util';
+import { Icon, Stat } from '../../special/ui';
 import '../../special/special.css';
 
 // ------------------------------------------------------------------------------------------------ mecanum
@@ -27,6 +32,63 @@ export const MECANUM_DEFAULTS: MecanumConfig = { source: 'power', ...mecanumTopi
 type Wheel = 'fl' | 'fr' | 'bl' | 'br';
 const WHEELS: Wheel[] = ['fl', 'fr', 'bl', 'br'];
 const WHEEL_NAMES: Record<Wheel, string> = { fl: 'front left', fr: 'front right', bl: 'back left', br: 'back right' };
+
+/** The same topic for the other value: only a trailing /power or /velocity changes, so custom topics survive. */
+function swapSource(topic: string, source: 'power' | 'velocity'): string {
+  return topic.replace(/\/(power|velocity)$/, `/${source}`);
+}
+
+/**
+ * Which wheel a motor's configuration name means, or null: frontLeft, leftFront, front_left, leftFrontDrive, motorFL,
+ * lf, rearRight, back_right, rb...  ("r" alone is never read as "rear", only as "right".)
+ */
+export function wheelOfDevice(dev: string): Wheel | null {
+  const toks = dev
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter(Boolean);
+  for (const t of toks) {
+    if (t === 'fl' || t === 'lf') return 'fl';
+    if (t === 'fr' || t === 'rf') return 'fr';
+    if (t === 'bl' || t === 'lb') return 'bl';
+    if (t === 'br' || t === 'rb') return 'br';
+  }
+  const front = toks.includes('front');
+  const back = toks.includes('back') || toks.includes('rear');
+  const left = toks.includes('left');
+  const right = toks.includes('right');
+  if (front === back || left === right) return null;
+  return front ? (left ? 'fl' : 'fr') : left ? 'bl' : 'br';
+}
+
+/**
+ * The four wheel topics to read.  A wheel still on the built-in name that the robot does not publish is read from the
+ * hardware monitor's HW/<motor>/<power|velocity> topic whose motor name means that wheel (one match only).
+ */
+function useWheelTopics(config: MecanumConfig): { topics: Record<Wheel, string>; present: Record<Wheel, boolean>; motors: string[]; hwCount: number } {
+  const hw = useNamesWithPrefix(HW_PREFIX);
+  const builtIn = mecanumTopics(config.source);
+  const groups = groupHwNames(hw);
+  const motors = Array.from(groups.entries())
+    .filter(([, props]) => props.includes('power') || props.includes('velocity'))
+    .map(([dev]) => dev)
+    .sort();
+  const byWheel = new Map<Wheel, string[]>();
+  for (const dev of motors) {
+    const w = wheelOfDevice(dev);
+    if (w && groups.get(dev)?.includes(config.source)) byWheel.set(w, [...(byWheel.get(w) ?? []), dev]);
+  }
+  const topics = {} as Record<Wheel, string>;
+  const present = {} as Record<Wheel, boolean>;
+  for (const w of WHEELS) {
+    const t = config[w];
+    const found = byWheel.get(w);
+    topics[w] = t === builtIn[w] && !hw.includes(t) && found?.length === 1 ? `${HW_PREFIX}${found[0]}/${config.source}` : t;
+    present[w] = hw.includes(topics[w]);
+  }
+  return { topics, present, motors, hwCount: hw.length };
+}
 // expected sign of each wheel for each motion (standard mecanum, X roller pattern)
 const PATTERN: Record<'forward' | 'strafe' | 'turn', Record<Wheel, number>> = {
   forward: { fl: 1, fr: 1, bl: 1, br: 1 },
@@ -55,100 +117,222 @@ export function analyzeMecanum(p: Record<Wheel, number>) {
   return { forward, strafe, turn, dominant, flags, maxAbs };
 }
 
-export function MecanumView({ config: raw }: { config: MecanumConfig }) {
+// Drawing geometry (SVG user units; the picture scales with the card).
+const VB_W = 300;
+const VB_H = 240;
+const CX = VB_W / 2;
+const CY = VB_H / 2;
+const WHEEL_POS: Record<Wheel, [number, number]> = { fl: [96, 74], fr: [204, 74], bl: [96, 166], br: [204, 166] };
+// Roller direction seen from above (the four wheels draw an X): 1 = "\", -1 = "/".
+const ROLLER: Record<Wheel, 1 | -1> = { fl: 1, fr: -1, bl: -1, br: 1 };
+
+/** Arrow head (a triangle) with its tip at (x, y) pointing along the unit vector (ux, uy). */
+function headPoints(x: number, y: number, ux: number, uy: number, len: number, half: number): string {
+  const bx = x - ux * len;
+  const by = y - uy * len;
+  return `${x},${y} ${bx - uy * half},${by + ux * half} ${bx + uy * half},${by - ux * half}`;
+}
+
+function describeMotion(a: ReturnType<typeof analyzeMecanum>): string {
+  const parts: string[] = [];
+  if (Math.abs(a.forward) > 0.05) parts.push(a.forward > 0 ? 'forward' : 'backward');
+  if (Math.abs(a.strafe) > 0.05) parts.push(a.strafe > 0 ? 'strafing right' : 'strafing left');
+  if (Math.abs(a.turn) > 0.05) parts.push(a.turn > 0 ? 'turning clockwise' : 'turning counterclockwise');
+  return parts.length ? listText(parts) : 'stopped';
+}
+
+export function MecanumView({ config: raw, height }: { config: MecanumConfig; /** Content height in px when known (the widget hides the extras when it is short). */ height?: number }) {
   const config = { ...MECANUM_DEFAULTS, ...raw };
+  const wheels = useWheelTopics(config);
+  const live = useRobot((s) => s.status === 'connected' || s.source === 'replay');
+  const replay = useRobot((s) => s.source === 'replay');
+  const monitorOn = useHwMonitor((s) => s.enabled);
+  const monitorBusy = useHwMonitor((s) => s.busy);
+  const cardSettings = useOpenSettings();
+  // One throttled subscription (the widget's update period) for the four wheel topics.
+  const wheelRaw = useTopicValues([wheels.topics.fl, wheels.topics.fr, wheels.topics.bl, wheels.topics.br]);
   const vals: Record<Wheel, number | undefined> = {
-    fl: num(useTopicValue(config.fl)),
-    fr: num(useTopicValue(config.fr)),
-    bl: num(useTopicValue(config.bl)),
-    br: num(useTopicValue(config.br)),
+    fl: num(wheelRaw[0]),
+    fr: num(wheelRaw[1]),
+    bl: num(wheelRaw[2]),
+    br: num(wheelRaw[3]),
   };
   const known = WHEELS.every((w) => vals[w] != null);
   const scaleTo = config.source === 'velocity' ? Math.max(1, ...WHEELS.map((w) => Math.abs(vals[w] ?? 0))) : 1;
   const p = Object.fromEntries(WHEELS.map((w) => [w, (vals[w] ?? 0) / scaleTo])) as Record<Wheel, number>;
   const a = analyzeMecanum(p);
-  const W = 200;
-  const H = 220;
-  const pos: Record<Wheel, [number, number]> = { fl: [45, 50], fr: [155, 50], bl: [45, 170], br: [155, 170] };
   const flagged = WHEELS.filter((w) => a.flags[w]);
+
+  const showTiles = height == null || height >= 236;
+  const showStatus = height == null || height >= 168;
+  const pictureH = height == null ? 240 : height - (showTiles ? 64 : 0) - (showStatus ? 28 : 0);
+  const showValues = pictureH >= 150;
+  const digits = config.source === 'velocity' ? 0 : 2;
+
+  // chassis arrow (translation) and turn arc
+  const dx = clamp(a.strafe, -1, 1) * 36;
+  const dy = -clamp(a.forward, -1, 1) * 58;
+  const mag = Math.hypot(dx, dy);
+  const moving = known && mag > 3;
+  const ux = moving ? dx / mag : 0;
+  const uy = moving ? dy / mag : -1;
+  const headLen = Math.min(22, mag * 0.7);
+  const turning = known && Math.abs(a.turn) > 0.02;
+  const sweep = clamp(a.turn, -1, 1) * 270;
+  const sweepShown = Math.sign(sweep) * Math.max(24, Math.abs(sweep));
+  const R = 31;
+  const th = ((-90 + sweepShown) * Math.PI) / 180;
+  const ex = CX + R * Math.cos(th);
+  const ey = CY + R * Math.sin(th);
+  const cw = sweepShown > 0;
+  const tx = cw ? -Math.sin(th) : Math.sin(th);
+  const ty = cw ? Math.cos(th) : -Math.cos(th);
+
+  const label = known
+    ? `Mecanum drive, ${describeMotion(a)}. Wheels: ${WHEELS.map((w) => `${WHEEL_NAMES[w]} ${fx(vals[w], digits)}${a.flags[w] ? ` (${a.flags[w]})` : ''}`).join(', ')}.`
+    : 'Mecanum drive: no wheel data yet.';
+
+  // Why there is no picture yet (drawn over the faint robot outline).
+  let state: ReactNode = null;
+  if (!known) {
+    const fromHw = WHEELS.every((w) => wheels.topics[w].startsWith(HW_PREFIX));
+    const unresolved = fromHw && WHEELS.some((w) => !wheels.present[w]);
+    if (!live) state = <WidgetState kind="offline" overlay hint="Connect to the robot, or replay a recording, to see the four wheels." />;
+    else if (fromHw && wheels.hwCount === 0 && !monitorOn)
+      state = (
+        <WidgetState
+          kind="missing"
+          overlay
+          icon="gauge"
+          title="No wheel readings"
+          hint="Wheel values come from the hardware monitor. Turn on its live readings."
+          action={replay ? null : { label: monitorBusy ? 'Turning on…' : 'Turn on readings', onClick: () => void useHwMonitor.getState().set(true), icon: 'play' }}
+        />
+      );
+    else if (unresolved && wheels.hwCount > 0)
+      state = (
+        <WidgetState
+          kind="missing"
+          overlay
+          title="Choose the drive motors"
+          hint={
+            wheels.motors.length
+              ? `Motors on this robot: ${listText(wheels.motors.slice(0, 6))}${wheels.motors.length > 6 ? ', and more' : ''}. Pick the four drive motors in the widget settings.`
+              : 'The hardware monitor lists no motors yet. Pick the four drive motors in the widget settings.'
+          }
+          action={cardSettings ? { label: 'Choose motors', onClick: cardSettings, icon: 'gear' } : null}
+        />
+      );
+    else state = <WidgetState kind="waiting" overlay title="No wheel data yet" hint={`Connected. The wheels show as soon as the robot sends their ${config.source}.`} />;
+  }
+
   return (
-    <div className="sp-col sp-fill" style={{ gap: 6 }}>
-      <div className="sp-grow" style={{ minHeight: 120 }}>
-        <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: '100%' }} role="img" aria-label={`Mecanum wheels: ${WHEELS.map((w) => `${WHEEL_NAMES[w]} ${fx(vals[w], 2)}`).join(', ')}`}>
-          <rect x={40} y={35} width={120} height={150} rx={10} fill="var(--accent-soft)" stroke="var(--border-strong)" strokeWidth={2} />
-          <line x1={60} y1={38} x2={140} y2={38} stroke="var(--accent)" strokeWidth={4} />
-          <text x={100} y={28} textAnchor="middle" fontSize={10} fill="var(--muted)">
-            FRONT
-          </text>
+    <div className={`sp-col sp-fill ${state ? 'ws-host' : ''}`} style={{ gap: 8 }}>
+      <div className={`sp-mec ws-host ${known ? '' : 'nodata'}`}>
+        <svg viewBox={showValues ? `0 0 ${VB_W} ${VB_H}` : `62 0 176 ${VB_H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={label}>
+          <rect className="sp-mec-chassis" x={96} y={28} width={108} height={184} rx={22} />
+          <line className="sp-mec-front" x1={128} y1={28} x2={172} y2={28} />
+          {showValues && (
+            <text className="sp-mec-label" x={CX} y={18} textAnchor="middle">
+              Front
+            </text>
+          )}
           {WHEELS.map((w) => {
-            const [x, y] = pos[w];
-            const v = p[w];
-            const len = Math.max(-1, Math.min(1, v)) * 40;
+            const [x, y] = WHEEL_POS[w];
             const bad = !!a.flags[w];
-            const color = bad ? 'var(--stop)' : v >= 0 ? 'var(--accent)' : 'var(--info)';
+            const r = ROLLER[w];
             return (
-              <g key={w}>
-                <rect x={x - 11} y={y - 20} width={22} height={40} rx={4} fill="var(--panel-2)" stroke={bad ? 'var(--stop)' : 'var(--border-strong)'} strokeWidth={bad ? 3 : 1.5} />
-                {Math.abs(len) > 1.5 && (
-                  <g stroke={color} fill={color} strokeWidth={4}>
-                    <line x1={x} y1={y} x2={x} y2={y - len} />
-                    <polygon points={`${x - 6},${y - len + Math.sign(len) * 7} ${x + 6},${y - len + Math.sign(len) * 7} ${x},${y - len - Math.sign(len) * 3}`} strokeWidth={0} />
-                  </g>
-                )}
-                <text x={w === 'fl' || w === 'bl' ? x - 16 : x + 16} y={y + 4} textAnchor={w === 'fl' || w === 'bl' ? 'end' : 'start'} fontSize={12} fontFamily="var(--font-mono)" fill={bad ? 'var(--stop)' : 'var(--text)'} fontWeight={600}>
-                  {vals[w] == null ? '—' : vals[w]!.toFixed(config.source === 'velocity' ? 0 : 2)}
-                  {bad ? ' ✕' : ''}
-                </text>
+              <g key={`w-${w}`}>
+                <rect className={`sp-mec-wheel ${bad ? 'bad' : ''}`} x={x - 17} y={y - 32} width={34} height={64} rx={10} />
+                {[0, 16, 32].map((k) => (
+                  <line key={k} className="sp-mec-roller" x1={x - 9 * r} y1={y - 24 + k} x2={x + 9 * r} y2={y - 8 + k} />
+                ))}
               </g>
             );
           })}
-          {/* chassis motion */}
-          {(Math.abs(a.forward) > 0.02 || Math.abs(a.strafe) > 0.02) && (
-            <g stroke="var(--go)" fill="var(--go)" strokeWidth={3}>
-              <line x1={100} y1={110} x2={100 + a.strafe * 45} y2={110 - a.forward * 45} />
-              <circle cx={100 + a.strafe * 45} cy={110 - a.forward * 45} r={4} />
+          {/* chassis rotation, then the bold chassis arrow on top */}
+          {turning && (
+            <g>
+              <path className="sp-mec-turn" d={`M ${CX} ${CY - R} A ${R} ${R} 0 ${Math.abs(sweepShown) > 180 ? 1 : 0} ${cw ? 1 : 0} ${ex} ${ey}`} />
+              <polygon className="sp-mec-turn-head" points={headPoints(ex + tx * 9, ey + ty * 9, tx, ty, 13, 8)} />
             </g>
           )}
-          {Math.abs(a.turn) > 0.02 && (
-            <path
-              d={`M ${100 - 22} ${110} A 22 22 0 0 ${a.turn > 0 ? 1 : 0} ${100 + 22} ${110}`}
-              fill="none"
-              stroke="var(--warn)"
-              strokeWidth={2.5}
-              strokeDasharray="4 3"
-            />
+          {moving ? (
+            <g>
+              <line className="sp-mec-halo" x1={CX} y1={CY} x2={CX + dx - ux * headLen * 0.5} y2={CY + dy - uy * headLen * 0.5} />
+              <line className="sp-mec-chassis-arrow" x1={CX} y1={CY} x2={CX + dx - ux * headLen * 0.6} y2={CY + dy - uy * headLen * 0.6} />
+              <polygon className="sp-mec-chassis-arrow" style={{ strokeWidth: 3 }} points={headPoints(CX + dx + ux * 4, CY + dy + uy * 4, ux, uy, headLen + 4, Math.max(9, headLen * 0.72))} />
+            </g>
+          ) : (
+            known && <circle className="sp-mec-rest" cx={CX} cy={CY} r={6} />
           )}
+          {/* wheel arrows and numbers */}
+          {WHEELS.map((w) => {
+            const [x, y] = WHEEL_POS[w];
+            const v = clamp(p[w], -1, 1);
+            const len = v * 42;
+            const s = Math.sign(len);
+            const hs = Math.min(14, Math.abs(len) * 0.8);
+            const bad = !!a.flags[w];
+            const left = w === 'fl' || w === 'bl';
+            return (
+              <g key={`a-${w}`}>
+                {known && Math.abs(len) > 2.5 && (
+                  <g className={`sp-mec-arrow ${bad ? 'bad' : ''}`}>
+                    <line x1={x} y1={y} x2={x} y2={y - len + s * hs} />
+                    <polygon strokeWidth={2} strokeLinejoin="round" points={headPoints(x, y - len, 0, -s, hs, 9)} />
+                  </g>
+                )}
+                {showValues && (
+                  <text className={`sp-mec-value ${bad ? 'bad' : ''}`} x={left ? x - 25 : x + 25} y={y + 6} textAnchor={left ? 'end' : 'start'}>
+                    {vals[w] == null ? '—' : vals[w]!.toFixed(digits)}
+                  </text>
+                )}
+                {bad && (
+                  <text className="sp-mec-value bad" x={left ? x - 25 : x + 25} y={showValues ? y + 26 : y + 6} textAnchor={left ? 'end' : 'start'}>
+                    ✕
+                  </text>
+                )}
+              </g>
+            );
+          })}
         </svg>
+        {state}
       </div>
-      <div className="sp-stats">
-        <div className="sp-stat">
-          <span className="label">Forward</span>
-          <span className="v">{fx(a.forward, 2)}</span>
+      {showTiles && (
+        <div className="sp-stats dense" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+          <Stat label="Forward">{known ? fx(a.forward, 2) : '—'}</Stat>
+          <Stat label="Strafe" title="Positive = to the right">
+            {known ? fx(a.strafe, 2) : '—'}
+          </Stat>
+          <Stat label="Turn" title="Positive = clockwise">
+            {known ? fx(a.turn, 2) : '—'}
+          </Stat>
         </div>
-        <div className="sp-stat">
-          <span className="label">Strafe right</span>
-          <span className="v">{fx(a.strafe, 2)}</span>
-        </div>
-        <div className="sp-stat">
-          <span className="label">Turn CW</span>
-          <span className="v">{fx(a.turn, 2)}</span>
-        </div>
-      </div>
-      {!known ? (
-        <div className="hint">Waiting for {config.source} readings of all four wheels (turn on the hardware monitor).</div>
-      ) : flagged.length ? (
-        <div className="sp-warn err" role="alert">
-          ✕ {flagged.map((w) => `${WHEEL_NAMES[w]} is ${a.flags[w]}`).join('; ')} while the robot drives {a.dominant === 'turn' ? 'in a turn' : a.dominant}.
-        </div>
-      ) : a.maxAbs > 0.15 ? (
-        <div className="hint text-go">✓ All four wheels agree ({a.dominant}).</div>
-      ) : null}
+      )}
+      {showStatus &&
+        known &&
+        (flagged.length ? (
+          <div className="sp-warn err" role="alert">
+            <span aria-hidden>✕</span>
+            <span>
+              {flagged.map((w) => `${WHEEL_NAMES[w]} is ${a.flags[w]}`).join('; ')} while the robot drives {a.dominant === 'turn' ? 'in a turn' : a.dominant}.
+            </span>
+          </div>
+        ) : a.maxAbs > 0.15 ? (
+          <div className="sp-note go">
+            <span aria-hidden>✓</span>
+            <span>All four wheels agree ({a.dominant}).</span>
+          </div>
+        ) : (
+          <div className="sp-note">Wheels are stopped.</div>
+        ))}
     </div>
   );
 }
 
-function MecanumWidget({ config }: WidgetProps<MecanumConfig>) {
-  return <MecanumView config={config} />;
+function MecanumWidget({ config, height }: WidgetProps<MecanumConfig>) {
+  return <MecanumView config={config} height={height} />;
 }
 
 function MecanumSettings({ config: raw, setConfig }: WidgetSettingsProps<MecanumConfig>) {
@@ -156,10 +340,26 @@ function MecanumSettings({ config: raw, setConfig }: WidgetSettingsProps<Mecanum
   return (
     <div className="form-grid">
       <Row label="Show" hint="Power = what the code asks for. Velocity = what the wheels really do (finds a reversed motor).">
-        <Seg value={config.source} onChange={(v) => setConfig({ source: v, ...mecanumTopics(v) })} options={[{ value: 'power', label: 'Power' }, { value: 'velocity', label: 'Velocity' }]} />
+        <Seg
+          ariaLabel="Value to show"
+          value={config.source}
+          onChange={(v) => setConfig({ source: v, fl: swapSource(config.fl, v), fr: swapSource(config.fr, v), bl: swapSource(config.bl, v), br: swapSource(config.br, v) })}
+          options={[
+            { value: 'power', label: 'Power' },
+            { value: 'velocity', label: 'Velocity' },
+          ]}
+        />
       </Row>
       {WHEELS.map((w) => (
-        <Row key={w} label={WHEEL_NAMES[w]}>
+        <Row
+          key={w}
+          label={WHEEL_NAMES[w].charAt(0).toUpperCase() + WHEEL_NAMES[w].slice(1)}
+          hint={
+            w === 'br'
+              ? 'Hardware monitor topics, HW/<motor>/power or /velocity. With the built-in names, a robot whose motors are named differently (leftFront, front_left, rearRight...) is matched automatically.'
+              : undefined
+          }
+        >
           <TopicInput value={config[w]} onChange={(v) => setConfig({ [w]: v } as Partial<MecanumConfig>)} />
         </Row>
       ))}
@@ -169,11 +369,12 @@ function MecanumSettings({ config: raw, setConfig }: WidgetSettingsProps<Mecanum
 
 export const mecanumWidget: WidgetDefinition<MecanumConfig> = {
   type: 'mecanum',
-  name: 'Mecanum Drive',
+  name: 'Mecanum drive',
   category: 'Robot',
-  description: 'Four wheel arrows sized by power or velocity, the chassis motion, and a flag on a wheel that disagrees.',
+  description: 'A robot outline with four wheel arrows sized by power or velocity, a bold chassis arrow, and a flag on a wheel that disagrees.',
   defaultSize: { w: 4, h: 5 },
   minSize: { w: 3, h: 3 },
+  icon: '🛞',
   defaultConfig: () => ({ ...MECANUM_DEFAULTS }),
   component: MecanumWidget,
   settings: MecanumSettings,
@@ -190,11 +391,27 @@ export interface OdometryConfig {
 
 export const ODOMETRY_DEFAULTS: OdometryConfig = { poseTopic: '', reference: null, expectedIn: 48, toleranceIn: 1.5 };
 
+/** No pose topic chosen and none published: offline, waiting for the list, or "the robot publishes no pose". */
+function OdometryEmpty() {
+  const live = useRobot((s) => s.status === 'connected' || s.source === 'replay');
+  const listed = useRobot((s) => s.topicsListed);
+  if (!live) return <WidgetState kind="offline" hint="Connect to the robot, or replay a recording, to see its position." />;
+  if (!listed) return <WidgetState kind="waiting" icon="field" title="Looking for a pose" hint="Connected. Waiting for the robot's list of topics." />;
+  return (
+    <WidgetState
+      kind="missing"
+      icon="field"
+      title="No pose topic"
+      hint="Publish [x, y, heading] with Kinetic.pose(...), or choose a topic in the settings."
+    />
+  );
+}
+
 export function OdometryView({ config: raw, setConfig }: { config: OdometryConfig; setConfig(p: Partial<OdometryConfig>): void }) {
   const config = { ...ODOMETRY_DEFAULTS, ...raw };
   const poses = useTopicNamesOfKind('pose');
   const topic = config.poseTopic || poses[0] || '';
-  const pose = numArray(useTopicValue(topic || undefined));
+  const pose = numArray(useThrottledTopic(topic || undefined));
   const [speed, setSpeed] = useState<{ speed: number; omegaDegS: number } | null>(null);
   const [travel, setTravel] = useState(0);
   useEffect(() => {
@@ -214,83 +431,88 @@ export function OdometryView({ config: raw, setConfig }: { config: OdometryConfi
   const moved = dx != null && dy != null ? Math.hypot(dx, dy) : undefined;
   const dh = ref && h != null ? wrapDeg(deg(h - ref.h)) : undefined;
   const traveled = ref ? travel - ref.travel : travel;
-  const close = moved != null && config.expectedIn > 0 ? Math.abs(moved - config.expectedIn) <= config.toleranceIn : false;
+  const checking = !!ref && moved != null && config.expectedIn > 0;
+  const close = checking ? Math.abs(moved! - config.expectedIn) <= config.toleranceIn : false;
   const reset = () => {
     if (x == null || y == null) return;
     setConfig({ reference: { x, y, h: h ?? 0, travel: getTravel(topic) } });
   };
-  if (!topic) return <div className="nodata">No pose topic yet (kind 'pose', [x, y, heading]).</div>;
+  if (!topic)
+    return (
+      <OdometryEmpty />
+    );
+  const unit = (u: string) => <span className="u">{u}</span>;
   return (
-    <div className="sp-col sp-fill" style={{ gap: 8 }}>
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <span className="mono muted sp-ellipsis" title={topic}>
+    <div className="sp-col sp-cq" style={{ gap: 8 }}>
+      <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'nowrap' }}>
+        <span className="mono muted sp-ellipsis" style={{ fontSize: 12 }} title={topic}>
           {topic}
         </span>
-        <button className="btn small primary" onClick={reset} disabled={x == null} title="Remember this pose; the numbers below count from here">
-          ⌖ Reset here
+        <button className="btn small primary" style={{ flex: 'none' }} onClick={reset} disabled={x == null} title="Remember this pose; the numbers below count from here">
+          <Icon name="crosshair" size={14} /> Reset here
         </button>
       </div>
-      <div className="sp-stats" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(90px, 1fr))' }}>
-        <div className="sp-stat">
-          <span className="label">x (in)</span>
-          <span className="sp-big-num">{fx(x)}</span>
-        </div>
-        <div className="sp-stat">
-          <span className="label">y (in)</span>
-          <span className="sp-big-num">{fx(y)}</span>
-        </div>
-        <div className="sp-stat">
-          <span className="label">heading</span>
-          <span className="sp-big-num">{h != null ? `${wrapDeg(deg(h)).toFixed(1)}°` : '—'}</span>
-        </div>
+      <div className="sp-stats sp-pose">
+        <Stat label="x (in)" big>
+          {fx(x)}
+        </Stat>
+        <Stat label="y (in)" big>
+          {fx(y)}
+        </Stat>
+        <Stat label="Heading" big>
+          {h != null ? `${wrapDeg(deg(h)).toFixed(1)}°` : '—'}
+        </Stat>
       </div>
-      <div className="sp-stats">
-        <div className="sp-stat" title="Straight-line distance from the reset point">
-          <span className="label">Moved</span>
-          <span className={`v ${ref && config.expectedIn > 0 ? (close ? 'text-go' : '') : ''}`}>{fx(moved)} in</span>
-        </div>
-        <div className="sp-stat">
-          <span className="label">dx / dy</span>
-          <span className="v">
-            {fx(dx)} / {fx(dy)}
-          </span>
-        </div>
-        <div className="sp-stat">
-          <span className="label">Turned</span>
-          <span className="v">{fx(dh)}°</span>
-        </div>
-        <div className="sp-stat" title="Path length (adds up every wiggle)">
-          <span className="label">Traveled</span>
-          <span className="v">{fx(traveled)} in</span>
-        </div>
-        <div className="sp-stat">
-          <span className="label">Speed</span>
-          <span className="v">{fx(speed?.speed)} in/s</span>
-        </div>
-        <div className="sp-stat">
-          <span className="label">Turn rate</span>
-          <span className="v">{fx(speed?.omegaDegS, 0)}°/s</span>
-        </div>
+      <div className="sp-stats dense">
+        <Stat label="Moved" title="Straight-line distance from the reset point" tone={checking ? (close ? 'go' : 'warn') : undefined}>
+          {fx(moved)}
+          {unit('in')}
+        </Stat>
+        <Stat label="dx">
+          {fx(dx)}
+          {unit('in')}
+        </Stat>
+        <Stat label="dy">
+          {fx(dy)}
+          {unit('in')}
+        </Stat>
+        <Stat label="Turned">{dh != null ? `${dh.toFixed(1)}°` : '—'}</Stat>
+        <Stat label="Traveled" title="Path length (adds up every wiggle)">
+          {fx(traveled)}
+          {unit('in')}
+        </Stat>
+        <Stat label="Speed">
+          {fx(speed?.speed)}
+          {unit('in/s')}
+        </Stat>
+        <Stat label="Turn rate">
+          {fx(speed?.omegaDegS, 0)}
+          {unit('°/s')}
+        </Stat>
       </div>
-      <div className="row" style={{ gap: 6 }}>
+      <div className="row" style={{ gap: 8 }}>
         <span className="hint">Expect</span>
-        <NumberInput value={config.expectedIn} onChange={(v) => setConfig({ expectedIn: v })} min={0} width={70} title="Distance you push the robot (in)" />
+        <NumberInput className="input mono small" value={config.expectedIn} onChange={(v) => setConfig({ expectedIn: v })} min={0} width={72} title="Distance you push the robot (in)" />
         <span className="hint">±</span>
-        <NumberInput value={config.toleranceIn} onChange={(v) => setConfig({ toleranceIn: v })} min={0} step={0.5} width={60} title="Tolerance (in)" />
+        <NumberInput className="input mono small" value={config.toleranceIn} onChange={(v) => setConfig({ toleranceIn: v })} min={0} step={0.5} width={64} title="Tolerance (in)" />
         <span className="hint">in</span>
-        {ref && moved != null && config.expectedIn > 0 && (
-          <span className={`badge ${close ? 'ok' : 'warn'}`}>
-            {close ? `✓ ${moved.toFixed(1)} in, matches` : `! ${moved.toFixed(1)} in (${(moved - config.expectedIn).toFixed(1)})`}
+        {checking && (
+          <span className={`badge ${close ? 'ok' : 'warn'}`} aria-live="polite">
+            {close ? `✓ ${moved!.toFixed(1)} in, matches` : `▲ ${moved!.toFixed(1)} in (${moved! - config.expectedIn > 0 ? '+' : ''}${(moved! - config.expectedIn).toFixed(1)})`}
           </span>
         )}
-        {!ref && <span className="hint">Press Reset here, push the robot along the tape, then read Moved.</span>}
       </div>
+      {!ref && <div className="sp-note">Press Reset here, push the robot along the tape, then read Moved.</div>}
     </div>
   );
 }
 
 function OdometryWidget({ config, setConfig }: WidgetProps<OdometryConfig>) {
-  return <OdometryView config={config} setConfig={setConfig} />;
+  return (
+    <div className="sp-bleed">
+      <OdometryView config={config} setConfig={setConfig} />
+    </div>
+  );
 }
 
 function OdometrySettings({ config: raw, setConfig }: WidgetSettingsProps<OdometryConfig>) {
@@ -309,11 +531,11 @@ export const odometryWidget: WidgetDefinition<OdometryConfig> = {
   name: 'Odometry',
   category: 'Robot',
   description: 'x, y, and heading with distance moved since a reset, path length, and speed (push 48 in, read about 48).',
-  defaultSize: { w: 4, h: 4 },
+  defaultSize: { w: 5, h: 6 },
   minSize: { w: 3, h: 3 },
+  icon: '📍',
   defaultConfig: (topic) => ({ ...ODOMETRY_DEFAULTS, poseTopic: topic?.kind === 'pose' ? topic.name : '' }),
   fit: (t) => (t.kind === 'pose' ? 6 : 0),
   component: OdometryWidget,
   settings: OdometrySettings,
 };
-

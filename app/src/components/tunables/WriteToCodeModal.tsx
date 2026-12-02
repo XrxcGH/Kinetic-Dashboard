@@ -18,6 +18,8 @@ function fileName(path: string) {
   return i >= 0 ? path.slice(i + 1) : path;
 }
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 export interface WriteToCodeState {
   dir: string;
   changes: TunableChange[];
@@ -80,49 +82,97 @@ export function WriteToCodeModal({
             Cancel
           </button>
           <button className={`btn primary ${applying ? 'busy' : ''}`} onClick={apply} disabled={!okEdits.length || applying}>
-            Apply {okEdits.length} change{okEdits.length === 1 ? '' : 's'}
+            Apply {plural(okEdits.length, 'change')}
           </button>
         </>
       }
     >
-      <div className="col tn-diff">
-        <div className="hint">
-          Project folder: <span className="mono">{dir}</span>
-        </div>
-        <div className="hint">
+      <div className="tn-diff">
+        <p className="tn-diff-intro">
           These declarations will be rewritten with the values now on the robot. Nothing is saved until you press Apply.
+        </p>
+
+        <div className="tn-diff-meta">
+          <div className="tn-diff-folder" title={dir}>
+            <span className="label">Project folder</span>
+            <span className="mono truncate tn-diff-path">{dir}</span>
+          </div>
+          <div className="tn-diff-summary" role="status">
+            <span className={`badge ${okEdits.length ? 'ok' : 'off'}`}>✓ {okEdits.length} ready</span>
+            {failed.length > 0 && <span className="badge err">✕ {failed.length} cannot be written</span>}
+            {missing.length > 0 && <span className="badge warn">! {missing.length} not found</span>}
+          </div>
         </div>
+
         {failed.length > 0 && (
           <div className="tn-banner err">
-            {failed.length} field{failed.length === 1 ? '' : 's'} cannot be written automatically (see the red rows below). Edit them by hand.
+            <span aria-hidden="true">✕</span>
+            <span>
+              {plural(failed.length, 'field')} cannot be written automatically (marked “Cannot write” below). Edit {failed.length === 1 ? 'it' : 'them'} by hand.
+            </span>
           </div>
         )}
         {missing.length > 0 && (
           <div className="tn-banner warn">
-            Not found in the project: {missing.map((m) => `${simpleClass(m.className)}.${m.field}`).join(', ')}. Is this the right folder?
+            <span aria-hidden="true">!</span>
+            <span>
+              Not found in the project: <span className="mono">{missing.map((m) => `${simpleClass(m.className)}.${m.field}`).join(', ')}</span>. Is this the right
+              folder?
+            </span>
           </div>
         )}
-        {!edits.length && <div className="empty">No declarations were found for the changed fields in this folder.</div>}
-        <div className="tn-diff-list stagger">
-          {edits.map((e, i) => (
-            <div key={`${e.className}#${e.field}#${i}`} className={`tn-diff-item ${e.ok ? '' : 'bad'}`}>
-              <div className="row tn-diff-head">
-                <span className="mono tn-diff-name truncate" title={`${e.className}.${e.field}`}>
-                  {simpleClass(e.className)}.{e.field}
-                </span>
-                <span className="hint truncate" title={e.file}>
-                  {fileName(e.file)}
-                  {e.line ? `:${e.line}` : ''}
-                </span>
-                <div className="spacer" />
-                {e.ok ? <span className="badge ok">ready</span> : <span className="badge err">cannot write</span>}
-              </div>
-              {e.error && <div className="text-stop tn-diff-error">{e.error}</div>}
-              {e.before && <div className="diff-before">− {e.before.trim()}</div>}
-              {e.ok && e.after && <div className="diff-after">+ {e.after.trim()}</div>}
+
+        {!edits.length ? (
+          <div className="empty tn-empty">
+            <div className="empty-title">No declarations found</div>
+            <div className="empty-hint">None of the changed fields were found in this folder. Choose the folder that contains TeamCode.</div>
+            <div className="empty-actions">
+              <button className="btn small" onClick={onChangeFolder} disabled={applying}>
+                Change folder…
+              </button>
             </div>
-          ))}
-        </div>
+          </div>
+        ) : (
+          <div className="tn-diff-list">
+            {edits.map((e, i) => (
+              <div key={`${e.className}#${e.field}#${i}`} className={`tn-diff-item ${e.ok ? '' : 'bad'}`}>
+                <div className="tn-diff-head">
+                  <span className="mono tn-diff-name truncate" title={`${e.className}.${e.field}`}>
+                    <span className="tn-diff-class">{simpleClass(e.className)}.</span>
+                    {e.field}
+                  </span>
+                  <span className="tn-diff-file truncate" title={e.file}>
+                    {fileName(e.file)}
+                    {e.line ? `:${e.line}` : ''}
+                  </span>
+                  <span className="spacer" />
+                  {e.ok ? <span className="badge ok">✓ Ready</span> : <span className="badge err">✕ Cannot write</span>}
+                </div>
+                {e.error && <div className="tn-diff-error">{e.error}</div>}
+                {(e.before || (e.ok && e.after)) && (
+                  <div className="tn-diff-code" role="group" aria-label={`Change to ${e.field}`}>
+                    {e.before && (
+                      <div className="tn-diff-line del">
+                        <span className="tn-diff-sign" aria-label="Before">
+                          −
+                        </span>
+                        <span className="tn-diff-text">{e.before.trim()}</span>
+                      </div>
+                    )}
+                    {e.ok && e.after && (
+                      <div className="tn-diff-line add">
+                        <span className="tn-diff-sign" aria-label="After">
+                          +
+                        </span>
+                        <span className="tn-diff-text">{e.after.trim()}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </Modal>
   );

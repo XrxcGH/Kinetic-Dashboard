@@ -1,132 +1,361 @@
 /* =====================================================================================================
-   KINETIC IDENTITY (loaded after theme.css; overrides its palette and type, keeps its classes).
+   KINETIC IDENTITY: every design token (color, shape, space, elevation, motion, type) and the base element look.
+   This file is the single source of truth for TOKENS.  The shared component classes (.btn, .panel, .modal, the
+   app shell, the motion classes) live in theme.css and use only these tokens.  Pages and widgets USE the tokens
+   and never redefine them.  main.tsx loads fonts.css, theme.css, then this file.
 
-   Palette (team brand system, "Graphite / Paper / Iris"):
-     Graphite #1C2126  ink, dark surfaces          Paper  #F7F4EF  light background (never pure white)
-     Iris     #6B4A94  accent on Paper              Iris Light #A98CD1  accent on Graphite only
-     Iris Deep #4E356E primary buttons, pressed     Moss   #3F7355  go / OK (green)
-     Ember    #B8452A  stop / fail (red)            Gold   #FFB81C  warning (amber)
-     Stone    #7A756C  rules, borders, disabled chrome; it never carries text on Paper (4.17:1).
-   No pure black, no pure white, no tech blue.  Contrast (WCAG AA) is measured for every text pair in both themes:
-   text and status colors reach 4.5:1 on every surface; borders of inputs and focus rings reach 3:1.
+   Direction: purple-forward, rounded, padded, animated.  Iris purple is the chrome (title bars, tab strips,
+   primary buttons, selection); surfaces are purple-tinted ink (dark, default) or lavender paper (light), never
+   gray.  Moss green = go / OK, Ember red = stop / fail, Gold = warning.  No pure black, no pure white, no tech
+   blue.  Text: American English, Oxford comma, no exclamation points.
 
-   Type: Archivo (headings, 800, tight tracking), Inter (body), Spline Sans Mono (labels, data, buttons; labels in
-   capitals with wide tracking).  Hierarchy comes from heavy display, plain body, and spaced mono, not from color.
-   Shape: sharp corners and hairline rules; status dots, switches, and gauges stay round because their shape means
-   something.  Restraint reads as competence: no gradients, no glow, no exclamation points.
+   COLOR TOKENS (both themes define every one)
+     surfaces   --bg (window)  --bg-2 (nav, bars, input wells)  --panel (cards)  --panel-2 (raised, headers of
+                tables, default buttons)  --panel-hover (hover fill)
+     rules      --border (hairlines)  --border-strong (card hover, default buttons)  --border-input (inputs,
+                switches: 3:1 on every surface)
+     text       --text  --text-2 (secondary)  --muted (captions, placeholders)
+     accent     --accent (links, selection, focus)  --accent-strong  --accent-soft (tinted fill)  --accent-text
+                (text on a solid --accent fill)
+     chrome     --card-head-bg / --card-head-bg-active / --card-head-text (purple title bars)  --card-head-hover
+                (hover fill for buttons that sit on a purple bar)
+                --tabstrip-bg / --tab-text / --tab-active-bg / --tab-active-text (the purple tab strip)
+                --tab-chip-bg (darkening fill of a mode tag inside a tab)
+                --focus-ring-head (focus ring for controls that sit on purple chrome)
+     buttons    --btn-primary-bg / --btn-primary-hover / --btn-primary-text
+                --go-btn / --go-btn-hover / --on-go, --stop-btn / --stop-btn-hover / --on-stop,
+                --warn-btn / --warn-btn-hover / --on-warn (filled status buttons and their text)
+     status     --go / --go-soft, --stop / --stop-soft, --warn / --warn-soft, --info / --info-soft (info = accent)
+     canvas     --grid-line / --grid-line-strong (dashboard grid), --field-bg / --field-tile / --field-line
+                --series-1 … --series-8 (graph lines; defined here per theme and kept in step on <html> by
+                lib/theme.ts from SERIES_COLORS)
+     misc       --overlay (modal scrim), --scroll-thumb / --scroll-thumb-hover, --bg-glow (ambient window tint),
+                --paper-grain (the body background image built from --bg-glow), --icon-check (checkbox mark)
+     brand      --iris #6b4a94, --iris-light, --iris-deep #4e356e, --moss, --ember, --gold (fixed in both themes)
+
+   SHAPE, SPACE, ELEVATION, MOTION, SIZE
+     --radius-xs 6px (chips, kbd, small tags)      --radius-sm 8px (buttons, inputs, menu items)
+     --radius-md 10px (menus, nav items)           --radius 12px (cards, panels, widgets)
+     --radius-lg 16px (modals, drawers)            --radius-pill 999px (badges, switches, pills)
+     ALWAYS use these variables for corners, never a fixed pixel value: the "Corner radius" setting (0 to 20 px)
+     rewrites all of them at run time (components/appearance.ts).  The "Team color" setting rewrites the accent,
+     chrome, and primary-button tokens the same way, re-derived per theme so every pair below stays AA.
+     --space-1 4px  --space-2 8px  --space-3 12px  --space-4 16px  --space-5 20px  --space-6 24px  --space-8 32px
+     --shadow-1 (resting card)  --shadow-2 (hover, raised)  --shadow-3 (dragging, modals, drawers, menus)
+     --shadow (legacy alias of --shadow-2)
+     --ease (ease-out)  --ease-in-out  --ease-spring  --dur-fast 120ms  --dur 180ms  --dur-slow 260ms
+     --dur-move 220ms (layout moves).  All four durations collapse to almost zero under prefers-reduced-motion.
+     --control-h 36px  --control-h-sm 28px  --card-head-h 36px  --widget-pad 12px
+     --page-pad 24px (16px when the window is 1200 px wide or less)
+     --nav-w 224px  --nav-w-collapsed 64px  --bar-h 56px (connection bar)  --status-h 28px (status bar)
+     --focus-ring (box-shadow: 2 px of --bg, then 2 px of --accent; use it on :focus-visible of custom controls)
+     --focus-ring-head (inset ring in --card-head-text for controls that sit ON a purple bar, where --accent
+     cannot reach 3:1)
+
+   TYPE
+     --font-head Archivo 800 (headings), --font-ui Inter (body 14 px / 1.5; buttons, tabs, and badges are Inter 600
+     in sentence case), --font-mono Spline Sans Mono (live numbers, code, and small eyebrow labels only: .label and
+     table headers are 11 px capitals with tracking).  Tabular numbers for live values.
+
+   MEASURED CONTRAST (WCAG 2.1 relative luminance, computed from the values below; AA needs 4.5:1 for text and
+   3:1 for large text, input borders, graph lines, and focus rings).  Re-measure after changing any value; the team
+   colors are derived and clamped in components/appearance.ts, which lists its own lowest ratios.  Lowest ratio of
+   each group, ink / paper:
+     text (--text, --text-2, --muted, --accent, --accent-strong, --go, --stop, --warn, --info)
+       on --bg, --bg-2, --panel, --panel-2, --panel-hover, and --bg under --bg-glow ......... 5.50 / 5.26
+     text, --text-2, --muted, --accent on --accent-soft over bg, bg-2, panel, panel-2 ....... 4.62 / 4.93
+     status color (and --text) on its own soft fill over bg, bg-2, panel, panel-2 ........... 4.99 / 4.71
+     --card-head-text on --card-head-bg, -active, and with --card-head-hover on top ......... 5.12 / 6.59
+     --tab-text on --tabstrip-bg 8.00 / 8.54, on a hovered tab 5.65 / 5.94 (a mode tag there sits on the darker
+       --tab-chip-bg); --tab-active-text on --tab-active-bg 11.80 / 9.92
+     --tab-active-bg against --tabstrip-bg (pill shape, needs 3:1) ........................... 7.69 / 9.92
+     button text: primary and its hover, accent, go, stop, warn (and hovers), default ....... 4.71 / 5.09
+     --border-input on every surface (needs 3:1) ............................................. 3.61 / 3.31
+     focus ring --accent on every surface (needs 3:1) ........................................ 5.76 / 5.52
+     focus ring on purple chrome: --card-head-text on Iris fills (needs 3:1) ................. 5.12 / 6.59
+     switch: on-track against surfaces 6.77 / 5.26; thumb against its track 8.36 / 6.28
+     menu keyboard focus: the 2 px inset --accent ring on the --accent-soft fill (needs 3:1) .... 5.76 / 5.52
+     graph, field, and recording lines (lib/theme.ts SERIES_COLORS, also var(--series-1..8)) on --bg, --bg-2,
+       --panel, --panel-2, --field-bg, and --field-tile (needs 3:1) ............................. 5.87 / 3.86
+     Not covered on purpose: soft fills stacked on --panel-hover (use --text there, not --muted), and disabled
+     controls (WCAG exempts them).
    ===================================================================================================== */
 
 :root,
 :root[data-theme='dark'] {
-  --graphite: #1c2126;
-  --paper: #f7f4ef;
+  /* Brand constants (the same in both themes). */
   --iris: #6b4a94;
-  --iris-light: #a98cd1;
+  --iris-light: #b79ce0;
   --iris-deep: #4e356e;
   --moss: #3f7355;
   --ember: #b8452a;
   --gold: #ffb81c;
-  --stone: #7a756c;
+  /* Legacy names from the Graphite palette; kept so old references resolve to the new ink and paper. */
+  --graphite: #1a1228;
+  --paper: #fbf8ff;
+  --stone: #86759f;
 
-  /* ink (Graphite) */
-  --bg: #1c2126;
-  --bg-2: #171b20;
-  --panel: #22282e;
-  --panel-2: #2a3138;
-  --panel-hover: #2e353d;
-  --border: #353d45;
-  --border-strong: #4d565f;
-  --border-input: #7d868f;
-  --text: #f7f4ef;
-  --text-2: #d3cec6;
-  --muted: #aba59c;
-  --accent: #a98cd1;
-  --accent-strong: #bba3dd;
-  --accent-soft: rgba(169, 140, 209, 0.15);
-  --accent-text: #1c2126;
+  /* ink (dark, default): purple-tinted surfaces */
+  --bg: #15101f;
+  --bg-2: #110c1a;
+  --panel: #1f1832;
+  --panel-2: #281f40;
+  --panel-hover: #32274e;
+  --border: #3b2f58;
+  --border-strong: #57477f;
+  --border-input: #8a7bb0;
+  --text: #f5f1fb;
+  --text-2: #d2c8e4;
+  --muted: #aa9fc2;
+  --accent: #b79ce0;
+  --accent-strong: #cbb6ee;
+  --accent-soft: rgba(183, 156, 224, 0.16);
+  --accent-text: #1a1228;
+
+  --card-head-bg: #6b4a94;
+  --card-head-bg-active: #7d5aa8;
+  --card-head-text: #fbf8ff;
+  --card-head-hover: rgba(17, 10, 28, 0.24);
+  --tabstrip-bg: #4e356e;
+  --tab-text: #e9e0f7;
+  --tab-active-bg: #e6dbf6;
+  --tab-active-text: #2a1b45;
+  --tab-chip-bg: rgba(10, 6, 18, 0.28);
+
+  --btn-primary-bg: #7551a1;
+  --btn-primary-hover: #8360ad;
+  --btn-primary-text: #fbf8ff;
   --go: #7cc69a;
-  --go-soft: rgba(124, 198, 154, 0.14);
-  --stop: #ee8a72;
-  --stop-soft: rgba(238, 138, 114, 0.14);
-  --warn: #ffb81c;
-  --warn-soft: rgba(255, 184, 28, 0.13);
-  --info: #a98cd1;
-  --info-soft: rgba(169, 140, 209, 0.13);
-  --grid-line: rgba(247, 244, 239, 0.045);
-  --shadow: 0 1px 2px rgba(10, 12, 14, 0.35);
-  --field-bg: #191e23;
-  --field-tile: #20262c;
-  --field-line: #3d464f;
-  --btn-primary-bg: #a98cd1;
-  --btn-primary-hover: #bba3dd;
-  --btn-primary-text: #1c2126;
+  --go-soft: rgba(124, 198, 154, 0.15);
   --go-btn: #7cc69a;
-  --on-go: #1c2126;
+  --go-btn-hover: #92d3ac;
+  --on-go: #10201a;
+  --stop: #f08e77;
+  --stop-soft: rgba(240, 142, 119, 0.15);
   --stop-btn: #b8452a;
-  --on-stop: #f7f4ef;
+  --stop-btn-hover: #a53c23;
+  --on-stop: #fbf8ff;
+  --warn: #ffb81c;
+  --warn-soft: rgba(255, 184, 28, 0.14);
   --warn-btn: #ffb81c;
-  --on-warn: #1c2126;
-  /* Drafting grid with registration crosses (schematic line-work), barely visible. */
-  --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cg stroke='%23F7F4EF' fill='none'%3E%3Cpath d='M0,0 H200 M0,0 V200' stroke-width='1' stroke-opacity='0.035'/%3E%3Cpath d='M100,91 V109 M91,100 H109' stroke-width='1.5' stroke-opacity='0.07'/%3E%3C/g%3E%3C/svg%3E");
+  --warn-btn-hover: #ffc640;
+  --on-warn: #1a1228;
+  --info: #b79ce0;
+  --info-soft: rgba(183, 156, 224, 0.14);
+
+  --grid-line: rgba(183, 156, 224, 0.07);
+  --grid-line-strong: rgba(183, 156, 224, 0.18);
+  --field-bg: #181226;
+  --field-tile: #211938;
+  --field-line: #453868;
+  /* Graph lines: the same values as SERIES_COLORS_INK in lib/theme.ts, which also sets them on <html>. */
+  --series-1: #b99cf5;
+  --series-2: #4fc8bd;
+  --series-3: #f2799c;
+  --series-4: #b5d65e;
+  --series-5: #e693d8;
+  --series-6: #8fa3f5;
+  --series-7: #efab5f;
+  --series-8: #d9c49c;
+
+  --overlay: rgba(9, 5, 16, 0.62);
+  --scroll-thumb: #4a3c6e;
+  --scroll-thumb-hover: #6b5a98;
+  --bg-glow: rgba(107, 74, 148, 0.2);
+  --paper-grain: radial-gradient(1100px 520px at 10% -10%, var(--bg-glow), transparent 62%),
+    radial-gradient(900px 480px at 104% 112%, var(--bg-glow), transparent 60%);
+  --icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.4l2.9 2.9 5.9-6.2' fill='none' stroke='%231a1228' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+
+  --shadow-1: 0 1px 2px rgba(6, 3, 12, 0.36), 0 2px 6px rgba(6, 3, 12, 0.22);
+  --shadow-2: 0 2px 4px rgba(6, 3, 12, 0.36), 0 8px 20px rgba(6, 3, 12, 0.34);
+  --shadow-3: 0 6px 14px rgba(6, 3, 12, 0.42), 0 22px 56px rgba(6, 3, 12, 0.55);
 }
 
 :root[data-theme='light'] {
-  /* paper */
-  --bg: #f7f4ef;
-  --bg-2: #efebe4;
-  --panel: #fbf9f5;
-  --panel-2: #f2eee7;
-  --panel-hover: #eee8f4;
-  --border: #dcd6ca;
-  --border-strong: #b9b2a6;
-  --border-input: #7a756c;
-  --text: #1c2126;
-  --text-2: #3a4047;
-  --muted: #5c574f;
+  /* paper (light): lavender paper, purple chrome */
+  --graphite: #1e1530;
+  --bg: #f6f2fb;
+  --bg-2: #eee7f7;
+  --panel: #fdfbff;
+  --panel-2: #f4eefa;
+  --panel-hover: #ebe2f6;
+  --border: #d9cdea;
+  --border-strong: #b7a5d4;
+  --border-input: #86759f;
+  --text: #1e1530;
+  --text-2: #3d3154;
+  --muted: #5f5378;
   --accent: #6b4a94;
   --accent-strong: #4e356e;
-  --accent-soft: rgba(107, 74, 148, 0.1);
-  --accent-text: #f7f4ef;
-  --go: #3f7355;
-  --go-soft: rgba(63, 115, 85, 0.11);
+  --accent-soft: rgba(107, 74, 148, 0.11);
+  --accent-text: #fbf8ff;
+
+  --card-head-bg: #6b4a94;
+  --card-head-bg-active: #5a3d80;
+  --card-head-text: #fbf8ff;
+  --card-head-hover: rgba(17, 10, 28, 0.2);
+  --tabstrip-bg: #4e356e;
+  --tab-text: #efe8f9;
+  --tab-active-bg: #fdfbff;
+  --tab-active-text: #4e356e;
+  --tab-chip-bg: rgba(10, 6, 18, 0.28);
+
+  --btn-primary-bg: #6b4a94;
+  --btn-primary-hover: #5a3d80;
+  --btn-primary-text: #fbf8ff;
+  --go: #2d6847;
+  --go-soft: rgba(45, 104, 71, 0.11);
+  --go-btn: #2d6847;
+  --go-btn-hover: #265a3d;
+  --on-go: #fbf8ff;
   --stop: #933722;
-  --stop-soft: rgba(184, 69, 42, 0.1);
+  --stop-soft: rgba(184, 69, 42, 0.11);
+  --stop-btn: #b8452a;
+  --stop-btn-hover: #a53c23;
+  --on-stop: #fbf8ff;
   --warn: #7a5200;
-  --warn-soft: rgba(255, 184, 28, 0.18);
+  --warn-soft: rgba(255, 184, 28, 0.2);
+  --warn-btn: #ffb81c;
+  --warn-btn-hover: #f5ab00;
+  --on-warn: #1e1530;
   --info: #6b4a94;
   --info-soft: rgba(107, 74, 148, 0.1);
-  --grid-line: rgba(122, 117, 108, 0.09);
-  --shadow: 0 1px 2px rgba(28, 33, 38, 0.08);
-  --field-bg: #efebe4;
-  --field-tile: #e6e0d6;
-  --field-line: #b9b2a6;
-  --btn-primary-bg: #4e356e;
-  --btn-primary-hover: #6b4a94;
-  --btn-primary-text: #f7f4ef;
-  --go-btn: #3f7355;
-  --on-go: #f7f4ef;
-  --stop-btn: #b8452a;
-  --on-stop: #f7f4ef;
-  --warn-btn: #ffb81c;
-  --on-warn: #1c2126;
-  --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cg stroke='%237A756C' fill='none'%3E%3Cpath d='M0,0 H200 M0,0 V200' stroke-width='1' stroke-opacity='0.06'/%3E%3Cpath d='M100,91 V109 M91,100 H109' stroke-width='1.5' stroke-opacity='0.12'/%3E%3C/g%3E%3C/svg%3E");
+
+  --grid-line: rgba(107, 74, 148, 0.08);
+  --grid-line-strong: rgba(107, 74, 148, 0.22);
+  --field-bg: #eee7f7;
+  --field-tile: #e4daf1;
+  --field-line: #b7a5d4;
+  /* Graph lines: the same values as SERIES_COLORS_PAPER in lib/theme.ts, which also sets them on <html>. */
+  --series-1: #6a45c4;
+  --series-2: #0f7a70;
+  --series-3: #b8325f;
+  --series-4: #5f7414;
+  --series-5: #a0388f;
+  --series-6: #3f55c0;
+  --series-7: #a3540e;
+  --series-8: #7a6540;
+
+  --overlay: rgba(30, 21, 48, 0.4);
+  --scroll-thumb: #c5b6de;
+  --scroll-thumb-hover: #9f8bc4;
+  --bg-glow: rgba(107, 74, 148, 0.08);
+  --icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.4l2.9 2.9 5.9-6.2' fill='none' stroke='%23fbf8ff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+
+  --shadow-1: 0 1px 2px rgba(46, 27, 77, 0.08), 0 2px 6px rgba(46, 27, 77, 0.06);
+  --shadow-2: 0 2px 4px rgba(46, 27, 77, 0.09), 0 8px 20px rgba(46, 27, 77, 0.12);
+  --shadow-3: 0 6px 14px rgba(46, 27, 77, 0.13), 0 22px 56px rgba(46, 27, 77, 0.22);
+}
+
+/* ---------------------------------------------------------------- Route and pose source
+   Field widget route layer (special/routeDraw.ts) and the main robot's pose source (tag fix vs odometry).  Read on
+   the canvas with cssVar(); routeDraw.ts keeps the same values as fallbacks.  Every color is a graphic on the field
+   (needs 3:1, WCAG 1.4.11) and is also used as info-box text on --panel (needs 4.5:1).  Lowest ratio against
+   --bg, --bg-2, --panel, --panel-2, --field-bg, and --field-tile, ink / paper:
+     --route-red 6.12 / 4.85    --route-blue 6.99 / 4.89    --route-intake 8.22 / 4.83   --route-score 10.08 / 4.78
+     --route-wait 6.77 / 5.20   --route-error 7.36 / 4.53   --pose-fix 8.74 / 4.66       --pose-odo 7.74 / 4.65
+   Never the only cue: each step kind has its own shape (diamond, star, clock, flag), and the pose source is solid vs
+   dashed with a tag glyph, an uncertainty ring, and text. */
+:root,
+:root[data-theme='dark'] {
+  --route-red: #ff7b72;
+  --route-blue: #7cb0ff;
+  --route-intake: #5fd38c;
+  --route-score: #ffc94a;
+  --route-wait: #b0a8c0;
+  --route-error: #ff9b3d;
+  --pose-fix: #3ddc97;
+  --pose-odo: #ffa24c;
+}
+:root[data-theme='light'] {
+  --route-red: #b3261e;
+  --route-blue: #2a58b8;
+  --route-intake: #1d6b3f;
+  --route-score: #7f5700;
+  --route-wait: #5c566b;
+  --route-error: #a14800;
+  --pose-fix: #0b6e4b;
+  --pose-odo: #9a4a00;
 }
 
 :root {
+  /* Type */
   --font-ui: 'Inter', 'Segoe UI', system-ui, -apple-system, Arial, sans-serif;
   --font-head: 'Archivo', 'Inter', 'Segoe UI', sans-serif;
   --font-mono: 'Spline Sans Mono', 'Cascadia Mono', Consolas, 'SF Mono', monospace;
-  --radius: 2px;
-  --radius-sm: 2px;
+
+  /* Shape */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* Space */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Elevation (legacy alias) and focus */
+  --shadow: var(--shadow-2);
   --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  --focus-ring-head: inset 0 0 0 2px var(--card-head-text);
+
+  /* Motion */
+  --ease: cubic-bezier(0.22, 0.8, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --dur-fast: 120ms;
+  --dur: 180ms;
+  --dur-slow: 260ms;
+  --dur-move: 220ms;
+
+  /* Sizes */
+  --control-h: 36px;
+  --control-h-sm: 28px;
+  --card-head-h: 36px;
+  --widget-pad: 12px;
+  --page-pad: 24px;
+  --nav-w: 224px;
+  --nav-w-collapsed: 64px;
+  --bar-h: 56px;
+  --status-h: 28px;
 }
 
+/* Smaller windows get a tighter page gutter. */
+@media (max-width: 1200px) {
+  :root {
+    --page-pad: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0.01ms;
+    --dur: 0.01ms;
+    --dur-slow: 0.01ms;
+    --dur-move: 0.01ms;
+  }
+}
+
+/* ---------------------------------------------------------------- base elements */
 body {
   background-color: var(--bg);
   background-image: var(--paper-grain);
-  background-size: 200px 200px;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  color: var(--text);
   font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
   font-feature-settings: 'cv11', 'ss01';
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 h1,
@@ -136,165 +365,65 @@ h4 {
   font-family: var(--font-head);
   font-weight: 800;
   letter-spacing: -0.02em;
-  line-height: 1.1;
+  line-height: 1.15;
+  margin: 0;
 }
 h1 {
-  font-size: 26px;
+  font-size: 27px;
 }
 h2 {
-  font-size: 19px;
+  font-size: 20px;
 }
 h3 {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
-
-/* Mono does the texture: labels, eyebrows, and captions in spaced capitals. */
-.label,
-.nav-section-title,
-.table th,
-.kv > :nth-child(odd).label {
-  font-family: var(--font-mono);
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-.label {
-  font-size: 11px;
-  color: var(--muted);
-}
-.mono,
-.code,
-.chip,
-.big-value,
-.num-big {
-  font-family: var(--font-mono);
-}
-.page-header .page-sub {
-  font-size: 13.5px;
-}
-
-/* Brand lockup in the menu: heavy display word, mono capitals underneath. */
-.nav-title {
-  font-family: var(--font-head);
-  font-style: normal;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  text-transform: uppercase;
-  font-size: 19px;
-}
-.nav-logo {
-  color: var(--accent);
-}
-
-/* Panels: hairline borders, sharp corners, almost no shadow. */
-.panel,
-.modal,
-.toast,
-.menu {
-  border-radius: var(--radius);
-}
-.panel {
-  box-shadow: var(--shadow);
-}
-.panel-title {
-  font-family: var(--font-head);
+h4 {
+  font-size: 14px;
   font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-/* Buttons: square corners, mono capitals. */
-.btn {
-  border-radius: var(--radius-sm);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  min-height: 32px;
-}
-.btn.small {
-  font-size: 11px;
-  min-height: 26px;
-  letter-spacing: 0.06em;
-}
-.btn.icon {
-  letter-spacing: 0;
-}
-.btn.primary,
-.btn.primary:hover:not(:disabled) {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-bg);
-  color: var(--btn-primary-text);
-}
-.btn.primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
-  border-color: var(--btn-primary-hover);
-}
-.btn.go,
-.btn.stop,
-.btn.warn,
-.btn.primary {
-  font-weight: 600;
-}
-
-/* Inputs, chips, badges, tabs: sharp. */
-.input,
-.select,
-.textarea,
-.chip,
-.seg,
-.seg button,
-.tab,
-.kbd,
-.code {
-  border-radius: var(--radius-sm);
-}
-.badge {
-  border-radius: 2px;
-  font-family: var(--font-mono);
-  font-weight: 500;
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.tab {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.tab.active {
-  box-shadow: inset 0 2px 0 var(--accent);
-}
-.nav-item {
-  border-radius: var(--radius-sm);
-}
-.nav-item.active {
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-
-/* Focus: a solid two-color ring that reads on Paper and on Graphite. */
-:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-::selection {
-  background: var(--iris-light);
-  color: var(--graphite);
+  letter-spacing: -0.005em;
 }
 
 a {
   color: var(--accent);
   text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+  border-radius: var(--radius-xs);
+  transition: color var(--dur-fast) var(--ease);
 }
 a:hover {
   color: var(--accent-strong);
 }
 
-/* Toasts sit above the replay bar while a recording plays, so they never cover its controls. */
-body:has(.replay-bar) .toast-stack {
-  bottom: 72px;
+::selection {
+  background: var(--iris);
+  color: var(--card-head-text);
+}
+
+/* Scrollbars: rounded, purple-tinted, with a transparent gutter so the thumb reads as a pill. */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background-color: var(--scroll-thumb);
+  background-clip: padding-box;
+  border: 3px solid transparent;
+  border-radius: var(--radius-pill);
+  min-height: 36px;
+  min-width: 36px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scroll-thumb-hover);
+}
+
+/* Focus: a solid two-color ring (2 px of the window color, then 2 px of accent) on keyboard focus only. */
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }

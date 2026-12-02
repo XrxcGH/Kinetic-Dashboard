@@ -1,6 +1,8 @@
-// Dashboard tab strip: select (click or arrow keys), rename (double-click), reorder (drag), context menu with
-// mode (automatic tab switching), duplicate, export, and delete.
-import { useRef, useState } from 'react';
+// Dashboard tab strip (the purple bar on top of the canvas): pill tabs with a mode tag and a close button.
+// Select with a click or the arrow keys, rename with a double-click or F2, reorder by dragging (or Alt+arrow), and
+// right-click for the mode (automatic tab switching), duplicate, export, and delete.  When the tabs do not fit, the
+// close buttons are left out; if they still do not fit, the strip fades at the hidden side and shows scroll arrows.
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { DashboardTab, TabMode } from './types';
 import {
   TAB_MODES,
@@ -15,12 +17,23 @@ import {
   useLayout,
 } from './layoutStore';
 import { currentOpModeKey } from './robotEvents';
+import { prefersReducedMotion, scrollBehavior } from './a11y';
+import { DashIcon } from './icons';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { askConfirm, askText } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
 import { saveTextFile } from '../components/files';
 
-const MODE_TAG: Record<TabMode, string> = { none: '', auto: 'AUTO', teleop: 'TELEOP', testing: 'TEST', disabled: 'OFF' };
+/** Short tag shown inside a tab that follows the robot. */
+const MODE_TAG: Record<TabMode, string> = { none: '', auto: 'Auto', teleop: 'TeleOp', testing: 'Test', disabled: 'Setup' };
+/** The words read for a tab's mode (the tag is short; the name says when the tab opens). */
+const MODE_SPOKEN: Record<TabMode, string> = { none: '', auto: 'Autonomous', teleop: 'TeleOp', testing: 'Testing', disabled: 'Setup, when no OpMode runs' };
+/** Width a tab's close button takes (button plus gap); compact tabs leave it out. */
+const CLOSE_W = 30;
+
+/** Id of the grid panel that every dashboard tab controls (DashboardPage renders it). */
+export const DASH_GRID_PANEL_ID = 'dash-grid-panel';
+export const dashTabId = (id: string) => `dash-tab-${id}`;
 
 export function TabBar() {
   const tabs = useLayout((s) => s.layout.tabs);
@@ -29,9 +42,74 @@ export function TabBar() {
   const [menu, setMenu] = useState<{ x: number; y: number; tab: DashboardTab } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropIdx, setDropIdx] = useState<number | null>(null);
+  // When the tabs do not fit: close buttons are left out (compact), and the strip fades and shows scroll arrows.
+  const [fit, setFit] = useState({ compact: false, canLeft: false, canRight: false });
+  const stripRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const lefts = useRef(new Map<string, number>());
 
   const pick = (id: string) => selectTab(id, true, currentOpModeKey());
+
+  // Measure whether the tabs fit, on every size change of the strip, the list, or a tab, and on scroll.
+  useEffect(() => {
+    const list = listRef.current;
+    const strip = stripRef.current;
+    if (!list || !strip) return;
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      setFit((cur) => {
+        const overflow = list.scrollWidth > list.clientWidth + 1;
+        let compact = cur.compact;
+        if (!compact && overflow) compact = true;
+        // Leave compact mode only when the full tabs (with their close buttons) would fit beside the + button.
+        else if (compact && !overflow && strip.clientWidth - 60 >= list.scrollWidth + tabs.length * CLOSE_W) compact = false;
+        const canLeft = list.scrollLeft > 1;
+        const canRight = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
+        return cur.compact === compact && cur.canLeft === canLeft && cur.canRight === canRight ? cur : { compact, canLeft, canRight };
+      });
+    };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(measure);
+    };
+    const ro = new ResizeObserver(schedule);
+    ro.observe(strip);
+    ro.observe(list);
+    list.querySelectorAll('[data-tab-id]').forEach((el) => ro.observe(el));
+    list.addEventListener('scroll', schedule, { passive: true });
+    schedule();
+    return () => {
+      ro.disconnect();
+      list.removeEventListener('scroll', schedule);
+      cancelAnimationFrame(raf);
+    };
+  }, [tabs, fit.compact]);
+
+  const scrollTabs = (dir: number) => {
+    const el = listRef.current;
+    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: scrollBehavior() });
+  };
+
+  // Tabs glide to their new place when the order (or a width) changes.
+  useLayoutEffect(() => {
+    const next = new Map<string, number>();
+    const animate = !prefersReducedMotion();
+    listRef.current?.querySelectorAll<HTMLElement>('[data-tab-id]').forEach((el) => {
+      const id = el.dataset.tabId!;
+      const left = el.offsetLeft;
+      next.set(id, left);
+      const prev = lefts.current.get(id);
+      if (animate && prev != null && prev !== left && typeof el.animate === 'function') {
+        el.animate([{ transform: `translateX(${prev - left}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0.22, 0.8, 0.36, 1)' });
+      }
+    });
+    lefts.current = next;
+  }, [tabs]);
+
+  // Keep the active tab in view when the strip scrolls.
+  useLayoutEffect(() => {
+    listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [activeId, tabs.length]);
 
   const newTab = async () => {
     const name = await askText({
@@ -45,13 +123,17 @@ export function TabBar() {
   };
 
   const remove = async (t: DashboardTab) => {
-    const ok = await askConfirm({
-      title: `Delete the tab "${t.name}"?`,
-      message: `It has ${t.widgets.length} widget${t.widgets.length === 1 ? '' : 's'}. Ctrl+Z brings it back.`,
-      okLabel: 'Delete tab',
-      danger: true,
-    });
-    if (ok) deleteTab(t.id);
+    if (t.widgets.length) {
+      const ok = await askConfirm({
+        title: `Delete the tab "${t.name}"?`,
+        message: `It has ${t.widgets.length} widget${t.widgets.length === 1 ? '' : 's'}. Ctrl+Z brings it back.`,
+        okLabel: 'Delete tab',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    deleteTab(t.id);
+    if (!t.widgets.length) notify(`Tab "${t.name}" deleted. Ctrl+Z brings it back.`, 'info', { timeoutMs: 2500 });
   };
 
   const exportTab = async (t: DashboardTab) => {
@@ -69,8 +151,11 @@ export function TabBar() {
     const idx = tabs.findIndex((x) => x.id === t.id);
     return [
       { kind: 'title', label: t.name },
-      { label: 'Rename…', shortcut: 'Double-click', onSelect: () => setRenaming(t.id) },
-      { kind: 'title', label: 'Select automatically when' },
+      { label: 'Rename', icon: <DashIcon name="rename" />, shortcut: 'F2', onSelect: () => setRenaming(t.id) },
+      { label: 'Duplicate', icon: <DashIcon name="duplicate" />, onSelect: () => duplicateTab(t.id) },
+      { label: 'Move left', icon: <DashIcon name="moveLeft" />, shortcut: 'Alt+←', disabled: idx <= 0, onSelect: () => moveTab(t.id, idx - 1) },
+      { label: 'Move right', icon: <DashIcon name="moveRight" />, shortcut: 'Alt+→', disabled: idx >= tabs.length - 1, onSelect: () => moveTab(t.id, idx + 1) },
+      { kind: 'title', label: 'Open this tab automatically' },
       ...TAB_MODES.map((m) => ({
         label: m.label,
         text: m.label,
@@ -79,119 +164,209 @@ export function TabBar() {
         onSelect: () => setTabMode(t.id, m.mode),
       })),
       { kind: 'sep' },
-      { label: 'Move left', disabled: idx <= 0, onSelect: () => moveTab(t.id, idx - 1) },
-      { label: 'Move right', disabled: idx >= tabs.length - 1, onSelect: () => moveTab(t.id, idx + 1) },
-      { label: 'Duplicate', onSelect: () => duplicateTab(t.id) },
-      { label: 'Export tab as JSON…', onSelect: () => void exportTab(t) },
-      { kind: 'sep' },
-      { label: 'Delete tab…', danger: true, onSelect: () => void remove(t) },
+      { label: 'Export tab as JSON…', icon: <DashIcon name="export" />, onSelect: () => void exportTab(t) },
+      { label: 'Delete tab…', icon: <DashIcon name="trash" />, shortcut: 'Delete', danger: true, onSelect: () => void remove(t) },
     ];
   };
 
+  const focusTab = (i: number) => window.requestAnimationFrame(() => listRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[i]?.focus());
+
   const onKeyDown = (e: React.KeyboardEvent, i: number) => {
+    if (e.target !== e.currentTarget) return;
     let next = -1;
+    if (e.altKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+      // Alt+arrow moves the tab itself.
+      e.preventDefault();
+      e.stopPropagation();
+      const to = e.key === 'ArrowRight' ? i + 1 : i - 1;
+      if (to >= 0 && to < tabs.length) {
+        moveTab(tabs[i].id, to);
+        focusTab(to);
+      }
+      return;
+    }
     if (e.key === 'ArrowRight') next = (i + 1) % tabs.length;
     else if (e.key === 'ArrowLeft') next = (i - 1 + tabs.length) % tabs.length;
     else if (e.key === 'Home') next = 0;
     else if (e.key === 'End') next = tabs.length - 1;
-    else if (e.key === 'F2') {
+    else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      pick(tabs[i].id);
+      return;
+    } else if (e.key === 'F2') {
       e.preventDefault();
       setRenaming(tabs[i].id);
       return;
     } else if (e.key === 'Delete') {
       e.preventDefault();
+      e.stopPropagation();
       void remove(tabs[i]);
       return;
     } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
       e.preventDefault();
       const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-      setMenu({ x: r.left, y: r.bottom + 2, tab: tabs[i] });
+      setMenu({ x: r.left, y: r.bottom + 4, tab: tabs[i] });
       return;
     }
     if (next >= 0) {
       e.preventDefault();
       pick(tabs[next].id);
-      listRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+      focusTab(next);
     }
   };
 
+  const dragFrom = dragId ? tabs.findIndex((t) => t.id === dragId) : -1;
+
   return (
-    <div className="dash-tabs" role="tablist" aria-label="Dashboard tabs" ref={listRef}>
-      {tabs.map((t, i) => {
-        const active = t.id === activeId;
-        const mode = t.mode ?? 'none';
-        return (
-          <div
-            key={t.id}
-            role="tab"
-            aria-selected={active}
-            tabIndex={active ? 0 : -1}
-            className={`dash-tab ${active ? 'active' : ''} ${dragId === t.id ? 'dragging' : ''} ${dropIdx === i && dragId !== t.id ? 'drop-before' : ''}`}
-            onClick={() => pick(t.id)}
-            onDoubleClick={() => setRenaming(t.id)}
-            onKeyDown={(e) => renaming !== t.id && onKeyDown(e, i)}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              setMenu({ x: e.clientX, y: e.clientY, tab: t });
-            }}
-            draggable={renaming !== t.id}
-            onDragStart={(e) => {
-              setDragId(t.id);
-              e.dataTransfer.setData('text/plain', t.name);
-              e.dataTransfer.effectAllowed = 'move';
-            }}
-            onDragOver={(e) => {
-              if (!dragId) return;
-              e.preventDefault();
-              setDropIdx(i);
-            }}
-            onDrop={(e) => {
-              if (!dragId) return;
-              e.preventDefault();
-              // Dragging right lands after the hovered tab, dragging left lands before it.
-              moveTab(dragId, i);
-              setDragId(null);
-              setDropIdx(null);
-            }}
-            onDragEnd={() => {
-              setDragId(null);
-              setDropIdx(null);
-            }}
-            title={`${t.name}${mode !== 'none' ? ` · selected automatically for ${TAB_MODES.find((m) => m.mode === mode)?.label}` : ''}\nDouble-click to rename, right-click for options${i < 9 ? `, key ${i + 1}` : ''}`}
-          >
-            {renaming === t.id ? (
-              <input
-                className="input dash-tab-input"
-                defaultValue={t.name}
-                autoFocus
-                aria-label="Tab name"
-                onFocus={(e) => e.target.select()}
-                onClick={(e) => e.stopPropagation()}
-                onKeyDown={(e) => {
-                  e.stopPropagation();
-                  if (e.key === 'Enter') {
-                    const v = (e.target as HTMLInputElement).value.trim();
-                    if (v) renameTab(t.id, v);
+    <div className={`dash-strip${fit.compact ? ' compact' : ''}`} ref={stripRef}>
+      {(fit.canLeft || fit.canRight) && (
+        <button className="dash-tab-scroll" tabIndex={-1} disabled={!fit.canLeft} onClick={() => scrollTabs(-1)} aria-label="Scroll tabs left" title="Scroll tabs left">
+          <DashIcon name="moveLeft" size={14} />
+        </button>
+      )}
+      <div
+        className="dash-tabs"
+        role="tablist"
+        aria-label="Dashboard tabs"
+        data-left={fit.canLeft ? '' : undefined}
+        data-right={fit.canRight ? '' : undefined}
+        ref={listRef}
+        onWheel={(e) => {
+          // A mouse wheel scrolls the strip sideways when there are more tabs than fit.
+          const el = e.currentTarget;
+          if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) el.scrollLeft += e.deltaY;
+        }}
+      >
+        {tabs.map((t, i) => {
+          const active = t.id === activeId;
+          const mode = t.mode ?? 'none';
+          const modeInfo = TAB_MODES.find((m) => m.mode === mode);
+          const dropClass = dropIdx === i && dragId && dragId !== t.id ? (i > dragFrom ? 'drop-after' : 'drop-before') : '';
+          return (
+            <div
+              key={t.id}
+              id={dashTabId(t.id)}
+              data-tab-id={t.id}
+              role="tab"
+              aria-selected={active}
+              aria-controls={DASH_GRID_PANEL_ID}
+              // The name and mode only (the close button is a mouse shortcut for Delete, middle-click, and the menu).
+              aria-label={renaming === t.id ? undefined : `${t.name}${mode !== 'none' ? `, opens automatically for ${MODE_SPOKEN[mode]}` : ''}`}
+              aria-keyshortcuts="F2 Delete Alt+ArrowLeft Alt+ArrowRight"
+              tabIndex={active ? 0 : -1}
+              className={`dash-tab ${active ? 'active' : ''} ${dragId === t.id ? 'dragging' : ''} ${dropClass}`}
+              onClick={() => pick(t.id)}
+              onDoubleClick={() => setRenaming(t.id)}
+              onKeyDown={(e) => renaming !== t.id && onKeyDown(e, i)}
+              onAuxClick={(e) => {
+                // Middle click closes, like browser tabs.
+                if (e.button === 1) {
+                  e.preventDefault();
+                  void remove(t);
+                }
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setMenu({ x: e.clientX, y: e.clientY, tab: t });
+              }}
+              draggable={renaming !== t.id}
+              onDragStart={(e) => {
+                setDragId(t.id);
+                e.dataTransfer.setData('text/plain', t.name);
+                e.dataTransfer.effectAllowed = 'move';
+              }}
+              onDragOver={(e) => {
+                if (!dragId) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                if (dropIdx !== i) setDropIdx(i);
+              }}
+              onDrop={(e) => {
+                if (!dragId) return;
+                e.preventDefault();
+                // Dragging right lands after the hovered tab, dragging left lands before it.
+                if (dragId !== t.id) moveTab(dragId, i);
+                setDragId(null);
+                setDropIdx(null);
+              }}
+              onDragEnd={() => {
+                setDragId(null);
+                setDropIdx(null);
+              }}
+              title={
+                renaming === t.id
+                  ? undefined
+                  : `${t.name}${mode !== 'none' && modeInfo ? `\n${modeInfo.hint}` : ''}\nDouble-click to rename, drag to reorder, right-click for options${i < 9 ? `. Key ${i + 1} opens it.` : '.'}`
+              }
+            >
+              {renaming === t.id ? (
+                <input
+                  className="dash-tab-input"
+                  defaultValue={t.name}
+                  autoFocus
+                  aria-label="Tab name"
+                  size={Math.max(6, Math.min(24, t.name.length + 1))}
+                  onFocus={(e) => e.target.select()}
+                  onClick={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === 'Enter') {
+                      const v = (e.target as HTMLInputElement).value.trim();
+                      if (v && v !== t.name) renameTab(t.id, v);
+                      setRenaming(null);
+                      focusTab(i);
+                    } else if (e.key === 'Escape') {
+                      setRenaming(null);
+                      focusTab(i);
+                    }
+                  }}
+                  onBlur={(e) => {
+                    const v = e.target.value.trim();
+                    if (v && v !== t.name) renameTab(t.id, v);
                     setRenaming(null);
-                  } else if (e.key === 'Escape') setRenaming(null);
-                }}
-                onBlur={(e) => {
-                  const v = e.target.value.trim();
-                  if (v && v !== t.name) renameTab(t.id, v);
-                  setRenaming(null);
-                }}
-              />
-            ) : (
-              <span className="truncate dash-tab-name">{t.name}</span>
-            )}
-            {mode !== 'none' && <span className={`dash-tab-mode mode-${mode}`}>{MODE_TAG[mode]}</span>}
-          </div>
-        );
-      })}
-      <button className="btn ghost icon small dash-tab-add" onClick={() => void newTab()} aria-label="Add a tab" title="Add a tab">
-        +
+                  }}
+                />
+              ) : (
+                // data-text reserves the width of the bold (active) label, so tabs do not shift when the selection changes.
+                <span className="dash-tab-name" data-text={t.name}>
+                  <span className="truncate">{t.name}</span>
+                </span>
+              )}
+              {mode !== 'none' && (
+                <span className="dash-tab-mode" aria-hidden>
+                  {MODE_TAG[mode]}
+                </span>
+              )}
+              {renaming !== t.id && !fit.compact && (
+                <button
+                  className="dash-tab-close"
+                  tabIndex={-1}
+                  aria-hidden
+                  aria-label={`Delete the tab ${t.name}`}
+                  title="Delete this tab"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void remove(t);
+                  }}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                >
+                  <DashIcon name="close" size={12} />
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {(fit.canLeft || fit.canRight) && (
+        <button className="dash-tab-scroll" tabIndex={-1} disabled={!fit.canRight} onClick={() => scrollTabs(1)} aria-label="Scroll tabs right" title="Scroll tabs right">
+          <DashIcon name="moveRight" size={14} />
+        </button>
+      )}
+      <button className="dash-tab-add" onClick={() => void newTab()} aria-label="Add a tab" title="Add a tab">
+        <DashIcon name="plus" size={16} />
       </button>
-      {menu && <PopupMenu x={menu.x} y={menu.y} items={menuItems(menu.tab)} onClose={() => setMenu(null)} label={`Tab ${menu.tab.name}`} minWidth={250} />}
+      {menu && <PopupMenu x={menu.x} y={menu.y} items={menuItems(menu.tab)} onClose={() => setMenu(null)} label={`Tab ${menu.tab.name}`} minWidth={270} returnFocus={() => document.querySelector<HTMLElement>('.dash-tab.active') ?? document.querySelector<HTMLElement>('.dash-tab')} />}
     </div>
   );
 }

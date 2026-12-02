@@ -5,8 +5,14 @@ import { LOCAL_FILE_SCHEME } from './names';
 export interface DocEntry {
   path: string; // absolute
   title: string;
-  group: 'app' | 'project' | 'other';
+  /** 'example' = shipped with the app, but one team's notes (docs/team-*.md or docs/examples/*.md), not a guide. */
+  group: 'app' | 'example' | 'project' | 'other';
   text: string;
+}
+
+/** true for an app doc that is an example from one team (docs/team-<n>.md, or anything under docs/examples/). */
+export function isExampleDoc(path: string): boolean {
+  return /(^|[\\/])team-[^\\/]*\.md$/i.test(path) || /[\\/]examples[\\/][^\\/]+\.md$/i.test(path);
 }
 
 const isWinPath = (p: string) => /^[A-Za-z]:[\\/]/.test(p) || p.includes('\\');

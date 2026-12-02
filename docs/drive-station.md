@@ -7,7 +7,7 @@ The **Drive Station** page runs OpModes from the laptop, with large controls and
 1. Pick the OpMode in the list. It is grouped by TeleOp and Autonomous and by the OpMode's group; type to search. Recently used OpModes are at the top.
 2. **INIT** (purple). The robot runs the OpMode's INIT code; its telemetry appears.
 3. **START** (green). For Autonomous OpModes a 30-second countdown runs; TeleOp shows the time since START.
-4. **STOP** (red). Always available. **Escape** also stops the OpMode while this page is open, and the red STOP button in the top bar works on every page.
+4. **STOP** (red). Always available. **Esc** also stops the OpMode while this page is open, and the red STOP button in the top bar works on every page.
 
 The state (INIT or RUNNING) and the time since it began are shown next to the buttons.
 

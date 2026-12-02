@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "collide",
+  "frame": "pedro",
+  "waypoints": [
+    { "anchor": { "x": 16, "y": 87 }, "prevControl": null, "nextControl": { "x": 36, "y": 87 } },
+    { "anchor": { "x": 76, "y": 72 }, "prevControl": { "x": 56, "y": 72 }, "nextControl": { "x": 96, "y": 72 } },
+    { "anchor": { "x": 130, "y": 8 }, "prevControl": { "x": 130, "y": 40 }, "nextControl": null }
+  ],
+  "rotationTargets": [],
+  "eventMarkers": [],
+  "constraintZones": [],
+  "pointTowardsZones": [],
+  "globalConstraints": { "maxVelIn": 40, "maxAccIn": 40, "maxDecIn": null, "maxAngVelDeg": 270, "maxAngAccDeg": 540, "maxCentripetalIn": null, "unlimited": false },
+  "useDefaultConstraints": true,
+  "idealStartingState": { "velocityIn": 0, "rotationDeg": 0 },
+  "goalEndState": { "velocityIn": 0, "rotationDeg": 0 },
+  "reversed": false
+}

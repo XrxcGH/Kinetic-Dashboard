@@ -1,0 +1,343 @@
+# Auto Builder
+
+The **Auto Builder** page is where you make autonomous routines without writing path code. You draw **paths** on the field, chain them with **named commands**, **waits**, and **groups** into an **auto**, and send the files to the robot. The robot runs them with `KineticAutoOpMode`, and you can change an auto between matches without rebuilding the robot app.
+
+If you know PathPlanner from FRC, the ideas are the same: waypoints with Bezier handles, rotation targets, event markers, constraint zones, point-towards zones, linked waypoints, and autos built from sequential, parallel, race, and deadline groups. Kinetic uses inches, degrees, and the FTC field.
+
+It works for any FTC robot:
+
+- **Drivetrains:** mecanum, X-drive, and swerve drive holonomic paths (strafe and turn freely). Tank drives use non-holonomic paths, which face the direction of travel and can be driven in reverse.
+- **Localizers:** anything that can report the robot's position, such as a goBILDA Pinpoint, SparkFun OTOS, dead wheels, Pedro Pathing, or Road Runner.
+- **Code:** Android Studio projects. The robot side is part of the Kinetic library (`com.kinetic.auto`), so there is nothing else to install. OnBot Java and Blocks teams build the library and one auto OpMode from Android Studio once (see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks)); after that, every path and auto lives on the robot and changes with **Send to robot**, with no rebuild.
+
+> **Safety.** An auto drives the robot by itself. Keep the Driver Station in someone's hands, and try a new auto first with the robot on blocks or at a low speed (see [Constraints](#constraints)).
+
+## Contents
+
+- [Concepts](#concepts)
+- [The page](#the-page)
+- [Open or create a project](#open-or-create-a-project)
+- [Robot configuration](#robot-configuration)
+- [Make a path](#make-a-path)
+- [Rotation](#rotation)
+- [Event markers](#event-markers)
+- [Constraint zones and point-towards zones](#constraint-zones-and-point-towards-zones)
+- [Constraints](#constraints)
+- [No-go areas and collision warnings](#no-go-areas-and-collision-warnings)
+- [Route around](#route-around)
+- [Build an auto](#build-an-auto)
+- [Preview and the 30-second limit](#preview-and-the-30-second-limit)
+- [Save to the project or send to the robot](#save-to-the-project-or-send-to-the-robot)
+- [Run it on the robot](#run-it-on-the-robot)
+- [Tune the controller live](#tune-the-controller-live)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Troubleshooting](#troubleshooting)
+
+## Concepts
+
+| Term | What it is |
+|---|---|
+| **Project** | The file `kinetic.project.json`: your robot's size and drivetrain, the default speed limits, the field and its coordinate frame, the no-go areas, how the other alliance's version is made, and the controller gains. One per robot. |
+| **Path** | One drive from a start pose to an end pose (`paths/<name>.kpath`). A path is made of waypoints joined by smooth curves, plus everything that happens along it: rotation targets, event markers, and zones. |
+| **Waypoint** | A point the path passes through (the **anchor**), with two **control points** (handles) that set the direction of travel and how wide the curve is. |
+| **Auto** | A whole autonomous routine (`autos/<name>.kauto`): a list of steps that run paths, named commands, and waits, one after another or together in groups. Many autos can reuse the same path. |
+| **Named command** | Something the robot does that is not driving, such as `intake` or `score`. Your robot code registers the name and what it does; the auto only uses the name. |
+| **Trajectory** | What the robot will actually do on a path: position, speed, and rotation at every moment. Kinetic computes it from the path and the speed limits, the same way in the app and on the robot. |
+| **Position along a path** | Rotation targets, markers, and zones sit at a position measured in waypoints: `0` is the first waypoint, `1` the second, and `1.5` halfway between the second and the third. They stay in place on the curve when you move waypoints. |
+| **Drawn alliance** | The alliance the files are drawn for (Project settings, **Field**, **Paths are drawn for**). The robot flips every path for the other alliance using the project's flip rule. |
+
+### Field coordinates
+
+Positions are in inches and rotations in degrees, counter-clockwise positive. Number fields also take other units and convert them: type `104 mm`, `10.4 cm`, `0.5 m`, `1.2 m/s`, `2 m/s²`, `1.57 rad`, or `14 kg`. Hover a field's unit to see its value in metric units. The project's **Coordinate frame** (Project settings, **Field**) decides which numbers you see and which numbers the robot's localizer must report:
+
+| Frame | Origin and range | Pick it when your localizer is |
+|---|---|---|
+| **Pedro** | The corner where the red alliance wall meets the audience side; 0 to the field size | Pedro Pathing, or anything you reset to the start pose (Pinpoint, OTOS, dead wheels) |
+| **FTC** | The field center (the official FTC field coordinate system); minus half to plus half the field size | Road Runner, the SDK's AprilTag localization, or anything already in FTC coordinates |
+
+Changing the frame later converts the no-go areas and linked waypoints. Each path keeps the frame it was drawn in and is converted when it runs. See [Field frames](robot-api.md#field-frames) for the exact relation between the two frames.
+
+## The page
+
+| Area | What it holds |
+|---|---|
+| **Toolbar** (top) | Where the files come from (project folder, another folder, or the robot), the open file's name with an **Unsaved** chip and a robot-sync chip, undo and redo, the editing tools, the **Red** / **Blue** preview switch, **View**, **Project settings**, **Save**, and **Send to robot**. When the toolbar is narrow, the buttons show only their icons; hover for the name. |
+| **File list** (left) | **Paths** and **Autos** tabs with counts, search, folders that fold, and a **Project settings** row. **+** makes a new file. Right-click a file (or use its menu) to rename (F2), duplicate, move to a folder, export, or delete it. A dot marks unsaved files. Below 1180 px wide the list becomes a drawer: open it with the **File list** button. |
+| **Field** (center) | The field drawing with the open path or auto. You edit directly on it. |
+| **Inspector** (right) | Numbers and settings for what you selected: a waypoint, a marker, a zone, the path, the auto's steps, or the no-go areas, plus an **Issues** list. |
+| **Timeline** (bottom) | Play, pause, restart, scrub, and speed (0.5x, 1x, 2x) for the preview, with the time, the total, and the 30-second check. |
+
+## Open or create a project
+
+The first time you open the page it offers:
+
+| Choice | Use it when |
+|---|---|
+| **Create a project here** / **Open the project** | Your FTC project folder is set on the **Code & Deploy** page. The files go in `TeamCode/src/main/assets/kinetic/`, so they are built into the robot app and kept in Git with your code. This is the best place. |
+| **Open from the robot** | You want to edit the copies on the connected robot directly, for example at a competition without the project folder, or with OnBot Java. |
+| **Start with example autos** | You want to try the editor. You get four paths and two autos for the red alliance; save them somewhere to keep them. |
+| **Open another folder** | Any other folder (for example a copy on a USB stick). |
+| **Start without saving yet** | You want to sketch first and choose where to save later. |
+
+A new project starts with the field preset, frame, and robot size from **Settings > Project > Field and robot**, and with the field preset's structures as no-go areas (turned on or off as the preset suggests).
+
+The location menu (the first toolbar button) switches between these at any time, and it also has **Compare with the robot**, **Import a file**, and **Export**.
+
+## Robot configuration
+
+Open **Project settings** (gear button), tab **Robot**. A top view of the robot next to the fields redraws as you type, with warnings when the numbers do not fit together.
+
+| Setting | What it is for |
+|---|---|
+| **Frame width** and **Frame length** | The robot's frame, side to side and front to back, in inches. |
+| **Bumper thickness** (or **Bumpers or perimeter same as the frame**) | Added on every side. The outline with bumpers is what the collision checks use and what the field draws. |
+| Drivetrain **Type** | Mecanum, X-drive, swerve, or tank. Tank turns off holonomic paths by default. |
+| **Holonomic paths by default** | On: paths can strafe and turn freely. Off: the robot faces its direction of travel. One path can override it. |
+| **Track width** and **Wheelbase** | The distance between the left and right wheels, and between the front and back wheels, where they touch the floor. They set how fast the robot can turn. |
+| **Wheel diameter** | In inches (a goBILDA 104 mm mecanum wheel is 4.094 in). |
+| **Max wheel speed from** | Compute it from **Motor speed** (free speed in RPM, for example 312) and **Gear ratio** (motor turns per wheel turn), or type a measured **Max wheel speed** in in/s. This is the physical top speed: no constraint can go above it. |
+| **Mass** and **Moment of inertia** | For your records and later tools; the moment of inertia is optional. |
+| **Tracking point** (**Forward offset**, **Left offset**) | Where your localizer measures the robot's position, from the frame center. If your odometry reports the center of the robot, leave both at 0. |
+| **Mechanism points** | Named points on the robot, such as Intake, Shooter, or Camera, with a position (**Forward**, **Left**) and the direction they face (**Facing**). They are drawn on the robot, and a point-towards zone can aim one of them instead of the robot's front. |
+
+The robot's outline is used everywhere in the Auto Builder: on the field, in the preview, and in the collision checks.
+
+## Make a path
+
+1. Open the **Paths** tab and click **+** (**New path**). A new path has two waypoints.
+2. Drag the **anchors** (numbered circles) to move waypoints, and drag the **handles** (small circles on thin lines) to change the direction and the curve. The two handles of a waypoint stay in a straight line; hold **Alt** while dragging to move one alone and make a sharp turn.
+3. Add waypoints: double-click empty field to add one at the end (or use the **Add waypoint** tool, W), or double-click on the curve to insert one there without changing its shape.
+4. Delete a waypoint with **Delete**, **Backspace**, or a right-click. A path always keeps at least two.
+5. Hold **Shift** while dragging to snap: to a 0.5 in grid, the tile seams, and the x or y of other waypoints (dashed guide lines show what it snapped to), and headings to 15-degree steps.
+6. Use the inspector for exact numbers: **X**, **Y**, **Heading of travel**, the **Incoming control** and **Outgoing control** lengths, **Lock** (the waypoint cannot be dragged by accident), and **Linked waypoint**.
+
+The curve is drawn colored by speed (a legend shows slow to fast), with small ticks that show which way the robot faces. Hover the trajectory to read the speed and time at that point, for example "v 32.1 in/s · t 1.42 s".
+
+**Linked waypoints.** Give waypoints in different paths the same link name (**Linked waypoint**, then **New linked waypoint…**), and moving one moves all of them. Use it where one path ends and the next begins, so the auto stays connected.
+
+**Path settings** (inspector, with no waypoint selected):
+
+| Setting | Meaning |
+|---|---|
+| **Start velocity** and **Start rotation** | How fast the robot is already going and which way it faces at the start. Usually 0 and the rotation the previous path ended with. |
+| **End velocity** and **End rotation** | The goal at the end. An end velocity above 0 lets the robot keep moving into the next path without stopping. |
+| **Drive style** | Project default, holonomic, or non-holonomic. |
+| **Reversed** | Non-holonomic paths only: drive the path backward. |
+| **Use the project defaults** | On: the project's speed limits apply. Turning it off copies them into the path so you can change them for this path only. |
+| **Folder** | Groups files in the list. It is only for display; files are stored flat. |
+
+## Rotation
+
+A holonomic robot can face any direction while it drives. Its rotation along a path comes from, in order:
+
+1. the **Start rotation**;
+2. **rotation targets**, placed at positions along the path;
+3. the **End rotation**.
+
+Between them, the robot turns the short way around, spread over the distance driven. **Point-towards zones** override this inside their stretch (see below).
+
+To add a rotation target, pick the **Rotation target** tool (R) and click the path. A ghost robot appears there: drag its knob to turn it, and drag its diamond along the path to move it. In the inspector, **Rotation** sets the angle exactly. With a rotation target selected, the left and right arrow keys move it along the path, and up and down turn it.
+
+Turning takes wheel speed, so a path with a lot of turning drives slower. Non-holonomic paths ignore rotation targets and always face the direction of travel (or the opposite direction when reversed).
+
+## Event markers
+
+An event marker runs a command when the robot reaches a position on the path, while the robot keeps driving.
+
+1. Pick the **Event marker** tool (E) and click the path. A pin appears; drag it along the path.
+2. In the inspector, give it a **Name**. Suggestions come from the robot's registered commands and the names your autos already use; a name the robot does not know is flagged as unknown.
+3. Under **When it is reached**, choose to run the named command with the marker's name, or build a small command tree of its own (named commands, waits, and groups; no paths).
+4. Turn on **Zoned** to give the marker an end position. The command is interrupted when the robot reaches the end, for example to run the intake only over one stretch.
+
+Every marker command still running is interrupted when its path ends. A marker whose name the robot does not know and that has no command of its own is just a label: nothing runs.
+
+## Constraint zones and point-towards zones
+
+| Zone | Tool | What it does |
+|---|---|---|
+| **Constraint zone** | Z: drag along the path | Different speed limits between two positions, for example slow near a scoring spot. When zones overlap, the first one in the list wins; the inspector shows which. |
+| **Point-towards zone** | P: drag along the path, then place the aim point | Between two positions, the robot (or a mechanism, chosen in **Aim with**) faces a point on the field, plus a **Rotation offset**. It blends in and out over 6 in on each side. Holonomic paths only. |
+
+Drag a zone's end handles to change its stretch, and drag the crosshair to move the aim point.
+
+## Constraints
+
+Speed limits come from three places: the **project defaults** (Project settings, **Constraints**), a path's own limits (when **Use the project defaults** is off), and constraint zones.
+
+| Limit | Unit | Meaning |
+|---|---|---|
+| **Max velocity** | in/s | Top driving speed. |
+| **Max acceleration** | in/s² | How quickly it speeds up. |
+| **Max deceleration** | in/s² | How quickly it slows down. Empty means the same as acceleration. |
+| **Max angular velocity** | deg/s | Top turning speed. |
+| **Max angular acceleration** | deg/s² | How quickly it starts and stops turning. |
+| **Max centripetal acceleration** | in/s² | How hard it can take curves (it slows down in tight turns). Empty means the same as acceleration. |
+
+Presets fill in all six at once:
+
+| Preset | Max velocity | Max acceleration | Max angular velocity | Max angular acceleration |
+|---|---|---|---|---|
+| **Gentle** | half the physical top speed | 30 in/s² | 180 deg/s | 360 deg/s² |
+| **Normal** | 75 % of the physical top speed | 60 in/s² | 270 deg/s | 540 deg/s² |
+| **Aggressive** | the physical top speed | 100 in/s² | 360 deg/s | 720 deg/s² |
+| **Unlimited** | only the robot's physical limits apply | | | |
+
+When the values match no preset, the editor says **Custom values**.
+
+- **Physical limits.** The robot's top speed and top turning speed come from the **Robot** tab. A limit above them has no effect, and the editor says so ("Max velocity is limited to N in/s by the wheel speed"). Driving and turning share the wheels, so turning while driving lowers the top speed.
+- **Battery-safe scale** (Constraints tab) lowers the physical top speed, for example to 85 %, so paths still work on a tired battery.
+- Start a new auto with **Gentle**, check it on the field, then speed it up.
+
+The trajectory, the time, and the 30-second check update as you type.
+
+## No-go areas and collision warnings
+
+No-go areas are places the robot must not enter: field structures, the other alliance's side during AUTO, or anything else you choose. They belong to the project, so every path and auto is checked against them.
+
+**Add one** with the toolbar's **No-go rectangle**, **No-go circle**, or **No-go polygon** tool (drag on the field; for a polygon, click the corners and double-click to finish), or from **Project settings > No-go areas** or the inspector's **No-go areas** section with **Add a no-go area**, which can also add the field preset's structures.
+
+| Setting | Meaning |
+|---|---|
+| **Name** | Shown on the field and in warnings. |
+| **Shape** and its numbers | Rectangle (**Center X**, **Center Y**, **Width**, **Height**, **Rotation**), circle (**Radius**), or polygon (corners you can add and remove). Drag corners, the center, or the rotate handle on the field. |
+| **Margin** | Extra clearance in inches around the area. |
+| **Robots that must avoid it** | Both alliances, red only, or blue only. |
+| **AUTO only** | Only during autonomous, for example the other alliance's half. |
+| **Enabled** | Turn it off without deleting it. |
+| **Mirror for the other alliance** | Makes a mirrored copy for the other alliance that follows the original when you change it. |
+
+No-go areas stay where they are on the real field: they are not flipped with the paths. Use **Robots that must avoid it** and **Mirror for the other alliance** to say which alliance avoids which copy.
+
+On the field they are hatched and outlined, with their name. Areas that are off, or that apply only to the other alliance, are dashed and muted, and the label says so ("red only", "off", "AUTO").
+
+**Collision checks.** The editor sweeps the robot's whole outline (with bumpers and the area's margin) along the trajectory and checks it against every active no-go area and the field walls (plus the **Wall margin** from the **Field** tab). When the project flips paths, it checks both alliances.
+
+- Colliding stretches are drawn dashed in amber with a **!** badge.
+- The inspector's **Issues** list says what happened, for example "Path 2 enters “HIVE” for 0.4 s near (60, 52)". Click a row to jump the preview to that moment (and to the alliance it happens on).
+- You can still save. **Send to robot** warns first.
+- On the robot, the project's **When an auto hits a no-go area on the robot** setting decides: **Warn and run** (the default) lists the warnings and runs, **Refuse to start** keeps the robot still.
+
+## Route around
+
+When a path crosses a no-go area, select the waypoint before the problem and click **Route around to next** in the inspector. Kinetic finds a way around every active no-go area to the next waypoint and replaces the curve between them with new waypoints you can keep editing. It is one undo step.
+
+If there is no way through, it says so ("No route around the no-go areas"). If the way is tight, it adds the route but warns "The route is tight; check it on the field". Your robot code can do the same at run time with `KineticAuto.pathfindTo` (see [Robot API](robot-api.md#autos-from-the-auto-builder)).
+
+## Build an auto
+
+1. Open the **Autos** tab and click **+** (**New auto**). An auto is a list of steps that run one after another.
+2. Click **Add step** in the inspector's steps list and pick a step. It goes into the selected group, or after the selected step:
+
+   | Step | Does |
+   |---|---|
+   | **Path** | Drives a path. |
+   | **Named command** | Runs a command your robot code registered, such as `score`. Type the name; suggestions come from the robot and from your other autos, and unknown names are flagged. |
+   | **Wait** | Pauses for a number of seconds. |
+   | **Sequential group** | Runs its steps one after another. |
+   | **Parallel group** | Runs its steps together and ends when all of them end. |
+   | **Race group** | Runs its steps together and ends when the first one ends. |
+   | **Deadline group** | Runs its steps together and ends when the first step, the deadline, ends; the others are interrupted. |
+
+3. Reorder by dragging a step by its grip, before or after another step or into a group. With the keyboard, **Alt+Up** and **Alt+Down** move a step, **Alt+Right** moves it into the group above, and **Alt+Left** moves it out of its group. **Shift+F10** opens the step menu (move, change the group type, wrap in a group, duplicate, and delete).
+4. Set the **starting pose** if the robot does not start where the first path starts: turn off **Start where the first path starts** in the inspector and type **Start X**, **Start Y**, and the rotation, or drag the start robot and its knob on the field.
+
+Common patterns:
+
+- **Drive and intake at once:** a **Deadline group** with the path first and `intake` second. The intake stops when the path ends.
+- **Spin up while driving:** a **Parallel group** with the path and `spinUp`.
+- **Give up waiting after a while:** a **Race group** with `waitForPiece` and a **Wait** of 1.5 s.
+
+Two paths can never run at the same time; the editor marks that as an error. Each step shows its time, and the field shows the auto's paths in order with numbered steps.
+
+Named commands have no length the app can know. To make the preview time realistic, give each one a preview time in **Project settings > Controller and commands**.
+
+## Preview and the 30-second limit
+
+The timeline plays the open path or auto with the robot drawn on the field.
+
+- **Space** plays and pauses, **Home** goes back to the start, and you can drag along the timeline to scrub. Speeds are 0.5x, 1x, and 2x.
+- The chip says **Fits in 30 s** or how many seconds the auto is **over 30 s**, and a dashed line marks 30 s on the timeline.
+- The **Red** / **Blue** switch shows the auto as the other alliance will drive it. You can keep editing while it is flipped.
+- In an auto, click a step's bar in the timeline to select it.
+
+When the robot runs the open auto, the field also shows the live robot pose and the pose it is trying to reach.
+
+## Save to the project or send to the robot
+
+| Action | Where the files go | When to use it |
+|---|---|---|
+| **Save** (Ctrl+S) | The open location: usually `TeamCode/src/main/assets/kinetic/` in your project | Always. The files are built into the robot app at the next deploy and kept in Git with your code. |
+| **Send to robot** | The robot's SD card, `/sdcard/FIRST/kinetic/autos/` | Changing an auto without rebuilding: at practice, or between matches. The robot reloads it during the next INIT. |
+
+- **Send to robot** saves the files first (when a folder is open) and sends the project file, the auto, and every path it uses.
+- **Which copy runs?** The robot uses the newer of the two: the SD card copy, or the copy built into the app. After a deploy, the app's copies are newer, so save before you deploy.
+- **Robot copy differs.** After **Compare with the robot**, the toolbar and the file list mark files whose robot copy is different. Open the comparison to see the lines that differ, then **Use robot copy** or **Send this copy**. Files that are only on the robot are listed under **Only on the robot**, with **Get**.
+- **Unsaved work** survives leaving the page. If the window closes with unsaved changes, Kinetic keeps a recovery draft and offers **Restore** the next time you open that location.
+- **OnBot Java and Blocks** teams have no project folder: use **Open from the robot** and **Send to robot**. Only the auto OpMode (the drivetrain and the named commands) is Java code, built once from Android Studio with the library; the paths and autos never need a rebuild.
+
+## Run it on the robot
+
+Your robot code needs one small OpMode that tells Kinetic how to read the robot's position and how to drive, and registers your named commands. The [Robot API](robot-api.md#autos-from-the-auto-builder) has a complete example; `robot/examples/KineticAutoExample.java` is a copy-ready version for a mecanum robot with a goBILDA Pinpoint. The same section shows how to drive through Pedro Pathing, Road Runner, a tank drive (`KineticDrivetrains.tank`), or your own drive code.
+
+Then, on the robot:
+
+1. **INIT** the auto OpMode (for example **Kinetic Auto**). During INIT, the dashboard shows the **Auto/Routine** chooser with every auto on the robot and, when the project flips paths, **Auto/Alliance** (Red or Blue). Pick them on the dashboard (the **Auto choices** card, or the **Choosers** panel of the Autos & Field page).
+2. Check the field: the chosen auto's route is drawn, and the Driver Station shows the auto, the alliance, the status, and any warnings.
+3. Put the robot at the starting pose. At START, Kinetic resets the robot's position to the auto's starting pose, so place the robot carefully.
+4. **START**. The robot follows the paths and runs the commands. The route's steps light up as they run on the Autos & Field page. While a path runs in a group with other steps (for example a deadline group with `intake`), its drive step stays lit until the path ends.
+
+Files sent during INIT are picked up within about a second. Nothing reloads while the auto runs.
+
+## Tune the controller live
+
+The robot follows each trajectory with feedforward (the planned speed) plus a PID correction on position and on rotation. The starting gains are in **Project settings > Controller and commands**; while the robot runs, these dashboard numbers override them (find them in the Topics panel and drop them on a tab):
+
+| Topic | Default | Meaning |
+|---|---|---|
+| `Auto/Controller/Translation/kP`, `kI`, `kD` | 3, 0, 0 | Position correction, (in/s) per inch of error. |
+| `Auto/Controller/Rotation/kP`, `kI`, `kD` | 3, 0, 0 | Rotation correction, (rad/s) per radian of error. |
+| `Auto/Controller/End tolerance in` | 1.0 | How close the robot must be to the end of a path. |
+| `Auto/Controller/End tolerance deg` | 2.0 | How close its rotation must be. |
+| `Auto/Controller/End timeout s` | 0.5 | How long it may take after the planned end to get there before the auto moves on. |
+
+How to tune:
+
+1. Put `Kinetic/Auto/Error/Distance` and `Kinetic/Auto/Error/Rotation` on a graph.
+2. Run a simple straight path. If the error grows steadily, the robot is slower than planned: check **Max wheel speed** and lower the speed limits or the **Battery-safe scale**. If you use `KineticMecanum` feedforward, raise `kV`.
+3. Raise translation **kP** until the robot holds the path, and back off when it wobbles. Do the same for rotation.
+4. Write the good values into **Project settings > Controller and commands** and save, so they are the defaults next time. A dashboard value that nobody changed follows the project file.
+
+## Keyboard shortcuts
+
+| Keys | Does |
+|---|---|
+| **V**, **W**, **R**, **E**, **Z**, **P**, **M** | Select, add waypoint, rotation target, event marker, constraint zone, point-towards zone, measure. |
+| Arrow keys | Nudge the selection 0.5 in; with **Shift**, one tile. |
+| **[** and **]** | Select the previous or next item on the field. |
+| **Delete** or **Backspace** | Delete the selection. |
+| **Enter** | Finish a polygon. |
+| **Escape** | Cancel a drag or a drawing. |
+| **Ctrl+Z**, **Ctrl+Y** (or **Ctrl+Shift+Z**) | Undo and redo, per file. With a no-go area selected or Project settings open, they undo project changes. |
+| **Ctrl+S** | Save. |
+| **Ctrl+D** | Duplicate the open file. |
+| **Space**, **Home** | Play or pause the preview; back to the start. |
+| **F2** | Rename the selected file in the file list. |
+
+## Troubleshooting
+
+| Problem | What to check |
+|---|---|
+| The **Auto/Routine** chooser is empty, or the Driver Station says "(none: send one from the Auto Builder)" | No autos on the robot. Click **Send to robot**, or save into the project folder and deploy. |
+| "There is no auto “X” on the robot" or "Path “X” does not exist" | The auto uses a path that was renamed or never sent. **Send to robot** sends every path the open auto uses. |
+| An old version of the auto runs | The robot reloads only during INIT: stop and INIT again. After a deploy, the app's built-in copy wins if it is newer than the SD card copy; send again, or save before you deploy. |
+| The robot drives the wrong way, spins, or drives in a curve when it should go straight | The localizer and the project disagree. Check the project's **Coordinate frame**, that the pose is in inches and **radians**, counter-clockwise positive, and that power 1 on all four motors drives forward. |
+| The robot starts in the wrong place on the field drawing | The robot was not placed at the auto's starting pose, or the alliance is wrong. Check **Auto/Alliance**. |
+| The robot lags behind and then rushes | The planned speed is faster than the robot can drive. Lower **Max wheel speed** to a measured value, use a slower preset, or lower the **Battery-safe scale**. |
+| The robot wobbles or overshoots the end | Translation or rotation **kP** is too high, or `kD` is 0 on a heavy robot. See [Tune the controller live](#tune-the-controller-live). |
+| A path ends but the robot waits before the next step | It is settling within the end tolerances. Loosen `End tolerance in` or `End tolerance deg`, or set an **End velocity** above 0 to flow into the next path. |
+| "Unknown command “X”" | No named command with that exact name (names are case-sensitive) is registered in `registerCommands()`. It runs as a no-op. INIT the auto OpMode once while connected so the editor learns the robot's names. |
+| An event marker does nothing | Its name is not registered and it has no command of its own. |
+| The auto does not start and the status is **error** | Read the warnings on the Driver Station or the `Kinetic/Auto/Warnings` topic. With **Refuse to start**, any collision stops the auto: fix the path or use **Route around**. |
+| The auto is over 30 s | Shorten waits, raise the speed limits, or set realistic preview times for named commands so the estimate is right. |
+| **Open the project folder** is not available | Folders open only in the desktop app. Choose your project folder on the **Code & Deploy** page first. |
+| **Send to robot** fails with "This robot has no storage folder for autos" | The robot app could not create `/sdcard/FIRST/kinetic/`. Check the Robot Controller's storage permission, or save into the project and deploy. |

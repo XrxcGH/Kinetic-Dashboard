@@ -1,15 +1,40 @@
 // Graph, radial gauge, gyro dial, number bar, voltage view, battery, and encoder widgets.
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useThrottledTopic } from '../../dashboard/widgetEnv';
 import { toNumber } from '../../robot/history';
 import { formatNumber } from '../../components/format';
 import { SERIES_COLORS } from '../../lib/theme';
-import { Field, NoData, NumberInput, TopicPicker, fitFont, shortName } from './common';
+import { useRobot } from '../../robot/store';
+import {
+  Check,
+  Field,
+  FieldGrid,
+  NumberInput,
+  SCALE_H,
+  SCALE_H_TICKS,
+  Seg,
+  TickScale,
+  TopicPicker,
+  TopicState,
+  Unbound,
+  WidgetState,
+  clamp,
+  droppable,
+  scaleWidth,
+  shortName,
+  tickLabel,
+  useOpModeSeen,
+  useTopicState,
+} from './common';
 import { TimeChart, type ChartSeries } from './TimeChart';
+import { centeredTextBox, gaugeLabels, gaugeValueSize } from './ticks';
 
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+/** The topic holds something that is not a number (a string or an array). */
+function NotANumber({ topic }: { topic: string }) {
+  return <WidgetState kind="error" title="Not a number" hint={`${topic} does not hold a number. Choose a number topic in the settings.`} />;
+}
 
 // ------------------------------------------------------------------------------------------------ graph
 
@@ -21,46 +46,122 @@ interface GraphCfg {
   showLegend?: boolean;
 }
 
-function LegendValue({ s, i }: { s: ChartSeries; i: number }) {
+/** Legend chip: color dot, name, live value.  A compact chip shows the dot and the value; its name is still read out. */
+function LegendValue({ s, i, compact }: { s: ChartSeries; i: number; compact: boolean }) {
   const v = useThrottledTopic(s.topic);
   const n = toNumber(v);
+  // A line whose topic this robot does not publish (the full topic list arrived without it) says so: '!' and words.
+  const missing = useTopicState(s.topic, v !== undefined) === 'missing';
+  const tip = missing ? ` isn't published by this robot. Choose another topic in the settings.` : s.topic;
   return (
-    <span className="bw-legend-item" title={s.topic}>
-      <span className="bw-swatch" style={{ background: s.color || SERIES_COLORS[i % SERIES_COLORS.length] }} />
-      <span className="truncate">{s.label || shortName(s.topic)}</span>
-      <b className="mono">{Number.isFinite(n) ? formatNumber(n) : '–'}</b>
+    <span className={`bw-legend-chip ${missing ? 'missing' : ''}`} title={tip}>
+      <span className="bw-swatch" style={{ background: s.color || `var(--series-${(i % 8) + 1}, currentColor)` }} />
+      <span className={compact ? 'sr-only' : 'truncate'}>{s.label || shortName(s.topic) || 'No topic'}</span>
+      {missing ? (
+        <b className="bw-legend-missing">
+          <span aria-hidden>!</span>
+          <span className="sr-only">not published</span>
+        </b>
+      ) : (
+        <b className="mono">{Number.isFinite(n) ? formatNumber(n) : '–'}</b>
+      )}
     </span>
   );
 }
 
-function Graph({ config, width, height }: WidgetProps<GraphCfg>) {
+/** Height of a one-row legend (a 27 px chip beside the 28 px pause button), its two-row cap (basic.css), and the
+ *  smallest plot the legend may leave. */
+const LEGEND_ROW_H = 28;
+const LEGEND_MAX_H = 58;
+const MIN_PLOT_H = 40;
+
+function Graph({ config, width, height, openSettings }: WidgetProps<GraphCfg>) {
   const [paused, setPaused] = useState(false);
+  const legendRef = useRef<HTMLDivElement>(null);
+  const [legendH, setLegendH] = useState(28);
   const series = config.series ?? [];
-  if (series.length === 0) return <NoData text="Drop a number topic here, or add one in the settings" />;
-  const legend = config.showLegend !== false;
-  const legendH = legend ? 24 : 0;
+  const topics = series.map((s) => s.topic);
+  const anyValue = useRobot((st) => series.some((s) => !!s.topic && st.values[s.topic] !== undefined));
+  const state = useTopicState(topics, anyValue);
+  // Many robots publish their mechanism topics only once an OpMode runs: until then they "aren't published yet".
+  const opModeSeen = useOpModeSeen();
+  // The plot always wins over the legend: with two or more lines a short card keeps the legend to one row of compact
+  // chips (dot and value; lines whose chip does not fit stay on the plot and in its hover readout), and a card too
+  // short for even that shows the plot alone.
+  const compact = series.length > 1 && height - LEGEND_MAX_H - 6 < MIN_PLOT_H;
+  // One row (one line, or compact chips) is LEGEND_ROW_H tall; two rows are measured (the legend is then shown, so the
+  // measurement is current).  Predicting the one-row height keeps a hidden legend from staying hidden on a stale size.
+  const expectedLegendH = compact || series.length < 2 ? LEGEND_ROW_H : legendH;
+  const legend = !state && config.showLegend !== false && series.length > 0 && height - expectedLegendH - 6 >= MIN_PLOT_H;
+
+  // The legend wraps to a second row when the chips do not fit: measure it so the plot takes exactly the rest.
+  useLayoutEffect(() => {
+    const el = legendRef.current;
+    if (!el) return;
+    const update = () => {
+      const h = el.offsetHeight;
+      setLegendH((prev) => (prev === h ? prev : h));
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [legend]);
+
+  if (series.length === 0 || state === 'unbound')
+    return <Unbound title="No lines yet" hint="Drop a number topic here, or add lines in the settings." action={openSettings ? { label: 'Add lines', onClick: openSettings, icon: 'gear' } : null} />;
+  if (state) {
+    // No samples yet: a faint ghost of the plot with the state over it.
+    const named = series.filter((s) => s.topic);
+    return (
+      <div className="bw-graph ws-host">
+        <TimeChart series={series} width={Math.max(20, width)} height={height} windowSec={config.windowSec || 10} yMin={config.yMin} yMax={config.yMax} ghost ariaLabel="Empty graph" />
+        {named.length === 1 ? (
+          <TopicState kind={state} topic={named[0].topic} overlay />
+        ) : state === 'missing' ? (
+          <WidgetState
+            kind="missing"
+            overlay
+            title={opModeSeen ? "These topics aren't published" : "These topics aren't published yet"}
+            action={openSettings ? { label: 'Choose topics', onClick: openSettings, icon: 'gear' } : null}
+            hint={
+              opModeSeen
+                ? `None of the ${named.length} lines is published by this robot. Choose other topics, or remove this card.`
+                : `The ${named.length} lines appear when the robot code publishes them, usually once an OpMode runs.`
+            }
+          />
+        ) : (
+          <WidgetState kind={state} overlay />
+        )}
+      </div>
+    );
+  }
+  const chartH = height - (legend ? legendH + 6 : 0);
   return (
     <div className="bw-graph">
       {legend && (
-        <div className="bw-legend">
-          {series.map((s, i) => (
-            <LegendValue key={`${s.topic}-${i}`} s={s} i={i} />
-          ))}
-          <span className="spacer" />
-          <button className="btn ghost small" onClick={() => setPaused(!paused)} aria-pressed={paused} title={paused ? 'Resume' : 'Pause (freeze the graph)'}>
+        <div className={`bw-legend ${compact ? 'compact' : ''}`} ref={legendRef}>
+          <div className="bw-legend-chips">
+            {series.map((s, i) => (
+              <LegendValue key={`${s.topic}-${i}`} s={s} i={i} compact={compact} />
+            ))}
+          </div>
+          <button
+            type="button"
+            className={`btn ghost small icon bw-pause ${paused ? 'on' : ''}`}
+            onClick={() => setPaused(!paused)}
+            aria-pressed={paused}
+            aria-label={paused ? 'Resume the graph' : 'Pause the graph'}
+            title={paused ? 'Resume' : 'Pause (freeze the graph)'}
+          >
             {paused ? '▶' : '❚❚'}
           </button>
         </div>
       )}
-      <TimeChart
-        series={series}
-        width={Math.max(20, width)}
-        height={Math.max(30, height - legendH)}
-        windowSec={config.windowSec || 10}
-        yMin={config.yMin}
-        yMax={config.yMax}
-        paused={paused}
-      />
+      {chartH >= 24 && (
+        // Without the legend there is no Resume button, so the plot cannot stay frozen.
+        <TimeChart series={series} width={Math.max(20, width)} height={chartH} windowSec={config.windowSec || 10} yMin={config.yMin} yMax={config.yMax} paused={legend && paused} />
+      )}
     </div>
   );
 }
@@ -69,51 +170,55 @@ function GraphSettings({ config, setConfig }: WidgetSettingsProps<GraphCfg>) {
   const series = config.series ?? [];
   return (
     <>
-      <Field label="Lines">
-        <div className="col">
+      <Field label="Lines" group hint="You can also drop a topic on the graph to add a line.">
+        <div className="bw-settings-rows">
           {series.map((s, i) => (
-            <div key={i} className="row">
+            <div key={i} className="bw-settings-row">
               <input
                 type="color"
                 className="input bw-color-input"
                 value={s.color || SERIES_COLORS[i % SERIES_COLORS.length]}
-                aria-label="Line color"
+                aria-label={`Color of line ${i + 1}`}
+                title="Line color"
                 onChange={(e) => setConfig({ series: series.map((x, j) => (j === i ? { ...x, color: e.target.value } : x)) })}
               />
-              <div style={{ flex: 2, minWidth: 160 }}>
-                <TopicPicker value={s.topic} onChange={(topic) => setConfig({ series: series.map((x, j) => (j === i ? { ...x, topic } : x)) })} />
+              <div className="bw-grow">
+                <TopicPicker value={s.topic} ariaLabel={`Topic of line ${i + 1}`} onChange={(topic) => setConfig({ series: series.map((x, j) => (j === i ? { ...x, topic } : x)) })} />
               </div>
               <input
-                className="input"
-                style={{ flex: 1, minWidth: 90 }}
+                className="input bw-row-label"
                 placeholder="Label"
+                aria-label={`Label of line ${i + 1}`}
                 value={s.label ?? ''}
                 onChange={(e) => setConfig({ series: series.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })}
               />
-              <button className="btn ghost small" aria-label="Remove line" onClick={() => setConfig({ series: series.filter((_, j) => j !== i) })}>
+              <button type="button" className="btn ghost small icon" aria-label={`Remove line ${i + 1}`} title="Remove line" onClick={() => setConfig({ series: series.filter((_, j) => j !== i) })}>
                 ✕
               </button>
             </div>
           ))}
-          <button className="btn small" onClick={() => setConfig({ series: [...series, { topic: '' }] })}>
-            + Add a line
-          </button>
+          {series.length === 0 && <span className="hint">No lines yet.</span>}
+          <div>
+            <button type="button" className="btn small" onClick={() => setConfig({ series: [...series, { topic: '' }] })}>
+              + Add a line
+            </button>
+          </div>
         </div>
       </Field>
-      <div className="form-grid">
+      <FieldGrid>
         <Field label="Seconds shown">
           <NumberInput value={config.windowSec} onChange={(windowSec) => setConfig({ windowSec: windowSec ?? 10 })} />
         </Field>
-        <Field label="Y min (empty = automatic)">
-          <NumberInput value={config.yMin} onChange={(yMin) => setConfig({ yMin })} />
+        <Field label="Y minimum" hint="Empty = automatic.">
+          <NumberInput value={config.yMin} onChange={(yMin) => setConfig({ yMin })} placeholder="Automatic" />
         </Field>
-        <Field label="Y max (empty = automatic)">
-          <NumberInput value={config.yMax} onChange={(yMax) => setConfig({ yMax })} />
+        <Field label="Y maximum" hint="Empty = automatic.">
+          <NumberInput value={config.yMax} onChange={(yMax) => setConfig({ yMax })} placeholder="Automatic" />
         </Field>
-      </div>
-      <label className="checkbox">
-        <input type="checkbox" checked={config.showLegend !== false} onChange={(e) => setConfig({ showLegend: e.target.checked })} /> Show the legend with live values
-      </label>
+      </FieldGrid>
+      <Check checked={config.showLegend !== false} onChange={(showLegend) => setConfig({ showLegend })}>
+        Show the legend with live values
+      </Check>
     </>
   );
 }
@@ -123,8 +228,10 @@ export const graph: WidgetDefinition<GraphCfg> = {
   name: 'Graph',
   category: 'Graphs',
   description: 'Numbers over time. Drop more topics on it to add lines; hover to read values; pause to freeze.',
+  icon: '📈',
+  bodyPadding: 10,
   defaultSize: { w: 6, h: 4 },
-  minSize: { w: 3, h: 2 },
+  minSize: { w: 3, h: 3 },
   defaultConfig: (t?: TopicInfo) => ({ series: t ? [{ topic: t.name }] : [], windowSec: 10, showLegend: true }),
   fit: (t) => (t.type === 'double' ? 6 : t.kind === 'telemetry' ? 3 : t.type === 'boolean' ? 1 : 0),
   acceptTopic: (c, t) =>
@@ -154,41 +261,98 @@ function arcPath(cx: number, cy: number, r: number, a0: number, a1: number) {
   return `M ${x0} ${y0} A ${r} ${r} 0 ${large} 1 ${x1} ${y1}`;
 }
 
-function Gauge({ config, width, height }: WidgetProps<GaugeCfg>) {
-  const n = toNumber(useThrottledTopic(config.topic));
-  if (!config.topic) return <NoData text="Choose a topic in the settings" />;
+const GAUGE_START = Math.PI * 0.8;
+const GAUGE_SWEEP = Math.PI * 1.4;
+
+function Gauge({ config, width, height, updatePeriodMs }: WidgetProps<GaugeCfg>) {
+  const raw = useThrottledTopic(config.topic);
+  const st = useTopicState(config.topic, raw !== undefined);
+  if (st) return <TopicState kind={st} topic={config.topic} />;
+  const n = toNumber(raw);
   const min = config.min ?? 0;
   const max = config.max ?? 100;
-  const size = Math.min(width, height * 1.25);
-  const r = size * 0.38;
+  const has = Number.isFinite(n);
+  const frac = has ? clamp((n - min) / (max - min || 1), 0, 1) : 0;
+  // The dial spans 252 degrees with the gap at the bottom, where the value sits.
+  const r = Math.max(10, Math.min(width / 2.2, height / 1.92));
+  const sw = Math.max(5, r * 0.17);
   const cx = width / 2;
-  const cy = height * 0.6;
-  const start = Math.PI * 0.8;
-  const sweep = Math.PI * 1.4;
-  const frac = Number.isFinite(n) ? clamp((n - min) / (max - min || 1), 0, 1) : 0;
-  const a = start + sweep * frac;
-  const ticks = Array.from({ length: 6 }, (_, i) => i / 5);
+  const cy = (height - r * 1.92) / 2 + r * 1.09;
+  const a = GAUGE_START + GAUGE_SWEEP * frac;
+  const inner = r - sw / 2 - 3;
+  const showTicks = r >= 30;
+  const showLabels = r >= 46;
+  const tickLen = Math.max(4, r * 0.08);
+  const labelFont = clamp(r * 0.13, 11, 15);
+  const text = has ? formatNumber(n, config.precision) : '–';
+  const unitsFont = clamp(r * 0.14, 11, 18);
+  const showUnits = !!config.units && r >= 34;
+  const valueY = cy + r * (showUnits ? 0.5 : 0.58);
+  const unitsY = valueY + unitsFont * 1.25;
+  // Five labels around the dial, or three, or the two ends: whichever set keeps every neighbor apart (long numbers
+  // such as -1000 or 2800 on a small dial would otherwise run into each other).  The value number sits between the
+  // end labels and shrinks to stay there; only on a dial too small for that do the end labels give way.
+  const labelGeo = { cx, cy, lr: inner - tickLen - labelFont * 0.95, start: GAUGE_START, sweep: GAUGE_SWEEP, font: labelFont };
+  const ring = showLabels ? gaugeLabels(min, max, labelGeo) : null;
+  // The number's size and the labels that give way to it are worked out for the widest value of the range (not the
+  // value shown now), so the number does not change size and the end labels do not come and go as the value moves
+  // ("42" to "42.125").
+  const span = max - min;
+  const chars = [min, max, min + span / 7, max - span / 7].reduce((m, v) => Math.max(m, formatNumber(v, config.precision).length), text.length);
+  const valueMax = clamp(Math.min(r * 0.36, (r * 1.25) / Math.max(1, chars * 0.6)), 11, 64);
+  const valueFont = ring ? gaugeValueSize(ring, cx, valueY, chars, valueMax, Math.max(11, valueMax * 0.5)) : valueMax;
+  const dialLabels = ring
+    ? gaugeLabels(min, max, labelGeo, [
+        centeredTextBox(cx, valueY, chars, valueFont),
+        ...(showUnits ? [centeredTextBox(cx, unitsY, config.units!.length, unitsFont)] : []),
+      ])
+    : null;
+  // The needle may ease only when updates are at least 50 ms apart (see the motion rules).
+  const smooth = (updatePeriodMs ?? 50) >= 50;
   return (
-    <svg width={width} height={height} role="img" aria-label={`${shortName(config.topic)}: ${Number.isFinite(n) ? formatNumber(n) : 'no data'}`}>
-      <path d={arcPath(cx, cy, r, start, start + sweep)} stroke="var(--border-strong)" strokeWidth={Math.max(4, r * 0.14)} fill="none" strokeLinecap="round" />
-      {Number.isFinite(n) && frac > 0.001 && (
-        <path d={arcPath(cx, cy, r, start, a)} stroke="var(--accent)" strokeWidth={Math.max(4, r * 0.14)} fill="none" strokeLinecap="round" className="bw-gauge-arc" />
-      )}
-      {ticks.map((f) => {
-        const ta = start + sweep * f;
-        return (
-          <text key={f} x={cx + (r + r * 0.24) * Math.cos(ta)} y={cy + (r + r * 0.24) * Math.sin(ta)} fontSize={Math.max(9, r * 0.13)} fill="var(--muted)" textAnchor="middle" dominantBaseline="middle" className="mono">
-            {formatNumber(min + (max - min) * f, 0)}
-          </text>
-        );
-      })}
-      <line x1={cx} y1={cy} x2={cx + r * 0.82 * Math.cos(a)} y2={cy + r * 0.82 * Math.sin(a)} stroke="var(--text)" strokeWidth={Math.max(2, r * 0.04)} strokeLinecap="round" className="bw-needle" />
-      <circle cx={cx} cy={cy} r={Math.max(3, r * 0.06)} fill="var(--text)" />
-      <text x={cx} y={cy + r * 0.45} textAnchor="middle" fontSize={Math.max(12, r * 0.3)} fill="var(--text)" fontWeight={700} className="mono">
-        {Number.isFinite(n) ? formatNumber(n, config.precision) : '–'}
+    <svg
+      className="bw-dial"
+      width={width}
+      height={height}
+      role="img"
+      aria-label={`${shortName(config.topic)}: ${has ? `${formatNumber(n, config.precision)}${config.units ? ` ${config.units}` : ''}` : 'no data'}, range ${tickLabel(min)} to ${tickLabel(max)}`}
+    >
+      <path className="bw-dial-track" d={arcPath(cx, cy, r, GAUGE_START, GAUGE_START + GAUGE_SWEEP)} strokeWidth={sw} />
+      {has && frac > 0.002 && <path className="bw-dial-value" d={arcPath(cx, cy, r, GAUGE_START, a)} strokeWidth={sw} />}
+      {showTicks &&
+        Array.from({ length: 21 }, (_, i) => {
+          const major = i % 5 === 0;
+          const ta = GAUGE_START + (GAUGE_SWEEP * i) / 20;
+          const len = major ? tickLen : tickLen * 0.5;
+          return (
+            <line
+              key={i}
+              className={major ? 'bw-dial-tick major' : 'bw-dial-tick'}
+              x1={cx + inner * Math.cos(ta)}
+              y1={cy + inner * Math.sin(ta)}
+              x2={cx + (inner - len) * Math.cos(ta)}
+              y2={cy + (inner - len) * Math.sin(ta)}
+            />
+          );
+        })}
+      {dialLabels &&
+        dialLabels.shown.map((i) => {
+          const l = dialLabels.placed[i];
+          return (
+            <text key={i} className="bw-dial-label mono" x={l.x} y={l.y} fontSize={labelFont} textAnchor="middle" dominantBaseline="central">
+              {l.text}
+            </text>
+          );
+        })}
+      <g className={`bw-needle ${smooth ? 'smooth' : ''} ${has ? '' : 'idle'}`} style={{ transform: `rotate(${(a * 180) / Math.PI}deg)`, transformOrigin: `${cx}px ${cy}px` }}>
+        <line x1={cx + r * 0.12} y1={cy} x2={cx + inner - (showTicks ? tickLen * 0.4 : 0)} y2={cy} strokeWidth={Math.max(2.5, r * 0.05)} />
+      </g>
+      <circle className="bw-dial-hub" cx={cx} cy={cy} r={Math.max(3.5, r * 0.085)} />
+      <text className="bw-dial-number mono" x={cx} y={valueY} textAnchor="middle" fontSize={valueFont}>
+        {text}
       </text>
-      {config.units && (
-        <text x={cx} y={cy + r * 0.72} textAnchor="middle" fontSize={Math.max(10, r * 0.14)} fill="var(--muted)">
+      {showUnits && (
+        <text className="bw-dial-units" x={cx} y={unitsY} textAnchor="middle" fontSize={unitsFont}>
           {config.units}
         </text>
       )}
@@ -202,7 +366,7 @@ function RangeSettings({ config, setConfig }: WidgetSettingsProps<GaugeCfg>) {
       <Field label="Topic">
         <TopicPicker value={config.topic} onChange={(topic) => setConfig({ topic })} />
       </Field>
-      <div className="form-grid">
+      <FieldGrid>
         <Field label="Minimum">
           <NumberInput value={config.min} onChange={(min) => setConfig({ min: min ?? 0 })} />
         </Field>
@@ -210,21 +374,23 @@ function RangeSettings({ config, setConfig }: WidgetSettingsProps<GaugeCfg>) {
           <NumberInput value={config.max} onChange={(max) => setConfig({ max: max ?? 100 })} />
         </Field>
         <Field label="Units">
-          <input className="input" value={config.units ?? ''} onChange={(e) => setConfig({ units: e.target.value })} />
+          <input className="input" value={config.units ?? ''} placeholder="e.g. ticks/s" onChange={(e) => setConfig({ units: e.target.value })} />
         </Field>
         <Field label="Decimal places">
-          <NumberInput value={config.precision} onChange={(precision) => setConfig({ precision })} />
+          <NumberInput value={config.precision} onChange={(precision) => setConfig({ precision })} placeholder="Automatic" />
         </Field>
-      </div>
+      </FieldGrid>
     </>
   );
 }
 
-export const gauge: WidgetDefinition<GaugeCfg> = {
+export const gauge: WidgetDefinition<GaugeCfg> = droppable<GaugeCfg>({
   type: 'gauge',
   name: 'Radial gauge',
   category: 'Values',
   description: 'A dial with a needle, for speeds and other values with a known range.',
+  icon: '⏲️',
+  bodyPadding: 8,
   defaultSize: { w: 3, h: 3 },
   minSize: { w: 2, h: 2 },
   defaultConfig: (t) => ({
@@ -236,7 +402,7 @@ export const gauge: WidgetDefinition<GaugeCfg> = {
   fit: (t) => (t.type === 'double' ? 2 : 0),
   component: Gauge,
   settings: RangeSettings,
-};
+});
 
 // ------------------------------------------------------------------------------------------------ gyro / heading
 
@@ -248,63 +414,91 @@ interface GyroCfg {
   fromPose?: boolean;
 }
 
-function Gyro({ config, width, height }: WidgetProps<GyroCfg>) {
+function Gyro({ config, width, height, updatePeriodMs }: WidgetProps<GyroCfg>) {
   const raw = useThrottledTopic(config.topic);
-  if (!config.topic) return <NoData text="Choose a heading topic in the settings" />;
-  let n = Array.isArray(raw) ? Number(raw[2]) : toNumber(raw);
-  if (!Number.isFinite(n)) return <NoData />;
+  // Rotation that never jumps the long way round when the heading wraps (359 -> 0).
+  const turn = useRef<number | null>(null);
+  const st = useTopicState(config.topic, raw !== undefined);
+  if (st === 'unbound') return <Unbound what="a heading topic" />;
+  if (st) return <TopicState kind={st} topic={config.topic} />;
+  const n = Array.isArray(raw) ? Number(raw[2]) : toNumber(raw);
+  if (!Number.isFinite(n)) return <WidgetState kind="error" title="Not a heading" hint={`Choose a number topic or a pose topic [x, y, heading] in the settings.`} />;
   const deg = config.units === 'rad' || Array.isArray(raw) ? (n * 180) / Math.PI : n;
-  const r = Math.min(width, height) * 0.4;
+  // Screen angle: 0 deg points up; counter-clockwise positive turns the pointer left.
+  const target = config.ccwPositive ? -deg : deg;
+  let rot = target;
+  if (turn.current != null) rot = turn.current + ((((target - turn.current) % 360) + 540) % 360) - 180;
+  turn.current = rot;
+
+  const R = Math.min(width, height) / 2;
+  const sw = Math.max(4, R * 0.1);
+  const r = Math.max(6, R - sw / 2 - 1);
   const cx = width / 2;
   const cy = height / 2;
-  // Screen angle: 0 deg points up; counter-clockwise positive turns the arrow left.
-  const screen = ((config.ccwPositive ? -deg : deg) * Math.PI) / 180 - Math.PI / 2;
+  const inner = r - sw / 2 - 2;
+  const showTicks = r >= 26;
+  const showLabels = r >= 44;
+  const labelFont = clamp(r * 0.15, 11, 16);
+  const text = `${formatNumber(deg, 1)}°`;
+  const valueFont = clamp(Math.min(r * 0.3, (r * 0.86) / Math.max(1, text.length * 0.6)), 11, 48);
   const labels = [
     { a: 0, t: '0' },
-    { a: 90, t: config.ccwPositive ? '90' : '90' },
+    { a: 90, t: '90' },
     { a: 180, t: '180' },
     { a: 270, t: config.ccwPositive ? '-90' : '270' },
   ];
+  const smooth = (updatePeriodMs ?? 50) >= 50;
+  const arc = (14 * Math.PI) / 180;
+  const tip = inner;
+  const base = Math.max(r * 0.5, inner - Math.max(10, r * 0.34));
+  const half = Math.max(4, r * 0.1);
   return (
-    <svg width={width} height={height} role="img" aria-label={`Heading ${formatNumber(deg, 1)} degrees`}>
-      <circle cx={cx} cy={cy} r={r} fill="var(--bg-2)" stroke="var(--border-strong)" strokeWidth={2} />
-      {Array.from({ length: 36 }, (_, i) => {
-        const a = (i * 10 * Math.PI) / 180 - Math.PI / 2;
-        const long = i % 9 === 0;
-        return (
-          <line
-            key={i}
-            x1={cx + r * Math.cos(a)}
-            y1={cy + r * Math.sin(a)}
-            x2={cx + r * (long ? 0.84 : 0.92) * Math.cos(a)}
-            y2={cy + r * (long ? 0.84 : 0.92) * Math.sin(a)}
-            stroke="var(--muted)"
-            strokeWidth={long ? 2 : 1}
-          />
-        );
-      })}
-      {labels.map((l) => {
-        const a = ((config.ccwPositive ? -l.a : l.a) * Math.PI) / 180 - Math.PI / 2;
-        return (
-          <text key={l.a} x={cx + r * 0.68 * Math.cos(a)} y={cy + r * 0.68 * Math.sin(a)} fontSize={Math.max(9, r * 0.13)} fill="var(--muted)" textAnchor="middle" dominantBaseline="middle">
-            {l.t}
-          </text>
-        );
-      })}
-      <line x1={cx} y1={cy} x2={cx + r * 0.78 * Math.cos(screen)} y2={cy + r * 0.78 * Math.sin(screen)} stroke="var(--accent)" strokeWidth={Math.max(3, r * 0.07)} strokeLinecap="round" />
-      <circle cx={cx} cy={cy} r={Math.max(3, r * 0.07)} fill="var(--accent)" />
-      <text x={cx} y={cy + r * 0.38} textAnchor="middle" fontSize={Math.max(12, r * 0.22)} fill="var(--text)" fontWeight={700} className="mono">
-        {formatNumber(deg, 1)}°
+    <svg className="bw-dial" width={width} height={height} role="img" aria-label={`Heading ${formatNumber(deg, 1)} degrees`}>
+      <circle className="bw-dial-face" cx={cx} cy={cy} r={r} strokeWidth={sw} />
+      {showTicks &&
+        Array.from({ length: 36 }, (_, i) => {
+          const ta = (i * 10 * Math.PI) / 180 - Math.PI / 2;
+          const major = i % 9 === 0;
+          const len = major ? r * 0.12 : i % 3 === 0 ? r * 0.08 : r * 0.045;
+          return (
+            <line
+              key={i}
+              className={major ? 'bw-dial-tick major' : 'bw-dial-tick'}
+              x1={cx + inner * Math.cos(ta)}
+              y1={cy + inner * Math.sin(ta)}
+              x2={cx + (inner - len) * Math.cos(ta)}
+              y2={cy + (inner - len) * Math.sin(ta)}
+            />
+          );
+        })}
+      {showLabels &&
+        labels.map((l) => {
+          const la = ((config.ccwPositive ? -l.a : l.a) * Math.PI) / 180 - Math.PI / 2;
+          const lr = inner - r * 0.12 - labelFont * 0.85;
+          return (
+            <text key={l.a} className="bw-dial-label mono" x={cx + lr * Math.cos(la)} y={cy + lr * Math.sin(la)} fontSize={labelFont} textAnchor="middle" dominantBaseline="central">
+              {l.t}
+            </text>
+          );
+        })}
+      <g className={`bw-needle ${smooth ? 'smooth' : ''}`} style={{ transform: `rotate(${rot}deg)`, transformOrigin: `${cx}px ${cy}px` }}>
+        <path className="bw-dial-value" d={arcPath(cx, cy, r, -Math.PI / 2 - arc, -Math.PI / 2 + arc)} strokeWidth={sw} />
+        <path className="bw-dial-pointer" d={`M ${cx} ${cy - tip} L ${cx + half} ${cy - base} L ${cx - half} ${cy - base} Z`} />
+      </g>
+      <text className="bw-dial-number mono" x={cx} y={cy} textAnchor="middle" dominantBaseline="central" fontSize={valueFont}>
+        {text}
       </text>
     </svg>
   );
 }
 
-export const gyro: WidgetDefinition<GyroCfg> = {
+export const gyro: WidgetDefinition<GyroCfg> = droppable<GyroCfg>({
   type: 'gyro',
   name: 'Gyro (heading dial)',
   category: 'Robot',
   description: 'A compass dial for the robot heading (IMU or odometry). Works with degrees, radians, or a pose topic.',
+  icon: '🧭',
+  bodyPadding: 8,
   defaultSize: { w: 3, h: 3 },
   minSize: { w: 2, h: 2 },
   defaultConfig: (t) => ({ topic: t?.name ?? '', units: t?.kind === 'pose' || /rad/i.test(t?.name ?? '') ? 'rad' : 'deg', ccwPositive: true, fromPose: t?.kind === 'pose' }),
@@ -312,25 +506,26 @@ export const gyro: WidgetDefinition<GyroCfg> = {
   component: Gyro,
   settings: ({ config, setConfig }) => (
     <>
-      <Field label="Topic (heading number, or a pose [x, y, heading])">
+      <Field label="Topic" hint="A heading number, or a pose topic [x, y, heading].">
         <TopicPicker value={config.topic} onChange={(topic) => setConfig({ topic })} />
       </Field>
-      <div className="row">
-        <div className="seg">
-          <button className={config.units === 'deg' ? 'active' : ''} onClick={() => setConfig({ units: 'deg' })}>
-            Degrees
-          </button>
-          <button className={config.units === 'rad' ? 'active' : ''} onClick={() => setConfig({ units: 'rad' })}>
-            Radians
-          </button>
-        </div>
-        <label className="checkbox">
-          <input type="checkbox" checked={config.ccwPositive} onChange={(e) => setConfig({ ccwPositive: e.target.checked })} /> Counter-clockwise is positive (FTC IMU, Pedro)
-        </label>
-      </div>
+      <Field label="Units" group>
+        <Seg
+          label="Heading units"
+          value={config.units === 'rad' ? 'rad' : 'deg'}
+          options={[
+            { value: 'deg', label: 'Degrees' },
+            { value: 'rad', label: 'Radians' },
+          ]}
+          onChange={(units) => setConfig({ units })}
+        />
+      </Field>
+      <Check checked={config.ccwPositive} onChange={(ccwPositive) => setConfig({ ccwPositive })}>
+        Counter-clockwise is positive (FTC IMU, Pedro)
+      </Check>
     </>
   ),
-};
+});
 
 // ------------------------------------------------------------------------------------------------ number bar and voltage
 
@@ -341,26 +536,81 @@ interface BarCfg extends GaugeCfg {
   errBelow?: number;
 }
 
-function NumberBar({ config, width, height }: WidgetProps<BarCfg>) {
-  const n = toNumber(useThrottledTopic(config.topic));
-  if (!config.topic) return <NoData text="Choose a topic in the settings" />;
-  if (!Number.isFinite(n)) return <NoData />;
+/** The value on top, a rounded bar, and a labeled tick scale underneath (or beside it when vertical). */
+function NumberBar({ config, width, height, updatePeriodMs }: WidgetProps<BarCfg>) {
+  const raw = useThrottledTopic(config.topic);
+  const st = useTopicState(config.topic, raw !== undefined);
+  if (st) return <TopicState kind={st} topic={config.topic} />;
+  const n = toNumber(raw);
+  if (!Number.isFinite(n)) return <NotANumber topic={config.topic} />;
   const min = config.min ?? 0;
   const max = config.max ?? 100;
-  let frac = clamp((n - min) / (max - min || 1), 0, 1);
-  if (config.inverted) frac = 1 - frac;
+  const posOf = (v: number) => {
+    const f = clamp((v - min) / (max - min || 1), 0, 1);
+    return config.inverted ? 1 - f : f;
+  };
+  const frac = posOf(n);
+  // The fill moves with a transform; it eases only when updates are at least 50 ms apart (see the motion rules).
+  const fillCls = `bw-bar-fill ${(updatePeriodMs ?? 50) >= 50 ? 'smooth' : ''}`;
   const status = config.errBelow != null && n < config.errBelow ? 'err' : config.warnBelow != null && n < config.warnBelow ? 'warn' : 'ok';
-  const color = status === 'err' ? 'var(--stop)' : status === 'warn' ? 'var(--warn)' : 'var(--accent)';
   const text = `${formatNumber(n, config.precision)}${config.units ? ` ${config.units}` : ''}`;
-  return (
-    <div className={`bw-bar ${config.vertical ? 'vertical' : ''}`} role="meter" aria-valuemin={min} aria-valuemax={max} aria-valuenow={n} aria-label={shortName(config.topic)}>
-      <div className="bw-bar-track">
-        <div className="bw-bar-fill" style={config.vertical ? { height: `${frac * 100}%`, background: color } : { width: `${frac * 100}%`, background: color }} />
+  const shown = `${status === 'err' ? '✕ ' : status === 'warn' ? '! ' : ''}${text}`;
+  const marks = [
+    { v: config.warnBelow, cls: 'warn' },
+    { v: config.errBelow, cls: 'err' },
+  ].filter((m): m is { v: number; cls: string } => m.v != null && m.v > Math.min(min, max) && m.v < Math.max(min, max));
+  const meter = {
+    role: 'meter' as const,
+    'aria-valuemin': min,
+    'aria-valuemax': max,
+    'aria-valuenow': n,
+    'aria-valuetext': `${text}${status === 'err' ? ', too low' : status === 'warn' ? ', low' : ''}`,
+    'aria-label': shortName(config.topic),
+  };
+
+  if (config.vertical) {
+    const valueFont = clamp(Math.min(height * 0.2, (width * 0.94) / Math.max(1, shown.length * 0.6)), 12, 26);
+    const valueH = Math.ceil(valueFont * 1.25);
+    const barLen = Math.max(8, height - valueH - 6);
+    const labels = width >= 56;
+    const scaleW = scaleWidth(min, max, labels);
+    const trackW = clamp(width - scaleW - 6, 10, 36);
+    return (
+      <div className={`bw-bar vertical ${status}`} {...meter}>
+        <span className="mono bw-bar-value" style={{ fontSize: valueFont, height: valueH }} title={text}>
+          {shown}
+        </span>
+        <div className="bw-bar-body" style={{ height: barLen }}>
+          <div className="bw-bar-track" style={{ width: trackW, height: barLen }}>
+            <div className={fillCls} style={{ transform: `translateY(${(1 - frac) * 100}%)` }} />
+            {marks.map((m) => (
+              <i key={m.cls} className={`bw-bar-mark ${m.cls}`} style={{ bottom: `${posOf(m.v) * 100}%` }} />
+            ))}
+          </div>
+          <TickScale min={min} max={max} length={barLen} vertical labels={labels} reverse={config.inverted} inset={1} />
+        </div>
       </div>
-      <span className="mono bw-bar-text" style={{ fontSize: fitFont(width, Math.min(height, 60), text.length + 2, 12, 28) }}>
-        {status !== 'ok' && (status === 'err' ? '✕ ' : '! ')}
-        {text}
+    );
+  }
+
+  const labels = height >= 54;
+  const ticks = height >= 38;
+  const scaleH = labels ? SCALE_H : ticks ? SCALE_H_TICKS : 0;
+  const valueFont = clamp(Math.min(height * 0.3, (width * 0.94) / Math.max(1, shown.length * 0.6)), 12, 30);
+  const valueH = Math.ceil(valueFont * 1.2);
+  const barH = clamp(height - valueH - scaleH - (ticks ? 9 : 5), 6, 26);
+  return (
+    <div className={`bw-bar ${status}`} {...meter}>
+      <span className="mono bw-bar-value" style={{ fontSize: valueFont, height: valueH }} title={text}>
+        {shown}
       </span>
+      <div className="bw-bar-track" style={{ height: barH }}>
+        <div className={fillCls} style={{ transform: `translateX(${(frac - 1) * 100}%)` }} />
+        {marks.map((m) => (
+          <i key={m.cls} className={`bw-bar-mark ${m.cls}`} style={{ left: `${posOf(m.v) * 100}%` }} />
+        ))}
+      </div>
+      {ticks && <TickScale min={min} max={max} length={Math.max(10, width)} labels={labels} reverse={config.inverted} inset={1} />}
     </div>
   );
 }
@@ -368,45 +618,47 @@ function NumberBar({ config, width, height }: WidgetProps<BarCfg>) {
 const barSettings = (p: WidgetSettingsProps<BarCfg>) => (
   <>
     <RangeSettings {...(p as unknown as WidgetSettingsProps<GaugeCfg>)} />
-    <div className="form-grid">
+    <FieldGrid>
       <Field label="Amber below">
         <NumberInput value={p.config.warnBelow} onChange={(warnBelow) => p.setConfig({ warnBelow })} />
       </Field>
       <Field label="Red below">
         <NumberInput value={p.config.errBelow} onChange={(errBelow) => p.setConfig({ errBelow })} />
       </Field>
-    </div>
-    <div className="row">
-      <label className="checkbox">
-        <input type="checkbox" checked={!!p.config.vertical} onChange={(e) => p.setConfig({ vertical: e.target.checked })} /> Vertical
-      </label>
-      <label className="checkbox">
-        <input type="checkbox" checked={!!p.config.inverted} onChange={(e) => p.setConfig({ inverted: e.target.checked })} /> Inverted
-      </label>
-    </div>
+    </FieldGrid>
+    <Check checked={!!p.config.vertical} onChange={(vertical) => p.setConfig({ vertical })}>
+      Vertical (the scale moves to the side)
+    </Check>
+    <Check checked={!!p.config.inverted} onChange={(inverted) => p.setConfig({ inverted })}>
+      Inverted (the bar empties as the value rises)
+    </Check>
   </>
 );
 
-export const numberBar: WidgetDefinition<BarCfg> = {
+export const numberBar: WidgetDefinition<BarCfg> = droppable<BarCfg>({
   type: 'number-bar',
   name: 'Number bar',
   category: 'Values',
-  description: 'A filled bar between a minimum and a maximum, with optional amber and red thresholds.',
-  defaultSize: { w: 3, h: 1 },
-  minSize: { w: 1, h: 1 },
+  description: 'A filled bar between a minimum and a maximum with a labeled scale, and optional amber and red thresholds.',
+  icon: '📏',
+  bodyPadding: 10,
+  defaultSize: { w: 4, h: 2 },
+  minSize: { w: 2, h: 2 },
   defaultConfig: (t) => ({ topic: t?.name ?? '', min: (t?.meta?.min as number) ?? 0, max: (t?.meta?.max as number) ?? 100, units: (t?.meta?.units as string) ?? '' }),
   fit: (t) => (t.type === 'double' ? 2 : 0),
   component: NumberBar,
   settings: barSettings,
-};
+});
 
 export const voltage: WidgetDefinition<BarCfg> = {
   type: 'voltage',
   name: 'Voltage view',
   category: 'Robot',
-  description: 'A voltage bar (4 to 13 V by default) that turns amber below 12.6 V and red below 12 V.',
-  defaultSize: { w: 3, h: 1 },
-  minSize: { w: 1, h: 1 },
+  description: 'A voltage bar (4 to 13 V by default) with a labeled scale that turns amber below 12.6 V and red below 12 V.',
+  icon: '⚡',
+  bodyPadding: 10,
+  defaultSize: { w: 4, h: 2 },
+  minSize: { w: 2, h: 2 },
   defaultConfig: (t) => ({ topic: t?.name ?? 'Robot/Battery', min: 4, max: 13, units: 'V', precision: 2, warnBelow: 12.6, errBelow: 12 }),
   fit: (t) => (/volt|battery/i.test(t.name) && t.type === 'double' ? 7 : 0),
   component: NumberBar,
@@ -417,18 +669,49 @@ export const voltage: WidgetDefinition<BarCfg> = {
 
 function Battery({ config, width, height }: WidgetProps<{ topic: string }>) {
   const topic = config.topic || 'Robot/Battery';
-  const n = toNumber(useThrottledTopic(topic));
-  const status = !Number.isFinite(n) ? 'off' : n < 12 ? 'err' : n < 12.6 ? 'warn' : 'ok';
-  const word = status === 'err' ? 'Replace' : status === 'warn' ? 'Low' : status === 'ok' ? 'Good' : '';
+  const raw = useThrottledTopic(topic);
+  const st = useTopicState(topic, raw !== undefined);
+  if (st) return <TopicState kind={st} topic={topic} icon={st === 'missing' || st === 'waiting' ? 'battery' : undefined} />;
+  const n = toNumber(raw);
+  if (!Number.isFinite(n)) return <NotANumber topic={topic} />;
+  const status = n < 12 ? 'err' : n < 12.6 ? 'warn' : 'ok';
+  const word = status === 'err' ? 'Replace' : status === 'warn' ? 'Low' : 'Good';
+  const font = clamp(Math.min(height * 0.34, width / 6.4), 16, 40);
+  const headH = Math.ceil(font * 1.15);
+  const chartH = height - headH - 8;
+  const badge = width >= 150;
   return (
-    <div className="bw-battery">
-      <div className="row" style={{ gap: 8, alignItems: 'baseline' }}>
-        <span className={`mono num-big text-${status === 'ok' ? 'go' : status === 'warn' ? 'warn' : status === 'err' ? 'stop' : 'muted'}`} style={{ fontSize: Math.min(34, Math.max(16, height * 0.3)) }}>
-          {Number.isFinite(n) ? `${n.toFixed(2)} V` : '– V'}
+    <div className={`bw-battery ${status}`} role="group" aria-label={`Battery ${n.toFixed(2)} volts, ${word}`}>
+      <div className="bw-battery-head" style={{ height: headH }}>
+        <span className="mono bw-battery-volts" style={{ fontSize: font }}>
+          {n.toFixed(2)}
+          <span className="bw-units">V</span>
         </span>
-        {word && <span className={`badge ${status}`}>{status === 'ok' ? '✓' : status === 'warn' ? '!' : '✕'} {word}</span>}
+        {badge ? (
+          <span className={`badge ${status}`}>
+            {status === 'ok' ? '✓' : status === 'warn' ? '!' : '✕'} {word}
+          </span>
+        ) : (
+          <span className={`bw-battery-mark ${status}`} title={word} aria-hidden>
+            {status === 'ok' ? '✓' : status === 'warn' ? '!' : '✕'}
+          </span>
+        )}
       </div>
-      <TimeChart series={[{ topic, color: 'var(--accent)' }]} width={Math.max(10, width - 4)} height={Math.max(16, height - 44)} windowSec={300} axes={false} grid={false} yMin={11} yMax={14} />
+      {chartH >= 14 && (
+        <TimeChart
+          series={[{ topic, color: status === 'err' ? 'var(--stop)' : status === 'warn' ? 'var(--warn)' : 'var(--accent)' }]}
+          width={Math.max(10, width)}
+          height={chartH}
+          windowSec={300}
+          axes={false}
+          grid={false}
+          fill
+          yMin={11}
+          yMax={14}
+          bands={[{ from: 11, to: 12, color: 'var(--stop-soft)' }]}
+          ariaLabel="Battery voltage over the last 5 minutes"
+        />
+      )}
     </div>
   );
 }
@@ -438,13 +721,14 @@ export const battery: WidgetDefinition<{ topic: string }> = {
   name: 'Battery',
   category: 'Robot',
   description: 'Battery voltage with a Good / Low / Replace word and the last 5 minutes as a trend.',
+  icon: '🔋',
   defaultSize: { w: 3, h: 2 },
-  minSize: { w: 2, h: 1 },
+  minSize: { w: 2, h: 2 },
   defaultConfig: (t) => ({ topic: t?.name ?? 'Robot/Battery' }),
   fit: (t) => (t.name === 'Robot/Battery' ? 9 : /battery/i.test(t.name) ? 5 : 0),
   component: Battery,
   settings: ({ config, setConfig }) => (
-    <Field label="Topic">
+    <Field label="Topic" hint="Good at 12.6 V or more, Low below 12.6 V, Replace below 12 V.">
       <TopicPicker value={config.topic} types={['double']} onChange={(topic) => setConfig({ topic })} />
     </Field>
   ),
@@ -458,17 +742,34 @@ interface EncoderCfg {
   units?: string;
 }
 
-function Encoder({ config }: WidgetProps<EncoderCfg>) {
-  const p = toNumber(useThrottledTopic(config.position));
-  const s = toNumber(useThrottledTopic(config.speed));
-  if (!config.position && !config.speed) return <NoData text="Choose the topics in the settings" />;
+function Encoder({ config, width, height }: WidgetProps<EncoderCfg>) {
+  const rawP = useThrottledTopic(config.position);
+  const rawS = useThrottledTopic(config.speed);
+  const st = useTopicState([config.position, config.speed], rawP !== undefined || rawS !== undefined);
+  if (st === 'unbound') return <Unbound what="the encoder topics" droppable={false} />;
+  if (st) return <TopicState kind={st} topic={config.position || config.speed} />;
+  const p = toNumber(rawP);
+  const s = toNumber(rawS);
+  const units = config.units || 'ticks';
+  const tiles = width >= 250 && height >= 50;
+  const rows = [
+    { label: 'Position', value: Number.isFinite(p) ? formatNumber(p) : '–', units },
+    { label: 'Speed', value: Number.isFinite(s) ? formatNumber(s) : '–', units: `${units}/s` },
+  ];
+  const tight = !tiles && height < 50;
+  const font = tiles ? clamp(Math.min(height * 0.3, width / 16), 14, 30) : clamp(height * 0.26, tight ? 11 : 13, 22);
   return (
-    <div className="kv bw-kv">
-      <span>Position</span>
-      <b className="mono">{Number.isFinite(p) ? formatNumber(p) : '–'} {config.units ?? 'ticks'}</b>
-      <span>Speed</span>
-      <b className="mono">{Number.isFinite(s) ? formatNumber(s) : '–'} {config.units ?? 'ticks'}/s</b>
-    </div>
+    <dl className={`bw-stats ${tiles ? 'tiles' : 'rows'} ${tight ? 'tight' : ''}`}>
+      {rows.map((r) => (
+        <div className="bw-stat" key={r.label} title={`${r.label}: ${r.value} ${r.units}`}>
+          <dt className="label">{r.label}</dt>
+          <dd className="mono" style={{ fontSize: font }}>
+            <span className="bw-stat-value">{r.value}</span>
+            <span className="bw-units">{r.units}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -476,8 +777,10 @@ export const encoder: WidgetDefinition<EncoderCfg> = {
   type: 'encoder',
   name: 'Encoder',
   category: 'Robot',
-  description: 'Position and speed of an encoder (for example HW/flywheel/position and HW/flywheel/velocity).',
-  defaultSize: { w: 3, h: 1 },
+  description: 'Position and speed of an encoder (for example HW/armMotor/position and HW/armMotor/velocity).',
+  icon: '🔄',
+  defaultSize: { w: 4, h: 2 },
+  minSize: { w: 3, h: 2 },
   defaultConfig: (t) => {
     const base = t?.name.replace(/\/(position|velocity)$/, '') ?? '';
     return { position: base ? `${base}/position` : '', speed: base ? `${base}/velocity` : '' };
@@ -492,7 +795,7 @@ export const encoder: WidgetDefinition<EncoderCfg> = {
       <Field label="Speed topic">
         <TopicPicker value={config.speed} onChange={(speed) => setConfig({ speed })} />
       </Field>
-      <Field label="Units">
+      <Field label="Units" hint="Speed shows these units per second.">
         <input className="input" value={config.units ?? ''} placeholder="ticks" onChange={(e) => setConfig({ units: e.target.value })} />
       </Field>
     </>

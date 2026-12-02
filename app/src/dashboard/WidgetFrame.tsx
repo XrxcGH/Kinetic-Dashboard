@@ -1,12 +1,55 @@
-// Widget chrome: title bar (drag handle in edit mode), settings gear, remove button, offline greying, error
-// boundary, measured content size, and the per-widget environment (update period).  Also renders the built-in
-// "list layout" container, which stacks child widgets at the container's width.
+// Widget card: the purple title bar (drag handle, centered title, actions that appear on hover), the padded body,
+// offline state, error boundary, measured content size, and the per-widget environment (update period).  Also renders
+// the built-in "list layout" container, which stacks child widgets at the container's width.
+//
+// Size contract: the `width` / `height` props a widget receives are its content box INSIDE the body padding
+// (definition.bodyPadding, 12 px by default, 0 for edge-to-edge widgets such as the camera).
 import { Component, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { WidgetInstance } from './types';
 import { widgetDef } from './registry';
-import { CELL, GAP, LIST_LAYOUT_TYPE, removeWidgets, setSelection, setWidgetConfig, toggleSelected, useLayout } from './layoutStore';
-import { DEFAULT_UPDATE_PERIOD_MS, WidgetEnvContext, useRobotLive, type WidgetEnv } from './widgetEnv';
+import {
+  GAP,
+  LIST_LAYOUT_TYPE,
+  minCellsOf,
+  nudgeWidget,
+  removeWidgetsAnimated,
+  setSelection,
+  setWidgetConfig,
+  toggleSelected,
+  updateWidget,
+  useGridSize,
+  useLayout,
+  type NudgeRefusal,
+} from './layoutStore';
+import { WidgetEnvContext, useDefaultUpdatePeriod, useRobotLive, type WidgetEnv } from './widgetEnv';
 import { setDragPayload } from './dragState';
+import { CARD_KEYS_HINT_ID, announceGrid } from './a11y';
+import { DashIcon } from './icons';
+import { WidgetState } from '../widgets/basic/common';
+
+/** What a keyboard move or resize that did not happen is announced as. */
+const REFUSAL_TEXT: Record<NudgeRefusal, string> = {
+  occupied: 'Cannot move there: another widget is in the way.',
+  edge: 'Cannot move past the edge of the grid.',
+  min: 'This widget is already its smallest size.',
+  max: 'This widget is already its largest size.',
+};
+
+/** Drop feedback for one child of a list layout: the ring state and the words that go with it. */
+export interface ChildDrop {
+  id: string;
+  state: 'accept' | 'reject';
+  label: string;
+}
+
+/** Body padding (px) of widgets whose definition does not set bodyPadding. */
+export const DEFAULT_BODY_PADDING = 12;
+
+/** Where a widget menu opens (a mouse event fits, and so does a point computed for the keyboard). */
+export interface MenuAnchor {
+  clientX: number;
+  clientY: number;
+}
 
 // ------------------------------------------------------------------------------------------------ error boundary
 
@@ -25,13 +68,12 @@ class WidgetErrorBoundary extends Component<{ children: ReactNode; resetKey: unk
     if (this.state.error)
       return (
         <div className="wf-error" role="alert">
-          <strong>✕ This widget stopped working.</strong>
-          <span className="truncate" title={this.state.error.message}>
-            {this.state.error.message}
-          </span>
-          <button className="btn small" onClick={() => this.setState({ error: null })}>
-            Try again
-          </button>
+          <WidgetState
+            kind="error"
+            title="This widget stopped working"
+            hint={this.state.error.message || 'An unexpected error.'}
+            action={{ label: 'Try again', icon: 'refresh', onClick: () => this.setState({ error: null }) }}
+          />
         </div>
       );
     return this.props.children;
@@ -64,53 +106,157 @@ function useElementSize<T extends HTMLElement>(): [React.RefObject<T>, { width: 
 export interface WidgetFrameProps {
   tabId: string;
   inst: WidgetInstance;
+  /** true while the layout is unlocked: the card can be moved, resized, selected, and removed. */
   editing: boolean;
   selected: boolean;
   fresh: boolean;
-  /** Drop feedback while a topic is dragged over this widget. */
+  /** The card is fading out before it leaves the layout. */
+  removing?: boolean;
+  /** Drop feedback while a topic or widget is dragged over this card. */
   drop: 'accept' | 'reject' | null;
+  /** What the drop would do (shown on the card so the feedback is not color alone). */
+  dropLabel?: string;
   /** Inside a list layout: id of the container. */
   parentId?: string;
   onSettings(inst: WidgetInstance): void;
-  onContextMenu(e: React.MouseEvent, inst: WidgetInstance): void;
-  /** For list layouts: drop feedback of its children. */
-  childDrop?: Record<string, 'accept' | 'reject'>;
+  onContextMenu(at: MenuAnchor, inst: WidgetInstance): void;
+  /** For list layouts: drop feedback of the child the pointer is over. */
+  childDrop?: ChildDrop;
 }
 
-function WidgetFrameImpl({ tabId, inst, editing, selected, fresh, drop, parentId, onSettings, onContextMenu, childDrop }: WidgetFrameProps) {
+function WidgetFrameImpl({
+  tabId,
+  inst,
+  editing,
+  selected,
+  fresh,
+  removing,
+  drop,
+  dropLabel,
+  parentId,
+  onSettings,
+  onContextMenu,
+  childDrop,
+}: WidgetFrameProps) {
   const live = useRobotLive();
-  const def = inst.type === LIST_LAYOUT_TYPE ? undefined : widgetDef(inst.type);
-  const [bodyRef, size] = useElementSize<HTMLDivElement>();
-  const [removing, setRemoving] = useState(false);
+  const cell = useGridSize();
+  const defaultPeriod = useDefaultUpdatePeriod();
   const isList = inst.type === LIST_LAYOUT_TYPE;
+  const def = isList ? undefined : widgetDef(inst.type);
+  const nested = !!parentId;
+  const [contentRef, size] = useElementSize<HTMLDivElement>();
+  const [renaming, setRenaming] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const blockedTimer = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (blockedTimer.current != null) clearTimeout(blockedTimer.current);
+    },
+    [],
+  );
 
-  const setConfig = useCallback((patch: Record<string, unknown>) => setWidgetConfig(tabId, inst.id, patch), [tabId, inst.id]);
-  const period = inst.updatePeriodMs ?? DEFAULT_UPDATE_PERIOD_MS;
-  const env = useMemo<WidgetEnv>(() => ({ id: inst.id, updatePeriodMs: period, editing, connected: live }), [inst.id, period, editing, live]);
-
-  const remove = () => {
-    setRemoving(true);
-    window.setTimeout(() => removeWidgets(tabId, [inst.id]), 150);
+  /** A refused keyboard move: a red ring for a moment (not an animation, so it also shows with reduced motion). */
+  const showBlocked = () => {
+    const el = rootRef.current;
+    if (!el) return;
+    el.classList.add('nudge-blocked');
+    el.classList.remove('shake');
+    void el.offsetWidth;
+    el.classList.add('shake');
+    if (blockedTimer.current != null) clearTimeout(blockedTimer.current);
+    blockedTimer.current = window.setTimeout(() => {
+      blockedTimer.current = null;
+      rootRef.current?.classList.remove('nudge-blocked');
+    }, 600);
   };
 
+  const setConfig = useCallback((patch: Record<string, unknown>) => setWidgetConfig(tabId, inst.id, patch), [tabId, inst.id]);
+  // "Open the settings" for the widget itself (WidgetState's "Choose topic"): a stable callback that always opens the
+  // current instance, so a config change does not re-render every widget through a new env.
+  const settingsRef = useRef({ onSettings, inst });
+  settingsRef.current = { onSettings, inst };
+  const openSettings = useCallback(() => settingsRef.current.onSettings(settingsRef.current.inst), []);
+  const period = inst.updatePeriodMs ?? defaultPeriod;
+  const env = useMemo<WidgetEnv>(
+    () => ({ id: inst.id, updatePeriodMs: period, editing, connected: live, openSettings }),
+    [inst.id, period, editing, live, openSettings],
+  );
+
+  const Comp = def?.component;
+  const title = inst.title || def?.name || (isList ? 'List' : inst.type);
+  const pad = isList ? 0 : Math.max(0, def?.bodyPadding ?? DEFAULT_BODY_PADDING);
+
+  const remove = () => removeWidgetsAnimated(tabId, [inst.id]);
+
   const onTitleClick = (e: React.MouseEvent) => {
-    if (!editing) return;
+    if (!editing || renaming) return;
     if (e.shiftKey || e.ctrlKey || e.metaKey) toggleSelected(inst.id);
     else setSelection([inst.id]);
   };
 
-  const Comp = def?.component;
-  const title = inst.title || def?.name || inst.type;
+  const commitRename = (value: string) => {
+    const v = value.trim();
+    if (v && v !== inst.title) updateWidget(tabId, inst.id, { title: v });
+    setRenaming(false);
+  };
+
+  // Keyboard on the focused card (not on anything inside it): the same actions the mouse has.  Moving and resizing
+  // need the card to be selected first (Space), so a stray arrow key after a click never rearranges the layout;
+  // Delete removes the selection (handled by the page).
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) return;
+    let handled = true;
+    const arrow: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (e.key === 'Enter') onSettings(inst);
+    else if (e.key === 'F2') setRenaming(true);
+    else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+      const r = e.currentTarget.getBoundingClientRect();
+      onContextMenu({ clientX: r.left + 24, clientY: r.top + 40 }, inst);
+    } else if (!editing) handled = false;
+    else if (e.key === ' ') {
+      announceGrid(
+        selected
+          ? `${title} deselected.`
+          : nested
+            ? `${title} selected.`
+            : `${title} selected. Use the arrow keys to move it and Shift with the arrow keys to resize it.`,
+      );
+      toggleSelected(inst.id);
+    } else if (arrow[e.key] && !nested && selected) {
+      const [dx, dy] = arrow[e.key];
+      const min = minCellsOf(inst.type);
+      const r = e.shiftKey ? nudgeWidget(tabId, inst.id, { dw: dx, dh: dy }, min) : nudgeWidget(tabId, inst.id, { dx, dy }, min);
+      if (r.ok) announceGrid(e.shiftKey ? `${r.rect.w} by ${r.rect.h} cells.` : `Moved to column ${r.rect.x + 1}, row ${r.rect.y + 1}.`);
+      else {
+        // The words say why; the ring (and a short shake when motion is allowed) shows it.
+        announceGrid(
+          e.shiftKey && r.reason === 'edge'
+            ? 'Cannot resize past the edge of the grid.'
+            : e.shiftKey && r.reason === 'occupied'
+              ? 'Cannot resize: another widget is in the way.'
+              : REFUSAL_TEXT[r.reason],
+        );
+        showBlocked();
+      }
+    } else handled = false;
+    if (handled) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
 
   let body: ReactNode;
   if (isList) {
-    body = <ListLayoutBody tabId={tabId} inst={inst} editing={editing} width={size.width} onSettings={onSettings} onContextMenu={onContextMenu} childDrop={childDrop} />;
+    body = <ListLayoutBody tabId={tabId} inst={inst} editing={editing} onSettings={onSettings} onContextMenu={onContextMenu} childDrop={childDrop} />;
   } else if (!def || !Comp) {
     body = (
-      <div className="wf-unknown">
-        <strong>Widget "{inst.type}" is not available</strong>
-        <span>It may come with another part of Kinetic that is not installed yet. Its settings are kept.</span>
-      </div>
+      <WidgetState
+        kind="missing"
+        icon="help"
+        title={`The "${inst.type}" widget is not available`}
+        hint="It belongs to a part of Kinetic that is not installed here. Its settings are kept."
+        action={null}
+      />
     );
   } else if (size.width > 0 && size.height > 0) {
     body = (
@@ -125,45 +271,61 @@ function WidgetFrameImpl({ tabId, inst, editing, selected, fresh, drop, parentId
             editing={editing}
             updatePeriodMs={period}
             connected={live}
+            openSettings={openSettings}
           />
         </WidgetEnvContext.Provider>
       </WidgetErrorBoundary>
     );
   }
 
-  const nested = !!parentId;
+  const canDrag = editing && !nested && !renaming;
+  const canDragOut = editing && nested && !renaming;
+  const titleHint = !editing
+    ? title
+    : nested
+      ? `${title}\nDrag out of the list to put this widget on the grid. Double-click to rename.`
+      : `${title}\nDrag to move. Shift+click selects several. Double-click to rename.\nKeyboard: Space selects, then the arrow keys move it and Shift+arrow resizes it.`;
+
   return (
     <div
+      ref={rootRef}
       className={[
         'wf',
-        editing ? 'editing' : '',
+        editing ? 'editing' : 'locked',
         selected ? 'selected' : '',
-        fresh ? 'pop-in' : '',
+        fresh ? 'wf-new' : '',
         removing ? 'removing' : '',
         live ? '' : 'offline',
         drop ? `drop-${drop}` : '',
         isList ? 'wf-list' : '',
         nested ? 'wf-nested' : '',
-      ].join(' ')}
+      ]
+        .filter(Boolean)
+        .join(' ')}
       data-widget-id={inst.id}
       data-container-id={isList ? inst.id : undefined}
       data-parent-id={parentId}
-      style={nested ? { height: inst.h * CELL - GAP } : undefined}
+      style={nested ? { height: inst.h * cell - GAP } : undefined}
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
         onContextMenu(e, inst);
       }}
+      onKeyDown={onKeyDown}
+      onAnimationEnd={(e) => {
+        if (e.animationName === 'kf-shake') e.currentTarget.classList.remove('shake');
+      }}
+      tabIndex={0}
       role="group"
-      aria-label={`${title} widget`}
+      aria-label={`${title} widget${selected ? ', selected' : ''}${live || isList ? '' : ', offline, no robot data'}`}
+      aria-describedby={editing && !nested ? CARD_KEYS_HINT_ID : undefined}
     >
       <div
-        className={`wf-title ${editing && !nested ? 'wf-drag' : ''}`}
+        className={`wf-title${canDrag ? ' wf-drag' : ''}${canDragOut ? ' wf-dragout' : ''}`}
         onClick={onTitleClick}
-        onDoubleClick={() => onSettings(inst)}
-        draggable={editing && nested}
+        draggable={canDragOut}
         onDragStart={
-          editing && nested
+          canDragOut
             ? (e) => {
                 setDragPayload({ kind: 'child', widgetId: inst.id, parentId: parentId! });
                 e.dataTransfer.setData('text/plain', inst.title);
@@ -171,47 +333,99 @@ function WidgetFrameImpl({ tabId, inst, editing, selected, fresh, drop, parentId
               }
             : undefined
         }
-        onDragEnd={editing && nested ? () => setDragPayload(null) : undefined}
-        title={editing ? (nested ? 'Drag out of the list to move this widget onto the grid' : 'Drag to move; Shift+click to select several') : title}
+        onDragEnd={canDragOut ? () => setDragPayload(null) : undefined}
       >
-        {editing && <span className="wf-grip" aria-hidden>⠿</span>}
-        <span className="wf-name truncate">{title}</span>
-        {!live && !isList && (
-          <span className="wf-offline-tag" title="No robot data: not connected">
-            offline
+        <span className="wf-title-side wf-title-start">
+          {/* No per-card "Offline" tag: the connection bar and the status bar already say it, and the widget's own
+              empty state reads "Waiting for the robot".  Screen readers get it from the card's label. */}
+          {isList && (
+            <span className="wf-pill wf-pill-quiet" title="List layout: a card that stacks widgets">
+              <DashIcon name="stack" size={12} />
+              <span className="wf-pill-text">{inst.children?.length ?? 0}</span>
+            </span>
+          )}
+        </span>
+        {renaming ? (
+          <input
+            className="wf-rename wf-nodrag"
+            defaultValue={inst.title || title}
+            autoFocus
+            aria-label="Widget title"
+            onFocus={(e) => e.target.select()}
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === 'Enter') commitRename((e.target as HTMLInputElement).value);
+              else if (e.key === 'Escape') setRenaming(false);
+            }}
+            onBlur={(e) => commitRename(e.target.value)}
+          />
+        ) : (
+          <span
+            className="wf-name truncate"
+            title={titleHint}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              setRenaming(true);
+            }}
+          >
+            {title}
           </span>
         )}
-        <span className="spacer" />
-        <button
-          className="wf-btn wf-nodrag"
-          onClick={(e) => {
-            e.stopPropagation();
-            onSettings(inst);
-          }}
-          onMouseDown={(e) => e.stopPropagation()}
-          aria-label={`Settings for ${title}`}
-          title="Widget settings"
-        >
-          ⚙
-        </button>
-        {editing && (
+        <span className="wf-title-side wf-actions">
           <button
-            className="wf-btn wf-nodrag danger"
+            className="wf-btn wf-btn-settings wf-nodrag"
             onClick={(e) => {
               e.stopPropagation();
-              remove();
+              onSettings(inst);
             }}
             onMouseDown={(e) => e.stopPropagation()}
-            aria-label={`Remove ${title}`}
-            title="Remove widget (Delete)"
+            aria-label={`Settings for ${title}`}
+            title="Widget settings: choose its robot value, title, and size (Enter)"
           >
-            ×
+            <DashIcon name="gear" size={15} />
           </button>
-        )}
+          <button
+            className="wf-btn wf-btn-more wf-nodrag"
+            onClick={(e) => {
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              onContextMenu({ clientX: r.left, clientY: r.bottom + 4 }, inst);
+            }}
+            onMouseDown={(e) => e.stopPropagation()}
+            aria-label={`More actions for ${title}`}
+            aria-haspopup="menu"
+            title="More actions"
+          >
+            <DashIcon name="more" size={15} />
+          </button>
+          {editing && (
+            <button
+              className="wf-btn wf-nodrag danger"
+              onClick={(e) => {
+                e.stopPropagation();
+                remove();
+              }}
+              onMouseDown={(e) => e.stopPropagation()}
+              aria-label={`Remove ${title}`}
+              title="Remove widget (Delete)"
+            >
+              <DashIcon name="close" size={15} />
+            </button>
+          )}
+        </span>
       </div>
-      <div className={`wf-body ${isList ? 'wf-list-body' : ''}`} ref={bodyRef}>
-        {body}
+      <div className={`wf-body${isList ? ' wf-list-body' : ''}`} style={pad ? { padding: nested ? Math.min(pad, 8) : pad } : undefined}>
+        <div className="wf-content" ref={contentRef}>
+          {body}
+        </div>
       </div>
+      {drop && dropLabel && (
+        <div className={`wf-drop-tag ${drop}`} aria-hidden>
+          {drop === 'accept' ? '✓' : '✕'} {dropLabel}
+        </div>
+      )}
     </div>
   );
 }
@@ -231,18 +445,19 @@ function ListLayoutBody({
   tabId: string;
   inst: WidgetInstance;
   editing: boolean;
-  width: number;
   onSettings(inst: WidgetInstance): void;
-  onContextMenu(e: React.MouseEvent, inst: WidgetInstance): void;
-  childDrop?: Record<string, 'accept' | 'reject'>;
+  onContextMenu(at: MenuAnchor, inst: WidgetInstance): void;
+  childDrop?: ChildDrop;
 }) {
   const selection = useLayout((s) => s.selection);
   const fresh = useLayout((s) => s.fresh);
+  const removing = useLayout((s) => s.removing);
   const children = inst.children ?? [];
   if (!children.length)
     return (
       <div className="wf-list-empty">
-        {editing ? 'Drop topics or widgets here to stack them.' : 'Empty list. Turn on Edit and drop topics or widgets here.'}
+        <DashIcon name="stack" size={20} />
+        <span>{editing ? 'Drop topics or widgets here to stack them.' : 'This list is empty. Unlock the layout, then drop topics or widgets here.'}</span>
       </div>
     );
   return (
@@ -255,7 +470,9 @@ function ListLayoutBody({
           editing={editing}
           selected={selection.includes(c.id)}
           fresh={fresh.includes(c.id)}
-          drop={childDrop?.[c.id] ?? null}
+          removing={removing.includes(c.id)}
+          drop={childDrop?.id === c.id ? childDrop.state : null}
+          dropLabel={childDrop?.id === c.id ? childDrop.label : undefined}
           parentId={inst.id}
           onSettings={onSettings}
           onContextMenu={onContextMenu}

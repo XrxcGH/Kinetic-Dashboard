@@ -1,29 +1,73 @@
 # Builds and runs the Kinetic robot simulator (no Gradle; plain javac).
-# Usage: .\run-sim.ps1 [--port 5810] [--source <TeamCode dir>] [--storage <dir>]
+# Usage: .\run-sim.ps1 [--port 5810] [--source <TeamCode dir>] [--storage <dir>] [--examples <dir>]
+# The first run copies the example Auto Builder files (robot/sim/assets/kinetic, or --examples) into <storage>/autos.
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $robot = Split-Path -Parent $here
 $out = Join-Path $here 'out'
 
-function Find-Java([string]$tool) {
-    # a usable JDK has bin\<tool>.exe and lib\jvm.cfg (a broken JAVA_HOME is skipped)
-    $homes = @()
-    if ($env:JAVA_HOME) { $homes += $env:JAVA_HOME }
-    $homes += Get-ChildItem 'C:\Program Files\Eclipse Adoptium' -Directory -ErrorAction SilentlyContinue |
-        Sort-Object Name | ForEach-Object { $_.FullName }
-    foreach ($h in $homes) {
-        if ((Test-Path (Join-Path $h "bin\$tool.exe")) -and (Test-Path (Join-Path $h 'lib\jvm.cfg'))) {
-            return (Join-Path $h "bin\$tool.exe")
+function Get-JdkMajor([string]$jdkHome) {
+    # "release" holds JAVA_VERSION="17.0.12" (or "1.8.0_402" for Java 8); 0 when unknown
+    $rel = Join-Path $jdkHome 'release'
+    if (Test-Path $rel) {
+        $line = Select-String -Path $rel -Pattern '^JAVA_VERSION="([^"]+)"' -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($line) {
+            $v = $line.Matches[0].Groups[1].Value
+            if ($v -match '^1\.(\d+)') { return [int]$Matches[1] }
+            if ($v -match '^(\d+)') { return [int]$Matches[1] }
         }
     }
-    return $tool
+    return 0
 }
-$javac = Find-Java 'javac'
-$java = Find-Java 'java'
+
+function Find-Jdk {
+    # A usable JDK has bin\javac.exe, bin\java.exe, and lib\jvm.cfg (a broken JAVA_HOME or a JRE is skipped).
+    # Looks in JAVA_HOME, PATH, and the usual install folders: Eclipse Adoptium (Temurin), Microsoft, Azul Zulu,
+    # Amazon Corretto, Oracle, and Android Studio's bundled JBR.  Prefers JDK 17 (what FTC builds with), then 21.
+    $homes = New-Object System.Collections.Generic.List[object]
+    function Add-Home([string]$path, [string]$from) {
+        if ($path -and (Test-Path $path)) { $homes.Add([pscustomobject]@{ Path = (Resolve-Path $path).Path; From = $from }) }
+    }
+    Add-Home $env:JAVA_HOME 'JAVA_HOME'
+    $onPath = Get-Command javac.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($onPath) { Add-Home (Split-Path -Parent (Split-Path -Parent $onPath.Source)) 'PATH' }
+    $pf = @($env:ProgramFiles, ${env:ProgramW6432}) | Where-Object { $_ } | Select-Object -Unique
+    foreach ($root in $pf) {
+        foreach ($vendor in @('Eclipse Adoptium', 'Microsoft', 'Zulu', 'Azul\Zulu', 'Amazon Corretto', 'Java', 'BellSoft', 'Semeru')) {
+            Get-ChildItem (Join-Path $root $vendor) -Directory -ErrorAction SilentlyContinue |
+                ForEach-Object { Add-Home $_.FullName $vendor }
+        }
+        Add-Home (Join-Path $root 'Android\Android Studio\jbr') 'Android Studio'
+    }
+    if ($env:LOCALAPPDATA) {
+        Add-Home (Join-Path $env:LOCALAPPDATA 'Programs\Android Studio\jbr') 'Android Studio'
+        Get-ChildItem (Join-Path $env:LOCALAPPDATA 'JetBrains\Toolbox\apps') -Directory -Filter '*ndroid*' -ErrorAction SilentlyContinue |
+            ForEach-Object { Get-ChildItem $_.FullName -Directory -Recurse -Depth 3 -Filter 'jbr' -ErrorAction SilentlyContinue } |
+            ForEach-Object { Add-Home $_.FullName 'Android Studio (Toolbox)' }
+    }
+    $usable = $homes |
+        Where-Object { (Test-Path (Join-Path $_.Path 'bin\javac.exe')) -and (Test-Path (Join-Path $_.Path 'bin\java.exe')) -and (Test-Path (Join-Path $_.Path 'lib\jvm.cfg')) } |
+        ForEach-Object { $_ | Add-Member -NotePropertyName Major -NotePropertyValue (Get-JdkMajor $_.Path) -PassThru } |
+        Sort-Object Path -Unique
+    if (-not $usable) { return $null }
+    # 17 first, then 21, then other versions from 11 up (lowest first), then anything else
+    $rank = { param($m) if ($m -eq 17) { 0 } elseif ($m -eq 21) { 1 } elseif ($m -ge 11) { 2 + $m } else { 1000 - $m } }
+    return $usable | Sort-Object @{ Expression = { & $rank $_.Major } }, @{ Expression = { if ($_.From -eq 'JAVA_HOME') { 0 } else { 1 } } } | Select-Object -First 1
+}
+
+$jdk = Find-Jdk
+if (-not $jdk) {
+    throw ("No Java Development Kit (JDK) found. The simulator needs JDK 17 (the version FTC builds with). " +
+        "Install Eclipse Temurin 17 (https://adoptium.net) or Android Studio, or set JAVA_HOME to a JDK folder, then run this script again.")
+}
+$javac = Join-Path $jdk.Path 'bin\javac.exe'
+$java = Join-Path $jdk.Path 'bin\java.exe'
+Write-Host ("Using Java {0} from {1} ({2})" -f $(if ($jdk.Major) { $jdk.Major } else { '?' }), $jdk.Path, $jdk.From)
 
 $sources = @()
 $sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic') -Filter *.java -File
 $sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic\core') -Filter *.java -File -Recurse
+$sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic\auto') -Filter *.java -File -Recurse
 $sources += Get-ChildItem (Join-Path $here 'src') -Filter *.java -File -Recurse
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null

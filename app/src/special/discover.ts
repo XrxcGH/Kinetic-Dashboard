@@ -1,6 +1,7 @@
 // Finding topics and tunables automatically, so widgets work with any team's code but default to sensible picks.
 import type { TopicInfo, TopicKind, TunableField } from '@shared/protocol';
 import { useRobot } from '../robot/store';
+import { progressTopicName } from './routePlan';
 
 const SEP = '\u0001';
 
@@ -24,6 +25,16 @@ export function useTopicNames(filter?: (t: TopicInfo) => boolean): string[] {
     return out.join(SEP);
   });
   return joined ? joined.split(SEP) : [];
+}
+
+/**
+ * The progress of a route topic: the number on "<route>Step" (the index of the step running now), or undefined when it
+ * is absent, not a number, or negative (not running).  Re-renders only when that number changes.
+ */
+export function useRouteProgress(routeTopic: string | undefined): number | undefined {
+  const v = useRobot((s) => (routeTopic ? s.values[progressTopicName(routeTopic)] : undefined));
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : undefined;
 }
 
 /** Topic names under a prefix, e.g. "HW/" (includes names seen only in values). */
@@ -54,15 +65,23 @@ export function findTunableByName(byId: Record<string, TunableField>, name: stri
   return found;
 }
 
-/** The shot table: a double[][] named SHOT_TABLE, else any double[][] whose name mentions SHOT. */
+const SHOOTERISH = /SHOT|SHOOT|FLYWHEEL|LAUNCH/i;
+
+/**
+ * The shot table: a double[][] named SHOT_TABLE, else a double[][] named like a shooter's (SHOT, SHOOTER, FLYWHEEL,
+ * LAUNCH), else a TABLE / LOOKUP double[][] in a shooter group.  An arm's or a lift's lookup table is not one.
+ */
 export function findShotTable(byId: Record<string, TunableField>): TunableField | undefined {
   const exact = findTunableByName(byId, 'SHOT_TABLE');
   if (exact) return exact;
+  let inGroup: TunableField | undefined;
   for (const id in byId) {
     const f = byId[id];
-    if (f.type === 'double[][]' && /SHOT|LOOKUP|TABLE/i.test(f.name)) return f;
+    if (f.type !== 'double[][]') continue;
+    if (SHOOTERISH.test(f.name)) return f;
+    if (!inGroup && /TABLE|LOOKUP/i.test(f.name) && SHOOTERISH.test(f.group.split(/[.$]/).pop() ?? '')) inGroup = f;
   }
-  return undefined;
+  return inGroup;
 }
 
 const GAIN_SUFFIXES = ['P', 'I', 'D', 'F'] as const;
@@ -83,6 +102,12 @@ export function findFlywheelPidf(byId: Record<string, TunableField>): string[] {
     if (r.length >= 2) return r;
   }
   return [];
+}
+
+/** Flywheel gains: findFlywheelPidf named like a flywheel, shooter, or launcher (not any PIDF, such as an arm's). */
+export function hasFlywheelGains(byId: Record<string, TunableField>): boolean {
+  const ids = findFlywheelPidf(byId);
+  return ids.length >= 2 && ids.every((id) => /FLYWHEEL|SHOOTER|LAUNCH/i.test(byId[id]?.name ?? ''));
 }
 
 /** Scores how likely a tunable is a control gain (for the gain picker's ordering). */

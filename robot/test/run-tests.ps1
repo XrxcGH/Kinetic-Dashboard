@@ -30,6 +30,10 @@ $cp = "$($junit.FullName);$($hamcrest.FullName)"
 $sources = @()
 $sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic') -Filter *.java -File
 $sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic\core') -Filter *.java -File -Recurse
+if (Test-Path (Join-Path $robot 'src\com\kinetic\auto')) {
+    $sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic\auto') -Filter *.java -File -Recurse
+}
+$sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic\adapt') -Filter *.java -File -Recurse
 $sources += Get-ChildItem (Join-Path $here 'com') -Filter *.java -File -Recurse
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null

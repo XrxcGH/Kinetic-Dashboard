@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Strafe and score",
+  "folder": "Examples",
+  "startingPose": null,
+  "resetPose": true,
+  "command": {
+    "type": "sequential",
+    "children": [
+      { "type": "path", "path": "Strafe to launch spot" },
+      { "type": "named", "name": "score" }
+    ]
+  }
+}

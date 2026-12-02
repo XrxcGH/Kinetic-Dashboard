@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "name": "Start to flower",
+  "folder": "Examples",
+  "frame": "pedro",
+  "waypoints": [
+    { "anchor": { "x": 57.924, "y": 9.77 }, "prevControl": null, "nextControl": { "x": 57.924, "y": 20 } },
+    { "anchor": { "x": 36, "y": 30 }, "prevControl": { "x": 46, "y": 26 }, "nextControl": { "x": 28, "y": 33.2 } },
+    { "anchor": { "x": 16, "y": 47.281 }, "prevControl": { "x": 22, "y": 40 }, "nextControl": null }
+  ],
+  "rotationTargets": [],
+  "eventMarkers": [{ "name": "intake", "t": 1.3, "endT": null, "command": null }],
+  "constraintZones": [
+    {
+      "name": "Slow near the flower",
+      "minT": 1.6,
+      "maxT": 2,
+      "constraints": { "maxVelIn": 18, "maxAccIn": 40, "maxDecIn": null, "maxAngVelDeg": 270, "maxAngAccDeg": 540, "maxCentripetalIn": null, "unlimited": false }
+    }
+  ],
+  "pointTowardsZones": [],
+  "globalConstraints": { "maxVelIn": 40, "maxAccIn": 40, "maxDecIn": null, "maxAngVelDeg": 270, "maxAngAccDeg": 540, "maxCentripetalIn": null, "unlimited": false },
+  "useDefaultConstraints": true,
+  "idealStartingState": { "velocityIn": 0, "rotationDeg": -90 },
+  "goalEndState": { "velocityIn": 0, "rotationDeg": 180 },
+  "reversed": false
+}

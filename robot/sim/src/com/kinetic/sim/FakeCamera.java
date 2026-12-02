@@ -61,21 +61,28 @@ final class FakeCamera implements HttpHandler {
                 if (y > 140 && y < 240) g.drawLine(0, y, 320, y);
             }
             double tx = sim.llTx, ty = sim.llTy, ta = sim.llTa;
-            if (sim.llValid) {
+            int[] ids = sim.llTagIds;
+            if (sim.llValid && ids.length > 0) {
                 int cx = (int) (160 + tx / 29.8 * 160);
                 int cy = (int) (120 - ty / 24.85 * 120);
-                int size = (int) Math.max(8, Math.min(120, Math.sqrt(ta) * 40));
-                g.setColor(Color.WHITE);
-                g.fillRect(cx - size / 2, cy - size / 2, size, size);
-                g.setColor(Color.BLACK);
-                g.fillRect(cx - size / 3, cy - size / 3, size * 2 / 3, size * 2 / 3);
-                g.setColor(Color.WHITE);
-                g.fillRect(cx - size / 8, cy - size / 3, size / 4, size / 4);
-                g.setColor(new Color(0, 255, 120));
-                g.setStroke(new BasicStroke(2f));
-                g.drawRect(cx - size / 2 - 3, cy - size / 2 - 3, size + 6, size + 6);
-                g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
-                g.drawString("ID 24", cx - size / 2, cy - size / 2 - 6);
+                int size = (int) Math.max(8, Math.min(60, Math.sqrt(ta) * 24));
+                int gap = size / 3;
+                int x0 = cx - (ids.length * size + (ids.length - 1) * gap) / 2;
+                g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
+                for (int i = 0; i < ids.length; i++) {
+                    int x = x0 + i * (size + gap);
+                    int y = cy - size / 2;
+                    g.setColor(Color.WHITE);
+                    g.fillRect(x, y, size, size);
+                    g.setColor(Color.BLACK);
+                    g.fillRect(x + size / 6, y + size / 6, size * 2 / 3, size * 2 / 3);
+                    g.setColor(Color.WHITE);
+                    g.fillRect(x + size * 3 / 8, y + size / 6, size / 4, size / 4);
+                    g.setColor(new Color(0, 255, 120));
+                    g.setStroke(new BasicStroke(2f));
+                    g.drawRect(x - 3, y - 3, size + 6, size + 6);
+                    g.drawString(String.valueOf(ids[i]), x, y - 6);
+                }
             }
             // crosshair
             g.setStroke(new BasicStroke(1f));
@@ -87,7 +94,8 @@ final class FakeCamera implements HttpHandler {
             g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
             g.setColor(new Color(220, 220, 220));
             g.drawString("LIMELIGHT (SIM)  " + fmt.format(new Date()), 6, 14);
-            g.drawString(sim.llValid ? String.format("tx %6.2f  ty %6.2f  ta %5.2f", tx, ty, ta) : "no target", 6, 232);
+            g.drawString(sim.llValid ? String.format("tags %d  tx %6.2f  ty %6.2f  ta %5.2f", ids.length, tx, ty, ta)
+                    : "no target", 6, 232);
         } finally {
             g.dispose();
         }

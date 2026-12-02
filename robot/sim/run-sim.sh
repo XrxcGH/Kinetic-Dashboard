@@ -1,17 +1,76 @@
 #!/usr/bin/env sh
 # Builds and runs the Kinetic robot simulator (no Gradle; plain javac).
-# Usage: ./run-sim.sh [--port 5810] [--source <TeamCode dir>] [--storage <dir>]
+# Usage: ./run-sim.sh [--port 5810] [--source <TeamCode dir>] [--storage <dir>] [--examples <dir>]
+# The first run copies the example Auto Builder files (robot/sim/assets/kinetic, or --examples) into <storage>/autos.
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROBOT="$(dirname "$HERE")"
 OUT="$HERE/out"
-JAVAC="${JAVA_HOME:+$JAVA_HOME/bin/}javac"
-JAVA="${JAVA_HOME:+$JAVA_HOME/bin/}java"
+
+# ---- find a JDK: JAVA_HOME, PATH, macOS java_home, then the usual install folders (Temurin, Microsoft, Zulu,
+# Corretto, Linux packages, and Android Studio's bundled JBR).  Prefers JDK 17 (what FTC builds with), then 21.
+is_jdk() { [ -n "$1" ] && { [ -x "$1/bin/javac" ] || [ -x "$1/bin/javac.exe" ]; }; }
+jdk_major() {
+  v="$(sed -n 's/^JAVA_VERSION="\([^"]*\)".*/\1/p' "$1/release" 2>/dev/null | head -n 1)"
+  case "$v" in
+    1.*) v="${v#1.}"; echo "${v%%[!0-9]*}" ;;
+    [0-9]*) echo "${v%%[!0-9]*}" ;;
+    *) echo 0 ;;
+  esac
+}
+rank() { # lower is better
+  case "$1" in 17) echo 0 ;; 21) echo 1 ;; *) if [ "$1" -ge 11 ] 2>/dev/null; then echo $((2 + $1)); else echo 1000; fi ;; esac
+}
+BEST=""
+BEST_RANK=100000
+consider() {
+  is_jdk "$1" || return 0
+  r="$(rank "$(jdk_major "$1")")"
+  if [ "$r" -lt "$BEST_RANK" ]; then BEST="$1"; BEST_RANK="$r"; fi
+}
+
+consider "$JAVA_HOME"
+if command -v javac >/dev/null 2>&1; then
+  j="$(command -v javac)"
+  # follow symlinks (e.g. /usr/bin/javac -> /usr/lib/jvm/.../bin/javac) when readlink -f exists
+  j="$(readlink -f "$j" 2>/dev/null || echo "$j")"
+  consider "$(dirname "$(dirname "$j")")"
+fi
+if [ -x /usr/libexec/java_home ]; then
+  consider "$(/usr/libexec/java_home -v 17 2>/dev/null || true)"
+  consider "$(/usr/libexec/java_home 2>/dev/null || true)"
+fi
+for d in \
+  /Library/Java/JavaVirtualMachines/*/Contents/Home \
+  "/Applications/Android Studio.app/Contents/jbr/Contents/Home" \
+  "$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home" \
+  /usr/lib/jvm/* \
+  /opt/android-studio/jbr \
+  "$HOME/android-studio/jbr" \
+  /c/Program\ Files/Eclipse\ Adoptium/* \
+  /c/Program\ Files/Microsoft/jdk-* \
+  /c/Program\ Files/Zulu/* \
+  /c/Program\ Files/Amazon\ Corretto/* \
+  /c/Program\ Files/Java/* \
+  "/c/Program Files/Android/Android Studio/jbr"; do
+  if [ -d "$d" ]; then consider "$d"; fi
+done
+if [ -n "$LOCALAPPDATA" ] && command -v cygpath >/dev/null 2>&1; then
+  consider "$(cygpath -u "$LOCALAPPDATA")/Programs/Android Studio/jbr"
+fi
+
+if [ -z "$BEST" ]; then
+  echo "No Java Development Kit (JDK) found. The simulator needs JDK 17 (the version FTC builds with)." >&2
+  echo "Install Eclipse Temurin 17 (https://adoptium.net) or Android Studio, or set JAVA_HOME to a JDK folder, then run this script again." >&2
+  exit 1
+fi
+if [ -x "$BEST/bin/javac" ]; then JAVAC="$BEST/bin/javac"; JAVA="$BEST/bin/java"; else JAVAC="$BEST/bin/javac.exe"; JAVA="$BEST/bin/java.exe"; fi
+echo "Using Java $(jdk_major "$BEST") from $BEST"
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
 find "$ROBOT/src/com/kinetic" -maxdepth 1 -name '*.java' > "$OUT/sources.txt"
-find "$ROBOT/src/com/kinetic/core" "$HERE/src" -name '*.java' >> "$OUT/sources.txt"
+find "$ROBOT/src/com/kinetic/core" "$ROBOT/src/com/kinetic/auto" "$HERE/src" -name '*.java' >> "$OUT/sources.txt"
 "$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -d "$OUT" @"$OUT/sources.txt"
 
 case " $* " in

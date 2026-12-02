@@ -1,0 +1,362 @@
+package com.kinetic.core;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.net.ConnectException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.WebSocket;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+/** Competition mode in the core: the flag file, the votes, the app's command, and restarting without two broadcasters. */
+public class CompetitionModeTest {
+    @Rule
+    public TemporaryFolder tmp = new TemporaryFolder();
+
+    private KineticCore core;
+    private File dir, flag;
+    private final List<String> logs = Collections.synchronizedList(new ArrayList<String>());
+
+    @Before
+    public void setUp() throws Exception {
+        dir = tmp.newFolder("storage");
+        flag = new File(tmp.getRoot(), "FIRST/" + KineticCore.COMPETITION_FILE_NAME);
+        core = new KineticCore();
+        core.setCompetitionFlagFile(flag);
+        core.setLogSink(new LogSink() {
+            @Override
+            public void log(String level, String src, String msg) {
+                logs.add(level + " " + src + ": " + msg);
+            }
+        });
+    }
+
+    @After
+    public void tearDown() {
+        core.setCompetitionVote(KineticCore.VOTE_CODE | KineticCore.VOTE_FILE | KineticCore.VOTE_APP, false);
+        core.stop();
+    }
+
+    static final class Client implements WebSocket.Listener {
+        final LinkedBlockingQueue<Map<String, Object>> q = new LinkedBlockingQueue<Map<String, Object>>();
+        StringBuilder sb = new StringBuilder();
+        WebSocket ws;
+
+        Client connect(int port) throws Exception {
+            ws = HttpClient.newHttpClient().newWebSocketBuilder()
+                    .buildAsync(URI.create("ws://localhost:" + port + "/ws"), this).get(5, TimeUnit.SECONDS);
+            return this;
+        }
+
+        @Override
+        public CompletionStage<?> onText(WebSocket w, CharSequence data, boolean last) {
+            sb.append(data);
+            if (last) {
+                q.add(Json.parseObject(sb.toString()));
+                sb = new StringBuilder();
+            }
+            w.request(1);
+            return null;
+        }
+
+        Map<String, Object> next(String type) throws InterruptedException {
+            long deadline = System.currentTimeMillis() + 5000;
+            while (System.currentTimeMillis() < deadline) {
+                Map<String, Object> m = q.poll(100, TimeUnit.MILLISECONDS);
+                if (m != null && type.equals(m.get("t"))) return m;
+            }
+            throw new AssertionError("no '" + type + "' message within 5 s");
+        }
+    }
+
+    private static boolean canConnect(int port) {
+        Socket s = new Socket();
+        try {
+            s.connect(new InetSocketAddress("localhost", port), 500);
+            return true;
+        } catch (ConnectException e) {
+            return false;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            try {
+                s.close();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private static void waitFor(String what, Check c) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 5000;
+        while (System.currentTimeMillis() < deadline) {
+            if (c.ok()) return;
+            Thread.sleep(20);
+        }
+        throw new AssertionError("timed out waiting for " + what);
+    }
+
+    interface Check {
+        boolean ok();
+    }
+
+    private static int threads(String name) {
+        int n = 0;
+        for (Thread t : Thread.getAllStackTraces().keySet()) if (name.equals(t.getName()) && t.isAlive()) n++;
+        return n;
+    }
+
+    /** The thread count once loops of servers stopped by earlier tests have exited (each exits within about 20 ms). */
+    private static int settledThreads(String name) throws InterruptedException {
+        int n = threads(name);
+        for (int i = 0; i < 40; i++) {
+            Thread.sleep(60);
+            int m = threads(name);
+            if (m == n) return n;
+            n = m;
+        }
+        return n;
+    }
+
+    private void writeFlag() throws Exception {
+        flag.getParentFile().mkdirs();
+        new FileOutputStream(flag).close();
+    }
+
+    @Test
+    public void flagFileKeepsThePortClosedUntilDeleted() throws Exception {
+        writeFlag();
+        core.start(0, dir);
+        assertFalse(core.isRunning());
+        assertTrue(core.off());
+        assertEquals(Collections.singletonList("file"), core.competitionSources());
+        assertEquals(dir, core.storageDir());
+        assertTrue(logs.toString().contains("the server is not started"));
+        // the Driver Station OpMode path: delete the flag -> the server starts
+        assertTrue(core.writeCompetitionFlag(false));
+        assertFalse(flag.exists());
+        assertFalse(core.off());
+        assertTrue(core.isRunning());
+        Client c = new Client().connect(core.port());
+        Map<String, Object> hello = c.next("hello");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> features = (Map<String, Object>) hello.get("features");
+        assertEquals(true, features.get("competitionMode"));
+        assertEquals(true, features.get("roles"));
+        assertEquals(true, features.get("liveTuning"));
+        c.ws.abort();
+    }
+
+    @Test
+    public void codeVoteStopsAndRestartsTheServer() throws Exception {
+        core.start(0, dir);
+        int port = core.port();
+        final int broadcasters = settledThreads("kinetic-broadcast");
+        Client c = new Client().connect(port);
+        c.next("hello");
+        core.setCompetitionVote(KineticCore.VOTE_CODE, true);
+        Map<String, Object> msg = c.next("competition");
+        assertEquals(true, msg.get("enabled"));
+        assertEquals(Arrays.asList("code"), msg.get("sources"));
+        assertEquals((long) KineticCore.COMPETITION_CLOSING_MS, msg.get("closingInMs"));
+        assertTrue(((String) msg.get("message")).contains("R704"));
+        waitFor("server stop", new Check() {
+            @Override
+            public boolean ok() {
+                return !core.isRunning();
+            }
+        });
+        final int p = port;
+        waitFor("port closed", new Check() {
+            @Override
+            public boolean ok() {
+                return !canConnect(p);
+            }
+        });
+        // inputs to the core are quiet: telemetry is ignored, logs reach only the sink
+        core.publishTelemetry("X", new ArrayList<String[]>(), null);
+        core.log("info", "robot", "during the match");
+        assertTrue(logs.toString().contains("during the match"));
+        // clear the vote: same port again, exactly one broadcaster
+        core.setCompetitionVote(KineticCore.VOTE_CODE, false);
+        assertTrue(core.isRunning());
+        assertEquals(port, core.port());
+        Client c2 = new Client().connect(port);
+        c2.next("hello");
+        Thread.sleep(100);
+        assertEquals(broadcasters, threads("kinetic-broadcast"));
+        c2.ws.abort();
+    }
+
+    @Test
+    public void quickOnOffKeepsOneServer() throws Exception {
+        core.start(0, dir);
+        int broadcasters = settledThreads("kinetic-broadcast");
+        core.setCompetitionVote(KineticCore.VOTE_CODE, true);
+        core.setCompetitionVote(KineticCore.VOTE_CODE, false); // before the 250 ms close
+        Thread.sleep(KineticCore.COMPETITION_CLOSING_MS + 200);
+        assertTrue(core.isRunning());
+        assertEquals(broadcasters, threads("kinetic-broadcast"));
+        // stop and start at once: the old loops see the new generation and exit
+        core.stop();
+        core.start(0, dir);
+        Thread.sleep(150);
+        assertEquals(broadcasters, threads("kinetic-broadcast"));
+        assertTrue(canConnect(core.port()));
+    }
+
+    @Test
+    public void appCommandWritesTheFlagFile() throws Exception {
+        core.start(0, dir);
+        int port = core.port();
+        Client c = new Client().connect(port);
+        c.next("hello");
+        c.ws.sendText("{\"t\":\"competition\",\"enabled\":true,\"req\":5}", true).get(5, TimeUnit.SECONDS);
+        Map<String, Object> r = c.next("result");
+        assertEquals(5L, r.get("re"));
+        assertEquals(true, r.get("ok"));
+        Map<String, Object> msg = c.next("competition");
+        assertEquals(Arrays.asList("app"), msg.get("sources"));
+        assertEquals(flag.getAbsolutePath(), msg.get("flagFile"));
+        assertTrue(flag.exists());
+        waitFor("server stop", new Check() {
+            @Override
+            public boolean ok() {
+                return !core.isRunning();
+            }
+        });
+        core.checkCompetitionFlagFile();
+        assertEquals(Arrays.asList("file", "app"), core.competitionSources());
+        // adb shell rm: the next check clears both votes and the server comes back
+        assertTrue(flag.delete());
+        core.checkCompetitionFlagFile();
+        assertFalse(core.off());
+        assertTrue(core.isRunning());
+        assertEquals(port, core.port());
+    }
+
+    @Test
+    public void appCannotTurnItOff() throws Exception {
+        core.start(0, dir);
+        Client c = new Client().connect(core.port());
+        c.next("hello");
+        c.ws.sendText("{\"t\":\"competition\",\"enabled\":false,\"req\":6}", true).get(5, TimeUnit.SECONDS);
+        Map<String, Object> r = c.next("result");
+        assertEquals(false, r.get("ok"));
+        assertTrue(((String) r.get("error")).contains("only on the robot"));
+        assertFalse(core.off());
+        c.ws.abort();
+    }
+
+    @Test
+    public void liveTuningLockOverTheWire() throws Exception {
+        core.tunables().register(TunFixtureC.class);
+        core.start(0, dir);
+        core.topics().define("X/n", Topic.DOUBLE, "number", true, null, 1.0);
+        core.setLiveTuning(false);
+        Client c = new Client().connect(core.port());
+        Map<String, Object> hello = c.next("hello");
+        assertEquals(false, ((Map<?, ?>) hello.get("features")).get("liveTuning"));
+        c.ws.sendText("{\"t\":\"set\",\"name\":\"X/n\",\"value\":2,\"req\":1}", true).get(5, TimeUnit.SECONDS);
+        Map<String, Object> r = c.next("result");
+        assertEquals(false, r.get("ok"));
+        assertEquals("Live tuning is locked by the robot code", r.get("error"));
+        c.ws.sendText("{\"t\":\"tune\",\"id\":\"TunFixtureC.GAIN\",\"value\":2,\"req\":2}", true).get(5, TimeUnit.SECONDS);
+        r = c.next("result");
+        assertEquals(false, r.get("ok"));
+        c.ws.sendText("{\"t\":\"tuneSave\",\"req\":3}", true).get(5, TimeUnit.SECONDS);
+        assertEquals(false, c.next("result").get("ok"));
+        core.setLiveTuning(true);
+        c.ws.sendText("{\"t\":\"set\",\"name\":\"X/n\",\"value\":2,\"req\":4}", true).get(5, TimeUnit.SECONDS);
+        assertEquals(true, c.next("result").get("ok"));
+        assertEquals(1L, core.topics().get("X/n").dashboardSetCount());
+        c.ws.abort();
+    }
+
+    @Test
+    public void savedTunablesStillApplyInCompetitionMode() throws Exception {
+        TunFixtureC.GAIN = 1.0;
+        FileOutputStream fo = new FileOutputStream(new File(dir, Tunables.FILE_NAME));
+        fo.write("{\"TunFixtureC.GAIN\": 7.5}".getBytes("UTF-8"));
+        fo.close();
+        writeFlag();
+        core.tunables().register(TunFixtureC.class);
+        core.start(0, dir);
+        try {
+            assertFalse(core.isRunning());
+            assertEquals(7.5, TunFixtureC.GAIN, 0);
+        } finally {
+            TunFixtureC.GAIN = 1.0;
+        }
+        assertNotNull(core.tunables().snapshotText());
+    }
+
+    @Test
+    public void openCameraStreamsCloseWithTheServer() throws Exception {
+        // a camera stream is one long HTTP response: it must end when competition mode stops the server
+        core.route("/stream-test", new HttpHandler() {
+            @Override
+            public void handle(HttpUtil.Request req, java.io.OutputStream out) throws java.io.IOException {
+                HttpUtil.writeHead(out, 200, "multipart/x-mixed-replace", -1, null);
+                byte[] chunk = new byte[256];
+                while (true) {
+                    out.write(chunk);
+                    out.flush();
+                    try {
+                        Thread.sleep(10);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                }
+            }
+        });
+        core.start(0, dir);
+        Socket s = new Socket("localhost", core.port());
+        try {
+            s.setSoTimeout(3000);
+            s.getOutputStream().write("GET /stream-test HTTP/1.1\r\nHost: x\r\n\r\n".getBytes("UTF-8"));
+            s.getOutputStream().flush();
+            java.io.InputStream in = s.getInputStream();
+            byte[] buf = new byte[4096];
+            assertTrue(in.read(buf) > 0);
+            core.setCompetitionVote(KineticCore.VOTE_CODE, true);
+            long deadline = System.currentTimeMillis() + 3000;
+            boolean closed = false;
+            while (System.currentTimeMillis() < deadline) {
+                int n;
+                try {
+                    n = in.read(buf);
+                } catch (java.io.IOException e) {
+                    closed = true; // reset by the robot
+                    break;
+                }
+                if (n < 0) {
+                    closed = true;
+                    break;
+                }
+            }
+            assertTrue("the stream still flows after competition mode stopped the server", closed);
+        } finally {
+            s.close();
+        }
+    }
+}

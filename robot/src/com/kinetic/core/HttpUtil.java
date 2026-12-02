@@ -20,6 +20,8 @@ public final class HttpUtil {
         public String path; // decoded path without query
         public String query; // raw query or ""
         public final Map<String, String> headers = new LinkedHashMap<String, String>(); // lower-case keys
+        /** Request body of a PUT or POST sent with Content-Length (at most AutoFiles.MAX_BYTES); null when none. */
+        public byte[] body;
 
         public String header(String name) {
             return headers.get(name.toLowerCase(Locale.ROOT));
@@ -83,6 +85,35 @@ public final class HttpUtil {
         return r;
     }
 
+    /**
+     * The Content-Length of a request: -1 when absent, -2 when it is not a number (or the body is chunked, which this
+     * server does not read).
+     */
+    public static long contentLength(Request r) {
+        String te = r.header("transfer-encoding");
+        if (te != null && !"identity".equalsIgnoreCase(te.trim())) return -2;
+        String cl = r.header("content-length");
+        if (cl == null) return -1;
+        try {
+            long n = Long.parseLong(cl.trim());
+            return n < 0 ? -2 : n;
+        } catch (NumberFormatException e) {
+            return -2;
+        }
+    }
+
+    /** Reads exactly n body bytes (the caller checked the size). */
+    public static byte[] readBody(InputStream in, int n) throws IOException {
+        byte[] b = new byte[n];
+        int off = 0;
+        while (off < n) {
+            int k = in.read(b, off, n - off);
+            if (k < 0) throw new IOException("connection closed during the request body");
+            off += k;
+        }
+        return b;
+    }
+
     public static String reason(int code) {
         switch (code) {
             case 200:
@@ -95,6 +126,14 @@ public final class HttpUtil {
                 return "Not Found";
             case 405:
                 return "Method Not Allowed";
+            case 409:
+                return "Conflict";
+            case 411:
+                return "Length Required";
+            case 413:
+                return "Payload Too Large";
+            case 415:
+                return "Unsupported Media Type";
             case 426:
                 return "Upgrade Required";
             case 500:
@@ -138,7 +177,7 @@ public final class HttpUtil {
     }
 
     public static void sendPreflight(OutputStream out) throws IOException {
-        writeHead(out, 204, null, 0, "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
+        writeHead(out, 204, null, 0, "Access-Control-Allow-Methods: GET, PUT, DELETE, POST, OPTIONS\r\n"
                 + "Access-Control-Allow-Headers: *\r\nAccess-Control-Max-Age: 600\r\n");
         out.flush();
     }

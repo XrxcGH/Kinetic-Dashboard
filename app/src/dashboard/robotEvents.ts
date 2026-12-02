@@ -1,6 +1,8 @@
 // App-wide robot event handling for the dashboard:
-//   - automatic tab switching (Autonomous / TeleOp / Testing / Disabled tabs follow the robot's OpMode),
-//   - robot notifications: LogMsg src 'notify' -> toast, src 'selectTab' -> switch dashboard tab.
+//   - automatic tab switching (the Autonomous / TeleOp / Testing tabs, and the Setup tab for no OpMode, follow
+//     the robot's OpMode),
+//   - robot notifications: LogMsg src 'notify' -> toast, src 'selectTab' -> switch dashboard tab,
+//   - default cards for what the robot sends (widgetFactory.adaptLayoutToRobot), checked when its topics change.
 // startRobotEvents() is called once by App.
 import type { LogMsg, OpModeInfo, OpModeStateMsg } from '@shared/protocol';
 import { robotNowMs, useRobot } from '../robot/store';
@@ -9,19 +11,25 @@ import { getAppSetting } from '../components/appSettings';
 import { navigate } from '../lib/nav';
 import type { TabMode } from './types';
 import { selectTab, useLayout } from './layoutStore';
+import { scheduleLayoutAdaptation } from './widgetFactory';
 
 // ------------------------------------------------------------------------------------------------ testing patterns
 
 export interface TestingPatterns {
-  /** OpMode group contains any of these (case-insensitive) -> Testing. */
+  /** OpMode group has any of these as a whole word or phrase (case-insensitive) -> Testing. */
   groups: string[];
-  /** OpMode name contains any of these (case-insensitive) -> Testing. */
+  /** OpMode name has any of these as a whole word or phrase (case-insensitive) -> Testing. */
   names: string[];
 }
 
+/**
+ * Words that mark a test, tuning, or diagnostic OpMode.  They match whole words only, so "Contest Auto", "Fastest
+ * Auto", "Deliver TeleOp", and "Checkpoint Auto" stay competition OpModes, while "Shooter Tuner", "00 Robot Check",
+ * "Pinpoint Live", "DriveTest", and "Arm_Tests" are tests.
+ */
 export const DEFAULT_TESTING_PATTERNS: TestingPatterns = {
-  groups: ['Start here', 'Kinetic', 'Test', 'Diagnostic'],
-  names: ['Check', 'Tuner', 'Test', 'Diagnostic', 'Live'],
+  groups: ['Test', 'Testing', 'Diagnostic', 'Tuning', 'Kinetic'],
+  names: ['Test', 'Testing', 'Tester', 'Check', 'Tuner', 'Tuning', 'Diagnostic', 'Calibration', 'Live'],
 };
 
 let patterns: TestingPatterns = DEFAULT_TESTING_PATTERNS;
@@ -30,9 +38,30 @@ export function setTestingPatterns(p: TestingPatterns) {
   patterns = p;
 }
 
-function matchesAny(text: string, list: string[]) {
-  const t = text.toLowerCase();
-  return list.some((p) => p.trim() && t.includes(p.trim().toLowerCase()));
+/**
+ * Text as lower-case words between spaces: camelCase, letters next to digits, underscores, and punctuation all split
+ * words ("PIDTuner_v2" -> " pid tuner v 2 ").
+ */
+function words(text: string): string {
+  const spaced = text
+    .replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
+    .replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1 $2')
+    .replace(/(\p{L})(\p{N})/gu, '$1 $2')
+    .replace(/(\p{N})(\p{L})/gu, '$1 $2')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+  return ` ${spaced} `;
+}
+
+/** True when `text` has one of the patterns as whole words (a plural "s" is allowed: "Tests", "Checks"). */
+export function matchesAny(text: string, list: string[]): boolean {
+  if (!text) return false;
+  const t = words(text);
+  return list.some((p) => {
+    const w = words(p).trim();
+    return !!w && (t.includes(` ${w} `) || t.includes(` ${w}s `));
+  });
 }
 
 /** Which tab mode an OpMode state asks for. */
@@ -105,17 +134,28 @@ export function startRobotEvents() {
   let lastKey = opModeKey(useRobot.getState().opModeState);
   let lastOpModes = useRobot.getState().opModes;
   let lastLog: LogMsg | undefined = useRobot.getState().logs[useRobot.getState().logs.length - 1];
+  // What the robot sends (topics, cameras, tunables): new mechanisms get their default cards (widgetFactory).
+  let lastFeatureInputs = featureInputs(useRobot.getState());
 
   useRobot.subscribe((s) => {
+    const inputs = featureInputs(s);
+    if (inputs.some((v, i) => v !== lastFeatureInputs[i])) {
+      lastFeatureInputs = inputs;
+      scheduleLayoutAdaptation();
+    }
+
     // OpMode changes -> tab switching.
     const key = opModeKey(s.opModeState);
     if (key !== lastKey) {
       lastKey = key;
+      lastOpModes = s.opModes;
       useLayout.setState({ autoSwitchPausedKey: null });
       applyAutoSwitch(true);
     } else if (s.opModes !== lastOpModes) {
       lastOpModes = s.opModes;
-      applyAutoSwitch(false);
+      // A new OpMode list (sent on every reconnect) only changes the mode of a RUNNING OpMode; with none running the
+      // wanted tab is always Setup, so a tab the user picked by hand stays open.
+      if (key != null) applyAutoSwitch(false);
     }
 
     // New log lines -> notifications.
@@ -136,11 +176,20 @@ export function startRobotEvents() {
   // When the layout finishes loading (or auto switch is turned back on), match the current OpMode.
   let wasLoaded = useLayout.getState().loaded;
   let wasAuto = useLayout.getState().autoSwitch;
+  let wasName = useLayout.getState().name;
   useLayout.subscribe((l) => {
     if ((l.loaded && !wasLoaded) || (l.autoSwitch && !wasAuto)) applyAutoSwitch(false);
+    // A layout that loads (or another one the user switches to) gets the same check against the robot.
+    if ((l.loaded && !wasLoaded) || l.name !== wasName) scheduleLayoutAdaptation();
     wasLoaded = l.loaded;
     wasAuto = l.autoSwitch;
+    wasName = l.name;
   });
+}
+
+/** The parts of the robot state that decide which default cards fit (compared by reference). */
+function featureInputs(s: ReturnType<typeof useRobot.getState>): unknown[] {
+  return [s.topics, s.hello, s.tunableById, s.status, s.source];
 }
 
 /** Key to pass to selectTab() for a manual tab pick (pauses auto switching while this OpMode runs). */

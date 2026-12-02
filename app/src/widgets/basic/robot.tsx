@@ -1,12 +1,12 @@
 // Robot widgets: match timer, OpMode control, telemetry mirror, log, and alerts.
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { LogLevel, OpModeInfo } from '@shared/protocol';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import type { LogLevel, LogMsg, OpModeInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
-import { useThrottledRobot } from '../../dashboard/widgetEnv';
+import { useRobotLive, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { formatClock } from '../../components/format';
 import { notify, notifyError } from '../../components/toast';
-import { Field, NoData, NumberInput, fitFont } from './common';
+import { Field, FieldGrid, NumberInput, Seg, StateIcon, WidgetState, clamp, measureEm, useFontsVersion } from './common';
 
 const isIdle = (name: string | null | undefined) => !name || name.startsWith('$');
 
@@ -19,40 +19,70 @@ interface TimerCfg {
   endgameSec: number;
 }
 
+/**
+ * Giant digits that fill the card, colored by the time left (calm while waiting, green while running, amber in the
+ * endgame, red in the last 10 seconds), with the match phase in a pill above and the time left as a thin bar below.
+ */
 function MatchTimer({ config, width, height }: WidgetProps<TimerCfg>) {
   const state = useRobot((s) => s.opModeState);
   const opModes = useRobot((s) => s.opModes);
   const [, tick] = useState(0);
-  useEffect(() => {
-    const id = window.setInterval(() => tick((t) => t + 1), 100);
-    return () => clearInterval(id);
-  }, []);
   const flavor = useMemo(() => opModes.find((o) => o.name === state?.name)?.flavor, [opModes, state?.name]);
   const running = state?.state === 'RUNNING' && !isIdle(state.name);
   const inInit = state?.state === 'INIT' && !isIdle(state.name);
-  const total = flavor === 'AUTONOMOUS' ? config.autoSec ?? 30 : config.teleopSec ?? 120;
+  // The clock only needs to redraw while an OpMode runs.
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(() => tick((t) => t + 1), 100);
+    return () => clearInterval(id);
+  }, [running]);
+
+  const stopwatch = config.mode === 'stopwatch';
+  const auto = flavor === 'AUTONOMOUS';
+  const total = Math.max(0, auto ? config.autoSec ?? 30 : config.teleopSec ?? 120);
   const elapsed = running ? Math.max(0, (robotNowMs() - state!.ts) / 1000) : 0;
-  let seconds: number;
+  const seconds = stopwatch ? elapsed : running ? Math.max(0, total - elapsed) : total;
+  const over = !stopwatch && running && seconds <= 0;
+  const last = !stopwatch && running && seconds <= 10;
+  const endgame = !stopwatch && running && !auto && seconds <= (config.endgameSec ?? 20);
+  const cls = over ? 'over' : last ? 'last' : endgame ? 'endgame' : running ? 'running' : inInit ? 'init' : 'idle';
+
   let phase: string;
-  if (config.mode === 'stopwatch') {
-    seconds = elapsed;
-    phase = running ? 'RUNNING' : inInit ? 'INIT' : 'STOPPED';
-  } else {
-    seconds = running ? Math.max(0, total - elapsed) : total;
-    phase = !running && !inInit ? 'NO OPMODE' : flavor === 'AUTONOMOUS' ? (inInit ? 'AUTO · INIT' : 'AUTONOMOUS') : inInit ? 'TELEOP · INIT' : 'TELEOP';
-  }
-  const endgame = config.mode !== 'stopwatch' && running && flavor !== 'AUTONOMOUS' && seconds <= (config.endgameSec ?? 20);
-  const over = config.mode !== 'stopwatch' && running && seconds <= 0;
+  if (stopwatch) phase = running ? 'Running' : inInit ? 'INIT' : 'Stopped';
+  else if (!running && !inInit) phase = 'No OpMode';
+  else phase = `${auto ? 'Autonomous' : 'TeleOp'}${inInit ? ' · INIT' : over ? ' · Time' : endgame ? ' · Endgame' : ''}`;
+  const glyph = over ? '■' : running ? '●' : inInit ? '◐' : '○';
+
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
   const text = `${m}:${String(s).padStart(2, '0')}`;
-  const cls = over ? 'over' : endgame ? 'endgame' : seconds <= 10 && running && config.mode !== 'stopwatch' ? 'last' : running ? 'running' : 'idle';
+  // Every digit sits in a cell of the same width, so the time does not wobble as it counts.
+  const em = [...text].reduce((w, ch) => w + (ch === ':' ? 0.3 : 0.62), 0);
+  const pill = height >= 44;
+  const pillH = !pill ? 0 : height >= 96 ? 30 : 22;
+  const bar = !stopwatch && height >= 110;
+  const font = clamp(Math.min((width * 0.94) / em, (height - pillH - (bar ? 14 : 0)) / 0.9), 14, 440);
+  const left = stopwatch || total <= 0 ? 0 : clamp(seconds / total, 0, 1);
   return (
-    <div className={`bw-timer ${cls}`} role="timer" aria-label={`${phase} ${text}`}>
-      <span className="label">{endgame ? `${phase} · ENDGAME` : over ? `${phase} · TIME` : phase}</span>
-      <span className="mono bw-timer-time" style={{ fontSize: fitFont(width, height - 18, 5, 18, 150) }}>
-        {text}
+    <div className={`bw-timer ${cls}`} role="timer" aria-label={`${phase}, ${m} minutes ${s} seconds${stopwatch ? '' : ' left'}`}>
+      {pill && (
+        <span className={`bw-timer-phase ${height >= 96 ? '' : 'small'}`}>
+          <span aria-hidden>{glyph}</span>
+          <span className="truncate">{phase}</span>
+        </span>
+      )}
+      <span className="bw-timer-time" style={{ fontSize: font }} aria-hidden>
+        {[...text].map((ch, i) => (
+          <span key={i} className={ch === ':' ? 'colon' : 'digit'}>
+            {ch}
+          </span>
+        ))}
       </span>
+      {bar && (
+        <span className="bw-timer-bar" aria-hidden>
+          <span style={{ transform: `scaleX(${left})` }} />
+        </span>
+      )}
     </div>
   );
 }
@@ -61,22 +91,27 @@ export const matchTimer: WidgetDefinition<TimerCfg> = {
   type: 'match-timer',
   name: 'Match timer',
   category: 'Robot',
-  description: 'Counts down 0:30 for Autonomous OpModes and 2:00 for TeleOp from the moment the OpMode starts; turns amber in the endgame and red at the end.',
-  defaultSize: { w: 3, h: 2 },
-  minSize: { w: 2, h: 1 },
+  description: 'Counts down 0:30 for Autonomous OpModes and 2:00 for TeleOp from the moment the OpMode starts; turns amber in the endgame and red in the last 10 seconds.',
+  icon: '⏱️',
+  bodyPadding: 8,
+  defaultSize: { w: 4, h: 3 },
+  minSize: { w: 2, h: 2 },
   defaultConfig: () => ({ mode: 'robot', autoSec: 30, teleopSec: 120, endgameSec: 20 }),
   component: MatchTimer,
   settings: ({ config, setConfig }) => (
     <>
-      <div className="seg">
-        <button className={config.mode !== 'stopwatch' ? 'active' : ''} onClick={() => setConfig({ mode: 'robot' })}>
-          Match countdown
-        </button>
-        <button className={config.mode === 'stopwatch' ? 'active' : ''} onClick={() => setConfig({ mode: 'stopwatch' })}>
-          Stopwatch
-        </button>
-      </div>
-      <div className="form-grid">
+      <Field label="Mode" group hint="The countdown starts when an OpMode starts; the stopwatch counts up while it runs.">
+        <Seg
+          label="Timer mode"
+          value={config.mode === 'stopwatch' ? 'stopwatch' : 'robot'}
+          options={[
+            { value: 'robot', label: 'Match countdown' },
+            { value: 'stopwatch', label: 'Stopwatch' },
+          ]}
+          onChange={(mode) => setConfig({ mode })}
+        />
+      </Field>
+      <FieldGrid>
         <Field label="Autonomous (s)">
           <NumberInput value={config.autoSec} onChange={(autoSec) => setConfig({ autoSec: autoSec ?? 30 })} />
         </Field>
@@ -86,19 +121,45 @@ export const matchTimer: WidgetDefinition<TimerCfg> = {
         <Field label="Endgame, last (s)">
           <NumberInput value={config.endgameSec} onChange={(endgameSec) => setConfig({ endgameSec: endgameSec ?? 20 })} />
         </Field>
-      </div>
+      </FieldGrid>
     </>
   ),
 };
 
 // ------------------------------------------------------------------------------------------------ OpMode control
 
-function OpModeControl({ height }: WidgetProps<Record<string, never>>) {
+/**
+ * How many lines `text` takes when it wraps at spaces in `room` px (Inter at `size` px and `weight`).  A word wider
+ * than the room (a long OpMode name) is broken across lines, as overflow-wrap: break-word does.
+ */
+function wrapLineCount(text: string, room: number, size: number, weight: number): number {
+  if (room <= 0) return Infinity;
+  const space = measureEm(' ', 'ui', weight) * size;
+  let lines = 1;
+  let used = 0;
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const w = measureEm(word, 'ui', weight) * size;
+    if (used > 0 && used + space + w <= room) {
+      used += space + w;
+      continue;
+    }
+    if (used > 0) lines++;
+    // A word that does not fit on a line of its own takes as many lines as its width needs.
+    const extra = Math.max(0, Math.ceil(w / room) - 1);
+    lines += extra;
+    used = w - extra * room;
+  }
+  return lines;
+}
+
+/** Three steps, top to bottom and left to right: choose the OpMode, INIT it, then START (STOP ends it at any time). */
+function OpModeControl({ width, height }: WidgetProps<Record<string, never>>) {
   const opModes = useRobot((s) => s.opModes);
   const state = useRobot((s) => s.opModeState);
   const connected = useRobot((s) => s.status === 'connected');
   const [choice, setChoice] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  useFontsVersion();
   const active = !isIdle(state?.name) && state?.state !== 'STOPPED' ? state : null;
   useEffect(() => {
     if (active?.name) setChoice(active.name);
@@ -123,52 +184,211 @@ function OpModeControl({ height }: WidgetProps<Record<string, never>>) {
       setBusy(null);
     }
   };
-  const big = height > 90;
+
+  const isRunning = active?.state === 'RUNNING';
+  const isInit = !!active && !isRunning;
+  const hint = !connected
+    ? 'Connect to the robot to run OpModes.'
+    : isRunning
+      ? `${active!.name} is running. STOP ends it.`
+      : isInit
+        ? `${active!.name} is initialized. Press START when the robot is clear.`
+        : groups.length === 0
+          ? 'The robot has not listed any OpModes yet.'
+          : choice
+            ? 'Press INIT to get the robot ready.'
+            : 'Choose an OpMode, then press INIT.';
+  // The hint under the buttons wraps (an OpMode's name can be long): 18 px lines, beside the 24 px state tile when
+  // offline (12.5 px semibold) or across the card (12 px).  Layouts by the room there is: micro (one row), compact
+  // (two rows; the hint is the tooltip), or full (two rows and the whole hint).
+  const hintLines = wrapLineCount(hint, connected ? width - 2 : width - 34, connected ? 12 : 12.5, connected ? 400 : 600);
+  const hintH = Math.max(connected ? 18 : 24, hintLines * 18);
+  const micro = height < 52;
+  // Full: the list (36), the buttons (28 or more), and the hint, 8 px apart.
+  const compact = height < 104 || height - 36 - 8 - 8 - hintH < 28;
+  const numbered = !compact && width >= 330;
+  const btnH = compact ? clamp(height - 32, 22, 36) : clamp(height - 36 - 8 - 8 - hintH, 28, 60);
+  const stateWord = !connected ? 'Offline' : isRunning ? 'Running' : isInit ? 'INIT' : 'Stopped';
+  const step = (n: number) =>
+    numbered ? (
+      <span className="bw-op-step" aria-hidden>
+        {n}
+      </span>
+    ) : null;
+
+  // The OpMode list gets the room it needs first: "Choose an OpMode…" (or the chosen name) must never be cut off.
+  // The state badge beside it shrinks to its mark, then leaves the row (it stays in the accessibility tree).
+  const selFont = compact || micro ? 12 : 13;
+  const longPlaceholder = 'Choose an OpMode…';
+  // Text, the select's 12 px left padding, about 34 px for its arrow and right padding, and slack for the font.
+  const selNeed = (text: string) => measureEm(text, 'ui', 400) * selFont + 60;
+  const stepW = numbered ? 26 : 0;
+  const wordBadgeW = measureEm(stateWord, 'ui', 600) * 12 + 42;
+  const markBadgeW = 30;
+  const room = width - stepW;
+  const need = selNeed(choice || longPlaceholder);
+  const badge = room - need - 8 >= wordBadgeW ? 'word' : room - need - 8 >= markBadgeW ? 'mark' : 'hidden';
+  const microInitW = measureEm('INIT', 'ui', 700, 0.03) * 12 + 18;
+  const selRoom = micro ? width - microInitW - 6 : badge === 'hidden' ? room : room - 8 - (badge === 'word' ? wordBadgeW : markBadgeW);
+  // Truly too narrow (the smallest grid at the smallest size): a shorter placeholder instead of a cut-off one.
+  const placeholder = selNeed(longPlaceholder) <= selRoom ? longPlaceholder : 'OpMode…';
+
+  const select = (
+    <select
+      className={`select ${compact ? 'small' : ''}`}
+      style={micro ? { height: clamp(height, 22, 28) } : undefined}
+      value={choice}
+      onChange={(e) => setChoice(e.target.value)}
+      disabled={!connected || !!active}
+      aria-label="OpMode"
+      title={active ? 'Stop the OpMode to choose another one' : choice || (connected ? 'Choose an OpMode' : 'Connect to the robot to choose an OpMode')}
+    >
+      <option value="" disabled>
+        {placeholder}
+      </option>
+      {choice && !opModes.some((o) => o.name === choice) && <option value={choice}>{choice}</option>}
+      {groups.map(([g, list]) => (
+        <optgroup key={g} label={g}>
+          {list.map((o) => (
+            <option key={o.name} value={o.name}>
+              {o.name}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
+  );
+  // Disabled buttons keep their identity (op-keep: outlined in their own color, the label still readable).
+  const initBtn = (
+    <button
+      type="button"
+      className={`btn primary bw-op op-keep ${busy === 'init' ? 'busy' : ''}`}
+      disabled={!connected || !choice || !!active}
+      onClick={() => run('init')}
+      title={!connected ? 'Connect to the robot first' : active ? 'Already initialized' : choice ? `Initialize ${choice}` : 'Choose an OpMode first'}
+    >
+      {step(2)}
+      INIT
+    </button>
+  );
+  const startBtn = (
+    <button
+      type="button"
+      className={`btn go bw-op op-keep ${busy === 'start' ? 'busy' : ''}`}
+      disabled={!isInit}
+      onClick={() => run('start')}
+      title={!connected ? 'Connect to the robot first' : isInit ? 'Start the OpMode' : isRunning ? 'Already running' : 'Press INIT first'}
+    >
+      {step(3)}
+      <span className="bw-op-glyph" aria-hidden>
+        ▶
+      </span>
+      START
+    </button>
+  );
+  const stopBtn = (
+    <button
+      type="button"
+      className={`btn stop bw-op op-keep ${busy === 'stop' ? 'busy' : ''}`}
+      disabled={!active}
+      onClick={() => run('stop')}
+      title={!connected ? 'Connect to the robot first' : 'Stop the OpMode. The Driver Station stays the emergency stop.'}
+    >
+      <span className="bw-op-glyph" aria-hidden>
+        ■
+      </span>
+      STOP
+    </button>
+  );
+
+  if (micro) {
+    // One row with only what the current step needs.  Idle: the OpMode list and INIT (STOP has nothing to stop).
+    // Active: the OpMode's name and state (the list is locked then anyway), START after INIT, and STOP.
+    const rowH = clamp(height, 22, 28);
+    if (!active) {
+      return (
+        <div className="bw-opmode micro narrow" title={hint}>
+          <div className="bw-opmode-top" style={{ height: rowH }}>
+            {select}
+            {initBtn}
+          </div>
+        </div>
+      );
+    }
+    // Micro buttons: 12 px Inter 700 with 0.03 em tracking, 8 px side padding, and a 1 px border.
+    const btnW = (label: string) => measureEm(label, 'ui', 700, 0.03) * 12 + 18;
+    const nameRoom = width - (isInit ? btnW('START') + 6 : 0) - btnW('STOP') - 6;
+    // Too little room for the name: STOP becomes a square ■ (its name stays in aria-label and the tooltip).
+    const squareStop = nameRoom < 60;
+    const word = isRunning ? 'running' : 'initialized';
+    return (
+      <div className="bw-opmode micro narrow" title={hint}>
+        <div className="bw-opmode-top" style={{ height: rowH }}>
+          <span className="bw-opmode-active" role="status" aria-label={`OpMode ${active.name}, ${word}`} title={`${active.name} (${word})`}>
+            <span className={`bw-opmode-active-mark ${isRunning ? 'running' : 'init'}`} aria-hidden>
+              {isRunning ? '●' : '◐'}
+            </span>
+            <span className="truncate">{active.name}</span>
+          </span>
+          {isInit && startBtn}
+          {squareStop ? (
+            <button
+              type="button"
+              className={`btn stop bw-op square ${busy === 'stop' ? 'busy' : ''}`}
+              style={{ width: rowH }}
+              onClick={() => run('stop')}
+              aria-label="STOP"
+              title="Stop the OpMode. The Driver Station stays the emergency stop."
+            >
+              <span aria-hidden>■</span>
+            </button>
+          ) : (
+            stopBtn
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className={`bw-opmode ${big ? 'big' : ''}`}>
-      <select className="select" value={choice} onChange={(e) => setChoice(e.target.value)} disabled={!connected || !!active} aria-label="OpMode">
-        <option value="" disabled>
-          Choose an OpMode…
-        </option>
-        {groups.map(([g, list]) => (
-          <optgroup key={g} label={g}>
-            {list.map((o) => (
-              <option key={o.name} value={o.name}>
-                {o.name}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </select>
-      <div className="row">
-        {!active && (
-          <button className={`btn primary ${busy === 'init' ? 'busy' : ''}`} disabled={!connected || !choice} onClick={() => run('init')}>
-            INIT
-          </button>
-        )}
-        {active?.state === 'INIT' && (
-          <button className={`btn go ${busy === 'start' ? 'busy' : ''}`} onClick={() => run('start')}>
-            ▶ START
-          </button>
-        )}
-        <button className={`btn stop ${busy === 'stop' ? 'busy' : ''}`} disabled={!active} onClick={() => run('stop')}>
-          ■ STOP
-        </button>
-        <span className={`badge ${active?.state === 'RUNNING' ? 'ok' : active ? 'warn' : 'off'}`}>
-          {active ? (active.state === 'RUNNING' ? '● RUNNING' : '◐ INIT') : '○ stopped'}
+    <div className={`bw-opmode ${compact ? 'compact' : ''} ${width < 264 ? 'narrow' : ''} ${width < 200 ? 'tight' : ''}`} title={compact ? hint : undefined}>
+      <div className="bw-opmode-top">
+        {step(1)}
+        {select}
+        <span
+          className={`badge ${isRunning ? 'ok' : isInit ? 'warn' : 'off'} bw-opmode-state ${badge === 'hidden' ? 'sr-only' : ''}`}
+          role="status"
+          aria-label={`OpMode state: ${stateWord}`}
+          title={`OpMode state: ${stateWord}`}
+        >
+          {connected ? <span aria-hidden>{isRunning ? '●' : isInit ? '◐' : '○'}</span> : <StateIcon name="offline" size={13} />}
+          {/* A live region announces its text, not its aria-label: the word stays in it (read out only) when the badge
+              shrinks to its mark. */}
+          {badge === 'word' ? stateWord : <span className="sr-only">{stateWord}</span>}
         </span>
       </div>
+      <div className="bw-opmode-steps" role="group" aria-label="OpMode controls" style={{ height: btnH }}>
+        {initBtn}
+        {startBtn}
+        {stopBtn}
+      </div>
+      {!compact &&
+        (connected ? (
+          <span className="hint bw-opmode-hint">{hint}</span>
+        ) : (
+          <WidgetState kind="offline" compact title={hint} hint="The Driver Station app stays the emergency stop." />
+        ))}
     </div>
   );
 }
-
 export const opModeControl: WidgetDefinition<Record<string, never>> = {
   type: 'opmode-control',
   name: 'OpMode control',
   category: 'Robot',
   description: 'Choose an OpMode, then INIT, START, and STOP it from the laptop. The Driver Station stays the emergency stop.',
-  defaultSize: { w: 4, h: 2 },
-  minSize: { w: 3, h: 1 },
+  icon: '▶️',
+  defaultSize: { w: 4, h: 3 },
+  // Four cells wide: on the 48 and 56 px grids a 3-cell card leaves the OpMode list only a few px beside INIT and STOP.
+  minSize: { w: 4, h: 2 },
   defaultConfig: () => ({}),
   component: OpModeControl,
 };
@@ -177,20 +397,28 @@ export const opModeControl: WidgetDefinition<Record<string, never>> = {
 
 function Telemetry({ config, width }: WidgetProps<{ fontSize?: number }>) {
   const tel = useThrottledRobot((s) => s.telemetry);
-  if (!tel || tel.items.length === 0) return <NoData text="No telemetry yet. Start an OpMode." />;
+  const live = useRobotLive();
+  if (!tel || tel.items.length === 0)
+    return live ? (
+      <WidgetState kind="empty" icon="telemetry" title="No telemetry yet" hint="Start an OpMode to see its telemetry here." />
+    ) : (
+      <WidgetState kind="offline" hint="Connect to the robot, then start an OpMode to see its telemetry here." />
+    );
+  const fontSize = clamp(config.fontSize ?? (width > 500 ? 15 : 13), 11, 48);
   return (
-    <div className="bw-telemetry mono" style={{ fontSize: config.fontSize ?? (width > 500 ? 15 : 13) }} aria-live="off">
-      {tel.items.map((it, i) => (
-        <div key={i} className="bw-tel-line">
-          {it.k ? (
-            <>
-              <span className="bw-tel-key">{it.k}:</span> <span>{it.v}</span>
-            </>
-          ) : (
-            <span>{it.v}</span>
-          )}
-        </div>
-      ))}
+    <div className="bw-telemetry mono" style={{ fontSize }} tabIndex={0} role="group" aria-label="Telemetry of the running OpMode">
+      {tel.items.map((it, i) =>
+        it.k ? (
+          <div key={i} className="bw-tel-line">
+            <span className="bw-tel-key">{it.k}</span>
+            <span className="bw-tel-value">{it.v}</span>
+          </div>
+        ) : (
+          <div key={i} className="bw-tel-line plain">
+            <span className="bw-tel-value">{it.v}</span>
+          </div>
+        ),
+      )}
     </div>
   );
 }
@@ -200,13 +428,15 @@ export const telemetry: WidgetDefinition<{ fontSize?: number }> = {
   name: 'Telemetry',
   category: 'Robot',
   description: 'The Driver Station telemetry screen of the running OpMode, larger and easier to read.',
+  icon: '📡',
+  bodyPadding: 0,
   defaultSize: { w: 5, h: 5 },
   minSize: { w: 3, h: 2 },
   defaultConfig: () => ({}),
   component: Telemetry,
   settings: ({ config, setConfig }) => (
-    <Field label="Font size (px, empty = automatic)">
-      <NumberInput value={config.fontSize} onChange={(fontSize) => setConfig({ fontSize })} />
+    <Field label="Font size (px)" hint="Empty = automatic (13 px, or 15 px on a wide card).">
+      <NumberInput value={config.fontSize} onChange={(fontSize) => setConfig({ fontSize })} placeholder="Automatic" />
     </Field>
   ),
 };
@@ -218,11 +448,42 @@ interface LogCfg {
   source?: string;
 }
 const LEVELS: LogLevel[] = ['debug', 'info', 'warn', 'error'];
+const LEVEL_NAME: Record<LogLevel, string> = { debug: 'Debug', info: 'Info', warn: 'Warning', error: 'Error' };
+
+/**
+ * A stable React key per message.  The store keeps each message object as it is while trimming old ones, so the
+ * object itself is the identity (an index or ts + source would shift or collide).  LogsPage.tsx has the same helper.
+ */
+const logIds = new WeakMap<LogMsg, number>();
+let nextLogId = 1;
+function logId(m: LogMsg): number {
+  let id = logIds.get(m);
+  if (id === undefined) {
+    id = nextLogId++;
+    logIds.set(m, id);
+  }
+  return id;
+}
+
+/** One log row; unchanged rows skip rendering when a new message arrives. */
+const LogLine = memo(function LogLine({ l, offset }: { l: LogMsg; offset: number }) {
+  return (
+    <div className={`bw-log-line ${l.level}`}>
+      <span className="bw-log-time">{formatClock(offset + l.ts, false)}</span>{' '}
+      <b className="bw-log-level" title={LEVEL_NAME[l.level] ?? l.level}>
+        {l.level === 'error' ? '✕' : l.level === 'warn' ? '!' : '·'}
+      </b>{' '}
+      <span className="bw-log-src">[{l.src}]</span> {l.msg}
+    </div>
+  );
+});
 
 function LogWidget({ config }: WidgetProps<LogCfg>) {
   const logs = useThrottledRobot((s) => s.logs);
   const ref = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const [away, setAway] = useState(false);
+  const live = useRobotLive();
   const min = LEVELS.indexOf(config.minLevel ?? 'info');
   const shown = useMemo(
     () => logs.filter((l) => LEVELS.indexOf(l.level) >= min && (!config.source || l.src === config.source)).slice(-400),
@@ -232,22 +493,49 @@ function LogWidget({ config }: WidgetProps<LogCfg>) {
     const el = ref.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [shown]);
-  if (shown.length === 0) return <NoData text="No messages yet." />;
+  if (shown.length === 0)
+    return live ? (
+      <WidgetState kind="empty" icon="list" title="No messages yet" hint="Robot messages at this level show up here as they arrive." />
+    ) : (
+      <WidgetState kind="offline" hint="Connect to the robot, or replay a recording, to see its messages." />
+    );
+  // Robot clock to wall clock, rounded to 100 ms so the memoized rows do not all re-render for clock drift; the time
+  // shows whole seconds.
+  const offset = Math.round((Date.now() - robotNowMs()) / 100) * 100;
   return (
-    <div
-      className="bw-log mono"
-      ref={ref}
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-      }}
-    >
-      {shown.map((l, i) => (
-        <div key={i} className={`bw-log-line ${l.level}`}>
-          <span className="muted">{formatClock(Date.now() - (robotNowMs() - l.ts), false)}</span>{' '}
-          <b>{l.level === 'error' ? '✕' : l.level === 'warn' ? '!' : '·'}</b> <span className="muted">[{l.src}]</span> {l.msg}
-        </div>
-      ))}
+    <div className="bw-log-wrap">
+      <div
+        className="bw-log mono"
+        ref={ref}
+        tabIndex={0}
+        role="log"
+        aria-live="off"
+        aria-label="Robot log"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+          stick.current = atEnd;
+          setAway(!atEnd);
+        }}
+      >
+        {shown.map((l) => (
+          <LogLine key={logId(l)} l={l} offset={offset} />
+        ))}
+      </div>
+      {away && (
+        <button
+          type="button"
+          className="btn small bw-log-latest"
+          onClick={() => {
+            const el = ref.current;
+            if (el) el.scrollTop = el.scrollHeight;
+            stick.current = true;
+            setAway(false);
+          }}
+        >
+          ↓ Latest
+        </button>
+      )}
     </div>
   );
 }
@@ -257,22 +545,18 @@ export const logWidget: WidgetDefinition<LogCfg> = {
   name: 'Log',
   category: 'Robot',
   description: 'Messages from the robot: Kinetic messages, telemetry.log() lines, and OpMode events.',
+  icon: '📜',
+  bodyPadding: 0,
   defaultSize: { w: 6, h: 3 },
   minSize: { w: 3, h: 2 },
   defaultConfig: () => ({ minLevel: 'info' }),
   component: LogWidget,
   settings: ({ config, setConfig }) => (
     <>
-      <Field label="Lowest level shown">
-        <div className="seg">
-          {LEVELS.map((l) => (
-            <button key={l} className={(config.minLevel ?? 'info') === l ? 'active' : ''} onClick={() => setConfig({ minLevel: l })}>
-              {l}
-            </button>
-          ))}
-        </div>
+      <Field label="Lowest level shown" group>
+        <Seg label="Lowest level shown" value={config.minLevel ?? 'info'} options={LEVELS.map((l) => ({ value: l, label: LEVEL_NAME[l] }))} onChange={(minLevel) => setConfig({ minLevel })} />
       </Field>
-      <Field label="Only this source (empty = all)">
+      <Field label="Only this source" hint="Empty = all sources.">
         <input className="input" value={config.source ?? ''} placeholder="e.g. telemetry, opmode, dashboard" onChange={(e) => setConfig({ source: e.target.value })} />
       </Field>
     </>
@@ -283,8 +567,15 @@ export const logWidget: WidgetDefinition<LogCfg> = {
 
 function Alerts({ id }: WidgetProps<Record<string, never>>) {
   const logs = useThrottledRobot((s) => s.logs);
+  const live = useRobotLive();
   const key = `kinetic.alerts.dismissed.${id}`;
-  const [dismissed, setDismissed] = useState<number>(() => Number(localStorage.getItem(key) || 0));
+  const [dismissed, setDismissed] = useState<number>(() => {
+    try {
+      return Number(localStorage.getItem(key) || 0);
+    } catch {
+      return 0;
+    }
+  });
   const alerts = useMemo(() => logs.filter((l) => l.src === 'notify' && l.ts > dismissed).slice(-50).reverse(), [logs, dismissed]);
   const clear = () => {
     const last = logs.length ? logs[logs.length - 1].ts : 0;
@@ -295,26 +586,37 @@ function Alerts({ id }: WidgetProps<Record<string, never>>) {
       /* ignore */
     }
   };
-  if (alerts.length === 0) return <NoData text="✓ No alerts" />;
+  if (alerts.length === 0)
+    return live ? (
+      <WidgetState kind="clear" title="All clear" hint="Messages the robot sends with Kinetic.notify(...) stay here until you dismiss them." />
+    ) : (
+      <WidgetState kind="offline" hint="Alerts the robot sends with Kinetic.notify(...) show up here while connected." />
+    );
+  const offset = Date.now() - robotNowMs();
   return (
-    <div className="bw-alerts col">
-      <div className="row">
-        <span className="hint">{alerts.length} alert{alerts.length === 1 ? '' : 's'}</span>
-        <span className="spacer" />
-        <button className="btn ghost small" onClick={clear}>
+    <div className="bw-alerts">
+      <div className="bw-alerts-head">
+        <span className="hint">
+          {alerts.length} alert{alerts.length === 1 ? '' : 's'}
+        </span>
+        <button type="button" className="btn ghost small" onClick={clear}>
           Dismiss all
         </button>
       </div>
-      <div className="bw-alert-list stagger">
-        {alerts.map((a, i) => {
+      <div className="bw-alert-list" role="list">
+        {alerts.map((a) => {
           const [title, ...body] = a.msg.split('\n');
+          const word = a.level === 'error' ? 'Error' : a.level === 'warn' ? 'Warning' : 'Note';
           return (
-            <div key={`${a.ts}-${i}`} className={`bw-alert ${a.level}`} role={a.level === 'error' ? 'alert' : undefined}>
-              <b>
-                {a.level === 'error' ? '✕ ' : a.level === 'warn' ? '! ' : 'ℹ '}
-                {title}
-              </b>
-              {body.length > 0 && <div className="hint">{body.join(' ')}</div>}
+            <div key={logId(a)} className={`bw-alert ${a.level}`} role={a.level === 'error' ? 'alert' : 'listitem'}>
+              <span className="bw-alert-icon" role="img" aria-label={word} title={word}>
+                {a.level === 'error' ? '✕' : a.level === 'warn' ? '!' : 'i'}
+              </span>
+              <div className="bw-alert-body">
+                <b>{title}</b>
+                {body.length > 0 && <div className="hint">{body.join(' ')}</div>}
+              </div>
+              <span className="mono bw-alert-time">{formatClock(offset + a.ts, false)}</span>
             </div>
           );
         })}
@@ -328,8 +630,10 @@ export const alerts: WidgetDefinition<Record<string, never>> = {
   name: 'Alerts',
   category: 'Robot',
   description: 'Notifications the robot sent with Kinetic.notify(...), kept until you dismiss them.',
+  icon: '🔔',
+  bodyPadding: 0,
   defaultSize: { w: 4, h: 3 },
-  minSize: { w: 2, h: 2 },
+  minSize: { w: 3, h: 2 },
   defaultConfig: () => ({}),
   component: Alerts,
 };

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "name": "Start to loading zone",
+  "folder": "Examples",
+  "frame": "pedro",
+  "waypoints": [
+    { "anchor": { "x": 57.924, "y": 9.77 }, "prevControl": null, "nextControl": { "x": 57.924, "y": 22 } },
+    { "anchor": { "x": 30, "y": 36 }, "prevControl": { "x": 40, "y": 30 }, "nextControl": { "x": 26, "y": 46 } },
+    { "anchor": { "x": 26, "y": 84 }, "prevControl": { "x": 26, "y": 70 }, "nextControl": { "x": 26, "y": 96 } },
+    { "anchor": { "x": 12, "y": 108 }, "prevControl": { "x": 20, "y": 106 }, "nextControl": null }
+  ],
+  "rotationTargets": [],
+  "eventMarkers": [],
+  "constraintZones": [],
+  "pointTowardsZones": [],
+  "globalConstraints": { "maxVelIn": 40, "maxAccIn": 40, "maxDecIn": null, "maxAngVelDeg": 270, "maxAngAccDeg": 540, "maxCentripetalIn": null, "unlimited": false },
+  "useDefaultConstraints": true,
+  "idealStartingState": { "velocityIn": 0, "rotationDeg": -90 },
+  "goalEndState": { "velocityIn": 0, "rotationDeg": 0 },
+  "reversed": false
+}

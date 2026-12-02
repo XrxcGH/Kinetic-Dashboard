@@ -1,16 +1,28 @@
 # Shooter and vision
 
-The **Shooter & Vision** page puts everything for aiming and shooting on one screen: the Limelight, the shot table, the flywheel, and a trajectory estimate.
+The **Shooter & Vision** page puts everything for aiming and shooting on one screen: the camera and aim readout, the shot table, the flywheel, and a trajectory estimate. It is for robots that launch game pieces or have a camera.
 
-## Limelight
+## When the page appears
 
-- **Camera**: the live Limelight image through the robot, with a crosshair. If it stays black, check the Limelight's green light and the blue USB 3 port, then **Reconnect**.
-- **Readout**: target found (✓ / ✕), **tx** with an aim bar that turns green when the target is centered, **ty**, **ta**, the tag ids it sees, the range, and the frame rate.
+The page is in the menu only when the robot (or the last robot this laptop connected to) has something for it: a camera, vision topics (such as `Limelight/tx`), a shot table tunable, or flywheel topics or gains. On the page, each panel shows only when the robot has what it needs. A robot with none of them gets one card that says so, with **Show the panels anyway** and **Open the shooter and vision guide**; after showing them anyway, **Show only what this robot has** goes back.
+
+To always or never list the page, use **Settings → Appearance → Shooter & Vision page in the menu** (**Automatic**, **Always**, or **Never**).
+
+Every panel reads topics your code sends. The defaults (`Limelight/tx`, `Shooter/VelocityTps`, a tunable named `SHOT_TABLE`, and so on) are listed in [Topic names the built-in widgets look for](robot-api.md#topic-names-the-built-in-widgets-look-for). Send those names, or keep your own and choose them in each panel's settings. The flywheel tuner, shot table, and trajectory also look for shooter or flywheel topics of your own when the defaults are missing.
+
+**Quick-run OpModes** in the page header chooses the two OpModes the header's INIT, START, and STOP buttons run (a shooter tuner and a vision check). When the robot has no OpMode with the stored name, the page picks the first one whose name fits, such as one with "tuner" and "flywheel" in it.
+
+## Vision
+
+The panel is titled **Limelight** when the robot has one, and **Vision** otherwise.
+
+- **Camera**: the live image through the robot, with a crosshair. The camera's **Automatic** choice shows a camera your code registers first and the Limelight after it; pick another in the camera settings, or use a **Robot port** or **Custom URL** source. The robot library serves the Limelight while a Limelight 3A is in the active hardware configuration. If it stays black, check that the configuration lists the Limelight, its green light, and the blue USB 3 port, then **Reconnect**. A USB webcam has no stream Kinetic can show yet: see [Cameras](robot-api.md#cameras).
+- **Readout**: target found (✓ / ✕), **tx** with an aim bar that turns green when the target is centered, **ty**, **ta**, the tag IDs it sees, the range, and the frame rate. These come from your code (for example from an `LLResult` each loop: `Kinetic.put("Limelight/tx", result.getTx())`), not from the camera stream. With a webcam and the AprilTag processor, send the same kind of values under another prefix, such as `Vision/`, and set that prefix in the readout's settings. A robot with a camera but no readout topics shows **No aim readout** in its place.
 - **Limelight UI**: the full Limelight web page (pipelines, exposure, tag filters) opens on **Robot Web Apps**, forwarded through the robot. Download the pipeline afterward and keep it with your code.
 
 ## Shot table
 
-The shot table is the list of flywheel speeds per distance that the robot interpolates between. Kinetic finds it by itself (a tunable named `SHOT_TABLE`).
+The shot table is the list of flywheel speeds per distance that the robot interpolates between: a tunable `double[][]` of `{distance, speed}` rows. Kinetic finds it by itself when it is named `SHOT_TABLE`, when another `double[][]` has SHOT, SHOOT, FLYWHEEL, or LAUNCH in its name, or when a TABLE or LOOKUP `double[][]` sits in a shooter group (such as `Constants.Shooter`). An arm's or a lift's lookup table does not count. Otherwise choose it in the panel's settings.
 
 | You can | How |
 |---|---|
@@ -24,11 +36,11 @@ The shot table is the list of flywheel speeds per distance that the robot interp
 
 The **Shot session** panel follows a typical tuning session: each recorded row gets the taped distance and the result (scored, high, short, or wide) and a note. Export the session as markdown or CSV.
 
-For a robot with a Shooter Tuner OpMode wired to Kinetic (like team 38063's), the speed, the range, flywheel on/off, and **Record row** work from the laptop, and the recorded rows appear in the list.
+For a robot with a shooter tuning OpMode wired to Kinetic, the speed, the range, flywheel on/off, and **Record row** work from the laptop, and the recorded rows appear in the list. [Team 38063's robot](team-38063.md) is an example of that wiring.
 
 ## Flywheel tuning
 
-The **Flywheel tuner** graphs the target and the measured speed with the at-speed band, measures how fast the wheel gets to speed and how deep it dips when a ball goes through, and edits the flywheel PIDF gains next to the graph. Gains applied at INIT need an INIT to take effect.
+The **Flywheel tuner** (default topics `Shooter/TargetTps`, `Shooter/VelocityTps`, and `Shooter/AtSpeed`, or your own shooter topics, marked **Found automatically**) graphs the target and the measured speed with the at-speed band, measures how fast the wheel gets to speed and how deep it dips when a ball goes through, and edits the flywheel PIDF gains next to the graph. Gains applied at INIT need an INIT to take effect.
 
 ## Trajectory estimate
 

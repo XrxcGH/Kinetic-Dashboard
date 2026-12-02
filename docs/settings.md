@@ -1,0 +1,100 @@
+# Settings
+
+Open **Settings** from the left navigation (or the gear in the Dashboard tools). It has seven tabs. Every change applies at once and is saved on this laptop.
+
+| Tab | What is in it |
+|---|---|
+| **Network** | Where the robot is and how often widgets redraw. |
+| **Appearance** | The theme, team color, corner radius, UI scale, and the dashboard grid. |
+| **Layouts** | Named dashboard layouts, layouts on the robot, and automatic tabs. |
+| **Project** | Your robot code folder, and the field and robot defaults. |
+| **Developer** | Advanced options for troubleshooting. |
+| **Shortcuts** | Every keyboard shortcut. |
+| **About** | The app version, the robot, the code on the robot, and updates. |
+
+## Network
+
+| Setting | What it does |
+|---|---|
+| **Robot connection** presets | **Control Hub** (`192.168.43.1`, the default), **Phone Robot Controller** (`192.168.49.1`), **Simulator** (`localhost`, on this laptop), or **Custom** (type any address). |
+| **Robot address** and **Port** | The address to connect to, and the port of the Kinetic server on the robot (5810 unless you changed it). Press **Enter** or **Connect**. |
+| **Reconnect automatically** | Keep trying when the connection drops, for example after a robot restart. |
+| **Default widget period** | How often widgets redraw when they do not set their own update period (50 ms by default). |
+| **Default graph period** | How often graphs redraw (33 ms by default). |
+
+Shorter periods look smoother and use more of the laptop's CPU. **Reset to 50 ms and 33 ms** brings back the defaults.
+
+## Appearance
+
+| Setting | What it does |
+|---|---|
+| **Theme** | **Ink** (dark, the default) or **Paper** (light). The button in the top bar switches it too. |
+| **UI scale** | Makes everything bigger or smaller, for reading the screen from a step away. |
+| **Team color** | Colors the widget title bars, the tab strip, and the primary buttons. Pick a preset (Iris, the Kinetic purple, is the default), pick any color, or type its hex code (for example `#6b4a94`). **Reset** goes back to Iris. Kinetic adjusts the text so it stays readable on any color, in both themes. |
+| **Corner radius** | How round the cards, panels, and widgets are: 0 px (square) to 20 px (round). The default is 12 px. A preview shows the result. |
+| **Show grid** | Draws the faint grid lines behind the widgets. |
+| **Grid size** | The size of one grid cell: 48, 56, 64 (the default), 80, 96, or 128 px. Smaller cells place widgets more precisely; saved layouts keep their cell positions. |
+| **Lock layout** | Widgets stay where they are: no moving or resizing. They still work. Same as **L** on the Dashboard. |
+| **Remember window position** | Opens Kinetic where you left it, at the same size. Takes effect the next time Kinetic starts (desktop app only). |
+| **Shooter & Vision page in the menu** | **Automatic** (the default) lists the page when the robot, or the last robot this laptop connected to, has a camera, vision topics, a shot table, or a flywheel. **Always** and **Never** override that. See [Shooter and vision](shooter-vision.md#when-the-page-appears). |
+
+Animations follow the system's reduce motion setting; turn that on to switch them off.
+
+## Layouts
+
+**Dashboard layouts** lists the layouts saved on this laptop. Keep one per driver, robot, or event.
+
+| Action | What it does |
+|---|---|
+| **Load** | Switches the dashboard to that layout. |
+| **Rename**, **Export**, **Delete** | Renames it, saves it as a JSON file, or deletes it (the layout in use cannot be deleted). |
+| **Save current as…** | Saves the dashboard you have now under a new name. |
+| **Open from file…** | Adds a layout JSON file from this laptop to the list, and offers to use it. |
+| **Download from robot…** | Loads the layout stored on the robot: overwrite matching tabs, merge, or full reload. |
+| **Upload to robot** | Stores this layout on the robot, so other laptops can download it. |
+| **Pick the widget for me** | When you drop a topic on the dashboard, use the best-fitting widget without asking. |
+
+**Auto tabs** turns automatic tab switching on or off (the same as the **Auto tabs** switch on the Dashboard). See [Dashboard and widgets](dashboard.md#automatic-tab-switching).
+
+## Project
+
+The folder with your FTC robot code (the one that contains `TeamCode`). **Tunables** uses it to write tuned values back into your Java files, and **Code & Deploy** builds and installs it. **Choose folder…** sets it, and **Show in file manager** opens it. It must be an Android Studio project; OnBot Java and Blocks teams have no such folder and can leave this empty (see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks)).
+
+**Field and robot** sets the defaults of every Field widget and the Autos & Field page. A Field widget can still override them in its own settings.
+
+| Setting | What it does |
+|---|---|
+| **Field drawing** | **BIOBUZZ 2026-27** (a built-in drawing measured from CAD) or **Plain tiles** for another season or a practice field. |
+| **Field frame** | How to read poses when the robot code names no frame: **Automatic** (Pedro), **Pedro**, or **FTC field frame** (Road Runner, SparkFun OTOS, SDK AprilTag poses). Code that calls `Kinetic.setFieldFrame` always wins. See [Field frames](robot-api.md#field-frames). |
+| **Robot size** | **Automatic** uses the size the robot code publishes (`Kinetic.setRobotSize`, or a route's robot size), else 18 × 18 in. **Custom** sets a width and length in inches for robots whose code does not publish one. |
+
+**Reset field and robot defaults** brings back all three.
+
+## Developer
+
+Advanced settings. The defaults are right for most teams.
+
+| Card | What it does |
+|---|---|
+| **Automatic-tab test patterns** | Words that make an OpMode count as a test or tuning OpMode (and open the Testing tab), by group and by name. An OpMode counts when its group or name has one of these words as a whole word (a plural "s" also matches, and "Test" does not match "Contest"). Comma-separated, not case-sensitive. **Reset to defaults** brings back the original words. |
+| **Protocol and versions** | The app and robot protocol versions, the robot server, the code on the robot, and the robot's features. |
+| **App data folder** | Where Kinetic keeps layouts, settings, and recordings on this laptop. **Open the app data folder** shows it. |
+
+## Shortcuts and About
+
+**Shortcuts** lists every keyboard shortcut (the same list as **?** on the Dashboard). **About** shows the app version, the platform, the protocol version, the robot, and the code on the robot.
+
+### Updates
+
+The **Updates** card on **About** shows the installed version and the update status, with:
+
+| Item | What it does |
+|---|---|
+| **Check for updates** | Asks GitHub Releases now. Kinetic also checks 10 seconds after it starts and every 4 hours, quietly: no message when the laptop is offline. |
+| **Last checked** | When the last check finished. |
+| **Download updates automatically** | On (the default): a new version downloads in the background, then Kinetic asks to **Restart and update**. Off: the status bar shows **Update available**; click it to download. |
+| **Beta updates** | Also offers pre-releases. Kinetic never goes back to an older version, so turning this off keeps the beta until the next release. |
+| **All releases** | Opens the list of releases on GitHub. |
+| **Robot library** | The robot library version this app ships, the one in your project folder, and the one on the connected robot. When the project's copy is older, **Update Kinetic in this project** copies the new one in (after asking); build and deploy afterward. |
+
+An update never interrupts a run: while an OpMode is in INIT or running, only the **Update ready** chip shows in the status bar, and Kinetic asks after the OpMode stops. **Later** installs the update when you quit Kinetic. After the restart, a message says which version you are on, with **What's new**.

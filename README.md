@@ -1,8 +1,10 @@
 # Kinetic: a real-time FTC robot dashboard
 
-Kinetic is a laptop app for FTC teams, modeled on FRC's [Elastic](https://frc-elastic.gitbook.io/docs) dashboard. Connect to the robot's Wi-Fi and use the whole laptop instead of the small Driver Station screen: live telemetry and graphs, green/red indicators, the 2D field with odometry, the Limelight camera, a live match timer, OpMode control, a laptop gamepad, live tuning that writes back into your code, log recording and replay, a test-day checklist runner, and code deploys over Wi-Fi or USB.
+Kinetic is a laptop app for FTC teams. It borrows good ideas from FRC's [Elastic](https://frc-elastic.gitbook.io/docs) dashboard (cards you drag and resize, tabs per match phase, layouts stored on the robot) and builds them around FTC: OpModes, INIT / START / STOP, the Driver Station's telemetry, and the Control Hub. Connect to the robot's Wi-Fi and use the whole laptop instead of the small Driver Station screen: live telemetry and graphs, green/red indicators, the 2D field with odometry, the robot's camera, a live match timer, OpMode control, a laptop gamepad, live tuning that writes back into your code, log recording and replay, a test-day checklist runner, and code deploys over Wi-Fi or USB.
 
 It needs only the robot's Wi-Fi: no internet, no Android Studio window, no redeploy to change a constant.
+
+Kinetic is for any FTC robot. Telemetry, OpMode control, tuning, and the device tester work with any code once the small robot library is in it. Mechanism tools are optional extras for robots that use them: Limelight 3A forwarding, Pedro Pathing's tuner, a shooter's shot table and flywheel tuner, and planned autonomous routes. Road Runner, FTC Dashboard, and Panels keep working next to it.
 
 ## What is in this repository
 
@@ -15,10 +17,12 @@ It needs only the robot's Wi-Fi: no internet, no Android Studio window, no redep
 ## Quick start
 
 1. Build or download the app (see below) and open it.
-2. Add the robot library to your code: **Code & Deploy → Install Kinetic into this project**, then **Build & Deploy** (or see [`docs/robot-setup.md`](docs/robot-setup.md)).
+2. Add the robot library to your code: **Code & Deploy → Install Kinetic into this project**, then **Build & Deploy** (or see [`docs/robot-setup.md`](docs/robot-setup.md)). This needs an Android Studio project; OnBot Java and Blocks teams, see [OnBot Java and Blocks](docs/robot-setup.md#onbot-java-and-blocks).
 3. Join the robot's Wi-Fi. Kinetic connects to `192.168.43.1` by itself.
 
-No robot? Run the simulator (`robot/sim/run-sim.ps1`) and connect to `localhost`.
+Without the library, the robot web apps, builds and deploys, Test Day, and recordings still work: see [Without the Kinetic library](docs/getting-started.md#without-the-kinetic-library).
+
+No robot? Run the simulator (`robot/sim/run-sim.ps1`) and connect to `localhost`. It is a demo that plays team 38063's 2026-27 robot, with its shooter, Limelight, and Pedro Pathing autos; your robot needs none of those.
 
 ## Build the app
 
@@ -26,21 +30,28 @@ No robot? Run the simulator (`robot/sim/run-sim.ps1`) and connect to `localhost`
 cd app
 npm install
 npm run dev        # run from source with hot reload
-npm run dist       # Windows installer and portable .exe in app/release/
+npm run dist       # Windows installer (Kinetic-x.y.z-setup.exe) in app/release/
 ```
+
+The installer is the only Windows build. Installed copies update themselves from [GitHub Releases](https://github.com/XrxcGH/Kinetic-Dashboard/releases): when a new release is published, Kinetic downloads it in the background and asks to restart.
 
 ## Features at a glance
 
 | Area | Features |
 |---|---|
-| Dashboard | Tabs of draggable, resizable widgets; topic tree with drag-to-add; list layouts; copy and paste; undo; automatic tab switching for Autonomous, TeleOp, and Testing; layouts saved locally or on the robot. |
-| Widgets | Text, large text, number, boolean box, graph, gauge, gyro, number bar, voltage, slider, toggle, chooser, button, match timer, telemetry, log, battery, field, camera, Limelight, shot table, trajectory, flywheel tuner, PID tuner, mecanum drive, odometry, hardware monitor, alerts, and more. |
+| Dashboard | Tabs of widget cards you drag by the title bar and resize from any edge or corner; Layout, Edit, View, and Help menus; a hideable side panel with Topics (drag a robot value onto the grid) and a Widgets gallery; Lock layout; adjustable grid size; list layouts; copy and paste; undo and redo; automatic tab switching for Setup, Autonomous, TeleOp, and Testing; layouts saved on the laptop, in a file, or on the robot. |
+| App | Ink (dark) and Paper (light) themes, a team color for title bars and the tab strip, adjustable corner radius and UI scale, a status bar with the connection, OpMode, latency, and battery, and a remembered window position. |
+| Widgets | Text, large text, number, boolean box, graph, gauge, gyro, number bar, voltage, slider, toggle, chooser, button, match timer, telemetry, log, battery, field, camera, PID tuner, mecanum drive, odometry, hardware monitor, alerts, and more; for robots that have them, Limelight, shot table, trajectory, and flywheel tuner. A widget whose topic is missing says so and offers to choose another. |
 | Robot control | OpMode INIT / START / STOP, a laptop gamepad (physical, on-screen, or keyboard), and a device tester for every motor and servo. |
 | Tuning | Live constants of any type, saved on the robot, written back into the Java source with a before/after preview. |
 | Testing | A markdown checklist runner with OpMode buttons, live values, captures, fill-in blanks, and a markdown report. |
-| Code | GitHub fetch/pull/clone, local folders, downloading the code that is on the robot, Gradle builds with the right JDK, and adb deploys over Wi-Fi or USB. |
+| Code | For Android Studio projects: GitHub fetch/pull/clone, local folders, downloading the code that is on the robot, Gradle builds with the right JDK, and adb deploys over Wi-Fi or USB. |
 | Logs | Robot log viewer, session recording, replay through every widget, and CSV export. |
-| Integrations | Robot Controller console, Pedro Pathing tuner, Limelight UI, FTC Dashboard, Panels, Android Studio, and VS Code. |
+| Integrations | The Robot Controller console (OnBot Java and Blocks), FTC Dashboard (Road Runner tuning), and Panels, plus the Pedro Pathing tuner and the Limelight UI when your robot uses them; Android Studio and VS Code. |
+
+## Example integration
+
+[`docs/team-38063.md`](docs/team-38063.md) shows one real robot's code with Kinetic: what team 38063 added to its 2026-27 BIOBUZZ robot (a shooter, a Limelight, Pedro Pathing autos) and the topics it sends. It is an example, not a requirement.
 
 ## License
 

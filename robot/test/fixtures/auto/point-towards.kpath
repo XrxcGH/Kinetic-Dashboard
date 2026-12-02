@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "point-towards",
+  "frame": "pedro",
+  "waypoints": [
+    { "anchor": { "x": 24, "y": 100 }, "prevControl": null, "nextControl": { "x": 36, "y": 112 } },
+    { "anchor": { "x": 60, "y": 120 }, "prevControl": { "x": 46, "y": 120 }, "nextControl": { "x": 80, "y": 120 } },
+    { "anchor": { "x": 110, "y": 110 }, "prevControl": { "x": 96, "y": 118 }, "nextControl": null }
+  ],
+  "rotationTargets": [],
+  "eventMarkers": [],
+  "constraintZones": [],
+  "pointTowardsZones": [{ "name": "Aim at the goal", "minT": 0.5, "maxT": 1.5, "x": 70.674, "y": 70.674, "offsetDeg": 0, "mechanism": "shooter" }],
+  "globalConstraints": { "maxVelIn": 40, "maxAccIn": 40, "maxDecIn": null, "maxAngVelDeg": 270, "maxAngAccDeg": 540, "maxCentripetalIn": null, "unlimited": false },
+  "useDefaultConstraints": true,
+  "idealStartingState": { "velocityIn": 0, "rotationDeg": 0 },
+  "goalEndState": { "velocityIn": 0, "rotationDeg": 0 },
+  "reversed": false
+}

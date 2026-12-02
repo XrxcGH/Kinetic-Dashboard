@@ -7,8 +7,15 @@ telemetry and OpModes automatically, a laptop simulator, and tests.
 ```
 robot/
   src/com/kinetic/Kinetic.java     public API (static methods)
+  src/com/kinetic/Kinetic*.java    handles and builders (KineticTopic, KineticGroup, KineticOdometry, KineticVision,
+                                   KineticMechanism, KineticDrive, KineticPidf), KineticRoles, @KineticTunable
+  src/com/kinetic/adapt/...        KineticAdapters: one-line publishers for Pedro Pathing, Road Runner, Pinpoint, OTOS,
+                                   Limelight 3A, VisionPortal AprilTags, and FTC Dashboard packets (reflection only)
+  src/com/kinetic/auto/...         Auto Builder runtime (paths, autos, named commands, KineticAutoOpMode)
   src/com/kinetic/core/...         pure Java: server, JSON, topics, tunables, telemetry, gamepad, logs
-  src/com/kinetic/ftc/...          FTC SDK 12.0 glue (hooks, telemetry wrapper, OpModes, devices, Limelight, device tester)
+  src/com/kinetic/ftc/...          FTC SDK glue (hooks, telemetry wrapper, OpModes, devices, Limelight, device tester,
+                                   Kinetic Competition Mode)
+  examples/                        KineticAutoExample.java (an Auto Builder OpMode)
   kinetic.gradle                   build snapshot (build.json + source.zip packaged as APK assets)
   sim/                             simulator (no robot needed)
   test/                            tests (plain javac/java + JUnit 4)
@@ -16,8 +23,8 @@ robot/
 
 ## Install into an FTC project
 
-1. Copy `robot/src/com/kinetic` to `TeamCode/src/main/java/com/kinetic` (keep the folder structure: `com/kinetic/core`,
-   `com/kinetic/ftc`).
+1. Copy `robot/src/com/kinetic` to `TeamCode/src/main/java/com/kinetic` (keep the folder structure: `com/kinetic/adapt`,
+   `com/kinetic/auto`, `com/kinetic/core`, and `com/kinetic/ftc`).
 2. Copy `robot/kinetic.gradle` next to `TeamCode/build.gradle`, and add this line at the end of `TeamCode/build.gradle`:
    ```groovy
    apply from: 'kinetic.gradle'
@@ -39,7 +46,12 @@ robot/
    ```
    or call `Kinetic.tunables(MyConstants.class)` at the start of your OpModes' init (repeated calls are ignored).
 
-Requirements: FTC SDK 12.0 (Java 8 language level, minSdk 24). The library uses only `java.*` plus the SDK.
+Requirements: an Android Studio FTC project (OnBot Java and Blocks: see `docs/robot-setup.md`), Java 8 language level,
+minSdk 24. The library uses only `java.*` plus the SDK.
+
+FTC SDK: tested with **12.0**. Devices that only newer SDKs or vendors provide (Limelight 3A, goBILDA Pinpoint) and
+libraries such as Pedro Pathing, Road Runner, and FTC Dashboard are recognized by class and method name, never imported, and the library is written to build on **SDK 8.1 or newer** (the first with
+the universal `IMU` interface); versions before 12.0 are untested. `docs/robot-setup.md` states the same.
 
 ## Connect
 
@@ -55,69 +67,128 @@ Requirements: FTC SDK 12.0 (Java 8 language level, minSdk 24). The library uses 
   by `∕` so the caption stays one topic. `telemetry.log()` lines appear in the dashboard log. Captions of the previous
   OpMode are removed when a different OpMode starts INIT.
 - **OpModes.** The OpMode list, the current state (STOPPED, INIT, or RUNNING), and INIT/START/STOP buttons.
-- **Robot topics.** `Robot/Battery` (lowest voltage sensor, volts, every second), `Robot/OpMode`, and `Robot/OpModeState`.
+- **Robot topics.** `Robot/Battery` (lowest voltage sensor, volts, every second, role `batteryVolts`), `Robot/OpMode`, and
+  `Robot/OpModeState`.
 - **Devices.** The active configuration's devices (name, type, class, connection, and port).
 - **Build and source.** Which commit is running, whether it had uncommitted changes, and the source code itself.
-- **Limelight.** The camera stream at `/camera/limelight`, and the Limelight web UI at `http://192.168.43.1:5801`
-  (ports 5800 and 5801 are forwarded to the Limelight at `172.29.0.1`).
+- **Limelight (only if the robot has one).** While the active hardware configuration has a Limelight 3A, the camera
+  stream is at `/camera/limelight` and the Limelight web UI at `http://192.168.43.1:5801` (ports 5800 and 5801 are
+  forwarded to the Limelight at `172.29.0.1`). Without one, no camera is registered and the ports stay closed.
+  `Kinetic.limelightHost` overrides this: another address turns the forwarding on, `null` turns it off.
 
 ## API
 
-All methods are static on `com.kinetic.Kinetic`, thread-safe, cheap enough for loop code, and never throw into robot
-code (problems are logged instead).
+The full reference, with roles, units, frames, cost, a migration table, and complete examples for Pedro Pathing, Road
+Runner, VisionPortal, Limelight, arm or lift PIDF, and OnBot Java teams, is `docs/robot-api.md`. In short: all methods are
+static on `com.kinetic.Kinetic`, thread-safe, cheap enough for loop code, never throw into robot code (problems are logged
+once instead), work before the server starts, and do nothing in competition mode.
 
 ```java
-// Values (dashboard topics, "/"-separated names such as "Shooter/Velocity")
-void put(String name, double v);
+// Values (dashboard topics, "/"-separated names such as "Arm/Angle")
+void put(String name, double v);                 // also float, int, long
+void put(String name, double v, String units);   // units sent once as meta.units
 void put(String name, boolean v);
 void put(String name, String v);
-void put(String name, double[] v);
-void put(String name, String[] v);
+void put(String name, Enum<?> v);                // its name()
+void put(String name, double[] v);               // also float[], int[], long[], boolean[], String[]
+void put(String name, List<?> v);                // number, string, or boolean list; else JSON (converts every call)
+void put(String name, Map<String, ?> v);         // JSON object
+void put(String name, Object v);                 // boxed numbers, CharSequence, arrays, collections, ...
 void putJson(String name, String json);          // must be valid JSON
+KineticTopic topic(String name);                 // cached handle: units, label, description, role, group, min/max/step
+KineticGroup group(String prefix);               // the whole value and input API under "prefix/"
 
-// Field (topics under "Field/")
-void pose(String name, double xIn, double yIn, double headingRad);   // "Field/<name>", kind pose
-void path(String name, double[] xyIn);                                // [x0, y0, x1, y1, ...], kind path
-void pathPoints(String name, List<double[]> xyPoints);                // same as path(), from {x, y} pairs
-FieldDraw field(String name);   // .circle(x, y, r, color) .line(pts, color) .poly(pts, color, fill)
-                                // .rect(x, y, w, h, color) .text(x, y, text, color)
-                                // .robot(x, y, h, w, l, color) .send()
-void setFieldFrame(String frame);   // "pedro" (default, 0..144 in) or "ftc" (-72..72 in, origin at center)
+// Field (topics under "Field/"; inches and radians)
+void pose(String name, double xIn, double yIn, double headingRad);                  // "Field/<name>", kind pose
+void pose(String name, double xIn, double yIn, double headingRad, int tagsInView); // with the pose source
+void path(String name, double[] xyIn);                                               // [x0, y0, x1, y1, ...]
+void pathPoints(String name, List<double[]> xyPoints);
+FieldDraw field(String name);   // .circle .line .poly .rect .text .robot ... .send()
+RoutePlan route(String name);   // planned autonomous route ... .send()
+void routeStep(String name, int index);
+void setFieldFrame(String frame);   // "pedro" (0..144 in, corner origin) or "ftc" (-72..72 in, center origin)
+String fieldFrame();
+void setRobotSize(double widthIn, double lengthIn);
+
+// Structured helpers (your names, Kinetic's roles): stage values, then send()
+KineticOdometry odometry(String name);     // Field/<name>, <name>/Velocity, <name>/HeadingDeg; unit conversion
+KineticVision vision(String name);         // <name>/valid, tx, ty, ta, tags, tagCount, tagId, rangeIn, ..., Field/<name>
+KineticMechanism mechanism(String name);   // <name>/Setpoint, Measured, Output, AtTarget, Error, ... (renamable)
+KineticDrive drive(String name);           // wheel powers and velocities, chassis speeds, drive command
+void motor(String name, Object motor);                    // <name>/power, position, velocity (reflection)
+void motor(String name, Object motor, boolean current);   // plus <name>/current (one extra hub command)
 
 // Inputs from the dashboard: the first call creates the writable topic; every call returns the current value
 double  number(String name, double def);
+double  number(String name, double def, double min, double max, double step);   // range enforced by the robot
 boolean toggle(String name, boolean def);
 String  text(String name, String def);
 String  chooser(String name, String[] options, String def);
+<E extends Enum<E>> E chooser(String name, E def);
 boolean button(String name);    // true once per dashboard press, then the topic resets to false
 
-// Tunables
-void tunables(Class<?>... classes);
-void addTunableListener(TunableListener l);   // (id, value) -> { ... }; Kinetic.TunableListener also works
+// Tuning
+void tunables(Class<?>... classes);                      // fields may carry @KineticTunable (range, units, role, ...)
+void addTunableListener(TunableListener l);              // (id, value) -> { ... }; Kinetic.TunableListener also works
+KineticPidf pidf(String name, double kP, double kI, double kD, double kF);   // <name>/kP ... live gains
+double tunable(String name, KineticDoubleGetter g, KineticDoubleSetter s);    // a value your code owns
+double tunable(String name, KineticDoubleGetter g, KineticDoubleSetter s, double min, double max, double step);
+void liveTuning(boolean enabled);                        // false: the robot refuses every change from the laptop
+boolean isLiveTuning();
 
-// Misc
+// Status, logs, and misc
+void status(String text);                                // Robot/Status
+void status(String level, String text);                  // plus Robot/StatusLevel: ok, info, warn, or error
+void battery(double volts);                              // Robot/Battery
 void log(String msg);
-void log(String level, String src, String msg);   // level: debug, info, warn, or error
-void notify(String level, String title, String body);   // toast notification on the dashboard
-void selectTab(String tabName);                         // switch the dashboard to that tab
+void log(String level, String src, String msg);          // level: debug, info, warn, or error
+void info(String src, String msg);                       // also warn(src, msg) and error(src, msg)
+void notify(String level, String title, String body);    // toast notification on the dashboard
+void selectTab(String tabName);                          // switch the dashboard to that tab
 boolean isDashboardConnected();
-void camera(String name, String upstreamMjpegUrl);      // proxied at /camera/<lowercase name>
-static volatile String limelightHost = "172.29.0.1";   // change before the server starts if needed
+void camera(String name, String upstreamMjpegUrl);       // an HTTP MJPEG stream, proxied at /camera/<lowercase name>
+boolean removeCamera(String name);
+static volatile String limelightHost = "172.29.0.1";    // default: forward only when a Limelight 3A is configured;
+                                                         // another address: always; null: never
+
+// Competition mode (FTC rules R704 and R904)
+void competitionMode(boolean on);
+boolean isCompetitionMode();
+// Kinetic.Units: metersToInches, millimetersToInches, inchesToMeters, degreesToRadians, radiansToDegrees, wrapRadians
 ```
+
+Adapters for the libraries teams already use are in `com.kinetic.adapt.KineticAdapters` (reflection only, read only; call
+them after your own `update()`): `pedro(follower[, poseName, pathName])`, `roadRunner(poseSource[, poseVelocity,
+poseName])`, `pinpoint(driver[, poseName])`, `otos(sensor[, poseName])`, `limelight(ll, name[, megaTag2])`,
+`aprilTags(processorOrDetections, name[, anglesInRadians[, visionPortal]])`, `ftcDashboardPacket(packet[, prefix])`, and
+`motor(name, motor[, current])`.
 
 Example:
 
 ```java
-Kinetic.put("Shooter/VelocityTps", flywheel.getVelocity());
-Kinetic.pose("Robot", pose.getX(), pose.getY(), pose.getHeading());
+Kinetic.setFieldFrame("pedro");
+Kinetic.put("Arm/Angle", arm.getAngleDeg(), "deg");
+follower.update();
+KineticAdapters.pedro(follower);                                  // Field/Robot, Robot/Velocity, Field/Path
+Kinetic.mechanism("Shooter").units("ticks/s").tolerance(40)
+        .setpoint(targetTps).measured(flywheel.getVelocity()).send();
 String route = Kinetic.chooser("Auto/Route", new String[]{"Near", "Far", "Park"}, "Near");
-if (Kinetic.button("Shooter/Record row")) recordRow();
-Kinetic.field("Plan").poly(hive, "#f5c542", "rgba(245,197,66,0.2)").circle(x, y, 3, "red").send();
+if (Kinetic.button("Arm/Zero")) zeroArm();
 ```
 
 Two-way inputs: `put()` on a topic created by `number()`, `toggle()`, `text()`, or `chooser()` keeps it writable (and keeps
 the chooser's options) and only changes the value, so a robot-side menu and the dashboard can both change it; the next
 `number()`/`chooser()` call returns whichever changed last.
+
+## Competition mode
+
+FTC Competition Manual rules R704 and R904 allow only the Driver Station on the robot's Wi-Fi network during matches and
+prohibit third-party telemetry and streaming tools. Kinetic is for practice, test days, and the pit. Competition mode
+turns the server off completely: port 5810 stays closed, every Kinetic call returns after one check (inputs return their
+defaults), and telemetry is no longer captured. Turn it on with the Driver Station OpMode **Kinetic Competition Mode**
+(group "Kinetic"; START switches it), the flag file `/sdcard/FIRST/kinetic.competition`, or
+`Kinetic.competitionMode(true)`. Saved tunables still apply, and log lines still reach the robot log. See "At
+competitions" in `docs/getting-started.md` for the rules and the steps before an event.
 
 ## Tunables
 
@@ -126,6 +197,9 @@ the chooser's options) and only changes the value, so a robot-side menu and the 
   `double[]`, `float[]`, `int[]`, `long[]`, `boolean[]`, `String[]`, `double[][]`, and `int[][]`.
 - Groups are named after the class relative to the registered class, for example `MyConstants.Shooter`; ids are
   `MyConstants.Shooter.KP`.
+- `@KineticTunable` on a field adds a label, units, a range the robot enforces (an out-of-range value is refused), a step,
+  a description, a role, `whileRunning = false` (no change while an OpMode is RUNNING), and `exclude`. On a class: the
+  label, the description, and `exclude`.
 - `static final` primitives and Strings are shown read-only: javac copies their values into the code that uses them, so
   changing the field would have no effect. Remove `final` to tune them. `static final` enums are read-only as well.
 - Final arrays (such as a `static final double[][] SHOT_TABLE`) are edited in place, so the new value must have the same
@@ -155,7 +229,7 @@ layout with your code, put it at `TeamCode/src/main/assets/kinetic/layout.json`.
 | `/api/topics` | All topics and current values |
 | `/api/logs/robot` | Last 512 KB of the Robot Controller log |
 | `/api/layout` | Dashboard layout stored on the robot |
-| `/camera/limelight` | Limelight MJPEG stream (503 if the Limelight is unreachable) |
+| `/camera/<name>` | A registered camera's MJPEG stream: `/camera/limelight` while a Limelight 3A is configured (503 if it is unreachable), or a camera added with `Kinetic.camera` |
 
 All responses allow cross-origin requests.
 
@@ -180,7 +254,9 @@ state overwrites the injected one.
 ## Simulator
 
 Runs the same server on your laptop with fake OpModes, physics, telemetry, a fake Limelight stream, tunables, and
-devices, so the desktop app can be tested without a robot.
+devices, so the desktop app can be tested without a robot. It is a demo of one real robot: team 38063's 2026-27
+BIOBUZZ robot (its OpModes, its `BioBuzzConstants` tunables, a shooter, a Limelight, Pedro Pathing autos, and the Pedro
+field frame; see `docs/team-38063.md`). None of that is required on your robot.
 
 ```powershell
 robot\sim\run-sim.ps1                       # Windows
@@ -190,7 +266,7 @@ robot\sim\run-sim.ps1 --port 5810 --source C:\path\to\TeamCode\src\main
 
 Then connect the desktop app to `localhost:5810`. `--source` is the folder served as `/api/source.zip` (a TeamCode
 module folder or its `src/main`). `--storage` (default `robot/sim/data`) holds the simulator's `tunables.json`,
-`layout.json`, and robot log. The simulated OpModes mirror the team's list; hold the right trigger of virtual gamepad 1
+`layout.json`, and robot log. The simulated OpModes mirror team 38063's list; hold the right trigger of virtual gamepad 1
 to spin up the shooter, press A to feed, and use the left stick to drive. Autonomous OpModes follow the route chosen in
 the `Auto/Route` chooser and stop after 30 s.
 
@@ -200,8 +276,10 @@ the `Auto/Route` chooser and stop after 30 s.
 robot\test\run-tests.ps1
 ```
 
-Compiles the library and tests with plain `javac` and runs them with JUnit 4 (JSON, WebSocket framing, tunables, topic
-batching, and an end-to-end WebSocket session).
+Compiles the library and tests with plain `javac` and runs them with JUnit 4 (JSON, WebSocket framing, tunables and
+`@KineticTunable`, topic batching, the wire shape of every API call, allocation of cached handles, units, competition
+mode, the adapters against fakes with the real method names, the Auto Builder runtime, and an end-to-end WebSocket
+session).
 
 ## Safety
 
@@ -210,10 +288,10 @@ batching, and an end-to-end WebSocket session).
   STOP button always works.
 - **Tuned values change robot behavior immediately**, including while an OpMode is running. Change one value at a time
   and keep clear of mechanisms.
-- **Competition.** Follow the current game manual. Matches must be controlled only from the Driver Station; do not use
-  laptop control (virtual gamepad, OpMode buttons, device tester, or live tuning) during a match, and remove or disable
-  Kinetic at events where the rules or the field staff require it. Saved tuned values remain active at events, so revert
-  them or copy them into the code before competing.
+- **Competition.** FTC rules R704 and R904 allow only the Driver Station on the robot's network during matches and
+  prohibit third-party telemetry tools: turn on competition mode before an event (see above), keep laptops off the
+  robot's Wi-Fi during matches, and follow the current Competition Manual and the event staff. Saved tuned values stay
+  active in competition mode, so revert them or copy them into the code before competing.
 - **The server never crashes the Robot Controller app.** All Kinetic work runs on background threads; errors are
   caught and logged, a slow or disconnected laptop never blocks robot code, and if the port cannot be opened the robot
   keeps running without the dashboard.

@@ -1,0 +1,110 @@
+package com.kinetic;
+
+/**
+ * Topic roles and meta keys. Topic NAMES are the team's; a role ({@code meta.role}) says what a value means, so the
+ * Kinetic app finds "the flywheel setpoint" or "the camera's tx" whatever the team called it. The structured helpers
+ * ({@link Kinetic#mechanism}, {@link Kinetic#vision}, {@link Kinetic#odometry}, {@link Kinetic#drive},
+ * {@link Kinetic#pidf}, {@link Kinetic#status}, {@link Kinetic#battery}) set roles for you; use these constants with
+ * {@link KineticTopic#role(String)} for your own topics, or in {@code @KineticTunable(role = ...)}.
+ *
+ * <p>Mirrors {@code TOPIC_ROLES} in the app's {@code shared/protocol.ts}. The app ignores a role it does not know.
+ */
+public final class KineticRoles {
+    private KineticRoles() {
+    }
+
+    // ---- mechanism (Kinetic.mechanism, Kinetic.motor, Kinetic.pidf)
+
+    /** Where the mechanism should be (double, the team's units). */
+    public static final String SETPOINT = "setpoint";
+    /** Where the mechanism is (double, same units as the setpoint). */
+    public static final String MEASURED = "measured";
+    /** What the controller commands (double, usually motor power -1..1). */
+    public static final String OUTPUT = "output";
+    /** True when measured is within tolerance of the setpoint (boolean). */
+    public static final String AT_TARGET = "atTarget";
+    /** Setpoint minus measured (double). */
+    public static final String ERROR = "error";
+    /** Encoder position (double, ticks unless stated). */
+    public static final String POSITION = "position";
+    /** Encoder velocity (double, ticks/s unless stated). */
+    public static final String VELOCITY = "velocity";
+    /** Motor current (double, amps). */
+    public static final String CURRENT = "current";
+    /** A live controller gain (writable number; meta.gain says which). */
+    public static final String GAIN = "gain";
+
+    // ---- drive and odometry
+
+    /** One wheel's power (meta.wheel says which). */
+    public static final String WHEEL_POWER = "wheelPower";
+    /** One wheel's velocity (meta.wheel says which). */
+    public static final String WHEEL_VELOCITY = "wheelVelocity";
+    /** Measured chassis speeds [vx, vy, omega] (in/s, in/s, rad/s; meta.relative = field or robot). */
+    public static final String CHASSIS_SPEEDS = "chassisSpeeds";
+    /** Commanded chassis powers [forward, strafe, turn] (meta.relative). */
+    public static final String CHASSIS_COMMAND = "chassisCommand";
+    /** Robot heading (degrees). */
+    public static final String HEADING = "heading";
+    /** Number of AprilTags the pose is checked against (0 = odometry only). */
+    public static final String POSE_SOURCE = "poseSource";
+
+    // ---- vision
+
+    /** The camera sees a target (boolean). */
+    public static final String VISION_VALID = "visionValid";
+    /** Horizontal offset to the target, degrees, positive = target to the RIGHT (Limelight convention). */
+    public static final String TX = "tx";
+    /** Vertical offset to the target, degrees, positive = target up. */
+    public static final String TY = "ty";
+    /** Target area, percent of the image. */
+    public static final String TA = "ta";
+    /** Ids of the AprilTags in view (double[] or string[]). */
+    public static final String TAG_IDS = "tagIds";
+    /** How many AprilTags are in view. */
+    public static final String TAG_COUNT = "tagCount";
+    /** Id of the nearest AprilTag. */
+    public static final String TAG_ID = "tagId";
+    /** Distance to the target, inches. */
+    public static final String TARGET_RANGE = "targetRange";
+    /** Bearing to the nearest tag, degrees, positive = LEFT (FTC SDK convention). */
+    public static final String BEARING = "bearing";
+    /** Yaw of the nearest tag, degrees. */
+    public static final String TAG_YAW = "tagYaw";
+    /** Vision pipeline latency, milliseconds. */
+    public static final String LATENCY_MS = "latencyMs";
+    /** Camera frames per second. */
+    public static final String FPS = "fps";
+    /** Camera status text. */
+    public static final String VISION_STATUS = "visionStatus";
+    /** Robot pose measured by vision (kind "pose", "Field/&lt;camera&gt;"). */
+    public static final String VISION_POSE = "visionPose";
+
+    // ---- power and status
+
+    /** Battery voltage (volts). */
+    public static final String BATTERY_VOLTS = "batteryVolts";
+    /** One line of robot status text. */
+    public static final String STATUS = "status";
+    /** Status level: ok, info, warn, or error. */
+    public static final String STATUS_LEVEL = "statusLevel";
+
+    // ---- meta keys
+
+    public static final String META_ROLE = "role";
+    public static final String META_GROUP = "group";
+    public static final String META_UNITS = "units";
+    public static final String META_LABEL = "label";
+    public static final String META_DESCRIPTION = "description";
+    public static final String META_MIN = "min";
+    public static final String META_MAX = "max";
+    public static final String META_STEP = "step";
+    /** Which wheel: fl, fr, bl, br, l, or r. */
+    public static final String META_WHEEL = "wheel";
+    /** Which gain: kP, kI, kD, or kF. */
+    public static final String META_GAIN = "gain";
+    /** Frame of a speeds or command vector: field or robot. */
+    public static final String META_RELATIVE = "relative";
+    /** Field frame of a field topic: pedro or ftc. */
+    public static final String META_FRAME = "frame";
+}

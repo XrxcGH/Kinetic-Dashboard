@@ -1,0 +1,431 @@
+package com.kinetic.sim;
+
+import com.kinetic.Kinetic;
+import com.kinetic.auto.KineticAuto;
+import com.kinetic.auto.KineticAutoPlan;
+import com.kinetic.auto.KineticCommand;
+import com.kinetic.auto.KineticCommandFactory;
+import com.kinetic.auto.KineticCommands;
+import com.kinetic.auto.KineticDrivetrain;
+import com.kinetic.auto.KineticFrames;
+import com.kinetic.auto.KineticNamedCommands;
+import com.kinetic.auto.KineticProject;
+import com.kinetic.core.AutoFiles;
+import com.kinetic.sim.BioBuzzConstants.Shooter;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * The simulator's "Kinetic Auto" OpMode: runs Auto Builder autos with {@link KineticAuto} on the simulated robot, like
+ * a team's {@code KineticAutoOpMode} subclass on a real one (init: configure; init_loop: chooser, hot reload, preview;
+ * start; loop: update; stop).
+ * <ul>
+ *   <li>{@link SimDrivetrain}: the sim's holonomic physics as a {@link KineticDrivetrain}. Field-relative commands
+ *   become target velocities that the robot reaches under acceleration limits, so the controller has real lag to
+ *   correct.</li>
+ *   <li>Named commands that drive the sim's mechanisms: {@code spinUp} (flywheel to launch speed), {@code intake} and
+ *   {@code stopIntake} (intake on and off; pieces arrive while it runs, up to {@link #CAPACITY}), and {@code score}
+ *   (spins up, waits until at speed, feeds until the robot holds no pieces or {@link #SCORE_TIMEOUT_S} passes). Each
+ *   one logs what it did (source "auto").</li>
+ *   <li>Files: the runtime's endpoints serve {@code <--storage>/autos} (the SD card folder). On the first run (no such
+ *   folder yet) the example project, paths, and autos from {@code robot/sim/assets/kinetic} are copied there.</li>
+ * </ul>
+ * Everything here runs on the simulator thread (KineticSim.step), the "OpMode thread" KineticAuto expects.
+ */
+final class SimAuto {
+    static final String OPMODE = "Kinetic Auto";
+    /** Pieces the robot can hold; it starts every auto with a full load (the preload). */
+    static final int CAPACITY = 3;
+    /** The score command gives up after this long (s). */
+    static final double SCORE_TIMEOUT_S = 4.0;
+    /** Drivetrain acceleration limits of the simulated robot (in/s², rad/s²). */
+    static final double MAX_ACCEL_IN = 160.0, MAX_ALPHA_RAD = 24.0;
+    /** A drive command older than this (s) counts as stale and the robot brakes (like a motor dead-man). */
+    static final double COMMAND_TIMEOUT_S = 0.25;
+
+    final KineticSim sim;
+    final SimDrivetrain drivetrain = new SimDrivetrain();
+
+    // mechanisms (read by KineticSim.step)
+    boolean spinLatched;   // spinUp: keep the flywheel at launch speed
+    boolean scoring;       // a score command runs (flywheel on)
+    boolean feedRequest;   // score wants to feed now
+    boolean intakeOn;
+    double held = CAPACITY; // pieces in the robot (fractional while the intake pulls one in)
+
+    private String placedKey;
+    private String lastStatus;
+
+    SimAuto(KineticSim sim) {
+        this.sim = sim;
+    }
+
+    // ------------------------------------------------------------------------------------------------ drivetrain
+
+    /**
+     * The simulated drivetrain in the Auto Builder project frame. The sim's own pose is pedro (inches, radians), so
+     * points and rotations are converted with {@link KineticFrames} when the project uses another frame.
+     */
+    final class SimDrivetrain implements KineticDrivetrain {
+        /** Commanded field velocity (pedro): in/s, in/s, rad/s, and when it was sent (sim time). */
+        double cmdVx, cmdVy, cmdW, cmdT = Double.NEGATIVE_INFINITY;
+        /** Actual field velocity (pedro) after the acceleration limits. */
+        double vx, vy, w;
+
+        private String frame() {
+            KineticProject p = KineticAuto.project();
+            return p.frame;
+        }
+
+        private double size() {
+            return KineticAuto.project().fieldSizeIn;
+        }
+
+        @Override
+        public double[] pose() {
+            String f = frame();
+            double[] xy = KineticFrames.fromPedro(f, size(), sim.poseX, sim.poseY);
+            double deg = KineticFrames.rotationFromPedro(f, Math.toDegrees(sim.heading));
+            return new double[]{xy[0], xy[1], Math.toRadians(deg)};
+        }
+
+        @Override
+        public void setPose(double x, double y, double headingRad) {
+            String f = frame();
+            double[] xy = KineticFrames.toPedro(f, size(), x, y);
+            sim.poseX = xy[0];
+            sim.poseY = xy[1];
+            sim.heading = KineticSim.wrap(Math.toRadians(KineticFrames.rotationToPedro(f, Math.toDegrees(headingRad))));
+        }
+
+        @Override
+        public void driveFieldRelative(double vxInPerS, double vyInPerS, double omegaRadPerS) {
+            if (!finite(vxInPerS) || !finite(vyInPerS) || !finite(omegaRadPerS)) {
+                vxInPerS = 0;
+                vyInPerS = 0;
+                omegaRadPerS = 0;
+            }
+            // a velocity is a difference of points: convert (0, 0) and (vx, vy) and subtract (the frames are rigid)
+            String f = frame();
+            double s = size();
+            double[] o = KineticFrames.toPedro(f, s, 0, 0);
+            double[] v = KineticFrames.toPedro(f, s, vxInPerS, vyInPerS);
+            cmdVx = v[0] - o[0];
+            cmdVy = v[1] - o[1];
+            cmdW = omegaRadPerS; // both frames are counter-clockwise
+            cmdT = sim.simTime;
+        }
+
+        void halt() {
+            cmdVx = cmdVy = cmdW = 0;
+            vx = vy = w = 0;
+            cmdT = Double.NEGATIVE_INFINITY;
+        }
+
+        /**
+         * Moves the actual velocity toward the command under the acceleration limits and the robot's top speed, and
+         * returns it robot-relative {forward, left, omega} for the sim's integrator.
+         */
+        double[] step(double dt) {
+            boolean fresh = sim.simTime - cmdT <= COMMAND_TIMEOUT_S;
+            double tx = fresh ? cmdVx : 0, ty = fresh ? cmdVy : 0, tw = fresh ? cmdW : 0;
+            double vMax = BioBuzzConstants.Robot.MAX_SPEED_IN_PER_SEC;
+            double wMax = Math.toRadians(BioBuzzConstants.Robot.MAX_TURN_DEG_PER_SEC);
+            double tn = Math.sqrt(tx * tx + ty * ty);
+            if (tn > vMax) {
+                tx *= vMax / tn;
+                ty *= vMax / tn;
+            }
+            tw = KineticSim.clamp(tw, -wMax, wMax);
+            double dx = tx - vx, dy = ty - vy;
+            double dn = Math.sqrt(dx * dx + dy * dy), dmax = MAX_ACCEL_IN * dt;
+            if (dn > dmax) {
+                dx *= dmax / dn;
+                dy *= dmax / dn;
+            }
+            vx += dx;
+            vy += dy;
+            w += KineticSim.clamp(tw - w, -MAX_ALPHA_RAD * dt, MAX_ALPHA_RAD * dt);
+            double c = Math.cos(sim.heading), sn = Math.sin(sim.heading);
+            return new double[]{vx * c + vy * sn, -vx * sn + vy * c, w};
+        }
+    }
+
+    static boolean finite(double v) {
+        return !Double.isNaN(v) && !Double.isInfinite(v);
+    }
+
+    // ------------------------------------------------------------------------------------------------ named commands
+
+    void registerCommands() {
+        KineticNamedCommands.register("spinUp", new Runnable() {
+            @Override
+            public void run() {
+                spinLatched = true;
+                log(String.format(Locale.US, "spinUp: flywheel to launch speed (%.0f tps at %.0f in from the goal)",
+                        KineticSim.shotTable(sim.rangeToGoal()), sim.rangeToGoal()));
+            }
+        });
+        KineticNamedCommands.register("intake", new Runnable() {
+            @Override
+            public void run() {
+                intakeOn = true;
+                log(String.format(Locale.US, "intake: intake on (holding %d of %d pieces)", pieces(), CAPACITY));
+            }
+        });
+        KineticNamedCommands.register("stopIntake", new Runnable() {
+            @Override
+            public void run() {
+                intakeOn = false;
+                log(String.format(Locale.US, "stopIntake: intake off (holding %d of %d pieces)", pieces(), CAPACITY));
+            }
+        });
+        KineticNamedCommands.register("score", new KineticCommandFactory() {
+            @Override
+            public KineticCommand create() {
+                return new ScoreCommand();
+            }
+        });
+    }
+
+    int pieces() {
+        return (int) Math.floor(held + 1e-9);
+    }
+
+    /** Spins up, waits until the flywheel is at speed (and settled), then feeds until the robot is empty. */
+    final class ScoreCommand implements KineticCommand {
+        double t0;
+        int shots0, pieces0;
+
+        @Override
+        public void initialize() {
+            t0 = KineticCommands.nowS();
+            shots0 = sim.shots;
+            pieces0 = pieces();
+            scoring = true;
+            feedRequest = false;
+            double aim = aimErrorDeg();
+            log(String.format(Locale.US, "score: launching %d piece%s from %.0f in (shooter %.0f deg off the goal)",
+                    pieces0, pieces0 == 1 ? "" : "s", sim.rangeToGoal(), aim));
+        }
+
+        @Override
+        public void execute() {
+            double el = KineticCommands.nowS() - t0;
+            feedRequest = el >= BioBuzzConstants.Auto.SETTLE_SEC && sim.atSpeed && pieces() > 0;
+        }
+
+        @Override
+        public boolean isFinished() {
+            return pieces() <= 0 || KineticCommands.nowS() - t0 >= SCORE_TIMEOUT_S;
+        }
+
+        @Override
+        public void end(boolean interrupted) {
+            feedRequest = false;
+            scoring = false;
+            spinLatched = false;
+            int launched = sim.shots - shots0;
+            double el = KineticCommands.nowS() - t0;
+            String how = interrupted ? "interrupted" : pieces() > 0 ? "timed out" : "done";
+            log(String.format(Locale.US, "score: %s, launched %d of %d in %.1f s", how, launched, pieces0, el));
+        }
+    }
+
+    /** Degrees between the shooter (the back of the robot, the camera side) and the alliance's goal. */
+    double aimErrorDeg() {
+        double want = Math.atan2(sim.goalY() - sim.poseY, sim.goalX() - sim.poseX);
+        double shooter = sim.heading + Math.toRadians(BioBuzzConstants.Vision.CAMERA_YAW_DEG);
+        return Math.abs(Math.toDegrees(KineticSim.wrap(want - shooter)));
+    }
+
+    void log(String msg) {
+        Kinetic.log("info", "auto", msg);
+    }
+
+    // ------------------------------------------------------------------------------------------------ OpMode hooks
+
+    /** OpMode init(): like KineticAutoOpMode.init. */
+    void init(boolean blue) {
+        KineticAuto.reset();
+        KineticNamedCommands.clear();
+        registerCommands();
+        spinLatched = scoring = feedRequest = intakeOn = false;
+        held = CAPACITY;
+        drivetrain.halt();
+        placedKey = null;
+        lastStatus = null;
+        KineticAuto.Options o = new KineticAuto.Options();
+        // the sim already has an "Auto/Alliance" chooser (RED, BLUE) that also aims its camera: follow that one
+        o.allianceChooser = false;
+        KineticAuto.configure(drivetrain, o);
+        KineticAuto.setAlliance(blue ? "blue" : "red");
+    }
+
+    /** OpMode init_loop(): chooser, hot reload, route preview; places the robot on the chosen auto's start pose. */
+    void initLoop(boolean blue) {
+        KineticAuto.setAlliance(blue ? "blue" : "red");
+        KineticAuto.initLoop();
+        KineticAutoPlan plan = KineticAuto.plan();
+        double[] sp = plan != null ? plan.startPose() : null;
+        if (sp != null && finite(sp[0]) && finite(sp[1]) && finite(sp[2])) {
+            // field staff put the robot on the start pose of the chosen auto (once per auto, alliance, and pose)
+            String key = KineticAuto.loadedAuto() + "|" + KineticAuto.alliance() + "|"
+                    + String.format(Locale.US, "%.3f,%.3f,%.2f", sp[0], sp[1], sp[2]);
+            if (!key.equals(placedKey)) {
+                placedKey = key;
+                drivetrain.halt();
+                drivetrain.setPose(sp[0], sp[1], Math.toRadians(sp[2]));
+            }
+        }
+        logStatus();
+    }
+
+    void start() {
+        held = CAPACITY;
+        KineticAuto.start();
+        logStatus();
+    }
+
+    /** OpMode loop(): runs the auto, then the mechanisms (pieces arrive while the intake runs). */
+    void update(double dt) {
+        KineticAuto.update();
+        if (intakeOn && held < CAPACITY) {
+            int before = pieces();
+            held = Math.min(CAPACITY, held + dt / Math.max(0.05, BioBuzzConstants.Auto.INTAKE_SEC_PER_PIECE));
+            if (pieces() > before) log(String.format(Locale.US, "intake: took a piece (holding %d of %d)", pieces(), CAPACITY));
+        }
+        logStatus();
+    }
+
+    void stop() {
+        KineticAuto.stop();
+        spinLatched = scoring = feedRequest = intakeOn = false;
+        drivetrain.halt();
+        logStatus();
+    }
+
+    /** Called by the sim when a piece leaves the shooter. */
+    void onShot() {
+        held = Math.max(0, held - 1);
+    }
+
+    boolean spinning() {
+        return spinLatched || scoring;
+    }
+
+    boolean feeding() {
+        return feedRequest && pieces() > 0;
+    }
+
+    private void logStatus() {
+        String s = KineticAuto.status();
+        if (s.equals(lastStatus)) return;
+        lastStatus = s;
+        String name = KineticAuto.loadedAuto();
+        log("Kinetic Auto " + s + (name.isEmpty() ? "" : ": " + name)
+                + (KineticAuto.STATUS_FINISHED.equals(s) ? String.format(Locale.US, " in %.1f s", KineticAuto.elapsedS()) : ""));
+    }
+
+    /** Driver Station telemetry lines. */
+    void telemetry(List<String[]> items, List<Object[]> caps, boolean init) {
+        String name = KineticAuto.loadedAuto();
+        KineticSim.add(items, caps, "Auto", name.isEmpty() ? "(none: send one from the Auto Builder)" : name, null);
+        KineticSim.add(items, caps, "Alliance", KineticAuto.alliance(), null);
+        KineticSim.add(items, caps, "Auto status", KineticAuto.status(), null);
+        if (!init) {
+            KineticSim.add(items, caps, "Time", String.format(Locale.US, "%.1f s", KineticAuto.elapsedS()),
+                    KineticAuto.elapsedS());
+            String path = KineticAuto.currentPath();
+            if (!path.isEmpty()) KineticSim.add(items, caps, "Path", path, null);
+            KineticSim.add(items, caps, "Pieces held", String.valueOf(pieces()), pieces());
+        }
+        String[] w = KineticAuto.warnings();
+        int n = Math.min(3, w.length);
+        for (int i = 0; i < n; i++) KineticSim.add(items, caps, "Warning", w[i], null);
+        if (w.length > n) KineticSim.add(items, caps, "Warning", (w.length - n) + " more on the dashboard", null);
+    }
+
+    // ------------------------------------------------------------------------------------------------ example files
+
+    /**
+     * Finds the bundled examples (a folder holding kinetic.project.json, paths/, and autos/): the --examples folder,
+     * else robot/sim/assets/kinetic next to the compiled classes or below the working directory. Null when none.
+     */
+    static File findExamples(File explicit) {
+        List<File> c = new ArrayList<File>();
+        if (explicit != null) c.add(explicit);
+        try {
+            File code = new File(SimAuto.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            // robot/sim/out (run-sim) -> robot/sim/assets/kinetic
+            for (File p = code; p != null; p = p.getParentFile()) {
+                c.add(new File(p, "assets" + File.separator + "kinetic"));
+                c.add(new File(p, "robot" + File.separator + "sim" + File.separator + "assets" + File.separator + "kinetic"));
+            }
+        } catch (Throwable ignored) {
+        }
+        File cwd = new File(".").getAbsoluteFile();
+        c.add(new File(cwd, "robot/sim/assets/kinetic"));
+        c.add(new File(cwd, "sim/assets/kinetic"));
+        c.add(new File(cwd, "assets/kinetic"));
+        for (File f : c) {
+            if (new File(f, AutoFiles.PROJECT_FILE).isFile()) return f;
+        }
+        return null;
+    }
+
+    /**
+     * Copies the examples into &lt;storage&gt;/autos when that folder does not exist yet (the first run). Files that are
+     * already there are never replaced, and deleting them later keeps them deleted. Returns the number copied.
+     */
+    static int installExamples(File storage, File examples) {
+        File dest = new File(storage, AutoFiles.SD_SUBDIR);
+        if (dest.exists() || examples == null) return 0;
+        int n = 0;
+        try {
+            n += copy(new File(examples, AutoFiles.PROJECT_FILE), new File(dest, AutoFiles.PROJECT_FILE));
+            for (String dir : new String[]{AutoFiles.PATHS_DIR, AutoFiles.AUTOS_DIR}) {
+                String[] names = new File(examples, dir).list();
+                if (names == null) continue;
+                Arrays.sort(names);
+                for (String name : names) {
+                    String rel = dir + "/" + name;
+                    if (!AutoFiles.validPath(rel)) continue;
+                    n += copy(new File(new File(examples, dir), name), new File(new File(dest, dir), name));
+                }
+            }
+        } catch (IOException e) {
+            System.err.println("Could not install the example autos: " + e);
+        }
+        return n;
+    }
+
+    private static int copy(File from, File to) throws IOException {
+        if (!from.isFile() || to.exists()) return 0;
+        File parent = to.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("Cannot create " + parent);
+        InputStream in = new FileInputStream(from);
+        try {
+            OutputStream out = new FileOutputStream(to);
+            try {
+                byte[] buf = new byte[16384];
+                int k;
+                while ((k = in.read(buf)) > 0) out.write(buf, 0, k);
+            } finally {
+                out.close();
+            }
+        } finally {
+            in.close();
+        }
+        return 1;
+    }
+}

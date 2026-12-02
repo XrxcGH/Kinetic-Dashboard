@@ -140,7 +140,56 @@ public final class TopicStore {
         if (topics.remove(name) != null) unannounce.add(name);
     }
 
-    static boolean metaEquals(Map<String, Object> a, Map<String, Object> b) {
+    /**
+     * Double value write from robot code without boxing an unchanged value: like {@code put(name, "double", v)}, but the
+     * new value is compared as a primitive under the topic lock and boxed only when it changed. Creates the topic (kind
+     * "value") when missing; an existing topic keeps its kind, meta, and writable flag, and a type change is re-announced.
+     */
+    public void putDouble(String name, double v) {
+        Topic t = topics.get(name);
+        if (t == null) {
+            Topic nt = new Topic(name, Topic.DOUBLE, null, false, null);
+            t = topics.putIfAbsent(name, nt);
+            if (t == null) {
+                t = nt;
+                announce.add(t);
+            }
+        }
+        if (!Topic.DOUBLE.equals(t.type)) {
+            t.type = Topic.DOUBLE;
+            announce.add(t);
+        }
+        setDouble(t, v, KineticCore.now());
+    }
+
+    /**
+     * Same as {@link #setValue(Topic, Object, double)} for a double, without allocating when the value is unchanged
+     * (bit-for-bit, so NaN equals NaN). A repeated value while the topic waits for the next batch is still recorded as a
+     * sample, as {@code setValue} does.
+     */
+    public void setDouble(Topic t, double v, double ts) {
+        synchronized (t) {
+            Object cur = t.value;
+            if (cur instanceof Double
+                    && Double.doubleToLongBits(((Double) cur).doubleValue()) == Double.doubleToLongBits(v)) {
+                if (!t.dirty) return;
+                t.addSample(ts, v);
+                return;
+            }
+            t.value = Double.valueOf(v);
+            t.addSample(ts, v);
+            if (!t.dirty) {
+                t.dirty = true;
+                dirty.add(t);
+            }
+        }
+    }
+
+    /**
+     * True when two topic meta maps are equal (arrays compared element by element). Public so topic handles can compare
+     * their meta at configuration time.
+     */
+    public static boolean metaEquals(Map<String, Object> a, Map<String, Object> b) {
         if (a == b) return true;
         if (a == null || b == null) return false;
         if (a.size() != b.size()) return false;

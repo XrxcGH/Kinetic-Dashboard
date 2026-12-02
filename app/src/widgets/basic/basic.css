@@ -1,379 +1,1906 @@
-/* Basic widgets.  Colors and motion come from styles/theme.css variables. */
+/* =====================================================================================================
+   Basic widgets (widgets/basic/*.tsx).  Every class here starts with bw-.
+
+   Rules of this file:
+   - Colors, radii, shadows, and motion come from the tokens in styles/brand.css (with fallbacks, so a widget
+     still reads if a token is missing).  The shared classes (.btn, .input, .select, .seg, .badge, .chip, .switch,
+     .spinner, .label, .mono, .hint) are used as they are; rules here only size or place them inside a widget.
+   - The dashboard gives each widget a padded content box and its size in px (the width / height props).  Widgets
+     fill that box (height: 100%) and never add outer padding; widgets with bodyPadding 0 pad their own scroller.
+   - Status is never color alone: every green / amber / red state also carries ✓, !, ✕, or a word.
+   - Only transform, opacity, color, and box-shadow animate.  Values that follow a live topic move with a 100 ms
+     linear transform, and only when the widget redraws at most every 50 ms (the .smooth class).
+   ===================================================================================================== */
+
+:root {
+  /* Corner radius of shapes inside a card: a little tighter than the card itself, and it follows the setting. */
+  --bw-radius: max(0px, calc(var(--radius, 12px) - 2px));
+}
+
+/* ---------------------------------------------------------------------------------- settings forms */
 .bw-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-bottom: 10px;
+  gap: 6px;
+  min-width: 0;
+  margin-bottom: 14px;
+}
+.bw-field-label {
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.bw-field > .input,
+.bw-field > .select {
+  width: 100%;
+}
+.bw-field-hint {
+  margin-top: -1px;
+}
+.bw-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0 var(--space-4, 16px);
+  align-items: start;
   min-width: 0;
 }
-.bw-nodata {
+.bw-field .bw-form-grid .bw-field {
+  margin-bottom: 10px;
+}
+.bw-field .bw-form-grid .bw-field-label {
+  color: var(--muted);
+  font-weight: 500;
+}
+/* At least 24 px tall (WCAG 2.5.8 target size): the 2 px above and below take the place of 4 px of the margin. */
+.bw-check {
+  display: flex;
+  align-items: flex-start;
+  min-height: 24px;
+  margin-bottom: 8px;
+  padding: 2px 0;
+  line-height: 1.4;
+}
+.bw-check > input {
+  margin-top: 1px;
+}
+.bw-seg {
+  align-self: flex-start;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.bw-settings-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.bw-settings-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--bw-radius);
+  background: var(--panel-2);
+}
+.bw-grow {
+  display: flex;
+  flex: 2 1 180px;
+  min-width: 0;
+}
+.bw-grow > .input {
+  width: 100%;
+}
+.bw-row-label {
+  flex: 1 1 110px;
+  min-width: 0;
+}
+.bw-settings-actions {
+  margin: -4px 0 12px;
+}
+.bw-color-input {
+  width: 72px;
+  padding: 3px;
+  cursor: pointer;
+}
+.bw-settings-row .bw-color-input {
+  flex: none;
+  width: 44px;
+}
+.bw-color-input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.bw-color-input::-webkit-color-swatch {
+  border: none;
+  border-radius: max(0px, calc(var(--radius-sm, 8px) - 3px));
+}
+
+/* ---------------------------------------------------------------------------------- WidgetState (common.tsx)
+   The shared empty / waiting state of every widget (basic and special; the classes start with ws-).  One look:
+   a rounded icon tile tinted by kind, a title, a hint, and an optional small button, centered a little above the
+   middle.  Container queries on .ws pick the form, so it never clips:
+     tiny     (default)                       tile 24; title and hint visually hidden (read out; tooltip)
+     row      >= 120 wide and < 96 tall       tile 26 + title beside it (2 lines from 40 tall, else 1; ellipsis);
+                                              hint as tooltip
+     medium   >= 120 x 96                     tile 36, title (2 lines from 120 tall, or with no button), icon-only
+                                              button
+     large    >= 200 x 150                    tile 44, title, hint (1 to 3 lines by height), labeled button
+   Heights per form (the sum of the parts below) are checked against these thresholds; change both together. */
+.ws {
+  --ws-ink: var(--accent);
+  --ws-soft: var(--accent-soft);
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  container: ws / size;
+}
+.ws-missing {
+  --ws-ink: var(--warn);
+  --ws-soft: var(--warn-soft);
+}
+.ws-clear {
+  --ws-ink: var(--go);
+  --ws-soft: var(--go-soft);
+}
+.ws-error {
+  --ws-ink: var(--stop);
+  --ws-soft: var(--stop-soft);
+}
+.ws-in {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 8px;
+  /* Clips like hidden, but the button's 4 px focus ring stays whole when the form fills the box to its last pixel. */
+  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  text-align: center;
+  animation: ws-fade var(--dur, 180ms) var(--ease, ease-out) both;
+}
+/* Free space splits 1 : 1.4 above and below, which lifts the group to the optical center (about 4 % of the card);
+   with no free space both are 0, so nothing is pushed out. */
+.ws-in::before,
+.ws-in::after {
+  content: '';
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+.ws-in::after {
+  flex-grow: 1.4;
+}
+.ws-tile {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: min(var(--radius-md, 10px), var(--radius, 12px));
+  /* The tint sits on the panel color, so the tile reads the same over a ghost grid or a tinted body. */
+  background: linear-gradient(var(--ws-soft), var(--ws-soft)), var(--panel);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ws-ink) 34%, transparent);
+  color: var(--ws-ink);
+}
+.ws-icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+.ws-offline .ws-tile,
+.ws-waiting .ws-tile {
+  animation: ws-breathe 2.4s var(--ease-in-out, ease-in-out) infinite;
+}
+/* Title and hint: real text, visually hidden until the form has room for them. */
+.ws-title,
+.ws-hint,
+.ws-act-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.ws-title {
+  color: var(--text-2);
+  font-family: var(--font-ui, sans-serif);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.ws-hint {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.btn.ws-act {
+  display: none;
+  flex: none;
+  min-height: var(--control-h-sm, 28px);
+  height: var(--control-h-sm, 28px);
+  max-width: 100%;
+  border-color: var(--border-strong);
+  background: transparent;
+  color: var(--text-2);
+}
+.btn.ws-act > svg {
+  flex: none;
+  color: var(--accent);
+}
+
+/* row: one line */
+@container ws (min-width: 120px) and (max-height: 95.98px) {
+  .ws-in {
+    flex-direction: row;
+  }
+  .ws-in::after {
+    flex-grow: 1;
+  }
+  .ws-tile {
+    width: 26px;
+    height: 26px;
+  }
+  .ws-title {
+    position: static;
+    flex: 0 1 auto;
+    width: auto;
+    height: auto;
+    min-width: 0;
+    margin: 0 0 0 8px;
+    clip: auto;
+    font-size: 13px;
+    text-align: left;
+    text-overflow: ellipsis;
+  }
+}
+/* row with room for two lines (a 3 x 2 card): the title wraps beside the tile instead of losing its end. */
+@container ws (min-width: 120px) and (min-height: 40px) and (max-height: 95.98px) {
+  .ws-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+    white-space: normal;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+}
+/* medium (from 120 wide, like the row form: a narrow, tall card shows its title too) */
+@container ws (min-width: 120px) and (min-height: 96px) {
+  .ws-tile {
+    width: 36px;
+    height: 36px;
+  }
+  .ws-icon {
+    width: 18px;
+    height: 18px;
+  }
+  .ws-title {
+    position: static;
+    flex: none;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    margin: 6px 0 0;
+    clip: auto;
+    text-overflow: ellipsis;
+  }
+  .btn.ws-act {
+    display: inline-flex;
+    width: var(--control-h-sm, 28px);
+    margin-top: 8px;
+    padding: 0;
+  }
+}
+@container ws (min-width: 120px) and (min-height: 120px) {
+  .ws-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+}
+/* Without a button, two title lines fit from 96 tall (36 + 6 + 2 x 17.6). */
+@container ws (min-width: 120px) and (min-height: 96px) {
+  .ws-in:not(:has(.ws-act)) > .ws-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+}
+/* large */
+@container ws (min-width: 200px) and (min-height: 150px) {
+  .ws-tile {
+    width: 44px;
+    height: 44px;
+  }
+  .ws-icon {
+    width: 22px;
+    height: 22px;
+  }
+  .ws-title {
+    margin-top: 8px;
+  }
+  .ws-hint {
+    position: static;
+    flex: none;
+    width: auto;
+    height: auto;
+    max-width: min(100%, 34ch);
+    margin: 4px 0 0;
+    clip: auto;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .btn.ws-act {
+    width: auto;
+    margin-top: 10px;
+    padding: 0 10px;
+  }
+  .ws-act-label {
+    position: static;
+    width: auto;
+    height: auto;
+    min-width: 0;
+    margin: 0;
+    clip: auto;
+    text-overflow: ellipsis;
+  }
+}
+@container ws (min-width: 200px) and (min-height: 168px) {
+  .ws-hint {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+}
+@container ws (min-width: 200px) and (min-height: 186px) {
+  .ws-hint {
+    -webkit-line-clamp: 3;
+  }
+}
+
+/* compact: always one row (a status line under other content); not a size container */
+.ws.ws-compact {
+  height: auto;
+  container: none;
+}
+.ws.ws-compact .ws-in {
+  height: auto;
+  flex-direction: row;
+  justify-content: center;
+  padding: 0;
+}
+.ws.ws-compact .ws-in::before,
+.ws.ws-compact .ws-in::after {
+  display: none;
+}
+.ws.ws-compact .ws-tile {
+  width: 24px;
+  height: 24px;
+}
+.ws.ws-compact .ws-icon {
+  width: 14px;
+  height: 14px;
+}
+.ws.ws-compact .ws-title {
+  position: static;
+  flex: 0 1 auto;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  margin: 0 0 0 8px;
+  clip: auto;
+  font-size: 12.5px;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+.ws.ws-compact .ws-hint,
+.ws.ws-compact .btn.ws-act {
+  display: none;
+}
+/* compact with no room for words (the caller decides): the tile alone; the title stays read out and in the tooltip */
+.ws.ws-compact.ws-tile-only .ws-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+/* overlay: over a ghost drawing; the drawing below keeps its hover */
+.ws.ws-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.ws.ws-overlay :is(.ws-tile, .ws-title, .ws-hint, .ws-act) {
+  pointer-events: auto;
+}
+
+@keyframes ws-fade {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ws-breathe {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(0.96);
+  }
+}
+
+/* A host that draws a ghost under a WidgetState overlay (graphs). */
+.ws-host {
+  position: relative;
+}
+
+/* ---------------------------------------------------------------------------------- shared bits */
+.bw-units {
+  margin-left: 0.3em;
+  color: var(--muted);
+  font-family: var(--font-ui, sans-serif);
+  font-size: max(11px, 0.5em);
+  font-weight: 500;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.bw-sending {
+  position: absolute;
+  top: 0;
+  right: 0;
+  color: var(--accent);
+}
+.bw-input-hint {
+  display: block;
+  line-height: 18px;
+  text-align: center;
+}
+.bw-chart {
+  flex: none;
+}
+
+/* Tick scale (SVG): five labeled major ticks and minor ticks between them. */
+.bw-ticks {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+.bw-ticks line {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+.bw-ticks line.major {
+  stroke: var(--border-input);
+  stroke-width: 1.5;
+}
+.bw-ticks text {
+  fill: var(--muted);
+}
+
+/* ---------------------------------------------------------------------------------- text, large text, number */
+.bw-text {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+}
+.bw-text-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.bw-text-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bw-rule {
+  flex: none;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+.bw-text-long {
+  height: 100%;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-xs, 6px);
+}
+.bw-large {
   height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  text-align: center;
-  padding: 6px;
-  font-size: 13px;
+  overflow: hidden;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
 }
-.bw-text,
-.bw-large,
+.bw-large-text {
+  font-family: var(--font-head, sans-serif);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
 .bw-number {
   height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-width: 0;
   overflow: hidden;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
 }
-.bw-text.long {
-  align-items: flex-start;
-  justify-content: flex-start;
-  overflow: auto;
-  white-space: pre-wrap;
-  text-align: left;
-  font-size: 13px;
-  padding: 4px;
-}
-.bw-text > span:first-child,
-.bw-large > span,
-.bw-number > span:first-child {
+.bw-number-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.22em;
+  font-weight: 700;
+  line-height: 1.1;
   white-space: nowrap;
-  font-weight: 600;
 }
-.bw-units {
-  font-size: 13px;
-  align-self: flex-end;
-  margin-bottom: 18%;
+.bw-number-icon {
+  font-size: 0.72em;
+  font-weight: 800;
 }
+.bw-number.ok .bw-number-value,
+.bw-number.ok .bw-number-icon {
+  color: var(--go);
+}
+.bw-number.warn .bw-number-value,
+.bw-number.warn .bw-number-icon {
+  color: var(--warn);
+}
+.bw-number.err .bw-number-value,
+.bw-number.err .bw-number-icon {
+  color: var(--stop);
+}
+
+/* ---------------------------------------------------------------------------------- boolean box, indicator grid */
 .bw-bool {
   height: 100%;
-  border-radius: var(--radius-sm);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  gap: 0.4em;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: var(--bw-radius);
+  font-family: var(--font-head, sans-serif);
   font-weight: 800;
-  letter-spacing: 0.04em;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-  transition: background var(--dur, 180ms) var(--ease, ease-out), filter var(--dur, 180ms);
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out), color var(--dur, 180ms) var(--ease, ease-out);
 }
-.bw-bool.stale {
-  filter: grayscale(0.7) opacity(0.6);
+.bw-bool.on {
+  background: var(--go-btn);
+  color: var(--on-go);
 }
-.bw-list {
-  margin: 0;
-  padding: 0 0 0 26px;
-  height: 100%;
-  overflow: auto;
-  font-size: 13px;
-  line-height: 1.6;
+.bw-bool.off {
+  background: var(--stop-btn);
+  color: var(--on-stop);
 }
-.bw-color {
-  height: 100%;
-  border-radius: var(--radius-sm);
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-  padding: 6px;
-  border: 1px solid var(--border);
-  transition: background var(--dur, 180ms) var(--ease, ease-out);
+.bw-bool.tall {
+  flex-direction: column;
+  gap: 0;
+}
+.bw-bool-icon {
+  flex: none;
+  line-height: 1;
+}
+.bw-bool.tall .bw-bool-icon {
+  font-size: 1.6em;
+}
+/* The state word is the primary value: it is sized to fit (values.tsx) and wraps at spaces, never an ellipsis. */
+.bw-bool-label {
+  min-width: 0;
+  max-width: 100%;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.bw-bool.noicon .bw-bool-icon {
+  display: none;
 }
 .bw-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-  gap: 6px;
   height: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  grid-auto-rows: minmax(34px, 1fr);
+  gap: 6px;
   overflow: auto;
-  align-content: start;
 }
 .bw-cell {
   display: flex;
-  gap: 6px;
   align-items: center;
-  padding: 6px 8px;
-  border-radius: var(--radius-sm);
-  font-weight: 600;
-  font-size: 13px;
+  gap: 8px;
   min-width: 0;
-  transition: background var(--dur, 180ms) var(--ease, ease-out), color var(--dur, 180ms) var(--ease, ease-out);
+  padding: 0 10px;
+  border-radius: var(--bw-radius);
+  font-size: 13px;
+  font-weight: 600;
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out), color var(--dur, 180ms) var(--ease, ease-out);
+}
+.bw-cell-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  transition: inherit;
 }
 .bw-cell.on {
   background: var(--go-soft);
   color: var(--go);
 }
+.bw-cell.on .bw-cell-icon {
+  background: var(--go-btn);
+  color: var(--on-go);
+}
 .bw-cell.off {
   background: var(--stop-soft);
   color: var(--stop);
+}
+.bw-cell.off .bw-cell-icon {
+  background: var(--stop-btn);
+  color: var(--on-stop);
 }
 .bw-cell.unknown {
   background: var(--panel-2);
   color: var(--muted);
 }
+.bw-cell.unknown .bw-cell-icon {
+  box-shadow: inset 0 0 0 1.5px var(--border-input);
+}
+
+/* ---------------------------------------------------------------------------------- list, color views */
+.bw-list {
+  height: 100%;
+  margin: 0;
+  padding: 6px 8px;
+  overflow: auto;
+  list-style: none;
+  font-size: 13px;
+}
+.bw-list > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm, 8px);
+  transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.bw-list > li + li {
+  box-shadow: 0 -1px 0 var(--border);
+}
+.bw-list > li:hover {
+  background: var(--panel-hover);
+  box-shadow: none;
+}
+.bw-list > li:hover + li {
+  box-shadow: none;
+}
+.bw-list-index {
+  flex: none;
+  min-width: 22px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: right;
+}
+.bw-color {
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 6px;
+  border-radius: var(--bw-radius);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out);
+}
+.bw-color-chip {
+  max-width: 100%;
+  padding: 2px 8px;
+  overflow: hidden;
+  border-radius: var(--radius-xs, 6px);
+  background: var(--panel);
+  box-shadow: var(--shadow-1, none);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------------------------- sparkline, battery, encoder */
 .bw-spark,
 .bw-battery {
+  height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  height: 100%;
   min-width: 0;
 }
-.bw-graph {
+.bw-spark {
+  gap: 6px;
+}
+.bw-battery {
+  gap: 8px;
+}
+.bw-spark-head {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  overflow: hidden;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.bw-spark-value {
+  font-weight: 700;
+}
+.bw-battery-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.bw-battery-volts {
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.bw-battery.ok .bw-battery-volts {
+  color: var(--go);
+}
+.bw-battery.warn .bw-battery-volts {
+  color: var(--warn);
+}
+.bw-battery.err .bw-battery-volts {
+  color: var(--stop);
+}
+.bw-battery.off .bw-battery-volts {
+  color: var(--muted);
+}
+.bw-battery-mark {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+}
+.bw-battery-mark.ok {
+  background: var(--go-soft);
+  color: var(--go);
+}
+.bw-battery-mark.warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.bw-battery-mark.err {
+  background: var(--stop-soft);
+  color: var(--stop);
+}
+.bw-stats {
+  height: 100%;
+  margin: 0;
   display: flex;
   flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+.bw-stat {
+  min-width: 0;
+}
+.bw-stat > dd {
+  margin: 0;
+  overflow: hidden;
+  font-weight: 700;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bw-stats.rows .bw-stat {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}
+.bw-stats.rows .bw-stat + .bw-stat {
+  border-top: 1px solid var(--border);
+}
+.bw-stats.tight .bw-stat {
+  padding: 0;
+}
+.bw-stats.tight .bw-stat > dd {
+  line-height: 1.1;
+}
+.bw-stats.tiles {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 10px;
+}
+.bw-stats.tiles .bw-stat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--bw-radius);
+  background: var(--bg-2);
+}
+
+/* ---------------------------------------------------------------------------------- graph */
+.bw-graph {
   height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   min-width: 0;
 }
 .bw-legend {
+  flex: none;
   display: flex;
-  gap: 10px;
-  align-items: center;
-  height: 24px;
-  overflow: hidden;
-  font-size: 12px;
-}
-.bw-legend-item {
-  display: inline-flex;
-  gap: 5px;
-  align-items: center;
+  align-items: flex-start;
+  gap: 6px;
   min-width: 0;
-  max-width: 260px;
+}
+.bw-legend-chips {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 0;
+  max-height: 58px; /* two rows; more lines than that are still on the graph and in its hover readout */
+  overflow: hidden;
+}
+.bw-legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  height: 27px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--panel-2);
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.bw-legend-chip > b {
+  color: var(--text);
+  font-weight: 600;
+}
+/* A short card with two or more lines: one row of chips with the dot and the value (the name is read out and in the
+   tooltip), so the plot keeps its room. */
+.bw-legend.compact .bw-legend-chips {
+  max-height: 27px;
+}
+.bw-legend.compact .bw-legend-chip {
+  gap: 4px;
+  padding: 0 8px;
+}
+/* A line whose topic this robot does not publish: a dashed chip and a "!" (the words are in the tooltip and read out). */
+.bw-legend-chip.missing {
+  border-style: dashed;
+  border-color: var(--warn);
+}
+.bw-legend-missing {
+  color: var(--warn);
+  font-weight: 800;
 }
 .bw-swatch {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
   flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
 }
-.bw-color-input {
-  width: 38px;
-  height: 32px;
-  padding: 2px;
+.bw-pause {
+  flex: none;
+  font-size: 11px;
 }
+.bw-pause.on {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+/* ---------------------------------------------------------------------------------- radial gauge, gyro */
+.bw-dial {
+  display: block;
+}
+.bw-dial-track {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-linecap: round;
+}
+.bw-dial-face {
+  fill: var(--bg-2);
+  stroke: var(--border-strong);
+}
+.bw-dial-value {
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+}
+.bw-dial-tick {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+.bw-dial-tick.major {
+  stroke: var(--border-input);
+  stroke-width: 1.75;
+}
+.bw-dial-label {
+  fill: var(--muted);
+}
+.bw-dial-number {
+  fill: var(--text);
+  font-weight: 700;
+}
+.bw-dial-units {
+  fill: var(--muted);
+  font-family: var(--font-ui, sans-serif);
+  font-weight: 500;
+}
+.bw-needle > line {
+  stroke: var(--text);
+  stroke-linecap: round;
+}
+.bw-needle.smooth {
+  transition: transform 100ms linear;
+}
+.bw-needle.idle {
+  opacity: 0.35;
+}
+.bw-dial-hub {
+  fill: var(--panel);
+  stroke: var(--text);
+  stroke-width: 2;
+}
+.bw-dial-pointer {
+  fill: var(--accent);
+  stroke: var(--bg-2);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+/* ---------------------------------------------------------------------------------- number bar, voltage view */
 .bw-bar {
   height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 4px;
   min-width: 0;
 }
-.bw-bar.vertical {
-  flex-direction: row;
-  align-items: stretch;
+.bw-bar-value {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.bw-bar.warn .bw-bar-value {
+  color: var(--warn);
+}
+.bw-bar.err .bw-bar-value {
+  color: var(--stop);
 }
 .bw-bar-track {
-  flex: 1;
-  max-height: 28px;
-  background: var(--bg-2);
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  position: relative;
+  flex: none;
+  margin-top: 5px;
   overflow: hidden;
-  display: flex;
-}
-.bw-bar.vertical .bw-bar-track {
-  max-height: none;
-  max-width: 34px;
-  align-items: flex-end;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--bg-2);
 }
 .bw-bar-fill {
-  height: 100%;
-  border-radius: 5px;
-  transition: width var(--dur-fast, 120ms) linear, height var(--dur-fast, 120ms) linear, background var(--dur, 180ms);
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--accent);
 }
-.bw-bar.vertical .bw-bar-fill {
-  width: 100%;
-  height: auto;
+.bw-bar-fill.smooth {
+  transition: transform 100ms linear, background-color var(--dur, 180ms) var(--ease, ease-out);
 }
-.bw-bar-text {
-  text-align: center;
-  font-weight: 600;
+.bw-bar.warn .bw-bar-fill {
+  background: var(--warn);
 }
-.bw-kv {
-  height: 100%;
-  align-content: center;
-  font-size: 14px;
+.bw-bar.err .bw-bar-fill {
+  background: var(--stop);
 }
+/* Threshold notches (amber-below and red-below limits) on the track. */
+.bw-bar-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--warn);
+  box-shadow: 0 0 0 1px var(--bg-2);
+}
+.bw-bar-mark.err {
+  background: var(--stop);
+}
+.bw-bar > .bw-ticks {
+  margin-top: 4px;
+}
+.bw-bar.vertical {
+  align-items: center;
+}
+.bw-bar.vertical .bw-bar-value {
+  max-width: 100%;
+  margin-bottom: 6px;
+}
+.bw-bar-body {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.bw-bar.vertical .bw-bar-track {
+  margin-top: 0;
+}
+.bw-bar.vertical .bw-bar-mark {
+  top: auto;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 2px;
+  margin: 0 0 -1px;
+}
+
+/* ---------------------------------------------------------------------------------- number slider */
 .bw-slider {
+  position: relative;
+  height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  height: 100%;
-  gap: 4px;
+  gap: 2px;
+  min-width: 0;
 }
-.bw-slider input[type="range"] {
-  width: 100%;
+.bw-slider-head {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
 }
 .bw-slider-value {
-  font-size: 16px;
+  grid-column: 2;
+  font-weight: 700;
+  line-height: 1.2;
+  transition: color var(--dur-fast, 120ms) var(--ease, ease-out);
 }
-.bw-numin {
+.bw-slider.dragging .bw-slider-value {
+  color: var(--accent);
+}
+.bw-slider-end {
+  color: var(--muted);
+  font-size: 11px;
+}
+.bw-slider-end:last-child {
+  grid-column: 3;
+  justify-self: end;
+}
+input[type='range'].bw-range {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  display: block;
+  width: 100%;
+  height: var(--bw-thumb, 18px);
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+input[type='range'].bw-range::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: var(--radius-pill, 999px);
+  /* A two-color track: accent up to the thumb, the well after it. */
+  background: linear-gradient(to right, var(--accent) 0, var(--accent) var(--bw-fill, 0px), var(--bg-2) var(--bw-fill, 0px), var(--bg-2) 100%);
+  box-shadow: inset 0 0 0 1px var(--border-input);
+}
+input[type='range'].bw-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--bw-thumb, 18px);
+  height: var(--bw-thumb, 18px);
+  margin-top: calc((8px - var(--bw-thumb, 18px)) / 2);
+  border: 3px solid var(--panel);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--accent), var(--shadow-1, 0 0 0 transparent);
+  transition: transform var(--dur-fast, 120ms) var(--ease, ease-out), box-shadow var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+input[type='range'].bw-range:hover:not(:disabled)::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+input[type='range'].bw-range:active:not(:disabled)::-webkit-slider-thumb {
+  transform: scale(1);
+  box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 7px var(--accent-soft);
+}
+input[type='range'].bw-range:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+input[type='range'].bw-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent);
+}
+input[type='range'].bw-range:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* ---------------------------------------------------------------------------------- number input, text input */
+.bw-numin,
+.bw-textin {
+  position: relative;
   height: 100%;
-  flex-wrap: nowrap;
+  display: flex;
+  flex-direction: column;
   justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+.bw-numin-row,
+.bw-textin-row {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+.bw-numin-row > .input,
+.bw-textin-row > .input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 100%;
 }
 .bw-numin-field {
-  text-align: center;
+  padding: 0 6px;
   font-weight: 600;
+  text-align: center;
 }
-.bw-numin-field.editing {
+.bw-numin-field.editing,
+.input.bw-dirty {
   border-color: var(--accent);
 }
+.btn.bw-step {
+  flex: none;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  font-family: var(--font-mono, monospace);
+  font-size: 18px;
+  line-height: 1;
+}
+.btn.bw-send {
+  flex: none;
+  height: 100%;
+  min-height: 0;
+}
+
+/* ---------------------------------------------------------------------------------- toggle switch */
 .bw-toggle {
+  position: relative;
   height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-}
-.bw-fill {
-  width: 100%;
-  height: 100%;
-  font-weight: 700;
-  overflow: hidden;
-}
-.bw-textin {
-  height: 100%;
-  flex-wrap: nowrap;
-}
-.bw-chooser {
-  height: 100%;
-  justify-content: center;
-}
-.bw-split {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  height: 100%;
-  align-content: center;
-  overflow: auto;
-}
-.bw-split .btn {
-  flex: 1 1 auto;
-  max-width: 100%;
   min-width: 0;
 }
-.bw-tunable {
+.bw-toggle-text {
+  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 700;
+  transition: color var(--dur, 180ms) var(--ease, ease-out);
+}
+.bw-toggle-text.on {
+  color: var(--go);
+}
+
+/* ---------------------------------------------------------------------------------- full-card buttons */
+.btn.bw-fill {
+  position: relative;
+  width: 100%;
   height: 100%;
+  min-height: 0;
+  padding: 4px 12px;
+  gap: 0.45em;
+  overflow: hidden;
+  border-radius: var(--bw-radius);
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  white-space: normal;
+}
+.btn.bw-fill:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.bw-fill-text {
+  min-width: 0;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+/* Lamp of the toggle button: a ring when off, filled when on. */
+.bw-lamp {
+  flex: none;
+  width: 0.62em;
+  height: 0.62em;
+  border: 0.12em solid currentColor;
+  border-radius: 50%;
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out);
+}
+.bw-lamp.on {
+  background: currentColor;
+}
+/* Check that pops in the corner after the robot took a button press. */
+.bw-fill-done {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--go-btn);
+  color: var(--on-go);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  animation: bw-pop var(--dur-slow, 260ms) var(--ease-spring, ease-out) both;
+}
+@keyframes bw-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes bw-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------------- choosers */
+.bw-chooser {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+}
+.bw-chooser > .input {
+  flex: none;
+  width: 100%;
+}
+.bw-chooser-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.bw-chooser-row > .select {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+}
+/* The mark that tells whether the robot confirmed the choice. */
+.bw-confirm {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out), color var(--dur, 180ms) var(--ease, ease-out),
+    box-shadow var(--dur, 180ms) var(--ease, ease-out);
+}
+.bw-confirm.confirmed {
+  background: var(--go-soft);
+  box-shadow: inset 0 0 0 1.5px var(--go);
+  color: var(--go);
+}
+.bw-confirm.unconfirmed {
+  background: var(--warn-soft);
+  box-shadow: inset 0 0 0 1.5px var(--warn);
+  color: var(--warn);
+}
+.bw-confirm.sending {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.bw-chooser-status {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+.bw-chooser-status.confirmed {
+  color: var(--go);
+}
+.bw-chooser-status.unconfirmed {
+  color: var(--warn);
+}
+.bw-split {
+  height: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 6px;
   overflow: auto;
 }
+.btn.bw-pill {
+  flex: 1 1 auto;
+  min-width: 56px;
+  max-width: 100%;
+  min-height: 0;
+  padding: 0 14px;
+  border-radius: var(--radius-pill, 999px);
+}
+.btn.bw-pill.unconfirmed {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+/* ---------------------------------------------------------------------------------- tunable */
+.bw-tunable {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: 6px;
+  padding: 10px 12px;
+  overflow: auto;
+}
+.bw-tunable-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.bw-tunable-name {
+  flex: 0 1 auto;
+  font-size: 13px;
+  font-weight: 600;
+}
+.bw-tunable-head > .chip,
+.bw-tunable-head > .badge {
+  flex: none;
+}
+
+/* ---------------------------------------------------------------------------------- match timer */
 .bw-timer {
   height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-sm);
-  transition: background var(--dur-slow, 250ms) var(--ease, ease-out), color var(--dur-slow, 250ms);
+  gap: 4px;
+  overflow: hidden;
+  border-radius: var(--bw-radius);
+  color: var(--text);
+  transition: background-color var(--dur-slow, 260ms) var(--ease, ease-out), color var(--dur-slow, 260ms) var(--ease, ease-out);
 }
-.bw-timer-time {
-  font-weight: 800;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.bw-timer.running .bw-timer-time {
+.bw-timer.running {
   color: var(--go);
 }
 .bw-timer.endgame {
   background: var(--warn-soft);
-}
-.bw-timer.endgame .bw-timer-time {
   color: var(--warn);
 }
 .bw-timer.last,
 .bw-timer.over {
   background: var(--stop-soft);
-}
-.bw-timer.last .bw-timer-time,
-.bw-timer.over .bw-timer-time {
   color: var(--stop);
 }
-.bw-timer.idle .bw-timer-time {
-  color: var(--muted);
+.bw-timer-phase {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--panel-2);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
 }
+.bw-timer-phase.small {
+  height: 18px;
+  padding: 0 8px;
+  gap: 5px;
+  font-size: 11px;
+}
+/* The dot in the phase pill takes the timer's state color (the words carry the state too). */
+.bw-timer-phase > [aria-hidden] {
+  color: var(--muted);
+  font-size: 0.8em;
+}
+.bw-timer.running .bw-timer-phase > [aria-hidden] {
+  color: var(--go);
+}
+.bw-timer.init .bw-timer-phase > [aria-hidden],
+.bw-timer.endgame .bw-timer-phase > [aria-hidden] {
+  color: var(--warn);
+}
+.bw-timer.last .bw-timer-phase > [aria-hidden],
+.bw-timer.over .bw-timer-phase > [aria-hidden] {
+  color: var(--stop);
+}
+.bw-timer-time {
+  flex: none;
+  display: flex;
+  font-family: var(--font-head, sans-serif);
+  font-weight: 800;
+  line-height: 0.9;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.bw-timer-time > .digit {
+  width: 0.62em;
+  text-align: center;
+}
+.bw-timer-time > .colon {
+  position: relative;
+  top: -0.06em;
+  width: 0.3em;
+  text-align: center;
+}
+.bw-timer-bar {
+  flex: none;
+  width: min(100%, 520px);
+  height: 6px;
+  margin-top: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--bg-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.bw-timer-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+  transform-origin: left center;
+  transition: transform 100ms linear;
+}
+
+/* ---------------------------------------------------------------------------------- OpMode control */
 .bw-opmode {
+  height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  height: 100%;
   justify-content: center;
+  gap: 8px;
   min-width: 0;
 }
-.bw-opmode .select {
-  width: 100%;
+.bw-opmode.compact {
+  gap: 4px;
 }
-.bw-opmode.big .btn {
-  padding: 10px 16px;
-  font-size: 15px;
+.bw-opmode-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
+.bw-opmode-top > .select {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+}
+.bw-opmode-state {
+  flex: none;
+}
+.bw-opmode-steps {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.bw-opmode.compact .bw-opmode-steps {
+  gap: 6px;
+}
+.btn.bw-op {
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 6px;
+  gap: 6px;
+  overflow: hidden;
+  border-radius: var(--bw-radius);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+.bw-opmode.compact .btn.bw-op {
+  padding: 0 2px;
+  gap: 4px;
+  border-radius: var(--radius-sm, 8px);
+  font-size: 12px;
+}
+.bw-opmode.tight .btn.bw-op {
+  padding: 0 2px;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.bw-opmode.tight .bw-opmode-steps {
+  gap: 6px;
+}
+.bw-opmode.narrow .bw-op-glyph {
+  display: none;
+}
+.bw-opmode.micro .bw-opmode-top {
+  gap: 6px;
+}
+.bw-opmode.micro .btn.bw-op {
+  flex: none;
+  padding: 0 8px;
+  border-radius: var(--radius-sm, 8px);
+  font-size: 12px;
+}
+.bw-opmode.micro .btn.bw-op.square {
+  justify-content: center;
+  padding: 0;
+}
+/* Micro layout while an OpMode is active: its name and state take the place of the (locked) OpMode list. */
+.bw-opmode-active {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.bw-opmode-active-mark {
+  flex: none;
+  font-size: 0.8em;
+}
+.bw-opmode-active-mark.running {
+  color: var(--go);
+}
+.bw-opmode-active-mark.init {
+  color: var(--warn);
+}
+.bw-op-glyph {
+  font-size: 0.8em;
+}
+/* Step number: a small disc tinted with the color of what it sits on. */
+.bw-op-step {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 20%, transparent);
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1;
+}
+.bw-opmode-top > .bw-op-step {
+  color: var(--text-2);
+}
+/* The hint wraps instead of losing its end (the widget leaves it the lines it needs, or moves it to the tooltip). */
+.bw-opmode-hint {
+  flex: none;
+  display: block;
+  min-width: 0;
+  line-height: 18px;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+.bw-opmode > .ws-compact {
+  flex: none;
+}
+.bw-opmode > .ws-compact .ws-title {
+  line-height: 18px;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+.bw-opmode-state > svg {
+  flex: none;
+}
+
+/* INIT / START / STOP that cannot be pressed right now keep their identity: outlined (dashed, so "not now" never
+   relies on color) in their own color, on a faint tint of it, with the label in that color at full strength
+   (--accent, --go, and --stop are text colors: 4.5:1 or more on the card in both themes and with any team color).
+   Shared by the OpMode control widget and the page OpMode runner (special/OpModeRunner.tsx). */
+.btn.op-keep {
+  --op-ink: var(--accent);
+}
+.btn.op-keep.go {
+  --op-ink: var(--go);
+}
+.btn.op-keep.stop {
+  --op-ink: var(--stop);
+}
+.btn.op-keep:disabled {
+  opacity: 1;
+  border: 1px dashed color-mix(in srgb, var(--op-ink) 60%, transparent);
+  background: color-mix(in srgb, var(--op-ink) 7%, transparent);
+  color: var(--op-ink);
+  box-shadow: none;
+  transform: none;
+}
+
+/* ---------------------------------------------------------------------------------- telemetry */
 .bw-telemetry {
   height: 100%;
+  display: grid;
+  grid-template-columns: fit-content(46%) minmax(0, 1fr);
+  align-content: start;
+  gap: 2px 14px;
+  padding: 10px 12px;
   overflow: auto;
-  line-height: 1.45;
-  padding: 2px;
+  line-height: 1.5;
 }
 .bw-tel-line {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  display: contents;
 }
 .bw-tel-key {
   color: var(--accent);
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
-.bw-log {
-  height: 100%;
-  overflow: auto;
-  font-size: 12px;
-  line-height: 1.5;
-}
-.bw-log-line {
+.bw-tel-value {
+  min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.bw-log-line.warn b {
+.bw-tel-line.plain > .bw-tel-value {
+  grid-column: 1 / -1;
+}
+
+/* ---------------------------------------------------------------------------------- log */
+.bw-log-wrap {
+  position: relative;
+  height: 100%;
+}
+.bw-log {
+  height: 100%;
+  padding: 8px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.bw-log-line {
+  padding: 1px 6px;
+  border-radius: var(--radius-xs, 6px);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bw-log-line + .bw-log-line {
+  margin-top: 1px;
+}
+.bw-log-time,
+.bw-log-src {
+  color: var(--muted);
+}
+.bw-log-level {
+  color: var(--muted);
+}
+.bw-log-line.warn {
+  background: var(--warn-soft);
+}
+.bw-log-line.warn .bw-log-level {
   color: var(--warn);
 }
 .bw-log-line.error {
+  background: var(--stop-soft);
   color: var(--stop);
 }
+.bw-log-line.error .bw-log-level {
+  color: var(--stop);
+}
+.bw-log-line.debug {
+  color: var(--text-2);
+}
+.btn.bw-log-latest {
+  position: absolute;
+  right: 16px;
+  bottom: 10px;
+  border-radius: var(--radius-pill, 999px);
+  box-shadow: var(--shadow-2, none);
+  animation: bw-rise var(--dur, 180ms) var(--ease, ease-out) both;
+}
+
+/* ---------------------------------------------------------------------------------- alerts */
 .bw-alerts {
   height: 100%;
-  min-height: 0;
-}
-.bw-alert-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  overflow: auto;
+  padding: 8px 12px 12px;
   min-height: 0;
 }
+.bw-alerts-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--control-h-sm, 28px);
+}
+.bw-alert-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
+}
 .bw-alert {
-  padding: 6px 9px;
-  border-radius: var(--radius-sm);
-  border-left: 4px solid var(--accent);
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--bw-radius);
   background: var(--accent-soft);
+  animation: bw-rise var(--dur, 180ms) var(--ease, ease-out) both;
 }
 .bw-alert.warn {
-  border-left-color: var(--warn);
   background: var(--warn-soft);
 }
 .bw-alert.error {
-  border-left-color: var(--stop);
   background: var(--stop-soft);
 }
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
+.bw-alert-icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--btn-primary-bg, var(--accent));
+  color: var(--btn-primary-text, var(--accent-text));
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
 }
+.bw-alert.warn .bw-alert-icon {
+  background: var(--warn-btn);
+  color: var(--on-warn);
+}
+.bw-alert.error .bw-alert-icon {
+  background: var(--stop-btn);
+  color: var(--on-stop);
+}
+.bw-alert-body {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.bw-alert-body > .hint {
+  margin-top: 2px;
+  color: var(--text-2);
+}
+.bw-alert-time {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 22px;
+}
+
+/* ---------------------------------------------------------------------------------- reduced motion */
 @media (prefers-reduced-motion: reduce) {
+  .bw-needle.smooth,
+  .bw-bar-fill.smooth,
+  .bw-timer-bar > span,
   .bw-bool,
-  .bw-bar-fill,
   .bw-cell,
-  .bw-timer {
+  .bw-timer,
+  input[type='range'].bw-range::-webkit-slider-thumb {
     transition: none;
+  }
+  .bw-fill-done,
+  .bw-alert,
+  .btn.bw-log-latest,
+  .ws-in,
+  .ws-offline .ws-tile,
+  .ws-waiting .ws-tile {
+    animation: none;
   }
 }

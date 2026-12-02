@@ -1,10 +1,15 @@
 // The app's pages (left navigation).  Order = navigation order.
-import type { ComponentType } from 'react';
+//
+// Optional pages (`optional: true`) are listed only when they apply to the robot: Shooter & Vision shows when the
+// robot (or the last one this laptop connected to) has a camera, vision topics, a shot table, or a flywheel.  The
+// navigation reads the list from useNavPages(); a per-page Automatic / Always / Never choice is stored with
+// setPageVisibility() (for Settings > Appearance).  `pages` stays the full list, so navigate() reaches every page.
+import { useMemo, useSyncExternalStore, type ComponentType } from 'react';
 import DashboardPage from './DashboardPage';
 import DriverPage from './DriverPage';
 import TunablesPage from './TunablesPage';
 import TestDayPage from './TestDayPage';
-import ShooterPage from './ShooterPage';
+import ShooterPage, { useShooterPageRelevant } from './ShooterPage';
 import AutosPage from './AutosPage';
 import HardwarePage from './HardwarePage';
 import CodePage from './CodePage';
@@ -16,25 +21,94 @@ import SettingsPage from './SettingsPage';
 export interface PageDef {
   id: string;
   label: string;
-  /** Single emoji / symbol used as the nav icon. */
+  /** Text fallback for the nav icon; App.tsx draws the real (SVG) icons by page id. */
   icon: string;
   section: 'Robot' | 'Tune' | 'Code' | 'Help';
   component: ComponentType;
   /** One-line description shown as the nav tooltip. */
   hint: string;
+  /** Listed only when it applies to the robot (or the user chose Always); see useNavPages. */
+  optional?: boolean;
 }
 
 export const pages: PageDef[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: '▦', section: 'Robot', component: DashboardPage, hint: 'Your widget tabs (like Elastic): drag topics onto the grid' },
-  { id: 'driver', label: 'Drive Station', icon: '▶', section: 'Robot', component: DriverPage, hint: 'Choose, INIT, start and stop OpModes; telemetry; laptop gamepad' },
+  { id: 'dashboard', label: 'Dashboard', icon: '▦', section: 'Robot', component: DashboardPage, hint: 'Tabs of live widgets: drag robot values onto the grid, then move and resize them' },
+  { id: 'driver', label: 'Drive Station', icon: '▶', section: 'Robot', component: DriverPage, hint: 'Choose, INIT, START, and STOP OpModes; telemetry; laptop gamepad' },
   { id: 'testday', label: 'Test Day', icon: '☑', section: 'Robot', component: TestDayPage, hint: 'Run a markdown checklist (docs/TEST_DAY.md) with live values and notes' },
-  { id: 'hardware', label: 'Hardware', icon: '⚙', section: 'Robot', component: HardwarePage, hint: 'Configured devices, name check, live readings, device tester' },
+  { id: 'hardware', label: 'Hardware', icon: '⚙', section: 'Robot', component: HardwarePage, hint: 'Configured devices, name check, live readings, and the device tester' },
   { id: 'tunables', label: 'Tunables', icon: '⚖', section: 'Tune', component: TunablesPage, hint: 'Edit constants live, save on the robot, write them back into the code' },
-  { id: 'shooter', label: 'Shooter & Vision', icon: '◎', section: 'Tune', component: ShooterPage, hint: 'Limelight view, shot table builder, flywheel tuning, trajectory' },
+  {
+    id: 'shooter',
+    label: 'Shooter & Vision',
+    icon: '◎',
+    section: 'Tune',
+    component: ShooterPage,
+    hint: 'Camera and aim readout, shot table, and flywheel tuning (listed when the robot has them)',
+    optional: true,
+  },
   { id: 'autos', label: 'Autos & Field', icon: '⌖', section: 'Tune', component: AutosPage, hint: 'Pick and run autos, watch the robot on the field' },
-  { id: 'code', label: 'Code & Deploy', icon: '⇪', section: 'Code', component: CodePage, hint: 'Get code (GitHub, folder, robot), build, deploy over Wi-Fi or USB' },
-  { id: 'integrations', label: 'Robot Web Apps', icon: '⧉', section: 'Code', component: IntegrationsPage, hint: 'RC console, Pedro tuner, Limelight UI, Android Studio, VS Code' },
-  { id: 'logs', label: 'Logs & Recordings', icon: '☰', section: 'Code', component: LogsPage, hint: 'Robot log, Kinetic messages, record and replay sessions' },
+  { id: 'code', label: 'Code & Deploy', icon: '⇪', section: 'Code', component: CodePage, hint: 'Get code (GitHub, folder, or robot), build, and deploy over Wi-Fi or USB' },
+  { id: 'integrations', label: 'Robot Web Apps', icon: '⧉', section: 'Code', component: IntegrationsPage, hint: 'The RC console and the web tools your robot code includes, plus your editors' },
+  { id: 'logs', label: 'Logs & Recordings', icon: '☰', section: 'Code', component: LogsPage, hint: 'Robot log, Kinetic messages, and session recording and replay' },
   { id: 'docs', label: 'Help', icon: '?', section: 'Help', component: DocsPage, hint: 'How to use Kinetic' },
-  { id: 'settings', label: 'Settings', icon: '⚑', section: 'Help', component: SettingsPage, hint: 'Connection, layouts, app settings' },
+  { id: 'settings', label: 'Settings', icon: '⚑', section: 'Help', component: SettingsPage, hint: 'Robot address, appearance and team color, layouts, project folder, and shortcuts' },
 ];
+
+// ------------------------------------------------------------------------------------------------ page visibility
+
+/** auto = listed when it applies to the robot; show = always; hide = never (optional pages only). */
+export type PageVisibility = 'auto' | 'show' | 'hide';
+
+const VIS_KEY = 'kinetic.pageVisibility';
+let visibility: Record<string, PageVisibility> = (() => {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIS_KEY) ?? '{}') as unknown;
+    return v && typeof v === 'object' ? (v as Record<string, PageVisibility>) : {};
+  } catch {
+    return {};
+  }
+})();
+const visListeners = new Set<() => void>();
+function subscribeVisibility(l: () => void) {
+  visListeners.add(l);
+  return () => {
+    visListeners.delete(l);
+  };
+}
+
+/** The pages a user can show or hide (for a Settings control). */
+export const optionalPages = (): PageDef[] => pages.filter((p) => p.optional);
+
+export function setPageVisibility(id: string, v: PageVisibility) {
+  visibility = { ...visibility, [id]: v };
+  if (v === 'auto') delete visibility[id];
+  try {
+    localStorage.setItem(VIS_KEY, JSON.stringify(visibility));
+  } catch {
+    /* private mode */
+  }
+  visListeners.forEach((l) => l());
+}
+
+export function usePageVisibility(id: string): PageVisibility {
+  return useSyncExternalStore(subscribeVisibility, () => visibility[id] ?? 'auto');
+}
+
+/**
+ * The pages to list in the navigation, in order.  An optional page is listed when it applies to the robot (or its
+ * visibility is "show"), and always while it is the page on screen (`activeId`), so the current page never vanishes.
+ */
+export function useNavPages(activeId?: string): PageDef[] {
+  const vis = useSyncExternalStore(subscribeVisibility, () => visibility);
+  const shooter = useShooterPageRelevant();
+  return useMemo(
+    () =>
+      pages.filter((p) => {
+        if (!p.optional || p.id === activeId) return true;
+        const v = vis[p.id] ?? 'auto';
+        if (v !== 'auto') return v === 'show';
+        return p.id === 'shooter' ? shooter : true;
+      }),
+    [vis, shooter, activeId],
+  );
+}

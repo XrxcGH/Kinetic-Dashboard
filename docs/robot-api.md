@@ -1,77 +1,1304 @@
 # Robot API
 
-Everything is a static method of `com.kinetic.Kinetic`. Every call is cheap, thread-safe, safe to call every loop, and never throws into your code. Calls made before the server starts are kept and applied when it starts.
+The Kinetic library is plain Java 8 in the package `com.kinetic`. Your robot code calls static methods of `com.kinetic.Kinetic` (and, for libraries you already use, `com.kinetic.adapt.KineticAdapters`). The same rules hold for every call on this page:
 
-Topic names use `/` to make folders, for example `Shooter/VelocityTps`.
+- **It never throws into your code.** A bad argument or a failure is logged once to the Kinetic log and the robot log, then at most once every 10 seconds.
+- **It is cheap and safe in loops.** Most calls allocate nothing when the value did not change (see [Thread safety and cost](#thread-safety-and-cost)).
+- **It works before the server starts.** Calls made early, for example in an `@OnCreateEventLoop` method, are kept and sent when the laptop connects.
+- **It does nothing in competition mode.** Every call returns after one check, inputs return their defaults, and buttons return `false` (see [Competition mode](#competition-mode)).
+
+Topic names use `/` to make folders, for example `Arm/Angle` or `Drive/Heading`. Name them after your own mechanisms. A **role** (`meta.role`) sent with a topic says what the value means (a setpoint, a camera's `tx`, the battery voltage), so a topic does not need a particular name to be understood. See [Roles](#roles).
+
+| I want to | Use |
+|---|---|
+| Graph or show any value | [`Kinetic.put`](#send-values), or keep your `telemetry.addData` (captured as `Telemetry/<caption>`) |
+| Show the robot on the field | [`Kinetic.odometry`](#odometry), [`Kinetic.pose`](#the-field), or an [adapter](#adapters-for-libraries-you-already-use) for Pedro Pathing, Road Runner, the Pinpoint, or the OTOS |
+| Show what a camera sees | [`Kinetic.vision`](#vision), or the Limelight or VisionPortal [adapter](#adapters-for-libraries-you-already-use) |
+| Tune a flywheel, arm, or lift | [`Kinetic.mechanism`](#mechanisms-and-motors) with [`Kinetic.pidf`](#live-gains) or [`@KineticTunable`](#tunable-constants) fields |
+| Change a value from the laptop | [`Kinetic.number`, `toggle`, `text`, `chooser`, `button`](#get-input-from-the-laptop) |
+| Pick an auto before START | [`Kinetic.chooser`](#get-input-from-the-laptop) |
+| Show a planned auto | [`Kinetic.route`](#planned-autonomous-routes), or the [Auto Builder](#autos-from-the-auto-builder) |
+| Turn Kinetic off for an event | [Competition mode](#competition-mode) |
+
+Complete OpModes for common setups are in [Examples](#examples): Pedro Pathing, Road Runner, a VisionPortal webcam, a Limelight, an arm or lift PIDF tuner, and OnBot Java.
 
 ## Send values
 
-| Call | Shows up as |
-|---|---|
-| `Kinetic.put(String name, double v)` | A number: graph, number, gauge, bar. |
-| `Kinetic.put(String name, boolean v)` | True/false: a green ✓ / red ✕ boolean box. |
-| `Kinetic.put(String name, String v)` | Text. |
-| `Kinetic.put(String name, double[] v)` | A number list. |
-| `Kinetic.put(String name, String[] v)` | A text list. |
-| `Kinetic.putJson(String name, String json)` | Any JSON (advanced). |
+| Call | Topic type | Shows up as |
+|---|---|---|
+| `Kinetic.put(String name, double v)` (also `float`, `int`, `long`) | number | Graph, number, gauge, bar. |
+| `Kinetic.put(String name, double v, String units)` | number with `meta.units` | The same, with the units shown next to it. |
+| `Kinetic.put(String name, boolean v)` | boolean | A green ✓ / red ✕ boolean box. |
+| `Kinetic.put(String name, String v)` | text | Text. `null` is sent as `""`. |
+| `Kinetic.put(String name, Enum<?> v)` | text | The constant's `name()`. |
+| `Kinetic.put(String name, double[] v)` (also `float[]`, `int[]`, `long[]`) | number list | A list. The array is copied, so you may reuse it. |
+| `Kinetic.put(String name, boolean[] v)` | boolean list | A list. |
+| `Kinetic.put(String name, String[] v)` | text list | A list, such as tag IDs or route names. |
+| `Kinetic.put(String name, List<?> v)` | number, text, or boolean list; else JSON | All numbers become a number list, all strings a text list, all booleans a boolean list, anything else a JSON array. |
+| `Kinetic.put(String name, Map<String, ?> v)` | JSON | A JSON object. |
+| `Kinetic.put(String name, Object v)` | depends | A boxed number is a number, a `CharSequence` is text, an array or collection follows the rules above, anything else is `String.valueOf(v)`. |
+| `Kinetic.putJson(String name, String json)` | JSON | Any valid JSON (invalid JSON is logged and ignored). |
 
-Telemetry is captured without any call: `telemetry.addData("Flywheel", v)` becomes the topic `Telemetry/Flywheel`.
+```java
+Kinetic.put("Arm/Angle", angleDeg);
+Kinetic.put("Shooter/Velocity", flywheel.getVelocity(), "ticks/s");
+Kinetic.put("Intake/State", intakeState);                          // an enum: its name()
+Kinetic.put("Auto/Steps", Arrays.asList("Shoot", "Intake", "Park"));  // a text list
+```
+
+Telemetry is captured without any call: `telemetry.addData("Flywheel", v)` becomes the topic `Telemetry/Flywheel`, and numbers stay numbers.
+
+Notes:
+
+- `put` of a `List`, `Map`, or `Object` converts the value on every call: keep those out of tight loops.
+- `Kinetic.put(name, null)` does not compile (it matches more than one overload). Write `Kinetic.put(name, (String) null)`.
+- A topic that changes type (a number written as text) is announced again with the new type.
+
+### Topic handles and groups
+
+`Kinetic.topic(name)` returns a `KineticTopic`: one topic with its metadata, and writes that allocate nothing when the value is unchanged (arrays included). The same instance comes back for the same name, so keeping it in a field and calling `Kinetic.topic(name)` every loop cost the same.
+
+```java
+KineticTopic vel = Kinetic.topic("Shooter/Velocity").units("ticks/s").label("Flywheel")
+        .role(KineticRoles.MEASURED).group("Shooter");
+vel.put(flywheel.getVelocity());                                     // every loop
+```
+
+| `KineticTopic` call | Does |
+|---|---|
+| `units(s)`, `label(s)`, `description(s)` | Units shown next to the value, a short display name, and one sentence of help. `null` removes it. |
+| `role(s)`, `group(s)` | What the value means (a [`KineticRoles`](#roles) constant) and which mechanism, camera, or drive it belongs to. |
+| `min(v)`, `max(v)`, `step(v)` | On a number the laptop can edit, the robot refuses a value outside `[min, max]` and clamps the value it returns; on a readout, the display range. `NaN` removes it. |
+| `meta(key, value)` | Any other metadata key (`String`, `double`, or `boolean`). |
+| `put(...)`, `putJson(json)` | The same overloads as `Kinetic.put`. |
+| `number(def)`, `toggle(def)`, `text(def)`, `button()` | The [laptop inputs](#get-input-from-the-laptop), carrying this handle's metadata. |
+| `name()` | The full topic name. |
+
+Set metadata once (in `init`), not every loop: a change of metadata announces the topic again.
+
+`Kinetic.group(prefix)` returns a `KineticGroup`, a name prefix over the whole value and input API, so a subsystem writes short names. `"Shooter"` and `"Shooter/"` are the same group.
+
+```java
+KineticGroup shooter = Kinetic.group("Shooter");
+shooter.put("Velocity", flywheel.getVelocity(), "ticks/s");          // Shooter/Velocity
+double kP = shooter.number("kP", 0.1, 0, 2, 0.001);                  // Shooter/kP
+KineticGroup feeder = shooter.group("Feeder");                       // Shooter/Feeder/...
+```
+
+A group has every `put` overload, `putJson`, `number` (with or without a range), `toggle`, `text`, both `chooser` forms, `button`, `topic(leaf)`, `group(sub)`, `name(leaf)` (the full name), and `prefix()`.
 
 ## The field
 
-Inches and radians. The default frame is Pedro Pathing's (0 to 144 inches, origin in a field corner); call `Kinetic.setFieldFrame("ftc")` once for the FTC frame (origin at the field center).
+Inches and radians (counter-clockwise, 0 along the frame's +x). Tell Kinetic which field frame your coordinates use: see [Field frames](#field-frames).
 
 | Call | Draws |
 |---|---|
 | `Kinetic.pose("Robot", x, y, heading)` | A robot with a heading arrow (topic `Field/Robot`). Use other names for more poses, for example `"Vision"` or `"Target"`. |
+| `Kinetic.pose("Robot", x, y, heading, tagsInView)` | The same, plus where the pose comes from: the number of AprilTags it is checked against right now. `1` or more draws a green, solid **tag fix**; `0` an amber, dashed **odometry estimate** with an uncertainty ring; a negative number sends the plain 3-number pose (source unknown). See [Pose source](autos-field.md#pose-source-tag-fix-or-odometry). |
+| `Kinetic.odometry("Robot")...send()` | The same pose plus velocity and heading, with unit conversion. See [Odometry](#odometry). |
 | `Kinetic.path("Path", new double[]{x0, y0, x1, y1, ...})` | A line through the points (topic `Field/Path`). |
 | `Kinetic.pathPoints("Path", listOfXy)` | The same from a `List<double[]>` of `{x, y}`. |
-| `Kinetic.field("Overlay").rect(x, y, w, h, "#ef4444").circle(x, y, r, color).line(pts, color).poly(pts, color, fill).text(x, y, "HIVE", color).robot(x, y, h, w, l, color).send()` | Shapes (zones, obstacles, targets). Send static drawings once. |
+| `Kinetic.field("Overlay").rect(x, y, w, h, "#ef4444").circle(x, y, r, color).line(pts, color).poly(pts, color, fill).text(x, y, "HIVE", color).robot(x, y, h, w, l, color).send()` | Shapes (zones, obstacles, targets). `rect` starts at its minimum corner; `poly` closes the shape and `fill` may be `null`. Send static drawings once. |
+| `Kinetic.route("Auto")...send()` | A planned autonomous route with a shape for each step (topic `Field/Auto`). See [Planned autonomous routes](#planned-autonomous-routes). |
+| `Kinetic.routeStep("Auto", index)` | The step of that route the robot is doing now (topic `Field/AutoStep`); `-1` when it is not running. |
+
+Count only tags from a fresh camera frame for `tagsInView` (for example frames at most 0.25 s old), so the dashboard stops showing a tag fix soon after the tags leave the view.
+
+### Field frames
+
+| Frame | Coordinates | Used by | Call |
+|---|---|---|---|
+| `"pedro"` | 0 to 144 in, origin in the corner where the red alliance wall meets the audience side, +x from the red wall toward blue, +y away from the audience | Pedro Pathing | `Kinetic.setFieldFrame("pedro")` |
+| `"ftc"` | The official FTC field coordinate system: −72 to 72 in, origin at the field center, +y from the red wall toward blue | Road Runner, SparkFun OTOS, the SDK's AprilTag localization, the Limelight's botpose, and most other code | `Kinetic.setFieldFrame("ftc")` |
+
+The two frames are turned 90 degrees from each other, not only shifted: Kinetic converts positions and headings the same way Pedro Pathing's `FTCCoordinates` does.
+
+There are two ways to say which frame your numbers are in:
+
+- **In your code (best):** call `Kinetic.setFieldFrame("ftc")` or `("pedro")` once, before the first `pose`, `path`, `field`, or `route` call, for example in an `@OnCreateEventLoop` method or at the start of `init`. Every field topic then carries its frame, and every laptop draws it correctly with no setup. The code always wins over the app's settings. `Kinetic.fieldFrame()` returns the frame you set, or `null`.
+- **In the app:** if your code never calls `setFieldFrame`, the field topics carry no frame, and the app's **Field frame** setting decides: **Settings → Project → Field and robot** for every Field widget, or the **Frame** setting of one Field widget. **Automatic** (the default) means Pedro.
+
+So a team with FTC-frame poses that does neither sees the robot shifted by half a field and turned by 90 degrees. Either fix works; the line of code fixes it for every laptop.
+
+One topic can also carry its own frame: `Kinetic.odometry(name).frame("ftc")`, `Kinetic.vision(name).frame("ftc")`, and the adapters (Pedro poses are `pedro`; Road Runner, Limelight, and AprilTag poses are `ftc`) set it on their own topics, and it wins over `setFieldFrame`.
+
+### Robot size
+
+`Kinetic.setRobotSize(widthIn, lengthIn)` (width side to side, length front to back) sets the outline the Field widget draws for every pose. Without it, Kinetic uses a route's `.robot(w, l)`, the size in **Settings → Project → Field and robot** or the widget's own setting, and otherwise 18 × 18 in, the largest robot the rules allow.
+
+### Odometry
+
+`Kinetic.odometry(name)` returns a `KineticOdometry`: set it up once, then stage the values each loop and `send()` them. It converts from your units and publishes, always in inches and radians:
+
+| Topic (for `Kinetic.odometry("Robot")`) | Value | Role |
+|---|---|---|
+| `Field/Robot` | `[x, y, heading]`, or `[x, y, heading, tagsInView]` (the same topic `Kinetic.pose` writes) | (kind `pose`) |
+| `Robot/Velocity` | `[vx, vy, omega]` in in/s and rad/s, with `meta.relative` = `field` or `robot` | `chassisSpeeds` |
+| `Robot/HeadingDeg` | Heading in degrees | `heading` |
+
+```java
+KineticOdometry odo = Kinetic.odometry("Robot").inMeters().degrees();                  // once
+odo.pose(xM, yM, headingDeg).velocity(vxM, vyM, omegaDeg).tagsInView(tagCount).send(); // every loop
+```
+
+| Call | Does |
+|---|---|
+| `inInches()` (default), `inMeters()`, `inCentimeters()`, `inMillimeters()`, `inFeet()` | The unit of the positions and speeds you pass. |
+| `radians()` (default), `degrees()` | The unit of the headings and turn rates you pass. |
+| `frame("pedro" or "ftc")` | This pose's field frame; `null` follows `Kinetic.setFieldFrame`. |
+| `publishHeading(false)` | Do not publish `<name>/HeadingDeg`. |
+| `pose(x, y, heading)` | The robot's pose. |
+| `velocity(vx, vy, omega)` | Field-relative velocity. |
+| `robotVelocity(vx, vy, omega)` | Robot-relative velocity: `vx` forward, `vy` left. |
+| `tagsInView(n)`, `visionFix(boolean)` | The pose source for this send (see `Kinetic.pose` above). |
+| `send()` | Publishes what was set since the last `send()`, then forgets it. |
+| `name()`, `poseTopic()` | The name, and the pose topic (`Field/<name>`). |
+
+Use one `KineticOdometry` per name from one thread (the OpMode thread). Do not also call `Kinetic.pose` for the same name with a different frame.
+
+## Planned autonomous routes
+
+`Kinetic.route(name)` returns a `com.kinetic.RoutePlan` builder. Add the steps in the order the robot does them, then `send()` it. The Field widget draws each step with its own shape (see [The planned route](autos-field.md#the-planned-route)) and the Autos & Field page lists the steps. While the route runs, send the index of the current step with `Kinetic.routeStep`.
+
+```java
+// When the route or the alliance changes (and once at START), not every loop:
+Kinetic.route("Auto")                                   // topic Field/Auto
+        .name("Near: shoot, intake, park").alliance("red").totalSec(9)
+        .start(56, 8, Math.PI / 2)                                                     // 0
+        .drive(new double[]{56, 8, 58, 46, 60, 84}, "To the shooting spot").times(0, 1.4) // 1
+        .score(60, 84, 2.3, 16, 132, 3, "Shoot 3").times(1.4, 4.0).nominal()           // 2
+        .drive(new double[]{60, 84, 40, 60}).times(4.0, 5.0)                           // 3
+        .intake(40, 60, Math.PI, 24, 60, 3, "Intake row 2 (+3)").times(5.0, 6.5)       // 4
+        .waitAt(40, 60, Math.PI, 1.0).times(6.5, 7.5)                                  // 5
+        .drive(new double[]{40, 60, 38, 33}).times(7.5, 9.0)                           // 6
+        .park(38, 33, Math.PI / 2).times(9.0, 9.0)                                     // 7
+        .send();
+
+// Every loop while the route runs (cheap): the step it is doing now, counting from 0.
+Kinetic.routeStep("Auto", stepIndex);                   // topic Field/AutoStep
+
+// In stop(), or when the route is refused:
+Kinetic.routeStep("Auto", -1);
+```
+
+| Builder call | Does |
+|---|---|
+| `.name(text)`, `.id(text)` | The title shown on the dashboard, and a machine id. |
+| `.alliance("red")` or `"blue"` | Draws the path in that alliance's color. Anything else clears it. |
+| `.color("#22c55e")` | Draws the path in this color instead. |
+| `.robot(widthIn, lengthIn)` | The footprint for the start, stance, park, and end outlines (default: the widget's robot size). |
+| `.totalSec(seconds)` | The planned length of the whole route. |
+| `.start(x, y, h)` | **Start**: the starting pose. |
+| `.drive(xyPath)`, `.drive(xyPath, label)` | **Drive**: a leg as `{x0, y0, x1, y1, ...}`. Sample curves every few inches. |
+| `.intake(x, y, h, targetX, targetY, count, label)` | **Intake**: stand at `(x, y, h)` and pick up `count` pieces at the target. |
+| `.score(x, y, h, aimX, aimY, count, label)` | **Score**: stand at `(x, y, h)` and launch `count` pieces at the aim point. |
+| `.waitAt(x, y, h, seconds)` | **Wait** at a pose. |
+| `.park(x, y, h)` | **Park**. |
+| `.end(x, y, h)` | **End**: the final pose. Optional: without it, the route ends at the last pose of the last step that has one (markers do not count). |
+| `.marker(x, y, label)` | **Marker**: a labeled pin. Its heading is always 0 and is not used. |
+| `.times(t0, t1)` | The planned start and end of the **last added** step, in seconds from the start of autonomous. |
+| `.nominal()` | The last step's pose is decided at run time: drawn dashed. |
+| `.error()` | The last step was flagged by your own route checker: amber outline and a "!" badge. |
+| `.note(text)` | A note on the last step, shown under it in the **Planned route** list on the Autos & Field page. |
+| `.send()` | Publishes the plan as `Field/<name>` (kind `route`) in the current field frame. |
+| `.size()`, `.toJson()` | The number of steps so far; the plan as JSON (for tests). |
+
+- Units are inches and radians, in the field frame set with `Kinetic.setFieldFrame` (call it before `send()`).
+- `times`, `nominal`, `error`, and `note` change the step added last. Before the first step they do nothing. A time that is NaN or infinite is left out.
+- The index for `routeStep` counts every step you added, starting at 0, markers included. The plan above has 8 steps (0 to 7).
+- Build and send a new plan only when the route changes. `routeStep` is cheap enough for every loop, but sending it only when the number changes is cheaper still.
+- Every builder call is safe: nothing throws into your code, and a broken step is skipped on the dashboard while the rest still draw.
 
 ## Get input from the laptop
 
-Each call creates the control on first use and returns its current value.
+Each call creates the control on first use and returns its current value (the default until someone changes it).
 
 | Call | Laptop control |
 |---|---|
-| `double v = Kinetic.number("Tuning/Target", 1200)` | Number input or slider. |
-| `boolean on = Kinetic.toggle("Tuning/Enabled", false)` | Switch or toggle button. |
-| `String s = Kinetic.text("Tuning/Note", "")` | Text box. |
-| `String pick = Kinetic.chooser("Auto/Route", new String[]{"A", "B"}, "A")` | Dropdown or a row of buttons. |
-| `if (Kinetic.button("Shooter/Record row")) { ... }` | A button; `true` once per press. |
+| `double v = Kinetic.number("Shooter/Target", 1200)` | Number input. |
+| `double v = Kinetic.number("Shooter/Target", 1200, 0, 2400, 10)` | Number input or slider with a range and step. The robot refuses a value outside `[min, max]` (the laptop shows why) and the value returned is clamped to the range. Use `Double.NaN` for an open end. |
+| `boolean on = Kinetic.toggle("Intake/Enabled", false)` | Switch or toggle button. |
+| `String s = Kinetic.text("Test/Note", "")` | Text box. |
+| `String pick = Kinetic.chooser("Auto/Start", new String[]{"Left", "Right"}, "Left")` | Dropdown or a row of buttons. |
+| `Route r = Kinetic.chooser("Auto/Route", Route.NEAR)` | Dropdown of an enum's constants; returns the selected constant. |
+| `if (Kinetic.button("Shooter/Record row")) { ... }` | A button: `true` once per press. |
 
-Your code can also change these values with `Kinetic.put(...)` (for example when the D-pad changes the route): the laptop shows the new value, and the next `chooser`/`number` call returns whichever side changed last.
+Your code can also change these values with `Kinetic.put(...)` (for example when the D-pad changes the route): the laptop shows the new value, and the next `chooser`/`number` call returns whichever side changed last. Every chooser appears in the **Auto choices** card and the **Choosers** panel of the Autos & Field page, under any name.
 
-## Tunable constants
+## Tuning
+
+Kinetic offers three ways to tune, from most permanent to least:
+
+| Way | Survives a restart | Best for |
+|---|---|---|
+| [`Kinetic.tunables(MyConstants.class)`](#tunable-constants) | Yes, when you save the value on the robot (and for good once you copy it into the code) | Constants classes: gains, positions, timings, shot tables |
+| [`Kinetic.pidf("Arm", kP, kI, kD, kF)`](#live-gains) | No | Four gains of one controller while you tune it |
+| [`Kinetic.number(...)`](#get-input-from-the-laptop) and [`Kinetic.tunable(...)`](#values-your-code-owns) | No | One-off test values, and values that live in an object |
+
+### Tunable constants
 
 ```java
-Kinetic.tunables(MyConstants.class);   // nested classes included
-Kinetic.addTunableListener((id, value) -> { /* react to a change */ });
+Kinetic.tunables(MyConstants.class);   // nested classes included; repeated calls are ignored
 ```
 
-Tunable fields are `public static` (not `final`) of these types: `double`, `float`, `int`, `long`, `short`, `byte`, `boolean`, `char`, `String`, any enum, and arrays (`double[]`, `int[]`, `boolean[]`, `String[]`, `double[][]`, `int[][]`). `static final` fields are listed as read-only. Values saved from the laptop are applied when the class is registered.
+Tunable fields are `public static` (not `final`) of these types: `double`, `float`, `int`, `long`, `short`, `byte`, `boolean`, `char`, `String`, any enum, and arrays (`double[]`, `float[]`, `int[]`, `long[]`, `boolean[]`, `String[]`, `double[][]`, `int[][]`). `static final` fields are listed as read-only. Values saved from the laptop are applied when the class is registered. See [Tuning](tuning.md) for the Tunables page, saving, and **Write to code**.
 
-## Messages
+`@KineticTunable` (a plain runtime annotation, `com.kinetic.KineticTunable`) adds a label, units, a range the **robot** enforces, a step, a sentence of help, and a role:
+
+```java
+public static class MyConstants {
+    public static class Shooter {
+        @KineticTunable(label = "Flywheel kP", min = 0, max = 2, step = 0.001, role = KineticRoles.GAIN,
+                description = "Proportional gain of the flywheel velocity loop.")
+        public static double kP = 0.1;
+
+        @KineticTunable(units = "in", whileRunning = false)
+        public static double WHEEL_DIAMETER = 4.09;
+    }
+}
+```
+
+| Element | Default | Does |
+|---|---|---|
+| `label` | the field name | Short display name. |
+| `units` | none | Shown next to the value. |
+| `min`, `max` | no bound | The robot refuses a value outside the range (every element of an array is checked), and ignores a saved value outside it at start, with a warning. |
+| `step` | the app decides (1 for whole numbers) | Slider and arrow increment. |
+| `description` | none | One sentence of help. |
+| `role` | none | What the value means, such as `KineticRoles.GAIN` (see [Roles](#roles)). |
+| `whileRunning` | `true` | `false`: changing, saving, or reverting the field is refused while an OpMode is RUNNING (INIT is fine). Use it for a gear ratio, a limit, or a zero. |
+| `exclude` | `false` | `true`: the field (or the class and its nested classes) is not tunable at all. |
+
+On a class, only `label`, `description`, and `exclude` are used. An invalid annotation (min above max, a negative step, a range on a field that is not a number, or a code value outside the range) never throws: it is logged once and the field is listed without its range.
+
+`Kinetic.addTunableListener((id, value) -> { ... })` runs your code after a field changed (from the laptop, a revert, or a saved value); `id` is `"Group.FIELD"`. It runs on a Kinetic thread: prefer reading the field in your loop.
+
+### Live gains
+
+`Kinetic.pidf(name, kP, kI, kD, kF)` returns a `KineticPidf`: four numbers the laptop can edit, `<name>/kP`, `/kI`, `/kD`, and `/kF` (role `gain`, `meta.gain` says which). The defaults apply only when the topics are created; later calls with the same name return the same object. The values last until the robot app restarts: copy the ones you keep into your code, or use `@KineticTunable` fields for values that should survive.
+
+```java
+KineticPidf pid = Kinetic.pidf("Arm", 0.01, 0, 0.0005, 0.1).range(0, 1).step(0.0001);   // once
+if (pid.changed()) controller.setPIDF(pid.p(), pid.i(), pid.d(), pid.f());              // every loop
+```
+
+| Call | Does |
+|---|---|
+| `p()`, `i()`, `d()`, `f()` | The current gains. |
+| `changed()` | `true` once after any gain changed since the last call, then `false` (also `false` on the first call). |
+| `range(min, max)`, `step(s)`, `description(text)` | For all four gains. Without `range`, gains that all start at 0 or more get a range of 0 and up; otherwise none. |
+
+### Values your code owns
+
+`Kinetic.tunable(name, getter, setter)` (and `tunable(name, getter, setter, min, max, step)`) is for a value that lives in an object, such as a controller's gain. Call it every loop: when the laptop set a new value since the last call, it calls your setter **on your thread** and returns the new value; otherwise it reads your getter, publishes the value when it changed, and returns it. No callback ever runs on a network thread.
+
+```java
+double kP = Kinetic.tunable("Drive/Heading kP", () -> headingPid.kP, v -> headingPid.kP = v, 0, 5, 0.01);
+```
+
+Without lambdas (OnBot Java), pass anonymous `KineticDoubleGetter` and `KineticDoubleSetter` classes.
+
+### Locking live tuning
+
+`Kinetic.liveTuning(false)` makes the robot refuse every change from the laptop (numbers, switches, text, choosers, buttons, and tunables, including save and revert) with "Live tuning is locked by the robot code"; inputs keep returning their current values. `Kinetic.liveTuning(true)` unlocks it (the default), and `Kinetic.isLiveTuning()` reads it. The state is published as the read-only topic `Kinetic/LiveTuning` once your code calls `liveTuning`.
+
+## Vision
+
+`Kinetic.vision(name)` returns a `KineticVision`: stage what the camera sees each loop, then `send()`. Each value becomes `<name>/<leaf>` with its role and `meta.group = name`. Only the values you set are published.
+
+```java
+KineticVision cam = Kinetic.vision("Limelight");
+LLResult r = limelight.getLatestResult();
+if (r != null && r.isValid()) {
+    cam.valid(true).target(r.getTx(), r.getTy(), r.getTa())
+            .latencyMs(r.getCaptureLatency() + r.getTargetingLatency());
+} else {
+    cam.noTarget();
+}
+cam.status(limelight.isConnected() ? "OK" : "DISCONNECTED").send();
+```
+
+| Call | Leaf (role) |
+|---|---|
+| `valid(boolean)` | `valid` (`visionValid`) |
+| `target(txDeg, tyDeg, taPct)` | `tx`, `ty`, `ta` (`tx`, `ty`, `ta`): degrees, + = target to the right and up; area in % of the image |
+| `tags(int... ids)`, `tags(int[] ids, int count)` | `tags` (`tagIds`) and `tagCount` (`tagCount`). The second form reuses your array (no allocation); varargs allocate an array per call. |
+| `tagCount(n)` | `tagCount`, when you count tags yourself |
+| `tag(id, range, bearingDeg, yawDeg)` | The nearest tag: `tagId` (`tagId`), `rangeIn` (`targetRange`, inches), `bearingDeg` (`bearing`, + = left), `yawDeg` (`tagYaw`) |
+| `latencyMs(ms)` | `latencyMs` (`latencyMs`) |
+| `fps(fps)` | `fps` (`fps`) |
+| `status(text)` | `status` (`visionStatus`), for example `OK`, `STALE`, or `DISCONNECTED` |
+| `robotPose(x, y, heading)`, `robotPose(x, y, heading, tags)` | `Field/<name>` (kind `pose`, role `visionPose`): the robot pose measured by vision, drawn by the Field widget next to odometry |
+| `noTarget()` | `valid = false` this loop, and nothing else staged this loop |
+| `send()` | Publishes what was set since the last `send()`, then forgets it |
+
+Setup calls: `inInches()` (default), `inMeters()`, or `inMillimeters()` for the range and robot pose; `poseDegrees(true)` when the robot-pose heading is in degrees; `frame("ftc")` for the robot pose's field frame; and `leaf(role, leafName)` to keep a name you already use, for example `leaf(KineticRoles.LATENCY_MS, "ageMs")` (call it before the first `send()`).
+
+`tx` follows the Limelight convention (+ = right) and `bearing` the FTC SDK's (+ = left). Send whichever your camera gives you.
+
+## Mechanisms and motors
+
+`Kinetic.mechanism(name)` returns a `KineticMechanism` for anything with a target: a flywheel, an arm, a lift, a turret. Stage the values each loop, then `send()`.
+
+```java
+KineticMechanism shooter = Kinetic.mechanism("Shooter").units("ticks/s").tolerance(40);               // once
+shooter.setpoint(targetTps).measured(flywheel.getVelocity()).output(flywheel.getPower()).send();      // every loop
+```
+
+| Call | Default leaf (role) |
+|---|---|
+| `setpoint(v)` | `Setpoint` (`setpoint`) |
+| `measured(v)` | `Measured` (`measured`) |
+| `output(v)` | `Output` (`output`, units `power`, usually −1 to 1) |
+| `atTarget(boolean)` | `AtTarget` (`atTarget`). Computed for you with `tolerance(t)`: \|setpoint − measured\| ≤ t. |
+| `error(v)` | `Error` (`error`). Computed as setpoint − measured with `publishError(true)`. |
+| `position(v)` | `Position` (`position`, ticks) |
+| `velocity(v)` | `Velocity` (`velocity`, ticks/s) |
+| `current(amps)` | `Current` (`current`, A) |
+| `send()` | Publishes what was set since the last `send()` (plus the computed `AtTarget` and `Error`), then forgets it |
+
+Setup calls: `units(s)` labels the setpoint, measured value, and error; `tolerance(t)` (`NaN` turns it off); `publishError(boolean)`; and your own leaf names with `names(setpointLeaf, measuredLeaf)`, `names(setpointLeaf, measuredLeaf, atTargetLeaf)`, or `leaf(role, leafName)` (before the first `send()`). A team that already sends `Shooter/TargetTps`, `Shooter/VelocityTps`, and `Shooter/AtSpeed` keeps those names and gains the roles:
+
+```java
+Kinetic.mechanism("Shooter").names("TargetTps", "VelocityTps", "AtSpeed").units("ticks/s").tolerance(40);
+```
+
+`Kinetic.motor(name, motor)` publishes a motor or servo without any SDK type in the library (it reads by method name): `<name>/power` (`getPower()`, role `output`), `<name>/position` (`getCurrentPosition()`, role `position`, ticks; a servo's `getPosition()`, 0 to 1), and `<name>/velocity` (`getVelocity()`, `DcMotorEx` only, role `velocity`, ticks/s). A CR servo publishes its power. `Kinetic.motor(name, motor, true)` also reads `getCurrent(CurrentUnit.AMPS)` as `<name>/current` (role `current`). Each read is a hub transaction unless you turned on bulk caching, and current is never in bulk data (about 1 to 3 ms more), so it is off by default. The lowercase leaves match the hardware monitor's `HW/<device>/<value>` names.
+
+## Drivetrain
+
+`Kinetic.drive(name)` returns a `KineticDrive` for the wheels and the drive command.
+
+```java
+KineticDrive drive = Kinetic.drive("Drive");
+drive.wheels(fl.getPower(), fr.getPower(), bl.getPower(), br.getPower())
+        .wheelVelocities(fl.getVelocity(), fr.getVelocity(), bl.getVelocity(), br.getVelocity())
+        .command(forward, strafe, turn).send();
+```
+
+| Call | Leaves (role) |
+|---|---|
+| `wheels(fl, fr, bl, br)` | `frontLeft/power`, `frontRight/power`, `backLeft/power`, `backRight/power` (`wheelPower`, `meta.wheel` = `fl`, `fr`, `bl`, `br`) |
+| `wheels(left, right)` | `left/power`, `right/power` for a tank drive (`meta.wheel` = `l`, `r`) |
+| `wheelVelocities(...)` | The same leaves with `/velocity` (`wheelVelocity`; units from `velocityUnits(s)`, default ticks/s) |
+| `chassis(vx, vy, omega)` | `Chassis` = measured robot-relative speeds (`chassisSpeeds`): `vx` forward, `vy` left, `omega` counter-clockwise; in/s and rad/s, converted from `inMeters()` and `degrees()` |
+| `command(forward, strafe, turn)` | `Command` = the commanded powers, −1 to 1 (`chassisCommand`) |
+| `send()` | Publishes what was set since the last `send()`, then forgets it |
+
+## Status, battery, and logs
 
 | Call | On the laptop |
 |---|---|
+| `Kinetic.status("Ready to shoot")` | One line of robot status in the status bar (topic `Robot/Status`, role `status`). |
+| `Kinetic.status("warn", "Battery low")` | The same with a level that colors it (`Robot/StatusLevel`, role `statusLevel`): `ok`, `info`, `warn`, or `error`. |
+| `Kinetic.battery(volts)` | `Robot/Battery` (role `batteryVolts`, V). On a Control Hub Kinetic already sends the hub's voltage once a second; it pauses while your code called `battery` in the last 3 s, so the two never fight. |
 | `Kinetic.log("text")` / `Kinetic.log("warn", "shooter", "text")` | A line in the log (levels: `debug`, `info`, `warn`, `error`). |
+| `Kinetic.info(src, msg)`, `Kinetic.warn(src, msg)`, `Kinetic.error(src, msg)` | The same as `log` with that level. |
 | `Kinetic.notify("warn", "Low battery", "12.1 V")` | A pop-up notification and an entry in the Alerts widget. |
-| `Kinetic.selectTab("Autonomous")` | Switches the dashboard to that tab. |
+| `Kinetic.selectTab("Autonomous")` | Switches the dashboard to that tab (case-insensitive). |
+
+Every log line also goes to the robot's own log (`robotControllerLog.txt`), in competition mode too.
+
+## Adapters for libraries you already use
+
+`com.kinetic.adapt.KineticAdapters` publishes the objects your code already has with one line per loop. Call it **after** your own `update()`:
+
+```java
+follower.update();
+KineticAdapters.pedro(follower);                     // Field/Robot, Robot/Velocity, Robot/HeadingDeg, Field/Path
+KineticAdapters.limelight(limelight, "Limelight");   // Limelight/valid, tx, ty, ta, tags, ... and Field/Limelight
+KineticAdapters.motor("Shooter", flywheel);          // Shooter/power, Shooter/position, Shooter/velocity
+```
+
+| Call | Takes | Publishes |
+|---|---|---|
+| `pedro(follower)`, `pedro(follower, poseName, pathName)` | A Pedro Pathing `Follower`: 3.x (`pose()`, `velocity()`, `currentPath()`), or 1.x and 2.x (`getPose()`, `getVelocity()`, `getCurrentPath()`). Ivy teams pass the same `Follower`. | `Field/<poseName>` (default `Robot`, frame `pedro`), `<poseName>/Velocity` (field-relative), `<poseName>/HeadingDeg`, and the current path as `Field/<pathName>` (default `Path`; `null` for none), sent again only when the path changes |
+| `roadRunner(poseSource)`, `roadRunner(poseSource, poseVelocity, poseName)` | A Road Runner 1.0 `Pose2d`, a localizer with `getPose()`, or a quickstart drive with a `localizer` or `pose` field (Road Runner 0.5 drives and poses too); optionally the `PoseVelocity2d` your `updatePoseEstimate()` returned | `Field/<poseName>` (default `Robot`, frame `ftc`), `<poseName>/HeadingDeg`, and `<poseName>/Velocity` (robot-relative) when you pass the velocity |
+| `pinpoint(driver)`, `pinpoint(driver, poseName)` | A `GoBildaPinpointDriver` (SDK 10 and later, and the older goBILDA driver) | `Field/<poseName>` (default `Pinpoint`, in your `setFieldFrame` frame), `<poseName>/Velocity`, `<poseName>/HeadingDeg`, `<poseName>/Status` |
+| `otos(sensor)`, `otos(sensor, poseName)` | A `SparkFunOTOS` | `Field/<poseName>` (default `OTOS`, in your `setFieldFrame` frame), `<poseName>/Velocity`, `<poseName>/HeadingDeg`. One I2C read (about 1 ms) per call. |
+| `limelight(ll, name)`, `limelight(ll, name, megaTag2)` | A `Limelight3A` | The [vision](#vision) leaves under `<name>/` (default `Limelight`): `valid`, `tx`, `ty`, `ta`, `tags`, `tagCount`, the nearest tag's `tagId`, `rangeIn`, `bearingDeg`, `yawDeg`, `latencyMs`, `fps`, and `status` (`OK`, `STALE` after 1 s without a new result, `NO_RESULT`, `DISCONNECTED`, `STOPPED`); with tags in view, the robot pose (`getBotpose()`, or `getBotpose_MT2()` with `megaTag2 = true`) as `Field/<name>` (frame `ftc`) |
+| `aprilTags(src, name)`, `aprilTags(src, name, anglesInRadians)`, `aprilTags(src, name, anglesInRadians, visionPortal)` | An `AprilTagProcessor` or a `List` of `AprilTagDetection`; optionally the `VisionPortal` for fps and camera state | The vision leaves under `<name>/` (default `AprilTags`): `valid`, `tags`, `tagCount`, the nearest tag's `tagId`, `rangeIn`, `bearingDeg`, `yawDeg`, `tx` (= −bearing), `ty` (= elevation), `latencyMs`, `fps`, `status`; the robot pose as `Field/<name>` (frame `ftc`) when the SDK computed one (a camera pose set on the processor) |
+| `ftcDashboardPacket(packet)`, `ftcDashboardPacket(packet, prefix)` | An FTC Dashboard `TelemetryPacket` | Each key as a topic (under `<prefix>/` when given), as a number, boolean, or text; `addLine` lines go to the Kinetic log. The field overlay is not converted: draw it with `Kinetic.field`. It does not send the packet to FTC Dashboard. |
+| `motor(name, m)`, `motor(name, m, current)` | A `DcMotor`, `DcMotorEx`, `Servo`, or `CRServo` | The same as [`Kinetic.motor`](#mechanisms-and-motors) |
+
+How every adapter behaves:
+
+- **Reflection only.** The adapters import nothing from Pedro Pathing, Road Runner, FTC Dashboard, or the SDK, so they compile in every project whether or not it has those libraries. Members are found by name and parameter list.
+- **Read only.** They never call `update()`, `follow()`, `setPose()`, `start()`, `pipelineSwitch()`, `getFreshDetections()`, or the Limelight's `getStatus()` (an HTTP request on every call). Keep calling your own `update()`.
+- **Quiet.** `null`, or an object without the expected members, returns at once and logs one warning per adapter and class. A value that cannot be read is skipped, never guessed.
+- **Cheap.** Members are looked up once per class. Reflection boxes each number it reads (a few small objects per call), and some vendor getters allocate (`getDetections()` copies its list).
+- **Frames.** When the adapter's frame matches `Kinetic.setFieldFrame`, the pose goes through `Kinetic.pose`, so `setRobotSize` applies; otherwise the topic carries its own frame.
+- **Verified against** FTC SDK 12.0 (Pinpoint, OTOS, Limelight 3A, VisionPortal AprilTags, motors) and Pedro Pathing 3.0.1. The Pedro 1.x/2.x, Road Runner, and FTC Dashboard member names come from their published sources; a name that differs in your version only skips that value.
+
+## Competition mode
+
+FTC's Competition Manual allows only the Driver Station on the robot's Wi-Fi during matches and prohibits third-party telemetry and streaming tools (rules R704 and R904; see [At competitions](getting-started.md#at-competitions) for what they say). Kinetic is a practice, test-day, and pit tool, so it has a competition mode that turns the server off completely.
+
+| Turn it on with | Lasts |
+|---|---|
+| The Driver Station OpMode **Kinetic Competition Mode** (group "Kinetic"): INIT shows the state and the tuned values saved on the robot; START switches the mode on or off | Until switched off the same way (it writes or deletes the flag file) |
+| The flag file `/sdcard/FIRST/kinetic.competition` (any content): `adb shell touch /sdcard/FIRST/kinetic.competition`; delete it to turn it off | Until the file is deleted. Kinetic checks it at start-up, before the server opens its port, and then once a second. |
+| `Kinetic.competitionMode(true)` in your code; `competitionMode(false)` clears only this request | Until your code clears it or the robot app restarts |
+
+Any one source turns it on; it is off only when all are off. `Kinetic.isCompetitionMode()` returns the current state.
+
+| While it is on | Still works |
+|---|---|
+| The Kinetic server is stopped (a connected laptop is told first, then disconnected within a quarter second), so port 5810 is closed. | Your OpModes and the Driver Station, unchanged. Telemetry goes only to the Driver Station. |
+| Every `Kinetic`, handle, builder, and adapter call returns after one check: inputs return their defaults, `button` returns `false`, `pidf` returns its defaults, and `tunable` returns your getter's value. | `Kinetic.tunables(...)` and the values saved on the robot (a local file). Revert them or copy them into your code before an event: the Competition Mode OpMode lists them. |
+| The telemetry capture, hardware monitor, laptop gamepad, OpMode control, device tester commands, cameras, and Limelight forwarding. | Log lines, written to the robot's log file for reading after the match. |
+
+When the last source turns off, the server starts again in the same robot app.
+
+## Roles
+
+A role says what a value means; the topic name stays yours. The structured calls (`mechanism`, `vision`, `odometry`, `drive`, `pidf`, `motor`, `status`, `battery`) and the adapters set roles for you. For your own topics, use `Kinetic.topic(name).role(KineticRoles.SETPOINT)` (any constant below) or `@KineticTunable(role = KineticRoles.GAIN)`. `meta.group` names the mechanism, camera, drive, or odometry the value belongs to, so two cameras or two mechanisms stay apart.
+
+Every role is sent with its topic now. The app's widgets are moving from fixed default names to roles: until a widget uses roles, it starts on the default name in [Topic names the built-in widgets look for](#topic-names-the-built-in-widgets-look-for), and you can point it at your topic in its settings.
+
+| Role (`KineticRoles`) | Value | Sent by | Meant for |
+|---|---|---|---|
+| `setpoint` (`SETPOINT`) | number, your units | `mechanism(n).setpoint` → `n/Setpoint` | Flywheel and PID tuners, shot table, trajectory, shooter graphs |
+| `measured` (`MEASURED`) | number, your units | `mechanism(n).measured` → `n/Measured` | The same |
+| `output` (`OUTPUT`) | number, power −1 to 1 | `mechanism(n).output` → `n/Output`; `motor(n, m)` → `n/power` | PID tuner output trace |
+| `atTarget` (`AT_TARGET`) | boolean | `mechanism(n)` → `n/AtTarget` | Flywheel tuner's at-speed band, "At speed" boxes |
+| `error` (`ERROR`) | number (setpoint − measured) | `mechanism(n)` → `n/Error` | PID tuner statistics |
+| `position` (`POSITION`) | number, ticks | `mechanism(n).position`; `motor(n, m)` → `n/position` | Graphs, position loops |
+| `velocity` (`VELOCITY`) | number, ticks/s | `mechanism(n).velocity`; `motor(n, m)` → `n/velocity` | Graphs |
+| `current` (`CURRENT`) | number, A | `mechanism(n).current`; `motor(n, m, true)` → `n/current` | Graphs and gauges, Test Day current checks |
+| `gain` (`GAIN`) | writable number | `pidf(n, ...)` → `n/kP` ... (`meta.gain`); `@KineticTunable(role = GAIN)` | Gain lists of the PID and flywheel tuners |
+| `wheelPower` (`WHEEL_POWER`) | number, power (`meta.wheel`) | `drive(n).wheels` | Mecanum widget |
+| `wheelVelocity` (`WHEEL_VELOCITY`) | number, ticks/s (`meta.wheel`) | `drive(n).wheelVelocities` | Mecanum widget |
+| `chassisSpeeds` (`CHASSIS_SPEEDS`) | `[vx, vy, omega]`, in/s and rad/s (`meta.relative`) | `odometry(n)` → `n/Velocity`; `drive(n).chassis` → `n/Chassis` | Speed readouts, velocity arrows |
+| `chassisCommand` (`CHASSIS_COMMAND`) | `[forward, strafe, turn]`, power | `drive(n).command` → `n/Command` | Mecanum widget's command arrow, Drive Station page |
+| `heading` (`HEADING`) | number, degrees | `odometry(n)` → `n/HeadingDeg` | Gyro widget |
+| `poseSource` (`POSE_SOURCE`) | number of tags (0 = odometry only) | your own topic | Field widget's pose source |
+| `visionValid` (`VISION_VALID`) | boolean | `vision(n).valid` → `n/valid` | Vision target card, Camera widget crosshair |
+| `tx`, `ty`, `ta` (`TX`, `TY`, `TA`) | degrees, degrees, % of image | `vision(n).target` | Vision target card, Camera widget aim marker |
+| `tagIds` (`TAG_IDS`) | number or text list | `vision(n).tags` → `n/tags` | Tag chips |
+| `tagCount` (`TAG_COUNT`) | number | `vision(n)` → `n/tagCount` | Field widget's pose source, vision card |
+| `tagId` (`TAG_ID`) | number | `vision(n).tag` → `n/tagId` | Vision card |
+| `targetRange` (`TARGET_RANGE`) | inches | `vision(n).tag` → `n/rangeIn` | Vision card, shot table, trajectory |
+| `bearing` (`BEARING`) | degrees, + = left | `vision(n).tag` → `n/bearingDeg` | Vision card |
+| `tagYaw` (`TAG_YAW`) | degrees | `vision(n).tag` → `n/yawDeg` | Vision card |
+| `latencyMs` (`LATENCY_MS`) | ms | `vision(n).latencyMs` | Vision card, Test Day vision check |
+| `fps` (`FPS`) | frames/s | `vision(n).fps` | Vision card |
+| `visionStatus` (`VISION_STATUS`) | text | `vision(n).status` → `n/status` | Vision card status line |
+| `visionPose` (`VISION_POSE`) | pose, inches and radians | `vision(n).robotPose` → `Field/<n>` | Field widget's compare pose |
+| `batteryVolts` (`BATTERY_VOLTS`) | V | `Kinetic.battery`, and the hub reading → `Robot/Battery` | Top bar, status bar, Test Day, battery widgets |
+| `status` (`STATUS`) | text | `Kinetic.status` → `Robot/Status` | Status bar |
+| `statusLevel` (`STATUS_LEVEL`) | `ok`, `info`, `warn`, `error` | `Kinetic.status(level, text)` → `Robot/StatusLevel` | Status bar color |
+
+`KineticRoles` also names the metadata keys (`META_ROLE`, `META_GROUP`, `META_UNITS`, `META_LABEL`, `META_DESCRIPTION`, `META_MIN`, `META_MAX`, `META_STEP`, `META_WHEEL`, `META_GAIN`, `META_RELATIVE`, `META_FRAME`). The wire format is in [Protocol](protocol.md).
+
+## Units and frames
+
+| Data | Unit on the wire | Convention |
+|---|---|---|
+| Poses, paths, field drawings, routes, vision poses | inches and radians | In the field frame (`pedro` or `ftc`, see [Field frames](#field-frames)); heading counter-clockwise, 0 along the frame's +x |
+| `chassisSpeeds` | in/s, in/s, rad/s | `meta.relative = field`: x and y of the field frame; `robot`: `vx` forward, `vy` left |
+| `chassisCommand`, `output`, wheel power | power, −1 to 1 | `forward`, `strafe` (left), `turn` (counter-clockwise) |
+| `tx`, `ty` | degrees | + = target to the right, + = target up (Limelight) |
+| `bearing` | degrees | + = target to the left (FTC SDK `ftcPose.bearing`) |
+| `targetRange`, `rangeIn` | inches | Converted by `vision(n).inMeters()` or `inMillimeters()` |
+| Anything else | what you send | Labeled with `meta.units` (`put(name, v, units)`, `.units(...)`) |
+
+The builders convert for you (`inMeters()`, `inMillimeters()`, `degrees()`, ...). `Kinetic.Units` has the same conversions for your own code: `metersToInches`, `millimetersToInches`, `inchesToMeters`, `degreesToRadians`, `radiansToDegrees`, `wrapRadians` (to −π..π), and the constants `IN_PER_M`, `IN_PER_CM`, `IN_PER_MM`, and `IN_PER_FT`. Common unit spellings: `in`, `in/s`, `deg`, `rad`, `deg/s`, `rad/s`, `ticks`, `ticks/s`, `rpm`, `A`, `V`, `ms`, `s`, `%`, `power`, `Hz`. `NaN` and infinite numbers are sent as empty values and shown as a dash.
+
+## Thread safety and cost
+
+| Call | Threads | Allocation per call, once running |
+|---|---|---|
+| `Kinetic.put(name, number)` | any | None when the value is unchanged; one boxed number when it changes |
+| `Kinetic.put(name, boolean / String / Enum)` | any | None |
+| `Kinetic.put(name, array)` | any | One copy of the array (so you may reuse yours). `Kinetic.topic(name).put(array)` copies only when it changed. |
+| `Kinetic.put(name, List / Map / Object)`, `putJson` | any | Converts every call: not for tight loops |
+| `Kinetic.topic`, `group`, `odometry`, `vision`, `mechanism`, `drive`, `pidf` | any | None after the first call for a name (cached) |
+| `KineticTopic.put`, `KineticGroup.put` | any | As `Kinetic.put`, without the name lookup |
+| `number`, `toggle`, `text`, `chooser`, `button`, `KineticPidf` getters and `changed()` | any | None |
+| `Kinetic.tunable(...)` | the thread that calls it (the setter runs there) | None when unchanged |
+| Builder setters and `send()` (odometry, vision, mechanism, drive) | one thread per name | None for unchanged values; one boxed number per changed value, one small array per changed pose or vector |
+| Adapters | one thread per source | A few boxed numbers from reflection, plus what the vendor getter allocates |
+| Any call in competition mode | any | None (one check, then return) |
+
+Hardware cost is separate from Kinetic's own cost: `Kinetic.motor` and the motor adapter read the hub (free with bulk caching, except current), `otos` reads I2C once, and `limelight`, `pinpoint`, and `aprilTags` only read values the driver already has. Kinetic sends values to the laptop from its own threads, so a slow or disconnected laptop never blocks your loop.
+
+## Replace your own helpers
+
+Most teams already have a few lines that print, draw, or tune something. Each can become one Kinetic call that every Kinetic widget understands.
+
+| Your code now | With Kinetic |
+|---|---|
+| `telemetry.addData("Flywheel", v)` only to watch it | Nothing to change: it is already `Telemetry/Flywheel`. For units, a stable name, and a role: `Kinetic.put("Shooter/Velocity", v, "ticks/s")` |
+| A helper that prints the robot pose or draws it on FTC Dashboard's field | `Kinetic.odometry("Robot").pose(x, y, heading).send()`, or `Kinetic.pose("Robot", x, y, heading)` |
+| Copying `follower.getPose()` into telemetry (Pedro Pathing) | `KineticAdapters.pedro(follower)` |
+| `Drawing.drawRobot(...)` with Road Runner's pose | `KineticAdapters.roadRunner(drive, poseVelocity, "Robot")` |
+| Printing `pinpoint.getPosX(...)` and friends | `KineticAdapters.pinpoint(pinpoint, "Robot")` |
+| A Limelight logger (`tx`, `ty`, `ta`, tag IDs, botpose) | `KineticAdapters.limelight(limelight, "Limelight")`, or `Kinetic.vision("Limelight")...send()` |
+| A loop that prints each AprilTag's `ftcPose` | `KineticAdapters.aprilTags(aprilTag, "Webcam", false, visionPortal)` |
+| An "at speed" check printed for the drivers | `Kinetic.mechanism("Shooter").units("ticks/s").tolerance(40).setpoint(t).measured(v).send()` |
+| Motor power, position, and velocity in telemetry | `Kinetic.motor("Lift", liftMotor)` |
+| Wheel powers in telemetry | `Kinetic.drive("Drive").wheels(fl, fr, bl, br).send()` |
+| FTC Dashboard `@Config` classes with `public static` fields | `Kinetic.tunables(MyConstants.class)`, plus `@KineticTunable` for ranges and units. `@Config` can stay. |
+| A tuning OpMode that changes a gain with the D-pad | `Kinetic.pidf("Arm", kP, kI, kD, kF)` or `Kinetic.number("Arm/kP", 0.02, 0, 1, 0.001)` |
+| `TelemetryPacket` with `packet.put(...)` | Keep it and add `KineticAdapters.ftcDashboardPacket(packet)` before `sendTelemetryPacket` |
+| An auto selector on the D-pad in `init_loop` | `Kinetic.chooser("Auto/Route", Route.NEAR)` (keep the D-pad too: `Kinetic.put` the new choice) |
+| `RobotLog.ii(TAG, "...")` | `Kinetic.info("Arm", "...")`: the dashboard log and the robot log |
+| A status line for the drivers | `Kinetic.status("warn", "Battery low")` |
+
+## Examples
+
+Each example is a complete OpMode for an Android Studio project with the Kinetic library installed (see [Put Kinetic in your robot code](robot-setup.md)), except the last, which is for OnBot Java. They were compiled against FTC SDK 12.0 and Pedro Pathing 3.0.1; change the hardware names to yours.
+
+### A Pedro Pathing team
+
+The adapter reads the `Follower` your code already updates. `Constants.createFollower(hardwareMap)` is the Pedro quickstart's factory; build the follower however your version does.
+
+```java
+package org.firstinspires.ftc.teamcode;
+
+import com.kinetic.Kinetic;
+import com.kinetic.adapt.KineticAdapters;
+import com.pedropathing.follower.Follower;
+import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+
+import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
+
+@TeleOp(name = "Pedro TeleOp")
+public class PedroTeleOp extends OpMode {
+    private Follower follower;
+
+    @Override
+    public void init() {
+        Kinetic.setFieldFrame("pedro");                      // Pedro poses: 0 to 144 in, corner origin
+        Kinetic.setRobotSize(17.5, 17.0);                    // width, length in inches
+        follower = Constants.createFollower(hardwareMap);    // however your Pedro version builds it
+    }
+
+    @Override
+    public void init_loop() {
+        follower.update();
+        KineticAdapters.pedro(follower);                     // see where the robot thinks it is before START
+    }
+
+    @Override
+    public void loop() {
+        follower.update();                                   // your code still calls update()
+        KineticAdapters.pedro(follower);                     // Field/Robot, Robot/Velocity, Robot/HeadingDeg, Field/Path
+        Kinetic.status(follower.isBusy() ? "Following a path" : "Driver control");
+    }
+}
+```
+
+### A Road Runner team
+
+For the Road Runner 1.0 quickstart (`MecanumDrive` is the quickstart's class). Pass the `PoseVelocity2d` that `updatePoseEstimate()` returns to also get the robot's speed.
+
+```java
+package org.firstinspires.ftc.teamcode;
+
+import com.acmerobotics.roadrunner.Pose2d;
+import com.acmerobotics.roadrunner.PoseVelocity2d;
+import com.acmerobotics.roadrunner.Vector2d;
+import com.kinetic.Kinetic;
+import com.kinetic.KineticDrive;
+import com.kinetic.adapt.KineticAdapters;
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+
+@TeleOp(name = "Road Runner TeleOp")
+public class RoadRunnerTeleOp extends LinearOpMode {
+    @Override
+    public void runOpMode() {
+        Kinetic.setFieldFrame("ftc");                        // Road Runner poses: field center origin
+        Kinetic.setRobotSize(18, 18);
+        MecanumDrive drive = new MecanumDrive(hardwareMap, new Pose2d(0, 0, 0));
+        KineticDrive driveOut = Kinetic.drive("Drive");
+
+        waitForStart();
+        while (opModeIsActive()) {
+            double forward = -gamepad1.left_stick_y, strafe = -gamepad1.left_stick_x, turn = -gamepad1.right_stick_x;
+            drive.setDrivePowers(new PoseVelocity2d(new Vector2d(forward, strafe), turn));
+
+            PoseVelocity2d vel = drive.updatePoseEstimate();  // your update; the adapter never calls it
+            KineticAdapters.roadRunner(drive, vel, "Robot");  // Field/Robot, Robot/Velocity, Robot/HeadingDeg
+            driveOut.command(forward, strafe, turn).send();   // Drive/Command for the Mecanum widget
+        }
+    }
+}
+```
+
+If you also send a `TelemetryPacket` to FTC Dashboard, add `KineticAdapters.ftcDashboardPacket(packet)` next to `sendTelemetryPacket(packet)`.
+
+### A VisionPortal webcam team
+
+Kinetic cannot show a webcam's image yet (see [Cameras](#cameras)), but it shows everything the AprilTag processor finds.
+
+```java
+package org.firstinspires.ftc.teamcode;
+
+import com.kinetic.Kinetic;
+import com.kinetic.adapt.KineticAdapters;
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+
+import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
+import org.firstinspires.ftc.vision.VisionPortal;
+import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
+
+@TeleOp(name = "Webcam AprilTags")
+public class WebcamAprilTags extends LinearOpMode {
+    @Override
+    public void runOpMode() {
+        Kinetic.setFieldFrame("ftc");                        // the SDK's robotPose is in the FTC field frame
+        AprilTagProcessor tags = new AprilTagProcessor.Builder().build();
+        VisionPortal portal = new VisionPortal.Builder()
+                .setCamera(hardwareMap.get(WebcamName.class, "Webcam 1"))
+                .addProcessor(tags)
+                .build();
+
+        while (opModeInInit() || opModeIsActive()) {
+            // Webcam/valid, tags, tagCount, tagId, rangeIn, bearingDeg, yawDeg, tx, ty, latencyMs, fps, status,
+            // and Field/Webcam when the processor knows the camera's pose on the robot
+            KineticAdapters.aprilTags(tags, "Webcam", false, portal);
+            sleep(20);
+        }
+        portal.close();
+    }
+}
+```
+
+If you build the processor with `setOutputUnits(DistanceUnit.INCH, AngleUnit.RADIANS)`, pass `true` as the third argument. Distances follow the processor's units by themselves.
+
+### A Limelight team
+
+With a Limelight 3A in the active configuration, Kinetic already shows its stream and web UI ([Cameras](#cameras)). The adapter adds what it sees and its MegaTag 2 robot pose.
+
+```java
+package org.firstinspires.ftc.teamcode;
+
+import com.kinetic.Kinetic;
+import com.kinetic.adapt.KineticAdapters;
+import com.qualcomm.hardware.limelightvision.Limelight3A;
+import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.hardware.IMU;
+
+import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+
+@TeleOp(name = "Limelight TeleOp")
+public class LimelightTeleOp extends LinearOpMode {
+    @Override
+    public void runOpMode() {
+        Kinetic.setFieldFrame("ftc");                        // Limelight botpose is in the FTC field frame
+        Limelight3A limelight = hardwareMap.get(Limelight3A.class, "limelight");
+        IMU imu = hardwareMap.get(IMU.class, "imu");
+        imu.initialize(new IMU.Parameters(new RevHubOrientationOnRobot(
+                RevHubOrientationOnRobot.LogoFacingDirection.UP, RevHubOrientationOnRobot.UsbFacingDirection.FORWARD)));
+        limelight.pipelineSwitch(0);
+        limelight.start();
+
+        waitForStart();
+        while (opModeIsActive()) {
+            limelight.updateRobotOrientation(imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES)); // MegaTag 2
+            // Limelight/valid, tx, ty, ta, tags, tagCount, tagId, rangeIn, bearingDeg, yawDeg, latencyMs, fps,
+            // status, and Field/Limelight (the MegaTag 2 robot pose) for the Field widget's compare ghost
+            KineticAdapters.limelight(limelight, "Limelight", true);
+        }
+        limelight.stop();
+    }
+}
+```
+
+To send only some values, or values you computed, use [`Kinetic.vision("Limelight")`](#vision) instead.
+
+### An arm or lift PIDF tuning team
+
+The gains are live on the laptop (`Arm/kP`, `kI`, `kD`, `kF`), the target is a slider (`Arm/Target`), and the constants keep a range the robot enforces. Graph `Arm/Setpoint` and `Arm/Measured` together while you tune. For a lift, replace the cosine with a constant `kF` (the power that holds the lift still).
+
+```java
+package org.firstinspires.ftc.teamcode;
+
+import com.kinetic.Kinetic;
+import com.kinetic.KineticMechanism;
+import com.kinetic.KineticPidf;
+import com.kinetic.KineticTunable;
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.util.ElapsedTime;
+
+@TeleOp(name = "Arm Tuner")
+public class ArmTuner extends LinearOpMode {
+    /** Saved on the robot from the Tunables page; copy the values you keep into this file. */
+    public static class ArmConstants {
+        @KineticTunable(units = "ticks/deg", min = 0.1, max = 100, whileRunning = false,
+                description = "Encoder ticks per degree of arm rotation.")
+        public static double TICKS_PER_DEG = 7.47;
+
+        @KineticTunable(units = "power", min = 0, max = 1, step = 0.05)
+        public static double MAX_POWER = 0.8;
+    }
+
+    @Override
+    public void runOpMode() {
+        DcMotorEx arm = hardwareMap.get(DcMotorEx.class, "arm");
+        arm.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        arm.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+
+        Kinetic.tunables(ArmConstants.class);
+        KineticPidf gains = Kinetic.pidf("Arm", 0.02, 0, 0.0008, 0.12).step(0.0005);   // Arm/kP, kI, kD, kF
+        KineticMechanism mech = Kinetic.mechanism("Arm").units("deg").tolerance(2).publishError(true);
+
+        ElapsedTime timer = new ElapsedTime();
+        double integral = 0, lastError = 0;
+        waitForStart();
+        timer.reset();
+        while (opModeIsActive()) {
+            double target = Kinetic.number("Arm/Target", 45, 0, 120, 1);   // degrees, slider 0 to 120
+            double angle = arm.getCurrentPosition() / ArmConstants.TICKS_PER_DEG;
+            double dt = Math.max(timer.seconds(), 1e-3);
+            timer.reset();
+
+            if (gains.changed()) integral = 0;                              // new gains: restart the integral
+            double error = target - angle;
+            integral += error * dt;
+            double derivative = (error - lastError) / dt;
+            lastError = error;
+            double power = gains.p() * error + gains.i() * integral + gains.d() * derivative
+                    + gains.f() * Math.cos(Math.toRadians(angle));          // gravity; a lift uses a constant kF
+            power = Math.max(-ArmConstants.MAX_POWER, Math.min(ArmConstants.MAX_POWER, power));
+            arm.setPower(power);
+
+            // Arm/Setpoint, Arm/Measured, Arm/Output, Arm/AtTarget (within 2 deg), Arm/Error, Arm/Position
+            mech.setpoint(target).measured(angle).output(power).position(arm.getCurrentPosition()).send();
+        }
+    }
+}
+```
+
+The arm moves as soon as a gain or the target changes: keep clear of it, and keep a driver at the Driver Station, ready to press STOP.
+
+### An OnBot Java team
+
+The Kinetic library has to be built into the Robot Controller app once from Android Studio (see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks)). After that, every OpMode's telemetry is captured with no calls at all. The OpMode below also calls Kinetic directly; it is written for OnBot Java (no lambdas), but calling Kinetic from OnBot Java code has not been tested on a robot yet. If the OnBot Java build says `package com.kinetic does not exist`, remove the `Kinetic` lines and keep the telemetry: it still reaches Kinetic as `Telemetry/<caption>`.
+
+```java
+package org.firstinspires.ftc.teamcode;
+
+import com.kinetic.Kinetic;
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
+
+@TeleOp(name = "Lift Test")
+public class LiftTestOnBot extends LinearOpMode {
+    static final double TICKS_PER_INCH = 113.6;
+
+    @Override
+    public void runOpMode() {
+        DcMotorEx lift = hardwareMap.get(DcMotorEx.class, "lift");
+        lift.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        lift.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        String[] speeds = {"Slow", "Normal", "Fast"};
+
+        while (opModeInInit()) {
+            telemetry.addData("Speed", Kinetic.chooser("Lift/Speed", speeds, "Normal"));
+            telemetry.update();                              // also sent to Kinetic as Telemetry/Speed
+            sleep(50);
+        }
+
+        String speed = Kinetic.chooser("Lift/Speed", speeds, "Normal");
+        double scale = "Slow".equals(speed) ? 0.4 : "Fast".equals(speed) ? 1.0 : 0.7;
+        while (opModeIsActive()) {
+            if (Kinetic.button("Lift/Zero encoder")) {
+                lift.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+                lift.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            }
+            double power = -gamepad2.left_stick_y * scale;
+            lift.setPower(power);
+
+            Kinetic.motor("Lift", lift);                     // Lift/power, Lift/position, Lift/velocity
+            Kinetic.put("Lift/Height", lift.getCurrentPosition() / TICKS_PER_INCH, "in");
+            telemetry.addData("Lift ticks", lift.getCurrentPosition());
+            telemetry.update();
+        }
+    }
+}
+```
+
+The [Auto Builder](#autos-from-the-auto-builder) runner is plain Java 8 too; write its commands as anonymous classes in OnBot Java.
 
 ## Other
 
 | Call | Purpose |
 |---|---|
 | `Kinetic.isDashboardConnected()` | `true` while a laptop is connected. |
-| `Kinetic.camera("Webcam", "http://host:port/stream")` | Adds another MJPEG camera, served at `/camera/webcam`. |
-| `Kinetic.limelightHost` | The Limelight's address on the hub's USB network (default `172.29.0.1`). |
+| `Kinetic.camera("Arena cam", "http://10.0.0.20:8080/stream.mjpg")` | Adds a camera that already serves an MJPEG stream at an HTTP address, proxied at `/camera/arena-cam`. See [Cameras](#cameras). |
+| `Kinetic.removeCamera("Arena cam")` | Removes a camera added with `camera`; `false` if there was none with that name. |
+| `Kinetic.limelightHost` | The Limelight's address on the hub's USB network (default `172.29.0.1`). See [Cameras](#cameras). |
+
+## Cameras
+
+The Camera widget shows an MJPEG stream that the robot serves at `/camera/<name>`. What you get depends on the camera:
+
+| Camera | What to do | What works |
+|---|---|---|
+| **Limelight 3A** on the Control Hub's USB | Nothing: add it to the active hardware configuration as usual. | When the active configuration has a Limelight 3A, Kinetic adds the camera **Limelight** (stream at `/camera/limelight`) and forwards the Limelight web UI to `http://192.168.43.1:5801` and the stream to port 5800. When the configuration has none, there is no Limelight camera and those ports stay closed. |
+| A camera that already serves **MJPEG over HTTP** (an IP camera, or a coprocessor) | `Kinetic.camera("Name", "http://address/stream")` once. | The stream through the robot, with the Camera widget's crosshair and aim marker. |
+| A **USB webcam** used with `VisionPortal` or the SDK AprilTag processor | See below. | Kinetic cannot show its image yet. |
+| No camera | Nothing. | No camera is listed. |
+
+The Camera widget's **Robot camera** source lists the robot's cameras under **Camera**. **Automatic** (the default) shows a camera your code adds first and the Limelight after it, and tries the next camera when one does not answer; pick a name to always show that camera. A **Custom URL** such as `http://192.168.43.1:5810/camera/<name>` (the name in lowercase, spaces as `-`) also works.
+
+**USB webcams.** A webcam on the Control Hub has no stream address: the FTC SDK hands its frames to `VisionPortal` inside the Robot Controller app, and the Kinetic library has no way to stream those frames yet. Until it does:
+
+- Send what the camera finds as topics: `KineticAdapters.aprilTags(processor, "Webcam", false, visionPortal)` sends the tags, the nearest tag's range and bearing, and the SDK's robot pose (see [A VisionPortal webcam team](#a-visionportal-webcam-team)), or send your own values with [`Kinetic.vision`](#vision). Widgets show those like any other value, and the Field widget can compare the vision pose with the robot's pose.
+- To see the image, use the Driver Station's camera preview during INIT, or, if your code uses FTC Dashboard, its camera view (`FtcDashboard.getInstance().startCameraStream(visionPortal, fps)`) on **Robot Web Apps**.
+
+**Changing the Limelight forwarding.** `Kinetic.limelightHost` is the Limelight's address on the hub's USB network. Set it to another address to forward a Limelight there even when the configuration does not list one, or to `null` to turn the Limelight camera and the forwarded ports off even when the configuration has one. Kinetic checks it about once a second and at every INIT, so any place in your code works, for example an `@OnCreateEventLoop` method.
+
+## Topic names the built-in widgets look for
+
+Most widgets show whatever topic you choose. A few built-in widgets and the Shooter & Vision page start out pointed at the names below (the names the [example robot](team-38063.md) sends). Two ways to use them:
+
+- **Send these names** from your code, and the widgets work with no setup.
+- **Keep your own names**, and point each widget at them: open the widget's settings (the gear in its title bar, or **Choose topic** on a card that says a topic isn't published) and pick your topics. Most of these are plain numbers or booleans, so a Number, Boolean box, or Graph card works too.
+
+None of these are sent by the library itself; your code sends them with `Kinetic.put` and the other calls above. Two calls send them with their [roles](#roles) as well: `Kinetic.vision("Limelight")` (and the Limelight adapter with the name `"Limelight"`) uses the `Limelight/` leaf names below, and `Kinetic.mechanism("Shooter").names("TargetTps", "VelocityTps", "AtSpeed")` the `Shooter/` ones. Telemetry captions always start with `Telemetry/`, so they never match these names; point the widgets at them instead.
+
+| Topic | Type | Unit | Used by |
+|---|---|---|---|
+| `Limelight/valid` | boolean | | Vision target widget (target found), Camera widget (aim marker), Field widget (pose source, when the pose has no tag count) |
+| `Limelight/tx`, `Limelight/ty` | number | degrees | Vision target widget, Camera widget's aim marker |
+| `Limelight/ta` | number | % of image | Vision target widget |
+| `Limelight/tags` | number list or text | tag IDs | Vision target widget's tag chips |
+| `Limelight/tagCount` | number | tags | Field widget's pose source (preferred over `Limelight/valid`) |
+| `Limelight/rangeIn` | number | inches | Vision target widget |
+| `Limelight/fps` | number | frames/s | Vision target widget |
+| `Limelight/status` | text | | Text card on the default layout |
+| `Shooter/VelocityTps` | number | ticks/s | Flywheel tuner (measured), Shot table (live speed), default shooter graph |
+| `Shooter/TargetTps` | number | ticks/s | Flywheel tuner (setpoint), Shot table (record row), Trajectory, default shooter graph |
+| `Shooter/AtSpeed` | boolean | | Flywheel tuner's at-speed band, default "At speed" card |
+| `Shooter/RangeIn` | number | inches | Shot table (record row), Trajectory (live distance) |
+| `Shooter/Record row` | button | | Shot table's **Record row**, when set to press the robot's button |
+| Any chooser, such as `Auto/Route` or `Auto/Alliance` | chooser | | The **Auto choices** card on the default layout and the **Choosers** panel of the Autos & Field page show every chooser the robot offers, under any name (create them with `Kinetic.chooser`) |
+| `Field/Robot` | pose | inches, radians | The robot on the Field widget (any pose topic works; the widget draws every pose topic by default) |
+| `Field/Vision` | pose | inches, radians | The Field widget's "compare" pose |
+| `Field/Auto`, `Field/AutoStep` | route, number | | The planned route and its current step (`Kinetic.route("Auto")`, `Kinetic.routeStep("Auto", i)`); any route name works |
+| `HW/<device>/power`, `/velocity` | number | | Mecanum drive widget (sent by the hardware monitor). It uses `frontLeft`, `frontRight`, `backLeft`, and `backRight` when the robot has them, and otherwise matches common drive motor names such as `leftFront`, `front_left`, or `lf` |
+
+Other defaults that are names, not topics:
+
+- **Shot table**: the first tunable named `SHOT_TABLE` (a `double[][]` of `{distance, speed}` rows), else a `double[][]` whose name has SHOT, SHOOT, FLYWHEEL, or LAUNCH in it, else a TABLE or LOOKUP `double[][]` in a shooter group (such as `Constants.Shooter`). Choose another in the widget's settings.
+- **Shooter topics**: when the robot does not send the `Shooter/` names above, the flywheel tuner, shot table, and trajectory look for its own shooter or flywheel topics (names with shoot, flywheel, launch, or outtake) and use those until you choose others.
+- **Shooter & Vision quick-run buttons**: the OpModes named **Shooter Tuner** and **Limelight Diagnostic**, else the first OpMode whose name fits (change them with **Quick-run OpModes** on that page).
+- **Hardware name check**: the string fields of a tunables group named `Hardware` (or `HardwareNames`, `HardwareMap`, or `HardwareConfig`), for example `MyConstants.Hardware`, or a list you type on the Hardware page.
+- **Limelight prefix**: the Vision target widget reads `<prefix>valid`, `<prefix>tx`, and so on; change the prefix (default `Limelight/`) in its settings to read another camera's topics, for example `Vision/`.
 
 ## Built in, no code needed
 
 - Every OpMode's telemetry (`Telemetry/<caption>`), the OpMode list, and INIT / START / STOP from the laptop.
-- `Robot/Battery` (volts), `Robot/OpMode`, and `Robot/OpModeState`.
+- `Robot/Battery` (volts, role `batteryVolts`, once a second), `Robot/OpMode`, and `Robot/OpModeState`.
 - The device list of the active configuration; with the hardware monitor on, `HW/<device>/power`, `/position`, `/velocity`, and `/current`.
 - The OpMode **Kinetic Device Tester** (group "Kinetic") for testing each motor and servo from the laptop.
+- The OpMode **Kinetic Competition Mode** (group "Kinetic") for turning Kinetic off before an event, from the Driver Station (see [Competition mode](#competition-mode)).
 - The laptop gamepad (copied into `gamepad1` or `gamepad2`).
-- The Limelight stream at `/camera/limelight`, and the Limelight web UI forwarded to `http://192.168.43.1:5801`.
+- With a Limelight 3A in the active configuration: the Limelight stream at `/camera/limelight`, and the Limelight web UI forwarded to `http://192.168.43.1:5801` (see [Cameras](#cameras)).
+
+## Autos from the Auto Builder
+
+The [Auto Builder](auto-builder.md) makes path and auto files; the `com.kinetic.auto` package runs them on the robot. Your code supplies three things:
+
+1. **A drivetrain** (`KineticDrivetrain`): the robot's pose from your localizer, a way to reset it, and a way to drive at field-relative speeds.
+2. **Named commands** (`KineticNamedCommands`): what `intake`, `score`, and the other names in your autos do.
+3. **An OpMode** that runs the chosen auto: subclass `KineticAutoOpMode` and add `@Autonomous`.
+
+Everything is plain Java 8 with no other libraries, so it works in Android Studio and OnBot Java. Like the rest of Kinetic, no call throws into your code: failures are logged, listed on the Driver Station and in the topic `Kinetic/Auto/Warnings`, and leave the robot stopped.
+
+### A complete mecanum auto OpMode
+
+This OpMode runs every auto on the robot with a mecanum drivetrain and a goBILDA Pinpoint. Copy it into `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/` and change the hardware names, motor directions, and Pinpoint offsets. The same file is in the repository as [`robot/examples/KineticAutoExample.java`](../robot/examples/KineticAutoExample.java).
+
+```java
+package org.firstinspires.ftc.teamcode;
+
+import com.kinetic.auto.KineticAuto;
+import com.kinetic.auto.KineticCommand;
+import com.kinetic.auto.KineticCommandFactory;
+import com.kinetic.auto.KineticCommands;
+import com.kinetic.auto.KineticCondition;
+import com.kinetic.auto.KineticDrivetrain;
+import com.kinetic.auto.KineticDrivetrains;
+import com.kinetic.auto.KineticMecanum;
+import com.kinetic.auto.KineticNamedCommands;
+import com.kinetic.ftc.KineticAutoOpMode;
+import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
+import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.Servo;
+
+import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
+
+@Autonomous(name = "Kinetic Auto", group = "Kinetic")
+public class KineticAutoExample extends KineticAutoOpMode {
+    private GoBildaPinpointDriver pinpoint;
+    private DcMotor intake;
+    private Servo claw;
+
+    @Override
+    protected KineticDrivetrain createDrivetrain() {
+        // Localizer: the pose of the tracking point in the project's frame, in inches and radians
+        pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, "pinpoint");
+        pinpoint.setOffsets(-84.0, -168.0, DistanceUnit.MM);   // your pod offsets
+        pinpoint.setEncoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
+        pinpoint.setEncoderDirections(GoBildaPinpointDriver.EncoderDirection.FORWARD,
+                GoBildaPinpointDriver.EncoderDirection.FORWARD);
+        pinpoint.resetPosAndIMU();
+
+        KineticDrivetrains.PoseSource pose = new KineticDrivetrains.PoseSource() {
+            @Override
+            public double[] pose() {
+                pinpoint.update();
+                Pose2D p = pinpoint.getPosition();
+                return new double[]{p.getX(DistanceUnit.INCH), p.getY(DistanceUnit.INCH), p.getHeading(AngleUnit.RADIANS)};
+            }
+
+            @Override
+            public void setPose(double x, double y, double headingRad) {
+                pinpoint.setPosition(new Pose2D(DistanceUnit.INCH, x, y, AngleUnit.RADIANS, headingRad));
+            }
+        };
+
+        // Drive motors: power 1 on all four must drive the robot forward
+        DcMotor fl = motor("frontLeft", DcMotorSimple.Direction.REVERSE);
+        DcMotor fr = motor("frontRight", DcMotorSimple.Direction.FORWARD);
+        DcMotor bl = motor("backLeft", DcMotorSimple.Direction.REVERSE);
+        DcMotor br = motor("backRight", DcMotorSimple.Direction.FORWARD);
+
+        // Wheel speed, track width, wheelbase, and feedforward come from the project's Robot and Controller settings
+        KineticMecanum mecanum = KineticMecanum.fromProject(KineticAuto.project()).strafeMultiplier(1.1);
+        return KineticDrivetrains.mecanum(pose, mecanum, fl, fr, bl, br);
+    }
+
+    private DcMotor motor(String name, DcMotorSimple.Direction direction) {
+        DcMotor m = hardwareMap.get(DcMotor.class, name);
+        m.setDirection(direction);
+        m.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        m.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        return m;
+    }
+
+    @Override
+    protected void registerCommands() {
+        intake = hardwareMap.get(DcMotor.class, "intake");
+        claw = hardwareMap.get(Servo.class, "claw");
+
+        // "score": open the claw, wait, close it
+        KineticNamedCommands.register("score", new KineticCommandFactory() {
+            @Override
+            public KineticCommand create() {
+                return KineticCommands.sequential(
+                        KineticCommands.instant(new Runnable() {
+                            @Override
+                            public void run() {
+                                claw.setPosition(1.0);
+                            }
+                        }),
+                        KineticCommands.waitSeconds(0.4),
+                        KineticCommands.instant(new Runnable() {
+                            @Override
+                            public void run() {
+                                claw.setPosition(0.0);
+                            }
+                        }));
+            }
+        });
+
+        // "intake": runs until interrupted (use it in a deadline group or a zoned marker)
+        KineticNamedCommands.register("intake", new KineticCommandFactory() {
+            @Override
+            public KineticCommand create() {
+                return KineticCommands.startEnd(new Runnable() {
+                    @Override
+                    public void run() {
+                        intake.setPower(1.0);
+                    }
+                }, new Runnable() {
+                    @Override
+                    public void run() {
+                        intake.setPower(0.0);
+                    }
+                });
+            }
+        });
+
+        // "waitForPiece": checks a condition every loop (here it gives up after 1.5 s)
+        KineticNamedCommands.register("waitForPiece", new KineticCommandFactory() {
+            @Override
+            public KineticCommand create() {
+                final double start = KineticCommands.nowS();
+                return KineticCommands.waitUntil(new KineticCondition() {
+                    @Override
+                    public boolean get() {
+                        return KineticCommands.nowS() - start > 1.5;
+                    }
+                });
+            }
+        });
+    }
+
+    @Override
+    protected void configure(KineticAuto.Options options) {
+        // options.alliance = "blue";        // fix the alliance instead of the dashboard's Auto/Alliance chooser
+        // options.collisionMode = "refuse"; // refuse to start an auto whose paths enter a no-go area
+    }
+
+    @Override
+    protected void onUpdate() {
+        // per-loop subsystem work (lift PID, shooter speed, ...)
+    }
+}
+```
+
+What `KineticAutoOpMode` does for you:
+
+| OpMode stage | Kinetic does |
+|---|---|
+| `init()` | Clears earlier named commands, calls your `registerCommands()`, `createDrivetrain()`, and `configure(options)`, then `KineticAuto.configure(...)`. `hardwareMap` is ready in all three. |
+| `init_loop()` | `KineticAuto.initLoop()`: publishes the **Auto/Routine** chooser (and **Auto/Alliance** when the project flips paths), loads the chosen auto, reloads files sent from the app (at most once a second), and draws the route on the dashboard. The Driver Station shows the auto, the alliance, the status, and up to three warnings. |
+| `start()` | `KineticAuto.start()`: checks the auto, resets the pose to its starting pose, and starts it. |
+| `loop()` | `KineticAuto.update()`, then your `onUpdate()`, then the status, time, and current path on the Driver Station. |
+| `stop()` | `KineticAuto.stop()`: interrupts every command and stops the drivetrain. |
+
+Each stage catches its own errors and reports them on the Driver Station and in the Kinetic log, so a bug in a command does not crash the OpMode.
+
+### Named commands
+
+Register every name your autos and event markers use, in `registerCommands()` (or before `KineticAuto.configure` in your own OpMode). Names are case-sensitive. A name the robot does not know runs as a no-op and shows up as the warning "Unknown command “X”". The registered names are published as `Kinetic/Auto/Commands`, so the Auto Builder suggests them and flags unknown names once the OpMode has been INIT'd while the app is connected.
+
+| Registration | Runs |
+|---|---|
+| `KineticNamedCommands.register("score", Runnable)` | The action once, each time the name is used. |
+| `KineticNamedCommands.register("intake", KineticCommandFactory)` | A fresh command from `create()` each time the name is used. Best for anything with state or timing. |
+| `KineticNamedCommands.register("spinUp", KineticCommand)` | The same command object every time. Do not use the name twice at the same time. |
+
+Also: `has(name)`, `create(name)`, `names()` (sorted), `unregister(name)`, and `clear()`.
+
+A `KineticCommand` has four methods, like a WPILib command: `initialize()` once, `execute()` every loop until `isFinished()` returns `true`, then `end(false)`; a command that is cut short (by a race, a deadline, a zoned marker, the end of its path, or STOP) gets `end(true)`. Build them with `KineticCommands`:
+
+| Factory | Command |
+|---|---|
+| `none()` | Finishes at once. |
+| `instant(Runnable)` | Runs the action once and finishes. |
+| `run(Runnable)` | Runs the action every loop; never finishes by itself. |
+| `runUntil(Runnable, KineticCondition)` | Runs the action every loop until the condition is true. |
+| `startEnd(Runnable onStart, Runnable onEnd)` | Runs `onStart` once, `onEnd` when interrupted; never finishes by itself. |
+| `waitSeconds(s)` | Waits. |
+| `waitUntil(KineticCondition)` | Waits until the condition is true. |
+| `sequential(...)`, `parallel(...)`, `race(...)`, `deadline(first, ...)` | Groups, the same as in the Auto Builder. |
+| `named("score")` | The registered command of that name, looked up when it starts. |
+| `safe(cmd)` | Catches exceptions: a command that throws is logged and counts as finished. Commands in groups and autos are wrapped for you. |
+| `nowS()` | The command clock in seconds (use it for timeouts, as above). |
+
+`KineticCondition` has one method, `boolean get()`. Write commands as anonymous classes, as above: OnBot Java does not accept lambdas.
+
+### The drivetrain interface
+
+```java
+public interface KineticDrivetrain {
+    double[] pose();                                        // {x, y, headingRad} of the tracking point
+    void setPose(double x, double y, double headingRad);    // reset the localizer
+    void driveFieldRelative(double vxInPerS, double vyInPerS, double omegaRadPerS);
+}
+```
+
+- **Units and frame.** Inches and radians, counter-clockwise positive, in the Auto Builder **project's** coordinate frame (Project settings, **Field**, **Coordinate frame**: `pedro` or `ftc`; see [Field frames](#field-frames)). The pose is the robot's **tracking point** (the project's tracking offset; the frame center when it is 0).
+- **Localizers you can set** (Pinpoint, OTOS, dead wheels): the runner resets the pose to the auto's starting pose at START, so they are in the project frame automatically.
+- **Localizers with a fixed frame** (Pedro Pathing, Road Runner, AprilTag localization): set the project's frame to match (Pedro Pathing: `pedro`; Road Runner and AprilTags: `ftc`), or convert with `KineticFrames.convertPoint(from, to, fieldSizeIn, x, y)` and `KineticFrames.convertRotation(from, to, rotationDeg)` (degrees).
+- `pose()` is called once per loop, so it is a good place to call your localizer's `update()`.
+
+Two ready-made adapters build a `KineticDrivetrain` from a `KineticDrivetrains.PoseSource` (the `pose()` and `setPose()` methods above):
+
+| Adapter | Use it for |
+|---|---|
+| `KineticDrivetrains.mecanum(poseSource, KineticMecanum, fl, fr, bl, br)` | Four mecanum or X-drive motors with no drive library. The motors can be any objects with `setPower(double)`. |
+| `KineticDrivetrains.robotRelative(poseSource, RobotRelativeOutput)` | Any drive with a robot-relative method: `drive(forwardInPerS, leftInPerS, omegaRadPerS)`. Kinetic rotates the field-relative speeds by the heading for you. |
+| `KineticDrivetrains.tank(poseSource, KineticAuto.project(), leftMotors, rightMotors)` | A tank (differential) drive with no drive library: arrays of the left and right motors (any objects with `setPower(double)`). Track width and max wheel speed come from the project's **Robot** tab. `tank(poseSource, trackWidthIn, TankOutput)` gives you the left and right side speeds in in/s instead. |
+
+`KineticMecanum` turns speeds into wheel powers:
+
+| Call | Does |
+|---|---|
+| `KineticMecanum.fromProject(KineticAuto.project())` | Max wheel speed, track width, and wheelbase from the project's **Robot** tab, and `kV`, `kA`, `kStatic` from **Controller and commands**. |
+| `new KineticMecanum(maxWheelSpeedIn, trackWidthIn, wheelbaseIn)` | The same from your own numbers. |
+| `.feedforward(kV, kA, kStatic)` | Power per in/s, per in/s², and the power that just overcomes friction. With `kV` 0 (the default), power = wheel speed / max wheel speed. |
+| `.strafeMultiplier(m)` | Mecanum strafes slower than it drives; 1.1 to 1.3 is common. |
+| `.fieldRelative(vx, vy, omega, headingRad)`, `.robotRelative(forward, left, omega)` | Powers `{fl, fr, bl, br}`, scaled down together when one would exceed 1. |
+
+**Pedro Pathing.** Use the follower as the localizer and its TeleOp drive as the output. Set the project's frame to `pedro`. The names below are Pedro Pathing 2.x (1.x calls the drive method `setTeleOpMovementVectors`); its drive takes powers from −1 to 1, so divide by the robot's top speed.
+
+```java
+// import com.pedropathing.geometry.Pose;
+// in createDrivetrain(); follower is your Pedro Follower, built as in your TeleOp
+follower.startTeleopDrive();
+final double vMax = KineticAuto.project().physicalVelIn();      // in/s at full power
+final double rTurn = KineticAuto.project().effectiveRadiusIn(); // in from the center to a wheel
+return KineticDrivetrains.robotRelative(new KineticDrivetrains.PoseSource() {
+    @Override public double[] pose() {
+        follower.update();
+        Pose p = follower.getPose();
+        return new double[]{p.getX(), p.getY(), p.getHeading()};
+    }
+    @Override public void setPose(double x, double y, double headingRad) {
+        follower.setPose(new Pose(x, y, headingRad));
+    }
+}, new KineticDrivetrains.RobotRelativeOutput() {
+    @Override public void drive(double forward, double left, double omega) {
+        follower.setTeleOpDrive(forward / vMax, left / vMax, omega * rTurn / vMax, true);
+    }
+});
+```
+
+**Road Runner 1.x.** The quickstart's `MecanumDrive` has a localizer and public motor fields, so use its pose and Kinetic's mecanum output. Set the project's frame to `ftc`, and enter your Road Runner feedforward in the project's **Controller and commands** tab: Kinetic's `kStatic` is Road Runner's `kS`, and its `kV` and `kA` are Road Runner's `kV / inPerTick` and `kA / inPerTick`. Older quickstarts keep the pose in `drive.pose` instead of `drive.localizer`.
+
+```java
+// import com.acmerobotics.roadrunner.Pose2d;
+// in createDrivetrain(); MecanumDrive is the Road Runner quickstart's class in your TeamCode
+final MecanumDrive drive = new MecanumDrive(hardwareMap, new Pose2d(0, 0, 0));
+KineticDrivetrains.PoseSource pose = new KineticDrivetrains.PoseSource() {
+    @Override public double[] pose() {
+        drive.updatePoseEstimate();
+        Pose2d p = drive.localizer.getPose();
+        return new double[]{p.position.x, p.position.y, p.heading.toDouble()};
+    }
+    @Override public void setPose(double x, double y, double headingRad) {
+        drive.localizer.setPose(new Pose2d(x, y, headingRad));
+    }
+};
+return KineticDrivetrains.mecanum(pose, KineticMecanum.fromProject(KineticAuto.project()),
+        drive.leftFront, drive.rightFront, drive.leftBack, drive.rightBack);
+```
+
+**Your own drive code.** Implement `KineticDrivetrain` directly, or use `robotRelative` with your drive method. For a **tank** drive, draw non-holonomic paths (set the **Type** to Tank) and use `KineticDrivetrains.tank`. A tank drive cannot move sideways, so the adapter turns the controller's sideways correction into steering: the robot points its front (its back when the path is reversed) a little toward the path, up to 45 degrees, and drives back onto it. If you write your own output instead, do not just drop `left`, or the robot drifts beside the path and never comes back.
+
+### Your own OpMode (LinearOpMode)
+
+`KineticAutoOpMode` is optional. In a LinearOpMode, call the runner yourself, from the OpMode thread:
+
+```java
+KineticNamedCommands.register("score", ...);           // before configure
+KineticAuto.configure(drivetrain);                    // or configure(drivetrain, options)
+while (opModeInInit()) {
+    KineticAuto.initLoop();                            // choosers, hot reload, route preview
+    telemetry.addData("Auto", KineticAuto.loadedAuto());
+    telemetry.update();
+}
+KineticAuto.start();
+while (opModeIsActive()) {
+    KineticAuto.update();                              // once per loop
+    // your subsystems
+}
+KineticAuto.stop();
+```
+
+| Call | Does |
+|---|---|
+| `configure(drivetrain)`, `configure(drivetrain, options)` | Sets the drivetrain and options and reads the project file. |
+| `initLoop()` | The INIT work described above. |
+| `start()` | Loads the chooser's auto if none is loaded, checks it, resets the pose, and starts it. |
+| `update()` | Reads the pose, runs the commands, drives, and publishes. Call it every loop. |
+| `stop()` | Interrupts the auto and stops the drivetrain. |
+| `load(name)` | Loads one auto by name (instead of the chooser); `false` when it cannot run. |
+| `autos()`, `chooser()`, `loadedAuto()` | The autos on the robot, the chooser's choice, and the loaded auto. |
+| `alliance()`, `setAlliance("red" \| "blue")` | The alliance used to flip paths. |
+| `status()` | `idle`, `ready`, `running`, `finished`, or `error`. Also `isRunning()`, `isFinished()`, `elapsedS()`, `currentPath()`. |
+| `warnings()`, `issues()` | Everything that went wrong, and the collision issues of the loaded auto. |
+| `project()` | The project file (or the defaults). Never null. |
+| `reset()` | Forgets the configuration and the loaded auto (a new OpMode). |
+
+`KineticAuto.Options` (pass to `configure`, or change in `KineticAutoOpMode.configure`):
+
+| Field | Default | Meaning |
+|---|---|---|
+| `alliance` | `null` | `"red"` or `"blue"` to fix the alliance. `null`: the **Auto/Alliance** chooser when the project flips paths, else the project's drawn alliance. |
+| `resetPose` | `true` | Reset the pose to the starting pose at START (the auto file can also turn this off). |
+| `collisionMode` | `null` | `"warn"` or `"refuse"`; `null` uses the project's setting. |
+| `chooserTopic` | `"Auto/Routine"` | The chooser that lists the autos. |
+| `allianceChooser` | `true` | Publish **Auto/Alliance** when the project flips paths. |
+| `publish` | `true` | Publish the route, progress, pose, errors, and status topics. |
+
+### Compose commands and pathfindTo
+
+You can build your own command tree from Auto Builder files and start it with `KineticAuto.start(command)` (no route is published and the pose is not reset):
+
+| Call | Command |
+|---|---|
+| `KineticAuto.pathCommand("Near 1")` | Follows one path (flipped for the alliance) with its event markers. |
+| `KineticAuto.autoCommand("Near 3")` | The whole command tree of an auto file. |
+| `KineticAuto.pathfindTo(x, y, rotationDeg)` | When it starts, plans a path from where the robot is to `(x, y, rotationDeg)` around the project's no-go areas, then follows it. |
+| `KineticAuto.pathfindTo(x, y, rotationDeg, false)` | The same, ignoring no-go areas marked AUTO only (for TeleOp). |
+
+The `pathfindTo` goal is in the project frame, for the project's drawn alliance, and is flipped like the paths for the other alliance. A goal that cannot be reached is reported as a warning and the command ends without moving; a goal the robot is already at is skipped. Read the path files during INIT (`pathCommand` and `autoCommand` read them when called).
+
+```java
+// Auto: run an auto file, then drive to the park spot around anything in the way
+KineticAuto.start(KineticCommands.sequential(
+        KineticAuto.autoCommand("Near 3"),
+        KineticAuto.pathfindTo(36, 12, 90)));
+
+// TeleOp: drive to the scoring spot on a button, hand control back when the driver moves a stick
+if (gamepad1.a && !KineticAuto.isRunning()) KineticAuto.start(KineticAuto.pathfindTo(60, 84, 135, false));
+if (KineticAuto.isRunning()) {
+    KineticAuto.update();
+    if (Math.abs(gamepad1.left_stick_y) > 0.2) KineticAuto.stop();
+} else {
+    // your normal TeleOp drive
+}
+```
+
+### Controller tuning
+
+The runner follows each trajectory with feedforward plus PID on x, y (shared translation gains), and rotation. The defaults come from the project's **Controller and commands** tab; these dashboard numbers override them while the robot runs, so you can tune without a redeploy:
+
+| Topic | Default | Unit |
+|---|---|---|
+| `Auto/Controller/Translation/kP`, `kI`, `kD` | 3, 0, 0 | (in/s) per inch |
+| `Auto/Controller/Rotation/kP`, `kI`, `kD` | 3, 0, 0 | (rad/s) per radian |
+| `Auto/Controller/End tolerance in` | 1.0 | inches |
+| `Auto/Controller/End tolerance deg` | 2.0 | degrees |
+| `Auto/Controller/End timeout s` | 0.5 | seconds after the planned end |
+
+A path finishes when its planned time is up and the robot is within both tolerances (or the timeout passes, or the path ends with a velocity above 0). Graph `Kinetic/Auto/Error/Distance` while you tune; see [Tune the controller live](auto-builder.md#tune-the-controller-live).
+
+### Topics the runner publishes
+
+Points are in the robot code's field frame (`Kinetic.setFieldFrame`, else Pedro).
+
+| Topic | Type | Meaning |
+|---|---|---|
+| `Field/Auto`, `Field/AutoStep` | route, number | The loaded auto's planned route, and the step running now (`-1` when idle). |
+| `Field/AutoPose` | pose | The drivetrain's pose, during INIT and while running. |
+| `Field/Target` | pose | The pose the controller is driving to. |
+| `Field/AutoTrajectory` | path | The path being driven. |
+| `Kinetic/Auto/Status` | text | `idle`, `ready`, `running`, `finished`, or `error`. |
+| `Kinetic/Auto/Name`, `Kinetic/Auto/Path` | text | The loaded auto and the current path. |
+| `Kinetic/Auto/Time` | number | Seconds since START. |
+| `Kinetic/Auto/Error/X`, `/Y`, `/Rotation`, `/Distance` | number | Following error (in, in, degrees, in). |
+| `Kinetic/Auto/Commands`, `Kinetic/Auto/Autos` | text list | Registered named commands, and the autos on the robot. |
+| `Kinetic/Auto/Warnings` | text list | Unknown commands, collisions, and load errors. |
+| `Auto/Routine`, `Auto/Alliance` | chooser | The auto and alliance choosers. |
+
+### Where the robot finds the files
+
+The robot reads `kinetic.project.json`, `paths/<name>.kpath`, and `autos/<name>.kauto` from two places and uses the newer copy of each file:
+
+- **Built into the robot app:** the files saved in `TeamCode/src/main/assets/kinetic/` (Android Studio projects).
+- **The SD card:** `/sdcard/FIRST/kinetic/autos/`, written by **Send to robot**. OnBot Java and Blocks teams use only this one.

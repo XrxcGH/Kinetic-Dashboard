@@ -2,7 +2,8 @@
 //   <TunableEditor field={field} />            commits with useRobot.getState().tune(field.id, value)
 // Numbers: typed entry (Enter / leaving the box commits, Esc cancels) and step buttons (Shift = x10, Alt = /10).
 // Booleans: switch.  Strings / chars: text box.  Enums: dropdown.  1-D arrays: one box per element (+ / x).
-// double[][] / int[][]: editable table with add / remove row.  Read-only fields are greyed out with the reason.
+// double[][] / int[][]: editable table with add / remove row.  Read-only fields are grayed out with the reason.
+// `compact` (dashboard widget): shorter controls that fill the width of a 12 px padded card.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
 import type { TunableField, TunableType } from '@shared/protocol';
 import { useRobot } from '../robot/store';
@@ -205,7 +206,7 @@ function DraftInput({ value, parse, onCommit, disabled, className, style, title,
     if (text === formatted) return;
     const p = parse(text);
     if (!p.ok) {
-      replayClass(ref.current, 'shake');
+      replayClass(ref.current, 'tn-shake');
       if (p.error) notify(p.error, 'warn');
       setText(formatted);
       return;
@@ -277,13 +278,14 @@ function NumberEditor({ field, disabled, compact, commit }: EditorProps) {
   };
   const stepText = numText(isInt ? Math.max(1, Math.round(step)) : step);
   return (
-    <div className="tn-num">
+    <div className={`tn-num ${compact ? 'compact' : ''} ${disabled ? 'disabled' : ''}`}>
       <button
-        className={`btn icon ${compact ? 'small' : ''} tn-step`}
+        type="button"
+        className="tn-step"
         disabled={disabled}
         onClick={(e) => bump(-1, e)}
         title={`- ${stepText}  (Shift: x10, Alt: /10)`}
-        aria-label="Decrease"
+        aria-label={`Decrease ${field.name}`}
       >
         −
       </button>
@@ -297,11 +299,12 @@ function NumberEditor({ field, disabled, compact, commit }: EditorProps) {
         title={isInt ? `${field.type}: whole numbers only` : field.type}
       />
       <button
-        className={`btn icon ${compact ? 'small' : ''} tn-step`}
+        type="button"
+        className="tn-step"
         disabled={disabled}
         onClick={(e) => bump(1, e)}
         title={`+ ${stepText}  (Shift: x10, Alt: /10)`}
-        aria-label="Increase"
+        aria-label={`Increase ${field.name}`}
       >
         +
       </button>
@@ -317,7 +320,12 @@ function BooleanEditor({ field, disabled, compact, commit }: EditorProps) {
       disabled={disabled}
       big={!compact}
       onChange={(v) => void commit(v)}
-      label={<span className={`mono ${on ? 'text-go' : 'muted'}`}>{on ? 'true' : 'false'}</span>}
+      label={
+        <span className={`tn-bool mono ${on ? 'on' : ''}`}>
+          <span className="sr-only">{field.name}: </span>
+          {on ? '✓ true' : '✕ false'}
+        </span>
+      }
     />
   );
 }
@@ -370,9 +378,19 @@ function ArrayEditor({ field, disabled, compact, commit }: EditorProps) {
           {el === 'boolean' ? (
             <input type="checkbox" checked={x === true} disabled={disabled} onChange={(e) => void setAt(i, e.target.checked)} aria-label={`${field.name}[${i}]`} />
           ) : (
-            <DraftInput value={x} parse={parse} onCommit={(v) => setAt(i, v)} disabled={disabled} className="tn-cell" ariaLabel={`${field.name}[${i}]`} />
+            <DraftInput
+              value={x}
+              parse={parse}
+              onCommit={(v) => setAt(i, v)}
+              disabled={disabled}
+              // Text elements are as wide as their text (never cut); the tooltip has the value too.
+              className={el === 'string' || el === 'char' ? 'tn-cell tn-cell-text' : 'tn-cell'}
+              title={el === 'string' ? String(x ?? '') : undefined}
+              ariaLabel={`${field.name}[${i}]`}
+            />
           )}
           <button
+            type="button"
             className="tn-x"
             disabled={disabled}
             onClick={() => void commit(arr.filter((_, j) => j !== i))}
@@ -383,8 +401,10 @@ function ArrayEditor({ field, disabled, compact, commit }: EditorProps) {
           </button>
         </span>
       ))}
+      {!arr.length && <span className="tn-array-empty">Empty list</span>}
       <button
-        className="btn small ghost tn-add"
+        type="button"
+        className="tn-add"
         disabled={disabled}
         onClick={() => void commit([...arr, defaultElement(el, arr[arr.length - 1])])}
         title="Add an element at the end"
@@ -412,11 +432,15 @@ function MatrixEditor({ field, disabled, compact, commit }: EditorProps) {
         <table className="tn-matrix-table">
           <thead>
             <tr>
-              <th>#</th>
+              <th scope="col">#</th>
               {Array.from({ length: cols }, (_, c) => (
-                <th key={c}>{c}</th>
+                <th key={c} scope="col">
+                  {c}
+                </th>
               ))}
-              <th />
+              <th>
+                <span className="sr-only">Remove</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -437,6 +461,7 @@ function MatrixEditor({ field, disabled, compact, commit }: EditorProps) {
                 ))}
                 <td>
                   <button
+                    type="button"
                     className="tn-x"
                     disabled={disabled}
                     onClick={() => void commit(rows.filter((_, j) => j !== r))}
@@ -450,7 +475,7 @@ function MatrixEditor({ field, disabled, compact, commit }: EditorProps) {
             ))}
             {!rows.length && (
               <tr>
-                <td colSpan={cols + 2} className="muted" style={{ padding: 8 }}>
+                <td colSpan={cols + 2} className="tn-matrix-empty">
                   Empty table
                 </td>
               </tr>
@@ -458,8 +483,8 @@ function MatrixEditor({ field, disabled, compact, commit }: EditorProps) {
           </tbody>
         </table>
       </div>
-      <button className="btn small ghost tn-add" disabled={disabled} onClick={addRow} title="Add a row (a copy of the last row)">
-        + Row
+      <button type="button" className="tn-add" disabled={disabled} onClick={addRow} title="Add a row (a copy of the last row)">
+        + Add row
       </button>
     </div>
   );
@@ -476,7 +501,7 @@ export function TunableEditor({ field, compact }: { field: TunableField; compact
   useEffect(() => {
     if (!tunableValuesEqual(prev.current, field.value)) {
       prev.current = field.value;
-      replayClass(ref.current, 'flash');
+      replayClass(ref.current, 'tn-flash');
     }
   }, [field.value]);
 
@@ -501,7 +526,8 @@ export function TunableEditor({ field, compact }: { field: TunableField; compact
   return (
     <div ref={ref} className={`tn-editor ${compact ? 'compact' : ''} ${ro ? 'ro' : ''} ${depth ? 'tn-editor-array' : ''}`} title={title}>
       {body}
-      {pending && <span className="spinner tn-pending" aria-label="Sending to the robot" />}
+      {ro && compact && <span className="badge off tn-ro-tag">Read-only</span>}
+      {pending && <span className="spinner tn-pending" role="status" aria-label="Sending to the robot" />}
     </div>
   );
 }

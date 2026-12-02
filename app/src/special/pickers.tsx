@@ -1,5 +1,5 @@
 // Small form controls used by the specialized widgets' settings: topic and tunable pickers, number fields, segmented control.
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { TopicInfo, TunableField } from '@shared/protocol';
 import { useRobot } from '../robot/store';
 import { useTopicNames } from './discover';
@@ -56,8 +56,8 @@ export function TopicListInput({
   const [draft, setDraft] = useState('');
   const list = value ?? [];
   return (
-    <div className="col" style={{ gap: 6 }}>
-      <div className="row" style={{ gap: 4 }}>
+    <div className="col" style={{ gap: 8, minWidth: 0 }}>
+      <div className="row" style={{ gap: 6 }}>
         {list.length === 0 && <span className="hint">{autoText}</span>}
         {list.map((n) => (
           <span key={n} className="chip" title={n}>
@@ -65,20 +65,21 @@ export function TopicListInput({
               {n}
             </span>
             <button
-              className="btn ghost small"
-              style={{ padding: '0 4px' }}
+              type="button"
+              className="sp-chip-x"
               onClick={() => {
                 const next = list.filter((x) => x !== n);
                 onChange(next.length ? next : null);
               }}
               title="Remove"
+              aria-label={`Remove ${n}`}
             >
               ×
             </button>
           </span>
         ))}
       </div>
-      <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+      <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
         <TopicInput value={draft} onChange={setDraft} filter={filter} placeholder="Add a topic…" />
         <button
           className="btn small"
@@ -130,9 +131,9 @@ export function TunablePicker({
     return list.slice(0, 200);
   }, [byId, q, accept, score]);
   return (
-    <div className="col" style={{ gap: 4, minWidth: 0 }}>
-      <input className="input" placeholder="Search tunables (e.g. FLYWHEEL P, kP, PIDF)…" value={q} onChange={(e) => setQ(e.target.value)} />
-      <select className="select" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} style={{ width: '100%' }}>
+    <div className="col" style={{ gap: 6, minWidth: 0 }}>
+      <input className="input" placeholder="Search tunables (e.g. FLYWHEEL P, kP, PIDF)…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search tunables" />
+      <select className="select" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} style={{ width: '100%' }} aria-label="Tunable">
         <option value="">{autoLabel ?? '(automatic)'}</option>
         {value && !byId[value] && <option value={value}>{value} (not on the robot)</option>}
         {options.map((f) => (
@@ -157,6 +158,7 @@ export function NumberInput({
   disabled,
   title,
   className,
+  ariaLabel,
 }: {
   value: number;
   onChange(v: number): void;
@@ -167,6 +169,7 @@ export function NumberInput({
   disabled?: boolean;
   title?: string;
   className?: string;
+  ariaLabel?: string;
 }) {
   const [text, setText] = useState<string | null>(null);
   const commit = () => {
@@ -185,7 +188,8 @@ export function NumberInput({
       max={max}
       disabled={disabled}
       title={title}
-      style={{ width: width ?? 90 }}
+      aria-label={ariaLabel ?? title}
+      style={{ width: width ?? 96 }}
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
@@ -196,22 +200,74 @@ export function NumberInput({
   );
 }
 
-/** Segmented control (.seg). */
+const ROVING_KEYS = new Set(['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown', 'Home', 'End']);
+
+/**
+ * Keyboard for a radiogroup (WAI-ARIA radio pattern): Left / Up pick the previous option, Right / Down the next one
+ * (wrapping), Home / End the first / last; disabled options are skipped and focus follows the choice.  Put it on the
+ * role="radiogroup" element; its role="radio" children must be in the same order as `values`.  Give the checked radio
+ * tabIndex 0 and the others -1 (see rovingTabIndex) so the whole group is one Tab stop.  For a tablist, pass
+ * itemRole 'tab' (the selected tab moves with the arrows the same way).
+ */
+export function rovingKeyDown<T>(
+  e: KeyboardEvent<HTMLElement>,
+  values: readonly T[],
+  current: T,
+  onChange: (v: T) => void,
+  isDisabled?: (v: T, index: number) => boolean,
+  itemRole: 'radio' | 'tab' = 'radio',
+): void {
+  if (!ROVING_KEYS.has(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+  const enabled = values.map((_, i) => i).filter((i) => !isDisabled?.(values[i], i));
+  if (!enabled.length) return;
+  e.preventDefault();
+  const pos = enabled.indexOf(values.indexOf(current));
+  let next: number;
+  if (e.key === 'Home') next = enabled[0];
+  else if (e.key === 'End') next = enabled[enabled.length - 1];
+  else {
+    const dir = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
+    next = pos < 0 ? enabled[dir > 0 ? 0 : enabled.length - 1] : enabled[(pos + dir + enabled.length) % enabled.length];
+  }
+  if (values[next] !== current) onChange(values[next]);
+  e.currentTarget.querySelectorAll<HTMLElement>(`[role="${itemRole}"]`)[next]?.focus();
+}
+
+/** tabIndex for option `index` of a radiogroup: the checked option, or the first enabled one when none is checked. */
+export function rovingTabIndex<T>(values: readonly T[], current: T, index: number, isDisabled?: (v: T, index: number) => boolean): 0 | -1 {
+  const sel = values.indexOf(current);
+  if (sel >= 0 && !isDisabled?.(values[sel], sel)) return index === sel ? 0 : -1;
+  const first = values.findIndex((v, i) => !isDisabled?.(v, i));
+  return index === first ? 0 : -1;
+}
+
+/** Segmented control (.seg): a radiogroup, one Tab stop, arrow keys move the choice. */
 export function Seg<T extends string | number>({
   value,
   options,
   onChange,
   disabled,
+  ariaLabel,
 }: {
   value: T;
   options: { value: T; label: ReactNode; title?: string }[];
   onChange(v: T): void;
   disabled?: boolean;
+  ariaLabel?: string;
 }) {
+  const values = options.map((o) => o.value);
   return (
-    <div className="seg" role="radiogroup">
-      {options.map((o) => (
+    <div
+      className="seg"
+      role="radiogroup"
+      aria-label={ariaLabel}
+      aria-disabled={disabled || undefined}
+      style={{ maxWidth: '100%' }}
+      onKeyDown={disabled ? undefined : (e) => rovingKeyDown(e, values, value, onChange)}
+    >
+      {options.map((o, i) => (
         <button
+          type="button"
           key={String(o.value)}
           className={o.value === value ? 'active' : ''}
           onClick={() => onChange(o.value)}
@@ -219,6 +275,7 @@ export function Seg<T extends string | number>({
           disabled={disabled}
           role="radio"
           aria-checked={o.value === value}
+          tabIndex={rovingTabIndex(values, value, i)}
         >
           {o.label}
         </button>
@@ -232,7 +289,7 @@ export function Row({ label, children, hint }: { label: ReactNode; children: Rea
   return (
     <>
       <div className="label">{label}</div>
-      <div className="col" style={{ gap: 3, minWidth: 0 }}>
+      <div className="col" style={{ gap: 4, minWidth: 0 }}>
         {children}
         {hint && <div className="hint">{hint}</div>}
       </div>

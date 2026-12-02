@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "frame": "pedro",
+  "fieldPreset": "biobuzz-2026",
+  "fieldSizeIn": 141.348,
+  "fieldTiles": 6,
+  "robot": {
+    "widthIn": 16,
+    "lengthIn": 17.5,
+    "bumperIn": 0,
+    "drivetrain": "mecanum",
+    "trackWidthIn": 13.5,
+    "wheelbaseIn": 12.5,
+    "wheelDiameterIn": 4.094,
+    "maxWheelSpeedIn": 55,
+    "motor": null,
+    "massLb": 30,
+    "moiLbIn2": null,
+    "trackingOffset": { "xIn": 0, "yIn": 0 },
+    "mechanisms": [
+      { "name": "shooter", "xIn": -6, "yIn": 0, "headingDeg": 180 },
+      { "name": "intake", "xIn": 8.75, "yIn": 0, "headingDeg": 0 }
+    ]
+  },
+  "holonomic": true,
+  "defaultConstraints": {
+    "maxVelIn": 40,
+    "maxAccIn": 40,
+    "maxDecIn": null,
+    "maxAngVelDeg": 270,
+    "maxAngAccDeg": 540,
+    "maxCentripetalIn": null,
+    "unlimited": false
+  },
+  "batteryScale": 1,
+  "allianceFlip": "rotate180",
+  "defaultAlliance": "red",
+  "controller": {
+    "translation": { "kP": 3, "kI": 0, "kD": 0 },
+    "rotation": { "kP": 3, "kI": 0, "kD": 0 },
+    "feedforward": { "kV": 0, "kA": 0, "kStatic": 0 }
+  },
+  "linkedWaypoints": {},
+  "keepOut": [
+    {
+      "id": "preset-hive",
+      "name": "HIVE",
+      "shape": { "type": "rect", "cx": 70.674, "cy": 70.674, "w": 49.466, "h": 38.944, "rotationDeg": 0 },
+      "marginIn": 1,
+      "alliance": "both",
+      "autoOnly": false,
+      "enabled": true,
+      "source": "preset:biobuzz-2026:hive"
+    },
+    {
+      "id": "preset-blue-half",
+      "name": "Blue half (AUTO)",
+      "shape": { "type": "rect", "cx": 106.011, "cy": 70.674, "w": 70.674, "h": 141.348, "rotationDeg": 0 },
+      "marginIn": 0,
+      "alliance": "red",
+      "autoOnly": true,
+      "enabled": false,
+      "source": "preset:biobuzz-2026:blue-half"
+    },
+    {
+      "id": "preset-red-half",
+      "name": "Red half (AUTO)",
+      "shape": { "type": "rect", "cx": 35.337, "cy": 70.674, "w": 70.674, "h": 141.348, "rotationDeg": 0 },
+      "marginIn": 0,
+      "alliance": "blue",
+      "autoOnly": true,
+      "enabled": false,
+      "source": "preset:biobuzz-2026:red-half"
+    },
+    {
+      "id": "flower-red-wall",
+      "name": "FLOWER (red wall)",
+      "shape": { "type": "rect", "cx": 2.517, "cy": 47.281, "w": 5.033, "h": 5.95, "rotationDeg": 0 },
+      "marginIn": 1,
+      "alliance": "both",
+      "autoOnly": false,
+      "enabled": true
+    },
+    {
+      "id": "flower-far-wall",
+      "name": "FLOWER (far wall)",
+      "shape": { "type": "rect", "cx": 47.281, "cy": 138.832, "w": 5.95, "h": 5.033, "rotationDeg": 0 },
+      "marginIn": 1,
+      "alliance": "both",
+      "autoOnly": false,
+      "enabled": true
+    },
+    {
+      "id": "flower-blue-wall",
+      "name": "FLOWER (blue wall)",
+      "shape": { "type": "rect", "cx": 138.832, "cy": 94.067, "w": 5.033, "h": 5.95, "rotationDeg": 0 },
+      "marginIn": 1,
+      "alliance": "both",
+      "autoOnly": false,
+      "enabled": true
+    },
+    {
+      "id": "flower-audience-wall",
+      "name": "FLOWER (audience wall)",
+      "shape": { "type": "rect", "cx": 94.067, "cy": 2.517, "w": 5.95, "h": 5.033, "rotationDeg": 0 },
+      "marginIn": 1,
+      "alliance": "both",
+      "autoOnly": false,
+      "enabled": true
+    }
+  ],
+  "wallMarginIn": 0,
+  "collisionMode": "warn",
+  "namedCommands": {
+    "intake": { "previewSeconds": 0, "description": "Turns the intake on; pieces come in while it runs" },
+    "score": { "previewSeconds": 2, "description": "Spins up and launches every piece the robot holds" },
+    "spinUp": { "previewSeconds": 0, "description": "Spins the flywheel up to launch speed and keeps it there" },
+    "stopIntake": { "previewSeconds": 0, "description": "Turns the intake off" }
+  }
+}

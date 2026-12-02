@@ -6,13 +6,15 @@ import android.content.res.AssetManager;
 import android.os.Build;
 
 import com.kinetic.Kinetic;
+import com.kinetic.KineticRoles;
+import com.kinetic.core.AssetLister;
 import com.kinetic.core.AssetProvider;
 import com.kinetic.core.LogSink;
 import com.kinetic.core.KineticCore;
-import com.kinetic.core.PortForwarder;
-import com.kinetic.core.Topic;
+import com.kinetic.core.LimelightLink;
 import com.qualcomm.ftccommon.FtcEventLoop;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl;
+import com.qualcomm.robotcore.hardware.HardwareDevice;
 import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.ftccommon.external.OnCreate;
@@ -25,6 +27,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.List;
 
 /**
  * Robot Controller app hooks: the SDK finds these annotated static methods in TeamCode and calls them. They start the
@@ -36,15 +39,15 @@ public final class KineticHooks {
     }
 
     static final String TAG = "Kinetic";
-    static final String SDK_VERSION = "12.0";
 
     private static final Object LOCK = new Object();
     private static volatile boolean started;
     private static volatile Context appContext;
     /** Strong reference: OpModeManagerImpl keeps its listeners in a WeakReferenceSet. */
     private static volatile FtcPlatform platform;
-    private static PortForwarder forward5800, forward5801;
-    private static volatile String limelightHostInUse;
+    /** Limelight camera proxy and 5800/5801 forwarders: on only while the robot has a Limelight. */
+    private static volatile LimelightLink limelight;
+    private static volatile String sdkVersion;
     private static Thread batteryThread;
 
     @OnCreate
@@ -110,13 +113,18 @@ public final class KineticHooks {
                 else RobotLog.ii(TAG, line);
             }
         });
-        core.setRobotInfo(deviceName(), SDK_VERSION, rcAppVersion(), Build.MODEL, false);
-        core.setAssets(new AssetProvider() {
-            @Override
-            public byte[] read(String path) {
-                return readAsset(path);
+        sdkVersion = readSdkVersion();
+        core.setRobotInfo(deviceName(), sdkVersion, rcAppVersion(), Build.MODEL, false);
+        core.setAssets(new ApkAssets());
+        try {
+            Context c = appContext;
+            if (c != null) {
+                PackageInfo pi = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
+                core.autoFiles().setApkTime(pi.lastUpdateTime);
             }
-        });
+        } catch (Throwable ignored) {
+            // unknown APK time: SD card copies of Auto Builder files always win
+        }
         try {
             Context c = appContext;
             if (c != null) core.setRobotLogFile(new File(RobotLog.getLogFilename(c)));
@@ -124,12 +132,35 @@ public final class KineticHooks {
             core.setRobotLogFile(new File(AppUtil.FIRST_FOLDER, "robotControllerLog.txt"));
         }
         try {
+            // competition mode: while this file exists the server never opens its port (checked again every second)
+            core.setCompetitionFlagFile(new File(AppUtil.FIRST_FOLDER, KineticCore.COMPETITION_FILE_NAME));
             core.start(KineticCore.DEFAULT_PORT, new File(AppUtil.FIRST_FOLDER, "kinetic"));
         } catch (Throwable t) {
             core.logInternal("error", "Cannot start the Kinetic server on port " + KineticCore.DEFAULT_PORT + ": " + t);
         }
+        limelight = new LimelightLink(core);
         updateLimelightHost();
         startBatteryThread();
+    }
+
+    /**
+     * The FTC SDK version ("12.0", or "12.0.1" for a point release), read at run time from the SDK's own BuildConfig
+     * so it is the version the app was really built with. Null if this SDK does not say.
+     */
+    static String readSdkVersion() {
+        try {
+            Class<?> c = Class.forName("com.qualcomm.robotcore.BuildConfig");
+            int major = c.getField("SDK_MAJOR_VERSION").getInt(null);
+            int minor = c.getField("SDK_MINOR_VERSION").getInt(null);
+            int point = 0;
+            try {
+                point = c.getField("SDK_POINT_VERSION").getInt(null);
+            } catch (Throwable ignored) {
+            }
+            return point > 0 ? major + "." + minor + "." + point : major + "." + minor;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private static String deviceName() {
@@ -149,6 +180,25 @@ public final class KineticHooks {
             return pi.versionName;
         } catch (Throwable t) {
             return null;
+        }
+    }
+
+    /** The APK's assets: reads files and lists folders (Auto Builder files under kinetic/paths and kinetic/autos). */
+    private static final class ApkAssets implements AssetProvider, AssetLister {
+        @Override
+        public byte[] read(String path) {
+            return readAsset(path);
+        }
+
+        @Override
+        public String[] list(String dir) {
+            Context c = appContext;
+            if (c == null) return null;
+            try {
+                return c.getAssets().list(dir);
+            } catch (Throwable t) {
+                return null;
+            }
         }
     }
 
@@ -178,28 +228,25 @@ public final class KineticHooks {
         }
     }
 
-    /** (Re)applies Kinetic.limelightHost to the camera proxy and the port forwarders (team code may change it). */
+    /**
+     * Turns the Limelight camera proxy and the 5800/5801 port forwarders on or off: on when the active hardware
+     * configuration has a Limelight 3A or team code set Kinetic.limelightHost to another address, off when the
+     * configuration has none or Kinetic.limelightHost is null. Called at start-up, on attach, every second from the
+     * battery thread (that is what catches the configuration loading after boot), and at every OpMode INIT.
+     */
     static void updateLimelightHost() {
+        FtcPlatform p = platform;
+        updateLimelightHost(p == null ? null : p.devices());
+    }
+
+    static void updateLimelightHost(List<HardwareDevice> devices) {
         try {
-            String host = Kinetic.limelightHost;
-            if (host == null || host.isEmpty()) return;
-            synchronized (LOCK) {
-                if (host.equals(limelightHostInUse)) return;
-                limelightHostInUse = host;
-                KineticCore core = KineticCore.get();
-                core.camera("Limelight", "http://" + host + ":5800/");
-                if (forward5800 == null) {
-                    forward5800 = new PortForwarder(core, 5800, host, 5800);
-                    forward5800.start();
-                } else {
-                    forward5800.setTargetHost(host);
-                }
-                if (forward5801 == null) {
-                    forward5801 = new PortForwarder(core, 5801, host, 5801);
-                    forward5801.start();
-                } else {
-                    forward5801.setTargetHost(host);
-                }
+            LimelightLink l = limelight;
+            if (l == null) return;
+            if (KineticCore.get().off()) {
+                l.update(null, false); // competition mode: no Limelight forwarders or camera proxy
+            } else {
+                l.update(Kinetic.limelightHost, FtcPlatform.limelightConfigured(devices));
             }
         } catch (Throwable t) {
             RobotLog.ww(TAG, "Kinetic: Limelight forwarding setup failed: " + t);
@@ -224,13 +271,14 @@ public final class KineticHooks {
         FtcPlatform p = new FtcPlatform(manager, core);
         platform = p;
         manager.registerListener(p);
-        core.setRobotInfo(deviceName(), SDK_VERSION, rcAppVersion(), Build.MODEL, false);
+        core.setRobotInfo(deviceName(), sdkVersion, rcAppVersion(), Build.MODEL, false);
         core.setOpModeControl(p);
         core.setDeviceProvider(p);
         core.setHardwareMonitor(p);
         core.setGamepadSink(p);
         p.refreshOpModesAsync();
         core.refreshDevices();
+        updateLimelightHost();
         core.logInternal("info", "Attached to the Robot Controller event loop");
     }
 
@@ -251,12 +299,18 @@ public final class KineticHooks {
     private static void batteryLoop() {
         KineticCore core = KineticCore.get();
         while (true) {
+            core.checkCompetitionFlagFile(); // one File.exists: adb push / adb shell rm of the flag act within a second
             try {
                 FtcPlatform p = platform;
-                if (p != null) {
-                    double v = p.batteryVolts();
-                    if (!Double.isNaN(v)) core.topics().put("Robot/Battery", Topic.DOUBLE, v);
+                List<HardwareDevice> devices = p == null ? null : p.devices();
+                if (devices != null) {
+                    double v = FtcPlatform.batteryVolts(devices);
+                    // robot code that calls Kinetic.battery() wins for 3 s; Kinetic.topic is a no-op in competition mode
+                    if (!Double.isNaN(v) && !core.batteryFromCodeWithin(3000)) {
+                        Kinetic.topic("Robot/Battery").role(KineticRoles.BATTERY_VOLTS).units("V").put(v);
+                    }
                 }
+                updateLimelightHost(devices);
             } catch (Throwable ignored) {
                 // hubs not ready yet
             }

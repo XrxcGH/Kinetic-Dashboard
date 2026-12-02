@@ -1,0 +1,146 @@
+# UI audit (`npm run audit:ui`)
+
+A repeatable layout check for Kinetic. It opens every page of the renderer in headless Edge or Chrome, in several
+window sizes, themes, UI scales, team colors, and robot states, and reports text that is cut off, text drawn over
+other text, uneven padding and spacing, small text and click targets, low contrast, and canvas labels (the Field
+widget, graphs, the route layer) that collide with each other, with dots, or with lines.
+
+It only reads the app. It never changes code, and it runs in throwaway browser profiles, so your own settings and
+layouts are not touched.
+
+## Run it
+
+You need the renderer and, for the "connected" passes, the robot simulator:
+
+```
+cd app
+npm run web                      # Vite dev server, http://localhost:5180 (leave it running)
+# start the simulator too (ws://localhost:5810/ws); without it every pass runs disconnected
+npm run audit:ui -- --quick      # about 2 minutes: 1366x768 only
+npm run audit:ui                 # full run, about 8 to 10 minutes
+```
+
+Options (after `--`):
+
+| Option | Default | What it does |
+|---|---|---|
+| `--quick` | off | 1366x768 only, fewer combinations (under 3 minutes) |
+| `--base URL` | `http://localhost:5180` | Where the renderer is served |
+| `--sim URL` | `ws://localhost:5810/ws` | The simulator's WebSocket (the app is pointed at its host and port) |
+| `--out DIR` | `<temp>/kinetic-ui-audit` | Reports go to `DIR/<run-id>/` |
+| `--pages a,b` | every page | Only these page ids (from `src/pages/index.ts`) |
+| `--jobs N` | 3 | Browser tabs working in parallel |
+| `--no-running` | off | Skip the passes with an OpMode running |
+| `--browser PATH` | Edge, then Chrome | Browser executable (or set `UI_AUDIT_BROWSER`) |
+| `--settle MS` | 450 quick / 600 full | Wait after each navigation before measuring |
+| `--headful` | off | Show the browser (for debugging the audit itself) |
+
+## What it visits
+
+- **Every page** listed in `src/pages/index.ts`, read at run time, so a page added later (an Auto Builder page, say)
+  is audited with no change here. Optional pages (Shooter & Vision) are forced on.
+- **Every tab** of every tab list on a page (Settings sections, dashboard tabs, Logs, Code, and so on), in the
+  "deep" combinations.
+- **View switches** that are not tab lists (a row of 2 to 5 `aria-pressed` buttons with one pressed, like the
+  Field card's Red side / Blue side / Top), in the deep combinations; the original choice is restored.
+- **Toasts** are checked where they first appear (with `toast-covers` and the usual layout checks), then closed,
+  and the page is checked again ("Toasts closed"). Toasts get no exemption: they are not treated as a floating
+  layer, so text under one would also be `text-overlap`.
+- **Dashboard extras**: side panel closed, Add widget (the Widgets gallery), Topics, each menu of the menu bar,
+  Keyboard shortcuts, About, and the settings dialog of three widgets (a Field widget first when there is one).
+- **The whole page**: when the page area scrolls, the audit scrolls it a screen at a time and checks each screen.
+
+| Combination | Quick | Full |
+|---|---|---|
+| Window sizes | 1366x768 | 1024x640, 1366x768, 1600x900, 1920x1080, 2560x1440 (deep); 1024, 1366, 1920 for the other passes |
+| Themes | dark, light | dark, light |
+| UI scale | 100 %, 125 % | 100 %, 125 % |
+| Team color | default, Gold `#c58a0a` | default, Gold |
+| Robot | connected to the simulator, disconnected | the same |
+| OpMode running | "Manual TeleOp", then the first autonomous | the same, at two sizes |
+
+Settings are set the way the app stores them in a browser: `kinetic.theme`, `kinetic.uiScale` (CSS zoom),
+`kinetic.appSettings.accentColor`, `kinetic.connection` (host and port of `--sim`); "disconnected" presses
+Disconnect in the connection bar. The OpMode passes start the OpMode through the simulator's WebSocket and stop it
+afterwards (an OpMode that was already running is left alone).
+
+## What it checks
+
+| Check id | Severity | Meaning |
+|---|---|---|
+| `clip-text` | high | Text cut by an `overflow: hidden/clip` box, ellipsized, line-clamped, or in a scroll box too short to show it. Gives the text, the size it needs, and the size it has |
+| `clip-text-allowed` | low | Truncation marked as intended (`data-audit-allow-truncate`) but the full text is not in a `title` / `aria-label` tooltip |
+| `text-overlap` | high | Two runs of text drawn on top of each other (same layer; a menu or dialog over the page, or a pill floating over a scrolling list, does not count; a toast is not a layer). Text painted transparent on purpose is skipped |
+| `toast-covers` | high | A toast or tip (`.toast`, or `[data-toast]`) is drawn over a card (`.wf`), a panel (`.panel`), or a canvas (the field, a graph). Toasts belong in the toast lane above the status bar (`components/toast.tsx`), which makes the page area shorter while a toast shows, so nothing is ever under one. A toast container counts through the toasts in it; a canvas inside a covered card is not repeated |
+| `toast-lane-tall` | medium | The open toast lane is taller than the page area it leaves (measured at the lane's final height, so a lane still opening counts). The lane pushes the page up, so in a short window two wide toasts stacked on top of each other can hide most of the dashboard. Toasts share a row when there are two or more (`.toast-stack` in `theme.css`), and a short window keeps at most 2 (`maxToasts()` in `components/toast.tsx`) |
+| `chip-overlap` | high | Badges, chips, or buttons that run into each other |
+| `page-hscroll` | high | The window or the page area scrolls sideways (not a canvas of placed items; see `hscroll`) |
+| `viewport-overflow` | high | Something runs past the right edge of the window |
+| `card-overflow` / `clip-element` | medium | An element sticks out of its card or panel (or is cut by it) |
+| `padding-asym` | medium | Left and right inner padding of a card differ by more than 4 px (not when the tighter side ends in a small icon button, such as a close × or a gear) |
+| `padding-asym-v` | low | Top and bottom inner padding differ by more than 6 px (not the unused room under the last row of a scroll box, `overflow-y: auto / scroll`, whose rows are shorter than the box) |
+| `padding-small` | low | Content sits less than 8 px from a card's edge, measured to its ink. In a menu, list box, tab list, radio group, or segmented track (a box up to 56 px tall whose in-flow children are two or more buttons, tabs, or radios on one row), an item's own hover, focus, or selected background is its inset highlight, so the item counts by its text and icons |
+| `gap-uneven` | low | The vertical gaps between a card's groups are uneven: the largest is over 6 px and 1.5 times the smallest. A gap after a label, heading, or hint (it belongs to the control under it), gaps of 3 px or less (attached rows, dividers), and gaps over 64 px (spacers) are left out; a status line jammed under buttons counts. Header, title, toolbar, actions, and footer rows are left out only as the card's first or last rows; a section heading in the middle is a row, so the gap before it counts. Both sequences are in the report |
+| `align-inconsistent` | medium | One row of a card is centered while its siblings are left-aligned, or the reverse. A painted row whose content is placed by data (a meter, progress bar, or slider, or a bar whose children are all absolutely positioned) is judged by its own box |
+| `icon-misalign` | medium | An icon and the text next to it are more than 2 px off center (an icon flush with the top of a title and description is a deliberate top alignment) |
+| `font-small` | low | Readable text under 11 px |
+| `target-small` | medium | A click target under 24x24 CSS px with another target within 12 px (WCAG 2.5.8). The finding names one such neighbor |
+| `contrast` | medium (high under 3:1) | Text under 4.5:1 (3:1 for large text) against its effective background |
+| `canvas-label-overlap` | high | Two canvas labels collide (for example a row number on "LOAD") |
+| `canvas-label-outside` | high | A canvas label runs past the canvas edge |
+| `canvas-label-crowded` | medium | Two canvas labels nearly touch: glyphs under 3 px apart, or on one line closer than one em (two em when they come from different layers, like "AUDIENCE" in the row of tile letters). Not for a glyph in its own badge next to its caption, or lines of one legend box |
+| `canvas-label-on-mark` | medium | A canvas label sits on a dot, badge, or arrowhead (a dot smaller than the label drawn in its middle, like an aim point under "UP 42-45", counts; a badge about the label's size drawn just before it is its own background) |
+| `canvas-label-on-line` | medium | A line (a field structure, the field border, an axis) crosses a canvas label |
+| `canvas-label-hidden` | medium | A canvas label is drawn under an opaque box (an info box, a legend) |
+| `canvas-label-small` | low | A canvas label under 10 px on screen |
+| `hscroll` | low | A small box scrolls sideways, or a canvas of placed items does (a box whose overflowing content has only absolutely positioned children, like the dashboard grid, where widgets keep their x / y and narrow windows scroll instead) |
+
+The padding, gap, and alignment checks look at cards: boxes with a background or border and rounded corners, at
+least 120x40 CSS px (in CSS px, so a 36 px title bar or segmented control is not judged as a card at 125 % when it is
+not one at 100 %).
+
+### How canvas labels are found
+
+`prelude.js` is injected before the app loads. It sets `globalThis.__kineticAudit = true` and records every
+`fillText`/`strokeText` (with its measured box), every filled shape (with its opacity), and every stroked line of
+every 2D canvas into `globalThis.__kineticCanvasText`. The field drawing helpers (`src/special/fieldView.ts`) add
+named entries through `src/lib/canvasAudit.ts` (`field:tile`, `field:axis`, `field:op`, `field:robot`,
+`field:info`). Both are no-ops in normal use: nothing is recorded unless the flag is set. A new canvas widget is
+audited automatically; to give its labels names in the report, call `auditText` / `auditDot` / `auditPath` from
+`src/lib/canvasAudit.ts` next to its own drawing calls.
+
+## Read the report
+
+`<out>/<run-id>/report.md` starts with totals per check and a page × check table, then one section per page (plus
+"App frame" for the menu, connection bar, and status bar, listed once instead of on every page). Inside a page,
+findings are grouped by check, worst first. Each finding gives:
+
+- the text (or the colliding labels), and the sub-screen it was seen on (`Dashboard tabs: TeleOp`, `Dialog: About`)
+- what is wrong, with sizes in CSS px (for example "needs 278x20 px, visible box 253x24 px")
+- a short CSS path to the element
+- where it was seen: every combo, or the list of size / theme / scale / color / robot state combinations
+- a link to a screenshot with the flagged elements outlined (red = high, orange = medium, blue = low; numbers match
+  the order of the findings on that screen)
+
+`report.json` has the same findings (`findings[]`, deduplicated) plus every screen visited (`screens[]`) with its
+plain and flagged screenshot paths and timings. `shots/<combo>/<page>[__<sub-screen>][__sN].png` are the
+screenshots (`__sN` = the Nth screen of a scrolling page).
+
+Live numbers (latency, battery, timestamps) are ignored when findings are merged, so one cut-off status line is one
+finding, not one per reading.
+
+### Allow-listing
+
+- `data-audit-allow-truncate` on an element (or an ancestor): its truncation is intended. Only use it when the full
+  text is also in a `title` or `aria-label`; otherwise the audit still reports `clip-text-allowed`.
+- `data-audit-overlay` on a floating element (a hover card, a drag preview): text under it does not count as
+  overlap.
+- `data-audit-allow-scroll`: a box that is meant to scroll sideways (a wide table).
+- `data-audit-ignore`: skip the element and everything in it (use sparingly).
+
+## Run after every integration
+
+Run `npm run audit:ui -- --quick` after merging new UI (a page, a widget, a dialog, a new canvas), and the full
+`npm run audit:ui` before a release. Compare the totals with the previous run: a new high finding on the page you
+touched is almost always a real layout bug. New pages, tabs, menus, and canvases are picked up without editing the
+audit.

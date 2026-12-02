@@ -2,14 +2,16 @@
 // distance, and the predicted arcs of the shot table rows.  An estimate to pick starting speeds; the table is the truth.
 import { useEffect, useMemo, useRef } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
-import { useRobot, useTopicValue } from '../../robot/store';
-import { cssVar } from '../../lib/theme';
+import { useRobot } from '../../robot/store';
 import { notify } from '../../components/toast';
 import { findShotTable } from '../../special/discover';
 import { parseRows, sortRows, velocityAt } from '../../special/shotTable';
 import { exitSpeed, hits, impliedEfficiency, MODEL_DEFAULTS, simulate, solveSpeed, tpsFor, type ShooterModel } from '../../special/trajectory';
 import { NumberInput, Row, Seg, TopicInput, TunablePicker } from '../../special/pickers';
-import { fx, monoFont, num, prepCanvas, uiFont, useCanvasLoop, useElementSize, usePersistentConfig } from '../../special/util';
+import { fx, monoFont, num, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, usePersistentConfig, useStyleVersion, useTopicValues, withAlpha } from '../../special/util';
+import { Icon, Stat } from '../../special/ui';
+import { shortName, WidgetState } from '../basic/common';
+import { useShooterTopic } from './shooterTopics';
 import '../../special/special.css';
 
 export interface TrajectoryConfig {
@@ -43,16 +45,16 @@ function ModelForm({ model, set }: { model: ShooterModel; set(p: Partial<Shooter
       <label className="label" title={hint}>
         {label}
       </label>
-      <div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
-        <NumberInput value={model[k] as number} onChange={(v) => set({ [k]: v } as Partial<ShooterModel>)} step={step} width={78} title={hint} />
-        <span className="muted" style={{ fontSize: 12 }}>
+      <div className="row" style={{ flexWrap: 'nowrap', gap: 6 }}>
+        <NumberInput value={model[k] as number} onChange={(v) => set({ [k]: v } as Partial<ShooterModel>)} step={step} width={88} title={hint} ariaLabel={`${label} (${unit})`} />
+        <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
           {unit}
         </span>
       </div>
     </>
   );
   return (
-    <div className="form-grid" style={{ gap: '6px 10px' }}>
+    <div className="form-grid" style={{ gap: '8px 12px' }}>
       {n('wheelDiameterIn', 'Wheel diameter', 'in')}
       {n('ticksPerRev', 'Ticks per rev', 'motor', 1, 'Encoder ticks per motor revolution (goBILDA 6000 rpm: 28)')}
       {n('gearRatio', 'Gear ratio', 'wheel/motor', 0.1, 'Wheel turns per motor turn (1 = direct drive)')}
@@ -62,28 +64,43 @@ function ModelForm({ model, set }: { model: ShooterModel; set(p: Partial<Shooter
       {n('targetHeightIn', 'Target height', 'in', 0.5, 'Height of the middle of the opening')}
       {n('openingIn', 'Opening size', 'in', 0.5)}
       <label className="label">Opening</label>
-      <Seg
-        value={model.opening}
-        onChange={(v) => set({ opening: v })}
-        options={[
-          { value: 'vertical', label: 'Window', title: 'An opening facing the robot: its height matters' },
-          { value: 'horizontal', label: 'Basket', title: 'A horizontal opening the ball drops into: its width matters' },
-        ]}
-      />
+      {/* a row, so the control keeps its own width instead of stretching its track across the grid column */}
+      <div className="row" style={{ minWidth: 0 }}>
+        <Seg
+          ariaLabel="Opening"
+          value={model.opening}
+          onChange={(v) => set({ opening: v })}
+          options={[
+            { value: 'vertical', label: 'Window', title: 'An opening facing the robot: its height matters' },
+            { value: 'horizontal', label: 'Basket', title: 'A horizontal opening the ball drops into: its width matters' },
+          ]}
+        />
+      </div>
       <label className="label">Air drag</label>
-      <div className="row" style={{ flexWrap: 'nowrap', gap: 6 }}>
+      <div className="row" style={{ flexWrap: 'nowrap', gap: 8, minHeight: 36 }}>
         <input type="checkbox" checked={model.drag} onChange={(e) => set({ drag: e.target.checked })} aria-label="Include air drag" />
-        {model.drag && <NumberInput value={model.dragK} onChange={(v) => set({ dragK: v })} step={0.0001} width={90} title="Quadratic drag constant (1/in)" />}
+        {model.drag && <NumberInput value={model.dragK} onChange={(v) => set({ dragK: v })} step={0.0001} width={96} title="Quadratic drag constant (1/in)" />}
       </div>
     </div>
   );
 }
 
 export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
-  const config = { ...TRAJECTORY_DEFAULTS, ...raw };
+  const merged = { ...TRAJECTORY_DEFAULTS, ...raw };
+  // Still on the built-in Shooter/ names and this robot has none of them: read its own range and target topics.
+  const distance = useShooterTopic(merged.distanceTopic, TRAJECTORY_DEFAULTS.distanceTopic, 'range');
+  const target = useShooterTopic(merged.targetTopic, TRAJECTORY_DEFAULTS.targetTopic, 'target');
+  const config = { ...merged, distanceTopic: distance.name, targetTopic: target.name };
+  const distanceMissing = useRobot(
+    (s) => config.useLiveDistance && !!config.distanceTopic && s.topicsListed && s.source === 'live' && !(config.distanceTopic in s.topics) && s.values[config.distanceTopic] === undefined,
+  );
   const [model, setModel] = usePersistentConfig<ShooterModel>(MODEL_KEY, MODEL_DEFAULTS);
-  const liveD = num(useTopicValue(config.useLiveDistance ? config.distanceTopic : undefined));
-  const liveTarget = num(useTopicValue(config.speedSource === 'target' ? config.targetTopic : undefined));
+  const [liveDRaw, liveTargetRaw] = useTopicValues([
+    config.useLiveDistance ? config.distanceTopic : undefined,
+    config.speedSource === 'target' ? config.targetTopic : undefined,
+  ]);
+  const liveD = num(liveDRaw);
+  const liveTarget = num(liveTargetRaw);
   const byId = useRobot((s) => s.tunableById);
   const table = config.tableId ? byId[config.tableId] : findShotTable(byId);
   const rows = useMemo(() => sortRows(parseRows(table?.value).filter((r) => r.d > 0 && r.v > 0)), [table?.value]);
@@ -109,12 +126,18 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
 
   const markDirty = useCanvasLoop(() => {
     const c = canvasRef.current;
-    const { width: w, height: h } = plotSizeRef.current;
-    if (!c || w < 20 || h < 20) return;
-    const ctx = prepCanvas(c, w, h);
+    const { width: sw, height: sh } = plotSizeRef.current;
+    if (!c || sw < 20 || sh < 20) return;
+    // Lay out in the canvas's own CSS px; the backing store follows its size on screen (larger under a browser's CSS
+    // zoom from the UI scale), so the labels grow with the UI scale like the rest of the page.
+    const w = c.clientWidth || sw;
+    const h = c.clientHeight || sh;
+    const ctx = prepCanvas(c, sw, sh);
     if (!ctx) return;
+    if (Math.abs(sw - w) > 0.5 || Math.abs(sh - h) > 0.5) ctx.scale(sw / w, sh / h);
     const s = stateRef.current;
     const m = s.model;
+    const P = palette();
     ctx.clearRect(0, 0, w, h);
     const maxRowD = s.rows.length ? s.rows[s.rows.length - 1].d : 0;
     const xMax = Math.max(s.d, maxRowD, 24) * 1.35 + 6;
@@ -124,34 +147,41 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
       for (const r of s.rows) {
         const vv = exitSpeed(m, r.v);
         const a = simulate(m, vv, r.d, xMax);
-        arcs.push({ pts: a.pts, color: cssVar('--muted'), width: 1 });
+        arcs.push({ pts: a.pts, color: P.muted, width: 1.25 });
         yMax = Math.max(yMax, a.apex + 6);
       }
     }
     if (Number.isFinite(s.vNeed)) {
       const a = simulate(m, s.vNeed, s.d, xMax);
-      arcs.push({ pts: a.pts, color: cssVar('--go'), width: 2, dash: [6, 4] });
+      arcs.push({ pts: a.pts, color: P.go, width: 2.5, dash: [7, 6] });
       yMax = Math.max(yMax, a.apex + 6);
     }
     if (Number.isFinite(s.v) && s.v > 0) {
       const a = simulate(m, s.v, s.d, xMax);
-      arcs.push({ pts: a.pts, color: cssVar('--accent'), width: 3 });
+      arcs.push({ pts: a.pts, color: P.accent, width: 3.5 });
       yMax = Math.max(yMax, a.apex + 6);
     }
-    const L = 40;
-    const B = 26;
-    const T = 8;
-    const R = 8;
+    // Margins: the height labels at the left, and under the plot a row of distance labels, then the axis title on its
+    // own line (inside the plot the grid lines and the arcs would cross it).
+    const L = 42;
+    const B = 40;
+    const T = 12;
+    const R = 12;
     // independent scales (fills the plot); the arc is stretched when the plot is not square
     const sx = (w - L - R) / xMax;
     const sy = (h - T - B) / yMax;
     const X = (x: number) => L + x * sx;
     const Y = (y: number) => h - B - y * sy;
-    // floor + grid
-    ctx.strokeStyle = cssVar('--border');
-    ctx.fillStyle = cssVar('--muted');
-    ctx.font = monoFont(11);
+    // rounded plot area, then floor + grid
+    ctx.fillStyle = withAlpha(P.panel, 0.7);
+    ctx.strokeStyle = P.border;
     ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(L, T, w - L - R, h - T - B, P.radius);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = P.muted;
+    ctx.font = monoFont(11);
     const stepFor = (range: number, px: number, per = 60) => {
       const n = Math.max(2, Math.floor(px / per));
       return [6, 12, 24, 48, 96].find((s) => range / s <= n) ?? 96;
@@ -161,41 +191,41 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     for (let x = 0; x <= xMax; x += step) {
-      ctx.globalAlpha = 0.45;
+      ctx.globalAlpha = 0.6;
       ctx.beginPath();
       ctx.moveTo(X(x), Y(0));
       ctx.lineTo(X(x), Y(yMax));
       ctx.stroke();
       ctx.globalAlpha = 1;
-      ctx.fillText(String(x), X(x), Y(0) + 4);
+      ctx.fillText(String(x), X(x), Y(0) + 8);
     }
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     for (let y = 0; y <= yMax; y += ystep) {
-      ctx.globalAlpha = 0.45;
+      ctx.globalAlpha = 0.6;
       ctx.beginPath();
       ctx.moveTo(X(0), Y(y));
       ctx.lineTo(X(xMax), Y(y));
       ctx.stroke();
       ctx.globalAlpha = 1;
-      ctx.fillText(String(y), L - 4, Y(y));
+      // 8 px off the plot edge: the lowest one ("0") keeps clear of the "0" under the plot's corner
+      ctx.fillText(String(y), L - 8, Y(y));
     }
-    ctx.strokeStyle = cssVar('--text-2');
-    ctx.lineWidth = 2;
+    ctx.save();
     ctx.beginPath();
-    ctx.moveTo(X(0), Y(0));
-    ctx.lineTo(X(xMax), Y(0));
-    ctx.stroke();
+    ctx.roundRect(L, T, w - L - R, h - T - B, P.radius);
+    ctx.clip();
+    ctx.lineJoin = 'round';
     // targets of the table rows (small ticks)
     if (s.showRows) {
-      ctx.fillStyle = cssVar('--muted');
+      ctx.fillStyle = P.muted;
       for (const r of s.rows) {
         ctx.fillRect(X(r.d) - 1, Y(m.targetHeightIn) - 3, 2, 6);
       }
     }
     // target opening
-    ctx.strokeStyle = cssVar('--warn');
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = P.warn;
+    ctx.lineWidth = 5;
     ctx.lineCap = 'round';
     ctx.beginPath();
     if (m.opening === 'vertical') {
@@ -206,7 +236,6 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
       ctx.lineTo(X(s.d + m.openingIn / 2), Y(m.targetHeightIn));
     }
     ctx.stroke();
-    ctx.lineCap = 'butt';
     // arcs
     for (const a of arcs) {
       ctx.strokeStyle = a.color;
@@ -222,16 +251,23 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
       ctx.stroke();
     }
     ctx.setLineDash([]);
-    // shooter
-    ctx.fillStyle = cssVar('--accent');
+    ctx.restore();
+    // shooter (the ball exit)
+    ctx.fillStyle = P.accent;
+    ctx.strokeStyle = P.bg2;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(X(0), Y(m.exitHeightIn), 4, 0, Math.PI * 2);
+    ctx.arc(X(0), Y(m.exitHeightIn), 5.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.font = uiFont(11);
-    ctx.fillStyle = cssVar('--muted');
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText('distance from the ball exit (in)', L + 4, T);
+    ctx.stroke();
+    // axis title, centered under the distance labels (the short form when the plot is narrow)
+    ctx.font = uiFont(11, 500);
+    ctx.fillStyle = P.muted;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    const plotW = w - L - R;
+    const title = ctx.measureText('Distance from the ball exit (in)').width <= plotW ? 'Distance from the ball exit (in)' : 'Distance (in)';
+    ctx.fillText(title, L + plotW / 2, h - 3);
   });
   useEffect(markDirty, [model, d, v, vNeed, rows, config.showRows, plotSize.width, plotSize.height, markDirty]);
 
@@ -244,84 +280,108 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
     notify(`Efficiency set to ${meanEff.toFixed(3)} (average of ${effs.length} table rows).`, 'ok');
   }
 
+  useStyleVersion(); // re-render the legend after a theme or team-color change
+  const P = palette();
   return (
-    <div ref={boxRef} className="sp-col sp-fill" style={{ gap: 8, overflow: 'auto' }}>
-      <div className="sp-banner info" style={{ padding: '6px 10px', fontSize: 12 }} role="note">
-        <b>Estimate only.</b> Use it to pick starting speeds. The shot table measured on the field is the truth.
-      </div>
-      <div style={{ display: 'flex', flexDirection: wide ? 'row' : 'column', gap: 10, flex: 1, minHeight: 0 }}>
-        <div className="scroll" style={{ flex: wide ? '0 0 auto' : 'none', maxHeight: wide ? undefined : 170 }}>
-          <details open={wide}>
-            <summary className="label" style={{ cursor: 'pointer', marginBottom: 6 }}>
-              Shooter model
-            </summary>
-            <ModelForm model={model} set={setModel} />
-            <div className="row" style={{ marginTop: 8 }}>
-              <button className="btn small" onClick={calibrate} disabled={!effs.length} title="Set the efficiency so the model matches the shot table rows on average">
-                Calibrate from table
-              </button>
-              <button className="btn small ghost" onClick={() => setModel(MODEL_DEFAULTS)}>
-                Defaults
-              </button>
-            </div>
-          </details>
+    <div ref={boxRef} className="sp-bleed">
+      <div className="sp-col" style={{ gap: 10, minHeight: '100%' }}>
+        <div className="sp-banner info slim" role="note">
+          <span>
+            <b>Estimate only.</b> Use it to pick starting speeds. The shot table measured on the field is the truth.
+          </span>
         </div>
-        <div className="sp-col" style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
-          <div ref={plotRef} className="sp-grow" style={wide ? { minHeight: 200 } : { flex: 'none', height: 260 }}>
-            <canvas
-              ref={canvasRef}
-              className="sp-canvas"
-              role="img"
-              aria-label={`Ball flight side view at ${d.toFixed(1)} in: ${ok ? 'predicted to go in' : 'predicted to miss'}.`}
-            />
+        {distanceMissing && (
+          <WidgetState
+            kind="missing"
+            compact
+            title={`${shortName(config.distanceTopic)} isn't published: using ${config.distanceIn} in`}
+            hint={`The robot has no topic named ${config.distanceTopic}, so the estimate uses the typed distance. Pick your range topic in the settings.`}
+          />
+        )}
+        <div style={{ display: 'flex', flexDirection: wide ? 'row' : 'column', gap: 12, flex: 1, minHeight: 0 }}>
+          <div style={{ flex: wide ? '0 0 auto' : 'none', minWidth: 0 }}>
+            <details className="sp-details" open={wide}>
+              <summary>Shooter model</summary>
+              <div className="sp-details-body col" style={{ gap: 10 }}>
+                <ModelForm model={model} set={setModel} />
+                <div className="row">
+                  <button className="btn small" onClick={calibrate} disabled={!effs.length} title="Set the efficiency so the model matches the shot table rows on average">
+                    <Icon name="target" size={14} /> Calibrate from table
+                  </button>
+                  <button className="btn small ghost" onClick={() => setModel(MODEL_DEFAULTS)}>
+                    Defaults
+                  </button>
+                </div>
+              </div>
+            </details>
           </div>
-          <div className="sp-stats" aria-label="Trajectory results">
-            <div className="sp-stat">
-              <span className="label">Distance</span>
-              <span className="v">{fx(d)} in</span>
+          <div className="sp-col" style={{ flex: 1, minWidth: 0, minHeight: 0, gap: 10 }}>
+            <div className="sp-plot" style={{ flex: '1 1 auto', minHeight: wide ? 220 : 140 }}>
+              <div ref={plotRef} className="sp-abs">
+                <canvas
+                  ref={canvasRef}
+                  className="sp-canvas"
+                  role="img"
+                  aria-label={`Ball flight side view at ${d.toFixed(1)} in: ${ok ? 'predicted to go in' : 'predicted to miss'}.`}
+                />
+              </div>
             </div>
-            <div className="sp-stat">
-              <span className="label">Trying</span>
-              <span className="v">{fx(tryTps, 0)} t/s</span>
+            <div className="sp-legend" aria-hidden>
+              <span className="item">
+                <span className="swatch" style={{ color: P.accent }} />
+                Trying
+              </span>
+              <span className="item">
+                <span className="swatch dash" style={{ color: P.go }} />
+                Needed
+              </span>
+              <span className="item">
+                <span className="swatch thin" style={{ color: P.muted }} />
+                Table rows
+              </span>
+              <span className="item">
+                <span className="swatch" style={{ color: P.warn }} />
+                Opening
+              </span>
             </div>
-            <div className="sp-stat">
-              <span className="label">Exit speed</span>
-              <span className="v">{fx(v / 12, 1)} ft/s</span>
+            <div className="sp-stats dense" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))' }} aria-label="Trajectory results">
+              <Stat label="Distance">
+                {fx(d)}
+                <span className="u">in</span>
+              </Stat>
+              <Stat label="Trying">
+                {fx(tryTps, 0)}
+                <span className="u">t/s</span>
+              </Stat>
+              <Stat label="Exit speed">
+                {fx(v / 12, 1)}
+                <span className="u">ft/s</span>
+              </Stat>
+              <Stat label="Prediction" tone={arc ? (ok ? 'go' : 'stop') : undefined} valueClass={arc ? (ok ? 'text-go' : 'text-stop') : 'muted'}>
+                {arc ? (ok ? '✓ In' : arc.heightAtTarget > model.targetHeightIn ? '✕ High' : '✕ Low') : '—'}
+              </Stat>
+              <Stat label="Needed" title="Flywheel speed the model says puts the ball through the middle of the opening" valueClass="text-go">
+                {Number.isFinite(tpsNeed) ? (
+                  <>
+                    {tpsNeed.toFixed(0)}
+                    <span className="u">t/s</span>
+                  </>
+                ) : (
+                  'Too far'
+                )}
+              </Stat>
+              <Stat label="At target" title="Ball height at the target distance">
+                {fx(arc?.heightAtTarget)}
+                <span className="u">in</span>
+              </Stat>
+              <Stat label="Apex">
+                {fx(arc?.apex)}
+                <span className="u">in</span>
+              </Stat>
+              <Stat label="Table fit" title="Efficiency that would match the table rows (calibration)">
+                {fx(meanEff, 3)}
+              </Stat>
             </div>
-            <div className="sp-stat">
-              <span className="label">Prediction</span>
-              <span className={`v ${arc ? (ok ? 'text-go' : 'text-stop') : 'muted'}`}>{arc ? (ok ? '✓ In' : arc.heightAtTarget > model.targetHeightIn ? '✕ High' : '✕ Low') : '—'}</span>
-            </div>
-            <div className="sp-stat" title="Flywheel speed the model says puts the ball through the middle of the opening">
-              <span className="label">Needed</span>
-              <span className="v text-go">{Number.isFinite(tpsNeed) ? `${tpsNeed.toFixed(0)} t/s` : 'too far'}</span>
-            </div>
-            <div className="sp-stat">
-              <span className="label">Height there</span>
-              <span className="v">{fx(arc?.heightAtTarget)} in</span>
-            </div>
-            <div className="sp-stat">
-              <span className="label">Apex</span>
-              <span className="v">{fx(arc?.apex)} in</span>
-            </div>
-            <div className="sp-stat" title="Efficiency that would match the table rows (calibration)">
-              <span className="label">Table fit eff.</span>
-              <span className="v">{fx(meanEff, 3)}</span>
-            </div>
-          </div>
-          <div className="row hint" style={{ gap: 12 }}>
-            <span>
-              <span style={{ color: 'var(--accent)' }}>━</span> trying
-            </span>
-            <span>
-              <span style={{ color: 'var(--go)' }}>╍</span> needed
-            </span>
-            <span>
-              <span style={{ color: 'var(--muted)' }}>─</span> table rows
-            </span>
-            <span>
-              <span style={{ color: 'var(--warn)' }}>┃</span> opening
-            </span>
           </div>
         </div>
       </div>
@@ -345,13 +405,14 @@ export function TrajectorySettings({ config: raw, setConfig }: WidgetSettingsPro
           {config.useLiveDistance ? (
             <TopicInput value={config.distanceTopic} onChange={(v) => setConfig({ distanceTopic: v })} />
           ) : (
-            <NumberInput value={config.distanceIn} onChange={(v) => setConfig({ distanceIn: v })} min={1} />
+            <NumberInput value={config.distanceIn} onChange={(v) => setConfig({ distanceIn: v })} min={1} ariaLabel="Distance (in)" />
           )}
         </div>
       </Row>
       <Row label="Speed to try">
         <div className="col">
           <Seg
+            ariaLabel="Speed to try"
             value={config.speedSource}
             onChange={(v) => setConfig({ speedSource: v })}
             options={[
@@ -360,7 +421,7 @@ export function TrajectorySettings({ config: raw, setConfig }: WidgetSettingsPro
               { value: 'manual', label: 'Typed' },
             ]}
           />
-          {config.speedSource === 'manual' && <NumberInput value={config.speedTps} onChange={(v) => setConfig({ speedTps: v })} min={0} step={10} />}
+          {config.speedSource === 'manual' && <NumberInput value={config.speedTps} onChange={(v) => setConfig({ speedTps: v })} min={0} step={10} ariaLabel="Speed (ticks/s)" />}
           {config.speedSource === 'target' && <TopicInput value={config.targetTopic} onChange={(v) => setConfig({ targetTopic: v })} />}
         </div>
       </Row>
@@ -381,8 +442,9 @@ export const trajectoryWidget: WidgetDefinition<TrajectoryConfig> = {
   name: 'Trajectory',
   category: 'Tuning',
   description: 'Ball flight estimate for a flywheel shooter: speed needed for a distance and the shot table rows. An estimate, not the truth.',
-  defaultSize: { w: 7, h: 6 },
+  defaultSize: { w: 8, h: 7 },
   minSize: { w: 4, h: 4 },
+  icon: '🏹',
   defaultConfig: () => ({ ...TRAJECTORY_DEFAULTS }),
   component: TrajectoryWidget,
   settings: TrajectorySettings,

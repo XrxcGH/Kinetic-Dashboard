@@ -1,8 +1,16 @@
 // Popup menu (context menus, dropdowns).  Keyboard: arrows move, Enter / Space activate, Escape closes,
 // typing a letter jumps to the next item starting with it.
 //   <PopupMenu x={...} y={...} items={[...]} onClose={...} />
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+//
+// x / y are viewport coordinates as events and getBoundingClientRect give them (clientX, r.left); the menu converts
+// them for the UI scale itself.  The DOM focus stays on the menu (or on the `header` input) and the item under the
+// keyboard is announced with aria-activedescendant, so screen readers read each item while type-ahead keeps working.
+// When the menu closes and the focus would be lost, it goes back to the element that had it when the menu opened
+// (or to returnFocus() when that element is gone, for example after "Remove widget").
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { captureReturnFocus, focusIsLost, menuOpeners, restoreFocus } from '../lib/focus';
+import { cssZoomFactor, useUiScale } from './uiScale';
 
 export type MenuEntry =
   | {
@@ -32,25 +40,66 @@ export interface PopupMenuProps {
   /** Extra content above the items (e.g. a search box).  Arrow keys from it move into the list. */
   header?: ReactNode;
   footer?: ReactNode;
+  /**
+   * Where the focus goes on close when the element that opened the menu is gone (an item removed the widget or
+   * the tab it was opened from).  Without it, the focus goes to the page content.
+   */
+  returnFocus?: () => HTMLElement | null | undefined;
 }
 
-export function PopupMenu({ x, y, items, onClose, label, minWidth, header, footer }: PopupMenuProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: x, top: y });
-  const [focus, setFocus] = useState(() => items.findIndex((i) => (i.kind ?? 'item') === 'item' && !(i as { disabled?: boolean }).disabled));
+const firstSelectable = (items: MenuEntry[]) => items.findIndex((i) => (i.kind ?? 'item') === 'item' && !(i as { disabled?: boolean }).disabled);
 
-  // Keep inside the viewport.
+export function PopupMenu({ x, y, items, onClose, label, minWidth, header, footer, returnFocus }: PopupMenuProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  // Read during the first render, before this menu takes the focus.
+  const [opener] = useState(captureReturnFocus);
+  const scale = useUiScale((s) => s.cssZoom);
+  const returnFocusRef = useRef(returnFocus);
+  returnFocusRef.current = returnFocus;
+  // Viewport px -> CSS px (only differs from 1 in a plain browser, where the UI scale is CSS zoom).
+  const [pos, setPos] = useState(() => {
+    const z = cssZoomFactor();
+    return { left: x / z, top: y / z, up: false, maxHeight: undefined as number | undefined };
+  });
+  const [focus, setFocus] = useState(() => firstSelectable(items));
+  // Keyboard mode: the focused item shows a 3:1 ring.  On when opened from the keyboard or an arrow key is used,
+  // off again as soon as the pointer moves over the menu.
+  const [kbd, setKbd] = useState(() => {
+    try {
+      return !!opener?.matches(':focus-visible');
+    } catch {
+      return false;
+    }
+  });
+
+  // Keep inside the viewport.  Measured with the menu at the origin, so a menu near the right edge is not squeezed
+  // before it is measured; then converted from viewport px to CSS px (divided by the CSS zoom), which is what
+  // left / top / max-height are in.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const r = el.getBoundingClientRect();
+    el.style.left = '0px';
+    el.style.top = '0px';
+    el.style.maxHeight = '';
+    // offsetWidth / offsetHeight, not getBoundingClientRect: the pop-in animation scales the menu on this frame.
+    const z = cssZoomFactor();
+    const r = { width: el.offsetWidth * z, height: el.offsetHeight * z };
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    setPos({
-      left: Math.max(6, Math.min(x, vw - r.width - 6)),
-      top: y + r.height > vh - 6 ? Math.max(6, Math.min(y - r.height, vh - r.height - 6)) : y,
-    });
-  }, [x, y, items.length]);
+    const maxV = vh - 12;
+    const h = Math.min(r.height, maxV);
+    const up = y + h > vh - 6 && y - h >= 6;
+    const leftV = Math.max(6, Math.min(x, vw - r.width - 6));
+    const topV = up ? Math.max(6, y - h) : Math.max(6, Math.min(y, vh - h - 6));
+    const next = { left: leftV / z, top: topV / z, up, maxHeight: r.height > maxV ? maxV / z : undefined };
+    // Write the result back at once: React skips style values that did not change, so the measuring reset above
+    // must not be left behind when the position is the same as before.
+    el.style.left = `${next.left}px`;
+    el.style.top = `${next.top}px`;
+    el.style.maxHeight = next.maxHeight != null ? `${next.maxHeight}px` : '';
+    setPos(next);
+  }, [x, y, items.length, scale]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -67,13 +116,24 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
     };
   }, [onClose]);
 
+  // Remember the opener (dialogs opened from an item return the focus there), and give the focus back on close.
+  // The node is read at mount: on unmount ref.current is already null.  The focus is left alone when it already
+  // moved somewhere deliberate (the menu bar's next menu, a dialog's field, a clicked control).
+  useEffect(() => {
+    const el = ref.current;
+    if (el && opener) menuOpeners.set(el, opener);
+    return () => {
+      if (focusIsLost(el)) restoreFocus(opener, () => returnFocusRef.current?.());
+    };
+  }, [opener]);
+
   useEffect(() => {
     if (!header) ref.current?.focus();
   }, [header]);
 
   // When the items change (search filter), focus the first selectable one.
   useEffect(() => {
-    setFocus(items.findIndex((i) => (i.kind ?? 'item') === 'item' && !(i as { disabled?: boolean }).disabled));
+    setFocus(firstSelectable(items));
   }, [items]);
 
   const selectable = items.map((i, idx) => ((i.kind ?? 'item') === 'item' && !(i as { disabled?: boolean }).disabled ? idx : -1)).filter((i) => i >= 0);
@@ -97,15 +157,19 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
+      setKbd(true);
       move(1);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
+      setKbd(true);
       move(-1);
     } else if (e.key === 'Home') {
       e.preventDefault();
+      setKbd(true);
       setFocus(selectable[0] ?? -1);
     } else if (e.key === 'End') {
       e.preventDefault();
+      setKbd(true);
       setFocus(selectable[selectable.length - 1] ?? -1);
     } else if (e.key === 'Enter' || (e.key === ' ' && (e.target as HTMLElement).tagName !== 'INPUT')) {
       e.preventDefault();
@@ -115,6 +179,7 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
       e.stopPropagation();
       onClose();
     } else if (e.key.length === 1 && (e.target as HTMLElement).tagName !== 'INPUT' && /\S/.test(e.key)) {
+      setKbd(true);
       const k = e.key.toLowerCase();
       const start = selectable.indexOf(focus);
       for (let n = 1; n <= selectable.length; n++) {
@@ -135,15 +200,22 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
     el?.scrollIntoView({ block: 'nearest' });
   }, [focus]);
 
+  const itemId = (idx: number) => `${menuId}-i${idx}`;
+  const activeId = focus >= 0 && selectable.includes(focus) ? itemId(focus) : undefined;
+
   return createPortal(
     <div
       ref={ref}
-      className="menu"
+      className={`menu${pos.up ? ' menu-up' : ''}${kbd ? ' menu-kbd' : ''}`}
       role="menu"
       aria-label={label}
+      aria-activedescendant={header ? undefined : activeId}
       tabIndex={-1}
-      style={{ left: pos.left, top: pos.top, position: 'fixed', minWidth }}
+      style={{ left: pos.left, top: pos.top, position: 'fixed', minWidth, maxHeight: pos.maxHeight }}
       onKeyDown={onKeyDown}
+      onMouseMove={() => {
+        if (kbd) setKbd(false);
+      }}
       onContextMenu={(e) => e.preventDefault()}
     >
       {header}
@@ -151,17 +223,19 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
         if (it.kind === 'sep') return <div key={`s${idx}`} className="menu-sep" role="separator" />;
         if (it.kind === 'title')
           return (
-            <div key={`t${idx}`} className="menu-title">
+            <div key={`t${idx}`} className="menu-title" role="presentation">
               {it.label}
             </div>
           );
         return (
           <button
             key={`i${idx}`}
+            id={itemId(idx)}
             data-idx={idx}
             type="button"
             role={it.checked != null ? 'menuitemcheckbox' : 'menuitem'}
             aria-checked={it.checked != null ? it.checked : undefined}
+            aria-disabled={it.disabled || undefined}
             className={`menu-item ${focus === idx ? 'focus' : ''} ${it.danger ? 'danger' : ''}`}
             disabled={it.disabled}
             onMouseEnter={() => setFocus(idx)}
@@ -185,7 +259,7 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
   );
 }
 
-/** Small hook for menus opened from a button or a right-click. */
+/** Small hook for menus opened from a button or a right-click.  Coordinates are viewport px (PopupMenu converts). */
 export function useMenu() {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   return {
