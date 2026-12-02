@@ -1,0 +1,321 @@
+// The words behind the default tabs' empty states and the "Show me how" dialog (DEFAULT-TABS-SPEC §2.4 and §5): for
+// each kind of data a card finds by itself (a BIND_CATALOG entry in roleBind.ts) and each card that lists what the
+// robot sends (buttons, sliders, choices, cameras, the drive, tunables), a label, a not-found title, a one-sentence
+// hint, a Java snippet that uses only the Kinetic library's real API, and a docs link.  SLOT_HELP says which of these
+// each default-tab slot (defaultTabDefs.ts) shows.
+//
+// Pure data (no React, no store, no DOM), so tests/slotHelp.test.mjs runs it in node: keep the imports type-only.
+// Copy rules: American English, the Oxford comma, sentence case, and no team's names.
+import type { BindId } from './roleBind.ts';
+
+/**
+ * true once DIAGNOSTICS T3 ships `Kinetic.loop()` in the robot library.  Until then the loop-time help shows a note
+ * instead of a snippet (Kinetic already times telemetry.update() by itself), and no snippet may name Kinetic.loop.
+ */
+export const KINETIC_LOOP_SHIPPED = false;
+
+/** Cards that list what the robot sends (no role binds), keyed for their help. */
+export type CardHelpId = 'robotButtons' | 'commands' | 'setpoints' | 'autoChoices' | 'camera' | 'drive' | 'tunables';
+export type HelpId = BindId | CardHelpId;
+
+export interface SlotHelpEntry {
+  id: HelpId;
+  /** What the card needs, lowercase, for the middle of a sentence: "Connect to the robot to see {label}." */
+  label: string;
+  /** true when `label` is plural ("your mechanisms"), so a sentence says "aren't" instead of "isn't". */
+  plural?: boolean;
+  /** The empty-state title once an OpMode has run and nothing was found. */
+  notFound: string;
+  /** One sentence: how the robot code sends it. */
+  hint: string;
+  /** One sentence for the help dialog: why the card needs it. */
+  why: string;
+  /** Java for the help dialog's mono box, one statement per line (absent: `note` only). */
+  snippet?: string;
+  /** Import lines shown above the snippet (the Kinetic class itself needs none beyond com.kinetic.Kinetic). */
+  imports?: readonly string[];
+  /** A short note under the snippet (or in its place). */
+  note?: string;
+  /** Docs page under docs/ and the heading anchor on it (for openDoc). */
+  doc: { page: string; anchor: string };
+}
+
+const KINETIC_IMPORT = 'import com.kinetic.Kinetic;';
+
+const LOOP_NOTE = 'Kinetic times telemetry.update() by itself, so most OpModes need no extra code.';
+
+/** Help for each kind of data the default tabs find by role (DEFAULT-TABS-SPEC §5). */
+export const BIND_HELP: Readonly<Record<BindId, SlotHelpEntry>> = {
+  battery: {
+    id: 'battery',
+    label: 'the battery voltage',
+    notFound: 'No battery reading yet',
+    hint: 'A Control Hub running Kinetic sends its battery voltage every second; update the Kinetic library, or send it yourself.',
+    why: 'The battery cards warn you before a low battery costs you a match.',
+    snippet: 'Kinetic.battery(voltageSensor.getVoltage());',
+    imports: [KINETIC_IMPORT],
+    doc: { page: 'robot-api.md', anchor: 'default-tabs-battery' },
+  },
+  loopTime: {
+    id: 'loopTime',
+    label: 'the loop time',
+    notFound: 'No loop time yet',
+    hint: 'Start an OpMode to see its loop time. If it stays empty, update the Kinetic library from Code & Deploy.',
+    why: 'A slow loop makes the robot feel laggy, and the loop time shows it.',
+    ...(KINETIC_LOOP_SHIPPED ? { snippet: 'Kinetic.loop();', imports: [KINETIC_IMPORT] } : {}),
+    note: LOOP_NOTE,
+    doc: { page: 'robot-api.md', anchor: 'default-tabs-loop-time' },
+  },
+  status: {
+    id: 'status',
+    label: 'the status line',
+    notFound: 'No status line yet',
+    hint: 'One short line your code sends, like Ready or Arm not homed.',
+    why: 'The status line tells the drive team, in words, whether the robot is ready.',
+    snippet: 'Kinetic.status("ok", "Ready to run");',
+    imports: [KINETIC_IMPORT],
+    doc: { page: 'robot-api.md', anchor: 'default-tabs-status' },
+  },
+  heading: {
+    id: 'heading',
+    label: 'the heading',
+    notFound: 'No heading yet',
+    hint: "Send your robot's pose (or its IMU heading) and the dial follows it.",
+    why: 'The heading dial shows which way the robot faces on the field.',
+    snippet: 'Kinetic.odometry("Drive").pose(x, y, headingRad).send();',
+    imports: [KINETIC_IMPORT],
+    doc: { page: 'robot-api.md', anchor: 'default-tabs-heading' },
+  },
+  speed: {
+    id: 'speed',
+    label: "the robot's speed",
+    notFound: 'No speed yet',
+    hint: 'Send a pose, and Kinetic works out the speed; or send velocities with the pose.',
+    why: 'The speed gauge shows how fast the robot drives and turns.',
+    snippet: 'Kinetic.odometry("Drive").pose(x, y, h).velocity(vx, vy, omega).send();',
+    imports: [KINETIC_IMPORT],
+    doc: { page: 'robot-api.md', anchor: 'default-tabs-speed' },
+  },
+  gamePiece: {
+    id: 'gamePiece',
+    label: 'the game-piece sensor',
+    notFound: 'No game-piece sensor found',
+    hint: 'Send true while the robot holds a game piece, from a touch, distance, color, or beam-break sensor.',
+    why: 'The game-piece card shows at a glance whether the robot is loaded.',
+    snippet: 'Kinetic.topic("Intake/HasPiece").role(KineticRoles.GAME_PIECE).put(hasPiece);',
+    imports: [KINETIC_IMPORT, 'import com.kinetic.KineticRoles;'],
+    doc: { page: 'robot-api.md', anchor: 'default-tabs-game-piece' },
+  },
+  vision: {
+    id: 'vision',
+    label: 'the camera target',
+    notFound: 'No camera target data',
+    hint: 'Send whether your camera sees a target, with KineticVision or the Limelight adapter.',
+    why: 'The target card shows whether the camera sees a target right now.',
+    snippet: 'KineticAdapters.limelight(limelight, "Front");\n// or, from your own vision code:\nKinetic.vision("Front").valid(seen).target(tx, ty, ta).send();',
+    imports: [KINETIC_IMPORT, 'import com.kinetic.adapt.KineticAdapters;'],
+    doc: { page: 'robot-api.md', anchor: 'default-tabs-vision' },
+  },
+  tagCount: {
+    id: 'tagCount',
+    label: 'the AprilTags in view',
+    plural: true,
+    notFound: 'No tag count yet',
+    hint: 'Vision adapters send how many AprilTags they see.',
+    why: "The tag count shows whether the camera can check the robot's position.",
+    snippet: 'Kinetic.vision("Front").tagCount(n).send();',
+    imports: [KINETIC_IMPORT],
+    doc: { page: 'robot-api.md', anchor: 'default-tabs-vision' },
+  },
+  position: {
+    id: 'position',
+    label: "the robot's position",
+    notFound: 'No position yet',
+    hint: "Send your robot's pose from your odometry or path follower.",
+    why: 'The field and the position readout show where the robot thinks it is.',
+    snippet: 'Kinetic.odometry("Drive").pose(x, y, heading).send();',
+    imports: [KINETIC_IMPORT],
+    doc: { page: 'robot-api.md', anchor: 'default-tabs-position' },
+  },
+  mechanism: {
+    id: 'mechanism',
+    label: 'your mechanisms',
+    plural: true,
+    notFound: 'No mechanisms yet',
+    hint: "Send each mechanism's target and measured value, and it gets a gauge.",
+    why: 'The mechanism cards show whether each mechanism reaches its target.',
+    snippet: 'Kinetic.mechanism("Arm").setpoint(target).measured(arm.getCurrentPosition()).send();',
+    imports: [KINETIC_IMPORT],
+    doc: { page: 'robot-api.md', anchor: 'default-tabs-mechanisms' },
+  },
+};
+
+const BUTTON_SNIPPET = 'if (Kinetic.button("Reset heading")) imu.resetYaw();';
+
+/** Help for the cards that list what the robot sends (DEFAULT-TABS-SPEC §5, second table). */
+export const CARD_HELP: Readonly<Record<CardHelpId, SlotHelpEntry>> = {
+  robotButtons: {
+    id: 'robotButtons',
+    label: 'robot buttons',
+    plural: true,
+    notFound: 'No robot buttons yet',
+    hint: 'Each Kinetic.button in your code becomes a button here.',
+    why: 'Buttons run robot actions from the laptop, like resetting the heading.',
+    snippet: BUTTON_SNIPPET,
+    imports: [KINETIC_IMPORT],
+    doc: { page: 'robot-api.md', anchor: 'get-input-from-the-laptop' },
+  },
+  commands: {
+    id: 'commands',
+    label: 'robot buttons',
+    plural: true,
+    notFound: 'No robot buttons yet',
+    hint: 'Each Kinetic.button in your code becomes a command here.',
+    why: 'Commands run robot actions from the laptop while you test.',
+    snippet: BUTTON_SNIPPET,
+    imports: [KINETIC_IMPORT],
+    doc: { page: 'robot-api.md', anchor: 'get-input-from-the-laptop' },
+  },
+  setpoints: {
+    id: 'setpoints',
+    label: 'sliders',
+    plural: true,
+    notFound: 'No sliders yet',
+    hint: 'Send a number with a range, or give a tunable constant a minimum and a maximum.',
+    why: 'Sliders change a target on the robot while it runs.',
+    snippet: 'double target = Kinetic.number("Arm/Target", 0, 0, 90, 1);',
+    imports: [KINETIC_IMPORT],
+    note: 'Or put @KineticTunable(min = 0, max = 90) on a constant.',
+    doc: { page: 'robot-api.md', anchor: 'get-input-from-the-laptop' },
+  },
+  autoChoices: {
+    id: 'autoChoices',
+    label: 'auto choices',
+    plural: true,
+    notFound: 'No auto choices yet',
+    hint: 'Each Kinetic.chooser in your code becomes a choice here, made before the match.',
+    why: 'Auto choices pick the route and options before autonomous starts.',
+    snippet: 'String route = Kinetic.chooser("Auto/Route", new String[]{"Left", "Right"}, "Left");',
+    imports: [KINETIC_IMPORT],
+    doc: { page: 'robot-api.md', anchor: 'get-input-from-the-laptop' },
+  },
+  camera: {
+    id: 'camera',
+    label: 'a camera',
+    notFound: 'No camera yet',
+    hint: 'A Limelight 3A shows here by itself; for another camera, send its stream address.',
+    why: 'The camera card shows what the robot sees.',
+    snippet: 'Kinetic.camera("Front", url);',
+    imports: [KINETIC_IMPORT],
+    note: 'A VisionPortal webcam has no stream yet.',
+    doc: { page: 'robot-api.md', anchor: 'cameras' },
+  },
+  drive: {
+    id: 'drive',
+    label: 'the drive motors',
+    plural: true,
+    notFound: 'No drive motors found',
+    hint: 'Send the four wheel powers, and the drive card shows each wheel.',
+    why: 'The drive card shows what each wheel is told to do.',
+    snippet: 'Kinetic.drive("Drive").wheels(fl, fr, bl, br).send();',
+    imports: [KINETIC_IMPORT],
+    doc: { page: 'robot-api.md', anchor: 'drivetrain' },
+  },
+  tunables: {
+    id: 'tunables',
+    label: 'tunables',
+    plural: true,
+    notFound: 'No tunables yet',
+    hint: 'Put @KineticTunable on a constant, and you can change it here while the robot runs.',
+    why: 'Tunables let you change constants without a new deploy.',
+    snippet: '@KineticTunable(min = 0, max = 1)\npublic static double ARM_KP = 0.02;',
+    imports: ['import com.kinetic.KineticTunable;'],
+    doc: { page: 'tuning.md', anchor: 'tunables-page' },
+  },
+};
+
+/**
+ * The help each default-tab slot shows, in the card's row order.  An empty list means the card needs nothing from the
+ * robot code (OpMode, Match time, Alerts, Telemetry, and the log work with any Kinetic robot).
+ */
+export const SLOT_HELP: Readonly<Record<string, readonly HelpId[]>> = {
+  // Setup
+  'setup.status': ['status', 'loopTime'],
+  'setup.battery': ['battery'],
+  'setup.alerts': [],
+  'setup.opMode': [],
+  'setup.actions': ['robotButtons'],
+  'setup.choices': ['autoChoices'],
+  'setup.readouts': ['status', 'heading', 'position', 'tagCount', 'gamePiece', 'vision'],
+  'setup.loopTime': ['loopTime'],
+  'setup.camera': ['camera'],
+  'setup.log': [],
+  // Autonomous
+  'auto.field': ['position'],
+  'auto.alerts': [],
+  'auto.timer': [],
+  'auto.gamePiece': ['gamePiece'],
+  'auto.vision': ['vision'],
+  'auto.battery': ['battery'],
+  'auto.heading': ['heading'],
+  'auto.speed': ['speed'],
+  'auto.readouts': ['position', 'tagCount'],
+  'auto.opMode': [],
+  'auto.camera': ['camera'],
+  'auto.telemetry': [],
+  // TeleOp
+  'teleop.gamePiece': ['gamePiece'],
+  'teleop.vision': ['vision'],
+  'teleop.alerts': [],
+  'teleop.field': ['position'],
+  'teleop.timer': [],
+  'teleop.drive': ['drive'],
+  'teleop.heading': ['heading'],
+  'teleop.battery': ['battery'],
+  'teleop.mechanisms': ['mechanism'],
+  // Testing
+  'testing.opMode': [],
+  'testing.commands': ['commands'],
+  'testing.sliders': ['setpoints'],
+  'testing.tunables': ['tunables'],
+  'testing.graph': ['mechanism'],
+  'testing.telemetry': [],
+  'testing.battery': ['battery'],
+  'testing.log': [],
+};
+
+function isBindHelpId(id: HelpId): id is BindId {
+  return Object.prototype.hasOwnProperty.call(BIND_HELP, id);
+}
+
+/** The help for one bind or card. */
+export function helpFor(id: HelpId): SlotHelpEntry {
+  return isBindHelpId(id) ? BIND_HELP[id] : CARD_HELP[id];
+}
+
+/** The help a slot shows ([] for a card that needs nothing, or a slot this app version does not know). */
+export function slotHelp(slot: string | null | undefined): SlotHelpEntry[] {
+  const ids = slot && Object.prototype.hasOwnProperty.call(SLOT_HELP, slot) ? SLOT_HELP[slot] : [];
+  return ids.map(helpFor);
+}
+
+/** The label at the start of a sentence: "the battery voltage" becomes "The battery voltage". */
+export function labelStart(label: string): string {
+  return label ? label.charAt(0).toUpperCase() + label.slice(1) : label;
+}
+
+/** The help dialog's title: "Send the game-piece sensor". */
+export function helpTitle(entry: SlotHelpEntry): string {
+  return `Send ${entry.label}`;
+}
+
+/** The empty-state title before any OpMode has run: "The loop time isn't sent yet", "Your mechanisms aren't sent yet". */
+export function notSentTitle(entry: SlotHelpEntry): string {
+  return `${labelStart(entry.label)} ${entry.plural ? "aren't" : "isn't"} sent yet`;
+}
+
+/** The snippet as shown, with its import lines first, ready for Copy. */
+export function snippetText(entry: SlotHelpEntry): string {
+  if (!entry.snippet) return '';
+  return entry.imports && entry.imports.length ? `${entry.imports.join('\n')}\n\n${entry.snippet}` : entry.snippet;
+}
