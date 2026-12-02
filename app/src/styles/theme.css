@@ -1643,6 +1643,14 @@ input[type='range']:focus-visible {
   font-size: 12px;
   white-space: normal;
 }
+/* The ✓ of an item that has both an icon and a checked state (the icon keeps .menu-icon).  A fixed column, so the
+   label does not shift when the item is toggled.  --accent on --panel is AA in both themes, also on the soft fill. */
+.menu-item .menu-check {
+  width: 14px;
+  flex: none;
+  color: var(--accent);
+  text-align: center;
+}
 .menu-item .menu-shortcut {
   flex: none;
   margin-left: var(--space-3);

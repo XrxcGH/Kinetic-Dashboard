@@ -21,6 +21,10 @@ export type MenuEntry =
       onSelect(): void;
       disabled?: boolean;
       danger?: boolean;
+      /**
+       * Makes the item a menuitemcheckbox.  Alone, the ✓ shows in the icon slot; with `icon` also set, the icon
+       * keeps its slot and the ✓ shows in a trailing .menu-check column (before the shortcut).
+       */
       checked?: boolean;
       shortcut?: string;
       desc?: ReactNode;
@@ -244,12 +248,17 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
             tabIndex={-1}
           >
             <span className="menu-icon" aria-hidden>
-              {it.checked != null ? (it.checked ? '✓' : '') : it.icon ?? ''}
+              {it.checked != null && it.icon == null ? (it.checked ? '✓' : '') : it.icon ?? ''}
             </span>
             <span className="menu-label">
               {it.label}
               {it.desc && <span className="menu-desc">{it.desc}</span>}
             </span>
+            {it.checked != null && it.icon != null && (
+              <span className="menu-check" aria-hidden>
+                {it.checked ? '✓' : ''}
+              </span>
+            )}
             {it.shortcut && <span className="menu-shortcut">{it.shortcut}</span>}
           </button>
         );
