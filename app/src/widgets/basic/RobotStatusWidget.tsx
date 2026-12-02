@@ -177,7 +177,7 @@ export interface NextStep {
  * answers without the Kinetic library, add the library); no OpMode run yet; cards waiting for data; else ready.
  */
 export function nextStep(f: { competition: boolean; live: boolean; noLibrary: boolean; opModeSeen: boolean; coverage: CoverageSummary }): NextStep {
-  if (f.competition) return { kind: 'competition', text: 'Competition mode is on. Turn it off in Settings to practice with Kinetic.' };
+  if (f.competition) return { kind: 'competition', text: 'Competition mode is on. Turn it off in Settings > Network to practice with Kinetic.' };
   if (!f.live && f.noLibrary) return { kind: 'library', text: 'Add Kinetic to your robot code from Code & Deploy, then deploy.' };
   if (!f.live) return { kind: 'connect', text: "Join the robot's Wi-Fi, then press Connect at the top." };
   if (!f.opModeSeen) return { kind: 'opMode', text: 'Pick an OpMode on the Driver Station or the OpMode card, then press INIT.' };

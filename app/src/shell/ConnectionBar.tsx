@@ -259,7 +259,7 @@ export function ConnectionBar() {
               replay
                 ? 'Exit the replay first'
                 : competitionLocal
-                  ? 'Competition mode is on. Turn it off in Settings or on the banner.'
+                  ? 'Competition mode is on. Turn it off in Settings > Network or on the banner.'
                   : 'Connect to the robot'
             }
           >

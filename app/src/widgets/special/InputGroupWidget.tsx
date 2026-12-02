@@ -431,7 +431,7 @@ function InputGroupWidget({ config }: WidgetProps<InputGroupConfig>) {
       <WidgetState
         kind="offline"
         title="Competition mode is on"
-        hint="Robot inputs are off while competition mode is on. Turn it off in Settings to practice."
+        hint="Robot inputs are off while competition mode is on. Turn it off in Settings > Network to practice."
         action={null}
       />
     );
