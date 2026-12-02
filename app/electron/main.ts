@@ -1,4 +1,4 @@
-import { app, BrowserWindow, net, protocol, screen, shell } from 'electron';
+import { app, BrowserWindow, Menu, nativeTheme, net, protocol, screen, shell, type MenuItemConstructorOptions } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -7,7 +7,12 @@ import { initUpdater } from './updater';
 import { killAll } from './ipc/proc';
 import { getSettings, setSettings } from './ipc/settings';
 import { shutdownRecorder } from './ipc/storage';
+import { broadcast } from './ipc/events';
+import { applyOverlay, broadcastWindowState, guestBlur, guestMouseInput, handleInput, startupFitBounds } from './ipc/window';
+import { setMainWindow, setOverlayHeight, setTitleBarTheme } from './windowRef';
 import { INK_BG, LOCAL_FILE_SCHEME, PAPER_BG, PRODUCT } from '../shared/names';
+import { frameMode, overlayHeightFor, titleBarColors, type TitleBarTheme } from '../shared/titlebar';
+import { WINDOW_MIN } from '../shared/windowFit';
 
 const isDev = !!process.env.KINETIC_DEV_URL;
 
@@ -95,33 +100,85 @@ function rememberBounds(win: BrowserWindow) {
   });
 }
 
-/** Window color before the first paint: --bg of the theme the renderer saved ("light" = paper, else ink). */
-function windowBackground(): string {
+/** A settings value main reads at start, or undefined when the settings file cannot be read. */
+function setting(key: string): unknown {
   try {
-    return getSettings().theme === 'light' ? PAPER_BG : INK_BG;
+    return getSettings()[key];
   } catch {
-    return INK_BG;
+    return undefined;
   }
+}
+
+/** The theme the renderer saved in the settings file ("light" = paper, else ink). */
+function savedTheme(): TitleBarTheme {
+  return setting('theme') === 'light' ? 'light' : 'dark';
+}
+
+/** Window color before the first paint: --bg of the saved theme. */
+function windowBackground(): string {
+  return savedTheme() === 'light' ? PAPER_BG : INK_BG;
+}
+
+/** The UI scale the renderer mirrored into the settings file (1 when missing), for the overlay height before load. */
+function savedUiScale(): number {
+  const z = setting('uiScale');
+  return typeof z === 'number' && Number.isFinite(z) ? z : 1;
+}
+
+/**
+ * The application menu.  Windows and Linux: none.  A menu bar would fight the title bar's HTML menus for Alt, and the
+ * default menu's zoom roles would change page zoom behind the UI scale's back.  macOS: only the app, Edit, and Window
+ * role menus, which Cmd+C / V / X / A / Z / Q need there (no zoom roles).  TITLEBAR-SPEC section 6.2.
+ */
+function setAppMenu() {
+  if (process.platform !== 'darwin') {
+    Menu.setApplicationMenu(null);
+    return;
+  }
+  const template: MenuItemConstructorOptions[] = [{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
 function createWindow() {
   const icon = path.join(__dirname, '..', 'build', 'icon.png');
   const saved = savedBounds();
+  // The custom title bar ('overlay') or the system frame (TITLEBAR-SPEC section 6.1).
+  let highContrast = false;
+  try {
+    highContrast = nativeTheme.shouldUseHighContrastColors;
+  } catch {
+    /* treat as off */
+  }
+  const frame = frameMode(process.platform, setting('titleBarStyle'), highContrast);
+  const theme = savedTheme();
+  const overlayHeight = overlayHeightFor(savedUiScale());
+  setTitleBarTheme(theme);
+  setOverlayHeight(overlayHeight);
+  // "Fit beside the Driver Station" at start: the work area of the saved position's display (else the primary one)
+  // minus the reserved strip, never maximized.  Otherwise the remembered placement, as before.
+  const fit = setting('fitBesideDs') === true;
+  const savedPos = saved && saved.x != null && saved.y != null ? { x: saved.x, y: saved.y } : null;
+  const place = fit
+    ? startupFitBounds(saved && savedPos ? { ...savedPos, width: saved.width, height: saved.height } : null)
+    : { width: saved?.width ?? 1600, height: saved?.height ?? 960, ...(savedPos ?? {}) };
   const win = new BrowserWindow({
-    width: saved?.width ?? 1600,
-    height: saved?.height ?? 960,
-    ...(saved && saved.x != null && saved.y != null ? { x: saved.x, y: saved.y } : {}),
-    minWidth: 1000,
-    minHeight: 640,
+    ...place,
+    minWidth: WINDOW_MIN.width,
+    minHeight: WINDOW_MIN.height,
     // The --bg of the saved theme (INK_BG and PAPER_BG in shared/names.ts, styles/brand.css, and index.html; keep the
     // three in step).  The renderer mirrors its theme into the settings file (lib/theme.ts), so a paper user never
     // sees an ink window first.
     backgroundColor: windowBackground(),
-    // Shown on 'ready-to-show' (after the first paint) instead of right away.
+    // Shown after the first paint (reveal() below) instead of right away.
     show: false,
     title: PRODUCT,
     icon: fs.existsSync(icon) ? icon : undefined,
-    autoHideMenuBar: true,
+    // Overlay: Kinetic draws the bar, and Windows draws the caption buttons over its right end in the bar's colors and
+    // at its height (the renderer sends the theme and height again through window.setTitleBar once it loads).
+    ...(frame === 'overlay'
+      ? { titleBarStyle: 'hidden' as const, titleBarOverlay: { ...titleBarColors(theme, true), height: overlayHeight } }
+      : // Native frame: no Alt menu bar on Windows and Linux.
+        { autoHideMenuBar: process.platform !== 'darwin' }),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -131,18 +188,41 @@ function createWindow() {
     },
   });
 
-  // maximize() on a hidden window shows it at once on Windows, so it happens here, together with show().  The timer
-  // is a safety net for a page that never paints (dev server down, load error).
+  setMainWindow(win, frame);
+  win.on('closed', () => setMainWindow(null));
+
+  // maximize() on a hidden window shows it at once on Windows, so it happens here, together with show().  With
+  // show:false and the caption overlay, 'ready-to-show' can come late or never (Electron #42409), so 'did-finish-load'
+  // reveals too.  The timer is a safety net for a page that never paints (dev server down, load error).  Fitting
+  // beside the Driver Station ignores the remembered maximized state.
   let shown = false;
   const reveal = () => {
     if (shown || win.isDestroyed()) return;
     shown = true;
-    if (saved?.maximized) win.maximize();
+    if (saved?.maximized && !fit) win.maximize();
     win.show();
   };
   win.once('ready-to-show', reveal);
+  win.webContents.once('did-finish-load', reveal);
   setTimeout(reveal, 3000);
   rememberBounds(win);
+
+  // Window state for the title bar (TITLEBAR-SPEC section 6.4).  Electron does not dim the caption symbols on blur,
+  // so focus and blur also recolor the overlay.
+  win.on('maximize', () => broadcastWindowState({ maximized: true }));
+  win.on('unmaximize', () => broadcastWindowState({ maximized: false }));
+  win.on('enter-full-screen', () => broadcastWindowState({ fullScreen: true }));
+  win.on('leave-full-screen', () => broadcastWindowState({ fullScreen: false }));
+  const focusChanged = (focused: boolean) => {
+    applyOverlay(win, focused);
+    broadcastWindowState({ focused });
+  };
+  win.on('focus', () => focusChanged(true));
+  win.on('blur', () => focusChanged(false));
+  // A backup for closing open menus once the window moves (the bar's no-drag rule while a menu is open is the fix).
+  win.on('will-move', () => broadcast('window.moved', null));
+  // F11, and in development builds reload and the developer tools (the renderer handles the other keys itself).
+  win.webContents.on('before-input-event', (e, input) => handleInput(win.webContents, e, input, false));
 
   // Links with target=_blank open in the system browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -170,12 +250,21 @@ app.on('web-contents-created', (_e, contents) => {
       openExternalSafe(url);
       return { action: 'deny' };
     });
+    // Keys pressed in a robot web page never reach the app page, so main handles F11, Alt alone, F10, zoom,
+    // Ctrl+comma, F1, and (development builds) reload and the developer tools for it, always on the app page.
+    contents.on('before-input-event', (e, input) => handleInput(contents, e, input, true));
+    contents.on('input-event', (_e, input) => guestMouseInput(contents, input));
+    contents.on('blur', () => guestBlur(contents));
   }
 });
 
 app.whenReady().then(() => {
   registerLocalFileProtocol();
   registerIpc();
+  setAppMenu();
+  // A Windows high-contrast theme turned on or off while Kinetic runs: the overlay takes the system colors (or its own
+  // again).  The next start uses the native frame.
+  nativeTheme.on('updated', () => applyOverlay());
   // Before the window, so the renderer's first update.status call finds it running.  A failure here must never keep
   // the window from opening: the renderer then simply shows no update UI.
   try {

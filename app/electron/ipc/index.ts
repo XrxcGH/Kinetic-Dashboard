@@ -16,25 +16,10 @@ import { fieldDocs, scanControls, writeTunables } from './source';
 import { storageHandlers } from './storage';
 import { detectTools, openInAndroidStudio, openInVSCode } from './tools';
 import { str, type Handler } from './util';
+import { windowHandlers } from './window';
 import { updateHandlers } from '../updater';
 
 type Channel = { [NS in keyof KineticNativeApi]: `${NS & string}.${keyof KineticNativeApi[NS] & string}` }[keyof KineticNativeApi];
-
-// Stubs for the contract channels added ahead of their handlers.  The title bar main-process step replaces `window.*`
-// (electron/ipc/window.ts).
-const stubHandlers = {
-  // window.*: return quietly, as the real handlers do when there is no window
-  'window.state': () => ({ frame: 'native', maximized: false, fullScreen: false, focused: true }),
-  'window.setTitleBar': () => undefined,
-  'window.close': () => undefined,
-  'window.setFullScreen': () => undefined,
-  'window.edit': () => undefined,
-  'window.toggleDevTools': () => undefined,
-  'window.reload': () => undefined,
-  'window.busy': () => ({ jobs: [] }),
-  'window.relaunch': () => undefined,
-  'window.fitBesideDs': () => ({ ok: false, reserve: 0, clamped: false, tooSmall: false }),
-} satisfies Partial<Record<Channel, Handler>>;
 
 const handlers: Record<Channel, Handler> = {
   ...settingsHandlers,
@@ -45,7 +30,7 @@ const handlers: Record<Channel, Handler> = {
   ...autosHandlers,
   ...controlsHandlers,
   ...updateHandlers,
-  ...stubHandlers,
+  ...windowHandlers,
   'tools.detect': () => detectTools(true),
   'tools.openInAndroidStudio': openInAndroidStudio,
   'tools.openInVSCode': openInVSCode,

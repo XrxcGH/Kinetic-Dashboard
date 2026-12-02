@@ -119,3 +119,15 @@ export function killProc(id: string) {
 export function killAll() {
   for (const id of [...procs.keys()]) killProc(id);
 }
+
+/** Plain words for the process labels the IPC handlers use (build.ts, adb.ts, git.ts); any other label is shown as is. */
+const JOB_WORDS: Record<string, string> = {
+  gradle: 'Gradle build',
+  'adb install': 'Installing to the robot',
+  'git clone': 'Cloning a repository',
+};
+
+/** The running builds, installs, and clones, as plain labels (window.busy).  Read-only: nothing is stopped. */
+export function runningJobs(): string[] {
+  return [...procs.values()].filter((p) => !p.killed).map((p) => JOB_WORDS[p.label] ?? p.label);
+}

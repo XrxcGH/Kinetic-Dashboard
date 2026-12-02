@@ -7,8 +7,11 @@
     <meta name="color-scheme" content="dark light" />
     <title>Kinetic</title>
     <!-- Apply the saved theme before the first paint, so the window never flashes the other theme while the app
-         loads.  The two colors are --bg of the ink and paper themes (styles/brand.css; INK_BG and PAPER_BG in
-         shared/names.ts). -->
+         loads.  background-color is --bg of the ink and paper themes (styles/brand.css; INK_BG and PAPER_BG in
+         shared/names.ts).  The top 40 px (TITLEBAR_HEIGHT) are --titlebar-bg (TITLEBAR_COLORS in shared/titlebar.ts,
+         copied in brand.css), so the title bar strip under the window buttons has its color before React mounts.  A
+         sized image, not a gradient with stops, because the root box has no height yet.  tests/prepaint.test.mjs
+         checks every copy. -->
     <script>
       try {
         var t = localStorage.getItem('kinetic.theme');
@@ -17,10 +20,14 @@
     </script>
     <style>
       html {
-        background: #15101f;
+        background-color: #15101f;
+        background-image: linear-gradient(#0d0914, #0d0914);
+        background-size: 100% 40px;
+        background-repeat: no-repeat;
       }
       html[data-theme='light'] {
-        background: #f6f2fb;
+        background-color: #f6f2fb;
+        background-image: linear-gradient(#e7def3, #e7def3);
       }
     </style>
   </head>
