@@ -1,4 +1,5 @@
-// Grid geometry of a dashboard layout: overlap tests, free spots, and fitting widgets to their minimum sizes.
+// Grid geometry of a dashboard layout: overlap tests, free spots, fitting widgets to their minimum sizes, and widget
+// counts.
 // Pure (no React, no store, no DOM), so tests/layoutGeometry.test.mjs runs it in node: keep the imports relative with
 // the .ts suffix and type-only.
 import type { DashboardLayout, WidgetInstance } from './types.ts';
@@ -112,6 +113,22 @@ export function fitToMinSizes(widgets: WidgetInstance[]): { widgets: WidgetInsta
     }
   }
   return { widgets: grown ? out : widgets, grown, moved: moved.size };
+}
+
+/**
+ * How many widgets a layout holds, counting top-level widgets and the children of list layouts (a list layout counts
+ * as a widget too), and how many tabs hold at least one of them.  Used by "Clear layout…" to word its confirmation.
+ */
+export function layoutWidgetCount(layout: DashboardLayout): { widgets: number; tabs: number } {
+  let widgets = 0;
+  let tabs = 0;
+  for (const t of layout.tabs) {
+    let n = 0;
+    for (const w of t.widgets) n += 1 + (w.children?.length ?? 0);
+    widgets += n;
+    if (n) tabs++;
+  }
+  return { widgets, tabs };
 }
 
 /** fitToMinSizes() for every tab of a layout.  Returns the same layout object when nothing had to grow. */

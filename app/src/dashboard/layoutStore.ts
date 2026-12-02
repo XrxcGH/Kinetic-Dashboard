@@ -568,6 +568,15 @@ export function clearTab(tabId: string) {
   set({ selection: [] });
 }
 
+/**
+ * Removes every widget of every tab in one undo step (one Ctrl+Z restores them all).  The tabs stay, with their ids,
+ * names, and modes.  Nothing happens (no undo step) when the layout is already empty.
+ */
+export function clearLayout() {
+  commit((l) => ({ ...l, tabs: l.tabs.map((t) => (t.widgets.length ? { ...t, widgets: [] } : t)) }));
+  set({ selection: [] });
+}
+
 /** Like removeWidgets, after a short fade-out of the cards. */
 export function removeWidgetsAnimated(tabId: string, ids: string[]) {
   if (!ids.length) return;

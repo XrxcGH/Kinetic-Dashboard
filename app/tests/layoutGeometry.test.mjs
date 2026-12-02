@@ -2,7 +2,7 @@
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts module directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findFreeSpot, fitLayout, fitToMinSizes, isFree, minCellsOf, setMinSizeResolver } from '../src/dashboard/layoutGeometry.ts';
+import { findFreeSpot, fitLayout, fitToMinSizes, isFree, layoutWidgetCount, minCellsOf, setMinSizeResolver } from '../src/dashboard/layoutGeometry.ts';
 
 const w = (id, x, y, ww, h, type = 'value', extra = {}) => ({ id, type, title: id, x, y, w: ww, h, config: {}, ...extra });
 
@@ -135,4 +135,21 @@ test('fitLayout: same object when nothing grows, counts per layout otherwise', (
       ['c', 0, 2, 3, 2],
     ],
   );
+});
+
+test('layoutWidgetCount: top-level widgets plus list children, and tabs that hold any', () => {
+  assert.deepEqual(layoutWidgetCount({ version: 1, tabs: [] }), { widgets: 0, tabs: 0 });
+  const empty = { version: 1, tabs: [{ id: 't1', name: 'A', widgets: [] }, { id: 't2', name: 'B', widgets: [] }] };
+  assert.deepEqual(layoutWidgetCount(empty), { widgets: 0, tabs: 0 }, 'empty tabs do not count');
+  const list = w('L', 0, 0, 4, 4, 'list-layout', { children: [w('c1', 0, 0, 4, 1), w('c2', 0, 0, 4, 2)] });
+  const emptyList = w('E', 4, 0, 4, 4, 'list-layout', { children: [] });
+  const layout = {
+    version: 1,
+    tabs: [
+      { id: 't1', name: 'A', widgets: [w('a', 0, 0, 3, 2), list] },
+      { id: 't2', name: 'B', widgets: [] },
+      { id: 't3', name: 'C', widgets: [emptyList] },
+    ],
+  };
+  assert.deepEqual(layoutWidgetCount(layout), { widgets: 5, tabs: 2 }, 'a, L, c1, c2, and E on tabs A and C');
 });
