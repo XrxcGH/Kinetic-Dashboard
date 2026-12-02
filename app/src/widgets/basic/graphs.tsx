@@ -464,7 +464,7 @@ export function GaugeDial({ value, min, max, units, precision, options = {}, wid
       ))}
       {showTicks && !shownMarks && Array.from({ length: 21 }, (_, i) => tick(GAUGE_START + (GAUGE_SWEEP * i) / 20, i % 5 === 0, i))}
       {showTicks && shownMarks && shownMarks.map((m, i) => tick(angleOf(m.f), m.kind === 'major', i))}
-      {notchPath && <path className="bw-dial-target" d={notchPath} style={{ fill: 'var(--text)', stroke: 'var(--bg-2)', strokeWidth: 1, strokeLinejoin: 'round' }} />}
+      {notchPath && <path className="bw-dial-target" d={notchPath} />}
       {dialLabels &&
         dialLabels.shown.map((i) => {
           const l = dialLabels.placed[i];

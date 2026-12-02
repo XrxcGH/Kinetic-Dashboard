@@ -1001,6 +1001,15 @@
 .wf-actions {
   justify-content: flex-end;
 }
+/* "Found automatically" marker before the settings button (WidgetFrame guessed roles). */
+.wf-found {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 4px;
+}
 .wf-name {
   padding: 0 2px;
   text-align: center;
@@ -1826,6 +1835,13 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm, 8px);
   background: var(--panel-2);
+}
+.ws-data-source {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .ws-modes {
   display: flex;

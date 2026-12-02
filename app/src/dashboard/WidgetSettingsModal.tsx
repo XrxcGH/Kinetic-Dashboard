@@ -128,7 +128,7 @@ interface DataSourceRow {
 
 function DataSource({ rows, onAutomatic }: { rows: DataSourceRow[]; onAutomatic(b: RoleBind): void }) {
   return (
-    <ul className="ws-data-source" style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 6 }}>
+    <ul className="ws-data-source">
       {rows.map((r) => (
         <li key={r.bind.key} className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', minWidth: 0 }}>
           <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>

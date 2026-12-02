@@ -985,6 +985,13 @@
   stroke: var(--accent);
   stroke-linecap: round;
 }
+/* The target notch outside the arc: text color with a face-colored edge so it reads over the track and ticks. */
+.bw-dial-target {
+  fill: var(--text);
+  stroke: var(--bg-2);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
 .bw-dial-tick {
   stroke: var(--border-strong);
   stroke-width: 1;
