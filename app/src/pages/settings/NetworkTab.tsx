@@ -1,9 +1,11 @@
-// Settings > Network: the robot address and port, auto-reconnect, and the widget and graph update periods.
-import { useEffect, useRef, useState } from 'react';
+// Settings > Network: the team (number and name), the robot address and port, auto-reconnect, and the widget and graph
+// update periods.
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { DEFAULT_PORT, DEFAULT_ROBOT_HOST } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
 import { ROBOT_HOSTS } from '../../robot/selectors';
-import { useAppSetting } from '../../lib/appSettings';
+import { useAppSetting, useTeamIdentity } from '../../lib/appSettings';
+import { normalizeTeamName, normalizeTeamNumber, TEAM_NAME_MAX_LENGTH, TEAM_NUMBER_MAX_DIGITS } from '../../lib/teamIdentity';
 import { DEFAULT_GRAPH_PERIOD_KEY, DEFAULT_GRAPH_PERIOD_MS, DEFAULT_UPDATE_PERIOD_KEY, DEFAULT_UPDATE_PERIOD_MS } from '../../dashboard/widgetEnv';
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
 import { Card, IC, Icon, num, Row, Toggle } from './blocks';
@@ -11,9 +13,114 @@ import { Card, IC, Icon, num, Row, Toggle } from './blocks';
 export function NetworkTab() {
   return (
     <div className="settings-cards">
+      <TeamCard />
       <ConnectionCard />
       <RatesCard />
     </div>
+  );
+}
+
+// The team number and name (app setting `teamIdentity`): shown in the status bar ("Team 12345") and on exported
+// images.  Both are empty by default; Kinetic works for any FTC team and never assumes a number.
+function TeamCard() {
+  const [team, setTeam] = useTeamIdentity();
+  const numberRef = useRef<HTMLInputElement>(null);
+  const empty = !team.number && !team.name;
+  return (
+    <Card id="team" title="Team" sub="Shown in the status bar and on exported images." icon={IC.robot} wide>
+      <div className="settings-rows">
+        <Row label="Team number" hint={`Your FTC team number, up to ${TEAM_NUMBER_MAX_DIGITS} digits.`} htmlFor="set-team-number">
+          <TeamField
+            id="set-team-number"
+            inputRef={numberRef}
+            className="input mono settings-port"
+            inputMode="numeric"
+            value={team.number}
+            // no maxLength here: it would cut a pasted "Team 12345" to "Team 1" before the digits are picked out
+            clean={normalizeTeamNumber}
+            normalize={normalizeTeamNumber}
+            onCommit={(number) => setTeam({ number })}
+          />
+        </Row>
+        <Row label="Team name" hint={`Optional, up to ${TEAM_NAME_MAX_LENGTH} characters.`} htmlFor="set-team-name">
+          <TeamField
+            id="set-team-name"
+            className="input settings-host"
+            maxLength={TEAM_NAME_MAX_LENGTH}
+            value={team.name}
+            normalize={normalizeTeamName}
+            onCommit={(name) => setTeam({ name })}
+          />
+        </Row>
+      </div>
+      <div className="toolbar settings-actions">
+        <button
+          className="btn ghost"
+          disabled={empty}
+          onClick={() => {
+            setTeam({ number: '', name: '' });
+            // the button turns disabled, so the focus moves to the first field instead of getting lost
+            numberRef.current?.focus();
+          }}
+        >
+          Clear
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+/** A text field that commits on blur and Enter (normalized); Escape restores the saved value. */
+function TeamField({
+  id,
+  inputRef,
+  className,
+  inputMode,
+  maxLength,
+  value,
+  clean = (v) => v,
+  normalize,
+  onCommit,
+}: {
+  id: string;
+  inputRef?: RefObject<HTMLInputElement>;
+  className: string;
+  inputMode?: 'numeric' | 'text';
+  maxLength?: number;
+  value: string;
+  clean?(v: string): string;
+  normalize(v: string): string;
+  onCommit(v: string): void;
+}) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const commit = () => {
+    const v = normalize(draft);
+    // shows the saved form right away, also when it equals the stored value (only spaces typed, say)
+    setDraft(v);
+    if (v !== value) onCommit(v);
+  };
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') commit();
+    else if (e.key === 'Escape' && draft !== value) {
+      e.stopPropagation();
+      setDraft(value);
+    }
+  };
+  return (
+    <input
+      id={id}
+      ref={inputRef}
+      className={className}
+      inputMode={inputMode}
+      maxLength={maxLength}
+      spellCheck={false}
+      autoComplete="off"
+      value={draft}
+      onChange={(e) => setDraft(clean(e.target.value))}
+      onBlur={commit}
+      onKeyDown={onKeyDown}
+    />
   );
 }
 
