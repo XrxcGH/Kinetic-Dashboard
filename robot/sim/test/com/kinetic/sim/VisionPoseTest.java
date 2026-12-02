@@ -110,7 +110,7 @@ public class VisionPoseTest {
     @Test
     public void publishesFieldLimelightInTheFtcFrame() {
         KineticSim sim = new KineticSim();
-        long rndFirst = new Random(38063).nextLong();
+        long rndFirst = new Random(KineticSim.SIM_SEED).nextLong();
         assertEquals("the existing generator keeps its seed", rndFirst, sim.rnd.nextLong());
         sim.setUpRoleTopics();
         sim.poseX = 100;
