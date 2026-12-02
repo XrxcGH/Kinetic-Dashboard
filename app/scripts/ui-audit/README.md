@@ -65,9 +65,12 @@ Options (after `--`):
   diagram from its card header and checks the drawn focus ring ("Callout focus ring", the `focus-ring` check), opens
   the PNG export options ("Dialog: Export PNG"), and opens "Scan TeleOp source" when it is there (the desktop app
   with a project folder only, so a browser run skips it, with a note).
-- **PNG export dialogs elsewhere**: in the deep combinations, the Autos & Field page's Export PNG dialog and the
-  Dashboard Field widget's Export PNG (a toolbar button on a wide card, "More tools → Export PNG" on a small one). Each
-  step is skipped, with a note in the report, until that entry point exists in `src/`.
+- **PNG export dialogs elsewhere**: in the deep combinations, the Autos & Field page's Export PNG options dialog and
+  its "All routes…" dialog ("Dialog: Export all routes as PNG"), the Dashboard Field widget's Export PNG (a toolbar
+  button on a wide card, "More tools → Export PNG" on a small one), and the Auto Builder Location menu's
+  "Export <file> as PNG…" ("Dialog: Export the open file as PNG") and "Export all autos as PNG…" ("Dialog: Export all
+  autos as PNG"). The Autos & Field and Dashboard steps are skipped, with a note in the report, until that entry point
+  exists in `src/`.
 - **The whole page**: when the page area scrolls, the audit scrolls it a screen at a time and checks each screen.
 
 | Combination | Quick | Full |
@@ -91,7 +94,7 @@ afterwards (an OpMode that was already running is left alone).
 | `clip-text` | high | Text cut by an `overflow: hidden/clip` box, ellipsized, line-clamped, or in a scroll box too short to show it. Gives the text, the size it needs, and the size it has |
 | `clip-text-allowed` | low | Truncation marked as intended (`data-audit-allow-truncate`) but the full text is not in a `title` / `aria-label` tooltip |
 | `text-overlap` | high | Two runs of text drawn on top of each other (same layer; a menu or dialog over the page, or a pill floating over a scrolling list, does not count; a toast is not a layer). Text painted transparent on purpose is skipped |
-| `toast-covers` | high | A toast or tip (`.toast`, or `[data-toast]`) is drawn over a card (`.wf`), a panel (`.panel`), or a canvas (the field, a graph). Toasts belong in the toast lane above the status bar (`components/toast.tsx`), which makes the page area shorter while a toast shows, so nothing is ever under one. A toast container counts through the toasts in it; a canvas inside a covered card is not repeated |
+| `toast-covers` | high | A toast or tip (`.toast`, or `[data-toast]`) is drawn over a card (`.wf`), a panel (`.panel`), a canvas (the field, a graph), or a dialog (`[aria-modal="true"]`). Toasts belong in the toast lane above the status bar (`components/toast.tsx`), which makes the page area shorter while a toast shows, so nothing is ever under one; the lane is layered above a dialog's backdrop, so a dialog keeps clear of it (`--toast-clear`, `.modal-backdrop` in theme.css). A toast container counts through the toasts in it; a canvas inside a covered card or dialog is not repeated |
 | `toast-lane-tall` | medium | The open toast lane is taller than the page area it leaves (measured at the lane's final height, so a lane still opening counts). The lane pushes the page up, so in a short window two wide toasts stacked on top of each other can hide most of the dashboard. Toasts share a row when there are two or more (`.toast-stack` in `theme.css`), and a short window keeps at most 2 (`maxToasts()` in `components/toast.tsx`) |
 | `chip-overlap` | high | Badges, chips, or buttons that run into each other |
 | `page-hscroll` | high | The window or the page area scrolls sideways (not a canvas of placed items; see `hscroll`) |

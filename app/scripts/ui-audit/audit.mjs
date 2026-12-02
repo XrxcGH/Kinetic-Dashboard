@@ -667,6 +667,8 @@ async function visitAutoBuilder(page, combo, p) {
     });
   }
 
+  await visitAutoBuilderExport(page, combo, p);
+
   // Last: the Autos & Field page with the project's no-go areas. "autos" comes before "autobuilder" in the page
   // order, so the normal visit did not see the overlay. The Autos page field settings persist, so untick it again.
   if (!HAS_NOGO_SETTING) return;
@@ -887,10 +889,48 @@ async function visitControllers(page, combo, p) {
   });
 }
 
-/** Autos & Field: the Export PNG dialog (skipped while the page has none). */
+/** Opens "Export all … as PNG" from the menu `openMenu` opens (its item matching `item`) and audits it once the routes are listed. */
+async function exportAllDialog(page, combo, p, state, openMenu, item) {
+  await step(combo, p, state, async () => {
+    await closeDialogs(page);
+    if (!(await openMenu())) throw new Error(`The menu with "${item.source}" was not found`);
+    await sleep(200);
+    if (!(await clickMenuItem(page, item))) throw new Error(`"${item.source}" not found in the menu`);
+    await page.waitForSelector('[aria-modal="true"] .xp-all', { timeout: 3000 });
+    // the list loads when the dialog opens ("Looking for routes…" until then)
+    await page.waitForFunction(() => !/Looking for routes/.test(document.querySelector('[aria-modal="true"] .xp-all')?.textContent || ''), { timeout: 5000 }).catch(() => {});
+    await settle(page, 400);
+    await capture(page, combo, p, state, { shotAlways: true });
+    await closeDialogs(page);
+  });
+}
+
+/** Autos & Field: the Export PNG options dialog and "All routes…" (skipped while the page has none). */
 async function visitAutosExport(page, combo, p) {
   if (!HAS_AUTOS_EXPORT) return;
   await exportDialog(page, combo, p, 'Dialog: Export PNG');
+  await exportAllDialog(page, combo, p, 'Dialog: Export all routes as PNG', () => clickMain(page, /^Export choices/), /^All routes/);
+}
+
+/** Auto Builder: the Location menu's "Export <file> as PNG…" and "Export all autos as PNG…" (deep combos). */
+async function visitAutoBuilderExport(page, combo, p) {
+  const openLoc = () =>
+    page.evaluate(() => {
+      const b = document.querySelector('.ab-toolbar .ab-loc-btn');
+      b?.click();
+      return !!b;
+    });
+  await step(combo, p, 'Dialog: Export the open file as PNG', async () => {
+    await closeDialogs(page);
+    if (!(await openLoc())) throw new Error('The Auto Builder Location button was not found');
+    await sleep(200);
+    if (!(await clickMenuItem(page, /^Export (?!all autos|the project).+ as PNG/))) throw new Error('"Export <file> as PNG…" not found in the Location menu');
+    await page.waitForSelector('[aria-modal="true"] canvas[data-export-preview]', { timeout: 3000 });
+    await settle(page, 700); // the preview canvas renders after the fonts
+    await capture(page, combo, p, 'Dialog: Export the open file as PNG', { shotAlways: true });
+    await closeDialogs(page);
+  });
+  await exportAllDialog(page, combo, p, 'Dialog: Export all autos as PNG', openLoc, /^Export all autos as PNG/);
 }
 
 /** Dashboard: the Field widget's Export PNG, under "More tools" on small cards (skipped while the widget has none). */

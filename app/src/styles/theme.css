@@ -1488,18 +1488,31 @@ input[type='range']:focus-visible {
 /* ====================================================================================================
    OVERLAYS: modal, menu, toast
    ==================================================================================================== */
+/* The dialog is centered in the window, and keeps clear of the toast lane (z 120, above the backdrop) while toasts
+   show: --toast-clear (set by <ToastHost/>, components/toast.tsx) is the height from the lane's top to the window's
+   bottom.  The spacer under the dialog is at least that tall less the backdrop's padding, so a short dialog stays
+   centered and a tall one moves up and gets shorter (its body scrolls) instead of having its buttons under a toast. */
 .modal-backdrop {
+  --modal-pad: var(--space-4);
   position: fixed;
   inset: 0;
   z-index: 100;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: var(--space-4);
+  padding: var(--modal-pad);
   background: var(--overlay);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
   animation: kf-fade-in var(--dur) var(--ease) both;
+}
+.modal-backdrop::before,
+.modal-backdrop::after {
+  content: '';
+  flex: 1 1 0;
+}
+.modal-backdrop::after {
+  min-height: max(0px, calc(var(--toast-clear, 0px) - var(--modal-pad)));
 }
 .modal {
   width: min(720px, 92vw);
@@ -2157,7 +2170,7 @@ input[type='range']:focus-visible {
 }
 @media (max-height: 700px) {
   .modal-backdrop {
-    padding: var(--space-2);
+    --modal-pad: var(--space-2);
   }
   .modal {
     max-height: calc(100vh - 16px);
