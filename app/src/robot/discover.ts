@@ -181,14 +181,82 @@ export function gainScore(f: TunableField): number {
   return 1;
 }
 
-/** String tunables in groups ending with ".Hardware" (or "Hardware"/"HardwareNames"): the device names the code expects. */
+/**
+ * Last words of a field name that mark a setting, not a device: EXPECTED_TAG_FAMILY = "36H11C", LIMELIGHT_PIPELINE,
+ * IMAGE_FORMAT, DRIVE_MODE, LEFT_FRONT_DIRECTION = "REVERSE", LOG_PATH, and so on.  Words a device's key often ends with
+ * (NAME, ID, CAMERA, SENSOR, MOTOR, and so on) are not here, so CAMERA_ID = "Webcam 1" still counts as a device.
+ */
+const NON_DEVICE_KEY_WORDS = new Set([
+  'FAMILY',
+  'PIPELINE',
+  'FORMAT',
+  'MODE',
+  'TYPE',
+  'KIND',
+  'VERSION',
+  'UNIT',
+  'UNITS',
+  'PATH',
+  'FILE',
+  'FILENAME',
+  'DIR',
+  'FOLDER',
+  'URL',
+  'HOST',
+  'IP',
+  'ADDRESS',
+  'PREFIX',
+  'SUFFIX',
+  'DIRECTION',
+  'ORIENTATION',
+  'RESOLUTION',
+  'PROFILE',
+]);
+
+/**
+ * The last word of a field name, upper case: "EXPECTED_TAG_FAMILY" and "expectedTagFamily" both give "FAMILY"; an
+ * acronym before a word splits too ("IMUType" gives "TYPE").
+ */
+function lastKeyWord(name: string): string {
+  const words = name
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean);
+  return (words[words.length - 1] ?? '').toUpperCase();
+}
+
+/**
+ * Whether a string tunable of a hardware-names group is a device name the robot's configuration should have.  The rule
+ * (generic, for any team's names): skip a field whose name ends with a setting word (NON_DEVICE_KEY_WORDS), and skip a
+ * value no one types as a configuration name: a number ("5", "0.5"), an IP address, a path or URL (has "/" or "\"), or
+ * an AprilTag family ("36h11", "36H11C", "tag36h11", "TAG_16h5", "tagStandard41h12"), whatever the field is called.
+ * Everything else counts, because configuration names are free text ("frontLeft", "Webcam 1", "imu").
+ */
+function isPlausibleDeviceName(fieldName: string, value: string): boolean {
+  if (NON_DEVICE_KEY_WORDS.has(lastKeyWord(fieldName))) return false;
+  const v = value.trim();
+  if (!v) return false;
+  if (Number.isFinite(Number(v))) return false;
+  if (/^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/.test(v)) return false;
+  if (/[/\\]/.test(v)) return false;
+  if (/^(tag_?)?(standard|circle|custom)?\d{1,2}h\d{1,2}[a-z]?$/i.test(v)) return false;
+  return true;
+}
+
+/**
+ * String tunables in groups ending with ".Hardware" (or "Hardware"/"HardwareNames"/"HardwareMap"/"HardwareConfig"): the
+ * device names the code expects.  Only plausible device names count (isPlausibleDeviceName), so a setting kept in the
+ * same class, such as a tag family "36H11C", never shows as a false Missing on the Hardware page.
+ */
 export function expectedDeviceNames(groups: { name: string; fields: TunableField[] }[]): string[] {
   const out: string[] = [];
   for (const g of groups) {
     const last = g.name.split(/[.$]/).pop() ?? g.name;
     if (!/^Hardware(Names|Map|Config)?$/i.test(last)) continue;
     for (const f of g.fields) {
-      if (f.type === 'string' && typeof f.value === 'string' && f.value.trim() && !out.includes(f.value)) out.push(f.value);
+      if (f.type !== 'string' || typeof f.value !== 'string') continue;
+      if (isPlausibleDeviceName(f.name, f.value) && !out.includes(f.value)) out.push(f.value);
     }
   }
   return out;
