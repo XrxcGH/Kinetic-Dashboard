@@ -33,6 +33,12 @@ public final class KineticRoles {
     public static final String CURRENT = "current";
     /** A live controller gain (writable number; meta.gain says which). */
     public static final String GAIN = "gain";
+    /** The volts the controller applies to the motor (double, V). */
+    public static final String APPLIED_VOLTS = "appliedVolts";
+    /** The final target of a profiled move (double, the mechanism's units); equals the setpoint without a profile. */
+    public static final String GOAL = "goal";
+    /** A Mechanism2d-style view of a mechanism (json; Phase 2, defined now so the app knows the name). */
+    public static final String MECHANISM_VIEW = "mechanismView";
 
     // ---- drive and odometry
 
@@ -90,6 +96,8 @@ public final class KineticRoles {
     public static final String STATUS_LEVEL = "statusLevel";
     /** How long one OpMode loop takes (double, milliseconds). */
     public static final String LOOP_TIME = "loopTime";
+    /** The SDK's current hub warnings, de-duplicated (string[], "Robot/HubWarnings"). */
+    public static final String HUB_WARNINGS = "hubWarnings";
 
     // ---- game pieces
 
@@ -117,7 +125,10 @@ public final class KineticRoles {
     public static final String META_STEP = "step";
     /** Which wheel: fl, fr, bl, br, l, or r. */
     public static final String META_WHEEL = "wheel";
-    /** Which gain: kP, kI, kD, or kF. */
+    /**
+     * Which gain: kP, kI, kD, kF (PIDF), kS, kV, kA, kG (static, velocity, acceleration, and gravity feedforward), or kCos
+     * (the display name of kG for an arm, whose gravity term follows the cosine of the angle).
+     */
     public static final String META_GAIN = "gain";
     /** Frame of a speeds or command vector: field or robot. */
     public static final String META_RELATIVE = "relative";

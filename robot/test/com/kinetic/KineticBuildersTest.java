@@ -484,4 +484,28 @@ public class KineticBuildersTest {
         assertEquals(18.4, (Double) value("Robot/LoopMs"), 0);
         assertFalse(topic("Robot/LoopMs").writable());
     }
+
+    @Test
+    public void diagnosticsAndMechanismRoleConstants() {
+        // the wire values the app's TOPIC_ROLES lists (app/tests/protocolRoles.test.mjs checks that the two lists match)
+        assertEquals("hubWarnings", KineticRoles.HUB_WARNINGS);
+        assertEquals("appliedVolts", KineticRoles.APPLIED_VOLTS);
+        assertEquals("goal", KineticRoles.GOAL);
+        assertEquals("mechanismView", KineticRoles.MECHANISM_VIEW);
+        assertEquals("gain", KineticRoles.META_GAIN);
+
+        Kinetic.topic("Robot/HubWarnings").role(KineticRoles.HUB_WARNINGS).put(new String[] {"Battery low"});
+        assertRole("Robot/HubWarnings", "hubWarnings", null, null);
+        assertEquals(Topic.STRING_ARR, topic("Robot/HubWarnings").type());
+
+        Kinetic.topic("Lift/AppliedVolts").role(KineticRoles.APPLIED_VOLTS).group("Lift").units("V").put(4.2);
+        assertRole("Lift/AppliedVolts", "appliedVolts", "Lift", "V");
+        Kinetic.topic("Lift/Goal").role(KineticRoles.GOAL).group("Lift").units("in").put(18.0);
+        assertRole("Lift/Goal", "goal", "Lift", "in");
+
+        // kCos (an arm's display name for kG) is a plain meta.gain value, like kP
+        Kinetic.topic("Arm/kCos").role(KineticRoles.GAIN).group("Arm").meta(KineticRoles.META_GAIN, "kCos").put(0.12);
+        assertRole("Arm/kCos", "gain", "Arm", null);
+        assertEquals("kCos", meta("Arm/kCos", "gain"));
+    }
 }

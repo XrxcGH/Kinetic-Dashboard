@@ -98,6 +98,35 @@ test('TOPIC_ROLES: no duplicates', () => {
   assert.equal(new Set(TOPIC_ROLES).size, TOPIC_ROLES.length);
 });
 
+// ------------------------------------------------ diagnostics (6b T0) and mechanism (7a L1) roles
+
+test('the diagnostics and mechanism roles are known roles', () => {
+  for (const r of ['hubWarnings', 'appliedVolts', 'goal', 'mechanismView', 'loopTime']) assert.ok(isTopicRole(r), r);
+});
+
+test('resolveRoleTopic and roleGroups: appliedVolts and goal are found per mechanism group', () => {
+  const t = topics([
+    ['Lift/AppliedVolts', { role: 'appliedVolts', group: 'Lift', units: 'V' }],
+    ['Lift/Goal', { role: 'goal', group: 'Lift' }],
+    ['Arm/AppliedVolts', { role: 'appliedVolts', group: 'Arm', units: 'V' }],
+    ['Arm/kCos', { role: 'gain', group: 'Arm', gain: 'kCos' }, true],
+    ['Robot/HubWarnings', { role: 'hubWarnings' }],
+  ]);
+  assert.equal(resolveRoleTopic(t, 'appliedVolts', 'arm'), 'Arm/AppliedVolts');
+  assert.equal(resolveRoleTopic(t, 'goal', 'Lift'), 'Lift/Goal');
+  assert.equal(resolveRoleTopic(t, 'goal', 'Arm'), undefined, 'no Arm goal (not profiled)');
+  assert.deepEqual(roleGroups(t, ['appliedVolts', 'goal']), ['Arm', 'Lift']);
+  assert.equal(resolveRoleTopic(t, 'hubWarnings'), 'Robot/HubWarnings');
+  assert.equal(roleMetaOf(t['Arm/kCos']).gain, 'kCos');
+});
+
+test('roleMetaOf carries meta.mech from a mechanism Setpoint topic', () => {
+  const t = topics([['Lift/Setpoint', { role: 'setpoint', group: 'Lift', mech: { type: 'lift', units: 'in', min: 0, max: 30, len: 32 } }]]);
+  const mech = roleMetaOf(t['Lift/Setpoint']).mech;
+  assert.equal(mech?.type, 'lift');
+  assert.equal(mech?.max, 30);
+});
+
 // ------------------------------------------------------------------------------------------------ Java parity
 
 test('TOPIC_ROLES and KineticRoles.java list the same roles', () => {

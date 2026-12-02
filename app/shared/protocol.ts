@@ -20,7 +20,27 @@ export const HTTP_ENDPOINTS = {
   sourceZip: '/api/source.zip', // zip of TeamCode/src/main (+ build.json) embedded at build time, 404 if none
   tunables: '/api/tunables', // TunablesMsg payload
   topics: '/api/topics', // {topics: TopicInfo[], values: Record<string, TopicValue>}
-  robotLog: '/api/logs/robot', // text/plain, tail (last ~512 KB) of /sdcard/FIRST/robotControllerLog.txt
+  /**
+   * text/plain, tail (last ~512 KB, cut at a line) of the RC log: wherever RobotLog.getLogFilename points (usually
+   * /sdcard/FIRST/robotControllerLog.txt).
+   */
+  robotLog: '/api/logs/robot',
+  /**
+   * text/plain, the WHOLE RC log, streamed (hello.features.logsFull).  Cap 32 MB: a larger file sends its last 32 MB
+   * with the response header "X-Kinetic-Truncated: 1".  404 on an older robot (the app then falls back to robotLog).
+   */
+  robotLogFull: '/api/logs/robot/full',
+  /**
+   * JSON [{name, size, modified}] (hello.features.logsFull): only the RC log file and its siblings named
+   * robotControllerLog*.txt, plus the files directly in the match-log folder (FIRST/matchlogs on a robot,
+   * <storage>/FIRST/matchlogs in the simulator; omitted when unset or missing).
+   */
+  logsList: '/api/logs/list',
+  /**
+   * Prefix: '/api/logs/file/' + encodeURIComponent(name), one file from logsList, streamed.  The name must equal a listed
+   * name exactly (after URL decoding); a name with '/', '\', or '..' is refused with 404.  Same 32 MB cap and header.
+   */
+  logFile: '/api/logs/file/',
   limelightStream: '/camera/limelight', // multipart/x-mixed-replace MJPEG proxied from the Limelight (172.29.0.1:5800)
   /**
    * Dashboard layout stored ON THE ROBOT (like Elastic's "Load layout from robot"): GET returns the JSON saved with
@@ -100,6 +120,8 @@ export interface TopicInfo {
     robot?: { w: number; l: number };
     color?: string; // pose/path drawing color
     description?: string;
+    /** A mechanism's Setpoint topic: what the mechanism is (MechMeta, KineticMechanism.describe and geometry). */
+    mech?: MechMeta;
     [k: string]: unknown;
   };
 }
@@ -176,7 +198,8 @@ export interface HelloMsg {
   protocol: number;
   server: string; // "kinetic-robot/1.0.0"
   ts: number;
-  robot: { name: string; sdk?: string; rcApp?: string; device?: string; sim?: boolean };
+  /** wallMs: the robot's wall clock (System.currentTimeMillis()) when the hello was built, to map recording times to log times. */
+  robot: { name: string; sdk?: string; rcApp?: string; device?: string; sim?: boolean; wallMs?: number };
   build: BuildInfo | null;
   cameras: CameraInfo[];
   /** The base features plus the optional HelloFeaturesExt keys (competition mode, roles, gamepad monitor, and so on). */
@@ -300,6 +323,13 @@ export interface DeviceInfo {
   className: string;
   connection?: string; // e.g. "Control Hub, port 2"
   port?: number;
+  /**
+   * LynxModule entries only: hub identity (it changes only when the configuration loads).  address = the RS-485 module
+   * address; parent = the hub the Robot Controller talks to directly; firmware and serial = null when unknown.
+   */
+  hub?: { address: number; parent: boolean; firmware: string | null; serial: string | null };
+  /** Motors and servos: the configured name of the hub the device is plugged into. */
+  hubName?: string;
 }
 export interface DevicesMsg {
   t: 'devices';
@@ -328,7 +358,8 @@ export interface PongMsg {
 
 export type ServerMsg =
   | HelloMsg | TopicsMsg | AnnounceMsg | UnannounceMsg | ValuesMsg | OpModesMsg | OpModeStateMsg | TelemetryMsg | LogMsg
-  | TunablesMsg | TunableMsg | DevicesMsg | GamepadStatusMsg | ResultMsg | PongMsg | CompetitionMsg;
+  | TunablesMsg | TunableMsg | DevicesMsg | GamepadStatusMsg | ResultMsg | PongMsg | CompetitionMsg
+  | TestProgressMsg | TestResultMsg | TestSamplesMsg;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Client -> server messages.  "req" (optional) is echoed back in a ResultMsg.re.
@@ -358,13 +389,26 @@ export interface GamepadState {
  */
 export interface GamepadCmd { t: 'gamepad'; slot: 1 | 2; enabled: boolean; state?: GamepadState }
 
-/** Hardware monitor: publish HW/<device>/<prop> topics at hz (1..20). Off by default because each read costs bus time. */
-export interface HwMonitorCmd { t: 'hwMonitor'; enabled: boolean; hz?: number; req?: number }
+/**
+ * Hardware monitor: publish HW/<device>/<prop> topics at hz (1..20). Off by default because each read costs bus time.
+ * scope (hello.features.diag): 'all' (default) = every device plus the hubs; 'hubs' = only the hub readings
+ * (hubTopic(hub, prop), at most 2 Hz), for the Robot health card.
+ */
+export interface HwMonitorCmd { t: 'hwMonitor'; enabled: boolean; hz?: number; scope?: 'all' | 'hubs'; req?: number }
 /**
  * Command one device.  ONLY accepted while the built-in OpMode "Kinetic Device Tester" is INIT or RUNNING.
  * prop: 'power' (DcMotor/CRServo, -1..1), 'position' (Servo 0..1), 'velocity' (DcMotorEx ticks/s), 'stop' (all devices off).
+ * Diagnostics additions (hello.features.diag): 'currentLimit' (value 0 = off, or 0.1 to 15 A: the over-current trip of the
+ * tester's PowerGuard), 'clearFault' (clears the latched Tester/Fault); `name` is ignored for both.  'watch' (a sensor for
+ * the Robot Check) is refused until DIAGNOSTICS T24 adds it.
  */
-export interface HwSetCmd { t: 'hwSet'; name: string; prop: 'power' | 'position' | 'velocity' | 'stop'; value?: number; req?: number }
+export interface HwSetCmd {
+  t: 'hwSet';
+  name: string;
+  prop: 'power' | 'position' | 'velocity' | 'stop' | 'currentLimit' | 'clearFault' | 'watch';
+  value?: number;
+  req?: number;
+}
 export interface PingCmd { t: 'ping'; id: number }
 /** Ask the server to resend the full state (hello, opmodes, opmodeState, topics, values, tunables, devices). */
 export interface SyncCmd { t: 'sync'; req?: number }
@@ -381,7 +425,9 @@ export interface GamepadMonitorCmd { t: 'gamepadMonitor'; enabled: boolean; hz?:
 
 export type ClientMsg =
   | SetCmd | TuneCmd | TuneSaveCmd | TuneRevertCmd | OpModeCmd | GamepadCmd | HwMonitorCmd | HwSetCmd | PingCmd | SyncCmd
-  | LayoutPutCmd | CompetitionCmd | GamepadMonitorCmd;
+  | LayoutPutCmd | CompetitionCmd | GamepadMonitorCmd
+  | TestStartCmd | TestStopCmd | TestHeartbeatCmd | TestApplyCmd | TestReadCmd | TestRebuildCmd | TestAckCmd | TestResendCmd
+  | TestClearFaultCmd | SimFaultCmd | SimDragCmd;
 
 /** Name of the built-in device tester OpMode registered by the robot library. */
 export const DEVICE_TESTER_OPMODE = 'Kinetic Device Tester';
@@ -483,8 +529,11 @@ export interface KAuto {
   command: KCommandNode; // root, type 'sequential'
 }
 
-/** A named point on the robot (from the frame center; x forward, y left), e.g. intake, shooter, camera. */
-export interface KMechanism { name: string; xIn: number; yIn: number; headingDeg: number }
+/**
+ * A named point on the robot (from the frame center; x forward, y left), e.g. intake, shooter, camera.  kinetic = the
+ * mechanism tools' object (MECHANISM-TOOLS-SPEC §3.8): opaque to the Auto Builder, kept as is on every save.
+ */
+export interface KMechanism { name: string; xIn: number; yIn: number; headingDeg: number; kinetic?: unknown }
 export interface KRobotConfig {
   widthIn: number; // frame, side to side
   lengthIn: number; // frame, front to back
@@ -499,12 +548,19 @@ export interface KRobotConfig {
   moiLbIn2?: number | null;
   trackingOffset: { xIn: number; yIn: number }; // the pose point (odometry center) from the frame center
   mechanisms: KMechanism[];
+  strafeMultiplier?: number; // KineticMecanum strafe correction; absent = 1 (not written)
+  /** Where each numeric robot value came from, keyed by its field name (e.g. {"maxWheelSpeedIn": "measured"}). */
+  provenance?: Record<string, Provenance>;
 }
 export interface KPid { kP: number; kI: number; kD: number }
 export interface KControllerGains {
   translation: KPid; // (in/s) per in
   rotation: KPid; // (rad/s) per rad
-  feedforward: { kV: number; kA: number; kStatic: number }; // KineticMecanum: power per in/s, per in/s², static power
+  /**
+   * KineticMecanum: units 'power' (default; absent = power, not written): power per in/s, per in/s², static power.
+   * 'volts': volts per in/s, per in/s², static volts (power = volts / battery volts).
+   */
+  feedforward: { kV: number; kA: number; kStatic: number; units?: 'power' | 'volts' };
 }
 export type KKeepOutShape =
   | { type: 'rect'; cx: number; cy: number; w: number; h: number; rotationDeg: number }
@@ -626,15 +682,18 @@ export function autoFileHash(data: Uint8Array | string): string {
 
 /** Every role the robot library sets.  The app must ignore a role it does not know (a newer robot library). */
 export const TOPIC_ROLES = [
-  // mechanism (Kinetic.mechanism, Kinetic.motor, Kinetic.pidf)
+  // mechanism (Kinetic.mechanism, Kinetic.motor, Kinetic.pidf); 'appliedVolts' = the volts the controller applies,
+  // 'goal' = the final target of a profiled move, 'mechanismView' = a Mechanism2d-style view (Phase 2)
   'setpoint', 'measured', 'output', 'atTarget', 'error', 'position', 'velocity', 'current', 'gain',
+  'appliedVolts', 'goal', 'mechanismView',
   // drive (Kinetic.drive) and odometry (Kinetic.odometry)
   'wheelPower', 'wheelVelocity', 'chassisSpeeds', 'chassisCommand', 'heading', 'poseSource',
   // vision (Kinetic.vision); 'visionPose' is a kind 'pose' topic
   'visionValid', 'tx', 'ty', 'ta', 'tagIds', 'tagCount', 'tagId', 'targetRange', 'bearing', 'tagYaw', 'latencyMs', 'fps',
   'visionStatus', 'visionPose',
-  // power and status (Kinetic.battery, Kinetic.status); 'loopTime' = one OpMode loop, ms
-  'batteryVolts', 'status', 'statusLevel', 'loopTime',
+  // power and status (Kinetic.battery, Kinetic.status); 'loopTime' = one OpMode loop, ms; 'hubWarnings' = the SDK's hub
+  // warnings (string[])
+  'batteryVolts', 'status', 'statusLevel', 'loopTime', 'hubWarnings',
   // game pieces: true while the robot holds one (a touch, distance, color, or beam-break sensor)
   'gamePiece',
   // gamepad monitor and Kinetic.controls
@@ -648,8 +707,28 @@ export function isTopicRole(s: unknown): s is TopicRole {
 
 /** Which wheel a wheelPower / wheelVelocity topic is (meta.wheel). l / r = a two-sided (tank) drive. */
 export type WheelId = 'fl' | 'fr' | 'bl' | 'br' | 'l' | 'r';
-/** Which gain a 'gain' topic is (meta.gain), from Kinetic.pidf. */
-export type GainId = 'kP' | 'kI' | 'kD' | 'kF';
+/**
+ * Which gain a 'gain' topic is (meta.gain): kP, kI, kD, kF from Kinetic.pidf; kS, kV, kA, kG from Kinetic.gains
+ * (static, velocity, acceleration, gravity feedforward); kCos = the display name of kG for an arm (cosine gravity).
+ */
+export type GainId = 'kP' | 'kI' | 'kD' | 'kF' | 'kS' | 'kV' | 'kA' | 'kG' | 'kCos';
+/** Mechanism kinds in meta.mech.type (lowercase, as in kinetic.project.json). */
+export type MechType = 'lift' | 'arm' | 'turret' | 'flywheel' | 'roller' | 'servo';
+/**
+ * meta.mech on a mechanism's Setpoint topic (KineticMechanism.describe and geometry): what the mechanism is, its units
+ * and soft limits, and for drawing: len = arm or slide length (in), px, py = pivot from the frame center (in).
+ * The app ignores a type it does not know.  (Phase 2: a mechanismView topic, meta.kind "mechanism2d", carries a
+ * different meta.mech shape, MECHANISM-TOOLS-SPEC §3.5; its type is added then.)
+ */
+export interface MechMeta {
+  type: MechType | (string & {});
+  units: string;
+  min: number;
+  max: number;
+  len?: number;
+  px?: number;
+  py?: number;
+}
 /** chassisSpeeds / chassisCommand: the frame of vx and vy (meta.relative). */
 export type SpeedFrame = 'field' | 'robot';
 export type StatusLevel = 'ok' | 'info' | 'warn' | 'error';
@@ -672,6 +751,7 @@ export interface TopicRoleMeta {
   wheel?: WheelId;
   gain?: GainId;
   relative?: SpeedFrame;
+  mech?: MechMeta;
 }
 
 /** The role meta of a topic (an empty object when it has none). */
@@ -845,7 +925,199 @@ export interface HelloFeaturesExt {
   roles?: boolean; // the robot library sets meta.role (look up by role first, by name second)
   gamepadMonitor?: boolean; // the robot accepts GamepadMonitorCmd and publishes GAMEPAD_TOPICS
   controls?: boolean; // the robot library has Kinetic.controls (control maps under GAMEPAD_TOPICS.controlsPrefix)
+  /** Robot health (DIAGNOSTICS-SPEC): hub identity in devices, HwMonitorCmd.scope, the HwSetCmd diagnostics props, DIAG_TOPICS. */
+  diag?: boolean;
+  /** The robot serves HTTP_ENDPOINTS.robotLogFull, logsList, and logFile. */
+  logsFull?: boolean;
+  /** Test targets the robot accepts test* commands for right now ("drive", "mechanism"), from the registered handlers. */
+  tuning?: string[];
+  /** Simulator only: the robot accepts SimFaultCmd. */
+  simFaults?: boolean;
+  /** Simulator only: the robot accepts SimDragCmd. */
+  simDrag?: boolean;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Robot health (DIAGNOSTICS-SPEC §3.2, §3.4).  Topics published only while the server runs; none in competition mode.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Fixed diagnostics topic names (role hubWarnings on hubWarnings, role loopTime on loopMs). */
+export const DIAG_TOPICS = {
+  hubWarnings: 'Robot/HubWarnings', // string[]: the SDK's hub warnings, de-duplicated, 1 Hz while a client is connected
+  loopMs: 'Robot/LoopMs', // ms, one OpMode loop (mean over the last second)
+  loopMsP95: 'Robot/LoopMsP95',
+  loopMsMax: 'Robot/LoopMsMax',
+  loopHz: 'Robot/LoopHz',
+  monitorMs: 'Kinetic/MonitorMs', // ms, one hardware monitor pass
+  heapUsedMB: 'Robot/HeapUsedMB',
+  heapMaxMB: 'Robot/HeapMaxMB',
+  testerFault: 'Tester/Fault', // string, empty when none: the Device Tester's latched PowerGuard trip
+  testerMinV: 'Tester/MinV', // V, lowest hub input voltage while the Device Tester drove a device
+} as const;
+
+/** Per-hub readings: HW/<hub>/<prop>.  inputV, minInputV, auxV in V; currentA, gpioA, i2cA in A; tempC in °C. */
+export type HubTopicProp = 'inputV' | 'minInputV' | 'currentA' | 'auxV' | 'gpioA' | 'i2cA' | 'tempC' | 'notResponding' | 'bulkMode';
+/** The topic of one hub reading, e.g. hubTopic('Control Hub', 'inputV') = "HW/Control Hub/inputV". */
+export function hubTopic(hub: string, prop: HubTopicProp): string {
+  return `HW/${hub}/${prop}`;
+}
+/** Device Tester statistics per motor (A), e.g. testerTopic('lift', 'peakA') = "Tester/lift/peakA". */
+export function testerTopic(motor: string, prop: 'peakA' | 'meanA'): string {
+  return `Tester/${motor}/${prop}`;
+}
+
+/**
+ * One latched PowerGuard trip (DIAGNOSTICS-SPEC §3.4), on TestProgressMsg and TestResultMsg.  what = the hub name
+ * (brownout, hubUnresponsive), the motor name (overCurrent, stall), the SDK warning (hubReset), or "".  value = the volts
+ * or amps that tripped it (0 when there is none).  message = one sentence for the app.
+ */
+export interface TestFault {
+  kind: 'brownout' | 'overCurrent' | 'stall' | 'hubUnresponsive' | 'hubReset' | 'noBattery';
+  what: string;
+  value: number;
+  message: string;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Tuning tests (test*): one protocol for Drive Tuning and the mechanism tools (MECHANISM-TOOLS-SPEC §3.6, §3.7;
+// DRIVE-TUNING-SPEC §4.4).  The robot accepts them only while a TestHandler is registered (the "Kinetic Drive Tuning" or
+// "Kinetic Mechanism Tuning" OpMode in INIT or RUNNING, or the simulator), never in competition mode.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Name of the built-in drive tuning OpMode registered by the robot library. */
+export const DRIVE_TUNING_OPMODE = 'Kinetic Drive Tuning';
+/** The app sends TestHeartbeatCmd this often while a test runs. */
+export const TEST_HEARTBEAT_MS = 100;
+/** The robot zeroes every output when no heartbeat arrived for this long ("Connection lost"). */
+export const TEST_HEARTBEAT_TIMEOUT_MS = 250;
+
+/** What a test drives: the drivetrain (group = the profile id, e.g. "pedro3") or one mechanism (group = its name). */
+export interface TestTarget { kind: 'drive' | 'mechanism'; group: string }
+
+/**
+ * When an applied value takes effect (stated in words on the gain row): immediate; nextInit = at the next OpMode init or
+ * construction; rebuild = after TestRebuildCmd; deploy = source only (Build & deploy).  Mechanism targets use
+ * immediate and nextInit.
+ */
+export type Applies = 'immediate' | 'nextInit' | 'rebuild' | 'deploy';
+
+/** Where the field was measured or typed (kinetic.project.json robot.provenance, mechanism physics). */
+export type Provenance = 'measured' | 'datasheet' | 'typed' | 'estimated';
+
+/**
+ * Drive test kinds (DRIVE-TUNING-SPEC §3.5).  Phase 1: IMU to LOCALIZATION and VALIDATE (the §3.7 validation runs).
+ * Reserved (a robot that does not know one refuses it with a message): PREDICTIVE_BRAKE, PIDF_LOOP, CENTRIPETAL
+ * (Phase 2, Pedro 2.x) and OCTOQUAD (Phase 3).
+ */
+export type DriveTestKind =
+  | 'IMU' | 'DIRECTIONS' | 'PUSH_FORWARD' | 'PUSH_LATERAL' | 'SPIN_OFFSETS' | 'OTOS'
+  | 'RAMP_FORWARD' | 'RAMP_LATERAL' | 'RAMP_ANGULAR' | 'VMAX' | 'DECEL' | 'HEADING_BRAKE' | 'HEADING_ID' | 'BRAKE'
+  | 'TRANSLATIONAL_ID' | 'FF_CHECK' | 'FEEDBACK' | 'ODOMETRY_CHECK' | 'LOCALIZATION' | 'VALIDATE'
+  | 'PREDICTIVE_BRAKE' | 'PIDF_LOOP' | 'CENTRIPETAL' | 'OCTOQUAD';
+
+/** One drive motor: its configured name and the direction the team's code sets. */
+export interface DriveMotorSpec { name: string; direction: 'FORWARD' | 'REVERSE' }
+/** A hub face, as RevHubOrientationOnRobot names it. */
+export type HubFacing = 'UP' | 'DOWN' | 'FORWARD' | 'BACKWARD' | 'LEFT' | 'RIGHT';
+export type DriveLocalizerKind = 'driveEncoders' | 'deadWheels2' | 'deadWheels3' | 'pinpoint' | 'otos' | 'octoquad' | 'teamFactory';
+
+/** TestStartCmd.params for a drive target (DRIVE-TUNING-SPEC §4.4).  Distances in inches, angles in radians. */
+export interface DriveTestParams {
+  /** Mecanum: the four wheels; tank: each side as a group. */
+  motors:
+    | { fl: DriveMotorSpec; fr: DriveMotorSpec; bl: DriveMotorSpec; br: DriveMotorSpec }
+    | { left: DriveMotorSpec[]; right: DriveMotorSpec[] };
+  /** names: device names by job (for example {par0, par1, perp} or {device}); factory: "pkg.Class#method" for teamFactory. */
+  localizer: { kind: DriveLocalizerKind; names: Record<string, string>; factory?: string };
+  imu: { name: string; logo: HubFacing; usb: HubFacing };
+  limits: { powerCap: number; distanceIn: number; crossDriftIn: number; headingRad: number; timeoutS: number };
+  zeroPower: 'BRAKE' | 'FLOAT';
+  // per-test fields
+  rampRate?: number; // power per s
+  rampMax?: number; // power
+  triggerInPerS?: number;
+  trials?: number;
+  powers?: number[];
+  distanceIn?: number;
+}
+
+/** How TestValueTarget.path is reached on the robot (DRIVE-TUNING-SPEC §4.3 TargetAccess). */
+export type TargetAccessKind = 'staticField' | 'nestedField' | 'configVar' | 'setter' | 'topic' | 'factory';
+/** One live value a test can apply and read back: an entry of the target map (or a mechanism gain). */
+export interface TestValueTarget {
+  id: string;
+  path: string;
+  kind: TargetAccessKind;
+  applies: Applies;
+  valid?: { min?: number; max?: number };
+}
+
+/** Start one test.  test = a DriveTestKind for drive targets, or a mechanism test kind (MECHANISM-TOOLS-SPEC §3.6). */
+export interface TestStartCmd {
+  t: 'testStart';
+  test: DriveTestKind | (string & {});
+  target: TestTarget;
+  params: DriveTestParams | Record<string, unknown>;
+  req?: number;
+}
+/** STOP: always wins, in the same robot step. */
+export interface TestStopCmd { t: 'testStop'; reason?: string; req?: number }
+/** Sent every TEST_HEARTBEAT_MS while a test runs; held = the hold-to-run control is held (powered tests need it). */
+export interface TestHeartbeatCmd { t: 'testHeartbeat'; held: boolean }
+/** Apply a value live; answered by a TestResultMsg with apply set (and a ResultMsg when req is given). */
+export interface TestApplyCmd { t: 'testApply'; target: TestValueTarget; value: unknown; req?: number }
+/** Read a value back; answered like TestApplyCmd (before = after = readBack). */
+export interface TestReadCmd { t: 'testRead'; target: TestValueTarget; req?: number }
+/** Rebuild the team's follower or drive so rebuild values take effect.  Drive targets only; refused while a test runs. */
+export interface TestRebuildCmd { t: 'testRebuild'; factory: string; req?: number }
+/** Every TestSamplesMsg chunk up to and including seq arrived (the robot may recycle them). */
+export interface TestAckCmd { t: 'testAck'; seq: number }
+/** Send these chunks again; a recycled chunk answers once with error "samples lost". */
+export interface TestResendCmd { t: 'testResend'; seqs: number[] }
+/** Clear a latched TestFault (the student pressed Clear); new tests are refused until then. */
+export interface TestClearFaultCmd { t: 'testClearFault'; req?: number }
+/** Simulator only (hello.features.simFaults): turn one SimFaults flag on or off; value for flags that take one. */
+export interface SimFaultCmd { t: 'simFault'; flag: string; on: boolean; value?: number; req?: number }
+/** Simulator only (hello.features.simDrag): hold a mechanism at value (its units) while dragged; done = released. */
+export interface SimDragCmd { t: 'simDrag'; group: string; value: number; done?: boolean; req?: number }
+
+export type TestRunState = 'starting' | 'running' | 'stopping' | 'done' | 'stopped' | 'fault';
+/** Robot -> app while a test runs (a few times a second) and on every state change. */
+export interface TestProgressMsg {
+  t: 'testProgress';
+  test: string;
+  target: TestTarget;
+  state: TestRunState;
+  elapsedS: number;
+  message?: string; // the stop reason or the current phase, one sentence
+  values?: Record<string, number>; // live readouts the card shows (trial, speed, distance, ...)
+  fault?: TestFault;
+}
+/** The answer to TestApplyCmd and TestReadCmd. */
+export interface TestApplyResult {
+  target: TestValueTarget;
+  before: unknown;
+  after: unknown;
+  readBack: unknown;
+  applies: Applies;
+  error: string | null;
+}
+/** Robot -> app: a test finished, stopped, or faulted (test set), or an apply or read answered (apply set, test null). */
+export interface TestResultMsg {
+  t: 'testResult';
+  test: string | null;
+  target: TestTarget;
+  ok: boolean;
+  message?: string;
+  values?: Record<string, unknown>;
+  apply?: TestApplyResult;
+  fault?: TestFault;
+}
+/**
+ * Robot -> app: rows of samples, never through the 50 Hz topic broadcaster.  columns (up to 32 names, the first is the
+ * time) on the first chunk of a test; rows[i].length = columns.length.  error = "samples lost" for a recycled chunk.
+ */
+export interface TestSamplesMsg { t: 'testSamples'; seq: number; rows: number[][]; columns?: string[]; error?: string }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Gamepad monitor and controller labels (Controllers page; Kinetic.controls).

@@ -115,7 +115,8 @@ A topic's `meta` (in `topics`, `announce`, and `/api/topics`) can carry these ke
 | `label`, `description` | A short display name and one sentence. |
 | `min`, `max`, `step` | The range and step of a number (sliders use them). |
 | `wheel` | For `wheelPower` and `wheelVelocity`: `fl`, `fr`, `bl`, `br`, or `l` and `r` for a two-sided drive. |
-| `gain` | For `gain`: `kP`, `kI`, `kD`, or `kF`. |
+| `gain` | For `gain`: `kP`, `kI`, `kD`, or `kF` (`Kinetic.pidf`); `kS`, `kV`, `kA`, or `kG` (static, velocity, acceleration, and gravity feedforward); or `kCos` (an arm's name for `kG`, whose gravity term follows the cosine of the angle). |
+| `mech` | On a mechanism's `Setpoint` topic: an object `{type, units, min, max}` (`type` is `lift`, `arm`, `turret`, `flywheel`, `roller`, or `servo`; `min` and `max` are the soft limits in `units`), plus `len`, `px`, and `py` (arm or slide length and pivot position from the frame center, in inches) when the code gives them. The app ignores a `type` it does not know. |
 | `relative` | For `chassisSpeeds` and `chassisCommand`: `field` or `robot`. |
 | `frame`, `robot` | On `Field/` topics: see [Field topics](#field-topics). |
 
@@ -123,10 +124,10 @@ A topic's `meta` (in `topics`, `announce`, and `/api/topics`) can carry these ke
 
 | Group | Roles |
 |---|---|
-| Mechanism (`Kinetic.mechanism`, `motor`, `pidf`) | `setpoint`, `measured`, `output`, `atTarget`, `error`, `position`, `velocity`, `current`, `gain` |
+| Mechanism (`Kinetic.mechanism`, `motor`, `pidf`) | `setpoint`, `measured`, `output`, `atTarget`, `error`, `position`, `velocity`, `current`, `gain`, `appliedVolts` (the volts the controller applies, V), `goal` (the final target of a profiled move; equals the setpoint without a profile), `mechanismView` (reserved for a mechanism drawing) |
 | Drive and odometry (`Kinetic.drive`, `odometry`) | `wheelPower`, `wheelVelocity`, `chassisSpeeds`, `chassisCommand`, `heading`, `poseSource` |
 | Vision (`Kinetic.vision`) | `visionValid`, `tx`, `ty`, `ta`, `tagIds`, `tagCount`, `tagId`, `targetRange`, `bearing`, `tagYaw`, `latencyMs`, `fps`, `visionStatus`, `visionPose` (a `pose` topic) |
-| Power and status (`Kinetic.battery`, `status`) | `batteryVolts`, `status`, `statusLevel`, `loopTime` (one OpMode loop, ms) |
+| Power and status (`Kinetic.battery`, `status`) | `batteryVolts`, `status`, `statusLevel`, `loopTime` (one OpMode loop, ms), `hubWarnings` (the hubs' current warnings, a list of text) |
 | Game pieces | `gamePiece` (true while the robot holds one) |
 | Gamepads (gamepad monitor, `Kinetic.controls`) | `gamepad`, `gamepadType`, `controlMap` |
 
@@ -164,6 +165,26 @@ On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics
 | `competition` | Switches the robot to competition mode (`enabled: true`, sent once). The robot writes its flag file, answers with `result`, sends `competition`, and closes every connection. Only when `hello.features.competitionMode` is true. |
 
 Commands that carry `req` get a `result` message with the same number (`ok`, and `error` text when it failed).
+
+## Tuning tests
+
+Messages for Drive Tuning and the mechanism tools (`test*` in `protocol.ts`). A robot accepts them only while `hello.features.tuning` lists the target kind (`drive` or `mechanism`): a tuning OpMode is in INIT or running, or the simulator registered one. They are never accepted in competition mode. The app sends them only while the feature lists the kind; a robot without it refuses each one (a `result` error when the command carries `req`).
+
+| Message | Direction | Does |
+|---|---|---|
+| `testStart` | app to robot | Starts one test: `test` (the kind), `target` (`{kind, group}`), and `params`. |
+| `testStop` | app to robot | Stops the test in the same robot loop. Always wins. |
+| `testHeartbeat` | app to robot | Sent every 100 ms while a test runs; `held` is the hold-to-run state. With no heartbeat for 250 ms the robot zeroes every output. |
+| `testApply`, `testRead` | app to robot | Sets a value live and reads it back, or only reads it. `target` names the value (`id`, `path`, `kind`, `applies`, `valid`). |
+| `testRebuild` | app to robot | Rebuilds the team's follower or drive (`factory`) so values marked `rebuild` take effect. Drive targets only; refused while a test runs. |
+| `testAck`, `testResend` | app to robot | Confirms the sample chunks up to `seq`, or asks for the chunks in `seqs` again. |
+| `testClearFault` | app to robot | Clears a latched fault; new tests are refused until then. |
+| `testProgress` | robot to app | A few times a second and on every state change: `state`, `elapsedS`, `message`, live `values`, and `fault` after a trip. |
+| `testResult` | robot to app | A test finished, stopped, or faulted, or an apply or read answered (`apply`: `target`, `before`, `after`, `readBack`, `applies`, `error`). |
+| `testSamples` | robot to app | Numbered chunks of sample rows (`seq`, `rows`); the first chunk names the `columns`, the first being the time. Never sent through `values`. |
+| `simFault`, `simDrag` | app to simulator | Simulator only (`hello.features.simFaults`, `simDrag`): turn on a simulated fault; hold a mechanism where the user drags it. |
+
+`applies` says when an applied value takes effect: `immediate`, `nextInit` (the next OpMode init, or the next test that builds the team's drive), `rebuild` (after `testRebuild`), or `deploy` (source only, after Build & deploy). A `fault` is `{kind, what, value, message}`, with `kind` one of `brownout`, `overCurrent`, `stall`, `hubUnresponsive`, `hubReset`, or `noBattery`.
 
 ## Tunables
 
