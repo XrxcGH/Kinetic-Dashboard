@@ -84,6 +84,7 @@ public final class KineticHooks {
             KineticCore core = KineticCore.get();
             core.setOpModeControl(null);
             core.setGamepadSink(null);
+            core.setGamepadSource(null);
             core.setHardwareMonitor(null);
             core.setDeviceProvider(null);
         } catch (Throwable ignored) {
@@ -275,6 +276,7 @@ public final class KineticHooks {
         core.setOpModeControl(p);
         core.setDeviceProvider(p);
         core.setHardwareMonitor(p);
+        core.setGamepadSource(p);
         core.setGamepadSink(p);
         p.refreshOpModesAsync();
         core.refreshDevices();

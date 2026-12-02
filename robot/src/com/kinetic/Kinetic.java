@@ -34,14 +34,15 @@ import java.util.concurrent.ConcurrentHashMap;
  *   Kinetic.odometry("Robot").pose(x, y, heading).velocity(vx, vy, omega).send();
  *   Kinetic.drive("Drive").wheels(fl, fr, bl, br).send();
  *   KineticPidf pid = Kinetic.pidf("Arm", 0.01, 0, 0.0005, 0.1);
+ *   Kinetic.controls("TeleOp").driver("left_stick", "Drive").driver("rb", "Intake").hold();
  *   Kinetic.status("warn", "Battery low");
  * </pre>
  *
  * <p><b>Cost.</b> Plain value writes ({@code put} of a number, boolean, string, or enum) allocate nothing when the value
  * is unchanged, and one boxed {@code Double} when a number changes. Handles ({@link #topic}, {@link #group},
- * {@link #mechanism}, {@link #vision}, {@link #odometry}, {@link #drive}, {@link #pidf}) are cached per name: after the
- * first call for a name, getting one is a single map lookup. {@code put} of a List, Map, or Object converts (allocates);
- * keep those out of tight loops.
+ * {@link #mechanism}, {@link #vision}, {@link #odometry}, {@link #drive}, {@link #pidf}, {@link #controls}) are cached
+ * per name: after the first call for a name, getting one is a single map lookup. {@code put} of a List, Map, or Object
+ * converts (allocates); keep those out of tight loops.
  *
  * <p><b>Competition mode.</b> FTC rules R704 and R904 allow only the Driver Station on the robot's network during
  * matches. While competition mode is on ({@link #competitionMode(boolean)}, the flag file
@@ -85,6 +86,8 @@ public final class Kinetic {
     private static final ConcurrentHashMap<String, KineticMechanism> MECHANISMS =
             new ConcurrentHashMap<String, KineticMechanism>();
     private static final ConcurrentHashMap<String, KineticDrive> DRIVES = new ConcurrentHashMap<String, KineticDrive>();
+    private static final ConcurrentHashMap<String, KineticControls> CONTROLS =
+            new ConcurrentHashMap<String, KineticControls>();
     private static final ConcurrentHashMap<String, TunableState> TUNABLE_STATES =
             new ConcurrentHashMap<String, TunableState>();
     private static final ConcurrentHashMap<Class<?>, EnumInfo> ENUMS = new ConcurrentHashMap<Class<?>, EnumInfo>();
@@ -759,6 +762,55 @@ public final class Kinetic {
             if (d == null) d = n;
         }
         return d;
+    }
+
+    /**
+     * Action labels for the gamepads (the app's Controllers page and controller sheet): {@code Kinetic.controls("TeleOp")
+     * .driver("left_stick", "Drive").operator("dpad_up", "Arm up").hold()}, published as "Kinetic/Controls/&lt;name&gt;".
+     * Cached per name; at most 32 maps. See {@link KineticControls}.
+     */
+    public static KineticControls controls(String name) {
+        String key = KineticControls.mapName(name);
+        KineticControls c = CONTROLS.get(key);
+        if (c == null) {
+            synchronized (CONTROLS) {
+                c = CONTROLS.get(key);
+                if (c == null) {
+                    if (CONTROLS.size() >= KineticControls.MAX_MAPS) {
+                        failOnce("controls", key, new IllegalStateException("more than " + KineticControls.MAX_MAPS
+                                + " control maps; this one is ignored"));
+                        return new KineticControls(key, true);
+                    }
+                    c = new KineticControls(key, false);
+                    CONTROLS.put(key, c);
+                    core().addCycleHook(FLUSH_CONTROLS);
+                }
+            }
+        }
+        c.flush();
+        return c;
+    }
+
+    /** The map named "Default": {@code controls("Default")}. See {@link #controls(String)}. */
+    public static KineticControls controls() {
+        return controls(KineticControls.DEFAULT_NAME);
+    }
+
+    /** Publishes control-map changes that waited for more calls; runs before every broadcaster cycle. */
+    private static final Runnable FLUSH_CONTROLS = new Runnable() {
+        @Override
+        public void run() {
+            flushControls();
+        }
+    };
+
+    static void flushControls() {
+        for (KineticControls c : CONTROLS.values()) c.flush();
+    }
+
+    /** Forgets every control map (tests; the published topics stay). */
+    static void clearControls() {
+        CONTROLS.clear();
     }
 
     /**
