@@ -77,6 +77,8 @@ export interface CoverageSummary {
   checking: boolean;
   /** Entries not found (empty while checking). */
   missing: CoverageEntry[];
+  /** Distinct cards (by card id) that the missing entries point at: the Robot status card's "{n} cards are waiting". */
+  missingCards: number;
 }
 
 // ------------------------------------------------------------------------------------------------ cards without binds
@@ -280,5 +282,6 @@ export function coverageOf(layout: CoverageLayout, robot: CoverageRobot, counter
 export function summarizeCoverage(entries: readonly CoverageEntry[]): CoverageSummary {
   const checking = entries.some((e) => e.found === 'checking');
   const found = entries.filter((e) => e.found === true).length;
-  return { found, total: entries.length, checking, missing: checking ? [] : entries.filter((e) => e.found === false) };
+  const missing = checking ? [] : entries.filter((e) => e.found === false);
+  return { found, total: entries.length, checking, missing, missingCards: new Set(missing.map((e) => e.cardId)).size };
 }

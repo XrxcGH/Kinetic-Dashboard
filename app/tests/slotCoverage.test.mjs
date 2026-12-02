@@ -110,6 +110,18 @@ test('the simulator: everything but the game piece, the loop time, setpoints, an
   const sum = summarizeCoverage(entries);
   assert.deepEqual(sum.missing.map((e) => e.key).sort(), ['gamePiece', 'loopTime', 'setpoints', 'tunables']);
   assert.equal(sum.found + sum.missing.length, sum.total);
+  // "{n} cards are waiting for data" counts the distinct cards the missing entries point at.
+  assert.equal(sum.missingCards, new Set(sum.missing.map((e) => e.cardId)).size);
+  assert.ok(sum.missingCards >= 1 && sum.missingCards <= sum.missing.length);
+});
+
+test('summarizeCoverage: missingCards counts each card once, and is 0 while checking', () => {
+  const e = (key, cardId, found) => ({ key, help: key, tabId: 't', tabName: 'Setup', cardId, cardTitle: cardId, found });
+  const sum = summarizeCoverage([e('gamePiece', 'readouts', false), e('tagCount', 'readouts', false), e('loopTime', 'status', false), e('battery', 'battery', true)]);
+  assert.deepEqual([sum.total, sum.found, sum.missing.length, sum.missingCards, sum.checking], [4, 1, 3, 2, false]);
+  const checking = summarizeCoverage([e('gamePiece', 'readouts', false), e('battery', 'battery', 'checking')]);
+  assert.deepEqual([checking.checking, checking.missing.length, checking.missingCards], [true, 0, 0]);
+  assert.deepEqual(summarizeCoverage([]), { found: 0, total: 0, checking: false, missing: [], missingCards: 0 });
 });
 
 test('roles with other names are found by role; tunables and setpoint tunables count', () => {

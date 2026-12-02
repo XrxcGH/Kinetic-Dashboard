@@ -1,26 +1,26 @@
-/* Robot status (.rs) and Readouts (.ro) cards, and their help list dialog (.rs-help): DEFAULT-TABS-SPEC §6.4 and §6.8.
+/* Robot status (.rstat) and Readouts (.rdout) cards: DEFAULT-TABS-SPEC §6.4 and §6.8.
    Colors are theme tokens only (Ink and Paper, any team color).  Status is never color alone: every tone has a glyph or a
    word beside it.  Long values truncate with a tooltip; rows scroll inside the card; nothing clips. */
 
 /* ---------------------------------------------------------------------------------- tones (scoped to these cards) */
-:is(.rs, .ro) .tone-ok {
+:is(.rstat, .rdout) .tone-ok {
   color: var(--go);
 }
-:is(.rs, .ro) .tone-warn {
+:is(.rstat, .rdout) .tone-warn {
   color: var(--warn);
 }
-:is(.rs, .ro) .tone-err {
+:is(.rstat, .rdout) .tone-err {
   color: var(--stop);
 }
-:is(.rs, .ro) .tone-off {
+:is(.rstat, .rdout) .tone-off {
   color: var(--muted);
 }
-:is(.rs, .ro) .tone-info {
+:is(.rstat, .rdout) .tone-info {
   color: var(--text);
 }
 
 /* ---------------------------------------------------------------------------------- Robot status */
-.rs {
+.rstat {
   height: 100%;
   min-height: 0;
   display: flex;
@@ -29,65 +29,66 @@
   font-size: 13px;
   line-height: 1.35;
 }
-.rs-scroll {
+.rstat-scroll {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
 }
 /* Six 22 px rows and a two-line next step fit a 4×4 card without scrolling. */
-.rs-rows {
+.rstat-rows {
   margin: 0;
   display: flex;
   flex-direction: column;
 }
-.rs-row {
+.rstat-row {
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 22px;
   min-width: 0;
 }
-.rs-label {
+.rstat-label {
   flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
-  width: 8.4em;
+  /* The icon, the gap, and the longest label ("Dashboard data") at any UI scale. */
+  width: 9.6em;
   margin: 0;
   color: var(--text-2);
   white-space: nowrap;
 }
-.rs-label.rs-label-icon {
+.rstat-label.rstat-label-icon {
   width: auto;
 }
-.rs-icon {
+.rstat-icon {
   flex: none;
   color: var(--muted);
 }
-.rs-label-text {
+.rstat-label-text {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.rs-value {
+.rstat-value {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
   display: flex;
   align-items: center;
 }
-.rs-text {
+.rstat-text {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rs-op {
+.rstat-op {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
-.rs-chip {
+.rstat-chip {
   flex: none;
   padding: 0 7px;
   border: 1px solid transparent;
@@ -98,22 +99,22 @@
   line-height: 18px;
   white-space: nowrap;
 }
-.rs-chip.tone-ok {
+.rstat-chip.tone-ok {
   background: var(--go-soft);
 }
-.rs-chip.tone-warn {
+.rstat-chip.tone-warn {
   background: var(--warn-soft);
 }
-.rs-chip.tone-off {
+.rstat-chip.tone-off {
   border-color: var(--border);
 }
-.rs-link {
+.rstat-link {
   flex: none;
   white-space: nowrap;
 }
 
 /* The one next step, under the rows. */
-.rs-step {
+.rstat-step {
   flex: none;
   display: flex;
   align-items: center;
@@ -124,36 +125,46 @@
   background: var(--panel-2);
   font-size: 12.5px;
 }
-.rs-step.tone-info {
+.rstat-step.tone-info {
   background: var(--accent-soft);
 }
-.rs-step.tone-ok {
+.rstat-step.tone-ok {
   background: var(--go-soft);
   font-weight: 600;
 }
-.rs-step.tone-warn {
+.rstat-step.tone-warn {
   background: var(--warn-soft);
 }
-.rs-step-icon-mark {
+.rstat-step-icon-mark {
   flex: none;
 }
-.rs-step-text {
+.rstat-step-text {
   flex: 1 1 auto;
   min-width: 0;
 }
-.rs-step-line .rs-step-text {
+/* The full step wraps its button (What's missing?) under the words when the card is too narrow for both. */
+.rstat-step-full {
+  flex-wrap: wrap;
+}
+.rstat-step-full .rstat-step-text {
+  flex-basis: 9em;
+}
+.rstat-step-full .rstat-link {
+  margin-left: auto;
+}
+.rstat-step-line .rstat-step-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rs-step.rs-step-icon {
+.rstat-step.rstat-step-icon {
   justify-content: flex-end;
   padding: 0;
   background: none;
 }
 
 /* ---------------------------------------------------------------------------------- Readouts */
-.ro {
+.rdout {
   height: 100%;
   min-height: 0;
   display: flex;
@@ -162,15 +173,15 @@
   font-size: 13px;
   line-height: 1.35;
 }
-.ro-scroll {
+.rdout-scroll {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
 }
-.ro-rows {
+.rdout-rows {
   margin: 0;
 }
-.ro-row {
+.rdout-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -179,10 +190,10 @@
   padding: 3px 0;
   border-bottom: 1px solid var(--border);
 }
-.ro-row:last-child {
+.rdout-row:last-child {
   border-bottom: none;
 }
-.ro-label {
+.rdout-label {
   flex: 0 1 auto;
   min-width: 3em;
   max-width: 55%;
@@ -192,36 +203,53 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ro-dd {
+.rdout-dd {
   flex: 1 1 0;
   min-width: 0;
   margin: 0;
   text-align: right;
 }
-.ro-value {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* The glyph and the units never truncate: only the value between them does. */
+.rdout-value {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  min-width: 0;
   white-space: nowrap;
   font-weight: 600;
 }
-.ro-units {
+.rdout-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rdout-glyph,
+.rdout-units {
+  flex: none;
+  white-space: pre;
+}
+.rdout-units {
   color: var(--muted);
   font-weight: 400;
 }
-.ro-foot {
+/* "Not sent: …" and Show how: the button wraps under the words when the card is too narrow for both. */
+.rdout-foot {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
   min-width: 0;
   padding-top: 4px;
   border-top: 1px solid var(--border);
   color: var(--text-2);
   font-size: 12px;
 }
-.ro-foot-text {
-  flex: 1 1 auto;
+.rdout-foot .rstat-link {
+  margin-left: auto;
+}
+.rdout-foot-text {
+  flex: 1 1 9em;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -229,12 +257,12 @@
 }
 
 /* Readouts settings: one box per row. */
-.ro-edit-list {
+.rdout-edit-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
-.ro-edit {
+.rdout-edit {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -242,86 +270,31 @@
   border: 1px solid var(--border);
   border-radius: var(--bw-radius, 6px);
 }
-.ro-edit-head {
+.rdout-edit-head {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
-.ro-edit-name {
+.rdout-edit-name {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ro-edit-tools {
+.rdout-edit-tools {
   flex: none;
   display: flex;
   gap: 6px;
 }
-.ro-edit-topic {
+.rdout-edit-topic {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
-.ro-edit-topic > input {
+.rdout-edit-topic > input {
   flex: 1 1 auto;
   min-width: 0;
-}
-
-/* ---------------------------------------------------------------------------------- help list dialog */
-.rs-help {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.rs-help-item + .rs-help-item {
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-.rs-help-title {
-  margin: 0 0 2px;
-  font-size: 14px;
-}
-.rs-help-where {
-  margin: 0;
-  color: var(--text-2);
-  font-size: 12px;
-}
-.rs-help-text {
-  margin: 4px 0;
-  line-height: 1.45;
-}
-.rs-help-code {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 6px 0;
-}
-.rs-help-code > pre {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--bw-radius, 6px);
-  background: var(--bg-2);
-  color: var(--text);
-  font-size: 12px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.rs-help-note {
-  margin: 4px 0;
-  color: var(--text-2);
-  font-size: 12.5px;
-}
-.rs-help-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 6px;
 }

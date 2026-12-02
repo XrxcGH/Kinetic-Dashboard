@@ -55,8 +55,10 @@ before(async () => {
         `export * from ${src('src/widgets/basic/RobotStatusWidget.tsx')};`,
         `export * from ${src('src/widgets/basic/ReadoutsWidget.tsx')};`,
         `export { basicWidgets } from ${src('src/widgets/basic/index.ts')};`,
-        `export { SETUP_TAB, AUTO_TAB, CARD_MIN } from ${src('src/dashboard/defaultTabDefs.ts')};`,
+        `export { SETUP_TAB, AUTO_TAB, CARD_MIN, DEFAULT_TAB_DEFS } from ${src('src/dashboard/defaultTabDefs.ts')};`,
         `export { effectiveConfig } from ${src('src/dashboard/roleBind.ts')};`,
+        `export { coverageOf, summarizeCoverage } from ${src('src/dashboard/slotCoverage.ts')};`,
+        `export { useLayout } from ${src('src/dashboard/layoutStore.ts')};`,
         `export { useRobot } from ${src('src/robot/store.ts')};`,
         `export { createElement } from 'react';`,
         `export { renderToStaticMarkup } from 'react-dom/server';`,
@@ -136,6 +138,28 @@ test('gallery defaults match the Setup slots (same rows and binds), so a gallery
   assert.deepEqual(def.topicsOf({ items: [{ topic: '' }, { topic: 'A/b' }] }), ['A/b']);
 });
 
+test("the cards' class names are their own: no other stylesheet defines them (the Autos route steps use rs-, tunables .ro)", () => {
+  const css = (p) => fs.readFileSync(p, 'utf8');
+  const own = css(path.join(APP, 'src/widgets/basic/robotStatus.css'));
+  const names = new Set([...own.matchAll(/\.((?:rstat|rdout)[\w-]*)/g)].map((m) => m[1]));
+  assert.ok(names.has('rstat') && names.has('rdout') && names.has('rstat-step'));
+  const files = [];
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith('.css') && e.name !== 'robotStatus.css') files.push(p);
+    }
+  };
+  walk(path.join(APP, 'src'));
+  for (const f of files) {
+    const text = css(f);
+    for (const n of names) assert.doesNotMatch(text, new RegExp(`\\.${n}(?![\\w-])`), `${path.basename(f)} defines .${n}`);
+  }
+  // And the cards no longer use the old, shared prefixes.
+  assert.doesNotMatch(own, /\.(rs|ro)(?![\w-])|\.(rs|ro)-/);
+});
+
 // ------------------------------------------------------------------------------------------------ Robot status rules
 
 test('connectionLine: competition, replay, connected (name or address), no library, connecting, not connected', () => {
@@ -190,25 +214,43 @@ test('status levels map to a glyph and a tone; info is neutral text', () => {
   assert.deepEqual(M.levelMark('info'), { glyph: '', tone: 'info' });
 });
 
+/** A coverage entry in slotCoverage.ts's shape. */
+const entry = (help, cardId, found, extra = {}) => ({ key: help, help, bind: help, tabId: 'setup', tabName: 'Setup', cardId, cardTitle: cardId, found, ...extra });
+
 test('nextStep: the first rule that applies, in the order of §6.8', () => {
-  const none = M.coverageSummary([]);
+  const none = M.summarizeCoverage([]);
   const base = { competition: false, live: true, noLibrary: false, opModeSeen: true, coverage: none };
   assert.equal(M.nextStep({ ...base, live: false }).text, "Join the robot's Wi-Fi, then press Connect at the top.");
   assert.equal(M.nextStep({ ...base, live: false, noLibrary: true }).kind, 'library');
   assert.match(M.nextStep({ ...base, live: false, noLibrary: true }).text, /Add Kinetic to your robot code from Code & Deploy/);
   assert.equal(M.nextStep({ ...base, competition: true, live: false }).kind, 'competition');
   assert.equal(M.nextStep({ ...base, opModeSeen: false }).text, 'Pick an OpMode on the Driver Station or the OpMode card, then press INIT.');
-  const cov = M.coverageSummary([
-    { tabName: 'Setup', cardTitle: 'Readouts', slot: 'setup.readouts', bind: 'gamePiece', found: false },
-    { tabName: 'Setup', cardTitle: 'Readouts', slot: 'setup.readouts', bind: 'tagCount', found: false },
-    { tabName: 'Setup', cardTitle: 'Loop time', slot: 'setup.loopTime', bind: 'loopTime', found: false },
-    { tabName: 'Setup', cardTitle: 'Battery', slot: 'setup.battery', bind: 'battery', found: true },
+  const cov = M.summarizeCoverage([
+    entry('gamePiece', 'readouts', false),
+    entry('tagCount', 'readouts', false),
+    entry('loopTime', 'status', false),
+    entry('battery', 'battery', true),
   ]);
   assert.deepEqual([cov.total, cov.found, cov.missing.length, cov.missingCards], [4, 1, 3, 2]);
+  assert.equal(M.nextStep({ ...base, coverage: cov }).kind, 'missing');
   assert.equal(M.nextStep({ ...base, coverage: cov }).text, '2 cards are waiting for data.');
-  assert.equal(M.nextStep({ ...base, coverage: M.coverageSummary([cov.missing[2]]) }).text, '1 card is waiting for data.');
+  assert.equal(M.nextStep({ ...base, coverage: M.summarizeCoverage([cov.missing[2]]) }).text, '1 card is waiting for data.');
   assert.equal(M.nextStep(base).text, '✓ Ready');
-  assert.equal(M.coverageSummary([{ tabName: 'A', cardTitle: 'B', slot: 's', bind: 'battery', found: 'checking' }]).checking, true);
+  // While the topic list is incomplete nothing counts as missing, so rule 4 waits and the step is Ready.
+  const checking = M.summarizeCoverage([entry('gamePiece', 'readouts', false), entry('battery', 'battery', 'checking')]);
+  assert.equal(checking.checking, true);
+  assert.equal(M.nextStep({ ...base, coverage: checking }).kind, 'ready');
+  // The earlier rules win over missing data.
+  assert.equal(M.nextStep({ ...base, opModeSeen: false, coverage: cov }).kind, 'opMode');
+});
+
+test('coverageLine: hidden with no discovery points; a dash offline; Checking…; then found of total', () => {
+  const cov = M.summarizeCoverage([entry('gamePiece', 'readouts', false), entry('battery', 'battery', true)]);
+  assert.equal(M.coverageLine(M.summarizeCoverage([]), true), null);
+  assert.equal(M.coverageLine(cov, false).text, '–');
+  assert.equal(M.coverageLine(M.summarizeCoverage([entry('battery', 'battery', 'checking')]), true).text, 'Checking…');
+  assert.deepEqual(M.coverageLine(cov, true), { text: '1 of 2 found', tone: 'warn' });
+  assert.deepEqual(M.coverageLine(M.summarizeCoverage([entry('battery', 'battery', true)]), true), { text: '1 of 1 found', tone: 'ok' });
 });
 
 test('statusTier: 4×4 shows every row, 4×3 three rows and a one-line step, 3×3 two rows and an icon step', () => {
@@ -220,18 +262,10 @@ test('statusTier: 4×4 shows every row, 4×3 three rows and a one-line step, 3×
   assert.deepEqual(M.statusTier(...content(3, 3)), { rows: ['connection', 'opMode'], footer: 'icon' });
 });
 
-test('missingHelp: one help entry per kind of data, with where it is needed', () => {
-  const items = M.missingHelp([
-    { tabName: 'Autonomous', cardTitle: 'Game piece', slot: 'auto.gamePiece', bind: 'gamePiece', found: false },
-    { tabName: 'TeleOp', cardTitle: 'Game piece', slot: 'teleop.gamePiece', bind: 'gamePiece', found: false },
-    { tabName: 'Setup', cardTitle: 'Camera', slot: 'setup.camera', bind: 'camera', found: false },
-    { tabName: 'Setup', cardTitle: 'Battery', slot: 'setup.battery', bind: 'battery', found: true },
-    { tabName: 'Setup', cardTitle: 'Odd', slot: 'x', bind: 'not-a-help-id', found: false },
-  ]);
-  assert.deepEqual(items.map((i) => [i.help.id, i.where]), [
-    ['gamePiece', 'Game piece on Autonomous'],
-    ['camera', 'Camera on Setup'],
-  ]);
+test('rowsHelp: the binds of the unresolved rows, once each, in row order (the help dialog filtered to the card)', () => {
+  const b = (bind) => ({ bind: { key: 'items.0.topic', bind } });
+  assert.deepEqual(M.rowsHelp([b('tagCount'), b('gamePiece'), b('tagCount'), {}]), ['tagCount', 'gamePiece']);
+  assert.deepEqual(M.rowsHelp([]), []);
 });
 
 // ------------------------------------------------------------------------------------------------ Readouts rules
@@ -350,10 +384,10 @@ test('render Robot status: not connected, every row and the next step at 4×4', 
   assert.match(html, /Not connected/);
   assert.match(html, /No OpMode running/);
   assert.match(html, /Join the robot&#x27;s Wi-Fi, then press Connect at the top\./);
-  assert.match(html, /<dl class="rs-rows">/);
+  assert.match(html, /<dl class="rstat-rows">/);
   // The rows' scroll region is reachable by keyboard and named.
-  assert.match(html, /class="rs-scroll" tabindex="0" role="group" aria-label="Robot status"/);
-  assert.match(html, /Loop time<\/span><\/dt><dd class="rs-value"><span class="rs-text tone-off"[^>]*>–</);
+  assert.match(html, /class="rstat-scroll" tabindex="0" role="group" aria-label="Robot status"/);
+  assert.match(html, /Loop time<\/span><\/dt><dd class="rstat-value"><span class="rstat-text tone-off"[^>]*>–</);
   // Narrower than five columns: icon labels, with the label read out.
   assert.match(html, /class="sr-only">Connection</);
   assert.match(html, /class="sr-only">Laptop link</);
@@ -368,7 +402,7 @@ test('render Robot status: connected to the simulator with an OpMode running', (
   assert.match(html, /20\.0 ms \(50 Hz\)/);
   assert.match(html, /12 ms/);
   assert.match(html, /✓ Ready to run/);
-  assert.match(html, /class="rs-label-text">Robot says</);
+  assert.match(html, /class="rstat-label-text">Robot says</);
   assert.match(html, /✓ Ready/);
 });
 
@@ -378,26 +412,90 @@ test('render Robot status at 3×3: two rows and the next step as an icon button 
   assert.match(html, /aria-label="Next step: Join the robot&#x27;s Wi-Fi, then press Connect at the top\."/);
 });
 
+/** The default tabs as the generated layout saves them: one card per slot, keys empty, binds in config.roles. */
+function defaultLayout() {
+  return {
+    version: 1,
+    tabs: M.DEFAULT_TAB_DEFS.map((t, i) => ({
+      id: `tab${i}`,
+      name: t.name,
+      widgets: t.columns.flatMap((c) =>
+        c.slots.map((s) => ({
+          id: s.slot,
+          type: s.type,
+          title: s.title,
+          x: 0,
+          y: 0,
+          w: 4,
+          h: 4,
+          config: { ...structuredClone(s.config ?? {}), slot: s.slot, ...(s.roles ? { roles: structuredClone(s.roles) } : {}) },
+        })),
+      ),
+    })),
+  };
+}
+
+/** Runs `fn` with the layout store holding `layout` (server rendering reads the store's initial-state object). */
+function withLayout(layout, fn) {
+  const init = M.useLayout.getInitialState();
+  const saved = init.layout;
+  init.layout = layout;
+  M.useLayout.setState(init, true);
+  try {
+    return fn();
+  } finally {
+    init.layout = saved;
+    M.useLayout.setState(init, true);
+  }
+}
+
+test('render Robot status: the Dashboard data row and next step read the real coverage of the default layout', () => {
+  const layout = defaultLayout();
+  const state = connected();
+  // The numbers the card must show, from slotCoverage.ts itself.
+  const sum = M.summarizeCoverage(M.coverageOf(layout, { topics: state.topics, topicsListed: true, source: 'live', hello: state.hello }));
+  assert.ok(sum.total > 5 && sum.found > 0 && sum.missing.length > 0, 'the simulator-shaped robot finds some and misses some');
+  const html = withLayout(layout, () => render(STATUS(), M.robotStatusDefaults(), state, { width: 286, height: 250 }));
+  assert.match(html, /class="rstat-label-text">Dashboard data</);
+  assert.match(html, new RegExp(`tone-warn"[^>]*>${sum.found} of ${sum.total} found<`));
+  const n = sum.missingCards;
+  assert.match(html, new RegExp(n === 1 ? '1 card is waiting for data\\.' : `${n} cards are waiting for data\\.`));
+  // One What's missing? button: the footer's, since missing data is the next step.
+  assert.equal(html.match(/What&#x27;s missing\?/g)?.length, 1);
+
+  // The topic list not complete yet: Checking…, and no missing-data step.
+  const checking = withLayout(layout, () => render(STATUS(), M.robotStatusDefaults(), connected({ topicsListed: false }), { width: 286, height: 250 }));
+  assert.match(checking, />Checking…</);
+  assert.doesNotMatch(checking, /waiting for data/);
+  // Not connected: a dash, not a count.
+  const offline = withLayout(layout, () => render(STATUS(), M.robotStatusDefaults(), { status: 'disconnected', source: 'live' }, { width: 286, height: 250 }));
+  assert.match(offline, /Dashboard data<\/span><\/dt><dd class="rstat-value"><span class="rstat-op"><span class="rstat-text tone-off"[^>]*>–</);
+  // A layout with no discovery points hides the row.
+  assert.doesNotMatch(render(STATUS(), M.robotStatusDefaults(), state, { width: 286, height: 250 }), /Dashboard data/);
+});
+
 test('render Readouts: values, the status glyph, and unresolved rows folded into the footer', () => {
   const cfg = M.effectiveConfig(M.readoutsDefaults(), { topics: SIM }).config;
   const html = render(READOUTS(), cfg, connected(), { width: 222, height: 186 });
-  assert.match(html, /<dl class="ro-rows"/);
+  assert.match(html, /<dl class="rdout-rows"/);
   assert.match(html, /Ready to run/);
-  assert.match(html, /✓ <\/span>Ready to run/);
-  assert.match(html, /90\.0<span class="ro-units"> deg<\/span>/);
-  assert.match(html, /x 12\.3, y 45\.6<span class="ro-units"> in<\/span>/);
+  assert.match(html, /<span class="rdout-glyph" aria-hidden="true">✓ <\/span><span class="rdout-text"[^>]*>Ready to run<\/span>/);
+  // Only the value truncates: the glyph and the units sit outside the truncating span.
+  assert.match(html, /<span class="rdout-text" data-audit-allow-truncate="true">90\.0<\/span><span class="rdout-units"> deg<\/span>/);
+  assert.match(html, /<span class="rdout-text" data-audit-allow-truncate="true">x 12\.3, y 45\.6<\/span><span class="rdout-units"> in<\/span>/);
+  assert.doesNotMatch(html, /class="rdout-value[^"]*"[^>]*data-audit-allow-truncate/);
   assert.match(html, /Not sent: Tags seen, Game piece/);
   assert.match(html, /Show how/);
   assert.doesNotMatch(html, /<dt[^>]*>Tags seen</);
   // The rows scroll in a named region that takes the keyboard focus; at this height the footer stays below it.
-  assert.match(html, /class="ro-scroll" tabindex="0" role="group" aria-label="Readouts"/);
-  assert.match(html, /<\/dl><\/div><div class="ro-foot">/);
+  assert.match(html, /class="rdout-scroll" tabindex="0" role="group" aria-label="Readouts"/);
+  assert.match(html, /<\/dl><\/div><div class="rdout-foot">/);
 });
 
 test('render Readouts at 3×2: the Not sent footer scrolls with the rows instead of taking a fixed line', () => {
   const cfg = M.effectiveConfig(M.readoutsDefaults(), { topics: SIM }).config;
   const html = render(READOUTS(), cfg, connected(), { width: 158, height: 58 });
-  assert.match(html, /<\/dl><div class="ro-foot">.*Not sent: Tags seen, Game piece.*<\/div><\/div><\/div>$/s);
+  assert.match(html, /<\/dl><div class="rdout-foot">.*Not sent: Tags seen, Game piece.*<\/div><\/div><\/div>$/s);
 });
 
 test('render Readouts: offline, looking, and the empty state when nothing resolves', () => {
@@ -410,5 +508,5 @@ test('render Readouts: offline, looking, and the empty state when nothing resolv
   assert.match(empty, /ws-empty/);
   assert.match(render(READOUTS(), { items: [] }, connected(), SIZE_4x4), /No rows yet/);
   // A topic the user chose that the robot does not publish: a warning word with its glyph.
-  assert.match(render(READOUTS(), { items: [{ label: 'Lift', topic: 'Lift/Pos', format: 'number' }] }, connected(), SIZE_4x4), /tone-warn[^>]*><span aria-hidden="true">! <\/span>Isn&#x27;t published/);
+  assert.match(render(READOUTS(), { items: [{ label: 'Lift', topic: 'Lift/Pos', format: 'number' }] }, connected(), SIZE_4x4), /tone-warn[^>]*><span class="rdout-glyph" aria-hidden="true">! <\/span><span class="rdout-text"[^>]*>Isn&#x27;t published/);
 });

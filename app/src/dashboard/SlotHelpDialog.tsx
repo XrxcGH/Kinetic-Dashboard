@@ -1,10 +1,13 @@
 // "Show me how" (DEFAULT-TABS-SPEC §2.4) and "What's missing?" (§2.5).  One entry: why the card needs the data, a Java
 // snippet with Copy, "Already sending it under another name?" with Choose topic, and Open the guide.  List mode: every
 // discovery point of the layout the robot does not send yet, each with its tab and card, a one-line hint, Show me how,
-// and Go to card.  The words are in slotHelp.ts; coverage is in slotCoverage.ts (useCoverage here is its React side).
+// and Go to card.  Card mode (§6.4, the Readouts footer): the same list filtered to one card's entries, where Choose
+// topic opens that card's settings.  The words are in slotHelp.ts; coverage is in slotCoverage.ts (useCoverage here is
+// its React side).
 //
-//   <SlotHelpDialog help="gamePiece" onChooseTopic={openSettings} onClose={close} />   one entry
-//   <SlotHelpDialog list onClose={close} />                                            what's missing
+//   <SlotHelpDialog help="gamePiece" onChooseTopic={openSettings} onClose={close} />                one entry
+//   <SlotHelpDialog list onClose={close} />                                                         what's missing
+//   <SlotHelpDialog helps={['tagCount', 'gamePiece']} onChooseTopic={openSettings} onClose={close} />   one card's list
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../components/Modal';
 import { notify } from '../components/toast';
@@ -41,7 +44,9 @@ export interface SlotHelpDialogProps {
   help?: HelpId;
   /** List mode: what the layout is still missing. */
   list?: boolean;
-  /** "Choose topic": opens the card's settings.  Without it the "another name" row is not shown. */
+  /** Card mode: this card's entries the robot does not send (one entry opens straight to its help). */
+  helps?: readonly HelpId[];
+  /** "Choose topic": opens the card's settings (one entry and card mode).  Without it the "another name" row is not shown. */
   onChooseTopic?(): void;
   onClose(): void;
 }
@@ -111,6 +116,34 @@ function HelpBody({ help, onChooseTopic }: { help: HelpId; onChooseTopic?(): voi
   );
 }
 
+/** One row of a list: the label, where it is needed (list mode), the one-line hint, Show me how, and Go to card. */
+function HelpRow({ help, where, onShow, onGo }: { help: HelpId; where?: CoverageEntry; onShow(): void; onGo?(): void }) {
+  const entry = helpFor(help);
+  return (
+    <li className="col" style={{ gap: 4 }}>
+      <strong>{labelStart(entry.label)}</strong>
+      {where && (
+        <span className="muted">
+          {where.tabName} tab, {where.cardTitle} card
+        </span>
+      )}
+      <span className="hint">{entry.hint}</span>
+      <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+        <button type="button" className="btn small" onClick={onShow} aria-label={`Show me how to send ${entry.label}`}>
+          Show me how
+        </button>
+        {where && onGo && (
+          <button type="button" className="btn small ghost" onClick={onGo} aria-label={`Go to card: ${where.cardTitle} on the ${where.tabName} tab`}>
+            Go to card
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+const LIST_STYLE = { margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 12 } as const;
+
 /** List mode: the missing entries with their tab and card. */
 function MissingList({ onShow, onGo }: { onShow(e: CoverageEntry): void; onGo(e: CoverageEntry): void }) {
   const summary = useCoverageSummary();
@@ -126,48 +159,50 @@ function MissingList({ onShow, onGo }: { onShow(e: CoverageEntry): void; onGo(e:
       <p style={{ margin: 0 }}>
         Found {summary.found} of {summary.total}. These cards wait for data the robot does not send yet:
       </p>
-      <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 12 }}>
-        {summary.missing.map((e) => {
-          const entry = helpFor(e.help);
-          return (
-            <li key={e.key} className="col" style={{ gap: 4 }}>
-              <strong>{labelStart(entry.label)}</strong>
-              <span className="muted">
-                {e.tabName} tab, {e.cardTitle} card
-              </span>
-              <span className="hint">{entry.hint}</span>
-              <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
-                <button type="button" className="btn small" onClick={() => onShow(e)} aria-label={`Show me how to send ${entry.label}`}>
-                  Show me how
-                </button>
-                <button type="button" className="btn small ghost" onClick={() => onGo(e)} aria-label={`Go to card: ${e.cardTitle} on the ${e.tabName} tab`}>
-                  Go to card
-                </button>
-              </div>
-            </li>
-          );
-        })}
+      <ul style={LIST_STYLE}>
+        {summary.missing.map((e) => (
+          <HelpRow key={e.key} help={e.help} where={e} onShow={() => onShow(e)} onGo={() => onGo(e)} />
+        ))}
       </ul>
     </div>
   );
 }
 
-export function SlotHelpDialog({ help, list, onChooseTopic, onClose }: SlotHelpDialogProps) {
-  // In list mode, Show me how opens one entry in place, with Back to the list.
-  const [detail, setDetail] = useState<CoverageEntry | null>(null);
+/** Card mode: this card's entries, each with Show me how. */
+function CardList({ helps, onShow }: { helps: readonly HelpId[]; onShow(help: HelpId): void }) {
+  return (
+    <div className="col" style={{ gap: 12 }}>
+      <p style={{ margin: 0 }}>This card waits for data the robot does not send yet. Send it from your robot code, or choose another topic in the settings.</p>
+      <ul style={LIST_STYLE}>
+        {helps.map((h) => (
+          <HelpRow key={h} help={h} onShow={() => onShow(h)} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function SlotHelpDialog({ help, list, helps, onChooseTopic, onClose }: SlotHelpDialogProps) {
+  // Card mode with one entry is that entry's help; with more it is a list like list mode.
+  const cardHelps = helps && helps.length > 1 ? helps : undefined;
+  const single: HelpId | undefined = help ?? (helps?.length === 1 ? helps[0] : undefined);
+  // In a list, Show me how opens one entry in place, with Back to the list.  `at` is the entry's card (list mode only).
+  const [detail, setDetail] = useState<{ help: HelpId; at?: CoverageEntry } | null>(null);
   // Show me how and Back replace the button that was pressed: the focus moves to the new content, so it stays in the
   // dialog (a focus left on the removed button would fall back to the page behind it).
+  // Only a change moves the focus (comparing values, not counting runs, so StrictMode's second run does not).
   const bodyRef = useRef<HTMLDivElement>(null);
-  const switched = useRef(false);
+  const lastDetail = useRef(detail);
   useEffect(() => {
-    if (!switched.current) {
-      switched.current = true;
-      return;
-    }
+    if (lastDetail.current === detail) return;
+    lastDetail.current = detail;
     bodyRef.current?.focus({ preventScroll: true });
   }, [detail]);
-  const shown: HelpId | undefined = detail ? detail.help : help;
+  const shown: HelpId | undefined = detail ? detail.help : single;
   const entry = shown ? helpFor(shown) : undefined;
+  // Choose topic opens the card the dialog was opened from, so it is not offered for an entry of the layout-wide list.
+  const chooseTopic = detail?.at ? undefined : onChooseTopic;
+  const at = detail?.at;
 
   const go = (e: CoverageEntry) => {
     onClose();
@@ -187,7 +222,7 @@ export function SlotHelpDialog({ help, list, onChooseTopic, onClose }: SlotHelpD
       width={560}
       actions={
         <>
-          {list && detail && (
+          {detail && (
             <button type="button" className="btn" onClick={() => setDetail(null)}>
               Back
             </button>
@@ -201,14 +236,16 @@ export function SlotHelpDialog({ help, list, onChooseTopic, onClose }: SlotHelpD
     >
       <div ref={bodyRef} tabIndex={-1} style={{ outline: 'none' }}>
         {shown ? (
-          <HelpBody help={shown} onChooseTopic={detail ? undefined : onChooseTopic} />
+          <HelpBody help={shown} onChooseTopic={chooseTopic} />
         ) : list ? (
-          <MissingList onShow={setDetail} onGo={go} />
+          <MissingList onShow={(e) => setDetail({ help: e.help, at: e })} onGo={go} />
+        ) : cardHelps ? (
+          <CardList helps={cardHelps} onShow={(h) => setDetail({ help: h })} />
         ) : null}
-        {detail && (
+        {at && (
           <div className="row" style={{ marginTop: 12 }}>
-            <button type="button" className="btn small ghost" onClick={() => go(detail)}>
-              Go to the {detail.cardTitle} card
+            <button type="button" className="btn small ghost" onClick={() => go(at)}>
+              Go to the {at.cardTitle} card
             </button>
           </div>
         )}

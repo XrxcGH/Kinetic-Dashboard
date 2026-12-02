@@ -7,47 +7,23 @@
 // four or more columns wide shows Connection, OpMode, and Loop time with the next step on one truncating line; 3×3
 // shows Connection and OpMode, and the next step is an icon button whose name reads it.
 //
-// Also here, shared with ReadoutsWidget.tsx: the help list dialog ("What's missing?" and "Show how") and the local
-// stand-ins for stage B1's coverage API (§2.5).  See "B1 interface" below.
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+// The "Dashboard data" row and next-step rule 4 read the layout's coverage (§2.5: dashboard/slotCoverage.ts through
+// useCoverageSummary), and What's missing? opens the shared help dialog in list mode (dashboard/SlotHelpDialog.tsx).
+// Also here, shared with ReadoutsWidget.tsx: the status level rules (statusLevelOf, levelMark) and numberOf.
+import { useState, type ReactNode } from 'react';
 import type { TopicValue } from '@shared/protocol';
-import type { DashboardLayout, WidgetDefinition, WidgetProps } from '../../dashboard/types';
+import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import type { RoleBind } from '../../dashboard/roleBind';
-import { BIND_HELP, helpTitle, snippetText, type HelpId, type SlotHelpEntry, helpFor } from '../../dashboard/slotHelp';
-import { useLayout, selectTab } from '../../dashboard/layoutStore';
+import { BIND_HELP } from '../../dashboard/slotHelp';
+import type { CoverageSummary } from '../../dashboard/slotCoverage';
+import { SlotHelpDialog, useCoverageSummary } from '../../dashboard/SlotHelpDialog';
 import { useTopicValues } from '../../dashboard/widgetEnv';
 import { useRobot, type RobotStore } from '../../robot/store';
 import { activeOpModeName, addrText, opStateInfo, useCompetitionOff, useRobotLive, visibleOpModeName } from '../../robot/selectors';
-import { Modal } from '../../components/Modal';
 import { notify } from '../../components/toast';
-import { openDoc } from '../../lib/nav';
 import { formatNumber } from '../../lib/format';
 import { StateIcon, STATUS_GLYPH, useOpModeSeen, type StateIconName } from './common';
 import './robotStatus.css';
-
-// ------------------------------------------------------------------------------------------------ B1 interface
-// Stage B1 builds dashboard/slotCoverage.ts (coverageOf, §2.5) and dashboard/SlotHelpDialog.tsx (§2.4).  Until it
-// merges, these local stand-ins keep this lane compiling: the CoverageEntry shape is §2.5's, and coverageOf returns no
-// entries (the "Dashboard data" row and next-step rule 4 stay hidden).  At merge, replace the stub with
-//   import { coverageOf, type CoverageEntry } from '../../dashboard/slotCoverage';
-// and, if B1's SlotHelpDialog covers list mode, render it in place of HelpListDialog below.
-
-/** One discovery point of the current layout (§2.5). */
-export interface CoverageEntry {
-  tabName: string;
-  cardTitle: string;
-  slot: string;
-  bind: string;
-  found: boolean | 'checking';
-}
-
-/** What coverageOf reads of the robot (the whole store state is passed, so any Pick of it fits). */
-export type CoverageRobotState = Pick<RobotStore, 'topics' | 'topicsListed' | 'hello' | 'tunableById'>;
-
-/** STUB for dashboard/slotCoverage.ts coverageOf (B1): no entries until B1 merges. */
-function coverageOf(_layout: DashboardLayout, _robot: CoverageRobotState): CoverageEntry[] {
-  return [];
-}
 
 // ------------------------------------------------------------------------------------------------ config
 
@@ -176,26 +152,15 @@ export function levelMark(level: StatusLevel | null): { glyph: string; tone: Ton
   return { glyph: '', tone: 'info' };
 }
 
-/** Coverage counts for the "Dashboard data" row and next-step rule 4. */
-export interface CoverageSummary {
-  total: number;
-  found: number;
-  checking: boolean;
-  missing: CoverageEntry[];
-  /** Distinct cards (tab and title) with a missing entry. */
-  missingCards: number;
-}
-
-export function coverageSummary(entries: readonly CoverageEntry[]): CoverageSummary {
-  const missing = entries.filter((e) => e.found === false);
-  const cards = new Set(missing.map((e) => `${e.tabName}\n${e.cardTitle}`));
-  return {
-    total: entries.length,
-    found: entries.filter((e) => e.found === true).length,
-    checking: entries.some((e) => e.found === 'checking'),
-    missing,
-    missingCards: cards.size,
-  };
+/**
+ * The "Dashboard data" row: a dash while no robot data flows, "Checking…" until the robot's topic list is complete,
+ * else "9 of 13 found" (warn while some are missing).  null hides the row (a layout with no discovery points).
+ */
+export function coverageLine(c: CoverageSummary, live: boolean): Line | null {
+  if (c.total === 0) return null;
+  if (!live) return { text: '–', tone: 'off', tip: 'Connect to the robot to check what it sends.' };
+  if (c.checking) return { text: 'Checking…', tone: 'off', tip: "Kinetic is reading the robot's topic list." };
+  return { text: `${c.found} of ${c.total} found`, tone: c.missing.length ? 'warn' : 'ok' };
 }
 
 export type NextStepKind = 'competition' | 'connect' | 'library' | 'opMode' | 'missing' | 'ready';
@@ -236,166 +201,6 @@ export function statusTier(width: number, height: number): { rows: StatusRowId[]
   return { rows: ['connection', 'opMode'], footer: 'icon' };
 }
 
-// ------------------------------------------------------------------------------------------------ help list dialog
-
-/** One help entry to show, with where it is needed ("Readouts on Setup"). */
-export interface HelpItem {
-  help: SlotHelpEntry;
-  where?: string;
-  /** The tab and card to jump to (Go to card). */
-  tabName?: string;
-  cardTitle?: string;
-  slot?: string;
-}
-
-export interface HelpRequest {
-  title: string;
-  intro?: string;
-  items: HelpItem[];
-  /** Offer "Choose topic" (opens the card's settings). */
-  openSettings?: () => void;
-}
-
-/** Help items for coverage entries that found nothing, one per kind of data (the first card that needs it). */
-export function missingHelp(entries: readonly CoverageEntry[]): HelpItem[] {
-  const out: HelpItem[] = [];
-  const seen = new Set<string>();
-  for (const e of entries) {
-    if (e.found !== false) continue;
-    const id = e.bind as HelpId;
-    let help: SlotHelpEntry | undefined;
-    try {
-      help = helpFor(id);
-    } catch {
-      help = undefined;
-    }
-    if (!help || seen.has(help.id)) continue;
-    seen.add(help.id);
-    out.push({ help, where: `${e.cardTitle} on ${e.tabName}`, tabName: e.tabName, cardTitle: e.cardTitle, slot: e.slot });
-  }
-  return out;
-}
-
-/** Opens the tab with this name and puts the focus on the card (by slot, else by title). */
-function goToCard(item: HelpItem): void {
-  const tabs = useLayout.getState().layout.tabs;
-  const tab = tabs.find((t) => t.name === item.tabName);
-  if (!tab) return;
-  selectTab(tab.id);
-  const card = tab.widgets.find((w) => (item.slot && w.config?.slot === item.slot) || w.title === item.cardTitle);
-  if (!card) return;
-  window.setTimeout(() => {
-    const el = document.querySelector<HTMLElement>(`[data-widget-id="${CSS.escape(card.id)}"]`);
-    el?.focus();
-    el?.scrollIntoView({ block: 'nearest' });
-  }, 60);
-}
-
-async function copyText(text: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    notify('Copied the code', 'ok');
-  } catch {
-    notify('Could not copy. Select the code and copy it by hand.', 'warn');
-  }
-}
-
-function HelpCard({ item, onGo }: { item: HelpItem; onGo?: () => void }) {
-  const h = item.help;
-  const code = snippetText(h);
-  return (
-    <section className="rs-help-item">
-      <h3 className="rs-help-title">{helpTitle(h)}</h3>
-      {item.where && <p className="rs-help-where">Needed by {item.where}</p>}
-      <p className="rs-help-text">
-        {h.why} {h.hint}
-      </p>
-      {code && (
-        <div className="rs-help-code">
-          <pre className="mono" tabIndex={0} aria-label={`Code: ${helpTitle(h)}`}>
-            {code}
-          </pre>
-          <button type="button" className="btn small" onClick={() => void copyText(code)}>
-            Copy
-          </button>
-        </div>
-      )}
-      {h.note && <p className="rs-help-note">{h.note}</p>}
-      <div className="rs-help-actions">
-        <button type="button" className="btn small" onClick={() => void openDoc(h.doc.page, h.doc.anchor)}>
-          Open the guide
-        </button>
-        {onGo && (
-          <button type="button" className="btn small" onClick={onGo}>
-            Go to card
-          </button>
-        )}
-      </div>
-    </section>
-  );
-}
-
-/** The help dialog in list mode (What's missing?) or for one card (Show how).  Stand-in for B1's SlotHelpDialog. */
-export function HelpListDialog({ request, onClose }: { request: HelpRequest; onClose(): void }) {
-  return (
-    <Modal
-      title={request.title}
-      onClose={onClose}
-      width={560}
-      actions={
-        <>
-          {request.openSettings && (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                onClose();
-                request.openSettings?.();
-              }}
-            >
-              Choose topic
-            </button>
-          )}
-          <button type="button" className="btn primary" onClick={onClose}>
-            Close
-          </button>
-        </>
-      }
-    >
-      <div className="rs-help">
-        {request.intro && <p className="rs-help-text">{request.intro}</p>}
-        {request.items.length === 0 ? (
-          <p className="rs-help-text">Every card has found its data.</p>
-        ) : (
-          request.items.map((it) => (
-            <HelpCard
-              key={`${it.help.id}:${it.slot ?? ''}`}
-              item={it}
-              onGo={
-                it.tabName
-                  ? () => {
-                      onClose();
-                      goToCard(it);
-                    }
-                  : undefined
-              }
-            />
-          ))
-        )}
-      </div>
-    </Modal>
-  );
-}
-
-/** "What's missing?": every kind of data the layout looks for and has not found. */
-export function missingRequest(entries: readonly CoverageEntry[]): HelpRequest {
-  return {
-    title: "What's missing?",
-    intro: 'These cards are waiting for data that this robot does not send yet. Each one shows how to send it.',
-    items: missingHelp(entries),
-  };
-}
-
 // ------------------------------------------------------------------------------------------------ widget
 
 const ROW_ICON: Record<StatusRowId, StateIconName> = {
@@ -418,19 +223,19 @@ const ROW_LABEL: Record<StatusRowId, string> = {
 
 function Row({ id, compact, children, tip }: { id: StatusRowId; compact: boolean; children: ReactNode; tip?: string }) {
   return (
-    <div className="rs-row" title={tip ?? (compact ? ROW_LABEL[id] : undefined)}>
-      <dt className={compact ? 'rs-label rs-label-icon' : 'rs-label'}>
-        <StateIcon name={ROW_ICON[id]} size={15} className="rs-icon" />
-        <span className={compact ? 'sr-only' : 'rs-label-text'}>{ROW_LABEL[id]}</span>
+    <div className="rstat-row" title={tip ?? (compact ? ROW_LABEL[id] : undefined)}>
+      <dt className={compact ? 'rstat-label rstat-label-icon' : 'rstat-label'}>
+        <StateIcon name={ROW_ICON[id]} size={15} className="rstat-icon" />
+        <span className={compact ? 'sr-only' : 'rstat-label-text'}>{ROW_LABEL[id]}</span>
       </dt>
-      <dd className="rs-value">{children}</dd>
+      <dd className="rstat-value">{children}</dd>
     </div>
   );
 }
 
 function Value({ line }: { line: Line }) {
   return (
-    <span className={`rs-text tone-${line.tone}`} title={line.tip ? `${line.text}\n${line.tip}` : line.text} data-audit-allow-truncate>
+    <span className={`rstat-text tone-${line.tone}`} title={line.tip ? `${line.text}\n${line.tip}` : line.text} data-audit-allow-truncate>
       {line.text}
     </span>
   );
@@ -459,16 +264,6 @@ function useConnFacts(): ConnFacts {
   return { status, source, replayName, robotName, sim, host, port, noLibrary, competition };
 }
 
-/** The layout's coverage (§2.5), recomputed when the layout or the robot's topics, cameras, or tunables change. */
-export function useCoverage(): CoverageEntry[] {
-  const layout = useLayout((s) => s.layout);
-  const topics = useRobot((s) => s.topics);
-  const listed = useRobot((s) => s.topicsListed);
-  const hello = useRobot((s) => s.hello);
-  const tunables = useRobot((s) => s.tunableById);
-  return useMemo(() => coverageOf(layout, useRobot.getState()), [layout, topics, listed, hello, tunables]);
-}
-
 function RobotStatusWidget({ config, width, height }: WidgetProps<RobotStatusConfig>) {
   const facts = useConnFacts();
   const live = useRobotLive();
@@ -476,8 +271,8 @@ function RobotStatusWidget({ config, width, height }: WidgetProps<RobotStatusCon
   const opState = useRobot((s) => s.opModeState);
   const latencyMs = useRobot((s) => s.latencyMs);
   const opModeSeen = useOpModeSeen();
-  const coverage = coverageSummary(useCoverage());
-  const [help, setHelp] = useState<HelpRequest | null>(null);
+  const coverage = useCoverageSummary();
+  const [missingOpen, setMissingOpen] = useState(false);
 
   const statusTopic = rowTopic(config, 'status');
   const levelTopic = rowTopic(config, 'statusLevel');
@@ -492,14 +287,10 @@ function RobotStatusWidget({ config, width, height }: WidgetProps<RobotStatusCon
   const opActive = !!activeOpModeName(opState);
   const loop = loopLine(loopMs, loopHz, { live, topic: loopTopic, listed, opModeActive: opActive });
   const step = nextStep({ competition: facts.competition, live, noLibrary: facts.noLibrary, opModeSeen, coverage });
-  const showMissing = () => setHelp(missingRequest(coverage.missing));
+  const showMissing = () => setMissingOpen(true);
+  const cov = coverageLine(coverage, live);
 
-  // Close the list when its reason goes away (a reconnect fills the cards).
-  useEffect(() => {
-    if (help && !coverage.missing.length && help.title === "What's missing?") setHelp(null);
-  }, [help, coverage.missing.length]);
-
-  const rows = tier.rows.filter((r) => r !== 'coverage' || coverage.total > 0);
+  const rows = tier.rows.filter((r) => r !== 'coverage' || cov);
 
   const sayLine = (): Line => {
     if (!live) return { text: '–', tone: 'off' };
@@ -512,17 +303,12 @@ function RobotStatusWidget({ config, width, height }: WidgetProps<RobotStatusCon
     return { text: '–', tone: 'off' };
   };
 
-  const covLine = (): Line =>
-    coverage.checking && !listed
-      ? { text: 'Checking…', tone: 'off' }
-      : { text: `${coverage.found} of ${coverage.total} found`, tone: coverage.missing.length ? 'warn' : 'ok' };
-
   return (
-    <div className={`rs${compact ? ' rs-compact' : ''}`}>
+    <div className={`rstat${compact ? ' rstat-compact' : ''}`}>
       {/* The rows scroll when the next step takes more lines than the card has left; the region takes the focus, so a
           keyboard can scroll it too. */}
-      <div className="rs-scroll" tabIndex={0} role="group" aria-label="Robot status">
-        <dl className="rs-rows">
+      <div className="rstat-scroll" tabIndex={0} role="group" aria-label="Robot status">
+        <dl className="rstat-rows">
           {rows.map((id) => {
             if (id === 'connection')
               return (
@@ -534,12 +320,12 @@ function RobotStatusWidget({ config, width, height }: WidgetProps<RobotStatusCon
               return (
                 <Row key={id} id={id} compact={compact}>
                   {op.name ? (
-                    <span className="rs-op">
-                      <span className="rs-text" title={op.name} data-audit-allow-truncate>
+                    <span className="rstat-op">
+                      <span className="rstat-text" title={op.name} data-audit-allow-truncate>
                         {op.name}
                       </span>
                       {op.chip && (
-                        <span className={`rs-chip tone-${op.chip.tone}`}>
+                        <span className={`rstat-chip tone-${op.chip.tone}`}>
                           <span aria-hidden>{op.chip.icon}</span> {op.chip.word}
                         </span>
                       )}
@@ -569,11 +355,11 @@ function RobotStatusWidget({ config, width, height }: WidgetProps<RobotStatusCon
               );
             return (
               <Row key={id} id={id} compact={compact}>
-                <span className="rs-op">
-                  <Value line={covLine()} />
+                <span className="rstat-op">
+                  {cov && <Value line={cov} />}
                   {/* One What's missing? per card: when it is the next step, the footer has the button. */}
-                  {coverage.missing.length > 0 && step.kind !== 'missing' && (
-                    <button type="button" className="btn small ghost rs-link" onClick={showMissing}>
+                  {live && coverage.missing.length > 0 && step.kind !== 'missing' && (
+                    <button type="button" className="btn small ghost rstat-link" onClick={showMissing}>
                       What's missing?
                     </button>
                   )}
@@ -584,7 +370,7 @@ function RobotStatusWidget({ config, width, height }: WidgetProps<RobotStatusCon
         </dl>
       </div>
       <NextStepView step={step} mode={tier.footer} onMissing={showMissing} />
-      {help && <HelpListDialog request={help} onClose={() => setHelp(null)} />}
+      {missingOpen && <SlotHelpDialog list onClose={() => setMissingOpen(false)} />}
     </div>
   );
 }
@@ -594,10 +380,10 @@ function NextStepView({ step, mode, onMissing }: { step: NextStep; mode: 'full' 
   const tone = ready ? 'ok' : step.kind === 'library' ? 'warn' : 'info';
   if (mode === 'icon')
     return (
-      <div className="rs-step rs-step-icon">
+      <div className="rstat-step rstat-step-icon">
         <button
           type="button"
-          className={`btn small icon rs-step-btn tone-${tone}`}
+          className={`btn small icon rstat-step-btn tone-${tone}`}
           aria-label={`Next step: ${step.text}`}
           title={step.text}
           onClick={() => (step.kind === 'missing' ? onMissing() : notify(step.text, ready ? 'ok' : 'info'))}
@@ -607,13 +393,13 @@ function NextStepView({ step, mode, onMissing }: { step: NextStep; mode: 'full' 
       </div>
     );
   return (
-    <div className={`rs-step rs-step-${mode} tone-${tone}`} role="status" aria-live="polite">
-      {!ready && <StateIcon name={STEP_ICON[step.kind]} size={15} className="rs-step-icon-mark" />}
-      <span className="rs-step-text" title={step.text} data-audit-allow-truncate={mode === 'line' ? '' : undefined}>
+    <div className={`rstat-step rstat-step-${mode} tone-${tone}`} role="status" aria-live="polite">
+      {!ready && <StateIcon name={STEP_ICON[step.kind]} size={15} className="rstat-step-icon-mark" />}
+      <span className="rstat-step-text" title={step.text} data-audit-allow-truncate={mode === 'line' ? '' : undefined}>
         {step.text}
       </span>
       {step.kind === 'missing' && (
-        <button type="button" className="btn small rs-link" onClick={onMissing}>
+        <button type="button" className="btn small rstat-link" onClick={onMissing}>
           What's missing?
         </button>
       )}

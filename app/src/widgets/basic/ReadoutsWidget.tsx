@@ -8,14 +8,14 @@ import { useMemo, useState } from 'react';
 import type { TopicInfo, TopicValue } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { readRoles, resolveBind, resolveRoles, type BindId, type RoleBind, type RoleKey } from '../../dashboard/roleBind';
-import { BIND_HELP } from '../../dashboard/slotHelp';
+import { SlotHelpDialog } from '../../dashboard/SlotHelpDialog';
 import { useOpenSettings, useTopicValues } from '../../dashboard/widgetEnv';
 import { useRobot } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
 import { formatNumber, formatValue } from '../../lib/format';
 import { listText } from '../../lib/text';
 import { Field, FieldGrid, Seg, STATUS_GLYPH, StateIcon, TopicPicker, WidgetState, shortName } from './common';
-import { HelpListDialog, levelMark, numberOf, statusLevelOf, type HelpItem, type HelpRequest, type Tone } from './RobotStatusWidget';
+import { levelMark, numberOf, statusLevelOf, type Tone } from './RobotStatusWidget';
 import './robotStatus.css';
 
 // ------------------------------------------------------------------------------------------------ config
@@ -238,21 +238,14 @@ interface RowView {
   shown: ReadoutText | null;
 }
 
-/** Help for the rows that found nothing (one entry per kind of data). */
-function rowsHelp(rows: readonly RowView[]): HelpRequest {
-  const seen = new Set<BindId>();
-  const items: HelpItem[] = [];
+/** The binds of the rows that found nothing, once each, in row order: what "Show how" lists for this card. */
+export function rowsHelp(rows: readonly { bind?: RoleBind }[]): BindId[] {
+  const out: BindId[] = [];
   for (const r of rows) {
     const id = r.bind?.bind;
-    if (!id || seen.has(id) || !BIND_HELP[id]) continue;
-    seen.add(id);
-    items.push({ help: BIND_HELP[id], where: `the ${r.item.label || 'unnamed'} row` });
+    if (id && !out.includes(id)) out.push(id);
   }
-  return {
-    title: 'How to send these readouts',
-    intro: 'This robot does not send the data for these rows yet. Send it from your robot code, or choose another topic in the settings.',
-    items,
-  };
+  return out;
 }
 
 function ReadoutValue({ row }: { row: RowView }) {
@@ -261,10 +254,17 @@ function ReadoutValue({ row }: { row: RowView }) {
     const tone = shown.tone === 'plain' ? '' : ` tone-${shown.tone}`;
     const full = `${shown.glyph ? shown.glyph + ' ' : ''}${shown.text}${shown.units ? ' ' + shown.units : ''}`;
     return (
-      <span className={`ro-value mono${tone}`} title={`${full}\n${item.topic}`} data-audit-allow-truncate>
-        {shown.glyph && <span aria-hidden>{shown.glyph} </span>}
-        {shown.text}
-        {shown.units && <span className="ro-units"> {shown.units}</span>}
+      // The glyph and the units always show; a long value truncates between them (the tooltip has it whole).
+      <span className={`rdout-value mono${tone}`} title={`${full}\n${item.topic}`}>
+        {shown.glyph && (
+          <span className="rdout-glyph" aria-hidden>
+            {shown.glyph}{' '}
+          </span>
+        )}
+        <span className="rdout-text" data-audit-allow-truncate>
+          {shown.text}
+        </span>
+        {shown.units && <span className="rdout-units"> {shown.units}</span>}
       </span>
     );
   }
@@ -277,9 +277,15 @@ function ReadoutValue({ row }: { row: RowView }) {
   };
   const [text, tip] = word[state === 'value' ? 'waiting' : state];
   return (
-    <span className={`ro-value${state === 'missing' ? ' tone-warn' : ' tone-off'}`} title={tip} data-audit-allow-truncate>
-      {state === 'missing' && <span aria-hidden>{STATUS_GLYPH.warn} </span>}
-      {text}
+    <span className={`rdout-value${state === 'missing' ? ' tone-warn' : ' tone-off'}`} title={tip}>
+      {state === 'missing' && (
+        <span className="rdout-glyph" aria-hidden>
+          {STATUS_GLYPH.warn}{' '}
+        </span>
+      )}
+      <span className="rdout-text" data-audit-allow-truncate>
+        {text}
+      </span>
     </span>
   );
 }
@@ -292,7 +298,7 @@ function ReadoutsWidget({ config, height }: WidgetProps<ReadoutsConfig>) {
   const listed = useRobot((s) => s.topicsListed);
   const topics = useRobot((s) => s.topics);
   const openSettings = useOpenSettings();
-  const [help, setHelp] = useState<HelpRequest | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const items = useMemo(() => readItems(config), [config]);
   const binds = useMemo(() => bindsByRow(config), [config]);
@@ -321,8 +327,22 @@ function ReadoutsWidget({ config, height }: WidgetProps<ReadoutsConfig>) {
 
   const unresolved = rows.filter((r) => r.state === 'unresolved');
   const shownRows = rows.filter((r) => r.state !== 'unresolved');
-  const showHow = () => setHelp({ ...rowsHelp(unresolved), openSettings });
-  const dialog = help && <HelpListDialog request={help} onClose={() => setHelp(null)} />;
+  const showHow = () => setHelpOpen(true);
+  // The help dialog filtered to this card (§6.4); Choose topic opens this card's settings.
+  const dialog = helpOpen && (
+    <SlotHelpDialog
+      helps={rowsHelp(unresolved)}
+      onClose={() => setHelpOpen(false)}
+      onChooseTopic={
+        openSettings
+          ? () => {
+              setHelpOpen(false);
+              openSettings();
+            }
+          : undefined
+      }
+    />
+  );
 
   if (!shownRows.length)
     return (
@@ -339,11 +359,11 @@ function ReadoutsWidget({ config, height }: WidgetProps<ReadoutsConfig>) {
 
   const notSent = unresolved.map((r) => r.item.label || 'Unnamed').join(', ');
   const foot = unresolved.length > 0 && (
-    <div className="ro-foot">
-      <span className="ro-foot-text" title={`Not sent: ${notSent}`} data-audit-allow-truncate>
+    <div className="rdout-foot">
+      <span className="rdout-foot-text" title={`Not sent: ${notSent}`} data-audit-allow-truncate>
         Not sent: {notSent}
       </span>
-      <button type="button" className="btn small ghost rs-link" onClick={showHow}>
+      <button type="button" className="btn small ghost rstat-link" onClick={showHow}>
         <StateIcon name="help" size={14} />
         Show how
       </button>
@@ -352,17 +372,17 @@ function ReadoutsWidget({ config, height }: WidgetProps<ReadoutsConfig>) {
   // In a short card (3×2) a fixed footer would leave the rows less than one line, so it scrolls with them instead.
   const footInList = height < FOOT_IN_LIST_PX;
   return (
-    <div className="ro">
+    <div className="rdout">
       {/* The rows scroll when the card is shorter than they are; the region takes the focus, so a keyboard can scroll
           it too. */}
-      <div className="ro-scroll" tabIndex={0} role="group" aria-label="Readouts">
-        <dl className="ro-rows">
+      <div className="rdout-scroll" tabIndex={0} role="group" aria-label="Readouts">
+        <dl className="rdout-rows">
           {shownRows.map((r) => (
-            <div key={r.i} className="ro-row">
-              <dt className="ro-label" title={r.item.label} data-audit-allow-truncate>
+            <div key={r.i} className="rdout-row">
+              <dt className="rdout-label" title={r.item.label} data-audit-allow-truncate>
                 {r.item.label || 'Unnamed'}
               </dt>
-              <dd className="ro-dd">
+              <dd className="rdout-dd">
                 <ReadoutValue row={r} />
               </dd>
             </div>
@@ -455,20 +475,20 @@ function ReadoutsSettings({ config, setConfig }: WidgetSettingsProps<ReadoutsCon
   return (
     <>
       <Field label="Rows" group hint="Automatic rows find their data by its role, so they work on any robot. Choose a topic to pin a row to it.">
-        <div className="ro-edit-list">
+        <div className="rdout-edit-list">
           {items.length === 0 && <p className="hint">No rows yet. Add one below.</p>}
           {items.map((it, i) => {
             const bound = binds.has(i);
             const auto = isAuto(i);
             const name = it.label || `Row ${i + 1}`;
             return (
-              <div key={i} className="ro-edit" role="group" aria-label={name}>
-                <div className="ro-edit-head">
-                  <strong className="ro-edit-name" title={name} data-audit-allow-truncate>
+              <div key={i} className="rdout-edit" role="group" aria-label={name}>
+                <div className="rdout-edit-head">
+                  <strong className="rdout-edit-name" title={name} data-audit-allow-truncate>
                     {name}
                   </strong>
                   {auto && <span className="chip">Automatic</span>}
-                  <span className="ro-edit-tools">
+                  <span className="rdout-edit-tools">
                     <button type="button" className="btn small icon ghost" aria-label={`Move ${name} up`} title="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
                       ↑
                     </button>
@@ -492,7 +512,7 @@ function ReadoutsSettings({ config, setConfig }: WidgetSettingsProps<ReadoutsCon
                   label="Topic"
                   hint={bound ? (auto ? 'Automatic: found by its role on any robot.' : 'Your choice. Automatic finds the data by its role.') : undefined}
                 >
-                  <div className="ro-edit-topic">
+                  <div className="rdout-edit-topic">
                     <TopicPicker
                       value={it.topic}
                       onChange={(topic) => setTopic(i, topic.trim())}
