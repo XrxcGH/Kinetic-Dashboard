@@ -1,5 +1,11 @@
-// The widget settings dialog: title, "Show as", size, update period, the widget's own options, and a list layout's
-// children (reorder, remove, and each child's own settings).
+// The widget settings dialog: title, "Show as", size, update period, the data source of a role-bound card, the
+// widget's own options, and a list layout's children (reorder, remove, and each child's own settings).
+//
+// Role-bound cards (DEFAULT-TABS-SPEC §2.2, §2.3): the dialog edits the config the card shows (its automatic keys
+// filled with what was found when the dialog opened), so the widget's own pickers show the found topic.  Save settles
+// it again (settleRoles): a key still equal to what was found goes back to empty, so a save never bakes a found name
+// into the layout; a key the user changed keeps its value, and the store drops its bind.  Show as carries the binds
+// to the new type (carryRoles).  "Use automatic" gives a key the user chose back to its bind.
 import { useState } from 'react';
 import type { WidgetInstance } from './types';
 import { widgetDef } from './registry';
@@ -8,6 +14,23 @@ import { useDefaultUpdatePeriod } from './widgetEnv';
 import { fittingWidgets, showAsConfig, topicInfoFor, widgetTopics } from './widgetFactory';
 import { DashIcon } from './icons';
 import { Modal } from '../components/Modal';
+import { useRobot } from '../robot/store';
+import {
+  carryRoles,
+  effectiveConfig,
+  emptyValue,
+  isEmptyValue,
+  pruneRoles,
+  readKey,
+  readRoles,
+  settleRoles,
+  type RoleBind,
+  type RoleKey,
+  type RoleSource,
+  type Resolution,
+} from './roleBind';
+import { slotDef } from './defaultTabDefs';
+import { helpFor, labelStart } from './slotHelp';
 
 const PERIODS = [20, 50, 100, 250, 500, 1000];
 
@@ -25,6 +48,105 @@ interface CellInputProps {
   value: number;
   onChange(n: number): void;
 }
+
+// ------------------------------------------------------------------------------------------------ data source
+
+/** The robot's topics and tunables now (a snapshot: the dialog resolves once, when it opens). */
+function roleSource(): RoleSource {
+  const s = useRobot.getState();
+  return { topics: s.topics, tunables: s.tunableById };
+}
+
+/** A deep copy that is safe to edit in the draft. */
+function clone<T>(v: T): T {
+  return v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T);
+}
+
+/** The config with `key` set to `value` (a new object; a series or items list and its entry are copied). */
+function setKey(config: Record<string, unknown>, key: RoleKey, value: unknown): Record<string, unknown> {
+  const out = { ...config };
+  const m = /^(series|items)\.(\d+)\.topic$/.exec(key);
+  if (!m) {
+    out[key] = value;
+    return out;
+  }
+  const list = Array.isArray(out[m[1]]) ? (out[m[1]] as unknown[]).slice() : [];
+  const i = Number(m[2]);
+  while (list.length <= i) list.push({ topic: '' });
+  const prev = list[i];
+  list[i] = { ...(prev && typeof prev === 'object' ? (prev as Record<string, unknown>) : {}), topic: value };
+  out[m[1]] = list;
+  return out;
+}
+
+/** The text of a key's value: a topic name, a tunable's id, or ''. */
+function valueText(v: unknown): string {
+  if (typeof v === 'string') return v;
+  if (v && typeof v === 'object') {
+    const b = v as { kind?: unknown; name?: unknown; id?: unknown };
+    if (b.kind === 'tunable' && typeof b.id === 'string') return b.id;
+    if (typeof b.name === 'string') return b.name;
+  }
+  return '';
+}
+
+function sameValue(a: unknown, b: unknown): boolean {
+  return a === b || (!!a && !!b && typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b));
+}
+
+/** How a key was found, for "Automatic: Robot/Battery (found by role batteryVolts)". */
+function viaText(r: Resolution): string {
+  switch (r.via) {
+    case 'role':
+      return r.role ? `found by role ${r.role}` : 'found by role';
+    case 'name':
+      return 'found by its usual name';
+    case 'match':
+      return 'found automatically by its name';
+    case 'pose':
+      return "from the robot's main pose";
+    case 'tunable':
+      return r.role ? `a tunable with role ${r.role}` : 'a tunable';
+  }
+}
+
+/** The binds the dialog can offer for a card: the ones it had at open, then its slot's binds for keys it no longer binds. */
+function offeredBinds(rolesAtOpen: RoleBind[], slot: unknown): RoleBind[] {
+  const out = rolesAtOpen.slice();
+  const fromSlot = typeof slot === 'string' ? (slotDef(slot)?.roles ?? []) : [];
+  for (const b of fromSlot) if (!out.some((o) => o.key === b.key)) out.push(clone(b));
+  return out;
+}
+
+interface DataSourceRow {
+  bind: RoleBind;
+  label: string;
+  text: string;
+  /** The user chose this key: Use automatic is offered. */
+  chosen: boolean;
+}
+
+function DataSource({ rows, onAutomatic }: { rows: DataSourceRow[]; onAutomatic(b: RoleBind): void }) {
+  return (
+    <ul className="ws-data-source" style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 6 }}>
+      {rows.map((r) => (
+        <li key={r.bind.key} className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', minWidth: 0 }}>
+          <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+            {rows.length > 1 && <span className="muted">{r.label}: </span>}
+            {r.text}
+          </span>
+          {r.chosen && (
+            <button type="button" className="btn small" onClick={() => onAutomatic(r.bind)} aria-label={`Use automatic for ${r.label.toLowerCase()}`}>
+              Use automatic
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ dialog
 
 /** One size field (W or H) in cells: at least 1 while typing; the store applies the minimum on Save. */
 function CellInput({ letter, label, min, disabled, value, onChange }: CellInputProps) {
@@ -49,7 +171,19 @@ function CellInput({ letter, label, min, disabled, value, onChange }: CellInputP
 export function WidgetSettingsModal({ tabId, widgetId, onClose }: { tabId: string; widgetId: string; onClose(): void }) {
   const inst = useLayout((s) => findWidget(s.layout.tabs.find((t) => t.id === tabId), widgetId));
   const parentId = useLayout((s) => s.layout.tabs.find((t) => t.id === tabId)?.widgets.find((w) => w.children?.some((c) => c.id === widgetId))?.id);
-  const [draft, setDraft] = useState<WidgetInstance | null>(() => (inst ? JSON.parse(JSON.stringify(inst)) : null));
+  // The saved config and binds when the dialog opened, and what each automatic key resolved to (kept current by Show
+  // as and Use automatic): Save settles the draft against it.
+  const [opened] = useState(() => {
+    const config = (inst?.config ?? {}) as Record<string, unknown>;
+    const roles = readRoles(config);
+    return { config, roles, eff: roles.length ? effectiveConfig(config, roleSource()) : null };
+  });
+  const [resolved, setResolved] = useState<Map<RoleKey, Resolution | null>>(() => new Map(opened.eff?.resolved ?? []));
+  // The saved form the draft's binds come from: the config at open, or the carried config after Show as.
+  const [base, setBase] = useState<Record<string, unknown>>(() => opened.config);
+  const [draft, setDraft] = useState<WidgetInstance | null>(() =>
+    inst ? { ...clone(inst), config: clone(opened.eff ? opened.eff.config : inst.config) } : null,
+  );
   const [childSettings, setChildSettings] = useState<string | null>(null);
   const cell = useGridSize();
   const defaultPeriod = useDefaultUpdatePeriod();
@@ -59,15 +193,50 @@ export function WidgetSettingsModal({ tabId, widgetId, onClose }: { tabId: strin
   const isList = inst.type === LIST_LAYOUT_TYPE;
   const def = isList ? undefined : widgetDef(draft.type);
   const Settings = def?.settings;
-  const topics = widgetTopics(draft);
+  // Show as is listed from what the card shows (an automatic key counts with what it found).
+  const topics = widgetTopics(draft, useRobot.getState().topics);
   const showAs = !isList && topics[0] ? fittingWidgets(topicInfoFor(topics[0])) : [];
+
+  /** The draft's config as Save would store it: automatic keys empty again, binds of keys the user changed dropped. */
+  const settledConfig = (config: Record<string, unknown>) => pruneRoles(base, settleRoles(config, resolved));
+
+  // The Data source rows: every bind the card had at open, and its slot's binds for keys the user took over (after
+  // Show as: the binds carried to the new type).
+  const offered = isList ? [] : draft.type !== inst.type ? readRoles(base) : offeredBinds(opened.roles, draft.config.slot);
+  const draftRoles = readRoles(draft.config);
+  const sourceRows: DataSourceRow[] = offered.map((b) => {
+    const entry = helpFor(b.bind);
+    const label = labelStart(entry.label) + (b.role && (b.bind === 'mechanism' || b.bind === 'status') ? ` (${b.role})` : '');
+    const v = readKey(draft.config, b.key);
+    const r = resolved.get(b.key);
+    const bound = draftRoles.some((d) => d.key === b.key);
+    const auto = bound && (isEmptyValue(b.key, v) || (!!r && sameValue(v, r.value)));
+    if (auto) return { bind: b, label, chosen: false, text: r ? `Automatic: ${valueText(r.value)} (${viaText(r)})` : 'Automatic: nothing found yet' };
+    return { bind: b, label, chosen: true, text: `Your choice: ${valueText(v) || 'none'}` };
+  });
+
+  /** Use automatic: the key gets its bind back and is emptied; the dialog shows what it finds now. */
+  const restoreAutomatic = (b: RoleBind) => {
+    const raw = Array.isArray(draft.config.roles) ? (draft.config.roles as unknown[]) : [];
+    const roles = [...raw.filter((x) => !(x && typeof x === 'object' && (x as { key?: unknown }).key === b.key)), clone(b)];
+    const cleared = { ...setKey(draft.config, b.key, emptyValue(b.key)), roles };
+    const eff = effectiveConfig(cleared, roleSource());
+    setResolved((m) => {
+      const next = new Map(m);
+      for (const [k, r] of eff.resolved) next.set(k, r);
+      return next;
+    });
+    setDraft({ ...draft, config: clone(eff.config) });
+  };
   const minSize = minCellsOf(draft.type);
   const periods = draft.updatePeriodMs == null || PERIODS.includes(draft.updatePeriodMs) ? PERIODS : [...PERIODS, draft.updatePeriodMs].sort((a, b) => a - b);
 
   const save = () => {
     const patch: Partial<WidgetInstance> = {
       title: draft.title,
-      config: draft.config,
+      // A key still equal to what was found goes back to empty (it stays automatic).  The store drops the binds of
+      // keys the user changed; after Show as it leaves the config alone, so they are dropped here.
+      config: draft.type !== inst.type ? settledConfig(draft.config) : resolved.size ? settleRoles(draft.config, resolved) : draft.config,
       // undefined = follow the app's default period (Settings).
       updatePeriodMs: draft.updatePeriodMs,
     };
@@ -91,7 +260,12 @@ export function WidgetSettingsModal({ tabId, widgetId, onClose }: { tabId: strin
     if (!nd) return;
     // A type with a larger minimum size grows the draft to it (the store keeps it from overlapping on Save).
     const next = showAsConfig(nd, topicInfoFor(topics[0]), draft);
-    setDraft({ ...draft, type, config: next.config, title: draft.title, w: next.w, h: next.h });
+    // The binds move to the new type's keys (carryRoles), and the dialog shows what they find.
+    const carried = carryRoles(settledConfig(draft.config), next.config, nd);
+    const eff = readRoles(carried).length ? effectiveConfig(carried, roleSource()) : null;
+    setResolved(new Map(eff?.resolved ?? []));
+    setBase(carried);
+    setDraft({ ...draft, type, config: clone(eff ? eff.config : carried), title: draft.title, w: next.w, h: next.h });
   };
 
   /** Shows the current names of the children after a child's own settings dialog closes. */
@@ -191,6 +365,13 @@ export function WidgetSettingsModal({ tabId, widgetId, onClose }: { tabId: strin
           </>
         )}
       </div>
+
+      {sourceRows.length > 0 && (
+        <div className="ws-own">
+          <div className="panel-title">Data source</div>
+          <DataSource rows={sourceRows} onAutomatic={restoreAutomatic} />
+        </div>
+      )}
 
       {Settings && (
         <div className="ws-own">

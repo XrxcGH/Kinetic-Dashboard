@@ -44,6 +44,7 @@ import { DashIcon } from '../dashboard/icons';
 import type { MenuAnchor } from '../dashboard/WidgetFrame';
 import { LoadFromRobotModal, ShortcutsModal, WidgetSettingsModal } from '../dashboard/dialogs';
 import { fittingWidgets, makeDefaultLayout, makeInstance, makeListLayout, showAsConfig, topicInfoFor, widgetTopics } from '../dashboard/widgetFactory';
+import { carryRoles } from '../dashboard/roleBind';
 import { modeForOpMode } from '../dashboard/robotEvents';
 import { dashMenuContribution } from '../dashboard/dashMenus';
 import { useDashShortcuts, type DashShortcutActions } from '../dashboard/useDashShortcuts';
@@ -270,7 +271,8 @@ export default function DashboardPage() {
       const isLocked = st.locked;
       const ids = st.selection.includes(inst.id) ? st.selection : [inst.id];
       const many = ids.length > 1;
-      const topics = widgetTopics(inst);
+      // Show as is listed from what the card shows (its automatic topics resolved), so a role-bound card offers it too.
+      const topics = widgetTopics(inst, useRobot.getState().topics);
       const showAs = inst.type !== LIST_LAYOUT_TYPE && topics[0] ? fittingWidgets(topicInfoFor(topics[0])).filter((c) => c.def.type !== inst.type) : [];
       const others = st.layout.tabs.filter((x) => x.id !== t.id);
       const items: MenuEntry[] = [
@@ -287,7 +289,8 @@ export default function DashboardPage() {
                 onSelect: () => {
                   // Grows only when the new type needs more room, and only into free cells (one undo step).
                   const next = showAsConfig(c.def, topicInfoFor(topics[0]), inst);
-                  resizeWidget(t.id, inst.id, next.w, next.h, { type: c.def.type, config: next.config });
+                  // The new card keeps finding its data by itself (its role binds move to the new type's keys).
+                  resizeWidget(t.id, inst.id, next.w, next.h, { type: c.def.type, config: carryRoles(inst.config, next.config, c.def) });
                 },
               })),
             ]

@@ -27,6 +27,9 @@ import { CARD_KEYS_HINT_ID, announceGrid } from '../lib/a11y';
 import { DashIcon, type DashIconName } from './icons';
 import { useStableCallback } from '../lib/hooks';
 import { WidgetState } from '../widgets/basic/common';
+import { useRobot } from '../robot/store';
+import { effectiveConfig, readRoles, settleRoles, type EffectiveConfig, type Resolution, type RoleKey } from './roleBind';
+import { SlotState } from './SlotState';
 
 /** What a keyboard move or resize that did not happen is announced as. */
 const REFUSAL_TEXT: Record<NudgeRefusal, string> = {
@@ -104,6 +107,51 @@ function useContentBoxSize<T extends HTMLElement>(): [React.RefObject<T>, { widt
     return () => ro.disconnect();
   }, []);
   return [ref, size];
+}
+
+// ------------------------------------------------------------------------------------------------ role binds
+
+const NO_TOPICS: Record<string, never> = {};
+
+/**
+ * The config a card renders with (DEFAULT-TABS-SPEC §2.2): its empty role-bound keys filled from the robot's topics
+ * (effectiveConfig in roleBind.ts), memoized on the store's topics (and tunables, only when a bind reads them) and the
+ * saved config.  null for a card without binds, which costs one Array.isArray check and no store subscription.
+ */
+function useRoleBind(config: Record<string, unknown> | undefined): EffectiveConfig | null {
+  const roles = config?.roles;
+  const bound = Array.isArray(roles) && roles.length > 0;
+  const needsTunables = bound && (roles as unknown[]).some((b) => !!b && typeof b === 'object' && (b as { from?: unknown }).from === 'tunable');
+  const topics = useRobot((s) => (bound ? s.topics : NO_TOPICS));
+  const tunables = useRobot((s) => (needsTunables ? s.tunableById : undefined));
+  return useMemo(() => (bound && config ? effectiveConfig(config, { topics, tunables }) : null), [bound, config, topics, tunables]);
+}
+
+/**
+ * A widget's own config edit (setConfig) on a role-bound card: the widget sees the resolved config, so a patch that
+ * hands back a found topic unchanged (a whole series list with one color changed) would bake that name into the
+ * layout.  Such values go back to empty (settleRoles), so the key stays automatic; a real change keeps its value
+ * (and the store then drops that key's bind).
+ */
+function settlePatch(saved: Record<string, unknown>, patch: Record<string, unknown>, resolved: ReadonlyMap<RoleKey, Resolution | null>): Record<string, unknown> {
+  const merged = { ...saved, ...patch };
+  const settled = settleRoles(merged, resolved);
+  if (settled === merged) return patch;
+  const out: Record<string, unknown> = { ...patch };
+  for (const k of new Set([...Object.keys(merged), ...Object.keys(settled)])) if (settled[k] !== merged[k]) out[k] = settled[k];
+  return out;
+}
+
+/** The automatic topics found by a guess (a name pattern or the robot's main pose), for the title-bar icon. */
+function guessedTopics(eff: EffectiveConfig | null): string[] {
+  if (!eff) return [];
+  const out: string[] = [];
+  for (const r of eff.resolved.values()) {
+    if (!r || (r.via !== 'match' && r.via !== 'pose')) continue;
+    const name = typeof r.value === 'string' ? r.value : r.value.kind === 'topic' ? r.value.name : r.value.id;
+    if (name && !out.includes(name)) out.push(name);
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------------------------------------ frame
@@ -204,7 +252,23 @@ function WidgetFrameImpl({
     }, 600);
   };
 
-  const setConfig = useCallback((patch: Record<string, unknown>) => setWidgetConfig(tabId, inst.id, patch), [tabId, inst.id]);
+  const eff = useRoleBind(inst.config);
+  const effRef = useRef(eff);
+  effRef.current = eff;
+  const savedRef = useRef(inst.config);
+  savedRef.current = inst.config;
+  const setConfig = useCallback(
+    (patch: Record<string, unknown>) => {
+      const e = effRef.current;
+      setWidgetConfig(tabId, inst.id, e && e.resolved.size ? settlePatch(savedRef.current ?? {}, patch, e.resolved) : patch);
+    },
+    [tabId, inst.id],
+  );
+  const shownConfig = eff ? eff.config : inst.config;
+  // The first required bind that found nothing: the card shows the slot's empty state for it instead of the widget.
+  const missingBind = eff?.state === 'unresolved' ? readRoles(inst.config).find((b) => !b.optional && eff.resolved.get(b.key) === null) : undefined;
+  const guessed = guessedTopics(eff);
+  const slot = typeof inst.config?.slot === 'string' ? inst.config.slot : undefined;
   // "Open the settings" for the widget itself (WidgetState's "Choose topic"): a stable callback that always opens the
   // current instance, so a config change does not re-render every widget through a new env.
   const openSettings = useStableCallback(() => onSettings(inst));
@@ -290,13 +354,19 @@ function WidgetFrameImpl({
         action={null}
       />
     );
+  } else if (missingBind) {
+    body = (
+      <WidgetEnvContext.Provider value={env}>
+        <SlotState bind={missingBind.bind} slot={slot} />
+      </WidgetEnvContext.Provider>
+    );
   } else if (size.width > 0 && size.height > 0) {
     body = (
       <WidgetErrorBoundary resetKey={inst.config}>
         <WidgetEnvContext.Provider value={env}>
           <Comp
             id={inst.id}
-            config={inst.config}
+            config={shownConfig}
             setConfig={setConfig}
             width={size.width}
             height={size.height}
@@ -406,6 +476,17 @@ function WidgetFrameImpl({
           </span>
         )}
         <span className="wf-title-side wf-actions">
+          {guessed.length > 0 && (
+            <span
+              className="wf-found"
+              role="img"
+              aria-label={`Found automatically: ${guessed.join(', ')}. Choose another in settings.`}
+              title={`Found automatically: ${guessed.join(', ')}. Choose another in settings.`}
+              style={{ display: 'inline-grid', placeItems: 'center', flex: 'none', width: 16, height: 16, marginRight: 4 }}
+            >
+              <DashIcon name="search" size={14} />
+            </span>
+          )}
           <TitleButton
             className="wf-btn wf-btn-settings wf-nodrag"
             icon="gear"

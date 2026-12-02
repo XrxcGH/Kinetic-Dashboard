@@ -10,6 +10,7 @@ import { getAppSetting, peekAppSetting, setAppSetting, useAppSetting } from '../
 import { readLS, writeLS } from '../lib/storage';
 import { findFreeSpot, fitLayout, isFree, minCellsOf, type Box } from './layoutGeometry';
 import { ACTIVE_TAB_KEY, LAYOUT_LOCKED_KEY } from './layoutSettings';
+import { pruneRoles } from './roleBind';
 import {
   clearPending,
   deleteLayout,
@@ -523,11 +524,31 @@ export function addWidgetsAuto(tabId: string, ws: Omit<WidgetInstance, 'x' | 'y'
   return added;
 }
 
+/**
+ * A widget after an edit, with the role binds of the config keys the edit changed dropped (pruneRoles: the user took
+ * those keys over, DEFAULT-TABS-SPEC §2.3).  Only binds the widget already had can be dropped: a bind the edit adds
+ * ("Use automatic" in the settings dialog, which also empties its key) stays.  A type change (Show as) is left alone:
+ * its config already went through carryRoles, which moved the binds to the new type's keys.
+ */
+function withPrunedRoles(prev: WidgetInstance, next: WidgetInstance): WidgetInstance {
+  if (next.type !== prev.type || next.config === prev.config || !next.config) return next;
+  const nextRoles = next.config.roles;
+  if (!Array.isArray(nextRoles)) return next;
+  const before = new Set((Array.isArray(prev.config?.roles) ? prev.config.roles : []).map((b) => JSON.stringify(b)));
+  const added = nextRoles.filter((b) => !before.has(JSON.stringify(b)));
+  if (!added.length) {
+    const config = pruneRoles(prev.config ?? {}, next.config);
+    return config === next.config ? next : { ...next, config };
+  }
+  const kept = pruneRoles(prev.config ?? {}, { ...next.config, roles: nextRoles.filter((b) => before.has(JSON.stringify(b))) });
+  return { ...next, config: { ...kept, roles: [...(Array.isArray(kept.roles) ? kept.roles : []), ...added] } };
+}
+
 export function updateWidget(tabId: string, id: string, patch: Partial<WidgetInstance>, opts: { undo?: boolean } = {}) {
   commit(
     (l) => ({
       ...l,
-      tabs: l.tabs.map((t) => (t.id === tabId ? { ...t, widgets: mapWidgetIn(t.widgets, id, (w) => ({ ...w, ...patch })) } : t)),
+      tabs: l.tabs.map((t) => (t.id === tabId ? { ...t, widgets: mapWidgetIn(t.widgets, id, (w) => withPrunedRoles(w, { ...w, ...patch })) } : t)),
     }),
     opts,
   );
@@ -539,7 +560,7 @@ export function setWidgetConfig(tabId: string, id: string, patch: Record<string,
     (l) => ({
       ...l,
       tabs: l.tabs.map((t) =>
-        t.id === tabId ? { ...t, widgets: mapWidgetIn(t.widgets, id, (w) => ({ ...w, config: { ...w.config, ...patch } })) } : t,
+        t.id === tabId ? { ...t, widgets: mapWidgetIn(t.widgets, id, (w) => withPrunedRoles(w, { ...w, config: { ...w.config, ...patch } })) } : t,
       ),
     }),
     { undo: false },

@@ -98,7 +98,11 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [topics, valueKeys]);
 
-  const shown = useMemo(() => new Set((activeTabWidgets ?? []).flatMap((w) => [w, ...(w.children ?? [])]).flatMap(widgetTopics)), [activeTabWidgets]);
+  // What the cards show, with their automatic (role-bound) topics resolved, so a found topic is highlighted too.
+  const shown = useMemo(
+    () => new Set((activeTabWidgets ?? []).flatMap((w) => [w, ...(w.children ?? [])]).flatMap((w) => widgetTopics(w, topics))),
+    [activeTabWidgets, topics],
+  );
 
   const q = query.trim().toLowerCase();
   const filtered = useMemo(() => (q ? names.filter((n) => n.toLowerCase().includes(q)) : names), [names, q]);

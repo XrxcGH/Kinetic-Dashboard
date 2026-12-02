@@ -8,25 +8,14 @@
 // Pure (no React, no store, no DOM), so tests/layoutPack.test.mjs runs it in node: keep the imports relative, with
 // the .ts suffix, and type-only except for layoutGeometry.ts (itself pure).
 import { findFreeSpot } from './layoutGeometry.ts';
+import type { RoleBind } from './roleBind.ts';
 import type { TabMode, WidgetInstance } from './types.ts';
 
 /**
- * One role bind of a slot, saved in the card's `config.roles` (DEFAULT-TABS-SPEC §2.1).  The same shape as `RoleBind`
- * in dashboard/roleBind.ts (stage A2); this module cannot wait for it, so it declares the data here.  Once roleBind.ts
- * exists, this becomes `import type { RoleBind } from './roleBind.ts'`.
+ * One role bind of a slot, saved in the card's `config.roles` (DEFAULT-TABS-SPEC §2.1): RoleBind from
+ * dashboard/roleBind.ts, under the name defaultTabDefs.ts uses.
  */
-export interface SlotRoleBind {
-  /** Config path that receives the result: 'topic', 'binding', 'series.N.topic', or 'items.N.topic'. */
-  key: 'topic' | 'binding' | `series.${number}.topic` | `items.${number}.topic`;
-  /** BIND_CATALOG entry (§5). */
-  bind: 'battery' | 'loopTime' | 'status' | 'heading' | 'speed' | 'gamePiece' | 'vision' | 'tagCount' | 'position' | 'mechanism';
-  role?: string;
-  group?: string;
-  sameGroupAs?: SlotRoleBind['key'];
-  from?: 'topic' | 'tunable';
-  writable?: boolean;
-  optional?: boolean;
-}
+export type SlotRoleBind = RoleBind;
 
 export interface SlotDef {
   /** Stable id of the card, saved as `config.slot` (for example 'setup.battery'). */

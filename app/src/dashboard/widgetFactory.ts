@@ -7,6 +7,7 @@ import { allWidgets, widgetDef } from './registry';
 import type { WidgetDefinition, WidgetInstance } from './types';
 import { LIST_LAYOUT_TYPE, findFreeSpot, getGridSize, getVisibleCols, minCellsOf, setMinSizeResolver, uid } from './layoutStore';
 import { leafName } from '../lib/format';
+import { configTopics, effectiveConfig } from './roleBind';
 
 // The generated default layout and adding cards when the robot sends more (re-exported, so importers use this file).
 export * from './defaultLayout';
@@ -154,31 +155,29 @@ export function makeListLayout(pos: Partial<WidgetInstance> = {}): WidgetInstanc
   };
 }
 
-/** Topic names a widget shows (definition's topicsOf, or common config keys). */
-export function widgetTopics(w: WidgetInstance): string[] {
+/**
+ * Topic names a widget shows: its definition's topicsOf, else the common config keys (configTopics in roleBind.ts:
+ * topic, name, topics, series, items, and a topic binding).
+ *
+ * Two forms, and their callers must stay distinct (DEFAULT-TABS-SPEC §2.2):
+ * - widgetTopics(w) reads the RAW saved config.  layoutSignature() and widgetSig() use it, so a role-bound card (its
+ *   keys saved empty) has the same signature before and after the robot's topics arrive, and an untouched generated
+ *   layout keeps following the window.
+ * - widgetTopics(w, topics) reads the config the card shows: its empty role-bound keys filled from the robot's topics
+ *   (effectiveConfig), without empty names.  The topic tree's highlight, Show as, and coverage use it.
+ */
+export function widgetTopics(w: WidgetInstance, topics?: Record<string, TopicInfo>): string[] {
+  const config = topics ? effectiveConfig(w.config ?? {}, { topics }).config : w.config;
   const def = widgetDef(w.type);
   if (def?.topicsOf) {
     try {
-      return def.topicsOf(w.config) ?? [];
+      const names = def.topicsOf(config) ?? [];
+      return topics ? names.filter((n) => typeof n === 'string' && n !== '') : names;
     } catch {
       return [];
     }
   }
-  const out: string[] = [];
-  const c = w.config as Record<string, unknown>;
-  for (const k of ['topic', 'name']) if (typeof c[k] === 'string' && c[k]) out.push(c[k] as string);
-  for (const k of ['topics', 'series']) {
-    const v = c[k];
-    if (Array.isArray(v))
-      for (const e of v) {
-        if (typeof e === 'string') out.push(e);
-        else if (e && typeof e === 'object' && typeof (e as { topic?: unknown }).topic === 'string') out.push((e as { topic: string }).topic);
-        else if (e && typeof e === 'object' && typeof (e as { name?: unknown }).name === 'string') out.push((e as { name: string }).name);
-      }
-  }
-  const b = c.binding as { kind?: string; name?: string } | undefined;
-  if (b && b.kind === 'topic' && typeof b.name === 'string') out.push(b.name);
-  return out;
+  return configTopics(config);
 }
 
 /** Builds a tab with one suitable widget per topic under `folder` (automatic layout). */
