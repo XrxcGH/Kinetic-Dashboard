@@ -5,6 +5,12 @@
  * Keep method names == channel names (e.g. native.git.branches(dir) -> channel "git.branches").
  */
 
+import type { FrameMode, WindowKeyAction } from './titlebar';
+import type { DsSide } from './windowFit';
+
+export type { FrameMode, WindowKeyAction } from './titlebar';
+export type { DsSide } from './windowFit';
+
 export interface AppInfo {
   version: string;
   platform: string;
@@ -97,6 +103,16 @@ export interface RecordingInfo { name: string; file: string; size: number; modif
 export interface KineticNativeApi {
   app: {
     info(): Promise<AppInfo>;
+    /**
+     * settings.json (userData).  Keys main reads itself (renderer code writes them with useAppSetting, batched every
+     * 250 ms; call flushAppSettings() first when main must see a change at once, or pass the values explicitly):
+     *   titleBarStyle: 'custom' | 'native' (default 'custom'): the custom title bar or the Windows frame; after a restart.
+     *   uiScale: number (default 1): mirror of the renderer's UI scale, so main sizes the title bar overlay before load.
+     *   fitBesideDs: boolean (default false): fit the window beside the FTC Driver Station at every start.
+     *   dsDockSide: DsSide (default 'right'): where the space for the Driver Station is.
+     *   dsDockSize: number, DIPs (480 for left or right, 260 for bottom; 200..1200): how much space to leave.
+     *   rememberWindow: boolean: restore the window position and size at start.
+     */
     getSettings(): Promise<Record<string, unknown>>;
     setSettings(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
     checkInternet(): Promise<boolean>;
@@ -114,6 +130,12 @@ export interface KineticNativeApi {
     findFiles(dir: string, pattern: string): Promise<string[]>; // glob-ish: '*.md' searched recursively, skips build/.git/node_modules
     /** Size and modification time (ms) of a file or folder, or null when it does not exist. */
     stat(path: string): Promise<{ size: number; modified: number; dir: boolean } | null>;
+    /** Absolute path; Uint8Array only; at most 64 MB; creates the folder; writes a temporary file, then renames it. */
+    writeBinary(path: string, data: Uint8Array): Promise<void>;
+  };
+  clipboard: {
+    /** Puts a PNG image on the clipboard (PNG signature checked; at most 64 MB). */
+    writePng(data: Uint8Array): Promise<void>;
   };
   shell: {
     openExternal(url: string): Promise<void>;
@@ -174,6 +196,25 @@ export interface KineticNativeApi {
     /** dryRun=true: compute the edits without writing.  Finds each class's .java under projectDir/TeamCode/src/main/java. */
     writeTunables(projectDir: string, changes: TunableChange[], dryRun: boolean): Promise<SourceEdit[]>;
     fieldDocs(projectDir: string, classNames: string[]): Promise<FieldDoc[]>;
+    /** Best-effort scan of the TeamCode sources for gamepad uses (Controllers page suggestions); [] when none. */
+    scanControls(projectDir: string): Promise<ControlScanHit[]>;
+  };
+  /**
+   * The Controllers page's project copy: <projectDir>/TeamCode/src/main/assets/kinetic/controls.json
+   * (KINETIC_ASSETS_SEGMENTS + CONTROLS_FILE in shared/names.ts).  Text is a ControlsProjectFile JSON, at most
+   * CONTROLS_FILE_MAX_BYTES.  Paths outside the project folder (.., symlinks) are refused.
+   */
+  controls: {
+    /** Where the file is (whether or not it exists); nothing is created. */
+    projectFile(projectDir: string): Promise<ControlsFileInfo>;
+    /** The file's text, hash (autoFileHash), and modification time, or null when it does not exist. */
+    read(projectDir: string): Promise<ControlsFileRead | null>;
+    /**
+     * dryRun: returns before and after without writing.  Otherwise copies the old file to
+     * controls.json + CONTROLS_BACKUP_SUFFIX, then writes atomically.  stale = the file changed since baseHash (the hash
+     * the dry run returned; null = the file did not exist), and nothing is written.
+     */
+    write(projectDir: string, text: string, opts: { dryRun: boolean; baseHash?: string | null }): Promise<ControlsWriteResult>;
   };
   layouts: {
     list(): Promise<LayoutFileInfo[]>;
@@ -223,6 +264,74 @@ export interface KineticNativeApi {
     /** Robot library version bundled with the app and the one installed in projectDir (when given). */
     libraryVersions(projectDir?: string): Promise<LibraryVersions>;
   };
+  /** The app window and the custom title bar (TITLEBAR-SPEC section 6.5).  Every handler returns quietly without a window. */
+  window: {
+    state(): Promise<WindowState>;
+    /**
+     * Theme and overlay height (DIPs).  Main validates with sanitizeTitleBarRequest (shared/titlebar.ts): theme 'dark' or
+     * 'light'; height finite, rounded, and clamped to 38..72, else 40.  Main picks the colors from TITLEBAR_COLORS (the
+     * renderer never sends raw colors).  Stores the theme always; applies the overlay only when frame is 'overlay'.
+     */
+    setTitleBar(opts: { theme: 'dark' | 'light'; height: number }): Promise<void>;
+    /** win.close() (the close-time bounds save and the quit cleanup run). */
+    close(): Promise<void>;
+    setFullScreen(on: boolean): Promise<void>;
+    /** Runs an edit command on the focused field of the app page. */
+    edit(cmd: 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll'): Promise<void>;
+    /** The app page's developer tools (also in packaged builds: Settings > Developer). */
+    toggleDevTools(): Promise<void>;
+    /** Reloads the app page; refused in packaged builds. */
+    reload(): Promise<void>;
+    /** Running builds, installs, and clones, as plain labels ("Gradle build"); nothing is stopped. */
+    busy(): Promise<{ jobs: string[] }>;
+    /** app.relaunch(), then app.quit(). */
+    relaunch(): Promise<void>;
+    /** Fits the window beside the Driver Station (settings fitBesideDs / dsDockSide / dsDockSize when opts is omitted). */
+    fitBesideDs(opts?: { side?: DsSide; size?: number }): Promise<{ ok: boolean; reserve: number; clamped: boolean; tooSmall: boolean }>;
+  };
+}
+
+/** The app window's frame and state ('window.state' events carry the same object). */
+export interface WindowState {
+  frame: FrameMode;
+  maximized: boolean;
+  fullScreen: boolean;
+  focused: boolean;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Controllers page (controls.json in the project, source scan).
+// ---------------------------------------------------------------------------------------------------------------
+
+/** One gamepad use found in the team's source by source.scanControls (a guess the user confirms). */
+export interface ControlScanHit {
+  opMode: string;
+  file: string;
+  line: number;
+  snippet: string; // one line, at most 160 characters
+  pad: 1 | 2 | null;
+  control: string;
+  with?: string[];
+  mode: 'press' | 'hold' | 'toggle' | 'axis' | 'other';
+  action: string; // '' when unknown
+}
+export interface ControlsFileInfo {
+  file: string; // absolute path of controls.json
+  exists: boolean;
+}
+export interface ControlsFileRead {
+  text: string;
+  hash: string; // autoFileHash of the bytes
+  mtime: number; // ms since the epoch
+}
+export interface ControlsWriteResult {
+  file: string;
+  before: string | null; // the file's text now, null when it does not exist
+  after: string; // the text that is (or would be) written
+  hash: string; // autoFileHash of `after`
+  written: boolean;
+  stale: boolean; // the file changed since baseHash; nothing was written
+  backup: string | null; // path of the backup copy, when one was made
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -281,6 +390,10 @@ export interface LibraryVersions {
 
 export interface AutoRootInfo {
   root: string;
+  /**
+   * true only when the folder holds an Auto Builder project: kinetic.project.json, a paths/ folder, or an autos/ folder.
+   * The folder alone does not count (the Controllers page's controls.json also lives there).
+   */
   exists: boolean;
   projectDir: string | null;
 }
@@ -296,4 +409,9 @@ export interface KineticNativeEvents {
   'proc.output': ProcOutputEvent;
   'proc.exit': ProcExitEvent;
   'update.state': UpdateStatus;
+  'window.state': WindowState;
+  /** The window started moving (open popovers close). */
+  'window.moved': null;
+  /** A shortcut pressed inside a robot web page (<webview>) that the app page handles. */
+  'window.key': { action: WindowKeyAction };
 }

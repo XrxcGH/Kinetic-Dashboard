@@ -1,8 +1,13 @@
 // Small reads of the robot store and the robot's messages, shared by the bars, the pages, and the widgets: whether
-// data is flowing, which OpMode to show, the code build label, battery levels, and the robot addresses.
+// data is flowing, which OpMode to show, the code build label, battery levels, competition mode, and the robot
+// addresses.
 import { DEFAULT_PORT, type BuildInfo, type OpModeStateMsg } from '@shared/protocol';
 import { useRobot } from './store';
 import { isIdleOpMode, isIdleState } from './opMode';
+import { batteryTopic } from './roles';
+import { toNumber } from './history';
+
+export { batteryTopic } from './roles';
 
 /** true when robot data is flowing: connected live, or replaying a recording. */
 export function useRobotLive(): boolean {
@@ -59,6 +64,36 @@ export const BATTERY: Record<BatteryLevel, { icon: string; word: string; badge: 
   warn: { icon: '!', word: 'getting low', badge: 'warn' },
   good: { icon: '✓', word: 'good', badge: 'ok' },
 };
+
+// batteryTopic per topic map (the map changes only when topics are announced or removed, not on every value batch)
+const batteryTopicCache = new WeakMap<object, string>();
+function cachedBatteryTopic(topics: Parameters<typeof batteryTopic>[0]): string {
+  let t = batteryTopicCache.get(topics);
+  if (t === undefined) {
+    t = batteryTopic(topics);
+    batteryTopicCache.set(topics, t);
+  }
+  return t;
+}
+
+/** The battery voltage (role batteryVolts, else "Robot/Battery"), or undefined while none is published. */
+export function useBatteryVolts(): number | undefined {
+  return useRobot((s) => {
+    const raw = s.values[cachedBatteryTopic(s.topics)];
+    const v = typeof raw === 'number' || typeof raw === 'string' ? toNumber(raw) : NaN;
+    return Number.isFinite(v) ? v : undefined;
+  });
+}
+
+// ------------------------------------------------------------------------------------------------ competition mode
+
+/**
+ * true while the app must not reach the robot or show robot data for competition mode: the app setting is on, or the
+ * robot announced competition mode this session and the connection is gone.
+ */
+export function useCompetitionOff(): boolean {
+  return useRobot((s) => s.competitionLocal || (s.competitionRobot != null && s.status !== 'connected'));
+}
 
 // ------------------------------------------------------------------------------------------------ addresses
 

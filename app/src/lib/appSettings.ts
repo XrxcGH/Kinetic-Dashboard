@@ -1,10 +1,12 @@
 // App settings stored by the Electron main process (native.app.getSettings / setSettings), with a localStorage
 // fallback in a plain browser.  Known keys: projectDir (FTC project folder), recentHosts (string[]), fieldDefaults
-// (FieldAppDefaults: the field preset, frame, and robot size new Field widgets and the Autos page follow).
+// (FieldAppDefaults: the field preset, frame, and robot size new Field widgets and the Autos page follow), and
+// teamIdentity (TeamIdentity: the team number and name shown in the status bar and on exported images).
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { isElectron, native } from './ipc';
 import type { FieldAppDefaults } from './fieldDefaults';
+import { TEAM_IDENTITY_KEY, normalizeTeamIdentity, type TeamIdentity } from './teamIdentity';
 
 const LS_KEY = 'kinetic.appSettings';
 
@@ -165,6 +167,25 @@ export function useFieldAppDefaults(): [FieldAppDefaults, (patch: Partial<FieldA
   const set = (patch: Partial<FieldAppDefaults>) => {
     const cur = normalizeFieldDefaults(useSettingsStore.getState().values[FIELD_DEFAULTS_KEY]);
     void setAppSetting(FIELD_DEFAULTS_KEY, normalizeFieldDefaults({ ...cur, ...patch }));
+  };
+  return [value, set];
+}
+
+// ------------------------------------------------------------------------------------------------ team identity
+
+/**
+ * React hook: the team number and name (Settings > Network; the status bar and PNG exports read it) and a setter that
+ * merges a patch.  Normalized on read and on write (digits only, at most 6; the name trimmed, at most 60 characters).
+ */
+export function useTeamIdentity(): [TeamIdentity, (patch: Partial<TeamIdentity>) => void] {
+  const raw = useSettingsStore((s) => s.values[TEAM_IDENTITY_KEY]);
+  useEffect(() => {
+    void loadAppSettings();
+  }, []);
+  const value = normalizeTeamIdentity(raw);
+  const set = (patch: Partial<TeamIdentity>) => {
+    const cur = normalizeTeamIdentity(useSettingsStore.getState().values[TEAM_IDENTITY_KEY]);
+    void setAppSetting(TEAM_IDENTITY_KEY, normalizeTeamIdentity({ ...cur, ...patch }));
   };
   return [value, set];
 }

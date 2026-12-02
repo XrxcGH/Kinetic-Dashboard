@@ -16,3 +16,14 @@ export const LOCAL_FILE_SCHEME = `${LIB}-file`;
 /** --bg of the ink (dark) and paper (light) themes (styles/brand.css): the window color before the first paint. */
 export const INK_BG = '#15101f';
 export const PAPER_BG = '#f6f2fb';
+/**
+ * The Kinetic assets folder of an FTC project, as path segments: Auto Builder files and the Controllers page's
+ * controls.json live here (electron/ipc/autos.ts calls it PROJECT_SUFFIX).
+ */
+export const KINETIC_ASSETS_SEGMENTS = ['TeamCode', 'src', 'main', 'assets', 'kinetic'] as const;
+/** The Controllers page's project copy of the control profiles, inside KINETIC_ASSETS_SEGMENTS. */
+export const CONTROLS_FILE = 'controls.json';
+/** Appended to a file's name for the copy kept before it is overwritten ("controls.json.kinetic-bak"). */
+export const CONTROLS_BACKUP_SUFFIX = '.kinetic-bak';
+/** Largest controls.json the app reads or writes (bytes, UTF-8). */
+export const CONTROLS_FILE_MAX_BYTES = 262144;

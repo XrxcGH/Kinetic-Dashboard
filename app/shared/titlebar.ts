@@ -1,0 +1,175 @@
+// Custom title bar: the pure helpers shared by the Electron main process (overlay colors and height, the frame choice,
+// and key handling for the window and for robot web pages in <webview>s) and the renderer (shell/titlebar/*).
+// No DOM, no React, and no Electron, so `node --test` can load it (TITLEBAR-SPEC sections 3, 5, 6, and 14).
+import { contrast, mix, parseHex, toHex, type Rgb } from './colorMath.ts';
+
+export type TitleBarTheme = 'dark' | 'light';
+/** 'overlay' = Kinetic's own title bar with the Windows caption buttons over it; 'native' = the system frame. */
+export type FrameMode = 'overlay' | 'native';
+
+export interface TitleBarPalette {
+  /** --titlebar-bg: the bar (opaque) */
+  bg: string;
+  /** --titlebar-text: labels, the center "Kinetic", and the native caption symbols */
+  text: string;
+  /** --titlebar-muted: the center context segments */
+  muted: string;
+  /** --titlebar-text-dim: the window is not focused (also the native caption symbols) */
+  dim: string;
+  /** --titlebar-hover: hovered or open menu button fill */
+  hover: string;
+}
+
+/**
+ * The title bar colors of each theme: the one source of truth.  brand.css and index.html's pre-paint style hold copies
+ * (CSS cannot import TS); a unit test asserts they match.  Text 17.69 / 13.39, muted 12.31 / 9.14, and dim 7.92 / 5.39
+ * on the bar (Ink / Paper); text on the hover fill 14.67 / 11.33.
+ */
+export const TITLEBAR_COLORS: Record<TitleBarTheme, TitleBarPalette> = {
+  dark: { bg: '#0d0914', text: '#f5f1fb', muted: '#d2c8e4', dim: '#aa9fc2', hover: '#241b36' },
+  light: { bg: '#e7def3', text: '#1e1530', muted: '#3d3154', dim: '#5f5378', hover: '#d8cbea' },
+};
+
+function paletteOf(theme: unknown): TitleBarPalette {
+  return theme === 'light' ? TITLEBAR_COLORS.light : TITLEBAR_COLORS.dark;
+}
+
+/** Electron titleBarOverlay colors: the opaque bar color and the caption symbol color (dimmed while not focused). */
+export function titleBarColors(theme: TitleBarTheme, focused: boolean): { color: string; symbolColor: string } {
+  const p = paletteOf(theme);
+  return { color: p.bg, symbolColor: focused ? p.text : p.dim };
+}
+
+/** The Iris default (DEFAULT_ACCENT in src/lib/accentPresets.ts), used when the team color is not a valid hex. */
+const FALLBACK_ACCENT = '#6b4a94';
+/** Least contrast of the mark, the focus ring, and the open-menu underline against the bar and the hover fill. */
+export const TITLEBAR_MARK_MIN_CONTRAST = 3;
+
+/**
+ * --titlebar-mark for a team color: the accent itself when it has at least 3:1 against both --titlebar-bg and
+ * --titlebar-hover; otherwise the accent mixed toward --titlebar-text in 10 % steps until both pass; otherwise
+ * --titlebar-text.  The bar itself never takes the team color.
+ */
+export function titlebarAccent(accentHex: string, theme: TitleBarTheme): string {
+  const p = paletteOf(theme);
+  const bg = parseHex(p.bg) as Rgb;
+  const hover = parseHex(p.hover) as Rgb;
+  const text = parseHex(p.text) as Rgb;
+  const base = parseHex(accentHex) ?? (parseHex(FALLBACK_ACCENT) as Rgb);
+  const ok = (c: Rgb) => contrast(c, bg) >= TITLEBAR_MARK_MIN_CONTRAST && contrast(c, hover) >= TITLEBAR_MARK_MIN_CONTRAST;
+  for (let i = 0; i <= 10; i++) {
+    const c = i === 0 ? base : mix(base, text, i / 10);
+    // compare the color as it will be written (#rrggbb), not the unrounded mix
+    const written = parseHex(toHex(c)) as Rgb;
+    if (ok(written)) return toHex(written);
+  }
+  return p.text;
+}
+
+/** Smallest and largest overlay height (DIPs).  38 keeps every 28 px control 6 DIP below the resize band at 90 %. */
+export const OVERLAY_HEIGHT_MIN = 38;
+export const OVERLAY_HEIGHT_MAX = 72;
+/** The bar's CSS height at 100 % (and the fallback height). */
+export const TITLEBAR_HEIGHT = 40;
+
+/** Overlay height in DIPs for a UI scale (page zoom) z: clamp(round(40 × z), 38, 72); 40 when z is not a finite number. */
+export function overlayHeightFor(z: number): number {
+  if (typeof z !== 'number' || !Number.isFinite(z)) return TITLEBAR_HEIGHT;
+  return clampHeight(TITLEBAR_HEIGHT * z);
+}
+
+function clampHeight(h: number): number {
+  return Math.max(OVERLAY_HEIGHT_MIN, Math.min(OVERLAY_HEIGHT_MAX, Math.round(h)));
+}
+
+/**
+ * Validates window.setTitleBar's argument from the renderer: null when the theme is not 'dark' or 'light' (the request
+ * is refused); a height that is not a finite number becomes 40; a finite one is rounded and clamped to 38..72.
+ */
+export function sanitizeTitleBarRequest(x: unknown): { theme: TitleBarTheme; height: number } | null {
+  if (!x || typeof x !== 'object') return null;
+  const o = x as { theme?: unknown; height?: unknown };
+  if (o.theme !== 'dark' && o.theme !== 'light') return null;
+  const h = typeof o.height === 'number' && Number.isFinite(o.height) ? clampHeight(o.height) : TITLEBAR_HEIGHT;
+  return { theme: o.theme, height: h };
+}
+
+/**
+ * Which frame the window gets.  Windows: the custom title bar ('overlay') unless the app setting titleBarStyle is
+ * 'native' or a Windows high-contrast theme is on.  macOS and Linux: the native frame (Kinetic ships a Windows
+ * installer only; a Mac layout is future work).
+ */
+export function frameMode(platform: string, setting: unknown, highContrast: boolean): FrameMode {
+  if (platform !== 'win32') return 'native';
+  if (setting === 'native' || highContrast) return 'native';
+  return 'overlay';
+}
+
+/** What the renderer does for a 'window.key' event (keys pressed inside a robot web page). */
+export type WindowKeyAction = 'menus' | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'settings' | 'help';
+
+/** The fields of Electron's before-input-event Input that guestKeyAction reads. */
+export interface KeyInput {
+  type: string; // 'keyDown' | 'keyUp' | ...
+  key: string;
+  code?: string;
+  control?: boolean;
+  shift?: boolean;
+  alt?: boolean;
+  meta?: boolean;
+  isAutoRepeat?: boolean;
+}
+
+/**
+ * What main does with a key: toggle full screen, reload or toggle the developer tools of the HOST page (development
+ * builds only), or send 'window.key' to the host renderer.  Main calls preventDefault only when this is not null.
+ */
+export type KeyAction =
+  | { kind: 'fullScreen' }
+  | { kind: 'reload' }
+  | { kind: 'devTools' }
+  | { kind: 'send'; action: WindowKeyAction };
+
+/**
+ * The key map of TITLEBAR-SPEC section 6.2 for the window (isGuest false) and for robot web pages in <webview>s
+ * (isGuest true).  keyDown only.  In the host page, Alt, F10, zoom, Ctrl+comma, and F1 are the renderer's own (null
+ * here).  Only bare F10 counts: Shift+F10 is the context-menu key, and Ctrl/Alt/Meta+F10 are left alone.  A held key's
+ * auto-repeat only steps the zoom (a held F11 must not toggle full screen over and over).  Alt alone in a guest is
+ * tracked separately with altTracker (shared/altKey.ts).
+ */
+export function guestKeyAction(input: KeyInput, opts: { isGuest: boolean; isPackaged: boolean }): KeyAction | null {
+  if (!input || input.type !== 'keyDown') return null;
+  const action = keyDownAction(input, opts);
+  if (!action || !input.isAutoRepeat) return action;
+  return action.kind === 'send' && (action.action === 'zoom-in' || action.action === 'zoom-out') ? action : null;
+}
+
+function keyDownAction(input: KeyInput, opts: { isGuest: boolean; isPackaged: boolean }): KeyAction | null {
+  const ctrl = !!input.control;
+  const shift = !!input.shift;
+  const alt = !!input.alt;
+  const meta = !!input.meta;
+  const bare = !ctrl && !shift && !alt && !meta;
+  const key = input.key ?? '';
+  const code = input.code ?? '';
+  const lower = key.length === 1 ? key.toLowerCase() : key;
+
+  if (key === 'F11' && bare) return { kind: 'fullScreen' };
+
+  if (!opts.isPackaged) {
+    if ((key === 'F5' && bare) || (ctrl && !alt && !meta && lower === 'r')) return { kind: 'reload' };
+    if ((key === 'F12' && bare) || (ctrl && shift && !alt && !meta && lower === 'i')) return { kind: 'devTools' };
+  }
+
+  if (!opts.isGuest) return null;
+
+  if (key === 'F10' && bare) return { kind: 'send', action: 'menus' };
+  if (key === 'F1' && bare) return { kind: 'send', action: 'help' };
+  if (ctrl && !alt && !meta) {
+    if (key === '=' || key === '+' || code === 'Equal' || code === 'NumpadAdd') return { kind: 'send', action: 'zoom-in' };
+    if (key === '-' || key === '_' || code === 'Minus' || code === 'NumpadSubtract') return { kind: 'send', action: 'zoom-out' };
+    if (!shift && (key === '0' || code === 'Digit0' || code === 'Numpad0')) return { kind: 'send', action: 'zoom-reset' };
+    if (!shift && (key === ',' || code === 'Comma')) return { kind: 'send', action: 'settings' };
+  }
+  return null;
+}

@@ -179,7 +179,8 @@ export interface HelloMsg {
   robot: { name: string; sdk?: string; rcApp?: string; device?: string; sim?: boolean };
   build: BuildInfo | null;
   cameras: CameraInfo[];
-  features: { opmodeControl: boolean; gamepad: boolean; hwMonitor: boolean; source: boolean; tunables: boolean };
+  /** The base features plus the optional HelloFeaturesExt keys (competition mode, roles, gamepad monitor, and so on). */
+  features: { opmodeControl: boolean; gamepad: boolean; hwMonitor: boolean; source: boolean; tunables: boolean } & HelloFeaturesExt;
 }
 
 export interface TopicsMsg {
@@ -327,7 +328,7 @@ export interface PongMsg {
 
 export type ServerMsg =
   | HelloMsg | TopicsMsg | AnnounceMsg | UnannounceMsg | ValuesMsg | OpModesMsg | OpModeStateMsg | TelemetryMsg | LogMsg
-  | TunablesMsg | TunableMsg | DevicesMsg | GamepadStatusMsg | ResultMsg | PongMsg;
+  | TunablesMsg | TunableMsg | DevicesMsg | GamepadStatusMsg | ResultMsg | PongMsg | CompetitionMsg;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Client -> server messages.  "req" (optional) is echoed back in a ResultMsg.re.
@@ -371,9 +372,16 @@ export interface SyncCmd { t: 'sync'; req?: number }
 /** Store a dashboard layout on the robot (served back at HTTP_ENDPOINTS.layout); layout = the app's DashboardLayout JSON. */
 export interface LayoutPutCmd { t: 'layoutPut'; layout: unknown; req?: number }
 
+/**
+ * Opt-in robot gamepad monitor: publish GAMEPAD_TOPICS at hz (5..50, default 25) while enabled, this client is
+ * connected, and a renewal arrived in the last GAMEPAD_MONITOR_LEASE_MS.  The app resends every GAMEPAD_MONITOR_RENEW_MS.
+ * Supported when hello.features.gamepadMonitor is true.
+ */
+export interface GamepadMonitorCmd { t: 'gamepadMonitor'; enabled: boolean; hz?: number; req?: number }
+
 export type ClientMsg =
   | SetCmd | TuneCmd | TuneSaveCmd | TuneRevertCmd | OpModeCmd | GamepadCmd | HwMonitorCmd | HwSetCmd | PingCmd | SyncCmd
-  | LayoutPutCmd;
+  | LayoutPutCmd | CompetitionCmd | GamepadMonitorCmd;
 
 /** Name of the built-in device tester OpMode registered by the robot library. */
 export const DEVICE_TESTER_OPMODE = 'Kinetic Device Tester';
@@ -625,8 +633,12 @@ export const TOPIC_ROLES = [
   // vision (Kinetic.vision); 'visionPose' is a kind 'pose' topic
   'visionValid', 'tx', 'ty', 'ta', 'tagIds', 'tagCount', 'tagId', 'targetRange', 'bearing', 'tagYaw', 'latencyMs', 'fps',
   'visionStatus', 'visionPose',
-  // power and status (Kinetic.battery, Kinetic.status)
-  'batteryVolts', 'status', 'statusLevel',
+  // power and status (Kinetic.battery, Kinetic.status); 'loopTime' = one OpMode loop, ms
+  'batteryVolts', 'status', 'statusLevel', 'loopTime',
+  // game pieces: true while the robot holds one (a touch, distance, color, or beam-break sensor)
+  'gamePiece',
+  // gamepad monitor and Kinetic.controls
+  'gamepad', 'gamepadType', 'controlMap',
 ] as const;
 export type TopicRole = (typeof TOPIC_ROLES)[number];
 
@@ -686,7 +698,16 @@ export const ROLE_FALLBACK_NAMES: Partial<Record<TopicRole, readonly string[]>> 
   visionPose: ['Field/Vision'],
   heading: ['Drive/HeadingDeg'],
   batteryVolts: ['Robot/Battery'],
+  loopTime: ['Robot/LoopMs'],
+  status: ['Robot/Status'],
+  statusLevel: ['Robot/StatusLevel'],
 };
+
+/**
+ * A role parameter: one of TOPIC_ROLES, or any other string (a role this app version does not list yet, or a team's own
+ * role string).  Roles are compared as strings.
+ */
+export type RoleName = TopicRole | (string & {});
 
 function sameRoleGroup(a: string | undefined, b: string): boolean {
   return typeof a === 'string' && a.toLowerCase() === b.toLowerCase();
@@ -696,7 +717,7 @@ function sameRoleGroup(a: string | undefined, b: string): boolean {
  * Names of the topics with this role, best first: within `group` when given (case-insensitive match of meta.group);
  * read-only topics before writable ones (except for 'gain', which is writable by design), then shorter names, then A-Z.
  */
-export function topicsByRole(topics: Record<string, TopicInfo>, role: TopicRole, group?: string): string[] {
+export function topicsByRole(topics: Record<string, TopicInfo>, role: RoleName, group?: string): string[] {
   const out: TopicInfo[] = [];
   for (const name in topics) {
     const t = topics[name];
@@ -717,7 +738,7 @@ export function topicsByRole(topics: Record<string, TopicInfo>, role: TopicRole,
 }
 
 /** The best topic with this role (see topicsByRole), or undefined. */
-export function findTopicByRole(topics: Record<string, TopicInfo>, role: TopicRole, group?: string): string | undefined {
+export function findTopicByRole(topics: Record<string, TopicInfo>, role: RoleName, group?: string): string | undefined {
   return topicsByRole(topics, role, group)[0];
 }
 
@@ -725,15 +746,16 @@ export function findTopicByRole(topics: Record<string, TopicInfo>, role: TopicRo
  * The topic a widget should read for a role: by role (within `group` when given), else the first ROLE_FALLBACK_NAMES
  * entry the robot publishes, else undefined.  A topic name the user typed in a widget's settings always wins over this.
  */
-export function resolveRoleTopic(topics: Record<string, TopicInfo>, role: TopicRole, group?: string): string | undefined {
+export function resolveRoleTopic(topics: Record<string, TopicInfo>, role: RoleName, group?: string): string | undefined {
   const byRole = findTopicByRole(topics, role, group);
   if (byRole) return byRole;
-  for (const n of ROLE_FALLBACK_NAMES[role] ?? []) if (topics[n]) return n;
+  const fallbacks = ROLE_FALLBACK_NAMES as Record<string, readonly string[] | undefined>;
+  for (const n of fallbacks[role] ?? []) if (topics[n]) return n;
   return undefined;
 }
 
 /** The distinct meta.group values of the topics with any of these roles (e.g. every camera name for the vision card). */
-export function roleGroups(topics: Record<string, TopicInfo>, roles: readonly TopicRole[]): string[] {
+export function roleGroups(topics: Record<string, TopicInfo>, roles: readonly RoleName[]): string[] {
   const seen = new Map<string, string>();
   for (const name in topics) {
     const m = roleMetaOf(topics[name]);
@@ -786,7 +808,11 @@ export interface TunablesManifestExtras {
 /** Read-only boolean topic: false = the robot code locked live tuning, and set/tune commands are refused. */
 export const LIVE_TUNING_TOPIC = 'Kinetic/LiveTuning';
 
-// ---- competition mode (FTC Competition Manual R704 and R904: no third-party Wi-Fi telemetry during matches)
+// ---- competition mode (FTC Competition Manual rules MATCH_RULES.telemetry and MATCH_RULES.wireless: no third-party
+// Wi-Fi telemetry during matches)
+
+/** Competition Manual rule numbers quoted in the UI (one place; see docs/controllers.md "Match rules").  [NV for 2026-27] */
+export const MATCH_RULES = { telemetry: 'R704', wireless: 'R904' } as const;
 
 /** Flag file on the Robot Controller: while it exists, the Kinetic server does not run (adb shell rm it to undo). */
 export const COMPETITION_FLAG_FILE = '/sdcard/FIRST/kinetic.competition';
@@ -817,4 +843,66 @@ export interface HelloFeaturesExt {
   competitionMode?: boolean; // the robot accepts CompetitionCmd
   liveTuning?: boolean; // live-tuning lock state at connect (false = locked); LIVE_TUNING_TOPIC follows changes
   roles?: boolean; // the robot library sets meta.role (look up by role first, by name second)
+  gamepadMonitor?: boolean; // the robot accepts GamepadMonitorCmd and publishes GAMEPAD_TOPICS
+  controls?: boolean; // the robot library has Kinetic.controls (control maps under GAMEPAD_TOPICS.controlsPrefix)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Gamepad monitor and controller labels (Controllers page; Kinetic.controls).
+// ---------------------------------------------------------------------------------------------------------------
+
+export const GAMEPAD_MONITOR_RENEW_MS = 2000;
+export const GAMEPAD_MONITOR_LEASE_MS = 5000;
+/** Topics of the gamepad monitor (roles 'gamepad' and 'gamepadType') and of Kinetic.controls (role 'controlMap'). */
+export const GAMEPAD_TOPICS = {
+  pad1: 'Kinetic/Gamepad1',
+  pad2: 'Kinetic/Gamepad2',
+  type1: 'Kinetic/Gamepad1/Type',
+  type2: 'Kinetic/Gamepad2/Type',
+  controlsPrefix: 'Kinetic/Controls/',
+} as const;
+/**
+ * Gamepad snapshot, double[GAMEPAD_SNAPSHOT_LENGTH]: [0] layout version, [1..4] left_stick_x, left_stick_y,
+ * right_stick_x, right_stick_y (SDK sign, rounded to 0.001), [5..6] left_trigger, right_trigger, [7] button bits
+ * (GAMEPAD_BITS order), [8..11] touchpad finger 1 x, y and finger 2 x, y (0 when up), [12] flags (GAMEPAD_FLAGS).
+ * A decoder that gets a different version or length shows the "unsupported" status.
+ */
+export const GAMEPAD_SNAPSHOT_VERSION = 1;
+export const GAMEPAD_SNAPSHOT_LENGTH = 13;
+/** Button bit order of the snapshot (bit 0 first); Java: GamepadSnapshot.BITS. */
+export const GAMEPAD_BITS = [
+  'a', 'b', 'x', 'y', 'dpad_up', 'dpad_down', 'dpad_left', 'dpad_right', 'left_bumper', 'right_bumper',
+  'back', 'start', 'guide', 'left_stick_button', 'right_stick_button', 'touchpad', 'touchpad_finger_1', 'touchpad_finger_2',
+] as const;
+/** Snapshot flags: assigned (id != -1), injected by Kinetic, synthetic (id == -2), and no active OpMode. */
+export const GAMEPAD_FLAGS = { assigned: 1, injected: 2, synthetic: 4, noOpMode: 8 } as const;
+
+/** Every control id (canonical = the FTC SDK Gamepad field names), in the Controllers spec order. */
+export const CONTROL_IDS = [
+  'a', 'b', 'x', 'y',
+  'dpad_up', 'dpad_down', 'dpad_left', 'dpad_right',
+  'left_bumper', 'right_bumper',
+  'left_trigger', 'right_trigger',
+  'back', 'start', 'guide',
+  'left_stick_button', 'right_stick_button',
+  'left_stick', 'right_stick',
+  'left_stick_x', 'left_stick_y', 'right_stick_x', 'right_stick_y',
+  'touchpad',
+] as const;
+export type ControlId = (typeof CONTROL_IDS)[number];
+export type BindModeWire = 'press' | 'hold' | 'toggle' | 'axis' | 'other';
+/** Value of a Kinetic/Controls/<name> topic (role controlMap). */
+export interface ControlMapValue {
+  v: 1;
+  name: string;
+  opMode?: string;
+  bindings: {
+    pad: 1 | 2;
+    control: string;
+    with?: string[];
+    action: string;
+    mode: BindModeWire;
+    initOnly?: boolean;
+    note?: string;
+  }[];
 }
