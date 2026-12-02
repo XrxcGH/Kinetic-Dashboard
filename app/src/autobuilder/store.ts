@@ -20,8 +20,6 @@ export type DocOrigin = DocOriginKind;
 export type RobotSync = RobotSyncState;
 export type { LoadError };
 
-export type DocOf<K extends FileKind> = K extends 'path' ? KPath : KAuto;
-
 export interface DocEntry<T = KPath | KAuto> {
   kind: FileKind;
   name: string;
@@ -33,8 +31,6 @@ export interface DocEntry<T = KPath | KAuto> {
   origin: DocOrigin;
   robotSync: RobotSync;
 }
-export type PathEntry = DocEntry<KPath> & { kind: 'path' };
-export type AutoEntry = DocEntry<KAuto> & { kind: 'auto' };
 
 export interface ProjectEntry {
   savedJson: string | null;
@@ -537,14 +533,6 @@ export const useAutoBuilder = create<AutoBuilderState>((set, get) => {
 
 export function activeEntry(s: AutoBuilderState): DocEntry | null {
   return s.active ? s.files[s.active] ?? null : null;
-}
-
-export function pathDoc(s: AutoBuilderState, name: string): KPath | null {
-  return (s.files[fileKey('path', name)]?.doc as KPath | undefined) ?? null;
-}
-
-export function autoDoc(s: AutoBuilderState, name: string): KAuto | null {
-  return (s.files[fileKey('auto', name)]?.doc as KAuto | undefined) ?? null;
 }
 
 /** Every loaded path by name (new object each call; memoize in components). */

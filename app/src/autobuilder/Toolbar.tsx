@@ -173,7 +173,7 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
           {entry ? (
             <>
               <AbIcon name={entry.kind === 'path' ? 'path' : 'auto'} />
-              <span className="ab-tb-name" title={entry.name}>
+              <span className="ab-tb-name" title={entry.name} data-audit-allow-truncate>
                 {entry.name}
               </span>
               <span className="sr-only">{entry.kind === 'path' ? 'path' : 'auto'}</span>

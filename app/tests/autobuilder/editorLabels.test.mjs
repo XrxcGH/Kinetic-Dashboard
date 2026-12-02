@@ -56,9 +56,12 @@ test('draw(): field and preset text go into the placer, and the first flush come
     d,
     [
       'this.placer.reset(',
+      'notesLayout(ctx, this.hudNotes(m, C)', // the HUD notes' box, before any label is placed
+      'placer.box(notesBox, 2)',
       'drawField(',
       'drawOp(',
       'this.drawKeepOuts(',
+      'this.drawOtherPaths(ctx, m, m.pm, C, placer)', // the other paths' names are field chips
       'this.registerEditLayers(m, placer)',
       'placer.flush()', // first flush: the field chips
       'this.drawKeepOutHandles(',
@@ -76,7 +79,14 @@ test('draw(): field and preset text go into the placer, and the first flush come
 
 test('registerEditLayers(): the open path, or each path of the open auto, is registered before the first flush', () => {
   const r = method('registerEditLayers');
-  assert.match(r, /placer\.path\(pts, false, 0\.8\)/);
+  assert.match(r, /placer\.path\(pts, false, OVER_WT\)/);
+  // a line drawn over the chips later costs more than a field chip may (it moves or is left out)
+  const wt = Number(/const OVER_WT = (\d+(?:\.\d+)?);/.exec(SRC)?.[1]);
+  assert.ok(wt * 0.5 > 3, 'crossing the path costs more than a field chip may cost');
+  // the rotation knobs (stem and knob) and the robots drawn later are registered too
+  assert.match(r, /placer\.line\(cx, cy, kx, ky, OVER_WT\)/);
+  assert.match(r, /placer\.block\(kx, ky, 8\)/);
+  assert.ok(r.includes('this.registerFootprint(placer'), 'robot footprints are registered');
   assert.ok(r.includes('pm.curve') && r.includes('am.tl.drives'), 'both the path and the auto are covered');
 });
 
@@ -84,10 +94,12 @@ test('drawKeepOuts(): outlines and name boxes are registered; the handles draw a
   const k = method('drawKeepOuts');
   assert.match(k, /placer\.path\(poly\.flat\(\), true, 0\.6\)/);
   assert.match(k, /placer\.soft\(circle\.x, circle\.y, circle\.r/);
-  assert.match(k, /placer\.box\(box, 2\)/);
-  // the no-go names keep their own placement (their box is the hit area) and report to the UI audit
-  assert.match(k, /body\.box = box/);
-  assert.match(k, /auditLabel\(ctx, text, L\.x, y, font, 'ab:keepOut'\)/);
+  // the no-go names are chips placed by the placer (their box is the hit area) and report to the UI audit
+  assert.match(k, /placer\.label\(\{/);
+  assert.match(k, /group: 'ab:keepOut'/);
+  assert.match(k, /keep: k\.id === sel\?\.id/);
+  assert.match(k, /body\.box = \{ x: box\.x, y: box\.y, w: chip\.w, h: chip\.h \}/);
+  assert.match(k, /drawChipText\([^;]*src: 'ab:keepOut'/);
   // the handles are not drawn here (they would sit under the field chips), only kept free of them
   assert.ok(!k.includes('drawKnob(') && !k.includes('scene.points.push'), 'no handle drawing in drawKeepOuts');
   assert.match(k, /placer\.block\(p\.x, p\.y/);

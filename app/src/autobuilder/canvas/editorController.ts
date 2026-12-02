@@ -14,18 +14,41 @@
 // - Right-click deletes the item under the pointer; `[` and `]` step the selection through the file's items (keyboard
 //   users), Escape cancels a drag (one undo step), leaves a tool, then clears the selection.
 // - Double-clicking a path of an open auto opens that path.
-import { AUTO_TOPICS, type AllianceColor, type KAuto, type KKeepOut, type KPath, type KPoint, type KProject } from '@shared/protocol';
+import { AUTO_TOPICS, type AllianceColor, type KAuto, type KKeepOut, type KPath, type KPoint, type KProject, type KRobotConfig } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
-import { cornerAnchor, drawField, FIELD_TILE_BAND, fieldRect, drawInfoBox, drawOp, drawRobot, fitText, frameHeadingToPedro, fromFrame, makeView, Placer, toField, toScreen, type BoxRect, type View } from '../../field/fieldView';
+import {
+  anchorCands,
+  aroundInto,
+  chipBox,
+  cornerAnchor,
+  drawChipText,
+  drawField,
+  drawInfoBox,
+  drawOp,
+  drawRobot,
+  FIELD_TILE_BAND,
+  fieldRect,
+  fitText,
+  frameHeadingToPedro,
+  fromFrame,
+  LABEL_MIN_PX,
+  makeView,
+  Placer,
+  putCand,
+  readableInk,
+  toField,
+  toScreen,
+  type BoxRect,
+  type View,
+} from '../../field/fieldView';
 import { fieldPreset } from '../../field/presets';
 import { drawLegend, drawRoute, routeColors, type LegendKind } from '../../field/routeDraw';
-import { asFieldFrame, parseRoutePlan } from '../../field/routePlan';
-import { auditText, canvasAuditOn } from '../../lib/canvasAudit';
+import { asFieldFrame, parseRoutePlan, type RoutePlanView } from '../../field/routePlan';
 import { monoFont, palette, prepCanvas, uiFont, withAlpha } from '../../lib/canvas';
 import { numArray } from '../../lib/num';
 import { autoTimeline, pathIssues, pathTrajectory } from '../derived';
 import { angleBetween, dragShapeHandle, keepOutHandles, snapAngleDeg, snapAroundAnchor, snapPoint, translateShape, GUIDE_SNAP_PX, type KeepOutHandle, type SnapGuide } from '../math/editor';
-import { collisionStretches, collidingObstacleIds, shapePolygon, type CollisionIssue } from '../math/collision';
+import { collisionStretches, collidingObstacleIds, footprintCorners, shapePolygon, type CollisionIssue } from '../math/collision';
 import { convertPoint, flipPath, flipPose, flipsFor, fromPedro, toPedro } from '../math/frames';
 import { poseAtTime, routePlanFor, type AutoTimeline } from '../math/timeline';
 import { physicalCaps, sampleAt, timeAtT, wrapDeg, type Trajectory } from '../math/trajectory';
@@ -65,10 +88,11 @@ import {
   haloText,
   hatch,
   hoverHalo,
+  notesLayout,
   pathOf,
   ring,
-  textBox,
   type EditorColors,
+  type NoteLine,
   type ToScreen,
 } from './draw';
 import {
@@ -80,8 +104,8 @@ import {
   curveRange,
   flipDisp,
   flipDispRotation,
+  keepOutFromShape,
   nearestOnCurve,
-  newKeepOut,
   nextName,
   pointOnPath,
   rectFromCorners,
@@ -208,16 +232,58 @@ const TOOL_HINT: Partial<Record<AutoBuilderState['tool'], string>> = {
 /** A number with d decimals, or a dash when it is not finite (canvas text and the field's accessible summary). */
 export const fmt = (n: number, d = 1) => (Number.isFinite(n) ? n.toFixed(d) : '—');
 
-/** Records a centered label drawn by the editor itself for the UI audit's canvas label checks (a no-op outside the audit). */
-function auditLabel(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, font: string, src: string) {
-  if (!canvasAuditOn()) return;
-  ctx.save();
-  ctx.font = font;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  auditText(ctx, text, x, y, src);
-  ctx.restore();
+/**
+ * Weight of a line drawn AFTER the first flush (the open path, the routes of an auto, robots) for the labels placed
+ * there.  Those labels are chips, so a line drawn before them (a tile line, a zone outline) stays under the chip, but a
+ * line drawn later runs over the text.  Crossing one costs 4 (with the default line cost of 0.5): more than a field
+ * chip may cost (3), so a field chip moves or, with no free spot, is left out rather than drawn under the path; a no-go
+ * area's name takes any free spot in its area first.
+ */
+const OVER_WT = 8;
+
+/**
+ * Spots for a no-go area's name: on its anchor first (anchorCands), then anywhere inside a big enough area, nearest the
+ * anchor first, so a name can leave a spot that a route or a path runs over.
+ */
+function keepOutCands(placer: Placer, ax: number, ay: number, w: number, h: number, area: BoxRect): [number, number][] {
+  const out = anchorCands(ax, ay, w, h, placer);
+  if (area.w < w + 8 || area.h < h + 8) return out;
+  const extra: [number, number, number][] = [];
+  const nx = Math.max(1, Math.min(8, Math.floor(area.w / 24)));
+  const ny = Math.max(1, Math.min(8, Math.floor(area.h / 18)));
+  for (let i = 0; i <= nx; i++)
+    for (let j = 0; j <= ny; j++) {
+      const x = area.x + 4 + ((area.w - w - 8) * i) / nx;
+      const y = area.y + 4 + ((area.h - h - 8) * j) / ny;
+      extra.push([x, y, Math.hypot(x + w / 2 - ax, y + h / 2 - ay)]);
+    }
+  extra.sort((a, b) => a[2] - b[2]);
+  let n = out.length;
+  for (const [x, y] of extra) n = putCand(out, n, x, y);
+  out.length = n;
+  return out;
 }
+
+/**
+ * A chip's text rectangle grown by 1 px on each side: a line that only grazes the glyphs still counts as crossing
+ * them (the audit measures the ink, which can start a pixel before the advance box).
+ */
+const inkMargin = (r: BoxRect): BoxRect => ({ x: r.x - 1, y: r.y - 1, w: r.w + 2, h: r.h + 2 });
+
+/**
+ * Where a rotation knob sits for a robot at field point (x, y) turned rotRad, whose center is (cx, cy) on screen: beyond
+ * the front edge, at least 26 px from the center.
+ */
+function knobPoint(scr: ToScreen, robot: KRobotConfig, cx: number, cy: number, rotRad: number, x: number, y: number): [number, number] {
+  const reach = Math.max(robot.lengthIn, robot.widthIn) / 2 + robot.bumperIn + 5;
+  const [ex, ey] = scr(x + Math.cos(rotRad) * reach, y + Math.sin(rotRad) * reach);
+  const L = Math.hypot(ex - cx, ey - cy);
+  const want = Math.max(26, L);
+  return L < 1e-6 ? [cx + want, cy] : [cx + ((ex - cx) / L) * want, cy + ((ey - cy) / L) * want];
+}
+
+/** The route steps drawRoute draws a robot footprint for. */
+const ROUTE_FOOTPRINT_KINDS = new Set(['start', 'intake', 'score', 'park', 'end']);
 
 // ------------------------------------------------------------------------------------------------ controller
 
@@ -434,6 +500,10 @@ export class FieldEditorController {
     // to grab.  The route of an open auto flushes AGAIN right after drawRoute, so its labels keep off the field chips
     // (the placer keeps its obstacles until the next reset).  A last flush places anything the HUD queued.
     const placer = this.placer.reset(this.w, this.h);
+    // The HUD notes draw last, over everything: every label (the tile labels in their band too) keeps out from
+    // under them, and a tile label with no other spot is left out rather than cut by the notes' edge.
+    const notesBox = notesLayout(ctx, this.hudNotes(m, C), 8, 8, this.w - 16)?.box;
+    if (notesBox) placer.box(notesBox, 2);
     drawField(ctx, v, m.tiles, P, project.frame, placer);
     const preset = fieldPreset(project.fieldPreset);
     const fieldPx = m.S * v.scale;
@@ -449,6 +519,8 @@ export class FieldEditorController {
 
     const colliding = m.pm ? collidingObstacleIds(m.pm.issues) : new Set<string>();
     if (s.view.showKeepOuts) this.drawKeepOuts(ctx, m, C, scene, colliding, placer);
+    // the other paths of the folder are context, drawn with the field: their names are chips of the first flush
+    if (m.pm) this.drawOtherPaths(ctx, m, m.pm, C, placer);
 
     this.registerEditLayers(m, placer);
     placer.flush(); // first flush: the field chips, under every editing layer
@@ -476,16 +548,90 @@ export class FieldEditorController {
    */
   private registerEditLayers(m: Model, placer: Placer) {
     const pm = m.pm;
+    const s = m.s;
     if (pm) {
       const pts: number[] = [];
       for (const p of pm.curve) pts.push(...pm.scr(p.x, p.y));
-      placer.path(pts, false, 0.8);
+      placer.path(pts, false, OVER_WT);
       // soft: a chip may still sit near an anchor when nothing else fits (dropping LOAD while dragging would flicker)
-      for (const wp of pm.disp.waypoints) placer.soft(...pm.scr(wp.anchor.x, wp.anchor.y), 10, 2);
+      const n = pm.disp.waypoints.length;
+      pm.disp.waypoints.forEach((wp, i) => {
+        const [ax, ay] = pm.scr(wp.anchor.x, wp.anchor.y);
+        placer.soft(ax, ay, 10, 2);
+        // the control lines and handles (drawn over the chips; the handles must stay easy to grab)
+        for (const c of [i > 0 ? wp.prevControl : null, i < n - 1 ? wp.nextControl : null]) {
+          if (!c) continue;
+          const [cx, cy] = pm.scr(c.x, c.y);
+          placer.line(ax, ay, cx, cy, OVER_WT);
+          placer.block(cx, cy, 7);
+        }
+      });
+      for (const [x0, y0, x1, y1] of this.rotationTicks(m, pm)) placer.line(x0, y0, x1, y1, OVER_WT);
+      // event marker pins (their heads sit above the path)
+      for (const mk of pm.disp.eventMarkers) {
+        const p = pointOnPath(pm.disp, mk.t);
+        const [x, y] = pm.scr(p.x, p.y);
+        placer.block(x, y - 9, 8);
+      }
+      // the robots drawPath draws: at the preview time, the start and end ghosts, and the rotation targets
+      const traj = pm.traj;
+      if (traj && s.view.showRobot) {
+        const st = sampleAt(traj, Math.max(0, Math.min(traj.totalTimeS, s.preview.timeS)));
+        this.registerFootprint(placer, this.footprintScreen(pm.scr, st.x, st.y, st.rotationDeg, m.project.robot));
+      }
+      // a rotation knob: its stem from the robot center and the knob (drawn over the chips, so it stays easy to grab)
+      const knob = (x: number, y: number, rotDeg: number) => {
+        const [cx, cy] = pm.scr(x, y);
+        const [kx, ky] = knobPoint(pm.scr, m.project.robot, cx, cy, (rotDeg * Math.PI) / 180, x, y);
+        placer.line(cx, cy, kx, ky, OVER_WT);
+        placer.block(kx, ky, 8);
+      };
+      for (const [, i, rot] of this.endGhosts(pm)) {
+        const a = pm.disp.waypoints[i].anchor;
+        this.registerFootprint(placer, this.footprintScreen(pm.scr, a.x, a.y, rot, m.project.robot));
+        if (pm.holonomic) knob(a.x, a.y, rot);
+      }
+      if (pm.holonomic)
+        for (const rt of pm.disp.rotationTargets) {
+          const p = pointOnPath(pm.disp, rt.t);
+          this.registerFootprint(placer, this.footprintScreen(pm.scr, p.x, p.y, rt.rotationDeg, m.project.robot));
+          knob(p.x, p.y, rt.rotationDeg);
+        }
       return;
     }
     const am = m.am;
     if (!am) return;
+    // the robot at the preview time (drawn after the route)
+    if (s.view.showRobot) {
+      const pose = poseAtTime(am.tl, s.preview.timeS);
+      if (pose) this.registerFootprint(placer, this.footprintScreen(m.pscr, pose.x, pose.y, pose.rotationDeg, m.project.robot));
+    }
+    // the route's footprints (start, intake, score, park, end): drawRoute registers them only as it draws them
+    const pv = this.routePlan(m, am);
+    if (pv) {
+      const frame = asFieldFrame(m.project.frame) ?? 'pedro';
+      const r = m.project.robot;
+      const hl = (r.lengthIn + 2 * r.bumperIn) / 2;
+      const hw = (r.widthIn + 2 * r.bumperIn) / 2;
+      const poses = pv.steps.filter((st) => st.pose && ROUTE_FOOTPRINT_KINDS.has(st.kind)).map((st) => st.pose!);
+      if (!pv.hasExplicitEnd && pv.endPose) poses.push(pv.endPose);
+      for (const pose of poses) {
+        const [px, py] = fromFrame(frame, m.S, pose[0], pose[1]);
+        const h = frameHeadingToPedro(frame, pose[2] ?? 0);
+        const c = Math.cos(h);
+        const sn = Math.sin(h);
+        const pts: number[] = [];
+        for (const [fx, ly] of [
+          [hl, hw],
+          [hl, -hw],
+          [-hl, -hw],
+          [-hl, hw],
+        ])
+          pts.push(...toScreen(m.view, px + fx * c - ly * sn, py + fx * sn + ly * c));
+        const [cx, cy] = toScreen(m.view, px, py);
+        this.registerFootprint(placer, { pts, cx, cy });
+      }
+    }
     for (const d of am.tl.drives) {
       const st = d.traj.states;
       const pts: number[] = [];
@@ -495,7 +641,7 @@ export class FieldEditorController {
         const p = toPedro(d.traj.frame, m.S, st[i].x, st[i].y);
         pts.push(...toScreen(m.view, p.x, p.y));
       }
-      placer.path(pts, false, 0.8);
+      placer.path(pts, false, OVER_WT);
     }
     const sp = am.doc.startingPose;
     if (sp) {
@@ -521,7 +667,7 @@ export class FieldEditorController {
     const { project, s } = m;
     const editing = this.keepOutEditing(m);
     const sel = s.selection.kind === 'keepOut' ? s.selection : null;
-    const labels: { k: KKeepOut; x: number; y: number; active: boolean }[] = [];
+    const labels: { k: KKeepOut; x: number; y: number; active: boolean; area: BoxRect }[] = [];
     for (const k of project.keepOut) {
       const active = k.enabled && (k.alliance === 'both' || k.alliance === m.alliance);
       const isSel = sel?.id === k.id;
@@ -592,7 +738,7 @@ export class FieldEditorController {
       ctx.restore();
       if (bh < 44 || bw < nameW + 12) ly = Math.min(...ys) - 11;
       else if (isSel) ly -= 18;
-      labels.push({ k, x: lx, y: ly, active });
+      labels.push({ k, x: lx, y: ly, active, area: { x: Math.min(...xs), y: Math.min(...ys), w: bw, h: bh } });
       const flatPoly = poly.flat();
       scene.bodies.push(
         editing
@@ -600,38 +746,49 @@ export class FieldEditorController {
           : { item: { kind: 'keepOut', id: k.id }, priority: PRIORITY.keepOutOutline, poly: circle ? undefined : flatPoly, circle: circle ?? undefined, outline: HIT_PX.outline },
       );
     }
-    // labels on top of every area (name; scope words so meaning never depends on color).  Areas often share a
-    // center line (a structure inside a field half), so a label that would cover one already placed moves down or
-    // up a line; the selected area and the ones that apply keep their spots, so the off ones move.
-    const placed: BoxRect[] = [];
-    const covers = (b: BoxRect) => placed.some((q) => b.x < q.x + q.w && q.x < b.x + b.w && b.y < q.y + q.h && q.y < b.y + b.h);
-    const rank = (L: (typeof labels)[number]) => (L.k.id === sel?.id ? 2 : L.active ? 1 : 0);
-    for (const L of labels.slice().sort((a, b) => rank(b) - rank(a))) {
+    // Names on chips, placed at the first flush with the field's own labels (name; scope words so meaning never
+    // depends on color).  The chip hides the tile lines and zone outlines under it; the placer keeps the names off
+    // each other, off the field chips, and off the path and robots drawn later.  Areas often share a center line (a
+    // structure inside a field half): the selected area and the ones that apply are placed first, so the off ones
+    // move.  A name with no clear spot (a small field, or a path across the whole area) is left out rather than drawn
+    // over another label or under the path; the area's own outline is still its hit target.  The selected area's name
+    // always shows.
+    const font = uiFont(LABEL_MIN_PX, 700);
+    const panel = C.P.panel;
+    for (const L of labels) {
       const { k } = L;
       const tags: string[] = [];
       if (!k.enabled) tags.push('off');
       else if (k.alliance !== 'both') tags.push(`${k.alliance} only`);
       if (k.autoOnly) tags.push('AUTO');
-      const text = fitText(ctx, tags.length ? `${k.name} · ${tags.join(', ')}` : k.name, 180);
-      const font = uiFont(11, 700);
-      let y = L.y;
-      let box = textBox(ctx, text, L.x, y, font);
-      for (const dy of [18, -18, 36, -36, 54, -54]) {
-        if (!covers(box)) break;
-        y = L.y + dy;
-        box = textBox(ctx, text, L.x, y, font);
-      }
-      placed.push(box);
-      // the name keeps its own spot (its box is the hit area in scene.bodies); the field chips keep off it
-      placer.box(box, 2);
-      haloText(ctx, text, L.x, y, L.active ? C.keepOut : C.muted, C.halo, font);
-      auditLabel(ctx, text, L.x, y, font, 'ab:keepOut');
-      const body = scene.bodies.find((b) => b.item.kind === 'keepOut' && b.item.id === k.id);
-      if (body) body.box = box;
-      if (colliding.has(k.id)) {
-        alertBadge(ctx, box.x + box.w + 9, y, C);
-        placer.block(box.x + box.w + 9, y, 9);
-      }
+      const text = fitText(ctx, tags.length ? `${k.name} · ${tags.join(', ')}` : k.name, 180, font);
+      const chip = chipBox(ctx, font, text, 4, 1);
+      const badge = colliding.has(k.id) ? 20 : 0; // the "!" badge right of the chip
+      const tone = L.active ? C.keepOut : C.muted;
+      placer.label({
+        prio: k.id === sel?.id ? 38 : L.active ? 34 : 32,
+        w: chip.w + badge,
+        h: chip.h,
+        text: inkMargin(chip.text),
+        em: LABEL_MIN_PX,
+        group: 'ab:keepOut',
+        cands: keepOutCands(placer, L.x + badge / 2, L.y, chip.w + badge, chip.h, L.area),
+        // Far spots in the area are fine, but never one the path, a route, or a robot outline drawn later runs over
+        // (one such line costs 16): with no such spot the name is left out.
+        lineCost: 2,
+        softCost: 4,
+        maxCost: 12,
+        keep: k.id === sel?.id,
+        draw: (box) => {
+          const chipRect = { x: box.x, y: box.y, w: chip.w, h: chip.h };
+          drawChipText(ctx, text, chipRect, { font, color: readableInk(tone, panel, C.P.text), bg: panel, border: withAlpha(tone, 0.6), padX: 4, padY: 1, radius: 4, src: 'ab:keepOut' });
+          if (badge) alertBadge(ctx, box.x + chip.w + 10, box.y + chip.h / 2, C);
+        },
+        placed: (box) => {
+          const body = scene.bodies.find((b) => b.item.kind === 'keepOut' && b.item.id === k.id);
+          if (body && box) body.box = { x: box.x, y: box.y, w: chip.w, h: chip.h };
+        },
+      });
     }
     // the handles of the selected area draw after the first flush (drawKeepOutHandles), over the field chips; the
     // chips keep off them
@@ -667,7 +824,7 @@ export class FieldEditorController {
     }
   }
 
-  private drawOtherPaths(ctx: CanvasRenderingContext2D, m: Model, pm: PathModel, C: EditorColors) {
+  private drawOtherPaths(ctx: CanvasRenderingContext2D, m: Model, pm: PathModel, C: EditorColors, placer: Placer) {
     const s = m.s;
     if (!s.view.showOtherPaths) return;
     const folder = pm.doc.folder ?? null;
@@ -689,10 +846,79 @@ export class FieldEditorController {
       pathOf(ctx, pts);
       ctx.stroke();
       ctx.restore();
-      // the name at the middle of the curve: path ends sit on zones and starting spots that have labels of their own
-      const mid = pts[Math.floor(pts.length / 2)];
-      if (mid) haloText(ctx, fitText(ctx, p.name, 120), mid[0], mid[1] - 12, C.muted, C.halo, uiFont(10, 600));
+      if (pts.length < 2) continue;
+      // labels would rather not cover the faint line, but may (it is context, not something to grab)
+      placer.path(pts.flat(), false, 0.3);
+      // The name next to the middle of the curve (path ends sit on zones and starting spots that have labels of their
+      // own), else next to a third of the way along: a chip, so a line under it stays under it.  Dropped when the
+      // field is too crowded: the name is in the file list, and the curve is only context.
+      const font = uiFont(LABEL_MIN_PX, 600);
+      const text = fitText(ctx, p.name, 120, font);
+      const chip = chipBox(ctx, font, text, 4, 1);
+      const cands = placer.list();
+      let n = 0;
+      for (const f of [0.5, 0.35, 0.65]) {
+        const [x, y] = pts[Math.min(pts.length - 1, Math.floor(pts.length * f))];
+        n = aroundInto(cands, n, x, y, 4, chip.w, chip.h, 3);
+      }
+      cands.length = n;
+      placer.label({
+        prio: 20,
+        w: chip.w,
+        h: chip.h,
+        text: inkMargin(chip.text),
+        em: LABEL_MIN_PX,
+        group: 'ab:otherPath',
+        cands,
+        maxCost: 3,
+        draw: (box) => drawChipText(ctx, text, box, { font, color: C.muted, bg: C.P.panel, border: withAlpha(C.muted, 0.45), padX: 4, padY: 1, radius: 4, src: 'ab:otherPath' }),
+      });
     }
+  }
+
+  /** Outline (screen px, flat) and center of a robot footprint at a pose of the path or project frame. */
+  private footprintScreen(scr: ToScreen, x: number, y: number, rotationDeg: number, robot = this.model?.project.robot): { pts: number[]; cx: number; cy: number } | null {
+    if (!robot) return null;
+    const pts: number[] = [];
+    for (const p of footprintCorners(robot, x, y, rotationDeg)) pts.push(...scr(p.x, p.y));
+    const [cx, cy] = scr(x, y);
+    return { pts, cx, cy };
+  }
+
+  /** Registers a robot footprint drawn after the first flush: labels keep off its outline and would rather not cover it. */
+  private registerFootprint(placer: Placer, fp: { pts: number[]; cx: number; cy: number } | null) {
+    if (!fp) return;
+    placer.path(fp.pts, true, OVER_WT);
+    let r = 0;
+    for (let i = 0; i + 1 < fp.pts.length; i += 2) r = Math.max(r, Math.hypot(fp.pts[i] - fp.cx, fp.pts[i + 1] - fp.cy));
+    placer.soft(fp.cx, fp.cy, r, 1);
+  }
+
+  /** The rotation ticks of the open path (holonomic, trajectory shown): the robot's facing every ~16 in, 9 px long. */
+  private rotationTicks(m: Model, pm: PathModel): [number, number, number, number][] {
+    const traj = pm.traj;
+    const out: [number, number, number, number][] = [];
+    if (!traj || !pm.holonomic || !m.s.view.showTrajectory || traj.lengthIn <= 1) return out;
+    const step = 16;
+    for (let d = step; d < traj.lengthIn - step / 2; d += step) {
+      const st = sampleAt(traj, timeAtDistanceSafe(traj, d));
+      const [x0, y0] = pm.scr(st.x, st.y);
+      const r = (st.rotationDeg * Math.PI) / 180;
+      const [x1, y1] = pm.scr(st.x + Math.cos(r) * 4, st.y + Math.sin(r) * 4);
+      const L = Math.hypot(x1 - x0, y1 - y0) || 1;
+      out.push([x0, y0, x0 + ((x1 - x0) / L) * 9, y0 + ((y1 - y0) / L) * 9]);
+    }
+    return out;
+  }
+
+  /** The start and end robot ghosts of the open path: which, waypoint index, rotation (deg). */
+  private endGhosts(pm: PathModel): ['start' | 'end', number, number][] {
+    const n = pm.disp.waypoints.length;
+    if (n < 2) return [];
+    return [
+      ['start', 0, pm.holonomic ? pm.disp.idealStartingState.rotationDeg : this.travelRotation(pm, 0)],
+      ['end', n - 1, pm.holonomic ? pm.disp.goalEndState.rotationDeg : this.travelRotation(pm, n - 1)],
+    ];
   }
 
   private drawPath(ctx: CanvasRenderingContext2D, m: Model, pm: PathModel, C: EditorColors, scene: HitScene) {
@@ -708,8 +934,6 @@ export class FieldEditorController {
     const scrPts = curveScr.map((p) => [p.sx, p.sy] as [number, number]);
     const rangeScr = (t0: number, t1: number) => curveRange(pm.curve, t0, t1).map((p) => scr(p.x, p.y));
     const posAt = (t: number) => pointOnPath(disp, t);
-
-    this.drawOtherPaths(ctx, m, pm, C);
 
     // zones under everything else of the path
     disp.constraintZones.forEach((z) => drawStretch(ctx, rangeScr(z.minT, z.maxT), C.zone, 16, 0.3));
@@ -732,21 +956,16 @@ export class FieldEditorController {
     scene.curves.push({ pts: curveScr.map((p) => ({ x: p.sx, y: p.sy, t: p.t })), r: HIT_PX.curve, priority: PRIORITY.curve, make: (t) => ({ kind: 'curve', t }) });
 
     // rotation ticks: the robot's facing every ~16 in (holonomic only)
-    if (traj && pm.holonomic && s.view.showTrajectory && traj.lengthIn > 1) {
-      const step = 16;
+    const ticks = this.rotationTicks(m, pm);
+    if (ticks.length) {
       ctx.save();
       ctx.strokeStyle = withAlpha(C.ink, 0.55);
       ctx.lineWidth = 1.5;
       ctx.lineCap = 'round';
-      for (let d = step; d < traj.lengthIn - step / 2; d += step) {
-        const st = sampleAt(traj, timeAtDistanceSafe(traj, d));
-        const [x0, y0] = scr(st.x, st.y);
-        const r = (st.rotationDeg * Math.PI) / 180;
-        const [x1, y1] = scr(st.x + Math.cos(r) * 4, st.y + Math.sin(r) * 4);
-        const L = Math.hypot(x1 - x0, y1 - y0) || 1;
+      for (const [x0, y0, x1, y1] of ticks) {
         ctx.beginPath();
         ctx.moveTo(x0, y0);
-        ctx.lineTo(x0 + ((x1 - x0) / L) * 9, y0 + ((y1 - y0) / L) * 9);
+        ctx.lineTo(x1, y1);
         ctx.stroke();
       }
       ctx.restore();
@@ -776,28 +995,17 @@ export class FieldEditorController {
     }
 
     const robot = project.robot;
-    const reach = Math.max(robot.lengthIn, robot.widthIn) / 2 + robot.bumperIn;
 
     // robot at the preview time (under the handles, so they stay visible and grabbable)
     if (traj && s.view.showRobot) {
       const st = sampleAt(traj, Math.max(0, Math.min(traj.totalTimeS, s.preview.timeS)));
       drawFootprint(ctx, scr, robot, st.x, st.y, st.rotationDeg, { color: C.robot, mechanisms: true, labels: true, scale: m.view.scale }, C);
     }
-    const knobDist = (cxs: number, cys: number, r: number, x: number, y: number): [number, number] => {
-      // knob beyond the front edge, at least 26 px from the center
-      const [ex, ey] = scr(x + Math.cos(r) * (reach + 5), y + Math.sin(r) * (reach + 5));
-      const L = Math.hypot(ex - cxs, ey - cys);
-      const want = Math.max(26, L);
-      return L < 1e-6 ? [cxs + want, cys] : [cxs + ((ex - cxs) / L) * want, cys + ((ey - cys) / L) * want];
-    };
+    const knobDist = (cxs: number, cys: number, r: number, x: number, y: number) => knobPoint(scr, robot, cxs, cys, r, x, y);
 
     // start and end robot ghosts with rotation knobs (holonomic)
     if (n >= 2) {
-      const ends: ['start' | 'end', number, number][] = [
-        ['start', 0, pm.holonomic ? disp.idealStartingState.rotationDeg : this.travelRotation(pm, 0)],
-        ['end', n - 1, pm.holonomic ? disp.goalEndState.rotationDeg : this.travelRotation(pm, n - 1)],
-      ];
-      for (const [which, i, rot] of ends) {
+      for (const [which, i, rot] of this.endGhosts(pm)) {
         const a = disp.waypoints[i].anchor;
         drawFootprint(ctx, scr, robot, a.x, a.y, rot, { color: which === 'start' ? C.P.go : C.ink, ghost: true, scale: m.view.scale, alpha: 0.9 }, C);
         if (pm.holonomic) {
@@ -976,8 +1184,7 @@ export class FieldEditorController {
     }
     let kinds = new Set<LegendKind>();
     try {
-      const plan = routePlanFor(tl, am.doc, project, m.alliance, project.frame);
-      const pv = parseRoutePlan(plan);
+      const pv = this.routePlan(m, am);
       if (pv) {
         let current = -1;
         pv.steps.forEach((st, i) => {
@@ -1057,6 +1264,21 @@ export class FieldEditorController {
   }
 
   private routeHits: { x: number; y: number; r: number; text: string }[] = [];
+  /** The route plan of the open auto, built once per frame (registerEditLayers, then drawAuto). */
+  private routePlanMemo: { tl: AutoTimeline; doc: KAuto; project: KProject; alliance: AllianceColor; pv: RoutePlanView | null } | null = null;
+
+  private routePlan(m: Model, am: AutoModel): RoutePlanView | null {
+    const c = this.routePlanMemo;
+    if (c && c.tl === am.tl && c.doc === am.doc && c.project === m.project && c.alliance === m.alliance) return c.pv;
+    let pv: RoutePlanView | null = null;
+    try {
+      pv = parseRoutePlan(routePlanFor(am.tl, am.doc, m.project, m.alliance, m.project.frame));
+    } catch {
+      pv = null;
+    }
+    this.routePlanMemo = { tl: am.tl, doc: am.doc, project: m.project, alliance: m.alliance, pv };
+    return pv;
+  }
   private readoutShown = false;
   private autoHoverText: string | null = null;
   private autoKinds = new Set<LegendKind>();
@@ -1191,13 +1413,20 @@ export class FieldEditorController {
     draw(AUTO_TOPICS.pose, 'Robot (live)', false);
   }
 
-  private drawHud(ctx: CanvasRenderingContext2D, m: Model, C: EditorColors, scene: HitScene, placer: Placer) {
+  /** The HUD's notes in the top-left corner: a trajectory error, the flipped-alliance note, and the tool hint. */
+  private hudNotes(m: Model, C: EditorColors): NoteLine[] {
     const P = C.P;
-    const notes: { text: string; color: string; icon?: 'warn' }[] = [];
+    const notes: NoteLine[] = [];
     if (m.pm?.trajError) notes.push({ text: `Cannot build the trajectory: ${m.pm.trajError}`, color: P.text, icon: 'warn' });
     if (m.flipping) notes.push({ text: `${m.alliance === 'red' ? 'Red' : 'Blue'} alliance preview (flipped); edits change the ${m.project.defaultAlliance} drawing`, color: P.text2 });
     const hint = TOOL_HINT[m.s.tool];
     if (hint && (m.pm || m.s.tool.startsWith('keepOut') || m.s.tool === 'measure')) notes.push({ text: `${hint}. Esc to stop.`, color: P.text });
+    return notes;
+  }
+
+  private drawHud(ctx: CanvasRenderingContext2D, m: Model, C: EditorColors, scene: HitScene, placer: Placer) {
+    const P = C.P;
+    const notes = this.hudNotes(m, C);
     // The HUD draws over everything; its boxes go into the placer too, so the last flush (and the legend's choice of
     // corner) keeps off them.
     const avoid: (BoxRect | null)[] = [];
@@ -1515,7 +1744,7 @@ export class FieldEditorController {
 
   private createKeepOut(shape: KKeepOut['shape']) {
     const s = useAutoBuilder.getState();
-    const k = newKeepOut(s.project.keepOut, shape);
+    const k = keepOutFromShape(s.project.keepOut, shape);
     s.editProject((p) => ({ ...p, keepOut: [...p.keepOut, k] }), { select: { kind: 'keepOut', id: k.id, vertex: null } });
     this.lastHistoryKey = 'project';
     s.setTool('select');

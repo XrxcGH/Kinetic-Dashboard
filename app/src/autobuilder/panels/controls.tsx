@@ -7,7 +7,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { cssZoomFactor } from '../../lib/uiScale';
-import { formatNumber, metricHint, metricText, parseNumberText, stepValue, type NumberRule } from './logic';
+import { formatNumber, metricHint, metricText, parseNumberText, stepperRoom, stepValue, type NumberRule } from './logic';
 
 let gestureSeq = 0;
 /** A fresh gesture id (one per focus session of a field, or one per discrete action). */
@@ -135,6 +135,7 @@ export function NumberField(p: NumberFieldProps) {
   const metric = metricText(p.unit, p.value);
   const metricTip = metricHint(p.unit, p.value);
   const sliderVal = Math.max(p.slider?.min ?? 0, Math.min(p.slider?.max ?? 0, p.value ?? p.slider?.min ?? 0));
+  const room = stepperRoom({ unit: p.unit, decimals: p.integer ? 0 : decimals, min: p.min, max: p.max });
   return (
     <div
       className={`ab-num${p.disabled ? ' disabled' : ''}${p.className ? ` ${p.className}` : ''}`}
@@ -179,15 +180,18 @@ export function NumberField(p: NumberFieldProps) {
             {p.unit}
           </span>
         )}
-        <span className="ab-num-steps">
-          <button type="button" tabIndex={-1} disabled={p.disabled} aria-label={`Increase ${p.label}`} title={`Increase (Up arrow; Shift for ${formatNumber(bigStep, 3)})`} onClick={() => stepBy(1)}>
-            <svg viewBox="0 0 10 6" aria-hidden>
-              <path d="M1 5l4-4 4 4" />
+        {/* Side by side, so each step button is a full 24 px wide target (stacked halves would be 15 px tall).  A box
+            too narrow for the longest value, its unit, and both buttons hides them (stepperRoom), so the number is
+            never cut. */}
+        <span className={`ab-num-steps ${room === null ? 'room-none' : `room-${room}`}`}>
+          <button type="button" tabIndex={-1} disabled={p.disabled} aria-label={`Decrease ${p.label}`} title={`Decrease (Down arrow; Shift for ${formatNumber(bigStep, 3)})`} onClick={() => stepBy(-1)}>
+            <svg viewBox="0 0 10 10" aria-hidden>
+              <path d="M1.5 5h7" />
             </svg>
           </button>
-          <button type="button" tabIndex={-1} disabled={p.disabled} aria-label={`Decrease ${p.label}`} title={`Decrease (Down arrow; Shift for ${formatNumber(bigStep, 3)})`} onClick={() => stepBy(-1)}>
-            <svg viewBox="0 0 10 6" aria-hidden>
-              <path d="M1 1l4 4 4-4" />
+          <button type="button" tabIndex={-1} disabled={p.disabled} aria-label={`Increase ${p.label}`} title={`Increase (Up arrow; Shift for ${formatNumber(bigStep, 3)})`} onClick={() => stepBy(1)}>
+            <svg viewBox="0 0 10 10" aria-hidden>
+              <path d="M1.5 5h7M5 1.5v7" />
             </svg>
           </button>
         </span>

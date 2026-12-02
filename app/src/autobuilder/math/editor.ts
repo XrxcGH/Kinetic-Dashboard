@@ -1,124 +1,22 @@
-// Editor geometry helpers for the field canvas: hit-testing distances, nearest point on a path, keep-out handles,
-// snapping (0.5 in grid, tile seams, other anchors' x/y guidelines, 15° angles), and coordinate rounding.  Pure and
-// test-importable (no DOM).  All coordinates are in ONE frame chosen by the caller (normally the file/project frame);
-// tolerances are in the same units (convert screen pixels to inches with the view scale first).
+// Editor geometry helpers for the field canvas: distances, keep-out handles, and snapping (0.5 in grid, tile seams,
+// other anchors' x/y guidelines, 15° angles).  Pure and test-importable (no DOM).  All coordinates are in ONE frame
+// chosen by the caller (normally the file/project frame); tolerances are in the same units (convert screen pixels to
+// inches with the view scale first).
 import type { AutoFrame, KKeepOutShape, KPoint } from '@shared/protocol';
-import type { PathSampling } from './trajectory';
-import { pointInPolygon, segDist, shapePolygon } from './collision.ts';
+import { shapePolygon } from './collision.ts';
 import { fromPedro } from './frames.ts';
 import { DEG, RAD2DEG, wrapDeg } from './trajectory.ts';
 import { round3 } from '../model.ts';
 
 export const SNAP_GRID_IN = 0.5;
 export const SNAP_ANGLE_DEG = 15;
-/** Hit radius for the path curve (px) and the guideline snap distance (px). */
-export const CURVE_HIT_PX = 6;
+/** Guideline snap distance (px). */
 export const GUIDE_SNAP_PX = 6;
-
-/** A point rounded the way the editor writes it (3 decimals). */
-export function roundPoint(p: KPoint): KPoint {
-  return { x: round3(p.x), y: round3(p.y) };
-}
 
 export function distance(a: KPoint, b: KPoint): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   return Math.sqrt(dx * dx + dy * dy);
-}
-
-/** Distance from p to segment ab plus the closest point and its parameter f in [0, 1]. */
-export function closestOnSegment(p: KPoint, a: KPoint, b: KPoint): { x: number; y: number; f: number; dist: number } {
-  const abx = b.x - a.x;
-  const aby = b.y - a.y;
-  const l2 = abx * abx + aby * aby;
-  let f = l2 < 1e-18 ? 0 : ((p.x - a.x) * abx + (p.y - a.y) * aby) / l2;
-  f = f < 0 ? 0 : f > 1 ? 1 : f;
-  const x = a.x + f * abx;
-  const y = a.y + f * aby;
-  return { x, y, f, dist: distance(p, { x, y }) };
-}
-
-export interface NearestOnPath {
-  /** Waypoint t of the closest point (linear between samples). */
-  t: number;
-  distIn: number;
-  x: number;
-  y: number;
-  /** Distance from the query point. */
-  dist: number;
-  /** Index of the sample that starts the closest chord. */
-  index: number;
-}
-
-/** Closest point of the sampled curve to (x, y) (for curve hit-tests, double-click insert, and dragging along). */
-export function nearestOnSampling(sm: PathSampling, x: number, y: number): NearestOnPath {
-  const s = sm.samples;
-  const p = { x, y };
-  let best: NearestOnPath = { t: s[0].t, distIn: s[0].distIn, x: s[0].x, y: s[0].y, dist: distance(p, s[0]), index: 0 };
-  for (let k = 0; k + 1 < s.length; k++) {
-    const c = closestOnSegment(p, s[k], s[k + 1]);
-    if (c.dist < best.dist) {
-      best = { t: s[k].t + c.f * (s[k + 1].t - s[k].t), distIn: s[k].distIn + c.f * (s[k + 1].distIn - s[k].distIn), x: c.x, y: c.y, dist: c.dist, index: k };
-    }
-  }
-  return best;
-}
-
-/** Closest point of a flat polyline [x0, y0, x1, y1, ...]; index = the segment's first point. */
-export function nearestOnPolyline(pts: number[], x: number, y: number): { index: number; f: number; x: number; y: number; dist: number } | null {
-  if (pts.length < 2) return null;
-  const p = { x, y };
-  if (pts.length < 4) return { index: 0, f: 0, x: pts[0], y: pts[1], dist: distance(p, { x: pts[0], y: pts[1] }) };
-  let best: { index: number; f: number; x: number; y: number; dist: number } | null = null;
-  for (let i = 0; i + 3 < pts.length; i += 2) {
-    const c = closestOnSegment(p, { x: pts[i], y: pts[i + 1] }, { x: pts[i + 2], y: pts[i + 3] });
-    if (!best || c.dist < best.dist) best = { index: i / 2, f: c.f, x: c.x, y: c.y, dist: c.dist };
-  }
-  return best;
-}
-
-// ---- hit-testing
-
-export interface HitCandidate<T> {
-  item: T;
-  x: number;
-  y: number;
-  /** Hit radius (same units as x, y). */
-  radius: number;
-  /** Lower = wins (handles 0 > anchors 1 > rotation knobs 2 > markers/zone handles 3 > keep-out vertices 4). */
-  priority: number;
-}
-
-/** The candidate under (x, y): the best priority among those within their radius, then the nearest, then list order. */
-export function pickHit<T>(cands: HitCandidate<T>[], x: number, y: number): T | null {
-  let best: HitCandidate<T> | null = null;
-  let bestD = Infinity;
-  for (const c of cands) {
-    const dx = c.x - x;
-    const dy = c.y - y;
-    const d = Math.sqrt(dx * dx + dy * dy);
-    if (d > c.radius) continue;
-    if (!best || c.priority < best.priority || (c.priority === best.priority && d < bestD)) {
-      best = c;
-      bestD = d;
-    }
-  }
-  return best ? best.item : null;
-}
-
-/** True when p is inside the shape (keep-out body hit-test). */
-export function pointInShape(p: KPoint, shape: KKeepOutShape): boolean {
-  if (shape.type === 'circle') return distance(p, { x: shape.cx, y: shape.cy }) <= shape.r;
-  return pointInPolygon(p, shapePolygon(shape)!);
-}
-
-/** Distance from p to the shape's outline (for outline hit-tests; 0 means on the edge). */
-export function distanceToOutline(p: KPoint, shape: KKeepOutShape): number {
-  if (shape.type === 'circle') return Math.abs(distance(p, { x: shape.cx, y: shape.cy }) - shape.r);
-  const poly = shapePolygon(shape)!;
-  let best = Infinity;
-  for (let i = 0; i < poly.length; i++) best = Math.min(best, segDist(p, poly[i], poly[(i + 1) % poly.length]));
-  return best;
 }
 
 export type KeepOutHandle =
@@ -312,15 +210,4 @@ export function snapAroundAnchor(anchor: KPoint, p: KPoint, step = SNAP_ANGLE_DE
   const l = distance(anchor, p);
   const a = snapAngleDeg(angleBetween(anchor, p), step) * DEG;
   return { x: round3(anchor.x + l * Math.cos(a)), y: round3(anchor.y + l * Math.sin(a)) };
-}
-
-/** Clamps a point into the field (frame coordinates). */
-export function clampToField(frame: AutoFrame, S: number, p: KPoint): KPoint {
-  const lo = fromPedro(frame, S, 0, 0);
-  const hi = fromPedro(frame, S, S, S);
-  const minX = Math.min(lo.x, hi.x);
-  const maxX = Math.max(lo.x, hi.x);
-  const minY = Math.min(lo.y, hi.y);
-  const maxY = Math.max(lo.y, hi.y);
-  return { x: Math.min(maxX, Math.max(minX, p.x)), y: Math.min(maxY, Math.max(minY, p.y)) };
 }

@@ -87,15 +87,6 @@ export function haloText(ctx: Ctx, text: string, x: number, y: number, color: st
   ctx.restore();
 }
 
-/** Measured box of a halo label centered at (x, y) (for hit-testing and overlap checks). */
-export function textBox(ctx: Ctx, text: string, x: number, y: number, font = uiFont(11, 600)): BoxRect {
-  ctx.save();
-  ctx.font = font;
-  const w = ctx.measureText(text).width;
-  ctx.restore();
-  return { x: x - w / 2 - 3, y: y - 8, w: w + 6, h: 16 };
-}
-
 /** Selection / hover halo ring around a round handle. */
 export function ring(ctx: Ctx, x: number, y: number, r: number, color: string, width = 2, alpha = 1) {
   ctx.save();
@@ -470,24 +461,36 @@ function drawSpeedLegendCompact(ctx: Ctx, x: number, y: number, vMax: number, C:
   return { x, y: by, w, h };
 }
 
+export type NoteLine = { text: string; color: string; icon?: 'warn' };
+const NOTE_PAD = 9;
+const NOTE_LH = 18;
+const NOTE_ICON_W = 18;
+
+/** The lines that fit and the box drawNotes would draw at (x, y), or null when nothing fits. */
+export function notesLayout(ctx: Ctx, lines: NoteLine[], x: number, y: number, maxW: number): { box: BoxRect; fitted: NoteLine[] } | null {
+  if (!lines.length || maxW < 60) return null;
+  ctx.save();
+  ctx.font = uiFont(12, 600);
+  const fitted = lines.map((l) => ({ ...l, text: fitText(ctx, l.text, maxW - NOTE_PAD * 2 - (l.icon ? NOTE_ICON_W : 0)) })).filter((l) => l.text);
+  const w = fitted.length ? Math.max(...fitted.map((l) => ctx.measureText(l.text).width + (l.icon ? NOTE_ICON_W : 0))) + NOTE_PAD * 2 : 0;
+  ctx.restore();
+  if (!fitted.length) return null;
+  return { box: { x, y, w, h: fitted.length * NOTE_LH + 10 }, fitted };
+}
+
 /**
  * Notes in the top-left corner (tool hints, the flipped-alliance note, trajectory errors), in the UI font, each line
  * cut with an ellipsis to the canvas width.  Returns the box drawn (null when nothing was drawn).
  */
-export function drawNotes(ctx: Ctx, lines: { text: string; color: string; icon?: 'warn' }[], x: number, y: number, maxW: number, C: EditorColors): BoxRect | null {
-  if (!lines.length || maxW < 60) return null;
+export function drawNotes(ctx: Ctx, lines: NoteLine[], x: number, y: number, maxW: number, C: EditorColors): BoxRect | null {
+  const lay = notesLayout(ctx, lines, x, y, maxW);
+  if (!lay) return null;
+  const { fitted } = lay;
+  const { w, h } = lay.box;
+  const pad = NOTE_PAD;
+  const lh = NOTE_LH;
+  const iconW = NOTE_ICON_W;
   ctx.save();
-  ctx.font = uiFont(12, 600);
-  const pad = 9;
-  const lh = 18;
-  const iconW = 18;
-  const fitted = lines.map((l) => ({ ...l, text: fitText(ctx, l.text, maxW - pad * 2 - (l.icon ? iconW : 0)) })).filter((l) => l.text);
-  if (!fitted.length) {
-    ctx.restore();
-    return null;
-  }
-  const w = Math.max(...fitted.map((l) => ctx.measureText(l.text).width + (l.icon ? iconW : 0))) + pad * 2;
-  const h = fitted.length * lh + 10;
   ctx.fillStyle = withAlpha(C.P.panel, 0.94);
   ctx.strokeStyle = C.P.borderStrong;
   ctx.lineWidth = 1;

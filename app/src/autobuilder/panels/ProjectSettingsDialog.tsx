@@ -101,14 +101,6 @@ export function ProjectSettingsDialog({ open, tab, onTab, onClose }: ProjectSett
   );
 }
 
-/** Store-connected wrapper: mounts the dialog from store.dialog (the shell can use this or the plain component). */
-export function ProjectSettingsHost() {
-  const dialog = useAutoBuilder((s) => s.dialog);
-  const setDialog = useAutoBuilder((s) => s.setDialog);
-  if (!dialog || dialog.kind !== 'project') return null;
-  return <ProjectSettingsDialog open tab={dialog.tab} onTab={(t) => setDialog({ kind: 'project', tab: t })} onClose={() => setDialog(null)} />;
-}
-
 // ------------------------------------------------------------------------------------------------ robot
 
 function RobotTab() {

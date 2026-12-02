@@ -3,9 +3,11 @@
 // Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   capWarnings, changeProjectFrame, changeShapeType, formatNumber, insertionPoint, keyboardMove, matchingPreset, mirrorKeepOut,
-  nodeSpans, parseNumberText, patchRobot, pathAfterMove, removeKeepOut, robotWarnings, stepValue, updateKeepOut,
+  nodeSpans, parseNumberText, patchRobot, pathAfterMove, removeKeepOut, robotWarnings, stepperRoom, STEPPER_ROOMS, stepValue,
+  updateKeepOut,
 } from '../../src/autobuilder/panels/logic.ts';
 import { nodeAtPath } from '../../src/autobuilder/commandTree.ts';
 import { flipShape } from '../../src/autobuilder/canvas/geometry.ts';
@@ -33,6 +35,24 @@ test('number fields: parse, ranges, messages, formatting, steppers', () => {
   assert.equal(stepValue(179, 1, 15, { min: -180, max: 180 }), 180);
   assert.equal(stepValue(1, -1, 1, { min: 0, minExclusive: true }), 0.1);
   assert.equal(stepValue(null, 1, 1, { min: 5 }), 6);
+});
+
+test('number fields: the step buttons show only where the longest value, the unit, and both buttons fit', () => {
+  // a waypoint's X ("-70.674" in the FTC frame): sign, three digits, three decimals, "in", and 50 px of buttons
+  const xy = stepperRoom({ unit: 'in', decimals: 3 });
+  assert.ok(xy !== null && xy >= 62 + 8 * 7.8 + 16, `X and Y need room for 8 characters (got ${xy})`);
+  // a bounded field needs less: 0 to 99 with 2 decimals ("99.99") and "in/s"
+  assert.equal(stepperRoom({ unit: 'in/s', decimals: 2, min: 0, max: 99 }), 128);
+  // every answer is one of the rooms that panels.css has a container rule for, or null (never fits)
+  for (const o of [{ decimals: 0 }, { unit: '°', decimals: 1, min: -180, max: 180 }, { unit: 'lb·in²', decimals: 5 }, { unit: 'a very long unit', decimals: 9 }]) {
+    const r = stepperRoom(o);
+    assert.ok(r === null || STEPPER_ROOMS.includes(r), JSON.stringify(o));
+  }
+  assert.equal(stepperRoom({ unit: 'a very long unit', decimals: 9 }), null);
+  const css = readFileSync(new URL('../../src/autobuilder/panels/panels.css', import.meta.url), 'utf8');
+  for (const r of STEPPER_ROOMS.slice(1)) assert.match(css, new RegExp(String.raw`@container \(width < ${r}px\) \{\s*\.ab-num-steps\.room-${r} \{\s*display: none;`));
+  assert.match(css, /@container \(width < 120px\) \{\s*\.ab-num-steps \{\s*display: none;/);
+  assert.match(css, /\.ab-num-steps\.room-none \{\s*display: none;/);
 });
 
 test('constraints: presets are recognized and caps warn above the wheel speed', () => {

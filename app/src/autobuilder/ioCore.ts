@@ -305,7 +305,7 @@ export function freshProject(opts: { preset?: string; frame?: AutoFrame; robotW?
 }
 
 /** Seconds as "12.34 s" (never negative zero). */
-export function formatSeconds(s: number, digits = 2): string {
+export function formatClockSeconds(s: number, digits = 2): string {
   const v = Number.isFinite(s) ? Math.max(0, s) : 0;
   return `${v.toFixed(digits)} s`;
 }
