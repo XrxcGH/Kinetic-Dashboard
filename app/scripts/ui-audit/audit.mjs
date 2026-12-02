@@ -552,6 +552,164 @@ async function visitDashboard(page, combo, p) {
   }
 }
 
+// The Field settings "No-go areas" check box (item 2 S6). Until it exists, the Autos page part of the Auto Builder
+// step is skipped (main() adds a note), so the audit does not report a missing control as an error.
+const HAS_NOGO_SETTING = (() => {
+  try {
+    return /showKeepOuts/.test(fs.readFileSync(path.join(APP, 'src', 'widgets', 'special', 'fieldConfig.ts'), 'utf8'));
+  } catch {
+    return false;
+  }
+})();
+
+/**
+ * Auto Builder (every combo, before the generic tabs and view switches, so they see the editor and not the first-run
+ * card): "Start with example autos" on the first-run card, then in the deep combos an example path, each tab of
+ * Project settings, the File list drawer (narrow windows), and the "No-go areas" overlay on the Autos & Field page,
+ * which takes the open Auto Builder project as its source. Each combo is a fresh browser context, so nothing leaks.
+ */
+async function visitAutoBuilder(page, combo, p) {
+  const started = await step(combo, p, 'Example autos', async () => {
+    const firstRun = await page.evaluate(() => !!document.querySelector('.ab-firstrun'));
+    if (firstRun) {
+      // startUnsaved asks nothing when there is no unsaved work, so no confirmation follows the click.
+      const ok = await page.evaluate(() => {
+        const b = [...document.querySelectorAll('.ab-firstrun .ab-option')].find((x) => x.querySelector('.ab-option-title')?.textContent.trim() === 'Start with example autos');
+        b?.click();
+        return !!b;
+      });
+      if (!ok) throw new Error('"Start with example autos" not found on the Auto Builder first-run card');
+    }
+    await page.waitForSelector('.ab-page .ab-toolbar', { timeout: 10000 });
+    await page.waitForSelector('.ab-page canvas.ab-canvas-surface', { timeout: 10000 });
+    await settle(page);
+    await capture(page, combo, p, 'Example autos', { shotAlways: true });
+    if (await dismissToasts(page)) await settle(page, 250);
+  });
+  if (!started || !combo.deep) return;
+
+  const narrow = () => page.evaluate(() => !!document.querySelector('.ab-page.ab-narrow'));
+  const drawerOpen = () => page.evaluate(() => !!document.querySelector('.ab-page .ab-col-browser'));
+  const toggleDrawer = () => page.evaluate(() => document.querySelector('.ab-toolbar button[aria-label="File list"]')?.click());
+  // Only the narrow overlay closes: in wider windows the file list is a docked column and Escape would clear the
+  // editor's selection instead.
+  const closeDrawer = async () => {
+    if (!(await narrow()) || !(await drawerOpen())) return;
+    await page.keyboard.press('Escape'); // the drawer has the focus and closes on Escape
+    await sleep(150);
+    if (await drawerOpen()) await page.evaluate(() => document.querySelector('.ab-page .ab-scrim')?.click());
+    await sleep(150);
+  };
+
+  await step(combo, p, 'Example path', async () => {
+    if (!(await drawerOpen())) {
+      await toggleDrawer(); // the overlay in narrow windows, or the docked column if it was hidden
+      await page.waitForSelector('.ab-page .ab-col-browser', { timeout: 3000 });
+    }
+    const hasTab = await page.evaluate(() => {
+      const tab = [...document.querySelectorAll('#ab-browser [role="tab"]')].find((t) => /^paths/i.test(t.textContent.trim()));
+      tab?.click();
+      return !!tab;
+    });
+    if (!hasTab) throw new Error('Paths tab not found in the Auto Builder file list');
+    await sleep(150);
+    const picked = await page.evaluate(() => {
+      const b = document.querySelector('#ab-browser section.ab-group:not(.ab-group-robot):not(.ab-group-errors) li.ab-row > button.ab-row-main');
+      b?.click();
+      return b ? b.textContent.trim() : null;
+    });
+    if (!picked) throw new Error('No path in the Auto Builder file list after adding the examples');
+    // The row turns active, or (narrow windows) the overlay closes as soon as the file opens.
+    await page
+      .waitForFunction(() => !document.querySelector('#ab-browser') || !!document.querySelector('#ab-browser li.ab-row.active'), { timeout: 3000 })
+      .catch(() => {});
+    await closeDrawer(); // opening a file closes the overlay; this covers the case where it did not
+    await settle(page);
+    await capture(page, combo, p, 'Example path');
+  });
+
+  await step(combo, p, 'Project settings', async () => {
+    await closeDialogs(page);
+    const ok = await page.evaluate(() => {
+      const b = document.querySelector('.ab-toolbar button[aria-label="Project settings"]');
+      b?.click();
+      return !!b;
+    });
+    if (!ok) throw new Error('Project settings button not found in the Auto Builder toolbar');
+    await page.waitForSelector('[aria-modal="true"] .ab-ps-tabs [role="tab"]', { timeout: 3000 });
+  });
+  // Outside step(), so a failure here must not throw: pool() would end the whole run.
+  const tabs = await page
+    .evaluate(() => [...document.querySelectorAll('[aria-modal="true"] .ab-ps-tabs [role="tab"]')].map((t) => t.textContent.replace(/\s+/g, ' ').trim()))
+    .catch(() => []);
+  for (let i = 0; i < tabs.length; i++) {
+    const state = `Project settings: ${tabs[i]}`;
+    await step(combo, p, state, async () => {
+      const ok = await page.evaluate((ti) => {
+        const t = document.querySelectorAll('[aria-modal="true"] .ab-ps-tabs [role="tab"]')[ti];
+        t?.click();
+        return !!t;
+      }, i);
+      if (!ok) throw new Error(`Project settings tab "${tabs[i]}" not found`);
+      await settle(page, Math.min(SETTLE_MS, 400));
+      await capture(page, combo, p, state, { shotAlways: i === 0 });
+    });
+  }
+  await closeDialogs(page).catch(() => {});
+
+  if (await narrow().catch(() => false)) {
+    await step(combo, p, 'File list drawer', async () => {
+      if (!(await drawerOpen())) await toggleDrawer();
+      await page.waitForSelector('.ab-page .ab-col-browser', { timeout: 3000 });
+      await settle(page, Math.min(SETTLE_MS, 400));
+      await capture(page, combo, p, 'File list drawer', { shotAlways: true });
+      await closeDrawer();
+    });
+  }
+
+  // Last: the Autos & Field page with the project's no-go areas. "autos" comes before "autobuilder" in the page
+  // order, so the normal visit did not see the overlay. The Autos page field settings persist, so untick it again.
+  if (!HAS_NOGO_SETTING) return;
+  const autos = readPages().find((x) => x.id === 'autos');
+  if (!autos) return;
+  const setNoGo = async (on) => {
+    await closeDialogs(page);
+    const opened = await page.evaluate(() => {
+      const b = document.querySelector('main.page button[aria-label="Field settings"], main.page button[title="Field settings"]');
+      b?.click();
+      return !!b;
+    });
+    if (!opened) throw new Error('Field settings button not found on the Autos & Field page');
+    await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+    const found = await page.evaluate((want) => {
+      const box = [...document.querySelectorAll('[aria-modal="true"] label')]
+        .filter((l) => /^no-go areas\b/i.test(l.textContent.replace(/\s+/g, ' ').trim()))
+        .map((l) => l.querySelector('input[type="checkbox"]'))
+        .find(Boolean);
+      if (box && box.checked !== want) box.click();
+      return !!box;
+    }, on);
+    if (!found) throw new Error('"No-go areas" check box not found in the Autos & Field page Field settings');
+    await sleep(150);
+    await closeDialogs(page);
+  };
+  await step(combo, autos, 'No-go areas on', async () => {
+    await goPage(page, autos);
+    await setNoGo(true);
+    await settle(page);
+    await capture(page, combo, autos, 'No-go areas on', { shotAlways: true });
+  });
+  await step(combo, autos, 'No-go areas off', async () => {
+    await setNoGo(false);
+  });
+  await step(combo, p, 'back to the Auto Builder', async () => {
+    await closeDialogs(page);
+    await goPage(page, p);
+    await page.waitForSelector('.ab-page .ab-toolbar', { timeout: 10000 });
+    await settle(page, 250);
+  });
+}
+
 async function auditCombo(browser, combo, pages) {
   let ctxPage;
   try {
@@ -582,6 +740,7 @@ async function auditCombo(browser, combo, pages) {
         await ensureConnection(page, combo).catch(() => {});
         continue;
       }
+      if (p.id === 'autobuilder') await visitAutoBuilder(page, combo, p);
       if (combo.deep) {
         await visitTabs(page, combo, p);
         await visitViewSwitches(page, combo, p);
@@ -754,8 +913,8 @@ async function main() {
   let pages = readPages();
   const notes = [];
   if (ONLY_PAGES.length) pages = pages.filter((p) => ONLY_PAGES.includes(p.id));
-  if (fs.existsSync(path.join(APP, 'src', 'autobuilder')) && !pages.some((p) => /auto.?builder|builder/i.test(p.id + p.label)))
-    notes.push('src/autobuilder exists but no Auto Builder page is registered in src/pages/index.ts yet; it is audited automatically once it is.');
+  if (pages.some((p) => p.id === 'autobuilder') && !HAS_NOGO_SETTING)
+    notes.push('The Auto Builder step skipped the "No-go areas on" screen of the Autos & Field page: its Field settings have no No-go areas check box yet.');
 
   const before = await simState();
   const simOk = !!before;

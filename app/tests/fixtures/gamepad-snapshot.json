@@ -1,0 +1,885 @@
+{
+  "about": "Gamepad snapshot samples (CONTROLLERS-SPEC section 9.1), shared by the app decoder test and the Java GamepadSnapshot test. values = the double[13] topic value: [0] version 1, [1..4] left_stick_x, left_stick_y, right_stick_x, right_stick_y (SDK sign: y negative = up), [5..6] left_trigger, right_trigger, [7] button bits in 'bits' order (bit 0 first), [8..11] touchpad finger 1 x, y and finger 2 x, y (0 when up), [12] flags. expect.touch lists only the fingers whose bit is set. A different version or length decodes to status 'unsupported'.",
+  "version": 1,
+  "length": 13,
+  "bits": [
+    "a",
+    "b",
+    "x",
+    "y",
+    "dpad_up",
+    "dpad_down",
+    "dpad_left",
+    "dpad_right",
+    "left_bumper",
+    "right_bumper",
+    "back",
+    "start",
+    "guide",
+    "left_stick_button",
+    "right_stick_button",
+    "touchpad",
+    "touchpad_finger_1",
+    "touchpad_finger_2"
+  ],
+  "flags": {
+    "assigned": 1,
+    "injected": 2,
+    "synthetic": 4,
+    "noOpMode": 8
+  },
+  "samples": [
+    {
+      "name": "idle, assigned",
+      "values": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "not assigned (no controller on this slot)",
+      "values": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [],
+        "flags": {
+          "assigned": false,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "bit a",
+      "values": [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [
+          "a"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "bit b",
+      "values": [1, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [
+          "b"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "bit x",
+      "values": [1, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [
+          "x"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "bit y",
+      "values": [1, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [
+          "y"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "bit dpad_up",
+      "values": [1, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [
+          "dpad_up"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "bit dpad_down",
+      "values": [1, 0, 0, 0, 0, 0, 0, 32, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [
+          "dpad_down"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "bit dpad_left",
+      "values": [1, 0, 0, 0, 0, 0, 0, 64, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [
+          "dpad_left"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "bit dpad_right",
+      "values": [1, 0, 0, 0, 0, 0, 0, 128, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [
+          "dpad_right"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "bit left_bumper",
+      "values": [1, 0, 0, 0, 0, 0, 0, 256, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [
+          "left_bumper"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "bit right_bumper",
+      "values": [1, 0, 0, 0, 0, 0, 0, 512, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [
+          "right_bumper"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "bit back",
+      "values": [1, 0, 0, 0, 0, 0, 0, 1024, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [
+          "back"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "bit start",
+      "values": [1, 0, 0, 0, 0, 0, 0, 2048, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [
+          "start"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "bit guide",
+      "values": [1, 0, 0, 0, 0, 0, 0, 4096, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [
+          "guide"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "bit left_stick_button",
+      "values": [1, 0, 0, 0, 0, 0, 0, 8192, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [
+          "left_stick_button"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "bit right_stick_button",
+      "values": [1, 0, 0, 0, 0, 0, 0, 16384, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [
+          "right_stick_button"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "bit touchpad",
+      "values": [1, 0, 0, 0, 0, 0, 0, 32768, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [
+          "touchpad"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "bit touchpad_finger_1",
+      "values": [1, 0, 0, 0, 0, 0, 0, 65536, -0.25, 0.5, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [
+          "touchpad_finger_1"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {
+          "f1": [-0.25, 0.5]
+        }
+      }
+    },
+    {
+      "name": "bit touchpad_finger_2",
+      "values": [1, 0, 0, 0, 0, 0, 0, 131072, 0, 0, 0.75, -0.125, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [
+          "touchpad_finger_2"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {
+          "f2": [0.75, -0.125]
+        }
+      }
+    },
+    {
+      "name": "every button",
+      "values": [1, 0, 0, 0, 0, 0, 0, 262143, 0.1, 0.2, -0.3, -0.4, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [
+          "a",
+          "b",
+          "x",
+          "y",
+          "dpad_up",
+          "dpad_down",
+          "dpad_left",
+          "dpad_right",
+          "left_bumper",
+          "right_bumper",
+          "back",
+          "start",
+          "guide",
+          "left_stick_button",
+          "right_stick_button",
+          "touchpad",
+          "touchpad_finger_1",
+          "touchpad_finger_2"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {
+          "f1": [0.1, 0.2],
+          "f2": [-0.3, -0.4]
+        }
+      }
+    },
+    {
+      "name": "left stick full up and right, right stick full down and left",
+      "values": [1, 1, -1, -1, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 1,
+          "ly": -1,
+          "rx": -1,
+          "ry": 1
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "partial sticks and triggers, rounded to 0.001",
+      "values": [1, 0.123, -0.457, 0.001, -0.999, 0.5, 0.25, 0, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0.123,
+          "ly": -0.457,
+          "rx": 0.001,
+          "ry": -0.999
+        },
+        "triggers": {
+          "lt": 0.5,
+          "rt": 0.25
+        },
+        "buttons": [],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "lb + a with the right trigger half pressed",
+      "values": [1, 0, 0, 0, 0, 0, 0.5, 257, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0.5
+        },
+        "buttons": [
+          "a",
+          "left_bumper"
+        ],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "flag assigned",
+      "values": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "flag injected",
+      "values": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [],
+        "flags": {
+          "assigned": true,
+          "injected": true,
+          "synthetic": false,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "flag synthetic",
+      "values": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [],
+        "flags": {
+          "assigned": false,
+          "injected": false,
+          "synthetic": true,
+          "noOpMode": false
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "flag noOpMode",
+      "values": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [],
+        "flags": {
+          "assigned": true,
+          "injected": false,
+          "synthetic": false,
+          "noOpMode": true
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "flags injected and no active OpMode",
+      "values": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 11],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [],
+        "flags": {
+          "assigned": true,
+          "injected": true,
+          "synthetic": false,
+          "noOpMode": true
+        },
+        "touch": {}
+      }
+    },
+    {
+      "name": "every flag",
+      "values": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 15],
+      "expect": {
+        "status": "ok",
+        "sticks": {
+          "lx": 0,
+          "ly": 0,
+          "rx": 0,
+          "ry": 0
+        },
+        "triggers": {
+          "lt": 0,
+          "rt": 0
+        },
+        "buttons": [],
+        "flags": {
+          "assigned": true,
+          "injected": true,
+          "synthetic": true,
+          "noOpMode": true
+        },
+        "touch": {}
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "wrong version (2)",
+      "values": [2, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "unsupported"
+      }
+    },
+    {
+      "name": "version 0",
+      "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+      "expect": {
+        "status": "unsupported"
+      }
+    },
+    {
+      "name": "wrong length (12)",
+      "values": [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0],
+      "expect": {
+        "status": "unsupported"
+      }
+    },
+    {
+      "name": "wrong length (14)",
+      "values": [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
+      "expect": {
+        "status": "unsupported"
+      }
+    },
+    {
+      "name": "empty",
+      "values": [],
+      "expect": {
+        "status": "unsupported"
+      }
+    }
+  ]
+}

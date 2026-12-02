@@ -12,6 +12,7 @@ import TestDayPage from './TestDayPage';
 import ShooterPage from './ShooterPage';
 import { useShooterPageRelevant } from './shooter/shooterSources';
 import AutosPage from './AutosPage';
+import AutoBuilderPage from '../autobuilder/AutoBuilderPage';
 import HardwarePage from './HardwarePage';
 import CodePage from './CodePage';
 import IntegrationsPage from './IntegrationsPage';
@@ -23,7 +24,7 @@ import { readJSON } from '../lib/storage';
 export interface PageDef {
   id: string;
   label: string;
-  /** Text fallback for the nav icon; App.tsx draws the real (SVG) icons by page id. */
+  /** Text fallback for the nav icon; shell/NavIcons.tsx draws the real (SVG) icons by page id. */
   icon: string;
   section: 'Robot' | 'Tune' | 'Code' | 'Help';
   component: ComponentType;
@@ -49,6 +50,7 @@ export const pages: PageDef[] = [
     optional: true,
   },
   { id: 'autos', label: 'Autos & Field', icon: '⌖', section: 'Tune', component: AutosPage, hint: 'Pick and run autos, watch the robot on the field' },
+  { id: 'autobuilder', label: 'Auto Builder', icon: '⤳', section: 'Tune', component: AutoBuilderPage, hint: 'Draw paths on the field and chain them into autos; send them to the robot without a redeploy' },
   { id: 'code', label: 'Code & Deploy', icon: '⇪', section: 'Code', component: CodePage, hint: 'Get code (GitHub, folder, or robot), build, and deploy over Wi-Fi or USB' },
   { id: 'integrations', label: 'Robot Web Apps', icon: '⧉', section: 'Code', component: IntegrationsPage, hint: 'The RC console and the web tools your robot code includes, plus your editors' },
   { id: 'logs', label: 'Logs & Recordings', icon: '☰', section: 'Code', component: LogsPage, hint: 'Robot log, Kinetic messages, and session recording and replay' },

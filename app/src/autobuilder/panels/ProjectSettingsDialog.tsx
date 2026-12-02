@@ -339,6 +339,23 @@ function RobotTab() {
 
 // ------------------------------------------------------------------------------------------------ constraints
 
+/** How each drivetrain's effective turning radius is measured (matches physicalLimits and KineticProject.effectiveRadiusIn). */
+const RADIUS_HINT: Record<DrivetrainType, string> = {
+  mecanum: 'Half the track width plus half the wheelbase',
+  xdrive: 'From the center to a wheel',
+  swerve: 'From the center to a wheel',
+  tank: 'Half the track width',
+};
+
+/** The drivetrain's name inside a sentence. */
+const DRIVETRAIN_IN_TEXT: Record<DrivetrainType, string> = { mecanum: 'mecanum', xdrive: 'X-drive', swerve: 'swerve', tank: 'tank' };
+
+/** "Effective turning radius for mecanum: half the track width plus half the wheelbase." */
+function radiusHintText(dt: DrivetrainType): string {
+  const h = RADIUS_HINT[dt];
+  return `Effective turning radius for ${DRIVETRAIN_IN_TEXT[dt]}: ${h.charAt(0).toLowerCase()}${h.slice(1)}.`;
+}
+
 function ConstraintsTab() {
   const project = useAutoBuilder((s) => s.project);
   const { edit, done } = useProjectEditor();
@@ -380,9 +397,10 @@ function ConstraintsTab() {
           <dd className="mono">{formatNumber(physical.velIn, 1)} in/s</dd>
           <dt>Turning cap</dt>
           <dd className="mono">{formatNumber(physical.angVelDeg, 0)}°/s</dd>
-          <dt>Turning radius</dt>
+          <dt>Effective turning radius</dt>
           <dd className="mono">{formatNumber(physical.radiusIn, 2)} in</dd>
         </dl>
+        <p className="hint">{radiusHintText(project.robot.drivetrain)}</p>
         <p className="hint">The caps come from the robot's wheel speed and size and apply even when a path is unlimited.</p>
       </div>
     </div>

@@ -56,12 +56,12 @@ function planTools(w: number, h: number, labels: string[]): { side: boolean; ico
 }
 
 /** Tools that move into the "More tools" menu first when the card is small (they are also in the widget settings). */
-const VIEW_TOOLS = new Set(['rotate', 'mirror']);
+const VIEW_TOOLS = new Set(['rotate', 'mirror', 'keepOuts']);
 
 /**
  * Which tools stay as chips and which go into the "More tools" menu, so the field keeps at least about 70 % of the
- * short side of the card: all chips when they fit, then the view tools (rotate, mirror) move into the menu, then
- * everything but Measure (and the active tool, so it can be seen and stopped).
+ * short side of the card: all chips when they fit, then the view tools (rotate, mirror, no-go areas) move into the
+ * menu, then everything but Measure (and the active tool, so it can be seen and stopped).
  */
 export function splitTools(w: number, h: number, tools: ToolSpec[], more: ToolSpec) {
   const short = Math.max(0, Math.min(w, h));

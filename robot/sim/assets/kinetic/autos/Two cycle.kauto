@@ -10,8 +10,13 @@
       { "type": "named", "name": "spinUp" },
       { "type": "named", "name": "score" },
       { "type": "path", "path": "Start to flower" },
-      { "type": "wait", "seconds": 1 },
-      { "type": "named", "name": "stopIntake" },
+      {
+        "type": "deadline",
+        "children": [
+          { "type": "wait", "seconds": 1 },
+          { "type": "named", "name": "intake" }
+        ]
+      },
       {
         "type": "parallel",
         "children": [

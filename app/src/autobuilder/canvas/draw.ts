@@ -117,40 +117,8 @@ export function hoverHalo(ctx: Ctx, x: number, y: number, r: number, C: EditorCo
   ctx.restore();
 }
 
-const patternCache = new Map<string, CanvasPattern | null>();
-
-/** 45° hatch pattern in `color` (crisp at the device pixel ratio). */
-export function hatch(ctx: Ctx, color: string, alpha: number): CanvasPattern | string {
-  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  const key = `${color}|${alpha}|${dpr}`;
-  let pat = patternCache.get(key);
-  if (pat === undefined) {
-    const size = Math.round(9 * dpr);
-    const c = document.createElement('canvas');
-    c.width = size;
-    c.height = size;
-    const g = c.getContext('2d');
-    pat = null;
-    if (g) {
-      g.strokeStyle = withAlpha(color, alpha);
-      g.lineWidth = 1.6 * dpr;
-      g.beginPath();
-      // three strokes so the diagonal tiles seamlessly
-      g.moveTo(-size, size * 2);
-      g.lineTo(size * 2, -size);
-      g.moveTo(-size, size);
-      g.lineTo(size, -size);
-      g.moveTo(0, size * 2);
-      g.lineTo(size * 2, 0);
-      g.stroke();
-      pat = ctx.createPattern(c, 'repeat');
-      if (pat && typeof DOMMatrix !== 'undefined') pat.setTransform(new DOMMatrix().scale(1 / dpr, 1 / dpr));
-    }
-    if (patternCache.size > 32) patternCache.clear();
-    patternCache.set(key, pat);
-  }
-  return pat ?? withAlpha(color, alpha * 0.5);
-}
+// The hatch pattern lives in lib/canvas.ts (the Field widget draws no-go areas with it too).
+export { hatch } from '../../lib/canvas';
 
 /** A round "!" badge (collisions): warn fill, dark "!" text, halo. */
 export function alertBadge(ctx: Ctx, x: number, y: number, C: EditorColors, r = 8) {

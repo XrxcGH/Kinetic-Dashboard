@@ -7,8 +7,8 @@
 // request() rejects.  Check `source` (or isReplaying()) when you need to know whether the data is live.
 import { create } from 'zustand';
 import type {
-  ClientMsg, DevicesMsg, GamepadStatusMsg, HelloMsg, LogMsg, OpModeInfo, OpModeStateMsg, ResultMsg, ServerMsg,
-  TelemetryMsg, TopicInfo, TopicValue, TunableField, TunableGroup,
+  ClientMsg, CompetitionMsg, DevicesMsg, GamepadStatusMsg, HelloMsg, LogMsg, OpModeInfo, OpModeStateMsg, ResultMsg,
+  ServerMsg, TelemetryMsg, TopicInfo, TopicValue, TunableField, TunableGroup, TunablesManifestExtras,
 } from '@shared/protocol';
 import { DEFAULT_PORT, DEFAULT_ROBOT_HOST, PROTOCOL_VERSION } from '@shared/protocol';
 import { clearHistory, pushSample, toNumber } from './history';
@@ -89,8 +89,15 @@ export interface RobotStore {
   logs: LogMsg[];
   tunables: TunableGroup[];
   tunableById: Record<string, TunableField>;
+  /** The tuning manifest's extra fields (protocol, overrides, snapshot) from the last TunablesMsg; {} before one. */
+  tunablesInfo: TunablesManifestExtras;
   devices: DevicesMsg | null;
   gamepadStatus: GamepadStatusMsg | null;
+
+  /** Mirror of the app setting COMPETITION_SETTING_KEY: while true, the app makes no robot connection. */
+  competitionLocal: boolean;
+  /** The robot's last CompetitionMsg this session for the current host; null when none. */
+  competitionRobot: CompetitionMsg | null;
 
   /** 'live' = robot connection, 'replay' = a recording is being played back (see startReplay). */
   source: DataSource;
@@ -109,6 +116,8 @@ export interface RobotStore {
   tuneRevert(ids?: string[]): Promise<ResultMsg>;
   opMode(action: 'init' | 'start' | 'stop', name?: string): Promise<ResultMsg>;
   clearLogs(): void;
+  /** Sets competitionLocal (the app setting's mirror). */
+  setCompetitionLocal(on: boolean): void;
 
   /** Disconnects from the robot (remembering whether to reconnect later) and plays the recording back. */
   startReplay(name: string, entries: ReplayEntry[]): void;
@@ -328,7 +337,11 @@ export const useRobot = create<RobotStore>((set, get) => {
         });
         break;
       case 'tunables':
-        apply({ tunables: msg.groups, tunableById: indexTunables(msg.groups) });
+        apply({
+          tunables: msg.groups,
+          tunableById: indexTunables(msg.groups),
+          tunablesInfo: { protocol: msg.protocol, overrides: msg.overrides, snapshot: msg.snapshot },
+        });
         break;
       case 'tunable':
         apply((s) => {
@@ -459,6 +472,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       logs: [],
       tunables: [],
       tunableById: {},
+      tunablesInfo: {},
       devices: null,
       gamepadStatus: null,
       latencyMs: null,
@@ -573,8 +587,11 @@ export const useRobot = create<RobotStore>((set, get) => {
     logs: [],
     tunables: [],
     tunableById: {},
+    tunablesInfo: {},
     devices: null,
     gamepadStatus: null,
+    competitionLocal: false,
+    competitionRobot: null,
     source: 'live',
     replay: null,
 
@@ -718,6 +735,10 @@ export const useRobot = create<RobotStore>((set, get) => {
     },
     clearLogs() {
       set({ logs: [] });
+    },
+
+    setCompetitionLocal(on) {
+      set({ competitionLocal: !!on });
     },
 
     // ------------------------------------------------------------------------------------ replay

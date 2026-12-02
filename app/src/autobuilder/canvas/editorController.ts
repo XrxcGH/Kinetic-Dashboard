@@ -20,6 +20,7 @@ import { cornerAnchor, drawField, FIELD_TILE_BAND, fieldRect, drawInfoBox, drawO
 import { fieldPreset } from '../../field/presets';
 import { drawLegend, drawRoute, routeColors, type LegendKind } from '../../field/routeDraw';
 import { asFieldFrame, parseRoutePlan } from '../../field/routePlan';
+import { auditText, canvasAuditOn } from '../../lib/canvasAudit';
 import { monoFont, palette, prepCanvas, uiFont, withAlpha } from '../../lib/canvas';
 import { numArray } from '../../lib/num';
 import { autoTimeline, pathIssues, pathTrajectory } from '../derived';
@@ -207,6 +208,17 @@ const TOOL_HINT: Partial<Record<AutoBuilderState['tool'], string>> = {
 /** A number with d decimals, or a dash when it is not finite (canvas text and the field's accessible summary). */
 export const fmt = (n: number, d = 1) => (Number.isFinite(n) ? n.toFixed(d) : '—');
 
+/** Records a centered label drawn by the editor itself for the UI audit's canvas label checks (a no-op outside the audit). */
+function auditLabel(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, font: string, src: string) {
+  if (!canvasAuditOn()) return;
+  ctx.save();
+  ctx.font = font;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  auditText(ctx, text, x, y, src);
+  ctx.restore();
+}
+
 // ------------------------------------------------------------------------------------------------ controller
 
 export class FieldEditorController {
@@ -215,6 +227,12 @@ export class FieldEditorController {
   private raf = 0;
   private inFrame = false;
   private scene: HitScene = emptyScene();
+  /**
+   * The label layout of the frame, kept and reset each frame like the Field widget's: the field's tile labels and
+   * preset text (LOAD, HIVE) become placed chips that keep off the tile numbers, the marks, the lines, the no-go areas,
+   * and the open path, and the route labels keep off those chips.  Deferred: see draw() for the flushes.
+   */
+  private readonly placer = new Placer(1, 1, { deferred: true });
   private model: Model | null = null;
   private hover: HitItem | null = null;
   private hoverPt: { x: number; y: number } | null = null;
@@ -410,27 +428,39 @@ export class FieldEditorController {
     const C = editorColors(P);
     ctx.clearRect(0, 0, this.w, this.h);
     const { view: v, project, s } = m;
-    drawField(ctx, v, m.tiles, P, project.frame);
+    // One deferred placer per frame.  The field layers (tile labels in their band, the preset's shapes, the no-go
+    // areas, and the open path's line) register what they draw and queue their labels; the FIRST flush places the
+    // field chips there, under the path, its anchors and handles, and the drafts, which the user must always be able
+    // to grab.  The route of an open auto flushes AGAIN right after drawRoute, so its labels keep off the field chips
+    // (the placer keeps its obstacles until the next reset).  A last flush places anything the HUD queued.
+    const placer = this.placer.reset(this.w, this.h);
+    drawField(ctx, v, m.tiles, P, project.frame, placer);
     const preset = fieldPreset(project.fieldPreset);
     const fieldPx = m.S * v.scale;
     if (preset && Math.abs(preset.size - m.S) < 0.5) {
       ctx.save();
+      // the shapes at 0.85; the text becomes placed chips, drawn at the first flush
       ctx.globalAlpha = 0.85;
       const rw = project.robot.widthIn + 2 * project.robot.bumperIn;
       const rl = project.robot.lengthIn + 2 * project.robot.bumperIn;
-      for (const op of preset.ops) if (fieldPx >= 380 || op.op !== 'text') drawOp(ctx, v, op, 'pedro', rw, rl);
+      for (const op of preset.ops) if (fieldPx >= 380 || op.op !== 'text') drawOp(ctx, v, op, 'pedro', rw, rl, placer, 30);
       ctx.restore();
     }
 
     const colliding = m.pm ? collidingObstacleIds(m.pm.issues) : new Set<string>();
-    if (s.view.showKeepOuts) this.drawKeepOuts(ctx, m, C, scene, colliding);
+    if (s.view.showKeepOuts) this.drawKeepOuts(ctx, m, C, scene, colliding, placer);
 
+    this.registerEditLayers(m, placer);
+    placer.flush(); // first flush: the field chips, under every editing layer
+
+    if (s.view.showKeepOuts) this.drawKeepOutHandles(ctx, m, C, scene);
     if (m.pm) this.drawPath(ctx, m, m.pm, C, scene);
-    else if (m.am) this.drawAuto(ctx, m, m.am, C, scene);
+    else if (m.am) this.drawAuto(ctx, m, m.am, C, scene, placer);
 
     this.drawDrafts(ctx, m, C);
     this.drawLive(ctx, m, C);
-    this.drawHud(ctx, m, C, scene);
+    this.drawHud(ctx, m, C, scene, placer);
+    placer.flush(); // last flush: anything still queued (normally nothing)
     this.scene = scene;
     this.updateCursor();
   }
@@ -440,7 +470,54 @@ export class FieldEditorController {
     return s.selection.kind === 'keepOut' || s.tool.startsWith('keepOut') || !s.active;
   }
 
-  private drawKeepOuts(ctx: CanvasRenderingContext2D, m: Model, C: EditorColors, scene: HitScene, colliding: Set<string>) {
+  /**
+   * Registers the editing layers that draw after the first flush (the open path, or each path of the open auto, and
+   * their anchors), so the field chips keep off them: a chip under the line the user edits hides where it runs.
+   */
+  private registerEditLayers(m: Model, placer: Placer) {
+    const pm = m.pm;
+    if (pm) {
+      const pts: number[] = [];
+      for (const p of pm.curve) pts.push(...pm.scr(p.x, p.y));
+      placer.path(pts, false, 0.8);
+      // soft: a chip may still sit near an anchor when nothing else fits (dropping LOAD while dragging would flicker)
+      for (const wp of pm.disp.waypoints) placer.soft(...pm.scr(wp.anchor.x, wp.anchor.y), 10, 2);
+      return;
+    }
+    const am = m.am;
+    if (!am) return;
+    for (const d of am.tl.drives) {
+      const st = d.traj.states;
+      const pts: number[] = [];
+      // every third state (and the last): enough for a polyline the labels keep off, cheap every frame
+      for (let i = 0; i < st.length; i++) {
+        if (i % 3 !== 0 && i !== st.length - 1) continue;
+        const p = toPedro(d.traj.frame, m.S, st[i].x, st[i].y);
+        pts.push(...toScreen(m.view, p.x, p.y));
+      }
+      placer.path(pts, false, 0.8);
+    }
+    const sp = am.doc.startingPose;
+    if (sp) {
+      const pose = m.flipping ? flipPose(m.project.allianceFlip, m.project.frame, m.S, sp) : sp;
+      placer.soft(...m.pscr(pose.x, pose.y), 12, 2);
+    }
+  }
+
+  /** The handles of the selected no-go area, in screen px. */
+  private keepOutHandlePoints(m: Model): { k: KKeepOut; hnd: KeepOutHandle; x: number; y: number }[] {
+    const sel = m.s.selection.kind === 'keepOut' ? m.s.selection : null;
+    if (!sel) return [];
+    const k = m.project.keepOut.find((x) => x.id === sel.id);
+    if (!k) return [];
+    const knobIn = 22 / m.view.scale;
+    return keepOutHandles(k.shape, knobIn).map((hnd) => {
+      const [x, y] = m.pscr(hnd.x, hnd.y);
+      return { k, hnd, x, y };
+    });
+  }
+
+  private drawKeepOuts(ctx: CanvasRenderingContext2D, m: Model, C: EditorColors, scene: HitScene, colliding: Set<string>, placer: Placer) {
     const { project, s } = m;
     const editing = this.keepOutEditing(m);
     const sel = s.selection.kind === 'keepOut' ? s.selection : null;
@@ -491,6 +568,9 @@ export class FieldEditorController {
         ctx.stroke();
       }
       ctx.restore();
+      // the field chips keep off the outline (a circle is an area they should rather not cover)
+      if (circle) placer.soft(circle.x, circle.y, circle.r, 2);
+      else placer.path(poly.flat(), true, 0.6);
       // label position: the centroid of the screen shape
       let lx: number;
       let ly: number;
@@ -542,41 +622,48 @@ export class FieldEditorController {
         box = textBox(ctx, text, L.x, y, font);
       }
       placed.push(box);
+      // the name keeps its own spot (its box is the hit area in scene.bodies); the field chips keep off it
+      placer.box(box, 2);
       haloText(ctx, text, L.x, y, L.active ? C.keepOut : C.muted, C.halo, font);
+      auditLabel(ctx, text, L.x, y, font, 'ab:keepOut');
       const body = scene.bodies.find((b) => b.item.kind === 'keepOut' && b.item.id === k.id);
       if (body) body.box = box;
-      if (colliding.has(k.id)) alertBadge(ctx, box.x + box.w + 9, y, C);
-    }
-    // handles of the selected area
-    if (sel) {
-      const k = project.keepOut.find((x) => x.id === sel.id);
-      if (k) {
-        const knobIn = 22 / m.view.scale;
-        for (const hnd of keepOutHandles(k.shape, knobIn)) {
-          const [x, y] = m.pscr(hnd.x, hnd.y);
-          const item: HitItem = { kind: 'keepOutHandle', id: k.id, handle: hnd };
-          const hovered = sameItem(this.hover, item);
-          ctx.save();
-          if (hovered) hoverHalo(ctx, x, y, 11, C);
-          if (hnd.kind === 'rotate') {
-            const c = k.shape.type === 'rect' ? m.pscr(k.shape.cx, k.shape.cy) : [x, y];
-            drawKnob(ctx, c[0], c[1], x, y, C.keepOut, { selected: false, hovered: false }, C);
-          } else {
-            const isV = hnd.kind === 'vertex' && sel.vertex === hnd.index;
-            ctx.fillStyle = isV ? C.keepOut : C.P.panel;
-            ctx.strokeStyle = C.keepOut;
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            if (hnd.kind === 'center') ctx.arc(x, y, 4.5, 0, Math.PI * 2);
-            else ctx.rect(x - 4.5, y - 4.5, 9, 9);
-            ctx.fill();
-            ctx.stroke();
-            if (isV) ring(ctx, x, y, 9, C.ink, 1.5);
-          }
-          ctx.restore();
-          scene.points.push({ item, x, y, r: HIT_PX.vertex, priority: PRIORITY.keepOutHandle });
-        }
+      if (colliding.has(k.id)) {
+        alertBadge(ctx, box.x + box.w + 9, y, C);
+        placer.block(box.x + box.w + 9, y, 9);
       }
+    }
+    // the handles of the selected area draw after the first flush (drawKeepOutHandles), over the field chips; the
+    // chips keep off them
+    for (const p of this.keepOutHandlePoints(m)) placer.block(p.x, p.y, p.hnd.kind === 'rotate' ? 10 : 7);
+  }
+
+  /** The handles of the selected no-go area: drawn over the field chips, so they can always be grabbed. */
+  private drawKeepOutHandles(ctx: CanvasRenderingContext2D, m: Model, C: EditorColors, scene: HitScene) {
+    const sel = m.s.selection.kind === 'keepOut' ? m.s.selection : null;
+    if (!sel) return;
+    for (const { k, hnd, x, y } of this.keepOutHandlePoints(m)) {
+      const item: HitItem = { kind: 'keepOutHandle', id: k.id, handle: hnd };
+      const hovered = sameItem(this.hover, item);
+      ctx.save();
+      if (hovered) hoverHalo(ctx, x, y, 11, C);
+      if (hnd.kind === 'rotate') {
+        const c = k.shape.type === 'rect' ? m.pscr(k.shape.cx, k.shape.cy) : [x, y];
+        drawKnob(ctx, c[0], c[1], x, y, C.keepOut, { selected: false, hovered: false }, C);
+      } else {
+        const isV = hnd.kind === 'vertex' && sel.vertex === hnd.index;
+        ctx.fillStyle = isV ? C.keepOut : C.P.panel;
+        ctx.strokeStyle = C.keepOut;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        if (hnd.kind === 'center') ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+        else ctx.rect(x - 4.5, y - 4.5, 9, 9);
+        ctx.fill();
+        ctx.stroke();
+        if (isV) ring(ctx, x, y, 9, C.ink, 1.5);
+      }
+      ctx.restore();
+      scene.points.push({ item, x, y, r: HIT_PX.vertex, priority: PRIORITY.keepOutHandle });
     }
   }
 
@@ -861,7 +948,7 @@ export class FieldEditorController {
     return wrapDeg(h + (pm.disp.reversed ? 180 : 0));
   }
 
-  private drawAuto(ctx: CanvasRenderingContext2D, m: Model, am: AutoModel, C: EditorColors, scene: HitScene) {
+  private drawAuto(ctx: CanvasRenderingContext2D, m: Model, am: AutoModel, C: EditorColors, scene: HitScene, placer: Placer) {
     const { s, project } = m;
     const tl = am.tl;
     const P = C.P;
@@ -896,7 +983,8 @@ export class FieldEditorController {
         pv.steps.forEach((st, i) => {
           if (typeof st.t0 === 'number' && typeof st.t1 === 'number' && st.t0 <= s.preview.timeS && s.preview.timeS <= st.t1 && st.kind !== 'start' && st.kind !== 'end') current = i;
         });
-        const placer = new Placer(this.w, this.h);
+        // this frame's placer: the route's lines and badges register in it, and its labels keep off the field chips
+        // placed at the first flush
         const r = drawRoute(
           ctx,
           {
@@ -911,9 +999,12 @@ export class FieldEditorController {
           },
           { view: m.view, colors: RC, placer, labels: fieldPx >= 300, small: fieldPx < 220 },
         );
+        // second flush: the route labels draw in their usual layer, and r.hits is final only now (the step badges add
+        // their hit circles when they are placed)
+        placer.flush();
         kinds = r.kinds;
         this.routeHits = r.hits;
-      }
+      } else this.routeHits = [];
     } catch {
       this.routeHits = [];
     }
@@ -1100,15 +1191,21 @@ export class FieldEditorController {
     draw(AUTO_TOPICS.pose, 'Robot (live)', false);
   }
 
-  private drawHud(ctx: CanvasRenderingContext2D, m: Model, C: EditorColors, scene: HitScene) {
+  private drawHud(ctx: CanvasRenderingContext2D, m: Model, C: EditorColors, scene: HitScene, placer: Placer) {
     const P = C.P;
     const notes: { text: string; color: string; icon?: 'warn' }[] = [];
     if (m.pm?.trajError) notes.push({ text: `Cannot build the trajectory: ${m.pm.trajError}`, color: P.text, icon: 'warn' });
     if (m.flipping) notes.push({ text: `${m.alliance === 'red' ? 'Red' : 'Blue'} alliance preview (flipped); edits change the ${m.project.defaultAlliance} drawing`, color: P.text2 });
     const hint = TOOL_HINT[m.s.tool];
     if (hint && (m.pm || m.s.tool.startsWith('keepOut') || m.s.tool === 'measure')) notes.push({ text: `${hint}. Esc to stop.`, color: P.text });
+    // The HUD draws over everything; its boxes go into the placer too, so the last flush (and the legend's choice of
+    // corner) keeps off them.
     const avoid: (BoxRect | null)[] = [];
-    if (notes.length) avoid.push(drawNotes(ctx, notes, 8, 8, this.w - 16, C));
+    const hud = (b: BoxRect | null) => {
+      placer.box(b, 2);
+      avoid.push(b);
+    };
+    if (notes.length) hud(drawNotes(ctx, notes, 8, 8, this.w - 16, C));
     // Legends: in the canvas corner when the canvas has room for them beside or below the field (and its tile label
     // band), else in the field's own corner, off the band.  (Legend sizes: speed 172 x 40 px, compact 161 x 22 px;
     // route legend about 70 px wide.)
@@ -1120,10 +1217,11 @@ export class FieldEditorController {
       const outside = freeX >= (compact ? 161 : 172) + 32 || freeY >= (compact ? 22 : 40) + 32;
       // bottom right: the bottom-left corner holds the frame's origin and axes
       const [lx, ly] = outside ? [this.w - 8, this.h - 8] : cornerAnchor(m.view, this.w, this.h, 'br', 8);
-      avoid.push(drawSpeedLegend(ctx, lx, ly, m.pm.vPhys, C, 'br', compact));
+      hud(drawSpeedLegend(ctx, lx, ly, m.pm.vPhys, C, 'br', compact));
     } else if (m.am && this.h > 260 && this.w > 360 && this.autoKinds.size) {
       const RC = routeColors(P);
-      avoid.push(drawLegend(ctx, this.autoKinds, m.alliance === 'red' ? RC.red : RC.blue, RC, P, this.w, this.h, avoid, freeX >= 102 ? {} : { view: m.view }));
+      // with the placer: the least crowded corner (the route, the field chips), and the legend registers itself there
+      avoid.push(drawLegend(ctx, this.autoKinds, m.alliance === 'red' ? RC.red : RC.blue, RC, P, this.w, this.h, avoid, freeX >= 102 ? { placer } : { placer, view: m.view }));
     }
     // hover readout: speed and time on the trajectory, or the route step's tooltip
     const hp = this.hoverPt;
@@ -1165,7 +1263,7 @@ export class FieldEditorController {
       ctx.restore();
       const right = hp.x + 14 + tw <= this.w - 4;
       const above = hp.y - 14 - 30 >= 4;
-      drawInfoBox(ctx, [{ text: readout, color: P.text }], right ? hp.x + 14 : hp.x - 14, above ? hp.y - 12 : hp.y + 16, right ? (above ? 'bl' : 'tl') : above ? 'br' : 'tr', P);
+      drawInfoBox(ctx, [{ text: readout, color: P.text }], right ? hp.x + 14 : hp.x - 14, above ? hp.y - 12 : hp.y + 16, right ? (above ? 'bl' : 'tl') : above ? 'br' : 'tr', P, { placer });
     }
   }
 

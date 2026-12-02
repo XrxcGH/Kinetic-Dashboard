@@ -54,7 +54,7 @@
     },
     {
       "id": "preset-blue-half",
-      "name": "Blue half (AUTO)",
+      "name": "Blue half",
       "shape": { "type": "rect", "cx": 106.011, "cy": 70.674, "w": 70.674, "h": 141.348, "rotationDeg": 0 },
       "marginIn": 0,
       "alliance": "red",
@@ -64,7 +64,7 @@
     },
     {
       "id": "preset-red-half",
-      "name": "Red half (AUTO)",
+      "name": "Red half",
       "shape": { "type": "rect", "cx": 35.337, "cy": 70.674, "w": 70.674, "h": 141.348, "rotationDeg": 0 },
       "marginIn": 0,
       "alliance": "blue",
@@ -112,7 +112,7 @@
   "wallMarginIn": 0,
   "collisionMode": "warn",
   "namedCommands": {
-    "intake": { "previewSeconds": 0, "description": "Turns the intake on; pieces come in while it runs" },
+    "intake": { "previewSeconds": 0, "description": "Runs the intake until the robot holds 3 pieces (or its marker or group ends), then turns it off" },
     "score": { "previewSeconds": 2, "description": "Spins up and launches every piece the robot holds" },
     "spinUp": { "previewSeconds": 0, "description": "Spins the flywheel up to launch speed and keeps it there" },
     "stopIntake": { "previewSeconds": 0, "description": "Turns the intake off" }
