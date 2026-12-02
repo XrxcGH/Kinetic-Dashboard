@@ -647,6 +647,12 @@ body {
   color: var(--muted);
   flex: none;
 }
+/* "Team 12345" in the middle: the middle's text color, digits of one width, never shortened (a fit level drops it). */
+.statusbar-team {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 
 /* ====================================================================================================
    LAYOUT HELPERS

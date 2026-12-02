@@ -1,5 +1,5 @@
-// Bottom status bar, always visible: connection on the left, robot and OpMode in the middle,
-// and latency, battery, and the app version on the right.  The replay bar sits above it.
+// Bottom status bar, always visible: connection on the left, the team label ("Team 12345", from Settings > Network),
+// robot, and OpMode in the middle, and latency, battery, and the app version on the right.  The replay bar sits above it.
 // Like the connection bar, it fits itself to the width by levels (useFitLevel) instead of cutting text.
 import { useRef } from 'react';
 import { useRobot } from '../robot/store';
@@ -7,13 +7,16 @@ import { addrText, BATTERY, batteryLevel, OP_STATE, visibleOpModeName, type Batt
 import { UpdateChip } from './update/UpdateChip';
 import { useFitLevel } from './useFitLevel';
 import { useAppInfo } from '../lib/hooks';
+import { useTeamIdentity } from '../lib/appSettings';
+import { teamLabel, teamLine } from '../lib/teamIdentity';
 
 // Levels, in the order details give way (each one is also in a tooltip or on the connection bar).
 const LV_NO_VERSION = 1; // the app version (Settings > About has it)
 const LV_NO_ROBOT_NAME = 2; // the robot name in the middle (the connection bar's details have it)
-const LV_SHORT_CONN = 3; // "Robot: connected (localhost)" -> "Robot: connected"
-const LV_NO_BATTERY = 4; // the battery (the connection bar shows it)
-const LV_TIGHT = 5; // last resort: the OpMode name in the middle may shorten (full text in its tooltip)
+const LV_NO_TEAM = 3; // the team label in the middle (Settings > Network and the middle's tooltip have it)
+const LV_SHORT_CONN = 4; // "Robot: connected (localhost)" -> "Robot: connected"
+const LV_NO_BATTERY = 5; // the battery (the connection bar shows it)
+const LV_TIGHT = 6; // last resort: the OpMode name in the middle may shorten (full text in its tooltip)
 
 /** Text color for each battery level (the thresholds are the connection bar's). */
 const BATTERY_TONE: Record<BatteryLevel, string> = { low: 'text-stop', warn: 'text-warn', good: 'text-go' };
@@ -32,6 +35,8 @@ export function StatusBar() {
     return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10) / 10 : null;
   });
   const version = useAppInfo()?.version || null;
+  const [team] = useTeamIdentity();
+  const teamText = teamLabel(team); // '' when no number is set: no label and no separator
   const barRef = useRef<HTMLElement>(null);
 
   const replay = source === 'replay';
@@ -46,7 +51,7 @@ export function StatusBar() {
   const showBattery = battery != null && hasRobot;
 
   // What is shown, for the fit (the latency and battery readings keep their width: tabular digits).
-  const fitKey = [status, source, addr, robotName, opName ?? '', opModeState?.state ?? '', showBattery, version ?? ''].join('|');
+  const fitKey = [status, source, addr, robotName, opName ?? '', opModeState?.state ?? '', showBattery, version ?? '', teamText].join('|');
   const level = useFitLevel(barRef, LV_TIGHT, fitKey);
   const tight = level >= LV_TIGHT;
 
@@ -68,7 +73,8 @@ export function StatusBar() {
           }
         : { tone: 'err', icon: '✕', text: 'Robot: disconnected', tip: 'Not connected. Enter the robot address in the top bar and press Connect.' };
   const tipWord = opState ? (opModeState?.state === 'INIT' ? 'in INIT' : opState.word.toLowerCase()) : '';
-  const centerTip = hasRobot ? `${robotName}: ${opName ? `${opName}${tipWord ? ` (${tipWord})` : ''}` : 'no OpMode is active'}` : 'Waiting for a robot';
+  const robotTip = hasRobot ? `${robotName}: ${opName ? `${opName}${tipWord ? ` (${tipWord})` : ''}` : 'no OpMode is active'}` : 'Waiting for a robot';
+  const centerTip = [teamLine(team), robotTip].filter(Boolean).join(' · ');
 
   const batteryLvl = battery == null ? null : batteryLevel(battery);
   const batteryTone = batteryLvl ? BATTERY_TONE[batteryLvl] : '';
@@ -86,6 +92,14 @@ export function StatusBar() {
 
       {/* Only the last level shortens the middle; its tooltip has the full text. */}
       <div className="statusbar-cell statusbar-center" title={centerTip} data-audit-allow-truncate={tight ? '' : undefined}>
+        {teamText && level < LV_NO_TEAM && (
+          <>
+            <span className="statusbar-team">{teamText}</span>
+            <span className="statusbar-sep" aria-hidden>
+              ·
+            </span>
+          </>
+        )}
         {hasRobot ? (
           <>
             {level < LV_NO_ROBOT_NAME && (
