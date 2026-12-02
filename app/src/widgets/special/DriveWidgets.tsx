@@ -133,7 +133,20 @@ function describeMotion(a: ReturnType<typeof analyzeMecanum>): string {
   return parts.length ? listText(parts) : 'stopped';
 }
 
-export function MecanumView({ config: raw, height }: { config: MecanumConfig; /** Content height in px when known (the widget hides the extras when it is short). */ height?: number }) {
+/** Content width (px) the three Forward, Strafe, and Turn tiles need side by side: each fits its caption and "-0.00". */
+const MECANUM_TILES_MIN_W = 224;
+
+export function MecanumView({
+  config: raw,
+  height,
+  width,
+}: {
+  config: MecanumConfig;
+  /** Content height in px when known (the widget hides the extras when it is short). */
+  height?: number;
+  /** Content width in px when known (the widget hides the tiles when they would not fit). */
+  width?: number;
+}) {
   const config = { ...MECANUM_DEFAULTS, ...raw };
   const wheels = useWheelTopics(config);
   const live = useRobotLive();
@@ -155,7 +168,7 @@ export function MecanumView({ config: raw, height }: { config: MecanumConfig; /*
   const a = analyzeMecanum(p);
   const flagged = WHEELS.filter((w) => a.flags[w]);
 
-  const showTiles = height == null || height >= 236;
+  const showTiles = (height == null || height >= 236) && (width == null || width >= MECANUM_TILES_MIN_W);
   const showStatus = height == null || height >= 168;
   const pictureH = height == null ? 240 : height - (showTiles ? 64 : 0) - (showStatus ? 28 : 0);
   const showValues = pictureH >= 150;
@@ -334,8 +347,8 @@ export function MecanumView({ config: raw, height }: { config: MecanumConfig; /*
   );
 }
 
-function MecanumWidget({ config, height }: WidgetProps<MecanumConfig>) {
-  return <MecanumView config={config} height={height} />;
+function MecanumWidget({ config, width, height }: WidgetProps<MecanumConfig>) {
+  return <MecanumView config={config} width={width} height={height} />;
 }
 
 function MecanumSettings({ config: raw, setConfig }: WidgetSettingsProps<MecanumConfig>) {

@@ -122,7 +122,8 @@
    a rounded icon tile tinted by kind, a title, a hint, and an optional small button, centered a little above the
    middle.  Container queries on .ws pick the form, so it never clips:
      tiny     (default)                       tile 24; title and hint visually hidden (read out; tooltip)
-     row      >= 120 wide and < 96 tall       tile 26 + title beside it (2 lines from 40 tall, else 1; ellipsis);
+     row      >= 120 wide and < 96 tall       tile 26 + title beside it (3 lines from 52 tall, 2 from 40, else 1;
+                                              ellipsis);
                                               hint as tooltip
      medium   >= 120 x 96                     tile 36, title (2 lines from 120 tall, or with no button), icon-only
                                               button
@@ -274,6 +275,12 @@
     white-space: normal;
     text-wrap: balance;
     overflow-wrap: break-word;
+  }
+}
+/* ... and three lines from 52 tall (3 x 16.25), so a long title in a narrow 3 x 2 card is not cut at its second line. */
+@container ws (min-width: 120px) and (min-height: 52px) and (max-height: 95.98px) {
+  .ws-title {
+    -webkit-line-clamp: 3;
   }
 }
 /* medium (from 120 wide, like the row form: a narrow, tall card shows its title too) */
@@ -1061,7 +1068,7 @@
   background: var(--accent);
 }
 .bw-bar-fill.smooth {
-  transition: transform 100ms linear, background-color var(--dur, 180ms) var(--ease, ease-out);
+  transition: clip-path 100ms linear, background-color var(--dur, 180ms) var(--ease, ease-out);
 }
 .bw-bar.warn .bw-bar-fill {
   background: var(--warn);

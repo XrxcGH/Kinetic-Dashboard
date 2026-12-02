@@ -182,7 +182,7 @@ const TunableListRow = memo(function TunableListRow({
       <div style={S.editCell}>
         {summary ? (
           <div style={S.summary}>
-            <span className="mono truncate" style={S.summaryText} title={summary}>
+            <span className="mono truncate" style={S.summaryText} title={summary} data-audit-allow-truncate>
               {summary}
             </span>
             <button

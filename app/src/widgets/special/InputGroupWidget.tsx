@@ -195,14 +195,18 @@ const ROW_GAP = 12;
 const BUTTON_H = 40;
 const SLIDER_H = 40;
 
-/** The row's name, cut with an ellipsis when narrow (the full name is in the tooltip). */
+/** The row's name, cut with an ellipsis when narrow (the full name is in the tooltip); the units after it stay whole. */
 function RowLabel({ label, title, units, chip }: { label: string; title: string; units?: string; chip?: string }) {
   return (
     <div className="row" style={{ gap: 6, minWidth: 0, flexWrap: 'nowrap', alignItems: 'center' }}>
       <span className="sp-ellipsis" style={{ fontWeight: 600, flex: '0 1 auto' }} title={title} data-audit-allow-truncate>
         {label}
-        {units ? <span className="muted" style={{ fontWeight: 400 }}>{` (${units})`}</span> : null}
       </span>
+      {units ? (
+        <span className="muted" style={{ fontWeight: 400, flex: 'none', marginLeft: -2 }}>
+          ({units})
+        </span>
+      ) : null}
       {chip && (
         <span className="chip" style={{ flex: 'none' }}>
           {chip}

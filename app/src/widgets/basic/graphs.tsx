@@ -1,5 +1,5 @@
 // Graph, radial gauge, gyro dial, number bar, voltage view, battery, and encoder widgets.
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { roleMetaOf, type TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useThrottledTopic } from '../../dashboard/widgetEnv';
@@ -61,9 +61,14 @@ interface GraphCfg {
   showLegend?: boolean;
 }
 
-/** Legend chip: color dot, name, live value.  A compact chip shows the dot and the value; its name is still read out. */
-function LegendValue({ s, i, compact }: { s: ChartSeries; i: number; compact: boolean }) {
+/**
+ * Legend chip: color dot, name, live value.  A compact chip shows the dot and the value; its name is still read out.
+ * After each new value it calls onRender, so the graph re-measures its legend in the same commit (a longer value can
+ * wrap the legend to a second row, and the plot must shrink before the browser draws or measures it).
+ */
+function LegendValue({ s, i, compact, onRender }: { s: ChartSeries; i: number; compact: boolean; onRender(): void }) {
   const v = useThrottledTopic(s.topic);
+  useLayoutEffect(onRender);
   const n = toNumber(v);
   // A line whose topic this robot does not publish (the full topic list arrived without it) says so: '!' and words.
   const missing = useTopicState(s.topic, v !== undefined) === 'missing';
@@ -124,19 +129,22 @@ function Graph({ config, width, height, openSettings }: WidgetProps<GraphCfg>) {
   const expectedLegendH = compact || series.length < 2 ? LEGEND_ROW_H : legendH;
   const legend = !state && config.showLegend !== false && series.length > 0 && height - expectedLegendH - 6 >= MIN_PLOT_H;
 
-  // The legend wraps to a second row when the chips do not fit: measure it so the plot takes exactly the rest.
+  // The legend wraps to a second row when the chips do not fit: measure it so the plot takes exactly the rest (on a
+  // resize, and in the commit of every new legend value).
+  const measureLegend = useCallback(() => {
+    const el = legendRef.current;
+    if (!el) return;
+    const h = el.offsetHeight;
+    setLegendH((prev) => (prev === h ? prev : h));
+  }, []);
   useLayoutEffect(() => {
     const el = legendRef.current;
     if (!el) return;
-    const update = () => {
-      const h = el.offsetHeight;
-      setLegendH((prev) => (prev === h ? prev : h));
-    };
-    update();
-    const ro = new ResizeObserver(update);
+    measureLegend();
+    const ro = new ResizeObserver(measureLegend);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [legend]);
+  }, [legend, measureLegend]);
 
   if (series.length === 0 || state === 'unbound')
     return <Unbound title="No lines yet" hint="Drop a number topic here, or add lines in the settings." action={openSettings ? { label: 'Add lines', onClick: openSettings, icon: 'gear' } : null} />;
@@ -172,7 +180,7 @@ function Graph({ config, width, height, openSettings }: WidgetProps<GraphCfg>) {
         <div className={`bw-legend ${compact ? 'compact' : ''}`} ref={legendRef}>
           <div className="bw-legend-chips">
             {series.map((s, i) => (
-              <LegendValue key={`${s.topic}-${i}`} s={s} i={i} compact={compact} />
+              <LegendValue key={`${s.topic}-${i}`} s={s} i={i} compact={compact} onRender={measureLegend} />
             ))}
           </div>
           <button
@@ -373,8 +381,7 @@ export function GaugeDial({ value, min, max, units, precision, options = {}, wid
   const text = glyph + numText;
   const unitsFont = clamp(r * 0.14, 11, 18);
   const showUnits = !!units && r >= 34;
-  const valueY = cy + r * (showUnits ? 0.5 : 0.58);
-  const unitsY = valueY + unitsFont * 1.25;
+  const valueY0 = cy + r * (showUnits ? 0.5 : 0.58);
   // Even: five labels around the dial, or three, or the two ends.  Nice: the majors, or every other one, or the two
   // ends.  Whichever set keeps every neighbor apart (long numbers such as -1000 or 2800 on a small dial would otherwise
   // run into each other).  The value number sits between the end labels and shrinks to stay there; only on a dial too
@@ -391,7 +398,14 @@ export function GaugeDial({ value, min, max, units, precision, options = {}, wid
   const span = max - min;
   const chars = [min, max, min + span / 7, max - span / 7].reduce((m, v) => Math.max(m, formatNumber(v, precision).length + (limited ? 2 : 0)), text.length);
   const valueMax = clamp(Math.min(r * 0.36, (r * 1.25) / Math.max(1, chars * 0.6)), 11, 64);
-  const valueFont = ring ? gaugeValueSize(ring, cx, valueY, chars, valueMax, Math.max(11, valueMax * 0.5)) : valueMax;
+  const valueFont = ring ? gaugeValueSize(ring, cx, valueY0, chars, valueMax, Math.max(11, valueMax * 0.5)) : valueMax;
+  // The units sit under the number's line box (its descent, about 0.25 em of the mono face, then the units' ascent,
+  // about 1 em of the UI face), so a large number never runs into them; a small one keeps the 1.25-line step.  Where
+  // that would push the units past the bottom of a short dial, the pair moves up a little (never onto the hub).
+  const unitsStep = Math.max(unitsFont * 1.25, valueFont * 0.26 + unitsFont + 1);
+  const lift = showUnits ? clamp(valueY0 + unitsStep + unitsFont * 0.25 + 1 - height, 0, r * 0.12) : 0;
+  const valueY = valueY0 - lift;
+  const unitsY = valueY + unitsStep;
   const dialLabels = ring
     ? labelsFor([centeredTextBox(cx, valueY, chars, valueFont), ...(showUnits ? [centeredTextBox(cx, unitsY, units!.length, unitsFont)] : [])])
     : null;
@@ -723,7 +737,8 @@ function NumberBar({ config, width, height, updatePeriodMs }: WidgetProps<BarCfg
     return config.inverted ? 1 - f : f;
   };
   const frac = posOf(n);
-  // The fill moves with a transform; it eases only when updates are at least 50 ms apart (see the motion rules).
+  // The fill is cut to the value with a clip path (it stays inside its track, rounded at its moving end like the track);
+  // it eases only when updates are at least 50 ms apart (see the motion rules).
   const fillCls = `bw-bar-fill ${(updatePeriodMs ?? 50) >= 50 ? 'smooth' : ''}`;
   const status = config.errBelow != null && n < config.errBelow ? 'err' : config.warnBelow != null && n < config.warnBelow ? 'warn' : 'ok';
   const text = `${formatNumber(n, config.precision)}${config.units ? ` ${config.units}` : ''}`;
@@ -755,7 +770,7 @@ function NumberBar({ config, width, height, updatePeriodMs }: WidgetProps<BarCfg
         </span>
         <div className="bw-bar-body" style={{ height: barLen }}>
           <div className="bw-bar-track" style={{ width: trackW, height: barLen }}>
-            <div className={fillCls} style={{ transform: `translateY(${(1 - frac) * 100}%)` }} />
+            <div className={fillCls} style={{ clipPath: `inset(${(1 - frac) * 100}% 0 0 0 round 999px)` }} />
             {marks.map((m) => (
               <i key={m.cls} className={`bw-bar-mark ${m.cls}`} style={{ bottom: `${posOf(m.v) * 100}%` }} />
             ))}
@@ -778,7 +793,7 @@ function NumberBar({ config, width, height, updatePeriodMs }: WidgetProps<BarCfg
         {shown}
       </span>
       <div className="bw-bar-track" style={{ height: barH }}>
-        <div className={fillCls} style={{ transform: `translateX(${(frac - 1) * 100}%)` }} />
+        <div className={fillCls} style={{ clipPath: `inset(0 ${(1 - frac) * 100}% 0 0 round 999px)` }} />
         {marks.map((m) => (
           <i key={m.cls} className={`bw-bar-mark ${m.cls}`} style={{ left: `${posOf(m.v) * 100}%` }} />
         ))}
