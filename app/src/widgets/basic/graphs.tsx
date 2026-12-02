@@ -1,6 +1,6 @@
 // Graph, radial gauge, gyro dial, number bar, voltage view, battery, and encoder widgets.
-import { useLayoutEffect, useRef, useState } from 'react';
-import type { TopicInfo } from '@shared/protocol';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { roleMetaOf, type TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useThrottledTopic } from '../../dashboard/widgetEnv';
 import { toNumber } from '../../robot/history';
@@ -30,9 +30,21 @@ import {
   tickLabel,
   useOpModeSeen,
   useTopicState,
+  type ThresholdCfg,
 } from './common';
 import { TimeChart, type ChartSeries } from './TimeChart';
-import { centeredTextBox, gaugeLabels, gaugeValueSize } from './ticks';
+import {
+  centeredTextBox,
+  gaugeBands,
+  gaugeLabels,
+  gaugeLabelsAt,
+  gaugeStatus,
+  gaugeValueSize,
+  hasLimits,
+  niceTickMarks,
+  type GaugeLimits,
+  type LabelBox,
+} from './ticks';
 
 /** The topic holds something that is not a number (a string or an array). */
 function NotANumber({ topic }: { topic: string }) {
@@ -59,7 +71,7 @@ function LegendValue({ s, i, compact }: { s: ChartSeries; i: number; compact: bo
   return (
     <span className={`bw-legend-chip ${missing ? 'missing' : ''}`} title={tip}>
       <span className="bw-swatch" style={{ background: s.color || `var(--series-${(i % 8) + 1}, currentColor)` }} />
-      <span className={compact ? 'sr-only' : 'truncate'}>{s.label || shortName(s.topic) || 'No topic'}</span>
+      <span className={compact ? 'sr-only' : 'truncate'}>{s.label || shortName(s.topic) || s.topic}</span>
       {missing ? (
         <b className="bw-legend-missing">
           <span aria-hidden>!</span>
@@ -78,11 +90,26 @@ const LEGEND_ROW_H = 28;
 const LEGEND_MAX_H = 58;
 const MIN_PLOT_H = 40;
 
+/**
+ * The lines a graph draws: the series that have a topic.  A series whose topic is '' (an automatic line that found
+ * nothing, or a line just added in the settings) draws nothing and has no legend row; the saved config keeps it.  A
+ * line after a skipped one keeps the color of its own place in the list, so lines do not change color as others fill.
+ */
+function drawnSeries(series: readonly ChartSeries[]): ChartSeries[] {
+  const out: ChartSeries[] = [];
+  series.forEach((s, i) => {
+    if (!s.topic) return;
+    out.push(s.color || out.length === i ? s : { ...s, color: `var(--series-${(i % 8) + 1}, ${SERIES_COLORS[i % SERIES_COLORS.length]})` });
+  });
+  return out;
+}
+
 function Graph({ config, width, height, openSettings }: WidgetProps<GraphCfg>) {
   const [paused, setPaused] = useState(false);
   const legendRef = useRef<HTMLDivElement>(null);
   const [legendH, setLegendH] = useState(28);
-  const series = config.series ?? [];
+  // Chart, legend, the compact rule, "No lines yet", and the waiting overlay all work on the lines that have a topic.
+  const series = useMemo(() => drawnSeries(config.series ?? []), [config.series]);
   const topics = series.map((s) => s.topic);
   const anyValue = useRobot((st) => series.some((s) => !!s.topic && st.values[s.topic] !== undefined));
   const state = useTopicState(topics, anyValue);
@@ -115,12 +142,11 @@ function Graph({ config, width, height, openSettings }: WidgetProps<GraphCfg>) {
     return <Unbound title="No lines yet" hint="Drop a number topic here, or add lines in the settings." action={openSettings ? { label: 'Add lines', onClick: openSettings, icon: 'gear' } : null} />;
   if (state) {
     // No samples yet: a faint ghost of the plot with the state over it.
-    const named = series.filter((s) => s.topic);
     return (
       <div className="bw-graph ws-host">
         <TimeChart series={series} width={Math.max(20, width)} height={height} windowSec={config.windowSec || 10} yMin={config.yMin} yMax={config.yMax} ghost ariaLabel="Empty graph" />
-        {named.length === 1 ? (
-          <TopicState kind={state} topic={named[0].topic} overlay />
+        {series.length === 1 ? (
+          <TopicState kind={state} topic={series[0].topic} overlay />
         ) : state === 'missing' ? (
           <WidgetState
             kind="missing"
@@ -129,8 +155,8 @@ function Graph({ config, width, height, openSettings }: WidgetProps<GraphCfg>) {
             action={openSettings ? { label: 'Choose topics', onClick: openSettings, icon: 'gear' } : null}
             hint={
               opModeSeen
-                ? `None of the ${named.length} lines is published by this robot. Choose other topics, or remove this card.`
-                : `The ${named.length} lines appear when the robot code publishes them, usually once an OpMode runs.`
+                ? `None of the ${series.length} lines is published by this robot. Choose other topics, or remove this card.`
+                : `The ${series.length} lines appear when the robot code publishes them, usually once an OpMode runs.`
             }
           />
         ) : (
@@ -248,12 +274,32 @@ export const graph: WidgetDefinition<GraphCfg> = {
 
 // ------------------------------------------------------------------------------------------------ radial gauge
 
-interface GaugeCfg {
+/**
+ * A role bind saved in a card's config (DEFAULT-TABS §2.1): which config key is found automatically, and how.  The full
+ * type is RoleBind in dashboard/roleBind.ts; widgets only carry it, so a loose shape is enough here.
+ */
+interface SavedRoleBind {
+  key: string;
+  bind: string;
+  [k: string]: unknown;
+}
+
+/** Topic, range, units, and decimals: what the gauge and the number bar share (RangeSettings). */
+interface RangeCfg {
   topic: string;
   min: number;
   max: number;
   units?: string;
   precision?: number;
+  /** Role binds (empty keys are found automatically by the dashboard). */
+  roles?: SavedRoleBind[];
+}
+
+interface GaugeCfg extends RangeCfg, ThresholdCfg {
+  /** 'even' (absent): five labels at 0, 25, 50, 75, and 100 %.  'nice': labels at 1-2-5 steps (4, 6, 8, 10, 12). */
+  scale?: 'even' | 'nice';
+  /** A topic whose value is marked with a notch outside the dial (a setpoint). */
+  targetTopic?: string;
 }
 
 function arcPath(cx: number, cy: number, r: number, a0: number, a1: number) {
@@ -267,77 +313,144 @@ function arcPath(cx: number, cy: number, r: number, a0: number, a1: number) {
 const GAUGE_START = Math.PI * 0.8;
 const GAUGE_SWEEP = Math.PI * 1.4;
 
-function Gauge({ config, width, height, updatePeriodMs }: WidgetProps<GaugeCfg>) {
-  const raw = useThrottledTopic(config.topic);
-  const st = useTopicState(config.topic, raw !== undefined);
-  if (st) return <TopicState kind={st} topic={config.topic} />;
-  const n = toNumber(raw);
-  const min = config.min ?? 0;
-  const max = config.max ?? 100;
+/** Options of a GaugeDial beyond its range: the scale, the amber and red limits, and the target notch. */
+export interface GaugeDialOptions extends GaugeLimits {
+  /** 'even' (absent): 21 ticks and five labels at 0, 25, 50, 75, and 100 %.  'nice': majors at 1-2-5 steps. */
+  scale?: 'even' | 'nice';
+  /** The target notch: a number draws it; null keeps its room while the target is not known yet; undefined: none. */
+  target?: number | null;
+}
+
+export interface GaugeDialProps {
+  /** The value (undefined or not finite: no data, an idle needle and "–"). */
+  value: number | undefined;
+  min: number;
+  max: number;
+  units?: string;
+  precision?: number;
+  options?: GaugeDialOptions;
+  width: number;
+  height: number;
+  /** What the dial shows, for its aria-label ("VelocityTps"). */
+  name?: string;
+  /** Ease the needle: only when updates are at least 50 ms apart (see the motion rules). */
+  smooth?: boolean;
+}
+
+/** Ticks closer than this (px along the tick circle) are too dense: a nice scale then drops its minor ticks. */
+const MIN_TICK_GAP = 4;
+
+/**
+ * The radial dial itself, with no topic of its own: the gauge widget, the Mechanisms card, and the Robot speed card
+ * draw their values with it.  The dial spans 252 degrees with the gap at the bottom, where the value sits.
+ */
+export function GaugeDial({ value, min, max, units, precision, options = {}, width, height, name = '', smooth = true }: GaugeDialProps) {
+  const n = value ?? NaN;
   const has = Number.isFinite(n);
   const frac = has ? clamp((n - min) / (max - min || 1), 0, 1) : 0;
-  // The dial spans 252 degrees with the gap at the bottom, where the value sits.
-  const r = Math.max(10, Math.min(width / 2.2, height / 1.92));
+  // A target notch sits outside the arc: the dial gives up that room (and only then, so a dial without one is drawn
+  // exactly as before).
+  const withTarget = options.target !== undefined;
+  const r0 = Math.max(10, Math.min(width / 2.2, height / 1.92));
+  const notch = withTarget ? clamp(r0 * 0.09, 5, 9) : 0;
+  const reserve = withTarget ? notch + 3 : 0;
+  const r = withTarget ? Math.max(10, Math.min((width - 2 * reserve) / 2.2, (height - reserve) / 1.92)) : r0;
   const sw = Math.max(5, r * 0.17);
   const cx = width / 2;
-  const cy = (height - r * 1.92) / 2 + r * 1.09;
+  const cy = reserve + (height - reserve - r * 1.92) / 2 + r * 1.09;
   const a = GAUGE_START + GAUGE_SWEEP * frac;
   const inner = r - sw / 2 - 3;
   const showTicks = r >= 30;
   const showLabels = r >= 46;
   const tickLen = Math.max(4, r * 0.08);
   const labelFont = clamp(r * 0.13, 11, 15);
-  const text = has ? formatNumber(n, config.precision) : '–';
+  // Amber and red: the value carries the number bar's glyph ('!' or '✕') as well as the color, and the label says
+  // "low" or "too low" (never color alone).
+  const limited = hasLimits(options);
+  const status = has ? gaugeStatus(n, options) : ({ level: 'ok', words: '' } as const);
+  const numText = has ? formatNumber(n, precision) : '–';
+  const glyph = status.level === 'ok' ? '' : `${STATUS_GLYPH[status.level]} `;
+  const text = glyph + numText;
   const unitsFont = clamp(r * 0.14, 11, 18);
-  const showUnits = !!config.units && r >= 34;
+  const showUnits = !!units && r >= 34;
   const valueY = cy + r * (showUnits ? 0.5 : 0.58);
   const unitsY = valueY + unitsFont * 1.25;
-  // Five labels around the dial, or three, or the two ends: whichever set keeps every neighbor apart (long numbers
-  // such as -1000 or 2800 on a small dial would otherwise run into each other).  The value number sits between the
-  // end labels and shrinks to stay there; only on a dial too small for that do the end labels give way.
+  // Even: five labels around the dial, or three, or the two ends.  Nice: the majors, or every other one, or the two
+  // ends.  Whichever set keeps every neighbor apart (long numbers such as -1000 or 2800 on a small dial would otherwise
+  // run into each other).  The value number sits between the end labels and shrinks to stay there; only on a dial too
+  // small for that do the end labels give way.
+  const nice = options.scale === 'nice';
+  const marks = nice ? niceTickMarks(min, max) : null;
+  const majors = marks ? marks.filter((m) => m.kind === 'major').map((m) => m.v) : [];
   const labelGeo = { cx, cy, lr: inner - tickLen - labelFont * 0.95, start: GAUGE_START, sweep: GAUGE_SWEEP, font: labelFont };
-  const ring = showLabels ? gaugeLabels(min, max, labelGeo) : null;
+  const labelsFor = (avoid: LabelBox[] = []) => (nice ? gaugeLabelsAt(majors, min, max, labelGeo, avoid) : gaugeLabels(min, max, labelGeo, avoid));
+  const ring = showLabels ? labelsFor() : null;
   // The number's size and the labels that give way to it are worked out for the widest value of the range (not the
   // value shown now), so the number does not change size and the end labels do not come and go as the value moves
-  // ("42" to "42.125").
+  // ("42" to "42.125", or to "! 42" past a limit).
   const span = max - min;
-  const chars = [min, max, min + span / 7, max - span / 7].reduce((m, v) => Math.max(m, formatNumber(v, config.precision).length), text.length);
+  const chars = [min, max, min + span / 7, max - span / 7].reduce((m, v) => Math.max(m, formatNumber(v, precision).length + (limited ? 2 : 0)), text.length);
   const valueMax = clamp(Math.min(r * 0.36, (r * 1.25) / Math.max(1, chars * 0.6)), 11, 64);
   const valueFont = ring ? gaugeValueSize(ring, cx, valueY, chars, valueMax, Math.max(11, valueMax * 0.5)) : valueMax;
   const dialLabels = ring
-    ? gaugeLabels(min, max, labelGeo, [
-        centeredTextBox(cx, valueY, chars, valueFont),
-        ...(showUnits ? [centeredTextBox(cx, unitsY, config.units!.length, unitsFont)] : []),
-      ])
+    ? labelsFor([centeredTextBox(cx, valueY, chars, valueFont), ...(showUnits ? [centeredTextBox(cx, unitsY, units!.length, unitsFont)] : [])])
     : null;
-  // The needle may ease only when updates are at least 50 ms apart (see the motion rules).
-  const smooth = (updatePeriodMs ?? 50) >= 50;
+  // A nice scale keeps its minor ticks only while they stay apart.
+  const shownMarks = (() => {
+    if (!marks) return null;
+    let gap = Infinity;
+    for (let k = 1; k < marks.length; k++) if (marks[k].kind === 'minor' || marks[k - 1].kind === 'minor') gap = Math.min(gap, Math.abs(marks[k].f - marks[k - 1].f) * inner * GAUGE_SWEEP);
+    return gap >= MIN_TICK_GAP ? marks : marks.filter((m) => m.kind !== 'minor');
+  })();
+  const bands = gaugeBands(min, max, options);
+  const stripe = Math.max(2, sw * 0.3);
+  const target = options.target;
+  const tf = target != null && Number.isFinite(target) ? clamp((target - min) / (max - min || 1), 0, 1) : null;
+  const angleOf = (f: number) => GAUGE_START + GAUGE_SWEEP * f;
+  // A tick at angle `ta` (radians).  The even scale passes its angles exactly as before nice scales existed.
+  const tick = (ta: number, major: boolean, key: string | number) => {
+    const len = major ? tickLen : tickLen * 0.5;
+    return (
+      <line
+        key={key}
+        className={major ? 'bw-dial-tick major' : 'bw-dial-tick'}
+        x1={cx + inner * Math.cos(ta)}
+        y1={cy + inner * Math.sin(ta)}
+        x2={cx + (inner - len) * Math.cos(ta)}
+        y2={cy + (inner - len) * Math.sin(ta)}
+      />
+    );
+  };
+  const notchPath = (() => {
+    if (tf == null) return null;
+    const ta = angleOf(tf);
+    const r1 = r + sw / 2;
+    const r2 = r1 + notch;
+    const hw = notch * 0.6;
+    const [c, s] = [Math.cos(ta), Math.sin(ta)];
+    return `M ${cx + r1 * c} ${cy + r1 * s} L ${cx + r2 * c - hw * s} ${cy + r2 * s + hw * c} L ${cx + r2 * c + hw * s} ${cy + r2 * s - hw * c} Z`;
+  })();
+  const valueWords = has ? `${numText}${units ? ` ${units}` : ''}${status.words ? `, ${status.words}` : ''}` : 'no data';
+  const targetWords = tf != null ? `, target ${formatNumber(target as number, precision)}` : '';
   return (
-    <svg
-      className="bw-dial"
-      width={width}
-      height={height}
-      role="img"
-      aria-label={`${shortName(config.topic)}: ${has ? `${formatNumber(n, config.precision)}${config.units ? ` ${config.units}` : ''}` : 'no data'}, range ${tickLabel(min)} to ${tickLabel(max)}`}
-    >
+    <svg className="bw-dial" width={width} height={height} role="img" aria-label={`${name ? `${name}: ` : ''}${valueWords}${targetWords}, range ${tickLabel(min)} to ${tickLabel(max)}`}>
       <path className="bw-dial-track" d={arcPath(cx, cy, r, GAUGE_START, GAUGE_START + GAUGE_SWEEP)} strokeWidth={sw} />
+      {bands.map((b, i) => (
+        <path key={`band${i}`} d={arcPath(cx, cy, r, angleOf(b.f0), angleOf(b.f1))} strokeWidth={sw} style={{ fill: 'none', stroke: b.level === 'err' ? 'var(--stop-soft)' : 'var(--warn-soft)' }} />
+      ))}
       {has && frac > 0.002 && <path className="bw-dial-value" d={arcPath(cx, cy, r, GAUGE_START, a)} strokeWidth={sw} />}
-      {showTicks &&
-        Array.from({ length: 21 }, (_, i) => {
-          const major = i % 5 === 0;
-          const ta = GAUGE_START + (GAUGE_SWEEP * i) / 20;
-          const len = major ? tickLen : tickLen * 0.5;
-          return (
-            <line
-              key={i}
-              className={major ? 'bw-dial-tick major' : 'bw-dial-tick'}
-              x1={cx + inner * Math.cos(ta)}
-              y1={cy + inner * Math.sin(ta)}
-              x2={cx + (inner - len) * Math.cos(ta)}
-              y2={cy + (inner - len) * Math.sin(ta)}
-            />
-          );
-        })}
+      {/* A solid stripe on the inner edge of each band keeps it visible (3:1) under the value arc too. */}
+      {bands.map((b, i) => (
+        <path
+          key={`edge${i}`}
+          d={arcPath(cx, cy, r - sw / 2 + stripe / 2, angleOf(b.f0), angleOf(b.f1))}
+          strokeWidth={stripe}
+          style={{ fill: 'none', stroke: b.level === 'err' ? 'var(--stop)' : 'var(--warn)' }}
+        />
+      ))}
+      {showTicks && !shownMarks && Array.from({ length: 21 }, (_, i) => tick(GAUGE_START + (GAUGE_SWEEP * i) / 20, i % 5 === 0, i))}
+      {showTicks && shownMarks && shownMarks.map((m, i) => tick(angleOf(m.f), m.kind === 'major', i))}
+      {notchPath && <path className="bw-dial-target" d={notchPath} style={{ fill: 'var(--text)', stroke: 'var(--bg-2)', strokeWidth: 1, strokeLinejoin: 'round' }} />}
       {dialLabels &&
         dialLabels.shown.map((i) => {
           const l = dialLabels.placed[i];
@@ -352,19 +465,50 @@ function Gauge({ config, width, height, updatePeriodMs }: WidgetProps<GaugeCfg>)
       </g>
       <circle className="bw-dial-hub" cx={cx} cy={cy} r={Math.max(3.5, r * 0.085)} />
       <text className="bw-dial-number mono" x={cx} y={valueY} textAnchor="middle" fontSize={valueFont}>
-        {text}
+        {glyph && <tspan style={{ fill: status.level === 'err' ? 'var(--stop)' : 'var(--warn)' }}>{glyph}</tspan>}
+        {numText}
       </text>
       {showUnits && (
         <text className="bw-dial-units" x={cx} y={unitsY} textAnchor="middle" fontSize={unitsFont}>
-          {config.units}
+          {units}
         </text>
       )}
     </svg>
   );
 }
 
-/** Topic, range, units, and decimals.  Takes the settings props of any config that extends GaugeCfg (the bar's too). */
-function RangeSettings({ config, setConfig }: { config: GaugeCfg; setConfig(patch: Partial<GaugeCfg>): void }) {
+function Gauge({ config, width, height, updatePeriodMs }: WidgetProps<GaugeCfg>) {
+  const raw = useThrottledTopic(config.topic);
+  const rawTarget = useThrottledTopic(config.targetTopic || undefined);
+  const st = useTopicState(config.topic, raw !== undefined);
+  if (st) return <TopicState kind={st} topic={config.topic} />;
+  const n = toNumber(raw);
+  const t = toNumber(rawTarget);
+  return (
+    <GaugeDial
+      value={Number.isFinite(n) ? n : undefined}
+      min={config.min ?? 0}
+      max={config.max ?? 100}
+      units={config.units}
+      precision={config.precision}
+      options={{
+        scale: config.scale,
+        warnBelow: config.warnBelow,
+        errBelow: config.errBelow,
+        warnAbove: config.warnAbove,
+        errAbove: config.errAbove,
+        target: config.targetTopic ? (Number.isFinite(t) ? t : null) : undefined,
+      }}
+      width={width}
+      height={height}
+      name={shortName(config.topic)}
+      smooth={(updatePeriodMs ?? 50) >= 50}
+    />
+  );
+}
+
+/** Topic, range, units, and decimals.  Takes the settings props of any config that extends RangeCfg (the bar's too). */
+function RangeSettings({ config, setConfig }: { config: RangeCfg; setConfig(patch: Partial<RangeCfg>): void }) {
   return (
     <>
       <Field label="Topic">
@@ -388,6 +532,30 @@ function RangeSettings({ config, setConfig }: { config: GaugeCfg; setConfig(patc
   );
 }
 
+/** The gauge's settings: the range, the scale, the amber and red limits, and the target topic. */
+function GaugeSettings({ config, setConfig }: WidgetSettingsProps<GaugeCfg>) {
+  return (
+    <>
+      <RangeSettings config={config} setConfig={setConfig} />
+      <Field label="Scale" group hint="Nice numbers put the labels on round steps (for example 4, 6, 8, 10, and 12).">
+        <Seg
+          label="Scale"
+          value={config.scale === 'nice' ? 'nice' : 'even'}
+          options={[
+            { value: 'even', label: 'Even' },
+            { value: 'nice', label: 'Nice numbers' },
+          ]}
+          onChange={(scale) => setConfig({ scale })}
+        />
+      </Field>
+      <ThresholdFields config={config} setConfig={setConfig} above />
+      <Field label="Target topic" hint="Optional. A notch outside the dial marks this value, for example a setpoint.">
+        <TopicPicker value={config.targetTopic ?? ''} types={['double']} onChange={(targetTopic) => setConfig({ targetTopic })} />
+      </Field>
+    </>
+  );
+}
+
 export const gauge: WidgetDefinition<GaugeCfg> = droppable<GaugeCfg>({
   type: 'gauge',
   name: 'Radial gauge',
@@ -404,8 +572,9 @@ export const gauge: WidgetDefinition<GaugeCfg> = droppable<GaugeCfg>({
     units: (t?.meta?.units as string) ?? '',
   }),
   fit: (t) => (t.type === 'double' ? 2 : 0),
+  topicsOf: (c) => [c.topic, c.targetTopic ?? ''].filter((n) => !!n),
   component: Gauge,
-  settings: RangeSettings,
+  settings: GaugeSettings,
 });
 
 // ------------------------------------------------------------------------------------------------ gyro / heading
@@ -533,7 +702,7 @@ export const gyro: WidgetDefinition<GyroCfg> = droppable<GyroCfg>({
 
 // ------------------------------------------------------------------------------------------------ number bar and voltage
 
-interface BarCfg extends GaugeCfg {
+interface BarCfg extends RangeCfg {
   vertical?: boolean;
   inverted?: boolean;
   warnBelow?: number;
@@ -656,7 +825,8 @@ export const voltage: WidgetDefinition<BarCfg> = {
   bodyPadding: 10,
   defaultSize: { w: 4, h: 2 },
   minSize: { w: 2, h: 2 },
-  defaultConfig: (t) => ({ topic: t?.name ?? 'Robot/Battery', min: 4, max: 13, units: 'V', precision: 2, warnBelow: BATTERY_WARN, errBelow: BATTERY_LOW }),
+  // From the gallery (no topic): the topic is found by role, so the card works with any team's battery topic.
+  defaultConfig: (t) => ({ topic: t?.name ?? '', ...batteryRoles(t), min: 4, max: 13, units: 'V', precision: 2, warnBelow: BATTERY_WARN, errBelow: BATTERY_LOW }),
   fit: (t) => (/volt|battery/i.test(t.name) && t.type === 'double' ? 7 : 0),
   component: NumberBar,
   settings: barSettings,
@@ -664,7 +834,17 @@ export const voltage: WidgetDefinition<BarCfg> = {
 
 // ------------------------------------------------------------------------------------------------ battery
 
-function Battery({ config, width, height }: WidgetProps<{ topic: string }>) {
+/** A battery card with no topic given binds its topic by role (DEFAULT-TABS §2.1 rule 10); a given topic is kept. */
+function batteryRoles(t: TopicInfo | undefined): { roles?: SavedRoleBind[] } {
+  return t ? {} : { roles: [{ key: 'topic', bind: 'battery' }] };
+}
+
+interface BatteryCfg {
+  topic: string;
+  roles?: SavedRoleBind[];
+}
+
+function Battery({ config, width, height }: WidgetProps<BatteryCfg>) {
   const topic = config.topic || 'Robot/Battery';
   const raw = useThrottledTopic(topic);
   const st = useTopicState(topic, raw !== undefined);
@@ -713,7 +893,7 @@ function Battery({ config, width, height }: WidgetProps<{ topic: string }>) {
   );
 }
 
-export const battery: WidgetDefinition<{ topic: string }> = {
+export const battery: WidgetDefinition<BatteryCfg> = {
   type: 'battery',
   name: 'Battery',
   category: 'Robot',
@@ -721,8 +901,9 @@ export const battery: WidgetDefinition<{ topic: string }> = {
   icon: '🔋',
   defaultSize: { w: 3, h: 2 },
   minSize: { w: 2, h: 2 },
-  defaultConfig: (t) => ({ topic: t?.name ?? 'Robot/Battery' }),
-  fit: (t) => (t.name === 'Robot/Battery' ? 9 : /battery/i.test(t.name) ? 5 : 0),
+  // The component still falls back to Robot/Battery for an empty topic (older layouts and older app versions).
+  defaultConfig: (t) => ({ topic: t?.name ?? '', ...batteryRoles(t) }),
+  fit: (t) => (t.name === 'Robot/Battery' || roleMetaOf(t).role === 'batteryVolts' ? 9 : /battery/i.test(t.name) ? 5 : 0),
   component: Battery,
   settings: ({ config, setConfig }) => (
     <Field label="Topic" hint="Good at 12.6 V or more, Low below 12.6 V, Replace below 12 V.">

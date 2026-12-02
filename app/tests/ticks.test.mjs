@@ -1,4 +1,5 @@
-// Unit tests for src/widgets/basic/ticks.ts: tick scale labels never touch (number bar, voltage, slider, gauge).
+// Unit tests for src/widgets/basic/ticks.ts: tick scale labels never touch (number bar, voltage, slider, gauge), nice
+// 1-2-5 gauge scales, and gauge threshold bands.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts module directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,8 +9,15 @@ import {
   boxesClear,
   centeredTextBox,
   fittingScaleLabels,
+  gaugeBands,
+  gaugeLabelSets,
   gaugeLabels,
+  gaugeLabelsAt,
+  gaugeStatus,
   gaugeValueSize,
+  hasLimits,
+  niceTickMarks,
+  niceTicks,
   pickLabelSet,
   placeScaleLabels,
   scaleRun,
@@ -155,4 +163,157 @@ test('the gauge value number and the dial labels never touch', () => {
         // The end labels stay whenever the number can shrink to fit between them.
         if (ring.shown.includes(0) && size < natural) assert.ok(shown.includes(0) && shown.includes(4), `ends dropped although the number shrank (${min}..${max}, r ${r})`);
       }
+});
+
+// ------------------------------------------------------------------------------------------------ nice scales (U3)
+
+const START = Math.PI * 0.8;
+const SWEEP = Math.PI * 1.4;
+
+/** The label geometry of the Gauge widget in graphs.tsx (no target notch). */
+function dialGeo(r) {
+  const sw = Math.max(5, r * 0.17);
+  const tickLen = Math.max(4, r * 0.08);
+  const font = Math.min(15, Math.max(11, r * 0.13));
+  return { cx: 0, cy: 0, lr: r - sw / 2 - 3 - tickLen - font * 0.95, start: START, sweep: SWEEP, font };
+}
+
+const NICE_RANGES = [...RANGES, [0, 50], [0, 2750], [3, 3.0004], [-0.002, -0.001], [-5, -1], [13, 4], [0, 12000]];
+
+test('niceTicks puts majors at 1-2-5 steps (the spec examples)', () => {
+  assert.deepEqual(niceTicks(4, 13), { majors: [4, 6, 8, 10, 12], minorPerMajor: 1, step: 2 });
+  assert.deepEqual(niceTicks(0, 50).majors, [0, 10, 20, 30, 40, 50]);
+  assert.equal(niceTicks(0, 50).step, 10);
+  assert.equal(niceTicks(0, 2800).step, 500);
+  assert.deepEqual(niceTicks(0, 2800).majors, [0, 500, 1000, 1500, 2000, 2500]);
+  assert.deepEqual(niceTicks(-1000, 1000).majors, [-1000, -500, 0, 500, 1000]);
+  assert.deepEqual(niceTicks(0, 1).majors, [0, 0.2, 0.4, 0.6, 0.8, 1]);
+  assert.deepEqual(niceTicks(0.001, 0.009).majors, [0.002, 0.004, 0.006, 0.008]);
+  assert.deepEqual(niceTicks(-12.5, -2.5).majors, [-12, -10, -8, -6, -4]);
+  assert.deepEqual(niceTicks(13, 4).majors, [4, 6, 8, 10, 12], 'a reversed range gives the same majors');
+  assert.equal(niceTicks(0, 2800).minorPerMajor, 4, 'a step of 5 x 10^n has a minor at every 10^n');
+  assert.deepEqual(niceTicks(7, 7).majors, [7]);
+  assert.deepEqual(niceTicks(0, Infinity).majors, []);
+  assert.deepEqual(niceTicks(NaN, 1).majors, []);
+  assert.ok(!niceTicks(-1, 1).majors.some((v) => Object.is(v, -0)), 'no -0 major');
+});
+
+test('niceTicks: every range gets evenly spaced round majors inside it, at most maxMajors', () => {
+  for (const [a, b] of NICE_RANGES)
+    for (const cap of [3, 4, 5, 6, 8]) {
+      const { majors, step } = niceTicks(a, b, cap);
+      const lo = Math.min(a, b);
+      const hi = Math.max(a, b);
+      const where = `${a}..${b} (max ${cap})`;
+      // At least two majors from a cap of 5 up (a 1-2-5 step is at most 2.5 times the one before it).
+      assert.ok(majors.length >= (cap >= 5 ? 2 : 1) && majors.length <= cap, `${majors.length} majors, ${where}`);
+      const m = step / 10 ** Math.floor(Math.log10(step) + 1e-9);
+      assert.ok([1, 2, 5].some((x) => Math.abs(m - x) < 1e-6), `step ${step} is not 1, 2, or 5 x 10^n, ${where}`);
+      for (const v of majors) assert.ok(v >= lo - step * 1e-6 && v <= hi + step * 1e-6, `major ${v} outside, ${where}`);
+      for (let k = 1; k < majors.length; k++) assert.ok(Math.abs(majors[k] - majors[k - 1] - step) < step * 1e-6, `uneven majors, ${where}`);
+    }
+});
+
+test('niceTickMarks: majors, minors, and end ticks (4-13 V: a minor every 1 V, the scale ending at 13)', () => {
+  const marks = niceTickMarks(4, 13);
+  assert.deepEqual(marks.filter((m) => m.kind === 'major').map((m) => m.v), [4, 6, 8, 10, 12]);
+  assert.deepEqual(marks.filter((m) => m.kind === 'minor').map((m) => m.v), [5, 7, 9, 11, 13]);
+  assert.equal(marks[0].f, 0);
+  assert.equal(marks[marks.length - 1].f, 1, 'the scale ends with a tick at 13');
+  const odd = niceTickMarks(0, 2750);
+  assert.deepEqual(odd[odd.length - 1], { v: 2750, f: 1, kind: 'end' }, 'an end tick where no tick falls');
+  const reversed = niceTickMarks(13, 4);
+  assert.equal(reversed.find((m) => m.v === 4).f, 1, 'a reversed range keeps min at f 0');
+  for (const [a, b] of NICE_RANGES) {
+    const ms = niceTickMarks(a, b);
+    for (let k = 1; k < ms.length; k++) assert.ok(ms[k].v > ms[k - 1].v, `marks out of order or doubled, ${a}..${b}`);
+    for (const m of ms) assert.ok(m.f >= -1e-9 && m.f <= 1 + 1e-9, `mark off the dial, ${a}..${b}`);
+  }
+});
+
+test('gaugeLabelsAt never returns touching labels (r 30 to 120 px, nice majors)', () => {
+  for (const [min, max] of NICE_RANGES) {
+    const majors = niceTicks(min, max).majors;
+    for (let r = 30; r <= 120; r += 1) {
+      const geo = dialGeo(r);
+      const { placed, shown } = gaugeLabelsAt(majors, min, max, geo);
+      assert.equal(placed.length, majors.length);
+      for (let k = 1; k < shown.length; k++)
+        assert.ok(boxesClear(placed[shown[k - 1]].box, placed[shown[k]].box, LABEL_GAP_X, 2), `nice gauge ${min}..${max} at r ${r}: "${placed[shown[k - 1]].text}" and "${placed[shown[k]].text}"`);
+      // With the value number as a keep-out box, no label touches it either.
+      const value = centeredTextBox(0, r * 0.58, 6, Math.max(11, r * 0.3));
+      const kept = gaugeLabelsAt(majors, min, max, geo, [value]);
+      for (const i of kept.shown) assert.ok(boxesClear(kept.placed[i].box, value, 4, 4), `nice label touches the value, ${min}..${max} at r ${r}`);
+      for (let k = 1; k < kept.shown.length; k++) assert.ok(boxesClear(kept.placed[kept.shown[k - 1]].box, kept.placed[kept.shown[k]].box, LABEL_GAP_X, 2));
+    }
+  }
+  // 4-13 V on a mid-size dial shows all five majors.
+  assert.deepEqual(gaugeLabelsAt([4, 6, 8, 10, 12], 4, 13, dialGeo(110)).shown, [0, 1, 2, 3, 4]);
+});
+
+test('gaugeLabelSets: five labels try the sets the even scale always used', () => {
+  assert.deepEqual(gaugeLabelSets(5), [[0, 1, 2, 3, 4], [0, 2, 4], [0, 4], [1, 2, 3], [2]]);
+  assert.deepEqual(gaugeLabelSets(2), [[0, 1], [0]]);
+  assert.deepEqual(gaugeLabelSets(1), [[0]]);
+  assert.deepEqual(gaugeLabelSets(0), []);
+});
+
+test("scale 'even': gauge label sets are unchanged from before nice scales", () => {
+  // The gaugeLabels of v1.1.0, kept here as the reference.
+  const OLD_SETS = [[0, 1, 2, 3, 4], [0, 2, 4], [0, 4], [1, 2, 3], [2]];
+  const before = (min, max, geo, keepOut = []) => {
+    const texts = [0, 0.25, 0.5, 0.75, 1].map((f) => tickLabel(min + (max - min) * f));
+    const placed = texts.map((text, i) => {
+      const a = geo.start + (geo.sweep * i) / 4;
+      const x = geo.cx + geo.lr * Math.cos(a);
+      const y = geo.cy + geo.lr * Math.sin(a);
+      const w = text.length * geo.font * 0.6;
+      return { text, x, y, anchor: 'middle', box: { x0: x - w / 2, x1: x + w / 2, y0: y - geo.font / 2, y1: y + geo.font / 2 } };
+    });
+    return { placed, shown: pickLabelSet(placed.map((l) => l.box), LABEL_GAP_X, 2, OLD_SETS, keepOut) };
+  };
+  for (const [min, max] of RANGES)
+    for (let r = 30; r <= 260; r += 2) {
+      const geo = dialGeo(r);
+      assert.deepEqual(gaugeLabels(min, max, geo), before(min, max, geo), `${min}..${max} at r ${r}`);
+      const value = centeredTextBox(0, r * 0.58, 5, Math.max(11, r * 0.3));
+      assert.deepEqual(gaugeLabels(min, max, geo, [value]), before(min, max, geo, [value]), `${min}..${max} at r ${r} with the value`);
+    }
+});
+
+test('gaugeBands colors the track below and above the limits, cut to the range', () => {
+  assert.deepEqual(gaugeBands(4, 13, { warnBelow: 12.6, errBelow: 12 }), [
+    { f0: 0, f1: 8 / 9, level: 'err' },
+    { f0: 8 / 9, f1: (12.6 - 4) / 9, level: 'warn' },
+  ]);
+  assert.deepEqual(gaugeBands(0, 100, { warnAbove: 80, errAbove: 90 }), [
+    { f0: 0.9, f1: 1, level: 'err' },
+    { f0: 0.8, f1: 0.9, level: 'warn' },
+  ]);
+  assert.deepEqual(gaugeBands(0, 100, { warnBelow: -5 }), [], 'a limit outside the range draws nothing');
+  assert.deepEqual(gaugeBands(0, 100, { warnBelow: 150 }), [{ f0: 0, f1: 1, level: 'warn' }]);
+  assert.deepEqual(gaugeBands(100, 0, { errBelow: 20 }), [{ f0: 0.8, f1: 1, level: 'err' }], 'a reversed dial');
+  assert.deepEqual(gaugeBands(5, 5, { errBelow: 20 }), []);
+  assert.deepEqual(gaugeBands(0, 100, {}), []);
+  assert.equal(hasLimits({}), false);
+  assert.equal(hasLimits({ errAbove: 0 }), true);
+});
+
+test('gaugeStatus: red before amber, with the words a screen reader hears', () => {
+  const lim = { warnBelow: 12.6, errBelow: 12, warnAbove: 14, errAbove: 15 };
+  assert.deepEqual(gaugeStatus(11.5, lim), { level: 'err', words: 'too low' });
+  assert.deepEqual(gaugeStatus(12.3, lim), { level: 'warn', words: 'low' });
+  assert.deepEqual(gaugeStatus(13, lim), { level: 'ok', words: '' });
+  assert.deepEqual(gaugeStatus(14.5, lim), { level: 'warn', words: 'high' });
+  assert.deepEqual(gaugeStatus(16, lim), { level: 'err', words: 'too high' });
+  assert.deepEqual(gaugeStatus(NaN, lim), { level: 'ok', words: '' });
+});
+
+test('gaugeValueSize works with any number of labels (a nice scale)', () => {
+  for (const r of [60, 90, 120]) {
+    const ring = gaugeLabelsAt(niceTicks(0, 2800).majors, 0, 2800, dialGeo(r));
+    const natural = Math.min(64, Math.max(11, r * 0.36));
+    const size = gaugeValueSize(ring, 0, r * 0.58, 8, natural, Math.max(11, natural * 0.5));
+    assert.ok(size <= natural + 1e-9 && size >= Math.max(11, natural * 0.5) - 1e-9);
+  }
 });
