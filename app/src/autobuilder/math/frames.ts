@@ -1,4 +1,4 @@
-// Field frames and alliance flips (AUTO-DESIGN.md 2.13).  Pure and test-importable.  Owner: math agent.
+// Field frames and alliance flips.  Pure and test-importable.
 // toPedro / fromPedro / rotationToPedro / rotationFromPedro MUST stay identical to app/src/special/routePlan.ts
 // framePointToPedro / pedroPointToFrame / frameHeadingToPedro / pedroHeadingToFrame (the Field widget's convention) and
 // to Java com.kinetic.auto.KineticFrames.  tests/autobuilder-model.test.mjs compares them with routePlan.ts.
@@ -43,7 +43,7 @@ export function convertRotation(from: AutoFrame, to: AutoFrame, rotationDeg: num
   return from === to ? rotationDeg : rotationFromPedro(to, rotationToPedro(from, rotationDeg));
 }
 
-/** Flips a point given in `frame` (design 2.13: the flip is defined in pedro). */
+/** Flips a point given in `frame` (the flip is defined in pedro). */
 export function flipPoint(flip: AllianceFlip, frame: AutoFrame, S: number, x: number, y: number): KPoint {
   if (flip === 'none') return { x, y };
   const p = toPedro(frame, S, x, y);
@@ -76,7 +76,7 @@ export function flipPose(flip: AllianceFlip, frame: AutoFrame, S: number, pose: 
   return { x: p.x, y: p.y, rotationDeg: flipRotation(flip, frame, pose.rotationDeg) };
 }
 
-/** The other alliance's version of a path (design 2.13).  Same object when the flip is 'none'. */
+/** The other alliance's version of a path.  Same object when the flip is 'none'. */
 export function flipPath(path: KPath, project: KProject): KPath {
   const flip = project.allianceFlip;
   if (flip === 'none') return path;

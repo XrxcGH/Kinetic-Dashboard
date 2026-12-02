@@ -15,7 +15,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
-/** Scheduler semantics of KineticCommands (WPILib rules), named commands, and interruption (AUTO-DESIGN.md 3.3). */
+/** Scheduler semantics of KineticCommands (WPILib rules), named commands, and interruption. */
 public class KineticCommandsTest {
     /** A fake clock the tests move by hand. */
     static final class FakeClock implements KineticClock {

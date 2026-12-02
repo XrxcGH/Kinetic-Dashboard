@@ -1,6 +1,8 @@
 // Headless smoke test of the main-process IPC handlers against a real FTC project.  Runs inside Electron:
 //   node scripts/smoke.mjs <projectDir> [--build]
 // Never writes to the project (writeTunables is a dry run); --build runs the real Gradle build (build outputs only).
+// SMOKE_CONSTANTS=<JVM class name> picks the constants class the tunable checks use (default
+// org.firstinspires.ftc.teamcode.RobotConstants).
 import { app, ipcMain } from 'electron';
 import path from 'node:path';
 import { registerIpc, CHANNELS } from '../../electron/ipc';
@@ -30,7 +32,7 @@ app.whenReady().then(async () => {
     const info = await invoke('project.info', projectDir);
     log('project.info:', JSON.stringify(info, null, 1));
     log('build.apkPath:', await invoke('build.apkPath', projectDir));
-    const P = 'org.firstinspires.ftc.teamcode.BioBuzzConstants';
+    const P = process.env.SMOKE_CONSTANTS || 'org.firstinspires.ftc.teamcode.RobotConstants';
     const edits = (await invoke('source.writeTunables', projectDir, [
       { className: `${P}$Shooter`, field: 'SHOT_TABLE', type: 'double[][]', value: [[30, 1150], [39, 1190], [44, 1250]] },
       { className: `${P}$Shooter`, field: 'FLYWHEEL_PIDF_P', type: 'double', value: 41 },

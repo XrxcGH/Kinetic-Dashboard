@@ -474,7 +474,7 @@ interface DefaultTab {
 /**
  * The tabs of the default layout for a set of robot features, in 64 px units.  With no features this is the generic
  * layout that fits any robot; each feature adds its cards and gives them the slots the generic cards had.  With
- * every feature (team 38063's robot) it is the shooter and Limelight layout the app had before it became generic.
+ * every feature it is the shooter and Limelight layout the app had before it became generic.
  */
 function defaultTabs(f: FeatureSet, cv: Canvas): DefaultTab[] {
   const { W, H } = cv;

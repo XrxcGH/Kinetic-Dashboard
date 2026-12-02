@@ -1556,7 +1556,7 @@ export function FieldSettings({ config: raw, setConfig }: WidgetSettingsProps<Fi
       </Row>
       <Row
         label="Field drawing"
-        hint="BIOBUZZ 2026-27 is a built-in drawing measured from CAD (from team 38063's field model), in the Pedro frame. Your code's coordinates place the robot, so check a known start pose against it. Choose Plain tiles for another season or a practice field."
+        hint="BIOBUZZ 2026-27 is a built-in drawing measured from the official field CAD (dimensions only; the CAD is not distributed), in the Pedro frame. Your code's coordinates place the robot, so check a known start pose against it. Choose Plain tiles for another season or a practice field."
       >
         <select
           className="select"

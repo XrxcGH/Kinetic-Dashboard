@@ -23,7 +23,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Auto Builder file storage on the robot (AUTO-DESIGN.md 1.1 and 3.9): the files written by the desktop app live on the
+ * Auto Builder file storage on the robot: the files written by the desktop app live on the
  * SD card under {@code <storageDir>/autos/} (kinetic.project.json, paths/NAME.kpath, autos/NAME.kauto); the files built
  * into the robot app are APK assets under {@code kinetic/}. For each relative path the newer copy wins: the SD card copy
  * is used when it exists and (there is no APK copy, the APK time is unknown, or its mtime is not older than the APK).
@@ -95,7 +95,7 @@ public final class AutoFiles {
 
     // ------------------------------------------------------------------------------------------------ rules
 
-    /** Design 1.1: kinetic.project.json, paths/NAME.kpath, or autos/NAME.kauto with a safe NAME. */
+    /** kinetic.project.json, paths/NAME.kpath, or autos/NAME.kauto with a safe NAME. */
     public static boolean validPath(String rel) {
         if (rel == null || rel.length() > 200) return false;
         Matcher m = REL.matcher(rel);

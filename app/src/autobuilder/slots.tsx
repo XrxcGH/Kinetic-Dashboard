@@ -1,6 +1,6 @@
-// The canvas and panel components are written in parallel with the shell (AUTO-DESIGN.md 6.5).  The shell loads them
-// through Vite's glob import (lazy, behind an error boundary), so the shell compiles (tsc) and runs whether or not
-// those files exist or load yet; a calm placeholder shows in their place until they do.  Once canvas/FieldEditor.tsx,
+// The shell loads the canvas and panel components through Vite's glob import (lazy, behind an error boundary), so it
+// compiles (tsc) and runs whether or not those files exist or load yet; a calm placeholder shows in their place
+// until they do.  Once canvas/FieldEditor.tsx,
 // panels/Inspector.tsx, and panels/ProjectSettingsDialog.tsx are final, these can become plain imports.
 import { Component, Suspense, lazy, type ComponentType, type ReactNode } from 'react';
 import type { ProjectTab } from './store';

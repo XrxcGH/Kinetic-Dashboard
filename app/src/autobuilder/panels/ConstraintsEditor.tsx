@@ -1,5 +1,5 @@
 // Movement constraints editor (project defaults, a path's override, a constraint zone): presets Gentle / Normal /
-// Aggressive / Unlimited, numeric fields with units, sliders up to the physical caps, and cap warnings (design 2.6).
+// Aggressive / Unlimited, numeric fields with units, sliders up to the physical caps, and cap warnings.
 import { useMemo } from 'react';
 import type { KConstraints } from '@shared/protocol';
 import { constraintPreset, CONSTRAINT_PRESET_LABELS, type ConstraintPresetId } from '../model';

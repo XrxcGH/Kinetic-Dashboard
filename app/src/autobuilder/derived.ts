@@ -1,6 +1,5 @@
-// Derived editor data (AUTO-DESIGN.md 6.3): trajectories, auto timelines, and issues, memoized by object identity so
-// canvas and panels can call these every render.  Owner: math agent.  The plumbing is real; it returns errors until
-// the math modules are implemented.
+// Derived editor data: trajectories, auto timelines, and issues, memoized by object identity so canvas and panels
+// can call these every render.
 import { useMemo } from 'react';
 import { AUTO_TOPICS, type AllianceColor, type KAuto, type KPath, type KProject } from '@shared/protocol';
 import { useRobot } from '../robot/store';

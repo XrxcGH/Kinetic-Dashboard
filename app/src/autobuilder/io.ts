@@ -1,9 +1,9 @@
-// Auto Builder IO (AUTO-DESIGN.md 6.7): open a location (project folder through the autos.* IPC, another chosen
+// Auto Builder IO: open a location (project folder through the autos.* IPC, another chosen
 // folder, or the robot over HTTP), save, send to the robot, compare with the robot (conflicts), new / duplicate /
 // rename / delete, import / export of single files, example autos, and recovery drafts of unsaved work.
 // The pure parts (parsing loaded texts, sync states, diff, grouping) are in ioCore.ts.
 //
-// Decisions (not fixed by the design):
+// Implementation choices:
 // - savedJson is the CANONICAL text of the parsed document (so a hand-formatted file does not show as unsaved), and
 //   store.savedHashes holds the hash of the bytes actually stored; robot sync compares those hashes.
 // - "Send to robot" first saves the files it sends when the location is a folder, so the project folder and the robot

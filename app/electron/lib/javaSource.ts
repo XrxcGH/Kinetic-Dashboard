@@ -668,9 +668,9 @@ function sepStyle(src: string, node: ArrNode): string {
 }
 function innerPad(src: string, node: ArrNode): [string, string] {
   if (!node.items.length) return ['', ''];
-  const lead = src.slice(node.open + 1, node.items[0].s);
-  const trail = src.slice(node.items[node.items.length - 1].e, node.close).replace(/^,/, '');
-  return [/^ +$/.test(lead) ? ' ' : '', /^ +$/.test(trail) ? ' ' : ''];
+  const leading = src.slice(node.open + 1, node.items[0].s);
+  const trailing = src.slice(node.items[node.items.length - 1].e, node.close).replace(/^,/, '');
+  return [/^ +$/.test(leading) ? ' ' : '', /^ +$/.test(trailing) ? ' ' : ''];
 }
 
 /** One-line `{a, b, c}` in the style of `like` (when given). */

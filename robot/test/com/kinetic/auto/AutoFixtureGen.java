@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Writes the cross-language Auto Builder fixtures (AUTO-DESIGN.md 7). Not a test (the JUnit runner only picks *Test).
+ * Writes the cross-language Auto Builder fixtures. Not a test (the JUnit runner only picks *Test).
  * <pre>
  *   java -cp robot/test/out com.kinetic.auto.AutoFixtureGen robot/test/fixtures/auto app/tests/fixtures/auto
  * </pre>
@@ -40,7 +40,7 @@ public final class AutoFixtureGen {
     public static final String[] PATHFIND = {"pathfind-1", "pathfind-2"};
     /**
      * Auto fixtures: NAME.kauto in, expected/NAME.timeline.json (default alliance) and expected/NAME.blue.timeline.json
-     * (paths flipped for blue) out, both with the route plan in the pedro frame (KineticAutoPlan, design 2.16).
+     * (paths flipped for blue) out, both with the route plan in the pedro frame (KineticAutoPlan).
      */
     public static final String[] AUTOS = {"demo"};
 

@@ -5,7 +5,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Ready-made {@link KineticDrivetrain}s (AUTO-DESIGN.md 3.4):
+ * Ready-made {@link KineticDrivetrain}s:
  * <pre>
  *   KineticDrivetrain d = KineticDrivetrains.mecanum(poseSource, KineticMecanum.fromProject(KineticAuto.project()),
  *           frontLeft, frontRight, backLeft, backRight);       // any motor objects with setPower(double)

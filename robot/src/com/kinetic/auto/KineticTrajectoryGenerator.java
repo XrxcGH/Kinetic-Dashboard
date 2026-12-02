@@ -14,7 +14,7 @@ import static com.kinetic.auto.KineticAutoMath.shortestDeltaDeg;
 import static com.kinetic.auto.KineticAutoMath.wrapDeg;
 
 /**
- * Trajectory generation (AUTO-DESIGN.md 2.6, 2.8-2.11): rotation track, per-sample constraints, forward/backward
+ * Trajectory generation: rotation track, per-sample constraints, forward/backward
  * velocity profile, and time integration, in the path's own frame. Mirror of generateTrajectory in
  * app/src/autobuilder/math/trajectory.ts, with the same validation messages in the same order: the sampler's,
  * "The robot's max wheel speed must be a positive number", "The robot's wheel spacing must be a positive number",

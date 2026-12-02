@@ -125,7 +125,7 @@ public class RoutePlanTest {
     @SuppressWarnings("unchecked")
     public void minimalPlanAndSafeBuilders() {
         // last-step modifiers before any step, null paths, and an unknown alliance never throw
-        Kinetic.setFieldFrame("pedro"); // no frame is named by default; team 38063's DashboardSetup names Pedro
+        Kinetic.setFieldFrame("pedro"); // no frame is named by default; teams that use Pedro name it
         RoutePlan p = Kinetic.route("TestMinimal").times(0, 1).nominal().error().note("x").alliance("green")
                 .drive(null).note(null);
         assertEquals(1, p.size());

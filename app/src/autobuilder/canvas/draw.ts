@@ -1,7 +1,7 @@
 // Canvas painters for the Auto Builder field editor (layers are composed in editorController.ts).  Every color comes
 // from the theme (palette(), cssVar(), seriesColor()) at draw time; every meaning has a shape or text as well as a
 // color (hatch + outline + name for no-go areas, "!" badges for collisions, numbers in anchors, pins for markers,
-// a legend with numbers for the speed colors).  Owner: canvas agent.
+// a legend with numbers for the speed colors).
 import type { KRobotConfig } from '@shared/protocol';
 import { cssVar, seriesColors } from '../../lib/theme';
 import { fitText, speedColor, type BoxRect } from '../../special/fieldView';

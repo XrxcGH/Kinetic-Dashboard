@@ -122,7 +122,7 @@ public final class KineticProject {
                 : Collections.unmodifiableMap(new LinkedHashMap<String, NamedCommandInfo>(namedCommands));
     }
 
-    /** The default project of design 1.2 (no keep-outs). */
+    /** The default project (no keep-outs). */
     public static KineticProject defaults() {
         return new KineticProject("pedro", DEFAULT_FIELD_PRESET, DEFAULT_FIELD_SIZE_IN, 6, KineticRobotConfig.defaults(),
                 true, KineticConstraints.defaults(), 1, "mirrorX", "red", Gains.defaults(), null, null, 0, "warn",

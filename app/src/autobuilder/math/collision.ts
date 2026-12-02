@@ -1,13 +1,13 @@
-// Swept-footprint collision checks against no-go areas and field walls (AUTO-DESIGN.md 2.14).  Pure and
-// test-importable.  Owner: math agent.  Java mirror: com.kinetic.auto.KineticCollision.
+// Swept-footprint collision checks against no-go areas and field walls.  Pure and
+// test-importable.  Java mirror: com.kinetic.auto.KineticCollision.
 //
-// Choices the design left open (the Java mirror must do the same):
-//  - A keep-out collides when dist <= 0 OR dist < marginIn.  (The design's "dist < marginIn" alone never fires for a
+// Implementation choices (the Java mirror must do the same):
+//  - A keep-out collides when dist <= 0 OR dist < marginIn.  (A plain "dist < marginIn" test never fires for a
 //    margin of 0, e.g. the preset "Blue half", because overlapping shapes have distance 0.)  Touching counts.
 //  - The trajectory's own frame (traj.frame = the path file's frame) is used for the footprint corners; the corners are
 //    then converted with toPedro(traj.frame).  Keep-out shapes are in the project frame and converted with
-//    toPedro(project.frame).  `at` is converted from traj.frame to the project frame.  (Same result as the design when
-//    the path frame equals the project frame, which is how the editor creates paths.)
+//    toPedro(project.frame).  `at` is converted from traj.frame to the project frame.  (This matches converting everything
+//    with the project frame when the path frame equals it, which is how the editor creates paths.)
 //  - Issues of one trajectory are sorted by t0S, then obstacle order (keep-outs in list order, then the wall).
 import type { AllianceColor, KKeepOut, KKeepOutShape, KPoint, KProject, KRobotConfig } from '@shared/protocol';
 import type { Trajectory } from './trajectory';
@@ -40,7 +40,7 @@ export function activeKeepOuts(project: KProject, alliance: AllianceColor, autoP
   return project.keepOut.filter((k) => k.enabled && (k.alliance === 'both' || k.alliance === alliance) && (autoPeriod || !k.autoOnly));
 }
 
-/** Bumper footprint corners at a pose (same frame as x, y), CCW from front-left (design 2.14). */
+/** Bumper footprint corners at a pose (same frame as x, y), CCW from front-left. */
 export function footprintCorners(robot: KRobotConfig, x: number, y: number, rotationDeg: number): KPoint[] {
   const hl = robot.lengthIn / 2 + robot.bumperIn;
   const hw = robot.widthIn / 2 + robot.bumperIn;
@@ -55,7 +55,7 @@ export function footprintCorners(robot: KRobotConfig, x: number, y: number, rota
   return [corner(hl, hw), corner(-hl, hw), corner(-hl, -hw), corner(hl, -hw)];
 }
 
-/** Polygon of a rect or polygon shape (design 2.14 corner order); null for circles. */
+/** Polygon of a rect or polygon shape (the Java mirror uses the same corner order); null for circles. */
 export function shapePolygon(shape: KKeepOutShape): KPoint[] | null {
   if (shape.type === 'circle') return null;
   if (shape.type === 'polygon') return shape.points;
@@ -75,7 +75,7 @@ export function shapeToPedro(shape: KKeepOutShape, frame: KProject['frame'], S: 
 
 // ------------------------------------------------------------------------------------------------ primitives
 
-/** Even-odd ray cast (design 2.14). */
+/** Even-odd ray cast. */
 export function pointInPolygon(p: KPoint, poly: KPoint[]): boolean {
   let inside = false;
   const n = poly.length;
@@ -174,7 +174,7 @@ export function collidesAt(dist: number, marginIn: number): boolean {
 
 // ------------------------------------------------------------------------------------------------ trajectory check
 
-/** Collision sample times for a trajectory of length T seconds (design 2.14). */
+/** Collision sample times for a trajectory of length T seconds. */
 export function collisionTimes(T: number): number[] {
   const out: number[] = [];
   const last = Math.floor(T / COLLIDE_DT_S + 1e-9);
@@ -188,7 +188,7 @@ export function footprintPedro(robot: KRobotConfig, frame: KProject['frame'], S:
   return footprintCorners(robot, x, y, rotationDeg).map((p) => toPedro(frame, S, p.x, p.y));
 }
 
-/** Design 2.14: every collision of one trajectory (already flipped for `alliance` when needed). */
+/** Every collision of one trajectory (already flipped for `alliance` when needed). */
 export function checkTrajectory(traj: Trajectory, pathName: string, project: KProject, alliance: AllianceColor): CollisionIssue[] {
   const S = project.fieldSizeIn;
   const wm = project.wallMarginIn;

@@ -1,7 +1,7 @@
 package com.kinetic.auto;
 
 /**
- * Shared constants and angle helpers of the Auto Builder math (AUTO-DESIGN.md 2.1 and 2.2). The TypeScript mirror is
+ * Shared constants and angle helpers of the Auto Builder math. The TypeScript mirror is
  * app/src/autobuilder/math/trajectory.ts, collision.ts, and pathfind.ts; both must agree within 1e-6 relative.
  * Lengths are always {@code Math.sqrt(dx * dx + dy * dy)} (never Math.hypot or Math.pow).
  */

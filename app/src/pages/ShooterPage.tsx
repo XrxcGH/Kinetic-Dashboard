@@ -1,5 +1,5 @@
 // Shooter & Vision: a ready-made page for a robot with a camera or vision code, a shot table, or a flywheel.  Camera
-// and aim readout, shot table editor, shot session (TEST_DAY 2.6), flywheel tuner, and the trajectory estimate.  Each
+// and aim readout, shot table editor, shot session, flywheel tuner, and the trajectory estimate.  Each
 // panel shows when this robot has what it needs (a camera or vision topics, a SHOT_TABLE tunable, flywheel topics or
 // gains); a robot with none of them gets one setup card instead of a page of empty panels.  The navigation shows the
 // page only for such robots (useShooterPageRelevant, pages/index.ts).  Panel settings are saved on this laptop.

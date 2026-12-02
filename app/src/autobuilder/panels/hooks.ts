@@ -40,7 +40,7 @@ export function useProjectEditor() {
   return { edit, done };
 }
 
-/** The robot's physical caps (design 2.6) for the current project. */
+/** The robot's physical caps for the current project. */
 export function usePhysical(): { velIn: number; angVelDeg: number; radiusIn: number } {
   const project = useAutoBuilder((s) => s.project);
   return useMemo(() => physicalLimits(project), [project]);

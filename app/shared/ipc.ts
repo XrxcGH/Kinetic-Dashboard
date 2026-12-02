@@ -66,7 +66,7 @@ export interface BuildOptions {
 export interface AdbDevice { serial: string; state: string; model?: string; transport: 'usb' | 'wifi' }
 
 export interface TunableChange {
-  className: string; // JVM class name, e.g. org.firstinspires.ftc.teamcode.BioBuzzConstants$Shooter
+  className: string; // JVM class name, e.g. org.firstinspires.ftc.teamcode.RobotConstants$Shooter
   field: string;
   type: string; // TunableType
   value: unknown;

@@ -71,7 +71,7 @@ function DocsDesktop() {
       const info = await native.app.info();
       const sep = info.docsDir.includes('\\') ? '\\' : '/';
       const [top, moved] = await Promise.all([loadDocs(info.docsDir, 'app', false), loadDocs(`${info.docsDir}${sep}examples`, 'example', false)]);
-      // One team's notes (team-38063.md...) are examples, listed apart from the guides so they never read as setup steps.
+      // One team's notes are examples, listed apart from the guides so they never read as setup steps.
       const docs = top.filter((d) => !isExampleDoc(d.path));
       const examples = [...top.filter((d) => isExampleDoc(d.path)).map((d) => ({ ...d, group: 'example' as const })), ...moved];
       examples.sort((a, b) => a.title.localeCompare(b.title));

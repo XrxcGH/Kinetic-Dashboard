@@ -4,7 +4,7 @@
 //   2. Turns on the canvas registry (globalThis.__kineticAudit) and records EVERY canvas label, small filled mark
 //      (dots, badges, arrowheads), and stroked line into globalThis.__kineticCanvasText, the same registry the app's
 //      own semantic hooks (src/lib/canvasAudit.ts) write to.  So canvases the app does not hook are audited too.
-//   3. Keeps Vite's hot-reload socket from reloading the page while another agent edits files mid-run.
+//   3. Keeps Vite's hot-reload socket from reloading the page while files are edited mid-run.
 //   4. Turns transitions and animations off so every measurement sees the final layout.
 // eslint-disable-next-line no-unused-vars
 function __kineticAuditPrelude(cfg) {

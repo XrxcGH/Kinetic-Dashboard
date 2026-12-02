@@ -1,8 +1,8 @@
 // Screen-space hit-testing for the Auto Builder field canvas.  The drawing code registers every interactive shape in a
 // HitScene (CSS pixels) while it draws; pointer events pick from the scene of the last frame.  Pure and
-// test-importable (tests/autobuilder-canvas.test.mjs).  Owner: canvas agent.
+// test-importable (tests/autobuilder-canvas.test.mjs).
 //
-// Priority (design 6.6, lower wins): control handles 0 > anchors and the start pose 1 > rotation knobs 2 > markers,
+// Priority (lower wins): control handles 0 > anchors and the start pose 1 > rotation knobs 2 > markers,
 // zone handles, rotation-target positions, and aim points 3 > keep-out handles 4 > keep-out bodies 5 > path curves 6 >
 // keep-out outlines 7 (outline-only hits when keep-outs are not being edited, so large areas never swallow clicks meant
 // for the empty field) > nothing.  Equal priority: the nearest wins, then the one registered LAST (drawn on top).

@@ -1,14 +1,14 @@
-// Path sampling and trajectory generation (AUTO-DESIGN.md 2.1-2.12).  Pure and test-importable.  Owner: math agent.
+// Path sampling and trajectory generation.  Pure and test-importable.
 // Java mirror: KineticPathSampler, KineticTrajectoryGenerator, KineticTrajectory.  Operation order in every formula is
 // normative (the Java code writes them the same way) so both languages agree within 1e-6 relative.
 //
-// Choices the design left open (the Java mirror must do the same):
+// Implementation choices (the Java mirror must do the same):
 //  - Validation messages: "A path needs at least two waypoints", "Waypoint N has an invalid position" (N is 1-based),
 //    "Path is too short to drive", "The robot's max wheel speed must be a positive number", and
 //    "Constraint “NAME” needs positive limits" / "Path constraints need positive limits".
 //  - Corner tangent fallbacks: each candidate is used when the previous one is shorter than EPS_DERIV; the last
 //    fallback (P3 − P0) is used as is.
-//  - Trajectory.startPose (design 2.16): holonomic -> (x0, y0, idealStartingState.rotationDeg); otherwise
+//  - Trajectory.startPose: holonomic -> (x0, y0, idealStartingState.rotationDeg); otherwise
 //    (x0, y0, state0.rotationDeg) (= the travel heading, + 180 when reversed).
 //  - trajectoryPolyline(traj, step): points at d = m·step for m = 0, 1, ... while d < L − 1e-9, then the final state's
 //    point.  A point at distance d interpolates x, y linearly between the states k and k+1 where k is the largest index
@@ -133,7 +133,7 @@ export interface PathSampling {
 
 const finite = (p: KPoint | null | undefined) => !p || (Number.isFinite(p.x) && Number.isFinite(p.y));
 
-/** Design 2.4 uAtLocal: local u at arc length d of one segment's table. */
+/** uAtLocal: local u at arc length d of one segment's table. */
 function uAtLocal(s: number[], d: number): number {
   // smallest j in [0, ARC_STEPS − 1] with s[j + 1] >= d (the table is non-decreasing: binary search)
   let lo = 0;
@@ -158,7 +158,7 @@ function uAtLocal(s: number[], d: number): number {
 const angleDeg = (x: number, y: number) => Math.atan2(y, x) * RAD2DEG;
 const vlen = (x: number, y: number) => Math.sqrt(x * x + y * y);
 
-/** Samples the path (design 2.4).  Throws Error with a user-facing message when the path is invalid. */
+/** Samples the path.  Throws Error with a user-facing message when the path is invalid. */
 export function samplePath(path: KPath): PathSampling {
   const w = path.waypoints;
   const n = w ? w.length : 0;
@@ -281,7 +281,7 @@ export function samplePath(path: KPath): PathSampling {
   return { samples, segStart, tables, lengthIn: L, waypointCount: n, waypointSample, controls };
 }
 
-/** Design 2.5. */
+/** Arc length at parameter t. */
 export function distanceAtT(s: PathSampling, t: number): number {
   const n = s.waypointCount;
   const tc = clamp(t, 0, n - 1);
@@ -293,7 +293,7 @@ export function distanceAtT(s: PathSampling, t: number): number {
   return s.segStart[i] + tab[j] + f * (tab[j + 1] - tab[j]);
 }
 
-/** Design 2.5. */
+/** Parameter t at arc length d. */
 export function tAtDistance(s: PathSampling, d: number): number {
   const n = s.waypointCount;
   const dc = clamp(d, 0, s.lengthIn);
@@ -360,7 +360,7 @@ export interface Trajectory {
   /** The path it was generated from (already alliance-flipped when that applies); its frame is the states' frame. */
   path: KPath;
   frame: AutoFrame;
-  /** Start pose for an auto (design 2.16), in the path frame. */
+  /** Start pose for an auto, in the path frame. */
   startPose: KPose;
   /** Per-sample velocity cap (in/s) after all constraints (for drawing and tests). */
   vmax: number[];
@@ -371,7 +371,7 @@ export interface TrajectoryResult {
   error: string | null;
 }
 
-/** Resolved limits of one constraint set (design 2.9). */
+/** Resolved limits of one constraint set. */
 export interface ResolvedLimits {
   maxVel: number;
   acc: number;
@@ -381,7 +381,7 @@ export interface ResolvedLimits {
   angAcc: number;
 }
 
-/** Robot physical caps (design 2.6); same numbers as model.ts physicalLimits. */
+/** Robot physical caps; same numbers as model.ts physicalLimits. */
 export function physicalCaps(project: KProject): { vPhys: number; wPhys: number; rEff: number } {
   const r = project.robot;
   // mecanum: a turn needs omega·(trackWidth/2 + wheelbase/2) of wheel speed (KineticMecanum); swerve, X-drive: the
@@ -423,7 +423,7 @@ export function isHolonomic(path: KPath, project: KProject): boolean {
   return path.holonomic ?? project.holonomic;
 }
 
-/** Design 2.8 rotation track (unwrapped, degrees) for the samples of a path. */
+/** Rotation track (unwrapped, degrees) for the samples of a path. */
 export function rotationTrack(path: KPath, project: KProject, sm: PathSampling): number[] {
   const samples = sm.samples;
   const N = samples.length - 1;
@@ -481,7 +481,7 @@ export function rotationTrack(path: KPath, project: KProject, sm: PathSampling):
   return theta;
 }
 
-/** Design 2.8-2.11.  Throws Error with a user-facing message for invalid paths or constraints. */
+/** Generates the time-parameterized trajectory of a path.  Throws Error with a user-facing message for invalid paths or constraints. */
 export function generateTrajectory(path: KPath, project: KProject): Trajectory {
   const sm = samplePath(path);
   const samples = sm.samples;
@@ -621,7 +621,7 @@ function floorIndex(states: TrajState[], v: number, key: 'timeS' | 'distIn'): nu
   return lo;
 }
 
-/** Design 2.12. */
+/** The trajectory state at timeS. */
 export function sampleAt(traj: Trajectory, timeS: number): TrajState {
   const st = traj.states;
   const N = st.length - 1;
@@ -652,7 +652,7 @@ export function sampleAt(traj: Trajectory, timeS: number): TrajState {
   };
 }
 
-/** Design 2.12. */
+/** The time at which the trajectory reaches distance d. */
 export function timeAtDistance(traj: Trajectory, d: number): number {
   const st = traj.states;
   const N = st.length - 1;

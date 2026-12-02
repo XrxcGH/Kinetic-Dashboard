@@ -1,8 +1,8 @@
 // Pure helpers behind the Auto Builder panels (inspector, command tree, project settings, keep-out list).  No React and
 // no DOM, so node --test can import this file directly (type-only imports from @shared, runtime imports with the .ts
-// extension and a ts-ignore line, as AUTO-DESIGN.md section 0 requires).  Owner: panels agent.
+// extension and a ts-ignore line).
 //
-// Choices the design left open (documented here, used only by the editor):
+// Implementation choices (documented here, used only by the editor):
 //  - Number fields accept a value only when it parses and lies inside [min, max] (or above an exclusive minimum); until
 //    then the field shows a message and the document keeps its last valid value.
 //  - Keyboard reorder in the command tree: Alt+Up / Alt+Down move a step within its group and out of the group at its
@@ -172,7 +172,7 @@ export function matchingPreset(c: KConstraints, presets: Record<ConstraintPreset
   return null;
 }
 
-/** Messages for constraint values above the robot's physical caps (design 2.6), empty when none. */
+/** Messages for constraint values above the robot's physical caps, empty when none. */
 export function capWarnings(c: KConstraints, physical: { velIn: number; angVelDeg: number }): { velocity: string | null; angular: string | null } {
   if (c.unlimited) return { velocity: null, angular: null };
   return {
@@ -224,7 +224,7 @@ export function convertShape(shape: KKeepOutShape, from: AutoFrame, to: AutoFram
   }
 }
 
-/** The shape as the other alliance sees it (design 2.13 flip, in the project frame). */
+/** The shape as the other alliance sees it (alliance flip, in the project frame). */
 export function flipShape(shape: KKeepOutShape, flip: AllianceFlip, frame: AutoFrame, S: number): KKeepOutShape {
   if (flip === 'none') return shape;
   const pt = (x: number, y: number) => flipPoint(flip, frame, S, x, y);

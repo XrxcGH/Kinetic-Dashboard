@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Runs Auto Builder autos on the robot (AUTO-DESIGN.md 3.7). Static, like {@link Kinetic}:
+ * Runs Auto Builder autos on the robot. Static, like {@link Kinetic}:
  * <pre>
  *   // init()
  *   KineticNamedCommands.register("intake", ...);
@@ -920,7 +920,7 @@ public final class KineticAuto {
         }
     }
 
-    /** Follows one trajectory with the holonomic controller and runs its event markers (design 3.7). */
+    /** Follows one trajectory with the holonomic controller and runs its event markers. */
     static final class PathCommand implements KineticCommand {
         private final String name;
         private final int[] node;

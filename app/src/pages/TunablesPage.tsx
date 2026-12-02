@@ -82,7 +82,7 @@ function Icon({ d, size = 14 }: { d: string; size?: number }) {
 
 /**
  * A Java identifier with line-break chances after "_" and "." and between camelCase words, so a long name
- * (CRUISE_SPEED_IN_PER_SEC, BioBuzzConstants) wraps at a word boundary in a narrow column instead of being cut.
+ * (CRUISE_SPEED_IN_PER_SEC, RobotConstants) wraps at a word boundary in a narrow column instead of being cut.
  */
 function softBreaks(text: string) {
   // After "_", after a "." that starts a name (not inside a number like 0.85), and before a camelCase capital.

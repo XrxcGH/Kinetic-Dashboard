@@ -1,5 +1,5 @@
 // Auto Builder math: sampling, trajectories, collisions, pathfinding, timelines, route plans, path edits, and the
-// editor helpers (AUTO-DESIGN.md section 2).  Own unit tests; the shared Java/TS fixtures are checked separately.
+// editor helpers.  Own unit tests; the shared Java/TS fixtures are checked separately.
 // Run: npm test (node --test; the .ts modules run with type stripping).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -129,7 +129,7 @@ test('trajectory: trapezoid on a straight path (exact times)', () => {
   near(timeAtDistance(tr, 5), 0.5, 1e-9);
   near(timeAtDistance(tr, 36), 1.4, 1e-9);
   near(timeAtT(tr, 0.5), 1.4, 1e-9);
-  near(timeAtDistance(tr, 72), 2.8, 1e-7); // the design's quadratic inversion loses ~sqrt(eps) where v -> 0
+  near(timeAtDistance(tr, 72), 2.8, 1e-7); // the quadratic inversion loses ~sqrt(eps) where v -> 0
   // accelerations
   near(tr.states[1].accIn, 40, 1e-9);
   near(tr.states.at(-2).accIn, -40, 1e-9);

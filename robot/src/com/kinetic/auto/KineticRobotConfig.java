@@ -77,7 +77,7 @@ public final class KineticRobotConfig {
         return ((rpm / 60) * Math.PI * wheelDiameterIn) / gearRatio;
     }
 
-    /** 18 x 18 in mecanum, 312 RPM motors, 4.094 in wheels (design 1.2). */
+    /** 18 x 18 in mecanum, 312 RPM motors, 4.094 in wheels. */
     public static KineticRobotConfig defaults() {
         return new KineticRobotConfig(18, 18, 0, "mecanum", 14, 13, 4.094, motorWheelSpeedIn(312, 1, 4.094), 312, 1,
                 30, Double.NaN, 0, 0, null);

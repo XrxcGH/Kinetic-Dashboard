@@ -32,7 +32,7 @@ public final class KineticConstraints {
         this.unlimited = unlimited;
     }
 
-    /** 40 in/s, 40 in/s², 270 deg/s, 540 deg/s² (design 1.2). */
+    /** 40 in/s, 40 in/s², 270 deg/s, 540 deg/s². */
     public static KineticConstraints defaults() {
         return new KineticConstraints(40, 40, Double.NaN, 270, 540, Double.NaN, false);
     }

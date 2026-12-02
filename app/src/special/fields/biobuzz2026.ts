@@ -1,6 +1,7 @@
-// GENERATED from the team 38063 robot code (FieldModel and AllianceField, the same CAD-derived numbers the route
-// planner uses) by a small exporter; do not edit by hand.  BIOBUZZ 2026-27: field 141.348 in square (Pedro frame,
-// origin at the RED audience corner), 23.5 in tiles with the outer tiles running to the walls.
+// Generated from numbers measured from the official field CAD (dimensions only; the CAD is not distributed).  Edit
+// the numbers carefully and keep them in sync with the field constants in KineticSim.java.  BIOBUZZ 2026-27: field
+// 141.348 in square (Pedro frame, origin at the RED audience corner), 23.5 in tiles with the outer tiles running to
+// the walls.
 import type { FieldOp } from "@shared/protocol";
 
 export const BIOBUZZ_2026 = {

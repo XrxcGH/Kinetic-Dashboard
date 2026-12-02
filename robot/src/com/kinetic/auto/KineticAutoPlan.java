@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * An auto's timeline and the RoutePlan the robot publishes (AUTO-DESIGN.md 2.16). Java mirror of
+ * An auto's timeline and the RoutePlan the robot publishes. Java mirror of
  * app/src/autobuilder/math/timeline.ts (buildTimeline, poseAtTime, validateCommandTree, validateMarkers,
  * routePlanFor); the choices that file lists are made the same way here:
  * <ul>
@@ -581,7 +581,7 @@ public final class KineticAutoPlan {
         return Json.write(m);
     }
 
-    /** Fixture format (design 7.2): { totalS, items: [{ node, type, label, t0, t1 }], route }. */
+    /** Fixture format: { totalS, items: [{ node, type, label, t0, t1 }], route }. */
     public Map<String, Object> toJson(String publishFrame) {
         List<Object> its = new ArrayList<Object>();
         for (Item it : items) {

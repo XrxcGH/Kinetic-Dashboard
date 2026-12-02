@@ -1,4 +1,4 @@
-// Cross-language check of the auto timeline and route plan (AUTO-DESIGN.md 2.16): the TypeScript buildTimeline +
+// Cross-language check of the auto timeline and route plan: the TypeScript buildTimeline +
 // routePlanFor must reproduce the Java KineticAutoPlan snapshots expected/<auto>.timeline.json (default alliance) and
 // expected/<auto>.blue.timeline.json (paths flipped for blue), written by robot/test/com/kinetic/auto/AutoFixtureGen.java.
 // Numbers within |a − b| <= 1e-6 · max(1, |b|) (rotations in radians compared modulo 2π); kinds, labels, node paths,

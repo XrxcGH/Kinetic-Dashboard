@@ -1,5 +1,5 @@
-// Pure edit operations on paths and command trees (AUTO-DESIGN.md 6.4).  Canvas and panels both use these through
-// store.editPath / editAuto; never mutate documents in place.  Test-importable.  Owner: math agent.
+// Pure edit operations on paths and command trees.  Canvas and panels both use these through
+// store.editPath / editAuto; never mutate documents in place.  Test-importable.
 // Every operation returns the SAME object when nothing changes (no history entry).
 import type { AllianceColor, KCommandNode, KConstraintZone, KEventMarker, KPath, KPoint, KPointTowardsZone, KProject, KRotationTarget, KWaypoint } from '@shared/protocol';
 // @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
@@ -256,7 +256,7 @@ export function removeItem(p: KPath, key: ListKey, index: number): KPath {
 }
 
 /**
- * Replaces the waypoints between iFrom and iTo with a route around the no-go areas (design 2.15).  The endpoints keep
+ * Replaces the waypoints between iFrom and iTo with a route around the no-go areas.  The endpoints keep
  * their anchors (and their outer controls); iFrom's next control and iTo's prev control come from the fit.  When
  * `alliance` drives the flipped path, the endpoints are flipped, routed against that alliance's keep-outs, and the
  * result flipped back.  t inside the span is rescaled linearly; later t shift by the change in waypoint count.

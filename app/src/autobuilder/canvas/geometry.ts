@@ -1,11 +1,11 @@
 // Pure geometry for the Auto Builder field canvas: the alliance "display" transform, Bezier points by waypoint t, the
 // curve polyline used for drawing and hit-testing, nearest t on the curve, keep-out shape helpers (flip for mirrored
 // keep-outs, shapes from drag gestures), and small naming helpers.  No DOM, no React: test-importable
-// (tests/autobuilder-canvas.test.mjs).  Owner: canvas agent.
+// (tests/autobuilder-canvas.test.mjs).
 //
 // Frames: a path is drawn in its DISPLAY form, which is the file's path flipped for the previewed alliance when that
 // alliance is not the drawn one (math/frames.ts flipPath).  Every flip is an involution in pedro, so the same function
-// maps display -> file and file -> display (`flipDisp`).  Decision (not in the design): the flipped preview stays
+// maps display -> file and file -> display (`flipDisp`).  Implementation choice: the flipped preview stays
 // editable; every edit converts the pointer back to the file coordinates with flipDisp.
 import type { AllianceFlip, AutoFrame, KKeepOut, KKeepOutShape, KPath, KPoint } from '@shared/protocol';
 // @ts-ignore TS5097: node --test (type stripping) needs the .ts extension
@@ -38,7 +38,7 @@ export function flipDispRotation(d: DisplayFlip, r: number): number {
 
 // ------------------------------------------------------------------------------------------------ curve
 
-/** Point and travel heading of the Bezier curve at waypoint t (t = segment index + local u, design 2.4). */
+/** Point and travel heading of the Bezier curve at waypoint t (t = segment index + local u). */
 export function pointOnPath(path: KPath, t: number): { x: number; y: number; headingDeg: number } {
   const n = path.waypoints.length;
   if (n < 2) {
@@ -143,7 +143,7 @@ export function clampT(t: number, waypointCount: number): number {
   return clamp(t, 0, Math.max(0, waypointCount - 1));
 }
 
-/** Clamps a rotation-target t strictly inside the path (design: 0 < t < n − 1). */
+/** Clamps a rotation-target t strictly inside the path (rotation targets stay strictly inside: 0 < t < n − 1). */
 export function clampInteriorT(t: number, waypointCount: number): number {
   const hi = Math.max(0, waypointCount - 1);
   const eps = Math.min(0.01, hi / 4);
@@ -162,7 +162,7 @@ export function angleTo(a: KPoint, b: KPoint): number {
 
 // ------------------------------------------------------------------------------------------------ keep-outs
 
-/** The shape flipped for the other alliance (mirrored keep-outs, design 2.14).  `frame` is the project frame. */
+/** The shape flipped for the other alliance (mirrored keep-outs).  `frame` is the project frame. */
 export function flipShape(shape: KKeepOutShape, flip: AllianceFlip, frame: AutoFrame, S: number): KKeepOutShape {
   if (flip === 'none') return shape;
   const fp = (p: KPoint) => {

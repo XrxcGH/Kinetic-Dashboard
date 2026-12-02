@@ -1,8 +1,7 @@
-// Auto Builder field editor (AUTO-DESIGN.md 6.5 / 6.6): the field with the open path (editable) or auto (all of its
+// Auto Builder field editor: the field with the open path (editable) or auto (all of its
 // paths, numbered, read-only except the starting pose), no-go areas, the robot preview, and the live robot.  The
 // drawing and the input handling live in editorController.ts; this component only mounts the canvas and keeps the
 // accessible description (aria-label summary, a visually hidden list of the items, a live region for edits).
-// Owner: canvas agent.
 import { useEffect, useId, useRef, useState } from 'react';
 import type { KAuto, KPath } from '@shared/protocol';
 import { useStyleVersion } from '../../special/util';

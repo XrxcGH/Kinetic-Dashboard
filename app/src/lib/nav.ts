@@ -1,4 +1,4 @@
-// Which page is shown.  navigate('tunables', {focus: 'BioBuzzConstants.Shooter.SHOT_TABLE'}) lets one page open another.
+// Which page is shown.  navigate('tunables', {focus: 'RobotConstants.Shooter.SHOT_TABLE'}) lets one page open another.
 import { create } from 'zustand';
 
 interface NavState {

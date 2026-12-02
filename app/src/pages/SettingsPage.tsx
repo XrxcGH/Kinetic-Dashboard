@@ -1156,7 +1156,7 @@ function FieldDefaultsCard() {
       <div className="settings-rows">
         <Row
           label="Field drawing"
-          hint="BIOBUZZ 2026-27 is a built-in drawing measured from CAD (from team 38063's field model). Choose Plain tiles for another season or a practice field."
+          hint="BIOBUZZ 2026-27 is a built-in drawing measured from the official field CAD (dimensions only; the CAD is not distributed). Choose Plain tiles for another season or a practice field."
           htmlFor="set-field-preset"
         >
           <select id="set-field-preset" className="select" style={{ maxWidth: '100%' }} value={fd.preset ?? DEFAULT_FIELD_PRESET} onChange={(e) => setFd({ preset: e.target.value === DEFAULT_FIELD_PRESET ? undefined : e.target.value })}>

@@ -290,7 +290,7 @@ public final class KineticPath {
     }
 
     /**
-     * The other alliance's version (design 2.13): anchors, controls, rotations, and point-towards points flipped with
+     * The other alliance's version: anchors, controls, rotations, and point-towards points flipped with
      * the project's allianceFlip; mirror flips negate point-towards offsets. Same object when the flip is none.
      */
     public KineticPath flipped(KineticProject p) {

@@ -23,7 +23,7 @@ public class KineticCollisionTest {
         assertEquals(0, KineticCollision.segSegDist(0, 0, 10, 0, 10, 0, 10, 5), 0);   // touching
         assertEquals(2, KineticCollision.segSegDist(0, 0, 10, 0, 0, 2, 10, 2), 1e-12);
         // a = (4.97, 6.67) lies exactly on cd (zero cross product) but segDist(a, c, d) rounds to 8.9e-16: touching
-        // must still be exactly 0 (design 2.14), so a margin-0 keep-out counts it (TS segSegDist gives 0 too)
+        // must still be exactly 0, so a margin-0 keep-out counts it (TS segSegDist gives 0 too)
         assertEquals(0, KineticCollision.segSegDist(4.97, 6.67, 2.97, 9.67, 1.4, 4, 13.3, 12.9), 0);
         double[] far = {20, 0, 30, 0, 30, 10, 20, 10};
         assertEquals(10, KineticCollision.polyPolyDist(SQUARE, far), 1e-12);

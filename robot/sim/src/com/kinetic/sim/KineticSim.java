@@ -52,7 +52,7 @@ import java.util.zip.ZipOutputStream;
 
 /**
  * Laptop simulator of a Kinetic robot: runs the real Kinetic core with fake OpModes, physics, devices, gamepad injection,
- * a Limelight MJPEG stream, and the team's tunables, so the desktop app can be developed without a robot.
+ * a Limelight MJPEG stream, and demo tunables, so the desktop app can be developed without a robot.
  *
  * <p>It publishes through the role API ({@link #setUpRoleTopics}: mechanism, vision, odometry, drive, PIDF, status, and
  * battery builders, plus {@code @KineticTunable} on {@link BioBuzzConstants}), so every value carries {@code meta.role},
@@ -62,7 +62,8 @@ import java.util.zip.ZipOutputStream;
  */
 public final class KineticSim {
     static final double DT = 0.02;
-    // BIOBUZZ 2026-27 field (from the team's FieldModel): 141.348 in square, Pedro frame, origin at the RED audience corner.
+    // BIOBUZZ 2026-27 field, measured from the official field CAD (dimensions only; the CAD is not distributed):
+    // 141.348 in square, Pedro frame, origin at the RED audience corner.
     static final double FIELD = 141.348;
     // Aim point of each alliance's UP cell at match start (RED HIVE axis x = 57.924 in).
     static final double RED_GOAL_X = 57.924, RED_GOAL_Y = 54.156;
@@ -132,7 +133,7 @@ public final class KineticSim {
     File examplesDir;
 
     // ---- Kinetic API handles (set up in run() before the server starts). The topic NAMES are the ones the sim published
-    // before roles existed (team 38063's layouts depend on them); the builders only add roles, groups, units, and a few
+    // before roles existed (saved layouts depend on them); the builders only add roles, groups, units, and a few
     // new leaves (Shooter/Output, Shooter/Error, Limelight/tagId, ..., Drive/<wheel>/..., Robot/Velocity, Aim/...).
     /** "Shooter/TargetTps", "Shooter/VelocityTps", "Shooter/AtSpeed" (setpoint, measured, atTarget) plus Output and Error. */
     KineticMechanism shooterMech;
@@ -264,7 +265,7 @@ public final class KineticSim {
         for (String s : new String[]{"feeder", "servoLeft", "servoRight"}) crServos.put(s, new double[3]);
 
         // team-style registrations before the server starts (saved overrides are applied at start)
-        Kinetic.setFieldFrame("pedro"); // like team 38063's DashboardSetup: poses are in the Pedro frame
+        Kinetic.setFieldFrame("pedro"); // like a robot that uses Pedro Pathing: poses are in the Pedro frame
         Kinetic.tunables(BioBuzzConstants.class);
         Kinetic.chooser("Auto/Route", ROUTES, ROUTES[0]);
         Kinetic.chooser("Auto/Alliance", new String[]{"RED", "BLUE"}, "RED");
@@ -441,7 +442,7 @@ public final class KineticSim {
     // ------------------------------------------------------------------------------------------------ autonomous routes
 
     // RED poses the sim routes share (BLUE is the half-turn image). They keep clear of the HIVE frame (x 45.9..95.4,
-    // y 51.2..90.1) and match the team's poses where the team has one (SelfTipRoutes, PartnerTipRoutes).
+    // y 51.2..90.1) and match a real shooter robot's routes where one exists.
     /** Left corridor x and the y at which the robot slides along the audience wall (front edge 5 in off it). */
     static final double CORRIDOR_X = 30.0, SLIDE_Y = 14.8, CORRIDOR_END_Y = 84.0;
     /** Park in the RED LOADING ZONE (x 0..11.573, y 94.6..117.3): facing +x, 4 in off the red wall. */
@@ -1109,10 +1110,10 @@ public final class KineticSim {
         sendRobotSize();
         shooterMech = Kinetic.mechanism("Shooter").names("TargetTps", "VelocityTps", "AtSpeed").units("ticks/s")
                 .publishError(true);
-        limelight = Kinetic.vision("Limelight").leaf(KineticRoles.LATENCY_MS, "ageMs"); // the team's name for it
+        limelight = Kinetic.vision("Limelight").leaf(KineticRoles.LATENCY_MS, "ageMs"); // the demo robot's name for it
         // the same handles the vision builder uses for these leaves (cached per name), so the meta matches
         llRangeTopic = Kinetic.topic("Limelight/rangeIn").role(KineticRoles.TARGET_RANGE).group("Limelight").units("in");
-        // tag ids stay a string[] (as before and as team 38063 publishes them); the vision builder would send numbers
+        // tag ids stay a string[] (as before, and as older robot code publishes them); the vision builder would send numbers
         llTagsTopic = Kinetic.topic("Limelight/tags").role(KineticRoles.TAG_IDS).group("Limelight");
         odometry = Kinetic.odometry("Robot").publishHeading(false); // the heading keeps its old name, Drive/HeadingDeg
         headingTopic = Kinetic.topic("Drive/HeadingDeg").role(KineticRoles.HEADING).group("Robot").units("deg");

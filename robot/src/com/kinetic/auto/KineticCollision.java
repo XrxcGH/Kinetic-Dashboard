@@ -8,12 +8,12 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Swept-footprint collision checks against no-go areas and the field walls (AUTO-DESIGN.md 2.14). All geometry runs in
+ * Swept-footprint collision checks against no-go areas and the field walls. All geometry runs in
  * pedro coordinates: footprint corners are computed in the trajectory's frame and keep-out vertices in the project frame,
  * then each point is converted with {@link KineticFrames#toPedro}. Mirror of app/src/autobuilder/math/collision.ts.
  * <p>
- * Collision rule: a keep-out is hit when the distance is 0 (overlap or touch) or less than its marginIn (the design's
- * "dist &lt; marginIn" alone would never flag an overlap with margin 0).
+ * Collision rule: a keep-out is hit when the distance is 0 (overlap or touch) or less than its marginIn (a plain
+ * "dist &lt; marginIn" test would never flag an overlap with margin 0).
  */
 public final class KineticCollision {
     private KineticCollision() {
@@ -137,7 +137,7 @@ public final class KineticCollision {
     }
 
     /**
-     * Distance between segments ab and cd (design 2.14): exactly 0 when they properly cross (strict orientation signs)
+     * Distance between segments ab and cd: exactly 0 when they properly cross (strict orientation signs)
      * or touch (a zero orientation value with the endpoint on the other segment; collinear overlap counts), else the
      * minimum of the four endpoint-to-segment distances. Same tests in the same order as TS collision.ts segSegDist.
      */
@@ -339,7 +339,7 @@ public final class KineticCollision {
         return out;
     }
 
-    /** The issue message of design 2.14 (one decimal for the duration, whole inches for the position). */
+    /** The collision issue message (one decimal for the duration, whole inches for the position). */
     static String message(String pathName, boolean wall, String obstacleName, double durationS, double x, double y,
             String alliance, String defaultAlliance) {
         String d = new BigDecimal(durationS).setScale(1, RoundingMode.HALF_UP).toPlainString();

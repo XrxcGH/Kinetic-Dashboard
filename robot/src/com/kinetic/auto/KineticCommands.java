@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Factories for {@link KineticCommand}s (AUTO-DESIGN.md 3.3), WPILib style:
+ * Factories for {@link KineticCommand}s, WPILib style:
  * <pre>
  *   KineticCommands.sequential(
  *       KineticAuto.pathCommand("To basket"),

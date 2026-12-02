@@ -1,9 +1,9 @@
-// Auto Builder page (AUTO-DESIGN.md 6.5 / 6.7): toolbar on top, project browser on the left, the field editor in the
+// Auto Builder page: toolbar on top, project browser on the left, the field editor in the
 // center, the inspector on the right, and the preview timeline at the bottom.  Also the first-run state (create a
 // project here, open from the robot, example autos), the keyboard shortcuts of the shell, the project settings dialog,
 // the conflict view, and recovery drafts of unsaved work.
 //
-// Wiring (lead): add to app/src/pages/index.ts
+// Wiring: add to app/src/pages/index.ts
 //   import AutoBuilderPage from '../autobuilder/AutoBuilderPage';
 //   { id: 'autobuilder', label: 'Auto Builder', icon: '⤳', section: 'Tune', component: AutoBuilderPage,
 //     hint: 'Draw paths on the field and chain them into autos; send them to the robot without a redeploy' }

@@ -1,7 +1,7 @@
-// Grid A* pathfinding around no-go areas with smoothing and Bezier fitting (AUTO-DESIGN.md 2.15).  Pure and
-// test-importable.  Owner: math agent.  Java mirror: com.kinetic.auto.KineticPathfinder.
+// Grid A* pathfinding around no-go areas with smoothing and Bezier fitting.  Pure and
+// test-importable.  Java mirror: com.kinetic.auto.KineticPathfinder.
 //
-// Choices the design left open (the Java mirror must do the same):
+// Implementation choices (the Java mirror must do the same):
 //  - Input poses are in the project frame; they are converted to pedro, routed, and the fitted waypoints converted
 //    back with fromPedro(project.frame).
 //  - Checks in order, before the grid is built: a non-finite coordinate or rotation -> error "The start or the goal is
@@ -62,7 +62,7 @@ export interface OccupancyGrid {
   inflateIn: number;
 }
 
-/** Inflation radius Rinf (design 2.15 step 1). */
+/** Inflation radius Rinf (step 1). */
 export function inflationRadius(project: KProject): number {
   const r = project.robot;
   const hl = r.lengthIn / 2 + r.bumperIn;
@@ -360,7 +360,11 @@ function fitIsClear(g: OccupancyGrid, wps: KWaypoint[], skipStart: number, skipE
   return true;
 }
 
-/** Design 2.15 steps 1-8 (the result is in the project frame).  Never throws. */
+/**
+ * Steps 1-8 of the pathfinder (the result is in the project frame).  Never throws.  The steps: (1) inflation radius,
+ * (2) occupancy grid, (3) start and goal cells, (4) A*, (5) string pulling, (6) the exact start and goal replace the
+ * first and last points, (7) Bezier fit, and (8) clearance check with one tighter refit; pathFromResult is step 9.
+ */
 export function findPath(input: PathfindInput): PathfindResult {
   const fail = (error: string): PathfindResult => ({ waypoints: [], warning: null, error });
   try {
@@ -416,7 +420,7 @@ export function findPath(input: PathfindInput): PathfindResult {
   }
 }
 
-/** A complete path from a pathfinding result (design 2.15 step 9). */
+/** A complete path from a pathfinding result (step 9, the final step: build the path). */
 export function pathFromResult(name: string, result: PathfindResult, input: PathfindInput): KPath | null {
   if (result.error || result.waypoints.length < 2) return null;
   const c = input.project.defaultConstraints;

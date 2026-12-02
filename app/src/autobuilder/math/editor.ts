@@ -13,7 +13,7 @@ import { DEG, RAD2DEG, wrapDeg } from './trajectory.ts';
 
 export const SNAP_GRID_IN = 0.5;
 export const SNAP_ANGLE_DEG = 15;
-/** Hit radius for the path curve (px) and the guideline snap distance (px) from the design (6.6). */
+/** Hit radius for the path curve (px) and the guideline snap distance (px). */
 export const CURVE_HIT_PX = 6;
 export const GUIDE_SNAP_PX = 6;
 
@@ -90,7 +90,7 @@ export interface HitCandidate<T> {
   y: number;
   /** Hit radius (same units as x, y). */
   radius: number;
-  /** Lower = wins (design 6.6: handles 0 > anchors 1 > rotation knobs 2 > markers/zone handles 3 > keep-out vertices 4). */
+  /** Lower = wins (handles 0 > anchors 1 > rotation knobs 2 > markers/zone handles 3 > keep-out vertices 4). */
   priority: number;
 }
 
@@ -133,7 +133,7 @@ export type KeepOutHandle =
   | { kind: 'rotate'; x: number; y: number };
 
 /**
- * Drag handles of a keep-out shape: rect = 4 corners (design 2.14 order) + center + rotation knob (`knobIn` beyond the
+ * Drag handles of a keep-out shape: rect = 4 corners (shapePolygon order) + center + rotation knob (`knobIn` beyond the
  * +w/2 edge midpoint, along the rect's x axis); circle = center + radius handle (on +x); polygon = vertices + centroid.
  */
 export function keepOutHandles(shape: KKeepOutShape, knobIn = 6): KeepOutHandle[] {

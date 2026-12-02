@@ -16,7 +16,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-/** KineticAutoPlan: timeline durations, validation, and the RoutePlan JSON shape (AUTO-DESIGN.md 2.16). */
+/** KineticAutoPlan: timeline durations, validation, and the RoutePlan JSON shape. */
 public class KineticAutoPlanTest {
     static File dir() {
         return AutoFixturesTest.fixtureDir();

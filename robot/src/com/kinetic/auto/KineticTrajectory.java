@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A time-parameterized path (AUTO-DESIGN.md 2.11, 2.12), in the path's own frame. Built by
+ * A time-parameterized path, in the path's own frame. Built by
  * {@link KineticTrajectoryGenerator#generate}. {@link #sampleInto(double, double[])} does not allocate (use it in loops).
  * Mirror of Trajectory / sampleAt / timeAtDistance in app/src/autobuilder/math/trajectory.ts.
  */
@@ -158,14 +158,14 @@ public final class KineticTrajectory {
         return lo;
     }
 
-    /** Design 2.12 sampleAt; returns a new State. */
+    /** The state at timeS; returns a new State. */
     public State sample(double timeS) {
         double[] v = new double[STATE_SIZE];
         sampleInto(timeS, v);
         return new State(v);
     }
 
-    /** Design 2.12 sampleAt without allocating: writes STATE_SIZE doubles into out. Never throws for finite input. */
+    /** The state at timeS without allocating: writes STATE_SIZE doubles into out. Never throws for finite input. */
     public void sampleInto(double timeS, double[] out) {
         int N = time.length - 1;
         double tm = KineticAutoMath.clamp(timeS, 0, totalTime);
@@ -199,7 +199,7 @@ public final class KineticTrajectory {
         return a + f * (b - a);
     }
 
-    /** Design 2.12: the time at which the trajectory reaches distance d. */
+    /** The time at which the trajectory reaches distance d. */
     public double timeAtDistance(double d) {
         int N = time.length - 1;
         if (N == 0) return 0;
@@ -266,7 +266,7 @@ public final class KineticTrajectory {
     }
 
     /**
-     * Fixture format (design 7.2) without fixture/alliance/markers: totalTimeS, lengthIn, sampleCount, states
+     * Fixture format without fixture/alliance/markers: totalTimeS, lengthIn, sampleCount, states
      * ([timeS, x, y, headingDeg, rotationDeg, velIn, accIn, angVelDeg, curvature, distIn, t] each), and at
      * ([timeS, x, y, rotationDeg, velIn] every 0.1 s and at T).
      */

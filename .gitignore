@@ -1,13 +1,50 @@
+# ---- Dependencies and build outputs ----
 node_modules/
 app/dist/
 app/dist-electron/
+# electron-builder output (installer, blockmap, latest.yml, win-unpacked)
 app/release/
+*.tsbuildinfo
+coverage/
+# written by .github/workflows/release.yml
+release-notes.md
+
+# ---- Robot library: javac output and simulator storage ----
+# run-sim.ps1 / run-sim.sh classes
 robot/sim/out/
+# run-sim default --storage (tunables, layouts, autos, robot log)
+robot/sim/data/
+# run-tests.ps1 classes
 robot/test/out/
-robot/sim/kinetic-data/
+# KineticSim default --storage when run by hand
+kinetic-sim-data/
+
+# ---- Logs, OS, and editor files ----
 *.log
 .DS_Store
 Thumbs.db
-.claude/
+desktop.ini
+.vscode/
+.idea/
+*.swp
 
+# ---- Local secrets and signing (never commit) ----
+.env
+.env.*
+*.pfx
+*.p12
+
+# ---- Personal and AI-assistant files (maintainer only, never public) ----
+.claude/
+CLAUDE.md
 CLAUDE.local.md
+
+# ---- Official FIRST field CAD: no license, local import only ----
+*.step
+*.STEP
+*.stp
+field-cad*.zip
+**/official-field*
+
+# ---- Stray screenshots from debugging (app/build/icon.png is unaffected) ----
+/app/*.png

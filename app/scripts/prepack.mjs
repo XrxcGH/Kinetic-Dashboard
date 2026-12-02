@@ -1,5 +1,5 @@
 // Runs before electron-builder: makes sure every extraResources source exists and the icon is there,
-// so packaging never fails because a folder that is written in parallel is still missing.
+// so packaging never fails because a source folder does not exist yet.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';

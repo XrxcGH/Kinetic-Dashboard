@@ -1,7 +1,7 @@
 package com.kinetic.auto;
 
 /**
- * Mecanum (and X-drive) wheel math for teams without a drive library (AUTO-DESIGN.md 3.6): turns field-relative or
+ * Mecanum (and X-drive) wheel math for teams without a drive library: turns field-relative or
  * robot-relative speeds into four motor powers in the order front left, front right, back left, back right.
  * <pre>
  *   f = vx·cos h + vy·sin h;  l = (−vx·sin h + vy·cos h)·strafe;  r = (trackWidth + wheelbase) / 2

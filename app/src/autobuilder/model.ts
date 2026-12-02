@@ -72,7 +72,7 @@ export function defaultProject(): KProject {
   };
 }
 
-/** Physical caps (design 2.6): vPhys (in/s), wPhys (deg/s), and the effective turning radius (in). */
+/** Physical caps: vPhys (in/s), wPhys (deg/s), and the effective turning radius (in). */
 export function physicalLimits(project: KProject): { velIn: number; angVelDeg: number; radiusIn: number } {
   const r = project.robot;
   // mecanum wheel speed for a turn is omega·(trackWidth/2 + wheelbase/2) (KineticMecanum); swerve and X-drive use the

@@ -7,7 +7,7 @@ import com.kinetic.auto.KineticNamedCommands;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 
 /**
- * An autonomous OpMode that runs the autos made in the Kinetic Auto Builder (AUTO-DESIGN.md 3.8). Subclass it, add
+ * An autonomous OpMode that runs the autos made in the Kinetic Auto Builder. Subclass it, add
  * {@code @Autonomous}, and give it a drivetrain:
  * <pre>
  *   &#64;Autonomous(name = "Kinetic Auto")

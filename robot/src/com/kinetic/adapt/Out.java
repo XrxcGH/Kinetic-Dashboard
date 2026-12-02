@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * The adapters' publishing side (package-private): named topic slots with fixed metadata ({@code role}, {@code group},
  * {@code units}, {@code frame}, {@code relative}) and grouped leaves for one odometry source or one camera.
  *
- * <p>Wire shapes match the {@code com.kinetic} builders (API design sections 4 and 6): odometry publishes
+ * <p>Wire shapes mirror the {@code KineticOdometry} and {@code KineticVision} builders: odometry publishes
  * {@code Field/<name>} (kind {@code pose}), {@code <name>/Velocity} (role {@code chassisSpeeds}) and
  * {@code <name>/HeadingDeg} (role {@code heading}); vision publishes {@code <name>/valid}, {@code tx}, {@code ty},
  * {@code ta}, {@code tags}, {@code tagCount}, {@code tagId}, {@code rangeIn}, {@code bearingDeg}, {@code yawDeg},

@@ -14,12 +14,12 @@ import static com.kinetic.auto.KineticAutoMath.RAD2DEG;
 import static com.kinetic.auto.KineticAutoMath.RES_IN;
 
 /**
- * Fixed-resolution arc-length sampling of a path's cubic Bezier segments (AUTO-DESIGN.md 2.3, 2.4, 2.5, 2.7), in the
+ * Fixed-resolution arc-length sampling of a path's cubic Bezier segments, in the
  * path's own frame. Mirror of samplePath / distanceAtT / tAtDistance in app/src/autobuilder/math/trajectory.ts.
  * The constructor throws IllegalArgumentException with a user-facing message for invalid paths.
  */
 public final class KineticPathSampler {
-    /** One sample (design 2.4, 2.7). */
+    /** One sample. */
     public static final class Sample {
         public final double x;
         public final double y;
@@ -255,7 +255,7 @@ public final class KineticPathSampler {
         out[1] = 6 * a * (c[5] - 2 * c[3] + c[1]) + 6 * u * (c[7] - 2 * c[5] + c[3]);
     }
 
-    /** Design 2.4 step 4: local u at arc length d within segment i. */
+    /** Local u at arc length d within segment i. */
     private double uAtLocal(int i, double d) {
         double[] s = tables[i];
         // smallest j in [0, ARC_STEPS − 1] with s[j + 1] >= d (s is non-decreasing)

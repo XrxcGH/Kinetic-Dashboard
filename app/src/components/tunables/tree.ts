@@ -1,9 +1,9 @@
-// Group tree for the Tunables page: "BioBuzzConstants.Shooter" nests under "BioBuzzConstants".
+// Group tree for the Tunables page: "RobotConstants.Shooter" nests under "RobotConstants".
 import type { FieldDoc } from '@shared/ipc';
 import type { TunableField, TunableGroup } from '@shared/protocol';
 
 export interface TreeNode {
-  /** Dotted path of this node, e.g. "BioBuzzConstants.Shooter". */
+  /** Dotted path of this node, e.g. "RobotConstants.Shooter". */
   key: string;
   label: string;
   depth: number;

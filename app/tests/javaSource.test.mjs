@@ -16,22 +16,22 @@ import {
 } from '../electron/lib/javaSource.ts';
 
 const PKG = 'org.firstinspires.ftc.teamcode';
-const C = (inner) => `${PKG}.BioBuzzConstants${inner ? '$' + inner : ''}`;
+const C = (inner) => `${PKG}.RobotConstants${inner ? '$' + inner : ''}`;
 
-// Realistic snippet copied from the team's BioBuzzConstants.java (CRLF line endings like the real file).
+// A realistic constants file of a shooter robot (CRLF line endings, as Windows editors save it).
 const SRC = `package org.firstinspires.ftc.teamcode;
 
-import org.firstinspires.ftc.teamcode.autoshoot.core.HubFacing;
+import org.firstinspires.ftc.teamcode.util.HubFacing;
 
 /**
- * ONE CONSTANTS FILE: retune here, not in the logic classes (except pedro/Constants.java). RED frame; BLUE = RED turned 180 degrees.
- * Markers: FIXED (manual/CAD), ADD (measure), VERIFY (check), TUNE (adjust).
+ * All robot constants in one file: retune here, not in the logic classes. RED frame; BLUE = RED turned 180 degrees.
+ * Markers: FIXED (from the game manual), ADD (measure), VERIFY (check), TUNE (adjust).
  */
-public final class BioBuzzConstants {
-    private BioBuzzConstants() {
+public final class RobotConstants {
+    private RobotConstants() {
     }
 
-    /** "Group.NAME" of each constant still marked ADD; the TeleOp lists them at INIT. */
+    /** "Group.NAME" of each constant still marked ADD, listed at startup until measured. */
     public static final String[] PLACEHOLDERS = {
             "Robot.INTAKE_REACH_IN",
             "Shooter.SHOT_TABLE",
@@ -41,56 +41,56 @@ public final class BioBuzzConstants {
         private Hardware() {
         }
 
-        // Mecanum drive motors (pedro/Constants.java uses the same names).
+        // Mecanum drive motors (names as in the robot configuration).
         public static final String FRONT_LEFT_MOTOR = "frontLeft";
         public static final String BACK_LEFT_MOTOR = "backLeft";
 
-        /** VERIFY (field-centric drive): the way the Control Hub's logo faces, seen from behind. If wrong, the heading is wrong. */
+        /** VERIFY: the direction the hub's logo faces on the robot; a wrong value gives a wrong heading. */
         public static final HubFacing HUB_LOGO_FACING = HubFacing.LEFT;
-        /** The Limelight 3A (a USB device named in the robot configuration). */
+        /** The camera (a device named in the robot configuration). */
         public static final String LIMELIGHT = Vision.DEVICE_NAME;
     }
 
     // =========================================================================================
-    // SHOOTER (single fixed-angle flywheel + a feeder servo that pushes POLLEN into it)
+    // SHOOTER (one flywheel and a feeder servo that pushes each ball into it)
     // =========================================================================================
     public static final class Shooter {
         private Shooter() {
         }
 
-        /** How the number of POLLEN fired is decided. */
+        /** How the number of balls fired is counted. */
         public enum ShotCountMode {
-            /** Feed for a fixed time per ball, capped at {@link #MAX_SHOTS_PER_VOLLEY}. Never faults. */
+            /** Feed each ball for a fixed time, at most {@link #MAX_SHOTS_PER_VOLLEY} balls. Never faults. */
             TIMED,
-            /** Count the speed dip each ball causes. */
+            /** Detect each ball by the dip in flywheel speed. */
             DIP,
             HYBRID
         }
 
-        /** TUNE: flywheel speed for the manual launch button and the existing autonomous routines (ticks/s). */
+        /** TUNE: flywheel speed for the manual shot button (ticks/s). */
         public static final int MANUAL_TARGET_TPS = 1200;
 
         /**
-         * ADD: flywheel speed (ticks/s) by distance (in), BALL EXIT to aim point: {distance_in, velocity_tps}, sorted. Other rows: guesses.
-         * 39.0 = anchor (front on the wall), computed: re-measure the distance from the ball exit to the cell opening center with a tape.
+         * ADD: flywheel speed (ticks/s) by distance (in) to the aim point: {distance_in, velocity_tps}, sorted. Other rows are estimates.
+         * 39.0 = anchor (the measured row): re-check its distance with a tape after any change.
          */
         public static final double[][] SHOT_TABLE = {
                 {30.0, 1150.0},
-                // Anchor shot: front on the audience wall, in line with the HIVE. The ball went slightly high: less speed may be better.
+                // Anchor shot: the measured row. Re-check it with a tape after any change.
                 {39.0, 1200.0},
                 {44.0, 1250.0}};
 
-        /** TUNE: Shooter Tuner speed steps (ticks/s): normal, then big (left bumper held). */
+        /** TUNE: tuner speed steps (ticks/s): normal, then big (with a modifier held). */
         public static final double TUNER_SPEED_STEP_TPS = 10.0;
         public static final double TUNER_SPEED_BIG_STEP_TPS = 50.0;
 
-        /** VERIFY: apply the PIDF values below at init (goBILDA StarterBot values for a 6000 rpm motor, max about 2800 ticks/s). */
+        /** VERIFY: apply the PIDF values below at init (example values for a 6000 rpm motor, about 2800 ticks/s at most). */
         public static final boolean FLYWHEEL_APPLY_PIDF = true;
         public static final double FLYWHEEL_PIDF_P = 40.0;
         public static final double FLYWHEEL_PIDF_I = 0.0;
         public static final double FLYWHEEL_PIDF_D = 0.0;
         public static final double FLYWHEEL_PIDF_F = 12.5;
-        /** TUNE: the flywheel counts as "at speed" this far BELOW its target (fraction of target). */
+        /** TUNE: the flywheel is "at speed" within this fraction BELOW its target. */
         public static double AT_SPEED_BELOW_FRAC = 0.06;
         public static float FEEDER_GAIN = 0.5f;
         public static long FEED_TIMEOUT_MS = 1200L;
@@ -115,7 +115,7 @@ public final class BioBuzzConstants {
 `.replace(/\n/g, '\r\n');
 
 function apply(changes) {
-  return applyTunablesToSource(SRC, 'BioBuzzConstants.java', changes);
+  return applyTunablesToSource(SRC, 'RobotConstants.java', changes);
 }
 function one(className, field, type, value) {
   const r = apply([{ className, field, type, value }]);
@@ -157,11 +157,11 @@ test('number formatting', () => {
 
 test('tokenizer skips comments, strings and chars when matching braces', () => {
   const toks = tokenize(SRC);
-  const body = findClassChain(toks, ['BioBuzzConstants', 'Vision']);
+  const body = findClassChain(toks, ['RobotConstants', 'Vision']);
   assert.ok(body);
   const names = listFields(toks, body).map((f) => f.name);
   assert.deepEqual(names, ['DEVICE_NAME', 'PIPELINE_NAME']);
-  const shooter = findClassChain(toks, ['BioBuzzConstants', 'Shooter']);
+  const shooter = findClassChain(toks, ['RobotConstants', 'Shooter']);
   const fields = listFields(toks, shooter);
   // locals inside helper() and enum constants are not fields
   assert.equal(fields.filter((f) => f.name === 'AT_SPEED_BELOW_FRAC').length, 1);
@@ -276,7 +276,7 @@ test('2-D SHOT_TABLE, a row added: one row per line, comment travels with its ro
     '{\r\n' +
     '                {24.0, 1100.0},\r\n' +
     '                {30.0, 1150.0},\r\n' +
-    '                // Anchor shot: front on the audience wall, in line with the HIVE. The ball went slightly high: less speed may be better.\r\n' +
+    '                // Anchor shot: the measured row. Re-check it with a tape after any change.\r\n' +
     '                {39.0, 1200.0},\r\n' +
     '                {44.0, 1250.0}};';
   const from = SRC.slice(SRC.indexOf('SHOT_TABLE = ') + 'SHOT_TABLE = '.length, SRC.indexOf('1250.0}};') + '1250.0}};'.length);

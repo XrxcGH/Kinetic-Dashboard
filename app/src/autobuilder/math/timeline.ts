@@ -1,8 +1,8 @@
 // Auto command trees: walking, validation, the preview timeline, the pose at a time, and the RoutePlan the robot
-// publishes (AUTO-DESIGN.md 2.16).  Pure and test-importable.  Owner: math agent.  Java mirror:
+// publishes.  Pure and test-importable.  Java mirror:
 // com.kinetic.auto.KineticAutoPlan.
 //
-// Choices the design left open (the Java mirror must do the same):
+// Implementation choices (the Java mirror must do the same):
 //  - Sequential children start at t0 + acc, where acc = acc + childDuration (left to right); duration = acc.
 //  - race and deadline cut their other children at the group end: descendant items that start after the end are
 //    dropped, the rest get t1 = min(t1, end) and `interrupted: true` when cut.
@@ -104,7 +104,7 @@ export function pathNamesOf(auto: KAuto): string[] {
 
 const containsPath = (n: KCommandNode): boolean => n.type === 'path' || (isGroup(n) && n.children.some(containsPath));
 
-/** Design 2.16 validation.  knownNamed = null skips the unknown-name warnings. */
+/** Command tree validation.  knownNamed = null skips the unknown-name warnings. */
 export function validateCommandTree(root: KCommandNode, knownPaths: Set<string>, knownNamed: Set<string> | null): CommandIssue[] {
   const out: CommandIssue[] = [];
   walkCommands(root, (n, p) => {
@@ -150,7 +150,7 @@ export function namedSeconds(project: KProject, name: string): number {
 }
 
 /**
- * Design 2.16 timeline.  getTrajectory returns the (already alliance-flipped) trajectory of a path, or null when the
+ * The preview timeline.  getTrajectory returns the (already alliance-flipped) trajectory of a path, or null when the
  * path is missing or invalid (its node then gets an error issue and 0 s).  `alliance` flips auto.startingPose when it
  * is not the drawn alliance (pass the same alliance the trajectories were flipped for).
  */
@@ -298,7 +298,7 @@ export function poseAtTime(tl: AutoTimeline, timeS: number): TimelinePose | null
   return tl.startPose ? { x: tl.startPose.x, y: tl.startPose.y, rotationDeg: tl.startPose.rotationDeg, velIn: 0, path: null } : null;
 }
 
-/** Route step kind of a named command (design 2.16). */
+/** Route step kind of a named command. */
 export function namedKind(name: string): RouteStepKind {
   const n = name.toLowerCase();
   if (n.includes('intake')) return 'intake';
@@ -307,7 +307,7 @@ export function namedKind(name: string): RouteStepKind {
   return 'marker';
 }
 
-/** Design 2.16 route plan (rotations in radians; points converted to publishFrame).  Uses the timeline's poses. */
+/** The route plan (rotations in radians; points converted to publishFrame).  Uses the timeline's poses. */
 export function routePlanFor(tl: AutoTimeline, auto: KAuto, project: KProject, alliance: AllianceColor, publishFrame: AutoFrame): RoutePlan {
   const S = project.fieldSizeIn;
   const pf = project.frame;

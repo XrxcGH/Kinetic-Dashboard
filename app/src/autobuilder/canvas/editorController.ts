@@ -1,12 +1,12 @@
 // Imperative half of the Auto Builder field editor: draws the field and the open file on a device-pixel-ratio aware
 // canvas, and turns pointer and keyboard input into store edits (store.editPath / editAuto / editProject with one
-// gesture id per pointer-down, so a drag is one undo step).  Design: AUTO-DESIGN.md 6.6.  Owner: canvas agent.
+// gesture id per pointer-down, so a drag is one undo step).
 //
 // Performance: nothing here re-renders React.  The controller subscribes to the editor store and the robot store and
 // requests ONE animation frame when something it draws changed; a drag stores the latest pointer position and applies
 // it to the store at most once per frame (then draws).  Hit-testing uses the HitScene registered by the last frame.
 //
-// Decisions not fixed by the design (reported to the lead):
+// Design decisions:
 // - The flipped alliance preview stays editable: pointer positions are flipped back to the file coordinates.
 // - Keep-out interiors are clickable only while keep-outs are being edited (a keep-out selected, a keep-out tool, or
 //   no file open); otherwise their outline and name label select them, so big areas never swallow clicks on the field.

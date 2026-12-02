@@ -9,7 +9,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Trajectory follower (AUTO-DESIGN.md 3.5): feedforward from the trajectory plus PID on x/y (shared translation gains)
+ * Trajectory follower: feedforward from the trajectory plus PID on x/y (shared translation gains)
  * and on rotation. The gains are read every call from dashboard numbers, so they are live-tunable:
  * "Auto/Controller/Translation/kP" (kI, kD), "Auto/Controller/Rotation/kP" (kI, kD), plus the path end checks
  * "Auto/Controller/End tolerance in" (1.0), "Auto/Controller/End tolerance deg" (2.0), and "Auto/Controller/End timeout s"

@@ -1,4 +1,4 @@
-// Auto Builder shell IO, the pure part (AUTO-DESIGN.md 6.7): turning loaded file texts into store entries, robot
+// Auto Builder shell IO, the pure part: turning loaded file texts into store entries, robot
 // sync states (hash compare), the files an auto needs on the robot, a line diff for the conflict view, browser
 // grouping and search, copy names, and a first project.  Pure and test-importable (node --test): type-only imports
 // from @shared, runtime imports with the .ts extension.  The side effects (IPC, HTTP, dialogs) live in io.ts.

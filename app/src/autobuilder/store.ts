@@ -1,6 +1,6 @@
 // Auto Builder editor state (zustand): the project, every loaded path and auto, the active file, selection, tool, view,
-// preview, dialogs, and undo/redo per file.  Contract: AUTO-DESIGN.md section 6.2.  Owners: architect (this API),
-// shell agent (maintenance).  Canvas and panels only call the actions below; IO (disk, robot) lives in io.ts.
+// preview, dialogs, and undo/redo per file.  Canvas and panels only call the actions below; IO (disk, robot) lives
+// in io.ts.
 import { create } from 'zustand';
 import { autoFileHash, type AllianceColor, type KAuto, type KCommandNode, type KPath, type KProject, type RobotAutoList } from '@shared/protocol';
 import type { Rotation } from '../special/fieldView';

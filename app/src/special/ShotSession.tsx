@@ -1,4 +1,4 @@
-// Shot session panel (TEST_DAY 2.6): record shots with the live range and speed, write the taped distance and the
+// Shot session panel: record shots with the live range and speed, write the taped distance and the
 // result for each, keep the list for the day, and export it as Markdown or CSV.
 import { useState } from 'react';
 import { useRobot } from '../robot/store';
@@ -163,7 +163,7 @@ export function ShotSession({ tableConfig }: { tableConfig: ShotTableConfig }) {
         </button>
       </div>
       <details className="sp-details" open={showGuide} onToggle={(e) => setShowGuide((e.target as HTMLDetailsElement).open)}>
-        <summary>How to run a shot session (TEST_DAY 2.6)</summary>
+        <summary>How to run a shot session</summary>
         <ol className="hint sp-details-body" style={{ margin: 0, paddingLeft: 30, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
           <li>Robot on the start place, 1 ball loaded, nobody behind the robot.</li>
           <li>Run the shooter tuner OpMode (INIT, START), spin up, wait for At speed, and feed one ball.</li>

@@ -260,11 +260,11 @@ export type TunableType =
 
 /** Annotated fields also carry the TunableFieldMeta keys, flat on the field (not nested). */
 export interface TunableField extends TunableFieldMeta {
-  /** Unique id "<Group>.<FIELD>", e.g. "BioBuzzConstants.Shooter.FLYWHEEL_IDLE_TPS". */
+  /** Unique id "<Group>.<FIELD>", e.g. "RobotConstants.Shooter.FLYWHEEL_IDLE_TPS". */
   id: string;
-  group: string; // "BioBuzzConstants.Shooter"
+  group: string; // "RobotConstants.Shooter"
   name: string; // "FLYWHEEL_IDLE_TPS"
-  className: string; // JVM name, e.g. "org.firstinspires.ftc.teamcode.BioBuzzConstants$Shooter"
+  className: string; // JVM name, e.g. "org.firstinspires.ftc.teamcode.RobotConstants$Shooter"
   type: TunableType;
   value: unknown; // current value (number | boolean | string | arrays)
   defaultValue: unknown; // value compiled into the APK (captured at server start, before saved overrides)
@@ -381,8 +381,8 @@ export const DEVICE_TESTER_OPMODE = 'Kinetic Device Tester';
 // ---------------------------------------------------------------------------------------------------------------
 // Auto Builder (PathPlanner-style autos).  Files: kinetic.project.json, paths/<name>.kpath, autos/<name>.kauto under
 // TeamCode/src/main/assets/kinetic (APK) or /sdcard/FIRST/kinetic/autos (hot reload).  Units: inches, degrees, seconds.
-// Mirrored by the Java classes in com.kinetic.auto.  The design and the math are specified in the Auto Builder design
-// document (AUTO-DESIGN.md); field names here are the contract.
+// Mirrored by the Java classes in com.kinetic.auto (docs/auto-builder.md explains the files for users); field names
+// here are the contract.
 // ---------------------------------------------------------------------------------------------------------------
 
 export const AUTO_FILE_VERSION = 1;
@@ -667,7 +667,7 @@ export function roleMetaOf(t: TopicInfo | undefined): TopicRoleMeta {
   return (t?.meta ?? {}) as TopicRoleMeta;
 }
 
-/** Names published before roles existed (team 38063 and the simulator): the app's fallback when no topic has the role. */
+/** Names published before roles existed (older robot code and the simulator): the app's fallback when no topic has the role. */
 export const ROLE_FALLBACK_NAMES: Partial<Record<TopicRole, readonly string[]>> = {
   setpoint: ['Shooter/TargetTps'],
   measured: ['Shooter/VelocityTps'],

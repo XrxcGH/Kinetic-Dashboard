@@ -1,5 +1,5 @@
-// Cross-language Auto Builder fixtures (AUTO-DESIGN.md 7): the TypeScript math must reproduce the Java snapshots in
-// tests/fixtures/auto/expected/ (written by robot/test/com/kinetic/auto/AutoFixtureGen.java) within the design's rule
+// Cross-language Auto Builder fixtures: the TypeScript math must reproduce the Java snapshots in
+// tests/fixtures/auto/expected/ (written by robot/test/com/kinetic/auto/AutoFixtureGen.java) within the shared tolerance
 // |a − b| <= 1e-6 · max(1, |b|) (angles compared through wrapDeg); discrete outputs (sample counts, issue lists,
 // messages, waypoint counts) must be equal.  Run: npm test.
 import { test } from 'node:test';
@@ -190,7 +190,7 @@ for (const name of ISSUES) {
 // Edge vectors that both languages pin in their own tests (KineticCollisionTest, KineticTrajectoryTest,
 // KineticPathfinderTest) with the same expected values.
 test('fixtures: shared edge cases (touching segments, validation and pathfinding messages)', () => {
-  // a lies exactly on cd but the endpoint distance rounds to 8.9e-16: touching is exactly 0 (design 2.14)
+  // a lies exactly on cd but the endpoint distance rounds to 8.9e-16: touching is exactly 0
   assert.equal(segSegDist({ x: 4.97, y: 6.67 }, { x: 2.97, y: 9.67 }, { x: 1.4, y: 4 }, { x: 13.3, y: 12.9 }), 0);
   const project = loadProject();
   const path = loadPath('straight');

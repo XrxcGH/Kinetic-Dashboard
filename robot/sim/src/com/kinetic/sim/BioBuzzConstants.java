@@ -4,9 +4,10 @@ import com.kinetic.KineticRoles;
 import com.kinetic.KineticTunable;
 
 /**
- * Simulator constants shaped like the team's BioBuzzConstants (same group and field names), so dashboard tunables look
- * real. Unlike the team file most fields are not final here, so they can be tuned live; Hardware names stay
- * {@code static final} to show read-only fields. Tuned values change the simulated robot's behavior.
+ * Constants of the demo shooter robot, shaped like a real robot's constants class (nested groups of UPPER_CASE fields),
+ * so dashboard tunables look real. Unlike a real constants file most fields are not final here, so they can be tuned
+ * live; Hardware names stay {@code static final} to show read-only fields. Tuned values change the simulated robot's
+ * behavior.
  *
  * <p>A few fields carry {@link KineticTunable} so the app's tunable editor shows labels, units, robot-enforced ranges,
  * help text, roles (the flywheel gains are role {@code gain}), and fields locked while an OpMode runs
