@@ -10,7 +10,7 @@ The robot code sends its pose (`Kinetic.pose("Robot", x, y, heading)`) and the p
 - where the pose comes from: a **tag fix** (checked against AprilTags) or an **odometry estimate** (see [Pose source](#pose-source-tag-fix-or-odometry));
 - the **planned route** of the chosen auto, step by step: the drive legs, where the robot intakes and scores, waits, parks, and ends (see [The planned route](#the-planned-route));
 - the **path** being driven, the **target** pose it holds, and the chosen route's **start pose** as a ghost;
-- a second pose, for example the vision estimate, and the distance between the two;
+- the **vision ghost**: the pose your camera computes, drawn dashed beside the robot with the distance between the two. It fades as it ages and hides 1 second after the last vision pose, or when the camera sees no target. The field's **Vision ghost** setting is **Automatic** (the vision pose your code sends, found by role), **Topic** (one you name), or **Off**;
 - the **BIOBUZZ 2026-27 field** (141.35 in square, 23.5 in tiles): the HIVE frame, its feet and keep-out, both alliances' UP and DOWN cells with their tag IDs and aim points, the FLOWERs, GARDENs, and LOADING ZONEs. This is a built-in drawing measured from the official field CAD (dimensions only; the CAD is not distributed). Kinetic does not read your code's field constants: your code's coordinates place the robot, so check a known pose, such as a start position, against the drawing. For another season or a practice field, choose **Plain tiles** (see [Field and robot settings](#field-and-robot-settings));
 - anything else the robot draws (`Kinetic.field(...)`), such as the aim line.
 
@@ -138,7 +138,7 @@ The image uses your team color from **Settings > Appearance**, adjusted so it st
 
 ## Pose source: tag fix or odometry
 
-The main robot (the first pose topic) shows where its pose comes from. The robot code says how many AprilTags the pose is checked against right now, as a 4th number in the pose (`Kinetic.pose("Robot", x, y, heading, tagsInView)`):
+The main robot shows where its pose comes from. The main robot is the pose your odometry sends (see [the main pose](robot-api.md#how-widgets-find-your-data)): an odometry pose comes first, then `Field/Robot`, and a vision pose only when it is the only pose. So the field keeps following odometry even while an auto runs and the camera sees tags. The robot code says how many AprilTags the pose is checked against right now, as a 4th number in the pose (`Kinetic.pose("Robot", x, y, heading, tagsInView)`):
 
 | Source | When | How it looks | Info box |
 |---|---|---|---|
@@ -148,7 +148,7 @@ The main robot (the first pose topic) shows where its pose comes from. The robot
 
 The uncertainty ring is a rough guide, not a measurement. It sits outside the robot's corners by 1 in, plus 2 % of the distance driven since the last tag fix, plus 0.25 in for every second since that fix, up to 12 in. It resets as soon as a tag is seen again. The change between the two looks fades over about 0.2 s.
 
-When the pose has no 4th number, the widget reads the tag count from the tags topic in its **Pose source** setting. Left empty ("Tags topic: automatic"), it uses `Limelight/tagCount` if the robot sends it, else `Limelight/valid` (true counts as one tag). A pose that has a 4th number always wins. Set **Pose source** to **Off** to draw the robot in its usual color always.
+When the pose has no 4th number, the widget reads the tag count from the tags topic in its **Pose source** setting. Left empty ("Tags topic: automatic"), it uses a topic with the `poseSource` or `tagCount` role, else `Limelight/tagCount`, else a topic with the `visionValid` role, else `Limelight/valid` (true counts as one tag). A pose that has a 4th number always wins. Set **Pose source** to **Off** to draw the robot in its usual color always.
 
 Screen readers hear the pose source and the route too. After the robot's position, the field's description says, for example, "Pose: odometry only, 4.2 s since tags" and "Route Self anchor, shoot, park: 7 steps, about 8.4 s, ends at x 22.0, y 120.5." While the auto runs, it adds the current step ("Now on step 3: …"), and it names any steps the checker flagged.
 

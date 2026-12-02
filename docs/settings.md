@@ -1,11 +1,11 @@
 # Settings
 
-Open **Settings** from the left navigation (or the gear in the Dashboard tools). It has seven tabs. Every change applies at once and is saved on this laptop.
+Open **Settings** with the **Settings** button in Kinetic's title bar (the top row of the window), **File → Settings…**, **Ctrl+,**, or the left navigation. It has seven tabs. Every change applies at once and is saved on this laptop.
 
 | Tab | What is in it |
 |---|---|
-| **Network** | Your team number and name, where the robot is, and how often widgets redraw. |
-| **Appearance** | The theme, team color, corner radius, UI scale, and the dashboard grid. |
+| **Network** | Your team number and name, where the robot is, competition mode, and how often widgets redraw. |
+| **Appearance** | The theme, UI scale, the window and its title bar, team color, corner radius, and the dashboard grid. |
 | **Layouts** | Named dashboard layouts, layouts on the robot, and automatic tabs. |
 | **Project** | Your robot code folder, and the field and robot defaults. |
 | **Developer** | Advanced options for troubleshooting. |
@@ -29,6 +29,17 @@ The export dialogs of the [Controllers](controllers.md#export-a-controller-sheet
 | **Robot connection** presets | **Control Hub** (`192.168.43.1`, the default), **Phone Robot Controller** (`192.168.49.1`), **Simulator** (`localhost`, on this laptop), or **Custom** (type any address). |
 | **Robot address** and **Port** | The address to connect to, and the port of the Kinetic server on the robot (5810 unless you changed it). Press **Enter** or **Connect**. |
 | **Reconnect automatically** | Keep trying when the connection drops, for example after a robot restart. |
+
+**Competition mode** is for events: the FTC rules allow only the Driver Station on the robot's network during matches (see [Match rules](controllers.md#match-rules)).
+
+| Setting | What it does |
+|---|---|
+| **Competition mode** | While it is on, Kinetic does not connect to the robot or open its web pages, a banner under the connection bar says so (with **Turn off**), and the connection bar reads **Off: competition mode**. Replays of recordings still work. Turning it on while connected asks first, then tells the robot to turn its Kinetic server off; only the Driver Station OpMode **Kinetic Competition Mode** turns that back on. See [At competitions](getting-started.md#at-competitions). |
+
+**Update rates** (the last card) set how often widgets redraw.
+
+| Setting | What it does |
+|---|---|
 | **Default widget period** | How often widgets redraw when they do not set their own update period (50 ms by default). |
 | **Default graph period** | How often graphs redraw (33 ms by default). |
 
@@ -38,17 +49,27 @@ Shorter periods look smoother and use more of the laptop's CPU. **Reset to 50 ms
 
 | Setting | What it does |
 |---|---|
-| **Theme** | **Ink** (dark, the default) or **Paper** (light). The button in the top bar switches it too. |
-| **UI scale** | Makes everything bigger or smaller, for reading the screen from a step away. |
+| **Theme** | **Ink** (dark, the default) or **Paper** (light). The theme button in the connection bar and **View → Theme** switch it too. |
+| **UI scale** | Makes everything bigger or smaller, for reading the screen from a step away (also **View → UI scale**, or Ctrl+= / Ctrl+- / Ctrl+0). |
+| **Shooter & Vision page in the menu** | **Automatic** (the default) lists the page when the robot, or the last robot this laptop connected to, has a camera, vision topics, a shot table, or a flywheel. **Always** and **Never** override that. See [Shooter and vision](shooter-vision.md#when-the-page-appears). |
 | **Team color** | Colors the widget title bars, the tab strip, the primary buttons, and exported images (adjusted so they stay readable). Pick a preset (Iris, the Kinetic purple, is the default), pick any color, or type its hex code (for example `#6b4a94`). **Reset** goes back to Iris. Kinetic adjusts the text so it stays readable on any color, in both themes. |
 | **Corner radius** | How round the cards, panels, and widgets are: 0 px (square) to 20 px (round). The default is 12 px. A preview shows the result. |
 | **Show grid** | Draws the faint grid lines behind the widgets. |
 | **Grid size** | The size of one grid cell: 48, 56, 64 (the default), 80, 96, or 128 px. Smaller cells place widgets more precisely; saved layouts keep their cell positions. |
 | **Lock layout** | Widgets stay where they are: no moving or resizing. They still work. Same as **L** on the Dashboard. |
-| **Remember window position** | Opens Kinetic where you left it, at the same size. Takes effect the next time Kinetic starts (desktop app only). |
-| **Shooter & Vision page in the menu** | **Automatic** (the default) lists the page when the robot, or the last robot this laptop connected to, has a camera, vision topics, a shot table, or a flywheel. **Always** and **Never** override that. See [Shooter and vision](shooter-vision.md#when-the-page-appears). |
+| **Always show a Send button on text inputs** | On (the default): every text input widget shows **Send**. Off: **Send** appears only while a text input has text that is not sent yet. **Enter** always sends. |
 
 Animations follow the system's reduce motion setting; turn that on to switch them off.
+
+### Window
+
+The **Window** card sets Kinetic's title bar and where its window opens. These settings need the Kinetic desktop app.
+
+| Setting | What it does |
+|---|---|
+| **Use the Windows title bar** | Shows the standard Windows frame and its window buttons around Kinetic's window; Kinetic's menus then sit in their own row under the Windows frame. Takes effect after a restart: **Restart now** appears when it is needed (if a build, an install, a clone, or a recording is running, Kinetic asks first and saves the recording). While a Windows high-contrast theme is on, Kinetic always uses the Windows title bar. On macOS and Linux, Kinetic always uses the system title bar. |
+| **Remember window position** | Opens Kinetic where you left it, at the same size. Takes effect the next time Kinetic starts. |
+| **Fit beside the Driver Station** | Leaves room on this screen for the FTC Driver Station, for example a mirrored Driver Hub or phone window, and fills the rest of the screen each time Kinetic starts. Kinetic never moves the other window. **Side** is **Right**, **Left**, or **Below**. **Space to leave** is 200 to 1200 px (480 px beside, or 260 px below, by default). **Fit now** (or **View → Fit beside the Driver Station**) fits the window right away. |
 
 ## Layouts
 
@@ -89,10 +110,11 @@ Advanced settings. The defaults are right for most teams.
 | **Automatic-tab test patterns** | Words that make an OpMode count as a test or tuning OpMode (and open the Testing tab), by group and by name. An OpMode counts when its group or name has one of these words as a whole word (a plural "s" also matches, and "Test" does not match "Contest"). Comma-separated, not case-sensitive. **Reset to defaults** brings back the original words. |
 | **Protocol and versions** | The app and robot protocol versions, the robot server, the code on the robot, and the robot's features. |
 | **App data folder** | Where Kinetic keeps layouts, settings, and recordings on this laptop. **Open the app data folder** shows it. |
+| **Developer tools** | **Open developer tools** shows the console, network, and page inspector for Kinetic itself, which helps when you report a problem with Kinetic. Press it again to close them. Desktop app only. |
 
 ## Shortcuts and About
 
-**Shortcuts** lists every keyboard shortcut (the same list as **?** on the Dashboard). **About** shows the app version, the platform, the protocol version, the robot, and the code on the robot.
+**Shortcuts** lists every keyboard shortcut. **Everywhere** has the keys of Kinetic's title bar and every page (Alt or F10 for the menus, Ctrl+, for Settings, F1 for Help, F11 for full screen, and Ctrl+= / Ctrl+- / Ctrl+0 for the UI scale); the Dashboard's keys are the same list as **?** on the Dashboard. **About** shows the app version, the platform, the protocol version, the robot, and the code on the robot.
 
 ### Updates
 

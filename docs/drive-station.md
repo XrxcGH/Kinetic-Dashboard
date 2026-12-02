@@ -7,7 +7,7 @@ The **Drive Station** page runs OpModes from the laptop, with large controls and
 1. Pick the OpMode in the list. It is grouped by TeleOp and Autonomous and by the OpMode's group; type to search. Recently used OpModes are at the top.
 2. **INIT** (purple). The robot runs the OpMode's INIT code; its telemetry appears.
 3. **START** (green). For Autonomous OpModes a 30-second countdown runs; TeleOp shows the time since START.
-4. **STOP** (red). Always available. **Esc** also stops the OpMode while this page is open, and the red STOP button in the top bar works on every page.
+4. **STOP** (red). Always available. **Esc** also stops the OpMode while this page is open, and the red **STOP** button in the connection bar (or **Robot → Stop the OpMode**) works on every page.
 
 The state (INIT or RUNNING) and the time since it began are shown next to the buttons.
 
@@ -28,3 +28,7 @@ Choose the target, **gamepad 1** or **gamepad 2**, and turn on **Enable**. The r
 Use it for menus at INIT (for example D-pad left for RED in the Auto Route Picker) and for slow, careful tests. Keep a person at the Driver Station.
 
 **Test on Controllers**, under the controller picture, opens the [Controllers](controllers.md) page: a checklist of every button, a stick drift check, and labels for what each button does in your TeleOp. Its **Robot** source shows what the robot really gets from the Driver Station's controllers. The laptop gamepad stops when you leave this page, so test the laptop gamepad itself here.
+
+## Show the FTC Driver Station beside Kinetic
+
+To keep a mirrored Driver Hub, a phone window, or the Driver Station app on the same screen, turn on **Fit beside the Driver Station** in **Settings → Appearance → Window**. Pick the **Side** (**Right**, **Left**, or **Below**) and the **Space to leave**. Kinetic then fills the rest of the screen each time it starts, and **View → Fit beside the Driver Station** fits it again right away. Kinetic only leaves the space: it never moves the other window, so put the Driver Station window there yourself. See [Window](settings.md#window).

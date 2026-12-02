@@ -77,7 +77,7 @@ String route = Kinetic.chooser("Auto/Route", new String[]{"Left", "Right"}, "Lef
 if (Kinetic.button("Arm/Zero")) { /* ... */ }                  // a button on the laptop
 ```
 
-Every call is cheap, thread-safe, and never throws into your code. Name topics after your own mechanisms. A few built-in widgets look for particular names by default (for example `Shooter/VelocityTps` or `Limelight/tx`); sending those names makes them work with no setup, and any widget can be pointed at other names in its settings. See [Topic names the built-in widgets look for](robot-api.md#topic-names-the-built-in-widgets-look-for).
+Every call is cheap, thread-safe, and never throws into your code. Name topics after your own mechanisms. The structured calls (`mechanism`, `vision`, `odometry`, `drive`, `status`, and `battery`) send a role with each topic, and widgets find their data by those roles, so the default tabs work with your own names. Older names such as `Shooter/VelocityTps` or `Limelight/tx` still work, and any widget can be pointed at other names in its settings. See [How widgets find your data](robot-api.md#how-widgets-find-your-data).
 
 ### Which field frame?
 
@@ -107,4 +107,4 @@ Deploying an Android Studio build replaces the Robot Controller app, not your pr
 - The Driver Station remains in charge: the DS can stop any OpMode, and a real DS gamepad overrides the laptop gamepad as soon as it moves.
 - If no laptop is connected, Kinetic does nothing except keep a small server waiting.
 - Values saved on the robot from the **Tunables** page are applied at every start until you clear them: see [Values saved on the robot](troubleshooting.md#values-saved-on-the-robot).
-- FTC rules keep laptops off the robot's Wi-Fi during matches: see [At competitions](getting-started.md#at-competitions) for the rules and the steps before an event.
+- FTC rules keep laptops off the robot's Wi-Fi during matches: see [At competitions](getting-started.md#at-competitions) for the rules and the steps before an event. Turn on competition mode on the robot (the Driver Station OpMode **Kinetic Competition Mode**) and in the app (**Settings → Network → Competition mode**, which can also tell a connected robot to turn its server off).

@@ -28,7 +28,7 @@ Kinetic does not need any particular hardware or code style. A Limelight, a shoo
 
 1. Turn the robot on and wait for the Control Hub's Wi-Fi.
 2. Join the robot's Wi-Fi network on the laptop (the same network the Driver Station uses).
-3. Open Kinetic. It connects to `192.168.43.1` by itself; the dot in the top bar turns **green**, and the status bar at the bottom of the window reads **Robot: connected (192.168.43.1)** with the latency in ms.
+3. Open Kinetic. It connects to `192.168.43.1` by itself; the dot in the connection bar (the row under Kinetic's title bar) turns **green**, and the status bar at the bottom of the window reads **Robot: connected (192.168.43.1)** with the latency in ms.
 
 | Robot controller | Address |
 |---|---|
@@ -36,11 +36,21 @@ Kinetic does not need any particular hardware or code style. A Limelight, a shoo
 | Android phone robot controller | `192.168.49.1` |
 | Kinetic simulator on this laptop | `localhost` |
 
-To use another address, type it in the address box in the top bar (or pick one from its ▾ list) and press **Enter**, or choose a preset in **Settings → Network**.
+To use another address, type it in the address box in the connection bar (or pick one from its ▾ list) and press **Enter**, choose one under **Robot → Connect to**, or choose a preset in **Settings → Network**.
 
 If the dot stays red and the status bar reads **Robot: disconnected**, see [Troubleshooting](troubleshooting.md#kinetic-does-not-connect). The most common reason is that the code on the robot does not include the Kinetic library yet: the Robot Controller console (`http://192.168.43.1:8080`) answers, but Kinetic's port (5810) does not.
 
 ## 4. Look around
+
+From top to bottom, the window has:
+
+| Part | What it is |
+|---|---|
+| **Title bar** (the top row of the window) | Kinetic's title bar: the menus, the name of the page, layout, and robot in the middle, **Add widget** (on the Dashboard) and **Settings**, and the window buttons. See [Kinetic's title bar](#kinetics-title-bar). |
+| **Side menu** (left) | The pages below. The button at its bottom collapses it to icons (or **View → Collapse the side menu**). |
+| **Connection bar** | The robot address, **Connect** or **Disconnect**, the OpMode and its state, a red **STOP** button while an OpMode runs, the battery, and the theme button (Ink for dark, or Paper for light). |
+| **Page** | The page you opened. |
+| **Status bar** (bottom) | The connection, your team number (**Team 12345**, once you set it in **Settings > Network**), the robot and its OpMode, the latency, the battery, and the app version, on every page. |
 
 | Page | What it is for |
 |---|---|
@@ -59,7 +69,23 @@ If the dot stays red and the status bar reads **Robot: disconnected**, see [Trou
 | **Help** | These guides. |
 | **Settings** | Your team number, the robot address, the theme and team color, layouts, the project folder, and shortcuts. See [Settings](settings.md). |
 
-The top bar has the robot address, **Connect** or **Disconnect**, the OpMode and its state, a red **STOP** button while an OpMode runs, the battery, and the theme button (Ink for dark, or Paper for light). The status bar at the bottom shows the connection, your team number (**Team 12345**, once you set it in **Settings > Network**), the robot and its OpMode, the latency, the battery, and the app version on every page.
+### Kinetic's title bar
+
+The top row of the window is Kinetic's own title bar. It is the same on every page:
+
+| Menu | What is in it |
+|---|---|
+| **File** | **Manage layouts…**, **Settings…** (Ctrl+,), and **Exit** (Alt+F4). |
+| **Edit** | **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, and **Select all** while you are typing in a text box. |
+| **View** | **Theme** (Ink or Paper), **UI scale** (Ctrl+0 for 100 %), **Collapse the side menu**, **Full screen** (F11), and **Fit beside the Driver Station**. |
+| **Robot** | **Connect** or **Disconnect**, **Connect to** (the Control Hub, a phone Robot Controller, or the simulator on this laptop), **Stop the OpMode**, **Start recording** or **Stop recording**, **Robot Web Apps**, and **Hardware and device check**. |
+| **Help** | **Kinetic help** (F1), **Getting started**, **Keyboard shortcuts**, **Check for updates**, and **About Kinetic**. |
+
+Some pages add their own items at the top of a menu, under the page's name. The Dashboard adds its layout, editing, and view items; see [Menus](dashboard.md#menus).
+
+The keyboard works too: Alt or F10 opens the menus (Alt+F, Alt+E, Alt+V, Alt+R, and Alt+H open each one), Ctrl+, opens Settings, F1 opens Help, F11 switches to full screen, and Ctrl+= / Ctrl+- / Ctrl+0 make everything bigger, smaller, or 100 %. In a narrow window the menus fold into one **Menu** button.
+
+Drag the title bar to move the window; Snap Layouts and the window buttons work as usual. To use the standard Windows title bar instead, turn on **Use the Windows title bar** in **Settings → Appearance → Window** and restart Kinetic. On macOS and Linux, and with a Windows high-contrast theme, Kinetic always uses the system title bar.
 
 ### Your first widget
 
@@ -118,12 +144,14 @@ Kinetic is for practice, test days, and the pit. During matches, the FTC rules a
 
 1. Check the tuned values saved on the robot: they still apply in competition mode. On the **Tunables** page, filter **Saved on robot**, write the ones you keep into your code (**Write to code**, then deploy), and **Revert** the rest. (INIT of **Kinetic Competition Mode** also lists them.)
 2. Turn on **competition mode** on the robot. The simplest way: on the Driver Station, INIT the OpMode **Kinetic Competition Mode** (group "Kinetic"), read the state it shows, and press START. Kinetic's server then stays off, even across restarts, until you run the same OpMode again. With it off, every Kinetic call in your code does nothing, and your OpModes run exactly as before. Other ways: the flag file `/sdcard/FIRST/kinetic.competition` (`adb shell touch /sdcard/FIRST/kinetic.competition`), or `Kinetic.competitionMode(true)` in your code. See [Competition mode](robot-api.md#competition-mode).
-3. Keep the laptop off the robot's Wi-Fi network during matches. Use the Driver Station for everything on the field.
+   You can also do this from the laptop: while Kinetic is connected, turn on **Competition mode** in **Settings → Network**. Kinetic tells the robot to turn its server off, then disconnects.
+3. Turn on **Competition mode** in Kinetic too (**Settings → Network**), on every laptop the team brings. While it is on, Kinetic does not connect to the robot or open its web pages, and a banner under the connection bar says so. Replays of recordings still work.
+4. Keep the laptop off the robot's Wi-Fi network during matches. Use the Driver Station for everything on the field.
 
-**In the pit**, use Kinetic only where the event allows the robot's Wi-Fi to be on, and follow the field technical advisor (FTA) and the event staff. Kinetic connects only over the robot's Wi-Fi network: with competition mode on, it shows the robot as disconnected (and may say there is no Kinetic library on the robot, because port 5810 does not answer). That is expected.
+**In the pit**, use Kinetic only where the event allows the robot's Wi-Fi to be on, and follow the field technical advisor (FTA) and the event staff. Kinetic connects only over the robot's Wi-Fi network. While competition mode is on in the app, or after the robot said it is in competition mode, the connection bar reads **Off: competition mode**. That is expected. **Turn off** on the banner turns the app setting off and connects again; the robot's server stays off until you run **Kinetic Competition Mode** again.
 
 **After a match**, Kinetic's log lines are still in the robot's log file (`robotControllerLog.txt`). To use Kinetic again after the event, run **Kinetic Competition Mode** once more (or delete the flag file): the server starts again by itself.
 
 ## Keyboard shortcuts
 
-Two pages have their own keys: **Esc** on the Drive Station page stops the running OpMode, and **P**, **F**, and **S** on the Test Day page pass, fail, or skip the selected step. On the Dashboard, press **?** for the full list (it is also in **Settings → Shortcuts**); the dashboard keys are in [Keyboard shortcuts](dashboard.md#keyboard-shortcuts).
+On every page: Alt or F10 opens the menus of Kinetic's title bar, Ctrl+, opens Settings, F1 opens Help, F11 switches to full screen, and Ctrl+= / Ctrl+- / Ctrl+0 change the UI scale. Two pages have their own keys: **Esc** on the Drive Station page stops the running OpMode, and **P**, **F**, and **S** on the Test Day page pass, fail, or skip the selected step. On the Dashboard, press **?** for the full list (it is also in **Settings → Shortcuts**); the dashboard keys are in [Keyboard shortcuts](dashboard.md#keyboard-shortcuts).

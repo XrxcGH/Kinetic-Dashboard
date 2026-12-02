@@ -1,8 +1,10 @@
 # Widget reference
 
-Click **Add widget** (or press **A**) on the Dashboard page to open the **Widgets** tab of the side panel, then drag a card onto the grid or click it. Or drag a topic from the **Topics** tab onto the grid: Kinetic picks the widget that fits the topic best and asks when several fit. Drop more topics on a graph to add lines. Open a widget's settings with the gear (⚙) in its title bar. See [Dashboard and widgets](dashboard.md) for moving, resizing, and locking.
+Click **Add widget** in Kinetic's title bar (or press **A**) on the Dashboard page to open the **Widgets** tab of the side panel, then drag a card onto the grid or click it. Or drag a topic from the **Topics** tab onto the grid: Kinetic picks the widget that fits the topic best and asks when several fit. Drop more topics on a graph to add lines. Open a widget's settings with the gear (⚙) in its title bar. See [Dashboard and widgets](dashboard.md) for moving, resizing, and locking.
 
 A widget that has nothing to show says why, with an icon and a short line (and a hint and a button when the card is large enough). See [Empty and waiting widgets](#empty-and-waiting-widgets).
+
+Many widgets find their data by themselves, by what the data means (its role), so they work on any robot without picking topics. A topic you pick in the settings always wins. See [Found automatically](#found-automatically) and [How widgets find your data](robot-api.md#how-widgets-find-your-data).
 
 The names below are the ones in the Widgets tab, grouped by its categories. Type part of a name in the tab's search box to find a widget.
 
@@ -18,13 +20,14 @@ The names below are the ones in the Widgets tab, grouped by its categories. Type
 | **List** | An array topic as a numbered list. | Recorded shot rows, seen tag IDs. |
 | **Single color view** / **Multi color view** | A `#RRGGBB` string, or a list of them as a gradient. | Color sensors, LEDs. |
 | **Number bar** | A filled bar from a minimum to a maximum, horizontal or vertical, with a labeled scale and optional amber and red thresholds. | Power, fill levels. |
-| **Radial gauge** | A dial with a needle. | Flywheel speed. |
+| **Radial gauge** | A dial with a needle, for a value with a known range. **Scale**: **Even** labels, or **Nice numbers** on round steps (such as 4, 6, 8, 10, and 12). Optional amber and red limits (below or above a value) color the value and say so in words. An optional **Target topic** draws a notch outside the dial, such as a setpoint. | Flywheel speed, loop time, battery. |
+| **Readouts** | A short list of labeled values: numbers, yes or no, text, and positions. Each row can find its data by role on any robot. | Loop time, position, a few key numbers at once. |
 
 ## Graphs
 
 | Widget | Shows |
 |---|---|
-| **Graph** | Numbers over time (10 s by default). Several lines, live values in the legend, hover to read any moment, pause to freeze. It uses every sample the robot recorded, even faster than the screen updates. |
+| **Graph** | Numbers over time (10 s by default). Several lines, live values in the legend, hover to read any moment, pause to freeze. It uses every sample the robot recorded, even faster than the screen updates. A line with no topic draws nothing and has no legend row, so a graph such as **Target vs. actual** shows only the lines your robot sends. |
 | **Value with sparkline** | The current value large, with the last 30 s as a small line. |
 
 ## Inputs
@@ -33,12 +36,13 @@ Inputs control a **robot input** (from `Kinetic.number`, `toggle`, `text`, `choo
 
 | Widget | Does |
 |---|---|
-| **Number slider** | Drag to set a number (sends on release, or while dragging). The scale underneath shows the range. |
+| **Number slider** | Drag to set a number (sends on release, or while dragging). The scale underneath shows the range, from the widget's settings, the tunable's `@KineticTunable` range, or the range the robot code declares. With no range anywhere, it says **No range for this setpoint**; **Open settings** sets one. |
 | **Number input** | Type a number and press Enter, or step with − / + and the arrow keys. |
 | **Toggle switch** / **Toggle button** | Turn something on or off. |
-| **Text input** | Type text; Enter or **Send** applies it. |
+| **Text input** | Type text; Enter or **Send** applies it. **Send** shows all the time, or only while you have unsent text when **Always show a Send button on text inputs** is off (**Settings → Appearance → Dashboard**). |
+| **Robot inputs** | The robot's buttons, toggles, and numbers in one scrolling card: press, flip, or slide them. Setpoint tunables can join as sliders, marked with a **Tunable** chip. The default tabs use it for **Robot buttons**, **Commands**, and **Setpoints**. Off while competition mode is on. |
 | **Chooser (dropdown)** / **Chooser (buttons)** | Pick one option, such as the autonomous route or the alliance. A ✓ shows that the robot confirmed the choice. |
-| **Chooser group** | Every chooser the robot offers (route, alliance, and so on), in one card, as buttons or dropdowns. The default layout adds one, titled **Auto choices**, when the robot has choosers. |
+| **Chooser group** | Every chooser the robot offers (route, alliance, and so on), in one card, as buttons or dropdowns. The default **Setup** tab has one, titled **Auto choices**. |
 | **Button** | Presses a robot button once. |
 | **Preset button** | One click sets an input or a constant to a preset value. It shows a ✓ while that value is set. |
 
@@ -46,6 +50,9 @@ Inputs control a **robot input** (from `Kinetic.number`, `toggle`, `text`, `choo
 
 | Widget | Shows |
 |---|---|
+| **Robot status** | The connection, the OpMode, the loop time, Kinetic's link to the laptop, and the robot's status line in one card, with the one next step to take. On the default tabs it also counts the data they found ("Dashboard data: 9 of 13 found") and offers **What's missing?**. |
+| **Mechanisms** | A dial for each mechanism the robot sends (`Kinetic.mechanism`): its measured value, a notch at its target, and **✓ At target** or **… Moving**. As many dials as fit, with a pager for the rest. |
+| **Robot speed** | How fast the robot drives and turns, from its velocities or worked out from its pose, on a dial with round numbers. |
 | **Match timer** | 0:30 for Autonomous OpModes and 2:00 for TeleOp, counting down from START; amber in the endgame (last 20 s of TeleOp, adjustable) and red in the last 10 seconds. Or a stopwatch. |
 | **OpMode control** | Choose an OpMode, then INIT, START, and STOP. |
 | **Telemetry** | The Driver Station telemetry screen, larger. |
@@ -55,7 +62,7 @@ Inputs control a **robot input** (from `Kinetic.number`, `toggle`, `text`, `choo
 | **Voltage view** | A voltage bar with a labeled scale (amber below 12.6 V, red below 12 V). |
 | **Gyro (heading dial)** | A compass dial for the heading (degrees, radians, or a pose). |
 | **Encoder** | Position and speed of an encoder. |
-| **Mecanum drive** | A robot outline with an arrow per wheel sized by its power, and a bold chassis arrow for the resulting drive direction; flags a wheel that disagrees. It finds the four drive motors by their names (such as `frontLeft`, `leftFront`, `front_left`, or `lf`); if your names do not match, it asks you to choose them. |
+| **Mecanum drive** | A robot outline with an arrow per wheel sized by its power, and a bold chassis arrow for the resulting drive direction; flags a wheel that disagrees. It finds the four wheels by role first (the wheel power or velocity topics of your drive group, such as `Kinetic.drive(...)` sends), then the drive motors by their names (such as `frontLeft`, `leftFront`, `front_left`, or `lf`); if nothing matches, it asks you to choose them. A tank or other two-sided drive says **This robot has a two-sided drive**. |
 | **Odometry** | x, y, and heading from a pose, the distance traveled since you reset it, and the speed. |
 | **Hardware monitor** | Live motor and servo readings (turn the monitor on in the Hardware page, or with **Turn on readings** on the card). |
 
@@ -65,7 +72,7 @@ Inputs control a **robot input** (from `Kinetic.number`, `toggle`, `text`, `choo
 |---|---|
 | **Field** | The season field (a built-in drawing of the 2026-27 BIOBUZZ field, or plain tiles of any size; pick one in the widget's settings) with the robot, paths, the target, the start pose, a fading trail colored by speed, the planned autonomous route with a shape for each step, whether the pose is a tag fix or an odometry estimate, and anything the robot draws. Turn it to look from either alliance's side, hover for coordinates, measure between two clicks, drop labeled markers, and save the field with its route as an image (**Export PNG**, see [Export the field as a PNG](autos-field.md#export-the-field-as-a-png)). |
 | **Camera** | A camera stream with a crosshair and an aim marker from `tx` and `ty` topics. **Source**: **Robot camera** (a camera the robot code registers: a Limelight 3A, or any MJPEG camera your code adds with `Kinetic.camera`), **Robot port** (a port on the robot address, such as 5800), or **Custom URL** (any MJPEG or image URL). With **Robot camera**, the **Camera** choice **Automatic** shows your own camera first and the Limelight after it. A USB webcam used with VisionPortal has no stream Kinetic can show yet: see [Cameras](robot-api.md#cameras). |
-| **Vision target (Limelight)** | Target found or not, tx with an aim bar (green when centered), ty, ta, AprilTag IDs, range, and frame rate, read from topics your code sends (`Limelight/valid`, `Limelight/tx`, and so on, or another prefix you set). The library does not send them by itself: see [Topic names the built-in widgets look for](robot-api.md#topic-names-the-built-in-widgets-look-for). |
+| **Vision target (Limelight)** | Target found or not, tx with an aim bar (green when centered), ty, ta, AprilTag IDs (sent as numbers or text), range, and frame rate, with the latency beside it when the card is wide enough. It reads a camera group by role (`Kinetic.vision("Name")`, any name), else the topics under its prefix (`Limelight/valid`, `Limelight/tx`, and so on, or another prefix you set), and says **Found automatically: Name** when it picked the camera itself. Its settings list the cameras the robot sends under **Sources**. See [How widgets find your data](robot-api.md#how-widgets-find-your-data). |
 
 Drag a route topic (such as `Field/Auto`) from the Topics tab onto the grid to get a Field widget that shows it.
 
@@ -80,7 +87,8 @@ Besides the topics to draw (robots, paths, and overlays), the frame, the view, t
 | **Route display: Step labels** | On | Step labels next to the shapes, when the field is large enough to read them. |
 | **Route display: Legend** | On | The legend in a field corner (also the **Legend** tool on the field). It is left out when the field is too small for it. |
 | **Pose source** | Show | Draws the main robot green and solid for a tag fix, or amber and dashed with an uncertainty ring for an odometry estimate. **Off** draws it in its usual color. |
-| **Pose source: tags topic** | Empty ("Tags topic: automatic") | Where to read the tag count when the pose has no 4th number. Empty uses `Limelight/tagCount` if the robot sends it, else `Limelight/valid`. |
+| **Pose source: tags topic** | Empty ("Tags topic: automatic") | Where to read the tag count when the pose has no 4th number. Empty uses a topic with the `poseSource` or `tagCount` role, else `Limelight/tagCount`, else a topic with the `visionValid` role, else `Limelight/valid`. |
+| **Vision ghost** | Automatic | The vision pose, drawn as a dashed ghost of the robot with its distance to the main robot. It fades as it ages and hides 1 second after the last vision pose, or when the camera sees no target. **Automatic** finds the vision pose by role, **Topic** names one, and **Off** hides it. |
 | **Show: No-go areas** | Off | Draws the no-go areas of your [Auto Builder](auto-builder.md#no-go-areas-and-collision-warnings) project, hatched and named (also the **No-go areas** tool on the field). The hint says where the project came from: the open Auto Builder project, the project folder, or the robot. A project made for a field of another size is not drawn. |
 
 The field stays usable at the smallest widget size: when there is no room, it hides labels and decorations instead of cutting them off.
@@ -90,10 +98,13 @@ The field stays usable at the smallest widget size: when there is no room, it hi
 | Widget | Does |
 |---|---|
 | **Tunable** | Edits one constant of any type, with its default and saved state. |
-| **PID tuner** | Setpoint vs. measurement vs. error, step-response numbers (rise time, overshoot, settling time, steady-state error), gain editors with quick ×0.5, ×2, and ±10% buttons, and a history of gain sets. |
-| **Flywheel tuner** | Target vs. measured speed with the at-speed band, the dip when a ball is fed, and the flywheel PIDF gains. It starts on `Shooter/TargetTps`, `Shooter/VelocityTps`, and `Shooter/AtSpeed`. When your robot does not send those names, it looks for shooter or flywheel topics of its own and says **Found automatically**; choose other topics in its settings. A name you type yourself is never replaced. |
+| **Tunables** | Every tunable constant in one card: search, **Changed only**, edit, **Revert** a row or **Revert all**, and a button to open the **Tunables** page. The default **Testing** tab has one. |
+| **PID tuner** | Setpoint vs. measurement vs. error, step-response numbers (rise time, overshoot, settling time, steady-state error), gain editors with quick ×0.5, ×2, and ±10% buttons, and a history of gain sets. **Mechanism** (in its settings) picks any mechanism group your robot sends, such as an arm or a lift, and its topics and gains follow; **None: choose the topics below** is the default. |
+| **Flywheel tuner** | Target vs. measured speed with the at-speed band, the dip when a ball is fed, and the flywheel PIDF gains. **Mechanism** is **Automatic** (your shooter group, by name, such as one named shooter, flywheel, or launcher) or any other mechanism group. It reads the group's topics by role, then `Shooter/TargetTps`, `Shooter/VelocityTps`, and `Shooter/AtSpeed`, and, while connected, guesses shooter or flywheel topics by name and says **Found automatically**. A name you type yourself is never replaced. |
 | **Shot table** | For a `double[][]` tunable of `{distance, speed}` rows (found by itself when it is named `SHOT_TABLE`, or named like a shooter's, such as `FLYWHEEL_TABLE`). Edit distance → speed rows, see the curve the robot interpolates, record a row from the live range and speed, send it to the robot, save it, and write it into the code. |
 | **Trajectory** | An estimate of the ball's path from wheel speed, angle, and heights; finds the speed needed for a distance. The shot table measured on the field is the truth. |
+
+The tuners use the live gains your code sends with `Kinetic.pidf` for the chosen mechanism; **Back to automatic** returns to them after you pick gains yourself.
 
 ## Layout
 
@@ -107,7 +118,7 @@ Instead of a blank card or a made-up value, a widget with nothing to draw shows 
 
 | State | What it says | What it means | What to do |
 |---|---|---|---|
-| Offline | **Waiting for the robot** | The app is not connected and no recording is replaying. | Connect from the top bar, or replay a recording. If it never connects, see [Troubleshooting](troubleshooting.md#kinetic-does-not-connect). When the robot answers but its code has no Kinetic library, cards say **Kinetic isn't in the robot's code** instead: install the library from **Code & Deploy** (see [Put Kinetic in your robot code](robot-setup.md)). |
+| Offline | **Waiting for the robot** | The app is not connected and no recording is replaying. | Connect from the connection bar (or **Robot → Connect**), or replay a recording. If it never connects, see [Troubleshooting](troubleshooting.md#kinetic-does-not-connect). When the robot answers but its code has no Kinetic library, cards say **Kinetic isn't in the robot's code** instead: install the library from **Code & Deploy** (see [Put Kinetic in your robot code](robot-setup.md)). |
 | Waiting | **No value yet** | Connected; the topic exists or may still come, but no value has arrived. It appears only after a short moment, so values that arrive right away cause no flicker. | Usually nothing: many values are sent only while an OpMode runs, so INIT or START one. |
 | Not published | **Heading isn't published yet** for `Drive/Heading` (or **isn't published**; a graph with several lines says **These topics aren't published yet** or **These topics aren't published**) | Connected, the robot sent its full list of topics, and the one this card shows is not in it. "Yet" means no OpMode has run on this connection, so it may still appear once one does. | Run the OpMode that sends it. If it never appears, the robot code does not send that name: click **Choose topic** to pick one it does send, or delete the card. Check the spelling, including capitals: `Arm/angle` and `Arm/Angle` are different topics. |
 | No topic | **Choose a topic** | The card has no topic yet. | Drop a topic from the **Topics** tab on it, or click **Choose topic**. |
@@ -115,6 +126,30 @@ Instead of a blank card or a made-up value, a widget with nothing to draw shows 
 | All clear | **All clear** | Alerts with nothing to report. | Nothing. |
 | Problem | For example **Not a number**, **Not a true/false value**, or **Something went wrong** | The value has the wrong type for this widget, or the widget failed. | Choose a topic of the right type, or click **Try again**. |
 
-A topic name your robot "doesn't publish" usually comes from a card made for another robot: a shared layout file, or a card for a mechanism your robot does not have, such as a shooter or a Limelight. Every widget can be pointed at any topic, so you never need to rename things in your code to match a card. To see what your robot does send, open the **Topics** tab of the side panel. For the names some built-in widgets look for by default, see [Topic names the built-in widgets look for](robot-api.md#topic-names-the-built-in-widgets-look-for).
+A topic name your robot "doesn't publish" usually comes from a card made for another robot: a shared layout file, or a card for a mechanism your robot does not have, such as a shooter or a Limelight. Every widget can be pointed at any topic, so you never need to rename things in your code to match a card. To see what your robot does send, open the **Topics** tab of the side panel. For the roles and names the built-in widgets look for, see [How widgets find your data](robot-api.md#how-widgets-find-your-data).
 
 While the robot is disconnected, cards dim slightly, and a card with no value to show says **Waiting for the robot**. Values come back on their own when it reconnects.
+
+### Cards on the default tabs
+
+The cards on the default **Setup**, **Autonomous**, **TeleOp**, and **Testing** tabs look for their data by role, so until you choose a topic yourself they say what data they need instead of naming a topic:
+
+| State | What it says | What to do |
+|---|---|---|
+| Offline | **Waiting for the robot**, and "Connect to the robot to see" what the card shows | Connect to the robot. |
+| Looking | **No value yet**: connected, and still looking | Wait a moment. |
+| Not sent yet | For example **The loop time isn't sent yet**: "Many robots send this only while an OpMode runs." | INIT an OpMode, or click **Show me how**. |
+| Not found | What the card needs and why, after an OpMode has run | Click **Show me how**. |
+
+**Show me how** opens a dialog with the few lines of Java to add to your OpMode, **Copy**, and **Open the guide** (the part of the [robot API guide](robot-api.md#how-the-default-tabs-find-your-data) for that value). When your robot already sends the value under another name, **Choose topic** in the same dialog picks it. The **Robot status** card's **What's missing?** opens the same dialog as a list: every value the dashboard is still waiting for, each with **Show me how** and a button that goes to its card.
+
+## Found automatically
+
+A widget finds each of its topics in this order (see [How widgets find your data](robot-api.md#how-widgets-find-your-data)):
+
+1. The topic you chose in its settings.
+2. A topic your robot code marks with the role the widget needs (for example `batteryVolts` or `heading`), in the right group when the widget shows one mechanism or camera.
+3. The usual name for that value, such as `Robot/Battery` or `Shooter/VelocityTps`.
+4. For a few widgets, a guess by name (such as a topic named like a flywheel speed) or the robot's main pose.
+
+A widget that found a topic by a guess shows a small **Found automatically** icon in its title bar; point at it to see which topic. The widget's settings show where each topic comes from under **Data source**: "Automatic: Robot/Battery (found by role batteryVolts)", "found by its usual name", "found automatically by its name", "from the robot's main pose", "Automatic: nothing found yet", or "Your choice", with **Use automatic** to go back.

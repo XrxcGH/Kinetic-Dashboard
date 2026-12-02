@@ -94,10 +94,14 @@ KineticGroup group(String prefix);               // the whole value and input AP
 
 // Field (topics under "Field/"; inches and radians)
 void pose(String name, double xIn, double yIn, double headingRad);   // also with int tagsInView (the pose source)
-void path(String name, double[] xyIn);           // [x0, y0, x1, y1, ...]
+void path(String name, double[] xyIn);           // [x0, y0, x1, y1, ...]; pathPoints(name, List<double[]>)
 FieldDraw field(String name);                    // .circle .line .poly .rect .text .robot ... .send()
 RoutePlan route(String name);                    // planned autonomous route ... .send(); progress with routeStep
 void setFieldFrame(String frame);                // "pedro" (0..144 in, corner origin) or "ftc" (-72..72 in, center)
+void setRobotSize(double widthIn, double lengthIn);  // both re-announce the Field/ topics already sent
+// One topic in its own frame (wins over setFieldFrame; null follows it again):
+//   pose(name, x, y, h[, tagsInView], String frame), path(name, xy, frame), pathPoints(name, list, frame),
+//   field(name, frame), route(name, frame)
 
 // Structured helpers (your names, Kinetic's roles): stage values, then send()
 KineticOdometry odometry(String name);   KineticVision vision(String name);
@@ -151,9 +155,10 @@ third-party telemetry and streaming tools (the rules are quoted in
 turns the server off completely: port 5810 stays closed, every Kinetic call returns after one check (inputs return their
 defaults), and telemetry is no longer captured. Turn it on with the Driver Station OpMode **Kinetic Competition Mode**
 (group "Kinetic"; START switches it), the flag file `/sdcard/FIRST/kinetic.competition`, or
-`Kinetic.competitionMode(true)`. Saved tunables still apply, and log lines still reach the robot log. The gamepad
-monitor and `Kinetic.controls` publish nothing. See "At competitions" in `docs/getting-started.md` for the steps before
-an event.
+`Kinetic.competitionMode(true)`. The app's **Competition mode** switch (Settings > Network) keeps the laptop from
+connecting, and turning it on while connected asks the robot to turn its server off too. Saved tunables still apply,
+and log lines still reach the robot log. The gamepad monitor and `Kinetic.controls` publish nothing. See "At
+competitions" in `docs/getting-started.md` for the steps before an event.
 
 ## Tunables
 
@@ -196,7 +201,9 @@ layout with your code, put it at `TeamCode/src/main/assets/kinetic/layout.json`.
 | `/api/layout` | Dashboard layout stored on the robot |
 | `/camera/<name>` | A registered camera's MJPEG stream: `/camera/limelight` while a Limelight 3A is configured (503 if it is unreachable), or a camera added with `Kinetic.camera` |
 
-All responses allow cross-origin requests.
+All responses carry `Access-Control-Allow-Origin: *`, so any page can read. A CORS preflight allows `PUT`, `DELETE`,
+and `POST` only for the Kinetic app's own origins (the installed app, or a page on `localhost`, `127.0.0.1`, or
+`[::1]`); every other origin gets `GET` and `HEAD` only, so a web page cannot write or delete the robot's files.
 
 ## Device tester and hardware monitor
 
