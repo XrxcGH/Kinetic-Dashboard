@@ -1362,9 +1362,11 @@
           const thumb = getComputedStyle(track, '::after');
           if (thumb.content !== 'none' && behind) low(track, R(track), `Switch thumb (${on ? 'on' : 'off'})`, rgba(thumb.backgroundColor), on ? over(fill, behind) : behind, 3);
         }
-        // the focus ring: a gap of the strip, then --card-head-text (dashboard.css .dash-stool:focus-visible)
-        const ring = cs(group).getPropertyValue('--card-head-text').trim();
-        if (ring && stripBg) low(group, R(group), 'Focus ring (--card-head-text)', rgba(ring), stripBg, 3);
+        // the focus ring: a gap of the strip, then --tabstrip-tool-ring (dashboard.css .dash-stool:focus-visible);
+        // --card-head-text on a build from before that token
+        const ringVar = cs(group).getPropertyValue('--tabstrip-tool-ring').trim() ? '--tabstrip-tool-ring' : '--card-head-text';
+        const ring = cs(group).getPropertyValue(ringVar).trim();
+        if (ring && stripBg) low(group, R(group), `Focus ring (${ringVar})`, rgba(ring), stripBg, 3);
       }
     }
 

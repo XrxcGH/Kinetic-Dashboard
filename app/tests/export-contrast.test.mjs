@@ -229,6 +229,30 @@ test('accent sweep: every export palette stays AA for any team color', () => {
   }
 });
 
+test('tab strip focus ring: --tabstrip-tool-ring (the tab text) is 3:1 on the team-derived strip for any team color', () => {
+  // the ring is the tab text, which the strip is derived around (lib/accent.ts); never the title-bar text
+  assert.equal(sheet.ink['--tabstrip-tool-ring'], 'var(--tab-text)');
+  assert.equal(sheet.paper['--tabstrip-tool-ring'], 'var(--tab-text)');
+  const dash = src('dashboard/dashboard.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const sel of ['.dash-stool:focus-visible', '.dash-auto .switch input:focus-visible + .switch-track', '.dash-tab:focus-visible', '.dash-tab-add:focus-visible']) {
+    const at = dash.indexOf(`${sel} {`);
+    assert.ok(at >= 0, `${sel} has its own rule`);
+    const body = dash.slice(at, dash.indexOf('}', at));
+    assert.match(body, /var\(--tabstrip-tool-ring\b/, `${sel} rings with --tabstrip-tool-ring`);
+    assert.doesNotMatch(body, /--card-head-text/, `${sel} must not ring with --card-head-text`);
+  }
+  // every preset, the sweep, and extreme custom colors (pure yellow, near-black, black, white), in both app themes
+  const accents = [...new Set([...sweepAccents(), '#ffff00', '#1a1228', '#000000', '#ffffff', '#fffff0', '#c58a0a'])];
+  for (const hex of accents) {
+    for (const theme of ['dark', 'light']) {
+      const strip = accentVariables(hex, theme)['--tabstrip-bg'];
+      const ring = toHex(THEME[theme].tabText);
+      atLeast(3, ring, strip, `${hex} ${theme} strip focus ring`);
+      atLeast(4.5, ring, strip, `${hex} ${theme} tab text on the strip`);
+    }
+  }
+});
+
 test('exportAccent: same keys as accentVariablesOn plus the three export tokens; empty or invalid gives {}', () => {
   for (const t of EXPORT_THEMES) {
     assert.deepEqual(exportAccent('', t), {});

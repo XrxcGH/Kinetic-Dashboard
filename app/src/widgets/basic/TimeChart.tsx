@@ -78,6 +78,10 @@ function resolveColor(c: string | undefined, i: number): string {
   return (c && resolveVar(c)) || SERIES_COLORS[i % SERIES_COLORS.length];
 }
 
+/** Space between a y label and the plot, and the least space left of the widest y label (CSS px). */
+const Y_LABEL_GAP = 7;
+const Y_LABEL_EDGE = 3;
+
 function niceStep(range: number, target: number): number {
   const raw = range / Math.max(target, 1);
   const mag = Math.pow(10, Math.floor(Math.log10(raw || 1)));
@@ -256,14 +260,32 @@ export function TimeChart({
       }
 
       // Axis labels need room: a short or narrow chart keeps only the plot.
-      const showY = p.axes && !p.ghost && width >= 150 && height >= 54;
       const showX = p.axes && !p.ghost && height >= 78;
-      const left = showY ? Math.min(60, Math.max(38, width * 0.13)) : 1;
       const right = 1;
       const top = p.axes ? 1 : 2;
       const bottom = showX ? 20 : p.axes ? 1 : 2;
-      const w = Math.max(1, width - left - right);
       const h = Math.max(1, height - top - bottom);
+      // The y labels (and so their step) depend only on the height and the range, so they are made first and the
+      // left gutter is sized from the widest one: any value range ("-90.5", "-12345.25") fits inside the canvas.  When
+      // the widest label would take over a third of the chart, the chart keeps only the plot instead of cutting it.
+      const yStep = niceStep(hi - lo, Math.max(2, Math.floor(h / 36)));
+      const decimals = yStep < 1 ? Math.min(3, Math.ceil(-Math.log10(yStep))) : 0;
+      ctx.font = `11px ${pal.mono}`;
+      const yLabels: { y: number; text: string }[] = [];
+      let labelW = 0;
+      if (p.axes && !p.ghost && width >= 150 && height >= 54) {
+        for (let v = Math.ceil(lo / yStep) * yStep; v <= hi; v += yStep) {
+          const y = top + (1 - (v - lo) / (hi - lo)) * h;
+          if (y < top + 5 || y > top + h - 5) continue;
+          const text = formatNumber(Math.abs(v) < yStep / 1e6 ? 0 : v, decimals);
+          yLabels.push({ y, text });
+          labelW = Math.max(labelW, ctx.measureText(text).width);
+        }
+      }
+      const yGutter = Math.ceil(labelW) + Y_LABEL_GAP + Y_LABEL_EDGE;
+      const showY = yLabels.length > 0 && yGutter <= width / 3;
+      const left = showY ? Math.max(Math.min(60, Math.max(38, width * 0.13)), yGutter) : 1;
+      const w = Math.max(1, width - left - right);
       const xOf = (t: number) => left + ((t - t0) / windowSecs) * w;
       const yOf = (v: number) => top + (1 - (v - lo) / (hi - lo)) * h;
       const radius = p.axes ? Math.min(pal.radius, 10) : 0;
@@ -289,7 +311,6 @@ export function TimeChart({
       }
 
       // Grid lines.
-      const yStep = niceStep(hi - lo, Math.max(2, Math.floor(h / 36)));
       const tStep = niceStep(windowSecs, Math.max(2, Math.floor(w / 76)));
       if (p.grid) {
         ctx.strokeStyle = pal.grid;
@@ -378,12 +399,7 @@ export function TimeChart({
         if (showY) {
           ctx.textAlign = 'right';
           ctx.textBaseline = 'middle';
-          const decimals = yStep < 1 ? Math.min(3, Math.ceil(-Math.log10(yStep))) : 0;
-          for (let v = Math.ceil(lo / yStep) * yStep; v <= hi; v += yStep) {
-            const y = yOf(v);
-            if (y < top + 5 || y > top + h - 5) continue;
-            ctx.fillText(formatNumber(Math.abs(v) < yStep / 1e6 ? 0 : v, decimals), left - 7, y);
-          }
+          for (const l of yLabels) ctx.fillText(l.text, left - Y_LABEL_GAP, l.y);
         }
         if (showX) {
           ctx.textBaseline = 'top';

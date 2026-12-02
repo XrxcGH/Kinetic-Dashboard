@@ -83,6 +83,23 @@
 .tn-ro-tag {
   flex: none;
 }
+/* A compact number with a tag beside it (Locked while an OpMode runs, Read-only) in a narrow cell: the number keeps
+   room for its - and + buttons and a short value (it clips its parts, so a squeezed one would cut the + button), and
+   the tag moves under it when both do not fit on one line.  Alone on its line, the number still takes the full width. */
+.tn-editor.compact:has(> .tn-num, > .tn-num-wrap) {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.tn-editor.compact > .tn-num.compact {
+  width: auto;
+  flex: 1 1 auto;
+  min-width: min(100%, 108px);
+}
+.tn-editor.compact > .tn-num-wrap.compact {
+  width: auto;
+  flex: 1 1 auto;
+  min-width: min(100%, 160px);
+}
 
 /* number: one rounded control = [ - | value | + ] */
 .tn-num {

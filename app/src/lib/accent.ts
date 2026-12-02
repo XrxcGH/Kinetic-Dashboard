@@ -111,7 +111,9 @@ export function accentVariablesOn(hex: string, t: ThemeSurfaces, mode: ThemeName
   const headActive = untilAll(mix(head, headAway, 0.16), headAway, (c) => contrast(c, headText) >= 4.5 && contrast(over(hoverTint, hoverA, c), headText) >= 4.5);
 
   // Tab strip: a darker shade that the light tab text reads on, also on a hovered tab (a 14% --tab-text wash) and on
-  // a mode tag of a hovered tab (--tab-chip-bg over that wash).
+  // a mode tag of a hovered tab (--tab-chip-bg over that wash).  The tab text is also the focus ring of everything on
+  // the strip (--tabstrip-tool-ring in brand.css), so this 4.5:1 covers the ring's 3:1 for every team color;
+  // --card-head-text cannot be the ring here, since a light title bar (Gold) has dark text and the strip is dark.
   const strip = untilAll(mix(head, BLACK, 0.28), BLACK, (c) => {
     const hovered = over(t.tabText, 0.14, c);
     return contrast(c, t.tabText) >= 4.5 && contrast(hovered, t.tabText) >= 4.5 && contrast(over(TAB_CHIP, TAB_CHIP_A, hovered), t.tabText) >= 4.5;

@@ -87,7 +87,8 @@
    They sit ON the purple strip, so they use the --tabstrip-tool-* tokens (brand.css), which follow a team-derived
    strip: text and icons -text; borders and the off switch -line; hover -hover; on / pressed -on with -on-thumb or
    -on-text; the paused icon -warn (never the only cue).  The focus ring is the tabs' own: strip gap, then
-   --card-head-text.  The group shrinks with the strip (min-width 0) so TabBar's useFitLevel sees the overflow and
+   --tabstrip-tool-ring (the tab text color, 4.5:1 on every team-derived strip; --card-head-text is not, since it
+   follows the title bar, which can be light while the strip is dark).  The group shrinks with the strip (min-width 0) so TabBar's useFitLevel sees the overflow and
    steps to a more compact level; at the last level it keeps its size and the tab list scrolls instead.  It also takes
    the strip's free space (the first tool's auto margin pushes the tools to the right end), so its width follows the
    strip: when the strip gets wider (the side panel closes, the window grows) useFitLevel starts again from the full
@@ -161,7 +162,7 @@
 }
 .dash-stool:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px var(--tabstrip-bg, #4e356e), 0 0 0 4px var(--card-head-text, #fbf8ff);
+  box-shadow: 0 0 0 2px var(--tabstrip-bg, #4e356e), 0 0 0 4px var(--tabstrip-tool-ring, #e9e0f7);
 }
 /* The side-panel toggle is an icon on the strip: no border until it is pressed. */
 .dash-panel-toggle:not([aria-pressed='true']) {
@@ -190,7 +191,7 @@
   background: var(--tabstrip-tool-on-thumb);
 }
 .dash-auto .switch input:focus-visible + .switch-track {
-  box-shadow: 0 0 0 2px var(--tabstrip-bg, #4e356e), 0 0 0 4px var(--card-head-text, #fbf8ff);
+  box-shadow: 0 0 0 2px var(--tabstrip-bg, #4e356e), 0 0 0 4px var(--tabstrip-tool-ring, #e9e0f7);
 }
 .dash-auto-paused {
   color: var(--tabstrip-tool-text);
@@ -356,7 +357,7 @@
 }
 .dash-tab:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px var(--tabstrip-bg, #4e356e), 0 0 0 4px var(--card-head-text, #fbf8ff);
+  box-shadow: 0 0 0 2px var(--tabstrip-bg, #4e356e), 0 0 0 4px var(--tabstrip-tool-ring, #e9e0f7);
 }
 .dash-tab.dragging {
   opacity: 0.45;
@@ -474,10 +475,15 @@
 .dash-tab-add:active {
   transform: scale(0.92);
 }
-.dash-tab-add:focus-visible,
+/* The ring of the + button is the strip's ring color; a close button takes its tab's text color, so it also reads on
+   the light pill of the active tab. */
+.dash-tab-add:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--tabstrip-tool-ring, #e9e0f7);
+}
 .dash-tab-close:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px var(--card-head-text, #fbf8ff);
+  box-shadow: 0 0 0 2px currentColor;
 }
 @media (hover: none) {
   .dash-tab-close {

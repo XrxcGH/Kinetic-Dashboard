@@ -22,8 +22,9 @@
                 --tabstrip-bg / --tab-text / --tab-active-bg / --tab-active-text (the purple tab strip)
                 --tab-chip-bg (darkening fill of a mode tag inside a tab)
                 --focus-ring-head (focus ring for controls that sit on purple chrome)
-                --tabstrip-tool-text / -line / -hover / -on / -on-thumb / -warn (controls placed ON the tab strip: the
-                Dashboard's Auto tabs, Lock, and Saved tools; each follows the team-derived strip, see the ratios)
+                --tabstrip-tool-text / -line / -hover / -on / -on-thumb / -warn / -ring (controls placed ON the tab
+                strip: the Dashboard's tabs, Auto tabs, Lock, and Saved tools, and their focus ring; each follows the
+                team-derived strip, see the ratios)
      title bar  --titlebar-bg (a neutral bar, never team-colored)  --titlebar-text  --titlebar-muted (center context)
                 --titlebar-text-dim (window not focused)  --titlebar-hover (menu button hover / open fill)
                 --titlebar-divider (the rule under the bar)  --titlebar-mark (the mark, focus ring, and open-menu
@@ -82,9 +83,10 @@
        --tab-chip-bg); --tab-active-text on --tab-active-bg 11.80 / 9.92
      --tab-active-bg against --tabstrip-bg (pill shape, needs 3:1) ........................... 7.69 / 9.92
      tab-strip tools on --tabstrip-bg: --tabstrip-tool-text 8.00 / 8.54; -line 8.00 / 8.54 (3:1); -on 7.69 / 9.92
-       (3:1) with -on-thumb on it 11.80 / 9.92 (3:1); -warn (the paused icon, 3:1) 5.89 / 5.89.  They reuse the tab
-       tokens, so a team-derived strip keeps them: lib/appearance.ts holds --tab-text at 4.5:1 or more on every
-       strip, and the amber stays above 3:1 on any strip that does (3.10 on the lightest strip that rule allows)
+       (3:1) with -on-thumb on it 11.80 / 9.92 (3:1); -warn (the paused icon, 3:1) 5.89 / 5.89; -ring (the focus ring
+       after a 2 px gap of the strip, 3:1) 8.00 / 8.54.  They reuse the tab tokens, so a team-derived strip keeps
+       them: lib/accent.ts holds --tab-text at 4.5:1 or more on every strip, and the amber stays above 3:1 on any
+       strip that does (3.10 on the lightest strip that rule allows)
      title bar on --titlebar-bg: text 17.69 / 13.39, muted 12.31 / 9.14, dim 7.92 / 5.39; text on --titlebar-hover
        14.67 / 11.33; --titlebar-mark (Iris) on the bar 4.41 / 5.32 and on the hover fill 3.66 / 4.50 (3:1 for
        every team color, by construction); --titlebar-divider 2.45 / 1.73 (decorative)
@@ -341,7 +343,9 @@
   /* Controls placed ON the tab strip (the Dashboard's tools slot, TITLEBAR-SPEC 4.3).  They reuse the tab tokens, so
      they follow a team-derived strip.  Text and icons: -text; borders, the off switch track, and icons that are not
      text: -line; hover fill: -hover; a switch that is on and a pressed button: -on with -on-thumb (or -on-text) on it;
-     the amber "paused" icon (never the only cue): -warn.  The focus ring there is --focus-ring-head. */
+     the amber "paused" icon (never the only cue): -warn; the focus ring color (after a 2 px gap of the strip): -ring.
+     The ring is the tab text, never --card-head-text: that follows the title bar, which can be light (with dark text)
+     while the strip under the tab text is always dark enough for it (Gold: --card-head-text is 2.3:1 on its strip). */
   --tabstrip-tool-text: var(--tab-text);
   --tabstrip-tool-line: var(--tab-text);
   --tabstrip-tool-hover: var(--card-head-hover);
@@ -349,6 +353,7 @@
   --tabstrip-tool-on-thumb: var(--tab-active-text);
   --tabstrip-tool-on-text: var(--tab-active-text);
   --tabstrip-tool-warn: var(--gold);
+  --tabstrip-tool-ring: var(--tab-text);
 
   /* Motion */
   --ease: cubic-bezier(0.22, 0.8, 0.36, 1);
