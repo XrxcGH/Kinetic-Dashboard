@@ -135,8 +135,6 @@ Commands that carry `req` get a `result` message with the same number (`ok`, and
 
 ## Auto Builder files and endpoints
 
-The Auto Builder page arrives in the next release; the `com.kinetic.auto` runtime and the endpoints below are in the library now.
-
 The [Auto Builder](auto-builder.md) stores each project as three kinds of JSON files. The TypeScript types are in the "Auto Builder" section of [`app/shared/protocol.ts`](../app/shared/protocol.ts) (`KProject`, `KPath`, `KAuto`, `KCommandNode`, and the `RobotAuto*` responses); the Java classes in `com.kinetic.auto` read the same fields. Units are inches, degrees, and seconds.
 
 ### Files and where they live
@@ -261,3 +259,5 @@ The app reads and writes a project folder through the `autos` namespace of [`app
 ### Runtime topics
 
 While a `KineticAuto` runs, the robot publishes `Field/Auto` (a route plan built from the auto: a `start` step, a `drive` step per path with its event markers as `marker` steps, a step per named command (`intake` when the name contains "intake"; `score` for "score", "shoot", or "launch"; `park` for "park"; else `marker`), a `wait` step per wait, and `end`), `Field/AutoStep`, `Field/AutoPose`, `Field/Target`, `Field/AutoTrajectory`, and `Kinetic/Auto/*` (`Status`, `Name`, `Path`, `Time`, `Error/X`, `Error/Y`, `Error/Rotation`, `Error/Distance`, `Commands`, `Autos`, `Warnings`), plus the choosers `Auto/Routine` and `Auto/Alliance` and the controller numbers `Auto/Controller/*`. The names are in `AUTO_TOPICS` in `protocol.ts`; their meaning is in the [Robot API](robot-api.md#topics-the-runner-publishes).
+
+While a path runs inside a parallel, race, or deadline group, `Field/AutoStep` stays on its drive step (named and wait steps that start with it are skipped); event marker steps still advance it.

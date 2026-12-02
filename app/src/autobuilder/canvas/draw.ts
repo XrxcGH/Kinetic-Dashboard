@@ -87,15 +87,6 @@ export function haloText(ctx: Ctx, text: string, x: number, y: number, color: st
   ctx.restore();
 }
 
-/** Measured box of a halo label centered at (x, y) (for hit-testing and overlap checks). */
-export function textBox(ctx: Ctx, text: string, x: number, y: number, font = uiFont(11, 600)): BoxRect {
-  ctx.save();
-  ctx.font = font;
-  const w = ctx.measureText(text).width;
-  ctx.restore();
-  return { x: x - w / 2 - 3, y: y - 8, w: w + 6, h: 16 };
-}
-
 /** Selection / hover halo ring around a round handle. */
 export function ring(ctx: Ctx, x: number, y: number, r: number, color: string, width = 2, alpha = 1) {
   ctx.save();
@@ -117,40 +108,8 @@ export function hoverHalo(ctx: Ctx, x: number, y: number, r: number, C: EditorCo
   ctx.restore();
 }
 
-const patternCache = new Map<string, CanvasPattern | null>();
-
-/** 45° hatch pattern in `color` (crisp at the device pixel ratio). */
-export function hatch(ctx: Ctx, color: string, alpha: number): CanvasPattern | string {
-  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  const key = `${color}|${alpha}|${dpr}`;
-  let pat = patternCache.get(key);
-  if (pat === undefined) {
-    const size = Math.round(9 * dpr);
-    const c = document.createElement('canvas');
-    c.width = size;
-    c.height = size;
-    const g = c.getContext('2d');
-    pat = null;
-    if (g) {
-      g.strokeStyle = withAlpha(color, alpha);
-      g.lineWidth = 1.6 * dpr;
-      g.beginPath();
-      // three strokes so the diagonal tiles seamlessly
-      g.moveTo(-size, size * 2);
-      g.lineTo(size * 2, -size);
-      g.moveTo(-size, size);
-      g.lineTo(size, -size);
-      g.moveTo(0, size * 2);
-      g.lineTo(size * 2, 0);
-      g.stroke();
-      pat = ctx.createPattern(c, 'repeat');
-      if (pat && typeof DOMMatrix !== 'undefined') pat.setTransform(new DOMMatrix().scale(1 / dpr, 1 / dpr));
-    }
-    if (patternCache.size > 32) patternCache.clear();
-    patternCache.set(key, pat);
-  }
-  return pat ?? withAlpha(color, alpha * 0.5);
-}
+// The hatch pattern lives in lib/canvas.ts (the Field widget draws no-go areas with it too).
+export { hatch } from '../../lib/canvas';
 
 /** A round "!" badge (collisions): warn fill, dark "!" text, halo. */
 export function alertBadge(ctx: Ctx, x: number, y: number, C: EditorColors, r = 8) {
@@ -502,24 +461,36 @@ function drawSpeedLegendCompact(ctx: Ctx, x: number, y: number, vMax: number, C:
   return { x, y: by, w, h };
 }
 
+export type NoteLine = { text: string; color: string; icon?: 'warn' };
+const NOTE_PAD = 9;
+const NOTE_LH = 18;
+const NOTE_ICON_W = 18;
+
+/** The lines that fit and the box drawNotes would draw at (x, y), or null when nothing fits. */
+export function notesLayout(ctx: Ctx, lines: NoteLine[], x: number, y: number, maxW: number): { box: BoxRect; fitted: NoteLine[] } | null {
+  if (!lines.length || maxW < 60) return null;
+  ctx.save();
+  ctx.font = uiFont(12, 600);
+  const fitted = lines.map((l) => ({ ...l, text: fitText(ctx, l.text, maxW - NOTE_PAD * 2 - (l.icon ? NOTE_ICON_W : 0)) })).filter((l) => l.text);
+  const w = fitted.length ? Math.max(...fitted.map((l) => ctx.measureText(l.text).width + (l.icon ? NOTE_ICON_W : 0))) + NOTE_PAD * 2 : 0;
+  ctx.restore();
+  if (!fitted.length) return null;
+  return { box: { x, y, w, h: fitted.length * NOTE_LH + 10 }, fitted };
+}
+
 /**
  * Notes in the top-left corner (tool hints, the flipped-alliance note, trajectory errors), in the UI font, each line
  * cut with an ellipsis to the canvas width.  Returns the box drawn (null when nothing was drawn).
  */
-export function drawNotes(ctx: Ctx, lines: { text: string; color: string; icon?: 'warn' }[], x: number, y: number, maxW: number, C: EditorColors): BoxRect | null {
-  if (!lines.length || maxW < 60) return null;
+export function drawNotes(ctx: Ctx, lines: NoteLine[], x: number, y: number, maxW: number, C: EditorColors): BoxRect | null {
+  const lay = notesLayout(ctx, lines, x, y, maxW);
+  if (!lay) return null;
+  const { fitted } = lay;
+  const { w, h } = lay.box;
+  const pad = NOTE_PAD;
+  const lh = NOTE_LH;
+  const iconW = NOTE_ICON_W;
   ctx.save();
-  ctx.font = uiFont(12, 600);
-  const pad = 9;
-  const lh = 18;
-  const iconW = 18;
-  const fitted = lines.map((l) => ({ ...l, text: fitText(ctx, l.text, maxW - pad * 2 - (l.icon ? iconW : 0)) })).filter((l) => l.text);
-  if (!fitted.length) {
-    ctx.restore();
-    return null;
-  }
-  const w = Math.max(...fitted.map((l) => ctx.measureText(l.text).width + (l.icon ? iconW : 0))) + pad * 2;
-  const h = fitted.length * lh + 10;
   ctx.fillStyle = withAlpha(C.P.panel, 0.94);
   ctx.strokeStyle = C.P.borderStrong;
   ctx.lineWidth = 1;

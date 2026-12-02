@@ -36,7 +36,7 @@ function readFolded(): string[] {
   }
 }
 
-async function moveToFolder(key: FileKey, kind: FileKind, name: string, current: string | null) {
+async function moveToFolder(kind: FileKind, name: string, current: string | null) {
   const v = await askText({
     title: `Move ${name} to a folder`,
     label: 'Folder (leave empty for none)',
@@ -49,7 +49,6 @@ async function moveToFolder(key: FileKey, kind: FileKind, name: string, current:
   const s = useAutoBuilder.getState();
   if (kind === 'path') s.editPath(name, (p) => (p.folder ?? null) === folder ? p : ({ ...p, folder } as KPath));
   else s.editAuto(name, (a) => (a.folder ?? null) === folder ? a : ({ ...a, folder } as KAuto));
-  void key;
 }
 
 async function renameFolder(kind: FileKind, from: string) {
@@ -134,7 +133,7 @@ export function Browser({ id }: { id?: string }) {
       { label: 'Open', onSelect: () => setActive(it.key) },
       { label: 'Rename…', onSelect: () => void renameFile(it.key), shortcut: 'F2' },
       { label: 'Duplicate', onSelect: () => duplicateFile(it.key), shortcut: 'Ctrl+D' },
-      { label: 'Move to a folder…', onSelect: () => void moveToFolder(it.key, tab, it.name, it.folder) },
+      { label: 'Move to a folder…', onSelect: () => void moveToFolder(tab, it.name, it.folder) },
       { label: 'Export a copy…', onSelect: () => void exportFile(it.key) },
       ...(remote
         ? ([

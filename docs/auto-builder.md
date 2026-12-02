@@ -1,14 +1,12 @@
 # Auto Builder
 
-The Auto Builder page arrives in the next release; this guide describes it ahead of time.
-
 The **Auto Builder** page is where you make autonomous routines without writing path code. You draw **paths** on the field, chain them with **named commands**, **waits**, and **groups** into an **auto**, and send the files to the robot. The robot runs them with `KineticAutoOpMode`, and you can change an auto at practice, or in the pit where the event allows the robot's Wi-Fi, without rebuilding the robot app.
 
 If you know PathPlanner from FRC, the ideas are the same: waypoints with Bezier handles, rotation targets, event markers, constraint zones, point-towards zones, linked waypoints, and autos built from sequential, parallel, race, and deadline groups. Kinetic uses inches, degrees, and the FTC field.
 
 It works for any FTC robot:
 
-- **Drivetrains:** mecanum, X-drive, and swerve drive holonomic paths (strafe and turn freely). Tank drives use non-holonomic paths, which face the direction of travel and can be driven in reverse.
+- **Drivetrains:** mecanum, X-drive, and swerve drive holonomic paths (strafe and turn freely). Tank drives use non-holonomic paths, which face the direction of travel and can be driven in reverse. On the robot, the `KineticDrivetrains.tank` adapter steers the sideways correction back onto the path (see [The drivetrain interface](robot-api.md#the-drivetrain-interface)). Tank tracking is approximate: the path follower is holonomic, and there is no Ramsete-style follower yet.
 - **Localizers:** anything that can report the robot's position, such as a goBILDA Pinpoint, SparkFun OTOS, dead wheels, Pedro Pathing, or Road Runner.
 - **Code:** Android Studio projects. The robot side is part of the Kinetic library (`com.kinetic.auto`), so there is nothing else to install. OnBot Java and Blocks teams build the library and one auto OpMode from Android Studio once (see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks)); after that, every path and auto lives on the robot and changes with **Send to robot**, with no rebuild.
 
@@ -60,6 +58,8 @@ Positions are in inches and rotations in degrees, counter-clockwise positive. Nu
 Changing the frame later converts the no-go areas and linked waypoints. Each path keeps the frame it was drawn in and is converted when it runs. See [Field frames](robot-api.md#field-frames) for the exact relation between the two frames.
 
 ## The page
+
+Open it from **Auto Builder** in the left menu (under **Tune**, after **Autos & Field**), or with the **Auto Builder** button on the **Planned route** card of the Autos & Field page.
 
 | Area | What it holds |
 |---|---|
@@ -187,6 +187,7 @@ Presets fill in all six at once:
 When the values match no preset, the editor says **Custom values**.
 
 - **Physical limits.** The robot's top speed and top turning speed come from the **Robot** tab. A limit above them has no effect, and the editor says so ("Max velocity is limited to N in/s by the wheel speed"). Driving and turning share the wheels, so turning while driving lowers the top speed.
+- **Effective turning radius** (Constraints tab, under **Physical limits**) shows the distance that sets the top turning speed, measured for your drivetrain: half the track width plus half the wheelbase for mecanum, from the center to a wheel for X-drive and swerve, and half the track width for tank. The hint under it names the rule for the project's drivetrain.
 - **Battery-safe scale** (Constraints tab) lowers the physical top speed, for example to 85 %, so paths still work on a tired battery.
 - Start a new auto with **Gentle**, check it on the field, then speed it up.
 
@@ -218,6 +219,8 @@ On the field they are hatched and outlined, with their name. Areas that are off,
 - The inspector's **Issues** list says what happened, for example "Path 2 enters “HIVE” for 0.4 s near (60, 52)". Click a row to jump the preview to that moment (and to the alliance it happens on).
 - You can still save. **Send to robot** warns first.
 - On the robot, the project's **When an auto hits a no-go area on the robot** setting decides: **Warn and run** (the default) lists the warnings and runs, **Refuse to start** keeps the robot still.
+
+**On the Field widget and the Autos & Field page.** Turn on **No-go areas** (off by default) to see the project's no-go areas on the field: use the **No-go areas** tool on the field, or the **No-go areas** check box under **Show** in the field's settings (the Field widget's settings, or **Field settings** on the Autos & Field page). They are hatched where they apply now, and dashed for the other alliance and for AUTO-only areas during TeleOp. The open Auto Builder project wins, then the project in your project folder, then the robot's `kinetic.project.json`. The settings hint says which one it found, and the areas are skipped when the project is for a field of another size. The same project also gives the field its robot size (with bumpers) when the robot code does not send one.
 
 ## Route around
 

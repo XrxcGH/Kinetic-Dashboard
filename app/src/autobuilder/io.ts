@@ -31,7 +31,7 @@ import { baseName } from '../lib/paths';
 import { robotHttpUrl, useRobot } from '../robot/store';
 import { autoIssues, pathIssues } from './derived';
 import { EXAMPLE_AUTO_NAMES, EXAMPLE_COMMANDS, EXAMPLE_PATH_NAMES, examplePathsAndAutos } from './examples';
-import { autosUsingPath, compareWithRobot, copyName, filesForSend, freshProject, parseImported, parseLoaded, type LoadedText } from './ioCore';
+import { autosUsingPath, compareWithRobot, copyName, draftKeeperAction, filesForSend, freshProject, parseImported, parseLoaded, type LoadedText } from './ioCore';
 import { isValidName, parseDocText, parseProjectText, parseRelPath, relPathFor, sanitizeName, serializeDoc, serializeProject } from './model';
 import {
   allPaths,
@@ -829,14 +829,23 @@ function sameLocation(a: StorageLocation, b: StorageLocation): boolean {
   return true;
 }
 
-/** Writes the unsaved documents to this browser's storage (cleared when nothing is unsaved). */
+/** True while a stored draft was offered (Restore) and not restored, saved over, or replaced yet. */
+let offeredDraftPending = false;
+
+/**
+ * Writes the unsaved documents to this browser's storage.  With nothing unsaved the draft is removed, except a draft
+ * that was offered and not restored yet: it stays, so it is offered again the next time the location opens.
+ */
 export function writeDrafts(): void {
   const s = st();
   try {
-    if (!hasUnsavedWork(s)) {
+    const action = draftKeeperAction(hasUnsavedWork(s), offeredDraftPending);
+    if (action === 'keep') return;
+    if (action === 'remove') {
       localStorage.removeItem(DRAFTS_KEY);
       return;
     }
+    offeredDraftPending = false;
     const d: Drafts = {
       savedAt: Date.now(),
       location: s.location,
@@ -852,6 +861,7 @@ export function writeDrafts(): void {
 }
 
 export function clearDrafts(): void {
+  offeredDraftPending = false;
   try {
     localStorage.removeItem(DRAFTS_KEY);
   } catch {
@@ -874,6 +884,7 @@ function offerDrafts(loc: StorageLocation): void {
   const d = readDrafts();
   if (!d || !sameLocation(d.location, loc) || (!d.files.length && !d.project)) return;
   const n = d.files.length + (d.project ? 1 : 0);
+  offeredDraftPending = true;
   notify(`${n === 1 ? 'One file has' : `${n} files have`} unsaved changes from ${new Date(d.savedAt).toLocaleString()}.`, 'info', {
     title: 'Unsaved changes found',
     action: { label: 'Restore', onClick: () => restoreDrafts(d) },
@@ -900,7 +911,7 @@ function restoreDrafts(d: Drafts): void {
     restored++;
   }
   clearDrafts();
-  notify(`Restored ${restored === 1 ? 'one file' : `${restored} files`}. Save to keep them.`, 'ok');
+  notify(restored === 1 ? 'Restored one file. Save to keep it.' : `Restored ${restored} files. Save to keep them.`, 'ok');
 }
 
 /** Keeps a recovery draft while there is unsaved work (debounced) and when the window closes.  Returns a cleanup. */

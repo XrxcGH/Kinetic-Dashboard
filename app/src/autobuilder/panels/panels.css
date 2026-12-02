@@ -242,6 +242,11 @@
   line-height: 1.45;
 }
 .ab-link {
+  /* a 24 px tall target (WCAG 2.5.8) that still sits in a line of text */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  vertical-align: middle;
   padding: 0;
   border: 0;
   background: none;
@@ -482,18 +487,18 @@
   font-size: 11.5px;
   white-space: nowrap;
 }
+/* Decrease and increase side by side: each button is 24 px wide and as tall as the box (WCAG 2.5.8 target size). */
 .ab-num-steps {
   display: flex;
-  flex-direction: column;
   flex: none;
-  width: 22px;
   border-left: 1px solid var(--border);
 }
 .ab-num-steps button {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex: 1 1 50%;
+  flex: none;
+  width: 24px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -501,12 +506,10 @@
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
-.ab-num-steps button:first-child {
-  border-top-right-radius: calc(var(--radius-sm) - 1px);
-}
 .ab-num-steps button:last-child {
+  border-left: 1px solid var(--border);
+  border-top-right-radius: calc(var(--radius-sm) - 1px);
   border-bottom-right-radius: calc(var(--radius-sm) - 1px);
-  border-top: 1px solid var(--border);
 }
 .ab-num-steps button:hover:not(:disabled) {
   background: var(--panel-hover);
@@ -519,13 +522,62 @@
   cursor: not-allowed;
 }
 .ab-num-steps svg {
-  width: 9px;
-  height: 6px;
+  width: 10px;
+  height: 10px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+/* Too narrow for the field's longest value, its unit, and both buttons (room-N from stepperRoom in panels/logic.ts; a
+   waypoint's X and Y, polygon vertex rows): the buttons go, so the number is never cut, and the arrow keys still step
+   the value.  One rule per STEPPER_ROOMS value. */
+.ab-num-box {
+  container-type: inline-size;
+}
+.ab-num-steps.room-none {
+  display: none;
+}
+@container (width < 120px) {
+  .ab-num-steps {
+    display: none;
+  }
+}
+@container (width < 128px) {
+  .ab-num-steps.room-128 {
+    display: none;
+  }
+}
+@container (width < 136px) {
+  .ab-num-steps.room-136 {
+    display: none;
+  }
+}
+@container (width < 144px) {
+  .ab-num-steps.room-144 {
+    display: none;
+  }
+}
+@container (width < 152px) {
+  .ab-num-steps.room-152 {
+    display: none;
+  }
+}
+@container (width < 160px) {
+  .ab-num-steps.room-160 {
+    display: none;
+  }
+}
+@container (width < 176px) {
+  .ab-num-steps.room-176 {
+    display: none;
+  }
+}
+@container (width < 192px) {
+  .ab-num-steps.room-192 {
+    display: none;
+  }
 }
 .ab-num-slider {
   display: block;
@@ -1030,11 +1082,6 @@ button.ab-cmd-chev:hover {
   .ab-cmd-count {
     display: none;
   }
-  .ab-cmd-edit,
-  .ab-cmd-hint,
-  .ab-cmd-msgs {
-    margin-left: 22px;
-  }
 }
 .ab-cmd-count {
   color: var(--muted);
@@ -1086,6 +1133,14 @@ button.ab-cmd-chev:hover {
   list-style: none;
   margin: 4px 0 0 40px;
   padding: 0;
+}
+/* Narrow columns: the editors, hints, and messages under a step indent less (after their base rules, so it applies). */
+@container (max-width: 272px) {
+  .ab-cmd-edit,
+  .ab-cmd-hint,
+  .ab-cmd-msgs {
+    margin-left: 22px;
+  }
 }
 .ab-cmd-enddrop,
 .ab-cmd-empty {
@@ -1270,8 +1325,12 @@ button.ab-cmd-chev:hover {
   border-radius: var(--radius);
   background: var(--panel-2);
 }
+/* The group title sits inside the box (a float takes the legend off the border), so it gets the box's padding. */
 .ab-fs legend {
-  padding: 0 6px;
+  float: left;
+  width: 100%;
+  margin: 0;
+  padding: 0;
   color: var(--text);
   font-family: var(--font-head);
   font-size: 13px;

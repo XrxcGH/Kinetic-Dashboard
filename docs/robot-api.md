@@ -912,8 +912,6 @@ Other defaults that are names, not topics:
 
 ## Autos from the Auto Builder
 
-The Auto Builder page arrives in the next release; the `com.kinetic.auto` runtime below is in the library now.
-
 The [Auto Builder](auto-builder.md) makes path and auto files; the `com.kinetic.auto` package runs them on the robot. Your code supplies three things:
 
 1. **A drivetrain** (`KineticDrivetrain`): the robot's pose from your localizer, a way to reset it, and a way to drive at field-relative speeds.

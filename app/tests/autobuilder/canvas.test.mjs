@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   circleFromDrag, clampInteriorT, clampT, closesPolygon, curvePolyline, curveRange, flipDisp, flipDispRotation, flipShape,
-  nearestOnCurve, newKeepOut, nextKeepOutId, nextName, pointOnPath, rectFromCorners, roundShape, setKeepOutShape, snapT,
+  keepOutFromShape, nearestOnCurve, nextKeepOutId, nextName, pointOnPath, rectFromCorners, roundShape, setKeepOutShape, snapT,
 } from '../../src/autobuilder/canvas/geometry.ts';
 import { cursorFor, emptyScene, hitRadius, nearestOnScreenCurve, pickAt, polyOutlineDist, PRIORITY, sameItem } from '../../src/autobuilder/canvas/hitTest.ts';
 import { defaultProject, newPath } from '../../src/autobuilder/model.ts';
@@ -130,7 +130,7 @@ test('draw-tool shapes and names', () => {
   assert.equal(closesPolygon([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 5, y: 5 }], { x: 0.5, y: 0.5 }, 1), true);
   assert.deepEqual(roundShape({ type: 'circle', cx: 1.23456, cy: 2, r: 3.00049 }), { type: 'circle', cx: 1.235, cy: 2, r: 3 });
   assert.equal(nextName(['Marker 1', 'Marker 3'], 'Marker'), 'Marker 2');
-  const k1 = newKeepOut([], { type: 'circle', cx: 1, cy: 1, r: 1 });
+  const k1 = keepOutFromShape([], { type: 'circle', cx: 1, cy: 1, r: 1 });
   assert.equal(k1.id, 'area-1');
   assert.equal(k1.name, 'No-go area 1');
   assert.match(k1.id, /^[A-Za-z0-9_-]{1,64}$/);

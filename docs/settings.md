@@ -58,7 +58,7 @@ Animations follow the system's reduce motion setting; turn that on to switch the
 
 ## Project
 
-The folder with your FTC robot code (the one that contains `TeamCode`). **Tunables** uses it to write tuned values back into your Java files, and **Code & Deploy** builds and installs it. **Choose folder…** sets it, and **Show in file manager** opens it. It must be an Android Studio project; OnBot Java and Blocks teams have no such folder and can leave this empty (see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks)).
+The folder with your FTC robot code (the one that contains `TeamCode`). **Tunables** uses it to write tuned values back into your Java files, **Code & Deploy** builds and installs it, and the [Auto Builder](auto-builder.md#open-or-create-a-project) saves its project, paths, and autos in its `TeamCode/src/main/assets/kinetic` folder. **Choose folder…** sets it, and **Show in file manager** opens it. It must be an Android Studio project; OnBot Java and Blocks teams have no such folder and can leave this empty (see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks)).
 
 **Field and robot** sets the defaults of every Field widget and the Autos & Field page. A Field widget can still override them in its own settings.
 
@@ -66,7 +66,7 @@ The folder with your FTC robot code (the one that contains `TeamCode`). **Tunabl
 |---|---|
 | **Field drawing** | **BIOBUZZ 2026-27** (a built-in drawing measured from the official field CAD; dimensions only, the CAD is not distributed) or **Plain tiles** for another season or a practice field. |
 | **Field frame** | How to read poses when the robot code names no frame: **Automatic** (Pedro), **Pedro**, or **FTC field frame** (Road Runner, SparkFun OTOS, SDK AprilTag poses). Code that calls `Kinetic.setFieldFrame` always wins. See [Field frames](robot-api.md#field-frames). |
-| **Robot size** | **Automatic** uses the size the robot code publishes (`Kinetic.setRobotSize`, or a route's robot size), else 18 × 18 in. **Custom** sets a width and length in inches for robots whose code does not publish one. |
+| **Robot size** | **Automatic** uses the size the robot code publishes (`Kinetic.setRobotSize`, or a route's robot size), else the Auto Builder project's robot (with bumpers), else 18 × 18 in. **Custom** sets a width and length in inches for robots whose code does not publish one and that have no Auto Builder project. |
 
 **Reset field and robot defaults** brings back all three.
 

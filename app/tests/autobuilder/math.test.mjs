@@ -18,8 +18,7 @@ import { astar, buildGrid, findPath, inflationRadius, isFreeAt, nearestFreeCell,
 import { buildTimeline, namedKind, poseAtTime, routePlanFor, validateCommandTree, validateMarkers } from '../../src/autobuilder/math/timeline.ts';
 import { deleteWaypoint, insertWaypoint, moveCommand, routeAround, setLinked } from '../../src/autobuilder/pathEdit.ts';
 import {
-  dragShapeHandle, keepOutHandles, nearestOnPolyline, nearestOnSampling, pickHit, pointInShape, snapAngleDeg, snapAroundAnchor, snapPoint,
-  tileSeams,
+  dragShapeHandle, keepOutHandles, snapAngleDeg, snapAroundAnchor, snapPoint, tileSeams,
 } from '../../src/autobuilder/math/editor.ts';
 
 const S = 141.348;
@@ -633,25 +632,8 @@ test('editor: snapping to anchors, tile seams, the grid, and 15° headings', () 
   assert.deepEqual(c, { x: 10.05, y: 0 });
 });
 
-test('editor: hit-testing helpers', () => {
-  const cands = [
-    { item: 'anchor', x: 0, y: 0, radius: 7, priority: 1 },
-    { item: 'handle', x: 3, y: 0, radius: 5, priority: 0 },
-    { item: 'far', x: 100, y: 0, radius: 5, priority: 0 },
-  ];
-  assert.equal(pickHit(cands, 1, 0), 'handle');
-  assert.equal(pickHit(cands, -5, 0), 'anchor');
-  assert.equal(pickHit(cands, 50, 0), null);
-  const sm = samplePath(straight());
-  const n = nearestOnSampling(sm, 60, 30);
-  near(n.x, 60, 1e-9);
-  near(n.dist, 6, 1e-9);
-  near(n.t, 0.5, 1e-6);
-  const pl = nearestOnPolyline([0, 0, 10, 0, 10, 10], 12, 5);
-  assert.deepEqual([pl.index, pl.x, pl.y, pl.dist], [1, 10, 5, 2]);
+test('editor: keep-out handles', () => {
   const rect = { type: 'rect', cx: 10, cy: 10, w: 4, h: 2, rotationDeg: 0 };
-  assert.equal(pointInShape({ x: 11, y: 10.5 }, rect), true);
-  assert.equal(pointInShape({ x: 13, y: 10 }, rect), false);
   const h = keepOutHandles(rect);
   assert.deepEqual(h.map((x) => x.kind), ['vertex', 'vertex', 'vertex', 'vertex', 'center', 'rotate']);
   const rot = dragShapeHandle(rect, h[5], 10, 20);

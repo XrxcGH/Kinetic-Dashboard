@@ -1,16 +1,19 @@
 // Auto Builder preview bar: play / pause, restart, scrub, speed 0.5x / 1x / 2x, time and total, the 30 s AUTO limit,
-// event marker ticks (paths), and the command lanes (autos; click a block to select its command).  The preview clock
-// lives here (one requestAnimationFrame loop while playing); the canvas draws the robot at store.preview.timeS.
-import { useEffect, useId, useMemo, useRef } from 'react';
+// event marker ticks (paths), and the command lanes (autos; click a block, or next to it, to select its command).  The
+// preview clock lives here (one requestAnimationFrame loop while playing); the canvas draws the robot at
+// store.preview.timeS.
+import { useEffect, useId, useMemo, useRef, type MouseEvent } from 'react';
 import type { KPath } from '@shared/protocol';
 import { useAutoTimeline, usePathTrajectory } from './derived';
 import { AbIcon } from './icons';
-import { formatSeconds } from './ioCore';
+import { formatClockSeconds } from './ioCore';
 import { AUTO_PERIOD_S } from './model';
 import { timeAtT } from './math/trajectory';
 import { parseFileKey, useAutoBuilder, type PreviewState } from './store';
 
 const SPEEDS: PreviewState['speed'][] = [0.5, 1, 2];
+/** How far (px) from a step's block a click on the lanes still picks it. */
+const PICK_SLOP_PX = 12;
 
 interface Mark {
   key: string;
@@ -110,6 +113,29 @@ export function Timeline() {
 
   const selectedNode = selection.kind === 'command' ? selection.node.join('.') : null;
 
+  /** Selects the step under the pointer, or the nearest block within 12 px of it, and moves the preview there. */
+  const pickMark = (e: MouseEvent<HTMLDivElement>) => {
+    if (!sched || total <= 0) return;
+    const hit = (e.target as HTMLElement).closest<HTMLElement>('[data-mark]')?.dataset.mark;
+    let m = hit ? sched.marks.find((x) => x.key === hit && x.node) : undefined;
+    if (!m) {
+      let best = PICK_SLOP_PX;
+      for (const el of e.currentTarget.querySelectorAll<HTMLElement>('[data-mark]')) {
+        const x = sched.marks.find((k) => k.key === el.dataset.mark);
+        if (!x?.node) continue;
+        const r = el.getBoundingClientRect();
+        const d = Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom));
+        if (d <= best) {
+          best = d;
+          m = x;
+        }
+      }
+    }
+    if (!m?.node) return;
+    select({ kind: 'command', node: m.node });
+    setPreview({ timeS: m.t0, playing: false });
+  };
+
   return (
     <div className="ab-timeline" role="group" aria-label="Preview">
       <div className="ab-tl-controls">
@@ -135,43 +161,33 @@ export function Timeline() {
           <AbIcon name="restart" />
         </button>
         <span className="ab-tl-time" aria-live="off">
-          <span className="ab-tl-now">{formatSeconds(time)}</span>
+          <span className="ab-tl-now">{formatClockSeconds(time)}</span>
           <span className="ab-tl-sep" aria-hidden>
             {' / '}
           </span>
           <span className="sr-only"> of </span>
-          <span className="ab-tl-total">{formatSeconds(total)}</span>
+          <span className="ab-tl-total">{formatClockSeconds(total)}</span>
         </span>
       </div>
 
       <div className="ab-tl-track" ref={trackRef}>
         {sched && sched.marks.length > 0 && (
-          <div className={`ab-tl-lanes${sched.kind === 'path' ? ' ab-tl-lanes-path' : ''}`} aria-hidden={sched.kind === 'path'}>
+          // A pointer shortcut to the step list (which has the same steps, times, and selection for the keyboard and
+          // screen readers): a whole lane is the click area, so a short step is as easy to hit as a long one.
+          <div
+            className={`ab-tl-lanes${sched.kind === 'path' ? ' ab-tl-lanes-path' : ''}`}
+            aria-hidden
+            onClick={sched.kind === 'auto' ? pickMark : undefined}
+          >
             {sched.marks.map((m) => {
               const point = m.t1 - m.t0 < 1e-6;
               const nodeKey = m.node?.join('.');
               const sel = nodeKey !== undefined && nodeKey === selectedNode;
               const style = point ? { left: pct(m.t0) } : { left: pct(m.t0), width: `calc(${pct(m.t1)} - ${pct(m.t0)})` };
               const title = `${m.label}: ${m.t0.toFixed(2)} s${point ? '' : ` to ${m.t1.toFixed(2)} s`}${m.interrupted ? ' (cut short)' : ''}`;
-              const cls = `ab-tl-mark ab-tl-${m.kind} ab-tl-lane${m.lane}${point ? ' ab-tl-point' : ''}${sel ? ' selected' : ''}${m.interrupted ? ' cut' : ''}`;
-              return m.node ? (
-                <button
-                  key={m.key}
-                  type="button"
-                  className={cls}
-                  style={style}
-                  title={title}
-                  aria-label={title}
-                  aria-pressed={sel}
-                  onClick={() => {
-                    select({ kind: 'command', node: m.node! });
-                    setPreview({ timeS: m.t0, playing: false });
-                  }}
-                >
-                  {!point && <span className="ab-tl-mark-label">{m.label}</span>}
-                </button>
-              ) : (
-                <span key={m.key} className={cls} style={style} title={title}>
+              const cls = `ab-tl-mark ab-tl-${m.kind} ab-tl-lane${m.lane}${point ? ' ab-tl-point' : ''}${m.node ? ' ab-tl-pick' : ''}${sel ? ' selected' : ''}${m.interrupted ? ' cut' : ''}`;
+              return (
+                <span key={m.key} className={cls} style={style} title={title} data-mark={m.key}>
                   {!point && <span className="ab-tl-mark-label">{m.label}</span>}
                 </span>
               );

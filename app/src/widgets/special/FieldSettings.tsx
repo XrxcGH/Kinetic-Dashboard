@@ -1,5 +1,5 @@
 // The Field widget's settings form (also on the Autos page): topics, frame, field drawing, robot size, view, trail,
-// and markers.
+// markers, and the Auto Builder project's no-go areas.
 import type { WidgetSettingsProps } from '../../dashboard/types';
 import { useRobot } from '../../robot/store';
 import { pick, useTopicNamesOfKind } from '../../robot/discover';
@@ -7,8 +7,9 @@ import type { Rotation } from '../../field/fieldView';
 import { DEFAULT_FIELD_PRESET, FIELD_PRESETS, fieldPreset } from '../../field/presets';
 import { NumberInput, Row, Seg, TopicInput, TopicListInput } from '../../components/pickers';
 import { useFieldAppDefaults, type FieldAppDefaults } from '../../lib/appSettings';
+import { useFieldProject } from '../../field/projectInfo';
 import {
-  FIELD_DEFAULTS, resolveFieldConfig, robotSizeOf, robotSizeText, type FieldConfig, type FrameSetting, type RobotSizeSource,
+  FIELD_DEFAULTS, fieldSizeOf, keepOutHint, resolveFieldConfig, robotSizeOf, robotSizeText, type FieldConfig, type FrameSetting, type RobotSizeSource,
 } from './fieldConfig';
 
 const FRAME_OPTIONS: { value: FrameSetting; label: string }[] = [
@@ -18,14 +19,19 @@ const FRAME_OPTIONS: { value: FrameSetting; label: string }[] = [
 ];
 
 /** The robot size the field would use without its own override (for the settings hint). */
-function useAutoRobotSize(app: FieldAppDefaults, poseSetting: string[] | null, routeSetting: string[] | null): { w: number; l: number; source: RobotSizeSource } {
+function useAutoRobotSize(
+  app: FieldAppDefaults,
+  poseSetting: string[] | null,
+  routeSetting: string[] | null,
+  projectRobot: { w: number; l: number } | undefined,
+): { w: number; l: number; source: RobotSizeSource } {
   const autoPoses = useTopicNamesOfKind('pose');
   const autoRoutes = useTopicNamesOfKind('route');
   const poses = pick(poseSetting, autoPoses);
   const routes = pick(routeSetting, autoRoutes);
   // a string, so the selector result compares by value
   const key = useRobot((s) => {
-    const r = robotSizeOf({ appRobot: app.robotW && app.robotL ? { w: app.robotW, l: app.robotL } : undefined }, s, poses, routes);
+    const r = robotSizeOf({ appRobot: app.robotW && app.robotL ? { w: app.robotW, l: app.robotL } : undefined, projectRobot }, s, poses, routes);
     return `${r.w}|${r.l}|${r.source}`;
   });
   const [w, l, source] = key.split('|');
@@ -35,8 +41,10 @@ function useAutoRobotSize(app: FieldAppDefaults, poseSetting: string[] | null, r
 export function FieldSettings({ config: raw, setConfig }: WidgetSettingsProps<FieldConfig>) {
   const [app] = useFieldAppDefaults();
   const config = { ...FIELD_DEFAULTS, ...raw };
-  const resolved = resolveFieldConfig(raw, app);
-  const autoSize = useAutoRobotSize(app, config.poseTopics, config.routeTopics);
+  // the Auto Builder project (published by autobuilder/fieldBridge.ts): its robot size and no-go areas
+  const fp = useFieldProject();
+  const resolved = resolveFieldConfig(raw, app, fp.project?.robot);
+  const autoSize = useAutoRobotSize(app, config.poseTopics, config.routeTopics, resolved.projectRobot);
   const customSize = !!(config.robotW && config.robotL);
   const appPresetName = FIELD_PRESETS.find((p) => p.id === (app.preset ?? DEFAULT_FIELD_PRESET))?.name ?? 'Plain tiles';
   const appFrameName = { auto: 'Automatic', pedro: 'Pedro', ftc: 'FTC field frame' }[app.frame ?? 'auto'];
@@ -198,8 +206,8 @@ export function FieldSettings({ config: raw, setConfig }: WidgetSettingsProps<Fi
           </label>
         </div>
       </Row>
-      <Row label="Show">
-        <div className="row" style={{ gap: 14 }}>
+      <Row label="Show" hint={keepOutHint(fp, fieldSizeOf(resolved))}>
+        <div className="row" style={{ gap: 14, flexWrap: 'wrap' }}>
           <label className="checkbox">
             <input type="checkbox" checked={config.showStartGhost} onChange={(e) => setConfig({ showStartGhost: e.target.checked })} /> Start-pose ghost
           </label>
@@ -208,6 +216,9 @@ export function FieldSettings({ config: raw, setConfig }: WidgetSettingsProps<Fi
           </label>
           <label className="checkbox">
             <input type="checkbox" checked={config.smooth} onChange={(e) => setConfig({ smooth: e.target.checked })} /> Smooth motion
+          </label>
+          <label className="checkbox">
+            <input type="checkbox" checked={config.showKeepOuts} onChange={(e) => setConfig({ showKeepOuts: e.target.checked })} /> No-go areas
           </label>
         </div>
       </Row>

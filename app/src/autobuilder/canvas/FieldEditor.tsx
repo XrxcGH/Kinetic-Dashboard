@@ -143,5 +143,3 @@ export function FieldEditor({ className }: FieldEditorProps) {
     </div>
   );
 }
-
-export default FieldEditor;

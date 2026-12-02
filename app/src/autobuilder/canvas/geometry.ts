@@ -253,7 +253,7 @@ export function nextKeepOutId(list: readonly KKeepOut[]): string {
 }
 
 /** A new keep-out with the editor defaults (both alliances, any period, enabled, no margin). */
-export function newKeepOut(list: readonly KKeepOut[], shape: KKeepOutShape): KKeepOut {
+export function keepOutFromShape(list: readonly KKeepOut[], shape: KKeepOutShape): KKeepOut {
   return {
     id: nextKeepOutId(list),
     name: nextName(

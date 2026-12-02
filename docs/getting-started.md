@@ -51,6 +51,7 @@ If the dot stays red and the status bar reads **Robot: disconnected**, see [Trou
 | **Tunables** | Change constants while the robot runs; write them back into your code. |
 | **Shooter & Vision** | For robots with a camera or a shooter: the camera and aim readout, shot table, flywheel tuning, and trajectory. It is in the menu only when your robot has one of them (see [Shooter and vision](shooter-vision.md#when-the-page-appears)). |
 | **Autos & Field** | Pick and run autonomous routes; watch the robot on the field. |
+| **Auto Builder** | Draw paths on the field and chain them into autos; send them to the robot without a redeploy. See [Auto Builder](auto-builder.md). |
 | **Code & Deploy** | Get code (GitHub, a folder, or the robot), build, and deploy (Android Studio projects). |
 | **Robot Web Apps** | The robot's own web pages inside Kinetic: the RC console, and FTC Dashboard, Panels, the Pedro Pathing tuner, or the Limelight UI if your robot uses them. |
 | **Logs & Recordings** | Robot logs; record a session and replay it later. |

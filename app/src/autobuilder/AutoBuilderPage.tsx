@@ -2,12 +2,6 @@
 // center, the inspector on the right, and the preview timeline at the bottom.  Also the first-run state (create a
 // project here, open from the robot, example autos), the keyboard shortcuts of the shell, the project settings dialog,
 // the conflict view, and recovery drafts of unsaved work.
-//
-// Wiring: add to app/src/pages/index.ts
-//   import AutoBuilderPage from '../autobuilder/AutoBuilderPage';
-//   { id: 'autobuilder', label: 'Auto Builder', icon: '⤳', section: 'Tune', component: AutoBuilderPage,
-//     hint: 'Draw paths on the field and chain them into autos; send them to the robot without a redeploy' }
-// right after the 'autos' entry.
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useNotConnectedText } from '../components/notConnected';
 import { isTextTarget } from '../lib/dom';

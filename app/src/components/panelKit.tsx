@@ -31,6 +31,8 @@ const ICONS = {
   pencil: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
   target: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
   history: 'M4 12a8 8 0 1 0 2.5-5.8M4 4v5h5M12 8v4l3 2',
+  // a hatched square: no-go areas on the field
+  nogo: 'M5 5h14v14H5zM5 12l7-7M5 19 19 5M12 19l7-7',
   more: 'M5 10.6a1.4 1.4 0 1 0 0 2.8a1.4 1.4 0 1 0 0-2.8M12 10.6a1.4 1.4 0 1 0 0 2.8a1.4 1.4 0 1 0 0-2.8M19 10.6a1.4 1.4 0 1 0 0 2.8a1.4 1.4 0 1 0 0-2.8',
 } as const;
 
