@@ -1,4 +1,5 @@
-// Specialized widgets: field, camera, Limelight, shot table, trajectory, tuners, hardware, choosers, drive.
+// Specialized widgets: field, camera, Limelight, shot table, trajectory, tuners, hardware, choosers, drive, robot
+// inputs, tunables, and mechanisms.
 import type { WidgetDefinition } from '../../dashboard/types';
 import { fieldWidget } from './FieldWidget';
 import { cameraWidget } from './CameraWidget';
@@ -8,7 +9,10 @@ import { trajectoryWidget } from './TrajectoryWidget';
 import { flywheelTunerWidget, pidTunerWidget } from './TunerWidgets';
 import { hardwareMonitorWidget } from './HardwareMonitorWidget';
 import { chooserGroupWidget } from './ChooserWidgets';
-import { mecanumWidget, odometryWidget } from './DriveWidgets';
+import { mecanumWidget, odometryWidget, robotSpeedWidget } from './DriveWidgets';
+import { inputGroup } from './InputGroupWidget';
+import { tunableListWidget } from './TunablesWidget';
+import { mechanismsWidget } from './MechanismWidgets';
 
 export const specialWidgets: WidgetDefinition[] = [
   fieldWidget,
@@ -22,4 +26,8 @@ export const specialWidgets: WidgetDefinition[] = [
   chooserGroupWidget,
   mecanumWidget,
   odometryWidget,
+  robotSpeedWidget,
+  mechanismsWidget,
+  inputGroup,
+  tunableListWidget,
 ];

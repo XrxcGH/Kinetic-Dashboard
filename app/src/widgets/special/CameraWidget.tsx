@@ -14,6 +14,7 @@ import { NumberInput, Row, Seg, TopicInput } from '../../components/pickers';
 import { useElementSize } from '../../lib/canvas';
 import { num } from '../../lib/num';
 import { Icon } from '../../components/panelKit';
+import { CARD_HELP } from '../../dashboard/slotHelp';
 import { WidgetState, measureEm } from '../basic/common';
 import { cameraTargetTopics, isLimelightName, targetOnCamera, type TargetTopics } from './visionTopics';
 import '../../components/panelKit.css';
@@ -63,6 +64,12 @@ export function isLimelightCamera(name: string | undefined): boolean {
 }
 
 const BUILT_IN_TARGET: TargetTopics = { tx: CAMERA_DEFAULTS.txTopic, ty: CAMERA_DEFAULTS.tyTopic, valid: CAMERA_DEFAULTS.validTopic };
+
+/**
+ * The robot sends no camera (DEFAULT-TABS-SPEC §5): not an error, so the calm 'empty' state, in the help dialog's words
+ * (dashboard/slotHelp.ts CARD_HELP.camera), plus the custom URL the settings offer.
+ */
+const NO_CAMERA_HINT = `${CARD_HELP.camera.hint} ${CARD_HELP.camera.note ?? ''} Or show a custom URL from the camera settings.`.replace(/\s+/g, ' ').trim();
 
 // ------------------------------------------------------------------------------------------------ robot cameras
 
@@ -318,11 +325,11 @@ export function CameraView({
   else if (noCamera)
     state = (
       <WidgetState
-        kind="missing"
+        kind="empty"
         overlay
         icon="camera"
-        title="No camera on this robot"
-        hint="Add one with Kinetic.camera(...) in the robot code, or show a custom URL."
+        title={CARD_HELP.camera.notFound}
+        hint={NO_CAMERA_HINT}
         action={openSettings ? { label: 'Camera settings', onClick: openSettings, icon: 'gear' } : null}
       />
     );

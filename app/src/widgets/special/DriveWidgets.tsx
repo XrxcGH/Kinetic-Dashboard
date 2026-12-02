@@ -1,20 +1,26 @@
 // Mecanum drive widget (a robot outline with four wheel arrows sized by power, a bold chassis arrow, and a flag on a
-// wheel that disagrees) and the odometry widget (pose readout, distance traveled and moved since a reset, speed:
-// "push 48 in, read about 48").
-import { useEffect, useState, type ReactNode } from 'react';
+// wheel that disagrees; its wheels are found by role first, mecanumTopics.ts), the odometry widget (pose readout,
+// distance traveled and moved since a reset, speed: "push 48 in, read about 48"), and the Robot speed dial
+// (DEFAULT-TABS-SPEC §6.6).
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { findTopicByRole, roleMetaOf, type TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
+import { BIND_HELP } from '../../dashboard/slotHelp';
 import { useOpenSettings, useThrottledTopic, useTopicValues } from '../../dashboard/widgetEnv';
 import { useRobot } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
-import { useNamesWithPrefix, useTopicNamesOfKind } from '../../robot/discover';
+import { useNamesWithPrefix, useRankedPoseTopics } from '../../robot/discover';
 import { groupHwNames, HW_PREFIX, useHwMonitor } from '../../robot/hw';
-import { WidgetState } from '../basic/common';
+import { WidgetState, useOpModeSeen } from '../basic/common';
+import { GaugeDial } from '../basic/graphs';
 import { getTravel, poseSpeed, trackPose } from '../../robot/poseTrail';
 import { NumberInput, Row, Seg, TopicInput } from '../../components/pickers';
 import { useInterval } from '../../lib/hooks';
 import { clamp, deg, fx, num, numArray, wrapDeg } from '../../lib/num';
 import { listText } from '../../lib/text';
 import { Icon, Stat } from '../../components/panelKit';
+import { builtInWheelTopics, hwWheelTopics, isAutomaticWheels, mecanumRoleTopics, wheelOfDevice, WHEELS, type Wheel } from './mecanumTopics';
+import { dialPrecision, growRange, type GrowingRange } from './MechanismWidgets';
 import '../../components/panelKit.css';
 import './mecanum.css';
 
@@ -28,13 +34,8 @@ export interface MecanumConfig {
   br: string;
 }
 
-function mecanumTopics(source: 'power' | 'velocity'): Omit<MecanumConfig, 'source'> {
-  return { fl: `HW/frontLeft/${source}`, fr: `HW/frontRight/${source}`, bl: `HW/backLeft/${source}`, br: `HW/backRight/${source}` };
-}
-export const MECANUM_DEFAULTS: MecanumConfig = { source: 'power', ...mecanumTopics('power') };
+export const MECANUM_DEFAULTS: MecanumConfig = { source: 'power', ...builtInWheelTopics('power') };
 
-type Wheel = 'fl' | 'fr' | 'bl' | 'br';
-const WHEELS: Wheel[] = ['fl', 'fr', 'bl', 'br'];
 const WHEEL_NAMES: Record<Wheel, string> = { fl: 'front left', fr: 'front right', bl: 'back left', br: 'back right' };
 
 /** The same topic for the other value: only a trailing /power or /velocity changes, so custom topics survive. */
@@ -42,57 +43,44 @@ function swapSource(topic: string, source: 'power' | 'velocity'): string {
   return topic.replace(/\/(power|velocity)$/, `/${source}`);
 }
 
-/**
- * Which wheel a motor's configuration name means, or null: frontLeft, leftFront, front_left, leftFrontDrive, motorFL,
- * lf, rearRight, back_right, rb...  ("r" alone is never read as "rear", only as "right".)
- */
-export function wheelOfDevice(dev: string): Wheel | null {
-  const toks = dev
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .toLowerCase()
-    .split(/[^a-z]+/)
-    .filter(Boolean);
-  for (const t of toks) {
-    if (t === 'fl' || t === 'lf') return 'fl';
-    if (t === 'fr' || t === 'rf') return 'fr';
-    if (t === 'bl' || t === 'lb') return 'bl';
-    if (t === 'br' || t === 'rb') return 'br';
-  }
-  const front = toks.includes('front');
-  const back = toks.includes('back') || toks.includes('rear');
-  const left = toks.includes('left');
-  const right = toks.includes('right');
-  if (front === back || left === right) return null;
-  return front ? (left ? 'fl' : 'fr') : left ? 'bl' : 'br';
+/** wheelOfDevice lives in mecanumTopics.ts (pure, node-tested); re-exported for older importers. */
+export { wheelOfDevice };
+
+interface WheelTopics {
+  topics: Record<Wheel, string>;
+  present: Record<Wheel, boolean>;
+  motors: string[];
+  hwCount: number;
+  /** The robot sends a two-sided (left and right) drive by role, which this card cannot draw. */
+  twoSided: boolean;
 }
 
 /**
- * The four wheel topics to read.  A wheel still on the built-in name that the robot does not publish is read from the
- * hardware monitor's HW/<motor>/<power|velocity> topic whose motor name means that wheel (one match only).
+ * The four wheel topics to read (DEFAULT-TABS-SPEC §6.9).  While all four keys are on the built-in names, the drive the
+ * robot sends by role (wheelPower or wheelVelocity, by meta.wheel, in the first drive group) wins.  Only when that
+ * finds nothing does a wheel still on the built-in name that the robot does not publish read the hardware monitor's
+ * HW/<motor>/<power|velocity> topic whose motor name means that wheel (one match only).
  */
-function useWheelTopics(config: MecanumConfig): { topics: Record<Wheel, string>; present: Record<Wheel, boolean>; motors: string[]; hwCount: number } {
+function useWheelTopics(config: MecanumConfig): WheelTopics {
   const hw = useNamesWithPrefix(HW_PREFIX);
-  const builtIn = mecanumTopics(config.source);
+  const allTopics = useRobot((s) => s.topics);
+  const auto = isAutomaticWheels(config, config.source);
+  const byRole = useMemo(() => (auto ? mecanumRoleTopics(allTopics, config.source) : null), [auto, allTopics, config.source]);
   const groups = groupHwNames(hw);
   const motors = Array.from(groups.entries())
     .filter(([, props]) => props.includes('power') || props.includes('velocity'))
     .map(([dev]) => dev)
     .sort();
-  const byWheel = new Map<Wheel, string[]>();
-  for (const dev of motors) {
-    const w = wheelOfDevice(dev);
-    if (w && groups.get(dev)?.includes(config.source)) byWheel.set(w, [...(byWheel.get(w) ?? []), dev]);
+  if (byRole?.kind === 'mecanum') {
+    const present = { fl: true, fr: true, bl: true, br: true };
+    return { topics: byRole.topics, present, motors, hwCount: hw.length, twoSided: false };
   }
-  const topics = {} as Record<Wheel, string>;
-  const present = {} as Record<Wheel, boolean>;
-  for (const w of WHEELS) {
-    const t = config[w];
-    const found = byWheel.get(w);
-    topics[w] = t === builtIn[w] && !hw.includes(t) && found?.length === 1 ? `${HW_PREFIX}${found[0]}/${config.source}` : t;
-    present[w] = hw.includes(topics[w]);
-  }
-  return { topics, present, motors, hwCount: hw.length };
+  const named: Record<Wheel, string> = { fl: config.fl, fr: config.fr, bl: config.bl, br: config.br };
+  const topics = byRole?.kind === 'twoSided' ? named : hwWheelTopics(named, config.source, hw, groups);
+  const present = { fl: hw.includes(topics.fl), fr: hw.includes(topics.fr), bl: hw.includes(topics.bl), br: hw.includes(topics.br) };
+  return { topics, present, motors, hwCount: hw.length, twoSided: byRole?.kind === 'twoSided' };
 }
+
 // expected sign of each wheel for each motion (standard mecanum, X roller pattern)
 const PATTERN: Record<'forward' | 'strafe' | 'turn', Record<Wheel, number>> = {
   forward: { fl: 1, fr: 1, bl: 1, br: 1 },
@@ -202,6 +190,17 @@ export function MecanumView({ config: raw, height }: { config: MecanumConfig; /*
     const fromHw = WHEELS.every((w) => wheels.topics[w].startsWith(HW_PREFIX));
     const unresolved = fromHw && WHEELS.some((w) => !wheels.present[w]);
     if (!live) state = <WidgetState kind="offline" overlay hint="Connect to the robot, or replay a recording, to see the four wheels." />;
+    else if (wheels.twoSided)
+      state = (
+        <WidgetState
+          kind="empty"
+          overlay
+          icon="robot"
+          title="This robot has a two-sided drive"
+          hint="The Drive card needs four mecanum wheels. Replace it with a Graph of the two wheel powers, or remove it."
+          action={null}
+        />
+      );
     else if (fromHw && wheels.hwCount === 0 && !monitorOn)
       state = (
         <WidgetState
@@ -360,7 +359,7 @@ function MecanumSettings({ config: raw, setConfig }: WidgetSettingsProps<Mecanum
           label={WHEEL_NAMES[w].charAt(0).toUpperCase() + WHEEL_NAMES[w].slice(1)}
           hint={
             w === 'br'
-              ? 'Hardware monitor topics, HW/<motor>/power or /velocity. With the built-in names, a robot whose motors are named differently (leftFront, front_left, rearRight...) is matched automatically.'
+              ? 'With the built-in names, the card reads the drive your robot code sends with Kinetic.drive(...). Without one, it reads the hardware monitor (HW/<motor>/power or /velocity) and matches motors named like leftFront, front_left, or rearRight automatically.'
               : undefined
           }
         >
@@ -387,7 +386,7 @@ export const mecanumWidget: WidgetDefinition<MecanumConfig> = {
 // ------------------------------------------------------------------------------------------------ odometry
 
 export interface OdometryConfig {
-  poseTopic: string; // '' = first pose topic
+  poseTopic: string; // '' = the robot's main pose (mainPoseTopic)
   reference: { x: number; y: number; h: number; travel: number } | null;
   expectedIn: number;
   toleranceIn: number;
@@ -413,7 +412,9 @@ function OdometryEmpty() {
 
 export function OdometryView({ config: raw, setConfig }: { config: OdometryConfig; setConfig(p: Partial<OdometryConfig>): void }) {
   const config = { ...ODOMETRY_DEFAULTS, ...raw };
-  const poses = useTopicNamesOfKind('pose');
+  // The robot's main pose (robot/poseRank.ts): an odometry pose, then Field/Robot, never a vision pose while another
+  // pose exists, so a running Kinetic Auto's planned pose (Field/AutoPose) does not take over.
+  const poses = useRankedPoseTopics();
   const topic = config.poseTopic || poses[0] || '';
   const pose = numArray(useThrottledTopic(topic || undefined));
   const [speed, setSpeed] = useState<{ speed: number; omegaDegS: number } | null>(null);
@@ -523,7 +524,7 @@ function OdometrySettings({ config: raw, setConfig }: WidgetSettingsProps<Odomet
   const config = { ...ODOMETRY_DEFAULTS, ...raw };
   return (
     <div className="form-grid">
-      <Row label="Pose topic" hint="Empty = the first pose topic.">
+      <Row label="Pose topic" hint="Empty = the robot's main pose: its odometry pose when it sends one, and a camera pose only when it sends no other.">
         <TopicInput value={config.poseTopic} onChange={(v) => setConfig({ poseTopic: v })} filter={(t) => t.kind === 'pose' || t.type === 'double[]'} />
       </Row>
     </div>
@@ -542,4 +543,177 @@ export const odometryWidget: WidgetDefinition<OdometryConfig> = {
   fit: (t) => (t.kind === 'pose' ? 6 : 0),
   component: OdometryWidget,
   settings: OdometrySettings,
+};
+
+// ------------------------------------------------------------------------------------------------ robot speed
+
+/** A saved role bind (dashboard/roleBind.ts RoleBind; the host finds an empty `topic` by it). */
+interface SavedRoleBind {
+  key: string;
+  bind: string;
+  [k: string]: unknown;
+}
+
+export interface RobotSpeedConfig {
+  /** A chassisSpeeds topic ([vx, vy, omega]) or a pose topic; '' = automatic. */
+  topic: string;
+  /** The dial's top end; 0 or absent = the topic's meta.max, else a nice maximum that grows from 60 in/s (speedStartMax). */
+  max?: number;
+  /** Role binds (empty keys are found automatically by the dashboard). */
+  roles?: SavedRoleBind[];
+}
+
+/**
+ * The automatic top end of the speed dial before the robot goes faster: 60 in/s, or about the same speed in the
+ * topic's units, so a team that sends m/s or ft/s does not get a 0-60 dial.
+ */
+function speedStartMax(units: string): number {
+  const u = units.toLowerCase().replace(/\s+/g, '');
+  return u === 'm/s' ? 2 : u === 'cm/s' ? 200 : u === 'mm/s' ? 2000 : u === 'ft/s' ? 5 : 60;
+}
+
+/** The linear units of a chassisSpeeds topic: the first part of meta.units ("in/s, in/s, rad/s" is in/s), else in/s. */
+function linearUnits(t: TopicInfo | undefined): string {
+  const u = roleMetaOf(t).units;
+  const first = typeof u === 'string' ? u.split(',')[0].trim() : '';
+  return first || 'in/s';
+}
+
+/** true when a chassisSpeeds topic sends its turn rate in degrees (the library sends rad/s). */
+function omegaInDegrees(t: TopicInfo | undefined): boolean {
+  const u = roleMetaOf(t).units;
+  const third = typeof u === 'string' ? (u.split(',')[2] ?? '').trim() : '';
+  return /^(deg|°)/i.test(third);
+}
+
+/**
+ * The topic the card reads: the user's topic, else a chassisSpeeds topic (by role), else the robot's main pose (the
+ * speed is then worked out from its last positions).
+ */
+function useSpeedTopic(configured: string): { topic: string; info: TopicInfo | undefined; fromPose: boolean } {
+  const topics = useRobot((s) => s.topics);
+  const poses = useRankedPoseTopics();
+  const auto = useMemo(() => findTopicByRole(topics, 'chassisSpeeds') ?? poses[0] ?? '', [topics, poses]);
+  const topic = configured || auto;
+  const info = topics[topic];
+  return { topic, info, fromPose: info?.kind === 'pose' };
+}
+
+function RobotSpeedWidget({ config, width, height, updatePeriodMs }: WidgetProps<RobotSpeedConfig>) {
+  const { topic, info, fromPose } = useSpeedTopic(config.topic ?? '');
+  const live = useRobotLive();
+  const listed = useRobot((s) => s.topicsListed);
+  const known = useRobot((s) => (topic ? topic in s.topics || s.values[topic] !== undefined : false));
+  const opModeSeen = useOpModeSeen();
+  const raw = useThrottledTopic(topic || undefined);
+  const [fromTrail, setFromTrail] = useState<{ speed: number; omegaDegS: number } | null>(null);
+  const grown = useRef<{ units: string; range: GrowingRange } | null>(null);
+  useEffect(() => {
+    if (fromPose && topic) trackPose(topic);
+  }, [fromPose, topic]);
+  useInterval(() => {
+    if (fromPose && topic) setFromTrail(poseSpeed(topic));
+  }, 150);
+
+  let speed: number | undefined;
+  let omegaDegS: number | undefined;
+  if (fromPose) {
+    // A pose that does not change is not sent again, so a robot standing still has no trail to measure: speed 0.
+    if (raw !== undefined) {
+      speed = fromTrail?.speed ?? 0;
+      omegaDegS = fromTrail?.omegaDegS ?? 0;
+    }
+  } else {
+    const v = numArray(raw);
+    if (v && v.length >= 2) {
+      speed = Math.hypot(v[0], v[1]);
+      if (v.length >= 3 && Number.isFinite(v[2])) omegaDegS = omegaInDegrees(info) ? v[2] : (v[2] * 180) / Math.PI;
+    }
+  }
+  const units = fromPose ? 'in/s' : linearUnits(info);
+  const metaMax = roleMetaOf(info).max;
+  // The automatic range only grows during a session (it starts over when the units change).
+  if (grown.current?.units !== units) grown.current = { units, range: { lo: 0, hi: speedStartMax(units) } };
+  if (speed !== undefined) grown.current.range = growRange(grown.current.range, [speed]);
+  const max = config.max && config.max > 0 ? config.max : typeof metaMax === 'number' && metaMax > 0 ? metaMax : grown.current.range.hi;
+
+  if (speed === undefined) {
+    const help = BIND_HELP.speed;
+    if (!live) return <WidgetState kind="offline" icon="gauge" hint="Connect to the robot, or replay a recording, to see its speed." />;
+    if (!topic || (listed && !known)) {
+      if (!listed) return <WidgetState kind="waiting" icon="gauge" title="Looking for the speed" hint="Connected. Waiting for the robot's list of topics." />;
+      if (config.topic)
+        return <WidgetState kind="missing" icon="gauge" title={`${config.topic} isn't published`} hint="Send velocities or a pose under this name, or choose another topic." />;
+      if (!opModeSeen)
+        return <WidgetState kind="empty" icon="gauge" title="The robot's speed isn't sent yet" hint="Many robots send this only while an OpMode runs. INIT one to see it." action={null} />;
+      return <WidgetState kind="empty" icon="gauge" title={help.notFound} hint={help.hint} action={null} />;
+    }
+    return (
+      <WidgetState
+        kind="waiting"
+        icon="gauge"
+        title="No speed yet"
+        hint={fromPose ? 'Connected. The speed shows once the robot sends its pose.' : 'Connected. The speed shows as soon as the robot sends it.'}
+      />
+    );
+  }
+
+  const turnText =
+    omegaDegS === undefined ? '' : Math.abs(omegaDegS) < 1 ? 'not turning' : `turning ${Math.abs(omegaDegS).toFixed(0)}°/s ${omegaDegS > 0 ? 'left' : 'right'}`;
+  const lineH = turnText ? 20 : 0;
+  return (
+    <div className="sp-col sp-fill" style={{ gap: 0, alignItems: 'center' }}>
+      <GaugeDial
+        value={speed}
+        min={0}
+        max={max}
+        units={units}
+        precision={dialPrecision(0, max)}
+        options={{ scale: 'nice' }}
+        width={Math.max(40, width)}
+        height={Math.max(40, height - lineH)}
+        name={`Robot speed${turnText ? `, ${turnText}` : ''}`}
+        smooth={(updatePeriodMs ?? 50) >= 50}
+      />
+      {turnText && (
+        <div className="muted sp-ellipsis" style={{ height: lineH, lineHeight: `${lineH}px`, fontSize: 12.5, maxWidth: '100%', flex: 'none' }} title={turnText} aria-hidden>
+          {turnText}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RobotSpeedSettings({ config, setConfig }: WidgetSettingsProps<RobotSpeedConfig>) {
+  return (
+    <div className="form-grid">
+      <Row label="Topic" hint="Empty = found automatically: the robot's velocities, or else its main pose (the card works out the speed from it).">
+        <TopicInput
+          value={config.topic ?? ''}
+          onChange={(topic) => setConfig({ topic })}
+          placeholder="Automatic"
+          filter={(t) => t.kind === 'pose' || roleMetaOf(t).role === 'chassisSpeeds' || t.type === 'double[]'}
+        />
+      </Row>
+      <Row label="Maximum" hint="The top of the dial. 0 = automatic: the topic's maximum, or a round number that grows with the fastest speed seen.">
+        <NumberInput value={config.max ?? 0} onChange={(v) => setConfig({ max: v })} min={0} ariaLabel="Maximum speed" />
+      </Row>
+    </div>
+  );
+}
+
+export const robotSpeedWidget: WidgetDefinition<RobotSpeedConfig> = {
+  type: 'robot-speed',
+  name: 'Robot speed',
+  category: 'Robot',
+  description: 'How fast the robot drives and turns, from its velocities or worked out from its pose, on a dial with round numbers.',
+  icon: '💨',
+  defaultSize: { w: 3, h: 3 },
+  minSize: { w: 3, h: 3 },
+  // A card added with no topic finds its topic by role, like the default tabs' Speed card (DEFAULT-TABS-SPEC §2.1).
+  defaultConfig: (t) => (t ? { topic: t.name } : { topic: '', roles: [{ key: 'topic', bind: 'speed' }] }),
+  fit: (t) => (roleMetaOf(t).role === 'chassisSpeeds' ? 6 : t.kind === 'pose' ? 2 : 0),
+  topicsOf: (c) => (c.topic ? [c.topic] : []),
+  component: RobotSpeedWidget,
+  settings: RobotSpeedSettings,
 };
