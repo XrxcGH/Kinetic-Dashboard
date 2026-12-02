@@ -1,7 +1,8 @@
 #!/usr/bin/env sh
 # Builds and runs the Kinetic robot simulator (no Gradle; plain javac).
-# Usage: ./run-sim.sh [--port 5810] [--source <TeamCode dir>] [--storage <dir>] [--examples <dir>]
+# Usage: ./run-sim.sh [--port 5810] [--source <TeamCode dir>] [--storage <dir>] [--examples <dir>] [--demo-gamepad]
 # The first run copies the example Auto Builder files (robot/sim/assets/kinetic, or --examples) into <storage>/autos.
+# --demo-gamepad starts with the "Sim/Demo gamepad" toggle on: the Controllers page shows moving demo input (the robot does not move).
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROBOT="$(dirname "$HERE")"

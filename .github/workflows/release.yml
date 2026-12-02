@@ -122,7 +122,8 @@ jobs:
           $notes = if ($m.Success) { $m.Groups[1].Value.Trim() } else { '' }
           $generated = gh api -X POST "repos/$env:GITHUB_REPOSITORY/releases/generate-notes" -f tag_name=$env:TAG --jq .body
           $body = (@($notes, ($generated -join "`n")) | Where-Object { $_ }) -join "`n`n"
-          $payload = @{ name = "Kinetic $env:TAG"; body = $body; prerelease = ($env:VERSION -match '-') } | ConvertTo-Json -Compress
+          # tag_name is sent again: without it the edited draft came back as "untagged-..." (v1.2.0).
+          $payload = @{ tag_name = $env:TAG; name = "Kinetic $env:TAG"; body = $body; prerelease = ($env:VERSION -match '-') } | ConvertTo-Json -Compress
           $payload | gh api -X PATCH "repos/$env:GITHUB_REPOSITORY/releases/$($draft.databaseId)" --input - --jq '.name + " (draft: " + (.draft|tostring) + ")"'
 
       - name: Keep the build as a workflow artifact

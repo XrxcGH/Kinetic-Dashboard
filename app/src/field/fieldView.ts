@@ -5,10 +5,13 @@
 // Labels go through one collision-aware layout per frame (Placer, below): every layer registers what it draws (lines,
 // dots, footprints, opaque boxes) and asks for its labels with a priority; the placer puts each label at the best free
 // spot near its anchor (or drops it), so tile letters, field text, robot labels, and route badges never collide.
+//
+// Colors are inputs (CONTROLLERS-SPEC 8.3): every helper takes a Palette (and drawOp a token reader for topic colors),
+// so the same code draws the screen (paletteFrom(cssVar, ...)) and an export (exportPalette(theme, accent)).  Nothing
+// here reads the document's styles; only speedColor (live trails and the Auto Builder) looks at the theme.
 import type { FieldOp } from '@shared/protocol';
-import { cssVar } from '../lib/theme';
 import { auditDot, auditFrame, auditPath, auditText, canvasAuditOn } from '../lib/canvasAudit';
-import { monoFont, palette, resolveColor, uiFont, withAlpha, type Palette } from '../lib/canvas';
+import { monoFont, resolveColorWith, uiFont, withAlpha, type Palette, type TokenReader } from '../lib/canvas';
 import { frameHeadingToPedro, framePointToPedro, pedroHeadingToFrame, pedroPointToFrame, pedroVectorToFrame, type FieldFrame } from './routePlan';
 
 export type Frame = FieldFrame;
@@ -454,8 +457,29 @@ export function drawChipText(ctx: CanvasRenderingContext2D, text: string, box: B
   ctx.fillStyle = st.color;
   ctx.fillText(text, x, y);
   auditText(ctx, text, x, y, st.src);
+  if (drawingRecord && !drawingRecord.text) {
+    drawingRecord.text = text;
+    drawingRecord.src = st.src;
+  }
   ctx.restore();
 }
+
+/** A label the placer placed, for the parity check (CONTROLLERS-SPEC 8.3): its box and, when drawn as a chip, its text. */
+export interface PlacedBox {
+  /** The audit name of the chip (drawChipText's src), else the label's group. */
+  src: string;
+  /** The chip's text ('' for a label drawn without drawChipText, such as a route badge). */
+  text: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Dev builds keep the placed labels (Placer.placedBoxes); production keeps nothing. */
+const RECORD_PLACED = import.meta.env.DEV;
+/** The record of the label being drawn right now: drawChipText fills in its text and src. */
+let drawingRecord: PlacedBox | null = null;
 
 /**
  * The label layout of one frame.  Layers register what they draw (line, path, block, box, soft) and ask for labels
@@ -489,6 +513,8 @@ export class Placer {
   private readonly post: ((() => void) | undefined)[] = [];
   private postN = 0;
   private flushing = false;
+  /** Dev builds: every label placed since the last reset (placedBoxes). */
+  private readonly placed: PlacedBox[] = [];
   // evaluate()'s result (fields, not an object per candidate)
   private evHard = 0;
   private evCost = 0;
@@ -522,7 +548,17 @@ export class Placer {
     this.qN = 0;
     this.postN = 0;
     this.flushing = false;
+    this.placed.length = 0;
     return this;
+  }
+
+  /**
+   * The labels placed since the last reset, in placing order, with the text and audit name of each chip (dev builds
+   * only; [] in production).  The parity check (field/fieldParity.dev.ts) compares the widget path and the export path
+   * with it.
+   */
+  placedBoxes(): PlacedBox[] {
+    return RECORD_PLACED ? this.placed.map((b) => ({ ...b })) : [];
   }
 
   /**
@@ -706,13 +742,38 @@ export class Placer {
    * robot's odometry ring, a footprint) must not paint over.
    */
   drawLater(fn: () => void) {
-    if (this.deferred && !this.flushing) this.post[this.postN++] = fn;
-    else fn();
+    // dev builds: the label that asked for it keeps its record while it paints (placedBoxes gets the chip's text)
+    const rec = drawingRecord;
+    const paint = rec
+      ? () => {
+          const prev = drawingRecord;
+          drawingRecord = rec;
+          try {
+            fn();
+          } finally {
+            drawingRecord = prev;
+          }
+        }
+      : fn;
+    if (this.deferred && !this.flushing) this.post[this.postN++] = paint;
+    else paint();
   }
 
   private run(s: LabelSpec) {
     const box = this.place(s);
-    if (box) s.draw(box, this.evCrossed);
+    if (box) {
+      if (RECORD_PLACED) {
+        const rec: PlacedBox = { src: s.group ?? '', text: '', x: box.x, y: box.y, w: box.w, h: box.h };
+        this.placed.push(rec);
+        const prev = drawingRecord;
+        drawingRecord = rec;
+        try {
+          s.draw(box, this.evCrossed);
+        } finally {
+          drawingRecord = prev;
+        }
+      } else s.draw(box, this.evCrossed);
+    }
     s.placed?.(box);
   }
 
@@ -949,7 +1010,7 @@ function canvasCss(ctx: CanvasRenderingContext2D): [number, number] {
  * bands).  With a placer, the structure is registered and the labels are asked for there (drawn at its flush when it
  * is deferred); without one they are laid out among themselves and drawn at once.
  */
-export function drawField(ctx: CanvasRenderingContext2D, v: View, tiles: number, P: Palette = palette(), frame: Frame = 'pedro', placer?: Placer) {
+export function drawField(ctx: CanvasRenderingContext2D, v: View, tiles: number, P: Palette, frame: Frame = 'pedro', placer?: Placer) {
   const S = v.S;
   const f = fieldRect(v);
   const { x: left, y: top, w: size } = f;
@@ -962,17 +1023,17 @@ export function drawField(ctx: CanvasRenderingContext2D, v: View, tiles: number,
   ctx.beginPath();
   ctx.roundRect(left, top, size, size, radius);
   ctx.clip();
-  ctx.fillStyle = cssVar('--field-bg') || P.bg;
+  ctx.fillStyle = P.fieldBg;
   ctx.fillRect(left, top, size, size);
   const t = S / tiles;
-  ctx.fillStyle = cssVar('--field-tile') || P.panel;
+  ctx.fillStyle = P.fieldTile;
   for (let i = 0; i < tiles; i++)
     for (let j = 0; j < tiles; j++) {
       if ((i + j) % 2) continue;
       poly(ctx, v, [i * t, j * t, (i + 1) * t, j * t, (i + 1) * t, (j + 1) * t, i * t, (j + 1) * t]);
       ctx.fill();
     }
-  ctx.strokeStyle = cssVar('--field-line') || P.border;
+  ctx.strokeStyle = P.fieldLine;
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (let i = 1; i < tiles; i++) {
@@ -1055,7 +1116,7 @@ export function drawField(ctx: CanvasRenderingContext2D, v: View, tiles: number,
       // dropped only when every spot is taken (a tiny field): the arrows' directions and the hover readout remain
       maxCost: 8,
       draw: (box, crossed) =>
-        drawChipText(ctx, text, box, { font: axisFont, color, bg: crossed ? P.panel : null, halo: cssVar('--field-bg') || P.bg, padX: 3, padY: 1, src: 'field:axis' }),
+        drawChipText(ctx, text, box, { font: axisFont, color, bg: crossed ? P.panel : null, halo: P.fieldBg, padX: 3, padY: 1, src: 'field:axis' }),
     });
   };
   axisLabel('x', ax, ay, P.stop);
@@ -1104,7 +1165,7 @@ function drawTileLabels(ctx: CanvasRenderingContext2D, v: View, tiles: number, P
               font,
               color: P.muted,
               bg: inside && crossed ? P.panel : null,
-              halo: inside ? cssVar('--field-bg') || P.bg : P.bg2,
+              halo: inside ? P.fieldBg : P.bg2,
               padX: 3,
               padY: 1,
               src: 'field:tile',
@@ -1170,6 +1231,8 @@ export function arrow(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1:
 
 export interface RobotStyle {
   color: string;
+  /** The theme colors: the label chip and its text, and the halo of a label drawn without a placer. */
+  P: Palette;
   w: number; // side to side (in)
   l: number; // front to back (in)
   label?: string;
@@ -1279,7 +1342,7 @@ export function drawRobot(ctx: CanvasRenderingContext2D, v: View, x: number, y: 
       lineCost: 0.2,
       keep: !st.labelOptional,
       draw: (box) =>
-        drawChipText(ctx, label, box, { font, color: cssVar('--text'), bg: cssVar('--panel'), border: withAlpha(color, 0.9), padX: 5, padY: 2, radius: 6, src: 'field:robot' }),
+        drawChipText(ctx, label, box, { font, color: st.P.text, bg: st.P.panel, border: withAlpha(color, 0.9), padX: 5, padY: 2, radius: 6, src: 'field:robot' }),
     });
     return;
   }
@@ -1298,13 +1361,20 @@ export function drawRobot(ctx: CanvasRenderingContext2D, v: View, x: number, y: 
     ctx.textBaseline = below ? 'top' : 'bottom';
     const ly = below ? sy + r + 2 : sy - r - 2;
     ctx.lineWidth = 3;
-    ctx.strokeStyle = cssVar('--bg');
+    ctx.strokeStyle = st.P.bg;
     ctx.strokeText(label, lx, ly);
-    ctx.fillStyle = cssVar('--text');
+    ctx.fillStyle = st.P.text;
     ctx.fillText(label, lx, ly);
     auditText(ctx, label, lx, ly, 'field:robot');
   }
   ctx.restore();
+}
+
+/** The colors drawOp takes: the theme Palette, and the token reader for topic colors like "--accent". */
+export interface FieldColors {
+  P: Palette;
+  /** cssVar on screen, exportPalette(theme, accent).read in an export. */
+  read: TokenReader;
 }
 
 /**
@@ -1319,11 +1389,13 @@ export function drawOp(
   frame: Frame | undefined,
   robotW: number,
   robotL: number,
+  colors: FieldColors,
   placer?: Placer,
   /** Label priority of a text op in the placer (field drawing 30, the robot's own overlays 40). */
   prio = 30,
 ) {
-  const accent = cssVar('--accent');
+  const { P, read } = colors;
+  const accent = P.accent;
   const conv = (x: number, y: number) => fromFrame(frame, v.S, x, y);
   const convPts = (pts: number[]) => {
     const out: number[] = [];
@@ -1353,7 +1425,7 @@ export function drawOp(
       else placer.path(scr, op.op !== 'line', ((op as { width?: number }).width ?? 2) <= 1 ? 0.4 : 1);
     }
   }
-  const stroke = resolveColor((op as { color?: string }).color, accent);
+  const stroke = resolveColorWith(read, (op as { color?: string }).color, accent);
   ctx.strokeStyle = stroke;
   ctx.lineWidth = (op as { width?: number }).width ?? 2;
   switch (op.op) {
@@ -1369,7 +1441,7 @@ export function drawOp(
         else placer.soft(sx, sy, rpx, 1);
       }
       if (op.fill) {
-        ctx.fillStyle = resolveColor(op.fill, stroke);
+        ctx.fillStyle = resolveColorWith(read, op.fill, stroke);
         ctx.fill();
       }
       ctx.stroke();
@@ -1384,7 +1456,7 @@ export function drawOp(
     case 'poly': {
       poly(ctx, v, convPts(op.pts), true);
       if (op.fill) {
-        ctx.fillStyle = resolveColor(op.fill, stroke);
+        ctx.fillStyle = resolveColorWith(read, op.fill, stroke);
         ctx.fill();
       }
       ctx.stroke();
@@ -1394,7 +1466,7 @@ export function drawOp(
       // Every corner is converted: in the FTC frame the rectangle's sides run along the rotated axes.
       poly(ctx, v, convPts([op.x, op.y, op.x + op.w, op.y, op.x + op.w, op.y + op.h, op.x, op.y + op.h]), true);
       if (op.fill) {
-        ctx.fillStyle = resolveColor(op.fill, stroke);
+        ctx.fillStyle = resolveColorWith(read, op.fill, stroke);
         ctx.fill();
       }
       ctx.stroke();
@@ -1405,10 +1477,10 @@ export function drawOp(
       const [sx, sy] = toScreen(v, x, y);
       // never under the smallest readable size (a drawing may ask for 9.5 px)
       const font = uiFont(Math.max(LABEL_MIN_PX, op.size ?? 12), 600);
-      const text = resolveColor(op.color, cssVar('--text'));
+      const text = resolveColorWith(read, op.color, P.text);
       if (placer) {
-        const panel = cssVar('--panel');
-        const ink = cssVar('--text');
+        const panel = P.panel;
+        const ink = P.text;
         const b = chipBox(ctx, font, op.text, 4, 1);
         const color = readableInk(text, panel, ink);
         placer.label({
@@ -1435,7 +1507,7 @@ export function drawOp(
     }
     case 'robot': {
       const [x, y] = conv(op.x, op.y);
-      drawRobot(ctx, v, x, y, frameHeadingToPedro(frame, op.h), { color: resolveColor(op.color, accent), w: op.w ?? robotW, l: op.l ?? robotL, ghost: true, placer });
+      drawRobot(ctx, v, x, y, frameHeadingToPedro(frame, op.h), { color: resolveColorWith(read, op.color, accent), P, w: op.w ?? robotW, l: op.l ?? robotL, ghost: true, placer });
       break;
     }
   }
@@ -1483,7 +1555,7 @@ export function drawInfoBox(
   x: number,
   y: number,
   anchor: 'bl' | 'tl' | 'tr' | 'br',
-  P: Palette = palette(),
+  P: Palette,
   /**
    * small: smaller text and tighter padding (small fields); maxLines: at most this many lines; bounds: the area the
    * box stays in (default the canvas); maxW: the widest the box may be.  With bounds or maxW, a line too wide wraps

@@ -47,7 +47,8 @@ test('the editor keeps one deferred Placer (imported from field/fieldView) and r
 test('draw(): field and preset text go into the placer, and the first flush comes before the editing layers', () => {
   const d = method('draw');
   assert.match(d, /drawField\(ctx, v, m\.tiles, P, project\.frame, placer\)/);
-  assert.match(d, /drawOp\(ctx, v, op, 'pedro', rw, rl, placer, 30\)/);
+  // the colors are inputs (CONTROLLERS-SPEC 8.3): the frame's palette and the document's token reader
+  assert.match(d, /drawOp\(ctx, v, op, 'pedro', rw, rl, \{ P, read: cssVar \}, placer, 30\)/);
   // the text threshold and the shape alpha stay
   assert.match(d, /fieldPx >= 380 \|\| op\.op !== 'text'/);
   assert.match(d, /ctx\.globalAlpha = 0\.85;/);
