@@ -1,7 +1,8 @@
-// source.* : write live-tuned values back into the Java source; read each field's Javadoc.
+// source.* : write live-tuned values back into the Java source; read each field's Javadoc; scan for gamepad uses.
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import type { FieldDoc, SourceEdit, TunableChange } from '../../shared/ipc';
+import type { ControlScanHit, FieldDoc, SourceEdit, TunableChange } from '../../shared/ipc';
+import { scanProjectControls } from '../lib/controlScan';
 import { applyTunablesToSource, fieldDocsInSource, splitClassName } from '../lib/javaSource';
 import { findFiles } from './files';
 import { TEAMCODE_JAVA } from './project';
@@ -96,4 +97,13 @@ export async function fieldDocs(dirArg: unknown, namesArg: unknown): Promise<Fie
     out.push(...fieldDocsInSource(texts.get(file)!, file, n));
   }
   return out;
+}
+
+/**
+ * Best-effort scan of TeamCode/src/main/java for gamepad uses (Controllers page suggestions; electron/lib/controlScan.ts).
+ * Hit files are project-relative with '/' separators.  [] when the folder has no TeamCode sources.
+ */
+export async function scanControls(dirArg: unknown): Promise<ControlScanHit[]> {
+  const dir = absPath(dirArg, 'projectDir');
+  return (await scanProjectControls(dir)).hits;
 }

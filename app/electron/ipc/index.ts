@@ -5,13 +5,14 @@ import type { KineticNativeApi } from '../../shared/ipc';
 import { adbHandlers } from './adb';
 import { autosHandlers } from './autos';
 import { apkPath, startBuild } from './build';
+import { controlsHandlers } from './controls';
 import { fileHandlers } from './files';
 import { gitHandlers } from './git';
 import { killProc } from './proc';
 import { installLib, projectInfo } from './project';
 import { downloadRobotLog, downloadSource, downloadSourceAsProject } from './robot';
 import { settingsHandlers } from './settings';
-import { fieldDocs, writeTunables } from './source';
+import { fieldDocs, scanControls, writeTunables } from './source';
 import { storageHandlers } from './storage';
 import { detectTools, openInAndroidStudio, openInVSCode } from './tools';
 import { str, type Handler } from './util';
@@ -19,20 +20,9 @@ import { updateHandlers } from '../updater';
 
 type Channel = { [NS in keyof KineticNativeApi]: `${NS & string}.${keyof KineticNativeApi[NS] & string}` }[keyof KineticNativeApi];
 
-/** Placeholder for a contract channel whose handler lands in a later step (Controllers IPC). */
-const notYet: Handler = () => {
-  throw new Error('Not available yet');
-};
-
-// Stubs for the contract channels added ahead of their handlers.  The Controllers IPC step replaces the first group
-// (files, clipboard, source, controls) and the title bar main-process step replaces `window.*` (electron/ipc/window.ts).
+// Stubs for the contract channels added ahead of their handlers.  The title bar main-process step replaces `window.*`
+// (electron/ipc/window.ts).
 const stubHandlers = {
-  'fs.writeBinary': notYet,
-  'clipboard.writePng': notYet,
-  'source.scanControls': notYet,
-  'controls.projectFile': notYet,
-  'controls.read': notYet,
-  'controls.write': notYet,
   // window.*: return quietly, as the real handlers do when there is no window
   'window.state': () => ({ frame: 'native', maximized: false, fullScreen: false, focused: true }),
   'window.setTitleBar': () => undefined,
@@ -53,6 +43,7 @@ const handlers: Record<Channel, Handler> = {
   ...gitHandlers,
   ...adbHandlers,
   ...autosHandlers,
+  ...controlsHandlers,
   ...updateHandlers,
   ...stubHandlers,
   'tools.detect': () => detectTools(true),
@@ -68,6 +59,7 @@ const handlers: Record<Channel, Handler> = {
   'robot.downloadRobotLog': downloadRobotLog,
   'source.writeTunables': writeTunables,
   'source.fieldDocs': fieldDocs,
+  'source.scanControls': scanControls,
 };
 
 export const CHANNELS = Object.keys(handlers);

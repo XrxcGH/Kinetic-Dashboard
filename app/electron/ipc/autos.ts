@@ -7,13 +7,17 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import type { AutoFileEntry, AutoRootInfo } from '../../shared/ipc';
+import { KINETIC_ASSETS_SEGMENTS } from '../../shared/names';
 import { AUTO_FILE_MAX_BYTES, AUTO_FILE_VERSION, AUTO_PROJECT_FILE, autoFileHash, isValidAutoPath } from '../../shared/protocol';
+import { writeAtomic } from '../lib/atomicWrite';
+import { hasAutoProject } from '../lib/controlsFile';
 import { parentWindow } from './files';
 import { getSettings, setSettings } from './settings';
 import { absPath, errText, isWin, optStr, str, type Handler } from './util';
 
 const SETTING_KEY = 'autoBuilderFolders';
-const PROJECT_SUFFIX = ['TeamCode', 'src', 'main', 'assets', 'kinetic'];
+/** <project>/TeamCode/src/main/assets/kinetic, as path segments. */
+const PROJECT_SUFFIX = KINETIC_ASSETS_SEGMENTS;
 
 const norm = (p: string) => (isWin ? path.resolve(p).toLowerCase() : path.resolve(p));
 
@@ -116,23 +120,12 @@ async function listRoot(root: string): Promise<AutoFileEntry[]> {
   return out;
 }
 
-async function writeAtomic(file: string, text: string): Promise<void> {
-  await fsp.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, text, 'utf8');
-  try {
-    await fsp.rename(tmp, file);
-  } catch (e) {
-    await fsp.rm(tmp, { force: true });
-    throw e;
-  }
-}
-
 export const autosHandlers = {
   'autos.projectRoot': async (projectDir): Promise<AutoRootInfo> => {
     const dir = absPath(projectDir, 'projectDir');
     const root = path.join(dir, ...PROJECT_SUFFIX);
-    return { root, exists: fs.existsSync(root), projectDir: dir };
+    // Only an Auto Builder file counts: the Controllers page's controls.json alone creates the folder too.
+    return { root, exists: await hasAutoProject(root), projectDir: dir };
   },
   'autos.chooseFolder': async (defaultPath): Promise<string | null> => {
     const r = await dialog.showOpenDialog(parentWindow(), {
