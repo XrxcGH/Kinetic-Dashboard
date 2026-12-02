@@ -15,9 +15,13 @@ import { errorText } from '../../lib/text';
 import { renderContactSheet, renderRouteSheet, routeSheetLayout, thumbnailOf, type ContactThumb } from '../../field/fieldSheet';
 import { allianceWord, mergeRouteSources, routeFileName, routeSheetTitle, uniqueFileNames, type Alliance } from '../../field/fieldSheetLayout';
 import { exportSaveMany } from './exportActions';
-import { EXPORT_SCALES, EXPORT_THEME_CHOICES, exportTeamLine, useExportOptions } from './exportOptions';
+import { EXPORT_SCALES, exportTeamLine, useExportOptions } from './exportOptions';
+import { EXPORT_THEME_OPTIONS } from './ExportPngDialog';
 import { ROUTE_SHEET_STORE, routeFontsReady, routeSheetEnv, type RouteSheetSource } from './routeSheetAdapter';
+import { notify } from '../toast';
 import './export.css';
+
+const CONTACT_SHEET_FILE = 'index.png';
 
 export type AllianceChoice = Alliance | 'both';
 
@@ -132,13 +136,19 @@ export function ExportAllDialog({ title = 'Export all routes as PNG', onClose, l
         setStatus('Nothing could be drawn. Check the routes in the Auto Builder.');
         return;
       }
-      const unique = uniqueFileNames(names);
+      // index.png is the contact sheet's: a route named "Index" becomes "Index (2).png", never overwritten by it
+      const unique = uniqueFileNames(names, contactSheet ? [CONTACT_SHEET_FILE] : []);
       unique.forEach((n, i) => (files[i].name = n));
       if (contactSheet && thumbs.length) {
         setStatus('Drawing the contact sheet');
         await breathe();
-        const index = renderContactSheet(thumbs, theme, Math.min(2, stored.scale) as ExportScale, env);
-        files.push({ name: 'index.png', bytes: await canvasToPng(index, { Title: 'Routes' }), scale: stored.scale });
+        // its own try: a contact sheet that cannot be drawn (very many routes) never costs the route images
+        try {
+          const index = renderContactSheet(thumbs, theme, Math.min(2, stored.scale) as ExportScale, env);
+          files.push({ name: CONTACT_SHEET_FILE, bytes: await canvasToPng(index, { Title: 'Routes' }), scale: stored.scale });
+        } catch (e) {
+          notify(`The contact sheet was skipped: ${errorText(e)}`, 'warn');
+        }
       }
       setStatus('Saving');
       await exportSaveMany(files, folderLabel, stored.scale);
@@ -169,7 +179,7 @@ export function ExportAllDialog({ title = 'Export all routes as PNG', onClose, l
         </>
       }
     >
-      <div className="xp-all" style={{ display: 'grid', gap: 12, minWidth: 0 }}>
+      <div className="xp-all">
         <div className="form-grid xp-options">
           <span className="label" id={listId}>
             Routes
@@ -188,7 +198,7 @@ export function ExportAllDialog({ title = 'Export all routes as PNG', onClose, l
                     Select none
                   </button>
                 </div>
-                <ul className="xp-all-list" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 4, maxHeight: 'min(40vh, 320px)', overflow: 'auto' }}>
+                <ul className="xp-all-list">
                   {rows.map((r) => (
                     <li key={r.key}>
                       <label className="checkbox" style={{ alignItems: 'flex-start' }}>
@@ -225,7 +235,7 @@ export function ExportAllDialog({ title = 'Export all routes as PNG', onClose, l
 
           <span className="label">Theme</span>
           <div className="xp-field">
-            <Seg ariaLabel="Theme" value={stored.theme} options={EXPORT_THEME_CHOICES} onChange={(theme) => update({ theme })} disabled={busy} />
+            <Seg ariaLabel="Theme" value={stored.theme} options={EXPORT_THEME_OPTIONS} onChange={(theme) => update({ theme })} disabled={busy} />
           </div>
 
           <span className="label">Scale</span>

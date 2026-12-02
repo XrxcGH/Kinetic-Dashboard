@@ -26,7 +26,7 @@ When nothing asks for competition mode any more, the server starts again within 
 
 ## At an event
 
-- Turn competition mode on before the event and keep the laptop off the robot's Wi-Fi during matches: FTC rules R704 and R904 allow only the Driver Station on the robot's network and prohibit third-party telemetry tools. Kinetic is for practice, test days, and the pit, where the event allows the robot's Wi-Fi. See [At competitions](getting-started.md#at-competitions) for the rules and the steps.
+- Turn competition mode on before the event and keep the laptop off the robot's Wi-Fi during matches: the FTC rules allow only the Driver Station on the robot's network and prohibit third-party telemetry tools (see [Match rules](controllers.md#match-rules)). Kinetic is for practice, test days, and the pit, where the event allows the robot's Wi-Fi. See [At competitions](getting-started.md#at-competitions) for the steps.
 - Values saved on the robot from the **Tunables** page still apply in competition mode. Write them into your code or revert them before the event (see [Values saved on the robot](#values-saved-on-the-robot)).
 - To look at a match afterward, read the robot log (`robotControllerLog.txt`): Kinetic's log lines are written there in competition mode too.
 
@@ -70,6 +70,24 @@ When nothing asks for competition mode any more, the server starts again within 
 ## A widget says a topic isn't published
 
 The robot is connected, but its code does not send the topic that card shows (or sends it only while a certain OpMode runs). Run that OpMode first. If the message stays, click **Choose topic** on the card and pick one of your robot's topics, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
+
+## Controllers
+
+Problems on the [Controllers](controllers.md) page:
+
+| Problem | What to do |
+|---|---|
+| **This laptop** shows no controller | Press any button: browsers hide a controller until one of its buttons is pressed. Check the cable (some only charge). Click Kinetic's window: the browser stops reading controllers while Kinetic is in the background (the card says **Paused**). |
+| The same controller shows up twice | Steam, DS4Windows, and similar tools may add a copied controller. Close them, or pick the right one in **Controllers on this laptop**. |
+| A Logitech F310 has the wrong buttons, or the D-pad and the left stick are swapped | Set the switch on the back to **X** (Kinetic warns when it is in D mode), and press the **Mode** button once if the D-pad and the left stick are swapped. |
+| A controller shows **Non-standard mapping** | The browser does not know its layout, so names may be wrong. Pick the **Controller type** by hand and check each button with **Test**. |
+| A stick moves by itself, or the robot creeps | Run **Check drift** in the card's **Test** panel. It suggests a deadzone for your code, or says to replace the controller. |
+| A Bluetooth controller works here | That is fine for bench tests, but during a match controllers must be plugged in with a cable. See [Match rules](controllers.md#match-rules). |
+| **No controller assigned on the Driver Station** | Press **Start + A** on the controller for gamepad 1, or **Start + B** for gamepad 2. On PlayStation controllers it is usually **Options + Cross** or **Options + Circle**. |
+| **Choose or INIT an OpMode on the Driver Station to read its gamepads** | Select or INIT an OpMode on the Driver Station: the robot reads the gamepads of the active OpMode. |
+| **Robot does not report gamepads** | The robot's Kinetic library is older than the app: update it on **Code & Deploy** (or **Settings > About**), build, and deploy. Until then, use **This laptop**. |
+| A button is labeled "X" but the PlayStation controller's X does something else | Kinetic follows the SDK: `x` is **Square**, and **Cross** is `a`. |
+| **Save to project…** is grayed out | It needs the desktop app and a project folder (set it on the **Code & Deploy** page). |
 
 ## The robot is drawn off the field, shifted, or turned
 

@@ -220,8 +220,9 @@
 .ctl-svg [data-p='ring'].ctl-on {
   display: inline;
 }
+/* --accent: 4.5:1 or more on every surface for any team color (the title-bar color is not, for a light one) */
 .ctl-svg [data-p='callout'].ctl-on {
-  stroke: var(--btn-primary-bg);
+  stroke: var(--accent);
   stroke-width: 3;
 }
 .ctl-svg [data-p='dot'].ctl-drift {
@@ -285,7 +286,9 @@
   background: var(--panel-hover);
 }
 .ctl-compact-row:focus-visible {
-  outline: none;
+  /* transparent: forced-colors mode paints it, since it drops the box-shadow */
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   box-shadow: var(--focus-ring);
 }
 .ctl-compact-n {
@@ -449,8 +452,11 @@
 .ctl-ring-on {
   stroke: var(--go);
 }
+/* unfilled sectors are thin and dashed too, so filled ones differ by shape, not only by color */
 .ctl-ring-off {
   stroke: var(--border-input);
+  stroke-width: 2;
+  stroke-dasharray: 2 3;
 }
 .ctl-range-text {
   display: flex;
@@ -498,15 +504,16 @@
   background: var(--panel-hover);
 }
 .ctl-editor-pick.on {
-  border-color: var(--btn-primary-bg);
-  box-shadow: inset 0 0 0 1px var(--btn-primary-bg);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .ctl-editor-pick.add {
   border-style: dashed;
   justify-content: center;
 }
 .ctl-editor-pick:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   box-shadow: var(--focus-ring);
 }
 .ctl-editor-src {
@@ -584,12 +591,13 @@
   cursor: pointer;
 }
 .ctl-mod.on {
-  border-color: var(--btn-primary-bg);
+  border-color: var(--accent);
   background: var(--btn-primary-bg);
   color: var(--btn-primary-text);
 }
 .ctl-mod:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   box-shadow: var(--focus-ring);
 }
 @container (max-width: 420px) {

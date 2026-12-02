@@ -18,7 +18,7 @@ export function createExportCanvas(w: number, h: number, scale: ExportScale | 0.
   canvas.width = Math.max(1, Math.round(w * scale));
   canvas.height = Math.max(1, Math.round(h * scale));
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas drawing is not available');
+  if (!ctx) throw new Error('Canvas drawing is not available.');
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   return { canvas, ctx };
 }

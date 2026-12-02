@@ -73,7 +73,7 @@ public final class GamepadSnapshot {
 
     /** "Kinetic/Gamepad1/Type" or "Kinetic/Gamepad2/Type". */
     public static String typeTopic(int slot) {
-        return topic(slot) + "/Type";
+        return slot == 2 ? "Kinetic/Gamepad2/Type" : "Kinetic/Gamepad1/Type"; // constants: no String built per sample
     }
 
     /** A new snapshot buffer: version set, everything else 0. */

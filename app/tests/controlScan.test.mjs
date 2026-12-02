@@ -1,5 +1,5 @@
 // Unit tests for electron/lib/controlScan.ts (source.scanControls: gamepad uses in a team's TeamCode sources).
-// Fixtures: tests/fixtures/controlscan/TeamCode/src/main/java (neutral class names; com/kinetic must be skipped).
+// Fixtures: tests/fixtures/controlscan/TeamCode/src/main/java and src/main/kotlin (neutral class names; com/kinetic must be\n// skipped).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -19,6 +19,7 @@ import {
 
 const FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'controlscan');
 const JAVA = 'TeamCode/src/main/java/org/firstinspires/ftc/teamcode';
+const KOTLIN = 'TeamCode/src/main/kotlin/org/firstinspires/ftc/teamcode';
 
 const fixtureScan = scanProjectControls(FIXTURE);
 /** The one hit for a file name, control, and pad (throws when it is missing or not unique). */
@@ -82,11 +83,11 @@ test('fixture project: every hit, and nothing from com/kinetic, comments, or str
   const r = await fixtureScan;
   assert.equal(r.truncated, false);
   assert.deepEqual(r.skipped, []);
-  assert.equal(r.files, 5);
-  assert.ok(r.hits.every((h) => h.file.startsWith(`${JAVA}/`)), 'project-relative paths with /');
+  assert.equal(r.files, 6);
+  assert.ok(r.hits.every((h) => h.file.startsWith(`${JAVA}/`) || h.file.startsWith(`${KOTLIN}/`)), 'project-relative paths with /');
   assert.ok(!r.hits.some((h) => h.file.includes('com/kinetic')));
   assert.ok(!r.hits.some((h) => h.file.endsWith('MainTeleOp.java') && (h.control === 'b' || h.control === 'y')), 'comment and string ignored');
-  assert.equal(r.hits.length, 20);
+  assert.equal(r.hits.length, 21);
   for (const h of r.hits) {
     assert.ok(h.snippet.length <= 160 && !h.snippet.includes('\n'));
     assert.ok(['press', 'hold', 'toggle', 'axis', 'other'].includes(h.mode));
@@ -149,6 +150,11 @@ test('NextFTC-style calls in Kotlin', async () => {
   assert.deepEqual([rb.mode, rb.action], ['press', 'Intake reverse']);
   const strafe = await hit('NextTeleOp.kt', 'left_stick_x', 1);
   assert.deepEqual([strafe.mode, strafe.action], ['axis', 'Strafe']);
+});
+
+test('Kotlin in the Gradle Kotlin source set (src/main/kotlin)', async () => {
+  const y = await hit('KotlinTeleOp.kt', 'y', 1);
+  assert.deepEqual([y.file, y.opMode, y.action], [`${KOTLIN}/KotlinTeleOp.kt`, 'Kotlin TeleOp', 'Claw close']);
 });
 
 test('@TeleOp without a name uses the class name; a local Gamepad alias keeps its pad; helper classes', async () => {

@@ -44,7 +44,7 @@ export interface TunableSuggestion {
 
 /**
  * Suggestions from every gamepad-button enum field.  docs: Javadoc text per field id (source.fieldDocs, Electron with a
- * project folder), used as the note.  The pad is not known, so it is 1 (the row says "Pad not known; check it").
+ * project folder), used as the note.  The pad is not known, so it is 1 (the row says "Gamepad not known. Check it.").
  */
 export function suggestFromTunables(fields: readonly TunableField[], docs: Readonly<Record<string, string>> = {}): TunableSuggestion[] {
   const out: TunableSuggestion[] = [];

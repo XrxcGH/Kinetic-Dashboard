@@ -141,7 +141,7 @@ export function robotPadStatus(s: RobotPadStatusIn): RobotPadStatus {
   }
   if (s.decoded.status === 'none') {
     return s.waitedMs >= SNAPSHOT_WAIT_MS && !s.replay
-      ? { state: 'waiting', chip: 'Robot does not report gamepads', hint: 'Waiting for the robot.', tone: 'warn' }
+      ? { state: 'waiting', chip: 'Robot does not report gamepads', hint: 'No gamepad data yet. If this stays, update the Kinetic library in your TeamCode (Code & Deploy).', tone: 'warn' }
       : { state: 'waiting', chip: 'Waiting for the robot', tone: 'info' };
   }
   const { flags } = s.decoded;
@@ -164,5 +164,5 @@ export function robotPadStatus(s: RobotPadStatusIn): RobotPadStatus {
 
 /** The rules note shown under the source bar when the source is Robot (the rule number from MATCH_RULES). */
 export const ROBOT_SOURCE_NOTE =
-  'Reads gamepad1 and gamepad2 on the robot while Kinetic is connected. For practice, test days, and the pit. ' +
+  'Reads gamepad1 and gamepad2 from the robot only while this page shows the Robot source. Use it for practice, test days, and the pit. ' +
   `Kinetic must not be used during matches (${MATCH_RULES.telemetry}); turn on competition mode before matches.`;

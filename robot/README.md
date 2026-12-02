@@ -8,7 +8,8 @@ telemetry and OpModes automatically, a laptop simulator, and tests.
 robot/
   src/com/kinetic/Kinetic.java     public API (static methods)
   src/com/kinetic/Kinetic*.java    handles and builders (KineticTopic, KineticGroup, KineticOdometry, KineticVision,
-                                   KineticMechanism, KineticDrive, KineticPidf), KineticRoles, @KineticTunable
+                                   KineticMechanism, KineticDrive, KineticPidf, KineticControls), KineticRoles,
+                                   @KineticTunable
   src/com/kinetic/adapt/...        KineticAdapters: one-line publishers for Pedro Pathing, Road Runner, Pinpoint, OTOS,
                                    Limelight 3A, VisionPortal AprilTags, and FTC Dashboard packets (reflection only)
   src/com/kinetic/auto/...         Auto Builder runtime (paths, autos, named commands)
@@ -110,7 +111,10 @@ void tunables(Class<?>... classes);              // fields may carry @KineticTun
 void addTunableListener(TunableListener l);      // (id, value) -> { ... }; Kinetic.TunableListener also works
 KineticPidf pidf(String name, double kP, double kI, double kD, double kF);   // <name>/kP ... live gains
 
-// Status, logs, cameras, and competition mode (FTC rules R704 and R904)
+// Gamepad labels for the app's Controllers page: Kinetic.controls("Main TeleOp").driver("rb", "Intake").hold()
+KineticControls controls(String name);       // driver/operator(control, action), press/hold/toggle/axis, initOnly, note
+
+// Status, logs, cameras, and competition mode (see "Match rules" in docs/controllers.md)
 void status(String text);   void log(String msg);   void notify(String level, String title, String body);
 void camera(String name, String upstreamMjpegUrl);
 void competitionMode(boolean on);
@@ -141,13 +145,15 @@ the chooser's options) and only changes the value, so a robot-side menu and the 
 
 ## Competition mode
 
-FTC Competition Manual rules R704 and R904 allow only the Driver Station on the robot's Wi-Fi network during matches and
-prohibit third-party telemetry and streaming tools. Kinetic is for practice, test days, and the pit. Competition mode
+The FTC Competition Manual allows only the Driver Station on the robot's Wi-Fi network during matches and prohibits
+third-party telemetry and streaming tools (the rules are quoted in
+[Match rules](../docs/controllers.md#match-rules)). Kinetic is for practice, test days, and the pit. Competition mode
 turns the server off completely: port 5810 stays closed, every Kinetic call returns after one check (inputs return their
 defaults), and telemetry is no longer captured. Turn it on with the Driver Station OpMode **Kinetic Competition Mode**
 (group "Kinetic"; START switches it), the flag file `/sdcard/FIRST/kinetic.competition`, or
-`Kinetic.competitionMode(true)`. Saved tunables still apply, and log lines still reach the robot log. See "At
-competitions" in `docs/getting-started.md` for the rules and the steps before an event.
+`Kinetic.competitionMode(true)`. Saved tunables still apply, and log lines still reach the robot log. The gamepad
+monitor and `Kinetic.controls` publish nothing. See "At competitions" in `docs/getting-started.md` for the steps before
+an event.
 
 ## Tunables
 
@@ -210,6 +216,13 @@ into `gamepad1`/`gamepad2` about 50 times per second while enabled. If no update
 Wi-Fi lost, or app closed), injection stops and that gamepad is zeroed once. A real Driver Station gamepad that changes
 state overwrites the injected one.
 
+**Gamepad monitor.** The other way around, the app's Controllers page can read the real `gamepad1` and `gamepad2` of the
+active OpMode (as the Driver Station sends them), with no team code. It is opt-in: the robot publishes
+`Kinetic/Gamepad1`, `Kinetic/Gamepad2`, and their `Type` topics only while the page asks and keeps renewing the request
+(it stops 5 s after the last renewal or when that laptop disconnects), never in competition mode. It samples on the
+same gamepad thread, and it never calls the SDK's "was pressed" or "was released" getters, which clear a flag that team
+code reads. See "The gamepad monitor" in [`docs/robot-api.md`](../docs/robot-api.md#the-gamepad-monitor).
+
 ## Simulator
 
 Runs the same server on your laptop with fake OpModes, physics, telemetry, a fake Limelight stream, tunables, and
@@ -222,6 +235,7 @@ is required on your robot.
 robot\sim\run-sim.ps1                       # Windows
 robot/sim/run-sim.sh                        # macOS / Linux
 robot\sim\run-sim.ps1 --port 5810 --source C:\path\to\TeamCode\src\main
+robot\sim\run-sim.ps1 --demo-gamepad          # moving demo input for the Controllers page
 ```
 
 Then connect the desktop app to `localhost:5810`. `--source` is the folder served as `/api/source.zip` (a TeamCode
@@ -229,6 +243,12 @@ module folder or its `src/main`). `--storage` (default `robot/sim/data`) holds t
 `layout.json`, and robot log. The simulated OpModes are the demo robot's; hold the right trigger of virtual gamepad 1
 to spin up the shooter, press A to feed, and use the left stick to drive. Autonomous OpModes follow the route chosen in
 the `Auto/Route` chooser and stop after 30 s.
+
+`--demo-gamepad` (or the toggle `Sim/Demo gamepad` in the app) shows moving demo input on the Controllers page's Robot
+source with no controller: gamepad 1 presses every button in turn (350 ms each), rolls both sticks around their edge,
+and ramps both triggers, and gamepad 2 presses the face buttons in turn. The demo only feeds the gamepad monitor; the
+simulated robot does not move. The sim's TeleOps also declare their controls with `Kinetic.controls()` (the map for
+every OpMode without its own), so the Controllers page shows them as **From robot** while a TeleOp runs.
 
 ## Tests
 
@@ -248,10 +268,11 @@ session).
   STOP button always works.
 - **Tuned values change robot behavior immediately**, including while an OpMode is running. Change one value at a time
   and keep clear of mechanisms.
-- **Competition.** FTC rules R704 and R904 allow only the Driver Station on the robot's network during matches and
-  prohibit third-party telemetry tools: turn on competition mode before an event (see above), keep laptops off the
-  robot's Wi-Fi during matches, and follow the current Competition Manual and the event staff. Saved tuned values stay
-  active in competition mode, so revert them or copy them into the code before competing.
+- **Competition.** The FTC rules allow only the Driver Station on the robot's network during matches and prohibit
+  third-party telemetry tools (see [Match rules](../docs/controllers.md#match-rules)): turn on competition mode before
+  an event (see above), keep laptops off the robot's Wi-Fi during matches, and follow the current Competition Manual and
+  the event staff. Saved tuned values stay active in competition mode, so revert them or copy them into the code before
+  competing.
 - **The server never crashes the Robot Controller app.** All Kinetic work runs on background threads; errors are
   caught and logged, a slow or disconnected laptop never blocks robot code, and if the port cannot be opened the robot
   keeps running without the dashboard.

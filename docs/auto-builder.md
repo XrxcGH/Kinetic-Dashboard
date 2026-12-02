@@ -28,6 +28,7 @@ It works for any FTC robot:
 - [Build an auto](#build-an-auto)
 - [Preview and the 30-second limit](#preview-and-the-30-second-limit)
 - [Save to the project or send to the robot](#save-to-the-project-or-send-to-the-robot)
+- [Export autos as images](#export-autos-as-images)
 - [Run it on the robot](#run-it-on-the-robot)
 - [Tune the controller live](#tune-the-controller-live)
 - [Keyboard shortcuts](#keyboard-shortcuts)
@@ -83,7 +84,7 @@ The first time you open the page it offers:
 
 A new project starts with the field preset, frame, and robot size from **Settings > Project > Field and robot**, and with the field preset's structures as no-go areas (turned on or off as the preset suggests).
 
-The location menu (the first toolbar button) switches between these at any time, and it also has **Compare with the robot**, **Import a file**, and **Export**.
+The location menu (the first toolbar button) switches between these at any time, and it also has **Compare with the robot**, **Import a file**, **Export** (the open file, or the project settings), and the PNG exports (see [Export autos as images](#export-autos-as-images)).
 
 ## Robot configuration
 
@@ -279,6 +280,17 @@ When the robot runs the open auto, the field also shows the live robot pose and 
 - **Robot copy differs.** After **Compare with the robot**, the toolbar and the file list mark files whose robot copy is different. Open the comparison to see the lines that differ, then **Use robot copy** or **Send this copy**. Files that are only on the robot are listed under **Only on the robot**, with **Get**.
 - **Unsaved work** survives leaving the page. If the window closes with unsaved changes, Kinetic keeps a recovery draft and offers **Restore** the next time you open that location.
 - **OnBot Java and Blocks** teams have no project folder: use **Open from the robot** and **Send to robot**. Only the auto OpMode (the drivetrain and the named commands) is Java code, built once from Android Studio with the library; the paths and autos never need a rebuild.
+
+## Export autos as images
+
+The location menu (the first toolbar button) has two image exports, to print an auto for the drive team or share it with scouts:
+
+| Item | What it saves |
+|---|---|
+| **Export \<auto\> as PNG…** (for example **Export Near 3 as PNG…**) | A route sheet of the open auto (or path): the field with the route, its numbered steps with times, the legend, and the start pose. It opens the options (**Export auto PNG**), with a preview, **Copy**, and **Save PNG…**. **Alliance** picks **As shown**, **Red**, or **Blue**. |
+| **Export all autos as PNG…** | One route sheet per auto of the open location (and, with **Include paths**, per path), for **Red**, **Blue**, or **Both**, with an optional contact sheet (`index.png`). |
+
+Both draw the files as they are in the editor, unsaved changes included. The options and the folder they go to are described in [Export the field as a PNG](autos-field.md#export-the-field-as-a-png).
 
 ## Run it on the robot
 

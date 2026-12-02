@@ -167,7 +167,15 @@ const SceneSvg = memo(
       if (g.kind === 'base' && g.control) {
         const c = g.control;
         return (
-          <g key={gi} role="img" aria-label={controlLabel(family, c, false, actions.get(c))} data-ctl={c} className="ctl-ctrl" onClick={() => onEdit(c)}>
+          // with callouts, the callout button names the control and its action, so the drawing is hidden from screen
+          // readers (no second copy of every control); in compact mode the drawing is the named image
+          <g
+            key={gi}
+            {...(compact ? { role: 'img', 'aria-label': controlLabel(family, c, false, actions.get(c)) } : { 'aria-hidden': true })}
+            data-ctl={c}
+            className="ctl-ctrl"
+            onClick={() => onEdit(c)}
+          >
             <title>{controlName(family, c)}</title>
             {kids}
           </g>
@@ -186,6 +194,7 @@ const SceneSvg = memo(
             key={gi}
             role="button"
             className="ctl-callout"
+            data-ctl={c}
             {...{ [ROVING_ITEM]: '' }}
             tabIndex={rovingTabIndex(ids, ids[focusIndex] ?? ids[0], ci)}
             aria-label={`${bound ? 'Edit' : 'Add'} action for ${name}${bound ? `: ${sc!.full.join('; ')}` : ''}`}
@@ -315,7 +324,7 @@ export const ControllerDiagram = forwardRef<DiagramHandle, ControllerDiagramProp
           L.pressed.set(g.id, on);
           for (const el of L.byControl.get(g.id) ?? []) el.classList.toggle('ctl-on', on);
           const host = svg.querySelector(`g.ctl-ctrl[data-ctl="${g.id}"]`);
-          host?.setAttribute('aria-label', controlLabel(family, g.id, on, actionsRef.current.get(g.id)));
+          if (host?.getAttribute('role') === 'img') host.setAttribute('aria-label', controlLabel(family, g.id, on, actionsRef.current.get(g.id)));
         }
       }
       for (const [id, b] of L.bars) {

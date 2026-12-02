@@ -89,7 +89,7 @@ test('scan hits become unconfirmed guesses with their source line', () => {
   // unknown pad → gamepad 1 with a note; no action → the snippet
   const u = scanHitBinding(hit({ pad: null, action: '' }));
   assert.equal(u.pad, 1);
-  assert.match(u.note, /Pad not known/);
+  assert.match(u.note, /Gamepad not known/);
   assert.match(u.action, /^Code: if \(gamepad2\.a\)/);
   // a combo and PlayStation names normalize
   const c = scanHitBinding(hit({ control: 'cross', with: ['left_bumper', 'cross'] }));

@@ -179,8 +179,11 @@ export async function writeControlsFile(dirArg: unknown, textArg: unknown, optsA
   const cur = await readCurrent(file, BEFORE_MAX_BYTES);
   const currentHash = cur ? autoFileHash(cur.bytes) : null;
   const hash = autoFileHash(after);
+  // a real write must say which file it previewed: a write with no baseHash would skip the stale check
+  if (!dryRun && baseHash === undefined) throw new Error('A save needs the hash from its preview (baseHash)');
   const stale = isStale(currentHash, baseHash);
-  const result: ControlsWriteResult = { file, before: cur ? decode(cur.bytes) : null, after, hash, written: false, stale, backup: null };
+  // baseHash: the raw bytes' hash, the one Apply is compared with (`before` is decoded text: no BOM, invalid bytes replaced)
+  const result: ControlsWriteResult = { file, before: cur ? decode(cur.bytes) : null, after, hash, baseHash: currentHash, written: false, stale, backup: null };
   if (dryRun || stale) return result;
   let backup: string | null = null;
   if (currentHash !== hash) {

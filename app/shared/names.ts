@@ -4,6 +4,8 @@ export const PRODUCT = 'Kinetic';
 export const LIB = 'kinetic';
 /** TeamCode's Java source root inside an FTC project ('/'-separated; split it for an OS path). */
 export const TEAMCODE_JAVA_PATH = 'TeamCode/src/main/java';
+/** TeamCode's Kotlin source root (the standard Gradle Kotlin source set), next to the Java one. */
+export const TEAMCODE_KOTLIN_PATH = 'TeamCode/src/main/kotlin';
 export const LIB_JAVA_PATH = `${TEAMCODE_JAVA_PATH}/com/${LIB}`;
 export const LIB_GRADLE = `${LIB}.gradle`;
 export const DEFAULT_TASK = ':TeamCode:assembleDebug';

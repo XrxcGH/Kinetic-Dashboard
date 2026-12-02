@@ -242,6 +242,7 @@ test('file names per route and alliance, sanitized and unique', () => {
   assert.equal(routeFileName('CON', null), 'CON export.png');
   assert.ok(routeFileName('x'.repeat(300), 'red').length <= 120);
   assert.deepEqual(uniqueFileNames(['A - Red.png', 'a - red.png', 'A - Red.png', 'B.png']), ['A - Red.png', 'a - red (2).png', 'A - Red (3).png', 'B.png']);
+  assert.deepEqual(uniqueFileNames(['Index.png', 'B.png'], ['index.png']), ['Index (2).png', 'B.png'], 'the contact sheet keeps index.png');
 });
 
 test('mergeRouteSources: the .kauto wins a name clash and says it is also live; live-only routes stay', () => {

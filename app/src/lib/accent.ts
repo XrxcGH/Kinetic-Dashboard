@@ -21,6 +21,8 @@ export interface ThemeSurfaces {
   panel2: Rgb;
   panelHover: Rgb;
   tabText: Rgb;
+  /** --muted (brand.css): secondary text, which also sits on --accent-soft (a focused menu item, a selected row). */
+  muted: Rgb;
   softA: number;
   headHoverA: number;
 }
@@ -36,6 +38,7 @@ export const THEME: Record<ThemeName, ThemeSurfaces> = {
     panel2: [40, 31, 64],
     panelHover: [50, 39, 78],
     tabText: [233, 224, 247],
+    muted: [170, 159, 194],
     softA: 0.16,
     headHoverA: 0.24,
   },
@@ -48,6 +51,7 @@ export const THEME: Record<ThemeName, ThemeSurfaces> = {
     panel2: [244, 238, 250],
     panelHover: [235, 226, 246],
     tabText: [239, 232, 249],
+    muted: [95, 83, 120],
     softA: 0.11,
     headHoverA: 0.2,
   },
@@ -131,9 +135,17 @@ export function accentVariablesOn(hex: string, t: ThemeSurfaces, mode: ThemeName
   const btn = head;
   const btnHover = untilContrast(mix(head, headAway, 0.12), headText, headAway);
 
-  // Active tab pill.
+  // Active tab pill.  Checked as written out (#rrggbb) too: rounding both colors can take a 4.51 pair under 4.5.
   const tabActiveBg = mode === 'dark' ? mix(base, WHITE, 0.82) : t.panel;
-  const tabActiveText = untilContrast(mix(base, BLACK, 0.45), tabActiveBg, BLACK);
+  const tabActiveText = untilAll(mix(base, BLACK, 0.45), BLACK, (c) => contrast(c, tabActiveBg) >= 4.5 && contrast(rounded(c), rounded(tabActiveBg)) >= 4.5);
+
+  // --accent-soft: the team color's tint under selected rows and focused menu items, which also hold --muted text.
+  // A very light team color in the dark theme makes that tint light enough to take --muted under 4.5:1, so the tint
+  // is made fainter (never stronger) until --muted reads on it over every surface.  The presets keep 0.16 / 0.11.
+  const softBase = mode === 'dark' ? 0.16 : 0.11;
+  let softA = softBase;
+  const mutedOk = (a: number) => surfaces.every((s) => contrast(t.muted, over(rounded(accent), a, s)) >= 4.5);
+  while (softA > 0.06 && !mutedOk(softA)) softA = Math.round((softA - 0.01) * 100) / 100;
 
   return {
     '--card-head-bg': toHex(head),
@@ -145,7 +157,7 @@ export function accentVariablesOn(hex: string, t: ThemeSurfaces, mode: ThemeName
     '--tab-active-text': toHex(tabActiveText),
     '--accent': toHex(accent),
     '--accent-strong': toHex(accentStrong),
-    '--accent-soft': rgba(accent, mode === 'dark' ? 0.16 : 0.11),
+    '--accent-soft': rgba(accent, softA),
     '--accent-text': toHex(accentText),
     '--btn-primary-bg': toHex(btn),
     '--btn-primary-hover': toHex(btnHover),

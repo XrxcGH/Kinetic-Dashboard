@@ -8,7 +8,7 @@ import { Seg } from '../pickers';
 import { Switch } from '../Switch';
 import { useTeamIdentity } from '../../lib/appSettings';
 import { navigate } from '../../lib/nav';
-import { TEAM_NAME_MAX_LENGTH, TEAM_NUMBER_MAX_DIGITS } from '../../lib/teamIdentity';
+import { TEAM_NAME_MAX_LENGTH } from '../../lib/teamIdentity';
 import { errorText } from '../../lib/text';
 import { exportCopy, exportSave } from './exportActions';
 import { EXPORT_SCALES, EXPORT_THEME_CHOICES, useExportAccentHex, useExportOptions } from './exportOptions';
@@ -92,7 +92,7 @@ function ExportPngDialogBody<O>({ adapter, onClose }: { adapter: ExportPngDialog
             Theme
           </span>
           <div className="xp-field">
-            <Seg ariaLabel="Theme" value={stored.theme} options={EXPORT_THEME_CHOICES} onChange={(theme) => update({ theme })} />
+            <Seg ariaLabel="Theme" value={stored.theme} options={EXPORT_THEME_OPTIONS} onChange={(theme) => update({ theme })} />
           </div>
 
           <span className="label">
@@ -111,7 +111,6 @@ function ExportPngDialogBody<O>({ adapter, onClose }: { adapter: ExportPngDialog
               ariaLabel="Team number"
               placeholder="Number"
               inputMode="numeric"
-              maxLength={TEAM_NUMBER_MAX_DIGITS}
               value={team.number}
               onCommit={(number) => setTeam({ number })}
             />
@@ -156,6 +155,17 @@ function ExportPngDialogBody<O>({ adapter, onClose }: { adapter: ExportPngDialog
     </Modal>
   );
 }
+
+/** The theme choices with their meaning in the name too ("Ink, dark"), not only in the tooltip. */
+export const EXPORT_THEME_OPTIONS = EXPORT_THEME_CHOICES.map((o) => ({
+  ...o,
+  label: (
+    <>
+      {o.label}
+      <span className="sr-only">, {o.title.toLowerCase()}</span>
+    </>
+  ),
+}));
 
 /** One adapter option as a form row. */
 function OptionRow({ field, id, value, onChange }: { field: OptionField; id: string; value: unknown; onChange(v: unknown): void }) {
@@ -219,18 +229,33 @@ function DraftInput({
 }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  // Escape with an edit in the field restores the saved value and keeps the dialog open.  Modal closes on Escape from
+  // a capture-phase window listener, so this one is added on mount (a child's effect runs before its dialog's) and
+  // comes first (as ActionCombo in the label editor does).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.activeElement !== inputRef.current || draftRef.current === valueRef.current) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setDraft(valueRef.current);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
   const commit = () => {
     if (draft !== value) onCommit(draft);
   };
   const onKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') commit();
-    else if (e.key === 'Escape' && draft !== value) {
-      e.stopPropagation();
-      setDraft(value);
-    }
   };
   return (
     <input
+      ref={inputRef}
       id={id}
       className={className}
       aria-label={ariaLabel}

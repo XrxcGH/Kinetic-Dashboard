@@ -160,7 +160,7 @@ export function ScanImportDialog(p: ScanImportDialogProps) {
                     <input id={id} type="checkbox" checked={checked.has(i)} onChange={() => toggle(i)} />
                     <label htmlFor={id} className="ctl-scan-text">
                       <span className="ctl-scan-what">
-                        {h.pad ? `Gamepad ${h.pad}` : 'Pad not known'} · {comboName(fam, h.control, h.with)} · {h.action || 'Action not known'} ({MODE_TEXT[h.mode] ?? h.mode})
+                        {h.pad ? `Gamepad ${h.pad}` : 'Gamepad not known'} · {comboName(fam, h.control, h.with)} · {h.action || 'Action not known'} ({MODE_TEXT[h.mode] ?? h.mode})
                       </span>
                       <span className="mono ctl-scan-snippet">{h.snippet}</span>
                       <span className="ctl-scan-where">

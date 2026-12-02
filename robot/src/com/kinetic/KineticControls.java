@@ -17,7 +17,8 @@ import java.util.Set;
 /**
  * Action labels for the gamepads, declared by robot code: the app's Controllers page shows them on the controller
  * diagram (badge "From robot") and puts them on the printable controller sheet. Get one with
- * {@link Kinetic#controls(String)}; the same instance is returned for the same name.
+ * {@link Kinetic#controls(String)}; the same instance is returned for the same name. {@link Kinetic#controls()} (the map
+ * named "Default") is shown for every OpMode that has no map of its own.
  *
  * <pre>
  *   Kinetic.controls("TeleOp")
@@ -36,7 +37,8 @@ import java.util.Set;
  * kept as written and listed by the app under "Not on the diagram".
  *
  * <p><b>Publishing.</b> Every change publishes the whole map as "Kinetic/Controls/&lt;name&gt;" (role controlMap). These
- * are init-time calls: declaring the same map again (a re-INIT) produces the same value, so nothing is sent. A binding
+ * are init-time calls: declaring the same map again (a re-INIT) produces the same value, so nothing is sent, but each
+ * call still builds the map's JSON to compare, so declare maps in {@code init()}, not in {@code loop()}. A binding
  * of the same gamepad, control, and held controls replaces the earlier one (with the default mode until its modifiers
  * follow); {@link #clear()} starts over.
  *

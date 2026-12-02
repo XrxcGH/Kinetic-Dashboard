@@ -190,7 +190,8 @@ export function PadCard(p: PadCardProps) {
     >
       <div className="ctl-pad-body">
         <div className="ctl-status">
-          <span className={`badge ${tone.badge}`}>
+          {/* a polite status: the chip changes rarely (plugged in, assigned), unlike the readout */}
+          <span className={`badge ${tone.badge}`} role="status">
             <Icon name={tone.icon} size={13} />
             {chip.text}
           </span>

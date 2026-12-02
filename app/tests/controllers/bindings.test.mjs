@@ -132,7 +132,7 @@ test('edits: upsert, move pads, delete with undo, confirm, pad role and family, 
 
 const controlMapValue = {
   v: 1,
-  name: 'Sim TeleOp',
+  name: 'Manual TeleOp',
   bindings: [
     { pad: 1, control: 'left_stick', action: 'Drive', mode: 'axis' },
     { pad: 1, control: 'a', action: 'Feed', mode: 'press' },
@@ -144,27 +144,35 @@ const controlMapValue = {
 
 test('ControlMapValue import: topics by role or prefix, JSON text or object, combos', () => {
   const topics = {
-    'Kinetic/Controls/Sim TeleOp': { name: 'Kinetic/Controls/Sim TeleOp', meta: { role: 'controlMap' } },
+    'Kinetic/Controls/Manual TeleOp': { name: 'Kinetic/Controls/Manual TeleOp', meta: { role: 'controlMap' } },
     'Team/Map': { name: 'Team/Map', meta: { role: 'controlMap' } },
     'Kinetic/Controls/Old': { name: 'Kinetic/Controls/Old' },
     'Shooter/Velocity': { name: 'Shooter/Velocity' },
   };
-  assert.deepEqual(controlMapTopics(topics), ['Kinetic/Controls/Old', 'Kinetic/Controls/Sim TeleOp', 'Team/Map']);
+  assert.deepEqual(controlMapTopics(topics), ['Kinetic/Controls/Manual TeleOp', 'Kinetic/Controls/Old', 'Team/Map']);
   assert.equal(parseControlMapValue('{bad'), null);
   assert.equal(parseControlMapValue({ v: 2, name: 'x', bindings: [] }), null);
   const v = parseControlMapValue(JSON.stringify(controlMapValue));
   assert.equal(v.bindings.length, 4, 'the bad pad is dropped');
-  const maps = robotMaps(topics, { 'Kinetic/Controls/Sim TeleOp': controlMapValue, 'Team/Map': { v: 1, name: 'Auto map', opMode: 'Red Auto', bindings: [] } });
+  const maps = robotMaps(topics, { 'Kinetic/Controls/Manual TeleOp': controlMapValue, 'Team/Map': { v: 1, name: 'Auto map', opMode: 'Red Auto', bindings: [] } });
   assert.equal(maps.length, 2);
   const rb = robotBindings(maps[0]);
   assert.equal(rb.length, 4);
   assert.deepEqual(rb[2].with, ['left_bumper']);
   assert.equal(rb[2].control, 'a');
-  assert.ok(rb.every((x) => x.source === 'robot' && x.confirmed && x.ref.topic === 'Kinetic/Controls/Sim TeleOp'));
+  assert.ok(rb.every((x) => x.source === 'robot' && x.confirmed && x.ref.topic === 'Kinetic/Controls/Manual TeleOp'));
   assert.equal(rb[0].id, robotBindings(maps[0])[0].id, 'stable ids');
-  assert.equal(matchRobotMap(maps, 'Sim TeleOp').topic, 'Kinetic/Controls/Sim TeleOp');
+  assert.equal(matchRobotMap(maps, 'Manual TeleOp').topic, 'Kinetic/Controls/Manual TeleOp');
   assert.equal(matchRobotMap(maps, 'Red Auto').topic, 'Team/Map');
   assert.equal(matchRobotMap(maps, 'Nothing'), null);
+  // Kinetic.controls() ("Default") applies to every OpMode without a map of its own, and when no OpMode runs
+  const def = { topic: 'Kinetic/Controls/Default', value: { v: 1, name: 'Default', bindings: [] } };
+  const withDefault = [...maps, def];
+  assert.equal(matchRobotMap(withDefault, 'Main TeleOp'), def);
+  assert.equal(matchRobotMap(withDefault, null), def);
+  assert.equal(matchRobotMap(withDefault, 'Manual TeleOp').topic, 'Kinetic/Controls/Manual TeleOp', 'an OpMode map beats the Default map');
+  const allTeleOps = { topic: 'Team/All', value: { v: 1, name: ALL_TELEOPS, bindings: [] } };
+  assert.equal(matchRobotMap([allTeleOps], 'TeleOp Red'), allTeleOps);
   assert.deepEqual(robotActions(maps), ['Drive', 'Feed', 'Reset heading', 'Flywheel']);
 });
 
@@ -175,7 +183,7 @@ test('merge precedence: user > robot > guesses', () => {
     b(1, 'left_stick', 'Guess drive', { source: 'tunable', confirmed: false }), // hidden by the robot's Drive
     b(1, 'x', 'Guess x', { source: 'scan', confirmed: false }), // shown: nobody else has x
   );
-  const robot = robotBindings({ topic: 'Kinetic/Controls/Sim TeleOp', value: parseControlMapValue(controlMapValue) });
+  const robot = robotBindings({ topic: 'Kinetic/Controls/Manual TeleOp', value: parseControlMapValue(controlMapValue) });
   const view = mergedView(m, robot);
   const rows = view.map((r) => `${r.origin}:${r.binding.control}${r.binding.with ? '+' + r.binding.with.join('+') : ''}:${r.binding.action}`);
   assert.deepEqual(rows, ['map:a:My feed', 'robot:left_stick:Drive', 'robot:a+left_bumper:Reset heading', 'robot:right_trigger:Flywheel', 'map:x:Guess x']);
@@ -345,7 +353,7 @@ test('Copy as Java: the snippet and its escaping', () => {
   other.name = 'Comp';
   other.pads[1].bindings.push(b(1, 'b', 'Other', { mode: 'other' }));
   assert.equal(copyAsJava(other), 'Kinetic.controls("Comp")\n    .opMode("Comp TeleOp")\n    .driver("b", "Other").mode("other");');
-  assert.equal(copyAsJava(newMap(1)), 'Kinetic.controls("All TeleOps");');
+  assert.equal(copyAsJava(newMap(1)), 'Kinetic.controls();', 'the All TeleOps map is the robot\'s Default map');
 });
 
 test('action autocomplete: named commands, then robot, then profile; case-insensitive de-duplication', () => {

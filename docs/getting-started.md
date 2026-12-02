@@ -46,6 +46,7 @@ If the dot stays red and the status bar reads **Robot: disconnected**, see [Trou
 |---|---|
 | **Dashboard** | Tabs of widget cards: graphs, green/red indicators, the field, the camera, the match timer. Drag a card by its title bar, resize it from any edge, and add more from the side panel. It switches tabs by itself between Setup, Autonomous, TeleOp, and Testing. See [Dashboard and widgets](dashboard.md). |
 | **Drive Station** | Choose an OpMode, then INIT, START, and STOP from the laptop; see the telemetry in large type; drive with a laptop gamepad. |
+| **Controllers** | Test controllers and label what each button does: a button checklist, a stick drift check, and a printable controller sheet. See [Controllers](controllers.md). |
 | **Test Day** | Run your markdown checklist with live values, notes, and a report. |
 | **Hardware** | Every configured device, a name check, live readings, and a device tester. |
 | **Tunables** | Change constants while the robot runs; write them back into your code. |
@@ -56,9 +57,9 @@ If the dot stays red and the status bar reads **Robot: disconnected**, see [Trou
 | **Robot Web Apps** | The robot's own web pages inside Kinetic: the RC console, and FTC Dashboard, Panels, the Pedro Pathing tuner, or the Limelight UI if your robot uses them. |
 | **Logs & Recordings** | Robot logs; record a session and replay it later. |
 | **Help** | These guides. |
-| **Settings** | The robot address, the theme and team color, layouts, the project folder, and shortcuts. See [Settings](settings.md). |
+| **Settings** | Your team number, the robot address, the theme and team color, layouts, the project folder, and shortcuts. See [Settings](settings.md). |
 
-The top bar has the robot address, **Connect** or **Disconnect**, the OpMode and its state, a red **STOP** button while an OpMode runs, the battery, and the theme button (Ink, dark, or Paper, light). The status bar at the bottom shows the connection, the robot and its OpMode, the latency, the battery, and the app version on every page.
+The top bar has the robot address, **Connect** or **Disconnect**, the OpMode and its state, a red **STOP** button while an OpMode runs, the battery, and the theme button (Ink for dark, or Paper for light). The status bar at the bottom shows the connection, your team number (**Team 12345**, once you set it in **Settings > Network**), the robot and its OpMode, the latency, the battery, and the app version on every page.
 
 ### Your first widget
 
@@ -95,12 +96,15 @@ You can install the app and use parts of it before the library is in your robot 
 - **Test Day**: run a checklist, mark steps, add notes and fill-ins, and export the report (without live values, captures, or OpMode buttons).
 - **Logs & Recordings**: replay and export recordings made earlier.
 - **Dashboard** layouts: arrange tabs and cards, and save and load layout files.
+- **Controllers** with the **This laptop** source: test a controller plugged into the laptop, label its buttons, and export the controller sheet.
+- **Auto Builder**: draw paths and autos, save them in your project folder, and export them as PNG images.
 - **Help** and **Settings**.
 
 **Needs the library on the robot:**
 
 - Live telemetry, graphs, the field, the camera, and every other widget that shows robot values.
 - INIT, START, and STOP from the laptop, the match timer following the OpMode, automatic tab switching, and the laptop gamepad.
+- The **Robot** source of the Controllers page (the Driver Station's controllers as the robot gets them) and labels declared in robot code.
 - Tunables, the hardware list and name check, the hardware monitor, and the device tester.
 - Recording new sessions, the robot log, and **From the robot** (the code that is deployed).
 
@@ -108,16 +112,7 @@ If your code already uses **FTC Dashboard** (for example with Road Runner) or **
 
 ## At competitions
 
-Kinetic is for practice, test days, and the pit. During matches, the FTC rules allow only the Driver Station on the robot's network, and they prohibit third-party telemetry tools like Kinetic. In short:
-
-| Rule | What it says |
-|---|---|
-| **R704 B** | Only the Robot Controller and the Driver Station may communicate over the Robot Controller's Wi-Fi network. No other device may try to connect to it, interfere with it, or change it. |
-| **R704 C** | Programming laptops and every other device except the Driver Station must be disconnected from the robot's Wi-Fi network during match play. |
-| **R704 D** | Software with access to the robot's Wi-Fi network must limit continuous streaming. Robot control, debugging data, and telemetry may go to and from the robot only through the FTC Driver Station app. Other logging and streaming services from third-party tools (the manual names FTC Dashboard and FTControl Panels) are prohibited, and no continuous video stream is allowed. |
-| **R904** | During a match, the only wireless communication to, from, or within the operator console is the connection between the Robot Controller app and the Driver Station app. |
-
-This is a summary of the 2026-2027 Competition Manual (Team Update 11): R704 is in section 12.7 and R904 in section 12.9. The manual's own words decide, and team updates can change them, so read the current [Competition Manual](https://ftc-resources.firstinspires.org/ftc/game/manual) before every event. Section 5.3 (rules E301 and E302) also limits Wi-Fi and Bluetooth in the venue.
+Kinetic is for practice, test days, and the pit. During matches, the FTC rules allow only the Driver Station on the robot's network, and they prohibit third-party telemetry tools like Kinetic. Controllers must be plugged into the Driver Station with a cable during matches, too. [Match rules](controllers.md#match-rules) has what each rule says, with its number, and the manual version it comes from; read the current [Competition Manual](https://ftc-resources.firstinspires.org/ftc/game/manual) before every event.
 
 **Before the event:**
 

@@ -10,7 +10,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
-import { captureReturnFocus, focusIsLost, restoreFocus } from '../lib/focus';
+import { captureReturnFocus, focusIsLost, restoreFocus, type FocusTarget } from '../lib/focus';
 
 export interface ModalProps {
   title: ReactNode;
@@ -28,7 +28,7 @@ export interface ModalProps {
    * Where the focus goes on close when the element that opened the dialog is gone (removed widget, closed menu
    * item).  Without it, the focus goes to the page content.
    */
-  returnFocus?: () => HTMLElement | null | undefined;
+  returnFocus?: () => FocusTarget | null | undefined;
 }
 
 const FOCUSABLE =
@@ -37,7 +37,7 @@ const FOCUSABLE =
 /** Open dialogs, bottom to top: only the top one reacts to Escape. */
 const openModals: symbol[] = [];
 /** Dialog element -> where it gives the focus back (for a dialog opened from inside another one). */
-const dialogReturns = new WeakMap<Element, HTMLElement | null>();
+const dialogReturns = new WeakMap<Element, FocusTarget | null>();
 
 export function Modal({ title, onClose, children, actions, width, headerExtra, describedBy, role = 'dialog', returnFocus }: ModalProps) {
   const downOnBackdrop = useRef(false);

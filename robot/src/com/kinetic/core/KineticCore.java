@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class KineticCore {
     public static final int PROTOCOL_VERSION = 1;
     public static final int DEFAULT_PORT = 5810;
-    public static final String VERSION = "1.2.0";
+    public static final String VERSION = "1.3.0";
     public static final String DEVICE_TESTER_OPMODE = "Kinetic Device Tester";
     public static final String STOP_OPMODE = "$Stop$Robot$";
     public static final String LAYOUT_FILE = "layout.json";
@@ -73,6 +73,14 @@ public final class KineticCore {
     /** Robot time in ms since Kinetic was loaded (monotonic). */
     public static double now() {
         return (System.nanoTime() - START_NANOS) / 1e6;
+    }
+
+    /**
+     * Whole ms since Kinetic was loaded (monotonic) for the gamepad watchdog, lease, and keepalive: the Control Hub has no
+     * battery-backed clock and the Driver Station can set it on connect, so the wall clock can jump.
+     */
+    static long monoMs() {
+        return (System.nanoTime() - START_NANOS) / 1000000L;
     }
 
     public static double round3(double d) {
@@ -1367,7 +1375,7 @@ public final class KineticCore {
                 handleHwMonitor(m);
                 reply(c, req, null, null);
             } else if ("gamepadMonitor".equals(t)) {
-                handleGamepadMonitor(c, m, System.currentTimeMillis());
+                handleGamepadMonitor(c, m, monoMs());
                 reply(c, req, null, null);
             } else if ("hwSet".equals(t)) {
                 String msg = handleHwSet(m);
@@ -1511,7 +1519,7 @@ public final class KineticCore {
             if (enabled) {
                 Object st = m.get("state");
                 s.state = GamepadState.fromJson(st instanceof Map ? (Map<String, Object>) st : null);
-                s.lastMs = System.currentTimeMillis();
+                s.lastMs = monoMs();
                 s.enabled = true;
                 s.zeroPending = false;
             } else if (s.enabled) {
@@ -1532,7 +1540,7 @@ public final class KineticCore {
                 boolean zero = false, timedOut = false;
                 synchronized (s) {
                     if (s.enabled) {
-                        if (System.currentTimeMillis() - s.lastMs > 500) {
+                        if (monoMs() - s.lastMs > 500) {
                             s.enabled = false;
                             zero = true;
                             timedOut = true;
@@ -1558,7 +1566,7 @@ public final class KineticCore {
                 }
             }
             try {
-                gamepadMonitorTick(System.currentTimeMillis());
+                gamepadMonitorTick(monoMs());
             } catch (Throwable t) {
                 monitorFail("gamepadMonitor", t);
             }
@@ -1625,6 +1633,7 @@ public final class KineticCore {
         double hz = 0;
         boolean wasOn, lapsed = false;
         synchronized (monitorLock) {
+            if (monitorLeases.isEmpty() && !monitorOn) return; // the usual case: no iterator every 20 ms all match long
             Iterator<Map.Entry<WsClient, double[]>> it = monitorLeases.entrySet().iterator();
             while (it.hasNext()) {
                 Map.Entry<WsClient, double[]> e = it.next();
@@ -1688,9 +1697,17 @@ public final class KineticCore {
             padTopics[i] = t;
             padHasLast[i] = false;
         }
-        if (!padHasLast[i] || !Arrays.equals(scratch, padLast[i])) {
+        if (!padHasLast[i]) {
+            // the first sample after the monitor (re)starts always goes out, even when it equals the store's last value
             System.arraycopy(scratch, 0, padLast[i], 0, GamepadSnapshot.LENGTH);
             padHasLast[i] = true;
+            padSentMs[i] = nowMs;
+            synchronized (t) {
+                t.value = null;
+                store.setValue(t, scratch.clone(), now());
+            }
+        } else if (!Arrays.equals(scratch, padLast[i])) {
+            System.arraycopy(scratch, 0, padLast[i], 0, GamepadSnapshot.LENGTH);
             padSentMs[i] = nowMs;
             store.setValue(t, scratch.clone(), now());
         } else if (nowMs - padSentMs[i] >= GAMEPAD_MONITOR_KEEPALIVE_MS) {
@@ -1718,7 +1735,7 @@ public final class KineticCore {
     /** Logs a gamepad monitor failure: the first one per key, then at most one "(repeated N times)" line every 10 s. */
     private void monitorFail(String key, Throwable t) {
         try {
-            long now = System.currentTimeMillis();
+            long now = monoMs();
             long[] st = monitorFails.get(key);
             if (st == null) {
                 monitorFails.put(key, new long[]{0, now});

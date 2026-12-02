@@ -109,7 +109,7 @@ export async function renderControllerSheet(opts: ControllerSheetOptions, theme:
     canvas.width = Math.max(1, Math.round(layout.width * scale));
     canvas.height = Math.max(1, Math.round(layout.height * scale));
     const c = canvas.getContext('2d');
-    if (!c) throw new Error('Canvas drawing is not available');
+    if (!c) throw new Error('Canvas drawing is not available.');
     ctx = c;
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     auditFrame(ctx);
@@ -142,7 +142,7 @@ export async function renderControllerSheet(opts: ControllerSheetOptions, theme:
 export const CONTROLLER_SHEET_FIELDS: SheetAdapter<ControllerSheetOptions>['fields'] = [
   {
     key: 'pads',
-    label: 'Pads',
+    label: 'Gamepads',
     kind: 'select',
     choices: [
       { value: 'auto', label: 'Auto' },

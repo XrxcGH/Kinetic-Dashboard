@@ -14,7 +14,7 @@ The robot code sends its pose (`Kinetic.pose("Robot", x, y, heading)`) and the p
 - the **BIOBUZZ 2026-27 field** (141.35 in square, 23.5 in tiles): the HIVE frame, its feet and keep-out, both alliances' UP and DOWN cells with their tag IDs and aim points, the FLOWERs, GARDENs, and LOADING ZONEs. This is a built-in drawing measured from the official field CAD (dimensions only; the CAD is not distributed). Kinetic does not read your code's field constants: your code's coordinates place the robot, so check a known pose, such as a start position, against the drawing. For another season or a practice field, choose **Plain tiles** (see [Field and robot settings](#field-and-robot-settings));
 - anything else the robot draws (`Kinetic.field(...)`), such as the aim line.
 
-Tools: turn the view to look from the RED or the BLUE side, hover for coordinates, **measure** (click two points for the distance and angle), drop labeled **markers**, set a **reference point** to read drift, show or hide the route **legend**, show or hide the **No-go areas**, and clear the trail.
+Tools: turn the view to look from the RED or the BLUE side, hover for coordinates, **measure** (click two points for the distance and angle), drop labeled **markers**, set a **reference point** to read drift, show or hide the route **legend**, show or hide the **No-go areas**, clear the trail, and save the field as an image (**Export PNG**, see [Export the field as a PNG](#export-the-field-as-a-png)).
 
 **No-go areas.** The **No-go areas** tool (off by default) draws the no-go areas of your [Auto Builder](auto-builder.md#no-go-areas-and-collision-warnings) project on the field, with their names: hatched where they apply now, and dashed for the other alliance and for AUTO-only areas during TeleOp. The tool shows when the project has at least one area turned on; the same switch is the **No-go areas** check box under **Show** in the field's settings, whose hint says where the project came from. The open Auto Builder project wins, then the project in your project folder, then the robot's `kinetic.project.json`. A project made for a field of another size is not drawn.
 
@@ -94,6 +94,47 @@ The **Planned route** card on the Autos & Field page lists the same steps: one r
 ### Legend
 
 The legend names each shape: Drive (dashed line), Start (S), Intake (diamond), Score (star), Wait (clock), Park (flag), End (checkered flag), Marker (pin), Approximate (a dashed, hollow shape for a nominal step), Flagged (the "!" for a checker error), and the two pose sources, Tag fix and Odometry (shown while the robot says where its pose comes from). It sits in a corner of the field. Show or hide it with the **Legend** tool or the **Legend** check box under **Route display** in the settings. It lists only the shapes on the field. When the field is small (under about 260 px), or the legend would cover more than a fifth of the field or not fit beside the info box, it is left out so it never covers the field or gets cut off; on a small widget the **Legend** tool shows as an icon or moves into **More tools**.
+
+## Export the field as a PNG
+
+Save the field with a route as an image, to print for the drive team, post for scouts, or keep with your notes. It works the same in three places:
+
+| Where | How |
+|---|---|
+| **Field** widget (Dashboard) | The **Export PNG** tool. On a small widget it is in **More tools**. |
+| **Autos & Field** page | **Export PNG** in the Field card's title bar. Its **⋯** menu (**Export choices**) has **Options…**, **Copy to clipboard**, **Save PNG…**, and **All routes…**. |
+| **Auto Builder** | The location menu (the first toolbar button): **Export \<auto\> as PNG…** and **Export all autos as PNG…** (see [Auto Builder](auto-builder.md#export-autos-as-images)). |
+
+The first time, **Export PNG** opens the options (**Export field PNG**); after that, one click saves with the same options (the Save dialog in the desktop app, a download in a browser). **Options…** opens them again.
+
+**The image** shows the field with the route (its legs, numbered steps, and shapes, as on screen), the route's name and a line such as "Red alliance · 9 steps · about 24.6 s · Team 12345 Robo Rangers · December 1, 2026", and, beside the field, the legend, the start pose, and the numbered list of steps with their times. "about" means the time is the plan's estimate. The legend sits beside the field instead of over it, so the field stays uncovered. The field is always Kinetic's built-in drawing, named in the footer; an official field model is never used. No-go areas are not drawn on the image.
+
+| Option | What it does |
+|---|---|
+| **Theme** | **Ink** (dark), **Paper** (light), or **Print** (white, the default). |
+| **Scale** | **1×**, **2×** (the default), or **3×**. A very large image is saved at a lower scale, and a notice says so. |
+| **Team** | Your team number and name, shared with [Settings > Network](settings.md#network). |
+| **Route** | Which route to export, when the view shows more than one. |
+| **Title** | Empty means the route's name. |
+| **Alliance** | In the Auto Builder: **As shown**, **Red**, or **Blue**. |
+| **Date** | Adds today's date. |
+| **Orientation** | **As on screen** (the view's rotation and mirror) or **Audience view (rotation 0)**. |
+| **Include robot position now** | On the Field widget and the Autos & Field page: draws the live robot, labeled "Robot now" (off by default). |
+| **Include progress** | On the Field widget and the Autos & Field page: shows finished steps and the current step, as on screen (off by default). |
+
+The image uses your team color from **Settings > Appearance**, adjusted so it stays readable on the chosen theme.
+
+### Export all routes
+
+**All routes…** (Autos & Field) and **Export all autos as PNG…** (Auto Builder) save one image per route at once:
+
+- The list has every route the robot sends now and, with your project folder set (**Settings > Project**), every Auto Builder auto saved in it. When a route on the robot and a saved auto have the same name, the saved auto is used (the robot's copy may be mid-edit), and the row says **Also live on the robot**. The Auto Builder's dialog lists the autos of the location open in the Auto Builder instead, as they are in the editor.
+- **Select all** and **Select none**, then pick the **Alliance** (**Red**, **Blue**, or **Both**, which makes two images of each auto; a route on the robot keeps its own alliance).
+- **Include paths** adds the project's paths on their own. **Contact sheet (index.png)** adds one more image with small pictures of every route, three per row, with their names.
+- **Theme**, **Scale**, **Date**, and **Orientation** work as above. **Team** shows your team number and name; **Edit in Settings** changes them.
+- Each image is named after its route and alliance, for example `Near 3 - Red.png`.
+- **In the desktop app**, Kinetic asks for a folder and saves everything in a new folder inside it, named "Kinetic routes" with the date and time, so nothing is overwritten. The notice has **Open folder**.
+- **In a browser**, the images download one by one, at most 30. The browser may ask once whether to allow several downloads; allow it. With more than 30, a notice says how many downloaded; use the desktop app to save them all.
 
 ## Pose source: tag fix or odometry
 

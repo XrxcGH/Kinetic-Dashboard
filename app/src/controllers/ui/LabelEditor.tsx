@@ -84,7 +84,7 @@ function emptyDraft(pad: 1 | 2, control: string): Draft {
 }
 
 /** The Action field: a combobox (role="combobox" + listbox) over the suggestions; free text is always allowed. */
-function ActionCombo({ id, value, onChange, sources, onEnter }: { id: string; value: string; onChange(v: string): void; sources: ActionSources; onEnter(): void }) {
+function ActionCombo({ id, value, onChange, sources, onEnter, errorId }: { id: string; value: string; onChange(v: string): void; sources: ActionSources; onEnter(): void; errorId?: string }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const listId = `${id}-list`;
@@ -140,6 +140,8 @@ function ActionCombo({ id, value, onChange, sources, onEnter }: { id: string; va
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={shown && active >= 0 ? `${listId}-${active}` : undefined}
+        aria-invalid={errorId ? true : undefined}
+        aria-describedby={errorId}
         value={value}
         maxLength={ACTION_MAX}
         placeholder="For example: Reverse intake"
@@ -228,11 +230,15 @@ export function LabelEditor({ target, families, rows, roles, suggestions, onSave
   const choices = controlChoices(family);
   if (!choices.some((c) => c.value === draft.control)) choices.push({ value: draft.control, label: `${draft.control} (not on the diagram)` });
   const title = picking ? 'Add binding' : `${current ? 'Edit' : 'Add'} action for ${controlName(family, draft.control)}`;
+  // Opened from a diagram callout that rendered again after Save: the same control's callout in that pad's card.
+  const calloutBack = () =>
+    target.control ? document.querySelectorAll('.ctl-pad')[target.pad - 1]?.querySelector<SVGElement>(`.ctl-callout[data-ctl="${CSS.escape(target.control)}"]`) : null;
 
   return (
     <Modal
       title={title}
       onClose={onClose}
+      returnFocus={calloutBack}
       width={600}
       actions={
         <>
@@ -312,9 +318,16 @@ export function LabelEditor({ target, families, rows, roles, suggestions, onSave
             Action
           </label>
           <div ref={actionRef} className="ctl-editor-field">
-            <ActionCombo id={`${uid}-action`} value={draft.action} onChange={(a) => set({ action: a })} sources={suggestions} onEnter={save} />
+            <ActionCombo
+              id={`${uid}-action`}
+              value={draft.action}
+              onChange={(a) => set({ action: a })}
+              sources={suggestions}
+              onEnter={save}
+              errorId={tried && error ? `${uid}-action-err` : undefined}
+            />
             {tried && error && (
-              <div className="hint text-stop" role="alert">
+              <div id={`${uid}-action-err`} className="hint text-stop" role="alert">
                 {error}
               </div>
             )}

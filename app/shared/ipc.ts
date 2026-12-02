@@ -329,6 +329,7 @@ export interface ControlsWriteResult {
   before: string | null; // the file's text now, null when it does not exist
   after: string; // the text that is (or would be) written
   hash: string; // autoFileHash of `after`
+  baseHash: string | null; // autoFileHash of the file's bytes now (null = no file): pass it back as opts.baseHash
   written: boolean;
   stale: boolean; // the file changed since baseHash; nothing was written
   backup: string | null; // path of the backup copy, when one was made

@@ -90,7 +90,9 @@ public final class KineticSim {
     }
 
     final KineticCore core = KineticCore.get();
-    final Random rnd = new Random(38063);
+    /** A fixed seed, so the sim's sensor noise repeats from run to run. */
+    static final long SIM_SEED = 12345L;
+    final Random rnd = new Random(SIM_SEED);
     /**
      * Noise of the vision pose ("Field/Limelight") only. A second generator with its own fixed seed, so {@link #rnd} draws
      * exactly the same sequence as before and every older topic keeps its values.
@@ -486,10 +488,11 @@ public final class KineticSim {
 
     /**
      * The action labels of the sim's TeleOp (the driver-controlled branch of {@link #step}): published as
-     * "Kinetic/Controls/Sim TeleOp" for the app's Controllers page. Keep them in step with that code.
+     * "Kinetic/Controls/Default" (Kinetic.controls(), the map for every OpMode without its own, because that branch runs in
+     * every non-auto TeleOp) for the app's Controllers page. Keep them in step with that code.
      */
     static void declareControls() {
-        Kinetic.controls("Sim TeleOp")
+        Kinetic.controls()
                 .driver("left_stick", "Drive")
                 .driver("right_stick_x", "Turn")
                 .driver("right_trigger", "Spin up flywheel").hold()

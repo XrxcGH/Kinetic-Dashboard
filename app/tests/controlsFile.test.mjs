@@ -106,7 +106,7 @@ test('read, dry run, write, stale write, backup', async () => {
     // dry run on a new file: nothing is created
     const v1 = fileText([{ id: 'p1', name: 'Main' }]);
     const dry = await writeControlsFile(proj, v1, { dryRun: true, baseHash: null });
-    assert.deepEqual(dry, { file, before: null, after: v1, hash: autoFileHash(v1), written: false, stale: false, backup: null });
+    assert.deepEqual(dry, { file, before: null, after: v1, hash: autoFileHash(v1), baseHash: null, written: false, stale: false, backup: null });
     assert.equal(fs.existsSync(folder), false);
 
     // first write: no backup
@@ -134,6 +134,7 @@ test('read, dry run, write, stale write, backup', async () => {
     // dry run then write with its hash: backup holds the old text
     const dry2 = await writeControlsFile(proj, v2, { dryRun: true });
     assert.equal(dry2.before, v1);
+    assert.equal(dry2.baseHash, r1.hash, 'the dry run reports the hash Apply is compared with');
     assert.equal(dry2.written, false);
     const w2 = await writeControlsFile(proj, v2, { dryRun: false, baseHash: r1.hash });
     assert.equal(w2.written, true);
@@ -156,9 +157,22 @@ test('read, dry run, write, stale write, backup', async () => {
     // a file over the cap cannot be read, but can still be replaced
     fs.writeFileSync(file, 'x'.repeat(CONTROLS_FILE_MAX_BYTES + 1));
     await assert.rejects(readControlsFile(proj), /larger than/);
-    const fixed = await writeControlsFile(proj, v1, { dryRun: false });
+    const big = await writeControlsFile(proj, v1, { dryRun: true });
+    const fixed = await writeControlsFile(proj, v1, { dryRun: false, baseHash: big.baseHash });
     assert.equal(fixed.written, true);
     assert.equal(fs.readFileSync(file, 'utf8'), v1);
+
+    // a real write needs the preview's hash (no write skips the stale check)
+    await assert.rejects(writeControlsFile(proj, v2, { dryRun: false }), /baseHash/);
+    assert.equal(fs.readFileSync(file, 'utf8'), v1);
+
+    // a file saved with a BOM (Notepad): the dry run's baseHash is the raw bytes' hash, so Apply writes
+    fs.writeFileSync(file, '\uFEFF' + v1);
+    const bom = await writeControlsFile(proj, v2, { dryRun: true });
+    assert.equal(bom.before, v1, 'the text has no BOM');
+    const bomWrite = await writeControlsFile(proj, v2, { dryRun: false, baseHash: bom.baseHash });
+    assert.deepEqual([bomWrite.stale, bomWrite.written], [false, true]);
+    assert.equal(fs.readFileSync(file, 'utf8'), v2);
   } finally {
     fs.rmSync(proj, { recursive: true, force: true });
   }
@@ -169,7 +183,7 @@ test('hasAutoProject: controls.json alone does not make an Auto Builder project'
   try {
     const root = path.dirname(controlsFilePath(proj));
     assert.equal(await hasAutoProject(root), false, 'no folder');
-    await writeControlsFile(proj, fileText(), { dryRun: false });
+    await writeControlsFile(proj, fileText(), { dryRun: false, baseHash: null });
     assert.equal(await hasAutoProject(root), false, 'only controls.json');
     fs.mkdirSync(path.join(root, 'paths'));
     assert.equal(await hasAutoProject(root), true, 'paths/');

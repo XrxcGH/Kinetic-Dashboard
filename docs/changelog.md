@@ -2,6 +2,19 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## 1.3.0
+
+- New **Controllers** page, in the left menu under **Robot**: test your controllers and label what each button does. Xbox, PlayStation, Logitech F310, Switch Pro, and generic diagrams light up as you press, with a **Press every button** checklist, a **Stick drift** check, and a **Range** check.
+- Controllers: pick **This laptop** to test a controller plugged into the laptop, or **Robot** to see what the robot really gets from the Driver Station's controllers.
+- Controllers: label each button with what it does (press, hold, toggle, combos such as LB + A, and INIT-only buttons). **Import from robot** copies the labels your robot code declares, **Suggest from tunables** guesses from your button tunables, and **Scan TeleOp source…** guesses from your TeleOp code. **Save to project…** shares them with your team in `controls.json` next to your code, for git.
+- Controllers: **Export PNG** saves a printable controller sheet with your labels.
+- Field widget and Autos & Field: **Export PNG** saves the field with a route and its numbered steps as an image to print or share, and **All routes…** saves every route at once. The Auto Builder has **Export \<auto\> as PNG…** and **Export all autos as PNG…** in its location menu (the first toolbar button).
+- Your team number and name, in **Settings > Network**: the number shows as **Team 12345** in the status bar, and both go on exported images. Exports also use your team color.
+- Drive Station: a **Test on Controllers** button under the laptop gamepad.
+- Very light team colors now keep tab text and tinted backgrounds readable, and dialogs stay clear of notices so a notice never covers their buttons.
+- Robot library: `Kinetic.controls("TeleOp").driver("rb", "Intake").hold()` declares what each button does, and the Controllers page shows it. `Kinetic.controls()` declares one set of labels for every OpMode without its own, so TeleOps that share a layout need only one call. The robot also sends its real gamepads to the Controllers page, but only while that page asks and never in competition mode.
+- Simulator: `--demo-gamepad` (or the **Sim/Demo gamepad** toggle) shows moving controller input on the Controllers page with no controller plugged in.
+
 ## 1.2.0
 
 - The **Auto Builder** is in the left menu now, under **Tune**, right after **Autos & Field**. Draw paths, build autos, and send them to the robot without a redeploy.

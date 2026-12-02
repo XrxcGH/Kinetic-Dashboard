@@ -187,6 +187,21 @@ test('screen pairs of the controller diagram (ink and paper defaults from brand.
   }
 });
 
+test('meaning-carrying diagram roles never use the title-bar color (not 3:1 on the surfaces for a light team color)', () => {
+  const style = new URL('../src/controllers/diagramStyle.ts', import.meta.url);
+  const text = readFileSync(style, 'utf8');
+  for (const role of ['triggerBar', 'leader', 'controlStroke', 'ring', 'stickDot']) {
+    const m = text.match(new RegExp(`${role}: '(--[a-z0-9-]+)'`));
+    assert.ok(m, `${role} not found`);
+    assert.notEqual(m[1], '--btn-primary-bg', role);
+  }
+  const css = readFileSync(new URL('../src/controllers/controllers.css', import.meta.url), 'utf8');
+  for (const sel of ["[data-p='callout'].ctl-on", '.ctl-editor-pick.on', '.ctl-mod.on']) {
+    const rule = css.slice(css.indexOf(sel), css.indexOf('}', css.indexOf(sel)));
+    assert.ok(!/(border-color|stroke|box-shadow):[^;]*--btn-primary-bg/.test(rule), `${sel} outlines with --btn-primary-bg`);
+  }
+});
+
 // ------------------------------------------------------------------------------------------------ team-color sweep (Q13)
 
 function hsl(h, s, l) {
@@ -225,6 +240,21 @@ test('accent sweep: every export palette stays AA for any team color', () => {
     for (const theme of ['dark', 'light']) {
       const v = accentVariables(hex, theme);
       atLeast(4.5, v['--btn-primary-text'], v['--btn-primary-bg'], `${hex} screen ${theme} pressed`);
+      // the trigger bar, the pressed callout, and selected chips: --accent, 3:1 or more on the surfaces they sit on
+      const s = sheet[theme === 'dark' ? 'ink' : 'paper'];
+      for (const k of ['--panel', '--panel-2', '--bg-2']) atLeast(3, v['--accent'], s[k], `${hex} screen ${theme} --accent on ${k}`);
+      // the active dashboard tab, as written out (#rrggbb), and --muted on --accent-soft (a focused menu item's
+      // shortcut, a selected row) over every surface: a very light team color must not take either under 4.5:1
+      atLeast(4.5, v['--tab-active-text'], v['--tab-active-bg'], `${hex} screen ${theme} active tab`);
+      const soft = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(v['--accent-soft']);
+      assert.ok(soft, `${hex} ${theme} --accent-soft ${v['--accent-soft']}`);
+      const T = THEME[theme];
+      for (const sf of [T.bg, T.bg2, T.panel, T.panel2]) {
+        const a = Number(soft[4]);
+        const under = sf.map((c, i) => c + (Number(soft[i + 1]) - c) * a);
+        const r = contrast(T.muted, under);
+        assert.ok(r >= 4.5, `${hex} screen ${theme} --muted on --accent-soft over ${toHex(sf)} is ${r.toFixed(2)}:1`);
+      }
     }
   }
 });
