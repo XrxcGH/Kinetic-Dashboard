@@ -1,10 +1,9 @@
-// Dashboard dialogs: keyboard shortcuts, About, and load layout from the robot.  The widget settings dialog
-// (WidgetSettingsModal.tsx) and the layout file helpers (layoutFiles.ts) are re-exported here.
+// Dashboard dialogs: keyboard shortcuts and load layout from the robot (About Kinetic is Settings > About).  The
+// widget settings dialog (WidgetSettingsModal.tsx) and the layout file helpers (layoutFiles.ts) are re-exported here.
 import { useEffect, useMemo, useState } from 'react';
 import type { DashboardLayout } from './types';
 import { mergeLayout, type MergeMode } from './layoutStore';
 import { fetchRobotLayout } from './layoutFiles';
-import { isElectron, native } from '../lib/ipc';
 import { Modal } from '../components/Modal';
 import { notify } from '../components/toast';
 import { useRobot } from '../robot/store';
@@ -71,55 +70,6 @@ export function ShortcutsModal({ onClose }: { onClose(): void }) {
       <p className="hint" style={{ marginTop: 12 }}>
         Dashboard shortcuts work while the Dashboard page is open and you are not typing in a text box.
       </p>
-    </Modal>
-  );
-}
-
-// ------------------------------------------------------------------------------------------------ about
-
-export function AboutModal({ onClose }: { onClose(): void }) {
-  const [version, setVersion] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    if (isElectron) {
-      native.app.info().then(
-        (i) => alive && setVersion(i.version),
-        () => {},
-      );
-    }
-    return () => {
-      alive = false;
-    };
-  }, []);
-  return (
-    <Modal
-      title="About Kinetic"
-      onClose={onClose}
-      width={480}
-      actions={
-        <button className="btn primary" onClick={onClose} autoFocus>
-          Close
-        </button>
-      }
-    >
-      <div className="about">
-        <div className="about-mark" aria-hidden>
-          ◢◤
-        </div>
-        <div className="about-text">
-          <div className="about-name">Kinetic</div>
-          <div className="muted">{version ? `Version ${version}` : isElectron ? 'Desktop app' : 'Running in a browser'}</div>
-        </div>
-      </div>
-      <p className="about-body">
-        A real-time dashboard for FTC robots: live telemetry on a grid of widgets, tuning, OpMode control, and code deploy, built for shop
-        sessions and test days.
-      </p>
-      <ul className="about-list">
-        <li>Layouts save by themselves on this laptop. They can also be stored on the robot, or as a JSON file.</li>
-        <li>Tabs can follow the robot: Setup, Autonomous, TeleOp, and Testing open with the matching OpMode.</li>
-        <li>The Help page has the guides: getting started, the dashboard, widgets, and troubleshooting.</li>
-      </ul>
     </Modal>
   );
 }

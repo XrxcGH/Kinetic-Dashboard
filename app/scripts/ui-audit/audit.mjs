@@ -514,19 +514,26 @@ async function visitDashboard(page, combo, p) {
     await capture(page, combo, p, 'Dialog: Keyboard shortcuts', { shotAlways: true });
     await closeDialogs(page);
   });
-  await step(combo, p, 'Dialog: About', async () => {
-    await page.evaluate(() => [...document.querySelectorAll('[role="menubar"] [role="menuitem"]')].find((m) => /^help$/i.test(m.textContent.trim()))?.click());
+  // Help > About Kinetic (the title bar's app-wide item) opens Settings > About; capture it, then come back.
+  await step(combo, p, 'Help: About Kinetic (Settings › About)', async () => {
+    await page.evaluate(() => {
+      const btns = [...document.querySelectorAll('[role="menubar"] [role="menuitem"]')];
+      // The Help menu, or the single Menu button of a narrow title bar (every menu under its name).
+      (btns.find((m) => /^help$/i.test(m.textContent.trim())) ?? btns.find((m) => /^menu$/i.test(m.textContent.trim())))?.click();
+    });
     await sleep(200);
     const ok = await page.evaluate(() => {
-      const it = [...document.querySelectorAll('[role="menu"] [role="menuitem"], [role="menu"] button')].find((m) => /about/i.test(m.textContent));
+      const it = [...document.querySelectorAll('[role="menu"] [role="menuitem"], [role="menu"] button')].find((m) => /about kinetic/i.test(m.textContent));
       it?.click();
       return !!it;
     });
-    if (!ok) throw new Error('About Kinetic menu item not found');
-    await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+    if (!ok) throw new Error('Help › About Kinetic menu item not found');
+    await page.waitForSelector('#settings-about', { timeout: 5000 });
     await settle(page, 300);
-    await capture(page, combo, p, 'Dialog: About', { shotAlways: true });
+    await capture(page, combo, p, 'Help: About Kinetic (Settings › About)', { shotAlways: true });
     await closeDialogs(page);
+    await goPage(page, p);
+    await settle(page, 300);
   });
   // widget settings for three different widgets (a field first when there is one)
   const picks = await page.evaluate(() => {

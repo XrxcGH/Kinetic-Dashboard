@@ -94,6 +94,66 @@ interface Canvas {
   cols: number;
 }
 
+/**
+ * The app chrome above and below the Dashboard grid, in CSS px: what canvasFor() takes from the window height before
+ * the grid has been on screen.  Each value names the CSS that sets it; change them together.  Item 5's golden layout
+ * generator imports these, so a chrome change moves the goldens with it.
+ */
+export const DASH_CHROME = {
+  /** The app's title bar: --titlebar-h (brand.css; the title bar writes the measured height, 42.2 px at 90 %). */
+  titlebar: 40,
+  /** The rule under the title bar: .app-body border-top (theme.css). */
+  divider: 1,
+  /** The connection bar: --bar-h. */
+  connbar: 48,
+  /** The status bar: --status-h. */
+  statusbar: 28,
+  /** The Dashboard's tab strip: .dash-strip min-height (dashboard.css), 40 in windows up to 700 px tall. */
+  tabstrip: 44,
+  tabstripShort: 40,
+  /** .dash-body padding, top plus bottom: 8 + 10, or 6 + 8 in windows up to 700 px tall. */
+  pad: 18,
+  padShort: 14,
+  /** .dash-canvas border, top plus bottom. */
+  border: 2,
+  /** The height (CSS px) at and below which the short values apply: dashboard.css @media (max-height: 700px). */
+  shortMaxHeight: 700,
+} as const;
+
+/**
+ * The title bar's height on this page (CSS px): the measured --titlebar-offset the title bar writes on <html> (its
+ * height, or 0 while it is hidden in full screen), else --titlebar-h, else DASH_CHROME.titlebar.
+ */
+function titlebarHeight(): number {
+  try {
+    const cs = getComputedStyle(document.documentElement);
+    for (const name of ['--titlebar-offset', '--titlebar-h']) {
+      const v = parseFloat(cs.getPropertyValue(name));
+      if (Number.isFinite(v) && v >= 0) return v;
+    }
+  } catch {
+    /* no document (tests): the default */
+  }
+  return DASH_CHROME.titlebar;
+}
+
+/**
+ * The height (CSS px) of everything in the window that is not the Dashboard grid: the title bar and its rule, the
+ * connection bar, and the status bar, and the Dashboard's tab strip, padding, and border.  `short` is the
+ * max-height 700 px media query.
+ */
+export function dashChromeHeight(short: boolean, titlebar: number = DASH_CHROME.titlebar): number {
+  return (
+    titlebar +
+    DASH_CHROME.divider +
+    DASH_CHROME.connbar +
+    DASH_CHROME.statusbar +
+    (short ? DASH_CHROME.tabstripShort : DASH_CHROME.tabstrip) +
+    (short ? DASH_CHROME.padShort : DASH_CHROME.pad) +
+    DASH_CHROME.border
+  );
+}
+
 function readNumber(key: string, fallback: number): number {
   const v = parseFloat(readLS(key) ?? '');
   return Number.isFinite(v) ? v : fallback;
@@ -122,8 +182,10 @@ function canvasFor(): Canvas {
     const panelSide = panelOpen && !stacked ? panelW + 10 : 0;
     // Left navigation, the dashboard body's side padding (20), the canvas border (2), the grid's scrollbar gutter (12).
     cols = Math.floor((vw - (navCollapsed ? 64 : 224) - panelSide - 20 - 2 - 12 - GAP) / cell);
-    // Connection bar, status bar, and the dashboard's menu bar, tab strip, padding, and border (shorter below 700 px).
-    let h = vh - 56 - 28 - (vh <= 700 ? 96 : 108) - GAP;
+    // The title bar, connection bar, and status bar, and the Dashboard's tab strip, padding, and border (DASH_CHROME;
+    // the strip and padding are shorter in windows up to 700 px tall).
+    // The media query sees the window's own height (in a browser, before the CSS zoom).
+    let h = vh - dashChromeHeight(window.innerHeight <= DASH_CHROME.shortMaxHeight, titlebarHeight()) - GAP;
     if (panelOpen && stacked) h *= 0.56;
     rows = Math.floor(h / cell);
   }

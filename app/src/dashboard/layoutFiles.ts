@@ -45,7 +45,7 @@ export async function fetchRobotLayout(): Promise<DashboardLayout> {
     // The browser's own text here is "Failed to fetch".
     throw new Error('Could not reach the robot to ask for its layout.');
   }
-  if (res.status === 404) throw new Error('No layout is stored on the robot yet. Use "Upload to robot" in the Layout menu first.');
+  if (res.status === 404) throw new Error('No layout is stored on the robot yet. Use "Upload to robot" in the File menu first.');
   if (!res.ok) throw new Error(`The robot answered ${res.status} ${res.statusText}.`);
   let data: unknown;
   try {

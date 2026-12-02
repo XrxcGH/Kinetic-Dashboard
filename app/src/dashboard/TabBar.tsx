@@ -2,7 +2,9 @@
 // Select with a click or the arrow keys, rename with a double-click or F2, reorder by dragging (or Alt+arrow), and
 // right-click for the mode (automatic tab switching), duplicate, export, and delete.  When the tabs do not fit, the
 // close buttons are left out; if they still do not fit, the strip fades at the hidden side and shows scroll arrows.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+// The page's tools (Auto tabs, Lock, Saved, and the side-panel toggle) sit at the right end, outside the tab list, in
+// a "Dashboard tools" group that gives way by levels (useFitLevel) instead of clipping (TITLEBAR-SPEC section 4.3).
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { DashboardTab, TabMode } from './types';
 import {
   TAB_MODES,
@@ -23,6 +25,7 @@ import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { askConfirm, askText } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
 import { saveTextFile } from '../lib/files';
+import { useFitLevel } from '../shell/useFitLevel';
 
 /** Short tag shown inside a tab that follows the robot. */
 const MODE_TAG: Record<TabMode, string> = { none: '', auto: 'Auto', teleop: 'TeleOp', testing: 'Test', disabled: 'Setup' };
@@ -34,6 +37,25 @@ const CLOSE_W = 30;
 /** Id of the grid panel that every dashboard tab controls (DashboardPage renders it). */
 export const DASH_GRID_PANEL_ID = 'dash-grid-panel';
 export const dashTabId = (id: string) => `dash-tab-${id}`;
+
+/**
+ * How compact the tools at the right end of the strip are (0 = full).  1: Lock is icon-only.  2: Saved is an icon.
+ * 3: Auto tabs keeps its switch and pause mark but no label.  Read it with useDashToolsLevel() inside `tools`.
+ */
+export const DASH_TOOLS_MAX_LEVEL = 3;
+const DashToolsLevel = createContext(0);
+export const useDashToolsLevel = () => useContext(DashToolsLevel);
+
+/**
+ * Width the tools need as they are now.  The group takes the strip's free space as its first tool's auto margin
+ * (dashboard.css), so that margin is left out.
+ */
+function toolsContentWidth(el: HTMLElement | null): number {
+  if (!el) return 0;
+  const first = el.firstElementChild;
+  const free = first ? parseFloat(getComputedStyle(first).marginLeft) || 0 : 0;
+  return el.scrollWidth - free;
+}
 
 /** Asks for a name and adds an empty tab (the + button, the Edit menu, and the empty layout). */
 export async function promptNewTab() {
@@ -47,7 +69,7 @@ export async function promptNewTab() {
   if (name) addTab(name.trim());
 }
 
-export function TabBar() {
+export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?: string } = {}) {
   const tabs = useLayout((s) => s.layout.tabs);
   const activeId = useLayout((s) => s.activeTabId);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -58,6 +80,8 @@ export function TabBar() {
   const [fit, setFit] = useState({ compact: false, canLeft: false, canRight: false });
   const stripRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const toolsRef = useRef<HTMLDivElement>(null);
+  const toolsLevel = useFitLevel(toolsRef, DASH_TOOLS_MAX_LEVEL, toolsKey);
   const lefts = useRef(new Map<string, number>());
 
   const pick = (id: string) => selectTab(id, true, currentOpModeKey());
@@ -74,8 +98,9 @@ export function TabBar() {
         const overflow = list.scrollWidth > list.clientWidth + 1;
         let compact = cur.compact;
         if (!compact && overflow) compact = true;
-        // Leave compact mode only when the full tabs (with their close buttons) would fit beside the + button.
-        else if (compact && !overflow && strip.clientWidth - 60 >= list.scrollWidth + tabs.length * CLOSE_W) compact = false;
+        // Leave compact mode only when the full tabs (with their close buttons) would fit beside the + button and the
+        // tools as they are now.
+        else if (compact && !overflow && strip.clientWidth - 60 - toolsContentWidth(toolsRef.current) >= list.scrollWidth + tabs.length * CLOSE_W) compact = false;
         const canLeft = list.scrollLeft > 1;
         const canRight = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
         return cur.compact === compact && cur.canLeft === canLeft && cur.canRight === canRight ? cur : { compact, canLeft, canRight };
@@ -368,6 +393,11 @@ export function TabBar() {
       <button className="dash-tab-add" onClick={() => void promptNewTab()} aria-label="Add a tab" title="Add a tab">
         <DashIcon name="plus" size={16} />
       </button>
+      {tools != null && (
+        <div className="dash-strip-tools" role="group" aria-label="Dashboard tools" data-level={toolsLevel} ref={toolsRef}>
+          <DashToolsLevel.Provider value={toolsLevel}>{tools}</DashToolsLevel.Provider>
+        </div>
+      )}
       {menu && <PopupMenu x={menu.x} y={menu.y} items={menuItems(menu.tab)} onClose={() => setMenu(null)} label={`Tab ${menu.tab.name}`} minWidth={270} returnFocus={() => document.querySelector<HTMLElement>('.dash-tab.active') ?? document.querySelector<HTMLElement>('.dash-tab')} />}
     </div>
   );

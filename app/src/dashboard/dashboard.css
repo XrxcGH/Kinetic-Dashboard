@@ -2,10 +2,11 @@
    Dashboard page.  Tokens come from brand.css (each var() has a fallback so this file also reads alone).
 
    Structure
-     .dash
-       .dash-menubar     menus (Layout / Edit / View / Help), layout name, save state, tools
+     .dash               (the page's menus, layout name, and Add widget are in the app's title bar)
        .dash-body
          .dash-canvas    rounded container: .dash-strip (purple tab strip) on top of .dash-grid-area (the grid)
+           .dash-strip   .dash-tabs (role tablist), the + button, then .dash-strip-tools (Auto tabs, Lock, Saved,
+                         and the side-panel toggle; they give way by TabBar's fit level, data-level 0 to 3)
          .side-panel     Topics and Widgets tabs (hideable, resizable)
    Cards
      .wf                 widget card: .wf-title (purple bar, drag handle) + .wf-body (padded) > .wf-content
@@ -36,21 +37,9 @@
   color: var(--muted);
 }
 
-/* ---------------------------------------------------------------- menu bar */
-.dash-menubar {
-  display: flex;
-  /* No-clip fallback: when the menus, the layout chip, and the tools do not fit on one line (large UI scale in a
-     small window), the tools wrap onto a second line instead of being cut off. */
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px var(--space-2, 8px);
-  flex: none;
-  min-height: 44px;
-  padding: 0 var(--space-3, 12px);
-  min-width: 0;
-  background: var(--bg-2);
-  border-bottom: 1px solid var(--border);
-}
+/* ---------------------------------------------------------------- menu bar (shell/MenuBar's "dashboard" variant)
+   No page uses the variant since the Dashboard's menus moved to the title bar (item 4 S7); the rules stay while
+   shell/MenuBar.tsx still renders these classes for it. */
 .dash-menus {
   display: flex;
   align-items: center;
@@ -93,102 +82,146 @@
 .dash-menu-btn.open .dash-menu-caret {
   transform: rotate(180deg);
 }
-.dash-sep {
-  width: 1px;
-  height: 22px;
-  flex: none;
-  background: var(--border);
-}
-.dash-layout-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  min-width: 0;
-  max-width: 220px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill, 999px);
-  background: var(--panel);
-  color: var(--text-2);
-  font: 600 12px/1 var(--font-ui);
-  cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
-}
-.dash-layout-chip:hover {
-  border-color: var(--accent);
-  color: var(--text);
-  background: var(--panel-hover);
-}
-.dash-layout-chip:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-.dash-save {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: none;
-  font-size: 12px;
-  color: var(--muted);
-  transition: color var(--dur) var(--ease);
-}
-.dash-save .dash-icon {
-  color: var(--go);
-}
-.dash-save.saving {
-  color: var(--warn);
-}
-.dash-tools {
+
+/* ---------------------------------------------------------------- tab-strip tools (TITLEBAR-SPEC 4.3)
+   They sit ON the purple strip, so they use the --tabstrip-tool-* tokens (brand.css), which follow a team-derived
+   strip: text and icons -text; borders and the off switch -line; hover -hover; on / pressed -on with -on-thumb or
+   -on-text; the paused icon -warn (never the only cue).  The focus ring is the tabs' own: strip gap, then
+   --card-head-text.  The group shrinks with the strip (min-width 0) so TabBar's useFitLevel sees the overflow and
+   steps to a more compact level; at the last level it keeps its size and the tab list scrolls instead.  It also takes
+   the strip's free space (the first tool's auto margin pushes the tools to the right end), so its width follows the
+   strip: when the strip gets wider (the side panel closes, the window grows) useFitLevel starts again from the full
+   form instead of staying compact.  An auto margin, not justify-content, so an overflow shows on the right, where
+   scrollWidth sees it. */
+.dash-strip-tools {
   display: flex;
   align-items: center;
   gap: var(--space-2, 8px);
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-left: 4px;
+  white-space: nowrap;
+  color: var(--tabstrip-tool-text);
+}
+.dash-strip-tools[data-level='3'] {
+  flex: 1 0 auto;
+}
+.dash-strip-tools > * {
   flex: none;
-  margin-left: auto; /* stays at the right end, also when the bar wraps */
+}
+.dash-strip-tools > :first-child {
+  margin-left: auto; /* the right end of the strip */
 }
 .dash-tool-label {
   font-size: 13px;
   font-weight: 600;
-  color: var(--text-2);
+  color: var(--tabstrip-tool-text);
   white-space: nowrap;
 }
-.btn .dash-tool-label {
+.dash-stool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--control-h-sm, 28px);
+  padding: 0 10px;
+  border: 1px solid var(--tabstrip-tool-line);
+  border-radius: var(--radius-sm, 8px);
+  background: transparent;
+  color: var(--tabstrip-tool-text);
+  font: 600 12px/1.2 var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+.dash-stool .dash-tool-label {
   font-size: inherit;
   color: inherit;
+}
+/* Lock keeps a square target when it is icon-only (level 1 and up). */
+.dash-lock {
+  min-width: var(--control-h-sm, 28px);
+}
+.dash-stool.icon-only {
+  min-width: var(--control-h-sm, 28px);
+  padding: 0 5px;
+}
+.dash-stool:hover {
+  background: var(--tabstrip-tool-hover);
+}
+.dash-stool:active {
+  transform: scale(0.96);
+}
+.dash-stool[aria-pressed='true'],
+.dash-stool[aria-pressed='true']:hover {
+  background: var(--tabstrip-tool-on);
+  border-color: var(--tabstrip-tool-on);
+  color: var(--tabstrip-tool-on-text);
+}
+.dash-stool:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--tabstrip-bg, #4e356e), 0 0 0 4px var(--card-head-text, #fbf8ff);
+}
+/* The side-panel toggle is an icon on the strip: no border until it is pressed. */
+.dash-panel-toggle:not([aria-pressed='true']) {
+  border-color: transparent;
 }
 .dash-auto {
   display: inline-flex;
   align-items: center;
-  padding-right: 4px;
+  padding-right: 2px;
+}
+.dash-auto .switch {
+  gap: 6px;
+}
+.dash-auto .switch .switch-track {
+  background: transparent;
+  border-color: var(--tabstrip-tool-line);
+}
+.dash-auto .switch .switch-track::after {
+  background: var(--tabstrip-tool-line);
+}
+.dash-auto .switch input:checked + .switch-track {
+  background: var(--tabstrip-tool-on);
+  border-color: var(--tabstrip-tool-on);
+}
+.dash-auto .switch input:checked + .switch-track::after {
+  background: var(--tabstrip-tool-on-thumb);
+}
+.dash-auto .switch input:focus-visible + .switch-track {
+  box-shadow: 0 0 0 2px var(--tabstrip-bg, #4e356e), 0 0 0 4px var(--card-head-text, #fbf8ff);
 }
 .dash-auto-paused {
-  color: var(--warn);
+  color: var(--tabstrip-tool-text);
 }
 .dash-auto.paused .switch input:checked + .switch-track {
-  background: var(--warn-btn, var(--warn));
-  border-color: var(--warn-btn, var(--warn));
+  background: var(--tabstrip-tool-warn);
+  border-color: var(--tabstrip-tool-warn);
 }
 .dash-auto.paused .switch input:checked + .switch-track::after {
-  background: var(--on-warn);
+  background: var(--tabstrip-tool-on-thumb);
 }
 /* The pause mark: a shape next to the switch, so "paused" never depends on the amber track alone. */
 .dash-auto-pause {
   display: inline-grid;
   place-items: center;
-  margin-right: 4px;
-  color: var(--warn);
+  color: var(--tabstrip-tool-warn);
   vertical-align: middle;
 }
-.dash-lock.is-locked,
-.dash-lock.is-locked:hover {
-  background: var(--warn-soft);
-  border-color: var(--warn);
-  color: var(--warn);
+.dash-auto-pause + .dash-tool-label {
+  margin-left: 4px;
 }
-.dash-panel-toggle.active,
-.dash-panel-toggle.active:hover {
-  background: var(--accent-soft);
-  color: var(--accent);
+.dash-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tabstrip-tool-text);
+}
+.dash-save-text {
+  white-space: nowrap;
 }
 
 /* ---------------------------------------------------------------- body: canvas + side panel */
@@ -1824,68 +1857,7 @@
   margin-top: 3px;
   accent-color: var(--accent);
 }
-.about {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-bottom: var(--space-3, 12px);
-}
-.about-mark {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 52px;
-  height: 52px;
-  border-radius: var(--radius, 12px);
-  background: var(--card-head-bg, #6b4a94);
-  color: var(--card-head-text, #fbf8ff);
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: -3px;
-}
-.about-name {
-  font-family: var(--font-head);
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-}
-.about-body {
-  margin: 0;
-  color: var(--text-2);
-}
-.about-list {
-  display: grid;
-  gap: 6px;
-  margin: var(--space-3, 12px) 0 0;
-  padding-left: 18px;
-  color: var(--text-2);
-  font-size: 13px;
-}
-
 /* ---------------------------------------------------------------- responsive (1024 x 640 up to 4K) */
-@media (max-width: 1320px) {
-  .dash-tool-label,
-  .dash-save-text {
-    display: none;
-  }
-  .dash-layout-chip {
-    max-width: 150px;
-  }
-}
-@media (max-width: 1120px) {
-  .dash-layout-chip,
-  .dash-menubar > .dash-sep {
-    display: none;
-  }
-  .dash-menubar {
-    padding: 0 8px;
-    gap: 6px;
-  }
-  .dash-menu-btn {
-    padding: 0 4px 0 8px;
-  }
-}
 @media (max-width: 860px) {
   .dash-body {
     flex-direction: column;
@@ -1898,14 +1870,8 @@
   .sd-resize {
     display: none;
   }
-  .dash-add span {
-    display: none;
-  }
 }
 @media (max-height: 700px) {
-  .dash-menubar {
-    min-height: 40px;
-  }
   .dash-strip {
     min-height: 40px;
   }
@@ -1930,9 +1896,6 @@
 }
 .sd-close {
   flex: none;
-}
-.about-text {
-  min-width: 0;
 }
 /* A locked canvas: cards keep the default cursor on their title bars. */
 .dash-canvas.locked .wf-title {

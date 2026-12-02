@@ -1,19 +1,25 @@
-// The Dashboard page's menu bar menus: Layout, Edit, View, and Help.  Built on every render of the page from its
-// current state (each menu builds its items when it opens).
+// The Dashboard page's items in the title bar menus (TITLEBAR-SPEC section 4.3): File (the layout), Edit, View, and
+// Help.  The page registers them with useTitleBarContribution; each menu builds its items when it opens, from the
+// page's state on its latest render.  The title bar puts them first, under their heading, above the app-wide items.
 import type { DashboardTab } from './types';
 import { GRID_SIZES, GRID_SIZE_LABELS, copyWidgets, redo, saveNow, setAutoSwitch, setSelection, undo, type GridSize } from './layoutStore';
 import { exportLayoutFile, openLayoutFile, saveLayoutToRobot } from './layoutFiles';
 import { DashIcon } from './icons';
-import type { MenuDef } from './MenuBar';
+import type { MenuDef } from '../shell/MenuBar';
+import type { MenuId, PageContribution } from '../shell/titlebar/titlebarStore';
 import type { SidePanelTab } from './SidePanel';
 import { promptNewTab } from './TabBar';
-import { navigate, openDoc } from '../lib/nav';
+import { openDoc } from '../lib/nav';
 
 /** What the menus show and call (the page's state and actions). */
 export interface DashMenuContext {
   layoutName: string;
+  /** Unsaved changes are being written (the File heading says "Saving…"). */
+  dirty: boolean;
   /** The tab on screen. */
   tab: DashboardTab | undefined;
+  /** Widgets in the whole layout (Clear layout… is disabled at 0). */
+  layoutWidgets: number;
   selection: string[];
   canUndo: boolean;
   canRedo: boolean;
@@ -32,20 +38,20 @@ export interface DashMenuContext {
   importTabs(): Promise<void>;
   resetDefault(): Promise<void>;
   clearCurrentTab(): Promise<void>;
+  clearWholeLayout(): Promise<void>;
   openLoadRobot(): void;
   openShortcuts(): void;
-  openAbout(): void;
   showGettingStartedTip(): void;
 }
 
-export function buildDashMenus(c: DashMenuContext): MenuDef[] {
+/** The Dashboard's menus, by title bar menu id.  Manage layouts… is the app-wide File item, so it is not repeated. */
+export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[] {
   const { tab, selection } = c;
   return [
     {
-      id: 'layout',
-      label: 'Layout',
+      id: 'file',
+      label: 'File',
       items: () => [
-        { kind: 'title', label: `Layout "${c.layoutName}"` },
         { label: 'Open from a file…', icon: <DashIcon name="folder" />, shortcut: 'Ctrl+O', desc: 'A layout JSON file on this laptop', onSelect: () => void openLayoutFile() },
         { label: 'Save now', icon: <DashIcon name="save" />, shortcut: 'Ctrl+S', desc: 'Layouts also save by themselves', onSelect: () => void saveNow(false) },
         { label: 'Save a copy as a file…', icon: <DashIcon name="export" />, shortcut: 'Ctrl+Shift+S', onSelect: () => void exportLayoutFile() },
@@ -60,7 +66,6 @@ export function buildDashMenus(c: DashMenuContext): MenuDef[] {
         { label: 'Upload to robot', icon: <DashIcon name="toRobot" />, desc: 'Other laptops can then download it', onSelect: () => void saveLayoutToRobot() },
         { kind: 'sep' },
         { label: 'Import tabs from a file…', icon: <DashIcon name="import" />, onSelect: () => void c.importTabs() },
-        { label: 'Manage layouts…', icon: <DashIcon name="list" />, desc: 'Named layouts, in Settings', onSelect: () => navigate('settings', { section: 'layouts', tab: 'layouts' }) },
         { kind: 'sep' },
         { label: 'Reset to the default layout…', icon: <DashIcon name="reset" />, danger: true, onSelect: () => void c.resetDefault() },
       ],
@@ -88,10 +93,20 @@ export function buildDashMenus(c: DashMenuContext): MenuDef[] {
           onSelect: () => tab && setSelection(tab.widgets.map((w) => w.id)),
         },
         { kind: 'sep' },
-        { label: 'Lock layout', text: 'Lock layout', shortcut: 'L', desc: 'No moving or resizing; widgets keep working', checked: c.locked, onSelect: c.toggleLock },
+        {
+          // The padlock's shape (closed or open) and the check mark both show the state.
+          label: 'Lock layout',
+          text: 'Lock layout',
+          icon: <DashIcon name={c.locked ? 'lock' : 'unlock'} />,
+          checked: c.locked,
+          shortcut: 'L',
+          desc: c.locked ? 'Locked: no moving or resizing; widgets keep working' : 'No moving or resizing; widgets keep working',
+          onSelect: c.toggleLock,
+        },
         { kind: 'sep' },
         { label: 'New tab…', icon: <DashIcon name="plus" />, onSelect: () => void promptNewTab() },
         { label: 'Clear this tab…', icon: <DashIcon name="trash" />, danger: true, disabled: !tab?.widgets.length, onSelect: () => void c.clearCurrentTab() },
+        { label: 'Clear layout…', icon: <DashIcon name="trash" />, danger: true, disabled: c.layoutWidgets === 0, onSelect: () => void c.clearWholeLayout() },
       ],
     },
     {
@@ -123,14 +138,30 @@ export function buildDashMenus(c: DashMenuContext): MenuDef[] {
     {
       id: 'help',
       label: 'Help',
+      // About Kinetic is the app-wide Help item (it opens Settings > About), so the Dashboard has none of its own.
       items: () => [
-        { label: 'Keyboard shortcuts', icon: <DashIcon name="keyboard" />, shortcut: '?', onSelect: c.openShortcuts },
+        { label: 'Dashboard shortcuts', icon: <DashIcon name="keyboard" />, shortcut: '?', onSelect: c.openShortcuts },
         { label: 'Dashboard guide', icon: <DashIcon name="book" />, desc: 'Tabs, cards, layouts, and the robot', onSelect: () => void openDoc('dashboard.md') },
         { label: 'Widget reference', icon: <DashIcon name="widgets" />, desc: 'What every widget shows and needs', onSelect: () => void openDoc('widgets.md') },
         { label: 'Show the getting-started tip', icon: <DashIcon name="help" />, desc: 'Move, resize, and bind a widget', onSelect: c.showGettingStartedTip },
-        { kind: 'sep' },
-        { label: 'About Kinetic', icon: <DashIcon name="info" />, onSelect: c.openAbout },
       ],
     },
   ];
+}
+
+/** The title line above the Dashboard's items in each menu: the layout and its save state in File, else "Dashboard". */
+export function dashMenuHeadings(layoutName: string, dirty: boolean): Partial<Record<MenuId, string>> {
+  return {
+    file: `Layout "${layoutName}" · ${dirty ? 'Saving…' : 'Saved'}`,
+    edit: 'Dashboard',
+    view: 'Dashboard',
+    help: 'Dashboard',
+  };
+}
+
+/** The menus part of the page's title bar contribution. */
+export function dashMenuContribution(c: DashMenuContext): Pick<PageContribution, 'menus' | 'heading'> {
+  const menus: NonNullable<PageContribution['menus']> = {};
+  for (const m of buildDashMenus(c)) menus[m.id] = m.items;
+  return { menus, heading: dashMenuHeadings(c.layoutName, c.dirty) };
 }

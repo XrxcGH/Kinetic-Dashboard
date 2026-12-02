@@ -1,8 +1,9 @@
 // Dashboard page: tabs of cards (widgets) bound to live robot topics.  Cards move by their title bar and resize from
 // any edge while the layout is unlocked.  Page structure:
-//   menu bar   Layout / Edit / View / Help menus, the layout name and save state, then the tools: Auto tabs, Lock
-//              layout, Settings, Add widget, and the side panel toggle
-//   canvas     the purple tab strip on top of the widget grid
+//   title bar  (the app's, shell/titlebar) the page's File / Edit / View / Help items, the layout name in the center,
+//              and the Add widget quick action, all through useTitleBarContribution
+//   canvas     the purple tab strip (tabs, then the tools: Auto tabs, Lock, Saved, and the side-panel toggle) on top
+//              of the widget grid
 //   side panel Topics and Widgets tabs (hideable, resizable)
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WidgetInstance } from '../dashboard/types';
@@ -11,12 +12,14 @@ import {
   LIST_LAYOUT_TYPE,
   activeTab,
   addWidgetAuto,
+  clearLayout,
   clearTab,
   copyWidgets,
   duplicateWidgets,
   ensureLayoutLoaded,
   ensureUnlocked,
   importTabsJson,
+  layoutWidgetCount,
   moveWidgetsToTab,
   pasteWidgets,
   removeWidgetsAnimated,
@@ -26,22 +29,23 @@ import {
   setAutoSwitch,
   setLocked,
   setSelection,
+  toggleLocked,
   useGridSizeSetting,
   useLayout,
   useLayoutLocked,
   useShowGrid,
 } from '../dashboard/layoutStore';
 import { Grid } from '../dashboard/Grid';
-import { DASH_GRID_PANEL_ID, TabBar, dashTabId, promptNewTab } from '../dashboard/TabBar';
+import { DASH_GRID_PANEL_ID, TabBar, dashTabId, promptNewTab, useDashToolsLevel } from '../dashboard/TabBar';
 import { scrollBehavior } from '../lib/a11y';
 import { SidePanel } from '../dashboard/SidePanel';
-import { MenuBar } from '../shell/MenuBar';
+import { useTitleBarContribution } from '../shell/titlebar/titlebarStore';
 import { DashIcon } from '../dashboard/icons';
 import type { MenuAnchor } from '../dashboard/WidgetFrame';
-import { AboutModal, LoadFromRobotModal, ShortcutsModal, WidgetSettingsModal } from '../dashboard/dialogs';
+import { LoadFromRobotModal, ShortcutsModal, WidgetSettingsModal } from '../dashboard/dialogs';
 import { fittingWidgets, makeDefaultLayout, makeInstance, makeListLayout, showAsConfig, topicInfoFor, widgetTopics } from '../dashboard/widgetFactory';
 import { modeForOpMode } from '../dashboard/robotEvents';
-import { buildDashMenus } from '../dashboard/dashMenus';
+import { dashMenuContribution } from '../dashboard/dashMenus';
 import { useDashShortcuts, type DashShortcutActions } from '../dashboard/useDashShortcuts';
 import { useSidePanelState } from '../dashboard/useSidePanelState';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
@@ -51,7 +55,6 @@ import { notify, notifyError } from '../components/toast';
 import { openTextFile } from '../lib/files';
 import { useUiScale } from '../lib/uiScale';
 import { useRobot } from '../robot/store';
-import { navigate } from '../lib/nav';
 import { readLS, writeLS } from '../lib/storage';
 import '../dashboard/dashboard.css';
 
@@ -99,6 +102,89 @@ function showGettingStartedTip() {
   );
 }
 
+/**
+ * The tools at the right end of the tab strip: Auto tabs, Lock, the save state, and the side-panel toggle.  They give
+ * way by the strip's fit level (TabBar, TITLEBAR-SPEC section 4.3) instead of clipping: 1 makes Lock icon-only, 2 makes
+ * the save state an icon, and 3 drops the Auto tabs label (the switch and the pause mark stay).
+ */
+function DashTools(p: {
+  locked: boolean;
+  dirty: boolean;
+  autoSwitch: boolean;
+  autoPaused: boolean;
+  autoTitle: string;
+  panelShown: boolean;
+  onToggleLock(): void;
+  onTogglePanel(): void;
+}) {
+  const level = useDashToolsLevel();
+  const lockIconOnly = level >= 1;
+  const saveIconOnly = level >= 2;
+  const autoLabel = level < 3;
+  const saveText = p.dirty ? 'Saving…' : 'Saved';
+  return (
+    <>
+      <span className={`dash-auto${p.autoPaused ? ' paused' : ''}`}>
+        <Switch
+          checked={p.autoSwitch}
+          onChange={setAutoSwitch}
+          // The name starts with the visible label; without the label it says what the switch is in full.
+          ariaLabel={autoLabel ? (p.autoPaused ? 'Auto tabs, paused' : 'Auto tabs') : p.autoPaused ? 'Automatic tabs, paused' : 'Automatic tabs'}
+          title={`Tabs follow the robot. ${p.autoTitle}`}
+          label={
+            p.autoPaused || autoLabel ? (
+              <>
+                {p.autoPaused && (
+                  // Stays at every level, so "paused" is never shown by the amber color alone.
+                  <span className="dash-auto-pause" aria-hidden>
+                    <DashIcon name="pause" size={12} />
+                  </span>
+                )}
+                {autoLabel && (
+                  <span className="dash-tool-label" aria-hidden>
+                    Auto tabs{p.autoPaused ? <span className="dash-auto-paused"> · paused</span> : null}
+                  </span>
+                )}
+              </>
+            ) : undefined
+          }
+        />
+      </span>
+      <button
+        type="button"
+        className={`dash-stool dash-lock${lockIconOnly ? ' icon-only' : ''}`}
+        aria-pressed={p.locked}
+        aria-label={lockIconOnly ? (p.locked ? 'Unlock the layout' : 'Lock the layout') : undefined}
+        onClick={p.onToggleLock}
+        title={p.locked ? 'The layout is locked: widgets cannot be moved or resized. Click to unlock (L).' : 'Lock the layout so nothing moves by accident (L)'}
+      >
+        <DashIcon name={p.locked ? 'lock' : 'unlock'} />
+        {!lockIconOnly && <span className="dash-tool-label">{p.locked ? 'Locked' : 'Lock layout'}</span>}
+      </button>
+      {/* Screen readers hear the save state from the page's own status line (DashboardPage), so this copy is hidden
+          from them and, at level 2, has no text at all (a visually hidden word here would sit off-center in the row). */}
+      <span
+        className="dash-save"
+        aria-hidden
+        title={p.dirty ? 'Saving your changes' : 'Every change is saved on this laptop'}
+      >
+        {p.dirty ? <span className="spinner" /> : <DashIcon name="check" size={13} />}
+        {!saveIconOnly && <span className="dash-save-text">{saveText}</span>}
+      </span>
+      <button
+        type="button"
+        className="dash-stool icon-only dash-panel-toggle"
+        aria-pressed={p.panelShown}
+        aria-label={p.panelShown ? 'Hide the side panel' : 'Show the side panel'}
+        title={p.panelShown ? 'Hide the side panel (T)' : 'Show the side panel: Topics and Widgets (T)'}
+        onClick={p.onTogglePanel}
+      >
+        <DashIcon name="panel" />
+      </button>
+    </>
+  );
+}
+
 export default function DashboardPage() {
   const loaded = useLayout((s) => s.loaded);
   const tabs = useLayout((s) => s.layout.tabs);
@@ -123,7 +209,6 @@ export default function DashboardPage() {
   const [settingsFor, setSettingsFor] = useState<{ tabId: string; id: string } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[]; label: string } | null>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
-  const [showAbout, setShowAbout] = useState(false);
   const [loadRobot, setLoadRobot] = useState(false);
 
   useEffect(() => {
@@ -284,19 +369,39 @@ export default function DashboardPage() {
     if (t && ensureUnlocked('paste widgets')) pasteWidgets(t.id);
   };
 
+  /** Empties every tab after a confirmation (one undo step; the tabs stay).  There is no shortcut. */
+  const clearWholeLayout = async () => {
+    if (!ensureUnlocked('clear the layout')) return;
+    const { widgets: n, tabs: m } = layoutWidgetCount(useLayout.getState().layout);
+    if (!n) {
+      notify('The layout is already empty.', 'info', { timeoutMs: 1800 });
+      return;
+    }
+    const ok = await askConfirm({
+      title: 'Clear the whole layout?',
+      message: `All ${n} widget${n === 1 ? '' : 's'} on ${m} tab${m === 1 ? '' : 's'} ${n === 1 ? 'is' : 'are'} removed. The tabs stay. Ctrl+Z undoes it.`,
+      okLabel: 'Clear layout',
+      danger: true,
+    });
+    // The lock may have been switched on while the confirmation was open.
+    if (ok && ensureUnlocked('clear the layout')) clearLayout();
+  };
+
   const toggleLock = () => {
-    const next = !useLayout.getState().locked;
-    setLocked(next);
+    const next = toggleLocked();
     notify(next ? 'Layout locked. Widgets stay where they are; controls still work.' : 'Layout unlocked. Drag title bars to move, edges to resize.', 'info', {
       timeoutMs: 2200,
     });
   };
 
-  // ---------------------------------------------------------------------------------------- menus
+  // ---------------------------------------------------------------------------------------- title bar
 
-  const menus = buildDashMenus({
+  const layoutWidgets = useLayout((s) => layoutWidgetCount(s.layout).widgets);
+  const menus = dashMenuContribution({
     layoutName,
+    dirty,
     tab,
+    layoutWidgets,
     selection,
     canUndo,
     canRedo,
@@ -315,11 +420,13 @@ export default function DashboardPage() {
     importTabs,
     resetDefault,
     clearCurrentTab,
+    clearWholeLayout,
     openLoadRobot: () => setLoadRobot(true),
     openShortcuts: () => setShowShortcuts(true),
-    openAbout: () => setShowAbout(true),
     showGettingStartedTip,
   });
+  // Registered while the page is mounted (also while the layout loads, so the menus do not jump).
+  useTitleBarContribution('dashboard', { ...menus, addWidget: () => openPanel('widgets', true), context: layoutName });
 
   // ---------------------------------------------------------------------------------------- shortcuts
   // The keyboard handler is installed once; it reads the latest page through this ref.
@@ -360,76 +467,27 @@ export default function DashboardPage() {
 
   return (
     <div className="dash">
-      <div className="dash-menubar">
-        <MenuBar menus={menus} />
-        <span className="dash-sep" aria-hidden />
-        <button
-          className="dash-layout-chip"
-          onClick={() => navigate('settings', { section: 'layouts', tab: 'layouts' })}
-          title={`Layout "${layoutName}". Click to manage named layouts in Settings.`}
-        >
-          <DashIcon name="layout" size={14} />
-          <span className="truncate">{layoutName}</span>
-        </button>
-        <span className={`dash-save${dirty ? ' saving' : ''}`} aria-live="polite" title={dirty ? 'Saving your changes' : 'Every change is saved on this laptop'}>
-          {dirty ? <span className="spinner" /> : <DashIcon name="check" size={13} />}
-          <span className="dash-save-text">{dirty ? 'Saving…' : 'Saved'}</span>
-        </span>
-        <span className="spacer" />
-        <div className="dash-tools" role="group" aria-label="Dashboard tools">
-          <span className={`dash-auto${autoPaused ? ' paused' : ''}`}>
-            <Switch
-              checked={autoSwitch}
-              onChange={setAutoSwitch}
-              // The name starts with the visible label and keeps working when the label is hidden (narrow windows).
-              ariaLabel={autoPaused ? 'Auto tabs, paused' : 'Auto tabs'}
-              title={`Tabs follow the robot. ${autoTitle}`}
-              label={
-                <>
-                  {autoPaused && (
-                    // Stays visible below 1320 px, so "paused" is never shown by the amber color alone.
-                    <span className="dash-auto-pause" aria-hidden>
-                      <DashIcon name="pause" size={12} />
-                    </span>
-                  )}
-                  <span className="dash-tool-label" aria-hidden>
-                    Auto tabs{autoPaused ? <span className="dash-auto-paused"> · paused</span> : null}
-                  </span>
-                </>
-              }
-            />
-          </span>
-          <button
-            className={`btn small dash-lock${locked ? ' is-locked' : ''}`}
-            aria-pressed={locked}
-            onClick={toggleLock}
-            title={locked ? 'The layout is locked: widgets cannot be moved or resized. Click to unlock (L).' : 'Lock the layout so nothing moves by accident (L)'}
-          >
-            <DashIcon name={locked ? 'lock' : 'unlock'} />
-            <span className="dash-tool-label">{locked ? 'Locked' : 'Lock layout'}</span>
-          </button>
-          <button className="btn small ghost icon" onClick={() => navigate('settings')} aria-label="Settings" title="Settings">
-            <DashIcon name="gear" />
-          </button>
-          <button className="btn small primary dash-add" onClick={() => openPanel('widgets', true)} title="Add a widget to this tab (A)">
-            <DashIcon name="plus" />
-            <span>Add widget</span>
-          </button>
-          <button
-            className={`btn small ghost icon dash-panel-toggle${panelShown ? ' active' : ''}`}
-            aria-pressed={panelShown}
-            aria-label={panelShown ? 'Hide the side panel' : 'Show the side panel'}
-            title={panelShown ? 'Hide the side panel (T)' : 'Show the side panel: Topics and Widgets (T)'}
-            onClick={() => (panelShown ? closePanel() : openPanel(panelTab))}
-          >
-            <DashIcon name="panel" />
-          </button>
-        </div>
-      </div>
-
+      {/* The save state for screen readers at every tools level (the strip's own copy is visual only). */}
+      <span className="sr-only" role="status">
+        {dirty ? 'Saving…' : 'Saved'}
+      </span>
       <div className="dash-body">
         <div className={`dash-canvas${locked ? ' locked' : ''}`}>
-          <TabBar />
+          <TabBar
+            toolsKey={`${locked}|${dirty}|${autoSwitch}|${autoPaused}|${panelShown}`}
+            tools={
+              <DashTools
+                locked={locked}
+                dirty={dirty}
+                autoSwitch={autoSwitch}
+                autoPaused={autoPaused}
+                autoTitle={autoTitle}
+                panelShown={panelShown}
+                onToggleLock={toggleLock}
+                onTogglePanel={() => (panelShown ? closePanel() : openPanel(panelTab))}
+              />
+            }
+          />
           {tab ? (
             <div className="dash-grid-area" key={tab.id} id={DASH_GRID_PANEL_ID} role="tabpanel" aria-labelledby={dashTabId(tab.id)}>
               <Grid
@@ -499,7 +557,6 @@ export default function DashboardPage() {
       {settingsFor && <WidgetSettingsModal tabId={settingsFor.tabId} widgetId={settingsFor.id} onClose={() => setSettingsFor(null)} />}
       {menu && <PopupMenu x={menu.x} y={menu.y} items={menu.items} label={menu.label} onClose={() => setMenu(null)} minWidth={250} />}
       {showShortcuts && <ShortcutsModal onClose={() => setShowShortcuts(false)} />}
-      {showAbout && <AboutModal onClose={() => setShowAbout(false)} />}
       {loadRobot && <LoadFromRobotModal onClose={() => setLoadRobot(false)} />}
     </div>
   );
