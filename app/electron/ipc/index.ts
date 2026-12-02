@@ -14,7 +14,7 @@ import { downloadRobotLog, downloadSource, downloadSourceAsProject } from './rob
 import { settingsHandlers } from './settings';
 import { fieldDocs, scanControls, writeTunables } from './source';
 import { storageHandlers } from './storage';
-import { detectTools, openInAndroidStudio, openInVSCode } from './tools';
+import { detectTools, openInAndroidStudio, openInVSCode, openRevHardwareClient } from './tools';
 import { str, type Handler } from './util';
 import { windowHandlers } from './window';
 import { updateHandlers } from '../updater';
@@ -34,6 +34,7 @@ const handlers: Record<Channel, Handler> = {
   'tools.detect': () => detectTools(true),
   'tools.openInAndroidStudio': openInAndroidStudio,
   'tools.openInVSCode': openInVSCode,
+  'tools.openRevHardwareClient': openRevHardwareClient,
   'project.info': projectInfo,
   'project.installKinetic': installLib,
   'build.start': startBuild,

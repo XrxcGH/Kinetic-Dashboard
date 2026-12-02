@@ -541,25 +541,35 @@ function Viewer() {
   );
 }
 
+/** REV's download page for REV Hardware Client 2 (shown when no client is installed). */
+const RHC2_DOWNLOAD = 'https://rhc2.revrobotics.com/download/download.html';
+
 function ToolsSection({ libs }: { libs: Set<Lib> }) {
   const [dir] = useProjectDir();
   const [tools, setTools] = useState<ToolsInfo | null>(null);
+  const [detected, setDetected] = useState(false);
   const [remote, setRemote] = useState<string | null>(null);
   useEffect(() => {
     if (!isElectron) return;
-    native.tools.detect().then(setTools, () => setTools(null));
+    native.tools
+      .detect()
+      .then(setTools, () => setTools(null))
+      .finally(() => setDetected(true));
   }, []);
   useEffect(() => {
     if (!isElectron || !dir) return setRemote(null);
     native.project.info(dir).then((i) => setRemote(i.git?.remote ?? null), () => setRemote(null));
   }, [dir]);
   const gh = githubPage(remote);
+  // RHC2 or the legacy client when installed; otherwise a link to REV's download page (Kinetic never bundles it).
+  const revName = tools?.revHardwareClientGeneration === 2 ? 'REV Hardware Client 2' : 'REV Hardware Client (legacy)';
+  const revMissing = !isElectron || (detected && !tools?.revHardwareClient);
   const launch = async (what: 'studio' | 'code' | 'rev') => {
     try {
       if (what === 'rev') {
-        const err = await native.shell.openPath(tools!.revHardwareClient!);
-        if (err) throw new Error(err);
-        notify('Starting REV Hardware Client…', 'ok');
+        const r = await native.tools.openRevHardwareClient();
+        if (!r.ok) throw new Error(r.stderr);
+        notify(`Starting ${revName}…`, 'ok');
         return;
       }
       const r = what === 'studio' ? await native.tools.openInAndroidStudio(dir) : await native.tools.openInVSCode(dir);
@@ -590,10 +600,19 @@ function ToolsSection({ libs }: { libs: Set<Lib> }) {
             <button className="btn" disabled={!isElectron || !dir || !tools?.vscode} title={noProject ?? tools?.vscode ?? 'VS Code was not found'} onClick={() => void launch('code')}>
               VS Code
             </button>
-            <button className="btn" disabled={!isElectron || !tools?.revHardwareClient} title={tools?.revHardwareClient ?? 'REV Hardware Client is not installed'} onClick={() => void launch('rev')}>
-              REV Hardware Client
-            </button>
+            {revMissing ? (
+              <button className="btn" title={isElectron ? 'REV Hardware Client was not found on this laptop. Opens REV’s download page in your web browser.' : 'Opens REV’s download page in a new tab'} onClick={() => openPage(RHC2_DOWNLOAD)}>
+                <Icon name="external" /> Download REV Hardware Client 2
+              </button>
+            ) : (
+              <button className="btn" disabled={!tools?.revHardwareClient} title={tools?.revHardwareClient ?? 'Looking for REV Hardware Client'} onClick={() => void launch('rev')}>
+                {tools ? revName : 'REV Hardware Client'}
+              </button>
+            )}
           </div>
+          <p className="hint" style={{ margin: 0 }}>
+            Close the REV Hardware Client before deploying from {PRODUCT}: both use adb.
+          </p>
         </article>
         <article className="panel wa-card" aria-labelledby="tools-github">
           <CardHead icon="branch" title="Project on GitHub" id="tools-github" level={3} plain />
@@ -618,7 +637,8 @@ function ToolsSection({ libs }: { libs: Set<Lib> }) {
           <CardHead icon="book" title="Documentation" id="tools-docs" level={3} plain />
           <DocList links={DOC_LINKS.filter((d) => !d.lib || libs.has(d.lib))} />
           {DOC_LINKS.some((d) => d.lib && !libs.has(d.lib)) && (
-            <details className="sp-details">
+            // Pinned to the card's bottom like the other cards' actions, so a taller neighbor leaves no uneven padding.
+            <details className="sp-details" style={{ marginTop: 'auto' }}>
               <summary>More docs</summary>
               <div className="sp-details-body">
                 <DocList links={DOC_LINKS.filter((d) => d.lib && !libs.has(d.lib))} />

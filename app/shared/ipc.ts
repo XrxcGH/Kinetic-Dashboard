@@ -34,8 +34,10 @@ export interface ToolsInfo {
   git: string | null;
   androidStudio: string | null; // path to studio64.exe
   vscode: string | null;
-  /** REV Hardware Client executable, when installed. */
+  /** REV Hardware Client program or shortcut, when installed (RHC2 preferred over the legacy RHC1). */
   revHardwareClient?: string | null;
+  /** 2 for REV Hardware Client 2, 1 for the legacy client, null when none is installed. */
+  revHardwareClientGeneration?: 1 | 2 | null;
 }
 
 export interface ProjectInfo {
@@ -146,6 +148,8 @@ export interface KineticNativeApi {
     detect(): Promise<ToolsInfo>;
     openInAndroidStudio(dir: string): Promise<CommandResult>;
     openInVSCode(dir: string): Promise<CommandResult>;
+    /** Starts the installed REV Hardware Client (RHC2 preferred); fails when none is found. */
+    openRevHardwareClient(): Promise<CommandResult>;
   };
   project: {
     info(dir: string): Promise<ProjectInfo>;

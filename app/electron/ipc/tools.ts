@@ -2,8 +2,10 @@
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
+import { shell } from 'electron';
 import type { CommandResult, JdkInfo, ToolsInfo } from '../../shared/ipc';
 import { sortJdks } from '../lib/parse';
+import { findRevHardwareClient, type RevProbeEnv } from '../lib/revClient';
 import { getSettings } from './settings';
 import { absPath, exists, isDir, isMac, isWin, launchDetached, listDirs, readTextSafe, which } from './util';
 
@@ -127,20 +129,23 @@ function findVsCode(): string | null {
   return which('code') ?? (isMac && exists('/Applications/Visual Studio Code.app') ? '/Applications/Visual Studio Code.app' : null);
 }
 
-function findRevHardwareClient(): string | null {
-  if (!isWin) return null;
-  const local = process.env.LOCALAPPDATA || '';
-  const pf = process.env.ProgramFiles || 'C:\\Program Files';
-  const pf86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
-  for (const p of [
-    path.join(local, 'Programs', 'rev-hardware-client', 'REV Hardware Client.exe'),
-    path.join(local, 'Programs', 'REV Hardware Client', 'REV Hardware Client.exe'),
-    path.join(pf, 'REV Robotics', 'REV Hardware Client', 'REV Hardware Client.exe'),
-    path.join(pf, 'REV Hardware Client', 'REV Hardware Client.exe'),
-    path.join(pf86, 'REV Robotics', 'REV Hardware Client', 'REV Hardware Client.exe'),
-  ])
-    if (exists(p)) return p;
-  return null;
+/** The real file system and PATH for the REV Hardware Client finder (electron/lib/revClient.ts). */
+function revProbeEnv(): RevProbeEnv {
+  return {
+    platform: process.platform,
+    env: process.env,
+    home: os.homedir(),
+    exists,
+    listDir: (p) => {
+      try {
+        return fs.readdirSync(p);
+      } catch {
+        return [];
+      }
+    },
+    which,
+    readText: readTextSafe,
+  };
 }
 
 let cache: { at: number; info: ToolsInfo } | null = null;
@@ -152,6 +157,7 @@ export function detectTools(force = false): ToolsInfo {
   const sdk = findSdk();
   const adbName = isWin ? 'adb.exe' : 'adb';
   const adb = sdk && exists(path.join(sdk, 'platform-tools', adbName)) ? path.join(sdk, 'platform-tools', adbName) : which('adb');
+  const rev = findRevHardwareClient(revProbeEnv());
   const info: ToolsInfo = {
     jdks,
     recommendedJdk: recommended?.path ?? null,
@@ -160,7 +166,8 @@ export function detectTools(force = false): ToolsInfo {
     git: which('git'),
     androidStudio: studioExe(),
     vscode: findVsCode(),
-    revHardwareClient: findRevHardwareClient(),
+    revHardwareClient: rev?.path ?? null,
+    revHardwareClientGeneration: rev?.generation ?? null,
   };
   cache = { at: Date.now(), info };
   return info;
@@ -180,4 +187,17 @@ export async function openInVSCode(dirArg: unknown): Promise<CommandResult> {
   if (!exe) return { ok: false, code: -1, stdout: '', stderr: 'VS Code was not found.' };
   if (isMac && exe.endsWith('.app')) return launchDetached('open', ['-a', exe, dir]);
   return launchDetached(exe, [dir], dir);
+}
+
+/**
+ * Starts the REV Hardware Client (RHC2 preferred): .exe, .lnk, and .app through the OS; a Linux program or AppImage as
+ * a detached process.  Searches again, so a client installed while Kinetic runs is found.
+ */
+export async function openRevHardwareClient(): Promise<CommandResult> {
+  const rev = findRevHardwareClient(revProbeEnv());
+  if (!rev) return { ok: false, code: -1, stdout: '', stderr: 'REV Hardware Client was not found.' };
+  if (rev.launch === 'exec') return launchDetached(rev.path, []);
+  const err = await shell.openPath(rev.path);
+  if (err) return { ok: false, code: -1, stdout: '', stderr: err };
+  return { ok: true, code: 0, stdout: `Started ${path.basename(rev.path)}`, stderr: '' };
 }
