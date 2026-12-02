@@ -674,6 +674,8 @@ async function visitAutoBuilder(page, combo, p) {
     });
   }
 
+  await visitAutoBuilderExport(page, combo, p);
+
   // Last: the Autos & Field page with the project's no-go areas. "autos" comes before "autobuilder" in the page
   // order, so the normal visit did not see the overlay. The Autos page field settings persist, so untick it again.
   if (!HAS_NOGO_SETTING) return;
@@ -717,6 +719,269 @@ async function visitAutoBuilder(page, combo, p) {
   });
 }
 
+// ------------------------------------------------------------------------------------------------ Controllers and PNG export
+// The PNG export entry points of the Autos & Field page and the Dashboard Field widget (CONTROLLERS-SPEC section 8.1).
+// They land in a parallel lane; until they exist, those steps are skipped cleanly (main() adds a note).
+const srcHas = (rel, re) => {
+  try {
+    const p = path.join(APP, 'src', rel);
+    const files = fs.statSync(p).isDirectory() ? fs.readdirSync(p, { recursive: true }).map((f) => path.join(p, String(f))).filter((f) => /\.tsx?$/.test(f)) : [p];
+    return files.some((f) => re.test(fs.readFileSync(f, 'utf8')));
+  } catch {
+    return false;
+  }
+};
+const HAS_AUTOS_EXPORT = srcHas('pages/AutosPage.tsx', /ExportPngButton|Export PNG/) || srcHas('pages/autos', /ExportPngButton|Export PNG/);
+const HAS_FIELD_EXPORT = srcHas('widgets', /Export PNG/);
+
+/** "Sim/Demo gamepad" (the simulator walks every control of gamepad 1) while any combo is on the Controllers page. */
+const DEMO_GAMEPAD = 'Sim/Demo gamepad';
+let demoUsers = 0;
+const simSet = (name, value) => simCall({ t: 'set', name, value, req: ++reqId }, { waitFor: (g) => !!g.result, timeoutMs: 3000 });
+async function demoGamepad(on) {
+  if (on) {
+    if (demoUsers++ === 0) await simSet(DEMO_GAMEPAD, true);
+  } else if (demoUsers > 0 && --demoUsers === 0) await simSet(DEMO_GAMEPAD, false);
+}
+
+/** WCAG contrast of two computed 'rgb(…)' / 'rgba(…)' colors (alpha ignored: both are opaque here). */
+const contrastOf = (a, b) => {
+  const lum = (c) => {
+    const m = /rgba?\(([^)]+)\)/.exec(c || '');
+    if (!m) return null;
+    const [r, g, bl] = m[1].split(/[ ,/]+/).map(Number);
+    const ch = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(bl);
+  };
+  const la = lum(a);
+  const lb = lum(b);
+  if (la == null || lb == null) return null;
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+};
+
+/** Clicks a visible, enabled button in main.page whose aria-label or text matches. */
+const clickMain = (page, re) =>
+  page.evaluate((src) => {
+    const rx = new RegExp(src, 'i');
+    const b = [...document.querySelectorAll('main.page button')].find((x) => x.getBoundingClientRect().width > 0 && !x.disabled && rx.test(`${x.getAttribute('aria-label') || ''} ${x.textContent || ''}`.trim()));
+    b?.click();
+    return !!b;
+  }, re.source);
+/** Clicks an item of the open menu whose text matches. */
+const clickMenuItem = (page, re) =>
+  page.evaluate((src) => {
+    const rx = new RegExp(src, 'i');
+    const it = [...document.querySelectorAll('[role="menu"] [role="menuitem"], [role="menu"] [role="menuitemcheckbox"]')].find((m) => rx.test(m.textContent || ''));
+    it?.click();
+    return !!it;
+  }, re.source);
+
+/** Opens the PNG export options (the split button's "Export choices" → "Options…") and audits the dialog. */
+async function exportDialog(page, combo, p, state) {
+  await step(combo, p, state, async () => {
+    if (!(await clickMain(page, /^Export choices/))) return; // no Export PNG on this screen
+    await sleep(200);
+    if (!(await clickMenuItem(page, /^Options/))) throw new Error('"Options…" not found in the Export PNG menu');
+    await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+    await settle(page, 700); // the preview canvas renders after the fonts
+    await capture(page, combo, p, state, { shotAlways: true });
+    await closeDialogs(page);
+  });
+}
+
+/**
+ * Controllers (CONTROLLERS-SPEC section 9.9).  Every connected, idle combo: the robot source with the simulator's demo
+ * gamepad lighting controls.  Deep combos: the label editor, the drawn focus ring of a callout (reached with Tab; it
+ * must show on :focus-visible with a stroke of 3:1 or more against the card), the PNG export dialog, and the scan
+ * dialog when it is available (desktop app with a project folder only, so a browser run skips it).
+ */
+async function visitControllers(page, combo, p) {
+  if (combo.conn === 'connected' && !combo.run) {
+    await step(combo, p, 'Robot source: demo gamepad', async () => {
+      await demoGamepad(true);
+      try {
+        const robotOn = await page.evaluate(() => {
+          const b = [...document.querySelectorAll('.ctl-source button')].find((x) => /robot|replay/i.test(x.textContent || ''));
+          if (b && b.getAttribute('aria-pressed') !== 'true') b.click();
+          return !!b;
+        });
+        if (!robotOn) throw new Error('The Controllers source switch has no Robot button');
+        await settle(page, 1400); // the monitor starts and the demo walks a few controls
+        await capture(page, combo, p, 'Robot source: demo gamepad', { shotAlways: true });
+      } finally {
+        await demoGamepad(false);
+      }
+    });
+  }
+  if (!combo.deep) return;
+  await step(combo, p, 'Dialog: Label editor', async () => {
+    // a callout, else a compact list row, else (compact mode with no labels yet) "Add binding"
+    const ok = await page.evaluate(() => {
+      const t =
+        [...document.querySelectorAll('main.page .ctl-callout, main.page .ctl-compact-row')].find((x) => x.getBoundingClientRect().width > 0) ||
+        [...document.querySelectorAll('main.page .ctl-bind-actions button')].find((x) => /add binding/i.test(x.textContent || ''));
+      t?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      return !!t;
+    });
+    if (!ok) throw new Error('No callout, compact row, or Add binding button to open the label editor from');
+    await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+    await settle(page, 300);
+    await capture(page, combo, p, 'Dialog: Label editor', { shotAlways: true });
+    await closeDialogs(page);
+  });
+  await step(combo, p, 'Callout focus ring', async () => {
+    // Tab into the first drawn diagram from its card's last header button (the Test toggle)
+    const ready = await page.evaluate(() => {
+      const pad = [...document.querySelectorAll('main.page .ctl-pad')].find((c) => c.querySelector('.ctl-callout'));
+      const head = pad ? [...pad.querySelectorAll('.panel-head button')].pop() : null;
+      head?.focus();
+      return !!head;
+    });
+    if (!ready) return; // compact mode on every card: the list rows are the targets (no drawn ring)
+    await page.keyboard.press('Tab');
+    await settle(page, 150);
+    const r = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || !el.matches('.ctl-callout')) return { focused: false };
+      const ring = el.querySelector('.ctl-focus');
+      const cs = ring ? getComputedStyle(ring) : null;
+      let bg = '';
+      for (let e = el.closest('.panel') || document.body; e; e = e.parentElement) {
+        const c = getComputedStyle(e).backgroundColor;
+        if (c && !/rgba\(0, 0, 0, 0\)|transparent/.test(c)) {
+          bg = c;
+          break;
+        }
+      }
+      const b = (ring || el).getBoundingClientRect();
+      return { focused: true, visible: !!cs && cs.visibility === 'visible' && cs.display !== 'none', stroke: cs?.stroke || '', bg, label: el.getAttribute('aria-label') || '', rect: { x: b.left, y: b.top, w: b.width, h: b.height } };
+    });
+    if (!r.focused) throw new Error('Tab from the gamepad card header did not reach a diagram callout');
+    await capture(page, combo, p, 'Callout focus ring', { shotAlways: true });
+    const ratio = contrastOf(r.stroke, r.bg);
+    if (!r.visible || ratio == null || ratio < 3) {
+      results.push({
+        combo: combo.label,
+        comboId: combo.id,
+        page: p.id,
+        pageLabel: p.label,
+        state: 'Callout focus ring',
+        findings: [
+          {
+            check: 'focus-ring',
+            sev: 3,
+            sel: '.ctl-callout .ctl-focus',
+            ctx: 'Controllers diagram',
+            text: r.label.slice(0, 120),
+            rect: r.rect,
+            detail: !r.visible ? 'The drawn focus ring of a focused callout is not visible.' : `The callout focus ring is ${ratio == null ? 'an unknown color' : `${ratio.toFixed(2)}:1`} against the card (under 3:1).`,
+            data: { ratio, stroke: r.stroke, bg: r.bg },
+            shell: false,
+          },
+        ],
+        stats: null,
+        shot: null,
+        shotFlagged: null,
+      });
+    }
+    await page.evaluate(() => document.activeElement?.blur?.());
+  });
+  await exportDialog(page, combo, p, 'Dialog: Export PNG');
+  await step(combo, p, 'Dialog: Scan TeleOp source', async () => {
+    if (!(await clickMain(page, /^Scan TeleOp source/))) return; // browser build, or no project folder
+    await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+    await settle(page, 800);
+    await capture(page, combo, p, 'Dialog: Scan TeleOp source', { shotAlways: true });
+    await closeDialogs(page);
+  });
+}
+
+/** Opens "Export all … as PNG" from the menu `openMenu` opens (its item matching `item`) and audits it once the routes are listed. */
+async function exportAllDialog(page, combo, p, state, openMenu, item) {
+  await step(combo, p, state, async () => {
+    await closeDialogs(page);
+    if (!(await openMenu())) throw new Error(`The menu with "${item.source}" was not found`);
+    await sleep(200);
+    if (!(await clickMenuItem(page, item))) throw new Error(`"${item.source}" not found in the menu`);
+    await page.waitForSelector('[aria-modal="true"] .xp-all', { timeout: 3000 });
+    // the list loads when the dialog opens ("Looking for routes…" until then)
+    await page.waitForFunction(() => !/Looking for routes/.test(document.querySelector('[aria-modal="true"] .xp-all')?.textContent || ''), { timeout: 5000 }).catch(() => {});
+    await settle(page, 400);
+    await capture(page, combo, p, state, { shotAlways: true });
+    await closeDialogs(page);
+  });
+}
+
+/** Autos & Field: the Export PNG options dialog and "All routes…" (skipped while the page has none). */
+async function visitAutosExport(page, combo, p) {
+  if (!HAS_AUTOS_EXPORT) return;
+  await exportDialog(page, combo, p, 'Dialog: Export PNG');
+  await exportAllDialog(page, combo, p, 'Dialog: Export all routes as PNG', () => clickMain(page, /^Export choices/), /^All routes/);
+}
+
+/** Auto Builder: the Location menu's "Export <file> as PNG…" and "Export all autos as PNG…" (deep combos). */
+async function visitAutoBuilderExport(page, combo, p) {
+  const openLoc = () =>
+    page.evaluate(() => {
+      const b = document.querySelector('.ab-toolbar .ab-loc-btn');
+      b?.click();
+      return !!b;
+    });
+  await step(combo, p, 'Dialog: Export the open file as PNG', async () => {
+    await closeDialogs(page);
+    if (!(await openLoc())) throw new Error('The Auto Builder Location button was not found');
+    await sleep(200);
+    if (!(await clickMenuItem(page, /^Export (?!all autos|the project).+ as PNG/))) throw new Error('"Export <file> as PNG…" not found in the Location menu');
+    await page.waitForSelector('[aria-modal="true"] canvas[data-export-preview]', { timeout: 3000 });
+    await settle(page, 700); // the preview canvas renders after the fonts
+    await capture(page, combo, p, 'Dialog: Export the open file as PNG', { shotAlways: true });
+    await closeDialogs(page);
+  });
+  await exportAllDialog(page, combo, p, 'Dialog: Export all autos as PNG', openLoc, /^Export all autos as PNG/);
+}
+
+/** Dashboard: the Field widget's Export PNG, under "More tools" on small cards (skipped while the widget has none). */
+async function visitFieldExport(page, combo, p) {
+  if (!HAS_FIELD_EXPORT) return;
+  const state = 'Dialog: Field widget Export PNG';
+  await step(combo, p, state, async () => {
+    // small cards keep Export PNG under "More tools"; wide cards show it as a toolbar button
+    const how = await page.evaluate(() => {
+      const fields = [...document.querySelectorAll('[data-widget-id]')].filter((w) => w.querySelector('canvas') && /field/i.test(w.getAttribute('aria-label') || w.textContent || ''));
+      const named = (x, re) => re.test(`${x.getAttribute('aria-label') || ''} ${x.getAttribute('title') || ''} ${x.textContent || ''}`);
+      for (const w of fields) {
+        const buttons = [...w.querySelectorAll('button')].filter((x) => x.getBoundingClientRect().width > 0);
+        const direct = buttons.find((x) => named(x, /export png/i));
+        if (direct) {
+          direct.click();
+          return 'direct';
+        }
+        const more = buttons.find((x) => named(x, /more tools/i));
+        if (more) {
+          more.click();
+          return 'more';
+        }
+      }
+      return null;
+    });
+    if (!how) return; // no Field widget on this layout
+    await sleep(200);
+    if (how === 'more' && !(await clickMenuItem(page, /Export PNG/))) {
+      await closeDialogs(page);
+      return;
+    }
+    // a split button opens its menu first; its "Options…" opens the dialog
+    if (!(await page.$('[aria-modal="true"]')) && !(await clickMenuItem(page, /^Options/))) {
+      await closeDialogs(page);
+      return;
+    }
+    await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+    await settle(page, 700);
+    await capture(page, combo, p, state, { shotAlways: true });
+    await closeDialogs(page);
+  });
+}
+
 async function auditCombo(browser, combo, pages) {
   let ctxPage;
   try {
@@ -748,10 +1013,13 @@ async function auditCombo(browser, combo, pages) {
         continue;
       }
       if (p.id === 'autobuilder') await visitAutoBuilder(page, combo, p);
+      if (p.id === 'controllers') await visitControllers(page, combo, p);
       if (combo.deep) {
         await visitTabs(page, combo, p);
         await visitViewSwitches(page, combo, p);
         if (p.id === 'dashboard') await visitDashboard(page, combo, p);
+        if (p.id === 'dashboard') await visitFieldExport(page, combo, p);
+        if (p.id === 'autos') await visitAutosExport(page, combo, p);
         await closeDialogs(page);
       }
     }
@@ -802,6 +1070,7 @@ const CHECK_INFO = {
   'canvas-label-on-line': 'Canvas label crossed by a line',
   'canvas-label-outside': 'Canvas label cut at the canvas edge',
   'canvas-label-small': 'Canvas label under 10 px',
+  'focus-ring': 'Drawn focus ring missing or under 3:1',
 };
 const SEV_NAME = { 3: 'high', 2: 'medium', 1: 'low' };
 /** Findings in the app frame (menu, connection bar, status bar) are listed once, under this pseudo page. */
@@ -922,6 +1191,9 @@ async function main() {
   if (ONLY_PAGES.length) pages = pages.filter((p) => ONLY_PAGES.includes(p.id));
   if (pages.some((p) => p.id === 'autobuilder') && !HAS_NOGO_SETTING)
     notes.push('The Auto Builder step skipped the "No-go areas on" screen of the Autos & Field page: its Field settings have no No-go areas check box yet.');
+  if (pages.some((p) => p.id === 'autos') && !HAS_AUTOS_EXPORT) notes.push('The Autos & Field "Export PNG" dialog step was skipped: the page has no Export PNG button yet.');
+  if (pages.some((p) => p.id === 'dashboard') && !HAS_FIELD_EXPORT) notes.push('The Dashboard Field widget "More tools → Export PNG" step was skipped: the widget has no Export PNG yet.');
+  if (pages.some((p) => p.id === 'controllers')) notes.push('The Controllers "Scan TeleOp source" dialog step runs only in the desktop app with a project folder; a browser run skips it.');
 
   const before = await simState();
   const simOk = !!before;
@@ -935,6 +1207,10 @@ async function main() {
   const cleanup = async () => {
     if (startedByUs) await simOp('stop', startedByUs).catch(() => {});
     startedByUs = null;
+    if (demoUsers > 0) {
+      demoUsers = 0;
+      await simSet(DEMO_GAMEPAD, false).catch(() => {});
+    }
     await browser.close().catch(() => {});
   };
   process.on('SIGINT', () => {

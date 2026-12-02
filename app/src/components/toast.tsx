@@ -4,13 +4,16 @@
 // Placement (one rule for the whole app): toasts never float over the page.  <ToastHost/> is a lane in the app's
 // column, between the page area and the replay and status bars.  It is closed (0 px) when no toast shows; while one
 // does, it opens smoothly and the page area gets shorter by its height, so cards, the field, and any other content
-// stay fully visible.  The UI audit's toast-covers check flags a toast drawn over a card, a panel, or a canvas.
+// stay fully visible.  The UI audit's toast-covers check flags a toast drawn over a card, a panel, a canvas, or a
+// dialog.  The lane is layered above a dialog's backdrop (so a toast raised from a dialog stays sharp and clickable);
+// a dialog keeps clear of it instead: while toasts show, the host sets --toast-clear on <html> (the CSS px from the
+// lane's top to the bottom of the window), and .modal-backdrop keeps its dialog above that line (theme.css).
 //
 // Timing (WCAG 2.2.1): the countdown pauses while the pointer is over a toast or the keyboard focus is inside it,
 // and resumes with the time that was left.  A toast with an action button stays until it is closed, so nobody has
 // to race a timer to reach Undo.  Escape closes the toast that has the focus, and the focus then goes back to where
 // it was before it entered the toast.
-import { useRef, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useRef, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { create } from 'zustand';
 import { restoreFocus } from '../lib/focus';
 import { cssZoomFactor } from '../lib/uiScale';
@@ -163,8 +166,36 @@ export function ToastHost() {
   // The lane opens while any toast is showing and closes as the last one leaves (it slides out while the lane
   // shrinks).  The live region stays mounted (empty) so screen readers announce the first toast too.
   const open = toasts.some((t) => !t.leaving);
+
+  // While the lane is open, tell dialogs how much of the window's bottom it takes (where it ends up, not where it is
+  // while it opens): from the top of its stack to the bottom of the window, in CSS px.
+  const laneRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = document.documentElement;
+    const lane = laneRef.current;
+    const stack = stackRef.current;
+    if (!open || !lane || !stack) {
+      root.style.removeProperty('--toast-clear');
+      return;
+    }
+    const update = () => {
+      const below = Math.max(0, window.innerHeight / cssZoomFactor() - lane.getBoundingClientRect().bottom / cssZoomFactor());
+      root.style.setProperty('--toast-clear', `${Math.ceil(below + stack.offsetHeight)}px`);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(stack);
+    ro.observe(lane);
+    window.addEventListener('resize', update);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', update);
+      root.style.removeProperty('--toast-clear');
+    };
+  }, [open]);
+
   return (
-    <div className={`toast-lane ${open ? 'open' : ''}`}>
+    <div ref={laneRef} className={`toast-lane ${open ? 'open' : ''}`}>
       <div className="toast-lane-clip">
         <div ref={stackRef} className="toast-stack" role="status" aria-live="polite" onFocus={onStackFocus}>
           {toasts.map((t) => (

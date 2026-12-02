@@ -58,6 +58,19 @@ Options (after `--`):
   Autos page settings persist), and goes back to the Auto Builder. That last part is skipped, with a note in the
   report, while the Field settings have no No-go areas check box. Each combination is a fresh browser context, so
   the examples never leak into the next one.
+- **Controllers**: in every connected, idle combination, it turns on the simulator's `Sim/Demo gamepad` (the sim
+  walks every control of gamepad 1), switches the page to the Robot source, and checks it with controls lit ("Robot
+  source: demo gamepad"); the demo is turned off again afterwards (also when the run is interrupted). In the deep
+  combinations it opens the label editor from the first callout (or compact list row), tabs into the first drawn
+  diagram from its card header and checks the drawn focus ring ("Callout focus ring", the `focus-ring` check), opens
+  the PNG export options ("Dialog: Export PNG"), and opens "Scan TeleOp source" when it is there (the desktop app
+  with a project folder only, so a browser run skips it, with a note).
+- **PNG export dialogs elsewhere**: in the deep combinations, the Autos & Field page's Export PNG options dialog and
+  its "All routes…" dialog ("Dialog: Export all routes as PNG"), the Dashboard Field widget's Export PNG (a toolbar
+  button on a wide card, "More tools → Export PNG" on a small one), and the Auto Builder Location menu's
+  "Export <file> as PNG…" ("Dialog: Export the open file as PNG") and "Export all autos as PNG…" ("Dialog: Export all
+  autos as PNG"). The Autos & Field and Dashboard steps are skipped, with a note in the report, until that entry point
+  exists in `src/`.
 - **The whole page**: when the page area scrolls, the audit scrolls it a screen at a time and checks each screen.
 
 | Combination | Quick | Full |
@@ -81,7 +94,7 @@ afterwards (an OpMode that was already running is left alone).
 | `clip-text` | high | Text cut by an `overflow: hidden/clip` box, ellipsized, line-clamped, or in a scroll box too short to show it. Gives the text, the size it needs, and the size it has |
 | `clip-text-allowed` | low | Truncation marked as intended (`data-audit-allow-truncate`) but the full text is not in a `title` / `aria-label` tooltip |
 | `text-overlap` | high | Two runs of text drawn on top of each other (same layer; a menu or dialog over the page, or a pill floating over a scrolling list, does not count; a toast is not a layer). Text painted transparent on purpose is skipped |
-| `toast-covers` | high | A toast or tip (`.toast`, or `[data-toast]`) is drawn over a card (`.wf`), a panel (`.panel`), or a canvas (the field, a graph). Toasts belong in the toast lane above the status bar (`components/toast.tsx`), which makes the page area shorter while a toast shows, so nothing is ever under one. A toast container counts through the toasts in it; a canvas inside a covered card is not repeated |
+| `toast-covers` | high | A toast or tip (`.toast`, or `[data-toast]`) is drawn over a card (`.wf`), a panel (`.panel`), a canvas (the field, a graph), or a dialog (`[aria-modal="true"]`). Toasts belong in the toast lane above the status bar (`components/toast.tsx`), which makes the page area shorter while a toast shows, so nothing is ever under one; the lane is layered above a dialog's backdrop, so a dialog keeps clear of it (`--toast-clear`, `.modal-backdrop` in theme.css). A toast container counts through the toasts in it; a canvas inside a covered card or dialog is not repeated |
 | `toast-lane-tall` | medium | The open toast lane is taller than the page area it leaves (measured at the lane's final height, so a lane still opening counts). The lane pushes the page up, so in a short window two wide toasts stacked on top of each other can hide most of the dashboard. Toasts share a row when there are two or more (`.toast-stack` in `theme.css`), and a short window keeps at most 2 (`maxToasts()` in `components/toast.tsx`) |
 | `chip-overlap` | high | Badges, chips, or buttons that run into each other |
 | `page-hscroll` | high | The window or the page area scrolls sideways (not a canvas of placed items; see `hscroll`) |
@@ -102,7 +115,8 @@ afterwards (an OpMode that was already running is left alone).
 | `canvas-label-on-mark` | medium | A canvas label sits on a dot, badge, or arrowhead (a dot smaller than the label drawn in its middle, like an aim point under "UP 42-45", counts; a badge about the label's size drawn just before it is its own background) |
 | `canvas-label-on-line` | medium | A line (a field structure, the field border, an axis) crosses a canvas label |
 | `canvas-label-hidden` | medium | A canvas label is drawn under an opaque box (an info box, a legend) |
-| `canvas-label-small` | low | A canvas label under 10 px on screen |
+| `canvas-label-small` | low | A canvas label under 10 px on screen. Not for the PNG export dialog's preview (`canvas[data-export-preview]`): it is drawn at 0.5x on purpose, so its text is the PNG's size, not the screen's. Every other canvas label check runs on it |
+| `focus-ring` | high | Controllers page: the drawn focus ring (`.ctl-focus`) of a callout focused with Tab is not visible, or its stroke is under 3:1 against the card (WCAG 2.4.11 / 1.4.11) |
 | `hscroll` | low | A small box scrolls sideways, or a canvas of placed items does (a box whose overflowing content has only absolutely positioned children, like the dashboard grid, where widgets keep their x / y and narrow windows scroll instead) |
 
 The padding, gap, and alignment checks look at cards: boxes with a background or border and rounded corners, at
@@ -115,7 +129,8 @@ not one at 100 %).
 `fillText`/`strokeText` (with its measured box), every filled shape (with its opacity), and every stroked line of
 every 2D canvas into `globalThis.__kineticCanvasText`. The field drawing helpers (`src/field/fieldView.ts`) add
 named entries through `src/lib/canvasAudit.ts` (`field:tile`, `field:axis`, `field:op`, `field:robot`,
-`field:info`). Both are no-ops in normal use: nothing is recorded unless the flag is set. A new canvas widget is
+`field:info`). Both are no-ops in normal use: nothing is recorded unless the flag is set. A detached PNG export canvas
+(`data-kinetic-export`, from `lib/pngExport.ts`) is never recorded: it is never on screen. A new canvas widget is
 audited automatically; to give its labels names in the report, call `auditText` / `auditDot` / `auditPath` from
 `src/lib/canvasAudit.ts` next to its own drawing calls.
 

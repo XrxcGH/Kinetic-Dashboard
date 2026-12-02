@@ -22,6 +22,14 @@ const NAV_ICONS: Record<string, ReactNode> = {
       <circle {...F} cx="11.6" cy="8.8" r="0.75" />
     </>
   ),
+  // Controllers: a gamepad with a check mark (tested and labeled).
+  controllers: (
+    <>
+      <path {...S} d="M5.2 4.6h5.6a3.4 3.4 0 0 1 3.3 4.2l-.6 2.6a1.5 1.5 0 0 1-2.6.7L9.7 10.8H6.3l-1.2 1.3a1.5 1.5 0 0 1-2.6-.7l-.6-2.6a3.4 3.4 0 0 1 3.3-4.2z" />
+      <path {...S} d="M3.9 7.9h2.4" />
+      <path {...S} d="M9.2 7.9l1.2 1.2 2.1-2.4" />
+    </>
+  ),
   // Test Day: a checklist.
   testday: <path {...S} d="M7 4h6.2M7 8h6.2M7 12h6.2M2.4 4l1 1 1.7-1.9M2.4 8l1 1 1.7-1.9M2.4 12l1 1 1.7-1.9" />,
   // Hardware: a chip.

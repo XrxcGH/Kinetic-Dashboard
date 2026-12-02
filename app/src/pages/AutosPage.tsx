@@ -1,10 +1,16 @@
 // Autos & Field: big field view, the robot's choosers (route, alliance), Autonomous OpModes with INIT -> START and a
 // 30 s countdown, the live pose and its distance from the start pose ("ends within 1-2 in of its start"), and the
 // telemetry lines with READY / REFUSED / PROBLEM highlighted, and the planned route (topic kind 'route') step by step.
+// The Field card's Export PNG button saves a route sheet (CONTROLLERS-SPEC 8.1): the main part and "Save PNG…" export
+// the route chosen in its options (the first route by default, as in the Planned route card), and "All routes…" saves
+// every live route and every auto of the project folder at once.
 import { useCallback, useState } from 'react';
 import { useRobot } from '../robot/store';
 import { useRobotLive } from '../robot/selectors';
-import { FieldView, FIELD_DEFAULTS, FieldSettings, POSE_HINT, type FieldConfig } from '../widgets/special/FieldWidget';
+import { FieldView, FIELD_DEFAULTS, FieldSettings, POSE_HINT, useFieldSheetExport, type FieldConfig } from '../widgets/special/FieldWidget';
+import { ExportPngButton } from '../components/export/ExportPngButton';
+import { ExportAllDialog } from '../components/export/ExportAllDialog';
+import { loadProjectRouteSources } from '../autobuilder/exportRoutes';
 import { ChooserGroup } from '../widgets/special/ChooserWidgets';
 import { OdometryView, ODOMETRY_DEFAULTS, type OdometryConfig } from '../widgets/special/DriveWidgets';
 import { useOpModeSeen } from '../widgets/basic/common';
@@ -152,6 +158,8 @@ const VIEWS: { id: ViewSide; label: string; title: string; rotation: FieldConfig
 export default function AutosPage() {
   const [field, setField] = useFieldOverrides();
   const [showSettings, setShowSettings] = useState(false);
+  const [exportAll, setExportAll] = useState(false);
+  const sheet = useFieldSheetExport(field);
   const [odo, setOdo] = usePersistentConfig<OdometryConfig>('kinetic.autos.odometry', ODOMETRY_DEFAULTS);
   const telemetryOpMode = useRobot((s) => s.telemetry?.opMode);
   return (
@@ -172,6 +180,7 @@ export default function AutosPage() {
                 <HeadButton key={v.id} label={v.label} title={v.title} showLabel on={!field.mirror && field.rotation === v.rotation} aria-pressed={!field.mirror && field.rotation === v.rotation} onClick={() => setField({ rotation: v.rotation, mirror: false })} />
               ))}
               <HeadButton icon="sliders" label="Field settings" onClick={() => setShowSettings(true)} />
+              <ExportPngButton adapter={sheet.adapter} extraItems={[{ label: 'All routes…', onSelect: () => setExportAll(true) }]} />
             </>
           }
         >
@@ -215,6 +224,16 @@ export default function AutosPage() {
           </PanelCard>
         </div>
       </div>
+      {exportAll && (
+        <ExportAllDialog
+          onClose={() => setExportAll(false)}
+          defaultAlliance={sheet.alliance()}
+          load={async () => {
+            const files = await loadProjectRouteSources(sheet.view());
+            return { live: sheet.sources(), autos: files.autos, paths: files.paths, note: files.note };
+          }}
+        />
+      )}
       {showSettings && (
         <Modal title="Field settings" onClose={() => setShowSettings(false)} width={720}>
           <FieldSettings config={field} setConfig={setField} />

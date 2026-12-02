@@ -11,7 +11,7 @@
 //   page-hscroll, viewport-overflow, card-overflow, hscroll
 //   text-overlap                   two text runs drawn on top of each other
 //   chip-overlap                   badges, chips, or buttons that run into each other
-//   toast-covers                   a toast drawn over a card, a panel, or a canvas (toasts belong in their lane)
+//   toast-covers                   a toast drawn over a card, a panel, a canvas, or a dialog (toasts belong in their lane)
 //   toast-lane-tall                the open toast lane is taller than the page area it leaves
 //   padding-asym, padding-small, padding-asym-v, gap-uneven, icon-misalign
 //   align-inconsistent             one row of a card is centered while its siblings are left-aligned, or the reverse
@@ -626,13 +626,14 @@
     // ------------------------------------------------------------------------------------------ (c1) toasts over content
     // Toasts and tips have a lane of their own above the status bar (components/toast.tsx); the page area gets shorter
     // while one shows.  A toast (or a toast container with something drawn in it) whose box meets a card (.wf), a
-    // panel (.panel), or a canvas (the field, a graph) hides what is under it, however it got there.  One finding per
-    // toast and covered element; a canvas inside a covered card is not repeated.
+    // panel (.panel), a canvas (the field, a graph), or a dialog (the lane is layered above the backdrop, so a dialog
+    // must keep clear of it: --toast-clear in theme.css) hides what is under it, however it got there.  One finding per
+    // toast and covered element; a canvas inside a covered card or dialog is not repeated.
     {
       // A container (.toast-stack, .toast-lane) is judged by the toasts drawn in it, so an empty one never counts.
       const toastBoxes = [...document.querySelectorAll('.toast, [data-toast]')].filter((el) => !ignored(el) && visible(el) && !el.classList.contains('leaving'));
       if (toastBoxes.length) {
-        const targets = [...document.querySelectorAll('.wf, .panel, canvas')].filter((el) => {
+        const targets = [...document.querySelectorAll('.wf, .panel, canvas, [aria-modal="true"]')].filter((el) => {
           if (ignored(el) || !visible(el) || el.closest('.toast, .toast-stack, .toast-lane, [data-toast]')) return false;
           const r = R(el);
           return r.width / Z >= 24 && r.height / Z >= 24;
@@ -669,7 +670,7 @@
           for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!n.parentElement.closest('.sr-only, button')) words.push(n.textContent);
           const tText = words.join(' ').replace(/\s+/g, ' ').trim();
           for (const { el, x } of top) {
-            const what = el.tagName === 'CANVAS' ? 'canvas' : el.classList.contains('wf') ? 'card' : 'panel';
+            const what = el.tagName === 'CANVAS' ? 'canvas' : el.classList.contains('wf') ? 'card' : el.getAttribute('aria-modal') === 'true' ? 'dialog' : 'panel';
             add('toast-covers', el, x, `${tText.slice(0, 60)} ⟂ ${sel(el).split(' > ').pop()}`, `A toast covers a ${what}: "${tText.slice(0, 60)}" (${sel(toast).split(' > ').pop()}) is drawn over ${sel(el).split(' > ').pop()}${contextOf(el) ? ` ("${contextOf(el)}")` : ''} by ${Math.round((x.right - x.left) / Z)}x${Math.round((x.bottom - x.top) / Z)} px (CSS px). Toasts belong in the toast lane above the status bar, which pushes the page up while it shows.`, {
               toast: sel(toast),
             });
@@ -1105,7 +1106,8 @@
           const ch = c.height * kc;
           if ((cssBox.l < -0.5 || cssBox.t < -0.5 || cssBox.r > cw + 0.5 || cssBox.b > ch + 0.5) && once('out' + A.it.text))
             add('canvas-label-outside', c, inter(A.v, cr), A.it.text, `Canvas label "${A.it.text}" runs outside its canvas (${cname}) and is cut.`, { src: A.it.src });
-          if (A.it.px && A.it.px * k < 10 - 0.01 && once('small' + A.it.text))
+          // the PNG export dialog's preview is drawn at 0.5x on purpose: its text size is the PNG's, not the screen's
+          if (A.it.px && A.it.px * k < 10 - 0.01 && !c.matches('[data-export-preview]') && once('small' + A.it.text))
             add('canvas-label-small', c, A.v, A.it.text, `Canvas label "${A.it.text}" is ${Math.round(A.it.px * k * 10) / 10} px on screen (under 10 px) in ${cname}.`, { src: A.it.src });
           if (A.hiddenBy) {
             if (once('hid' + A.it.text))
