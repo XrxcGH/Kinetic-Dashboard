@@ -21,10 +21,12 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - The Field widget always follows your robot's odometry pose, even while an auto runs. The vision pose is a faded ghost that disappears after 1 second, and **Vision ghost** can turn it off.
 - New **Competition mode** setting (**Settings > Network**). It keeps the laptop from connecting to the robot, as the FTC rules require during matches, and turned on while connected it also tells the robot to turn Kinetic off. The connection bar then says **Off: competition mode**.
 - The **Tunables** page shows labels, units, ranges, and descriptions from `@KineticTunable`. It refuses values outside the range, shows **Locked while running** when a value can change only while no OpMode runs, and **Snapshot…** lists every value that differs from your code.
+- Gauges and dials are easier to read: the needle no longer runs through the value, small dials keep their end labels, and gauges, dials, and bars take keyboard focus. Number bars and the voltage view have a new **Scale** setting (**Even** or **Nice numbers**), and battery bars now label 4, 6, 8, 10, and 12 V.
 - Robot library: each pose or path can name its own field frame, and changing the field frame or robot size updates the Field widget right away.
 - Robot library: the AprilTag adapter ignores tags with no place on the field when it computes the robot pose, and prefers the best detection (more tags first, then the closest tag).
 - Robot library: two new roles, `gamePiece` and `loopTime`, for the default tabs' **Game piece** and **Loop time** cards.
 - Robot library: a web page from another site can still read the robot's data, but only the Kinetic app can write or delete files on the robot.
+- Robot library: odometry adapters (Pedro Pathing, Road Runner, Pinpoint, OTOS, and the others) now mark their field pose as odometry, so the Field widget follows it while an auto runs. The app also recognizes that pose from an older library.
 
 ## 1.3.0
 
