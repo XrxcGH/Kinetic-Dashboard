@@ -1,7 +1,7 @@
 // Canvas drawing helpers shared by widgets and pages: element sizing, device-pixel canvases, redraws after a style
 // change, theme colors and fonts, and the hatch pattern of no-go areas.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
-import { cssVar, seriesColor } from './theme';
+import { cssVar, seriesColors } from './theme';
 import { clamp } from './num';
 
 /** Measures an element with ResizeObserver (content box, CSS pixels). */
@@ -113,10 +113,18 @@ export function useCanvasLoop(draw: () => boolean | void, continuous = false): (
   }, []);
 }
 
+/** Reads a CSS variable by name ('--accent'); '' when it is not set.  cssVar for the screen, exportPalette().read for exports. */
+export type TokenReader = (name: string) => string;
+
 /** A color from a topic/op ("--accent" = CSS variable, anything else = CSS color) with a fallback. */
 export function resolveColor(c: unknown, fallback: string): string {
+  return resolveColorWith(cssVar, c, fallback);
+}
+
+/** resolveColor() with the CSS variables read through `read` (an export palette instead of the document). */
+export function resolveColorWith(read: TokenReader, c: unknown, fallback: string): string {
   if (typeof c !== 'string' || !c) return fallback;
-  if (c.startsWith('--')) return cssVar(c) || fallback;
+  if (c.startsWith('--')) return read(c) || fallback;
   return c;
 }
 
@@ -174,7 +182,7 @@ export function hatch(ctx: CanvasRenderingContext2D, color: string, alpha: numbe
   return pat ?? withAlpha(color, alpha * 0.5);
 }
 
-/** Theme colors for canvas drawing, read once per frame (call it inside draw(), themes can change). */
+/** Theme colors for canvas drawing: palette() for the screen, paletteFrom() for any token table (exports). */
 export interface Palette {
   bg: string;
   bg2: string;
@@ -194,22 +202,40 @@ export interface Palette {
   alt: string;
   /** Corner radius (px) for rounded shapes inside a widget (plot areas, info boxes): --radius-sm, 0 allowed. */
   radius: number;
+  /** The field mat (--field-bg, else --bg), its tiles (--field-tile, else --panel), and tile seams (--field-line, else --border). */
+  fieldBg: string;
+  fieldTile: string;
+  fieldLine: string;
 }
 
+/** Theme colors of the document (the screen), read once per frame (call it inside draw(), themes can change). */
 export function palette(): Palette {
   const cs = getComputedStyle(document.documentElement);
-  const v = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback;
+  return paletteFrom((name) => cs.getPropertyValue(name).trim(), seriesColors());
+}
+
+/**
+ * A Palette from any token source: `read` gives a CSS variable's value ('' when unset) and `series` the graph-line
+ * colors, whose fifth color is the `alt` fallback when --info is missing or equals the accent.  palette() passes the
+ * document and the live series; exports pass exportPalette(theme, accent).read and EXPORT_SERIES[theme].
+ */
+export function paletteFrom(read: TokenReader, series: readonly string[]): Palette {
+  const v = (name: string, fallback: string) => read(name).trim() || fallback;
   const text = v('--text', '#f5f1fb');
   const accent = v('--accent', '#b79ce0');
   const info = v('--info', '');
   const accentStrong = v('--accent-strong', accent);
   const r = parseFloat(v('--radius-sm', '8'));
+  const bg = v('--bg', '#15101f');
+  const panel = v('--panel', '#1f1832');
+  const border = v('--border', '#3b2f58');
+  const n = series.length;
   return {
-    bg: v('--bg', '#15101f'),
+    bg,
     bg2: v('--bg-2', '#110c1a'),
-    panel: v('--panel', '#1f1832'),
+    panel,
     panel2: v('--panel-2', '#281f40'),
-    border: v('--border', '#3b2f58'),
+    border,
     borderStrong: v('--border-strong', '#57477f'),
     text,
     text2: v('--text-2', text),
@@ -219,8 +245,11 @@ export function palette(): Palette {
     go: v('--go', '#7cc69a'),
     stop: v('--stop', '#f08e77'),
     warn: v('--warn', '#ffb81c'),
-    alt: info && info.toLowerCase() !== accent.toLowerCase() ? info : seriesColor(4),
+    alt: info && info.toLowerCase() !== accent.toLowerCase() ? info : n ? series[4 % n] : accent,
     radius: Number.isFinite(r) ? Math.max(0, r) : 8,
+    fieldBg: v('--field-bg', bg),
+    fieldTile: v('--field-tile', panel),
+    fieldLine: v('--field-line', border),
   };
 }
 
