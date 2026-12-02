@@ -1,0 +1,96 @@
+/* PNG export dialog and split button (components/export).  Classes use the xp- prefix; colors and corners come from
+   the brand.css tokens only.  The preview canvas is drawn by the sheet adapter at 0.5x and scales down to fit; it is
+   never cropped. */
+
+.xp-dialog {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+  min-width: 0;
+}
+
+/* one column: each label sits above its control, so long labels and the theme choices never squeeze each other */
+.form-grid.xp-options {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  align-items: start;
+  min-width: 0;
+}
+.xp-options > .label {
+  margin-top: var(--space-3);
+  overflow-wrap: anywhere;
+}
+.xp-options > .label:first-child {
+  margin-top: 0;
+}
+
+.xp-field {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.xp-team {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.xp-team-number {
+  width: 9ch;
+  flex: 0 0 auto;
+}
+.xp-team-name {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.xp-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.xp-preview {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+  max-height: 60vh;
+  overflow: auto;
+  min-width: 0;
+}
+
+.xp-preview-canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-xs);
+  box-shadow: var(--shadow-1);
+}
+
+.xp-split {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+@media (max-width: 860px) {
+  .xp-dialog {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* the preview's label reads like the option labels next to it */
+.xp-preview-wrap > .xp-preview-label {
+  color: var(--text-2);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
