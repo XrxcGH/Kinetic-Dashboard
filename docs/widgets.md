@@ -71,7 +71,7 @@ Drag a route topic (such as `Field/Auto`) from the Topics tab onto the grid to g
 
 ### Field settings
 
-Besides the topics to draw (robots, paths, and overlays), the frame, the view, the robot size, the field drawing, the trail, and the markers, the Field widget has these settings for routes and the pose source. See [Autos and the field](autos-field.md) for what each shape and color means.
+Besides the topics to draw (robots, paths, and overlays), the frame, the view, the robot size, the field drawing, the trail, and the markers, the Field widget has these settings for routes, the pose source, and the Auto Builder project's no-go areas. See [Autos and the field](autos-field.md) for what each shape and color means.
 
 | Setting | Default | Does |
 |---|---|---|
@@ -81,6 +81,7 @@ Besides the topics to draw (robots, paths, and overlays), the frame, the view, t
 | **Route display: Legend** | On | The legend in a field corner (also the **Legend** tool on the field). It is left out when the field is too small for it. |
 | **Pose source** | Show | Draws the main robot green and solid for a tag fix, or amber and dashed with an uncertainty ring for an odometry estimate. **Off** draws it in its usual color. |
 | **Pose source: tags topic** | Empty ("Tags topic: automatic") | Where to read the tag count when the pose has no 4th number. Empty uses `Limelight/tagCount` if the robot sends it, else `Limelight/valid`. |
+| **Show: No-go areas** | Off | Draws the no-go areas of your [Auto Builder](auto-builder.md#no-go-areas-and-collision-warnings) project, hatched and named (also the **No-go areas** tool on the field). The hint says where the project came from: the open Auto Builder project, the project folder, or the robot. A project made for a field of another size is not drawn. |
 
 The field stays usable at the smallest widget size: when there is no room, it hides labels and decorations instead of cutting them off.
 

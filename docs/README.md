@@ -23,7 +23,7 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 | [Tuning](tuning.md) | Live constants, saving them on the robot, writing them back into the code, and the PID tuner. |
 | [Shooter and vision](shooter-vision.md) | For robots with a shooter or a Limelight: the Limelight view, shot table builder, flywheel tuning, and the trajectory estimate. |
 | [Autos and the field](autos-field.md) | The 2D field, the planned route and how to read it, tag fix vs odometry, odometry checks, and picking and running autos. |
-| [Auto Builder](auto-builder.md) (coming in the next release) | Drawing paths on the field, robot size and speed limits, no-go areas and collision warnings, building autos from paths, waits, named commands, and groups, sending them to the robot without a redeploy, and tuning the path follower. |
+| [Auto Builder](auto-builder.md) | Drawing paths on the field, robot size and speed limits, no-go areas and collision warnings, building autos from paths, waits, named commands, and groups, sending them to the robot without a redeploy, and tuning the path follower. |
 | [Hardware](hardware.md) | Configured devices, the name check, live readings, and the device tester. |
 | [Code and deploy](code-deploy.md) | Getting code from GitHub, a folder, or the robot; building; deploying over Wi-Fi or USB. |
 | [Logs and replay](logs-replay.md) | Robot logs, recordings, and replaying a recording through every widget. |
