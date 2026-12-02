@@ -37,6 +37,8 @@ export interface DashMenuContext {
   toggleLock(): void;
   importTabs(): Promise<void>;
   resetDefault(): Promise<void>;
+  /** Stores the default tabs as a new named layout and opens it (the current layout is not changed). */
+  openDefaultsAsNew(): Promise<void>;
   clearCurrentTab(): Promise<void>;
   clearWholeLayout(): Promise<void>;
   openLoadRobot(): void;
@@ -67,6 +69,12 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
         { kind: 'sep' },
         { label: 'Import tabs from a file…', icon: <DashIcon name="import" />, onSelect: () => void c.importTabs() },
         { kind: 'sep' },
+        {
+          label: 'Open the default tabs as a new layout',
+          icon: <DashIcon name="layout" />,
+          desc: 'Your tabs stay; switch back in Settings → Layouts',
+          onSelect: () => void c.openDefaultsAsNew(),
+        },
         { label: 'Reset to the default layout…', icon: <DashIcon name="reset" />, danger: true, onSelect: () => void c.resetDefault() },
       ],
     },

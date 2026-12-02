@@ -4,6 +4,7 @@
 import type { DashboardLayout, DashboardTab, TabMode, WidgetInstance } from './types';
 import { isElectron, native } from '../lib/ipc';
 import { readLS, removeLS, writeLS } from '../lib/storage';
+import { mergeLayoutAutoRecord, parseLayoutAutoRecord, type LayoutAutoRecord } from './layoutRev';
 
 /**
  * Robot states a tab can follow.  The ids are saved in layouts ('disabled' = no OpMode running); never rename them.
@@ -97,7 +98,7 @@ const LS_INDEX = 'kinetic.layouts';
  * finish before the app quits, so the next start prefers this copy and writes it to disk properly.
  */
 const LS_PENDING = 'kinetic.layoutPending.';
-/** Per layout name: what the default layout generator made (see widgetFactory.adaptLayoutToRobot). */
+/** Per layout name: what the default layout generator made (LayoutAutoRecord; see defaultLayout.adaptLayoutToRobot). */
 const LS_AUTO = 'kinetic.layoutAuto.';
 
 export async function writeLayout(name: string, layout: DashboardLayout): Promise<void> {
@@ -207,31 +208,24 @@ export async function storeLayout(name: string, layout: DashboardLayout): Promis
 
 // ------------------------------------------------------------------------------------------------ generated default
 
-export interface LayoutAutoRecord {
-  /**
-   * Signature of the layout as the generator made it (widgetFactory.layoutSignature), or null when the layout was not
-   * generated.  The layout counts as untouched while its signature still matches.
-   */
-  sig: string | null;
-  /** Robot features the layout already has cards for, or that the user was already offered (never offered twice). */
-  features: string[];
-}
+// The record and its parsing are pure (layoutRev.ts, tested in node); they are re-exported here with the store helpers.
+export { DEFAULT_LAYOUT_GEN, parseLayoutAutoRecord, type LayoutAutoRecord } from './layoutRev';
 
 export function readLayoutAutoRecord(name: string): LayoutAutoRecord | null {
-  const raw = readLS(LS_AUTO + name);
-  if (!raw) return null;
-  try {
-    const o = JSON.parse(raw) as Partial<LayoutAutoRecord> | null;
-    if (!o || typeof o !== 'object') return null;
-    return {
-      sig: typeof o.sig === 'string' ? o.sig : null,
-      features: Array.isArray(o.features) ? o.features.filter((f): f is string => typeof f === 'string') : [],
-    };
-  } catch {
-    return null;
-  }
+  return parseLayoutAutoRecord(readLS(LS_AUTO + name));
 }
 
+/** Writes a whole record (renaming a layout copies its record this way). */
 export function writeLayoutAutoRecord(name: string, rec: LayoutAutoRecord) {
   writeLS(LS_AUTO + name, JSON.stringify(rec));
+}
+
+/**
+ * Changes some fields of a layout's record and keeps the others (its generation and the offer it was shown), so
+ * writing the features never loses them.  A layout with no record gets one: { sig: null, features: [] } plus `patch`.
+ */
+export function patchLayoutAutoRecord(name: string, patch: Partial<LayoutAutoRecord>): LayoutAutoRecord {
+  const rec = mergeLayoutAutoRecord(readLayoutAutoRecord(name), patch);
+  writeLayoutAutoRecord(name, rec);
+  return rec;
 }

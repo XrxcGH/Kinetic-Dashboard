@@ -1,0 +1,118 @@
+// The generation record of the default layout (DEFAULT-TABS-SPEC §8): which generator generation drew a layout, and
+// whether the one-time "New default tabs" offer was already shown for it.  A layout the user changed is never redrawn,
+// and a layout from an older generation (even an untouched one) is never redrawn by the new generator: it only gets
+// the offer, once per layout name.
+//
+// Pure (no React, no store, no DOM), so tests/layoutRev.test.mjs runs it in node: keep the imports relative, with the
+// .ts suffix, and type-only.
+import type { DashboardLayout, WidgetInstance } from './types.ts';
+
+/**
+ * The generation of the default layout generator.  1: the feature-driven tabs (before v1.4.0).  2: the slot tabs,
+ * whose cards find their data by role (DEFAULT-TABS-SPEC).  Raise it only when the generated tabs change in a way an
+ * existing user should be offered; never lower it.
+ */
+export const DEFAULT_LAYOUT_GEN = 2;
+
+/** Per layout name: what the default layout generator made (saved as kinetic.layoutAuto.<name>). */
+export interface LayoutAutoRecord {
+  /**
+   * Signature of the layout as the generator made it (defaultLayout.layoutSignature), or null when the layout was not
+   * generated.  The layout counts as untouched while its signature still matches.
+   */
+  sig: string | null;
+  /** Robot features the layout already has cards for, or that the user was already offered (never offered twice). */
+  features: string[];
+  /** The generator generation that drew the layout; absent means 1 (records written before generations existed). */
+  gen?: number;
+  /** The highest generation already offered for this layout name (the "New default tabs" offer shows once). */
+  offeredRev?: number;
+}
+
+const finite = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+
+/**
+ * Parses a stored record (the raw JSON text, or null when there is none).  It keeps `sig`, `features`, and a finite
+ * `gen` and `offeredRev`; anything else is dropped.  Unreadable text, or JSON that is not an object, is no record.
+ */
+export function parseLayoutAutoRecord(raw: string | null | undefined): LayoutAutoRecord | null {
+  if (!raw) return null;
+  let o: unknown;
+  try {
+    o = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const r = o as Record<string, unknown>;
+  const rec: LayoutAutoRecord = {
+    sig: typeof r.sig === 'string' ? r.sig : null,
+    features: Array.isArray(r.features) ? r.features.filter((f): f is string => typeof f === 'string') : [],
+  };
+  const gen = finite(r.gen);
+  const offeredRev = finite(r.offeredRev);
+  if (gen !== undefined) rec.gen = gen;
+  if (offeredRev !== undefined) rec.offeredRev = offeredRev;
+  return rec;
+}
+
+/**
+ * What the app may do with a layout, from its record and its current signature (DEFAULT-TABS-SPEC §8):
+ * - 'follow': the untouched current default.  It may be drawn again for the window and for the robot's features.
+ * - 'user': the user's layout (a current-generation layout they changed, or one from a newer app version).  Only the
+ *   per-feature "Cards for this robot" offer.
+ * - 'offer': a layout from an older generation, or with no record (imported, downloaded, or from the robot), that was
+ *   not offered the new defaults yet.  Show the one-time offer; never redraw it.
+ * - 'none': the same, already offered.  Treated as the user's layout.
+ */
+export type LayoutRevAction = 'follow' | 'user' | 'offer' | 'none';
+
+export function layoutRevAction(rec: LayoutAutoRecord | null | undefined, currentSig: string, gen: number = DEFAULT_LAYOUT_GEN): LayoutRevAction {
+  const drawnBy = rec?.gen ?? 1;
+  if (rec && drawnBy === gen) return rec.sig !== null && rec.sig === currentSig ? 'follow' : 'user';
+  // Drawn by a newer app version: never redraw it, and do not offer older defaults.
+  if (rec && drawnBy > gen) return 'user';
+  return (rec?.offeredRev ?? 0) >= gen ? 'none' : 'offer';
+}
+
+/**
+ * `patch` applied over a record, keeping every field it does not name (the generation and the offer shown), so writing
+ * the features never loses them.  No record is { sig: null, features: [] }.
+ */
+export function mergeLayoutAutoRecord(rec: LayoutAutoRecord | null | undefined, patch: Partial<LayoutAutoRecord>): LayoutAutoRecord {
+  const out: LayoutAutoRecord = { ...(rec ?? { sig: null, features: [] }) };
+  if (patch.sig !== undefined) out.sig = patch.sig;
+  out.features = (patch.features ?? out.features).slice();
+  if (patch.gen !== undefined) out.gen = patch.gen;
+  if (patch.offeredRev !== undefined) out.offeredRev = patch.offeredRev;
+  return out;
+}
+
+/** The record with the offer of generation `gen` marked as shown (a layout with no record gets an empty one). */
+export function markOffered(rec: LayoutAutoRecord | null | undefined, gen: number = DEFAULT_LAYOUT_GEN): LayoutAutoRecord {
+  const base: LayoutAutoRecord = rec ? { ...rec, features: rec.features.slice() } : { sig: null, features: [] };
+  base.offeredRev = Math.max(base.offeredRev ?? 0, gen);
+  return base;
+}
+
+/**
+ * true when the layout already has cards of the slot tabs (a card with a `config.slot`): a copy of the new defaults
+ * saved under another name, for example.  Such a layout needs no offer.
+ */
+export function layoutHasSlots(layout: DashboardLayout): boolean {
+  const has = (w: WidgetInstance): boolean => {
+    const slot = (w.config as { slot?: unknown } | undefined)?.slot;
+    return (typeof slot === 'string' && slot !== '') || (w.children ?? []).some(has);
+  };
+  return layout.tabs.some((t) => t.widgets.some(has));
+}
+
+/** The layout name for "Open as a new layout": `base`, else `base 2`, `base 3`, ... (names compare without case). */
+export function freeLayoutName(base: string, taken: Iterable<string>): string {
+  const used = new Set(Array.from(taken, (n) => n.trim().toLowerCase()));
+  if (!used.has(base.toLowerCase())) return base;
+  for (let i = 2; ; i++) {
+    const name = `${base} ${i}`;
+    if (!used.has(name.toLowerCase())) return name;
+  }
+}

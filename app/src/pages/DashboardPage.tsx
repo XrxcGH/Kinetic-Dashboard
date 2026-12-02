@@ -47,6 +47,7 @@ import { fittingWidgets, makeDefaultLayout, makeInstance, makeListLayout, showAs
 import { carryRoles } from '../dashboard/roleBind';
 import { modeForOpMode } from '../dashboard/robotEvents';
 import { dashMenuContribution } from '../dashboard/dashMenus';
+import { NewDefaultsOffer, openDefaultsAsNewLayout } from '../dashboard/NewDefaultsDialog';
 import { useDashShortcuts, type DashShortcutActions } from '../dashboard/useDashShortcuts';
 import { useSidePanelState } from '../dashboard/useSidePanelState';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
@@ -336,7 +337,7 @@ export default function DashboardPage() {
     const ok = await askConfirm({
       title: 'Reset to the default layout?',
       message:
-        'Your tabs are replaced by the default Setup, Autonomous, TeleOp, Testing, and Tuning tabs, sized for this window. They have cards for what the connected robot sends, and Kinetic adds cards when the robot sends more (a camera, choosers, a shooter, or a Limelight). Ctrl+Z undoes it.',
+        'Your tabs are replaced by the default Setup, Autonomous, TeleOp, Testing, and Tuning tabs, sized for this window. Each card finds its data by what it means, so it works with any robot, and a card with nothing to show says how to send it. Ctrl+Z undoes it.',
       okLabel: 'Reset layout',
       danger: true,
     });
@@ -344,9 +345,9 @@ export default function DashboardPage() {
   };
 
   /**
-   * Replaces the tabs with the default layout (one undo step).  makeDefaultLayout() picks the cards for what the
-   * connected robot sends and remembers the result as untouched, so cards for mechanisms the robot sends later are
-   * added by themselves (widgetFactory.adaptLayoutToRobot).
+   * Replaces the tabs with the default layout (one undo step).  makeDefaultLayout() remembers the result as the
+   * untouched current default, so it follows the window, and the Tuning cards for what the robot sends later are added
+   * by themselves (widgetFactory.adaptLayoutToRobot).
    */
   const applyDefaultLayout = () => replaceLayout(makeDefaultLayout());
 
@@ -422,6 +423,9 @@ export default function DashboardPage() {
     toggleLock,
     importTabs,
     resetDefault,
+    openDefaultsAsNew: async () => {
+      await openDefaultsAsNewLayout();
+    },
     clearCurrentTab,
     clearWholeLayout,
     openLoadRobot: () => setLoadRobot(true),
@@ -557,6 +561,8 @@ export default function DashboardPage() {
         )}
       </div>
 
+      {/* The one-time "New default tabs" offer for a layout an older Kinetic made (DEFAULT-TABS-SPEC §8). */}
+      <NewDefaultsOffer onReset={resetDefault} />
       {settingsFor && <WidgetSettingsModal tabId={settingsFor.tabId} widgetId={settingsFor.id} onClose={() => setSettingsFor(null)} />}
       {menu && <PopupMenu x={menu.x} y={menu.y} items={menu.items} label={menu.label} onClose={() => setMenu(null)} minWidth={250} />}
       {showShortcuts && <ShortcutsModal onClose={() => setShowShortcuts(false)} />}

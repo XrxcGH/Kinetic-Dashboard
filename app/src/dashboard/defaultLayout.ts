@@ -1,6 +1,11 @@
 // The generated default layout (Setup, Autonomous, TeleOp, Testing, Tuning) drawn for the grid on screen, the robot
 // features that add cards to it, keeping it fitted to the view while it is untouched, and adding cards when the robot
 // sends more.  widgetFactory re-exports everything here.
+//
+// Generation 2 (DEFAULT-TABS-SPEC): Setup, Autonomous, TeleOp, and Testing are data (defaultTabDefs.ts) packed for the
+// canvas by packTab() (layoutPack.ts); their cards find their data by role, so they are the same for every robot.
+// Only Tuning is still feature-driven.  Which layouts may be redrawn is decided by layoutRevAction() (layoutRev.ts):
+// only the untouched current default, never a layout the user changed or one an older generation drew.
 import type { TopicInfo } from '@shared/protocol';
 import { useRobot, type RobotStore } from '../robot/store';
 import { widgetDef } from './registry';
@@ -19,11 +24,11 @@ import {
   getVisibleSize,
   isFree,
   minCellsOf,
+  patchLayoutAutoRecord,
   readLayoutAutoRecord,
   sidePanelStartsOpen,
   uid,
   useLayout,
-  writeLayoutAutoRecord,
 } from './layoutStore';
 import { makeInstance, topicInfoFor, widgetTopics } from './widgetFactory';
 import { leafName } from '../lib/format';
@@ -32,6 +37,15 @@ import { listText } from '../lib/text';
 import { cssZoomFactor } from '../lib/uiScale';
 import { notify } from '../components/toast';
 import { findShotTable, hasFlywheelGains } from '../robot/discover';
+import { resolveRoles, type RoleBind } from './roleBind';
+import { packTab, type TabDef } from './layoutPack';
+import { CARD_MIN, DEFAULT_TAB_DEFS } from './defaultTabDefs';
+import { DEFAULT_LAYOUT_GEN, layoutRevAction } from './layoutRev';
+import { ALL_FEATURES, knownFeatures, topicFeatures, type RobotFeature } from './robotFeatures';
+
+export { DEFAULT_LAYOUT_GEN, layoutRevAction } from './layoutRev';
+export type { LayoutRevAction } from './layoutRev';
+export { topicFeatures, type RobotFeature } from './robotFeatures';
 
 // ------------------------------------------------------------------------------------------------ default layout
 
@@ -50,6 +64,10 @@ interface Spec {
   feature?: RobotFeature;
   /** Topics the card shows: a layout that already shows all of them does not need the card again. */
   covers?: string[];
+  /** The slot of a packed default tab (saved as `config.slot`, for "Use automatic" and coverage). */
+  slot?: string;
+  /** Role binds (saved as `config.roles`): the bound keys stay empty and the card finds its data by role. */
+  roles?: RoleBind[];
 }
 
 function build(spec: Spec): WidgetInstance {
@@ -57,7 +75,7 @@ function build(spec: Spec): WidgetInstance {
   const topic = spec.topic ? topicInfoFor(spec.topic.name, spec.topic) : undefined;
   if (!def) {
     // Widget type not registered (yet): keep the slot; the frame shows a friendly placeholder.
-    return {
+    const inst: WidgetInstance = {
       id: uid(),
       type: spec.type,
       title: spec.title ?? (topic ? leafName(topic.name) : spec.type),
@@ -67,6 +85,8 @@ function build(spec: Spec): WidgetInstance {
       h: spec.h,
       config: { ...(topic ? { topic: topic.name } : {}), ...(spec.config ?? {}) },
     };
+    withSlot(inst, spec);
+    return inst;
   }
   const inst = makeInstance(def, topic, { x: spec.x, y: spec.y, w: spec.w, h: spec.h, title: spec.title });
   for (const m of spec.more ?? []) {
@@ -79,7 +99,14 @@ function build(spec: Spec): WidgetInstance {
     }
   }
   if (spec.config) inst.config = { ...inst.config, ...spec.config };
+  withSlot(inst, spec);
   return inst;
+}
+
+/** Writes a spec's slot and role binds into the card's config (its own binds replace any the widget made itself). */
+function withSlot(inst: WidgetInstance, spec: Spec) {
+  if (spec.slot) inst.config = { ...inst.config, slot: spec.slot };
+  if (spec.roles?.length) inst.config = { ...inst.config, roles: spec.roles.map((r) => ({ ...r })) };
 }
 
 /** The space the default layout is drawn for, in 64 px units, and the factor to the real grid. */
@@ -237,32 +264,7 @@ function tab(name: string, mode: TabMode, specs: Spec[], cv: Canvas): DashboardT
   return t;
 }
 
-const D = (name: string, extra: Partial<TopicInfo> = {}) => ({ name, type: 'double' as const, writable: false, ...extra });
-const B = (name: string) => ({ name, type: 'boolean' as const, writable: false });
-const S = (name: string, extra: Partial<TopicInfo> = {}) => ({ name, type: 'string' as const, writable: false, ...extra });
-
 // ------------------------------------------------------------------------------------------------ robot features
-
-/**
- * Things a robot can send that have their own cards in the default layout.  Every robot gets the generic cards
- * (battery, alerts, OpMode control, robot log, telemetry, the field, the match timer, a graph, and the PID tuner); a
- * feature adds the cards that only make sense when the robot sends it.  The names are saved (layoutStore), so never
- * rename them.
- */
-const ALL_FEATURES = [
-  'choosers',
-  'camera',
-  'shooterSpeed',
-  'atSpeed',
-  'range',
-  'flywheel',
-  'shotTable',
-  'llValid',
-  'llStatus',
-  'llAngles',
-  'limelight',
-] as const;
-export type RobotFeature = (typeof ALL_FEATURES)[number];
 
 type FeatureSet = ReadonlySet<RobotFeature>;
 
@@ -282,25 +284,12 @@ const FEATURE_NOUN: Record<RobotFeature, string> = {
 };
 
 /**
- * The features the robot sends now: its topics, its cameras (hello), and its tunables.  The topic names are the ones
- * the built-in shooter and Limelight widgets read by default, so a feature appears exactly when its cards would show
- * data.
+ * The features the robot sends now: its topics, by role (topicFeatures in robotFeatures.ts), its cameras (hello), and
+ * its tunables (a flywheel's gains, a shot table).
  */
 export function detectRobotFeatures(s: Pick<RobotStore, 'topics' | 'hello' | 'tunableById'> = useRobot.getState()): Set<RobotFeature> {
-  const out = new Set<RobotFeature>();
-  const t = s.topics;
-  if (Object.hasOwn(t, 'Shooter/VelocityTps')) out.add('shooterSpeed');
-  if (Object.hasOwn(t, 'Shooter/AtSpeed')) out.add('atSpeed');
-  if (Object.hasOwn(t, 'Shooter/RangeIn')) out.add('range');
-  if (Object.hasOwn(t, 'Limelight/valid')) out.add('llValid');
-  if (Object.hasOwn(t, 'Limelight/status')) out.add('llStatus');
-  if (Object.hasOwn(t, 'Limelight/tx')) out.add('llAngles');
-  for (const name in t) {
-    if (name.startsWith('Limelight/')) out.add('limelight');
-    if (t[name]?.kind === 'chooser') out.add('choosers');
-  }
-  if ((s.hello?.cameras?.length ?? 0) > 0 || out.has('limelight')) out.add('camera');
-  if (out.has('shooterSpeed') || hasFlywheelGains(s.tunableById)) out.add('flywheel');
+  const out = topicFeatures(s.topics, s.hello?.cameras?.length ?? 0);
+  if (hasFlywheelGains(s.tunableById)) out.add('flywheel');
   if (findShotTable(s.tunableById)) out.add('shotTable');
   return out;
 }
@@ -328,178 +317,57 @@ interface DefaultTab {
   specs: Spec[];
 }
 
+/** The At speed card's bind: the first mechanism group with an at-target topic (DEFAULT-TABS-SPEC §4.5). */
+const AT_SPEED_ROLES: readonly RoleBind[] = [{ key: 'topic', bind: 'mechanism', role: 'atTarget', group: '$first' }];
+
+/** A packed default tab (defaultTabDefs.ts) as specs in 64 px units: every card keeps its slot and role binds. */
+function packedSpecs(def: TabDef, W: number, H: number): Spec[] {
+  return packTab(def, W, H).map((p) => ({
+    type: p.type,
+    title: p.title,
+    x: p.x,
+    y: p.y,
+    w: p.w,
+    h: p.h,
+    slot: p.slot,
+    ...(p.config ? { config: p.config } : {}),
+    ...(p.roles ? { roles: p.roles } : {}),
+  }));
+}
+
 /**
- * The tabs of the default layout for a set of robot features, in 64 px units.  With no features this is the generic
- * layout that fits any robot; each feature adds its cards and gives them the slots the generic cards had.  With
- * every feature it is the shooter and Limelight layout the app had before it became generic.
+ * The tabs of the default layout, in 64 px units.  Setup, Autonomous, TeleOp, and Testing are the packed slot tabs
+ * (DEFAULT-TABS-SPEC §4): the same for every robot, since each card finds its data by role and says what it needs
+ * when the robot does not send it.  Tuning is feature-driven (§4.5): with no features it is the PID tuner, telemetry,
+ * and a graph; a flywheel, a shooter's at-speed topic, a Limelight, and a shot table add their cards.
  */
 function defaultTabs(f: FeatureSet, cv: Canvas): DefaultTab[] {
-  const { W, H } = cv;
-  const half = (n: number) => Math.ceil(n / 2);
+  const { W } = cv;
   const has = (k: RobotFeature) => f.has(k);
 
-  // A card factory: (x, y, w, h) in 64 px units makes a spec of this type and title, with `extra` (topics, settings, and
-  // the robot feature it is for).
+  // A card factory: (x, y, w, h) in 64 px units makes a spec of this type and title, with `extra` (settings, role
+  // binds, and the robot feature it is for).
   const card =
     (type: string, title: string, extra: Partial<Spec> = {}) =>
     (x: number, y: number, w: number, h: number): Spec => ({ type, x, y, w, h, title, ...extra });
 
-  // ---- cards that need a robot feature
-  const choosers = card('chooserGroup', 'Auto choices', {
-    // Every chooser the robot publishes (route, alliance, start side, and so on), whatever its name.
-    config: { topics: null },
-    feature: 'choosers',
-    covers: chooserTopics(),
-  });
-  // The legend names the target and actual series.
-  const shooterGraph = card('graph', 'Shooter speed', {
-    topic: D('Shooter/VelocityTps', { meta: { units: 'ticks/s' } }),
-    more: [D('Shooter/TargetTps', { meta: { units: 'ticks/s' } })],
-    feature: 'shooterSpeed',
-    covers: ['Shooter/VelocityTps', 'Shooter/TargetTps'],
-  });
-  const hasTarget = card('boolean-box', 'Has target', {
-    topic: B('Limelight/valid'),
-    config: { trueText: 'TARGET', falseText: 'NO TARGET' },
-    feature: 'llValid',
-    covers: ['Limelight/valid'],
-  });
+  // ---- Tuning cards
+  // At speed finds its topic by role; it counts as shown when the layout already shows the topic it resolves to.
+  const atName = resolveRoles({ topics: useRobot.getState().topics }, AT_SPEED_ROLES).get('topic')?.value;
   const atSpeed = card('boolean-box', 'At speed', {
-    topic: B('Shooter/AtSpeed'),
-    config: { trueText: 'AT SPEED', falseText: 'NOT READY' },
+    config: { topic: '', trueText: 'AT SPEED', falseText: 'NOT READY' },
+    roles: AT_SPEED_ROLES.map((r) => ({ ...r })),
     feature: 'atSpeed',
-    covers: ['Shooter/AtSpeed'],
+    covers: typeof atName === 'string' && atName ? [atName] : [],
   });
-  const llStatus = card('value', 'Limelight', { topic: S('Limelight/status'), feature: 'llStatus', covers: ['Limelight/status'] });
-  const range = card('value', 'Range (in)', { topic: D('Shooter/RangeIn', { meta: { units: 'in' } }), feature: 'range', covers: ['Shooter/RangeIn'] });
-  const llAngles = card('graph', 'Limelight tx / ty', {
-    topic: D('Limelight/tx'),
-    more: [D('Limelight/ty')],
-    feature: 'llAngles',
-    covers: ['Limelight/tx', 'Limelight/ty'],
-  });
-  const camera = card('camera', 'Camera', { feature: 'camera' });
   const flywheelTuner = card('flywheelTuner', 'Flywheel tuner', { feature: 'flywheel' });
   const limelight = card('limelight', 'Limelight', { feature: 'limelight' });
   const shotTable = card('shotTable', 'Shot table', { feature: 'shotTable' });
-
-  // ---- generic cards
-  const battery = card('battery', 'Battery');
-  const alerts = card('alerts', 'Alerts');
-  const opMode = card('opmode-control', 'OpMode');
-  const log = card('log', 'Robot log');
   const telemetry = card('telemetry', 'Telemetry');
-  const field = card('field', 'Field');
-  const timer = card('match-timer', 'Match time');
   // No topic yet: the card asks for one ("Choose topic"), and topics dropped on it become lines.
   const graph = card('graph', 'Graph');
   // Unbound: the tuner asks for a setpoint and a measurement topic (an arm, a lift, a drive, or a flywheel).
   const pidTuner = card('pidTuner', 'PID tuner');
-
-  // ---- Setup (shown while no OpMode runs: before a match and between tests)
-  // Three columns: status (battery, the target, alerts), choices and the OpMode card, and the field.
-  const sA = W >= 17 ? 4 : 3;
-  const sField = Math.min(W - sA - (W >= 17 ? 5 : 4), H + 1); // the field is square: no wider than it is tall
-  const sB = W - sA - sField;
-  const sFieldH = Math.min(H, sField + 1);
-  const sTop = has('choosers') ? 4 : 0; // rows above the OpMode card
-  // The OpMode card needs 3 rows (select, INIT / START / STOP, state); the rest of its column shows the robot log.
-  const sOp = has('choosers') && H - 7 < 2 ? H - 4 : 3;
-  const sStatus = has('llValid') ? 4 : 2;
-  const setup: Spec[] = [
-    battery(0, 0, sA, 2),
-    ...(has('llValid') ? [hasTarget(0, 2, sA, 2)] : []),
-    alerts(0, sStatus, sA, H - sStatus),
-    ...(has('choosers') ? [choosers(sA, 0, sB, 4)] : []),
-    opMode(sA, sTop, sB, sOp),
-    ...(H - sTop - sOp >= 2 ? [log(sA, sTop + sOp, sB, H - sTop - sOp)] : []),
-    field(sA + sB, 0, sField, H - sFieldH >= 2 ? sFieldH : H),
-    ...(H - sFieldH >= 2 ? [telemetry(sA + sB, sFieldH, sField, H - sFieldH)] : []),
-  ];
-
-  // ---- Autonomous
-  // Three columns: the field over the battery, the choices over the OpMode card, and the match timer over the camera
-  // and telemetry.  Without a camera, telemetry fills the right column.
-  const aMid = 4;
-  const aField = W >= 17 ? Math.min(9, Math.max(6, H - 2)) : W >= 15 ? 6 : W >= 13 ? 5 : 4;
-  const aRight = W - aField - aMid;
-  const aTall = H >= 10;
-  const aFieldH = Math.min(H - 2, aField + 1);
-  const aUnder = H - 2 - aFieldH; // rows between the field and the battery
-  const aCam = has('camera');
-  // Telemetry sits in the right column when there is room; otherwise under the field, or below the window.
-  const aTeleRight = !aCam || aTall;
-  const aUnderCard = aUnder >= 2 ? (aTeleRight ? log : telemetry) : null;
-  const aTop = has('choosers') ? 4 : 0;
-  const aOp = has('choosers') && H - 7 < 2 ? H - 4 : 3; // the OpMode card is sized to its content; alerts fill the rest
-  const auto: Spec[] = [
-    field(0, 0, aField, aUnderCard || aTall ? aFieldH : H - 2),
-    ...(aUnderCard ? [aUnderCard(0, aFieldH, aField, aUnder)] : []),
-    battery(0, aTall && aUnder < 2 ? aFieldH : H - 2, aField, aTall && aUnder < 2 ? H - aFieldH : 2),
-    ...(has('choosers') ? [choosers(aField, 0, aMid, 4)] : []),
-    opMode(aField, aTop, aMid, aOp),
-    ...(H - aTop - aOp >= 2 ? [alerts(aField, aTop + aOp, aMid, H - aTop - aOp)] : []),
-    timer(aField + aMid, 0, aRight, 3),
-    ...(aCam ? [camera(aField + aMid, 3, aRight, aTall ? 4 : H - 3)] : []),
-    !aCam
-      ? telemetry(aField + aMid, 3, aRight, H - 3)
-      : aTall
-        ? telemetry(aField + aMid, 7, aRight, H - 7)
-        : aUnderCard
-          ? null
-          : telemetry(0, H, W, 4),
-  ].filter((s): s is Spec => !!s);
-
-  // ---- TeleOp
-  // Left: the match timer over the robot's ready lights (or alerts).  Middle: the shooter graph, or telemetry, with
-  // the Limelight status and the range under it.  Right: the camera, telemetry (or the robot log), and the battery.
-  const tLeft = W >= 16 ? 4 : 3;
-  const tRight = W >= 19 ? 6 : W >= 16 ? 5 : 4;
-  const tMid = W - tLeft - tRight;
-  const t1 = Math.ceil(H / 3); // the left column splits the height in three
-  const t2 = Math.ceil((H - t1) / 2);
-  const t3 = H - t1 - t2;
-  const tCam = Math.min(5, Math.max(3, Math.round(H * 0.4)));
-  const lights = [has('atSpeed') ? atSpeed : null, has('llValid') ? hasTarget : null].filter((c): c is NonNullable<typeof c> => !!c);
-  const tGraph = has('shooterSpeed');
-  const tValues = [has('llStatus') ? llStatus : null, has('range') ? range : null].filter((c): c is NonNullable<typeof c> => !!c);
-  const tMainH = tValues.length ? H - 2 : H;
-  const tRightTop = has('camera') ? tCam : 0;
-  const teleop: Spec[] = [
-    timer(0, 0, tLeft, t1),
-    ...(lights.length === 0
-      ? [alerts(0, t1, tLeft, H - t1)]
-      : lights.length === 1
-        ? [lights[0](0, t1, tLeft, t2), alerts(0, t1 + t2, tLeft, t3)]
-        : [lights[0](0, t1, tLeft, t2), lights[1](0, t1 + t2, tLeft, t3)]),
-    tGraph ? shooterGraph(tLeft, 0, tMid, tMainH) : telemetry(tLeft, 0, tMid, tMainH),
-    ...(tValues.length === 2
-      ? [tValues[0](tLeft, H - 2, half(tMid), 2), tValues[1](tLeft + half(tMid), H - 2, tMid - half(tMid), 2)]
-      : tValues.length === 1
-        ? [tValues[0](tLeft, H - 2, tMid, 2)]
-        : []),
-    ...(has('camera') ? [camera(tLeft + tMid, 0, tRight, tCam)] : []),
-    (tGraph ? telemetry : log)(tLeft + tMid, tRightTop, tRight, H - tRightTop - 2),
-    battery(tLeft + tMid, H - 2, tRight, 2),
-  ];
-
-  // ---- Testing
-  // OpMode control, the battery, and the log; telemetry; and graphs (the shooter and Limelight ones when the robot sends
-  // them, otherwise one graph that asks for its topics).
-  const xLeft = W >= 17 ? 5 : 4;
-  const xTele = W >= 17 ? 6 : 4;
-  const xGraph = W - xLeft - xTele;
-  const xGraphs = [has('shooterSpeed') ? shooterGraph : null, has('llAngles') ? llAngles : null].filter((c): c is NonNullable<typeof c> => !!c);
-  if (!xGraphs.length) xGraphs.push(graph);
-  const testing: Spec[] = [
-    opMode(0, 0, xLeft, 3),
-    battery(0, 3, xLeft, 2),
-    log(0, 5, xLeft, H - 5),
-    telemetry(xLeft, 0, xTele, H),
-    ...(xGraphs.length === 2
-      ? [xGraphs[0](xLeft + xTele, 0, xGraph, half(H)), xGraphs[1](xLeft + xTele, half(H), xGraph, H - half(H))]
-      : [xGraphs[0](xLeft + xTele, 0, xGraph, H)]),
-  ];
 
   // ---- Tuning
   // The tuners and the shot table each need about 9 columns to show their two halves side by side, so this tab is
@@ -555,40 +423,54 @@ function defaultTabs(f: FeatureSet, cv: Canvas): DefaultTab[] {
   }
 
   return [
-    { name: 'Setup', mode: 'disabled', specs: setup },
-    { name: 'Autonomous', mode: 'auto', specs: auto },
-    { name: 'TeleOp', mode: 'teleop', specs: teleop },
-    { name: 'Testing', mode: 'testing', specs: testing },
+    ...DEFAULT_TAB_DEFS.map((def): DefaultTab => ({ name: def.name, mode: def.mode, specs: packedSpecs(def, cv.W, cv.H) })),
     { name: 'Tuning', mode: 'none', specs: tuning },
   ];
 }
 
+let cardMinChecked = false;
+
+/**
+ * Development builds only: warns once when CARD_MIN (defaultTabDefs.ts, which cannot import the widget registry) no
+ * longer matches a widget's minSize.  fitToMinSizes() still enforces the real minimum.
+ */
+function checkCardMin() {
+  if (cardMinChecked || !import.meta.env.DEV) return;
+  cardMinChecked = true;
+  for (const [type, min] of Object.entries(CARD_MIN)) {
+    const real = widgetDef(type)?.minSize;
+    if (!real) console.warn(`CARD_MIN drift: ${type} is not a registered widget type`);
+    else if (real.w !== min.w || real.h !== min.h) console.warn(`CARD_MIN drift: ${type} is ${min.w}x${min.h} in CARD_MIN, ${real.w}x${real.h} in its minSize`);
+  }
+}
+
 function buildDefaultLayout(f: FeatureSet, cv: Canvas): DashboardLayout {
+  checkCardMin();
   return { version: 1, tabs: defaultTabs(f, cv).map((t) => tab(t.name, t.mode, t.specs, cv)) };
 }
 
 /**
- * The layout used on first start (and by "Reset to the default layout"): Setup, Autonomous, TeleOp, Testing, Tuning.
- * Its cards fit any robot; `features` (by default what the connected robot sends now) adds the cards for a shooter,
- * a Limelight, a camera, auto choosers, and a shot table.  Cards for features the robot sends later are added by
- * adaptLayoutToRobot().
+ * The layout used on first start (and by "Reset to the default layout" and "Open the default tabs as a new layout"):
+ * Setup, Autonomous, TeleOp, Testing, and Tuning.  Its cards fit any robot: each finds its data by what the data means
+ * (its role), and a card with nothing to show says how to send it.  `features` (by default what the connected robot
+ * sends now) adds the Tuning cards for a flywheel, a shooter's at-speed topic, a Limelight, and a shot table; cards for
+ * features the robot sends later are added by adaptLayoutToRobot().
  *
  * It is drawn for the grid the user can see: on the first start the side panel opens only in a window at least
  * 1600 px wide, so a 1024 x 640 window gets about 14 x 7 cells (11 x 7 at 125 % UI scale), a 1366 x 768 laptop
  * 17 x 8, and a 1920 x 1080 screen 20 x 11 (beside the panel).  Every tab fits that grid without sideways scrolling
- * (Tuning is taller on purpose; on a grid narrower than 11 columns the cards that do not fit move below the others),
- * and fitDefaultLayoutToView() draws it again while it is untouched if the grid on screen gets narrower or wider.
- * Cards have a 36 px title bar and 12 px of padding, so nothing is shorter than 2 rows and single values are at least
- * 3 x 2; titles are short enough to show in full on their cards.
+ * (cards that do not fit go below the fold, never a required one; Tuning is taller on purpose), and
+ * fitDefaultLayoutToView() draws it again while it is untouched if the grid on screen gets narrower or wider.
  *
- * The result is remembered as the generated layout of the current layout name, so it counts as untouched until the
- * user changes it.
+ * The result is remembered as the generated layout (generation DEFAULT_LAYOUT_GEN) of `opts.name`, by default the
+ * current layout name, so it counts as untouched until the user changes it.  The rest of that record (the offer it
+ * was shown) is kept.
  */
-export function makeDefaultLayout(features?: Iterable<RobotFeature>): DashboardLayout {
+export function makeDefaultLayout(features?: Iterable<RobotFeature>, opts: { name?: string } = {}): DashboardLayout {
   const r = useRobot.getState();
   const f = new Set<RobotFeature>(features ?? (r.source === 'live' ? detectRobotFeatures(r) : []));
   const layout = buildDefaultLayout(f, canvasFor());
-  writeLayoutAutoRecord(useLayout.getState().name, { sig: layoutSignature(layout), features: Array.from(f) });
+  patchLayoutAutoRecord(opts.name ?? useLayout.getState().name, { sig: layoutSignature(layout), features: Array.from(f), gen: DEFAULT_LAYOUT_GEN });
   return layout;
 }
 
@@ -642,8 +524,9 @@ function keepIdentities(prev: DashboardLayout, next: DashboardLayout): Dashboard
  * Keeps the generated default layout drawn for the grid on screen.  The default is drawn for the grid the user can
  * see when it is made; while it is untouched it follows that grid: a smaller window or a larger UI scale (or a
  * first-start estimate that was a little off) draws it again narrower, so it never scrolls sideways, and a larger
- * window draws it again wider.  Opening the side panel does not count (see sidePanelOpen), and a
- * layout the user changed, or locked, is never touched.  Not an undo step: the user did not change it.
+ * window draws it again wider.  Opening the side panel does not count (see sidePanelOpen).  Only the untouched
+ * current default follows (layoutRevAction 'follow'): a layout the user changed or locked, or one an older generation
+ * of the generator drew, is never touched.  Not an undo step: the user did not change it.
  */
 export function fitDefaultLayoutToView() {
   const l = useLayout.getState();
@@ -651,9 +534,8 @@ export function fitDefaultLayoutToView() {
   const seen = getVisibleSize();
   if (!seen.measured || sidePanelOpen()) return;
   const rec = readLayoutAutoRecord(l.name);
-  if (!rec?.sig || rec.sig !== layoutSignature(l.layout)) return;
-  const features = new Set<RobotFeature>(rec.features.filter((x): x is RobotFeature => (ALL_FEATURES as readonly string[]).includes(x)));
-  const drawn = buildDefaultLayout(features, canvasFor());
+  if (!rec || layoutRevAction(rec, layoutSignature(l.layout)) !== 'follow') return;
+  const drawn = buildDefaultLayout(knownFeatures(rec.features), canvasFor());
   if (layoutShape(drawn) === layoutShape(l.layout)) return;
   const width = layoutCols(l.layout);
   // Only the width counts: a tab may be taller than the grid, never wider.  A change of height alone (a window made
@@ -663,7 +545,7 @@ export function fitDefaultLayoutToView() {
   if (layoutCols(drawn) > seen.cols && layoutCols(drawn) >= width) return;
   const next = keepIdentities(l.layout, drawn);
   commit(() => next, { undo: false });
-  writeLayoutAutoRecord(l.name, { sig: layoutSignature(next), features: rec.features });
+  patchLayoutAutoRecord(l.name, { sig: layoutSignature(next) });
 }
 
 let fitTimer: number | null = null;
@@ -695,13 +577,18 @@ export function layoutSignature(layout: DashboardLayout): string {
   return JSON.stringify(layout.tabs.map((t) => [t.name, t.mode ?? '', t.widgets.map(widgetSig)]));
 }
 
-/** Topics a layout shows anywhere, and the widget types it has (a chooser group with no list shows every chooser). */
+/**
+ * Topics a layout shows anywhere, and the widget types it has (a chooser group with no list shows every chooser).  A
+ * role-bound card counts as showing the topic it finds on this robot (widgetTopics with the robot's topics), so the
+ * `covers` check of the Tuning cards sees it.  layoutSignature() and widgetSig() keep the raw form.
+ */
 function layoutContents(layout: DashboardLayout): { topics: Set<string>; types: Set<string> } {
+  const robotTopics = useRobot.getState().topics;
   const topics = new Set<string>();
   const types = new Set<string>();
   const visit = (w: WidgetInstance) => {
     types.add(w.type);
-    for (const n of widgetTopics(w)) topics.add(n);
+    for (const n of widgetTopics(w, robotTopics)) topics.add(n);
     if (w.type === 'chooserGroup') {
       const list = (w.config as { topics?: unknown }).topics;
       if (!Array.isArray(list) || !list.length) for (const n of chooserTopics()) topics.add(n);
@@ -719,6 +606,8 @@ interface Addition {
   tabName: string;
   mode: TabMode;
   widget: WidgetInstance;
+  /** The robot feature the card is for. */
+  feature?: RobotFeature;
 }
 
 /**
@@ -747,7 +636,7 @@ function missingCards(layout: DashboardLayout, fresh: FeatureSet, all: FeatureSe
       const spot = findFreeSpot(others, inst.w, inst.h, getVisibleCols());
       const widget = { ...inst, ...spot };
       placed.set(key, [...others, widget]);
-      out.push({ tabIndex, tabName: dt.name, mode: dt.mode, widget });
+      out.push({ tabIndex, tabName: dt.name, mode: dt.mode, widget, feature: spec.feature });
     }
   }
   return out;
@@ -780,9 +669,12 @@ function addCards(additions: Addition[]) {
 /**
  * Called (debounced) when the robot's topics, cameras, or tunables change.  When the robot sends a feature the
  * layout has no cards for yet:
- *   - the layout is still exactly as the generator made it (and unlocked): it is made again with the new feature,
- *     which only adds cards (they take over slots of generic cards; nothing the user made is lost; Ctrl+Z undoes it);
- *   - otherwise a note offers to add the missing cards to free cells of the matching tabs.
+ *   - the layout is the untouched current default (layoutRevAction 'follow', and unlocked): it is drawn again with the
+ *     new feature, which only adds Tuning cards (nothing the user made is lost; Ctrl+Z undoes it).  When that changes
+ *     nothing on screen (most features own no card in generation 2: the slot tabs find their data by role), the
+ *     feature is only recorded, with no note;
+ *   - otherwise (the user's layout, or one an older generation drew) a note offers to add the missing cards to free
+ *     cells of the matching tabs, or the feature is recorded silently when it has no missing card.
  * Each feature is handled once per layout, so the note never comes back for it.  Cards are never removed because a
  * robot does not send something: many robots publish their mechanism topics only while an OpMode runs.
  */
@@ -794,28 +686,38 @@ export function adaptLayoutToRobot() {
   const found = detectRobotFeatures(r);
   if (!found.size) return;
   const rec = readLayoutAutoRecord(l.name);
-  const known = new Set<RobotFeature>((rec?.features ?? []).filter((x): x is RobotFeature => (ALL_FEATURES as readonly string[]).includes(x)));
+  const known = knownFeatures(rec?.features ?? []);
   const fresh = new Set<RobotFeature>(Array.from(found).filter((x) => !known.has(x)));
   if (!fresh.size) return;
   const all = new Set<RobotFeature>([...known, ...found]);
-  const nouns = listText(featureNouns(fresh));
+  // Feature names this app version does not know (a newer version wrote them) stay in the record.
+  const features = Array.from(new Set<string>([...(rec?.features ?? []), ...all]));
 
-  if (rec?.sig && !l.locked && rec.sig === layoutSignature(l.layout)) {
-    const next = buildDefaultLayout(all, canvasFor());
-    // Keep the tab ids, so the open tab stays open.
-    next.tabs = next.tabs.map((t) => {
-      const old = l.layout.tabs.find((o) => o.name === t.name);
-      return old ? { ...t, id: old.id } : t;
-    });
+  if (!l.locked && layoutRevAction(rec, layoutSignature(l.layout)) === 'follow') {
+    const cv = canvasFor();
+    const drawn = buildDefaultLayout(all, cv);
+    // No card to add (the same layout with and without the new features, or exactly the one on screen): remember the
+    // features, so they are not checked again, and say nothing.
+    if (layoutShape(drawn) === layoutShape(l.layout) || layoutShape(drawn) === layoutShape(buildDefaultLayout(known, cv))) {
+      patchLayoutAutoRecord(l.name, { features });
+      return;
+    }
+    // The open tab stays open, and the cards that stay glide to their new cells.
+    const next = keepIdentities(l.layout, drawn);
     commit(() => next);
-    writeLayoutAutoRecord(l.name, { sig: layoutSignature(next), features: Array.from(all) });
+    patchLayoutAutoRecord(l.name, { sig: layoutSignature(next), features });
+    // Named by the features that brought cards (a camera or choosers alone add none: the slot tabs show them already).
+    const owning = new Set(defaultTabs(all, cv).flatMap((t) => t.specs.map((sp) => sp.feature)));
+    const nouns = listText(featureNouns(Array.from(fresh).filter((x) => owning.has(x))));
     notify(`The dashboard now has cards for this robot's ${nouns}. Ctrl+Z undoes it.`, 'ok', { title: 'Cards added', timeoutMs: 8000 });
     return;
   }
 
   // The user's own layout: offer the cards once, and change nothing until they accept.
-  writeLayoutAutoRecord(l.name, { sig: rec?.sig ?? null, features: Array.from(all) });
-  const count = missingCards(l.layout, fresh, all).length;
+  patchLayoutAutoRecord(l.name, { features });
+  const missing = missingCards(l.layout, fresh, all);
+  const count = missing.length;
+  const nouns = listText(featureNouns(missing.flatMap((a) => (a.feature ? [a.feature] : []))));
   if (!count) return;
   notify(`This robot sends data for its ${nouns}. Add ${count === 1 ? 'a card' : `${count} cards`} for ${count === 1 ? 'it' : 'them'} to free space on your tabs?`, 'info', {
     title: 'Cards for this robot',
