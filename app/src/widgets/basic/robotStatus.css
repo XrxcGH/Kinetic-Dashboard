@@ -1,0 +1,327 @@
+/* Robot status (.rs) and Readouts (.ro) cards, and their help list dialog (.rs-help): DEFAULT-TABS-SPEC §6.4 and §6.8.
+   Colors are theme tokens only (Ink and Paper, any team color).  Status is never color alone: every tone has a glyph or a
+   word beside it.  Long values truncate with a tooltip; rows scroll inside the card; nothing clips. */
+
+/* ---------------------------------------------------------------------------------- tones (scoped to these cards) */
+:is(.rs, .ro) .tone-ok {
+  color: var(--go);
+}
+:is(.rs, .ro) .tone-warn {
+  color: var(--warn);
+}
+:is(.rs, .ro) .tone-err {
+  color: var(--stop);
+}
+:is(.rs, .ro) .tone-off {
+  color: var(--muted);
+}
+:is(.rs, .ro) .tone-info {
+  color: var(--text);
+}
+
+/* ---------------------------------------------------------------------------------- Robot status */
+.rs {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.rs-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* Six 22 px rows and a two-line next step fit a 4×4 card without scrolling. */
+.rs-rows {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rs-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  min-width: 0;
+}
+.rs-label {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 8.4em;
+  margin: 0;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.rs-label.rs-label-icon {
+  width: auto;
+}
+.rs-icon {
+  flex: none;
+  color: var(--muted);
+}
+.rs-label-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rs-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+}
+.rs-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rs-op {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.rs-chip {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--panel-2);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.rs-chip.tone-ok {
+  background: var(--go-soft);
+}
+.rs-chip.tone-warn {
+  background: var(--warn-soft);
+}
+.rs-chip.tone-off {
+  border-color: var(--border);
+}
+.rs-link {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* The one next step, under the rows. */
+.rs-step {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: var(--bw-radius, 6px);
+  background: var(--panel-2);
+  font-size: 12.5px;
+}
+.rs-step.tone-info {
+  background: var(--accent-soft);
+}
+.rs-step.tone-ok {
+  background: var(--go-soft);
+  font-weight: 600;
+}
+.rs-step.tone-warn {
+  background: var(--warn-soft);
+}
+.rs-step-icon-mark {
+  flex: none;
+}
+.rs-step-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rs-step-line .rs-step-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rs-step.rs-step-icon {
+  justify-content: flex-end;
+  padding: 0;
+  background: none;
+}
+
+/* ---------------------------------------------------------------------------------- Readouts */
+.ro {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.ro-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.ro-rows {
+  margin: 0;
+}
+.ro-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 24px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--border);
+}
+.ro-row:last-child {
+  border-bottom: none;
+}
+.ro-label {
+  flex: 0 1 auto;
+  min-width: 3em;
+  max-width: 55%;
+  margin: 0;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ro-dd {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  text-align: right;
+}
+.ro-value {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.ro-units {
+  color: var(--muted);
+  font-weight: 400;
+}
+.ro-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 12px;
+}
+.ro-foot-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Readouts settings: one box per row. */
+.ro-edit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ro-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--bw-radius, 6px);
+}
+.ro-edit-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ro-edit-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ro-edit-tools {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+.ro-edit-topic {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ro-edit-topic > input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* ---------------------------------------------------------------------------------- help list dialog */
+.rs-help {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.rs-help-item + .rs-help-item {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.rs-help-title {
+  margin: 0 0 2px;
+  font-size: 14px;
+}
+.rs-help-where {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.rs-help-text {
+  margin: 4px 0;
+  line-height: 1.45;
+}
+.rs-help-code {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 6px 0;
+}
+.rs-help-code > pre {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--bw-radius, 6px);
+  background: var(--bg-2);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rs-help-note {
+  margin: 4px 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.rs-help-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}

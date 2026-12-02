@@ -4,6 +4,15 @@ import { valueWidgets } from './values';
 import { graphWidgets } from './graphs';
 import { inputWidgets } from './inputs';
 import { robotWidgets } from './robot';
+import { robotStatus } from './RobotStatusWidget';
+import { readouts } from './ReadoutsWidget';
 import './basic.css';
 
-export const basicWidgets: WidgetDefinition[] = [...valueWidgets, ...graphWidgets, ...inputWidgets, ...robotWidgets] as WidgetDefinition[];
+export const basicWidgets: WidgetDefinition[] = [
+  ...valueWidgets,
+  readouts,
+  ...graphWidgets,
+  ...inputWidgets,
+  ...robotWidgets,
+  robotStatus,
+] as WidgetDefinition[];
