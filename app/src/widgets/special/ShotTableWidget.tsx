@@ -15,6 +15,8 @@ import { NumberInput, Row, TopicInput, TunablePicker } from '../../components/pi
 import { monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useStyleVersion, withAlpha } from '../../lib/canvas';
 import { fx, num } from '../../lib/num';
 import { Icon } from '../../components/panelKit';
+import { useShooterTopic } from '../../tuning/shooterTopics';
+import { MechanismRow } from './TunerWidgets';
 import '../../components/panelKit.css';
 
 /** Why there is no table to edit: offline, or no double[][] tunable named SHOT_TABLE (or the chosen one) on the robot. */
@@ -67,19 +69,39 @@ function ShotTopicsNote({ rangeTopic, targetTopic }: { rangeTopic: string; targe
   );
 }
 
+/** The shot table card's settings: the shared table settings plus the mechanism group its topics are found in. */
+export interface ShotTableWidgetConfig extends ShotTableConfig {
+  /** The mechanism group whose range, target, and actual topics are found by role ('' or absent = the shooter's). */
+  group?: string;
+}
+
+/**
+ * The table settings with the topics found by role in the chosen mechanism group.  With no group chosen the table
+ * hook finds them itself (automatic: the shooter's group); a topic found here reaches it as a chosen name.
+ */
+function useGroupTopics(raw: ShotTableWidgetConfig): ShotTableConfig {
+  const group = (raw.group ?? '').trim();
+  const d = SHOT_TABLE_DEFAULTS;
+  const range = useShooterTopic(group ? (raw.rangeTopic ?? d.rangeTopic) : '', d.rangeTopic, 'range', group);
+  const target = useShooterTopic(group ? (raw.targetTopic ?? d.targetTopic) : '', d.targetTopic, 'target', group);
+  const actual = useShooterTopic(group ? (raw.actualTopic ?? d.actualTopic) : '', d.actualTopic, 'actual', group);
+  if (!group) return raw;
+  return { ...raw, rangeTopic: range.name, targetTopic: target.name, actualTopic: actual.name };
+}
+
 export function ShotTableEditor({
   config: raw,
   onSettings,
   page,
 }: {
-  config: ShotTableConfig;
-  setConfig?(p: Partial<ShotTableConfig>): void;
+  config: ShotTableWidgetConfig;
+  setConfig?(p: Partial<ShotTableWidgetConfig>): void;
   /** Opens the shot table settings (pages); on a dashboard card the card's own settings are used. */
   onSettings?: () => void;
   /** On a page: the empty state gets a box of its own. */
   page?: boolean;
 }) {
-  const st = useShotTable(raw);
+  const st = useShotTable(useGroupTopics(raw));
   const { config, field, rows, sorted, problems, draft } = st;
   const wc = useWriteToCode();
   const [boxRef, box] = useElementSize<HTMLDivElement>();
@@ -529,24 +551,26 @@ export function ShotChart({ rows, rangeTopic, targetTopic, actualTopic }: { rows
   );
 }
 
-function ShotTableWidget({ config, setConfig }: WidgetProps<ShotTableConfig>) {
+function ShotTableWidget({ config, setConfig }: WidgetProps<ShotTableWidgetConfig>) {
   return <ShotTableEditor config={config} setConfig={setConfig} />;
 }
 
-export function ShotTableSettings({ config: raw, setConfig }: WidgetSettingsProps<ShotTableConfig>) {
-  const config = { ...SHOT_TABLE_DEFAULTS, ...raw };
+export function ShotTableSettings({ config: raw, setConfig }: WidgetSettingsProps<ShotTableWidgetConfig>) {
+  const config: ShotTableWidgetConfig = { ...SHOT_TABLE_DEFAULTS, ...raw };
+  const byRole = 'Empty or the built-in name: found by role in the mechanism.';
   return (
     <div className="form-grid">
       <Row label="Table tunable" hint="A double[][] of {distance_in, speed_tps} rows.">
         <TunablePicker value={config.tunableId} onChange={(v) => setConfig({ tunableId: v })} accept={(f) => f.type === 'double[][]' || f.type === 'int[][]'} autoLabel="(automatic: SHOT_TABLE)" />
       </Row>
-      <Row label="Range topic">
+      <MechanismRow value={config.group} onChange={(g) => setConfig({ group: g })} />
+      <Row label="Range topic" hint={byRole}>
         <TopicInput value={config.rangeTopic} onChange={(v) => setConfig({ rangeTopic: v })} />
       </Row>
-      <Row label="Target speed topic">
+      <Row label="Target speed topic" hint={byRole}>
         <TopicInput value={config.targetTopic} onChange={(v) => setConfig({ targetTopic: v })} />
       </Row>
-      <Row label="Actual speed topic">
+      <Row label="Actual speed topic" hint={byRole}>
         <TopicInput value={config.actualTopic} onChange={(v) => setConfig({ actualTopic: v })} />
       </Row>
       <Row label="Robot record button" hint="When on, Record row also presses this robot button so the robot logs the row.">
@@ -573,7 +597,7 @@ export function ShotTableSettings({ config: raw, setConfig }: WidgetSettingsProp
   );
 }
 
-export const shotTableWidget: WidgetDefinition<ShotTableConfig> = {
+export const shotTableWidget: WidgetDefinition<ShotTableWidgetConfig> = {
   type: 'shotTable',
   name: 'Shot table',
   category: 'Tuning',

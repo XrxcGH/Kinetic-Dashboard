@@ -5,7 +5,7 @@ import { roleGroups, type RoleName, type TopicInfo, type TopicKind, type Tunable
 import { useRobot } from './store';
 import { progressTopicName } from '../field/routePlan';
 import { rankPoseTopics } from './poseRank';
-import { roleTopicFor, type RoleTopicResult, type RoleTopicSpec, type TopicMap } from './roles';
+import { findRoleGains, roleTopicFor, type RoleTopicResult, type RoleTopicSpec, type TopicMap } from './roles';
 
 export {
   MECHANISM_ROLES,
@@ -170,9 +170,20 @@ export function hasFlywheelGains(byId: Record<string, TunableField>): boolean {
   return ids.length >= 2 && ids.every((id) => /FLYWHEEL|SHOOTER|LAUNCH/i.test(byId[id]?.name ?? ''));
 }
 
+/**
+ * Controller gains of a mechanism group, best first: findRoleGains (tunables with role 'gain' in the group, then
+ * writable 'gain' topics of the group as "topic:<name>" ids); for a flywheel with none, findFlywheelPidf.
+ */
+export function findGains(byId: Record<string, TunableField>, topics: TopicMap, group: string, opts: { flywheel?: boolean } = {}): string[] {
+  const byRole = group ? findRoleGains(byId, topics, group) : [];
+  if (byRole.length || !opts.flywheel) return byRole;
+  return findFlywheelPidf(byId);
+}
+
 /** Scores how likely a tunable is a control gain (for the gain picker's ordering). */
 export function gainScore(f: TunableField): number {
   if (!['double', 'float', 'int', 'long'].includes(f.type)) return 0;
+  if (f.role === 'gain') return 6;
   const n = f.name.toUpperCase();
   if (/PIDF?_?[PIDF]$/.test(n)) return 5;
   if (/(^|_)K_?[PIDFSVA]$/.test(n) || /^K[PIDFSVA]$/.test(n)) return 4;

@@ -15,9 +15,12 @@ import { usePersistentConfig } from '../../lib/storage';
 import { Icon, Stat } from '../../components/panelKit';
 import { shortName, WidgetState } from '../basic/common';
 import { useShooterTopic } from '../../tuning/shooterTopics';
+import { MechanismRow } from './TunerWidgets';
 import '../../components/panelKit.css';
 
 export interface TrajectoryConfig {
+  /** The mechanism group whose range and target topics are found by role ('' or absent = automatic: the shooter's). */
+  group?: string;
   useLiveDistance: boolean;
   distanceTopic: string;
   distanceIn: number;
@@ -30,6 +33,7 @@ export interface TrajectoryConfig {
 }
 
 export const TRAJECTORY_DEFAULTS: TrajectoryConfig = {
+  group: '',
   useLiveDistance: true,
   distanceTopic: 'Shooter/RangeIn',
   distanceIn: 39,
@@ -90,9 +94,10 @@ function ModelForm({ model, set }: { model: ShooterModel; set(p: Partial<Shooter
 
 export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
   const merged = { ...TRAJECTORY_DEFAULTS, ...raw };
-  // Still on the built-in Shooter/ names and this robot has none of them: read its own range and target topics.
-  const distance = useShooterTopic(merged.distanceTopic, TRAJECTORY_DEFAULTS.distanceTopic, 'range');
-  const target = useShooterTopic(merged.targetTopic, TRAJECTORY_DEFAULTS.targetTopic, 'target');
+  // Still on the built-in Shooter/ names (or empty): read the range and target by role in the mechanism group, then the
+  // built-in names, then this robot's own names (shooterTopics.ts).
+  const distance = useShooterTopic(merged.distanceTopic, TRAJECTORY_DEFAULTS.distanceTopic, 'range', merged.group ?? '');
+  const target = useShooterTopic(merged.targetTopic, TRAJECTORY_DEFAULTS.targetTopic, 'target', merged.group ?? '');
   const config = { ...merged, distanceTopic: distance.name, targetTopic: target.name };
   const distanceMissing = useRobot(
     (s) => config.useLiveDistance && !!config.distanceTopic && s.topicsListed && s.source === 'live' && !(config.distanceTopic in s.topics) && s.values[config.distanceTopic] === undefined,
@@ -400,6 +405,11 @@ export function TrajectorySettings({ config: raw, setConfig }: WidgetSettingsPro
   const config = { ...TRAJECTORY_DEFAULTS, ...raw };
   return (
     <div className="form-grid">
+      <MechanismRow
+        value={config.group}
+        onChange={(g) => setConfig({ group: g })}
+        hint="The mechanism group whose range and target speed are found by role, when those topics are empty or the built-in names."
+      />
       <Row label="Distance">
         <div className="col">
           <label className="checkbox">
