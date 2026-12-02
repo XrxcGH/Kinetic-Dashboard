@@ -20,8 +20,18 @@ const hook = [
 register('data:text/javascript,' + encodeURIComponent(hook));
 
 const {
+  COMPARE_AUTO,
   FIELD_DEFAULTS,
+  GHOST_HIDE_MS,
+  GHOST_MIN_ALPHA,
+  compareModeOf,
   displayFrameOf,
+  effectiveCompareTopic,
+  fieldPoseTopics,
+  ghostAgeText,
+  ghostCaptureAgeTopic,
+  ghostState,
+  ghostValidTopic,
   fieldSizeOf,
   inchesText,
   keepOutAlliance,
@@ -33,6 +43,7 @@ const {
   tilesOf,
   topicFrameOf,
 } = await import('../src/widgets/special/fieldConfig.ts');
+const { rankPoseTopics } = await import('../src/robot/poseRank.ts');
 const { DEFAULT_FIELD_PRESET, FIELD_PRESETS } = await import('../src/field/presets/index.ts');
 
 const season = FIELD_PRESETS.find((p) => p.id === DEFAULT_FIELD_PRESET);
@@ -203,4 +214,116 @@ test('keepOutHint names the source or says why nothing shows', () => {
 test('inchesText keeps at most two decimals', () => {
   assert.equal(inchesText(141.348), '141.35');
   assert.equal(inchesText(144), '144');
+});
+
+// ------------------------------------------------------------------------------------------------ vision ghost (5 R3, VISION V3)
+
+/** The simulator's poses: odometry Field/Robot (group Robot, which has a chassisSpeeds topic), the planned
+ *  Field/AutoPose, and the Limelight's vision pose (role visionPose, group Limelight) with its validity topic. */
+const pose = (meta = {}) => ({ kind: 'pose', type: 'double[]', meta });
+/** TopicInfo carries its own name (findTopicByRole returns it). */
+const named = (map) => Object.fromEntries(Object.entries(map).map(([name, t]) => [name, { name, ...t }]));
+const simTopics = named({
+  'Field/AutoPose': pose(),
+  'Field/Robot': pose({ group: 'Robot' }),
+  'Robot/Velocity': { kind: 'number', type: 'double[]', meta: { role: 'chassisSpeeds', group: 'Robot' } },
+  'Field/Limelight': pose({ role: 'visionPose', group: 'Limelight', frame: 'ftc' }),
+  'Limelight/valid': { kind: 'boolean', type: 'boolean', meta: { role: 'visionValid', group: 'Limelight' } },
+});
+
+test('compareModeOf: the built-in default is automatic, empty is off, any other name is a topic', () => {
+  assert.equal(COMPARE_AUTO, 'Field/Vision');
+  assert.equal(FIELD_DEFAULTS.compareTopic, COMPARE_AUTO);
+  assert.equal(compareModeOf(COMPARE_AUTO), 'auto');
+  assert.equal(compareModeOf(undefined), 'auto');
+  // a saved layout where the user cleared the field keeps meaning "no ghost"
+  assert.equal(compareModeOf(''), 'off');
+  assert.equal(compareModeOf('  '), 'off');
+  assert.equal(compareModeOf('Webcam/Pose'), 'topic');
+});
+
+test('effectiveCompareTopic resolves the vision pose by role, never for the only pose', () => {
+  assert.equal(effectiveCompareTopic(COMPARE_AUTO, simTopics), 'Field/Limelight');
+  assert.equal(effectiveCompareTopic('', simTopics), undefined);
+  assert.equal(effectiveCompareTopic('Field/AutoPose', simTopics), 'Field/AutoPose');
+  // the vision pose is the robot's only pose: it is the main robot, with no ghost
+  assert.equal(effectiveCompareTopic(COMPARE_AUTO, { 'Field/Limelight': simTopics['Field/Limelight'] }), undefined);
+  // a renamed camera group and pose name still resolve by role (any team's names)
+  const webcam = named({
+    'Field/Drive': pose({ group: 'Drive' }),
+    'Drive/Heading': { kind: 'number', type: 'double', meta: { role: 'heading', group: 'Drive' } },
+    'Cam/BotPose': pose({ role: 'visionPose', group: 'Front Cam' }),
+  });
+  assert.equal(effectiveCompareTopic(COMPARE_AUTO, webcam), 'Cam/BotPose');
+  // older robot code: the legacy name, no role
+  assert.equal(effectiveCompareTopic(COMPARE_AUTO, named({ 'Field/Robot': pose(), 'Field/Vision': pose() })), 'Field/Vision');
+  // no vision pose at all
+  assert.equal(effectiveCompareTopic(COMPARE_AUTO, named({ 'Field/Robot': pose() })), undefined);
+});
+
+test('fieldPoseTopics: odometry first, the ghost left out, the only pose kept as main', () => {
+  const ranked = rankPoseTopics(simTopics);
+  const cmp = effectiveCompareTopic(COMPARE_AUTO, simTopics);
+  // Field/Robot stays main while Kinetic Auto publishes Field/AutoPose (which sorts first by name)
+  assert.deepEqual(fieldPoseTopics(null, ranked, cmp, simTopics), ['Field/Robot', 'Field/AutoPose']);
+  assert.deepEqual(fieldPoseTopics([], ranked, cmp, simTopics), ['Field/Robot', 'Field/AutoPose']);
+  // ghost off: the vision pose is not drawn as a robot either (a stale camera estimate is not a robot)
+  assert.deepEqual(fieldPoseTopics(null, ranked, undefined, simTopics), ['Field/Robot', 'Field/AutoPose']);
+  // a configured list is kept as is, without a ghost the user typed
+  assert.deepEqual(fieldPoseTopics(['Field/Limelight', 'Field/AutoPose'], ranked, 'Field/Limelight', simTopics), ['Field/AutoPose']);
+  // a layout whose only robot is the vision pose: automatic draws no ghost, so the vision pose is the main robot
+  const layout = ['Field/Limelight'];
+  assert.equal(effectiveCompareTopic(COMPARE_AUTO, simTopics, layout), undefined);
+  assert.deepEqual(fieldPoseTopics(layout, ranked, effectiveCompareTopic(COMPARE_AUTO, simTopics, layout), simTopics), ['Field/Limelight']);
+  // a configured list without the vision pose keeps the automatic ghost
+  assert.equal(effectiveCompareTopic(COMPARE_AUTO, simTopics, ['Field/Robot']), 'Field/Limelight');
+  // a typed topic stays the ghost even when the list names it
+  assert.equal(effectiveCompareTopic('Field/Limelight', simTopics, layout), 'Field/Limelight');
+  const only = { 'Field/Limelight': simTopics['Field/Limelight'] };
+  assert.deepEqual(fieldPoseTopics(null, rankPoseTopics(only), effectiveCompareTopic(COMPARE_AUTO, only), only), ['Field/Limelight']);
+});
+
+test('ghostValidTopic and ghostCaptureAgeTopic look in the pose camera group', () => {
+  assert.equal(ghostValidTopic(simTopics, 'Field/Limelight'), 'Limelight/valid');
+  // no meta.group: no validity gate (the folder "Field" is not a camera)
+  assert.equal(ghostValidTopic({ ...simTopics, ...named({ 'Field/Vision': pose() }) }, 'Field/Vision'), undefined);
+  assert.equal(ghostCaptureAgeTopic(simTopics, 'Field/Limelight'), undefined);
+  const capNamed = { ...simTopics, ...named({ 'Limelight/captureAgeMs': { kind: 'number', type: 'double', meta: {} } }) };
+  assert.equal(ghostCaptureAgeTopic(capNamed, 'Field/Limelight'), 'Limelight/captureAgeMs');
+  const byRole = { ...simTopics, ...named({ 'Limelight/capture': { kind: 'number', type: 'double', meta: { role: 'captureAgeMs', group: 'Limelight' } } }) };
+  assert.equal(ghostCaptureAgeTopic(byRole, 'Field/Limelight'), 'Limelight/capture');
+});
+
+test('ghostState fades the ghost with its age and hides it after 1 s or without a target', () => {
+  const st = (values, valueTs, topics = simTopics) => ({ topics, values, valueTs });
+  const p = [10, 20, 0];
+  // fresh: full opacity
+  const fresh = ghostState(st({ 'Field/Limelight': p, 'Limelight/valid': true }, { 'Field/Limelight': 5000 }), 'Field/Limelight', 5000);
+  assert.deepEqual(fresh, { show: true, ageMs: 0, alpha: 1 });
+  // half a second old: half faded
+  const half = ghostState(st({ 'Field/Limelight': p, 'Limelight/valid': true }, { 'Field/Limelight': 5000 }), 'Field/Limelight', 5500);
+  assert.equal(half.show, true);
+  assert.equal(half.ageMs, 500);
+  assert.ok(Math.abs(half.alpha - (1 + GHOST_MIN_ALPHA) / 2) < 1e-9);
+  // 1 s old (the robot keeps its last value when no tag is in view): hidden
+  assert.equal(ghostState(st({ 'Field/Limelight': p }, { 'Field/Limelight': 5000 }), 'Field/Limelight', 5000 + GHOST_HIDE_MS).show, false);
+  // the camera sees no target: hidden at once, whatever the age
+  assert.equal(ghostState(st({ 'Field/Limelight': p, 'Limelight/valid': false }, { 'Field/Limelight': 5000 }), 'Field/Limelight', 5000).show, false);
+  assert.equal(ghostState(st({ 'Field/Limelight': p, 'Limelight/valid': 0 }, { 'Field/Limelight': 5000 }), 'Field/Limelight', 5000).show, false);
+  // no robot clock yet: shown, unfaded, age unknown
+  assert.deepEqual(ghostState(st({ 'Field/Limelight': p }, {}), 'Field/Limelight', 0), { show: true, alpha: 1 });
+  // no pose value: nothing to show
+  assert.equal(ghostState(st({}, {}), 'Field/Limelight', 5000).show, false);
+  // the camera's capture age wins: 300 ms at capture plus 200 ms since it arrived
+  const capTopics = { ...simTopics, ...named({ 'Limelight/captureAgeMs': { kind: 'number', type: 'double', meta: {} } }) };
+  const ts = { 'Field/Limelight': 5000, 'Limelight/captureAgeMs': 5000 };
+  assert.equal(ghostState(st({ 'Field/Limelight': p, 'Limelight/captureAgeMs': 300 }, ts, capTopics), 'Field/Limelight', 5200).ageMs, 500);
+  assert.equal(ghostState(st({ 'Field/Limelight': p, 'Limelight/captureAgeMs': 900 }, ts, capTopics), 'Field/Limelight', 5200).show, false);
+});
+
+test('ghostAgeText', () => {
+  // no-break spaces, so the info box never wraps inside the age
+  assert.equal(ghostAgeText(300), '0.3 s old');
+  assert.equal(ghostAgeText(0), '0.0 s old');
+  assert.equal(ghostAgeText(-5), '0.0 s old');
 });

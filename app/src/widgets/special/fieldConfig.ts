@@ -1,9 +1,12 @@
 // The Field widget's config: its shape and defaults, the app defaults filled in, the frame of a topic and of the
 // readouts, the robot footprint to draw (with its settings hint), and the Auto Builder project's no-go areas (which
-// alliance, whether they fit the field, and their settings hint).  No React components or DOM drawing, so it has a
-// node test (tests/fieldConfig.test.mjs), and its relative imports keep their .ts extension for that.
+// alliance, whether they fit the field, and their settings hint), and the vision ghost (which topic, by role, and how
+// old it is).  No React components or DOM drawing, so it has a node test (tests/fieldConfig.test.mjs), and its relative
+// imports keep their .ts extension for that.
 import type { TopicInfo } from '@shared/protocol';
-import { AUTO_TOPICS } from '../../../shared/protocol.ts';
+import { AUTO_TOPICS, findTopicByRole } from '../../../shared/protocol.ts';
+import { autoCompareTopic } from '../../robot/poseRank.ts';
+import { topicGroup, VISION_POSE_ROLES } from '../../robot/roles.ts';
 import type { Frame, Rotation } from '../../field/fieldView.ts';
 import { DEFAULT_FIELD_PRESET, fieldPreset } from '../../field/presets/index.ts';
 import { asFieldFrame, parseRoutePlan, robotSizeFromMeta } from '../../field/routePlan.ts';
@@ -26,7 +29,11 @@ export interface FieldConfig {
   pathTopics: string[] | null;
   /** null = every topic of kind 'field'. */
   overlayTopics: string[] | null;
-  /** A second pose (e.g. the vision estimate) drawn as a ghost with its distance to the main pose. '' = none. */
+  /**
+   * The vision ghost: a second pose drawn dashed with its distance to the main pose.  The built-in default
+   * (COMPARE_AUTO, 'Field/Vision') means automatic: the robot's vision pose by role (autoCompareTopic).  '' = no ghost
+   * (a saved layout where the user cleared it).  Any other name is the user's topic.
+   */
   compareTopic: string;
   /**
    * Frame for the readouts and for topics that do not say their frame.  undefined = the app default (Settings > Project >
@@ -67,6 +74,129 @@ export interface FieldConfig {
   showKeepOuts: boolean;
 }
 
+// ------------------------------------------------------------------------------------------------ vision ghost
+
+/** The stored compareTopic that means "automatic: the vision pose" (the built-in default; saved layouts contain it). */
+export const COMPARE_AUTO = 'Field/Vision';
+/** The vision ghost hides once its pose is this old (ms). */
+export const GHOST_HIDE_MS = 1000;
+/** The ghost's opacity just before it hides (it fades from 1 to this over GHOST_HIDE_MS). */
+export const GHOST_MIN_ALPHA = 0.35;
+
+export type CompareMode = 'auto' | 'topic' | 'off';
+
+/** What a stored compareTopic means: the built-in default is automatic, '' is off, anything else the user's topic. */
+export function compareModeOf(setting: string | undefined): CompareMode {
+  if (setting === undefined || setting === COMPARE_AUTO) return 'auto';
+  return setting.trim() ? 'topic' : 'off';
+}
+
+/**
+ * The topic the vision ghost draws now, or undefined for none: automatic resolves the vision pose by role
+ * (autoCompareTopic: none when the vision pose is the robot's only pose, which is then drawn as the main robot, and none
+ * when the field's own pose list names it, as a layout whose only robot is the vision pose does); off draws none; a
+ * user's topic is drawn as typed.  Never written back into the config.
+ */
+export function effectiveCompareTopic(
+  setting: string | undefined,
+  topics: Record<string, TopicInfo>,
+  poseSetting?: readonly string[] | null,
+): string | undefined {
+  const mode = compareModeOf(setting);
+  if (mode === 'off') return undefined;
+  if (mode === 'topic') return setting!.trim();
+  const auto = autoCompareTopic(topics);
+  return auto && poseSetting && poseSetting.includes(auto) ? undefined : auto;
+}
+
+/** Topics with a vision pose role (VISION_POSE_ROLES): a camera's estimate, never drawn as a robot beside one. */
+function isVisionPoseTopic(topics: Record<string, TopicInfo>, name: string): boolean {
+  const role = topics[name]?.meta?.role;
+  return typeof role === 'string' && VISION_POSE_ROLES.includes(role);
+}
+
+/**
+ * The poses a field draws, main first, without the ghost's topic: the configured list as is, else every pose ranked
+ * best first (rankPoseTopics: an odometry pose is main) without the vision poses, which are only ever the ghost (a
+ * stale camera estimate is not a robot).  A robot whose only poses are vision poses draws them, the best as main.
+ */
+export function fieldPoseTopics(
+  configured: string[] | null | undefined,
+  ranked: readonly string[],
+  compare: string | undefined,
+  topics: Record<string, TopicInfo>,
+): string[] {
+  let list: readonly string[];
+  if (configured && configured.length) list = configured;
+  else {
+    const robots = ranked.filter((n) => !isVisionPoseTopic(topics, n));
+    list = robots.length ? robots : ranked;
+  }
+  return compare ? list.filter((n) => n !== compare) : [...list];
+}
+
+/** The validity topic of the ghost's camera (role visionValid in the pose's meta.group), when the robot publishes one. */
+export function ghostValidTopic(topics: Record<string, TopicInfo>, compare: string): string | undefined {
+  const g = topics[compare]?.meta?.group;
+  return typeof g === 'string' && g.trim() ? findTopicByRole(topics, 'visionValid', g) : undefined;
+}
+
+/** The capture age topic of the ghost's camera: role captureAgeMs in its group, else "<group>/captureAgeMs". */
+export function ghostCaptureAgeTopic(topics: Record<string, TopicInfo>, compare: string): string | undefined {
+  const g = topicGroup(topics, compare);
+  if (!g) return undefined;
+  return findTopicByRole(topics, 'captureAgeMs', g) ?? (topics[`${g}/captureAgeMs`] ? `${g}/captureAgeMs` : undefined);
+}
+
+export interface GhostState {
+  /** Draw the ghost (and its compare readout). */
+  show: boolean;
+  /** How old the vision pose is (ms), when known. */
+  ageMs?: number;
+  /** Opacity of the ghost's outline (1 fresh, GHOST_MIN_ALPHA just before it hides). */
+  alpha: number;
+}
+
+/**
+ * Whether the vision ghost shows, how old it is, and how faded.  Hidden when its camera says it sees no target (the
+ * visionValid topic in the pose's group is false or 0), or once the pose is GHOST_HIDE_MS old: the capture age (the
+ * camera's captureAgeMs plus the time since that value arrived) when the robot publishes one, else the time since the
+ * pose last changed.  An unknown age (no robot clock yet) shows the ghost unfaded.  `now` is the robot clock
+ * (robotNowMs).
+ */
+export function ghostState(
+  st: { topics: Record<string, TopicInfo>; values: Record<string, unknown>; valueTs: Record<string, number> },
+  compare: string,
+  now: number,
+): GhostState {
+  const p = st.values[compare];
+  if (!Array.isArray(p) || p.length < 2) return { show: false, alpha: 0 };
+  const validTopic = ghostValidTopic(st.topics, compare);
+  if (validTopic) {
+    const v = st.values[validTopic];
+    if (v === false || v === 0) return { show: false, alpha: 0 };
+  }
+  let age: number | undefined;
+  if (now > 0) {
+    const capTopic = ghostCaptureAgeTopic(st.topics, compare);
+    const cap = capTopic ? st.values[capTopic] : undefined;
+    const capTs = capTopic ? st.valueTs[capTopic] : undefined;
+    if (typeof cap === 'number' && Number.isFinite(cap) && capTs != null) age = Math.max(0, cap + (now - capTs));
+    else {
+      const ts = st.valueTs[compare];
+      if (ts != null) age = Math.max(0, now - ts);
+    }
+  }
+  if (age == null) return { show: true, alpha: 1 };
+  if (age >= GHOST_HIDE_MS) return { show: false, ageMs: age, alpha: 0 };
+  return { show: true, ageMs: age, alpha: 1 - (1 - GHOST_MIN_ALPHA) * (age / GHOST_HIDE_MS) };
+}
+
+/** "0.3 s old", for the ghost's readout (no-break spaces: the info box never wraps inside it). */
+export function ghostAgeText(ageMs: number): string {
+  return `${(Math.max(0, ageMs) / 1000).toFixed(1)} s old`;
+}
+
 /** Field side length in inches: the preset's, else the configured size. */
 export function fieldSizeOf(c: Pick<FieldConfig, 'preset' | 'fieldSize'>): number {
   const p = fieldPreset(c.preset);
@@ -88,7 +218,7 @@ export const FIELD_DEFAULTS: FieldConfig = {
   poseTopics: null,
   pathTopics: null,
   overlayTopics: null,
-  compareTopic: 'Field/Vision',
+  compareTopic: COMPARE_AUTO,
   rotation: 0,
   mirror: false,
   fieldSize: 144,

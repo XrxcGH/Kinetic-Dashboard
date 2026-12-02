@@ -1,15 +1,17 @@
 // The Field widget's settings form (also on the Autos page): topics, frame, field drawing, robot size, view, trail,
-// markers, and the Auto Builder project's no-go areas.
+// markers, the vision ghost, and the Auto Builder project's no-go areas.
+import { useMemo, useState } from 'react';
 import type { WidgetSettingsProps } from '../../dashboard/types';
 import { useRobot } from '../../robot/store';
-import { pick, useTopicNamesOfKind } from '../../robot/discover';
+import { pick, useRankedPoseTopics, useTopicNamesOfKind } from '../../robot/discover';
 import type { Rotation } from '../../field/fieldView';
 import { DEFAULT_FIELD_PRESET, FIELD_PRESETS, fieldPreset } from '../../field/presets';
 import { NumberInput, Row, Seg, TopicInput, TopicListInput } from '../../components/pickers';
 import { useFieldAppDefaults, type FieldAppDefaults } from '../../lib/appSettings';
 import { useFieldProject } from '../../field/projectInfo';
 import {
-  FIELD_DEFAULTS, fieldSizeOf, keepOutHint, resolveFieldConfig, robotSizeOf, robotSizeText, type FieldConfig, type FrameSetting, type RobotSizeSource,
+  COMPARE_AUTO, compareModeOf, effectiveCompareTopic, FIELD_DEFAULTS, fieldPoseTopics, fieldSizeOf, keepOutHint, resolveFieldConfig, robotSizeOf, robotSizeText,
+  type CompareMode, type FieldConfig, type FrameSetting, type RobotSizeSource,
 } from './fieldConfig';
 
 const FRAME_OPTIONS: { value: FrameSetting; label: string }[] = [
@@ -18,16 +20,18 @@ const FRAME_OPTIONS: { value: FrameSetting; label: string }[] = [
   { value: 'ftc', label: 'FTC field frame: origin at the center, -72 to 72 in' },
 ];
 
-/** The robot size the field would use without its own override (for the settings hint). */
+/** The robot size the field would use without its own override (for the settings hint), from the poses it draws. */
 function useAutoRobotSize(
   app: FieldAppDefaults,
   poseSetting: string[] | null,
   routeSetting: string[] | null,
   projectRobot: { w: number; l: number } | undefined,
+  compareTopic: string | undefined,
 ): { w: number; l: number; source: RobotSizeSource } {
-  const autoPoses = useTopicNamesOfKind('pose');
+  const rankedPoses = useRankedPoseTopics();
+  const topicMap = useRobot((s) => s.topics);
   const autoRoutes = useTopicNamesOfKind('route');
-  const poses = pick(poseSetting, autoPoses);
+  const poses = fieldPoseTopics(poseSetting, rankedPoses, compareTopic, topicMap);
   const routes = pick(routeSetting, autoRoutes);
   // a string, so the selector result compares by value
   const key = useRobot((s) => {
@@ -38,20 +42,53 @@ function useAutoRobotSize(
   return { w: Number(w), l: Number(l), source: source as RobotSizeSource };
 }
 
+/**
+ * The topic the vision ghost draws now (effectiveCompareTopic on the live topics), re-resolved only when topics are
+ * announced or removed or the settings change; never written into the config.  The Field widget uses it too.
+ */
+export function useCompareTopic(setting: string, poseSetting: string[] | null): string | undefined {
+  const topics = useRobot((s) => s.topics);
+  // keyed on the pose list's names, not its identity (the config is a new object on every render)
+  const poseKey = poseSetting ? JSON.stringify(poseSetting) : '';
+  return useMemo(() => effectiveCompareTopic(setting, topics, poseKey ? (JSON.parse(poseKey) as string[]) : null), [setting, topics, poseKey]);
+}
+
+/** The vision ghost's settings hint: what each choice draws, and the topic it draws now. */
+function ghostHint(mode: CompareMode, topic: string | undefined): string {
+  const how = 'drawn dashed with its distance to the first robot; it fades with its age and hides 1 s after the last pose or when the camera sees no target.';
+  if (mode === 'off') return 'Off: no vision ghost on this field.';
+  if (mode === 'topic') return `Topic: this pose, ${how}`;
+  return topic
+    ? `Automatic: the vision pose (now ${topic}), ${how}`
+    : `Automatic: the vision pose, ${how} None now: the robot publishes no vision pose besides its main one.`;
+}
+
 export function FieldSettings({ config: raw, setConfig }: WidgetSettingsProps<FieldConfig>) {
   const [app] = useFieldAppDefaults();
   const config = { ...FIELD_DEFAULTS, ...raw };
   // the Auto Builder project (published by autobuilder/fieldBridge.ts): its robot size and no-go areas
   const fp = useFieldProject();
   const resolved = resolveFieldConfig(raw, app, fp.project?.robot);
-  const autoSize = useAutoRobotSize(app, config.poseTopics, config.routeTopics, resolved.projectRobot);
+  // The vision ghost: Automatic (the built-in default name), Topic, or Off ('').  Choosing Topic writes nothing until a
+  // name is typed (a resolved name is never stored), so the choice is kept here meanwhile.
+  const ghostTopic = useCompareTopic(config.compareTopic, config.poseTopics);
+  const [topicChosen, setTopicChosen] = useState(false);
+  // What was typed in the Topic box (null = nothing yet): typing the built-in name 'Field/Vision' stores automatic, and
+  // the box must not empty itself while the user types.
+  const [typed, setTyped] = useState<string | null>(null);
+  const storedMode = compareModeOf(config.compareTopic);
+  const ghostMode: CompareMode = topicChosen ? 'topic' : storedMode;
+  const autoSize = useAutoRobotSize(app, config.poseTopics, config.routeTopics, resolved.projectRobot, ghostTopic);
   const customSize = !!(config.robotW && config.robotL);
   const appPresetName = FIELD_PRESETS.find((p) => p.id === (app.preset ?? DEFAULT_FIELD_PRESET))?.name ?? 'Plain tiles';
   const appFrameName = { auto: 'Automatic', pedro: 'Pedro', ftc: 'FTC field frame' }[app.frame ?? 'auto'];
   const overridden = config.frame !== undefined || config.preset !== undefined || customSize;
   return (
     <div className="form-grid">
-      <Row label="Robots (pose topics)">
+      <Row
+        label="Robots (pose topics)"
+        hint="Automatic draws the odometry pose as the first robot. A camera's vision pose is the vision ghost, not a robot, unless it is the only pose."
+      >
         <TopicListInput value={config.poseTopics} onChange={(v) => setConfig({ poseTopics: v })} autoText="Automatic: every pose topic" filter={(t) => t.kind === 'pose' || t.type === 'double[]'} />
       </Row>
       <Row label="Paths">
@@ -96,8 +133,36 @@ export function FieldSettings({ config: raw, setConfig }: WidgetSettingsProps<Fi
           <TopicInput value={config.tagsTopic} onChange={(v) => setConfig({ tagsTopic: v })} placeholder="Tags topic: automatic" />
         </div>
       </Row>
-      <Row label="Compare with" hint="A second pose, e.g. the vision estimate, drawn dashed with its distance to the first robot. Empty = off.">
-        <TopicInput value={config.compareTopic} onChange={(v) => setConfig({ compareTopic: v })} placeholder="Field/Vision" />
+      <Row label="Vision ghost" hint={ghostHint(ghostMode, ghostTopic)}>
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <Seg
+            ariaLabel="Vision ghost"
+            value={ghostMode}
+            onChange={(v) => {
+              setTopicChosen(v === 'topic');
+              setTyped(null);
+              if (v === 'auto') setConfig({ compareTopic: COMPARE_AUTO });
+              else if (v === 'off') setConfig({ compareTopic: '' });
+            }}
+            options={[
+              { value: 'auto', label: 'Automatic' },
+              { value: 'topic', label: 'Topic' },
+              { value: 'off', label: 'Off' },
+            ]}
+          />
+          {ghostMode === 'topic' && (
+            <TopicInput
+              value={typed ?? (storedMode === 'topic' ? config.compareTopic : '')}
+              onChange={(v) => {
+                setTopicChosen(true);
+                setTyped(v);
+                setConfig({ compareTopic: v });
+              }}
+              placeholder="Pose topic"
+              filter={(t) => t.kind === 'pose' || t.type === 'double[]'}
+            />
+          )}
+        </div>
       </Row>
       <Row
         label="Frame"

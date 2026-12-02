@@ -10,7 +10,7 @@ import { cssVar, SERIES_COLORS, useTheme } from '../../lib/theme';
 import { askText } from '../../components/Modal';
 import { PopupMenu, type MenuEntry } from '../../components/Menu';
 import { useUiScale } from '../../lib/uiScale';
-import { pick, useTopicNamesOfKind } from '../../robot/discover';
+import { pick, useRankedPoseTopics, useTopicNamesOfKind } from '../../robot/discover';
 import {
   aroundCands, chipBox, cornerAnchor, drawChipText, fieldRect, drawInfoBox, drawRobot, frameHeadingToPedro, fromFrame, LABEL_MIN_PX, pedroHeadingToFrame, pedroVectorToFrame,
   Placer, speedColor, tileName, toField, toFrame, toScreen, type Frame, type Rotation, type View,
@@ -42,11 +42,11 @@ import { readExportOptions } from '../../components/export/exportOptions';
 import { makeRouteSheetAdapter, type RouteSheetSource } from '../../components/export/routeSheetAdapter';
 import type { SheetAdapter } from '../../components/export/types';
 import {
-  displayFrameOf, FIELD_DEFAULTS, fieldSizeOf, keepOutAlliance, keepOutsFit, inchesText, resolveFieldConfig, robotSizeOf, tilesOf, topicFrameOf, type FieldConfig,
-  type ResolvedFieldConfig,
+  displayFrameOf, FIELD_DEFAULTS, fieldPoseTopics, fieldSizeOf, ghostAgeText, ghostCaptureAgeTopic, ghostState, ghostValidTopic, keepOutAlliance,
+  keepOutsFit, inchesText, resolveFieldConfig, robotSizeOf, tilesOf, topicFrameOf, type FieldConfig, type ResolvedFieldConfig,
 } from './fieldConfig';
 import { CHIP, splitTools, type ToolSpec } from './fieldToolbar';
-import { FieldSettings } from './FieldSettings';
+import { FieldSettings, useCompareTopic } from './FieldSettings';
 import '../../components/panelKit.css';
 import './field.css';
 
@@ -227,13 +227,15 @@ export function useFieldSheetExport(raw: FieldConfig): {
   const [appDefaults] = useFieldAppDefaults();
   const fp = useFieldProject();
   const config = resolveFieldConfig(raw, appDefaults, fp.project?.robot);
-  const autoPoses = useTopicNamesOfKind('pose');
+  const compareTopic = useCompareTopic(config.compareTopic, config.poseTopics);
+  const rankedPoses = useRankedPoseTopics();
+  const topicMap = useRobot((s) => s.topics);
   const autoPaths = useTopicNamesOfKind('path');
   const autoOverlays = useTopicNamesOfKind('field');
   const autoRoutes = useTopicNamesOfKind('route');
   const allRouteTopics = pick(config.routeTopics, autoRoutes);
   const topics: ViewTopics = {
-    poseTopics: pick(config.poseTopics, autoPoses).filter((n) => n !== config.compareTopic),
+    poseTopics: fieldPoseTopics(config.poseTopics, rankedPoses, compareTopic, topicMap),
     pathTopics: pick(config.pathTopics, autoPaths),
     overlayTopics: pick(config.overlayTopics, autoOverlays),
     routeTopics: config.showRoute ? allRouteTopics : [],
@@ -290,11 +292,15 @@ export function FieldView({
   const root = cssSize(rootPx, zoom);
   const foot = cssSize(footPx, zoom);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const autoPoses = useTopicNamesOfKind('pose');
+  // The main pose is the best ranked one (an odometry pose before a planned or vision pose); the vision pose is the
+  // ghost (automatic: by role), unless it is the robot's only pose.
+  const compareTopic = useCompareTopic(config.compareTopic, config.poseTopics);
+  const rankedPoses = useRankedPoseTopics();
+  const topicMap = useRobot((s) => s.topics);
   const autoPaths = useTopicNamesOfKind('path');
   const autoOverlays = useTopicNamesOfKind('field');
   const autoRoutes = useTopicNamesOfKind('route');
-  const poseTopics = pick(config.poseTopics, autoPoses).filter((n) => n !== config.compareTopic);
+  const poseTopics = fieldPoseTopics(config.poseTopics, rankedPoses, compareTopic, topicMap);
   const pathTopics = pick(config.pathTopics, autoPaths);
   const overlayTopics = pick(config.overlayTopics, autoOverlays);
   const allRouteTopics = pick(config.routeTopics, autoRoutes);
@@ -336,8 +342,12 @@ export function FieldView({
   const poseSrc = useRef<PoseSourceState>({ src: 'unknown', tags: undefined, val: undefined, clock: null, from: '', to: '', t0: 0, text: '' });
   const cfgRef = useRef(config);
   cfgRef.current = config;
-  const listsRef = useRef({ poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics });
-  listsRef.current = { poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics };
+  const listsRef = useRef({ poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic });
+  listsRef.current = { poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic };
+  /** The vision ghost was drawn in the last frame (it fades and hides with its age, so it redraws while shown). */
+  const ghostShown = useRef(false);
+  /** The ghost's comparison with the main pose, for the canvas's accessible name ('' = no ghost). */
+  const ghostText = useRef('');
   const toolRef = useRef(tool);
   toolRef.current = tool;
   /** The canvas box in CSS px, as last measured by fitCanvas (the size the canvas is drawn at). */
@@ -354,8 +364,8 @@ export function FieldView({
   }, [liveConnected]);
 
   useEffect(() => {
-    if (config.compareTopic) trackPose(config.compareTopic);
-  }, [config.compareTopic]);
+    if (compareTopic) trackPose(compareTopic);
+  }, [compareTopic]);
 
   const mainTopic = poseTopics[0];
 
@@ -378,7 +388,7 @@ export function FieldView({
     if (!ctx) return;
     if (z !== 1) ctx.scale(z, z);
     const c = cfgRef.current;
-    const { poseTopics: poses, pathTopics: paths, overlayTopics: overlays, routeTopics: routes, allRouteTopics } = listsRef.current;
+    const { poseTopics: poses, pathTopics: paths, overlayTopics: overlays, routeTopics: routes, allRouteTopics, compareTopic: cmpTopic } = listsRef.current;
     const S = fieldSizeOf(c);
     const st = useRobot.getState();
     // Colors from the document (an export passes exportPalette's instead): palette() is paletteFrom(the document,
@@ -760,11 +770,16 @@ export function FieldView({
     });
     if (!mainShown) poseSrc.current.text = '';
 
-    // vision / second pose comparison
-    if (c.compareTopic) {
-      const cp = numArray(st.values[c.compareTopic]);
-      if (cp && cp.length >= 2) {
-        const frame = frameOf(st.topics[c.compareTopic]);
+    // the vision ghost (VISION V3): the vision pose, dashed, with its distance to the main robot.  It fades with its age
+    // and hides 1 s after the last pose, or at once when its camera says it sees no target (ghostState).
+    let ghostOn = false;
+    let ghostLine = '';
+    if (cmpTopic) {
+      const cp = numArray(st.values[cmpTopic]);
+      const gs = ghostState(st, cmpTopic, now);
+      if (cp && cp.length >= 2 && gs.show) {
+        ghostOn = true;
+        const frame = frameOf(st.topics[cmpTopic]);
         const [cx, cy] = fromFrame(frame, S, cp[0], cp[1]);
         const ch = frameHeadingToPedro(frame, cp[2] ?? 0);
         const col = P.alt;
@@ -774,11 +789,16 @@ export function FieldView({
           w: rs.w,
           l: rs.l,
           ghost: true,
-          label: c.showLabels ? poseLabel(c.compareTopic) : undefined,
+          alpha: gs.alpha,
+          label: c.showLabels ? poseLabel(cmpTopic) : undefined,
           labelBelow: true,
           placer,
           labelPrio: 80,
         });
+        const age = gs.ageMs != null ? `, ${ghostAgeText(gs.ageMs)}` : '';
+        // In the info box from INFO_POSE_FIELD up, like the pose source line: on smaller fields the box would crowd the
+        // field and its tile labels (the canvas's accessible name still has the comparison).
+        const boxed = fieldPx >= INFO_POSE_FIELD;
         const mainName = poses[0];
         const main = mainName ? numArray(st.values[mainName]) : undefined;
         if (mainName && main && main.length >= 2) {
@@ -787,6 +807,7 @@ export function FieldView({
           const [a0, a1] = toScreen(v, mx, my);
           const [b0, b1] = toScreen(v, cx, cy);
           ctx.save();
+          ctx.globalAlpha = gs.alpha;
           ctx.strokeStyle = col;
           ctx.setLineDash([4, 4]);
           ctx.lineWidth = 2;
@@ -798,10 +819,17 @@ export function FieldView({
           placer.line(a0, a1, b0, b1, 0.8);
           const d = Math.hypot(cx - mx, cy - my);
           const dh = wrapDeg(deg(ch - frameHeadingToPedro(mainFrame, main[2] ?? 0)));
-          info.push({ text: `${poseLabel(c.compareTopic)} vs ${poseLabel(mainName)}: ${d.toFixed(1)} in, ${dh.toFixed(1)}°`, color: col });
+          ghostLine = `${poseLabel(cmpTopic)} vs ${poseLabel(mainName)}: ${d.toFixed(1)} in, ${dh.toFixed(1)}°`;
+          if (boxed) info.push({ text: ghostLine + age, color: col });
+        } else {
+          // no main pose to compare with (a typed topic need not be a camera's, so no "vision pose" here)
+          ghostLine = poseLabel(cmpTopic);
+          if (age && boxed) info.push({ text: `${poseLabel(cmpTopic)}: ${ghostAgeText(gs.ageMs!)}`, color: col });
         }
       }
     }
+    ghostShown.current = ghostOn;
+    ghostText.current = ghostLine;
 
     if (c.reference && mainShown) {
       const m = mainShown as Shown;
@@ -1001,8 +1029,15 @@ export function FieldView({
           const step = progressTopicName(n);
           if (s.values[step] !== p.values[step]) return markDirty();
         }
-        const cmp = cfgRef.current.compareTopic;
-        if (cmp && s.values[cmp] !== p.values[cmp]) return markDirty();
+        // the vision ghost: its pose, its camera's validity, and its capture age
+        const cmp = listsRef.current.compareTopic;
+        if (cmp) {
+          if (s.values[cmp] !== p.values[cmp]) return markDirty();
+          const valid = ghostValidTopic(s.topics, cmp);
+          if (valid && s.values[valid] !== p.values[valid]) return markDirty();
+          const cap = ghostCaptureAgeTopic(s.topics, cmp);
+          if (cap && s.values[cap] !== p.values[cap]) return markDirty();
+        }
         if (cfgRef.current.poseSource !== 'off') {
           const tt = resolveTagsTopic(s.topics, cfgRef.current.tagsTopic);
           if (tt && s.values[tt] !== p.values[tt]) markDirty();
@@ -1014,6 +1049,7 @@ export function FieldView({
     zoom,
     JSON.stringify(config),
     poseTopics.join(),
+    compareTopic,
     pathTopics.join(),
     overlayTopics.join(),
     routeTopics.join(),
@@ -1024,8 +1060,9 @@ export function FieldView({
   ]);
   useInterval(() => {
     const v = trailVersion();
-    // Odometry only: the uncertainty ring and "s since tags" grow with time even while the robot stands still.
-    if (v !== lastTrailVersion.current || cfgRef.current.trailSeconds > 0 || poseSrc.current.src === 'odometry') {
+    // Odometry only: the uncertainty ring and "s since tags" grow with time even while the robot stands still.  The
+    // vision ghost fades with its age and hides once it is 1 s old, also when no new value arrives.
+    if (v !== lastTrailVersion.current || cfgRef.current.trailSeconds > 0 || poseSrc.current.src === 'odometry' || ghostShown.current) {
       lastTrailVersion.current = v;
       markDirty();
     }
@@ -1051,6 +1088,8 @@ export function FieldView({
     if (!rows.length) full.push(st.status === 'connected' || st.source === 'replay' ? 'No robot pose yet' : 'Waiting for the robot');
     if (poseSrc.current.text) rows.push(poseSrc.current.text);
     full.push(...rows);
+    // the vision ghost while it shows (the canvas's accessible name only; the info box on the field shows it too)
+    if (ghostText.current) full.push(`Vision ghost: ${ghostText.current}`);
     for (const name of listsRef.current.routeTopics.slice(0, 2)) {
       const plan = parseRoutePlan(st.values[name]);
       if (!plan) continue;
