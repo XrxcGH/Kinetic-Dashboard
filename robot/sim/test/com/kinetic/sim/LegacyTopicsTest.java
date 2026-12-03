@@ -99,7 +99,14 @@ public class LegacyTopicsTest {
             {"Shooter/Shots", "double"},
             {"Shooter/TargetTps", "double"},
             {"Shooter/VelocityTps", "double"},
-            {"Sim/Demo gamepad", "boolean"}};
+            {"Sim/Demo gamepad", "boolean"},
+            // DIAGNOSTICS-SPEC §5 (6b T4): the fault toggles and the loop jitter number
+            {"Sim/Fault/brownout", "boolean"},
+            {"Sim/Fault/hubUnresponsive", "boolean"},
+            {"Sim/Fault/hubWarning", "boolean"},
+            {"Sim/Fault/oldFirmware", "boolean"},
+            {"Sim/Fault/overCurrent", "boolean"},
+            {"Sim/Loop delay ms", "double"}};
 
     static KineticSim sim;
 
@@ -125,6 +132,8 @@ public class LegacyTopicsTest {
         Kinetic.number("Arm/Target deg", 0, 0, 90, 1);
         KineticSim.declareControls();
         sim.setUpRoleTopics();
+        sim.simHubs.readToggles();
+        KineticSim.loopDelayMs();
         for (int tick = 0; tick < 150; tick++) sim.step(tick);
     }
 

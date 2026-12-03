@@ -16,6 +16,7 @@ import com.kinetic.core.DeviceProvider;
 import com.kinetic.core.GamepadSink;
 import com.kinetic.core.GamepadState;
 import com.kinetic.core.HardwareMonitor;
+import com.kinetic.core.HubMonitor;
 import com.kinetic.core.HwSetHandler;
 import com.kinetic.core.Json;
 import com.kinetic.core.LogSink;
@@ -23,6 +24,7 @@ import com.kinetic.core.OpModeControl;
 import com.kinetic.core.OpModeInfo;
 import com.kinetic.core.ServerConfig;
 import com.kinetic.core.KineticCore;
+import com.kinetic.core.Topic;
 import com.kinetic.sim.BioBuzzConstants.Hardware;
 import com.kinetic.sim.BioBuzzConstants.Shooter;
 import com.kinetic.sim.BioBuzzConstants.Vision;
@@ -45,6 +47,7 @@ import java.net.Socket;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -68,7 +71,15 @@ import java.util.zip.ZipOutputStream;
  *
  * <p>Usage: java -cp out com.kinetic.sim.KineticSim [--port 5810] [--fallback-port 5812] [--port-busy] [--source DIR]
  * [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist ID,ID,...] [--profile demo|drive|mechanisms]
- * [--motor-catalog FILE] [--seed N]
+ * [--motor-catalog FILE] [--seed N] [--hubs N] [--faults all|NAME,NAME,...]
+ *
+ * <p>Robot health ({@link SimHubs}): the configured hubs ("Control Hub", "Expansion Hub 2", and with --hubs up to 4 the
+ * extra "Expansion Hub 3" and "Expansion Hub 4 (long name for layout checks)") report identity in the devices message
+ * and {@code HW/<hub>/*} readings when the app's hardware monitor runs; the {@code Sim/Fault/*} toggles add a brownout,
+ * an unresponsive hub, an over-current motor, old firmware, and a hub warning. --faults turns toggles on at start (all,
+ * or a comma-separated list of their names), and then the brownout repeats. The OpMode loop calls
+ * {@code Kinetic.loop()}; the "Sim/Loop delay ms" number adds jitter. {@code <storage>/FIRST/matchlogs} holds one
+ * synthetic match log for the Logs page.
  *
  * <p>Profiles: {@code demo} (the default) is the demo robot, unchanged by the other flags except --seed, which re-seeds
  * its noise (default {@link #SIM_SEED}). {@code drive} and {@code mechanisms} read --motor-catalog (built-in estimates
@@ -115,6 +126,14 @@ public final class KineticSim {
     final Random visionRnd = new Random(5045);
     /** XOR of the two default seeds: {@link #visionSeed} maps {@link #SIM_SEED} to the vision generator's 5045. */
     static final long VISION_SEED_MASK = SIM_SEED ^ 5045L;
+    /**
+     * Noise of the robot-health model ({@link SimHubs}: hub input voltage) and the "Sim/Loop delay ms" jitter. Its own
+     * generator, so {@link #rnd} and {@link #visionRnd} draw exactly what they drew before the hub model existed. Used on
+     * the sim thread only.
+     */
+    final Random diagRnd = new Random(diagSeed(SIM_SEED));
+    /** XOR mask from --seed to the robot-health generator's seed. */
+    static final long DIAG_SEED_MASK = 0x6B74L;
 
     /** --profile values. Only the demo robot is built so far; the others print {@link #notBuiltYet} and exit. */
     static final String PROFILE_DEMO = "demo", PROFILE_DRIVE = "drive", PROFILE_MECHANISMS = "mechanisms";
@@ -134,10 +153,16 @@ public final class KineticSim {
         return seed ^ VISION_SEED_MASK;
     }
 
+    /** The robot-health generator's seed for a --seed value. */
+    static long diagSeed(long seed) {
+        return seed ^ DIAG_SEED_MASK;
+    }
+
     /** Re-seeds every noise source from --seed (setSeed gives the same sequence as a new generator with that seed). */
     void applySeed(long seed) {
         rnd.setSeed(seed);
         visionRnd.setSeed(visionSeed(seed));
+        diagRnd.setSeed(diagSeed(seed));
     }
 
     static String notBuiltYet(String profile) {
@@ -196,6 +221,8 @@ public final class KineticSim {
     final Map<String, double[]> crServos = new LinkedHashMap<String, double[]>();
     // device tester commands: name -> {prop code, value, time}
     final ConcurrentHashMap<String, double[]> testerCmds = new ConcurrentHashMap<String, double[]>();
+    /** The hubs, their readings, and the fault toggles (the hardware monitor the core calls); --hubs replaces it. */
+    SimHubs simHubs = new SimHubs(this, SimHubs.DEFAULT_HUBS);
 
     PrintWriter logFile;
 
@@ -287,6 +314,8 @@ public final class KineticSim {
         String profile = PROFILE_DEMO;
         File motorCatalog = null;
         Long seedArg = null;
+        int hubCount = SimHubs.DEFAULT_HUBS;
+        List<String> faults = Collections.emptyList();
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
             if ((a.equals("--port") || a.equals("-p")) && i + 1 < args.length) port = Integer.parseInt(args[++i]);
@@ -307,10 +336,27 @@ public final class KineticSim {
                     System.err.println("--seed needs a whole number, got \"" + s + "\".");
                     System.exit(2);
                 }
+            } else if (a.equals("--hubs") && i + 1 < args.length) {
+                String s = args[++i];
+                Integer n = SimHubs.parseHubCount(s);
+                if (n == null) {
+                    System.err.println("--hubs needs a whole number from 1 to " + SimHubs.MAX_HUBS + ", got \"" + s
+                            + "\".");
+                    System.exit(2);
+                }
+                hubCount = n;
+            } else if (a.equals("--faults") && i + 1 < args.length) {
+                try {
+                    faults = SimHubs.parseFaults(args[++i]);
+                } catch (IllegalArgumentException e) {
+                    System.err.println(e.getMessage());
+                    System.exit(2);
+                }
             } else if (a.equals("--help") || a.equals("-h")) {
                 System.out.println("Usage: KineticSim [--port 5810] [--fallback-port 5812] [--port-busy] [--source DIR]"
                         + " [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist ID,ID,...]"
-                        + " [--profile demo|drive|mechanisms] [--motor-catalog FILE] [--seed N]");
+                        + " [--profile demo|drive|mechanisms] [--motor-catalog FILE] [--seed N] [--hubs N]"
+                        + " [--faults all|NAME,NAME,...]");
                 System.out.println("  --fallback-port N  the port to use when --port is in use (default "
                         + KineticCore.FALLBACK_PORT + ")");
                 System.out.println("  --port-busy        hold --port with a stand-in server that answers 404, so the"
@@ -325,6 +371,15 @@ public final class KineticSim {
                         + " scripts pass app/shared/motorCatalog.json when it exists)");
                 System.out.println("  --seed N           seed of every noise source (default " + SIM_SEED
                         + " for the demo, 1 for the other profiles)");
+                System.out.println("  --hubs N           1 to " + SimHubs.MAX_HUBS + " hubs (default "
+                        + SimHubs.DEFAULT_HUBS + "): 1 is the Control Hub only (the flywheel and intake motor then"
+                        + " report no hub), 3 adds \"Expansion Hub 3\", and 4 adds a fourth hub with a long name"
+                        + " (for layout checks)");
+                System.out.println("  --faults F         turn fault toggles on at start: all, or a comma-separated list"
+                        + " of " + String.join(", ", SimHubs.FAULTS) + "; the brownout then repeats every "
+                        + fmt0(SimHubs.BROWNOUT_REPEAT_SEC) + " s (for UI audits)");
+                System.out.println("  Fault toggles (Sim/Fault/...) and the \"" + SimHubs.LOOP_DELAY + "\" number can"
+                        + " also be changed from the app while the simulator runs.");
                 return;
             } else {
                 System.err.println("Unknown argument: " + a);
@@ -345,6 +400,8 @@ public final class KineticSim {
         }
         KineticSim sim = new KineticSim();
         sim.applySeed(seed);
+        sim.simHubs = new SimHubs(sim, hubCount);
+        sim.simHubs.startWith(faults);
         sim.examplesDir = examples;
         sim.demoGamepadDefault = demoGamepad;
         sim.fallbackPort = fallbackPort;
@@ -440,6 +497,8 @@ public final class KineticSim {
             }
         });
         core.setRobotLogFile(robotLog);
+        // FTC's FIRST/matchlogs, inside the storage folder, with one synthetic match log (/api/logs/list and /file)
+        core.setMatchLogDir(installMatchLog(storage, new Date()));
         final byte[] buildJson = buildInfo(source);
         core.setAssets(new AssetProvider() {
             @Override
@@ -461,12 +520,7 @@ public final class KineticSim {
                 return "BioBuzz (sim)";
             }
         });
-        core.setHardwareMonitor(new HardwareMonitor() {
-            @Override
-            public void sample(KineticCore c, boolean includeCurrent) {
-                sampleHardware(c, includeCurrent);
-            }
-        });
+        core.setHardwareMonitor(simHubs); // devices and hubs (hello features.diag)
         core.setGamepadSink(new GamepadSink() {
             @Override
             public void apply(int slot, GamepadState s) {
@@ -496,6 +550,8 @@ public final class KineticSim {
         simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), System.currentTimeMillis());
         declareControls();
         setUpRoleTopics();
+        simHubs.readToggles(); // the Sim/Fault/* toggles (on with --faults)
+        loopDelayMs();
 
         // Auto Builder files: <storage>/autos is the SD card folder the robot endpoints serve; the first run gets examples
         int installed = SimAuto.installExamples(storage, SimAuto.findExamples(examplesDir));
@@ -527,6 +583,8 @@ public final class KineticSim {
         System.out.println("Kinetic simulator running: http://localhost:" + core.port() + "/  (WebSocket ws://localhost:"
                 + core.port() + "/ws), port reason: " + core.portReason());
         System.out.println("Storage: " + storage.getAbsolutePath() + (source != null ? "   Source: " + source : ""));
+        System.out.println("Hubs: " + String.join(", ", simHubs.hubNames()) + (simHubs.startOn.isEmpty() ? ""
+                : "   Faults on at start: " + String.join(", ", simHubs.startOn)));
         System.out.println("Press Ctrl+C to stop.");
         System.out.println();
 
@@ -624,6 +682,7 @@ public final class KineticSim {
     void onInit() {
         shots = 0;
         atSpeedNotified = false;
+        simHubs.resetMinimums(); // HW/<hub>/minInputV counts from this INIT, like the FTC glue
         if (isKineticAuto(active)) {
             // KineticAuto publishes the route ("Field/Auto") of the chosen Auto Builder auto; the sim's own routes stay out
             blue = "BLUE".equals(alliance());
@@ -996,6 +1055,7 @@ public final class KineticSim {
         } else if (!(autoLive && running)) {
             syncRoutePlan(autoLive);
         }
+        simHubs.readToggles();
         boolean slow = Kinetic.toggle("Drive/Slow mode", false);
         // the demo only feeds the gamepad monitor's snapshot, never g1 above, so the robot does not move
         simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), System.currentTimeMillis());
@@ -1121,6 +1181,13 @@ public final class KineticSim {
             Kinetic.notify("warn", "Low battery", String.format(Locale.US, "%.2f V: swap the battery before the next match",
                     battery));
         }
+        // ---- hubs: input voltage, current, and temperature from the battery and the motors (and the fault toggles)
+        simHubs.tick(simTime, battery);
+        if (tick % 50 == 25) {
+            // the 1 Hz diagnostics poll KineticHooks runs on a robot (no-ops unless an app is connected)
+            core.publishHubWarnings(simHubs.warnings());
+            core.publishHeap();
+        }
 
         // ---- Limelight: the camera (mount offsets from the vision constants) looks at the tag sticker of the alliance's UP
         // cell. Sticker centers and normals are from the official BIOBUZZ field CAD (Pedro frame): RED audience cell
@@ -1219,6 +1286,28 @@ public final class KineticSim {
 
         // ---- telemetry (like telemetry.update() in the OpMode loop)
         if (active_) publishTelemetry(g1, range, route, alliance);
+
+        // ---- loop time: "Sim/Loop delay ms" pauses the loop (0.5 to 1.5 times the value), then Kinetic.loop() once
+        double delay = loopDelayMs();
+        if (active_) {
+            if (delay > 0) pauseMs(delay * (0.5 + diagRnd.nextDouble()));
+            Kinetic.loop();
+        }
+    }
+
+    /** "Sim/Loop delay ms": extra time each OpMode loop takes (0 = none), for the Loop card's jitter. */
+    static double loopDelayMs() {
+        return Kinetic.topic(SimHubs.LOOP_DELAY).description("Slows each OpMode loop of the simulator by about this"
+                + " much (a random 0.5 to 1.5 times it), to try the loop-time readouts.").units("ms")
+                .min(0).max(100).step(1).number(0);
+    }
+
+    static void pauseMs(double ms) {
+        try {
+            Thread.sleep((long) ms, (int) ((ms - Math.floor(ms)) * 1e6));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     final List<double[]> trailPts = new ArrayList<double[]>();
@@ -1555,10 +1644,27 @@ public final class KineticSim {
 
     // ------------------------------------------------------------------------------------------------ devices
 
+    /**
+     * The active configuration: {@link #configuredDevices()} with {@code hubName} on every motor and servo (from its
+     * connection text; null when that hub is not configured, as with --hubs 1), then one entry per configured hub with its
+     * {@code hub} identity map, then the Control Hub's voltage sensor.
+     */
     List<DeviceInfo> devices() {
+        SimHubs h = simHubs;
+        List<DeviceInfo> l = configuredDevices();
+        for (DeviceInfo d : l) {
+            if (SimHubs.isActuator(d)) d.hubName = h.hubOfConnection(d.connection);
+        }
+        l.addAll(h.hubDevices());
+        l.add(new DeviceInfo("Control Hub voltage", "VoltageSensor", "com.qualcomm.hardware.lynx.LynxVoltageSensor",
+                "Embedded; module 173", null));
+        return l;
+    }
+
+    /** Every configured device except the hubs and the voltage sensor (the same entries for any --hubs). */
+    static List<DeviceInfo> configuredDevices() {
         String motor = "com.qualcomm.robotcore.hardware.DcMotorImplEx";
         String crServo = "com.qualcomm.robotcore.hardware.CRServoImplEx";
-        String hub = "com.qualcomm.hardware.lynx.LynxModule";
         List<DeviceInfo> l = new ArrayList<DeviceInfo>();
         l.add(new DeviceInfo(Hardware.FRONT_LEFT_MOTOR, "DcMotor", motor, "Control Hub, port 0", 0));
         l.add(new DeviceInfo(Hardware.BACK_LEFT_MOTOR, "DcMotor", motor, "Control Hub, port 1", 1));
@@ -1575,10 +1681,6 @@ public final class KineticSim {
                 "Ethernet over USB, 172.29.0.1", null));
         l.add(new DeviceInfo(Hardware.IMU, "IMU", "com.qualcomm.hardware.rev.RevHubImuImpl",
                 "Control Hub, I2C bus 0, address 0x28", null));
-        l.add(new DeviceInfo("Control Hub", "LynxModule", hub, "Embedded; module 173", null));
-        l.add(new DeviceInfo("Expansion Hub 2", "LynxModule", hub, "RS485; module 2", null));
-        l.add(new DeviceInfo("Control Hub voltage", "VoltageSensor", "com.qualcomm.hardware.lynx.LynxVoltageSensor",
-                "Embedded; module 173", null));
         return l;
     }
 
@@ -1593,11 +1695,414 @@ public final class KineticSim {
             c.putHardware(n + "/power", round3(m[0]));
             c.putHardware(n + "/position", Math.round(m[1]));
             c.putHardware(n + "/velocity", round2(m[2]));
-            if (includeCurrent) c.putHardware(n + "/current", round3(Math.abs(m[0]) * 4.2 + 0.05 + rnd.nextDouble() * 0.05));
+            if (includeCurrent) {
+                double amps = Math.abs(m[0]) * 4.2 + 0.05 + rnd.nextDouble() * 0.05;
+                // Sim/Fault/overCurrent: the intake motor reads 12 A (the same draw from rnd, so the noise stays in step)
+                if (simHubs.overCurrentOn(e.getKey())) amps = SimHubs.OVER_CURRENT_AMPS + amps * 0.01;
+                c.putHardware(n + "/current", round3(amps));
+            }
         }
         for (Map.Entry<String, double[]> e : crServos.entrySet()) {
             c.putHardware("HW/" + e.getKey() + "/power", round3(e.getValue()[0]));
         }
+    }
+
+    // ------------------------------------------------------------------------------------------------ robot health
+
+    /**
+     * The simulated hubs (DIAGNOSTICS-SPEC §5, synthetic data only): the hardware monitor the core calls, per device
+     * ({@link #sample}, the sim's motors and servos) and per hub ({@link #sampleHubs}, {@code HW/<hub>/*} with the same
+     * names, units, groups, and pass rules as the FTC glue), the hub entries of the devices message, and the
+     * {@code Sim/Fault/*} toggles.
+     *
+     * <p>Model, recomputed every sim step by {@link #tick} on the sim thread: a hub's current is the sum of its motors'
+     * currents ({@link #motorAmps}); its input is the battery model minus {@link #HUB_WIRE_OHMS} times that current; the
+     * 5 V rail reads 5.0 V; the temperature rises slowly toward ambient plus a share of the current; bulk caching is
+     * {@code AUTO} on the Control Hub and {@code OFF} on the others (so the app's hint shows). The monitor thread only
+     * reads the snapshot {@link #readings}, and the running minimum input since INIT is kept from the published readings,
+     * as on a robot.
+     *
+     * <p>Fault toggles (read on the sim thread every step): {@code brownout} drops the fault hub's input to
+     * {@link #BROWNOUT_V} for {@link #BROWNOUT_SEC} (once per switch-on; with --faults it repeats every
+     * {@link #BROWNOUT_REPEAT_SEC}); {@code hubUnresponsive} makes the last hub report {@code notResponding} and stop its
+     * readings; {@code overCurrent} makes the intake motor read {@link #OVER_CURRENT_AMPS} with its current-alert flag
+     * set; {@code oldFirmware} makes the fault hub report {@link #OLD_HUB_FIRMWARE} (the devices message is re-sent);
+     * {@code hubWarning} adds {@link #warningText()} to {@code Robot/HubWarnings}. The fault hub is "Expansion Hub 2"
+     * (the Control Hub with --hubs 1).
+     *
+     * <p>{@link #hubNames}, {@link #inputVolts}, {@link #notResponding}, {@link #motorAmps}, and {@link #warnings} have
+     * the {@code HubReader} signatures, and {@link #overCurrentOn} is the alert flag, for the device tester's guard.
+     */
+    static final class SimHubs implements HardwareMonitor, HubMonitor {
+        static final int DEFAULT_HUBS = 2, MAX_HUBS = 4;
+        static final String CONTROL_HUB = "Control Hub", EXPANSION_HUB = "Expansion Hub 2";
+        static final String HUB_CLASS = "com.qualcomm.hardware.lynx.LynxModule";
+        /** Hub names in configuration order; --hubs N uses the first N. The 4th is long on purpose (layout checks). */
+        static final String[] HUB_NAMES = {CONTROL_HUB, EXPANSION_HUB, "Expansion Hub 3",
+                "Expansion Hub 4 (long name for layout checks)"};
+        static final int[] HUB_ADDRESSES = {173, 2, 3, 4};
+        static final String[] HUB_SERIALS = {"SIM-CH-0001", "SIM-EH-0002", "SIM-EH-0003", "SIM-EH-0004"};
+        static final String HUB_FIRMWARE = "1.8.2", OLD_HUB_FIRMWARE = "1.8.0";
+        /** Resistance of a hub's power wiring in the model, ohms. */
+        static final double HUB_WIRE_OHMS = 0.02;
+        static final double AUX_V = 5.0, AMBIENT_C = 28, C_PER_AMP = 2.5, THERMAL_SEC = 120;
+        /** Bus currents (A): the Control Hub's I2C bus feeds the IMU and the Pinpoint; nothing uses the GPIO pins. */
+        static final double CONTROL_HUB_I2C_A = 0.045, GPIO_A = 0;
+        static final double BROWNOUT_V = 8.5, BROWNOUT_SEC = 1.5, BROWNOUT_REPEAT_SEC = 6, OVER_CURRENT_AMPS = 12;
+        static final String OVER_CURRENT_MOTOR = Hardware.INTAKE_MOTOR;
+
+        static final String FAULT_PREFIX = "Sim/Fault/";
+        static final String BROWNOUT = "brownout", HUB_UNRESPONSIVE = "hubUnresponsive", OVER_CURRENT = "overCurrent",
+                OLD_FIRMWARE = "oldFirmware", HUB_WARNING = "hubWarning";
+        /** The fault toggles, in the order the app lists them. */
+        static final String[] FAULTS = {BROWNOUT, HUB_UNRESPONSIVE, OVER_CURRENT, OLD_FIRMWARE, HUB_WARNING};
+        static final String LOOP_DELAY = "Sim/Loop delay ms";
+
+        // readings snapshot columns
+        static final int IN_V = 0, CUR_A = 1, AUX = 2, GPIO = 3, I2C = 4, TEMP = 5, COLS = 6;
+
+        /** Configured hub names (the first N of {@link #HUB_NAMES}). */
+        final List<String> names;
+        /** The hub the brownout and old-firmware faults hit, and the hub that stops responding. */
+        final String faultHub, unresponsiveHub;
+        /** Motor name to the configured hub it is plugged into (absent when that hub is not configured). */
+        final Map<String, String> motorHub = new LinkedHashMap<String, String>();
+        /** Fault names on at start (--faults); the brownout then repeats. Set before the server starts. */
+        List<String> startOn = Collections.emptyList();
+        boolean repeatBrownout;
+        private final String[] descriptions = new String[FAULTS.length];
+
+        // fault state: written on the sim thread, read by the monitor and server threads
+        volatile boolean brownout, unresponsive, overCurrent, oldFirmware, warning;
+        // brownout timing (sim thread only)
+        private boolean brownoutWas;
+        private double brownoutUntil = Double.NEGATIVE_INFINITY, brownoutNext;
+        /** Per hub {inputV, currentA, auxV, gpioA, i2cA, tempC}, replaced whole by every {@link #tick}; null before. */
+        volatile double[][] readings;
+        private final double[] temps;
+        /** Lowest published input per hub since the last INIT (monitor thread writes, sim thread clears). */
+        private final ConcurrentHashMap<String, Double> minInputV = new ConcurrentHashMap<String, Double>();
+        /** notResponding last published per hub (monitor thread only; null = never). */
+        private final Boolean[] sentNotResponding;
+        private final ConcurrentHashMap<String, Map<String, Object>> metas =
+                new ConcurrentHashMap<String, Map<String, Object>>();
+
+        /** The simulator whose motors, battery, and core this reads. */
+        final KineticSim sim;
+
+        SimHubs(KineticSim sim, int count) {
+            this.sim = sim;
+            if (count < 1 || count > MAX_HUBS) throw new IllegalArgumentException("hub count " + count);
+            names = Collections.unmodifiableList(new ArrayList<String>(Arrays.asList(HUB_NAMES).subList(0, count)));
+            faultHub = count > 1 ? EXPANSION_HUB : CONTROL_HUB;
+            unresponsiveHub = names.get(count - 1);
+            temps = new double[count];
+            Arrays.fill(temps, AMBIENT_C);
+            sentNotResponding = new Boolean[count];
+            for (DeviceInfo d : configuredDevices()) {
+                if (!"DcMotor".equals(d.type)) continue;
+                String h = hubOfConnection(d.connection);
+                if (h != null) motorHub.put(d.name, h);
+            }
+            descriptions[0] = brownoutDescription();
+            descriptions[1] = unresponsiveHub + " stops answering: it reports notResponding and its readings stop.";
+            descriptions[2] = OVER_CURRENT_MOTOR + " reads " + fmt0(OVER_CURRENT_AMPS)
+                    + " A and its current-alert flag is set.";
+            descriptions[3] = faultHub + " reports firmware " + OLD_HUB_FIRMWARE + ", below the " + HUB_FIRMWARE
+                    + " floor.";
+            descriptions[4] = "Adds a made-up hub warning to Robot/HubWarnings.";
+        }
+
+        /** --faults: these toggles start on, and the brownout repeats. */
+        void startWith(List<String> faults) {
+            startOn = Collections.unmodifiableList(new ArrayList<String>(faults));
+            repeatBrownout = !faults.isEmpty();
+            descriptions[0] = brownoutDescription();
+        }
+
+        /** The brownout toggle's description: one dip per switch-on, or a dip every few seconds with --faults. */
+        String brownoutDescription() {
+            String dip = "Drops the " + faultHub + " input to " + BROWNOUT_V + " V for " + BROWNOUT_SEC + " s";
+            return repeatBrownout ? dip + ", again every " + fmt0(BROWNOUT_REPEAT_SEC) + " s while it is on (--faults)."
+                    : dip + ". Turn it off and on again for another dip.";
+        }
+
+        /** --hubs value, or null when it is not a whole number from 1 to {@link #MAX_HUBS}. */
+        static Integer parseHubCount(String s) {
+            try {
+                int n = Integer.parseInt(s.trim());
+                return n >= 1 && n <= MAX_HUBS ? n : null;
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+
+        /** --faults value: "all" or a comma-separated list of {@link #FAULTS} names (blanks and repeats skipped). */
+        static List<String> parseFaults(String s) {
+            List<String> out = new ArrayList<String>();
+            if ("all".equalsIgnoreCase(s.trim())) {
+                out.addAll(Arrays.asList(FAULTS));
+                return out;
+            }
+            for (String part : s.split(",")) {
+                String f = part.trim();
+                if (f.isEmpty() || out.contains(f)) continue;
+                if (!Arrays.asList(FAULTS).contains(f)) {
+                    throw new IllegalArgumentException("Unknown fault \"" + f + "\" in --faults: use all, or any of "
+                            + String.join(", ", FAULTS) + ".");
+                }
+                out.add(f);
+            }
+            if (out.isEmpty()) {
+                throw new IllegalArgumentException("--faults needs all, or any of " + String.join(", ", FAULTS) + ".");
+            }
+            return out;
+        }
+
+        static boolean isActuator(DeviceInfo d) {
+            return "DcMotor".equals(d.type) || "CRServo".equals(d.type) || "Servo".equals(d.type);
+        }
+
+        /** The configured hub a connection text ("Expansion Hub 2, port 0") names, or null. */
+        String hubOfConnection(String connection) {
+            if (connection == null) return null;
+            for (String h : names) {
+                if (connection.equals(h) || connection.startsWith(h + ",")) return h;
+            }
+            return null;
+        }
+
+        /** One LynxModule entry per configured hub, with its identity map (address, parent, firmware, serial). */
+        List<DeviceInfo> hubDevices() {
+            List<DeviceInfo> l = new ArrayList<DeviceInfo>();
+            for (int i = 0; i < names.size(); i++) {
+                String name = names.get(i);
+                boolean parent = i == 0;
+                DeviceInfo d = new DeviceInfo(name, "LynxModule", HUB_CLASS,
+                        (parent ? "Embedded; module " : "RS485; module ") + HUB_ADDRESSES[i], null);
+                Map<String, Object> id = new LinkedHashMap<String, Object>();
+                id.put("address", HUB_ADDRESSES[i]);
+                id.put("parent", parent);
+                id.put("firmware", firmware(name));
+                id.put("serial", HUB_SERIALS[i]);
+                d.hub = Collections.unmodifiableMap(id);
+                l.add(d);
+            }
+            return l;
+        }
+
+        String firmware(String hub) {
+            return oldFirmware && faultHub.equals(hub) ? OLD_HUB_FIRMWARE : HUB_FIRMWARE;
+        }
+
+        /**
+         * Reads the {@code Sim/Fault/*} toggles (sim thread; also registers them). When old firmware switches, the devices
+         * message is sent again so the app sees the new version.
+         */
+        void readToggles() {
+            brownout = toggle(0);
+            unresponsive = toggle(1);
+            overCurrent = toggle(2);
+            boolean old = toggle(3);
+            warning = toggle(4);
+            if (old != oldFirmware) {
+                oldFirmware = old;
+                sim.core.refreshDevices();
+            }
+        }
+
+        private boolean toggle(int i) {
+            String f = FAULTS[i];
+            return Kinetic.topic(FAULT_PREFIX + f).description(descriptions[i]).toggle(startOn.contains(f));
+        }
+
+        /**
+         * One model step at sim time {@code simT} (s) with the battery model at {@code batteryV}: brownout timing, hub
+         * currents, inputs, and temperatures, published to the monitor as a new {@link #readings} snapshot.
+         */
+        void tick(double simT, double batteryV) {
+            if (brownout && (!brownoutWas || (repeatBrownout && simT >= brownoutNext))) {
+                brownoutUntil = simT + BROWNOUT_SEC;
+                brownoutNext = simT + BROWNOUT_REPEAT_SEC;
+            }
+            brownoutWas = brownout;
+            boolean dip = brownout && simT < brownoutUntil;
+            double[][] r = new double[names.size()][];
+            for (int i = 0; i < r.length; i++) {
+                String hub = names.get(i);
+                double amps = 0;
+                for (Map.Entry<String, String> e : motorHub.entrySet()) {
+                    if (!hub.equals(e.getValue())) continue;
+                    double a = motorAmps(e.getKey());
+                    if (!Double.isNaN(a)) amps += a;
+                }
+                double in = dip && hub.equals(faultHub) ? BROWNOUT_V : batteryV - HUB_WIRE_OHMS * amps;
+                in += sim.diagRnd.nextGaussian() * 0.004;
+                temps[i] += (AMBIENT_C + C_PER_AMP * amps - temps[i]) * Math.min(1, DT / THERMAL_SEC);
+                double[] row = new double[COLS];
+                row[IN_V] = round3(in);
+                row[CUR_A] = round3(amps);
+                row[AUX] = round3(AUX_V - 0.002 * amps);
+                row[GPIO] = GPIO_A;
+                row[I2C] = i == 0 ? CONTROL_HUB_I2C_A : 0;
+                row[TEMP] = Math.round(temps[i] * 10) / 10.0;
+                r[i] = row;
+            }
+            readings = r;
+        }
+
+        /** True while the brownout dip holds the fault hub's input down (tests). */
+        boolean inBrownout(double simT) {
+            return brownout && simT < brownoutUntil;
+        }
+
+        // ---- HardwareMonitor / HubMonitor (monitor thread)
+
+        @Override
+        public void sample(KineticCore c, boolean includeCurrent) {
+            sim.sampleHardware(c, includeCurrent);
+        }
+
+        /**
+         * {@code HW/<hub>/inputV}, {@code minInputV}, and {@code currentA} every pass; on slow passes also {@code auxV},
+         * {@code gpioA}, {@code i2cA}, {@code tempC}, {@code notResponding}, and {@code bulkMode}. An unresponsive hub
+         * publishes only {@code notResponding} (true), on every pass; the flag is also re-sent on any pass where it changed.
+         */
+        @Override
+        public void sampleHubs(KineticCore c, boolean slow) {
+            double[][] r = readings;
+            if (r == null) return;
+            for (int i = 0; i < r.length && i < names.size(); i++) {
+                String hub = names.get(i);
+                String p = "HW/" + hub + "/";
+                boolean nr = notResponding(hub);
+                if (nr || slow || !Boolean.valueOf(nr).equals(sentNotResponding[i])) {
+                    c.putHardware(p + "notResponding", Topic.BOOLEAN, nr, meta(hub, ""));
+                    sentNotResponding[i] = nr;
+                }
+                if (nr) continue;
+                double[] row = r[i];
+                double v = row[IN_V];
+                put(c, hub, p + "inputV", v, "V");
+                if (v > 0.5) {
+                    Double min = minInputV.get(hub);
+                    if (min == null || v < min) {
+                        min = v;
+                        minInputV.put(hub, min);
+                    }
+                    put(c, hub, p + "minInputV", min, "V");
+                }
+                put(c, hub, p + "currentA", row[CUR_A], "A");
+                if (!slow) continue;
+                put(c, hub, p + "auxV", row[AUX], "V");
+                put(c, hub, p + "gpioA", row[GPIO], "A");
+                put(c, hub, p + "i2cA", row[I2C], "A");
+                put(c, hub, p + "tempC", row[TEMP], "°C");
+                c.putHardware(p + "bulkMode", Topic.STRING, i == 0 ? "AUTO" : "OFF", meta(hub, ""));
+            }
+        }
+
+        private void put(KineticCore c, String hub, String name, double v, String units) {
+            c.putHardware(name, Topic.DOUBLE, v, meta(hub, units));
+        }
+
+        /** Same meta as the FTC glue: units (when any) and group = the hub name. */
+        private Map<String, Object> meta(String hub, String units) {
+            String key = hub + '\n' + units;
+            Map<String, Object> m = metas.get(key);
+            if (m == null) {
+                m = units.isEmpty() ? Json.obj("group", hub) : Json.obj("units", units, "group", hub);
+                m = Collections.unmodifiableMap(m);
+                metas.put(key, m);
+            }
+            return m;
+        }
+
+        /** Clears the running minimum inputs (every OpMode INIT). */
+        void resetMinimums() {
+            minInputV.clear();
+        }
+
+        // ---- the HubReader view (for the device tester's guard)
+
+        List<String> hubNames() {
+            return names;
+        }
+
+        /** The hub's input (V), or NaN for an unknown or unresponsive hub, or before the first step. */
+        double inputVolts(String hub) {
+            double[][] r = readings;
+            int i = names.indexOf(hub);
+            if (r == null || i < 0 || notResponding(hub)) return Double.NaN;
+            return r[i][IN_V];
+        }
+
+        boolean notResponding(String hub) {
+            return unresponsive && unresponsiveHub.equals(hub);
+        }
+
+        /** The motor's current (A) in the model: 4.2 A at full power plus 0.05 A, or 12 A for the over-current fault. */
+        double motorAmps(String motor) {
+            if (overCurrentOn(motor)) return OVER_CURRENT_AMPS;
+            double[] m = sim.motors.get(motor);
+            return m == null ? Double.NaN : Math.abs(m[0]) * 4.2 + 0.05;
+        }
+
+        /** The motor's current-alert flag (isOverCurrent): set for the intake motor by the over-current fault. */
+        boolean overCurrentOn(String motor) {
+            return overCurrent && OVER_CURRENT_MOTOR.equals(motor);
+        }
+
+        /** The hub warnings: the made-up one while {@code Sim/Fault/hubWarning} is on, else none (never unknown). */
+        List<String> warnings() {
+            List<String> out = new ArrayList<String>(1);
+            if (warning) out.add(warningText());
+            return out;
+        }
+
+        String warningText() {
+            return "Simulated hub warning: " + faultHub + " saw low battery voltage (Sim/Fault/hubWarning)";
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ match logs
+
+    static final String MATCH_LOG_NAME = "sim-match-1.txt";
+
+    /**
+     * Creates {@code <storage>/FIRST/matchlogs} (FTC's match-log folder) and, when it holds no file yet, one synthetic
+     * match log in the simulator's log format, for a made-up run that ended just before {@code when}. Returns the folder
+     * (also when it could not be created: the core then lists no match logs).
+     */
+    static File installMatchLog(File storage, Date when) {
+        File dir = new File(new File(storage, "FIRST"), "matchlogs");
+        if (!dir.isDirectory() && !dir.mkdirs()) return dir;
+        File[] existing = dir.listFiles();
+        if (existing != null && existing.length > 0) return dir;
+        SimpleDateFormat fmt = new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US);
+        long t0 = when.getTime() - 125000; // the made-up run ends just before the simulator starts
+        String[][] lines = {
+                {"0", "I/opmode", "Manual TeleOp: INIT"},
+                {"350", "I/telemetry", "Simulated match log: made up by the Kinetic simulator, not from a robot"},
+                {"2100", "I/opmode", "Manual TeleOp: RUNNING"},
+                {"2100", "I/telemetry", "Manual TeleOp started"},
+                {"47800", "W/notify", "Low battery: 12.38 V (simulated)"},
+                {"122100", "I/opmode", "Manual TeleOp: STOPPED"},
+                {"122100", "I/opmode", KineticCore.STOP_OPMODE + ": STOPPED"}};
+        try {
+            PrintWriter w = new PrintWriter(new OutputStreamWriter(new FileOutputStream(new File(dir, MATCH_LOG_NAME)),
+                    "UTF-8"));
+            try {
+                for (String[] l : lines) {
+                    w.print(fmt.format(new Date(t0 + Long.parseLong(l[0]))) + " " + l[1] + ": " + l[2] + "\n");
+                }
+            } finally {
+                w.close();
+            }
+        } catch (IOException e) {
+            System.err.println("Cannot write the synthetic match log in " + dir + ": " + e);
+        }
+        return dir;
     }
 
     static final int P_POWER = 1, P_VELOCITY = 2;
