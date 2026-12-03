@@ -269,11 +269,12 @@ test('status: a mechanism without its devices is not Calibrated, Checked, or Tun
 
 const STEPS = ['CalibrateStep', 'CheckStep', 'TuneStep'];
 
-test('the page shows the Calibrate, Check, and Tune steps and keeps the Save placeholder', () => {
+test('the page shows the Calibrate, Check, Tune, and Save steps with no placeholder left', () => {
   const page = read('pages/MechanismsPage.tsx');
   for (const s of STEPS) assert.match(page, new RegExp(`import \\{ ${s} \\} from './mechanisms/${s}'`));
   assert.match(page, /shown === 'calibrate' \|\| shown === 'check' \|\| shown === 'tune'/);
-  assert.match(page, /<LaterStep step=\{shown\}/, 'Save stays a placeholder (lane A4b)');
+  assert.match(page, /<SaveStep\s/);
+  assert.doesNotMatch(page, /LaterStep|not in this version of Kinetic yet/);
   assert.match(page, /onEndGesture=\{endEditGesture\}/);
   assert.match(page, /endGesture\('project'\)/);
 });

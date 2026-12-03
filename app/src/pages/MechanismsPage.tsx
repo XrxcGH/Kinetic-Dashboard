@@ -6,8 +6,8 @@
 // an icon and words: done, needs attention, blocked, to do, skipped, locked), the step body, and the right column with
 // the safety card (robot gate, power cap, soft limits, "Robot on blocks / mechanism free"), the always-visible STOP with
 // the status line and fault card (tuning/TestControls), and a live readout (position, velocity, applied volts).  The
-// Mechanism view slot (T13) stays empty until Phase 2.  The Type and Devices steps live in pages/mechanisms/; Calibrate,
-// Check, Tune, and Save come with 7a A3c and A4b (their bodies say so until then).  No test starts from this shell.
+// Mechanism view slot (T13) stays empty until Phase 2.  Every step body (Type, Devices, Calibrate, Check, Tune, and
+// Save) lives in pages/mechanisms/; tests start only from those steps' cards, never from this shell.
 //
 // Data: mechanisms live in the Auto Builder's project document (kinetic.project.json, robot.mechanisms[]).  The wizard
 // writes only each entry's `kinetic` object, through useAutoBuilder.editProject (one undoable edit per change), and a
@@ -43,8 +43,8 @@ import {
   type MechanismType,
 } from '../mechanisms/types';
 import { hasErrors, nameProblem, validateMechanism, type Issue } from '../mechanisms/validate';
-import { recipeFor } from '../mechanisms/recipes';
 import {
+  DEVICE_FIELD_PATTERN,
   emptyMechanisms,
   findEntry,
   mechanismStatus,
@@ -64,7 +64,7 @@ import { CalibrateStep } from './mechanisms/CalibrateStep';
 import { CheckStep } from './mechanisms/CheckStep';
 import { TuneStep } from './mechanisms/TuneStep';
 import { SaveStep, installUnsavedLeaveGuard } from './mechanisms/SaveStep';
-import { unsavedApplied } from '../mechanisms/ownership';
+import { removalNotice, unsavedApplied } from '../mechanisms/ownership';
 import './mechanisms/mechanisms.css';
 
 // ------------------------------------------------------------------------------------------------ page state
@@ -222,11 +222,12 @@ function renameMechanism(from: string, to: string): string | null {
 
 async function removeSetup(name: string) {
   const created = useMechPage.getState().createdHere.includes(name);
+  const code = removalNotice(name, findEntry(useMechPage.getState().mech, name)?.kinetic ?? null).text;
   const ok = await askConfirm({
     title: `Remove the setup of ${name}?`,
     message: created
-      ? `${name} and its setup are removed from the project. Nothing is written to your code.`
-      : `Its devices, calibration, gains, and setpoints are removed from the project. ${name} stays in the Auto Builder's robot. Nothing is written to your code.`,
+      ? `${name} and its setup are removed from the project. ${code}`
+      : `Its devices, calibration, gains, and setpoints are removed from the project. ${name} stays in the Auto Builder's robot. ${code}`,
     okLabel: 'Remove setup',
     danger: true,
   });
@@ -366,7 +367,7 @@ const RAIL_WORD: Record<RailState, string> = {
 /** Validation fields the Type step shows (the name's own problem shows under the name field). */
 const TYPE_FIELDS = new Set(['name', 'type', 'units', 'gains.gravity']);
 /** Validation fields the Devices step shows (servoRange belongs to Calibrate). */
-const DEVICE_FIELDS = /^(motors|limitSwitch|servo(?!Range)|feed|physics)/;
+const DEVICE_FIELDS = DEVICE_FIELD_PATTERN;
 const firstOf = (list: Issue[], level: Issue['level']) => list.find((i) => i.level === level)?.message ?? null;
 
 function fromStatus(st: StepState): RailState {
@@ -673,48 +674,6 @@ function useMonitorWhileOpen(on: boolean) {
   }, [on, connected]);
 }
 
-// ------------------------------------------------------------------------------------------------ later steps
-
-/** What each later step will do, per type (MECHANISM-TOOLS-SPEC §4.1 table), until 7a A3c and A4b build them. */
-function laterStepText(step: MechStepId, type: MechanismType): string {
-  switch (step) {
-    case 'calibrate':
-      if (type === 'servo') return 'Find the servo’s safe range with the range finder: jog it, then Mark min and Mark max.';
-      if (!isPositionType(type)) return 'A flywheel or roller needs no calibration: its speed is measured in encoder ticks per second.';
-      return `Move the ${MECHANISM_TYPE_LABELS[type].toLowerCase()} by hand from one end stop to the other while Kinetic records zero, ${type === 'turret' ? 'the far end' : 'the top'}, and the travel${type === 'arm' ? ', then Mark horizontal' : ''}. Kinetic then proposes soft limits 3% inside each end.`;
-    case 'check':
-      return type === 'servo'
-        ? 'Move the servo with a slider and confirm which way it goes.'
-        : 'Kinetic reports the run mode your code left, then nudges each motor alone and together, so you can confirm every direction before any tuning.';
-    case 'tune':
-      return recipeFor(type).summary;
-    case 'save':
-      return 'Kinetic writes a Java class for the mechanism (or the new values into your existing one), shows the diff first, and keeps a copy of every file it changes.';
-    default:
-      return '';
-  }
-}
-
-function LaterStep({ step, kinetic, footer }: { step: MechStepId; kinetic: KineticMechanism; footer: ReactNode }) {
-  const skipped = (step === 'calibrate' && !isPositionType(kinetic.type) && kinetic.type !== 'servo') || (step === 'tune' && kinetic.type === 'roller');
-  return (
-    <div className="mx-step-body" data-mech-body={step}>
-      <div className="mx-body-head">
-        <h2 className="mx-body-title">{STEP_LABELS[step]}</h2>
-        <p className="mx-body-hint">{laterStepText(step, kinetic.type)}</p>
-      </div>
-      <p className="mx-callout">
-        <Icon name="info" size={16} />
-        <span>
-          {skipped
-            ? `This step is not needed for a ${MECHANISM_TYPE_LABELS[kinetic.type].toLowerCase()}.`
-            : `${STEP_LABELS[step]} is not in this version of Kinetic yet. The Type and Devices you set here are kept in the project for it.`}
-        </span>
-      </p>
-      <div className="mx-actions mx-actions-end">{footer}</div>
-    </div>
-  );
-}
 
 // ------------------------------------------------------------------------------------------------ page
 
@@ -778,15 +737,14 @@ export default function MechanismsPage() {
       k.setpoints.length > 0 ||
       k.gains.source !== 'default' ||
       !!k.limits ||
-      !!physics?.motor ||
-      !!physics?.motorOther ||
+      (!keepsMotors && (!!physics?.motor || !!physics?.motorOther)) ||
       !!k.servo ||
       !!k.feed ||
       (!keepsMotors && k.motors.length > 0);
     if (loses) {
       const ok = await askConfirm({
         title: `Make ${entry.name} a ${MECHANISM_TYPE_LABELS[t].toLowerCase()}?`,
-        message: `Its calibration, soft limits, gains, setpoints, units, motor model, and servo or feed device are cleared, because they were set for a ${MECHANISM_TYPE_LABELS[k.type].toLowerCase()}.${k.motors.length ? (keepsMotors ? ' The motors stay.' : ' The motors are cleared too.') : ''}${isPositionType(t) && k.limitSwitch ? ' The limit switch stays.' : ''}`,
+        message: `Its calibration, soft limits, gains, setpoints, units, ${keepsMotors ? '' : 'motor model, '}and servo or feed device are cleared, because they were set for a ${MECHANISM_TYPE_LABELS[k.type].toLowerCase()}.${k.motors.length ? (keepsMotors ? ' The motors, motor model, gearing, and spool stay.' : ' The motors are cleared too.') : ''}${isPositionType(t) && k.limitSwitch ? ' The limit switch stays.' : ''}`,
         okLabel: 'Change the type',
         danger: true,
       });
@@ -914,8 +872,6 @@ export default function MechanismsPage() {
           footer={<StepFooter step="save" canNext />}
         />
       );
-    } else if (kinetic) {
-      body = <LaterStep step={shown} kinetic={kinetic} footer={<StepFooter step={shown} canNext />} />;
     }
   }
 
