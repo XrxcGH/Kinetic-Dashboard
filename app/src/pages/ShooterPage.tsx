@@ -26,7 +26,12 @@ import { HeadButton, Icon, PanelCard } from '../components/panelKit';
 import type { IconName as SharedIconName } from '../components/icons';
 import { usePersistentConfig, usePersistentState } from '../lib/storage';
 import { useShooterSources } from './shooter/shooterSources';
+import { connectMatchScorer } from '../practice/matchStore';
 import '../components/panelKit.css';
+
+// The shot log's "+1 <achievement>" goes to the practice match's scorer (practice/matchStore.ts), which counts it at the
+// shot's match time; attached here too, so it works whichever page loaded first.
+connectMatchScorer();
 
 // ------------------------------------------------------------------------------------------------ panel
 

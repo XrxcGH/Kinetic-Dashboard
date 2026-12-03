@@ -1424,6 +1424,59 @@ async function visitDriveTuning(page, combo, p) {
   await closeDialogs(page);
 }
 
+/**
+ * Practice Match (item 7b plan S6, PRACTICE-MATCH-SPEC 4.7): the page's first capture is Ready; then AUTO, the transition,
+ * TELEOP, the Review (the match ended), and Full window.  The clock moves through the dev-only hook
+ * window.__kineticPractice (pages/PracticePage.tsx, only while the audit runs): jumpPracticeClock() puts the running clock
+ * in a period with some seconds left, without marks or tones; nothing is sent to the robot.  The clock is reset at the end.
+ */
+async function visitPractice(page, combo, p) {
+  const has = await page.evaluate(() => typeof window.__kineticPractice?.jump === 'function').catch(() => false);
+  if (!has) {
+    errors.push({ combo: combo.label, where: `${p.label} › clock`, message: 'window.__kineticPractice is missing (a production build?): AUTO, the transition, TELEOP, Review, and Full window were not laid out' });
+    return;
+  }
+  const periods = await page.evaluate(() => window.__kineticPractice.periods());
+  const jump = (id, left) => page.evaluate((a, b) => window.__kineticPractice.jump(a, b), id, left);
+  try {
+    // Seconds left in each period for its capture: mid-AUTO, mid-transition, and TELEOP after a cue (BIOBUZZ unlocks
+    // FLOWERS at 1:00 left, so the stack buttons are enabled there).
+    const shots = [
+      ['AUTO', 'auto', 12],
+      ['Transition', 'transition', 4],
+      ['TELEOP', 'teleop', 45],
+    ];
+    for (const [state, kind, left] of shots) {
+      const per = periods.find((x) => x.kind === kind);
+      if (!per) continue;
+      await step(combo, p, state, async () => {
+        if (!(await jump(per.id, Math.min(left, Math.max(1, per.seconds - 1))))) throw new Error(`The practice clock did not jump to ${per.id}`);
+        await settle(page, 350);
+        await capture(page, combo, p, state);
+      });
+    }
+    const last = periods[periods.length - 1];
+    if (last) {
+      await step(combo, p, 'Review', async () => {
+        await jump(last.id, 0);
+        // With season rules the Review group opens; with none (a plain clock) only the clock shows the end.
+        await page.waitForSelector('[data-practice-review], .pm-digits.ended', { timeout: 4000 });
+        await settle(page, 350);
+        await capture(page, combo, p, 'Review', { shotAlways: true });
+      });
+    }
+    await step(combo, p, 'Full window', async () => {
+      await page.evaluate(() => window.__kineticPractice.full(true));
+      await page.waitForSelector('[data-practice-full]', { timeout: 3000 });
+      await settle(page, 300);
+      await capture(page, combo, p, 'Full window', { shotAlways: true });
+    });
+  } finally {
+    await page.evaluate(() => window.__kineticPractice?.reset()).catch(() => {});
+    await closeDialogs(page);
+  }
+}
+
 async function auditCombo(browser, combo, allPages) {
   const pages = comboPages(combo, allPages);
   if (!pages.length) return;
@@ -1459,6 +1512,7 @@ async function auditCombo(browser, combo, allPages) {
       if (p.id === 'autobuilder') await visitAutoBuilder(page, combo, p);
       if (p.id === 'controllers') await visitControllers(page, combo, p);
       if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
+      if (p.id === 'practice') await visitPractice(page, combo, p);
       if (p.id === 'dashboard' && combo.sidePanel) await visitSidePanel(page, combo, p);
       if (combo.shellMenus) await visitMenus(page, combo, p);
       if (combo.deep) {
