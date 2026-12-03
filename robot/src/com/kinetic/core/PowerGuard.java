@@ -30,6 +30,10 @@ public final class PowerGuard {
     /** Kinetic proposal, below REV's 10 A continuous port rating. */
     public static final double DEFAULT_MOTOR_AMPS = 8.0;
     public static final long DEFAULT_MOTOR_MS = 300;
+    /** The Device Tester's {@code currentLimit} range in amps (0 turns the current checks off). */
+    public static final double MIN_LIMIT_AMPS = 0.1, MAX_LIMIT_AMPS = 15;
+    /** Below this battery reading the Device Tester shows a warning before the first powered command (never a refusal). */
+    public static final double LOW_BATTERY_VOLTS = 12.0;
 
     /**
      * Limits and switches, read live on every feed. Defaults are the constants above. The fields are volatile so that a
@@ -44,16 +48,55 @@ public final class PowerGuard {
         public volatile boolean stopOnHubReset = true;
         /** Off: motor current and the current-alert flag never trip (statistics still update). */
         public volatile boolean currentCheck = true;
+
+        /**
+         * The Device Tester's {@code currentLimit} (DIAGNOSTICS-SPEC §3.4): 0 turns the current and current-alert checks
+         * off; {@link #MIN_LIMIT_AMPS} to {@link #MAX_LIMIT_AMPS} sets {@link #motorAmps} and turns them on. Anything else
+         * throws (see {@link #checkCurrentLimit}) and changes nothing.
+         */
+        public void currentLimit(double amps) {
+            checkCurrentLimit(amps);
+            if (amps == 0) {
+                currentCheck = false;
+            } else {
+                motorAmps = amps;
+                currentCheck = true;
+            }
+        }
+    }
+
+    /**
+     * Validates a Device Tester {@code currentLimit} value: 0 (checks off) or {@link #MIN_LIMIT_AMPS} to
+     * {@link #MAX_LIMIT_AMPS} amps. Throws {@link IllegalArgumentException} with a readable message otherwise.
+     */
+    public static void checkCurrentLimit(double amps) {
+        if (Double.isNaN(amps) || Double.isInfinite(amps)) {
+            throw new IllegalArgumentException("The current limit must be a number of amps");
+        }
+        if (amps != 0 && (amps < MIN_LIMIT_AMPS || amps > MAX_LIMIT_AMPS)) {
+            throw new IllegalArgumentException("The current limit must be " + trim(MIN_LIMIT_AMPS) + " to "
+                    + trim(MAX_LIMIT_AMPS) + " A, or 0 to turn the current checks off (got " + plain(amps) + " A)");
+        }
+    }
+
+    /**
+     * The Device Tester's pre-run battery note: a warning for the Driver Station telemetry when {@code volts} is below
+     * {@link #LOW_BATTERY_VOLTS} (and above the no-battery floor), else null (also for NaN). Never a refusal.
+     */
+    public static String lowBatteryWarning(double volts) {
+        if (Double.isNaN(volts) || volts <= NO_BATTERY_VOLTS || volts >= LOW_BATTERY_VOLTS) return null;
+        return "Battery at " + oneDecimal(volts) + " V, below " + trim(LOW_BATTERY_VOLTS)
+                + " V: motors may run weak and the hubs may brown out. Charge or swap the battery.";
     }
 
     /** One latched fault. */
     public static final class Trip {
-        static final String BROWNOUT = "brownout";
-        static final String OVER_CURRENT = "overCurrent";
-        static final String STALL = "stall";
-        static final String HUB_UNRESPONSIVE = "hubUnresponsive";
-        static final String HUB_RESET = "hubReset";
-        static final String NO_BATTERY = "noBattery";
+        public static final String BROWNOUT = "brownout";
+        public static final String OVER_CURRENT = "overCurrent";
+        public static final String STALL = "stall";
+        public static final String HUB_UNRESPONSIVE = "hubUnresponsive";
+        public static final String HUB_RESET = "hubReset";
+        public static final String NO_BATTERY = "noBattery";
 
         /** "brownout", "overCurrent", "stall", "hubUnresponsive", "hubReset", or "noBattery". */
         public final String kind;
@@ -88,8 +131,10 @@ public final class PowerGuard {
     // statistics since start(): {peak, sum, count} per motor; lowest hub input
     private final Map<String, double[]> ampStats = new HashMap<String, double[]>();
     private double minVolts = Double.NaN;
-    // warnings: the previous set (null until the first set is seen, which is the baseline)
+    // warnings: the previous set (null = unknown: the next known set is the baseline and never trips)
     private List<String> lastWarnings;
+    // the highest hub input preRun read (NaN when none was known)
+    private double preRunVolts = Double.NaN;
 
     public PowerGuard(Settings s) {
         settings = s == null ? new Settings() : s;
@@ -108,9 +153,12 @@ public final class PowerGuard {
     /**
      * Before the first powered command: {@code noBattery} when at least one hub reports a voltage and none reads above
      * {@link #NO_BATTERY_VOLTS}. Unknown readings (NaN, no hubs, a failing reader) never trip. Also takes the current
-     * SDK warnings as the baseline for {@link #warnings}, so a warning left over from before the test never trips.
+     * SDK warnings as the baseline for {@link #warnings}, so a warning left over from before the test never trips. When
+     * the warnings are unknown ({@code null}, or the read throws) the baseline becomes unknown too: the next known set
+     * is then the baseline and never trips (an empty baseline would make a standing reset warning look new).
      */
     public synchronized Trip preRun(HubReader r) {
+        preRunVolts = Double.NaN;
         if (r == null) return latched;
         List<String> hubs = null;
         try {
@@ -133,10 +181,14 @@ public final class PowerGuard {
                 if (v > NO_BATTERY_VOLTS) anyAbove = true;
             }
         }
+        preRunVolts = best;
+        List<String> w = null;
         try {
-            lastWarnings = copy(r.warnings());
+            w = r.warnings();
         } catch (Throwable ignored) {
+            // unknown, like null
         }
+        lastWarnings = w == null ? null : copy(w);
         if (anyKnown && !anyAbove) {
             latch(new Trip(Trip.NO_BATTERY, "", best,
                     "No 12 V battery reading: motors will not move. Connect and switch on the battery" + CLEAR));
@@ -237,9 +289,10 @@ public final class PowerGuard {
 
     /**
      * The SDK's current hub warnings (polled about once a second). A warning that was not in the previous set and that
-     * mentions a reset or a power loss trips {@code hubReset}. The first set seen (here or in {@link #preRun}) is the
-     * baseline; a warning that goes away and comes back counts as new again. {@code null} means unknown (a failed read)
-     * and changes nothing, so a read failure cannot make a standing warning look new.
+     * mentions a reset or a power loss trips {@code hubReset}. The first known set seen (here or in {@link #preRun}) is
+     * the baseline, also after {@link #preRun} could not read them; a warning that goes away and comes back counts as new
+     * again. {@code null} means unknown (a failed read, competition mode) and changes nothing, so a read failure cannot
+     * make a standing warning look new.
      */
     public synchronized Trip warnings(List<String> current) {
         if (current == null) return latched;
@@ -254,6 +307,11 @@ public final class PowerGuard {
             break;
         }
         return latched;
+    }
+
+    /** The highest hub input the last {@link #preRun} read, in volts; NaN when none was known (or no reader). */
+    public synchronized double preRunVolts() {
+        return preRunVolts;
     }
 
     /** The latched trip, or null. */
@@ -339,6 +397,14 @@ public final class PowerGuard {
 
     static String oneDecimal(double v) {
         return String.format(Locale.US, "%.1f", v);
+    }
+
+    /** Up to three decimals without trailing zeros: 20.0 → "20", 0.05 → "0.05", 15.01 → "15.01". */
+    static String plain(double v) {
+        String s = String.format(Locale.US, "%.3f", v);
+        if (s.indexOf('.') < 0) return s;
+        s = s.replaceAll("0+$", "");
+        return s.endsWith(".") ? s.substring(0, s.length() - 1) : s;
     }
 
     /** 9.0 → "9", 8.5 → "8.5". */

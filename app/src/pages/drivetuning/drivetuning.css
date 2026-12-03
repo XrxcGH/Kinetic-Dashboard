@@ -1,0 +1,286 @@
+/* Drive Tuning page (DriveTuningPage.tsx and pages/drivetuning/*).  Theme tokens only, so both themes follow; every state
+   has an icon and words, never color alone; text wraps instead of clipping, from 1000 x 640 to 4K. */
+
+.dt-page {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dt-page p {
+  margin: 0;
+}
+
+/* ------------------------------------------------------------------------------------------------ robot gate */
+.dt-gate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.dt-gate.dt-tone-ok {
+  background: var(--go-soft);
+}
+.dt-gate.dt-tone-warn {
+  background: var(--warn-soft);
+}
+.dt-gate.dt-tone-err {
+  background: var(--stop-soft);
+}
+.dt-gate-icon {
+  flex: none;
+  display: inline-flex;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.dt-tone-ok .dt-gate-icon {
+  color: var(--go);
+}
+.dt-tone-warn .dt-gate-icon {
+  color: var(--warn);
+}
+.dt-tone-err .dt-gate-icon {
+  color: var(--stop);
+}
+.dt-gate-body {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dt-gate-title {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.dt-gate-text {
+  font-size: 13.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.dt-gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-left: auto;
+}
+
+/* ------------------------------------------------------------------------------------------------ layout */
+.dt-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+  align-items: start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.dt-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+@media (max-width: 860px) {
+  .dt-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------ step tabs */
+.dt-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+}
+@media (max-width: 1120px) {
+  .dt-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.dt-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px var(--space-3);
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.dt-step:where(:hover:not(.dt-step-current)) {
+  background: var(--panel-hover);
+}
+.dt-step-current {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  box-shadow: var(--shadow-1);
+}
+/* The current tab's own shadow would beat the global ring (same specificity, later sheet); keyboard focus wins here. */
+.dt-step:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.dt-step-locked {
+  cursor: not-allowed;
+}
+.dt-step-num {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.dt-step-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dt-step-label {
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.dt-step-state {
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--text-2);
+}
+.dt-step-current .dt-step-state {
+  color: inherit;
+}
+.dt-lock-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.dt-lock-note > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-2);
+}
+
+/* ------------------------------------------------------------------------------------------------ step panel */
+.dt-panel {
+  min-width: 0;
+}
+.dt-step-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.dt-body-title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+}
+.dt-body-hint {
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+.dt-points {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: 1.2em;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.dt-body-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--accent-soft);
+  font-size: 13.5px;
+}
+.dt-body-note > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+/* ------------------------------------------------------------------------------------------------ safety column */
+.dt-safety {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  --panel-pad: var(--space-4);
+}
+.dt-safety-title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.3;
+}
+.dt-checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dt-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.dt-check > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.dt-check > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dt-check-ok > svg {
+  color: var(--go);
+}
+.dt-check-warn > svg {
+  color: var(--warn);
+}
+.dt-check-block > svg {
+  color: var(--stop);
+}
+.dt-check-unknown > svg {
+  color: var(--text-2);
+}

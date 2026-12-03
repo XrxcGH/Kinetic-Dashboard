@@ -41,4 +41,23 @@ public final class CoreTestAccess {
             throw new RuntimeException(e);
         }
     }
+
+    /**
+     * Runs the app's "hwSet" command (KineticCore.handleHwSet) with the fields in {@code m} (name, prop, value) and
+     * returns the handler's message. The core's IllegalArgumentException or IllegalStateException (or the handler's
+     * runtime exception) is rethrown; a checked exception from the handler is wrapped in a RuntimeException.
+     */
+    public static String hwSet(KineticCore core, Map<String, Object> m) {
+        try {
+            Method h = KineticCore.class.getDeclaredMethod("handleHwSet", Map.class);
+            h.setAccessible(true);
+            return (String) h.invoke(core, m);
+        } catch (InvocationTargetException e) {
+            Throwable c = e.getCause();
+            if (c instanceof RuntimeException) throw (RuntimeException) c;
+            throw new RuntimeException(c);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
 }

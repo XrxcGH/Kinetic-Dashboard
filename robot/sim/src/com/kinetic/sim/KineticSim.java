@@ -17,11 +17,13 @@ import com.kinetic.core.GamepadSink;
 import com.kinetic.core.GamepadState;
 import com.kinetic.core.HardwareMonitor;
 import com.kinetic.core.HubMonitor;
+import com.kinetic.core.HubReader;
 import com.kinetic.core.HwSetHandler;
 import com.kinetic.core.Json;
 import com.kinetic.core.LogSink;
 import com.kinetic.core.OpModeControl;
 import com.kinetic.core.OpModeInfo;
+import com.kinetic.core.PowerGuard;
 import com.kinetic.core.ServerConfig;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.Topic;
@@ -50,11 +52,13 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -221,6 +225,21 @@ public final class KineticSim {
     final Map<String, double[]> crServos = new LinkedHashMap<String, double[]>();
     // device tester commands: name -> {prop code, value, time}
     final ConcurrentHashMap<String, double[]> testerCmds = new ConcurrentHashMap<String, double[]>();
+    // device tester guard (DIAGNOSTICS-SPEC §3.4): one PowerGuard per tester run (new at INIT), fed on the sim thread
+    // with simHubs as its HubReader; the hub current alert and motor disable are simulated (see applyTesterCommands)
+    volatile PowerGuard.Settings testerSettings = new PowerGuard.Settings();
+    volatile PowerGuard testerGuard = new PowerGuard(testerSettings);
+    /** Set when clearFault is queued, cleared when the sim thread applies it (so the next hold is not refused). */
+    volatile boolean testerClearPending;
+    /** Motors a tester trip disabled: they stay at power 0 until Clear or the OpMode stops (sim thread). */
+    final Set<String> testerDisabled = new LinkedHashSet<String>();
+    /** Motors whose current alert the tester set to the limit (sim thread); restored at OpMode stop. */
+    final Set<String> testerAlertArmed = new LinkedHashSet<String>();
+    // sim thread only
+    PowerGuard.Trip testerTripHandled;
+    String testerBatteryNote, testerFaultSent;
+    boolean testerPowered;
+    int testerHoldSteps;
     /** The hubs, their readings, and the fault toggles (the hardware monitor the core calls); --hubs replaces it. */
     SimHubs simHubs = new SimHubs(this, SimHubs.DEFAULT_HUBS);
 
@@ -671,6 +690,10 @@ public final class KineticSim {
         if (KineticCore.DEVICE_TESTER_OPMODE.equals(name)) {
             core.setHwSetHandler(null);
             testerCmds.clear();
+            testerRestore();
+            // the latch ends with this run (the next INIT has a new guard), and Clear is refused once the OpMode stops
+            testerFaultSent = "";
+            Kinetic.put("Tester/Fault", "");
         }
         if (isKineticAuto(name)) simAuto.stop();
         core.setOpModeState(name, "STOPPED");
@@ -694,6 +717,7 @@ public final class KineticSim {
         planKey = null;
         syncRoutePlan(isAuto(active));
         if (KineticCore.DEVICE_TESTER_OPMODE.equals(active)) {
+            testerReset();
             core.setHwSetHandler(new HwSetHandler() {
                 @Override
                 public String handle(String name, String prop, double value) {
@@ -1596,6 +1620,12 @@ public final class KineticSim {
         if (isKineticAuto(active)) simAuto.telemetry(items, caps, init);
         if (KineticCore.DEVICE_TESTER_OPMODE.equals(active)) {
             add(items, caps, "Device Tester", "Send commands from Kinetic (Devices tab).", null);
+            PowerGuard.Trip trip = testerGuard.tripped();
+            if (trip != null) add(items, caps, "Fault", trip.message, null);
+            if (testerBatteryNote != null) add(items, caps, "Battery", testerBatteryNote, null);
+            PowerGuard.Settings ts = testerSettings;
+            add(items, caps, "Current limit", ts.currentCheck ? String.format(Locale.US, "%.1f A", ts.motorAmps) : "off",
+                    null);
             for (Map.Entry<String, double[]> e : testerCmds.entrySet()) {
                 add(items, caps, e.getKey(), String.format(Locale.US, "%s %.2f", propName((int) e.getValue()[0]),
                         e.getValue()[1]), null);
@@ -1730,10 +1760,11 @@ public final class KineticSim {
      * {@code hubWarning} adds {@link #warningText()} to {@code Robot/HubWarnings}. The fault hub is "Expansion Hub 2"
      * (the Control Hub with --hubs 1).
      *
-     * <p>{@link #hubNames}, {@link #inputVolts}, {@link #notResponding}, {@link #motorAmps}, and {@link #warnings} have
-     * the {@code HubReader} signatures, and {@link #overCurrentOn} is the alert flag, for the device tester's guard.
+     * <p>It is also the {@link HubReader} the device tester's {@link PowerGuard} reads ({@link #hubNames},
+     * {@link #inputVolts}, {@link #notResponding}, {@link #motorAmps}, {@link #warnings}); {@link #overCurrentOn} is the
+     * fault's current-alert flag.
      */
-    static final class SimHubs implements HardwareMonitor, HubMonitor {
+    static final class SimHubs implements HardwareMonitor, HubMonitor, HubReader {
         static final int DEFAULT_HUBS = 2, MAX_HUBS = 4;
         static final String CONTROL_HUB = "Control Hub", EXPANSION_HUB = "Expansion Hub 2";
         static final String HUB_CLASS = "com.qualcomm.hardware.lynx.LynxModule";
@@ -2023,26 +2054,30 @@ public final class KineticSim {
             minInputV.clear();
         }
 
-        // ---- the HubReader view (for the device tester's guard)
+        // ---- HubReader (the device tester's guard; any thread: reads the snapshot and the volatile fault flags)
 
-        List<String> hubNames() {
+        @Override
+        public List<String> hubNames() {
             return names;
         }
 
         /** The hub's input (V), or NaN for an unknown or unresponsive hub, or before the first step. */
-        double inputVolts(String hub) {
+        @Override
+        public double inputVolts(String hub) {
             double[][] r = readings;
             int i = names.indexOf(hub);
             if (r == null || i < 0 || notResponding(hub)) return Double.NaN;
             return r[i][IN_V];
         }
 
-        boolean notResponding(String hub) {
+        @Override
+        public boolean notResponding(String hub) {
             return unresponsive && unresponsiveHub.equals(hub);
         }
 
         /** The motor's current (A) in the model: 4.2 A at full power plus 0.05 A, or 12 A for the over-current fault. */
-        double motorAmps(String motor) {
+        @Override
+        public double motorAmps(String motor) {
             if (overCurrentOn(motor)) return OVER_CURRENT_AMPS;
             double[] m = sim.motors.get(motor);
             return m == null ? Double.NaN : Math.abs(m[0]) * 4.2 + 0.05;
@@ -2054,7 +2089,8 @@ public final class KineticSim {
         }
 
         /** The hub warnings: the made-up one while {@code Sim/Fault/hubWarning} is on, else none (never unknown). */
-        List<String> warnings() {
+        @Override
+        public List<String> warnings() {
             List<String> out = new ArrayList<String>(1);
             if (warning) out.add(warningText());
             return out;
@@ -2111,6 +2147,11 @@ public final class KineticSim {
         return p == P_POWER ? "power" : "velocity";
     }
 
+    /**
+     * The sim Device Tester's hwSet handler (server thread): validates and queues. {@code stop}, {@code clearFault}, and
+     * {@code currentLimit} need no device and are applied on the sim thread; power and velocity go to {@link #testerCmds}
+     * (the dead-man re-send map). While a trip is latched, nonzero power and velocity are refused with the trip message.
+     */
     String testerCommand(String name, String prop, double value) {
         if ("stop".equals(prop)) {
             testerCmds.clear();
@@ -2123,6 +2164,34 @@ public final class KineticSim {
             });
             return "All devices stopped";
         }
+        if ("clearFault".equals(prop)) {
+            boolean tripped = testerGuard.tripped() != null;
+            testerClearPending = true;
+            commands.add(new Runnable() {
+                @Override
+                public void run() {
+                    testerClearFault();
+                }
+            });
+            return tripped ? "Clearing the fault" : "No fault to clear";
+        }
+        if ("currentLimit".equals(prop)) {
+            PowerGuard.checkCurrentLimit(value);
+            final double limit = value;
+            commands.add(new Runnable() {
+                @Override
+                public void run() {
+                    testerSetLimit(limit);
+                }
+            });
+            return value == 0 ? "Current checks off for this session"
+                    : String.format(Locale.US, "Current limit %.1f A", value);
+        }
+        if (!"power".equals(prop) && !"velocity".equals(prop) && !"position".equals(prop)) {
+            throw new IllegalArgumentException("Unknown property '" + prop
+                    + "' (use power, position, velocity, stop, currentLimit, or clearFault)");
+        }
+        if (Double.isNaN(value) || Double.isInfinite(value)) throw new IllegalArgumentException("Value must be finite");
         boolean isMotor = motors.containsKey(name), isCr = crServos.containsKey(name);
         if (!isMotor && !isCr) {
             for (DeviceInfo d : devices()) {
@@ -2134,37 +2203,202 @@ public final class KineticSim {
             throw new IllegalArgumentException("No motor, servo, or continuous servo named '" + name
                     + "' in the active configuration");
         }
+        if ("position".equals(prop)) {
+            throw new IllegalArgumentException("'" + name + "' is not a servo; set its power instead");
+        }
+        if ("velocity".equals(prop) && !isMotor) {
+            throw new IllegalArgumentException("'" + name + "' does not support velocity control");
+        }
+        if (value != 0) {
+            PowerGuard.Trip t = testerGuard.tripped();
+            if (t != null && !testerClearPending) throw new IllegalStateException(t.message);
+        }
         if ("power".equals(prop)) {
             double v = clamp(value, -1, 1);
             testerCmds.put(name, new double[]{P_POWER, v, t()});
             return name + " power " + v;
         }
-        if ("velocity".equals(prop)) {
-            if (!isMotor) throw new IllegalArgumentException("'" + name + "' does not support velocity control");
-            testerCmds.put(name, new double[]{P_VELOCITY, value, t()});
-            return name + " velocity " + value + " ticks/s";
-        }
-        if ("position".equals(prop)) {
-            throw new IllegalArgumentException("'" + name + "' is not a servo; set its power instead");
-        }
-        throw new IllegalArgumentException("Unknown property '" + prop + "'");
+        testerCmds.put(name, new double[]{P_VELOCITY, value, t()});
+        return name + " velocity " + value + " ticks/s";
     }
 
+    /**
+     * One sim step of the Device Tester (sim thread): the dead-man, the commands, and the guard. The first nonzero
+     * command of a hold runs {@code preRun}; while anything is powered, every 5th step (about 10 Hz) feeds the commanded
+     * motors' current and current-alert flag and their hubs' input, and about once a second the warnings. The simulated
+     * alert flag is set while a motor reads above the limit (or by {@code Sim/Fault/overCurrent}); a motor trip disables
+     * that motor (power 0 until Clear), any other trip stops everything.
+     */
     void applyTesterCommands(double now) {
         for (double[] m : motors.values()) m[0] = 0;
         for (double[] s : crServos.values()) s[0] = 0;
+        PowerGuard g = testerGuard;
+        PowerGuard.Trip latched = g.tripped();
+        // after a stop-all trip nothing powered runs; after a motor trip only that motor is out (the others run until the
+        // dead-man, because their re-sends are refused while the trip is latched, as on a robot)
+        boolean stopAllTrip = latched != null && !isMotorTrip(latched);
+        boolean powered = false;
         for (Map.Entry<String, double[]> e : testerCmds.entrySet()) {
+            String name = e.getKey();
             double[] cmd = e.getValue();
             if (now - cmd[2] > 1.0) {
-                testerCmds.remove(e.getKey());
-                core.log("info", "telemetry", e.getKey() + " stopped (no command for 1 s)");
+                testerCmds.remove(name);
+                core.log("info", "telemetry", name + " stopped (no command for 1 s)");
                 continue;
             }
-            double[] m = motors.get(e.getKey());
+            boolean nonzero = cmd[1] != 0;
+            if (nonzero && (stopAllTrip || testerDisabled.contains(name))) {
+                testerCmds.remove(name); // accepted just before the trip latched
+                continue;
+            }
+            if (nonzero && !powered && !testerPowered && latched == null && testerStartHold() != null) break;
+            double[] m = motors.get(name);
             if (m != null) m[0] = cmd[0] == P_POWER ? cmd[1] : clamp(cmd[1] / 2800, -1, 1);
-            double[] s = crServos.get(e.getKey());
+            double[] s = crServos.get(name);
             if (s != null) s[0] = cmd[1];
+            if (nonzero) {
+                powered = true;
+                if (m != null && testerSettings.currentCheck) testerAlertArmed.add(name);
+            }
         }
+        testerPowered = powered;
+        if (powered) {
+            testerHoldSteps++;
+            if (testerHoldSteps % 5 == 0) testerSample(testerHoldSteps % 50 == 5);
+        } else {
+            testerHoldSteps = 0;
+        }
+        testerPublishFault();
+    }
+
+    /** A new tester run (INIT): a new guard and settings, nothing disabled or armed, {@code Tester/Fault} empty. */
+    void testerReset() {
+        testerSettings = new PowerGuard.Settings();
+        testerGuard = new PowerGuard(testerSettings);
+        testerClearPending = false;
+        testerRestore();
+        testerTripHandled = null;
+        testerBatteryNote = null;
+        testerFaultSent = null;
+        testerPublishFault();
+    }
+
+    /** OpMode stop: disabled motors enabled again and every armed alert back to its own value (nothing to send here). */
+    void testerRestore() {
+        testerDisabled.clear();
+        testerAlertArmed.clear();
+        testerPowered = false;
+        testerHoldSteps = 0;
+    }
+
+    /** The first nonzero command of a hold: new statistics and the pre-run check. Returns the refusing trip, or null. */
+    PowerGuard.Trip testerStartHold() {
+        PowerGuard g = testerGuard;
+        g.start(simNanos());
+        testerHoldSteps = 0;
+        PowerGuard.Trip t = g.preRun(simHubs);
+        testerBatteryNote = PowerGuard.lowBatteryWarning(g.preRunVolts());
+        if (t != null) testerOnTrip(t);
+        return t;
+    }
+
+    /** The simulated hub current-alert flag (isOverCurrent) of an armed motor. */
+    boolean testerAlert(String motor) {
+        PowerGuard.Settings ts = testerSettings;
+        return simHubs.overCurrentOn(motor) || (ts.currentCheck && simHubs.motorAmps(motor) > ts.motorAmps);
+    }
+
+    /** One guard pass (sim thread). */
+    void testerSample(boolean withWarnings) {
+        PowerGuard g = testerGuard;
+        long nanos = simNanos();
+        Set<String> hubs = new LinkedHashSet<String>();
+        for (Map.Entry<String, double[]> e : testerCmds.entrySet()) {
+            String name = e.getKey();
+            if (e.getValue()[1] == 0) continue;
+            if (motors.containsKey(name)) {
+                g.motor(name, simHubs.motorAmps(name), nanos);
+                if (testerAlertArmed.contains(name)) g.alert(name, testerAlert(name), nanos);
+            }
+            String hub = hubOfDevice(name);
+            if (hub != null) hubs.add(hub);
+        }
+        if (hubs.isEmpty()) hubs.addAll(simHubs.hubNames());
+        for (String hub : hubs) g.hub(hub, simHubs.inputVolts(hub), simHubs.notResponding(hub), nanos);
+        if (withWarnings) g.warnings(simHubs.warnings());
+        for (String name : motors.keySet()) {
+            double peak = g.peakAmps(name), mean = g.meanAmps(name);
+            if (!Double.isNaN(peak)) Kinetic.put("Tester/" + name + "/peakA", round3(peak), "A");
+            if (!Double.isNaN(mean)) Kinetic.put("Tester/" + name + "/meanA", round3(mean), "A");
+        }
+        double v = g.minVolts();
+        if (!Double.isNaN(v)) Kinetic.put("Tester/MinV", round3(v), "V");
+        PowerGuard.Trip t = g.tripped();
+        if (t != null && t != testerTripHandled) testerOnTrip(t);
+    }
+
+    /** A new trip: a motor trip stops and disables that motor; any other trip stops everything. */
+    void testerOnTrip(PowerGuard.Trip t) {
+        testerTripHandled = t;
+        double[] m = isMotorTrip(t) ? motors.get(t.what) : null;
+        if (m != null) {
+            testerCmds.remove(t.what);
+            m[0] = 0;
+            testerDisabled.add(t.what);
+        } else {
+            testerCmds.clear();
+            for (double[] mm : motors.values()) mm[0] = 0;
+            for (double[] cr : crServos.values()) cr[0] = 0;
+        }
+        core.log("warn", "telemetry", "Device Tester: " + t.message);
+        testerPublishFault();
+    }
+
+    /** Over-current and stall stop one motor; every other trip stops everything. */
+    static boolean isMotorTrip(PowerGuard.Trip t) {
+        return PowerGuard.Trip.OVER_CURRENT.equals(t.kind) || PowerGuard.Trip.STALL.equals(t.kind);
+    }
+
+    /** clearFault (sim thread): drops the latch and enables the disabled motors again. */
+    void testerClearFault() {
+        testerGuard.clear();
+        testerTripHandled = null;
+        testerClearPending = false;
+        testerDisabled.clear();
+        testerPublishFault();
+    }
+
+    /** currentLimit (sim thread): the guard's limit; with the checks off no motor's alert stays armed. */
+    void testerSetLimit(double limit) {
+        try {
+            testerSettings.currentLimit(limit);
+        } catch (IllegalArgumentException e) {
+            return; // validated by testerCommand already
+        }
+        if (!testerSettings.currentCheck) testerAlertArmed.clear();
+    }
+
+    void testerPublishFault() {
+        PowerGuard.Trip t = testerGuard.tripped();
+        String f = t == null ? "" : t.message;
+        if (f.equals(testerFaultSent)) return;
+        testerFaultSent = f;
+        Kinetic.put("Tester/Fault", f);
+    }
+
+    /** The configured hub a motor or servo is plugged into (from its connection text), or null. */
+    String hubOfDevice(String name) {
+        String hub = simHubs.motorHub.get(name);
+        if (hub != null) return hub;
+        for (DeviceInfo d : configuredDevices()) {
+            if (d.name.equals(name)) return simHubs.hubOfConnection(d.connection);
+        }
+        return null;
+    }
+
+    /** The sim clock in nanoseconds (the guard's timers). */
+    long simNanos() {
+        return (long) (simTime * 1e9);
     }
 
     // ------------------------------------------------------------------------------------------------ assets

@@ -1,8 +1,10 @@
-// Session recorder: captures every message the robot sends as JSONL lines {"lt": localMs, "m": msg}.
+// Session recorder: captures every message the robot sends as JSONL lines {"lt": localMs, "m": msg}, plus recording
+// marks from addMark() as {"lt": localMs, "mark": {"kind", "label", "data"?}} lines (PRACTICE-MATCH-SPEC §4.9).
 // It lives at module level, so recording continues while the user switches pages.
 // Desktop app: lines are appended every 500 ms through native.recorder.*; in a plain browser (or if the main
 // process cannot record) they are kept in memory, downloaded on stop, and listed for this session.
 //   const recording = useRecorder((s) => s.recording);  startRecording();  stopRecording();  useRecordToggle()
+//   addMark({ kind: 'note', label: 'Swapped the left battery' })
 import { useState } from 'react';
 import { create } from 'zustand';
 import type { ServerMsg } from '@shared/protocol';
@@ -11,6 +13,7 @@ import { isElectron, native } from '../lib/ipc';
 import { notify, notifyError } from '../components/toast';
 import { browserDownload, fileStamp } from '../lib/files';
 import { formatBytes } from '../lib/format';
+import { isMarkKind, type Mark } from './events';
 
 /** A recording kept in memory (browser, or when the desktop app could not write the file). */
 export interface MemoryRecording {
@@ -65,6 +68,24 @@ function capture(lt: number, m: ServerMsg) {
   buffer.push(l);
   msgCount++;
   byteCount += l.length + 1;
+}
+
+/**
+ * Writes one recording mark (PRACTICE-MATCH-SPEC §4.9) as its own line, `{"lt": <ms>, "mark": {"kind", "label",
+ * "data"?}}`, in the same file as the messages. `lt` defaults to now on the recorder's clock (`performance.now()`, the
+ * same clock as the message lines). A no-op when no recording is running, so writers call it freely. Returns true when
+ * the mark was written. The kinds and the mark model live in `robot/events.ts`.
+ *   addMark({ kind: 'cue', label: 'Cue: 0:20 left' });  addMark(phaseMark('auto', 'AUTO'));
+ */
+export function addMark(mark: Mark, lt: number = performance.now()): boolean {
+  if (!useRecorder.getState().recording || unsubscribe == null) return false;
+  if (!isMarkKind(mark.kind) || typeof mark.label !== 'string' || !Number.isFinite(lt)) return false;
+  const body: Mark = { kind: mark.kind, label: mark.label };
+  if (mark.data !== undefined) body.data = mark.data;
+  const l = JSON.stringify({ lt, mark: body });
+  buffer.push(l);
+  byteCount += l.length + 1;
+  return true;
 }
 
 /** Stops listening to the robot and stops the flush timer. */
