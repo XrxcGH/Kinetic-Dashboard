@@ -30,12 +30,13 @@
   color: var(--muted);
   cursor: default;
 }
-/* verdict badges may hold a sentence: they wrap instead of running out of a narrow cell */
+/* verdict badges may hold a sentence: they wrap between words instead of running out of a narrow cell (break-word,
+   not anywhere: a table column keeps room for the longest word, so "Possible brownout" never splits mid-letter) */
 .badge.diag-badge {
   white-space: normal;
   align-self: flex-start;
   max-width: 100%;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .diag-stack {
   display: flex;
@@ -49,6 +50,8 @@
 }
 .diag-serial {
   user-select: all;
+  /* one token: the line may wrap after "Serial", never inside the number */
+  white-space: nowrap;
 }
 .diag-nowrap {
   white-space: nowrap;
@@ -86,8 +89,10 @@
   max-width: 220px;
 }
 .diag-hub-name {
+  min-width: 0;
   font-weight: 700;
-  overflow-wrap: anywhere;
+  /* wraps between words ("Expansion Hub 2"); a word is split only when it alone is wider than the box */
+  overflow-wrap: break-word;
 }
 .diag-hub-cards {
   display: grid;

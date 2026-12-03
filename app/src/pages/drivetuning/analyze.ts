@@ -749,31 +749,44 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
       if (f0.ok && f1.ok && sep > 0) canon.parSeparationIn = sep;
     }
   }
-  // Dead-wheel positions (Road Runner): each pod's speed against the turn rate.
+  // Dead-wheel positions (Road Runner): each pod's speed against the turn rate (signs: rrWheelSign.test.mjs).
   const podv = [0, 1, 2].map((i) => column(run, `podv${i}`)).filter((c): c is number[] => !!c);
   if (ctx.profile === 'rr1' && podv.length >= 2 && (ctx.localizer === 'deadWheels2' || ctx.localizer === 'deadWheels3' || ctx.localizer === 'pinpoint')) {
     const wz = column(run, 'gz') ?? w;
     const podFit = (c: number[]) => fitThroughOrigin(wz, c, { exclude: mergeMask(base, exclude) });
-    const names =
+    // Physically a parallel pod at y (left positive) moves at −y·ω and a perpendicular pod at x (forward positive) at
+    // x·ω. The written value is each pod's slope against ω, as Road Runner's own tuning page writes it (master_common.ts
+    // loadDeadWheelAngularRampRegression), because RR's localizers read the parallel pods as par = vx + parYTicks·ω:
+    // TwoDeadWheelLocalizer's x = par − parYTicks·Δθ, ThreeDeadWheelLocalizer's heading = (par0 − par1) /
+    // (par0YTicks − par1YTicks), and both read the perpendicular pod as perp = vy + perpXTicks·ω. So RR's "y position" is
+    // minus the pod's lateral position. Pinpoint is the exception: PinpointLocalizer hands parYTicks straight to
+    // GoBildaPinpointDriver.setOffsets as the X pod offset, which goBILDA documents as left of center positive (the
+    // pod's lateral position, the same convention Pedro Pathing uses), so its parallel pod is written as −slope. Its
+    // perpendicular pod is the Y pod offset, forward positive, the slope itself.
+    const pinpoint = ctx.localizer === 'pinpoint';
+    const names: [string, string, number][] =
       ctx.localizer === 'deadWheels3'
         ? [
-            ['par0YTicks', 'Parallel wheel 0 y', -1],
-            ['par1YTicks', 'Parallel wheel 1 y', -1],
+            ['par0YTicks', 'Parallel wheel 0 y', 1],
+            ['par1YTicks', 'Parallel wheel 1 y', 1],
             ['perpXTicks', 'Perpendicular wheel x', 1],
           ]
         : [
-            ['parYTicks', 'Parallel wheel y', -1],
+            ['parYTicks', 'Parallel wheel y', pinpoint ? -1 : 1],
             ['perpXTicks', 'Perpendicular wheel x', 1],
           ];
     names.forEach(([key, label, s], i) => {
       const c = podv[i];
       if (!c) return;
       const f = podFit(c);
-      // A parallel pod at y moves at −y·ω; a perpendicular pod at x moves at x·ω.
-      if (f.ok) values.push({ key: key as string, label: label as string, value: (s as number) * f.slope, units: 'ticks', estimator: RR, r2: f.r2, n: f.n });
+      if (f.ok) values.push({ key, label, value: s * f.slope, units: 'ticks', estimator: RR, r2: f.r2, n: f.n });
     });
     if (values.some((v) => /Ticks$/.test(v.key) && v.key !== 'trackWidthTicks')) produces.push('wheelPositions');
-    notes.push('Wheel positions: a parallel pod at y moves at −y·ω, a perpendicular pod at x at x·ω (ticks).');
+    notes.push(
+      pinpoint
+        ? "Pod positions (ticks): the parallel pod's y is goBILDA's X pod offset, left of center positive, so it is minus the pod's slope against the turn rate; the perpendicular pod's x is its slope. Road Runner's own tuning page shows the parallel pod's slope itself, the opposite sign."
+        : "Wheel positions (ticks): each wheel's slope against the turn rate, as Road Runner's own tuning page shows it, so a parallel wheel's y is minus its distance left of center.",
+    );
   }
   // Road Runner on dead wheels, Pinpoint, or OTOS: RR's own tuning page fits this side with ×2 (mecanum) and ×1 (tank).
   const rrPage =

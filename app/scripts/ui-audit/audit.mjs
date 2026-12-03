@@ -5,9 +5,10 @@
 //   npm run audit:ui -- [--base http://localhost:5180] [--sim ws://localhost:5810/ws] [--out DIR] [--quick]
 //                       [--jobs 3] [--pages dashboard,autos] [--browser PATH] [--no-running] [--headful]
 //                       [--matrix] [--sweep] [--app-settings '{"key":value}']
-//                       [--states connected,disconnected,competition,teleop,auto] [--list]
+//                       [--states connected,disconnected,competition,teleop,auto] [--list] [--self-test-lock]
 //
 // See scripts/ui-audit/README.md.  Writes <out>/<run-id>/report.md, report.json, and shots/.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -66,6 +67,8 @@ const ONLY_STATES = (() => {
 })();
 /** --list: print the combos of the run (the simulator assumed reachable) and exit; no app, simulator, or browser. */
 const LIST = flag('list');
+/** --self-test-lock: run the OpMode lock (createOpModeLock) through a made-up schedule, print its trace, and exit. */
+const SELF_TEST_LOCK = flag('self-test-lock');
 const BASE = opt('base', process.env.UI_AUDIT_BASE || 'http://localhost:5180').replace(/\/$/, '');
 const SIM = opt('sim', process.env.UI_AUDIT_SIM || 'ws://localhost:5810/ws');
 const OUT_ROOT = path.resolve(opt('out', process.env.UI_AUDIT_OUT || path.join(os.tmpdir(), 'kinetic-ui-audit')));
@@ -94,7 +97,7 @@ const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').sl
 const RUN_ID = `${stamp}${QUICK ? '-quick' : ''}`;
 const OUT = path.join(OUT_ROOT, RUN_ID);
 const SHOTS = path.join(OUT, 'shots');
-if (!LIST) fs.mkdirSync(SHOTS, { recursive: true });
+if (!LIST && !SELF_TEST_LOCK) fs.mkdirSync(SHOTS, { recursive: true });
 
 const PRELUDE = fs.readFileSync(path.join(HERE, 'prelude.js'), 'utf8');
 const CHECKS = fs.readFileSync(path.join(HERE, 'checks.js'), 'utf8');
@@ -174,11 +177,112 @@ const simState = () => simCall(null, { waitFor: (g) => g.opmodes && g.state, tim
 const simOp = (action, name) => simCall({ t: 'opmode', action, name, req: ++reqId }, { waitFor: (g) => !!g.result, timeoutMs: 5000 });
 const activeName = (st) => (st?.name && !st.name.startsWith('$') && st.state !== 'STOPPED' ? st.name : null);
 
+// ------------------------------------------------------------------------------------------------ OpMode lock
+/**
+ * The OpMode lock (README, "One simulator, one OpMode at a time").  Every combo shares one simulator, and an OpMode
+ * that runs on it changes what EVERY connected app shows: the Dashboard switches to its Testing tab (OpMode-driven tab
+ * switching) and back to Setup when it stops, the status bar names the OpMode, and a Device tester trip latches a
+ * fault (the status bar's fault chip) in every app.  So results would depend on timing.  The lock is a reader-writer
+ * lock with two holds:
+ *   shared     each connected, idle combo holds it for one whole page visit (the page, its tabs, dialogs, and extras),
+ *              so the robot state cannot change between two steps of a page (a tab picked, then typed into)
+ *   exclusive  a visit that starts an OpMode (withOpModeLock) holds it alone: it waits for the page visits in flight to
+ *              finish, and no page visit starts until it is done (requests are served in order, so a waiting
+ *              exclusive request goes before every shared request after it)
+ * A page visit that asks for the exclusive hold (the Device tester inside the Hardware page) gives its own shared hold
+ * up while it waits and gets it back afterwards (AsyncLocalStorage tells whose page visit asks; a nested exclusive
+ * request just runs).  Each exclusive section ends a generation: every other combo reloads the app before its next page
+ * (visitPage), so nothing from the OpMode run (a latched fault, a toast, a switched tab) shows in its later screens.
+ * `owner` is any object with a `generation` number; the one that held the exclusive hold is brought up to date.
+ */
+function createOpModeLock() {
+  let readers = 0;
+  let writer = false;
+  let generation = 0;
+  const queue = []; // { kind: 'shared' | 'exclusive', grant }
+  const pump = () => {
+    while (queue.length) {
+      const next = queue[0];
+      if (next.kind === 'exclusive') {
+        if (writer || readers) return;
+        queue.shift();
+        writer = true;
+        next.grant();
+        return;
+      }
+      if (writer) return;
+      queue.shift();
+      readers++;
+      next.grant();
+    }
+  };
+  const acquire = (kind) =>
+    new Promise((grant) => {
+      queue.push({ kind, grant });
+      pump();
+    });
+  const release = (kind) => {
+    if (kind === 'exclusive') writer = false;
+    else readers--;
+    pump();
+  };
+  const holds = new AsyncLocalStorage();
+  return {
+    /** How many exclusive sections have ended. */
+    get generation() {
+      return generation;
+    },
+    /** Runs fn(page visit) under a shared hold for `owner`. */
+    async shared(owner, fn) {
+      await acquire('shared');
+      const hold = { owner, held: true, exclusive: false };
+      try {
+        return await holds.run(hold, fn);
+      } finally {
+        if (hold.held) release('shared');
+      }
+    },
+    /** Runs fn alone: no page visit of another combo runs meanwhile. */
+    async exclusive(fn) {
+      const hold = holds.getStore();
+      if (hold?.exclusive) return fn();
+      if (hold?.held) {
+        hold.held = false;
+        release('shared');
+      }
+      await acquire('exclusive');
+      try {
+        return await holds.run({ owner: hold?.owner, held: false, exclusive: true }, fn);
+      } finally {
+        generation++;
+        if (hold?.owner) hold.owner.generation = generation;
+        release('exclusive');
+        if (hold) {
+          await acquire('shared');
+          hold.held = true;
+        }
+      }
+    },
+  };
+}
+const opModeLock = createOpModeLock();
+/**
+ * Runs `fn`, a visit that starts an OpMode on the shared simulator (simOp 'init' / 'start'), under the OpMode lock's
+ * exclusive hold.  Every such visit must use it (the Device tester, and any later one).  withTesterLock is its older name.
+ */
+const withOpModeLock = (fn) => opModeLock.exclusive(fn);
+const withTesterLock = withOpModeLock;
+
 // ------------------------------------------------------------------------------------------------ combos
 // min is Kinetic's smallest window (shared/windowFit.ts WINDOW_MIN; DEFAULT-TABS-SPEC 9): the Dashboard, Drive Tuning,
 // Hardware, and Settings (see combos()).
 const SIZES = { min: [1000, 640], s: [1024, 640], m: [1366, 768], w: [1600, 900], l: [1920, 1080], xl: [2560, 1440] };
 const GOLD = '#c58a0a';
+/**
+ * Where the status bar's fault chip is checked (visitFaultChip; 6b T7a): the deep, connected, idle combos at 100 % of
+ * these sizes that visit the Hardware page.  'narrow' also narrows the window until the chip says only "Fault".
+ */
+const FAULT_CHIP_SIZES = { min: 'narrow', s: 'size' };
 /**
  * App settings every combo starts with (merged into kinetic.appSettings by prelude.js; a combo's own appSettings and
  * --app-settings go on top, and null removes a key).  A 6-digit team number, the longest the app takes, keeps the
@@ -222,13 +326,17 @@ async function loadAccentPresets() {
  *   textInput    deep combos: a "Text input" tab is added and visited (dark: textInputSendButton false)
  *   shellMenus   every title bar menu is opened on each page (the level-4 run: the single Menu button)
  *   sidePanel    the Dashboard is also checked with the side panel open (plain-browser run, accent sweep)
+ * Set here from the others:
+ *   faultChip    'size' or 'narrow' (FAULT_CHIP_SIZES): the status bar with its fault chip is checked on the Hardware page
  */
 function combos(simOk, presets) {
   const list = [];
   const c = (size, theme, o = {}) => {
     const [vw, vh] = SIZES[size];
-    const k = { vw, vh, theme, scale: 1, accent: null, accentName: null, conn: simOk ? 'connected' : 'disconnected', run: null, deep: false, pages: null, query: DESKTOP_QUERY, tags: [], ...o };
+    const k = { size, vw, vh, theme, scale: 1, accent: null, accentName: null, conn: simOk ? 'connected' : 'disconnected', run: null, deep: false, pages: null, query: DESKTOP_QUERY, tags: [], ...o };
     if (!simOk && k.conn === 'connected') k.conn = 'disconnected';
+    // The status bar's fault chip (visitFaultChip, on the Hardware page after the Device tester latched its fault).
+    k.faultChip = (k.deep && k.conn === 'connected' && !k.run && k.scale === 1 && (!k.pages || k.pages.includes('hardware')) && FAULT_CHIP_SIZES[size]) || false;
     k.appSettings = { ...APP_SETTINGS, ...(o.appSettings || {}), ...EXTRA_APP_SETTINGS };
     // The competition state is the seeded setting, so --app-settings cannot turn it off there.
     if (k.conn === 'competition') k.appSettings.competitionMode = true;
@@ -309,8 +417,9 @@ async function launch() {
   return { browser, exe };
 }
 
-async function openCombo(browser, combo, pages) {
+async function openCombo(browser, combo, pages, onContext = () => {}) {
   const context = await browser.createBrowserContext();
+  onContext(context);
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   await page.setViewport({ width: combo.vw, height: combo.vh, deviceScaleFactor: 1 });
@@ -1534,14 +1643,6 @@ const scrollToEl = (page, sel) =>
     return !!el;
   }, sel);
 
-/** The Device tester runs on the one simulator every combo shares: one combo at a time. */
-let testerLock = Promise.resolve();
-const withTesterLock = (fn) => {
-  const run = testerLock.then(fn, fn);
-  testerLock = run.catch(() => {});
-  return run;
-};
-
 const TESTER_CARD = 'section[aria-label="Device tester"]';
 
 /**
@@ -1590,6 +1691,7 @@ async function visitHardware(page, combo, p) {
     await captureHere(page, combo, p, 'Loop time card');
   });
   if (combo.conn === 'connected' && !combo.run) await withTesterLock(() => visitDeviceTester(page, combo, p));
+  await visitFaultChip(page, combo, p);
   const settings = readPages().find((x) => x.id === 'settings');
   if (settings) {
     await step(combo, settings, 'Network: Robot health', async () => {
@@ -1615,7 +1717,8 @@ async function visitDeviceTester(page, combo, p) {
   const st = await simState();
   const tester = (st?.opmodes || []).find((o) => /device tester/i.test(o.name));
   if (!tester || activeName(st?.state)) return; // an older simulator, or another OpMode runs: left alone
-  const running = () => page.waitForFunction((s) => !!document.querySelector(`${s} .badge.ok`), { timeout: 6000 }, TESTER_CARD);
+  // a loaded laptop can take several seconds to show the started tester
+  const running = () => page.waitForFunction((s) => !!document.querySelector(`${s} .badge.ok`), { timeout: 12000 }, TESTER_CARD);
   // The current limit field: another combo's page that shows the running tester sends its own limit, so the audit sets
   // its 0.1 A again right before a hold (0.2 first, so the field sees a change and sends it).
   const field = `${TESTER_CARD} .sp-limit-input`;
@@ -1716,63 +1819,248 @@ async function visitDeviceTester(page, combo, p) {
   }
 }
 
+// ------------------------------------------------------------------------------------------------ status bar: fault chip
+const STATUS_BAR = 'footer.statusbar';
+const FAULT_CHIP = `${STATUS_BAR} .statusbar-fault`;
+/** Notes from the visits for the report (each once). */
+const runNotes = new Set();
+
+/**
+ * Runs the checks with the status bar in view and keeps only its findings: those of the app frame drawn inside the bar
+ * (the rest of the window is checked by the other screens), or with `chipOnly` (a window narrower than Kinetic allows,
+ * where the bar's other parts are expected to give way) only those on the fault chip.  On top of the usual checks it
+ * measures the bar the way shell/useFitLevel.ts does (no part past its content box) and the fault chip (inside the bar
+ * and the window, its text not cut, its accessible name starting with its full text, and a tooltip): each miss is a
+ * `statusbar-fault-fit` finding.
+ */
+async function captureStatusBar(page, combo, pageDef, state, { chipOnly = false } = {}) {
+  if (!(await page.evaluate(() => !!window.__uiAudit))) await page.evaluate(CHECKS);
+  const base = path.join(SHOTS, combo.id, `${pageDef.id}__${slug(state)}`);
+  fs.mkdirSync(path.dirname(base), { recursive: true });
+  const res = await page.evaluate(
+    (barSel, chipSel, chipOnly) => {
+      const bar = document.querySelector(barSel);
+      if (!bar) return null;
+      const b = bar.getBoundingClientRect();
+      const run = window.__uiAudit.run({});
+      // a finding counts by the center of its box: the status bar's (app frame), or the fault chip's
+      const within = (r, box) => {
+        if (!r) return false;
+        const x = r.x + r.w / 2;
+        const y = r.y + r.h / 2;
+        return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+      };
+      const chipBox = document.querySelector(chipSel)?.getBoundingClientRect();
+      const area = chipOnly ? chipBox : b;
+      const findings = area ? run.findings.filter((f) => f.shell && within(f.rect, area)) : [];
+      const plain = (r) => ({ x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) });
+      const add = (el, text, detail) =>
+        findings.push({ check: 'statusbar-fault-fit', sev: 3, sel: el === bar ? barSel : chipSel, ctx: 'Status', text, rect: plain(el.getBoundingClientRect()), detail, data: {}, shell: true });
+      // the bar's parts against its content box (useFitLevel overflowPx), and its scroll width
+      const z = b.width / (bar.offsetWidth || b.width || 1);
+      const cs = getComputedStyle(bar);
+      const inLeft = b.left + (parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft)) * z;
+      const inRight = b.right - (parseFloat(cs.borderRightWidth) + parseFloat(cs.paddingRight)) * z;
+      let over = 0;
+      for (const part of [...bar.children, ...bar.querySelectorAll('.statusbar-right > *')]) {
+        const ps = getComputedStyle(part);
+        if (ps.position === 'absolute' || ps.position === 'fixed' || ps.display === 'none') continue;
+        const r = part.getBoundingClientRect();
+        if (r.width <= 0) continue;
+        over = Math.max(over, r.right - inRight, inLeft - r.left);
+      }
+      if (bar.scrollWidth > bar.clientWidth + 1 || over > 0.5)
+        add(bar, (bar.textContent || '').replace(/\s+/g, ' ').trim(), `The status bar's parts do not fit: ${Math.round(over * 10) / 10} px past its content box, scroll width ${bar.scrollWidth} px in ${bar.clientWidth} px`);
+      const chip = document.querySelector(chipSel);
+      let chipInfo = null;
+      if (chip) {
+        const r = chip.getBoundingClientRect();
+        const span = chip.querySelector('span:not(.sr-only)') || chip;
+        const text = (span.textContent || '').trim();
+        const label = chip.getAttribute('aria-label') || '';
+        const tip = chip.getAttribute('title') || '';
+        chipInfo = { text, label, tip, w: Math.round(r.width) };
+        if (r.left < b.left - 0.5 || r.right > b.right + 0.5 || r.right > window.innerWidth + 0.5 || r.top < b.top - 0.5 || r.bottom > b.bottom + 0.5)
+          add(chip, text, `The fault chip runs outside the status bar or the window (chip ${Math.round(r.left)} to ${Math.round(r.right)} px, bar ${Math.round(b.left)} to ${Math.round(b.right)} px)`);
+        if (span.scrollWidth > span.clientWidth + 1 || chip.scrollWidth > chip.clientWidth + 1)
+          add(chip, text, `The fault chip's text is cut: needs ${span.scrollWidth} px, has ${span.clientWidth} px`);
+        // The full chip text is the status bar's live announcement ("Fault: Test stopped 14:02"), also while the chip is
+        // shortened: the accessible name must start with it, and the tooltip must say what happened.
+        const full = (bar.querySelector('.statusbar-right .sr-only[role="status"]')?.textContent || '').trim();
+        const want = /^Fault: ./.test(full) ? full : text === 'Fault' ? 'Fault: ' : `Fault: ${text}`;
+        if (!label.startsWith(want) || label.length <= 'Fault: '.length || !tip.trim())
+          add(chip, text, `The fault chip needs its full text in the accessible name ("${want.slice(0, 60)}…") and a tooltip (name "${label.slice(0, 60)}", tooltip "${tip.slice(0, 60)}")`);
+      }
+      return { findings, stats: run.stats, chip: chipInfo };
+    },
+    STATUS_BAR,
+    FAULT_CHIP,
+    chipOnly,
+  );
+  if (!res) throw new Error(`No status bar (${STATUS_BAR})`);
+  const shot = `${base}.png`;
+  await page.screenshot({ path: shot });
+  let shotFlagged = null;
+  if (res.findings.length) {
+    await page.evaluate((f) => window.__uiAudit.outline(f), res.findings);
+    shotFlagged = `${base}__flagged.png`;
+    await page.screenshot({ path: shotFlagged });
+    await page.evaluate(() => window.__uiAudit.clearOutline());
+    for (const f of res.findings) f.shot = shotFlagged;
+  }
+  results.push({ combo: combo.label, comboId: combo.id, page: pageDef.id, pageLabel: pageDef.label, state, findings: res.findings, stats: res.stats, shot, shotFlagged });
+  return res.chip;
+}
+
+/**
+ * The status bar with its fault chip (6b T7a; combos with `faultChip`): a latched robot health fault shows as the right
+ * side's first item ("Test stopped 14:02 (+2)").  On the Hardware page after the Device tester, whose trip latched a
+ * fault in this app (or with any fault the simulator's --faults toggles latched).  (1) "Status bar: fault chip" at the
+ * combo's size; (2) 'narrow' combos: the window is narrowed 10 px at a time until the bar's last fit level shortens the
+ * chip to "Fault" ("Status bar: fault chip, shortened to Fault"), checked there, and the window size is restored.
+ * Skipped, with a note in the report, when no fault latches within 8 seconds.
+ */
+async function visitFaultChip(page, combo, p) {
+  if (!combo.faultChip) return;
+  const has = await page.waitForSelector(FAULT_CHIP, { timeout: 8000 }).then(
+    () => true,
+    () => false,
+  );
+  if (!has) {
+    runNotes.add('The status bar fault chip steps were skipped where no fault latched: start the simulator with --hubs 4 --faults all, or let the Device tester run (connected, idle combos).');
+    return;
+  }
+  const ok = await step(combo, p, 'Status bar: fault chip', async () => {
+    await closeDialogs(page);
+    await dismissToasts(page);
+    await settle(page, 300);
+    const chip = await captureStatusBar(page, combo, p, 'Status bar: fault chip');
+    if (!chip) throw new Error('The fault chip left the status bar before it was checked');
+  });
+  if (!ok || combo.faultChip !== 'narrow') return;
+  await step(combo, p, 'Status bar: fault chip, shortened to Fault', async () => {
+    const size = { width: combo.vw, height: combo.vh, deviceScaleFactor: 1 };
+    const short = () => page.evaluate((s) => (document.querySelector(s)?.textContent || '').trim() === 'Fault', FAULT_CHIP);
+    try {
+      // `width` is always the window's current width
+      let width = combo.vw;
+      while (width > 400 && !(await short())) {
+        width -= 10;
+        await page.setViewport({ ...size, width });
+        await settle(page, 60);
+      }
+      if (!(await short())) throw new Error(`The fault chip did not shorten to "Fault" in a window down to ${width} px wide`);
+      await settle(page, 200);
+      const chip = await captureStatusBar(page, combo, p, 'Status bar: fault chip, shortened to Fault', { chipOnly: true });
+      if (chip?.text !== 'Fault') throw new Error(`The shortened fault chip says "${chip?.text}"`);
+      runNotes.add(`The fault chip says only "Fault" in a window ${width} px wide or narrower (${combo.label}).`);
+    } finally {
+      await page.setViewport(size);
+      await settle(page, 200);
+    }
+  });
+}
+
 async function auditCombo(browser, combo, allPages) {
   const pages = comboPages(combo, allPages);
   if (!pages.length) return;
   let ctxPage;
+  let opened = null;
+  // A connected, idle combo sees the simulator's OpMode: each page visit holds the OpMode lock's shared hold, and after
+  // another combo's OpMode run (a new generation) the app is reloaded first (see createOpModeLock).  The generation is
+  // read before the app opens: an OpMode run that ends while it loads and connects (outside the lock) counts too.
+  const live = combo.conn === 'connected' && !combo.run;
+  const holder = { generation: opModeLock.generation, pages: 0 };
   try {
-    ctxPage = await withTimeout(openCombo(browser, combo, pages), 60000, `open ${combo.label}`);
+    ctxPage = await withTimeout(
+      openCombo(browser, combo, pages, (c) => (opened = c)),
+      60000,
+      `open ${combo.label}`,
+    );
   } catch (e) {
     errors.push({ combo: combo.label, where: 'start', message: String(e?.message || e).slice(0, 300) });
+    // a combo that failed or timed out while opening leaves no app behind (it would load and connect later, slowing
+    // every other combo down)
+    await opened?.close().catch(() => {});
     return;
   }
   const { context, page } = ctxPage;
   try {
     for (const p of pages) {
-      const ok = await step(combo, p, '', async () => {
-        await closeDialogs(page);
-        await goPage(page, p);
-        await settle(page, combo.run ? SETTLE_MS + 300 : SETTLE_MS);
-        await capture(page, combo, p, '', { shotAlways: true });
-        // Toasts are audited where they first appear; the page under them is audited again once they are closed
-        // (otherwise the first page's content under a toast is only seen in the deep combos).
-        if (await dismissToasts(page)) {
-          await settle(page, 250);
-          await capture(page, combo, p, 'Toasts closed');
-        }
-      });
-      if (!ok) {
-        // recover: reload the app on this page
-        await page.goto(combo.url, { waitUntil: 'load' }).catch(() => {});
-        await page.evaluate(CHECKS).catch(() => {});
-        await ensureConnection(page, combo).catch(() => {});
-        continue;
-      }
-      if (p.id === 'autobuilder') await visitAutoBuilder(page, combo, p);
-      if (p.id === 'controllers') await visitControllers(page, combo, p);
-      if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
-      if (p.id === 'practice') await visitPractice(page, combo, p);
-      if (p.id === 'dashboard' && combo.sidePanel) await visitSidePanel(page, combo, p);
-      if (combo.shellMenus) await visitMenus(page, combo, p);
-      if (combo.deep) {
-        await visitTabs(page, combo, p);
-        await visitViewSwitches(page, combo, p);
-        if (p.id === 'dashboard') await visitDashboard(page, combo, p);
-        if (p.id === 'dashboard') await visitFieldExport(page, combo, p);
-        if (p.id === 'autos') await visitAutosExport(page, combo, p);
-        if (p.id === 'settings') await visitWindowCard(page, combo, p);
-        if (p.id === 'hardware') await visitHardware(page, combo, p);
-        if (p.id === 'logs') await visitRecordingEvents(page, combo, p);
-        if (p.id === 'logs') await visitRecordingMarks(page, combo, p);
-        // last on the Dashboard: it reloads the app with the extra tab
-        if (p.id === 'dashboard' && combo.textInput) await visitTextInput(page, combo, p);
-        await closeDialogs(page);
-      }
-      if (p.id === 'settings' && combo.conn === 'competition') await visitCompetitionCard(page, combo, p);
+      if (live) await opModeLock.shared(holder, () => visitPage(page, combo, p, holder));
+      else await visitPage(page, combo, p, null);
     }
   } finally {
     await context.close().catch(() => {});
   }
+}
+
+/**
+ * Reloads the app on the combo's URL (the injected checks and the robot state come back too).  The toasts of the new
+ * connection (the simulator's hub warnings, one per warning and connection) were already checked on the combo's first
+ * page: they are closed as they come, until none came for a second (at most 5 seconds), so they do not shorten the
+ * page area of whichever page is next.  Before the first page (firstPage) they are left open, to be checked there.
+ */
+async function reloadApp(page, combo, { firstPage = false } = {}) {
+  await page.goto(combo.url, { waitUntil: 'load', timeout: 30000 });
+  await page.waitForSelector('nav.nav .nav-item', { timeout: 20000 });
+  await page.evaluate(CHECKS);
+  await ensureConnection(page, combo);
+  if (firstPage) return;
+  for (let quiet = 0, t = Date.now(); quiet < 2 && Date.now() - t < 5000; ) {
+    await sleep(500);
+    quiet = (await dismissToasts(page)) ? 0 : quiet + 1;
+  }
+}
+
+/** One page of a combo: the page, then its extras.  `holder` (connected, idle combos) is its OpMode lock holder. */
+async function visitPage(page, combo, p, holder) {
+  if (holder && holder.generation !== opModeLock.generation) {
+    // Another combo ran an OpMode since this app last loaded: start from a fresh app, as the first page did.
+    holder.generation = opModeLock.generation;
+    await reloadApp(page, combo, { firstPage: !holder.pages }).catch((e) => errors.push({ combo: combo.label, where: `${p.label} › reload after an OpMode run`, message: String(e?.message || e).slice(0, 300) }));
+  }
+  if (holder) holder.pages++;
+  const ok = await step(combo, p, '', async () => {
+    await closeDialogs(page);
+    await goPage(page, p);
+    await settle(page, combo.run ? SETTLE_MS + 300 : SETTLE_MS);
+    await capture(page, combo, p, '', { shotAlways: true });
+    // Toasts are audited where they first appear; the page under them is audited again once they are closed
+    // (otherwise the first page's content under a toast is only seen in the deep combos).
+    if (await dismissToasts(page)) {
+      await settle(page, 250);
+      await capture(page, combo, p, 'Toasts closed');
+    }
+  });
+  if (!ok) {
+    // recover: reload the app on this page
+    await page.goto(combo.url, { waitUntil: 'load' }).catch(() => {});
+    await page.evaluate(CHECKS).catch(() => {});
+    await ensureConnection(page, combo).catch(() => {});
+    return;
+  }
+  if (p.id === 'autobuilder') await visitAutoBuilder(page, combo, p);
+  if (p.id === 'controllers') await visitControllers(page, combo, p);
+  if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
+  if (p.id === 'practice') await visitPractice(page, combo, p);
+  if (p.id === 'dashboard' && combo.sidePanel) await visitSidePanel(page, combo, p);
+  if (combo.shellMenus) await visitMenus(page, combo, p);
+  if (combo.deep) {
+    await visitTabs(page, combo, p);
+    await visitViewSwitches(page, combo, p);
+    if (p.id === 'dashboard') await visitDashboard(page, combo, p);
+    if (p.id === 'dashboard') await visitFieldExport(page, combo, p);
+    if (p.id === 'autos') await visitAutosExport(page, combo, p);
+    if (p.id === 'settings') await visitWindowCard(page, combo, p);
+    if (p.id === 'hardware') await visitHardware(page, combo, p);
+    if (p.id === 'logs') await visitRecordingEvents(page, combo, p);
+    if (p.id === 'logs') await visitRecordingMarks(page, combo, p);
+    // last on the Dashboard: it reloads the app with the extra tab
+    if (p.id === 'dashboard' && combo.textInput) await visitTextInput(page, combo, p);
+    await closeDialogs(page);
+  }
+  if (p.id === 'settings' && combo.conn === 'competition') await visitCompetitionCard(page, combo, p);
 }
 
 async function pool(items, n, fn) {
@@ -1825,6 +2113,7 @@ const CHECK_INFO = {
   'titlebar-height': 'Title bar height is not --titlebar-h (or under 40)',
   'tabstrip-tool-clip': 'Tab-strip tool cut',
   'tabstrip-tool-contrast': 'Tab-strip tool under 4.5:1 text or 3:1 non-text',
+  'statusbar-fault-fit': 'Status bar fault chip cut, or the bar overflows',
 };
 const SEV_NAME = { 3: 'high', 2: 'medium', 1: 'low' };
 /** Findings in the app frame (menu, connection bar, status bar) are listed once, under this pseudo page. */
@@ -1942,11 +2231,71 @@ async function listCombos() {
   const presets = SWEEP ? await loadAccentPresets() : [];
   const list = combos(true, presets).filter((c) => comboPages(c, pages).length && wantState(c));
   for (const c of list)
-    console.log(JSON.stringify({ id: c.id, state: comboState(c), theme: c.theme, size: [c.vw, c.vh], scale: c.scale, deep: c.deep, pages: comboPages(c, pages).map((p) => p.id), appSettings: c.appSettings }));
+    console.log(
+      JSON.stringify({
+        id: c.id,
+        state: comboState(c),
+        theme: c.theme,
+        size: [c.vw, c.vh],
+        scale: c.scale,
+        deep: c.deep,
+        pages: comboPages(c, pages).map((p) => p.id),
+        appSettings: c.appSettings,
+        faultChip: comboPages(c, pages).some((p) => p.id === 'hardware') ? c.faultChip : false,
+      }),
+    );
+}
+
+/**
+ * --self-test-lock: three made-up workers (the pool) run combos of page visits through the OpMode lock, two of them with
+ * an exclusive section inside a page (like the Device tester inside Hardware), and one of them nested twice.  Prints one
+ * JSON line: the trace of events ({ t, who, ev }) and each combo's reloads, for tests/uiAuditOpModeLock.test.mjs.
+ */
+async function selfTestLock() {
+  const lock = createOpModeLock();
+  const trace = [];
+  const t0 = Date.now();
+  const ev = (who, e) => trace.push({ t: Date.now() - t0, who, ev: e });
+  const combos = [
+    { id: 'A', pages: [['dash', 60], ['hw', 30, 'x'], ['settings', 20]] },
+    { id: 'B', pages: [['dash', 80], ['logs', 40], ['settings', 20]] },
+    { id: 'C', pages: [['hw', 10, 'x2'], ['settings', 50]] },
+    { id: 'D', pages: [['dash', 30], ['hw', 20]] },
+  ];
+  const reloads = {};
+  await pool(
+    combos.map((c) => ({ ...c, label: c.id })),
+    3,
+    async (c) => {
+      const holder = { generation: lock.generation };
+      reloads[c.id] = 0;
+      for (const [name, ms, x] of c.pages) {
+        await lock.shared(holder, async () => {
+          if (holder.generation !== lock.generation) {
+            holder.generation = lock.generation;
+            reloads[c.id]++;
+          }
+          ev(c.id, `shared+ ${name}`);
+          await sleep(ms / 2);
+          if (x)
+            await lock.exclusive(async () => {
+              ev(c.id, 'exclusive+');
+              await sleep(40);
+              if (x === 'x2') await lock.exclusive(() => sleep(5)); // nested: just runs
+              ev(c.id, 'exclusive-');
+            });
+          await sleep(ms / 2);
+          ev(c.id, `shared- ${name}`);
+        });
+      }
+    },
+  );
+  console.log(JSON.stringify({ trace, reloads, generation: lock.generation }));
 }
 
 async function main() {
   if (LIST) return listCombos();
+  if (SELF_TEST_LOCK) return selfTestLock();
   // the app must be up
   try {
     const r = await fetch(BASE);
@@ -1964,7 +2313,9 @@ async function main() {
   if (pages.some((p) => p.id === 'dashboard') && !HAS_FIELD_EXPORT) notes.push('The Dashboard Field widget "More tools → Export PNG" step was skipped: the widget has no Export PNG yet.');
   if (pages.some((p) => p.id === 'controllers')) notes.push('The Controllers "Scan TeleOp source" dialog step runs only in the desktop app with a project folder; a browser run skips it.');
   if (pages.some((p) => p.id === 'hardware'))
-    notes.push('The Hardware step "Hubs card: faults" needs the simulator started with --hubs 4 --faults all (skipped when no fault latches); its Device tester steps run one combo at a time, idle combos only, and leave the tester stopped.');
+    notes.push(
+      'The Hardware step "Hubs card: faults" needs the simulator started with --hubs 4 --faults all (skipped when no fault latches); its Device tester steps run under the OpMode lock (no other page visit meanwhile; the other connected combos reload the app afterwards), idle combos only, and leave the tester stopped.',
+    );
 
   const before = await simState();
   const simOk = !!before;
@@ -2036,6 +2387,7 @@ async function main() {
   } finally {
     await cleanup();
   }
+  notes.push(...runNotes);
   const groups = aggregate();
   writeReport({ combos: list.map((c) => ({ id: c.id, label: c.label, deep: c.deep, pages: c.pages, query: c.query, appSettings: c.appSettings })), simOk, exe, running, notes }, groups, pages);
   const bySev = [3, 2, 1].map((s) => groups.filter((g) => g.sev === s).length);

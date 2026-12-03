@@ -32,6 +32,12 @@ export interface TestControlsProps {
   escToStop?: boolean;
   /** The start was refused (the reason is also on the status line). */
   onStartError?(e: Error): void;
+  /**
+   * Show the latched fault card (default true).  When two TestControls are on screen at once (a test card and the page's
+   * Safety column), pass false to all but one so the fault shows, and is announced (role=alert), only once.  Start stays
+   * blocked either way, with the session's "Clear the fault first." reason.
+   */
+  showFault?: boolean;
 }
 
 const STATUS_ICON: Record<TestStatusIcon, string> = {
@@ -42,7 +48,15 @@ const STATUS_ICON: Record<TestStatusIcon, string> = {
   fault: LINE_ICONS.warn,
 };
 
-export function TestControls({ spec, holdToRun = false, blockedReason, startLabel, escToStop = true, onStartError }: TestControlsProps) {
+export function TestControls({
+  spec,
+  holdToRun = false,
+  blockedReason,
+  startLabel,
+  escToStop = true,
+  onStartError,
+  showFault = true,
+}: TestControlsProps) {
   const state = useTestSession((s) => s);
   const kind: TestTarget['kind'] = spec?.target.kind ?? state.target?.kind ?? 'drive';
   const sessionBlocked = useTestStartBlocked(kind);
@@ -183,7 +197,7 @@ export function TestControls({ spec, holdToRun = false, blockedReason, startLabe
         </p>
       )}
 
-      {state.fault && (
+      {showFault && state.fault && (
         <div className="tc-fault" role="alert">
           <LineIcon className="tc-ic" d={LINE_ICONS.warn} size={20} />
           <div className="tc-fault-text">
