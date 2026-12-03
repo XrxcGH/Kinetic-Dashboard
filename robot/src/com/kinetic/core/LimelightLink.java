@@ -4,7 +4,8 @@ package com.kinetic.core;
  * The Limelight 3A camera proxy (/camera/limelight) and the 5800/5801 port forwarders that make the Limelight web UI
  * reachable from the laptop. They exist only while the robot has a Limelight: a Limelight 3A in the active hardware
  * configuration, or a non-default host set by team code. Everything else (no Limelight configured, or the host set to
- * null) unregisters the camera and closes the ports.
+ * null) unregisters the camera and closes the ports. While another tool owns 5800 and 5801 (Panels' Limelight proxy, see
+ * {@link #update(String, Boolean, boolean)}), the camera stays and only the forwarders are left closed.
  */
 public final class LimelightLink {
     /** Where the Limelight 3A sits on the Control Hub's USB network (the default of Kinetic.limelightHost). */
@@ -16,6 +17,7 @@ public final class LimelightLink {
     private final KineticCore core;
     private final int streamListen, streamTarget, uiListen, uiTarget;
     private String host; // in use; null = off
+    private boolean skipForwarders; // another tool owns the forwarded ports: camera only
     private PortForwarder stream, ui;
 
     public LimelightLink(KineticCore core) {
@@ -47,17 +49,42 @@ public final class LimelightLink {
         return configured ? h : null;
     }
 
-    /** Applies a new request (see {@link #targetHost}); does nothing when the outcome does not change. */
+    /**
+     * Applies a new request (see {@link #targetHost}) and keeps the current forwarder choice (see
+     * {@link #update(String, Boolean, boolean)}); does nothing when the outcome does not change.
+     */
     public synchronized void update(String requested, Boolean configured) {
+        update(requested, configured, skipForwarders);
+    }
+
+    /**
+     * Applies a new request (see {@link #targetHost}); does nothing when neither the host nor {@code skipForwarders}
+     * changes.
+     *
+     * @param skipForwarders true while Panels' Limelight proxy owns ports 5800 and 5801: the camera proxy
+     *                       ({@code /camera/limelight}) stays registered, but the forwarders are closed or never opened.
+     *                       Turning it off with a host set opens them as usual.
+     */
+    public synchronized void update(String requested, Boolean configured, boolean skipForwarders) {
         String want = targetHost(requested, configured, host);
-        if (want == null ? host == null : want.equals(host)) return;
+        boolean sameHost = want == null ? host == null : want.equals(host);
+        if (sameHost && skipForwarders == this.skipForwarders) return;
+        this.skipForwarders = skipForwarders;
         if (want == null) {
+            if (host == null) return; // only the forwarder choice changed while off
             boolean disabled = requested == null || requested.trim().isEmpty();
             off(disabled ? "Kinetic.limelightHost is not set" : "no Limelight 3A in the hardware configuration");
             return;
         }
         host = want;
         core.camera(CAMERA, "http://" + want + ":" + streamTarget + "/");
+        if (skipForwarders) {
+            closeForwarders();
+            core.logInternal("info", "Limelight at " + want + ": camera at " + KineticCore.cameraPath(CAMERA)
+                    + ". Panels' Limelight proxy owns " + STREAM_PORT + " and " + UI_PORT
+                    + "; Kinetic's forwarders are off");
+            return;
+        }
         if (stream == null) stream = new PortForwarder(core, streamListen, want, streamTarget);
         else stream.setTargetHost(want);
         if (ui == null) ui = new PortForwarder(core, uiListen, want, uiTarget);
@@ -79,11 +106,20 @@ public final class LimelightLink {
         if (host == null) return;
         host = null;
         core.removeCamera(CAMERA);
+        closeForwarders();
+        core.logInternal("info", "Limelight camera and port forwarding are off (" + why + ")");
+    }
+
+    private void closeForwarders() {
         if (stream != null) stream.stop();
         if (ui != null) ui.stop();
         stream = null;
         ui = null;
-        core.logInternal("info", "Limelight camera and port forwarding are off (" + why + ")");
+    }
+
+    /** True while the forwarders are left to another tool (the last {@code skipForwarders} passed to update; tests). */
+    synchronized boolean skipsForwarders() {
+        return skipForwarders;
     }
 
     /** The host in use, or null when off. */

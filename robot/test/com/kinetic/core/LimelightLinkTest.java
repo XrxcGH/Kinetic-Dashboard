@@ -28,7 +28,10 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-/** Camera removal, the port forwarder's lifecycle, and when the Limelight link turns on and off. */
+/**
+ * Camera removal, the port forwarder's lifecycle, when the Limelight link turns on and off, and the forwarders left to
+ * Panels' Limelight proxy (skipForwarders).
+ */
 public class LimelightLinkTest {
     private KineticCore core;
     private ServerSocket echo;
@@ -304,5 +307,116 @@ public class LimelightLinkTest {
         assertFalse(l.isOn());
         assertEquals(Collections.<String>emptyList(), helloCameras());
         assertRefused(p2);
+    }
+
+    /** Collects the core's log lines (level and message). */
+    private List<String> captureLog() {
+        final List<String> lines = Collections.synchronizedList(new ArrayList<String>());
+        core.setLogSink(new LogSink() {
+            @Override
+            public void log(String level, String src, String msg) {
+                lines.add(level + " " + msg);
+            }
+        });
+        return lines;
+    }
+
+    private static int countContaining(List<String> lines, String text) {
+        int n = 0;
+        synchronized (lines) {
+            for (String l : lines) if (l.contains(text)) n++;
+        }
+        return n;
+    }
+
+    @Test
+    public void skipOpensNoForwarderButKeepsTheCamera() throws IOException {
+        List<String> log = captureLog();
+        // target port 1 on this machine refuses at once, so the camera route answers 503 without waiting
+        LimelightLink l = new LimelightLink(core, 0, 1, 0, 1);
+        l.update("127.0.0.1", true, true);
+        assertTrue(l.isOn());
+        assertTrue(l.skipsForwarders());
+        assertEquals("127.0.0.1", l.host());
+        assertEquals(-1, l.streamPort());
+        assertEquals(-1, l.uiPort());
+        assertEquals(Arrays.asList("Limelight"), helloCameras());
+        assertEquals(503, httpStatus("/camera/limelight")); // routed (the camera is unreachable here)
+        String owner = "Panels' Limelight proxy owns 5800 and 5801; Kinetic's forwarders are off";
+        assertEquals(1, countContaining(log, owner));
+
+        // the same request again: nothing changes, nothing is logged
+        l.update("127.0.0.1", true, true);
+        l.update("127.0.0.1", null, true);
+        assertEquals(1, countContaining(log, "Kinetic's forwarders are off"));
+        assertEquals(-1, l.streamPort());
+    }
+
+    @Test
+    public void togglingSkipOpensAndClosesTheForwarders() throws IOException {
+        int target = echo.getLocalPort();
+        LimelightLink l = new LimelightLink(core, 0, target, 0, target);
+        l.update("127.0.0.1", false, false);
+        int stream = l.streamPort();
+        int ui = l.uiPort();
+        assertTrue(stream > 0 && ui > 0);
+        Socket s = connect(ui);
+        assertEquals("ui", roundTrip(s, "ui"));
+
+        // Panels' proxy turns on: the forwarders close, the camera stays
+        l.update("127.0.0.1", false, true);
+        assertTrue(l.isOn());
+        assertEquals(-1, l.streamPort());
+        assertEquals(-1, l.uiPort());
+        assertTrue(closedByPeer(s));
+        s.close();
+        assertRefused(stream);
+        assertRefused(ui);
+        assertEquals(Arrays.asList("Limelight"), helloCameras());
+
+        // and off again: they open as before
+        l.update("127.0.0.1", false, false);
+        assertFalse(l.skipsForwarders());
+        assertTrue(l.streamPort() > 0);
+        Socket s2 = connect(l.streamPort());
+        assertEquals("stream", roundTrip(s2, "stream"));
+        s2.close();
+
+        // a host change while skipping retargets the camera without opening ports
+        l.update("127.0.0.2", false, true);
+        assertEquals("127.0.0.2", l.host());
+        assertEquals(-1, l.streamPort());
+        l.update(null, true, true);
+        assertFalse(l.isOn());
+        assertEquals(Collections.<String>emptyList(), helloCameras());
+    }
+
+    @Test
+    public void skipWhileOffIsRememberedForTheNextHost() {
+        int target = echo.getLocalPort();
+        LimelightLink l = new LimelightLink(core, 0, target, 0, target);
+        // no Limelight yet: the skip flag is stored, nothing opens
+        l.update(LimelightLink.DEFAULT_HOST, false, true);
+        assertFalse(l.isOn());
+        assertTrue(l.skipsForwarders());
+        // the 2-argument update keeps the stored choice: the camera appears, the forwarders stay closed
+        l.update(LimelightLink.DEFAULT_HOST, true);
+        assertTrue(l.isOn());
+        assertEquals(-1, l.streamPort());
+        assertEquals(Arrays.asList("Limelight"), helloCameras());
+    }
+
+    @Test
+    public void twoArgumentUpdateKeepsTodaysBehavior() {
+        int target = echo.getLocalPort();
+        LimelightLink l = new LimelightLink(core, 0, target, 0, target);
+        assertFalse(l.skipsForwarders());
+        l.update("127.0.0.1", null);
+        assertFalse(l.skipsForwarders());
+        assertTrue(l.streamPort() > 0);
+        assertTrue(l.uiPort() > 0);
+        l.update(null, null);
+        assertFalse(l.isOn());
+        assertEquals(-1, l.streamPort());
     }
 }
