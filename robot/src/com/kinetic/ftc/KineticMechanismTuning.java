@@ -1,0 +1,189 @@
+package com.kinetic.ftc;
+
+import com.kinetic.core.HubReader;
+import com.kinetic.core.KineticCore;
+import com.kinetic.core.PowerGuard;
+import com.kinetic.core.TestHandler;
+import com.kinetic.tuning.KineticTestRunner;
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+
+import java.util.Map;
+
+/**
+ * Built-in OpMode for the Kinetic Mechanisms page (MECHANISM-TOOLS-SPEC §3.6, task T6): while it is in INIT or running,
+ * the app's mechanism tests ({@code testStart} and the other {@code test*} commands for a {@code mechanism} target) run
+ * on this robot. Modeled on {@link KineticDeviceTester} and {@link KineticDriveTuning}. Kinetic must be connected;
+ * nothing moves until the app starts a test and holds its Run control, and every test stops when the app's heartbeat
+ * stops (250 ms), on STOP, at its time cap, on a power-guard trip, or when this OpMode stops. Refused in competition
+ * mode (R704): the handler is not registered while Kinetic is off, and the tests refuse to start. Internal: teams select
+ * it on the Driver Station; they do not call it.
+ *
+ * <p><b>Devices.</b> Each {@code testStart} names its motors (with the direction the team's code uses, leader or
+ * follower, and the encoder motor) and an optional limit switch in its {@code params}; the test opens them through
+ * {@link FtcTuneIO.Devices} (motors set to RUN_WITHOUT_ENCODER and BRAKE, every setting recorded and put back when the
+ * test ends). Any motor and digital device in the active configuration works: no names are built in.
+ *
+ * <p><b>Threads</b> (as {@link KineticDriveTuning}). The runner ({@link KineticTestRunner}) is stepped on this OpMode's
+ * thread. {@code testStart} (which opens the devices and changes their modes), {@code testApply}, and {@code testRead}
+ * are moved from the connection thread onto this loop, between steps, through {@link KineticDriveTuning.Inbox}; the
+ * connection thread waits for the answer, so the protocol is unchanged. STOP, the heartbeat, sample acknowledgments, and
+ * Clear stay on the connection thread, so they never wait for this loop.
+ *
+ * <p><b>Restore.</b> When this OpMode stops (finally block), the handler is removed (the running test stops and its
+ * outputs go to zero), the runner zeroes the last test's motors, and the last devices are put back as they were.
+ */
+@TeleOp(name = KineticCore.MECHANISM_TUNING_OPMODE, group = "Kinetic")
+public class KineticMechanismTuning extends LinearOpMode {
+    /** Loop sleep while no test runs (commands are picked up within this). */
+    static final long IDLE_SLEEP_MS = 10;
+    /** The Driver Station line is refreshed at most this often. */
+    static final long TELEMETRY_MS = 250;
+    /** A queued command that this loop has not picked up in this long is refused. */
+    static final long PICKUP_MS = 3000;
+    /** A command that started on this loop is waited for this long in all. */
+    static final long FINISH_MS = 10000;
+
+    private final KineticDriveTuning.Inbox inbox = new KineticDriveTuning.Inbox();
+    private String lastLine;
+    private long lastTelemetry;
+
+    @Override
+    public void runOpMode() {
+        KineticCore core = KineticCore.get();
+        inbox.open(Thread.currentThread());
+        FtcTuneIO.Devices devices = new FtcTuneIO.Devices(hardwareMap);
+        HubReader hubs = KineticHooks.hubs();
+        KineticTestRunner runner = KineticTestRunner.forMechanism(devices, KineticCore.MECHANISM_TUNING_OPMODE, hubs);
+        Handler handler = new Handler(runner, inbox);
+        boolean registered = false;
+        try {
+            while (!isStopRequested()) {
+                boolean off = core.off();
+                if (off && registered) {
+                    core.removeTestHandler(handler); // stops a running test (outputs zero)
+                    registered = false;
+                } else if (!off && !registered) {
+                    core.setTestHandler(handler);
+                    registered = true;
+                }
+                inbox.runPending();
+                runner.step();
+                showLine(off, runner, devices);
+                if (runner.running()) {
+                    Thread.yield();
+                } else {
+                    sleep(IDLE_SLEEP_MS);
+                }
+            }
+        } finally {
+            String reason = "The " + KineticCore.MECHANISM_TUNING_OPMODE + " OpMode stopped.";
+            inbox.close(reason);
+            if (registered) core.removeTestHandler(handler); // stops the test (outputs zero) and detaches
+            runner.stopNow(reason);
+            devices.restoreLast(); // a backstop: the test's own restore already ran unless something failed
+        }
+    }
+
+    /** One Driver Station line: what the robot is doing, or why it refuses. */
+    private void showLine(boolean off, KineticTestRunner runner, FtcTuneIO.Devices devices) {
+        long now = System.currentTimeMillis();
+        if (now - lastTelemetry < TELEMETRY_MS) return;
+        lastTelemetry = now;
+        String line;
+        if (off) {
+            line = "Kinetic competition mode is on: mechanism tests are off (R704).";
+        } else {
+            String test = runner.running() ? runner.runningTest() : null;
+            PowerGuard.Trip fault = runner.fault();
+            if (test != null) {
+                String what = devices.summary();
+                line = "Running " + test + (what == null || what.isEmpty() ? "" : " on " + what)
+                        + ". STOP on the Driver Station or in Kinetic stops it.";
+            } else if (fault != null) {
+                line = "Stopped by a fault: " + fault.message;
+            } else {
+                line = "Ready (" + (isStarted() ? "running" : "INIT") + "): start a test on Kinetic's Mechanisms page.";
+            }
+        }
+        if (line.equals(lastLine)) return;
+        lastLine = line;
+        telemetry.addLine(line);
+        telemetry.update();
+    }
+
+    // ------------------------------------------------------------------------------------------------ handler
+
+    /**
+     * The mechanism {@link TestHandler} KineticCore sees: the runner, with {@code testStart}, {@code testApply}, and
+     * {@code testRead} moved onto the OpMode loop through the {@link KineticDriveTuning.Inbox}.
+     */
+    static final class Handler implements TestHandler {
+        final KineticTestRunner runner;
+        final KineticDriveTuning.Inbox inbox;
+
+        Handler(KineticTestRunner runner, KineticDriveTuning.Inbox inbox) {
+            this.runner = runner;
+            this.inbox = inbox;
+        }
+
+        @Override
+        public String targetKind() {
+            return runner.targetKind();
+        }
+
+        @Override
+        public String opModeName() {
+            return runner.opModeName();
+        }
+
+        @Override
+        public HubReader hubReader() {
+            return runner.hubReader();
+        }
+
+        @Override
+        public boolean running() {
+            return runner.running();
+        }
+
+        @Override
+        public void attach(Sink sink) {
+            runner.attach(sink);
+        }
+
+        @Override
+        public Object handle(final String type, final Map<String, Object> msg) throws Exception {
+            if (!onOpModeThread(type)) return runner.handle(type, msg);
+            try {
+                return inbox.call(new KineticDriveTuning.Inbox.Work() {
+                    @Override
+                    public Object run() throws Exception {
+                        return runner.handle(type, msg);
+                    }
+                }, PICKUP_MS, FINISH_MS);
+            } catch (IllegalStateException e) {
+                throw renamed(e);
+            }
+        }
+
+        @Override
+        public void stopNow(String reason) {
+            runner.stopNow(reason);
+        }
+
+        /** The commands that run on the OpMode loop (the rest answer on the connection thread at once). */
+        static boolean onOpModeThread(String type) {
+            return "testStart".equals(type) || "testApply".equals(type) || "testRead".equals(type);
+        }
+
+        /** The inbox's pickup refusal names the drive OpMode; this OpMode's name replaces it. */
+        static IllegalStateException renamed(IllegalStateException e) {
+            String m = e.getMessage();
+            String drive = "The " + KineticCore.DRIVE_TUNING_OPMODE + " OpMode did not pick up";
+            if (m == null || !m.startsWith(drive)) return e;
+            return new IllegalStateException("The " + KineticCore.MECHANISM_TUNING_OPMODE + " OpMode did not pick up"
+                    + m.substring(drive.length()));
+        }
+    }
+}

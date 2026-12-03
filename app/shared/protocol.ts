@@ -1034,6 +1034,8 @@ export interface TestFault {
 
 /** Name of the built-in drive tuning OpMode registered by the robot library. */
 export const DRIVE_TUNING_OPMODE = 'Kinetic Drive Tuning';
+/** Name of the built-in mechanism tuning OpMode registered by the robot library (KineticCore.MECHANISM_TUNING_OPMODE). */
+export const MECHANISM_TUNING_OPMODE = 'Kinetic Mechanism Tuning';
 /** The app sends TestHeartbeatCmd this often while a test runs. */
 export const TEST_HEARTBEAT_MS = 100;
 /** The robot zeroes every output when no heartbeat arrived for this long ("Connection lost"). */

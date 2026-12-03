@@ -51,6 +51,11 @@ public final class KineticCore {
     public static final String DEVICE_TESTER_OPMODE = "Kinetic Device Tester";
     /** The built-in drive tuning OpMode (protocol.ts {@code DRIVE_TUNING_OPMODE}); it registers the drive TestHandler. */
     public static final String DRIVE_TUNING_OPMODE = "Kinetic Drive Tuning";
+    /**
+     * The built-in mechanism tuning OpMode (protocol.ts {@code MECHANISM_TUNING_OPMODE}); it registers the mechanism
+     * TestHandler. A compile-time constant, so the OpMode's {@code @TeleOp} name and the simulator both use it.
+     */
+    public static final String MECHANISM_TUNING_OPMODE = "Kinetic Mechanism Tuning";
     public static final String STOP_OPMODE = "$Stop$Robot$";
     public static final String LAYOUT_FILE = "layout.json";
     /** U+2215 DIVISION SLASH: replaces '/' in telemetry captions so they stay one topic level. */
@@ -2574,7 +2579,7 @@ public final class KineticCore {
     /** The handler for {@code kind}, or a readable refusal when there is none or its OpMode is not in INIT or running. */
     private TestHandler activeTestHandler(String kind) {
         TestHandler h = testHandler(kind);
-        String opMode = TestHandler.KIND_MECHANISM.equals(kind) ? "Kinetic Mechanism Tuning" : DRIVE_TUNING_OPMODE;
+        String opMode = TestHandler.KIND_MECHANISM.equals(kind) ? MECHANISM_TUNING_OPMODE : DRIVE_TUNING_OPMODE;
         if (h == null) {
             throw new IllegalStateException("No " + kind + " tests are available: select the \"" + opMode + "\" OpMode on"
                     + " the Driver Station (INIT is enough) or in Kinetic first.");
