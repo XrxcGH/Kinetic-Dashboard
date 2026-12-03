@@ -12,6 +12,7 @@ import { useProjectDir } from '../lib/appSettings';
 import { notify } from '../components/toast';
 import { robotRequestsBlocked, useRobot, type RobotStore } from '../robot/store';
 import { githubPage } from './code/logic';
+import { GRADLE_FILES, GRADLE_LIB_PATTERNS } from '../tuning/drive/detect';
 import { PRODUCT } from '@shared/names';
 import { Icon, type IconName } from '../components/icons';
 import { Callout, CardHead } from '../components/pageKit';
@@ -72,13 +73,13 @@ const DOC_LINKS: DocLink[] = [
 
 // ------------------------------------------------------------------------------------------------ what this robot uses
 
+// The Road Runner, Pedro, and Panels patterns and GRADLE_FILES live in tuning/drive/detect.ts (Drive Tuning reuses them).
 const LIB_PATTERNS: [Exclude<Lib, 'limelight'>, RegExp][] = [
   ['dash', /acmerobotics[.:]dashboard|ftc-dashboard/i],
-  ['rr', /roadrunner/i],
-  ['pedro', /pedropathing/i],
-  ['panels', /bylazar/i],
+  ['rr', GRADLE_LIB_PATTERNS.rr],
+  ['pedro', GRADLE_LIB_PATTERNS.pedro],
+  ['panels', GRADLE_LIB_PATTERNS.panels],
 ];
-const GRADLE_FILES = ['build.dependencies.gradle', 'build.gradle', 'TeamCode/build.gradle', 'TeamCode/build.gradle.kts', 'build.dependencies.gradle.kts'];
 
 /** Libraries named in the chosen project's Gradle files (desktop app only). */
 function useProjectLibs(dir: string | null | undefined): Set<Lib> {

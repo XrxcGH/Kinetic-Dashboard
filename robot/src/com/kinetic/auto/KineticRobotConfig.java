@@ -4,10 +4,15 @@ import com.kinetic.core.Json;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** The robot block of kinetic.project.json (TS KRobotConfig). Inches, degrees, pounds. NaN stands for null. */
+/**
+ * The robot block of kinetic.project.json (TS KRobotConfig). Inches, degrees, pounds. NaN stands for null. Lossless
+ * (MECHANISM-TOOLS-SPEC T2): keys this version does not know are kept in {@link #extras} (and in
+ * {@link Mechanism#extras}) and written back after the known keys.
+ */
 public final class KineticRobotConfig {
     /** A mechanism (for example a shooter) on the robot, from the frame center; x forward, y left. */
     public static final class Mechanism {
@@ -15,18 +20,37 @@ public final class KineticRobotConfig {
         public final double xIn;
         public final double yIn;
         public final double headingDeg;
+        /**
+         * The mechanism tools' object (MECHANISM-TOOLS-SPEC §3.8), opaque here and kept as is on every save; null when
+         * absent. Unmodifiable, insertion-ordered.
+         */
+        public final Map<String, Object> kinetic;
+        /** Keys this version does not know, in file order (unmodifiable; empty when none). */
+        public final Map<String, Object> extras;
 
         public Mechanism(String name, double xIn, double yIn, double headingDeg) {
+            this(name, xIn, yIn, headingDeg, null, null);
+        }
+
+        public Mechanism(String name, double xIn, double yIn, double headingDeg, Map<String, Object> kinetic,
+                Map<String, Object> extras) {
             this.name = name;
             this.xIn = xIn;
             this.yIn = yIn;
             this.headingDeg = headingDeg;
+            this.kinetic = kinetic == null ? null : AutoJson.frozenExtras(kinetic);
+            this.extras = AutoJson.frozenExtras(extras);
         }
 
         public Map<String, Object> toJson() {
-            return Json.obj("name", name, "xIn", xIn, "yIn", yIn, "headingDeg", headingDeg);
+            Map<String, Object> m = Json.obj("name", name, "xIn", xIn, "yIn", yIn, "headingDeg", headingDeg);
+            if (kinetic != null) m.put("kinetic", AutoJson.copy(kinetic));
+            return AutoJson.putExtras(m, extras);
         }
     }
+
+    /** The provenance vocabulary (AUTO-BUILDER-SPEC, MECHANISM-TOOLS-SPEC §3.8); other values are dropped. */
+    public static final String[] PROVENANCE = {"measured", "datasheet", "typed", "estimated"};
 
     public static final String[] DRIVETRAINS = {"mecanum", "xdrive", "swerve", "tank"};
 
@@ -50,11 +74,31 @@ public final class KineticRobotConfig {
     public final double trackingOffsetXIn;
     public final double trackingOffsetYIn;
     public final List<Mechanism> mechanisms;
+    /** KineticMecanum strafe correction; NaN = absent (1, not written). */
+    public final double strafeMultiplier;
+    /**
+     * Where each numeric robot value came from, keyed by its field name ({"maxWheelSpeedIn": "measured"}); values from
+     * {@link #PROVENANCE}. Null when the file has no provenance block. Unmodifiable, insertion-ordered.
+     */
+    public final Map<String, String> provenance;
+    /** Keys this version does not know, in file order (unmodifiable; empty when none). */
+    public final Map<String, Object> extras;
 
     public KineticRobotConfig(double widthIn, double lengthIn, double bumperIn, String drivetrain, double trackWidthIn,
             double wheelbaseIn, double wheelDiameterIn, double maxWheelSpeedIn, double motorRpm, double gearRatio,
             double massLb, double moiLbIn2, double trackingOffsetXIn, double trackingOffsetYIn,
             List<Mechanism> mechanisms) {
+        this(widthIn, lengthIn, bumperIn, drivetrain, trackWidthIn, wheelbaseIn, wheelDiameterIn, maxWheelSpeedIn,
+                motorRpm, gearRatio, massLb, moiLbIn2, trackingOffsetXIn, trackingOffsetYIn, mechanisms, Double.NaN, null,
+                null);
+    }
+
+    /** With the optional strafe multiplier (NaN = absent), provenance (null = absent), and unknown keys. */
+    public KineticRobotConfig(double widthIn, double lengthIn, double bumperIn, String drivetrain, double trackWidthIn,
+            double wheelbaseIn, double wheelDiameterIn, double maxWheelSpeedIn, double motorRpm, double gearRatio,
+            double massLb, double moiLbIn2, double trackingOffsetXIn, double trackingOffsetYIn,
+            List<Mechanism> mechanisms, double strafeMultiplier, Map<String, String> provenance,
+            Map<String, Object> extras) {
         this.widthIn = widthIn;
         this.lengthIn = lengthIn;
         this.bumperIn = bumperIn;
@@ -70,6 +114,9 @@ public final class KineticRobotConfig {
         this.trackingOffsetXIn = trackingOffsetXIn;
         this.trackingOffsetYIn = trackingOffsetYIn;
         this.mechanisms = mechanisms == null ? Collections.<Mechanism>emptyList() : AutoJson.frozen(mechanisms);
+        this.strafeMultiplier = strafeMultiplier;
+        this.provenance = provenance == null ? null : provenanceOf(provenance);
+        this.extras = AutoJson.frozenExtras(extras);
     }
 
     /** Wheel surface speed (in/s) from motor RPM, gear ratio (motor turns per wheel turn), and wheel diameter. */
@@ -106,6 +153,24 @@ public final class KineticRobotConfig {
         return null;
     }
 
+    /** The strafe multiplier KineticMecanum uses: the project's, or 1 when absent. */
+    public double strafeMultiplierOrDefault() {
+        return Double.isNaN(strafeMultiplier) ? 1.0 : strafeMultiplier;
+    }
+
+    /** The provenance tag of a robot key ("measured", "datasheet", "typed", "estimated"), or null. */
+    public String provenance(String key) {
+        return provenance == null || key == null ? null : provenance.get(key);
+    }
+
+    /** Known keys of the robot block (anything else is kept in {@link #extras}). */
+    static final String[] KEYS = {"widthIn", "lengthIn", "bumperIn", "drivetrain", "trackWidthIn", "wheelbaseIn",
+            "wheelDiameterIn", "maxWheelSpeedIn", "motor", "massLb", "moiLbIn2", "trackingOffset", "mechanisms",
+            "strafeMultiplier", "provenance"};
+    static final String[] MECHANISM_KEYS = {"name", "xIn", "yIn", "headingDeg", "kinetic"};
+    /** A kinetic value that is not an object is kept as an unknown key (model.ts does the same). */
+    static final String[] MECHANISM_BASE_KEYS = {"name", "xIn", "yIn", "headingDeg"};
+
     static KineticRobotConfig fromJson(Object v) {
         KineticRobotConfig d = defaults();
         if (v == null) return d;
@@ -126,11 +191,17 @@ public final class KineticRobotConfig {
         for (int i = 0; i < ms.size(); i++) {
             String w = "robot.mechanisms[" + i + "]";
             Map<String, Object> mo = AutoJson.obj(ms.get(i), w);
+            boolean kin = AutoJson.isObj(mo.get("kinetic"));
             mechs.add(new Mechanism(AutoJson.strOr(mo.get("name"), "Mechanism " + (i + 1)),
                     AutoJson.numOr(mo.get("xIn"), 0, w + ".xIn"),
                     AutoJson.numOr(mo.get("yIn"), 0, w + ".yIn"),
-                    AutoJson.numOr(mo.get("headingDeg"), 0, w + ".headingDeg")));
+                    AutoJson.numOr(mo.get("headingDeg"), 0, w + ".headingDeg"),
+                    kin ? AutoJson.obj(mo.get("kinetic"), w + ".kinetic") : null,
+                    AutoJson.extras(mo, kin ? MECHANISM_KEYS : MECHANISM_BASE_KEYS)));
         }
+        Object sm = o.get("strafeMultiplier");
+        Map<String, Object> prov = AutoJson.isObj(o.get("provenance")) ? AutoJson.obj(o.get("provenance"), "robot.provenance")
+                : null;
         Object moi = o.get("moiLbIn2");
         return new KineticRobotConfig(
                 posOrDefault(o, "widthIn", d.widthIn),
@@ -146,7 +217,20 @@ public final class KineticRobotConfig {
                 moi == null ? Double.NaN : AutoJson.pos(moi, "robot.moiLbIn2"),
                 AutoJson.numOr(to.get("xIn"), 0, "robot.trackingOffset.xIn"),
                 AutoJson.numOr(to.get("yIn"), 0, "robot.trackingOffset.yIn"),
-                mechs);
+                mechs,
+                sm == null ? Double.NaN : AutoJson.pos(sm, "robot.strafeMultiplier"),
+                prov == null ? null : provenanceOf(prov),
+                AutoJson.extras(o, KEYS));
+    }
+
+    /** Only the {@link #PROVENANCE} tags, in order (unmodifiable); other values are dropped (model.ts does the same). */
+    private static Map<String, String> provenanceOf(Map<String, ?> m) {
+        Map<String, String> out = new LinkedHashMap<String, String>();
+        for (Map.Entry<String, ?> e : m.entrySet()) {
+            String tag = AutoJson.oneOf(e.getValue(), PROVENANCE, null);
+            if (tag != null) out.put(e.getKey(), tag);
+        }
+        return Collections.unmodifiableMap(out);
     }
 
     /** Absent key = default; present (even null) = must be a positive number (same as model.ts). */
@@ -157,7 +241,8 @@ public final class KineticRobotConfig {
     public Map<String, Object> toJson() {
         List<Object> ms = new ArrayList<Object>();
         for (Mechanism m : mechanisms) ms.add(m.toJson());
-        return Json.obj("widthIn", widthIn, "lengthIn", lengthIn, "bumperIn", bumperIn, "drivetrain", drivetrain,
+        Map<String, Object> m = Json.obj("widthIn", widthIn, "lengthIn", lengthIn, "bumperIn", bumperIn,
+                "drivetrain", drivetrain,
                 "trackWidthIn", trackWidthIn, "wheelbaseIn", wheelbaseIn, "wheelDiameterIn", wheelDiameterIn,
                 "maxWheelSpeedIn", maxWheelSpeedIn,
                 "motor", Double.isNaN(motorRpm) || Double.isNaN(gearRatio) ? null
@@ -165,5 +250,8 @@ public final class KineticRobotConfig {
                 "massLb", massLb, "moiLbIn2", AutoJson.nanToNull(moiLbIn2),
                 "trackingOffset", Json.obj("xIn", trackingOffsetXIn, "yIn", trackingOffsetYIn),
                 "mechanisms", ms);
+        if (!Double.isNaN(strafeMultiplier)) m.put("strafeMultiplier", strafeMultiplier);
+        if (provenance != null) m.put("provenance", new LinkedHashMap<String, Object>(provenance));
+        return AutoJson.putExtras(m, extras);
     }
 }

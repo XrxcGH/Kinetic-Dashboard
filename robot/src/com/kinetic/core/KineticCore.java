@@ -196,6 +196,15 @@ public final class KineticCore {
     private final Slot[] slots = {new Slot(1), new Slot(2)};
     private volatile boolean hwEnabled;
     private volatile double hwHz = 5;
+    /** hwMonitor scope "hubs": only the hub readings (HubMonitor), no per-device reads. Reset whenever the monitor stops. */
+    private volatile boolean hwHubsOnly;
+    // Kinetic/MonitorMs: pass durations since the last publish (monitor thread only)
+    private boolean monitorMsStarted;
+    private long monitorMsSince;
+    private long monitorMsSumNanos;
+    private int monitorMsPasses;
+    // Robot/Loop*: one timer for Kinetic.loop() and telemetry.update(), guarded by itself
+    private final LoopTimer loopTimer = new LoopTimer();
 
     // gamepad monitor: one lease per requesting client {hz, last renewal ms}, guarded by monitorLock; the rest is touched
     // by the gamepad thread only (and by tests through gamepadMonitorTick)
@@ -346,6 +355,14 @@ public final class KineticCore {
 
     public void setRobotLogFile(File f) {
         this.robotLogFile = f;
+    }
+
+    /**
+     * The FTC match-log folder ({@code FIRST/matchlogs} on a robot, {@code <storage>/FIRST/matchlogs} in the simulator),
+     * whose files {@code /api/logs/list} offers next to the RC logs; null (the default) or a missing folder lists none.
+     */
+    public void setMatchLogDir(File dir) {
+        this.matchLogDir = dir;
     }
 
     /** Registered by the device tester OpMode while it runs (null to unregister). */
@@ -934,6 +951,7 @@ public final class KineticCore {
         opName = name;
         opState = state;
         opTs = now();
+        resetLoopTimer();
         if (!"RUNNING".equals(state) && !"INIT".equals(state) && hwSetHandler != null && name != null
                 && DEVICE_TESTER_OPMODE.equals(name)) {
             hwSetHandler = null;
@@ -1046,6 +1064,7 @@ public final class KineticCore {
         if (rcApp != null) robot.put("rcApp", rcApp);
         if (device != null) robot.put("device", device);
         if (sim) robot.put("sim", true);
+        robot.put("wallMs", System.currentTimeMillis()); // maps recording times to robot log times
         Map<String, Object> features = Json.obj("opmodeControl", opModeControl != null, "gamepad", gamepadSink != null,
                 "hwMonitor", hardwareMonitor != null, "source", isSourceAvailable(), "tunables", true);
         features.put("competitionMode", true);
@@ -1053,6 +1072,8 @@ public final class KineticCore {
         features.put("roles", true);
         features.put("gamepadMonitor", gamepadSource != null);
         features.put("controls", true);
+        features.put("diag", hardwareMonitor instanceof HubMonitor);
+        features.put("logsFull", true);
         Map<String, Object> hello = Json.obj("protocol", PROTOCOL_VERSION, "server", "kinetic-robot/" + VERSION, "ts",
                 round3(now()), "robot", robot, "build", buildInfo(), "cameras", new ArrayList<Object>(cameras),
                 "features", features);
@@ -1418,6 +1439,12 @@ public final class KineticCore {
             HttpUtil.sendJson(out, Json.obj("topics", store.all(), "values", store.allValues()));
         } else if (p.equals("/api/logs/robot")) {
             sendRobotLog(out);
+        } else if (p.equals("/api/logs/robot/full")) {
+            sendRobotLogFull(out, "HEAD".equals(req.method));
+        } else if (p.equals("/api/logs/list")) {
+            sendLogList(out);
+        } else if (req.path.startsWith(LOG_FILE_PREFIX)) {
+            sendLogFile(out, req.path.substring(LOG_FILE_PREFIX.length()), "HEAD".equals(req.method));
         } else if (p.equals("/api/layout")) {
             sendLayout(out);
         } else if (p.equals("/ws")) {
@@ -1437,8 +1464,8 @@ public final class KineticCore {
                 .append(VERSION).append(", protocol ").append(PROTOCOL_VERSION).append(".</p>");
         sb.append("<p>Open the Kinetic desktop app and connect to this robot (port ").append(port)
                 .append("). WebSocket endpoint: <code>/ws</code>.</p><ul>");
-        String[] links = {"/api/info", "/api/build", "/api/topics", "/api/tunables", "/api/logs/robot", "/api/layout",
-                "/api/autos", "/api/source.zip"};
+        String[] links = {"/api/info", "/api/build", "/api/topics", "/api/tunables", "/api/logs/robot",
+                "/api/logs/robot/full", "/api/logs/list", "/api/layout", "/api/autos", "/api/source.zip"};
         for (String l : links) sb.append("<li><a href=\"").append(l).append("\">").append(l).append("</a></li>");
         for (Map<String, Object> c : cameras) {
             String u = String.valueOf(c.get("url"));
@@ -1447,6 +1474,133 @@ public final class KineticCore {
         }
         sb.append("</ul></body></html>");
         return sb.toString();
+    }
+
+    // ------------------------------------------------------------------------------------------------ log files
+    // Read only (GET and HEAD, like every route but the Auto Builder's files): the full RC log, a list of the RC logs and
+    // the FTC match logs, and one listed file. Only names from the list are served, never a path.
+
+    /** Cap of /api/logs/robot/full and /api/logs/file: a larger file sends its last 32 MB, cut at a line start. */
+    public static final long LOG_MAX_BYTES = 32L * 1024 * 1024;
+    /** Prefix of the one-file route; the rest of the decoded path is a name from /api/logs/list. */
+    static final String LOG_FILE_PREFIX = "/api/logs/file/";
+    /** Name prefix of the RC log and its siblings (rotated or older copies) in the RC log's folder. */
+    static final String RC_LOG_PREFIX = "robotControllerLog";
+
+    private volatile File matchLogDir;
+    /** The cap the log routes use (tests lower it). */
+    volatile long logMaxBytes = LOG_MAX_BYTES;
+
+    private void sendRobotLogFull(OutputStream out, boolean head) throws IOException {
+        File f = robotLogFile;
+        if (f == null || !f.isFile()) {
+            HttpUtil.sendText(out, 404, "No robot log file" + (f == null ? "" : " at " + f));
+            return;
+        }
+        HttpUtil.sendFile(out, f, logMaxBytes, true, head);
+    }
+
+    private void sendLogList(OutputStream out) throws IOException {
+        List<Object> list = new ArrayList<Object>();
+        for (File f : logFiles()) {
+            list.add(Json.obj("name", f.getName(), "size", f.length(), "modified", f.lastModified()));
+        }
+        HttpUtil.sendJson(out, list);
+    }
+
+    private void sendLogFile(OutputStream out, String name, boolean head) throws IOException {
+        if (safeLogName(name)) {
+            for (File f : logFiles()) {
+                if (f.getName().equals(name)) {
+                    HttpUtil.sendFile(out, f, logMaxBytes, true, head);
+                    return;
+                }
+            }
+        }
+        HttpUtil.sendText(out, 404, "No log file with that name");
+    }
+
+    /**
+     * The files /api/logs/list offers and /api/logs/file serves, in order: the RC log; the files in its folder named
+     * {@code robotControllerLog*.txt} or {@code robotControllerLog.txt.<n>} (by name); the files directly in the
+     * match-log folder (newest first). Only plain files that sit directly in those folders (no links out of them) and
+     * whose names pass {@link #safeLogName}; a name already listed is skipped.
+     */
+    List<File> logFiles() {
+        List<File> out = new ArrayList<File>();
+        Set<String> names = new HashSet<String>();
+        File rc = robotLogFile;
+        if (rc != null) {
+            if (rc.isFile()) addLogFile(out, names, rc, null);
+            File dir = rc.getAbsoluteFile().getParentFile();
+            File[] sib = dir == null ? null : dir.listFiles();
+            if (sib != null) {
+                Arrays.sort(sib, new java.util.Comparator<File>() {
+                    @Override
+                    public int compare(File a, File b) {
+                        return a.getName().compareTo(b.getName());
+                    }
+                });
+                for (File f : sib) {
+                    if (isRcLogName(f.getName())) addLogFile(out, names, f, dir);
+                }
+            }
+        }
+        File md = matchLogDir;
+        File[] match = md == null || !md.isDirectory() ? null : md.listFiles();
+        if (match != null) {
+            final Map<File, Long> times = new java.util.HashMap<File, Long>();
+            for (File f : match) times.put(f, f.lastModified());
+            Arrays.sort(match, new java.util.Comparator<File>() {
+                @Override
+                public int compare(File a, File b) {
+                    int c = times.get(b).compareTo(times.get(a));
+                    return c != 0 ? c : a.getName().compareTo(b.getName());
+                }
+            });
+            for (File f : match) addLogFile(out, names, f, md);
+        }
+        return out;
+    }
+
+    /** True for {@code robotControllerLog*.txt} and the rotated {@code robotControllerLog.txt.<n>}. */
+    static boolean isRcLogName(String name) {
+        if (!name.startsWith(RC_LOG_PREFIX)) return false;
+        if (name.endsWith(".txt")) return true;
+        String rot = RC_LOG_PREFIX + ".txt.";
+        if (!name.startsWith(rot) || name.length() == rot.length()) return false;
+        for (int i = rot.length(); i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c < '0' || c > '9') return false;
+        }
+        return true;
+    }
+
+    /** A name the file route may look up: not empty, no slash, backslash, "..", or control character. */
+    static boolean safeLogName(String name) {
+        if (name == null || name.isEmpty()) return false;
+        if (name.indexOf('/') >= 0 || name.indexOf('\\') >= 0 || name.contains("..")) return false;
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c < 0x20 || c == 0x7F) return false;
+        }
+        return true;
+    }
+
+    /** Adds a listable file once per name; with {@code dir}, only when its real location is directly in that folder. */
+    private static void addLogFile(List<File> out, Set<String> names, File f, File dir) {
+        String name = f.getName();
+        if (!f.isFile() || !safeLogName(name) || names.contains(name)) return;
+        if (dir != null) {
+            try {
+                File parent = f.getCanonicalFile().getParentFile();
+                if (parent == null || !parent.equals(dir.getCanonicalFile())) return;
+            } catch (IOException e) {
+                return;
+            }
+        }
+        names.add(name);
+        out.add(f);
     }
 
     private void sendRobotLog(OutputStream out) throws IOException {
@@ -1948,35 +2102,224 @@ public final class KineticCore {
         }
     }
 
-    private void handleHwMonitor(Map<String, Object> m) {
-        if (hardwareMonitor == null) throw new IllegalStateException("The hardware monitor is not available");
+    /** Hub passes run at most this often (Hz); see {@link #hubEvery(double)}. */
+    static final double HUB_MAX_HZ = 2;
+    /** Every this-many hub passes is a slow one (5 V rail, bus currents, temperature, status flags). */
+    static final int HUB_SLOW_EVERY = 4;
+    private static final Map<String, Object> MS_META = Collections.unmodifiableMap(Json.obj("units", "ms"));
+    private static final Map<String, Object> MB_META = Collections.unmodifiableMap(Json.obj("units", "MB"));
+    private static final Map<String, Object> HZ_META = Collections.unmodifiableMap(Json.obj("units", "Hz"));
+    private static final Map<String, Object> LOOP_MS_META = Collections.unmodifiableMap(Json.obj(
+            "role", com.kinetic.KineticRoles.LOOP_TIME, "units", "ms"));
+    private static final Map<String, Object> HUB_WARNINGS_META = Collections.unmodifiableMap(Json.obj(
+            "role", com.kinetic.KineticRoles.HUB_WARNINGS));
+
+    void handleHwMonitor(Map<String, Object> m) {
+        HardwareMonitor mon = hardwareMonitor;
+        if (mon == null) throw new IllegalStateException("The hardware monitor is not available");
         boolean en = Json.bool(m, "enabled", false);
         Double hz = Json.num(m, "hz");
+        Object sc = m.get("scope");
+        boolean hubsOnly;
+        if (sc == null || "all".equals(sc)) {
+            hubsOnly = false;
+        } else if ("hubs".equals(sc)) {
+            hubsOnly = true;
+        } else {
+            throw new IllegalArgumentException("hwMonitor scope must be \"all\" or \"hubs\", not \"" + sc + "\"");
+        }
+        if (hubsOnly && en && !(mon instanceof HubMonitor)) {
+            throw new IllegalStateException("This robot cannot read its hubs (hwMonitor scope \"hubs\")");
+        }
         if (hz != null) hwHz = Math.max(1, Math.min(20, hz));
-        if (en != hwEnabled) logInternal("info", "Hardware monitor " + (en ? "on at " + hwHz + " Hz" : "off"));
+        if (!en) hubsOnly = false; // the scope never outlives the monitor
+        if (en != hwEnabled || hubsOnly != hwHubsOnly) {
+            String what;
+            if (!en) what = "off";
+            else if (hubsOnly) what = "on at " + hwHz + " Hz: the hubs only (at most " + (int) HUB_MAX_HZ + " Hz)";
+            else if (mon instanceof HubMonitor) what = "on at " + hwHz + " Hz: all devices, and the hubs at most "
+                    + (int) HUB_MAX_HZ + " Hz";
+            else what = "on at " + hwHz + " Hz: all devices";
+            logInternal("info", "Hardware monitor " + what);
+        }
+        hwHubsOnly = hubsOnly;
         hwEnabled = en;
     }
 
+    /** True while the app's hardware monitor asked for the hubs only (tests). */
+    boolean hwHubsOnly() {
+        return hwHubsOnly;
+    }
+
+    /** The hub pass runs on every n-th monitor tick: ceil(hz / 2), so hubs are read at most twice a second. */
+    static long hubEvery(double hz) {
+        long n = (long) Math.ceil(hz / HUB_MAX_HZ);
+        return n < 1 ? 1 : n;
+    }
+
     private void hwMonitorLoop(int gen) {
+        long tick = 0;
         while (running && gen == generation) {
             long sleep = 200;
             if (hwEnabled) {
-                HardwareMonitor mon = hardwareMonitor;
                 double hz = hwHz;
-                if (mon != null) {
-                    try {
-                        mon.sample(this, hz <= 5);
-                    } catch (Throwable t) {
-                        // per-device errors are handled by the monitor; ignore the rest
-                    }
+                try {
+                    monitorPass(tick, System.nanoTime());
+                } catch (Throwable t) {
+                    // per-device errors are handled by the monitor; ignore the rest
                 }
+                tick++;
                 sleep = (long) (1000 / hz);
+            } else {
+                tick = 0; // the next start reads the hubs (slow readings included) on its first pass
             }
             try {
                 Thread.sleep(sleep);
             } catch (InterruptedException e) {
                 return;
             }
+        }
+    }
+
+    /**
+     * One hardware monitor tick ({@code tick} counts from 0 since the monitor started): the per-device sample unless the
+     * scope is "hubs" (motor current only at 5 Hz or slower), and on every {@link #hubEvery}-th tick the hub pass, slow on
+     * every 4th hub pass. The pass is timed and {@code Kinetic/MonitorMs} (the mean pass, ms) published at most once a
+     * second; {@code nowNanos} is the tick's System.nanoTime, used for that rate limit only.
+     */
+    void monitorPass(long tick, long nowNanos) {
+        HardwareMonitor mon = hardwareMonitor;
+        if (mon == null || off) return; // competition mode: no hub or device read while the server winds down
+        double hz = hwHz;
+        long t0 = System.nanoTime();
+        if (!hwHubsOnly) {
+            try {
+                mon.sample(this, hz <= 5);
+            } catch (Throwable t) {
+                // per-device errors are handled by the monitor
+            }
+        }
+        if (mon instanceof HubMonitor) {
+            long every = hubEvery(hz);
+            if (tick % every == 0) {
+                boolean slow = (tick / every) % HUB_SLOW_EVERY == 0;
+                try {
+                    ((HubMonitor) mon).sampleHubs(this, slow);
+                } catch (Throwable t) {
+                    // per-hub errors are handled by the monitor
+                }
+            }
+        }
+        long dt = System.nanoTime() - t0;
+        monitorMsSumNanos += dt;
+        monitorMsPasses++;
+        if (monitorMsStarted && nowNanos - monitorMsSince < 1000000000L) return;
+        double ms = monitorMsSumNanos / (double) monitorMsPasses / 1e6;
+        monitorMsStarted = true;
+        monitorMsSince = nowNanos;
+        monitorMsSumNanos = 0;
+        monitorMsPasses = 0;
+        putMeta("Kinetic/MonitorMs", Topic.DOUBLE, null, round3(ms), MS_META);
+    }
+
+    /**
+     * A hardware reading with meta (units, group): the hub monitor's {@code HW/<hub>/<prop>} topics. type is
+     * {@link Topic#DOUBLE}, {@link Topic#BOOLEAN}, or {@link Topic#STRING}; meta may be null. The topic is (re)declared
+     * only when it is new or its type or meta changed.
+     */
+    public void putHardware(String name, String type, Object value, Map<String, Object> meta) {
+        if (name == null || type == null || value == null) return;
+        putMeta(name, type, "hardware", value, meta);
+    }
+
+    private void putMeta(String name, String type, String kind, Object value, Map<String, Object> meta) {
+        Topic t = store.get(name);
+        if (t == null || !type.equals(t.type) || (meta != null && !TopicStore.metaEquals(meta, t.meta))) {
+            t = store.define(name, type, t == null ? kind : null, false, meta, null);
+        }
+        if (value instanceof Double) store.setDouble(t, ((Double) value).doubleValue(), now());
+        else store.setValue(t, value, now());
+    }
+
+    // ------------------------------------------------------------------------------------------------ diagnostics
+
+    /**
+     * True when the 1 Hz diagnostics poll (hub warnings, heap) may run: the server runs, competition mode is off, and at
+     * least one app is connected. The FTC glue checks it before it reads the hubs, so nothing is read otherwise.
+     */
+    public boolean diagPollAllowed() {
+        return running && !off && clientCount() > 0;
+    }
+
+    /**
+     * {@code Robot/HubWarnings} (string[], role hubWarnings): the SDK's hub warnings, de-duplicated, in order. A null list
+     * means the read failed (unknown) and publishes nothing. A no-op unless {@link #diagPollAllowed()}.
+     */
+    public void publishHubWarnings(List<String> warnings) {
+        if (warnings == null || !diagPollAllowed()) return;
+        try {
+            List<String> out = new ArrayList<String>(warnings.size());
+            for (String w : warnings) {
+                if (w != null && !out.contains(w)) out.add(w);
+            }
+            putMeta("Robot/HubWarnings", Topic.STRING_ARR, null, out.toArray(new String[0]), HUB_WARNINGS_META);
+        } catch (Throwable t) {
+            // never throw into the caller's thread
+        }
+    }
+
+    /**
+     * {@code Robot/HeapUsedMB} (total minus free) and {@code Robot/HeapMaxMB} of the robot's JVM (plain Java, no hub
+     * command). A no-op unless {@link #diagPollAllowed()}.
+     */
+    public void publishHeap() {
+        if (!diagPollAllowed()) return;
+        try {
+            Runtime rt = Runtime.getRuntime();
+            double mb = 1024.0 * 1024.0;
+            putMeta("Robot/HeapUsedMB", Topic.DOUBLE, null,
+                    Math.round((rt.totalMemory() - rt.freeMemory()) / mb * 10) / 10.0, MB_META);
+            long max = rt.maxMemory();
+            if (max > 0 && max != Long.MAX_VALUE) {
+                putMeta("Robot/HeapMaxMB", Topic.DOUBLE, null, Math.round(max / mb * 10) / 10.0, MB_META);
+            }
+        } catch (Throwable t) {
+            // never throw into the caller's thread
+        }
+    }
+
+    /**
+     * One OpMode loop at {@code nowNanos} (System.nanoTime) from a {@link LoopTimer} source: Kinetic.loop() or the
+     * telemetry wrapper's update(). Once a second, while an OpMode is in INIT or running, publishes {@code Robot/LoopMs}
+     * (mean, role loopTime), {@code Robot/LoopMsP95}, {@code Robot/LoopMsMax}, and {@code Robot/LoopHz}. A no-op in
+     * competition mode and while the server is stopped. Never throws; allocates only when it publishes.
+     */
+    public void loopTick(long nowNanos, int source) {
+        if (off || !running) return;
+        try {
+            String st = opState;
+            if (!"RUNNING".equals(st) && !"INIT".equals(st)) return;
+            double mean, p95, max, hz;
+            synchronized (loopTimer) {
+                if (!loopTimer.tick(nowNanos, source) || !loopTimer.due(nowNanos)) return;
+                mean = loopTimer.meanMs();
+                p95 = loopTimer.p95Ms();
+                max = loopTimer.maxMs();
+                hz = loopTimer.hz();
+                loopTimer.nextWindow(nowNanos);
+            }
+            putMeta("Robot/LoopMs", Topic.DOUBLE, null, round3(mean), LOOP_MS_META);
+            putMeta("Robot/LoopMsP95", Topic.DOUBLE, null, round3(p95), MS_META);
+            putMeta("Robot/LoopMsMax", Topic.DOUBLE, null, round3(max), MS_META);
+            putMeta("Robot/LoopHz", Topic.DOUBLE, null, Math.round(hz * 10) / 10.0, HZ_META);
+        } catch (Throwable t) {
+            // never throw into robot code
+        }
+    }
+
+    private void resetLoopTimer() {
+        synchronized (loopTimer) {
+            loopTimer.reset();
         }
     }
 

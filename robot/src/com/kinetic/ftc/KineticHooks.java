@@ -134,6 +134,7 @@ public final class KineticHooks {
         } catch (Throwable t) {
             core.setRobotLogFile(new File(AppUtil.FIRST_FOLDER, "robotControllerLog.txt"));
         }
+        core.setMatchLogDir(new File(AppUtil.FIRST_FOLDER, "matchlogs")); // the FTC match logs (/api/logs/list)
         try {
             // competition mode: while this file exists the server never opens its port (checked again every second)
             core.setCompetitionFlagFile(new File(AppUtil.FIRST_FOLDER, KineticCore.COMPETITION_FILE_NAME));
@@ -327,6 +328,17 @@ public final class KineticHooks {
                 updateLimelightHost(devices);
             } catch (Throwable ignored) {
                 // hubs not ready yet
+            }
+            try {
+                // hub warnings and JVM heap, once a second, only while the server runs, competition mode is off, and an
+                // app is connected: otherwise no hub is read here
+                if (core.diagPollAllowed()) {
+                    FtcPlatform p = platform;
+                    if (p != null) core.publishHubWarnings(p.hubs().warnings());
+                    core.publishHeap();
+                }
+            } catch (Throwable ignored) {
+                // never stop the battery thread
             }
             try {
                 Thread.sleep(1000);

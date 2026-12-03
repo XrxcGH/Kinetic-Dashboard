@@ -1,6 +1,7 @@
 package com.kinetic.ftc;
 
 import com.kinetic.core.KineticCore;
+import com.kinetic.core.LoopTimer;
 
 import org.firstinspires.ftc.robotcore.external.Func;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
@@ -388,6 +389,8 @@ public final class KineticTelemetry implements Telemetry, TelemetryInternal {
         }
         if (publish) {
             try {
+                // one update() per loop is the usual pattern: Robot/LoopMs (Kinetic.loop() in robot code wins over this)
+                core.loopTick(System.nanoTime(), LoopTimer.SOURCE_TELEMETRY);
                 core.publishTelemetry(opModeName, items, captions);
             } catch (Throwable ignored) {
             }

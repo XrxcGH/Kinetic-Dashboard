@@ -9,6 +9,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { packTab } from '../src/dashboard/layoutPack.ts';
+import { BATTERY_LOW, BATTERY_WARN } from '../src/robot/powerLimits.ts';
 import {
   AUTO_TAB,
   BATTERY_LOW_V,
@@ -270,11 +271,9 @@ test('data: a bound key is saved empty, and every bind targets a key the config 
   );
 });
 
-test('data: battery thresholds equal BATTERY_WARN and BATTERY_LOW in robot/selectors.ts', () => {
-  const src = readFileSync(new URL('robot/selectors.ts', SRC), 'utf8');
-  const num = (name) => Number(new RegExp(`export const ${name} = ([0-9.]+);`).exec(src)?.[1]);
-  assert.equal(BATTERY_WARN_V, num('BATTERY_WARN'));
-  assert.equal(BATTERY_LOW_V, num('BATTERY_LOW'));
+test('data: battery thresholds equal BATTERY_WARN and BATTERY_LOW in robot/powerLimits.ts', () => {
+  assert.equal(BATTERY_WARN_V, BATTERY_WARN);
+  assert.equal(BATTERY_LOW_V, BATTERY_LOW);
   for (const id of ['setup.battery', 'auto.battery', 'testing.battery', 'teleop.battery']) {
     const c = slotDef(id).config;
     assert.equal(c.warnBelow, BATTERY_WARN_V, id);

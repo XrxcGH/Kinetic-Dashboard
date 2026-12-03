@@ -1,0 +1,152 @@
+{
+  "format": "kinetic.season/1",
+  "id": "ftc-2026-biobuzz",
+  "name": "BIOBUZZ",
+  "years": "2026-27",
+  "program": "FTC",
+  "note": "Numbers, ids, and rule numbers from the FIRST Tech Challenge Competition Manual and its Team Updates; headlines and notes are Kinetic's own words. The manual governs; check it for anything that matters at an event.",
+  "activeFrom": "2026-09-01",
+  "activeTo": "2027-08-31",
+  "seasonIds": { "ftcEventsApi": 2026, "ftcScout": 2026, "eventPortal": 2027 },
+  "source": {
+    "document": "Competition Manual",
+    "version": "TU11",
+    "url": "https://ftc-resources.firstinspires.org/ftc/game/manual",
+    "checkedOn": "2026-12-02",
+    "teamUpdatesThrough": "TU11",
+    "qaUrl": "https://game-qa.firstinspires.org/boards/2027/FTC/QA",
+    "note": "Team Updates TU00 to TU11: https://ftc-resources.firstinspires.org/ftc/game/tu-combined"
+  },
+  "changelog": [
+    { "version": "TU11", "date": "2026-12-02", "note": "First Kinetic pack, checked against the manual through Team Update 11." }
+  ],
+  "fieldPreset": "biobuzz-2026",
+  "tagLayout": "biobuzz",
+  "alliances": ["red", "blue"],
+  "robotsPerAlliance": 2,
+  "periods": [
+    { "id": "auto", "label": "AUTO", "seconds": 30, "driverControl": false, "note": "Manual 10.1 and 10.4." },
+    { "id": "transition", "label": "Transition", "seconds": 8, "driverControl": false, "scoring": "penalized", "note": "Manual 10.4 and 10.5 B: scoring is penalized and powered movement is not allowed (G403)." },
+    { "id": "teleop", "label": "TELEOP", "seconds": 120, "driverControl": true, "note": "Manual 10.4. There is no separate ENDGAME period." }
+  ],
+  "cues": [
+    { "id": "flowerUnlock", "label": "FLOWER ownership unlocked", "phase": "teleop", "remainingS": 60, "tone": "chime", "style": "info", "note": "Manual 9.11 Table 9-1; TU04 set the 1:00 sound." },
+    { "id": "final20", "label": "Final 20 seconds", "phase": "teleop", "remainingS": 20, "tone": "whistle", "style": "endgame", "note": "Manual 9.11 Table 9-1. Sounds are a courtesy; the field's visual timer is the authority. Kinetic makes its own tones." }
+  ],
+  "elements": [
+    { "id": "pollen", "label": "POLLEN", "count": 40, "diameterIn": 2.8, "colorName": "yellow", "note": "Manual 9.8; the diameter is approximate." },
+    { "id": "nectar", "label": "NECTAR", "perAlliance": 8, "diameterIn": 3.6, "colorName": "alliance color", "owned": true, "note": "Manual 9.8: 8 red and 8 blue; the diameter is approximate." }
+  ],
+  "staging": {
+    "note": "Manual 10.3.1 and G304 as edited by TU03 and TU07. Also at the start, outside any zone: 3 NECTAR of each color in its upward CELL and 4 POLLEN in each of the 4 FLOWERS.",
+    "preload": { "element": "pollen", "count": 4, "rule": "G304" },
+    "startInZones": [
+      { "zone": "garden.red", "element": "pollen", "count": 4 },
+      { "zone": "garden.blue", "element": "pollen", "count": 4 }
+    ],
+    "reserve": {
+      "element": "nectar",
+      "staged": 5,
+      "perAchievement": { "id": "hiveTip", "ownOnly": true },
+      "allAt": { "remainingS": 60 },
+      "rule": "G426",
+      "derived": true,
+      "note": "G426, QA11, and QA36: 5 NECTAR wait in each alliance area, none may be entered at the start, each own-color tip (AUTO tips too) allows one more, and all may be entered from 1:00 left. The formula is Kinetic's reading of the manual, not a manual formula."
+    }
+  },
+  "params": [
+    { "id": "tipThreshold", "label": "POLLEN per tip after the first", "unit": "pieces", "default": null, "kind": "measured", "element": "pollen", "note": "Measured on your field. The manual does not state how many launched pieces tip a HIVE." },
+    { "id": "firstTipLaunches", "label": "POLLEN for the first tip", "unit": "pieces", "default": null, "kind": "measured", "element": "pollen", "note": "Measured on your field, with the 3 starting NECTAR in the CELL. Not derived from tipThreshold." }
+  ],
+  "achievements": [
+    { "id": "leave", "label": "LEAVE", "rule": "10.5.4", "input": "toggle", "points": { "auto": 3 }, "assess": "endOfAuto", "note": "Table 10-2. Off the perimeter wall at the end of AUTO; touching it only through a game piece still counts (QA47), and how the robot got off does not matter (QA28)." },
+    { "id": "park", "label": "PARK", "rule": "10.5.4", "input": "toggle", "points": { "auto": 5, "teleop": 5 }, "assess": ["endOfAuto", "endOfMatch"], "note": "Table 10-2. At least partly in the LOADING ZONE, assessed at the end of AUTO and at the end of the match." },
+    { "id": "hiveTip", "label": "HIVE TIP", "rule": "10.5.1", "input": "counter", "points": { "auto": 20, "teleop": 20 }, "assess": "live", "autoCutoff": "teleopStart", "note": "Table 10-2 and 10.5 B: tips before TELEOP starts, the transition included, count as AUTO. G417: launching is the only allowed way to tip." },
+    { "id": "cellLeftover", "label": "CELL leftovers", "input": "counter", "points": { "teleop": 2 }, "assess": "atRest", "sides": "both", "note": "Table 10-2: pieces left in the upward CELL at the end." },
+    {
+      "id": "flower",
+      "label": "FLOWER",
+      "rule": "10.5.2",
+      "input": "stack",
+      "stack": {
+        "count": 4,
+        "names": ["Red ALLIANCE", "Blue ALLIANCE", "Audience", "Scoring"],
+        "elements": ["pollen", "nectar"],
+        "perElementIfOwned": 2,
+        "owner": { "by": "topmost", "element": "nectar" },
+        "bottomBonus": { "element": "nectar", "points": 5, "reading": true }
+      },
+      "assess": ["live", "atRest"],
+      "unlock": { "phase": "teleop", "remainingS": 60 },
+      "note": "Table 10-2 and 10.5.2: the owner is the alliance of the top-most NECTAR, whoever placed it (QA30). The bottom NECTAR bonus applying once per FLOWER is a reading of the manual (unverified)."
+    },
+    { "id": "garden", "label": "GARDEN", "input": "counter", "points": { "teleop": 1 }, "assess": "atRest", "sides": "both", "note": "Table 10-2: either alliance's NECTAR and any POLLEN in your GARDEN at the end." }
+  ],
+  "rankingPoints": [
+    { "id": "swarm", "label": "SWARM", "rp": 1, "metric": "points:leave+park", "threshold": { "default": 16, "regional": 16, "championship": null }, "note": "Table 10-3 and TU10. The FIRST Championship threshold is to be announced." },
+    { "id": "pollinator1", "label": "POLLINATOR 1", "rp": 1, "metric": "count:hiveTip", "threshold": { "default": 4, "regional": 4, "championship": null }, "note": "Table 10-3 and TU10. The FIRST Championship threshold is to be announced." },
+    { "id": "pollinator2", "label": "POLLINATOR 2", "rp": 1, "metric": "count:hiveTip", "threshold": { "default": 7, "regional": 7, "championship": null }, "note": "Table 10-3 and TU10. The FIRST Championship threshold is to be announced." },
+    { "id": "win", "label": "WIN", "rp": 3, "note": "Not available in a solo practice match." },
+    { "id": "tie", "label": "TIE", "rp": 1, "note": "Not available in a solo practice match." }
+  ],
+  "tiebreakers": ["rankingScore", "avg:points:noFouls", "avg:count:hiveTip", "avg:points:auto", "random"],
+  "tiebreakersNote": "Table 13-1.",
+  "fouls": { "minor": 5, "major": 20, "creditTo": "opponent", "note": "Table 10-4 and QA14: foul points go to the opponent." },
+  "rules": [
+    { "id": "G402", "headline": "Crossing to the opponent's side in AUTO risks disrupting their AUTO", "penalty": "MAJOR per match, YELLOW CARD if strategic", "check": { "kind": "autoSide", "red": ["A", "B", "C"], "blue": ["D", "E", "F"] }, "note": "A warning only in Kinetic." },
+    { "id": "G403", "headline": "No powered motion in the transition or after TELEOP", "penalty": "warning; MAJOR and YELLOW CARD if strategic", "refs": ["G404"], "check": { "kind": "timeGate", "during": ["transition"] }, "note": "A timer cue only in Kinetic." },
+    { "id": "G405", "headline": "Do not eject pieces on purpose", "penalty": "MAJOR per element" },
+    { "id": "G407", "headline": "Control at most 4 pieces", "penalty": "warning; MAJOR and YELLOW CARD per match if strategic", "refs": ["QA34", "QA40"], "check": { "kind": "possession", "max": 4, "elements": ["pollen", "nectar"] } },
+    { "id": "G408", "headline": "Never control opponent NECTAR", "penalty": "warning; YELLOW CARD if strategic", "check": { "kind": "forbidControl", "element": "nectar", "owner": "opponent" }, "note": "A reminder only in Kinetic. QA23 states a different penalty; the manual is used here." },
+    { "id": "G409", "headline": "Do not catch pieces falling from a tipped HIVE", "penalty": "warning; YELLOW CARD if strategic" },
+    { "id": "G410", "headline": "NECTAR into FLOWERS only in the last 60 s", "penalty": "MAJOR per NECTAR", "check": { "kind": "timeGate", "action": "nectarIntoFlower", "notBefore": { "remainingS": 60, "phase": "teleop" } } },
+    { "id": "G416", "headline": "Stay inside the expansion limits", "penalty": "warning; MAJOR per instance if strategic", "refs": ["R105"], "note": "Checked through R105." },
+    { "id": "G417", "headline": "Change the HIVE only by launching into the up CELL", "penalty": "warning; MAJOR and YELLOW CARD if strategic" },
+    { "id": "G421", "headline": "Do not pin longer than 3 s", "penalty": "MAJOR, plus a MAJOR for every further 3 s" },
+    { "id": "G426", "headline": "Human player NECTAR timing, entry method, and removal", "penalty": "MINOR per NECTAR or element", "refs": ["G427", "G428"], "note": "Kinetic's reserve counter follows these rules." },
+    { "id": "R102", "headline": "Start inside 18 x 18 x 18 in", "penalty": "inspection", "check": { "kind": "startBox", "in": [18, 18, 18] } },
+    { "id": "R105", "headline": "After start: 18 x 24 in footprint, 29 in tall", "penalty": "inspection; G416 in matches", "refs": ["G416"], "check": { "kind": "expansionBox", "in": [18, 24, 29], "verticalFrom": "field", "relativeTo": "robot", "softwareLimitsCount": false }, "note": "Height from the field; mechanical limits only. Which way the 24 in side points (Figure 12-1) is unverified." },
+    { "id": "G304", "headline": "Start touching your wall on your half, with exactly 4 POLLEN", "penalty": "warning", "check": [{ "kind": "startPose" }, { "kind": "preload" }], "note": "Also not in a FLOWER volume or the LOADING ZONE (G304 as edited by TU03 and TU07)." },
+    { "id": "R503", "headline": "At most 8 motors, 8 servos, and 1 extra Expansion Hub", "penalty": "inspection", "refs": ["R701"], "check": { "kind": "actuators", "motors": 8, "servos": 8, "expansionHubs": 1 } },
+    { "id": "R704", "headline": "Telemetry rules for matches; Kinetic is a practice and pit tool", "penalty": "see the manual", "role": "telemetry" },
+    { "id": "R904", "headline": "Wireless rules for matches; Kinetic is a practice and pit tool", "penalty": "see the manual", "role": "wireless" }
+  ],
+  "results": [
+    { "id": "intoCell", "label": "Into CELL", "symbol": "✓", "tone": "ok", "hit": true, "feeds": "hiveTip", "note": "Feeds the tip assist only; a tip is counted on its own." },
+    { "id": "bouncedOut", "label": "Bounced out", "symbol": "↺", "tone": "warn", "hit": false },
+    { "id": "missedHive", "label": "Missed HIVE", "symbol": "✕", "tone": "err", "hit": false },
+    { "id": "wrongCell", "label": "Wrong CELL", "symbol": "⚠", "tone": "warn", "hit": false }
+  ],
+  "launch": {
+    "rules": [],
+    "note": "No LAUNCH ZONE was found in the manual through TU11 (the absence is unverified), so the shot log shows no launch-area rule."
+  },
+  "valueModels": [
+    { "id": "cellLaunch", "label": "Launch into the up CELL", "perPiece": [{ "achievement": "hiveTip", "factor": { "per": "tipThreshold" } }], "note": "20 points per tip divided by your measured tipThreshold." },
+    { "id": "flowerPlace", "label": "Place in an owned FLOWER", "perPiece": [{ "achievement": "flower", "factor": 1 }], "note": "2 points per piece in an owned FLOWER, after the unlock." },
+    { "id": "gardenPlace", "label": "Place in the GARDEN", "perPiece": [{ "achievement": "garden", "factor": 1 }] }
+  ],
+  "importMap": {
+    "ftcScout": {
+      "note": "FTCScout TeamEventStats2026Group fields.",
+      "autoLeavePoints": "points:leave@auto",
+      "autoParkPoints": "points:park@auto",
+      "autoHivePoints": "points:hiveTip@auto",
+      "dcHivePoints": "points:hiveTip@teleop",
+      "dcFlowerPoints": "points:flower@teleop",
+      "dcGardenPoints": "points:garden@teleop",
+      "dcParkPoints": "points:park@teleop",
+      "tips": "count:hiveTip",
+      "autoPoints": "points:auto",
+      "dcPoints": "points:teleop",
+      "totalPointsNp": "points:noFouls"
+    },
+    "ftcEventsApi": {
+      "note": "FTC Events API ScoreDetailAllianceModel_2026 fields. The response shape is unverified (the mapping is tested on synthetic data). Per-robot fields such as autoRobot1Leave have no alliance metric and are not mapped.",
+      "autoHiveTips": "count:hiveTip@auto",
+      "teleopHiveTips": "count:hiveTip@teleop",
+      "teleopGardenPollenNectar": "count:garden@teleop"
+    }
+  },
+  "matchSetup": []
+}

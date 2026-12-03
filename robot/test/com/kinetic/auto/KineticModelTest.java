@@ -166,4 +166,109 @@ public class KineticModelTest {
         Map<String, Object> j = pr.toJson();
         assertFalse(j.containsKey("namedCommands"));
     }
+
+    // ------------------------------------------------------------------------------------------------ lossless (T2, S3)
+
+    /** Same key order and values as the file (Json.write of the parsed text and of toJson). */
+    private static void assertSameJson(String where, String text, Map<String, Object> json) {
+        assertEquals(where, Json.write(Json.parse(text)), Json.write(json));
+    }
+
+    @Test
+    public void extrasFixtureRoundTripsLosslessly() throws Exception {
+        // the shared fixture (app/tests/autobuilder/lossless.test.mjs checks the same file byte for byte)
+        String text = fixture("project-extras.json");
+        KineticProject p = KineticProject.parse(text);
+        assertSameJson("project-extras.json", text, p.toJson());
+        assertSameJson("twice", text, KineticProject.parse(Json.write(p.toJson())).toJson());
+        assertEquals(1.18, p.robot.strafeMultiplier, 0);
+        assertEquals(1.18, p.robot.strafeMultiplierOrDefault(), 0);
+        assertEquals("measured", p.robot.provenance("maxWheelSpeedIn"));
+        assertEquals("datasheet", p.robot.provenance("wheelDiameterIn"));
+        assertNull(p.robot.provenance("widthIn"));
+        assertEquals("[maxWheelSpeedIn, massLb, trackWidthIn, wheelDiameterIn]", p.robot.provenance.keySet().toString());
+        assertTrue(p.controller.isVolts());
+        assertEquals("volts", p.controller.feedforwardUnits);
+        assertEquals("2026-12-05", p.controller.extras.get("tunedAt"));
+        assertEquals("[season, teamNotes]", p.extras.keySet().toString());
+        assertEquals("ftc-2026-biobuzz", p.extras.get("season"));
+        assertEquals("[envelope]", p.robot.extras.keySet().toString());
+        KineticRobotConfig.Mechanism lift = p.mechanism("Lift");
+        assertEquals("lift", lift.kinetic.get("type"));
+        assertEquals("#3366ff", lift.extras.get("color"));
+        assertNull(p.mechanism("Camera").kinetic);
+        assertEquals("[mount]", p.mechanism("Camera").extras.keySet().toString());
+        // a copy with another flip keeps the unknown keys
+        assertEquals(p.extras, p.withAllianceFlip("none").extras);
+    }
+
+    @Test
+    public void oldProjectFilesSaveUnchanged() throws Exception {
+        File sim = new File(AutoFixturesTest.fixtureDir(), "../../../sim/assets/kinetic/kinetic.project.json");
+        String[] texts = {fixture("project.json"), AutoFixtureGen.read(sim)};
+        for (String text : texts) {
+            KineticProject p = KineticProject.parse(text);
+            assertSameJson("old file", text, p.toJson());
+            assertTrue(p.extras.isEmpty());
+            assertTrue(p.robot.extras.isEmpty());
+            assertTrue(p.controller.extras.isEmpty());
+            assertNull(p.robot.provenance);
+            assertTrue(Double.isNaN(p.robot.strafeMultiplier));
+            assertFalse(p.controller.isVolts());
+        }
+        String d = Json.write(KineticProject.defaults().toJson());
+        for (String k : new String[]{"strafeMultiplier", "provenance", "units", "kinetic"}) {
+            assertFalse(k, d.contains("\"" + k + "\""));
+        }
+        assertEquals(1, KineticProject.defaults().toJson().get("version"));
+    }
+
+    @Test
+    public void optionalFieldsAndUnknownValues() {
+        // power is the default and is not written; other units read as power
+        for (String units : new String[]{"\"power\"", "\"amps\"", "3"}) {
+            KineticProject p = KineticProject.parse("{\"version\":1,\"controller\":{\"feedforward\":{\"kV\":0.01,"
+                    + "\"units\":" + units + "}}}");
+            assertFalse(units, p.controller.isVolts());
+            assertEquals("{\"kV\":0.01,\"kA\":0,\"kStatic\":0}",
+                    Json.write(((Map<?, ?>) p.toJson().get("controller")).get("feedforward")));
+        }
+        assertTrue(Double.isNaN(KineticProject.parse("{\"version\":1,\"robot\":{\"strafeMultiplier\":null}}")
+                .robot.strafeMultiplier));
+        assertError("{\"version\":1,\"robot\":{\"strafeMultiplier\":0}}", "robot.strafeMultiplier must be greater than 0", 1);
+        KineticProject pv = KineticProject.parse("{\"version\":1,\"robot\":{\"provenance\":{\"massLb\":\"typed\","
+                + "\"widthIn\":\"guess\",\"lengthIn\":3}}}");
+        assertEquals("{massLb=typed}", pv.robot.provenance.toString());
+        KineticProject empty = KineticProject.parse("{\"version\":1,\"robot\":{\"provenance\":{}}}");
+        assertEquals("{}", Json.write(empty.robot.toJson().get("provenance")));
+        // a kinetic value that is not an object is an unknown key (emitted after the known ones, as in model.ts)
+        KineticProject k = KineticProject.parse("{\"version\":1,\"robot\":{\"mechanisms\":[{\"name\":\"A\","
+                + "\"kinetic\":\"v2\",\"xIn\":1}]}}");
+        assertNull(k.mechanism("A").kinetic);
+        assertEquals("{\"name\":\"A\",\"xIn\":1,\"yIn\":0,\"headingDeg\":0,\"kinetic\":\"v2\"}",
+                Json.write(k.mechanism("A").toJson()));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void unknownKeysAreCopies() {
+        Map<String, Object> raw = Json.parseObject("{\"version\":1,\"extra\":{\"a\":[1]},"
+                + "\"robot\":{\"mechanisms\":[{\"name\":\"Arm\",\"kinetic\":{\"gains\":{\"kP\":1}}}]}}");
+        KineticProject p = KineticProject.fromJson(raw, null);
+        ((List<Object>) ((Map<String, Object>) raw.get("extra")).get("a")).add(2L);
+        Map<String, Object> mech = (Map<String, Object>) ((List<Object>) ((Map<String, Object>) raw.get("robot"))
+                .get("mechanisms")).get(0);
+        ((Map<String, Object>) ((Map<String, Object>) mech.get("kinetic")).get("gains")).put("kP", 9L);
+        assertEquals("{\"a\":[1]}", Json.write(p.extras.get("extra")));
+        assertEquals("{\"gains\":{\"kP\":1}}", Json.write(p.mechanism("Arm").kinetic));
+        // toJson hands out copies too
+        ((List<Object>) ((Map<String, Object>) p.toJson().get("extra")).get("a")).add(3L);
+        assertEquals("{\"a\":[1]}", Json.write(p.extras.get("extra")));
+        try {
+            p.extras.put("x", 1);
+            fail("extras must be unmodifiable");
+        } catch (UnsupportedOperationException expected) {
+            // ok
+        }
+    }
 }

@@ -1,0 +1,276 @@
+{
+  "format": "kinetic.season/1",
+  "id": "ftc-2020-ultimategoal",
+  "name": "ULTIMATE GOAL",
+  "years": "2020-21",
+  "program": "FTC",
+  "note": "Test fixture, never shipped (PRACTICE-MATCH-SPEC 4.3). Synthetic data: numbers from the Ultimate Goal Game Manual Part 2, headlines in Kinetic's own words. It proves \"scored but penalized\": Mid and High Goal launches from outside the Launch Zone still score and add a MAJOR (GS12).",
+  "source": {
+    "document": "Game Manual Part 2",
+    "version": "Rev 1.4",
+    "url": "https://media.githubusercontent.com/media/abidingabi/ftc-history/main/assets/seasons/2020-2021/game-manual-part-2-traditional-events.pdf",
+    "checkedOn": "2026-12-02",
+    "note": "Run G F0.0."
+  },
+  "alliances": [
+    "red",
+    "blue"
+  ],
+  "robotsPerAlliance": 2,
+  "periods": [
+    {
+      "id": "auto",
+      "label": "Autonomous",
+      "seconds": 30,
+      "driverControl": false
+    },
+    {
+      "id": "transition",
+      "label": "Transition",
+      "seconds": 8,
+      "driverControl": false,
+      "scoring": "penalized"
+    },
+    {
+      "id": "teleop",
+      "label": "Driver-Controlled",
+      "seconds": 120,
+      "driverControl": true
+    }
+  ],
+  "cues": [
+    {
+      "id": "endGame",
+      "label": "End Game",
+      "phase": "teleop",
+      "remainingS": 30,
+      "style": "endgame"
+    }
+  ],
+  "elements": [
+    {
+      "id": "ring",
+      "label": "Ring",
+      "count": 20,
+      "colorName": "orange"
+    },
+    {
+      "id": "wobble",
+      "label": "Wobble Goal",
+      "colorName": "alliance color",
+      "owned": true
+    }
+  ],
+  "staging": {
+    "preload": {
+      "element": "ring",
+      "count": 3
+    },
+    "startInZones": []
+  },
+  "achievements": [
+    {
+      "id": "wobbleDelivered",
+      "label": "Wobble Goal delivered",
+      "input": "counter",
+      "points": {
+        "auto": 15
+      },
+      "assess": "endOfAuto"
+    },
+    {
+      "id": "navigate",
+      "label": "Parked on the Launch Line",
+      "input": "toggle",
+      "points": {
+        "auto": 5
+      },
+      "assess": "endOfAuto"
+    },
+    {
+      "id": "low",
+      "label": "Low Goal",
+      "input": "counter",
+      "points": {
+        "auto": 3,
+        "teleop": 2
+      },
+      "assess": "live"
+    },
+    {
+      "id": "mid",
+      "label": "Mid Goal",
+      "input": "counter",
+      "points": {
+        "auto": 6,
+        "teleop": 4
+      },
+      "assess": "live"
+    },
+    {
+      "id": "high",
+      "label": "High Goal",
+      "input": "counter",
+      "points": {
+        "auto": 12,
+        "teleop": 6
+      },
+      "assess": "live"
+    },
+    {
+      "id": "powerShot",
+      "label": "Power Shot",
+      "input": "counter",
+      "points": {
+        "auto": 15,
+        "teleop": 15
+      },
+      "assess": "atRest"
+    },
+    {
+      "id": "wobbleEnd",
+      "label": "Wobble Goal at the end",
+      "input": "levels",
+      "levels": [
+        {
+          "id": "startLine",
+          "label": "In the Start Line",
+          "points": 5
+        },
+        {
+          "id": "dropZone",
+          "label": "In the Drop Zone",
+          "points": 20
+        }
+      ],
+      "assess": "endOfMatch"
+    },
+    {
+      "id": "ringsOnWobble",
+      "label": "Rings on a Wobble Goal",
+      "input": "counter",
+      "points": {
+        "teleop": 5
+      },
+      "assess": "endOfMatch"
+    }
+  ],
+  "rankingPoints": [
+    {
+      "id": "win",
+      "label": "Win",
+      "rp": 2
+    },
+    {
+      "id": "tie",
+      "label": "Tie",
+      "rp": 1
+    }
+  ],
+  "tiebreakers": [
+    "rankingScore",
+    "avg:points:auto",
+    "random"
+  ],
+  "fouls": {
+    "minor": 10,
+    "major": 30,
+    "creditTo": "opponent"
+  },
+  "rules": [
+    {
+      "id": "GS6",
+      "headline": "Control at most 3 rings",
+      "penalty": "minor",
+      "check": {
+        "kind": "possession",
+        "max": 3,
+        "elements": [
+          "ring"
+        ]
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "high",
+      "label": "High Goal",
+      "symbol": "✓",
+      "tone": "ok",
+      "hit": true,
+      "achievement": "high"
+    },
+    {
+      "id": "mid",
+      "label": "Mid Goal",
+      "symbol": "✓",
+      "tone": "ok",
+      "hit": true,
+      "achievement": "mid"
+    },
+    {
+      "id": "low",
+      "label": "Low Goal",
+      "symbol": "✓",
+      "tone": "ok",
+      "hit": true,
+      "achievement": "low"
+    },
+    {
+      "id": "miss",
+      "label": "Miss",
+      "symbol": "✕",
+      "tone": "err",
+      "hit": false
+    }
+  ],
+  "launch": {
+    "rules": [
+      {
+        "achievements": [
+          "mid",
+          "high"
+        ],
+        "areas": [
+          "launch"
+        ],
+        "containment": "full",
+        "illegal": {
+          "scores": true,
+          "foul": "major",
+          "unit": "piece",
+          "rule": "GS12"
+        }
+      },
+      {
+        "achievements": [
+          "powerShot"
+        ],
+        "areas": [
+          "launch"
+        ],
+        "containment": "full",
+        "illegal": {
+          "scores": true,
+          "foul": "major",
+          "unit": "piece",
+          "rule": "GS13"
+        }
+      }
+    ],
+    "note": "The Low Goal is legal from anywhere, so it has no launch rule. Power Shots are scored at rest."
+  },
+  "valueModels": [
+    {
+      "id": "highGoal",
+      "label": "High Goal ring",
+      "perPiece": [
+        {
+          "achievement": "high",
+          "factor": 1
+        }
+      ]
+    }
+  ],
+  "matchSetup": []
+}

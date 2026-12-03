@@ -76,6 +76,8 @@ public class KineticCompetitionApiTest {
         Kinetic.motor("CMotor", new KineticBuildersTest.FakeMotorEx());
         Kinetic.status("warn", "x");
         Kinetic.battery(12);
+        Kinetic.loop();
+        Kinetic.loop();
         assertEquals("no topic created", 0, store().size());
         // inputs return their defaults
         assertEquals(0.5, Kinetic.number("C/n", 0.5), 0);

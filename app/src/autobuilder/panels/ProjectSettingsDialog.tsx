@@ -545,10 +545,15 @@ function PidRow({ label, unit, value, onChange, onDone }: { label: string; unit:
   );
 }
 
+/** kStatic cap in volts mode: full power at the nominal 12 V battery (power mode caps it at 1). */
+const KSTATIC_MAX_VOLTS = 12;
+
 function ControllerTab() {
   const project = useAutoBuilder((s) => s.project);
   const { edit, done } = useProjectEditor();
   const c = project.controller;
+  // controller.feedforward.units: 'power' (the default) or 'volts' (plan P13: the hint and the kStatic cap follow it)
+  const volts = c.feedforward.units === 'volts';
   const named = project.namedCommands ?? {};
   const [draft, setDraft] = useState('');
   const draftId = useId();
@@ -569,11 +574,15 @@ function ControllerTab() {
         <PidRow label="Rotation" unit="(rad/s) per radian of error" value={c.rotation} onChange={(v, g) => edit((p) => ({ ...p, controller: { ...p.controller, rotation: v } }), g)} onDone={done} />
         <fieldset className="ab-fs">
           <legend>Feedforward</legend>
-          <p className="hint">For KineticMecanum: motor power per in/s, per in/s², and the static power.</p>
+          <p className="hint">
+            {volts
+              ? 'For KineticMecanum: volts per in/s, per in/s², and the static volts (power = volts / battery volts).'
+              : 'For KineticMecanum: motor power per in/s, per in/s², and the static power.'}
+          </p>
           <div className="ab-grid3">
             <NumberField label="kV" value={c.feedforward.kV} min={0} step={0.001} decimals={5} onChange={(v, g) => edit((p) => ({ ...p, controller: { ...p.controller, feedforward: { ...p.controller.feedforward, kV: v! } } }), g)} onDone={done} />
             <NumberField label="kA" value={c.feedforward.kA} min={0} step={0.001} decimals={5} onChange={(v, g) => edit((p) => ({ ...p, controller: { ...p.controller, feedforward: { ...p.controller.feedforward, kA: v! } } }), g)} onDone={done} />
-            <NumberField label="kStatic" value={c.feedforward.kStatic} min={0} max={1} step={0.01} decimals={4} onChange={(v, g) => edit((p) => ({ ...p, controller: { ...p.controller, feedforward: { ...p.controller.feedforward, kStatic: v! } } }), g)} onDone={done} />
+            <NumberField label="kStatic" value={c.feedforward.kStatic} min={0} max={volts ? KSTATIC_MAX_VOLTS : 1} step={0.01} decimals={4} onChange={(v, g) => edit((p) => ({ ...p, controller: { ...p.controller, feedforward: { ...p.controller.feedforward, kStatic: v! } } }), g)} onDone={done} />
           </div>
         </fieldset>
       </div>

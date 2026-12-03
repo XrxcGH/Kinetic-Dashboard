@@ -6,9 +6,10 @@
  * code, so Kinetic works for any FTC team and any season. With no pack, `NO_SEASON_TIMING` and `GENERIC_RESULTS` keep
  * today's behavior (30 s AUTO, no transition, 120 s TELEOP, "Endgame" at 20 s; score, high, low, and miss).
  *
- * Pure and node-importable: no runtime imports, no DOM, no I/O. Zone ids are checked here only for their grammar; which
- * zones exist is the field preset's business (`field/presets/index.ts`, `resolveZone`), because `@shared` is the lowest
- * layer and cannot import `src/field` (item 7b plan C11).
+ * Pure and node-importable: no runtime imports, no DOM, no I/O. Zone ids are checked here for their grammar, and against
+ * the pack's `fieldPreset` when the caller passes the preset's zone ids (`validateSeason(raw, { zonesFor })`); the zones
+ * themselves and `resolveZone` live in `field/presets/index.ts`, because `@shared` is the lowest layer and cannot import
+ * `src/field` (item 7b plan C11).
  */
 
 // ------------------------------------------------------------------------------------------------ constants
@@ -765,6 +766,8 @@ interface Ctx {
   elements: Map<string, { owned: boolean }>;
   achievements: Map<string, AchievementInputKind | undefined>;
   params: Set<string>;
+  /** Every well-formed zone ref and its path, checked against the field preset's zones at the end. */
+  zoneRefs: { ref: string; path: string }[];
 }
 
 function listHint(ids: Iterable<string>): string {
@@ -791,9 +794,39 @@ function checkElementRef(c: Checker, ctx: Ctx, ref: unknown, path: string, allow
   }
 }
 
-function checkZoneRef(c: Checker, ref: unknown, path: string): void {
+function checkZoneRef(c: Checker, ctx: Ctx, ref: unknown, path: string): void {
   if (!isZoneRef(ref)) {
     c.err(path, `${JSON.stringify(ref)} is not a zone id.`, 'Use lowercase dot-separated names such as "loading.red", "half.own", or "perimeter".');
+    return;
+  }
+  ctx.zoneRefs.push({ ref, path });
+}
+
+/**
+ * Zone ids against the field preset's zones (7b S2). `half.own` and `half.opponent` need both `half.red` and
+ * `half.blue`. Only runs when the caller can list a preset's zones (`@shared` cannot import `src/field`).
+ */
+function checkZonesOnPreset(c: Checker, ctx: Ctx, fieldPreset: unknown, zonesFor: ValidateOptions['zonesFor']): void {
+  if (!zonesFor || !ctx.zoneRefs.length) return;
+  if (fieldPreset === undefined) {
+    c.warn('fieldPreset', 'The pack names zones but no field preset, so Kinetic cannot place them on the field.', 'Add "fieldPreset" with the id of the field the zones belong to, such as "biobuzz-2026".');
+    return;
+  }
+  // A fieldPreset that is present but not text already has its own error; a second message would only repeat it.
+  if (typeof fieldPreset !== 'string' || !fieldPreset.trim()) return;
+  const known = zonesFor(fieldPreset);
+  if (!known) {
+    c.warn('fieldPreset', `Kinetic has no zones for the field preset "${fieldPreset}", so the pack's zone ids are not checked.`, 'Use a field preset that this version of Kinetic knows, or update Kinetic.');
+    return;
+  }
+  const have = new Set(known);
+  for (const { ref, path } of ctx.zoneRefs) {
+    const z = parseZoneRef(ref)!;
+    const need = z.alliance === 'own' || z.alliance === 'opponent' ? ALLIANCES.map((a) => `${z.base}.${a}`) : [ref];
+    const missing = need.filter((id) => !have.has(id));
+    if (missing.length) {
+      c.err(path, `"${ref}" is not a zone of the field preset "${fieldPreset}" (missing ${orList(missing.map((m) => `"${m}"`), 'and')}).`, listHint(known));
+    }
   }
 }
 
@@ -1018,12 +1051,22 @@ function checkAchievement(c: Checker, ctx: Ctx, a: Obj, p: string, setupIds: Map
   }
 }
 
+export interface ValidateOptions {
+  /**
+   * The zone ids of a field preset, or undefined when Kinetic has no such preset. With it, every zone id in the pack
+   * (starting zones and launch areas) must exist on the pack's `fieldPreset`. The app passes `presetZoneIds` from
+   * `field/presets/index.ts`; without it only the zone id grammar is checked.
+   */
+  zonesFor?: (presetId: string) => readonly string[] | undefined;
+}
+
 /**
  * Validates a raw season pack (parsed JSON). Errors carry a path and a plain fix, like the Auto Builder parse helpers.
  * An unknown `format` major is refused before anything else. Returns the pack with defaults filled (empty lists for
- * optional lists, `staging.reserve` also accepted at the top level), or `pack: null` when there are errors.
+ * optional lists, `staging.reserve` also accepted at the top level), or `pack: null` when there are errors. With
+ * `options.zonesFor`, zone ids are also checked against the pack's `fieldPreset` (see `ValidateOptions`).
  */
-export function validateSeason(raw: unknown): SeasonValidation {
+export function validateSeason(raw: unknown, options: ValidateOptions = {}): SeasonValidation {
   const c = new Checker();
   const fail = (): SeasonValidation => ({ pack: null, errors: c.errors, warnings: c.warnings });
   if (!isObj(raw)) {
@@ -1109,7 +1152,7 @@ export function validateSeason(raw: unknown): SeasonValidation {
   c.num(pack, 'robotsPerAlliance', '', true, { min: 1, int: true });
 
   // Periods
-  const ctx: Ctx = { periodIds: new Set(), periodSeconds: new Map(), elements: new Map(), achievements: new Map(), params: new Set() };
+  const ctx: Ctx = { periodIds: new Set(), periodSeconds: new Map(), elements: new Map(), achievements: new Map(), params: new Set(), zoneRefs: [] };
   const periods = c.arr(pack, 'periods', '', true);
   const kinds: PeriodKind[] = [];
   for (const [pd, p, pid] of c.idList(periods, 'periods', 'period', /^[A-Za-z][A-Za-z0-9-]*$/, 'Use letters, digits, and dashes, such as "auto".')) {
@@ -1214,7 +1257,7 @@ export function validateSeason(raw: unknown): SeasonValidation {
     siz.forEach((z, i) => {
       const p = `staging.startInZones[${i}]`;
       if (!isObj(z)) return c.err(p, 'Each start entry must be an object.', 'Write { "zone": ..., "element": ..., "count": ... }.');
-      checkZoneRef(c, z.zone, `${p}.zone`);
+      checkZoneRef(c, ctx, z.zone, `${p}.zone`);
       checkElementRef(c, ctx, z.element, `${p}.element`);
       c.num(z, 'count', p, true, { min: 0, int: true });
     });
@@ -1318,7 +1361,7 @@ export function validateSeason(raw: unknown): SeasonValidation {
       achs.forEach((a, j) => checkAchievementRef(c, ctx, a, `${p}.achievements[${j}]`));
       const areas = c.arr(l, 'areas', p, true);
       if (Array.isArray(l.areas) && !areas.length) c.err(`${p}.areas`, 'A launch rule needs at least one area.', 'List the zone ids launches must come from.');
-      areas.forEach((z, j) => checkZoneRef(c, z, `${p}.areas[${j}]`));
+      areas.forEach((z, j) => checkZoneRef(c, ctx, z, `${p}.areas[${j}]`));
       c.oneOf(l, 'containment', p, ['full', 'partial'] as const, true);
       const ill = c.obj(l, 'illegal', p, true);
       if (ill) {
@@ -1360,6 +1403,8 @@ export function validateSeason(raw: unknown): SeasonValidation {
       }
     }
   }
+
+  checkZonesOnPreset(c, ctx, pack.fieldPreset, options.zonesFor);
 
   if (c.errors.length) return fail();
 

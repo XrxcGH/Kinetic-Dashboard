@@ -1393,6 +1393,22 @@ public final class Kinetic {
         }
     }
 
+    /**
+     * Call once per OpMode loop for an exact loop time: topics "Robot/LoopMs" (mean, role loopTime), "Robot/LoopMsP95",
+     * "Robot/LoopMsMax" (ms), and "Robot/LoopHz", published once a second while the OpMode is in INIT or running.
+     * Optional: without it Kinetic times {@code telemetry.update()}, which is right only when the OpMode calls it once per
+     * loop. While robot code calls this, the telemetry timing is ignored (and resumes 3 s after the last call). Cheap
+     * enough for every loop: no allocation except the once-a-second publish.
+     */
+    public static void loop() {
+        if (off()) return;
+        try {
+            core().loopTick(System.nanoTime(), com.kinetic.core.LoopTimer.SOURCE_CODE);
+        } catch (Throwable t) {
+            failOnce("loop", "Robot/LoopMs", t);
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------ logs and misc
 
     public static void log(String msg) {

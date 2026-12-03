@@ -6,6 +6,7 @@ import { useRobot } from './store';
 import { isIdleOpMode, isIdleState } from './opMode';
 import { batteryTopic } from './roles';
 import { toNumber } from './history';
+import type { BatteryLevel } from './powerLimits';
 
 export { batteryTopic } from './roles';
 
@@ -47,16 +48,17 @@ export function buildLabel(build: BuildInfo | null | undefined): string | null {
 
 // ------------------------------------------------------------------------------------------------ battery
 
-/** Below this many volts the battery is low (red). */
-export const BATTERY_LOW = 12;
-/** Below this many volts the battery is getting low (amber). */
-export const BATTERY_WARN = 12.6;
-
-export type BatteryLevel = 'low' | 'warn' | 'good';
-
-export function batteryLevel(volts: number): BatteryLevel {
-  return volts < BATTERY_LOW ? 'low' : volts < BATTERY_WARN ? 'warn' : 'good';
-}
+// The limits live in the pure robot/powerLimits.ts (node tests and robot/hubs.ts import them from there).
+export {
+  BATTERY_LOW,
+  BATTERY_WARN,
+  batteryLevel,
+  BROWNOUT_V,
+  HUB_MIN_INPUT_V,
+  HUB_LED_ORANGE_V,
+  HUB_GAP_V,
+  type BatteryLevel,
+} from './powerLimits';
 
 /** Icon, words, and badge tone for each battery level. */
 export const BATTERY: Record<BatteryLevel, { icon: string; word: string; badge: string }> = {
