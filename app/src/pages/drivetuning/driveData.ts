@@ -146,7 +146,8 @@ const pos = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 
 /**
  * Canonical values the team's code already holds (inches and volts), so a later test can start without the earlier one
- * this session: Road Runner's inPerTick, kS, kV, kA; the Kinetic follower's feedforward and track width.
+ * this session: Road Runner's inPerTick, kS, kV, kA; the Kinetic follower's feedforward and track width; and, for every
+ * profile but Road Runner, the project's wheelbase (robot.wheelbaseIn).
  */
 export function knownFromCode(profile: ProfileId | null, targets: readonly DriveTarget[], codeValues: Record<string, unknown>, projectJson: Record<string, unknown> | null): Record<string, number> {
   const out: Record<string, number> = {};
@@ -175,6 +176,12 @@ export function knownFromCode(profile: ProfileId | null, targets: readonly Drive
     if (ff && pos(ff.kA)) out['kA.Vin2'] = (ff.kA as number) * scale;
     const tw = getProjectValue(projectJson, ['robot'], 'trackWidthIn');
     if (pos(tw)) out.trackWidthIn = tw;
+  }
+  // The wheelbase the project states (any profile but Road Runner): RAMP_ANGULAR turns a mecanum robot's measured turn
+  // radius into the track width Kinetic turns with, 2 × radius − wheelbase.
+  if (profile !== 'rr1' && projectJson) {
+    const wb = getProjectValue(projectJson, ['robot'], 'wheelbaseIn');
+    if (pos(wb)) out.wheelbaseIn = wb;
   }
   return out;
 }

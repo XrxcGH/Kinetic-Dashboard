@@ -16,7 +16,8 @@ import java.util.Random;
  * tank; a positive power drives that wheel forward) become a forward, a lateral (mecanum), and a turn command, each the
  * mean the {@code DriveTests} patterns produce. Each axis is first order with static friction: while powered,
  * {@code volts = kS·sign(v) + kV·v + kA·a} with {@code volts = power × battery volts} (the turn axis in wheel-surface
- * in/s, {@code omega × trackWidth / 2}); below {@link #DEADBAND} an axis coasts. Coasting follows a braking-distance law
+ * in/s, {@code omega × (trackWidth + wheelbase) / 2} on mecanum and {@code omega × trackWidth / 2} on tank: see
+ * {@link Truth#turnRadiusIn()}); below {@link #DEADBAND} an axis coasts. Coasting follows a braking-distance law
  * with known coefficients: from speed {@code v} the robot rolls {@code d = a·v + b·v²} (FLOAT) or the brake
  * coefficients (BRAKE), that is {@code dv/dt = −v / (a + 2·b·|v|)}; the heading coasts the same way in rad and rad/s.
  * So VMAX, DECEL, BRAKE, HEADING_BRAKE, and the ramps all have exact answers in {@link Truth}.
@@ -71,8 +72,13 @@ public final class DrivePlant {
         public double kSLateral = 1.5, kVLateral = 0.25, kALateral = 0.0167;
         /** Turn axis in wheel-surface units: same kS and kV as forward, its own kA (rotational inertia). */
         public double kAAngular = 0.02;
-        /** Effective track width (in): wheel surface speed of a turn is omega × trackWidth / 2 (Road Runner's form). */
+        /** Track width (in): left to right wheel contact, the distance between the wheels on opposite sides. */
         public double trackWidthIn = 14.5;
+        /**
+         * Wheelbase (in): front to back wheel contact. A mecanum wheel turns the robot through its rollers at 45°, so its
+         * lever arm is half the track plus half the wheelbase (see {@link #turnRadiusIn()}); a tank drive ignores it.
+         */
+        public double wheelbaseIn = 13.0;
         /** Sideways inches the robot moves per inch the wheels' strafe combination reads (mecanum rollers slip). */
         public double lateralMultiplier = 0.85;
         /**
@@ -113,7 +119,7 @@ public final class DrivePlant {
             t.tank = tank;
             t.kS = kS; t.kV = kV; t.kA = kA;
             t.kSLateral = kSLateral; t.kVLateral = kVLateral; t.kALateral = kALateral; t.kAAngular = kAAngular;
-            t.trackWidthIn = trackWidthIn; t.lateralMultiplier = lateralMultiplier;
+            t.trackWidthIn = trackWidthIn; t.wheelbaseIn = wheelbaseIn; t.lateralMultiplier = lateralMultiplier;
             t.coastA = coastA; t.coastB = coastB; t.coastALateral = coastALateral; t.coastBLateral = coastBLateral;
             t.coastAHeading = coastAHeading; t.coastBHeading = coastBHeading;
             t.brakeA = brakeA; t.brakeB = brakeB; t.brakeALateral = brakeALateral; t.brakeBLateral = brakeBLateral;
@@ -131,7 +137,7 @@ public final class DrivePlant {
         }
 
         /**
-         * The seeded "realistic" robot: the kS, kV, and kA gains, the track width, the strafe slip, the FLOAT coast
+         * The seeded "realistic" robot: the kS, kV, and kA gains, the track width and wheelbase, the strafe slip, the FLOAT coast
          * coefficients, the forward BRAKE ones, the pod offsets, and the OTOS mount drawn within about 15% of the
          * defaults (signs kept), the OTOS scalars within 5% and 3% of 1, and the battery between 12.8 and 13.4 V, with
          * sensor noise on. The encoder resolutions and the other BRAKE coefficients keep their defaults. The same seed
@@ -155,6 +161,7 @@ public final class DrivePlant {
             t.otosAngularScalar = 1 + (r.nextDouble() * 2 - 1) * 0.03;
             t.otosOffsetX = vary(r, t.otosOffsetX); t.otosOffsetY = vary(r, t.otosOffsetY);
             t.openCircuitVolts = 12.8 + r.nextDouble() * 0.6;
+            t.wheelbaseIn = vary(r, t.wheelbaseIn); // drawn last, so the values above keep their earlier draws
             t.velocityNoise = 0.3;
             t.imuNoise = 0.003;
             t.batteryNoise = 0.02;
@@ -179,6 +186,9 @@ public final class DrivePlant {
             m.put("kALateralVoltsPerInPerS2", kALateral);
             m.put("kAAngularVoltsPerInPerS2", kAAngular);
             m.put("trackWidthIn", trackWidthIn);
+            m.put("wheelbaseIn", wheelbaseIn);
+            m.put("turnRadiusIn", turnRadiusIn());
+            m.put("rrTrackWidthIn", rrTrackWidthIn());
             m.put("lateralMultiplier", lateralMultiplier);
             m.put("strafeEfficiency", kV / kVLateral);
             m.put("coast", coeffs(coastA, coastB, coastALateral, coastBLateral, coastAHeading, coastBHeading));
@@ -211,6 +221,24 @@ public final class DrivePlant {
             m.put("lateral", new double[]{al, bl});
             m.put("heading", new double[]{ah, bh});
             return m;
+        }
+
+        /**
+         * The lever arm of a turn (in): wheel surface speed = omega × this. Mecanum: (trackWidth + wheelbase) / 2, as
+         * Road Runner 1.0's {@code MecanumKinematics(trackWidth, wheelbase)} and Kinetic's {@code KineticMecanum} turn;
+         * tank: trackWidth / 2 ({@code TankKinematics}).
+         */
+        public double turnRadiusIn() {
+            return tank ? trackWidthIn / 2 : (trackWidthIn + wheelbaseIn) / 2;
+        }
+
+        /**
+         * The track width Road Runner 1.0 needs for this robot (in): its {@code MecanumKinematics} turns a wheel at
+         * omega × trackWidth, so mecanum's is the lever arm, (trackWidth + wheelbase) / 2; its {@code TankKinematics}
+         * turns a wheel at omega × trackWidth / 2, so tank's is the track width itself.
+         */
+        public double rrTrackWidthIn() {
+            return tank ? trackWidthIn : turnRadiusIn();
         }
 
         /** Top speed (in/s) at {@code volts} on the forward axis, or the lateral one. */
@@ -442,7 +470,7 @@ public final class DrivePlant {
             pl = (-power[FL] + power[FR] + power[BL] - power[BR]) / 4;
             pw = (-power[FL] + power[FR] - power[BL] + power[BR]) / 4;
         }
-        double half = truth.trackWidthIn / 2;
+        double half = truth.turnRadiusIn();
         double v0x = v[X], v0y = v[Y], v0w = v[W];
         if (faults.isOn(SimFaults.DRIVE_DEGENERATE_FIT)) {
             v[X] = v[Y] = v[W] = 0;

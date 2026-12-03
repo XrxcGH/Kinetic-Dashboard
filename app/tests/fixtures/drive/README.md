@@ -10,8 +10,14 @@ loop period and jitter, the sample table exactly as `testSamples` sent it (`colu
 a missing reading), and the `testResult` (`result`). `drive-index.json` lists them with the variant and whether the
 test passed. Variants: `ideal` (every kind at 20 ms; the ramps, VMAX, DECEL, and PUSH_FORWARD also at 5 and 50 ms),
 `lowres` (a 145.1 counts-per-turn encoder on drive encoders), `realistic` (a seeded robot within about 15% of the
-defaults, with sensor noise), `sag` (a tired battery), and `tank`. LOCALIZATION and the hand OTOS turns end with STOP,
-as in the app, so their `ok` is false.
+defaults, with sensor noise), `sag` (a tired battery), and `tank` (drive encoders; the forward and angular ramps also on
+Pinpoint pods). LOCALIZATION and the hand OTOS turns end with STOP, as in the app, so their `ok` is false.
+
+The plant's mecanum robot has a wheelbase (`wheelbaseIn`) as well as a track width, and turns its wheels at
+ω × (track + wheelbase) / 2, as Road Runner 1.0's `MecanumKinematics` and Kinetic's `KineticMecanum` do; a tank robot
+turns them at ω × track / 2. `truth.turnRadiusIn` is that lever arm and `truth.rrTrackWidthIn` the track width Road
+Runner turns with ((track + wheelbase) / 2 on mecanum, the track on tank). The Kinetic follower, Pedro, and Measure only
+write `truth.trackWidthIn` itself: twice the measured turn radius, less the wheelbase on mecanum.
 
 Regenerate (the same seed writes the same files):
 

@@ -102,7 +102,7 @@ public class DrivePlantTest {
     }
 
     @Test
-    public void aTurnReadsTheTrackWidthOnTheWheelsAndTheRateOnTheImu() {
+    public void aTurnReadsTheLeverArmOnTheWheelsAndTheRateOnTheImu() {
         DrivePlant.Truth t = new DrivePlant.Truth();
         DrivePlant p = plant();
         powers(p, 0, 0, 0.4);
@@ -111,7 +111,9 @@ public class DrivePlantTest {
         assertEquals(w, p.imuRate(), 1e-9);
         double surface = (-p.wheelTicksPerSec(0) + p.wheelTicksPerSec(1) - p.wheelTicksPerSec(2) + p.wheelTicksPerSec(3))
                 / 4 * t.wheelInPerTick;
-        assertEquals(w * t.trackWidthIn / 2, surface, Math.abs(surface) * 0.01);
+        // mecanum: each wheel's surface speed is omega × (track + wheelbase) / 2, Road Runner's MecanumKinematics form
+        assertEquals(w * (t.trackWidthIn + t.wheelbaseIn) / 2, surface, Math.abs(surface) * 0.01);
+        assertEquals(t.turnRadiusIn(), t.rrTrackWidthIn(), 0);
         assertEquals(0, p.x(), 1e-9);
     }
 
@@ -236,10 +238,14 @@ public class DrivePlantTest {
         assertTrue(a.velocityNoise > 0);
         assertEquals(d.kV, a.kV, d.kV * 0.15 + 1e-12);
         assertEquals(d.trackWidthIn, a.trackWidthIn, d.trackWidthIn * 0.15 + 1e-12);
+        assertEquals(d.wheelbaseIn, a.wheelbaseIn, d.wheelbaseIn * 0.15 + 1e-12);
+        assertNotEquals(d.wheelbaseIn, a.wheelbaseIn, 1e-9);
         Map<String, Object> j = a.toJson();
         assertEquals(Boolean.TRUE, j.get("realistic"));
         assertEquals("mecanum", j.get("drive"));
         assertTrue(j.containsKey("coast") && j.containsKey("brake") && j.containsKey("trackWidthIn"));
+        assertEquals(a.wheelbaseIn, (Double) j.get("wheelbaseIn"), 0);
+        assertEquals((a.trackWidthIn + a.wheelbaseIn) / 2, (Double) j.get("rrTrackWidthIn"), 1e-12);
         // the same seed gives the same noisy readings
         DrivePlant p = new DrivePlant(a, null, new SimFaults(), 9), q = new DrivePlant(b, null, new SimFaults(), 9);
         powers(p, 0.5, 0, 0);
@@ -272,5 +278,12 @@ public class DrivePlantTest {
         p.setPower(3, 0.4);
         p.advance(1);
         assertTrue(p.velocity(DrivePlant.W) > 0.5);
+        // tank ignores the wheelbase: each side's surface speed is omega × track / 2 (TankKinematics)
+        p.advance(1);
+        double w = p.velocity(DrivePlant.W);
+        double surface = (-p.wheelTicksPerSec(0) - p.wheelTicksPerSec(1) + p.wheelTicksPerSec(2) + p.wheelTicksPerSec(3))
+                / 4 * t.wheelInPerTick;
+        assertEquals(w * t.trackWidthIn / 2, surface, Math.abs(surface) * 0.02);
+        assertEquals(t.trackWidthIn, t.rrTrackWidthIn(), 0);
     }
 }

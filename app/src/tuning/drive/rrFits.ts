@@ -1,7 +1,8 @@
 // Road Runner 1.0 fits (DRIVE-TUNING-SPEC §3.5 RAMP_FORWARD, RAMP_LATERAL, RAMP_ANGULAR, FF_CHECK; §3.6). These compute
-// the values RR's own tuning pages compute, so a written number means what RR expects, with Kinetic's checks (R²,
-// residuals, 3-sigma flags, box exclusion) from the shared fitter. Written for Kinetic from the math described in Run C
-// and the road-runner-ftc v0.1.25 tuning page behavior; no RR code or data is copied.
+// the values RR's own tuning pages compute (except the dead-wheel track width, which follows RR's kinematics; below),
+// so a written number means what RR expects, with Kinetic's checks (R², residuals, 3-sigma flags, box exclusion) from
+// the shared fitter. Written for Kinetic from the math described in Run C and the road-runner-ftc v0.1.25 tuning page
+// behavior; no RR code or data is copied.
 //   - Trimming: the first sample and the last two are dropped (RR's trimming), after the velocities are computed on the
 //     whole log.
 //   - Velocities: hub encoders get the 16-bit overflow repair (lynx.ts); devices without a velocity get the
@@ -14,7 +15,8 @@
 //     (mean right − mean left velocity) × 0.5 (mecanum) or × 1 (tank) against the IMU z rate, aligned by index.
 //   - Angular ramp (dead wheels): each wheel's velocity against the z rate through the origin (parallel → y position,
 //     perpendicular → x position, in RR's own sign convention: the slope as RR's page reports it); track width from
-//     (V − kS) / kV × 2 (mecanum) or × 1 (tank) against the z rate.
+//     (V − kS) / kV × 1 (mecanum) or × 2 (tank) against the z rate. This follows RR 1.0's kinematics, not its tuning
+//     page (which uses × 2 and × 1; see `deadWheelTrackFactor`).
 //   - FF_CHECK automatic kA (a Kinetic addition): residual voltage V − kS·sgn(v) − kV·v against reference acceleration.
 // Pure module, tested in node.
 import { fitLine, fitThroughOrigin, type LineFit } from '../characterize/fit.ts';
@@ -278,14 +280,25 @@ export interface AngularDriveEncoderResult {
   trackWidthTicks: number;
 }
 
-/** Track-width factor on the measured side (drive encoders): 0.5 for mecanum, 1 for tank. */
+/**
+ * Track-width factor on the measured side (drive encoders): 0.5 for mecanum, 1 for tank. The same as RR's tuning page,
+ * and consistent with RR 1.0's kinematics: mecanum (mean right − mean left) / 2 = ω × trackWidth, tank
+ * (right − left) = ω × trackWidth.
+ */
 export function driveEncoderTrackFactor(drive: DriveKind): number {
   return drive === 'mecanum' ? 0.5 : 1;
 }
 
-/** Track-width factor on the feedforward side (dead wheels): 2 for mecanum, 1 for tank (RR's page). */
+/**
+ * Track-width factor on the feedforward side (dead wheels): 1 for mecanum, 2 for tank. (V − kS) / kV is one wheel's
+ * surface speed, and RR 1.0's kinematics turn a wheel at ω × trackWidth on mecanum (`MecanumKinematics.inverse`, whose
+ * two-argument constructor sets trackWidth = (track + wheelbase) / 2) and at ω × 0.5 × trackWidth on tank
+ * (`TankKinematics.inverse`); the quickstart builds both from inPerTick × trackWidthTicks. So these factors give the
+ * value RR's drive turns with, and the same value the drive-encoder fit gives. RR's own tuning page uses 2 (mecanum)
+ * and 1 (tank) here, which shows twice this on mecanum and half on tank.
+ */
 export function deadWheelTrackFactor(drive: DriveKind): number {
-  return drive === 'mecanum' ? 2 : 1;
+  return drive === 'mecanum' ? 1 : 2;
 }
 
 /** RAMP_ANGULAR on drive encoders: kS, kV, and trackWidthTicks (samples aligned by index). */
