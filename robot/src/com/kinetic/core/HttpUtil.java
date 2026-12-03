@@ -1,9 +1,11 @@
 package com.kinetic.core;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.RandomAccessFile;
 import java.net.URLDecoder;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -173,6 +175,118 @@ public final class HttpUtil {
 
     public static void sendJson(OutputStream out, Object value) throws IOException {
         send(out, 200, "application/json; charset=utf-8", Json.write(value).getBytes(WsCodec.UTF8));
+    }
+
+    /** Bytes per read and write when {@link #sendFile} streams a file. */
+    static final int FILE_CHUNK = 64 * 1024;
+
+    /** Header of a response that {@link #sendFile} cut to its cap (the value is always 1). */
+    public static final String TRUNCATED_HEADER = "X-Kinetic-Truncated";
+
+    /**
+     * Streams a file as a 200 response in 64 KB chunks (read only). A file no larger than {@code maxBytes} is sent whole
+     * (a negative {@code maxBytes} means no cap). A larger file is cut: with {@code tail}, to its last {@code maxBytes}
+     * starting at the first line start in that window (whole lines only); otherwise to its first {@code maxBytes}. A cut
+     * response carries {@code X-Kinetic-Truncated: 1}, exposed to scripts with {@code Access-Control-Expose-Headers}.
+     * The length is fixed when the response starts, so a log that grows meanwhile sends that snapshot. A missing or
+     * unreadable file gives 404. The caller decides whether the file may be served at all.
+     */
+    public static void sendFile(OutputStream out, File f, long maxBytes, boolean tail) throws IOException {
+        sendFile(out, f, maxBytes, tail, false);
+    }
+
+    /**
+     * {@link #sendFile(OutputStream, File, long, boolean)}; with {@code headOnly} (a HEAD request) only the status line
+     * and headers, so a HEAD never streams up to the cap over the robot's radio.
+     */
+    public static void sendFile(OutputStream out, File f, long maxBytes, boolean tail, boolean headOnly)
+            throws IOException {
+        if (f == null || !f.isFile()) {
+            sendText(out, 404, "No such file" + (f == null ? "" : ": " + f.getName()));
+            return;
+        }
+        RandomAccessFile raf;
+        try {
+            raf = new RandomAccessFile(f, "r");
+        } catch (IOException e) {
+            sendText(out, 404, "Cannot read " + f.getName());
+            return;
+        }
+        try {
+            long len = raf.length();
+            long start = 0;
+            long count = len;
+            boolean cut = maxBytes >= 0 && len > maxBytes;
+            if (cut) {
+                if (tail) {
+                    start = lineStart(raf, len - maxBytes, len);
+                    count = len - start;
+                } else {
+                    count = maxBytes;
+                }
+            }
+            String extra = cut ? TRUNCATED_HEADER + ": 1\r\nAccess-Control-Expose-Headers: " + TRUNCATED_HEADER + "\r\n"
+                    : null;
+            writeHead(out, 200, contentTypeFor(f.getName()), count, extra);
+            if (headOnly) {
+                out.flush();
+                return;
+            }
+            raf.seek(start);
+            byte[] buf = new byte[(int) Math.max(1, Math.min(FILE_CHUNK, count))];
+            long left = count;
+            while (left > 0) {
+                int n = raf.read(buf, 0, (int) Math.min(buf.length, left));
+                if (n < 0) break; // the file shrank meanwhile: the client sees a short body and an error
+                out.write(buf, 0, n);
+                left -= n;
+            }
+            out.flush();
+        } finally {
+            raf.close();
+        }
+    }
+
+    /**
+     * The first line start at or after {@code from}: {@code from} itself when the byte before it is a line break, else the
+     * byte after the next line break. When the window up to {@code len} has no line break, {@code from} (a partial line
+     * beats an empty answer).
+     */
+    static long lineStart(RandomAccessFile raf, long from, long len) throws IOException {
+        if (from <= 0) return 0;
+        raf.seek(from - 1);
+        if (raf.read() == '\n') return from;
+        byte[] buf = new byte[FILE_CHUNK];
+        long pos = from;
+        while (pos < len) {
+            int n = raf.read(buf, 0, (int) Math.min(buf.length, len - pos));
+            if (n < 0) break;
+            for (int i = 0; i < n; i++) {
+                if (buf[i] == '\n') return pos + i + 1;
+            }
+            pos += n;
+        }
+        return from;
+    }
+
+    /**
+     * Content type by file name: text for {@code .txt}, {@code .log}, and {@code .csv} (also rotated copies such as
+     * {@code robotControllerLog.txt.1}), JSON for {@code .json}, else binary.
+     */
+    static String contentTypeFor(String name) {
+        String n = name.toLowerCase(Locale.ROOT);
+        int dot = n.lastIndexOf('.');
+        if (dot > 0 && dot < n.length() - 1) {
+            boolean digits = true;
+            for (int i = dot + 1; i < n.length(); i++) {
+                char c = n.charAt(i);
+                if (c < '0' || c > '9') digits = false;
+            }
+            if (digits) n = n.substring(0, dot); // a rotation number
+        }
+        if (n.endsWith(".txt") || n.endsWith(".log") || n.endsWith(".csv")) return "text/plain; charset=utf-8";
+        if (n.endsWith(".json")) return "application/json; charset=utf-8";
+        return "application/octet-stream";
     }
 
     /** Methods a preflight allows for the Kinetic app's own origins. */

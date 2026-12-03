@@ -134,6 +134,7 @@ public final class KineticHooks {
         } catch (Throwable t) {
             core.setRobotLogFile(new File(AppUtil.FIRST_FOLDER, "robotControllerLog.txt"));
         }
+        core.setMatchLogDir(new File(AppUtil.FIRST_FOLDER, "matchlogs")); // the FTC match logs (/api/logs/list)
         try {
             // competition mode: while this file exists the server never opens its port (checked again every second)
             core.setCompetitionFlagFile(new File(AppUtil.FIRST_FOLDER, KineticCore.COMPETITION_FILE_NAME));
