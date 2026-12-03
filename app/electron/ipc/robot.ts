@@ -115,12 +115,45 @@ export async function downloadSourceAsProject(host: unknown, port: unknown, dest
   return { ...res, buildable: isFtcProject(res.dir) };
 }
 
-export async function downloadRobotLog(hostArg: unknown, portArg: unknown, fileArg: unknown): Promise<string> {
-  const b = base(hostArg, portArg);
-  const file = absPath(fileArg, 'destFile');
-  const r = await get(b + HTTP_ENDPOINTS.robotLog, 30_000);
-  if (!r.ok) throw new Error(`${b}${HTTP_ENDPOINTS.robotLog}: HTTP ${r.status}`);
+async function writeResponse(r: Response, file: string): Promise<string> {
   await fsp.mkdir(path.dirname(file), { recursive: true });
   await fsp.writeFile(file, Buffer.from(await r.arrayBuffer()));
   return file;
+}
+
+/**
+ * Saves the robot log to destFile: the tail (HTTP_ENDPOINTS.robotLog, last 512 KB), or with `full` the whole log
+ * (robotLogFull, capped at 32 MB by the robot). The renderer passes `full` from hello.features.logsFull; an older robot
+ * that answers 404 gets the tail instead.
+ */
+export async function downloadRobotLog(hostArg: unknown, portArg: unknown, fileArg: unknown, fullArg?: unknown): Promise<string> {
+  const b = base(hostArg, portArg);
+  const file = absPath(fileArg, 'destFile');
+  if (fullArg === true) {
+    const r = await get(b + HTTP_ENDPOINTS.robotLogFull, 120_000);
+    if (r.ok) return writeResponse(r, file);
+    if (r.status !== 404) throw new Error(`${b}${HTTP_ENDPOINTS.robotLogFull}: HTTP ${r.status}`);
+  }
+  const r = await get(b + HTTP_ENDPOINTS.robotLog, 30_000);
+  if (!r.ok) throw new Error(`${b}${HTTP_ENDPOINTS.robotLog}: HTTP ${r.status}`);
+  return writeResponse(r, file);
+}
+
+/** A name from HTTP_ENDPOINTS.logsList: a plain file name (no folder, no "..", no control characters). */
+function robotFileName(v: unknown): string {
+  const name = str(v, 'name');
+  if (!name || name.length > 255 || /[/\\]|\.\.|[\u0000-\u001f]/.test(name)) throw new Error(`Invalid robot log file name: ${name}`);
+  return name;
+}
+
+/** Saves one file of HTTP_ENDPOINTS.logsList (an RC log or a match log) to destFile; returns destFile. */
+export async function downloadRobotFile(hostArg: unknown, portArg: unknown, nameArg: unknown, fileArg: unknown): Promise<string> {
+  const b = base(hostArg, portArg);
+  const name = robotFileName(nameArg);
+  const file = absPath(fileArg, 'destFile');
+  const url = b + HTTP_ENDPOINTS.logFile + encodeURIComponent(name);
+  const r = await get(url, 120_000);
+  if (r.status === 404) throw new Error(`The robot has no log file named ${name}, or its ${PRODUCT} library is too old to list its log files.`);
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  return writeResponse(r, file);
 }

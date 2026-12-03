@@ -14,6 +14,14 @@ public final class EncoderModel {
     public static final double DEFAULT_WINDOW_S = 0.05;
     public static final double DEFAULT_QUANTUM_CPS = 20;
     public static final int DEFAULT_WRAP_BITS = 16;
+    /**
+     * Time tolerance (s) when a sample is compared with the window edge: a sample time built by adding a substep over
+     * and over ({@code t += h}) drifts by rounding, so the sample that sits exactly one window back can read a hair
+     * newer than the edge. Without the tolerance the window then reached one sample further back and the velocity read
+     * one substep long (about 2% high with 1 ms substeps and the 50 ms window). One microsecond is far below any
+     * substep or loop period.
+     */
+    public static final double TIME_TOLERANCE_S = 1e-6;
 
     private final double countsPerRev, windowS, quantumCps;
     private final int wrapBits;
@@ -72,7 +80,7 @@ public final class EncoderModel {
         }
         if (size == times.length) {
             // drop the oldest only when it is no longer needed for the window; otherwise grow
-            double oldestNeeded = timeS - windowS;
+            double oldestNeeded = timeS - windowS + TIME_TOLERANCE_S;
             int second = (head + 1) % times.length;
             if (times[second] <= oldestNeeded) {
                 head = second;
@@ -88,7 +96,7 @@ public final class EncoderModel {
         // trim samples older than the one at or before (now - window)
         while (size > 2) {
             int next = (head + 1) % times.length;
-            if (times[next] <= timeS - windowS) {
+            if (times[next] <= timeS - windowS + TIME_TOLERANCE_S) {
                 head = next;
                 size--;
             } else {
@@ -122,12 +130,13 @@ public final class EncoderModel {
 
     /**
      * Velocity before quantization and wrap (counts/s): the count change from the newest sample at or before
-     * (now - window), or the oldest sample if none is that old yet, divided by the window.
+     * (now - window), or the oldest sample if none is that old yet, divided by the window. "At or before" allows
+     * {@link #TIME_TOLERANCE_S} for rounding in the sample times.
      */
     public double windowVelocity() {
         if (size < 2) return 0;
         int newest = (head + size - 1) % times.length;
-        double target = times[newest] - windowS;
+        double target = times[newest] - windowS + TIME_TOLERANCE_S;
         int ref = head;
         for (int i = 0; i < size; i++) {
             int idx = (head + i) % times.length;

@@ -8,10 +8,10 @@
 import { create } from 'zustand';
 import type {
   ClientMsg, CompetitionMsg, DevicesMsg, GamepadStatusMsg, HelloMsg, LogMsg, OpModeInfo, OpModeStateMsg, ResultMsg,
-  ServerMsg, TelemetryMsg, TestProgressMsg, TestResultMsg, TestSamplesMsg, TopicInfo, TopicValue, TunableField, TunableGroup,
-  TunablesManifestExtras,
+  ServerConfigInfo, ServerMsg, TelemetryMsg, TestProgressMsg, TestResultMsg, TestSamplesMsg, TopicInfo, TopicValue, TunableField,
+  TunableGroup, TunablesManifestExtras,
 } from '@shared/protocol';
-import { COMPETITION_SETTING_KEY, DEFAULT_PORT, DEFAULT_ROBOT_HOST, PROTOCOL_VERSION } from '@shared/protocol';
+import { COMPETITION_SETTING_KEY, DEFAULT_PORT, DEFAULT_ROBOT_HOST, FALLBACK_PORT, PROTOCOL_VERSION } from '@shared/protocol';
 import { clearHistory, pushSample, toNumber } from './history';
 import { notify } from '../components/toast';
 import { COMPETITION_HOSTS_KEY, readJSON, writeJSON } from '../lib/storage';
@@ -24,6 +24,7 @@ import {
   isRememberedHost,
   rememberHost,
 } from './competitionStatus';
+import { HELLO_WAIT_MS, isKineticHello, portCandidates, portsText, rememberedPort, rememberPort, ROBOT_PORTS_KEY } from './portProbe';
 
 export type ConnStatus = 'disconnected' | 'connecting' | 'connected';
 
@@ -50,15 +51,19 @@ export const REPLAY_BLOCKED_MESSAGE = 'Replay mode: not connected to the robot';
 /** Port of the FTC Robot Controller app's own web server (the RC console, OnBot Java, Blocks). */
 export const RC_CONSOLE_PORT = 8080;
 
-function unreachableText(h: string, p: number) {
+/** Where the app looked: "ws://host:port/ws" for one port, "host (ports 5810 and 5812)" when it tried both. */
+function whereText(h: string, ports: number[]) {
+  return ports.length === 1 ? `ws://${h}:${ports[0]}/ws` : `${h} (${portsText(ports)})`;
+}
+function unreachableText(h: string, ports: number[]) {
   return isLocalHost(h)
-    ? `Cannot reach ws://${h}:${p}/ws. Is the simulator running on this laptop?`
-    : `Cannot reach ws://${h}:${p}/ws. Is the laptop on the robot Wi-Fi and the robot app running? ` +
+    ? `Cannot reach ${whereText(h, ports)}. Is the simulator running on this laptop?`
+    : `Cannot reach ${whereText(h, ports)}. Is the laptop on the robot Wi-Fi and the robot app running? ` +
         'The robot also needs the Kinetic robot library in its code (Help, Put Kinetic in your robot code).';
 }
-function noLibraryText(h: string, p: number) {
+function noLibraryText(h: string, ports: number[]) {
   return (
-    `The Robot Controller app answers at ${h}, but Kinetic does not (port ${p}), so the robot's code does not include the Kinetic robot library. ` +
+    `The Robot Controller app answers at ${h}, but Kinetic does not (${portsText(ports)}), so the robot's code does not include the Kinetic robot library. ` +
     'Add it from Code & Deploy (Install Kinetic), then build and deploy. Plain telemetry, Blocks, and OnBot Java code ' +
     'show telemetry on the Driver Station, not in Kinetic; the Robot Controller console is on the Robot Web Apps page. ' +
     'If competition mode is on, the server stays off on purpose.'
@@ -67,7 +72,16 @@ function noLibraryText(h: string, p: number) {
 
 export interface RobotStore {
   host: string;
+  /**
+   * The EFFECTIVE port: the one connected (or being tried) on `host`.  robotHttpUrl and every robot HTTP request use it.
+   * hello.serverPort says why the robot is on it.
+   */
   port: number;
+  /**
+   * true when the user typed no port: connect() tries the port this address answered on last time, then the other of
+   * 5810 (DEFAULT_PORT) and 5812 (FALLBACK_PORT).  false = only `port` is tried.
+   */
+  portAuto: boolean;
   status: ConnStatus;
   autoReconnect: boolean;
   lastError: string | null;
@@ -120,7 +134,13 @@ export interface RobotStore {
   driveTuningActive: boolean;
   setDriveTuningActive(on: boolean): void;
 
-  connect(host?: string, port?: number): void;
+  /**
+   * Connects to `host` (default: the current one).  port: undefined keeps the current mode (automatic or the typed
+   * port), null = automatic (5810, then 5812), a number = only that port.
+   */
+  connect(host?: string, port?: number | null): void;
+  /** Saves the robot server's port settings on the robot (the serverConfig command); used after the robot app restarts. */
+  setServerConfig(cfg: ServerConfigInfo): Promise<ResultMsg>;
   disconnect(): void;
   setAutoReconnect(on: boolean): void;
   send(msg: ClientMsg): boolean;
@@ -252,6 +272,8 @@ const MAX_LOGS = 3000;
 let ws: WebSocket | null = null;
 let reconnectTimer: number | null = null;
 let pingTimer: number | null = null;
+/** Automatic port mode: closes a socket that opened but sent no Kinetic hello in time, so the next port is tried. */
+let helloTimer: number | null = null;
 let reqCounter = 1;
 const pending = new Map<number, { resolve: (r: ResultMsg) => void; reject: (e: Error) => void; timer: number }>();
 const pingSent = new Map<number, number>();
@@ -278,13 +300,22 @@ function savedCompetitionLocal(): boolean {
   return !!v && typeof v === 'object' && v[COMPETITION_SETTING_KEY] === true;
 }
 
-function loadSaved() {
-  try {
-    const s = JSON.parse(localStorage.getItem('kinetic.connection') || '{}');
-    return { host: typeof s.host === 'string' ? s.host : DEFAULT_ROBOT_HOST, port: typeof s.port === 'number' ? s.port : DEFAULT_PORT };
-  } catch {
-    return { host: DEFAULT_ROBOT_HOST, port: DEFAULT_PORT };
-  }
+/** localStorage key of the saved connection ({host, port, auto}). */
+const CONNECTION_KEY = 'kinetic.connection';
+
+/**
+ * The saved connection, {host, port, auto}.  A record from before the fallback port has no `auto`: it is automatic
+ * when its port is DEFAULT_PORT (the user typed none) and a typed port otherwise.
+ */
+function loadSaved(): { host: string; port: number; auto: boolean } {
+  const s = readJSON<Record<string, unknown> | null>(CONNECTION_KEY, null);
+  if (!s || typeof s !== 'object') return { host: DEFAULT_ROBOT_HOST, port: DEFAULT_PORT, auto: true };
+  const port = typeof s.port === 'number' && Number.isInteger(s.port) && s.port > 0 && s.port < 65536 ? s.port : DEFAULT_PORT;
+  return {
+    host: typeof s.host === 'string' && s.host.trim() ? s.host : DEFAULT_ROBOT_HOST,
+    port,
+    auto: typeof s.auto === 'boolean' ? s.auto : port === DEFAULT_PORT,
+  };
 }
 
 export const useRobot = create<RobotStore>((set, get) => {
@@ -469,7 +500,7 @@ export const useRobot = create<RobotStore>((set, get) => {
   let probing = false;
   let rcUpSince: number | null = null;
   const connectedHosts = new Set<string>();
-  function explainFailure(h: string, p: number) {
+  function explainFailure(h: string, ports: number[]) {
     // A robot that announced competition mode keeps its server off on purpose: say so, and do not probe it.
     if (isRememberedHost(readJSON<unknown>(COMPETITION_HOSTS_KEY, []), h)) {
       set({ lastError: competitionOffHint(h), noLibrary: false });
@@ -477,7 +508,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     }
     const s = get();
     const known = s.noLibrary && probeHost === h;
-    set({ lastError: known ? noLibraryText(h, p) : unreachableText(h, p) });
+    set({ lastError: known ? noLibraryText(h, ports) : unreachableText(h, ports) });
     // The simulator and other local servers are not Robot Controllers (and port 8080 may be anything there).
     if (isLocalHost(h) || probing || robotRequestsBlocked(s) || (probeHost === h && Date.now() - probeAt < 10_000)) return;
     if (probeHost !== h) rcUpSince = null;
@@ -497,7 +528,7 @@ export const useRobot = create<RobotStore>((set, get) => {
         else rcUpSince ??= Date.now();
         const settle = connectedHosts.has(h) ? 60_000 : 20_000;
         const noLib = up && rcUpSince != null && Date.now() - rcUpSince >= settle;
-        set({ noLibrary: noLib, lastError: noLib ? noLibraryText(h, p) : unreachableText(h, p) });
+        set({ noLibrary: noLib, lastError: noLib ? noLibraryText(h, ports) : unreachableText(h, ports) });
       });
   }
 
@@ -509,7 +540,15 @@ export const useRobot = create<RobotStore>((set, get) => {
     }, 1500);
   }
 
+  function clearHelloTimer() {
+    if (helloTimer != null) {
+      clearTimeout(helloTimer);
+      helloTimer = null;
+    }
+  }
+
   function cleanupSocket() {
+    clearHelloTimer();
     if (pingTimer != null) {
       clearInterval(pingTimer);
       pingTimer = null;
@@ -565,6 +604,127 @@ export const useRobot = create<RobotStore>((set, get) => {
       gamepadStatus: null,
       latencyMs: null,
     });
+  }
+
+  /** The socket opened on a Kinetic server: connected. */
+  function markConnected(h: string) {
+    connectedHosts.add(h);
+    rcUpSince = null;
+    // Kinetic answers again: the robot left competition mode.
+    const remembered = readJSON<unknown>(COMPETITION_HOSTS_KEY, []);
+    if (isRememberedHost(remembered, h)) writeJSON(COMPETITION_HOSTS_KEY, forgetHost(remembered, h));
+    set({ status: 'connected', lastError: null, noLibrary: false, connectedSince: Date.now() });
+    pingTimer = window.setInterval(() => {
+      const id = reqCounter++;
+      pingSent.set(id, performance.now());
+      get().send({ t: 'ping', id });
+      if (pingSent.size > 20) pingSent.clear();
+    }, 1000);
+  }
+
+  /**
+   * Opens the WebSocket to ports[i] (portCandidates order).  A socket that never opens moves on to the next port at
+   * once.  While another port is left (automatic mode), a socket that opens but does not send Kinetic's hello first,
+   * within HELLO_WAIT_MS, is another program's server: it is closed and the next port is tried.  After the last port,
+   * the failure text and the reconnect timer (the reconnect starts the list again).
+   */
+  function openSocket(h: string, ports: number[], i: number) {
+    const p = ports[i];
+    const last = i >= ports.length - 1;
+    if (get().port !== p) set({ port: p });
+    let opened = false;
+    let kinetic = false;
+    let sock: WebSocket;
+    try {
+      sock = new WebSocket(`ws://${h}:${p}/ws`);
+    } catch (e) {
+      if (!last) {
+        openSocket(h, ports, i + 1);
+        return;
+      }
+      set({ status: 'disconnected', lastError: String(e) });
+      scheduleReconnect();
+      return;
+    }
+    ws = sock;
+    const tryNext = () => {
+      if (ws !== sock) return;
+      ws = null;
+      sock.onopen = null;
+      sock.onmessage = null;
+      sock.onerror = null;
+      sock.onclose = null;
+      try {
+        sock.close();
+      } catch {
+        /* ignore */
+      }
+      clearHelloTimer();
+      openSocket(h, ports, i + 1);
+    };
+    sock.onopen = () => {
+      if (ws !== sock) return;
+      opened = true;
+      if (last) {
+        markConnected(h);
+        return;
+      }
+      helloTimer = window.setTimeout(() => {
+        helloTimer = null;
+        if (!kinetic) tryNext();
+      }, HELLO_WAIT_MS);
+    };
+    sock.onmessage = (ev) => {
+      if (ws !== sock) return;
+      let msg: ServerMsg;
+      try {
+        msg = JSON.parse(typeof ev.data === 'string' ? ev.data : '');
+      } catch {
+        if (!last && !kinetic) tryNext();
+        return;
+      }
+      if (!kinetic) {
+        if (isKineticHello(msg)) {
+          kinetic = true;
+          // The port that answered for this address is tried first next time.
+          writeJSON(ROBOT_PORTS_KEY, rememberPort(readJSON<unknown>(ROBOT_PORTS_KEY, {}), h, p));
+          writeJSON(CONNECTION_KEY, { host: h, port: p, auto: get().portAuto });
+          if (!last) {
+            clearHelloTimer();
+            markConnected(h);
+          }
+        } else if (!last) {
+          tryNext();
+          return;
+        }
+      }
+      const now = performance.now();
+      handle(msg);
+      for (const l of listeners) {
+        try {
+          l(msg, now);
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    };
+    sock.onerror = () => {
+      if (ws !== sock) return;
+      // Only a connection that never opened says anything about reachability, and only the last port's.
+      if (!opened && last) explainFailure(h, ports);
+    };
+    sock.onclose = () => {
+      if (ws !== sock) return;
+      // Never opened, or opened without Kinetic's hello: the next port.
+      if (!last && !kinetic) {
+        tryNext();
+        return;
+      }
+      ws = null;
+      cleanupSocket();
+      set({ status: 'disconnected', connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false });
+      scheduleReconnect();
+    };
   }
 
   // ---------------------------------------------------------------------------------------- replay engine
@@ -658,6 +818,7 @@ export const useRobot = create<RobotStore>((set, get) => {
   return {
     host: saved.host,
     port: saved.port,
+    portAuto: saved.auto,
     status: 'disconnected',
     autoReconnect: true,
     lastError: null,
@@ -690,12 +851,16 @@ export const useRobot = create<RobotStore>((set, get) => {
 
     connect(host, port) {
       const h = (host ?? get().host).trim() || DEFAULT_ROBOT_HOST;
-      const p = port ?? get().port;
+      // undefined keeps the mode (the reconnect timer, App.tsx, codeStore.ts), null = automatic, a number = that port only.
+      const auto = port === undefined ? get().portAuto : port === null;
+      const typed = auto ? null : (port ?? get().port);
+      const ports = portCandidates(typed, rememberedPort(readJSON<unknown>(ROBOT_PORTS_KEY, {}), h), DEFAULT_PORT, FALLBACK_PORT);
+      const p = ports[0];
       // Competition mode (the app setting): no robot connection at all.  The address is kept; no reconnect is scheduled.
       if (get().competitionLocal) {
-        writeJSON('kinetic.connection', { host: h, port: p });
+        writeJSON(CONNECTION_KEY, { host: h, port: p, auto });
         if (h !== get().host) set({ noLibrary: false, competitionRobot: null });
-        set({ host: h, port: p });
+        set({ host: h, port: p, portAuto: auto });
         if (!replayActive) {
           closeSocketQuietly();
           set({ status: 'disconnected', connectedSince: null, latencyMs: null, topicsListed: false, lastError: COMPETITION_LOCAL_ERROR });
@@ -704,11 +869,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       }
       // Connecting to a robot ends any replay.
       if (replayActive) stopReplay(false);
-      try {
-        localStorage.setItem('kinetic.connection', JSON.stringify({ host: h, port: p }));
-      } catch {
-        /* ignore */
-      }
+      writeJSON(CONNECTION_KEY, { host: h, port: p, auto });
       if (ws) {
         ws.onclose = null;
         ws.close();
@@ -717,61 +878,12 @@ export const useRobot = create<RobotStore>((set, get) => {
       cleanupSocket();
       if (h !== get().host) set({ noLibrary: false });
       // Every connect() is the user's (the reconnect loop pauses after the robot's competition message), so it clears it.
-      set({ host: h, port: p, status: 'connecting', autoReconnect: true, topicsListed: false, competitionRobot: null });
-      let sock: WebSocket;
-      try {
-        sock = new WebSocket(`ws://${h}:${p}/ws`);
-      } catch (e) {
-        set({ status: 'disconnected', lastError: String(e) });
-        scheduleReconnect();
-        return;
-      }
-      ws = sock;
-      sock.onopen = () => {
-        if (ws !== sock) return;
-        connectedHosts.add(h);
-        rcUpSince = null;
-        // Kinetic answers again: the robot left competition mode.
-        const remembered = readJSON<unknown>(COMPETITION_HOSTS_KEY, []);
-        if (isRememberedHost(remembered, h)) writeJSON(COMPETITION_HOSTS_KEY, forgetHost(remembered, h));
-        set({ status: 'connected', lastError: null, noLibrary: false, connectedSince: Date.now() });
-        pingTimer = window.setInterval(() => {
-          const id = reqCounter++;
-          pingSent.set(id, performance.now());
-          get().send({ t: 'ping', id });
-          if (pingSent.size > 20) pingSent.clear();
-        }, 1000);
-      };
-      sock.onmessage = (ev) => {
-        if (ws !== sock) return;
-        let msg: ServerMsg;
-        try {
-          msg = JSON.parse(typeof ev.data === 'string' ? ev.data : '');
-        } catch {
-          return;
-        }
-        const now = performance.now();
-        handle(msg);
-        for (const l of listeners) {
-          try {
-            l(msg, now);
-          } catch (e) {
-            console.error(e);
-          }
-        }
-      };
-      sock.onerror = () => {
-        if (ws !== sock) return;
-        // Only a connection that never opened says anything about reachability.
-        if (get().status === 'connecting') explainFailure(h, p);
-      };
-      sock.onclose = () => {
-        if (ws !== sock) return;
-        ws = null;
-        cleanupSocket();
-        set({ status: 'disconnected', connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false });
-        scheduleReconnect();
-      };
+      set({ host: h, port: p, portAuto: auto, status: 'connecting', autoReconnect: true, topicsListed: false, competitionRobot: null });
+      openSocket(h, ports, 0);
+    },
+
+    setServerConfig(cfg) {
+      return get().request({ t: 'serverConfig', port: cfg.port, fallbackPort: cfg.fallbackPort, nextFtc: cfg.nextFtc });
     },
 
     disconnect() {

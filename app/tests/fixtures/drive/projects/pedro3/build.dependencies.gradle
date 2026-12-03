@@ -1,0 +1,9 @@
+// Synthetic project for Drive Tuning tests (Pedro Pathing 3 shaped; no team's real code).
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.firstinspires.ftc:RobotCore:10.3.0'
+    implementation 'com.pedropathing:revhub:3.0.0'
+}

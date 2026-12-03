@@ -4,13 +4,13 @@ This page is for people extending Kinetic. The exact message fields are defined 
 
 ## Transport
 
-The robot library opens **one TCP port, 5810**, on the Robot Controller (the same port number as FRC's NetworkTables 4):
+The robot library opens **one TCP port, 5810**, on the Robot Controller (the same port number as FRC's NetworkTables 4), or the **fallback port, 5812**, when 5810 is in use or NextFTC's telemetry server (which also uses 5810) is in the robot code. `hello.serverPort` says which port the server is on and why (see [Server port](#server-port)). The paths below are the same on either port:
 
 | Path | What |
 |---|---|
 | `ws://<robot>:5810/ws` | WebSocket. JSON text frames, one message per frame; every message has a `t` field (its type). |
 | `GET /` | A small page that says Kinetic is running. |
-| `GET /api/info` | The `hello` message as JSON. |
+| `GET /api/info` | The `hello` message as JSON (with `serverPort` and `coexist`). |
 | `GET /api/build` | Build information of the deployed code (commit, branch, uncommitted changes, time, user, computer). |
 | `GET /api/source.zip` | The source code packed into the app at build time by `kinetic.gradle`. |
 | `GET /api/tunables`, `/api/topics` | Snapshots as JSON (for scripts). `/api/topics` has `topics` (name, type, kind, meta) and `values`. |
@@ -150,6 +150,8 @@ On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics
 | `devices`, `gamepadStatus`, `result`, `pong` | Device list, laptop-gamepad state, command answers, latency. |
 | `competition` | Just before the robot turns its Kinetic server off for competition mode: who turned it on (`sources`), the flag file, a one-sentence message, and the delay before the connection closes (`closingInMs`). |
 
+`hello` also carries `serverPort` (the port the server is on and why; see [Server port](#server-port)) and `coexist` (other dashboards and libraries found in the robot code: a list of `{id, version?, ports?, note?}`, with `id` one of `COEXIST_IDS` in `protocol.ts`, such as `ftcDashboard`, `panels`, `nextFtc`, or `pedroAutoTune`). Both are absent on older robots, and `coexist` is absent when the robot did not check.
+
 ## App to robot
 
 | Message | Does |
@@ -163,6 +165,7 @@ On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics
 | `layoutPut` | Stores a dashboard layout on the robot. |
 | `ping`, `sync` | Latency; resend everything. |
 | `competition` | Switches the robot to competition mode (`enabled: true`, sent once). The robot writes its flag file, answers with `result`, sends `competition`, and closes every connection. Only when `hello.features.competitionMode` is true. |
+| `serverConfig` | Saves the server's port settings on the robot (`port`, `fallbackPort`, `nextFtc`, all three required) in `server.json`. The robot answers with `result`: `ok` with `data` `{restartNeeded: true, file}`, or an `error` sentence (an invalid value, or an OpMode is running). Used when the Robot Controller app next starts. See [Server port](#server-port). |
 
 Commands that carry `req` get a `result` message with the same number (`ok`, and `error` text when it failed).
 
@@ -181,10 +184,33 @@ Messages for Drive Tuning and the mechanism tools (`test*` in `protocol.ts`). A 
 | `testClearFault` | app to robot | Clears a latched fault; new tests are refused until then. |
 | `testProgress` | robot to app | A few times a second and on every state change: `state`, `elapsedS`, `message`, live `values`, and `fault` after a trip. |
 | `testResult` | robot to app | A test finished, stopped, or faulted, or an apply or read answered (`apply`: `target`, `before`, `after`, `readBack`, `applies`, `error`). |
-| `testSamples` | robot to app | Numbered chunks of sample rows (`seq`, `rows`); the first chunk names the `columns`, the first being the time. Never sent through `values`. |
+| `testSamples` | robot to app | Numbered chunks of sample rows (`seq`, `rows`); the first chunk names the `columns`, the first being the time. `seq` starts at 0 for each test. Never sent through `values`. |
 | `simFault`, `simDrag` | app to simulator | Simulator only (`hello.features.simFaults`, `simDrag`): turn on a simulated fault; hold a mechanism where the user drags it. |
 
 `applies` says when an applied value takes effect: `immediate`, `nextInit` (the next OpMode init, or the next test that builds the team's drive), `rebuild` (after `testRebuild`), or `deploy` (source only, after Build & deploy). A `fault` is `{kind, what, value, message}`, with `kind` one of `brownout`, `overCurrent`, `stall`, `hubUnresponsive`, `hubReset`, or `noBattery`.
+
+## Server port
+
+The server listens on 5810 unless that port is taken, NextFTC's telemetry server needs it, or `server.json` names another port. The robot's port settings are in `server.json` in the Kinetic storage folder (`/sdcard/FIRST/kinetic/server.json` on a robot), read when the Robot Controller app starts:
+
+```json
+{
+  "port": 5810,
+  "fallbackPort": 5812,
+  "nextFtc": "yield"
+}
+```
+
+- `port`: the port the server tries first. `fallbackPort`: the port it tries when `port` is in use.
+- `nextFtc`: what Kinetic does when NextFTC's telemetry server (port 5810) is in the robot code. `yield` starts Kinetic on `fallbackPort`; `keep` keeps Kinetic on `port`, and NextFTC's server then cannot start.
+- Each port is a whole number from 1024 to 65535, and the two ports differ. These are refused: 5800 to 5809 (the Limelight), 8000 (FTC Dashboard), 8001 and 8002 (Panels), and 8080 (the Robot Controller's web server).
+- A missing file gives the defaults (5810, 5812, and `yield`). An unreadable or invalid file gives the defaults and one warning in the robot log.
+
+The app writes the file with the `serverConfig` command (**Settings > Network > Robot server port**); the file is easy to edit by hand too. The robot refuses the command while an OpMode runs.
+
+`hello.serverPort` is `{port, reason, config?}`. `reason` is `configured` (the server is on `port`), `fallback-busy` (`port` was in use when the Robot Controller app started), or `fallback-nextftc` (NextFTC is in the robot code and `nextFtc` is `yield`). `config` holds the saved settings when the robot read them.
+
+When the user types no port, the app tries the port that worked last time for that address, then the other of 5810 and 5812. While another port is left to try, a socket that opens but does not send Kinetic's `hello` first (a `server` starting with `kinetic-robot/`) within 3 seconds is another program's server, and the app tries the next port. A typed port is the only one tried.
 
 ## Tunables
 
@@ -203,7 +229,7 @@ The read-only boolean topic `Kinetic/LiveTuning` is false while the robot code l
  "flagFile": "/sdcard/FIRST/kinetic.competition", "message": "Competition mode is on: the Kinetic server stops so only the Driver Station talks to the robot."}
 ```
 
-`message` is one sentence for the app (the robot's text also names the [match rules](controllers.md#match-rules)). `sources` lists what turned it on: `code` (`Kinetic.competitionMode(true)`), `file` (the flag file), and `app` (this command). `flagFile` is `null` when the file could not be written. After `closingInMs` the robot closes every connection and stops listening on port 5810 until competition mode is turned off on the robot (see [Competition mode](robot-api.md#competition-mode)). While the app setting is on, the app makes no robot connection and no HTTP request to the robot.
+`message` is one sentence for the app (the robot's text also names the [match rules](controllers.md#match-rules)). `sources` lists what turned it on: `code` (`Kinetic.competitionMode(true)`), `file` (the flag file), and `app` (this command). `flagFile` is `null` when the file could not be written. After `closingInMs` the robot closes every connection and stops listening on its port until competition mode is turned off on the robot (see [Competition mode](robot-api.md#competition-mode)). While the app setting is on, the app makes no robot connection and no HTTP request to the robot.
 
 Other `hello.features` keys: `roles` (the library sets `meta.role`), `gamepadMonitor`, and `controls` (see below).
 
@@ -349,7 +375,7 @@ Positions `t`, `endT`, `minT`, and `maxT` are in waypoint units: `0` is the firs
 
 ### Robot endpoints
 
-Both are on the robot's port 5810 (`HTTP_ENDPOINTS.autos` and `HTTP_ENDPOINTS.autosFile`):
+Both are on the robot's Kinetic port, 5810 (or the fallback port; see [Server port](#server-port)) (`HTTP_ENDPOINTS.autos` and `HTTP_ENDPOINTS.autosFile`):
 
 | Request | Success | Errors |
 |---|---|---|

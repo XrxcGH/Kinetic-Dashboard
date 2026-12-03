@@ -6,12 +6,39 @@
 |---|---|
 | The laptop is on the **robot's** Wi-Fi | Windows Wi-Fi menu. The Driver Station's network name is the same one. |
 | The address is right | `192.168.43.1` for a Control Hub, `192.168.49.1` for a phone robot controller, `localhost` for the simulator. |
-| The robot app runs Kinetic | The deployed code must include the Kinetic library (see [Put Kinetic in your robot code](robot-setup.md)). Open `http://192.168.43.1:5810/` in a browser: it says Kinetic is running. If `http://192.168.43.1:8080` (the RC console) opens but `:5810` does not, the robot is reachable and the library is not installed: install it and deploy, or see [Without the Kinetic library](getting-started.md#without-the-kinetic-library). Kinetic notices this by itself after about 20 seconds and shows **! No Kinetic library on the robot** in the connection bar (the row under Kinetic's title bar); click it for the setup guide. |
+| The robot app runs Kinetic | The deployed code must include the Kinetic library (see [Put Kinetic in your robot code](robot-setup.md)). Open `http://192.168.43.1:5810/` in a browser, and `http://192.168.43.1:5812/` too (the port Kinetic uses when 5810 is taken; see [Kinetic shows port 5812](#kinetic-shows-port-5812)): one of them says Kinetic is running. If `http://192.168.43.1:8080` (the RC console) opens but neither `:5810` nor `:5812` does, the robot is reachable and the library is not installed: install it and deploy, or see [Without the Kinetic library](getting-started.md#without-the-kinetic-library). Kinetic notices this by itself after about 20 seconds and shows **! No Kinetic library on the robot** in the connection bar (the row under Kinetic's title bar); click it for the setup guide. |
 | Your team uses OnBot Java or Blocks only | The library has to be built into the Robot Controller app once from Android Studio: see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks). |
+| The port is right | Kinetic tries port 5810, then 5812, by itself. If you typed a port in the address box (such as `192.168.43.1:5810`) or in **Settings → Network**, it tries only that one: remove the port to go back to automatic. |
 | A VPN or a second network is not in the way | Turn off VPNs; unplug Ethernet if the laptop prefers it over Wi-Fi. |
-| Competition mode is off | With competition mode on in the app (**Settings → Network**), Kinetic does not try to connect: a banner says so and the connection bar reads **Off: competition mode**. Click **Turn off** on the banner. With [competition mode](#kinetic-is-off-competition-mode) on the robot, the robot never opens port 5810, so Kinetic cannot connect. |
+| Competition mode is off | With competition mode on in the app (**Settings → Network**), Kinetic does not try to connect: a banner says so and the connection bar reads **Off: competition mode**. Click **Turn off** on the banner. With [competition mode](#kinetic-is-off-competition-mode) on the robot, the robot never opens its port (5810 or 5812), so Kinetic cannot connect. |
 
 Kinetic reconnects by itself every 1.5 s, so after a robot restart just wait.
+
+## Kinetic shows port 5812
+
+Kinetic's server on the robot uses port 5810. It uses 5812 instead when:
+
+- **NextFTC's telemetry server is in your robot code.** It needs 5810 too, so Kinetic leaves 5810 to it. See [Running alongside other tools](integrations.md#running-alongside-other-tools).
+- **Another program was using 5810** when the Robot Controller app started. The robot log says which port was in use.
+
+Nothing is broken: the app tries 5810 and then 5812 by itself. The connection bar's details show the port and the reason, for example **5812 (NextFTC uses 5810)** or **5812 (5810 in use)**, and the status bar's tooltip explains it in a sentence.
+
+To pick other ports, use one of these, then restart the Robot Controller app (the robot reads the setting only when its app starts):
+
+- **In Kinetic**: while Kinetic is connected and no OpMode runs, open **Settings → Network → Robot server port**, set **Port**, **Fallback port**, and what to do when NextFTC is in the robot code, and click **Save on robot**.
+- **On the robot**: put a file named `server.json` in `/sdcard/FIRST/kinetic/` (for example with `adb push server.json /sdcard/FIRST/kinetic/server.json`):
+
+```json
+{
+  "port": 5810,
+  "fallbackPort": 5812,
+  "nextFtc": "yield"
+}
+```
+
+`port` is the port Kinetic tries first, and `fallbackPort` the one it tries when `port` is taken. `nextFtc` is `"yield"` (the default: move to the fallback port when NextFTC's telemetry server is in the code) or `"keep"` (stay on `port`; NextFTC's telemetry server then cannot start). Each port is a whole number from 1024 to 65535, and the two must differ. Kinetic refuses 5800 to 5809 (the Limelight), 8000 (FTC Dashboard), 8001 and 8002 (Panels), and 8080 (the Robot Controller console). A file with a mistake is ignored: the robot uses 5810 and 5812 and writes one warning in the robot log. If neither port is free, the robot keeps running without Kinetic, and the robot log names both ports.
+
+If you typed a port in Kinetic's address box or in **Settings → Network**, the app connects only to that port. Leave it out to let Kinetic try 5810 and then 5812.
 
 ## Kinetic is off: competition mode
 
@@ -59,13 +86,35 @@ When nothing asks for competition mode any more, the server starts again within 
 | `no devices/emulators found` | Click **Connect** for Wi-Fi, or check the USB cable (some cables only charge). |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | The robot has the app signed by another computer. Uninstall it from the robot first (REV Hardware Client) or use the same computer's debug keystore. |
 | `failed to connect to 192.168.43.1:5555` | Join the robot's Wi-Fi first; wait until the Driver Station connects. |
+| Any adb error while REV Hardware Client is open | Close REV Hardware Client and deploy again: see [Deploy fails while REV Hardware Client is open](#deploy-fails-while-rev-hardware-client-is-open). |
+
+## Deploy fails while REV Hardware Client is open
+
+REV Hardware Client and Kinetic's **Code & Deploy** page both talk to the robot through adb (Android Debug Bridge). With both open, they can get in each other's way: the deploy may stop with an adb error, or the robot may drop off the device list.
+
+1. Quit REV Hardware Client.
+2. Deploy again from **Code & Deploy**. If it still fails, unplug the USB cable and plug it in again, or click **Connect** again for Wi-Fi.
+3. When you need REV Hardware Client again (for firmware updates or hub settings), finish deploying first, then start it from **Robot Web Apps → Tools on this laptop** (see [Tools on this laptop](integrations.md#tools-on-this-laptop)).
 
 ## No camera image
 
-- **Limelight 3A**: it must be plugged into the Control Hub (the blue USB 3 port), show a green light, and be in the **active hardware configuration**: Kinetic adds the Limelight camera only then (check the **Hardware** page). Kinetic shows the stream through the robot (`/camera/limelight`). If the Limelight UI does not open on **Robot Web Apps**, try the direct address with the Limelight plugged into the laptop's USB instead.
+- **Limelight 3A**: it must be plugged into the Control Hub (the blue USB 3 port), show a green light, and be in the **active hardware configuration**: Kinetic adds the Limelight camera only then (check the **Hardware** page). Kinetic shows the stream through the robot (`/camera/limelight`). If the Limelight UI does not open on **Robot Web Apps**, try the direct address with the Limelight plugged into the laptop's USB instead. With Panels' or FTC Dashboard's Limelight proxy in your code, that tool may serve the Limelight UI instead of Kinetic (see [Running alongside other tools](integrations.md#running-alongside-other-tools)).
 - **USB webcam** (VisionPortal or the AprilTag processor): Kinetic cannot show its image yet. Send what it detects as topics, and see the image in the Driver Station's camera preview or FTC Dashboard. See [Cameras](robot-api.md#cameras).
 - **Another MJPEG camera**: register it with `Kinetic.camera("Name", url)`, and if it is not the robot's first camera, set the Camera widget's source to a custom URL. See [Cameras](robot-api.md#cameras).
 - **No camera**: nothing to fix. Delete the Camera card if you do not need it.
+
+## Panels' plugins did not load
+
+Panels' LimelightProxy plugin needs ports 5800 and 5801. If another program already has them when Panels starts, Panels stops loading the rest of its plugins, and some of Panels' pages are missing. Kinetic forwards the same two ports for a Limelight 3A, so it leaves them to Panels while that plugin is enabled, and at start-up it waits up to 10 seconds for Panels to start. This has not been tested on a Control Hub yet.
+
+1. Read Kinetic's Limelight lines in the robot log (**Logs & Recordings**, or `robotControllerLog.txt`):
+   - **Panels' Limelight proxy owns 5800 and 5801; Kinetic's forwarders are off**: Kinetic stayed off those ports, so it did not cause the problem.
+   - **Panels' Limelight proxy may also use 5800 and 5801**: Kinetic could not tell whether the plugin was on, so it opened the ports after the wait.
+   - **Port forwarder: cannot listen on port 5800** (or 5801): another program had the port before Kinetic. If that was not Panels, it may be FTC Dashboard 0.6's own Limelight proxy.
+2. Restart the Robot Controller app once. Panels may just have started late.
+3. If it happens again, let only one tool forward the Limelight. The simplest way is to turn off Panels' LimelightProxy plugin in your Panels configuration: Kinetic then serves the Limelight UI on 5801. With FTC Dashboard 0.6 in your code too, keep in mind that it forwards the Limelight as well. See [Running alongside other tools](integrations.md#running-alongside-other-tools).
+
+Panels' **Enable/Disable Panels** OpMode turns off Panels' own pages, but its plugins still start, so it does not free 5800 and 5801.
 
 ## A widget says a topic isn't published
 

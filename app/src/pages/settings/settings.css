@@ -903,3 +903,42 @@
     white-space: normal;
   }
 }
+
+/* ------------------------------------------------------------------ robot server port (ServerPortCard.tsx) */
+.settings-srv-now {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+.settings-srv-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.settings-srv-choice {
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+}
+.settings-srv-choice input {
+  margin-top: 1px;
+}
+.settings-srv-choice > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings-srv-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  max-width: 76ch;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.settings-srv-msg .set-ic {
+  flex: none;
+  margin-top: 2px;
+}

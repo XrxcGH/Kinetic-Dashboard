@@ -16,7 +16,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** FixtureGen skeleton: seeded jittered loop times, the motor-step section, and deterministic JSON out. */
+/** FixtureGen: seeded jittered loop times, the motor-step section, and deterministic JSON out (the drive section too). */
 public class FixtureGenTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
@@ -65,11 +65,12 @@ public class FixtureGenTest {
         File a = tmp.newFolder("a"), b = tmp.newFolder("b");
         List<String> names = FixtureGen.generate(a, 3);
         FixtureGen.generate(b, 3);
-        assertEquals(Arrays.asList("motor-step-dt5.json", "motor-step-dt20.json", "motor-step-dt50.json"), names);
-        for (String n : names) {
-            String ta = MotorModel.readUtf8(new File(a, n));
-            assertEquals(ta, MotorModel.readUtf8(new File(b, n)));
-            Map<String, Object> parsed = Json.parseObject(ta.trim());
+        assertEquals(Arrays.asList("motor-step-dt5.json", "motor-step-dt20.json", "motor-step-dt50.json"),
+                names.subList(0, 3));
+        assertEquals("drive-index.json", names.get(names.size() - 1)); // the drive section comes next
+        for (String n : names) assertEquals(n, MotorModel.readUtf8(new File(a, n)), MotorModel.readUtf8(new File(b, n)));
+        for (String n : names.subList(0, 3)) {
+            Map<String, Object> parsed = Json.parseObject(MotorModel.readUtf8(new File(a, n)).trim());
             assertEquals(3L + names.indexOf(n), parsed.get("seed"));
             assertTrue(((List<?>) parsed.get("rows")).size() > 10);
         }

@@ -18,7 +18,8 @@ import java.util.Random;
  * Known-truth fixture generator (MECHANISM-TOOLS-SPEC §5.4; a generator, not a {@code *Test}). Skeleton: the shared
  * pieces every fixture uses (a seed, loop timing at 5, 20, and 50 ms with jitter, 1 ms physics substeps, the motor,
  * battery, and encoder models, and JSON out) plus one section, {@code motor-step}, a catalog motor spinning a known
- * inertia from rest. The mechanism plants and the drive plant add their own {@link Section}s to {@link #SECTIONS}.
+ * inertia from rest. The mechanism plants and the drive plant add their own {@link Section}s to {@link #SECTIONS}: the
+ * drive's is {@code com.kinetic.sim.DriveFixtures} (every Drive Tuning test end to end, {@code drive-*.json}).
  *
  * <p>Run it with {@code robot/sim/run-sim-tests.ps1 --fixtures <dir> [--seed N]} (or {@code .sh}). Every value is
  * synthetic; no team data. The same seed writes the same files.
@@ -63,6 +64,7 @@ public final class FixtureGen {
                 return names;
             }
         });
+        SECTIONS.add(new com.kinetic.sim.DriveFixtures());
     }
 
     private FixtureGen() {

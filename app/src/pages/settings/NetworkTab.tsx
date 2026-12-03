@@ -1,8 +1,10 @@
-// Settings > Network: the team (number and name), the robot address and port, auto-reconnect, competition mode
-// (CompetitionCard.tsx), and the widget and graph update periods.
+// Settings > Network: the team (number and name), the robot address and port, auto-reconnect, the robot's own server
+// port settings (ServerPortCard.tsx, while connected), competition mode (CompetitionCard.tsx), and the widget and graph
+// update periods.
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
-import { DEFAULT_PORT, DEFAULT_ROBOT_HOST } from '@shared/protocol';
+import { DEFAULT_PORT, DEFAULT_ROBOT_HOST, FALLBACK_PORT } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
+import { parseAddress } from '../../robot/portProbe';
 import { ROBOT_HOSTS } from '../../robot/selectors';
 import { useAppSetting, useTeamIdentity } from '../../lib/appSettings';
 import { normalizeTeamName, normalizeTeamNumber, TEAM_NAME_MAX_LENGTH, TEAM_NUMBER_MAX_DIGITS } from '../../lib/teamIdentity';
@@ -10,12 +12,14 @@ import { DEFAULT_GRAPH_PERIOD_KEY, DEFAULT_GRAPH_PERIOD_MS, DEFAULT_UPDATE_PERIO
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
 import { Card, IC, Icon, num, Row, Toggle } from './blocks';
 import { CompetitionCard } from './CompetitionCard';
+import { ServerPortCard } from './ServerPortCard';
 
 export function NetworkTab() {
   return (
     <div className="settings-cards">
       <TeamCard />
       <ConnectionCard />
+      <ServerPortCard />
       <CompetitionCard />
       <RatesCard />
     </div>
@@ -129,23 +133,31 @@ function TeamField({
 function ConnectionCard() {
   const host = useRobot((s) => s.host);
   const port = useRobot((s) => s.port);
+  const portAuto = useRobot((s) => s.portAuto);
   const status = useRobot((s) => s.status);
   const autoReconnect = useRobot((s) => s.autoReconnect);
   const lastError = useRobot((s) => s.lastError);
   const source = useRobot((s) => s.source);
+  // An empty Port field is automatic: Kinetic tries 5810, then 5812 (robot/portProbe.ts).
+  const shownPort = portAuto ? '' : String(port);
   const [h, setH] = useState(host);
-  const [p, setP] = useState(String(port));
+  const [p, setP] = useState(shownPort);
   const [customMode, setCustomMode] = useState(false);
   const hostRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     setH(host);
-    setP(String(port));
-  }, [host, port]);
+    setP(shownPort);
+  }, [host, shownPort]);
 
-  const connect = () => useRobot.getState().connect(h.trim() || DEFAULT_ROBOT_HOST, parseInt(p, 10) || DEFAULT_PORT);
+  // The Port field wins; else a port typed after the address ("localhost:5812"); else automatic (null).
+  const typed = parseAddress(h, DEFAULT_PORT);
+  const fieldPort = p.trim() ? parseInt(p, 10) : NaN;
+  const wantHost = typed.host || DEFAULT_ROBOT_HOST;
+  const wantPort = Number.isInteger(fieldPort) && fieldPort >= 1 && fieldPort <= 65535 ? fieldPort : typed.port;
+  const connect = () => useRobot.getState().connect(wantHost, wantPort);
   const active = customMode ? 'custom' : ROBOT_HOSTS.find((x) => x.addr === h.trim())?.id ?? 'custom';
   const presetIds = [...ROBOT_HOSTS.map((x) => x.id), 'custom'];
-  const dirty = h.trim() !== host || (parseInt(p, 10) || DEFAULT_PORT) !== port;
+  const dirty = wantHost !== host || (wantPort == null ? !portAuto : portAuto || wantPort !== port);
 
   return (
     <Card id="connection" title="Robot connection" sub="The laptop talks to the robot over its Wi-Fi." icon={IC.network} wide>
@@ -218,11 +230,16 @@ function ConnectionCard() {
             onKeyDown={(e) => e.key === 'Enter' && connect()}
           />
         </Row>
-        <Row label="Port" hint={`The Kinetic server on the robot listens on ${DEFAULT_PORT} unless you changed it.`} htmlFor="set-port">
+        <Row
+          label="Port"
+          hint={`Leave empty to try ${DEFAULT_PORT}, then ${FALLBACK_PORT}. Type a port only if your robot uses another one.`}
+          htmlFor="set-port"
+        >
           <input
             id="set-port"
             className="input mono settings-port"
             inputMode="numeric"
+            placeholder="Automatic"
             value={p}
             onChange={(e) => setP(e.target.value.replace(/\D/g, ''))}
             onKeyDown={(e) => e.key === 'Enter' && connect()}

@@ -10,7 +10,7 @@ import { fileHandlers } from './files';
 import { gitHandlers } from './git';
 import { killProc } from './proc';
 import { installLib, projectInfo } from './project';
-import { downloadRobotLog, downloadSource, downloadSourceAsProject } from './robot';
+import { downloadRobotFile, downloadRobotLog, downloadSource, downloadSourceAsProject } from './robot';
 import { seasonsHandlers } from './seasons';
 import { settingsHandlers } from './settings';
 import { createFile, fieldDocs, scanControls, writeTargets, writeTunables } from './source';
@@ -45,6 +45,7 @@ const handlers: Record<Channel, Handler> = {
   'robot.downloadSource': downloadSource,
   'robot.downloadSourceAsProject': downloadSourceAsProject,
   'robot.downloadRobotLog': downloadRobotLog,
+  'robot.downloadRobotFile': downloadRobotFile,
   'source.writeTunables': writeTunables,
   'source.writeTargets': writeTargets,
   'source.createFile': createFile,

@@ -28,7 +28,7 @@ Kinetic does not need any particular hardware or code style. A Limelight, a shoo
 
 1. Turn the robot on and wait for the Control Hub's Wi-Fi.
 2. Join the robot's Wi-Fi network on the laptop (the same network the Driver Station uses).
-3. Open Kinetic. It connects to `192.168.43.1` by itself; the dot in the connection bar (the row under Kinetic's title bar) turns **green**, and the status bar at the bottom of the window reads **Robot: connected (192.168.43.1)** with the latency in ms.
+3. Open Kinetic. It connects to `192.168.43.1` by itself, on port 5810 (or 5812, which the robot uses when 5810 is taken or NextFTC needs it); the dot in the connection bar (the row under Kinetic's title bar) turns **green**, and the status bar at the bottom of the window reads **Robot: connected (192.168.43.1)** with the latency in ms.
 
 | Robot controller | Address |
 |---|---|
@@ -38,7 +38,7 @@ Kinetic does not need any particular hardware or code style. A Limelight, a shoo
 
 To use another address, type it in the address box in the connection bar (or pick one from its ▾ list) and press **Enter**, choose one under **Robot → Connect to**, or choose a preset in **Settings → Network**.
 
-If the dot stays red and the status bar reads **Robot: disconnected**, see [Troubleshooting](troubleshooting.md#kinetic-does-not-connect). The most common reason is that the code on the robot does not include the Kinetic library yet: the Robot Controller console (`http://192.168.43.1:8080`) answers, but Kinetic's port (5810) does not.
+If the dot stays red and the status bar reads **Robot: disconnected**, see [Troubleshooting](troubleshooting.md#kinetic-does-not-connect). The most common reason is that the code on the robot does not include the Kinetic library yet: the Robot Controller console (`http://192.168.43.1:8080`) answers, but Kinetic's port (5810, or 5812) does not.
 
 ## 4. Look around
 
@@ -113,7 +113,7 @@ Your robot does not need any of the demo's parts. Kinetic does not expect a clas
 
 ## Without the Kinetic library
 
-You can install the app and use parts of it before the library is in your robot code, or if your team cannot add it (see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks)). The connection dot stays red because nothing on the robot answers on port 5810; everything else that does not need live robot data still works.
+You can install the app and use parts of it before the library is in your robot code, or if your team cannot add it (see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks)). The connection dot stays red because nothing on the robot answers on port 5810 or 5812; everything else that does not need live robot data still works.
 
 **Works without the library:**
 
@@ -146,9 +146,10 @@ Kinetic is for practice, test days, and the pit. During matches, the FTC rules a
 2. Turn on **competition mode** on the robot. The simplest way: on the Driver Station, INIT the OpMode **Kinetic Competition Mode** (group "Kinetic"), read the state it shows, and press START. Kinetic's server then stays off, even across restarts, until you run the same OpMode again. With it off, every Kinetic call in your code does nothing, and your OpModes run exactly as before. Other ways: the flag file `/sdcard/FIRST/kinetic.competition` (`adb shell touch /sdcard/FIRST/kinetic.competition`), or `Kinetic.competitionMode(true)` in your code. See [Competition mode](robot-api.md#competition-mode).
    You can also do this from the laptop: while Kinetic is connected, turn on **Competition mode** in **Settings → Network**. Kinetic tells the robot to turn its server off, then disconnects.
 3. Turn on **Competition mode** in Kinetic too (**Settings → Network**), on every laptop the team brings. While it is on, Kinetic does not connect to the robot or open its web pages, and a banner under the connection bar says so. Replays of recordings still work.
-4. Keep the laptop off the robot's Wi-Fi network during matches. Use the Driver Station for everything on the field.
+4. If your code also uses FTC Dashboard, Panels, or NextFTC, turn them off or check them too: see [Before an event](integrations.md#before-an-event). Kinetic's competition mode does not turn other tools off.
+5. Keep the laptop off the robot's Wi-Fi network during matches. Use the Driver Station for everything on the field.
 
-**In the pit**, use Kinetic only where the event allows the robot's Wi-Fi to be on, and follow the field technical advisor (FTA) and the event staff. Kinetic connects only over the robot's Wi-Fi network. While competition mode is on in the app, or after the robot said it is in competition mode, the connection bar reads **Off: competition mode**. That is expected. **Turn off** on the banner turns the app setting off and connects again; the robot's server stays off until you run **Kinetic Competition Mode** again.
+**In the pit**, use Kinetic only where the event allows the robot's Wi-Fi to be on, and follow the field technical advisor (FTA) and the event staff. Kinetic connects only over the robot's Wi-Fi network, to the robot's port 5810 (or 5812). While competition mode is on in the app, or after the robot said it is in competition mode, the connection bar reads **Off: competition mode**. That is expected. **Turn off** on the banner turns the app setting off and connects again; the robot's server stays off until you run **Kinetic Competition Mode** again.
 
 **After a match**, Kinetic's log lines are still in the robot's log file (`robotControllerLog.txt`). To use Kinetic again after the event, run **Kinetic Competition Mode** once more (or delete the flag file): the server starts again by itself.
 

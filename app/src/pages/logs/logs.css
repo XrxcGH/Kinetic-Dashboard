@@ -363,6 +363,72 @@
   user-select: none;
 }
 
+/* Robot log toolbar, second row (levels, run, time window) and its parts. */
+.logs-toolbar.rl-filters {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.logs-toolbar .rl-saved {
+  max-width: 170px;
+}
+.logs-toolbar .rl-runs {
+  max-width: 210px;
+}
+.rl-hits {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.rl-hits .logs-count {
+  margin-left: 4px;
+}
+.rl-hits .kicon.rl-up {
+  transform: rotate(-90deg);
+}
+.rl-hits .kicon.rl-down {
+  transform: rotate(90deg);
+}
+.rl-window {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.logs-toolbar .rl-time {
+  width: 100px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+.rl-dash {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.log-card > .cd-callout.rl-jump-note .cd-callout-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px var(--space-3, 12px);
+}
+.rl-jump-actions {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+/* The current match and the jump target: a bar and an outline only, so each level's text color keeps its contrast. */
+.robot-log .rl-line.hit {
+  box-shadow: inset 3px 0 0 var(--accent), inset 0 0 0 1px var(--accent);
+}
+.robot-log .rl-line.target {
+  background: var(--panel-hover);
+  box-shadow: inset 3px 0 0 var(--warn);
+}
+.robot-log .rl-line.hit.target {
+  box-shadow: inset 3px 0 0 var(--accent), inset 0 0 0 1px var(--accent);
+}
+
 /* ---------------------------------------------------------------- recorder + recordings */
 .rec-grid {
   display: grid;

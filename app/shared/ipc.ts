@@ -363,7 +363,14 @@ export interface KineticNativeApi {
       destDir: string,
       templateProjectDir: string,
     ): Promise<{ dir: string; build: unknown; buildable: boolean }>;
-    downloadRobotLog(host: string, port: number, destFile: string): Promise<string>;
+    /**
+     * Saves the robot log to destFile and returns its path: the tail (HTTP_ENDPOINTS.robotLog, last 512 KB), or with
+     * `full` (pass hello.features.logsFull) the whole log (robotLogFull, at most its last 32 MB); a robot that answers
+     * 404 for the whole log gets the tail.
+     */
+    downloadRobotLog(host: string, port: number, destFile: string, full?: boolean): Promise<string>;
+    /** Saves one file of HTTP_ENDPOINTS.logsList (by its listed name: no folder, no "..") to destFile; returns destFile. */
+    downloadRobotFile(host: string, port: number, name: string, destFile: string): Promise<string>;
   };
   source: {
     /**

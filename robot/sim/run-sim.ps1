@@ -6,8 +6,11 @@
 # --demo-gamepad starts with the "Sim/Demo gamepad" toggle on: the Controllers page shows moving demo input (the robot does not move).
 # --fallback-port is the port used when --port is in use; --port-busy holds --port with a stand-in server that answers 404
 # (to try the fallback); --coexist reports these tool ids (for example ftcDashboard,panels) in hello.coexist.
-# --profile demo (the default) is the demo robot; drive and mechanisms are not built yet. --motor-catalog is the motor
-# catalog the physics profiles read (passed automatically as app/shared/motorCatalog.json when that file exists).
+# --profile demo (the default) is the demo robot; drive adds the "Kinetic Drive Tuning" OpMode on a simulated mecanum
+# drive (Drive Tuning tests end to end, the drive simulator faults); mechanisms is not built yet. --motor-catalog is the
+# motor catalog the physics profiles read (passed automatically as app/shared/motorCatalog.json when that file exists).
+# The fake team classes in robot/sim/test/com/kinetic/sim/fakes (synthetic, no JUnit) are compiled in too, so a drive
+# test's testRebuild can build them (the app's synthetic projects in app/tests/fixtures/drive/projects hold copies).
 # --seed seeds every noise source (default 12345 for the demo, 1 for the other profiles).
 # --hubs sets how many hubs the robot has (default 2: "Control Hub" and "Expansion Hub 2"; 1 is the Control Hub only;
 # 3 and 4 add "Expansion Hub 3" and a long-named fourth hub, for layout checks). --faults turns the Sim/Fault/* toggles on
@@ -83,6 +86,8 @@ $sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic\core') -Filter *.ja
 $sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic\auto') -Filter *.java -File -Recurse
 $sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic\tuning') -Filter *.java -File -Recurse
 $sources += Get-ChildItem (Join-Path $here 'src') -Filter *.java -File -Recurse
+$fakes = Join-Path $here 'test\com\kinetic\sim\fakes'
+if (Test-Path $fakes) { $sources += Get-ChildItem $fakes -Filter *.java -File -Recurse }
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null
 $argFile = Join-Path $out 'sources.txt'

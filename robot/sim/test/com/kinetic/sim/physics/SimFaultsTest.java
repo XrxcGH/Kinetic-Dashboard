@@ -19,7 +19,7 @@ public class SimFaultsTest {
         String[] expected = {"reversedMotor", "reversedEncoder", "swappedMotors", "followerReversed",
                 "followerReversedNoEncoder", "encoderDead", "binding", "backlash", "beltSlip", "batterySag",
                 "leftInRunUsingEncoder", "frictionlessFloat", "velocityWrap", "feedJam"};
-        List<SimFaults.Flag> known = SimFaults.known();
+        List<SimFaults.Flag> known = SimFaults.known(SimFaults.KIND_MECHANISM);
         assertEquals(expected.length, known.size());
         for (int i = 0; i < expected.length; i++) {
             assertEquals(expected[i], known.get(i).name);
