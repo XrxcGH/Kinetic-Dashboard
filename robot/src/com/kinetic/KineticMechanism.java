@@ -1,5 +1,9 @@
 package com.kinetic;
 
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+
 /**
  * A mechanism's control readouts for the app's flywheel and PID tuners, shot table, graphs, and Test Day page. Get one
  * with {@link Kinetic#mechanism(String)}; stage values each loop, then {@link #send()}:
@@ -12,7 +16,8 @@ package com.kinetic;
  *
  * <p>Default leaves under "&lt;name&gt;/" (each with its role and {@code meta.group = name}): {@code Setpoint},
  * {@code Measured}, {@code Output} (units power), {@code AtTarget}, {@code Error}, {@code Position} (ticks),
- * {@code Velocity} (ticks/s), {@code Current} (A). {@link #units(String)} labels setpoint, measured, and error. Keep your
+ * {@code Velocity} (ticks/s), {@code Current} (A), {@code AppliedVolts} (V), and {@code Goal} (the final target of a
+ * profiled move). {@link #units(String)} labels setpoint, measured, error, and goal. Keep your
  * own names with {@link #names(String, String, String)} or {@link #leaf(String, String)} (before the first send):
  * {@code Kinetic.mechanism("Shooter").names("TargetTps", "VelocityTps", "AtSpeed").units("ticks/s")}.
  *
@@ -21,18 +26,25 @@ package com.kinetic;
  * {@link #publishError(boolean) publishError(true)}, {@code Error} = setpoint − measured is published when
  * {@link #error(double)} was not called. Only leaves you set (or that are computed) are created.
  *
+ * <p>{@link #describe(String, String, double, double)} and {@link #geometry(double, double, double)} say once what the
+ * mechanism is (type, units, travel, and size); the app reads them from {@code meta.mech} on the Setpoint leaf to label
+ * graphs and draw the mechanism. They cost nothing per loop.
+ *
  * <p>One instance per name, used from one thread. No allocation per loop when values are unchanged. Never throws; a
  * no-op in competition mode.
  */
 public final class KineticMechanism {
     static final int SETPOINT = 0, MEASURED = 1, OUTPUT = 2, AT_TARGET = 3, ERROR = 4, POSITION = 5, VELOCITY = 6,
-            CURRENT = 7, LEAVES = 8;
+            CURRENT = 7, APPLIED_VOLTS = 8, GOAL = 9, LEAVES = 10;
     static final String[] ROLES = {KineticRoles.SETPOINT, KineticRoles.MEASURED, KineticRoles.OUTPUT,
             KineticRoles.AT_TARGET, KineticRoles.ERROR, KineticRoles.POSITION, KineticRoles.VELOCITY,
-            KineticRoles.CURRENT};
+            KineticRoles.CURRENT, KineticRoles.APPLIED_VOLTS, KineticRoles.GOAL};
+    /** Leaf names by index: the original eight, then the two added with the mechanism tools. */
     static final String[] DEFAULT_LEAVES = {"Setpoint", "Measured", "Output", "AtTarget", "Error", "Position", "Velocity",
-            "Current"};
-    private static final String[] DEFAULT_UNITS = {null, null, "power", null, null, "ticks", "ticks/s", "A"};
+            "Current", "AppliedVolts", "Goal"};
+    private static final String[] DEFAULT_UNITS = {null, null, "power", null, null, "ticks", "ticks/s", "A", "V", null};
+    /** The meta key on the Setpoint leaf that describe and geometry fill. */
+    static final String META_MECH = "mech";
 
     private final String name;
     private final String[] leaves = DEFAULT_LEAVES.clone();
@@ -44,6 +56,11 @@ public final class KineticMechanism {
     private double lastSetpoint = Double.NaN, lastMeasured = Double.NaN;
     private boolean atTarget;
     private int set;
+    // describe and geometry (configuration; the meta.mech object is built when they change, never per loop)
+    private String mechType, mechUnits;
+    private double mechMin = Double.NaN, mechMax = Double.NaN;
+    private double lengthIn = Double.NaN, pivotXIn = Double.NaN, pivotYIn = Double.NaN;
+    private Map<String, Object> mech;
 
     KineticMechanism(String name) {
         this.name = name;
@@ -58,10 +75,67 @@ public final class KineticMechanism {
     public KineticMechanism units(String units) {
         if (KineticTopic.same(units, this.units)) return this;
         this.units = units;
-        for (int i : new int[]{SETPOINT, MEASURED, ERROR}) {
+        for (int i : new int[]{SETPOINT, MEASURED, ERROR, GOAL}) {
             if (handles[i] != null) handles[i].units(units);
         }
         return this;
+    }
+
+    /**
+     * What the mechanism is, published once as {@code meta.mech} on the Setpoint leaf: its type ("lift", "arm",
+     * "turret", "flywheel", "roller", or "servo"; any other name is kept as given in lower case), the units of its
+     * positions ("in", "deg", "rev", "ticks"), and its travel from min to max in those units (NaN leaves a bound out).
+     * A null type removes the description. Configuration: call once (KineticMechanismControl calls it for you).
+     */
+    public KineticMechanism describe(String type, String units, double min, double max) {
+        String t = type == null ? null : type.trim().toLowerCase(Locale.ROOT);
+        if (t != null && t.isEmpty()) t = null;
+        if (KineticTopic.same(t, mechType) && KineticTopic.same(units, mechUnits) && Kinetic.sameBits(min, mechMin)
+                && Kinetic.sameBits(max, mechMax)) {
+            return this;
+        }
+        mechType = t;
+        mechUnits = units;
+        mechMin = min;
+        mechMax = max;
+        return rebuildMech();
+    }
+
+    /**
+     * The mechanism's size for drawing it, added to {@code meta.mech} next to {@link #describe}: the arm or slide length
+     * and the pivot (or base) position on the robot, in inches (NaN leaves a value out). Shown once describe was called.
+     */
+    public KineticMechanism geometry(double lengthIn, double pivotXIn, double pivotYIn) {
+        if (Kinetic.sameBits(lengthIn, this.lengthIn) && Kinetic.sameBits(pivotXIn, this.pivotXIn)
+                && Kinetic.sameBits(pivotYIn, this.pivotYIn)) {
+            return this;
+        }
+        this.lengthIn = lengthIn;
+        this.pivotXIn = pivotXIn;
+        this.pivotYIn = pivotYIn;
+        return rebuildMech();
+    }
+
+    private KineticMechanism rebuildMech() {
+        Map<String, Object> m = null;
+        if (mechType != null) {
+            m = new LinkedHashMap<String, Object>();
+            m.put("type", mechType);
+            if (mechUnits != null) m.put("units", mechUnits);
+            putFinite(m, "min", mechMin);
+            putFinite(m, "max", mechMax);
+            putFinite(m, "len", lengthIn);
+            putFinite(m, "px", pivotXIn);
+            putFinite(m, "py", pivotYIn);
+        }
+        mech = m;
+        KineticTopic h = handles[SETPOINT];
+        if (h != null) h.metaObject(META_MECH, m);
+        return this;
+    }
+
+    private static void putFinite(Map<String, Object> m, String key, double v) {
+        if (!Double.isNaN(v) && !Double.isInfinite(v)) m.put(key, Double.valueOf(v));
     }
 
     /** AtTarget is computed as |setpoint − measured| &lt;= t when {@link #atTarget(boolean)} is not called. NaN = off. */
@@ -158,11 +232,22 @@ public final class KineticMechanism {
         return stage(CURRENT, amps);
     }
 
+    /** The volts the controller asked for (power times the battery volts). */
+    public KineticMechanism appliedVolts(double volts) {
+        return stage(APPLIED_VOLTS, volts);
+    }
+
+    /** The final target of a profiled move (the setpoint is the profile's moving reference). Same units as setpoint. */
+    public KineticMechanism goal(double v) {
+        return stage(GOAL, v);
+    }
+
     private KineticTopic handle(int i) {
         KineticTopic h = handles[i];
         if (h == null) {
-            String u = (i == SETPOINT || i == MEASURED || i == ERROR) ? units : DEFAULT_UNITS[i];
+            String u = (i == SETPOINT || i == MEASURED || i == ERROR || i == GOAL) ? units : DEFAULT_UNITS[i];
             h = Kinetic.topic(name + "/" + leaves[i]).role(ROLES[i]).group(name).units(u);
+            if (i == SETPOINT && mech != null) h.metaObject(META_MECH, mech);
             handles[i] = h;
         }
         return h;

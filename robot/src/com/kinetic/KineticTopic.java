@@ -169,6 +169,19 @@ public final class KineticTopic {
         return this;
     }
 
+    /**
+     * A nested object meta key (for example {@code meta.mech} on a mechanism's Setpoint leaf, set by
+     * {@link KineticMechanism#describe(String, String, double, double)}). Stores an unmodifiable copy (later changes to
+     * the caller's map are not seen); a null value removes the key. The keys the scalar setters own are refused.
+     * Configuration-time only: it builds a new meta map when the value differs.
+     */
+    synchronized KineticTopic metaObject(String key, Map<String, Object> value) {
+        if (key == null || isReservedString(key) || isRange(key)) return this;
+        putExtra(key, value == null ? null
+                : Collections.unmodifiableMap(new LinkedHashMap<String, Object>(value)));
+        return this;
+    }
+
     private static boolean isReservedString(String key) {
         return "role".equals(key) || "group".equals(key) || "units".equals(key) || "label".equals(key)
                 || "description".equals(key);

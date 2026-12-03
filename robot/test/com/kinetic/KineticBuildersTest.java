@@ -150,6 +150,166 @@ public class KineticBuildersTest {
     }
 
     @Test
+    public void mechanismLeafTablesKeepTheOriginalEight() {
+        assertEquals(10, KineticMechanism.LEAVES);
+        assertEquals(KineticMechanism.LEAVES, KineticMechanism.DEFAULT_LEAVES.length);
+        assertEquals(KineticMechanism.LEAVES, KineticMechanism.ROLES.length);
+        assertArrayEquals(new String[]{"Setpoint", "Measured", "Output", "AtTarget", "Error", "Position", "Velocity",
+                "Current"}, Arrays.copyOf(KineticMechanism.DEFAULT_LEAVES, 8));
+        assertArrayEquals(new String[]{"setpoint", "measured", "output", "atTarget", "error", "position", "velocity",
+                "current"}, Arrays.copyOf(KineticMechanism.ROLES, 8));
+        assertEquals("AppliedVolts", KineticMechanism.DEFAULT_LEAVES[KineticMechanism.APPLIED_VOLTS]);
+        assertEquals("Goal", KineticMechanism.DEFAULT_LEAVES[KineticMechanism.GOAL]);
+        assertTrue("the staged-leaf bitmask fits an int", KineticMechanism.LEAVES <= 31);
+    }
+
+    @Test
+    public void mechanismAppliedVoltsAndGoalLeaves() {
+        KineticMechanism m = Kinetic.mechanism("VoltLift").units("in");
+        m.setpoint(4).measured(3.5).output(0.3).send();
+        assertNull("not set, not created", store().get("VoltLift/AppliedVolts"));
+        assertNull(store().get("VoltLift/Goal"));
+        m.setpoint(5).goal(18).appliedVolts(6.2).send();
+        assertRole("VoltLift/AppliedVolts", "appliedVolts", "VoltLift", "V");
+        assertRole("VoltLift/Goal", "goal", "VoltLift", "in");
+        assertEquals(6.2, (Double) value("VoltLift/AppliedVolts"), 0);
+        assertEquals(18.0, (Double) value("VoltLift/Goal"), 0);
+        assertEquals(5.0, (Double) value("VoltLift/Setpoint"), 0);
+        assertEquals(Topic.DOUBLE, topic("VoltLift/Goal").type());
+        assertFalse(topic("VoltLift/Goal").writable());
+        // the units follow later units() calls, like setpoint's; AppliedVolts stays volts
+        m.units("mm").setpoint(150).measured(140).goal(400).appliedVolts(1).send();
+        assertRole("VoltLift/Goal", "goal", "VoltLift", "mm");
+        assertRole("VoltLift/Setpoint", "setpoint", "VoltLift", "mm");
+        assertRole("VoltLift/AppliedVolts", "appliedVolts", "VoltLift", "V");
+        // the existing eight leaves keep their names, roles, and units
+        assertRole("VoltLift/Output", "output", "VoltLift", "power");
+        assertRole("VoltLift/Measured", "measured", "VoltLift", "mm");
+        // renamed like any other leaf, by role
+        Kinetic.mechanism("RenameArm").leaf(KineticRoles.APPLIED_VOLTS, "Volts").leaf(KineticRoles.GOAL, "Target")
+                .appliedVolts(3).goal(90).send();
+        assertRole("RenameArm/Volts", "appliedVolts", "RenameArm", "V");
+        assertRole("RenameArm/Target", "goal", "RenameArm", null);
+        assertNull(store().get("RenameArm/AppliedVolts"));
+        assertNull(store().get("RenameArm/Goal"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> mech(String name) {
+        return (Map<String, Object>) meta(name, KineticMechanism.META_MECH);
+    }
+
+    @Test
+    public void mechanismDescribeAndGeometryRideOnSetpoint() {
+        KineticMechanism m = Kinetic.mechanism("MetaArm").units("deg");
+        m.describe("Arm", "deg", -30, 120).geometry(14, 0, 9);
+        assertNull("nothing published before the first send", store().get("MetaArm/Setpoint"));
+        m.setpoint(45).measured(44).appliedVolts(2).send();
+        Map<String, Object> mech = mech("MetaArm/Setpoint");
+        assertEquals("arm", mech.get("type")); // lower case, as TOPIC meta MechMeta.type
+        assertEquals("deg", mech.get("units"));
+        assertEquals(-30.0, mech.get("min"));
+        assertEquals(120.0, mech.get("max"));
+        assertEquals(14.0, mech.get("len"));
+        assertEquals(0.0, mech.get("px"));
+        assertEquals(9.0, mech.get("py"));
+        assertEquals(Arrays.asList("type", "units", "min", "max", "len", "px", "py"),
+                new java.util.ArrayList<String>(mech.keySet()));
+        assertEquals("setpoint", meta("MetaArm/Setpoint", "role")); // the scalar keys stay
+        assertEquals("MetaArm", meta("MetaArm/Setpoint", "group"));
+        for (String leaf : new String[]{"MetaArm/Measured", "MetaArm/AppliedVolts"}) {
+            assertNull(leaf + " has no meta.mech", meta(leaf, KineticMechanism.META_MECH));
+        }
+
+        // the app reads it from the topic list (hello announce and /api/topics) as a nested object
+        StringBuilder sb = new StringBuilder();
+        topic("MetaArm/Setpoint").writeJson(sb);
+        Map<String, Object> wire = Json.parseObject(sb.toString());
+        Map<?, ?> wireMech = (Map<?, ?>) ((Map<?, ?>) wire.get("meta")).get("mech");
+        assertEquals("arm", wireMech.get("type"));
+        assertEquals(14.0, ((Number) wireMech.get("len")).doubleValue(), 0);
+
+        // the stored object is a copy that robot code cannot change
+        try {
+            mech.put("type", "lift");
+            throw new AssertionError("meta.mech must be unmodifiable");
+        } catch (UnsupportedOperationException expected) {
+            // ok
+        }
+    }
+
+    @Test
+    public void mechanismDescribeIsOneTimeMeta() {
+        KineticMechanism m = Kinetic.mechanism("Slide").describe("lift", "in", 0, Double.NaN);
+        m.setpoint(1).send();
+        Map<String, Object> mech = mech("Slide/Setpoint");
+        assertEquals("lift", mech.get("type"));
+        assertFalse("a NaN bound is left out", mech.containsKey("max"));
+        assertFalse("no geometry, no len", mech.containsKey("len"));
+        CoreTestAccess.drainAnnouncedNames(store());
+
+        // the same description again, then values every loop: nothing is re-announced
+        for (int i = 0; i < 3; i++) {
+            m.describe("lift", "in", 0, Double.NaN).geometry(Double.NaN, Double.NaN, Double.NaN).setpoint(2 + i).send();
+        }
+        assertTrue(CoreTestAccess.drainAnnouncedNames(store()).isEmpty());
+
+        // a change after the first send re-announces the Setpoint topic once, with the new object
+        m.describe("lift", "in", 0, 28).geometry(30, -6, 2).setpoint(9).send();
+        List<String> a = CoreTestAccess.drainAnnouncedNames(store());
+        assertEquals(Collections.singletonList("Slide/Setpoint"), a);
+        assertEquals(28.0, mech("Slide/Setpoint").get("max"));
+        assertEquals(-6.0, mech("Slide/Setpoint").get("px"));
+
+        // geometry alone is kept until describe; a null type removes the description
+        Kinetic.mechanism("Wrist").geometry(4, 0, 0).setpoint(0.5).send();
+        assertNull(meta("Wrist/Setpoint", KineticMechanism.META_MECH));
+        Kinetic.mechanism("Wrist").describe("servo", null, 0, 1).setpoint(0.5).send();
+        assertEquals(4.0, mech("Wrist/Setpoint").get("len"));
+        assertFalse(mech("Wrist/Setpoint").containsKey("units"));
+        m.describe(null, "in", 0, 28).setpoint(10).send();
+        assertNull(meta("Slide/Setpoint", KineticMechanism.META_MECH));
+        assertEquals("setpoint", meta("Slide/Setpoint", "role"));
+    }
+
+    @Test
+    public void mechanismDescribeFollowsARenamedSetpointLeaf() {
+        Kinetic.mechanism("Shooter2").describe("flywheel", "ticks", 0, 2400).names("TargetTps", "VelocityTps")
+                .setpoint(1800).measured(1750).send();
+        assertEquals("flywheel", mech("Shooter2/TargetTps").get("type"));
+        assertNull(store().get("Shooter2/Setpoint"));
+    }
+
+    @Test
+    public void mechanismPublishesNothingInCompetitionMode() {
+        Kinetic.competitionMode(true);
+        try {
+            Kinetic.mechanism("CompLift").units("in").tolerance(0.5).publishError(true).describe("lift", "in", 0, 28)
+                    .geometry(30, 0, 0).setpoint(10).measured(9).output(0.5).appliedVolts(6).goal(20).send();
+        } finally {
+            Kinetic.competitionMode(false);
+        }
+        for (Topic t : store().all()) {
+            assertFalse("published in competition mode: " + t.name, t.name.startsWith("CompLift/"));
+        }
+    }
+
+    @Test
+    public void metaObjectStoresACopyAndRefusesScalarKeys() {
+        KineticTopic t = Kinetic.topic("Thing/Value");
+        Map<String, Object> obj = new java.util.LinkedHashMap<String, Object>();
+        obj.put("a", 1.0);
+        t.metaObject("shape", obj).metaObject("role", obj).metaObject("min", obj).put(1.0);
+        obj.put("b", 2.0); // later changes to the caller's map are not seen
+        Map<?, ?> stored = (Map<?, ?>) meta("Thing/Value", "shape");
+        assertEquals(Collections.singletonMap("a", 1.0), stored);
+        assertNull("role stays a scalar key", meta("Thing/Value", "role"));
+        assertNull(meta("Thing/Value", "min"));
+        t.metaObject("shape", null).put(2.0);
+        assertNull("null removes the key", meta("Thing/Value", "shape"));
+    }
+
+    @Test
     public void odometryUnitsAndTopics() {
         KineticOdometry o = Kinetic.odometry("Bot").inMeters().degrees();
         assertEquals("Field/Bot", o.poseTopic());
