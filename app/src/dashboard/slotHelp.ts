@@ -9,11 +9,10 @@
 import type { BindId } from './roleBind.ts';
 
 /**
- * true once DIAGNOSTICS T3 ships `Kinetic.loop()` in the robot library.  Until then the library does not send the loop
- * time by itself, so the loop-time help shows a note that points to the guide's snippet (a `loopTime` topic the team
- * times itself, docs/robot-api.md#default-tabs-loop-time) instead of a snippet, and no snippet may name Kinetic.loop.
+ * true now that DIAGNOSTICS T3 ships `Kinetic.loop()` in the robot library: the loop-time help shows it as the snippet.
+ * The library also times `telemetry.update()` by itself, so the card fills without it (docs/robot-api.md#default-tabs-loop-time).
  */
-export const KINETIC_LOOP_SHIPPED = false;
+export const KINETIC_LOOP_SHIPPED = true;
 
 /** Cards that list what the robot sends (no role binds), keyed for their help. */
 export type CardHelpId = 'robotButtons' | 'commands' | 'setpoints' | 'autoChoices' | 'camera' | 'drive' | 'tunables';
@@ -44,7 +43,7 @@ export interface SlotHelpEntry {
 const KINETIC_IMPORT = 'import com.kinetic.Kinetic;';
 
 const LOOP_NOTE =
-  'The Kinetic library does not send the loop time by itself yet. Time each pass of your loop and send it with the loopTime role; the guide has the line to copy.';
+  "The Kinetic library times your OpMode's telemetry.update() by itself. For the exact loop time, call Kinetic.loop() once per loop; with an older library, the guide shows how to send it yourself.";
 
 /** Help for each kind of data the default tabs find by role (DEFAULT-TABS-SPEC §5). */
 export const BIND_HELP: Readonly<Record<BindId, SlotHelpEntry>> = {
@@ -62,7 +61,7 @@ export const BIND_HELP: Readonly<Record<BindId, SlotHelpEntry>> = {
     id: 'loopTime',
     label: 'the loop time',
     notFound: 'No loop time yet',
-    hint: 'Start an OpMode to see its loop time. If it stays empty, send it from your loop with the loopTime role.',
+    hint: 'Start an OpMode to see its loop time. If it stays empty, update the Kinetic library, or send it yourself.',
     why: 'A slow loop makes the robot feel laggy, and the loop time shows it.',
     ...(KINETIC_LOOP_SHIPPED ? { snippet: 'Kinetic.loop();', imports: [KINETIC_IMPORT] } : {}),
     note: LOOP_NOTE,
