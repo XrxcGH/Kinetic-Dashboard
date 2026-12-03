@@ -1,6 +1,7 @@
 // Autos & Field: big field view, the robot's choosers (route, alliance), Autonomous OpModes with INIT -> START and a
-// 30 s countdown, the live pose and its distance from the start pose ("ends within 1-2 in of its start"), and the
-// telemetry lines with READY / REFUSED / PROBLEM highlighted, and the planned route (topic kind 'route') step by step.
+// countdown of the season's AUTO period (lib/season.ts), the live pose and its distance from the start pose ("ends
+// within 1-2 in of its start"), and the telemetry lines with READY / REFUSED / PROBLEM highlighted, and the planned
+// route (topic kind 'route') step by step.
 // The Field card's Export PNG button saves a route sheet (CONTROLLERS-SPEC 8.1): the main part and "Save PNG…" export
 // the route chosen in its options (the first route by default, as in the Planned route card), and "All routes…" saves
 // every live route and every auto of the project folder at once.
@@ -24,6 +25,7 @@ import { useInterval } from '../lib/hooks';
 import { navigate } from '../lib/nav';
 import { deg, fx, numArray, wrapDeg } from '../lib/num';
 import { readJSON, usePersistentConfig, writeJSON } from '../lib/storage';
+import { useSeasonTiming } from '../lib/season';
 import '../components/panelKit.css';
 import './autos/autos.css';
 
@@ -156,6 +158,7 @@ const VIEWS: { id: ViewSide; label: string; title: string; rotation: FieldConfig
 ];
 
 export default function AutosPage() {
+  const { autoS } = useSeasonTiming();
   const [field, setField] = useFieldOverrides();
   const [showSettings, setShowSettings] = useState(false);
   const [exportAll, setExportAll] = useState(false);
@@ -208,7 +211,7 @@ export default function AutosPage() {
             <ChooserGroup topics={null} compact />
           </PanelCard>
           <PanelCard icon="play" title="Autonomous">
-            <OpModeRunner flavor="AUTONOMOUS" countdownSec={30} storageKey="kinetic.autos.opmode" />
+            <OpModeRunner flavor="AUTONOMOUS" countdownSec={autoS > 0 ? autoS : undefined} storageKey="kinetic.autos.opmode" />
           </PanelCard>
           <PanelCard icon="robot" title="Robot pose">
             <PoseCheck />

@@ -1,12 +1,13 @@
 // Issues of the open file: collisions with no-go areas and walls (both alliances when the project flips), command
 // problems (missing paths, unknown named commands, paths at the same time), marker problems, trajectory errors, and
-// the 30 s AUTO limit.  Each row is a button that moves the preview (and the selection) to the problem.
+// the AUTO limit (the season's AUTO period from lib/season.ts).  Each row is a button that moves the preview (and the
+// selection) to the problem.
 import { useMemo } from 'react';
 import type { AllianceColor, KAuto, KPath } from '@shared/protocol';
 import { autoIssues, autoTimeline, pathIssues, pathTrajectory, type CollisionIssue } from '../derived';
 import { validateCommandTree, validateMarkers, type CommandIssue } from '../math/timeline';
-import { AUTO_PERIOD_S } from '../model';
 import { allPaths, parseFileKey, useAutoBuilder, type FileKey, type Selection } from '../store';
+import { secondsLabel, useSeasonTiming } from '../../lib/season';
 import { Msg } from './controls';
 import { useRegisteredCommands } from './hooks';
 import { formatSeconds, samePath } from './logic';
@@ -25,6 +26,7 @@ export function useFileIssues(key: FileKey | null): { rows: IssueRow[]; checkedC
   const files = useAutoBuilder((s) => s.files);
   const project = useAutoBuilder((s) => s.project);
   const registered = useRegisteredCommands();
+  const { autoS } = useSeasonTiming();
   return useMemo(() => {
     const rows: IssueRow[] = [];
     if (!key || !files[key]) return { rows, checkedCommands: !!registered.names };
@@ -42,8 +44,8 @@ export function useFileIssues(key: FileKey | null): { rows: IssueRow[]; checkedC
       validateMarkers(path, registered.names).forEach((m, i) =>
         rows.push({ id: `m${i}`, level: m.level, group: 'command', message: m.message, where: `Marker “${path.eventMarkers[m.node[0]]?.name ?? ''}”`, focus: { select: { kind: 'eventMarker', index: m.node[0] } } }),
       );
-      if (res.traj && res.traj.totalTimeS > AUTO_PERIOD_S)
-        rows.push({ id: 'time', level: 'warning', group: 'timing', message: `This path takes ${formatSeconds(res.traj.totalTimeS)}, longer than the 30 s AUTO period`, focus: { timeS: AUTO_PERIOD_S } });
+      if (res.traj && res.traj.totalTimeS > autoS)
+        rows.push({ id: 'time', level: 'warning', group: 'timing', message: `This path takes ${formatSeconds(res.traj.totalTimeS)}, longer than the ${secondsLabel(autoS)} AUTO period`, focus: { timeS: autoS } });
       return { rows, checkedCommands: !!registered.names };
     }
     const auto = files[key].doc as KAuto;
@@ -69,10 +71,10 @@ export function useFileIssues(key: FileKey | null): { rows: IssueRow[]; checkedC
     cmd.forEach((c, i) =>
       rows.push({ id: `k${i}`, level: c.level, group: 'command', message: c.message, where: `Step ${c.node.map((n) => n + 1).join('.')}`, focus: { select: { kind: 'command', node: c.node } } }),
     );
-    if (tl.totalS > AUTO_PERIOD_S)
-      rows.push({ id: 'time', level: 'warning', group: 'timing', message: `The auto takes ${formatSeconds(tl.totalS)}, longer than the 30 s AUTO period`, focus: { timeS: AUTO_PERIOD_S } });
+    if (tl.totalS > autoS)
+      rows.push({ id: 'time', level: 'warning', group: 'timing', message: `The auto takes ${formatSeconds(tl.totalS)}, longer than the ${secondsLabel(autoS)} AUTO period`, focus: { timeS: autoS } });
     return { rows, checkedCommands: !!registered.names };
-  }, [key, files, project, registered]);
+  }, [key, files, project, registered, autoS]);
 }
 
 const GROUP_TITLE: Record<IssueRow['group'], string> = {

@@ -1,5 +1,6 @@
 // OpMode controls used by the ready-made pages: a list of OpModes (filtered by flavor) with INIT -> START -> STOP,
-// the run state, and a countdown for autonomous (30 s).  Also a one-line quick runner for a named OpMode.
+// the run state, and a countdown for autonomous (`countdownSec`, the season's AUTO period from the caller).  Also a
+// one-line quick runner for a named OpMode.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { OpModeFlavor, OpModeInfo } from '@shared/protocol';
 import { robotNowMs, useRobot } from '../robot/store';
@@ -83,9 +84,9 @@ export function OpModeRunner({
     if (remaining === 0 && stopAtZero && !stopSent.current) {
       stopSent.current = true;
       void act('stop');
-      notify('Autonomous period over (30 s): STOP sent.', 'info');
+      notify(`Autonomous period over (${countdownSec} s): STOP sent.`, 'info');
     }
-  }, [remaining, stopAtZero]);
+  }, [remaining, stopAtZero, countdownSec]);
 
   const sel = selected && list.some((o) => o.name === selected) ? selected : '';
   const initSel = active?.state === 'INIT' && active.name === sel;
@@ -156,7 +157,7 @@ export function OpModeRunner({
       {/* Its own row of the runner (14 px under the buttons, like every other row), at the left edge, hint in words. */}
       {!connected && <InlineState kind="offline" what="its OpModes" title="Waiting for the robot" hint="Connect to the robot to run OpModes. The Driver Station app stays the emergency stop." />}
       {countdownSec != null && (
-        <label className="checkbox hint" title="Send STOP when the 30 s autonomous period ends">
+        <label className="checkbox hint" title={`Send STOP when the ${countdownSec} s autonomous period ends`}>
           <input type="checkbox" checked={stopAtZero} onChange={(e) => setStopAtZero(e.target.checked)} /> Send STOP when the time reaches 0
         </label>
       )}

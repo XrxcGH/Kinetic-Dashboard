@@ -431,6 +431,17 @@ export interface KineticNativeApi {
     /** Fails when toRel exists. */
     rename(root: string, fromRel: string, toRel: string): Promise<AutoFileEntry>;
   };
+  /** Season packs the user imported (see the "Season packs" section below).  Shipped packs are bundled with the app. */
+  seasons: {
+    /** Imported packs, newest first ([] when the folder does not exist). */
+    list(): Promise<SeasonFileInfo[]>;
+    /** The text of <name>.season.json. */
+    read(name: string): Promise<string>;
+    /** Writes <name>.season.json atomically; text must be a JSON object of at most SEASON_FILE_MAX_BYTES. */
+    write(name: string, text: string): Promise<SeasonFileInfo>;
+    /** Moves <name>.season.json to the OS trash (nothing happens when it does not exist). */
+    delete(name: string): Promise<void>;
+  };
   /** Auto-update from GitHub Releases (see the "Auto-update" section below).  The renderer never talks to GitHub. */
   update: {
     /** The current state; the same object 'update.state' events push on every change. */
@@ -601,4 +612,24 @@ export interface KineticNativeEvents {
   'window.moved': null;
   /** A shortcut pressed inside a robot web page (<webview>) that the app page handles. */
   'window.key': { action: WindowKeyAction };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Season packs (seasons.*; PRACTICE-MATCH-SPEC 4.4).  Imported packs live in <userData>/seasons/<name>.season.json, where
+// name is the pack id (lowercase letters, digits, and dashes; SEASON_NAME_RE).  Packs shipped with Kinetic are bundled
+// with the renderer (shared/seasons) and are never written, so an edited pack is always a copy.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** A season file name: a pack id (lowercase letters, digits, and dashes, at most 64 characters). */
+export const SEASON_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** The largest season pack seasons.write accepts (1 MB). */
+export const SEASON_FILE_MAX_BYTES = 1024 * 1024;
+
+export interface SeasonFileInfo {
+  /** The pack id (the file name without .season.json). */
+  name: string;
+  file: string;
+  size: number;
+  /** ms since the epoch. */
+  modified: number;
 }
