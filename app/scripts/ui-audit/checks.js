@@ -791,6 +791,27 @@
       return out;
     };
     const cssPx = (v) => Math.round(v / Z);
+    /** Each element's own text runs (text nodes directly in it), by element. */
+    const ownTextBoxes = new Map();
+    /** Each element's own text, line by line (one rect per line box a text node takes), by element. */
+    const ownTextLines = new Map();
+    for (const t of texts) {
+      if (!ownTextBoxes.has(t.el)) ownTextBoxes.set(t.el, []);
+      ownTextBoxes.get(t.el).push(t.box);
+      if (!ownTextLines.has(t.el)) ownTextLines.set(t.el, []);
+      ownTextLines.get(t.el).push(...t.lines);
+    }
+    /**
+     * Whether an element with text of its own sets its inline content on more than one line: the line tops of that
+     * text and of its inline children (a log line's time, level, and source spans) are more than 4 CSS px apart.
+     */
+    const inlineWraps = (el, kids) => {
+      const lines = ownTextLines.get(el);
+      if (!lines) return false;
+      const tops = lines.map((l) => l.top);
+      for (const k of kids) if (cs(k).display.startsWith('inline')) for (const r of k.getClientRects()) if (r.width > 0.5) tops.push(r.top);
+      return Math.max(...tops) - Math.min(...tops) > 4 * Z;
+    };
     {
       for (const b of boxes) {
         if (covered(b) || b.ownerSVGElement) continue;
@@ -800,10 +821,23 @@
         const inner = paddingBox(b);
         const U = union(kids.map((k) => R(k)));
         if (!U) continue;
-        const L = (U.left - inner.left) / Z;
-        const Rt = (inner.right - U.right) / Z;
-        const T = (U.top - inner.top) / Z;
-        const Bt = (inner.bottom - U.bottom) / Z;
+        // All four sides are measured to the box's own text as well as to its children: in a log line ("<time> ! [src]"
+        // spans, then the message as plain text), the message is content, not padding.
+        const UV = union([U, ...(ownTextBoxes.get(b) ?? [])]);
+        // When that inline content wraps, its lines are line boxes that span the content box: where a line breaks is
+        // not padding, so the ragged side (the right of left-aligned text, the left of right-aligned text) is measured
+        // to the content edge, the way a block child is measured by its box and not by its last word.  The text's own
+        // extent is left out on that side: a space where a pre-wrap line breaks hangs past the content edge.
+        const UH = { left: UV.left, right: UV.right };
+        if (inlineWraps(b, kids)) {
+          const align = s.textAlign;
+          if (align === 'right' || align === 'end') UH.left = Math.min(U.left, inner.left + px(s.paddingLeft) * Z);
+          else if (align !== 'center') UH.right = Math.max(U.right, inner.right - px(s.paddingRight) * Z);
+        }
+        const L = (UH.left - inner.left) / Z;
+        const Rt = (inner.right - UH.right) / Z;
+        const T = (UV.top - inner.top) / Z;
+        const Bt = (inner.bottom - UV.bottom) / Z;
         const scrollY = scrolls(s.overflowY) && b.scrollHeight > b.clientHeight + 1;
         const name = labelOf(b).slice(0, 60);
         const data = { padding: { left: Math.round(L), right: Math.round(Rt), top: Math.round(T), bottom: Math.round(Bt) } };
@@ -811,7 +845,7 @@
         // An icon button on the tighter side (a close ×, a settings gear in a panel head) carries its own inner space:
         // its glyph lines up optically, so a smaller box inset there is on purpose.
         const tightLeft = L < Rt;
-        const edgeX = tightLeft ? U.left : U.right;
+        const edgeX = tightLeft ? UH.left : UH.right;
         const iconButtonAtEdge = [...b.querySelectorAll('button, [role=button], a[href]')].some((x) => {
           if (!allSet.has(x)) return false;
           const xr = R(x);
@@ -899,32 +933,50 @@
                 children: rr.map((x) => (sel(x.r).split(' > ').pop() + ' "' + labelOf(x.r).slice(0, 24) + '"').trim()),
               });
           }
-          // Horizontal alignment of the rows: one row centered among left-aligned rows (or the reverse).  A painted row
-          // (a status box) is judged by its content inside its own padding; other rows by their ink inside the card.
+          // Horizontal alignment of the rows: one row centered among left-aligned rows (or the reverse).  Every row is
+          // judged inside the frame it sits in.  A painted row (a status box) is judged by its content inside its own
+          // padding.  An unpainted row that fills the width its parent gives it (a block row, a stretched flex item) is
+          // judged by its ink inside its own border box (its own padding, like a list's indent, still shows where its
+          // text sits): the padding of the wrappers around it (a log's 8 px inset) is not centering, and measured against the card a wrapped left-aligned row reads as centered (the same inset on both
+          // sides) next to a painted row measured inside its padding.  Other unpainted rows (a block centered by
+          // margin: auto, a shrink-wrapped item) are judged by their ink inside the card, where their placement shows.
           // A painted row whose content is placed by data (a meter, a progress bar, a slider track, or a bar whose only
-          // children are absolutely positioned, like an aim bar's marker at 50 % + tx) is judged by its own box.
+          // children are absolutely positioned, like an aim bar's marker at 50 % + tx) is judged by its own box inside
+          // the card.
           const contentBox = (el) => {
             const pb = paddingBox(el);
             const st = cs(el);
             return { left: pb.left + px(st.paddingLeft) * Z, right: pb.right - px(st.paddingRight) * Z, top: pb.top, bottom: pb.bottom };
           };
           const bc = contentBox(b);
+          // The row's border box spans its parent's content box (clientWidth: without a scrollbar), within 1 CSS px.
+          const fillsParent = (el) => {
+            const p = el.parentElement;
+            if (!p || !p.clientWidth) return false;
+            const ps = cs(p);
+            const left = paddingBox(p).left + px(ps.paddingLeft) * Z;
+            const right = paddingBox(p).left + (p.clientWidth - px(ps.paddingRight)) * Z;
+            const r = R(el);
+            return Math.abs(r.left - left) <= Z && Math.abs(right - r.right) <= Z;
+          };
           const kinds = rr
             .map((x) => {
               let painted = hasPaint(x.r);
+              let placed = false;
               let ink;
               const ownText = [...x.r.childNodes].some((n) => n.nodeType === 3 && /[\p{L}\p{N}]/u.test(n.data));
               const placedOnly = [...x.r.children].some((k) => allSet.has(k)) && !inFlowKids(x.r).length && !ownText;
               if (painted && (x.r.matches('[role=meter], [role=progressbar], [role=slider]') || placedOnly)) {
                 ink = R(x.r);
                 painted = false;
+                placed = true;
               } else if (painted) {
                 const rs = [...x.r.children].filter((k) => allSet.has(k)).map((k) => inkOf(k));
                 for (const t of texts) if (t.el === x.r) rs.push(t.box);
                 ink = union(rs);
               } else ink = inkOf(x.r);
               if (!ink) return null;
-              const C = painted ? contentBox(x.r) : bc;
+              const C = painted ? contentBox(x.r) : !placed && fillsParent(x.r) ? R(x.r) : bc;
               const lg = (ink.left - C.left) / Z;
               const rg = (C.right - ink.right) / Z;
               const w = (C.right - C.left) / Z;
