@@ -1,0 +1,273 @@
+// Drive Tuning Setup model (item 7 plan S11b; DRIVE-TUNING-SPEC §5.2 "Setup", §4.4): the drive and localizer the tests
+// drive, the hardware names they use (guessed from the robot's configuration, then checked against it), the IMU
+// orientation, and the params every drive test carries.  The Setup step edits a DriveSetup; the Run step sends
+// baseParams(setup) plus each test's own fields.
+//
+// Works for any team and any drive library: names come from the robot's configuration or the student, never from a
+// team's code or a fixed list.  Pure module (node tests import it): `import type` only from @shared; runtime imports
+// use .ts suffixes.
+import type { DeviceInfo, DriveLocalizerKind, DriveMotorSpec, HubFacing } from '@shared/protocol';
+import type { DriveKind } from '../../tuning/drive/targetMap.ts';
+
+// ------------------------------------------------------------------------------------------------ words
+
+export type Corner = 'fl' | 'fr' | 'bl' | 'br';
+export const CORNERS: readonly Corner[] = ['fl', 'fr', 'bl', 'br'];
+export const CORNER_LABELS: Record<Corner, string> = { fl: 'Front left', fr: 'Front right', bl: 'Back left', br: 'Back right' };
+/** Tank drives use the same four slots: the left side is fl and bl, the right side fr and br. */
+export const TANK_LABELS: Record<Corner, string> = { fl: 'Left, front', fr: 'Right, front', bl: 'Left, back', br: 'Right, back' };
+
+export const LOCALIZER_KINDS: readonly DriveLocalizerKind[] = ['pinpoint', 'otos', 'deadWheels3', 'deadWheels2', 'driveEncoders', 'octoquad', 'teamFactory'];
+
+export const LOCALIZER_LABELS: Record<DriveLocalizerKind, string> = {
+  driveEncoders: 'Drive motor encoders',
+  deadWheels2: 'Two dead wheels (with the IMU)',
+  deadWheels3: 'Three dead wheels',
+  pinpoint: 'goBILDA Pinpoint',
+  otos: 'SparkFun OTOS',
+  octoquad: 'OctoQuad',
+  teamFactory: "Your team's own localizer",
+};
+
+/** One device name a localizer needs: the job (the protocol key) and its words. */
+export interface LocalizerJob {
+  job: string;
+  label: string;
+  /** What kind of device the name must be ("motor port" for dead-wheel encoders). */
+  device: 'motor' | 'Pinpoint' | 'OTOS' | 'OctoQuad' | 'channel';
+}
+
+/** The names each localizer kind needs (FtcDriveIO.bindLocalizer). */
+export const LOCALIZER_JOBS: Record<DriveLocalizerKind, LocalizerJob[]> = {
+  driveEncoders: [],
+  deadWheels2: [
+    { job: 'par', label: 'Parallel (forward) encoder port', device: 'motor' },
+    { job: 'perp', label: 'Perpendicular (strafe) encoder port', device: 'motor' },
+  ],
+  deadWheels3: [
+    { job: 'par0', label: 'Left parallel encoder port', device: 'motor' },
+    { job: 'par1', label: 'Right parallel encoder port', device: 'motor' },
+    { job: 'perp', label: 'Perpendicular encoder port', device: 'motor' },
+  ],
+  pinpoint: [{ job: 'device', label: 'Pinpoint device', device: 'Pinpoint' }],
+  otos: [{ job: 'device', label: 'OTOS device', device: 'OTOS' }],
+  octoquad: [
+    { job: 'device', label: 'OctoQuad device', device: 'OctoQuad' },
+    { job: 'par', label: 'Parallel pod channel (0 to 7)', device: 'channel' },
+    { job: 'perp', label: 'Perpendicular pod channel (0 to 7)', device: 'channel' },
+  ],
+  teamFactory: [],
+};
+
+export const HUB_FACINGS: readonly HubFacing[] = ['UP', 'DOWN', 'FORWARD', 'BACKWARD', 'LEFT', 'RIGHT'];
+export const FACING_WORDS: Record<HubFacing, string> = { UP: 'Up', DOWN: 'Down', FORWARD: 'Forward', BACKWARD: 'Backward', LEFT: 'Left', RIGHT: 'Right' };
+
+const AXIS: Record<HubFacing, string> = { UP: 'z', DOWN: 'z', FORWARD: 'x', BACKWARD: 'x', LEFT: 'y', RIGHT: 'y' };
+
+/** Why a logo and USB pair is not a valid hub orientation, or null (they must point along different axes). */
+export function imuOrientationProblem(logo: HubFacing, usb: HubFacing): string | null {
+  return AXIS[logo] === AXIS[usb] ? 'The logo and the USB ports cannot face the same or opposite ways. Pick two different axes.' : null;
+}
+
+// ------------------------------------------------------------------------------------------------ the setup
+
+export interface DriveSetup {
+  drive: DriveKind;
+  localizer: DriveLocalizerKind;
+  /** The localizer uses the hub IMU for heading (adds the IMU step; the IMU is sent whenever it has a name). */
+  usesImu: boolean;
+  /** Mecanum: the four wheels.  Tank: fl and bl are the left side, fr and br the right. */
+  motors: Record<Corner, DriveMotorSpec>;
+  /** Localizer device names by job (LOCALIZER_JOBS). */
+  locNames: Record<string, string>;
+  /** "pkg.Class#method" for teamFactory. */
+  factory: string;
+  imu: { name: string; logo: HubFacing; usb: HubFacing };
+}
+
+/** A blank setup for a drive and localizer: every name empty, every motor FORWARD, the hub flat with USB forward. */
+export function blankSetup(drive: DriveKind = 'mecanum', localizer: DriveLocalizerKind = 'driveEncoders', usesImu = false): DriveSetup {
+  const m = (): DriveMotorSpec => ({ name: '', direction: 'FORWARD' });
+  return {
+    drive,
+    localizer,
+    usesImu,
+    motors: { fl: m(), fr: m(), bl: m(), br: m() },
+    locNames: {},
+    factory: '',
+    imu: { name: '', logo: 'UP', usb: 'FORWARD' },
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ name guesses
+
+function norm(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+const CORNER_TESTS: Record<Corner, (n: string) => boolean> = {
+  fl: (n) => /^(fl|lf)\d*$/.test(n) || /^(fl|lf)(motor|drive|wheel)/.test(n) || ((n.includes('front') || n.includes('fore')) && n.includes('left')),
+  fr: (n) => /^(fr|rf)\d*$/.test(n) || /^(fr|rf)(motor|drive|wheel)/.test(n) || ((n.includes('front') || n.includes('fore')) && n.includes('right')),
+  bl: (n) => /^(bl|lb|rl|lr)\d*$/.test(n) || /^(bl|lb)(motor|drive|wheel)/.test(n) || ((n.includes('back') || n.includes('rear')) && n.includes('left')),
+  br: (n) => /^(br|rb|rr)\d*$/.test(n) || /^(br|rb)(motor|drive|wheel)/.test(n) || ((n.includes('back') || n.includes('rear')) && n.includes('right')),
+};
+
+/** Drive motor names guessed from the robot's configured motors ("frontLeft", "lf", "left_front_drive", ...). */
+export function guessMotorNames(devices: readonly DeviceInfo[] | null | undefined): Partial<Record<Corner, string>> {
+  const motors = (devices ?? []).filter((d) => d.type === 'DcMotor').map((d) => d.name);
+  const out: Partial<Record<Corner, string>> = {};
+  const used = new Set<string>();
+  for (const c of CORNERS) {
+    const hit = motors.find((name) => !used.has(name) && CORNER_TESTS[c](norm(name)));
+    if (hit) {
+      out[c] = hit;
+      used.add(hit);
+    }
+  }
+  return out;
+}
+
+function deviceOfKind(devices: readonly DeviceInfo[], want: LocalizerJob['device']): DeviceInfo | undefined {
+  if (want === 'Pinpoint') return devices.find((d) => d.type === 'Pinpoint' || /pinpoint/i.test(d.className));
+  if (want === 'OTOS') return devices.find((d) => /otos/i.test(d.className) || /otos/i.test(d.name));
+  if (want === 'OctoQuad') return devices.find((d) => /octoquad/i.test(d.className) || /octoquad/i.test(d.name));
+  return undefined;
+}
+
+/** Localizer names guessed from the configuration (the one Pinpoint, OTOS, or OctoQuad; dead-wheel ports by name). */
+export function guessLocalizerNames(localizer: DriveLocalizerKind, devices: readonly DeviceInfo[] | null | undefined): Record<string, string> {
+  const list = devices ?? [];
+  const out: Record<string, string> = {};
+  for (const j of LOCALIZER_JOBS[localizer]) {
+    if (j.device === 'motor') {
+      const n = (s: string) => norm(s);
+      const hit = list.find(
+        (d) =>
+          d.type === 'DcMotor' &&
+          (j.job === 'perp' ? /perp|strafe|lateral|^x?pod?x?$/.test(n(d.name)) : j.job === 'par1' ? /par1|right(enc|pod|odo)/.test(n(d.name)) : /^par(?!1)|parallel|left(enc|pod|odo)/.test(n(d.name))),
+      );
+      if (hit) out[j.job] = hit.name;
+    } else if (j.device !== 'channel') {
+      const d = deviceOfKind(list, j.device);
+      if (d) out[j.job] = d.name;
+    }
+  }
+  return out;
+}
+
+/** The IMU's configured name: an IMU device ("imu" on most Control Hubs), else empty. */
+export function guessImuName(devices: readonly DeviceInfo[] | null | undefined): string {
+  const imus = (devices ?? []).filter((d) => d.type === 'IMU');
+  return (imus.find((d) => norm(d.name) === 'imu') ?? imus[0])?.name ?? '';
+}
+
+/** Fills every empty name of `setup` from the robot's configuration; names the student typed stay. */
+export function fillNames(setup: DriveSetup, devices: readonly DeviceInfo[] | null | undefined): DriveSetup {
+  if (!devices || !devices.length) return setup;
+  const motors = guessMotorNames(devices);
+  const loc = guessLocalizerNames(setup.localizer, devices);
+  const next: DriveSetup = { ...setup, motors: { ...setup.motors }, locNames: { ...setup.locNames }, imu: { ...setup.imu } };
+  for (const c of CORNERS) if (!next.motors[c].name && motors[c]) next.motors[c] = { ...next.motors[c], name: motors[c] as string };
+  for (const [k, v] of Object.entries(loc)) if (!next.locNames[k]) next.locNames[k] = v;
+  if (!next.imu.name) next.imu.name = guessImuName(devices);
+  return next;
+}
+
+// ------------------------------------------------------------------------------------------------ hardware check
+
+export type NameStatus = 'ok' | 'missing' | 'wrongType' | 'empty' | 'duplicate' | 'unknown';
+
+export interface NameCheck {
+  /** "Front left motor", "Pinpoint device", "IMU". */
+  label: string;
+  name: string;
+  status: NameStatus;
+  /** One sentence in words. */
+  text: string;
+}
+
+/** Each name the tests use, checked against the robot's configuration (null devices = not connected: unknown). */
+export function hardwareCheck(setup: DriveSetup, devices: readonly DeviceInfo[] | null | undefined): NameCheck[] {
+  const out: NameCheck[] = [];
+  const known = devices && devices.length > 0;
+  const byName = new Map((devices ?? []).map((d) => [d.name, d]));
+  const labels = setup.drive === 'tank' ? TANK_LABELS : CORNER_LABELS;
+  const seen = new Map<string, number>();
+  for (const c of CORNERS) seen.set(setup.motors[c].name, (seen.get(setup.motors[c].name) ?? 0) + 1);
+  const check = (label: string, name: string, want: (d: DeviceInfo) => boolean, kind: string, dup = false): NameCheck => {
+    if (!name.trim()) return { label, name, status: 'empty', text: `${label}: no name yet. Type or pick the name from the robot's configuration.` };
+    if (dup) return { label, name, status: 'duplicate', text: `${label}: "${name}" is used for more than one wheel.` };
+    if (!known) return { label, name, status: 'unknown', text: `${label}: "${name}" (connect to check it against the robot's configuration).` };
+    const d = byName.get(name);
+    if (!d) return { label, name, status: 'missing', text: `${label}: the robot's configuration has no device named "${name}".` };
+    if (!want(d)) return { label, name, status: 'wrongType', text: `${label}: "${name}" is not a ${kind} in the configuration.` };
+    return { label, name, status: 'ok', text: `${label}: "${name}" found.` };
+  };
+  for (const c of CORNERS) {
+    const name = setup.motors[c].name;
+    out.push(check(`${labels[c]} motor`, name, (d) => d.type === 'DcMotor', 'motor', !!name && (seen.get(name) ?? 0) > 1));
+  }
+  for (const j of LOCALIZER_JOBS[setup.localizer]) {
+    const name = setup.locNames[j.job] ?? '';
+    if (j.device === 'channel') {
+      const n = Number(name);
+      const ok = name.trim() !== '' && Number.isInteger(n) && n >= 0 && n <= 7;
+      out.push({ label: j.label, name, status: ok ? 'ok' : 'empty', text: ok ? `${j.label}: channel ${n}.` : `${j.label}: type a channel number from 0 to 7.` });
+      continue;
+    }
+    const want = j.device === 'motor' ? (d: DeviceInfo) => d.type === 'DcMotor' : (d: DeviceInfo) => deviceOfKind([d], j.device) === d;
+    out.push(check(j.label, name, want, j.device === 'motor' ? 'motor port' : j.device));
+  }
+  if (setup.localizer === 'teamFactory') {
+    const ok = /^[\w.$]+#\w+$/.test(setup.factory.trim());
+    out.push({
+      label: 'Localizer factory',
+      name: setup.factory,
+      status: ok ? 'ok' : 'empty',
+      text: ok ? `Localizer factory: ${setup.factory}.` : 'Localizer factory: type the class and static method that builds it, as package.Class#method.',
+    });
+  }
+  // The angular ramp and the IMU test read the hub IMU on every profile.
+  out.push(check('IMU', setup.imu.name, (d) => d.type === 'IMU', 'IMU'));
+  return out;
+}
+
+/** The first name problem that stops a test (an empty, duplicate, missing, or wrong-type name), or null. */
+export function setupProblem(checks: readonly NameCheck[]): string | null {
+  const bad = checks.find((c) => c.status === 'empty' || c.status === 'duplicate' || c.status === 'missing' || c.status === 'wrongType');
+  return bad ? `Fix the hardware names in Setup first. ${bad.text}` : null;
+}
+
+// ------------------------------------------------------------------------------------------------ params
+
+/** Values earlier tests measured that the robot uses to report inches (DriveTestParams.localizer extras). */
+export interface LocalizerKnowns {
+  inPerTick?: number;
+  lateralInPerTick?: number;
+  trackWidthIn?: number;
+  /** Pod and encoder directions by job ("par", "perp", "x", "y"), FORWARD or REVERSE. */
+  directions?: Record<string, string>;
+}
+
+/** The part of TestStartCmd.params every drive test carries: motors, localizer, and IMU (limits use the robot's defaults). */
+export function baseParams(setup: DriveSetup, knowns: LocalizerKnowns = {}): Record<string, unknown> {
+  const motors =
+    setup.drive === 'tank'
+      ? { left: [setup.motors.fl, setup.motors.bl].map((m) => ({ ...m })), right: [setup.motors.fr, setup.motors.br].map((m) => ({ ...m })) }
+      : { fl: { ...setup.motors.fl }, fr: { ...setup.motors.fr }, bl: { ...setup.motors.bl }, br: { ...setup.motors.br } };
+  const names: Record<string, string> = {};
+  for (const j of LOCALIZER_JOBS[setup.localizer]) {
+    const v = (setup.locNames[j.job] ?? '').trim();
+    if (v) names[j.job] = v;
+  }
+  const localizer: Record<string, unknown> = { kind: setup.localizer, names };
+  if (setup.localizer === 'teamFactory' && setup.factory.trim()) localizer.factory = setup.factory.trim();
+  const pos = (v: number | undefined) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+  if (pos(knowns.inPerTick)) localizer.inPerTick = knowns.inPerTick;
+  if (pos(knowns.lateralInPerTick)) localizer.lateralInPerTick = knowns.lateralInPerTick;
+  if (pos(knowns.trackWidthIn)) localizer.trackWidthIn = knowns.trackWidthIn;
+  if (knowns.directions && Object.keys(knowns.directions).length) localizer.directions = { ...knowns.directions };
+  const out: Record<string, unknown> = { motors, localizer };
+  if (setup.imu.name.trim()) out.imu = { name: setup.imu.name.trim(), logo: setup.imu.logo, usb: setup.imu.usb };
+  return out;
+}

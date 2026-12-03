@@ -1,0 +1,367 @@
+// Drive Tuning, step 1: Setup (item 7 plan S11b; DRIVE-TUNING-SPEC §5.1, §5.2).  Kinetic reads the project folder from
+// Code & Deploy, detects the drive library with its evidence, and shows what the team's code holds for each value it can
+// tune (file and line).  The student checks the drive, the localizer, the hardware names (against the robot's
+// configuration), the hub firmware, and the IMU orientation, then reads the safety card.  Works without a project folder
+// (a plain browser, or a team that only measures): the library is then picked by hand.
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { DriveLocalizerKind, HubFacing } from '@shared/protocol';
+import { isElectron } from '../../lib/ipc';
+import { chooseProjectDir, useProjectDir } from '../../lib/appSettings';
+import { hubFirmwareStatus } from '../../robot/hubs';
+import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
+import { PathText } from '../../components/pageKit';
+import { errorText } from '../../lib/text';
+import { APPLIES_SHORT, isProjectJson, valueText } from './applyModel';
+import { CornerDiagram } from './CornerDiagram';
+import { initialSetup, previewCode, readProject, resolvedTargets, useDevices } from './driveData';
+import { drivePage, useDrivePage } from './pageStore';
+import type { DriveGate } from './pageState';
+import { ProfilePicker } from './ProfilePicker';
+import { SafetyCard } from './SafetyCard';
+import {
+  CORNER_LABELS,
+  CORNERS,
+  FACING_WORDS,
+  fillNames,
+  hardwareCheck,
+  HUB_FACINGS,
+  imuOrientationProblem,
+  LOCALIZER_JOBS,
+  LOCALIZER_KINDS,
+  LOCALIZER_LABELS,
+  TANK_LABELS,
+  type Corner,
+  type DriveSetup,
+  type NameCheck,
+} from './setupModel';
+
+const CHECK_ICON: Record<NameCheck['status'], string> = {
+  ok: LINE_ICONS.check,
+  unknown: LINE_ICONS.info,
+  empty: LINE_ICONS.warn,
+  missing: LINE_ICONS.warn,
+  wrongType: LINE_ICONS.warn,
+  duplicate: LINE_ICONS.warn,
+};
+const CHECK_LEVEL: Record<NameCheck['status'], string> = { ok: 'ok', unknown: 'unknown', empty: 'warn', missing: 'block', wrongType: 'block', duplicate: 'block' };
+
+export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; batteryV: number | undefined; testActive: boolean }) {
+  const profile = useDrivePage((s) => s.profile);
+  const project = useDrivePage((s) => s.project);
+  const setup = useDrivePage((s) => s.setup);
+  const safetyChecked = useDrivePage((s) => s.safetyChecked);
+  const codeValues = useDrivePage((s) => s.codeValues);
+  const codeWhere = useDrivePage((s) => s.codeWhere);
+  const devices = useDevices();
+  const [dir] = useProjectDir();
+  const [reading, setReading] = useState(false);
+  const [readError, setReadError] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const formId = useId();
+
+  // A setup to edit from the start; names fill in from the robot's configuration when it arrives.  A setup made before
+  // the configuration arrived is made again from it (the localizer too: a Pinpoint on the robot), unless it was edited.
+  const madeBlind = useRef<DriveSetup | null>(null);
+  useEffect(() => {
+    const s = useDrivePage.getState();
+    if (!s.setup) {
+      const init = initialSetup(s.project, devices);
+      madeBlind.current = devices?.length ? null : init;
+      useDrivePage.setState({ setup: init });
+    } else if (devices?.length) {
+      const blind = madeBlind.current === s.setup;
+      madeBlind.current = null;
+      if (blind) {
+        useDrivePage.setState({ setup: initialSetup(s.project, devices) });
+        return;
+      }
+      const filled = fillNames(s.setup, devices);
+      if (JSON.stringify(filled) !== JSON.stringify(s.setup)) useDrivePage.setState({ setup: filled });
+    }
+  }, [devices]);
+
+  const read = async (folder: string) => {
+    setReading(true);
+    setReadError(null);
+    try {
+      const r = await readProject(folder);
+      const s = useDrivePage.getState();
+      const nextSetup = initialSetup(r, devices);
+      useDrivePage.setState({ project: r, setup: nextSetup });
+      if (!s.profile || s.project?.dir !== folder) drivePage.chooseProfile(r.detect.profile, testActive);
+      const p = useDrivePage.getState().profile;
+      const { targets } = resolvedTargets(p, nextSetup, r);
+      const prev = await previewCode(folder, targets, r.projectJson);
+      useDrivePage.setState({ codeValues: prev.values, codeWhere: prev.where });
+    } catch (e) {
+      setReadError(errorText(e));
+    } finally {
+      setReading(false);
+    }
+  };
+
+  // Read the project once when the page opens with a folder set (desktop app).
+  useEffect(() => {
+    if (isElectron && dir && !useDrivePage.getState().project) void read(dir);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dir]);
+
+  const targets = useMemo(() => resolvedTargets(profile, setup, project), [profile, setup, project]);
+  const checks = useMemo(() => (setup ? hardwareCheck(setup, devices) : []), [setup, devices]);
+  const firmware = useMemo(() => (devices ? hubFirmwareStatus(devices) : null), [devices]);
+  const motorNames = useMemo(() => (devices ?? []).filter((d) => d.type === 'DcMotor').map((d) => d.name), [devices]);
+
+  if (!setup) return null;
+  const edit = (patch: Partial<DriveSetup>) => {
+    const next = { ...setup, ...patch };
+    useDrivePage.setState({ setup: next });
+  };
+  const editMotor = (c: Corner, patch: Partial<DriveSetup['motors'][Corner]>) => edit({ motors: { ...setup.motors, [c]: { ...setup.motors[c], ...patch } } });
+  const labels = setup.drive === 'tank' ? TANK_LABELS : CORNER_LABELS;
+  const imuProblem = imuOrientationProblem(setup.imu.logo, setup.imu.usb);
+  const shown = showAll ? targets.targets : targets.targets.slice(0, 8);
+  const files = [...new Set(targets.targets.filter((t) => !t.readOnly).map((t) => (isProjectJson(t) ? 'kinetic.project.json (through the Auto Builder)' : t.file.split('/').slice(-1)[0])))];
+  const canContinue = !!profile && safetyChecked && !imuProblem;
+
+  return (
+    <div className="dt-step-body fade-in" data-step-body="setup">
+      <h2 className="dt-body-title">Setup</h2>
+      <p className="dt-body-hint">Pick the drive library, check the code, the hardware names, and the safety card.</p>
+
+      <section className="dt-card" aria-label="Project folder">
+        <h3 className="dt-card-title">Project folder</h3>
+        {isElectron ? (
+          <>
+            <div className="dt-row">
+              <span className="dt-row-label">Folder</span>
+              <PathText path={dir} placeholder="No project folder set" />
+            </div>
+            <div className="dt-actions">
+              <button type="button" className="btn small" disabled={reading || !dir} onClick={() => void read(dir)}>
+                <LineIcon className="dt-ic" d={LINE_ICONS.search} size={14} />
+                {reading ? 'Reading…' : project ? 'Read again' : 'Read the project'}
+              </button>
+              <button type="button" className="btn small ghost" onClick={() => void chooseProjectDir(dir).then((d) => (d ? read(d) : undefined))}>
+                <LineIcon className="dt-ic" d={LINE_ICONS.folder} size={14} />
+                Choose folder
+              </button>
+            </div>
+            {project && (
+              <p className="dt-small-note">
+                Read {project.sourceCount} Java {project.sourceCount === 1 ? 'file' : 'files'}
+                {project.projectJson ? ' and kinetic.project.json' : ''}.
+              </p>
+            )}
+            {readError && (
+              <p className="dt-inline-note dt-note-warn" role="alert">
+                <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={14} />
+                {readError}
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="dt-small-note">Reading and writing your code needs the Kinetic desktop app. Here, pick your drive library below; tests and live updates still work.</p>
+        )}
+      </section>
+
+      <section className="dt-card" aria-label="Drive library">
+        <ProfilePicker value={profile} detect={project?.detect ?? null} disabled={testActive} onPick={(id) => drivePage.chooseProfile(id, testActive)} />
+      </section>
+
+      <section className="dt-card" aria-labelledby={`${formId}-drive`}>
+        <h3 id={`${formId}-drive`} className="dt-card-title">
+          Drive and localizer
+        </h3>
+        <div className="dt-form-grid">
+          <label className="dt-field">
+            <span>Drive</span>
+            <select className="select small" value={setup.drive} onChange={(e) => edit({ drive: e.target.value as DriveSetup['drive'] })}>
+              <option value="mecanum">Mecanum (four wheels, strafes)</option>
+              <option value="tank">Tank (left and right sides)</option>
+            </select>
+          </label>
+          <label className="dt-field">
+            <span>Localizer</span>
+            <select className="select small" value={setup.localizer} onChange={(e) => edit({ localizer: e.target.value as DriveLocalizerKind, locNames: {} })}>
+              {LOCALIZER_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {LOCALIZER_LABELS[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="dt-checkline">
+            <input type="checkbox" checked={setup.usesImu} onChange={(e) => edit({ usesImu: e.target.checked })} />
+            <span>The localizer uses the hub IMU for heading</span>
+          </label>
+        </div>
+        {profile && profile !== 'measure' && (
+          <>
+            <h4 className="dt-sub-title">What your code holds now</h4>
+            {targets.targets.length === 0 ? (
+              <p className="dt-small-note">
+                {project ? 'Kinetic found none of these values in your code. Check the drive library above.' : 'Read your project to see the values with their file and line.'}
+              </p>
+            ) : (
+              <div className="table-box dt-table-box">
+                <table className="table dt-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Value</th>
+                      <th scope="col">Now</th>
+                      <th scope="col">Where</th>
+                      <th scope="col">Takes effect</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shown.map((t) => (
+                      <tr key={t.id}>
+                        <td>{t.label ?? t.member}</td>
+                        <td className="mono">
+                          {valueText(codeValues[t.id])} {t.units && codeValues[t.id] !== undefined ? <span className="dt-units">{t.units}</span> : null}
+                        </td>
+                        <td className="dt-where">{codeWhere[t.id] ?? (project ? 'not found' : '—')}</td>
+                        <td>{APPLIES_SHORT[t.applies]}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {targets.targets.length > 8 && (
+              <button type="button" className="btn small ghost dt-show-all" onClick={() => setShowAll(!showAll)}>
+                {showAll ? 'Show fewer' : `Show all ${targets.targets.length}`}
+              </button>
+            )}
+            {targets.unresolved > 0 && project && (
+              <p className="dt-small-note">
+                {targets.unresolved} {targets.unresolved === 1 ? 'value is' : 'values are'} not in your code (another localizer or class); Kinetic leaves {targets.unresolved === 1 ? 'it' : 'them'} out.
+              </p>
+            )}
+            {files.length > 0 && (
+              <p className="dt-small-note" data-write-targets>
+                Apply writes to {files.join(', ')}, after you see one diff of every change. Kinetic copies each file first.
+              </p>
+            )}
+          </>
+        )}
+      </section>
+
+      <section className="dt-card" aria-labelledby={`${formId}-hw`}>
+        <h3 id={`${formId}-hw`} className="dt-card-title">
+          Hardware names
+        </h3>
+        <p className="dt-small-note">
+          Use the names from the robot&rsquo;s configuration (Driver Station, Configure Robot). Set each direction the way your code sets it.
+        </p>
+        <div className="dt-hw">
+          <CornerDiagram setup={setup} />
+          <div className="dt-hw-fields">
+            <datalist id={`${formId}-motors`}>
+              {motorNames.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
+            {CORNERS.map((c) => (
+              <div key={c} className="dt-motor-row">
+                <label className="dt-field">
+                  <span>{labels[c]} motor</span>
+                  <input className="input small" list={`${formId}-motors`} value={setup.motors[c].name} onChange={(e) => editMotor(c, { name: e.target.value })} spellCheck={false} />
+                </label>
+                <label className="dt-field dt-field-dir">
+                  <span>Direction</span>
+                  <select className="select small" value={setup.motors[c].direction} onChange={(e) => editMotor(c, { direction: e.target.value as 'FORWARD' | 'REVERSE' })}>
+                    <option value="FORWARD">Forward</option>
+                    <option value="REVERSE">Reverse</option>
+                  </select>
+                </label>
+              </div>
+            ))}
+            {LOCALIZER_JOBS[setup.localizer].map((j) => (
+              <label key={j.job} className="dt-field">
+                <span>{j.label}</span>
+                <input
+                  className="input small"
+                  list={j.device === 'motor' ? `${formId}-motors` : undefined}
+                  value={setup.locNames[j.job] ?? ''}
+                  onChange={(e) => edit({ locNames: { ...setup.locNames, [j.job]: e.target.value } })}
+                  spellCheck={false}
+                />
+              </label>
+            ))}
+            {setup.localizer === 'teamFactory' && (
+              <label className="dt-field">
+                <span>Localizer factory (package.Class#method)</span>
+                <input className="input small mono" value={setup.factory} onChange={(e) => edit({ factory: e.target.value })} spellCheck={false} />
+              </label>
+            )}
+            <div className="dt-motor-row">
+              <label className="dt-field">
+                <span>IMU</span>
+                <input className="input small" value={setup.imu.name} onChange={(e) => edit({ imu: { ...setup.imu, name: e.target.value } })} spellCheck={false} />
+              </label>
+              <label className="dt-field dt-field-dir">
+                <span>Logo faces</span>
+                <select className="select small" value={setup.imu.logo} onChange={(e) => edit({ imu: { ...setup.imu, logo: e.target.value as HubFacing } })}>
+                  {HUB_FACINGS.map((f) => (
+                    <option key={f} value={f}>
+                      {FACING_WORDS[f]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="dt-field dt-field-dir">
+                <span>USB faces</span>
+                <select className="select small" value={setup.imu.usb} onChange={(e) => edit({ imu: { ...setup.imu, usb: e.target.value as HubFacing } })}>
+                  {HUB_FACINGS.map((f) => (
+                    <option key={f} value={f}>
+                      {FACING_WORDS[f]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {imuProblem && (
+              <p className="dt-inline-note dt-note-warn" role="alert">
+                <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={14} />
+                {imuProblem}
+              </p>
+            )}
+          </div>
+        </div>
+        <ul className="dt-checks" aria-label="Hardware name check">
+          {checks.map((c) => (
+            <li key={c.label} className={`dt-check dt-check-${CHECK_LEVEL[c.status]}`}>
+              <LineIcon className="dt-ic" d={CHECK_ICON[c.status]} size={16} />
+              <span>{c.text}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <SafetyCard gate={gate} batteryV={batteryV} firmware={firmware} checked={safetyChecked} onCheck={(v) => drivePage.update({ safetyChecked: v, ...(v ? {} : { setupDone: false }) }, testActive)} />
+
+      <div className="dt-actions dt-actions-end">
+        {!canContinue && (
+          <span className="dt-inline-note">
+            <LineIcon className="dt-ic" d={LINE_ICONS.info} size={14} />
+            {!profile ? 'Pick a drive library first.' : imuProblem ? 'Fix the IMU orientation first.' : 'Check the safety card first.'}
+          </span>
+        )}
+        <button
+          type="button"
+          className="btn primary"
+          disabled={!canContinue || testActive}
+          data-setup-continue
+          onClick={() => {
+            drivePage.update({ setupDone: true }, testActive);
+            drivePage.goTo('run', testActive);
+          }}
+        >
+          Continue to Run tests
+          <LineIcon className="dt-ic" d={LINE_ICONS.chevron} size={14} />
+        </button>
+      </div>
+    </div>
+  );
+}
