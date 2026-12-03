@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { DEFAULT_PORT } from '@shared/protocol';
+import { DEFAULT_PORT, FALLBACK_PORT } from '@shared/protocol';
 import { useRobot } from '../robot/store';
+import { parseAddress, portReasonText, typedAddress } from '../robot/portProbe';
 import {
   activeOpModeName,
-  addrText,
   BATTERY,
   batteryLevel,
   buildLabel,
@@ -46,6 +46,7 @@ const LV_TIGHT = 6; // last resort: the OpMode name may shorten (full name in it
 export function ConnectionBar() {
   const host = useRobot((s) => s.host);
   const port = useRobot((s) => s.port);
+  const portAuto = useRobot((s) => s.portAuto);
   const status = useRobot((s) => s.status);
   const latencyMs = useRobot((s) => s.latencyMs);
   const hello = useRobot((s) => s.hello);
@@ -60,7 +61,8 @@ export function ConnectionBar() {
   const recording = useRecorder((s) => s.recording);
   const recStarted = useRecorder((s) => s.startedAt);
   const { theme, toggle } = useTheme();
-  const [addr, setAddr] = useState(addrText(host, port));
+  // The field shows what the user typed: the host alone when Kinetic picks the port (5810, then 5812).
+  const [addr, setAddr] = useState(typedAddress(host, port, portAuto));
   const [recent, setRecent] = useState<string[]>([]);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -69,28 +71,26 @@ export function ConnectionBar() {
   const addrRef = useRef<HTMLDivElement>(null);
   const detailsRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => setAddr(addrText(host, port)), [host, port]);
+  useEffect(() => setAddr(typedAddress(host, port, portAuto)), [host, port, portAuto]);
   useEffect(() => {
     void getAppSetting<string[]>('recentHosts').then((r) => Array.isArray(r) && setRecent(r.filter((x) => typeof x === 'string')));
   }, []);
 
-  // Remember addresses that connected.
+  // Remember addresses that connected, as the user typed them (no port in automatic mode).
   useEffect(() => {
     if (status !== 'connected' || source === 'replay') return;
-    const a = addrText(host, port);
+    const a = typedAddress(host, port, portAuto);
     setRecent((r) => {
       const next = [a, ...r.filter((x) => x !== a)].slice(0, 6);
       void setAppSetting('recentHosts', next);
       return next;
     });
-  }, [status, host, port, source]);
+  }, [status, host, port, portAuto, source]);
 
+  // No port typed: automatic (null), so Kinetic tries 5810, then 5812.
   const connectTo = (text: string) => {
-    const t = text.trim();
-    const m = /^(.*?)(?::(\d+))?$/.exec(t);
-    const h = (m?.[1] || t).trim();
-    const p = m?.[2] ? parseInt(m[2], 10) || DEFAULT_PORT : DEFAULT_PORT;
-    setAddr(addrText(h, p));
+    const { host: h, port: p } = parseAddress(text, DEFAULT_PORT);
+    setAddr(p == null ? h : `${h}:${p}`);
     useRobot.getState().connect(h, p);
   };
 
@@ -203,8 +203,10 @@ export function ConnectionBar() {
 
   const statusIcon = replay ? '⟲' : connected ? '✓' : compOff ? '⏻' : missingLib ? '!' : status === 'connecting' ? '…' : '✕';
   const statusTone = connected && !replay ? 'text-go' : replay ? 'text-accent' : compOff ? 'muted' : missingLib || status === 'connecting' ? 'text-warn' : 'muted';
+  // Why the robot is on its port, when it is not the usual one (fallback 5812, or the robot's own setting).
+  const portReason = connected && !replay ? portReasonText(hello?.serverPort, DEFAULT_PORT) : null;
   // The tooltip names the two ways back while competition mode keeps Kinetic off.
-  const statusTip = comp ? comp.long : lastError ?? fullStatus;
+  const statusTip = comp ? comp.long : portReason ? `${fullStatus}\nPort ${portReason.short}: ${portReason.tip}` : lastError ?? fullStatus;
   const themeLabel = `Switch to the ${theme === 'dark' ? 'paper (light)' : 'ink (dark)'} theme`;
   const opWord = opModeState?.state ?? '';
   const opTip = opName ? `${opWord}: ${opName}` : 'No OpMode is running';
@@ -212,7 +214,9 @@ export function ConnectionBar() {
   const detailRows: { k: string; v: string }[] = hasRobot
     ? [
         { k: replay ? 'Source' : 'Robot', v: replay ? 'A recording (not connected)' : robotName },
-        ...(connected && !replay ? [{ k: 'Address', v: addrText(host, port) }, { k: 'Round trip', v: latencyText }] : []),
+        ...(connected && !replay ? [{ k: 'Address', v: `${host}:${port}` }] : []),
+        ...(portReason ? [{ k: 'Port', v: portReason.short }] : []),
+        ...(connected && !replay ? [{ k: 'Round trip', v: latencyText }] : []),
         { k: 'OpMode', v: opName ? `${opWord}: ${opName}` : 'None running' },
         ...(typeof battery === 'number' ? [{ k: 'Battery', v: `${formatVolts(battery)} (${batteryWord})` }] : []),
         ...(build ? [{ k: 'Code on the robot', v: `${build}${hello?.build?.time ? `, built ${hello.build.time}` : ''}` }] : []),
@@ -231,7 +235,7 @@ export function ConnectionBar() {
             onChange={(e) => setAddr(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && connectTo(addr)}
             aria-label="Robot address"
-            title="Robot address (Control Hub Wi-Fi: 192.168.43.1). Add :port if it is not 5810."
+            title={`Robot address (Control Hub Wi-Fi: 192.168.43.1). Kinetic tries ${DEFAULT_PORT}, then ${FALLBACK_PORT}. Add :port only if your robot uses another one.`}
             spellCheck={false}
             // Compact: as wide as the address (the font is monospaced), at least "localhost" wide.
             style={compactAddr ? { width: `${Math.min(Math.max(addr.length, 9), 21) + 1}ch` } : undefined}

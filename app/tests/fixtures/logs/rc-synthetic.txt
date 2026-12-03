@@ -1,0 +1,21 @@
+Synthetic robot controller log for Kinetic's tests: every line is made up, none comes from a robot.
+12-31 23:58:59.900  1200  1300 I Kinetic : Kinetic server started on port 5810 (synthetic)
+12-31 23:59:00.000  1200  1300 I Kinetic : [opmode] Auto: Blue: Left: INIT
+12-31 23:59:01.250  1200  1300 D Kinetic : [hw] monitor scope all at 10 Hz (synthetic)
+12-31 23:59:05.000  1200  1300 I Kinetic : [opmode] Auto: Blue: Left: RUNNING
+12-31 23:59:20.500  1200  1300 W Kinetic : [notify] battery 11.9 V, voltage low (synthetic)
+12-31 23:59:59.999  1200  1300 E Kinetic : [robot] java.lang.IllegalStateException: synthetic failure
+    at org.example.Synthetic.loop(Synthetic.java:42)
+    at org.example.Synthetic.run(Synthetic.java:7)
+01-01 00:00:05.000  1200  1300 I Kinetic : [opmode] Auto: Blue: Left: STOPPED
+01-01 00:00:05.001  1200  1300 I Kinetic : [opmode] $Stop$Robot$: STOPPED
+01-01 00:00:10.000  1200  1300 V Kinetic : [ws] client connected (synthetic)
+01-01 00:00:11.000  1200  1300 I Other   : [opmode] Not A Run: INIT
+01-01 00:00:12.000  1200  1300 I Kinetic : [opmode] TeleOp: INIT
+01-01 00:00:14.000  1200  1300 I Kinetic : [opmode] TeleOp: RUNNING
+01-01 00:00:30.000  1200  1300 W Kinetic : [hub] Expansion Hub 2 not responding (synthetic)
+01-01 00:00:31.000  1200  1300 I Kinetic : [i2c] sda_stuck reported (synthetic)
+01-01 00:00:40.000  1200  1300 F Kinetic : [robot] fatal synthetic error
+01-01 00:02:14.000  1200  1300 I Kinetic : [opmode] TeleOp: STOPPED
+01-01 00:02:20.000  1200  1300 I Kinetic : [opmode] TeleOp: INIT
+01-01 00:02:21.000  1200  1300 I Kinetic : [log] lynx module message (synthetic)

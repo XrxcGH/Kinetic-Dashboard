@@ -1,0 +1,8 @@
+// Synthetic project for Drive Tuning tests (Kinetic follower shaped; no team's real code).
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.firstinspires.ftc:RobotCore:10.3.0'
+}

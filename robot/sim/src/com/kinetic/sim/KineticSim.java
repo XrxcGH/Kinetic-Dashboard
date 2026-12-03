@@ -14,6 +14,8 @@ import com.kinetic.core.AssetProvider;
 import com.kinetic.core.DeviceInfo;
 import com.kinetic.core.DeviceProvider;
 import com.kinetic.core.GamepadSink;
+import com.kinetic.core.GamepadSnapshot;
+import com.kinetic.core.GamepadSource;
 import com.kinetic.core.GamepadState;
 import com.kinetic.core.HardwareMonitor;
 import com.kinetic.core.HubMonitor;
@@ -25,12 +27,18 @@ import com.kinetic.core.OpModeControl;
 import com.kinetic.core.OpModeInfo;
 import com.kinetic.core.PowerGuard;
 import com.kinetic.core.ServerConfig;
+import com.kinetic.core.SimHandler;
 import com.kinetic.core.KineticCore;
+import com.kinetic.core.TestHandler;
 import com.kinetic.core.Topic;
 import com.kinetic.sim.BioBuzzConstants.Hardware;
 import com.kinetic.sim.BioBuzzConstants.Shooter;
 import com.kinetic.sim.BioBuzzConstants.Vision;
+import com.kinetic.sim.physics.DrivePlant;
 import com.kinetic.sim.physics.MotorModel;
+import com.kinetic.sim.physics.SimFaults;
+import com.kinetic.tuning.KineticTestRunner;
+import com.kinetic.tuning.TargetAccess;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -87,7 +95,9 @@ import java.util.zip.ZipOutputStream;
  *
  * <p>Profiles: {@code demo} (the default) is the demo robot, unchanged by the other flags except --seed, which re-seeds
  * its noise (default {@link #SIM_SEED}). {@code drive} and {@code mechanisms} read --motor-catalog (built-in estimates
- * when it is missing) and default --seed to 1; they are not built yet and exit after one line.
+ * when it is missing) and default --seed to 1. {@code drive} adds the "Kinetic Drive Tuning" OpMode on a generic
+ * mecanum drive plant ({@link DriveRig}: Drive Tuning tests end to end, the drive simulator faults, and the fake team
+ * classes); the demo's topics stay as they are. {@code mechanisms} is not built yet and exits after one line.
  *
  * <p>Ports: the server starts on --port, or on --fallback-port when --port is in use (hello serverPort.reason
  * "fallback-busy"). --port-busy first holds --port with a stand-in server that answers every request with 404, like
@@ -139,7 +149,7 @@ public final class KineticSim {
     /** XOR mask from --seed to the robot-health generator's seed. */
     static final long DIAG_SEED_MASK = 0x6B74L;
 
-    /** --profile values. Only the demo robot is built so far; the others print {@link #notBuiltYet} and exit. */
+    /** --profile values. {@code mechanisms} is not built yet: it prints {@link #notBuiltYet} and exits. */
     static final String PROFILE_DEMO = "demo", PROFILE_DRIVE = "drive", PROFILE_MECHANISMS = "mechanisms";
     static final String[] PROFILES = {PROFILE_DEMO, PROFILE_DRIVE, PROFILE_MECHANISMS};
 
@@ -170,10 +180,15 @@ public final class KineticSim {
     }
 
     static String notBuiltYet(String profile) {
-        String what = PROFILE_DRIVE.equals(profile) ? "the Drive Tuning robot" : "the mechanism tools robot";
-        return "The " + profile + " profile is not built yet (" + what + " comes in a later Kinetic update)."
-                + " Run without --profile for the demo robot.";
+        return "The " + profile + " profile is not built yet (the mechanism tools robot comes in a later Kinetic"
+                + " update). Run without --profile for the demo robot, or --profile drive for Drive Tuning.";
     }
+
+    /** True for a profile that is built (demo and drive). */
+    static boolean isBuilt(String profile) {
+        return PROFILE_DEMO.equals(profile) || PROFILE_DRIVE.equals(profile);
+    }
+
     /** The noisy vision pose (Pedro frame, then x and y in the FTC frame), reused every tick. */
     final double[] visionPedro = new double[3], visionXy = new double[2];
     final long startMs = System.currentTimeMillis();
@@ -242,6 +257,8 @@ public final class KineticSim {
     int testerHoldSteps;
     /** The hubs, their readings, and the fault toggles (the hardware monitor the core calls); --hubs replaces it. */
     SimHubs simHubs = new SimHubs(this, SimHubs.DEFAULT_HUBS);
+    /** --profile drive: the drive plant, its IO, faults, and the Drive Tuning runner (null for the demo). */
+    DriveRig driveRig;
 
     PrintWriter logFile;
 
@@ -384,7 +401,8 @@ public final class KineticSim {
                         + " ftcDashboard,panels,nextFtc) in hello.coexist");
                 System.out.println("  --demo-gamepad  start with the \"" + DEMO_GAMEPAD + "\" toggle on: the gamepad"
                         + " monitor shows moving demo input (the robot does not move)");
-                System.out.println("  --profile P        demo (default): the demo robot; drive and mechanisms are not"
+                System.out.println("  --profile P        demo (default): the demo robot; drive: adds the \""
+                        + KineticCore.DRIVE_TUNING_OPMODE + "\" OpMode on a simulated mecanum drive; mechanisms is not"
                         + " built yet");
                 System.out.println("  --motor-catalog F  motor catalog JSON for the physics profiles (the run-sim"
                         + " scripts pass app/shared/motorCatalog.json when it exists)");
@@ -409,18 +427,28 @@ public final class KineticSim {
             System.exit(2);
         }
         long seed = seedArg != null ? seedArg : defaultSeed(profile);
+        MotorModel.Catalog catalog = null;
         if (!PROFILE_DEMO.equals(profile)) {
             // the physics profiles read the motor catalog; the demo robot does not (its output stays as it was)
-            MotorModel.Catalog catalog = MotorModel.Catalog.load(motorCatalog);
+            catalog = MotorModel.Catalog.load(motorCatalog);
             for (String w : catalog.warnings()) System.err.println(w);
             System.out.println(catalog.summary() + "; seed " + seed);
-            System.err.println(notBuiltYet(profile));
-            System.exit(2);
+            if (!isBuilt(profile)) {
+                System.err.println(notBuiltYet(profile));
+                System.exit(2);
+            }
         }
         KineticSim sim = new KineticSim();
         sim.applySeed(seed);
         sim.simHubs = new SimHubs(sim, hubCount);
         sim.simHubs.startWith(faults);
+        if (PROFILE_DRIVE.equals(profile)) {
+            DrivePlant.Truth truth = new DrivePlant.Truth();
+            sim.driveRig = new DriveRig(truth, catalog.get(truth.motorId), seed, sim.simHubs, sim.simGamepads);
+            System.out.println("Drive profile: generic " + (truth.tank ? "tank" : "mecanum") + " drive, "
+                    + truth.localizer + " localizer; select \"" + KineticCore.DRIVE_TUNING_OPMODE + "\" to run tests"
+                    + (sim.driveRig.hardwareMap() == null ? " (fake team classes not compiled in)" : ""));
+        }
         sim.examplesDir = examples;
         sim.demoGamepadDefault = demoGamepad;
         sim.fallbackPort = fallbackPort;
@@ -585,7 +613,11 @@ public final class KineticSim {
             }
         });
 
-        core.setOpModes(Arrays.asList(OPMODES));
+        core.setOpModes(opModeList());
+        if (driveRig != null) {
+            core.setSimHandler(driveRig.simHandler()); // simFault: the drive and power faults (hello features.simFaults)
+            driveRig.setAutoPush(Kinetic.toggle(DriveRig.AUTO_PUSH, true));
+        }
         if (coexistIds != null) core.setCoexist(coexistEntries(coexistIds));
         if (portBusy) {
             holdPort(port);
@@ -635,7 +667,7 @@ public final class KineticSim {
     final class SimOpModeControl implements OpModeControl {
         @Override
         public List<OpModeInfo> listOpModes() {
-            return Arrays.asList(OPMODES);
+            return opModeList();
         }
 
         @Override
@@ -696,6 +728,10 @@ public final class KineticSim {
             Kinetic.put("Tester/Fault", "");
         }
         if (isKineticAuto(name)) simAuto.stop();
+        if (driveRig != null && KineticCore.DRIVE_TUNING_OPMODE.equals(name)) {
+            driveRig.stopNow("The " + name + " OpMode stopped.");
+            core.removeTestHandler(driveRig);
+        }
         core.setOpModeState(name, "STOPPED");
         if (why != null) core.log("info", "opmode", name + " " + why);
         // the SDK switches to its idle OpMode after a stop
@@ -716,6 +752,13 @@ public final class KineticSim {
         // rebuild the route now (not on the next tick): an INIT and a START can arrive in the same tick
         planKey = null;
         syncRoutePlan(isAuto(active));
+        if (driveRig != null && KineticCore.DRIVE_TUNING_OPMODE.equals(active)) {
+            // like the robot's OpMode: a fresh runner each INIT, registered while INIT or running; the plant starts
+            // where the field shows the robot
+            driveRig.plant.place(poseX, poseY, heading);
+            driveRig.newRunner();
+            core.setTestHandler(driveRig);
+        }
         if (KineticCore.DEVICE_TESTER_OPMODE.equals(active)) {
             testerReset();
             core.setHwSetHandler(new HwSetHandler() {
@@ -1060,6 +1103,8 @@ public final class KineticSim {
         while ((r = commands.poll()) != null) r.run();
         // active changes only in the commands above, so this holds for the whole step
         boolean tester = KineticCore.DEVICE_TESTER_OPMODE.equals(active);
+        // --profile drive: while "Kinetic Drive Tuning" is in INIT or running, the drive plant moves the robot
+        boolean driveTuning = driveTuningActive();
         GamepadState g1 = gamepad1 != null ? gamepad1 : new GamepadState();
         boolean running = "RUNNING".equals(state);
         boolean active_ = running || "INIT".equals(state);
@@ -1080,6 +1125,10 @@ public final class KineticSim {
             syncRoutePlan(autoLive);
         }
         simHubs.readToggles();
+        if (driveRig != null) {
+            if (driveTuning) driveRig.setAutoPush(Kinetic.toggle(DriveRig.AUTO_PUSH, true));
+            driveStep(driveTuning); // after the toggles: the brownout fault joins Sim/Fault/brownout
+        }
         boolean slow = Kinetic.toggle("Drive/Slow mode", false);
         // the demo only feeds the gamepad monitor's snapshot, never g1 above, so the robot does not move
         simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), System.currentTimeMillis());
@@ -1115,7 +1164,7 @@ public final class KineticSim {
                 motors.get("intakeMotor")[0] = simAuto.intakeOn ? 1.0 : 0;
                 if (wantSpin) targetTps = tableTps;
             }
-        } else if (running && !isAuto(active) && !isKineticAuto(active) && !tester) {
+        } else if (running && !isAuto(active) && !isKineticAuto(active) && !tester && !driveTuning) {
             vx = -g1.left_stick_y * maxV;
             vy = -g1.left_stick_x * maxV;
             omega = -g1.right_stick_x * maxW;
@@ -1147,12 +1196,30 @@ public final class KineticSim {
         if (!wantSpin && !tester) targetTps = Shooter.FLYWHEEL_IDLE_TPS;
 
         // ---- drive kinematics (field frame)
-        double c = Math.cos(heading), s = Math.sin(heading);
-        poseX = clamp(poseX + (vx * c - vy * s) * DT, 9, FIELD - 9);
-        poseY = clamp(poseY + (vx * s + vy * c) * DT, 9, FIELD - 9);
-        heading = wrap(heading + omega * DT);
-        double fl = (vx - vy - omega * 10) / Math.max(1, maxV), fr = (vx + vy + omega * 10) / Math.max(1, maxV);
-        double bl = (vx + vy - omega * 10) / Math.max(1, maxV), br = (vx - vy + omega * 10) / Math.max(1, maxV);
+        double fl, fr, bl, br;
+        if (driveTuning) {
+            // the drive plant (stepped above) is the robot: its true pose on the field, its powers on the drive motors
+            DrivePlant p = driveRig.plant;
+            vx = p.velocity(DrivePlant.X);
+            vy = p.velocity(DrivePlant.Y);
+            omega = p.velocity(DrivePlant.W);
+            poseX = clamp(p.x(), 9, FIELD - 9);
+            poseY = clamp(p.y(), 9, FIELD - 9);
+            heading = wrap(p.heading());
+            fl = p.power(DrivePlant.FL);
+            fr = p.power(DrivePlant.FR);
+            bl = p.power(DrivePlant.BL);
+            br = p.power(DrivePlant.BR);
+        } else {
+            double c = Math.cos(heading), s = Math.sin(heading);
+            poseX = clamp(poseX + (vx * c - vy * s) * DT, 9, FIELD - 9);
+            poseY = clamp(poseY + (vx * s + vy * c) * DT, 9, FIELD - 9);
+            heading = wrap(heading + omega * DT);
+            fl = (vx - vy - omega * 10) / Math.max(1, maxV);
+            fr = (vx + vy + omega * 10) / Math.max(1, maxV);
+            bl = (vx + vy - omega * 10) / Math.max(1, maxV);
+            br = (vx - vy + omega * 10) / Math.max(1, maxV);
+        }
         if (!tester) {
             setMotor("frontLeft", fl);
             setMotor("frontRight", fr);
@@ -1200,6 +1267,7 @@ public final class KineticSim {
         double load = Math.abs(motors.get("flywheel")[0]) + (Math.abs(fl) + Math.abs(fr) + Math.abs(bl) + Math.abs(br)) / 4;
         double trend = Math.max(12.2, 13.1 - 0.9 * now / 900.0);
         battery = trend - 0.35 * load + rnd.nextGaussian() * 0.01;
+        if (driveTuning) battery = driveRig.plant.batteryVolts(); // the plant's battery, sagging with its motors
         if (trend < 12.4 && !lowBatteryNotified) {
             lowBatteryNotified = true;
             Kinetic.notify("warn", "Low battery", String.format(Locale.US, "%.2f V: swap the battery before the next match",
@@ -2507,6 +2575,277 @@ public final class KineticSim {
                 }
                 zos.closeEntry();
             }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ drive profile
+
+    /** True when the drive profile's "Kinetic Drive Tuning" OpMode is the active one (INIT or running). */
+    boolean driveTuningActive() {
+        return driveRig != null && KineticCore.DRIVE_TUNING_OPMODE.equals(active)
+                && ("INIT".equals(state) || "RUNNING".equals(state));
+    }
+
+    /** The OpModes the Driver Station lists: the demo's, plus "Kinetic Drive Tuning" with --profile drive. */
+    List<OpModeInfo> opModeList() {
+        List<OpModeInfo> l = new ArrayList<OpModeInfo>(Arrays.asList(OPMODES));
+        if (driveRig != null) l.add(new OpModeInfo(KineticCore.DRIVE_TUNING_OPMODE, "Kinetic", "TELEOP", "ANDROID_STUDIO"));
+        return l;
+    }
+
+    /**
+     * The drive profile's part of one sim step (drive test wiring): the {@code brownout} simulator fault (simFault,
+     * through the drive {@code SimHandler}) joins the {@code Sim/Fault/brownout} toggle that {@link SimHubs} read this
+     * step, so the hub input dips and the drive test's power guard trips (DIAGNOSTICS-SPEC T14); then the drive plant
+     * advances one step, and the runner steps while "Kinetic Drive Tuning" is in INIT or running.
+     */
+    void driveStep(boolean tuning) {
+        if (driveRig.brownout()) simHubs.brownout = true;
+        driveRig.step(DT, tuning);
+    }
+
+    /**
+     * {@code --profile drive} (DRIVE-TUNING-SPEC §6, plan item 7 S9): a generic mecanum robot on {@link DrivePlant}
+     * (known true values, no team names) behind {@link SimDriveIO}, the Drive Tuning engine
+     * ({@code KineticTestRunner.forDrive}, the same as the robot's "Kinetic Drive Tuning" OpMode), the drive and power
+     * {@link SimFaults} (the {@code simFault} command), and the compiled fake team classes for {@code testRebuild}
+     * ({@code com.kinetic.sim.fakes}, when the run-sim scripts compiled them).
+     *
+     * <p>It is the {@link TestHandler} the simulator registers while "Kinetic Drive Tuning" is in INIT or running (one
+     * fresh runner per INIT, as on a robot), with the simulated hubs as the power guard's {@link HubReader}. Hand tests
+     * (PUSH_FORWARD, PUSH_LATERAL, a hand SPIN_OFFSETS, and the OTOS hand runs) need someone to move the robot: gamepad
+     * 1's sticks push it (left stick moves, right stick turns), and with {@link #AUTO_PUSH} on (the default) a scripted
+     * push does it when the sticks are idle. Thread use: {@link #handle} on the server thread, {@link #step} on the sim
+     * thread (the runner locks itself).
+     */
+    public static final class DriveRig implements TestHandler {
+        /** Toggle (drive profile only): scripted hand pushes for the hand tests when gamepad 1 is idle. */
+        public static final String AUTO_PUSH = "Sim/Drive/Auto push";
+        /** The fake HardwareMap the fake team factories take (compiled from robot/sim/test by the run-sim scripts). */
+        static final String FAKE_HARDWARE_MAP = "com.kinetic.sim.fakes.HardwareMap";
+        /** Hand speeds from gamepad 1 at full stick (in/s and rad/s). */
+        static final double HAND_IN_PER_S = 30, HAND_RAD_PER_S = 3;
+
+        public final DrivePlant plant;
+        public final SimDriveIO io;
+        public final SimFaults faults;
+        private final HubReader hubs;
+        private final GamepadSource pad;
+        private final Object hardwareMap;
+        private volatile KineticTestRunner runner;
+        private volatile Sink sink;
+        private volatile String startedTest;
+        private volatile Map<String, Object> startedParams;
+        private volatile boolean autoPush = true;
+        // hand script (sim thread only)
+        private String scriptTest;
+        private double scriptT0;
+        private boolean padTookOver;
+        private final double[] padBuf = new double[GamepadSnapshot.LENGTH];
+
+        /** A rig over {@code truth}; {@code motor} (null: the catalog fallback), {@code hubs} and {@code pad} may be null. */
+        public DriveRig(DrivePlant.Truth truth, MotorModel motor, long seed, HubReader hubs, GamepadSource pad) {
+            faults = new SimFaults();
+            plant = new DrivePlant(truth, motor, faults, seed);
+            io = new SimDriveIO(plant);
+            this.hubs = hubs;
+            this.pad = pad;
+            hardwareMap = fakeHardwareMap();
+            newRunner();
+        }
+
+        /** An instance of the fake HardwareMap when the fakes were compiled in, else null (factories then get null). */
+        static Object fakeHardwareMap() {
+            try {
+                return Class.forName(FAKE_HARDWARE_MAP).getDeclaredConstructor().newInstance();
+            } catch (Throwable e) {
+                return null;
+            }
+        }
+
+        public Object hardwareMap() {
+            return hardwareMap;
+        }
+
+        /** A fresh runner (each INIT of "Kinetic Drive Tuning"), attached to the current sink. */
+        public KineticTestRunner newRunner() {
+            KineticTestRunner old = runner;
+            if (old != null) old.stopNow("The Kinetic Drive Tuning OpMode started again.");
+            KineticTestRunner r = KineticTestRunner.forDrive(io, pad, KineticCore.DRIVE_TUNING_OPMODE, hubs, hardwareMap);
+            r.attach(sink);
+            runner = r;
+            return r;
+        }
+
+        public KineticTestRunner runner() {
+            return runner;
+        }
+
+        /** The {@code simFault} handler: drive and power flags (and the mechanism ones, which the drive ignores). */
+        public SimHandler simHandler() {
+            return faults.handler();
+        }
+
+        /** True while the {@code brownout} simulator fault is on. */
+        public boolean brownout() {
+            return faults.isOn(SimFaults.BROWNOUT);
+        }
+
+        public void setAutoPush(boolean on) {
+            autoPush = on;
+        }
+
+        /** One sim step: the hands, the plant ({@code dt} s), then the runner when {@code tuning}. Never throws. */
+        public void step(double dt, boolean tuning) {
+            try {
+                hands();
+                plant.advance(dt);
+                KineticTestRunner r = runner;
+                if (tuning && r != null) r.step();
+            } catch (Throwable e) {
+                // a broken step must not stop the simulator; the runner zeroes its outputs on its own errors
+            }
+        }
+
+        // ---- TestHandler (delegates to the current runner)
+
+        @Override
+        public String targetKind() {
+            return KIND_DRIVE;
+        }
+
+        @Override
+        public String opModeName() {
+            return KineticCore.DRIVE_TUNING_OPMODE;
+        }
+
+        @Override
+        public HubReader hubReader() {
+            return hubs;
+        }
+
+        @Override
+        public boolean running() {
+            KineticTestRunner r = runner;
+            return r != null && r.running();
+        }
+
+        @Override
+        public void attach(Sink s) {
+            sink = s;
+            KineticTestRunner r = runner;
+            if (r != null) r.attach(s);
+        }
+
+        @Override
+        public Object handle(String type, Map<String, Object> msg) throws Exception {
+            KineticTestRunner r = runner;
+            if (r == null) throw new IllegalStateException("The drive tests are not ready yet.");
+            if ("testRebuild".equals(type)) TargetAccess.clearCache(); // the fakes' fields are read again
+            Object out = r.handle(type, msg);
+            if ("testStart".equals(type) && msg != null) {
+                Object p = msg.get("params");
+                @SuppressWarnings("unchecked")
+                Map<String, Object> params = p instanceof Map ? (Map<String, Object>) p : null;
+                startedParams = params;
+                startedTest = Json.str(msg, "test");
+            }
+            return out;
+        }
+
+        @Override
+        public void stopNow(String reason) {
+            KineticTestRunner r = runner;
+            if (r != null) r.stopNow(reason);
+            plant.releaseHand();
+        }
+
+        // ---- hands
+
+        /** True for a test whose motors stay at zero while someone moves the robot. */
+        static boolean handTest(String test, Map<String, Object> params) {
+            if ("PUSH_FORWARD".equals(test) || "PUSH_LATERAL".equals(test)) return true;
+            boolean hand = params != null && Boolean.TRUE.equals(params.get("hand"));
+            if ("SPIN_OFFSETS".equals(test)) return hand;
+            if ("OTOS".equals(test)) {
+                Object mode = params == null ? null : params.get("mode");
+                boolean angular = mode == null || "angular".equals(mode);
+                return !angular || params == null || !Boolean.FALSE.equals(params.get("hand"));
+            }
+            return false;
+        }
+
+        /**
+         * The scripted push for a hand test {@code s} seconds after it started: robot-frame {forward, left, omega}.
+         * PUSH_FORWARD 24 in ahead and PUSH_LATERAL 24 in left over 2 s; SPIN_OFFSETS half a turn counter-clockwise
+         * over 3 s; OTOS angular {@code turns} turns (default 10) at 1.2 s each, the other OTOS modes 48 in ahead over
+         * 3 s. Each starts after 0.3 s and is a smooth bump (zero speed at both ends); then the robot is held still.
+         */
+        static void script(String test, Map<String, Object> params, double s, double[] out) {
+            out[0] = out[1] = out[2] = 0;
+            double t = s - 0.3;
+            int axis = 0;
+            double dist = 24, dur = 2;
+            if ("PUSH_LATERAL".equals(test)) {
+                axis = 1;
+            } else if ("SPIN_OFFSETS".equals(test)) {
+                axis = 2;
+                dist = Math.PI;
+                dur = 3;
+            } else if ("OTOS".equals(test)) {
+                Object mode = params == null ? null : params.get("mode");
+                if (mode == null || "angular".equals(mode)) {
+                    Object n = params == null ? null : params.get("turns");
+                    double turns = n instanceof Number ? ((Number) n).doubleValue() : 10;
+                    axis = 2;
+                    dist = turns * 2 * Math.PI;
+                    dur = turns * 1.2;
+                } else {
+                    dist = 48;
+                    dur = 3;
+                }
+            }
+            if (t <= 0 || t >= dur) return;
+            out[axis] = dist / dur * (1 - Math.cos(2 * Math.PI * t / dur));
+        }
+
+        private final double[] handV = new double[3];
+
+        private void hands() {
+            KineticTestRunner r = runner;
+            String test = r == null ? null : r.runningTest();
+            Map<String, Object> params = startedParams;
+            if (test == null || !test.equals(startedTest) || !handTest(test, params)) {
+                scriptTest = null;
+                plant.releaseHand();
+                return;
+            }
+            if (!test.equals(scriptTest)) {
+                scriptTest = test;
+                scriptT0 = plant.time();
+                padTookOver = false;
+            }
+            if (padSticks(handV)) padTookOver = true;
+            else if (padTookOver || !autoPush) handV[0] = handV[1] = handV[2] = 0;
+            else script(test, params, plant.time() - scriptT0, handV);
+            plant.setHand(handV[0], handV[1], handV[2]);
+        }
+
+        /** Gamepad 1's sticks as hand speeds; false when there is no gamepad or the sticks are centered. */
+        private boolean padSticks(double[] out) {
+            if (pad == null) return false;
+            try {
+                if (pad.sample(1, padBuf) == null) return false;
+            } catch (Throwable e) {
+                return false;
+            }
+            double f = -padBuf[GamepadSnapshot.LEFT_STICK_Y], l = -padBuf[GamepadSnapshot.LEFT_STICK_X];
+            double w = -padBuf[GamepadSnapshot.RIGHT_STICK_X];
+            if (Math.abs(f) < 0.05 && Math.abs(l) < 0.05 && Math.abs(w) < 0.05) return false;
+            out[0] = f * HAND_IN_PER_S;
+            out[1] = l * HAND_IN_PER_S;
+            out[2] = w * HAND_RAD_PER_S;
+            return true;
         }
     }
 

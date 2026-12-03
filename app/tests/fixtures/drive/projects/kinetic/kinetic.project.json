@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "frame": "pedro",
+  "fieldSizeIn": 144,
+  "fieldTiles": 6,
+  "robot": {
+    "widthIn": 16,
+    "lengthIn": 16,
+    "drivetrain": "mecanum",
+    "trackWidthIn": 14.5,
+    "wheelDiameterIn": 4.094
+  },
+  "holonomic": true,
+  "controller": {
+    "translation": { "kP": 3, "kI": 0, "kD": 0 },
+    "rotation": { "kP": 3, "kI": 0, "kD": 0 },
+    "feedforward": { "kV": 0, "kA": 0, "kStatic": 0 }
+  }
+}
