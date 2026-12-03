@@ -16,7 +16,7 @@ import './logs/logs.css';
 
 const TABS: { id: TabId; label: string; hint: string; icon: IconName }[] = [
   { id: 'live', label: 'Kinetic log', hint: 'Messages from the robot code and Kinetic, live', icon: 'list' },
-  { id: 'robot', label: 'Robot log', hint: 'The tail of robotControllerLog.txt on the Control Hub', icon: 'cpu' },
+  { id: 'robot', label: 'Robot log', hint: 'The robot controller log (robotControllerLog.txt) on the Control Hub', icon: 'cpu' },
   { id: 'recordings', label: 'Recordings', hint: 'Record a session, plot it, export CSV, or replay it', icon: 'record' },
 ];
 
