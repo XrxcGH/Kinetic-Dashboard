@@ -1401,6 +1401,11 @@ input[type='range']:focus-visible {
 .table tr:hover td {
   background: var(--panel-hover);
 }
+/* A status badge's soft fill stacked on the hovered row is lighter than the surfaces its color is measured on
+   (brand.css MEASURED CONTRAST): it keeps its fill and uses --text, which stays above 4.5:1 for any team color. */
+.table tr:hover td .badge:is(.ok, .warn, .err, .info) {
+  color: var(--text);
+}
 /* Rounded, scrolling container for a .table (the header row stays visible). */
 .table-box {
   overflow: auto;

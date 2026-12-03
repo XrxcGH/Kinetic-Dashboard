@@ -42,7 +42,7 @@ import { readExportOptions } from '../../components/export/exportOptions';
 import { makeRouteSheetAdapter, type RouteSheetSource } from '../../components/export/routeSheetAdapter';
 import type { SheetAdapter } from '../../components/export/types';
 import {
-  displayFrameOf, FIELD_DEFAULTS, fieldPoseTopics, fieldSizeOf, ghostAgeText, ghostCaptureAgeTopic, ghostState, ghostValidTopic, keepOutAlliance,
+  displayFrameOf, FIELD_DEFAULTS, fieldPoseTopics, fieldSizeOf, ghostCaptureAgeTopic, ghostReadoutText, ghostState, ghostValidTopic, keepOutAlliance,
   keepOutsFit, inchesText, resolveFieldConfig, robotSizeOf, tilesOf, topicFrameOf, type FieldConfig, type ResolvedFieldConfig,
 } from './fieldConfig';
 import { CHIP, splitTools, type ToolSpec } from './fieldToolbar';
@@ -77,6 +77,12 @@ const FOOT_GAP = 6;
 type Corner = 'br' | 'bl' | 'tr' | 'tl';
 /** The info box's corners, in order of preference (bottom right first, as before). */
 const INFO_CORNERS: readonly Corner[] = ['br', 'bl', 'tr', 'tl'];
+/**
+ * Inset (px) of the info box and tool tip from a tile label band at the field's left or right (cornerAnchor): their
+ * lines share rows with the band's numbers or letters (centered in the 20 px band, up to about 13 px wide), and their
+ * 12 px text (9 px padding) keeps two em (24 px) from them.
+ */
+const INFO_BAND_INSET = 12;
 
 /**
  * The main pose's tag count: the pose's 4th value when it has one (protocol.ts: the widget only falls back to its
@@ -795,9 +801,9 @@ export function FieldView({
           placer,
           labelPrio: 80,
         });
-        const age = gs.ageMs != null ? `, ${ghostAgeText(gs.ageMs)}` : '';
         // In the info box from INFO_POSE_FIELD up, like the pose source line: on smaller fields the box would crowd the
-        // field and its tile labels (the canvas's accessible name still has the comparison).
+        // field and its tile labels.  The rows under the field and the canvas's accessible name always have the
+        // comparison and its age (ghostText).
         const boxed = fieldPx >= INFO_POSE_FIELD;
         const mainName = poses[0];
         const main = mainName ? numArray(st.values[mainName]) : undefined;
@@ -819,12 +825,12 @@ export function FieldView({
           placer.line(a0, a1, b0, b1, 0.8);
           const d = Math.hypot(cx - mx, cy - my);
           const dh = wrapDeg(deg(ch - frameHeadingToPedro(mainFrame, main[2] ?? 0)));
-          ghostLine = `${poseLabel(cmpTopic)} vs ${poseLabel(mainName)}: ${d.toFixed(1)} in, ${dh.toFixed(1)}°`;
-          if (boxed) info.push({ text: ghostLine + age, color: col });
+          ghostLine = ghostReadoutText(poseLabel(cmpTopic), { main: poseLabel(mainName), d, dh }, gs.ageMs);
+          if (boxed) info.push({ text: ghostLine, color: col });
         } else {
           // no main pose to compare with (a typed topic need not be a camera's, so no "vision pose" here)
-          ghostLine = poseLabel(cmpTopic);
-          if (age && boxed) info.push({ text: `${poseLabel(cmpTopic)}: ${ghostAgeText(gs.ageMs!)}`, color: col });
+          ghostLine = ghostReadoutText(poseLabel(cmpTopic), null, gs.ageMs);
+          if (gs.ageMs != null && boxed) info.push({ text: ghostLine, color: col });
         }
       }
     }
@@ -928,7 +934,7 @@ export function FieldView({
     if (shownInfo.length) {
       const corners = INFO_CORNERS.filter((k) => toolRef.current === 'none' || k !== 'tr');
       const costOf = (k: Corner) => {
-        const [ax, ay] = cornerAnchor(v, w, h, k, 6);
+        const [ax, ay] = cornerAnchor(v, w, h, k, 6, INFO_BAND_INSET);
         const box = drawInfoBox(ctx, shownInfo, ax, ay, k, P, { ...infoOpts, dry: true });
         return box ? placer.areaCost(box) + corners.indexOf(k) * 0.5 : Infinity;
       };
@@ -944,7 +950,7 @@ export function FieldView({
       if (!corners.includes(corner) || costOf(corner) > bestCost + 2) corner = best;
       infoCorner.current = corner;
     }
-    const [ibx, iby] = cornerAnchor(v, w, h, corner, 6);
+    const [ibx, iby] = cornerAnchor(v, w, h, corner, 6, INFO_BAND_INSET);
     const infoBox = drawInfoBox(ctx, shownInfo, ibx, iby, corner, P, infoOpts);
     let tipBox: ReturnType<typeof drawInfoBox> = null;
     if (toolRef.current !== 'none') {
@@ -957,7 +963,7 @@ export function FieldView({
           : wide
             ? 'Marker: click to add, click a marker to remove'
             : 'Click to add or remove';
-      const [tbx, tby] = cornerAnchor(v, w, h, 'tr', 8);
+      const [tbx, tby] = cornerAnchor(v, w, h, 'tr', 8, INFO_BAND_INSET);
       tipBox = drawInfoBox(ctx, [{ text: tip, color: accent }], tbx, tby, 'tr', P, { placer, bounds, maxW });
     }
 
@@ -1087,9 +1093,14 @@ export function FieldView({
     // No pose: the state line under the field says so (and why); the accessible name gets the same words.
     if (!rows.length) full.push(st.status === 'connected' || st.source === 'replay' ? 'No robot pose yet' : 'Waiting for the robot');
     if (poseSrc.current.text) rows.push(poseSrc.current.text);
+    // the vision ghost while it shows, with its age (VISION V3): a row under the field and in the accessible name, at
+    // every field size (the info box on the field shows it only from INFO_POSE_FIELD up).  Once a vision pose has
+    // arrived the row stays while the ghost hides (no target, or 1 s old), so the field does not jump by a row each
+    // time the camera finds or loses its tags.
+    const cmp = listsRef.current.compareTopic;
+    if (ghostText.current) rows.push(`Vision ghost: ${ghostText.current}`);
+    else if (cmp && (numArray(st.values[cmp])?.length ?? 0) >= 2) rows.push(`Vision ghost: ${poseLabel(cmp)}, hidden (no fresh pose)`);
     full.push(...rows);
-    // the vision ghost while it shows (the canvas's accessible name only; the info box on the field shows it too)
-    if (ghostText.current) full.push(`Vision ghost: ${ghostText.current}`);
     for (const name of listsRef.current.routeTopics.slice(0, 2)) {
       const plan = parseRoutePlan(st.values[name]);
       if (!plan) continue;

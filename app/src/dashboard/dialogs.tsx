@@ -145,7 +145,7 @@ export function LoadFromRobotModal({ onClose }: { onClose(): void }) {
       {error && !loading && (
         <p className="text-stop" role="alert">
           ✕ {blocked
-            ? 'The robot is not connected: competition mode is on. Turn it off in Settings or on the banner to ask the robot.'
+            ? 'The robot is not connected: competition mode is on. Turn it off in Settings > Network or on the banner to ask the robot.'
             : !connected ? 'The robot is not connected. Connect from the top bar, and this dialog asks the robot again.' : /[.?]$/.test(error) ? error : `${error}.`}
         </p>
       )}

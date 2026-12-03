@@ -1,6 +1,8 @@
 /* Robot status (.rstat) and Readouts (.rdout) cards: DEFAULT-TABS-SPEC §6.4 and §6.8.
    Colors are theme tokens only (Ink and Paper, any team color).  Status is never color alone: every tone has a glyph or a
-   word beside it.  Long values truncate with a tooltip; rows scroll inside the card; nothing clips. */
+   word beside it.  Robot status names (the connection, the OpMode, the status line) truncate with a tooltip; the
+   Dashboard data count, every Readouts value, and every Readouts label wrap instead; the next step is clamped to two
+   lines only at 4×3 and 5×3, where its words open to the full text; rows scroll inside the card; nothing clips. */
 
 /* ---------------------------------------------------------------------------------- tones (scoped to these cards) */
 :is(.rstat, .rdout) .tone-ok {
@@ -88,6 +90,30 @@
   gap: 6px;
   min-width: 0;
 }
+/* Dashboard data: the count never truncates; What's missing? wraps under it when the row is too narrow for both. */
+.rstat-cov {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.rstat-text.rstat-text-wrap {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* With What's missing? in the row, the label and the count both center on the button's line, so they stay level when
+   the button wraps under the count. */
+.rstat-row.rstat-row-cov {
+  align-items: flex-start;
+}
+.rstat-row-cov .rstat-label,
+.rstat-row-cov .rstat-cov > .rstat-text {
+  min-height: var(--control-h-sm, 28px);
+}
+.rstat-row-cov .rstat-cov > .rstat-text {
+  display: flex;
+  align-items: center;
+}
 .rstat-chip {
   flex: none;
   padding: 0 7px;
@@ -120,7 +146,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  padding: 4px 8px;
+  padding: 8px 10px;
   border-radius: var(--bw-radius, 6px);
   background: var(--panel-2);
   font-size: 12.5px;
@@ -152,10 +178,19 @@
 .rstat-step-full .rstat-link {
   margin-left: auto;
 }
-.rstat-step-line .rstat-step-text {
+/* 4×3 and 5×3: at most two lines (the tooltip, the toggle, and the live region have the whole step). */
+.rstat-step-text.rstat-step-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+/* A clamped step opens to its full text on a click, a tap, Enter, or Space (the global ring shows the focus). */
+.rstat-step-toggle {
+  cursor: pointer;
+  border-radius: 3px;
 }
 .rstat-step.rstat-step-icon {
   justify-content: flex-end;
@@ -199,9 +234,7 @@
   max-width: 55%;
   margin: 0;
   color: var(--text-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
 }
 .rdout-dd {
   flex: 1 1 0;
@@ -209,24 +242,14 @@
   margin: 0;
   text-align: right;
 }
-/* The glyph and the units never truncate: only the value between them does. */
+/* Nothing truncates: a value too wide for its row wraps onto more lines, right-aligned (a position between x and y; the
+   glyph stays on the first word and the units on the last, joined by non-breaking spaces), and breaks inside a word
+   only when one word is wider than the row. */
 .rdout-value {
-  display: flex;
-  justify-content: flex-end;
-  align-items: baseline;
+  display: block;
   min-width: 0;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-weight: 600;
-}
-.rdout-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.rdout-glyph,
-.rdout-units {
-  flex: none;
-  white-space: pre;
 }
 .rdout-units {
   color: var(--muted);

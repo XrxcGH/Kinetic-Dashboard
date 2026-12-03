@@ -190,19 +190,19 @@ export function RobotLog() {
           </div>
         )}
       </div>
-      <div className="logs-status">
-        <span className="logs-count" role="status" title={fetchedAt ? new Date(fetchedAt).toLocaleString() : undefined}>
-          {fetchedAt
-            ? `${allLines.length.toLocaleString()} lines · loaded at ${new Date(fetchedAt).toLocaleTimeString()}`
-            : loading
-              ? 'Loading…'
-              : 'Not loaded'}
-          {q ? ` · ${matches.length.toLocaleString()} matching` : ''}
-        </span>
-        {allLines.length >= MAX_ROBOT_LINES && (
-          <span className="hint">Showing the last {MAX_ROBOT_LINES.toLocaleString()} lines. Save the log to read all of it.</span>
-        )}
-      </div>
+      {/* The count row shows once a log is loaded: before that, the centered empty state or the loading line above says
+          it (a left-aligned "Not loaded" under it read as out of line, as on the Kinetic log tab). */}
+      {fetchedAt != null && (
+        <div className="logs-status">
+          <span className="logs-count" role="status" title={new Date(fetchedAt).toLocaleString()}>
+            {`${allLines.length.toLocaleString()} lines · loaded at ${new Date(fetchedAt).toLocaleTimeString()}`}
+            {q ? ` · ${matches.length.toLocaleString()} matching` : ''}
+          </span>
+          {allLines.length >= MAX_ROBOT_LINES && (
+            <span className="hint">Showing the last {MAX_ROBOT_LINES.toLocaleString()} lines. Save the log to read all of it.</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

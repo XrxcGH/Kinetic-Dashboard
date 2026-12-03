@@ -6,7 +6,7 @@
 // Pure (no React, no store, no DOM), so tests/robotFeatures.test.mjs runs it in node: keep the runtime imports
 // relative, with the .ts suffix.
 import { resolveRoleTopic, type TopicInfo } from '../../shared/protocol.ts';
-import { visionGroups } from '../robot/roles.ts';
+import { shooterGroup, visionGroups } from '../robot/roles.ts';
 
 /**
  * Things a robot can send that have their own cards in the default layout.  The names are saved in each layout's
@@ -47,8 +47,11 @@ export function knownFeatures(names: Iterable<unknown>): Set<RobotFeature> {
  *   widget reads by that prefix)
  * - camera: a camera in hello.cameras, a camera group, or a Limelight
  * - choosers: a topic of kind 'chooser'
- * - flywheel: Shooter/VelocityTps.  Not any 'measured' topic: an arm with a measured position is not a flywheel.
- *   Flywheel gains in the tunables count too (detectRobotFeatures).
+ * - flywheel: a mechanism group named like a shooter (shooterGroup: a 'measured' or 'setpoint' topic whose meta.group
+ *   matches SHOOTER_GROUP_HINT, like "Launcher" or "Flywheel"), or the older name Shooter/VelocityTps.  So any team's
+ *   Kinetic.mechanism("Launcher") gets the Flywheel tuner card in the Tuning tab.  Not any 'measured' topic: an arm, a
+ *   lift, or another group not named like a shooter is not a flywheel (it keeps the PID tuner).  Flywheel gains in
+ *   the tunables count too (detectRobotFeatures).
  */
 export function topicFeatures(topics: Record<string, TopicInfo>, cameraCount = 0): Set<RobotFeature> {
   const out = new Set<RobotFeature>();
@@ -67,6 +70,6 @@ export function topicFeatures(topics: Record<string, TopicInfo>, cameraCount = 0
   }
   if (cameraGroups || limelightNames) out.add('limelight');
   if (cameraCount > 0 || cameraGroups || limelightNames) out.add('camera');
-  if (Object.hasOwn(topics, 'Shooter/VelocityTps')) out.add('flywheel');
+  if (Object.hasOwn(topics, 'Shooter/VelocityTps') || shooterGroup(topics) !== undefined) out.add('flywheel');
   return out;
 }

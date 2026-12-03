@@ -5,6 +5,8 @@ import { useRef } from 'react';
 import { useRobot } from '../robot/store';
 import { addrText, BATTERY, batteryLevel, OP_STATE, useBatteryVolts, useCompetitionOff, visibleOpModeName, type BatteryLevel } from '../robot/selectors';
 import { competitionStatusText } from '../robot/competitionStatus';
+import { formatVolts } from '../robot/format';
+import { competitionLine } from '../components/notConnected';
 import { UpdateChip } from './update/UpdateChip';
 import { useFitLevel } from './useFitLevel';
 import { useAppInfo } from '../lib/hooks';
@@ -30,9 +32,8 @@ export function StatusBar() {
   const opModeState = useRobot((s) => s.opModeState);
   const latencyMs = useRobot((s) => s.latencyMs);
   const source = useRobot((s) => s.source);
-  // The battery by role (batteryVolts, else Robot/Battery), shown to one decimal.
-  const volts = useBatteryVolts();
-  const battery = volts == null ? null : Math.round(volts * 10) / 10;
+  // The battery by role (batteryVolts, else Robot/Battery), in the connection bar's format (robot/format.ts).
+  const battery = useBatteryVolts() ?? null;
   const competitionOff = useCompetitionOff();
   const competitionLocal = useRobot((s) => s.competitionLocal);
   const competitionRobot = useRobot((s) => s.competitionRobot);
@@ -58,7 +59,7 @@ export function StatusBar() {
   const showBattery = battery != null && hasRobot;
 
   // What is shown, for the fit (the latency and battery readings keep their width: tabular digits).
-  const fitKey = [status, source, addr, robotName, opName ?? '', opModeState?.state ?? '', showBattery, version ?? '', teamText, !!comp].join('|');
+  const fitKey = [status, source, addr, robotName, opName ?? '', opModeState?.state ?? '', showBattery, version ?? '', teamText, comp?.kind ?? ''].join('|');
   const level = useFitLevel(barRef, LV_TIGHT, fitKey);
   const tight = level >= LV_TIGHT;
 
@@ -82,7 +83,14 @@ export function StatusBar() {
           }
         : { tone: 'err', icon: '✕', text: 'Robot: disconnected', tip: 'Not connected. Enter the robot address in the top bar and press Connect.' };
   const tipWord = opState ? (opModeState?.state === 'INIT' ? 'in INIT' : opState.word.toLowerCase()) : '';
-  const robotTip = hasRobot ? `${robotName}: ${opName ? `${opName}${tipWord ? ` (${tipWord})` : ''}` : 'no OpMode is active'}` : 'Waiting for a robot';
+  // While competition mode keeps Kinetic off, the middle says so (and where to turn it off) instead of "Waiting for a
+  // robot"; the tooltip has the full sentence, as on the connection bar.
+  const compLine = comp ? competitionLine(comp.kind === 'local' ? 'local' : 'robot') : null;
+  const robotTip = hasRobot
+    ? `${robotName}: ${opName ? `${opName}${tipWord ? ` (${tipWord})` : ''}` : 'no OpMode is active'}`
+    : comp
+      ? comp.long
+      : 'Waiting for a robot';
   const centerTip = [teamLine(team), robotTip].filter(Boolean).join(' · ');
 
   const batteryLvl = battery == null ? null : batteryLevel(battery);
@@ -131,6 +139,8 @@ export function StatusBar() {
               <span className="muted statusbar-text">No OpMode</span>
             )}
           </>
+        ) : compLine ? (
+          <span className="muted statusbar-text">{compLine}</span>
         ) : (
           <span className="muted statusbar-text">Waiting for a robot</span>
         )}
@@ -142,11 +152,11 @@ export function StatusBar() {
           <span className="mono statusbar-latency">{connected && latencyMs != null ? `${Math.round(latencyMs)} ms` : '– ms'}</span>
         </span>
         {showBattery && battery != null && level < LV_NO_BATTERY && (
-          <span className="statusbar-item" title={`Battery ${battery.toFixed(1)} V (${batteryWord})`}>
+          <span className="statusbar-item" title={`Battery ${formatVolts(battery)} (${batteryWord})`}>
             <span className="statusbar-key">Battery</span>
             <span className={`mono ${batteryTone}`}>
               <span aria-hidden>{batteryIcon} </span>
-              {battery.toFixed(1)} V
+              {formatVolts(battery)}
             </span>
           </span>
         )}

@@ -273,7 +273,7 @@ export default function IntegrationsPage() {
             </div>
             {blocked && (
               <Callout kind="info">
-                Competition mode is on, so {PRODUCT} does not contact the robot. Turn it off in Settings or on the banner to check these pages.
+                Competition mode is on, so {PRODUCT} does not contact the robot. Turn it off in Settings &gt; Network or on the banner to check these pages.
               </Callout>
             )}
             {!blocked && checkedAt != null && upCount === 0 && (

@@ -6,6 +6,7 @@ import { notify, notifyError } from '../../components/toast';
 import { saveTextFile, fileStamp } from '../../lib/files';
 import { Icon } from '../../components/icons';
 import { EmptyState, SearchInput } from '../../components/pageKit';
+import { COMPETITION_SETTINGS_PLACE, useCompetitionOffKind } from '../../components/notConnected';
 import { highlight, useStickToBottom } from './logView';
 
 const LEVELS: LogLevel[] = ['debug', 'info', 'warn', 'error'];
@@ -50,6 +51,8 @@ export function LiveLog() {
   const [src, setSrc] = useState('');
   const [query, setQuery] = useState('');
   const logs = useThrottledLogs(paused);
+  // Competition mode keeps Kinetic off the robot: the empty state says why no robot messages arrive.
+  const competition = useCompetitionOffKind();
   const firstId = useRef<number | null>(null);
   if (firstId.current == null) firstId.current = logs.length ? logId(logs[logs.length - 1]) : 0;
 
@@ -160,7 +163,11 @@ export function LiveLog() {
         {rows.length === 0 &&
           (logs.length === 0 ? (
             <EmptyState icon="list" title="No messages yet">
-              Messages from the robot code, telemetry.log() lines, and Kinetic notices show up here as they arrive.
+              {competition === 'local'
+                ? `Competition mode is on, so no robot messages arrive. Kinetic notices still show up here; turn competition mode off in ${COMPETITION_SETTINGS_PLACE} to see the robot's.`
+                : competition === 'robot'
+                  ? 'The robot has competition mode on, so no robot messages arrive. Kinetic notices still show up here.'
+                  : 'Messages from the robot code, telemetry.log() lines, and Kinetic notices show up here as they arrive.'}
             </EmptyState>
           ) : (
             <EmptyState
@@ -207,17 +214,22 @@ export function LiveLog() {
           </div>
         )}
       </div>
-      <div className="logs-status">
-        <span className="logs-count" role="status">
-          Showing {filtered.length.toLocaleString()} of {logs.length.toLocaleString()} messages
-          {filtered.length > MAX_ROWS ? ` (the last ${MAX_ROWS.toLocaleString()} are listed)` : ''}
-        </span>
-        {filtersChanged && logs.length > 0 && (
-          <button className="btn ghost small" onClick={resetFilters}>
-            Reset filters
-          </button>
-        )}
-      </div>
+      {/* The count row shows once there is something to count: with no messages, the centered empty state above says it
+          (a left-aligned "Showing 0 of 0 messages" under it read as out of line).  Not the hidden attribute: the row's
+          display: flex would override it. */}
+      {logs.length > 0 && (
+        <div className="logs-status">
+          <span className="logs-count" role="status">
+            Showing {filtered.length.toLocaleString()} of {logs.length.toLocaleString()} messages
+            {filtered.length > MAX_ROWS ? ` (the last ${MAX_ROWS.toLocaleString()} are listed)` : ''}
+          </span>
+          {filtersChanged && (
+            <button className="btn ghost small" onClick={resetFilters}>
+              Reset filters
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

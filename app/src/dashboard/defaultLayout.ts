@@ -217,6 +217,12 @@ function canvasFor(): Canvas {
     rows = Math.floor(h / cell);
   }
   const units = (n: number) => Math.floor((n * cell) / 64);
+  // The tabs fill W x H whole units, so a strip of grid can stay empty by design (W5 E1 L8): what is left of the last
+  // cell (the Grid counts whole cells the same way, floor((size - GAP) / cell)), and on a tall screen every row past
+  // H = 11 (DEFAULT-TABS-SPEC §3.1 clamps H to 7-11; its 20 x 11 reference canvas is 1920 x 1080).  At 1600 x 1000
+  // with the side panel open the grid is 15 x 12 cells of 64 px and the tabs fill 15 x 11: 58 px of a 16th column is
+  // left (80 px with the gap and the scrollbar gutter), and the 12th row is unused (115 px with the 41 px remainder and
+  // the gap).
   return {
     W: Math.min(20, Math.max(11, units(cols))),
     H: Math.min(11, Math.max(7, units(rows))),

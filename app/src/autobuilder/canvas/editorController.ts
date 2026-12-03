@@ -92,6 +92,7 @@ import {
   notesLayout,
   pathOf,
   ring,
+  speedLegendBox,
   type EditorColors,
   type NoteLine,
   type ToScreen,
@@ -505,6 +506,9 @@ export class FieldEditorController {
     // under them, and a tile label with no other spot is left out rather than cut by the notes' edge.
     const notesBox = notesLayout(ctx, this.hudNotes(m, C), 8, 8, this.w - 16)?.box;
     if (notesBox) placer.box(notesBox, 2);
+    // The speed legend draws with the HUD too: the field chips (the other paths' names) keep off it.
+    const legend = this.speedLegendAt(m);
+    if (legend) placer.box(speedLegendBox(ctx, legend.x, legend.y, legend.vMax, 'br', legend.compact), 2);
     drawField(ctx, v, m.tiles, P, project.frame, placer);
     const preset = fieldPreset(project.fieldPreset);
     const fieldPx = m.S * v.scale;
@@ -1441,6 +1445,23 @@ export class FieldEditorController {
     return notes;
   }
 
+  /**
+   * Where the open path's speed legend goes (its bottom-right corner), or null when it is not shown: in the canvas
+   * corner when the canvas has room for it beside or below the field (and its tile label band), else in the field's
+   * own corner, off the band.  (Legend sizes: speed 172 x 40 px, compact 161 x 22 px.)
+   */
+  private speedLegendAt(m: Model): { x: number; y: number; vMax: number; compact: boolean } | null {
+    if (!m.pm?.traj || !m.s.view.showTrajectory || this.h <= 200 || this.w <= 240) return null;
+    const fr = fieldRect(m.view);
+    const freeX = Math.min(fr.x, this.w - fr.x - fr.w);
+    const freeY = Math.min(fr.y, this.h - fr.y - fr.h);
+    const compact = this.w < 560 || this.h < 480;
+    const outside = freeX >= (compact ? 161 : 172) + 32 || freeY >= (compact ? 22 : 40) + 32;
+    // bottom right: the bottom-left corner holds the frame's origin and axes
+    const [x, y] = outside ? [this.w - 8, this.h - 8] : cornerAnchor(m.view, this.w, this.h, 'br', 8);
+    return { x, y, vMax: m.pm.vPhys, compact };
+  }
+
   private drawHud(ctx: CanvasRenderingContext2D, m: Model, C: EditorColors, scene: HitScene, placer: Placer) {
     const P = C.P;
     const notes = this.hudNotes(m, C);
@@ -1452,18 +1473,13 @@ export class FieldEditorController {
       avoid.push(b);
     };
     if (notes.length) hud(drawNotes(ctx, notes, 8, 8, this.w - 16, C));
-    // Legends: in the canvas corner when the canvas has room for them beside or below the field (and its tile label
-    // band), else in the field's own corner, off the band.  (Legend sizes: speed 172 x 40 px, compact 161 x 22 px;
-    // route legend about 70 px wide.)
+    // Legends: the open path's speed legend (speedLegendAt), or the open auto's route legend (about 70 px wide) in the
+    // least crowded corner.
     const fr = fieldRect(m.view);
     const freeX = Math.min(fr.x, this.w - fr.x - fr.w);
-    const freeY = Math.min(fr.y, this.h - fr.y - fr.h);
-    if (m.pm?.traj && m.s.view.showTrajectory && this.h > 200 && this.w > 240) {
-      const compact = this.w < 560 || this.h < 480;
-      const outside = freeX >= (compact ? 161 : 172) + 32 || freeY >= (compact ? 22 : 40) + 32;
-      // bottom right: the bottom-left corner holds the frame's origin and axes
-      const [lx, ly] = outside ? [this.w - 8, this.h - 8] : cornerAnchor(m.view, this.w, this.h, 'br', 8);
-      hud(drawSpeedLegend(ctx, lx, ly, m.pm.vPhys, C, 'br', compact));
+    const legend = this.speedLegendAt(m);
+    if (legend) {
+      hud(drawSpeedLegend(ctx, legend.x, legend.y, legend.vMax, C, 'br', legend.compact));
     } else if (m.am && this.h > 260 && this.w > 360 && this.autoKinds.size) {
       const RC = routeColors(P, cssVar, useTheme.getState().theme);
       // with the placer: the least crowded corner (the route, the field chips), and the legend registers itself there

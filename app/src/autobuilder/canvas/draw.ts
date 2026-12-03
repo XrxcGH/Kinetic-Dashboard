@@ -372,21 +372,42 @@ export function drawSpeedBand(ctx: Ctx, pts: readonly [number, number][], v: rea
   ctx.restore();
 }
 
+const SPEED_BAR_W = 96;
+const SPEED_BAR_W_COMPACT = 56;
+
+/**
+ * The box drawSpeedLegend draws at (x, y), without drawing: the editor reserves it before the field's labels are
+ * placed, since the legend (part of the HUD) draws over them.
+ */
+export function speedLegendBox(ctx: Ctx, x: number, y: number, vMax: number, anchor: LegendAnchor = 'bl', compact = false): BoxRect {
+  ctx.save();
+  let w: number;
+  if (compact) {
+    ctx.font = uiFont(10, 600);
+    const lw = ctx.measureText('Speed').width;
+    ctx.font = monoFont(10, 500);
+    w = 6 + lw + 6 + ctx.measureText('0').width + 4 + SPEED_BAR_W_COMPACT + 4 + ctx.measureText(`${Math.round(vMax)} in/s`).width + 6;
+  } else {
+    ctx.font = uiFont(11, 600);
+    w = 8 * 2 + ctx.measureText('Slow').width + 6 + SPEED_BAR_W + 6 + ctx.measureText('Fast').width;
+  }
+  ctx.restore();
+  const h = compact ? 22 : 40;
+  return { x: anchor[1] === 'r' ? x - w : x, y: anchor[0] === 'b' ? y - h : y, w, h };
+}
+
 /**
  * Speed legend: "Slow", a gradient bar, and "Fast", with "0" and the max (in/s) under the bar's ends.  anchor: the corner
- * of the box at (x, y) ('br' / 'tr': x is its right edge).  Returns its box.
+ * of the box at (x, y) ('br' / 'tr': x is its right edge).  Returns its box (speedLegendBox).
  */
 export function drawSpeedLegend(ctx: Ctx, x: number, y: number, vMax: number, C: EditorColors, anchor: LegendAnchor = 'bl', compact = false): BoxRect {
   if (compact) return drawSpeedLegendCompact(ctx, x, y, vMax, C, anchor);
-  const barW = 96;
+  const barW = SPEED_BAR_W;
   const pad = 8;
+  const { x: bx, y: by, w, h } = speedLegendBox(ctx, x, y, vMax, anchor);
   ctx.save();
   ctx.font = uiFont(11, 600);
   const maxText = `${Math.round(vMax)} in/s`;
-  const w = pad * 2 + ctx.measureText('Slow').width + 6 + barW + 6 + ctx.measureText('Fast').width;
-  const h = 40;
-  const bx = anchor[1] === 'r' ? x - w : x;
-  const by = anchor[0] === 'b' ? y - h : y;
   ctx.fillStyle = withAlpha(C.P.panel, 0.92);
   ctx.strokeStyle = C.P.borderStrong;
   ctx.lineWidth = 1;
@@ -419,9 +440,10 @@ export function drawSpeedLegend(ctx: Ctx, x: number, y: number, vMax: number, C:
 type LegendAnchor = 'bl' | 'tl' | 'br' | 'tr';
 
 /** One-row legend for small canvases: "Speed 0 [bar] 67 in/s". */
-function drawSpeedLegendCompact(ctx: Ctx, x: number, y: number, vMax: number, C: EditorColors, anchor: LegendAnchor): BoxRect {
-  const barW = 56;
+function drawSpeedLegendCompact(ctx: Ctx, x0: number, y: number, vMax: number, C: EditorColors, anchor: LegendAnchor): BoxRect {
+  const barW = SPEED_BAR_W_COMPACT;
   const pad = 6;
+  const { x, y: by, w, h } = speedLegendBox(ctx, x0, y, vMax, anchor, true);
   ctx.save();
   ctx.font = uiFont(10, 600);
   const label = 'Speed';
@@ -429,11 +451,6 @@ function drawSpeedLegendCompact(ctx: Ctx, x: number, y: number, vMax: number, C:
   ctx.font = monoFont(10, 500);
   const maxText = `${Math.round(vMax)} in/s`;
   const zw = ctx.measureText('0').width;
-  const mw = ctx.measureText(maxText).width;
-  const w = pad + lw + 6 + zw + 4 + barW + 4 + mw + pad;
-  const h = 22;
-  if (anchor[1] === 'r') x -= w;
-  const by = anchor[0] === 'b' ? y - h : y;
   ctx.fillStyle = withAlpha(C.P.panel, 0.92);
   ctx.strokeStyle = C.P.borderStrong;
   ctx.lineWidth = 1;
