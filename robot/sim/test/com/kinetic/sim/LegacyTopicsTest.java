@@ -215,9 +215,13 @@ public class LegacyTopicsTest {
 
     @Test
     public void unbuiltProfilesSayWhatToDoInstead() {
-        String drive = KineticSim.notBuiltYet(KineticSim.PROFILE_DRIVE);
-        assertTrue(drive.startsWith("The drive profile is not built yet"));
-        assertTrue(drive.endsWith("Run without --profile for the demo robot."));
-        assertTrue(KineticSim.notBuiltYet(KineticSim.PROFILE_MECHANISMS).contains("mechanism tools"));
+        assertTrue(KineticSim.isBuilt(KineticSim.PROFILE_DEMO));
+        assertTrue(KineticSim.isBuilt(KineticSim.PROFILE_DRIVE));
+        assertFalse(KineticSim.isBuilt(KineticSim.PROFILE_MECHANISMS));
+        String mech = KineticSim.notBuiltYet(KineticSim.PROFILE_MECHANISMS);
+        assertTrue(mech.startsWith("The mechanisms profile is not built yet"));
+        assertTrue(mech.contains("mechanism tools"));
+        assertTrue(mech.contains("Run without --profile for the demo robot"));
+        assertTrue(mech.endsWith("--profile drive for Drive Tuning."));
     }
 }

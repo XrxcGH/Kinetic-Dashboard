@@ -128,4 +128,33 @@ public class EncoderModelTest {
             assertTrue(ex.getMessage().contains("window"));
         }
     }
+
+    @Test
+    public void accumulatedSubstepTimesDoNotLengthenTheWindow() {
+        // t += h drifts by rounding (FixtureGen and the plants step this way): the velocity must not read one substep
+        // long. 20000 counts/s keeps the whole-count error at 0.1% so a 2% over-read would show.
+        double cps = 20000, cpr = 2000;
+        EncoderModel e = new EncoderModel(cpr, EncoderModel.DEFAULT_WINDOW_S, 0, 0);
+        double radPerS = cps / cpr * TWO_PI;
+        double t = 0, h = 0.001;
+        e.update(0, 0);
+        double worst = 0;
+        for (int i = 0; i < 3000; i++) {
+            t += h;
+            e.update(t, radPerS * t);
+            if (t > 0.1) worst = Math.max(worst, Math.abs(e.windowVelocity() / cps - 1));
+        }
+        assertTrue("window velocity off by " + worst * 100 + "%", worst < 0.002);
+        // the same with 0.1 ms and 5 ms substeps (loop-rate sampling)
+        for (double step : new double[]{0.0001, 0.005}) {
+            EncoderModel f = new EncoderModel(cpr, EncoderModel.DEFAULT_WINDOW_S, 0, 0);
+            double tt = 0;
+            f.update(0, 0);
+            for (int i = 0; i < Math.round(1.0 / step); i++) {
+                tt += step;
+                f.update(tt, radPerS * tt);
+            }
+            assertEquals(cps, f.windowVelocity(), cps * 0.002);
+        }
+    }
 }

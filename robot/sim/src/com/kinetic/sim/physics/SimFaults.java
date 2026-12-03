@@ -36,11 +36,16 @@ public final class SimFaults {
         }
     }
 
-    /**
-     * {@link Flag#kind} of the mechanism flags (MECHANISM-TOOLS-SPEC §5.1). The drive flags (DRIVE-TUNING-SPEC §6) join
-     * with their own kind when the drive plant adds them.
-     */
+    /** {@link Flag#kind} of the mechanism flags (MECHANISM-TOOLS-SPEC §5.1). */
     public static final String KIND_MECHANISM = "mechanism";
+    /** {@link Flag#kind} of the drive flags (DRIVE-TUNING-SPEC §6), given behavior by {@code DrivePlant} and {@code SimDriveIO}. */
+    public static final String KIND_DRIVE = "drive";
+    /**
+     * {@link Flag#kind} of the robot power flags: {@link #BROWNOUT}, the same dip as the {@code Sim/Fault/brownout} toggle
+     * of the simulated hubs (DIAGNOSTICS-SPEC T4), reachable through {@code simFault} so a drive test can be stopped by
+     * the power guard (DIAGNOSTICS-SPEC T14). The toggle itself stays where it is; the simulator ORs the two.
+     */
+    public static final String KIND_POWER = "power";
 
     // ---- mechanism flags (declared here; behavior arrives with the mechanism plants)
     public static final String REVERSED_MOTOR = "reversedMotor";
@@ -57,6 +62,21 @@ public final class SimFaults {
     public static final String FRICTIONLESS_FLOAT = "frictionlessFloat";
     public static final String VELOCITY_WRAP = "velocityWrap";
     public static final String FEED_JAM = "feedJam";
+
+    // ---- drive flags (DRIVE-TUNING-SPEC §6; behavior in DrivePlant and SimDriveIO)
+    public static final String DRIVE_MOTORS_SWAPPED = "driveMotorsSwapped";
+    public static final String DRIVE_SIDE_REVERSED = "driveSideReversed";
+    public static final String DRIVE_ENCODER_REVERSED = "driveEncoderReversed";
+    public static final String DRIVE_POD_REVERSED = "drivePodReversed";
+    public static final String DRIVE_IMU_WRONG = "driveImuWrongOrientation";
+    public static final String DRIVE_LOCALIZER_DEAD = "driveLocalizerDead";
+    public static final String DRIVE_VELOCITY_NOISY = "driveVelocityNoisy";
+    public static final String DRIVE_SHORT_LANE = "driveShortLane";
+    public static final String DRIVE_NO_TRIGGER = "driveNoTrigger";
+    public static final String DRIVE_DEGENERATE_FIT = "driveDegenerateFit";
+
+    // ---- power flags
+    public static final String BROWNOUT = "brownout";
 
     private static final Map<String, Flag> KNOWN = new LinkedHashMap<String, Flag>();
 
@@ -84,11 +104,47 @@ public final class SimFaults {
         declare(FRICTIONLESS_FLOAT, KIND_MECHANISM, "A lift with almost no friction falls when set to FLOAT.", none, "");
         declare(VELOCITY_WRAP, KIND_MECHANISM, "The hub's velocity wraps past 32767 counts/s (fast motors).", none, "");
         declare(FEED_JAM, KIND_MECHANISM, "The feeder jams during a burst of shots.", none, "");
+
+        declare(DRIVE_MOTORS_SWAPPED, KIND_DRIVE,
+                "The front left and back left drive motors are plugged into each other's ports.", none, "");
+        declare(DRIVE_SIDE_REVERSED, KIND_DRIVE, "The right side's drive motors turn backward for positive power.",
+                none, "");
+        declare(DRIVE_ENCODER_REVERSED, KIND_DRIVE,
+                "The front left wheel's encoder counts down when that wheel drives forward.", none, "");
+        declare(DRIVE_POD_REVERSED, KIND_DRIVE,
+                "The forward odometry pod counts down when the robot drives forward.", none, "");
+        declare(DRIVE_IMU_WRONG, KIND_DRIVE,
+                "The hub's orientation is set wrong in the code: a turn shows on the IMU's y axis, backward.", none, "");
+        declare(DRIVE_LOCALIZER_DEAD, KIND_DRIVE,
+                "The localizer reads zero all the time (unplugged, or the wrong name in the configuration).", none, "");
+        declare(DRIVE_VELOCITY_NOISY, KIND_DRIVE, "The localizer's velocity has this much random noise.", 3, "in/s");
+        declare(DRIVE_SHORT_LANE, KIND_DRIVE,
+                "A wall this far from where the test starts (ahead and to the left): the lane is too short for the"
+                        + " speed to level off.", 30, "in");
+        declare(DRIVE_NO_TRIGGER, KIND_DRIVE,
+                "The drive cannot go faster than this (a weak or binding drive), so a test's trigger speed is never"
+                        + " reached.", 20, "in/s");
+        declare(DRIVE_DEGENERATE_FIT, KIND_DRIVE,
+                "The drive is jammed: the robot and its wheels do not move, so a fit over the samples has nothing to"
+                        + " fit and gives NaN.", none, "");
+
+        declare(BROWNOUT, KIND_POWER,
+                "A brownout: the hub's input drops below 9 V for a moment (the same dip as the Sim/Fault/brownout"
+                        + " toggle).", none, "");
     }
 
     /** Every known flag, in declaration order. */
     public static List<Flag> known() {
         return Collections.unmodifiableList(new ArrayList<Flag>(KNOWN.values()));
+    }
+
+    /** The known flags of one {@link Flag#kind}, in declaration order. */
+    public static List<Flag> known(String kind) {
+        List<Flag> out = new ArrayList<Flag>();
+        for (Flag f : KNOWN.values()) {
+            if (f.kind.equals(kind)) out.add(f);
+        }
+        return Collections.unmodifiableList(out);
     }
 
     public static Flag flag(String name) {
