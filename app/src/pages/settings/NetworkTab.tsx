@@ -1,12 +1,12 @@
 // Settings > Network: the team (number and name), the robot address and port, auto-reconnect, the robot's own server
-// port settings (ServerPortCard.tsx, while connected), competition mode (CompetitionCard.tsx), and the widget and graph
-// update periods.
+// port settings (ServerPortCard.tsx, while connected), competition mode (CompetitionCard.tsx), robot health (hub
+// readings and the motor current warning), and the widget and graph update periods.
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { DEFAULT_PORT, DEFAULT_ROBOT_HOST, FALLBACK_PORT } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
 import { parseAddress } from '../../robot/portProbe';
 import { ROBOT_HOSTS } from '../../robot/selectors';
-import { useAppSetting, useTeamIdentity } from '../../lib/appSettings';
+import { DIAG_SETTING_DEFAULTS, MOTOR_WARN_AMPS_RANGE, setDiagSetting, useAppSetting, useDiagSettings, useTeamIdentity } from '../../lib/appSettings';
 import { normalizeTeamName, normalizeTeamNumber, TEAM_NAME_MAX_LENGTH, TEAM_NUMBER_MAX_DIGITS } from '../../lib/teamIdentity';
 import { DEFAULT_GRAPH_PERIOD_KEY, DEFAULT_GRAPH_PERIOD_MS, DEFAULT_UPDATE_PERIOD_KEY, DEFAULT_UPDATE_PERIOD_MS } from '../../dashboard/widgetEnv';
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
@@ -21,6 +21,7 @@ export function NetworkTab() {
       <ConnectionCard />
       <ServerPortCard />
       <CompetitionCard />
+      <RobotHealthCard />
       <RatesCard />
     </div>
   );
@@ -274,6 +275,73 @@ function ConnectionCard() {
           Disconnect
         </button>
         {source === 'replay' && <span className="hint">Stop the replay to connect to a robot.</span>}
+      </div>
+    </Card>
+  );
+}
+
+// Robot health (DIAGNOSTICS-SPEC §4.1, §10 Q2): hub-only readings at 1 Hz while a Hubs card or Hub health widget is on
+// screen, and the current above which a motor is flagged (the Motor current marker and the app-side over-current
+// fault; the Device Tester's own limit is set in the tester).  App settings diag.autoHubSampling and diag.motorWarnAmps.
+function RobotHealthCard() {
+  const diag = useDiagSettings();
+  const [text, setText] = useState(String(diag.motorWarnAmps));
+  useEffect(() => setText(String(diag.motorWarnAmps)), [diag.motorWarnAmps]);
+  const commit = () => {
+    const n = Number(text.replace(',', '.'));
+    if (!text.trim() || !Number.isFinite(n)) {
+      setText(String(diag.motorWarnAmps));
+      return;
+    }
+    const v = Math.round(Math.min(MOTOR_WARN_AMPS_RANGE.max, Math.max(MOTOR_WARN_AMPS_RANGE.min, n)) * 10) / 10;
+    setText(String(v));
+    if (v !== diag.motorWarnAmps) void setDiagSetting('motorWarnAmps', v);
+  };
+  const isDefault = diag.autoHubSampling === DIAG_SETTING_DEFAULTS.autoHubSampling && diag.motorWarnAmps === DIAG_SETTING_DEFAULTS.motorWarnAmps;
+  return (
+    <Card id="robothealth" title="Robot health" sub="The Hubs card on the Hardware page and the Hub health widget." icon={IC.power} wide>
+      <div className="settings-rows">
+        <Row
+          label="Read hub health automatically"
+          hint="While a Hubs card or Hub health widget is on screen, read each hub's voltage, current, and temperature once a second. Each reading costs a few hub commands during your OpMode."
+        >
+          <Toggle name="Read hub health automatically" checked={diag.autoHubSampling} onChange={(v) => void setDiagSetting('autoHubSampling', v)} />
+        </Row>
+        <Row
+          label="Warn above (A)"
+          hint={`A motor above this current on two readings in a row is flagged as over-current. ${MOTOR_WARN_AMPS_RANGE.min} to ${MOTOR_WARN_AMPS_RANGE.max} A; REV rates a motor port for 10 A continuous.`}
+          htmlFor="set-motor-warn"
+        >
+          <span className="settings-unit-wrap">
+            <input
+              id="set-motor-warn"
+              className="input mono settings-period-input"
+              inputMode="decimal"
+              value={text}
+              onChange={(e) => setText(e.target.value.replace(/[^\d.,]/g, ''))}
+              onBlur={commit}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+                else if (e.key === 'Escape') setText(String(diag.motorWarnAmps));
+              }}
+            />
+            <span className="settings-unit" aria-hidden="true">
+              A
+            </span>
+          </span>
+        </Row>
+      </div>
+      <div className="toolbar settings-actions">
+        <button
+          className="btn ghost"
+          disabled={isDefault}
+          onClick={() => {
+            void setDiagSetting('autoHubSampling', DIAG_SETTING_DEFAULTS.autoHubSampling);
+            void setDiagSetting('motorWarnAmps', DIAG_SETTING_DEFAULTS.motorWarnAmps);
+          }}
+        >
+          Reset to on and {DIAG_SETTING_DEFAULTS.motorWarnAmps} A
+        </button>
       </div>
     </Card>
   );

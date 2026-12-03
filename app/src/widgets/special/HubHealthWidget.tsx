@@ -1,0 +1,455 @@
+// Hub health (DIAGNOSTICS-SPEC §4.2, §4.10): one row per REV hub with its input voltage and verdict, current, 5 V rail,
+// temperature, bulk read mode, firmware, and serial (HubTable), and the Motor current bars (MotorCurrentTable).  The
+// Hardware page's Hubs card uses both; the Hub health widget shows the compact list (name, input, current,
+// temperature, state) and, when chosen, the motor current.  A visible card or widget asks for hub readings at 1 Hz
+// (components/diag/useHubSampling.ts).  Every state is an icon and words, never color alone.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { hubTopic, type DeviceInfo, type HubTopicProp } from '@shared/protocol';
+import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
+import { useTopicValues } from '../../dashboard/widgetEnv';
+import { useRobot } from '../../robot/store';
+import { activeOpModeName, useRobotLive } from '../../robot/selectors';
+import { useHwMonitor } from '../../robot/hw';
+import { useDiagFaults } from '../../robot/diagFaults';
+import { blinkText, hasHubReadings, hubFirmwareStatus, hubRows, hubVerdict, motorCurrentBars, oneDecimal, type HubRow } from '../../robot/hubs';
+import { MOTOR_BAR_MAX_A } from '../../robot/powerLimits';
+import { useDiagSettings } from '../../lib/appSettings';
+import { formatNumber } from '../../lib/format';
+import { useBoxSize } from '../../components/diag/useBoxSize';
+import { Switch } from '../../components/Switch';
+import { Row } from '../../components/pickers';
+import { InlineState } from '../../components/panelKit';
+import { WidgetState } from '../basic/common';
+import { HUB_LIMITS_TITLE, HubLedHelpButton } from '../../components/diag/HubLedHelp';
+import { useHubSampling } from '../../components/diag/useHubSampling';
+import {
+  firmwareNote,
+  hubTopicNames,
+  motorCurrentTopics,
+  NOT_REPORTED_AFTER_MS,
+  NOT_REPORTED_TEXT,
+  valuesOf,
+} from '../../components/diag/diagSample';
+import '../../components/panelKit.css';
+import '../../components/diag/diag.css';
+
+const NO_DEVICES: DeviceInfo[] = [];
+
+// ------------------------------------------------------------------------------------------------ data
+
+/** The device list, the hub rows with live readings, and the hub topic values (re-rendered only when one changes). */
+function useHubData() {
+  const devices = useRobot((s) => s.devices?.devices ?? NO_DEVICES);
+  const names = useMemo(() => hubTopicNames(devices), [devices]);
+  const raw = useTopicValues(names);
+  const values = useMemo(() => valuesOf(names, raw), [names, raw]);
+  const rows = useMemo(() => hubRows(devices, values), [devices, values]);
+  return { devices, rows };
+}
+
+/** true once hub readings have been arriving for NOT_REPORTED_AFTER_MS (a missing reading then is not reported). */
+function useReadingsSettled(has: boolean): boolean {
+  const since = useRef<number | null>(null);
+  const [, tick] = useState(0);
+  if (!has) since.current = null;
+  else if (since.current == null) since.current = Date.now();
+  const settled = since.current != null && Date.now() - since.current >= NOT_REPORTED_AFTER_MS;
+  useEffect(() => {
+    if (since.current == null || settled) return;
+    const t = window.setTimeout(() => tick((n) => n + 1), NOT_REPORTED_AFTER_MS - (Date.now() - since.current) + 50);
+    return () => window.clearTimeout(t);
+  }, [has, settled]);
+  return settled;
+}
+
+const volts = (v: number) => `${oneDecimal(v)} V`;
+const amps = (v: number) => `${oneDecimal(v)} A`;
+const smallAmps = (v: number) => `${formatNumber(v, 2)} A`;
+const celsius = (v: number) => `${Math.round(v)} °C`;
+
+/** One reading: the value, or "—" while it has not arrived, or "Not reported by this SDK" once it should have. */
+function Reading({ row, prop, value, format, missing }: { row: HubRow; prop: HubTopicProp; value: number | null; format(v: number): string; missing(hub: string, prop: HubTopicProp): boolean }) {
+  if (value != null) return <span className="mono">{format(value)}</span>;
+  if (missing(row.name, prop)) return <span className="hint diag-nr">{NOT_REPORTED_TEXT}</span>;
+  return (
+    <span className="muted">
+      <span aria-hidden>—</span>
+      <span className="sr-only">No reading yet</span>
+    </span>
+  );
+}
+
+function hubRole(row: HubRow): string | null {
+  if (row.parent == null) return null;
+  return row.parent ? 'parent' : 'child (RS485)';
+}
+
+function Verdict({ v }: { v: { icon: string; text: string; tone: string } }) {
+  return (
+    <span className={`badge ${v.tone} diag-badge`}>
+      <span aria-hidden>{v.icon}</span> {v.text}
+    </span>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ hub table
+
+/**
+ * The hubs: a table on a wide card, one block per hub on a narrow one, and the compact list (name, input, current,
+ * temperature, state) for the widget.  It shows its own offline, older-library, and no-hubs states.
+ */
+export function HubTable({ compact, page }: { compact?: boolean; /** Page-style states (one row) instead of widget states. */ page?: boolean }) {
+  const live = useRobotLive();
+  const replay = useRobot((s) => s.source === 'replay');
+  const hello = useRobot((s) => s.hello);
+  const devicesListed = useRobot((s) => s.devices != null);
+  const topics = useRobot((s) => s.topics);
+  const opRunning = useRobot((s) => activeOpModeName(s.opModeState) != null);
+  const faults = useDiagFaults((s) => s.faults);
+  const { devices, rows } = useHubData();
+  const settled = useReadingsSettled(hasHubReadings(rows));
+  const status = useMemo(() => hubFirmwareStatus(devices), [devices]);
+  const [boxRef, size] = useBoxSize<HTMLDivElement>();
+  // Not reported by this SDK: no hub at all has the reading once readings have been arriving for a while (a hub that
+  // stopped responding has no readings either, but that is the hub, not the SDK).
+  const reportedBySome = (prop: HubTopicProp) => rows.some((r) => topics[hubTopic(r.name, prop)] != null);
+  const missing = (_hub: string, prop: HubTopicProp) => settled && !reportedBySome(prop);
+
+  const state = (kind: 'offline' | 'waiting' | 'empty' | 'error', title: string, hint: string) =>
+    page ? <InlineState kind={kind} title={title} hint={hint} icon={kind === 'empty' ? 'list' : undefined} what="its hubs" /> : <WidgetState kind={kind} title={title} hint={hint} compact={compact} />;
+
+  if (!live) return state('offline', 'Waiting for the robot', 'Connect to the robot, or replay a recording, to see its hubs.');
+  if (hello && !hello.features.diag && !replay)
+    return state('error', 'No hub readings from this robot', 'The robot did not report hub readings. Update the Kinetic library in your project.');
+  if (!devicesListed) return state('waiting', 'Waiting for the device list', 'The hubs show as soon as the robot lists its configuration.');
+  if (!rows.length)
+    return state(
+      'empty',
+      'No hubs in this configuration',
+      'The active configuration lists no REV hub, for example the simulator without hubs or a phone Robot Controller without an Expansion Hub.',
+    );
+
+  const brownoutAt = (hub: string) => faults.find((f) => f.kind === 'brownout' && f.what === hub)?.at ?? null;
+
+  if (compact) {
+    return (
+      <ul className="diag-hub-list" aria-label="Hub health">
+        {rows.map((r) => {
+          const v = hubVerdict(r, opRunning, brownoutAt(r.name));
+          return (
+            <li key={r.name} className="diag-hub-item">
+              <div className="diag-hub-item-head">
+                <span className="diag-hub-name" title={r.name}>
+                  {r.name}
+                </span>
+                <Verdict v={v} />
+              </div>
+              {r.notResponding && <HubLedHelpButton small label="LED codes" ariaLabel={`LED codes: ${r.name} is not responding`} className="diag-hub-item-led" />}
+              <div className="diag-hub-item-vals">
+                <span>
+                  <span className="hint">Input </span>
+                  <Reading row={r} prop="inputV" value={r.inputV} format={volts} missing={missing} />
+                </span>
+                <span>
+                  <span className="hint">Current </span>
+                  <Reading row={r} prop="currentA" value={r.currentA} format={amps} missing={missing} />
+                </span>
+                <span>
+                  <span className="hint">Temp. </span>
+                  <Reading row={r} prop="tempC" value={r.tempC} format={celsius} missing={missing} />
+                </span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
+  const wide = size.width === 0 || size.width >= 780;
+  const hubCell = (r: HubRow) => {
+    const role = hubRole(r);
+    const blink = blinkText(r.address, r.parent);
+    return (
+      <div className="diag-hub-id">
+        <span className="diag-hub-name" title={r.name}>
+          {r.name}
+        </span>
+        <span className="hint">{[role, r.address != null ? `address ${r.address}` : null, blink].filter(Boolean).join(' · ') || 'Not reported'}</span>
+        {r.notResponding && <HubLedHelpButton small label="LED codes" ariaLabel={`LED codes: ${r.name} is not responding`} />}
+      </div>
+    );
+  };
+  const inputCell = (r: HubRow) => (
+    <div className="diag-stack">
+      <Reading row={r} prop="inputV" value={r.inputV} format={volts} missing={missing} />
+      {r.minInputV != null && <span className="hint">min {volts(r.minInputV)} since INIT</span>}
+      <Verdict v={hubVerdict(r, opRunning, brownoutAt(r.name))} />
+    </div>
+  );
+  const currentCell = (r: HubRow) => (
+    <div className="diag-stack" title={HUB_LIMITS_TITLE}>
+      <Reading row={r} prop="currentA" value={r.currentA} format={amps} missing={missing} />
+      {r.gpioA != null && <span className="hint diag-nowrap">GPIO {smallAmps(r.gpioA)}</span>}
+      {r.i2cA != null && <span className="hint diag-nowrap">I2C {smallAmps(r.i2cA)}</span>}
+    </div>
+  );
+  const bulkCell = (r: HubRow) =>
+    r.bulkMode ? (
+      r.bulkMode === 'OFF' ? (
+        <span className="badge warn diag-badge" title="Each read costs one hub command. gm0 recommends AUTO.">
+          <span aria-hidden>!</span> OFF
+        </span>
+      ) : (
+        <span className="mono">{r.bulkMode}</span>
+      )
+    ) : missing(r.name, 'bulkMode') ? (
+      <span className="hint diag-nr">{NOT_REPORTED_TEXT}</span>
+    ) : (
+      <span className="muted">—</span>
+    );
+  const firmwareCell = (r: HubRow) => {
+    const fw = status.hubs.find((h) => h.name === r.name);
+    const note = firmwareNote(status, r.name);
+    return (
+      <div className="diag-stack">
+        <span className="mono">{fw?.version?.text ?? r.firmware ?? '—'}</span>
+        {note && <Verdict v={note} />}
+        {r.serial && (
+          <span className="hint diag-nowrap">
+            Serial <span className="mono diag-serial">{r.serial}</span>
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div ref={boxRef} className="diag-hubs">
+      {wide ? (
+        <div className="table-box">
+          <table className="table diag-hub-table" aria-label="Hubs">
+            <thead>
+              <tr>
+                <th scope="col">Hub</th>
+                <th scope="col">Input</th>
+                <th scope="col">5 V rail</th>
+                <th scope="col" title={HUB_LIMITS_TITLE}>
+                  Current
+                </th>
+                <th scope="col">Temp.</th>
+                <th scope="col">Bulk reads</th>
+                <th scope="col">Firmware</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.name}>
+                  <td>{hubCell(r)}</td>
+                  <td className="diag-col-input">{inputCell(r)}</td>
+                  <td>
+                    <Reading row={r} prop="auxV" value={r.auxV} format={volts} missing={missing} />
+                  </td>
+                  <td>{currentCell(r)}</td>
+                  <td>
+                    <Reading row={r} prop="tempC" value={r.tempC} format={celsius} missing={missing} />
+                  </td>
+                  <td>{bulkCell(r)}</td>
+                  <td>{firmwareCell(r)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <ul className="diag-hub-cards" aria-label="Hubs">
+          {rows.map((r) => (
+            <li key={r.name} className="diag-hub-card">
+              {hubCell(r)}
+              <dl className="diag-kv">
+                <div>
+                  <dt>Input</dt>
+                  <dd>{inputCell(r)}</dd>
+                </div>
+                <div>
+                  <dt>5 V rail</dt>
+                  <dd>
+                    <Reading row={r} prop="auxV" value={r.auxV} format={volts} missing={missing} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>Current</dt>
+                  <dd>{currentCell(r)}</dd>
+                </div>
+                <div>
+                  <dt>Temperature</dt>
+                  <dd>
+                    <Reading row={r} prop="tempC" value={r.tempC} format={celsius} missing={missing} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>Bulk reads</dt>
+                  <dd>{bulkCell(r)}</dd>
+                </div>
+                <div>
+                  <dt>Firmware</dt>
+                  <dd>{firmwareCell(r)}</dd>
+                </div>
+              </dl>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ motor current
+
+/** The highest monitor rate at which the robot still reads each motor's current (§3.2). */
+const MOTOR_CURRENT_MAX_HZ = 5;
+
+/**
+ * One bar per motor, grouped by hub and sorted by port, on a 0 to 10 A scale with a marker at the "Warn above" setting.
+ * A motor above the setting on two readings in a row gets an "Over-current" chip (the latched fault).  Shown while
+ * the monitor reads every device at 5 Hz or slower; otherwise a hint says how to turn it on.
+ */
+export function MotorCurrentTable({ title }: { /** A heading over the bars or the hint (the Hubs card). */ title?: string }) {
+  const live = useRobotLive();
+  const replay = useRobot((s) => s.source === 'replay');
+  const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
+  const devices = useRobot((s) => s.devices?.devices ?? NO_DEVICES);
+  const { enabled, hz, busy } = useHwMonitor();
+  const { motorWarnAmps } = useDiagSettings();
+  const faults = useDiagFaults((s) => s.faults);
+  const names = useMemo(() => motorCurrentTopics(devices), [devices]);
+  const raw = useTopicValues(names);
+  const values = useMemo(() => valuesOf(names, raw), [names, raw]);
+  const groups = useMemo(() => motorCurrentBars(devices, values, motorWarnAmps), [devices, values, motorWarnAmps]);
+  if (!live || !names.length) return null;
+  const withTitle = (node: ReactNode) =>
+    title ? (
+      <div className="sp-col" style={{ gap: 8 }}>
+        <h3 className="sp-section-title">{title}</h3>
+        {node}
+      </div>
+    ) : (
+      node
+    );
+  const any = groups.some((g) => g.bars.some((b) => b.amps != null));
+  const reading = replay || (enabled && hz <= MOTOR_CURRENT_MAX_HZ);
+  if (!reading && !any) {
+    const fast = enabled && hz > MOTOR_CURRENT_MAX_HZ;
+    return withTitle(
+      <div className="sp-note diag-motor-hint">
+        <span aria-hidden>ⓘ</span>
+        <span>
+          {fast
+            ? `Motor current is read only at ${MOTOR_CURRENT_MAX_HZ} Hz or slower. Live readings run at ${hz} Hz now.`
+            : `Turn on Live readings at ${MOTOR_CURRENT_MAX_HZ} Hz or slower to see each motor's current. They use some of the robot's bus time.`}{' '}
+          {connected && (
+            <button type="button" className="diag-link" disabled={busy} onClick={() => void useHwMonitor.getState().set(true, fast ? MOTOR_CURRENT_MAX_HZ : 2)}>
+              {fast ? `Set ${MOTOR_CURRENT_MAX_HZ} Hz` : 'Turn on at 2 Hz'}
+            </button>
+          )}
+        </span>
+      </div>
+    );
+  }
+  const markerPct = Math.min(100, Math.max(0, (motorWarnAmps / MOTOR_BAR_MAX_A) * 100));
+  return withTitle(
+    <div className="diag-motors" style={{ ['--diag-mark' as string]: `${markerPct}%` }}>
+      {groups.map((g) => (
+        <div key={g.hub ?? '?'} className="diag-motor-group" role="group" aria-label={g.hub ?? 'Hub not reported'}>
+          <h4 className="diag-motor-hub">{g.hub ?? 'Hub not reported'}</h4>
+          {g.bars.map((b) => {
+            const tripped = faults.some((f) => f.kind === 'overCurrent' && f.what === b.name);
+            return (
+              <div key={b.name} className="diag-motor-row">
+                <span className="diag-motor-name" title={b.name}>
+                  <span className="mono">{b.name}</span>
+                  {b.port != null && <span className="hint"> port {b.port}</span>}
+                </span>
+                <span className={`diag-bar ${b.above ? 'above' : ''}`} aria-hidden>
+                  <span className="diag-bar-fill" style={{ width: `${(b.frac * 100).toFixed(1)}%` }} />
+                  <span className="diag-bar-mark" />
+                </span>
+                <span className="diag-motor-val">
+                  <span className="mono">{b.amps != null ? amps(b.amps) : '—'}</span>
+                  {b.above && !tripped && (
+                    <span className="badge warn diag-badge">
+                      <span aria-hidden>!</span> Above {oneDecimal(motorWarnAmps)} A
+                    </span>
+                  )}
+                  {tripped && (
+                    <span className="badge err diag-badge">
+                      <span aria-hidden>✕</span> Over-current
+                    </span>
+                  )}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+      <p className="hint diag-motor-scale">
+        Bars run from 0 to {MOTOR_BAR_MAX_A} A. The line marks the warning at {oneDecimal(motorWarnAmps)} A (Settings, Network, Robot health).
+      </p>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ widget
+
+export interface HubHealthConfig {
+  showMotors: boolean;
+}
+
+export const HUB_HEALTH_DEFAULTS: HubHealthConfig = { showMotors: false };
+
+function HubHealthWidget({ config: raw }: WidgetProps<HubHealthConfig>) {
+  const config = { ...HUB_HEALTH_DEFAULTS, ...raw };
+  const ref = useRef<HTMLDivElement>(null);
+  const { live, setLive } = useHubSampling(ref, 'hubHealthWidget');
+  const robotLive = useRobotLive();
+  return (
+    <div ref={ref} className={`sp-col sp-fill diag-widget ${robotLive ? '' : 'ws-host'}`}>
+      {robotLive && (
+        <div className="diag-widget-bar">
+          <Switch checked={live} onChange={setLive} label="Live hub readings" title="Read the hubs once a second while this is on screen" />
+        </div>
+      )}
+      <div className="sp-grow diag-widget-body">
+        <HubTable compact />
+        {config.showMotors && robotLive && <MotorCurrentTable />}
+      </div>
+    </div>
+  );
+}
+
+function HubHealthSettings({ config: raw, setConfig }: WidgetSettingsProps<HubHealthConfig>) {
+  const config = { ...HUB_HEALTH_DEFAULTS, ...raw };
+  return (
+    <div className="form-grid">
+      <Row label="Motor current">
+        <label className="checkbox">
+          <input type="checkbox" checked={config.showMotors} onChange={(e) => setConfig({ showMotors: e.target.checked })} /> Show each motor's current under the hubs
+        </label>
+      </Row>
+    </div>
+  );
+}
+
+export const hubHealthWidget: WidgetDefinition<HubHealthConfig> = {
+  type: 'hubHealth',
+  name: 'Hub health',
+  category: 'Robot',
+  description: 'Each REV hub: input voltage with a plain verdict, current, temperature, and state. Optional motor current.',
+  defaultSize: { w: 4, h: 3 },
+  minSize: { w: 3, h: 3 },
+  icon: '🔋',
+  defaultConfig: () => ({ ...HUB_HEALTH_DEFAULTS }),
+  fit: (t) => (/^HW\/[^/]+\/(inputV|minInputV|currentA|tempC|notResponding)$/.test(t.name) ? 3 : 0),
+  component: HubHealthWidget,
+  settings: HubHealthSettings,
+};

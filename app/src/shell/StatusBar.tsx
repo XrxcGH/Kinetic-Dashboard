@@ -14,6 +14,8 @@ import { useFitLevel } from './useFitLevel';
 import { useAppInfo } from '../lib/hooks';
 import { useTeamIdentity } from '../lib/appSettings';
 import { teamLabel, teamLine } from '../lib/teamIdentity';
+// side effect: the robot health watcher latches app-side faults on every page (this bar is always mounted)
+import '../robot/diagWatch';
 
 // Levels, in the order details give way (each one is also in a tooltip or on the connection bar).
 const LV_NO_VERSION = 1; // the app version (Settings > About has it)
