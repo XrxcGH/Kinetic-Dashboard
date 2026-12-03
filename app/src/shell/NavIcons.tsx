@@ -49,6 +49,14 @@ const NAV_ICONS: Record<string, ReactNode> = {
       <circle {...S} cx="4.5" cy="12" r="1.5" />
     </>
   ),
+  // Mechanisms: a lift carriage on its rails with an up-and-down arrow.
+  mechanisms: (
+    <>
+      <path {...S} d="M3 14V2M9 14V2" />
+      <rect {...S} x="3.8" y="6.6" width="4.4" height="3" rx="0.7" />
+      <path {...S} d="M12.6 3.2v9.6M11 4.8l1.6-1.6 1.6 1.6M11 11.2l1.6 1.6 1.6-1.6" />
+    </>
+  ),
   // Shooter & Vision: a crosshair.
   shooter: (
     <>

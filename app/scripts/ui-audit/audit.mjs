@@ -1424,6 +1424,68 @@ async function visitDriveTuning(page, combo, p) {
   await closeDialogs(page);
 }
 
+/**
+ * Mechanisms (item 7a plan A3b): New mechanism (the Type step with its six type cards), Lift, Create, the Devices step
+ * empty and with two motors, then each step of the rail (Type with units and gravity, Calibrate, Check, Tune, Save),
+ * and the Remove setup dialog, which removes the lift again so later pages see the project unchanged.  No test is
+ * started and nothing is saved: the audit's combos share one simulator.
+ */
+async function visitMechanisms(page, combo, p) {
+  const body = (id) => page.waitForSelector(`[data-mech-body="${id}"]`, { timeout: 5000 });
+  const click = (sel) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (!el || el.disabled) return false;
+      el.click();
+      return true;
+    }, sel);
+  const made = await step(combo, p, 'New mechanism', async () => {
+    if (!(await click('[data-mech-new]'))) throw new Error('No "New mechanism" card on the Mechanisms page');
+    await body('type');
+    await settle(page, 250);
+    await capture(page, combo, p, 'New mechanism');
+    if (!(await click('[data-mech-type="lift"] input'))) throw new Error('No Lift type card in the Type step');
+    await settle(page, 150);
+    if (!(await click('[data-mech-create]'))) throw new Error('"Create lift" is missing or disabled after picking Lift');
+    await body('devices');
+    await settle(page, 250);
+    await capture(page, combo, p, 'Lift: Devices');
+  });
+  if (!made) return;
+  await step(combo, p, 'Lift: Devices with two motors', async () => {
+    if (!(await click('[data-mech-add-motor]'))) throw new Error('No "Add a motor" button in the Devices step');
+    await page.waitForSelector('[data-mech-motor="0"]', { timeout: 3000 });
+    await click('[data-mech-add-motor]');
+    await page.waitForSelector('[data-mech-motor="1"]', { timeout: 3000 });
+    await settle(page, 250);
+    await capture(page, combo, p, 'Lift: Devices with two motors');
+  });
+  for (const id of ['type', 'calibrate', 'check', 'tune', 'save']) {
+    await step(combo, p, `Lift: ${id}`, async () => {
+      if (!(await click(`[data-mech-step="${id}"]`))) throw new Error(`No "${id}" step in the Mechanisms rail`);
+      await body(id);
+      await settle(page, 250);
+      await capture(page, combo, p, `Lift: ${id}`);
+    });
+  }
+  await step(combo, p, 'Dialog: Remove setup', async () => {
+    await click('[data-mech-step="type"]');
+    await body('type');
+    if (!(await click('[data-mech-remove]'))) throw new Error('No "Remove setup" button in the Type step');
+    await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+    await settle(page, 400);
+    await capture(page, combo, p, 'Dialog: Remove setup', { shotAlways: true });
+    const ok = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => x.textContent.trim() === 'Remove setup');
+      b?.click();
+      return !!b;
+    });
+    if (!ok) throw new Error('The Remove setup dialog has no "Remove setup" button');
+    await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 3000 });
+  });
+  await closeDialogs(page);
+}
+
 async function auditCombo(browser, combo, allPages) {
   const pages = comboPages(combo, allPages);
   if (!pages.length) return;
@@ -1459,6 +1521,7 @@ async function auditCombo(browser, combo, allPages) {
       if (p.id === 'autobuilder') await visitAutoBuilder(page, combo, p);
       if (p.id === 'controllers') await visitControllers(page, combo, p);
       if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
+      if (p.id === 'mechanisms') await visitMechanisms(page, combo, p);
       if (p.id === 'dashboard' && combo.sidePanel) await visitSidePanel(page, combo, p);
       if (combo.shellMenus) await visitMenus(page, combo, p);
       if (combo.deep) {

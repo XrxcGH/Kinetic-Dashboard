@@ -1,0 +1,714 @@
+/* Mechanisms page (MechanismsPage.tsx and pages/mechanisms/*).  Theme tokens only, so both themes follow; every state has
+   an icon and words, never color alone; text wraps instead of clipping, from 1000 x 640 to 4K.  The layout follows the
+   page's own width (a container), so a collapsed or open side menu both fit. */
+
+.mx-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  container-type: inline-size;
+  container-name: mx-page;
+}
+.mx-page p {
+  margin: 0;
+}
+.mx-page .page-header {
+  margin-bottom: 0;
+}
+.mx-ic {
+  flex: none;
+}
+
+/* ------------------------------------------------------------------------------------------------ project bar */
+.mx-project {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+}
+.mx-project-icon {
+  flex: none;
+  display: inline-flex;
+  color: var(--accent);
+}
+.mx-project-text {
+  flex: 1 1 280px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mx-project-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.mx-project-where {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.mx-project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+.mx-project-actions .btn {
+  gap: 6px;
+}
+
+/* ------------------------------------------------------------------------------------------------ mechanism cards */
+.mx-card-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mx-card-list > li {
+  display: flex;
+  min-width: 0;
+}
+.mx-mech {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 64px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.mx-mech:hover {
+  background: var(--panel-hover);
+}
+.mx-mech-on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.mx-mech-new {
+  border-style: dashed;
+  background: transparent;
+}
+.mx-mech-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.mx-mech-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.mx-mech-name {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.mx-mech-type,
+.mx-mech-status,
+.mx-mech-date {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.mx-mech-status {
+  color: var(--text);
+}
+
+/* ------------------------------------------------------------------------------------------------ layout */
+/* Narrow (the usual laptop): the rail with the safety column under it on the left, the step on the right.  Wide: rail,
+   step, and safety column side by side.  Very narrow: one column. */
+.mx-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
+  grid-template-areas:
+    'rail body'
+    'side body';
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: var(--space-3) var(--space-4);
+  min-width: 0;
+}
+@container mx-page (min-width: 1180px) {
+  .mx-layout {
+    grid-template-columns: minmax(180px, 210px) minmax(0, 1fr) minmax(260px, 310px);
+    grid-template-areas: 'rail body side';
+    grid-template-rows: auto;
+  }
+}
+@container mx-page (max-width: 620px) {
+  .mx-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'rail'
+      'body'
+      'side';
+  }
+}
+.mx-rail {
+  grid-area: rail;
+  min-width: 0;
+}
+.mx-body {
+  grid-area: body;
+  min-width: 0;
+  --panel-pad: var(--space-4);
+}
+.mx-side {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* ------------------------------------------------------------------------------------------------ rail */
+.mx-rail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+}
+.mx-rail-step {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px var(--space-2);
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.mx-rail-step:where(:hover:not(.mx-rail-current)) {
+  background: var(--panel-hover);
+}
+.mx-rail-current {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  box-shadow: var(--shadow-1);
+}
+.mx-rail-step:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.mx-rail-locked {
+  cursor: not-allowed;
+}
+.mx-rail-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  color: var(--text-2);
+}
+.mx-rail-done .mx-rail-icon {
+  color: var(--go);
+}
+.mx-rail-warn .mx-rail-icon {
+  color: var(--warn);
+}
+.mx-rail-block .mx-rail-icon {
+  color: var(--stop);
+}
+.mx-rail-current .mx-rail-icon {
+  color: inherit;
+}
+.mx-rail-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.mx-rail-label {
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.mx-rail-state {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.mx-rail-current .mx-rail-state {
+  color: inherit;
+}
+
+/* ------------------------------------------------------------------------------------------------ step body */
+.mx-step-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.mx-body-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.mx-body-title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.mx-body-hint {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.mx-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+}
+.mx-card-title {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+/* a fieldset's legend sits on the border unless it floats; keep it inside the card like an h3 */
+.mx-types > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--space-2);
+}
+.mx-types > legend + * {
+  clear: both;
+}
+.mx-optional {
+  font-weight: 500;
+  color: var(--text-2);
+}
+.mx-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.mx-note > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.mx-note-err {
+  color: var(--text);
+}
+.mx-note-err > svg {
+  color: var(--stop);
+}
+.mx-empty {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.mx-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--info-soft, var(--accent-soft));
+  font-size: 13.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.mx-callout > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.mx-callout-warn {
+  background: var(--warn-soft);
+}
+.mx-callout-warn > svg {
+  color: var(--warn);
+}
+.mx-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.mx-actions-end {
+  justify-content: flex-end;
+}
+.mx-actions .btn {
+  gap: 6px;
+}
+.mx-remove {
+  margin-right: auto;
+}
+
+/* ------------------------------------------------------------------------------------------------ fields */
+.mx-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--space-2) var(--space-3);
+  align-items: end;
+  min-width: 0;
+}
+.mx-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+}
+.mx-field > span {
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.mx-field > .input,
+.mx-field > .select {
+  width: 100%;
+  min-width: 0;
+}
+.mx-field-name {
+  max-width: 360px;
+}
+.mx-field-wide {
+  grid-column: span 2;
+}
+@container mx-page (max-width: 900px) {
+  .mx-field-wide {
+    grid-column: auto;
+  }
+}
+.mx-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.mx-check > input {
+  flex: none;
+  margin: 0;
+}
+
+/* ------------------------------------------------------------------------------------------------ type cards */
+.mx-type-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: var(--space-2);
+}
+.mx-type {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  cursor: pointer;
+}
+.mx-type:hover {
+  background: var(--panel-hover);
+}
+.mx-type-on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.mx-type > input {
+  flex: none;
+  margin-top: 4px;
+}
+.mx-type-icon {
+  flex: none;
+  display: inline-flex;
+  color: var(--accent);
+}
+.mx-type-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.mx-type-label {
+  font-size: 13.5px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.mx-type-hint {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------------------------------------ devices */
+.mx-motors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mx-motor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+.mx-motor-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.mx-motor-fields > .mx-field {
+  flex: 0 1 130px;
+}
+.mx-motor-fields > .mx-field-grow {
+  flex: 1 1 180px;
+}
+.mx-motor-fields > .mx-remove {
+  margin-right: 0;
+  margin-left: auto;
+}
+.mx-issues {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mx-issue {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.mx-issue-icon {
+  flex: none;
+  display: inline-flex;
+  margin-top: 2px;
+}
+.mx-issue-error .mx-issue-icon {
+  color: var(--stop);
+}
+.mx-issue-warning .mx-issue-icon {
+  color: var(--warn);
+}
+.mx-tag {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-2);
+  vertical-align: 1px;
+}
+.mx-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+.mx-facts dt,
+.mx-limits dt,
+.mx-readout-list dt {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.mx-facts dd,
+.mx-limits dd,
+.mx-readout-list dd {
+  margin: 0;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------------------------------------ safety column */
+.mx-safety,
+.mx-readout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  --panel-pad: var(--space-3);
+}
+.mx-side-title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.3;
+}
+.mx-checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mx-check-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.mx-check-line > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.mx-check-line > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mx-check-ok > svg {
+  color: var(--go);
+}
+.mx-check-warn > svg {
+  color: var(--warn);
+}
+.mx-check-block > svg {
+  color: var(--stop);
+}
+.mx-check-unknown > svg {
+  color: var(--text-2);
+}
+.mx-init {
+  align-self: flex-start;
+  gap: 6px;
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+.mx-limits,
+.mx-readout-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+}
+.mx-limits > div,
+.mx-readout-list > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px var(--space-2);
+  min-width: 0;
+}
+.mx-checkline {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 24px;
+  padding: 2px 0;
+  font-size: 13px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.mx-checkline > input {
+  flex: none;
+  margin-top: 3px;
+}
+.mx-checkline > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mx-side-note {
+  font-size: 12.5px;
+}
+
+/* ------------------------------------------------------------------------------------------------ empty state */
+.mx-empty-state {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  --panel-pad: var(--space-5);
+}
+
+/* An icon plus a sentence: the sentence takes the rest of the row, so a short one does not read as uneven padding. */
+.mx-callout > span,
+.mx-note > span,
+.mx-issue > span:last-child,
+.mx-check-line > span {
+  flex: 1 1 auto;
+}
