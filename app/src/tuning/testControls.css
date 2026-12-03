@@ -1,0 +1,212 @@
+/* Test controls (TestControls.tsx) and the scatter fit (ScatterFit.tsx).  Theme tokens only, so both themes follow;
+   every state has an icon and words, never color alone; text wraps instead of clipping. */
+
+/* ------------------------------------------------------------------------------------------------ test controls */
+.tc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.tc p {
+  margin: 0;
+}
+.tc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.tc-start,
+.tc-stop {
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  font-size: 15px;
+  white-space: normal;
+  text-align: center;
+}
+.tc-stop {
+  min-width: 120px;
+  letter-spacing: 0.04em;
+}
+.tc-hold {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.tc-hold.held {
+  box-shadow: 0 0 0 3px var(--go-soft), var(--shadow-1);
+}
+.tc-ic {
+  flex: none;
+}
+
+.tc-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+}
+.tc-status-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.tc-elapsed {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.tc-word {
+  font-weight: 700;
+}
+.tc-detail {
+  color: var(--text-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* State modifiers are tc-st-*: tc-stop and tc-fault already name the STOP button and the fault card. */
+.tc-st-run .tc-ic {
+  color: var(--go);
+}
+.tc-st-stop .tc-ic,
+.tc-st-fault .tc-ic {
+  color: var(--stop);
+}
+.tc-st-done .tc-ic {
+  color: var(--accent);
+}
+.tc-st-idle .tc-ic {
+  color: var(--muted);
+}
+
+.tc-blocked {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--text-2);
+  font-size: 13px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tc-blocked .tc-ic {
+  margin-top: 1px;
+  color: var(--warn);
+}
+
+.tc-fault {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--stop);
+  border-left-width: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--stop-soft);
+  color: var(--text);
+  min-width: 0;
+}
+.tc-fault > .tc-ic {
+  color: var(--stop);
+  margin-top: 2px;
+}
+.tc-fault-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 1 1 200px;
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.tc-fault-title {
+  font-weight: 700;
+}
+.tc-fault-help {
+  color: var(--text-2);
+}
+.tc-fault-error {
+  font-weight: 600;
+}
+.tc-clear {
+  align-self: center;
+}
+
+.tc-hint {
+  color: var(--text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------------------------------------ scatter fit */
+.sf {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.sf p {
+  margin: 0;
+}
+.sf-plot {
+  height: 280px;
+  min-height: 200px;
+}
+.sf-plot:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.sf-canvas {
+  position: absolute;
+  inset: 8px 8px 2px 2px;
+  overflow: hidden;
+}
+.sf-c-used {
+  color: var(--accent);
+}
+.sf-c-line {
+  color: var(--text);
+}
+.sf-swatch-hollow,
+.sf-swatch-ring {
+  flex: none;
+  border-radius: 50%;
+  background: transparent;
+}
+.sf-swatch-hollow {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--muted);
+}
+.sf-swatch-ring {
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid var(--warn);
+}
+.sf-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.sf-summary {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.sf-note {
+  font-size: 12px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+/* The box being selected: an outline as well as the shared fill, so it shows on any point color. */
+.sf-plot .uplot .u-select {
+  outline: 1px dashed var(--accent);
+}

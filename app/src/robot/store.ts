@@ -8,7 +8,8 @@
 import { create } from 'zustand';
 import type {
   ClientMsg, CompetitionMsg, DevicesMsg, GamepadStatusMsg, HelloMsg, LogMsg, OpModeInfo, OpModeStateMsg, ResultMsg,
-  ServerMsg, TelemetryMsg, TopicInfo, TopicValue, TunableField, TunableGroup, TunablesManifestExtras,
+  ServerMsg, TelemetryMsg, TestProgressMsg, TestResultMsg, TestSamplesMsg, TopicInfo, TopicValue, TunableField, TunableGroup,
+  TunablesManifestExtras,
 } from '@shared/protocol';
 import { COMPETITION_SETTING_KEY, DEFAULT_PORT, DEFAULT_ROBOT_HOST, PROTOCOL_VERSION } from '@shared/protocol';
 import { clearHistory, pushSample, toNumber } from './history';
@@ -112,6 +113,13 @@ export interface RobotStore {
   /** Replay transport state; null when live. */
   replay: ReplayInfo | null;
 
+  /**
+   * true while a Drive Tuning test runs (set by robot/testSession.ts): UPDATER-SPEC defers its pop-up then
+   * (shell/update/updateStore.ts useRobotBusy), and the page asks before navigating away.
+   */
+  driveTuningActive: boolean;
+  setDriveTuningActive(on: boolean): void;
+
   connect(host?: string, port?: number): void;
   disconnect(): void;
   setAutoReconnect(on: boolean): void;
@@ -147,6 +155,27 @@ const listeners = new Set<Listener>();
 export function onRobotMessage(cb: Listener): () => void {
   listeners.add(cb);
   return () => listeners.delete(cb);
+}
+
+// ------------------------------------------------------------------------------------------------
+// Tuning-test messages (testProgress, testResult, testSamples) go to robot/testSession.ts through this sink.  Only
+// live messages: a replayed test is history, not the test running now.  (onRobotMessage listeners get them too.)
+// ------------------------------------------------------------------------------------------------
+export type TestServerMsg = TestProgressMsg | TestResultMsg | TestSamplesMsg;
+type TestListener = (msg: TestServerMsg) => void;
+const testListeners = new Set<TestListener>();
+export function onTestMessage(cb: TestListener): () => void {
+  testListeners.add(cb);
+  return () => testListeners.delete(cb);
+}
+function routeTestMessage(msg: TestServerMsg) {
+  for (const l of testListeners) {
+    try {
+      l(msg);
+    } catch (e) {
+      console.error(e);
+    }
+  }
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -415,6 +444,11 @@ export const useRobot = create<RobotStore>((set, get) => {
         if (s.competitionRobot == null && !s.competitionLocal) notify((msg.message || COMPETITION_ROBOT_DEFAULT).trim(), 'info');
         break;
       }
+      case 'testProgress':
+      case 'testResult':
+      case 'testSamples':
+        if (!replayActive && !draft) routeTestMessage(msg);
+        break;
       case 'pong': {
         const sent = pingSent.get(msg.id);
         if (sent != null) {
@@ -648,6 +682,11 @@ export const useRobot = create<RobotStore>((set, get) => {
     competitionRobot: null,
     source: 'live',
     replay: null,
+    driveTuningActive: false,
+
+    setDriveTuningActive(on) {
+      if (!!on !== get().driveTuningActive) set({ driveTuningActive: !!on });
+    },
 
     connect(host, port) {
       const h = (host ?? get().host).trim() || DEFAULT_ROBOT_HOST;
