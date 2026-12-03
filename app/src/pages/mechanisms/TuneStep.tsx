@@ -12,7 +12,12 @@ import { motorById, parseMotorCatalog } from '@shared/motorCatalog';
 import { useRobot } from '../../robot/store';
 import { testSession } from '../../robot/testSession';
 import { GainEditor, mechanismGainTarget } from '../../tuning/GainEditor';
-import { ResponseGraph } from '../../tuning/ResponseGraph';
+import { TimeChart, type ChartSeries } from '../../widgets/basic/TimeChart';
+import { atSpeedBands, flywheelResponse, mechanismResponse } from '../../widgets/basic/graphPresets';
+import { useThrottledTopic } from '../../dashboard/widgetEnv';
+import { useElementSize } from '../../lib/canvas';
+import { SERIES_COLORS } from '../../lib/theme';
+import { listText } from '../../lib/text';
 import { ScatterFit } from '../../tuning/ScatterFit';
 import type { LineFit } from '../../tuning/characterize/fit';
 import { Icon } from '../../components/icons';
@@ -237,23 +242,83 @@ function StepsTable({ run, units }: { run: CardRun; units: string }) {
   );
 }
 
-/** The topics a running KineticMechanismControl publishes for this mechanism (KineticMechanism leaves). */
-function responseGraph(name: string, k: KineticMechanism) {
-  // TODO(7a A2b): use the mechanismResponse / flywheelResponse graph presets (role resolution) once they exist.
-  const units = spins(k) ? `${k.units}/s` : k.units;
+const RESPONSE_GRAPH_H = 180;
+
+/**
+ * The live graph of a run: the mechanismResponse preset (a lift, arm, or turret) or the flywheelResponse preset with
+ * its at-speed band (a flywheel or roller), for the mechanism group a running KineticMechanismControl publishes (the
+ * mechanism's name).  Every line is found by role (graphPresets.ts); the setpoint is dashed and stepped, applied volts
+ * are on the right axis, and the legend names each line (with "R" for the right axis), so no line is told by color
+ * alone.
+ */
+function PresetResponseGraph({ name, kinetic: k }: { name: string; kinetic: KineticMechanism }) {
+  const topics = useRobot((s) => s.topics);
+  const fly = spins(k);
+  const preset = useMemo(() => {
+    if (!fly) return { cfg: mechanismResponse(topics, name), band: null };
+    const cfg = flywheelResponse(topics, name);
+    return { cfg, band: cfg.band };
+  }, [topics, name, fly]);
+  const target = useThrottledTopic(preset.band?.topic || undefined);
+  const bands = preset.band ? atSpeedBands(target, preset.band) : undefined;
+  const [ref, size] = useElementSize<HTMLDivElement>();
+  const units = fly ? `${k.units}/s` : k.units;
+  const series: ChartSeries[] = preset.cfg.series.map((s, i) => ({ ...s, color: `var(--series-${(i % 8) + 1}, ${SERIES_COLORS[i % SERIES_COLORS.length]})` }));
+  if (!series.length) {
+    return (
+      <div className="mx-graph" data-mech-graph="waiting">
+        <p className="mx-note">
+          <span>The graph shows once the robot sends the measured value of {name} (Kinetic.mechanism).</span>
+        </p>
+      </div>
+    );
+  }
+  const split = series.some((s) => s.axis === 'right') && series.some((s) => s.axis !== 'right');
+  const names = (right: boolean) => listText(series.filter((s) => (s.axis === 'right') === right).map((s) => s.label ?? s.topic));
+  const label = `${names(false)} (${units})${split ? `, with ${names(true).toLowerCase()} on the right axis` : ''}${
+    bands?.length ? `, and the ±${Math.round((preset.band?.frac ?? 0) * 100)}% at-speed band` : ''
+  }, over the last ${preset.cfg.windowSec} seconds`;
   return (
-    <div className="mx-graph">
-      <ResponseGraph
-        setpointTopic={`${name}/Setpoint`}
-        measTopic={`${name}/Measured`}
-        outputTopic={`${name}/Output`}
-        windowSec={8}
-        showError
-        setpointLabel="Setpoint"
-        measLabel="Measured"
-        units={units}
-        {...(spins(k) ? { bandFrac: 0.05 } : {})}
-      />
+    <div className="mx-graph" data-mech-graph>
+      <div className="bw-legend">
+        <ul className="bw-legend-chips" aria-label="Lines" style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+          {series.map((s) => (
+            <li key={s.topic} className="bw-legend-chip" title={`${s.label}: ${s.topic}${split && s.axis === 'right' ? ', right axis' : ''}`}>
+              <span
+                className={s.dashed ? 'bw-swatch dashed' : 'bw-swatch'}
+                style={{ background: s.dashed ? `linear-gradient(90deg, ${s.color} 0 4px, transparent 4px 7px, ${s.color} 7px)` : s.color }}
+              />
+              <span>{s.label}</span>
+              {split && s.axis === 'right' && (
+                <span className="bw-legend-axis">
+                  <span aria-hidden>R</span>
+                  <span className="sr-only">right axis</span>
+                </span>
+              )}
+            </li>
+          ))}
+          {!!bands?.length && (
+            <li className="bw-legend-chip">
+              <span className="bw-swatch" style={{ background: 'var(--go-soft)', border: '1px solid var(--go)', borderRadius: 2 }} />
+              <span>At-speed band</span>
+            </li>
+          )}
+        </ul>
+      </div>
+      <div ref={ref} style={{ height: RESPONSE_GRAPH_H, minWidth: 0 }}>
+        {size.width > 0 && (
+          <TimeChart
+            series={series}
+            width={size.width}
+            height={RESPONSE_GRAPH_H}
+            windowSec={preset.cfg.windowSec}
+            zeroLine={preset.cfg.zeroLine}
+            rightLabel={preset.cfg.rightLabel}
+            bands={bands}
+            ariaLabel={`Graph of ${label}`}
+          />
+        )}
+      </div>
     </div>
   );
 }
@@ -296,7 +361,7 @@ function StepRunCard({ name, kinetic: k, onBlocks, title, summary, done }: Pick<
       ]}
       params={(v) => testParams(name, k, { setpoints: [v.a, v.b, v.a], holdS: v.holdS })}
       setup={<p className="mx-note"><span>Change a gain between runs and watch the graph: setpoint dashed, measured solid.</span></p>}
-      liveGraph={responseGraph(name, k)}
+      liveGraph={<PresetResponseGraph name={name} kinetic={k} />}
       result={(run) => <StepsTable run={run} units={units} />}
       done={done}
     />
@@ -434,7 +499,7 @@ function SetpointsCard({
           startLabel={`Hold to run ${chosen.name || 'it'}`}
           blockedReason={!tpuOf(k) ? 'Calibrate first.' : isPositionType(k.type) && !k.limits ? 'Set the soft limits in Calibrate first.' : null}
           params={() => ({ ...testParams(name, k, { setpoints: [chosen.value], holdS: 1 }), setpointName: chosen.name })}
-          liveGraph={responseGraph(name, k)}
+          liveGraph={<PresetResponseGraph name={name} kinetic={k} />}
           result={(r) => <StepsTable run={r} units={units} />}
         >
           <label className="mx-field">

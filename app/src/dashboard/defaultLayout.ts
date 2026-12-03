@@ -6,7 +6,12 @@
 // canvas by packTab() (layoutPack.ts); their cards find their data by role, so they are the same for every robot.
 // Only Tuning is still feature-driven.  Which layouts may be redrawn is decided by layoutRevAction() (layoutRev.ts):
 // only the untouched current default, never a layout the user changed or one an older generation drew.
-import type { TopicInfo } from '@shared/protocol';
+//
+// Item 7a A2b (MECHANISM-TOOLS-SPEC §4.6.1): the Testing tab also gets a graph (the mechanismResponse preset,
+// graphPresets.ts) for each mechanism group after the first, under the slot cards: the "Target vs. actual" card shows
+// the first group.  The groups are recorded with the robot features ('mechanism:<group>', MechanismFeature), so the
+// layout is the same for the same record, and adaptLayoutToRobot() adds a group's graph when the robot sends it.
+import { roleGroups, type TopicInfo } from '@shared/protocol';
 import { useRobot, type RobotStore } from '../robot/store';
 import { widgetDef } from './registry';
 import type { DashboardLayout, DashboardTab, TabMode, WidgetInstance } from './types';
@@ -40,12 +45,61 @@ import { findShotTable, hasFlywheelGains } from '../robot/discover';
 import { resolveRoles, type RoleBind } from './roleBind';
 import { packTab, type TabDef } from './layoutPack';
 import { CARD_MIN, DEFAULT_TAB_DEFS } from './defaultTabDefs';
+import { mechanismGroups, presetCard, presetKeyLine } from '../widgets/basic/graphPresets';
 import { DEFAULT_LAYOUT_GEN, layoutRevAction } from './layoutRev';
 import { ALL_FEATURES, knownFeatures, topicFeatures, type RobotFeature } from './robotFeatures';
 
 export { DEFAULT_LAYOUT_GEN, layoutRevAction } from './layoutRev';
 export type { LayoutRevAction } from './layoutRev';
 export { topicFeatures, type RobotFeature } from './robotFeatures';
+
+/**
+ * A mechanism group with its own graph in the Testing tab ('mechanism:Lift').  It is saved in the layout's generation
+ * record next to the robot features (an older app version ignores it), so it is offered once and drawn the same way
+ * every time.
+ */
+export type MechanismFeature = `mechanism:${string}`;
+/** What the default layout is drawn for: robot features and mechanism groups. */
+export type LayoutFeature = RobotFeature | MechanismFeature;
+
+const MECH_PREFIX = 'mechanism:';
+
+export function isMechanismFeature(x: unknown): x is MechanismFeature {
+  return typeof x === 'string' && x.startsWith(MECH_PREFIX) && x.slice(MECH_PREFIX.length).trim() !== '';
+}
+
+function mechanismFeature(group: string): MechanismFeature {
+  return `${MECH_PREFIX}${group}`;
+}
+
+/** The saved names this app version can draw: known robot features and mechanism groups (others are dropped). */
+export function layoutFeatures(names: Iterable<unknown>): Set<LayoutFeature> {
+  const list = Array.from(names);
+  const out = new Set<LayoutFeature>(knownFeatures(list));
+  for (const n of list) if (isMechanismFeature(n)) out.add(n);
+  return out;
+}
+
+/** The mechanism groups among `features`, sorted (case ignored), each once. */
+function featureGroups(features: Iterable<LayoutFeature>): string[] {
+  const seen = new Map<string, string>();
+  for (const f of features) {
+    if (!isMechanismFeature(f)) continue;
+    const g = f.slice(MECH_PREFIX.length).trim();
+    if (!seen.has(g.toLowerCase())) seen.set(g.toLowerCase(), g);
+  }
+  return [...seen.values()].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0));
+}
+
+/**
+ * The mechanism groups (a setpoint and a measured topic, graphPresets.mechanismGroups) that need their own Testing
+ * graph: all but the group the Testing tab's "Target vs. actual" card shows (its measured line binds the first group
+ * with a measured topic, roleBind '$first').
+ */
+export function extraMechanismGroups(topics: Record<string, TopicInfo>): string[] {
+  const first = roleGroups(topics, ['measured'])[0]?.toLowerCase();
+  return mechanismGroups(topics).filter((g) => g.toLowerCase() !== first);
+}
 
 // ------------------------------------------------------------------------------------------------ default layout
 
@@ -60,14 +114,19 @@ interface Spec {
   /** Extra topics absorbed with acceptTopic (e.g. a second graph series). */
   more?: (Partial<TopicInfo> & { name: string })[];
   config?: Record<string, unknown>;
-  /** The robot feature this card is for (absent for the generic cards every layout has). */
-  feature?: RobotFeature;
+  /** The robot feature or mechanism group this card is for (absent for the generic cards every layout has). */
+  feature?: LayoutFeature;
   /** Topics the card shows: a layout that already shows all of them does not need the card again. */
   covers?: string[];
   /** The slot of a packed default tab (saved as `config.slot`, for "Use automatic" and coverage). */
   slot?: string;
   /** Role binds (saved as `config.roles`): the bound keys stay empty and the card finds its data by role. */
   roles?: RoleBind[];
+  /**
+   * Placed after the tab's other cards, under all of them (the Testing tab's mechanism graphs): the other cards are
+   * arranged exactly as without it, at every grid size.
+   */
+  after?: boolean;
 }
 
 function build(spec: Spec): WidgetInstance {
@@ -241,7 +300,8 @@ function placeSpec(spec: Spec, cv: Canvas): WidgetInstance {
   return { ...build({ ...spec, x, y, w, h }), x, y, w, h };
 }
 
-function tab(name: string, mode: TabMode, specs: Spec[], cv: Canvas): DashboardTab {
+function tab(name: string, mode: TabMode, allSpecs: Spec[], cv: Canvas): DashboardTab {
+  const specs = allSpecs.filter((s) => !s.after);
   const placed = specs.map((spec) => placeSpec(spec, cv));
   // A slot smaller than its widget's minimum grows in place; only the widgets in its way move, so the arrangement
   // (and the order of the cards) is the same at every grid size.
@@ -265,14 +325,36 @@ function tab(name: string, mode: TabMode, specs: Spec[], cv: Canvas): DashboardT
     const w = Math.max(minCellsOf(inst.type).w, Math.min(inst.w, cols));
     widgets.push({ ...inst, w, ...findFreeSpot(widgets, w, inst.h, cols) });
   }
+  placeAfter(widgets, allSpecs.filter((s) => s.after), cv);
   const t: DashboardTab = { id: uid('tab'), name, widgets };
   if (mode !== 'none') t.mode = mode;
   return t;
 }
 
+/**
+ * Adds the `after` cards under every card of the tab, in their own arrangement when it fits the grid's columns, else
+ * one per row across the grid (never narrower than the card's minimum).
+ */
+function placeAfter(widgets: WidgetInstance[], specs: Spec[], cv: Canvas) {
+  if (!specs.length) return;
+  const extra = specs.map((spec) => placeSpec(spec, cv));
+  const bottom = widgets.reduce((m, w) => Math.max(m, w.y + w.h), 0);
+  const top = extra.reduce((m, w) => Math.min(m, w.y), Infinity);
+  if (extra.every((w) => w.x + w.w <= cv.cols)) {
+    for (const w of extra) widgets.push({ ...w, y: w.y - top + bottom });
+    return;
+  }
+  let y = bottom;
+  for (const w of extra) {
+    const width = Math.max(minCellsOf(w.type).w, Math.min(cv.cols, Math.max(w.w, Math.round(MECH_GRAPH_MIN_W * cv.f))));
+    widgets.push({ ...w, x: 0, y, w: width });
+    y += w.h;
+  }
+}
+
 // ------------------------------------------------------------------------------------------------ robot features
 
-type FeatureSet = ReadonlySet<RobotFeature>;
+type FeatureSet = ReadonlySet<LayoutFeature>;
 
 /** What the notes say a feature is ("this robot's shooter"); features with the same word are named once. */
 const FEATURE_NOUN: Record<RobotFeature, string> = {
@@ -291,12 +373,14 @@ const FEATURE_NOUN: Record<RobotFeature, string> = {
 
 /**
  * The features the robot sends now: its topics, by role (topicFeatures in robotFeatures.ts), its cameras (hello), and
- * its tunables (a flywheel's gains, a shot table).
+ * its tunables (a flywheel's gains, a shot table); and each mechanism group after the first (extraMechanismGroups),
+ * as 'mechanism:<group>'.
  */
-export function detectRobotFeatures(s: Pick<RobotStore, 'topics' | 'hello' | 'tunableById'> = useRobot.getState()): Set<RobotFeature> {
-  const out = topicFeatures(s.topics, s.hello?.cameras?.length ?? 0);
+export function detectRobotFeatures(s: Pick<RobotStore, 'topics' | 'hello' | 'tunableById'> = useRobot.getState()): Set<LayoutFeature> {
+  const out: Set<LayoutFeature> = topicFeatures(s.topics, s.hello?.cameras?.length ?? 0);
   if (hasFlywheelGains(s.tunableById)) out.add('flywheel');
   if (findShotTable(s.tunableById)) out.add('shotTable');
+  for (const g of extraMechanismGroups(s.topics)) out.add(mechanismFeature(g));
   return out;
 }
 
@@ -308,10 +392,12 @@ function chooserTopics(): string[] {
     .sort();
 }
 
-function featureNouns(features: Iterable<RobotFeature>): string[] {
+function featureNouns(features: Iterable<LayoutFeature>): string[] {
   const set = new Set(features);
   const out: string[] = [];
   for (const f of ALL_FEATURES) if (set.has(f) && !out.includes(FEATURE_NOUN[f])) out.push(FEATURE_NOUN[f]);
+  // A mechanism group is named as the team named it ("this robot's shooter and Lift").
+  for (const g of featureGroups(set)) if (!out.includes(g)) out.push(g);
   return out;
 }
 
@@ -325,6 +411,44 @@ interface DefaultTab {
 
 /** The At speed card's bind: the first mechanism group with an at-target topic (DEFAULT-TABS-SPEC §4.5). */
 const AT_SPEED_ROLES: readonly RoleBind[] = [{ key: 'topic', bind: 'mechanism', role: 'atTarget', group: '$first' }];
+
+/** A mechanism group's Testing graph: at least 6 units wide (a right-axis graph narrower than that drops its axis
+ *  labels), 4 tall. */
+const MECH_GRAPH_MIN_W = 6;
+const MECH_GRAPH_H = 4;
+
+/**
+ * The Testing tab's graph per mechanism group after the first (MECHANISM-TOOLS-SPEC §4.6.1), under the slot cards
+ * (from row `top`): two side by side when the canvas is at least 12 units wide, else one per row across it.  Each is
+ * the mechanismResponse preset bound by role to its group (graphPresets.presetCard), so it finds the group's setpoint,
+ * goal, measured, and applied volts on any robot; it counts as shown when the layout already shows the group's
+ * measured topic.
+ */
+function mechanismGraphSpecs(f: FeatureSet, top: number, W: number): Spec[] {
+  const perRow = W >= 2 * MECH_GRAPH_MIN_W ? 2 : 1;
+  const colW = Math.floor(W / perRow);
+  const topics = useRobot.getState().topics;
+  return featureGroups(f).map((group, i) => {
+    const col = i % perRow;
+    const x = col * colW;
+    const w = col === perRow - 1 ? W - x : colW;
+    const { config, roles } = presetCard('mechanismResponse', group);
+    const shown = resolveRoles({ topics }, roles).get(presetKeyLine('mechanismResponse'))?.value;
+    return {
+      type: 'graph',
+      title: `${group}: target vs. actual`,
+      x,
+      y: top + Math.floor(i / perRow) * MECH_GRAPH_H,
+      w,
+      h: MECH_GRAPH_H,
+      config: config as unknown as Record<string, unknown>,
+      roles,
+      feature: mechanismFeature(group),
+      covers: typeof shown === 'string' && shown ? [shown] : [],
+      after: true,
+    };
+  });
+}
 
 /** A packed default tab (defaultTabDefs.ts) as specs in 64 px units: every card keeps its slot and role binds. */
 function packedSpecs(def: TabDef, W: number, H: number): Spec[] {
@@ -429,7 +553,13 @@ function defaultTabs(f: FeatureSet, cv: Canvas): DefaultTab[] {
   }
 
   return [
-    ...DEFAULT_TAB_DEFS.map((def): DefaultTab => ({ name: def.name, mode: def.mode, specs: packedSpecs(def, cv.W, cv.H) })),
+    ...DEFAULT_TAB_DEFS.map((def): DefaultTab => {
+      const specs = packedSpecs(def, cv.W, cv.H);
+      if (def.mode !== 'testing') return { name: def.name, mode: def.mode, specs };
+      // Item 5's Testing cards stay as they are; the mechanism graphs go under them.
+      const top = specs.reduce((m, s) => Math.max(m, s.y + s.h), 0);
+      return { name: def.name, mode: def.mode, specs: [...specs, ...mechanismGraphSpecs(f, top, W)] };
+    }),
     { name: 'Tuning', mode: 'none', specs: tuning },
   ];
 }
@@ -472,9 +602,9 @@ function buildDefaultLayout(f: FeatureSet, cv: Canvas): DashboardLayout {
  * current layout name, so it counts as untouched until the user changes it.  The rest of that record (the offer it
  * was shown) is kept.
  */
-export function makeDefaultLayout(features?: Iterable<RobotFeature>, opts: { name?: string } = {}): DashboardLayout {
+export function makeDefaultLayout(features?: Iterable<LayoutFeature>, opts: { name?: string } = {}): DashboardLayout {
   const r = useRobot.getState();
-  const f = new Set<RobotFeature>(features ?? (r.source === 'live' ? detectRobotFeatures(r) : []));
+  const f = new Set<LayoutFeature>(features ?? (r.source === 'live' ? detectRobotFeatures(r) : []));
   const layout = buildDefaultLayout(f, canvasFor());
   patchLayoutAutoRecord(opts.name ?? useLayout.getState().name, { sig: layoutSignature(layout), features: Array.from(f), gen: DEFAULT_LAYOUT_GEN });
   return layout;
@@ -541,7 +671,7 @@ export function fitDefaultLayoutToView() {
   if (!seen.measured || sidePanelOpen()) return;
   const rec = readLayoutAutoRecord(l.name);
   if (!rec || layoutRevAction(rec, layoutSignature(l.layout)) !== 'follow') return;
-  const drawn = buildDefaultLayout(knownFeatures(rec.features), canvasFor());
+  const drawn = buildDefaultLayout(layoutFeatures(rec.features), canvasFor());
   if (layoutShape(drawn) === layoutShape(l.layout)) return;
   const width = layoutCols(l.layout);
   // Only the width counts: a tab may be taller than the grid, never wider.  A change of height alone (a window made
@@ -612,8 +742,8 @@ interface Addition {
   tabName: string;
   mode: TabMode;
   widget: WidgetInstance;
-  /** The robot feature the card is for. */
-  feature?: RobotFeature;
+  /** The robot feature or mechanism group the card is for. */
+  feature?: LayoutFeature;
 }
 
 /**
@@ -692,10 +822,10 @@ export function adaptLayoutToRobot() {
   const found = detectRobotFeatures(r);
   if (!found.size) return;
   const rec = readLayoutAutoRecord(l.name);
-  const known = knownFeatures(rec?.features ?? []);
-  const fresh = new Set<RobotFeature>(Array.from(found).filter((x) => !known.has(x)));
+  const known = layoutFeatures(rec?.features ?? []);
+  const fresh = new Set<LayoutFeature>(Array.from(found).filter((x) => !known.has(x)));
   if (!fresh.size) return;
-  const all = new Set<RobotFeature>([...known, ...found]);
+  const all = new Set<LayoutFeature>([...known, ...found]);
   // Feature names this app version does not know (a newer version wrote them) stay in the record.
   const features = Array.from(new Set<string>([...(rec?.features ?? []), ...all]));
 
@@ -732,7 +862,7 @@ export function adaptLayoutToRobot() {
       // An explicit yes: it adds the cards even when the layout is locked (the lock only stops accidental changes).
       onClick: () => {
         const now = useLayout.getState().layout;
-        const additions = missingCards(now, fresh, new Set<RobotFeature>([...all, ...detectRobotFeatures()]));
+        const additions = missingCards(now, fresh, new Set<LayoutFeature>([...all, ...detectRobotFeatures()]));
         if (!additions.length) {
           notify('Your tabs already show these values.', 'info', { timeoutMs: 3000 });
           return;

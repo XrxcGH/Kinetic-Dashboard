@@ -21,8 +21,8 @@ import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import { ticksToUnits, type KineticMechanism } from '../../mechanisms/types';
 import { TEST_BATTERY_BLOCK_V, type MechanismAction, type SessionFlags } from '../../mechanisms/mechanismStore';
 import type { Issue } from '../../mechanisms/validate';
-// TODO(7a A2b): draw the result with the graph presets (widgets/basic/graphPresets.ts) once they exist; until then the
-// drive-tuning sample graph shows position and applied volts.
+// A test's samples are drawn with a graph preset's lines (widgets/basic/graphPresets.ts) on the drive-tuning sample graph.
+import { presetSampleLines } from '../../widgets/basic/graphPresets';
 import { LiveGraph, type GraphSeries } from '../drivetuning/LiveGraph';
 
 // ------------------------------------------------------------------------------------------------ card runs
@@ -193,22 +193,38 @@ export function fixFor(message: string | null): string | null {
 
 const MAX_GRAPH_POINTS = 1500;
 
-/** Position (in the mechanism's units once calibrated) and applied volts over time, from a test's samples. */
+/**
+ * A test's samples over time, drawn with a graph preset's lines (graphPresets.presetSampleLines): a lift, arm, or
+ * turret is the mechanismResponse preset (the measured position, in the mechanism's units once calibrated, and applied
+ * volts on the right axis); a flywheel or roller is the characterization preset (the velocity in ticks/s, and applied
+ * volts).  The samples have no setpoint column, so that line is left out.  A line on the right axis is dashed, the
+ * sample graph's non-color cue.
+ */
 export function sampleGraph(kinetic: KineticMechanism, columns: readonly string[] | null, rows: readonly (readonly number[])[]) {
   if (!columns || rows.length < 2) return null;
-  const at = (n: string) => columns.indexOf(n);
-  const [it, ip, iv] = [at('tNanos'), at('position'), at('appliedVolts')];
-  if (it < 0 || ip < 0) return null;
+  const it = columns.indexOf('tNanos');
+  const spins = kinetic.type === 'flywheel' || kinetic.type === 'roller';
+  const lines = presetSampleLines(spins ? 'characterization' : 'mechanismResponse', columns, spins);
+  const key = lines.find((l) => l.line.key);
+  if (it < 0 || !key) return null;
   const stride = Math.max(1, Math.ceil(rows.length / MAX_GRAPH_POINTS));
   const picked = rows.filter((_, i) => i % stride === 0 || i === rows.length - 1);
-  const scaled = ticksToUnits(kinetic, 0) != null && kinetic.units !== 'ticks';
+  const scaled = !spins && ticksToUnits(kinetic, 0) != null && kinetic.units !== 'ticks';
   const pos = (raw: number) => (scaled ? (ticksToUnits(kinetic, raw) as number) : raw);
   const x = picked.map((r) => r[it] / 1e9);
-  const series: GraphSeries[] = [
-    { label: scaled ? `Position (${kinetic.units})` : 'Position (ticks)', data: picked.map((r) => (Number.isFinite(r[ip]) ? pos(r[ip]) : null)), axis: 'left', color: 0 },
-  ];
-  if (iv >= 0) series.push({ label: 'Applied volts', data: picked.map((r) => (Number.isFinite(r[iv]) ? r[iv] : null)), axis: 'right', dash: true, color: 1 });
-  return { x, series, leftLabel: scaled ? kinetic.units : 'ticks' };
+  const leftUnits = spins ? 'ticks/s' : scaled ? kinetic.units : 'ticks';
+  const series: GraphSeries[] = lines.map(({ line, column }, i) => {
+    const right = line.axis === 'right';
+    const value = (r: readonly number[]) => (Number.isFinite(r[column]) ? (right || spins ? r[column] : pos(r[column])) : null);
+    return {
+      label: right ? line.label : `${line === key.line && !spins ? 'Position' : line.label} (${leftUnits})`,
+      data: picked.map(value),
+      axis: right ? 'right' : 'left',
+      ...(right || line.dashed ? { dash: true } : {}),
+      color: i,
+    };
+  });
+  return { x, series, leftLabel: leftUnits };
 }
 
 function SampleGraph({ kinetic, columns, rows, label }: { kinetic: KineticMechanism; columns: readonly string[] | null; rows: readonly (readonly number[])[]; label: string }) {

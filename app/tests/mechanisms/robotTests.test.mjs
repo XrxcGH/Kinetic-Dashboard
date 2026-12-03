@@ -313,7 +313,12 @@ test('Tune names each type\'s procedure; Calibrate and Check name theirs', () =>
   const tune = read('pages/mechanisms/TuneStep.tsx');
   for (const t of ['HOLD_PROBE', 'STEP', 'SETPOINT_RUN', 'RAMP', 'NUDGE', 'CHECKS']) assert.match(tune, new RegExp(`test="${t}"`));
   assert.match(tune, /ScatterFit/);
-  assert.match(tune, /TODO\(7a A2b\)/);
+  // 7a A2b: the live graph is the mechanismResponse or flywheelResponse graph preset (lines found by role).
+  assert.doesNotMatch(tune, /TODO\(7a A2b\)/);
+  assert.match(tune, /mechanismResponse\(topics, name\)/);
+  assert.match(tune, /flywheelResponse\(topics, name\)/);
+  assert.doesNotMatch(tune, /`\$\{name\}\/(Setpoint|Measured|Output)`/, 'no topic name built from the mechanism name');
+  assert.doesNotMatch(read('pages/mechanisms/TestCard.tsx'), /TODO\(7a A2b\)/);
   const cal = read('pages/mechanisms/CalibrateStep.tsx');
   for (const t of ['SWEEP', 'JOG']) assert.match(cal, new RegExp(`test="${t}"`));
   const check = read('pages/mechanisms/CheckStep.tsx');
