@@ -205,13 +205,17 @@ export interface PodOffsets {
 export interface SpinOffsetsResult {
   ok: boolean;
   reason: string | null;
+  /** The written offsets: each accepted spin solved for its measured heading change (trackedPointFromSpin), averaged. */
   offsets: PodOffsets;
-  /** Per accepted spin, for the spread. */
+  /** Per accepted spin (measured-turn solve), for the spread. */
   perSpin: PodOffsets[];
   forwardSpread: TrialStats;
   strafeSpread: TrialStats;
-  /** Exact solve for the measured heading change (Kinetic check; equals the parity value for exactly 180°). */
-  exact: PodOffsets;
+  /**
+   * Pedro's half-displacement formula (−y/2, −x/2), which assumes exactly 180°: the value Pedro's own tuner shows, as a
+   * check. A powered spin stops past 180° (about 186° on the simulator), so it misses by 0.1 to 0.2 in there.
+   */
+  halfTurn: PodOffsets;
 }
 
 /** Axis-swapped offsets from one 180° spin: xPodOffset = −y/2, yPodOffset = −x/2 (Pinpoint, two-wheel, OctoQuad). */
@@ -232,16 +236,33 @@ export function trackedPointFromSpin(s: SpinReading): { px: number; py: number }
   return { px: (c * s.x + sn * s.y) / det, py: (-sn * s.x + c * s.y) / det };
 }
 
-/** SPIN_OFFSETS for Pinpoint, two-wheel, and OctoQuad: N spins averaged, each accepted only past 175°. */
+/** Axis-swapped pod offsets from one spin, solved for its measured heading change (equals podOffsetsFromSpin at 180°). */
+export function podOffsetsFromMeasuredSpin(s: SpinReading): PodOffsets {
+  const p = trackedPointFromSpin(s);
+  return { forwardPodLateral: p.py, strafePodForward: p.px };
+}
+
+/**
+ * True when a spin is far enough from a whole turn to solve: R(θ) − I scales by √(2 − 2 cos θ), at least 1 here, so θ is
+ * at least 60° from a whole turn and the solve does not magnify the displacement's error (at 350° it would by about 6).
+ */
+export function spinSolvable(s: SpinReading): boolean {
+  return 2 - 2 * Math.cos(s.headingChange) >= 1;
+}
+
+/**
+ * SPIN_OFFSETS for Pinpoint, two-wheel, and OctoQuad: N spins averaged, each accepted only past 175°, each solved for
+ * the heading change the localizer measured (a powered spin stops past 180°, a hand spin short of it).
+ */
 export function spinPodOffsets(spins: ReadonlyArray<SpinReading>): SpinOffsetsResult {
   const ok = spins.filter((s) => spinAccepted(s));
-  const perSpin = ok.map(podOffsetsFromSpin);
+  const perSpin = ok.map(podOffsetsFromMeasuredSpin);
   const fs = trialStats(perSpin.map((p) => p.forwardPodLateral));
   const ss = trialStats(perSpin.map((p) => p.strafePodForward));
-  const ex = ok.map(trackedPointFromSpin);
-  const exact: PodOffsets = {
-    forwardPodLateral: trialStats(ex.map((p) => p.py)).mean,
-    strafePodForward: trialStats(ex.map((p) => p.px)).mean,
+  const half = ok.map(podOffsetsFromSpin);
+  const halfTurn: PodOffsets = {
+    forwardPodLateral: trialStats(half.map((p) => p.forwardPodLateral)).mean,
+    strafePodForward: trialStats(half.map((p) => p.strafePodForward)).mean,
   };
   if (ok.length === 0) {
     return {
@@ -251,7 +272,18 @@ export function spinPodOffsets(spins: ReadonlyArray<SpinReading>): SpinOffsetsRe
       perSpin,
       forwardSpread: fs,
       strafeSpread: ss,
-      exact,
+      halfTurn,
+    };
+  }
+  if (!ok.every(spinSolvable) || !perSpin.every((p) => Number.isFinite(p.forwardPodLateral) && Number.isFinite(p.strafePodForward))) {
+    return {
+      ok: false,
+      reason: 'A spin turned close to a whole turn, so the offsets cannot be solved. Turn the robot a half turn and try again.',
+      offsets: { forwardPodLateral: NaN, strafePodForward: NaN },
+      perSpin,
+      forwardSpread: fs,
+      strafeSpread: ss,
+      halfTurn,
     };
   }
   return {
@@ -261,7 +293,7 @@ export function spinPodOffsets(spins: ReadonlyArray<SpinReading>): SpinOffsetsRe
     perSpin,
     forwardSpread: fs,
     strafeSpread: ss,
-    exact,
+    halfTurn,
   };
 }
 

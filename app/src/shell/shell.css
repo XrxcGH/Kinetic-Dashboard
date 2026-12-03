@@ -1,0 +1,21 @@
+/* The status bar's fault chip (shell/StatusBar.tsx): a latched robot health fault, as a button that opens the Hubs card.
+   The rest of the status bar is styled in styles/theme.css.  It is the right side's first item (the next item draws
+   the divider), and it uses the theme's --stop color, which keeps AA contrast on --bg-2 and --panel-hover in
+   both themes. */
+.statusbar-fault {
+  font: inherit;
+  font-weight: 600;
+  color: var(--stop);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-xs);
+  height: calc(var(--status-h) - 4px); /* 24 px: the smallest click target the audit allows next to the page */
+  cursor: pointer;
+}
+.statusbar-fault:hover {
+  background: var(--panel-hover);
+}
+.statusbar-fault:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}

@@ -146,8 +146,10 @@ const pos = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 
 /**
  * Canonical values the team's code already holds (inches and volts), so a later test can start without the earlier one
- * this session: Road Runner's inPerTick, kS, kV, kA; the Kinetic follower's feedforward and track width; and, for every
- * profile but Road Runner, the project's wheelbase (robot.wheelbaseIn).
+ * this session: Road Runner's inPerTick, kS, kV, kA, and track width (in its own meaning, trackWidthTicks × inPerTick);
+ * the Kinetic follower's feedforward and track width; for every profile but Road Runner, the project's wheelbase
+ * (robot.wheelbaseIn); and, for three dead wheels, the parallel pods' separation (parSeparationIn) from Road Runner's
+ * par0YTicks and par1YTicks or Pedro's leftPodY and rightPodY.
  */
 export function knownFromCode(profile: ProfileId | null, targets: readonly DriveTarget[], codeValues: Record<string, unknown>, projectJson: Record<string, unknown> | null): Record<string, number> {
   const out: Record<string, number> = {};
@@ -156,6 +158,11 @@ export function knownFromCode(profile: ProfileId | null, targets: readonly Drive
     if (!t) return undefined;
     const v = codeValues[t.id];
     return pos(v) && v !== t.libraryDefault ? v : undefined;
+  };
+  // A finite value of either sign (wheel positions), the library default included.
+  const signedByKey = (key: string) => {
+    const v = codeValues[targets.find((x) => targetKey(x) === key)?.id ?? ''];
+    return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
   };
   if (profile === 'rr1') {
     const ipt = byKey('inPerTick');
@@ -168,6 +175,16 @@ export function knownFromCode(profile: ProfileId | null, targets: readonly Drive
     if (kV && ipt) out['kV.Vin'] = kV / ipt;
     const kA = byKey('kA');
     if (kA && ipt) out['kA.Vin2'] = kA / ipt;
+    const tw = byKey('trackWidthTicks');
+    if (tw && ipt) out.trackWidthIn = tw * ipt;
+    // RR's three-dead-wheel heading is (par0 − par1 travel) / (par0YTicks − par1YTicks); its defaults (0 and 1) are not
+    // a measurement.
+    const p0 = signedByKey('par0YTicks');
+    const p1 = signedByKey('par1YTicks');
+    if (p0 !== undefined && p1 !== undefined && ipt && !(p0 === 0 && p1 === 1)) {
+      const sep = Math.abs(p0 - p1) * ipt;
+      if (sep > 0) out.parSeparationIn = sep;
+    }
   } else if (profile === 'kinetic' && projectJson) {
     const ff = getProjectValue(projectJson, ['controller'], 'feedforward') as Record<string, unknown> | undefined;
     const scale = ff?.units === 'volts' ? 1 : 12;
@@ -176,6 +193,11 @@ export function knownFromCode(profile: ProfileId | null, targets: readonly Drive
     if (ff && pos(ff.kA)) out['kA.Vin2'] = (ff.kA as number) * scale;
     const tw = getProjectValue(projectJson, ['robot'], 'trackWidthIn');
     if (pos(tw)) out.trackWidthIn = tw;
+  } else if (profile === 'pedro3') {
+    // Pedro's three-wheel pods: leftPodY and rightPodY, inches, left positive.
+    const l = signedByKey('leftPodY');
+    const r = signedByKey('rightPodY');
+    if (l !== undefined && r !== undefined && Math.abs(l - r) > 0) out.parSeparationIn = Math.abs(l - r);
   }
   // The wheelbase the project states (any profile but Road Runner): RAMP_ANGULAR turns a mecanum robot's measured turn
   // radius into the track width Kinetic turns with, 2 × radius − wheelbase.

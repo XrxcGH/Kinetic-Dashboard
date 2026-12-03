@@ -45,8 +45,12 @@ import java.util.Map;
  * {@code teamFactory} localizer is built with {@link FollowerBridge#create} and its pose tracker is read by reflection
  * (Pedro's {@code getPoseTracker()}, a Road Runner {@code localizer}, or the object itself unless it is a follower).
  * Drive encoders and dead wheels give a pose only when {@code localizer} carries {@code inPerTick} (and optionally
- * {@code lateralInPerTick} and {@code trackWidthIn}): an estimate from the wheel or pod ticks with the hub IMU's heading
- * (else the wheels' turn with {@code trackWidthIn}); without them a test that needs a pose refuses with its message.
+ * {@code lateralInPerTick}): an estimate from the wheel or pod ticks with the hub IMU's heading. Without a readable IMU
+ * the heading comes from the ticks: drive encoders divide the right side's travel minus the left side's by
+ * {@code turnDiameterIn} (twice the turn radius: the track on tank, track + wheelbase on Kinetic's mecanum), and three
+ * dead wheels divide the right parallel pod's travel minus the left one's by {@code parSeparationIn} (the lateral
+ * distance between the two parallel pods). Apps before these two keys sent only {@code trackWidthIn}, used for both.
+ * Without them a test that needs a pose refuses with its message.
  * {@code localizer.directions} gives the team's directions: {@code {x, y}} for the Pinpoint (put back after DIRECTIONS),
  * and per pod name ({@code par}, {@code par0}, {@code par1}, {@code perp}) for dead wheels ("REVERSED" flips that pod
  * in the estimate; {@link #pods} stays raw).
@@ -92,7 +96,9 @@ final class FtcDriveIO implements DriveIO {
     private DcMotorEx[] podMotors = new DcMotorEx[0];
     private double[] podSigns = new double[0]; // -1 for a pod the team reverses (localizer.directions), for odometry
     private int[] podChannels = new int[0];
-    private double inPerTick = Double.NaN, lateralInPerTick = Double.NaN, trackWidthIn = Double.NaN;
+    private double inPerTick = Double.NaN, lateralInPerTick = Double.NaN;
+    /** Heading from ticks without the IMU: drive encoders' turn diameter and the parallel pods' separation, inches. */
+    private double turnDiameterIn = Double.NaN, parSeparationIn = Double.NaN;
     private final Pinpoint pinpoint = new Pinpoint();
     private final Otos otos = new Otos();
     private final OctoQuad octo = new OctoQuad();
@@ -272,7 +278,12 @@ final class FtcDriveIO implements DriveIO {
         // per-test values: they may change without a new binding
         inPerTick = positive(l.get("inPerTick"));
         lateralInPerTick = positive(l.get("lateralInPerTick"));
-        trackWidthIn = positive(l.get("trackWidthIn"));
+        // trackWidthIn: the one length apps before turnDiameterIn and parSeparationIn sent for both
+        double legacy = positive(l.get("trackWidthIn"));
+        turnDiameterIn = positive(l.get("turnDiameterIn"));
+        if (!finite(turnDiameterIn)) turnDiameterIn = legacy;
+        parSeparationIn = positive(l.get("parSeparationIn"));
+        if (!finite(parSeparationIn)) parSeparationIn = legacy;
         Map<String, Object> dirs = obj(l, "directions");
         String[][] jobs = podJobs(k);
         podSigns = new double[podMotors.length];
@@ -733,7 +744,8 @@ final class FtcDriveIO implements DriveIO {
                 double d0 = (t[0] - odoLast[0]) * inPerTick, d1 = (t[1] - odoLast[1]) * inPerTick;
                 f = (d0 + d1) / 2;
                 l = (t[2] - odoLast[2]) * lat;
-                if (finite(trackWidthIn)) dh = (d1 - d0) / trackWidthIn; // par0 left, par1 right
+                // par0 left, par1 right: in a counter-clockwise turn the right pod moves forward and the left back
+                if (finite(parSeparationIn)) dh = (d1 - d0) / parSeparationIn;
             }
         } else if (tank) {
             int half = n / 2;
@@ -744,12 +756,14 @@ final class FtcDriveIO implements DriveIO {
             right = right / (n - half) * inPerTick;
             f = (left + right) / 2;
             l = 0;
-            if (finite(trackWidthIn)) dh = (right - left) / trackWidthIn;
+            // each side travels ω × turnDiameter / 2, so right − left = ω × turnDiameter
+            if (finite(turnDiameterIn)) dh = (right - left) / turnDiameterIn;
         } else {
             double fl = t[0] - odoLast[0], fr = t[1] - odoLast[1], bl = t[2] - odoLast[2], br = t[3] - odoLast[3];
             f = (fl + fr + bl + br) / 4 * inPerTick;
             l = (-fl + fr + bl - br) / 4 * lat;
-            if (finite(trackWidthIn)) dh = ((fr + br) - (fl + bl)) / 2 * inPerTick / trackWidthIn;
+            // mean right − mean left wheel travel = ω × turnDiameter (track + wheelbase on Kinetic's mecanum)
+            if (finite(turnDiameterIn)) dh = ((fr + br) - (fl + bl)) / 2 * inPerTick / turnDiameterIn;
         }
         System.arraycopy(t, 0, odoLast, 0, n);
         double h0 = odo[2];

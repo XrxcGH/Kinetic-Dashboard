@@ -6,12 +6,15 @@
 // versions load.
 // Node-importable (node --test): type-only imports from @shared and the robot store, runtime imports with the .ts suffix.
 import type { ServerMsg, TopicInfo, BuildInfo } from '@shared/protocol';
-import { roleMetaOf } from '../../../shared/protocol.ts';
+import { DIAG_TOPICS, roleMetaOf } from '../../../shared/protocol.ts';
 import type { ReplayEntry } from '../../robot/store';
 import { toNumber } from '../../robot/history.ts';
 import { isIdleOpMode } from '../../robot/opMode.ts';
 import { ROBOT_MARK_SOURCE, toMark, type MarkKind, type RecordingMark } from '../../robot/events.ts';
 import { LINK_LATENCY_KEY, LINK_LATENCY_LABEL } from '../../robot/linkStats.ts';
+import { isBrownoutMin } from '../../robot/hubs.ts';
+import { matchWarning, newWarnings } from '../../robot/hubWarnings.ts';
+import { BROWNOUT_V } from '../../robot/powerLimits.ts';
 
 export type { RecordingMark } from '../../robot/events.ts';
 
@@ -317,12 +320,25 @@ export function marksToCsv(marks: readonly RecordingMark[]): string {
 }
 
 /**
- * The kinds of event `recordingEvents` returns. Today every event is a mark, so these are the mark kinds; the
- * diagnostics events (hub warnings, low hub input voltage, and tester faults) add their own kinds here.
+ * The diagnostics events read from a recording's robot topics (DIAGNOSTICS-SPEC §3.2, plan T7b): a new SDK hub warning
+ * (`Robot/HubWarnings`, or any topic with role `hubWarnings`), a hub's minimum input falling to 9 V or lower
+ * (`HW/<hub>/minInputV`, the same rule as the Hubs card's possible brownout), and a Device Tester trip (`Tester/Fault`).
  */
-export type RecordingEventKind = MarkKind;
+export const DIAG_EVENT_KINDS = ['hubWarning', 'lowInput', 'testerFault'] as const;
 
-/** One event of a recording, for an Events list under the plot (a click jumps to `t`). */
+export type DiagEventKind = (typeof DIAG_EVENT_KINDS)[number];
+
+/** Plain words for each diagnostics event kind (the mark kinds use MARK_KIND_LABELS). */
+export const DIAG_EVENT_LABELS: Record<DiagEventKind, string> = {
+  hubWarning: 'Hub warning',
+  lowInput: 'Low hub input',
+  testerFault: 'Device Tester fault',
+};
+
+/** The kinds of event `recordingEvents` returns: every mark kind, plus the diagnostics events read from topics. */
+export type RecordingEventKind = MarkKind | DiagEventKind;
+
+/** One event of a recording, for the Events list under the plot (a click zooms the plot to `t`). */
 export interface RecordingEvent {
   /** Seconds from the start of the recording, and the local time it came from. */
   t: number;
@@ -330,13 +346,133 @@ export interface RecordingEvent {
   kind: RecordingEventKind;
   /** The text to show, in sentence case. */
   label: string;
+  /** A second line with what it means or what to check, when there is one. */
+  detail?: string;
+  /** The hub a diagnostics event is about (`lowInput`), when there is one. */
+  what?: string;
   /** The mark this event comes from, when it is one. */
   mark?: RecordingMark;
 }
 
-/** Every event of a recording in time order: every mark of every kind (`MARK_KINDS`), the robot's included. */
+/**
+ * A topic event and a `diag` fault mark this close together (seconds) are the same fault seen twice: the app's health
+ * watcher marks a fault from the same readings (`robot/diagWatch.ts`), so a recording made with it has both. The
+ * mark is kept.
+ */
+export const DIAG_MARK_MATCH_S = 3;
+
+const HUB_MIN_RE = /^HW\/(.+)\/minInputV$/;
+
+function oneDecimal(v: number): string {
+  return (Math.round(v * 10) / 10).toFixed(1);
+}
+
+/**
+ * The diagnostics events in the recording's values messages, in time order. Each is reported once when its condition
+ * starts: a hub warning when it appears (again after it cleared), a hub's minimum input when it falls to 9 V or lower
+ * (again after an OpMode INIT reset the minimum above 9 V), and a Device Tester fault when its message changes to a
+ * non-empty one. A reconnect (a new hello) does not report the same condition again.
+ */
+export function diagTopicEvents(rec: ParsedRecording): RecordingEvent[] {
+  if (!rec.entries.length) return [];
+  const t0 = rec.entries[0].lt;
+  const warnTopics = new Set<string>([DIAG_TOPICS.hubWarnings]);
+  for (const { m } of rec.entries) {
+    if (m.t !== 'topics' && m.t !== 'announce') continue;
+    for (const info of m.topics ?? []) if (roleMetaOf(info).role === 'hubWarnings') warnTopics.add(info.name);
+  }
+  const seenWarnings = new Map<string, string[]>();
+  const low = new Map<string, boolean>();
+  let lastFault = '';
+  const out: RecordingEvent[] = [];
+  for (const { lt, m } of rec.entries) {
+    if (m.t !== 'values' || !m.v) continue;
+    const t = (lt - t0) / 1000;
+    for (const name in m.v) {
+      const v = m.v[name];
+      if (warnTopics.has(name)) {
+        const { fresh, seen } = newWarnings(seenWarnings.get(name) ?? [], v);
+        seenWarnings.set(name, seen);
+        for (const w of fresh) {
+          const fix = matchWarning(w);
+          out.push({ t, lt, kind: 'hubWarning', label: `Hub warning: ${w}`, ...(fix ? { detail: fix } : {}) });
+        }
+      } else if (name === DIAG_TOPICS.testerFault) {
+        const f = typeof v === 'string' ? v.trim() : '';
+        // The trip message starts "Stopped: " (PowerGuard): "Device Tester stopped: lift drew 9.2 A, ..."
+        if (f && f !== lastFault) out.push({ t, lt, kind: 'testerFault', label: `Device Tester stopped: ${f.replace(/^stopped:\s*/i, '')}` });
+        lastFault = f;
+      } else {
+        const hub = HUB_MIN_RE.exec(name)?.[1];
+        if (!hub) continue;
+        const volts = toNumber(v);
+        if (!Number.isFinite(volts)) continue;
+        const isLow = isBrownoutMin(volts);
+        if (isLow && !low.get(hub)) {
+          out.push({
+            t,
+            lt,
+            kind: 'lowInput',
+            what: hub,
+            label: `${hub} input fell to ${oneDecimal(volts)} V`,
+            detail: `${BROWNOUT_V} V or lower while code runs is a brownout sign. Check the battery charge and the XT30 plugs.`,
+          });
+        }
+        low.set(hub, isLow);
+      }
+    }
+  }
+  return out;
+}
+
+/** The `diag` fault mark kind (`robot/diagWatch.ts` faultMark `data.fault`) that a topic event duplicates, if any. */
+const SAME_FAULT: Partial<Record<DiagEventKind, string>> = { lowInput: 'brownout', testerFault: 'testFault' };
+
+function markedAlready(e: RecordingEvent, marks: readonly RecordingMark[]): boolean {
+  const fault = SAME_FAULT[e.kind as DiagEventKind];
+  if (!fault) return false;
+  return marks.some((m) => {
+    if (m.kind !== 'diag' || m.data?.event !== 'fault' || m.data?.fault !== fault) return false;
+    if (Math.abs(m.t - e.t) > DIAG_MARK_MATCH_S) return false;
+    return e.what == null || m.data?.what === e.what;
+  });
+}
+
+/**
+ * Every event of a recording in time order: every mark of every kind (`MARK_KINDS`, the robot's and the `diag` link
+ * and fault marks included), plus the diagnostics events read from the robot's topics (`diagTopicEvents`), less the
+ * ones a `diag` fault mark already reports. Events at the same time keep this order: marks first.
+ */
 export function recordingEvents(rec: ParsedRecording): RecordingEvent[] {
   const events: RecordingEvent[] = rec.marks.map((m) => ({ t: m.t, lt: m.lt, kind: m.kind, label: m.label, mark: m }));
-  // Stable sort: events added here later (diagnostics) interleave with the marks, which are already in time order.
+  for (const e of diagTopicEvents(rec)) if (!markedAlready(e, rec.marks)) events.push(e);
+  // Stable sort: the marks are already in time order, and so are the topic events.
   return events.sort((a, b) => a.t - b.t);
+}
+
+/** How far either side of an event the plot zooms when the event is clicked (seconds). */
+export const EVENT_ZOOM_HALF_S = 5;
+
+/**
+ * The plot's x range for a click on the event at `t`: `half` seconds either side, shifted inside the recording
+ * (0 to `endS` seconds, widened to take in `t`) so an event near either end still gets the full width when the
+ * recording is long enough; the whole recording when it is shorter.
+ */
+export function eventZoomRange(t: number, endS: number, half: number = EVENT_ZOOM_HALF_S): [number, number] {
+  const w = Math.max(0.001, half);
+  if (!Number.isFinite(t)) return [0, Math.max(w * 2, Number.isFinite(endS) ? endS : 0)];
+  const start = Math.min(0, t);
+  const end = Number.isFinite(endS) ? Math.max(endS, t) : t + w;
+  let lo = t - w;
+  let hi = t + w;
+  if (end - start <= 2 * w) return end > start ? [start, end] : [lo, hi];
+  if (lo < start) {
+    hi += start - lo;
+    lo = start;
+  }
+  if (hi > end) {
+    lo -= hi - end;
+    hi = end;
+  }
+  return [lo, hi];
 }

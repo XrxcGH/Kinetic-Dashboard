@@ -1,22 +1,38 @@
-// Shows what is inside a recording: summary, topics (pick numeric ones to plot), CSV export, and Replay.
-import { useMemo, useState } from 'react';
-import { extractSeries, seriesToCsv, summarize, type ParsedRecording } from './recording';
+// Shows what is inside a recording: summary, topics (pick numeric ones to plot), the Events list under the plot (a click
+// zooms the plot to the event), CSV export, and Replay.
+import { useId, useMemo, useState } from 'react';
+import {
+  DIAG_EVENT_LABELS,
+  eventZoomRange,
+  extractSeries,
+  recordingEvents,
+  seriesToCsv,
+  summarize,
+  type ParsedRecording,
+  type RecordingEvent,
+} from './recording';
 import { RecordingPlot } from './RecordingPlot';
 import { preferredSeries } from './preferredSeries';
 import { formatDuration } from '../../lib/format';
 import { saveTextFile } from '../../lib/files';
 import { baseName } from '../../lib/paths';
 import { notify, notifyError } from '../../components/toast';
-import { Icon } from '../../components/icons';
+import { Icon, type IconName } from '../../components/icons';
+import { MARK_KIND_LABELS, isMarkKind } from '../../robot/events';
 import { SearchInput } from '../../components/pageKit';
 import { navigate } from '../../lib/nav';
 import { robotWallAt } from './robotLogParse';
 import { setTab } from './logsUi';
 
+function openRobotLogAt(at: number) {
+  setTab('robot'); // the page may already have params.tab = 'robot' from an earlier jump, so set the tab here too
+  navigate('logs', { tab: 'robot', at });
+}
+
 /**
  * "Show in robot log": opens the Robot log tab at the robot's wall-clock time of local time `lt` of the recording. Shown
  * only when the recording's hello has robot.wallMs (a robot library with the log endpoints). The viewer header uses it
- * for the time the recording started; the Events list (when it lands) puts one on each event.
+ * for the time the recording started; the Events list has its own icon button per event (EventList).
  */
 export function ShowInRobotLog({ rec, lt, title }: { rec: ParsedRecording; lt: number; title?: string }) {
   const at = useMemo(() => robotWallAt(rec.entries, lt), [rec, lt]);
@@ -24,10 +40,7 @@ export function ShowInRobotLog({ rec, lt, title }: { rec: ParsedRecording; lt: n
   return (
     <button
       className="btn"
-      onClick={() => {
-        setTab('robot'); // the page may already have params.tab = 'robot' from an earlier jump, so set the tab here too
-        navigate('logs', { tab: 'robot', at });
-      }}
+      onClick={() => openRobotLogAt(at)}
       title={title ?? 'Open the robot log at this time'}
     >
       <Icon name="cpu" size={14} /> Show in robot log
@@ -49,9 +62,15 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
   const [query, setQuery] = useState('');
   const [onlyNumeric, setOnlyNumeric] = useState(true);
   const data = useMemo(() => extractSeries(rec, selected), [rec, selected]);
+  const events = useMemo(() => recordingEvents(rec), [rec]);
+  const [zoom, setZoom] = useState<[number, number] | null>(null);
+  // A laptop-side series is listed and plotted by its plain name ("Laptop link (ms)"), not its reserved key.
+  const labelOf = useMemo(() => new Map(summary.topics.map((t) => [t.name, t.label ?? t.name])), [summary]);
+  const plotLabels = useMemo(() => selected.map((n) => labelOf.get(n) ?? n), [selected, labelOf]);
 
+  const q = query.toLowerCase();
   const shown = summary.topics.filter(
-    (t) => (!onlyNumeric || t.numeric > 0) && (!query || t.name.toLowerCase().includes(query.toLowerCase())),
+    (t) => (!onlyNumeric || t.numeric > 0) && (!q || t.name.toLowerCase().includes(q) || !!t.label?.toLowerCase().includes(q)),
   );
 
   const toggle = (name: string) =>
@@ -145,7 +164,7 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
                 <label
                   key={t.name}
                   className={`rec-topic ${idx >= 0 ? 'on' : ''} ${plottable ? '' : 'disabled'}`}
-                  title={plottable ? t.name : `${t.name}: not numeric, cannot be plotted`}
+                  title={plottable ? (t.label ?? t.name) : `${t.label ?? t.name}: not numeric, cannot be plotted`}
                 >
                   <input type="checkbox" checked={idx >= 0} disabled={!plottable} onChange={() => toggle(t.name)} />
                   <span
@@ -153,7 +172,7 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
                     className="rec-swatch"
                     style={{ background: idx >= 0 ? `var(--series-${(idx % 8) + 1}, currentColor)` : 'transparent' }}
                   />
-                  <span className="truncate rec-topic-name">{t.name}</span>
+                  <span className="truncate rec-topic-name">{t.label ?? t.name}</span>
                   <span className="rec-topic-meta mono">
                     {t.type}
                     {t.units ? ` · ${t.units}` : ''} · {t.samples.toLocaleString()}
@@ -163,14 +182,140 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
             })}
           </div>
         </div>
-        <div className="rec-plot-wrap">
-          <RecordingPlot times={data.times} columns={data.columns} names={selected} />
+        <div className="rec-plot-col">
+          <div className="rec-plot-wrap">
+            <RecordingPlot times={data.times} columns={data.columns} names={selected} labels={plotLabels} zoomTo={zoom} />
+          </div>
+          {events.length > 0 && (
+            <EventList rec={rec} events={events} plotted={selected.length > 0} onZoom={(range) => setZoom(range)} />
+          )}
         </div>
       </div>
       <div className="hint">
-        Drag across the chart to zoom in; double-click to zoom out. Replay plays the recording through the dashboard, graphs,
-        telemetry, and every other page as if the robot were live.
+        Drag across the chart to zoom in; double-click to zoom out. {events.length > 0 ? 'Click an event to zoom to it. ' : ''}
+        Replay plays the recording through the dashboard, graphs, telemetry, and every other page as if the robot were live.
       </div>
     </div>
+  );
+}
+
+/** The icon of an event: its kind, and for a `diag` mark, link or fault. Always shown with its text. */
+function eventIcon(e: RecordingEvent): IconName {
+  switch (e.kind) {
+    case 'hubWarning':
+    case 'testerFault':
+      return 'alert';
+    case 'lowInput':
+      return 'battery';
+    case 'diag':
+      return e.mark?.data?.event === 'linkLost' || e.mark?.data?.event === 'linkBack' ? 'wifi' : 'alert';
+    case 'practice':
+    case 'cue':
+      return 'clock';
+    case 'shot':
+      return 'record';
+    case 'note':
+      return 'pencil';
+    case 'gain':
+      return 'chart';
+    case 'test':
+      return 'play';
+    case 'robot':
+      return 'robot';
+    default:
+      return 'info';
+  }
+}
+
+/** Plain words for an event's kind (the mark kinds' MARK_KIND_LABELS, or the diagnostics event labels). */
+function eventKindLabel(e: RecordingEvent): string {
+  return isMarkKind(e.kind) ? MARK_KIND_LABELS[e.kind] : DIAG_EVENT_LABELS[e.kind];
+}
+
+/** "12.3 s" from the start of the recording (the plot's time axis). */
+function eventTime(t: number): string {
+  return `${t.toFixed(1)} s`;
+}
+
+/**
+ * The Events list under the plot (DIAGNOSTICS plan T7b, P7): time, icon plus text, one row per event in time order. A
+ * click (or Enter or Space) zooms the plot to EVENT_ZOOM_HALF_S seconds either side of the event; double-click on the
+ * plot still shows it all. When the recording has the robot's wall clock, each row also opens the robot log there.
+ */
+function EventList({
+  rec,
+  events,
+  plotted,
+  onZoom,
+}: {
+  rec: ParsedRecording;
+  events: RecordingEvent[];
+  plotted: boolean;
+  onZoom(range: [number, number]): void;
+}) {
+  const headId = useId();
+  const [active, setActive] = useState<number | null>(null);
+  const [said, setSaid] = useState('');
+  const endS = rec.durationMs / 1000;
+  // Only whether the robot's wall clock was recorded; the time itself is worked out on a click.
+  const hasWall = useMemo(() => rec.entries.length > 0 && robotWallAt(rec.entries, rec.entries[0].lt) != null, [rec]);
+  const zoomTo = (e: RecordingEvent, i: number) => {
+    const range = eventZoomRange(e.t, endS);
+    setActive(i);
+    onZoom(range);
+    setSaid(plotted ? `Plot zoomed to ${range[0].toFixed(1)} to ${range[1].toFixed(1)} seconds, around ${e.label}.` : 'Pick a topic to plot to see this event.');
+  };
+  return (
+    <section className="rec-events" aria-labelledby={headId}>
+      <div className="rec-events-head">
+        <h3 id={headId}>Events</h3>
+        <span className="hint">
+          {events.length.toLocaleString()} {events.length === 1 ? 'event' : 'events'} · {plotted ? 'Click one to zoom the plot to it.' : 'Pick a topic to plot, then click an event to zoom to it.'}
+        </span>
+      </div>
+      <ol className="rec-event-list scroll">
+        {events.map((e, i) => {
+          const kind = eventKindLabel(e);
+          // the kind for screen readers, unless the label already starts with it ("Hub warning: ...")
+          const sayKind = !e.label.toLowerCase().startsWith(kind.toLowerCase());
+          return (
+            <li key={`${e.lt}-${i}`} className={`rec-event ${active === i ? 'on' : ''}`}>
+              <button
+                type="button"
+                className="rec-event-btn"
+                aria-current={active === i ? 'true' : undefined}
+                title={`${kind} at ${eventTime(e.t)}: zoom the plot to it`}
+                onClick={() => zoomTo(e, i)}
+              >
+                <span className="rec-event-time mono">{eventTime(e.t)}</span>
+                <Icon name={eventIcon(e)} size={14} className="rec-event-icon" />
+                <span className="rec-event-text">
+                  {sayKind && <span className="sr-only">{kind}: </span>}
+                  <span className="rec-event-label">{e.label}</span>
+                  {e.detail && <span className="rec-event-detail">{e.detail}</span>}
+                </span>
+              </button>
+              {hasWall && (
+                <button
+                  type="button"
+                  className="btn ghost icon small rec-event-log"
+                  aria-label={`Show in robot log: ${e.label}`}
+                  title="Open the robot log at this time"
+                  onClick={() => {
+                    const at = robotWallAt(rec.entries, e.lt);
+                    if (at != null) openRobotLogAt(at);
+                  }}
+                >
+                  <Icon name="cpu" size={14} />
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <span className="sr-only" role="status" aria-live="polite">
+        {said}
+      </span>
+    </section>
   );
 }

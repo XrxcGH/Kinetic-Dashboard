@@ -8,7 +8,14 @@
 // It also marks a running recording (robot/recorder.ts addMark, kind `diag`, PRACTICE-MATCH-SPEC §4.9): each newly
 // latched fault, and each time the laptop link is lost and back (robot/linkStats.ts).  addMark does nothing while no
 // recording runs.
-import { linkStats, useRobot, type RobotStore } from './store';
+// The SDK's hub warnings (Robot/HubWarnings, DIAGNOSTICS-SPEC §4.4, plan T7a): each warning that is new on this
+// connection makes one warn toast through the toast lane (the plain-language fix from robot/hubWarnings.ts plus the SDK's
+// own words, because the exact SDK strings are unverified) and one line in the Kinetic log; a warning that clears and
+// comes back counts as new again.  The Device Tester's latched trip (Tester/Fault, non-empty) latches a testFault, so
+// the status bar's fault chip shows it on every page.  Both only read what the robot already sends (R704: nothing is
+// requested, and competition mode makes no connection at all).
+import { DIAG_TOPICS, type LogMsg } from '@shared/protocol';
+import { linkStats, robotNowMs, useRobot, type RobotStore } from './store';
 import { useDiagFaults, type DiagFault } from './diagFaults';
 import { addMark } from './recorder';
 import type { LinkEvent } from './linkStats';
@@ -16,16 +23,21 @@ import { useHwMonitor } from './hw';
 import { detectFaults, type FaultScanState } from './hubs';
 import { peekDiagSettings } from '../lib/appSettings';
 import { freshHealthSample } from '../components/diag/diagSample';
+import { matchWarning, newWarnings } from './hubWarnings';
+import { notify } from '../components/toast';
 
 /** The fastest monitor rate at which the robot reads every motor's current (DIAGNOSTICS-SPEC §3.2). */
 const MOTOR_CURRENT_MAX_HZ = 5;
 
 let scan: FaultScanState | null = null;
 let seen: Record<string, number> = {};
+/** The hub warnings already toasted on this connection (robot/hubWarnings.ts newWarnings). */
+let warningsSeen: string[] = [];
 
 function reset() {
   scan = null;
   seen = {};
+  warningsSeen = [];
 }
 
 /** The monitor's period while it reads every motor's current (the robot sends a steady current only once), else null. */
@@ -48,14 +60,68 @@ function look(s: RobotStore) {
 }
 
 useRobot.subscribe((s, p) => {
-  // a new connection, a lost one, or a replay starts the scan over (the latched faults stay until cleared)
+  // a new connection, a lost one, or a replay starts the scan and the toasted warnings over (the latched faults stay
+  // until cleared)
   if (s.status !== p.status || s.source !== p.source) reset();
+  if (s.values !== p.values) watchTopics(s, p);
   if (s.valueTs === p.valueTs && s.devices === p.devices) return;
   look(s);
 });
 
 // a motor that keeps reading the same current sends nothing more: look again each second
 if (typeof window !== 'undefined') window.setInterval(() => look(useRobot.getState()), 1000);
+
+// ------------------------------------------------------------------------------------------------ hub warnings, tester trip
+
+/** Kinetic log lines kept, as in the robot store. */
+const MAX_LOG_LINES = 3000;
+
+/** The toast of one SDK hub warning: the plain-language fix when a keyword matches, then the SDK's own words. */
+export function warningToast(warning: string): { title: string; text: string } {
+  const fix = matchWarning(warning);
+  return { title: 'Hub warning', text: fix ? `${fix} SDK: ${warning}` : `SDK: ${warning}` };
+}
+
+/** The Kinetic log line of one SDK hub warning: "Hub warning: <SDK text>. Kinetic suggests: <fix>". */
+export function warningLogText(warning: string): string {
+  const fix = matchWarning(warning);
+  return fix ? `Hub warning: ${warning.replace(/[.\s]+$/, '')}. Kinetic suggests: ${fix}` : `Hub warning: ${warning}`;
+}
+
+/** The fault latched for a non-empty Tester/Fault (the trip message already ends with "then press Clear."). */
+export function testerFault(message: string) {
+  return { kind: 'testFault' as const, what: '', value: 0, message };
+}
+
+/** The last Tester/Fault text seen ('' = none, null = not read yet), so one trip latches once (a reconnect included). */
+let testerFaultSeen: string | null = null;
+
+function warn(w: string) {
+  const t = warningToast(w);
+  notify(t.text, 'warn', { title: t.title, timeoutMs: 10_000 });
+  const line: LogMsg = { t: 'log', ts: robotNowMs(), level: 'warn', src: 'kinetic', msg: warningLogText(w) };
+  // after the store's own listeners have seen this change (a set inside a listener would reorder their states)
+  queueMicrotask(() =>
+    useRobot.setState((st) => ({ logs: [...(st.logs.length >= MAX_LOG_LINES ? st.logs.slice(st.logs.length - MAX_LOG_LINES + 1) : st.logs), line] })),
+  );
+}
+
+function watchTopics(s: RobotStore, p: RobotStore) {
+  if (s.status !== 'connected' || s.source !== 'live') return;
+  const raw = s.values[DIAG_TOPICS.hubWarnings];
+  // a missing topic (an older library, or the values not sent yet) is not "no warnings"
+  if (raw !== undefined && raw !== p.values[DIAG_TOPICS.hubWarnings]) {
+    const { fresh, seen: now } = newWarnings(warningsSeen, raw);
+    warningsSeen = now;
+    for (const w of fresh) warn(w);
+  }
+  const trip = s.values[DIAG_TOPICS.testerFault];
+  if (typeof trip === 'string' && trip !== p.values[DIAG_TOPICS.testerFault]) {
+    const text = trip.trim();
+    if (text && text !== testerFaultSeen) useDiagFaults.getState().latch(testerFault(text));
+    testerFaultSeen = text;
+  }
+}
 
 // ------------------------------------------------------------------------------------------------ recording marks
 
