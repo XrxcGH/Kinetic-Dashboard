@@ -485,6 +485,9 @@ export type RrDeadWheelLocalizer = 'twoDeadWheel' | 'threeDeadWheel' | 'pinpoint
 /**
  * Map wheel-position fits to RR's Params fields (§3.8): TwoDeadWheelLocalizer and PinpointLocalizer → parYTicks and
  * perpXTicks; ThreeDeadWheelLocalizer → par0YTicks, par1YTicks, and perpXTicks. Missing wheels are left out.
+ * Each field is the fit's slope (RR's dead-wheel localizers read a parallel pod as vx + parYTicks·ω), except the
+ * Pinpoint's parYTicks: PinpointLocalizer passes it to GoBildaPinpointDriver.setOffsets as the X pod offset, which goBILDA
+ * documents as left of center positive, so it is −slope (the same rule as analyze.ts analyzeRampAngular).
  */
 export function rrWheelPositionFields(
   localizer: RrDeadWheelLocalizer,
@@ -495,7 +498,7 @@ export function rrWheelPositionFields(
   if (localizer === 'threeDeadWheel') {
     if (result.par[0]) out.par0YTicks = result.par[0].ticks;
     if (result.par[1]) out.par1YTicks = result.par[1].ticks;
-  } else if (result.par[0]) out.parYTicks = result.par[0].ticks;
+  } else if (result.par[0]) out.parYTicks = localizer === 'pinpoint' ? -result.par[0].ticks : result.par[0].ticks;
   if (perp !== undefined) out.perpXTicks = perp;
   return out;
 }

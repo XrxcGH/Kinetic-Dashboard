@@ -194,10 +194,12 @@ export function knownFromCode(profile: ProfileId | null, targets: readonly Drive
     const tw = getProjectValue(projectJson, ['robot'], 'trackWidthIn');
     if (pos(tw)) out.trackWidthIn = tw;
   } else if (profile === 'pedro3') {
-    // Pedro's three-wheel pods: leftPodY and rightPodY, inches, left positive.
+    // Pedro's three-wheel pods: leftPodY and rightPodY, inches, left positive. Pedro 3's ThreeWheelConfig has no default
+    // (ConfigVar.required), but Pedro 2.x's ThreeWheelConstants and ThreeWheelIMUConstants default to 1 and −1, and
+    // code carried over from 2.x keeps them: like Road Runner's 0 and 1, they are not a measurement.
     const l = signedByKey('leftPodY');
     const r = signedByKey('rightPodY');
-    if (l !== undefined && r !== undefined && Math.abs(l - r) > 0) out.parSeparationIn = Math.abs(l - r);
+    if (l !== undefined && r !== undefined && !(l === 1 && r === -1) && Math.abs(l - r) > 0) out.parSeparationIn = Math.abs(l - r);
   }
   // The wheelbase the project states (any profile but Road Runner): RAMP_ANGULAR turns a mecanum robot's measured turn
   // radius into the track width Kinetic turns with, 2 × radius − wheelbase.
