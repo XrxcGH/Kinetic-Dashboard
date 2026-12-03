@@ -2,7 +2,6 @@
 // part that makes the row Kinetic's own; it only calls existing actions), and Help.  The active page adds its own items
 // above these (mergeMenu.ts).  "Desktop" items are left out of the browser build.  Every Settings link navigates with
 // { section }, which SettingsPage routes through SECTION_TAB (a `tab` param is ignored).
-import { DEFAULT_PORT } from '@shared/protocol';
 import { sanitizeDsFit } from '@shared/windowFit';
 import type { WindowState } from '@shared/ipc';
 import type { MenuEntry } from '../../components/Menu';
@@ -144,7 +143,7 @@ function robotItems(c: AppMenuContext): MenuEntry[] {
         desc: replayHint ?? h.addr,
         checked: !replay && c.robot.host === h.addr,
         disabled: replay,
-        onSelect: () => useRobot.getState().connect(h.addr, DEFAULT_PORT),
+        onSelect: () => useRobot.getState().connect(h.addr, null),
       }),
     ),
     { kind: 'sep' },
