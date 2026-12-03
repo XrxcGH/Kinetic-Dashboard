@@ -46,6 +46,16 @@ The export dialogs of the [Controllers](controllers.md#export-a-controller-sheet
 |---|---|
 | **Competition mode** | While it is on, Kinetic does not connect to the robot or open its web pages, a banner under the connection bar says so (with **Turn off**), and the connection bar reads **Off: competition mode**. Replays of recordings still work. Turning it on while connected asks first, then tells the robot to turn its Kinetic server off; only the Driver Station OpMode **Kinetic Competition Mode** turns that back on. See [At competitions](getting-started.md#at-competitions). |
 
+**Robot health** sets the Hubs card and the device tester on the **Hardware** page, and the **Hub health** widget (see [Robot health](hardware.md#robot-health)).
+
+| Setting | What it does |
+|---|---|
+| **Read hub health automatically** | While a Hubs card or Hub health widget is on screen, read each hub's voltage, current, and temperature once a second (on by default). Each reading costs a few hub commands during your OpMode. The **Live hub readings** switch on the card overrides it until you quit Kinetic. |
+| **Warn above (A)** | A motor above this current on two readings in a row is flagged as over-current (8 A by default, 1 to 15 A). REV rates a motor port for 10 A continuous. |
+| **Device tester current limit (A)** | The device tester stops a motor that stays above this current for 0.3 s (8 A by default, 0.1 to 15 A). Each tester session starts here. Below 2 A is only for checking the guard on a free-spinning motor. |
+
+**Reset to the defaults** turns reading on and sets 8 A and 8 A again.
+
 **Update rates** (the last card) set how often widgets redraw.
 
 | Setting | What it does |

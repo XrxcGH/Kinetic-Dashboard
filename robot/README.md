@@ -101,7 +101,13 @@ checks only: Kinetic never runs any of their code.
 - **OpModes.** The OpMode list, the current state (STOPPED, INIT, or RUNNING), and INIT/START/STOP buttons.
 - **Robot topics.** `Robot/Battery` (lowest voltage sensor, volts, every second, role `batteryVolts`), `Robot/OpMode`, and
   `Robot/OpModeState`.
-- **Devices.** The active configuration's devices (name, type, class, connection, and port).
+- **Devices.** The active configuration's devices (name, type, class, connection, and port), and for each REV hub its
+  address, whether it is the parent hub, its firmware, and its serial number.
+- **Robot health.** The loop time (`Robot/LoopMs` and the others, timed from `telemetry.update()`, or exactly when your
+  loop calls `Kinetic.loop()`), the SDK's hub warnings (`Robot/HubWarnings`), the robot app's memory, and, while the
+  app's hardware monitor runs, each hub's input voltage, current, and temperature (`HW/<hub>/...`). Read only: Kinetic
+  never changes a hub setting. Nothing is read in competition mode. See "Loop time and robot health topics" in
+  [`docs/robot-api.md`](../docs/robot-api.md#loop-time-and-robot-health-topics).
 - **Build and source.** Which commit is running, whether it had uncommitted changes, and the source code itself.
 - **Limelight (only if the robot has one).** While the active hardware configuration has a Limelight 3A, the camera
   stream is at `/camera/limelight` and the Limelight web UI at `http://192.168.43.1:5801` (ports 5800 and 5801 are
@@ -228,6 +234,9 @@ layout with your code, put it at `TeamCode/src/main/assets/kinetic/layout.json`.
 | `/api/tunables` | All tunables |
 | `/api/topics` | All topics and current values |
 | `/api/logs/robot` | Last 512 KB of the Robot Controller log |
+| `/api/logs/robot/full` | The whole Robot Controller log (up to its last 32 MB; header `X-Kinetic-Truncated: 1` when cut) |
+| `/api/logs/list` | The Robot Controller log, its older copies, and the match logs, as JSON (`name`, `size`, `modified`) |
+| `/api/logs/file/<name>` | One file from that list (same 32 MB cap) |
 | `/api/layout` | Dashboard layout stored on the robot |
 | `/camera/<name>` | A registered camera's MJPEG stream: `/camera/limelight` while a Limelight 3A is configured (503 if it is unreachable), or a camera added with `Kinetic.camera` |
 
@@ -242,9 +251,21 @@ and `POST` only for the Kinetic app's own origins (the installed app, or a page 
   It shows what it is doing in the Driver Station telemetry. Dead-man: a power or velocity command must be repeated
   (the dashboard does this while you hold the control); after 1 s without a command the device is set to 0. Stopping
   the OpMode sets every motor and CR servo to 0.
+- **Tester guard.** While the tester runs, it stops everything when a hub's input is at or below 9 V on two readings
+  in a row, a hub stops responding or resets, or there is no battery; and it stops and disables one motor that stays
+  above the current limit for 0.3 s (8 A unless the app sets another, 0.1 to 15 A) or that the hub flags as stalled.
+  The fault stays (topic `Tester/Fault`) until the app's **Clear**. It also publishes each motor's peak and average
+  current (`Tester/<motor>/peakA`, `/meanA`) and the lowest hub input (`Tester/MinV`). When the OpMode stops, disabled
+  motors are enabled again and each motor's current alert is put back.
+- **Kinetic Drive Tuning** (TeleOp, group "Kinetic") runs the app's Drive Tuning tests while it is in INIT or running.
+  Nothing moves until the app starts a test; every test stops when the app's heartbeat stops (250 ms), on STOP, at
+  its time limit, or when the OpMode stops. No test runs in competition mode. See
+  [`docs/drive-tuning.md`](../docs/drive-tuning.md).
 - **Hardware monitor** (off by default; each read costs bus time) publishes `HW/<device>/power`, `/position`,
   `/velocity`, and `/current` (current only at 5 Hz or slower) for motors, `HW/<device>/position` for servos, and
-  `HW/<device>/power` for CR servos, at 1 to 20 Hz.
+  `HW/<device>/power` for CR servos, at 1 to 20 Hz. It also reads each hub (`HW/<hub>/inputV`, `minInputV`,
+  `currentA`, and every fourth time `auxV`, `gpioA`, `i2cA`, `tempC`, `notResponding`, and `bulkMode`) at most twice a
+  second, and publishes how long one pass takes (`Kinetic/MonitorMs`). The app can ask for the hub readings only.
 
 ## Virtual gamepad
 
@@ -275,6 +296,8 @@ robot\sim\run-sim.ps1 --port 5810 --source C:\path\to\TeamCode\src\main
 robot\sim\run-sim.ps1 --demo-gamepad          # moving demo input for the Controllers page
 robot\sim\run-sim.ps1 --port-busy             # 5810 answers 404, so the simulator starts on 5812
 robot\sim\run-sim.ps1 --coexist ftcDashboard,panels,nextFtc   # report these tools in hello.coexist
+robot\sim\run-sim.ps1 --profile drive        # a mecanum drive with the "Kinetic Drive Tuning" OpMode
+robot\sim\run-sim.ps1 --hubs 4 --faults all   # four hubs, every robot health fault on
 ```
 
 Then connect the desktop app to `localhost:5810`. `--fallback-port` (default 5812) is the port the simulator uses when
@@ -288,6 +311,19 @@ simulator's `tunables.json`, `layout.json`, and robot log. The simulated OpModes
 to spin up the shooter, press A to feed, and use the left stick to drive. Autonomous OpModes follow the route chosen in
 the `Auto/Route` chooser and stop after 30 s.
 
+**Robot health.** The simulated configuration has a Control Hub and an Expansion Hub; `--hubs` takes 1 to 4 (4 adds a
+hub with a long name, for layout checks). The hubs report their address, firmware, serial number, and readings like a
+real robot. The toggles `Sim/Fault/brownout`, `hubUnresponsive`, `overCurrent`, `oldFirmware`, and `hubWarning` (in the
+app, or `--faults all` or a comma-separated list at start, after which the brownout repeats) add each fault, and the
+number `Sim/Loop delay ms` slows the simulated loop, which calls `Kinetic.loop()`. `<storage>/FIRST/matchlogs` holds one
+synthetic match log for the Logs page.
+
+**Profiles.** `--profile demo` (the default) is the demo robot. `--profile drive` adds the "Kinetic Drive Tuning"
+OpMode on a simulated mecanum drive, so every Drive Tuning test runs end to end on the laptop; it reads
+`--motor-catalog` (the run-sim scripts pass `app/shared/motorCatalog.json` when it exists). `--profile mechanisms` is
+not built yet. `--seed` seeds every noise source (the demo keeps its fixed seed by default; the other profiles start
+from 1).
+
 `--demo-gamepad` (or the toggle `Sim/Demo gamepad` in the app) shows moving demo input on the Controllers page's Robot
 source with no controller: gamepad 1 presses every button in turn (350 ms each), rolls both sticks around their edge,
 and ramps both triggers, and gamepad 2 presses the face buttons in turn. The demo only feeds the gamepad monitor; the
@@ -298,6 +334,8 @@ every OpMode without its own), so the Controllers page shows them as **From robo
 
 ```powershell
 robot\test\run-tests.ps1
+robot\sim\run-sim-tests.ps1                          # the simulator's tests (run-sim-tests.sh on macOS / Linux)
+robot\sim\run-sim-tests.ps1 --fixtures <dir> --seed 1  # write synthetic known-answer fixtures instead
 ```
 
 Compiles the library and tests with plain `javac` and runs them with JUnit 4 (JSON, WebSocket framing, tunables and

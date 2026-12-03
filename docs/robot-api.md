@@ -422,7 +422,7 @@ Setup calls: `units(s)` labels the setpoint, measured value, and error; `toleran
 Kinetic.mechanism("Shooter").names("TargetTps", "VelocityTps", "AtSpeed").units("ticks/s").tolerance(40);
 ```
 
-`Kinetic.motor(name, motor)` publishes a motor or servo without any SDK type in the library (it reads by method name): `<name>/power` (`getPower()`, role `output`), `<name>/position` (`getCurrentPosition()`, role `position`, ticks; a servo's `getPosition()`, 0 to 1), and `<name>/velocity` (`getVelocity()`, `DcMotorEx` only, role `velocity`, ticks/s). A CR servo publishes its power. `Kinetic.motor(name, motor, true)` also reads `getCurrent(CurrentUnit.AMPS)` as `<name>/current` (role `current`). Each read is a hub transaction unless you turned on bulk caching, and current is never in bulk data (about 1 to 3 ms more), so it is off by default. The lowercase leaves match the hardware monitor's `HW/<device>/<value>` names.
+`Kinetic.motor(name, motor)` publishes a motor or servo without any SDK type in the library (it reads by method name): `<name>/power` (`getPower()`, role `output`), `<name>/position` (`getCurrentPosition()`, role `position`, ticks; a servo's `getPosition()`, 0 to 1), and `<name>/velocity` (`getVelocity()`, `DcMotorEx` only, role `velocity`, ticks/s). A CR servo publishes its power. `Kinetic.motor(name, motor, true)` also reads `getCurrent(CurrentUnit.AMPS)` as `<name>/current` (role `current`). Each read is a hub command unless you turned on bulk caching, and current is never in the bulk data, so every current read is its own hub command; that is why it is off by default. What that costs depends on the robot: compare the **Loop time** card on the **Hardware** page with it on and off (see [Loop time card](hardware.md#loop-time-card)). The lowercase leaves match the hardware monitor's `HW/<device>/<value>` names.
 
 ## Drivetrain
 
@@ -457,6 +457,34 @@ drive.wheels(fl.getPower(), fr.getPower(), bl.getPower(), br.getPower())
 | `Kinetic.selectTab("Autonomous")` | Switches the dashboard to that tab (case-insensitive). |
 
 Every log line also goes to the robot's own log (`robotControllerLog.txt`), in competition mode too.
+
+## Loop time and robot health topics
+
+`Kinetic.loop()` is optional. Call it once per pass of your OpMode's loop for an exact loop time:
+
+```java
+while (opModeIsActive()) {
+    Kinetic.loop();
+    // ... your loop ...
+}
+```
+
+Without it, Kinetic times your OpMode's `telemetry.update()`, which is right when the OpMode calls it once per loop. While your code calls `Kinetic.loop()`, the telemetry timing is ignored; it comes back 3 s after the last call. A pause longer than 2 s (between INIT and START, for example) is not counted as a loop. `Kinetic.loop()` allocates nothing except the once-a-second publish, so it is cheap enough for every loop. The **Loop time** card on the **Hardware** page shows these topics (see [Loop time card](hardware.md#loop-time-card)).
+
+The library sends these by itself:
+
+| Topic | Units | When |
+|---|---|---|
+| `Robot/LoopMs` (role `loopTime`) | ms | The mean loop time, once a second while an OpMode is in INIT or running. |
+| `Robot/LoopMsP95`, `Robot/LoopMsMax` | ms | The 95th percentile and the slowest loop of that second. |
+| `Robot/LoopHz` | Hz | Loops per second. |
+| `Kinetic/MonitorMs` | ms | How long one pass of Kinetic's hardware monitor takes, at most once a second while the monitor runs. |
+| `Robot/HubWarnings` (role `hubWarnings`) | text list | The FTC SDK's hub warnings, once a second while the laptop is connected. |
+| `Robot/HeapUsedMB`, `Robot/HeapMaxMB` | MB | The robot app's memory in use and its limit, once a second while the laptop is connected. |
+| `HW/<hub>/inputV`, `HW/<hub>/minInputV`, `HW/<hub>/currentA` | V, V, A | Each hub's input voltage, its lowest input since the last OpMode INIT, and its total current. |
+| `HW/<hub>/auxV`, `/gpioA`, `/i2cA`, `/tempC`, `/notResponding`, `/bulkMode` | V, A, A, °C | The 5 V rail, the GPIO and I2C bus currents, the temperature, whether the SDK says the hub stopped responding, and its bulk caching mode. Sent every fourth hub reading. |
+
+`<hub>` is the hub's name in the configuration. Kinetic reads the hubs (at most twice a second) only while the hardware monitor runs, which the **Hardware** page and the **Hub health** widget turn on while they need it. In competition mode, none of these is sent and nothing reads the hubs.
 
 ## Adapters for libraries you already use
 
@@ -547,7 +575,7 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `batteryVolts` (`BATTERY_VOLTS`) | V | `Kinetic.battery`, and the hub reading → `Robot/Battery` | Connection bar, status bar, Test Day, battery widgets |
 | `status` (`STATUS`) | text | `Kinetic.status` → `Robot/Status` | Status bar, **Robot status** card |
 | `statusLevel` (`STATUS_LEVEL`) | `ok`, `info`, `warn`, `error` | `Kinetic.status(level, text)` → `Robot/StatusLevel` | Status bar color |
-| `loopTime` (`LOOP_TIME`) | ms, one OpMode loop | your own topic, for example `Robot/LoopMs` | The default tabs' **Loop time** gauge and the **Robot status** card |
+| `loopTime` (`LOOP_TIME`) | ms, one OpMode loop | `Robot/LoopMs`, sent by the library (see [Loop time and robot health topics](#loop-time-and-robot-health-topics)) | The default tabs' **Loop time** gauge and the **Robot status** card |
 | `gamePiece` (`GAME_PIECE`) | boolean, true while the robot holds a game piece | your own topic (a touch, distance, color, or beam-break sensor) | The default tabs' **Game piece** card |
 | `gamepad` (`GAMEPAD`) | `double[13]` gamepad snapshot (`meta.group` `gamepad1` or `gamepad2`) | The [gamepad monitor](#the-gamepad-monitor) → `Kinetic/Gamepad1`, `Kinetic/Gamepad2` | Controllers page, Robot source |
 | `gamepadType` (`GAMEPAD_TYPE`) | text, the SDK controller type | The gamepad monitor → `Kinetic/Gamepad1/Type`, `Kinetic/Gamepad2/Type` | Controllers page (which diagram to draw) |
@@ -993,13 +1021,19 @@ Kinetic.battery(voltageSensor.getVoltage());
 
 ### Default tabs: loop time
 
-The loop time is how long one pass of your OpMode's loop takes, in milliseconds. A slow loop makes the robot feel laggy. Send it from your loop with the `loopTime` role:
+The loop time is how long one pass of your OpMode's loop takes, in milliseconds. A slow loop makes the robot feel laggy. The library sends `Robot/LoopMs` (role `loopTime`) by itself, timed from your OpMode's `telemetry.update()`. For the exact loop time, call `Kinetic.loop()` once per loop (see [Loop time and robot health topics](#loop-time-and-robot-health-topics)):
+
+```java
+Kinetic.loop();
+```
+
+With an older Kinetic library (one without `Kinetic.loop()`), the library does not send the loop time, so time each pass yourself and send it with the `loopTime` role:
 
 ```java
 Kinetic.topic("Robot/LoopMs").role(KineticRoles.LOOP_TIME).units("ms").put(loopMs);
 ```
 
-`loopMs` is your own measurement, for example the time since the last pass from an `ElapsedTime`. Add `import com.kinetic.KineticRoles;`.
+`loopMs` is your own measurement, for example the time since the last pass from an `ElapsedTime`. Add `import com.kinetic.KineticRoles;`. After you update the library, replace that line with `Kinetic.loop()`: the library then writes `Robot/LoopMs` itself once a second, and the two values would take turns on the card.
 
 ### Default tabs: status
 
@@ -1076,8 +1110,10 @@ The **Target vs. actual** graph on **Testing** draws the first mechanism's setpo
 
 - Every OpMode's telemetry (`Telemetry/<caption>`), the OpMode list, and INIT / START / STOP from the laptop.
 - `Robot/Battery` (volts, role `batteryVolts`, once a second), `Robot/OpMode`, and `Robot/OpModeState`.
-- The device list of the active configuration; with the hardware monitor on, `HW/<device>/power`, `/position`, `/velocity`, and `/current`.
-- The OpMode **Kinetic Device Tester** (group "Kinetic") for testing each motor and servo from the laptop.
+- The device list of the active configuration; with the hardware monitor on, `HW/<device>/power`, `/position`, `/velocity`, and `/current`, and each hub's readings (`HW/<hub>/inputV` and the others in [Loop time and robot health topics](#loop-time-and-robot-health-topics)).
+- The loop time (`Robot/LoopMs` and the others, timed from `telemetry.update()`), the SDK's hub warnings (`Robot/HubWarnings`), and the robot app's memory (`Robot/HeapUsedMB`, `Robot/HeapMaxMB`).
+- The OpMode **Kinetic Device Tester** (group "Kinetic") for testing each motor and servo from the laptop, with a current limit and brownout guard (see [Device tester](hardware.md#device-tester)).
+- The OpMode **Kinetic Drive Tuning** (TeleOp, group "Kinetic") for the **Drive Tuning** page. It moves nothing until the laptop starts a test, and stops the drive when the laptop's link drops, on STOP, at each test's time limit, and when the OpMode stops. In competition mode it runs no tests (see [Drive Tuning](drive-tuning.md)).
 - The OpMode **Kinetic Competition Mode** (group "Kinetic") for turning Kinetic off before an event, from the Driver Station (see [Competition mode](#competition-mode)).
 - The laptop gamepad (copied into `gamepad1` or `gamepad2`).
 - The [gamepad monitor](#the-gamepad-monitor): the robot's real `gamepad1` and `gamepad2` for the Controllers page, sent only while that page asks.
@@ -1323,10 +1359,14 @@ Two ready-made adapters build a `KineticDrivetrain` from a `KineticDrivetrains.P
 
 | Call | Does |
 |---|---|
-| `KineticMecanum.fromProject(KineticAuto.project())` | Max wheel speed, track width, and wheelbase from the project's **Robot** tab, and `kV`, `kA`, `kStatic` from **Controller and commands**. |
+| `KineticMecanum.fromProject(KineticAuto.project())` | Max wheel speed, track width, wheelbase, and strafe multiplier from the project's robot block (1 when the project has none), and `kV`, `kA`, `kStatic` from **Controller and commands**, in the project's feedforward units (`controller.feedforward.units`: `power`, the default, or `volts`). While live tuning is on, `kV`, `kA`, and `kStatic` are also live numbers (`Auto/Controller/Feedforward/kV`, `/kA`, `/kStatic`), with the project's values as defaults. |
 | `new KineticMecanum(maxWheelSpeedIn, trackWidthIn, wheelbaseIn)` | The same from your own numbers. |
 | `.feedforward(kV, kA, kStatic)` | Power per in/s, per in/s², and the power that just overcomes friction. With `kV` 0 (the default), power = wheel speed / max wheel speed. |
-| `.strafeMultiplier(m)` | Mecanum strafes slower than it drives; 1.1 to 1.3 is common. |
+| `.feedforwardVolts(kV, kA, kS)` | The same in volts per in/s, per in/s², and the static volts; power = volts / battery volts, so the robot drives the same on a fresh or a tired battery. |
+| `.batteryVolts(v)` | The battery voltage for volts mode. Pass a filtered reading, so a short dip does not jerk the robot. Without it (or outside 6 to 20 V), Kinetic uses `Robot/Battery`, then 12 V. |
+| `.liveFeedforward(prefix)` | Reads `<prefix>kV`, `kA`, and `kStatic` with `Kinetic.number` on every update, with your values as defaults. In competition mode your values are used. `null` turns it off. |
+| `.isVolts()` | Whether this drive's feedforward is in volts. |
+| `.strafeMultiplier(m)` | Mecanum strafes slower than it drives; 1.1 to 1.3 is common. **Drive Tuning** measures it (see [Drive Tuning](drive-tuning.md)). |
 | `.fieldRelative(vx, vy, omega, headingRad)`, `.robotRelative(forward, left, omega)` | Powers `{fl, fr, bl, br}`, scaled down together when one would exceed 1. |
 
 **Pedro Pathing.** Use the follower as the localizer and its TeleOp drive as the output. Set the project's frame to `pedro`. The names below are Pedro Pathing 2.x (1.x calls the drive method `setTeleOpMovementVectors`); its drive takes powers from −1 to 1, so divide by the robot's top speed.

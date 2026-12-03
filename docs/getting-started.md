@@ -50,7 +50,7 @@ From top to bottom, the window has:
 | **Side menu** (left) | The pages below. The button at its bottom collapses it to icons (or **View → Collapse the side menu**). |
 | **Connection bar** | The robot address, **Connect** or **Disconnect**, the OpMode and its state, a red **STOP** button while an OpMode runs, the battery, and the theme button (Ink for dark, or Paper for light). |
 | **Page** | The page you opened. |
-| **Status bar** (bottom) | The connection, your team number (**Team 12345**, once you set it in **Settings > Network**), the robot and its OpMode, the latency, the battery, and the app version, on every page. |
+| **Status bar** (bottom) | The connection, your team number (**Team 12345**, once you set it in **Settings > Network**), the robot and its OpMode, the latency, the battery, and the app version, on every page. While Kinetic has latched a fault (such as **Possible brownout**), a fault chip shows it; click it to open the Hubs card (see [Faults and the status bar](hardware.md#faults-and-the-status-bar)). |
 
 | Page | What it is for |
 |---|---|
@@ -58,14 +58,15 @@ From top to bottom, the window has:
 | **Drive Station** | Choose an OpMode, then INIT, START, and STOP from the laptop; see the telemetry in large type; drive with a laptop gamepad. |
 | **Controllers** | Test controllers and label what each button does: a button checklist, a stick drift check, and a printable controller sheet. See [Controllers](controllers.md). |
 | **Test Day** | Run your markdown checklist with live values, notes, and a report. |
-| **Hardware** | Every configured device, a name check, live readings, and a device tester. |
+| **Hardware** | Robot health (each hub's voltage, current, and temperature, the laptop link and power, and the loop time), every configured device, a name check, live readings, and a device tester. See [Hardware](hardware.md). |
 | **Tunables** | Change constants while the robot runs; write them back into your code. |
 | **Shooter & Vision** | For robots with a camera or a shooter: the camera and aim readout, shot table, flywheel tuning, and trajectory. It is in the menu only when your robot has one of them (see [Shooter and vision](shooter-vision.md#when-the-page-appears)). |
 | **Autos & Field** | Pick and run autonomous routes; watch the robot on the field. |
 | **Auto Builder** | Draw paths on the field and chain them into autos; send them to the robot without a redeploy. See [Auto Builder](auto-builder.md). |
+| **Drive Tuning** | Measure your drivetrain and tune its constants, step by step, for your drive library, then write them into your code. See [Drive Tuning](drive-tuning.md). |
 | **Code & Deploy** | Get code (GitHub, a folder, or the robot), build, and deploy (Android Studio projects). |
 | **Robot Web Apps** | The robot's own web pages inside Kinetic: the RC console, and FTC Dashboard, Panels, the Pedro Pathing tuner, or the Limelight UI if your robot uses them. |
-| **Logs & Recordings** | Robot logs; record a session and replay it later. |
+| **Logs & Recordings** | The Kinetic log and the robot's own logs (over Wi-Fi or a USB cable); record a session and replay it later. See [Logs and replay](logs-replay.md). |
 | **Help** | These guides. |
 | **Settings** | Your team number, the robot address, the theme and team color, layouts, the project folder, and shortcuts. See [Settings](settings.md). |
 
@@ -120,7 +121,7 @@ You can install the app and use parts of it before the library is in your robot 
 - **Robot Web Apps**: the RC console (configuration, logs, OnBot Java, and Blocks), FTC Dashboard and Panels if your code uses them, and the Limelight UI with the Limelight plugged into the laptop.
 - **Code & Deploy** for an Android Studio project: get code from GitHub or a folder, build with the right JDK, and deploy over Wi-Fi or USB. Installing the library is one button there.
 - **Test Day**: run a checklist, mark steps, add notes and fill-ins, and export the report (without live values, captures, or OpMode buttons).
-- **Logs & Recordings**: replay and export recordings made earlier.
+- **Logs & Recordings**: replay and export recordings made earlier, and read the robot's log files over a USB cable (desktop app).
 - **Dashboard** layouts: arrange tabs and cards, and save and load layout files.
 - **Controllers** with the **This laptop** source: test a controller plugged into the laptop, label its buttons, and export the controller sheet.
 - **Auto Builder**: draw paths and autos, save them in your project folder, and export them as PNG images.
@@ -131,8 +132,8 @@ You can install the app and use parts of it before the library is in your robot 
 - Live telemetry, graphs, the field, the camera, and every other widget that shows robot values.
 - INIT, START, and STOP from the laptop, the match timer following the OpMode, automatic tab switching, and the laptop gamepad.
 - The **Robot** source of the Controllers page (the Driver Station's controllers as the robot gets them) and labels declared in robot code.
-- Tunables, the hardware list and name check, the hardware monitor, and the device tester.
-- Recording new sessions, the robot log, and **From the robot** (the code that is deployed).
+- Tunables, the hardware list and name check, the hardware monitor, robot health, the device tester, and Drive Tuning.
+- Recording new sessions, the robot log over Wi-Fi, and **From the robot** (the code that is deployed).
 
 If your code already uses **FTC Dashboard** (for example with Road Runner) or **Panels**, they keep working next to Kinetic, with or without the library: open them on **Robot Web Apps**.
 

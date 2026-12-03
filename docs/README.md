@@ -25,11 +25,12 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 | [Shooter and vision](shooter-vision.md) | For robots with a shooter or a Limelight: the Limelight view, shot table builder, flywheel tuning, and the trajectory estimate. |
 | [Autos and the field](autos-field.md) | The 2D field, the planned route and how to read it, tag fix vs odometry, odometry checks, picking and running autos, and exporting routes as PNG images. |
 | [Auto Builder](auto-builder.md) | Drawing paths on the field, robot size and speed limits, no-go areas and collision warnings, building autos from paths, waits, named commands, and groups, sending them to the robot without a redeploy, and tuning the path follower. |
-| [Hardware](hardware.md) | Configured devices, the name check, live readings, and the device tester. |
+| [Drive Tuning](drive-tuning.md) | Measuring your drivetrain step by step (directions, encoders, track width, feedforward, and more) for Pedro Pathing, Road Runner, or Kinetic's follower, applying the values live, writing them into your code, and checking the result. |
+| [Hardware](hardware.md) | Robot health (hub voltage, current, and temperature, hub LED codes, faults, the laptop link and power, and the loop time), configured devices, the name check, live readings, and the device tester with its current limit. |
 | [Code and deploy](code-deploy.md) | Getting code from GitHub, a folder, or the robot; building; deploying over Wi-Fi or USB. |
-| [Logs and replay](logs-replay.md) | Robot logs, recordings, and replaying a recording through every widget. |
+| [Logs and replay](logs-replay.md) | The Kinetic log, the robot's logs over Wi-Fi or USB with saved searches, recordings with their events, and replaying a recording through every widget. |
 | [Robot web apps](integrations.md) | The Robot Controller console, FTC Dashboard and Panels, the Pedro Pathing tuner and Limelight UI if your robot uses them, Android Studio, and VS Code. |
-| [Settings](settings.md) | Your team number and name, the robot address, competition mode, update rates, the theme, the window and its title bar (including fitting beside the FTC Driver Station), team color, corners, grid, named layouts, the project folder, and advanced options. |
+| [Settings](settings.md) | Your team number and name, the robot address, competition mode, robot health, update rates, the theme, the window and its title bar (including fitting beside the FTC Driver Station), team color, corners, grid, named layouts, the project folder, and advanced options. |
 
 ## Reference
 

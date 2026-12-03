@@ -15,7 +15,10 @@ The robot library opens **one TCP port, 5810**, on the Robot Controller (the sam
 | `GET /api/source.zip` | The source code packed into the app at build time by `kinetic.gradle`. |
 | `GET /api/tunables`, `/api/topics` | Snapshots as JSON (for scripts). `/api/topics` has `topics` (name, type, kind, meta) and `values`. |
 | `GET /api/layout` | A dashboard layout stored on the robot. |
-| `GET /api/logs/robot` | The end of the Robot Controller log. |
+| `GET /api/logs/robot` | The end of the Robot Controller log (about the last 512 KB, cut at a line). |
+| `GET /api/logs/robot/full` | The whole Robot Controller log, streamed (`hello.features.logsFull`). Capped at 32 MB: a larger file sends its last 32 MB with the header `X-Kinetic-Truncated: 1`. |
+| `GET /api/logs/list` | JSON `[{name, size, modified}]` (`hello.features.logsFull`): the Robot Controller log and its siblings named `robotControllerLog*.txt`, plus the files in the match-log folder (`FIRST/matchlogs`). |
+| `GET /api/logs/file/<name>` | One file from that list, streamed, with the same cap and header. The name must match a listed name exactly; a name with `/`, `\`, or `..` gets 404. |
 | `GET /camera/<name>` | A registered camera's MJPEG stream, passed through (the name in lowercase, spaces as `-`): `/camera/limelight` while a Limelight 3A is configured, or a camera added with `Kinetic.camera`. |
 | `/api/autos`, `/api/autos/file` | Auto Builder files on the robot: `GET` the list, and `GET`, `PUT`, or `DELETE` one file. See [Robot endpoints](#robot-endpoints). |
 
@@ -150,7 +153,9 @@ On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics
 | `devices`, `gamepadStatus`, `result`, `pong` | Device list, laptop-gamepad state, command answers, latency. |
 | `competition` | Just before the robot turns its Kinetic server off for competition mode: who turned it on (`sources`), the flag file, a one-sentence message, and the delay before the connection closes (`closingInMs`). |
 
-`hello` also carries `serverPort` (the port the server is on and why; see [Server port](#server-port)) and `coexist` (other dashboards and libraries found in the robot code: a list of `{id, version?, ports?, note?}`, with `id` one of `COEXIST_IDS` in `protocol.ts`, such as `ftcDashboard`, `panels`, `nextFtc`, or `pedroAutoTune`). Both are absent on older robots, and `coexist` is absent when the robot did not check.
+`hello` also carries `serverPort` (the port the server is on and why; see [Server port](#server-port)) and `coexist` (other dashboards and libraries found in the robot code: a list of `{id, version?, ports?, note?}`, with `id` one of `COEXIST_IDS` in `protocol.ts`, such as `ftcDashboard`, `panels`, `nextFtc`, or `pedroAutoTune`). Both are absent on older robots, and `coexist` is absent when the robot did not check. `hello.robot.wallMs` is the robot's wall clock (`System.currentTimeMillis()`) when the `hello` was built, so the app can match a recording's times to the robot log's times; it is absent on older robots.
+
+With `hello.features.diag`, each `LynxModule` entry of `devices` carries `hub`: `{address, parent, firmware, serial}` (`address` is the RS485 module address, `parent` is true for the hub the Robot Controller talks to directly, and `firmware` and `serial` are `null` when unknown). Motors and servos carry `hubName`, the configured name of the hub they are plugged into.
 
 ## App to robot
 
@@ -160,7 +165,7 @@ On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics
 | `tune`, `tuneSave`, `tuneRevert` | Changes a constant; saves on the robot; reverts to the code's value. |
 | `opmode` | `init` (with a name), `start`, or `stop`. |
 | `gamepad` | Laptop gamepad state for slot 1 or 2, sent 20 to 50 times a second. The robot stops using it 500 ms after the last message. |
-| `hwMonitor`, `hwSet` | Live device readings; commands for the device tester OpMode only. |
+| `hwMonitor`, `hwSet` | Live device readings; commands for the device tester OpMode only. See [Robot health](#robot-health). |
 | `gamepadMonitor` | Asks the robot to publish its real `gamepad1` and `gamepad2` (`enabled`, `hz`), renewed every 2 s. See [Gamepad monitor and controller labels](#gamepad-monitor-and-controller-labels). Only when `hello.features.gamepadMonitor` is true. |
 | `layoutPut` | Stores a dashboard layout on the robot. |
 | `ping`, `sync` | Latency; resend everything. |
@@ -187,7 +192,62 @@ Messages for Drive Tuning and the mechanism tools (`test*` in `protocol.ts`). A 
 | `testSamples` | robot to app | Numbered chunks of sample rows (`seq`, `rows`); the first chunk names the `columns`, the first being the time. `seq` starts at 0 for each test. Never sent through `values`. |
 | `simFault`, `simDrag` | app to simulator | Simulator only (`hello.features.simFaults`, `simDrag`): turn on a simulated fault; hold a mechanism where the user drags it. |
 
-`applies` says when an applied value takes effect: `immediate`, `nextInit` (the next OpMode init, or the next test that builds the team's drive), `rebuild` (after `testRebuild`), or `deploy` (source only, after Build & deploy). A `fault` is `{kind, what, value, message}`, with `kind` one of `brownout`, `overCurrent`, `stall`, `hubUnresponsive`, `hubReset`, or `noBattery`.
+`applies` says when an applied value takes effect: `immediate`, `nextInit` (the next OpMode init, or the next test that builds the team's drive), `rebuild` (after `testRebuild`), or `deploy` (source only, after Build & deploy). A `fault` is `{kind, what, value, message}`, with `kind` one of `brownout`, `overCurrent`, `stall`, `hubUnresponsive`, `hubReset`, or `noBattery`. `what` is the hub name (`brownout`, `hubUnresponsive`), the motor name (`overCurrent`, `stall`), the SDK warning (`hubReset`), or empty; `value` is the volts or amps that tripped it (0 when there is none).
+
+### Drive tests
+
+The `test` of a drive `testStart` is one of `DriveTestKind`: `IMU`, `DIRECTIONS`, `PUSH_FORWARD`, `PUSH_LATERAL`, `SPIN_OFFSETS`, `OTOS`, `RAMP_FORWARD`, `RAMP_LATERAL`, `RAMP_ANGULAR`, `VMAX`, `DECEL`, `HEADING_BRAKE`, `HEADING_ID`, `BRAKE`, `TRANSLATIONAL_ID`, `FF_CHECK`, `FEEDBACK`, `ODOMETRY_CHECK`, `LOCALIZATION`, and `VALIDATE`. `PREDICTIVE_BRAKE`, `PIDF_LOOP`, `CENTRIPETAL`, and `OCTOQUAD` are reserved: a robot that does not know a kind refuses it with a message.
+
+Its `params` (`DriveTestParams`; inches and radians):
+
+| Key | Meaning |
+|---|---|
+| `motors` | Mecanum: `{fl, fr, bl, br}`; tank: `{left: [...], right: [...]}`. Each motor is `{name, direction}` (`FORWARD` or `REVERSE`, as the team's code sets it). A test without `motors` reuses the last configuration. |
+| `localizer` | `{kind, names, factory?}`. `kind` is `driveEncoders`, `deadWheels2`, `deadWheels3`, `pinpoint`, `otos`, `octoquad`, or `teamFactory`; `names` are device names by job (for example `{par0, par1, perp}` or `{device}`); `factory` is `package.Class#method` for `teamFactory`. See below for the optional keys. |
+| `imu` | `{name, logo, usb}`: the IMU's configured name and the hub faces (`UP`, `DOWN`, `FORWARD`, `BACKWARD`, `LEFT`, `RIGHT`). |
+| `limits` | `{powerCap, distanceIn, crossDriftIn, headingRad, timeoutS}`. |
+| `zeroPower` | `BRAKE` or `FLOAT`. |
+| `rampRate`, `rampMax`, `triggerInPerS`, `trials`, `powers`, `distanceIn` | Per-test values (power per second, power, in/s, a count, powers, inches). |
+
+Drive encoders and dead wheels give a pose only when `localizer` carries `inPerTick` (and optionally `lateralInPerTick`), with the hub IMU's heading. Without a readable IMU, the heading comes from the ticks: drive encoders divide the right side's travel minus the left side's by `turnDiameterIn` (twice the turn radius), and three dead wheels divide the right parallel pod's travel minus the left one's by `parSeparationIn` (the distance between the two parallel pods). Older apps sent `trackWidthIn` for both; the robot still reads it when the new keys are missing. Without them, a test that needs a pose refuses. `localizer.directions` gives the team's encoder directions: `{x, y}` for the Pinpoint, and one entry per pod job (`par`, `par0`, `par1`, `perp`) for dead wheels.
+
+The app works out `turnDiameterIn` from the measured turn radius when the angular ramp ran; otherwise from the track width as the drive library means it: Road Runner mecanum 2 × track width, Road Runner tank the track width, Kinetic tank the track width, and Kinetic mecanum the track width plus the wheelbase.
+
+## Robot health
+
+With `hello.features.diag`, the robot has Kinetic's robot health (see [Hardware](hardware.md#robot-health)):
+
+- `hwMonitor` takes `scope`: `all` (the default: every device plus the hubs) or `hubs` (only the hub readings, at most 2 Hz). Motor current is read only at 5 Hz or slower.
+- `hwSet` (device tester only) takes `prop` `currentLimit` (`value` 0 turns the over-current check off, or 0.1 to 15 A) and `clearFault` (clears the latched `Tester/Fault` and enables the disabled motor again); `name` is ignored for both. `watch` is refused for now.
+- The robot sends these topics (`DIAG_TOPICS` and `hubTopic` in `protocol.ts`). None is sent in competition mode.
+
+| Topic | Meaning |
+|---|---|
+| `Robot/HubWarnings` | Text list (role `hubWarnings`): the SDK's hub warnings, without repeats, once a second while a laptop is connected. |
+| `Robot/LoopMs` (role `loopTime`), `Robot/LoopMsP95`, `Robot/LoopMsMax`, `Robot/LoopHz` | The OpMode's loop time over the last second (see [Loop time and robot health topics](robot-api.md#loop-time-and-robot-health-topics)). |
+| `Kinetic/MonitorMs` | One hardware monitor pass, ms. |
+| `Robot/HeapUsedMB`, `Robot/HeapMaxMB` | The robot app's memory, MB. |
+| `HW/<hub>/inputV`, `minInputV`, `auxV` | V: the input, its lowest since the last OpMode INIT, and the 5 V rail. |
+| `HW/<hub>/currentA`, `gpioA`, `i2cA` | A: the hub's total, GPIO, and I2C currents. |
+| `HW/<hub>/tempC` | °C. |
+| `HW/<hub>/notResponding`, `bulkMode` | Boolean; `AUTO`, `MANUAL`, or `OFF`. |
+| `Tester/Fault` | Text, empty when none: the device tester's latched guard trip. |
+| `Tester/MinV` | V: the lowest hub input while the device tester drove a device. |
+| `Tester/<motor>/peakA`, `Tester/<motor>/meanA` | A: the peak and average current of a motor's last hold. |
+
+Each hub reading carries `meta.group` = the hub's name.
+
+## Recording files
+
+A recording is a JSON Lines file (one JSON object per line), written on the laptop:
+
+| Line | Meaning |
+|---|---|
+| `{"lt": <ms>, "m": <message>}` | One message the robot sent, with the laptop's time. |
+| `{"lt": <ms>, "mark": {"kind", "label", "data"?}}` | A mark: a practice match, a cue, a note, a fault Kinetic latched or a lost and restored link (`kind` `diag`), and the others in the **Events** list. |
+| `{"lt": <ms>, "app": {"latencyMs": <n>}}` | The laptop link's round trip when a pong arrived (the **Laptop link (ms)** series). |
+
+A reader skips lines of any other kind, so files from older and newer versions of Kinetic load.
 
 ## Server port
 
@@ -231,7 +291,7 @@ The read-only boolean topic `Kinetic/LiveTuning` is false while the robot code l
 
 `message` is one sentence for the app (the robot's text also names the [match rules](controllers.md#match-rules)). `sources` lists what turned it on: `code` (`Kinetic.competitionMode(true)`), `file` (the flag file), and `app` (this command). `flagFile` is `null` when the file could not be written. After `closingInMs` the robot closes every connection and stops listening on its port until competition mode is turned off on the robot (see [Competition mode](robot-api.md#competition-mode)). While the app setting is on, the app makes no robot connection and no HTTP request to the robot.
 
-Other `hello.features` keys: `roles` (the library sets `meta.role`), `gamepadMonitor`, and `controls` (see below).
+Other `hello.features` keys: `roles` (the library sets `meta.role`), `gamepadMonitor`, and `controls` (see below); `diag` (see [Robot health](#robot-health)); `logsFull` (the robot serves the whole log, the log list, and the log files; see [Transport](#transport)); `tuning` (the test targets the robot accepts now; see [Tuning tests](#tuning-tests)); and, from the simulator only, `simFaults` and `simDrag`.
 
 ## Gamepad monitor and controller labels
 
@@ -319,14 +379,14 @@ The [Auto Builder](auto-builder.md) stores each project as three kinds of JSON f
 | `batteryScale` | 0.5 to 1 | 1 | Scales the physical top speed. |
 | `allianceFlip` | `"none"`, `"mirrorX"`, `"mirrorY"`, `"rotate180"` | `"mirrorX"` | How the other alliance's version is made. Defined in the pedro frame: `mirrorX` is x → S − x, rotation → 180° − r; `mirrorY` is y → S − y, rotation → −r; `rotate180` is both, rotation + 180°. |
 | `defaultAlliance` | `"red"` or `"blue"` | `"red"` | The alliance the files are drawn for. |
-| `controller` | object | | `translation` and `rotation` `{ kP, kI, kD }` (3, 0, 0 each) and `feedforward` `{ kV, kA, kStatic }` (0, 0, 0). |
+| `controller` | object | | `translation` and `rotation` `{ kP, kI, kD }` (3, 0, 0 each) and `feedforward` `{ kV, kA, kStatic, units? }` (0, 0, 0). `units` is `"power"` (the default, not written) or `"volts"` (volts per in/s, per in/s², and static volts; the robot divides by the battery voltage). |
 | `linkedWaypoints` | `{ name: { x, y } }` | `{}` | Shared positions of linked waypoints. |
 | `keepOut` | no-go area list | `[]` | See below. |
 | `wallMarginIn` | number | 0 | Clearance from the field walls. |
 | `collisionMode` | `"warn"` or `"refuse"` | `"warn"` | What the robot does with an auto that hits a no-go area. |
 | `namedCommands` | `{ name: { previewSeconds?, description? } }` | `{}` | Editor hints only. |
 
-`robot`: `widthIn`, `lengthIn` (frame, 18 × 18), `bumperIn` (added on each side, 0), `drivetrain` (`mecanum`, `xdrive`, `swerve`, or `tank`), `trackWidthIn` (14), `wheelbaseIn` (13), `wheelDiameterIn` (4.094), `maxWheelSpeedIn` (in/s at the wheel; about 66.9 for 312 RPM), `motor` (`{ rpm, gearRatio }` or `null`), `massLb` (30), `moiLbIn2` (or `null`), `trackingOffset` (`{ xIn, yIn }` from the frame center, x forward, y left), and `mechanisms` (`[{ name, xIn, yIn, headingDeg }]`).
+`robot`: `widthIn`, `lengthIn` (frame, 18 × 18), `bumperIn` (added on each side, 0), `drivetrain` (`mecanum`, `xdrive`, `swerve`, or `tank`), `trackWidthIn` (14), `wheelbaseIn` (13), `wheelDiameterIn` (4.094), `maxWheelSpeedIn` (in/s at the wheel; about 66.9 for 312 RPM), `motor` (`{ rpm, gearRatio }` or `null`), `massLb` (30), `moiLbIn2` (or `null`), `trackingOffset` (`{ xIn, yIn }` from the frame center, x forward, y left), `mechanisms` (`[{ name, xIn, yIn, headingDeg }]`), `strafeMultiplier` (optional; `KineticMecanum.fromProject` uses 1 when it is missing), and `provenance` (optional: where a field's value came from, `{ <field>: "measured" | "datasheet" | "typed" | "estimated" }`; **Drive Tuning** marks the values it measured). Keys Kinetic does not know are kept when it saves the file.
 
 Constraints (`KConstraints`, also used by paths and zones): `maxVelIn`, `maxAccIn`, `maxDecIn` (`null` = `maxAccIn`), `maxAngVelDeg`, `maxAngAccDeg`, `maxCentripetalIn` (`null` = `maxAccIn`), and `unlimited` (only the physical limits apply). Values must be above 0.
 

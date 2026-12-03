@@ -55,7 +55,19 @@ When nothing asks for competition mode any more, the server starts again within 
 
 - Turn competition mode on before the event, on the robot and in the app (**Settings → Network**), and keep the laptop off the robot's Wi-Fi during matches: the FTC rules allow only the Driver Station on the robot's network and prohibit third-party telemetry tools (see [Match rules](controllers.md#match-rules)). Kinetic is for practice, test days, and the pit, where the event allows the robot's Wi-Fi. See [At competitions](getting-started.md#at-competitions) for the steps.
 - Values saved on the robot from the **Tunables** page still apply in competition mode. Write them into your code or revert them before the event (see [Values saved on the robot](#values-saved-on-the-robot)).
-- To look at a match afterward, read the robot log (`robotControllerLog.txt`): Kinetic's log lines are written there in competition mode too.
+- To look at a match afterward, read the robot log (`robotControllerLog.txt`): Kinetic's log lines are written there in competition mode too. In the pit, **Logs & Recordings → Robot log → USB: device files** pulls the robot's logs and match logs over a USB cable (see [USB: device files](logs-replay.md#usb-device-files)).
+
+## Wi-Fi at events
+
+At events, many robots share the air, and the event's Wi-Fi staff may watch the channels. Kinetic cannot see the Driver Station's link: its **Link and power** card measures only the laptop's own connection (see [Link and power card](hardware.md#link-and-power-card)). Read the Driver Station's own ping and signal views for the match link.
+
+- Use the 5 GHz band unless the Control Hub sits deep inside metal, where 2.4 GHz may get through better. The hub's LED blinks magenta when you switch it to 5 GHz and yellow for 2.4 GHz.
+- After a Wi-Fi factory reset (the button held at power-on), the hub is back on 2.4 GHz with the default name and password: set them again.
+- On the Driver Station, a ping of 5 ms or less is very good, under 50 ms is responsive, and 250 ms or more for a while is poor. A signal of about −67 dBm or stronger is good; below about −80 dBm the link is close to unusable.
+- If the event's Wi-Fi staff ask you to change the band or channel, do what they ask. Pick channels that do not overlap with other robots near you.
+- The laptop on the robot's Wi-Fi adds traffic. Keep it off the robot's network during matches (see [At an event](#at-an-event)).
+
+ftc-docs explains this in more depth: [troubleshooting wireless at events](https://ftc-docs.firstinspires.org/control_system_troubleshooting/troubleshooting_wireless_at_events/troubleshooting-wireless-at-events.html), [Wi-Fi bands](https://ftc-docs.firstinspires.org/tech_tips/tech-tips/tech-tip-wifi-bands/tech-tip-wifi-bands.html), [Wi-Fi channel planning](https://ftc-docs.firstinspires.org/control_system_troubleshooting/wifi_channel_planning/wifi-channel-planning.html), and [Wi-Fi monitoring](https://ftc-docs.firstinspires.org/tech_tips/tech-tips/tech-tip-wifi-monitoring/tech-tip-wifi-monitoring.html). REV covers the Control Hub's settings in [Control Hub Wi-Fi](https://docs.revrobotics.com/duo-control/managing-the-control-system/ch-wifi).
 
 ## The OpMode does not start from Kinetic
 
@@ -121,6 +133,82 @@ Panels' **Enable/Disable Panels** OpMode turns off Panels' own pages, but its pl
 The robot is connected, but its code does not send the topic that card shows (or sends it only while a certain OpMode runs). Run that OpMode first. If the message stays, click **Choose topic** on the card and pick one of your robot's topics, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
 
 A card on the default tabs (Setup, Autonomous, TeleOp, and Testing) looks for its data by role instead, and says the value isn't sent yet. Click **Show me how** on it for the few lines of robot code that send that value, or **Choose topic** in that dialog when your robot sends it under another name. See [How the default tabs find your data](robot-api.md#how-the-default-tabs-find-your-data).
+
+## Possible brownout
+
+A brownout is a short drop in battery voltage, usually when motors pull hard, that can reset a hub or the Robot Controller. Kinetic latches **Possible brownout** when a hub's lowest input since INIT falls to 9 V or less, and shows it in the status bar's fault chip and on the Hubs card (see [Faults and the status bar](hardware.md#faults-and-the-status-bar)). Other signs: the Driver Station shows 9 V or less while your code runs, plays its disconnect sound, or shows power errors, and the motors slow down.
+
+1. Charge or swap the battery. Check it with the Hubs card while no OpMode runs: **✓ Good** is 12.6 V or more.
+2. Check the XT30 plugs and power cables: a plug that is loose, has bent or spread contacts, or has a damaged wire drops voltage under load. If the Hubs card says **Check the XT30 plug and cable on** a hub, start there.
+3. Look for a motor that stalls or binds: **Motor current** on the Hubs card shows each motor's current (turn on the hardware monitor at 5 Hz or slower).
+4. Open the recording of the run, if you made one: the fault is in its **Events** list, so you can see what the robot did right before it (see [Events](logs-replay.md#events)). Search the robot log for `battery` and `voltage` (both are in the saved searches).
+5. Press **Clear** on the Hubs card when you have fixed the cause.
+
+REV lists the hub's power limits in [Control Hub basics](https://docs.revrobotics.com/duo-control/control-system-overview/control-hub-basics); Kinetic shows them under **Hub LED codes** (see [Hub LED codes and limits](hardware.md#hub-led-codes-and-limits)).
+
+## A hub is not responding
+
+The Hubs card shows **✕ Not responding** on a hub, the fault chip shows **Hub not responding**, or a **Hub warning** pop-up says a hub is not responding.
+
+1. Read the hub's LED: click **LED codes** on that hub (see [Hub LED codes and limits](hardware.md#hub-led-codes-and-limits)). Blinking orange means low battery or USB power only; blinking blue means the keep-alive timed out.
+2. Check the hub's power: the XT30 plug, the power switch, and the cable to the battery.
+3. For an Expansion Hub, check the RS485 cable to the Control Hub, and that its address matches the configuration (the number of blue blinks).
+4. Check the firmware column: hubs older than 1.8.2, or hubs that differ, can be updated with REV Hardware Client (see [Firmware and REV Hardware Client](hardware.md#firmware-and-rev-hardware-client)).
+5. Search the robot log for `not responding` and `lynx` (saved searches) to see when it started (see [Robot log](logs-replay.md#robot-log)).
+
+A hub that drops out now and then often points to a loose cable or static (see [ESD and wiring](#esd-and-wiring)). REV's [Expansion Hub troubleshooting](https://docs.revrobotics.com/duo-control/troubleshooting-the-control-system/expansion-hub-troubleshooting) and [Control Hub troubleshooting](https://docs.revrobotics.com/duo-control/troubleshooting-the-control-system/control-hub-troubleshooting) cover more cases.
+
+## I2C device errors
+
+A sensor that reads zero or stops, a **Hub warning** about an I2C device that did not answer, or `i2c` lines in the robot log (`sda_stuck` is one of them):
+
+- Each I2C port on a hub is its own bus. On the Control Hub, the built-in IMU is on bus 0.
+- Two devices on one bus need different addresses. Some sensors share a factory address (for example the REV Color Sensor V3 and the REV 2m Distance Sensor), so put them on different buses.
+- The hubs' I2C ports use 3.3 V logic, so a 5 V sensor needs a level converter.
+- Check the cable and its plug at both ends.
+- After an `sda_stuck` timeout, power the robot off and on again; restarting the OpMode may not be enough.
+- Static can damage an I2C port: if one port fails and another works, move the sensor and see [ESD and wiring](#esd-and-wiring).
+
+See REV's [I2C sensors](https://docs.revrobotics.com/duo-control/sensors/i2c) page and the FTC community thread on the [I2C timeout sda stuck error](https://ftc-community.firstinspires.org/t/i2c-timeout-sda-stuck-error/1068). Search the robot log for `i2c` and `sda_stuck` (saved searches).
+
+## ESD and wiring
+
+Static (ESD, electrostatic discharge) from the field tiles can reset a hub, drop a sensor, or damage a port. Loose wires do the same under vibration. ftc-docs' [managing ESD](https://ftc-docs.firstinspires.org/hardware_and_software_configuration/configuring/managing_esd/managing-esd.html) is the full guide; in short:
+
+- Keep bare or poorly insulated connectors and electronics more than about 10 mm (3/8 in) from the metal frame, or put electrical tape or a non-conductive panel between them.
+- Plug cameras into the Control Hub's USB 3.0 port: a camera on the USB 2.0 port can disturb the Wi-Fi.
+- Use an approved grounding strap in a spare XT30 port, and ferrite chokes on long cables.
+- Spread the XT30 contacts carefully when a plug feels loose, and give every cable strain relief so a bump does not pull it.
+
+Kinetic cannot detect static. A hub that stops responding or a **Possible brownout** at random times during practice is a hint to check the wiring.
+
+## Drive Tuning will not start
+
+The status line on the **Drive Tuning** page says what blocks the robot:
+
+| It says | Fix |
+|---|---|
+| **Competition mode is on**, or **The robot is in competition mode** | Drive Tuning is a practice and pit tool. Turn competition mode off in **Settings → Network**, or on the robot (see [At competitions](getting-started.md#at-competitions)), then tune in the pit or at practice. |
+| **Kinetic isn't in the robot's code** | Install the Kinetic library from **Code & Deploy**, then build and deploy. |
+| **This robot's Kinetic library has no Drive Tuning**, or **The robot does not list "Kinetic Drive Tuning"** | Update Kinetic in the robot code (**Code & Deploy**), then build and deploy. |
+| **"…" is running** or **"…" is in INIT** (another OpMode) | Stop it from the Driver Station or the Drive Station page, then INIT **Kinetic Drive Tuning**. |
+| **No Drive Tuning OpMode is running** | INIT **Kinetic Drive Tuning** with the button on the page or on the Driver Station. |
+| **The simulator is not running its drive robot** | Restart the simulator with `--profile drive` (see **Simulator** in the Kinetic repository's `robot/README.md`). |
+
+When the robot is ready, a test still waits for:
+
+- A battery of at least 12.0 V (below 12.5 V, the page warns that results are less repeatable).
+- The steps before it, and the space card for that test (read and checked once per test).
+- Your OK once per session for the tests that run at full power.
+- No latched fault: fix the cause, then press **Clear** on the fault card.
+
+See [Drive Tuning](drive-tuning.md).
+
+## A value says "Changed outside Kinetic"
+
+On the **Apply** step of Drive Tuning, **Changed outside Kinetic** means the robot now holds a different value than the one Kinetic applied last. Something else changed it: the **Tunables** page, another tool, a deploy, or an OpMode that read its value from your code again at INIT. Read the **On robot** and **In code** columns, then apply Kinetic's value again or keep what the robot has.
+
+In **Write to your code**, **Changed in your code since Kinetic wrote it** is the same for your code files: Kinetic keeps your value unless you pick **Use Kinetic's value**. See [Apply](drive-tuning.md#apply).
 
 ## Controllers
 
