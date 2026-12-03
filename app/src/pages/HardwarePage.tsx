@@ -1,15 +1,19 @@
 // Hardware: Robot health first (the Hubs and Loop cards, pages/hardware/HealthSection.tsx), then the robot
-// configuration's devices grouped by type, a check of the device names the code expects (one letter or a capital off
-// is the usual mistake), live readings (hardware monitor), and the device tester (hold-to-run motor power, servo
-// positions, STOP ALL, the current limit, the guard's fault banner with Clear, and each motor's last-hold statistics)
-// through the built-in "Kinetic Device Tester" OpMode (DIAGNOSTICS-SPEC §3.4, §4.5).
+// configuration's devices grouped by type (with Copy device report: plain text, nothing sent), a check of the device
+// names the code expects (one letter or a capital off is the usual mistake), live readings (hardware monitor), and the
+// device tester (hold-to-run motor power or velocity in ticks/s with an RPM view, Identify, servo positions, STOP ALL,
+// the current limit, the guard's fault banner with Clear, and each motor's last-hold statistics) through the built-in
+// "Kinetic Device Tester" OpMode (DIAGNOSTICS-SPEC §3.4, §4.5; MECHANISM-TOOLS-SPEC §4.8 (a) to (c)).
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { DEVICE_TESTER_OPMODE, DIAG_TOPICS, testerTopic, type DeviceInfo, type DeviceType } from '@shared/protocol';
+import catalogJson from '@shared/motorCatalog.json';
+import { parseMotorCatalog } from '@shared/motorCatalog';
 import { useRobot, useTopicValue } from '../robot/store';
 import { useCompetitionOff } from '../robot/selectors';
 import { askConfirm } from '../components/Modal';
 import { Switch } from '../components/Switch';
-import { notify } from '../components/toast';
+import { Seg } from '../components/pickers';
+import { notify, notifyError } from '../components/toast';
 import { expectedDeviceNames, useNamesWithPrefix } from '../robot/discover';
 import { groupHwNames, HW_PREFIX, sortProps, useHwMonitor } from '../robot/hw';
 import { HwMonitorSwitch, HwValue } from '../widgets/special/HardwareMonitorWidget';
@@ -17,24 +21,34 @@ import { useOpModeActions } from '../components/OpModeRunner';
 import { Empty, HeadButton, Icon, PanelCard } from '../components/panelKit';
 import { usePersistentState } from '../lib/storage';
 import { closestName, errorText } from '../lib/text';
+import { navigate } from '../lib/nav';
 import { TESTER_LIMIT_AMPS_RANGE, useDiagSettings, useProjectDir } from '../lib/appSettings';
 import { isElectron, native } from '../lib/ipc';
 import { joinPath } from '../lib/paths';
 import { StateIcon } from '../widgets/basic/common';
 import { NotConnected } from '../components/notConnected';
 import { HealthSection } from './hardware/HealthSection';
+import { DEVICE_TYPE_LABEL as TYPE_LABEL, DEVICE_TYPE_ORDER as TYPE_ORDER, deviceReportText } from './hardware/deviceReport';
+import {
+  choiceMotor,
+  countsPerRev,
+  IDENTIFY,
+  maxTicksPerSec,
+  OTHER_MOTOR,
+  parseCountsPerRev,
+  rpmText,
+  servoWiggle,
+  signed,
+  snapVelocity,
+  VELOCITY_PRESETS,
+  velocityStep,
+  type MotorChoice,
+} from './hardware/velocity';
 import '../components/panelKit.css';
 import './hardware/hardware.css';
 
-const TYPE_ORDER: DeviceType[] = [
-  'DcMotor', 'Servo', 'CRServo', 'IMU', 'Pinpoint', 'Limelight', 'Webcam', 'DistanceSensor', 'ColorSensor', 'TouchSensor',
-  'AnalogInput', 'DigitalChannel', 'LED', 'VoltageSensor', 'LynxModule', 'Other',
-];
-const TYPE_LABEL: Partial<Record<DeviceType, string>> = {
-  DcMotor: 'Motors', Servo: 'Servos', CRServo: 'Continuous servos', IMU: 'IMU', Pinpoint: 'Odometry (Pinpoint)', Limelight: 'Limelight',
-  Webcam: 'Webcams', DistanceSensor: 'Distance sensors', ColorSensor: 'Color sensors', TouchSensor: 'Touch sensors', AnalogInput: 'Analog inputs',
-  DigitalChannel: 'Digital channels', LED: 'LEDs', VoltageSensor: 'Voltage sensors', LynxModule: 'Hubs', Other: 'Other',
-};
+/** The FTC motor catalog (bad rows are skipped by the parser), for the velocity control's counts per revolution. */
+const CATALOG = parseMotorCatalog(catalogJson).motors;
 
 // ------------------------------------------------------------------------------------------------ expected names
 
@@ -358,15 +372,35 @@ function stopAll() {
 }
 
 /**
- * Hold-to-run: resends the power every 200 ms while held (dead-man), sends 0 on release.  While `blocked` (the guard's
- * latched fault) the button is disabled and says why; a hold that is running when the fault arrives is let go.
+ * Hold-to-run: resends the power (or, in velocity mode, the velocity in ticks/s) every 200 ms while held (dead-man),
+ * sends 0 on release.  While `blocked` (the guard's latched fault) the button is disabled and says why; a hold that is
+ * running when the fault arrives is let go.
  */
-function HoldButton({ name, power, onHeld, blocked, describedBy }: { name: string; power: number; onHeld(h: boolean): void; blocked?: boolean; describedBy?: string }) {
+function HoldButton({
+  name,
+  prop = 'power',
+  value,
+  valueText,
+  onHeld,
+  blocked,
+  describedBy,
+}: {
+  name: string;
+  prop?: 'power' | 'velocity';
+  value: number;
+  /** The value as the accessible name says it ("power 0.30", "840 ticks per second"). */
+  valueText: string;
+  onHeld(h: boolean): void;
+  blocked?: boolean;
+  describedBy?: string;
+}) {
   const [held, setHeld] = useState(false);
   const heldRef = useRef(false);
   const timer = useRef<number | null>(null);
-  const powerRef = useRef(power);
-  powerRef.current = power;
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  // the prop of the running hold: the release stops what the press started
+  const propRef = useRef(prop);
   const release = () => {
     const was = heldRef.current || timer.current != null;
     if (timer.current != null) {
@@ -375,8 +409,9 @@ function HoldButton({ name, power, onHeld, blocked, describedBy }: { name: strin
     }
     heldRef.current = false;
     if (was) {
-      sendSet(name, 'power', 0);
-      window.setTimeout(() => sendSet(name, 'power', 0), 120);
+      const p = propRef.current;
+      sendSet(name, p, 0);
+      window.setTimeout(() => sendSet(name, p, 0), 120);
       setHeld(false);
       onHeld(false);
     }
@@ -384,11 +419,13 @@ function HoldButton({ name, power, onHeld, blocked, describedBy }: { name: strin
   const press = async () => {
     if (heldRef.current) return;
     heldRef.current = true;
+    const p = prop;
+    propRef.current = p;
     setHeld(true);
     onHeld(true);
-    timer.current = window.setInterval(() => sendSet(name, 'power', powerRef.current), 200);
+    timer.current = window.setInterval(() => sendSet(name, p, valueRef.current), 200);
     try {
-      const r = await useRobot.getState().request({ t: 'hwSet', name, prop: 'power', value: powerRef.current }, 2000);
+      const r = await useRobot.getState().request({ t: 'hwSet', name, prop: p, value: valueRef.current }, 2000);
       if (!r.ok) {
         notify(`${name}: ${r.error ?? 'refused'}`, 'err');
         release();
@@ -406,7 +443,7 @@ function HoldButton({ name, power, onHeld, blocked, describedBy }: { name: strin
       if (timer.current != null) {
         clearInterval(timer.current);
         timer.current = null;
-        sendSet(name, 'power', 0);
+        sendSet(name, propRef.current, 0);
       }
     };
   }, []);
@@ -440,7 +477,7 @@ function HoldButton({ name, power, onHeld, blocked, describedBy }: { name: strin
         if (e.key === ' ' || e.key === 'Enter') release();
       }}
       aria-pressed={held}
-      aria-label={`Hold to run ${name} at power ${power.toFixed(2)}`}
+      aria-label={`Hold to run ${name} at ${valueText}`}
       title="Hold (mouse or Space) to run; let go to stop"
     >
       <Icon name={held ? 'record' : 'play'} size={15} /> {held ? 'Running: let go to stop' : 'Hold to run'}
@@ -477,13 +514,150 @@ function HoldStats({ name, motor, last }: { name: string; motor: boolean; last: 
   );
 }
 
-function MotorCard({ d, blocked, describedBy, last, onHold }: { d: DeviceInfo; blocked: boolean; describedBy: string; last: boolean; onHold(name: string): void }) {
+/** The catalog grouped by vendor, for the motor picker. */
+const VENDORS: [string, typeof CATALOG][] = [...new Set(CATALOG.map((m) => m.vendor))].map((v) => [v, CATALOG.filter((m) => m.vendor === v)]);
+
+const sleep = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
+
+/**
+ * Identify a motor or continuous servo (§4.8 (b)): IDENTIFY.power for IDENTIFY.ms, then 0 (twice, as a release does).
+ * The stop is timed from the send, not from the robot's answer; a refusal shows as an error toast.
+ */
+async function identifyMotor(name: string) {
+  const answer = useRobot
+    .getState()
+    .request({ t: 'hwSet', name, prop: 'power', value: IDENTIFY.power }, 2000)
+    .then(
+      (r) => (r.ok ? null : (r.error ?? 'refused')),
+      (e) => errorText(e),
+    );
+  await sleep(IDENTIFY.ms);
+  sendSet(name, 'power', 0);
+  window.setTimeout(() => sendSet(name, 'power', 0), 120);
+  const error = await answer;
+  if (error) notify(`Identify ${name}: ${error}`, 'err');
+}
+
+/** Identify a positional servo: a small wiggle around its commanded position and back (servoWiggle). */
+async function identifyServo(name: string, from: number): Promise<number> {
+  const steps = servoWiggle(from);
+  try {
+    const r = await useRobot.getState().request({ t: 'hwSet', name, prop: 'position', value: steps[0] }, 2000);
+    if (!r.ok) {
+      notify(`Identify ${name}: ${r.error ?? 'refused'}`, 'err');
+      return from;
+    }
+  } catch (e) {
+    notify(`Identify ${name}: ${errorText(e)}`, 'err');
+    return from;
+  }
+  for (const p of steps.slice(1)) {
+    await sleep(IDENTIFY.servoStepMs);
+    sendSet(name, 'position', p);
+  }
+  return steps[steps.length - 1];
+}
+
+/**
+ * The Identify button: disabled with the reason (title, and aria-describedby the text that explains it) when it cannot
+ * run.  Busy while the nudge runs.
+ */
+function IdentifyButton({ name, reason, describedBy, run }: { name: string; reason: string | null; describedBy?: string; run(): Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      className={`btn small sp-identify ${busy ? 'busy' : ''}`}
+      disabled={!!reason}
+      aria-disabled={busy || undefined}
+      aria-describedby={reason ? describedBy : undefined}
+      aria-label={`Identify ${name}`}
+      title={reason ?? 'Moves it a little, so you can see which device has this name'}
+      onClick={async () => {
+        // busy stays focusable (aria-disabled), so a keyboard user keeps their place while the nudge runs
+        if (busy) return;
+        setBusy(true);
+        try {
+          await run();
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <Icon name="target" size={14} /> Identify
+    </button>
+  );
+}
+
+/** Why a device cannot be commanded right now (null when it can), and the id of the text that says so. */
+interface CardGate {
+  /** The tester runs (INIT or RUNNING). */
+  active: boolean;
+  /** Connected, live, and not in competition mode (R704). */
+  canSend: boolean;
+  /** Competition mode is on (it says so rather than asking for a connection). */
+  competition: boolean;
+  /** The id of the tester status text (it says to start the tester). */
+  notActiveId: string;
+}
+
+function gateReason(g: CardGate): [string | null, string | undefined] {
+  // competition mode first: the tester cannot be started then, so "start the tester" would send the team the wrong way
+  if (g.competition) return ['Competition mode is on: the tester sends nothing to the robot', undefined];
+  if (!g.active) return ['Start the device tester first', g.notActiveId];
+  if (!g.canSend) return ['Needs a live connection to the robot', undefined];
+  return [null, undefined];
+}
+
+type DriveMode = 'power' | 'velocity';
+
+function MotorCard({
+  d,
+  blocked,
+  describedBy,
+  last,
+  onHold,
+  gate,
+}: {
+  d: DeviceInfo;
+  blocked: boolean;
+  describedBy: string;
+  last: boolean;
+  onHold(name: string): void;
+  gate: CardGate;
+}) {
+  // velocity control is the hub's (DcMotorEx.setVelocity, RUN_USING_ENCODER): motors only, not continuous servos
+  const canVelocity = d.type === 'DcMotor';
+  const [savedMode, setMode] = usePersistentState<DriveMode>(`kinetic.hw.driveMode.${d.name}`, 'power');
+  const mode: DriveMode = canVelocity && savedMode === 'velocity' ? 'velocity' : 'power';
   const [power, setPower] = useState(0.3);
+  const [savedChoice, setChoice] = usePersistentState<MotorChoice>(`kinetic.hw.motorModel.${d.name}`, { motor: '' });
+  const choice: MotorChoice = savedChoice && typeof savedChoice.motor === 'string' ? savedChoice : { motor: '' };
+  const [cprText, setCprText] = useState(choice.cpr != null ? String(choice.cpr) : '');
+  const cpr = countsPerRev(choice, CATALOG);
+  const picked = choiceMotor(choice, CATALOG);
+  const max = maxTicksPerSec(choice, CATALOG);
+  const step = velocityStep(max);
+  const lim = Math.floor(max / step) * step;
+  const [rawTicks, setTicks] = useState(() => snapVelocity(0.3 * max, max));
+  // kept inside the picked motor's range (a slower motor picked after a fast one)
+  const ticks = snapVelocity(rawTicks, max);
+  const rpm = rpmText(ticks, cpr);
   const [held, setHeld] = useState(false);
+  const id = useId();
   const onHeld = (h: boolean) => {
     setHeld(h);
     if (h) onHold(d.name);
   };
+  const [gateText, gateId] = gateReason(gate);
+  const identifyReason = gateText ?? (blocked ? 'The guard stopped the tester: press Clear in the fault message first' : held ? 'Let go of Hold to run first' : null);
+  const identifyDescribedBy = gateText ? gateId : blocked ? describedBy : undefined;
+  const commitCpr = () => {
+    const n = parseCountsPerRev(cprText);
+    setChoice({ motor: OTHER_MOTOR, cpr: n });
+    setCprText(n != null ? String(n) : '');
+  };
+  const pct = (f: number) => `${f > 0 ? '+' : '−'}${Math.round(Math.abs(f) * 100)}%`;
   return (
     <div className={`sp-dev ${held ? 'active' : ''}`}>
       <div className="sp-dev-head">
@@ -492,50 +666,164 @@ function MotorCard({ d, blocked, describedBy, last, onHold }: { d: DeviceInfo; b
         </span>
         <span className="badge off">{d.type === 'CRServo' ? 'CR servo' : 'Motor'}</span>
       </div>
-      <div className="sp-dev-head">
-        <span className="label">Power</span>
-        <span className="sp-dev-value">
-          {power > 0 ? '+' : power < 0 ? '−' : ''}
-          {Math.abs(power).toFixed(2)}
-        </span>
+      <div className="sp-dev-tools">
+        {canVelocity && (
+          <Seg<DriveMode>
+            ariaLabel={`${d.name} control`}
+            value={mode}
+            disabled={held}
+            onChange={setMode}
+            options={[
+              { value: 'power', label: 'Power', title: 'Run it at a power from −1 to +1' },
+              { value: 'velocity', label: 'Velocity', title: 'Run it at a speed in ticks/s (the hub’s velocity control; the motor’s encoder must be plugged in)' },
+            ]}
+          />
+        )}
+        <IdentifyButton name={d.name} reason={identifyReason} describedBy={identifyDescribedBy} run={() => identifyMotor(d.name)} />
       </div>
-      <input
-        type="range"
-        className="sp-range"
-        min={-1}
-        max={1}
-        step={0.05}
-        value={power}
-        onChange={(e) => setPower(Number(e.target.value))}
-        style={rangeFill(0.5, (power + 1) / 2)}
-        aria-label={`${d.name} power`}
-      />
-      <div className="sp-chiprow" role="group" aria-label={`${d.name} power presets`}>
-        {[-1, -0.5, -0.2, 0.2, 0.5, 1].map((p) => (
-          <button type="button" key={p} className={`sp-quick ${power === p ? 'on' : ''}`} aria-pressed={power === p} onClick={() => setPower(p)} aria-label={`Set power ${p}`}>
-            {p > 0 ? '+' : '−'}
-            {Math.abs(p)}
-          </button>
-        ))}
-      </div>
-      <HoldButton name={d.name} power={power} onHeld={onHeld} blocked={blocked} describedBy={describedBy} />
+      {mode === 'power' ? (
+        <>
+          <div className="sp-dev-head">
+            <span className="label">Power</span>
+            <span className="sp-dev-value">
+              {power > 0 ? '+' : power < 0 ? '−' : ''}
+              {Math.abs(power).toFixed(2)}
+            </span>
+          </div>
+          <input
+            type="range"
+            className="sp-range"
+            min={-1}
+            max={1}
+            step={0.05}
+            value={power}
+            onChange={(e) => setPower(Number(e.target.value))}
+            style={rangeFill(0.5, (power + 1) / 2)}
+            aria-label={`${d.name} power`}
+          />
+          <div className="sp-chiprow" role="group" aria-label={`${d.name} power presets`}>
+            {[-1, -0.5, -0.2, 0.2, 0.5, 1].map((p) => (
+              <button type="button" key={p} className={`sp-quick ${power === p ? 'on' : ''}`} aria-pressed={power === p} onClick={() => setPower(p)} aria-label={`Set power ${p}`}>
+                {p > 0 ? '+' : '−'}
+                {Math.abs(p)}
+              </button>
+            ))}
+          </div>
+          <HoldButton name={d.name} value={power} valueText={`power ${power.toFixed(2)}`} onHeld={onHeld} blocked={blocked} describedBy={describedBy} />
+        </>
+      ) : (
+        <>
+          <label className="sp-dev-field" htmlFor={`${id}-motor`}>
+            <span className="label">Motor</span>
+            <select
+              id={`${id}-motor`}
+              className="select small"
+              value={choice.motor}
+              title={picked ? `${picked.vendor} ${picked.model}` : undefined}
+              disabled={held}
+              onChange={(e) => {
+                const v = e.target.value;
+                setChoice(v === OTHER_MOTOR ? { motor: v, cpr: parseCountsPerRev(cprText) } : { motor: v });
+              }}
+            >
+              <option value="">Not chosen (no RPM)</option>
+              {VENDORS.map(([vendor, motors]) => (
+                <optgroup key={vendor} label={vendor}>
+                  {motors.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.model}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+              <option value={OTHER_MOTOR}>Other (type the counts)</option>
+              {choice.motor && choice.motor !== OTHER_MOTOR && !picked && <option value={choice.motor}>{choice.motor} (not in this version’s motor list)</option>}
+            </select>
+          </label>
+          {choice.motor === OTHER_MOTOR && (
+            <label className="sp-dev-field" htmlFor={`${id}-cpr`}>
+              <span className="label">Counts per revolution</span>
+              <input
+                id={`${id}-cpr`}
+                className="input small mono sp-dev-cpr"
+                inputMode="decimal"
+                value={cprText}
+                placeholder="e.g. 537.7"
+                onChange={(e) => setCprText(e.target.value.replace(/[^\d.,]/g, ''))}
+                onBlur={commitCpr}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur();
+                }}
+              />
+            </label>
+          )}
+          <div className="sp-dev-head">
+            <span className="label">Velocity</span>
+            <span className="sp-dev-value">
+              {signed(ticks)} <span className="sp-dev-unit">ticks/s</span>
+            </span>
+          </div>
+          <div className="sp-dev-rpm">
+            {rpm ?? (choice.motor === OTHER_MOTOR ? 'Type the counts per revolution to see RPM' : 'Pick the motor to see RPM')}
+          </div>
+          <input
+            type="range"
+            className="sp-range"
+            min={-lim}
+            max={lim}
+            step={step}
+            value={ticks}
+            onChange={(e) => setTicks(Number(e.target.value))}
+            style={rangeFill(0.5, (ticks + lim) / (2 * lim))}
+            aria-label={`${d.name} velocity in ticks per second`}
+            aria-valuetext={`${ticks} ticks per second${rpm ? `, ${rpm}` : ''}`}
+          />
+          <div className="sp-chiprow" role="group" aria-label={`${d.name} velocity presets, percent of free speed`}>
+            {VELOCITY_PRESETS.map((f) => {
+              const v = snapVelocity(f * max, max);
+              const what = `${pct(f)} of free speed: ${signed(v)} ticks/s${cpr ? ` (${rpmText(v, cpr)})` : ''}`;
+              return (
+                <button type="button" key={f} className={`sp-quick ${ticks === v ? 'on' : ''}`} aria-pressed={ticks === v} onClick={() => setTicks(v)} aria-label={`Set velocity ${what}`} title={what}>
+                  {pct(f)}
+                </button>
+              );
+            })}
+          </div>
+          <HoldButton
+            name={d.name}
+            prop="velocity"
+            value={ticks}
+            valueText={`${ticks} ticks per second${rpm ? ` (${rpm})` : ''}`}
+            onHeld={onHeld}
+            blocked={blocked}
+            describedBy={describedBy}
+          />
+        </>
+      )}
       <HoldStats name={d.name} motor={d.type === 'DcMotor'} last={last} />
       <LiveLine name={d.name} />
     </div>
   );
 }
 
-function ServoCard({ d }: { d: DeviceInfo }) {
+function ServoCard({ d, gate }: { d: DeviceInfo; gate: CardGate }) {
   const [pos, setPos] = useState(0.5);
+  const [commanded, setCommanded] = useState(false);
+  const live = finite(useTopicValue(`${HW_PREFIX}${d.name}/position`));
   const last = useRef(0);
   const send = (v: number, force = false) => {
     setPos(v);
     const now = performance.now();
     if (force || now - last.current > 80) {
       last.current = now;
+      setCommanded(true);
       sendSet(d.name, 'position', v);
     }
   };
+  // Identify wiggles around where the servo was told to go: this card's last command, else the robot's reading of it
+  const from = commanded ? pos : live;
+  const [gateText, gateId] = gateReason(gate);
+  const reason = gateText ?? (from == null ? 'Set a position first: Identify wiggles the servo around where it was told to go' : null);
   return (
     <div className="sp-dev">
       <div className="sp-dev-head">
@@ -543,6 +831,19 @@ function ServoCard({ d }: { d: DeviceInfo }) {
           {d.name}
         </span>
         <span className="badge off">Servo</span>
+      </div>
+      <div className="sp-dev-tools">
+        <IdentifyButton
+          name={d.name}
+          reason={reason}
+          describedBy={gateId}
+          run={async () => {
+            if (from == null) return;
+            const end = await identifyServo(d.name, from);
+            setPos(end);
+            setCommanded(true);
+          }}
+        />
       </div>
       <div className="sp-dev-head">
         <span className="label">Position</span>
@@ -747,6 +1048,7 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
   const { busy, act } = useOpModeActions();
   const [lastHeld, setLastHeld] = useState<string | null>(null);
   const faultId = useId();
+  const statusId = useId();
   const active = state?.name === DEVICE_TESTER_OPMODE && (state.state === 'INIT' || state.state === 'RUNNING');
   const otherRunning = !!state && !!state.name && state.state !== 'STOPPED' && !active && state.name !== '$Stop$Robot$';
   // R704: never a device command in competition mode (the app makes no connection then, and the robot refuses hwSet)
@@ -754,6 +1056,7 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
   const fault = active && typeof rawFault === 'string' && rawFault.trim() ? rawFault.trim() : null;
   const motors = devices.filter((d) => d.type === 'DcMotor' || d.type === 'CRServo');
   const servos = devices.filter((d) => d.type === 'Servo');
+  const gate = { active, canSend, competition: competitionOff, notActiveId: statusId };
 
   // Escape = STOP ALL while the tester runs
   useEffect(() => {
@@ -787,8 +1090,10 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
           <span aria-live="polite">
             {active ? <span className="badge ok">● {state!.state === 'RUNNING' ? 'Running' : 'INIT'}</span> : <span className="badge off">■ Off</span>}
           </span>
-          <span className="hint" style={{ flex: '1 1 220px', minWidth: 0 }}>
-            {active ? 'The tester OpMode is running. Hold a button to run a motor.' : `Starts the "${DEVICE_TESTER_OPMODE}" OpMode on the robot.`}
+          <span className="hint" id={statusId} style={{ flex: '1 1 220px', minWidth: 0 }}>
+            {active
+              ? 'The tester OpMode is running. Hold a button to run a motor.'
+              : `Starts the "${DEVICE_TESTER_OPMODE}" OpMode on the robot. Run, identify, and move devices once it runs.`}
           </span>
           {active ? (
             <button className={`btn ${busy === 'stop' ? 'busy' : ''}`} onClick={() => act('stop')} disabled={!!busy}>
@@ -836,7 +1141,7 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
               <h3 className="sp-section-title">Motors and continuous servos</h3>
               <div className="sp-dev-grid">
                 {motors.map((d) => (
-                  <MotorCard key={d.name} d={d} blocked={!!fault} describedBy={faultId} last={lastHeld === d.name} onHold={setLastHeld} />
+                  <MotorCard key={d.name} d={d} blocked={!!fault} describedBy={faultId} last={lastHeld === d.name} onHold={setLastHeld} gate={gate} />
                 ))}
               </div>
             </div>
@@ -846,7 +1151,7 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
               <h3 className="sp-section-title">Servos</h3>
               <div className="sp-dev-grid">
                 {servos.map((d) => (
-                  <ServoCard key={d.name} d={d} />
+                  <ServoCard key={d.name} d={d} gate={gate} />
                 ))}
               </div>
             </div>
@@ -857,6 +1162,12 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
             </Empty>
           )}
         </fieldset>
+        <p className="hint sp-mech-link">
+          <span>Setting up a lift, arm, turret, flywheel, roller, or servo? The Mechanisms page checks and tunes it step by step.</span>
+          <button type="button" className="btn ghost small" onClick={() => navigate('mechanisms')} title="Mechanisms: set up, check, and tune a mechanism">
+            <Icon name="sliders" size={14} /> Open Mechanisms
+          </button>
+        </p>
       </div>
     </PanelCard>
   );
@@ -867,6 +1178,24 @@ export default function HardwarePage() {
   const devices = devicesMsg?.devices ?? [];
   const monitorOn = useHwMonitor((s) => s.enabled);
   const connected = useRobot((s) => s.status === 'connected');
+  const copyReport = () => {
+    const st = useRobot.getState();
+    const readings: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(st.values)) if (k.startsWith(HW_PREFIX)) readings[k] = v;
+    const text = deviceReportText(st.devices?.devices ?? [], readings, {
+      configName: st.devices?.configName,
+      library: st.hello?.server,
+      sdk: st.hello?.robot.sdk,
+      rcApp: st.hello?.robot.rcApp,
+      sim: st.hello?.robot.sim,
+      monitorOn: useHwMonitor.getState().enabled,
+    });
+    // no await before the write: the clipboard needs the click's user activation
+    navigator.clipboard.writeText(text).then(
+      () => notify(`Copied the device report (${devices.length} device${devices.length === 1 ? '' : 's'}) to the clipboard.`, 'ok'),
+      (e) => notifyError('Could not copy the device report', e),
+    );
+  };
   return (
     <div className="sp-page">
       <div className="page-header" style={{ marginBottom: 0 }}>
@@ -878,7 +1207,21 @@ export default function HardwarePage() {
       </div>
       <HealthSection />
       <ExpectedNames devices={devices} checked={!!devicesMsg} />
-      <PanelCard icon="usb" title="Configured devices" sub={monitorOn ? 'Live readings are on' : undefined}>
+      <PanelCard
+        icon="usb"
+        title="Configured devices"
+        sub={monitorOn ? 'Live readings are on' : undefined}
+        actions={
+          <HeadButton
+            icon="copy"
+            label="Copy device report"
+            showLabel
+            onClick={copyReport}
+            disabled={!devicesMsg}
+            title={devicesMsg ? 'Copies the devices and their latest readings as plain text (nothing is sent)' : 'Connect to the robot to list its devices first'}
+          />
+        }
+      >
         <div className="sp-col" style={{ gap: 12 }}>
           {!monitorOn && devices.length > 0 && <div className="sp-note">Turn on live readings (top right) to see power, position, velocity, and current.</div>}
           <DevicesTable devices={devices} connected={connected} />

@@ -143,6 +143,69 @@
   flex: none;
 }
 
+/* Quick wins on a device card (MECHANISM-TOOLS-SPEC §4.8 (a), (b)): the Power / Velocity choice with Identify at the
+   right (Identify alone on a servo card), the motor picker and typed counts, and the velocity's units and RPM view. */
+.sp-dev-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.sp-dev-tools .sp-identify {
+  flex: none;
+  margin-left: auto;
+}
+.sp-dev-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.sp-dev-field .label {
+  flex: none;
+}
+.sp-dev-field .select,
+.sp-dev-field .input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+}
+.input.sp-dev-cpr {
+  text-align: right;
+}
+.sp-dev-unit {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2, #d2c8e4);
+}
+.sp-dev-rpm {
+  margin-top: -6px;
+  text-align: right;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-2, #d2c8e4);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* The one-line link to the Mechanisms page under the tester's devices. */
+.sp-mech-link {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 0;
+}
+.sp-mech-link > span {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.sp-mech-link .btn {
+  flex: none;
+}
+
 /* Current limit: label, amps field (or the Off badge), the Current checks switch, and the hint, wrapping as one row. */
 .sp-limit {
   display: flex;

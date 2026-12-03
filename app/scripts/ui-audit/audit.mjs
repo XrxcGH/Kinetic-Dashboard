@@ -1699,6 +1699,155 @@ async function visitDeviceTester(page, combo, p) {
   }
 }
 
+/**
+ * Hardware page quick wins (item 7a A1, MECHANISM-TOOLS-SPEC §4.8 (a) to (c)), in the deep combos after visitHardware:
+ * (1) Copy device report (the clipboard holds the report; its toast), then on the simulator with the tester running
+ * (one combo at a time, idle state, no other OpMode): (2) the first motor card in velocity mode with a catalog motor
+ * (ticks/s and its RPM), (3) with "Other" and typed counts, (4) Identify on that motor, and (5) the one-line link to the
+ * Mechanisms page.  The card goes back to power mode with no motor picked, and the tester is stopped.
+ */
+async function visitHardwareQuickWins(page, combo, p) {
+  await step(combo, p, 'Copy device report', async () => {
+    await closeDialogs(page);
+    await dismissToasts(page);
+    // the page's clipboard write is caught in the page (the laptop's own clipboard is left alone)
+    await page.evaluate(() => {
+      window.__auditClip = null;
+      Object.defineProperty(navigator.clipboard, 'writeText', {
+        configurable: true,
+        value: (t) => {
+          window.__auditClip = String(t);
+          return Promise.resolve();
+        },
+      });
+    });
+    try {
+      const ok = await page.evaluate(() => {
+        const b = [...document.querySelectorAll('main.page button')].find((x) => (x.textContent || '').trim() === 'Copy device report');
+        if (!b) return null;
+        b.scrollIntoView({ block: 'center' });
+        if (b.disabled) return 'disabled';
+        b.click();
+        return 'clicked';
+      });
+      if (!ok) throw new Error('No "Copy device report" button on the Hardware page');
+      if (ok === 'clicked') {
+        const text = await page.waitForFunction(() => window.__auditClip, { timeout: 3000 }).then(
+          (h) => h.jsonValue(),
+          () => null,
+        );
+        if (!text || !text.startsWith('Kinetic device report\n')) throw new Error('Copy device report did not copy the device report');
+        await page.waitForSelector('[class*="toast"]', { timeout: 3000 }).catch(() => {});
+      }
+    } finally {
+      await page.evaluate(() => delete navigator.clipboard.writeText).catch(() => {});
+    }
+    await settle(page, 300);
+    await captureHere(page, combo, p, 'Copy device report');
+    await dismissToasts(page);
+  });
+  if (combo.conn !== 'connected' || combo.run) return;
+  await withTesterLock(async () => {
+    const st = await simState();
+    const tester = (st?.opmodes || []).find((o) => /device tester/i.test(o.name));
+    if (!tester || activeName(st?.state)) return;
+    const motorCard = `${TESTER_CARD} .sp-dev[data-audit-quick]`;
+    let started = false;
+    try {
+      const ok = await step(combo, p, 'Device tester: velocity mode', async () => {
+        await simOp('init', tester.name);
+        started = true;
+        await sleep(400);
+        await simOp('start', tester.name);
+        await page.waitForFunction((s) => !!document.querySelector(`${s} .badge.ok`), { timeout: 6000 }, TESTER_CARD);
+        const marked = await page.evaluate((s) => {
+          const c = [...document.querySelectorAll(`${s} .sp-dev`)].find((x) => x.querySelector('.badge')?.textContent.trim() === 'Motor' && x.querySelector('[role="radiogroup"]'));
+          if (!c) return false;
+          c.setAttribute('data-audit-quick', '1');
+          [...c.querySelectorAll('[role="radio"]')].find((b) => b.textContent.trim() === 'Velocity')?.click();
+          return true;
+        }, TESTER_CARD);
+        if (!marked) throw new Error('No motor card with a Power / Velocity choice in the Device tester');
+        await page.waitForSelector(`${motorCard} select`, { timeout: 3000 });
+        const first = await page.evaluate((s) => document.querySelector(`${s} select optgroup option`)?.value ?? null, motorCard);
+        if (!first) throw new Error('The motor picker lists no catalog motors');
+        await page.select(`${motorCard} select`, first);
+        await page.waitForFunction((s) => /RPM/.test(document.querySelector(`${s} .sp-dev-rpm`)?.textContent || ''), { timeout: 3000 }, motorCard);
+        await page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: 'center' }), motorCard);
+        await settle(page, 300);
+        await captureHere(page, combo, p, 'Device tester: velocity mode');
+      });
+      if (!ok) return;
+      await step(combo, p, 'Device tester: velocity, Other motor', async () => {
+        await page.select(`${motorCard} select`, 'other');
+        await page.waitForSelector(`${motorCard} .sp-dev-cpr`, { timeout: 3000 });
+        await page.evaluate((s) => {
+          const el = document.querySelector(`${s} .sp-dev-cpr`);
+          el.focus();
+          el.select();
+        }, motorCard);
+        await page.keyboard.type('28');
+        await page.keyboard.press('Enter');
+        await page.waitForFunction((s) => /RPM$/.test((document.querySelector(`${s} .sp-dev-rpm`)?.textContent || '').trim()), { timeout: 3000 }, motorCard);
+        await page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: 'center' }), motorCard);
+        await settle(page, 300);
+        await captureHere(page, combo, p, 'Device tester: velocity, Other motor');
+      });
+      await step(combo, p, 'Device tester: Identify', async () => {
+        // the 0.1 A limit an earlier step typed would trip the guard on the nudge: the tester's default first
+        const field = await page.evaluate((s) => {
+          const el = document.querySelector(`${s} .sp-limit-input`);
+          if (!el) return false;
+          el.focus();
+          el.select();
+          return true;
+        }, TESTER_CARD);
+        if (field) {
+          await page.keyboard.type('8');
+          await page.keyboard.press('Enter');
+          await sleep(300);
+        }
+        const clicked = await page.evaluate((s) => {
+          const b = document.querySelector(`${s} .sp-identify`);
+          if (!b || b.disabled) return false;
+          b.click();
+          return true;
+        }, motorCard);
+        if (!clicked) throw new Error('The motor card’s Identify button is missing or disabled while the tester runs');
+        await page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: 'center' }), motorCard);
+        await sleep(120);
+        await captureHere(page, combo, p, 'Device tester: Identify');
+        await page.waitForFunction((s) => !document.querySelector(`${s} .sp-identify.busy`), { timeout: 3000 }, motorCard);
+      });
+      await step(combo, p, 'Device tester: Mechanisms link', async () => {
+        if (!(await page.evaluate((s) => {
+          const el = document.querySelector(`${s} .sp-mech-link`);
+          el?.scrollIntoView({ block: 'center' });
+          return !!el;
+        }, TESTER_CARD)))
+          throw new Error('No Mechanisms page link in the Device tester');
+        await settle(page, 300);
+        await captureHere(page, combo, p, 'Device tester: Mechanisms link');
+      });
+    } finally {
+      // back to power mode with no motor picked (saved per device on this laptop)
+      await page
+        .evaluate((s) => {
+          const c = document.querySelector(s);
+          if (!c) return;
+          [...c.querySelectorAll('[role="radio"]')].find((b) => b.textContent.trim() === 'Power')?.click();
+          c.removeAttribute('data-audit-quick');
+          for (const k of Object.keys(localStorage)) if (k.startsWith('kinetic.hw.motorModel.') || k.startsWith('kinetic.hw.driveMode.')) localStorage.removeItem(k);
+        }, motorCard)
+        .catch(() => {});
+      if (started) {
+        await simOp('stop', tester.name).catch(() => {});
+        await page.waitForFunction((s) => !document.querySelector(`${s} .badge.ok`), { timeout: 4000 }, TESTER_CARD).catch(() => {});
+      }
+    }
+  });
+}
+
 async function auditCombo(browser, combo, allPages) {
   const pages = comboPages(combo, allPages);
   if (!pages.length) return;
@@ -1745,6 +1894,7 @@ async function auditCombo(browser, combo, allPages) {
         if (p.id === 'autos') await visitAutosExport(page, combo, p);
         if (p.id === 'settings') await visitWindowCard(page, combo, p);
         if (p.id === 'hardware') await visitHardware(page, combo, p);
+        if (p.id === 'hardware') await visitHardwareQuickWins(page, combo, p);
         // last on the Dashboard: it reloads the app with the extra tab
         if (p.id === 'dashboard' && combo.textInput) await visitTextInput(page, combo, p);
         await closeDialogs(page);
