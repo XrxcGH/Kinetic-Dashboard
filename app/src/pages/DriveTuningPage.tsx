@@ -1,13 +1,15 @@
 // Drive Tuning (item 7 plan S11a; DRIVE-TUNING-SPEC §5.2, §5.5, §5.8, §9): measure and tune the drivetrain step by step
 // for any team and any drive library (Pedro Pathing 3, Road Runner 1.0, the Kinetic follower, or measure only).
 //
-// This is the page shell: the header, the robot gate (connection, competition mode, replay, a library with tuning tests,
+// The page shell: the header, the robot gate (connection, competition mode, replay, a library with tuning tests,
 // and whether the "Kinetic Drive Tuning" OpMode is in INIT or running, with an INIT button), the four step tabs with
 // their lock reasons, the safety column (battery, competition mode, and the always-visible STOP with the status line and
-// fault card from tuning/TestControls), and the leave-the-page confirmation while a test runs.  The steps' own parts
-// (Setup, Run tests, Apply, Confirm) live in pages/drivetuning/ (S11b to S11d); the rules are in drivetuning/pageState.ts.
+// fault card from tuning/TestControls, armed by the Run and Confirm steps with their test), and the leave-the-page
+// confirmation while a test runs.  The steps (Setup, Run tests, Apply, Confirm) live in pages/drivetuning/ (S11b to
+// S11d); the rules are in drivetuning/pageState.ts.
 //
-// Safety: nothing here starts a test.  Test commands go only through robot/testSession.ts, which sends nothing in
+// Safety: a test starts only from the safety column's control (TestControls; hold-to-run for powered tests), with the
+// §5.8 start gate the step computed.  Test commands go only through robot/testSession.ts, which sends nothing in
 // competition mode; the gate says so in words.  Leaving the page while a test runs asks first and stops the test; if the
 // page goes away anyway, the test is stopped on the way out.
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
@@ -37,8 +39,17 @@ import {
   type DriveStepInfo,
 } from './drivetuning/pageState';
 import { drivePage, stepFacts, useDrivePage } from './drivetuning/pageStore';
+import { useRunRecorder } from './drivetuning/runRecorder';
+import { SetupStep } from './drivetuning/SetupStep';
+import { RunStep } from './drivetuning/RunStep';
+import { ApplyStep } from './drivetuning/ApplyStep';
+import { ConfirmStep } from './drivetuning/ConfirmStep';
 import '../components/pageKit.css';
 import './drivetuning/drivetuning.css';
+
+// Dev builds: window.__kineticDriveTuningSeed for scripts/ui-audit/audit.mjs (only while the audit runs; left out of
+// production builds).
+if (import.meta.env.DEV) void import('./drivetuning/auditSeed.dev');
 
 // ------------------------------------------------------------------------------------------------ robot facts
 
@@ -254,54 +265,13 @@ function StepTabs({ steps, panelId, onPick }: { steps: DriveStepInfo[]; panelId:
   );
 }
 
-// ------------------------------------------------------------------------------------------------ step bodies
-
-/** What each step covers (DRIVE-TUNING-SPEC §5.2), shown until its own part is in place. */
-const STEP_POINTS: Record<DriveStepId, string[]> = {
-  setup: [
-    'Kinetic reads your project folder (the one on Code & Deploy) and preselects your drive library, with the evidence it found.',
-    'The drive and localizer summary shows each value with its file and line; the hardware names are checked against the robot.',
-    'The safety card checks the battery, competition mode, and the Drive Tuning OpMode before any test.',
-  ],
-  run: [
-    'Tests run in order. A locked test says which earlier result it needs.',
-    'Each test shows the space it needs, live graphs, and its stop reason. Powered tests run only while you hold the button.',
-    'Each result shows the value, the change from your current value, and how confident the fit is.',
-  ],
-  apply: [
-    'Accepted values update on the robot first, then Kinetic reads them back and says in words what took effect.',
-    'One diff shows every change to your code, with a backup; Build & deploy uses the Code & Deploy flow.',
-  ],
-  confirm: [
-    'The checklist shows what is updated on the robot, written to your code, and deployed.',
-    'Validation runs compare before and after; Revert undoes the change live and in code.',
-  ],
-};
-
-function StepBody({ step }: { step: DriveStepInfo }) {
-  return (
-    <div className="dt-step-body fade-in" key={step.id}>
-      <h2 className="dt-body-title">{step.label}</h2>
-      <p className="dt-body-hint">{step.hint}</p>
-      <ul className="dt-points">
-        {STEP_POINTS[step.id].map((p) => (
-          <li key={p}>{p}</li>
-        ))}
-      </ul>
-      <p className="dt-body-note">
-        <LineIcon className="dt-ic" d={LINE_ICONS.info} size={16} />
-        <span>This step&rsquo;s tools are not in this build yet. The safety column and STOP work now.</span>
-      </p>
-    </div>
-  );
-}
-
 // ------------------------------------------------------------------------------------------------ safety column
 
 const BATTERY_ICON = { block: LINE_ICONS.warn, warn: LINE_ICONS.warn, ok: LINE_ICONS.check, unknown: LINE_ICONS.info } as const;
 
 function SafetyColumn({ gate }: { gate: DriveGate }) {
   const volts = useBatteryVolts();
+  const armed = useDrivePage((s) => s.armed);
   // Only a live robot's battery counts: not while disconnected, replaying, in competition mode, or before its hello.
   const showBattery = !(['disconnected', 'replay', 'competition', 'noLibrary', 'waiting'] as DriveGate['kind'][]).includes(gate.kind);
   const battery = batteryNote(showBattery ? volts : undefined);
@@ -327,7 +297,8 @@ function SafetyColumn({ gate }: { gate: DriveGate }) {
           </li>
         )}
       </ul>
-      <TestControls />
+      {armed && <p className="dt-armed">{armed.label}</p>}
+      <TestControls spec={armed?.spec ?? null} holdToRun={armed?.holdToRun ?? false} blockedReason={armed?.blockedReason ?? null} startLabel={armed?.holdToRun ? 'Hold to run' : 'Start'} />
     </aside>
   );
 }
@@ -340,7 +311,9 @@ export default function DriveTuningPage() {
   const testActive = useTestSession((s) => s.target?.kind === 'drive' && (s.phase === 'starting' || s.phase === 'running' || s.phase === 'stopping'));
   const [lockNote, setLockNote] = useState<string | null>(null);
   const panelId = useId();
+  const volts = useBatteryVolts();
   useLeaveGuard();
+  useRunRecorder();
 
   const steps = driveSteps(stepFacts(page, testActive));
   const current = steps.find((s) => s.state === 'current') ?? steps[0];
@@ -377,7 +350,10 @@ export default function DriveTuningPage() {
             {lockNote ?? ''}
           </p>
           <section id={panelId} className="dt-panel panel" role="tabpanel" aria-labelledby={`dt-step-${current.id}`}>
-            <StepBody step={current} />
+            {current.id === 'setup' && <SetupStep gate={gate} batteryV={volts} testActive={testActive} />}
+            {current.id === 'run' && <RunStep gate={gate} batteryV={volts} testActive={testActive} />}
+            {current.id === 'apply' && <ApplyStep gate={gate} testActive={testActive} />}
+            {current.id === 'confirm' && <ConfirmStep gate={gate} batteryV={volts} testActive={testActive} />}
           </section>
         </div>
         <SafetyColumn gate={gate} />

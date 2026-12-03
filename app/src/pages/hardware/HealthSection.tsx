@@ -1,0 +1,188 @@
+// Robot health, the top of the Hardware page (DIAGNOSTICS-SPEC §4.2): the Hubs card (configuration and versions, the
+// "Live hub readings" switch, the Robot Controller console, Hub LED codes, latched faults, the SDK's hub warnings, the
+// voltage gap between hubs, one row per hub, and Motor current) and the Loop card.  navigate('hardware', {focus:
+// 'hubs'}) scrolls to the Hubs card and focuses it (the status bar's fault chip uses it).  The empty slot
+// data-slot="r503" is for PRACTICE-MATCH-SPEC's R503 actuator note.
+import { useEffect, useMemo, useRef } from 'react';
+import { DIAG_TOPICS } from '@shared/protocol';
+import { RC_CONSOLE_PORT, useRobot } from '../../robot/store';
+import { activeOpModeName } from '../../robot/selectors';
+import { isLocalHost } from '../../robot/competitionStatus';
+import { useDiagFaults, type DiagFault } from '../../robot/diagFaults';
+import { clockHM, gapVerdict, hubRows } from '../../robot/hubs';
+import { matchWarning, normalizeWarnings } from '../../robot/hubWarnings';
+import { useTopicValues } from '../../dashboard/widgetEnv';
+import { useNav } from '../../lib/nav';
+import { scrollBehavior } from '../../lib/a11y';
+import { openExternal } from '../../lib/ipc';
+import { notify } from '../../components/toast';
+import { Switch } from '../../components/Switch';
+import { Icon } from '../../components/icons';
+import { PanelCard } from '../../components/panelKit';
+import { ExternalLink, GM0_BULK_URL, HubLedHelpButton } from '../../components/diag/HubLedHelp';
+import { useHubSampling } from '../../components/diag/useHubSampling';
+import { bulkOffHubs, hubTopicNames, valuesOf, versionParts } from '../../components/diag/diagSample';
+import { listText } from '../../lib/text';
+import { HubTable, MotorCurrentTable } from '../../widgets/special/HubHealthWidget';
+import { LoopCard } from './LoopCard';
+import '../../components/diag/diag.css';
+
+const FAULT_LABEL: Record<DiagFault['kind'], string> = {
+  brownout: 'Possible brownout',
+  overCurrent: 'Over-current',
+  hubUnresponsive: 'Hub not responding',
+  testFault: 'Test stopped',
+};
+
+function FaultList() {
+  const faults = useDiagFaults((s) => s.faults);
+  if (!faults.length) return null;
+  return (
+    <div className="sp-col" style={{ gap: 8 }}>
+      <div className="diag-subhead">
+        <h3 className="sp-section-title">Faults</h3>
+        <button type="button" className="btn small" onClick={() => useDiagFaults.getState().clearAll()}>
+          Clear all
+        </button>
+      </div>
+      <ul className="diag-list" aria-label="Latched faults">
+        {faults.map((f) => (
+          <li key={f.id} className="diag-list-item">
+            <span className="badge err diag-badge">
+              <span aria-hidden>✕</span> {FAULT_LABEL[f.kind]} {clockHM(f.at)}
+            </span>
+            <span className="diag-stack">
+              <span>{f.message}</span>
+            </span>
+            <button type="button" className="btn small ghost" onClick={() => useDiagFaults.getState().clear(f.id)} aria-label={`Clear: ${FAULT_LABEL[f.kind]} ${f.what}`}>
+              Clear
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function HubWarnings() {
+  const [raw] = useTopicValues([DIAG_TOPICS.hubWarnings]);
+  const warnings = useMemo(() => normalizeWarnings(raw), [raw]);
+  if (!warnings.length) return null;
+  return (
+    <div className="sp-col" style={{ gap: 8 }}>
+      <h3 className="sp-section-title">Hub warnings</h3>
+      <ul className="diag-list" aria-label="Hub warnings from the SDK">
+        {warnings.map((w) => {
+          const fix = matchWarning(w);
+          return (
+            <li key={w} className="diag-list-item">
+              <span className="badge warn diag-badge">
+                <span aria-hidden>!</span> Warning
+              </span>
+              <span className="diag-stack">
+                {fix && <span>{fix}</span>}
+                <span className="diag-raw">SDK: {w}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function HubsCard() {
+  const ref = useRef<HTMLDivElement>(null);
+  const { live, setLive } = useHubSampling(ref, 'hubsCard');
+  const status = useRobot((s) => s.status);
+  const source = useRobot((s) => s.source);
+  const host = useRobot((s) => s.host);
+  const hello = useRobot((s) => s.hello);
+  const configName = useRobot((s) => s.devices?.configName ?? null);
+  const devices = useRobot((s) => s.devices?.devices);
+  const opRunning = useRobot((s) => activeOpModeName(s.opModeState) != null);
+  const names = useMemo(() => hubTopicNames(devices), [devices]);
+  const raw = useTopicValues(names);
+  const rows = useMemo(() => hubRows(devices, valuesOf(names, raw)), [devices, names, raw]);
+  const gap = gapVerdict(rows, opRunning);
+  const off = bulkOffHubs(rows);
+  const connected = status === 'connected' && source === 'live';
+  const diag = !!hello?.features.diag;
+  const wifi = connected && !isLocalHost(host) && !hello?.robot.sim;
+  const parts = versionParts(hello, configName);
+
+  return (
+    <div ref={ref} id="hardware-hubs" className="diag-focus" tabIndex={-1} role="group" aria-label="Hubs card">
+      <PanelCard icon="battery" title="Hubs" sub="Robot health">
+        <div className="sp-col" style={{ gap: 14 }}>
+          <div className="diag-head">
+            <span className="hint diag-head-meta">{parts.length ? parts.join(' · ') : 'The configuration and versions show when the robot is connected.'}</span>
+            <div className="diag-head-tools">
+              <Switch
+                checked={live}
+                onChange={setLive}
+                disabled={!connected || !diag}
+                label="Live hub readings"
+                title="Read the hubs once a second while this card is on screen (about three hub commands per hub each second)"
+              />
+              {wifi && (
+                <button type="button" className="btn small" onClick={() => openExternal(`http://${host}:${RC_CONSOLE_PORT}`, (e) => notify(String(e), 'err'))}>
+                  <Icon name="external" size={14} /> Open Robot Controller console
+                </button>
+              )}
+              <HubLedHelpButton small />
+              <div className="diag-slot" data-slot="r503" />
+            </div>
+          </div>
+          <FaultList />
+          <HubWarnings />
+          {gap && (
+            <div className="sp-warn" role="status">
+              <span aria-hidden>{gap.icon}</span>
+              <span>
+                {gap.text}. The hubs share one battery, so their inputs should be within 0.5 V of each other while no OpMode runs.
+              </span>
+            </div>
+          )}
+          <HubTable page />
+          {off.length > 0 && (
+            <div className="sp-note">
+              <span aria-hidden>ⓘ</span>
+              <span>
+                Bulk reads are OFF on {listText(off)}. Each read costs one hub command. gm0 recommends AUTO.{' '}
+                <ExternalLink url={GM0_BULK_URL}>gm0: bulk reads</ExternalLink>
+              </span>
+            </div>
+          )}
+          {connected && !live && diag && rows.length > 0 && (
+            <div className="sp-note">
+              <span aria-hidden>ⓘ</span>
+              <span>Turn on Live hub readings to see each hub's voltage, current, and temperature.</span>
+            </div>
+          )}
+          <MotorCurrentTable title="Motor current" />
+        </div>
+      </PanelCard>
+    </div>
+  );
+}
+
+/** The Robot health section: the Hubs card, then the Loop card. */
+export function HealthSection() {
+  const params = useNav((s) => s.params);
+  useEffect(() => {
+    if (params.focus !== 'hubs') return;
+    const id = window.setTimeout(() => {
+      const el = document.getElementById('hardware-hubs');
+      el?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+      el?.focus({ preventScroll: true });
+    }, 80);
+    return () => window.clearTimeout(id);
+  }, [params]);
+  return (
+    <section className="diag-section" aria-label="Robot health">
+      <HubsCard />
+      <LoopCard />
+    </section>
+  );
+}

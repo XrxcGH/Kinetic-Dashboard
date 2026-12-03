@@ -308,5 +308,12 @@ test('the page never starts a test by itself and stops one on the way out', () =
   const src = read('pages/DriveTuningPage.tsx');
   assert.doesNotMatch(src, /testSession\.start\(/, 'the shell starts no test (the Run step does, through TestControls)');
   assert.match(src, /testSession\.stop\(STOP_REASON_LEFT_PAGE\)/);
-  assert.match(src, /<TestControls \/>/, 'STOP, the status line, and the fault card are always on the page');
+  assert.match(src, /<TestControls\b/, 'STOP, the status line, and the fault card are always on the page');
+});
+
+test('the steps start tests only through TestControls, never by calling testSession.start', () => {
+  for (const f of ['SetupStep.tsx', 'RunStep.tsx', 'ApplyStep.tsx', 'ConfirmStep.tsx']) {
+    const src = read(`pages/drivetuning/${f}`);
+    assert.doesNotMatch(src, /testSession\.start\(/, f);
+  }
 });

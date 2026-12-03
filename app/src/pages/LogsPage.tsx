@@ -1,8 +1,9 @@
 // Logs & Recordings: the live Kinetic message log, the robot controller log, and the session recorder
 // (record everything the robot sends, plot it, export CSV, or replay it through every page).
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { robotRequestsBlocked, useRobot } from '../robot/store';
 import { useNav } from '../lib/nav';
+import { isElectron } from '../lib/ipc';
 import { formatDuration } from '../lib/format';
 import { useNow } from '../lib/hooks';
 import { useRecordToggle, useRecorder } from '../robot/recorder';
@@ -16,19 +17,30 @@ import './logs/logs.css';
 
 const TABS: { id: TabId; label: string; hint: string; icon: IconName }[] = [
   { id: 'live', label: 'Kinetic log', hint: 'Messages from the robot code and Kinetic, live', icon: 'list' },
-  { id: 'robot', label: 'Robot log', hint: 'The robot controller log (robotControllerLog.txt) on the Control Hub', icon: 'cpu' },
+  { id: 'robot', label: 'Robot log', hint: 'The robot controller log on the Control Hub, and log files over Wi-Fi or a USB cable', icon: 'cpu' },
   { id: 'recordings', label: 'Recordings', hint: 'Record a session, plot it, export CSV, or replay it', icon: 'record' },
 ];
 
 export default function LogsPage() {
   const tab = useLogsUi((s) => s.tab);
-  const navTab = useNav((s) => s.params.tab);
-  // Competition mode: the robot log is never asked for (it comes straight from the Control Hub).
+  // Keyed on the params object, not params.tab: every navigate('logs', {tab}) makes a new one, so a second
+  // "Show in robot log" switches back to the tab even when params.tab was already 'robot'.
+  const navParams = useNav((s) => s.params);
+  // Competition mode: the robot log is never asked for over Wi-Fi (it comes straight from the Control Hub).  The desktop
+  // app still offers its USB source (after a confirmation); the browser has no USB, so it shows a notice.
   const blocked = useRobot(robotRequestsBlocked);
+  // The Robot log tab stays mounted once shown (hidden while another tab is), so its loaded log, filters, and search
+  // survive a tab switch.  The other tabs keep their state in stores and mount fresh.
+  const [robotKept, setRobotKept] = useState(tab === 'robot');
 
   useEffect(() => {
-    if (navTab === 'live' || navTab === 'robot' || navTab === 'recordings') setTab(navTab);
-  }, [navTab]);
+    const t = navParams.tab;
+    if (t === 'live' || t === 'robot' || t === 'recordings') setTab(t);
+  }, [navParams]);
+
+  useEffect(() => {
+    if (tab === 'robot') setRobotKept(true);
+  }, [tab]);
 
   return (
     <div className="logs-page page-anim">
@@ -68,21 +80,27 @@ export default function LogsPage() {
           </button>
         ))}
       </div>
-      <div className="logs-tab-body fade-in" key={tab}>
-        {tab === 'live' && <LiveLog />}
-        {tab === 'robot' &&
-          (blocked ? (
+      {tab !== 'robot' && (
+        <div className="logs-tab-body fade-in" key={tab}>
+          {tab === 'live' && <LiveLog />}
+          {tab === 'recordings' && <RecordingsTab />}
+        </div>
+      )}
+      {(robotKept || tab === 'robot') && (
+        <div className="logs-tab-body fade-in" hidden={tab !== 'robot'}>
+          {blocked && !isElectron ? (
             <div className="panel">
               <EmptyState icon="cpu" title="Competition mode is on">
                 The robot log comes straight from the Control Hub, and Kinetic makes no robot connection in competition mode.
-                Turn it off in Settings &gt; Network or on the banner to load the log.
+                Turn it off in Settings &gt; Network or on the banner to load the log, or use the desktop app to read it over a
+                USB cable in the pits.
               </EmptyState>
             </div>
           ) : (
-            <RobotLog />
-          ))}
-        {tab === 'recordings' && <RecordingsTab />}
-      </div>
+            <RobotLog active={tab === 'robot'} competition={blocked} />
+          )}
+        </div>
+      )}
     </div>
   );
 }

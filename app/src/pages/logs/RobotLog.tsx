@@ -2,7 +2,12 @@
 // the whole file, with saved searches, previous and next match (F3, Shift+F3), a severity filter, a time window, and the
 // OpMode runs found from Kinetic's [opmode] lines. navigate('logs', {tab: 'robot', at: wallMs}) opens it at a robot time
 // (a recording's "Show in robot log"). The parsing is in robotLogParse.ts, the saved-search rules in savedSearches.ts.
-// Competition mode: LogsPage does not mount this tab, and every request checks robotRequestsBlocked() again (R704).
+// Other sources (UsbLogs.tsx): the robot's log files over Wi-Fi (HTTP_ENDPOINTS.logsList), and in the desktop app the files
+// of a device on a USB cable (adb), opened in the same viewer.  LogsPage keeps this tab mounted while another tab shows, so
+// the loaded log, filters, and search survive a tab switch; `active` is false then.
+// Competition mode (`competition`, desktop app only; the browser shows LogsPage's notice instead): USB is the only
+// source, after UsbLogs' confirmation; no robot request is ever made, and every request checks robotRequestsBlocked()
+// again (R704).
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { HTTP_ENDPOINTS } from '@shared/protocol';
 import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../../robot/store';
@@ -10,10 +15,12 @@ import { isElectron, native } from '../../lib/ipc';
 import { useNav } from '../../lib/nav';
 import { usePersistentState } from '../../lib/storage';
 import { notify, notifyError } from '../../components/toast';
-import { browserDownload, fileStamp } from '../../lib/files';
+import { browserDownload, fileStamp, saveTextFile } from '../../lib/files';
 import { Icon } from '../../components/icons';
 import { Callout, EmptyState, SearchInput } from '../../components/pageKit';
 import { highlight, useStickToBottom } from './logView';
+import { usbLocalName } from '@shared/ipc';
+import { UsbLogs, WifiLogFiles, textFilters, type OpenedFile } from './UsbLogs';
 import {
   DEFAULT_SEVERITIES,
   findHits,
@@ -49,14 +56,26 @@ const JUMP_NEAR_MS = 60_000;
 const RESTORE_SAVED = '\u0000restore';
 
 /**
- * The nav params whose `at` was already used. Module-level, not a ref: LogsPage remounts this tab on every tab switch,
- * and coming back to it must not jump to the same time again (each navigate() call makes a new params object).
+ * The nav params whose `at` was already used. Module-level, not a ref: leaving the Logs page unmounts this tab, and coming
+ * back to it must not jump to the same time again (each navigate() call makes a new params object).
  */
 let consumedNav: unknown = null;
 
-/** Where the log comes from. USB (adb) arrives with the USB panel. */
-type Source = 'tail' | 'full';
-const SOURCE_LABEL: Record<Source, string> = { tail: 'Wi-Fi: last 512 KB', full: 'Wi-Fi: whole log' };
+/**
+ * Where the log comes from: the robot log over Wi-Fi (its tail or the whole file), one of the robot's log files over
+ * Wi-Fi (`files`), or a file of a device on a USB cable (`usb`, desktop app).
+ */
+type Source = 'tail' | 'full' | 'files' | 'usb';
+const SOURCE_LABEL: Record<Source, string> = {
+  tail: 'Wi-Fi: last 512 KB',
+  full: 'Wi-Fi: whole log',
+  files: 'Wi-Fi: robot files',
+  usb: 'USB: device files',
+};
+/** The sources that load the robot log by themselves (the others open a file picked from a list). */
+const isWifiLog = (s: Source): s is 'tail' | 'full' => s === 'tail' || s === 'full';
+/** The remembered "Wrap lines" choice (on by default: a long path then stays inside its row). */
+const WRAP_KEY = 'kinetic.robotLog.wrap';
 const SEVERITY_LABEL: Record<Severity, string> = { error: 'Error', warn: 'Warning', info: 'Info', debug: 'Debug' };
 
 interface Loaded {
@@ -65,12 +84,14 @@ interface Loaded {
   requested: Source;
   /** What was actually fetched (the whole log falls back to the tail on a robot that does not serve it). */
   source: Source;
-  /** The whole log was over 32 MB, so the robot sent its last 32 MB. */
+  /** The whole log (or file) was over 32 MB, so the robot sent its last 32 MB. */
   truncated: boolean;
   at: number;
+  /** A file opened from a list (sources `files` and `usb`). */
+  file?: { name: string; from: string; localPath?: string };
 }
 
-async function fetchRobotLog(source: Source): Promise<Omit<Loaded, 'at' | 'requested'>> {
+async function fetchRobotLog(source: 'tail' | 'full'): Promise<Omit<Loaded, 'at' | 'requested'>> {
   if (robotRequestsBlocked()) throw new Error('Competition mode is on');
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), source === 'full' ? 120_000 : 12_000);
@@ -113,21 +134,25 @@ interface Jump {
   beforeStart: boolean;
 }
 
-export function RobotLog() {
+export function RobotLog({ active = true, competition = false }: { active?: boolean; competition?: boolean }) {
   const replaying = useRobot((s) => s.source === 'replay');
   const status = useRobot((s) => s.status);
   const logsFull = useRobot((s) => s.hello?.features?.logsFull === true);
   const navParams = useNav((s) => s.params);
 
   const [source, setSource] = useState<Source>('tail');
-  const wanted: Source = logsFull ? source : 'tail';
+  // The whole log and the robot's file list need a robot library that serves them; competition mode allows USB only.
+  const wanted: Source = competition ? 'usb' : !logsFull && (source === 'full' || source === 'files') ? 'tail' : source;
+  const [reloadKey, setReloadKey] = useState(0);
+  // A file list (sources `files` and `usb`) takes the log view's place while open; opening a file closes it.
+  const [listOpen, setListOpen] = useState(true);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loading, setLoading] = useState(false);
   const inflight = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [onlyMatches, setOnlyMatches] = useState(true);
-  const [wrap, setWrap] = useState(false);
+  const [wrap, setWrap] = usePersistentState<boolean>(WRAP_KEY, true);
   const [saving, setSaving] = useState(false);
   const [severities, setSeverities] = useState<ReadonlySet<Severity>>(() => new Set(DEFAULT_SEVERITIES));
   const [fromText, setFromText] = useState('');
@@ -143,7 +168,7 @@ export function RobotLog() {
 
   const load = useCallback(
     async (src: Source = wanted) => {
-      if (replaying || inflight.current || robotRequestsBlocked()) return;
+      if (!isWifiLog(src) || replaying || inflight.current || robotRequestsBlocked()) return;
       inflight.current = true;
       setLoading(true);
       setError(null);
@@ -160,16 +185,27 @@ export function RobotLog() {
     [replaying, wanted],
   );
 
+  // Only while the tab shows: LogsPage keeps this tab mounted behind the others, and a hidden tab asks the robot for nothing.
   useEffect(() => {
-    if (!replaying && status === 'connected' && loaded == null) void load();
-  }, [replaying, status]);
+    if (active && !replaying && status === 'connected' && loaded == null && isWifiLog(wanted)) void load();
+  }, [active, replaying, status]);
 
   // A new source loads at once once a log is shown (before that, the first load uses it). Compared with what was asked
   // for, not what came back, so a robot that answers the whole log with 404 (tail fallback) is not asked again and again;
   // a source picked during a load loads when that load is done (`loaded` changes).
   useEffect(() => {
-    if (loaded && loaded.requested !== wanted && status === 'connected') void load(wanted);
+    if (loaded && isWifiLog(wanted) && loaded.requested !== wanted && status === 'connected') void load(wanted);
   }, [wanted, loaded, status]);
+
+  /** A file opened from the robot's list or a USB device replaces what the viewer shows (filters and search stay). */
+  const openFile = useCallback((f: OpenedFile, src: 'files' | 'usb') => {
+    setLoaded({ text: f.text, requested: src, source: src, truncated: f.truncated, at: Date.now(), file: { name: f.name, from: f.from, localPath: f.localPath } });
+    setError(null);
+    setJump(null);
+    setListOpen(false);
+  }, []);
+  const openWifiFile = useCallback((f: OpenedFile) => openFile(f, 'files'), [openFile]);
+  const openUsbFile = useCallback((f: OpenedFile) => openFile(f, 'usb'), [openFile]);
 
   // navigate('logs', {tab: 'robot', at}): fetch a fresh copy when connected, then jump once it is in.
   useEffect(() => {
@@ -177,7 +213,10 @@ export function RobotLog() {
     if (typeof at !== 'number' || !Number.isFinite(at) || consumedNav === navParams) return;
     consumedNav = navParams;
     setPendingAt(at);
-    if (!replaying && status === 'connected') void load();
+    // The jump is into the robot log: a file list source goes back to the Wi-Fi log (competition mode keeps USB).
+    const src = isWifiLog(wanted) ? wanted : 'tail';
+    if (!competition && src !== wanted) setSource(src);
+    if (!replaying && status === 'connected') void load(src);
   }, [navParams]);
 
   const lines = useMemo(() => (loaded ? parseRobotLog(loaded.text) : []), [loaded]);
@@ -241,6 +280,7 @@ export function RobotLog() {
   );
 
   useEffect(() => {
+    if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'F3') return;
       e.preventDefault();
@@ -248,7 +288,7 @@ export function RobotLog() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [step]);
+  }, [step, active]);
 
   const filtersChanged =
     !!run ||
@@ -273,17 +313,39 @@ export function RobotLog() {
 
   // Save saves what the source holds, and its label says which.
   const held: Source = loaded?.source ?? wanted;
-  const saveLabel = held === 'full' ? (loaded?.truncated ? 'Save the last 32 MB' : 'Save the whole log') : 'Save the last 512 KB';
-  const saveHint =
-    held === 'full'
-      ? loaded?.truncated
-        ? 'The log is over 32 MB, so the robot sends its last 32 MB: save that part to a file'
-        : 'Save the whole robot log to a file'
-      : logsFull
-        ? 'Save the last 512 KB of the robot log, the part loaded here (choose Wi-Fi: whole log as the source to save all of it)'
-        : "Save the last 512 KB of the robot log, the part loaded here (this robot's Kinetic library serves only that part)";
+  const heldFile = loaded?.file ?? null;
+  const saveLabel =
+    heldFile || !isWifiLog(held)
+      ? 'Save this file'
+      : held === 'full'
+        ? loaded?.truncated
+          ? 'Save the last 32 MB'
+          : 'Save the whole log'
+        : 'Save the last 512 KB';
+  const saveHint = heldFile
+    ? `Save ${heldFile.name}${loaded?.truncated ? ' (its last 32 MB, as the robot sent it)' : ''} to a file`
+    : !isWifiLog(held)
+      ? 'Open a file from the list first'
+      : held === 'full'
+        ? loaded?.truncated
+          ? 'The log is over 32 MB, so the robot sends its last 32 MB: save that part to a file'
+          : 'Save the whole robot log to a file'
+        : logsFull
+          ? 'Save the last 512 KB of the robot log, the part loaded here (choose Wi-Fi: whole log as the source to save all of it)'
+          : "Save the last 512 KB of the robot log, the part loaded here (this robot's Kinetic library serves only that part)";
+  const canSave = heldFile != null || (isWifiLog(held) && !competition);
 
   const save = async () => {
+    if (heldFile && loaded) {
+      try {
+        const path = await saveTextFile(usbLocalName(`/${heldFile.name}`), loaded.text, textFilters(heldFile.name));
+        if (path && path !== 'download') notify(`Saved ${heldFile.name} to ${path}.`, 'ok', { action: { label: 'Show in folder', onClick: () => void native.shell.showItemInFolder(path) } });
+      } catch (e) {
+        notifyError(`Could not save ${heldFile.name}`, e);
+      }
+      return;
+    }
+    if (!isWifiLog(held)) return;
     const { host, port } = useRobot.getState();
     const name = `robotControllerLog-${held === 'full' ? '' : 'tail-'}${fileStamp()}.txt`;
     setSaving(true);
@@ -313,31 +375,71 @@ export function RobotLog() {
     }
   };
 
-  if (replaying) {
+  // A replay has no robot to ask over Wi-Fi (its list included); a device on a USB cable still works in the desktop app.
+  if (replaying && wanted !== 'usb') {
     return (
       <div className="panel">
-        <EmptyState icon="cpu" title="Not available during a replay">
+        <EmptyState
+          icon="cpu"
+          title="Not available during a replay"
+          actions={
+            isElectron ? (
+              <button
+                className="btn small"
+                onClick={() => {
+                  setSource('usb');
+                  setListOpen(true);
+                }}
+              >
+                <Icon name="usb" size={14} /> Read a device over USB
+              </button>
+            ) : undefined
+          }
+        >
           The robot log comes straight from the Control Hub. Exit the replay (bar at the bottom) to load it from the robot.
         </EmptyState>
       </div>
     );
   }
 
-  const fetchedAt = loaded?.at ?? null;
+  // The browser has no USB list (UsbLogs shows a note instead), so the log view stays.
+  const listShown = !isWifiLog(wanted) && listOpen && (wanted === 'files' || isElectron);
+  // The count row goes with the log view: hidden while a file list takes its place.
+  const fetchedAt = listShown ? null : (loaded?.at ?? null);
   const qSaved = isSavedSearch(saved, q);
-  const sourceTitle =
-    status !== 'connected'
-      ? 'Where the log comes from. Connect to the robot to choose.'
+  const sourceTitle = competition
+    ? 'Competition mode is on: only a USB cable, never the robot Wi-Fi'
+    : status !== 'connected'
+      ? 'Where the log comes from: the robot over Wi-Fi (connect first), or a device on a USB cable'
       : logsFull
-        ? 'Where the log comes from: its last 512 KB (quick) or the whole file (up to 32 MB)'
-        : "This robot's Kinetic library serves only the last 512 KB. Update the library on the robot to load the whole log.";
+        ? 'Where the log comes from: its last 512 KB (quick), the whole file (up to 32 MB), one of the robot\'s log files, or a device on a USB cable'
+        : "Where the log comes from. This robot's Kinetic library serves only the last 512 KB over Wi-Fi (update it for the whole log and the match logs); a USB cable reads every file.";
   const savedFull = !qSaved && saved.length >= MAX_SAVED_SEARCHES;
-  const emptyTitle = !lines.length ? 'The robot log is empty' : q && visible.length ? 'No lines match' : 'No lines match the filters';
+  const emptyTitle = !lines.length
+    ? heldFile
+      ? 'This file is empty'
+      : 'The robot log is empty'
+    : q && visible.length
+      ? 'No lines match'
+      : 'No lines match the filters';
+  const holds = !loaded
+    ? ''
+    : heldFile
+      ? `${heldFile.name} from ${heldFile.from}${loaded.truncated ? ', its last 32 MB' : ''}`
+      : loaded.source === 'full'
+        ? loaded.truncated
+          ? 'the last 32 MB'
+          : 'the whole log'
+        : 'the last 512 KB';
 
   return (
     <div className="log-card">
       <div className="logs-toolbar" ref={toolbarRef}>
-        <button className={`btn small primary ${loading ? 'busy' : ''}`} onClick={() => void load()} title="Download the robot log again">
+        <button
+          className={`btn small primary ${loading ? 'busy' : ''}`}
+          onClick={() => (isWifiLog(wanted) ? void load() : setReloadKey((n) => n + 1))}
+          title={isWifiLog(wanted) ? 'Download the robot log again' : 'List the files again'}
+        >
           {!loading && <Icon name="refresh" size={14} />} Refresh
         </button>
         <select
@@ -345,11 +447,18 @@ export function RobotLog() {
           aria-label="Log source"
           title={sourceTitle}
           value={wanted}
-          disabled={!logsFull}
-          onChange={(e) => setSource(e.target.value as Source)}
+          disabled={competition}
+          onChange={(e) => {
+            const next = e.target.value as Source;
+            setSource(next);
+            // A list source shows its list, unless the file on show came from that same source.
+            if (!isWifiLog(next)) setListOpen(loaded?.source !== next);
+          }}
         >
-          <option value="tail">{SOURCE_LABEL.tail}</option>
-          {logsFull && <option value="full">{SOURCE_LABEL.full}</option>}
+          {!competition && <option value="tail">{SOURCE_LABEL.tail}</option>}
+          {!competition && logsFull && <option value="full">{SOURCE_LABEL.full}</option>}
+          {!competition && logsFull && <option value="files">{SOURCE_LABEL.files}</option>}
+          <option value="usb">{SOURCE_LABEL.usb}</option>
         </select>
         <SearchInput
           placeholder="Search the log"
@@ -415,11 +524,24 @@ export function RobotLog() {
           </div>
         )}
         <div className="spacer" />
-        <button className={`btn small ${saving ? 'busy' : ''}`} onClick={save} title={saveHint}>
+        <button className={`btn small ${saving ? 'busy' : ''}`} onClick={save} title={saveHint} disabled={!canSave}>
           {!saving && <Icon name="download" size={14} />} {saveLabel}…
         </button>
       </div>
-      <div className="logs-toolbar rl-filters">
+      {wanted === 'files' && (
+        <WifiLogFiles reload={reloadKey} hasLog={loaded != null} listOpen={listOpen} onListOpen={setListOpen} onOpen={openWifiFile} />
+      )}
+      {wanted === 'usb' && (
+        <UsbLogs
+          competition={competition}
+          reload={reloadKey}
+          hasLog={loaded != null}
+          listOpen={listOpen}
+          onListOpen={setListOpen}
+          onOpen={openUsbFile}
+        />
+      )}
+      <div className="logs-toolbar rl-filters" hidden={listShown}>
         <div className="logs-filter-group" role="group" aria-label="Show these levels">
           {SEVERITIES.map((s) => (
             <button
@@ -488,7 +610,7 @@ export function RobotLog() {
           Wrap lines
         </label>
       </div>
-      {error && (
+      {error && isWifiLog(wanted) && (
         <Callout kind="err" role="alert" className="logs-error">
           Could not load the robot log: {error}. {status !== 'connected' ? 'Connect to the robot first.' : 'Is the robot app running?'}
         </Callout>
@@ -501,7 +623,7 @@ export function RobotLog() {
       {jump && (
         <JumpNote
           jump={jump}
-          offerWhole={jump.beforeStart && logsFull && status === 'connected' && (loaded?.source ?? wanted) === 'tail'}
+          offerWhole={jump.beforeStart && logsFull && !competition && status === 'connected' && (loaded?.source ?? wanted) === 'tail'}
           onWhole={() => {
             setSource('full');
             setPendingAt(jump.at);
@@ -510,8 +632,17 @@ export function RobotLog() {
           onClose={() => setJump(null)}
         />
       )}
-      <div className={`robot-log ${wrap ? 'wrap' : ''}`} ref={ref} onScroll={onScroll} role="log" aria-label="Robot controller log" tabIndex={0}>
-        {loaded == null && !loading && !error && (
+      <div className={`robot-log ${wrap ? 'wrap' : ''}`} hidden={listShown} ref={ref} onScroll={onScroll} role="log" aria-label="Robot controller log" tabIndex={0}>
+        {loaded == null && !loading && !isWifiLog(wanted) && (
+          <EmptyState icon={wanted === 'usb' ? 'usb' : 'file'} title={wanted === 'usb' && !isElectron ? 'Nothing to show yet' : 'Open a file from the list above'}>
+            {wanted === 'usb'
+              ? isElectron
+                ? 'Open copies the file over the USB cable to this computer and shows it here.'
+                : 'Choose a Wi-Fi source to load the robot log over the robot network.'
+              : 'The robot log and the match logs the robot keeps, read over the robot Wi-Fi.'}
+          </EmptyState>
+        )}
+        {loaded == null && !loading && !error && isWifiLog(wanted) && (
           <EmptyState
             icon="cpu"
             title={status === 'connected' ? 'The robot log is not loaded yet' : 'Connect to the robot first'}
@@ -546,7 +677,9 @@ export function RobotLog() {
             }
           >
             {!lines.length
-              ? 'The Control Hub has not written anything yet.'
+              ? heldFile
+                ? `${heldFile.name} has no lines.`
+                : 'The Control Hub has not written anything yet.'
               : q && visible.length
                 ? `No line contains “${q}”.`
                 : `${lines.length.toLocaleString()} lines are hidden by the level, run, or time filter.`}
@@ -555,7 +688,7 @@ export function RobotLog() {
         {drawn.map((l) => (
           <div key={l.no} data-no={l.no} className={`rl-line ${l.lvl}${l.no === hitNo ? ' hit' : ''}${l.no === jump?.no ? ' target' : ''}`}>
             <span className="rl-no">{l.no}</span>
-            {highlight(l.text, q)}
+            <span className="rl-text">{highlight(l.text, q)}</span>
           </div>
         ))}
         {!atBottom && drawn.length > 0 && (
@@ -571,7 +704,7 @@ export function RobotLog() {
       {fetchedAt != null && (
         <div className="logs-status">
           <span className="logs-count" role="status" title={new Date(fetchedAt).toLocaleString()}>
-            {`${lines.length.toLocaleString()} lines (${loaded?.source === 'full' ? (loaded.truncated ? 'the last 32 MB' : 'the whole log') : 'the last 512 KB'}) · loaded at ${new Date(fetchedAt).toLocaleTimeString()}`}
+            {`${lines.length.toLocaleString()} lines (${holds}) · ${heldFile ? 'opened' : 'loaded'} at ${new Date(fetchedAt).toLocaleTimeString()}`}
             {shownList.length !== lines.length ? ` · ${shownList.length.toLocaleString()} shown` : ''}
           </span>
           {shownList.length > MAX_DRAWN && (

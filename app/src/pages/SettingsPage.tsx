@@ -1,6 +1,6 @@
 // Settings, as tabs with icons:
 //   Network     team (number and name), robot address and port (with presets), auto-reconnect, default widget and
-//               graph update periods, competition mode
+//               graph update periods, competition mode, robot health
 //   Appearance  theme, team color, corner radius, grid (show, size), lock layout, UI scale, window (title bar,
 //               remember window, fit beside the FTC Driver Station)
 //   Layouts     named dashboard layouts: load, rename, export, add from a file, download from / upload to the robot
@@ -46,6 +46,7 @@ const SECTION_TAB: Record<string, TabId> = {
   connection: 'network',
   rates: 'network',
   competition: 'network',
+  robothealth: 'network',
   appearance: 'appearance',
   color: 'appearance',
   grid: 'appearance',
@@ -54,6 +55,7 @@ const SECTION_TAB: Record<string, TabId> = {
   autotabs: 'layouts',
   project: 'project',
   field: 'project',
+  season: 'project',
   developer: 'developer',
   patterns: 'developer',
   shortcuts: 'shortcuts',
