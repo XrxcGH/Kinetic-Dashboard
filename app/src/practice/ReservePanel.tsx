@@ -64,7 +64,7 @@ export function ReservePanel({ pack, reserve, assist }: { pack: SeasonPack; rese
               </button>
             </p>
           ) : (
-            <p className="pm-item-note">{`From the shot log. It never adds a ${pack.achievements.find((a) => a.id === assist.achievement)?.label ?? 'tip'} by itself.`}</p>
+            <p className="pm-item-note">{`From the shot log or the robot's launch count. It never adds a ${pack.achievements.find((a) => a.id === assist.achievement)?.label ?? 'tip'} by itself.`}</p>
           )}
         </div>
       )}

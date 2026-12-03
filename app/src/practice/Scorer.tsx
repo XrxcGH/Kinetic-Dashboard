@@ -1,9 +1,9 @@
 // The Practice Match page's scoring panel (PRACTICE-MATCH-SPEC 4.7, item 7b plan S6), built from the season pack's
 // achievements and nothing else, so it works for any season:
 //
-//   End of AUTO      Switches, levels, and pattern slots checked at the end of AUTO (LEAVE, AUTO PARK).  When AUTO is
+//   AUTO             Switches, levels, and pattern slots checked at the end of AUTO (LEAVE, AUTO PARK).  When AUTO is
 //                    over, the group asks to confirm them and then freezes them (the snapshot card; "Change" unfreezes).
-//   During the match Live counters (−/+ around a labeled spinbutton; each change lands in the period it happens and the
+//   TELEOP           Live counters (−/+ around a labeled spinbutton; each change lands in the period it happens and the
 //                    row says which) and stacks (BIOBUZZ FLOWERS: columns built bottom to top with one button per
 //                    element, owner and bottom bonus in words).  Inputs before their unlock are disabled with the rule.
 //   At the end       At-rest counts and end-of-match switches (TELEOP PARK).  After the match this is the Review step,
@@ -467,7 +467,7 @@ export function Scorer({
       {groups.endOfAuto.length > 0 && (
         <div className={`pm-group panel ${asking ? 'asking' : ''}`} data-practice-snapshot={asking ? 'ask' : autoConfirmed ? 'confirmed' : 'open'}>
           <div className="pm-group-head">
-            <h2>End of AUTO</h2>
+            <h2>AUTO</h2>
             {autoConfirmed ? (
               <>
                 <span className="badge ok">
@@ -504,7 +504,7 @@ export function Scorer({
       {groups.live.length > 0 && (
         <div className="pm-group panel">
           <div className="pm-group-head">
-            <h2>During the match</h2>
+            <h2>TELEOP</h2>
           </div>
           <p className="pm-group-note">Each change counts in the period it happens. Ctrl+Z takes back the last one.</p>
           <div className="pm-items">
