@@ -696,6 +696,10 @@ export const TOPIC_ROLES = [
   'batteryVolts', 'status', 'statusLevel', 'loopTime', 'hubWarnings',
   // game pieces: true while the robot holds one (a touch, distance, color, or beam-break sensor)
   'gamePiece',
+  // game counts (PRACTICE-MATCH-SPEC §3), scored by the app with the season pack: 'heldCount' = pieces held now (meta
+  // element); 'launchCount' and 'scoreCount' never go down during an OpMode (a decrease is ignored); 'scoreCount' needs
+  // meta achievement (a pack achievement id) and may carry meta alliance
+  'heldCount', 'launchCount', 'scoreCount',
   // gamepad monitor and Kinetic.controls
   'gamepad', 'gamepadType', 'controlMap',
 ] as const;
@@ -752,6 +756,15 @@ export interface TopicRoleMeta {
   gain?: GainId;
   relative?: SpeedFrame;
   mech?: MechMeta;
+  /**
+   * A season pack achievement id: required on a 'scoreCount' topic; on a plain number topic with no role it marks a
+   * gauge (a count right now whose last value fills that achievement's at-rest count in the practice Review step).
+   */
+  achievement?: string;
+  /** A season pack element id on a 'heldCount' or 'launchCount' topic. */
+  element?: string;
+  /** Which alliance a 'scoreCount' counts for (absent = the team's own). */
+  alliance?: 'red' | 'blue';
 }
 
 /** The role meta of a topic (an empty object when it has none). */
@@ -781,6 +794,7 @@ export const ROLE_FALLBACK_NAMES: Partial<Record<TopicRole, readonly string[]>> 
   loopTime: ['Robot/LoopMs'],
   status: ['Robot/Status'],
   statusLevel: ['Robot/StatusLevel'],
+  launchCount: ['Shooter/Shots'],
 };
 
 /**

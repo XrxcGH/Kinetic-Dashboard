@@ -508,4 +508,37 @@ public class KineticBuildersTest {
         assertRole("Arm/kCos", "gain", "Arm", null);
         assertEquals("kCos", meta("Arm/kCos", "gain"));
     }
+
+    @Test
+    public void gameCountRoleConstants() {
+        // PRACTICE-MATCH-SPEC §3 (7b S10a): the wire values the app's TOPIC_ROLES lists, and the meta keys it reads
+        assertEquals("heldCount", KineticRoles.HELD_COUNT);
+        assertEquals("launchCount", KineticRoles.LAUNCH_COUNT);
+        assertEquals("scoreCount", KineticRoles.SCORE_COUNT);
+        assertEquals("achievement", KineticRoles.META_ACHIEVEMENT);
+        assertEquals("element", KineticRoles.META_ELEMENT);
+
+        // the Javadoc examples publish through the plain topic builder (no new class, no per-loop cost)
+        Kinetic.topic("Intake/Held").role(KineticRoles.HELD_COUNT).group("Intake")
+                .meta(KineticRoles.META_ELEMENT, "pollen").put(3);
+        assertRole("Intake/Held", "heldCount", "Intake", null);
+        assertEquals("pollen", meta("Intake/Held", "element"));
+        assertEquals(Topic.DOUBLE, topic("Intake/Held").type());
+        assertEquals(3.0, (Double) value("Intake/Held"), 0);
+
+        Kinetic.topic("Score/Tips").role(KineticRoles.SCORE_COUNT).meta(KineticRoles.META_ACHIEVEMENT, "hiveTip")
+                .meta("alliance", "red").put(2);
+        assertRole("Score/Tips", "scoreCount", null, null);
+        assertEquals("hiveTip", meta("Score/Tips", "achievement"));
+        assertEquals("red", meta("Score/Tips", "alliance"));
+        assertFalse(topic("Score/Tips").writable());
+
+        // a gauge: meta achievement on a plain number topic, no role
+        Kinetic.topic("Score/CellCount").meta(KineticRoles.META_ACHIEVEMENT, "cellLeftover").put(4);
+        assertRole("Score/CellCount", null, null, null);
+        assertEquals("cellLeftover", meta("Score/CellCount", "achievement"));
+
+        Kinetic.topic("Shooter/Shots").role(KineticRoles.LAUNCH_COUNT).group("Shooter").put(5);
+        assertRole("Shooter/Shots", "launchCount", "Shooter", null);
+    }
 }

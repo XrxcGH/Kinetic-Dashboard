@@ -127,6 +127,43 @@ test('roleMetaOf carries meta.mech from a mechanism Setpoint topic', () => {
   assert.equal(mech?.max, 30);
 });
 
+// ------------------------------------------------------------------------------------------------ game counts (7b S10a)
+
+test('the game count roles are known roles; launchCount falls back to Shooter/Shots', () => {
+  for (const r of ['heldCount', 'launchCount', 'scoreCount']) assert.ok(isTopicRole(r), r);
+  assert.deepEqual(ROLE_FALLBACK_NAMES.launchCount, ['Shooter/Shots']);
+  assert.equal(ROLE_FALLBACK_NAMES.heldCount, undefined, 'no older name for heldCount');
+  assert.equal(ROLE_FALLBACK_NAMES.scoreCount, undefined, 'no older name for scoreCount');
+});
+
+test('resolveRoleTopic: launchCount by role first, then the simulator name; the count meta keys are read', () => {
+  const sim = topics([['Shooter/Shots', { group: 'Shooter' }]]);
+  assert.equal(resolveRoleTopic(sim, 'launchCount'), 'Shooter/Shots');
+  const team = topics([
+    ['Shooter/Shots', { group: 'Shooter' }],
+    ['Launcher/Count', { role: 'launchCount', group: 'Launcher', element: 'pollen' }],
+    ['Intake/Held', { role: 'heldCount', group: 'Intake', element: 'pollen' }],
+    ['Score/Tips', { role: 'scoreCount', achievement: 'hiveTip', alliance: 'blue' }],
+  ]);
+  assert.equal(resolveRoleTopic(team, 'launchCount'), 'Launcher/Count');
+  assert.equal(resolveRoleTopic(team, 'heldCount'), 'Intake/Held');
+  assert.equal(resolveRoleTopic(sim, 'heldCount'), undefined);
+  const m = roleMetaOf(team['Score/Tips']);
+  assert.equal(m.achievement, 'hiveTip');
+  assert.equal(m.alliance, 'blue');
+  assert.equal(roleMetaOf(team['Intake/Held']).element, 'pollen');
+});
+
+test('KineticRoles.java has the game count constants and their meta keys', () => {
+  const java = readFileSync(new URL('../../robot/src/com/kinetic/KineticRoles.java', import.meta.url), 'utf8');
+  const constant = (name) => java.match(new RegExp(`public\\s+static\\s+final\\s+String\\s+${name}\\s*=\\s*"([^"]*)"`))?.[1];
+  assert.equal(constant('HELD_COUNT'), 'heldCount');
+  assert.equal(constant('LAUNCH_COUNT'), 'launchCount');
+  assert.equal(constant('SCORE_COUNT'), 'scoreCount');
+  assert.equal(constant('META_ACHIEVEMENT'), 'achievement');
+  assert.equal(constant('META_ELEMENT'), 'element');
+});
+
 // ------------------------------------------------------------------------------------------------ Java parity
 
 test('TOPIC_ROLES and KineticRoles.java list the same roles', () => {
