@@ -476,6 +476,38 @@ test('each ideal fixture analyzes for its profile without throwing; refusals say
   }
 });
 
+test("RAMP_ANGULAR for Road Runner gives the track width RR's kinematics turn with, and says how RR's page differs on dead wheels", () => {
+  // The plant's rrTrackWidthIn is (track + wheelbase) / 2 on mecanum and the track on tank. kS and kV here are the true
+  // ones, which leave out the ramp's kA·a, so the fit reads about 2% high: 3% tolerance.
+  const cases = [
+    ['drive-ramp-angular-dt20.json', 'twice'],
+    ['drive-ramp-angular-realistic-dt20.json', 'twice'],
+    ['drive-ramp-angular-tank-pinpoint-dt20.json', 'half'],
+    ['drive-ramp-angular-lowres-dt20.json', null],
+    ['drive-ramp-angular-tank-dt20.json', null],
+  ];
+  for (const [file, word] of cases) {
+    const { j, run } = fixtureRun(file);
+    const T = j.truth;
+    const pods = T.localizer !== 'driveEncoders';
+    const known = { inPerTick: pods ? T.podInPerTick : T.wheelInPerTick, 'kS.V': T.kSVolts, 'kV.Vin': T.kVVoltsPerInPerS };
+    const a = analyzeRun(run, { profile: 'rr1', drive: T.drive, localizer: T.localizer, params: j.params, known });
+    assert.ok(a.ok, `${file}: ${a.reason ?? ''}`);
+    const tw = a.canon.trackWidthIn;
+    assert.ok(Math.abs(tw - T.rrTrackWidthIn) <= 0.03 * T.rrTrackWidthIn, `${file}: ${tw} in vs RR's ${T.rrTrackWidthIn} in`);
+    const ticks = a.values.find((v) => v.key === 'trackWidthTicks');
+    assert.ok(Math.abs(ticks.value * known.inPerTick - tw) < 1e-9, `${file}: ticks × inPerTick is the inches`);
+    const note = a.notes.find((n) => /Road Runner's own tuning page/.test(n));
+    if (word) {
+      assert.ok(note, `${file}: the dead-wheel note`);
+      assert.ok(note.includes(`shows ${word} this track width`), `${file}: ${note}`);
+      assert.match(note, /matches how Road Runner turns/);
+    } else {
+      assert.equal(note, undefined, `${file}: drive encoders agree with RR's page, so no note`);
+    }
+  }
+});
+
 test('a result with no setting in this library keeps it for reference and says so', () => {
   const { j, run } = fixtureRun('drive-heading-brake-dt20.json');
   const a = analyzeRun(run, { profile: 'measure', drive: j.truth.drive, localizer: j.truth.localizer, params: j.params });

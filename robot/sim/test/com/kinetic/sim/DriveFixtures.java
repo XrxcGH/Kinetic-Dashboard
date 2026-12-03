@@ -22,7 +22,8 @@ import java.util.Map;
  * test's params, the sample table exactly as {@code testSamples} sent it, and the {@code testResult}. Variants: every
  * kind at a 20 ms loop with jitter; the ramps, VMAX, DECEL, and PUSH_FORWARD also at 5 and 50 ms; a coarse encoder
  * ({@code lowres}); a seeded realistic robot with sensor noise ({@code realistic}); a sagging battery ({@code sag}); and
- * a tank drive. {@code drive-index.json} lists them. Synthetic: no team data; the same seed writes the same files.
+ * a tank drive (drive encoders; the forward and angular ramps also on Pinpoint pods). {@code drive-index.json} lists
+ * them. Synthetic: no team data; the same seed writes the same files.
  */
 public final class DriveFixtures implements FixtureGen.Section {
     /** The loop period of the base set (s). */
@@ -126,6 +127,13 @@ public final class DriveFixtures implements FixtureGen.Section {
                 "right", Arrays.asList("right1", "right2")));
         for (String k : new String[]{"RAMP_FORWARD", "RAMP_ANGULAR", "VMAX"}) {
             out.add(new Spec("drive-" + slug(k) + "-tank-" + ms(BASE_DT), k, "tank", tankMotors, tank, BASE_DT));
+        }
+        // the same tank drive on Pinpoint pods: the dead-wheel track width (feedforward side) against the drive encoders
+        DrivePlant.Truth tankPods = tank.copy();
+        tankPods.localizer = DrivePlant.PINPOINT;
+        for (String k : new String[]{"RAMP_FORWARD", "RAMP_ANGULAR"}) {
+            out.add(new Spec("drive-" + slug(k) + "-tank-pinpoint-" + ms(BASE_DT), k, "tank", tankMotors, tankPods,
+                    BASE_DT));
         }
         return out;
     }

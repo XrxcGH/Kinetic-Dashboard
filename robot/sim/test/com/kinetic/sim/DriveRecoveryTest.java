@@ -104,7 +104,8 @@ public class DriveRecoveryTest {
             omega[i] = Math.abs(gz[i]) > 0.3 ? gz[i] : Double.NaN;
         }
         double[] fit = DriveHarness.line(omega, surface);
-        within("track width", t.trackWidthIn, 2 * fit[1], 0.02);
+        // mecanum: surface = omega × (track + wheelbase) / 2, which is Road Runner's track width for this robot
+        within("track width", t.rrTrackWidthIn(), fit[1], 0.02);
     }
 
     @Test
