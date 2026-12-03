@@ -86,27 +86,69 @@ public final class BatteryModel {
     /**
      * Solves the battery voltage for motors driven at {@code powers} (each -1..1) while their mechanism shafts turn at
      * {@code shaftRadPerSec}: each motor sees power times the battery volts, and the battery supplies power times each
-     * motor's current (the H-bridge duty), so the voltage and the currents depend on each other. A few fixed-point
-     * passes converge because the battery resistance is small next to the motors'. Sets and returns {@link #volts()}.
-     * {@code otherA} is current drawn by everything else (hubs, servos).
+     * motor's current (the H-bridge duty), so the voltage and the currents depend on each other. Solved with Newton
+     * steps ({@link #solve(Load, double)}), which stay between zero and the open-circuit voltage at any resistance.
+     * Sets the load and returns the terminal volts. {@code otherA} is current drawn by everything else (hubs, servos).
      */
-    public double solve(MotorModel[] motors, double[] powers, double[] shaftRadPerSec, double otherA) {
-        double v = terminalVolts(otherA);
-        double total = otherA;
-        for (int pass = 0; pass < 8; pass++) {
-            total = otherA;
-            for (int i = 0; i < motors.length; i++) {
-                double p = Double.isNaN(powers[i]) ? 0 : Math.max(-1, Math.min(1, powers[i]));
-                total += p * motors[i].currentA(MotorModel.volts(p, v), shaftRadPerSec[i]);
+    public double solve(final MotorModel[] motors, final double[] powers, final double[] shaftRadPerSec, double otherA) {
+        return solve(new Load() {
+            @Override
+            public double currentA(double batteryVolts) {
+                double total = 0;
+                for (int i = 0; i < motors.length; i++) {
+                    double p = Double.isNaN(powers[i]) ? 0 : Math.max(-1, Math.min(1, powers[i]));
+                    if (p == 0) continue;
+                    total += p * motors[i].currentA(MotorModel.volts(p, batteryVolts), shaftRadPerSec[i]);
+                }
+                return total;
             }
-            double next = terminalVolts(total);
-            if (Math.abs(next - v) < 1e-9) {
-                v = next;
-                break;
-            }
+        }, otherA);
+    }
+
+    /** What the battery feeds: the current it supplies (A; negative = regeneration) at a terminal voltage. */
+    public interface Load {
+        double currentA(double batteryVolts);
+    }
+
+    /** Newton passes at most (a motor load is linear in the volts, so the first pass lands on the answer). */
+    static final int SOLVE_PASSES = 8;
+
+    /**
+     * Solves {@code v = Voc - R * (otherA + load(v))} for the terminal voltage {@code v}, sets the load, and returns
+     * {@code v}. A fixed-point pass ({@code v <- terminalVolts(I(v))}) oscillates once the battery resistance times the
+     * motors' current slope passes 1 (about 0.3 ohm in all with four motors near stall) and can read above the
+     * open-circuit volts. A Newton step on {@code f(v) = v - Voc + R * I(v)} cannot: its slope {@code 1 + R * dI/dv} is
+     * at least 1 (a driven motor draws more current at more volts), so it lands on the one root, which lies between zero
+     * and the open-circuit volts unless the motors regenerate. The answer is never below zero. Never throws; a NaN or
+     * infinite current counts as zero.
+     */
+    public double solve(Load load, double otherA) {
+        double other = Double.isNaN(otherA) || Double.isInfinite(otherA) ? 0 : otherA;
+        double r = totalOhms();
+        double v = terminalVolts(other);
+        for (int pass = 0; pass < SOLVE_PASSES; pass++) {
+            double i0 = current(load, v);
+            double f = v - openCircuitVolts + r * (other + i0);
+            // the load's slope over one volt: exact for motors (linear in volts), a secant for anything else
+            double slope = current(load, v + 1) - i0;
+            double next = v - f / (1 + r * Math.max(0, slope));
+            if (Double.isNaN(next) || Double.isInfinite(next)) break;
+            next = Math.max(0, next);
+            boolean done = Math.abs(next - v) < 1e-9;
             v = next;
+            if (done) break;
         }
-        setLoad(total);
+        setLoad(other + current(load, v));
         return v;
+    }
+
+    private static double current(Load load, double volts) {
+        double i;
+        try {
+            i = load == null ? 0 : load.currentA(volts);
+        } catch (RuntimeException e) {
+            i = 0;
+        }
+        return Double.isNaN(i) || Double.isInfinite(i) ? 0 : i;
     }
 }

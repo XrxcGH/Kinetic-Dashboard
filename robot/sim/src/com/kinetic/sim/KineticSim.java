@@ -2,7 +2,9 @@ package com.kinetic.sim;
 
 import com.kinetic.Kinetic;
 import com.kinetic.KineticDrive;
+import com.kinetic.KineticGains;
 import com.kinetic.KineticMechanism;
+import com.kinetic.KineticMechanismControl;
 import com.kinetic.KineticOdometry;
 import com.kinetic.KineticPidf;
 import com.kinetic.KineticRoles;
@@ -34,10 +36,16 @@ import com.kinetic.core.Topic;
 import com.kinetic.sim.BioBuzzConstants.Hardware;
 import com.kinetic.sim.BioBuzzConstants.Shooter;
 import com.kinetic.sim.BioBuzzConstants.Vision;
+import com.kinetic.sim.physics.ArmPlant;
+import com.kinetic.sim.physics.BatteryModel;
 import com.kinetic.sim.physics.DrivePlant;
+import com.kinetic.sim.physics.ElevatorPlant;
 import com.kinetic.sim.physics.MotorModel;
 import com.kinetic.sim.physics.SimFaults;
+import com.kinetic.sim.physics.SimMotor;
+import com.kinetic.sim.physics.SimpleMotorPlant;
 import com.kinetic.tuning.KineticTestRunner;
+import com.kinetic.tuning.MechanismTests;
 import com.kinetic.tuning.TargetAccess;
 
 import java.io.BufferedReader;
@@ -59,6 +67,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -97,7 +106,11 @@ import java.util.zip.ZipOutputStream;
  * its noise (default {@link #SIM_SEED}). {@code drive} and {@code mechanisms} read --motor-catalog (built-in estimates
  * when it is missing) and default --seed to 1. {@code drive} adds the "Kinetic Drive Tuning" OpMode on a generic
  * mecanum drive plant ({@link DriveRig}: Drive Tuning tests end to end, the drive simulator faults, and the fake team
- * classes); the demo's topics stay as they are. {@code mechanisms} is not built yet and exits after one line.
+ * classes); the demo's topics stay as they are. {@code mechanisms} adds the "Kinetic Mechanism Tuning" OpMode and
+ * physics-backed mechanism devices to the demo robot ({@link MechanismRig}: a two-motor lift with a limit switch, an arm,
+ * a positional wrist servo, and a launcher flywheel; mechanism tests end to end through {@link SimTuneIO}, the
+ * mechanism simulator faults, and dragging), and defaults --hubs to 3 so its extra motors have ports; the demo's topics
+ * stay as they are.
  *
  * <p>Ports: the server starts on --port, or on --fallback-port when --port is in use (hello serverPort.reason
  * "fallback-busy"). --port-busy first holds --port with a stand-in server that answers every request with 404, like
@@ -149,7 +162,7 @@ public final class KineticSim {
     /** XOR mask from --seed to the robot-health generator's seed. */
     static final long DIAG_SEED_MASK = 0x6B74L;
 
-    /** --profile values. {@code mechanisms} is not built yet: it prints {@link #notBuiltYet} and exits. */
+    /** --profile values. */
     static final String PROFILE_DEMO = "demo", PROFILE_DRIVE = "drive", PROFILE_MECHANISMS = "mechanisms";
     static final String[] PROFILES = {PROFILE_DEMO, PROFILE_DRIVE, PROFILE_MECHANISMS};
 
@@ -179,14 +192,9 @@ public final class KineticSim {
         diagRnd.setSeed(diagSeed(seed));
     }
 
-    static String notBuiltYet(String profile) {
-        return "The " + profile + " profile is not built yet (the mechanism tools robot comes in a later Kinetic"
-                + " update). Run without --profile for the demo robot, or --profile drive for Drive Tuning.";
-    }
-
-    /** True for a profile that is built (demo and drive). */
-    static boolean isBuilt(String profile) {
-        return PROFILE_DEMO.equals(profile) || PROFILE_DRIVE.equals(profile);
+    /** --hubs default: the mechanisms profile has more motors than two hubs have ports, so it starts with three. */
+    static int defaultHubs(String profile) {
+        return PROFILE_MECHANISMS.equals(profile) ? MechanismRig.HUBS : SimHubs.DEFAULT_HUBS;
     }
 
     /** The noisy vision pose (Pedro frame, then x and y in the FTC frame), reused every tick. */
@@ -259,6 +267,10 @@ public final class KineticSim {
     SimHubs simHubs = new SimHubs(this, SimHubs.DEFAULT_HUBS);
     /** --profile drive: the drive plant, its IO, faults, and the Drive Tuning runner (null for the demo). */
     DriveRig driveRig;
+    /** --profile mechanisms: the mechanism plants, their devices, faults, and the mechanism runner (null otherwise). */
+    MechanismRig mechRig;
+    /** Positional servos: name -> {position} (the mechanisms profile's wrist; none on the demo robot). */
+    final Map<String, double[]> servos = new LinkedHashMap<String, double[]>();
 
     PrintWriter logFile;
 
@@ -350,7 +362,7 @@ public final class KineticSim {
         String profile = PROFILE_DEMO;
         File motorCatalog = null;
         Long seedArg = null;
-        int hubCount = SimHubs.DEFAULT_HUBS;
+        Integer hubArg = null;
         List<String> faults = Collections.emptyList();
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
@@ -380,7 +392,7 @@ public final class KineticSim {
                             + "\".");
                     System.exit(2);
                 }
-                hubCount = n;
+                hubArg = n;
             } else if (a.equals("--faults") && i + 1 < args.length) {
                 try {
                     faults = SimHubs.parseFaults(args[++i]);
@@ -402,15 +414,16 @@ public final class KineticSim {
                 System.out.println("  --demo-gamepad  start with the \"" + DEMO_GAMEPAD + "\" toggle on: the gamepad"
                         + " monitor shows moving demo input (the robot does not move)");
                 System.out.println("  --profile P        demo (default): the demo robot; drive: adds the \""
-                        + KineticCore.DRIVE_TUNING_OPMODE + "\" OpMode on a simulated mecanum drive; mechanisms is not"
-                        + " built yet");
+                        + KineticCore.DRIVE_TUNING_OPMODE + "\" OpMode on a simulated mecanum drive; mechanisms: adds the"
+                        + " \"" + KineticCore.MECHANISM_TUNING_OPMODE + "\" OpMode, a two-motor lift with a limit switch,"
+                        + " an arm, a wrist servo, and a launcher flywheel (default --hubs 3)");
                 System.out.println("  --motor-catalog F  motor catalog JSON for the physics profiles (the run-sim"
                         + " scripts pass app/shared/motorCatalog.json when it exists)");
                 System.out.println("  --seed N           seed of every noise source (default " + SIM_SEED
                         + " for the demo, 1 for the other profiles)");
                 System.out.println("  --hubs N           1 to " + SimHubs.MAX_HUBS + " hubs (default "
-                        + SimHubs.DEFAULT_HUBS + "): 1 is the Control Hub only (the flywheel and intake motor then"
-                        + " report no hub), 3 adds \"Expansion Hub 3\", and 4 adds a fourth hub with a long name"
+                        + SimHubs.DEFAULT_HUBS + ", " + MechanismRig.HUBS + " with --profile mechanisms): 1 is the"
+                        + " Control Hub only (the flywheel and intake motor then report no hub), 3 adds \"Expansion Hub 3\", and 4 adds a fourth hub with a long name"
                         + " (for layout checks)");
                 System.out.println("  --faults F         turn fault toggles on at start: all, or a comma-separated list"
                         + " of " + String.join(", ", SimHubs.FAULTS) + "; the brownout then repeats every "
@@ -433,13 +446,19 @@ public final class KineticSim {
             catalog = MotorModel.Catalog.load(motorCatalog);
             for (String w : catalog.warnings()) System.err.println(w);
             System.out.println(catalog.summary() + "; seed " + seed);
-            if (!isBuilt(profile)) {
-                System.err.println(notBuiltYet(profile));
-                System.exit(2);
-            }
         }
+        int hubCount = hubArg != null ? hubArg : defaultHubs(profile);
         KineticSim sim = new KineticSim();
         sim.applySeed(seed);
+        if (PROFILE_MECHANISMS.equals(profile)) {
+            // before the hubs: they map every configured motor (the mechanism ones too) to its hub
+            sim.mechRig = new MechanismRig(catalog, configuredDevices());
+            System.out.println("Mechanisms profile: a two-motor lift (" + MechanismRig.LIFT_LEFT + ", "
+                    + MechanismRig.LIFT_RIGHT + " mounted mirrored, so the team's code runs it REVERSE; limit switch "
+                    + MechanismRig.LIFT_DOWN + "), an arm (" + MechanismRig.ARM + "), a wrist servo ("
+                    + MechanismRig.WRIST + "), and a launcher flywheel (" + MechanismRig.LAUNCHER + ") on " + hubCount
+                    + " hubs; select \"" + KineticCore.MECHANISM_TUNING_OPMODE + "\" to run tests");
+        }
         sim.simHubs = new SimHubs(sim, hubCount);
         sim.simHubs.startWith(faults);
         if (PROFILE_DRIVE.equals(profile)) {
@@ -584,6 +603,7 @@ public final class KineticSim {
         for (String s : new String[]{Hardware.FEEDER, Hardware.LEFT_INTAKE_SERVO, Hardware.RIGHT_INTAKE_SERVO}) {
             crServos.put(s, new double[3]);
         }
+        if (mechRig != null) mechRig.addDevices(motors, servos);
 
         // team-style registrations before the server starts (saved overrides are applied at start)
         Kinetic.setFieldFrame("pedro"); // like a robot that uses Pedro Pathing: poses are in the Pedro frame
@@ -597,6 +617,7 @@ public final class KineticSim {
         simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), System.currentTimeMillis());
         declareControls();
         setUpRoleTopics();
+        if (mechRig != null) mechRig.setUpTopics(); // Lift and Arm gains and targets (new names only)
         simHubs.readToggles(); // the Sim/Fault/* toggles (on with --faults)
         loopDelayMs();
 
@@ -618,6 +639,7 @@ public final class KineticSim {
             core.setSimHandler(driveRig.simHandler()); // simFault: the drive and power faults (hello features.simFaults)
             driveRig.setAutoPush(Kinetic.toggle(DriveRig.AUTO_PUSH, true));
         }
+        if (mechRig != null) core.setSimHandler(mechRig.simHandler()); // simFault (mechanism flags) and simDrag
         if (coexistIds != null) core.setCoexist(coexistEntries(coexistIds));
         if (portBusy) {
             holdPort(port);
@@ -732,6 +754,14 @@ public final class KineticSim {
             driveRig.stopNow("The " + name + " OpMode stopped.");
             core.removeTestHandler(driveRig);
         }
+        if (mechRig != null) {
+            if (KineticCore.MECHANISM_TUNING_OPMODE.equals(name)) {
+                // as the robot's OpMode does in its finally block: the test stops, then its devices are put back
+                core.removeTestHandler(mechRig);
+                mechRig.stopNow("The " + name + " OpMode stopped.");
+            }
+            mechRig.opModeStopped();
+        }
         core.setOpModeState(name, "STOPPED");
         if (why != null) core.log("info", "opmode", name + " " + why);
         // the SDK switches to its idle OpMode after a stop
@@ -742,6 +772,16 @@ public final class KineticSim {
         shots = 0;
         atSpeedNotified = false;
         simHubs.resetMinimums(); // HW/<hub>/minInputV counts from this INIT, like the FTC glue
+        if (mechRig != null) {
+            if (KineticCore.MECHANISM_TUNING_OPMODE.equals(active)) {
+                // like the robot's OpMode: a fresh runner each INIT, registered while INIT or running; the motors keep
+                // whatever mode, direction, and zero-power the last OpMode left (the Run mode check reports it)
+                mechRig.newRunner(simHubs);
+                core.setTestHandler(mechRig);
+            } else {
+                mechRig.teamInit(); // the team's init(): RUN_WITHOUT_ENCODER, directions, BRAKE
+            }
+        }
         if (isKineticAuto(active)) {
             // KineticAuto publishes the route ("Field/Auto") of the chosen Auto Builder auto; the sim's own routes stay out
             blue = "BLUE".equals(alliance());
@@ -1105,6 +1145,8 @@ public final class KineticSim {
         boolean tester = KineticCore.DEVICE_TESTER_OPMODE.equals(active);
         // --profile drive: while "Kinetic Drive Tuning" is in INIT or running, the drive plant moves the robot
         boolean driveTuning = driveTuningActive();
+        // --profile mechanisms: while "Kinetic Mechanism Tuning" is in INIT or running, its runner drives the mechanisms
+        boolean mechTuning = mechTuningActive();
         GamepadState g1 = gamepad1 != null ? gamepad1 : new GamepadState();
         boolean running = "RUNNING".equals(state);
         boolean active_ = running || "INIT".equals(state);
@@ -1164,7 +1206,7 @@ public final class KineticSim {
                 motors.get("intakeMotor")[0] = simAuto.intakeOn ? 1.0 : 0;
                 if (wantSpin) targetTps = tableTps;
             }
-        } else if (running && !isAuto(active) && !isKineticAuto(active) && !tester && !driveTuning) {
+        } else if (running && !isAuto(active) && !isKineticAuto(active) && !tester && !driveTuning && !mechTuning) {
             vx = -g1.left_stick_y * maxV;
             vy = -g1.left_stick_x * maxV;
             omega = -g1.right_stick_x * maxW;
@@ -1262,13 +1304,22 @@ public final class KineticSim {
             if (!e.getKey().equals("flywheel")) m[2] = m[0] * 2200;
             m[1] += m[2] * DT;
         }
+        if (mechRig != null) {
+            // the team's TeleOp drives the lift and arm with KineticMechanismControl; then the plants advance, the
+            // mechanism runner steps, and the plant-backed motors report their readings (after the demo values above)
+            boolean teleOp = running && !isAuto(active) && !isKineticAuto(active) && !tester && !driveTuning
+                    && !mechTuning;
+            mechanismStep(tester && active_, teleOp, mechTuning);
+        }
 
         // ---- battery: slow drain 13.1 -> 12.2 V over 15 minutes plus load sag
         double load = Math.abs(motors.get("flywheel")[0]) + (Math.abs(fl) + Math.abs(fr) + Math.abs(bl) + Math.abs(br)) / 4;
         double trend = Math.max(12.2, 13.1 - 0.9 * now / 900.0);
         battery = trend - 0.35 * load + rnd.nextGaussian() * 0.01;
         if (driveTuning) battery = driveRig.plant.batteryVolts(); // the plant's battery, sagging with its motors
-        if (trend < 12.4 && !lowBatteryNotified) {
+        if (mechRig != null) battery = mechRig.batteryVolts(); // the mechanism plants' battery, sagging with their motors
+        // the mechanisms profile's battery does not drain: no low-battery warning there
+        if (trend < 12.4 && mechRig == null && !lowBatteryNotified) {
             lowBatteryNotified = true;
             Kinetic.notify("warn", "Low battery", String.format(Locale.US, "%.2f V: swap the battery before the next match",
                     battery));
@@ -1699,6 +1750,8 @@ public final class KineticSim {
                         e.getValue()[1]), null);
             }
             items.add(new String[]{null, "Motors stop 1 s after the last power command (dead-man)."});
+        } else if (mechRig != null && KineticCore.MECHANISM_TUNING_OPMODE.equals(active)) {
+            items.add(new String[]{null, mechRig.telemetryLine(!init)});
         } else {
             add(items, caps, "Flywheel", String.format(Locale.US, "%.0f / %.0f tps%s", flywheelTps, targetTps,
                     atSpeed ? " (at speed)" : ""), null);
@@ -1749,7 +1802,7 @@ public final class KineticSim {
      */
     List<DeviceInfo> devices() {
         SimHubs h = simHubs;
-        List<DeviceInfo> l = configuredDevices();
+        List<DeviceInfo> l = profileDevices();
         for (DeviceInfo d : l) {
             if (SimHubs.isActuator(d)) d.hubName = h.hubOfConnection(d.connection);
         }
@@ -1759,7 +1812,17 @@ public final class KineticSim {
         return l;
     }
 
-    /** Every configured device except the hubs and the voltage sensor (the same entries for any --hubs). */
+    /**
+     * The profile's configured devices: {@link #configuredDevices()}, then the mechanisms profile's
+     * ({@link MechanismRig#configuredDevices()}).
+     */
+    List<DeviceInfo> profileDevices() {
+        List<DeviceInfo> l = configuredDevices();
+        if (mechRig != null) l.addAll(MechanismRig.configuredDevices());
+        return l;
+    }
+
+    /** Every configured device of the demo robot except the hubs and the voltage sensor (the same for any --hubs). */
     static List<DeviceInfo> configuredDevices() {
         String motor = "com.qualcomm.robotcore.hardware.DcMotorImplEx";
         String crServo = "com.qualcomm.robotcore.hardware.CRServoImplEx";
@@ -1793,7 +1856,10 @@ public final class KineticSim {
             c.putHardware(n + "/power", round3(m[0]));
             c.putHardware(n + "/position", Math.round(m[1]));
             c.putHardware(n + "/velocity", round2(m[2]));
-            if (includeCurrent) {
+            if (includeCurrent && m.length > MechanismRig.AMPS) {
+                // a plant-backed motor (mechanisms profile): the plant's current, no noise draw
+                c.putHardware(n + "/current", round3(m[MechanismRig.AMPS]));
+            } else if (includeCurrent) {
                 double amps = Math.abs(m[0]) * 4.2 + 0.05 + rnd.nextDouble() * 0.05;
                 // Sim/Fault/overCurrent: the intake motor reads 12 A (the same draw from rnd, so the noise stays in step)
                 if (simHubs.overCurrentOn(e.getKey())) amps = SimHubs.OVER_CURRENT_AMPS + amps * 0.01;
@@ -1802,6 +1868,9 @@ public final class KineticSim {
         }
         for (Map.Entry<String, double[]> e : crServos.entrySet()) {
             c.putHardware("HW/" + e.getKey() + "/power", round3(e.getValue()[0]));
+        }
+        for (Map.Entry<String, double[]> e : servos.entrySet()) {
+            c.putHardware("HW/" + e.getKey() + "/position", round3(e.getValue()[0]));
         }
     }
 
@@ -1898,7 +1967,7 @@ public final class KineticSim {
             temps = new double[count];
             Arrays.fill(temps, AMBIENT_C);
             sentNotResponding = new Boolean[count];
-            for (DeviceInfo d : configuredDevices()) {
+            for (DeviceInfo d : sim.profileDevices()) {
                 if (!"DcMotor".equals(d.type)) continue;
                 String h = hubOfConnection(d.connection);
                 if (h != null) motorHub.put(d.name, h);
@@ -2143,11 +2212,15 @@ public final class KineticSim {
             return unresponsive && unresponsiveHub.equals(hub);
         }
 
-        /** The motor's current (A) in the model: 4.2 A at full power plus 0.05 A, or 12 A for the over-current fault. */
+        /**
+         * The motor's current (A) in the model: 4.2 A at full power plus 0.05 A (the plant's current for the mechanisms
+         * profile's plant-backed motors), or 12 A for the over-current fault.
+         */
         @Override
         public double motorAmps(String motor) {
             if (overCurrentOn(motor)) return OVER_CURRENT_AMPS;
             double[] m = sim.motors.get(motor);
+            if (m != null && m.length > MechanismRig.AMPS) return m[MechanismRig.AMPS]; // a plant-backed motor
             return m == null ? Double.NaN : Math.abs(m[0]) * 4.2 + 0.05;
         }
 
@@ -2263,6 +2336,10 @@ public final class KineticSim {
         boolean isMotor = motors.containsKey(name), isCr = crServos.containsKey(name);
         if (!isMotor && !isCr) {
             for (DeviceInfo d : devices()) {
+                if (d.name.equals(name) && "Servo".equals(d.type)) {
+                    throw new IllegalArgumentException("'" + name + "' is a positional servo: the simulator's Device"
+                            + " Tester does not move positional servos yet");
+                }
                 if (d.name.equals(name)) {
                     throw new IllegalArgumentException("'" + name + "' (" + d.type + ") is not a motor, servo, or"
                             + " continuous servo; the device tester drives only those");
@@ -2458,7 +2535,7 @@ public final class KineticSim {
     String hubOfDevice(String name) {
         String hub = simHubs.motorHub.get(name);
         if (hub != null) return hub;
-        for (DeviceInfo d : configuredDevices()) {
+        for (DeviceInfo d : profileDevices()) {
             if (d.name.equals(name)) return simHubs.hubOfConnection(d.connection);
         }
         return null;
@@ -2586,10 +2663,16 @@ public final class KineticSim {
                 && ("INIT".equals(state) || "RUNNING".equals(state));
     }
 
-    /** The OpModes the Driver Station lists: the demo's, plus "Kinetic Drive Tuning" with --profile drive. */
+    /**
+     * The OpModes the Driver Station lists: the demo's, plus "Kinetic Drive Tuning" with --profile drive and "Kinetic
+     * Mechanism Tuning" with --profile mechanisms.
+     */
     List<OpModeInfo> opModeList() {
         List<OpModeInfo> l = new ArrayList<OpModeInfo>(Arrays.asList(OPMODES));
         if (driveRig != null) l.add(new OpModeInfo(KineticCore.DRIVE_TUNING_OPMODE, "Kinetic", "TELEOP", "ANDROID_STUDIO"));
+        if (mechRig != null) {
+            l.add(new OpModeInfo(KineticCore.MECHANISM_TUNING_OPMODE, "Kinetic", "TELEOP", "ANDROID_STUDIO"));
+        }
         return l;
     }
 
@@ -2846,6 +2929,719 @@ public final class KineticSim {
             out[1] = l * HAND_IN_PER_S;
             out[2] = w * HAND_RAD_PER_S;
             return true;
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ mechanisms profile
+
+    /** True when the mechanisms profile's "Kinetic Mechanism Tuning" OpMode is the active one (INIT or running). */
+    boolean mechTuningActive() {
+        return mechRig != null && KineticCore.MECHANISM_TUNING_OPMODE.equals(active)
+                && ("INIT".equals(state) || "RUNNING".equals(state));
+    }
+
+    /**
+     * The mechanisms profile's part of one sim step (after the demo's motor values): who drives the mechanism motors
+     * (the Device Tester's commands, the team's TeleOp through {@code KineticMechanismControl}, the mechanism runner, or
+     * nobody: power 0), the plants advance on their battery (the demo's other motors add their current), the runner
+     * steps while "Kinetic Mechanism Tuning" is in INIT or running, and the plant-backed motors report their readings
+     * into {@link #motors} (and the wrist into {@link #servos}). The {@code brownout} simulator fault joins the
+     * {@code Sim/Fault/brownout} toggle.
+     */
+    void mechanismStep(boolean tester, boolean teleOp, boolean tuning) {
+        MechanismRig r = mechRig;
+        double liftTarget = teleOp ? MechanismRig.liftTarget() : Double.NaN;
+        double armTarget = teleOp ? MechanismRig.armTarget() : Double.NaN;
+        double otherA = MechanismRig.OTHER_LOAD_A;
+        for (Map.Entry<String, double[]> e : motors.entrySet()) {
+            // a motor a plant drives draws its own current in the solve: counted once
+            if (!r.plantDriven(e.getKey(), tuning)) otherA += Math.abs(e.getValue()[0]) * 4.2 + 0.05;
+        }
+        r.step(DT, tester ? motors : null, teleOp, tuning, liftTarget, armTarget, otherA);
+        if (r.brownout()) simHubs.brownout = true;
+        r.writeBack(motors, servos, tuning);
+    }
+
+    /**
+     * {@code --profile mechanisms} (MECHANISM-TOOLS-SPEC §5.2 and §5.3, plan item 7a S2): the demo robot plus generic,
+     * physics-backed mechanism devices, so one simulator serves every page and the whole UI audit. Synthetic values only
+     * (no team's robot):
+     * <ul>
+     * <li>a lift: {@link #LIFT_LEFT} and {@link #LIFT_RIGHT} on one spool ({@link ElevatorPlant}: constant gravity, hard
+     * stops, slide friction); {@link #LIFT_RIGHT} is mounted mirrored, so the team's code runs it REVERSE (the Check
+     * step's follower direction finds a wrong one); the digital limit switch {@link #LIFT_DOWN} reads pressed within
+     * {@link #SWITCH_M} of the bottom stop;</li>
+     * <li>an arm: {@link #ARM} on a 2:1 chain ({@link ArmPlant}: cosine gravity), resting on its lower stop at
+     * {@link #ARM_REST_DEG} degrees from horizontal-forward;</li>
+     * <li>a positional servo {@link #WRIST} (it holds 0.5; the Device Tester moves it in a later step); and</li>
+     * <li>a launcher flywheel {@link #LAUNCHER} ({@link SimpleMotorPlant}); the demo's {@code flywheel} is unchanged.</li>
+     * </ul>
+     * Any other configured motor gets a default {@link SimpleMotorPlant} (a roller) the first time a mechanism test names
+     * it, so a roller Check works on every demo motor; its readings replace the demo's only while "Kinetic Mechanism
+     * Tuning" is active.
+     *
+     * <p>It is the {@link TestHandler} the simulator registers while "Kinetic Mechanism Tuning" is in INIT or running
+     * (one fresh runner per INIT: {@code KineticTestRunner.forMechanism} over {@link SimTuneIO.Devices}, the same engine
+     * as the robot's OpMode), with the simulated hubs as the power guard's {@link HubReader}. Its {@link #simHandler()}
+     * answers {@code simFault} (every {@link SimFaults} flag; the mechanism ones act in the plants) and {@code simDrag}
+     * (a hand holds the lift or arm where the student drags it). The team's TeleOp (any other TeleOp, while running)
+     * holds the lift at {@link #LIFT_TARGET} and the arm at {@link #ARM_TARGET} with {@code KineticMechanismControl} and
+     * the live {@code Kinetic.gains("Lift")} and {@code Kinetic.gains("Arm")}, whose defaults come from the plants' truth.
+     *
+     * <p>Threads: the physics lock {@link #lock} guards every {@link SimMotor}, plant, and the battery; {@link #handle}
+     * runs on the server thread and {@link #step} on the sim thread; the runner and the controllers run outside the lock
+     * (the runner locks itself, then {@link SimTuneIO} takes the physics lock). Java 8, no lambdas.
+     */
+    public static final class MechanismRig implements TestHandler, SimTuneIO.Resolver {
+        public static final String LIFT_LEFT = "liftLeft", LIFT_RIGHT = "liftRight", LIFT_DOWN = "liftDown",
+                ARM = "arm", WRIST = "wrist", LAUNCHER = "launcher";
+        /** Catalog motors (the built-in fallback stands in for any the catalog lacks). */
+        static final String LIFT_MOTOR = "gobilda-5203-312", ARM_MOTOR = "gobilda-5203-117",
+                LAUNCHER_MOTOR = "gobilda-5203-6000";
+        /** --hubs default of this profile: the arm and launcher are on "Expansion Hub 3". */
+        static final int HUBS = 3;
+        /** Index of a plant-backed motor's current (A) in its {@link KineticSim#motors} entry. */
+        static final int AMPS = 3;
+        /**
+         * The lift's truth: moving mass, spool radius, travel (m), slide friction, and where the limit switch closes. The
+         * slide and gearbox friction together just beat gravity, so the lift holds where it stops in BRAKE (as many
+         * spool lifts do) and the Check step's nudges read their direction after settling.
+         */
+        static final double LIFT_MASS_KG = 2.0, SPOOL_RADIUS_M = 0.019, LIFT_TRAVEL_M = 0.70, LIFT_DRY_N = 15,
+                LIFT_VISCOUS_NS_PER_M = 4, SWITCH_M = 0.006;
+        /** The arm's truth: mass, pivot to center of mass, chain, stops (degrees from horizontal-forward), friction. */
+        static final double ARM_MASS_KG = 1.2, ARM_COM_M = 0.18, ARM_CHAIN = 2, ARM_REST_DEG = -45, ARM_TOP_DEG = 80,
+                ARM_DRY_NM = 0.1, ARM_VISCOUS = 0.02;
+        /** The launcher's truth, and the default plant of any other motor (a roller). */
+        static final double LAUNCHER_INERTIA = 2.5e-4, LAUNCHER_VISCOUS = 1e-5, ROLLER_INERTIA = 2e-4,
+                ROLLER_VISCOUS = 1e-4;
+        /** Current (A) the hubs and sensors draw besides the motors. */
+        static final double OTHER_LOAD_A = 0.5;
+        /** The dragging hand: natural frequency (rad/s), and the most it pushes (N on the lift, N·m on the arm). */
+        static final double HAND_WN = 100, LIFT_HAND_N = 80, ARM_HAND_NM = 15;
+        /** The team TeleOp's targets: the lift in inches above the bottom, the arm in degrees above its rest. */
+        public static final String LIFT_TARGET = "Lift/Target in", ARM_TARGET = "Arm/Target deg";
+        static final double LIFT_MAX_IN = 26, ARM_MAX_DEG = 90;
+        static final double IN = 0.0254;
+
+        /** The physics lock: every SimMotor, plant, and the battery. */
+        final Object lock = new Object();
+        public final SimFaults faults = new SimFaults();
+        public final BatteryModel battery = new BatteryModel();
+        final MotorModel.Catalog catalog;
+        public final SimMotor liftLeft, liftRight, arm, launcher;
+        public final HandLift lift;
+        public final HandArm armPlant;
+        public final SimpleMotorPlant launcherPlant;
+        public final SimTuneIO.Devices devices;
+        private final SimMotor[] dedicated;
+        /** Every port by name: the dedicated ones, then default plants made on demand. */
+        private final Map<String, SimMotor> ports = new LinkedHashMap<String, SimMotor>();
+        private final List<SimpleMotorPlant> plants = new ArrayList<SimpleMotorPlant>();
+        private SimpleMotorPlant[] plantArray = new SimpleMotorPlant[0];
+        /** The other configured devices by name (type), for default plants and plain refusals. */
+        private final Map<String, String> otherDevices = new HashMap<String, String>();
+        private final SimTuneIO.Switch liftSwitch;
+        private long nanos;
+        private volatile KineticTestRunner runner;
+        private volatile Sink sink;
+        private volatile HubReader hubs;
+        private volatile Map<String, Object> startedParams;
+        /** The wrist servo's position (0 to 1). */
+        volatile double wristPosition = 0.5;
+        /** The team's TeleOp controllers (sim thread only). */
+        final KineticMechanismControl liftCtl, armCtl;
+        private final double liftTicksPerIn, armTicksPerDeg;
+        private final double[] sense = new double[5];
+
+        /**
+         * A rig with motors from {@code catalog} (null: the built-in fallback) on a robot whose other configured devices
+         * are {@code others} (the demo's: its motors get default plants on demand).
+         */
+        public MechanismRig(MotorModel.Catalog catalog, List<DeviceInfo> others) {
+            this.catalog = catalog == null ? MotorModel.Catalog.builtInOnly() : catalog;
+            if (others != null) for (DeviceInfo d : others) otherDevices.put(d.name, d.type);
+            liftLeft = new SimMotor(LIFT_LEFT, this.catalog.get(LIFT_MOTOR));
+            liftRight = new SimMotor(LIFT_RIGHT, this.catalog.get(LIFT_MOTOR));
+            arm = new SimMotor(ARM, this.catalog.get(ARM_MOTOR).withGearing(ARM_CHAIN));
+            launcher = new SimMotor(LAUNCHER, this.catalog.get(LAUNCHER_MOTOR));
+            dedicated = new SimMotor[]{liftLeft, liftRight, arm, launcher};
+            lift = new HandLift(liftLeft, liftRight);
+            lift.mount(1, -1);
+            lift.friction(LIFT_DRY_N, LIFT_VISCOUS_NS_PER_M);
+            lift.faults(faults);
+            lift.hand.tune(lift.inertia(), LIFT_HAND_N * SPOOL_RADIUS_M);
+            armPlant = new HandArm(arm);
+            armPlant.coulomb(ARM_DRY_NM);
+            armPlant.viscous(ARM_VISCOUS);
+            armPlant.faults(faults);
+            armPlant.hand.tune(armPlant.inertia(), ARM_HAND_NM);
+            launcherPlant = new SimpleMotorPlant(LAUNCHER_INERTIA, launcher).viscous(LAUNCHER_VISCOUS).faults(faults);
+            for (SimMotor m : dedicated) ports.put(m.name(), m);
+            addPlant(lift);
+            addPlant(armPlant);
+            addPlant(launcherPlant);
+            liftSwitch = new SimTuneIO.Switch() {
+                @Override
+                public boolean pressed() {
+                    return lift.heightM() <= lift.lowerStop() * SPOOL_RADIUS_M + SWITCH_M;
+                }
+            };
+            devices = new SimTuneIO.Devices(lock, this, battery, faults, new SimTuneIO.Clock() {
+                @Override
+                public long nanoTime() {
+                    return simNanos();
+                }
+            });
+            liftTicksPerIn = lift.countsPerUnit(0) * IN / SPOOL_RADIUS_M; // counts per spool radian, to per inch
+            armTicksPerDeg = armPlant.countsPerUnit(0) * Math.PI / 180;
+            liftCtl = new KineticMechanismControl("Lift", KineticMechanismControl.Type.LIFT).units("in")
+                    .ticksPerUnit(liftTicksPerIn).softLimits(0, LIFT_MAX_IN).maxPower(0.9).tolerance(0.5)
+                    .profile(15, 50);
+            armCtl = new KineticMechanismControl("Arm", KineticMechanismControl.Type.ARM).units("deg")
+                    .ticksPerUnit(armTicksPerDeg).softLimits(0, ARM_TOP_DEG - ARM_REST_DEG - 5).maxPower(0.8)
+                    .tolerance(2).profile(120, 300);
+            newRunner(null);
+        }
+
+        private void addPlant(SimpleMotorPlant p) {
+            plants.add(p);
+            plantArray = plants.toArray(new SimpleMotorPlant[0]);
+        }
+
+        /** The simulated time of the mechanism physics (ns): the clock every mechanism test reads. */
+        long simNanos() {
+            synchronized (lock) {
+                return nanos;
+            }
+        }
+
+        /** Ticks per inch of lift travel on liftLeft's encoder (correct wiring). */
+        public double liftTicksPerIn() {
+            return liftTicksPerIn;
+        }
+
+        /** True for the profile's own motors (liftLeft, liftRight, arm, launcher). */
+        boolean isMechanismMotor(String name) {
+            for (SimMotor m : dedicated) if (m.name().equals(name)) return true;
+            return false;
+        }
+
+        /**
+         * True when a plant drives {@code name} this step: the profile's own motors, and while {@code tuning} the demo
+         * motors a test borrowed (their default plants).
+         */
+        boolean plantDriven(String name, boolean tuning) {
+            if (isMechanismMotor(name)) return true;
+            if (!tuning) return false;
+            synchronized (lock) {
+                return ports.containsKey(name);
+            }
+        }
+
+        /** The profile's devices, each with a hub and port (the demo's are {@link KineticSim#configuredDevices()}). */
+        static List<DeviceInfo> configuredDevices() {
+            String motor = "com.qualcomm.robotcore.hardware.DcMotorImplEx";
+            List<DeviceInfo> l = new ArrayList<DeviceInfo>();
+            l.add(new DeviceInfo(LIFT_LEFT, "DcMotor", motor, "Expansion Hub 2, port 2", 2));
+            l.add(new DeviceInfo(LIFT_RIGHT, "DcMotor", motor, "Expansion Hub 2, port 3", 3));
+            l.add(new DeviceInfo(ARM, "DcMotor", motor, "Expansion Hub 3, port 0", 0));
+            l.add(new DeviceInfo(LAUNCHER, "DcMotor", motor, "Expansion Hub 3, port 1", 1));
+            l.add(new DeviceInfo(WRIST, "Servo", "com.qualcomm.robotcore.hardware.ServoImplEx", "Control Hub, servo port 3",
+                    3));
+            l.add(new DeviceInfo(LIFT_DOWN, "DigitalChannel", "com.qualcomm.robotcore.hardware.DigitalChannelImpl",
+                    "Control Hub, digital port 0", 0));
+            return l;
+        }
+
+        /** Adds the plant-backed motors ({power, position, velocity, amps}) and the wrist servo ({position}). */
+        void addDevices(Map<String, double[]> motors, Map<String, double[]> servos) {
+            for (SimMotor m : dedicated) motors.put(m.name(), new double[AMPS + 1]);
+            servos.put(WRIST, new double[]{wristPosition});
+        }
+
+        /** The TeleOp's live gains and targets (new topic names only; "Arm/Target deg" is the demo's own number). */
+        void setUpTopics() {
+            double inPerRad = SPOOL_RADIUS_M / IN;
+            double liftKv = liftLeft.motor().gearing / liftLeft.motor().kvRadPerSecPerVolt / inPerRad;
+            KineticGains lg = new KineticGains().gravity(KineticGains.Gravity.STATIC).pid(2.0, 0, 0.05)
+                    .feedforward(round3(lift.staticFrictionVolts() / 2), round3(liftKv),
+                            round3(lift.voltsForTorque(lift.inertia()) / inPerRad), round3(lift.gravityHoldVolts()));
+            liftCtl.useGains(Kinetic.gains("Lift", lg));
+            double degPerRad = 180 / Math.PI;
+            double armKv = arm.motor().gearing / arm.motor().kvRadPerSecPerVolt / degPerRad;
+            KineticGains ag = new KineticGains().gravity(KineticGains.Gravity.COSINE)
+                    .cosineZero(-ARM_REST_DEG, degPerRad).pid(0.3, 0, 0.006)
+                    .feedforward(round3(armPlant.staticFrictionVolts() / 2), round3(armKv),
+                            round3(armPlant.voltsForTorque(armPlant.inertia()) / degPerRad),
+                            round3(armPlant.gravityHoldVolts()));
+            armCtl.useGains(Kinetic.gains("Arm", ag));
+            liftTarget();
+            armTarget();
+        }
+
+        static double liftTarget() {
+            return Kinetic.number(LIFT_TARGET, 0, 0, LIFT_MAX_IN, 0.5);
+        }
+
+        static double armTarget() {
+            return Kinetic.number(ARM_TARGET, 0, 0, ARM_MAX_DEG, 1);
+        }
+
+        /** The battery's terminal volts (the robot's battery in this profile). */
+        public double batteryVolts() {
+            synchronized (lock) {
+                return battery.volts();
+            }
+        }
+
+        /** True while the {@code brownout} simulator fault is on. */
+        public boolean brownout() {
+            return faults.isOn(SimFaults.BROWNOUT);
+        }
+
+        // ---- the team's code
+
+        /**
+         * The team's {@code init()} (every OpMode INIT except "Kinetic Mechanism Tuning"): every mechanism motor to
+         * RUN_WITHOUT_ENCODER and power 0, the directions the mounting needs (liftRight REVERSE), BRAKE (the launcher
+         * FLOAT), and the controllers reset.
+         */
+        public void teamInit() {
+            synchronized (lock) {
+                for (SimMotor m : dedicated) {
+                    try {
+                        m.setMode(SimMotor.RunMode.RUN_WITHOUT_ENCODER);
+                        m.setPower(0);
+                        m.setDirection(m == liftRight ? SimMotor.Direction.REVERSE : SimMotor.Direction.FORWARD);
+                        m.setZeroPowerBehavior(m == launcher ? SimMotor.ZeroPowerBehavior.FLOAT
+                                : SimMotor.ZeroPowerBehavior.BRAKE);
+                    } catch (RuntimeException ignored) {
+                        // a refused setting keeps its value
+                    }
+                }
+            }
+            liftCtl.stop();
+            armCtl.stop();
+        }
+
+        /** An OpMode stopped: every mechanism motor to power 0 (the SDK stops the motors when an OpMode ends). */
+        public void opModeStopped() {
+            synchronized (lock) {
+                for (SimMotor m : ports.values()) setPower(m, 0);
+            }
+        }
+
+        private static void setPower(SimMotor m, double p) {
+            try {
+                m.setPower(p);
+            } catch (RuntimeException e) {
+                // RUN_USING_ENCODER or RUN_TO_POSITION: the simulator does not drive it, so it stays stopped
+            }
+        }
+
+        /**
+         * One sim step of {@code dt} seconds. The motors are driven by {@code testerPowers} (the Device Tester's
+         * {@link KineticSim#motors}, when it runs), the team's TeleOp ({@code teleOp}: lift and arm to their targets),
+         * the runner ({@code tuning}), or nobody (power 0); the demo motors a test borrowed stop when tuning ends. Then
+         * every plant advances with {@code otherA} amps of other load, and the runner steps while {@code tuning}. Never
+         * throws.
+         */
+        public void step(double dt, Map<String, double[]> testerPowers, boolean teleOp, boolean tuning,
+                double liftTarget, double armTarget, double otherA) {
+            try {
+                double liftPower = 0, armPower = 0;
+                if (teleOp) {
+                    boolean down;
+                    synchronized (lock) {
+                        sense[0] = liftLeft.getCurrentPosition();
+                        sense[1] = liftLeft.getVelocity();
+                        sense[2] = arm.getCurrentPosition();
+                        sense[3] = arm.getVelocity();
+                        sense[4] = battery.volts();
+                        down = liftSwitch.pressed();
+                    }
+                    // outside the lock: the controllers publish their topics
+                    liftPower = liftCtl.limitReverse(down).goTo(liftTarget).update(sense[0], sense[1], sense[4], dt);
+                    armPower = armCtl.goTo(armTarget).update(sense[2], sense[3], sense[4], dt);
+                }
+                synchronized (lock) {
+                    if (testerPowers != null) {
+                        for (SimMotor m : dedicated) {
+                            double[] v = testerPowers.get(m.name());
+                            setPower(m, v == null ? 0 : v[0]);
+                        }
+                    } else if (teleOp) {
+                        setPower(liftLeft, liftPower);
+                        setPower(liftRight, liftPower);
+                        setPower(arm, armPower);
+                        setPower(launcher, 0);
+                    } else if (!tuning) {
+                        for (SimMotor m : dedicated) setPower(m, 0);
+                    }
+                    if (!tuning) {
+                        for (SimMotor m : ports.values()) if (!isMechanismMotor(m.name())) setPower(m, 0);
+                    }
+                    SimpleMotorPlant.advanceAll(dt, battery, otherA, plantArray);
+                    nanos += Math.round(dt * 1e9);
+                }
+                KineticTestRunner r = runner;
+                if (tuning && r != null) r.step();
+            } catch (Throwable e) {
+                // a broken step must not stop the simulator; the runner zeroes its outputs on its own errors
+            }
+        }
+
+        /** True while the lift is at the bottom (the limit switch). */
+        public boolean liftDown() {
+            synchronized (lock) {
+                return liftSwitch.pressed();
+            }
+        }
+
+        /**
+         * Copies the readings into the simulator's device maps: {power, position, velocity, amps} of every mechanism
+         * motor, and of the demo motors a test borrowed while {@code tuning}; the wrist's position.
+         */
+        void writeBack(Map<String, double[]> motors, Map<String, double[]> servos, boolean tuning) {
+            synchronized (lock) {
+                for (SimMotor p : ports.values()) {
+                    if (!tuning && !isMechanismMotor(p.name())) continue;
+                    double[] m = motors.get(p.name());
+                    if (m == null) continue;
+                    m[0] = p.power();
+                    m[1] = p.getCurrentPosition();
+                    m[2] = p.getVelocity();
+                    if (m.length > AMPS) m[AMPS] = p.getCurrent();
+                }
+            }
+            double[] w = servos.get(WRIST);
+            if (w != null) w[0] = wristPosition;
+        }
+
+        // ---- SimTuneIO.Resolver (called under the physics lock)
+
+        @Override
+        public SimMotor motor(String name) {
+            SimMotor m = ports.get(name);
+            if (m != null) return m;
+            String type = otherDevices.get(name);
+            if ("DcMotor".equals(type)) {
+                // any other configured motor: a default plant (a roller), made once
+                m = SimMotor.fromCatalog(name, catalog, MotorModel.FALLBACK_ID);
+                addPlant(new SimpleMotorPlant(ROLLER_INERTIA, m).viscous(ROLLER_VISCOUS).faults(faults));
+                ports.put(name, m);
+                return m;
+            }
+            if (LIFT_DOWN.equals(name)) {
+                throw new IllegalArgumentException(name + " is a digital channel (a limit switch), not a motor.");
+            }
+            if (WRIST.equals(name)) throw new IllegalArgumentException(name + " is a servo, not a motor.");
+            if (type != null) throw new IllegalArgumentException(name + " is a " + type + ", not a motor.");
+            throw new IllegalArgumentException("No motor named " + name + " in the configuration.");
+        }
+
+        @Override
+        public SimTuneIO.Switch digital(String name) {
+            if (LIFT_DOWN.equals(name)) return liftSwitch;
+            if (ports.containsKey(name) || "DcMotor".equals(otherDevices.get(name))) {
+                throw new IllegalArgumentException(name + " is a motor, not a digital channel or touch sensor.");
+            }
+            throw new IllegalArgumentException("No digital channel or touch sensor named " + name
+                    + " in the configuration.");
+        }
+
+        // ---- runner
+
+        /** A fresh runner (each INIT of "Kinetic Mechanism Tuning") over {@code hubs}, attached to the current sink. */
+        public KineticTestRunner newRunner(HubReader hubs) {
+            this.hubs = hubs;
+            KineticTestRunner old = runner;
+            if (old != null) old.stopNow("The " + KineticCore.MECHANISM_TUNING_OPMODE + " OpMode started again.");
+            KineticTestRunner r = KineticTestRunner.forMechanism(devices, KineticCore.MECHANISM_TUNING_OPMODE, hubs);
+            r.attach(sink);
+            runner = r;
+            return r;
+        }
+
+        public KineticTestRunner runner() {
+            return runner;
+        }
+
+        /** The Driver Station line of "Kinetic Mechanism Tuning", like the robot's OpMode. */
+        String telemetryLine(boolean started) {
+            KineticTestRunner r = runner;
+            String test = r == null ? null : r.runningTest();
+            PowerGuard.Trip fault = r == null ? null : r.fault();
+            if (test != null) {
+                SimTuneIO io = devices.last();
+                String what = io == null ? "" : io.summary();
+                return "Running " + test + (what.isEmpty() ? "" : " on " + what) + ". STOP in Kinetic stops it.";
+            }
+            if (fault != null) return "Stopped by a fault: " + fault.message;
+            return "Ready (" + (started ? "running" : "INIT") + "): start a test on Kinetic's Mechanisms page.";
+        }
+
+        // ---- TestHandler (delegates to the current runner)
+
+        @Override
+        public String targetKind() {
+            return KIND_MECHANISM;
+        }
+
+        @Override
+        public String opModeName() {
+            return KineticCore.MECHANISM_TUNING_OPMODE;
+        }
+
+        @Override
+        public HubReader hubReader() {
+            return hubs;
+        }
+
+        @Override
+        public boolean running() {
+            KineticTestRunner r = runner;
+            return r != null && r.running();
+        }
+
+        @Override
+        public void attach(Sink s) {
+            sink = s;
+            KineticTestRunner r = runner;
+            if (r != null) r.attach(s);
+        }
+
+        @Override
+        public Object handle(String type, Map<String, Object> msg) throws Exception {
+            KineticTestRunner r = runner;
+            if (r == null) throw new IllegalStateException("The mechanism tests are not ready yet.");
+            Object out = r.handle(type, msg);
+            if ("testStart".equals(type) && msg != null) {
+                Object p = msg.get("params");
+                @SuppressWarnings("unchecked")
+                Map<String, Object> params = p instanceof Map ? (Map<String, Object>) p : null;
+                startedParams = params;
+            }
+            return out;
+        }
+
+        @Override
+        public void stopNow(String reason) {
+            KineticTestRunner r = runner;
+            if (r != null) r.stopNow(reason);
+            devices.restoreLast(); // a backstop: the test's own restore already ran unless something failed
+            synchronized (lock) {
+                lift.hand.release();
+                armPlant.hand.release();
+            }
+        }
+
+        // ---- simFault and simDrag
+
+        /** The {@code simFault} (every flag) and {@code simDrag} (lift and arm) handler. */
+        public SimHandler simHandler() {
+            return new SimHandler() {
+                @Override
+                public boolean faults() {
+                    return true;
+                }
+
+                @Override
+                public boolean drag() {
+                    return true;
+                }
+
+                @Override
+                public Object simFault(String flag, boolean on, double value) {
+                    faults.set(flag, on, value);
+                    return faults.snapshot();
+                }
+
+                @Override
+                public Object simDrag(String group, double value, boolean done) {
+                    return MechanismRig.this.drag(group, value, done);
+                }
+            };
+        }
+
+        /**
+         * Holds the lift or arm that {@code group} names at {@code value} while the student drags it ({@code done}: let
+         * go). The group is the mechanism the last started test named ({@code params.name}: the value is in its units,
+         * from Zero when it has a calibration, else relative to where the drag began), or any name with "lift" or "arm"
+         * in it (inches above the lift's bottom, degrees above the arm's rest). Throws with a readable message.
+         */
+        public Map<String, Object> drag(String group, double value, boolean done) {
+            if (group == null || group.trim().isEmpty()) throw new IllegalArgumentException("simDrag needs a group.");
+            if (Double.isNaN(value) || Double.isInfinite(value)) {
+                throw new IllegalArgumentException("simDrag needs a number to hold the mechanism at.");
+            }
+            synchronized (lock) {
+                Map<String, Object> params = paramsFor(group);
+                SimpleMotorPlant plant = params != null ? plantOf(params) : null;
+                if (plant == null) plant = plantByName(group);
+                if (plant == null) {
+                    throw new IllegalArgumentException("No simulated mechanism named " + group + " to drag: the"
+                            + " mechanisms profile has a lift (" + LIFT_LEFT + ", " + LIFT_RIGHT + ") and an arm ("
+                            + ARM + ").");
+                }
+                Hand hand = plant == lift ? lift.hand : armPlant.hand;
+                if (done) {
+                    hand.release();
+                    return Json.obj("group", group, "held", false);
+                }
+                double target = params != null ? targetFromParams(plant, params, hand, value) : Double.NaN;
+                if (Double.isNaN(target)) {
+                    target = plant == lift ? lift.lowerStop() + value * IN / SPOOL_RADIUS_M
+                            : Math.toRadians(ARM_REST_DEG + value);
+                }
+                double lo = plant.lowerStop(), hi = plant.upperStop();
+                if (!Double.isNaN(lo)) target = Math.max(lo, target);
+                if (!Double.isNaN(hi)) target = Math.min(hi, target);
+                hand.hold(target);
+                return Json.obj("group", group, "held", true, "value", value);
+            }
+        }
+
+        /** The started test's params when they name {@code group}, else null. */
+        private Map<String, Object> paramsFor(String group) {
+            Map<String, Object> p = startedParams;
+            if (p == null) return null;
+            Object n = p.get("name");
+            return n instanceof String && ((String) n).trim().equalsIgnoreCase(group.trim()) ? p : null;
+        }
+
+        /** The lift or arm plant the params' motors drive, or null. */
+        private SimpleMotorPlant plantOf(Map<String, Object> params) {
+            List<String> names = new ArrayList<String>();
+            MechanismTests.motorNames(params, names);
+            for (String n : names) {
+                SimMotor m = ports.get(n);
+                if (m == null) continue;
+                for (int i = 0; i < lift.motorCount(); i++) if (lift.motor(i) == m) return lift;
+                if (armPlant.motor(0) == m) return armPlant;
+            }
+            return null;
+        }
+
+        private SimpleMotorPlant plantByName(String group) {
+            String g = group.toLowerCase(Locale.ROOT);
+            if (g.contains("lift") || g.contains("elevator") || g.contains("slide")) return lift;
+            if (g.contains("arm")) return armPlant;
+            return null;
+        }
+
+        /**
+         * The plant position for {@code value} in the params' units, through the encoder motor's ticks (Zero and the
+         * encoder sign from the calibration, else relative to where this drag began), or NaN when the params give no
+         * ticks per unit.
+         */
+        private double targetFromParams(SimpleMotorPlant plant, Map<String, Object> params, Hand hand, double value) {
+            MechanismTests.Channels ch;
+            try {
+                ch = MechanismTests.channels(params);
+            } catch (RuntimeException e) {
+                return Double.NaN;
+            }
+            if (ch.motorCount() == 0) return Double.NaN;
+            SimMotor enc = ports.get(ch.motor(ch.encoderChannel()));
+            int k = -1;
+            for (int i = 0; i < plant.motorCount(); i++) if (plant.motor(i) == enc) k = i;
+            if (k < 0) return Double.NaN;
+            Object u = params.get("units");
+            String units = u instanceof String ? ((String) u).trim() : "";
+            double tpu = units.isEmpty() || "ticks".equals(units) ? 1 : num(params.get("ticksPerUnit"));
+            if (!(tpu > 0) || Double.isInfinite(tpu)) return Double.NaN;
+            Object cal = params.get("calibration");
+            Map<?, ?> c = cal instanceof Map ? (Map<?, ?>) cal : Collections.emptyMap();
+            double zero = num(c.get("zeroTicks")), top = num(c.get("topTicks")), es = num(c.get("encoderSign"));
+            double sign = !Double.isNaN(es) && es != 0 ? Math.signum(es)
+                    : !Double.isNaN(zero) && !Double.isNaN(top) && top < zero ? -1 : 1;
+            double rawNow = enc.getCurrentPosition();
+            double perNative = plant.countsPerUnit(k) * plant.mount(k) * enc.directionSign();
+            if (perNative == 0) return Double.NaN;
+            double rawTarget;
+            if (!Double.isNaN(zero)) {
+                rawTarget = zero + sign * value * tpu;
+            } else {
+                if (!hand.holding()) hand.anchor(rawNow, value);
+                rawTarget = hand.anchorRaw + sign * (value - hand.anchorValue) * tpu;
+            }
+            return plant.position() + (rawTarget - rawNow) / perNative;
+        }
+
+        private static double num(Object o) {
+            return o instanceof Number ? ((Number) o).doubleValue() : Double.NaN;
+        }
+    }
+
+    /**
+     * A hand on a simulated mechanism (simDrag): while it holds, it carries the load and pulls the mechanism to its
+     * target with a stiff, well-damped spring (natural frequency {@link MechanismRig#HAND_WN}), never harder than its
+     * limit, so the motors (braked or floating) still resist as they would a person's hand.
+     */
+    static final class Hand {
+        double target = Double.NaN, k, d, max;
+        double anchorRaw, anchorValue;
+
+        /** Spring and damping for a mechanism of {@code inertia} (native units), at most {@code maxTorque}. */
+        void tune(double inertia, double maxTorque) {
+            double wn = MechanismRig.HAND_WN;
+            k = inertia * wn * wn;
+            d = 2 * inertia * wn;
+            max = maxTorque;
+        }
+
+        boolean holding() {
+            return !Double.isNaN(target);
+        }
+
+        void hold(double t) {
+            target = t;
+        }
+
+        void anchor(double raw, double value) {
+            anchorRaw = raw;
+            anchorValue = value;
+        }
+
+        void release() {
+            target = Double.NaN;
+        }
+
+        /** The external torque: {@code load} when not holding, else the hand's pull (it carries the load). */
+        double torque(double load, double position, double velocity) {
+            if (Double.isNaN(target)) return load;
+            return clamp(k * (target - position) - d * velocity, -max, max);
+        }
+    }
+
+    /** The mechanisms profile's lift, with a {@link Hand} for simDrag. */
+    public static final class HandLift extends ElevatorPlant {
+        final Hand hand = new Hand();
+
+        HandLift(SimMotor... motors) {
+            super(MechanismRig.LIFT_MASS_KG, MechanismRig.SPOOL_RADIUS_M, 0, MechanismRig.LIFT_TRAVEL_M, motors);
+        }
+
+        @Override
+        protected double externalTorque(double position, double velocity) {
+            return hand.torque(super.externalTorque(position, velocity), position, velocity);
+        }
+    }
+
+    /** The mechanisms profile's arm, with a {@link Hand} for simDrag. */
+    public static final class HandArm extends ArmPlant {
+        final Hand hand = new Hand();
+
+        HandArm(SimMotor motor) {
+            super(MechanismRig.ARM_MASS_KG, MechanismRig.ARM_COM_M, Math.toRadians(MechanismRig.ARM_REST_DEG),
+                    Math.toRadians(MechanismRig.ARM_TOP_DEG), Math.toRadians(MechanismRig.ARM_REST_DEG), motor);
+        }
+
+        @Override
+        protected double externalTorque(double position, double velocity) {
+            return hand.torque(super.externalTorque(position, velocity), position, velocity);
         }
     }
 
