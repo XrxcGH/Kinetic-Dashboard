@@ -175,7 +175,8 @@ const simOp = (action, name) => simCall({ t: 'opmode', action, name, req: ++reqI
 const activeName = (st) => (st?.name && !st.name.startsWith('$') && st.state !== 'STOPPED' ? st.name : null);
 
 // ------------------------------------------------------------------------------------------------ combos
-// min is Kinetic's smallest window (shared/windowFit.ts WINDOW_MIN; DEFAULT-TABS-SPEC 9): the Dashboard only.
+// min is Kinetic's smallest window (shared/windowFit.ts WINDOW_MIN; DEFAULT-TABS-SPEC 9): the Dashboard, Drive Tuning,
+// Hardware, and Settings (see combos()).
 const SIZES = { min: [1000, 640], s: [1024, 640], m: [1366, 768], w: [1600, 900], l: [1920, 1080], xl: [2560, 1440] };
 const GOLD = '#c58a0a';
 /**

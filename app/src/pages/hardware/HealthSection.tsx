@@ -56,7 +56,7 @@ function FaultList() {
             <span className="diag-stack">
               <span>{f.message}</span>
             </span>
-            <button type="button" className="btn small ghost" onClick={() => useDiagFaults.getState().clear(f.id)} aria-label={`Clear: ${FAULT_LABEL[f.kind]} ${f.what}`}>
+            <button type="button" className="btn small ghost" onClick={() => useDiagFaults.getState().clear(f.id)} aria-label={`Clear: ${FAULT_LABEL[f.kind]}${f.what ? ` ${f.what}` : ''}`}>
               Clear
             </button>
           </li>
