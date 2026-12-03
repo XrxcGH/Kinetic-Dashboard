@@ -862,7 +862,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm, 8px);
   background: var(--bg-2);
-  padding: 4px;
+  padding: 8px;
   display: flex;
   flex-direction: column;
   gap: 1px;
