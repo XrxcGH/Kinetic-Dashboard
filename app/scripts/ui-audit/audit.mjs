@@ -1424,6 +1424,219 @@ async function visitDriveTuning(page, combo, p) {
   await closeDialogs(page);
 }
 
+// ------------------------------------------------------------------------------------------------ Hardware: Robot health
+/**
+ * Runs the checks on the screen as it is (no stepping through the page from its top, which capture() does and which
+ * stops after six screens, short of the Device tester at the bottom of a tall Hardware page) and records the result.
+ */
+async function captureHere(page, combo, pageDef, state) {
+  if (!(await page.evaluate(() => !!window.__uiAudit))) await page.evaluate(CHECKS);
+  const base = path.join(SHOTS, combo.id, `${pageDef.id}__${slug(state)}`);
+  fs.mkdirSync(path.dirname(base), { recursive: true });
+  const res = await page.evaluate(() => window.__uiAudit.run({}));
+  const shot = `${base}.png`;
+  await page.screenshot({ path: shot });
+  let shotFlagged = null;
+  if (res.findings.length) {
+    await page.evaluate((f) => window.__uiAudit.outline(f), res.findings);
+    shotFlagged = `${base}__flagged.png`;
+    await page.screenshot({ path: shotFlagged });
+    await page.evaluate(() => window.__uiAudit.clearOutline());
+    for (const f of res.findings) f.shot = shotFlagged;
+  }
+  results.push({ combo: combo.label, comboId: combo.id, page: pageDef.id, pageLabel: pageDef.label, state, findings: res.findings, stats: res.stats, shot, shotFlagged });
+}
+
+/** Scrolls the element at `sel` to the top of its scroller; false when it is not on the page. */
+const scrollToEl = (page, sel) =>
+  page.evaluate((s) => {
+    const el = document.querySelector(s);
+    el?.scrollIntoView({ block: 'start' });
+    return !!el;
+  }, sel);
+
+/** The Device tester runs on the one simulator every combo shares: one combo at a time. */
+let testerLock = Promise.resolve();
+const withTesterLock = (fn) => {
+  const run = testerLock.then(fn, fn);
+  testerLock = run.catch(() => {});
+  return run;
+};
+
+const TESTER_CARD = 'section[aria-label="Device tester"]';
+
+/**
+ * Hardware page, Robot health (DIAGNOSTICS plan T6 and T13), in the deep combos: (1) the Hubs card, (2) the "Hub LED
+ * codes" dialog, (3) the Hubs card with latched faults (needs the simulator started with --hubs 4 --faults all; skipped
+ * when no fault latches), (4) the Loop time card, (5) the Device tester on the simulator: started, the current limit
+ * set to 0.1 A (its "free-spinning motor" hint), the first motor held until the guard trips, the latched fault banner
+ * and the motor cards with the hold buttons blocked and the last-hold statistics, the "Turn off the current limit?"
+ * confirmation (cancelled), and Clear (the card and its motor cards again); then the tester is stopped.  One combo at a time runs the tester, and only in the idle state
+ * with no other OpMode active.  (6) Settings > Network > Robot health.
+ */
+async function visitHardware(page, combo, p) {
+  const hubs = '#hardware-hubs';
+  await step(combo, p, 'Hubs card', async () => {
+    await closeDialogs(page);
+    if (!(await scrollToEl(page, hubs))) throw new Error('The Hubs card (#hardware-hubs) is not on the Hardware page');
+    await settle(page, 400);
+    await captureHere(page, combo, p, 'Hubs card');
+  });
+  await step(combo, p, 'Dialog: Hub LED codes', async () => {
+    const ok = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('main.page button')].find((x) => x.getBoundingClientRect().width > 0 && (x.getAttribute('aria-label') || x.textContent || '').replace(/\s+/g, ' ').trim() === 'Hub LED codes');
+      b?.click();
+      return !!b;
+    });
+    if (!ok) throw new Error('No button named "Hub LED codes" on the Hardware page');
+    await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+    await settle(page, 300);
+    await capture(page, combo, p, 'Dialog: Hub LED codes', { shotAlways: true });
+    await closeDialogs(page);
+  });
+  await step(combo, p, 'Hubs card: faults', async () => {
+    // The fault toggles are on only when the simulator was started with --faults: then a fault latches within seconds.
+    const latched = await page.waitForSelector(`${hubs} [aria-label="Latched faults"]`, { timeout: 8000 }).then(
+      () => true,
+      () => false,
+    );
+    if (!latched) return;
+    await scrollToEl(page, hubs);
+    await settle(page, 300);
+    await captureHere(page, combo, p, 'Hubs card: faults');
+  });
+  await step(combo, p, 'Loop time card', async () => {
+    if (!(await scrollToEl(page, 'section[aria-label="Loop time"]'))) throw new Error('The Loop time card is not on the Hardware page');
+    await settle(page, 300);
+    await captureHere(page, combo, p, 'Loop time card');
+  });
+  if (combo.conn === 'connected' && !combo.run) await withTesterLock(() => visitDeviceTester(page, combo, p));
+  const settings = readPages().find((x) => x.id === 'settings');
+  if (settings) {
+    await step(combo, settings, 'Network: Robot health', async () => {
+      await closeDialogs(page);
+      await goPage(page, settings);
+      const ok = await page.evaluate(() => {
+        const t = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => /network/i.test(x.textContent || ''));
+        t?.click();
+        return !!t;
+      });
+      if (!ok) throw new Error('The Settings Network tab was not found');
+      await page.waitForSelector('#settings-robothealth', { timeout: 5000 });
+      await scrollToEl(page, '#settings-robothealth');
+      await settle(page, 300);
+      await captureHere(page, combo, settings, 'Network: Robot health');
+    });
+    await goPage(page, p).catch(() => {});
+  }
+}
+
+/** The Device tester part of visitHardware (under the tester lock). */
+async function visitDeviceTester(page, combo, p) {
+  const st = await simState();
+  const tester = (st?.opmodes || []).find((o) => /device tester/i.test(o.name));
+  if (!tester || activeName(st?.state)) return; // an older simulator, or another OpMode runs: left alone
+  const running = () => page.waitForFunction((s) => !!document.querySelector(`${s} .badge.ok`), { timeout: 6000 }, TESTER_CARD);
+  // The current limit field: another combo's page that shows the running tester sends its own limit, so the audit sets
+  // its 0.1 A again right before a hold (0.2 first, so the field sees a change and sends it).
+  const field = `${TESTER_CARD} .sp-limit-input`;
+  const setLimit = async (amps) => {
+    await page.waitForSelector(field, { timeout: 3000 });
+    await page.evaluate((s) => {
+      const el = document.querySelector(s);
+      el.focus();
+      el.select();
+    }, field);
+    await page.keyboard.type(amps);
+    await page.keyboard.press('Enter');
+  };
+  let started = false;
+  try {
+    const ok = await step(combo, p, 'Device tester: running, 0.1 A limit', async () => {
+      await simOp('init', tester.name);
+      started = true;
+      await sleep(400);
+      await simOp('start', tester.name);
+      await running();
+      // a 0.1 A limit: any held motor trips the guard (and the "free-spinning motor" hint shows)
+      await setLimit('0.1');
+      await sleep(400);
+      await scrollToEl(page, TESTER_CARD);
+      await settle(page, 300);
+      await captureHere(page, combo, p, 'Device tester: running, 0.1 A limit');
+    });
+    if (!ok) return;
+    const tripped = await step(combo, p, 'Device tester: fault latched', async () => {
+      let latched = false;
+      for (let attempt = 0; attempt < 2 && !latched; attempt++) {
+        await setLimit('0.2');
+        await setLimit('0.1');
+        await sleep(300);
+        const box = await page.evaluate((s) => {
+          const b = [...document.querySelectorAll(`${s} .sp-dev .btn.sp-hold`)].find((x) => !x.disabled && x.closest('.sp-dev')?.querySelector('.badge')?.textContent.trim() === 'Motor');
+          if (!b) return null;
+          b.scrollIntoView({ block: 'center' });
+          const r = b.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        }, TESTER_CARD);
+        if (!box) throw new Error('No enabled "Hold to run" button on a motor card of the Device tester');
+        await page.mouse.move(box.x, box.y);
+        await page.mouse.down();
+        try {
+          latched = await page.waitForSelector(`${TESTER_CARD} .sp-tester-fault`, { timeout: 5000 }).then(
+            () => true,
+            () => false,
+          );
+        } finally {
+          await page.mouse.up();
+        }
+      }
+      if (!latched) throw new Error('Holding a motor with a 0.1 A current limit did not latch a fault in the Device tester');
+      await scrollToEl(page, TESTER_CARD);
+      await settle(page, 500);
+      await captureHere(page, combo, p, 'Device tester: fault latched');
+      // the motor cards: the hold buttons blocked with the reason, and the last hold's statistics
+      await scrollToEl(page, `${TESTER_CARD} .sp-dev-grid`);
+      await settle(page, 300);
+      await captureHere(page, combo, p, 'Device tester: fault latched, motor cards');
+    });
+    if (!tripped) return;
+    await step(combo, p, 'Dialog: Turn off the current limit', async () => {
+      const ok = await page.evaluate((s) => {
+        const sw = document.querySelector(`${s} .sp-limit [role="switch"]`);
+        sw?.click();
+        return !!sw;
+      }, TESTER_CARD);
+      if (!ok) throw new Error('No "Current checks" switch in the Device tester');
+      await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+      await settle(page, 300);
+      await capture(page, combo, p, 'Dialog: Turn off the current limit', { shotAlways: true });
+      await closeDialogs(page); // Cancel: the limit stays on
+    });
+    await step(combo, p, 'Device tester: fault cleared', async () => {
+      const ok = await page.evaluate((s) => {
+        const b = [...document.querySelectorAll(`${s} .sp-tester-fault button`)].find((x) => /clear/i.test(x.textContent || ''));
+        b?.click();
+        return !!b;
+      }, TESTER_CARD);
+      if (!ok) throw new Error('The fault banner has no Clear button');
+      // with the simulator's fault toggles on, another trip can latch again at once: then the banner stays
+      await page.waitForFunction((s) => !document.querySelector(`${s} .sp-tester-fault`), { timeout: 3000 }, TESTER_CARD).catch(() => {});
+      await scrollToEl(page, TESTER_CARD);
+      await settle(page, 300);
+      await captureHere(page, combo, p, 'Device tester: fault cleared');
+      await scrollToEl(page, `${TESTER_CARD} .sp-dev-grid`);
+      await settle(page, 300);
+      await captureHere(page, combo, p, 'Device tester: fault cleared, motor cards');
+    });
+  } finally {
+    if (started) {
+      await simOp('stop', tester.name).catch(() => {});
+      await page.waitForFunction((s) => !document.querySelector(`${s} .badge.ok`), { timeout: 4000 }, TESTER_CARD).catch(() => {});
+    }
+  }
+}
+
 async function auditCombo(browser, combo, allPages) {
   const pages = comboPages(combo, allPages);
   if (!pages.length) return;
@@ -1468,6 +1681,7 @@ async function auditCombo(browser, combo, allPages) {
         if (p.id === 'dashboard') await visitFieldExport(page, combo, p);
         if (p.id === 'autos') await visitAutosExport(page, combo, p);
         if (p.id === 'settings') await visitWindowCard(page, combo, p);
+        if (p.id === 'hardware') await visitHardware(page, combo, p);
         // last on the Dashboard: it reloads the app with the extra tab
         if (p.id === 'dashboard' && combo.textInput) await visitTextInput(page, combo, p);
         await closeDialogs(page);
@@ -1667,6 +1881,8 @@ async function main() {
   if (pages.some((p) => p.id === 'autos') && !HAS_AUTOS_EXPORT) notes.push('The Autos & Field "Export PNG" dialog step was skipped: the page has no Export PNG button yet.');
   if (pages.some((p) => p.id === 'dashboard') && !HAS_FIELD_EXPORT) notes.push('The Dashboard Field widget "More tools → Export PNG" step was skipped: the widget has no Export PNG yet.');
   if (pages.some((p) => p.id === 'controllers')) notes.push('The Controllers "Scan TeleOp source" dialog step runs only in the desktop app with a project folder; a browser run skips it.');
+  if (pages.some((p) => p.id === 'hardware'))
+    notes.push('The Hardware step "Hubs card: faults" needs the simulator started with --hubs 4 --faults all (skipped when no fault latches); its Device tester steps run one combo at a time, idle combos only, and leave the tester stopped.');
 
   const before = await simState();
   const simOk = !!before;
