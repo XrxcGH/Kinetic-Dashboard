@@ -35,6 +35,10 @@
   flex-direction: column;
   gap: var(--space-3, 12px);
 }
+/* The Robot log tab stays mounted while another tab shows (LogsPage), hidden. */
+.logs-tab-body[hidden] {
+  display: none;
+}
 
 /* One rounded card holds the filters and the lines. */
 .log-card {
@@ -316,6 +320,7 @@
 .robot-log > .empty {
   font-family: var(--font-ui);
   white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* ---------------------------------------------------------------- robot log */
@@ -330,14 +335,27 @@
   padding: var(--space-2, 8px) 0;
   position: relative;
 }
+/* A row is the line number gutter and the text.  Wrapped (the default), a long line, even one long unbroken path, breaks
+   inside its row and continues beside the gutter.  Not wrapped, each line stays on one row that grows with its text, so
+   the log box scrolls sideways (never the page) and the row's hover and match marks reach the end of the text. */
 .robot-log .rl-line {
+  display: flex;
   padding: 0 14px 0 0;
-  white-space: pre;
   min-height: 1.55em;
 }
-.robot-log.wrap .rl-line {
+.robot-log .rl-text {
+  flex: 1 1 auto;
+  min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.robot-log:not(.wrap) .rl-line {
+  width: max-content;
+  min-width: 100%;
+}
+.robot-log:not(.wrap) .rl-text {
+  flex: none;
+  white-space: pre;
 }
 .robot-log .rl-line.e {
   color: var(--stop);
@@ -353,7 +371,7 @@
   background: var(--panel-hover);
 }
 .robot-log .rl-no {
-  display: inline-block;
+  flex: none;
   width: 7ch;
   padding-right: 1ch;
   text-align: right;
@@ -417,6 +435,119 @@
   gap: 6px;
   flex-wrap: wrap;
 }
+/* File lists of the Robot log tab (UsbLogs.tsx): the robot's files over Wi-Fi, or a USB device's. */
+/* While its list is open the panel takes the log view's place (RobotLog hides the view, its filters, and its status row). */
+.lf-panel {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  padding: 10px var(--space-3, 12px);
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+.lf-panel.open {
+  flex: 1 1 auto;
+  min-height: 0;
+  border-bottom: 0;
+}
+.logs-toolbar[hidden],
+.robot-log[hidden] {
+  display: none;
+}
+.lf-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.lf-head .spacer {
+  flex: 1;
+  min-width: 0;
+}
+.lf-head .lf-device {
+  flex: 0 1 340px;
+  min-width: 0;
+  max-width: 100%;
+}
+.lf-title {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text);
+}
+.lf-toggle .kicon.lf-up {
+  transform: rotate(-90deg);
+}
+.lf-toggle .kicon.lf-down {
+  transform: rotate(90deg);
+}
+.lf-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.lf-panel > .cd-callout {
+  margin: 0;
+}
+.lf-callout .cd-callout-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px var(--space-3, 12px);
+  overflow-wrap: anywhere;
+}
+.lf-callout-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+.lf-list {
+  flex: 0 1 auto;
+  min-height: 96px;
+  border-radius: var(--radius-sm, 8px);
+}
+.lf-list:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.lf-list .table th,
+.lf-list .table td {
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+/* A long file name wraps inside its cell (never cut). */
+.lf-list .table td.lf-name {
+  max-width: 1px;
+  width: 100%;
+  white-space: normal;
+}
+.lf-name-in {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.lf-name-in > .kicon {
+  flex: none;
+  color: var(--accent);
+}
+.lf-name-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.lf-name-in > .lf-kind {
+  flex: none;
+}
+.lf-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
 /* The current match and the jump target: a bar and an outline only, so each level's text color keeps its contrast. */
 .robot-log .rl-line.hit {
   box-shadow: inset 3px 0 0 var(--accent), inset 0 0 0 1px var(--accent);
