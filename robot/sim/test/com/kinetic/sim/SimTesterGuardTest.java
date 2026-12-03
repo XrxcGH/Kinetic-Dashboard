@@ -111,8 +111,8 @@ public class SimTesterGuardTest {
         assertFalse(s.testerSettings.currentCheck);
         assertEquals("The current limit must be 0.1 to 15 A, or 0 to turn the current checks off (got 16 A)",
                 refusal(null, "currentLimit", 16));
-        assertEquals("Unknown property 'watch' (use power, position, velocity, stop, currentLimit, or clearFault)",
-                refusal("imu", "watch", 1));
+        assertEquals("Unknown property 'watch' (use power, position, velocity, stop, currentLimit, clearFault,"
+                + " signCheck, pairNudge, servoMin, servoMax, pwmLow, pwmHigh, or pwmEnable)", refusal("imu", "watch", 1));
         assertEquals("Value must be finite", refusal(Hardware.FLYWHEEL, "power", Double.NaN));
     }
 
