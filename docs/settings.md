@@ -27,8 +27,18 @@ The export dialogs of the [Controllers](controllers.md#export-a-controller-sheet
 | Setting | What it does |
 |---|---|
 | **Robot connection** presets | **Control Hub** (`192.168.43.1`, the default), **Phone Robot Controller** (`192.168.49.1`), **Simulator** (`localhost`, on this laptop), or **Custom** (type any address). |
-| **Robot address** and **Port** | The address to connect to, and the port of the Kinetic server on the robot (5810 unless you changed it). Press **Enter** or **Connect**. |
+| **Robot address** and **Port** | The address to connect to, and the port of the Kinetic server on the robot. Leave **Port** empty (it says **Automatic**): Kinetic tries 5810, then 5812, starting with the port that worked last time for that address. Type a port only if your robot uses another one; then only that port is tried. In the connection bar, `address:port` does the same. Press **Enter** or **Connect**. |
 | **Reconnect automatically** | Keep trying when the connection drops, for example after a robot restart. |
+
+**Robot server port** shows up while Kinetic is connected to a robot. It says which port the robot's Kinetic server is on and why, for example **5812** because another program was using 5810 when the robot app started, or because NextFTC's telemetry server (which also uses 5810) is in the robot code. The connection bar's **Robot details** and the status bar's tooltip say the same.
+
+| Setting | What it does |
+|---|---|
+| **Port** | The port the robot tries first (5810 by default). |
+| **Fallback port** | The port the robot tries when the first one is in use (5812 by default). |
+| **When NextFTC is in the robot code** | **Move Kinetic to the fallback port** (the default) lets NextFTC's server keep 5810. **Keep Kinetic on this port** keeps Kinetic on the first port, and NextFTC's server will not start. |
+
+**Save on robot** stores these settings on the robot (in `server.json`; see [Server port](protocol.md#server-port)). They take effect when you restart the Robot Controller app. Ports must be from 1024 to 65535 and differ, and cannot be the Limelight's (5800 to 5809), FTC Dashboard's (8000), Panels' (8001 and 8002), or the Robot Controller's web server (8080); the card says what to fix. The form is locked while an OpMode runs. **Use 5810 and 5812** fills in the defaults. Most teams never need to change these.
 
 **Competition mode** is for events: the FTC rules allow only the Driver Station on the robot's network during matches (see [Match rules](controllers.md#match-rules)).
 

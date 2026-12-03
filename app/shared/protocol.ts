@@ -2,7 +2,9 @@
  * Kinetic wire protocol, version 1.  THE CONTRACT between the robot library (robot/src/com/kinetic, Java)
  * and the desktop app.  docs/protocol.md explains it in prose; this file is the source of truth for field names.
  *
- * Transport: ONE TCP port on the Robot Controller (default 5810, like FRC NetworkTables 4).
+ * Transport: ONE TCP port on the Robot Controller (default 5810, fallback 5812; like FRC NetworkTables 4).  The robot
+ * moves to the fallback port when its port is in use, or when NextFTC's telemetry server (also 5810) is in the robot
+ * code; hello.serverPort says which port it bound and why.  The app tries 5810, then 5812, unless the user typed a port.
  *   - HTTP GET  /api/...            JSON / files (see HTTP_ENDPOINTS below), CORS "*".
  *   - WebSocket /ws                 JSON text frames, one message object per frame, every object has a "t" field.
  * Robot address on the Control Hub Wi-Fi: 192.168.43.1.
@@ -12,6 +14,27 @@
 
 export const PROTOCOL_VERSION = 1;
 export const DEFAULT_PORT = 5810;
+/** The port the robot tries when DEFAULT_PORT is in use, or first when it yields 5810 to NextFTC (server.json). */
+export const FALLBACK_PORT = 5812;
+/**
+ * Why the robot server is on its port: 'configured' = the port from server.json (5810 by default); 'fallback-busy' =
+ * the configured port was in use when the Robot Controller app started; 'fallback-nextftc' = NextFTC's telemetry server
+ * is in the robot code and the policy is 'yield'.
+ */
+export type ServerPortReason = 'configured' | 'fallback-busy' | 'fallback-nextftc';
+/**
+ * The robot's saved port settings (server.json in the Kinetic storage folder, /sdcard/FIRST/kinetic/server.json).
+ * nextFtc: 'yield' = start on fallbackPort when NextFTC is in the robot code; 'keep' = stay on port (NextFTC's server
+ * then cannot start).
+ */
+export interface ServerConfigInfo { port: number; fallbackPort: number; nextFtc: 'yield' | 'keep' }
+/** hello.serverPort: the bound port, why, and (when the robot read server.json) the saved settings. */
+export interface ServerPortInfo { port: number; reason: ServerPortReason; config?: ServerConfigInfo }
+/** Other dashboards and libraries the robot can find in the robot code (hello.coexist ids). */
+export const COEXIST_IDS = ['ftcDashboard', 'ftcDashboardLimelight', 'panels', 'panelsLimelight', 'nextFtc',
+  'nextFtcCore', 'ivy', 'nextControl', 'nextFtcV2OpMode', 'ftclib', 'solverslib', 'pedroAutoTune'] as const;
+/** One hello.coexist entry: a tool found in the robot code (id from COEXIST_IDS; unknown ids are allowed). */
+export interface CoexistEntry { id: string; version?: string; ports?: number[]; note?: string }
 export const DEFAULT_ROBOT_HOST = '192.168.43.1';
 
 export const HTTP_ENDPOINTS = {
@@ -204,6 +227,10 @@ export interface HelloMsg {
   cameras: CameraInfo[];
   /** The base features plus the optional HelloFeaturesExt keys (competition mode, roles, gamepad monitor, and so on). */
   features: { opmodeControl: boolean; gamepad: boolean; hwMonitor: boolean; source: boolean; tunables: boolean } & HelloFeaturesExt;
+  /** The port the server bound and why (absent on robots before the fallback port). */
+  serverPort?: ServerPortInfo;
+  /** Other dashboards and libraries found in the robot code (absent = not reported). */
+  coexist?: CoexistEntry[];
 }
 
 export interface TopicsMsg {
@@ -423,11 +450,18 @@ export interface LayoutPutCmd { t: 'layoutPut'; layout: unknown; req?: number }
  */
 export interface GamepadMonitorCmd { t: 'gamepadMonitor'; enabled: boolean; hz?: number; req?: number }
 
+/**
+ * Save the robot server's port settings in server.json (used when the Robot Controller app next starts).  All three
+ * fields are required.  Answered by a ResultMsg: ok true with data {restartNeeded: true, file}, or ok false with a plain
+ * sentence (the ServerConfig.validate rules, or "Stop the OpMode first..." while an OpMode runs).
+ */
+export interface ServerConfigCmd { t: 'serverConfig'; port: number; fallbackPort: number; nextFtc: 'yield' | 'keep'; req?: number }
+
 export type ClientMsg =
   | SetCmd | TuneCmd | TuneSaveCmd | TuneRevertCmd | OpModeCmd | GamepadCmd | HwMonitorCmd | HwSetCmd | PingCmd | SyncCmd
   | LayoutPutCmd | CompetitionCmd | GamepadMonitorCmd
   | TestStartCmd | TestStopCmd | TestHeartbeatCmd | TestApplyCmd | TestReadCmd | TestRebuildCmd | TestAckCmd | TestResendCmd
-  | TestClearFaultCmd | SimFaultCmd | SimDragCmd;
+  | TestClearFaultCmd | SimFaultCmd | SimDragCmd | ServerConfigCmd;
 
 /** Name of the built-in device tester OpMode registered by the robot library. */
 export const DEVICE_TESTER_OPMODE = 'Kinetic Device Tester';

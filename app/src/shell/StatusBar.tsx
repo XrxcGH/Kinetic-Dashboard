@@ -2,7 +2,9 @@
 // robot, and OpMode in the middle, and latency, battery, and the app version on the right.  The replay bar sits above it.
 // Like the connection bar, it fits itself to the width by levels (useFitLevel) instead of cutting text.
 import { useRef } from 'react';
+import { DEFAULT_PORT, FALLBACK_PORT } from '@shared/protocol';
 import { useRobot } from '../robot/store';
+import { portReasonText } from '../robot/portProbe';
 import { addrText, BATTERY, batteryLevel, OP_STATE, useBatteryVolts, useCompetitionOff, visibleOpModeName, type BatteryLevel } from '../robot/selectors';
 import { competitionStatusText } from '../robot/competitionStatus';
 import { formatVolts } from '../robot/format';
@@ -28,6 +30,7 @@ export function StatusBar() {
   const status = useRobot((s) => s.status);
   const host = useRobot((s) => s.host);
   const port = useRobot((s) => s.port);
+  const portAuto = useRobot((s) => s.portAuto);
   const hello = useRobot((s) => s.hello);
   const opModeState = useRobot((s) => s.opModeState);
   const latencyMs = useRobot((s) => s.latencyMs);
@@ -45,7 +48,9 @@ export function StatusBar() {
   const replay = source === 'replay';
   const connected = status === 'connected' && !replay;
   const connecting = status === 'connecting' && !replay;
-  const addr = addrText(host, port);
+  // The effective address ("localhost:5812" only off the default port).  While Kinetic tries both ports, the host alone.
+  const addr = connecting && portAuto ? host : addrText(host, port);
+  const portReason = connected ? portReasonText(hello?.serverPort, DEFAULT_PORT) : null;
   // Competition mode keeps Kinetic off the robot on purpose: the same status word as the connection bar.
   const comp =
     competitionOff && !connected && !replay
@@ -70,7 +75,7 @@ export function StatusBar() {
           tone: 'ok',
           icon: '✓',
           text: level >= LV_SHORT_CONN ? 'Robot: connected' : `Robot: connected (${addr})`,
-          tip: `Connected to the robot at ${addr}`,
+          tip: `Connected to the robot at ${addr}${portReason ? `. ${portReason.tip}` : ''}`,
         }
       : comp
         ? { tone: 'off', icon: '⏻', text: level >= LV_SHORT_CONN ? 'Robot: off' : 'Robot: off (competition mode)', tip: comp.long }
@@ -79,7 +84,7 @@ export function StatusBar() {
             tone: 'warn',
             icon: '',
             text: level >= LV_SHORT_CONN ? 'Robot: connecting…' : `Robot: connecting to ${addr}…`,
-            tip: `Trying to reach the robot at ${addr}`,
+            tip: portAuto ? `Trying to reach the robot at ${host} on ports ${DEFAULT_PORT} and ${FALLBACK_PORT}` : `Trying to reach the robot at ${addr}`,
           }
         : { tone: 'err', icon: '✕', text: 'Robot: disconnected', tip: 'Not connected. Enter the robot address in the top bar and press Connect.' };
   const tipWord = opState ? (opModeState?.state === 'INIT' ? 'in INIT' : opState.word.toLowerCase()) : '';
