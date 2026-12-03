@@ -15,6 +15,7 @@
 //   toast-lane-tall                the open toast lane is taller than the page area it leaves
 //   padding-asym, padding-small, padding-asym-v, gap-uneven, icon-misalign
 //   align-inconsistent             one row of a card is centered while its siblings are left-aligned, or the reverse
+//                                  (a painted button that fills its row counts as full width, not as centered)
 //   font-small, target-small, contrast
 //   canvas-label-overlap, canvas-label-crowded, canvas-label-hidden, canvas-label-on-mark, canvas-label-on-line,
 //   canvas-label-outside, canvas-label-small
@@ -942,7 +943,11 @@
           // margin: auto, a shrink-wrapped item) are judged by their ink inside the card, where their placement shows.
           // A painted row whose content is placed by data (a meter, a progress bar, a slider track, or a bar whose only
           // children are absolutely positioned, like an aim bar's marker at 50 % + tx) is judged by its own box inside
-          // the card.
+          // the card.  A painted button that fills the width its parent gives it (a full-width "Hold to run" bar, a block
+          // "Continue") spans the row like its siblings do: its label is centered by the button convention, not a row
+          // placed in the middle, so it counts as full width.  A painted box that is not a button (a centered status
+          // line) and a button that does not fill its row are judged as above.
+          const BUTTONISH = 'button, [role=button], input[type=button], input[type=submit], input[type=reset]';
           const contentBox = (el) => {
             const pb = paddingBox(el);
             const st = cs(el);
@@ -962,6 +967,7 @@
           const kinds = rr
             .map((x) => {
               let painted = hasPaint(x.r);
+              if (painted && x.r.matches(BUTTONISH) && fillsParent(x.r)) return { x, ink: R(x.r), kind: 'full' };
               let placed = false;
               let ink;
               const ownText = [...x.r.childNodes].some((n) => n.nodeType === 3 && /[\p{L}\p{N}]/u.test(n.data));

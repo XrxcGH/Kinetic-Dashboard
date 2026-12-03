@@ -3,6 +3,10 @@
 
 const MAX_SAMPLES = 30000; // per topic (~5 min at 100 Hz)
 const KEEP_SECONDS = 600;
+/** A series is trimmed back to KEEP_SECONDS once its oldest sample is this much older (trims about once a minute). */
+const TRIM_SLACK_SECONDS = 60;
+/** A robot sample this much older than the newest means the robot restarted its clock (its app restarted). */
+const CLOCK_BACK_SECONDS = 5;
 
 export interface Series {
   t: number[]; // robot seconds
@@ -26,7 +30,12 @@ export function toNumber(v: unknown): number {
   return NaN;
 }
 
-export function pushSample(name: string, tSec: number, value: number) {
+/**
+ * Adds one sample.  `advance = false` keeps it from moving latestTime() (the right edge of every live graph): the
+ * laptop's own series (robot/linkStats.ts LINK_LATENCY_KEY, timed on the estimated robot clock) must not push the
+ * robot's data off the left of the graphs.
+ */
+export function pushSample(name: string, tSec: number, value: number, advance = true) {
   if (!Number.isFinite(value)) return;
   let s = series.get(name);
   if (!s) {
@@ -41,12 +50,43 @@ export function pushSample(name: string, tSec: number, value: number) {
   }
   s.t.push(tSec);
   s.v.push(value);
-  if (tSec > latestTs) latestTs = tSec;
-  if (s.t.length > MAX_SAMPLES || (s.t.length > 0 && tSec - s.t[0] > KEEP_SECONDS)) {
-    const drop = Math.max(s.t.length - MAX_SAMPLES, 0) + 1000;
+  if (advance) {
+    if (tSec > latestTs) latestTs = tSec;
+    else if (tSec < latestTs - CLOCK_BACK_SECONDS) clockWentBack(tSec);
+  }
+  if (s.t.length > MAX_SAMPLES) {
+    const drop = s.t.length - MAX_SAMPLES + 1000;
     s.t.splice(0, Math.min(drop, s.t.length));
     s.v.splice(0, Math.min(drop, s.v.length));
+  } else if (tSec - s.t[0] > KEEP_SECONDS + TRIM_SLACK_SECONDS) {
+    // Older than KEEP_SECONDS: trimmed about once a minute, and never more (a 1 Hz series keeps its last 10 minutes).
+    let drop = 0;
+    while (drop < s.t.length && s.t[drop] < tSec - KEEP_SECONDS) drop++;
+    s.t.splice(0, drop);
+    s.v.splice(0, drop);
   }
+}
+
+/**
+ * The robot restarted its clock (a robot sample far older than the newest): the right edge of the graphs follows the new
+ * clock, and every series with samples newer than it (the old clock's) starts over.  A laptop series that the store
+ * already moved onto the new clock (shiftSeries) keeps its samples.
+ */
+function clockWentBack(tSec: number) {
+  latestTs = tSec;
+  for (const s of series.values()) {
+    if (s.t.length && s.t[s.t.length - 1] > tSec) {
+      s.t.length = 0;
+      s.v.length = 0;
+    }
+  }
+}
+
+/** Moves a series by dt seconds (the laptop link series, when the robot restarts its clock; see robot/store.ts). */
+export function shiftSeries(name: string, dt: number) {
+  const s = series.get(name);
+  if (!s || !Number.isFinite(dt) || dt === 0) return;
+  for (let i = 0; i < s.t.length; i++) s.t[i] += dt;
 }
 
 export function getSeries(name: string): Series | undefined {

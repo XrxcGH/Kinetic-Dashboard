@@ -39,12 +39,30 @@ test('the Hubs card keeps the R503 slot and reads the focus param', () => {
 test('the Hub health widget is registered (appended) with a 4 x 3 default', () => {
   const index = read('widgets/special/index.ts');
   assert.match(index, /import \{ hubHealthWidget \} from '\.\/HubHealthWidget';/);
-  assert.match(index, /hubHealthWidget,\n\];/);
+  assert.match(index, /hubHealthWidget,\n/);
   const widget = read('widgets/special/HubHealthWidget.tsx');
   assert.match(widget, /type: 'hubHealth'/);
   assert.match(widget, /defaultSize: \{ w: 4, h: 3 \}/);
   assert.match(widget, /export function HubTable/);
   assert.match(widget, /export function MotorCurrentTable/);
+});
+
+test('the Link and power widget is registered after Hub health, 4 x 3, and the Hardware page shows its card second', () => {
+  const index = read('widgets/special/index.ts');
+  assert.match(index, /import \{ linkPowerWidget \} from '\.\/LinkPowerWidget';/);
+  assert.match(index, /hubHealthWidget,\n {2}linkPowerWidget,\n\];/);
+  const widget = read('widgets/special/LinkPowerWidget.tsx');
+  assert.match(widget, /type: 'linkPower'/);
+  assert.match(widget, /defaultSize: \{ w: 4, h: 3 \}/);
+  assert.match(widget, /export function LinkChart/);
+  assert.ok(widget.includes("Laptop link (Kinetic's own connection), not the Driver Station link"));
+  assert.ok(!/\.(send|request)\(|useHubSampling|useHwMonitor/.test(widget), 'no robot request (competition mode, R704)');
+  const health = read('pages/hardware/HealthSection.tsx');
+  const hubs = health.indexOf('<HubsCard />');
+  const link = health.indexOf('<LinkPowerCard />');
+  const loop = health.indexOf('<LoopCard />');
+  assert.ok(hubs > 0 && hubs < link && link < loop, 'Hubs, Link and power, then Loop');
+  assert.match(read('pages/hardware/LoopCard.tsx'), /JVM heap: /);
 });
 
 test('Settings deep links: robothealth opens Network, season opens Project', () => {
