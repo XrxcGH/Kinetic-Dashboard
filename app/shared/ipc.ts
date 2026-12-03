@@ -544,6 +544,17 @@ export interface KineticNativeApi {
     /** Moves <name>.season.json to the OS trash (nothing happens when it does not exist). */
     delete(name: string): Promise<void>;
   };
+  /** The practice log (see the "Practice log" section below): saved practice matches, one file per match. */
+  practice: {
+    /** Every saved match of every day, newest first ([] when the folder does not exist). */
+    list(): Promise<PracticeFileInfo[]>;
+    /** The text of <day>/<name>.practice.json. */
+    read(day: string, name: string): Promise<string>;
+    /** Writes <day>/<name>.practice.json atomically; text must be a kinetic.practice/1 JSON object of at most PRACTICE_FILE_MAX_BYTES. */
+    write(day: string, name: string, text: string): Promise<PracticeFileInfo>;
+    /** Moves <day>/<name>.practice.json to the OS trash (nothing happens when it does not exist). */
+    delete(day: string, name: string): Promise<void>;
+  };
   /** Auto-update from GitHub Releases (see the "Auto-update" section below).  The renderer never talks to GitHub. */
   update: {
     /** The current state; the same object 'update.state' events push on every change. */
@@ -729,6 +740,31 @@ export const SEASON_FILE_MAX_BYTES = 1024 * 1024;
 
 export interface SeasonFileInfo {
   /** The pack id (the file name without .season.json). */
+  name: string;
+  file: string;
+  size: number;
+  /** ms since the epoch. */
+  modified: number;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Practice log (practice.*; PRACTICE-MATCH-SPEC 4.8).  One file per saved practice match in
+// <userData>/practice/<day>/<name>.practice.json, where day is the local date (yyyy-mm-dd) of the match and name is the
+// match id (lowercase letters, digits, and dashes, like practice-20261203-140322).  The renderer builds and reads the
+// record itself (src/practice/record.ts); the main process only checks names, size, and the format string.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** A practice log day folder: yyyy-mm-dd. */
+export const PRACTICE_DAY_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+/** A practice match file name: the match id (lowercase letters, digits, and dashes, at most 64 characters). */
+export const PRACTICE_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** The largest practice match practice.write accepts (2 MB). */
+export const PRACTICE_FILE_MAX_BYTES = 2 * 1024 * 1024;
+
+export interface PracticeFileInfo {
+  /** The day folder (yyyy-mm-dd). */
+  day: string;
+  /** The match id (the file name without .practice.json). */
   name: string;
   file: string;
   size: number;

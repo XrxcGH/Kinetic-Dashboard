@@ -1471,6 +1471,24 @@ async function visitPractice(page, combo, p) {
       await settle(page, 300);
       await capture(page, combo, p, 'Full window', { shotAlways: true });
     });
+    // 7b S8 and S10b: the practice log (a sample day of three matches, never saved) and the Robot events card (sample
+    // chips and a held count over its limit, never applied).  Both sit low on a tall page, so each is scrolled into
+    // view and checked where it is.
+    await page.evaluate(() => window.__kineticPractice.full(false));
+    // sample(true) is false with no season rules (a plain clock has neither card).
+    if (await page.evaluate(() => typeof window.__kineticPractice.sample === 'function' && window.__kineticPractice.sample(true))) {
+      for (const [state, sel] of [
+        ['Robot events', '[data-practice-robot]'],
+        ['Practice log', '[data-practice-session-table]'],
+      ]) {
+        await step(combo, p, state, async () => {
+          await page.waitForSelector(sel, { timeout: 4000 });
+          await scrollToEl(page, sel);
+          await settle(page, 300);
+          await captureHere(page, combo, p, state);
+        });
+      }
+    }
   } finally {
     await page.evaluate(() => window.__kineticPractice?.reset()).catch(() => {});
     await closeDialogs(page);

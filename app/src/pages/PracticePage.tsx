@@ -8,21 +8,28 @@
 //   Side        Totals (polite live summary every 2 s at most), ranking point bars, the reserve and tip assist, and the
 //               event list with Undo (Ctrl+Z, ignored while a text field has focus) and notes.
 //   Full window Only the clock and the total (a pit display); Escape or the button returns.
+//   Robot       practice/RobotEventChips (7b S10b): the robot's scoreCount changes as chips to confirm (applied by
+//               themselves for the simulator), gauges at the end, the held readout, and launchCount feeding the tip
+//               assist (the larger of the robot's count and the shot log's).
+//   Log         practice/SessionView (7b S8): Save to log, Save to project (Markdown, only on request), exports, and the
+//               session view of the day.  Opened from Test Day's Practice match button, a save attaches the match
+//               summary to that checklist step (testday/session.ts appendCapture).
 //   Footer      "Practice estimate. Official scores come from the referees." and the pack's source line.
 //
 // One column in a narrow page area, two columns when it is wide (a container query in practice.css).  With no pack: a
-// plain clock and a note pointing to Season rules.  Competition mode (R704/R904): Follow the robot and the recording
-// are off; the manual clock and scoring still work, because they use no radio.
+// plain clock and a note pointing to Season rules.  Competition mode (R704/R904): Follow the robot, the recording, and
+// robot events are off; the manual clock, scoring, and the practice log still work, because they use no radio.
 //
 // UI audit: while the audit runs (canvasAuditOn), window.__kineticPractice moves the clock to any period
-// (jumpPracticeClock, no marks or tones) and opens the full window, so scripts/ui-audit/audit.mjs visitPractice can
-// capture AUTO, the transition, TELEOP, the Review, and Full window.
+// (jumpPracticeClock, no marks or tones), opens the full window, and shows a sample practice log and robot events
+// (never saved), so scripts/ui-audit/audit.mjs visitPractice can capture AUTO, the transition, TELEOP, the Review,
+// Full window, and the practice log.
 import { useEffect, useMemo } from 'react';
 import type { AllianceId } from '@shared/season';
-import { useActiveSeason, useSeasonParams, useSeasonTiming, getSeasonTiming } from '../lib/season';
+import { activeSeason, useActiveSeason, useSeasonParams, useSeasonTiming, getSeasonTiming } from '../lib/season';
 import { canvasAuditOn } from '../lib/canvasAudit';
 import { isTextTarget } from '../lib/dom';
-import { navigate } from '../lib/nav';
+import { navigate, useNav } from '../lib/nav';
 import { openExternal } from '../lib/ipc';
 import { notifyError } from '../components/toast';
 import { useRobot } from '../robot/store';
@@ -49,6 +56,10 @@ import { Scorer } from '../practice/Scorer';
 import { RpPanel, TotalsPanel } from '../practice/TotalsPanel';
 import { ReservePanel } from '../practice/ReservePanel';
 import { EventsList } from '../practice/EventsList';
+import { SaveExportPanel, SessionView, setPracticeLogSample, type TestDayLink } from '../practice/SessionView';
+import { RobotEventChips, setRobotReportsSample, useRobotLaunchFeeds } from '../practice/RobotEventChips';
+import { practiceSummaryText, type PracticeMatch } from '../practice/record';
+import { appendCapture } from './testday/session';
 import '../components/pageKit.css';
 import '../practice/practice.css';
 
@@ -58,22 +69,58 @@ type PracticeAuditHook = {
   periods(): { id: string; kind: string; seconds: number }[];
   jump(periodId: string, remainingS: number): boolean;
   full(on: boolean): void;
+  /** A sample practice log and robot events (never saved or applied), for the layout checks; false with no season rules. */
+  sample(on: boolean): boolean;
   reset(): void;
 };
+
+function showSample(on: boolean): boolean {
+  const pack = activeSeason().pack;
+  setPracticeLogSample(on, pack);
+  setRobotReportsSample(on, pack);
+  return !!pack;
+}
 
 if (canvasAuditOn()) {
   (globalThis as typeof globalThis & { __kineticPractice?: PracticeAuditHook }).__kineticPractice = {
     periods: () => getSeasonTiming().periods.map((p) => ({ id: p.id, kind: p.kind, seconds: p.seconds })),
     jump: (periodId, remainingS) => jumpPracticeClock(periodId, remainingS),
     full: (on) => setFullWindow(on),
+    sample: showSample,
     reset: () => {
       setFullWindow(false);
+      void showSample(false);
       resetPracticeClock();
     },
   };
 }
 
 const FOOTER = 'Practice estimate. Official scores come from the referees.';
+
+// ------------------------------------------------------------------------------------------------ Test Day link
+
+/** The Test Day step in the navigation params (Test Day's Practice match button), or null. */
+function testDayLink(v: unknown): TestDayLink | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o.file !== 'string' || !o.file || typeof o.itemId !== 'string' || !o.itemId) return null;
+  const raw = typeof o.step === 'string' && o.step.trim() ? o.step : o.itemId;
+  const step = raw.replace(/[*_`]/g, '').trim();
+  return { file: o.file, itemId: o.itemId, step: step.length > 60 ? `${step.slice(0, 57)}…` : step };
+}
+
+/** Matches already attached to a step (match id + step), so saving the same match again does not attach it twice. */
+const attachedToTestDay = new Set<string>();
+
+/** After a save: attaches the match summary to the Test Day step that opened the page (once per match). */
+function attachToTestDay(link: TestDayLink | null, rec: PracticeMatch): string {
+  if (!link) return '';
+  const key = `${rec.id}@${link.file}#${link.itemId}`;
+  if (attachedToTestDay.has(key)) return '';
+  if (!appendCapture(link.file, link.itemId, practiceSummaryText(rec))) return 'The summary could not be attached to Test Day (the browser storage is full or blocked).';
+  attachedToTestDay.add(key);
+  return `Its summary is attached to Test Day step ${link.step}.`;
+}
 
 // ------------------------------------------------------------------------------------------------ setup
 
@@ -144,12 +191,17 @@ export default function PracticePage() {
   const notes = usePracticeMatch((s) => s.notes);
   const full = usePracticeMatch((s) => s.full);
   const [params] = useSeasonParams(pack);
+  const navParams = useNav((s) => s.params);
+  const testday = useMemo(() => testDayLink(navParams.testday), [navParams]);
+  const robotFeeds = useRobotLaunchFeeds(pack);
 
   useEffect(() => armPracticeClock(), []);
 
-  // Ctrl+Z: undo the last change (never while a text field has focus, so typing keeps its own undo).
+  // Ctrl+Z: undo the last change (never while a text field has focus, so typing keeps its own undo, and never while a
+  // dialog is open, so a confirmation or another page's dialog keeps its keys).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('[aria-modal="true"]')) return;
       if (e.key === 'Escape' && usePracticeMatch.getState().full) {
         setFullWindow(false);
         return;
@@ -169,7 +221,11 @@ export default function PracticePage() {
     [pack, doc.sheet, alliance, mode, tier, matchSetup, ended],
   );
   const reserve = pack && result ? reserveView(pack, doc.sheet, result, facts) : null;
-  const assist = pack && result ? tipAssist(pack, doc.sheet, feeds, params, result) : null;
+  // The tip assist counts the shot log's launches or the robot's launchCount, whichever is larger (a launch in both
+  // counts once).
+  const shotAssist = pack && result ? tipAssist(pack, doc.sheet, feeds, params, result) : null;
+  const robotAssist = pack && result && Object.keys(robotFeeds).length ? tipAssist(pack, doc.sheet, robotFeeds, params, result) : null;
+  const assist = robotAssist && (!shotAssist || robotAssist.launched > shotAssist.launched) ? { ...robotAssist, text: `${robotAssist.text}, from the robot's launch count` } : shotAssist;
   const missingSetup = pack ? pack.matchSetup.filter((m) => !matchSetup[m.id]).map((m) => m.label) : [];
 
   if (full) {
@@ -199,7 +255,7 @@ export default function PracticePage() {
 
   const compNote = competition && (
     <Callout kind="warn" className="pm-callout">
-      Competition mode is on (R704 and R904): Follow the robot and recording are off. The manual clock and scoring still work, because they use no radio.
+      Competition mode is on (R704 and R904): Follow the robot, recording, and robot events are off. The manual clock, scoring, and the practice log still work, because they use no radio.
     </Callout>
   );
 
@@ -217,6 +273,7 @@ export default function PracticePage() {
             Open Season rules
           </button>
         </Callout>
+        <SessionView pack={null} />
         <p className="pm-footer">{FOOTER}</p>
       </div>
     );
@@ -232,6 +289,14 @@ export default function PracticePage() {
     <div className="pm-page fade-in">
       {header}
       {compNote}
+      {testday && (
+        <Callout kind="info" className="pm-callout">
+          <p>{`Opened from Test Day step ${testday.step}. Save the match to the log to attach its summary to that step.`}</p>
+          <button className="btn small" onClick={() => navigate('testday')}>
+            <Icon name="arrowLeft" size={13} /> Back to Test Day
+          </button>
+        </Callout>
+      )}
       <div className="pm-top">
         <ClockPanel view={view} timing={timing} clock={clock} />
         <section className="pm-setup panel" aria-label="Match setup">
@@ -293,12 +358,16 @@ export default function PracticePage() {
           <Scorer pack={pack} sheet={doc.sheet} result={result} clock={facts} mode={mode} alliance={alliance} autoConfirmed={autoConfirmed} reviewed={reviewed} />
         </div>
         <div className="pm-side">
+          <RobotEventChips pack={pack} />
           <TotalsPanel result={result} />
           <RpPanel pack={pack} result={result} mode={mode} tier={tier} />
           <ReservePanel pack={pack} reserve={reserve} assist={assist} />
           <EventsList doc={doc} notes={notes} />
+          <SaveExportPanel pack={pack} params={params} testday={testday} ended={ended} onSaved={(rec) => attachToTestDay(testday, rec)} />
         </div>
       </div>
+
+      <SessionView pack={pack} />
 
       <footer className="pm-footer">
         <p>{FOOTER}</p>

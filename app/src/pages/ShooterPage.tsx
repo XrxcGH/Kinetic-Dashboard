@@ -27,11 +27,16 @@ import type { IconName as SharedIconName } from '../components/icons';
 import { usePersistentConfig, usePersistentState } from '../lib/storage';
 import { useShooterSources } from './shooter/shooterSources';
 import { connectMatchScorer } from '../practice/matchStore';
+import { connectRobotEvents, HeldReadout } from '../practice/RobotEventChips';
 import '../components/panelKit.css';
+import '../practice/practice.css';
 
 // The shot log's "+1 <achievement>" goes to the practice match's scorer (practice/matchStore.ts), which counts it at the
 // shot's match time; attached here too, so it works whichever page loaded first.
 connectMatchScorer();
+// The robot's game counts (7b S10b): launchCount rises during a practice match feed the Practice page's tip assist, and
+// the held count shows in the toolbar ("Held 3 of 4 (G407)"); started here too, so it works whichever page loaded first.
+connectRobotEvents();
 
 // ------------------------------------------------------------------------------------------------ panel
 
@@ -246,6 +251,7 @@ export default function ShooterPage() {
         <h1>Shooter &amp; Vision</h1>
         <span className="page-sub">Camera and aim readout, shot table, and flywheel tuning, for robots that have them. Changes go live without redeploying.</span>
         <div className="toolbar">
+          <HeldReadout pack={seasonPack} />
           <OpModeQuick name={tunerName} />
           {diagName !== tunerName && <OpModeQuick name={diagName} />}
           <button type="button" className="btn ghost small" onClick={() => setQuickOpen(true)} title="Choose the OpModes the quick buttons run">
