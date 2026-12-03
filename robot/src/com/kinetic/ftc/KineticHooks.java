@@ -329,6 +329,17 @@ public final class KineticHooks {
                 // hubs not ready yet
             }
             try {
+                // hub warnings and JVM heap, once a second, only while the server runs, competition mode is off, and an
+                // app is connected: otherwise no hub is read here
+                if (core.diagPollAllowed()) {
+                    FtcPlatform p = platform;
+                    if (p != null) core.publishHubWarnings(p.hubs().warnings());
+                    core.publishHeap();
+                }
+            } catch (Throwable ignored) {
+                // never stop the battery thread
+            }
+            try {
                 Thread.sleep(1000);
             } catch (InterruptedException e) {
                 return;
