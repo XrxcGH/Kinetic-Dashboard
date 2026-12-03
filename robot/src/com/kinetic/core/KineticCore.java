@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class KineticCore {
     public static final int PROTOCOL_VERSION = 1;
     public static final int DEFAULT_PORT = 5810;
-    public static final String VERSION = "1.3.0";
+    public static final String VERSION = "1.4.0";
     public static final String DEVICE_TESTER_OPMODE = "Kinetic Device Tester";
     public static final String STOP_OPMODE = "$Stop$Robot$";
     public static final String LAYOUT_FILE = "layout.json";
