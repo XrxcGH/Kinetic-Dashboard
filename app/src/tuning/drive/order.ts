@@ -1,0 +1,351 @@
+// Drive Tuning test order and gating (DRIVE-TUNING-SPEC §3.4, §3.7).  The wizard blocks a step until its inputs exist
+// and says which result is missing and which test gives it.  Road Runner 1.0's FEEDBACK is a manual step in Phase 1
+// (RR's ManualFeedbackTuner; Kinetic shows the current gains and writes what the student types), refused while the
+// localizer's wheel positions are all still at Road Runner's defaults.
+// Pure module (node tests import it): `import type` only from @shared.
+import type { DriveLocalizerKind, DriveTestKind } from '@shared/protocol';
+import { listWords, type DriveKind, type ProfileId } from './targetMap.ts';
+import { RR_WHEEL_POSITION_DEFAULTS } from './profiles/rr1.ts';
+
+/** What a test produces and later tests need.  One key can be produced by several tests (the first one listed wins). */
+export type ResultKey =
+  | 'imu'
+  | 'directions'
+  | 'otos'
+  | 'inPerTick'
+  | 'lateralInPerTick'
+  | 'podOffsets'
+  | 'kS'
+  | 'kV'
+  | 'kA'
+  | 'trackWidth'
+  | 'wheelPositions'
+  | 'vmax'
+  | 'decel'
+  | 'headingBrake'
+  | 'headingId'
+  | 'brake'
+  | 'translationalId'
+  | 'feedback'
+  | 'odometryCheck'
+  | 'localization'
+  | 'validation';
+
+/** Words for a result in a "Needs ..." message. */
+export const RESULT_LABELS: Record<ResultKey, string> = {
+  imu: 'the IMU orientation',
+  directions: 'motor and encoder directions',
+  otos: 'the OTOS scalars and offsets',
+  inPerTick: 'inches per tick',
+  lateralInPerTick: 'lateral inches per tick',
+  podOffsets: 'the pod offsets',
+  kS: 'kS',
+  kV: 'kV',
+  kA: 'kA',
+  trackWidth: 'the track width',
+  wheelPositions: 'the wheel positions',
+  vmax: 'the top speeds',
+  decel: 'the coast decelerations',
+  headingBrake: 'the heading braking curve',
+  headingId: 'the heading gain',
+  brake: 'the braking curves',
+  translationalId: 'the translational gains',
+  feedback: 'the feedback gains',
+  odometryCheck: 'the odometry check',
+  localization: 'the localization check',
+  validation: 'a validation run',
+};
+
+/** Test names as the page shows them. */
+export const TEST_LABELS: Record<DriveTestKind, string> = {
+  IMU: 'IMU orientation',
+  DIRECTIONS: 'Directions',
+  PUSH_FORWARD: 'Forward push',
+  PUSH_LATERAL: 'Lateral push',
+  SPIN_OFFSETS: 'Spin for offsets',
+  OTOS: 'OTOS calibration',
+  RAMP_FORWARD: 'Forward ramp',
+  RAMP_LATERAL: 'Lateral ramp',
+  RAMP_ANGULAR: 'Angular ramp',
+  VMAX: 'Top speed',
+  DECEL: 'Coast deceleration',
+  HEADING_BRAKE: 'Heading braking',
+  HEADING_ID: 'Heading response',
+  BRAKE: 'Braking distance',
+  TRANSLATIONAL_ID: 'Translational response',
+  FF_CHECK: 'Feedforward check',
+  FEEDBACK: 'Feedback tuning',
+  ODOMETRY_CHECK: 'Odometry check',
+  LOCALIZATION: 'Localization test',
+  VALIDATE: 'Confirm and try it',
+  PREDICTIVE_BRAKE: 'Predictive braking',
+  PIDF_LOOP: 'PIDF loops',
+  CENTRIPETAL: 'Centripetal scaling',
+  OCTOQUAD: 'OctoQuad calibration',
+};
+
+export interface OrderStep {
+  test: DriveTestKind;
+  /** Results that must exist before the step can start. */
+  needs: ResultKey[];
+  /** Results the step gives. */
+  produces: ResultKey[];
+  /** Optional steps never block later ones. */
+  optional?: boolean;
+  /** Manual step (rr1 FEEDBACK in Phase 1): the student runs the library's own tuner and types the values. */
+  manual?: string;
+  /** A later phase: listed with this sentence, not offered yet. */
+  later?: string;
+}
+
+export interface OrderContext {
+  profile: ProfileId;
+  drive: DriveKind;
+  localizer: DriveLocalizerKind | null;
+  /**
+   * The team's localizer uses the hub IMU (detect.ts DetectResult.usesImu).  Adds the IMU step for the Kinetic follower
+   * and for Pedro 3's three-wheel IMU config; Road Runner always has it, and Pedro 3's two-wheel config always needs it.
+   */
+  usesImu?: boolean;
+}
+
+const s = (test: DriveTestKind, needs: ResultKey[], produces: ResultKey[], extra: Partial<OrderStep> = {}): OrderStep => ({ test, needs, produces, ...extra });
+
+const RR_FEEDBACK_MANUAL =
+  "Run Road Runner's ManualFeedbackTuner OpMode from the Driver Station, then type the gains here. Kinetic shows the current values with file and line and writes yours through Apply, with a diff, a backup, and Revert.";
+
+/** The checks every profile offers after the localizer is set (optional). */
+function checks(after: ResultKey[]): OrderStep[] {
+  return [
+    s('ODOMETRY_CHECK', after, ['odometryCheck'], { optional: true }),
+    s('LOCALIZATION', after, ['localization'], { optional: true }),
+  ];
+}
+
+function rr1Order(ctx: OrderContext): OrderStep[] {
+  const tank = ctx.drive === 'tank';
+  const loc = ctx.localizer ?? 'driveEncoders';
+  const feedback = s('FEEDBACK', ['kS', 'kV', 'kA', 'trackWidth'], ['feedback'], { manual: RR_FEEDBACK_MANUAL });
+  const validate = s('VALIDATE', ['feedback'], ['validation']);
+  if (loc === 'driveEncoders') {
+    return [
+      s('IMU', [], ['imu']),
+      s('DIRECTIONS', ['imu'], ['directions']),
+      s('PUSH_FORWARD', ['directions'], ['inPerTick']),
+      ...(tank ? [] : [s('PUSH_LATERAL', ['inPerTick'], ['lateralInPerTick'])]),
+      s('RAMP_ANGULAR', tank ? ['inPerTick'] : ['inPerTick', 'lateralInPerTick'], ['kS', 'kV', 'trackWidth']),
+      s('FF_CHECK', ['kS', 'kV'], ['kA']),
+      ...checks(['inPerTick']),
+      feedback,
+      validate,
+    ];
+  }
+  const otos = loc === 'otos';
+  const wheelPositions = !otos;
+  return [
+    ...(otos ? [s('OTOS', [], ['otos', 'inPerTick'])] : []),
+    s('IMU', otos ? ['otos'] : [], ['imu']),
+    s('DIRECTIONS', ['imu'], ['directions']),
+    ...(otos ? [] : [s('PUSH_FORWARD', ['directions'], ['inPerTick'])]),
+    s('RAMP_FORWARD', ['directions', 'inPerTick'], ['kS', 'kV']),
+    ...(tank ? [] : [s('RAMP_LATERAL', ['kS', 'kV'], ['lateralInPerTick'])]),
+    s('RAMP_ANGULAR', ['kS', 'kV'], wheelPositions ? ['trackWidth', 'wheelPositions'] : ['trackWidth']),
+    s('FF_CHECK', ['kS', 'kV'], ['kA']),
+    ...checks(['inPerTick']),
+    { ...feedback, needs: wheelPositions ? [...feedback.needs, 'wheelPositions'] : feedback.needs },
+    validate,
+  ];
+}
+
+/** Pedro 3 localizer steps (Pinpoint, OTOS, two- or three-wheel, OctoQuad). */
+function pedro3Localizer(loc: DriveLocalizerKind | null, usesImu: boolean): OrderStep[] {
+  switch (loc) {
+    case 'pinpoint':
+      return [
+        s('PUSH_FORWARD', ['directions'], ['inPerTick'], { optional: true }),
+        s('SPIN_OFFSETS', ['directions'], ['podOffsets']),
+      ];
+    case 'otos':
+      return [s('OTOS', ['directions'], ['otos', 'podOffsets'])];
+    case 'deadWheels2':
+      return [
+        s('IMU', ['directions'], ['imu']),
+        s('PUSH_FORWARD', ['directions'], ['inPerTick']),
+        s('PUSH_LATERAL', ['directions'], ['lateralInPerTick']),
+        s('SPIN_OFFSETS', ['inPerTick', 'lateralInPerTick'], ['podOffsets']),
+      ];
+    case 'deadWheels3':
+      return [
+        ...(usesImu ? [s('IMU', ['directions'], ['imu'])] : []),
+        s('PUSH_FORWARD', ['directions'], ['inPerTick']),
+        s('PUSH_LATERAL', ['directions'], ['lateralInPerTick']),
+        s('SPIN_OFFSETS', ['inPerTick', 'lateralInPerTick'], ['podOffsets']),
+      ];
+    case 'octoquad':
+      return [
+        s('OCTOQUAD', ['directions'], ['podOffsets'], { later: "OctoQuad calibration comes in a later version; use Pedro's OctoQuadTuner for now." }),
+        s('SPIN_OFFSETS', ['directions'], ['podOffsets']),
+      ];
+    default:
+      return [s('PUSH_FORWARD', ['directions'], ['inPerTick']), s('PUSH_LATERAL', ['directions'], ['lateralInPerTick']), s('SPIN_OFFSETS', ['directions'], ['podOffsets'])];
+  }
+}
+
+function pedro3Order(ctx: OrderContext): OrderStep[] {
+  const localizer = pedro3Localizer(ctx.localizer, Boolean(ctx.usesImu));
+  const done: ResultKey[] = ['directions', 'podOffsets'];
+  return [
+    s('DIRECTIONS', [], ['directions']),
+    ...localizer,
+    ...checks(done),
+    s('VMAX', done, ['vmax']),
+    s('DECEL', ['vmax'], ['decel']),
+    s('HEADING_BRAKE', ['decel'], ['headingBrake']),
+    s('HEADING_ID', ['headingBrake'], ['headingId']),
+    s('BRAKE', ['headingBrake', 'headingId'], ['brake']),
+    s('TRANSLATIONAL_ID', ['brake'], ['translationalId']),
+    s('VALIDATE', ['translationalId'], ['validation']),
+  ];
+}
+
+function kineticOrder(ctx: OrderContext): OrderStep[] {
+  const imu = ctx.usesImu ? [s('IMU', [], ['imu'])] : [];
+  const loc = ctx.localizer;
+  const pushes: OrderStep[] =
+    loc === 'otos'
+      ? [s('OTOS', ['directions'], ['otos', 'podOffsets'])]
+      : [
+          s('PUSH_FORWARD', ['directions'], ['inPerTick']),
+          ...(ctx.drive === 'tank' ? [] : [s('PUSH_LATERAL', ['directions'], ['lateralInPerTick'])]),
+          s('SPIN_OFFSETS', ['directions'], ['podOffsets']),
+        ];
+  const located: ResultKey[] = loc === 'otos' ? ['otos'] : ['inPerTick', 'podOffsets'];
+  return [
+    ...imu,
+    s('DIRECTIONS', ctx.usesImu ? ['imu'] : [], ['directions']),
+    ...pushes,
+    ...checks(located),
+    s('RAMP_FORWARD', located, ['kS', 'kV']),
+    s('RAMP_ANGULAR', ['kS', 'kV'], ['trackWidth'], { optional: true }),
+    s('FF_CHECK', ['kS', 'kV'], ['kA']),
+    s('VMAX', ['kA'], ['vmax']),
+    s('FEEDBACK', ['kS', 'kV', 'kA', 'vmax'], ['feedback']),
+    s('VALIDATE', ['feedback'], ['validation']),
+  ];
+}
+
+/** Measure only: every Phase 1 test, in any order. */
+function measureOrder(ctx: OrderContext): OrderStep[] {
+  const holo = ctx.drive !== 'tank';
+  const kinds: DriveTestKind[] = [
+    'IMU',
+    'DIRECTIONS',
+    'PUSH_FORWARD',
+    ...(holo ? (['PUSH_LATERAL'] as DriveTestKind[]) : []),
+    'SPIN_OFFSETS',
+    'OTOS',
+    'RAMP_FORWARD',
+    ...(holo ? (['RAMP_LATERAL'] as DriveTestKind[]) : []),
+    'RAMP_ANGULAR',
+    'VMAX',
+    'DECEL',
+    'HEADING_BRAKE',
+    'HEADING_ID',
+    'BRAKE',
+    'TRANSLATIONAL_ID',
+    'ODOMETRY_CHECK',
+    'LOCALIZATION',
+  ];
+  return kinds.map((k) => s(k, [], [], { optional: true }));
+}
+
+/** The ordered steps for a profile, drive, and localizer (§3.4).  Later-phase profiles get the Measure-only list. */
+export function testOrder(ctx: OrderContext): OrderStep[] {
+  switch (ctx.profile) {
+    case 'rr1':
+      return rr1Order(ctx);
+    case 'pedro3':
+      return pedro3Order(ctx);
+    case 'kinetic':
+      return kineticOrder(ctx);
+    default:
+      return measureOrder(ctx);
+  }
+}
+
+export type StepState = 'done' | 'ready' | 'blocked' | 'manual' | 'later';
+
+export interface GatedStep extends OrderStep {
+  state: StepState;
+  /** Results still missing (blocked steps). */
+  missing: ResultKey[];
+  /** One or two sentences: why it is blocked, the manual instructions, or the later-phase note. */
+  message?: string;
+}
+
+export interface GateInput extends OrderContext {
+  /** Results accepted so far (from tests, typed values, or values already in the team's code). */
+  results: Iterable<ResultKey>;
+  /** Tests that finished (for steps that produce nothing, such as checks and validation). */
+  done?: Iterable<DriveTestKind>;
+  /** Current values by target id (read from source or the robot), for the RR wheel-position default check. */
+  values?: Record<string, unknown>;
+}
+
+/** "Needs kS and kV from Forward ramp, kA from Feedforward check, and the top speeds from Top speed." */
+export function missingMessage(missing: readonly ResultKey[], steps: readonly OrderStep[]): string {
+  const bySource = new Map<string, ResultKey[]>();
+  for (const k of missing) {
+    const from = steps.find((st) => st.produces.includes(k) && !st.later);
+    const label = from ? TEST_LABELS[from.test] : '';
+    bySource.set(label, [...(bySource.get(label) ?? []), k]);
+  }
+  const parts = [...bySource].map(([label, keys]) => {
+    const what = listWords(keys.map((k) => RESULT_LABELS[k]), 'and');
+    return label ? `${what} from ${label}` : what;
+  });
+  return `Needs ${listWords(parts, 'and')}.`;
+}
+
+/** True when every wheel-position value Kinetic knows for this localizer still equals Road Runner's default. */
+export function rrWheelPositionsAtDefaults(localizer: DriveLocalizerKind | null, values: Record<string, unknown> | undefined): boolean {
+  if (localizer !== 'deadWheels2' && localizer !== 'deadWheels3' && localizer !== 'pinpoint') return false;
+  const defaults = RR_WHEEL_POSITION_DEFAULTS[localizer];
+  if (!defaults || !values) return false;
+  const ids = Object.keys(defaults);
+  if (!ids.every((id) => typeof values[id] === 'number')) return false;
+  return ids.every((id) => values[id] === defaults[id]);
+}
+
+/** Every step with its state and, when blocked, the missing results in words. */
+export function gateSteps(input: GateInput): GatedStep[] {
+  const steps = testOrder(input);
+  const have = new Set<ResultKey>(input.results);
+  const done = new Set<DriveTestKind>(input.done ?? []);
+  return steps.map((st) => {
+    if (st.later) return { ...st, state: 'later', missing: [], message: st.later };
+    const finished = done.has(st.test) || (st.produces.length > 0 && st.produces.every((k) => have.has(k)));
+    if (finished) return { ...st, state: 'done', missing: [] };
+    const missing = st.needs.filter((k) => !have.has(k));
+    // RR refuses FEEDBACK while the wheel positions are still its defaults, even when a value was accepted earlier.
+    if (input.profile === 'rr1' && st.test === 'FEEDBACK' && rrWheelPositionsAtDefaults(input.localizer, input.values) && !missing.includes('wheelPositions')) {
+      missing.push('wheelPositions');
+    }
+    if (missing.length) {
+      let message = missingMessage(missing, steps);
+      if (missing.includes('wheelPositions') && input.profile === 'rr1') {
+        message += ' Road Runner refuses feedback tuning while the wheel positions are still its defaults.';
+      }
+      return { ...st, state: 'blocked', missing, message };
+    }
+    if (st.manual) return { ...st, state: 'manual', missing: [], message: st.manual };
+    return { ...st, state: 'ready', missing: [] };
+  });
+}
+
+export type ValidationRun = 'Line' | 'Strafe' | 'Square' | 'Turn';
+
+/** Phase 1 validation runs (§3.7), through the Kinetic follower over the team's localizer.  Strafe and Square need a holonomic drive. */
+export function validationRuns(drive: DriveKind): ValidationRun[] {
+  return drive === 'tank' ? ['Line', 'Turn'] : ['Line', 'Strafe', 'Square', 'Turn'];
+}
