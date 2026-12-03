@@ -17,6 +17,7 @@ import type { ResultKey } from '../../tuning/drive/order.ts';
 import { fitLine, fitThroughOrigin, type LineFit } from '../../tuning/characterize/fit.ts';
 import { brakingCurve, foresightHeadingId, foresightTranslationalId, maxVelocity, trialStats } from '../../tuning/drive/estimators.ts';
 import { angularScalar, otosLinearScalar, rrLateralTicks, spinAccepted, spinPodOffsets, trackedPointFromSpin } from '../../tuning/drive/push.ts';
+import { deadWheelTrackFactor } from '../../tuning/drive/rrFits.ts';
 import { NOMINAL_VOLTS } from '../../tuning/drive/units.ts';
 
 // ------------------------------------------------------------------------------------------------ types
@@ -625,7 +626,9 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
   let kV = num(ctx.known?.['kV.Vin']);
   const ipt = num(ctx.known?.inPerTick);
   const tank = ctx.drive === 'tank';
-  const factor = tank ? 1 : 2;
+  // Road Runner: the track width its kinematics turn with (×1 mecanum, ×2 tank; rrFits deadWheelTrackFactor). Others
+  // keep ×2 mecanum, ×1 tank.
+  const factor = ctx.profile === 'rr1' ? deadWheelTrackFactor(ctx.drive) : tank ? 1 : 2;
   const base = trimMask(n);
   // Road Runner with drive encoders: kS and kV come from this ramp (wheel speed against volts).
   const vels = [0, 1, 2, 3].map((i) => column(run, `vel${i}`));
@@ -645,12 +648,12 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
     }
   }
   if (!(kV > 0) || !finite(kS)) return refused('RAMP_ANGULAR', 'Needs kS and kV from the forward ramp first.');
-  // Track width: the wheel surface speed the voltage gives, × 2 (mecanum) or × 1 (tank), against the turn rate.
+  // Track width: the wheel surface speed the voltage gives, × factor, against the turn rate.
   const y = volts.map((V) => (Math.max(0, V - kS) / kV) * factor);
   const x = w.map((v) => Math.abs(v));
   const mask = mergeMask(base, exclude).map((m, i) => m || !(x[i] > 0.05));
   const fit = fitThroughOrigin(x, y, { exclude: mask });
-  const scatter: ScatterSpec = { x, y, xLabel: 'Turn rate (rad/s)', yLabel: `Wheel speed × ${factor} (in/s)`, model: 'origin', slopeLabel: 'Track width' };
+  const scatter: ScatterSpec = { x, y, xLabel: 'Turn rate (rad/s)', yLabel: factor === 1 ? 'Wheel speed (in/s)' : `Wheel speed × ${factor} (in/s)`, model: 'origin', slopeLabel: 'Track width' };
   if (!fit.ok || !(fit.slope > 0)) return refused('RAMP_ANGULAR', fit.reason ?? 'The robot did not turn. Check the directions.', { scatter });
   const tw = fit.slope;
   canon.trackWidthIn = tw;
@@ -686,7 +689,12 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
     if (values.some((v) => /Ticks$/.test(v.key) && v.key !== 'trackWidthTicks')) produces.push('wheelPositions');
     notes.push('Wheel positions: a parallel pod at y moves at −y·ω, a perpendicular pod at x at x·ω (ticks).');
   }
-  notes.unshift(`Track width ${fmtValue(tw, 4)} in (R² ${fmtValue(fit.r2, 4)}).`);
+  // Road Runner on dead wheels, Pinpoint, or OTOS: RR's own tuning page fits this side with ×2 (mecanum) and ×1 (tank).
+  const rrPage =
+    ctx.profile === 'rr1' && !!ctx.localizer && ctx.localizer !== 'driveEncoders'
+      ? [`Road Runner's own tuning page shows ${tank ? 'half' : 'twice'} this track width for dead wheels; Kinetic's value matches how Road Runner turns the robot.`]
+      : [];
+  notes.unshift(`Track width ${fmtValue(tw, 4)} in (R² ${fmtValue(fit.r2, 4)}).`, ...rrPage);
   return analysis('RAMP_ANGULAR', { values, produces, notes, scatter, canon });
 }
 

@@ -182,9 +182,10 @@ test(
   'SPIN_OFFSETS Pedro-parity offsets from a powered spin are within 0.25 in',
   {
     todo:
-      'The powered spin stops near 192° (dh 3.357 rad ideal, 3.349 realistic) and the parity formula (−y/2, −x/2) assumes ' +
-      '180°, so it misses by 0.27 to 0.42 in; the exact solve is right. Either stop the robot test closer to 180° or write ' +
-      'the exact value.',
+      'The powered spin stops near 186° (dh 3.254 rad ideal, 3.234 realistic) and the parity formula (−y/2, −x/2) assumes ' +
+      '180°, so it misses by 0.11 to 0.23 in; the exact solve is right. That is inside 0.25 in only because the mecanum ' +
+      'wheelbase slows the spin (it missed by 0.27 to 0.42 in at 192° before), so it stays a todo. Either stop the robot ' +
+      'test closer to 180° or write the exact value.',
   },
   () => {
     for (const f of ofTest('SPIN_OFFSETS').filter((x) => !x.params.hand)) {
@@ -287,9 +288,23 @@ function angularDeadWheels(f) {
   });
 }
 
-test('RAMP_ANGULAR on Pinpoint pods gives the wheel positions and the track width (mecanum)', () => {
+/**
+ * The track width Road Runner 1.0 turns with, from the plant's geometry: its MecanumKinematics turns a wheel at
+ * ω × trackWidth with trackWidth = (track + wheelbase) / 2; its TankKinematics at ω × trackWidth / 2 (the track itself).
+ */
+const rrTrackWidth = (T) => (T.drive === 'tank' ? T.trackWidthIn : (T.trackWidthIn + T.wheelbaseIn) / 2);
+
+test('the plant states the track width Road Runner turns with', () => {
+  for (const f of ofTest('RAMP_ANGULAR')) {
+    assert.ok(f.truth.wheelbaseIn > 0, `${f.file} wheelbase`);
+    assert.equal(f.truth.rrTrackWidthIn, rrTrackWidth(f.truth), f.file);
+  }
+});
+
+test('RAMP_ANGULAR on Pinpoint pods gives the wheel positions and the track width (mecanum and tank)', () => {
   const runs = ofTest('RAMP_ANGULAR').filter(hasPods);
-  assert.ok(runs.length >= 4);
+  assert.ok(runs.length >= 5);
+  assert.ok(runs.some((f) => f.truth.drive === 'tank'), 'a tank drive on pods');
   for (const f of runs) {
     const T = f.truth;
     const r = angularDeadWheels(f);
@@ -298,7 +313,7 @@ test('RAMP_ANGULAR on Pinpoint pods gives the wheel positions and the track widt
     // RR's sign convention: the parallel pod's slope is minus its lateral position; the perpendicular pod's is its x.
     nearIn(r.par[0].ticks * ipt, -T.forwardPodY, TOL.wheelPositionIn, `${f.file} parYTicks`);
     nearIn(r.perp[0].ticks * ipt, T.strafePodX, TOL.wheelPositionIn, `${f.file} perpXTicks`);
-    near(r.trackWidthTicks * ipt, T.trackWidthIn, TOL.trackWidth, `${f.file} track width`);
+    near(r.trackWidthTicks * ipt, rrTrackWidth(T), TOL.trackWidth, `${f.file} track width`);
   }
 });
 
@@ -317,7 +332,7 @@ function angularDriveEncoders(f) {
   return angularRampDriveEncoders(log, inputs, { exclude: probe.feedforward.x.map((x) => !(x > 0)) });
 }
 
-test('RAMP_ANGULAR on drive encoders gives kV, kS, and the tank track width', () => {
+test('RAMP_ANGULAR on drive encoders gives kV, kS, and the track width', () => {
   // Every angular fixture logs the drive encoders, the Pinpoint ones included.
   const runs = ofTest('RAMP_ANGULAR');
   assert.ok(runs.length >= 6);
@@ -331,27 +346,26 @@ test('RAMP_ANGULAR on drive encoders gives kV, kS, and the tank track width', ()
     const expected = T.kSVolts + T.kAAngularVoltsPerInPerS2 * a;
     const off = Math.abs(r.kS - expected) / T.kSVolts;
     assert.ok(off <= TOL.kS, `${f.file} kS ${r.kS.toFixed(4)} vs kS + kA·a ${expected.toFixed(4)} (${(100 * off).toFixed(2)}% of kS)`);
-    if (T.drive === 'tank') near(r.trackWidthTicks * ipt, T.trackWidthIn, TOL.trackWidth, `${f.file} track width`);
+    near(r.trackWidthTicks * ipt, rrTrackWidth(T), TOL.trackWidth, `${f.file} track width`);
   }
 });
 
-test(
-  'RAMP_ANGULAR mecanum track width agrees between drive encoders and dead wheels',
-  {
-    todo:
-      'On the same run of the same mecanum robot (true track width 14.5 in, wheel surface speed ω × 14.5 / 2) the ' +
-      'drive-encoder fit (factor 0.5) gives 7.29 in and the dead-wheel fit (factor 2) gives 14.70 in. Both factors follow ' +
-      'DRIVE-TUNING-SPEC §3.5 (from RR’s page); by the same algebra the tank paths differ by 1/2. To be settled against RR 1.0 ' +
-      'MecanumKinematics and TankKinematics.',
-  },
-  () => {
-    for (const f of ofTest('RAMP_ANGULAR').filter((x) => hasPods(x) && x.truth.drive === 'mecanum')) {
-      const enc = angularDriveEncoders(f).trackWidthTicks * f.truth.wheelInPerTick;
-      const dead = angularDeadWheels(f).trackWidthTicks * f.truth.podInPerTick;
-      near(enc, dead, TOL.trackWidth, `${f.file} drive-encoder track width against the dead-wheel one`);
-    }
-  },
-);
+test('RAMP_ANGULAR track width agrees between drive encoders and dead wheels, and with RR (track + wheelbase) / 2 on mecanum', () => {
+  // The same run of the same robot, fitted both ways: drive encoders (factor 0.5 mecanum, 1 tank) and the feedforward
+  // side of the dead-wheel path (factor 1 mecanum, 2 tank; RR's tuning page uses 2 and 1, which RR's kinematics do not
+  // turn with). Within TOL.trackWidth of each other and of RR's value.
+  const runs = ofTest('RAMP_ANGULAR').filter(hasPods);
+  assert.ok(runs.some((f) => f.truth.drive === 'mecanum') && runs.some((f) => f.truth.drive === 'tank'));
+  for (const f of runs) {
+    const T = f.truth;
+    const enc = angularDriveEncoders(f).trackWidthTicks * T.wheelInPerTick;
+    const dead = angularDeadWheels(f).trackWidthTicks * T.podInPerTick;
+    const rr = T.drive === 'mecanum' ? (T.trackWidthIn + T.wheelbaseIn) / 2 : T.trackWidthIn;
+    near(enc, dead, TOL.trackWidth, `${f.file} drive-encoder track width against the dead-wheel one`);
+    near(enc, rr, TOL.trackWidth, `${f.file} drive-encoder track width against RR's`);
+    near(dead, rr, TOL.trackWidth, `${f.file} dead-wheel track width against RR's`);
+  }
+});
 
 // ------------------------------------------------------------------------------------------------ Pedro coast and ID
 
@@ -437,8 +451,8 @@ test('HEADING_ID and TRANSLATIONAL_ID identify the steady speed per power and th
     const kS = lateral ? T.kSLateralVolts : T.kSVolts;
     const kV = lateral ? T.kVLateralVoltsPerInPerS : T.kVVoltsPerInPerS;
     const kA = axis === 'heading' ? T.kAAngularVoltsPerInPerS2 : lateral ? T.kALateralVoltsPerInPerS2 : T.kAVoltsPerInPerS2;
-    // The turn axis works in wheel-surface in/s: omega = surface speed / (track width / 2).
-    const steady = (volts - kS) / kV / (axis === 'heading' ? T.trackWidthIn / 2 : 1);
+    // The turn axis works in wheel-surface in/s: omega = surface speed / turn radius ((track + wheelbase) / 2, mecanum).
+    const steady = (volts - kS) / kV / (axis === 'heading' ? T.turnRadiusIn : 1);
     near(id.K, steady / power, TOL.firstOrderK, `${f.file} ${axis} K`);
     near(id.tau, kA / kV, TOL.firstOrderTau, `${f.file} ${axis} tau`);
     if (axis === 'forward') near(r.coastKv, power / steady, TOL.firstOrderK, `${f.file} coast kV`);

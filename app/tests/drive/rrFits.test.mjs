@@ -222,11 +222,13 @@ test('RAMP_ANGULAR on drive encoders flags a reversed IMU z as a non-positive tr
   assert.match(res.trackWidth.reason, /IMU orientation/);
 });
 
-test('RAMP_ANGULAR on dead wheels recovers each wheel position and the track width (mecanum ×2, tank ×1)', () => {
+test('RAMP_ANGULAR on dead wheels recovers each wheel position and the track width (mecanum ×1, tank ×2)', () => {
+  // RR 1.0 kinematics: a mecanum wheel turns at ω × trackWidth, a tank wheel at ω × trackWidth / 2. RR's tuning page
+  // uses ×2 and ×1 on the dead-wheel side; Kinetic follows the kinematics, so both sides agree.
   assert.equal(driveEncoderTrackFactor('mecanum'), 0.5);
   assert.equal(driveEncoderTrackFactor('tank'), 1);
-  assert.equal(deadWheelTrackFactor('mecanum'), 2);
-  assert.equal(deadWheelTrackFactor('tank'), 1);
+  assert.equal(deadWheelTrackFactor('mecanum'), 1);
+  assert.equal(deadWheelTrackFactor('tank'), 2);
   const kS = 0.8;
   const kV = 0.0004;
   const trackWidthTicks = 6500;
@@ -234,7 +236,7 @@ test('RAMP_ANGULAR on dead wheels recovers each wheel position and the track wid
   const par1Y = -3100;
   const perpX = -1500;
   const { t, volts, power, speed } = ramp({ kS, kV, seed: 12 });
-  const omega = speed.map((s) => (2 * s) / trackWidthTicks); // (V − kS)/kV × 2 = W·ω
+  const omega = speed.map((s) => s / trackWidthTicks); // mecanum: (V − kS)/kV = W·ω
   const wheel = (k) => ({ pos: integrate(t, omega.map((w) => k * w)) });
   const neg = power.map((p) => -p);
   const inputs = {
@@ -268,6 +270,45 @@ test('RAMP_ANGULAR on dead wheels recovers each wheel position and the track wid
   assert.match(noFf.trackWidth.reason, /RAMP_FORWARD/);
   assert.ok(Number.isFinite(noFf.par[0].ticks), 'wheel positions do not need kS and kV');
 });
+
+for (const drive of ['mecanum', 'tank']) {
+  test(`RAMP_ANGULAR track width is the same from drive encoders and dead wheels, as RR's kinematics turn (${drive})`, () => {
+    // One spin, both sensor paths, the same encoder resolution: a wheel's surface speed is s (ticks/s). RR 1.0 turns a
+    // mecanum wheel at ω × W and a tank wheel at ω × W / 2, so ω = s / W (mecanum) or 2s / W (tank).
+    const kS = 0.8;
+    const kV = 0.0004;
+    const W = 6800;
+    const { t, volts, power, speed } = ramp({ kS, kV, seed: drive === 'tank' ? 14 : 13 });
+    const omega = speed.map((s) => (drive === 'mecanum' ? s / W : (2 * s) / W));
+    const neg = power.map((p) => -p);
+    const enc = {
+      left: [{ power: neg, pos: integrate(t, speed, -1) }],
+      right: [{ power, pos: integrate(t, speed) }],
+      zRate: omega,
+      drive,
+    };
+    const encProbe = angularRampDriveEncoders({ t, volts }, enc);
+    const fromEncoders = angularRampDriveEncoders({ t, volts }, enc, {
+      exclude: plateauMask(encProbe.feedforward),
+      trackExclude: plateauMask(encProbe.trackWidth),
+    });
+    const dead = {
+      powers: [neg, neg, power, power],
+      par: [{ pos: integrate(t, omega.map((w) => 3000 * w)) }],
+      perp: [{ pos: integrate(t, omega.map((w) => -1500 * w)) }],
+      zRate: omega,
+      kS,
+      kV,
+      drive,
+    };
+    const deadProbe = angularRampDeadWheels({ t, volts }, dead);
+    const fromDeadWheels = angularRampDeadWheels({ t, volts }, dead, { trackExclude: plateauMask(deadProbe.trackWidth) });
+    assert.ok(fromEncoders.ok && fromDeadWheels.ok, `${fromEncoders.reason} ${fromDeadWheels.reason}`);
+    rel(fromEncoders.trackWidthTicks, W, 0.01, 'drive encoders');
+    rel(fromDeadWheels.trackWidthTicks, W, 0.01, 'dead wheels');
+    rel(fromDeadWheels.trackWidthTicks, fromEncoders.trackWidthTicks, 0.01, 'dead wheels against drive encoders');
+  });
+}
 
 test('checkSpinAxis: +z passes, a negative z is "reversed z" in words, another axis names it', () => {
   const up = Array.from({ length: 50 }, (_, i) => i / 10);
