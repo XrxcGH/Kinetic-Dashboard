@@ -248,6 +248,7 @@ function combos(simOk, presets) {
     c('m', 'dark', { conn: 'disconnected' });
     c('m', 'light', { conn: 'disconnected' });
     for (const theme of THEMES) c('m', theme, COMPETITION);
+    for (const theme of THEMES) c('min', theme, { pages: ['drivetuning'], tags: ['drivetuning-only'] });
     if (RUNNING && simOk) {
       c('m', 'dark', { run: 'teleop' });
       c('m', 'dark', { run: 'auto' });
@@ -256,6 +257,8 @@ function combos(simOk, presets) {
     for (const size of ['s', 'm', 'w', 'l', 'xl']) for (const theme of THEMES) c(size, theme, deep(theme));
     // Kinetic's smallest window: the Dashboard's deep visit (DEFAULT-TABS-SPEC 9).
     for (const theme of THEMES) c('min', theme, { ...deep(theme), pages: ['dashboard'], tags: ['dashboard-only'] });
+    // Drive Tuning at Kinetic's smallest window: every step, the result card, Apply, and Confirm (item 7 plan S11d).
+    for (const theme of THEMES) c('min', theme, { pages: ['drivetuning'], tags: ['drivetuning-only'] });
     for (const size of ['s', 'm', 'l']) for (const theme of THEMES) c(size, theme, { scale: 1.25 });
     for (const size of ['m', 'l']) for (const theme of THEMES) c(size, theme, { accent: GOLD });
     for (const size of ['s', 'm', 'l']) for (const theme of THEMES) c(size, theme, { conn: 'disconnected' });
@@ -1340,6 +1343,87 @@ async function visitFieldExport(page, combo, p) {
 /** The pages a combo visits: all of them, or only its own list (the min size, plain-browser, level-4, and sweep runs). */
 const comboPages = (combo, pages) => (combo.pages ? pages.filter((p) => combo.pages.includes(p.id)) : pages);
 
+/**
+ * Drive Tuning (item 7 plan S11b to S11d): Setup with the Kinetic follower profile and the safety card checked, the Run
+ * tests step with the forward ramp's test card and its Space card (before and after "The space is clear"), then, through
+ * the dev-only seed (src/pages/drivetuning/auditSeed.dev.ts: a made-up session, nothing sent to the robot), the result
+ * card, Apply, and Confirm with its before and after table.  No test is started: the audit's combos share one simulator.
+ */
+async function visitDriveTuning(page, combo, p) {
+  const body = (id) => page.waitForSelector(`[data-step-body="${id}"]`, { timeout: 5000 });
+  const ok = await step(combo, p, 'Setup: Kinetic follower', async () => {
+    await body('setup');
+    const picked = await page.evaluate(() => {
+      const r = document.querySelector('[data-step-body="setup"] input[type="radio"][value="kinetic"]');
+      r?.click();
+      return !!r;
+    });
+    if (!picked) throw new Error('The Kinetic follower profile is not in the Setup step');
+    await page.waitForSelector('[data-safety-check]', { timeout: 3000 });
+    await page.evaluate(() => {
+      const c = document.querySelector('[data-safety-check]');
+      if (c && !c.checked) c.click();
+    });
+    await settle(page, 250);
+    await capture(page, combo, p, 'Setup: Kinetic follower');
+  });
+  if (!ok) return;
+  const run = await step(combo, p, 'Run tests', async () => {
+    const cont = await page.evaluate(() => {
+      const b = document.querySelector('[data-setup-continue]');
+      if (b && !b.disabled) b.click();
+      return b ? !b.disabled : null;
+    });
+    if (!cont) throw new Error(cont === null ? 'No "Continue to Run tests" button in Setup' : '"Continue to Run tests" is disabled after choosing a profile and checking the safety card');
+    await body('run');
+    await settle(page, 250);
+    await capture(page, combo, p, 'Run tests');
+  });
+  if (run) {
+    await step(combo, p, 'Run tests: Forward ramp', async () => {
+      const has = await page.evaluate(() => {
+        const b = document.querySelector('[data-step-body="run"] button[data-test="RAMP_FORWARD"]');
+        b?.click();
+        return !!b;
+      });
+      if (!has) throw new Error('No Forward ramp test in the Run tests list');
+      await page.waitForSelector('[data-test-card="RAMP_FORWARD"]', { timeout: 3000 });
+      await settle(page, 250);
+      await capture(page, combo, p, 'Run tests: Forward ramp');
+      const acked = await page.evaluate(() => {
+        const b = document.querySelector('[data-ack-space]');
+        b?.click();
+        return !!b;
+      });
+      if (acked) {
+        await settle(page, 250);
+        await capture(page, combo, p, 'Run tests: space is clear');
+      }
+    });
+  }
+  const seeded = await page.evaluate(() => typeof window.__kineticDriveTuningSeed === 'function');
+  if (!seeded) {
+    errors.push({ combo: combo.label, where: `${p.label} › seed`, message: 'window.__kineticDriveTuningSeed is missing (a production build?): the result card, Apply, and Confirm were not laid out' });
+    return;
+  }
+  const screens = [
+    ['run', 'Run tests: result card', '[data-result-card]'],
+    ['apply', 'Apply', '[data-step-body="apply"]'],
+    ['confirm', 'Confirm: before and after', '[data-validation-table]'],
+  ];
+  for (const [id, state, sel] of screens) {
+    await step(combo, p, state, async () => {
+      const res = await page.evaluate((s) => window.__kineticDriveTuningSeed(s), id);
+      if (res !== 'ok') throw new Error(`The Drive Tuning seed failed: ${res}`);
+      await body(id);
+      await page.waitForSelector(sel, { timeout: 4000 });
+      await settle(page, 350);
+      await capture(page, combo, p, state, { shotAlways: true });
+    });
+  }
+  await closeDialogs(page);
+}
+
 async function auditCombo(browser, combo, allPages) {
   const pages = comboPages(combo, allPages);
   if (!pages.length) return;
@@ -1374,6 +1458,7 @@ async function auditCombo(browser, combo, allPages) {
       }
       if (p.id === 'autobuilder') await visitAutoBuilder(page, combo, p);
       if (p.id === 'controllers') await visitControllers(page, combo, p);
+      if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
       if (p.id === 'dashboard' && combo.sidePanel) await visitSidePanel(page, combo, p);
       if (combo.shellMenus) await visitMenus(page, combo, p);
       if (combo.deep) {

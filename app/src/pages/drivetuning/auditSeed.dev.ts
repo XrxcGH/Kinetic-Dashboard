@@ -1,0 +1,105 @@
+// Dev-only layout hook for the UI audit (item 7 plan S11d; scripts/ui-audit/audit.mjs visitDriveTuning).  Loaded only in
+// dev builds (DriveTuningPage.tsx imports it behind import.meta.env.DEV) and only registered while the audit runs
+// (globalThis.__kineticAudit).  window.__kineticDriveTuningSeed(step) fills the page's session with one made-up
+// session on the Kinetic follower profile: a forward ramp run (synthetic samples from a simple drivetrain model, analyzed
+// by analyze.ts like a real run), its values accepted and applied live, and a Line validation run before and after the
+// apply.  Then it opens `step`.  The audit uses it to lay out the result card, Apply, and Confirm in every window size
+// and theme without moving a robot; the real flow is walked on the simulator.  Nothing is sent to a robot and nothing is
+// written; generic names only.
+import type { DriveTestKind } from '@shared/protocol';
+import { analyzeRun, type TestRun } from './analyze';
+import { validationMetrics } from './confirmModel';
+import type { DriveStepId } from './pageState';
+import { drivePage, useDrivePage } from './pageStore';
+import { blankSetup } from './setupModel';
+
+const RAMP_COLUMNS = ['t', 'phase', 'p0', 'p1', 'p2', 'p3', 'vbatt', 'x', 'y', 'h', 'vx', 'vy', 'w'];
+
+/** A forward ramp: power rises 0.1 per second, the robot follows kS = 1 V and kV = 0.19 V per in/s with some lag. */
+function rampRun(): TestRun {
+  const rows: number[][] = [];
+  const V = 12.9;
+  let v = 0;
+  let x = 0;
+  for (let i = 0; i <= 275; i++) {
+    const t = i * 0.02;
+    const p = Math.min(0.9, 0.1 * t);
+    const target = Math.max(0, (p * V - 1.0) / 0.19);
+    v += (target - v) * 0.25;
+    x += v * 0.02;
+    rows.push([t, 1, p, p, p, p, V - 0.01 * t, x, 0, 0, v, 0, 0]);
+    if (x > 72) break;
+  }
+  return { test: 'RAMP_FORWARD', ok: true, message: null, values: { test: 'RAMP_FORWARD', endReason: 'distance', distanceIn: x }, columns: RAMP_COLUMNS, rows };
+}
+
+/** A Line validation run: along, cross, and heading errors that shrink with better gains (`scale`). */
+function lineRun(scale: number): TestRun {
+  const rows: number[][] = [];
+  for (let i = 0; i <= 200; i++) {
+    const t = i * 0.02;
+    rows.push([t, scale * Math.sin(t * 2) * 1.2, scale * Math.sin(t * 3) * 0.5, scale * Math.cos(t * 2.5) * 1.5]);
+  }
+  const values = {
+    run: 'Line',
+    segments: [
+      { errorXIn: 0.4 * scale, errorYIn: -0.2 * scale, errorHeadingDeg: 0.8 * scale },
+      { errorXIn: -0.3 * scale, errorYIn: 0.1 * scale, errorHeadingDeg: -0.5 * scale },
+    ],
+    peakAlongIn: 1.2 * scale,
+    rmsAlongIn: 0.85 * scale,
+    peakCrossIn: 0.5 * scale,
+    rmsCrossIn: 0.35 * scale,
+    peakHeadingDeg: 1.5 * scale,
+    rmsHeadingDeg: 1.06 * scale,
+  };
+  return { test: 'VALIDATE', ok: true, message: null, values, columns: ['t', 'ea', 'ec', 'eh'], rows };
+}
+
+function seed(step: DriveStepId): string {
+  drivePage.reset();
+  const setup = blankSetup('mecanum', 'pinpoint', false);
+  setup.motors = {
+    fl: { name: 'frontLeft', direction: 'REVERSE' },
+    fr: { name: 'frontRight', direction: 'FORWARD' },
+    bl: { name: 'backLeft', direction: 'REVERSE' },
+    br: { name: 'backRight', direction: 'FORWARD' },
+  };
+  setup.locNames = { device: 'pinpoint' };
+  setup.imu.name = 'imu';
+  drivePage.chooseProfile('kinetic', false);
+  drivePage.update({ setup, safetyChecked: true, setupDone: true }, false);
+
+  const test: DriveTestKind = 'RAMP_FORWARD';
+  const run = rampRun();
+  const rec = drivePage.addRun({ test, variant: 'default', run, params: {}, stopReason: null });
+  const a = analyzeRun(run, { profile: 'kinetic', drive: 'mecanum', localizer: 'pinpoint' });
+  useDrivePage.setState({ selectedTest: test });
+  if (!a.ok) return `The made-up ramp did not analyze: ${a.reason ?? 'no reason'}`;
+  drivePage.accept(a, 'default', [], false);
+
+  const now = Date.now();
+  const before = lineRun(1);
+  const after = lineRun(0.45);
+  const mb = validationMetrics(before.values);
+  const ma = validationMetrics(after.values);
+  drivePage.addRun({ test: 'VALIDATE', variant: 'Line', run: before, params: { run: 'Line' }, stopReason: null });
+  if (mb) drivePage.addValidation({ run: 'Line', time: now - 60_000, metrics: mb });
+  for (const v of a.values) {
+    const id = v.key === 'kS' ? 'controller.feedforward.kStatic' : `controller.feedforward.${v.key}`;
+    drivePage.logTarget(id, { liveBefore: 0, liveApplied: v.value, readBack: v.value, liveTime: now - 30_000 });
+  }
+  drivePage.update({ applied: true, applyTime: now - 30_000 }, false);
+  drivePage.addRun({ test: 'VALIDATE', variant: 'Line', run: after, params: { run: 'Line' }, stopReason: null });
+  if (ma) drivePage.addValidation({ run: 'Line', time: now, metrics: ma });
+  // The run records carry their own time; keep "before" before the apply.
+  useDrivePage.setState((s) => ({
+    runs: s.runs.map((r) => (r.id === rec.id ? { ...r, time: now - 90_000 } : r.test === 'VALIDATE' && r.run === before ? { ...r, time: now - 60_000 } : r)),
+  }));
+  const reason = drivePage.goTo(step, false);
+  if (reason) useDrivePage.setState({ step });
+  return 'ok';
+}
+
+const G = globalThis as typeof globalThis & { __kineticAudit?: unknown; __kineticDriveTuningSeed?: (step: DriveStepId) => string };
+if (G.__kineticAudit) G.__kineticDriveTuningSeed = seed;

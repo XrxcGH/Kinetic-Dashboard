@@ -1,6 +1,11 @@
-// adb.* : list devices, connect over Wi-Fi, install the APK, restart the Robot Controller app.
-import type { AdbDevice, CommandResult, ProcHandle } from '../../shared/ipc';
-import { parseDevices } from '../lib/parse';
+// adb.* : list devices, connect over Wi-Fi, install the APK, restart the Robot Controller app, and the read-only USB
+// log pull (listFiles, pullLog: DIAGNOSTICS-SPEC §4.6, plan 6b T17 and P8).
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { app } from 'electron';
+import type { AdbDevice, AdbFile, CommandResult, ProcHandle } from '../../shared/ipc';
+import { isDeviceLogDir, isDevicePullPath, usbDeviceFolder, usbLocalName } from '../../shared/ipc';
+import { parseDevices, parseLsLong } from '../lib/parse';
 import { startProc } from './proc';
 import { detectTools } from './tools';
 import { absPath, exists, notOption, run, str, type Handler } from './util';
@@ -76,6 +81,61 @@ async function shellCmd(cmd: unknown, serial: unknown): Promise<CommandResult> {
   return run(adb(), [...serialArgs(serial), 'shell', c], { timeoutMs: 60_000 });
 }
 
+/**
+ * adb's own failures (no device, unauthorized, offline, more than one device), as opposed to a folder `ls` cannot read.
+ * adb prefixes them with its own file name, so on Windows they start with "adb.exe:".
+ */
+const ADB_ERROR = /(^|\n)\s*(error|adb(?:\.exe)?):/i;
+
+/** At most this many folders per listFiles call (the panel asks for three). */
+const MAX_LIST_DIRS = 8;
+
+async function listFiles(dirsArg: unknown, serial: unknown): Promise<AdbFile[]> {
+  if (!Array.isArray(dirsArg) || dirsArg.length === 0 || dirsArg.length > MAX_LIST_DIRS) {
+    throw new Error(`dirs must be a list of 1 to ${MAX_LIST_DIRS} device folders`);
+  }
+  const dirs = dirsArg.map((d) => {
+    if (!isDeviceLogDir(d)) throw new Error(`Kinetic lists only folders under /sdcard/: ${String(d)}`);
+    // A trailing slash lists the folder's contents even when it is a symlink (/sdcard itself is one).
+    return d.endsWith('/') ? d : `${d}/`;
+  });
+  const s = serialArgs(serial);
+  const out: AdbFile[] = [];
+  const seen = new Set<string>();
+  for (const dir of dirs) {
+    // One string for the device shell; isDeviceLogDir allows no quote, so single quotes keep spaces in one argument.
+    const r = await run(adb(), [...s, 'shell', `ls -l '${dir}'`], { timeoutMs: 20_000 });
+    if (!r.ok && ADB_ERROR.test(r.stderr)) throw new Error(r.stderr.trim());
+    if (r.code === -1 && !r.stdout) throw new Error(r.stderr.trim() || 'adb did not answer');
+    // A missing or unreadable folder prints its error and lists nothing; the readable entries still count.
+    for (const f of parseLsLong(r.stdout, { dir })) {
+      if (seen.has(f.path)) continue;
+      seen.add(f.path);
+      out.push(f);
+    }
+  }
+  return out;
+}
+
+async function pullLog(remoteArg: unknown, serial: unknown, destArg: unknown): Promise<string> {
+  if (!isDevicePullPath(remoteArg)) throw new Error(`Kinetic pulls only files under /sdcard/: ${String(remoteArg)}`);
+  const s = serialArgs(serial);
+  const dest =
+    destArg === undefined || destArg === null || destArg === ''
+      ? path.join(app.getPath('userData'), 'robot-logs', usbDeviceFolder(s[1]), usbLocalName(remoteArg))
+      : absPath(destArg, 'destination file');
+  await fsp.mkdir(path.dirname(dest), { recursive: true });
+  // Pull next to the destination, then rename, so a pull that fails halfway never leaves a cut file under the real name.
+  const part = `${dest}.kinetic-part`;
+  const r = await run(adb(), [...s, 'pull', remoteArg, part], { timeoutMs: 180_000 });
+  if (!r.ok) {
+    await fsp.rm(part, { force: true }).catch(() => undefined);
+    throw new Error((r.stderr || r.stdout).trim() || 'adb pull failed');
+  }
+  await fsp.rename(part, dest);
+  return dest;
+}
+
 export const adbHandlers = {
   'adb.devices': devices,
   'adb.connect': connect,
@@ -84,4 +144,6 @@ export const adbHandlers = {
   'adb.restartRobotApp': restartRobotApp,
   'adb.pull': pull,
   'adb.shell': shellCmd,
+  'adb.listFiles': listFiles,
+  'adb.pullLog': pullLog,
 } satisfies Record<string, Handler>;

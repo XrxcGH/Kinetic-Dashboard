@@ -13,6 +13,7 @@ import { batteryTopic, useBatteryVolts } from '../robot/selectors';
 import { toNumber } from '../robot/history';
 import { isElectron, native } from '../lib/ipc';
 import { useProjectDir, chooseProjectDir } from '../lib/appSettings';
+import { navigate } from '../lib/nav';
 import { notify, notifyError } from '../components/toast';
 import { askConfirm } from '../components/Modal';
 import { browserDownload, fileStamp } from '../lib/files';
@@ -374,6 +375,9 @@ export default function TestDayPage() {
             <button className={`btn ${candidates.length === 0 ? '' : 'primary'}`} onClick={openFile}>
               <Icon name="folder" /> Open a checklist…
             </button>
+            <button className="btn ghost" onClick={() => navigate('drivetuning')} title="Drive Tuning: measure the drivetrain and tune its constants, step by step">
+              <Icon name="robot" /> Drive Tuning
+            </button>
             {isElectron && !projectDir && (
               <button className="btn ghost" onClick={() => void chooseProjectDir()}>
                 Choose the project folder
@@ -450,6 +454,9 @@ export default function TestDayPage() {
               )}
               <button className="btn" onClick={newSession} title="Clear all results of this checklist">
                 New session
+              </button>
+              <button className="btn" onClick={() => navigate('drivetuning')} title="Drive Tuning: measure the drivetrain and tune its constants, step by step">
+                <Icon name="robot" /> Drive Tuning
               </button>
               <button className="btn primary" onClick={exportReport} title="Write a markdown report with every result, note, and capture">
                 <Icon name="download" /> Export report

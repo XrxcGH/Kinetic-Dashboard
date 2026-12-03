@@ -1,8 +1,9 @@
 // Robot Web Apps: the web pages served by the robot (RC console, FTC Dashboard, Panels, Pedro tuner, Limelight),
-// with reachability, an embedded tabbed viewer (<webview>), and launchers for desktop tools and docs.  The RC console
-// is always listed; the others are listed when they answer or this robot uses them (the project's Gradle files name
-// the library, or the robot has a Limelight).  The rest wait under "Not found on this robot", so a team without them
-// does not see a wall of "No answer" cards.
+// with reachability, an embedded tabbed viewer (<webview>), the tools running alongside Kinetic in the robot code
+// (integrations/RunningAlongside.tsx), and launchers for desktop tools and docs.  The RC console is always listed; the
+// others are listed when they answer or this robot uses them (the project's Gradle files name the library, or the
+// robot has a Limelight).  The rest wait under "Not found on this robot", so a team without them does not see a wall
+// of "No answer" cards.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import type { ToolsInfo } from '@shared/ipc';
@@ -16,6 +17,7 @@ import { GRADLE_FILES, GRADLE_LIB_PATTERNS } from '../tuning/drive/detect';
 import { PRODUCT } from '@shared/names';
 import { Icon, type IconName } from '../components/icons';
 import { Callout, CardHead } from '../components/pageKit';
+import { RunningAlongside } from './integrations/RunningAlongside';
 import './code/code.css';
 import './integrations/integrations.css';
 import { rovingKeyDown, rovingTabIndex } from '../lib/a11y';
@@ -47,9 +49,9 @@ const APPS: WebApp[] = [
   { id: 'rc', name: 'Robot Controller console', icon: 'cpu', desc: 'The Control Hub’s own pages: configuration, OpMode list, logs, OnBot Java, and updates.', url: (h) => `http://${h}:8080` },
   { id: 'dash', name: 'FTC Dashboard', icon: 'chart', desc: 'ACME Robotics FTC Dashboard, when the project includes it.', url: (h) => `http://${h}:8080/dash`, lib: 'dash', onRcServer: true },
   { id: 'panels', name: 'Panels', icon: 'grid', desc: 'FTControl Panels, when the project includes it.', url: (h) => `http://${h}:8001`, lib: 'panels' },
-  { id: 'pedro', name: 'Pedro Pathing tuner', icon: 'route', desc: 'Pedro Pathing tuning and path visualizer.', url: (h) => `http://${h}:10158`, lib: 'pedro' },
-  { id: 'll', name: 'Limelight (through the robot)', icon: 'eye', desc: `Limelight settings and pipelines, forwarded by the ${PRODUCT} robot library over the robot Wi-Fi.`, url: (h) => `http://${h}:5801`, lib: 'limelight' },
-  { id: 'llstream', name: 'Limelight camera stream', icon: 'video', desc: 'The raw Limelight video stream (MJPEG).', url: (h) => `http://${h}:5800`, noEmbed: true, lib: 'limelight' },
+  { id: 'pedro', name: 'Pedro Pathing tuner', icon: 'route', desc: 'Pedro Pathing’s tuning pages. They answer only while its AutoTune OpMode runs, on ports 10158 and 12649.', url: (h) => `http://${h}:10158`, lib: 'pedro' },
+  { id: 'll', name: 'Limelight (through the robot)', icon: 'eye', desc: `Limelight settings and pipelines over the robot Wi-Fi: forwarded by ${PRODUCT}, or by Panels’ or FTC Dashboard’s Limelight proxy when those run.`, url: (h) => `http://${h}:5801`, lib: 'limelight' },
+  { id: 'llstream', name: 'Limelight camera stream', icon: 'video', desc: 'The raw Limelight video stream (MJPEG), forwarded over the robot Wi-Fi like the Limelight settings.', url: (h) => `http://${h}:5800`, noEmbed: true, lib: 'limelight' },
   { id: 'llusb', name: 'Limelight (USB, direct)', icon: 'usb', desc: 'When the Limelight is plugged straight into this laptop by USB.', url: () => 'http://172.29.0.1:5801', lib: 'limelight' },
   { id: 'lllocal', name: 'Limelight (limelight.local)', icon: 'wifi', desc: 'When the Limelight is on the same network as this laptop.', url: () => 'http://limelight.local:5801', lib: 'limelight' },
 ];
@@ -307,6 +309,7 @@ export default function IntegrationsPage() {
               </details>
             )}
           </section>
+          <RunningAlongside />
           <ToolsSection libs={libs} />
         </>
       )}

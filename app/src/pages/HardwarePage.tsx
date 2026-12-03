@@ -1,6 +1,7 @@
-// Hardware: the robot configuration's devices grouped by type, a check of the device names the code expects
-// (one letter or a capital off is the usual mistake), live readings (hardware monitor), and the device tester
-// (hold-to-run motor power, servo positions, STOP ALL) through the built-in "Kinetic Device Tester" OpMode.
+// Hardware: Robot health first (the Hubs and Loop cards, pages/hardware/HealthSection.tsx), then the robot
+// configuration's devices grouped by type, a check of the device names the code expects (one letter or a capital off
+// is the usual mistake), live readings (hardware monitor), and the device tester (hold-to-run motor power, servo
+// positions, STOP ALL) through the built-in "Kinetic Device Tester" OpMode.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEVICE_TESTER_OPMODE, type DeviceInfo, type DeviceType } from '@shared/protocol';
 import { useRobot } from '../robot/store';
@@ -17,6 +18,7 @@ import { isElectron, native } from '../lib/ipc';
 import { joinPath } from '../lib/paths';
 import { StateIcon } from '../widgets/basic/common';
 import { NotConnected } from '../components/notConnected';
+import { HealthSection } from './hardware/HealthSection';
 import '../components/panelKit.css';
 import './hardware/hardware.css';
 
@@ -273,12 +275,15 @@ function DevicesTable({ devices, connected }: { devices: DeviceInfo[]; connected
   return (
     <div className="col" style={{ gap: 18 }}>
       {byType.map(([type, list]) => {
-        const props = sortProps(Array.from(new Set(list.flatMap((d) => hw.get(d.name) ?? []))));
+        // a hub's nine readings are in the Hubs card (Robot health) above, with their units and verdicts: here they
+        // would only make the table scroll sideways
+        const props = type === 'LynxModule' ? [] : sortProps(Array.from(new Set(list.flatMap((d) => hw.get(d.name) ?? []))));
         return (
           <div key={type} className="col" style={{ gap: 8 }}>
             <h3 className="sp-section-title">
               {TYPE_LABEL[type] ?? type} <span className="badge off">{list.length}</span>
             </h3>
+            {type === 'LynxModule' && <div className="hint">Readings for each hub are in the Hubs card above.</div>}
             <div className="table-box">
               <table className="table" aria-label={TYPE_LABEL[type] ?? type}>
                 <thead>
@@ -644,6 +649,7 @@ export default function HardwarePage() {
           <HwMonitorSwitch />
         </div>
       </div>
+      <HealthSection />
       <ExpectedNames devices={devices} checked={!!devicesMsg} />
       <PanelCard icon="usb" title="Configured devices" sub={monitorOn ? 'Live readings are on' : undefined}>
         <div className="sp-col" style={{ gap: 12 }}>

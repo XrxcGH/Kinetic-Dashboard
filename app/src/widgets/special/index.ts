@@ -1,5 +1,5 @@
 // Specialized widgets: field, camera, Limelight, shot table, trajectory, tuners, hardware, choosers, drive, robot
-// inputs, tunables, and mechanisms.
+// inputs, tunables, mechanisms, and hub health.
 import type { WidgetDefinition } from '../../dashboard/types';
 import { fieldWidget } from './FieldWidget';
 import { cameraWidget } from './CameraWidget';
@@ -13,6 +13,7 @@ import { mecanumWidget, odometryWidget, robotSpeedWidget } from './DriveWidgets'
 import { inputGroup } from './InputGroupWidget';
 import { tunableListWidget } from './TunablesWidget';
 import { mechanismsWidget } from './MechanismWidgets';
+import { hubHealthWidget } from './HubHealthWidget';
 
 export const specialWidgets: WidgetDefinition[] = [
   fieldWidget,
@@ -30,4 +31,5 @@ export const specialWidgets: WidgetDefinition[] = [
   mechanismsWidget,
   inputGroup,
   tunableListWidget,
+  hubHealthWidget,
 ];

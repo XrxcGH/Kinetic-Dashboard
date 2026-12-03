@@ -73,6 +73,90 @@ export interface BuildOptions {
   extraArgs?: string[];
 }
 export interface AdbDevice { serial: string; state: string; model?: string; transport: 'usb' | 'wifi' }
+/** One regular file on an Android device, from `ls -l` (adb.listFiles). */
+export interface AdbFile {
+  /** Full device path, e.g. /sdcard/robotControllerLog.txt. */
+  path: string;
+  /** The file name as `ls` printed it (may contain spaces). */
+  name: string;
+  size: number;
+  /** Modification time, epoch ms, by the device's clock. */
+  modified: number;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// USB log pull rules (DIAGNOSTICS-SPEC §4.6, plan 6b T17 and P8), shared by electron/ipc/adb.ts (which enforces them)
+// and the USB panel (pages/logs/UsbLogs.tsx).  Pure, so tests/diag/usbLogs.test.mjs imports this file directly.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The device folders the USB panel lists: the top of shared storage, FIRST, and the match logs. */
+export const USB_LOG_DIRS: readonly string[] = ['/sdcard/', '/sdcard/FIRST/', '/sdcard/FIRST/matchlogs/'];
+
+/** A folder adb.listFiles may list: under /sdcard/, only letters, digits, space, and _ . / -, and no "..". */
+export function isDeviceLogDir(dir: unknown): dir is string {
+  return typeof dir === 'string' && dir.length <= 200 && /^\/sdcard\/[A-Za-z0-9 _./-]*$/.test(dir) && !dir.includes('..');
+}
+
+/** A file adb.pullLog may pull: under /sdcard/, not a folder, no "..", no backslash or control characters. */
+export function isDevicePullPath(p: unknown): p is string {
+  return (
+    typeof p === 'string' &&
+    p.length <= 300 &&
+    p.startsWith('/sdcard/') &&
+    !p.endsWith('/') &&
+    !p.includes('..') &&
+    !/[\u0000-\u001f\u007f\\]/.test(p)
+  );
+}
+
+/** What a device file is to the USB panel: a robot or driver station log, a match log, or a configuration file. */
+export type UsbFileKind = 'log' | 'match' | 'config';
+
+/**
+ * The panel's candidates: `*Log*.txt` (and rotated `.txt.1`) at the top of shared storage and in FIRST, every file in
+ * FIRST/matchlogs, and the configuration files FIRST/*.xml.  Anything else is null (not offered).
+ */
+export function usbFileKind(path: string): UsbFileKind | null {
+  const m = /^\/sdcard\/(?:(FIRST\/matchlogs\/)|(FIRST\/))?([^/]+)$/.exec(path);
+  if (!m) return null;
+  const name = m[3];
+  if (m[1]) return 'match';
+  if (m[2] && /\.xml$/i.test(name)) return 'config';
+  return /log/i.test(name) && /\.txt(\.\d+)?$/i.test(name) ? 'log' : null;
+}
+
+/** The candidate files of an adb.listFiles result, each once: logs, then match logs (newest first), then configurations by name. */
+export function usbCandidates(files: readonly AdbFile[]): (AdbFile & { kind: UsbFileKind })[] {
+  const seen = new Set<string>();
+  const out: (AdbFile & { kind: UsbFileKind })[] = [];
+  for (const f of files) {
+    const kind = usbFileKind(f.path);
+    if (!kind || seen.has(f.path)) continue;
+    seen.add(f.path);
+    out.push({ ...f, kind });
+  }
+  const order: Record<UsbFileKind, number> = { log: 0, match: 1, config: 2 };
+  return out.sort(
+    (a, b) =>
+      order[a.kind] - order[b.kind] ||
+      (a.kind === 'config' ? a.name.localeCompare(b.name) : b.modified - a.modified || a.name.localeCompare(b.name)),
+  );
+}
+
+/** The laptop folder name for a device's pulled files (`<userData>/robot-logs/<this>/`): the serial, safe on every OS. */
+export function usbDeviceFolder(serial: string | null | undefined): string {
+  const s = (serial ?? '').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80);
+  return !s || /^\.+$/.test(s) ? 'device' : s;
+}
+
+/** The laptop file name for a pulled device file: its base name with the characters Windows refuses replaced. */
+export function usbLocalName(devicePath: string): string {
+  const base = devicePath.slice(devicePath.lastIndexOf('/') + 1);
+  let s = base.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/[. ]+$/, '');
+  if (!s) s = 'file.txt';
+  if (/^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(s)) s = `_${s}`;
+  return s.slice(0, 180);
+}
 
 export interface TunableChange {
   className: string; // JVM class name, e.g. org.firstinspires.ftc.teamcode.RobotConstants$Shooter
@@ -346,6 +430,17 @@ export interface KineticNativeApi {
     restartRobotApp(serial?: string): Promise<CommandResult>;
     pull(remote: string, local: string, serial?: string): Promise<CommandResult>;
     shell(cmd: string, serial?: string): Promise<CommandResult>;
+    /**
+     * The regular files in each device folder (one `ls -l` per folder, parsed by parseLsLong).  Every folder must pass
+     * isDeviceLogDir (under /sdcard/, no ".."); a folder that does not exist lists nothing.  Throws on an adb error
+     * (no device, unauthorized, offline).
+     */
+    listFiles(dirs: string[], serial?: string): Promise<AdbFile[]>;
+    /**
+     * Pulls one device file (isDevicePullPath: under /sdcard/, no "..") and returns the laptop path: destFile when given
+     * (Save as…), else `<userData>/robot-logs/<usbDeviceFolder(serial)>/<usbLocalName(remote)>`.  Read-only on the device.
+     */
+    pullLog(remote: string, serial?: string, destFile?: string): Promise<string>;
   };
   proc: {
     kill(id: string): Promise<void>;

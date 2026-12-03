@@ -1,0 +1,398 @@
+/* Robot health (DIAGNOSTICS-SPEC §4.2, §4.7): the Hubs card and Hub health widget (widgets/special/HubHealthWidget.tsx),
+   the Loop card (pages/hardware/LoopCard.tsx), the Robot health section (pages/hardware/HealthSection.tsx), and the
+   Hub LED codes dialog (components/diag/HubLedHelp.tsx).  diag- prefix.  Colors come from the theme variables only;
+   every state is also an icon and words (badges), never color alone.  Loads after components/panelKit.css. */
+
+/* ------------------------------------------------------------------------------------------------ shared */
+.diag-link {
+  /* a 24 px tall target in running text: the padding grows the box and the negative margin keeps the line height */
+  padding: 3px 0;
+  margin: -3px 0;
+  min-height: 24px;
+  background: none;
+  border: none;
+  border-radius: var(--radius-xs, 6px);
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.diag-link:hover {
+  color: var(--accent-strong, var(--accent));
+}
+.diag-link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.diag-link:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+/* verdict badges may hold a sentence: they wrap instead of running out of a narrow cell */
+.badge.diag-badge {
+  white-space: normal;
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.diag-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+.diag-nr {
+  font-size: 12px;
+}
+.diag-serial {
+  user-select: all;
+}
+.diag-nowrap {
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------------------------------------ LED button */
+.btn.diag-led-btn {
+  gap: 7px;
+}
+.diag-led-dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: conic-gradient(var(--go) 0 33%, var(--accent) 0 66%, var(--warn) 0);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+/* ------------------------------------------------------------------------------------------------ hub table */
+.diag-hubs {
+  min-width: 0;
+}
+.diag-hub-table td {
+  vertical-align: top;
+}
+.diag-hub-table td.diag-col-input {
+  min-width: 10.5em;
+}
+.diag-hub-id {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+  max-width: 220px;
+}
+.diag-hub-name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.diag-hub-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.diag-hub-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.diag-kv {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 120px), 1fr));
+  gap: 10px 14px;
+  margin: 0;
+}
+.diag-kv > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.diag-kv dt {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.diag-kv dd {
+  margin: 0;
+  min-width: 0;
+}
+
+/* the widget's compact list */
+.diag-widget {
+  gap: 8px;
+}
+.diag-widget-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.diag-widget-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+}
+.diag-hub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.diag-hub-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 7px 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--inner-radius, var(--radius-sm));
+}
+.diag-hub-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.btn.diag-hub-item-led {
+  align-self: flex-start;
+}
+.diag-hub-item-vals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font-size: 13px;
+}
+
+/* ------------------------------------------------------------------------------------------------ motor current */
+.diag-motors {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  container: diag-motors / inline-size;
+}
+.diag-motor-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.diag-motor-hub {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.diag-motor-row {
+  display: grid;
+  grid-template-columns: minmax(0, 13em) minmax(60px, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+  font-size: 13px;
+}
+.diag-motor-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.diag-motor-val {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.diag-bar {
+  position: relative;
+  height: 10px;
+  min-width: 0;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill, 999px);
+  overflow: hidden;
+}
+.diag-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+  border-radius: inherit;
+  transition: width var(--dur, 180ms) var(--ease, ease-out);
+}
+.diag-bar.above .diag-bar-fill {
+  background: var(--stop);
+}
+.diag-bar-mark {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: var(--diag-mark, 80%);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text);
+}
+.diag-motor-scale {
+  margin: 0;
+}
+@container diag-motors (max-width: 480px) {
+  .diag-motor-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  }
+  .diag-motor-row .diag-bar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .diag-bar-fill {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------ Robot health section */
+.diag-section {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.diag-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+}
+.diag-head-meta {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.diag-head-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.diag-slot:empty {
+  display: none;
+}
+.diag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.diag-list-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 12px;
+  min-width: 0;
+  padding: 9px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--inner-radius, var(--radius-sm));
+  font-size: 13px;
+  line-height: 1.45;
+}
+.diag-list-item > .diag-stack {
+  flex: 1 1 260px;
+}
+.diag-raw {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.diag-subhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.diag-focus:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius);
+}
+
+/* ------------------------------------------------------------------------------------------------ Loop card */
+.diag-loop-chart {
+  height: 72px;
+  min-width: 0;
+  position: relative;
+}
+.diag-loop-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ------------------------------------------------------------------------------------------------ help dialog */
+.diag-help {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.diag-help p {
+  margin: 0;
+}
+.diag-help-title {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.diag-help-table th[scope='row'] {
+  position: static;
+  min-width: 140px;
+  max-width: 220px;
+  background: none;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.diag-help-table tr:last-child th[scope='row'] {
+  border-bottom: 0;
+}
+.diag-help-table td {
+  vertical-align: top;
+}

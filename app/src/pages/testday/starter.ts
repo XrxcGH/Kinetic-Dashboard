@@ -1,5 +1,8 @@
 // The starter checklist Test Day offers when the project has none, and how it finds a checklist by itself.
-import { DEVICE_TESTER_OPMODE, type OpModeInfo } from '@shared/protocol';
+import { DEVICE_TESTER_OPMODE, DRIVE_TUNING_OPMODE, type OpModeInfo } from '@shared/protocol';
+
+/** Kinetic's own tool OpModes: never listed as the team's OpModes to run. */
+const KINETIC_TOOL_OPMODES = new Set<string>([DEVICE_TESTER_OPMODE, DRIVE_TUNING_OPMODE]);
 
 /** Checklist file names Test Day opens by itself from the project's docs folder (the first one found). */
 export const AUTO_NAMES = ['TEST_DAY.md', 'TEST-DAY.md', 'test_day.md', 'test-day.md'];
@@ -11,7 +14,7 @@ export const HAS_BOX = /^\s*[-*+]\s+\[[ xX]\]\s/m;
  * gets Run buttons) and the active configuration; without one it uses placeholders the team edits.
  */
 export function starterChecklist(opModes: OpModeInfo[], configName: string | undefined): string {
-  const user = opModes.filter((o) => o.flavor !== 'SYSTEM' && !o.name.startsWith('$') && o.name !== DEVICE_TESTER_OPMODE);
+  const user = opModes.filter((o) => o.flavor !== 'SYSTEM' && !o.name.startsWith('$') && !KINETIC_TOOL_OPMODES.has(o.name));
   const tele = user.filter((o) => o.flavor === 'TELEOP');
   const autos = user.filter((o) => o.flavor === 'AUTONOMOUS');
   const q = (o: OpModeInfo) => `"${o.name}"`;
@@ -40,6 +43,7 @@ export function starterChecklist(opModes: OpModeInfo[], configName: string | und
       : '- [ ] **3.1** Run your TeleOp and drive forward, back, left, and right slowly: every wheel turns the right way',
     '- [ ] **3.2** Turn in place both ways: the heading changes the right way',
     '- [ ] **3.3** STOP works from the Driver Station and from Kinetic',
+    '- [ ] **3.4** Drive tuned this battery set: yes or no ____ (Drive Tuning page)',
     '',
     '## 4. Mechanisms',
     '',
