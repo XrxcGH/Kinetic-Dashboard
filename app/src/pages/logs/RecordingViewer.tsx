@@ -9,6 +9,31 @@ import { baseName } from '../../lib/paths';
 import { notify, notifyError } from '../../components/toast';
 import { Icon } from '../../components/icons';
 import { SearchInput } from '../../components/pageKit';
+import { navigate } from '../../lib/nav';
+import { robotWallAt } from './robotLogParse';
+import { setTab } from './logsUi';
+
+/**
+ * "Show in robot log": opens the Robot log tab at the robot's wall-clock time of local time `lt` of the recording. Shown
+ * only when the recording's hello has robot.wallMs (a robot library with the log endpoints). The viewer header uses it
+ * for the time the recording started; the Events list (when it lands) puts one on each event.
+ */
+export function ShowInRobotLog({ rec, lt, title }: { rec: ParsedRecording; lt: number; title?: string }) {
+  const at = useMemo(() => robotWallAt(rec.entries, lt), [rec, lt]);
+  if (at == null) return null;
+  return (
+    <button
+      className="btn"
+      onClick={() => {
+        setTab('robot'); // the page may already have params.tab = 'robot' from an earlier jump, so set the tab here too
+        navigate('logs', { tab: 'robot', at });
+      }}
+      title={title ?? 'Open the robot log at this time'}
+    >
+      <Icon name="cpu" size={14} /> Show in robot log
+    </button>
+  );
+}
 
 export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecording; onClose(): void; onReplay(): void }) {
   const summary = useMemo(() => summarize(rec), [rec]);
@@ -57,6 +82,9 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
           {baseName(rec.name)}
         </h2>
         <div className="spacer" />
+        {rec.entries.length > 0 && (
+          <ShowInRobotLog rec={rec} lt={rec.entries[0].lt} title="Open the robot log at the time this recording started" />
+        )}
         <button
           className="btn"
           onClick={exportCsv}
