@@ -1,5 +1,7 @@
 // Recording files: JSONL. Message lines are {"lt": localMs, "m": ServerMsg} (see robot/recorder.ts); mark lines are
-// {"lt": localMs, "mark": {"kind", "label", "data"?}} (PRACTICE-MATCH-SPEC §4.9, the mark model in robot/events.ts).
+// {"lt": localMs, "mark": {"kind", "label", "data"?}} (PRACTICE-MATCH-SPEC §4.9, the mark model in robot/events.ts);
+// laptop-side lines are {"lt": localMs, "app": {"latencyMs": n}} (DIAGNOSTICS-SPEC §4.1: the laptop link round trip, read
+// into `appSeries` as "Laptop link (ms)"; link lost and back, and latched faults, are `diag` marks).
 // Lines of any other kind (a newer Kinetic's) are skipped without counting as unreadable, so files from older and newer
 // versions load.
 // Node-importable (node --test): type-only imports from @shared and the robot store, runtime imports with the .ts suffix.
@@ -9,12 +11,34 @@ import type { ReplayEntry } from '../../robot/store';
 import { toNumber } from '../../robot/history.ts';
 import { isIdleOpMode } from '../../robot/opMode.ts';
 import { ROBOT_MARK_SOURCE, toMark, type MarkKind, type RecordingMark } from '../../robot/events.ts';
+import { LINK_LATENCY_KEY, LINK_LATENCY_LABEL } from '../../robot/linkStats.ts';
 
 export type { RecordingMark } from '../../robot/events.ts';
+
+/**
+ * One laptop-side series of a recording (an `app` line field).  `name` is its reserved key (never a robot topic: it
+ * starts with `$`), which extractSeries accepts like a topic name.
+ */
+export interface AppSeries {
+  name: string;
+  /** What the viewer calls it, such as "Laptop link (ms)". */
+  label: string;
+  units: string;
+  /** Local times (ms, the message lines' clock) and values, in time order. */
+  lt: number[];
+  v: number[];
+}
+
+/** The `app` line fields this version reads, and the series each becomes.  Other fields are skipped. */
+const APP_FIELDS: Record<string, { name: string; label: string; units: string }> = {
+  latencyMs: { name: LINK_LATENCY_KEY, label: LINK_LATENCY_LABEL, units: 'ms' },
+};
 
 export interface ParsedRecording {
   name: string;
   entries: ReplayEntry[];
+  /** Laptop-side series (today only the laptop link round trip), in APP_FIELDS order; empty for older recordings. */
+  appSeries: AppSeries[];
   /**
    * Recording marks in time order: the file's mark lines (known kinds only) and the robot's `Kinetic.mark` log messages
    * (log source `mark`, read as kind `robot`). `t` is seconds from the first message, the plot's time axis (`extractSeries`).
@@ -28,6 +52,7 @@ export interface ParsedRecording {
 export function parseRecording(name: string, text: string): ParsedRecording {
   const entries: ReplayEntry[] = [];
   const rawMarks: { lt: number; mark: NonNullable<ReturnType<typeof toMark>> }[] = [];
+  const app = new Map<string, { lt: number; v: number }[]>();
   let bad = 0;
   let start = 0;
   const n = text.length;
@@ -49,10 +74,21 @@ export function parseRecording(name: string, text: string): ParsedRecording {
         // A mark of a kind this version does not know is skipped; a malformed mark is skipped too (never a bad line).
         const mark = toMark(o.mark);
         if (mark) rawMarks.push({ lt: o.lt, mark });
+      } else if ('app' in o) {
+        // A laptop-side line: known fields become series; unknown fields and malformed values are skipped (never bad).
+        const body = (o as { app?: unknown }).app;
+        if (body && typeof body === 'object' && !Array.isArray(body)) {
+          for (const [k, raw] of Object.entries(body as Record<string, unknown>)) {
+            if (!(k in APP_FIELDS) || typeof raw !== 'number' || !Number.isFinite(raw)) continue;
+            let list = app.get(k);
+            if (!list) app.set(k, (list = []));
+            list.push({ lt: o.lt, v: raw });
+          }
+        }
       } else if (Object.keys(o).length < 2) {
         bad++;
       }
-      // else: a line kind this version does not know ({"lt", "app": ...} and later kinds): skipped.
+      // else: a line kind this version does not know (a newer Kinetic's): skipped.
     } catch {
       bad++;
     }
@@ -65,7 +101,14 @@ export function parseRecording(name: string, text: string): ParsedRecording {
   const t0 = entries.length ? entries[0].lt : rawMarks.length ? rawMarks[0].lt : 0;
   const marks: RecordingMark[] = rawMarks.map(({ lt, mark }) => ({ ...mark, lt, t: (lt - t0) / 1000 }));
   const durationMs = entries.length ? entries[entries.length - 1].lt - entries[0].lt : 0;
-  return { name, entries, marks, badLines: bad, durationMs };
+  const appSeries: AppSeries[] = [];
+  for (const [k, info] of Object.entries(APP_FIELDS)) {
+    const list = app.get(k);
+    if (!list?.length) continue;
+    list.sort((a, b) => a.lt - b.lt);
+    appSeries.push({ ...info, lt: list.map((x) => x.lt), v: list.map((x) => x.v) });
+  }
+  return { name, entries, appSeries, marks, badLines: bad, durationMs };
 }
 
 // robot/selectors.ts buildLabel, repeated here because selectors.ts imports the robot store (not node-importable).
@@ -85,6 +128,8 @@ export interface TopicStat {
   role?: string;
   /** The recorded topic's meta.group (which mechanism, camera, or drive it belongs to), when set. */
   group?: string;
+  /** A laptop-side series (AppSeries): its plain name, such as "Laptop link (ms)"; `name` is then its reserved key. */
+  label?: string;
 }
 
 export interface RecordingSummary {
@@ -173,6 +218,10 @@ export function summarize(rec: ParsedRecording): RecordingSummary {
     if (typeof meta.group === 'string' && meta.group.trim()) s.group = meta.group.trim();
   }
   const topics = Array.from(stats.values()).sort((a, b) => a.name.localeCompare(b.name));
+  // Laptop-side series go after the robot's topics (a viewer that picks the first topic still picks a robot one).
+  for (const a of rec.appSeries ?? []) {
+    topics.push({ name: a.name, type: 'double', units: a.units, samples: a.v.length, numeric: a.v.length, label: a.label });
+  }
   return { messages: rec.entries.length, durationMs: rec.durationMs, byType, topics, opModes: Array.from(opModes), logs, robotName, sim, build };
 }
 
@@ -190,6 +239,8 @@ export interface ExtractedSeries {
  */
 export function extractSeries(rec: ParsedRecording, names: string[]): ExtractedSeries {
   if (!rec.entries.length || !names.length) return { times: [], columns: names.map(() => []) };
+  // Laptop-side series (AppSeries) are asked for by their reserved key, like a topic.
+  const appByName = new Map((rec.appSeries ?? []).map((a) => [a.name, a]));
   const t0 = rec.entries[0].lt;
   const col = new Map<string, number>();
   names.forEach((n, i) => col.set(n, i));
@@ -203,10 +254,17 @@ export function extractSeries(rec: ParsedRecording, names: string[]): ExtractedS
     }
     row[c] = v;
   };
+  for (const name of names) {
+    const a = appByName.get(name);
+    if (!a) continue;
+    const c = col.get(name)!;
+    for (let i = 0; i < a.lt.length; i++) put(a.lt[i] - t0, c, a.v[i]);
+  }
   for (const { lt, m } of rec.entries) {
     if (m.t !== 'values') continue;
     const rel = lt - t0;
     for (const name of names) {
+      if (appByName.has(name)) continue;
       const c = col.get(name)!;
       const hist = m.h?.[name];
       if (hist && hist.length) {

@@ -1,6 +1,7 @@
 // Loop card (DIAGNOSTICS-SPEC §4.2): the OpMode's loop time (Robot/LoopMs mean, LoopMsP95, LoopMsMax, LoopHz) with a
 // 60 s trend, where the timing comes from, the bulk read mode of each hub, and the cost of Kinetic's own hardware
-// monitor (Kinetic/MonitorMs).  Numbers only: no good or bad color (a loop time depends on the robot, G10).
+// monitor (Kinetic/MonitorMs), and the robot's JVM heap (Robot/HeapUsedMB of Robot/HeapMaxMB).  Numbers only: no good or
+// bad color (a loop time depends on the robot, G10).
 import { useMemo } from 'react';
 import { DIAG_TOPICS, type DeviceInfo } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
@@ -15,6 +16,18 @@ import { bulkSummary, hubTopicNames, hzText, LOOP_TOPICS, loopReadings, monitorT
 import '../../components/diag/diag.css';
 
 const NO_DEVICES: DeviceInfo[] = [];
+
+const HEAP_TOPICS = [DIAG_TOPICS.heapUsedMB, DIAG_TOPICS.heapMaxMB] as const;
+
+/** "JVM heap: 42 of 256 MB" (whole MB), "JVM heap: 42 MB used" without a maximum, or null without a reading. */
+export function heapText(usedMB: unknown, maxMB: unknown): string | null {
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
+  const used = num(usedMB);
+  const max = num(maxMB);
+  if (used == null) return null;
+  const mb = (v: number) => (v < 10 ? String(Math.round(v * 10) / 10) : String(Math.round(v)));
+  return max != null && max > 0 ? `JVM heap: ${mb(used)} of ${mb(max)} MB` : `JVM heap: ${mb(used)} MB used`;
+}
 
 function LoopTrend() {
   const [ref, size] = useBoxSize<HTMLDivElement>();
@@ -51,6 +64,8 @@ export function LoopCard() {
   const r = loopReadings(values);
   const bulk = bulkSummary(hubRows(devices, values));
   const monitor = monitorText(r.monitorMs, monitorHz);
+  const [heapUsed, heapMax] = useTopicValues(HEAP_TOPICS);
+  const heap = heapText(heapUsed, heapMax);
 
   const oldLibrary = helloSeen && !diag && !replay;
   let body;
@@ -91,6 +106,7 @@ export function LoopCard() {
             </li>
             {bulk && <li>Bulk reads: {bulk}.</li>}
             {monitor && <li>{monitor}.</li>}
+            {heap && <li>{heap}.</li>}
           </ul>
         )}
       </div>

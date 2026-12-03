@@ -5,8 +5,13 @@
 // robot's own PowerGuard does any stopping.  Imported once for its side effect by shell/StatusBar.tsx (always mounted),
 // so it runs on every page.  It never sends anything to the robot, and it ignores replays (a recording's faults are
 // not this robot's).
-import { useRobot, type RobotStore } from './store';
-import { useDiagFaults } from './diagFaults';
+// It also marks a running recording (robot/recorder.ts addMark, kind `diag`, PRACTICE-MATCH-SPEC §4.9): each newly
+// latched fault, and each time the laptop link is lost and back (robot/linkStats.ts).  addMark does nothing while no
+// recording runs.
+import { linkStats, useRobot, type RobotStore } from './store';
+import { useDiagFaults, type DiagFault } from './diagFaults';
+import { addMark } from './recorder';
+import type { LinkEvent } from './linkStats';
 import { useHwMonitor } from './hw';
 import { detectFaults, type FaultScanState } from './hubs';
 import { peekDiagSettings } from '../lib/appSettings';
@@ -51,3 +56,45 @@ useRobot.subscribe((s, p) => {
 
 // a motor that keeps reading the same current sends nothing more: look again each second
 if (typeof window !== 'undefined') window.setInterval(() => look(useRobot.getState()), 1000);
+
+// ------------------------------------------------------------------------------------------------ recording marks
+
+/** The words of a fault mark (the Hubs card's fault names). */
+const FAULT_MARK: Record<DiagFault['kind'], string> = {
+  brownout: 'Possible brownout',
+  overCurrent: 'Over-current',
+  hubUnresponsive: 'Hub not responding',
+  testFault: 'Test stopped',
+};
+
+/** The `diag` mark of a newly latched fault: "Possible brownout: Control Hub". */
+export function faultMark(f: DiagFault) {
+  const what = f.what.trim();
+  return {
+    kind: 'diag' as const,
+    label: what ? `${FAULT_MARK[f.kind]}: ${what}` : FAULT_MARK[f.kind],
+    data: { event: 'fault', fault: f.kind, what: f.what, value: f.value, message: f.message, wallMs: f.at },
+  };
+}
+
+/** The `diag` mark of a lost or restored laptop link: "Link lost", "Link back after 3.2 s". */
+export function linkMark(e: LinkEvent) {
+  if (e.type === 'lost') return { kind: 'diag' as const, label: 'Link lost', data: { event: 'linkLost', wallMs: e.at.wall } };
+  const s = e.downMs / 1000;
+  const secs = s < 10 ? s.toFixed(1) : String(Math.round(s));
+  return { kind: 'diag' as const, label: `Link back after ${secs} s`, data: { event: 'linkBack', downMs: Math.round(e.downMs), wallMs: e.at.wall } };
+}
+
+let markedFaults = new Set<string>(useDiagFaults.getState().faults.map((f) => f.id));
+useDiagFaults.subscribe((s) => {
+  const ids = new Set<string>();
+  for (const f of s.faults) {
+    ids.add(f.id);
+    if (!markedFaults.has(f.id)) addMark(faultMark(f));
+  }
+  markedFaults = ids;
+});
+
+linkStats.onEvent((e) => {
+  addMark(linkMark(e));
+});
