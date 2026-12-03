@@ -14,9 +14,10 @@ defaults, with sensor noise), `sag` (a tired battery), and `tank` (drive encoder
 Pinpoint pods). LOCALIZATION and the hand OTOS turns end with STOP, as in the app, so their `ok` is false.
 
 The plant's mecanum robot has a wheelbase (`wheelbaseIn`) as well as a track width, and turns its wheels at
-ω × (track + wheelbase) / 2, as Road Runner 1.0's `MecanumKinematics` does; a tank robot turns them at ω × track / 2.
-`truth.turnRadiusIn` is that lever arm and `truth.rrTrackWidthIn` the track width Road Runner turns with
-((track + wheelbase) / 2 on mecanum, the track on tank).
+ω × (track + wheelbase) / 2, as Road Runner 1.0's `MecanumKinematics` and Kinetic's `KineticMecanum` do; a tank robot
+turns them at ω × track / 2. `truth.turnRadiusIn` is that lever arm and `truth.rrTrackWidthIn` the track width Road
+Runner turns with ((track + wheelbase) / 2 on mecanum, the track on tank). The Kinetic follower, Pedro, and Measure only
+write `truth.trackWidthIn` itself: twice the measured turn radius, less the wheelbase on mecanum.
 
 Regenerate (the same seed writes the same files):
 

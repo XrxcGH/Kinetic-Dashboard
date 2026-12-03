@@ -626,9 +626,12 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
   let kV = num(ctx.known?.['kV.Vin']);
   const ipt = num(ctx.known?.inPerTick);
   const tank = ctx.drive === 'tank';
-  // Road Runner: the track width its kinematics turn with (×1 mecanum, ×2 tank; rrFits deadWheelTrackFactor). Others
-  // keep ×2 mecanum, ×1 tank.
-  const factor = ctx.profile === 'rr1' ? deadWheelTrackFactor(ctx.drive) : tank ? 1 : 2;
+  const rr = ctx.profile === 'rr1';
+  // Road Runner: the track width its kinematics turn with (×1 mecanum, ×2 tank; rrFits deadWheelTrackFactor). Others fit
+  // the turn radius r (×1: one wheel's surface speed against the turn rate) and turn it into the track width Kinetic's
+  // own drive turns with: tank wheels at ω × trackWidth / 2 (KineticDrivetrains.tank), so 2r; mecanum wheels at
+  // ω × (trackWidth + wheelbase) / 2 (KineticMecanum), so 2r − wheelbase.
+  const factor = rr ? deadWheelTrackFactor(ctx.drive) : 1;
   const base = trimMask(n);
   // Road Runner with drive encoders: kS and kV come from this ramp (wheel speed against volts).
   const vels = [0, 1, 2, 3].map((i) => column(run, `vel${i}`));
@@ -653,15 +656,41 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
   const x = w.map((v) => Math.abs(v));
   const mask = mergeMask(base, exclude).map((m, i) => m || !(x[i] > 0.05));
   const fit = fitThroughOrigin(x, y, { exclude: mask });
-  const scatter: ScatterSpec = { x, y, xLabel: 'Turn rate (rad/s)', yLabel: factor === 1 ? 'Wheel speed (in/s)' : `Wheel speed × ${factor} (in/s)`, model: 'origin', slopeLabel: 'Track width' };
+  const scatter: ScatterSpec = {
+    x,
+    y,
+    xLabel: 'Turn rate (rad/s)',
+    yLabel: factor === 1 ? 'Wheel speed (in/s)' : `Wheel speed × ${factor} (in/s)`,
+    model: 'origin',
+    slopeLabel: rr ? 'Track width' : 'Turn radius',
+  };
   if (!fit.ok || !(fit.slope > 0)) return refused('RAMP_ANGULAR', fit.reason ?? 'The robot did not turn. Check the directions.', { scatter });
-  const tw = fit.slope;
+  let tw = fit.slope;
+  const kineticNotes: string[] = [];
+  if (!rr) {
+    const radius = fit.slope;
+    const radiusNote = `Turn radius ${fmtValue(radius, 4)} in (R² ${fmtValue(fit.r2, 4)}).`;
+    if (tank) {
+      tw = 2 * radius;
+      kineticNotes.push('Kinetic turns a tank robot with track width / 2, so the track width is twice the turn radius.');
+    } else {
+      const wb = num(ctx.known?.wheelbaseIn);
+      if (!(wb > 0))
+        return refused('RAMP_ANGULAR', "Set the Wheelbase in the Auto Builder's Project settings (Robot tab) first: Kinetic turns a mecanum robot with (track width + wheelbase) / 2.", { scatter, notes: [radiusNote] });
+      tw = 2 * radius - wb;
+      if (!(tw > 0))
+        return refused('RAMP_ANGULAR', `The Wheelbase (${fmtValue(wb, 4)} in) is at least twice the turn radius, so it looks wrong. Check it in the Auto Builder's Project settings (Robot tab).`, { scatter, notes: [radiusNote] });
+      kineticNotes.push(`Kinetic turns a mecanum robot with (track width + wheelbase) / 2, so the track width shown is twice the turn radius minus the wheelbase (${fmtValue(wb, 4)} in).`);
+    }
+    canon.turnRadiusIn = radius;
+    kineticNotes.unshift(radiusNote);
+  }
   canon.trackWidthIn = tw;
   produces.push('trackWidth');
-  if (ctx.profile === 'rr1') {
+  if (rr) {
     if (ipt > 0) values.push({ key: 'trackWidthTicks', label: 'Track width', value: tw / ipt, units: 'ticks', estimator: RR, r2: fit.r2, n: fit.n, inches: `${fmtValue(tw, 4)} in` });
   } else {
-    values.push({ key: 'trackWidthIn', label: 'Track width', value: tw, units: 'in', estimator: KINETIC, r2: fit.r2, n: fit.n });
+    values.push({ key: 'trackWidthIn', label: 'Track width', value: tw, units: 'in', estimator: KINETIC, r2: fit.r2, n: fit.n, inches: `turn radius ${fmtValue(fit.slope, 4)} in` });
   }
   // Dead-wheel positions (Road Runner): each pod's speed against the turn rate.
   const podv = [0, 1, 2].map((i) => column(run, `podv${i}`)).filter((c): c is number[] => !!c);
@@ -694,7 +723,8 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
     ctx.profile === 'rr1' && !!ctx.localizer && ctx.localizer !== 'driveEncoders'
       ? [`Road Runner's own tuning page shows ${tank ? 'half' : 'twice'} this track width for dead wheels; Kinetic's value matches how Road Runner turns the robot.`]
       : [];
-  notes.unshift(`Track width ${fmtValue(tw, 4)} in (R² ${fmtValue(fit.r2, 4)}).`, ...rrPage);
+  if (rr) notes.unshift(`Track width ${fmtValue(tw, 4)} in (R² ${fmtValue(fit.r2, 4)}).`, ...rrPage);
+  else notes.unshift(...kineticNotes, `Track width ${fmtValue(tw, 4)} in.`);
   return analysis('RAMP_ANGULAR', { values, produces, notes, scatter, canon });
 }
 
