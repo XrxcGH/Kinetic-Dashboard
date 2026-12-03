@@ -27,3 +27,17 @@ Turn on the **hardware monitor** to read every motor's power, encoder position, 
 4. **STOP ALL** (red) stops every device at once. Stopping the OpMode does too.
 
 Use it to check wiring, directions, and encoders one device at a time, before any OpMode drives the robot.
+
+## Firmware and REV Hardware Client
+
+Kinetic never updates firmware and never changes hub settings. For firmware updates, hub addresses, and other hub settings, use REV's own app, the REV Hardware Client.
+
+Kinetic starts it for you from **Robot Web Apps → Tools on this laptop**. It looks for REV Hardware Client in the usual install places on Windows, macOS, and Linux:
+
+| The button reads | Meaning |
+|---|---|
+| **REV Hardware Client 2** | REV Hardware Client 2 is installed. Click to start it. |
+| **REV Hardware Client (legacy)** | Only the older REV Hardware Client is installed. Click to start it, or install version 2. |
+| **Download REV Hardware Client 2** | Kinetic found neither (or runs in a web browser). Click to open REV's download page. Kinetic never downloads or installs it for you. |
+
+Close REV Hardware Client before you deploy from Kinetic: both use adb, and they can get in each other's way (see [Deploy fails while REV Hardware Client is open](troubleshooting.md#deploy-fails-while-rev-hardware-client-is-open)).
