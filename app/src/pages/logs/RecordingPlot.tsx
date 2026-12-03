@@ -2,8 +2,11 @@
 // `zoomTo` (seconds) zooms the time axis from outside, such as a click in the viewer's Events list.  The zoom the user
 // is looking at (from a drag or from zoomTo) is kept when the plot is rebuilt for another topic or theme; a
 // double-click shows the whole recording again.
+// `marks` draws the recording's marks and events (ticks with labels) and its match phase bands through the one marker
+// renderer, `marksPlugin` in robot/events.ts.  New marks (a legend toggle, another selected event) only redraw the plot.
 import { useEffect, useRef } from 'react';
 import uPlot from 'uplot';
+import { marksPlugin, type MarkPlotData } from '../../robot/events';
 import { cssVar, seriesColor } from '../../lib/theme';
 import { useStyleVersion } from '../../lib/canvas';
 import { formatNumber } from '../../lib/format';
@@ -17,6 +20,7 @@ export function RecordingPlot({
   names,
   labels,
   zoomTo,
+  marks,
 }: {
   times: number[];
   columns: (number | null)[][];
@@ -25,11 +29,16 @@ export function RecordingPlot({
   labels?: string[];
   /** Zooms the time axis to [min, max] seconds; pass a new array to zoom again, even to the same range. */
   zoomTo?: readonly [number, number] | null;
+  /** Marks and phase bands to draw, in seconds from the start of the recording (the plot's x axis). */
+  marks?: MarkPlotData | null;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
   // The x range shown (null = all of it), kept across rebuilds.
   const viewRef = useRef<[number, number] | null>(null);
+  // What the marks plugin draws: read on every redraw, so a change redraws without rebuilding the plot.
+  const marksRef = useRef<MarkPlotData | null | undefined>(marks);
+  marksRef.current = marks;
   // Bumps after the theme, team color, or corner radius is applied to <html>, so the rebuilt plot reads the new colors.
   const styleVersion = useStyleVersion();
   const legend = (labels && labels.length === names.length ? labels : names).join('\u0000');
@@ -70,6 +79,7 @@ export function RecordingPlot({
         })),
       ],
       axes: [axis('seconds'), axis()],
+      plugins: [marksPlugin(() => marksRef.current)],
       hooks: {
         setScale: [
           (u, key) => {
@@ -98,6 +108,10 @@ export function RecordingPlot({
       u.destroy();
     };
   }, [times, columns, names, legend, styleVersion]);
+
+  useEffect(() => {
+    plotRef.current?.redraw(false);
+  }, [marks]);
 
   useEffect(() => {
     if (!zoomTo || !(zoomTo[1] > zoomTo[0])) return;

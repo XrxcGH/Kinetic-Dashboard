@@ -1,15 +1,20 @@
-// Shows what is inside a recording: summary, topics (pick numeric ones to plot), the Events list under the plot (a click
-// zooms the plot to the event), CSV export, and Replay.
+// Shows what is inside a recording: summary, topics (pick numeric ones to plot), the marks and events drawn on the plot
+// (with the match phase bands of a practice match), the Events list under the plot with its legend (a click zooms the
+// plot to the event; the legend shows or hides each kind), CSV and marks.csv export, and Replay.
 import { useId, useMemo, useState } from 'react';
 import {
+  DIAG_EVENT_KINDS,
   DIAG_EVENT_LABELS,
   eventZoomRange,
   extractSeries,
+  marksToCsv,
   recordingEvents,
   seriesToCsv,
   summarize,
+  type DiagEventKind,
   type ParsedRecording,
   type RecordingEvent,
+  type RecordingEventKind,
 } from './recording';
 import { RecordingPlot } from './RecordingPlot';
 import { preferredSeries } from './preferredSeries';
@@ -18,7 +23,18 @@ import { saveTextFile } from '../../lib/files';
 import { baseName } from '../../lib/paths';
 import { notify, notifyError } from '../../components/toast';
 import { Icon, type IconName } from '../../components/icons';
-import { MARK_KIND_LABELS, isMarkKind } from '../../robot/events';
+import {
+  MARK_KINDS,
+  MARK_KIND_COLORS,
+  MARK_KIND_LABELS,
+  MARK_KIND_PRIORITY,
+  PHASE_BAND_COLOR,
+  isMarkKind,
+  marksToPlotBands,
+  startsPhaseBand,
+  type MarkPlotData,
+  type PlotMark,
+} from '../../robot/events';
 import { SearchInput } from '../../components/pageKit';
 import { navigate } from '../../lib/nav';
 import { robotWallAt } from './robotLogParse';
@@ -64,6 +80,29 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
   const data = useMemo(() => extractSeries(rec, selected), [rec, selected]);
   const events = useMemo(() => recordingEvents(rec), [rec]);
   const [zoom, setZoom] = useState<[number, number] | null>(null);
+  // The legend's hidden kinds (and PHASES_KEY for the match phase bands), and the event picked in the list.
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const [active, setActive] = useState<RecordingEvent | null>(null);
+  const bands = useMemo(() => marksToPlotBands(rec.marks, (m) => m.t, rec.durationMs / 1000), [rec]);
+  const shownEvents = useMemo(() => events.filter((e) => !hidden.has(e.kind)), [events, hidden]);
+  const plotMarks = useMemo<MarkPlotData>(() => {
+    const showBands = !hidden.has(PHASES_KEY) && bands.length > 0;
+    const marks: PlotMark[] = shownEvents.map((e) => ({
+      t: e.t,
+      // a mark that starts a phase is a bare tick while its band (which has the text) is drawn
+      ...(showBands && e.mark && startsPhaseBand(e.mark) ? {} : { label: e.label }),
+      color: eventColor(e.kind),
+      priority: eventPriority(e.kind),
+      active: e === active,
+    }));
+    return { marks, bands: showBands ? bands : [] };
+  }, [shownEvents, bands, hidden, active]);
+  const toggleKind = (key: string) =>
+    setHidden((h) => {
+      const next = new Set(h);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   // A laptop-side series is listed and plotted by its plain name ("Laptop link (ms)"), not its reserved key.
   const labelOf = useMemo(() => new Map(summary.topics.map((t) => [t.name, t.label ?? t.name])), [summary]);
   const plotLabels = useMemo(() => selected.map((n) => labelOf.get(n) ?? n), [selected, labelOf]);
@@ -75,6 +114,16 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
 
   const toggle = (name: string) =>
     setSelected((s) => (s.includes(name) ? s.filter((n) => n !== name) : [...s, name]));
+
+  const exportMarks = async () => {
+    try {
+      const base = baseName(rec.name.replace(/\.jsonl$/i, ''));
+      const path = await saveTextFile(`${base}-marks.csv`, marksToCsv(rec.marks), [{ name: 'CSV', extensions: ['csv'] }], 'text/csv');
+      if (path) notify(`Exported ${rec.marks.length.toLocaleString()} ${rec.marks.length === 1 ? 'mark' : 'marks'}${path !== 'download' ? ` to ${path}` : ''}.`, 'ok');
+    } catch (e) {
+      notifyError('Could not export the marks', e);
+    }
+  };
 
   const exportCsv = async () => {
     if (!selected.length) {
@@ -184,10 +233,22 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
         </div>
         <div className="rec-plot-col">
           <div className="rec-plot-wrap">
-            <RecordingPlot times={data.times} columns={data.columns} names={selected} labels={plotLabels} zoomTo={zoom} />
+            <RecordingPlot times={data.times} columns={data.columns} names={selected} labels={plotLabels} zoomTo={zoom} marks={plotMarks} />
           </div>
           {events.length > 0 && (
-            <EventList rec={rec} events={events} plotted={selected.length > 0} onZoom={(range) => setZoom(range)} />
+            <EventList
+              rec={rec}
+              events={events}
+              shown={shownEvents}
+              hasBands={bands.length > 0}
+              hidden={hidden}
+              onToggle={toggleKind}
+              active={active}
+              onActive={setActive}
+              plotted={selected.length > 0}
+              onZoom={(range) => setZoom(range)}
+              onExportMarks={rec.marks.length > 0 ? exportMarks : undefined}
+            />
           )}
         </div>
       </div>
@@ -199,16 +260,35 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
   );
 }
 
-/** The icon of an event: its kind, and for a `diag` mark, link or fault. Always shown with its text. */
-function eventIcon(e: RecordingEvent): IconName {
-  switch (e.kind) {
+/** The legend key of the match phase bands (not an event kind). */
+const PHASES_KEY = 'phases';
+
+/** The plot color of each diagnostics event kind (the mark kinds use MARK_KIND_COLORS); 3:1 on the plot in both themes. */
+const DIAG_EVENT_COLORS: Record<DiagEventKind, string> = {
+  hubWarning: 'var(--warn)',
+  lowInput: 'var(--stop)',
+  testerFault: 'var(--stop)',
+};
+
+/** The plot color of an event kind. */
+function eventColor(kind: RecordingEventKind): string {
+  return isMarkKind(kind) ? MARK_KIND_COLORS[kind] : DIAG_EVENT_COLORS[kind];
+}
+
+/** Which event labels win room on the plot: faults and warnings first (as `diag` marks), then the mark kinds' order. */
+function eventPriority(kind: RecordingEventKind): number {
+  return isMarkKind(kind) ? MARK_KIND_PRIORITY[kind] : MARK_KIND_PRIORITY.diag;
+}
+
+/** The icon of an event kind (the legend), and of an event: for a `diag` mark, link or fault. Always shown with text. */
+function kindIcon(kind: RecordingEventKind): IconName {
+  switch (kind) {
     case 'hubWarning':
     case 'testerFault':
+    case 'diag':
       return 'alert';
     case 'lowInput':
       return 'battery';
-    case 'diag':
-      return e.mark?.data?.event === 'linkLost' || e.mark?.data?.event === 'linkBack' ? 'wifi' : 'alert';
     case 'practice':
     case 'cue':
       return 'clock';
@@ -227,9 +307,86 @@ function eventIcon(e: RecordingEvent): IconName {
   }
 }
 
+function eventIcon(e: RecordingEvent): IconName {
+  if (e.kind === 'diag' && (e.mark?.data?.event === 'linkLost' || e.mark?.data?.event === 'linkBack')) return 'wifi';
+  return kindIcon(e.kind);
+}
+
+/** Plain words for an event kind. */
+function kindLabel(kind: RecordingEventKind): string {
+  return isMarkKind(kind) ? MARK_KIND_LABELS[kind] : DIAG_EVENT_LABELS[kind];
+}
+
 /** Plain words for an event's kind (the mark kinds' MARK_KIND_LABELS, or the diagnostics event labels). */
 function eventKindLabel(e: RecordingEvent): string {
-  return isMarkKind(e.kind) ? MARK_KIND_LABELS[e.kind] : DIAG_EVENT_LABELS[e.kind];
+  return kindLabel(e.kind);
+}
+
+/** Every event kind in legend order: the mark kinds, then the diagnostics events. */
+const LEGEND_ORDER: readonly RecordingEventKind[] = [...MARK_KINDS, ...DIAG_EVENT_KINDS];
+
+/**
+ * The legend of what the plot draws (item 7b plan S7b): one toggle button per event kind in this recording (icon, a
+ * swatch of its tick, its name, and how many), plus "Match phases" for the phase bands. Pressed = shown on the plot and
+ * in the list. Keyboard: Tab to each button, Enter or Space to toggle.
+ */
+function MarkLegend({
+  events,
+  hasBands,
+  hidden,
+  onToggle,
+}: {
+  events: readonly RecordingEvent[];
+  hasBands: boolean;
+  hidden: ReadonlySet<string>;
+  onToggle(key: string): void;
+}) {
+  const counts = useMemo(() => {
+    const c = new Map<RecordingEventKind, number>();
+    for (const e of events) c.set(e.kind, (c.get(e.kind) ?? 0) + 1);
+    return c;
+  }, [events]);
+  const kinds = LEGEND_ORDER.filter((k) => counts.has(k));
+  if (kinds.length + (hasBands ? 1 : 0) < 1) return null;
+  return (
+    <div className="rec-legend" role="group" aria-label="Show or hide on the plot and in the list">
+      {hasBands && (
+        <button
+          type="button"
+          className="rec-legend-item"
+          aria-pressed={!hidden.has(PHASES_KEY)}
+          title={hidden.has(PHASES_KEY) ? 'Show the match phase bands on the plot' : 'Hide the match phase bands on the plot'}
+          onClick={() => onToggle(PHASES_KEY)}
+        >
+          <span aria-hidden className="rec-legend-band" style={{ color: PHASE_BAND_COLOR }} />
+          <Icon name="clock" size={13} className="rec-legend-icon" />
+          <span>Match phases</span>
+        </button>
+      )}
+      {kinds.map((k) => {
+        const label = kindLabel(k);
+        // "Gain change" -> "gain change", but "Device Tester fault" keeps its product name
+        const inText = label.charAt(0).toLowerCase() + label.slice(1);
+        const n = counts.get(k) ?? 0;
+        const off = hidden.has(k);
+        return (
+          <button
+            key={k}
+            type="button"
+            className="rec-legend-item"
+            aria-pressed={!off}
+            title={off ? `Show ${inText} events` : `Hide ${inText} events`}
+            onClick={() => onToggle(k)}
+          >
+            <span aria-hidden className="rec-legend-tick" style={{ color: eventColor(k) }} />
+            <Icon name={kindIcon(k)} size={13} className="rec-legend-icon" />
+            <span>{label}</span>
+            <span className="rec-legend-count mono">{n.toLocaleString()}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 /** "12.3 s" from the start of the recording (the plot's time axis). */
@@ -245,23 +402,38 @@ function eventTime(t: number): string {
 function EventList({
   rec,
   events,
+  shown,
+  hasBands,
+  hidden,
+  onToggle,
+  active,
+  onActive,
   plotted,
   onZoom,
+  onExportMarks,
 }: {
   rec: ParsedRecording;
   events: RecordingEvent[];
+  /** The events the legend leaves shown, in time order. */
+  shown: RecordingEvent[];
+  hasBands: boolean;
+  hidden: ReadonlySet<string>;
+  onToggle(key: string): void;
+  active: RecordingEvent | null;
+  onActive(e: RecordingEvent): void;
   plotted: boolean;
   onZoom(range: [number, number]): void;
+  /** Saves the marks as marks.csv (only when the recording has marks). */
+  onExportMarks?(): void;
 }) {
   const headId = useId();
-  const [active, setActive] = useState<number | null>(null);
   const [said, setSaid] = useState('');
   const endS = rec.durationMs / 1000;
   // Only whether the robot's wall clock was recorded; the time itself is worked out on a click.
   const hasWall = useMemo(() => rec.entries.length > 0 && robotWallAt(rec.entries, rec.entries[0].lt) != null, [rec]);
-  const zoomTo = (e: RecordingEvent, i: number) => {
+  const zoomTo = (e: RecordingEvent) => {
     const range = eventZoomRange(e.t, endS);
-    setActive(i);
+    onActive(e);
     onZoom(range);
     setSaid(plotted ? `Plot zoomed to ${range[0].toFixed(1)} to ${range[1].toFixed(1)} seconds, around ${e.label}.` : 'Pick a topic to plot to see this event.');
   };
@@ -270,49 +442,67 @@ function EventList({
       <div className="rec-events-head">
         <h3 id={headId}>Events</h3>
         <span className="hint">
+          {shown.length < events.length ? `${shown.length.toLocaleString()} of ` : ''}
           {events.length.toLocaleString()} {events.length === 1 ? 'event' : 'events'} · {plotted ? 'Click one to zoom the plot to it.' : 'Pick a topic to plot, then click an event to zoom to it.'}
         </span>
+        {onExportMarks && (
+          <button
+            type="button"
+            className="btn ghost small rec-events-export"
+            onClick={onExportMarks}
+            title="Save the recording's marks as a CSV file: time, kind, label, and data"
+          >
+            <Icon name="download" size={14} /> Export marks
+          </button>
+        )}
       </div>
-      <ol className="rec-event-list scroll">
-        {events.map((e, i) => {
-          const kind = eventKindLabel(e);
-          // the kind for screen readers, unless the label already starts with it ("Hub warning: ...")
-          const sayKind = !e.label.toLowerCase().startsWith(kind.toLowerCase());
-          return (
-            <li key={`${e.lt}-${i}`} className={`rec-event ${active === i ? 'on' : ''}`}>
-              <button
-                type="button"
-                className="rec-event-btn"
-                aria-current={active === i ? 'true' : undefined}
-                title={`${kind} at ${eventTime(e.t)}: zoom the plot to it`}
-                onClick={() => zoomTo(e, i)}
-              >
-                <span className="rec-event-time mono">{eventTime(e.t)}</span>
-                <Icon name={eventIcon(e)} size={14} className="rec-event-icon" />
-                <span className="rec-event-text">
-                  {sayKind && <span className="sr-only">{kind}: </span>}
-                  <span className="rec-event-label">{e.label}</span>
-                  {e.detail && <span className="rec-event-detail">{e.detail}</span>}
-                </span>
-              </button>
-              {hasWall && (
+      <MarkLegend events={events} hasBands={hasBands} hidden={hidden} onToggle={onToggle} />
+      {shown.length === 0 ? (
+        <div className="hint rec-events-none">Every kind is hidden. Turn one on above to list its events.</div>
+      ) : (
+        <ol className="rec-event-list scroll">
+          {shown.map((e, i) => {
+            const kind = eventKindLabel(e);
+            // the kind for screen readers, unless the label already starts with it ("Hub warning: ...")
+            const sayKind = !e.label.toLowerCase().startsWith(kind.toLowerCase());
+            return (
+              <li key={`${e.lt}-${e.kind}-${i}`} className={`rec-event ${active === e ? 'on' : ''}`}>
                 <button
                   type="button"
-                  className="btn ghost icon small rec-event-log"
-                  aria-label={`Show in robot log: ${e.label}`}
-                  title="Open the robot log at this time"
-                  onClick={() => {
-                    const at = robotWallAt(rec.entries, e.lt);
-                    if (at != null) openRobotLogAt(at);
-                  }}
+                  className="rec-event-btn"
+                  aria-current={active === e ? 'true' : undefined}
+                  title={`${kind} at ${eventTime(e.t)}: zoom the plot to it`}
+                  onClick={() => zoomTo(e)}
                 >
-                  <Icon name="cpu" size={14} />
+                  <span className="rec-event-time mono">{eventTime(e.t)}</span>
+                  <span className="rec-event-icon" style={{ color: eventColor(e.kind) }}>
+                    <Icon name={eventIcon(e)} size={14} />
+                  </span>
+                  <span className="rec-event-text">
+                    {sayKind && <span className="sr-only">{kind}: </span>}
+                    <span className="rec-event-label">{e.label}</span>
+                    {e.detail && <span className="rec-event-detail">{e.detail}</span>}
+                  </span>
                 </button>
-              )}
-            </li>
-          );
-        })}
-      </ol>
+                {hasWall && (
+                  <button
+                    type="button"
+                    className="btn ghost icon small rec-event-log"
+                    aria-label={`Show in robot log: ${e.label}`}
+                    title="Open the robot log at this time"
+                    onClick={() => {
+                      const at = robotWallAt(rec.entries, e.lt);
+                      if (at != null) openRobotLogAt(at);
+                    }}
+                  >
+                    <Icon name="cpu" size={14} />
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
       <span className="sr-only" role="status" aria-live="polite">
         {said}
       </span>
