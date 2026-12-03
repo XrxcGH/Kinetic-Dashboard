@@ -15,8 +15,9 @@ You need the renderer and, for the "connected" passes, the robot simulator:
 ```
 cd app
 npx vite --port 5180 --strictPort   # Vite dev server, http://localhost:5180 (leave it running)
-# start the simulator too (ws://localhost:5810/ws); without it every pass runs disconnected
-npm run audit:ui -- --quick         # about 2 minutes: 1366x768 only
+# start the simulator too (ws://localhost:5810/ws); without it every pass runs disconnected.  Start it with
+# --hubs 4 --faults all to also check the Hardware page's Hubs card with latched faults (see "What it visits").
+npm run audit:ui -- --quick         # about 3 minutes: 1366x768, plus three pages at 1000x640
 npm run audit:ui                    # full run, about 8 to 10 minutes
 npm run audit:ui -- --matrix        # the full run plus 150 % at every size and the accent sweep (release check)
 npm run audit:ui -- --quick --states competition   # only the competition mode passes
@@ -26,7 +27,7 @@ Options (after `--`):
 
 | Option | Default | What it does |
 |---|---|---|
-| `--quick` | off | 1366x768 only, fewer combinations (under 3 minutes) |
+| `--quick` | off | 1366x768, plus Drive Tuning, Hardware, and Settings at the 1000x640 minimum; fewer combinations (about 3 minutes) |
 | `--base URL` | `http://localhost:5180` | Where the renderer is served |
 | `--sim URL` | `ws://localhost:5810/ws` | The simulator's WebSocket (the app is pointed at its host and port) |
 | `--out DIR` | `<temp>/kinetic-ui-audit` | Reports go to `DIR/<run-id>/` |
@@ -97,11 +98,43 @@ Options (after `--`):
   "Export <file> as PNG…" ("Dialog: Export the open file as PNG") and "Export all autos as PNG…" ("Dialog: Export all
   autos as PNG"). The Autos & Field and Dashboard steps are skipped, with a note in the report, until that entry point
   exists in `src/`.
+- **Drive Tuning**, in every combination that visits it (the 1000x640 runs too): picks the Kinetic follower profile in
+  Setup and checks the safety card ("Setup: Kinetic follower"), continues to Run tests ("Run tests"), opens the
+  Forward ramp's test card ("Run tests: Forward ramp") and its Space card after "The space is clear" ("Run tests:
+  space is clear"). Then, through the dev-only seed (`window.__kineticDriveTuningSeed`,
+  `src/pages/drivetuning/auditSeed.dev.ts`: a made-up session; nothing is sent to the robot), it lays out the result
+  card ("Run tests: result card"), Apply ("Apply"), and Confirm with its before and after table ("Confirm: before and
+  after"). No test is started: every combination shares one simulator. A production build has no seed, so those three
+  are skipped with one error in the report.
+- **Mechanisms** (builds with the Mechanisms page), in every combination that visits it: **New mechanism** (the Type
+  step and its type cards), Lift, Create ("Lift: Devices"), the Devices step with two motors ("Lift: Devices with two
+  motors"), each step of the rail ("Lift: type", "calibrate", "check", "tune", and "save"), and the **Remove setup**
+  dialog ("Dialog: Remove setup"), confirmed so the lift is removed again and later pages see the project unchanged.
+  No test is started and nothing is saved.
+- **Hardware (Robot health)**, in the deep combinations, each screen checked where it is (the Device tester is at
+  the bottom of a tall page):
+  - the **Hubs card** ("Hubs card") and its **Hub LED codes** dialog ("Dialog: Hub LED codes");
+  - the **Hubs card with faults** ("Hubs card: faults"): only when a fault latches within 8 seconds, so start the
+    simulator with `--hubs 4 --faults all` (4 hubs, every fault toggle on); otherwise the step is skipped (the
+    report's notes say what it needs);
+  - the **Loop time** card ("Loop time card");
+  - the **Device tester**, in connected, idle combinations, one combination at a time (the *tester lock*: every
+    combination shares one simulator, and only one may run the tester; one that finds another OpMode active leaves
+    it alone). It starts "Kinetic Device Tester" through the simulator's WebSocket, sets a 0.1 A current limit
+    ("Device tester: running, 0.1 A limit", with its "free-spinning motor" hint), holds the first motor's
+    **Hold to run** until the guard trips ("Device tester: fault latched", then "…, motor cards": the hold buttons
+    blocked with the reason, and the last hold's statistics), opens the **Turn off the current limit?** confirmation
+    and cancels it ("Dialog: Turn off the current limit"), presses **Clear** on the fault banner ("Device tester:
+    fault cleared", and "…, motor cards"), and stops the tester (also when a step fails);
+  - **Settings > Network > Robot health** ("Network: Robot health", listed under Settings), then back to Hardware.
+
+  The 1000x640 runs include Hardware and Settings (deep, both themes), so the tester and Robot health are also
+  checked at Kinetic's smallest window.
 - **The whole page**: when the page area scrolls, the audit scrolls it a screen at a time and checks each screen.
 
 | Combination | Quick | Full | `--matrix` adds |
 |---|---|---|---|
-| Window sizes | 1366x768 | 1024x640, 1366x768, 1600x900, 1920x1080, 2560x1440 (deep); 1024, 1366, 1920 for the other passes; `min` 1000x640 (Kinetic's smallest window, DEFAULT-TABS-SPEC 9), deep, Dashboard only | |
+| Window sizes | 1366x768; `min` 1000x640 for Drive Tuning, and for Hardware and Settings (deep) | 1024x640, 1366x768, 1600x900, 1920x1080, 2560x1440 (deep); 1024, 1366, 1920 for the other passes; `min` 1000x640 (Kinetic's smallest window, DEFAULT-TABS-SPEC 9): the Dashboard (deep), Drive Tuning, and Hardware and Settings (deep: the Device tester and Robot health) | |
 | Themes | dark, light | dark, light | |
 | UI scale | 100 %, 125 % | 100 %, 125 % (1024, 1366, 1920) | 125 % at 2560x1440; 150 % at 1024, 1366, 1920, and 2560 |
 | Team color | default, Gold `#c58a0a` | default, Gold | the accent sweep: every preset at 1024x640 x 125 % (`--sweep` alone adds just this) |
@@ -144,7 +177,7 @@ afterwards (an OpMode that was already running is left alone).
 | `padding-asym-v` | low | Top and bottom inner padding differ by more than 6 px, measured to the box's children and its own text (not the unused room under the last row of a scroll box, `overflow-y: auto / scroll`, whose rows are shorter than the box) |
 | `padding-small` | low | Content sits less than 8 px from a card's edge, measured to its ink. In a menu, list box, tab list, radio group, or segmented track (a box up to 56 px tall whose in-flow children are two or more buttons, tabs, or radios on one row), an item's own hover, focus, or selected background is its inset highlight, so the item counts by its text and icons |
 | `gap-uneven` | low | The vertical gaps between a card's groups are uneven: the largest is over 6 px and 1.5 times the smallest. A gap after a label, heading, or hint (it belongs to the control under it), gaps of 3 px or less (attached rows, dividers), and gaps over 64 px (spacers) are left out; a status line jammed under buttons counts. Header, title, toolbar, actions, and footer rows are left out only as the card's first or last rows; a section heading in the middle is a row, so the gap before it counts. Both sequences are in the report |
-| `align-inconsistent` | medium | One row of a card is centered while its siblings are left-aligned, or the reverse. Each row is judged inside its own frame: a painted row inside its own padding, an unpainted row that fills its parent's width inside its own box (so the padding of a wrapper, like a log's inset, never reads as centering), and a narrower unpainted row (a block centered by `margin: auto`) inside the card. A painted row whose content is placed by data (a meter, progress bar, or slider, or a bar whose children are all absolutely positioned) is judged by its own box |
+| `align-inconsistent` | medium | One row of a card is centered while its siblings are left-aligned, or the reverse. Each row is judged inside its own frame: a painted row inside its own padding, an unpainted row that fills its parent's width inside its own box (so the padding of a wrapper, like a log's inset, never reads as centering), and a narrower unpainted row (a block centered by `margin: auto`) inside the card. A painted row whose content is placed by data (a meter, progress bar, or slider, or a bar whose children are all absolutely positioned) is judged by its own box. A painted button that fills its parent's content box (a full-width "Hold to run" bar, a block "Continue") counts as full width, like the rows beside it: its centered label is the button convention, not a centered row. A painted box that is not a button, and a button narrower than its parent, are judged as above |
 | `icon-misalign` | medium | An icon and the text next to it are more than 2 px off center (an icon flush with the top of a title and description is a deliberate top alignment) |
 | `font-small` | low | Readable text under 11 px |
 | `target-small` | medium | A click target under 24x24 CSS px with another target within 12 px (WCAG 2.5.8). The finding names one such neighbor |

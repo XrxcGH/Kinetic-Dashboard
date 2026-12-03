@@ -16,7 +16,7 @@ import type { DriveKind, ProfileId } from '../../tuning/drive/targetMap.ts';
 import type { ResultKey } from '../../tuning/drive/order.ts';
 import { fitLine, fitThroughOrigin, type LineFit } from '../../tuning/characterize/fit.ts';
 import { brakingCurve, foresightHeadingId, foresightTranslationalId, maxVelocity, trialStats } from '../../tuning/drive/estimators.ts';
-import { angularScalar, otosLinearScalar, rrLateralTicks, spinAccepted, spinPodOffsets, trackedPointFromSpin } from '../../tuning/drive/push.ts';
+import { angularScalar, otosLinearScalar, rrLateralTicks, spinAccepted, spinPodOffsets, spinSolvable, trackedPointFromSpin } from '../../tuning/drive/push.ts';
 import { deadWheelTrackFactor } from '../../tuning/drive/rrFits.ts';
 import { NOMINAL_VOLTS } from '../../tuning/drive/units.ts';
 
@@ -482,6 +482,7 @@ function analyzeSpin(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
   if (!spinAccepted(reading)) {
     return refused('SPIN_OFFSETS', `The robot turned ${fmtValue((Math.abs(reading.headingChange) * 180) / Math.PI, 3)}°; at least 175° is needed. Run it again and let it finish the half turn.`);
   }
+  if (!spinSolvable(reading)) return refused('SPIN_OFFSETS', 'The robot turned close to a whole turn, so the offsets cannot be solved. Run it again and stop after a half turn.');
   const notes: string[] = [];
   const values: MeasuredValue[] = [];
   const canon: Record<string, number> = {};
@@ -491,21 +492,18 @@ function analyzeSpin(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
     values.push({ key: 'yOffset', label: 'OTOS y offset', value: exact.py, units: 'in', estimator: KINETIC });
   } else {
     const r = spinPodOffsets([reading]);
-    const parity = r.offsets;
-    const exact = r.exact;
-    // Pedro's half-displacement formula assumes exactly 180°; the exact solve covers the real turn.
-    const pedro = ctx.profile === 'pedro3';
-    const fwd = pedro ? parity.forwardPodLateral : exact.forwardPodLateral;
-    const str = pedro ? parity.strafePodForward : exact.strafePodForward;
-    const est = pedro ? PEDRO : KINETIC;
-    values.push({ key: 'xPodOffset', label: 'Forward pod offset', value: fwd, units: 'in', estimator: est, inches: 'positive = left of center' });
-    values.push({ key: 'yPodOffset', label: 'Strafe pod offset', value: str, units: 'in', estimator: est, inches: 'positive = forward of center' });
+    if (!r.ok) return refused('SPIN_OFFSETS', r.reason ?? 'The offsets could not be solved. Run the spin again.');
+    // Solved for the heading change the localizer measured (a powered spin stops past 180°), for every profile; Pedro's
+    // own tuner halves the displacement, which assumes exactly 180°, so that value is shown as a check.
+    const fwd = r.offsets.forwardPodLateral;
+    const str = r.offsets.strafePodForward;
+    values.push({ key: 'xPodOffset', label: 'Forward pod offset', value: fwd, units: 'in', estimator: KINETIC, inches: 'positive = left of center' });
+    values.push({ key: 'yPodOffset', label: 'Strafe pod offset', value: str, units: 'in', estimator: KINETIC, inches: 'positive = forward of center' });
     canon.xPodOffset = fwd;
     canon.yPodOffset = str;
-    if (pedro) {
-      notes.push(`Kinetic check (exact solve for ${fmtValue((reading.headingChange * 180) / Math.PI, 4)}°): ${fmtValue(exact.forwardPodLateral, 3)} in and ${fmtValue(exact.strafePodForward, 3)} in.`);
-    } else {
-      notes.push(`Solved for the measured ${fmtValue((reading.headingChange * 180) / Math.PI, 4)}° turn, not an assumed 180°.`);
+    notes.push(`Solved for the measured ${fmtValue((reading.headingChange * 180) / Math.PI, 4)}° turn, not an assumed 180°.`);
+    if (ctx.profile === 'pedro3') {
+      notes.push(`Pedro's tuner, which assumes exactly 180°, would show ${fmtValue(r.halfTurn.forwardPodLateral, 3)} in and ${fmtValue(r.halfTurn.strafePodForward, 3)} in.`);
     }
   }
   return analysis('SPIN_OFFSETS', { values, produces: ['podOffsets'], notes, canon });
@@ -549,15 +547,54 @@ function rampSeries(run: TestRun, axis: 'forward' | 'lateral' | 'angular') {
   return { n, v, volts };
 }
 
+/** A ramp point slower than this (in/s) counts as not moving: STANDSTILL_MIN_IN_S or this fraction of the top speed. */
+export const STANDSTILL_MIN_IN_S = 0.5;
+export const STANDSTILL_FRACTION = 0.02;
+
+/**
+ * Ramp points where the robot was not moving yet (DRIVE-TUNING-SPEC §3.5 RAMP_FORWARD): a forward speed at or below
+ * max(0.5 in/s, 2% of the run's top speed), or not a number. Before the power passes kS the robot stands still at any
+ * voltage up to kS, so those points sit on the voltage axis below the line and tilt the fit (kV about 6% high on the
+ * simulator).
+ */
+export function standstillMask(v: ArrayLike<number>): boolean[] {
+  const limit = standstillLimit(v);
+  return Array.from(v, (x) => !(x > limit));
+}
+
+/** The speed (in/s) at or below which standstillMask calls a point not moving. */
+export function standstillLimit(v: ArrayLike<number>): number {
+  let top = 0;
+  for (let i = 0; i < v.length; i++) if (finite(v[i]) && v[i] > top) top = v[i];
+  return Math.max(STANDSTILL_MIN_IN_S, STANDSTILL_FRACTION * top);
+}
+
 function analyzeRampForward(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLike<boolean>): TestAnalysis {
   const { n, v, volts } = rampSeries(run, 'forward');
   if (!v || !volts || n < 5) return refused('RAMP_FORWARD', 'Too few samples were recorded. Run the ramp again on a longer lane.');
-  const mask = mergeMask(trimMask(n), exclude);
+  const trim = trimMask(n);
+  const still = standstillMask(v);
+  const stillKept = still.filter((s, i) => s && !trim[i] && !(exclude && exclude[i])).length;
+  // Road Runner's page fits every point unless the student excludes some (parity); the others leave out the points
+  // before the robot moved, automatically.
+  const rr = ctx.profile === 'rr1';
+  const kept = mergeMask(trim, exclude);
+  const mask = rr ? kept : kept.map((m, i) => m || still[i]);
   const fit = fitLine(v, volts, { exclude: mask });
   const scatter: ScatterSpec = { x: v, y: volts, xLabel: 'Velocity (in/s)', yLabel: 'Applied voltage (V)', model: 'line', slopeLabel: 'kV', interceptLabel: 'kS' };
+  // Every kept point standing still (or driving backward): say so, not that the fit had too few points.
+  if (!rr && !still.some((s, i) => !s && !kept[i])) return refused('RAMP_FORWARD', 'The robot did not drive forward. Check the directions and run the ramp again.', { scatter });
   if (!fit.ok) return refused('RAMP_FORWARD', fit.reason ?? 'The fit failed.', { scatter });
   if (!(fit.slope > 0)) return refused('RAMP_FORWARD', 'The velocity did not rise with power (kV is not positive). Check the directions and run the ramp again.', { scatter });
-  return rampValues('RAMP_FORWARD', fit, ctx, scatter, ['kS', 'kV']);
+  const a = rampValues('RAMP_FORWARD', fit, ctx, scatter, ['kS', 'kV']);
+  if (stillKept > 0) {
+    a.notes.push(
+      rr
+        ? `${stillKept} ${stillKept === 1 ? 'point was' : 'points were'} recorded before the robot started moving. Road Runner's page keeps them, and they raise kV and lower kS: drag a box around them on the scatter and press E to leave them out.`
+        : `Left out ${stillKept} ${stillKept === 1 ? 'point' : 'points'} from before the robot started moving (${fmtValue(standstillLimit(v), 2)} in/s or slower).`,
+    );
+  }
+  return a;
 }
 
 /** kS and kV from a volts-vs-in/s line, in the profile's units. */
@@ -565,7 +602,13 @@ function rampValues(test: DriveTestKind, fit: LineFit, ctx: AnalyzeContext, scat
   const kS = fit.intercept;
   const kV = fit.slope;
   const warnings: string[] = [];
-  if (kS < 0) warnings.push('kS came out negative. Exclude the points before the robot started moving and check again.');
+  // Only Road Runner keeps the standstill points (analyzeRampForward); the others already leave them out.
+  if (kS < 0)
+    warnings.push(
+      ctx.profile === 'rr1'
+        ? 'kS came out negative. Exclude the points before the robot started moving and check again.'
+        : 'kS came out negative. Look for points off the line on the scatter, exclude them, and check again.',
+    );
   const values: MeasuredValue[] = [];
   const canon: Record<string, number> = { 'kS.V': kS, 'kV.Vin': kV };
   const inches = `${fmtValue(kS, 3)} V + ${fmtValue(kV, 4)} V per in/s`;
@@ -691,6 +734,20 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
     if (ipt > 0) values.push({ key: 'trackWidthTicks', label: 'Track width', value: tw / ipt, units: 'ticks', estimator: RR, r2: fit.r2, n: fit.n, inches: `${fmtValue(tw, 4)} in` });
   } else {
     values.push({ key: 'trackWidthIn', label: 'Track width', value: tw, units: 'in', estimator: KINETIC, r2: fit.r2, n: fit.n, inches: `turn radius ${fmtValue(fit.slope, 4)} in` });
+  }
+  // Three dead wheels, any profile: the parallel pods' lateral separation, which the robot's heading without the IMU
+  // divides by (setupModel.headingLengths). Each pod moves at −y·ω; the left pod and the right pod sit on either side
+  // of the center, so the separation is the sum of the two slopes' sizes whatever each pod's raw direction.
+  if (ctx.localizer === 'deadWheels3' && ipt > 0) {
+    const p0 = column(run, 'podv0');
+    const p1 = column(run, 'podv1');
+    if (p0 && p1) {
+      const wz = column(run, 'gz') ?? w;
+      const f0 = fitThroughOrigin(wz, p0, { exclude: mergeMask(base, exclude) });
+      const f1 = fitThroughOrigin(wz, p1, { exclude: mergeMask(base, exclude) });
+      const sep = (Math.abs(f0.slope) + Math.abs(f1.slope)) * ipt;
+      if (f0.ok && f1.ok && sep > 0) canon.parSeparationIn = sep;
+    }
   }
   // Dead-wheel positions (Road Runner): each pod's speed against the turn rate.
   const podv = [0, 1, 2].map((i) => column(run, `podv${i}`)).filter((c): c is number[] => !!c);

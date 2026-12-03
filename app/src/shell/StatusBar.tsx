@@ -1,6 +1,10 @@
 // Bottom status bar, always visible: connection on the left, the team label ("Team 12345", from Settings > Network),
 // robot, and OpMode in the middle, and latency, battery, and the app version on the right.  The replay bar sits above it.
 // Like the connection bar, it fits itself to the width by levels (useFitLevel) instead of cutting text.
+// While a robot health fault is latched (robot/diagFaults.ts: a possible brownout, a hub not responding, an over-current
+// motor, or a Device Tester trip), the right side starts with one fault chip ("Possible brownout 14:02", the newest
+// fault): a button that opens the Hubs card on the Hardware page.  It only reads app state, so it shows in competition
+// mode too (R704: no robot request).  It is the last part to shorten: icon plus "Fault", full text in title and label.
 import { useRef } from 'react';
 import { DEFAULT_PORT, FALLBACK_PORT } from '@shared/protocol';
 import { useRobot } from '../robot/store';
@@ -14,6 +18,11 @@ import { useFitLevel } from './useFitLevel';
 import { useAppInfo } from '../lib/hooks';
 import { useTeamIdentity } from '../lib/appSettings';
 import { teamLabel, teamLine } from '../lib/teamIdentity';
+import { navigate } from '../lib/nav';
+import { useDiagFaults, type DiagFault } from '../robot/diagFaults';
+import { clockHM } from '../robot/hubs';
+import { Icon } from '../components/icons';
+import './shell.css';
 // side effect: the robot health watcher latches app-side faults on every page (this bar is always mounted)
 import '../robot/diagWatch';
 
@@ -23,7 +32,32 @@ const LV_NO_ROBOT_NAME = 2; // the robot name in the middle (the connection bar'
 const LV_NO_TEAM = 3; // the team label in the middle (Settings > Network and the middle's tooltip have it)
 const LV_SHORT_CONN = 4; // "Robot: connected (localhost)" -> "Robot: connected"
 const LV_NO_BATTERY = 5; // the battery (the connection bar shows it)
-const LV_TIGHT = 6; // last resort: the OpMode name in the middle may shorten (full text in its tooltip)
+const LV_TIGHT = 6; // the OpMode name in the middle may shorten (full text in its tooltip)
+const LV_SHORT_FAULT = 7; // last resort: the fault chip says only "Fault" (full text in its title and label)
+
+/** The fault chip's words for each fault (the Hubs card's fault names). */
+const FAULT_WORDS: Record<DiagFault['kind'], string> = {
+  brownout: 'Possible brownout',
+  overCurrent: 'Over-current',
+  hubUnresponsive: 'Hub not responding',
+  testFault: 'Test stopped',
+};
+
+/** The fault chip's text: the newest fault, its time, and how many more ("Possible brownout 14:02 (+1)"). */
+function faultChipText(faults: readonly DiagFault[]): { text: string; label: string; tip: string } | null {
+  const f = faults[faults.length - 1];
+  if (!f) return null;
+  const more = faults.length - 1;
+  const text = `${FAULT_WORDS[f.kind]} ${clockHM(f.at)}${more ? ` (+${more})` : ''}`;
+  const moreText = more ? ` ${more} more ${more === 1 ? 'fault' : 'faults'}.` : '';
+  const what = f.what.trim() ? `, ${f.what.trim()}` : '';
+  return {
+    text,
+    label: `Fault: ${text}${what}.${moreText} Open the Hubs card on the Hardware page`,
+    // the message already names the fault and the hub or motor ("Possible brownout: Expansion Hub 2 input fell to ...")
+    tip: `At ${clockHM(f.at)}: ${f.message}${moreText} Click to open the Hubs card on the Hardware page.`,
+  };
+}
 
 /** Text color for each battery level (the thresholds are the connection bar's). */
 const BATTERY_TONE: Record<BatteryLevel, string> = { low: 'text-stop', warn: 'text-warn', good: 'text-go' };
@@ -46,6 +80,8 @@ export function StatusBar() {
   const [team] = useTeamIdentity();
   const teamText = teamLabel(team); // '' when no number is set: no label and no separator
   const barRef = useRef<HTMLElement>(null);
+  const faults = useDiagFaults((s) => s.faults);
+  const fault = faultChipText(faults);
 
   const replay = source === 'replay';
   const connected = status === 'connected' && !replay;
@@ -66,8 +102,8 @@ export function StatusBar() {
   const showBattery = battery != null && hasRobot;
 
   // What is shown, for the fit (the latency and battery readings keep their width: tabular digits).
-  const fitKey = [status, source, addr, robotName, opName ?? '', opModeState?.state ?? '', showBattery, version ?? '', teamText, comp?.kind ?? ''].join('|');
-  const level = useFitLevel(barRef, LV_TIGHT, fitKey);
+  const fitKey = [status, source, addr, robotName, opName ?? '', opModeState?.state ?? '', showBattery, version ?? '', teamText, comp?.kind ?? '', fault?.text ?? ''].join('|');
+  const level = useFitLevel(barRef, LV_SHORT_FAULT, fitKey);
   const tight = level >= LV_TIGHT;
 
   const conn = replay
@@ -154,6 +190,16 @@ export function StatusBar() {
       </div>
 
       <div className="statusbar-cell statusbar-right">
+        {/* announces a new fault (sr-only takes no width); the chip itself is a plain button */}
+        <span className="sr-only" role="status">
+          {fault ? `Fault: ${fault.text}` : ''}
+        </span>
+        {fault && (
+          <button type="button" className="statusbar-item statusbar-fault" onClick={() => navigate('hardware', { focus: 'hubs' })} title={fault.tip} aria-label={fault.label}>
+            <Icon name="alert" size={13} />
+            <span>{level >= LV_SHORT_FAULT ? 'Fault' : fault.text}</span>
+          </button>
+        )}
         <span className="statusbar-item" title="Round-trip time of the last ping to the robot">
           <span className="statusbar-key">Latency</span>
           <span className="mono statusbar-latency">{connected && latencyMs != null ? `${Math.round(latencyMs)} ms` : '– ms'}</span>

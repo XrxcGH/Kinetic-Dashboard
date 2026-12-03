@@ -16,14 +16,14 @@ import { validationRuns, type ValidationRun } from '../../tuning/drive/order';
 import { kineticMap } from '../../tuning/drive/profiles';
 import { toTestValueTarget } from '../../tuning/drive/targetMap';
 import { column } from './analyze';
-import { isProjectJson, projectForRun, sameValue, targetEdit, targetsForKey, valueText, WRITE_STATUS_WORDS, type ProjectValue } from './applyModel';
-import { alignTraces, beforeAfter, compareRows, confirmChecklist, metricsSummary, type CheckState } from './confirmModel';
+import { isProjectJson, projectForRun, sameValue, setProjectValues, targetEdit, targetsForKey, valueText, WRITE_STATUS_WORDS, type ProjectValue } from './applyModel';
+import { alignTraces, beforeAfter, compareRows, confirmChecklist, metricsSummary, validationTurnGeometry, type CheckState } from './confirmModel';
 import { knownFromCode, useDevices, useSimulator, useTargets } from './driveData';
 import { LiveGraph, type GraphSeries } from './LiveGraph';
 import { drivePage, useDrivePage } from './pageStore';
 import { driveStartBlocked, hasSpaceAck, type DriveGate } from './pageState';
 import { writeProjectValues } from './projectWrite';
-import { baseParams, hardwareCheck, setupProblem } from './setupModel';
+import { baseParams, hardwareCheck, localizerKnowns, setupProblem } from './setupModel';
 import { SpaceCard } from './SpaceCard';
 import { spaceLines, VALIDATION_WORDS } from './testPlan';
 
@@ -64,6 +64,7 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
   const known = useMemo(() => ({ ...knownFromCode(state.profile, targets, state.codeValues, state.project?.projectJson ?? null), ...state.canon }), [state.profile, targets, state.codeValues, state.project, state.canon]);
   const spec = useMemo(() => {
     if (!setup) return null;
+    const lk = localizerKnowns(profile, setup, known);
     let project: Record<string, unknown>;
     if (profile === 'kinetic') {
       const accepted: Record<string, number | string | boolean> = {};
@@ -75,10 +76,13 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
       if (known['kS.V'] > 0) vals.kS = known['kS.V'] / 12;
       if (known['kA.Vin2'] > 0) vals.kA = known['kA.Vin2'] / 12;
       if (state.canon.vmaxForward > 0) vals.maxWheelSpeedIn = state.canon.vmaxForward;
-      if (known.trackWidthIn > 0) vals.trackWidthIn = known.trackWidthIn;
       project = projectForRun(null, kineticMap.targets, vals);
+      // The profile's track width has its own meaning (Road Runner's is the turn radius on mecanum): the follower gets a
+      // track width and wheelbase that turn like the measured robot.
+      const g = validationTurnGeometry(lk.turnDiameterIn, known.wheelbaseIn);
+      if (g) project = setProjectValues(project, [{ path: ['robot'], key: 'trackWidthIn', value: g.trackWidthIn }, { path: ['robot'], key: 'wheelbaseIn', value: g.wheelbaseIn }]);
     }
-    const params = { ...baseParams(setup, { inPerTick: known.inPerTick, lateralInPerTick: known.lateralInPerTick, trackWidthIn: known.trackWidthIn }), run: kind, project };
+    const params = { ...baseParams(setup, lk), run: kind, project };
     return { test: 'VALIDATE' as const, target: { kind: 'drive' as const, group: profile }, params };
   }, [setup, profile, state.acceptedValues, state.project, state.canon, targets, known, kind]);
 

@@ -662,8 +662,11 @@ function TelemetryPanel() {
           Telemetry
         </h2>
         {telemetry?.opMode && (
-          <span className="chip truncate ds-tel-op" title={telemetry.opMode}>
-            {telemetry.opMode}
+          // Any team's OpMode name: the chip takes the header's whole row before it shortens the name with an
+          // ellipsis; the full name stays in the tooltip and, with its "OpMode:" label, for screen readers.
+          <span className="chip ds-tel-op" title={`OpMode: ${telemetry.opMode}`} data-audit-allow-truncate>
+            <span className="sr-only">OpMode: </span>
+            <span className="truncate">{telemetry.opMode}</span>
           </span>
         )}
         <TelemetryAge ts={telemetry?.ts ?? null} connected={connected} />

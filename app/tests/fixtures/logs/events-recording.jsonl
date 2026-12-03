@@ -1,0 +1,190 @@
+{"lt":10000,"m":{"t":"hello","protocol":1,"server":"kinetic-robot/1.5.0","ts":0,"robot":{"name":"Events fixture","sim":true,"wallMs":1767225600000},"build":null,"cameras":[],"features":{"diag":true,"logsFull":true}}}
+{"lt":10005,"m":{"t":"topics","topics":[{"name":"Robot/Battery","type":"double","writable":false,"meta":{"units":"V"}},{"name":"HW/Control Hub/inputV","type":"double","writable":false,"meta":{"units":"V","group":"Control Hub"}},{"name":"HW/Control Hub/minInputV","type":"double","writable":false,"meta":{"units":"V"}},{"name":"HW/Expansion Hub 2/inputV","type":"double","writable":false,"meta":{"units":"V","group":"Expansion Hub 2"}},{"name":"HW/Expansion Hub 2/minInputV","type":"double","writable":false,"meta":{"units":"V"}},{"name":"Robot/HubWarnings","type":"string[]","writable":false,"meta":{"role":"hubWarnings"}},{"name":"Tester/Fault","type":"string","writable":false}]}}
+{"lt":10010,"m":{"t":"opmodeState","name":"Kinetic Device Tester","state":"RUNNING","ts":10}}
+{"lt":10020,"m":{"t":"values","ts":20,"v":{"Robot/Battery":12.9,"HW/Control Hub/inputV":12.8,"HW/Control Hub/minInputV":12.8,"HW/Expansion Hub 2/inputV":12.7,"HW/Expansion Hub 2/minInputV":12.7,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":10270,"app":{"latencyMs":5}}
+{"lt":10520,"m":{"t":"values","ts":520,"v":{"Robot/Battery":12.895,"HW/Control Hub/inputV":12.795,"HW/Control Hub/minInputV":12.795,"HW/Expansion Hub 2/inputV":12.695,"HW/Expansion Hub 2/minInputV":12.695,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":11020,"m":{"t":"values","ts":1020,"v":{"Robot/Battery":12.89,"HW/Control Hub/inputV":12.79,"HW/Control Hub/minInputV":12.79,"HW/Expansion Hub 2/inputV":12.69,"HW/Expansion Hub 2/minInputV":12.69,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":11270,"app":{"latencyMs":7}}
+{"lt":11520,"m":{"t":"values","ts":1520,"v":{"Robot/Battery":12.885,"HW/Control Hub/inputV":12.785,"HW/Control Hub/minInputV":12.785,"HW/Expansion Hub 2/inputV":12.685,"HW/Expansion Hub 2/minInputV":12.685,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":12020,"m":{"t":"values","ts":2020,"v":{"Robot/Battery":12.88,"HW/Control Hub/inputV":12.78,"HW/Control Hub/minInputV":12.78,"HW/Expansion Hub 2/inputV":12.68,"HW/Expansion Hub 2/minInputV":12.68,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":12270,"app":{"latencyMs":9}}
+{"lt":12520,"m":{"t":"values","ts":2520,"v":{"Robot/Battery":12.875,"HW/Control Hub/inputV":12.775,"HW/Control Hub/minInputV":12.775,"HW/Expansion Hub 2/inputV":12.675,"HW/Expansion Hub 2/minInputV":12.675,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":13020,"m":{"t":"values","ts":3020,"v":{"Robot/Battery":12.87,"HW/Control Hub/inputV":12.77,"HW/Control Hub/minInputV":12.77,"HW/Expansion Hub 2/inputV":12.67,"HW/Expansion Hub 2/minInputV":12.67,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":13270,"app":{"latencyMs":6}}
+{"lt":13520,"m":{"t":"values","ts":3520,"v":{"Robot/Battery":12.865,"HW/Control Hub/inputV":12.765,"HW/Control Hub/minInputV":12.765,"HW/Expansion Hub 2/inputV":12.665,"HW/Expansion Hub 2/minInputV":12.665,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":14020,"m":{"t":"values","ts":4020,"v":{"Robot/Battery":12.86,"HW/Control Hub/inputV":12.76,"HW/Control Hub/minInputV":12.76,"HW/Expansion Hub 2/inputV":12.66,"HW/Expansion Hub 2/minInputV":12.66,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":14270,"app":{"latencyMs":8}}
+{"lt":14520,"m":{"t":"values","ts":4520,"v":{"Robot/Battery":12.855,"HW/Control Hub/inputV":12.755,"HW/Control Hub/minInputV":12.755,"HW/Expansion Hub 2/inputV":12.655,"HW/Expansion Hub 2/minInputV":12.655,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":15020,"m":{"t":"values","ts":5020,"v":{"Robot/Battery":12.85,"HW/Control Hub/inputV":12.75,"HW/Control Hub/minInputV":12.75,"HW/Expansion Hub 2/inputV":12.65,"HW/Expansion Hub 2/minInputV":12.65,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":15270,"app":{"latencyMs":5}}
+{"lt":15520,"m":{"t":"values","ts":5520,"v":{"Robot/Battery":12.845,"HW/Control Hub/inputV":12.745,"HW/Control Hub/minInputV":12.745,"HW/Expansion Hub 2/inputV":12.645,"HW/Expansion Hub 2/minInputV":12.645,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":16020,"m":{"t":"values","ts":6020,"v":{"Robot/Battery":12.84,"HW/Control Hub/inputV":12.74,"HW/Control Hub/minInputV":12.74,"HW/Expansion Hub 2/inputV":12.64,"HW/Expansion Hub 2/minInputV":12.64,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":16270,"app":{"latencyMs":7}}
+{"lt":16520,"m":{"t":"values","ts":6520,"v":{"Robot/Battery":12.835,"HW/Control Hub/inputV":12.735,"HW/Control Hub/minInputV":12.735,"HW/Expansion Hub 2/inputV":12.635,"HW/Expansion Hub 2/minInputV":12.635,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":17020,"m":{"t":"values","ts":7020,"v":{"Robot/Battery":12.83,"HW/Control Hub/inputV":12.73,"HW/Control Hub/minInputV":12.73,"HW/Expansion Hub 2/inputV":12.63,"HW/Expansion Hub 2/minInputV":12.63,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":17270,"app":{"latencyMs":9}}
+{"lt":17520,"m":{"t":"values","ts":7520,"v":{"Robot/Battery":12.825,"HW/Control Hub/inputV":12.725,"HW/Control Hub/minInputV":12.725,"HW/Expansion Hub 2/inputV":12.625,"HW/Expansion Hub 2/minInputV":12.625,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":18020,"m":{"t":"values","ts":8020,"v":{"Robot/Battery":12.82,"HW/Control Hub/inputV":12.72,"HW/Control Hub/minInputV":12.72,"HW/Expansion Hub 2/inputV":12.62,"HW/Expansion Hub 2/minInputV":12.62,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":18270,"app":{"latencyMs":6}}
+{"lt":18520,"m":{"t":"values","ts":8520,"v":{"Robot/Battery":12.815,"HW/Control Hub/inputV":12.715,"HW/Control Hub/minInputV":12.715,"HW/Expansion Hub 2/inputV":12.615,"HW/Expansion Hub 2/minInputV":12.615,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":19020,"m":{"t":"values","ts":9020,"v":{"Robot/Battery":12.81,"HW/Control Hub/inputV":12.71,"HW/Control Hub/minInputV":12.71,"HW/Expansion Hub 2/inputV":12.61,"HW/Expansion Hub 2/minInputV":12.61,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":19270,"app":{"latencyMs":8}}
+{"lt":19520,"m":{"t":"values","ts":9520,"v":{"Robot/Battery":12.805,"HW/Control Hub/inputV":12.705,"HW/Control Hub/minInputV":12.705,"HW/Expansion Hub 2/inputV":12.605,"HW/Expansion Hub 2/minInputV":12.605,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":20020,"m":{"t":"values","ts":10020,"v":{"Robot/Battery":12.8,"HW/Control Hub/inputV":12.7,"HW/Control Hub/minInputV":12.7,"HW/Expansion Hub 2/inputV":12.6,"HW/Expansion Hub 2/minInputV":12.6,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":20270,"app":{"latencyMs":240}}
+{"lt":20520,"m":{"t":"values","ts":10520,"v":{"Robot/Battery":12.795,"HW/Control Hub/inputV":12.695,"HW/Control Hub/minInputV":12.695,"HW/Expansion Hub 2/inputV":12.595,"HW/Expansion Hub 2/minInputV":12.595,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":21020,"m":{"t":"values","ts":11020,"v":{"Robot/Battery":12.79,"HW/Control Hub/inputV":12.69,"HW/Control Hub/minInputV":12.69,"HW/Expansion Hub 2/inputV":12.59,"HW/Expansion Hub 2/minInputV":12.59,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":21270,"app":{"latencyMs":240}}
+{"lt":21520,"m":{"t":"values","ts":11520,"v":{"Robot/Battery":12.785,"HW/Control Hub/inputV":12.685,"HW/Control Hub/minInputV":12.685,"HW/Expansion Hub 2/inputV":12.585,"HW/Expansion Hub 2/minInputV":12.585,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":22020,"m":{"t":"values","ts":12020,"v":{"Robot/Battery":12.78,"HW/Control Hub/inputV":12.68,"HW/Control Hub/minInputV":12.68,"HW/Expansion Hub 2/inputV":12.58,"HW/Expansion Hub 2/minInputV":12.58,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":22270,"app":{"latencyMs":240}}
+{"lt":22520,"m":{"t":"values","ts":12520,"v":{"Robot/Battery":12.775,"HW/Control Hub/inputV":12.675,"HW/Control Hub/minInputV":12.675,"HW/Expansion Hub 2/inputV":12.575,"HW/Expansion Hub 2/minInputV":12.575,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":23020,"m":{"t":"values","ts":13020,"v":{"Robot/Battery":12.77,"HW/Control Hub/inputV":12.67,"HW/Control Hub/minInputV":12.67,"HW/Expansion Hub 2/inputV":12.57,"HW/Expansion Hub 2/minInputV":12.57,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":23270,"app":{"latencyMs":6}}
+{"lt":23520,"m":{"t":"values","ts":13520,"v":{"Robot/Battery":12.765,"HW/Control Hub/inputV":12.665,"HW/Control Hub/minInputV":12.665,"HW/Expansion Hub 2/inputV":12.565,"HW/Expansion Hub 2/minInputV":12.565,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":24020,"m":{"t":"values","ts":14020,"v":{"Robot/Battery":12.76,"HW/Control Hub/inputV":12.66,"HW/Control Hub/minInputV":12.66,"HW/Expansion Hub 2/inputV":12.56,"HW/Expansion Hub 2/minInputV":12.56,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":24270,"app":{"latencyMs":8}}
+{"lt":24520,"m":{"t":"values","ts":14520,"v":{"Robot/Battery":12.755,"HW/Control Hub/inputV":12.655,"HW/Control Hub/minInputV":12.655,"HW/Expansion Hub 2/inputV":12.555,"HW/Expansion Hub 2/minInputV":12.555,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":25020,"m":{"t":"values","ts":15020,"v":{"Robot/Battery":12.75,"HW/Control Hub/inputV":12.65,"HW/Control Hub/minInputV":12.65,"HW/Expansion Hub 2/inputV":12.55,"HW/Expansion Hub 2/minInputV":12.55,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":25270,"app":{"latencyMs":5}}
+{"lt":25520,"m":{"t":"values","ts":15520,"v":{"Robot/Battery":12.745,"HW/Control Hub/inputV":12.645,"HW/Control Hub/minInputV":12.645,"HW/Expansion Hub 2/inputV":12.545,"HW/Expansion Hub 2/minInputV":12.545,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":26020,"m":{"t":"values","ts":16020,"v":{"Robot/Battery":12.74,"HW/Control Hub/inputV":12.64,"HW/Control Hub/minInputV":12.64,"HW/Expansion Hub 2/inputV":12.54,"HW/Expansion Hub 2/minInputV":12.54,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":26270,"app":{"latencyMs":7}}
+{"lt":26520,"m":{"t":"values","ts":16520,"v":{"Robot/Battery":12.735,"HW/Control Hub/inputV":12.635,"HW/Control Hub/minInputV":12.635,"HW/Expansion Hub 2/inputV":12.535,"HW/Expansion Hub 2/minInputV":12.535,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":27020,"m":{"t":"values","ts":17020,"v":{"Robot/Battery":12.73,"HW/Control Hub/inputV":12.63,"HW/Control Hub/minInputV":12.63,"HW/Expansion Hub 2/inputV":12.53,"HW/Expansion Hub 2/minInputV":12.53,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":27270,"app":{"latencyMs":9}}
+{"lt":27520,"m":{"t":"values","ts":17520,"v":{"Robot/Battery":12.725,"HW/Control Hub/inputV":12.625,"HW/Control Hub/minInputV":12.625,"HW/Expansion Hub 2/inputV":12.525,"HW/Expansion Hub 2/minInputV":12.525,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":28020,"m":{"t":"values","ts":18020,"v":{"Robot/Battery":12.72,"HW/Control Hub/inputV":12.62,"HW/Control Hub/minInputV":12.62,"HW/Expansion Hub 2/inputV":12.52,"HW/Expansion Hub 2/minInputV":12.52,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":28270,"app":{"latencyMs":6}}
+{"lt":28520,"m":{"t":"values","ts":18520,"v":{"Robot/Battery":12.715,"HW/Control Hub/inputV":12.615,"HW/Control Hub/minInputV":12.615,"HW/Expansion Hub 2/inputV":12.515,"HW/Expansion Hub 2/minInputV":12.515,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":29020,"m":{"t":"values","ts":19020,"v":{"Robot/Battery":12.71,"HW/Control Hub/inputV":12.61,"HW/Control Hub/minInputV":12.61,"HW/Expansion Hub 2/inputV":12.51,"HW/Expansion Hub 2/minInputV":12.51,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":29270,"app":{"latencyMs":8}}
+{"lt":29520,"m":{"t":"values","ts":19520,"v":{"Robot/Battery":12.705,"HW/Control Hub/inputV":12.605,"HW/Control Hub/minInputV":12.605,"HW/Expansion Hub 2/inputV":12.505,"HW/Expansion Hub 2/minInputV":12.505,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":30020,"m":{"t":"values","ts":20020,"v":{"Robot/Battery":12.7,"HW/Control Hub/inputV":8.7,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.5,"HW/Expansion Hub 2/minInputV":12.5,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":30270,"app":{"latencyMs":5}}
+{"lt":30520,"m":{"t":"values","ts":20520,"v":{"Robot/Battery":12.695,"HW/Control Hub/inputV":8.7,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.495,"HW/Expansion Hub 2/minInputV":12.495,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":31020,"m":{"t":"values","ts":21020,"v":{"Robot/Battery":12.69,"HW/Control Hub/inputV":12.59,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.49,"HW/Expansion Hub 2/minInputV":12.49,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":31270,"app":{"latencyMs":7}}
+{"lt":31520,"m":{"t":"values","ts":21520,"v":{"Robot/Battery":12.685,"HW/Control Hub/inputV":12.585,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.485,"HW/Expansion Hub 2/minInputV":12.485,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":32020,"m":{"t":"values","ts":22020,"v":{"Robot/Battery":12.68,"HW/Control Hub/inputV":12.58,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.48,"HW/Expansion Hub 2/minInputV":12.48,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":32270,"app":{"latencyMs":9}}
+{"lt":32520,"m":{"t":"values","ts":22520,"v":{"Robot/Battery":12.675,"HW/Control Hub/inputV":12.575,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.475,"HW/Expansion Hub 2/minInputV":12.475,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":33020,"m":{"t":"values","ts":23020,"v":{"Robot/Battery":12.67,"HW/Control Hub/inputV":12.57,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.47,"HW/Expansion Hub 2/minInputV":12.47,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":33270,"app":{"latencyMs":6}}
+{"lt":33520,"m":{"t":"values","ts":23520,"v":{"Robot/Battery":12.665,"HW/Control Hub/inputV":12.565,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.465,"HW/Expansion Hub 2/minInputV":12.465,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":34020,"m":{"t":"values","ts":24020,"v":{"Robot/Battery":12.66,"HW/Control Hub/inputV":12.56,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.46,"HW/Expansion Hub 2/minInputV":12.46,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":34270,"app":{"latencyMs":8}}
+{"lt":34520,"m":{"t":"values","ts":24520,"v":{"Robot/Battery":12.655,"HW/Control Hub/inputV":12.555,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.455,"HW/Expansion Hub 2/minInputV":12.455,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":35020,"m":{"t":"values","ts":25020,"v":{"Robot/Battery":12.65,"HW/Control Hub/inputV":12.55,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.45,"HW/Expansion Hub 2/minInputV":12.45,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":35270,"app":{"latencyMs":5}}
+{"lt":35520,"m":{"t":"values","ts":25520,"v":{"Robot/Battery":12.645,"HW/Control Hub/inputV":12.545,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.445,"HW/Expansion Hub 2/minInputV":12.445,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":36020,"m":{"t":"values","ts":26020,"v":{"Robot/Battery":12.64,"HW/Control Hub/inputV":12.54,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.44,"HW/Expansion Hub 2/minInputV":12.44,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":36270,"app":{"latencyMs":7}}
+{"lt":36520,"m":{"t":"values","ts":26520,"v":{"Robot/Battery":12.635,"HW/Control Hub/inputV":12.535,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.435,"HW/Expansion Hub 2/minInputV":12.435,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":37020,"m":{"t":"values","ts":27020,"v":{"Robot/Battery":12.63,"HW/Control Hub/inputV":12.53,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.43,"HW/Expansion Hub 2/minInputV":12.43,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":37270,"app":{"latencyMs":9}}
+{"lt":37520,"m":{"t":"values","ts":27520,"v":{"Robot/Battery":12.625,"HW/Control Hub/inputV":12.525,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.425,"HW/Expansion Hub 2/minInputV":12.425,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":38020,"m":{"t":"values","ts":28020,"v":{"Robot/Battery":12.62,"HW/Control Hub/inputV":12.52,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.42,"HW/Expansion Hub 2/minInputV":12.42,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":38270,"app":{"latencyMs":6}}
+{"lt":38520,"m":{"t":"values","ts":28520,"v":{"Robot/Battery":12.615,"HW/Control Hub/inputV":12.515,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.415,"HW/Expansion Hub 2/minInputV":12.415,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":39020,"m":{"t":"values","ts":29020,"v":{"Robot/Battery":12.61,"HW/Control Hub/inputV":12.51,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.41,"HW/Expansion Hub 2/minInputV":12.41,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":39270,"app":{"latencyMs":8}}
+{"lt":39520,"m":{"t":"values","ts":29520,"v":{"Robot/Battery":12.605,"HW/Control Hub/inputV":12.505,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.405,"HW/Expansion Hub 2/minInputV":12.405,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":40020,"m":{"t":"values","ts":30020,"v":{"Robot/Battery":12.6,"HW/Control Hub/inputV":12.5,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.4,"HW/Expansion Hub 2/minInputV":12.4,"Robot/HubWarnings":["Expansion Hub 2 is not responding"],"Tester/Fault":""}}}
+{"lt":40270,"app":{"latencyMs":5}}
+{"lt":40520,"m":{"t":"values","ts":30520,"v":{"Robot/Battery":12.595,"HW/Control Hub/inputV":12.495,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.395,"HW/Expansion Hub 2/minInputV":12.395,"Robot/HubWarnings":["Expansion Hub 2 is not responding"],"Tester/Fault":""}}}
+{"lt":41020,"m":{"t":"values","ts":31020,"v":{"Robot/Battery":12.59,"HW/Control Hub/inputV":12.49,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.39,"HW/Expansion Hub 2/minInputV":12.39,"Robot/HubWarnings":["Expansion Hub 2 is not responding"],"Tester/Fault":""}}}
+{"lt":41270,"app":{"latencyMs":7}}
+{"lt":41520,"m":{"t":"values","ts":31520,"v":{"Robot/Battery":12.585,"HW/Control Hub/inputV":12.485,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.385,"HW/Expansion Hub 2/minInputV":12.385,"Robot/HubWarnings":["Expansion Hub 2 is not responding"],"Tester/Fault":""}}}
+{"lt":42020,"m":{"t":"values","ts":32020,"v":{"Robot/Battery":12.58,"HW/Control Hub/inputV":12.48,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.38,"HW/Expansion Hub 2/minInputV":12.38,"Robot/HubWarnings":["Expansion Hub 2 is not responding"],"Tester/Fault":""}}}
+{"lt":42270,"app":{"latencyMs":9}}
+{"lt":42520,"m":{"t":"values","ts":32520,"v":{"Robot/Battery":12.575,"HW/Control Hub/inputV":12.475,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.375,"HW/Expansion Hub 2/minInputV":12.375,"Robot/HubWarnings":["Expansion Hub 2 is not responding"],"Tester/Fault":""}}}
+{"lt":43020,"m":{"t":"values","ts":33020,"v":{"Robot/Battery":12.57,"HW/Control Hub/inputV":12.47,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.37,"HW/Expansion Hub 2/minInputV":12.37,"Robot/HubWarnings":["Expansion Hub 2 is not responding"],"Tester/Fault":""}}}
+{"lt":43270,"app":{"latencyMs":6}}
+{"lt":43520,"m":{"t":"values","ts":33520,"v":{"Robot/Battery":12.565,"HW/Control Hub/inputV":12.465,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.365,"HW/Expansion Hub 2/minInputV":12.365,"Robot/HubWarnings":["Expansion Hub 2 is not responding"],"Tester/Fault":""}}}
+{"lt":44020,"m":{"t":"values","ts":34020,"v":{"Robot/Battery":12.56,"HW/Control Hub/inputV":12.46,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.36,"HW/Expansion Hub 2/minInputV":12.36,"Robot/HubWarnings":["Expansion Hub 2 is not responding"],"Tester/Fault":""}}}
+{"lt":44270,"app":{"latencyMs":8}}
+{"lt":44520,"m":{"t":"values","ts":34520,"v":{"Robot/Battery":12.555,"HW/Control Hub/inputV":12.455,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.355,"HW/Expansion Hub 2/minInputV":12.355,"Robot/HubWarnings":["Expansion Hub 2 is not responding"],"Tester/Fault":""}}}
+{"lt":45020,"m":{"t":"values","ts":35020,"v":{"Robot/Battery":12.55,"HW/Control Hub/inputV":12.45,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.35,"HW/Expansion Hub 2/minInputV":12.35,"Robot/HubWarnings":["Expansion Hub 2 is not responding"],"Tester/Fault":""}}}
+{"lt":45270,"app":{"latencyMs":5}}
+{"lt":45520,"m":{"t":"values","ts":35520,"v":{"Robot/Battery":12.545,"HW/Control Hub/inputV":12.445,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.345,"HW/Expansion Hub 2/minInputV":12.345,"Robot/HubWarnings":["Expansion Hub 2 is not responding"],"Tester/Fault":""}}}
+{"lt":46020,"m":{"t":"values","ts":36020,"v":{"Robot/Battery":12.54,"HW/Control Hub/inputV":12.44,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.34,"HW/Expansion Hub 2/minInputV":12.34,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":46270,"app":{"latencyMs":7}}
+{"lt":46520,"m":{"t":"values","ts":36520,"v":{"Robot/Battery":12.535,"HW/Control Hub/inputV":12.435,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.335,"HW/Expansion Hub 2/minInputV":12.335,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":47020,"m":{"t":"values","ts":37020,"v":{"Robot/Battery":12.53,"HW/Control Hub/inputV":12.43,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.33,"HW/Expansion Hub 2/minInputV":12.33,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":47270,"app":{"latencyMs":9}}
+{"lt":47520,"m":{"t":"values","ts":37520,"v":{"Robot/Battery":12.525,"HW/Control Hub/inputV":12.425,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.325,"HW/Expansion Hub 2/minInputV":12.325,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":48020,"m":{"t":"values","ts":38020,"v":{"Robot/Battery":12.52,"HW/Control Hub/inputV":12.42,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.32,"HW/Expansion Hub 2/minInputV":12.32,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":48270,"app":{"latencyMs":6}}
+{"lt":48520,"m":{"t":"values","ts":38520,"v":{"Robot/Battery":12.515,"HW/Control Hub/inputV":12.415,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.315,"HW/Expansion Hub 2/minInputV":12.315,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":49020,"m":{"t":"values","ts":39020,"v":{"Robot/Battery":12.51,"HW/Control Hub/inputV":12.41,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.31,"HW/Expansion Hub 2/minInputV":12.31,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":49270,"app":{"latencyMs":8}}
+{"lt":49520,"m":{"t":"values","ts":39520,"v":{"Robot/Battery":12.505,"HW/Control Hub/inputV":12.405,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.305,"HW/Expansion Hub 2/minInputV":12.305,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":50020,"m":{"t":"values","ts":40020,"v":{"Robot/Battery":12.5,"HW/Control Hub/inputV":12.4,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":8.9,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":50270,"app":{"latencyMs":5}}
+{"lt":50520,"m":{"t":"values","ts":40520,"v":{"Robot/Battery":12.495,"HW/Control Hub/inputV":12.395,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":8.9,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":51020,"m":{"t":"values","ts":41020,"v":{"Robot/Battery":12.49,"HW/Control Hub/inputV":12.39,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.29,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":51270,"app":{"latencyMs":7}}
+{"lt":51520,"m":{"t":"values","ts":41520,"v":{"Robot/Battery":12.485,"HW/Control Hub/inputV":12.385,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.285,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":52020,"m":{"t":"values","ts":42020,"v":{"Robot/Battery":12.48,"HW/Control Hub/inputV":12.38,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.28,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":52270,"app":{"latencyMs":9}}
+{"lt":52520,"m":{"t":"values","ts":42520,"v":{"Robot/Battery":12.475,"HW/Control Hub/inputV":12.375,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.275,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":53020,"m":{"t":"values","ts":43020,"v":{"Robot/Battery":12.47,"HW/Control Hub/inputV":12.37,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.27,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":53270,"app":{"latencyMs":6}}
+{"lt":53520,"m":{"t":"values","ts":43520,"v":{"Robot/Battery":12.465,"HW/Control Hub/inputV":12.365,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.265,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":54020,"m":{"t":"values","ts":44020,"v":{"Robot/Battery":12.46,"HW/Control Hub/inputV":12.36,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.26,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":54270,"app":{"latencyMs":8}}
+{"lt":54520,"m":{"t":"values","ts":44520,"v":{"Robot/Battery":12.455,"HW/Control Hub/inputV":12.355,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.255,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":55020,"m":{"t":"values","ts":45020,"v":{"Robot/Battery":12.45,"HW/Control Hub/inputV":12.35,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.25,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":"Stopped: lift drew 9.2 A, above the 8.0 A limit."}}}
+{"lt":55270,"app":{"latencyMs":5}}
+{"lt":55520,"m":{"t":"values","ts":45520,"v":{"Robot/Battery":12.445,"HW/Control Hub/inputV":12.345,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.245,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":"Stopped: lift drew 9.2 A, above the 8.0 A limit."}}}
+{"lt":56020,"m":{"t":"values","ts":46020,"v":{"Robot/Battery":12.44,"HW/Control Hub/inputV":12.34,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.24,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":"Stopped: lift drew 9.2 A, above the 8.0 A limit."}}}
+{"lt":56270,"app":{"latencyMs":7}}
+{"lt":56520,"m":{"t":"values","ts":46520,"v":{"Robot/Battery":12.435,"HW/Control Hub/inputV":12.335,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.235,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":"Stopped: lift drew 9.2 A, above the 8.0 A limit."}}}
+{"lt":57020,"m":{"t":"values","ts":47020,"v":{"Robot/Battery":12.43,"HW/Control Hub/inputV":12.33,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.23,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":"Stopped: lift drew 9.2 A, above the 8.0 A limit."}}}
+{"lt":57270,"app":{"latencyMs":9}}
+{"lt":57520,"m":{"t":"values","ts":47520,"v":{"Robot/Battery":12.425,"HW/Control Hub/inputV":12.325,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.225,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":"Stopped: lift drew 9.2 A, above the 8.0 A limit."}}}
+{"lt":58020,"m":{"t":"values","ts":48020,"v":{"Robot/Battery":12.42,"HW/Control Hub/inputV":12.32,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.22,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":"Stopped: lift drew 9.2 A, above the 8.0 A limit."}}}
+{"lt":58270,"app":{"latencyMs":6}}
+{"lt":58520,"m":{"t":"values","ts":48520,"v":{"Robot/Battery":12.415,"HW/Control Hub/inputV":12.315,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.215,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":"Stopped: lift drew 9.2 A, above the 8.0 A limit."}}}
+{"lt":59020,"m":{"t":"values","ts":49020,"v":{"Robot/Battery":12.41,"HW/Control Hub/inputV":12.31,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.21,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":"Stopped: lift drew 9.2 A, above the 8.0 A limit."}}}
+{"lt":59270,"app":{"latencyMs":8}}
+{"lt":59520,"m":{"t":"values","ts":49520,"v":{"Robot/Battery":12.405,"HW/Control Hub/inputV":12.305,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.205,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":"Stopped: lift drew 9.2 A, above the 8.0 A limit."}}}
+{"lt":60020,"m":{"t":"values","ts":50020,"v":{"Robot/Battery":12.4,"HW/Control Hub/inputV":12.3,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.2,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":60270,"app":{"latencyMs":5}}
+{"lt":60520,"m":{"t":"values","ts":50520,"v":{"Robot/Battery":12.395,"HW/Control Hub/inputV":12.295,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.195,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":61020,"m":{"t":"values","ts":51020,"v":{"Robot/Battery":12.39,"HW/Control Hub/inputV":12.29,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.19,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":61270,"app":{"latencyMs":7}}
+{"lt":61520,"m":{"t":"values","ts":51520,"v":{"Robot/Battery":12.385,"HW/Control Hub/inputV":12.285,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.185,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":62020,"m":{"t":"values","ts":52020,"v":{"Robot/Battery":12.38,"HW/Control Hub/inputV":12.28,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.18,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":62270,"app":{"latencyMs":9}}
+{"lt":62520,"m":{"t":"values","ts":52520,"v":{"Robot/Battery":12.375,"HW/Control Hub/inputV":12.275,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.175,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":63020,"m":{"t":"values","ts":53020,"v":{"Robot/Battery":12.37,"HW/Control Hub/inputV":12.27,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.17,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":63270,"app":{"latencyMs":6}}
+{"lt":63520,"m":{"t":"values","ts":53520,"v":{"Robot/Battery":12.365,"HW/Control Hub/inputV":12.265,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.165,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":64020,"m":{"t":"values","ts":54020,"v":{"Robot/Battery":12.36,"HW/Control Hub/inputV":12.26,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.16,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":64270,"app":{"latencyMs":8}}
+{"lt":64520,"m":{"t":"values","ts":54520,"v":{"Robot/Battery":12.355,"HW/Control Hub/inputV":12.255,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.155,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":65020,"m":{"t":"values","ts":55020,"v":{"Robot/Battery":12.35,"HW/Control Hub/inputV":12.25,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.15,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":65270,"app":{"latencyMs":5}}
+{"lt":65520,"m":{"t":"values","ts":55520,"v":{"Robot/Battery":12.345,"HW/Control Hub/inputV":12.245,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.145,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":66020,"m":{"t":"values","ts":56020,"v":{"Robot/Battery":12.34,"HW/Control Hub/inputV":12.24,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.14,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":66270,"app":{"latencyMs":7}}
+{"lt":66520,"m":{"t":"values","ts":56520,"v":{"Robot/Battery":12.335,"HW/Control Hub/inputV":12.235,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.135,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":67020,"m":{"t":"values","ts":57020,"v":{"Robot/Battery":12.33,"HW/Control Hub/inputV":12.23,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.13,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":67270,"app":{"latencyMs":9}}
+{"lt":67520,"m":{"t":"values","ts":57520,"v":{"Robot/Battery":12.325,"HW/Control Hub/inputV":12.225,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.125,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":68020,"m":{"t":"values","ts":58020,"v":{"Robot/Battery":12.32,"HW/Control Hub/inputV":12.22,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.12,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":68270,"app":{"latencyMs":6}}
+{"lt":68520,"m":{"t":"values","ts":58520,"v":{"Robot/Battery":12.315,"HW/Control Hub/inputV":12.215,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.115,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":69020,"m":{"t":"values","ts":59020,"v":{"Robot/Battery":12.31,"HW/Control Hub/inputV":12.21,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.11,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":69270,"app":{"latencyMs":8}}
+{"lt":69520,"m":{"t":"values","ts":59520,"v":{"Robot/Battery":12.305,"HW/Control Hub/inputV":12.205,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.105,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":70020,"m":{"t":"values","ts":60020,"v":{"Robot/Battery":12.3,"HW/Control Hub/inputV":12.2,"HW/Control Hub/minInputV":8.7,"HW/Expansion Hub 2/inputV":12.1,"HW/Expansion Hub 2/minInputV":8.9,"Robot/HubWarnings":[],"Tester/Fault":""}}}
+{"lt":70270,"app":{"latencyMs":5}}
+{"lt":30920,"mark":{"kind":"diag","label":"Possible brownout: Control Hub","data":{"event":"fault","fault":"brownout","what":"Control Hub","value":8.7,"message":"Possible brownout: Control Hub input fell to 8.7 V.","wallMs":1767225620000}}}
+{"lt":22000,"mark":{"kind":"diag","label":"Link lost","data":{"event":"linkLost","wallMs":1767225612000}}}
+{"lt":24500,"mark":{"kind":"diag","label":"Link back after 2.5 s","data":{"event":"linkBack","downMs":2500,"wallMs":1767225614500}}}
+{"lt":12000,"mark":{"kind":"note","label":"Started the current limit check"}}
+{"lt":10070,"m":{"t":"log","ts":70,"level":"info","src":"mark","msg":"Robot ready"}}

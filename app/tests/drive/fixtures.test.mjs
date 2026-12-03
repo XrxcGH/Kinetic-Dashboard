@@ -164,38 +164,33 @@ test('PUSH_LATERAL gives the strafe slip (RR lateralInPerTick) and the strafe po
   }
 });
 
-test('SPIN_OFFSETS gives the pod offsets (exact solve for every spin; Pedro parity for a hand half turn)', () => {
+test("SPIN_OFFSETS gives the pod offsets, solved for the measured turn (Pedro's half-turn formula for a hand half turn)", () => {
   for (const f of ofTest('SPIN_OFFSETS')) {
     const v = f.result.values;
     const r = spinPodOffsets([{ x: v.dx, y: v.dy, headingChange: v.dh }]);
     assert.ok(r.ok, `${f.file}: ${r.reason}`);
-    nearIn(r.exact.forwardPodLateral, f.truth.forwardPodY, TOL.spinOffsetIn, `${f.file} forward pod lateral (exact)`);
-    nearIn(r.exact.strafePodForward, f.truth.strafePodX, TOL.spinOffsetIn, `${f.file} strafe pod forward (exact)`);
+    nearIn(r.offsets.forwardPodLateral, f.truth.forwardPodY, TOL.spinOffsetIn, `${f.file} forward pod lateral`);
+    nearIn(r.offsets.strafePodForward, f.truth.strafePodX, TOL.spinOffsetIn, `${f.file} strafe pod forward`);
     if (f.params.hand) {
-      nearIn(r.offsets.forwardPodLateral, f.truth.forwardPodY, TOL.spinOffsetIn, `${f.file} forward pod lateral (parity)`);
-      nearIn(r.offsets.strafePodForward, f.truth.strafePodX, TOL.spinOffsetIn, `${f.file} strafe pod forward (parity)`);
+      nearIn(r.halfTurn.forwardPodLateral, f.truth.forwardPodY, TOL.spinOffsetIn, `${f.file} forward pod lateral (half turn)`);
+      nearIn(r.halfTurn.strafePodForward, f.truth.strafePodX, TOL.spinOffsetIn, `${f.file} strafe pod forward (half turn)`);
     }
   }
 });
 
-test(
-  'SPIN_OFFSETS Pedro-parity offsets from a powered spin are within 0.25 in',
-  {
-    todo:
-      'The powered spin stops near 186° (dh 3.254 rad ideal, 3.234 realistic) and the parity formula (−y/2, −x/2) assumes ' +
-      '180°, so it misses by 0.11 to 0.23 in; the exact solve is right. That is inside 0.25 in only because the mecanum ' +
-      'wheelbase slows the spin (it missed by 0.27 to 0.42 in at 192° before), so it stays a todo. Either stop the robot ' +
-      'test closer to 180° or write the exact value.',
-  },
-  () => {
-    for (const f of ofTest('SPIN_OFFSETS').filter((x) => !x.params.hand)) {
-      const v = f.result.values;
-      const r = spinPodOffsets([{ x: v.dx, y: v.dy, headingChange: v.dh }]);
-      nearIn(r.offsets.forwardPodLateral, f.truth.forwardPodY, 0.25, `${f.file} forward pod lateral (parity)`);
-      nearIn(r.offsets.strafePodForward, f.truth.strafePodX, 0.25, `${f.file} strafe pod forward (parity)`);
-    }
-  },
-);
+test('SPIN_OFFSETS from a powered spin, which stops past 180°, are solved for the measured turn', () => {
+  // The powered spin stops near 186° (dh 3.254 rad ideal, 3.234 realistic): Pedro's half-displacement formula would
+  // miss by 0.11 to 0.23 in; the written value uses the measured heading change.
+  const powered = ofTest('SPIN_OFFSETS').filter((x) => !x.params.hand);
+  assert.ok(powered.length > 0);
+  for (const f of powered) {
+    const v = f.result.values;
+    assert.ok(Math.abs(v.dh) > Math.PI, `${f.file}: the powered spin turned past 180° (${v.dh} rad)`);
+    const r = spinPodOffsets([{ x: v.dx, y: v.dy, headingChange: v.dh }]);
+    nearIn(r.offsets.forwardPodLateral, f.truth.forwardPodY, TOL.spinOffsetIn, `${f.file} forward pod lateral`);
+    nearIn(r.offsets.strafePodForward, f.truth.strafePodX, TOL.spinOffsetIn, `${f.file} strafe pod forward`);
+  }
+});
 
 test('OTOS gives the linear and angular scalars', () => {
   const otos = ofTest('OTOS');
