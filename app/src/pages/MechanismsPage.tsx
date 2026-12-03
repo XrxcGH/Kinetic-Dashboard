@@ -17,8 +17,8 @@
 import { useEffect, useId, useMemo, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { MECHANISM_TUNING_OPMODE, type KMechanism, type KProject } from '@shared/protocol';
-import { useAutoBuilder, type FileKey } from '../autobuilder/store';
-import { hasUnsavedWork, lastLocation, locationLabel, openLocation, openProjectFolder, openRobot, saveAll, saveOne } from '../autobuilder/io';
+import { useAutoBuilder } from '../autobuilder/store';
+import { hasUnsavedWork, lastLocation, locationLabel, openLocation, openProjectFolder, openRobot, saveProject } from '../autobuilder/io';
 import { isReplaying, robotRequestsBlocked, useRobot } from '../robot/store';
 import { activeOpModeName, useBatteryVolts } from '../robot/selectors';
 import { HW_PREFIX, useHwMonitor } from '../robot/hw';
@@ -63,6 +63,8 @@ import { DevicesStep, type LiveDevices } from './mechanisms/DevicesStep';
 import { CalibrateStep } from './mechanisms/CalibrateStep';
 import { CheckStep } from './mechanisms/CheckStep';
 import { TuneStep } from './mechanisms/TuneStep';
+import { SaveStep, installUnsavedLeaveGuard } from './mechanisms/SaveStep';
+import { unsavedApplied } from '../mechanisms/ownership';
 import './mechanisms/mechanisms.css';
 
 // ------------------------------------------------------------------------------------------------ page state
@@ -244,20 +246,12 @@ async function removeSetup(name: string) {
 
 // ------------------------------------------------------------------------------------------------ project (save)
 
-/**
- * Saves kinetic.project.json alone.  autobuilder/io.ts saveOne(key) writes the project when it is unsaved plus that one
- * file; no file has this key, so only the project is written (the Auto Builder's other unsaved files are left alone).
- * With nothing open yet, Save All asks where to put the project (as the Auto Builder's Save does).
- */
-const PROJECT_ONLY: FileKey = 'path:';
-async function saveProject(): Promise<boolean> {
-  const st = useAutoBuilder.getState();
-  if (st.location.kind === 'none') return saveAll();
-  if (!st.projectEntry.dirty) return true;
-  const ok = await saveOne(PROJECT_ONLY);
-  if (ok) notify('Saved the mechanisms in kinetic.project.json.', 'ok', { timeoutMs: 2500 });
-  return ok;
-}
+// Save writes kinetic.project.json alone through autobuilder/io.ts saveProject() (the Auto Builder's other unsaved files
+// are left alone; with nothing open yet it asks where to put the project, as the Auto Builder's Save does), then brings
+// the robot sync up to date.  The Save step uses the same call after it writes the code.
+
+/** Rule 10 (MECHANISM-TOOLS-SPEC §4.2.5): leaving the page with gains applied on the robot and not saved asks first. */
+installUnsavedLeaveGuard(() => unsavedApplied(useMechPage.getState().mech.entries));
 
 /** Opens the last project folder once per app session, as the Auto Builder does (never over unsaved work). */
 let triedRestore = false;
@@ -908,6 +902,18 @@ export default function MechanismsPage() {
         footer: <StepFooter step={shown} canNext />,
       };
       body = shown === 'calibrate' ? <CalibrateStep {...stepProps} /> : shown === 'check' ? <CheckStep {...stepProps} /> : <TuneStep {...stepProps} />;
+    } else if (shown === 'save' && kinetic) {
+      body = (
+        <SaveStep
+          name={entry.name}
+          kinetic={kinetic}
+          session={entry.session}
+          context={{ ...validateContextFor(mech, entry.name), live }}
+          dispatch={mechDispatch}
+          saveProject={() => saveProject({ quiet: true })}
+          footer={<StepFooter step="save" canNext />}
+        />
+      );
     } else if (kinetic) {
       body = <LaterStep step={shown} kinetic={kinetic} footer={<StepFooter step={shown} canNext />} />;
     }

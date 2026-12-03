@@ -1041,3 +1041,243 @@
   align-items: center;
   gap: 6px;
 }
+/* ------------------------------------------------------------------------------------------------ save step
+   SaveStep.tsx (7a A4b).  Every state has an icon and a word; code and paths wrap or scroll inside their own box. */
+.mx-save-homing > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--space-2);
+}
+.mx-save-homing > legend + * {
+  clear: both;
+}
+.mx-save-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+}
+.mx-save-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  cursor: pointer;
+}
+.mx-save-option:hover {
+  background: var(--panel-hover);
+}
+.mx-save-option:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.mx-save-option:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mx-save-option > input {
+  flex: none;
+  margin-top: 4px;
+}
+.mx-save-option-off {
+  cursor: default;
+}
+.mx-save-option-off .mx-save-option-label {
+  color: var(--text-2);
+}
+.mx-save-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.mx-save-option-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--space-2);
+  font-size: 13.5px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.mx-save-option-hint {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.mx-save-inline {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+.mx-check-line > .mx-save-line-icon {
+  flex: none;
+  display: inline-flex;
+  margin-top: 2px;
+}
+.mx-save-ok > .mx-save-line-icon,
+.mx-save-status.mx-save-ok {
+  color: var(--go);
+}
+.mx-save-warn > .mx-save-line-icon,
+.mx-save-status.mx-save-warn {
+  color: var(--warn);
+}
+.mx-save-block > .mx-save-line-icon,
+.mx-save-status.mx-save-block {
+  color: var(--stop);
+}
+.mx-save-todo > .mx-save-line-icon {
+  color: var(--text-2);
+}
+.mx-save-file {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.mx-save-file > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.mx-save-path {
+  min-width: 0;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.mx-save-pick {
+  margin-top: var(--space-1);
+}
+.mx-save-code {
+  max-height: 320px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre;
+}
+.mx-save-code:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mx-save-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mx-save-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+.mx-save-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px var(--space-2);
+  min-width: 0;
+}
+.mx-save-const {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.mx-save-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.mx-save-msg {
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.mx-save-diff {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.mx-save-del {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+.mx-save-add {
+  color: var(--text);
+  font-weight: 600;
+}
+.mx-save-bind {
+  align-items: flex-end;
+}
+.mx-save-bind > .mx-field {
+  flex: 1 1 220px;
+}
+.mx-save-deploy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+.mx-save-deploy > .btn {
+  gap: 6px;
+}
+.mx-save-targets {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mx-save-targets > li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px var(--space-3);
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.mx-save-target-value {
+  color: var(--text-2);
+}
+/* the Deployed line holds a checkbox and a button: its icon centers on the row */
+.mx-check-line.mx-save-deploy-line {
+  align-items: center;
+}
+.mx-save-deploy-line > .mx-save-line-icon {
+  margin-top: 0;
+}

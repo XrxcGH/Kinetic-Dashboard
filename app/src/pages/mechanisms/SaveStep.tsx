@@ -1,0 +1,980 @@
+// The Mechanisms wizard's Save step (MECHANISM-TOOLS-SPEC §4.2, §4.2.5, §4.10; item 7a plan A4b).  It works from the
+// mechanism's stored setup, so it reads honestly before Tune exists (gains may still be the defaults).
+//
+// - First save: path B, one new `<Name>Mechanism.java` in a folder the student picks (default
+//   TeamCode/src/main/java/org/firstinspires/ftc/teamcode/mechanisms/), shown in full first, then created with
+//   native.source.createFile (exclusive: an existing file is never replaced).  Homing is chosen here: limit switch by
+//   default with one, stall homing otherwise, and "zero here" only with a warning.
+// - Later saves: only the values in the class's constants block, through native.source.writeTargets (the shared writer:
+//   a preview first, a backup copy before the write, and a re-check that the file has not changed since the preview),
+//   with native.git.status's uncommitted-changes warning.  Ownership decisions are mechanisms/ownership.ts.
+// - Before an applied gain is written, it is read back from the robot (testRead); a value that changed there is shown
+//   with Kinetic's and the student picks.  output.lastWritten is kept in kinetic.project.json through the Auto Builder's
+//   project file (the page's saveProject), never a second writer.
+// - Then a checklist (Applied on robot, Written, Deployed) and a "Try it" card.  The browser build cannot write files:
+//   it says so and offers the clipboard.  Leaving the page with applied values that are not saved asks first (the same
+//   revert-then-confirm navigation guard Drive Tuning uses).
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import { create } from 'zustand';
+import type { TargetEditResult } from '@shared/ipc';
+import { askConfirm } from '../../components/Modal';
+import { notify } from '../../components/toast';
+import { Icon, type IconName } from '../../components/icons';
+import { chooseProjectDir, useProjectDir } from '../../lib/appSettings';
+import { ipcErrorText, isElectron, native } from '../../lib/ipc';
+import { navigate, useNav } from '../../lib/nav';
+import { useRobot } from '../../robot/store';
+import { testGateReason, testSession } from '../../robot/testSession';
+import { DEFAULT_FOLDER, constantValues, javaNumber, mechanismClassName } from '../../mechanisms/codegen';
+import {
+  addedLines,
+  appliedGains,
+  baseHashesOf,
+  classOfFile,
+  createOutcome,
+  defaultHoming,
+  fileMissing,
+  folderOrDefault,
+  folderProblem,
+  gainTarget,
+  gitWarning,
+  leaveUnsavedMessage,
+  leaveUnsavedNeedsConfirm,
+  LEAVE_UNSAVED_OK,
+  LEAVE_UNSAVED_TITLE,
+  planCreate,
+  previewRows,
+  projectPath,
+  readBackDecision,
+  relativeToProject,
+  bindingProblem,
+  valueEdits,
+  withBinding,
+  withHoming,
+  withReplaceable,
+  writeOutcome,
+  type CreatePlan,
+  type OwnershipChoice,
+  type ReadBack,
+  type SaveOutput,
+  type ValueRow,
+} from '../../mechanisms/ownership';
+import { MECHANISM_TYPE_LABELS, UNIT_NAMES, isMotorType, isPositionType, type GainKey, type HomingKind, type KineticMechanism, type MechOutput } from '../../mechanisms/types';
+import { validateMechanism, type Issue, type ValidateContext } from '../../mechanisms/validate';
+import type { MechanismAction, SessionFlags } from '../../mechanisms/mechanismStore';
+import { Issues } from './DevicesStep';
+
+// ------------------------------------------------------------------------------------------------ session flags
+
+/** This app session's Save-step flags per mechanism: "I deployed it", and the gains that were applied when it was saved. */
+const useSaveSession = create<{ deployed: Record<string, boolean>; appliedAtSave: Record<string, GainKey[]> }>(() => ({
+  deployed: {},
+  appliedAtSave: {},
+}));
+
+// ------------------------------------------------------------------------------------------------ leaving the page
+
+let removeGuard: (() => void) | null = null;
+
+/**
+ * Rule 10: asks before leaving the Mechanisms page while gains applied on the robot are not saved, for every way of
+ * leaving (all go through lib/nav.ts navigate()).  As on Drive Tuning, the navigation is put back at once, then the
+ * confirmation decides.  Installed once by the page; a second install replaces the first.
+ */
+export function installUnsavedLeaveGuard(getUnsaved: () => { name: string; gains: GainKey[] }[]): () => void {
+  removeGuard?.();
+  let reverting = false;
+  let leaving = false;
+  const unsub = useNav.subscribe((s, prev) => {
+    if (reverting) return;
+    if (leaving) {
+      leaving = false;
+      return;
+    }
+    const unsaved = getUnsaved();
+    if (!leaveUnsavedNeedsConfirm(prev.page, s.page, unsaved.length)) return;
+    const target = { page: s.page, params: s.params };
+    reverting = true;
+    try {
+      navigate(prev.page, prev.params);
+    } finally {
+      reverting = false;
+    }
+    void askConfirm({ title: LEAVE_UNSAVED_TITLE, message: leaveUnsavedMessage(unsaved), okLabel: LEAVE_UNSAVED_OK, danger: true }).then((ok) => {
+      if (!ok) return;
+      leaving = true;
+      navigate(target.page, target.params);
+    });
+  });
+  removeGuard = unsub;
+  return unsub;
+}
+
+// ------------------------------------------------------------------------------------------------ helpers
+
+const errText = (e: unknown) => ipcErrorText(e);
+
+async function copyText(text: string, what: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    notify(`Copied ${what}.`, 'ok', { timeoutMs: 2500 });
+  } catch {
+    notify('Could not copy: the clipboard is not available here.', 'err');
+  }
+}
+
+/** Path C's core form for the clipboard: the values as `public static double` lines for the team's own class. */
+function valuesText(name: string, m: KineticMechanism): string {
+  const lines = Object.entries(constantValues(withHoming(m))).map(([k, v]) => `public static double ${k} = ${javaNumber(v)};`);
+  return [`// ${name}: values from Kinetic Mechanism Setup`, ...lines].join('\n') + '\n';
+}
+
+function fmtDate(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+type Level = 'ok' | 'warn' | 'block' | 'todo';
+const LEVEL_ICON: Record<Level, IconName> = { ok: 'check', warn: 'alert', block: 'stopSign', todo: 'clock' };
+const LEVEL_WORD: Record<Level, string> = { ok: 'Done:', warn: 'Check:', block: 'Blocked:', todo: 'To do:' };
+
+function Line({ level, children }: { level: Level; children: ReactNode }) {
+  return (
+    <li className={`mx-check-line mx-save-${level}`}>
+      <span className="mx-save-line-icon" role="img" aria-label={LEVEL_WORD[level]}>
+        <Icon name={LEVEL_ICON[level]} size={14} />
+      </span>
+      <span>{children}</span>
+    </li>
+  );
+}
+
+const ROW_STATUS: Record<TargetEditResult['status'], { word: string; icon: IconName; level: Level }> = {
+  ok: { word: 'Changes', icon: 'pencil', level: 'ok' },
+  unchanged: { word: 'Same', icon: 'check', level: 'ok' },
+  yoursChanged: { word: 'You changed it', icon: 'alert', level: 'warn' },
+  manual: { word: 'Type it yourself', icon: 'alert', level: 'warn' },
+  reference: { word: 'Uses a constant', icon: 'alert', level: 'warn' },
+  missing: { word: 'Not found', icon: 'stopSign', level: 'block' },
+  stale: { word: 'Changed since the preview', icon: 'alert', level: 'warn' },
+};
+
+// ------------------------------------------------------------------------------------------------ component
+
+export interface SaveStepProps {
+  name: string;
+  kinetic: KineticMechanism;
+  session: SessionFlags;
+  /** Validation context from the page (other mechanisms, sweeps, live devices); the Save step adds the session checks. */
+  context: ValidateContext;
+  /** The page's wizard dispatch (writes the change into the project). */
+  dispatch: (action: MechanismAction, gesture?: string) => void;
+  /** Saves kinetic.project.json alone (autobuilder/io.ts saveProject). */
+  saveProject: () => Promise<boolean>;
+  footer: ReactNode;
+}
+
+type Preview =
+  | { kind: 'create'; plan: Extract<CreatePlan, { ok: true }>; abs: string; exists: boolean }
+  | { kind: 'update'; file: string; rows: ValueRow[]; results: TargetEditResult[]; git: string | null; missingFile: boolean };
+
+interface ReadBackRow {
+  gain: GainKey;
+  applied: number;
+  readBack: number | null;
+  decision: ReadBack;
+  /** The value the student picked to write when the robot's value changed. */
+  picked?: number;
+}
+
+const nowIso = () => new Date().toISOString();
+
+export function SaveStep({ name, kinetic, session, context, dispatch, saveProject, footer }: SaveStepProps) {
+  const homingId = useId();
+  const m = withHoming(kinetic);
+  const output = (kinetic.output ?? null) as SaveOutput | null;
+  const update = !!output?.file && output.path === 'B';
+  const position = isPositionType(kinetic.type);
+  const motor = isMotorType(kinetic.type);
+  const className = update ? classOfFile(output!.file!) : mechanismClassName(name);
+
+  const [dirSetting] = useProjectDir();
+  const projectDir = isElectron && dirSetting ? dirSetting : null;
+  const [folder, setFolder] = useState<string>(DEFAULT_FOLDER);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [choices, setChoices] = useState<Record<string, OwnershipChoice>>({});
+  const [binds, setBinds] = useState<Record<string, string>>({});
+  const [readBacks, setReadBacks] = useState<ReadBackRow[] | null>(null);
+  /** Rule 9 answers this session: the robot value seen and the value picked, per gain (so a new preview does not ask again). */
+  const [picks, setPicks] = useState<Partial<Record<GainKey, { robot: number; value: number }>>>({});
+  const [result, setResult] = useState<{ file: string; lines: string[]; manual: { constant: string; text: string }[]; backups: string[] } | null>(null);
+  const deployed = useSaveSession((s) => !!s.deployed[name]);
+  const appliedAtSave = useSaveSession((s) => s.appliedAtSave[name] ?? []);
+  const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
+
+  // a different mechanism, or a new setup, starts the step over
+  useEffect(() => {
+    setPreview(null);
+    setError(null);
+    setResult(null);
+    setReadBacks(null);
+    setChoices({});
+    setBinds({});
+    setPicks({});
+  }, [name]);
+  // any edit of the setup, or another project folder, makes the preview stale
+  useEffect(() => {
+    setPreview(null);
+  }, [kinetic, projectDir]);
+
+  // ---------------------------------------------------------------- readiness
+  const checkedThisSession = session.directionsConfirmed;
+  const checkedEver = checkedThisSession || !!kinetic.checkedAt;
+  const issues: Issue[] = validateMechanism(name, m, {
+    ...context,
+    // directions and setpoint runs are shown as their own lines above (Check may have run in an earlier session)
+    session: { directionsConfirmed: true, setpointsRun: kinetic.setpoints.map((s) => s.name) },
+  });
+  const errors = issues.filter((i) => i.level === 'error');
+  const directionsBlock = motor && !checkedEver;
+  const blocked = errors.length > 0 || directionsBlock;
+  const plan = planCreate(name, kinetic, folder);
+  const untuned = kinetic.type !== 'servo' && kinetic.gains.source === 'default';
+  const applied = appliedGains(session.applied);
+  const notRun = kinetic.setpoints.filter((s) => !session.setpointsRun.includes(s.name)).map((s) => s.name);
+  const units = kinetic.type === 'servo' ? 'servo position' : isMotorType(kinetic.type) && !position ? `${UNIT_NAMES[kinetic.units]} per second` : UNIT_NAMES[kinetic.units];
+
+  // ---------------------------------------------------------------- read-back (rule 9)
+  async function readBack(): Promise<ReadBackRow[]> {
+    const rows: ReadBackRow[] = [];
+    const gate = testGateReason(useRobot.getState(), 'mechanism');
+    for (const g of applied) {
+      const a = session.applied[g] as number;
+      let rb: unknown = null;
+      if (!gate) rb = await testSession.read(gainTarget(name, g), 'mechanism').then((r) => (r.error ? null : r.readBack), () => null);
+      const row: ReadBackRow = { gain: g, applied: a, readBack: typeof rb === 'number' ? rb : null, decision: readBackDecision(a, rb) };
+      const p = picks[g];
+      if (row.decision === 'changed' && p && p.robot === row.readBack) {
+        row.decision = 'same';
+        row.picked = p.value;
+      }
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  // ---------------------------------------------------------------- preview
+  async function previewCreate() {
+    if (!projectDir) return;
+    if (!plan.ok) return;
+    setBusy('Preparing the preview…');
+    setError(null);
+    try {
+      const abs = projectPath(projectDir, plan.file);
+      const exists = await native.fs.exists(abs).catch(() => false);
+      setReadBacks(applied.length ? await readBack() : null);
+      setPreview({ kind: 'create', plan, abs, exists });
+    } catch (e) {
+      setError(`Could not prepare the preview: ${errText(e)}`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function previewUpdate(out: MechOutput | null = output, ch: Record<string, OwnershipChoice> = choices) {
+    if (!projectDir || !out?.file) return;
+    setBusy('Reading your code…');
+    setError(null);
+    try {
+      const edits = valueEdits(m, out, ch);
+      const results = await native.source.writeTargets(projectDir, edits, true);
+      const status = await native.git.status(projectDir, out.file).catch(() => null);
+      setReadBacks(applied.length ? await readBack() : null);
+      setPreview({ kind: 'update', file: out.file, rows: previewRows(edits, results), results, git: gitWarning(status, out.file), missingFile: fileMissing(results) });
+    } catch (e) {
+      setError(`Could not read your code: ${errText(e)}`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // ---------------------------------------------------------------- write
+  /** Applies the read-back choices (rule 9) and the homing shown; returns false when a choice is still open. */
+  function settleBeforeWrite(): boolean {
+    if (readBacks?.some((r) => r.decision === 'changed')) {
+      setError('A value changed on the robot since Kinetic applied it. Pick which one to write first.');
+      return false;
+    }
+    if (position && !kinetic.homing && m.homing) {
+      dispatch({ type: 'edit', name, patch: { homing: m.homing }, at: nowIso() });
+    }
+    return true;
+  }
+
+  async function finishSave(out: SaveOutput, written: string[]) {
+    useSaveSession.setState((s) => ({ appliedAtSave: { ...s.appliedAtSave, [name]: applied } }));
+    dispatch({ type: 'markSaved', name, output: out, at: nowIso() });
+    const saved = await saveProject();
+    notify(
+      `${written.length ? `Wrote ${written.join(', ')}` : 'Your code already had these values'}${saved ? ' and saved kinetic.project.json' : '. kinetic.project.json is not saved yet: use Save at the top'}.`,
+      saved ? 'ok' : 'warn',
+    );
+  }
+
+  async function writeCreate() {
+    if (!preview || preview.kind !== 'create' || !settleBeforeWrite()) return;
+    const { plan: p, abs } = preview;
+    setBusy('Creating the file…');
+    setError(null);
+    try {
+      const res = await native.source.createFile(abs, p.text);
+      const o = createOutcome(res, p.file);
+      if (!o.ok) {
+        setError(o.message);
+        setPreview({ ...preview, exists: true });
+        return;
+      }
+      setResult({ file: p.file, lines: [`Created ${p.file} (${addedLines(p.text).length} lines).`], manual: [], backups: [] });
+      setPreview(null);
+      await finishSave({ path: 'B', file: p.file, lastWritten: p.values }, [`${p.className}.java`]);
+    } catch (e) {
+      setError(`Could not create the file: ${errText(e)}`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function writeUpdate() {
+    if (!projectDir || !output?.file || !preview || preview.kind !== 'update' || !settleBeforeWrite()) return;
+    if (preview.git) {
+      const ok = await askConfirm({ title: 'Write to a file with uncommitted changes?', message: preview.git, okLabel: 'Write the values' });
+      if (!ok) return;
+    }
+    setBusy('Writing the values…');
+    setError(null);
+    try {
+      const edits = valueEdits(m, output, choices);
+      const results = await native.source.writeTargets(projectDir, edits, false, { baseHashes: baseHashesOf(preview.results) });
+      const w = writeOutcome(edits, results, output.lastWritten);
+      if (w.stale) {
+        setError(`${classOfFile(output.file)}.java changed since the preview, so nothing was written. Look at the new preview, then write again.`);
+        await previewUpdate();
+        return;
+      }
+      const rows = previewRows(edits, results);
+      const lines: string[] = [];
+      if (w.written.length) lines.push(`Wrote ${w.written.join(', ')}.`);
+      if (w.unchanged.length) lines.push(`Already the same: ${w.unchanged.join(', ')}.`);
+      if (w.kept.length) lines.push(`Kept your values: ${w.kept.join(', ')}.`);
+      setResult({
+        file: output.file,
+        lines,
+        manual: rows.filter((r) => w.needsYou.includes(r.constant) && r.manualText).map((r) => ({ constant: r.constant, text: r.manualText as string })),
+        backups: w.backups,
+      });
+      setPreview(null);
+      await finishSave({ ...output, lastWritten: w.lastWritten }, w.written.length ? [`${w.written.length} value${w.written.length === 1 ? '' : 's'} in ${classOfFile(output.file)}.java`] : []);
+    } catch (e) {
+      setError(`Could not write the values: ${errText(e)}`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // ---------------------------------------------------------------- choices that edit the setup
+  function editOutput(next: SaveOutput, reload = true) {
+    dispatch({ type: 'edit', name, patch: { output: next }, at: nowIso() }, `mech:${name}:output`);
+    if (reload) void previewUpdate(next);
+  }
+
+  function adoptExistingFile(file: string) {
+    setPreview(null);
+    editOutput({ path: 'B', file, lastWritten: {} });
+  }
+
+  async function chooseFolder() {
+    if (!projectDir) return;
+    const start = projectPath(projectDir, folderOrDefault(folder));
+    const picked = await native.dialog.openFolder('Folder for the mechanism class', start).catch(() => null);
+    if (!picked) return;
+    const rel = relativeToProject(projectDir, picked);
+    const problem = folderProblem(rel);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setError(null);
+    setPreview(null);
+    setFolder(folderOrDefault(rel));
+  }
+
+  function pickReadBack(gain: GainKey, robot: number, value: number) {
+    setPicks((p) => ({ ...p, [gain]: { robot, value } }));
+    dispatch({ type: 'setGains', name, gains: { [gain]: value, source: kinetic.gains.source === 'default' ? 'tuned' : kinetic.gains.source }, at: nowIso() });
+    setReadBacks((rows) => rows?.map((r) => (r.gain === gain ? { ...r, decision: 'same' as ReadBack, picked: value } : r)) ?? null);
+  }
+
+  // ---------------------------------------------------------------- render
+  const canWriteFiles = isElectron && !!projectDir;
+  const homingChoice = position ? (
+    <fieldset className="mx-card mx-save-homing">
+      <legend className="mx-card-title">How it finds zero</legend>
+      <div className="mx-save-options">
+        {(['limitSwitch', 'stall', 'zeroHere'] as HomingKind[]).map((h) => {
+          const disabled = h === 'limitSwitch' && !kinetic.limitSwitch;
+          const rec = defaultHoming(kinetic) === h;
+          return (
+            <label key={h} className={`mx-save-option${disabled ? ' mx-save-option-off' : ''}`}>
+              <input
+                type="radio"
+                name={`${homingId}-homing`}
+                checked={m.homing === h}
+                disabled={disabled}
+                onChange={() => dispatch({ type: 'edit', name, patch: { homing: h }, at: nowIso() })}
+                data-mech-homing={h}
+              />
+              <span className="mx-save-option-text">
+                <span className="mx-save-option-label">
+                  {h === 'limitSwitch' ? `Limit switch${kinetic.limitSwitch ? ` (${kinetic.limitSwitch})` : ''}` : h === 'stall' ? 'Stall homing' : 'Zero here'}
+                  {rec && <span className="mx-tag">{h === 'limitSwitch' ? 'default' : 'recommended'}</span>}
+                </span>
+                <span className="mx-save-option-hint">
+                  {h === 'limitSwitch'
+                    ? kinetic.limitSwitch
+                      ? 'At each start it moves slowly until the switch reads pressed.'
+                      : 'Needs a limit switch. Add one in Devices.'
+                    : h === 'stall'
+                      ? 'At each start it moves slowly toward its end stop until the encoder stops.'
+                      : 'Trusts that it rests on its end stop every time the robot starts. If it does not, every position is off.'}
+                </span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+      {m.homing === 'zeroHere' && (
+        <p className="mx-callout mx-callout-warn">
+          <Icon name="alert" size={16} />
+          <span>Zero here is only safe when the {MECHANISM_TYPE_LABELS[kinetic.type].toLowerCase()} always starts on its end stop. Stall homing or a limit switch finds zero on its own.</span>
+        </p>
+      )}
+    </fieldset>
+  ) : null;
+
+  return (
+    <div className="mx-step-body mx-save" data-mech-body="save">
+      <div className="mx-body-head">
+        <h2 className="mx-body-title">Save</h2>
+        <p className="mx-body-hint">
+          {update
+            ? `Kinetic updates only the values in the constants block of ${className}.java, shows each change first, and keeps a copy of the file.`
+            : `Kinetic writes one new class, ${className}.java, for ${name}. You see the whole file before it is created, and an existing file is never replaced.`}
+        </p>
+      </div>
+
+      <section className="mx-card" aria-label="Ready to save">
+        <h3 className="mx-card-title">Ready to save</h3>
+        <ul className="mx-checks">
+          <Line level={errors.length ? 'block' : 'ok'}>{errors.length ? `${errors.length === 1 ? 'One problem' : `${errors.length} problems`} to fix first (below).` : 'The setup is complete.'}</Line>
+          {motor && (
+            <Line level={checkedThisSession ? 'ok' : checkedEver ? 'warn' : 'block'}>
+              {checkedThisSession
+                ? 'Motor directions were checked this session.'
+                : checkedEver
+                  ? `Motor directions were checked ${fmtDate(kinetic.checkedAt)}, not this session. Run Check again if anything was rewired.`
+                  : 'Motor directions are not checked yet. Run Check first: the code uses the directions Check confirms.'}
+            </Line>
+          )}
+          {kinetic.type !== 'servo' && (
+            <Line level={untuned ? 'warn' : 'ok'}>
+              {untuned
+                ? `The gains are not tuned yet (all 0). The code can be written now, but ${name} will not move under its own control until you tune it and save again.`
+                : `Gains: ${kinetic.gains.source === 'tuned' ? 'tuned on the robot' : kinetic.gains.source === 'typed' ? 'typed (tune them on the robot)' : 'measured (starting points)'}.`}
+            </Line>
+          )}
+          <Line level={kinetic.setpoints.length === 0 || notRun.length ? 'warn' : 'ok'}>
+            {kinetic.setpoints.length === 0
+              ? `No named ${kinetic.type === 'servo' || position ? 'positions' : 'speeds'} yet. Add them in Tune; the class still works with goTo(value).`
+              : notRun.length
+                ? `Not run on the robot this session: ${notRun.join(', ')}.`
+                : `Every named ${position || kinetic.type === 'servo' ? 'position' : 'speed'} ran on the robot this session.`}
+          </Line>
+        </ul>
+        <Issues list={issues} />
+      </section>
+
+      {homingChoice}
+
+      {!isElectron && (
+        <div className="mx-callout mx-callout-warn mx-save-desktop" role="status">
+          <Icon name="desktop" size={16} />
+          <span>
+            Writing to your code is only in the Kinetic desktop app. Here you can copy the class and paste it into a new file named {className}.java in{' '}
+            <span className="mono mx-save-path">{DEFAULT_FOLDER}</span>, or copy just the values into your own class.
+          </span>
+        </div>
+      )}
+      {isElectron && !projectDir && (
+        <div className="mx-callout mx-callout-warn" role="status">
+          <Icon name="folder" size={16} />
+          <span>
+            Choose your FTC project folder (the one with TeamCode) first, so Kinetic knows where to write. You can copy the code meanwhile.{' '}
+            <button type="button" className="btn small" onClick={() => void chooseProjectDir()} disabled={!!busy}>
+              <Icon name="folder" size={14} /> Choose the project folder
+            </button>
+          </span>
+        </div>
+      )}
+
+      {canWriteFiles && !update && (
+        <section className="mx-card" aria-label="Where the class goes">
+          <h3 className="mx-card-title">Where the class goes</h3>
+          <p className="mx-save-file">
+            <Icon name="file" size={14} />
+            <span className="mono mx-save-path">{plan.ok ? plan.file : `${folderOrDefault(folder)}${className}.java`}</span>
+          </p>
+          <div className="mx-actions">
+            <button type="button" className="btn small" onClick={() => void chooseFolder()} disabled={!!busy}>
+              <Icon name="folder" size={14} /> Choose another folder
+            </button>
+            {folder !== DEFAULT_FOLDER && (
+              <button type="button" className="btn ghost small" onClick={() => setFolder(DEFAULT_FOLDER)} disabled={!!busy}>
+                <Icon name="undo" size={14} /> Use the default folder
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+      {canWriteFiles && update && (
+        <section className="mx-card" aria-label="Saved before">
+          <h3 className="mx-card-title">Saved before</h3>
+          <p className="mx-save-file">
+            <Icon name="file" size={14} />
+            <span className="mono mx-save-path">{output!.file}</span>
+          </p>
+          <p className="mx-note">
+            <Icon name="info" size={14} />
+            <span>
+              Kinetic owns {Object.keys(output!.lastWritten).length} values in this class{kinetic.savedAt ? `, last written ${fmtDate(kinetic.savedAt)}` : ''}. A value you changed in your code is kept unless you pick Kinetic&rsquo;s.
+            </span>
+          </p>
+        </section>
+      )}
+
+      {readBacks && readBacks.length > 0 && (
+        <section className="mx-card" aria-label="Values applied on the robot">
+          <h3 className="mx-card-title">Read back from the robot</h3>
+          <ul className="mx-checks">
+            {readBacks.map((r) => (
+              <Line key={r.gain} level={r.decision === 'same' ? 'ok' : r.decision === 'changed' ? 'block' : 'warn'}>
+                {r.picked !== undefined
+                  ? `${r.gain}: Kinetic writes ${javaNumber(r.picked)}, the value you picked (the robot has ${javaNumber(r.readBack as number)}).`
+                  : r.decision === 'same'
+                  ? `${r.gain} on the robot is ${javaNumber(r.readBack ?? r.applied)}, as Kinetic applied it.`
+                  : r.decision === 'unread'
+                    ? `${r.gain} could not be read back (the robot is not ready for tests). Kinetic writes the value it applied, ${javaNumber(r.applied)}.`
+                    : `${r.gain} changed on the robot: it is ${javaNumber(r.readBack as number)} now; Kinetic applied ${javaNumber(r.applied)}. Pick one to write.`}
+                {r.decision === 'changed' && (
+                  <span className="mx-actions mx-save-pick">
+                    <button type="button" className="btn small" onClick={() => pickReadBack(r.gain, r.readBack as number, r.readBack as number)}>
+                      Use the robot&rsquo;s {javaNumber(r.readBack as number)}
+                    </button>
+                    <button type="button" className="btn small" onClick={() => pickReadBack(r.gain, r.readBack as number, r.applied)}>
+                      Use Kinetic&rsquo;s {javaNumber(r.applied)}
+                    </button>
+                  </span>
+                )}
+              </Line>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {preview?.kind === 'create' && (
+        <section className="mx-card" aria-label="New file">
+          <h3 className="mx-card-title">New file: {preview.plan.className}.java</h3>
+          {preview.exists ? (
+            <>
+              <p className="mx-callout mx-callout-warn" role="status">
+                <Icon name="alert" size={16} />
+                <span>{preview.plan.file} already exists. Kinetic never replaces a file. Pick another folder, or update the values in that file instead.</span>
+              </p>
+              <div className="mx-actions">
+                <button type="button" className="btn small" onClick={() => adoptExistingFile(preview.plan.file)} disabled={!!busy}>
+                  <Icon name="pencil" size={14} /> Update the values in that file
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="mx-note">
+                <Icon name="plus" size={14} />
+                <span>
+                  {addedLines(preview.plan.text).length} new lines in package {preview.plan.packageName}. Nothing else in your project changes.
+                </span>
+              </p>
+              <pre className="mx-save-code" tabIndex={0} aria-label={`${preview.plan.className}.java`}>
+                {preview.plan.text}
+              </pre>
+            </>
+          )}
+        </section>
+      )}
+
+      {preview?.kind === 'update' && (
+        <UpdatePreview
+          preview={preview}
+          choices={choices}
+          binds={binds}
+          busy={!!busy}
+          onChoice={(k, c) => {
+            const next = { ...choices, [k]: c };
+            setChoices(next);
+            void previewUpdate(output, next);
+          }}
+          onBindText={(k, v) => setBinds((b) => ({ ...b, [k]: v }))}
+          onBind={(k) => {
+            const f = (binds[k] ?? '').trim();
+            const problem = bindingProblem(f);
+            if (problem) {
+              setError(problem);
+              return;
+            }
+            editOutput(withBinding(output!, k, f));
+          }}
+          onReplace={(k, expr) => editOutput(withReplaceable(output!, k, expr))}
+          onCreateAgain={() => editOutput({ path: 'B', file: null, lastWritten: {} }, false)}
+        />
+      )}
+
+      {busy && (
+        <p className="mx-note" role="status">
+          <Icon name="clock" size={14} />
+          <span>{busy}</span>
+        </p>
+      )}
+      {error && (
+        <p className="mx-note mx-note-err" role="alert">
+          <Icon name="stopSign" size={14} />
+          <span>{error}</span>
+        </p>
+      )}
+
+      <div className="mx-actions">
+        {canWriteFiles && !preview && (
+          <button
+            type="button"
+            className="btn primary small"
+            disabled={!!busy || blocked || (!update && !plan.ok)}
+            onClick={() => void (update ? previewUpdate() : previewCreate())}
+            data-mech-preview
+          >
+            <Icon name="eye" size={14} /> {update ? 'Preview the changes' : 'Preview the new file'}
+          </button>
+        )}
+        {canWriteFiles && preview?.kind === 'create' && !preview.exists && (
+          <button type="button" className="btn primary small" disabled={!!busy || blocked} onClick={() => void writeCreate()} data-mech-write>
+            <Icon name="file" size={14} /> Create {preview.plan.className}.java
+          </button>
+        )}
+        {canWriteFiles && preview?.kind === 'update' && !preview.missingFile && (
+          <button
+            type="button"
+            className="btn primary small"
+            disabled={!!busy || blocked || !preview.rows.some((r) => r.status === 'ok' || r.status === 'unchanged')}
+            onClick={() => void writeUpdate()}
+            data-mech-write
+          >
+            <Icon name="pencil" size={14} /> Write the values
+          </button>
+        )}
+        {preview && (
+          <button type="button" className="btn ghost small" disabled={!!busy} onClick={() => setPreview(null)}>
+            Cancel
+          </button>
+        )}
+        <button type="button" className="btn small" disabled={!plan.ok || directionsBlock} onClick={() => plan.ok && void copyText(plan.text, `${plan.className}.java`)} data-mech-copy>
+          <Icon name="copy" size={14} /> Copy the class
+        </button>
+        <button type="button" className="btn small" disabled={blocked} onClick={() => void copyText(valuesText(name, kinetic), `the values of ${name}`)}>
+          <Icon name="clipboard" size={14} /> Copy the values
+        </button>
+      </div>
+
+      {result && (
+        <section className="mx-card" aria-label="What was written" role="status">
+          <h3 className="mx-card-title">Written</h3>
+          <ul className="mx-checks">
+            {result.lines.map((l) => (
+              <Line key={l} level="ok">
+                {l}
+              </Line>
+            ))}
+            {result.backups.map((b) => (
+              <Line key={b} level="ok">
+                A copy of the file before the change is in <span className="mono mx-save-path">{b}</span>.
+              </Line>
+            ))}
+            {result.manual.map((x) => (
+              <Line key={x.constant} level="warn">
+                {x.constant} needs you: type <span className="mono mx-save-path">{x.text}</span>
+              </Line>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <AfterSave name={name} kinetic={kinetic} applied={applied} appliedAtSave={appliedAtSave} deployed={deployed} connected={connected} units={units} untuned={untuned} />
+
+      <div className="mx-actions mx-actions-end">{footer}</div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ the update preview
+
+function UpdatePreview({
+  preview,
+  choices,
+  binds,
+  busy,
+  onChoice,
+  onBindText,
+  onBind,
+  onReplace,
+  onCreateAgain,
+}: {
+  preview: Extract<Preview, { kind: 'update' }>;
+  choices: Record<string, OwnershipChoice>;
+  binds: Record<string, string>;
+  busy: boolean;
+  onChoice: (constant: string, c: OwnershipChoice) => void;
+  onBindText: (constant: string, text: string) => void;
+  onBind: (constant: string) => void;
+  onReplace: (constant: string, expr: string) => void;
+  onCreateAgain: () => void;
+}) {
+  const id = useId();
+  const cls = classOfFile(preview.file);
+  if (preview.missingFile) {
+    return (
+      <section className="mx-card" aria-label="File not found">
+        <h3 className="mx-card-title">{cls}.java was not found</h3>
+        <p className="mx-callout mx-callout-warn" role="status">
+          <Icon name="alert" size={16} />
+          <span>
+            {preview.results[0]?.error ?? `No file ${preview.file}.`} It may have been moved or renamed. Kinetic never recreates
+            a file on its own: create it again (a new file, only when none is there), or bind each value to your renamed class by hand.
+          </span>
+        </p>
+        <div className="mx-actions">
+          <button type="button" className="btn small" onClick={onCreateAgain} disabled={busy}>
+            <Icon name="plus" size={14} /> Create the class again
+          </button>
+        </div>
+      </section>
+    );
+  }
+  const shown = preview.rows.filter((r) => r.status !== 'unchanged');
+  const same = preview.rows.length - shown.length;
+  return (
+    <section className="mx-card" aria-label={`Changes to ${cls}.java`}>
+      <h3 className="mx-card-title">Changes to {cls}.java</h3>
+      {preview.git && (
+        <p className="mx-callout mx-callout-warn" role="status">
+          <Icon name="alert" size={16} />
+          <span>{preview.git}</span>
+        </p>
+      )}
+      {shown.length === 0 && (
+        <p className="mx-note">
+          <Icon name="check" size={14} />
+          <span>Your code already has every value. Writing records that it is saved.</span>
+        </p>
+      )}
+      {same > 0 && shown.length > 0 && (
+        <p className="mx-note">
+          <Icon name="check" size={14} />
+          <span>{same === 1 ? 'One value is' : `${same} values are`} already the same.</span>
+        </p>
+      )}
+      <ul className="mx-save-rows">
+        {shown.map((r) => {
+          const st = ROW_STATUS[r.status];
+          return (
+            <li key={r.constant} className="mx-save-row">
+              <div className="mx-save-row-head">
+                <span className="mono mx-save-const">{r.field !== r.constant ? `${r.constant} → ${r.field}` : r.constant}</span>
+                <span className={`mx-save-status mx-save-${st.level}`}>
+                  <Icon name={st.icon} size={13} /> {st.word}
+                </span>
+              </div>
+              <p className="mx-save-msg">{r.message}</p>
+              {r.status === 'ok' && r.before && r.after && r.before !== r.after && (
+                <div className="mx-save-diff mono" aria-label={`${r.constant}: before and after`}>
+                  <span className="mx-save-del">
+                    <span aria-hidden>− </span>
+                    <span className="sr-only">Before: </span>
+                    {r.before.trim()}
+                  </span>
+                  <span className="mx-save-add">
+                    <span aria-hidden>+ </span>
+                    <span className="sr-only">After: </span>
+                    {r.after.trim()}
+                  </span>
+                </div>
+              )}
+              {r.offer === 'ownership' && (
+                <div className="mx-save-options mx-save-inline" role="radiogroup" aria-label={`${r.constant}: which value to keep`}>
+                  <label className="mx-check">
+                    <input type="radio" name={`${id}-${r.constant}`} checked={(choices[r.constant] ?? 'keepYours') === 'keepYours'} onChange={() => onChoice(r.constant, 'keepYours')} disabled={busy} />
+                    <span>Keep yours ({r.current ?? '—'})</span>
+                  </label>
+                  <label className="mx-check">
+                    <input type="radio" name={`${id}-${r.constant}`} checked={choices[r.constant] === 'useKinetic'} onChange={() => onChoice(r.constant, 'useKinetic')} disabled={busy} />
+                    <span>Use Kinetic&rsquo;s ({javaNumber(r.next)})</span>
+                  </label>
+                </div>
+              )}
+              {r.offer === 'replace' && r.current && (
+                <div className="mx-actions">
+                  <button type="button" className="btn small" onClick={() => onReplace(r.constant, r.current as string)} disabled={busy}>
+                    Let Kinetic replace {r.current} with {javaNumber(r.next)}
+                  </button>
+                </div>
+              )}
+              {r.offer === 'rebind' && (
+                <div className="mx-actions mx-save-bind">
+                  <label className="mx-field">
+                    <span>Field in {cls} that holds {r.constant}</span>
+                    <input className="input mono" value={binds[r.constant] ?? ''} onChange={(e) => onBindText(r.constant, e.target.value)} spellCheck={false} disabled={busy} />
+                  </label>
+                  <button type="button" className="btn small" onClick={() => onBind(r.constant)} disabled={busy || !(binds[r.constant] ?? '').trim()}>
+                    Bind
+                  </button>
+                </div>
+              )}
+              {r.manualText && r.status !== 'ok' && (
+                <p className="mx-save-msg">
+                  To set it by hand: <span className="mono mx-save-path">{r.manualText}</span>
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ after saving (§4.10)
+
+function AfterSave({
+  name,
+  kinetic,
+  applied,
+  appliedAtSave,
+  deployed,
+  connected,
+  units,
+  untuned,
+}: {
+  name: string;
+  kinetic: KineticMechanism;
+  applied: GainKey[];
+  appliedAtSave: GainKey[];
+  deployed: boolean;
+  connected: boolean;
+  units: string;
+  untuned: boolean;
+}) {
+  const written = !!kinetic.output?.file && !!kinetic.savedAt;
+  const cls = kinetic.output?.file ? classOfFile(kinetic.output.file) : mechanismClassName(name);
+  const servo = kinetic.type === 'servo';
+  const changedSince = written && !!kinetic.editedAt && Date.parse(kinetic.editedAt) > Date.parse(kinetic.savedAt as string);
+  return (
+    <>
+      <section className="mx-card" aria-label="Save checklist">
+        <h3 className="mx-card-title">Checklist</h3>
+        <ul className="mx-checks">
+          <Line level={applied.length ? 'warn' : appliedAtSave.length ? 'ok' : 'todo'}>
+            <strong>Applied on robot:</strong>{' '}
+            {applied.length ? (
+              <>
+                {applied.join(', ')} applied live this session <span className="badge warn">Not saved</span>
+              </>
+            ) : appliedAtSave.length ? (
+              `${appliedAtSave.join(', ')} were applied live, then saved.`
+            ) : (
+              'Nothing was applied live from this page this session.'
+            )}
+          </Line>
+          <Line level={written ? (changedSince ? 'warn' : 'ok') : 'todo'}>
+            <strong>Written:</strong>{' '}
+            {written
+              ? `${cls}.java, ${fmtDate(kinetic.savedAt)}${changedSince ? '. The setup changed since: save again to write it.' : '.'}`
+              : 'not yet.'}
+          </Line>
+          <li className={`mx-check-line mx-save-deploy-line mx-save-${deployed ? 'ok' : 'todo'}`}>
+            <span className="mx-save-line-icon" role="img" aria-label={deployed ? LEVEL_WORD.ok : LEVEL_WORD.todo}>
+              <Icon name={deployed ? 'check' : 'clock'} size={14} />
+            </span>
+            <span className="mx-save-deploy">
+              <label className="mx-check">
+                <input
+                  type="checkbox"
+                  checked={deployed}
+                  disabled={!written}
+                  onChange={(e) => useSaveSession.setState((s) => ({ deployed: { ...s.deployed, [name]: e.target.checked } }))}
+                />
+                <span>
+                  <strong>Deployed:</strong> I built and deployed the code to the robot
+                </span>
+              </label>
+              <button type="button" className="btn small" onClick={() => navigate('code')} title="Code & Deploy: build the project and install it on the robot">
+                <Icon name="rocket" size={14} /> Open Code &amp; Deploy
+              </button>
+            </span>
+          </li>
+        </ul>
+      </section>
+
+      {written && (
+        <section className="mx-card mx-save-try" aria-label="Try it">
+          <h3 className="mx-card-title">Try it</h3>
+          {untuned && (
+            <p className="mx-callout mx-callout-warn">
+              <Icon name="alert" size={16} />
+              <span>The gains in the code are still 0, so {name} will not move to its targets yet. Tune it, save again, and deploy, then try it.</span>
+            </p>
+          )}
+          <p className="mx-body-hint">
+            {deployed ? 'Run' : 'After you deploy, run'} an OpMode of yours that makes a new {cls}(), calls its init(hardwareMap) once
+            {servo ? '' : ' and its update() every loop'}, then sends it to each named {servo ? 'position' : 'target'} below with goTo(...). Watch the Live
+            panel{connected ? '' : ' (connect to the robot first)'}: it should {servo ? 'move to' : 'settle at'} each one.
+          </p>
+          {kinetic.setpoints.length ? (
+            <ul className="mx-save-targets">
+              {kinetic.setpoints.map((s) => (
+                <li key={s.name}>
+                  <span className="mono">goTo({cls}.Setpoint.{s.name})</span>
+                  <span className="mx-save-target-value">
+                    {javaNumber(s.value)} {units}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mx-note">
+              <Icon name="info" size={14} />
+              <span>No named targets yet: try goTo(value) with a value inside the soft limits, or add named targets in Tune and save again.</span>
+            </p>
+          )}
+        </section>
+      )}
+    </>
+  );
+}

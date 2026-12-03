@@ -107,7 +107,7 @@ test('mechanisms are kept only through the Auto Builder project (editProject and
   const page = read('pages/MechanismsPage.tsx');
   assert.match(page, /useAutoBuilder\.getState\(\)\.editProject\(/);
   assert.match(page, /from '\.\.\/autobuilder\/io'/);
-  assert.match(page, /saveOne\(/);
+  assert.match(page, /saveProject\(/);
   assert.match(page, /reduceMechanisms/, 'the wizard state uses mechanismStore reducers');
   // a new mechanism is added with the Auto Builder's own keys at the robot's center; existing entries get only kinetic
   assert.match(page, /\{ name: c\.name, xIn: 0, yIn: 0, headingDeg: 0, kinetic: c\.kinetic \}/);
