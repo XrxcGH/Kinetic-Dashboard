@@ -7,7 +7,7 @@
 // team's code or a fixed list.  Pure module (node tests import it): `import type` only from @shared; runtime imports
 // use .ts suffixes.
 import type { DeviceInfo, DriveLocalizerKind, DriveMotorSpec, HubFacing } from '@shared/protocol';
-import type { DriveKind } from '../../tuning/drive/targetMap.ts';
+import type { DriveKind, ProfileId } from '../../tuning/drive/targetMap.ts';
 
 // ------------------------------------------------------------------------------------------------ words
 
@@ -244,9 +244,53 @@ export function setupProblem(checks: readonly NameCheck[]): string | null {
 export interface LocalizerKnowns {
   inPerTick?: number;
   lateralInPerTick?: number;
-  trackWidthIn?: number;
+  /**
+   * Twice the turn radius, inches: the drive encoders' heading without the IMU is (right − left travel) / this
+   * (headingLengths).
+   */
+  turnDiameterIn?: number;
+  /** The lateral distance between the left and right parallel pods (three dead wheels), inches (headingLengths). */
+  parSeparationIn?: number;
   /** Pod and encoder directions by job ("par", "perp", "x", "y"), FORWARD or REVERSE. */
   directions?: Record<string, string>;
+}
+
+const posNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
+
+/**
+ * The lengths the robot turns wheel or pod travel into a heading with when the IMU cannot be read (FtcDriveIO odometry):
+ *  - `turnDiameterIn`, twice the turn radius r. Each side of an in-place turn travels ω × r, so right − left travel =
+ *    ω × 2r. From the measured turn radius when RAMP_ANGULAR ran (`turnRadiusIn`, any profile); else from the track
+ *    width in the profile's own meaning: Road Runner turns a mecanum wheel at ω × trackWidth (2r = 2 × trackWidth) and a
+ *    tank wheel at ω × trackWidth / 2 (2r = trackWidth); Kinetic turns mecanum at ω × (trackWidth + wheelbase) / 2
+ *    (2r = trackWidth + wheelbase, so it needs the project's wheelbase) and tank at ω × trackWidth / 2 (2r = trackWidth).
+ *  - `parSeparationIn`, three dead wheels only: the parallel pods' lateral separation (`known.parSeparationIn`, from
+ *    the team's pod positions or RAMP_ANGULAR).
+ * A length the app does not know is left out (the robot then keeps the heading still until the IMU reads).
+ */
+export function headingLengths(
+  profile: ProfileId | null,
+  drive: DriveKind,
+  localizer: DriveLocalizerKind,
+  known: Readonly<Record<string, number | undefined>>,
+): Pick<LocalizerKnowns, 'turnDiameterIn' | 'parSeparationIn'> {
+  const out: Pick<LocalizerKnowns, 'turnDiameterIn' | 'parSeparationIn'> = {};
+  const tank = drive === 'tank';
+  const r = known.turnRadiusIn;
+  const tw = known.trackWidthIn;
+  if (posNum(r)) out.turnDiameterIn = 2 * r;
+  else if (posNum(tw)) {
+    if (profile === 'rr1') out.turnDiameterIn = tank ? tw : 2 * tw;
+    else if (tank) out.turnDiameterIn = tw;
+    else if (posNum(known.wheelbaseIn)) out.turnDiameterIn = tw + known.wheelbaseIn;
+  }
+  if (localizer === 'deadWheels3' && posNum(known.parSeparationIn)) out.parSeparationIn = known.parSeparationIn;
+  return out;
+}
+
+/** The localizer extras for a test from the known values (knownFromCode plus this session's canon). */
+export function localizerKnowns(profile: ProfileId | null, setup: Pick<DriveSetup, 'drive' | 'localizer'>, known: Readonly<Record<string, number | undefined>>): LocalizerKnowns {
+  return { inPerTick: known.inPerTick, lateralInPerTick: known.lateralInPerTick, ...headingLengths(profile, setup.drive, setup.localizer, known) };
 }
 
 /** The part of TestStartCmd.params every drive test carries: motors, localizer, and IMU (limits use the robot's defaults). */
@@ -265,7 +309,12 @@ export function baseParams(setup: DriveSetup, knowns: LocalizerKnowns = {}): Rec
   const pos = (v: number | undefined) => typeof v === 'number' && Number.isFinite(v) && v > 0;
   if (pos(knowns.inPerTick)) localizer.inPerTick = knowns.inPerTick;
   if (pos(knowns.lateralInPerTick)) localizer.lateralInPerTick = knowns.lateralInPerTick;
-  if (pos(knowns.trackWidthIn)) localizer.trackWidthIn = knowns.trackWidthIn;
+  if (pos(knowns.turnDiameterIn)) localizer.turnDiameterIn = knowns.turnDiameterIn;
+  if (pos(knowns.parSeparationIn)) localizer.parSeparationIn = knowns.parSeparationIn;
+  // Libraries before turnDiameterIn and parSeparationIn read one length, trackWidthIn, for both: send the one this
+  // localizer divides by under that name too.
+  const legacy = setup.localizer === 'deadWheels3' ? knowns.parSeparationIn : setup.localizer === 'driveEncoders' ? knowns.turnDiameterIn : undefined;
+  if (pos(legacy)) localizer.trackWidthIn = legacy;
   if (knowns.directions && Object.keys(knowns.directions).length) localizer.directions = { ...knowns.directions };
   const out: Record<string, unknown> = { motors, localizer };
   if (setup.imu.name.trim()) out.imu = { name: setup.imu.name.trim(), logo: setup.imu.logo, usb: setup.imu.usb };

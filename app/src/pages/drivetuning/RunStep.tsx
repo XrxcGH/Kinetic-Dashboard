@@ -22,7 +22,7 @@ import { analyzeContext, knownFromCode, useDevices, useTargets } from './driveDa
 import { lastSeconds, LiveGraph, sampleSeries } from './LiveGraph';
 import { drivePage, useDrivePage, type RunRecord } from './pageStore';
 import { driveStartBlocked, hasSpaceAck, type DriveGate } from './pageState';
-import { baseParams, hardwareCheck, setupProblem } from './setupModel';
+import { baseParams, hardwareCheck, localizerKnowns, setupProblem } from './setupModel';
 import { SpaceCard } from './SpaceCard';
 import { isFullPower, isPowered, requiredVariants, TEST_INFO, testParams, variantsFor } from './testPlan';
 
@@ -173,7 +173,7 @@ function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate:
 
   const spec = useMemo(() => {
     if (!startable || !setup) return null;
-    const base = baseParams(setup, { inPerTick: known.inPerTick, lateralInPerTick: known.lateralInPerTick, trackWidthIn: known.trackWidthIn });
+    const base = baseParams(setup, localizerKnowns(profile, setup, known));
     const accepted: Record<string, number | string | boolean> = {};
     for (const v of Object.values(state.acceptedValues)) accepted[v.key] = v.value;
     const extra: Record<string, unknown> = kineticFeedback ? { project: projectForRun(state.project?.projectJson ?? null, targets, { ...accepted, ...typedGains }) } : {};

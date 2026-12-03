@@ -22,6 +22,7 @@ import {
   rrOtosPositionOffset,
   spinAccepted,
   spinPodOffsets,
+  spinSolvable,
   theoreticalInPerTick,
   theoryCheck,
   threeWheelForwardTicksToInches,
@@ -113,7 +114,7 @@ test('SPIN_OFFSETS sign convention (axis swap): positive xPodOffset = forward po
   close(otos.y, 3, 1e-12);
 });
 
-test('SPIN_OFFSETS averages accepted spins, rejects spins under 175°, and the exact solve fixes an imperfect half turn', () => {
+test('SPIN_OFFSETS averages accepted spins, rejects spins under 175°, and solves each for its measured turn', () => {
   const p = { px: 2.5, py: -4 };
   const theta = (178 * Math.PI) / 180;
   const spins = [spinReading(p.px, p.py, Math.PI), spinReading(p.px, p.py, theta), spinReading(p.px, p.py, (170 * Math.PI) / 180)];
@@ -122,9 +123,19 @@ test('SPIN_OFFSETS averages accepted spins, rejects spins under 175°, and the e
   const res = spinPodOffsets(spins);
   assert.ok(res.ok);
   assert.equal(res.perSpin.length, 2);
-  close(res.exact.strafePodForward, p.px, 1e-9, 'exact x');
-  close(res.exact.forwardPodLateral, p.py, 1e-9, 'exact y');
-  close(res.offsets.strafePodForward, p.px, 0.1, 'parity value near the truth');
+  close(res.offsets.strafePodForward, p.px, 1e-9, 'written x: solved for the measured turn');
+  close(res.offsets.forwardPodLateral, p.py, 1e-9, 'written y: solved for the measured turn');
+  close(res.perSpin[1].strafePodForward, p.px, 1e-9, 'the 178° spin alone');
+  close(res.halfTurn.strafePodForward, p.px, 0.1, "Pedro's half-turn value near the truth");
+  assert.ok(Math.abs(res.halfTurn.strafePodForward - p.px) > 1e-6, 'the half-turn value is off for 178°');
+  // A spin past 180° (a powered spin stops near 186°): the measured-turn solve is still exact.
+  const past = spinPodOffsets([spinReading(p.px, p.py, (186 * Math.PI) / 180)]);
+  close(past.offsets.strafePodForward, p.px, 1e-9, '186° x');
+  close(past.offsets.forwardPodLateral, p.py, 1e-9, '186° y');
+  // Close to a whole turn the offsets cannot be solved.
+  const whole = spinPodOffsets([{ x: 0.001, y: 0.001, headingChange: 2 * Math.PI }]);
+  assert.equal(whole.ok, false);
+  assert.match(whole.reason, /whole turn/);
   const ex = trackedPointFromSpin(spinReading(1, 2, 2));
   close(ex.px, 1, 1e-12);
   close(ex.py, 2, 1e-12);
@@ -166,4 +177,17 @@ test('unwrapHeadingChange accumulates wrapped readings through ±π', () => {
   }
   close(unwrapHeadingChange(readings), 4 * Math.PI, 1e-9);
   close(unwrapHeadingChange(readings.slice().reverse()), -4 * Math.PI, 1e-9);
+});
+
+test('spinSolvable: a spin at least 60° from a whole turn', () => {
+  const at = (deg) => spinSolvable({ x: 0, y: 0, headingChange: (deg * Math.PI) / 180 });
+  assert.equal(at(180), true);
+  assert.equal(at(186), true);
+  assert.equal(at(299), true);
+  assert.equal(at(301), false);
+  assert.equal(at(350), false);
+  assert.equal(at(-186), true);
+  const r = spinPodOffsets([spinReading(1, 2, (330 * Math.PI) / 180)]);
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /whole turn/);
 });

@@ -3,11 +3,11 @@
 // Tank sides turn at ω × trackWidth / 2 (KineticDrivetrains.tank), so the track width is 2r; mecanum wheels turn at
 // ω × (trackWidth + wheelbase) / 2 (KineticMecanum), so it is 2r − wheelbase, with the project's robot.wheelbaseIn.
 // Checked against the simulator's known-truth fixtures (tests/fixtures/drive), with kS and kV from the matching forward
-// ramp fitted as the page fits it (the points before the robot moved left out, as the card asks). Road Runner's track
+// ramp fitted as the page fits it (the points before the robot moved are left out automatically). Road Runner's track
 // width is checked in driveTuningSteps.test.mjs and fixtures.test.mjs. Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeRun, column, fmtValue } from '../../src/pages/drivetuning/analyze.ts';
+import { analyzeRun, fmtValue } from '../../src/pages/drivetuning/analyze.ts';
 import { driveIndex, loadDriveFixture, relErr } from './driveFixtures.mjs';
 
 /** Track width tolerance: fixtures.test.mjs TOL.trackWidth (DRIVE-TUNING-SPEC §8 2%; observed 1.6%, the 50 ms loop). */
@@ -19,9 +19,7 @@ const runOf = (f) => ({ test: f.test, ok: f.result?.ok ?? true, message: f.resul
 function forwardKnown(file, profile) {
   const F = loadDriveFixture(file.replace('ramp-angular', 'ramp-forward'));
   const run = runOf(F);
-  const vx = column(run, 'vx');
-  const standstill = vx.map((v) => !(v > 0.5));
-  const a = analyzeRun(run, { profile, drive: F.truth.drive, localizer: F.truth.localizer, params: F.params, known: {} }, standstill);
+  const a = analyzeRun(run, { profile, drive: F.truth.drive, localizer: F.truth.localizer, params: F.params, known: {} });
   assert.ok(a.ok, `${F.file}: ${a.reason ?? ''}`);
   return { 'kS.V': a.canon['kS.V'], 'kV.Vin': a.canon['kV.Vin'] };
 }

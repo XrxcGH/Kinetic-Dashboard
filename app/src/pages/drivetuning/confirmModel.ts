@@ -197,3 +197,21 @@ export function alignTraces(traces: readonly Trace[]): { x: number[]; ys: (numbe
   });
   return { x, ys };
 }
+
+// ------------------------------------------------------------------------------------------------ validation geometry
+
+/** The Kinetic project's default wheelbase (KineticRobotConfig, autobuilder defaultRobot), inches. */
+export const KINETIC_DEFAULT_WHEELBASE_IN = 13;
+
+/**
+ * The robot.trackWidthIn and robot.wheelbaseIn a validation run's mecanum follower (KineticMecanum, which turns a wheel
+ * at ω × (trackWidth + wheelbase) / 2) needs to turn like the measured robot, from its turn diameter 2r
+ * (setupModel.headingLengths): the wheelbase stays the project's (or the default) and the track width is 2r minus it;
+ * when that is not positive, 2r is split evenly (only the sum sets the turn). Null without a positive diameter.
+ */
+export function validationTurnGeometry(turnDiameterIn: number | undefined, wheelbaseIn: number | undefined): { trackWidthIn: number; wheelbaseIn: number } | null {
+  if (!(typeof turnDiameterIn === 'number' && Number.isFinite(turnDiameterIn) && turnDiameterIn > 0)) return null;
+  const wb = typeof wheelbaseIn === 'number' && Number.isFinite(wheelbaseIn) && wheelbaseIn > 0 ? wheelbaseIn : KINETIC_DEFAULT_WHEELBASE_IN;
+  if (turnDiameterIn - wb > 0) return { trackWidthIn: turnDiameterIn - wb, wheelbaseIn: wb };
+  return { trackWidthIn: turnDiameterIn / 2, wheelbaseIn: turnDiameterIn / 2 };
+}
