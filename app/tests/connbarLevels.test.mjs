@@ -1,0 +1,40 @@
+// The connection bar's fit levels (S2W8): with no OpMode running, the "No OpMode" badge gives way whole on its own
+// level, before the tight level (where the robot group may shrink, so the bar can no longer measure what does not fit
+// and the badge's words used to run over the battery chip).  On the tight level a named OpMode badge shortens its name
+// and clips inside itself, never painting past its edge.  Checked in the source.  Run: npm test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
+const read = (rel) => fs.readFileSync(path.join(SRC, rel), 'utf8');
+
+function levels(src) {
+  return Object.fromEntries([...src.matchAll(/^const (LV_[A-Z_]+) = (\d+);/gm)].map((m) => [m[1], Number(m[2])]));
+}
+
+test('the idle OpMode badge gives way one level before the tight level, and tight is the last level', () => {
+  const src = read('shell/ConnectionBar.tsx');
+  const lv = levels(src);
+  assert.deepEqual(lv, { LV_DETAILS: 1, LV_NO_LATENCY: 2, LV_SHORT_STATUS: 3, LV_COMPACT_ADDR: 4, LV_ICON_STATUS: 5, LV_NO_IDLE_OP: 6, LV_TIGHT: 7 });
+  assert.match(src, /useFitLevel\(barRef, LV_TIGHT, fitKey, detailsOpen\)/, 'the fit runs up to the tight level');
+  assert.match(src, /const showOp = !!opName \|\| lv < LV_NO_IDLE_OP;/, 'only the badge without a name leaves the bar');
+  assert.match(src, /\{showOp && \(\s*<span\s+className=\{`badge \$\{opStateInfo/, 'the badge renders only while showOp');
+  assert.match(src, /<span>No OpMode<\/span>/);
+});
+
+test('the details popover still names the OpMode when the badge is gone', () => {
+  const src = read('shell/ConnectionBar.tsx');
+  assert.match(src, /\{ k: 'OpMode', v: opName \? `\$\{opWord\}: \$\{opName\}` : 'None running' \}/);
+});
+
+test('on the tight level the OpMode badge clips inside itself instead of drawing over the battery', () => {
+  const css = read('styles/theme.css');
+  const rule = /\.connbar-tight \.connbar-op \{([^}]*)\}/.exec(css)?.[1] ?? '';
+  assert.match(rule, /flex: 0 1 auto;/);
+  assert.match(rule, /min-width: 0;/);
+  assert.match(rule, /overflow: hidden;/);
+  assert.match(/\.connbar-battery \{([^}]*)\}/.exec(css)?.[1] ?? '', /flex: none;/, 'the battery chip never shrinks');
+});

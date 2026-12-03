@@ -360,9 +360,9 @@ body {
 
 /* ---------------------------------------------------------------- connection bar (top, 48 px: --bar-h) */
 /* ConnectionBar fits itself to the width by levels (useFitLevel): shorter status text, the build chip and other
-   details into the "Robot details" popover, a compact address field, and only then a shortened OpMode name
-   (.connbar-tight).  Below the tight level nothing on the bar shrinks below its content, so the fit can measure
-   the overflow; no @media breakpoints here, since they cannot see the UI scale in a browser. */
+   details into the "Robot details" popover, a compact address field, the idle "No OpMode" badge, and only then a
+   shortened OpMode name (.connbar-tight).  Below the tight level nothing on the bar shrinks below its content, so the
+   fit can measure the overflow; no @media breakpoints here, since they cannot see the UI scale in a browser. */
 .connbar {
   height: var(--bar-h);
   flex: none;
@@ -492,6 +492,8 @@ body {
 .connbar-tight .connbar-op {
   flex: 0 1 auto;
   min-width: 0;
+  /* the name shortens first (.truncate); past that the badge clips its own words, never painting over the battery */
+  overflow: hidden;
 }
 .connbar-rec {
   flex: none;

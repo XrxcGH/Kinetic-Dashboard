@@ -20,7 +20,7 @@ import { useDiagFaults, type DiagFault } from './diagFaults';
 import { addMark } from './recorder';
 import type { LinkEvent } from './linkStats';
 import { useHwMonitor } from './hw';
-import { detectFaults, type FaultScanState } from './hubs';
+import { detectFaults, FAULT_LABEL, type FaultScanState } from './hubs';
 import { peekDiagSettings } from '../lib/appSettings';
 import { freshHealthSample } from '../components/diag/diagSample';
 import { matchWarning, newWarnings } from './hubWarnings';
@@ -125,20 +125,12 @@ function watchTopics(s: RobotStore, p: RobotStore) {
 
 // ------------------------------------------------------------------------------------------------ recording marks
 
-/** The words of a fault mark (the Hubs card's fault names). */
-const FAULT_MARK: Record<DiagFault['kind'], string> = {
-  brownout: 'Possible brownout',
-  overCurrent: 'Over-current',
-  hubUnresponsive: 'Hub not responding',
-  testFault: 'Test stopped',
-};
-
-/** The `diag` mark of a newly latched fault: "Possible brownout: Control Hub". */
+/** The `diag` mark of a newly latched fault, named by robot/hubs.ts FAULT_LABEL: "Possible brownout: Control Hub". */
 export function faultMark(f: DiagFault) {
   const what = f.what.trim();
   return {
     kind: 'diag' as const,
-    label: what ? `${FAULT_MARK[f.kind]}: ${what}` : FAULT_MARK[f.kind],
+    label: what ? `${FAULT_LABEL[f.kind]}: ${what}` : FAULT_LABEL[f.kind],
     data: { event: 'fault', fault: f.kind, what: f.what, value: f.value, message: f.message, wallMs: f.at },
   };
 }

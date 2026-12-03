@@ -391,6 +391,17 @@ export interface DiagFault {
   message: string;
 }
 
+/**
+ * The one name of each fault kind, used everywhere a fault is named: the Hubs card's fault list, the status bar's fault
+ * chip, and the recording's `diag` marks ("Possible brownout: Control Hub").
+ */
+export const FAULT_LABEL: Readonly<Record<DiagFaultKind, string>> = Object.freeze({
+  brownout: 'Possible brownout',
+  overCurrent: 'Over-current',
+  hubUnresponsive: 'Hub not responding',
+  testFault: 'Test stopped',
+});
+
 export function faultId(kind: DiagFaultKind, what: string, at: number): string {
   return `${kind}:${what}:${at}`;
 }

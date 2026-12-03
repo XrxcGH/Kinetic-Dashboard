@@ -35,7 +35,8 @@ const LV_NO_LATENCY = 2; // "Kinetic Simulator (simulator) · 22 ms" -> "Kinetic
 const LV_SHORT_STATUS = 3; // -> "Connected"
 const LV_COMPACT_ADDR = 4; // the address field shrinks to fit the address
 const LV_ICON_STATUS = 5; // the status shows its icon only (the status bar below still says it in words)
-const LV_TIGHT = 6; // last resort: the OpMode name may shorten (full name in its tooltip and in the details)
+const LV_NO_IDLE_OP = 6; // the "No OpMode" badge leaves the bar (the status bar and the details say it)
+const LV_TIGHT = 7; // last resort: the OpMode name may shorten (full name in its tooltip and in the details)
 
 /**
  * Connection bar (48 px, --bar-h; under the title bar), in three groups: connection (address well with the link dot
@@ -185,6 +186,9 @@ export function ConnectionBar() {
   const showDetails = hasRobot && lv >= LV_DETAILS;
   const showBuild = !!build && lv < LV_DETAILS;
   const compactAddr = lv >= LV_COMPACT_ADDR;
+  // With no OpMode the badge has no name to shorten, so it gives way whole, before the tight level (where the robot
+  // group may shrink and the bar can no longer measure what does not fit).
+  const showOp = !!opName || lv < LV_NO_IDLE_OP;
   const tight = lv >= LV_TIGHT;
 
   useEffect(() => {
@@ -301,23 +305,25 @@ export function ConnectionBar() {
         <>
           <div className="sep" />
           <div className="connbar-group connbar-robot">
-            <span
-              className={`badge ${opStateInfo(opModeState?.state).tone} connbar-op`}
-              title={opTip}
-            >
-              {opName ? (
-                <>
-                  <span aria-hidden>{opStateInfo(opModeState?.state).icon}</span>
-                  <strong>{opWord}</strong>
-                  {/* Shortened only on the last level, with the full name in the badge's tooltip and the details. */}
-                  <span className={`connbar-op-name${tight ? ' truncate' : ''}`} data-audit-allow-truncate={tight ? '' : undefined} title={tight ? opName : undefined}>
-                    {opName}
-                  </span>
-                </>
-              ) : (
-                <span>No OpMode</span>
-              )}
-            </span>
+            {showOp && (
+              <span
+                className={`badge ${opStateInfo(opModeState?.state).tone} connbar-op`}
+                title={opTip}
+              >
+                {opName ? (
+                  <>
+                    <span aria-hidden>{opStateInfo(opModeState?.state).icon}</span>
+                    <strong>{opWord}</strong>
+                    {/* Shortened only on the last level, with the full name in the badge's tooltip and the details. */}
+                    <span className={`connbar-op-name${tight ? ' truncate' : ''}`} data-audit-allow-truncate={tight ? '' : undefined} title={tight ? opName : undefined}>
+                      {opName}
+                    </span>
+                  </>
+                ) : (
+                  <span>No OpMode</span>
+                )}
+              </span>
+            )}
             {opActive && !replay && (
               <button className={`btn stop small connbar-stop ${stopping ? 'busy' : ''}`} onClick={() => void stopOpMode()} title="Stop the OpMode now">
                 <span aria-hidden>■</span> STOP

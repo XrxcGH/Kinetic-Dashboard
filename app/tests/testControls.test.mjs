@@ -353,6 +353,29 @@ test('TestControls: a latched fault shows its title, message, and Clear', () => 
   assert.match(html, /Clear the fault first\./);
 });
 
+test('TestControls: showFault={false} hides the fault card so a second instance does not show or announce it twice', () => {
+  const sock = connect();
+  sock.deliver({
+    t: 'testProgress',
+    test: 'OTHER',
+    target: DRIVE,
+    state: 'fault',
+    elapsedS: 0,
+    fault: { kind: 'brownout', what: 'Control Hub', value: 6.9, message: 'The battery dropped to 6.9 V.' },
+  });
+  const both = render(
+    M.createElement('div', null, M.createElement(M.TestControls, { spec: SPEC }), M.createElement(M.TestControls, { spec: SPEC, showFault: false })),
+  );
+  assert.equal((both.match(/role="alert"/g) ?? []).length, 1, 'one fault card, one announcement');
+  assert.equal((both.match(/class="tc-fault"/g) ?? []).length, 1);
+  assert.equal((both.match(/The battery dropped to 6\.9 V\./g) ?? []).length, 1);
+  const hidden = render(M.createElement(M.TestControls, { spec: SPEC, showFault: false }));
+  assert.doesNotMatch(hidden, /role="alert"|tc-fault"/);
+  assert.match(hidden, /\btc-stop\b/, 'STOP stays');
+  assert.match(hidden, /Clear the fault first\./, 'Start stays blocked with the reason');
+  assert.match(render(M.createElement(M.TestControls, { spec: SPEC, showFault: true })), /role="alert"/, 'true is the default');
+});
+
 // ------------------------------------------------------------------------------------------------ ScatterFit
 
 /** y = 0.05 + 0.012 x with small deterministic noise, and one far outlier at index 7. */
