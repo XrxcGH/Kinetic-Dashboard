@@ -1216,7 +1216,9 @@ public final class MechanismTests {
      * power from 0 at {@link #NUDGE_RAMP_PER_S} until the encoder moves past the threshold, at most the cap
      * ({@link #NUDGE_POWER_CAP}) and {@link #NUDGE_MAX_TRAVEL_FRAC} of travel. Gravity types first record
      * {@link #DRIFT_S} of drift at zero power and only nudge upward. The paired run stops when the encoders diverge past
-     * {@link #PAIR_DIVERGE_FRAC} of the move.
+     * {@link #PAIR_DIVERGE_FRAC} of the move. Each run's move (direction, encoder changes) is read when its ramp ends,
+     * before the motors settle at zero power, so a lift or arm that back-drives while settling still reads the way the
+     * power moved it.
      */
     static final class Nudger {
         static final int DRIFT = 0, RAMP = 1, SETTLE = 2, DONE_ = 3;
@@ -1319,8 +1321,8 @@ public final class MechanismTests {
             }
             if (sub == SETTLE) {
                 if (p.t - subT0 >= SETTLE_S) {
-                    upTicks[run] = p.pos - runStartPos;
-                    for (int i = 0; i < p.n; i++) chDelta[run][i] = p.chPos[i] - p.chStart[i];
+                    // the run's move was read when its ramp ended (endRamp): a gravity mechanism that back-drives
+                    // sinks here at zero power, so where it comes to rest says nothing about the direction
                     if (together() && !diverged && divergence()) {
                         diverged = true;
                         sub = DONE_;
@@ -1336,8 +1338,7 @@ public final class MechanismTests {
             double cap = Math.min(p.cap, NUDGE_POWER_CAP);
             double delta = p.pos - runStartPos;
             if (together() && divergence()) {
-                upTicks[run] = delta;
-                for (int i = 0; i < p.n; i++) chDelta[run][i] = p.chPos[i] - p.chStart[i];
+                readMove();
                 sub = DONE_;
                 p.floatAll(false);
                 diverged = true;
@@ -1350,21 +1351,32 @@ public final class MechanismTests {
                 double sp = Math.abs(p.vel);
                 double lag = sp > 0 ? Math.min(3 * Math.abs(delta) / sp, p.t - subT0) : 0;
                 breakaway[run] = Math.max(0, Math.min(restRamp, ramp - NUDGE_RAMP_PER_S * lag));
-                sub = SETTLE;
-                subT0 = p.t;
+                endRamp();
                 return TestProcedure.RUNNING;
             }
             ramp = Math.min(cap, ramp + NUDGE_RAMP_PER_S * p.dt);
             if (ramp >= cap) {
                 if (!finite(atCapSince)) atCapSince = p.t;
                 if (p.t - atCapSince >= AT_CAP_S) {
-                    sub = SETTLE;
-                    subT0 = p.t;
+                    endRamp();
                     return TestProcedure.RUNNING;
                 }
             }
             for (int i : runs[run]) p.cmd[i] = dir * ramp;
             return TestProcedure.RUNNING;
+        }
+
+        /** The ramp ends: the run's move is read now, the last loop its power held, then the motors settle. */
+        private void endRamp() {
+            readMove();
+            sub = SETTLE;
+            subT0 = p.t;
+        }
+
+        /** The run's move: the leader's up ticks and every encoder's change since the run started. */
+        private void readMove() {
+            upTicks[run] = p.pos - runStartPos;
+            for (int i = 0; i < p.n; i++) chDelta[run][i] = p.chPos[i] - p.chStart[i];
         }
 
         /** True (and the message set) when another encoder's move differs from the leader's past the limit. */

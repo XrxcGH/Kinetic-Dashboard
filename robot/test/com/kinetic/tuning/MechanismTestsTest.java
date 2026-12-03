@@ -419,6 +419,50 @@ public class MechanismTestsTest {
         assertEnded();
     }
 
+    /**
+     * A lift or arm whose gravity back-drives the motors (little friction, a weak brake) falls back onto its bottom stop
+     * during each nudge's settle at zero power: Direction and Follower direction must read the move the power made, not
+     * where the mechanism came to rest after it ("did not move far enough" before the fix).
+     */
+    @Test
+    public void checksReadTheNudgeOfAMechanismThatBackDrives() throws Exception {
+        List<String> ids = Arrays.asList("encoderAlive", "direction", "followerDirection", "followerAgreement");
+        for (boolean arm : new boolean[] {false, true}) {
+            io = new FakeTuneIO(2);
+            tests = new MechanismTests(io);
+            io.kG = 0.6;
+            io.kS = 0.05;
+            io.kV = 0.002;
+            io.kA = 0.0002;
+            io.brakeDamping = 0; // at zero power gravity pulls it down at up to 275 ticks/s
+            io.x = 0; // resting on the bottom stop
+            Map<String, Object> p = lift(2);
+            if (arm) {
+                io.cosine = true;
+                io.horizontal = 500; // the stop is 30 degrees below horizontal
+                double ticksPerDeg = 3000 / 180.0;
+                io.ticksPerRad = ticksPerDeg * 180 / Math.PI;
+                with(p, "type", "arm", "name", "Arm", "units", "deg", "ticksPerUnit", ticksPerDeg,
+                        "calibration", Json.obj("zeroTicks", 100.0, "topTicks", 3100.0, "encoderSign", 1.0,
+                                "horizontalTicks", 600.0), "limits", Json.obj("min", 5.0, "max", 175.0));
+            }
+            TestProcedure t = start("CHECKS", with(p, "checks", ids));
+            assertEquals(TestProcedure.DONE, run(t, 3000));
+            Map<String, Object> r = t.result();
+            String what = arm ? "arm" : "lift";
+            for (String id : ids) {
+                Map<String, Object> c = check(r, id);
+                assertEquals(what + " " + id + ": " + c.get("message"), "pass", c.get("result"));
+            }
+            for (Object o : (List<?>) map(r.get("nudge")).get("runs")) {
+                assertEquals(what, "up", map(o).get("direction"));
+                assertTrue(what, num(map(o).get("upTicks")) >= 30);
+            }
+            assertEquals(what + " fell back onto its stop", 0, io.x, 1e-9);
+            assertEnded();
+        }
+    }
+
     @Test
     public void stallHomingUsesTheContractConstants() throws Exception {
         assertEquals(1.5, MechanismTests.HOME_VOLTS, 0);

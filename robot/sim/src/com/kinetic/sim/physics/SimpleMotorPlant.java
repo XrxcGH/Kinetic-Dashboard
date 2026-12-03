@@ -409,21 +409,21 @@ public class SimpleMotorPlant {
         }
     }
 
-    private static double solveBattery(BatteryModel battery, double otherA, SimpleMotorPlant[] plants) {
-        double v = battery.terminalVolts(otherA);
-        double total = otherA;
-        for (int pass = 0; pass < 8; pass++) {
-            total = otherA;
-            for (SimpleMotorPlant p : plants) total += p.batteryCurrent(v);
-            double next = battery.terminalVolts(total);
-            if (Math.abs(next - v) < 1e-9) {
-                v = next;
-                break;
+    /**
+     * One battery voltage for every motor of {@code plants} plus {@code otherA}: {@link BatteryModel#solve(BatteryModel.Load,
+     * double)}'s Newton step, which stays between zero and the open-circuit volts at any sag (a plain fixed point
+     * oscillates once the battery's resistance times the motors' current slope passes 1), and sets the load the answer
+     * draws.
+     */
+    private static double solveBattery(BatteryModel battery, double otherA, final SimpleMotorPlant[] plants) {
+        return battery.solve(new BatteryModel.Load() {
+            @Override
+            public double currentA(double batteryVolts) {
+                double total = 0;
+                for (SimpleMotorPlant p : plants) total += p.batteryCurrent(batteryVolts);
+                return total;
             }
-            v = next;
-        }
-        battery.setLoad(total);
-        return v;
+        }, otherA);
     }
 
     private boolean on(String flag) {
