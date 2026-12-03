@@ -6,7 +6,7 @@ The **Test Day** page turns a markdown checklist (for example your project's `do
 
 Kinetic opens `docs/TEST_DAY.md` (or `TEST-DAY.md`) of your project folder by itself. To use another file, click **Open…** or pick one under **Checklists in your project** (the project's markdown files that have at least one `- [ ]` box).
 
-No checklist yet? Click **Create a starter checklist**. Kinetic writes a generic `docs/TEST_DAY.md` into your project (it never overwrites one): battery, wiring, the configuration name, the hardware name check, driving, two blanks for your mechanisms, autonomous, and wrap-up. With the robot connected, it names your real TeleOp and Autonomous OpModes, so those steps get INIT and START buttons. Without a project folder it asks where to save. Or save something like this yourself and grow it over the season:
+No checklist yet? Click **Create a starter checklist**. Kinetic writes a generic `docs/TEST_DAY.md` into your project (it never overwrites one): battery, wiring, the configuration name, the hardware name check, driving (with a step that asks whether the drive was tuned with this battery set), two blanks for your mechanisms, autonomous, and wrap-up. With the robot connected, it names your real TeleOp and Autonomous OpModes, so those steps get INIT and START buttons; Kinetic's own tool OpModes (such as **Kinetic Device Tester** and **Kinetic Drive Tuning**) are never picked. Without a project folder it asks where to save. Or save something like this yourself and grow it over the season:
 
 ```markdown
 ## 1. Before power
@@ -44,6 +44,8 @@ Any markdown works:
 6. Click **Add a note** for anything worth writing down.
 
 The right-hand panel always shows the robot connection, battery voltage, the active OpMode with **START** and **STOP**, and the full telemetry. On narrow windows it moves above the list.
+
+**Drive Tuning** (next to **Open a checklist…** before a checklist is open, and in the toolbar after) opens the [Drive Tuning](drive-tuning.md) page, for when a step finds the drive needs tuning.
 
 ## Export the report
 

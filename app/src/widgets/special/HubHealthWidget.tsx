@@ -3,7 +3,7 @@
 // Hardware page's Hubs card uses both; the Hub health widget shows the compact list (name, input, current,
 // temperature, state) and, when chosen, the motor current.  A visible card or widget asks for hub readings at 1 Hz
 // (components/diag/useHubSampling.ts).  Every state is an icon and words, never color alone.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { hubTopic, type DeviceInfo, type HubTopicProp } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useTopicValues } from '../../dashboard/widgetEnv';
@@ -11,7 +11,7 @@ import { useRobot } from '../../robot/store';
 import { activeOpModeName, useRobotLive } from '../../robot/selectors';
 import { useHwMonitor } from '../../robot/hw';
 import { useDiagFaults } from '../../robot/diagFaults';
-import { blinkText, hasHubReadings, hubFirmwareStatus, hubRows, hubVerdict, motorCurrentBars, oneDecimal, type HubRow } from '../../robot/hubs';
+import { blinkText, hasHubReadings, hubFirmwareStatus, hubRows, hubVerdict, motorCurrentBars, oneDecimal, type HubFirmwareStatus, type HubRow } from '../../robot/hubs';
 import { MOTOR_BAR_MAX_A } from '../../robot/powerLimits';
 import { useDiagSettings } from '../../lib/appSettings';
 import { formatNumber } from '../../lib/format';
@@ -109,7 +109,6 @@ export function HubTable({ compact, page }: { compact?: boolean; /** Page-style 
   const { devices, rows } = useHubData();
   const settled = useReadingsSettled(hasHubReadings(rows));
   const status = useMemo(() => hubFirmwareStatus(devices), [devices]);
-  const [boxRef, size] = useBoxSize<HTMLDivElement>();
   // Not reported by this SDK: no hub at all has the reading once readings have been arriving for a while (a hub that
   // stopped responding has no readings either, but that is the hub, not the SDK).
   const reportedBySome = (prop: HubTopicProp) => rows.some((r) => topics[hubTopic(r.name, prop)] != null);
@@ -166,7 +165,36 @@ export function HubTable({ compact, page }: { compact?: boolean; /** Page-style 
     );
   }
 
-  const wide = size.width === 0 || size.width >= 780;
+  return <HubGrid rows={rows} status={status} opRunning={opRunning} brownoutAt={brownoutAt} missing={missing} />;
+}
+
+/** The Hubs card's table is used from this width of the card (CSS px); narrower, one block per hub. */
+const HUB_TABLE_MIN_PX = 780;
+
+interface HubGridProps {
+  rows: readonly HubRow[];
+  status: HubFirmwareStatus;
+  opRunning: boolean;
+  brownoutAt(hub: string): number | null;
+  missing(hub: string, prop: HubTopicProp): boolean;
+}
+
+/**
+ * The Hubs card's hubs: a table on a wide card, one block per hub (a list of name and value pairs) on a narrow one.  A
+ * component of its own so its size observer starts once the box is on screen (HubTable returns a state first).  The
+ * table never scrolls sideways: when it does not fit (a long hub name or serial, a larger UI scale), the blocks are
+ * used up to that width.
+ */
+function HubGrid({ rows, status, opRunning, brownoutAt, missing }: HubGridProps) {
+  const [boxRef, size] = useBoxSize<HTMLDivElement>();
+  const tableRef = useRef<HTMLDivElement>(null);
+  // the widest card width at which the table did not fit; the blocks are used up to there
+  const [overflowAt, setOverflowAt] = useState(0);
+  const wide = size.width >= HUB_TABLE_MIN_PX && size.width > overflowAt;
+  useLayoutEffect(() => {
+    const box = tableRef.current;
+    if (wide && box && box.scrollWidth > box.clientWidth + 1) setOverflowAt(size.width);
+  });
   const hubCell = (r: HubRow) => {
     const role = hubRole(r);
     const blink = blinkText(r.address, r.parent);
@@ -216,7 +244,7 @@ export function HubTable({ compact, page }: { compact?: boolean; /** Page-style 
         <span className="mono">{fw?.version?.text ?? r.firmware ?? '—'}</span>
         {note && <Verdict v={note} />}
         {r.serial && (
-          <span className="hint diag-nowrap">
+          <span className="hint">
             Serial <span className="mono diag-serial">{r.serial}</span>
           </span>
         )}
@@ -227,7 +255,7 @@ export function HubTable({ compact, page }: { compact?: boolean; /** Page-style 
   return (
     <div ref={boxRef} className="diag-hubs">
       {wide ? (
-        <div className="table-box">
+        <div ref={tableRef} className="table-box">
           <table className="table diag-hub-table" aria-label="Hubs">
             <thead>
               <tr>

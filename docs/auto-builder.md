@@ -316,6 +316,9 @@ The robot follows each trajectory with feedforward (the planned speed) plus a PI
 | `Auto/Controller/End tolerance in` | 1.0 | How close the robot must be to the end of a path. |
 | `Auto/Controller/End tolerance deg` | 2.0 | How close its rotation must be. |
 | `Auto/Controller/End timeout s` | 0.5 | How long it may take after the planned end to get there before the auto moves on. |
+| `Auto/Controller/Feedforward/kV`, `kA`, `kStatic` | The project's values | `KineticMecanum.fromProject` feedforward (see [The drivetrain interface](robot-api.md#the-drivetrain-interface)). |
+
+The feedforward is in power units unless the project says volts (`controller.feedforward.units` is `volts` in `kinetic.project.json`). In volts, **Controller and commands** says so under the gains, `kStatic` can go up to 12 (instead of 1), and the robot divides by the battery voltage, so it drives the same on a fresh or a tired battery. **Drive Tuning** can measure `kV`, `kA`, and `kStatic` and write them into the project for you (see [Drive Tuning](drive-tuning.md)).
 
 A path finishes when its planned time is up and the robot is within both end tolerances, or when the end timeout passes, or at once if the path ends with a velocity above 0.
 

@@ -16,7 +16,8 @@ You need the renderer and, for the "connected" passes, the robot simulator:
 cd app
 npx vite --port 5180 --strictPort   # Vite dev server, http://localhost:5180 (leave it running)
 # start the simulator too (ws://localhost:5810/ws); without it every pass runs disconnected.  Start it with
-# --hubs 4 --faults all to also check the Hardware page's Hubs card with latched faults (see "What it visits").
+# --hubs 4 --faults all to also check the Hardware page's Hubs card with latched faults and the status bar's fault
+# chip with a brownout (see "What it visits"; the Device tester's trip latches a fault for the chip either way).
 npm run audit:ui -- --quick         # about 3 minutes: 1366x768, plus three pages at 1000x640
 npm run audit:ui                    # full run, about 8 to 10 minutes
 npm run audit:ui -- --matrix        # the full run plus 150 % at every size and the accent sweep (release check)
@@ -41,7 +42,8 @@ Options (after `--`):
 | `--sweep` | off | Adds only the accent sweep (also with `--quick`): the Dashboard at 1024x640 x 125 %, both themes, side panel open, once per team-color preset of `src/lib/accentPresets.ts` (Gold is one of them) |
 | `--app-settings JSON` | none | App settings seeded into every combo, on top of the standard ones, for example `'{"textInputSendButton":false}'` (or set `UI_AUDIT_APP_SETTINGS`). A key set to `null` is removed, so the app uses its default. For competition mode, use the `competition` state (`--states competition`) instead: seeding `competitionMode` into every combo keeps the connected passes from connecting |
 | `--states a,b` | every state | Only the combos in these robot states: `connected`, `disconnected`, `competition`, `teleop`, and `auto` (`running` is both OpMode passes). Combines with `--quick`, `--pages`, and the rest |
-| `--list` | off | Print the combos the other options select, one JSON line each (id, robot state, theme, size, scale, pages, and seeded app settings), and exit. Needs no app, simulator, or browser (the simulator is assumed reachable) |
+| `--list` | off | Print the combos the other options select, one JSON line each (id, robot state, theme, size, scale, pages, seeded app settings, and `faultChip`), and exit. Needs no app, simulator, or browser (the simulator is assumed reachable) |
+| `--self-test-lock` | off | Run the OpMode lock through a made-up schedule of page visits, print its trace as one JSON line, and exit (for `tests/uiAuditOpModeLock.test.mjs`). Needs no app, simulator, or browser |
 
 ## What it visits
 
@@ -118,19 +120,94 @@ Options (after `--`):
     simulator with `--hubs 4 --faults all` (4 hubs, every fault toggle on); otherwise the step is skipped (the
     report's notes say what it needs);
   - the **Loop time** card ("Loop time card");
-  - the **Device tester**, in connected, idle combinations, one combination at a time (the *tester lock*: every
-    combination shares one simulator, and only one may run the tester; one that finds another OpMode active leaves
+  - the **Device tester**, in connected, idle combinations, under the OpMode lock's exclusive hold (see "One
+    simulator, one OpMode at a time": no other page visit runs meanwhile; one that finds another OpMode active leaves
     it alone). It starts "Kinetic Device Tester" through the simulator's WebSocket, sets a 0.1 A current limit
     ("Device tester: running, 0.1 A limit", with its "free-spinning motor" hint), holds the first motor's
     **Hold to run** until the guard trips ("Device tester: fault latched", then "…, motor cards": the hold buttons
     blocked with the reason, and the last hold's statistics), opens the **Turn off the current limit?** confirmation
     and cancels it ("Dialog: Turn off the current limit"), presses **Clear** on the fault banner ("Device tester:
     fault cleared", and "…, motor cards"), and stops the tester (also when a step fails);
+  - the **status bar's fault chip** (6b T7a; the combos with `faultChip`: 1000x640 and, in a full run, 1024x640, both
+    themes, at 100 %): a latched robot health fault is the first item of the status bar's right side ("Test stopped
+    14:02 (+2)", a button that opens the Hubs card). After the Device tester, whose trip latched a fault in this app
+    (with `--hubs 4 --faults all` the simulator's brownouts latch one too), "Status bar: fault chip" checks the bar at
+    the combo's size. The 1000x640 combos (`faultChip: 'narrow'`) then narrow the window 10 px at a time until the
+    bar's last fit level shortens the chip to "Fault" ("Status bar: fault chip, shortened to Fault"; the width is in
+    the report's notes), check the bar there, and restore the window. Only the status bar's findings count on the first
+    screen, and only the chip's on the narrowed one (a window under 1000 px is narrower than Kinetic allows, so the
+    bar's other parts are expected to give way there); on both, the audit also measures the bar itself:
+    `statusbar-fault-fit` when a part runs past the bar's content box (as `shell/useFitLevel.ts` measures it), the
+    chip runs outside the bar or the window, its text is cut, its accessible name does not start with its full text
+    ("Fault: Test stopped 14:02", the bar's live announcement, also while the chip says only "Fault"), or it has no
+    tooltip. Skipped, with a note, when no fault latches within 8 seconds;
   - **Settings > Network > Robot health** ("Network: Robot health", listed under Settings), then back to Hardware.
 
   The 1000x640 runs include Hardware and Settings (deep, both themes), so the tester and Robot health are also
   checked at Kinetic's smallest window.
 - **The whole page**: when the page area scrolls, the audit scrolls it a screen at a time and checks each screen.
+
+### One simulator, one OpMode at a time (the OpMode lock)
+
+Every combination shares one simulator, and an OpMode that runs on it changes what every connected app shows: the
+Dashboard switches to its Testing tab (OpMode-driven tab switching, `dashboard/robotEvents.ts`) and back to Setup when
+it stops, the status bar and the Drive Station name the OpMode, and a Device tester trip latches a fault (the status
+bar's fault chip) in every app. Without care, results depend on timing: a Dashboard combo lost its Text input tab in
+the middle of its steps (`No element found for selector [data-widget-id="audit-ti-compact"] .bw-textin input`, `0 of
+3 Text inputs show Send`), a Logs screen was checked with the tester's toast open, and the Dashboard's "Target vs.
+actual" title was once reported cut on the Testing tab it had switched to.
+
+So `audit.mjs` runs every visit that starts an OpMode under one reader-writer lock (`createOpModeLock`):
+
+- **Shared hold**: each connected, idle combination holds it for one whole page visit (the page, its tabs, dialogs,
+  and extras), so the robot state never changes between two steps of a page. Disconnected, competition, and OpMode
+  pass combinations do not take it (they do not see the simulator's OpMode, or run in their own phase).
+- **Exclusive hold** (`withOpModeLock(fn)`; `withTesterLock` is its older name): a visit that starts an OpMode
+  (`simOp('init' | 'start')`) waits for the page visits in flight to finish and runs alone; no page visit starts until
+  it is done (requests are served in order, so a waiting exclusive request goes first). The page visit that asks (the
+  Device tester inside Hardware) gives its own shared hold up while it waits and gets it back afterwards; a nested
+  request just runs. A new visit that starts an OpMode must use it (a unit test looks for `simOp('init'` and
+  `simOp('start'` outside `main()`).
+- **A fresh app afterwards**: each exclusive section ends a generation, and every other connected combination reloads
+  the app before its next page (the reload is not a finding; a failed one is an error), also one whose app was still
+  opening and connecting when the section ended. So nothing from the OpMode run
+  (a latched fault, a toast, a switched tab) shows in its later screens, whichever pages it was on at the time. The new
+  connection's toasts (the simulator's hub warnings) were checked on the combination's first page, so they are closed
+  as they come, until none came for a second, and do not shorten the next page. The combination that ran the OpMode
+  keeps its app (its own fault chip is checked next).
+- The teleop and auto passes run after every idle combination is done, one OpMode at a time, as before.
+
+The cost is a wait per Device tester run (the other two tabs finish their current page and pause while the tester
+runs) and a reload in the other combinations: on a quiet laptop a full run took about as long as before (8.3 minutes
+for five pages, 15 for every page, with 12 tester runs), on a busy one up to 3 minutes more. A second simulator for
+OpMode visits was not chosen: a combination visits several pages on one connection, so it would have to switch
+simulators per page, and every run would need two simulators started.
+
+### Visit functions and what they need
+
+Every visit runs inside a page visit of a combination (so under the shared hold when the combination is connected and
+idle). "Deep" is `combo.deep`; "connected, idle" is `conn: 'connected'` with no OpMode pass. A step whose need is
+missing is skipped (with a note in the report where it says so), never reported as a finding.
+
+| Function | Page | Combos | Needs | OpMode lock |
+|---|---|---|---|---|
+| `capture` (the page itself, then "Toasts closed") | every page | every combo | | shared (connected, idle) |
+| `visitTabs`, `visitViewSwitches` | every page | deep | a tab list; a row of 2 to 5 `aria-pressed` buttons | shared |
+| `visitDashboard` (side panel, Widgets, Topics, `visitMenus`, `visitEditMenu`, shortcuts, About, widget settings) | Dashboard | deep | the title bar's menus; a widget with a settings button | shared |
+| `visitMenus` | each page | `shellMenus` (level-4 run) | the title bar's menu bar | shared |
+| `visitSidePanel` | Dashboard | `sidePanel` (plain-browser run, accent sweep) | | shared |
+| `visitFieldExport` | Dashboard | deep | a Field widget with Export PNG (`HAS_FIELD_EXPORT`) | shared |
+| `visitTextInput` (last on the Dashboard; reloads the app) | Dashboard | deep, `textInput` | typing: connected, `textInputSendButton: false` (dark) | shared |
+| `visitAutoBuilder` (+ `visitAutoBuilderExport`) | Auto Builder | every combo; the rest deep | File list drawer: under 1180 px; No-go areas: `HAS_NOGO_SETTING` | shared |
+| `visitAutosExport` | Autos & Field | deep | Export PNG on the page (`HAS_AUTOS_EXPORT`) | shared |
+| `visitControllers` | Controllers | demo gamepad: connected, idle; the rest deep | the simulator's `Sim/Demo gamepad`; Scan: the desktop app with a project folder | shared |
+| `visitDriveTuning` | Drive Tuning | every combo | result card, Apply, Confirm: a dev build (`window.__kineticDriveTuningSeed`); starts no test | shared |
+| `visitHardware` (Hubs card, Hub LED codes, Loop time, Robot health) | Hardware, Settings | deep | Hubs card: faults: `--hubs 4 --faults all` | shared |
+| `visitDeviceTester` (inside `visitHardware`) | Hardware | deep, connected, idle | "Kinetic Device Tester" on the simulator, no other OpMode active | **exclusive** (`withTesterLock`) |
+| `visitFaultChip` (inside `visitHardware`, after the tester) | Hardware | `faultChip` (1000x640, 1024x640, 100 %) | a latched fault: the tester's trip, or `--faults` | shared |
+| `visitWindowCard` | Settings | deep | the browser build | shared |
+| `visitCompetitionCard` | Settings | competition | | none (not connected) |
+| `visitRecordingEvents` | Logs & Recordings | deep | `tests/fixtures/logs/events-recording.jsonl` | shared |
 
 | Combination | Quick | Full | `--matrix` adds |
 |---|---|---|---|
@@ -143,6 +220,7 @@ Options (after `--`):
 | OpMode running | "Manual TeleOp", then the first autonomous | the same, at two sizes | |
 | Title bar | `?titlebar=desktop` | the same, plus one plain-browser run (1024x640 x 100 % x dark, Dashboard with the side panel open, no reserve and no team number) and one forced `?titlebarLevel=4` run (1024x640 x 125 %, both themes, Dashboard and Settings, every menu opened: the single Menu button) | |
 | Text inputs | dark: `textInputSendButton: false`; light: the default | the same, in every deep combo | |
+| Fault chip | 1000x640, both themes, also narrowed until it says "Fault" | the same, plus 1024x640, both themes | |
 
 Settings are set the way the app stores them in a browser: `kinetic.theme`, `kinetic.uiScale` (CSS zoom),
 `kinetic.appSettings.accentColor`, `kinetic.connection` (host and port of `--sim`); "disconnected" presses
@@ -197,6 +275,7 @@ afterwards (an OpMode that was already running is left alone).
 | `titlebar-height` | medium | `.titlebar` is not `--titlebar-h` tall (within 0.5 CSS px), `--titlebar-h` is not a px length, or it is under 40 px |
 | `tabstrip-tool-clip` | high | The Dashboard tab-strip tools (`.dash-strip-tools`: Auto tabs, Lock, Saved, the side-panel toggle) are wider than their group, or a tool is cut by the group or the strip, at any fit level |
 | `tabstrip-tool-contrast` | medium | On `--tabstrip-bg` (team-derived): tool text under 4.5:1, or under 3:1 for icons, a visible button border, a pressed fill, the Auto tabs switch track (its border when off, its fill when on or paused) and its thumb against the track, or the focus ring color (`--tabstrip-tool-ring`, the tab text, drawn after a 2 px gap of the strip; `--card-head-text` on a build without that token). Disabled controls are exempt. TITLEBAR-SPEC 4.3; the accent sweep runs it for every preset |
+| `statusbar-fault-fit` | high | Status bar fault chip screens only: a part of the status bar runs past its content box (`shell/useFitLevel.ts` `overflows()`), the fault chip runs outside the bar or the window, its text is cut, its accessible name does not start with its full text ("Fault: …", the bar's live announcement), or it has no tooltip |
 | `hscroll` | low | A small box scrolls sideways, or a canvas of placed items does (a box whose overflowing content has only absolutely positioned children, like the dashboard grid, where widgets keep their x / y and narrow windows scroll instead) |
 
 The padding, gap, and alignment checks look at cards: boxes with a background or border and rounded corners, at

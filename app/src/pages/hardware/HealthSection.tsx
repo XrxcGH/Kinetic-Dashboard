@@ -9,8 +9,8 @@ import { DIAG_TOPICS } from '@shared/protocol';
 import { RC_CONSOLE_PORT, useRobot } from '../../robot/store';
 import { activeOpModeName } from '../../robot/selectors';
 import { isLocalHost } from '../../robot/competitionStatus';
-import { useDiagFaults, type DiagFault } from '../../robot/diagFaults';
-import { clockHM, gapVerdict, hubRows } from '../../robot/hubs';
+import { useDiagFaults } from '../../robot/diagFaults';
+import { clockHM, FAULT_LABEL, gapVerdict, hubRows } from '../../robot/hubs';
 import { matchWarning, normalizeWarnings } from '../../robot/hubWarnings';
 import { useTopicValues } from '../../dashboard/widgetEnv';
 import { useNav } from '../../lib/nav';
@@ -28,13 +28,6 @@ import { HubTable, MotorCurrentTable } from '../../widgets/special/HubHealthWidg
 import { LinkChart, LinkWindowPicker, type LinkWindowMin } from '../../widgets/special/LinkPowerWidget';
 import { LoopCard } from './LoopCard';
 import '../../components/diag/diag.css';
-
-const FAULT_LABEL: Record<DiagFault['kind'], string> = {
-  brownout: 'Possible brownout',
-  overCurrent: 'Over-current',
-  hubUnresponsive: 'Hub not responding',
-  testFault: 'Test stopped',
-};
 
 function FaultList() {
   const faults = useDiagFaults((s) => s.faults);

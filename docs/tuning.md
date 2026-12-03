@@ -2,6 +2,8 @@
 
 Change constants **while the robot runs**, keep the good values on the robot, and write them back into the code: no redeploy for every try.
 
+To measure a drivetrain's constants (directions, encoder scale, track width, feedforward, and the follower's gains) with guided tests instead of trying values by hand, use [Drive Tuning](drive-tuning.md).
+
 ## Tunables page
 
 Kinetic lists every registered constants class (see [Put Kinetic in your robot code](robot-setup.md#recommended-make-your-constants-tunable)) as groups, for example `MyConstants.Arm` for a nested class `Arm` inside `MyConstants`.

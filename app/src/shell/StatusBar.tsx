@@ -20,7 +20,7 @@ import { useTeamIdentity } from '../lib/appSettings';
 import { teamLabel, teamLine } from '../lib/teamIdentity';
 import { navigate } from '../lib/nav';
 import { useDiagFaults, type DiagFault } from '../robot/diagFaults';
-import { clockHM } from '../robot/hubs';
+import { clockHM, FAULT_LABEL } from '../robot/hubs';
 import { Icon } from '../components/icons';
 import './shell.css';
 // side effect: the robot health watcher latches app-side faults on every page (this bar is always mounted)
@@ -35,20 +35,15 @@ const LV_NO_BATTERY = 5; // the battery (the connection bar shows it)
 const LV_TIGHT = 6; // the OpMode name in the middle may shorten (full text in its tooltip)
 const LV_SHORT_FAULT = 7; // last resort: the fault chip says only "Fault" (full text in its title and label)
 
-/** The fault chip's words for each fault (the Hubs card's fault names). */
-const FAULT_WORDS: Record<DiagFault['kind'], string> = {
-  brownout: 'Possible brownout',
-  overCurrent: 'Over-current',
-  hubUnresponsive: 'Hub not responding',
-  testFault: 'Test stopped',
-};
-
-/** The fault chip's text: the newest fault, its time, and how many more ("Possible brownout 14:02 (+1)"). */
+/**
+ * The fault chip's text: the newest fault (named by robot/hubs.ts FAULT_LABEL), its time, and how many more
+ * ("Possible brownout 14:02 (+1)").
+ */
 function faultChipText(faults: readonly DiagFault[]): { text: string; label: string; tip: string } | null {
   const f = faults[faults.length - 1];
   if (!f) return null;
   const more = faults.length - 1;
-  const text = `${FAULT_WORDS[f.kind]} ${clockHM(f.at)}${more ? ` (+${more})` : ''}`;
+  const text = `${FAULT_LABEL[f.kind]} ${clockHM(f.at)}${more ? ` (+${more})` : ''}`;
   const moreText = more ? ` ${more} more ${more === 1 ? 'fault' : 'faults'}.` : '';
   const what = f.what.trim() ? `, ${f.what.trim()}` : '';
   return {
