@@ -92,6 +92,9 @@ public final class Kinetic {
     private static final ConcurrentHashMap<String, KineticMechanism> MECHANISMS =
             new ConcurrentHashMap<String, KineticMechanism>();
     private static final ConcurrentHashMap<String, KineticDrive> DRIVES = new ConcurrentHashMap<String, KineticDrive>();
+    private static final ConcurrentHashMap<String, KineticGains> GAINS = new ConcurrentHashMap<String, KineticGains>();
+    private static final ConcurrentHashMap<String, KineticMechanismControl> MECHANISM_CONTROLS =
+            new ConcurrentHashMap<String, KineticMechanismControl>();
     private static final ConcurrentHashMap<String, KineticControls> CONTROLS =
             new ConcurrentHashMap<String, KineticControls>();
     private static final ConcurrentHashMap<String, TunableState> TUNABLE_STATES =
@@ -945,6 +948,30 @@ public final class Kinetic {
     }
 
     /**
+     * A mechanism controller (motion profile, feedforward, PID, and limits; power from volts and the battery) that
+     * publishes through {@link #mechanism(String)} with the same name. Cached per name: later calls return the first
+     * controller, whatever type they pass. {@code new KineticMechanismControl(name, type)} makes an uncached one. The
+     * control math runs in competition mode too; only publishing stops. See {@link KineticMechanismControl}.
+     *
+     * <pre>
+     *   KineticMechanismControl lift = Kinetic.mechanismControl("Lift", KineticMechanismControl.Type.LIFT)
+     *           .units("in").ticksPerUnit(TICKS_PER_IN).softLimits(0, 30).tolerance(0.5).profile(30, 60);
+     *   // every loop:
+     *   motor.setPower(lift.update(motor.getCurrentPosition(), motor.getVelocity(), battery()));
+     * </pre>
+     */
+    public static KineticMechanismControl mechanismControl(String name, KineticMechanismControl.Type type) {
+        String key = name == null ? "" : name;
+        KineticMechanismControl c = MECHANISM_CONTROLS.get(key);
+        if (c == null) {
+            KineticMechanismControl n = new KineticMechanismControl(name, type);
+            c = MECHANISM_CONTROLS.putIfAbsent(key, n);
+            if (c == null) c = n;
+        }
+        return c;
+    }
+
+    /**
      * Wheel powers and velocities, measured chassis speeds, and the drive command under "&lt;name&gt;/", each with its role
      * (the app's Mecanum widget reads them). Cached per name. See {@link KineticDrive}.
      */
@@ -1219,6 +1246,41 @@ public final class Kinetic {
             }
         }
         return p;
+    }
+
+    /**
+     * Seven live volt gains under "&lt;name&gt;/" ({@code kP}, {@code kI}, {@code kD}, {@code kS}, {@code kV},
+     * {@code kA}, {@code kG}): writable numbers with role gain, {@code meta.group = name}, and {@code meta.gain}, so the
+     * app's tuners and Mechanisms page edit them. Returns {@code defaults} itself, bound to those topics (a copy when it
+     * is already bound to another name; a new zero set when null); the topics start at its current values. Cached per
+     * name: later calls return the first object and ignore their defaults. App edits are copied in by
+     * {@link KineticGains#poll()}, or by {@link KineticMechanismControl#update} once the object is given to
+     * {@link KineticMechanismControl#useGains(KineticGains)}. Values are session-only; for values that survive a restart,
+     * keep the gains in {@code @KineticTunable(role = KineticRoles.GAIN)} static fields and call
+     * {@link KineticGains#set} every loop. In competition mode the topics are not created and edits are not copied in;
+     * the gains still work. Do not use the same name for {@link #pidf} (both publish "&lt;name&gt;/kP").
+     *
+     * <pre>
+     *   KineticGains armGains = Kinetic.gains("Arm", new KineticGains().pid(0.04, 0, 0.001).feedforward(0.18, 0.021, 0, 0.95));
+     *   arm.useGains(armGains);   // a KineticMechanismControl; its update() copies app edits in
+     * </pre>
+     */
+    public static KineticGains gains(String name, KineticGains defaults) {
+        if (name == null) return defaults != null ? defaults : new KineticGains();
+        KineticGains g = GAINS.get(name);
+        if (g == null) {
+            KineticGains n = defaults == null ? new KineticGains() : defaults.bound() ? defaults.copy() : defaults;
+            g = GAINS.putIfAbsent(name, n);
+            if (g == null) {
+                g = n;
+                try {
+                    g.bind(name);
+                } catch (Throwable t) {
+                    failOnce("gains", name, t);
+                }
+            }
+        }
+        return g;
     }
 
     private static final class TunableState {
