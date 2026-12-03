@@ -57,12 +57,21 @@ function NotANumber({ topic }: { topic: string }) {
 
 // ------------------------------------------------------------------------------------------------ graph
 
-interface GraphCfg {
+/**
+ * A Graph card's saved config.  Every field after windowSec is optional, so a layout saved before a field existed
+ * draws exactly as it did.  Each line (ChartSeries) may be dashed, stepped, or on the right axis; graph presets
+ * (graphPresets.ts) build these.
+ */
+export interface GraphCfg {
   series: ChartSeries[];
   windowSec: number;
   yMin?: number;
   yMax?: number;
   showLegend?: boolean;
+  /** A solid line at zero; the left range widens to show it (error plots). */
+  zeroLine?: boolean;
+  /** Title of the right axis ("Applied volts"), for lines with axis 'right'. */
+  rightLabel?: string;
 }
 
 /**
@@ -70,17 +79,33 @@ interface GraphCfg {
  * After each new value it calls onRender, so the graph re-measures its legend in the same commit (a longer value can
  * wrap the legend to a second row, and the plot must shrink before the browser draws or measures it).
  */
-function LegendValue({ s, i, compact, onRender }: { s: ChartSeries; i: number; compact: boolean; onRender(): void }) {
+function LegendValue({ s, i, compact, right, onRender }: { s: ChartSeries; i: number; compact: boolean; right: boolean; onRender(): void }) {
   const v = useThrottledTopic(s.topic);
   useLayoutEffect(onRender);
   const n = toNumber(v);
   // A line whose topic this robot does not publish (the full topic list arrived without it) says so: '!' and words.
   const missing = useTopicState(s.topic, v !== undefined) === 'missing';
   const tip = missing ? ` isn't published by this robot. Choose another topic in the settings.` : s.topic;
+  const color = s.color || `var(--series-${(i % 8) + 1}, currentColor)`;
+  // A dashed line has a dashed swatch (the non-color cue), and a line on the right axis says so with an "R".
+  const swatch = s.dashed ? { background: `linear-gradient(90deg, ${color} 0 4px, transparent 4px 7px, ${color} 7px)` } : { background: color };
+  const name = s.label || shortName(s.topic) || s.topic;
+  // A chip with a line option (its dash or "R" takes a little room) may shorten its name on a narrow card: the tooltip
+  // then gives the full name, the topic, and the axis.  Chips without options keep their tooltip as it was.
+  const optioned = !!s.dashed || right;
+  const optionTip = `${name}: ${s.topic}${right ? ', right axis' : ''}`;
   return (
-    <span className={`bw-legend-chip ${missing ? 'missing' : ''}`} title={tip}>
-      <span className="bw-swatch" style={{ background: s.color || `var(--series-${(i % 8) + 1}, currentColor)` }} />
-      <span className={compact ? 'sr-only' : 'truncate'}>{s.label || shortName(s.topic) || s.topic}</span>
+    <span className={`bw-legend-chip ${missing ? 'missing' : ''}`} title={optioned && !missing ? optionTip : tip}>
+      <span className={s.dashed ? 'bw-swatch dashed' : 'bw-swatch'} style={swatch} />
+      <span className={compact ? 'sr-only' : 'truncate'} data-audit-allow-truncate={optioned && !compact ? '' : undefined}>
+        {name}
+      </span>
+      {right && (
+        <span className="bw-legend-axis">
+          <span aria-hidden>R</span>
+          <span className="sr-only">right axis</span>
+        </span>
+      )}
       {missing ? (
         <b className="bw-legend-missing">
           <span aria-hidden>!</span>
@@ -120,6 +145,8 @@ function Graph({ config, width, height, openSettings }: WidgetProps<GraphCfg>) {
   // Chart, legend, the compact rule, "No lines yet", and the waiting overlay all work on the lines that have a topic.
   const series = useMemo(() => drawnSeries(config.series ?? []), [config.series]);
   const topics = series.map((s) => s.topic);
+  // A right axis shows only while a line stays on the left (TimeChart): only then does the legend mark its lines "R".
+  const split = series.some((s) => s.axis === 'right') && series.some((s) => s.axis !== 'right');
   const anyValue = useRobot((st) => series.some((s) => !!s.topic && st.values[s.topic] !== undefined));
   const state = useTopicState(topics, anyValue);
   // Many robots publish their mechanism topics only once an OpMode runs: until then they "aren't published yet".
@@ -156,7 +183,18 @@ function Graph({ config, width, height, openSettings }: WidgetProps<GraphCfg>) {
     // No samples yet: a faint ghost of the plot with the state over it.
     return (
       <div className="bw-graph ws-host">
-        <TimeChart series={series} width={Math.max(20, width)} height={height} windowSec={config.windowSec || 10} yMin={config.yMin} yMax={config.yMax} ghost ariaLabel="Empty graph" />
+        <TimeChart
+          series={series}
+          width={Math.max(20, width)}
+          height={height}
+          windowSec={config.windowSec || 10}
+          yMin={config.yMin}
+          yMax={config.yMax}
+          zeroLine={config.zeroLine}
+          rightLabel={config.rightLabel}
+          ghost
+          ariaLabel="Empty graph"
+        />
         {series.length === 1 ? (
           <TopicState kind={state} topic={series[0].topic} overlay />
         ) : state === 'missing' ? (
@@ -184,7 +222,7 @@ function Graph({ config, width, height, openSettings }: WidgetProps<GraphCfg>) {
         <div className={`bw-legend ${compact ? 'compact' : ''}`} ref={legendRef}>
           <div className="bw-legend-chips">
             {series.map((s, i) => (
-              <LegendValue key={`${s.topic}-${i}`} s={s} i={i} compact={compact} onRender={measureLegend} />
+              <LegendValue key={`${s.topic}-${i}`} s={s} i={i} compact={compact} right={split && s.axis === 'right'} onRender={measureLegend} />
             ))}
           </div>
           <button
@@ -201,7 +239,17 @@ function Graph({ config, width, height, openSettings }: WidgetProps<GraphCfg>) {
       )}
       {chartH >= 24 && (
         // Without the legend there is no Resume button, so the plot cannot stay frozen.
-        <TimeChart series={series} width={Math.max(20, width)} height={chartH} windowSec={config.windowSec || 10} yMin={config.yMin} yMax={config.yMax} paused={legend && paused} />
+        <TimeChart
+          series={series}
+          width={Math.max(20, width)}
+          height={chartH}
+          windowSec={config.windowSec || 10}
+          yMin={config.yMin}
+          yMax={config.yMax}
+          zeroLine={config.zeroLine}
+          rightLabel={config.rightLabel}
+          paused={legend && paused}
+        />
       )}
     </div>
   );
@@ -209,33 +257,55 @@ function Graph({ config, width, height, openSettings }: WidgetProps<GraphCfg>) {
 
 function GraphSettings({ config, setConfig }: WidgetSettingsProps<GraphCfg>) {
   const series = config.series ?? [];
+  const patchLine = (i: number, patch: Partial<ChartSeries>) => setConfig({ series: series.map((x, j) => (j === i ? withLineOptions(x, patch) : x)) });
+  const anyRight = series.some((s) => s.axis === 'right');
+  const split = anyRight && series.some((s) => s.axis !== 'right');
   return (
     <>
       <Field label="Lines" group hint="You can also drop a topic on the graph to add a line.">
         <div className="bw-settings-rows">
           {series.map((s, i) => (
-            <div key={i} className="bw-settings-row">
-              <input
-                type="color"
-                className="input bw-color-input"
-                value={s.color || SERIES_COLORS[i % SERIES_COLORS.length]}
-                aria-label={`Color of line ${i + 1}`}
-                title="Line color"
-                onChange={(e) => setConfig({ series: series.map((x, j) => (j === i ? { ...x, color: e.target.value } : x)) })}
-              />
-              <div className="bw-grow">
-                <TopicPicker value={s.topic} ariaLabel={`Topic of line ${i + 1}`} onChange={(topic) => setConfig({ series: series.map((x, j) => (j === i ? { ...x, topic } : x)) })} />
+            <div key={i} className="bw-settings-row bw-graph-line">
+              <div className="bw-graph-line-main">
+                <input
+                  type="color"
+                  className="input bw-color-input"
+                  value={s.color || SERIES_COLORS[i % SERIES_COLORS.length]}
+                  aria-label={`Color of line ${i + 1}`}
+                  title="Line color"
+                  onChange={(e) => setConfig({ series: series.map((x, j) => (j === i ? { ...x, color: e.target.value } : x)) })}
+                />
+                <div className="bw-grow">
+                  <TopicPicker value={s.topic} ariaLabel={`Topic of line ${i + 1}`} onChange={(topic) => setConfig({ series: series.map((x, j) => (j === i ? { ...x, topic } : x)) })} />
+                </div>
+                <input
+                  className="input bw-row-label"
+                  placeholder="Label"
+                  aria-label={`Label of line ${i + 1}`}
+                  value={s.label ?? ''}
+                  onChange={(e) => setConfig({ series: series.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })}
+                />
+                <button type="button" className="btn ghost small icon" aria-label={`Remove line ${i + 1}`} title="Remove line" onClick={() => setConfig({ series: series.filter((_, j) => j !== i) })}>
+                  ✕
+                </button>
               </div>
-              <input
-                className="input bw-row-label"
-                placeholder="Label"
-                aria-label={`Label of line ${i + 1}`}
-                value={s.label ?? ''}
-                onChange={(e) => setConfig({ series: series.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })}
-              />
-              <button type="button" className="btn ghost small icon" aria-label={`Remove line ${i + 1}`} title="Remove line" onClick={() => setConfig({ series: series.filter((_, j) => j !== i) })}>
-                ✕
-              </button>
+              <div className="bw-line-options">
+                <Seg
+                  label={`Axis of line ${i + 1}`}
+                  value={s.axis === 'right' ? 'right' : 'left'}
+                  options={[
+                    { value: 'left', label: 'Left axis' },
+                    { value: 'right', label: 'Right axis' },
+                  ]}
+                  onChange={(axis) => patchLine(i, { axis })}
+                />
+                <Check checked={!!s.dashed} onChange={(dashed) => patchLine(i, { dashed })}>
+                  Dashed<span className="sr-only">, line {i + 1}</span>
+                </Check>
+                <Check checked={!!s.stepped} onChange={(stepped) => patchLine(i, { stepped })}>
+                  Stepped<span className="sr-only">, line {i + 1}</span>
+                </Check>
+              </div>
             </div>
           ))}
           {series.length === 0 && <span className="hint">No lines yet.</span>}
@@ -250,18 +320,43 @@ function GraphSettings({ config, setConfig }: WidgetSettingsProps<GraphCfg>) {
         <Field label="Seconds shown">
           <NumberInput value={config.windowSec} onChange={(windowSec) => setConfig({ windowSec: windowSec ?? 10 })} />
         </Field>
-        <Field label="Y minimum" hint="Empty = automatic.">
+        <Field label="Y minimum" hint={split ? 'Left axis. Empty = automatic.' : 'Empty = automatic.'}>
           <NumberInput value={config.yMin} onChange={(yMin) => setConfig({ yMin })} placeholder="Automatic" />
         </Field>
-        <Field label="Y maximum" hint="Empty = automatic.">
+        <Field label="Y maximum" hint={split ? 'Left axis. Empty = automatic.' : 'Empty = automatic.'}>
           <NumberInput value={config.yMax} onChange={(yMax) => setConfig({ yMax })} placeholder="Automatic" />
         </Field>
       </FieldGrid>
+      {anyRight && (
+        <Field label="Right axis label" hint="Shown up the right edge. The right axis shows while at least one line stays on the left.">
+          <input
+            className="input"
+            value={config.rightLabel ?? ''}
+            placeholder="e.g. Applied volts"
+            onChange={(e) => setConfig({ rightLabel: e.target.value || undefined })}
+          />
+        </Field>
+      )}
+      <Check checked={!!config.zeroLine} onChange={(zeroLine) => setConfig({ zeroLine: zeroLine || undefined })}>
+        Show a line at zero (the range widens to include it)
+      </Check>
       <Check checked={config.showLegend !== false} onChange={(showLegend) => setConfig({ showLegend })}>
         Show the legend with live values
       </Check>
     </>
   );
+}
+
+/**
+ * A line with these options changed.  An option set back to its default is removed, not saved as false or 'left', so a
+ * line whose options were tried and undone saves exactly as before.
+ */
+export function withLineOptions(s: ChartSeries, patch: Partial<ChartSeries>): ChartSeries {
+  const out: ChartSeries = { ...s, ...patch };
+  if (!out.dashed) delete out.dashed;
+  if (!out.stepped) delete out.stepped;
+  if (out.axis !== 'right') delete out.axis;
+  return out;
 }
 
 export const graph: WidgetDefinition<GraphCfg> = {

@@ -958,6 +958,46 @@
   height: 9px;
   border-radius: 50%;
 }
+/* A dashed line's swatch is two short dashes (graphs.tsx sets them), the non-color cue for a setpoint; only 2 px wider
+   than the dot, so a chip keeps its room. */
+.bw-swatch.dashed {
+  width: 11px;
+  height: 3px;
+  border-radius: 0;
+}
+/* A line on the right axis: a small "R" in the chip (the words are read out and in the tooltip). */
+.bw-legend-axis {
+  flex: none;
+  margin-left: -2px;
+  padding: 0 3px;
+  border: 1px solid var(--border-input, var(--border-strong));
+  border-radius: 4px;
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 15px;
+}
+/* A Graph line in the settings: the color, topic, label, and remove button on one row, and the line's options (axis,
+   dashed, stepped) on their own row under it. */
+.bw-settings-row.bw-graph-line {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+.bw-graph-line-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.bw-line-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-width: 0;
+}
 .bw-pause {
   flex: none;
   font-size: 11px;
