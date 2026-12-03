@@ -76,6 +76,14 @@ const NAV_ICONS: Record<string, ReactNode> = {
       <circle {...S} cx="7.4" cy="12.5" r="1" />
     </>
   ),
+  // Drive Tuning: a wheel with a speed arc (the drivetrain, measured).
+  drivetuning: (
+    <>
+      <circle {...S} cx="6.2" cy="9.8" r="3.6" />
+      <circle {...F} cx="6.2" cy="9.8" r="1" />
+      <path {...S} d="M8.6 3.2a6.2 6.2 0 0 1 5.4 5.6M11.8 8.2l2.2.6.6-2.2" />
+    </>
+  ),
   // Code & Deploy: upload.
   code: <path {...S} d="M8 10.2V2.6M5 5.4l3-2.8 3 2.8M3 9.6v2.5a1.3 1.3 0 0 0 1.3 1.3h7.4a1.3 1.3 0 0 0 1.3-1.3V9.6" />,
   // Robot Web Apps: a browser window.
