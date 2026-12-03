@@ -47,6 +47,9 @@ public final class FakeTuneIO implements TuneIO, MechanismTests.Devices {
     public double switchTicks = 5;
     public boolean switchAtTop;
     public boolean stuck, encoderDead;
+    /** A hub-like encoder: whole counts (floor) and a velocity rounded to this step (ticks/s; 0 = exact). */
+    public boolean wholeTicks;
+    public double velocityQuantum;
     /** The mode each motor was in before the test (the team's code). */
     public String[] modeBefore = new String[0];
     public boolean[] floatBefore = new boolean[0];
@@ -146,14 +149,16 @@ public final class FakeTuneIO implements TuneIO, MechanismTests.Devices {
     public double position(int ch) {
         if (ch < 0 || ch >= hasEncoder.length || !hasEncoder[ch]) return Double.NaN;
         if (encoderDead) return zeroRaw;
-        return zeroRaw + encoderSign[ch] * encoderScale[ch] * x;
+        double p = zeroRaw + encoderSign[ch] * encoderScale[ch] * x;
+        return wholeTicks ? Math.floor(p) : p;
     }
 
     @Override
     public double velocity(int ch) {
         if (ch < 0 || ch >= hasEncoder.length || !hasEncoder[ch]) return Double.NaN;
         if (encoderDead) return 0;
-        return encoderSign[ch] * encoderScale[ch] * v;
+        double s = encoderSign[ch] * encoderScale[ch] * v;
+        return velocityQuantum > 0 ? Math.round(s / velocityQuantum) * velocityQuantum : s;
     }
 
     @Override

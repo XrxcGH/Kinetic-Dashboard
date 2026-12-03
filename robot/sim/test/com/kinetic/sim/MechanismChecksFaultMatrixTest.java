@@ -30,8 +30,9 @@ import static org.junit.Assert.assertTrue;
  * the restore returns the mode; "velocity wrap" fails nothing (the fit's recovery of the truth from the wrapped
  * flywheel's RAMP is app/tests/characterize/mechanismFixtures.test.mjs).
  * <p>
- * Warnings are not part of the matrix except Run mode's. A slow soft-limit move on a lift or arm that back-drives warns
- * (it sinks past the lower limit after the Creeper stops), so Soft limits is checked to never fail where it runs.
+ * Warnings are not part of the matrix except Run mode's: a fault can change how far a slow move coasts, so Soft limits is
+ * checked to never fail where it runs. The clean lift and arm pass every check without a warning: at the lower soft limit
+ * a lift or arm that back-drives holds its gravity volts instead of sinking on at zero power.
  */
 public class MechanismChecksFaultMatrixTest {
     /** Every mechanism flag but feed jam. */
@@ -198,6 +199,9 @@ public class MechanismChecksFaultMatrixTest {
         assertMatrix("arm", null, Collections.<String>emptyList(), clean);
         assertEquals("the arm sinks back at zero power, and its nudge still reads up" + describe(clean), "pass",
                 clean.get("direction").get("result"));
+        assertTrue("the clean arm passes every motion check, Soft limits included:" + describe(clean),
+                withResult(clean, "warn").isEmpty());
+        assertEquals(describe(clean), "pass", clean.get("softLimits").get("result"));
         for (Map.Entry<String, List<String>> e : expected.entrySet()) {
             SimMotor.RunMode[] after = new SimMotor.RunMode[1];
             Map<String, Map<String, Object>> c = benchChecks(MechanismFixtures.kvkaArm(), e.getKey(), after);

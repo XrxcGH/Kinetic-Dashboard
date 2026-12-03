@@ -2330,6 +2330,8 @@ public final class KineticSim {
             SIGN_STALLED = "current with no motion";
     static final String PAIR_OK = "ok", PAIR_DIVERGED = "diverged", PAIR_OPPOSITE = "opposite";
     static final String PAIR_TOPIC = "Tester/Pair/Result";
+    /** The tester's last line after competition mode stopped what was running (the robot's text). */
+    static final String TESTER_COMPETITION = "Competition mode is on: the Device Tester sends no device commands (R704)";
     /** Every hwSet prop the Device Tester takes, for the unknown-prop error. */
     static final String TESTER_PROPS = "power, position, velocity, stop, currentLimit, clearFault, signCheck, pairNudge,"
             + " servoMin, servoMax, pwmLow, pwmHigh, or pwmEnable";
@@ -2371,13 +2373,14 @@ public final class KineticSim {
             commands.add(new Runnable() {
                 @Override
                 public void run() {
+                    if (core.off()) return; // competition mode drops queued device commands (R704)
                     testerRun = null; // interrupted: its result topic stays empty
                     for (double[] m : motors.values()) m[0] = 0;
                     for (double[] s : crServos.values()) s[0] = 0;
                     testerLast = "Stopped everything";
                 }
             });
-            return "All devices stopped";
+            return "Stopping all motors and continuous servos";
         }
         if ("clearFault".equals(prop)) {
             boolean tripped = testerGuard.tripped() != null;
@@ -2385,6 +2388,7 @@ public final class KineticSim {
             commands.add(new Runnable() {
                 @Override
                 public void run() {
+                    if (core.off()) return; // competition mode drops queued device commands (R704)
                     testerClearFault();
                 }
             });
@@ -2396,6 +2400,7 @@ public final class KineticSim {
             commands.add(new Runnable() {
                 @Override
                 public void run() {
+                    if (core.off()) return; // competition mode drops queued device commands (R704)
                     testerSetLimit(limit);
                 }
             });
@@ -2436,10 +2441,10 @@ public final class KineticSim {
         if ("power".equals(prop)) {
             double v = clamp(value, -1, 1);
             testerCmds.put(name, new double[]{P_POWER, v, t()});
-            return name + " power " + v;
+            return name + " power = " + format3(value);
         }
         testerCmds.put(name, new double[]{P_VELOCITY, value, t()});
-        return name + " velocity " + value + " ticks/s";
+        return name + " velocity = " + format3(value);
     }
 
     /** While a trip is latched (and no Clear is on its way), a command that can move something is refused. */
@@ -2523,6 +2528,7 @@ public final class KineticSim {
         commands.add(new Runnable() {
             @Override
             public void run() {
+                if (core.off()) return; // competition mode drops queued device commands (R704)
                 testerStartRun(prop, name, power);
             }
         });
@@ -2568,6 +2574,7 @@ public final class KineticSim {
         commands.add(new Runnable() {
             @Override
             public void run() {
+                if (core.off()) return; // competition mode drops queued device commands (R704)
                 setServoPosition(name, p);
                 testerLast = name + ": position " + format3(p);
             }
@@ -2650,6 +2657,7 @@ public final class KineticSim {
         commands.add(new Runnable() {
             @Override
             public void run() {
+                if (core.off()) return; // competition mode drops queued device commands (R704)
                 testerApplyPwm(name, prop, value);
             }
         });
@@ -2844,8 +2852,10 @@ public final class KineticSim {
      * (about 10 Hz) feeds the commanded motors' current and current-alert flag and their hubs' input, and about once a
      * second the warnings. The simulated alert flag is set while a motor reads above the limit (or by
      * {@code Sim/Fault/overCurrent}); a motor trip disables that motor (power 0 until Clear), any other trip stops
-     * everything; either interrupts a check. A check also stops for a power or velocity command to one of its motors, a
-     * nonzero one to any other device, and competition mode. A continuous servo whose PWM is off stays at 0.
+     * everything; either interrupts a check. A check also stops for a power or velocity command to one of its motors, or
+     * a nonzero one to any other device. Competition mode stops every hold and check at once
+     * ({@link #testerCompetitionStop}, as the robot does), not at the dead-man. A continuous servo whose PWM is off stays
+     * at 0.
      *
      * <p>The mechanism faults ({@link SimFaults}, mechanisms profile) act in the plants that drive the profile's own
      * motors (lift, arm, launcher), so a sign check there reads them: a reversed motor or encoder gives {@code reversed},
@@ -2859,8 +2869,13 @@ public final class KineticSim {
         // after a stop-all trip nothing powered runs; after a motor trip only that motor is out (the others run until the
         // dead-man, because their re-sends are refused while the trip is latched, as on a robot)
         boolean stopAllTrip = latched != null && !isMotorTrip(latched);
+        if (core.off()) {
+            testerCompetitionStop();
+            testerPublishFault();
+            return;
+        }
         TesterRun run = testerRun;
-        if (run != null && (core.off() || testerInterrupts(run, now))) testerCancelRun();
+        if (run != null && testerInterrupts(run, now)) testerCancelRun();
         boolean powered = false;
         for (Map.Entry<String, double[]> e : testerCmds.entrySet()) {
             String name = e.getKey();
@@ -2902,6 +2917,22 @@ public final class KineticSim {
             testerHoldSteps = 0;
         }
         testerPublishFault();
+    }
+
+    /**
+     * Competition mode (R704), as the robot's {@code KineticDeviceTester.competitionStop}: at once, every hold and any
+     * check stop (the motors and continuous servos are already at 0 this step), a queued Clear is dropped (the latch
+     * stays), and when something was running the last line says why. Queued device commands are dropped where they run.
+     */
+    void testerCompetitionStop() {
+        testerClearPending = false;
+        boolean wasActive = testerRun != null || testerPowered;
+        for (double[] c : testerCmds.values()) if (c[1] != 0) wasActive = true;
+        testerCmds.clear();
+        testerRun = null; // interrupted: its result topic stays empty
+        testerPowered = false;
+        testerHoldSteps = 0;
+        if (wasActive) testerLast = TESTER_COMPETITION;
     }
 
     /** A new tester run (INIT): a new guard and settings, nothing disabled or armed, {@code Tester/Fault} empty. */

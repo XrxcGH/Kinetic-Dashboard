@@ -11,6 +11,7 @@ import org.junit.Test;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
@@ -22,16 +23,21 @@ import static org.junit.Assert.assertTrue;
  * CHECKS Homing check, run through {@link SimTuneIO} on an {@link ElevatorPlant}, drives toward the bottom at
  * {@link MechanismTests#HOME_VOLTS} until the velocity stays within {@link MechanismTests#HOME_STALL_TPS} for
  * {@link MechanismTests#HOME_STALL_S} (stall homing) or the limit switch reads pressed, and gives up after
- * {@link MechanismTests#HOME_TIMEOUT_S}. Stall homing must stop within 2% of travel of the true bottom; limit-switch
- * homing must stop on the switch. CHECKS nudges the lift before it homes (this lift sinks a little at zero power), and at
- * 1.5 V it comes down at about 4.5 in/s, so the starts stay within what 3 s can reach.
+ * {@link MechanismTests#homeTimeoutS}: at least {@link MechanismTests#HOME_TIMEOUT_S}, longer for a tall or slow lift
+ * (the calibrated travel at the fastest speed it reached, times {@link MechanismTests#HOME_TRAVEL_MARGIN}), at most
+ * {@link MechanismTests#HOME_TIMEOUT_MAX_S}. Stall homing must stop within 2% of travel of the true bottom; limit-switch
+ * homing must stop on the switch. CHECKS nudges the lift before it homes (this lift sinks a little at zero power). At
+ * 1.5 V this 2.5 kg lift comes down at about 4.5 in/s, so 3 s alone reaches only about 13 in: the starts go up to 24 in
+ * of its 27.6 in travel.
  */
 public class MechanismHomingTest {
     /** The Homing phase of CHECKS in the samples' aux1 column (MechanismTests.Checks.HOMING). */
     static final double HOMING_PHASE = 6;
 
-    /** Start heights (in above the bottom) that 3 s at 1.5 V can bring down. */
-    static final double[] STARTS_IN = {8, 12, 15};
+    /** Start heights (in above the bottom): the short ones 3 s at 1.5 V can bring down, then tall ones it cannot. */
+    static final double[] STARTS_IN = {8, 12, 15, 20, 24};
+    /** Starts above this height take longer than {@link MechanismTests#HOME_TIMEOUT_S} to come down. */
+    static final double TALL_IN = 15;
 
     @Before
     public void setUp() {
@@ -77,6 +83,21 @@ public class MechanismHomingTest {
         return rows;
     }
 
+    /** Seconds from the first to the last row of the Homing phase. */
+    static double homingSpan(DriveHarness.Run r) {
+        List<Integer> rows = homingRows(r);
+        double[] t = r.column("tNanos");
+        return (t[rows.get(rows.size() - 1)] - t[rows.get(0)]) / 1e9;
+    }
+
+    /** The fastest |hub velocity| (ticks/s) of the Homing phase. */
+    static double homingPeakTps(DriveHarness.Run r) {
+        double[] vel = r.column("velocity");
+        double peak = 0;
+        for (int i : homingRows(r)) if (!Double.isNaN(vel[i])) peak = Math.max(peak, Math.abs(vel[i]));
+        return peak;
+    }
+
     static double travelTicks(MechanismFixtures.Mech m) {
         @SuppressWarnings("unchecked")
         Map<String, Object> cal = (Map<String, Object>) m.params.get("calibration");
@@ -89,6 +110,26 @@ public class MechanismHomingTest {
         assertEquals(20, MechanismTests.HOME_STALL_TPS, 0);
         assertEquals(0.3, MechanismTests.HOME_STALL_S, 0);
         assertEquals(3.0, MechanismTests.HOME_TIMEOUT_S, 0);
+        assertEquals(10.0, MechanismTests.HOME_TIMEOUT_MAX_S, 0);
+        assertEquals(1.5, MechanismTests.HOME_TRAVEL_MARGIN, 0);
+    }
+
+    @Test
+    public void theTimeoutFollowsTheTravelAndTheSpeedWithinItsBounds() {
+        // no calibration, or no speed past one hub velocity step yet: the minimum
+        assertEquals(3.0, MechanismTests.homeTimeoutS(Double.NaN, 500), 0);
+        assertEquals(3.0, MechanismTests.homeTimeoutS(0, 500), 0);
+        assertEquals(3.0, MechanismTests.homeTimeoutS(Double.POSITIVE_INFINITY, 500), 0);
+        assertEquals(3.0, MechanismTests.homeTimeoutS(3000, 0), 0);
+        assertEquals(3.0, MechanismTests.homeTimeoutS(3000, 20), 0);
+        assertEquals(3.0, MechanismTests.homeTimeoutS(3000, Double.NaN), 0);
+        // a short or fast travel keeps the minimum
+        assertEquals(3.0, MechanismTests.homeTimeoutS(1000, 2000), 0);
+        // the travel at the speed reached, times 1.5, plus the stall time; the sign of the speed does not matter
+        assertEquals(0.3 + 1.5 * 3000 / 600.0, MechanismTests.homeTimeoutS(3000, 600), 1e-9);
+        assertEquals(0.3 + 1.5 * 3000 / 600.0, MechanismTests.homeTimeoutS(3000, -600), 1e-9);
+        // capped, however tall or slow
+        assertEquals(10.0, MechanismTests.homeTimeoutS(30000, 100), 0);
     }
 
     @Test
@@ -97,7 +138,7 @@ public class MechanismHomingTest {
             MechanismFixtures.Mech m = MechanismFixtures.elevatorLift();
             MechanismFixtures.Bench b = placed(m, startIn);
             ElevatorPlant p = (ElevatorPlant) m.plant;
-            DriveHarness.Run r = b.run("CHECKS", m.group, homingParams(m, "stall", startIn), 20);
+            DriveHarness.Run r = b.run("CHECKS", m.group, homingParams(m, "stall", startIn), 30);
             Map<String, Object> c = homingCheck(r);
             String where = "from " + startIn + " in: " + c.get("message");
             assertEquals(where, "pass", c.get("result"));
@@ -122,6 +163,12 @@ public class MechanismHomingTest {
                 stillFor = (t[last] - t[i - 1]) / 1e9;
             }
             assertTrue(where + ": still for " + stillFor + " s", stillFor >= MechanismTests.HOME_STALL_S - 0.05);
+            // a tall start takes longer than the 3 s minimum (the old fixed timeout gave up there), never past the cap
+            double span = homingSpan(r);
+            if (startIn > TALL_IN) {
+                assertTrue(where + ": homed in " + span + " s", span > MechanismTests.HOME_TIMEOUT_S);
+            }
+            assertTrue(where + ": homed in " + span + " s", span < MechanismTests.HOME_TIMEOUT_MAX_S);
         }
     }
 
@@ -131,7 +178,7 @@ public class MechanismHomingTest {
             MechanismFixtures.Mech m = MechanismFixtures.elevatorLift();
             MechanismFixtures.Bench b = placed(m, startIn);
             ElevatorPlant p = (ElevatorPlant) m.plant;
-            DriveHarness.Run r = b.run("CHECKS", m.group, homingParams(m, "limitSwitch", startIn), 20);
+            DriveHarness.Run r = b.run("CHECKS", m.group, homingParams(m, "limitSwitch", startIn), 30);
             Map<String, Object> c = homingCheck(r);
             String where = "from " + startIn + " in: " + c.get("message");
             assertEquals(where, "pass", c.get("result"));
@@ -140,6 +187,10 @@ public class MechanismHomingTest {
             // it stopped at the switch (0.25 in above the bottom stop), not later
             assertTrue(where + ": " + p.heightM() / MechanismFixtures.IN + " in",
                     p.heightM() / MechanismFixtures.IN <= MechanismFixtures.LIFT_SWITCH_IN + 0.25);
+            if (startIn > TALL_IN) {
+                double span = homingSpan(r);
+                assertTrue(where + ": homed in " + span + " s", span > MechanismTests.HOME_TIMEOUT_S);
+            }
         }
     }
 
@@ -155,15 +206,16 @@ public class MechanismHomingTest {
                     }
                 });
         MechanismFixtures.Bench b = placed(dead, 8);
-        DriveHarness.Run r = b.run("CHECKS", dead.group, homingParams(dead, "limitSwitch", 8), 20);
+        DriveHarness.Run r = b.run("CHECKS", dead.group, homingParams(dead, "limitSwitch", 8), 30);
         Map<String, Object> c = homingCheck(r);
         assertEquals(String.valueOf(c.get("message")), "fail", c.get("result"));
-        assertEquals("The limit switch never read pressed in 3 s: check its wiring and where it is mounted.",
-                c.get("message"));
-        List<Integer> rows = homingRows(r);
-        double[] t = r.column("tNanos");
-        double span = (t[rows.get(rows.size() - 1)] - t[rows.get(0)]) / 1e9;
-        assertEquals("gave up after HOME_TIMEOUT_S", MechanismTests.HOME_TIMEOUT_S, span, 0.15);
+        // it waited the full travel at the speed it reached (with the margin), longer than the 3 s minimum, within the cap
+        double expected = MechanismTests.homeTimeoutS(travelTicks(dead), homingPeakTps(r));
+        assertTrue("waited " + expected + " s", expected > MechanismTests.HOME_TIMEOUT_S);
+        assertTrue("waited " + expected + " s", expected <= MechanismTests.HOME_TIMEOUT_MAX_S);
+        assertEquals("The limit switch never read pressed in " + String.format(Locale.US, "%.0f", expected)
+                + " s: check its wiring and where it is mounted.", c.get("message"));
+        assertEquals("gave up after the timeout", expected, homingSpan(r), 0.15);
     }
 
     @Test

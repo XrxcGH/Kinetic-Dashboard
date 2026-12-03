@@ -4,8 +4,7 @@
 // robot. RAMP and STEP rows go through the §4.4.2(b) preprocessing in tuning/characterize/derivative.ts (velocity from
 // timestamped position over at least 50 ms, acceleration by a nonuniform central difference of that velocity over the same
 // window) and the §4.4.3 fit in tuning/characterize/fit.ts (OLS of acceleration on [v, V, sgn(v)] plus an intercept (lift)
-// or [cos θ, sin θ] (arm)). Faulted fixtures (a dead or reversed encoder) must be refused with a plain message. Checks the
-// robot's estimates cannot meet yet are `todo` tests with the numbers, so they show in the run without failing it.
+// or [cos θ, sin θ] (arm)). Faulted fixtures (a dead or reversed encoder) must be refused with a plain message.
 // Fixture shape: tests/fixtures/characterize/README.md. Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -224,20 +223,14 @@ const HOLD_KG_TOL = 0.05;
 const HOLD_KS_TOL = 0.25;
 
 /**
- * Hold-probe runs the robot cannot yet read within tolerance (MechanismTests HOLD_PROBE, not this lane's code): SETTLE
- * calls the mechanism still at one hub velocity step (20 ticks/s), so the down probe ends while it still creeps and reads
- * about kV × 20 ticks/s too high (0.13 V on the KvKa arm, whose kV per tick is large), which pushes kG up and kS down.
+ * Every hold-probe run reads kG within 5% and kS within 25% at its first probe, and every repeat (kG at horizontal for an
+ * arm) stays within 5% of the truth too, so no plant here raises the spring or tubing flag. The robot judges stillness by
+ * position (not the hub's 20 ticks/s velocity step, which hid a creep and read kG up to 23% high) and takes each search's
+ * start from the ticks it counted. Its kS keeps a small bias: the mechanism's own lag (kA ÷ kV, about 67 ms on the KvKa
+ * lift) delays the motion the fit sees by the same time on both searches, which widens the band without moving kG.
  */
-const HOLD_TODO = {
-  'lift-hold-probe-dt20.json': 'kG 1.161 against 1.100 (5.5%): the down probe ends while the lift still creeps',
-  'lift-hold-probe-elevator-dt20.json': 'kG 1.320 against 1.173 (12.6%): the down probe ends while the lift creeps',
-  'arm-hold-probe-dt20.json':
-    'kG 1.234 against 1.000 (23%), kS 0.093 against 0.200, and a false spring flag: the down probe ends while the arm creeps',
-};
-
 for (const f of ofTest('HOLD_PROBE')) {
-  const todo = HOLD_TODO[f.file];
-  test(`HOLD_PROBE ${f.file}: kG within 5% and kS within 25%`, todo ? { todo: `robot HOLD_PROBE: ${todo}` } : {}, () => {
+  test(`HOLD_PROBE ${f.file}: kG within 5% and kS within 25%`, () => {
     assert.equal(f.result.ok, true, f.result.message ?? '');
     const v = f.result.values;
     const msg = `kG ${v.kG.toFixed(3)} (truth ${f.truth.kG.toFixed(3)}), kS ${v.kS.toFixed(3)} (truth ${f.truth.kS.toFixed(3)})`;
@@ -245,6 +238,10 @@ for (const f of ofTest('HOLD_PROBE')) {
     assert.ok(relErr(v.kS, f.truth.kS) <= HOLD_KS_TOL, msg);
     assert.equal(v.neverFalls, false, msg);
     assert.equal(v.springOrTubing, false, `${msg}: no spring on this plant`);
+    assert.ok(v.checks.length >= 1, `${msg}: the repeats at 25% and 75% of travel`);
+    for (const c of v.checks) {
+      assert.ok(relErr(c.kG, f.truth.kG) <= HOLD_KG_TOL, `${msg}: kG ${c.kG.toFixed(3)} at ${c.atFraction * 100}%`);
+    }
   });
 }
 

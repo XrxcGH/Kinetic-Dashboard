@@ -1,5 +1,6 @@
 package com.kinetic.sim;
 
+import com.kinetic.Kinetic;
 import com.kinetic.core.HubReader;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.PowerGuard;
@@ -22,7 +23,8 @@ import static org.junit.Assert.fail;
  * The simulator's Device Tester guard (DIAGNOSTICS-SPEC §3.4 and §5, plan item 6b T12): {@code SimHubs} as the
  * {@link HubReader}, the {@code currentLimit} and {@code clearFault} props, brownout, unresponsive hub, over-current
  * fault, limit below the running current, no battery, and low battery, the refusal while latched, Clear, the
- * {@code Tester/*} topics, and the restore at OpMode stop. Synthetic data only; no server.
+ * {@code Tester/*} topics, the restore at OpMode stop, the robot tester's reply texts, and competition mode (every hold
+ * stops at once, as the robot's competitionStop does). Synthetic data only; no server.
  */
 public class SimTesterGuardTest {
     private static final String CH = KineticSim.SimHubs.CONTROL_HUB, EH = KineticSim.SimHubs.EXPANSION_HUB;
@@ -117,6 +119,70 @@ public class SimTesterGuardTest {
     }
 
     @Test
+    public void powerVelocityAndStopRepliesAreTheRobotTesters() {
+        // KineticDeviceTester's texts: "<name> <prop> = <value to 3 decimals>", and its stop reply
+        assertEquals("intakeMotor power = 0.500", cmd(Hardware.INTAKE_MOTOR, "power", 0.5));
+        assertEquals("intakeMotor power = -0.250", cmd(Hardware.INTAKE_MOTOR, "power", -0.25));
+        assertEquals("the reply echoes the value; the power sent is clamped", "intakeMotor power = 1.500",
+                cmd(Hardware.INTAKE_MOTOR, "power", 1.5));
+        step(1);
+        assertEquals(1.0, s.motors.get(Hardware.INTAKE_MOTOR)[0], 0);
+        assertEquals("flywheel velocity = 1000.000", cmd(Hardware.FLYWHEEL, "velocity", 1000));
+        assertEquals("Stopping all motors and continuous servos", cmd(null, "stop", 0));
+        step(1);
+        assertEquals(0, s.motors.get(Hardware.INTAKE_MOTOR)[0], 0);
+        assertEquals(0, s.motors.get(Hardware.FLYWHEEL)[0], 0);
+        assertEquals("Stopped everything", s.testerLast);
+    }
+
+    @Test
+    public void competitionModeStopsRunningHoldsAtOnce() {
+        cmd(Hardware.INTAKE_MOTOR, "power", 0.5);
+        cmd(Hardware.FEEDER, "power", 0.6);
+        step(2);
+        assertEquals(0.5, s.motors.get(Hardware.INTAKE_MOTOR)[0], 0);
+        assertEquals(0.6, s.crServos.get(Hardware.FEEDER)[0], 0);
+        Kinetic.competitionMode(true);
+        try {
+            step(1); // the next step, not the 1 s dead-man
+            assertEquals(0, s.motors.get(Hardware.INTAKE_MOTOR)[0], 0);
+            assertEquals(0, s.crServos.get(Hardware.FEEDER)[0], 0);
+            assertTrue("every hold is dropped", s.testerCmds.isEmpty());
+            assertEquals("Competition mode is on: the Device Tester sends no device commands (R704)", s.testerLast);
+            step(30);
+            assertEquals(0, s.motors.get(Hardware.INTAKE_MOTOR)[0], 0);
+        } finally {
+            Kinetic.competitionMode(false);
+        }
+        // off again: nothing restarts by itself, and a new command runs
+        step(1);
+        assertEquals(0, s.motors.get(Hardware.INTAKE_MOTOR)[0], 0);
+        cmd(Hardware.INTAKE_MOTOR, "power", 0.3);
+        step(1);
+        assertEquals(0.3, s.motors.get(Hardware.INTAKE_MOTOR)[0], 0);
+    }
+
+    @Test
+    public void competitionModeDropsAQueuedClearAndKeepsTheLatch() {
+        s.simHubs.overCurrent = true;
+        cmd(Hardware.INTAKE_MOTOR, "power", 0.5);
+        step(12);
+        PowerGuard.Trip t = trip();
+        assertNotNull(t);
+        s.simHubs.overCurrent = false;
+        assertEquals("Clearing the fault", cmd(null, "clearFault", 0));
+        Kinetic.competitionMode(true);
+        try {
+            step(1);
+            assertNotNull("the Clear was dropped: the latch stays", trip());
+            assertFalse(s.testerClearPending);
+        } finally {
+            Kinetic.competitionMode(false);
+        }
+        assertEquals("refused again until the next Clear", t.message, refusal(Hardware.INTAKE_MOTOR, "power", 0.5));
+    }
+
+    @Test
     public void overCurrentFaultStopsAndDisablesTheIntakeUntilClear() {
         s.simHubs.overCurrent = true;
         cmd(Hardware.INTAKE_MOTOR, "power", 0.5);
@@ -138,7 +204,7 @@ public class SimTesterGuardTest {
 
         s.simHubs.overCurrent = false;
         assertEquals("Clearing the fault", cmd(null, "clearFault", 0));
-        assertEquals("accepted while the clear is queued", "intakeMotor power 0.5",
+        assertEquals("accepted while the clear is queued", "intakeMotor power = 0.500",
                 cmd(Hardware.INTAKE_MOTOR, "power", 0.5));
         step(1);
         assertNull(trip());

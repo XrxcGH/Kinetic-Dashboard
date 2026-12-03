@@ -208,7 +208,7 @@ public class DeviceTesterSimTest {
     public void stopAndTheOpModeStopInterruptACheck() {
         cmd(LAUNCHER, "signCheck", 0.2);
         step(5);
-        assertEquals("All devices stopped", cmd(null, "stop", 0));
+        assertEquals("Stopping all motors and continuous servos", cmd(null, "stop", 0));
         step(20);
         assertNull(s.testerRun);
         assertEquals("", topic(KineticSim.signTopic(LAUNCHER)));

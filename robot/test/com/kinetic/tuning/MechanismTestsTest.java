@@ -463,12 +463,51 @@ public class MechanismTestsTest {
         }
     }
 
+    /**
+     * A lift or arm that back-drives sinks on past the lower soft limit when the guard zeroes its power: the Soft limits
+     * check holds its gravity volts there instead (up, away from the limit), so the slow move stops inside both limits.
+     * The upper limit keeps zero power (sinking moves away from it).
+     */
+    @Test
+    public void softLimitsHoldALiftThatBackDrivesAtTheLowerLimit() throws Exception {
+        for (boolean knownKg : new boolean[] {false, true}) {
+            io = new FakeTuneIO(1);
+            tests = new MechanismTests(io);
+            io.kG = 0.9;
+            io.kS = 0.08;
+            io.kV = 0.002;
+            io.kA = 0.0004;
+            io.brakeDamping = 0; // nothing but friction holds it at zero power
+            io.x = 0; // resting on the bottom stop, as gravity types start
+            Map<String, Object> p = with(lift(1), "checks", Arrays.asList("softLimits"));
+            if (knownKg) p.put("gains", Json.obj("kG", 0.9));
+            TestProcedure t = start("CHECKS", p);
+            double minX = Double.POSITIVE_INFINITY;
+            int r = TestProcedure.RUNNING;
+            for (int i = 0; i < 4000 && r == TestProcedure.RUNNING; i++) {
+                r = t.step(io.now);
+                io.step(DT);
+                // the slow move down (CHECKS phase 4, SOFT_DOWN); the pause after it rests at zero power
+                if (num(t.progress().get("phase")) == 4) minX = Math.min(minX, io.x);
+            }
+            assertEquals(TestProcedure.DONE, r);
+            Map<String, Object> c = check(t.result(), "softLimits");
+            String what = (knownKg ? "kG in params" : "kG from the nudge") + ": " + c.get("message") + ", lowest "
+                    + minX;
+            assertEquals(what, "pass", c.get("result"));
+            assertTrue(what, minX >= 100 - 0.02 * 3000); // the lower limit is 1 in (100 ticks) above Zero
+            assertEnded();
+        }
+    }
+
     @Test
     public void stallHomingUsesTheContractConstants() throws Exception {
         assertEquals(1.5, MechanismTests.HOME_VOLTS, 0);
         assertEquals(20, MechanismTests.HOME_STALL_TPS, 0);
         assertEquals(0.3, MechanismTests.HOME_STALL_S, 0);
         assertEquals(3.0, MechanismTests.HOME_TIMEOUT_S, 0);
+        assertEquals(10.0, MechanismTests.HOME_TIMEOUT_MAX_S, 0);
+        assertEquals(1.5, MechanismTests.HOME_TRAVEL_MARGIN, 0);
         io = new FakeTuneIO(1);
         tests = new MechanismTests(io);
         io.x = 1500;
@@ -493,6 +532,35 @@ public class MechanismTestsTest {
             io.step(DT);
         }
         assertEquals("fail", check(t.result(), "homing").get("result"));
+    }
+
+    /**
+     * A tall or slow lift takes longer than HOME_TIMEOUT_S to come down: homing waits the calibrated travel at the speed
+     * it reached (with a margin, at most HOME_TIMEOUT_MAX_S) instead of giving up at 3 s.
+     */
+    @Test
+    public void stallHomingWaitsLongerForATallSlowLift() throws Exception {
+        io = new FakeTuneIO(1);
+        tests = new MechanismTests(io);
+        io.kV = 0.006; // about 300 ticks/s down at HOME_VOLTS: from 2000 ticks up it takes about 6.5 s
+        io.kG = 0.6;
+        io.x = 2000;
+        TestProcedure t = start("CHECKS", with(lift(1), "homing", "stall", "checks", Arrays.asList("homing")));
+        int homingLoops = 0;
+        int r = TestProcedure.RUNNING;
+        for (int i = 0; i < 4000 && r == TestProcedure.RUNNING; i++) {
+            r = t.step(io.now);
+            if (Math.abs(io.power[0] + MechanismTests.HOME_VOLTS / io.battery) < 1e-9) homingLoops++;
+            io.step(DT);
+        }
+        assertEquals(TestProcedure.DONE, r);
+        Map<String, Object> res = t.result();
+        assertEquals(String.valueOf(check(res, "homing").get("message")), "pass", check(res, "homing").get("result"));
+        assertTrue(Math.abs(num(res.get("homingStopTicks")) - 100) <= 0.02 * 3000);
+        double homingS = homingLoops * DT;
+        assertTrue("homed in " + homingS + " s", homingS > MechanismTests.HOME_TIMEOUT_S);
+        assertTrue("homed in " + homingS + " s", homingS < MechanismTests.HOME_TIMEOUT_MAX_S);
+        assertEnded();
     }
 
     @Test
@@ -562,6 +630,32 @@ public class MechanismTestsTest {
         assertEquals(Boolean.FALSE, r.get("springOrTubing"));
         assertEquals(2, ((List<?>) r.get("checks")).size());
         assertTrue(io.floatLog.contains("0:FLOAT"));
+        assertEnded();
+    }
+
+    /**
+     * On a hub-like encoder (whole counts, velocity in 20 ticks/s steps) a slow creep reads as still: SETTLE must judge
+     * stillness by position, and each search's start must come from the counted ticks, not the coarse velocity, so kG
+     * stays within 5% and kS within 25% at every probe (kG read about kV × 20 ticks/s high before).
+     */
+    @Test
+    public void holdProbeReadsKgOnAHubLikeEncoder() throws Exception {
+        io = new FakeTuneIO(1);
+        tests = new MechanismTests(io);
+        io.wholeTicks = true;
+        io.velocityQuantum = 20;
+        io.kV = 0.006; // 20 ticks/s of creep is 0.12 V
+        TestProcedure t = start("HOLD_PROBE", lift(1));
+        assertEquals(TestProcedure.DONE, run(t, 4000));
+        Map<String, Object> r = t.result();
+        String msg = String.valueOf(r);
+        assertEquals(msg, 1.2, num(r.get("kG")), 0.05 * 1.2);
+        assertEquals(msg, 0.25, num(r.get("kS")), 0.25 * 0.25);
+        assertEquals(msg, Boolean.FALSE, r.get("neverFalls"));
+        assertEquals(msg, Boolean.FALSE, r.get("springOrTubing"));
+        for (Object o : (List<?>) r.get("probes")) {
+            assertEquals(msg, 1.2, num(map(o).get("kG")), 0.05 * 1.2);
+        }
         assertEnded();
     }
 

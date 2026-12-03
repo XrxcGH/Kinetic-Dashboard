@@ -86,8 +86,33 @@ public final class MechanismTests {
     public static final double HOME_STALL_TPS = 20;
     /** ...for this long (s). */
     public static final double HOME_STALL_S = 0.3;
-    /** Homing gives up after this long (s). */
+    /**
+     * Homing gives up after at least this long (s). A tall or slow mechanism gets longer (see {@link #homeTimeoutS}):
+     * the travel at the speed it reached, times {@link #HOME_TRAVEL_MARGIN}, plus {@link #HOME_STALL_S}, never past
+     * {@link #HOME_TIMEOUT_MAX_S}.
+     */
     public static final double HOME_TIMEOUT_S = 3.0;
+    /** The longest homing ever waits (s), however tall or slow the mechanism. */
+    public static final double HOME_TIMEOUT_MAX_S = 10.0;
+    /** How much longer than the full travel at the measured speed homing waits for a stop or the switch. */
+    public static final double HOME_TRAVEL_MARGIN = 1.5;
+
+    /**
+     * How long homing waits (s) before it gives up: {@link #HOME_TIMEOUT_S}, or for a tall or slow mechanism the full
+     * calibrated travel (ticks) at the fastest speed homing has reached so far (|ticks/s|), times
+     * {@link #HOME_TRAVEL_MARGIN}, plus {@link #HOME_STALL_S}, capped at {@link #HOME_TIMEOUT_MAX_S}. Until it moves
+     * faster than {@link #HOME_STALL_TPS} (or without a calibration) the wait is {@link #HOME_TIMEOUT_S}. The generated
+     * {@code home()} uses the same rule.
+     */
+    public static double homeTimeoutS(double travelTicks, double peakTps) {
+        double speed = Math.abs(peakTps);
+        if (!(travelTicks > 0) || Double.isInfinite(travelTicks) || !(speed > HOME_STALL_TPS)
+                || Double.isInfinite(speed)) {
+            return HOME_TIMEOUT_S;
+        }
+        double s = HOME_STALL_S + HOME_TRAVEL_MARGIN * travelTicks / speed;
+        return Math.min(HOME_TIMEOUT_MAX_S, Math.max(HOME_TIMEOUT_S, s));
+    }
 
     // ---------------------------------------------------------------- guards and test constants (§3.6, §8.2)
 
@@ -1147,7 +1172,8 @@ public final class MechanismTests {
 
         /** The stall rule (§8.2): a message when it trips, else null. */
         private String stallCheck() {
-            if (!motion || !guardStall || !finite(vel)) {
+            // a power the soft-limit guard or the limit switch zeroed is not commanded motion (no stall against a block)
+            if (!motion || !guardStall || !finite(vel) || blockedNow) {
                 stallSince = Double.NaN;
                 return null;
             }
@@ -1486,12 +1512,14 @@ public final class MechanismTests {
      * Homing with the stall-homing contract (§3 L3 contract, the generated {@code home()}): toward the bottom at
      * {@link #HOME_VOLTS} until |velocity| ≤ {@link #HOME_STALL_TPS} for {@link #HOME_STALL_S} (stall), or until the
      * limit switch reads pressed (limitSwitch; a top switch adds kG for a lift); gives up after
-     * {@link #HOME_TIMEOUT_S}. Soft limits and the stall guard are off while it runs.
+     * {@link #homeTimeoutS} (at least {@link #HOME_TIMEOUT_S}; longer for a tall or slow mechanism, from the calibrated
+     * travel and the fastest speed it reached, at most {@link #HOME_TIMEOUT_MAX_S}). Soft limits and the stall guard are
+     * off while it runs.
      */
     static final class Homer {
         final Proc p;
         final boolean bySwitch;
-        double startT, stillSince;
+        double startT, stillSince, peakTps;
         boolean done, ok, timedOut;
         double stopPos = Double.NaN;
         String message;
@@ -1513,6 +1541,7 @@ public final class MechanismTests {
             p.guardSoft = false;
             p.guardStall = false;
             double now = p.t;
+            if (finite(p.rawVel)) peakTps = Math.max(peakTps, Math.abs(p.rawVel));
             if (bySwitch) {
                 if (p.sw) {
                     stopPos = p.pos;
@@ -1538,13 +1567,14 @@ public final class MechanismTests {
                     return true;
                 }
             }
-            if (now - startT > HOME_TIMEOUT_S) {
+            double limit = timeoutS();
+            if (now - startT > limit) {
                 done = true;
                 timedOut = true;
                 ok = false;
                 stopPos = p.pos;
-                message = bySwitch ? "The limit switch never read pressed in " + fmt(HOME_TIMEOUT_S, 0) + " s: check "
-                        + "its wiring and where it is mounted." : "Homing did not stop in " + fmt(HOME_TIMEOUT_S, 0)
+                message = bySwitch ? "The limit switch never read pressed in " + fmt(limit, 0) + " s: check "
+                        + "its wiring and where it is mounted." : "Homing did not stop in " + fmt(limit, 0)
                         + " s: the motor may be too weak at " + fmt(HOME_VOLTS, 1) + " V, or the mechanism never "
                         + "reached a stop.";
                 return true;
@@ -1557,6 +1587,11 @@ public final class MechanismTests {
             }
             p.all(p.pw(v));
             return false;
+        }
+
+        /** The wait before giving up now: {@link #homeTimeoutS} for the calibrated travel and the fastest speed yet. */
+        double timeoutS() {
+            return homeTimeoutS(p.cfg.travel, peakTps);
         }
 
         void finishGuards() {
@@ -1826,21 +1861,34 @@ public final class MechanismTests {
      * lowers them until downward motion; kG = the midpoint and kS = half the band, computed here. "Never falls" when the
      * volts reach 0 without downward motion. With {@code repeat} (default true) it repeats at 25% and 75% of travel and
      * flags a spring or surgical tubing when kG changes with position (arms compare kG / cos θ). Motors FLOAT while the
-     * volts search. {@code voltsPerS} (default 1.0); time cap 30 s. aux2 = the target position (raw ticks). Result
+     * volts search. {@code voltsPerS} (default 1.0); time cap 40 s. aux2 = the target position (raw ticks). Result
      * matches the app's {@code HoldProbeResult}: kG, kS, upVolts, downVolts (null when it never fell), neverFalls,
      * springOrTubing, and checks [{atFraction, kG}].
      */
     static final class HoldProbe extends Proc {
         static final int MOVE = 1, SETTLE = 2, UP = 3, DOWN = 4;
-        /** Still at rest while within this many ticks of where the search started. */
+        /** Still at rest while within this many ticks of the far point of the search (the lowest, or the highest). */
         static final double REST_TICKS = 1;
+        /**
+         * SETTLE judges stillness by position, not by the hub's velocity (whose 20 ticks/s step hides a creep): still
+         * once the encoder has moved at most {@link #REST_TICKS} over the last {@link #STILL_WINDOW_S} for
+         * {@link #STILL_S}; the volts step against any move of a tick or more over the last {@link #DIRECTION_WINDOW_S}.
+         * SETTLE gives up waiting after {@link #SETTLE_MAX_S} (the search then starts from the far point anyway).
+         */
+        static final double STILL_WINDOW_S = 0.25, STILL_S = 0.25, DIRECTION_WINDOW_S = 0.1, SETTLE_MAX_S = 3;
+        /** Loops of (time, position) history kept for the SETTLE windows (enough for 0.25 s at a 1 ms loop). */
+        static final int HISTORY = 512;
         final List<Double> fractions = new ArrayList<Double>();
         final List<Object> probes = new ArrayList<Object>();
         final double[] kg = new double[3], ks = new double[3], up = new double[3], down = new double[3];
         /** Where (up ticks) the upward and the downward motion began, per probe. */
         final double[] atUp = new double[3], atDown = new double[3];
         final boolean[] never = new boolean[3];
-        double rate = PROBE_VOLTS_PER_S, motionTicks, refMax, ref, stillFor, restVolts;
+        final double[] histT = new double[HISTORY], histPos = new double[HISTORY];
+        int histN, histHead;
+        double rate = PROBE_VOLTS_PER_S, motionTicks, far, stillFor, restVolts;
+        /** The onset fit of one search: sums over the samples since the mechanism left rest (t from the phase start). */
+        double fitN, fitT, fitY, fitTT, fitTY, departT;
         int idx;
         Creeper creeper;
 
@@ -1861,7 +1909,7 @@ public final class MechanismTests {
 
         @Override
         double defaultTimeoutS() {
-            return 30;
+            return 40; // three probes, each up to 6 s to move there and 3 s to settle, then two searches
         }
 
         @Override
@@ -1918,55 +1966,61 @@ public final class MechanismTests {
                 if (creeper.tick()) {
                     enter(SETTLE);
                     stillFor = 0;
+                    histN = 0;
                 }
                 if (inPhase() > 6) return fail("The " + cfg.type + " did not reach " + fmt(fractions.get(idx) * 100, 0)
                         + "% of travel in 6 s at the power cap: check for binding, or raise limits.powerCap.");
                 return RUNNING;
             }
             if (phase == SETTLE) {
+                remember();
                 v = creeper.volts;
-                if (vel > STALL_TPS) v -= rate * dt;
-                else if (vel < -STALL_TPS) v += rate * dt;
+                double recent = pos - posAgo(DIRECTION_WINDOW_S);
+                if (recent >= 1) v -= rate * dt;
+                else if (recent <= -1) v += rate * dt;
                 creeper.volts = clamp(v, -capVolts(), capVolts());
-                stillFor = Math.abs(vel) <= STALL_TPS ? stillFor + dt : 0;
+                boolean full = inPhase() >= STILL_WINDOW_S;
+                stillFor = full && Math.abs(pos - posAgo(STILL_WINDOW_S)) <= REST_TICKS ? stillFor + dt : 0;
                 all(pw(creeper.volts));
-                if (stillFor >= 0.25 || inPhase() >= 1.5) {
+                if (stillFor >= STILL_S || inPhase() >= SETTLE_MAX_S) {
                     enter(UP);
                     floatAll(true);
-                    ref = pos;
-                    restVolts = creeper.volts;
+                    startSearch();
                 }
                 return RUNNING;
             }
             if (phase == UP) {
-                // motion is confirmed at motionTicks; the breakaway is the last volts seen at rest (within a tick)
-                if (pos - ref <= REST_TICKS) restVolts = creeper.volts;
-                creeper.volts += rate * dt;
-                if (pos - ref >= motionTicks) {
-                    up[idx] = Math.min(restVolts, creeper.volts - rate * startLag(pos - ref, vel));
-                    atUp[idx] = ref;
+                // the far point is the lowest seen (a mechanism still settling down keeps lowering it); motion is
+                // confirmed at motionTicks above it, and the breakaway is the volts where the fitted motion began
+                double in = creeper.volts; // the volts that acted since the last loop
+                far = Math.min(far, pos);
+                if (track(pos - far, in) >= motionTicks) {
+                    up[idx] = onsetVolts(in, 1);
+                    atUp[idx] = far;
                     enter(DOWN);
-                    refMax = pos;
                     // back to just under the breakaway, so the mechanism stops soon instead of running on
                     creeper.volts = Math.max(0, up[idx] - 0.05);
-                    restVolts = creeper.volts;
-                } else if (creeper.volts >= capVolts()) {
+                    startSearch();
+                    all(pw(creeper.volts));
+                    return RUNNING;
+                }
+                creeper.volts += rate * dt;
+                if (creeper.volts >= capVolts()) {
                     return fail("The " + cfg.type + " did not rise at the power cap (" + fmt(capVolts(), 1) + " V): "
                             + "check for binding, or raise limits.powerCap.");
                 }
                 all(pw(creeper.volts));
                 return RUNNING;
             }
-            // DOWN
-            refMax = Math.max(refMax, pos);
-            if (refMax - pos <= REST_TICKS) restVolts = creeper.volts;
+            // DOWN: the far point is the highest seen (the mechanism may still coast up at first)
+            double in = creeper.volts;
+            far = Math.max(far, pos);
+            boolean fell = track(far - pos, in) >= motionTicks;
             creeper.volts -= rate * dt;
-            boolean fell = refMax - pos >= motionTicks;
             if (fell || creeper.volts <= 0) {
                 never[idx] = !fell;
-                atDown[idx] = refMax;
-                down[idx] = fell ? Math.max(restVolts, creeper.volts + rate * startLag(refMax - pos, -vel))
-                        : Double.NaN;
+                atDown[idx] = far;
+                down[idx] = fell ? onsetVolts(in, -1) : Double.NaN;
                 if (fell) {
                     kg[idx] = (up[idx] + down[idx]) / 2;
                     ks[idx] = (up[idx] - down[idx]) / 2;
@@ -1989,14 +2043,80 @@ public final class MechanismTests {
             return RUNNING;
         }
 
+        /** Adds this loop's time and position to the SETTLE history (a ring; no allocation). */
+        private void remember() {
+            histHead = (histHead + 1) % HISTORY;
+            histT[histHead] = t;
+            histPos[histHead] = pos;
+            if (histN < HISTORY) histN++;
+        }
+
+        /** The position {@code w} seconds ago (the newest sample at or before then; the oldest kept when none is). */
+        private double posAgo(double w) {
+            double when = t - w;
+            int k = histHead;
+            for (int i = 0; i < histN; i++) {
+                if (histT[k] <= when) return histPos[k];
+                if (i + 1 < histN) k = (k - 1 + HISTORY) % HISTORY;
+            }
+            return histN > 0 ? histPos[k] : pos;
+        }
+
+        /** A new search (UP or DOWN) from here: the far point, the onset fit, and the rest volts start over. */
+        private void startSearch() {
+            far = pos;
+            restVolts = creeper.volts;
+            resetFit();
+        }
+
+        private void resetFit() {
+            fitN = fitT = fitY = fitTT = fitTY = 0;
+            departT = Double.NaN;
+        }
+
         /**
-         * How long ago motion began, from the distance moved and the speed now: a mechanism that breaks free under
-         * linearly rising volts moves about as t³ at first, so the start was 3 × distance ÷ speed ago (whatever its
-         * inertia). Bounded by the time in this phase.
+         * One loop of a search, {@code moved} ticks from the far point with {@code in} volts acting since the last loop:
+         * at rest (under half a tick) the fit starts over and {@code in} is the last volts at rest; once the encoder
+         * has left rest, each sample adds (t, √moved) to the onset fit. Returns {@code moved}.
          */
-        double startLag(double moved, double speed) {
-            if (!(speed > 0) || !(moved > 0)) return 0;
-            return Math.min(3 * moved / speed, inPhase());
+        private double track(double moved, double in) {
+            if (moved < 0.5) {
+                resetFit();
+                restVolts = in;
+                return moved;
+            }
+            if (moved <= REST_TICKS) restVolts = in;
+            double tt = inPhase();
+            if (!finite(departT)) {
+                departT = tt;
+            }
+            double y = Math.sqrt(moved);
+            fitN++;
+            fitT += tt;
+            fitY += y;
+            fitTT += tt * tt;
+            fitTY += tt * y;
+            return moved;
+        }
+
+        /**
+         * The volts where the motion of this search began. Under volts that ramp at a steady rate past the breakaway,
+         * the distance grows about as the square of the time since the motion began (once the mechanism's own lag has
+         * passed), so √distance is about linear in time: a least-squares line through the samples since the encoder
+         * left rest gives the start where it crosses zero. That uses every tick the encoder counted (no coarse hub
+         * velocity, no single reading); the start is kept between the phase start and the first sample that moved,
+         * and the volts are the ramp's volts then. {@code dir} is +1 while the volts rise (UP), −1 while they fall.
+         * Falls back to the last volts at rest when the fit has under two samples or does not rise.
+         */
+        private double onsetVolts(double in, int dir) {
+            double now = inPhase() - dt / 2; // the middle of the interval the volts in acted over
+            if (fitN < 2 || !finite(departT)) return restVolts;
+            double den = fitN * fitTT - fitT * fitT;
+            double slope = den > 0 ? (fitN * fitTY - fitT * fitY) / den : Double.NaN;
+            if (!(slope > 0)) return restVolts;
+            double start = (fitT - fitY / slope) / fitN; // where the line reaches zero: mean t − mean y ÷ slope
+            start = clamp(start, 0, departT);
+            return in + dir * rate * (start - now);
         }
 
         /**
@@ -2713,17 +2833,34 @@ public final class MechanismTests {
             return RUNNING;
         }
 
+        /**
+         * The volts that hold a lift or arm where it is: the params' kG (cosine for an arm) when known, else the hold
+         * estimate from the nudge; 0 for a mechanism without gravity.
+         */
+        private double holdHere() {
+            if (cfg.gravity == KineticGains.Gravity.NONE) return 0;
+            if (cfg.gains.kG() != 0) return cfg.gravityVolts(pos);
+            return finite(holdEst) ? holdEst : 0;
+        }
+
         private int softTick(boolean upward) {
             motion = true;
             holdVolts = finite(holdEst) ? holdEst : cfg.gravityVolts(pos);
             double span = finite(cfg.travel) ? cfg.travel : hi - lo;
             double dist = upward ? hi - pos : pos - lo;
-            creeper.speed = Math.max((dist > SOFT_NEAR * span ? SOFT_FAST : SOFT_SLOW) * span, 50);
-            creeper.tick();
             extreme = upward ? Math.max(extreme, pos) : Math.min(extreme, pos);
             double limit = upward ? hi : lo;
             boolean past = upward ? pos >= limit : pos <= limit;
             if (past && !finite(blockedAt)) blockedAt = t;
+            if (!finite(blockedAt)) {
+                creeper.speed = Math.max((dist > SOFT_NEAR * span ? SOFT_FAST : SOFT_SLOW) * span, 50);
+                creeper.tick();
+            } else if (!upward) {
+                // stopped by the guard: power toward the limit is zero (§8.2), but a lift or arm that back-drives would
+                // sink on past the lower limit at zero power, so it holds its gravity volts (up, away from the limit)
+                // while the overshoot is judged. At the upper limit power stays zero: sinking moves away from it.
+                all(pw(holdHere()));
+            }
             if (finite(blockedAt)) {
                 motion = false; // stopped by the guard, not stalled
                 if (t - blockedAt >= OVERSHOOT_WINDOW_S) {
