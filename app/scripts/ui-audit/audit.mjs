@@ -1682,6 +1682,7 @@ async function auditCombo(browser, combo, allPages) {
         if (p.id === 'autos') await visitAutosExport(page, combo, p);
         if (p.id === 'settings') await visitWindowCard(page, combo, p);
         if (p.id === 'hardware') await visitHardware(page, combo, p);
+        if (p.id === 'logs') await visitRecordingEvents(page, combo, p);
         // last on the Dashboard: it reloads the app with the extra tab
         if (p.id === 'dashboard' && combo.textInput) await visitTextInput(page, combo, p);
         await closeDialogs(page);
@@ -1965,3 +1966,75 @@ main().then(() => process.exit(0), (e) => {
   console.error('[ui-audit] failed:', e);
   process.exit(1);
 });
+
+// ------------------------------------------------------------------------------------------------ Logs: recording events
+/**
+ * Logs & Recordings, a recording with events (DIAGNOSTICS plan T7b), in the deep combos: opens the fixture recording
+ * app/tests/fixtures/logs/events-recording.jsonl through "Open file…" (the browser's file chooser), then (1) the viewer
+ * with the Events list under the plot, (2) the Events list itself, and (3) the plot zoomed to an event after a click on
+ * it (the clicked row selected).  Then the viewer is closed and the tab the page had is chosen again.
+ */
+async function visitRecordingEvents(page, combo, p) {
+  const fixture = path.join(APP, 'tests', 'fixtures', 'logs', 'events-recording.jsonl');
+  if (!fs.existsSync(fixture)) return;
+  // the tab whose text contains `name` (any case)
+  const clickTab = (name) =>
+    page.evaluate((n) => {
+      const t = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => (x.textContent || '').toLowerCase().includes(n.toLowerCase()));
+      t?.click();
+      return !!t;
+    }, name);
+  const before = await page
+    .evaluate(() => [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => x.getAttribute('aria-selected') === 'true')?.textContent?.trim() || '')
+    .catch(() => '');
+  let opened = false;
+  try {
+    opened = await step(combo, p, 'Recording with events', async () => {
+      await closeDialogs(page);
+      if (!(await clickTab('recordings'))) throw new Error('The Recordings tab was not found on the Logs page');
+      await settle(page, 300);
+      const open = await page.evaluate(() => {
+        const b = [...document.querySelectorAll('main.page button')].find((x) => /open file/i.test(x.textContent || ''));
+        return !!b;
+      });
+      if (!open) throw new Error('No "Open file…" button on the Recordings tab');
+      const [chooser] = await Promise.all([
+        page.waitForFileChooser({ timeout: 5000 }),
+        page.evaluate(() => [...document.querySelectorAll('main.page button')].find((x) => /open file/i.test(x.textContent || ''))?.click()),
+      ]);
+      await chooser.accept([fixture]);
+      await page.waitForSelector('.rec-viewer .rec-events', { timeout: 8000 });
+      await settle(page, 500);
+      await capture(page, combo, p, 'Recording with events', { shotAlways: true });
+    });
+    if (!opened) return;
+    await step(combo, p, 'Recording: Events list', async () => {
+      await scrollToEl(page, '.rec-events');
+      await settle(page, 300);
+      await captureHere(page, combo, p, 'Recording: Events list');
+    });
+    await step(combo, p, 'Recording: zoomed to an event', async () => {
+      const ok = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll('.rec-events .rec-event-btn')];
+        const b = rows.find((x) => /fell to/.test(x.textContent || '')) || rows[0];
+        b?.focus();
+        b?.click();
+        return !!b;
+      });
+      if (!ok) throw new Error('The Events list has no rows');
+      await page.waitForSelector('.rec-events .rec-event.on', { timeout: 3000 });
+      await settle(page, 400);
+      await scrollToEl(page, '.rec-plot-col');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Recording: zoomed to an event');
+    });
+  } finally {
+    if (opened) {
+      await page
+        .evaluate(() => [...document.querySelectorAll('.rec-viewer button')].find((x) => /all recordings/i.test(x.textContent || ''))?.click())
+        .catch(() => {});
+      await settle(page, 200);
+    }
+    if (before) await clickTab(before).catch(() => {});
+  }
+}
