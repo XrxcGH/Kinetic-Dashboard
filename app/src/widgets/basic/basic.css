@@ -1809,7 +1809,7 @@ input[type='range'].bw-range:disabled {
   line-height: 1.6;
 }
 .bw-log-line {
-  padding: 1px 6px;
+  padding: 1px 8px;
   border-radius: var(--radius-xs, 6px);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1823,6 +1823,11 @@ input[type='range'].bw-range:disabled {
 }
 .bw-log-level {
   color: var(--muted);
+}
+/* A tinted row keeps its text 8 px inside the tint on every side (the 19 px line box adds about 2 px above and below). */
+.bw-log-line.warn,
+.bw-log-line.error {
+  padding-block: 6px;
 }
 .bw-log-line.warn {
   background: var(--warn-soft);
@@ -1927,6 +1932,21 @@ input[type='range'].bw-range:disabled {
   color: var(--muted);
   font-size: 11px;
   line-height: 22px;
+}
+/* A narrow card (the 3-wide Alerts on TeleOp): the time moves under the message, so the message keeps the card's width
+   for whole words instead of breaking them letter by letter beside the time. */
+@container (max-width: 250px) {
+  .bw-alert {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .bw-alert-body {
+    flex-basis: calc(100% - 32px);
+  }
+  .bw-alert-time {
+    margin-left: 32px;
+    line-height: 1.4;
+  }
 }
 
 /* ---------------------------------------------------------------------------------- reduced motion */

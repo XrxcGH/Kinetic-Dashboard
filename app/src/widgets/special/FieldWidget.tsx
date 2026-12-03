@@ -77,6 +77,12 @@ const FOOT_GAP = 6;
 type Corner = 'br' | 'bl' | 'tr' | 'tl';
 /** The info box's corners, in order of preference (bottom right first, as before). */
 const INFO_CORNERS: readonly Corner[] = ['br', 'bl', 'tr', 'tl'];
+/**
+ * Inset (px) of the info box and tool tip from a tile label band at the field's left or right (cornerAnchor): their
+ * lines share rows with the band's numbers or letters (centered in the 20 px band, up to about 13 px wide), and their
+ * 12 px text (9 px padding) keeps two em (24 px) from them.
+ */
+const INFO_BAND_INSET = 12;
 
 /**
  * The main pose's tag count: the pose's 4th value when it has one (protocol.ts: the widget only falls back to its
@@ -928,7 +934,7 @@ export function FieldView({
     if (shownInfo.length) {
       const corners = INFO_CORNERS.filter((k) => toolRef.current === 'none' || k !== 'tr');
       const costOf = (k: Corner) => {
-        const [ax, ay] = cornerAnchor(v, w, h, k, 6);
+        const [ax, ay] = cornerAnchor(v, w, h, k, 6, INFO_BAND_INSET);
         const box = drawInfoBox(ctx, shownInfo, ax, ay, k, P, { ...infoOpts, dry: true });
         return box ? placer.areaCost(box) + corners.indexOf(k) * 0.5 : Infinity;
       };
@@ -944,7 +950,7 @@ export function FieldView({
       if (!corners.includes(corner) || costOf(corner) > bestCost + 2) corner = best;
       infoCorner.current = corner;
     }
-    const [ibx, iby] = cornerAnchor(v, w, h, corner, 6);
+    const [ibx, iby] = cornerAnchor(v, w, h, corner, 6, INFO_BAND_INSET);
     const infoBox = drawInfoBox(ctx, shownInfo, ibx, iby, corner, P, infoOpts);
     let tipBox: ReturnType<typeof drawInfoBox> = null;
     if (toolRef.current !== 'none') {
@@ -957,7 +963,7 @@ export function FieldView({
           : wide
             ? 'Marker: click to add, click a marker to remove'
             : 'Click to add or remove';
-      const [tbx, tby] = cornerAnchor(v, w, h, 'tr', 8);
+      const [tbx, tby] = cornerAnchor(v, w, h, 'tr', 8, INFO_BAND_INSET);
       tipBox = drawInfoBox(ctx, [{ text: tip, color: accent }], tbx, tby, 'tr', P, { placer, bounds, maxW });
     }
 
