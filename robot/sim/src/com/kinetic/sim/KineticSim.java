@@ -26,6 +26,7 @@ import com.kinetic.core.KineticCore;
 import com.kinetic.sim.BioBuzzConstants.Hardware;
 import com.kinetic.sim.BioBuzzConstants.Shooter;
 import com.kinetic.sim.BioBuzzConstants.Vision;
+import com.kinetic.sim.physics.MotorModel;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -66,7 +67,12 @@ import java.util.zip.ZipOutputStream;
  * group, and units, while the topic names stay the ones the sim published before roles existed.
  *
  * <p>Usage: java -cp out com.kinetic.sim.KineticSim [--port 5810] [--fallback-port 5812] [--port-busy] [--source DIR]
- * [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist ID,ID,...]
+ * [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist ID,ID,...] [--profile demo|drive|mechanisms]
+ * [--motor-catalog FILE] [--seed N]
+ *
+ * <p>Profiles: {@code demo} (the default) is the demo robot, unchanged by the other flags except --seed, which re-seeds
+ * its noise (default {@link #SIM_SEED}). {@code drive} and {@code mechanisms} read --motor-catalog (built-in estimates
+ * when it is missing) and default --seed to 1; they are not built yet and exit after one line.
  *
  * <p>Ports: the server starts on --port, or on --fallback-port when --port is in use (hello serverPort.reason
  * "fallback-busy"). --port-busy first holds --port with a stand-in server that answers every request with 404, like
@@ -107,6 +113,38 @@ public final class KineticSim {
      * exactly the same sequence as before and every older topic keeps its values.
      */
     final Random visionRnd = new Random(5045);
+    /** XOR of the two default seeds: {@link #visionSeed} maps {@link #SIM_SEED} to the vision generator's 5045. */
+    static final long VISION_SEED_MASK = SIM_SEED ^ 5045L;
+
+    /** --profile values. Only the demo robot is built so far; the others print {@link #notBuiltYet} and exit. */
+    static final String PROFILE_DEMO = "demo", PROFILE_DRIVE = "drive", PROFILE_MECHANISMS = "mechanisms";
+    static final String[] PROFILES = {PROFILE_DEMO, PROFILE_DRIVE, PROFILE_MECHANISMS};
+
+    static boolean isProfile(String p) {
+        return Arrays.asList(PROFILES).contains(p);
+    }
+
+    /** --seed default: the demo keeps its fixed {@link #SIM_SEED}; every other profile starts from 1 (MECH §5.2). */
+    static long defaultSeed(String profile) {
+        return PROFILE_DEMO.equals(profile) ? SIM_SEED : 1L;
+    }
+
+    /** The vision generator's seed for a --seed value (5045 for the default seed, so default output is unchanged). */
+    static long visionSeed(long seed) {
+        return seed ^ VISION_SEED_MASK;
+    }
+
+    /** Re-seeds every noise source from --seed (setSeed gives the same sequence as a new generator with that seed). */
+    void applySeed(long seed) {
+        rnd.setSeed(seed);
+        visionRnd.setSeed(visionSeed(seed));
+    }
+
+    static String notBuiltYet(String profile) {
+        String what = PROFILE_DRIVE.equals(profile) ? "the Drive Tuning robot" : "the mechanism tools robot";
+        return "The " + profile + " profile is not built yet (" + what + " comes in a later Kinetic update)."
+                + " Run without --profile for the demo robot.";
+    }
     /** The noisy vision pose (Pedro frame, then x and y in the FTC frame), reused every tick. */
     final double[] visionPedro = new double[3], visionXy = new double[2];
     final long startMs = System.currentTimeMillis();
@@ -246,6 +284,9 @@ public final class KineticSim {
         File storage = new File("kinetic-sim-data");
         File examples = null;
         boolean demoGamepad = false;
+        String profile = PROFILE_DEMO;
+        File motorCatalog = null;
+        Long seedArg = null;
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
             if ((a.equals("--port") || a.equals("-p")) && i + 1 < args.length) port = Integer.parseInt(args[++i]);
@@ -256,9 +297,20 @@ public final class KineticSim {
             else if (a.equals("--storage") && i + 1 < args.length) storage = new File(args[++i]);
             else if (a.equals("--examples") && i + 1 < args.length) examples = new File(args[++i]);
             else if (a.equals("--demo-gamepad")) demoGamepad = true;
-            else if (a.equals("--help") || a.equals("-h")) {
+            else if (a.equals("--profile") && i + 1 < args.length) profile = args[++i];
+            else if (a.equals("--motor-catalog") && i + 1 < args.length) motorCatalog = new File(args[++i]);
+            else if (a.equals("--seed") && i + 1 < args.length) {
+                String s = args[++i];
+                try {
+                    seedArg = Long.parseLong(s.trim());
+                } catch (NumberFormatException e) {
+                    System.err.println("--seed needs a whole number, got \"" + s + "\".");
+                    System.exit(2);
+                }
+            } else if (a.equals("--help") || a.equals("-h")) {
                 System.out.println("Usage: KineticSim [--port 5810] [--fallback-port 5812] [--port-busy] [--source DIR]"
-                        + " [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist ID,ID,...]");
+                        + " [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist ID,ID,...]"
+                        + " [--profile demo|drive|mechanisms] [--motor-catalog FILE] [--seed N]");
                 System.out.println("  --fallback-port N  the port to use when --port is in use (default "
                         + KineticCore.FALLBACK_PORT + ")");
                 System.out.println("  --port-busy        hold --port with a stand-in server that answers 404, so the"
@@ -267,12 +319,32 @@ public final class KineticSim {
                         + " ftcDashboard,panels,nextFtc) in hello.coexist");
                 System.out.println("  --demo-gamepad  start with the \"" + DEMO_GAMEPAD + "\" toggle on: the gamepad"
                         + " monitor shows moving demo input (the robot does not move)");
+                System.out.println("  --profile P        demo (default): the demo robot; drive and mechanisms are not"
+                        + " built yet");
+                System.out.println("  --motor-catalog F  motor catalog JSON for the physics profiles (the run-sim"
+                        + " scripts pass app/shared/motorCatalog.json when it exists)");
+                System.out.println("  --seed N           seed of every noise source (default " + SIM_SEED
+                        + " for the demo, 1 for the other profiles)");
                 return;
             } else {
                 System.err.println("Unknown argument: " + a);
             }
         }
+        if (!isProfile(profile)) {
+            System.err.println("Unknown --profile \"" + profile + "\": use demo, drive, or mechanisms.");
+            System.exit(2);
+        }
+        long seed = seedArg != null ? seedArg : defaultSeed(profile);
+        if (!PROFILE_DEMO.equals(profile)) {
+            // the physics profiles read the motor catalog; the demo robot does not (its output stays as it was)
+            MotorModel.Catalog catalog = MotorModel.Catalog.load(motorCatalog);
+            for (String w : catalog.warnings()) System.err.println(w);
+            System.out.println(catalog.summary() + "; seed " + seed);
+            System.err.println(notBuiltYet(profile));
+            System.exit(2);
+        }
         KineticSim sim = new KineticSim();
+        sim.applySeed(seed);
         sim.examplesDir = examples;
         sim.demoGamepadDefault = demoGamepad;
         sim.fallbackPort = fallbackPort;

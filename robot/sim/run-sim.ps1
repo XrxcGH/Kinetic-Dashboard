@@ -1,7 +1,14 @@
 # Builds and runs the Kinetic robot simulator (no Gradle; plain javac).
-# Usage: .\run-sim.ps1 [--port 5810] [--source <TeamCode dir>] [--storage <dir>] [--examples <dir>] [--demo-gamepad]
+# Usage: .\run-sim.ps1 [--port 5810] [--fallback-port 5812] [--port-busy] [--coexist ID,ID,...] [--source <TeamCode dir>]
+#          [--storage <dir>] [--examples <dir>] [--demo-gamepad] [--profile demo|drive|mechanisms] [--motor-catalog <file>]
+#          [--seed <n>]
 # The first run copies the example Auto Builder files (robot/sim/assets/kinetic, or --examples) into <storage>/autos.
 # --demo-gamepad starts with the "Sim/Demo gamepad" toggle on: the Controllers page shows moving demo input (the robot does not move).
+# --fallback-port is the port used when --port is in use; --port-busy holds --port with a stand-in server that answers 404
+# (to try the fallback); --coexist reports these tool ids (for example ftcDashboard,panels) in hello.coexist.
+# --profile demo (the default) is the demo robot; drive and mechanisms are not built yet. --motor-catalog is the motor
+# catalog the physics profiles read (passed automatically as app/shared/motorCatalog.json when that file exists).
+# --seed seeds every noise source (default 12345 for the demo, 1 for the other profiles).
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $robot = Split-Path -Parent $here
@@ -69,6 +76,7 @@ $sources = @()
 $sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic') -Filter *.java -File
 $sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic\core') -Filter *.java -File -Recurse
 $sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic\auto') -Filter *.java -File -Recurse
+$sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic\tuning') -Filter *.java -File -Recurse
 $sources += Get-ChildItem (Join-Path $here 'src') -Filter *.java -File -Recurse
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -80,4 +88,6 @@ if ($LASTEXITCODE -ne 0) { throw "javac failed" }
 
 $simArgs = @($args)
 if (-not ($simArgs -contains '--storage')) { $simArgs += @('--storage', (Join-Path $here 'data')) }
+$catalog = Join-Path (Split-Path -Parent $robot) 'app\shared\motorCatalog.json'
+if ((-not ($simArgs -contains '--motor-catalog')) -and (Test-Path $catalog)) { $simArgs += @('--motor-catalog', $catalog) }
 & $java -cp $out com.kinetic.sim.KineticSim @simArgs

@@ -1,8 +1,15 @@
 #!/usr/bin/env sh
 # Builds and runs the Kinetic robot simulator (no Gradle; plain javac).
-# Usage: ./run-sim.sh [--port 5810] [--source <TeamCode dir>] [--storage <dir>] [--examples <dir>] [--demo-gamepad]
+# Usage: ./run-sim.sh [--port 5810] [--fallback-port 5812] [--port-busy] [--coexist ID,ID,...] [--source <TeamCode dir>]
+#          [--storage <dir>] [--examples <dir>] [--demo-gamepad] [--profile demo|drive|mechanisms] [--motor-catalog <file>]
+#          [--seed <n>]
 # The first run copies the example Auto Builder files (robot/sim/assets/kinetic, or --examples) into <storage>/autos.
 # --demo-gamepad starts with the "Sim/Demo gamepad" toggle on: the Controllers page shows moving demo input (the robot does not move).
+# --fallback-port is the port used when --port is in use; --port-busy holds --port with a stand-in server that answers 404
+# (to try the fallback); --coexist reports these tool ids (for example ftcDashboard,panels) in hello.coexist.
+# --profile demo (the default) is the demo robot; drive and mechanisms are not built yet. --motor-catalog is the motor
+# catalog the physics profiles read (passed automatically as app/shared/motorCatalog.json when that file exists).
+# --seed seeds every noise source (default 12345 for the demo, 1 for the other profiles).
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROBOT="$(dirname "$HERE")"
@@ -71,9 +78,15 @@ echo "Using Java $(jdk_major "$BEST") from $BEST"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 find "$ROBOT/src/com/kinetic" -maxdepth 1 -name '*.java' > "$OUT/sources.txt"
-find "$ROBOT/src/com/kinetic/core" "$ROBOT/src/com/kinetic/auto" "$HERE/src" -name '*.java' >> "$OUT/sources.txt"
+find "$ROBOT/src/com/kinetic/core" "$ROBOT/src/com/kinetic/auto" "$ROBOT/src/com/kinetic/tuning" "$HERE/src" \
+  -name '*.java' >> "$OUT/sources.txt"
 "$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -d "$OUT" @"$OUT/sources.txt"
 
+CATALOG="$(dirname "$ROBOT")/app/shared/motorCatalog.json"
+case " $* " in
+  *" --motor-catalog "*) ;;
+  *) if [ -f "$CATALOG" ]; then set -- "$@" --motor-catalog "$CATALOG"; fi ;;
+esac
 case " $* " in
   *" --storage "*) exec "$JAVA" -cp "$OUT" com.kinetic.sim.KineticSim "$@" ;;
   *) exec "$JAVA" -cp "$OUT" com.kinetic.sim.KineticSim "$@" --storage "$HERE/data" ;;
