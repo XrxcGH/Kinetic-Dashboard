@@ -10,10 +10,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** kinetic.project.json (TS KProject): field, robot, default constraints, alliance flip, gains, and no-go areas. */
+/**
+ * kinetic.project.json (TS KProject): field, robot, default constraints, alliance flip, gains, and no-go areas. Lossless
+ * (MECHANISM-TOOLS-SPEC T2): keys this version does not know, at the top level ({@link #extras}), in the controller
+ * block ({@link Gains#extras}), in robot, and in each mechanism, are kept and written back after the known keys.
+ */
 public final class KineticProject {
     /** Controller gains (TS KControllerGains). */
     public static final class Gains {
+        /** Feedforward units: power per in/s, per in/s², and static power (the default; not written). */
+        public static final String UNITS_POWER = "power";
+        /** Feedforward units: volts per in/s, per in/s², and static volts (power = volts / battery volts). */
+        public static final String UNITS_VOLTS = "volts";
+
         public final double translationKP;
         public final double translationKI;
         public final double translationKD;
@@ -23,9 +32,21 @@ public final class KineticProject {
         public final double kV;
         public final double kA;
         public final double kStatic;
+        /** {@link #UNITS_POWER} (default) or {@link #UNITS_VOLTS}: the units of kV, kA, and kStatic. */
+        public final String feedforwardUnits;
+        /** Unknown keys of the controller block, in file order (unmodifiable; empty when none). */
+        public final Map<String, Object> extras;
 
         public Gains(double translationKP, double translationKI, double translationKD, double rotationKP,
                 double rotationKI, double rotationKD, double kV, double kA, double kStatic) {
+            this(translationKP, translationKI, translationKD, rotationKP, rotationKI, rotationKD, kV, kA, kStatic,
+                    UNITS_POWER, null);
+        }
+
+        /** With the feedforward units ({@code "power"} or {@code "volts"}; anything else is power) and unknown keys. */
+        public Gains(double translationKP, double translationKI, double translationKD, double rotationKP,
+                double rotationKI, double rotationKD, double kV, double kA, double kStatic, String feedforwardUnits,
+                Map<String, Object> extras) {
             this.translationKP = translationKP;
             this.translationKI = translationKI;
             this.translationKD = translationKD;
@@ -35,6 +56,13 @@ public final class KineticProject {
             this.kV = kV;
             this.kA = kA;
             this.kStatic = kStatic;
+            this.feedforwardUnits = UNITS_VOLTS.equals(feedforwardUnits) ? UNITS_VOLTS : UNITS_POWER;
+            this.extras = AutoJson.frozenExtras(extras);
+        }
+
+        /** True when kV, kA, and kStatic are in volts (power = volts / battery volts). */
+        public boolean isVolts() {
+            return UNITS_VOLTS.equals(feedforwardUnits);
         }
 
         public static Gains defaults() {
@@ -42,9 +70,13 @@ public final class KineticProject {
         }
 
         public Map<String, Object> toJson() {
-            return Json.obj("translation", Json.obj("kP", translationKP, "kI", translationKI, "kD", translationKD),
+            Map<String, Object> ff = Json.obj("kV", kV, "kA", kA, "kStatic", kStatic);
+            if (isVolts()) ff.put("units", UNITS_VOLTS);
+            Map<String, Object> m = Json.obj(
+                    "translation", Json.obj("kP", translationKP, "kI", translationKI, "kD", translationKD),
                     "rotation", Json.obj("kP", rotationKP, "kI", rotationKI, "kD", rotationKD),
-                    "feedforward", Json.obj("kV", kV, "kA", kA, "kStatic", kStatic));
+                    "feedforward", ff);
+            return AutoJson.putExtras(m, extras);
         }
     }
 
@@ -96,12 +128,31 @@ public final class KineticProject {
     /** warn or refuse. */
     public final String collisionMode;
     public final Map<String, NamedCommandInfo> namedCommands;
+    /** Unknown top-level keys, in file order (unmodifiable; empty when none). */
+    public final Map<String, Object> extras;
+
+    /** Known top-level keys (anything else is kept in {@link #extras}). */
+    static final String[] KEYS = {"version", "frame", "fieldPreset", "fieldSizeIn", "fieldTiles", "robot", "holonomic",
+            "defaultConstraints", "batteryScale", "allianceFlip", "defaultAlliance", "controller", "linkedWaypoints",
+            "keepOut", "wallMarginIn", "collisionMode", "namedCommands"};
+    static final String[] CONTROLLER_KEYS = {"translation", "rotation", "feedforward"};
 
     public KineticProject(String frame, String fieldPreset, double fieldSizeIn, int fieldTiles,
             KineticRobotConfig robot, boolean holonomic, KineticConstraints defaultConstraints, double batteryScale,
             String allianceFlip, String defaultAlliance, Gains controller, Map<String, double[]> linkedWaypoints,
             List<KineticKeepOut> keepOut, double wallMarginIn, String collisionMode,
             Map<String, NamedCommandInfo> namedCommands) {
+        this(frame, fieldPreset, fieldSizeIn, fieldTiles, robot, holonomic, defaultConstraints, batteryScale,
+                allianceFlip, defaultAlliance, controller, linkedWaypoints, keepOut, wallMarginIn, collisionMode,
+                namedCommands, null);
+    }
+
+    /** With the unknown top-level keys (null = none). */
+    public KineticProject(String frame, String fieldPreset, double fieldSizeIn, int fieldTiles,
+            KineticRobotConfig robot, boolean holonomic, KineticConstraints defaultConstraints, double batteryScale,
+            String allianceFlip, String defaultAlliance, Gains controller, Map<String, double[]> linkedWaypoints,
+            List<KineticKeepOut> keepOut, double wallMarginIn, String collisionMode,
+            Map<String, NamedCommandInfo> namedCommands, Map<String, Object> extras) {
         this.frame = frame;
         this.fieldPreset = fieldPreset;
         this.fieldSizeIn = fieldSizeIn;
@@ -120,6 +171,7 @@ public final class KineticProject {
         this.collisionMode = collisionMode;
         this.namedCommands = namedCommands == null ? Collections.<String, NamedCommandInfo>emptyMap()
                 : Collections.unmodifiableMap(new LinkedHashMap<String, NamedCommandInfo>(namedCommands));
+        this.extras = AutoJson.frozenExtras(extras);
     }
 
     /** The default project (no keep-outs). */
@@ -152,7 +204,8 @@ public final class KineticProject {
         Gains gains = new Gains(tr[0], tr[1], tr[2], ro[0], ro[1], ro[2],
                 AutoJson.numOr(ff.get("kV"), 0, "controller.feedforward.kV"),
                 AutoJson.numOr(ff.get("kA"), 0, "controller.feedforward.kA"),
-                AutoJson.numOr(ff.get("kStatic"), 0, "controller.feedforward.kStatic"));
+                AutoJson.numOr(ff.get("kStatic"), 0, "controller.feedforward.kStatic"),
+                AutoJson.strOr(ff.get("units"), Gains.UNITS_POWER), AutoJson.extras(c, CONTROLLER_KEYS));
 
         Map<String, double[]> linked = new LinkedHashMap<String, double[]>();
         if (AutoJson.isObj(o.get("linkedWaypoints"))) {
@@ -211,7 +264,8 @@ public final class KineticProject {
                 keepOut,
                 Math.max(0, AutoJson.numOr(o.get("wallMarginIn"), 0, "wallMarginIn")),
                 AutoJson.oneOf(o.get("collisionMode"), COLLISION_MODES, "warn"),
-                named);
+                named,
+                AutoJson.extras(o, KEYS));
     }
 
     private static double[] pid(Object v, String where) {
@@ -236,7 +290,7 @@ public final class KineticProject {
             for (Map.Entry<String, NamedCommandInfo> e : namedCommands.entrySet()) nc.put(e.getKey(), e.getValue().toJson());
             m.put("namedCommands", nc);
         }
-        return m;
+        return AutoJson.putExtras(m, extras);
     }
 
     // ------------------------------------------------------------------------------------------------ derived (2.6)
@@ -285,6 +339,6 @@ public final class KineticProject {
     public KineticProject withAllianceFlip(String flip) {
         return new KineticProject(frame, fieldPreset, fieldSizeIn, fieldTiles, robot, holonomic, defaultConstraints,
                 batteryScale, flip, defaultAlliance, controller, linkedWaypoints, keepOut, wallMarginIn, collisionMode,
-                namedCommands);
+                namedCommands, extras);
     }
 }

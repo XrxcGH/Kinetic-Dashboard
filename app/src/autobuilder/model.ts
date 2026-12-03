@@ -4,9 +4,10 @@
 import type {
   AllianceColor, AllianceFlip, AllianceScope, AutoFrame, CollisionMode, DrivetrainType, KAuto, KCommandNode, KConstraints,
   KConstraintZone, KControllerGains, KEventMarker, KKeepOut, KKeepOutShape, KMechanism, KMotionState, KNamedCommandInfo,
-  KPath, KPid, KPoint, KPointTowardsZone, KPose, KProject, KRobotConfig, KRotationTarget, KWaypoint,
+  KPath, KPid, KPoint, KPointTowardsZone, KPose, KProject, KRobotConfig, KRotationTarget, KWaypoint, Provenance,
 } from '@shared/protocol';
 import { AUTO_PROJECT_FILE, isValidAutoPath } from '../../shared/protocol.ts';
+import { isProvenance } from '../mechanisms/types.ts';
 
 export type FileKind = 'path' | 'auto';
 
@@ -224,6 +225,44 @@ function pointOrNull(v: unknown, where: string): KPoint | null {
 
 const FRAMES = ['pedro', 'ftc'] as const;
 
+// ------------------------------------------------------------------------------------------------ unknown keys
+// kinetic.project.json is lossless (MECHANISM-TOOLS-SPEC T2): keys this version does not know, at the top level, in
+// robot, in each robot.mechanisms[] entry, and in controller, are kept as enumerable properties of the parsed objects (so
+// the editors' spreads carry them) and written back after the known keys, in their original order.  The Java mirror
+// is AutoJson.extras / putExtras.  Files without unknown keys serialize exactly as before.
+
+const PROJECT_KEYS = [
+  'version', 'frame', 'fieldPreset', 'fieldSizeIn', 'fieldTiles', 'robot', 'holonomic', 'defaultConstraints', 'batteryScale',
+  'allianceFlip', 'defaultAlliance', 'controller', 'linkedWaypoints', 'keepOut', 'wallMarginIn', 'collisionMode', 'namedCommands',
+] as const;
+const ROBOT_KEYS = [
+  'widthIn', 'lengthIn', 'bumperIn', 'drivetrain', 'trackWidthIn', 'wheelbaseIn', 'wheelDiameterIn', 'maxWheelSpeedIn', 'motor',
+  'massLb', 'moiLbIn2', 'trackingOffset', 'mechanisms', 'strafeMultiplier', 'provenance',
+] as const;
+/** kinetic is the mechanism tools' object (opaque here); a non-object kinetic value is kept as an unknown key. */
+const MECHANISM_KEYS = ['name', 'xIn', 'yIn', 'headingDeg', 'kinetic'] as const;
+const MECHANISM_BASE_KEYS = MECHANISM_KEYS.slice(0, 4);
+/** The known mechanism keys of m: kinetic counts only when it is an object (Java: Mechanism.kinetic is a map). */
+const mechanismKeys = (m: object): readonly string[] => (isObj((m as Obj).kinetic) ? MECHANISM_KEYS : MECHANISM_BASE_KEYS);
+const CONTROLLER_KEYS = ['translation', 'rotation', 'feedforward'] as const;
+
+/** A deep copy of a JSON value (unknown keys are never shared with the caller's object). */
+function jsonCopy(v: unknown): unknown {
+  return v === undefined ? undefined : JSON.parse(JSON.stringify(v));
+}
+
+/** Defines key on o as a plain data property ("__proto__" stays an ordinary key). */
+function define(o: object, key: string, value: unknown): void {
+  Object.defineProperty(o, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
+/** Adds src's keys that are not in known to target, after target's own keys, in src's order (deep copies). */
+function copyExtras<T extends object>(target: T, src: object, known: readonly string[]): T {
+  const o = src as Obj;
+  for (const k of Object.keys(o)) if (!known.includes(k) && o[k] !== undefined) define(target, k, jsonCopy(o[k]));
+  return target;
+}
+
 export function parseConstraints(v: unknown, where: string, fallback?: KConstraints): KConstraints {
   if ((v === undefined || v === null) && fallback) return { ...fallback };
   const o = obj(v, where);
@@ -390,15 +429,19 @@ function parseRobot(v: unknown): KRobotConfig {
     trackingOffset: { xIn: numOr(to.xIn, 0, 'robot.trackingOffset.xIn'), yIn: numOr(to.yIn, 0, 'robot.trackingOffset.yIn') },
     mechanisms: arr(o.mechanisms, 'robot.mechanisms').map((m, i): KMechanism => {
       const mo = obj(m, `robot.mechanisms[${i}]`);
-      return {
+      const mech: KMechanism = {
         name: strOr(mo.name, `Mechanism ${i + 1}`),
         xIn: numOr(mo.xIn, 0, `robot.mechanisms[${i}].xIn`),
         yIn: numOr(mo.yIn, 0, `robot.mechanisms[${i}].yIn`),
         headingDeg: numOr(mo.headingDeg, 0, `robot.mechanisms[${i}].headingDeg`),
       };
+      if (isObj(mo.kinetic)) mech.kinetic = jsonCopy(mo.kinetic);
+      return copyExtras(mech, mo, mechanismKeys(mo));
     }),
   };
-  return r;
+  if (o.strafeMultiplier !== undefined && o.strafeMultiplier !== null) r.strafeMultiplier = pos(o.strafeMultiplier, 'robot.strafeMultiplier');
+  if (isObj(o.provenance)) r.provenance = provenanceOf(o.provenance);
+  return copyExtras(r, o, ROBOT_KEYS);
 }
 
 function parseShape(v: unknown, where: string): KKeepOutShape {
@@ -474,7 +517,23 @@ function parseProjectObj(o: Obj, warnings: string[]): KProject {
     ids.add(k.id);
   }
   const batteryScale = numOr(o.batteryScale, 1, 'batteryScale');
-  return {
+  const feedforward: KControllerGains['feedforward'] = {
+    kV: numOr(ff.kV, 0, 'controller.feedforward.kV'),
+    kA: numOr(ff.kA, 0, 'controller.feedforward.kA'),
+    kStatic: numOr(ff.kStatic, 0, 'controller.feedforward.kStatic'),
+  };
+  // 'power' is the default and is not written; anything else but 'volts' reads as power
+  if (ff.units === 'volts') feedforward.units = 'volts';
+  const controller: KControllerGains = copyExtras(
+    {
+      translation: parsePid(c.translation, 'controller.translation', dc.translation),
+      rotation: parsePid(c.rotation, 'controller.rotation', dc.rotation),
+      feedforward,
+    },
+    c,
+    CONTROLLER_KEYS,
+  );
+  const project: KProject = {
     version: 1,
     frame: oneOf(o.frame, FRAMES, d.frame),
     fieldPreset: strOr(o.fieldPreset, d.fieldPreset),
@@ -486,21 +545,14 @@ function parseProjectObj(o: Obj, warnings: string[]): KProject {
     batteryScale: Math.min(1, Math.max(0.5, batteryScale)),
     allianceFlip: oneOf<AllianceFlip>(o.allianceFlip, ['none', 'mirrorX', 'mirrorY', 'rotate180'], d.allianceFlip),
     defaultAlliance: oneOf<AllianceColor>(o.defaultAlliance, ['red', 'blue'], d.defaultAlliance),
-    controller: {
-      translation: parsePid(c.translation, 'controller.translation', dc.translation),
-      rotation: parsePid(c.rotation, 'controller.rotation', dc.rotation),
-      feedforward: {
-        kV: numOr(ff.kV, 0, 'controller.feedforward.kV'),
-        kA: numOr(ff.kA, 0, 'controller.feedforward.kA'),
-        kStatic: numOr(ff.kStatic, 0, 'controller.feedforward.kStatic'),
-      },
-    },
+    controller,
     linkedWaypoints: linked,
     keepOut,
     wallMarginIn: Math.max(0, numOr(o.wallMarginIn, 0, 'wallMarginIn')),
     collisionMode: oneOf<CollisionMode>(o.collisionMode, ['warn', 'refuse'], 'warn'),
     namedCommands: named,
   };
+  return copyExtras(project, o, PROJECT_KEYS);
 }
 
 function run<T>(raw: unknown, f: (o: Obj, warnings: string[]) => T): ParseResult<T> {
@@ -629,7 +681,8 @@ function shapeOut(s: KKeepOutShape): KKeepOutShape {
 
 export function canonicalProject(p: KProject): KProject {
   const r = p.robot;
-  return {
+  const ff = p.controller.feedforward;
+  const out: KProject = {
     version: 1,
     frame: p.frame,
     fieldPreset: p.fieldPreset,
@@ -648,18 +701,30 @@ export function canonicalProject(p: KProject): KProject {
       massLb: r.massLb,
       moiLbIn2: r.moiLbIn2 ?? null,
       trackingOffset: { xIn: r.trackingOffset.xIn, yIn: r.trackingOffset.yIn },
-      mechanisms: r.mechanisms.map((m) => ({ name: m.name, xIn: m.xIn, yIn: m.yIn, headingDeg: m.headingDeg })),
+      mechanisms: r.mechanisms.map((m) =>
+        copyExtras(
+          { name: m.name, xIn: m.xIn, yIn: m.yIn, headingDeg: m.headingDeg, ...(isObj(m.kinetic) ? { kinetic: jsonCopy(m.kinetic) } : {}) },
+          m,
+          mechanismKeys(m),
+        ),
+      ),
+      ...(r.strafeMultiplier !== undefined && r.strafeMultiplier !== null ? { strafeMultiplier: r.strafeMultiplier } : {}),
+      ...(r.provenance ? { provenance: provenanceOf(r.provenance) } : {}),
     },
     holonomic: p.holonomic,
     defaultConstraints: C(p.defaultConstraints),
     batteryScale: p.batteryScale,
     allianceFlip: p.allianceFlip,
     defaultAlliance: p.defaultAlliance,
-    controller: {
-      translation: { ...p.controller.translation },
-      rotation: { ...p.controller.rotation },
-      feedforward: { ...p.controller.feedforward },
-    },
+    controller: copyExtras(
+      {
+        translation: { ...p.controller.translation },
+        rotation: { ...p.controller.rotation },
+        feedforward: { kV: ff.kV, kA: ff.kA, kStatic: ff.kStatic, ...(ff.units === 'volts' ? { units: 'volts' as const } : {}) },
+      },
+      p.controller,
+      CONTROLLER_KEYS,
+    ),
     linkedWaypoints: Object.fromEntries(Object.entries(p.linkedWaypoints).map(([k, v]) => [k, P(v)])),
     keepOut: p.keepOut.map((k) => ({
       id: k.id,
@@ -676,6 +741,15 @@ export function canonicalProject(p: KProject): KProject {
     collisionMode: p.collisionMode,
     ...(p.namedCommands && Object.keys(p.namedCommands).length ? { namedCommands: p.namedCommands } : {}),
   };
+  copyExtras(out.robot, r, ROBOT_KEYS);
+  return copyExtras(out, p, PROJECT_KEYS);
+}
+
+/** robot.provenance with only the vocabulary's tags (AUTO-BUILDER-SPEC, MECHANISM-TOOLS-SPEC §3.8); others are dropped. */
+function provenanceOf(prov: object): Record<string, Provenance> {
+  const out: Record<string, Provenance> = {};
+  for (const [k, v] of Object.entries(prov)) if (isProvenance(v)) define(out, k, v);
+  return out;
 }
 
 export const serializePath = (p: KPath): string => text(canonicalPath(p));

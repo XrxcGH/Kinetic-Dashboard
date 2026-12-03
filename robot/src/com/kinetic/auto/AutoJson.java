@@ -4,6 +4,7 @@ import com.kinetic.core.Json;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -108,5 +109,61 @@ final class AutoJson {
 
     static <T> List<T> frozen(List<T> list) {
         return Collections.unmodifiableList(new ArrayList<T>(list));
+    }
+
+    // ------------------------------------------------------------------------------------------------ unknown keys
+    // kinetic.project.json is lossless (MECHANISM-TOOLS-SPEC T2): keys this version does not know are kept in an
+    // insertion-ordered map and written back after the known keys, in their original order (model.ts does the same).
+
+    /** The keys of {@code o} that are not in {@code known}, in order, as deep copies (unmodifiable; empty when none). */
+    static Map<String, Object> extras(Map<String, Object> o, String... known) {
+        if (o == null) return Collections.emptyMap();
+        Map<String, Object> out = null;
+        for (Map.Entry<String, Object> e : o.entrySet()) {
+            if (isKnown(e.getKey(), known)) continue;
+            if (out == null) out = new LinkedHashMap<String, Object>();
+            out.put(e.getKey(), copy(e.getValue()));
+        }
+        return out == null ? Collections.<String, Object>emptyMap() : Collections.unmodifiableMap(out);
+    }
+
+    /** An unmodifiable, insertion-ordered deep copy of {@code m} (empty when null). */
+    static Map<String, Object> frozenExtras(Map<String, Object> m) {
+        if (m == null || m.isEmpty()) return Collections.emptyMap();
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        for (Map.Entry<String, Object> e : m.entrySet()) out.put(e.getKey(), copy(e.getValue()));
+        return Collections.unmodifiableMap(out);
+    }
+
+    /** Appends the unknown keys to {@code m} (never over a key {@code m} already has); returns m. */
+    static Map<String, Object> putExtras(Map<String, Object> m, Map<String, Object> extras) {
+        if (extras == null) return m;
+        for (Map.Entry<String, Object> e : extras.entrySet()) {
+            if (!m.containsKey(e.getKey())) m.put(e.getKey(), copy(e.getValue()));
+        }
+        return m;
+    }
+
+    private static boolean isKnown(String key, String[] known) {
+        for (String k : known) {
+            if (k.equals(key)) return true;
+        }
+        return false;
+    }
+
+    /** A deep copy of a parsed JSON value (maps keep their key order). */
+    @SuppressWarnings("unchecked")
+    static Object copy(Object v) {
+        if (v instanceof Map) {
+            Map<String, Object> out = new LinkedHashMap<String, Object>();
+            for (Map.Entry<String, Object> e : ((Map<String, Object>) v).entrySet()) out.put(e.getKey(), copy(e.getValue()));
+            return out;
+        }
+        if (v instanceof List) {
+            List<Object> out = new ArrayList<Object>();
+            for (Object o : (List<Object>) v) out.add(copy(o));
+            return out;
+        }
+        return v;
     }
 }

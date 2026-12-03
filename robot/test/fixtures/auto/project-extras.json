@@ -1,0 +1,156 @@
+{
+  "version": 1,
+  "frame": "pedro",
+  "fieldPreset": "biobuzz-2026",
+  "fieldSizeIn": 141.348,
+  "fieldTiles": 6,
+  "robot": {
+    "widthIn": 17.5,
+    "lengthIn": 18,
+    "bumperIn": 0,
+    "drivetrain": "mecanum",
+    "trackWidthIn": 14.25,
+    "wheelbaseIn": 13,
+    "wheelDiameterIn": 4.094,
+    "maxWheelSpeedIn": 61.2,
+    "motor": null,
+    "massLb": 31.5,
+    "moiLbIn2": null,
+    "trackingOffset": {
+      "xIn": -1.5,
+      "yIn": 0.25
+    },
+    "mechanisms": [
+      {
+        "name": "Lift",
+        "xIn": 0,
+        "yIn": -4,
+        "headingDeg": 0,
+        "kinetic": {
+          "version": 2,
+          "type": "lift",
+          "motors": [
+            {
+              "name": "liftLeft",
+              "direction": "FORWARD",
+              "encoder": true
+            },
+            {
+              "name": "liftRight",
+              "direction": "REVERSE",
+              "follower": true
+            }
+          ],
+          "units": "in",
+          "ticksPerUnit": 112.4,
+          "limits": {
+            "min": 0.8,
+            "max": 27.2,
+            "maxPower": 0.8
+          },
+          "setpoints": [
+            {
+              "name": "LOW",
+              "value": 10
+            },
+            {
+              "name": "HIGH",
+              "value": 26
+            }
+          ],
+          "physics": {
+            "motor": "gobilda-5203-312",
+            "gearing": {
+              "value": 1,
+              "source": "typed"
+            }
+          }
+        },
+        "color": "#3366ff"
+      },
+      {
+        "name": "Camera",
+        "xIn": 7,
+        "yIn": 0,
+        "headingDeg": 0,
+        "mount": {
+          "pitchDeg": -15,
+          "heightIn": 9.5
+        }
+      }
+    ],
+    "strafeMultiplier": 1.18,
+    "provenance": {
+      "maxWheelSpeedIn": "measured",
+      "massLb": "typed",
+      "trackWidthIn": "estimated",
+      "wheelDiameterIn": "datasheet"
+    },
+    "envelope": {
+      "maxHeightIn": 42,
+      "extensionIn": [
+        {
+          "side": "front",
+          "in": 6
+        }
+      ]
+    }
+  },
+  "holonomic": true,
+  "defaultConstraints": {
+    "maxVelIn": 40,
+    "maxAccIn": 40,
+    "maxDecIn": null,
+    "maxAngVelDeg": 270,
+    "maxAngAccDeg": 540,
+    "maxCentripetalIn": null,
+    "unlimited": false
+  },
+  "batteryScale": 0.9,
+  "allianceFlip": "mirrorX",
+  "defaultAlliance": "red",
+  "controller": {
+    "translation": {
+      "kP": 4,
+      "kI": 0,
+      "kD": 0.1
+    },
+    "rotation": {
+      "kP": 3.5,
+      "kI": 0,
+      "kD": 0
+    },
+    "feedforward": {
+      "kV": 0.16,
+      "kA": 0.012,
+      "kStatic": 0.9,
+      "units": "volts"
+    },
+    "tunedAt": "2026-12-05"
+  },
+  "linkedWaypoints": {
+    "Score": {
+      "x": 72,
+      "y": 96
+    }
+  },
+  "keepOut": [],
+  "wallMarginIn": 0,
+  "collisionMode": "warn",
+  "namedCommands": {
+    "score": {
+      "previewSeconds": 1
+    }
+  },
+  "season": "ftc-2026-biobuzz",
+  "teamNotes": {
+    "owner": "drive team",
+    "list": [
+      1,
+      2.5,
+      null,
+      true,
+      "x"
+    ]
+  }
+}
