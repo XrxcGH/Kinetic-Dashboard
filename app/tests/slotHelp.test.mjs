@@ -340,6 +340,21 @@ test('L6: the status hint quotes its examples in curly quotes, like the rest of 
   for (const h of ALL_HELP) for (const k of ['hint', 'why', 'note']) assert.doesNotMatch(h[k] ?? '', /(?:^|\s)"[A-Z][^"]*"/, `${h.id}.${k}: no straight quotes around UI words`);
 });
 
+test('once Kinetic.loop() has shipped, the loop-time help shows it and says the library times telemetry.update()', () => {
+  if (!KINETIC_LOOP_SHIPPED) return;
+  const h = BIND_HELP.loopTime;
+  assert.equal(snippetText(h), 'import com.kinetic.Kinetic;\n\nKinetic.loop();');
+  assert.match(h.note ?? '', /telemetry\.update\(\) by itself/);
+  assert.match(h.note ?? '', /Kinetic\.loop\(\) once per loop/);
+  assert.match(h.hint, /update the Kinetic library, or send it yourself/);
+  assert.deepEqual(h.doc, { page: 'robot-api.md', anchor: 'default-tabs-loop-time' });
+  // The guide's section shows Kinetic.loop() and still has the older library's loopTime line.
+  const doc = readFileSync(DOCS + 'robot-api.md', 'utf8');
+  const section = doc.slice(doc.indexOf('### Default tabs: loop time'), doc.indexOf('### Default tabs: status'));
+  assert.match(section, /Kinetic\.loop\(\);/);
+  assert.match(section, /Kinetic\.topic\("Robot\/LoopMs"\)\.role\(KineticRoles\.LOOP_TIME\)/);
+});
+
 test('the loop-time help does not claim the library sends it, and points to the guide that has the snippet', () => {
   if (KINETIC_LOOP_SHIPPED) return;
   const h = BIND_HELP.loopTime;
