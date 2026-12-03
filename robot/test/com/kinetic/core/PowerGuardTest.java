@@ -38,6 +38,8 @@ public class PowerGuardTest {
         final Map<String, Double> volts = new LinkedHashMap<String, Double>();
         final List<String> warn = new ArrayList<String>();
         boolean throwOnVolts;
+        /** warnings() returns null (unknown: competition mode or a failed read), or throws. */
+        boolean warnUnknown, throwOnWarnings;
 
         @Override
         public List<String> hubNames() {
@@ -63,7 +65,8 @@ public class PowerGuardTest {
 
         @Override
         public List<String> warnings() {
-            return new ArrayList<String>(warn);
+            if (throwOnWarnings) throw new IllegalStateException("synthetic failure");
+            return warnUnknown ? null : new ArrayList<String>(warn);
         }
     }
 
@@ -327,6 +330,108 @@ public class PowerGuardTest {
         assertNull("a warning from before the test never trips",
                 guard.warnings(Arrays.asList("Expansion Hub 2 was reset")));
         assertNotNull(guard.warnings(Arrays.asList("Expansion Hub 2 was reset", "Control Hub lost power")));
+    }
+
+    @Test
+    public void anUnknownPreRunBaselineStaysUnknown() {
+        // FtcHubs returns null in competition mode and on any failed read: that must not become an empty baseline
+        FakeHubs hubs = new FakeHubs();
+        hubs.volts.put(HUB, 12.6);
+        hubs.warnUnknown = true;
+        assertNull(guard.preRun(hubs));
+        List<String> standing = Collections.singletonList("Expansion Hub 2 was reset");
+        assertNull("still unknown", guard.warnings(null));
+        assertNull("the first known set is the baseline, not a new reset", guard.warnings(standing));
+        assertNull(guard.warnings(standing));
+        PowerGuard.Trip t = guard.warnings(Arrays.asList("Expansion Hub 2 was reset", "Control Hub lost power"));
+        assertNotNull("a reset after the baseline still trips", t);
+        assertEquals("Control Hub lost power", t.what);
+    }
+
+    @Test
+    public void aThrowingWarningReadInPreRunIsUnknown() {
+        FakeHubs hubs = new FakeHubs();
+        hubs.volts.put(HUB, 12.6);
+        hubs.throwOnWarnings = true;
+        assertNull(guard.preRun(hubs));
+        assertNull(guard.warnings(Collections.singletonList("Expansion Hub 2 was reset")));
+    }
+
+    @Test
+    public void anUnknownPreRunDropsAnOlderBaseline() {
+        // hold 1: no warnings; between holds a hub resets; hold 2's preRun cannot read the warnings
+        FakeHubs hubs = new FakeHubs();
+        hubs.volts.put(HUB, 12.6);
+        assertNull(guard.preRun(hubs));
+        guard.start(0);
+        hubs.warnUnknown = true;
+        assertNull(guard.preRun(hubs));
+        assertNull("a reset from before this hold never trips",
+                guard.warnings(Collections.singletonList("Expansion Hub 2 was reset")));
+    }
+
+    @Test
+    public void anUnknownPreRunNeverTripsLater() {
+        FakeHubs hubs = new FakeHubs();
+        hubs.volts.put(HUB, 12.6);
+        hubs.warnUnknown = true;
+        assertNull(guard.preRun(hubs));
+        for (int i = 0; i < 5; i++) assertNull(guard.warnings(null));
+        assertNull(guard.warnings(Collections.<String>emptyList()));
+        assertNotNull("known empty, then a reset: new", guard.warnings(
+                Collections.singletonList("Expansion Hub 2 was reset")));
+    }
+
+    @Test
+    public void preRunRemembersTheBestInput() {
+        FakeHubs hubs = new FakeHubs();
+        assertTrue(Double.isNaN(guard.preRunVolts()));
+        hubs.volts.put("Control Hub", 11.4);
+        hubs.volts.put(HUB, 11.8);
+        assertNull(guard.preRun(hubs));
+        assertEquals(11.8, guard.preRunVolts(), 0);
+        assertNull(guard.preRun(null));
+        assertTrue("no reader is unknown", Double.isNaN(guard.preRunVolts()));
+    }
+
+    @Test
+    public void lowBatteryIsAWarningOnly() {
+        assertNull(PowerGuard.lowBatteryWarning(12.0));
+        assertNull(PowerGuard.lowBatteryWarning(12.7));
+        assertNull("unknown", PowerGuard.lowBatteryWarning(Double.NaN));
+        assertNull("no battery is preRun's refusal", PowerGuard.lowBatteryWarning(0.3));
+        assertEquals("Battery at 11.8 V, below 12 V: motors may run weak and the hubs may brown out. Charge or swap the"
+                + " battery.", PowerGuard.lowBatteryWarning(11.84));
+    }
+
+    @Test
+    public void currentLimitSetsTheLimitOrTurnsTheChecksOff() {
+        settings.currentLimit(2.5);
+        assertEquals(2.5, settings.motorAmps, 0);
+        assertTrue(settings.currentCheck);
+        settings.currentLimit(0);
+        assertFalse(settings.currentCheck);
+        assertEquals("the limit is kept for the next nonzero value", 2.5, settings.motorAmps, 0);
+        settings.currentLimit(0.1);
+        assertTrue(settings.currentCheck);
+        settings.currentLimit(15);
+        assertEquals(15, settings.motorAmps, 0);
+        for (double bad : new double[] {0.05, -1, 15.01, Double.NaN, Double.POSITIVE_INFINITY}) {
+            try {
+                settings.currentLimit(bad);
+                throw new AssertionError("accepted " + bad);
+            } catch (IllegalArgumentException e) {
+                assertEquals("unchanged after " + bad, 15, settings.motorAmps, 0);
+                assertTrue(settings.currentCheck);
+            }
+        }
+        try {
+            PowerGuard.checkCurrentLimit(20);
+            throw new AssertionError();
+        } catch (IllegalArgumentException e) {
+            assertEquals("The current limit must be 0.1 to 15 A, or 0 to turn the current checks off (got 20 A)",
+                    e.getMessage());
+        }
     }
 
     @Test

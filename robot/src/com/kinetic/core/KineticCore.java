@@ -2415,7 +2415,17 @@ public final class KineticCore {
         }
     }
 
+    /**
+     * The app's hwSet command, passed to the Device Tester's {@link HwSetHandler} (which validates the device and the
+     * value and queues it for its OpMode thread). Checked here: competition mode (no device command ever, R704), the
+     * tester OpMode in INIT or running, a prop, a device name (not for {@code stop}, {@code clearFault}, or
+     * {@code currentLimit}), and a value (not for {@code stop} or {@code clearFault}).
+     */
     private String handleHwSet(Map<String, Object> m) throws Exception {
+        if (off) {
+            throw new IllegalStateException("Competition mode is on: device commands never run during competition"
+                    + " (R704)");
+        }
         HwSetHandler h = hwSetHandler;
         boolean active = DEVICE_TESTER_OPMODE.equals(opName) && ("INIT".equals(opState) || "RUNNING".equals(opState));
         if (!active || h == null) {
@@ -2424,12 +2434,17 @@ public final class KineticCore {
         }
         String name = Json.str(m, "name");
         String prop = Json.str(m, "prop");
-        if (prop == null) throw new IllegalArgumentException("hwSet needs prop: power, position, velocity, or stop");
-        if (!"stop".equals(prop) && (name == null || name.isEmpty())) {
+        if (prop == null || prop.isEmpty()) {
+            throw new IllegalArgumentException("hwSet needs prop: power, position, velocity, stop, currentLimit, or"
+                    + " clearFault");
+        }
+        boolean stop = "stop".equals(prop), clear = "clearFault".equals(prop);
+        boolean noName = stop || clear || "currentLimit".equals(prop);
+        if (!noName && (name == null || name.isEmpty())) {
             throw new IllegalArgumentException("hwSet needs a device name");
         }
         Double v = Json.num(m, "value");
-        if (!"stop".equals(prop) && v == null) throw new IllegalArgumentException("hwSet " + prop + " needs a value");
+        if (!stop && !clear && v == null) throw new IllegalArgumentException("hwSet " + prop + " needs a value");
         return h.handle(name, prop, v == null ? 0 : v);
     }
 
