@@ -1,12 +1,14 @@
 // App settings stored by the Electron main process (native.app.getSettings / setSettings), with a localStorage
 // fallback in a plain browser.  Known keys: projectDir (FTC project folder), recentHosts (string[]), fieldDefaults
-// (FieldAppDefaults: the field preset, frame, and robot size new Field widgets and the Autos page follow), and
-// teamIdentity (TeamIdentity: the team number and name shown in the status bar and on exported images).
+// (FieldAppDefaults: the field preset, frame, and robot size new Field widgets and the Autos page follow),
+// teamIdentity (TeamIdentity: the team number and name shown in the status bar and on exported images), and the Robot
+// health keys in DIAG_SETTINGS (diag.motorWarnAmps, diag.testerLimitAmps, and diag.autoHubSampling).
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { isElectron, native } from './ipc';
 import type { FieldAppDefaults } from './fieldDefaults';
 import { TEAM_IDENTITY_KEY, normalizeTeamIdentity, type TeamIdentity } from './teamIdentity';
+import { normalizeDiagSettings, type DiagSettings } from '../robot/powerLimits';
 
 const LS_KEY = 'kinetic.appSettings';
 
@@ -188,4 +190,52 @@ export function useTeamIdentity(): [TeamIdentity, (patch: Partial<TeamIdentity>)
     void setAppSetting(TEAM_IDENTITY_KEY, normalizeTeamIdentity({ ...cur, ...patch }));
   };
   return [value, set];
+}
+
+// ------------------------------------------------------------------------------------------------ robot health
+
+// DiagSettings, its defaults, ranges, and normalizeDiagSettings live in the pure robot/powerLimits.ts (node-tested
+// modules import them from there); they are re-exported here.
+export { DIAG_SETTING_DEFAULTS, MOTOR_WARN_AMPS_RANGE, TESTER_LIMIT_AMPS_RANGE, normalizeDiagSettings } from '../robot/powerLimits';
+export type { DiagSettings } from '../robot/powerLimits';
+
+/**
+ * The Robot health settings' keys (Settings > Network, "Robot health"): diag.motorWarnAmps (default 8 A, the Motor
+ * current marker and the app-side over-current fault), diag.testerLimitAmps (default 8 A, the Device Tester's current
+ * limit at start), and diag.autoHubSampling (default on: hub-only readings at 1 Hz while a Hubs card or Hub health
+ * widget is visible).
+ */
+export const DIAG_SETTINGS: { readonly [K in keyof DiagSettings]: string } = {
+  motorWarnAmps: 'diag.motorWarnAmps',
+  testerLimitAmps: 'diag.testerLimitAmps',
+  autoHubSampling: 'diag.autoHubSampling',
+};
+
+const DIAG_NAMES = Object.keys(DIAG_SETTINGS) as (keyof DiagSettings)[];
+
+function diagFrom(values: Record<string, unknown>): DiagSettings {
+  const raw: Partial<Record<keyof DiagSettings, unknown>> = {};
+  for (const k of DIAG_NAMES) raw[k] = values[DIAG_SETTINGS[k]];
+  return normalizeDiagSettings(raw);
+}
+
+/** The Robot health settings now, normalized (outside React; before the settings file loads: the localStorage copy). */
+export function peekDiagSettings(): DiagSettings {
+  return diagFrom(useSettingsStore.getState().values);
+}
+
+/** Sets one Robot health setting (normalized: amps clamped to their range). */
+export function setDiagSetting<K extends keyof DiagSettings>(name: K, value: DiagSettings[K]): Promise<void> {
+  return setAppSetting(DIAG_SETTINGS[name], normalizeDiagSettings({ [name]: value })[name]);
+}
+
+/** React hook: the Robot health settings, normalized (loads on first use). */
+export function useDiagSettings(): DiagSettings {
+  const motorWarnAmps = useSettingsStore((s) => s.values[DIAG_SETTINGS.motorWarnAmps]);
+  const testerLimitAmps = useSettingsStore((s) => s.values[DIAG_SETTINGS.testerLimitAmps]);
+  const autoHubSampling = useSettingsStore((s) => s.values[DIAG_SETTINGS.autoHubSampling]);
+  useEffect(() => {
+    void loadAppSettings();
+  }, []);
+  return normalizeDiagSettings({ motorWarnAmps, testerLimitAmps, autoHubSampling });
 }

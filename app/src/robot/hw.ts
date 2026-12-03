@@ -1,9 +1,12 @@
-// Hardware monitor helpers: HW/<device>/<prop> topics and the monitor on/off command, shared by the Hardware page and
-// the hardware monitor widget.
+// Hardware monitor helpers: HW/<device>/<prop> topics and the monitor command, shared by the Hardware page, the
+// hardware monitor widget, and the Robot health cards.  The robot runs one monitor; the user's switch (every device,
+// scope 'all') and the health cards (hub readings only, scope 'hubs') each make a request, and the app sends one merged
+// hwMonitor command (robot/hwRequests.ts).
 import { create } from 'zustand';
 import { useRobot } from './store';
 import { notify } from '../components/toast';
 import { errorText } from '../lib/text';
+import { clampMonitorHz, mergeMonitorRequests, monitorCmd, sameMonitor, type MergedMonitor, type MonitorRequest } from './hwRequests';
 
 export const HW_PREFIX = 'HW/';
 
@@ -24,7 +27,11 @@ export function groupHwNames(names: string[]): Map<string, string[]> {
   return out;
 }
 
-export const PROP_ORDER = ['power', 'position', 'velocity', 'current', 'voltage', 'distance', 'pressed', 'state', 'heading'];
+export const PROP_ORDER = [
+  'power', 'position', 'velocity', 'current', 'voltage', 'distance', 'pressed', 'state', 'heading',
+  // hub readings (HW/<hub>/<prop>)
+  'inputV', 'minInputV', 'currentA', 'auxV', 'gpioA', 'i2cA', 'tempC', 'notResponding', 'bulkMode',
+];
 export function sortProps(props: string[]): string[] {
   return [...props].sort((a, b) => {
     const ia = PROP_ORDER.indexOf(a);
@@ -33,11 +40,67 @@ export function sortProps(props: string[]): string[] {
   });
 }
 
+export type { MergedMonitor, MonitorRequest } from './hwRequests';
+
 interface HwMonitorState {
+  /** The user's request for every device's readings (the monitor switch); false after a disconnect. */
   enabled: boolean;
+  /** The rate of the user's request. */
   hz: number;
   busy: boolean;
+  /** The merged request the robot last accepted on this connection; null before the first one and after a disconnect. */
+  sent: MergedMonitor | null;
+  /** Other consumers' requests by id (for example a visible Hubs card asking for hub readings at 1 Hz). */
+  requests: Readonly<Record<string, MonitorRequest>>;
+  /** Turns the user's request on or off (a toast says why when the robot refuses). */
   set(enabled: boolean, hz?: number): Promise<void>;
+  /**
+   * Adds, changes, or (with null) removes one consumer's request, then sends the merged request when it changed.
+   * Quiet: a request made while disconnected is sent after the next connection.
+   */
+  request(id: string, req: MonitorRequest | null): Promise<void>;
+}
+
+// one hwMonitor command at a time, in order
+let chain: Promise<unknown> = Promise.resolve();
+function enqueue<T>(fn: () => Promise<T>): Promise<T> {
+  const p = chain.then(fn, fn);
+  chain = p.catch(() => undefined);
+  return p;
+}
+
+function userRequest(enabled: boolean, hz: number): MonitorRequest | null {
+  return enabled ? { scope: 'all', hz } : null;
+}
+
+/**
+ * Sends the merged request for `user` plus every other request when it differs from what the robot has (`force`:
+ * always send, for the user's own switch).  Resolves with the merged request, or rejects with the robot's error.
+ */
+async function push(user: MonitorRequest | null, force: boolean): Promise<MergedMonitor> {
+  const robot = useRobot.getState();
+  const diag = !!robot.hello?.features.diag;
+  const st = useHwMonitor.getState();
+  const merged = mergeMonitorRequests([user, ...Object.values(st.requests)], diag);
+  if (!force && (st.sent ? sameMonitor(st.sent, merged) : !merged.enabled)) return merged;
+  const r = await robot.request(monitorCmd(merged, diag));
+  if (!r.ok) throw new Error(r.error || 'refused');
+  useHwMonitor.setState({ sent: merged });
+  return merged;
+}
+
+/** Re-sends the merged request quietly (after another consumer changed its request, or after a reconnect). */
+function sync(): Promise<void> {
+  return enqueue(async () => {
+    const robot = useRobot.getState();
+    if (robot.status !== 'connected' || robot.source === 'replay' || !robot.hello) return;
+    const st = useHwMonitor.getState();
+    try {
+      await push(userRequest(st.enabled, st.hz), false);
+    } catch {
+      // quiet: the user's switch reports its own errors, and the next change or connection tries again
+    }
+  });
 }
 
 /** What this app asked the robot for (the robot does not report it back). */
@@ -45,22 +108,36 @@ export const useHwMonitor = create<HwMonitorState>((setState, get) => ({
   enabled: false,
   hz: 10,
   busy: false,
+  sent: null,
+  requests: {},
   async set(enabled, hz) {
-    const rate = Math.max(1, Math.min(20, Math.round(hz ?? get().hz)));
+    const rate = clampMonitorHz(hz ?? get().hz);
     setState({ busy: true });
     try {
-      const r = await useRobot.getState().request({ t: 'hwMonitor', enabled, hz: rate });
-      if (!r.ok) throw new Error(r.error || 'refused');
-      setState({ enabled, hz: rate });
+      await enqueue(async () => {
+        await push(userRequest(enabled, rate), true);
+        setState({ enabled, hz: rate });
+      });
     } catch (e) {
       notify(`Hardware monitor: ${errorText(e)}`, 'err');
     } finally {
       setState({ busy: false });
     }
   },
+  request(id, req) {
+    const requests = { ...get().requests };
+    if (req) requests[id] = { scope: req.scope, hz: clampMonitorHz(req.hz) };
+    else delete requests[id];
+    setState({ requests });
+    return sync();
+  },
 }));
 
-// forget the monitor state when the connection drops (the robot turns it off on disconnect)
 useRobot.subscribe((s, p) => {
-  if (s.status !== p.status && s.status !== 'connected') useHwMonitor.setState({ enabled: false });
+  // forget the monitor state when the connection drops (the robot turns it off on disconnect)
+  if (s.status !== p.status && s.status !== 'connected') useHwMonitor.setState({ enabled: false, sent: null });
+  // a new hello (a new connection): send the other consumers' requests again
+  else if (s.hello !== p.hello && s.hello && s.status === 'connected' && Object.keys(useHwMonitor.getState().requests).length) {
+    void sync();
+  }
 });
