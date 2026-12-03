@@ -649,6 +649,8 @@ final class FtcDriveIO implements DriveIO {
                     if (savedDirections[i] != null) m.setDirection(savedDirections[i]);
                     if (savedBrakes[i] != null) m.setZeroPowerBehavior(savedBrakes[i]);
                     if (savedModes[i] != null && savedModes[i] != DcMotor.RunMode.STOP_AND_RESET_ENCODER) {
+                        // the hub refuses to run a RUN_TO_POSITION motor that has no target: keep the one it had
+                        if (savedModes[i] == DcMotor.RunMode.RUN_TO_POSITION) m.setTargetPosition(m.getTargetPosition());
                         m.setMode(savedModes[i]);
                     }
                     // read back
