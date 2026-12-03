@@ -1,0 +1,362 @@
+package com.kinetic.core;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+/**
+ * KineticCore's test* and sim* dispatch (MECHANISM-TOOLS-SPEC §3.7, DRIVE-TUNING-SPEC §4.4): refusals with no handler,
+ * in competition mode, and outside the handler's OpMode; routing by target kind; samples to the laptop that started the
+ * test; hello features; and stops on OpMode end, competition mode, and a lost laptop.
+ */
+public class TestDispatchTest {
+    /** A handler that records what it is asked. */
+    static class Recorder implements TestHandler {
+        final String kind;
+        final String opMode;
+        final List<String> calls = new ArrayList<String>();
+        final List<String> stops = new ArrayList<String>();
+        Sink sink;
+        boolean busy;
+        int detached;
+
+        Recorder(String kind, String opMode) {
+            this.kind = kind;
+            this.opMode = opMode;
+        }
+
+        @Override
+        public String targetKind() {
+            return kind;
+        }
+
+        @Override
+        public String opModeName() {
+            return opMode;
+        }
+
+        @Override
+        public HubReader hubReader() {
+            return null;
+        }
+
+        @Override
+        public boolean running() {
+            return busy;
+        }
+
+        @Override
+        public void attach(Sink s) {
+            if (s == null) detached++;
+            sink = s;
+        }
+
+        @Override
+        public Object handle(String type, Map<String, Object> msg) {
+            calls.add(type);
+            if ("testStart".equals(type) && busy) throw new IllegalStateException("A test is already running.");
+            if ("testStart".equals(type)) busy = true;
+            if ("testStop".equals(type)) busy = false;
+            return Json.obj("by", kind);
+        }
+
+        @Override
+        public void stopNow(String reason) {
+            stops.add(reason);
+            busy = false;
+        }
+    }
+
+    /** A simulator hook that records its calls. */
+    static final class Sim implements SimHandler {
+        final List<String> calls = new ArrayList<String>();
+
+        @Override
+        public boolean faults() {
+            return true;
+        }
+
+        @Override
+        public boolean drag() {
+            return false;
+        }
+
+        @Override
+        public Object simFault(String flag, boolean on, double value) {
+            calls.add(flag + "=" + on + "/" + value);
+            return Json.obj("flag", flag);
+        }
+
+        @Override
+        public Object simDrag(String group, double value, boolean done) {
+            calls.add(group);
+            return null;
+        }
+    }
+
+    private KineticCore core;
+    private WsClient client;
+
+    @Before
+    public void setUp() {
+        core = new KineticCore();
+        core.setLogSink(new LogSink() {
+            @Override
+            public void log(String level, String s, String msg) {
+            }
+        });
+        client = GamepadTestSupport.fakeClient(core, 1);
+        GamepadTestSupport.connect(core, client);
+        drain();
+    }
+
+    @After
+    public void tearDown() {
+        core.setCompetitionVote(KineticCore.VOTE_CODE | KineticCore.VOTE_FILE | KineticCore.VOTE_APP, false);
+        core.stop();
+    }
+
+    /** Messages queued for clients since the last call: {target client or null, json}. */
+    @SuppressWarnings("unchecked")
+    private List<Object[]> drain() {
+        List<Object[]> out = new ArrayList<Object[]>();
+        try {
+            Field f = KineticCore.class.getDeclaredField("outbox");
+            f.setAccessible(true);
+            Queue<Object> q = (Queue<Object>) f.get(core);
+            Object o;
+            while ((o = q.poll()) != null) {
+                Field tf = o.getClass().getDeclaredField("target");
+                Field jf = o.getClass().getDeclaredField("json");
+                tf.setAccessible(true);
+                jf.setAccessible(true);
+                out.add(new Object[] {tf.get(o), jf.get(o)});
+            }
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+        return out;
+    }
+
+    /** Sends {@code json} as the client and returns the {@code result} reply. */
+    private Map<String, Object> send(String json) {
+        drain();
+        core.onClientMessage(client, json);
+        for (Object[] o : drain()) {
+            String j = (String) o[1];
+            if (j != null && j.startsWith("{\"t\":\"result\"")) return Json.parseObject(j);
+        }
+        return null;
+    }
+
+    private static String start(String kind) {
+        return "{\"t\":\"testStart\",\"test\":\"VMAX\",\"target\":{\"kind\":\"" + kind + "\",\"group\":\"g\"},"
+                + "\"params\":{},\"req\":1}";
+    }
+
+    @Test
+    public void everyTestCommandIsRefusedWithNoHandler() {
+        Map<String, Object> r = send(start("drive"));
+        assertEquals(Boolean.FALSE, r.get("ok"));
+        assertTrue(String.valueOf(r.get("error")).contains("\"Kinetic Drive Tuning\""));
+        r = send("{\"t\":\"testApply\",\"target\":{\"id\":\"a\"},\"value\":1,\"req\":2}");
+        assertEquals(Boolean.FALSE, r.get("ok"));
+        r = send("{\"t\":\"testStart\",\"test\":\"NUDGE\",\"target\":{\"kind\":\"mechanism\",\"group\":\"lift\"},\"req\":3}");
+        assertTrue(String.valueOf(r.get("error")).contains("\"Kinetic Mechanism Tuning\""));
+        r = send("{\"t\":\"testStart\",\"test\":\"VMAX\",\"target\":{\"kind\":\"arm\"},\"req\":4}");
+        assertTrue(String.valueOf(r.get("error")).contains("target.kind"));
+        // STOP and the heartbeat are never refused
+        assertEquals(Boolean.TRUE, send("{\"t\":\"testStop\",\"req\":5}").get("ok"));
+        r = send("{\"t\":\"testRebuild\",\"factory\":\"a.B#c\",\"req\":6}");
+        assertEquals(Boolean.FALSE, r.get("ok"));
+    }
+
+    @Test
+    public void testsAreRefusedInCompetitionModeAndARunningTestStops() {
+        Recorder d = new Recorder("drive", null);
+        core.setTestHandler(d);
+        assertEquals(Boolean.TRUE, send(start("drive")).get("ok"));
+        assertTrue(d.busy);
+        core.setCompetitionVote(KineticCore.VOTE_CODE, true);
+        assertEquals(1, d.stops.size());
+        assertTrue(d.stops.get(0).contains("R704"));
+        Map<String, Object> r = send(start("drive"));
+        assertEquals(Boolean.FALSE, r.get("ok"));
+        assertTrue(String.valueOf(r.get("error")).contains("competition"));
+        assertEquals(Boolean.TRUE, send("{\"t\":\"testStop\",\"req\":2}").get("ok"));
+    }
+
+    @Test
+    public void testsNeedTheHandlersOpModeInInitOrRunning() {
+        Recorder d = new Recorder("drive", KineticCore.DRIVE_TUNING_OPMODE);
+        core.setTestHandler(d);
+        Map<String, Object> r = send(start("drive"));
+        assertEquals(Boolean.FALSE, r.get("ok"));
+        assertTrue(String.valueOf(r.get("error")).contains("INIT or running"));
+        assertEquals(Collections.<String>emptyList(), core.tuningKinds());
+        core.setOpModeState(KineticCore.DRIVE_TUNING_OPMODE, "INIT");
+        assertEquals(Arrays.asList("drive"), core.tuningKinds());
+        r = send(start("drive"));
+        assertEquals(Boolean.TRUE, r.get("ok"));
+        assertEquals("drive", ((Map<?, ?>) r.get("data")).get("by"));
+        core.setOpModeState(KineticCore.DRIVE_TUNING_OPMODE, "RUNNING");
+        assertEquals(1, d.calls.size());
+        // the OpMode stops: the handler stops its test and is dropped
+        core.setOpModeState(KineticCore.DRIVE_TUNING_OPMODE, "STOPPED");
+        assertEquals(1, d.stops.size());
+        assertEquals(1, d.detached);
+        assertNull(core.testHandler("drive"));
+        assertEquals(Boolean.FALSE, send(start("drive")).get("ok"));
+    }
+
+    @Test
+    public void commandsRouteByTargetKind() {
+        Recorder d = new Recorder("drive", null);
+        Recorder m = new Recorder("mechanism", null);
+        core.setTestHandler(d);
+        core.setTestHandler(m);
+        assertEquals(Arrays.asList("drive", "mechanism"), core.tuningKinds());
+        assertEquals(Boolean.TRUE, send(start("mechanism")).get("ok"));
+        assertEquals(Arrays.asList("testStart"), m.calls);
+        // another kind is refused while one runs
+        Map<String, Object> r = send(start("drive"));
+        assertEquals(Boolean.FALSE, r.get("ok"));
+        assertTrue(String.valueOf(r.get("error")).contains("mechanism test is running"));
+        send("{\"t\":\"testHeartbeat\",\"held\":true}");
+        send("{\"t\":\"testStop\",\"req\":2}");
+        assertTrue(d.calls.contains("testHeartbeat") && m.calls.contains("testHeartbeat"));
+        assertTrue(d.calls.contains("testStop") && m.calls.contains("testStop"));
+        // apply, ack, and resend go to the last kind started, or the named one
+        send("{\"t\":\"testAck\",\"seq\":3}");
+        assertTrue(m.calls.contains("testAck"));
+        send("{\"t\":\"testApply\",\"targetKind\":\"drive\",\"target\":{},\"value\":1,\"req\":3}");
+        assertTrue(d.calls.contains("testApply"));
+        assertFalse(m.calls.contains("testApply"));
+        // rebuild is drive only; clear reaches both
+        send("{\"t\":\"testRebuild\",\"factory\":\"a.B#c\",\"req\":4}");
+        assertTrue(d.calls.contains("testRebuild"));
+        send("{\"t\":\"testClearFault\",\"req\":5}");
+        assertTrue(d.calls.contains("testClearFault") && m.calls.contains("testClearFault"));
+        // a new handler of the same kind replaces (and stops) the old one
+        Recorder m2 = new Recorder("mechanism", null);
+        core.setTestHandler(m2);
+        assertEquals(1, m.detached);
+        assertEquals(m2, core.testHandler("mechanism"));
+        core.setTestHandler(null);
+        assertNull(core.testHandler());
+    }
+
+    @Test
+    public void rebuildIsRefusedForMechanismTargets() {
+        core.setTestHandler(new Recorder("mechanism", null));
+        Map<String, Object> r = send("{\"t\":\"testRebuild\",\"factory\":\"a.B#c\",\"req\":1}");
+        assertEquals(Boolean.FALSE, r.get("ok"));
+        assertTrue(String.valueOf(r.get("error")).contains("drive targets only"));
+    }
+
+    @Test
+    public void samplesGoToTheLaptopThatStartedTheTest() {
+        Recorder d = new Recorder("drive", null);
+        core.setTestHandler(d);
+        send(start("drive"));
+        drain();
+        d.sink.send("{\"t\":\"testSamples\",\"seq\":0,\"rows\":[]}", false);
+        List<Object[]> out = drain();
+        assertEquals(1, out.size());
+        assertEquals(client, out.get(0)[0]);
+        // the laptop goes away: the test stops
+        core.onClientClosed(client);
+        assertEquals(1, d.stops.size());
+        assertTrue(d.stops.get(0).startsWith("Connection lost"));
+    }
+
+    @Test
+    public void aRefusedStartFromAnotherLaptopLeavesTheTestWithItsOwner() {
+        Recorder d = new Recorder("drive", null);
+        core.setTestHandler(d);
+        assertEquals(Boolean.TRUE, send(start("drive")).get("ok"));
+        WsClient other = GamepadTestSupport.fakeClient(core, 2);
+        GamepadTestSupport.connect(core, other);
+        drain();
+        core.onClientMessage(other, start("drive"));
+        boolean refused = false;
+        for (Object[] o : drain()) {
+            String j = (String) o[1];
+            if (j != null && j.startsWith("{\"t\":\"result\"")) refused = Boolean.FALSE.equals(Json.parseObject(j).get("ok"));
+        }
+        assertTrue(refused);
+        // samples still go to the laptop that started the test, and only its disconnect stops it
+        d.sink.send("{\"t\":\"testSamples\",\"seq\":1,\"rows\":[]}", false);
+        List<Object[]> out = drain();
+        assertEquals(1, out.size());
+        assertEquals(client, out.get(0)[0]);
+        core.onClientClosed(other);
+        assertTrue(d.stops.isEmpty());
+        core.onClientClosed(client);
+        assertEquals(1, d.stops.size());
+    }
+
+    @Test
+    public void stopReachesEveryHandlerEvenWhenOneThrows() {
+        Recorder d = new Recorder("drive", null);
+        Recorder m = new Recorder("mechanism", null) {
+            @Override
+            public Object handle(String type, Map<String, Object> msg) {
+                super.handle(type, msg);
+                if ("testStop".equals(type)) throw new IllegalStateException("broken");
+                return null;
+            }
+        };
+        core.setTestHandler(m);
+        core.setTestHandler(d);
+        send(start("drive"));
+        assertTrue(d.busy);
+        Map<String, Object> r = send("{\"t\":\"testStop\",\"req\":2}");
+        assertEquals(Boolean.FALSE, r.get("ok"));
+        assertTrue(m.calls.contains("testStop"));
+        assertTrue(d.calls.contains("testStop"));
+        assertFalse(d.busy);
+    }
+
+    @Test
+    public void helloListsTuningAndSimFeatures() {
+        Map<String, Object> f = features();
+        assertEquals(Collections.emptyList(), f.get("tuning"));
+        assertFalse(f.containsKey("simFaults"));
+        core.setTestHandler(new Recorder("drive", null));
+        Sim sim = new Sim();
+        core.setSimHandler(sim);
+        f = features();
+        assertEquals(Arrays.asList("drive"), f.get("tuning"));
+        assertEquals(Boolean.TRUE, f.get("simFaults"));
+        assertEquals(Boolean.FALSE, f.get("simDrag"));
+        Map<String, Object> r = send("{\"t\":\"simFault\",\"flag\":\"brownout\",\"on\":true,\"req\":1}");
+        assertEquals(Boolean.TRUE, r.get("ok"));
+        assertEquals("brownout=true/NaN", sim.calls.get(0));
+        r = send("{\"t\":\"simDrag\",\"group\":\"lift\",\"value\":3,\"req\":2}");
+        assertEquals(Boolean.FALSE, r.get("ok"));
+        core.setSimHandler(null);
+        r = send("{\"t\":\"simFault\",\"flag\":\"brownout\",\"on\":true,\"req\":3}");
+        assertTrue(String.valueOf(r.get("error")).contains("simulator"));
+        assertNotNull(KineticCore.DRIVE_TUNING_OPMODE);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> features() {
+        return (Map<String, Object>) core.helloPayload().get("features");
+    }
+}

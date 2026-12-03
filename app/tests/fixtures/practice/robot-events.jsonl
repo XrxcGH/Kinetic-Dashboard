@@ -1,0 +1,14 @@
+{"lt":1000,"m":{"t":"hello","protocol":1,"server":"kinetic-robot/1.4.0","ts":0,"robot":{"name":"Practice events fixture","sim":false},"build":null,"cameras":[],"features":{"opmodeControl":true,"gamepad":false,"hwMonitor":false,"source":false,"tunables":false}}}
+{"lt":1005,"m":{"t":"topics","topics":[{"name":"Score/Tips","type":"double","writable":false,"meta":{"role":"scoreCount","group":"Score","achievement":"hiveTip"}},{"name":"Score/Unlabeled","type":"double","writable":false,"meta":{"role":"scoreCount","group":"Score"}},{"name":"Score/CellCount","type":"double","writable":false,"meta":{"group":"Score","achievement":"cellLeftover"}},{"name":"Intake/Held","type":"double","writable":false,"meta":{"role":"heldCount","group":"Intake","element":"pollen"}},{"name":"Shooter/Shots","type":"double","writable":false,"meta":{"group":"Shooter"}},{"name":"Robot/Battery","type":"double","writable":false,"meta":{"role":"batteryVolts","units":"V"}}]}}
+{"lt":1010,"m":{"t":"opmodes","list":[{"name":"Practice Auto","group":"","flavor":"AUTONOMOUS"},{"name":"Practice TeleOp","group":"","flavor":"TELEOP"}]}}
+{"lt":1020,"m":{"t":"opmodeState","name":"Practice Auto","state":"INIT","ts":20}}
+{"lt":1040,"m":{"t":"opmodeState","name":"Practice Auto","state":"RUNNING","ts":40}}
+{"lt":1050,"m":{"t":"values","ts":50,"v":{"Score/Tips":0,"Score/Unlabeled":0,"Score/CellCount":3,"Intake/Held":4,"Shooter/Shots":0,"Robot/Battery":12.9}}}
+{"lt":3000,"m":{"t":"values","ts":2000,"v":{"Shooter/Shots":1,"Intake/Held":3,"Score/CellCount":4}}}
+{"lt":3600,"m":{"t":"values","ts":2600,"v":{"Shooter/Shots":2,"Intake/Held":2,"Score/CellCount":5}}}
+{"lt":4200,"m":{"t":"values","ts":3200,"v":{"Shooter/Shots":3,"Intake/Held":1,"Score/Tips":1,"Score/CellCount":0,"Score/Unlabeled":1}}}
+{"lt":10000,"m":{"t":"values","ts":9000,"v":{"Intake/Held":5}}}
+{"lt":13000,"m":{"t":"values","ts":12000,"v":{"Score/Tips":0}}}
+{"lt":13500,"m":{"t":"values","ts":12500,"v":{"Score/Tips":1}}}
+{"lt":17000,"m":{"t":"values","ts":16000,"v":{"Shooter/Shots":5,"Intake/Held":3,"Score/Tips":2,"Score/CellCount":2,"Robot/Battery":12.6}}}
+{"lt":31040,"m":{"t":"opmodeState","name":null,"state":"STOPPED","ts":30040}}

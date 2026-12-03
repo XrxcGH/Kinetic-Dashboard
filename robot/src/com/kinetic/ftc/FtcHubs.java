@@ -1,9 +1,11 @@
 package com.kinetic.ftc;
 
+import com.kinetic.core.HubReader;
 import com.kinetic.core.Json;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.Topic;
 import com.qualcomm.hardware.lynx.LynxModule;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
@@ -28,8 +30,12 @@ import java.util.regex.Pattern;
  * {@code TempUnit.CELSIUS}) found through the method's own parameter type. A method an older SDK lacks leaves its topic
  * unpublished. Only reads: no hub setter is ever called and no I2C device is touched. Hubs come from
  * {@link FtcPlatform#devicesOf} (the hardware map without lazy initialization).
+ *
+ * <p>Also the FTC {@link HubReader} that {@link com.kinetic.core.PowerGuard} reads through (DIAGNOSTICS-SPEC section
+ * 3.4); FTC-side code in this package gets it from {@link KineticHooks#hubs()}. Every reader method reads
+ * {@code off()} first: in competition mode it sends no hub command and reports every reading as unknown.
  */
-final class FtcHubs {
+final class FtcHubs implements HubReader {
     private final FtcPlatform platform;
 
     /** Minimum input voltage per hub since the last OpMode INIT (readings at or below 0.5 V, no battery, are skipped). */
@@ -340,14 +346,99 @@ final class FtcHubs {
         minInputV.clear();
     }
 
+    // ------------------------------------------------------------------------------------------------ HubReader
+
+    /** Competition mode (or no core): every reader method reports unknown and sends no hub command. */
+    private static boolean off() {
+        try {
+            return KineticCore.get().off();
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    /**
+     * The configured hub names, in configuration order (the names of the {@code HW/<hub>/...} topics). Empty when none
+     * are known: competition mode, no hardware map yet, or the configuration is loading. Reads the hardware map only.
+     */
+    @Override
+    public List<String> hubNames() {
+        if (off()) return Collections.emptyList();
+        try {
+            return new ArrayList<String>(hubsOf(platform.hardwareMap()).keySet());
+        } catch (Throwable t) {
+            return Collections.emptyList();
+        }
+    }
+
+    /** The hub's 12 V input in volts (one hub command), or NaN when unknown or in competition mode. */
+    @Override
+    public double inputVolts(String hub) {
+        if (off()) return Double.NaN;
+        try {
+            return asDouble(call(hubNamed(hub), "getInputVoltage", "VOLTS"));
+        } catch (Throwable t) {
+            return Double.NaN;
+        }
+    }
+
+    /**
+     * True when the SDK flags the hub as not responding ({@code isNotResponding()}, the SDK's own flag). False when the
+     * hub is unknown, this SDK cannot say, or in competition mode.
+     */
+    @Override
+    public boolean notResponding(String hub) {
+        if (off()) return false;
+        try {
+            return Boolean.TRUE.equals(call(hubNamed(hub), "isNotResponding", null));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * The motor's current in amps: one {@code getCurrent(AMPS)} (one hub command) on the {@code DcMotorEx} the hardware
+     * map holds under that name. NaN when there is no such motor, this SDK cannot read it, the read failed, or in
+     * competition mode.
+     */
+    @Override
+    public double motorAmps(String motor) {
+        if (off() || motor == null) return Double.NaN;
+        try {
+            HardwareMap hm = platform.hardwareMap();
+            if (hm == null) return Double.NaN;
+            DcMotorEx m = hm.tryGet(DcMotorEx.class, motor);
+            return m == null ? Double.NaN : asDouble(call(m, "getCurrent", "AMPS"));
+        } catch (Throwable t) {
+            return Double.NaN;
+        }
+    }
+
+    /** The hub configured under that name, or null. The hardware map's own lookup first, then the hub list. */
+    private Object hubNamed(String hub) {
+        if (hub == null) return null;
+        HardwareMap hm = platform.hardwareMap();
+        if (hm == null) return null;
+        try {
+            LynxModule m = hm.tryGet(LynxModule.class, hub);
+            if (m != null) return m;
+        } catch (Throwable ignored) {
+            // an SDK without tryGet, or the configuration is loading: the hub list below
+        }
+        return hubsOf(hm).get(hub);
+    }
+
     // ------------------------------------------------------------------------------------------------ warnings
 
     /**
      * The union of {@code getGlobalWarnings()} over every hub, in configuration order, de-duplicated and trimmed; empty
-     * when there are none. Null when unknown: no hardware map yet, this SDK has no {@code getGlobalWarnings}, or a read
-     * failed (HubReader and PowerGuard treat null as "unknown", never as "no warnings").
+     * when there are none. Null when unknown: competition mode, no hardware map yet, this SDK has no
+     * {@code getGlobalWarnings}, or a read failed (HubReader and PowerGuard treat null as "unknown", never as "no
+     * warnings").
      */
-    List<String> warnings() {
+    @Override
+    public List<String> warnings() {
+        if (off()) return null;
         HardwareMap hm = platform.hardwareMap();
         if (hm == null) return null;
         try {

@@ -267,6 +267,20 @@ public final class KineticHooks {
         }
     }
 
+    // ------------------------------------------------------------------------------------------------ hubs
+
+    /**
+     * The current event loop's hub reader ({@link FtcHubs}, a {@link com.kinetic.core.HubReader}), or null before the
+     * first event loop attaches or after the activity is destroyed. FTC-side code in this package (the Device Tester
+     * and the drive and mechanism test IO) hands it to {@link com.kinetic.core.PowerGuard}; callers must accept null
+     * ({@code PowerGuard.preRun(null)} reads nothing and never trips). In competition mode the reader sends no hub
+     * command and reports unknown.
+     */
+    static FtcHubs hubs() {
+        FtcPlatform p = platform;
+        return p == null ? null : p.hubs();
+    }
+
     // ------------------------------------------------------------------------------------------------ event loop
 
     private static void attach(FtcEventLoop eventLoop) {

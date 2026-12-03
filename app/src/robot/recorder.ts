@@ -150,7 +150,10 @@ export async function startRecording(name?: string): Promise<void> {
     chain = Promise.resolve();
     const t0 = performance.now();
     for (const m of snapshotMessages()) capture(t0, m);
-    unsubscribe = onRobotMessage((msg, lt) => capture(lt, msg));
+    // testSamples are bulk rows for a tuning page, which exports them as CSV; testProgress and testResult are kept.
+    unsubscribe = onRobotMessage((msg, lt) => {
+      if (msg.t !== 'testSamples') capture(lt, msg);
+    });
     flushTimer = window.setInterval(flush, 500);
     useRecorder.setState({ recording: true, startedAt: Date.now(), messages: msgCount, bytes: byteCount, file, name: recName, mode });
   } catch (e) {

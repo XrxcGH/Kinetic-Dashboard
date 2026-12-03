@@ -53,11 +53,13 @@ export function showNotes(view: NotesView | null) {
 }
 
 /**
- * True while the robot runs an OpMode (INIT or RUNNING) on a live connection.  Drive Tuning tests and autos run as
- * OpModes too, so this covers them.  The FTC idle OpMode ("$Stop$Robot$") does not count.
+ * True while the robot runs an OpMode (INIT or RUNNING) on a live connection, or while a Drive Tuning test runs
+ * (driveTuningActive, which also covers the simulator's tests).  Autos run as OpModes too, so this covers them.  The FTC
+ * idle OpMode ("$Stop$Robot$") does not count.
  */
 export function useRobotBusy(): boolean {
   return useRobot((s) => {
+    if (s.driveTuningActive) return true;
     if (s.source !== 'live' || s.status !== 'connected') return false;
     return activeOpModeName(s.opModeState) != null;
   });

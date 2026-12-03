@@ -1,7 +1,7 @@
 # Builds and runs the Kinetic robot simulator (no Gradle; plain javac).
 # Usage: .\run-sim.ps1 [--port 5810] [--fallback-port 5812] [--port-busy] [--coexist ID,ID,...] [--source <TeamCode dir>]
 #          [--storage <dir>] [--examples <dir>] [--demo-gamepad] [--profile demo|drive|mechanisms] [--motor-catalog <file>]
-#          [--seed <n>]
+#          [--seed <n>] [--hubs 1-4] [--faults all|NAME,NAME,...]
 # The first run copies the example Auto Builder files (robot/sim/assets/kinetic, or --examples) into <storage>/autos.
 # --demo-gamepad starts with the "Sim/Demo gamepad" toggle on: the Controllers page shows moving demo input (the robot does not move).
 # --fallback-port is the port used when --port is in use; --port-busy holds --port with a stand-in server that answers 404
@@ -9,6 +9,11 @@
 # --profile demo (the default) is the demo robot; drive and mechanisms are not built yet. --motor-catalog is the motor
 # catalog the physics profiles read (passed automatically as app/shared/motorCatalog.json when that file exists).
 # --seed seeds every noise source (default 12345 for the demo, 1 for the other profiles).
+# --hubs sets how many hubs the robot has (default 2: "Control Hub" and "Expansion Hub 2"; 1 is the Control Hub only;
+# 3 and 4 add "Expansion Hub 3" and a long-named fourth hub, for layout checks). --faults turns the Sim/Fault/* toggles on
+# at start (all, or any of brownout, hubUnresponsive, overCurrent, oldFirmware, hubWarning) and repeats the brownout,
+# for UI audits; the toggles and the "Sim/Loop delay ms" number can also be changed from the app.
+# <storage>/FIRST/matchlogs gets one synthetic match log the first time (for the Logs page).
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $robot = Split-Path -Parent $here
