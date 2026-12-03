@@ -4,8 +4,8 @@
 // the code that would change, or an error with a fix.
 //
 // One card is open at a time on the page; only the open card shows the start control, so the test that starts belongs to
-// it.  Start, hold-to-run, STOP, Esc, the status line, and the fault card are tuning/TestControls (the page's safety
-// column keeps its own STOP and the page-level Esc).  All traffic goes through robot/testSession.  The result of each
+// it.  Start, hold-to-run, STOP, Esc, and the status line are tuning/TestControls (the page's safety column keeps its own
+// STOP, the page-level Esc, and the fault card, so a fault shows and is announced once).  All traffic goes through robot/testSession.  The result of each
 // card is kept for the session, so it stays when another card runs.  Gating (§8.3): connected, "Kinetic Mechanism
 // Tuning" in INIT or running, competition mode off, the battery at least 12.0 V, and for powered tests "Robot on blocks /
 // mechanism free" ticked; the robot enforces every guard itself.
@@ -398,6 +398,7 @@ export function TestCard(p: TestCardProps) {
             blockedReason={live ? null : blocked}
             startLabel={p.startLabel ?? (p.powered ? 'Hold to run' : 'Start')}
             escToStop={false}
+            showFault={false}
           />
 
           {live && (

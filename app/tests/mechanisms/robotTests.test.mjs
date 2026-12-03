@@ -291,8 +291,10 @@ test('the tests run through the shared test session and controls; STOP is the bu
     assert.doesNotMatch(src, /key === ' '|'Space'|"Space"|code === 'Space'/, `${f} never stops on Space`);
     assert.doesNotMatch(src, /#[0-9a-fA-F]{3,8}\b|rgba?\(/, `${f} has no hard-coded colors`);
   }
-  // The page column's controls own the page-level Esc; a card's own controls do not add a second handler.
+  // The page column's controls own the page-level Esc (a card's own controls do not add a second handler)
   assert.match(card, /escToStop=\{false\}/);
+  // and its fault card, so a fault shows and is announced (role=alert) once.
+  assert.match(card, /showFault=\{false\}/);
   assert.match(read('pages/MechanismsPage.tsx'), /<TestControls \/>/);
 });
 
