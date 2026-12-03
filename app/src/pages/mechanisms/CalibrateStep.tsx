@@ -3,12 +3,18 @@
 // the motors float (SWEEP), and the student marks Zero, Top, and (arms) Horizontal from the streamed readings; "Can't move
 // it by hand" switches to JOG: hold-to-run up and down at low power inside a small window until Zero and Top are marked.
 // The typed travel gives ticks per unit; two sweeps must agree within 3%; soft limits are proposed 3% inside each end.
-// Servo positions take the endpoints of the servo's safe range (the range finder comes with 7a A5).  A flywheel or roller
-// needs no calibration.  The expansion-check link (PRACTICE T16) stays hidden until that check exists.
+// Servo positions find the servo's safe range with the range finder (components/ServoRangeFinder.tsx, 7a A5) through the
+// Device Tester, which the step asks to INIT; its named positions are the setpoints.  A flywheel or roller needs no
+// calibration.  The expansion-check link (PRACTICE T16) stays hidden until that check exists.
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
+import { DEVICE_TESTER_OPMODE, DIAG_TOPICS } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
 import { HW_PREFIX } from '../../robot/hw';
+import { activeOpModeName, useCompetitionOff } from '../../robot/selectors';
+import { useOpModeActions } from '../../components/OpModeRunner';
+import { ServoRangeFinder, useServoCommand } from '../../components/ServoRangeFinder';
+import { rangeFromMarks, type ServoMarks, type ServoPreset } from '../../components/servoRange';
 import { isTestActive, useTestSession } from '../../robot/testSession';
 import { Icon } from '../../components/icons';
 import {
@@ -501,35 +507,148 @@ function SoftLimits({ name, kinetic: k, issues, dispatch }: Pick<MechStepProps, 
 
 // ------------------------------------------------------------------------------------------------ servo positions
 
+/**
+ * Servo positions (§4.1 step 3 with the range finder of §4.8 (e), item 7a A5): the servo moves through the built-in
+ * "Kinetic Device Tester" OpMode, which this step asks to INIT (the mechanism tuning OpMode drives no servo).  Mark min
+ * and Mark max give the servo's safe range (saved as servoRange; later commands are clamped to it), and the named
+ * positions are the mechanism's setpoints (the generated Setpoint enum).  Nothing is sent in competition mode (R704).
+ */
 function ServoRange({ name, kinetic: k, issues, dispatch, footer }: MechStepProps) {
   const id = useId();
   const r = k.servoRange ?? null;
-  const set = (patch: Partial<{ min: number; max: number }>) =>
-    dispatch({ type: 'edit', name, at: new Date().toISOString(), patch: { servoRange: { min: r?.min ?? 0, max: r?.max ?? 1, ...patch } } });
+  const at = () => new Date().toISOString();
+  const set = (patch: Partial<{ min: number; max: number }>) => dispatch({ type: 'edit', name, at: at(), patch: { servoRange: { min: r?.min ?? 0, max: r?.max ?? 1, ...patch } } });
+  // the marks while finding the range; a complete range (min below max) is saved, Clear the marks removes it
+  const [marks, setMarksState] = useState<ServoMarks>({ min: r?.min ?? null, max: r?.max ?? null });
+  useEffect(() => {
+    setMarksState((m) => {
+      const done = rangeFromMarks(m);
+      if (r && (!done.ok || done.range.min !== r.min || done.range.max !== r.max)) return { min: r.min, max: r.max };
+      return m;
+    });
+  }, [r?.min, r?.max]);
+  const onMarks = (m: ServoMarks) => {
+    setMarksState(m);
+    const done = rangeFromMarks(m);
+    if (done.ok) dispatch({ type: 'edit', name, at: at(), patch: { servoRange: { min: done.range.min, max: done.range.max } } });
+    else if (m.min == null && m.max == null && r) dispatch({ type: 'edit', name, at: at(), patch: { servoRange: null } });
+  };
+  const marked = rangeFromMarks(marks);
+  const servo = k.servo || null;
+  const cmd = useServoCommand(servo ?? '', marked.ok ? marked.range : null);
+  const presets: ServoPreset[] = k.setpoints.map((sp) => ({ name: sp.name, value: sp.value }));
+  // a kept setpoint keeps any other keys it carries (the project file round-trips unknown keys)
+  const toSetpoints = (p: ServoPreset[]) => p.map((q) => ({ ...k.setpoints.find((sp) => sp.name === q.name), name: q.name, value: q.value }));
+  const tester = useTesterGate();
+  const reason = !servo ? 'Pick the servo in Devices first' : tester.reason;
   return (
     <div className="mx-step-body" data-mech-body="calibrate">
       <div className="mx-body-head">
         <h2 className="mx-body-title">Calibrate</h2>
-        <p className="mx-body-hint">Find the servo&rsquo;s safe range: the two positions (0 to 1) it can reach without pushing on anything. Commands outside them are clamped.</p>
+        <p className="mx-body-hint">
+          Find the servo&rsquo;s safe range: jog it to each end it can reach without pushing on anything and mark it. Commands outside the range are clamped. Then name
+          the positions your code uses.
+        </p>
       </div>
-      <p className="mx-callout">
-        <Icon name="info" size={16} />
-        <span>
-          Move {k.servo || 'the servo'} with its card on the Hardware page (Device tester), note where each end is safe, and type the two positions here. The jog-and-mark
-          range finder comes in a later version of Kinetic.
-        </span>
-      </p>
-      <section className="mx-card" aria-labelledby={`${id}-range`}>
-        <h3 id={`${id}-range`} className="mx-card-title">
-          Range
+      <section className="mx-card" aria-labelledby={`${id}-tester`} data-mech-servo-tester>
+        <h3 id={`${id}-tester`} className="mx-card-title">
+          Device tester
         </h3>
+        <p className="mx-note" id={`${id}-why`}>
+          <Icon name="info" size={16} />
+          <span>{tester.text}</span>
+        </p>
+        {tester.action && <div className="mx-actions">{tester.action}</div>}
+      </section>
+      <section className="mx-card" aria-labelledby={`${id}-range`} data-mech-servo-range>
+        <h3 id={`${id}-range`} className="mx-card-title">
+          {servo ? `Range of ${servo}` : 'Range'}
+        </h3>
+        {servo ? (
+          <ServoRangeFinder
+            cmd={cmd}
+            reason={reason}
+            describedBy={`${id}-why`}
+            faulted={tester.faulted}
+            marks={marks}
+            onMarks={onMarks}
+            presets={presets}
+            onPresets={(p) => dispatch({ type: 'edit', name, at: at(), patch: { setpoints: toSetpoints(p) } })}
+          />
+        ) : (
+          <p className="mx-note">
+            <Icon name="info" size={16} />
+            <span>Pick the servo in Devices first.</span>
+          </p>
+        )}
+        <p className="mx-note">
+          <span>Or type the range (0 to 1):</span>
+        </p>
         <div className="mx-form-grid">
           <NumberField label="Min position" min={0} max={1} value={r?.min ?? null} onCommit={(v) => v != null && set({ min: v })} data="servo-min" />
           <NumberField label="Max position" min={0} max={1} value={r?.max ?? null} onCommit={(v) => v != null && set({ max: v })} data="servo-max" />
         </div>
-        <Issues list={issues.filter((i) => i.field === 'servoRange')} />
+        <Issues list={issues.filter((i) => i.field === 'servoRange' || i.field.startsWith('setpoints'))} />
       </section>
       <div className="mx-actions mx-actions-end">{footer}</div>
     </div>
   );
+}
+
+/**
+ * The Device Tester for the servo step: why nothing can be sent yet (null when it can), a sentence for the card, and
+ * the button that INITs the tester (or stops another OpMode first, or stops the tester when the step is done).
+ */
+function useTesterGate(): { reason: string | null; text: string; action: ReactNode; faulted: boolean } {
+  const has = useRobot((s) => s.opModes.some((o) => o.name === DEVICE_TESTER_OPMODE));
+  const state = useRobot((s) => s.opModeState);
+  const connected = useRobot((s) => s.status === 'connected');
+  const live = useRobot((s) => s.source === 'live');
+  const competition = useCompetitionOff();
+  const fault = useRobot((s) => s.values[DIAG_TOPICS.testerFault]);
+  const { busy, act } = useOpModeActions();
+  const running = activeOpModeName(state);
+  const active = running === DEVICE_TESTER_OPMODE;
+  const faulted = active && typeof fault === 'string' && !!fault.trim();
+  if (competition) return { reason: 'Competition mode is on: nothing is sent to the robot', text: 'Competition mode is on: Kinetic sends nothing to the robot.', action: null, faulted };
+  if (!connected || !live) return { reason: 'Needs a live connection to the robot', text: 'Connect to the robot to move the servo.', action: null, faulted };
+  if (!has)
+    return {
+      reason: `The robot has no "${DEVICE_TESTER_OPMODE}" OpMode`,
+      text: `The robot has no "${DEVICE_TESTER_OPMODE}" OpMode. Update the robot code with the current Kinetic robot library.`,
+      action: null,
+      faulted,
+    };
+  if (running && !active)
+    return {
+      reason: `Stop ${running} first`,
+      text: `${running} is running. Stop it, then INIT "${DEVICE_TESTER_OPMODE}" to move the servo.`,
+      action: (
+        <button type="button" className={`btn small ${busy === 'stop' ? 'busy' : ''}`} disabled={!!busy} onClick={() => void act('stop')}>
+          <Icon name="stop" size={14} /> Stop {running}
+        </button>
+      ),
+      faulted,
+    };
+  if (!active)
+    return {
+      reason: 'INIT the device tester first',
+      text: `The servo moves through "${DEVICE_TESTER_OPMODE}". INIT it to jog and mark the servo; a servo holds its position, so keep hands clear.`,
+      action: (
+        <button type="button" className={`btn primary small ${busy === 'init' ? 'busy' : ''}`} disabled={!!busy} onClick={() => void act('init', DEVICE_TESTER_OPMODE)} data-mech-tester-init>
+          <Icon name="play" size={14} /> INIT the device tester
+        </button>
+      ),
+      faulted,
+    };
+  return {
+    reason: null,
+    text: `"${DEVICE_TESTER_OPMODE}" is ${state?.state === 'RUNNING' ? 'running' : 'in INIT'}. Stop it when you are done, before the next test.`,
+    action: (
+      <button type="button" className={`btn small ${busy === 'stop' ? 'busy' : ''}`} disabled={!!busy} onClick={() => void act('stop')} data-mech-tester-stop>
+        <Icon name="stop" size={14} /> Stop the device tester
+      </button>
+    ),
+    faulted,
+  };
 }

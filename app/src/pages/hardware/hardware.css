@@ -206,6 +206,136 @@
   flex: none;
 }
 
+/* Sign check and pair nudge (MECHANISM-TOOLS-SPEC §4.8 (d), (g)): the button, then the result as a badge (mark and
+   word) with the sentence that says what to do, wrapping under it when narrow. */
+.sp-dev-sign {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.sp-dev-sign .sp-sign {
+  flex: none;
+}
+/* beside the button on a card (a row); the pair nudge's result is its own row */
+.sp-dev-sign .sp-check-result {
+  flex: 1 1 160px;
+}
+.sp-check-result {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-2, #d2c8e4);
+}
+.sp-check-result .badge {
+  flex: none;
+}
+.sp-check-text {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Strip chart on a device card (§4.8 (f)): the last 10 s, a legend that names each line and its dash. */
+.sp-dev-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.sp-dev-chart {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--border, #3b2f58);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-2, #110c1a);
+  overflow: hidden;
+}
+.sp-dev-legend-when {
+  font-weight: 600;
+}
+.sp-dev-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-2, #d2c8e4);
+}
+.sp-dev-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sp-dev-swatch {
+  width: 16px;
+  height: 0;
+  border-top: 2.5px solid var(--sw, var(--accent, #b79ce0));
+  flex: none;
+}
+.sp-dev-swatch.dashed {
+  border-top-style: dashed;
+}
+
+/* Paired motors: the two-motor pick (wrapping checkboxes), the power chips with Nudge both, the hint, and the result. */
+.sp-pair {
+  border: 1px solid var(--border, #3b2f58);
+  border-radius: var(--radius, 12px);
+  background: var(--panel-2, #281f40);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.sp-pair-pick {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.sp-pair-legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text, #f5f1fb);
+}
+.sp-pair-motors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  min-width: 0;
+}
+.sp-pair-motor {
+  max-width: 100%;
+  min-width: 0;
+}
+.sp-pair-run {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.sp-pair-run .sp-pair-go {
+  flex: none;
+}
+.sp-pair-hint {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 /* Current limit: label, amps field (or the Off badge), the Current checks switch, and the hint, wrapping as one row. */
 .sp-limit {
   display: flex;
