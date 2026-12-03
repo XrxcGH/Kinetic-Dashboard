@@ -496,7 +496,7 @@ public class KineticTestRunnerTest {
         }
         assertEquals(120, rows);
         assertEquals(3000, r.samples().rowCapacity());
-        // progress readouts from the procedure's progress() (found by reflection)
+        // progress readouts from the procedure's progress() (TestProcedure declares it)
         boolean sawValues = false;
         for (Map<String, Object> p : sink.of("testProgress")) {
             if (p.get("values") != null) sawValues = map(p.get("values")).containsKey("speed");
