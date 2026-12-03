@@ -107,8 +107,8 @@ test('teamLine: number and name, either one, or nothing', () => {
 test('status bar: the team label gives way after the robot name and before the connection text shortens', () => {
   const src = read('../src/shell/StatusBar.tsx');
   const lv = Object.fromEntries([...src.matchAll(/const (LV_[A-Z_]+) = (\d+);/g)].map((m) => [m[1], Number(m[2])]));
-  assert.deepEqual(lv, { LV_NO_VERSION: 1, LV_NO_ROBOT_NAME: 2, LV_NO_TEAM: 3, LV_SHORT_CONN: 4, LV_NO_BATTERY: 5, LV_TIGHT: 6 });
-  assert.match(src, /useFitLevel\(barRef, LV_TIGHT, fitKey\)/, 'the fit runs up to the last level');
+  assert.deepEqual(lv, { LV_NO_VERSION: 1, LV_NO_ROBOT_NAME: 2, LV_NO_TEAM: 3, LV_SHORT_CONN: 4, LV_NO_BATTERY: 5, LV_TIGHT: 6, LV_SHORT_FAULT: 7 });
+  assert.match(src, /useFitLevel\(barRef, LV_SHORT_FAULT, fitKey\)/, 'the fit runs up to the last level (the fault chip shortens last)');
   assert.match(src, /const fitKey = \[[^\]]*teamText[^\]]*\]/, 'the fit key includes the team label');
   assert.match(src, /teamText && level < LV_NO_TEAM/, 'the label shows only when set and below its level');
   assert.match(src, /className="statusbar-team"/);
