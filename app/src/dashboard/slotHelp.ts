@@ -9,8 +9,9 @@
 import type { BindId } from './roleBind.ts';
 
 /**
- * true once DIAGNOSTICS T3 ships `Kinetic.loop()` in the robot library.  Until then the loop-time help shows a note
- * instead of a snippet (Kinetic already times telemetry.update() by itself), and no snippet may name Kinetic.loop.
+ * true once DIAGNOSTICS T3 ships `Kinetic.loop()` in the robot library.  Until then the library does not send the loop
+ * time by itself, so the loop-time help shows a note that points to the guide's snippet (a `loopTime` topic the team
+ * times itself, docs/robot-api.md#default-tabs-loop-time) instead of a snippet, and no snippet may name Kinetic.loop.
  */
 export const KINETIC_LOOP_SHIPPED = false;
 
@@ -42,7 +43,8 @@ export interface SlotHelpEntry {
 
 const KINETIC_IMPORT = 'import com.kinetic.Kinetic;';
 
-const LOOP_NOTE = 'Kinetic times telemetry.update() by itself, so most OpModes need no extra code.';
+const LOOP_NOTE =
+  'The Kinetic library does not send the loop time by itself yet. Time each pass of your loop and send it with the loopTime role; the guide has the line to copy.';
 
 /** Help for each kind of data the default tabs find by role (DEFAULT-TABS-SPEC §5). */
 export const BIND_HELP: Readonly<Record<BindId, SlotHelpEntry>> = {
@@ -60,7 +62,7 @@ export const BIND_HELP: Readonly<Record<BindId, SlotHelpEntry>> = {
     id: 'loopTime',
     label: 'the loop time',
     notFound: 'No loop time yet',
-    hint: 'Start an OpMode to see its loop time. If it stays empty, update the Kinetic library from Code & Deploy.',
+    hint: 'Start an OpMode to see its loop time. If it stays empty, send it from your loop with the loopTime role.',
     why: 'A slow loop makes the robot feel laggy, and the loop time shows it.',
     ...(KINETIC_LOOP_SHIPPED ? { snippet: 'Kinetic.loop();', imports: [KINETIC_IMPORT] } : {}),
     note: LOOP_NOTE,
@@ -70,7 +72,7 @@ export const BIND_HELP: Readonly<Record<BindId, SlotHelpEntry>> = {
     id: 'status',
     label: 'the status line',
     notFound: 'No status line yet',
-    hint: 'One short line your code sends, like Ready or Arm not homed.',
+    hint: 'One short line like “Ready” or “Arm not homed” that your code sends.',
     why: 'The status line tells the drive team, in words, whether the robot is ready.',
     snippet: 'Kinetic.status("ok", "Ready to run");',
     imports: [KINETIC_IMPORT],
@@ -201,7 +203,7 @@ export const CARD_HELP: Readonly<Record<CardHelpId, SlotHelpEntry>> = {
   },
   camera: {
     id: 'camera',
-    label: 'a camera',
+    label: 'a camera stream',
     notFound: 'No camera yet',
     hint: 'A Limelight 3A shows here by itself; for another camera, send its stream address.',
     why: 'The camera card shows what the robot sees.',

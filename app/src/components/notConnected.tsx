@@ -3,32 +3,80 @@
 //   <NotConnected icon="robot" what="its OpModes" />        page-sized empty state (the shared .empty look)
 //   <NotConnected icon="list" what="telemetry" compact />   smaller, for a card
 //
-// Two cases, told apart by the robot store's `noLibrary` (set when a failed connection finds the Robot Controller
-// app answering on port 8080 but nothing on the Kinetic port):
-//   - not reachable: "Not connected", connect from the bar above, and the robot code needs the Kinetic library;
-//   - the robot app runs without the Kinetic library (plain telemetry, Blocks, OnBot Java): say so, and offer to
-//     install it (Code & Deploy), how to add it (Help), and the Robot Controller console (Robot Web Apps).
-// A robot that has the library (and connects) never sees the second case.
+// Three cases:
+//   - competition mode keeps Kinetic off the robot on purpose (API-DESIGN 8.6): say that competition mode is on and
+//     where to turn it off (Settings > Network for the app setting; the Driver Station OpMode or the flag file when
+//     the robot announced it), like the banner and the connection bar.  This case wins over the other two;
+//   - the robot app runs without the Kinetic library (the store's `noLibrary`, set when a failed connection finds the
+//     Robot Controller app answering on port 8080 but nothing on the Kinetic port; plain telemetry, Blocks, OnBot
+//     Java): say so, and offer to install it (Code & Deploy), how to add it (Help), and the Robot Controller console;
+//   - not reachable: "Not connected", connect from the bar above, and the robot code needs the Kinetic library.
+// A robot that has the library (and connects) never sees the last two.
 import type { ReactNode } from 'react';
 import { navigate, openDoc, SETUP_DOC } from '../lib/nav';
 import { useRobot } from '../robot/store';
+import { competitionWaysBack } from '../robot/competitionStatus';
 import { Icon, type IconName } from './icons';
+import { LINE_ICONS, LineIcon } from './LineIcon';
 import { PRODUCT } from '@shared/names';
 import './pageKit.css';
 
 export interface NotConnectedText {
-  /** The robot app answers, but its code has no Kinetic library. */
+  /** The robot app answers, but its code has no Kinetic library (false while competition mode is on). */
   noLibrary: boolean;
+  /** Competition mode keeps Kinetic off the robot: 'local' (the app setting), 'robot' (the robot announced it). */
+  competition: CompetitionOff;
   title: string;
   hint: string;
 }
 
+/** Why competition mode keeps Kinetic off the robot right now, or null when it does not. */
+export type CompetitionOff = 'local' | 'robot' | null;
+
+/** Where the app setting is turned off (the banner's Turn off button does the same). */
+export const COMPETITION_SETTINGS_PLACE = 'Settings > Network';
+/** The short line for status rows (the status bar, the Drive Station). */
+export const COMPETITION_ON_LINE = `Competition mode is on: turn it off in ${COMPETITION_SETTINGS_PLACE}`;
+/** The short line when the robot, not the app, turned Kinetic off. */
+export const COMPETITION_ROBOT_LINE = 'The robot has competition mode on';
+
+/** The competition-mode case: the app setting wins, then the robot's announcement (live only, while not connected). */
+export function useCompetitionOffKind(): CompetitionOff {
+  return useRobot((s) =>
+    s.source === 'replay' ? null : s.competitionLocal ? 'local' : s.competitionRobot != null && s.status !== 'connected' ? 'robot' : null,
+  );
+}
+
+/** The one-line status for competition mode (status bar, Drive Station), or null when it is off. */
+export function competitionLine(kind: CompetitionOff): string | null {
+  return kind === 'local' ? COMPETITION_ON_LINE : kind === 'robot' ? COMPETITION_ROBOT_LINE : null;
+}
+
 /** Title and hint for "not connected" on a page that would show `what` ("its OpModes", "its tunables"). */
 export function useNotConnectedText(what: string): NotConnectedText {
-  const noLibrary = useRobot((s) => s.noLibrary && s.status !== 'connected' && s.source !== 'replay');
+  const competition = useCompetitionOffKind();
+  const host = useRobot((s) => s.host);
+  const noLibrary = useRobot((s) => s.noLibrary && s.status !== 'connected' && s.source !== 'replay') && !competition;
+  if (competition === 'local')
+    return {
+      noLibrary,
+      competition,
+      title: 'Competition mode is on',
+      hint:
+        `${PRODUCT} does not connect to the robot while competition mode is on, so ${what} can't show here. ` +
+        `Turn it off in ${COMPETITION_SETTINGS_PLACE}, or with Turn off on the banner above.`,
+    };
+  if (competition === 'robot')
+    return {
+      noLibrary,
+      competition,
+      title: 'Competition mode is on',
+      hint: `The robot turned ${PRODUCT} off for competition mode, so ${what} can't show here. ${competitionWaysBack(host)} Then press Connect.`,
+    };
   return noLibrary
     ? {
         noLibrary,
+        competition,
         title: `${PRODUCT} isn't in the robot's code`,
         hint:
           `The Control Hub answers, but its code doesn't include the ${PRODUCT} robot library, so ${what} can't show here. ` +
@@ -36,14 +84,27 @@ export function useNotConnectedText(what: string): NotConnectedText {
       }
     : {
         noLibrary,
+        competition,
         title: 'Not connected',
         hint: `Connect to the robot from the bar above to see ${what}. The robot's code needs the ${PRODUCT} robot library.`,
       };
 }
 
 /** The buttons under a "not connected" state. */
-export function SetupActions({ noLibrary, small }: { noLibrary: boolean; small?: boolean }) {
+export function SetupActions({ noLibrary, competition = null, small }: { noLibrary: boolean; competition?: CompetitionOff; small?: boolean }) {
   const sz = small ? ' small' : '';
+  if (competition === 'local') {
+    return (
+      <button
+        className={`btn${sz}`}
+        onClick={() => navigate('settings', { section: 'competition' })}
+        title={`${COMPETITION_SETTINGS_PLACE}: turn competition mode off`}
+      >
+        <Icon name="wifi" size={14} /> Open {COMPETITION_SETTINGS_PLACE}
+      </button>
+    );
+  }
+  if (competition === 'robot') return null;
   if (!noLibrary) {
     return (
       <button className={`btn ghost${sz}`} onClick={() => void openDoc(SETUP_DOC)} title={`How to put the ${PRODUCT} robot library in your robot code`}>
@@ -89,16 +150,21 @@ export function NotConnected({
   className?: string;
 }) {
   const t = useNotConnectedText(what);
+  // The page's own title and hint are for plain "not connected"; the competition and no-library cases keep theirs.
+  const own = !t.noLibrary && !t.competition;
+  const sz = compact ? 18 : 24;
   return (
     <div className={`empty fade-in ${compact ? 'pg-compact' : ''} ${t.noLibrary ? 'nc-nolib' : ''} ${className ?? ''}`}>
       <span className="empty-icon" aria-hidden>
-        {t.noLibrary ? <Icon name="alert" size={compact ? 18 : 24} /> : (iconNode ?? <Icon name={icon} size={compact ? 18 : 24} />)}
+        {t.competition ? <LineIcon d={LINE_ICONS.power} size={sz} className="nc-power" /> : t.noLibrary ? <Icon name="alert" size={sz} /> : (iconNode ?? <Icon name={icon} size={sz} />)}
       </span>
-      <div className="empty-title">{t.noLibrary ? t.title : (title ?? t.title)}</div>
-      <div className="empty-hint">{t.noLibrary ? t.hint : (hint ?? t.hint)}</div>
-      <div className="empty-actions">
-        <SetupActions noLibrary={t.noLibrary} small={compact} />
-      </div>
+      <div className="empty-title">{own ? (title ?? t.title) : t.title}</div>
+      <div className="empty-hint">{own ? (hint ?? t.hint) : t.hint}</div>
+      {t.competition !== 'robot' && (
+        <div className="empty-actions">
+          <SetupActions noLibrary={t.noLibrary} competition={t.competition} small={compact} />
+        </div>
+      )}
     </div>
   );
 }

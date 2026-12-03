@@ -327,3 +327,30 @@ test('every allowed name exists in the robot library source', () => {
   const kinetic = java('Kinetic.java');
   for (const [root, [cls]] of Object.entries(BUILDERS)) assert.match(kinetic, new RegExp(`public static ${cls} ${root}\\(`), `Kinetic.${root} returns ${cls}`);
 });
+
+// ---------------------------------------------------------------------------------------------- W5F copy fixes
+
+test('L4: the camera help title names what the robot sends ("Send a camera stream")', () => {
+  assert.equal(helpTitle(CARD_HELP.camera), 'Send a camera stream');
+  assert.equal(notSentTitle(CARD_HELP.camera), "A camera stream isn't sent yet");
+});
+
+test('L6: the status hint quotes its examples in curly quotes, like the rest of the app', () => {
+  assert.match(BIND_HELP.status.hint, /\u201cReady\u201d or \u201cArm not homed\u201d/);
+  for (const h of ALL_HELP) for (const k of ['hint', 'why', 'note']) assert.doesNotMatch(h[k] ?? '', /(?:^|\s)"[A-Z][^"]*"/, `${h.id}.${k}: no straight quotes around UI words`);
+});
+
+test('the loop-time help does not claim the library sends it, and points to the guide that has the snippet', () => {
+  if (KINETIC_LOOP_SHIPPED) return;
+  const h = BIND_HELP.loopTime;
+  for (const t of [h.hint, h.note ?? '']) {
+    assert.doesNotMatch(t, /times telemetry\.update\(\)|by itself, so|update the Kinetic library/i);
+  }
+  assert.match(h.note ?? '', /loopTime role/);
+  assert.match(h.note ?? '', /guide/);
+  assert.deepEqual(h.doc, { page: 'robot-api.md', anchor: 'default-tabs-loop-time' });
+  // The guide's section really has a loopTime topic snippet to copy.
+  const doc = readFileSync(DOCS + 'robot-api.md', 'utf8');
+  const section = doc.slice(doc.indexOf('### Default tabs: loop time'), doc.indexOf('### Default tabs: status'));
+  assert.match(section, /Kinetic\.topic\("Robot\/LoopMs"\)\.role\(KineticRoles\.LOOP_TIME\)/);
+});

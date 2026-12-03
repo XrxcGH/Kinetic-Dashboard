@@ -85,15 +85,17 @@ export function fieldRect(v: View): BoxRect {
 
 /**
  * The anchor point for a box in a corner of the canvas (info box, legend, tool tip): `inset` px from the canvas edge,
- * except on a side with a tile label band, where it stays inside the field so it never covers the labels.
+ * except on a side with a tile label band, where it stays inside the field so it never covers the labels.  On a band at
+ * the left or right the box's lines share rows with the band's labels, so it keeps `sideInset` px from the field edge
+ * there (default `inset`): enough for its text to stay two em from them.
  */
-export function cornerAnchor(v: View, w: number, h: number, corner: 'tl' | 'tr' | 'bl' | 'br', inset = 6): [number, number] {
+export function cornerAnchor(v: View, w: number, h: number, corner: 'tl' | 'tr' | 'bl' | 'br', inset = 6, sideInset = inset): [number, number] {
   const f = fieldRect(v);
   const b = v.tileBand;
   const banded = (s: Side) => !!b && (b.letters === s || b.numbers === s);
   const left = corner === 'tl' || corner === 'bl';
   const top = corner === 'tl' || corner === 'tr';
-  const x = left ? (banded('left') ? f.x + inset : inset) : banded('right') ? f.x + f.w - inset : w - inset;
+  const x = left ? (banded('left') ? f.x + sideInset : inset) : banded('right') ? f.x + f.w - sideInset : w - inset;
   const y = top ? (banded('top') ? f.y + inset : inset) : banded('bottom') ? f.y + f.h - inset : h - inset;
   return [x, y];
 }

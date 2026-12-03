@@ -366,3 +366,18 @@ test('render: the Button and Number slider widgets keep their output after the e
     assert.match(meta, /min="0" max="90" step="1"/);
   });
 });
+
+test('offlineHint: built from the kinds the card holds, with the Oxford comma (L5)', () => {
+  // Testing's Commands card
+  assert.equal(M.offlineHint({ kinds: ['button'] }), 'Connect to the robot to use its buttons.');
+  // Testing's Setpoints card
+  assert.equal(M.offlineHint({ kinds: ['number'], tunableRoles: ['setpoint'] }), 'Connect to the robot to use its sliders.');
+  // Setup's Robot buttons card
+  assert.equal(M.offlineHint({ kinds: ['button', 'toggle'] }), 'Connect to the robot to use its buttons and toggles.');
+  assert.equal(M.offlineHint({ kinds: ['toggle'] }), 'Connect to the robot to use its toggles.');
+  assert.equal(M.offlineHint({ kinds: ['button', 'toggle', 'number'] }), 'Connect to the robot to use its buttons, toggles, and sliders.');
+  // No kinds saved: every kind
+  assert.equal(M.offlineHint({}), 'Connect to the robot to use its buttons, toggles, and sliders.');
+  assert.equal(M.offlineHint({ kinds: [] }), 'Connect to the robot to use its buttons, toggles, and sliders.');
+  assert.equal(M.offlineHint({ kinds: ['color'] }), 'Connect to the robot to use its buttons, toggles, and sliders.');
+});

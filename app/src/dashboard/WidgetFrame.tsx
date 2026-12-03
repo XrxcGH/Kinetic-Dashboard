@@ -482,7 +482,6 @@ function WidgetFrameImpl({
               role="img"
               aria-label={`Found automatically: ${guessed.join(', ')}. Choose another in settings.`}
               title={`Found automatically: ${guessed.join(', ')}. Choose another in settings.`}
-              style={{ display: 'inline-grid', placeItems: 'center', flex: 'none', width: 16, height: 16, marginRight: 4 }}
             >
               <DashIcon name="search" size={14} />
             </span>

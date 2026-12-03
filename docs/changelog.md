@@ -2,18 +2,18 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.4.0
 
 - Kinetic has its own title bar. The **File**, **Edit**, **View**, **Robot**, and **Help** menus, **Settings**, and **Add widget** sit at the very top, next to the window buttons. Dragging and Snap Layouts work as before, and **Use the Windows title bar** (**Settings > Appearance > Window**) switches back.
 - The Dashboard has more room: its old menu row is gone, and **Auto tabs**, **Lock layout**, **Saved**, and the side-panel button sit at the right end of the tab strip.
-- New **Robot** menu: connect to the Control Hub, a phone, or the simulator; stop the OpMode; start or stop a recording; and open Robot Web Apps or the hardware check.
+- New **Robot** menu: connect to the Control Hub, a phone, or the simulator; stop the OpMode; start or stop a recording; and open **Robot Web Apps** or the **Hardware and device check**.
 - **Edit > Lock layout** shows an open or closed padlock, and **Edit > Clear layout…** empties every tab after you confirm (Ctrl+Z brings it back).
 - Keyboard: Alt or F10 opens the menus, Ctrl+, opens Settings, F1 opens Help, F11 switches to full screen, and Ctrl+= / Ctrl+- / Ctrl+0 change the UI scale.
 - New **Fit beside the Driver Station** setting: Kinetic fills the screen except for a strip on the right, left, or bottom that you keep for the FTC Driver Station (for example a mirrored Driver Hub).
 - New setting **Always show a Send button on text inputs** (on by default). Turn it off and **Send** appears only while you have unsent text. Enter always sends.
 - **Settings > Developer** can open the developer tools in the installed app.
 - New default tabs: **Setup**, **Autonomous**, **TeleOp**, **Testing**, and **Tuning**, sized for your window. Each card finds its data by what it means (its role), so the tabs work for any robot. Your current tabs stay until you choose: **See them…** offers **Open as a new layout**, **Reset to defaults…**, or **Keep my tabs**, and **File > Open the default tabs as a new layout** opens them later.
-- When a card has no data yet, it says why and offers **Show me how**: the few lines of robot code that send that value, with **Copy** and a link to the guide. **What's missing?** lists every value the default tabs are still waiting for.
+- When a card has no data yet, it says why. **Show me how** gives the few lines of robot code that send that value, with **Copy** and a link to the guide. **What's missing?** lists every value the default tabs are still waiting for, each with its own **Show me how**.
 - Six new widgets: **Robot status**, **Readouts**, **Robot inputs**, **Mechanisms**, **Robot speed**, and **Tunables**. The **Radial gauge** gains **Scale**, amber and red thresholds, and a **Target topic**.
 - Widgets find your robot's data by its role, not by one team's topic names. A card found that way says **Found automatically**, and its settings show the **Data source**. A topic you pick yourself always wins.
 - The flywheel tuner, shot table, and trajectory widgets pick your shooter mechanism automatically, and the new **Mechanism** setting can choose any other (for example an arm). The PID tuner uses the live gains your code sends with `Kinetic.pidf`.
@@ -21,10 +21,12 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - The Field widget always follows your robot's odometry pose, even while an auto runs. The vision pose is a faded ghost that disappears after 1 second, and **Vision ghost** can turn it off.
 - New **Competition mode** setting (**Settings > Network**). It keeps the laptop from connecting to the robot, as the FTC rules require during matches, and turned on while connected it also tells the robot to turn Kinetic off. The connection bar then says **Off: competition mode**.
 - The **Tunables** page shows labels, units, ranges, and descriptions from `@KineticTunable`. It refuses values outside the range, shows **Locked while running** when a value can change only while no OpMode runs, and **Snapshot…** lists every value that differs from your code.
+- Gauges and dials are easier to read: the needle no longer runs through the value, small dials keep their end labels, and gauges, dials, and bars take keyboard focus. Number bars and the voltage view have a new **Scale** setting (**Even** or **Nice numbers**), and battery bars now label 4, 6, 8, 10, and 12 V.
 - Robot library: each pose or path can name its own field frame, and changing the field frame or robot size updates the Field widget right away.
 - Robot library: the AprilTag adapter ignores tags with no place on the field when it computes the robot pose, and prefers the best detection (more tags first, then the closest tag).
 - Robot library: two new roles, `gamePiece` and `loopTime`, for the default tabs' **Game piece** and **Loop time** cards.
 - Robot library: a web page from another site can still read the robot's data, but only the Kinetic app can write or delete files on the robot.
+- Robot library: odometry adapters (Pedro Pathing, Road Runner, Pinpoint, OTOS, and the others) now mark their field pose as odometry, so the Field widget follows it while an auto runs. The app also recognizes that pose from an older library.
 
 ## 1.3.0
 
