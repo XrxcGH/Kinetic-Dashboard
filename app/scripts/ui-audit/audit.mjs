@@ -240,6 +240,9 @@ function combos(simOk, presets) {
   // Deep combos also visit a tab of Text inputs; in the dark ones Send shows only while there is text to send.
   const deep = (theme) => ({ deep: true, textInput: true, ...(theme === 'dark' ? { appSettings: { textInputSendButton: false } } : {}) });
   const THEMES = ['dark', 'light'];
+  // Hardware and Settings, deep, at the min size: visitHardware (the Device tester under the tester lock, and Settings >
+  // Network > Robot health), and every Settings tab.
+  const HARDWARE_MIN = () => ({ deep: true, pages: ['hardware', 'settings'], tags: ['hardware-settings'] });
   if (QUICK) {
     c('m', 'dark', deep('dark'));
     c('m', 'light', deep('light'));
@@ -249,6 +252,7 @@ function combos(simOk, presets) {
     c('m', 'light', { conn: 'disconnected' });
     for (const theme of THEMES) c('m', theme, COMPETITION);
     for (const theme of THEMES) c('min', theme, { pages: ['drivetuning'], tags: ['drivetuning-only'] });
+    for (const theme of THEMES) c('min', theme, HARDWARE_MIN());
     if (RUNNING && simOk) {
       c('m', 'dark', { run: 'teleop' });
       c('m', 'dark', { run: 'auto' });
@@ -259,6 +263,9 @@ function combos(simOk, presets) {
     for (const theme of THEMES) c('min', theme, { ...deep(theme), pages: ['dashboard'], tags: ['dashboard-only'] });
     // Drive Tuning at Kinetic's smallest window: every step, the result card, Apply, and Confirm (item 7 plan S11d).
     for (const theme of THEMES) c('min', theme, { pages: ['drivetuning'], tags: ['drivetuning-only'] });
+    // Hardware at Kinetic's smallest window: the Hubs card, Hub LED codes, Loop time, the Device tester, and Settings
+    // with its Robot health card (DIAGNOSTICS plan T6 and T13).
+    for (const theme of THEMES) c('min', theme, HARDWARE_MIN());
     for (const size of ['s', 'm', 'l']) for (const theme of THEMES) c(size, theme, { scale: 1.25 });
     for (const size of ['m', 'l']) for (const theme of THEMES) c(size, theme, { accent: GOLD });
     for (const size of ['s', 'm', 'l']) for (const theme of THEMES) c(size, theme, { conn: 'disconnected' });

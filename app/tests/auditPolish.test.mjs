@@ -1,0 +1,92 @@
+// S2W7 audit polish: the layout and contrast fixes behind four UI audit findings, guarded as source and as colors.
+//   Drive Station  the Telemetry header's OpMode chip shortens any team's OpMode name with an ellipsis (an inner
+//                  .truncate: the chip is a flex box, so text-overflow on the chip itself clipped without one), may
+//                  take the header's whole row first, and keeps the full name in its tooltip and for screen readers
+//   Dashboard      a widget title longer than its card is an intended ellipsis with the full title in the tooltip
+//   Logs           the info pill on a hovered row has no team-color tint, so its text reads at 4.5:1 for every team
+//                  color in both themes (the tint over --panel-hover gave 4.46:1)
+//   Settings       the Developer tab's banner text fills the banner's row (even left and right padding)
+// Run: npm test   (Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { contrast, over, parseHex } from '../shared/colorMath.ts';
+import { ACCENT_PRESETS } from '../src/lib/accentPresets.ts';
+import { THEME, accentVariables } from '../src/lib/accent.ts';
+
+const src = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
+/** The declarations of the first rule whose selector is exactly `selector`. */
+function rule(css, selector) {
+  const i = css.indexOf(`${selector} {`);
+  assert.ok(i >= 0, `no rule for ${selector}`);
+  return css.slice(i, css.indexOf('}', i));
+}
+
+test('Drive Station: the OpMode chip ellipsizes inside, with the full name in its tooltip and for screen readers', () => {
+  const tsx = src('pages/DriverPage.tsx');
+  const at = tsx.indexOf('ds-tel-op');
+  const chip = tsx.slice(tsx.lastIndexOf('<span', at), at + 320);
+  assert.ok(!/className="chip[^"]*\btruncate\b/.test(chip), 'the chip itself is not .truncate (a flex box clips without an ellipsis)');
+  assert.match(chip, /title=\{`OpMode: \$\{telemetry\.opMode\}`\}/);
+  assert.match(chip, /data-audit-allow-truncate/);
+  assert.match(chip, /<span className="sr-only">OpMode: <\/span>/);
+  assert.match(chip, /<span className="truncate">\{telemetry\.opMode\}<\/span>/);
+  const css = rule(src('pages/driver/driver.css'), '.ds-tel-head .chip.ds-tel-op');
+  assert.match(css, /min-width:\s*0/);
+  assert.match(css, /max-width:\s*100%/);
+  assert.match(css, /position:\s*relative/, 'the sr-only label is placed inside the chip');
+  assert.match(rule(src('pages/driver/driver.css'), '.ds-tel-head'), /flex-wrap:\s*wrap/, 'a long name moves to its own row first');
+});
+
+test('Dashboard: a widget title that does not fit is an intended ellipsis with the full title as its tooltip', () => {
+  const tsx = src('dashboard/WidgetFrame.tsx');
+  const at = tsx.indexOf('className="wf-name truncate"');
+  assert.ok(at >= 0);
+  const span = tsx.slice(at, tsx.indexOf('>', tsx.indexOf('data-audit-allow-truncate', at)));
+  assert.match(span, /title=\{titleHint\}/);
+  assert.match(span, /data-audit-allow-truncate/);
+  // every titleHint starts with the title (the audit's clip-text-allowed check, and the tooltip a user reads)
+  const hint = tsx.slice(tsx.indexOf('const titleHint'), tsx.indexOf(';', tsx.indexOf('const titleHint')));
+  assert.match(hint, /\?\s*title\s*:/);
+  const literals = hint.match(/`[^`]*`/g) ?? [];
+  assert.ok(literals.length >= 2);
+  for (const l of literals) assert.ok(l.startsWith('`${title}'), `titleHint starts with the title: ${l.slice(0, 40)}`);
+  assert.match(tsx, /aria-label=\{`\$\{title\} widget/);
+});
+
+test('Logs: the hovered info pill drops its tint and draws an outline in --info', () => {
+  const css = src('pages/logs/logs.css');
+  const r = rule(css, '.log-row.info:hover .log-lvl');
+  assert.match(r, /background:\s*transparent/);
+  assert.match(r, /box-shadow:\s*inset 0 0 0 1px var\(--info/);
+  assert.match(rule(css, '.log-row:hover'), /background:\s*var\(--panel-hover\)/);
+});
+
+test('Logs: the info level text reads at 4.5:1 on a hovered row and on a plain row, for every team color, both themes', () => {
+  const brand = src('styles/brand.css');
+  for (const mode of ['dark', 'light']) {
+    const t = THEME[mode];
+    for (const p of ACCENT_PRESETS) {
+      const v = accentVariables(p.hex, mode);
+      const info = parseHex(v['--info']);
+      const softA = Number(/rgba\([^)]*,\s*([\d.]+)\)/.exec(v['--info-soft'])[1]);
+      // hovered row: the pill is transparent on --panel-hover
+      const hover = contrast(info, t.panelHover);
+      assert.ok(hover >= 4.5, `${mode} ${p.name}: hovered ${hover.toFixed(2)}:1`);
+      // a plain row on a panel: the pill keeps its tint
+      for (const s of [t.panel, t.panel2]) {
+        const plain = contrast(info, over(info, softA, s));
+        assert.ok(plain >= 4.5, `${mode} ${p.name}: plain ${plain.toFixed(2)}:1`);
+      }
+    }
+  }
+  // the brand.css defaults the presets start from
+  assert.match(brand, /--info: #b79ce0;/);
+  assert.match(brand, /--info: #6b4a94;/);
+});
+
+test('Settings: the Developer banner text fills the banner row', () => {
+  const css = rule(src('pages/settings/settings.css'), '.settings-banner > div');
+  assert.match(css, /flex:\s*1 1 auto/);
+  assert.match(css, /min-width:\s*0/);
+});

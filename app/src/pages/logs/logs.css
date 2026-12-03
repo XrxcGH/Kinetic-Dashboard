@@ -260,6 +260,13 @@
   color: var(--info, var(--accent));
   background: var(--info-soft, var(--accent-soft));
 }
+/* A hovered row is --panel-hover: the team color's tint on top of it can take the level text under 4.5:1 (4.46:1 for
+   the default color in the dark theme), so the info pill becomes an outline there, like warn and error.  --info is
+   the team-derived accent, which lib/accent.ts keeps at 4.5:1 or more on --panel-hover for every team color. */
+.log-row.info:hover .log-lvl {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--info, var(--accent));
+}
 .log-row.warn {
   background: var(--warn-soft);
   box-shadow: inset 3px 0 0 var(--warn);

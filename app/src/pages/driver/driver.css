@@ -868,8 +868,13 @@
 .ds-tel-head {
   flex-wrap: wrap;
 }
+/* The OpMode chip: as wide as its name, up to the header's whole row (the header wraps, so a long name moves to its
+   own line before it is shortened); past that the name ends in an ellipsis (the inner .truncate: text-overflow does
+   not apply to the chip's own text, since the chip is a flex box). */
 .ds-tel-head .chip.ds-tel-op {
-  max-width: 40%;
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
 }
 .ds-font {
   display: inline-flex;
