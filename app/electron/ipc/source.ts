@@ -1,8 +1,25 @@
-// source.* : write live-tuned values back into the Java source; read each field's Javadoc; scan for gamepad uses.
+// source.* : write live-tuned values back into the Java source (Tunables, Drive Tuning, Mechanisms); read each field's
+// Javadoc; scan for gamepad uses; create a new file without ever replacing one.  Every write follows
+// MECHANISM-TOOLS-SPEC §4.2.5 rule 7: a backup copy first, a re-check that the file has not changed since the preview
+// (baseHash), and an atomic write.
+import { app } from 'electron';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import type { ControlScanHit, FieldDoc, SourceEdit, TunableChange } from '../../shared/ipc';
+import type {
+  BackupInfo,
+  ControlScanHit,
+  CreateFileResult,
+  FieldDoc,
+  SourceEdit,
+  SourceWriteOptions,
+  TargetEdit,
+  TargetEditResult,
+  TunableChange,
+} from '../../shared/ipc';
+import { autoFileHash } from '../../shared/protocol';
+import { writeAtomic } from '../lib/atomicWrite';
 import { scanProjectControls } from '../lib/controlScan';
+import { applyTargetEdits, checkTargetEdits } from '../lib/javaPatterns';
 import { applyTunablesToSource, fieldDocsInSource, splitClassName } from '../lib/javaSource';
 import { findFiles } from './files';
 import { TEAMCODE_JAVA } from './project';
@@ -48,10 +65,110 @@ function checkChanges(v: unknown): TunableChange[] {
   });
 }
 
-export async function writeTunables(dirArg: unknown, changesArg: unknown, dryRunArg: unknown): Promise<SourceEdit[]> {
+// ---------------------------------------------------------------------------------------------------------------
+// Save infrastructure shared by every writer (backup, re-check, exclusive create)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The suffix of the copy kept beside a source file before Kinetic changes it. */
+export const SOURCE_BACKUP_SUFFIX = '.kinetic-bak';
+/** The largest file source.createFile writes (4 MB). */
+export const CREATE_FILE_MAX_BYTES = 4 * 1024 * 1024;
+
+/** The optional opts argument of writeTunables and writeTargets. */
+export function sourceWriteOptions(v: unknown): SourceWriteOptions {
+  if (v === undefined || v === null) return {};
+  if (typeof v !== 'object') throw new Error('opts must be an object');
+  const b = (v as SourceWriteOptions).baseHashes;
+  if (b === undefined || b === null) return {};
+  if (typeof b !== 'object' || Array.isArray(b) || Object.values(b).some((h) => typeof h !== 'string')) {
+    throw new Error('opts.baseHashes must map file paths to hashes');
+  }
+  return { baseHashes: { ...b } };
+}
+
+/** The preview's hash of a file: by the absolute path, else by one of the other names the request used. */
+function expectedHash(opts: SourceWriteOptions, file: string, aliases: string[] = []): string | undefined {
+  const b = opts.baseHashes;
+  if (!b) return undefined;
+  for (const k of [file, ...aliases]) if (Object.prototype.hasOwnProperty.call(b, k)) return b[k];
+  return undefined;
+}
+
+/** "<file> changed since the preview" (one message for every writer). */
+export function staleMessage(file: string): string {
+  return `${path.basename(file)} changed since the preview, so nothing was written to it. Preview the changes again.`;
+}
+
+/**
+ * Copies a file's bytes (as read before the change) to `<file>.kinetic-bak`; when that copy cannot be written (a
+ * read-only project folder, a locked or odd path), to `<appDataDir>/source-backups/` instead (dated name).  Both copies
+ * are written atomically; when neither can be written the first error is thrown and the caller writes nothing.
+ */
+export async function backupFile(file: string, bytes: Uint8Array, appDataDir: () => string, now = Date.now()): Promise<BackupInfo> {
+  const beside = file + SOURCE_BACKUP_SUFFIX;
+  let first: unknown;
+  try {
+    await writeAtomic(beside, bytes);
+    return { file, backup: beside, inAppData: false, time: now };
+  } catch (e) {
+    first = e;
+  }
+  const stamp = new Date(now).toISOString().replace(/[:.]/g, '-');
+  const backup = path.join(appDataDir(), 'source-backups', `${stamp}-${autoFileHash(file)}-${path.basename(file)}${SOURCE_BACKUP_SUFFIX}`);
+  try {
+    await writeAtomic(backup, bytes);
+  } catch {
+    throw first;
+  }
+  return { file, backup, inAppData: true, time: now };
+}
+
+const userDataDir = () => app.getPath('userData');
+
+/** The file's bytes as a Uint8Array view. */
+async function readBytes(file: string): Promise<Uint8Array> {
+  const buf = await fsp.readFile(file);
+  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+}
+
+/**
+ * source.createFile: creates a new file (and its folders) only when it does not exist; an existing file is never
+ * replaced (created false, with its hash).  The text goes to a temporary file first, then is linked into place, so the
+ * file appears whole or not at all (a plain exclusive create where links are not supported).
+ */
+export async function createFile(pathArg: unknown, textArg: unknown): Promise<CreateFileResult> {
+  const file = absPath(pathArg, 'path');
+  const text = str(textArg, 'text');
+  if (Buffer.byteLength(text, 'utf8') > CREATE_FILE_MAX_BYTES) throw new Error(`The text is larger than ${CREATE_FILE_MAX_BYTES} bytes`);
+  const existing = async (): Promise<CreateFileResult> => ({ file, created: false, hash: autoFileHash(await readBytes(file)) });
+  await fsp.mkdir(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+  try {
+    await fsp.writeFile(tmp, text, { encoding: 'utf8', flag: 'wx' });
+    try {
+      await fsp.link(tmp, file);
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code ?? '';
+      if (code === 'EEXIST') return await existing();
+      if (!['EPERM', 'ENOTSUP', 'EXDEV', 'ENOSYS', 'EINVAL'].includes(code)) throw e;
+      try {
+        await fsp.writeFile(file, text, { encoding: 'utf8', flag: 'wx' });
+      } catch (e2) {
+        if ((e2 as NodeJS.ErrnoException).code === 'EEXIST') return await existing();
+        throw e2;
+      }
+    }
+  } finally {
+    await fsp.rm(tmp, { force: true }).catch(() => undefined);
+  }
+  return { file, created: true, hash: autoFileHash(text) };
+}
+
+export async function writeTunables(dirArg: unknown, changesArg: unknown, dryRunArg: unknown, optsArg?: unknown): Promise<SourceEdit[]> {
   const dir = absPath(dirArg, 'projectDir');
   const changes = checkChanges(changesArg);
   const dryRun = dryRunArg !== false;
+  const opts = sourceWriteOptions(optsArg);
   const cache = new Map<string, string | null>();
   const byFile = new Map<string, TunableChange[]>();
   const edits: SourceEdit[] = [];
@@ -65,16 +182,27 @@ export async function writeTunables(dirArg: unknown, changesArg: unknown, dryRun
   }
   for (const [file, list] of byFile) {
     let text: string;
+    let bytes: Uint8Array;
     try {
-      text = await fsp.readFile(file, 'utf8');
+      bytes = await readBytes(file);
+      text = Buffer.from(bytes).toString('utf8');
     } catch (e) {
       for (const c of list) edits.push(failed(file, c, `Cannot read ${file}: ${e}`));
       continue;
     }
+    const baseHash = autoFileHash(bytes);
+    const expected = expectedHash(opts, file);
     try {
       const res = applyTunablesToSource(text, file, list);
+      for (const e of res.edits) e.baseHash = baseHash;
+      if (expected !== undefined && expected !== baseHash) {
+        for (const e of res.edits) Object.assign(e, { ok: false, stale: true, error: staleMessage(file), after: e.before });
+      } else if (!dryRun && res.text !== text) {
+        const backup = await backupFile(file, bytes, userDataDir);
+        await writeAtomic(file, res.text);
+        for (const e of res.edits) e.backup = backup.backup;
+      }
       edits.push(...res.edits);
-      if (!dryRun && res.text !== text) await fsp.writeFile(file, res.text, 'utf8');
     } catch (e) {
       for (const c of list) edits.push(failed(file, c, errText(e)));
     }
@@ -82,6 +210,90 @@ export async function writeTunables(dirArg: unknown, changesArg: unknown, dryRun
   // Same order as the request.
   const order = new Map(changes.map((c, i) => [`${c.className}#${c.field}`, i]));
   return edits.sort((a, b) => (order.get(`${a.className}#${a.field}`) ?? 0) - (order.get(`${b.className}#${b.field}`) ?? 0));
+}
+
+/** A TargetEdit's .java file: absolute inside the project folder (symlinks resolved where the path exists). */
+async function targetFile(dir: string, realDir: string, rel: string): Promise<{ file: string; problem?: { status: 'missing' | 'manual'; error: string } }> {
+  const file = path.resolve(dir, rel);
+  const inside = (root: string, p: string) => {
+    const r = path.relative(root, p);
+    return r !== '' && !r.startsWith('..') && !path.isAbsolute(r);
+  };
+  if (!inside(dir, file)) return { file, problem: { status: 'missing', error: `${rel} is outside the project folder` } };
+  if (!/\.java$/i.test(file)) return { file, problem: { status: 'manual', error: `Kinetic writes only .java files (${path.basename(file)} is read-only for now)` } };
+  const real = await fsp.realpath(file).catch(() => null);
+  if (real && !inside(realDir, real)) return { file, problem: { status: 'missing', error: `${rel} is outside the project folder (a link points elsewhere)` } };
+  return { file };
+}
+
+function targetFailure(file: string, e: TargetEdit, status: TargetEditResult['status'], error: string, baseHash = ''): TargetEditResult {
+  const r: TargetEditResult = { file, field: e.member, className: e.classChain.join('$'), line: 0, before: '', after: '', ok: false, error, status, baseHash };
+  if (e.id !== undefined) r.id = e.id;
+  return r;
+}
+
+/**
+ * source.writeTargets (Drive Tuning, Mechanisms): one result per edit in request order.  Groups the edits by file,
+ * applies them through javaPatterns.applyTargetEdits, and on a real write re-checks opts.baseHashes, backs the file up,
+ * and writes it atomically.  A dry run is the preview: the same results, nothing written.
+ */
+export async function writeTargets(dirArg: unknown, editsArg: unknown, dryRunArg: unknown, optsArg?: unknown): Promise<TargetEditResult[]> {
+  const dir = absPath(dirArg, 'projectDir');
+  const edits = checkTargetEdits(editsArg);
+  const dryRun = dryRunArg !== false;
+  const opts = sourceWriteOptions(optsArg);
+  const realDir = await fsp.realpath(dir).catch(() => dir);
+  const results: TargetEditResult[] = new Array(edits.length);
+  const byFile = new Map<string, { idx: number[]; names: Set<string> }>();
+  for (let i = 0; i < edits.length; i++) {
+    const t = await targetFile(dir, realDir, edits[i].file);
+    if (t.problem) {
+      results[i] = targetFailure(t.file, edits[i], t.problem.status, t.problem.error);
+      continue;
+    }
+    const g = byFile.get(t.file) ?? { idx: [], names: new Set<string>() };
+    g.idx.push(i);
+    g.names.add(edits[i].file);
+    byFile.set(t.file, g);
+  }
+  for (const [file, g] of byFile) {
+    const list = g.idx.map((i) => edits[i]);
+    let bytes: Uint8Array;
+    try {
+      bytes = await readBytes(file);
+    } catch (e) {
+      const msg = (e as NodeJS.ErrnoException).code === 'ENOENT' ? `No file ${path.relative(dir, file)} in the project` : `Cannot read ${file}: ${errText(e)}`;
+      g.idx.forEach((i) => (results[i] = targetFailure(file, edits[i], 'missing', msg)));
+      continue;
+    }
+    const text = Buffer.from(bytes).toString('utf8');
+    const baseHash = autoFileHash(bytes);
+    const out = applyTargetEdits(text, file, list);
+    for (const r of out.results) r.baseHash = baseHash;
+    const expected = expectedHash(opts, file, [...g.names]);
+    if (expected !== undefined && expected !== baseHash) {
+      for (const r of out.results) Object.assign(r, { status: 'stale', ok: false, stale: true, error: staleMessage(file), after: r.before });
+    } else if (!dryRun && out.text !== text) {
+      try {
+        const backup = await backupFile(file, bytes, userDataDir);
+        await writeAtomic(file, out.text);
+        for (const r of out.results) {
+          if (r.status !== 'ok') continue;
+          r.backup = backup.backup;
+          r.backupInfo = backup;
+        }
+      } catch (e) {
+        // Nothing was written to this file (the backup comes first and the write is atomic); the other files still are.
+        const error = `${path.basename(file)} could not be saved, so nothing was written to it: ${errText(e)}`;
+        for (const r of out.results) {
+          if (r.status !== 'ok') continue;
+          Object.assign(r, { status: 'manual', ok: false, error, manualText: r.after, after: r.before });
+        }
+      }
+    }
+    g.idx.forEach((i, k) => (results[i] = out.results[k]));
+  }
+  return results;
 }
 
 export async function fieldDocs(dirArg: unknown, namesArg: unknown): Promise<FieldDoc[]> {

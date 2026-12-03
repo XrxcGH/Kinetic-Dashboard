@@ -12,7 +12,7 @@ import { killProc } from './proc';
 import { installLib, projectInfo } from './project';
 import { downloadRobotLog, downloadSource, downloadSourceAsProject } from './robot';
 import { settingsHandlers } from './settings';
-import { fieldDocs, scanControls, writeTunables } from './source';
+import { createFile, fieldDocs, scanControls, writeTargets, writeTunables } from './source';
 import { storageHandlers } from './storage';
 import { detectTools, openInAndroidStudio, openInVSCode, openRevHardwareClient } from './tools';
 import { str, type Handler } from './util';
@@ -44,6 +44,8 @@ const handlers: Record<Channel, Handler> = {
   'robot.downloadSourceAsProject': downloadSourceAsProject,
   'robot.downloadRobotLog': downloadRobotLog,
   'source.writeTunables': writeTunables,
+  'source.writeTargets': writeTargets,
+  'source.createFile': createFile,
   'source.fieldDocs': fieldDocs,
   'source.scanControls': scanControls,
 };

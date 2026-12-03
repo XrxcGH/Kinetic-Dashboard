@@ -1,6 +1,6 @@
 // git.* channels and the git part of project.info.  Every call is `git -C <dir> ...` without a shell.
 import path from 'node:path';
-import type { CommandResult, GitBranch, GitCommit, ProcHandle, ProjectInfo } from '../../shared/ipc';
+import type { CommandResult, GitBranch, GitCommit, GitFileStatus, ProcHandle, ProjectInfo } from '../../shared/ipc';
 import { parseStatus } from '../lib/parse';
 import { startProc } from './proc';
 import { absPath, notOption, run, str, type Handler } from './util';
@@ -116,7 +116,30 @@ async function commit(dirArg: unknown, messageArg: unknown, filesArg: unknown): 
   return git(dir, ['commit', '-a', '-m', message]);
 }
 
+/**
+ * git.status(dir, file?): uncommitted changes of the work tree or of one file (porcelain v1 -z through parseStatus, as
+ * gitInfo reads it), so a writer can warn before it edits a file with the student's own changes (MECHANISM-TOOLS-SPEC
+ * §4.2.5 rule 7).  A folder outside git (or no git installed) answers repo false; it never throws for that.
+ */
+export async function gitStatus(dirArg: unknown, fileArg?: unknown): Promise<GitFileStatus> {
+  const dir = absPath(dirArg, 'dir');
+  const file = fileArg === undefined || fileArg === null || fileArg === '' ? null : str(fileArg, 'file');
+  if (file !== null && file.includes('\0')) throw new Error('file is invalid');
+  const none: GitFileStatus = { repo: false, tracked: false, dirty: false, files: [] };
+  const inside = await git(dir, ['rev-parse', '--is-inside-work-tree'], 10_000);
+  if (!inside.ok || inside.stdout.trim() !== 'true') return none;
+  // :(literal) so a file name with *, ?, or [ in it is never read as a pattern.
+  const spec = file === null ? [] : ['--', ':(literal)' + (path.isAbsolute(file) ? path.relative(dir, file) || '.' : file).replace(/\\/g, '/')];
+  const st = await git(dir, ['status', '--porcelain=v1', '-z', '--untracked-files=all', ...spec], 20_000);
+  if (!st.ok) return { ...none, repo: true, tracked: file === null };
+  const files = parseStatus(st.stdout).files.map((f) => f.replace(/\\/g, '/'));
+  let tracked = true;
+  if (file !== null) tracked = (await git(dir, ['ls-files', '--error-unmatch', ...spec], 10_000)).ok;
+  return { repo: true, tracked, dirty: files.length > 0, files };
+}
+
 export const gitHandlers = {
+  'git.status': gitStatus,
   'git.branches': branches,
   'git.checkout': checkout,
   'git.fetch': (dir) => git(absPath(dir, 'dir'), ['fetch', '--prune'], 120_000),
