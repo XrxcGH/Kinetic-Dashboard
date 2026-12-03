@@ -1,0 +1,295 @@
+{
+  "format": "kinetic.season/1",
+  "id": "ftc-2025-decode",
+  "name": "DECODE",
+  "years": "2025-26",
+  "program": "FTC",
+  "note": "Test fixture, never shipped (PRACTICE-MATCH-SPEC 4.3). Synthetic data: numbers from the DECODE manual, headlines in Kinetic's own words. It proves levels with an alliance bonus, a pattern with a match setup (MOTIF), zone-conditioned launching, and ranking point tiers.",
+  "activeFrom": "2025-09-01",
+  "activeTo": "2026-08-31",
+  "source": {
+    "document": "Competition Manual",
+    "version": "test",
+    "url": "https://ftc-resources.firstinspires.org/ftc/archive/2026/game/manual",
+    "checkedOn": "2026-12-02",
+    "note": "Run G F2.10."
+  },
+  "alliances": [
+    "red",
+    "blue"
+  ],
+  "robotsPerAlliance": 2,
+  "periods": [
+    {
+      "id": "auto",
+      "label": "AUTO",
+      "seconds": 30,
+      "driverControl": false
+    },
+    {
+      "id": "transition",
+      "label": "Transition",
+      "seconds": 8,
+      "driverControl": false,
+      "scoring": "penalized"
+    },
+    {
+      "id": "teleop",
+      "label": "TELEOP",
+      "seconds": 120,
+      "driverControl": true
+    }
+  ],
+  "cues": [
+    {
+      "id": "final20",
+      "label": "Final 20 seconds",
+      "phase": "teleop",
+      "remainingS": 20,
+      "style": "endgame"
+    }
+  ],
+  "elements": [
+    {
+      "id": "purple",
+      "label": "Purple ARTIFACT",
+      "colorName": "purple"
+    },
+    {
+      "id": "green",
+      "label": "Green ARTIFACT",
+      "colorName": "green"
+    }
+  ],
+  "staging": {
+    "preload": {
+      "element": "purple",
+      "count": 3
+    },
+    "startInZones": []
+  },
+  "achievements": [
+    {
+      "id": "leave",
+      "label": "LEAVE",
+      "input": "toggle",
+      "points": {
+        "auto": 3
+      },
+      "assess": "endOfAuto"
+    },
+    {
+      "id": "classified",
+      "label": "CLASSIFIED",
+      "input": "counter",
+      "points": {
+        "auto": 3,
+        "teleop": 3
+      },
+      "assess": "live"
+    },
+    {
+      "id": "overflow",
+      "label": "OVERFLOW",
+      "input": "counter",
+      "points": {
+        "auto": 1,
+        "teleop": 1
+      },
+      "assess": "live"
+    },
+    {
+      "id": "depot",
+      "label": "DEPOT",
+      "input": "counter",
+      "points": {
+        "teleop": 1
+      },
+      "assess": "atRest"
+    },
+    {
+      "id": "pattern",
+      "label": "PATTERN",
+      "input": "pattern",
+      "pattern": {
+        "slots": 9,
+        "setup": "motif",
+        "perMatch": {
+          "auto": 2,
+          "teleop": 2
+        }
+      },
+      "assess": [
+        "endOfAuto",
+        "endOfMatch"
+      ]
+    },
+    {
+      "id": "base",
+      "label": "BASE",
+      "input": "levels",
+      "levels": [
+        {
+          "id": "partial",
+          "label": "Partly in BASE",
+          "points": 5
+        },
+        {
+          "id": "full",
+          "label": "Fully in BASE",
+          "points": 10
+        }
+      ],
+      "allianceBonus": {
+        "when": {
+          "allRobots": "full"
+        },
+        "points": 10
+      },
+      "assess": "endOfMatch"
+    }
+  ],
+  "rankingPoints": [
+    {
+      "id": "movement",
+      "label": "MOVEMENT",
+      "rp": 1,
+      "metric": "points:leave+base",
+      "threshold": {
+        "default": 16,
+        "regional": 21,
+        "championship": 21
+      },
+      "note": "Tiers: default, regional, and championship."
+    },
+    {
+      "id": "goal",
+      "label": "GOAL",
+      "rp": 1,
+      "metric": "count:classified+overflow",
+      "threshold": {
+        "default": 36,
+        "regional": 42,
+        "championship": 67
+      },
+      "note": "Tiers: default, regional, and championship."
+    },
+    {
+      "id": "patternRp",
+      "label": "PATTERN",
+      "rp": 1,
+      "metric": "points:pattern",
+      "threshold": {
+        "default": 18,
+        "regional": 22,
+        "championship": 22
+      },
+      "note": "Tiers: default, regional, and championship."
+    },
+    {
+      "id": "win",
+      "label": "WIN",
+      "rp": 3
+    },
+    {
+      "id": "tie",
+      "label": "TIE",
+      "rp": 1
+    }
+  ],
+  "tiebreakers": [
+    "rankingScore",
+    "avg:points:noFouls",
+    "avg:points:base",
+    "random"
+  ],
+  "fouls": {
+    "minor": 5,
+    "major": 15,
+    "creditTo": "opponent"
+  },
+  "rules": [
+    {
+      "id": "G408",
+      "headline": "Control at most 3 pieces",
+      "penalty": "warning",
+      "check": {
+        "kind": "possession",
+        "max": 3,
+        "elements": [
+          "purple",
+          "green"
+        ]
+      }
+    },
+    {
+      "id": "R503",
+      "headline": "At most 8 motors and 10 servos",
+      "penalty": "inspection",
+      "check": {
+        "kind": "actuators",
+        "motors": 8,
+        "servos": 10
+      }
+    }
+  ],
+  "results": [],
+  "launch": {
+    "rules": [
+      {
+        "achievements": [
+          "classified",
+          "overflow"
+        ],
+        "areas": [
+          "launch.near",
+          "launch.far"
+        ],
+        "containment": "partial",
+        "illegal": {
+          "scores": false,
+          "foul": "major",
+          "unit": "piece",
+          "rule": "G416"
+        }
+      }
+    ],
+    "note": "Schema test, not game truth: the containment, whether an illegal launch scores, and the rule number are uncertain. The zone ids name no Kinetic field preset."
+  },
+  "valueModels": [],
+  "matchSetup": [
+    {
+      "id": "motif",
+      "label": "MOTIF",
+      "choices": [
+        {
+          "id": "GPP",
+          "label": "Green, purple, purple",
+          "pattern": [
+            "green",
+            "purple",
+            "purple"
+          ]
+        },
+        {
+          "id": "PGP",
+          "label": "Purple, green, purple",
+          "pattern": [
+            "purple",
+            "green",
+            "purple"
+          ]
+        },
+        {
+          "id": "PPG",
+          "label": "Purple, purple, green",
+          "pattern": [
+            "purple",
+            "purple",
+            "green"
+          ]
+        }
+      ]
+    }
+  ]
+}

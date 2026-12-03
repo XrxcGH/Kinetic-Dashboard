@@ -1,7 +1,25 @@
 // Built-in field drawings (like Elastic's game field images).  The field widget draws the chosen one under the
 // robot's own overlays.  'plain' is a generic 6 x 6 tile field whose size comes from the widget settings.
-import type { FieldOp } from '@shared/protocol';
-import { BIOBUZZ_2026 } from './biobuzz2026';
+//
+// Presets may also carry named zones (season rules: launch areas, starting pieces, PARK), and `resolveZone` turns a
+// season pack's zone id into a shape in the frame asked for (PRACTICE-MATCH-SPEC §4.4; item 7b plan C11: zone resolution
+// lives here, not in @shared, because @shared is the lowest layer).  Pure: relative runtime imports carry the .ts suffix
+// so node tests can import this file.
+import type { FieldOp, KKeepOutShape, KPoint } from '@shared/protocol';
+import { parseZoneRef, resolveZoneRef, type AllianceId } from '../../../shared/season.ts';
+import { pedroHeadingToFrame, pedroPointToFrame, type FieldFrame } from '../routePlan.ts';
+import { BIOBUZZ_2026 } from './biobuzz2026.ts';
+import { BIOBUZZ_2026_ZONES } from './biobuzz2026.zones.ts';
+
+/** A named field area for season rules. Shapes are Pedro inches, the same shapes as keep-outs. */
+export interface FieldZone {
+  /** Zone id, for example `loading.red` (grammar: `parseZoneRef` in `@shared/season`). */
+  id: string;
+  name: string;
+  /** The alliance the zone belongs to, or null for a shared zone. */
+  alliance: 'red' | 'blue' | null;
+  shape: KKeepOutShape;
+}
 
 export interface FieldPreset {
   id: string;
@@ -10,9 +28,13 @@ export interface FieldPreset {
   size: number;
   tiles: number;
   ops: FieldOp[];
+  /** Named zones in Pedro inches (season rules); absent when the preset has none. */
+  zones?: readonly FieldZone[];
 }
 
-export const FIELD_PRESETS: FieldPreset[] = [BIOBUZZ_2026, { id: 'plain', name: 'Plain tiles', size: 0, tiles: 6, ops: [] }];
+const BIOBUZZ: FieldPreset = { ...BIOBUZZ_2026, zones: BIOBUZZ_2026_ZONES };
+
+export const FIELD_PRESETS: FieldPreset[] = [BIOBUZZ, { id: 'plain', name: 'Plain tiles', size: 0, tiles: 6, ops: [] }];
 
 /** The current season's field, used by new field widgets. */
 export const DEFAULT_FIELD_PRESET = BIOBUZZ_2026.id;
@@ -21,4 +43,47 @@ export const DEFAULT_FIELD_PRESET = BIOBUZZ_2026.id;
 export function fieldPreset(id: string | undefined): FieldPreset | undefined {
   const want = id ?? DEFAULT_FIELD_PRESET;
   return FIELD_PRESETS.find((p) => p.id === want && p.size > 0);
+}
+
+/**
+ * The zone ids a preset defines, or undefined when Kinetic has no such preset or it has no zones. Passed to
+ * `validateSeason(raw, { zonesFor: presetZoneIds })` so a pack's zone ids are checked against its `fieldPreset`.
+ */
+export function presetZoneIds(presetId: string): readonly string[] | undefined {
+  const p = FIELD_PRESETS.find((x) => x.id === presetId);
+  return p?.zones?.length ? p.zones.map((z) => z.id) : undefined;
+}
+
+/** A shape in Pedro inches moved into `frame`: points and centers converted, a rect's rotation turned with the frame. */
+export function shapeToFrame(shape: KKeepOutShape, frame: FieldFrame, S: number): KKeepOutShape {
+  if (frame === 'pedro') return shape;
+  const pt = (x: number, y: number): KPoint => {
+    const [fx, fy] = pedroPointToFrame(frame, S, x, y);
+    return { x: fx, y: fy };
+  };
+  if (shape.type === 'polygon') return { type: 'polygon', points: shape.points.map((p) => pt(p.x, p.y)) };
+  const c = pt(shape.cx, shape.cy);
+  if (shape.type === 'circle') return { type: 'circle', cx: c.x, cy: c.y, r: shape.r };
+  const rotationDeg = (pedroHeadingToFrame(frame, (shape.rotationDeg * Math.PI) / 180) * 180) / Math.PI;
+  return { type: 'rect', cx: c.x, cy: c.y, w: shape.w, h: shape.h, rotationDeg };
+}
+
+/**
+ * A season zone id resolved on a field preset. `half.own` and `half.opponent` resolve against `alliance` (null when
+ * they need an alliance and none is given), and the shape comes back in `frame` (the 'pedro' drawing frame or the
+ * official 'ftc' frame). Null when the preset or the zone does not exist.
+ */
+export function resolveZone(presetId: string, zoneId: string, alliance: AllianceId | null, frame: FieldFrame = 'pedro'): FieldZone | null {
+  const preset = FIELD_PRESETS.find((p) => p.id === presetId);
+  if (!preset?.zones || !(preset.size > 0)) return null;
+  const ref = parseZoneRef(zoneId);
+  if (!ref) return null;
+  let id = zoneId;
+  if (ref.alliance === 'own' || ref.alliance === 'opponent') {
+    if (!alliance) return null;
+    id = resolveZoneRef(zoneId, alliance) ?? zoneId;
+  }
+  const zone = preset.zones.find((z) => z.id === id);
+  if (!zone) return null;
+  return { ...zone, shape: shapeToFrame(zone.shape, frame, preset.size) };
 }

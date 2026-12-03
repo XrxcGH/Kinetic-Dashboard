@@ -1,6 +1,7 @@
 // Season pack format tests (7b S1, PRACTICE-MATCH-SPEC §4.1, §4.5, and §7): validation with paths and fixes, the metric
-// grammar, the zone and element id grammars, and seasonTiming(). Inline packs come from ./packs.mjs (synthetic; the
-// shipped pack and the fixture files arrive in 7b S2).
+// grammar, the zone and element id grammars, and seasonTiming(). Inline packs come from ./packs.mjs (synthetic). 7b S2
+// adds the shipped BIOBUZZ pack, the DECODE and Ultimate Goal fixture files, their parity with the inline copies, and
+// zone ids checked against the field preset.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,6 +10,8 @@ import {
   periodKind, resolveZoneRef, resultsFor, seasonTiming, sourceLine, validateSeason,
 } from '../../shared/season.ts';
 import { biobuzzPack, decodePack, ultimateGoalPack } from './packs.mjs';
+import { readFileSync } from 'node:fs';
+import { presetZoneIds } from '../../src/field/presets/index.ts';
 
 const ok = (raw) => {
   const v = validateSeason(raw);
@@ -377,4 +380,150 @@ test('generic results are today\'s shot-log set', () => {
 test('source line', () => {
   const { pack } = ok(biobuzzPack());
   assert.equal(sourceLine(pack), 'Rules from Competition Manual TU11 (checked 2026-12-02)');
+});
+
+// ------------------------------------------------------------------------------------------------ 7b S2: shipped pack, fixtures, zones
+
+const readJson = (rel) => JSON.parse(readFileSync(new URL(rel, import.meta.url), 'utf8'));
+const shippedBiobuzz = () => readJson('../../shared/seasons/ftc-2026-biobuzz.season.json');
+const decodeFixture = () => readJson('../fixtures/seasons/ftc-2025-decode.season.json');
+const ultimateGoalFixture = () => readJson('../fixtures/seasons/ftc-2020-ultimategoal.season.json');
+
+/** A deep copy with every `note` key (and the pack-level tiebreakersNote) removed, for parity checks. */
+function stripNotes(v) {
+  if (Array.isArray(v)) return v.map(stripNotes);
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'note' && k !== 'tiebreakersNote').map(([k, x]) => [k, stripNotes(x)]));
+  }
+  return v;
+}
+
+test('the shipped BIOBUZZ pack and both fixture files validate with no errors or warnings, also against the field zones', () => {
+  for (const raw of [shippedBiobuzz(), decodeFixture(), ultimateGoalFixture()]) {
+    const v = ok(raw);
+    assert.deepEqual(v.warnings, [], `${raw.id}: ${JSON.stringify(v.warnings)}`);
+  }
+  // With the preset's zones: the shipped pack's zone ids all exist on biobuzz-2026.
+  const v = validateSeason(shippedBiobuzz(), { zonesFor: presetZoneIds });
+  assert.deepEqual(v.errors, []);
+  assert.deepEqual(v.warnings, []);
+  assert.equal(v.pack.fieldPreset, 'biobuzz-2026');
+});
+
+test('the shipped pack carries the §4.2 facts and a note per block', () => {
+  const raw = shippedBiobuzz();
+  const { pack } = ok(raw);
+  assert.deepEqual(pack.periods.map((p) => [p.id, p.seconds]), [['auto', 30], ['transition', 8], ['teleop', 120]]);
+  const t = seasonTiming(pack);
+  assert.deepEqual([t.autoS, t.transitionS, t.teleopS, t.totalS], [30, 8, 120, 158]);
+  assert.equal(endgameCue(t).label, 'Final 20 seconds');
+  assert.equal(pack.staging.preload.count, 4);
+  assert.equal(pack.staging.reserve.staged, 5);
+  assert.equal(pack.staging.reserve.derived, true);
+  assert.deepEqual(pack.fouls, { minor: 5, major: 20, creditTo: 'opponent', note: pack.fouls.note });
+  assert.deepEqual(pack.launch.rules, []);
+  assert.equal(pack.minVersions, undefined, 'minVersions stays absent until someone reads them from the manual');
+  assert.equal(pack.tagLayout, 'biobuzz');
+  assert.deepEqual(pack.seasonIds, { ftcEventsApi: 2026, ftcScout: 2026, eventPortal: 2027 });
+  // Every §4.2 rule row is present (grouped rows use refs).
+  const ids = pack.rules.map((r) => r.id);
+  for (const id of ['G402', 'G403', 'G405', 'G407', 'G408', 'G409', 'G410', 'G416', 'G417', 'G421', 'G426', 'R102', 'R105', 'G304', 'R503', 'R704', 'R904']) {
+    assert.ok(ids.includes(id), `rule ${id}`);
+  }
+  assert.deepEqual(pack.rules.find((r) => r.id === 'G403').refs, ['G404']);
+  assert.deepEqual(pack.rules.find((r) => r.id === 'G426').refs, ['G427', 'G428']);
+  // Notes cite the manual: one per object block, and on every period, cue, element, achievement, and ranking point.
+  for (const block of ['source', 'staging', 'fouls', 'launch']) assert.ok(typeof raw[block].note === 'string' && raw[block].note, `${block}.note`);
+  for (const list of ['periods', 'cues', 'elements', 'params', 'achievements', 'rankingPoints']) {
+    for (const item of raw[list]) assert.ok(typeof item.note === 'string' && item.note, `${list} ${item.id} note`);
+  }
+  assert.ok(raw.importMap.ftcScout.note && raw.importMap.ftcEventsApi.note);
+  assert.ok(raw.tiebreakersNote);
+});
+
+test('the shipped pack keeps manual text out: short headlines, no team names, no ftclib links', () => {
+  const text = readFileSync(new URL('../../shared/seasons/ftc-2026-biobuzz.season.json', import.meta.url), 'utf8');
+  assert.doesNotMatch(text, /ftclib\.org/i);
+  assert.doesNotMatch(text, /\bteam\s+#?\d{3,5}\b/i);
+  const { pack } = ok(JSON.parse(text));
+  for (const r of pack.rules) assert.ok(r.headline.trim().split(/\s+/).length <= 12, r.id);
+  // American English with the Oxford comma in Kinetic's own words (spot checks).
+  assert.doesNotMatch(text, /\b(colour|behaviour|centre|licence)\b/i);
+});
+
+test('the shipped pack matches the hand-checked inline copy the scoring tests use (notes aside)', () => {
+  const shipped = stripNotes(shippedBiobuzz());
+  const inline = biobuzzPack();
+  for (const key of ['format', 'id', 'name', 'years', 'program', 'activeFrom', 'activeTo', 'seasonIds', 'fieldPreset', 'tagLayout', 'alliances',
+    'robotsPerAlliance', 'periods', 'cues', 'elements', 'staging', 'params', 'achievements', 'rankingPoints', 'tiebreakers', 'fouls', 'results',
+    'launch', 'valueModels', 'matchSetup']) {
+    assert.deepEqual(shipped[key], stripNotes(inline[key]), key);
+  }
+  assert.deepEqual(shipped.importMap.ftcScout, inline.importMap.ftcScout);
+  for (const [k, v] of Object.entries(inline.importMap.ftcEventsApi)) assert.equal(shipped.importMap.ftcEventsApi[k], v, k);
+  // Every inline rule exists in the shipped pack with the same check kinds and penalty unit.
+  for (const r of inline.rules) {
+    const s = shipped.rules.find((x) => x.id === r.id);
+    assert.ok(s, r.id);
+    const kinds = (c) => (c === undefined ? [] : [c].flat().map((x) => x.kind));
+    assert.deepEqual(kinds(s.check), kinds(r.check), `${r.id} check kinds`);
+    assert.equal(s.role, r.role, `${r.id} role`);
+  }
+});
+
+test('the fixture files match the inline DECODE and Ultimate Goal copies (notes and source URL aside)', () => {
+  for (const [file, inline] of [[decodeFixture(), decodePack()], [ultimateGoalFixture(), ultimateGoalPack()]]) {
+    const a = stripNotes(file);
+    const b = stripNotes(inline);
+    delete a.source.url;
+    delete b.source.url;
+    assert.deepEqual(a, b, file.id);
+  }
+  // Uncertain DECODE values are marked as test values, never game truth.
+  assert.match(decodeFixture().launch.note, /schema test, not game truth/i);
+  assert.match(decodeFixture().note, /never shipped/);
+  assert.match(ultimateGoalFixture().note, /never shipped/);
+  assert.match(ultimateGoalFixture().source.url, /^https:\/\/media\.githubusercontent\.com\//);
+});
+
+test('zone ids are checked against the field preset when the caller lists its zones', () => {
+  const raw = biobuzzPack();
+  raw.launch.rules = [{ achievements: ['hiveTip'], areas: ['half.own', 'launch.near', 'loading.red'], containment: 'partial', illegal: { scores: true, foul: 'minor', unit: 'piece', rule: 'G999' } }];
+  raw.staging.startInZones[1].zone = 'garden';
+  // Grammar only without zonesFor.
+  assert.deepEqual(validateSeason(raw).errors, []);
+  const v = validateSeason(raw, { zonesFor: presetZoneIds });
+  assert.deepEqual(v.errors.map((e) => e.path), ['staging.startInZones[1].zone', 'launch.rules[0].areas[1]']);
+  assert.match(v.errors[1].message, /"launch\.near" is not a zone of the field preset "biobuzz-2026"/);
+  assert.match(v.errors[1].fix, /loading\.red/);
+  assert.equal(v.pack, null);
+  // own/opponent need both alliance variants.
+  const half = biobuzzPack();
+  half.staging.startInZones[0].zone = 'garden.own';
+  assert.deepEqual(validateSeason(half, { zonesFor: () => ['garden.red'] }).errors.map((e) => e.path), ['staging.startInZones[0].zone', 'staging.startInZones[1].zone']);
+  assert.match(validateSeason(half, { zonesFor: () => ['garden.red'] }).errors[0].message, /missing "garden\.blue"/);
+});
+
+test('zone checks warn, not fail, when the preset is unknown or missing', () => {
+  const unknown = biobuzzPack();
+  unknown.fieldPreset = 'future-field';
+  const v = validateSeason(unknown, { zonesFor: presetZoneIds });
+  assert.deepEqual(v.errors, []);
+  assert.deepEqual(v.warnings.map((w) => w.path), ['fieldPreset']);
+  assert.match(v.warnings[0].message, /no zones for the field preset "future-field"/);
+  // DECODE names launch areas but no field preset.
+  const d = validateSeason(decodeFixture(), { zonesFor: presetZoneIds });
+  assert.deepEqual(d.errors, []);
+  assert.deepEqual(d.warnings.map((w) => w.path), ['fieldPreset']);
+  // A fieldPreset that is not text gets its own error, not a second zone message.
+  const notText = biobuzzPack();
+  notText.fieldPreset = 5;
+  const nt = validateSeason(notText, { zonesFor: presetZoneIds });
+  assert.deepEqual(nt.errors.map((e) => e.path), ['fieldPreset']);
+  assert.deepEqual(nt.warnings, []);
+  // A pack with no zone refs at all needs no preset.
+  const none = biobuzzPack();
+  delete none.fieldPreset;
+  none.staging.startInZones = [];
+  assert.deepEqual(validateSeason(none, { zonesFor: presetZoneIds }).warnings, []);
 });
