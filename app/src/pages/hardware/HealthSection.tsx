@@ -1,9 +1,10 @@
 // Robot health, the top of the Hardware page (DIAGNOSTICS-SPEC §4.2): the Hubs card (configuration and versions, the
 // "Live hub readings" switch, the Robot Controller console, Hub LED codes, latched faults, the SDK's hub warnings, the
-// voltage gap between hubs, one row per hub, and Motor current) and the Loop card.  navigate('hardware', {focus:
+// voltage gap between hubs, one row per hub, and Motor current), the Link and power card (the laptop link and the
+// robot's power, widgets/special/LinkPowerWidget.tsx LinkChart), and the Loop card.  navigate('hardware', {focus:
 // 'hubs'}) scrolls to the Hubs card and focuses it (the status bar's fault chip uses it).  The empty slot
 // data-slot="r503" is for PRACTICE-MATCH-SPEC's R503 actuator note.
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { DIAG_TOPICS } from '@shared/protocol';
 import { RC_CONSOLE_PORT, useRobot } from '../../robot/store';
 import { activeOpModeName } from '../../robot/selectors';
@@ -24,6 +25,7 @@ import { useHubSampling } from '../../components/diag/useHubSampling';
 import { bulkOffHubs, hubTopicNames, valuesOf, versionParts } from '../../components/diag/diagSample';
 import { listText } from '../../lib/text';
 import { HubTable, MotorCurrentTable } from '../../widgets/special/HubHealthWidget';
+import { LinkChart, LinkWindowPicker, type LinkWindowMin } from '../../widgets/special/LinkPowerWidget';
 import { LoopCard } from './LoopCard';
 import '../../components/diag/diag.css';
 
@@ -167,7 +169,22 @@ function HubsCard() {
   );
 }
 
-/** The Robot health section: the Hubs card, then the Loop card. */
+/** Link and power: the laptop link and the robot's power over the last 2, 5, or 10 minutes (no robot request). */
+function LinkPowerCard() {
+  const [windowMin, setWindowMin] = useState<LinkWindowMin>(5);
+  return (
+    <PanelCard icon="wifi" title="Link and power" sub="Laptop link and robot power">
+      <div className="sp-col" style={{ gap: 10 }}>
+        <div className="diag-head">
+          <LinkWindowPicker value={windowMin} onChange={setWindowMin} />
+        </div>
+        <LinkChart windowMin={windowMin} page />
+      </div>
+    </PanelCard>
+  );
+}
+
+/** The Robot health section: the Hubs card, the Link and power card, then the Loop card. */
 export function HealthSection() {
   const params = useNav((s) => s.params);
   useEffect(() => {
@@ -182,6 +199,7 @@ export function HealthSection() {
   return (
     <section className="diag-section" aria-label="Robot health">
       <HubsCard />
+      <LinkPowerCard />
       <LoopCard />
     </section>
   );

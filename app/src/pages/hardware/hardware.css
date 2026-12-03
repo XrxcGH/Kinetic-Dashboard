@@ -1,5 +1,5 @@
-/* Hardware page (pages/HardwarePage.tsx): the device tester (hold buttons, device cards, quick-value chips, and the
-   rounded range slider).  sp- prefix.
+/* Hardware page (pages/HardwarePage.tsx): the device tester (hold buttons, device cards, quick-value chips, the
+   rounded range slider, the current limit, the guard's fault banner, and the last-hold statistics).  sp- prefix.
    Colors come from the theme variables only, each with a fallback; shape and motion use the shared tokens.  It loads
    after components/panelKit.css (the shared sp- kit). */
 
@@ -117,6 +117,68 @@
 }
 .sp-tester-body:disabled {
   opacity: 0.55;
+}
+
+/* The guard's last-hold statistics on a motor card (Tester/<motor>/peakA and meanA, Tester/MinV). */
+.sp-dev-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-2, #d2c8e4);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The guard's latched fault (Tester/Fault): the message wraps beside Clear, Clear drops under it when narrow. */
+.sp-tester-fault {
+  align-items: center;
+}
+.sp-tester-fault-text {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sp-tester-fault .btn {
+  flex: none;
+}
+
+/* Current limit: label, amps field (or the Off badge), the Current checks switch, and the hint, wrapping as one row. */
+.sp-limit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.sp-limit-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  min-width: 0;
+}
+.sp-limit-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text, #f5f1fb);
+}
+.sp-limit-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.input.sp-limit-input {
+  width: 72px;
+  text-align: right;
+}
+.sp-limit-unit {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2, #d2c8e4);
+}
+.sp-limit-hint {
+  flex: 1 1 240px;
+  min-width: 0;
 }
 
 /* Rounded slider (track fill comes from --sp-a / --sp-b, set in the markup). */

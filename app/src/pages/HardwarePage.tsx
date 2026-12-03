@@ -1,10 +1,14 @@
 // Hardware: Robot health first (the Hubs and Loop cards, pages/hardware/HealthSection.tsx), then the robot
 // configuration's devices grouped by type, a check of the device names the code expects (one letter or a capital off
 // is the usual mistake), live readings (hardware monitor), and the device tester (hold-to-run motor power, servo
-// positions, STOP ALL) through the built-in "Kinetic Device Tester" OpMode.
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { DEVICE_TESTER_OPMODE, type DeviceInfo, type DeviceType } from '@shared/protocol';
-import { useRobot } from '../robot/store';
+// positions, STOP ALL, the current limit, the guard's fault banner with Clear, and each motor's last-hold statistics)
+// through the built-in "Kinetic Device Tester" OpMode (DIAGNOSTICS-SPEC §3.4, §4.5).
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { DEVICE_TESTER_OPMODE, DIAG_TOPICS, testerTopic, type DeviceInfo, type DeviceType } from '@shared/protocol';
+import { useRobot, useTopicValue } from '../robot/store';
+import { useCompetitionOff } from '../robot/selectors';
+import { askConfirm } from '../components/Modal';
+import { Switch } from '../components/Switch';
 import { notify } from '../components/toast';
 import { expectedDeviceNames, useNamesWithPrefix } from '../robot/discover';
 import { groupHwNames, HW_PREFIX, sortProps, useHwMonitor } from '../robot/hw';
@@ -13,7 +17,7 @@ import { useOpModeActions } from '../components/OpModeRunner';
 import { Empty, HeadButton, Icon, PanelCard } from '../components/panelKit';
 import { usePersistentState } from '../lib/storage';
 import { closestName, errorText } from '../lib/text';
-import { useProjectDir } from '../lib/appSettings';
+import { TESTER_LIMIT_AMPS_RANGE, useDiagSettings, useProjectDir } from '../lib/appSettings';
 import { isElectron, native } from '../lib/ipc';
 import { joinPath } from '../lib/paths';
 import { StateIcon } from '../widgets/basic/common';
@@ -327,16 +331,37 @@ function DevicesTable({ devices, connected }: { devices: DeviceInfo[]; connected
 
 // ------------------------------------------------------------------------------------------------ device tester
 
-function sendSet(name: string, prop: 'power' | 'position' | 'velocity' | 'stop', value?: number) {
+/** The tester's hwSet props (currentLimit and clearFault ignore the name; the robot needs hello.features.diag for them). */
+type TesterProp = 'power' | 'position' | 'velocity' | 'stop' | 'currentLimit' | 'clearFault';
+
+function sendSet(name: string, prop: TesterProp, value?: number) {
   return useRobot.getState().send({ t: 'hwSet', name, prop, value });
+}
+
+/**
+ * One tester command that reports a refusal or a lost connection as an error toast (unless `quiet`, for a try that will
+ * be repeated); true when the robot accepted it.
+ */
+async function requestSet(what: string, prop: TesterProp, value?: number, quiet = false): Promise<boolean> {
+  try {
+    const r = await useRobot.getState().request({ t: 'hwSet', name: '*', prop, value }, 2000);
+    if (r.ok) return true;
+    if (!quiet) notify(`${what}: ${r.error ?? 'refused'}`, 'err');
+  } catch (e) {
+    if (!quiet) notify(`${what}: ${errorText(e)}`, 'err');
+  }
+  return false;
 }
 
 function stopAll() {
   sendSet('*', 'stop');
 }
 
-/** Hold-to-run: resends the power every 200 ms while held (dead-man), sends 0 on release. */
-function HoldButton({ name, power, onHeld }: { name: string; power: number; onHeld(h: boolean): void }) {
+/**
+ * Hold-to-run: resends the power every 200 ms while held (dead-man), sends 0 on release.  While `blocked` (the guard's
+ * latched fault) the button is disabled and says why; a hold that is running when the fault arrives is let go.
+ */
+function HoldButton({ name, power, onHeld, blocked, describedBy }: { name: string; power: number; onHeld(h: boolean): void; blocked?: boolean; describedBy?: string }) {
   const [held, setHeld] = useState(false);
   const heldRef = useRef(false);
   const timer = useRef<number | null>(null);
@@ -385,8 +410,18 @@ function HoldButton({ name, power, onHeld }: { name: string; power: number; onHe
       }
     };
   }, []);
+  useEffect(() => {
+    if (blocked && (heldRef.current || timer.current != null)) release();
+  }, [blocked]);
+  if (blocked)
+    return (
+      <button type="button" className="btn sp-hold" disabled aria-describedby={describedBy} title="The guard stopped the tester: press Clear in the fault message first">
+        <Icon name="nogo" size={15} /> Press Clear to run again
+      </button>
+    );
   return (
     <button
+      type="button"
       className={`btn sp-hold ${held ? 'held' : 'primary'}`}
       onPointerDown={(e) => {
         (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
@@ -419,9 +454,36 @@ function rangeFill(a: number, b: number): React.CSSProperties {
   return { ['--sp-a' as string]: at(Math.min(a, b)), ['--sp-b' as string]: at(Math.max(a, b)) } as React.CSSProperties;
 }
 
-function MotorCard({ d }: { d: DeviceInfo }) {
+/** A finite number from a topic value, or null. */
+function finite(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+/**
+ * The guard's statistics of a motor's last hold (Tester/<motor>/peakA and meanA) and, on the card held last, the lowest
+ * hub input voltage of that hold (Tester/MinV).  Nothing until the robot publishes them.
+ */
+function HoldStats({ name, motor, last }: { name: string; motor: boolean; last: boolean }) {
+  const peak = finite(useTopicValue(motor ? testerTopic(name, 'peakA') : undefined));
+  const mean = finite(useTopicValue(motor ? testerTopic(name, 'meanA') : undefined));
+  const minV = finite(useTopicValue(last ? DIAG_TOPICS.testerMinV : undefined));
+  const amps = [peak != null && `peak ${peak.toFixed(1)} A`, mean != null && `average ${mean.toFixed(1)} A`].filter(Boolean);
+  if (!amps.length && minV == null) return null;
+  return (
+    <div className="sp-dev-stats" role="group" aria-label={`${name} last hold`}>
+      {amps.length > 0 && <span>Last hold: {amps.join(', ')}</span>}
+      {minV != null && <span>Lowest hub input {minV.toFixed(1)} V</span>}
+    </div>
+  );
+}
+
+function MotorCard({ d, blocked, describedBy, last, onHold }: { d: DeviceInfo; blocked: boolean; describedBy: string; last: boolean; onHold(name: string): void }) {
   const [power, setPower] = useState(0.3);
   const [held, setHeld] = useState(false);
+  const onHeld = (h: boolean) => {
+    setHeld(h);
+    if (h) onHold(d.name);
+  };
   return (
     <div className={`sp-dev ${held ? 'active' : ''}`}>
       <div className="sp-dev-head">
@@ -456,7 +518,8 @@ function MotorCard({ d }: { d: DeviceInfo }) {
           </button>
         ))}
       </div>
-      <HoldButton name={d.name} power={power} onHeld={setHeld} />
+      <HoldButton name={d.name} power={power} onHeld={onHeld} blocked={blocked} describedBy={describedBy} />
+      <HoldStats name={d.name} motor={d.type === 'DcMotor'} last={last} />
       <LiveLine name={d.name} />
     </div>
   );
@@ -525,13 +588,170 @@ function LiveLine({ name }: { name: string }) {
   );
 }
 
-function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
+/**
+ * The tester's current limit (DIAGNOSTICS-SPEC §4.5): 0.1 to 15 A for this session, starting at the Settings value
+ * (diag.testerLimitAmps), sent as hwSet currentLimit when the tester starts and on every change while it runs.  "Off"
+ * (currentLimit 0: no current or current-alert checks for this run; brownout and hub checks stay) only after a
+ * confirmation that names the risk, and it turns back on when the tester stops.  Nothing is sent without a live
+ * connection, in competition mode (R704), or to a robot library without the guard (hello.features.diag).
+ */
+function LimitControl({ active, canSend, supported }: { active: boolean; canSend: boolean; supported: boolean }) {
+  const { testerLimitAmps } = useDiagSettings();
+  const [amps, setAmps] = useState(testerLimitAmps);
+  const [text, setText] = useState(String(testerLimitAmps));
+  const [off, setOff] = useState(false);
+  const id = useId();
+  useEffect(() => {
+    setAmps(testerLimitAmps);
+    setText(String(testerLimitAmps));
+  }, [testerLimitAmps]);
+  useEffect(() => {
+    if (!active) setOff(false);
+  }, [active]);
+  const value = off ? 0 : amps;
+  const sent = useRef<number | null>(null);
+  useEffect(() => {
+    if (!active || !canSend || !supported) {
+      sent.current = null;
+      return;
+    }
+    if (sent.current === value) return;
+    sent.current = value;
+    // The robot reports INIT a moment before the tester OpMode takes device commands, so a refusal right at the start
+    // is tried again (twice, 500 ms apart) before it shows as an error.
+    let cancelled = false;
+    let retry: number | undefined;
+    const attempt = (left: number) => {
+      void requestSet('Current limit', 'currentLimit', value, left > 0).then((ok) => {
+        if (ok || cancelled) return;
+        if (left > 0) retry = window.setTimeout(() => attempt(left - 1), 500);
+        else if (sent.current === value) sent.current = null;
+      });
+    };
+    attempt(2);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(retry);
+    };
+  }, [active, canSend, supported, value]);
+  const { min, max } = TESTER_LIMIT_AMPS_RANGE;
+  const commit = () => {
+    const n = Number(text.replace(',', '.'));
+    if (!text.trim() || !Number.isFinite(n)) {
+      setText(String(amps));
+      return;
+    }
+    const v = Math.round(Math.min(max, Math.max(min, n)) * 10) / 10;
+    setText(String(v));
+    setAmps(v);
+  };
+  const setChecks = async (on: boolean) => {
+    if (on) return setOff(false);
+    const ok = await askConfirm({
+      title: 'Turn off the current limit?',
+      message:
+        'The tester will not stop a stalled or jammed motor. A stalled motor keeps pulling high current while you hold its button: it can overheat, burn out, or break the mechanism. Brownout and hub checks stay on, and the limit turns back on when the tester stops.',
+      okLabel: 'Turn off the limit',
+      danger: true,
+    });
+    if (ok) setOff(true);
+  };
+  return (
+    <div className="sp-limit">
+      <div className="sp-limit-row">
+        <label className="sp-limit-label" htmlFor={off ? undefined : id}>
+          Current limit
+        </label>
+        {off ? (
+          <span className="badge err">✕ Off</span>
+        ) : (
+          <span className="sp-limit-field">
+            <input
+              id={id}
+              className="input mono sp-limit-input"
+              inputMode="decimal"
+              value={text}
+              aria-describedby={`${id}-hint`}
+              onChange={(e) => setText(e.target.value.replace(/[^\d.,]/g, ''))}
+              onBlur={commit}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+                // Esc restores the field and, as everywhere on the card while the tester runs, still stops everything
+                else if (e.key === 'Escape') setText(String(amps));
+              }}
+            />
+            <span className="sp-limit-unit" aria-hidden="true">
+              A
+            </span>
+          </span>
+        )}
+        <Switch
+          checked={!off}
+          onChange={(v) => void setChecks(v)}
+          label="Current checks"
+          disabled={!off && !(active && canSend && supported)}
+          title={off || (active && canSend && supported) ? undefined : 'Current checks can be turned off only while the tester runs'}
+        />
+        <span className="hint sp-limit-hint" id={`${id}-hint`}>
+          Stops a motor that stays above the limit for 0.3 s. {min} to {max} A; the starting value is in Settings › Network › Robot health.
+        </span>
+      </div>
+      {!off && amps < 2 && (
+        <div className="sp-warn">
+          <span aria-hidden>▲</span>
+          <span>Only for checking the guard on a free-spinning motor.</span>
+        </div>
+      )}
+      {off && (
+        <div className="sp-warn err">
+          <span aria-hidden>▲</span>
+          <span>Current checks are off until the tester stops: a stalled motor keeps running while you hold its button.</span>
+        </div>
+      )}
+      {!supported && <div className="sp-note">The robot's Kinetic library has no current limit or fault guard. Update the robot code with the current Kinetic robot library.</div>}
+    </div>
+  );
+}
+
+/** The guard's latched trip (Tester/Fault) with Clear (hwSet clearFault, which also re-enables a disabled motor). */
+function FaultBanner({ id, message, canSend }: { id: string; message: string; canSend: boolean }) {
+  const [clearing, setClearing] = useState(false);
+  const clear = async () => {
+    setClearing(true);
+    try {
+      await requestSet('Clear', 'clearFault');
+    } finally {
+      setClearing(false);
+    }
+  };
+  return (
+    <div className="sp-banner err sp-tester-fault" role="alert">
+      <span className="sp-tester-fault-text" id={id}>
+        <b>Fault:</b> {message}
+      </span>
+      <button type="button" className={`btn small ${clearing ? 'busy' : ''}`} onClick={() => void clear()} disabled={!canSend || clearing} aria-describedby={id}>
+        <Icon name="check" size={14} /> Clear
+      </button>
+    </div>
+  );
+}
+
+export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
   const has = useRobot((s) => s.opModes.some((o) => o.name === DEVICE_TESTER_OPMODE));
   const state = useRobot((s) => s.opModeState);
   const connected = useRobot((s) => s.status === 'connected');
+  const live = useRobot((s) => s.source === 'live');
+  const diag = useRobot((s) => !!s.hello?.features.diag);
+  const competitionOff = useCompetitionOff();
+  const rawFault = useTopicValue(DIAG_TOPICS.testerFault);
   const { busy, act } = useOpModeActions();
+  const [lastHeld, setLastHeld] = useState<string | null>(null);
+  const faultId = useId();
   const active = state?.name === DEVICE_TESTER_OPMODE && (state.state === 'INIT' || state.state === 'RUNNING');
   const otherRunning = !!state && !!state.name && state.state !== 'STOPPED' && !active && state.name !== '$Stop$Robot$';
+  // R704: never a device command in competition mode (the app makes no connection then, and the robot refuses hwSet)
+  const canSend = connected && live && !competitionOff;
+  const fault = active && typeof rawFault === 'string' && rawFault.trim() ? rawFault.trim() : null;
   const motors = devices.filter((d) => d.type === 'DcMotor' || d.type === 'CRServo');
   const servos = devices.filter((d) => d.type === 'Servo');
 
@@ -575,11 +795,17 @@ function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
               <Icon name="stop" size={15} /> Stop the tester OpMode
             </button>
           ) : (
-            <button className={`btn primary ${busy ? 'busy' : ''}`} onClick={startTester} disabled={!connected || !has || !!busy || otherRunning} title={`INIT and START "${DEVICE_TESTER_OPMODE}"`}>
+            <button
+              className={`btn primary ${busy ? 'busy' : ''}`}
+              onClick={startTester}
+              disabled={!canSend || !has || !!busy || otherRunning}
+              title={`INIT and START "${DEVICE_TESTER_OPMODE}"`}
+            >
               <Icon name="play" size={15} /> Start device tester
             </button>
           )}
         </div>
+        {fault && <FaultBanner id={faultId} message={fault} canSend={canSend} />}
         <div className="sp-banner" role="alert">
           {/* One paragraph, so the sentence runs on after the bold lead-in and wraps to the banner's full width. */}
           <span>
@@ -594,6 +820,7 @@ function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
             <span>Another OpMode ({state?.name}) is running. Stop it first.</span>
           </div>
         )}
+        <LimitControl active={active} canSend={canSend} supported={!connected || diag} />
         <div className="sp-stop-row">
           <button className="btn stop sp-stop-all" onClick={stopAll} disabled={!connected} aria-label="Stop all devices">
             <Icon name="stop" size={22} /> STOP ALL
@@ -609,7 +836,7 @@ function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
               <h3 className="sp-section-title">Motors and continuous servos</h3>
               <div className="sp-dev-grid">
                 {motors.map((d) => (
-                  <MotorCard key={d.name} d={d} />
+                  <MotorCard key={d.name} d={d} blocked={!!fault} describedBy={faultId} last={lastHeld === d.name} onHold={setLastHeld} />
                 ))}
               </div>
             </div>

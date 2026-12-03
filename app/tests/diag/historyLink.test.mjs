@@ -1,0 +1,83 @@
+// robot/history.ts for the laptop link (DIAGNOSTICS plan T8, R13): pushSample(..., advance = false) never moves
+// latestTime(); a 1 Hz series keeps its last 10 minutes (it is trimmed, never wiped); a robot that restarts its clock
+// moves the right edge back and drops the old clock's samples; shiftSeries moves one series onto the new clock; and
+// linkStats.rebase moves the link record's robot times the same way.
+// Run: npm test
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { clearHistory, getSeries, latestTime, pushSample, shiftSeries } from '../../src/robot/history.ts';
+import { createLinkStats } from '../../src/robot/linkStats.ts';
+
+beforeEach(() => clearHistory());
+
+test('advance = false keeps latestTime(); the default moves it', () => {
+  pushSample('Robot/Battery', 100, 12.5);
+  assert.equal(latestTime(), 100);
+  pushSample('$link/latencyMs', 104, 7, false);
+  assert.equal(latestTime(), 100, 'the laptop series does not move the right edge');
+  assert.deepEqual(getSeries('$link/latencyMs').v, [7]);
+  pushSample('Robot/Battery', 101, 12.4);
+  assert.equal(latestTime(), 101);
+});
+
+test('a 1 Hz series keeps 10 minutes and is trimmed, never wiped', () => {
+  for (let t = 0; t <= 1500; t++) {
+    pushSample('slow', t, t);
+    const s = getSeries('slow');
+    assert.ok(s.t.length >= Math.min(t + 1, 601), `at ${t} s it still has the last 10 minutes (${s.t.length})`);
+  }
+  const s = getSeries('slow');
+  assert.ok(s.t[0] >= 1500 - 660 && s.t[0] <= 1500 - 600);
+});
+
+test('a robot clock restart moves the right edge back and drops the old clock’s samples', () => {
+  for (let t = 1000; t <= 1010; t++) {
+    pushSample('a', t, 1);
+    pushSample('b', t, 2);
+  }
+  pushSample('$link/latencyMs', 1009, 5, false);
+  assert.equal(latestTime(), 1010);
+  // the store moves the link series onto the new clock (dt = -1000 s) before the first new robot sample
+  shiftSeries('$link/latencyMs', -1000);
+  assert.deepEqual(getSeries('$link/latencyMs').t, [9]);
+  pushSample('a', 12, 1);
+  assert.equal(latestTime(), 12, 'the right edge follows the new clock at once');
+  assert.deepEqual(getSeries('a').t, [12]);
+  assert.equal(getSeries('b').t.length, 0, 'a series still on the old clock starts over');
+  assert.deepEqual(getSeries('$link/latencyMs').t, [9], 'the moved laptop series keeps its samples');
+  // a small step back (loop-rate samples inside one batch) is not a restart
+  pushSample('a', 13, 1);
+  pushSample('c', 11, 1);
+  assert.equal(latestTime(), 13);
+  assert.deepEqual(getSeries('a').t, [12, 13]);
+});
+
+test('shiftSeries ignores a missing series and a zero or broken shift', () => {
+  shiftSeries('nothing', 5);
+  pushSample('x', 1, 1);
+  shiftSeries('x', 0);
+  shiftSeries('x', NaN);
+  assert.deepEqual(getSeries('x').t, [1]);
+});
+
+test('linkStats.rebase moves every robot time (round trips, missed pongs, outages) and nothing else', () => {
+  const at = (mono, robot) => ({ mono, wall: 1e12 + mono, robot });
+  const s = createLinkStats();
+  s.connected(at(0, 500));
+  s.ping(1, at(1000, 501));
+  s.pong(1, at(1010, 501.01));
+  s.ping(2, at(2000, 502));
+  s.checkMissed(4500);
+  s.disconnected(at(5000, 505));
+  s.connected(at(9000, 509));
+  const v = s.version();
+  s.rebase(-490);
+  assert.ok(s.version() > v);
+  assert.ok(Math.abs(s.latencies()[0].at.robot - 11.01) < 1e-9);
+  assert.equal(s.latencies()[0].at.mono, 1010, 'mono and wall stay');
+  assert.equal(s.missedPongs()[0].at.robot, 12);
+  assert.equal(s.outages()[0].lost.robot, 15);
+  assert.equal(s.outages()[0].back.robot, 19);
+  s.rebase(0);
+  assert.equal(s.outages()[0].lost.robot, 15);
+});

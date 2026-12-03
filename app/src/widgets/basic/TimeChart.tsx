@@ -4,8 +4,13 @@
 // thousands of samples stay smooth.  Used by the Graph, Sparkline, Battery, and other widgets.
 // Every color comes from the CSS tokens (read twice a second for all charts at once), so the chart follows the ink /
 // paper theme and the team color.
+// Optional overlays (DIAGNOSTICS plan P9): `guides` (dashed horizontal reference lines with labels) and `xMarks`
+// (vertical ticks and shaded time spans in robot seconds, with labels).  Their labels go through the one collision-aware
+// label layout (robot/events.ts layoutMarkLabels): a label that has no room is left out, never drawn over another.
+// Without them the chart draws exactly as it always has.
 import { useEffect, useRef } from 'react';
 import { getSeries, latestTime } from '../../robot/history';
+import { layoutMarkLabels } from '../../robot/events';
 import { SERIES_COLORS, useTheme } from '../../lib/theme';
 import { formatNumber, leafName } from '../../lib/format';
 import { lowerBound } from '../../lib/num';
@@ -15,6 +20,33 @@ export interface ChartSeries {
   topic: string;
   color?: string;
   label?: string;
+}
+
+/** A dashed horizontal reference line, such as "50 ms" on a latency plot or the 9 V brownout line. */
+export interface ChartGuide {
+  value: number;
+  /** Text at the right end of the line, in sentence case ("9 V: brownout sign"). */
+  label?: string;
+  /** Line color; may be 'var(--token)'.  Default: the strong border color. */
+  color?: string;
+  /** Widen the y range to show this line (default false: drawn only while it is inside the range). */
+  expand?: boolean;
+  /** Labels with a higher priority are placed first when they compete for room (default 0). */
+  priority?: number;
+}
+
+/** A vertical mark on the time axis: a tick at `t`, or, with `to`, a shaded span from `t` to `to`. */
+export interface ChartXMark {
+  /** Robot seconds (the chart's time axis, robot/history.ts). */
+  t: number;
+  /** End of a shaded span in robot seconds; null = still open (it runs to the right edge).  Absent = a tick. */
+  to?: number | null;
+  /** Short text at the top of the plot ("Link lost").  A mark never relies on its color alone: give spans a label. */
+  label?: string;
+  /** Color of the tick or span; may be 'var(--token)'.  Default: --warn for ticks, --stop for spans. */
+  color?: string;
+  /** Labels with a higher priority are placed first when they compete for room (default 0). */
+  priority?: number;
 }
 
 export interface TimeChartProps {
@@ -32,6 +64,10 @@ export interface TimeChartProps {
   bands?: { from: number; to: number; color: string }[];
   /** Soft fill under the first line (for sparklines and trends without axes). */
   fill?: boolean;
+  /** Dashed horizontal reference lines with labels (labels only on charts with axes). */
+  guides?: ChartGuide[];
+  /** Vertical ticks and shaded spans on the time axis, in robot seconds (labels only on charts with axes). */
+  xMarks?: ChartXMark[];
   /**
    * Draw only a faint ghost of the plot (well, grid, and frame; no labels, no hover) for a WidgetState overlay while
    * there is nothing to plot yet.
@@ -77,6 +113,11 @@ function rootStyle(): CSSStyleDeclaration {
 function resolveColor(c: string | undefined, i: number): string {
   return (c && resolveVar(c)) || SERIES_COLORS[i % SERIES_COLORS.length];
 }
+
+/** Overlay label boxes (guides and marks): font size, box height, and inner padding (CSS px). */
+const MARK_FONT = 11;
+const MARK_BOX_H = 15;
+const MARK_PAD_X = 4;
 
 /** Space between a y label and the plot, and the least space left of the widest y label (CSS px). */
 const Y_LABEL_GAP = 7;
@@ -154,16 +195,179 @@ function getPalette(now: number, force = false): Palette {
   return sharedPalette;
 }
 
+// ---- overlays (guides and xMarks)
+
+/** The pixel range [x1, x2] a mark covers inside the plot, or null when it is outside the visible window. */
+function markRange(m: ChartXMark, xOf: (t: number) => number, left: number, w: number, now: number): [number, number] | null {
+  if (!Number.isFinite(m.t)) return null;
+  if (m.to === undefined) {
+    const x = xOf(m.t);
+    return x < left - 0.5 || x > left + w + 0.5 ? null : [x, x];
+  }
+  const end = m.to == null || !Number.isFinite(m.to) ? now : m.to;
+  const x1 = Math.max(left, xOf(Math.min(m.t, end)));
+  const x2 = Math.min(left + w, xOf(Math.max(m.t, end)));
+  if (x2 < left || x1 > left + w) return null;
+  // a span shorter than 2 px still shows
+  return x2 - x1 < 2 ? [Math.max(left, x2 - 2), Math.max(left, x2 - 2) + 2] : [x1, x2];
+}
+
+function drawXMarkShapes(
+  ctx: CanvasRenderingContext2D, marks: readonly ChartXMark[], xOf: (t: number) => number, left: number, w: number, top: number, h: number, now: number,
+) {
+  for (const m of marks) {
+    const r = markRange(m, xOf, left, w, now);
+    if (!r) continue;
+    const span = m.to !== undefined;
+    ctx.strokeStyle = ctx.fillStyle = resolveVar(m.color ?? (span ? 'var(--stop)' : 'var(--warn)'));
+    if (span) {
+      const a = ctx.globalAlpha;
+      ctx.globalAlpha = a * 0.18;
+      ctx.fillRect(r[0], top, r[1] - r[0], h);
+      ctx.globalAlpha = a;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(Math.round(r[0]) + 0.5, top);
+      ctx.lineTo(Math.round(r[0]) + 0.5, top + h);
+      if (m.to != null) {
+        ctx.moveTo(Math.round(r[1]) - 0.5, top);
+        ctx.lineTo(Math.round(r[1]) - 0.5, top + h);
+      }
+      ctx.stroke();
+    } else {
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.moveTo(Math.round(r[0]) + 0.5, top);
+      ctx.lineTo(Math.round(r[0]) + 0.5, top + h);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+}
+
+function drawGuideLines(
+  ctx: CanvasRenderingContext2D, guides: readonly ChartGuide[], yOf: (v: number) => number, left: number, w: number, top: number, h: number, pal: Palette,
+) {
+  ctx.lineWidth = 1;
+  ctx.setLineDash([5, 4]);
+  for (const g of guides) {
+    if (!Number.isFinite(g.value)) continue;
+    const y = yOf(g.value);
+    if (y < top || y > top + h) continue;
+    ctx.strokeStyle = g.color ? resolveVar(g.color) : pal.borderStrong;
+    ctx.beginPath();
+    ctx.moveTo(left, Math.round(y) + 0.5);
+    ctx.lineTo(left + w, Math.round(y) + 0.5);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}
+
+/** One label box: the card color behind the text, a border in the mark's color, and the text in the strong ink. */
+function labelBox(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, bw: number, border: string, pal: Palette) {
+  // The canvas's own roundRect where there is one: the UI audit then sees the box as the label's opaque background.
+  if (typeof ctx.roundRect === 'function') {
+    ctx.beginPath();
+    ctx.roundRect(x + 0.5, y + 0.5, bw - 1, MARK_BOX_H - 1, 4);
+  } else roundRectPath(ctx, x + 0.5, y + 0.5, bw - 1, MARK_BOX_H - 1, 4);
+  ctx.fillStyle = pal.card;
+  ctx.fill();
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = pal.textStrong;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x + MARK_PAD_X, y + MARK_BOX_H / 2 + 0.5);
+}
+
+/** A label box on the canvas (CSS px). */
+interface LabelRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const overlaps = (a: LabelRect, b: LabelRect, gap = 2) =>
+  a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
+
+/** Draws the mark labels and returns the boxes it drew (the guide labels keep clear of them). */
+function drawXMarkLabels(
+  ctx: CanvasRenderingContext2D, marks: readonly ChartXMark[], xOf: (t: number) => number, left: number, w: number, top: number, h: number, now: number, pal: Palette,
+): LabelRect[] {
+  const drawn: LabelRect[] = [];
+  ctx.font = `${MARK_FONT}px ${pal.mono}`;
+  const items: { m: ChartXMark; text: string; x: number; width: number }[] = [];
+  for (const m of marks) {
+    if (!m.label) continue;
+    const r = markRange(m, xOf, left, w, now);
+    if (!r) continue;
+    const width = Math.ceil(ctx.measureText(m.label).width) + MARK_PAD_X * 2;
+    // a span's label starts at the span's left edge; a tick's is centered on it
+    const x = m.to !== undefined ? r[0] + 3 + width / 2 : r[0];
+    items.push({ m, text: m.label, x, width });
+  }
+  if (!items.length) return drawn;
+  const rows = h >= 4 * MARK_BOX_H ? 2 : h >= 2 * MARK_BOX_H ? 1 : 0;
+  if (!rows) return drawn;
+  const placed = layoutMarkLabels(
+    items.map((it) => ({ x: it.x, width: it.width, priority: it.m.priority })),
+    { left: left + 3, right: left + w - 3, rows, gap: 4 },
+  );
+  items.forEach((it, i) => {
+    const pl = placed[i];
+    if (!pl.shown) return;
+    const span = it.m.to !== undefined;
+    const y = top + 3 + pl.row * (MARK_BOX_H + 2);
+    labelBox(ctx, it.text, pl.left, y, it.width, resolveVar(it.m.color ?? (span ? 'var(--stop)' : 'var(--warn)')), pal);
+    drawn.push({ x: pl.left, y, w: it.width, h: MARK_BOX_H });
+  });
+  return drawn;
+}
+
+/**
+ * Draws the guide labels: at the right end of each line, or at the left end when a mark label is in the way, or not at
+ * all (never over a mark label: the event matters more than the yardstick).
+ */
+function drawGuideLabels(
+  ctx: CanvasRenderingContext2D, guides: readonly ChartGuide[], yOf: (v: number) => number, left: number, w: number, top: number, h: number, pal: Palette,
+  blocked: readonly LabelRect[],
+) {
+  ctx.font = `${MARK_FONT}px ${pal.mono}`;
+  const items: { g: ChartGuide; y: number; width: number }[] = [];
+  for (const g of guides) {
+    if (!g.label || !Number.isFinite(g.value)) continue;
+    const y = yOf(g.value);
+    if (y < top || y > top + h) continue;
+    items.push({ g, y, width: Math.ceil(ctx.measureText(g.label).width) + MARK_PAD_X * 2 });
+  }
+  if (!items.length) return;
+  // The same layout on the vertical axis: each label is a MARK_BOX_H tall box centered on its line, kept inside the plot.
+  const placed = layoutMarkLabels(
+    items.map((it) => ({ x: it.y, width: MARK_BOX_H, priority: it.g.priority })),
+    { left: top + 2, right: top + h - 2, rows: 1, gap: 2 },
+  );
+  items.forEach((it, i) => {
+    const pl = placed[i];
+    if (!pl.shown || it.width > w - 8) return;
+    const at = [left + w - 4 - it.width, left + 4].find((x) => !blocked.some((b) => overlaps(b, { x, y: pl.left, w: it.width, h: MARK_BOX_H })));
+    if (at === undefined) return;
+    labelBox(ctx, it.g.label!, at, pl.left, it.width, it.g.color ? resolveVar(it.g.color) : pal.borderStrong, pal);
+  });
+}
+
 export function TimeChart({
-  series, width, height, windowSec = 10, yMin, yMax, paused, axes = true, grid = true, lineWidth = 1.75, bands, fill, ghost, ariaLabel,
+  series, width, height, windowSec = 10, yMin, yMax, paused, axes = true, grid = true, lineWidth = 1.75, bands, fill, guides, xMarks, ghost, ariaLabel,
 }: TimeChartProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hoverX = useRef<number | null>(null);
   const theme = useTheme((s) => s.theme);
   const frozenAt = useRef<number | null>(null);
   const period = useGraphPeriod();
-  const props = useRef({ series, windowSec, yMin, yMax, axes, grid, lineWidth, bands, paused, fill, ghost, period });
-  props.current = { series, windowSec, yMin, yMax, axes, grid, lineWidth, bands, paused, fill, ghost, period };
+  const props = useRef({ series, windowSec, yMin, yMax, axes, grid, lineWidth, bands, paused, fill, guides, xMarks, ghost, period });
+  props.current = { series, windowSec, yMin, yMax, axes, grid, lineWidth, bands, paused, fill, guides, xMarks, ghost, period };
   // The size lives in a ref so a card glide (width / height change every frame) does not restart the draw loop.
   const size = useRef({ width, height });
   size.current = { width, height };
@@ -205,7 +409,7 @@ export function TimeChart({
         now = frozenAt.current;
       }
       // What the chart looks like (redrawn right away) and which samples it shows (redrawn at most once per period).
-      const view = `${hoverX.current}|${theme}|${pal.stamp}|${width}x${height}|${JSON.stringify([p.series, p.windowSec, p.yMin, p.yMax, p.bands, p.axes, p.grid, p.fill, p.lineWidth, p.ghost])}`;
+      const view = `${hoverX.current}|${theme}|${pal.stamp}|${width}x${height}|${JSON.stringify([p.series, p.windowSec, p.yMin, p.yMax, p.bands, p.axes, p.grid, p.fill, p.lineWidth, p.ghost, p.guides, p.xMarks])}`;
       const data = `${now}|${p.series.map((s) => getSeries(s.topic)?.t.length ?? 0).join(',')}`;
       if (view === lastView) {
         if (data === lastData) return;
@@ -242,6 +446,11 @@ export function TimeChart({
       if (p.bands) for (const b of p.bands) {
         lo = Math.min(lo, b.from);
         hi = Math.max(hi, b.to);
+      }
+      if (p.guides) for (const g of p.guides) {
+        if (!g.expand || !Number.isFinite(g.value)) continue;
+        lo = Math.min(lo, g.value);
+        hi = Math.max(hi, g.value);
       }
       if (!Number.isFinite(lo)) {
         lo = 0;
@@ -331,6 +540,10 @@ export function TimeChart({
         ctx.stroke();
       }
 
+      // Overlays under the lines: shaded spans, ticks, and dashed guides.
+      if (p.xMarks?.length) drawXMarkShapes(ctx, p.xMarks, xOf, left, w, top, h, now);
+      if (p.guides?.length) drawGuideLines(ctx, p.guides, yOf, left, w, top, h, pal);
+
       // Lines, decimated to min/max per pixel column.
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
@@ -412,6 +625,12 @@ export function TimeChart({
             ctx.fillText(label, s === 0 ? left + w : x, top + h + 6);
           }
         }
+      }
+
+      // Overlay labels (charts with axes only), placed by the one collision-aware label layout.
+      if (p.axes && !p.ghost) {
+        const markBoxes = p.xMarks?.length ? drawXMarkLabels(ctx, p.xMarks, xOf, left, w, top, h, now, pal) : [];
+        if (p.guides?.length) drawGuideLabels(ctx, p.guides, yOf, left, w, top, h, pal, markBoxes);
       }
 
       // Hover cursor with a rounded readout card.

@@ -1,5 +1,7 @@
 // Session recorder: captures every message the robot sends as JSONL lines {"lt": localMs, "m": msg}, plus recording
-// marks from addMark() as {"lt": localMs, "mark": {"kind", "label", "data"?}} lines (PRACTICE-MATCH-SPEC §4.9).
+// marks from addMark() as {"lt": localMs, "mark": {"kind", "label", "data"?}} lines (PRACTICE-MATCH-SPEC §4.9), plus one
+// laptop-side line per round trip of the 1 Hz ping, {"lt": localMs, "app": {"latencyMs": n}} (DIAGNOSTICS-SPEC §4.1: the
+// laptop link, a series in the recording viewer; robot/linkStats.ts).
 // It lives at module level, so recording continues while the user switches pages.
 // Desktop app: lines are appended every 500 ms through native.recorder.*; in a plain browser (or if the main
 // process cannot record) they are kept in memory, downloaded on stop, and listed for this session.
@@ -8,7 +10,7 @@
 import { useState } from 'react';
 import { create } from 'zustand';
 import type { ServerMsg } from '@shared/protocol';
-import { isReplaying, onRobotMessage, robotNowMs, useRobot } from './store';
+import { isReplaying, linkStats, onRobotMessage, robotNowMs, useRobot } from './store';
 import { isElectron, native } from '../lib/ipc';
 import { notify, notifyError } from '../components/toast';
 import { browserDownload, fileStamp } from '../lib/files';
@@ -67,6 +69,16 @@ function capture(lt: number, m: ServerMsg) {
   const l = JSON.stringify({ lt, m });
   buffer.push(l);
   msgCount++;
+  byteCount += l.length + 1;
+}
+
+/**
+ * Writes one laptop-side line, `{"lt": <ms>, "app": {"latencyMs": n}}`: the laptop link round trip measured when the
+ * pong at `lt` arrived.  Not a message (not counted in `messages`); readers that do not know the kind skip it.
+ */
+function captureApp(lt: number, latencyMs: number) {
+  const l = JSON.stringify({ lt, app: { latencyMs: Math.round(latencyMs * 10) / 10 } });
+  buffer.push(l);
   byteCount += l.length + 1;
 }
 
@@ -174,6 +186,11 @@ export async function startRecording(name?: string): Promise<void> {
     // testSamples are bulk rows for a tuning page, which exports them as CSV; testProgress and testResult are kept.
     unsubscribe = onRobotMessage((msg, lt) => {
       if (msg.t !== 'testSamples') capture(lt, msg);
+      // The store measured this pong's round trip just before the listeners ran (once a second, with the ping).
+      if (msg.t === 'pong') {
+        const s = linkStats.latest();
+        if (s && s.id === msg.id) captureApp(lt, s.ms);
+      }
     });
     flushTimer = window.setInterval(flush, 500);
     useRecorder.setState({ recording: true, startedAt: Date.now(), messages: msgCount, bytes: byteCount, file, name: recName, mode });

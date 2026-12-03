@@ -5,6 +5,10 @@
 // same handle() path with their original timing, so every page and widget shows the recorded data as if live.
 // While replaying: source === 'replay', status === 'connected' (so widgets render data), send() returns false, and
 // request() rejects.  Check `source` (or isReplaying()) when you need to know whether the data is live.
+//
+// Laptop link statistics (robot/linkStats.ts): `linkStats` below is fed from the handlers that already exist (the 1 Hz
+// ping, pong, the socket opening and closing, and values messages; no timer of its own), and each round trip also goes
+// into robot/history.ts under LINK_LATENCY_KEY without moving the graphs' right edge.
 import { create } from 'zustand';
 import type {
   ClientMsg, CompetitionMsg, DevicesMsg, GamepadStatusMsg, HelloMsg, LogMsg, OpModeInfo, OpModeStateMsg, ResultMsg,
@@ -12,7 +16,8 @@ import type {
   TunableGroup, TunablesManifestExtras,
 } from '@shared/protocol';
 import { COMPETITION_SETTING_KEY, DEFAULT_PORT, DEFAULT_ROBOT_HOST, FALLBACK_PORT, PROTOCOL_VERSION } from '@shared/protocol';
-import { clearHistory, pushSample, toNumber } from './history';
+import { clearHistory, pushSample, shiftSeries, toNumber } from './history';
+import { createLinkStats, LINK_LATENCY_KEY, type LinkTime } from './linkStats';
 import { notify } from '../components/toast';
 import { COMPETITION_HOSTS_KEY, readJSON, writeJSON } from '../lib/storage';
 import {
@@ -248,6 +253,22 @@ export function robotNowMs(): number {
 }
 
 /**
+ * The laptop link record (robot/linkStats.ts): round trips, missed pongs, lost links, and values messages per second
+ * of the live connection (never of a replay).  The Link and power card and widget read it.
+ */
+export const linkStats = createLinkStats();
+
+/** A hello whose clock differs from the last one by more than this (ms) comes from a robot that restarted its clock. */
+const CLOCK_JUMP_MS = 2000;
+/** The robot clock offset (robot ms - performance.now()) the link record's robot times are on; null before a live hello. */
+let linkClockOffset: number | null = null;
+
+/** Now on the link record's three clocks (robot NaN before the first hello: no robot clock yet). */
+function linkNow(): LinkTime {
+  return { mono: performance.now(), wall: Date.now(), robot: clockOffset == null ? NaN : robotNowMs() / 1000 };
+}
+
+/**
  * The one gate for robot requests (API-DESIGN 8.6, FTC rules R704 and R904): true while the competition mode setting is
  * on, when the app makes no robot connection.  connect() refuses then, and every robot HTTP request that is not already
  * conditioned on a live connection checks this first and shows its usual "not connected" state.  Also a store
@@ -354,6 +375,15 @@ export const useRobot = create<RobotStore>((set, get) => {
           apply({ lastError: `Robot speaks protocol ${msg.protocol}, this app speaks ${PROTOCOL_VERSION}. Update one of them.` });
         }
         clockOffset = msg.ts - performance.now();
+        if (!replayActive && !draft) {
+          // The robot restarted its clock (its app restarted): the laptop link record moves onto the new clock with it.
+          if (linkClockOffset != null && Math.abs(clockOffset - linkClockOffset) > CLOCK_JUMP_MS) {
+            const dt = (clockOffset - linkClockOffset) / 1000;
+            linkStats.rebase(dt);
+            shiftSeries(LINK_LATENCY_KEY, dt);
+          }
+          linkClockOffset = clockOffset;
+        }
         // The robot replays its recent log right after hello on every new connection: start the list fresh so lines
         // are not shown twice after a reconnect.
         apply({ hello: msg, logs: [], topicsListed: false });
@@ -383,6 +413,7 @@ export const useRobot = create<RobotStore>((set, get) => {
         });
         break;
       case 'values': {
+        if (!replayActive && !draft) linkStats.values(performance.now());
         const off = msg.ts - performance.now();
         if (clockOffset == null || off > clockOffset) clockOffset = off;
         if (!pendingValues) {
@@ -486,6 +517,11 @@ export const useRobot = create<RobotStore>((set, get) => {
           pingSent.delete(msg.id);
           set({ latencyMs: Math.round(performance.now() - sent) });
         }
+        if (!replayActive && !draft) {
+          const at = linkNow();
+          const sample = linkStats.pong(msg.id, at);
+          if (sample && clockOffset != null) pushSample(LINK_LATENCY_KEY, at.robot, sample.ms, false);
+        }
         break;
       }
     }
@@ -500,6 +536,8 @@ export const useRobot = create<RobotStore>((set, get) => {
   let probing = false;
   let rcUpSince: number | null = null;
   const connectedHosts = new Set<string>();
+  /** The address the link record (linkStats) belongs to. */
+  let linkHost: string | null = null;
   function explainFailure(h: string, ports: number[]) {
     // A robot that announced competition mode keeps its server off on purpose: say so, and do not probe it.
     if (isRememberedHost(readJSON<unknown>(COMPETITION_HOSTS_KEY, []), h)) {
@@ -549,6 +587,8 @@ export const useRobot = create<RobotStore>((set, get) => {
 
   function cleanupSocket() {
     clearHelloTimer();
+    // The app closed the socket (or the close below already counted a lost link): pending pings are not missed.
+    linkStats.idle();
     if (pingTimer != null) {
       clearInterval(pingTimer);
       pingTimer = null;
@@ -614,9 +654,18 @@ export const useRobot = create<RobotStore>((set, get) => {
     const remembered = readJSON<unknown>(COMPETITION_HOSTS_KEY, []);
     if (isRememberedHost(remembered, h)) writeJSON(COMPETITION_HOSTS_KEY, forgetHost(remembered, h));
     set({ status: 'connected', lastError: null, noLibrary: false, connectedSince: Date.now() });
+    // Another robot address starts the link record over; the same robot keeps it, so a lost link shows as one.
+    // Its clock is not the last robot's either, so its first hello is not read as a clock restart.
+    if (linkHost != null && linkHost !== h) {
+      linkStats.reset();
+      linkClockOffset = null;
+    }
+    linkHost = h;
+    linkStats.connected(linkNow());
     pingTimer = window.setInterval(() => {
       const id = reqCounter++;
       pingSent.set(id, performance.now());
+      linkStats.ping(id, linkNow());
       get().send({ t: 'ping', id });
       if (pingSent.size > 20) pingSent.clear();
     }, 1000);
@@ -721,6 +770,8 @@ export const useRobot = create<RobotStore>((set, get) => {
         return;
       }
       ws = null;
+      // Closed on its own after it connected: the link is lost (a socket that never connected was never up).
+      linkStats.disconnected(linkNow());
       cleanupSocket();
       set({ status: 'disconnected', connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false });
       scheduleReconnect();
