@@ -12,11 +12,13 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
+import com.qualcomm.robotcore.hardware.PwmControl;
 import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -25,6 +27,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
@@ -45,6 +48,30 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * {@code Tester/Fault} (the trip message; empty when none and after the OpMode stops), {@code Tester/<motor>/peakA},
  * {@code Tester/<motor>/meanA}, and {@code Tester/MinV} (the statistics of the current or last hold).
  *
+ * <p>Checks and servo setup (MECHANISM-TOOLS-SPEC §4.8 (d), (e), (g)):
+ * <ul>
+ * <li>{@code signCheck} (value = power 0.15 to 0.25): runs one motor forward for {@link #SIGN_MS} and publishes
+ * {@code Tester/<motor>/SignCheck}: {@code ok} (the encoder counted up), {@code reversed} (it counted down),
+ * {@code no encoder change}, or {@code current with no motion} (no change while the hold's mean current, with the
+ * current checks on, reached {@link #STALL_AMPS}). Empty while it runs and when it was interrupted.</li>
+ * <li>{@code pairNudge} (name = two motor names joined by {@code \n}, which a configuration name cannot contain; value =
+ * power 0.05 to 0.4, either sign): runs both for {@link #PAIR_MS} and stops early when their encoder moves differ by more
+ * than the larger of {@link #PAIR_TICKS} and {@link #PAIR_FRACTION} of the larger move. Publishes
+ * {@code Tester/Pair/Result} as {@code <status>: <sentence>}, status {@code ok}, {@code diverged}, {@code opposite} (the
+ * encoders counted in opposite directions), or {@code no encoder change}. Empty while it runs and when interrupted.</li>
+ * <li>{@code servoMin}, {@code servoMax} (0 to 1): a clamp for this run; later {@code position} commands outside it are
+ * clamped.</li>
+ * <li>{@code pwmLow}, {@code pwmHigh} ({@link #PWM_MIN_US} to {@link #PWM_MAX_US} µs; the SDK default is 600 to 2,400):
+ * the servo's PWM range ({@code PwmControl.setPwmRange}); {@code pwmEnable} (1 on, 0 off: the servo goes limp, the safe
+ * state). When the OpMode stops, the range is put back and PWM that was off before is turned off again (the tester never
+ * turns PWM on as it stops).</li>
+ * </ul>
+ * A sign check and a pair nudge run only while nothing else moves, use the same guard as a hold, and stop with
+ * {@code stop}, a trip, a power or velocity command to one of their motors, a nonzero one to any other device, the
+ * dead-man, competition mode, and the OpMode. While a trip is latched, {@code signCheck},
+ * {@code pairNudge}, {@code pwmLow}, {@code pwmHigh}, and {@code pwmEnable} 1 are refused with the trip message;
+ * {@code servoMin}, {@code servoMax}, and {@code pwmEnable} 0 never are.
+ *
  * <p>Competition mode: no device command at all (R704). The core refuses every hwSet; this OpMode drops anything
  * queued and stops what was running.
  */
@@ -54,6 +81,27 @@ public class KineticDeviceTester extends LinearOpMode {
     static final long LOOP_MS = 20;
     /** Guard readings every 5th loop (about 10 Hz); hub warnings every 50th (about once a second). */
     static final int SAMPLE_EVERY = 5, WARNINGS_EVERY = 50;
+    /** Sign check: the power range, the run time, and the mean current that, with no motion, means a jam. */
+    static final double SIGN_MIN_POWER = 0.15, SIGN_MAX_POWER = 0.25, STALL_AMPS = 1.0;
+    static final long SIGN_MS = 300;
+    /** Encoder ticks that count as motion (sign check and pair nudge). */
+    static final int MIN_TICKS = 5;
+    /** Pair nudge: the power range (either sign), the run time, and the divergence that stops it. */
+    static final double PAIR_MIN_POWER = 0.05, PAIR_MAX_POWER = 0.4, PAIR_FRACTION = 0.05;
+    static final long PAIR_MS = 300;
+    static final int PAIR_TICKS = 20;
+    /** The PWM range a servo accepts here, in µs (the SDK default is 600 to 2,400). */
+    static final double PWM_MIN_US = 500, PWM_MAX_US = 2500;
+    static final String SIGN_OK = "ok", SIGN_REVERSED = "reversed", NO_CHANGE = "no encoder change",
+            SIGN_STALLED = "current with no motion";
+    static final String PAIR_OK = "ok", PAIR_DIVERGED = "diverged", PAIR_OPPOSITE = "opposite";
+    static final String PAIR_TOPIC = "Tester/Pair/Result";
+    /** Every hwSet prop this OpMode takes, for the unknown-prop error (KineticCore lists the same in its own). */
+    static final String PROPS = "power, position, velocity, stop, currentLimit, clearFault, signCheck, pairNudge,"
+            + " servoMin, servoMax, pwmLow, pwmHigh, or pwmEnable";
+    /** The props that name a device. */
+    static final Set<String> DEVICE_PROPS = new HashSet<String>(Arrays.asList("power", "position", "velocity",
+            "signCheck", "pairNudge", "servoMin", "servoMax", "pwmLow", "pwmHigh", "pwmEnable"));
 
     private static final class Cmd {
         final String name, prop;
@@ -70,6 +118,28 @@ public class KineticDeviceTester extends LinearOpMode {
         String what;
         long lastMs;
         boolean deadman;
+    }
+
+    /** A sign check (b null) or a pair nudge in progress; OpMode thread only. */
+    private static final class Run {
+        final String a, b;
+        final DcMotor ma, mb;
+        final int startA, startB;
+        final long startMs;
+
+        Run(String a, DcMotor ma, int startA, String b, DcMotor mb, int startB, long startMs) {
+            this.a = a;
+            this.ma = ma;
+            this.startA = startA;
+            this.b = b;
+            this.mb = mb;
+            this.startB = startB;
+            this.startMs = startMs;
+        }
+
+        boolean has(String name) {
+            return name != null && (name.equals(a) || name.equals(b));
+        }
     }
 
     private final ConcurrentLinkedQueue<Cmd> queue = new ConcurrentLinkedQueue<Cmd>();
@@ -90,6 +160,18 @@ public class KineticDeviceTester extends LinearOpMode {
     private String batteryNote;
     private String faultSent;
     private int holdLoops;
+    private Run run;
+    /** PWM range and on or off state before this run first changed them (see {@link #restore}). */
+    private final Map<String, PwmControl.PwmRange> savedPwm = new LinkedHashMap<String, PwmControl.PwmRange>();
+    private final Map<String, Boolean> savedPwmOn = new LinkedHashMap<String, Boolean>();
+
+    // shared with the handler thread
+    /** True while a motor or continuous servo has a nonzero command or a check runs (updated every loop). */
+    private volatile boolean busy;
+    /** Session clamp per servo, {min, max}; replaced, never changed in place. */
+    private final Map<String, double[]> clamps = new ConcurrentHashMap<String, double[]>();
+    /** The PWM range asked for per servo, {low, high} in µs; replaced, never changed in place. */
+    private final Map<String, double[]> pwmAsked = new ConcurrentHashMap<String, double[]>();
 
     private HardwareDevice find(String name) {
         HardwareDevice d = hardwareMap.tryGet(DcMotor.class, name);
@@ -125,11 +207,15 @@ public class KineticDeviceTester extends LinearOpMode {
                 queue.add(new Cmd(null, "currentLimit", value));
                 return value == 0 ? "Current checks off for this session" : "Current limit " + amps(value) + " A";
             }
-            if (!"power".equals(prop) && !"position".equals(prop) && !"velocity".equals(prop)) {
-                throw new IllegalArgumentException("Unknown property '" + prop
-                        + "' (use power, position, velocity, stop, currentLimit, or clearFault)");
+            if (!DEVICE_PROPS.contains(prop)) {
+                throw new IllegalArgumentException("Unknown property '" + prop + "' (use " + PROPS + ")");
             }
             if (Double.isNaN(value) || Double.isInfinite(value)) throw new IllegalArgumentException("Value must be finite");
+            if ("signCheck".equals(prop)) return signCheckCommand(name, value);
+            if ("pairNudge".equals(prop)) return pairNudgeCommand(name, value);
+            if ("servoMin".equals(prop) || "servoMax".equals(prop)) return clampCommand(name, prop, value);
+            if ("pwmLow".equals(prop) || "pwmHigh".equals(prop)) return pwmRangeCommand(name, prop, value);
+            if ("pwmEnable".equals(prop)) return pwmEnableCommand(name, value);
             HardwareDevice d = find(name);
             if (d == null) {
                 throw new IllegalArgumentException("No motor, servo, or continuous servo named '" + name
@@ -146,17 +232,180 @@ public class KineticDeviceTester extends LinearOpMode {
             } else if (!(d instanceof DcMotorEx)) {
                 throw new IllegalArgumentException("'" + name + "' does not support velocity control");
             }
-            if (value != 0 && !"position".equals(prop)) {
-                PowerGuard.Trip t = guard.tripped();
-                if (t != null && !clearPending) throw new IllegalStateException(t.message);
-            }
+            if (value != 0 && !"position".equals(prop)) refuseWhileTripped();
             queue.add(new Cmd(name, prop, value));
+            if ("position".equals(prop)) {
+                double[] c = clamps.get(name);
+                double p = clampPosition(name, value);
+                if (c != null && p != Math.max(0, Math.min(1, value))) {
+                    return name + " position = " + format(p) + " (clamped to the marked range " + format(c[0])
+                            + " to " + format(c[1]) + ")";
+                }
+            }
             return name + " " + prop + " = " + format(value);
         }
     };
 
+    // ------------------------------------------------------------------------------------------------ check commands
+    // handler thread: validate, then queue for the OpMode thread
+
+    /** While a trip is latched (and no Clear is on its way), a command that can move something is refused. */
+    private void refuseWhileTripped() {
+        PowerGuard.Trip t = guard.tripped();
+        if (t != null && !clearPending) throw new IllegalStateException(t.message);
+    }
+
+    private void refuseWhileBusy(String what) {
+        if (busy) {
+            throw new IllegalStateException("Stop the other motors first: the " + what + " runs only while nothing"
+                    + " else moves");
+        }
+    }
+
+    /** The motor named, for a check that reads its encoder. */
+    private DcMotor checkMotor(String name, String what) {
+        HardwareDevice d = find(name);
+        if (d == null) {
+            throw new IllegalArgumentException("No motor named '" + name + "' in the active configuration");
+        }
+        if (!(d instanceof DcMotor)) {
+            throw new IllegalArgumentException("'" + name + "' is not a motor; the " + what + " needs a motor and its"
+                    + " encoder");
+        }
+        return (DcMotor) d;
+    }
+
+    private String signCheckCommand(String name, double value) {
+        if (value < SIGN_MIN_POWER || value > SIGN_MAX_POWER) {
+            throw new IllegalArgumentException("The sign check power must be " + SIGN_MIN_POWER + " to "
+                    + SIGN_MAX_POWER + " (got " + format(value) + ")");
+        }
+        checkMotor(name, "sign check");
+        refuseWhileTripped();
+        refuseWhileBusy("sign check");
+        queue.add(new Cmd(name, "signCheck", value));
+        return "Sign check on " + name + " at power " + format(value);
+    }
+
+    /** The two names of a pair nudge (joined by a line break); refused unless they are two different motors. */
+    static String[] pairNames(String name) {
+        int i = name == null ? -1 : name.indexOf('\n');
+        if (i < 0 || name.indexOf('\n', i + 1) >= 0) {
+            throw new IllegalArgumentException("The pair nudge needs two motor names joined by a line break");
+        }
+        String a = name.substring(0, i), b = name.substring(i + 1);
+        if (a.isEmpty() || b.isEmpty()) {
+            throw new IllegalArgumentException("The pair nudge needs two motor names joined by a line break");
+        }
+        if (a.equals(b)) throw new IllegalArgumentException("Pick two different motors for the pair nudge");
+        return new String[] {a, b};
+    }
+
+    private String pairNudgeCommand(String name, double value) {
+        double mag = Math.abs(value);
+        if (mag < PAIR_MIN_POWER || mag > PAIR_MAX_POWER) {
+            throw new IllegalArgumentException("The pair nudge power must be " + PAIR_MIN_POWER + " to "
+                    + PAIR_MAX_POWER + ", forward or reverse (got " + format(value) + ")");
+        }
+        String[] ab = pairNames(name);
+        checkMotor(ab[0], "pair nudge");
+        checkMotor(ab[1], "pair nudge");
+        refuseWhileTripped();
+        refuseWhileBusy("pair nudge");
+        queue.add(new Cmd(name, "pairNudge", value));
+        return "Pair nudge on " + ab[0] + " and " + ab[1] + " at power " + format(value);
+    }
+
+    private Servo positionalServo(String name, String what) {
+        HardwareDevice d = find(name);
+        if (d == null) throw new IllegalArgumentException("No servo named '" + name + "' in the active configuration");
+        if (!(d instanceof Servo)) {
+            throw new IllegalArgumentException("'" + name + "' is not a servo; " + what + " applies to servos only");
+        }
+        return (Servo) d;
+    }
+
+    /** servoMin and servoMax take effect at once (no hardware call): later position commands are clamped. */
+    private String clampCommand(String name, String prop, double value) {
+        if (value < 0 || value > 1) {
+            throw new IllegalArgumentException(prop + " must be 0 to 1 (got " + format(value) + ")");
+        }
+        positionalServo(name, "a range");
+        double[] c = clamps.get(name);
+        double lo = c == null ? 0 : c[0], hi = c == null ? 1 : c[1];
+        if ("servoMin".equals(prop)) lo = value;
+        else hi = value;
+        if (lo >= hi) {
+            throw new IllegalArgumentException("The servo minimum must be below its maximum (min " + format(lo)
+                    + ", max " + format(hi) + ")");
+        }
+        clamps.put(name, new double[] {lo, hi});
+        return name + " range " + format(lo) + " to " + format(hi);
+    }
+
+    /** A position inside 0 to 1 and the servo's session clamp. */
+    private double clampPosition(String name, double value) {
+        double p = Math.max(0, Math.min(1, value));
+        double[] c = name == null ? null : clamps.get(name);
+        return c == null ? p : Math.max(c[0], Math.min(c[1], p));
+    }
+
+    private PwmControl pwmServo(String name, String what) {
+        HardwareDevice d = find(name);
+        if (d == null) throw new IllegalArgumentException("No servo named '" + name + "' in the active configuration");
+        if (!(d instanceof Servo) && !(d instanceof CRServo)) {
+            throw new IllegalArgumentException("'" + name + "' is not a servo; " + what + " applies to servos only");
+        }
+        if (!(d instanceof PwmControl)) {
+            throw new IllegalArgumentException("'" + name + "' does not support " + what + " (a servo port on a REV"
+                    + " hub does)");
+        }
+        return (PwmControl) d;
+    }
+
+    private String pwmRangeCommand(String name, String prop, double value) {
+        if (value < PWM_MIN_US || value > PWM_MAX_US) {
+            throw new IllegalArgumentException(prop + " must be " + us(PWM_MIN_US) + " to " + us(PWM_MAX_US)
+                    + " µs (got " + us(value) + ")");
+        }
+        PwmControl p = pwmServo(name, "a PWM range");
+        double[] r = pwmAsked.get(name);
+        if (r == null) {
+            PwmControl.PwmRange now = null;
+            try {
+                now = p.getPwmRange();
+            } catch (Throwable ignored) {
+            }
+            PwmControl.PwmRange cur = now == null ? PwmControl.PwmRange.defaultRange : now;
+            r = new double[] {cur.usPulseLower, cur.usPulseUpper};
+        }
+        double lo = "pwmLow".equals(prop) ? value : r[0], hi = "pwmHigh".equals(prop) ? value : r[1];
+        if (lo >= hi) {
+            throw new IllegalArgumentException("The PWM low must be below the PWM high (low " + us(lo) + " µs,"
+                    + " high " + us(hi) + " µs)");
+        }
+        refuseWhileTripped();
+        pwmAsked.put(name, new double[] {lo, hi});
+        queue.add(new Cmd(name, prop, value));
+        return name + " PWM range " + us(lo) + " to " + us(hi) + " µs";
+    }
+
+    private String pwmEnableCommand(String name, double value) {
+        if (value != 0 && value != 1) {
+            throw new IllegalArgumentException("pwmEnable needs 1 (on) or 0 (off) (got " + format(value) + ")");
+        }
+        pwmServo(name, "turning PWM on or off");
+        if (value == 1) refuseWhileTripped(); // off is the safe state: never refused
+        queue.add(new Cmd(name, "pwmEnable", value));
+        return value == 1 ? name + " PWM on" : name + " PWM off (the servo goes limp)";
+    }
+
     private static String format(double v) {
         return String.format(Locale.US, "%.3f", v);
+    }
+
+    private static String us(double v) {
+        return String.format(Locale.US, "%,.0f", v);
     }
 
     private static String amps(double v) {
@@ -176,6 +425,7 @@ public class KineticDeviceTester extends LinearOpMode {
                     Cmd c;
                     while ((c = queue.poll()) != null) apply(c);
                 }
+                stepRun();
                 enforceDeadman();
                 if (anyPowered()) {
                     holdLoops++;
@@ -183,12 +433,14 @@ public class KineticDeviceTester extends LinearOpMode {
                 } else {
                     holdLoops = 0;
                 }
+                busy = run != null || anyPowered();
                 publishFault();
                 showTelemetry();
                 sleep(LOOP_MS);
             }
         } finally {
             if (core.hwSetHandler() == handler) core.setHwSetHandler(null);
+            run = null; // interrupted: its result topic stays empty
             stopAll();
             restore();
             // the latch ends with this run (the next run has a new guard), and Clear is refused once the OpMode stops
@@ -202,8 +454,10 @@ public class KineticDeviceTester extends LinearOpMode {
         try {
             long now = System.currentTimeMillis();
             if ("stop".equals(c.prop)) {
+                run = null;
                 stopAll();
                 active.clear();
+                busy = false;
                 lastMessage = "Stopped everything";
                 return;
             }
@@ -214,6 +468,18 @@ public class KineticDeviceTester extends LinearOpMode {
             if ("currentLimit".equals(c.prop)) {
                 setLimit(c.value);
                 return;
+            }
+            if ("signCheck".equals(c.prop) || "pairNudge".equals(c.prop)) {
+                startRun(c);
+                return;
+            }
+            if ("pwmLow".equals(c.prop) || "pwmHigh".equals(c.prop) || "pwmEnable".equals(c.prop)) {
+                applyPwm(c);
+                return;
+            }
+            if (run != null && ("power".equals(c.prop) || "velocity".equals(c.prop))
+                    && (run.has(c.name) || c.value != 0)) {
+                cancelRun(); // the user took one of its motors over, or started another device: a check runs alone
             }
             HardwareDevice d = find(c.name);
             if (d == null) return;
@@ -243,7 +509,7 @@ public class KineticDeviceTester extends LinearOpMode {
                 a.what = "power " + format(p);
                 a.deadman = p != 0;
             } else if ("position".equals(c.prop)) {
-                double p = Math.max(0, Math.min(1, c.value));
+                double p = clampPosition(c.name, c.value);
                 ((Servo) d).setPosition(p);
                 a.what = "position " + format(p);
                 a.deadman = false;
@@ -258,6 +524,209 @@ public class KineticDeviceTester extends LinearOpMode {
         } catch (Throwable t) {
             lastMessage = "Error on " + c.name + ": " + t.getMessage();
         }
+    }
+
+    // ------------------------------------------------------------------------------------------------ checks
+
+    /** Starts a sign check or a pair nudge: alone, through the hold's guard, at power, from the encoders' readings. */
+    private void startRun(Cmd c) {
+        boolean pair = "pairNudge".equals(c.prop);
+        String[] names = pair ? pairNames(c.name) : new String[] {c.name};
+        String what = pair ? "pair nudge" : "sign check";
+        if (run != null || anyPowered()) {
+            lastMessage = "Refused the " + what + ": stop the other motors first";
+            return;
+        }
+        PowerGuard.Trip t = guard.tripped();
+        if (t != null) {
+            lastMessage = "Refused the " + what + ": " + t.message;
+            return;
+        }
+        DcMotor[] motors = new DcMotor[names.length];
+        for (int i = 0; i < names.length; i++) {
+            HardwareDevice d = find(names[i]);
+            if (!(d instanceof DcMotor)) {
+                lastMessage = "Refused the " + what + ": '" + names[i] + "' is not a motor";
+                return;
+            }
+            motors[i] = (DcMotor) d;
+        }
+        // empty until this one finishes, so the app waits for a new value
+        Kinetic.put(pair ? PAIR_TOPIC : signTopic(names[0]), "");
+        if (startHold() != null) return;
+        int[] start = new int[names.length];
+        for (int i = 0; i < names.length; i++) {
+            if (motors[i] instanceof DcMotorEx) armAlert(names[i], (DcMotorEx) motors[i]);
+            if (velocityMode.remove(names[i])) motors[i].setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            start[i] = motors[i].getCurrentPosition();
+        }
+        long now = System.currentTimeMillis();
+        double p = c.value;
+        for (int i = 0; i < names.length; i++) {
+            motors[i].setPower(p);
+            Active a = active.get(names[i]);
+            if (a == null) {
+                a = new Active();
+                active.put(names[i], a);
+            }
+            a.lastMs = now;
+            a.deadman = true;
+            a.what = what + " at power " + format(p);
+        }
+        run = pair ? new Run(names[0], motors[0], start[0], names[1], motors[1], start[1], now)
+                : new Run(names[0], motors[0], start[0], null, null, 0, now);
+        busy = true;
+        lastMessage = pair ? "Pair nudge: " + names[0] + " and " + names[1] : "Sign check: " + names[0];
+    }
+
+    static String signTopic(String motor) {
+        return "Tester/" + motor + "/SignCheck";
+    }
+
+    /** One loop of the running check: ends it on time, or a pair nudge early when the encoders diverge. */
+    private void stepRun() {
+        Run r = run;
+        if (r == null) return;
+        // stopped by something else (a trip, the dead-man, stop): nothing to report
+        if (!running(r.a) || (r.b != null && !running(r.b))) {
+            cancelRun();
+            return;
+        }
+        long elapsed = System.currentTimeMillis() - r.startMs;
+        try {
+            if (r.b == null) {
+                if (elapsed >= SIGN_MS) finishSign(r);
+            } else {
+                stepPair(r, elapsed);
+            }
+        } catch (Throwable t) {
+            cancelRun();
+            lastMessage = "Error during the check: " + t.getMessage();
+        }
+    }
+
+    private boolean running(String name) {
+        Active a = active.get(name);
+        return a != null && a.deadman;
+    }
+
+    private void finishSign(Run r) {
+        int delta = r.ma.getCurrentPosition() - r.startA;
+        endRun(r);
+        double mean = guard.meanAmps(r.a);
+        String result = signResult(delta, settings.currentCheck, mean);
+        Kinetic.put(signTopic(r.a), result);
+        Active a = active.get(r.a);
+        if (a != null) a.what = "sign check: " + result + " (" + delta + " ticks)";
+        lastMessage = "Sign check " + r.a + ": " + result + " (" + delta + " ticks)";
+    }
+
+    /**
+     * The sign check's text: {@code ok} when the encoder counted up at least {@link #MIN_TICKS}, {@code reversed} when it
+     * counted down as far, otherwise {@code current with no motion} when the current checks are on and the mean current
+     * reached {@link #STALL_AMPS}, or {@code no encoder change}. An unknown mean (NaN) is never a stall.
+     */
+    static String signResult(int delta, boolean currentCheck, double meanAmps) {
+        if (delta >= MIN_TICKS) return SIGN_OK;
+        if (delta <= -MIN_TICKS) return SIGN_REVERSED;
+        if (currentCheck && !Double.isNaN(meanAmps) && meanAmps >= STALL_AMPS) return SIGN_STALLED;
+        return NO_CHANGE;
+    }
+
+    private void stepPair(Run r, long elapsed) {
+        int da = r.ma.getCurrentPosition() - r.startA, db = r.mb.getCurrentPosition() - r.startB;
+        boolean diverged = pairDiverged(da, db);
+        if (!diverged && elapsed < PAIR_MS) return;
+        endRun(r);
+        String result = pairResult(r.a, da, r.b, db, diverged, elapsed);
+        Kinetic.put(PAIR_TOPIC, result);
+        lastMessage = "Pair nudge " + result;
+    }
+
+    /** True when the two moves differ by more than the larger of {@link #PAIR_TICKS} and 5% of the larger move. */
+    static boolean pairDiverged(int da, int db) {
+        double move = Math.max(Math.abs((double) da), Math.abs((double) db));
+        return Math.abs((double) da - db) > Math.max(PAIR_TICKS, PAIR_FRACTION * move);
+    }
+
+    /**
+     * The pair nudge's {@code <status>: <sentence>} text. Opposite directions (both moved at least {@link #MIN_TICKS})
+     * are {@code opposite} whether or not the moves diverged past the threshold: a small opposite move is never ok.
+     */
+    static String pairResult(String a, int da, String b, int db, boolean diverged, long ms) {
+        String moves = a + " moved " + da + " and " + b + " " + db + " ticks";
+        String after = String.format(Locale.US, "%.2f", ms / 1000.0);
+        boolean opposite = Math.abs(da) >= MIN_TICKS && Math.abs(db) >= MIN_TICKS && (da > 0) != (db > 0);
+        if (opposite) {
+            return PAIR_OPPOSITE + ": " + moves + ", in opposite directions" + (diverged ? " (stopped after " + after
+                    + " s)" : "") + "; reverse one of them in your code or check the encoder wiring";
+        }
+        if (diverged) return PAIR_DIVERGED + ": " + moves + "; stopped after " + after + " s";
+        if (Math.abs(da) < MIN_TICKS && Math.abs(db) < MIN_TICKS) return NO_CHANGE + ": " + moves;
+        return PAIR_OK + ": " + moves + " together";
+    }
+
+    /** Ends a run normally: its motors at 0, no longer held. */
+    private void endRun(Run r) {
+        run = null;
+        stopRunMotor(r.a);
+        if (r.b != null) stopRunMotor(r.b);
+    }
+
+    /** Interrupts the running check, if any (its result topic stays empty). */
+    private void cancelRun() {
+        Run r = run;
+        if (r == null) return;
+        endRun(r);
+        for (String n : new String[] {r.a, r.b}) {
+            Active a = n == null ? null : active.get(n);
+            if (a != null) a.what = "stopped (check interrupted)";
+        }
+    }
+
+    private void stopRunMotor(String name) {
+        zero(name, find(name));
+        Active a = active.get(name);
+        if (a != null) a.deadman = false;
+    }
+
+    /** pwmLow, pwmHigh, and pwmEnable on the OpMode thread; the state before the first change is kept for stop. */
+    private void applyPwm(Cmd c) {
+        HardwareDevice d = find(c.name);
+        if (!(d instanceof PwmControl)) return;
+        PwmControl p = (PwmControl) d;
+        if ("pwmEnable".equals(c.prop)) {
+            if (c.value == 1) {
+                PowerGuard.Trip t = guard.tripped();
+                if (t != null) {
+                    lastMessage = "Refused " + c.name + ": " + t.message;
+                    return;
+                }
+            }
+            if (!savedPwmOn.containsKey(c.name)) savedPwmOn.put(c.name, p.isPwmEnabled());
+            if (c.value == 1) p.setPwmEnable();
+            else p.setPwmDisable();
+            lastMessage = c.name + ": PWM " + (c.value == 1 ? "on" : "off");
+            return;
+        }
+        PowerGuard.Trip t = guard.tripped();
+        if (t != null) {
+            pwmAsked.remove(c.name); // not applied: the next pwmLow or pwmHigh starts from the servo's range
+            lastMessage = "Refused " + c.name + ": " + t.message;
+            return;
+        }
+        PwmControl.PwmRange cur = p.getPwmRange();
+        if (cur == null) cur = PwmControl.PwmRange.defaultRange;
+        if (!savedPwm.containsKey(c.name)) savedPwm.put(c.name, cur);
+        double lo = "pwmLow".equals(c.prop) ? c.value : cur.usPulseLower;
+        double hi = "pwmHigh".equals(c.prop) ? c.value : cur.usPulseUpper;
+        if (lo >= hi) {
+            pwmAsked.remove(c.name);
+            lastMessage = "Refused " + c.name + ": the PWM low must be below the PWM high";
+            return;
+        }
+        p.setPwmRange(new PwmControl.PwmRange(lo, hi, cur.usFrame));
+        lastMessage = c.name + ": PWM range " + us(lo) + " to " + us(hi) + " µs";
     }
 
     /** True while any motor or continuous servo has a nonzero command (the dead-man is armed only then). */
@@ -317,6 +786,7 @@ public class KineticDeviceTester extends LinearOpMode {
     private void competitionStop() {
         queue.clear();
         clearPending = false; // a clearFault was dropped: the latch stays, refused again until the next Clear
+        run = null; // interrupted: its result topic stays empty
         if (active.isEmpty()) return;
         stopAll();
         active.clear();
@@ -413,6 +883,7 @@ public class KineticDeviceTester extends LinearOpMode {
     /** Acts on a new trip: a motor trip stops and disables that motor; any other trip stops everything. */
     private void onTrip(PowerGuard.Trip t) {
         handledTrip = t;
+        cancelRun(); // both motors of a pair stop, not only the one that tripped
         boolean motorTrip = PowerGuard.Trip.OVER_CURRENT.equals(t.kind) || PowerGuard.Trip.STALL.equals(t.kind);
         DcMotorEx m = motorTrip ? motorEx(t.what) : null;
         if (m != null) {
@@ -465,7 +936,10 @@ public class KineticDeviceTester extends LinearOpMode {
         return names;
     }
 
-    /** OpMode stop: every disabled motor enabled again and every saved current alert restored. */
+    /**
+     * OpMode stop: every disabled motor enabled again, every saved current alert restored, every changed PWM range put
+     * back, and PWM that was off before this run turned off again (never turned on).
+     */
     private void restore() {
         enableDisabled();
         for (Map.Entry<String, Double> e : savedAlert.entrySet()) {
@@ -477,6 +951,36 @@ public class KineticDeviceTester extends LinearOpMode {
             }
         }
         savedAlert.clear();
+        for (Map.Entry<String, PwmControl.PwmRange> e : savedPwm.entrySet()) {
+            PwmControl p = pwmControl(e.getKey());
+            if (p == null) continue;
+            try {
+                p.setPwmRange(e.getValue());
+            } catch (Throwable ignored) {
+            }
+        }
+        savedPwm.clear();
+        for (Map.Entry<String, Boolean> e : savedPwmOn.entrySet()) {
+            if (e.getValue()) continue;
+            PwmControl p = pwmControl(e.getKey());
+            if (p == null) continue;
+            try {
+                p.setPwmDisable();
+            } catch (Throwable ignored) {
+            }
+        }
+        savedPwmOn.clear();
+        pwmAsked.clear();
+        clamps.clear();
+    }
+
+    private PwmControl pwmControl(String name) {
+        try {
+            HardwareDevice d = find(name);
+            return d instanceof PwmControl ? (PwmControl) d : null;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private void publishFault() {
@@ -512,6 +1016,9 @@ public class KineticDeviceTester extends LinearOpMode {
             telemetry.addLine("No device is active.");
         } else {
             for (Map.Entry<String, Active> e : active.entrySet()) telemetry.addData(e.getKey(), e.getValue().what);
+        }
+        for (Map.Entry<String, double[]> e : clamps.entrySet()) {
+            telemetry.addData(e.getKey() + " range", format(e.getValue()[0]) + " to " + format(e.getValue()[1]));
         }
         telemetry.update();
     }

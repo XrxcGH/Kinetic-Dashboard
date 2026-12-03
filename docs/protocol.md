@@ -160,7 +160,7 @@ On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics
 | `tune`, `tuneSave`, `tuneRevert` | Changes a constant; saves on the robot; reverts to the code's value. |
 | `opmode` | `init` (with a name), `start`, or `stop`. |
 | `gamepad` | Laptop gamepad state for slot 1 or 2, sent 20 to 50 times a second. The robot stops using it 500 ms after the last message. |
-| `hwMonitor`, `hwSet` | Live device readings; commands for the device tester OpMode only. |
+| `hwMonitor`, `hwSet` | Live device readings; commands for the device tester OpMode only (see [Device Tester](#device-tester)). |
 | `gamepadMonitor` | Asks the robot to publish its real `gamepad1` and `gamepad2` (`enabled`, `hz`), renewed every 2 s. See [Gamepad monitor and controller labels](#gamepad-monitor-and-controller-labels). Only when `hello.features.gamepadMonitor` is true. |
 | `layoutPut` | Stores a dashboard layout on the robot. |
 | `ping`, `sync` | Latency; resend everything. |
@@ -169,9 +169,29 @@ On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics
 
 Commands that carry `req` get a `result` message with the same number (`ok`, and `error` text when it failed).
 
+## Device Tester
+
+`hwSet` drives one device, and only while the built-in OpMode `Kinetic Device Tester` (`DEVICE_TESTER_OPMODE`) is in INIT or running; never in competition mode. Motors and continuous servos stop when no `power` or `velocity` command arrived for them in the last second, and everything stops when the OpMode stops. The props:
+
+| `prop` | `name` | `value` | Does |
+|---|---|---|---|
+| `power` | motor or continuous servo | -1 to 1 | Sets the power. |
+| `position` | servo | 0 to 1 | Sets the position, clamped to the servo's marked range (`servoMin`, `servoMax`). |
+| `velocity` | motor | ticks/s | Runs the motor with the encoder. |
+| `stop` | (none) | (none) | Stops every motor and continuous servo, and a running check. |
+| `currentLimit` | (none) | 0, or 0.1 to 15 A | The over-current trip; 0 turns the current checks off for this run. |
+| `clearFault` | (none) | (none) | Clears the latched fault (`Tester/Fault`). |
+| `signCheck` | motor | power 0.15 to 0.25 | Runs the motor forward for 300 ms, then sets `Tester/<motor>/SignCheck` to `ok` (the encoder counted up), `reversed` (it counted down), `no encoder change`, or `current with no motion` (no change, with the current checks on and a mean current of 1 A or more). |
+| `pairNudge` | two motors, joined by a line break | power 0.05 to 0.4, either sign | Runs both for 300 ms and stops early when their moves differ by more than 20 ticks or 5% of the larger move, whichever is larger. Sets `Tester/Pair/Result` to `<status>: <sentence>`, status `ok`, `diverged`, `opposite` (the encoders counted in opposite directions), or `no encoder change`. |
+| `servoMin`, `servoMax` | servo | 0 to 1 | The servo's range for this run (minimum below maximum); later positions outside it are clamped. |
+| `pwmLow`, `pwmHigh` | servo | 500 to 2,500 µs | The servo's PWM range (the SDK default is 600 to 2,400 µs); put back when the OpMode stops. |
+| `pwmEnable` | servo | 1 or 0 | Turns the servo's PWM on, or off (the servo goes limp, a safe state). |
+
+A sign check or pair nudge runs only while nothing else moves; its result topic is empty while it runs and stays empty when it was interrupted (by `stop`, a fault, a `power` or `velocity` command to one of its motors, a nonzero one to any other device, competition mode, or the OpMode stopping). While a fault is latched, nonzero `power` and `velocity`, `signCheck`, `pairNudge`, `pwmLow`, `pwmHigh`, and `pwmEnable` 1 are refused with the fault's message; `stop`, `currentLimit`, `clearFault`, `position`, `servoMin`, `servoMax`, and `pwmEnable` 0 never are. The tester also publishes `Tester/Fault` (the fault's message, or empty), `Tester/<motor>/peakA` and `meanA` (A), and `Tester/MinV` (V).
+
 ## Tuning tests
 
-Messages for Drive Tuning and the mechanism tools (`test*` in `protocol.ts`). A robot accepts them only while `hello.features.tuning` lists the target kind (`drive` or `mechanism`): a tuning OpMode is in INIT or running, or the simulator registered one. They are never accepted in competition mode. The app sends them only while the feature lists the kind; a robot without it refuses each one (a `result` error when the command carries `req`).
+Messages for Drive Tuning and the mechanism tools (`test*` in `protocol.ts`). A robot accepts them only while `hello.features.tuning` lists the target kind (`drive` or `mechanism`): a tuning OpMode is in INIT or running, or the simulator registered one. The built-in tuning OpModes are `Kinetic Drive Tuning` (`DRIVE_TUNING_OPMODE`, kind `drive`) and `Kinetic Mechanism Tuning` (`MECHANISM_TUNING_OPMODE`, kind `mechanism`). They are never accepted in competition mode. The app sends them only while the feature lists the kind; a robot without it refuses each one (a `result` error when the command carries `req`).
 
 | Message | Direction | Does |
 |---|---|---|
