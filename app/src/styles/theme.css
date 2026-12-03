@@ -560,8 +560,8 @@ body {
 /* ---------------------------------------------------------------- status bar (bottom, always visible) */
 /* StatusBar fits itself to the width by levels (useFitLevel), like the connection bar: every column is at least
    as wide as its content, so a bar that does not fit overflows (and the next level drops a detail) instead of
-   cutting text.  The middle stays centered while the sides have room.  Only the last level (.statusbar-tight)
-   lets the middle shorten. */
+   cutting text.  The middle stays centered while the sides have room.  Only the last levels (.statusbar-tight)
+   let the middle shorten; the very last one also shortens the fault chip to "Fault". */
 .statusbar {
   height: var(--status-h);
   flex: none;
