@@ -60,6 +60,9 @@ import {
 import { batteryNote } from './drivetuning/pageState';
 import { TypeIcon, TypeStep } from './mechanisms/TypeStep';
 import { DevicesStep, type LiveDevices } from './mechanisms/DevicesStep';
+import { CalibrateStep } from './mechanisms/CalibrateStep';
+import { CheckStep } from './mechanisms/CheckStep';
+import { TuneStep } from './mechanisms/TuneStep';
 import './mechanisms/mechanisms.css';
 
 // ------------------------------------------------------------------------------------------------ page state
@@ -140,6 +143,9 @@ function writeChanges(state: MechanismsState, gesture?: string): MechanismsState
   );
   return written;
 }
+
+/** Ends a per-keystroke edit when its field loses focus, so the next typing is a separate undo step. */
+const endEditGesture = () => useAutoBuilder.getState().endGesture('project');
 
 /** Runs one wizard action and writes what it changed into the project. */
 export function mechDispatch(action: MechanismAction, gesture?: string) {
@@ -886,9 +892,22 @@ export default function MechanismsPage() {
           issues={issues}
           live={live}
           onEdit={edit}
+          onEndGesture={endEditGesture}
           footer={<StepFooter step="devices" canNext={!hasErrors(issues.filter((i) => DEVICE_FIELDS.test(i.field)))} />}
         />
       );
+    } else if (kinetic && (shown === 'calibrate' || shown === 'check' || shown === 'tune')) {
+      const stepProps = {
+        name: entry.name,
+        kinetic,
+        session: entry.session,
+        issues,
+        onBlocks: !!page.onBlocks[entry.name],
+        dispatch: mechDispatch,
+        onEndGesture: endEditGesture,
+        footer: <StepFooter step={shown} canNext />,
+      };
+      body = shown === 'calibrate' ? <CalibrateStep {...stepProps} /> : shown === 'check' ? <CheckStep {...stepProps} /> : <TuneStep {...stepProps} />;
     } else if (kinetic) {
       body = <LaterStep step={shown} kinetic={kinetic} footer={<StepFooter step={shown} canNext />} />;
     }

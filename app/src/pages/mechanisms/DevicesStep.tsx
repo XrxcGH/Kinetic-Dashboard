@@ -55,10 +55,12 @@ export interface DevicesStepProps {
   issues: Issue[];
   live: LiveDevices | null;
   onEdit(patch: Partial<KineticMechanism>, gesture?: string): void;
+  /** Ends a per-keystroke edit (a name typed into a field) when the field loses focus, so the next edit is its own undo step. */
+  onEndGesture?(): void;
   footer?: ReactNode;
 }
 
-export function DevicesStep({ name, kinetic, issues, live, onEdit, footer }: DevicesStepProps) {
+export function DevicesStep({ name, kinetic, issues, live, onEdit, onEndGesture, footer }: DevicesStepProps) {
   const id = useId();
   const k = kinetic;
   const motorType = k.type !== 'servo';
@@ -130,6 +132,7 @@ export function DevicesStep({ name, kinetic, issues, live, onEdit, footer }: Dev
                       spellCheck={false}
                       autoComplete="off"
                       onChange={(e) => editMotor(i, { name: e.target.value }, `motor-${i}-name`)}
+                      onBlur={onEndGesture}
                     />
                   </label>
                   <label className="mx-field">
@@ -189,6 +192,7 @@ export function DevicesStep({ name, kinetic, issues, live, onEdit, footer }: Dev
               spellCheck={false}
               autoComplete="off"
               onChange={(e) => onEdit({ servo: e.target.value || null }, 'servo')}
+              onBlur={onEndGesture}
             />
           </label>
           <Issues list={fieldIssues('servo')} />
@@ -214,6 +218,7 @@ export function DevicesStep({ name, kinetic, issues, live, onEdit, footer }: Dev
                 spellCheck={false}
                 autoComplete="off"
                 onChange={(e) => onEdit({ limitSwitch: e.target.value || null }, 'limitSwitch')}
+                onBlur={onEndGesture}
               />
             </label>
             {k.limitSwitch && (
@@ -252,6 +257,7 @@ export function DevicesStep({ name, kinetic, issues, live, onEdit, footer }: Dev
               spellCheck={false}
               autoComplete="off"
               onChange={(e) => onEdit({ feed: e.target.value || null }, 'feed')}
+              onBlur={onEndGesture}
             />
           </label>
           <Issues list={fieldIssues('feed')} />

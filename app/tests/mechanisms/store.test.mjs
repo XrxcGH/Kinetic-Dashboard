@@ -92,8 +92,12 @@ test('status walks Calibrated, Checked, Tuned, Saved for a lift', () => {
   let s = run(emptyMechanisms(), { type: 'setUp', name: 'Lift', mechType: 'lift', at: T0 });
   const st = () => mechanismStatus(findEntry(s, 'Lift'));
   assert.deepEqual(st(), {
-    setUp: true, calibrated: 'todo', checked: 'todo', tuned: 'todo', saved: 'todo', unsavedGains: [], lastEdited: T0,
+    setUp: true, devices: 'todo', calibrated: 'todo', checked: 'todo', tuned: 'todo', saved: 'todo', unsavedGains: [], lastEdited: T0,
   });
+  // no motor yet: the card points at Devices, never at Calibrate
+  assert.equal(statusSummary(st()), 'Next: Devices');
+  s = run(s, { type: 'edit', name: 'Lift', at: T0, patch: { motors: [{ name: 'liftLeft', direction: 'FORWARD', encoder: true }] } });
+  assert.equal(st().devices, 'done');
   assert.equal(statusSummary(st()), 'Next: Calibrate');
   s = run(s, {
     type: 'setCalibration', name: 'Lift', at: T1, ticksPerUnit: 112.4,
@@ -136,6 +140,8 @@ test('steps that do not apply are skipped', () => {
     { type: 'setUp', name: 'Intake', mechType: 'roller', at: T0 },
     { type: 'setUp', name: 'Claw', mechType: 'servo', at: T0 });
   assert.equal(mechanismStatus(findEntry(s, 'Shooter')).calibrated, 'skipped');
+  assert.equal(statusSummary(mechanismStatus(findEntry(s, 'Shooter'))), 'Next: Devices');
+  s = run(s, { type: 'edit', name: 'Shooter', at: T0, patch: { motors: [{ name: 'launcher', direction: 'FORWARD', encoder: true }] } });
   assert.equal(statusSummary(mechanismStatus(findEntry(s, 'Shooter'))), 'Next: Check');
   assert.equal(mechanismStatus(findEntry(s, 'Intake')).tuned, 'skipped');
   assert.equal(mechanismStatus(findEntry(s, 'Claw')).calibrated, 'todo');

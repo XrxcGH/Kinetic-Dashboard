@@ -1468,6 +1468,33 @@ async function visitMechanisms(page, combo, p) {
       await capture(page, combo, p, `Lift: ${id}`);
     });
   }
+  // Calibrate, Check, and Tune (item 7a plan A3c): open each robot test card and the JOG branch.  A card only shows its
+  // setup and a hold-to-run control; nothing is started, so the shared simulator stays idle.
+  const openCard = async (cardId) => {
+    const sel = `[data-mech-open="${cardId}"]`;
+    const shut = await page.evaluate((s) => document.querySelector(s)?.getAttribute('aria-expanded') === 'false', sel);
+    if (shut && !(await click(sel))) throw new Error(`The "${cardId}" test card cannot be opened`);
+    await page.waitForSelector(`[data-mech-test="${cardId}"] .mx-test-body`, { timeout: 3000 });
+  };
+  const cardSteps = [
+    ['calibrate', 'Lift: Calibrate, jog to the ends', async () => {
+      if (!(await click('[data-mech-jog]'))) throw new Error('No "Jog" choice in the Calibrate step');
+      await openCard('jog');
+    }],
+    ['check', 'Lift: Check, nudge', () => openCard('nudge')],
+    ['check', 'Lift: Check, all checks', () => openCard('checks')],
+    ['tune', 'Lift: Tune, step between positions', () => openCard('steps')],
+    ['tune', 'Lift: Tune, optional step for kV', () => openCard('stepV')],
+  ];
+  for (const [id, state, open] of cardSteps) {
+    await step(combo, p, state, async () => {
+      if (!(await click(`[data-mech-step="${id}"]`))) throw new Error(`No "${id}" step in the Mechanisms rail`);
+      await body(id);
+      await open();
+      await settle(page, 250);
+      await capture(page, combo, p, state);
+    });
+  }
   await step(combo, p, 'Dialog: Remove setup', async () => {
     await click('[data-mech-step="type"]');
     await body('type');

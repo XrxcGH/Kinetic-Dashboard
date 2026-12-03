@@ -712,3 +712,332 @@
 .mx-check-line > span {
   flex: 1 1 auto;
 }
+
+/* ------------------------------------------------------------------------------------------------ robot test cards (Calibrate, Check, Tune) */
+.mx-test {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+}
+.mx-test-open {
+  border-color: var(--border-strong);
+}
+.mx-test-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.mx-test-headtext {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mx-test-summary {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.mx-test-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: nowrap;
+}
+.mx-test-badge-done .mx-ic,
+.mx-test-badge-ok .mx-ic {
+  color: var(--go);
+}
+.mx-test-badge-running {
+  background: var(--accent-soft);
+}
+.mx-test-badge-running .mx-ic {
+  color: var(--accent);
+}
+.mx-test-badge-error .mx-ic {
+  color: var(--warn);
+}
+.mx-test-badge-idle .mx-ic {
+  color: var(--text-2);
+}
+.mx-test-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+.mx-test-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+.mx-test-facts dt {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.mx-test-facts dd {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.mx-test-setup,
+.mx-test-live,
+.mx-test-result,
+.mx-test-out {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.mx-test-live {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+.mx-test-values dd {
+  font-variant-numeric: tabular-nums;
+}
+.mx-test-fix {
+  font-weight: 600;
+}
+.mx-test-count {
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.mx-field-range {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.mx-callout-ok {
+  background: var(--go-soft);
+}
+.mx-callout-ok > svg {
+  color: var(--go);
+}
+.mx-callout .mx-test-fix {
+  display: inline;
+}
+
+/* verdict lines: an icon and a word for each, never color alone */
+.mx-verdicts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mx-verdict {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.mx-verdict-icon {
+  flex: none;
+  display: inline-flex;
+  margin-top: 2px;
+}
+.mx-verdict-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mx-verdict-ok .mx-verdict-icon {
+  color: var(--go);
+}
+.mx-verdict-warn .mx-verdict-icon {
+  color: var(--warn);
+}
+.mx-verdict-fail .mx-verdict-icon {
+  color: var(--stop);
+}
+.mx-verdict-skip .mx-verdict-icon,
+.mx-verdict-info .mx-verdict-icon {
+  color: var(--text-2);
+}
+.mx-modes-list {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-2);
+}
+.mx-modes-list > span {
+  display: block;
+}
+
+/* choices inside a card: modes, directions, answers */
+.mx-modes > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--space-2);
+}
+.mx-modes > legend + * {
+  clear: both;
+}
+.mx-inline-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.mx-inline-choice > legend {
+  float: left;
+  margin-right: var(--space-2);
+  padding: 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.mx-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: 1.4em;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* calibration marks */
+.mx-marks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.mx-marks-reading {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.mx-marks-from {
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+/* tables (nudge runs, setpoint moves): scroll sideways inside the card instead of clipping */
+.mx-table-wrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.mx-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.mx-table-caption {
+  margin-bottom: var(--space-1);
+  font-weight: 600;
+  text-align: left;
+}
+.mx-table th,
+.mx-table td {
+  padding: 4px var(--space-2);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.mx-table thead th {
+  font-weight: 600;
+  color: var(--text-2);
+}
+.mx-table tbody th {
+  font-weight: 500;
+}
+
+/* live gains */
+.mx-gains {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* setpoints */
+.mx-setpoints {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mx-setpoint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.mx-setpoint > .mx-field {
+  flex: 1 1 160px;
+}
+.mx-setpoint > .mx-remove {
+  margin-right: 0;
+}
+.mx-field-grow {
+  flex: 2 1 200px;
+}
+
+/* graphs (LiveGraph, ResponseGraph): the drive tuning rules, so the graph fits even when that page was never opened */
+.mx-graph {
+  min-width: 0;
+}
+.mx-graph .dt-graph,
+.mx-test-result .dt-graph,
+.mx-test-live + .dt-graph {
+  margin: 0;
+  min-width: 0;
+}
+.mx-graph .dt-graph-plot,
+.mx-test .dt-graph-plot {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.mx-test .dt-graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--space-3);
+  margin-top: var(--space-2);
+  font-size: 12.5px;
+  color: var(--text);
+}
+.mx-test .dt-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
