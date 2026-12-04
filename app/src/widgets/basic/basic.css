@@ -386,6 +386,20 @@
   }
 }
 
+/* A hint longer than the lines its tier gives it (common.tsx fitStateHint): out of view, so the state steps down to the
+   tile, the title, and the button; the hint is still read out and in the tooltip.  Never an ellipsis or a cut line. */
+.ws[data-hint-fit='off'] .ws-hint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* compact: always one row (a status line under other content); not a size container */
 .ws.ws-compact {
   height: auto;
@@ -907,28 +921,43 @@
   min-width: 0;
 }
 .bw-legend-chips {
+  position: relative; /* the chips' offsetParent (graphs.tsx fitLegendChips) */
   flex: 1;
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: 4px 6px;
   min-width: 0;
-  max-height: 58px; /* two rows; more lines than that are still on the graph and in its hover readout */
+  /* two rows by default (graphs.tsx sets the cap per card); chips past it are hidden whole, and their lines are still
+     on the graph and in its hover readout */
+  max-height: 58px;
   overflow: hidden;
 }
+/* A chip is one line (27 px) when its name and value fit; otherwise the value wraps under the name and the chip grows
+   a line.  Only a name wider than the whole legend is shortened (the tooltip has the full name and the topic). */
 .bw-legend-chip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 27px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 13.5px;
+  background: var(--panel-2);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 19px;
+  white-space: nowrap;
+}
+.bw-legend-name {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
   max-width: 100%;
-  height: 27px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill, 999px);
-  background: var(--panel-2);
-  color: var(--text-2);
-  font-size: 12px;
-  white-space: nowrap;
 }
 .bw-legend-chip > b {
   color: var(--text);
@@ -940,8 +969,8 @@
   max-height: 27px;
 }
 .bw-legend.compact .bw-legend-chip {
-  gap: 4px;
-  padding: 0 8px;
+  gap: 0 4px;
+  padding: 3px 8px;
 }
 /* A line whose topic this robot does not publish: a dashed chip and a "!" (the words are in the tooltip and read out). */
 .bw-legend-chip.missing {

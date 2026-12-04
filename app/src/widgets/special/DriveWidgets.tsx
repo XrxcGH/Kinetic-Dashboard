@@ -248,7 +248,9 @@ export function MecanumView({
         <svg viewBox={showValues ? `0 0 ${VB_W} ${VB_H}` : `62 0 176 ${VB_H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={label}>
           <rect className="sp-mec-chassis" x={96} y={28} width={108} height={184} rx={22} />
           <line className="sp-mec-front" x1={128} y1={28} x2={172} y2={28} />
-          {showValues && (
+          {/* With no wheel data the drawing is a faint ghost under the state: no "Front" word to read at low contrast
+              (the accent bar still marks the front). */}
+          {showValues && known && (
             <text className="sp-mec-label" x={CX} y={18} textAnchor="middle">
               Front
             </text>

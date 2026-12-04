@@ -89,7 +89,7 @@ test('settleRoles empties keys still equal to what they resolved to, and keeps e
   const open = effectiveConfig(saved, s);
   // Save with no change: both lines go back to automatic.
   const untouched = settleRoles(structuredClone(open.config), open.resolved);
-  assert.deepEqual(untouched.series, [{ topic: '' }, { topic: '' }]);
+  assert.deepEqual(untouched.series, [{ topic: '', dashed: true, stepped: true }, { topic: '' }]);
   assert.deepEqual(untouched.roles, saved.roles);
   assert.equal(untouched.windowSec, 10);
 
@@ -98,7 +98,7 @@ test('settleRoles empties keys still equal to what they resolved to, and keeps e
   draft.series[1].topic = 'Lift/Height';
   draft.windowSec = 20;
   const settled = settleRoles(draft, open.resolved);
-  assert.deepEqual(settled.series, [{ topic: '' }, { topic: 'Lift/Height' }]);
+  assert.deepEqual(settled.series, [{ topic: '', dashed: true, stepped: true }, { topic: 'Lift/Height' }]);
   assert.equal(settled.windowSec, 20);
   const pruned = pruneRoles(saved, settled);
   assert.deepEqual(pruned.roles.map((b) => b.key), ['series.0.topic']);
