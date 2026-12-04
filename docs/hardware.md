@@ -78,7 +78,7 @@ How long one pass of your OpMode's loop takes, once a second: **Mean**, **95th p
 
 Under the numbers:
 
-- Where the timing comes from. Without any code, Kinetic times your OpMode's `telemetry.update()`, which is right when the OpMode calls it once per loop. If your OpMode calls `Kinetic.loop()` once per loop, that gives the exact loop time instead (see [Loop time and robot health topics](robot-api.md#loop-time-and-robot-health-topics)).
+- Where the timing comes from. Without any code, Kinetic times your OpMode's `telemetry.update()`, which is right when the OpMode calls it once per loop. An iterative `OpMode` that calls `telemetry.update()` in `loop()` is counted twice (the SDK calls it after each `loop()` too) and shows about half its real loop time. If your OpMode calls `Kinetic.loop()` once per loop, that gives the exact loop time instead (see [Loop time and robot health topics](robot-api.md#loop-time-and-robot-health-topics)).
 - **Bulk reads**: each hub's bulk caching mode.
 - **Kinetic's monitor**: how long one pass of Kinetic's hardware monitor takes, and its rate. This is the bus time the monitor costs.
 - **JVM heap**: how much of the robot app's memory is in use.

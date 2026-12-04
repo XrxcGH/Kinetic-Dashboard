@@ -557,7 +557,7 @@ while (opModeIsActive()) {
 }
 ```
 
-Without it, Kinetic times your OpMode's `telemetry.update()`, which is right when the OpMode calls it once per loop. While your code calls `Kinetic.loop()`, the telemetry timing is ignored; it comes back 3 s after the last call. A pause longer than 2 s (between INIT and START, for example) is not counted as a loop. `Kinetic.loop()` allocates nothing except the once-a-second publish, so it is cheap enough for every loop. The **Loop time** card on the **Hardware** page shows these topics (see [Loop time card](hardware.md#loop-time-card)).
+Without it, Kinetic times your OpMode's `telemetry.update()`, which is right when the OpMode calls it once per loop. In an iterative `OpMode` (not a `LinearOpMode`), the SDK also calls `telemetry.update()` after each `loop()`, so an OpMode that calls it in `loop()` as well is counted twice and shows about half its real loop time: call `Kinetic.loop()` in that OpMode. While your code calls `Kinetic.loop()`, the telemetry timing is ignored; it comes back 3 s after the last call. A pause longer than 2 s (between INIT and START, for example) is not counted as a loop. `Kinetic.loop()` allocates nothing except the once-a-second publish, so it is cheap enough for every loop. The **Loop time** card on the **Hardware** page shows these topics (see [Loop time card](hardware.md#loop-time-card)).
 
 The library sends these by itself:
 
