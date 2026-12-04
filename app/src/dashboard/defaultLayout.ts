@@ -45,7 +45,7 @@ import { findShotTable, hasFlywheelGains } from '../robot/discover';
 import { resolveRoles, type RoleBind } from './roleBind';
 import { packTab, type TabDef } from './layoutPack';
 import { CARD_MIN, DEFAULT_TAB_DEFS } from './defaultTabDefs';
-import { mechanismGroups, presetCard, presetKeyLine } from '../widgets/basic/graphPresets';
+import { presetCard, presetKeyLine, responseGroups } from '../widgets/basic/graphPresets';
 import { DEFAULT_LAYOUT_GEN, layoutRevAction } from './layoutRev';
 import { ALL_FEATURES, knownFeatures, topicFeatures, type RobotFeature } from './robotFeatures';
 
@@ -92,13 +92,13 @@ function featureGroups(features: Iterable<LayoutFeature>): string[] {
 }
 
 /**
- * The mechanism groups (a setpoint and a measured topic, graphPresets.mechanismGroups) that need their own Testing
+ * The response groups (a setpoint and a measured topic, graphPresets.responseGroups) that need their own Testing
  * graph: all but the group the Testing tab's "Target vs. actual" card shows (its measured line binds the first group
  * with a measured topic, roleBind '$first').
  */
 export function extraMechanismGroups(topics: Record<string, TopicInfo>): string[] {
   const first = roleGroups(topics, ['measured'])[0]?.toLowerCase();
-  return mechanismGroups(topics).filter((g) => g.toLowerCase() !== first);
+  return responseGroups(topics).filter((g) => g.toLowerCase() !== first);
 }
 
 // ------------------------------------------------------------------------------------------------ default layout

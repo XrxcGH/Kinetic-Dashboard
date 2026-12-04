@@ -96,9 +96,11 @@ test('init: directions from Check, RUN_WITHOUT_ENCODER, BRAKE for positions and 
 });
 
 test('stall homing uses the shared contract constants', () => {
-  assert.deepEqual({ ...HOMING }, { volts: 1.5, stallTps: 20, stallS: 0.3, timeoutS: 3.0 });
+  assert.deepEqual({ ...HOMING }, { volts: 1.5, stallTps: 20, stallS: 0.3, timeoutS: 3.0, maxTimeoutS: 10.0, travelMargin: 1.5 });
   const t = gen('Arm', exampleArm()).text;
-  assert.match(t, /public static final double HOME_VOLTS = 1\.5, HOME_STALL_TPS = 20\.0, HOME_STALL_S = 0\.3, HOME_TIMEOUT_S = 3\.0;/);
+  // 1386 ticks of travel at (1.5 - 0.18) V / 0.021 V/(deg/s) * 7.7 ticks/deg = 484 ticks/s: 0.3 + 1.5 * 1386 / 484 = 4.6 s
+  assert.match(t, /public static final double HOME_VOLTS = 1\.5, HOME_STALL_TPS = 20\.0, HOME_STALL_S = 0\.3, HOME_TIMEOUT_S = 4\.6;/);
+  assert.match(t, /\/\/ HOME_TIMEOUT_S = 0\.3 s \+ 1\.5 x the travel \(1386 ticks\) \/ 484 ticks\/s \(from KS and KV\), kept within 3 to 10 s/);
   assert.match(t, /if \(Math\.abs\(motor\.getVelocity\(\)\) > HOME_STALL_TPS\) stillSinceS = now;/);
   assert.match(t, /if \(now - stillSinceS >= HOME_STALL_S\) \{/);
   assert.match(t, /setPower\(-HOME_VOLTS \/ battery\(\)\);/);

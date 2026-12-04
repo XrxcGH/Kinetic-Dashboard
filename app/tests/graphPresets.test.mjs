@@ -14,12 +14,12 @@ import {
   errorAndOutput,
   flywheelResponse,
   graphPreset,
-  mechanismGroups,
   mechanismResponse,
   presetCard,
   presetKeyLine,
   presetSampleLines,
   presetTopic,
+  responseGroups,
   sampleColumnFor,
   velocityAndCurrent,
 } from '../src/widgets/basic/graphPresets.ts';
@@ -69,7 +69,7 @@ test('mechanismResponse: setpoint (dashed, stepped), goal, measured, and applied
 });
 
 test('two mechanism groups: each preset reads only its own group, whatever the names', () => {
-  assert.deepEqual(mechanismGroups(TWO), ['Arm', 'Lift']);
+  assert.deepEqual(responseGroups(TWO), ['Arm', 'Lift']);
   const arm = mechanismResponse(TWO, 'Arm');
   // The arm sends no goal: that line is left out (not an empty line), and nothing comes from the lift.
   assert.deepEqual(
@@ -129,7 +129,7 @@ test('without roles: the older built-in names count, but only in their own group
 test('a group without its key line has no graph (the card says what is missing)', () => {
   const setpointOnly = topics([['Lift/Target', 'double', { role: 'setpoint', group: 'Lift' }]]);
   assert.deepEqual(mechanismResponse(setpointOnly, 'Lift').series, []);
-  assert.deepEqual(mechanismGroups(setpointOnly), []);
+  assert.deepEqual(responseGroups(setpointOnly), []);
   assert.deepEqual(graphPreset('mechanismResponse', {}, undefined), { series: [], windowSec: 5 });
 });
 

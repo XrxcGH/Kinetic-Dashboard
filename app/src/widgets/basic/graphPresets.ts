@@ -93,10 +93,11 @@ const ZERO_LINE: ReadonlySet<PresetId> = new Set<PresetId>(['errorAndOutput']);
 const lower = (s: string | undefined) => (typeof s === 'string' ? s.trim().toLowerCase() : undefined);
 
 /**
- * The mechanism groups a robot sends (the meta.group of its role topics) that have both a 'setpoint' and a 'measured'
- * topic, sorted (roleGroups order).  The Testing tab has one graph per group.
+ * The response groups: the mechanism groups a robot sends (the meta.group of its role topics) that have both a
+ * 'setpoint' and a 'measured' topic, sorted (roleGroups order), so a target-vs-actual graph can draw them.  The Testing
+ * tab has one graph per group.  Not robot/roles.ts mechanismGroups, which counts a group with either topic.
  */
-export function mechanismGroups(topics: TopicMap): string[] {
+export function responseGroups(topics: TopicMap): string[] {
   const withSetpoint = new Set(roleGroups(topics, ['setpoint']).map((g) => g.toLowerCase()));
   return roleGroups(topics, ['measured']).filter((g) => withSetpoint.has(g.toLowerCase()));
 }
@@ -106,7 +107,7 @@ export function mechanismGroups(topics: TopicMap): string[] {
  * first group with a measured topic, else the folder of a published older measured name ("Shooter"), else undefined.
  */
 export function defaultMechanismGroup(topics: TopicMap): string | undefined {
-  const g = mechanismGroups(topics)[0] ?? roleGroups(topics, ['measured'])[0];
+  const g = responseGroups(topics)[0] ?? roleGroups(topics, ['measured'])[0];
   if (g) return g;
   const name = resolveRoleTopic(topics, 'measured');
   return name ? topicGroup(topics, name) : undefined;

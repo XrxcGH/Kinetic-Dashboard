@@ -220,17 +220,20 @@ test('the index lists every characterize fixture, each synthetic and present', (
 // ------------------------------------------------------------------------------------------------------- HOLD_PROBE
 
 const HOLD_KG_TOL = 0.05;
-const HOLD_KS_TOL = 0.25;
+const HOLD_KS_TOL = 0.1;
 
 /**
- * Every hold-probe run reads kG within 5% and kS within 25% at its first probe, and every repeat (kG at horizontal for an
+ * Every hold-probe run reads kG within 5% and kS within 10% at its first probe, and every repeat (kG at horizontal for an
  * arm) stays within 5% of the truth too, so no plant here raises the spring or tubing flag. The robot judges stillness by
  * position (not the hub's 20 ticks/s velocity step, which hid a creep and read kG up to 23% high) and takes each search's
- * start from the ticks it counted. Its kS keeps a small bias: the mechanism's own lag (kA ÷ kV, about 67 ms on the KvKa
- * lift) delays the motion the fit sees by the same time on both searches, which widens the band without moving kG.
+ * start from the tick crossings it counted. A mechanism lags its volts (kA ÷ kV, 67 ms on the KvKa lift), so a search
+ * sees motion that long after the breakaway while the volts ramp on, up high and down low: at 1 V/s the KvKa lift read
+ * kS 21% high (kG is the midpoint, so the lag cancels there). The first probe therefore searches each way again at a
+ * quarter of the rate from just short of the first answer, which leaves about a quarter of that lag (kS about 5% high on
+ * the KvKa lift, under 1% on the physics plants).
  */
 for (const f of ofTest('HOLD_PROBE')) {
-  test(`HOLD_PROBE ${f.file}: kG within 5% and kS within 25%`, () => {
+  test(`HOLD_PROBE ${f.file}: kG within 5% and kS within 10%`, () => {
     assert.equal(f.result.ok, true, f.result.message ?? '');
     const v = f.result.values;
     const msg = `kG ${v.kG.toFixed(3)} (truth ${f.truth.kG.toFixed(3)}), kS ${v.kS.toFixed(3)} (truth ${f.truth.kS.toFixed(3)})`;

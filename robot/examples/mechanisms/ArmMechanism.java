@@ -41,7 +41,8 @@ public class ArmMechanism {
     @KineticTunable(role = "gain", units = "V/deg") public static double KP = 0.04;
     @KineticTunable(role = "gain", units = "V/(deg*s)") public static double KI = 0;
     // Homing: drive down at HOME_VOLTS until the encoder stops (stalled on the bottom stop) for HOME_STALL_S
-    public static final double HOME_VOLTS = 1.5, HOME_STALL_TPS = 20.0, HOME_STALL_S = 0.3, HOME_TIMEOUT_S = 3.0;
+    // HOME_TIMEOUT_S = 0.3 s + 1.5 x the travel (1386 ticks) / 484 ticks/s (from KS and KV), kept within 3 to 10 s
+    public static final double HOME_VOLTS = 1.5, HOME_STALL_TPS = 20.0, HOME_STALL_S = 0.3, HOME_TIMEOUT_S = 4.6;
 
     /** Named positions in degrees. */
     public enum Setpoint {

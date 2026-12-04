@@ -17,6 +17,8 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import type { TargetEditResult } from '@shared/ipc';
+import catalogJson from '@shared/motorCatalog.json';
+import { parseMotorCatalog } from '@shared/motorCatalog';
 import { askConfirm } from '../../components/Modal';
 import { notify } from '../../components/toast';
 import { Icon, type IconName } from '../../components/icons';
@@ -63,6 +65,9 @@ import { MECHANISM_TYPE_LABELS, UNIT_NAMES, isMotorType, isPositionType, type Ga
 import { validateMechanism, type Issue, type ValidateContext } from '../../mechanisms/validate';
 import type { MechanismAction, SessionFlags } from '../../mechanisms/mechanismStore';
 import { Issues } from './DevicesStep';
+
+/** The motor catalog: the homing timeout uses the motor's free speed when kV is not known yet. */
+const CATALOG_MOTORS = parseMotorCatalog(catalogJson).motors;
 
 // ------------------------------------------------------------------------------------------------ session flags
 
@@ -241,7 +246,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
   const errors = issues.filter((i) => i.level === 'error');
   const directionsBlock = motor && !checkedEver;
   const blocked = errors.length > 0 || directionsBlock;
-  const plan = planCreate(name, kinetic, folder);
+  const plan = planCreate(name, kinetic, folder, undefined, CATALOG_MOTORS);
   const untuned = kinetic.type !== 'servo' && kinetic.gains.source === 'default';
   const applied = appliedGains(session.applied);
   const notRun = kinetic.setpoints.filter((s) => !session.setpointsRun.includes(s.name)).map((s) => s.name);

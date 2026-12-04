@@ -41,7 +41,8 @@ public class LiftMechanism {
     @KineticTunable(role = "gain", units = "V/in") public static double KP = 0.9;
     @KineticTunable(role = "gain", units = "V/(in*s)") public static double KI = 0;
     // Homing: drive down at HOME_VOLTS until the switch reads LIMIT_PRESSED; give up after HOME_TIMEOUT_S
-    public static final double HOME_VOLTS = 1.5, HOME_TIMEOUT_S = 3.0;
+    // HOME_TIMEOUT_S = 0.3 s + 1.5 x the travel (3147 ticks) / 493 ticks/s (from KS and KV), kept within 3 to 10 s
+    public static final double HOME_VOLTS = 1.5, HOME_TIMEOUT_S = 9.9;
     public static final boolean LIMIT_PRESSED = true;
 
     /** Named positions in inches. */

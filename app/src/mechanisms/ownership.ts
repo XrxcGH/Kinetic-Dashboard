@@ -5,6 +5,7 @@
 // the preview; rules 3, 4, 7), and native.git.status (the uncommitted-changes warning, rule 7).  Kinetic never commits
 // and never regenerates a whole file.  Pure and test-importable (node --test): no React, no IPC.
 import type { CreateFileResult, GitFileStatus, TargetEdit, TargetEditResult } from '../../shared/ipc.ts';
+import type { CatalogMotor } from '../../shared/motorCatalog.ts';
 import { DEFAULT_FOLDER, constantValues, generateMechanism, javaNumber, mechanismClassName, packageForPath } from './codegen.ts';
 import { GAIN_KEYS, isPositionType } from './types.ts';
 import type { AnyKineticMechanism, GainKey, HomingKind, MechOutput } from './types.ts';
@@ -311,15 +312,24 @@ export type CreatePlan =
   | { ok: true; file: string; className: string; packageName: string; text: string; values: Record<string, number> }
   | { ok: false; errors: string[] };
 
-/** Path B for a new file in a folder relative to the project (rule 8: the dated header comes from the generator). */
-export function planCreate(name: string, m: AnyKineticMechanism, folder: string | null | undefined, date?: string): CreatePlan {
+/**
+ * Path B for a new file in a folder relative to the project (rule 8: the dated header comes from the generator).
+ * `motors` (the parsed motor catalog) lets the homing timeout use the motor's free speed when kV is not known yet.
+ */
+export function planCreate(
+  name: string,
+  m: AnyKineticMechanism,
+  folder: string | null | undefined,
+  date?: string,
+  motors?: readonly CatalogMotor[],
+): CreatePlan {
   const dir = folderOrDefault(folder);
   const problem = folderProblem(dir);
   if (problem) return { ok: false, errors: [problem] };
   const className = mechanismClassName(name);
   const file = `${dir}${className}.java`;
   const packageName = packageForPath(file) as string;
-  const r = generateMechanism(name, withHoming(m), { packageName, ...(date ? { date } : {}) });
+  const r = generateMechanism(name, withHoming(m), { packageName, ...(date ? { date } : {}), ...(motors ? { motors } : {}) });
   if (!r.ok) return { ok: false, errors: r.errors };
   return { ok: true, file, className, packageName, text: r.text, values: r.values };
 }
