@@ -7,7 +7,7 @@ import type { WindowState } from '../../shared/ipc';
 import { altTracker, ALT_IDLE, type AltEvent, type AltState } from '../../shared/altKey';
 import { guestKeyAction, sanitizeTitleBarRequest, titleBarColors } from '../../shared/titlebar';
 import { fitBesideDsBounds, sanitizeDsFit } from '../../shared/windowFit';
-import { getFrame, getMainWindow, getOverlayHeight, getTitleBarTheme, setOverlayHeight, setTitleBarTheme } from '../windowRef';
+import { getFrame, getMainWindow, getOverlayHeight, getOverlayPalette, getTitleBarTheme, setOverlayHeight, setOverlayPalette, setTitleBarTheme } from '../windowRef';
 import { broadcast } from './events';
 import { runningJobs } from './proc';
 import { getSettings } from './settings';
@@ -40,10 +40,11 @@ function systemColor(name: 'window' | 'window-text'): string | null {
   }
 }
 
-/** The caption overlay colors: the title bar palette (symbols dimmed while not focused), or the system colors while a
- *  Windows high-contrast theme is on (the renderer's forced-colors rules then draw the bar in Canvas / CanvasText). */
+/** The caption overlay colors: the title bar palette (the theme's derived bar the renderer sent, else TITLEBAR_COLORS;
+ *  symbols dimmed while not focused), or the system colors while a Windows high-contrast theme is on (the renderer's
+ *  forced-colors rules then draw the bar in Canvas / CanvasText). */
 function overlayColors(focused: boolean): { color: string; symbolColor: string } {
-  const themed = titleBarColors(getTitleBarTheme(), focused);
+  const themed = titleBarColors(getTitleBarTheme(), focused, getOverlayPalette());
   if (!nativeTheme.shouldUseHighContrastColors) return themed;
   const color = systemColor('window');
   const symbolColor = systemColor('window-text');
@@ -203,6 +204,7 @@ export const windowHandlers = {
     if (!r) throw new Error("setTitleBar needs a theme of 'dark' or 'light'");
     setTitleBarTheme(r.theme);
     setOverlayHeight(r.height);
+    setOverlayPalette(r.colors);
     applyOverlay();
   },
   'window.close': () => {

@@ -1,7 +1,7 @@
 # UI audit (`npm run audit:ui`)
 
 A repeatable layout check for Kinetic. It opens every page of the renderer in headless Edge or Chrome, in several
-window sizes, themes, UI scales, team colors, and robot states, and reports text that is cut off, text drawn over
+window sizes, themes (modes), UI scales, theme colors, and robot states, and reports text that is cut off, text drawn over
 other text, uneven padding and spacing, small text and click targets, low contrast, and canvas labels (the Field
 widget, graphs, the route layer) that collide with each other, with dots, or with lines.
 
@@ -20,9 +20,23 @@ npx vite --port 5180 --strictPort   # Vite dev server, http://localhost:5180 (le
 # chip with a brownout (see "What it visits"; the Device tester's trip latches a fault for the chip either way).
 npm run audit:ui -- --quick         # about 3 minutes: 1366x768, plus three pages at 1000x640
 npm run audit:ui                    # full run, about 8 to 10 minutes
-npm run audit:ui -- --matrix        # the full run plus 150 % at every size and the accent sweep (release check)
+npm run audit:ui -- --matrix        # the full run plus 150 % at every size and the theme sweep (release check)
 npm run audit:ui -- --quick --states competition   # only the competition mode passes
 ```
+
+Stop the dev server and the simulator when you are done. In PowerShell, this stops whatever listens on the given
+ports:
+
+```
+foreach ($p in 5180, 5810) { Get-NetTCPConnection -State Listen -LocalPort $p -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force } }
+```
+
+A script that takes the ports as a parameter has to split them itself when it is run with `powershell -File`:
+`-File` hands it `5187,5817` as one string, and PowerShell's `[int]` conversion reads the comma as a thousands
+separator, so an `[int[]]` parameter gets the single number 51875817 and stops nothing. The maintainers' lane helper
+(`stop-port.ps1`, in the handoff tools, not in this repo) reads `-Port` as text and splits it, so `-Port 5187,5817`,
+`-Port 5187 5817`, and `-Port @(5187, 5817)` each stop both ports. It never stops the release-gate ports 5180 and
+5810, says what it stopped on each port, and exits 1 on a value that is not a port.
 
 Options (after `--`):
 
@@ -38,10 +52,11 @@ Options (after `--`):
 | `--browser PATH` | Edge, then Chrome | Browser executable (or set `UI_AUDIT_BROWSER`) |
 | `--settle MS` | 450 quick / 600 full | Wait after each navigation before measuring |
 | `--headful` | off | Show the browser (for debugging the audit itself) |
-| `--matrix` | off | Full run only: adds every page at 1024x640, 1366x768, 1920x1080, and 2560x1440 at 150 % (and 2560x1440 at 125 %), both themes, and the accent sweep. The whole TITLEBAR-SPEC section 11 matrix; run it before a release |
-| `--sweep` | off | Adds only the accent sweep (also with `--quick`): the Dashboard at 1024x640 x 125 %, both themes, side panel open, once per team-color preset of `src/lib/accentPresets.ts` (Gold is one of them) |
+| `--matrix` | off | Full run only: adds every page at 1024x640, 1366x768, 1920x1080, and 2560x1440 at 150 % (and 2560x1440 at 125 %), both themes, and the theme sweep. The whole TITLEBAR-SPEC section 11 matrix; run it before a release |
+| `--sweep` | off | Adds only the theme sweep (also with `--quick`): the Dashboard at 1024x640 x 125 %, both modes, side panel open, once per preset of `src/lib/themePresets.ts`, plus two custom themes (`#f5e56b` linked, and `#1a1a1a` with a `#00ffff` accent) that also visit Settings (THEME-SPEC 5.3) |
 | `--app-settings JSON` | none | App settings seeded into every combo, on top of the standard ones, for example `'{"textInputSendButton":false}'` (or set `UI_AUDIT_APP_SETTINGS`). A key set to `null` is removed, so the app uses its default. For competition mode, use the `competition` state (`--states competition`) instead: seeding `competitionMode` into every combo keeps the connected passes from connecting |
 | `--states a,b` | every state | Only the combos in these robot states: `connected`, `disconnected`, `competition`, `teleop`, and `auto` (`running` is both OpMode passes). Combines with `--quick`, `--pages`, and the rest |
+| `--colored` | off | Only the combos with theme colors: Slate and the light custom primary `#f5e56b` (both modes), the custom `#2f6f8f` / `#e0a040` combos, and with `--sweep` every preset. A targeted run after a theme change. Combines with `--quick`, `--pages`, `--states`, and the rest |
 | `--list` | off | Print the combos the other options select, one JSON line each (id, robot state, theme, size, scale, pages, seeded app settings, and `faultChip`), and exit. Needs no app, simulator, or browser (the simulator is assumed reachable) |
 | `--self-test-lock` | off | Run the OpMode lock through a made-up schedule of page visits, print its trace as one JSON line, and exit (for `tests/uiAuditOpModeLock.test.mjs`). Needs no app, simulator, or browser |
 
@@ -213,7 +228,7 @@ missing is skipped (with a note in the report where it says so), never reported 
 | `visitTabs`, `visitViewSwitches` | every page | deep | a tab list; a row of 2 to 5 `aria-pressed` buttons | shared |
 | `visitDashboard` (side panel, Widgets, Topics, `visitMenus`, `visitEditMenu`, shortcuts, About, widget settings) | Dashboard | deep | the title bar's menus; a widget with a settings button | shared |
 | `visitMenus` | each page | `shellMenus` (level-4 run) | the title bar's menu bar | shared |
-| `visitSidePanel` | Dashboard | `sidePanel` (plain-browser run, accent sweep) | | shared |
+| `visitSidePanel` | Dashboard | `sidePanel` (plain-browser run, theme sweep) | | shared |
 | `visitFieldExport` | Dashboard | deep | a Field widget with Export PNG (`HAS_FIELD_EXPORT`) | shared |
 | `visitTextInput` (last on the Dashboard; reloads the app) | Dashboard | deep, `textInput` | typing: connected, `textInputSendButton: false` (dark) | shared |
 | `visitAutoBuilder` (+ `visitAutoBuilderExport`) | Auto Builder | every combo; the rest deep | File list drawer: under 1180 px; No-go areas: `HAS_NOGO_SETTING` | shared |
@@ -232,7 +247,7 @@ missing is skipped (with a note in the report where it says so), never reported 
 | Window sizes | 1366x768; `min` 1000x640 for Drive Tuning, and for Hardware and Settings (deep) | 1024x640, 1366x768, 1600x900, 1920x1080, 2560x1440 (deep); 1024, 1366, 1920 for the other passes; `min` 1000x640 (Kinetic's smallest window, DEFAULT-TABS-SPEC 9): the Dashboard (deep), Drive Tuning, and Hardware and Settings (deep: the Device tester and Robot health) | |
 | Themes | dark, light | dark, light | |
 | UI scale | 100 %, 125 % | 100 %, 125 % (1024, 1366, 1920) | 125 % at 2560x1440; 150 % at 1024, 1366, 1920, and 2560 |
-| Team color | default, Gold `#c58a0a` | default, Gold | the accent sweep: every preset at 1024x640 x 125 % (`--sweep` alone adds just this) |
+| Theme colors | default; custom linked `#f5e56b` (1366x768 light); custom `#2f6f8f` / `#e0a040` (1000x640 light, Hardware and Settings) | default; Slate (1366x768) and custom linked `#f5e56b` (1920x1080), both modes; custom `#2f6f8f` / `#e0a040` (1000x640 light Hardware and Settings, and both `titlebarLevel=4` runs) | the theme sweep: every preset, plus two custom themes, at 1024x640 x 125 % (`--sweep` alone adds just this) |
 | Robot | connected to the simulator, disconnected | the same, at 1024, 1366, and 1920 (disconnected) | |
 | Competition mode | 1366x768, both themes: Dashboard, Drive Station, Settings, Logs & Recordings, and Robot Web Apps, with `competitionMode: true` (no robot connection on purpose) | the same at 1024x640 and 1366x768 | |
 | OpMode running | "Manual TeleOp", then the first autonomous | the same, at two sizes | |
@@ -241,12 +256,12 @@ missing is skipped (with a note in the report where it says so), never reported 
 | Fault chip | 1000x640, both themes, also narrowed until it says "Fault" | the same, plus 1024x640, both themes | |
 
 Settings are set the way the app stores them in a browser: `kinetic.theme`, `kinetic.uiScale` (CSS zoom),
-`kinetic.appSettings.accentColor`, `kinetic.connection` (host and port of `--sim`); "disconnected" presses
+`kinetic.appSettings.themeColors` (the combo's `colors`; the legacy `accentColor` is removed), `kinetic.connection` (host and port of `--sim`); "disconnected" presses
 Disconnect in the connection bar; "competition" seeds `competitionMode: true` (below) and presses nothing, because
 the app never connects with that setting on (API-DESIGN 8.6).
 
 **App settings seed** (`cfg.appSettings`): `prelude.js` merges an object of app settings into `kinetic.appSettings`
-the same way as the team color, on every load (a key set to `null` is removed, so the app uses its default). Every
+the same way as the theme colors, on every load (a key set to `null` is removed, so the app uses its default). Every
 combo gets `APP_SETTINGS` from `audit.mjs`, then its own keys, then `--app-settings`. Today that is a 6-digit team
 number, `teamIdentity: { number: "888888" }` (the longest the app takes), so the status bar's "Team 888888" label is
 checked at every size; the plain-browser run sets `teamIdentity: null` (no team, the app's default), and the deep
@@ -271,7 +286,7 @@ afterwards (an OpMode that was already running is left alone).
 | `card-overflow` / `clip-element` | medium | An element sticks out of its card or panel (or is cut by it) |
 | `padding-asym` | medium | Left and right inner padding of a card differ by more than 4 px, measured to the box's children and its own text; when that text wraps, its ragged side (the right of left-aligned text) is measured to the content edge, since where a line breaks is not padding (not when the tighter side ends in a small icon button, such as a close × or a gear) |
 | `padding-asym-v` | low | Top and bottom inner padding differ by more than 6 px, measured to the box's children and its own text (not the unused room under the last row of a scroll box, `overflow-y: auto / scroll`, whose rows are shorter than the box) |
-| `padding-small` | low | Content sits less than 8 px from a card's edge, measured to its ink. In a menu, list box, tab list, radio group, or segmented track (a box up to 56 px tall whose in-flow children are two or more buttons, tabs, or radios on one row), an item's own hover, focus, or selected background is its inset highlight, so the item counts by its text and icons |
+| `padding-small` | low | Content sits less than 8 px from a card's edge, measured to its ink (see "What counts as ink"). In a menu, list box, tab list, radio group, or segmented track (a box up to 56 px tall whose in-flow children are two or more buttons, tabs, or radios on one row), an item's own hover, focus, or selected background is its inset highlight, so the item counts by its text and icons |
 | `gap-uneven` | low | The vertical gaps between a card's groups are uneven: the largest is over 6 px and 1.5 times the smallest. A gap after a label, heading, or hint (it belongs to the control under it), gaps of 3 px or less (attached rows, dividers), and gaps over 64 px (spacers) are left out; a status line jammed under buttons counts. Header, title, toolbar, actions, and footer rows are left out only as the card's first or last rows; a section heading in the middle is a row, so the gap before it counts. Both sequences are in the report |
 | `align-inconsistent` | medium | One row of a card is centered while its siblings are left-aligned, or the reverse. Each row is judged inside its own frame: a painted row inside its own padding, an unpainted row that fills its parent's width inside its own box (so the padding of a wrapper, like a log's inset, never reads as centering), and a narrower unpainted row (a block centered by `margin: auto`) inside the card. A painted row whose content is placed by data (a meter, progress bar, or slider, or a bar whose children are all absolutely positioned) is judged by its own box. A painted button that fills its parent's content box (a full-width "Hold to run" bar, a block "Continue") counts as full width, like the rows beside it: its centered label is the button convention, not a centered row. A painted box that is not a button, and a button narrower than its parent, are judged as above |
 | `icon-misalign` | medium | An icon and the text next to it are more than 2 px off center (an icon flush with the top of a title and description is a deliberate top alignment) |
@@ -292,13 +307,30 @@ afterwards (an OpMode that was already running is left alone).
 | `titlebar-overlap` | high | The centered title (`.tb-center`) runs into the menus (`.tb-left`), the quick actions (`.tb-actions`), or the caption-button reserve (the bar's right padding, `--titlebar-reserve-right`); or the quick actions run into the reserve |
 | `titlebar-height` | medium | `.titlebar` is not `--titlebar-h` tall (within 0.5 CSS px), `--titlebar-h` is not a px length, or it is under 40 px |
 | `tabstrip-tool-clip` | high | The Dashboard tab-strip tools (`.dash-strip-tools`: Auto tabs, Lock, Saved, the side-panel toggle) are wider than their group, or a tool is cut by the group or the strip, at any fit level |
-| `tabstrip-tool-contrast` | medium | On `--tabstrip-bg` (team-derived): tool text under 4.5:1, or under 3:1 for icons, a visible button border, a pressed fill, the Auto tabs switch track (its border when off, its fill when on or paused) and its thumb against the track, or the focus ring color (`--tabstrip-tool-ring`, the tab text, drawn after a 2 px gap of the strip; `--card-head-text` on a build without that token). Disabled controls are exempt. TITLEBAR-SPEC 4.3; the accent sweep runs it for every preset |
+| `tabstrip-tool-contrast` | medium | On `--tabstrip-bg` (team-derived): tool text under 4.5:1, or under 3:1 for icons, a visible button border, a pressed fill, the Auto tabs switch track (its border when off, its fill when on or paused) and its thumb against the track, or the focus ring color (`--tabstrip-tool-ring`, the tab text, drawn after a 2 px gap of the strip; `--card-head-text` on a build without that token). Disabled controls are exempt. TITLEBAR-SPEC 4.3; the theme sweep runs it for every preset |
 | `statusbar-fault-fit` | high | Status bar fault chip screens only: a part of the status bar runs past its content box (`shell/useFitLevel.ts` `overflows()`), the fault chip runs outside the bar or the window, its text is cut, its accessible name does not start with its full text ("Fault: …", the bar's live announcement), or it has no tooltip |
 | `hscroll` | low | A small box scrolls sideways, or a canvas of placed items does (a box whose overflowing content has only absolutely positioned children, like the dashboard grid, where widgets keep their x / y and narrow windows scroll instead) |
 
 The padding, gap, and alignment checks look at cards: boxes with a background or border and rounded corners, at
 least 120x40 CSS px (in CSS px, so a 36 px title bar or segmented control is not judged as a card at 125 % when it is
 not one at 100 %).
+
+### What counts as ink
+
+`padding-small` (and the row alignment of `align-inconsistent`) measure a card's rows by their ink: their text, icons,
+controls, and boxes with a background or border. Text counts by the line boxes that show. A line that
+`-webkit-line-clamp` with `overflow: hidden` hides (the Robot status next step, clamped to two lines at 4x3 and 5x3)
+still has a line box, and the browser still reports it, but nothing of it is painted, so it is not ink: the card is
+measured to the last line the clamp shows. The same goes for any `overflow: hidden` or `clip` box, or one with
+`contain: paint`, from the text up to the card's row: a line it cuts counts only by the part inside it. Clips at the
+card or above it (the viewport, the card's own overflow) are left out here: cut text is `clip-text`'s business. Real
+small padding is still reported: the lines a clamp shows, and a painted box with 3 px padding around a clamp, count as
+before. Three kinds of lines past a box's edge stay ink: a line clamp without `overflow: hidden` paints the lines
+after the clamp past its box; a scroll box (`overflow: auto` or `scroll`, like the Robot log's list) goes on past its
+edge on its scrolling axis, so its rows count whole there, even inside an `overflow: hidden` wrapper; and absolutely
+placed text is not cut by a static box between it and its containing block (the box it is placed by), since the
+browser does not clip it there either.
+`tests/uiAuditLineClamp.test.mjs` covers these cases in a real browser.
 
 ### How canvas labels are found
 

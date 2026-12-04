@@ -26,8 +26,8 @@ export type StyleRole =
   | 'badgeText';
 
 /**
- * Screen: the pressed state uses the primary-button pair (not --accent), which accentVariables() keeps at 4.5:1 or more
- * for any team color, so the pressed glyph stays AA when a team changes its accent.
+ * Screen: the pressed state uses the primary-button pair (not --accent), which the theme engine (lib/themeEngine.ts)
+ * keeps at 4.5:1 or more for any theme, so the pressed glyph stays AA when a team changes its accent.
  */
 export const DIAGRAM_STYLE: Readonly<Record<StyleRole, string>> = {
   body: '--panel-2',
@@ -48,7 +48,7 @@ export const DIAGRAM_STYLE: Readonly<Record<StyleRole, string>> = {
   well: '--bg-2',
   deadzone: '--muted',
   stickDot: '--text',
-  // a light team color's title-bar color can be near the well; --accent reads at 4.5:1 or more on every surface
+  // a light theme primary's title-bar color can be near the well; --accent reads at 4.5:1 or more on every surface
   triggerBar: '--accent',
   badge: '--btn-primary-bg',
   badgeText: '--btn-primary-text',

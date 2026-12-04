@@ -1253,6 +1253,15 @@ input[type='range']:focus-visible {
   color: var(--btn-primary-text);
   box-shadow: var(--shadow-1);
 }
+/* A theme other than Iris (THEME-SPEC 2.10): a custom accent can bring the selected fill close to the well, so the
+   selected segment also gets an inset ring in its text color (a cue that is not only a fill color; same height).
+   Iris has no ring, so the default look is unchanged.  Keyboard focus keeps its ring outside. */
+:root[data-theme-colors] .seg button.active {
+  box-shadow: var(--shadow-1), inset 0 0 0 2px color-mix(in srgb, var(--btn-primary-text) 35%, transparent);
+}
+:root[data-theme-colors] .seg button.active:focus-visible {
+  box-shadow: var(--focus-ring), inset 0 0 0 2px color-mix(in srgb, var(--btn-primary-text) 35%, transparent);
+}
 .seg button:where(:disabled) {
   opacity: 0.5;
   cursor: not-allowed;
@@ -2163,6 +2172,14 @@ input[type='range']:focus-visible {
 }
 .stagger > *:nth-child(12) {
   animation-delay: 275ms;
+}
+
+/* A theme change (a preset click, a custom color committed, Revert) fades the window between the old and the new colors
+   (lib/themeColors.ts applyThemeWithFade, a view transition).  Skipped under reduced motion, during a picker drag, and
+   in the UI audit; --dur-slow collapses under reduced motion too. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--dur-slow);
 }
 
 /* Reduced motion.  The duration tokens already collapse (brand.css); this also stops animations and transitions

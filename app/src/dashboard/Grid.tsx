@@ -2,6 +2,13 @@
 // column count follows the window width but never cuts widgets off (narrow windows scroll sideways instead, so
 // widgets keep their x / y / w / h).
 //
+// While the side panel is open (it is opened for a moment, to add a widget or drag a topic in), a layout wider than the
+// grid beside it does not scroll sideways: the cards past the visible columns are shown in free cells inside them
+// (reflowIntoCols), near their own rows.  Only the view moves: the saved layout keeps every card's place, so closing
+// the panel puts them back.  A card the user moves, resizes, or drops while the panel is open is saved where it is
+// shown, and so is a shown-elsewhere card whose saved cells it then covers (settleOver, which follows on to the cards
+// that one covers), so the saved layout never overlaps.
+//
 // While the layout is unlocked, cards move by their title bar and resize from every edge and corner.  Collisions are
 // prevented: the dashed outline shows where the card will land, and a red outline plus a "No room" tag appears while
 // the pointer is over cells that are taken.
@@ -45,6 +52,7 @@ import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { notify } from '../components/toast';
 import { leafName } from '../lib/format';
 import { DROP_PICK_BEST_KEY, readLS, writeLS } from '../lib/storage';
+import { SIDE_PANEL_VISIBLE_KEY } from './layoutSettings';
 import { useStableCallback } from '../lib/hooks';
 
 interface Rect {
@@ -88,6 +96,66 @@ interface ActiveMove {
 
 const ALL_HANDLES: ('s' | 'w' | 'e' | 'n' | 'sw' | 'nw' | 'se' | 'ne')[] = ['s', 'w', 'e', 'n', 'sw', 'nw', 'se', 'ne'];
 
+const rectsOverlap = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/**
+ * Where to show the cards of a layout wider than `cols` columns without scrolling sideways (the side panel is open):
+ * every card that ends past the last column gets a place inside the columns (its width cut to the columns when it is
+ * wider), the first free one at or below its own row, as far right as it can go, clear of the cards that fit and of
+ * each other.  Returns the shown place of each moved card (by id); the cards that fit stay where they are.  Pure;
+ * exported for tests.
+ */
+export function reflowIntoCols(widgets: readonly ({ id: string } & Rect)[], cols: number): Map<string, Rect> {
+  const out = new Map<string, Rect>();
+  const past = widgets.filter((w) => w.x + w.w > cols).sort((a, b) => a.y - b.y || a.x - b.x);
+  if (!past.length || cols < 1) return out;
+  const taken: Rect[] = widgets.filter((w) => w.x + w.w <= cols);
+  for (const c of past) {
+    const w = Math.min(c.w, cols);
+    // Below every card there is always room, so the search ends there at the latest.
+    const end = taken.reduce((m, r) => Math.max(m, r.y + r.h), 0);
+    let place: Rect | null = null;
+    for (let y = Math.max(0, c.y); !place && y <= end; y++) {
+      for (let x = cols - w; x >= 0; x--) {
+        const r = { x, y, w, h: c.h };
+        if (!taken.some((t) => rectsOverlap(t, r))) {
+          place = r;
+          break;
+        }
+      }
+    }
+    place ??= { x: cols - w, y: end, w, h: c.h };
+    out.set(c.id, place);
+    taken.push(place);
+  }
+  return out;
+}
+
+/**
+ * What to save when cards land on `rects` while the view is reflowed: every card shown elsewhere whose saved cells
+ * overlap a landed card is saved at its shown place, and so on for the cards that place then covers (the shown places
+ * are free of each other and of the cards that fit, so the saved layout never overlaps).  `skip` is the card that
+ * moved (it is saved by the caller).  Positions for applyPositions; pure, exported for tests.
+ */
+export function settleOver(widgets: readonly ({ id: string } & Rect)[], shown: ReadonlyMap<string, Rect>, rects: readonly Rect[], skip?: string) {
+  const out: ({ i: string } & Rect)[] = [];
+  const landed = rects.slice();
+  const left = widgets.filter((w) => shown.has(w.id) && w.id !== skip);
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (let k = 0; k < left.length; k++) {
+      const w = left[k];
+      if (!landed.some((r) => rectsOverlap(r, w))) continue;
+      const at = shown.get(w.id)!;
+      out.push({ i: w.id, ...at });
+      landed.push(at);
+      left.splice(k--, 1);
+      changed = true;
+    }
+  }
+  return out;
+}
+
 /**
  * The pointer position of a mouse or touch event.  react-grid-layout passes the raw event, and a touch event has no
  * clientX / clientY of its own (changedTouches still has the finger on touchend, when touches is empty).
@@ -122,7 +190,9 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
   const wrapRef = useRef<HTMLDivElement>(null);
   const cell = useGridSize();
   const [showGrid] = useShowGrid();
-  const [view, setView] = useState({ w: 0, h: 0 });
+  // The grid's visible size, and whether the side panel is open beside it (read when the size changes: opening or
+  // closing the panel is what changes it).
+  const [view, setView] = useState({ w: 0, h: 0, panel: false });
   const selection = useLayout((s) => s.selection);
   const fresh = useLayout((s) => s.fresh);
   const removing = useLayout((s) => s.removing);
@@ -167,7 +237,10 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const update = () => setView((v) => (v.w === el.clientWidth && v.h === el.clientHeight ? v : { w: el.clientWidth, h: el.clientHeight }));
+    const update = () => {
+      const panel = readLS(SIDE_PANEL_VISIBLE_KEY) === '1';
+      setView((v) => (v.w === el.clientWidth && v.h === el.clientHeight && v.panel === panel ? v : { w: el.clientWidth, h: el.clientHeight, panel }));
+    };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
@@ -176,9 +249,19 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
 
   const fitCols = Math.max(4, Math.floor((view.w - GAP) / cell));
   const fitRows = Math.max(2, Math.floor((view.h - GAP) / cell));
-  const usedCols = tab.widgets.reduce((m, w) => Math.max(m, w.x + w.w), 0);
+  const savedCols = tab.widgets.reduce((m, w) => Math.max(m, w.x + w.w), 0);
+  // With the side panel open, the cards past the visible columns are shown inside them (see the top of this file).
+  const reflowed = useMemo(
+    () => (view.panel && view.w > 0 && savedCols > fitCols ? reflowIntoCols(tab.widgets, fitCols) : null),
+    [view.panel, view.w, savedCols, fitCols, tab.widgets],
+  );
+  /** The cards where they are shown: the saved places, or the reflowed ones for the cards past the columns. */
+  const shown = useMemo(() => (reflowed?.size ? tab.widgets.map((w) => (reflowed.has(w.id) ? { ...w, ...reflowed.get(w.id)! } : w)) : tab.widgets), [reflowed, tab.widgets]);
+  const usedCols = shown.reduce((m, w) => Math.max(m, w.x + w.w), 0);
   const cols = Math.max(fitCols, usedCols);
   const gridWidth = cols * cell + GAP;
+  /** Positions that save the cards shown elsewhere whose saved cells `rects` now cover (none without a reflow). */
+  const settle = (rects: Rect[], skip?: string) => (reflowed?.size ? settleOver(tab.widgets, reflowed, rects, skip) : []);
 
   useEffect(() => {
     if (view.w <= 0) return;
@@ -201,14 +284,14 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
 
   const layout: Layout[] = useMemo(
     () =>
-      tab.widgets.map((w) => {
+      shown.map((w) => {
         // In cells of the current grid size.  Loading a layout enlarges widgets below the minimum; a widget that is
         // still smaller (after a grid size change) keeps its size until the user resizes it.
         const min = minCellsOf(w.type);
         return { i: w.id, x: w.x, y: w.y, w: w.w, h: w.h, minW: Math.min(min.w, w.w), minH: Math.min(min.h, w.h) };
       }),
     // `cell` on purpose: minCellsOf() answers in cells of the current grid size.
-    [tab.widgets, cell],
+    [shown, cell],
   );
 
   // ---------------------------------------------------------------------------------------- geometry
@@ -308,7 +391,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
       const cands = fittingWidgets(topic);
       if (!cands.length) return { rect: ghost(3, 2), ok: false, label: 'No widget can show this topic' };
       const size = sizeOf(cands[0].def);
-      const rect = placeNear(tab.widgets, clientX, clientY, size.w, size.h);
+      const rect = placeNear(shown, clientX, clientY, size.w, size.h);
       if (rect) return { rect, ok: true, label: cands[0].def.name };
       return { rect: ghost(size.w, size.h), ok: false, label: 'No room here' };
     }
@@ -323,7 +406,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
         return { rect: null, ok: false, widgetId: hit.dataset.widgetId, label: 'Taken: drop on an empty spot' };
       }
       const size = isList ? listLayoutSize() : sizeOf(def);
-      const rect = placeNear(tab.widgets, clientX, clientY, size.w, size.h);
+      const rect = placeNear(shown, clientX, clientY, size.w, size.h);
       if (rect) return { rect, ok: true, label: isList ? 'List layout' : def!.name };
       return { rect: ghost(size.w, size.h), ok: false, label: 'No room here' };
     }
@@ -339,7 +422,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     const min = child ? minCellsOf(child.type) : { w: 2, h: 2 };
     const w = Math.max(2, min.w, child?.w ?? 3);
     const h = Math.max(2, min.h, child?.h ?? 2);
-    const rect = placeNear(tab.widgets, clientX, clientY, w, h);
+    const rect = placeNear(shown, clientX, clientY, w, h);
     return rect ? { rect, ok: true, label: child?.title || 'Move here' } : { rect: ghost(w, h), ok: false, label: 'No room here' };
   };
 
@@ -383,10 +466,12 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
       }
       const size = sizeOf(def);
       let pos = { x: target.x, y: target.y };
-      if (!isFree(tab.widgets, { ...pos, ...size })) pos = findFreeSpot(tab.widgets, size.w, size.h, Math.max(fitCols, pos.x + size.w));
+      if (!isFree(shown, { ...pos, ...size })) pos = findFreeSpot(shown, size.w, size.h, Math.max(fitCols, pos.x + size.w));
+      const moved = reflowed?.size ? settleOver(tab.widgets, reflowed, [{ ...pos, ...size }]) : [];
+      if (moved.length) applyPositions(tab.id, moved);
       addWidget(tab.id, makeInstance(def, topic, pos));
     },
-    [tab, fitCols, addToContainer],
+    [tab, fitCols, addToContainer, shown, reflowed],
   );
 
   const onDrop = (e: React.DragEvent) => {
@@ -406,7 +491,11 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     }
     if (p.kind === 'child') {
       if (pv.containerId) moveIntoContainer(tab.id, p.widgetId, pv.containerId);
-      else if (pv.rect) moveOutOfContainer(tab.id, p.widgetId, pv.rect.x, pv.rect.y, pv.rect.w, pv.rect.h);
+      else if (pv.rect) {
+        const moved = settle([pv.rect]);
+        if (moved.length) applyPositions(tab.id, moved);
+        moveOutOfContainer(tab.id, p.widgetId, pv.rect.x, pv.rect.y, pv.rect.w, pv.rect.h);
+      }
       return;
     }
     if (p.kind === 'widget') {
@@ -414,7 +503,11 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
       const inst = p.type === LIST_LAYOUT_TYPE ? makeListLayout() : def ? makeInstance(def) : null;
       if (!inst) return;
       if (pv.containerId) addToContainer(pv.containerId, inst);
-      else if (pv.rect) addWidget(tab.id, { ...inst, x: pv.rect.x, y: pv.rect.y });
+      else if (pv.rect) {
+        const moved = settle([pv.rect]);
+        if (moved.length) applyPositions(tab.id, moved);
+        addWidget(tab.id, { ...inst, x: pv.rect.x, y: pv.rect.y });
+      }
       onWidgetCreated?.(inst);
       return;
     }
@@ -448,7 +541,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
    */
   const containerUnder = (itemId: string, e: MouseEvent | TouchEvent, el: HTMLElement): string | null => {
     try {
-      const dragged = tab.widgets.find((w) => w.id === itemId);
+      const dragged = shown.find((w) => w.id === itemId);
       if (!dragged || dragged.type === LIST_LAYOUT_TYPE) return null;
       const p = pointOf(e);
       const hit = p ? widgetUnder(p.x, p.y, el) : null;
@@ -473,7 +566,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     }
   };
 
-  const onRglDragStop = (l: Layout[], _o: Layout, item: Layout, _p: Layout, e: MouseEvent | TouchEvent, el: HTMLElement) => {
+  const onRglDragStop = (l: Layout[], o: Layout, item: Layout, _p: Layout, e: MouseEvent | TouchEvent, el: HTMLElement) => {
     const container = containerUnder(item.i, e, el);
     setRglHover(null);
     setActive(null);
@@ -481,7 +574,11 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
       moveIntoContainer(tab.id, item.i, container);
       return;
     }
-    applyPositions(tab.id, l);
+    // Reflowed: only the card that moved is saved (the others are where they were), with the shown-elsewhere cards
+    // whose saved cells it now covers.  A click on a title bar without a move saves nothing (a card shown elsewhere
+    // keeps its saved place).
+    if (!reflowed?.size) applyPositions(tab.id, l);
+    else if (!sameRect(item, o)) applyPositions(tab.id, [item, ...settle([item], item.i)]);
   };
 
   const onRglResize = (_l: Layout[], _o: Layout, item: Layout, _p: Layout, _e: MouseEvent | TouchEvent, el: HTMLElement) => {
@@ -496,9 +593,10 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     }
   };
 
-  const onRglResizeStop = (l: Layout[]) => {
+  const onRglResizeStop = (l: Layout[], o: Layout, item: Layout) => {
     setActive(null);
-    applyPositions(tab.id, l);
+    if (!reflowed?.size) applyPositions(tab.id, l);
+    else if (!sameRect(item, o)) applyPositions(tab.id, [item, ...settle([item], item.i)]);
   };
 
   const stableSettings = useStableCallback(onSettings);

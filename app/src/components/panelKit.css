@@ -891,6 +891,11 @@
   min-width: 0;
   flex: 0 1 auto;
 }
+/* Under a theme other than Iris the title bar is only promised 4.5:1 with the full head text (THEME-SPEC 2.4 row 1), so
+   the subtitle drops its 0.88 fade there.  Iris keeps it (5.5:1), so the default look is unchanged. */
+:root[data-theme-colors] .sp-panel-sub {
+  opacity: 1;
+}
 .sp-panel-actions {
   display: flex;
   align-items: center;

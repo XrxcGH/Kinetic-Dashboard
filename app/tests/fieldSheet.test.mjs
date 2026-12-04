@@ -14,9 +14,8 @@ import {
 } from '../src/field/fieldSheetLayout.ts';
 import { parseRoutePlan } from '../src/field/routePlan.ts';
 import { contrast, parseHex, toHex } from '../shared/colorMath.ts';
-import { ACCENT_PRESETS, DEFAULT_ACCENT } from '../src/lib/accentPresets.ts';
-import { EXPORT_THEMES, exportAccent } from '../src/lib/accent.ts';
-import { EXPORT_TOKENS } from '../src/lib/exportTokens.ts';
+import { ACCENT_PRESETS } from '../src/lib/accentPresets.ts';
+import { EXPORT_THEMES, exportThemeTokens } from '../src/lib/accent.ts';
 
 // Fixed-width fake fonts (em per character): Inter 0.6 (0.65 at 600 and up), Archivo 0.7, the mono 0.62.
 const measure = (text, size, weight, font) => text.length * size * (font === 'head' ? 0.7 : font === 'mono' ? 0.62 : weight >= 600 ? 0.65 : 0.6);
@@ -310,17 +309,20 @@ function hsl(h, s, l) {
 const ACCENTS = ['', ...ACCENT_PRESETS.map((p) => p.hex), '#000000', '#ffffff', '#ffff00', '#00ffff', '#1a1228'];
 for (let h = 0; h < 360; h += 60) for (const l of [0.2, 0.5, 0.8]) ACCENTS.push(hsl(h, 0.7, l));
 
-/** The exportPalette rule (lib/exportPalette.ts cannot load in node: it imports React through lib/canvas.ts). */
+/**
+ * The exportPalette rule (lib/exportPalette.ts cannot load in node: it imports React through lib/canvas.ts): the
+ * export table of the theme a legacy team-color string means ('' = Iris, a preset's accent = that preset, any other hex
+ * = a linked custom theme, so the surfaces follow it too).
+ */
 function exportRead(theme, accentHex) {
-  const rgb = parseHex(accentHex);
-  const accent = rgb && toHex(rgb) !== DEFAULT_ACCENT ? toHex(rgb) : '';
-  const tokens = { ...EXPORT_TOKENS[theme], ...(accent ? exportAccent(accent, theme) : {}) };
+  const { tokens } = exportThemeTokens(theme, accentHex);
   return (name) => tokens[name] ?? '';
 }
 
 test('the exportPalette rule this test copies is still the one in lib/exportPalette.ts', () => {
   const src = readFileSync(new URL('../src/lib/exportPalette.ts', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(src.includes('{ ...EXPORT_TOKENS[theme], ...(accent ? exportAccent(accent, theme) : {}) }'), 'token merge order');
+  assert.ok(src.includes('const { tokens, primary, accent } = exportThemeTokens(theme, colors);'), 'the palette reads exportThemeTokens');
+  assert.ok(src.includes("const read: TokenReader = (name) => tokens[name] ?? '';"), 'and nothing else');
 });
 
 // Text and non-text pairs the sheet draws: [foreground, background, minimum ratio, what].
@@ -383,7 +385,7 @@ test('fieldSheet.ts reads no document style: no cssVar(, document., palette(), S
     for (const bad of ['cssVar(', 'document.', 'palette()', 'SERIES_COLORS', 'seriesColor(']) assert.ok(!text.includes(bad), `${name} has no ${bad}`);
     assert.doesNotMatch(text, /(^|[^A-Za-z])resolveColor\(/, `${name} has no bare resolveColor(`);
   }
-  assert.ok(SHEET.includes('exportPalette(theme, accent)'), 'the sheet colors come from exportPalette');
+  assert.ok(SHEET.includes('exportPalette(theme, colors)'), 'the sheet colors come from exportPalette');
   assert.ok(SHEET.includes('drawFieldScene('), 'the field panel is drawn by the shared scene code');
 });
 

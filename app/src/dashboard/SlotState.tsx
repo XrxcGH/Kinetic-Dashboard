@@ -1,5 +1,5 @@
 // The empty state of a card that finds its data by itself and found nothing (DEFAULT-TABS-SPEC §2.4), built on the
-// shared WidgetState.  The words depend on what the app knows so far:
+// widgets' WidgetState (widgets/basic/common.tsx).  The words depend on what the app knows so far:
 //   not connected (no replay)                 offline   "Waiting for the robot"      Connect to the robot to see {label}.
 //   connected, topic list not complete yet    waiting   "No value yet"               Connected. Looking for {label}.
 //   list complete, no OpMode has run yet      empty     "{Label} isn't sent yet"     + Show me how
@@ -10,10 +10,11 @@
 //   <SlotState bind="gamePiece" />          a role-bound card (WidgetFrame renders it for an unresolved bind)
 //   <SlotState bind="robotButtons" />       a card that lists what the robot sends (its own empty state)
 import { useState } from 'react';
-import { WidgetState, type WidgetStateProps } from '../components/WidgetState';
 import { useRobot } from '../robot/store';
 import { useRobotLive } from '../robot/selectors';
-import { useOpModeSeen } from '../widgets/basic/common';
+// The widgets' WidgetState (common.tsx): the shared state plus the hint fit, so a hint that does not fit a card's
+// tier is dropped from view (read out and in the tooltip) instead of cut.
+import { useOpModeSeen, WidgetState, type WidgetStateProps } from '../widgets/basic/common';
 import { useOpenSettings } from './widgetEnv';
 import { helpFor, labelStart, notSentTitle, type HelpId } from './slotHelp';
 import { SlotHelpDialog } from './SlotHelpDialog';

@@ -1,19 +1,22 @@
-// Unit tests for the window's first paint and the main-process window reference (TITLEBAR-SPEC sections 6.1 and 6.5):
-// index.html's pre-paint style must hold the same colors and title bar height as the TypeScript sources, and
-// electron/windowRef.ts must never hand out a destroyed window.
+// Unit tests for the window's first paint and the main-process window reference (TITLEBAR-SPEC sections 6.1 and 6.5,
+// THEME-SPEC 2.8): index.html's pre-paint style must hold the same colors and title bar height as the TypeScript
+// sources, a saved themePaint must override them only when it is valid, and electron/windowRef.ts must never hand out
+// a destroyed window.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { INK_BG, PAPER_BG } from '../shared/names.ts';
-import { TITLEBAR_COLORS, TITLEBAR_HEIGHT } from '../shared/titlebar.ts';
+import { TITLEBAR_COLORS, TITLEBAR_HEIGHT, sanitizeThemePaint } from '../shared/titlebar.ts';
 import {
   getFrame,
   getMainWindow,
   getOverlayHeight,
+  getOverlayPalette,
   getTitleBarTheme,
   setMainWindow,
   setOverlayHeight,
+  setOverlayPalette,
   setTitleBarTheme,
 } from '../electron/windowRef.ts';
 
@@ -72,4 +75,63 @@ test('windowRef: defaults, the stored theme and height, and no destroyed window'
   setOverlayHeight(50);
   assert.equal(getTitleBarTheme(), 'light');
   assert.equal(getOverlayHeight(), 50);
+});
+
+// ------------------------------------------------------------------------------------------------ theme colors (THEME-SPEC 2.8)
+
+/** Runs index.html's theme pre-paint script with a fake localStorage and document; returns the style it wrote. */
+function runThemePaintScript(stored) {
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  const code = scripts.find((s) => s.includes('kinetic.themePaint'));
+  assert.ok(code, 'index.html has the theme pre-paint script');
+  const appended = [];
+  const localStorage = { getItem: (k) => (k === 'kinetic.themePaint' ? stored : null) };
+  const document = { createElement: () => ({ id: '', textContent: '' }), head: { appendChild: (el) => appended.push(el) } };
+  new Function('localStorage', 'document', code)(localStorage, document);
+  return appended;
+}
+
+const PAINT = { dark: { bg: '#101d18', bar: '#0a1410' }, light: { bg: '#f1f8f4', bar: '#dcebe2' } };
+
+test('index.html pre-paint: a saved themePaint overrides the Iris defaults after them, with the same selectors', () => {
+  const at = html.indexOf('kinetic.themePaint');
+  assert.ok(at > html.indexOf('</style>'), 'the theme script runs after the default style, so its rules win');
+  assert.ok(at < html.indexOf('<body>'), 'in <head>, before the first paint');
+  const [style] = runThemePaintScript(JSON.stringify(PAINT));
+  assert.ok(style, 'a style was written');
+  assert.equal(style.id, 'kinetic-prepaint-theme');
+  const dark = block(style.textContent, /(^|\n)\s*html\s*\{/);
+  const light = block(style.textContent, /html\[data-theme='light'\]\s*\{/);
+  assert.equal(dark['background-color'], PAINT.dark.bg);
+  assert.equal(dark['background-image'], `linear-gradient(${PAINT.dark.bar},${PAINT.dark.bar})`);
+  assert.equal(light['background-color'], PAINT.light.bg);
+  assert.equal(light['background-image'], `linear-gradient(${PAINT.light.bar},${PAINT.light.bar})`);
+  // the size and repeat stay those of the default rule
+  assert.equal(dark['background-size'], undefined);
+});
+
+test('index.html pre-paint: no themePaint, or a broken one, keeps the Iris defaults (nothing is written)', () => {
+  for (const bad of [null, '', 'nope', '{', 'null', '{}', JSON.stringify({ dark: PAINT.dark }), JSON.stringify({ ...PAINT, light: { bg: '#fff', bar: '#dcebe2' } }), JSON.stringify({ ...PAINT, dark: { bg: 'red', bar: '#0a1410' } }), JSON.stringify({ ...PAINT, dark: { bg: '#101d18;}body{x:y', bar: '#0a1410' } })]) {
+    assert.equal(runThemePaintScript(bad).length, 0, String(bad));
+  }
+});
+
+test('sanitizeThemePaint: the rule main uses for the window background and the first caption color', () => {
+  assert.deepEqual(sanitizeThemePaint(PAINT), PAINT);
+  assert.deepEqual(sanitizeThemePaint({ dark: { bg: '#ABCDEF', bar: '#000000' }, light: { bg: '#ffffff', bar: '#123456' } }), { dark: { bg: '#abcdef', bar: '#000000' }, light: { bg: '#ffffff', bar: '#123456' } });
+  for (const bad of [null, undefined, 'x', 5, {}, { dark: PAINT.dark }, { ...PAINT, light: null }, { ...PAINT, light: { bg: '#f1f8f4' } }, { ...PAINT, dark: { bg: '#101d18', bar: '#0a141' } }]) {
+    assert.equal(sanitizeThemePaint(bad), null, JSON.stringify(bad));
+  }
+  const main = readFileSync(new URL('../electron/main.ts', import.meta.url), 'utf8');
+  assert.match(main, /sanitizeThemePaint\(setting\('themePaint'\)\)/, 'main validates the saved themePaint');
+  assert.match(main, /if \(paint\) return paint\[mode\]\.bg;/, 'the window background follows it');
+  assert.match(main, /titleBarColors\(theme, true, firstPalette\)/, 'the first caption overlay color follows it');
+});
+
+test('windowRef: the overlay palette the renderer sent is kept, and null clears it', () => {
+  assert.equal(getOverlayPalette(), null);
+  setOverlayPalette({ bg: '#0a1410', text: '#eef8f2', dim: '#98b8a6' });
+  assert.deepEqual(getOverlayPalette(), { bg: '#0a1410', text: '#eef8f2', dim: '#98b8a6' });
+  setOverlayPalette(null);
+  assert.equal(getOverlayPalette(), null);
 });

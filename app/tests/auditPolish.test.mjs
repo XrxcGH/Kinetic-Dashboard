@@ -3,16 +3,16 @@
 //                  .truncate: the chip is a flex box, so text-overflow on the chip itself clipped without one), may
 //                  take the header's whole row first, and keeps the full name in its tooltip and for screen readers
 //   Dashboard      a widget title longer than its card is an intended ellipsis with the full title in the tooltip
-//   Logs           the info pill on a hovered row has no team-color tint, so its text reads at 4.5:1 for every team
-//                  color in both themes (the tint over --panel-hover gave 4.46:1)
+//   Logs           the info pill on a hovered row has no accent tint, so its text reads at 4.5:1 for every theme in
+//                  both modes (the tint over --panel-hover gave 4.46:1)
 //   Settings       the Developer tab's banner text fills the banner's row (even left and right padding)
 // Run: npm test   (Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { contrast, over, parseHex } from '../shared/colorMath.ts';
-import { ACCENT_PRESETS } from '../src/lib/accentPresets.ts';
-import { THEME, accentVariables } from '../src/lib/accent.ts';
+import { deriveTheme } from '../src/lib/themeEngine.ts';
+import { THEME_PRESETS } from '../src/lib/themePresets.ts';
 
 const src = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
 /** The declarations of the first rule whose selector is exactly `selector`. */
@@ -62,19 +62,18 @@ test('Logs: the hovered info pill drops its tint and draws an outline in --info'
   assert.match(rule(css, '.log-row:hover'), /background:\s*var\(--panel-hover\)/);
 });
 
-test('Logs: the info level text reads at 4.5:1 on a hovered row and on a plain row, for every team color, both themes', () => {
+test('Logs: the info level text reads at 4.5:1 on a hovered row and on a plain row, for every theme preset, both modes', () => {
   const brand = src('styles/brand.css');
   for (const mode of ['dark', 'light']) {
-    const t = THEME[mode];
-    for (const p of ACCENT_PRESETS) {
-      const v = accentVariables(p.hex, mode);
+    for (const p of THEME_PRESETS) {
+      const v = deriveTheme(p, mode).vars;
       const info = parseHex(v['--info']);
       const softA = Number(/rgba\([^)]*,\s*([\d.]+)\)/.exec(v['--info-soft'])[1]);
       // hovered row: the pill is transparent on --panel-hover
-      const hover = contrast(info, t.panelHover);
+      const hover = contrast(info, parseHex(v['--panel-hover']));
       assert.ok(hover >= 4.5, `${mode} ${p.name}: hovered ${hover.toFixed(2)}:1`);
       // a plain row on a panel: the pill keeps its tint
-      for (const s of [t.panel, t.panel2]) {
+      for (const s of [parseHex(v['--panel']), parseHex(v['--panel-2'])]) {
         const plain = contrast(info, over(info, softA, s));
         assert.ok(plain >= 4.5, `${mode} ${p.name}: plain ${plain.toFixed(2)}:1`);
       }

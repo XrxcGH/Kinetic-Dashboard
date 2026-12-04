@@ -1,10 +1,13 @@
 // Export options per adapter, saved in localStorage as kinetic.export.<adapter id> (theme, scale, the adapter's own
 // options, and whether the dialog was confirmed once), plus the two values every export shares with the app: the team
-// line (app setting `teamIdentity`, edited in Settings > Network and in the export dialog) and the team color (app
-// setting `accentColor`, where '' means the default Iris).  There is no second copy of either.
+// line (app setting `teamIdentity`, edited in Settings > Network and in the export dialog) and the theme colors (app
+// setting `themeColors`, with the old `accentColor` mapped at read time; Iris is the default).  There is no second
+// copy of either.  Exports follow the saved theme, never a picker's drag preview.
 import { useCallback, useState } from 'react';
 import type { ExportTheme } from '../../lib/accent';
-import { peekAppSetting, useAppSetting } from '../../lib/appSettings';
+import { peekAppSetting } from '../../lib/appSettings';
+import { peekSavedThemeColors, useSavedThemeColors } from '../../lib/themeColors';
+import type { ResolvedThemeColors } from '../../lib/themeModel';
 import type { ExportScale } from '../../lib/pngBytes';
 import { readJSON, writeJSON } from '../../lib/storage';
 import { normalizeTeamIdentity, teamLine, TEAM_IDENTITY_KEY } from '../../lib/teamIdentity';
@@ -70,16 +73,14 @@ export function useExportOptions<O>(adapter: SheetAdapter<O>): [StoredExportOpti
   return [value, update];
 }
 
-/** The team color for exports right now: the `accentColor` app setting ('' = the default Iris). */
-export function exportAccentHex(): string {
-  const v = peekAppSetting<unknown>('accentColor');
-  return typeof v === 'string' ? v : '';
+/** The theme colors for exports right now (the saved `themeColors` setting, resolved; isDefault for Iris). */
+export function exportThemeColors(): ResolvedThemeColors {
+  return peekSavedThemeColors();
 }
 
-/** The team color for exports, as React state. */
-export function useExportAccentHex(): string {
-  const [v] = useAppSetting<string>('accentColor', '');
-  return typeof v === 'string' ? v : '';
+/** The theme colors for exports, as React state. */
+export function useExportThemeColors(): ResolvedThemeColors {
+  return useSavedThemeColors();
 }
 
 /** "Team 12345 Robo Rangers", "Team 12345", "Robo Rangers", or '' (the `teamIdentity` app setting). */

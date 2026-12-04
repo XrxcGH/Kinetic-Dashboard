@@ -60,19 +60,50 @@ test('overlayHeightFor: every UI scale keeps the bar tall enough and its control
 });
 
 test('sanitizeTitleBarRequest: bad themes are refused, heights are made safe', () => {
+  const r = (theme, height) => ({ theme, height, colors: null });
   assert.equal(sanitizeTitleBarRequest(null), null);
   assert.equal(sanitizeTitleBarRequest('dark'), null);
   assert.equal(sanitizeTitleBarRequest({ theme: 'blue', height: 40 }), null);
   assert.equal(sanitizeTitleBarRequest({ height: 40 }), null);
-  assert.deepEqual(sanitizeTitleBarRequest({ theme: 'dark', height: '40' }), { theme: 'dark', height: 40 });
-  assert.deepEqual(sanitizeTitleBarRequest({ theme: 'light', height: NaN }), { theme: 'light', height: 40 });
-  assert.deepEqual(sanitizeTitleBarRequest({ theme: 'light', height: Infinity }), { theme: 'light', height: 40 });
-  assert.deepEqual(sanitizeTitleBarRequest({ theme: 'dark' }), { theme: 'dark', height: 40 });
-  assert.deepEqual(sanitizeTitleBarRequest({ theme: 'dark', height: 31.6 }), { theme: 'dark', height: 38 });
-  assert.deepEqual(sanitizeTitleBarRequest({ theme: 'dark', height: 100 }), { theme: 'dark', height: 72 });
-  assert.deepEqual(sanitizeTitleBarRequest({ theme: 'light', height: 44.4 }), { theme: 'light', height: 44 });
-  // only theme and height come back (no extra keys from the renderer)
-  assert.deepEqual(Object.keys(sanitizeTitleBarRequest({ theme: 'dark', height: 40, color: '#fff' })), ['theme', 'height']);
+  assert.deepEqual(sanitizeTitleBarRequest({ theme: 'dark', height: '40' }), r('dark', 40));
+  assert.deepEqual(sanitizeTitleBarRequest({ theme: 'light', height: NaN }), r('light', 40));
+  assert.deepEqual(sanitizeTitleBarRequest({ theme: 'light', height: Infinity }), r('light', 40));
+  assert.deepEqual(sanitizeTitleBarRequest({ theme: 'dark' }), r('dark', 40));
+  assert.deepEqual(sanitizeTitleBarRequest({ theme: 'dark', height: 31.6 }), r('dark', 38));
+  assert.deepEqual(sanitizeTitleBarRequest({ theme: 'dark', height: 100 }), r('dark', 72));
+  assert.deepEqual(sanitizeTitleBarRequest({ theme: 'light', height: 44.4 }), r('light', 44));
+  // only theme, height, and colors come back (no extra keys from the renderer)
+  assert.deepEqual(Object.keys(sanitizeTitleBarRequest({ theme: 'dark', height: 40, color: '#fff' })), ['theme', 'height', 'colors']);
+});
+
+test('sanitizeTitleBarRequest: the theme colors are kept only when bg, text, and dim are all 6-digit hex colors', () => {
+  const ok = { bg: '#0D1A14', text: '#f1fbf5', dim: '#9fc2ae' };
+  assert.deepEqual(sanitizeTitleBarRequest({ theme: 'dark', height: 40, colors: ok }).colors, { bg: '#0d1a14', text: '#f1fbf5', dim: '#9fc2ae' });
+  // extra keys inside colors are dropped
+  assert.deepEqual(Object.keys(sanitizeTitleBarRequest({ theme: 'dark', height: 40, colors: { ...ok, hover: '#000000' } }).colors), ['bg', 'text', 'dim']);
+  for (const bad of [null, 'red', {}, { ...ok, bg: '#fff' }, { ...ok, text: 'white' }, { ...ok, dim: undefined }, { ...ok, bg: '#0d1a14 ' }, { ...ok, dim: 12 }]) {
+    const got = sanitizeTitleBarRequest({ theme: 'light', height: 40, colors: bad });
+    assert.equal(got.colors, null, JSON.stringify(bad));
+    assert.equal(got.theme, 'light');
+  }
+});
+
+test('titleBarColors and titlebarAccent take a derived palette; without one they use TITLEBAR_COLORS', () => {
+  const pal = { bg: '#0a1410', text: '#eef8f2', dim: '#98b8a6', hover: '#1b2b23' };
+  assert.deepEqual(titleBarColors('dark', true, pal), { color: pal.bg, symbolColor: pal.text });
+  assert.deepEqual(titleBarColors('dark', false, pal), { color: pal.bg, symbolColor: pal.dim });
+  assert.deepEqual(titleBarColors('light', true, null), titleBarColors('light', true));
+  for (const th of THEMES) {
+    // the default palette gives the same mark as before
+    assert.equal(titlebarAccent('#6b4a94', th, TITLEBAR_COLORS[th]), titlebarAccent('#6b4a94', th));
+    // a broken palette falls back to the default
+    assert.equal(titlebarAccent('#6b4a94', th, { bg: 'nope', text: '#ffffff', hover: '#000000' }), titlebarAccent('#6b4a94', th));
+  }
+  // every grid accent reaches 3:1 on a derived bar and its hover fill
+  for (const hex of accentGrid()) {
+    const mark = rgb(titlebarAccent(hex, 'dark', pal));
+    assert.ok(contrast(mark, rgb(pal.bg)) >= 3 && contrast(mark, rgb(pal.hover)) >= 3, `${hex} on the derived bar`);
+  }
 });
 
 // ------------------------------------------------------------------------------------------------ colors

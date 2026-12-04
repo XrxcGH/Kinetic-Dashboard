@@ -232,7 +232,7 @@ Labels are saved on this laptop as you type, in the app settings, so they surviv
 | **Show unbound controls** | Also draws controls with no label. |
 | **Include unconfirmed guesses** | Also draws labels you have not confirmed. |
 
-The dialog shows a preview, with **Copy** and **Save PNG…**. The sheet uses your team color from **Settings > Appearance**, with its colors adjusted so text stays readable on the chosen theme. If copying is not possible (some browsers), a notice says "Copy is not available here. Use Save PNG."
+The dialog shows a preview, with **Copy** and **Save PNG…**. The sheet uses the theme colors from **Settings > Appearance**, with its colors adjusted so text stays readable on the chosen mode. If copying is not possible (some browsers), a notice says "Copy is not available here. Use Save PNG."
 
 The same kind of export works for the field and its autos: see [Export the field as a PNG](autos-field.md#export-the-field-as-a-png).
 

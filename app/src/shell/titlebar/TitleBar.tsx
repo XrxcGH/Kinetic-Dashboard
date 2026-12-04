@@ -13,8 +13,7 @@ import { titlebarAccent, type WindowKeyAction } from '@shared/titlebar';
 import type { WindowState } from '@shared/ipc';
 import type { MenuEntry } from '../../components/Menu';
 import { DashIcon } from '../../dashboard/icons';
-import { DEFAULT_ACCENT } from '../../lib/accentPresets';
-import { useAppSetting } from '../../lib/appSettings';
+import { derivedFor, useResolvedThemeColors } from '../../lib/themeColors';
 import { isTextTarget } from '../../lib/dom';
 import { canFocus, restoreFocus } from '../../lib/focus';
 import { useAppInfo } from '../../lib/hooks';
@@ -161,7 +160,7 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
   const theme = useTheme((s) => s.theme);
   const setTheme = useTheme((s) => s.setTheme);
   const scale = useUiScale((s) => s.scale);
-  const [accentColor] = useAppSetting<string>('accentColor', '');
+  const themeColors = useResolvedThemeColors();
   const { collapsed: navCollapsed } = useNavCollapse();
   const narrowWindow = useNarrowWindow();
   const info = useAppInfo();
@@ -259,10 +258,13 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
     };
   }, [scale, remeasure]);
 
-  // The mark, focus ring, and open-menu underline: the team color, pushed to 3:1 on the bar and its hover fill.
+  // The mark, focus ring, and open-menu underline: the theme's accent, pushed to 3:1 on the theme's derived bar and its
+  // hover fill (THEME-SPEC 2.6; the Iris default gives brand.css's value).
   useLayoutEffect(() => {
-    document.documentElement.style.setProperty('--titlebar-mark', titlebarAccent(accentColor || DEFAULT_ACCENT, theme));
-  }, [accentColor, theme]);
+    const bar = derivedFor(themeColors, theme).titleBar;
+    document.documentElement.style.setProperty('--titlebar-mark', titlebarAccent(themeColors.accent, theme, bar));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the resolved object is new on every render; its colors are the key
+  }, [themeColors.primary, themeColors.accent, theme]);
 
   // ---------------------------------------------------------------------------------------- modal dialogs
   useEffect(() => {
