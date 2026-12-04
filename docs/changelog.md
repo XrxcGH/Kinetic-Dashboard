@@ -2,7 +2,9 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## 1.5.0
+## 1.5.1
+
+1.5.1 is the first published 1.5 release (1.5.0 stopped in its installer build on a robot library test that cannot run on Windows), so these notes cover everything new since 1.4.0.
 
 - Robot health: the **Hardware** page has new **Hubs**, **Link and power**, and **Loop time** cards. They show each hub's voltage, current, temperature, firmware, and bulk-read mode, flag a possible brownout or a hub that stops responding, and list the SDK's hub warnings. **Hub LED codes** explains the hub's lights and limits, and the new **Hub health** widget puts the same data on a dashboard tab.
 - Faults: a fault chip in the status bar and a **Hub warning** notice tell you when something goes wrong, even on another page.

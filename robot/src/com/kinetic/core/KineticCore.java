@@ -47,7 +47,7 @@ public final class KineticCore {
      * in use, or the fallback because NextFTC's telemetry server is in the robot code and the policy is "yield". */
     public static final String REASON_CONFIGURED = "configured", REASON_FALLBACK_BUSY = "fallback-busy",
             REASON_FALLBACK_NEXTFTC = "fallback-nextftc";
-    public static final String VERSION = "1.5.0";
+    public static final String VERSION = "1.5.1";
     public static final String DEVICE_TESTER_OPMODE = "Kinetic Device Tester";
     /** The built-in drive tuning OpMode (protocol.ts {@code DRIVE_TUNING_OPMODE}); it registers the drive TestHandler. */
     public static final String DRIVE_TUNING_OPMODE = "Kinetic Drive Tuning";
@@ -1676,7 +1676,10 @@ public final class KineticCore {
         return true;
     }
 
-    /** Adds a listable file once per name; with {@code dir}, only when its real location is directly in that folder. */
+    /**
+     * Adds a listable file once per name; with {@code dir}, only when its real location is directly in that folder.
+     * getCanonicalFile follows links on Android and Linux (the robot); a Windows JVM (the simulator) does not follow them.
+     */
     private static void addLogFile(List<File> out, Set<String> names, File f, File dir) {
         String name = f.getName();
         if (!f.isFile() || !safeLogName(name) || names.contains(name)) return;
