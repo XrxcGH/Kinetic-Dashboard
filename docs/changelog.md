@@ -2,15 +2,27 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.5.0
 
-- Robot library: with the hardware monitor on, every analog input's voltage is sent as `HW/<analog>/voltage` (in volts, at most 5 times a second, never in competition mode). The simulator does not publish analog inputs.
-- Robot library: `Robot/LoopMs` has one writer at a time. If your code puts that topic itself, the library leaves it alone and takes it back about 3 s after your code stops, so the two values no longer take turns on the **Loop time** card.
+- Robot health: the **Hardware** page has new **Hubs**, **Link and power**, and **Loop time** cards. They show each hub's voltage, current, temperature, firmware, and bulk-read mode, flag a possible brownout or a hub that stops responding, and list the SDK's hub warnings. **Hub LED codes** explains the hub's lights and limits, and the new **Hub health** widget puts the same data on a dashboard tab.
+- Faults: a fault chip in the status bar and a **Hub warning** notice tell you when something goes wrong, even on another page.
+- **Device tester**: a **Current limit** (0.1 to 15 A) and a guard that stops the test on a brownout, a stalled motor, or too much current. A banner says why it stopped; press **Clear** to run again.
+- **Robot log**: search with **Only matching lines**, saved searches, level filters, and a picker for one OpMode run. Read the whole log or the robot's log files over Wi-Fi (**Wi-Fi: whole log**, **Wi-Fi: robot files**), or over a USB cable with no robot Wi-Fi (**USB: device files**), which is the way to review a match.
+- **Recordings**: an **Events** list under the plot shows hub warnings, faults, and stopped tests at their times. Click one to zoom the plot there, or use **Show in robot log** to jump to the same moment in the robot log.
+- **Drive Tuning**, a new page: it finds your drive library (Pedro Pathing 3, Road Runner 1.0, or the Kinetic follower), runs each drive test with the robot's **Kinetic Drive Tuning** OpMode, shows the measured values, and writes them into your code after you preview the change (Kinetic keeps a backup copy). **Measure only** works with any library and writes nothing. Pedro Pathing's follower gains and braking coefficients are written to your code only: build and deploy to try them.
+- Robot port: if another program already uses port 5810 on the robot, Kinetic moves to 5812 and the app finds it. **Settings > Network > Robot server port** shows the port and why.
+- **Robot Web Apps**: the **Running alongside** card lists the other tools in your robot code (for example FTC Dashboard, Panels, and NextFTC) and the ports they use. **Desktop tools** opens REV Hardware Client 2, or its download page when it is not installed.
 - Themes: **Settings > Appearance > Theme** has nine presets, each a primary color (the title bars, the tab strip, and the window tint) with a matching accent (links, focus rings, selections, and primary buttons). Iris, the Kinetic purple, stays the default and looks the same as before.
 - **Custom** themes: choose any primary and accent with a color picker (a saturation and brightness square, a hue strip, a hex box, and an eyedropper), with live contrast samples in Ink and Paper. Kinetic keeps text readable on any color and says when it adjusted one.
 - "Theme" in Settings and the **View** menu is now **Mode** (Ink or Paper); **View → Theme colors…** opens the Theme card.
 - Exported images follow the whole theme (backgrounds and accent), in Ink, Paper, and Print.
 - A custom team color from an earlier version keeps working as a custom theme, and now also tints the backgrounds.
+- Robot library: `Kinetic.loop()`, the hub and loop time topics, the Device Tester's guard, the robot log over Wi-Fi, the **Kinetic Drive Tuning** OpMode, and the port fallback. Use **Update Kinetic in this project** (**Code & Deploy** or **Settings > About**), then build and deploy.
+- Robot library: with the hardware monitor on, every analog input's voltage is sent as `HW/<analog>/voltage` (in volts, at most 5 times a second, never in competition mode). The simulator does not publish analog inputs.
+- Robot library: `Robot/LoopMs` has one writer at a time. If your code puts that topic itself, the library leaves it alone and takes it back about 3 s after your code stops, so the two values no longer take turns on the **Loop time** card.
+- Fixed: live graphs keep their history. A sample that arrived a few milliseconds out of order used to clear the line, so a graph showed only its last second or so.
+- Fixed: the recording viewer fits the window. A long topic list now scrolls instead of pushing the plot and the Events list far down the page.
+- Robot health is new and not yet hub-tested on a real Control Hub at an event: treat the hub warnings as advice until your team has checked them on its robot.
 
 ## 1.4.0
 
