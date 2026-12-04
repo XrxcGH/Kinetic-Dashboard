@@ -18,16 +18,46 @@ Pick the source in the list at the left of the toolbar, then click **Refresh** t
 |---|---|
 | **Wi-Fi: last 512 KB** | The end of the robot log, over Wi-Fi. Quick. |
 | **Wi-Fi: whole log** | The whole robot log, up to 32 MB (the last 32 MB of a larger file). |
-| **Wi-Fi: robot files** | A list of the robot's log files: the robot log, its older copies, and the match logs. **Open** shows one in the viewer; **Save as…** saves a copy on this computer. |
+| **Wi-Fi: robot files** | A list of the robot's log files: the robot log, its older copies (`robotControllerLog*.txt` and `robotControllerLog.txt.1` and so on, next to the robot log), and the match logs in `FIRST/matchlogs` (newest first). **Open** shows one in the viewer; **Save as…** saves a copy on this computer. A file over 32 MB comes as its last 32 MB. |
 | **USB: device files** | The files of a robot or Driver Station on a USB cable (desktop app only). See below. |
 
-The whole log and the robot files need the Kinetic robot library that ships with this app; with an older library, only the last 512 KB comes over Wi-Fi. The robot log is not available during a replay; exit the replay first, or click **Read a device over USB**.
+The whole log and the robot files need the Kinetic robot library that ships with this app; with an older library, only the last 512 KB comes over Wi-Fi. While a file list is open, **Files** and **Show the log** switch between the list and the viewer. The robot log is not available during a replay; exit the replay first, or click **Read a device over USB**.
 
 ### USB: device files
 
-With a USB cable, Kinetic reads the logs without the robot's Wi-Fi, through adb. It lists each device on the cable and its log files (the robot log and other `Log` files, and the match logs in `FIRST/matchlogs`). **Open** copies a file to this computer and shows it in the viewer; **Save as…** copies it where you choose; **Pull configuration files** copies the robot's hardware configurations (`FIRST/*.xml`). Nothing on the device changes.
+With a USB cable, Kinetic reads the files without the robot's Wi-Fi, through adb. Pick the device in the list (the Control Hub, a Driver Hub, or a phone), and Kinetic lists its files with their dates and sizes:
 
-The device must allow USB debugging. In competition mode, Kinetic asks first (**Pull logs over USB?**): only in the pit, with a cable, never while queued or on the field. It then lists USB devices only and never uses adb over Wi-Fi.
+| Kind | Which files |
+|---|---|
+| **Log** | Text files with `Log` in the name (and their numbered copies, such as `.txt.1`) at the top of the device's storage and in its `FIRST` folder: the Robot Controller log on a robot, and the Driver Station's logs on a Driver Hub or Driver Station phone. |
+| **Match log** | Every file in `FIRST/matchlogs`. |
+| **Configuration** | The hardware configurations in `FIRST` (`*.xml`). |
+
+- **Open** copies the file to this computer (in the `robot-logs` folder of Kinetic's app data folder, one folder per device) and shows it in the viewer.
+- **Save as…** copies the file where you choose.
+- **Pull configuration files** copies every configuration file to the same app data folder, to keep with your Test Day records.
+
+Nothing on the device changes. The device must allow USB debugging: when it asks, allow it on the device's screen, then press **Refresh**. In the web browser, this source only says that it needs the Kinetic desktop app.
+
+In competition mode, Kinetic asks first (**Pull logs over USB?**): only in the pit, with a cable, never while queued or on the field. It then lists USB devices only and never uses adb over Wi-Fi. The Wi-Fi sources are not offered.
+
+### Review a match
+
+Review a match over USB, never over the robot Wi-Fi during a match: the FTC rules allow only the Driver Station on the robot's network then (see [Match rules](controllers.md#match-rules)). The match logs and the robot log stay on the Control Hub, so after the match:
+
+1. In the pit, plug the Control Hub into the laptop with a USB data cable (some cables only charge).
+2. Open **Logs & Recordings → Robot log**, choose **USB: device files**, and pick the Control Hub.
+3. **Open** the match log from `FIRST/matchlogs`, or the robot log.
+4. Narrow it down with **OpMode run**, **From** and **To**, or the saved searches (`battery`, `not responding`, `lynx`, and the others).
+5. For the Driver Station's side, plug in the Driver Hub or Driver Station phone the same way and open its log.
+
+### Device clocks
+
+Each device stamps its log with its own clock: the robot log and the match logs carry the robot's time, the Driver Station's logs carry the Driver Station's time, and recordings carry this laptop's time. The stamps have no year and no time zone, so:
+
+- Type **From** and **To** as the log writes its times, in the clock of the device that wrote it.
+- **Show in robot log** on a recording uses the robot's own clock, which the robot sends when Kinetic connects (robot libraries that serve the whole log send it; with an older library the button is hidden). Kinetic reads that time in this laptop's time zone, so the robot and the laptop must use the same time zone. When no line is within a minute of that time, Kinetic says how far the nearest line is: the log may not cover that time, or a clock was off.
+- Keep the date, time, and time zone right on the Driver Station, the robot, and the laptop, so the times of different logs line up.
 
 ### Search and filters
 
@@ -35,7 +65,7 @@ The device must allow USB debugging. In competition mode, Kinetic asks first (**
 - **Saved searches**: one click runs a search you use often. The starting list is `lynx`, `not responding`, `battery`, `voltage`, `i2c`, `sda_stuck`, `Exception`, and `[opmode]`. The button next to the search box adds the current search or removes it (up to 30). **Restore the starting list** puts the starting list back.
 - **Levels**: show or hide error, warning, info, and debug lines, with a count for each. Debug lines are hidden at first.
 - **OpMode run**: show the lines of one OpMode run, from INIT to stop. Kinetic finds the runs from its `[opmode]` lines, so this needs the Kinetic library on the robot.
-- **From** and **To**: show only the lines in a time window. Type `14:02`, `14:02:30`, or a full log time such as `12-03 14:02:30.125`.
+- **From** and **To**: show only the lines in a time window. Type `14:02`, `14:02:30`, or a full log time such as `12-03 14:02:30.125`; **To** keeps its whole minute or second. The times are the device's own (see [Device clocks](#device-clocks)).
 - **Only matching lines** hides the lines that do not match the search. **Wrap lines** wraps long lines (on at first).
 - **Save** saves what the viewer holds to a file, to share with a mentor.
 
@@ -55,7 +85,7 @@ Use it to look again at a run that went wrong, to tune a graph's settings withou
 
 The recording viewer plots any numeric topics of a recording over time. Drag across the chart to zoom in; double-click to see the whole recording again. **Export CSV** saves the plotted topics (time plus one column per topic) for a spreadsheet. **Laptop link (ms)** is the round trip of Kinetic's own Wi-Fi link, as the [Link and power card](hardware.md#link-and-power-card) showed it.
 
-**Show in robot log** opens the **Robot log** tab at the time the recording started. It needs a robot library that sends the robot's clock time.
+**Show in robot log** opens the **Robot log** tab at the time the recording started. It needs a robot library that sends the robot's clock time (see [Device clocks](#device-clocks)).
 
 ### Events
 

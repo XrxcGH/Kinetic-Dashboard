@@ -55,7 +55,7 @@ When nothing asks for competition mode any more, the server starts again within 
 
 - Turn competition mode on before the event, on the robot and in the app (**Settings → Network**), and keep the laptop off the robot's Wi-Fi during matches: the FTC rules allow only the Driver Station on the robot's network and prohibit third-party telemetry tools (see [Match rules](controllers.md#match-rules)). Kinetic is for practice, test days, and the pit, where the event allows the robot's Wi-Fi. See [At competitions](getting-started.md#at-competitions) for the steps.
 - Values saved on the robot from the **Tunables** page still apply in competition mode. Write them into your code or revert them before the event (see [Values saved on the robot](#values-saved-on-the-robot)).
-- To look at a match afterward, read the robot log (`robotControllerLog.txt`): Kinetic's log lines are written there in competition mode too. In the pit, **Logs & Recordings → Robot log → USB: device files** pulls the robot's logs and match logs over a USB cable (see [USB: device files](logs-replay.md#usb-device-files)).
+- To look at a match afterward, read the robot log (`robotControllerLog.txt`): Kinetic's log lines are written there in competition mode too. In the pit, **Logs & Recordings → Robot log → USB: device files** pulls the robot's logs and match logs over a USB cable, without the robot's Wi-Fi (see [Review a match](logs-replay.md#review-a-match)).
 
 ## Wi-Fi at events
 
@@ -157,6 +157,26 @@ The Hubs card shows **✕ Not responding** on a hub, the fault chip shows **Hub 
 5. Search the robot log for `not responding` and `lynx` (saved searches) to see when it started (see [Robot log](logs-replay.md#robot-log)).
 
 A hub that drops out now and then often points to a loose cable or static (see [ESD and wiring](#esd-and-wiring)). REV's [Expansion Hub troubleshooting](https://docs.revrobotics.com/duo-control/troubleshooting-the-control-system/expansion-hub-troubleshooting) and [Control Hub troubleshooting](https://docs.revrobotics.com/duo-control/troubleshooting-the-control-system/control-hub-troubleshooting) cover more cases.
+
+## The device tester stopped
+
+The device tester's guard stopped a test: the **Hardware** page shows a red **Fault** banner, the hold buttons read **Press Clear to run again**, and the status bar's fault chip shows **Test stopped** (see [Current limit and faults](hardware.md#current-limit-and-faults)). The banner and the Driver Station's telemetry say which kind of trip it was:
+
+| The banner starts with | What happened | What to do |
+|---|---|---|
+| **Stopped:** a hub's **input fell to** a voltage | A hub's input was at or below 9 V on two readings in a row, a brownout sign. Everything stopped. | Charge or swap the battery, and check the XT30 plugs and power cables (see [Possible brownout](#possible-brownout)). |
+| **Stopped:** a hub **stopped responding** | The SDK says the hub stopped answering. Everything stopped. | Check its power and cable, and read its LED (see [A hub is not responding](#a-hub-is-not-responding)). |
+| **Stopped: a hub reset during the test** | The SDK reported a hub reset or a power loss. Everything stopped. | Usually a brownout or a loose power wire: check the battery and the power wires. |
+| **No 12 V battery reading** | No hub reads more than 0.5 V, so the motors cannot move. The tester refused to run the motor. | Connect the battery and switch the robot on. |
+| **Stopped** a motor: **above** the limit | The motor pulled more than the **Current limit** for 0.3 s. That motor stopped and is disabled. | Look for binding, a jam, or a mechanism pushing against a hard stop. A free-spinning motor that trips means the limit is set too low for it. |
+| **Stopped** a motor: **the hub flagged its current alert** | The hub's current alert for that motor was up on two readings in a row (a stall). That motor stopped and is disabled. | Same as above: free the mechanism, or run it at a lower power. |
+
+1. Fix the cause. Keep the robot on blocks.
+2. Press **Clear** on the banner. It clears the fault and enables a disabled motor again.
+3. Hold the motor again, at a lower power first.
+4. Clear **Test stopped** on the Hubs card when you are done.
+
+Stopping the **Kinetic Device Tester** OpMode also ends the fault: the next run starts with no fault, every disabled motor enabled, and every motor's current alert back to what it was. Turn the current checks off only when you know why the motor pulls that much: a stalled motor then keeps pulling high current while you hold its button.
 
 ## I2C device errors
 
