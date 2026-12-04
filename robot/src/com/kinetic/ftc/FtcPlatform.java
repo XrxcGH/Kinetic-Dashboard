@@ -1,5 +1,6 @@
 package com.kinetic.ftc;
 
+import com.kinetic.core.AnalogReadings;
 import com.kinetic.core.DeviceInfo;
 import com.kinetic.core.DeviceProvider;
 import com.kinetic.core.GamepadSink;
@@ -66,6 +67,8 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
     private final FtcHubs hubs = new FtcHubs(this);
     private volatile String lastName;
     private volatile KineticTelemetry currentTelemetry;
+    /** The analog inputs' read rate (at most 5 Hz); the hardware monitor thread only. */
+    private final AnalogReadings analog = new AnalogReadings();
 
     FtcPlatform(OpModeManagerImpl manager, KineticCore core) {
         this.manager = manager;
@@ -377,10 +380,16 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
 
     // ------------------------------------------------------------------------------------------------ monitor
 
+    /**
+     * One per-device pass: motors (power, position, velocity, and current when {@code includeCurrent}), servos, and
+     * analog inputs ({@code HW/<name>/voltage} in volts, at most 5 times a second: {@link AnalogReadings}). Each read is
+     * caught on its own; a failed read publishes nothing.
+     */
     @Override
     public void sample(KineticCore core, boolean includeCurrent) {
         HardwareMap hm = hardwareMap();
         if (hm == null) return;
+        boolean readAnalog = analog.due(System.nanoTime());
         for (HardwareDevice d : devicesOf(hm)) {
             String name;
             try {
@@ -423,6 +432,14 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
                     core.putHardware(p + "position", ((Servo) d).getPosition());
                 } catch (Throwable ignored) {
                 }
+            } else if (readAnalog && d instanceof AnalogInput) {
+                double v;
+                try {
+                    v = ((AnalogInput) d).getVoltage();
+                } catch (Throwable t) {
+                    v = Double.NaN;
+                }
+                AnalogReadings.put(core, name, v);
             }
         }
     }
