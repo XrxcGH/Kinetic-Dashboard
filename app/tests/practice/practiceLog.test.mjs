@@ -115,3 +115,17 @@ test('the UI audit captures the robot events card and the practice log with a sa
   assert.match(page, /reset: \(\) => \{\s*setFullWindow\(false\);\s*void showSample\(false\);/);
   assert.match(read('src/practice/SessionView.tsx'), /disabled=\{busy \|\| empty \|\| sample\}/, 'the sample cannot be saved');
 });
+
+test("the starter never picks Kinetic's own tool OpModes as the team's OpModes", () => {
+  const md = starterChecklist(
+    [
+      { name: 'Kinetic Device Tester', group: 'Kinetic', flavor: 'TELEOP' },
+      { name: 'Kinetic Drive Tuning', group: 'Kinetic', flavor: 'TELEOP' },
+      { name: 'Kinetic Mechanism Tuning', group: 'Kinetic', flavor: 'TELEOP' },
+      { name: 'Team TeleOp', group: 'Team', flavor: 'TELEOP' },
+    ],
+    'robot',
+  );
+  assert.ok(md.includes('Team TeleOp'));
+  for (const tool of ['Kinetic Device Tester', 'Kinetic Drive Tuning', 'Kinetic Mechanism Tuning']) assert.ok(!md.includes(`"${tool}"`), tool);
+});

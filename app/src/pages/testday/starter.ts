@@ -1,8 +1,8 @@
 // The starter checklist Test Day offers when the project has none, and how it finds a checklist by itself.
-import { DEVICE_TESTER_OPMODE, DRIVE_TUNING_OPMODE, type OpModeInfo } from '@shared/protocol';
+import { DEVICE_TESTER_OPMODE, DRIVE_TUNING_OPMODE, MECHANISM_TUNING_OPMODE, type OpModeInfo } from '@shared/protocol';
 
 /** Kinetic's own tool OpModes: never listed as the team's OpModes to run. */
-const KINETIC_TOOL_OPMODES = new Set<string>([DEVICE_TESTER_OPMODE, DRIVE_TUNING_OPMODE]);
+const KINETIC_TOOL_OPMODES = new Set<string>([DEVICE_TESTER_OPMODE, DRIVE_TUNING_OPMODE, MECHANISM_TUNING_OPMODE]);
 
 /** Checklist file names Test Day opens by itself from the project's docs folder (the first one found). */
 export const AUTO_NAMES = ['TEST_DAY.md', 'TEST-DAY.md', 'test_day.md', 'test-day.md'];
