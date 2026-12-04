@@ -83,18 +83,28 @@ function mirrorToNative(t: ThemeName) {
   }
 }
 
+/** The saved theme's derived title bar of a mode (null: the Iris default); registered by lib/appearance.ts. */
+type TitleBarColorsGetter = (mode: ThemeName) => { bg: string; text: string; dim: string } | null;
+let titleBarColorsGetter: TitleBarColorsGetter | null = null;
+
+/** lib/appearance.ts registers the theme's title bar colors here (it imports this module, so not the other way). */
+export function registerTitleBarColors(getter: TitleBarColorsGetter | null) {
+  titleBarColorsGetter = getter;
+}
+
 /**
- * Tells the Electron main process the title bar's theme and overlay height (DIPs, from the UI scale), so the native
- * window buttons match the bar (TITLEBAR-SPEC section 5).  Main picks the colors itself.  Called on every theme change
- * and by the title bar on mount and on every UI scale change.  Resolves (never rejects) after main applied it; does
- * nothing in a plain browser.
+ * Tells the Electron main process the title bar's mode, overlay height (DIPs, from the UI scale), and the theme's
+ * derived bar colors (THEME-SPEC 2.8; omitted for the default, when main uses TITLEBAR_COLORS), so the native window
+ * buttons match the bar (TITLEBAR-SPEC section 5).  Called on every mode and theme change and by the title bar on mount
+ * and on every UI scale change.  Resolves (never rejects) after main applied it; does nothing in a plain browser.
  */
 export function syncTitleBarOverlay(): Promise<void> {
   if (!isElectron) return Promise.resolve();
   try {
     const theme = useTheme.getState().theme;
     const height = overlayHeightFor(useUiScale.getState().scale);
-    return native.window.setTitleBar({ theme, height }).catch(() => {
+    const colors = titleBarColorsGetter?.(theme) ?? null;
+    return native.window.setTitleBar(colors ? { theme, height, colors } : { theme, height }).catch(() => {
       /* an older main process, or no window yet */
     });
   } catch {

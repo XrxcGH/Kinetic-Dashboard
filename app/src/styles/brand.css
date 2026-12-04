@@ -9,6 +9,15 @@
    gray.  Moss green = go / OK, Ember red = stop / fail, Gold = warning.  No pure black, no pure white, no tech
    blue.  Text: American English, Oxford comma, no exclamation points.
 
+   THEMES (THEME-SPEC): the values below are the default theme, Iris (primary and accent #6b4a94), in each MODE (Ink,
+   dark; Paper, light).  Another theme (a preset or custom colors, Settings > Appearance) is derived from these values by
+   lib/themeEngine.ts: the primary turns the hue of the surfaces, rules, text, title bar, field, and chrome (their
+   lightness steps stay), the accent does the same for the accent tokens, title bars and primary buttons start from the
+   exact chosen colors, and every pair is pushed back to WCAG AA.  lib/appearance.ts writes the result as a
+   <style id="kinetic-theme"> block for :root[data-theme=...][data-theme-colors]; the default writes nothing, so these
+   values apply as they are.  lib/themeTokens.ts holds a copy of the derived ones (a test compares).  Status, series,
+   route, and pose colors never follow the theme.
+
    COLOR TOKENS (both themes define every one)
      surfaces   --bg (window)  --bg-2 (nav, bars, input wells)  --panel (cards)  --panel-2 (raised, headers of
                 tables, default buttons)  --panel-hover (hover fill)
@@ -24,11 +33,11 @@
                 --focus-ring-head (focus ring for controls that sit on purple chrome)
                 --tabstrip-tool-text / -line / -hover / -on / -on-thumb / -warn / -ring (controls placed ON the tab
                 strip: the Dashboard's tabs, Auto tabs, Lock, and Saved tools, and their focus ring; each follows the
-                team-derived strip, see the ratios)
-     title bar  --titlebar-bg (a neutral bar, never team-colored)  --titlebar-text  --titlebar-muted (center context)
+                theme-derived strip, see the ratios)
+     title bar  --titlebar-bg (a near-neutral bar, never the accent)  --titlebar-text  --titlebar-muted (center context)
                 --titlebar-text-dim (window not focused)  --titlebar-hover (menu button hover / open fill)
                 --titlebar-divider (the rule under the bar)  --titlebar-mark (the mark, focus ring, and open-menu
-                underline: the team color pushed to 3:1 on the bar and the hover fill; set at run time by the title
+                underline: the accent pushed to 3:1 on the bar and the hover fill; set at run time by the title
                 bar from titlebarAccent() in shared/titlebar.ts).  The bg / text / muted / dim / hover values are
                 copies of TITLEBAR_COLORS in shared/titlebar.ts (CSS cannot import TS); a test compares them.
      buttons    --btn-primary-bg / --btn-primary-hover / --btn-primary-text
@@ -47,8 +56,8 @@
      --radius-md 10px (menus, nav items)           --radius 12px (cards, panels, widgets)
      --radius-lg 16px (modals, drawers)            --radius-pill 999px (badges, switches, pills)
      ALWAYS use these variables for corners, never a fixed pixel value: the "Corner radius" setting (0 to 20 px)
-     rewrites all of them at run time (lib/appearance.ts).  The "Team color" setting rewrites the accent,
-     chrome, and primary-button tokens the same way, re-derived per theme so every pair below stays AA.
+     rewrites all of them at run time (lib/appearance.ts).  A theme other than Iris re-derives the color tokens
+     per mode (THEMES above), so every pair below stays AA.
      --space-1 4px  --space-2 8px  --space-3 12px  --space-4 16px  --space-5 20px  --space-6 24px  --space-8 32px
      --shadow-1 (resting card)  --shadow-2 (hover, raised)  --shadow-3 (dragging, modals, drawers, menus)
      --shadow (legacy alias of --shadow-2)
@@ -71,8 +80,8 @@
      table headers are 11 px capitals with tracking).  Tabular numbers for live values.
 
    MEASURED CONTRAST (WCAG 2.1 relative luminance, computed from the values below; AA needs 4.5:1 for text and
-   3:1 for large text, input borders, graph lines, and focus rings).  Re-measure after changing any value; the team
-   colors are derived and clamped in lib/appearance.ts, which lists its own lowest ratios.  Lowest ratio of
+   3:1 for large text, input borders, graph lines, and focus rings).  Re-measure after changing any value; the other
+   themes are derived and clamped in lib/themeEngine.ts (tests/themeEngine.test.mjs checks every pair).  Lowest ratio of
    each group, ink / paper:
      text (--text, --text-2, --muted, --accent, --accent-strong, --go, --stop, --warn, --info)
        on --bg, --bg-2, --panel, --panel-2, --panel-hover, and --bg under --bg-glow ......... 5.50 / 5.26
@@ -84,12 +93,11 @@
      --tab-active-bg against --tabstrip-bg (pill shape, needs 3:1) ........................... 7.69 / 9.92
      tab-strip tools on --tabstrip-bg: --tabstrip-tool-text 8.00 / 8.54; -line 8.00 / 8.54 (3:1); -on 7.69 / 9.92
        (3:1) with -on-thumb on it 11.80 / 9.92 (3:1); -warn (the paused icon, 3:1) 5.89 / 5.89; -ring (the focus ring
-       after a 2 px gap of the strip, 3:1) 8.00 / 8.54.  They reuse the tab tokens, so a team-derived strip keeps
-       them: lib/accent.ts holds --tab-text at 4.5:1 or more on every strip, and the amber stays above 3:1 on any
-       strip that does (3.10 on the lightest strip that rule allows)
+       after a 2 px gap of the strip, 3:1) 8.00 / 8.54.  They reuse the tab tokens, so a theme-derived strip keeps
+       them: lib/themeEngine.ts holds --tab-text at 4.5:1 or more on every strip and the amber at 3:1 or more
      title bar on --titlebar-bg: text 17.69 / 13.39, muted 12.31 / 9.14, dim 7.92 / 5.39; text on --titlebar-hover
        14.67 / 11.33; --titlebar-mark (Iris) on the bar 4.41 / 5.32 and on the hover fill 3.66 / 4.50 (3:1 for
-       every team color, by construction); --titlebar-divider 2.45 / 1.73 (decorative)
+       every theme, by construction); --titlebar-divider 2.45 / 1.73 (decorative)
      button text: primary and its hover, accent, go, stop, warn (and hovers), default ....... 4.71 / 5.09
      --border-input on every surface (needs 3:1) ............................................. 3.61 / 3.31
      focus ring --accent on every surface (needs 3:1) ........................................ 5.76 / 5.52

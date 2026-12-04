@@ -47,3 +47,41 @@ test('--pages hardware keeps the Hardware min combos with Hardware alone', () =>
   assert.equal(hw.length, 2);
   for (const c of hw) assert.deepEqual(c.pages, ['hardware']);
 });
+
+test('theme colors (THEME-SPEC 5.3): the light min Hardware and Settings combo and both level-4 combos use custom unlinked colors', () => {
+  const UNLINKED = { preset: 'custom', primary: '#2f6f8f', accent: '#e0a040', linkAccent: false };
+  const full = list();
+  const hw = minCombos(full).filter((c) => c.pages.includes('hardware'));
+  assert.deepEqual(hw.find((c) => c.theme === 'light').colors, UNLINKED);
+  assert.equal(hw.find((c) => c.theme === 'dark').colors, null);
+  // (ids are cut to 60 characters, so the level-4 combos are found by their shape: s x 125 %, Dashboard and Settings)
+  const isLevel4 = (c) => c.size.join('x') === '1024x640' && c.scale === 1.25 && c.pages.join(',') === 'dashboard,settings';
+  const level4 = full.filter(isLevel4);
+  assert.equal(level4.length, 2);
+  for (const c of level4) assert.deepEqual(c.colors, UNLINKED, c.id);
+  // the full run's theme combos: Slate at m and the light linked custom primary at l, both modes; no Gold combo is left
+  const colored = full.filter((c) => c.colors && !isLevel4(c) && !(c.size[0] === 1000 && c.pages.includes('hardware')));
+  assert.deepEqual(colored.map((c) => `${c.size.join('x')} ${c.theme} ${c.colors.preset}`).sort(), ['1366x768 dark slate', '1366x768 light slate', '1920x1080 dark custom', '1920x1080 light custom']);
+  assert.ok(full.every((c) => !/gold/.test(c.id)), 'no Gold combo in the full run');
+  // the quick run: the light linked custom primary, in both modes
+  const quick = list('--quick').filter((c) => c.colors && c.size[0] !== 1000);
+  assert.deepEqual(quick.map((c) => [c.theme, c.colors.primary, c.colors.linkAccent]), [['dark', '#f5e56b', true], ['light', '#f5e56b', true]]);
+  // --colored keeps only the combos with theme colors
+  const onlyColored = list('--colored');
+  assert.ok(onlyColored.length > 0 && onlyColored.every((c) => c.colors), 'only colored combos with --colored');
+  assert.equal(onlyColored.length, full.filter((c) => c.colors).length);
+});
+
+test('the theme sweep: every preset in both modes on the Dashboard, plus two custom themes that also visit Settings', () => {
+  const all = list('--sweep');
+  assert.equal(new Set(all.map((c) => c.id)).size, all.length, 'combo ids stay unique');
+  const sweep = all.filter((c) => c.colors && c.size.join('x') === '1024x640' && c.scale === 1.25 && !(c.colors.primary === '#2f6f8f'));
+  const presets = sweep.filter((c) => c.colors.preset !== 'custom');
+  assert.equal(presets.length, 18);
+  for (const c of presets) assert.deepEqual(c.pages, ['dashboard'], c.id);
+  const custom = sweep.filter((c) => c.colors.preset === 'custom');
+  assert.equal(custom.length, 4);
+  for (const c of custom) assert.deepEqual(c.pages, ['dashboard', 'settings'], c.id);
+  assert.ok(custom.some((c) => c.id.includes('custom-1a1a1a-00ffff')));
+  assert.ok(custom.some((c) => c.id.includes('custom-f5e56b-f5e56b')));
+});

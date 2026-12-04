@@ -30,6 +30,26 @@
         background-image: linear-gradient(#e7def3, #e7def3);
       }
     </style>
+    <!-- Theme colors other than the default Iris (THEME-SPEC 2.8): lib/themeColors.ts saves the window and title bar
+         colors of both modes as kinetic.themePaint; when every one is a 6-digit hex, a later style with the same
+         selectors overrides the Iris defaults above (sanitizeThemePaint in shared/titlebar.ts is the same rule). -->
+    <script>
+      try {
+        var p = JSON.parse(localStorage.getItem('kinetic.themePaint') || 'null');
+        var h = /^#[0-9a-f]{6}$/i;
+        var ok = function (m) {
+          return m && h.test(m.bg) && h.test(m.bar);
+        };
+        if (p && ok(p.dark) && ok(p.light)) {
+          var s = document.createElement('style');
+          s.id = 'kinetic-prepaint-theme';
+          s.textContent =
+            'html{background-color:' + p.dark.bg + ';background-image:linear-gradient(' + p.dark.bar + ',' + p.dark.bar + ');}' +
+            "html[data-theme='light']{background-color:" + p.light.bg + ';background-image:linear-gradient(' + p.light.bar + ',' + p.light.bar + ');}';
+          document.head.appendChild(s);
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

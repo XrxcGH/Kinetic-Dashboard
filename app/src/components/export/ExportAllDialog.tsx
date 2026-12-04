@@ -233,9 +233,9 @@ export function ExportAllDialog({ title = 'Export all routes as PNG', onClose, l
             <Switch checked={contactSheet} onChange={setContactSheet} ariaLabel="Contact sheet (index.png)" disabled={busy} />
           </div>
 
-          <span className="label">Theme</span>
+          <span className="label">Mode</span>
           <div className="xp-field">
-            <Seg ariaLabel="Theme" value={stored.theme} options={EXPORT_THEME_OPTIONS} onChange={(theme) => update({ theme })} disabled={busy} />
+            <Seg ariaLabel="Mode" value={stored.theme} options={EXPORT_THEME_OPTIONS} onChange={(theme) => update({ theme })} disabled={busy} />
           </div>
 
           <span className="label">Scale</span>

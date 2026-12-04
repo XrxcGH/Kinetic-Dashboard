@@ -1,6 +1,6 @@
 // The export adapter contract (CONTROLLERS-SPEC section 7.4): one SheetAdapter per kind of PNG sheet (the controller
 // sheet, the route sheet), shared by the split button (ExportPngButton), the options dialog (ExportPngDialog), and the
-// actions (exportActions.ts).  Adapters draw with exportPalette(theme, exportAccentHex()) (lib/exportPalette.ts) and
+// actions (exportActions.ts).  Adapters draw with exportPalette(theme, exportThemeColors()) (lib/exportPalette.ts) and
 // name files with exportFileName (lib/pngBytes.ts).
 import type { ExportTheme } from '../../lib/accent';
 import type { ExportScale } from '../../lib/pngBytes';

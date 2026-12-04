@@ -1,15 +1,17 @@
 // Settings, as tabs with icons:
 //   Network     team (number and name), robot address and port (with presets), auto-reconnect, default widget and
 //               graph update periods, competition mode, robot health
-//   Appearance  theme, team color, corner radius, grid (show, size), lock layout, UI scale, window (title bar,
-//               remember window, fit beside the FTC Driver Station)
+//   Appearance  mode (Ink or Paper), UI scale, window (title bar, remember window, fit beside the FTC Driver
+//               Station), theme colors (presets, or a custom primary and accent), corner radius, grid (show, size),
+//               lock layout
 //   Layouts     named dashboard layouts: load, rename, export, add from a file, download from / upload to the robot
 //   Project     the FTC project folder
 //   Developer   advanced: automatic-tab test patterns, protocol and version info, app data folder
 //   Shortcuts   keyboard shortcuts
 //   About       versions and what is connected
 // Shared app-setting keys (lib/appSettings.ts): gridSize, showGrid, layoutLocked, defaultUpdatePeriodMs,
-// defaultGraphPeriodMs, cornerRadius, accentColor, rememberWindow, teamIdentity.  Changes are saved right away.
+// defaultGraphPeriodMs, cornerRadius, themeColors (accentColor is its legacy form, read only), rememberWindow,
+// teamIdentity.  Changes are saved right away.
 // navigate('settings', { section }) still works: old section ids (connection, layouts, autotabs, ...) map to a tab, and
 // a card's own id (team, competition, window, ...) scrolls to it (#settings-<id>); an id without its card opens the tab.
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
@@ -39,6 +41,9 @@ const TABS: Array<{ id: TabId; label: string; icon: string }> = [
   { id: 'about', label: 'About', icon: IC.info },
 ];
 
+/** Old card ids -> the card that took their place (the Team color card became the Theme card). */
+const SECTION_CARD: Record<string, string> = { color: 'theme' };
+
 /** Section ids accepted by navigate('settings', { section }) -> the tab that holds them. */
 const SECTION_TAB: Record<string, TabId> = {
   network: 'network',
@@ -48,6 +53,7 @@ const SECTION_TAB: Record<string, TabId> = {
   competition: 'network',
   robothealth: 'network',
   appearance: 'appearance',
+  theme: 'appearance',
   color: 'appearance',
   grid: 'appearance',
   window: 'appearance',
@@ -96,7 +102,7 @@ export default function SettingsPage() {
     if (!section) return;
     const target = SECTION_TAB[section];
     if (target) setTabState(target);
-    const id = window.setTimeout(() => document.getElementById(`settings-${section}`)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }), 80);
+    const id = window.setTimeout(() => document.getElementById(`settings-${SECTION_CARD[section] ?? section}`)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }), 80);
     return () => window.clearTimeout(id);
   }, [params]);
 

@@ -1,12 +1,11 @@
-// Colors of an exported image: the fixed table of the export theme (./exportTokens.ts) with the team color's derived
-// tokens (./accent.ts exportAccent) on top.  Never reads the document's styles, so an export looks the same whatever
-// the app theme, team color, or corner radius on screen.  Drawing code resolves each CSS variable name with `read`
+// Colors of an exported image: the fixed table of the export theme (./exportTokens.ts), or, for a theme other than the
+// default, the theme engine's derivation laid over it with the chosen accent's export tokens on top (./accent.ts
+// exportThemeTokens; THEME-SPEC section 2.9).  Never reads the document's styles, so an export looks the same whatever
+// the app mode, theme preview, or corner radius on screen.  Drawing code resolves each CSS variable name with `read`
 // (resolveColorWith(read, …) for topic colors) and uses `P` where it takes a Palette.
-import { parseHex, toHex } from '@shared/colorMath';
-import { exportAccent, type ExportTheme } from './accent';
-import { DEFAULT_ACCENT } from './accentPresets';
+import { exportThemeTokens, type ExportColors, type ExportTheme } from './accent';
 import { paletteFrom, type Palette, type TokenReader } from './canvas';
-import { EXPORT_SERIES, EXPORT_TOKENS } from './exportTokens';
+import { EXPORT_SERIES } from './exportTokens';
 
 export interface ExportPalette {
   theme: ExportTheme;
@@ -14,21 +13,22 @@ export interface ExportPalette {
   read: TokenReader;
   /** The Palette that screen drawing code takes, built from `read`. */
   P: Palette;
-  /** Graph-line colors of this export theme. */
+  /** Graph-line colors of this export theme (they never follow the theme). */
   series: readonly string[];
-  /** The team color used, as lowercase #rrggbb, or '' for the default (Iris) tables. */
+  /** The primary used, as lowercase #rrggbb, or '' for the default (Iris) tables. */
+  primary: string;
+  /** The accent used, as lowercase #rrggbb, or '' for the default (Iris) tables. */
   accent: string;
 }
 
 /**
- * The palette of one export theme.  `accentHex` is the `accentColor` app setting: '' (and anything that is not a
- * #rrggbb color, or the default Iris itself) keeps the default tables, the same rule lib/appearance.ts uses on screen.
+ * The palette of one export theme.  `colors` is the resolved theme (exportThemeColors() in
+ * components/export/exportOptions.ts), a { primary, accent } pair, or a legacy team-color hex string; '' and null
+ * (and Iris / Iris) keep the default tables, the same rule lib/appearance.ts uses on screen.
  */
-export function exportPalette(theme: ExportTheme, accentHex?: string | null): ExportPalette {
-  const rgb = parseHex(accentHex);
-  const accent = rgb && toHex(rgb) !== DEFAULT_ACCENT ? toHex(rgb) : '';
-  const tokens: Record<string, string> = { ...EXPORT_TOKENS[theme], ...(accent ? exportAccent(accent, theme) : {}) };
+export function exportPalette(theme: ExportTheme, colors?: ExportColors): ExportPalette {
+  const { tokens, primary, accent } = exportThemeTokens(theme, colors);
   const read: TokenReader = (name) => tokens[name] ?? '';
   const series = EXPORT_SERIES[theme];
-  return { theme, read, P: paletteFrom(read, series), series, accent };
+  return { theme, read, P: paletteFrom(read, series), series, primary, accent };
 }

@@ -13,7 +13,7 @@ import { ReplayBar } from './shell/ReplayBar';
 import { StatusBar } from './shell/StatusBar';
 import { NavIcon } from './shell/NavIcons';
 import { useUiScale } from './lib/uiScale';
-import { useAppearance } from './lib/appearance';
+import { AppearanceSync } from './lib/appearance';
 import { useRobot } from './robot/store';
 import { loadCompetitionSetting } from './robot/competition';
 import { navigate, useNav } from './lib/nav';
@@ -28,7 +28,6 @@ const FILL_PAGES = new Set(['dashboard', 'autobuilder']);
 export default function App() {
   const pageId = useNav((s) => s.page);
   useUiScale((s) => s.scale);
-  useAppearance(); // team color and corner radius settings -> CSS variables
   const narrow = useNarrowWindow();
   // The user's choice (View > Collapse the side menu and the nav-foot toggle share it; remembered on this computer).
   const { collapsed: collapsedPref, toggle: toggleCollapsedPref } = useNavCollapse();
@@ -68,6 +67,9 @@ export default function App() {
 
   return (
     <div className="shell">
+      {/* theme colors and corner radius settings -> the document (lib/appearance.ts); first, so its layout effects run
+          before the title bar's */}
+      <AppearanceSync />
       <TitleBar pageId={page.id} pageLabel={page.label} />
       <div className={`app app-body ${collapsed ? 'nav-collapsed' : ''} ${overlay ? 'nav-overlay' : ''}`}>
         <nav

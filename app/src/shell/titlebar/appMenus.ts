@@ -96,9 +96,10 @@ function editItems(c: AppMenuContext): MenuEntry[] {
 
 function viewItems(c: AppMenuContext): MenuEntry[] {
   const items: MenuEntry[] = [
-    { kind: 'title', label: 'Theme' },
+    { kind: 'title', label: 'Mode' },
     { label: 'Ink (dark)', checked: c.theme === 'dark', onSelect: () => c.setTheme('dark') },
     { label: 'Paper (light)', checked: c.theme === 'light', onSelect: () => c.setTheme('light') },
+    { label: 'Theme colors…', onSelect: () => navigate('settings', { section: 'theme' }) },
     { kind: 'title', label: 'UI scale' },
     ...UI_SCALES.map(
       (z): MenuEntry => ({ label: scaleLabel(z), checked: c.uiScale === z, shortcut: z === 1 ? 'Ctrl+0' : undefined, onSelect: () => c.setUiScale(z) }),

@@ -59,7 +59,7 @@ export const pages: PageDef[] = [
   { id: 'integrations', label: 'Robot Web Apps', icon: '⧉', section: 'Code', component: IntegrationsPage, hint: 'The RC console and the web tools your robot code includes, plus your editors' },
   { id: 'logs', label: 'Logs & Recordings', icon: '☰', section: 'Code', component: LogsPage, hint: 'Robot log, Kinetic messages, and session recording and replay' },
   { id: 'docs', label: 'Help', icon: '?', section: 'Help', component: DocsPage, hint: 'How to use Kinetic' },
-  { id: 'settings', label: 'Settings', icon: '⚑', section: 'Help', component: SettingsPage, hint: 'Robot address, appearance and team color, layouts, project folder, and shortcuts' },
+  { id: 'settings', label: 'Settings', icon: '⚑', section: 'Help', component: SettingsPage, hint: 'Robot address, appearance and theme colors, layouts, project folder, and shortcuts' },
 ];
 
 // ------------------------------------------------------------------------------------------------ page visibility

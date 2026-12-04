@@ -2,7 +2,9 @@
 // fallback in a plain browser.  Known keys: projectDir (FTC project folder), recentHosts (string[]), fieldDefaults
 // (FieldAppDefaults: the field preset, frame, and robot size new Field widgets and the Autos page follow),
 // teamIdentity (TeamIdentity: the team number and name shown in the status bar and on exported images), and the Robot
-// health keys in DIAG_SETTINGS (diag.motorWarnAmps, diag.testerLimitAmps, and diag.autoHubSampling).
+// health keys in DIAG_SETTINGS (diag.motorWarnAmps, diag.testerLimitAmps, and diag.autoHubSampling).  Theme colors:
+// themeColors (lib/themeModel.ts ThemeColorsSetting; the old accentColor is only read, never rewritten) and themePaint
+// (the first-paint colors main reads at launch, written by lib/themeColors.ts).
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { isElectron, native } from './ipc';
@@ -28,7 +30,7 @@ interface SettingsState {
 const useSettingsStore = create<SettingsState>(() => ({ loaded: false, values: readLocal() }));
 let loading: Promise<void> | null = null;
 
-// Writes are batched: the store updates at once (live previews such as the team color picker stay instant), and the
+// Writes are batched: the store updates at once (live previews such as the corner radius slider stay instant; a theme color picker previews without writing), and the
 // changed keys go to localStorage and the settings file at most every FLUSH_MS, not on every input event.
 const FLUSH_MS = 250;
 let pending: Record<string, unknown> | null = null;

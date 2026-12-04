@@ -6,6 +6,11 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 
 - Robot library: with the hardware monitor on, every analog input's voltage is sent as `HW/<analog>/voltage` (in volts, at most 5 times a second, never in competition mode). The simulator does not publish analog inputs.
 - Robot library: `Robot/LoopMs` has one writer at a time. If your code puts that topic itself, the library leaves it alone and takes it back about 3 s after your code stops, so the two values no longer take turns on the **Loop time** card.
+- Themes: **Settings > Appearance > Theme** has nine presets, each a primary color (the title bars, the tab strip, and the window tint) with a matching accent (links, focus rings, selections, and primary buttons). Iris, the Kinetic purple, stays the default and looks the same as before.
+- **Custom** themes: choose any primary and accent with a color picker (a saturation and brightness square, a hue strip, a hex box, and an eyedropper), with live contrast samples in Ink and Paper. Kinetic keeps text readable on any color and says when it adjusted one.
+- "Theme" in Settings and the **View** menu is now **Mode** (Ink or Paper); **View → Theme colors…** opens the Theme card.
+- Exported images follow the whole theme (backgrounds and accent), in Ink, Paper, and Print.
+- A custom team color from an earlier version keeps working as a custom theme, and now also tints the backgrounds.
 
 ## 1.4.0
 

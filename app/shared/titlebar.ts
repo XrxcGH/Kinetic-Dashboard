@@ -34,9 +34,15 @@ function paletteOf(theme: unknown): TitleBarPalette {
   return theme === 'light' ? TITLEBAR_COLORS.light : TITLEBAR_COLORS.dark;
 }
 
-/** Electron titleBarOverlay colors: the opaque bar color and the caption symbol color (dimmed while not focused). */
-export function titleBarColors(theme: TitleBarTheme, focused: boolean): { color: string; symbolColor: string } {
-  const p = paletteOf(theme);
+/** The title bar colors main needs for the caption overlay (the theme engine's derived bar, or TITLEBAR_COLORS). */
+export type OverlayPalette = Pick<TitleBarPalette, 'bg' | 'text' | 'dim'>;
+
+/**
+ * Electron titleBarOverlay colors: the opaque bar color and the caption symbol color (dimmed while not focused).
+ * `palette` is the derived title bar of a theme (THEME-SPEC 2.8); without it, TITLEBAR_COLORS of the mode (Iris).
+ */
+export function titleBarColors(theme: TitleBarTheme, focused: boolean, palette?: OverlayPalette | null): { color: string; symbolColor: string } {
+  const p = palette ?? paletteOf(theme);
   return { color: p.bg, symbolColor: focused ? p.text : p.dim };
 }
 
@@ -46,12 +52,13 @@ const FALLBACK_ACCENT = '#6b4a94';
 export const TITLEBAR_MARK_MIN_CONTRAST = 3;
 
 /**
- * --titlebar-mark for a team color: the accent itself when it has at least 3:1 against both --titlebar-bg and
+ * --titlebar-mark for an accent color: the accent itself when it has at least 3:1 against both --titlebar-bg and
  * --titlebar-hover; otherwise the accent mixed toward --titlebar-text in 10 % steps until both pass; otherwise
- * --titlebar-text.  The bar itself never takes the team color.
+ * --titlebar-text.  The bar itself never takes the accent.  `palette` is the theme's derived title bar (the theme
+ * engine, src/lib/themeEngine.ts); without it (or with a broken one), TITLEBAR_COLORS of the mode (Iris).
  */
-export function titlebarAccent(accentHex: string, theme: TitleBarTheme): string {
-  const p = paletteOf(theme);
+export function titlebarAccent(accentHex: string, theme: TitleBarTheme, palette?: Pick<TitleBarPalette, 'bg' | 'text' | 'hover'> | null): string {
+  const p = palette && parseHex(palette.bg) && parseHex(palette.text) && parseHex(palette.hover) ? palette : paletteOf(theme);
   const bg = parseHex(p.bg) as Rgb;
   const hover = parseHex(p.hover) as Rgb;
   const text = parseHex(p.text) as Rgb;
@@ -82,16 +89,43 @@ function clampHeight(h: number): number {
   return Math.max(OVERLAY_HEIGHT_MIN, Math.min(OVERLAY_HEIGHT_MAX, Math.round(h)));
 }
 
+const HEX6 = /^#[0-9a-f]{6}$/i;
+const isHex6 = (v: unknown): v is string => typeof v === 'string' && HEX6.test(v);
+
 /**
  * Validates window.setTitleBar's argument from the renderer: null when the theme is not 'dark' or 'light' (the request
  * is refused); a height that is not a finite number becomes 40; a finite one is rounded and clamped to 38..72.
+ * `colors` (the theme's derived bar: bg, text, dim) is kept only when all three are 6-digit hex colors (lowercased);
+ * otherwise it is null and main uses TITLEBAR_COLORS.
  */
-export function sanitizeTitleBarRequest(x: unknown): { theme: TitleBarTheme; height: number } | null {
+export function sanitizeTitleBarRequest(x: unknown): { theme: TitleBarTheme; height: number; colors: OverlayPalette | null } | null {
   if (!x || typeof x !== 'object') return null;
-  const o = x as { theme?: unknown; height?: unknown };
+  const o = x as { theme?: unknown; height?: unknown; colors?: unknown };
   if (o.theme !== 'dark' && o.theme !== 'light') return null;
   const h = typeof o.height === 'number' && Number.isFinite(o.height) ? clampHeight(o.height) : TITLEBAR_HEIGHT;
-  return { theme: o.theme, height: h };
+  const c = o.colors && typeof o.colors === 'object' ? (o.colors as { bg?: unknown; text?: unknown; dim?: unknown }) : null;
+  const colors = c && isHex6(c.bg) && isHex6(c.text) && isHex6(c.dim) ? { bg: c.bg.toLowerCase(), text: c.text.toLowerCase(), dim: c.dim.toLowerCase() } : null;
+  return { theme: o.theme, height: h, colors };
+}
+
+/** The first-paint colors of a theme (THEME-SPEC 2.8): --bg and --titlebar-bg of each mode. */
+export type ThemePaint = Record<TitleBarTheme, { bg: string; bar: string }>;
+
+/**
+ * The `themePaint` value the renderer saves (localStorage kinetic.themePaint and the settings file), validated: every
+ * color a 6-digit hex (lowercased), else null (the Iris defaults apply).  index.html's pre-paint script applies the
+ * same rule inline.
+ */
+export function sanitizeThemePaint(x: unknown): ThemePaint | null {
+  if (!x || typeof x !== 'object') return null;
+  const o = x as Record<string, unknown>;
+  const mode = (v: unknown) => {
+    const m = v && typeof v === 'object' ? (v as { bg?: unknown; bar?: unknown }) : null;
+    return m && isHex6(m.bg) && isHex6(m.bar) ? { bg: m.bg.toLowerCase(), bar: m.bar.toLowerCase() } : null;
+  };
+  const dark = mode(o.dark);
+  const light = mode(o.light);
+  return dark && light ? { dark, light } : null;
 }
 
 /**
