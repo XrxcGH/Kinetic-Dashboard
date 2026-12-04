@@ -364,6 +364,9 @@ export function resolveTargets(targets: readonly DriveTarget[], anchors: AnchorM
 /** The protocol form of a resolved target for testApply / testRead; null when it has no live path. */
 export function toTestValueTarget(t: DriveTarget): TestValueTarget | null {
   if (!t.runtime || t.applies === 'deploy' || targetTokens(t).length) return null;
+  // A factory value (Controller.proportional(kP), Vector2D.cartesian(a, b), ...) needs the factory class and all its
+  // arguments in one live apply; until that is built it is written to the code only (build and deploy to use it).
+  if (t.runtime.kind === 'factory') return null;
   const v: TestValueTarget = { id: t.id, path: t.runtime.path, kind: t.runtime.kind, applies: t.applies };
   if (t.valid && (t.valid.min !== undefined || t.valid.max !== undefined)) {
     const valid: { min?: number; max?: number } = {};

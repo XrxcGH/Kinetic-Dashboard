@@ -106,6 +106,24 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dir]);
 
+  // Another drive library, drive, or localizer has other targets: read what the code holds for them again, so "What your
+  // code holds now" and the Before columns do not keep the old profile's values (or show "not found") until Read again.
+  const drive = setup?.drive;
+  const localizer = setup?.localizer;
+  useEffect(() => {
+    const s = useDrivePage.getState();
+    if (!isElectron || !s.project || !s.profile) return;
+    let alive = true;
+    const { targets: list } = resolvedTargets(s.profile, s.setup, s.project);
+    previewCode(s.project.dir, list, s.project.projectJson).then(
+      (prev) => alive && useDrivePage.setState({ codeValues: prev.values, codeWhere: prev.where }),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [profile, drive, localizer]);
+
   const targets = useMemo(() => resolvedTargets(profile, setup, project), [profile, setup, project]);
   const checks = useMemo(() => (setup ? hardwareCheck(setup, devices) : []), [setup, devices]);
   const firmware = useMemo(() => (devices ? hubFirmwareStatus(devices) : null), [devices]);

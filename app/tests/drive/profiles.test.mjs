@@ -101,6 +101,7 @@ test('Pedro 3: ForesightConfig has 12 tuned fields (17 numbers) and the Advanced
   assert.deepEqual(fwd.map((t) => [t.shape, t.arg]), [['piecewiseLocal', 0], ['piecewiseLocal', 1]]);
   const hb = pedro3Map.targets.filter((t) => t.member === 'headingBrakeCoefficients');
   assert.ok(hb.every((t) => t.runtime.kind === 'factory' && t.runtime.path === '{ForesightConfig}.headingBrakeCoefficients' && t.call === 'Vector2D.cartesian'));
+  assert.ok(hb.every((t) => toTestValueTarget(t) === null), 'factory values are written to the code only, never sent live one argument at a time');
   assert.ok(pedro3Map.targets.filter((t) => t.configType === 'MecanumConfig' && /Direction$/.test(t.member)).every((t) => t.applies === 'rebuild'));
   assert.equal(byId(pedro3Map, 'TwoWheelConfig.xPodDirection').shape, 'encoderConstant');
   assert.ok(!pedro3Map.targets.some((t) => /Name$/.test(t.member)), 'names are never written');

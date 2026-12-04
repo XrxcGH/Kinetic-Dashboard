@@ -52,6 +52,17 @@ test('a robot clock restart moves the right edge back and drops the old clock’
   assert.deepEqual(getSeries('a').t, [12, 13]);
 });
 
+test('a sample a few ms out of order goes in its place; the series keeps its history', () => {
+  clearHistory();
+  for (const t of [100, 100.02, 100.04, 100.06]) pushSample('fast', t, t);
+  // the next batch starts 30 ms before the last sample of the one before (overlapping batches)
+  pushSample('fast', 100.03, 1);
+  pushSample('fast', 100.08, 2);
+  assert.deepEqual(getSeries('fast').t, [100, 100.02, 100.03, 100.04, 100.06, 100.08]);
+  assert.deepEqual(getSeries('fast').v, [100, 100.02, 1, 100.04, 100.06, 2]);
+  assert.equal(latestTime(), 100.08);
+});
+
 test('shiftSeries ignores a missing series and a zero or broken shift', () => {
   shiftSeries('nothing', 5);
   pushSample('x', 1, 1);

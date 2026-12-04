@@ -44,12 +44,24 @@ export function pushSample(name: string, tSec: number, value: number, advance = 
   }
   const n = s.t.length;
   if (n > 0 && tSec < s.t[n - 1]) {
-    // Out of order (robot restarted its clock): start over.
-    s.t.length = 0;
-    s.v.length = 0;
+    if (s.t[n - 1] - tSec > CLOCK_BACK_SECONDS) {
+      // Far older than the newest (the robot restarted its clock): start over.
+      s.t.length = 0;
+      s.v.length = 0;
+      s.t.push(tSec);
+      s.v.push(value);
+    } else {
+      // A little out of order (a sample batch that overlaps the one before by a few ms): put it in its place, so the
+      // series stays sorted and keeps its history instead of starting over about once a second.
+      let i = n - 1;
+      while (i > 0 && s.t[i - 1] > tSec) i--;
+      s.t.splice(i, 0, tSec);
+      s.v.splice(i, 0, value);
+    }
+  } else {
+    s.t.push(tSec);
+    s.v.push(value);
   }
-  s.t.push(tSec);
-  s.v.push(value);
   if (advance) {
     if (tSec > latestTs) latestTs = tSec;
     else if (tSec < latestTs - CLOCK_BACK_SECONDS) clockWentBack(tSec);

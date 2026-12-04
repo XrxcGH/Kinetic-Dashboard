@@ -856,8 +856,10 @@
   min-height: 0;
   min-width: 0;
 }
+/* flex-basis 0: the list fills the column and scrolls, so a recording with many topics does not stretch the viewer (and
+   the plot beside it) to the length of the list and push the Events list far down the page. */
 .rec-topic-list {
-  flex: 1;
+  flex: 1 1 0;
   min-height: 120px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm, 8px);
