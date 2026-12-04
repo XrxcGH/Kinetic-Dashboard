@@ -261,6 +261,18 @@ and `POST` only for the Kinetic app's own origins (the installed app, or a page 
   Nothing moves until the app starts a test; every test stops when the app's heartbeat stops (250 ms), on STOP, at
   its time limit, or when the OpMode stops. No test runs in competition mode. See
   [`docs/drive-tuning.md`](../docs/drive-tuning.md).
+- **Device tester commands beyond power and position.** `velocity` runs a motor in RUN_USING_ENCODER at ticks per
+  second (a later `power` puts RUN_WITHOUT_ENCODER back); `signCheck` runs one motor forward for 300 ms and sets
+  `Tester/<motor>/SignCheck` to `ok`, `reversed`, `no encoder change`, or `current with no motion`; `pairNudge` runs two
+  motors together for 300 ms and sets `Tester/Pair/Result`; `servoMin` and `servoMax` clamp a servo for the run, and
+  `pwmLow`, `pwmHigh`, and `pwmEnable` set a servo's PWM range and turn its PWM off (limp) or on. Each stops on `stop`,
+  a fault, competition mode, or the OpMode stopping. See `docs/protocol.md` (Device Tester) in the repository.
+- **Kinetic Mechanism Tuning** (TeleOp, group "Kinetic") runs the Mechanisms page's tests (`SWEEP`, `JOG`, `NUDGE`,
+  `HOLD_PROBE`, `RAMP`, `STEP`, `SETPOINT_RUN`, and `CHECKS`) while it is in INIT or running, under the same rules as
+  Drive Tuning: nothing moves until the app starts a test, every test stops when the app's heartbeat stops (250 ms), and
+  no test runs in competition mode. It restores each motor's run mode, direction, and zero-power behavior when a test
+  ends. The hold probe's first run takes about 3 s longer than its repeats (it finds each breakaway twice for a steadier
+  kS), and the Homing check waits for the same 3 to 10 s as the generated `home()` (sized from the travel).
 - **Hardware monitor** (off by default; each read costs bus time) publishes `HW/<device>/power`, `/position`,
   `/velocity`, and `/current` (current only at 5 Hz or slower) for motors, `HW/<device>/position` for servos, and
   `HW/<device>/power` for CR servos, at 1 to 20 Hz. It also reads each hub (`HW/<hub>/inputV`, `minInputV`,
@@ -321,8 +333,41 @@ synthetic match log for the Logs page.
 **Profiles.** `--profile demo` (the default) is the demo robot. `--profile drive` adds the "Kinetic Drive Tuning"
 OpMode on a simulated mecanum drive, so every Drive Tuning test runs end to end on the laptop; it reads
 `--motor-catalog` (the run-sim scripts pass `app/shared/motorCatalog.json` when it exists). `--profile mechanisms` is
-not built yet. `--seed` seeds every noise source (the demo keeps its fixed seed by default; the other profiles start
+described below. `--seed` seeds every noise source (the demo keeps its fixed seed by default; the other profiles start
 from 1).
+
+**Mechanisms profile.** `--profile mechanisms` adds the "Kinetic Mechanism Tuning" OpMode on top of the demo robot
+(and starts with three hubs, because it has more motors than two hubs have ports), so every Mechanisms page step runs
+end to end on the laptop. Everything in it is synthetic physics, no team's robot:
+
+| Plant | Devices | Notes |
+|---|---|---|
+| Lift | motors `liftLeft` and `liftRight` on one spool, limit switch `liftDown` | Constant gravity, hard stops, and slide friction that just beats gravity, so it holds in BRAKE. `liftRight` is mounted mirrored, so code that runs it REVERSE is right and the Check step can find a wrong one. The switch reads pressed near the bottom stop. |
+| Arm | motor `arm` on a 2:1 chain | Cosine gravity, resting on its lower stop (-45 degrees from horizontal-forward) with an upper stop at 80 degrees. |
+| Wrist | positional servo `wrist` | Holds 0.5 until the Device Tester sets its position. |
+| Launcher | motor `launcher` | A flywheel plant. The demo's own `flywheel` is unchanged. |
+| Any other motor | the demo's motors | A default roller plant, created the first time a mechanism test names the motor. Its readings replace the demo's only while Mechanism Tuning is active. |
+
+While Mechanism Tuning is in INIT or running, the simulator's plants answer the tests with the same runner the robot
+library uses. While any other TeleOp runs, it holds the lift and arm with `KineticMechanismControl` and the live
+`Kinetic.gains("Lift")` and `Kinetic.gains("Arm")` gains (targets `Lift/Target in` and `Arm/Target deg`), so a gain
+edit on the Mechanisms page shows in the plants. The battery does not drain in this profile.
+
+The app's `simFault` command turns on a fault flag (the app lists them; each has a plain-language description). The
+mechanism flags are `reversedMotor`, `reversedEncoder`, `swappedMotors`, `followerReversed`,
+`followerReversedNoEncoder`, `encoderDead`, `binding`, `backlash`, `beltSlip`, `batterySag`, `leftInRunUsingEncoder`,
+`frictionlessFloat`, `velocityWrap`, and `feedJam`. `feedJam` is accepted but has no effect yet. `simDrag` holds the
+lift or arm where the student drags it, as a hand would, so the Sweep card can be tried without a robot. The simulator
+does not publish analog input voltages (the robot library does: `HW/<name>/voltage`, at most 5 times a second), so the
+servo range finder's feedback readout has nothing to show there.
+
+**Run-mode rule.** The plants model the rule the Mechanisms guide teaches: Kinetic's volt gains need
+RUN_WITHOUT_ENCODER. With `leftInRunUsingEncoder` on, the mode recorded at the start of a test reads
+RUN_USING_ENCODER, as if team code had left the motors there, and the Check step's run mode check reports it.
+
+**Trying a test from the page.** Start the simulator with `--profile mechanisms`, connect the app, choose
+**Mechanisms**, press **INIT Mechanism Tuning**, tick **Robot on blocks / mechanism free to move**, and run any card.
+Turn a fault on first to see how the step reports it.
 
 `--demo-gamepad` (or the toggle `Sim/Demo gamepad` in the app) shows moving demo input on the Controllers page's Robot
 source with no controller: gamepad 1 presses every button in turn (350 ms each), rolls both sticks around their edge,

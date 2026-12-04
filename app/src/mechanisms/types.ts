@@ -133,8 +133,17 @@ export interface Tagged {
   source: Provenance | null;
 }
 
+/** A motor typed by the student ("Other (type values)" in the Devices step): always tagged typed. */
+export interface TypedMotor {
+  freeRpm: number | null;
+  encoderCountsPerRev: number | null; // ticks per output-shaft turn
+  source: 'typed';
+}
+
 export interface MechPhysics {
   motor: string | null; // motor catalog id, or null for "Other (type values)"
+  /** The typed motor values when the motor is not in the catalog (absent when none were typed). */
+  motorOther?: TypedMotor | null;
   motorCount: number;
   gearing: number; // motor turns per output turn
   spoolDiameterIn?: number | null; // lifts
@@ -470,6 +479,21 @@ function parsePhysics(raw: unknown, warn: (w: string) => void): MechPhysics {
   const out: MechPhysics = { ...(raw as object), ...p };
   if (typeof raw.motor === 'string' && raw.motor) out.motor = raw.motor;
   else if (raw.motor != null && raw.motor !== '') warn('physics.motor');
+  if (raw.motorOther != null) {
+    const t = raw.motorOther;
+    const ok = (v: unknown) => v == null || (isNum(v) && v > 0);
+    if (isObj(t) && ok(t.freeRpm) && ok(t.encoderCountsPerRev) && (t.source == null || t.source === 'typed')) {
+      out.motorOther = {
+        ...t,
+        freeRpm: isNum(t.freeRpm) ? t.freeRpm : null,
+        encoderCountsPerRev: isNum(t.encoderCountsPerRev) ? t.encoderCountsPerRev : null,
+        source: 'typed',
+      };
+    } else {
+      warn('physics.motorOther');
+      delete out.motorOther;
+    }
+  }
   if (isNum(raw.motorCount) && raw.motorCount >= 1) out.motorCount = Math.round(raw.motorCount);
   else if (raw.motorCount !== undefined) warn('physics.motorCount');
   if (isNum(raw.gearing) && raw.gearing > 0) out.gearing = raw.gearing;

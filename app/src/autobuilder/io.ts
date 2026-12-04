@@ -453,6 +453,31 @@ export async function saveOne(key: FileKey): Promise<boolean> {
   return n !== null;
 }
 
+/**
+ * Saves kinetic.project.json alone (the Mechanisms page and its Save step): the Auto Builder's other unsaved files are
+ * left alone.  With nothing open yet it asks where to put the project, as Save All does.  Afterwards the robot sync is
+ * brought up to date (on the robot: every saved file is the robot's copy; in a folder: the robot's list is compared
+ * again when connected).  Returns false on failure or cancel.  The only writer of the project file stays writeKeys.
+ */
+export async function saveProject(opts: { quiet?: boolean } = {}): Promise<boolean> {
+  let loc = st().location;
+  if (loc.kind === 'none') {
+    const chosen = await chooseSaveLocation();
+    if (!chosen) return false;
+    loc = chosen;
+    st().setLocation(loc);
+    rememberLocation(loc);
+  }
+  if (!st().projectEntry.dirty) return true;
+  const backend = backendFor(loc)!;
+  const n = await withBusy(loc.kind === 'robot' ? 'Saving on the robot…' : 'Saving…', 'Could not save', () => writeKeys(backend, ['project']));
+  if (n === null) return false;
+  if (!opts.quiet) notify(`Saved ${AUTO_PROJECT_FILE}${loc.kind === 'robot' ? ' on the robot' : ''}.`, 'ok', { timeoutMs: 2500 });
+  if (loc.kind === 'robot') markAllRobotSame();
+  else if (robotConnected()) void refreshRobot({ quiet: true });
+  return true;
+}
+
 // ------------------------------------------------------------------------------------------------ robot sync
 
 function markAllRobotSame() {

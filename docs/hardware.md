@@ -138,6 +138,8 @@ Motor current and I2C devices are not in the bulk data, so each such read costs 
 
 Every motor, servo, sensor, camera, and hub in the active configuration, grouped by type, with its name, class, and port. The configuration name is shown at the top. Hub readings are in the Hubs card above.
 
+**Copy device report** puts the configuration and the latest hardware readings on the clipboard as plain text, to paste into a message to a mentor or a forum post. Nothing is sent anywhere. The devices are listed by type, then by name, every reading carries its unit, and there is no clock time in it, so the same robot gives the same text.
+
 ## Name check
 
 A name that is off by one letter or one capital is the most common reason a robot does not start. Kinetic compares the names your code expects with the configuration:
@@ -159,6 +161,30 @@ Turn on the **hardware monitor** to read every motor's power, encoder position, 
 4. **STOP ALL** (red), or **Esc** anywhere on the page, stops every device at once. Stopping the OpMode does too.
 
 Use it to check wiring, directions, and encoders one device at a time, before any OpMode drives the robot. In competition mode the tester sends nothing.
+
+### Motor cards
+
+- **Power or velocity.** A motor card has a **Power** and a **Velocity** mode (a continuous servo has power only). Velocity is in encoder ticks per second, and the hub's own velocity loop holds it (the motor runs in RUN_USING_ENCODER until the next power command; see [Hardware tester commands](protocol.md#device-tester)). Pick the motor from Kinetic's motor list, or **Other** and type its encoder counts per revolution, and the card shows the speed in **RPM** as well. Without a motor picked it says so instead of guessing.
+- **Identify.** Spins the motor (or continuous servo) at 15% power for 0.3 s, so you can see which one the name belongs to. On a positional servo it wiggles the servo a little around the position you last set, then back, so set a position first.
+- **Sign check.** Runs the motor forward at a low power for 0.3 s and reads its encoder: **ok** (the encoder counted up), **reversed** (it counted down), **no encoder change** (check the encoder cable), or **current with no motion** (the motor pulled current but did not move: it is stuck, or its power cable is loose). It runs only while nothing else moves, and the result clears when something interrupts it.
+- **Strip chart.** With the live readings on (top right), each card draws the last 10 seconds of its device: a motor's position and velocity (and its current, when the monitor sends it), a continuous servo's power, and a servo's commanded position. The numbers under it are the live readings.
+
+### Paired motors
+
+For two motors that drive one mechanism (a two-motor lift). Tick the two motors, pick a power (0.1 to 0.3, either direction), and press **Nudge both**: they run together for 0.3 s and stop early if their moves drift apart. The result says whether they moved the same way and by the same amount: **ok**, **diverged**, **opposite** (the encoders counted in opposite directions: reverse one motor), or **no encoder change**. Run it before the [Mechanisms](mechanisms.md) page's Check step.
+
+### Servo range finder
+
+A servo card has a range finder for finding the safe range of a claw, a wrist, or a gate:
+
+1. Move the servo with the position slider, the fine jog buttons, or the quick positions.
+2. **Mark min** and **Mark max** at the two ends you want. From then on, commands are held inside the marked range, on the laptop and on the robot (the marks are sent as the tester's servo range).
+3. Save named positions your code uses (a claw's open and closed, for example), and **Copy** the range and positions as Java constants. Nothing is sent when you copy.
+4. **PWM off** makes the servo go limp so you can move it by hand; any move or **PWM on** makes it hold again. A servo that supports it can also take a PWM range, behind a warning.
+
+A standard servo cannot report where it is: the page shows the last command, not a measurement. A **feedback servo** can: under **Positions, feedback, and PWM**, pick the analog input it is wired to, and the page shows the measured position (0 to 3.3 V is 0 to 1). This needs a robot library that publishes each AnalogInput's voltage as `HW/<name>/voltage` with the hardware monitor on; the picker shows only when the configuration has an analog input. The library that ships with this version of Kinetic publishes it, at most 5 times a second, while the hardware monitor reads every device. The simulator does not publish it, so on the simulator the readout has nothing to show.
+
+The [Mechanisms](mechanisms.md) page uses the same range finder for a servo-positions mechanism.
 
 ### Current limit and faults
 

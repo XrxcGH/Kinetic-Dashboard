@@ -11,8 +11,11 @@ import java.util.Map;
 /**
  * The simulator's fault switches (MECHANISM-TOOLS-SPEC §5.1), set by the app's {@code simFault} command through
  * {@link #handler()}. This class only stores them: the plants and the simulated motors read {@link #isOn} and
- * {@link #value} and give each flag its behavior (mechanism flags in the mechanism plants, drive flags in the drive
- * plant). Flags carry a plain-language description and, for those that take one, a default value and its units.
+ * {@link #value} and give each flag its behavior: the mechanism flags in {@link SimpleMotorPlant} (and so in
+ * {@link ElevatorPlant}, {@link ArmPlant}, and {@link KvKaPlant}; its class comment lists what each flag does) and
+ * {@link SimMotor} ({@link #LEFT_IN_RUN_USING_ENCODER} in {@code prepareForTest}, {@link #VELOCITY_WRAP} in
+ * {@code getVelocity}), except {@link #FEED_JAM}, which the flywheel load gives behavior later; the drive flags in the
+ * drive plant. Flags carry a plain-language description and, for those that take one, a default value and its units.
  *
  * <p>Thread-safe: the server thread sets flags while the physics thread reads them. Java 8, no lambdas.
  */
@@ -47,7 +50,7 @@ public final class SimFaults {
      */
     public static final String KIND_POWER = "power";
 
-    // ---- mechanism flags (declared here; behavior arrives with the mechanism plants)
+    // ---- mechanism flags (behavior in SimpleMotorPlant and SimMotor; feedJam's arrives with the flywheel load)
     public static final String REVERSED_MOTOR = "reversedMotor";
     public static final String REVERSED_ENCODER = "reversedEncoder";
     public static final String SWAPPED_MOTORS = "swappedMotors";

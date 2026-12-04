@@ -1572,6 +1572,95 @@ async function visitDriveTuning(page, combo, p) {
   await closeDialogs(page);
 }
 
+/**
+ * Mechanisms (item 7a plan A3b): New mechanism (the Type step with its six type cards), Lift, Create, the Devices step
+ * empty and with two motors, then each step of the rail (Type with units and gravity, Calibrate, Check, Tune, Save),
+ * and the Remove setup dialog, which removes the lift again so later pages see the project unchanged.  No test is
+ * started and nothing is saved: the audit's combos share one simulator.
+ */
+async function visitMechanisms(page, combo, p) {
+  const body = (id) => page.waitForSelector(`[data-mech-body="${id}"]`, { timeout: 5000 });
+  const click = (sel) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (!el || el.disabled) return false;
+      el.click();
+      return true;
+    }, sel);
+  const made = await step(combo, p, 'New mechanism', async () => {
+    if (!(await click('[data-mech-new]'))) throw new Error('No "New mechanism" card on the Mechanisms page');
+    await body('type');
+    await settle(page, 250);
+    await capture(page, combo, p, 'New mechanism');
+    if (!(await click('[data-mech-type="lift"] input'))) throw new Error('No Lift type card in the Type step');
+    await settle(page, 150);
+    if (!(await click('[data-mech-create]'))) throw new Error('"Create lift" is missing or disabled after picking Lift');
+    await body('devices');
+    await settle(page, 250);
+    await capture(page, combo, p, 'Lift: Devices');
+  });
+  if (!made) return;
+  await step(combo, p, 'Lift: Devices with two motors', async () => {
+    if (!(await click('[data-mech-add-motor]'))) throw new Error('No "Add a motor" button in the Devices step');
+    await page.waitForSelector('[data-mech-motor="0"]', { timeout: 3000 });
+    await click('[data-mech-add-motor]');
+    await page.waitForSelector('[data-mech-motor="1"]', { timeout: 3000 });
+    await settle(page, 250);
+    await capture(page, combo, p, 'Lift: Devices with two motors');
+  });
+  for (const id of ['type', 'calibrate', 'check', 'tune', 'save']) {
+    await step(combo, p, `Lift: ${id}`, async () => {
+      if (!(await click(`[data-mech-step="${id}"]`))) throw new Error(`No "${id}" step in the Mechanisms rail`);
+      await body(id);
+      await settle(page, 250);
+      await capture(page, combo, p, `Lift: ${id}`);
+    });
+  }
+  // Calibrate, Check, and Tune (item 7a plan A3c): open each robot test card and the JOG branch.  A card only shows its
+  // setup and a hold-to-run control; nothing is started, so the shared simulator stays idle.
+  const openCard = async (cardId) => {
+    const sel = `[data-mech-open="${cardId}"]`;
+    const shut = await page.evaluate((s) => document.querySelector(s)?.getAttribute('aria-expanded') === 'false', sel);
+    if (shut && !(await click(sel))) throw new Error(`The "${cardId}" test card cannot be opened`);
+    await page.waitForSelector(`[data-mech-test="${cardId}"] .mx-test-body`, { timeout: 3000 });
+  };
+  const cardSteps = [
+    ['calibrate', 'Lift: Calibrate, jog to the ends', async () => {
+      if (!(await click('[data-mech-jog]'))) throw new Error('No "Jog" choice in the Calibrate step');
+      await openCard('jog');
+    }],
+    ['check', 'Lift: Check, nudge', () => openCard('nudge')],
+    ['check', 'Lift: Check, all checks', () => openCard('checks')],
+    ['tune', 'Lift: Tune, step between positions', () => openCard('steps')],
+    ['tune', 'Lift: Tune, optional step for kV', () => openCard('stepV')],
+  ];
+  for (const [id, state, open] of cardSteps) {
+    await step(combo, p, state, async () => {
+      if (!(await click(`[data-mech-step="${id}"]`))) throw new Error(`No "${id}" step in the Mechanisms rail`);
+      await body(id);
+      await open();
+      await settle(page, 250);
+      await capture(page, combo, p, state);
+    });
+  }
+  await step(combo, p, 'Dialog: Remove setup', async () => {
+    await click('[data-mech-step="type"]');
+    await body('type');
+    if (!(await click('[data-mech-remove]'))) throw new Error('No "Remove setup" button in the Type step');
+    await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+    await settle(page, 400);
+    await capture(page, combo, p, 'Dialog: Remove setup', { shotAlways: true });
+    const ok = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => x.textContent.trim() === 'Remove setup');
+      b?.click();
+      return !!b;
+    });
+    if (!ok) throw new Error('The Remove setup dialog has no "Remove setup" button');
+    await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 3000 });
+  });
+  await closeDialogs(page);
+}
+
 // ------------------------------------------------------------------------------------------------ Hardware: Robot health
 /**
  * Runs the checks on the screen as it is (no stepping through the page from its top, which capture() does and which
@@ -1777,6 +1866,346 @@ async function visitDeviceTester(page, combo, p) {
       await page.waitForFunction((s) => !document.querySelector(`${s} .badge.ok`), { timeout: 4000 }, TESTER_CARD).catch(() => {});
     }
   }
+}
+
+/**
+ * Hardware page quick wins (item 7a A1, MECHANISM-TOOLS-SPEC §4.8 (a) to (c)), in the deep combos after visitHardware:
+ * (1) Copy device report (the clipboard holds the report; its toast), then on the simulator with the tester running
+ * (one combo at a time, idle state, no other OpMode): (2) the first motor card in velocity mode with a catalog motor
+ * (ticks/s and its RPM), (3) with "Other" and typed counts, (4) Identify on that motor, and (5) the one-line link to the
+ * Mechanisms page.  The card goes back to power mode with no motor picked, and the tester is stopped.
+ * Then the checks of item 7a A5 (§4.8 (d) to (g)): (6) the sign check on a motor card (the launcher when the simulator
+ * runs --profile mechanisms, where it must read OK), (7) with the simulator's reversedEncoder fault it must read Reversed
+ * (the fault is turned off again), (8) the paired-motor nudge (the lift pair when there is one, which must move
+ * together), (9) the servo range finder on the first servo card (quick positions, Mark min and Mark max, the clamp line,
+ * a named position, Go limp, the PWM range with its warning), (10) the "Widen the PWM range" confirmation (cancelled),
+ * and (11) the strip charts with live readings at 5 Hz (position, velocity, and current).  The marks, the named position,
+ * the fault, and the monitor are put back.
+ */
+async function visitHardwareQuickWins(page, combo, p) {
+  await step(combo, p, 'Copy device report', async () => {
+    await closeDialogs(page);
+    await dismissToasts(page);
+    // the page's clipboard write is caught in the page (the laptop's own clipboard is left alone)
+    await page.evaluate(() => {
+      window.__auditClip = null;
+      Object.defineProperty(navigator.clipboard, 'writeText', {
+        configurable: true,
+        value: (t) => {
+          window.__auditClip = String(t);
+          return Promise.resolve();
+        },
+      });
+    });
+    try {
+      const ok = await page.evaluate(() => {
+        const b = [...document.querySelectorAll('main.page button')].find((x) => (x.textContent || '').trim() === 'Copy device report');
+        if (!b) return null;
+        b.scrollIntoView({ block: 'center' });
+        if (b.disabled) return 'disabled';
+        b.click();
+        return 'clicked';
+      });
+      if (!ok) throw new Error('No "Copy device report" button on the Hardware page');
+      if (ok === 'clicked') {
+        const text = await page.waitForFunction(() => window.__auditClip, { timeout: 3000 }).then(
+          (h) => h.jsonValue(),
+          () => null,
+        );
+        if (!text || !text.startsWith('Kinetic device report\n')) throw new Error('Copy device report did not copy the device report');
+        await page.waitForSelector('[class*="toast"]', { timeout: 3000 }).catch(() => {});
+      }
+    } finally {
+      await page.evaluate(() => delete navigator.clipboard.writeText).catch(() => {});
+    }
+    await settle(page, 300);
+    await captureHere(page, combo, p, 'Copy device report');
+    await dismissToasts(page);
+  });
+  if (combo.conn !== 'connected' || combo.run) return;
+  await withTesterLock(async () => {
+    const st = await simState();
+    const tester = (st?.opmodes || []).find((o) => /device tester/i.test(o.name));
+    if (!tester || activeName(st?.state)) return;
+    const motorCard = `${TESTER_CARD} .sp-dev[data-audit-quick]`;
+    let started = false;
+    try {
+      const ok = await step(combo, p, 'Device tester: velocity mode', async () => {
+        await simOp('init', tester.name);
+        started = true;
+        await sleep(400);
+        await simOp('start', tester.name);
+        await page.waitForFunction((s) => !!document.querySelector(`${s} .badge.ok`), { timeout: 6000 }, TESTER_CARD);
+        const marked = await page.evaluate((s) => {
+          const c = [...document.querySelectorAll(`${s} .sp-dev`)].find((x) => x.querySelector('.badge')?.textContent.trim() === 'Motor' && x.querySelector('[role="radiogroup"]'));
+          if (!c) return false;
+          c.setAttribute('data-audit-quick', '1');
+          [...c.querySelectorAll('[role="radio"]')].find((b) => b.textContent.trim() === 'Velocity')?.click();
+          return true;
+        }, TESTER_CARD);
+        if (!marked) throw new Error('No motor card with a Power / Velocity choice in the Device tester');
+        await page.waitForSelector(`${motorCard} select`, { timeout: 3000 });
+        const first = await page.evaluate((s) => document.querySelector(`${s} select optgroup option`)?.value ?? null, motorCard);
+        if (!first) throw new Error('The motor picker lists no catalog motors');
+        await page.select(`${motorCard} select`, first);
+        await page.waitForFunction((s) => /RPM/.test(document.querySelector(`${s} .sp-dev-rpm`)?.textContent || ''), { timeout: 3000 }, motorCard);
+        await page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: 'center' }), motorCard);
+        await settle(page, 300);
+        await captureHere(page, combo, p, 'Device tester: velocity mode');
+      });
+      if (!ok) return;
+      await step(combo, p, 'Device tester: velocity, Other motor', async () => {
+        await page.select(`${motorCard} select`, 'other');
+        await page.waitForSelector(`${motorCard} .sp-dev-cpr`, { timeout: 3000 });
+        await page.evaluate((s) => {
+          const el = document.querySelector(`${s} .sp-dev-cpr`);
+          el.focus();
+          el.select();
+        }, motorCard);
+        await page.keyboard.type('28');
+        await page.keyboard.press('Enter');
+        await page.waitForFunction((s) => /RPM$/.test((document.querySelector(`${s} .sp-dev-rpm`)?.textContent || '').trim()), { timeout: 3000 }, motorCard);
+        await page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: 'center' }), motorCard);
+        await settle(page, 300);
+        await captureHere(page, combo, p, 'Device tester: velocity, Other motor');
+      });
+      await step(combo, p, 'Device tester: Identify', async () => {
+        // the 0.1 A limit an earlier step typed would trip the guard on the nudge: the tester's default first
+        const field = await page.evaluate((s) => {
+          const el = document.querySelector(`${s} .sp-limit-input`);
+          if (!el) return false;
+          el.focus();
+          el.select();
+          return true;
+        }, TESTER_CARD);
+        if (field) {
+          await page.keyboard.type('8');
+          await page.keyboard.press('Enter');
+          await sleep(300);
+        }
+        const clicked = await page.evaluate((s) => {
+          const b = document.querySelector(`${s} .sp-identify`);
+          if (!b || b.disabled) return false;
+          b.click();
+          return true;
+        }, motorCard);
+        if (!clicked) throw new Error('The motor card’s Identify button is missing or disabled while the tester runs');
+        await page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: 'center' }), motorCard);
+        await sleep(120);
+        await captureHere(page, combo, p, 'Device tester: Identify');
+        await page.waitForFunction((s) => !document.querySelector(`${s} .sp-identify.busy`), { timeout: 3000 }, motorCard);
+      });
+      await step(combo, p, 'Device tester: Mechanisms link', async () => {
+        if (!(await page.evaluate((s) => {
+          const el = document.querySelector(`${s} .sp-mech-link`);
+          el?.scrollIntoView({ block: 'center' });
+          return !!el;
+        }, TESTER_CARD)))
+          throw new Error('No Mechanisms page link in the Device tester');
+        await settle(page, 300);
+        await captureHere(page, combo, p, 'Device tester: Mechanisms link');
+      });
+      // ---- 7a A5: sign check, paired nudge, servo range finder, strip charts
+      const signCard = `${TESTER_CARD} .sp-dev[data-audit-sign]`;
+      /** Clicks the button with this text inside `sel`; false when it is missing or disabled. */
+      const clickIn = (sel, text) =>
+        page.evaluate(
+          (s, t) => {
+            const b = [...document.querySelectorAll(`${s} button`)].find((x) => (x.textContent || '').replace(/\s+/g, ' ').trim() === t);
+            if (!b || b.disabled) return false;
+            b.click();
+            return true;
+          },
+          sel,
+          text,
+        );
+      /** Waits for a check result badge (not "Checking…") inside `sel` and returns its word. */
+      const resultWord = (sel) =>
+        page
+          .waitForFunction(
+            (s) => {
+              const b = document.querySelector(`${s} .sp-check-result .badge`);
+              return b && !b.classList.contains('off') ? b.textContent.replace(/\s+/g, ' ').trim() : null;
+            },
+            { timeout: 4000 },
+            sel,
+          )
+          .then((h) => h.jsonValue());
+      const simFault = (flag, on) => simCall({ t: 'simFault', flag, on, req: ++reqId }, { waitFor: (g) => !!g.result, timeoutMs: 3000 });
+      let signName = null;
+      const signed = await step(combo, p, 'Device tester: sign check', async () => {
+        signName = await page.evaluate((s) => {
+          const name = (c) => c.querySelector('.sp-dev-name')?.textContent.trim();
+          const cards = [...document.querySelectorAll(`${s} .sp-dev`)].filter((c) => [...c.querySelectorAll('button')].some((b) => (b.textContent || '').trim() === 'Sign check'));
+          const c = cards.find((x) => name(x) === 'launcher') || cards[0];
+          if (!c) return null;
+          c.setAttribute('data-audit-sign', '1');
+          return name(c);
+        }, TESTER_CARD);
+        if (!signName) throw new Error('No motor card with a Sign check button in the Device tester');
+        if (!(await clickIn(signCard, 'Sign check'))) throw new Error(`The Sign check button of ${signName} is disabled while the tester runs`);
+        const word = await resultWord(signCard);
+        if (signName === 'launcher' && word !== '✓ OK') throw new Error(`Sign check of launcher on the simulator read "${word}", expected OK`);
+        await page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: 'center' }), signCard);
+        await settle(page, 300);
+        await captureHere(page, combo, p, 'Device tester: sign check');
+      });
+      if (signed && signName === 'launcher') {
+        await step(combo, p, 'Device tester: sign check, reversed encoder', async () => {
+          const r = await simFault('reversedEncoder', true);
+          if (!r?.result?.ok) return; // a simulator without the mechanism faults: nothing to show
+          try {
+            await sleep(300);
+            if (!(await clickIn(signCard, 'Sign check'))) throw new Error('The Sign check button is disabled after the first check');
+            const word = await resultWord(signCard);
+            if (word !== '⇄ Reversed') throw new Error(`Sign check with a reversed encoder read "${word}", expected Reversed`);
+            await page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: 'center' }), signCard);
+            await settle(page, 300);
+            await captureHere(page, combo, p, 'Device tester: sign check, reversed encoder');
+          } finally {
+            await simFault('reversedEncoder', false);
+          }
+        });
+      }
+      const pair = `${TESTER_CARD} [data-pair-nudge]`;
+      await step(combo, p, 'Device tester: paired motors', async () => {
+        const picked = await page.evaluate((s) => {
+          const labels = [...document.querySelectorAll(`${s} .sp-pair-motor`)];
+          if (labels.length < 2) return null;
+          const name = (l) => l.querySelector('.mono')?.textContent.trim();
+          const lift = ['liftLeft', 'liftRight'].map((n) => labels.find((l) => name(l) === n));
+          const two = lift.every(Boolean) ? lift : labels.slice(0, 2);
+          for (const l of two) if (!l.querySelector('input').checked) l.querySelector('input').click();
+          return two.map(name);
+        }, TESTER_CARD);
+        if (!picked) return; // fewer than two motors: no pair nudge
+        await page.waitForFunction((s) => !document.querySelector(`${s} .sp-pair-go`)?.disabled, { timeout: 3000 }, pair);
+        if (!(await clickIn(pair, 'Nudge both'))) throw new Error('Nudge both stays disabled with two motors picked');
+        const word = await resultWord(pair);
+        if (picked.join() === 'liftLeft,liftRight' && word !== '✓ Together') throw new Error(`The lift pair nudge read "${word}", expected Together`);
+        await page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: 'center' }), pair);
+        await settle(page, 300);
+        await captureHere(page, combo, p, 'Device tester: paired motors');
+      });
+      const servoCard = `${TESTER_CARD} .sp-dev[data-audit-servo]`;
+      let servoName = null;
+      await step(combo, p, 'Device tester: servo range finder', async () => {
+        servoName = await page.evaluate((s) => {
+          const all = [...document.querySelectorAll(`${s} .sp-dev`)].filter((c) => c.querySelector('[data-servo-range]'));
+          const c = all.find((x) => x.querySelector('[data-servo-range="wrist"]')) || all[0];
+          if (!c) return null;
+          c.setAttribute('data-audit-servo', '1');
+          return c.querySelector('[data-servo-range]').getAttribute('data-servo-range');
+        }, TESTER_CARD);
+        if (!servoName) return; // no positional servo in this configuration
+        const mark = async (q, which) => {
+          if (!(await clickIn(`${servoCard} [aria-label="${servoName} quick positions"]`, q))) throw new Error(`The ${q} quick position of ${servoName} is disabled`);
+          await sleep(200);
+          if (!(await clickIn(servoCard, which))) throw new Error(`${which} is disabled after a quick position`);
+        };
+        await mark('0.25', 'Mark min');
+        await mark('0.75', 'Mark max');
+        await clickIn(`${servoCard} [aria-label="${servoName} fine jog"]`, '+0.005');
+        await page.waitForFunction((s) => /Clamped: every command stays from 0\.250 to 0\.750/.test(document.querySelector(s)?.textContent || ''), { timeout: 3000 }, servoCard);
+        await page.evaluate((s) => {
+          const d = document.querySelector(`${s} details.srf-more`);
+          if (d) d.open = true;
+        }, servoCard);
+        await page.focus(`${servoCard} .srf-add input`);
+        await page.keyboard.type('open');
+        await page.keyboard.press('Enter');
+        await page.waitForFunction((s) => [...document.querySelectorAll(`${s} .srf-preset-name`)].some((x) => x.textContent.trim() === 'OPEN'), { timeout: 3000 }, servoCard);
+        if (!(await clickIn(servoCard, 'Go limp (PWM off)'))) throw new Error('Go limp is disabled while the tester runs');
+        await page.waitForFunction((s) => /PWM is off: the servo is limp/.test(document.querySelector(s)?.textContent || ''), { timeout: 3000 }, servoCard);
+        await page.evaluate((s) => {
+          const d = document.querySelector(`${s} details.srf-pwm`);
+          if (d) d.open = true;
+          document.querySelector(s)?.scrollIntoView({ block: 'start' });
+        }, servoCard);
+        await settle(page, 300);
+        await captureHere(page, combo, p, 'Device tester: servo range finder');
+        await page.evaluate((s) => document.querySelector(`${s} .srf-pwm`)?.scrollIntoView({ block: 'center' }), servoCard);
+        await settle(page, 200);
+        await captureHere(page, combo, p, 'Device tester: servo range finder, PWM range');
+      });
+      if (servoName) {
+        await step(combo, p, 'Dialog: Widen the PWM range', async () => {
+          const field = async (sel, v) => {
+            await page.evaluate((s) => {
+              const el = document.querySelector(s);
+              el.focus();
+              el.select();
+            }, sel);
+            await page.keyboard.type(v);
+          };
+          const inputs = `${servoCard} .srf-pwm .srf-us`;
+          await page.evaluate((s) => [...document.querySelectorAll(s)].forEach((el, i) => el.setAttribute('data-audit-us', String(i))), inputs);
+          await field(`${inputs}[data-audit-us="0"]`, '500');
+          await field(`${inputs}[data-audit-us="1"]`, '2500');
+          if (!(await clickIn(`${servoCard} .srf-pwm`, 'Apply the range'))) throw new Error('Apply the range is disabled for 500 to 2,500 µs');
+          await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+          await settle(page, 300);
+          await capture(page, combo, p, 'Dialog: Widen the PWM range', { shotAlways: true });
+          await closeDialogs(page); // Cancel: the usual range stays
+        });
+      }
+      await step(combo, p, 'Device tester: strip charts', async () => {
+        // live readings at 5 Hz: the monitor sends the current too, so the motor cards show their current strip (the
+        // switch and the rate are disabled while the robot answers, so each waits for the other)
+        const monitorSwitch = 'main.page .page-header [role="switch"]';
+        const idle = () => page.waitForFunction((s) => !document.querySelector(s)?.disabled, { timeout: 4000 }, monitorSwitch);
+        await idle();
+        await page.evaluate((s) => {
+          const sw = document.querySelector(s);
+          if (sw && !sw.checked) sw.click();
+        }, monitorSwitch);
+        await page.waitForFunction((s) => document.querySelector(s)?.checked && !document.querySelector(s).disabled, { timeout: 4000 }, monitorSwitch);
+        await page.select('select[aria-label="Hardware monitor rate (Hz)"]', '5');
+        await idle();
+        const card = signName ? signCard : `${TESTER_CARD} .sp-dev`;
+        await page.waitForFunction((s) => document.querySelectorAll(`${s} .sp-dev-strip canvas`).length > 0, { timeout: 6000 }, card);
+        await sleep(1500); // a little history
+        await page.evaluate((s) => document.querySelector(`${s} .sp-dev-strip`)?.scrollIntoView({ block: 'center' }), card);
+        await settle(page, 300);
+        await captureHere(page, combo, p, 'Device tester: strip charts');
+      });
+    } finally {
+      // back to power mode with no motor picked (saved per device on this laptop)
+      await page
+        .evaluate((s) => {
+          const c = document.querySelector(s);
+          if (!c) return;
+          [...c.querySelectorAll('[role="radio"]')].find((b) => b.textContent.trim() === 'Power')?.click();
+          c.removeAttribute('data-audit-quick');
+          for (const k of Object.keys(localStorage)) if (k.startsWith('kinetic.hw.motorModel.') || k.startsWith('kinetic.hw.driveMode.')) localStorage.removeItem(k);
+        }, motorCard)
+        .catch(() => {});
+      // 7a A5: no marks or named positions left on this laptop, the live readings off at their usual rate
+      const monitorOff = async () => {
+        const sw = 'main.page .page-header [role="switch"]';
+        const idle = () => page.waitForFunction((s) => !document.querySelector(s)?.disabled, { timeout: 4000 }, sw);
+        await idle();
+        await page.select('select[aria-label="Hardware monitor rate (Hz)"]', '10');
+        await idle();
+        await page.evaluate((s) => {
+          const el = document.querySelector(s);
+          if (el && el.checked) el.click();
+        }, sw);
+        await idle();
+      };
+      await page
+        .evaluate(() => {
+          for (const k of Object.keys(localStorage)) if (k.startsWith('kinetic.hw.servoRange.')) localStorage.removeItem(k);
+          for (const el of document.querySelectorAll('[data-audit-sign], [data-audit-servo]')) el.removeAttribute(el.hasAttribute('data-audit-sign') ? 'data-audit-sign' : 'data-audit-servo');
+        })
+        .catch(() => {});
+      await monitorOff().catch(() => {});
+      if (started) {
+        await simOp('stop', tester.name).catch(() => {});
+        await page.waitForFunction((s) => !document.querySelector(`${s} .badge.ok`), { timeout: 4000 }, TESTER_CARD).catch(() => {});
+      }
+    }
+  });
 }
 
 // ------------------------------------------------------------------------------------------------ status bar: fault chip
@@ -2003,6 +2432,7 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'autobuilder') await visitAutoBuilder(page, combo, p);
   if (p.id === 'controllers') await visitControllers(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
+  if (p.id === 'mechanisms') await visitMechanisms(page, combo, p);
   if (p.id === 'dashboard' && combo.sidePanel) await visitSidePanel(page, combo, p);
   if (combo.shellMenus) await visitMenus(page, combo, p);
   if (combo.deep) {
@@ -2013,6 +2443,7 @@ async function visitPage(page, combo, p, holder) {
     if (p.id === 'autos') await visitAutosExport(page, combo, p);
     if (p.id === 'settings') await visitWindowCard(page, combo, p);
     if (p.id === 'hardware') await visitHardware(page, combo, p);
+    if (p.id === 'hardware') await visitHardwareQuickWins(page, combo, p);
     if (p.id === 'logs') await visitRecordingEvents(page, combo, p);
     // last on the Dashboard: it reloads the app with the extra tab
     if (p.id === 'dashboard' && combo.textInput) await visitTextInput(page, combo, p);

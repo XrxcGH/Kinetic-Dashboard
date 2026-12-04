@@ -378,6 +378,9 @@ export default function TestDayPage() {
             <button className="btn ghost" onClick={() => navigate('drivetuning')} title="Drive Tuning: measure the drivetrain and tune its constants, step by step">
               <Icon name="robot" /> Drive Tuning
             </button>
+            <button className="btn ghost" onClick={() => navigate('mechanisms')} title="Mechanisms: set up, check, and tune a lift, arm, turret, flywheel, roller, or servo">
+              <Icon name="chart" /> Mechanisms
+            </button>
             {isElectron && !projectDir && (
               <button className="btn ghost" onClick={() => void chooseProjectDir()}>
                 Choose the project folder
@@ -457,6 +460,9 @@ export default function TestDayPage() {
               </button>
               <button className="btn" onClick={() => navigate('drivetuning')} title="Drive Tuning: measure the drivetrain and tune its constants, step by step">
                 <Icon name="robot" /> Drive Tuning
+              </button>
+              <button className="btn" onClick={() => navigate('mechanisms')} title="Mechanisms: set up, check, and tune a lift, arm, turret, flywheel, roller, or servo">
+                <Icon name="chart" /> Mechanisms
               </button>
               <button className="btn primary" onClick={exportReport} title="Write a markdown report with every result, note, and capture">
                 <Icon name="download" /> Export report

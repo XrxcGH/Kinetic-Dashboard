@@ -428,11 +428,24 @@ export interface HwMonitorCmd { t: 'hwMonitor'; enabled: boolean; hz?: number; s
  * Diagnostics additions (hello.features.diag): 'currentLimit' (value 0 = off, or 0.1 to 15 A: the over-current trip of the
  * tester's PowerGuard), 'clearFault' (clears the latched Tester/Fault); `name` is ignored for both.  'watch' (a sensor for
  * the Robot Check) is refused until DIAGNOSTICS T24 adds it.
+ * Checks and servo setup (MECHANISM-TOOLS-SPEC §4.8; limits in DEVICE_TESTER_CHECKS):
+ * - 'signCheck': value = power 0.15 to 0.25; runs the motor forward 300 ms, then testerTopic(name, 'SignCheck') is one of
+ *   SIGN_CHECK_RESULTS (empty while it runs or when interrupted).
+ * - 'pairNudge': name = pairNudgeName(a, b) (two motors joined by '\n'); value = power 0.05 to 0.4, either sign; runs both
+ *   300 ms and stops early when they diverge; TESTER_PAIR_RESULT_TOPIC is '<status>: <sentence>' (pairNudgeStatus).
+ * - 'servoMin', 'servoMax': value 0 to 1, min below max; a clamp for this run of the tester: later 'position' commands
+ *   outside it are clamped.
+ * - 'pwmLow', 'pwmHigh': µs, 500 to 2,500, low below high (SDK default 600 to 2,400): the servo's PWM range, put back when
+ *   the OpMode stops.  'pwmEnable': 1 on, 0 off (the servo goes limp: the safe state).
+ * A sign check or pair nudge runs only while nothing else moves.  While Tester/Fault is latched, 'signCheck', 'pairNudge',
+ * 'pwmLow', 'pwmHigh', and 'pwmEnable' 1 are refused with the fault message ('servoMin', 'servoMax', 'pwmEnable' 0 never).
  */
 export interface HwSetCmd {
   t: 'hwSet';
   name: string;
-  prop: 'power' | 'position' | 'velocity' | 'stop' | 'currentLimit' | 'clearFault' | 'watch';
+  prop:
+    | 'power' | 'position' | 'velocity' | 'stop' | 'currentLimit' | 'clearFault' | 'watch'
+    | 'signCheck' | 'pairNudge' | 'servoMin' | 'servoMax' | 'pwmLow' | 'pwmHigh' | 'pwmEnable';
   value?: number;
   req?: number;
 }
@@ -465,6 +478,52 @@ export type ClientMsg =
 
 /** Name of the built-in device tester OpMode registered by the robot library. */
 export const DEVICE_TESTER_OPMODE = 'Kinetic Device Tester';
+
+/**
+ * Device Tester check limits (KineticDeviceTester's constants; a parity test keeps them equal).  Sign check: power range,
+ * run time, the encoder ticks that count as motion, and the mean current that, with no motion and the current checks on,
+ * reads as a jam.  Pair nudge: power range (either sign), run time, and the divergence that stops it (the larger of
+ * divergeTicks and divergeFraction of the larger move).  Servo PWM range limits and the SDK default, in µs.
+ */
+export const DEVICE_TESTER_CHECKS = {
+  signMinPower: 0.15,
+  signMaxPower: 0.25,
+  signMs: 300,
+  minTicks: 5,
+  stallAmps: 1.0,
+  pairMinPower: 0.05,
+  pairMaxPower: 0.4,
+  pairMs: 300,
+  divergeTicks: 20,
+  divergeFraction: 0.05,
+  pwmMinUs: 500,
+  pwmMaxUs: 2500,
+  pwmDefaultLowUs: 600,
+  pwmDefaultHighUs: 2400,
+} as const;
+
+/** The texts of testerTopic(motor, 'SignCheck'); empty while a check runs or when it was interrupted. */
+export const SIGN_CHECK_RESULTS = ['ok', 'reversed', 'no encoder change', 'current with no motion'] as const;
+export type SignCheckResult = (typeof SIGN_CHECK_RESULTS)[number];
+
+/** The pair nudge's result topic: '<status>: <sentence>', empty while it runs or when it was interrupted. */
+export const TESTER_PAIR_RESULT_TOPIC = 'Tester/Pair/Result';
+/** ok = moved together; diverged; opposite = the encoders counted in opposite directions; no encoder change. */
+export const PAIR_NUDGE_STATUSES = ['ok', 'diverged', 'opposite', 'no encoder change'] as const;
+export type PairNudgeStatus = (typeof PAIR_NUDGE_STATUSES)[number];
+
+/** The hwSet name of a pair nudge: both motor names joined by a line break, which an RC configuration name cannot contain. */
+export function pairNudgeName(a: string, b: string): string {
+  return `${a}\n${b}`;
+}
+
+/** The status of a TESTER_PAIR_RESULT_TOPIC text, or null when it is empty or not one of PAIR_NUDGE_STATUSES. */
+export function pairNudgeStatus(text: string | null | undefined): PairNudgeStatus | null {
+  if (!text) return null;
+  const i = text.indexOf(': ');
+  const head = i < 0 ? text : text.slice(0, i);
+  return (PAIR_NUDGE_STATUSES as readonly string[]).includes(head) ? (head as PairNudgeStatus) : null;
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Auto Builder (PathPlanner-style autos).  Files: kinetic.project.json, paths/<name>.kpath, autos/<name>.kauto under
@@ -1009,8 +1068,11 @@ export type HubTopicProp = 'inputV' | 'minInputV' | 'currentA' | 'auxV' | 'gpioA
 export function hubTopic(hub: string, prop: HubTopicProp): string {
   return `HW/${hub}/${prop}`;
 }
-/** Device Tester statistics per motor (A), e.g. testerTopic('lift', 'peakA') = "Tester/lift/peakA". */
-export function testerTopic(motor: string, prop: 'peakA' | 'meanA'): string {
+/**
+ * Device Tester topics per motor: the statistics (A), e.g. testerTopic('lift', 'peakA') = "Tester/lift/peakA", and the
+ * sign check's text (SIGN_CHECK_RESULTS), testerTopic('lift', 'SignCheck') = "Tester/lift/SignCheck".
+ */
+export function testerTopic(motor: string, prop: 'peakA' | 'meanA' | 'SignCheck'): string {
   return `Tester/${motor}/${prop}`;
 }
 
@@ -1034,6 +1096,8 @@ export interface TestFault {
 
 /** Name of the built-in drive tuning OpMode registered by the robot library. */
 export const DRIVE_TUNING_OPMODE = 'Kinetic Drive Tuning';
+/** Name of the built-in mechanism tuning OpMode registered by the robot library (KineticCore.MECHANISM_TUNING_OPMODE). */
+export const MECHANISM_TUNING_OPMODE = 'Kinetic Mechanism Tuning';
 /** The app sends TestHeartbeatCmd this often while a test runs. */
 export const TEST_HEARTBEAT_MS = 100;
 /** The robot zeroes every output when no heartbeat arrived for this long ("Connection lost"). */

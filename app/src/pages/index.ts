@@ -9,6 +9,7 @@ import DashboardPage from './DashboardPage';
 import DriverPage from './DriverPage';
 import ControllersPage from './ControllersPage';
 import TunablesPage from './TunablesPage';
+import MechanismsPage from './MechanismsPage';
 import TestDayPage from './TestDayPage';
 import ShooterPage from './ShooterPage';
 import { useShooterPageRelevant } from './shooter/shooterSources';
@@ -43,6 +44,7 @@ export const pages: PageDef[] = [
   { id: 'testday', label: 'Test Day', icon: '☑', section: 'Robot', component: TestDayPage, hint: 'Run a markdown checklist (docs/TEST_DAY.md) with live values and notes' },
   { id: 'hardware', label: 'Hardware', icon: '⚙', section: 'Robot', component: HardwarePage, hint: 'Robot health (hubs and loop time), configured devices, name check, live readings, and the device tester' },
   { id: 'tunables', label: 'Tunables', icon: '⚖', section: 'Tune', component: TunablesPage, hint: 'Edit constants live, save on the robot, write them back into the code' },
+  { id: 'mechanisms', label: 'Mechanisms', icon: '⇕', section: 'Tune', component: MechanismsPage, hint: 'Set up, check, and tune a lift, arm, turret, flywheel, roller, or servo, step by step' },
   {
     id: 'shooter',
     label: 'Shooter & Vision',

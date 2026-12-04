@@ -165,7 +165,7 @@ With `hello.features.diag`, each `LynxModule` entry of `devices` carries `hub`: 
 | `tune`, `tuneSave`, `tuneRevert` | Changes a constant; saves on the robot; reverts to the code's value. |
 | `opmode` | `init` (with a name), `start`, or `stop`. |
 | `gamepad` | Laptop gamepad state for slot 1 or 2, sent 20 to 50 times a second. The robot stops using it 500 ms after the last message. |
-| `hwMonitor`, `hwSet` | Live device readings; commands for the device tester OpMode only. See [Robot health](#robot-health). |
+| `hwMonitor`, `hwSet` | Live device readings; commands for the device tester OpMode only. See [Device Tester](#device-tester) and [Robot health](#robot-health). |
 | `gamepadMonitor` | Asks the robot to publish its real `gamepad1` and `gamepad2` (`enabled`, `hz`), renewed every 2 s. See [Gamepad monitor and controller labels](#gamepad-monitor-and-controller-labels). Only when `hello.features.gamepadMonitor` is true. |
 | `layoutPut` | Stores a dashboard layout on the robot. |
 | `ping`, `sync` | Latency; resend everything. |
@@ -174,9 +174,29 @@ With `hello.features.diag`, each `LynxModule` entry of `devices` carries `hub`: 
 
 Commands that carry `req` get a `result` message with the same number (`ok`, and `error` text when it failed).
 
+## Device Tester
+
+`hwSet` drives one device, and only while the built-in OpMode `Kinetic Device Tester` (`DEVICE_TESTER_OPMODE`) is in INIT or running; never in competition mode. Motors and continuous servos stop when no `power` or `velocity` command arrived for them in the last second, and everything stops when the OpMode stops. The props:
+
+| `prop` | `name` | `value` | Does |
+|---|---|---|---|
+| `power` | motor or continuous servo | -1 to 1 | Sets the power. |
+| `position` | servo | 0 to 1 | Sets the position, clamped to the servo's marked range (`servoMin`, `servoMax`). |
+| `velocity` | motor | ticks/s | Runs the motor with the encoder: switches it to `RUN_USING_ENCODER` and sets the velocity, so the hub's own velocity loop holds it. A later `power`, `signCheck`, or `pairNudge` switches it back to `RUN_WITHOUT_ENCODER`. The app shows the speed in RPM from the motor picked in the tester. |
+| `stop` | (none) | (none) | Stops every motor and continuous servo, and a running check. |
+| `currentLimit` | (none) | 0, or 0.1 to 15 A | The over-current trip; 0 turns the current checks off for this run. |
+| `clearFault` | (none) | (none) | Clears the latched fault (`Tester/Fault`). |
+| `signCheck` | motor | power 0.15 to 0.25 | Runs the motor forward for 300 ms, then sets `Tester/<motor>/SignCheck` to `ok` (the encoder counted up), `reversed` (it counted down), `no encoder change`, or `current with no motion` (no change, with the current checks on and a mean current of 1 A or more). |
+| `pairNudge` | two motors, joined by a line break | power 0.05 to 0.4, either sign | Runs both for 300 ms and stops early when their moves differ by more than 20 ticks or 5% of the larger move, whichever is larger. Sets `Tester/Pair/Result` to `<status>: <sentence>`, status `ok`, `diverged`, `opposite` (the encoders counted in opposite directions), or `no encoder change`. |
+| `servoMin`, `servoMax` | servo | 0 to 1 | The servo's range for this run (minimum below maximum); later positions outside it are clamped. |
+| `pwmLow`, `pwmHigh` | servo | 500 to 2,500 µs | The servo's PWM range (the SDK default is 600 to 2,400 µs); put back when the OpMode stops. |
+| `pwmEnable` | servo | 1 or 0 | Turns the servo's PWM on, or off (the servo goes limp, a safe state). |
+
+A sign check or pair nudge runs only while nothing else moves; its result topic is empty while it runs and stays empty when it was interrupted (by `stop`, a fault, a `power` or `velocity` command to one of its motors, a nonzero one to any other device, competition mode, or the OpMode stopping). While a fault is latched, nonzero `power` and `velocity`, `signCheck`, `pairNudge`, `pwmLow`, `pwmHigh`, and `pwmEnable` 1 are refused with the fault's message; `stop`, `currentLimit`, `clearFault`, `position`, `servoMin`, `servoMax`, and `pwmEnable` 0 never are. The tester also publishes `Tester/Fault` (the fault's message, or empty), `Tester/<motor>/peakA` and `meanA` (A), and `Tester/MinV` (V).
+
 ## Tuning tests
 
-Messages for Drive Tuning and the mechanism tools (`test*` in `protocol.ts`). A robot accepts them only while `hello.features.tuning` lists the target kind (`drive` or `mechanism`): a tuning OpMode is in INIT or running, or the simulator registered one. They are never accepted in competition mode. The app sends them only while the feature lists the kind; a robot without it refuses each one (a `result` error when the command carries `req`).
+Messages for Drive Tuning and the mechanism tools (`test*` in `protocol.ts`). A robot accepts them only while `hello.features.tuning` lists the target kind (`drive` or `mechanism`): a tuning OpMode is in INIT or running, or the simulator registered one. The built-in tuning OpModes are `Kinetic Drive Tuning` (`DRIVE_TUNING_OPMODE`, kind `drive`) and `Kinetic Mechanism Tuning` (`MECHANISM_TUNING_OPMODE`, kind `mechanism`). They are never accepted in competition mode. The app sends them only while the feature lists the kind; a robot without it refuses each one (a `result` error when the command carries `req`).
 
 | Message | Direction | Does |
 |---|---|---|
@@ -212,6 +232,45 @@ Its `params` (`DriveTestParams`; inches and radians):
 Drive encoders and dead wheels give a pose only when `localizer` carries `inPerTick` (and optionally `lateralInPerTick`), with the hub IMU's heading. Without a readable IMU, the heading comes from the ticks: drive encoders divide the right side's travel minus the left side's by `turnDiameterIn` (twice the turn radius), and three dead wheels divide the right parallel pod's travel minus the left one's by `parSeparationIn` (the distance between the two parallel pods). Older apps sent `trackWidthIn` for both; the robot still reads it when the new keys are missing. Without them, a test that needs a pose refuses. `localizer.directions` gives the team's encoder directions: `{x, y}` for the Pinpoint, and one entry per pod job (`par`, `par0`, `par1`, `perp`) for dead wheels.
 
 The app works out `turnDiameterIn` from the measured turn radius when the angular ramp ran; otherwise from the track width as the drive library means it: Road Runner mecanum 2 × track width, Road Runner tank the track width, Kinetic tank the track width, and Kinetic mecanum the track width plus the wheelbase.
+
+### Mechanism tests
+
+The [Mechanisms page](mechanisms.md) sends these with `target.kind` `mechanism`; the robot runs them in the `Kinetic Mechanism Tuning` OpMode or the simulator. The `test` of a mechanism `testStart` is one of `SWEEP`, `JOG`, `NUDGE`, `HOLD_PROBE`, `RAMP`, `STEP`, `SETPOINT_RUN`, and `CHECKS`. `MAX_SPEED`, `EXERCISE`, `BURST`, and `COAST` are reserved: the robot refuses them with "not built into this version of Kinetic yet". Only one mechanism test runs at a time.
+
+Its `params` are the mechanism's `kinetic` object as `kinetic.project.json` stores it, with the test limits merged into `limits`:
+
+| Key | Meaning |
+|---|---|
+| `type` | `lift`, `arm`, `turret`, `flywheel`, `roller`, or `servo` (required; a servo runs `CHECKS` only). |
+| `name` | The mechanism name; live gains and published topics use it. |
+| `motors` | `[{name, direction, encoder?, follower?}]`, at most 8, with `direction` `FORWARD` or `REVERSE` as the team's code sets it. The encoder is the motor marked `encoder`, else the first motor that is not a follower. Required except for a servo. |
+| `limitSwitch`, `limitSwitchEnd` | A digital device name, and the end it is at: `min` (the default) or `max`. |
+| `units`, `ticksPerUnit` | `in`, `deg`, `rev`, or `ticks` (the default), and encoder ticks per unit. |
+| `calibration` | `{zeroTicks, topTicks, encoderSign, horizontalTicks}` in raw encoder ticks. Top must be past Zero in the direction of `encoderSign`. |
+| `limits` | `{min, max}` (soft limits in units from Zero; both or neither, and only after calibration; without them a calibrated lift, arm, or turret uses its travel inset by 3% at each end), `powerCap` (default 0.4; `NUDGE` at most 0.35, `JOG` at most 0.2), `timeoutS`, and the runner's `currentCheck` and `currentLimitA`. |
+| `gravity` | `NONE`, `STATIC`, or `COSINE` (default `STATIC` for a lift, `COSINE` for an arm, else `NONE`). |
+| `gains` | `{kP, kI, kD, kS, kV, kA, kG}` in volts per unit; `kCos` is accepted for `kG`. |
+| `profile` | `{maxVelocity, maxAcceleration}` in units per second, and per second squared. |
+| `homing` | `limitSwitch`, `stall`, or `zeroHere`. |
+| `servo`, `servoRange` | A servo name and its `{min, max}` from the range finder. |
+| `applies` | `immediate` (the default) or `nextInit`, for the apply answers. |
+
+Inside a test, positions are "up ticks": (raw − `zeroTicks`) × `encoderSign`, so up (or forward) is positive and Zero is 0. Without a calibration, Zero is the reading at the start.
+
+| Kind | What it does | Its own params |
+|---|---|---|
+| `SWEEP` | Every motor floats at zero power while the student moves the mechanism by hand; the app marks Zero, Top, and Horizontal from the samples. Not hold-to-run. Result: start, end, min, and max ticks, and where the switch first read pressed. | `limits.timeoutS` (default 120 s) |
+| `JOG` | Hold-to-run: drives at a low power inside a window (the soft limits, or before calibration ± `windowTicks` around `windowCenterTicks`), with the stall guard. Result: the move and the encoder sign it showed. | `direction` (+1 up, −1 down), `power` (default and at most 0.2), `windowTicks` (default 300), `windowCenterTicks` (raw; default the reading at the start) |
+| `NUDGE` | Each motor alone, then all together: the power ramps up until the encoder moves. Gravity types record 0.5 s of drift first and nudge upward only. A paired run that diverges ends with a fault. | `sequence` (`alone`, `together`, or `both`, the default), `direction` |
+| `HOLD_PROBE` | At mid-travel (or near level for an arm), raises the volts until the mechanism moves up, then lowers them until it moves down: kG is the midpoint and kS half the band. Repeats at 25% and 75% of travel and flags a spring or surgical tubing when kG changes. Time cap 40 s. Result: `kG`, `kS`, `upVolts`, `downVolts`, `neverFalls`, `springOrTubing`, and `checks`. | `voltsPerS` (default 1.0), `repeat` (default `true`) |
+| `RAMP` | Volts ramp forward to the power cap or until a soft limit is near, coast 0.5 s, then the same in reverse. The app fits kS and kV from the rows (a flywheel's Tune step). | `voltsPerS` (default 1.5; 0.25 to 4), `reverse` (default `true`) |
+| `STEP` | Constant volts for a short time, then 0.5 s of coast; the app reads a rough kV from the top speed. On a lift, arm, or turret the volts are lowered to stay well inside the soft limits, and the time cap is 4 s. | `volts` (default 2 V, or 4 V for a flywheel or roller; at most 4 V and 6 V), `direction`, `durationS` (default 1 s, or 2 s spinning) |
+| `SETPOINT_RUN` | Closed loop through `KineticMechanismControl` with the live gains: each setpoint until at target, then a hold. Stops when the tracking error keeps growing or the mechanism moves against the reference. Result per setpoint: time to target, overshoot, and final error. | `setpoints` (or one `setpoint`; units, or units per second spinning), `holdS` (default 1 s), `tolerance` (default 1% of travel, or 5% of the speed) |
+| `CHECKS` | The self-test suite; always ends with one `{id, result, message}` per check, `result` `pass`, `warn`, `fail`, or `skip`. A failed motion check skips the motion checks after it. Time cap 40 s. | `checks`: a list of ids (default all): `runMode`, `encoderAlive`, `direction`, `followerDirection`, `followerAgreement`, `softLimits`, `stall`, `homing`, and `servo` |
+
+Every mechanism test streams the same eight sample columns: `tNanos`, `power` (the largest power sent this loop, signed), `batteryVolts`, `appliedVolts` (power × battery), `position` and `velocity` (the encoder motor's raw ticks and ticks/s), `aux1` (the phase, or the setpoint index), and `aux2` (per kind: the second encoder, the limit switch, the commanded volts, or the reference).
+
+`testApply` and `testRead` with a gain (`kP`, `kI`, `kD`, `kS`, `kV`, `kA`, `kG`, or `kCos`, named by the target's `id` or a `topic` path such as `Lift/kP`) change the session gains that `SETPOINT_RUN` uses, at once, also while it runs. Any other target is applied like a drive value and is refused while a test runs.
 
 ## Robot health
 

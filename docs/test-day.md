@@ -6,7 +6,7 @@ The **Test Day** page turns a markdown checklist (for example your project's `do
 
 Kinetic opens `docs/TEST_DAY.md` (or `TEST-DAY.md`) of your project folder by itself. To use another file, click **Open…** or pick one under **Checklists in your project** (the project's markdown files that have at least one `- [ ]` box).
 
-No checklist yet? Click **Create a starter checklist**. Kinetic writes a generic `docs/TEST_DAY.md` into your project (it never overwrites one): battery, wiring, the configuration name, the hardware name check, driving (with a step that asks whether the drive was tuned with this battery set), two blanks for your mechanisms, autonomous, and wrap-up. With the robot connected, it names your real TeleOp and Autonomous OpModes, so those steps get INIT and START buttons; Kinetic's own tool OpModes (such as **Kinetic Device Tester** and **Kinetic Drive Tuning**) are never picked. Without a project folder it asks where to save. Or save something like this yourself and grow it over the season:
+No checklist yet? Click **Create a starter checklist**. Kinetic writes a generic `docs/TEST_DAY.md` into your project (it never overwrites one): battery, wiring, the configuration name, the hardware name check, driving (with a step that asks whether the drive was tuned with this battery set), two blanks for your mechanisms, autonomous, and wrap-up. With the robot connected, it names your real TeleOp and Autonomous OpModes, so those steps get INIT and START buttons; Kinetic's own tool OpModes (such as **Kinetic Device Tester**, **Kinetic Drive Tuning**, and **Kinetic Mechanism Tuning**) are never picked. Without a project folder it asks where to save. Or save something like this yourself and grow it over the season:
 
 ```markdown
 ## 1. Before power
@@ -33,6 +33,8 @@ Any markdown works:
 | Indented `> **STOP** …` lines | A warning box. When the step **fails**, it turns red and shakes so nobody misses it. |
 | `____` | A fill-in box (for example, battery volts or a measured distance). |
 | Paragraphs and tables | Shown as they are. |
+
+A good place to set up and tune each mechanism before test day is the [Mechanisms guide](mechanisms.md): it checks every motor direction and encoder and finds starting gains in one practice session. On test day, a mechanism step then only needs a retune with the game piece loaded.
 
 ## Work through it
 

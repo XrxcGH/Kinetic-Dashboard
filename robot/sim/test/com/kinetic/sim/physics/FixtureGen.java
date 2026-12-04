@@ -18,8 +18,11 @@ import java.util.Random;
  * Known-truth fixture generator (MECHANISM-TOOLS-SPEC §5.4; a generator, not a {@code *Test}). Skeleton: the shared
  * pieces every fixture uses (a seed, loop timing at 5, 20, and 50 ms with jitter, 1 ms physics substeps, the motor,
  * battery, and encoder models, and JSON out) plus one section, {@code motor-step}, a catalog motor spinning a known
- * inertia from rest. The mechanism plants and the drive plant add their own {@link Section}s to {@link #SECTIONS}: the
- * drive's is {@code com.kinetic.sim.DriveFixtures} (every Drive Tuning test end to end, {@code drive-*.json}).
+ * inertia from rest. The drive plant adds its own {@link Section} to {@link #SECTIONS}:
+ * {@code com.kinetic.sim.DriveFixtures} (every Drive Tuning test end to end, {@code drive-*.json}). The mechanisms'
+ * section is {@link #MECHANISMS}, {@code com.kinetic.sim.MechanismFixtures} (HOLD_PROBE, RAMP, and STEP end to end on
+ * known plants, {@code lift-*.json}, {@code arm-*.json}, {@code flywheel-*.json}, and {@code characterize-index.json},
+ * for {@code app/tests/fixtures/characterize}); {@link #generate} writes it after motor-step and before the drive.
  *
  * <p>Run it with {@code robot/sim/run-sim-tests.ps1 --fixtures <dir> [--seed N]} (or {@code .sh}). Every value is
  * synthetic; no team data. The same seed writes the same files.
@@ -40,7 +43,7 @@ public final class FixtureGen {
         List<String> write(File dir, long seed) throws IOException;
     }
 
-    /** The sections {@link #main} runs, in order. */
+    /** The sections {@link #main} runs, in order ({@link #MECHANISMS} runs too, just before the drive). */
     public static final List<Section> SECTIONS = new ArrayList<Section>();
 
     static {
@@ -66,6 +69,12 @@ public final class FixtureGen {
         });
         SECTIONS.add(new com.kinetic.sim.DriveFixtures());
     }
+
+    /**
+     * The mechanisms' section. It stays out of {@link #SECTIONS}, whose drive section is second and last (its tests read
+     * that order); {@link #generate} writes it just before the drive section.
+     */
+    public static final Section MECHANISMS = new com.kinetic.sim.MechanismFixtures();
 
     private FixtureGen() {
     }
@@ -168,7 +177,16 @@ public final class FixtureGen {
     public static List<String> generate(File dir, long seed) throws IOException {
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create the folder " + dir);
         List<String> all = new ArrayList<String>();
-        for (Section s : SECTIONS) all.addAll(s.write(dir, seed));
+        boolean mechanisms = false;
+        for (Section s : SECTIONS) {
+            if (!mechanisms && "drive".equals(s.name())) {
+                all.addAll(MECHANISMS.write(dir, seed));
+                mechanisms = true;
+            }
+            all.addAll(s.write(dir, seed));
+        }
+        // no drive section: the mechanisms are still written, last
+        if (!mechanisms) all.addAll(MECHANISMS.write(dir, seed));
         return all;
     }
 

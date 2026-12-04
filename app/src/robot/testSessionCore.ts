@@ -10,10 +10,10 @@ import type {
   ClientMsg, DriveTestKind, ResultMsg, TestApplyResult, TestFault, TestProgressMsg, TestResultMsg, TestRunState,
   TestSamplesMsg, TestStartCmd, TestTarget, TestValueTarget,
 } from '@shared/protocol';
-import { DRIVE_TUNING_OPMODE, TEST_HEARTBEAT_MS } from '../../shared/protocol.ts';
+import { DRIVE_TUNING_OPMODE, MECHANISM_TUNING_OPMODE, TEST_HEARTBEAT_MS } from '../../shared/protocol.ts';
 
 /** Name of the mechanism tuning OpMode (MECHANISM-TOOLS-SPEC §3.6); the robot library registers it in step 12. */
-export const MECHANISM_TUNING_OPMODE = 'Kinetic Mechanism Tuning';
+export { MECHANISM_TUNING_OPMODE };
 
 /** A missing sample chunk is asked for again this often, at most RESEND_MAX_TRIES times, then counted as lost. */
 export const RESEND_RETRY_MS = 500;

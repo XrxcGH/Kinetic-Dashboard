@@ -4,11 +4,12 @@
 // `reduceMechanisms` in its own hook and persists through the Auto Builder project (it writes only `kinetic`).
 // Every action that edits carries its time (`at`, ISO) so the reducers stay pure.  Pure and test-importable.
 import { encoderMotor, initialTicksPerUnit, isMotorType, isPositionType, newMechanism, parseKinetic, toV2 } from './types.ts';
+import { velocityFromPosition } from '../tuning/characterize/derivative.ts';
 import type {
-  AnyKineticMechanism, GainKey, HoldProbeResult, KineticMechanism, MechCalibration, MechGains, MechOutput, MechanismType,
+  AnyKineticMechanism, GainKey, HoldProbeResult, KineticMechanism, MechCalibration, MechGains, MechMotor, MechOutput, MechanismType,
 } from './types.ts';
 import { applyHoldProbe } from './recipes.ts';
-import type { ValidateContext } from './validate.ts';
+import { validateMechanism, type ValidateContext } from './validate.ts';
 
 export interface SessionFlags {
   directionsConfirmed: boolean;
@@ -148,12 +149,25 @@ export function reduceMechanisms(state: MechanismsState, a: MechanismAction): Me
       return updateEntry(state, a.name, (e) => {
         if (!e.kinetic || e.kinetic.type === a.mechType) return e;
         const fresh = newMechanism(a.mechType);
-        // devices carry over when both types use motors; everything measured for the old type does not
+        // devices carry over when both types use motors (with the motor model, gearing, and spool, which describe the
+        // same hardware); everything measured for the old type does not
         const keep = isMotorType(a.mechType) && isMotorType(e.kinetic.type);
+        const old = toV2(e.kinetic).physics;
+        const physics = keep
+          ? {
+            ...fresh.physics,
+            motor: old.motor,
+            ...(old.motorOther ? { motorOther: old.motorOther } : {}),
+            motorCount: Math.max(1, e.kinetic.motors.length),
+            gearing: old.gearing,
+            spoolDiameterIn: old.spoolDiameterIn ?? null,
+          }
+          : fresh.physics;
         const kinetic: KineticMechanism = {
           ...fresh,
           motors: keep ? e.kinetic.motors : [],
           limitSwitch: isPositionType(a.mechType) ? e.kinetic.limitSwitch : null,
+          physics,
           editedAt: a.at,
         };
         return { ...e, kinetic, dirty: true, session: emptySession() };
@@ -226,6 +240,8 @@ export type StepState = 'done' | 'todo' | 'skipped';
 
 export interface MechanismStatus {
   setUp: boolean;
+  /** The Devices step has no blocking problem (the motors, encoder, followers, switch, servo, and feed device). */
+  devices: StepState;
   calibrated: StepState;
   checked: StepState;
   tuned: StepState;
@@ -243,13 +259,27 @@ export const STATUS_STEPS = [
 
 const time = (iso: string | null | undefined): number => (iso ? Date.parse(iso) : NaN);
 
+/** Validation fields that belong to the Devices step (servoRange belongs to Calibrate). */
+export const DEVICE_FIELD_PATTERN = /^(motors|limitSwitch|servo(?!Range)|feed|physics)/;
+
+/** 'done' when the devices have no blocking problem (checked without the live robot or this session's results). */
+function devicesState(name: string, m: AnyKineticMechanism): StepState {
+  const noDevices = m.type === 'servo' ? !m.servo : m.motors.length === 0;
+  if (noDevices) return 'todo';
+  const blocked = validateMechanism(name, m).some((i) => i.level === 'error' && DEVICE_FIELD_PATTERN.test(i.field));
+  return blocked ? 'todo' : 'done';
+}
+
 /** The card list's status for one mechanism. */
 export function mechanismStatus(e: MechanismEntry): MechanismStatus {
   const unsavedGains = Object.keys(e.session.applied) as GainKey[];
   const m = e.kinetic;
   if (!m) {
-    return { setUp: false, calibrated: 'todo', checked: 'todo', tuned: 'todo', saved: 'todo', unsavedGains, lastEdited: null };
+    return {
+      setUp: false, devices: 'todo', calibrated: 'todo', checked: 'todo', tuned: 'todo', saved: 'todo', unsavedGains, lastEdited: null,
+    };
   }
+  const devices = devicesState(e.name, m);
   let calibrated: StepState;
   if (isPositionType(m.type)) calibrated = m.calibration && m.ticksPerUnit && m.ticksPerUnit > 0 ? 'done' : 'todo';
   else if (m.type === 'servo') calibrated = m.servoRange ? 'done' : 'todo';
@@ -267,14 +297,363 @@ export function mechanismStatus(e: MechanismEntry): MechanismStatus {
   const saved: StepState =
     Number.isFinite(savedAt) && !(editedAt > savedAt) && unsavedGains.length === 0 ? 'done' : 'todo';
 
-  return { setUp: true, calibrated, checked, tuned, saved, unsavedGains, lastEdited: m.editedAt ?? null };
+  return { setUp: true, devices, calibrated, checked, tuned, saved, unsavedGains, lastEdited: m.editedAt ?? null };
 }
 
-/** One line for the card: the steps done, in order, or what is next. */
+/** One line for the card: the steps done, in order, or what is next (Devices first while they have a problem). */
 export function statusSummary(st: MechanismStatus): string {
   if (!st.setUp) return 'Not set up';
   const done = STATUS_STEPS.filter((s) => st[s.key] === 'done').map((s) => s.label);
-  const next = STATUS_STEPS.find((s) => st[s.key] === 'todo');
+  const next = st.devices === 'done' ? STATUS_STEPS.find((s) => st[s.key] === 'todo') : { step: 'Devices' };
   if (!done.length) return next ? `Next: ${next.step}` : 'Ready';
   return next ? `${done.join(', ')}; next: ${next.step}` : done.join(', ');
+}
+
+// ------------------------------------------------------------------------------------------------ robot tests (A3c)
+// What the Calibrate, Check, and Tune steps send to the robot's mechanism tests (MECHANISM-TOOLS-SPEC §3.6, the library's
+// MechanismTests) and how they read the answers.  Pure: the steps (pages/mechanisms/*Step.tsx) only render these.
+
+/** Test kinds the steps start (MechanismTests.KINDS). */
+export type MechTestKind = 'SWEEP' | 'JOG' | 'NUDGE' | 'HOLD_PROBE' | 'RAMP' | 'STEP' | 'SETPOINT_RUN' | 'CHECKS';
+
+/** The robot's caps (TuneLimits.DEFAULT_POWER_CAP, MechanismTests.NUDGE_POWER_CAP and JOG_POWER_CAP). */
+export const TEST_POWER_CAP = 0.4;
+export const NUDGE_POWER_CAP = 0.35;
+export const JOG_POWER_CAP = 0.2;
+/** JOG's provisional window before Zero and Top are marked (MechanismTests.JOG_WINDOW_TICKS). */
+export const JOG_WINDOW_TICKS = 300;
+/** Tests refuse to start below this battery voltage (TuneLimits.BATTERY_BLOCK_VOLTS; §8.2). */
+export const TEST_BATTERY_BLOCK_V = 12.0;
+
+/**
+ * testStart params for a mechanism test: the `kinetic` object as the project stores it plus the name, the gravity, and
+ * the test limits merged into `limits` (soft limits only once there is a calibration to measure them from, and a power
+ * cap never above the robot's default nor above the mechanism's own max power).  Ticks per unit go only when they can
+ * be trusted: a position type's after its calibration, a spinning type's (typed ticks per wheel turn) whenever set.
+ * `extra` holds the kind's own params.
+ */
+export function testParams(
+  name: string,
+  m: AnyKineticMechanism,
+  extra: Record<string, unknown> = {},
+  cap: number = TEST_POWER_CAP,
+): Record<string, unknown> {
+  const k = toV2(m);
+  const limits: Record<string, unknown> = { powerCap: Math.min(cap, k.limits?.maxPower ?? 1, 1) };
+  const position = isPositionType(k.type);
+  const measurable = !!k.ticksPerUnit && k.ticksPerUnit > 0 && (!position || !!k.calibration);
+  if (k.limits && measurable && position) {
+    limits.min = k.limits.min;
+    limits.max = k.limits.max;
+  }
+  const extraLimits = (extra.limits ?? {}) as Record<string, unknown>;
+  const params: Record<string, unknown> = { ...k, name, gravity: k.gains.gravity, ...extra, limits: { ...limits, ...extraLimits } };
+  if (!measurable) delete params.ticksPerUnit;
+  if (k.units === 'ticks') params.ticksPerUnit = 1;
+  return params;
+}
+
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const obj = (v: unknown): Record<string, unknown> =>
+  (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
+/** The newest raw encoder reading of a test: the live progress value, else the last sample row's position. */
+export function latestTicks(
+  values: Readonly<Record<string, number>> | null | undefined,
+  columns: readonly string[] | null,
+  rows: readonly (readonly number[])[],
+): number | null {
+  const live = num(values?.positionTicks);
+  if (live != null) return live;
+  const i = columns ? columns.indexOf('position') : -1;
+  for (let r = rows.length - 1; i >= 0 && r >= 0; r--) {
+    const v = num(rows[r][i]);
+    if (v != null) return v;
+  }
+  return null;
+}
+
+export interface CalibrationMarks {
+  zero: number | null;
+  top: number | null;
+  horizontal: number | null;
+}
+
+/**
+ * The calibration from the Zero, Top, and (arms) Horizontal marks and the travel the student typed (in `units`; ignored
+ * for ticks), or why it cannot be made yet.  The encoder sign is +1 when the ticks grow toward Top.
+ */
+export function calibrationFromMarks(
+  marks: CalibrationMarks,
+  units: AnyKineticMechanism['units'],
+  travel: number | null,
+  measuredAt: string,
+): { ok: true; calibration: MechCalibration; ticksPerUnit: number; travelTicks: number } | { ok: false; why: string } {
+  if (marks.zero == null) return { ok: false, why: 'Mark Zero first.' };
+  if (marks.top == null) return { ok: false, why: 'Mark Top (the far end) next.' };
+  const travelTicks = Math.abs(marks.top - marks.zero);
+  if (travelTicks < 20) {
+    return { ok: false, why: 'Zero and Top are less than 20 ticks apart: move it all the way from one end stop to the other.' };
+  }
+  let ticksPerUnit = 1;
+  if (units !== 'ticks') {
+    if (travel == null || !(travel > 0)) return { ok: false, why: 'Type how far it moved between Zero and Top.' };
+    ticksPerUnit = travelTicks / travel;
+  }
+  const calibration: MechCalibration = {
+    zeroTicks: marks.zero,
+    topTicks: marks.top,
+    encoderSign: marks.top >= marks.zero ? 1 : -1,
+    horizontalTicks: marks.horizontal,
+    measuredAt,
+  };
+  return { ok: true, calibration, ticksPerUnit, travelTicks };
+}
+
+/** What a sweep adds to the session's sweep list: ticks per unit, or the travel in ticks when the units are ticks. */
+export const sweepValue = (units: AnyKineticMechanism['units'], ticksPerUnit: number, travelTicks: number): number =>
+  units === 'ticks' ? travelTicks : ticksPerUnit;
+
+/** One NUDGE run (MechanismTests.Nudger.addResult). */
+export interface NudgeRun {
+  motors: string[];
+  breakawayPower: number | null;
+  moved: boolean;
+  upTicks: number | null;
+  direction: 'up' | 'reversed' | 'none';
+}
+
+export interface NudgeReading {
+  runs: NudgeRun[];
+  encoderAlive: boolean;
+  /** The paired (or only) run's direction as the encoder saw it. */
+  direction: 'up' | 'reversed' | 'none';
+  diverged: boolean;
+  divergencePct: number | null;
+  driftTicks: number | null;
+  thresholdTicks: number | null;
+}
+
+const dirWord = (v: unknown): NudgeRun['direction'] => (v === 'up' || v === 'reversed' ? v : 'none');
+
+/** A NUDGE result's values (or the `nudge` part of a CHECKS result), or null when it has no runs. */
+export function readNudge(values: unknown): NudgeReading | null {
+  const v = obj(values);
+  if (!Array.isArray(v.runs)) return null;
+  const runs: NudgeRun[] = v.runs.map((r) => {
+    const o = obj(r);
+    return {
+      motors: Array.isArray(o.motors) ? o.motors.filter((x): x is string => typeof x === 'string') : [],
+      breakawayPower: num(o.breakawayPower),
+      moved: o.moved === true,
+      upTicks: num(o.upTicks),
+      direction: dirWord(o.direction),
+    };
+  });
+  return {
+    runs,
+    encoderAlive: v.encoderAlive === true,
+    direction: dirWord(v.direction),
+    diverged: v.diverged === true,
+    divergencePct: num(v.divergencePct),
+    driftTicks: num(v.driftTicks),
+    thresholdTicks: num(v.thresholdTicks),
+  };
+}
+
+/** The motors whose run alone moved the mechanism the other way from the paired run (candidates to reverse). */
+export function reversedAlone(r: NudgeReading): string[] {
+  const main = r.direction;
+  if (main === 'none' || r.runs.length < 2) return [];
+  return r.runs
+    .filter((x) => x.motors.length === 1 && x.direction !== 'none' && x.direction !== main)
+    .map((x) => x.motors[0]);
+}
+
+/** What the student saw during the nudge. */
+export type DirectionAnswer = 'right' | 'wrong' | 'still';
+
+/**
+ * The student's answer against the encoder's reading (§4.1: a disagreement shows both and needs a re-nudge; directions are
+ * never flipped silently).  confirmed: both agree it moved the right way.  reverse: both agree it moved the wrong way,
+ * so every motor's direction flips (then nudge again).  disagree: the encoder and the eyes differ.  noMove: the encoder
+ * did not move.
+ */
+export function directionVerdict(encoder: NudgeReading['direction'], answer: DirectionAnswer): 'confirmed' | 'reverse' | 'disagree' | 'noMove' {
+  if (encoder === 'none') return answer === 'still' ? 'noMove' : 'disagree';
+  if (answer === 'still') return 'disagree';
+  if (encoder === 'up') return answer === 'right' ? 'confirmed' : 'disagree';
+  return answer === 'wrong' ? 'reverse' : 'disagree';
+}
+
+/** The motors with the direction of the named ones (all when `names` is omitted) flipped. */
+export function reverseMotors(motors: readonly MechMotor[], names?: readonly string[]): MechMotor[] {
+  return motors.map((m) =>
+    !names || names.includes(m.name) ? { ...m, direction: m.direction === 'FORWARD' ? 'REVERSE' : 'FORWARD' } : m);
+}
+
+/** One CHECKS result line (MechanismTests.Checks). */
+export interface CheckLine {
+  id: string;
+  result: 'pass' | 'warn' | 'fail' | 'skip';
+  message: string;
+  modes?: Record<string, string | null>;
+}
+
+/** Names of the checks (MECHANISM-TOOLS-SPEC §4.5). */
+export const CHECK_LABELS: Record<string, string> = {
+  runMode: 'Run mode',
+  encoderAlive: 'Encoder alive',
+  direction: 'Direction',
+  followerDirection: 'Follower direction',
+  followerAgreement: 'Follower agreement',
+  softLimits: 'Soft limits',
+  stall: 'Stall',
+  homing: 'Homing',
+  servo: 'Servo',
+};
+
+/** A CHECKS result's lines in run order, with counts. */
+export function readChecks(values: unknown): { lines: CheckLine[]; passed: number; warnings: number; failed: number } {
+  const v = obj(values);
+  const lines: CheckLine[] = (Array.isArray(v.checks) ? v.checks : []).map((c) => {
+    const o = obj(c);
+    const r = o.result;
+    const line: CheckLine = {
+      id: typeof o.id === 'string' ? o.id : '?',
+      result: r === 'pass' || r === 'warn' || r === 'fail' ? r : 'skip',
+      message: typeof o.message === 'string' ? o.message : '',
+    };
+    if (o.modes && typeof o.modes === 'object') {
+      line.modes = Object.fromEntries(Object.entries(obj(o.modes)).map(([k, x]) => [k, typeof x === 'string' ? x : null]));
+    }
+    return line;
+  });
+  const count = (r: CheckLine['result']) => lines.filter((l) => l.result === r).length;
+  return { lines, passed: count('pass'), warnings: count('warn'), failed: count('fail') };
+}
+
+/** A HOLD_PROBE result's values as the app's HoldProbeResult, or null when the probe measured nothing. */
+export function readHoldProbe(values: unknown): HoldProbeResult | null {
+  const v = obj(values);
+  const kG = num(v.kG);
+  const kS = num(v.kS);
+  const up = num(v.upVolts);
+  if (kG == null || kS == null || up == null) return null;
+  const checks = (Array.isArray(v.checks) ? v.checks : [])
+    .map((c) => ({ atFraction: num(obj(c).atFraction), kG: num(obj(c).kG) }))
+    .filter((c): c is { atFraction: number; kG: number } => c.atFraction != null && c.kG != null);
+  // four significant figures: the robot's arithmetic leaves float noise (0.9399999999999998) that would reach the code
+  const sig4 = (x: number) => Number(x.toPrecision(4));
+  return {
+    kG: sig4(Math.max(0, kG)),
+    kS: sig4(Math.max(0, kS)),
+    upVolts: up,
+    downVolts: num(v.downVolts),
+    neverFalls: v.neverFalls === true,
+    springOrTubing: v.springOrTubing === true,
+    checks,
+  };
+}
+
+/**
+ * Rough kV from a STEP (volts held, peak speed): kV ≈ (V − kS − gravity) / peak speed in units/s.  A lift's gravity
+ * helps going down and fights going up; an arm's varies with the angle, so it is left out (the estimate is rougher).
+ * Null when the step did not move or the result is not positive.
+ */
+export function kvFromStep(values: unknown, m: AnyKineticMechanism): number | null {
+  const v = obj(values);
+  const volts = num(v.volts);
+  const peak = num(v.peakTps);
+  const dir = num(v.direction) ?? 1;
+  const tpu = m.units === 'ticks' ? 1 : m.ticksPerUnit;
+  if (volts == null || peak == null || !(peak > 0) || !tpu || !(tpu > 0)) return null;
+  const gravity = m.gains.gravity === 'STATIC' ? dir * m.gains.kG : 0;
+  const kv = (volts - m.gains.kS - gravity) / (peak / tpu);
+  return kv > 0 && Number.isFinite(kv) ? kv : null;
+}
+
+/** kS from a NUDGE: the smallest breakaway power of the runs that moved, times the battery volts at the start. */
+export function ksFromNudge(values: unknown): number | null {
+  const r = readNudge(values);
+  if (!r) return null;
+  const volts = num(obj(values).batteryStartV) ?? 12;
+  const powers = r.runs.filter((x) => x.moved && x.breakawayPower != null).map((x) => x.breakawayPower as number);
+  if (!powers.length) return null;
+  return Math.min(...powers) * volts;
+}
+
+/**
+ * The quasistatic points of a RAMP for the kS and kV line: x = speed in units/s from timestamped position (at least
+ * 50 ms windows, §4.4.2(b)), y = |applied volts|, only while ramping (phase 1 forward, 3 reverse) and moving faster than
+ * `minSpeed` units/s.  Reverse points are mirrored so both directions fit one line.
+ */
+export function rampPoints(
+  columns: readonly string[] | null,
+  rows: readonly (readonly number[])[],
+  ticksPerUnit: number,
+  encoderSign: 1 | -1 = 1,
+  minSpeed = 0,
+): { x: number[]; y: number[] } {
+  const out = { x: [] as number[], y: [] as number[] };
+  if (!columns || !rows.length || !(ticksPerUnit > 0)) return out;
+  const ci = (n: string) => columns.indexOf(n);
+  const [it, ip, iv, ia] = [ci('tNanos'), ci('position'), ci('appliedVolts'), ci('aux1')];
+  if (it < 0 || ip < 0 || iv < 0 || ia < 0) return out;
+  const t = rows.map((r) => r[it] / 1e9);
+  const vel = velocityFromPosition(t, rows.map((r) => r[ip]));
+  rows.forEach((r, i) => {
+    const phase = r[ia];
+    if (phase !== 1 && phase !== 3) return;
+    const volts = r[iv];
+    const speed = (vel[i] * encoderSign) / ticksPerUnit;
+    if (!Number.isFinite(volts) || !Number.isFinite(speed) || volts === 0) return;
+    const s = Math.sign(volts);
+    const x = speed * s;
+    if (!(x > minSpeed)) return;
+    out.x.push(x);
+    out.y.push(Math.abs(volts));
+  });
+  return out;
+}
+
+/** One SETPOINT_RUN step (MechanismTests.SetpointRun). */
+export interface SetpointStep {
+  setpoint: number;
+  timeToTarget: number | null;
+  overshoot: number | null;
+  finalError: number | null;
+  reached: boolean;
+}
+
+/** A SETPOINT_RUN result's per-setpoint stats. */
+export function readSetpointSteps(values: unknown): SetpointStep[] {
+  const v = obj(values);
+  return (Array.isArray(v.steps) ? v.steps : []).map((s) => {
+    const o = obj(s);
+    return {
+      setpoint: num(o.setpoint) ?? NaN,
+      timeToTarget: num(o.timeToTargetS),
+      overshoot: num(o.overshoot),
+      finalError: num(o.finalError),
+      reached: o.reached === true,
+    };
+  });
+}
+
+/** Two setpoints to step between: 25% and 75% of the soft limits (position types), or of a speed (spinning types). */
+export function defaultStepPair(m: AnyKineticMechanism): [number, number] | null {
+  if (isPositionType(m.type)) {
+    const l = m.limits;
+    if (!l || !(l.max > l.min)) return null;
+    const at = (f: number) => Number((l.min + f * (l.max - l.min)).toPrecision(3));
+    return [at(0.25), at(0.75)];
+  }
+  if (m.type === 'flywheel' || m.type === 'roller') {
+    const g = m.gains;
+    const top = g.kV > 0 ? (6 - g.kS) / g.kV : m.units === 'ticks' ? 1500 : 20;
+    const r = (x: number) => Number(x.toPrecision(3));
+    return [r(top * 0.5), r(top)];
+  }
+  return null;
 }

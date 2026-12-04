@@ -27,8 +27,28 @@ public interface TuneIO {
     /** Monotonic time in nanoseconds (System.nanoTime on a robot, the simulated clock in the simulator). */
     long nanoTime();
 
-    /** Record the motor's run mode, direction, and zero-power behavior, then set RUN_WITHOUT_ENCODER and BRAKE. */
+    /**
+     * Record the motor's run mode, direction, and zero-power behavior, then set RUN_WITHOUT_ENCODER and BRAKE, and the
+     * direction the test's params name for this channel ({@code MechanismTests.Channels}). A second call keeps the first
+     * recording.
+     */
     void prepareForTest(int ch);
+
+    /**
+     * The zero-power behavior of a prepared motor during the test: FLOAT when {@code on}, BRAKE when not (the
+     * {@link #prepareForTest} default). SWEEP floats every motor so a student can move the mechanism by hand; HOLD PROBE
+     * floats while it searches for the volts where the mechanism starts to move. {@link #restore} puts back the
+     * recorded behavior. Ignored for a channel that is not prepared. Never throws.
+     */
+    void setFloat(int ch, boolean on);
+
+    /**
+     * The run mode {@link #prepareForTest} recorded for this motor (the mode the team's code left): the SDK's
+     * {@code DcMotor.RunMode} name ({@code "RUN_WITHOUT_ENCODER"}, {@code "RUN_USING_ENCODER"},
+     * {@code "RUN_TO_POSITION"}, or {@code "STOP_AND_RESET_ENCODER"}), or null when unknown or not prepared. The Run
+     * mode check reports it.
+     */
+    String previousRunMode(int ch);
 
     /** Put back everything {@link #prepareForTest} recorded (stop, fault, or OpMode end). Never throws. */
     void restore();

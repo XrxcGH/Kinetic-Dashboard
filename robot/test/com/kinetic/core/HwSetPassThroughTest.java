@@ -120,9 +120,38 @@ public class HwSetPassThroughTest {
 
     @Test
     public void aMissingPropListsEveryProp() {
-        String all = "hwSet needs prop: power, position, velocity, stop, currentLimit, or clearFault";
+        String all = "hwSet needs prop: power, position, velocity, stop, currentLimit, clearFault, signCheck,"
+                + " pairNudge, servoMin, servoMax, pwmLow, pwmHigh, or pwmEnable";
         assertEquals(all, refusal("t", "hwSet", "name", "lift", "value", 1));
         assertEquals(all, refusal("t", "hwSet", "prop", ""));
+        assertTrue(tester.calls.isEmpty());
+    }
+
+    @Test
+    public void theCheckAndServoPropsPassThroughWithANameAndAValue() {
+        // MECHANISM-TOOLS-SPEC §4.8 (T28): the core checks only the name and the value; the tester validates the rest
+        String[] props = {"signCheck", "servoMin", "servoMax", "pwmLow", "pwmHigh", "pwmEnable"};
+        for (String p : props) {
+            assertEquals("hwSet needs a device name", refusal("t", "hwSet", "prop", p, "value", 1));
+            assertEquals("hwSet " + p + " needs a value", refusal("t", "hwSet", "name", "wrist", "prop", p));
+        }
+        assertTrue(tester.calls.isEmpty());
+        // a pair nudge names both motors joined by a line break, which a configuration name cannot contain
+        assertEquals("Unknown property 'pairNudge'", refusal("t", "hwSet", "name", "liftLeft\nliftRight", "prop",
+                "pairNudge", "value", 0.2));
+        assertEquals("liftLeft\nliftRight|pairNudge|0.2", tester.calls.get(0));
+        assertEquals("Unknown property 'pwmLow'", refusal("t", "hwSet", "name", "wrist", "prop", "pwmLow", "value",
+                900));
+        assertEquals("wrist|pwmLow|900.0", tester.calls.get(1));
+    }
+
+    @Test
+    public void competitionModeRefusesTheChecksToo() {
+        core.setCompetitionVote(KineticCore.VOTE_CODE, true);
+        String msg = "Competition mode is on: device commands never run during competition (R704)";
+        assertEquals(msg, refusal("t", "hwSet", "name", "lift", "prop", "signCheck", "value", 0.2));
+        assertEquals(msg, refusal("t", "hwSet", "name", "a\nb", "prop", "pairNudge", "value", 0.2));
+        assertEquals(msg, refusal("t", "hwSet", "name", "wrist", "prop", "pwmEnable", "value", 0));
         assertTrue(tester.calls.isEmpty());
     }
 

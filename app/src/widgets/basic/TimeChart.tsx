@@ -8,9 +8,10 @@
 // (vertical ticks and shaded time spans in robot seconds, with labels).  Their labels go through the one collision-aware
 // label layout (robot/events.ts layoutMarkLabels): a label that has no room is left out, never drawn over another.
 // Without them the chart draws exactly as it always has.
-// Line options (MECHANISM-TOOLS §4.6.1, the same as item/7a's A2a): a series may be `dashed` (the non-color cue for a
-// setpoint) and `stepped` (each value held until the next sample, a staircase).  Both optional: a chart that uses
-// neither draws exactly as before.
+// Line options (MECHANISM-TOOLS §4.6.1, 7a A2a): a series may be `dashed` (the non-color cue for a setpoint), `stepped`
+// (each value held until the next sample, a staircase), and on the `right` axis (its own scale, labels, and the
+// `rightLabel` title); `zeroLine` draws a solid line at zero and widens the range to show it.  All optional: a chart
+// that uses none of them draws exactly as before.
 // Each line enters at the plot's left edge at its value there (windowStart), so nothing is drawn left of the plot under
 // the y labels; guide labels keep off the lines as drawn where one end of the guide is clear.
 import { useEffect, useRef } from 'react';
@@ -29,6 +30,11 @@ export interface ChartSeries {
   dashed?: boolean;
   /** Hold each value until the next sample (a staircase), for setpoints and other values that jump. */
   stepped?: boolean;
+  /**
+   * The y axis the line is drawn against (default 'left').  A right axis has its own scale and labels; it shows when at
+   * least one line stays on the left (with every line on the right, they share the one axis on the left).
+   */
+  axis?: 'left' | 'right';
 }
 
 /** A dashed horizontal reference line, such as "50 ms" on a latency plot or the 9 V brownout line. */
@@ -77,6 +83,10 @@ export interface TimeChartProps {
   guides?: ChartGuide[];
   /** Vertical ticks and shaded spans on the time axis, in robot seconds (labels only on charts with axes). */
   xMarks?: ChartXMark[];
+  /** A solid line at zero on the left axis; the range widens to show it (error plots). */
+  zeroLine?: boolean;
+  /** Title of the right axis ("Applied volts"), drawn up the right edge when the right axis shows. */
+  rightLabel?: string;
   /**
    * Draw only a faint ghost of the plot (well, grid, and frame; no labels, no hover) for a WidgetState overlay while
    * there is nothing to plot yet.
@@ -202,6 +212,45 @@ function niceStep(range: number, target: number): number {
 }
 
 /**
+ * The y range [lo, hi] for data from lo to hi (Infinity / -Infinity when there is none): a fixed minimum or maximum
+ * wins, an empty range opens to +-1, and an automatic end gets 8 % of padding.
+ */
+function fitRange(lo: number, hi: number, yMin: number | undefined, yMax: number | undefined): [number, number] {
+  if (!Number.isFinite(lo)) {
+    lo = 0;
+    hi = 1;
+  }
+  if (yMin != null) lo = yMin;
+  if (yMax != null) hi = yMax;
+  if (lo > hi) [lo, hi] = [hi, lo];
+  if (hi - lo < 1e-9) {
+    hi += 1;
+    lo -= 1;
+  } else if (yMin == null || yMax == null) {
+    const pad = (hi - lo) * 0.08;
+    if (yMin == null) lo -= pad;
+    if (yMax == null) hi += pad;
+  }
+  return [lo, hi];
+}
+
+/** The y labels of a scale from lo to hi on a plot `h` px tall from `top`, and the width of the widest (CSS px). */
+function yScaleLabels(ctx: CanvasRenderingContext2D, lo: number, hi: number, top: number, h: number): { step: number; labels: { y: number; text: string }[]; width: number } {
+  const step = niceStep(hi - lo, Math.max(2, Math.floor(h / 36)));
+  const decimals = step < 1 ? Math.min(3, Math.ceil(-Math.log10(step))) : 0;
+  const labels: { y: number; text: string }[] = [];
+  let width = 0;
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+    const y = top + (1 - (v - lo) / (hi - lo)) * h;
+    if (y < top + 5 || y > top + h - 5) continue;
+    const text = formatNumber(Math.abs(v) < step / 1e6 ? 0 : v, decimals);
+    labels.push({ y, text });
+    width = Math.max(width, ctx.measureText(text).width);
+  }
+  return { step, labels, width };
+}
+
+/**
  * A stepped line's points as a staircase: from each point the line runs level to the next point's x, then straight
  * up or down to it (points that share an x stay a vertical run).  With `endX`, the last value is held to that x (the
  * value stands until a new sample says otherwise).
@@ -226,6 +275,13 @@ export function staircase(xs: readonly number[], ys: readonly number[], endX?: n
 
 /** Dash pattern of a dashed line `lw` px wide: dashes and gaps long enough to read at any width (butt caps). */
 export const dashFor = (lw: number): [number, number] => [Math.max(7, lw * 4), Math.max(4, lw * 2.5)];
+
+/**
+ * The right axis title column (CSS px): 11 px text turned up the edge, its middle RIGHT_TITLE_MID in from the edge, and
+ * at least one em (12 px) clear of the axis labels, so the labels never read as part of the title.
+ */
+const RIGHT_TITLE_W = 24;
+const RIGHT_TITLE_MID = 6;
 
 function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   const rr = Math.max(0, Math.min(r, w / 2, h / 2));
@@ -457,16 +513,25 @@ function drawGuideLabels(
   });
 }
 
+/** The chart's default aria-label; with a right axis it says which lines are on it. */
+export function chartAriaLabel(series: readonly ChartSeries[], windowSec: number, rightLabel?: string): string {
+  const name = (s: ChartSeries) => s.label || s.topic;
+  const right = series.filter((s) => s.axis === 'right');
+  if (!right.length || right.length === series.length) return `Graph of ${series.map(name).join(', ')} over the last ${windowSec} seconds`;
+  const title = rightLabel?.trim() ? ` (${rightLabel.trim()})` : '';
+  return `Graph of ${series.filter((s) => s.axis !== 'right').map(name).join(', ')}, with ${right.map(name).join(', ')} on the right axis${title}, over the last ${windowSec} seconds`;
+}
+
 export function TimeChart({
-  series, width, height, windowSec = 10, yMin, yMax, paused, axes = true, grid = true, lineWidth = 1.75, bands, fill, guides, xMarks, ghost, ariaLabel,
+  series, width, height, windowSec = 10, yMin, yMax, paused, axes = true, grid = true, lineWidth = 1.75, bands, fill, guides, xMarks, zeroLine, rightLabel, ghost, ariaLabel,
 }: TimeChartProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hoverX = useRef<number | null>(null);
   const theme = useTheme((s) => s.theme);
   const frozenAt = useRef<number | null>(null);
   const period = useGraphPeriod();
-  const props = useRef({ series, windowSec, yMin, yMax, axes, grid, lineWidth, bands, paused, fill, guides, xMarks, ghost, period });
-  props.current = { series, windowSec, yMin, yMax, axes, grid, lineWidth, bands, paused, fill, guides, xMarks, ghost, period };
+  const props = useRef({ series, windowSec, yMin, yMax, axes, grid, lineWidth, bands, paused, fill, guides, xMarks, zeroLine, rightLabel, ghost, period });
+  props.current = { series, windowSec, yMin, yMax, axes, grid, lineWidth, bands, paused, fill, guides, xMarks, zeroLine, rightLabel, ghost, period };
   // The size lives in a ref so a card glide (width / height change every frame) does not restart the draw loop.
   const size = useRef({ width, height });
   size.current = { width, height };
@@ -508,7 +573,7 @@ export function TimeChart({
         now = frozenAt.current;
       }
       // What the chart looks like (redrawn right away) and which samples it shows (redrawn at most once per period).
-      const view = `${hoverX.current}|${theme}|${pal.stamp}|${width}x${height}|${JSON.stringify([p.series, p.windowSec, p.yMin, p.yMax, p.bands, p.axes, p.grid, p.fill, p.lineWidth, p.ghost, p.guides, p.xMarks])}`;
+      const view = `${hoverX.current}|${theme}|${pal.stamp}|${width}x${height}|${JSON.stringify([p.series, p.windowSec, p.yMin, p.yMax, p.bands, p.axes, p.grid, p.fill, p.lineWidth, p.ghost, p.guides, p.xMarks, p.zeroLine, p.rightLabel])}`;
       const data = `${now}|${p.series.map((s) => getSeries(s.topic)?.t.length ?? 0).join(',')}`;
       if (view === lastView) {
         if (data === lastData) return;
@@ -528,9 +593,14 @@ export function TimeChart({
       const windowSecs = p.windowSec > 0 ? p.windowSec : 10;
       const t0 = now - windowSecs;
       // Visible data and y range: the samples inside the window, plus each line's value at the window's left edge
-      // (windowStart), not the sample before the window itself.
+      // (windowStart), not the sample before the window itself.  Lines on the right axis get their own range (only
+      // while a line stays on the left).
+      const split = p.series.some((s) => s.axis === 'right') && p.series.some((s) => s.axis !== 'right');
+      const rightOf = (si: number) => split && p.series[si].axis === 'right';
       let lo = Infinity;
       let hi = -Infinity;
+      let loR = Infinity;
+      let hiR = -Infinity;
       const visible = p.series.map((s, si) => {
         const data = getSeries(s.topic);
         if (!data || data.t.length === 0) return null;
@@ -544,14 +614,28 @@ export function TimeChart({
           : ws.edge;
         // The hover readout reads from the sample before the window, as it always has.
         const hoverFrom = Math.max(0, lowerBound(data.t, t0) - 1);
+        const onRight = rightOf(si);
         if (edge != null) {
-          if (edge < lo) lo = edge;
-          if (edge > hi) hi = edge;
+          if (onRight) {
+            if (edge < loR) loR = edge;
+            if (edge > hiR) hiR = edge;
+          } else {
+            if (edge < lo) lo = edge;
+            if (edge > hi) hi = edge;
+          }
         }
-        for (let i = start; i < end; i++) {
-          const v = data.v[i];
-          if (v < lo) lo = v;
-          if (v > hi) hi = v;
+        if (onRight) {
+          for (let i = start; i < end; i++) {
+            const v = data.v[i];
+            if (v < loR) loR = v;
+            if (v > hiR) hiR = v;
+          }
+        } else {
+          for (let i = start; i < end; i++) {
+            const v = data.v[i];
+            if (v < lo) lo = v;
+            if (v > hi) hi = v;
+          }
         }
         return { data, start, end, edge, hoverFrom };
       });
@@ -564,51 +648,49 @@ export function TimeChart({
         lo = Math.min(lo, g.value);
         hi = Math.max(hi, g.value);
       }
-      if (!Number.isFinite(lo)) {
-        lo = 0;
-        hi = 1;
+      if (p.zeroLine) {
+        lo = Math.min(lo, 0);
+        hi = Math.max(hi, 0);
       }
-      if (p.yMin != null) lo = p.yMin;
-      if (p.yMax != null) hi = p.yMax;
-      if (lo > hi) [lo, hi] = [hi, lo];
-      if (hi - lo < 1e-9) {
-        hi += 1;
-        lo -= 1;
-      } else if (p.yMin == null || p.yMax == null) {
-        const pad = (hi - lo) * 0.08;
-        if (p.yMin == null) lo -= pad;
-        if (p.yMax == null) hi += pad;
-      }
+      [lo, hi] = fitRange(lo, hi, p.yMin, p.yMax);
+      [loR, hiR] = fitRange(loR, hiR, undefined, undefined);
 
       // Axis labels need room: a short or narrow chart keeps only the plot.
       const showX = p.axes && !p.ghost && height >= 78;
-      const right = 1;
       const top = p.axes ? 1 : 2;
       const bottom = showX ? 20 : p.axes ? 1 : 2;
       const h = Math.max(1, height - top - bottom);
       // The y labels (and so their step) depend only on the height and the range, so they are made first and the
       // left gutter is sized from the widest one: any value range ("-90.5", "-12345.25") fits inside the canvas.  When
       // the widest label would take over a third of the chart, the chart keeps only the plot instead of cutting it.
-      const yStep = niceStep(hi - lo, Math.max(2, Math.floor(h / 36)));
-      const decimals = yStep < 1 ? Math.min(3, Math.ceil(-Math.log10(yStep))) : 0;
       ctx.font = `11px ${pal.mono}`;
-      const yLabels: { y: number; text: string }[] = [];
-      let labelW = 0;
-      if (p.axes && !p.ghost && width >= 150 && height >= 54) {
-        for (let v = Math.ceil(lo / yStep) * yStep; v <= hi; v += yStep) {
-          const y = top + (1 - (v - lo) / (hi - lo)) * h;
-          if (y < top + 5 || y > top + h - 5) continue;
-          const text = formatNumber(Math.abs(v) < yStep / 1e6 ? 0 : v, decimals);
-          yLabels.push({ y, text });
-          labelW = Math.max(labelW, ctx.measureText(text).width);
-        }
-      }
-      const yGutter = Math.ceil(labelW) + Y_LABEL_GAP + Y_LABEL_EDGE;
+      const labeled = p.axes && !p.ghost && width >= 150 && height >= 54;
+      const yScale = labeled ? yScaleLabels(ctx, lo, hi, top, h) : { step: niceStep(hi - lo, Math.max(2, Math.floor(h / 36))), labels: [], width: 0 };
+      const yStep = yScale.step;
+      const yLabels = yScale.labels;
+      const yGutter = Math.ceil(yScale.width) + Y_LABEL_GAP + Y_LABEL_EDGE;
       const showY = yLabels.length > 0 && yGutter <= width / 3;
       const left = showY ? Math.max(Math.min(60, Math.max(38, width * 0.13)), yGutter) : 1;
+      // The right axis: its labels (and the title up the edge, cut to the plot's height) in a gutter of their own, shown
+      // only while both gutters together leave the plot at least half the chart.
+      const rScale = split && labeled ? yScaleLabels(ctx, loR, hiR, top, h) : null;
+      let rTitle = '';
+      if (rScale && p.rightLabel?.trim()) {
+        const room = h - 8;
+        rTitle = p.rightLabel.trim();
+        if (ctx.measureText(rTitle).width > room) {
+          while (rTitle.length > 1 && ctx.measureText(`${rTitle}…`).width > room) rTitle = rTitle.slice(0, -1);
+          rTitle = rTitle.length > 1 && room >= 24 ? `${rTitle}…` : '';
+        }
+      }
+      const rGutter = rScale ? Math.ceil(rScale.width) + Y_LABEL_GAP + Y_LABEL_EDGE + (rTitle ? RIGHT_TITLE_W : 0) : 0;
+      const showR = !!rScale && rScale.labels.length > 0 && rGutter <= width / 3 && (showY ? left : 0) + rGutter <= width / 2;
+      const right = showR ? rGutter : 1;
       const w = Math.max(1, width - left - right);
       const xOf = (t: number) => left + ((t - t0) / windowSecs) * w;
       const yOf = (v: number) => top + (1 - (v - lo) / (hi - lo)) * h;
+      const yOfR = (v: number) => top + (1 - (v - loR) / (hiR - loR)) * h;
+      const yFor = (si: number) => (rightOf(si) ? yOfR : yOf);
       const radius = p.axes ? Math.min(pal.radius, 10) : 0;
 
       // Plot area: a rounded well (charts with axes only).
@@ -655,6 +737,19 @@ export function TimeChart({
       // Overlays under the lines: shaded spans, ticks, and dashed guides.
       if (p.xMarks?.length) drawXMarkShapes(ctx, p.xMarks, xOf, left, w, top, h, now);
       if (p.guides?.length) drawGuideLines(ctx, p.guides, yOf, left, w, top, h, pal);
+      // The zero line: solid, in the muted text color (4.5:1 on the plot in both themes; the border colors are
+      // fainter than the 3:1 a line that carries meaning needs), under the lines.
+      if (p.zeroLine) {
+        const y = Math.round(yOf(0)) + 0.5;
+        if (y >= top && y <= top + h) {
+          ctx.strokeStyle = pal.text;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(left, y);
+          ctx.lineTo(left + w, y);
+          ctx.stroke();
+        }
+      }
 
       // Lines, decimated to min/max per pixel column.
       ctx.lineJoin = 'round';
@@ -667,6 +762,7 @@ export function TimeChart({
         const { data, start, end, edge } = vis;
         const s = p.series[si];
         const color = resolveColor(s.color, si);
+        const yAt = yFor(si);
         let xs: number[] = [];
         let ys: number[] = [];
         let col = -1;
@@ -686,7 +782,7 @@ export function TimeChart({
         const flush = s.stepped
           ? (x: number) => {
               for (const v of [cfirst, cmin, cmax, clast]) {
-                const y = yOf(v);
+                const y = yAt(v);
                 if (ys.length && xs[xs.length - 1] === x && ys[ys.length - 1] === y) continue;
                 xs.push(x);
                 ys.push(y);
@@ -694,10 +790,10 @@ export function TimeChart({
             }
           : (x: number) => {
               xs.push(x);
-              ys.push(yOf(cmin));
+              ys.push(yAt(cmin));
               if (cmax !== cmin) {
                 xs.push(x);
-                ys.push(yOf(cmax));
+                ys.push(yAt(cmax));
               }
             };
         // Every sample from start on lies inside the window; a stepped line's points are still kept to the plot's
@@ -769,6 +865,19 @@ export function TimeChart({
           ctx.textBaseline = 'middle';
           for (const l of yLabels) ctx.fillText(l.text, left - Y_LABEL_GAP, l.y);
         }
+        if (showR && rScale) {
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          for (const l of rScale.labels) ctx.fillText(l.text, left + w + Y_LABEL_GAP, l.y);
+          if (rTitle) {
+            ctx.save();
+            ctx.translate(width - Y_LABEL_EDGE - RIGHT_TITLE_MID, top + h / 2);
+            ctx.rotate(-Math.PI / 2);
+            ctx.textAlign = 'center';
+            ctx.fillText(rTitle, 0, 0);
+            ctx.restore();
+          }
+        }
         if (showX) {
           ctx.textBaseline = 'top';
           for (let s = 0; s <= windowSecs + 1e-9; s += tStep) {
@@ -811,7 +920,7 @@ export function TimeChart({
           const v = vis.data.v[i];
           rows.push({ label: p.series[si].label || leafName(p.series[si].topic), value: formatNumber(v), color });
           // Marker where the cursor meets the line.
-          const y = yOf(v);
+          const y = yFor(si)(v);
           if (y >= top && y <= top + h) {
             ctx.beginPath();
             ctx.arc(hx, y, 3.5, 0, Math.PI * 2);
@@ -885,7 +994,7 @@ export function TimeChart({
       ref={canvasRef}
       className="bw-chart"
       role="img"
-      aria-label={ariaLabel ?? `Graph of ${series.map((s) => s.label || s.topic).join(', ')} over the last ${windowSec} seconds`}
+      aria-label={ariaLabel ?? chartAriaLabel(series, windowSec, rightLabel)}
       style={{ width, height, display: 'block' }}
       onMouseMove={(e) => {
         const el = e.currentTarget;

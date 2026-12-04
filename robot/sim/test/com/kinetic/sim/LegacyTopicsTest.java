@@ -26,7 +26,9 @@ import static org.junit.Assert.assertTrue;
  *
  * <p>A new demo topic is a deliberate change: add it to {@link #DEMO_TOPICS} in the same commit. Other profiles add
  * their own names in their own lists; they never change these. The topic registry is one per JVM, so the run-sim-tests
- * scripts run this class first (a test that publishes other topics would otherwise show up here).
+ * scripts run this class first (a test that publishes other topics would otherwise show up here), and the demo's names
+ * are read before the mechanisms profile runs ({@link #MECHANISM_TOPICS}: the demo's names and types plus new names
+ * only).
  */
 public class LegacyTopicsTest {
     /**
@@ -108,20 +110,57 @@ public class LegacyTopicsTest {
             {"Sim/Fault/overCurrent", "boolean"},
             {"Sim/Loop delay ms", "double"}};
 
+    /**
+     * What the mechanisms profile adds to the demo's topics with its TeleOp running (plan item 7a S2): the Lift and Arm
+     * live gains, the lift's target number (the arm's, "Arm/Target deg", is the demo's own), and the two controllers'
+     * readouts. Only new names: every demo topic keeps its name and type.
+     */
+    static final String[][] MECHANISM_TOPICS = {
+            {"Arm/AppliedVolts", "double"},
+            {"Arm/AtTarget", "boolean"},
+            {"Arm/Error", "double"},
+            {"Arm/Goal", "double"},
+            {"Arm/Measured", "double"},
+            {"Arm/Output", "double"},
+            {"Arm/Setpoint", "double"},
+            {"Arm/Velocity", "double"},
+            {"Arm/kA", "double"},
+            {"Arm/kD", "double"},
+            {"Arm/kG", "double"},
+            {"Arm/kI", "double"},
+            {"Arm/kP", "double"},
+            {"Arm/kS", "double"},
+            {"Arm/kV", "double"},
+            {"Lift/AppliedVolts", "double"},
+            {"Lift/AtTarget", "boolean"},
+            {"Lift/Error", "double"},
+            {"Lift/Goal", "double"},
+            {"Lift/Measured", "double"},
+            {"Lift/Output", "double"},
+            {"Lift/Setpoint", "double"},
+            {"Lift/Target in", "double"},
+            {"Lift/Velocity", "double"},
+            {"Lift/kA", "double"},
+            {"Lift/kD", "double"},
+            {"Lift/kG", "double"},
+            {"Lift/kI", "double"},
+            {"Lift/kP", "double"},
+            {"Lift/kS", "double"},
+            {"Lift/kV", "double"}};
+
     static KineticSim sim;
+    /** Every topic name and type after the idle demo (read before the mechanisms profile adds its own). */
+    static Map<String, String> demoPublished;
+    /** Every topic after three more seconds with the demo's TeleOp running (OpMode state and telemetry lines). */
+    static Map<String, String> demoTeleOpPublished;
+    /** The same after the mechanisms profile's setup and three seconds of its TeleOp. */
+    static Map<String, String> mechanismsPublished;
+    static KineticSim mech;
 
     /** The demo robot with default flags: KineticSim.main's seed step, then run()'s registrations, then idle steps. */
     @BeforeClass
     public static void setUpDemo() {
-        sim = new KineticSim();
-        sim.applySeed(KineticSim.defaultSeed(KineticSim.PROFILE_DEMO));
-        for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
-                Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
-            sim.motors.put(m, new double[3]);
-        }
-        for (String s : new String[]{Hardware.FEEDER, Hardware.LEFT_INTAKE_SERVO, Hardware.RIGHT_INTAKE_SERVO}) {
-            sim.crServos.put(s, new double[3]);
-        }
+        sim = newDemo();
         Kinetic.setFieldFrame("pedro");
         Kinetic.tunables(BioBuzzConstants.class);
         KineticSim.route();
@@ -135,6 +174,59 @@ public class LegacyTopicsTest {
         sim.simHubs.readToggles();
         KineticSim.loopDelayMs();
         for (int tick = 0; tick < 150; tick++) sim.step(tick);
+        demoPublished = published();
+
+        // the demo's TeleOp (a second demo robot, so the idle one above stays idle): what any running OpMode adds
+        KineticSim demoRun = newDemo();
+        demoRun.setUpRoleTopics();
+        demoRun.simHubs.readToggles();
+        KineticSim.SimOpModeControl demoOps = demoRun.new SimOpModeControl();
+        demoOps.init("Manual TeleOp");
+        demoRun.step(0);
+        demoOps.start();
+        for (int tick = 1; tick < 150; tick++) demoRun.step(tick);
+        demoTeleOpPublished = published();
+        demoOps.stop();
+        demoRun.step(150);
+
+        // --profile mechanisms: the same setup plus the rig (KineticSim.main and run()), then its TeleOp for 3 s
+        mech = new KineticSim();
+        mech.applySeed(KineticSim.defaultSeed(KineticSim.PROFILE_MECHANISMS));
+        mech.mechRig = new KineticSim.MechanismRig(null, KineticSim.configuredDevices());
+        mech.simHubs = new KineticSim.SimHubs(mech, KineticSim.defaultHubs(KineticSim.PROFILE_MECHANISMS));
+        for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
+                Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
+            mech.motors.put(m, new double[3]);
+        }
+        for (String s : new String[]{Hardware.FEEDER, Hardware.LEFT_INTAKE_SERVO, Hardware.RIGHT_INTAKE_SERVO}) {
+            mech.crServos.put(s, new double[3]);
+        }
+        mech.mechRig.addDevices(mech.motors, mech.servos);
+        mech.setUpRoleTopics();
+        mech.mechRig.setUpTopics();
+        mech.simHubs.readToggles();
+        KineticSim.SimOpModeControl ops = mech.new SimOpModeControl();
+        ops.init("Manual TeleOp");
+        mech.step(0);
+        ops.start();
+        for (int tick = 1; tick < 150; tick++) mech.step(tick);
+        mechanismsPublished = published();
+        ops.stop();
+        mech.step(150);
+    }
+
+    /** A demo robot's motors and servos (what {@code KineticSim.run} maps before its setup). */
+    private static KineticSim newDemo() {
+        KineticSim s = new KineticSim();
+        s.applySeed(KineticSim.defaultSeed(KineticSim.PROFILE_DEMO));
+        for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
+                Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
+            s.motors.put(m, new double[3]);
+        }
+        for (String c : new String[]{Hardware.FEEDER, Hardware.LEFT_INTAKE_SERVO, Hardware.RIGHT_INTAKE_SERVO}) {
+            s.crServos.put(c, new double[3]);
+        }
+        return s;
     }
 
     private static Map<String, String> published() {
@@ -152,7 +244,7 @@ public class LegacyTopicsTest {
     @Test
     public void legacyTopicsKeepTheirNamesAndTypes() {
         assertEquals(21 + 4, pinned(LEGACY).size());
-        Map<String, String> now = published();
+        Map<String, String> now = demoPublished;
         for (String[] r : LEGACY) {
             assertNotNull("missing legacy topic " + r[0], now.get(r[0]));
             assertEquals("type of " + r[0], r[1], now.get(r[0]));
@@ -161,7 +253,7 @@ public class LegacyTopicsTest {
 
     @Test
     public void idleDemoPublishesExactlyThePinnedTopics() {
-        Map<String, String> now = published();
+        Map<String, String> now = demoPublished;
         Map<String, String> want = pinned(DEMO_TOPICS);
         Map<String, String> extra = new TreeMap<String, String>(now);
         extra.keySet().removeAll(want.keySet());
@@ -214,14 +306,34 @@ public class LegacyTopicsTest {
     }
 
     @Test
-    public void unbuiltProfilesSayWhatToDoInstead() {
-        assertTrue(KineticSim.isBuilt(KineticSim.PROFILE_DEMO));
-        assertTrue(KineticSim.isBuilt(KineticSim.PROFILE_DRIVE));
-        assertFalse(KineticSim.isBuilt(KineticSim.PROFILE_MECHANISMS));
-        String mech = KineticSim.notBuiltYet(KineticSim.PROFILE_MECHANISMS);
-        assertTrue(mech.startsWith("The mechanisms profile is not built yet"));
-        assertTrue(mech.contains("mechanism tools"));
-        assertTrue(mech.contains("Run without --profile for the demo robot"));
-        assertTrue(mech.endsWith("--profile drive for Drive Tuning."));
+    public void theMechanismsProfileDefaultsToThreeHubs() {
+        assertEquals(2, KineticSim.defaultHubs(KineticSim.PROFILE_DEMO));
+        assertEquals(2, KineticSim.defaultHubs(KineticSim.PROFILE_DRIVE));
+        assertEquals(3, KineticSim.defaultHubs(KineticSim.PROFILE_MECHANISMS));
+    }
+
+    @Test
+    public void theMechanismsProfileKeepsEveryDemoTopicAndAddsOnlyNewNames() {
+        // compared with the demo running its own TeleOp, so the OpMode state and telemetry lines count as the demo's
+        Map<String, String> now = mechanismsPublished;
+        assertTrue(demoTeleOpPublished.keySet().containsAll(demoPublished.keySet()));
+        for (Map.Entry<String, String> e : demoTeleOpPublished.entrySet()) {
+            assertEquals("demo topic " + e.getKey() + " kept with its type", e.getValue(), now.get(e.getKey()));
+        }
+        Map<String, String> added = new TreeMap<String, String>(now);
+        added.keySet().removeAll(demoTeleOpPublished.keySet());
+        assertEquals(pinned(MECHANISM_TOPICS), added);
+        for (String name : added.keySet()) assertFalse(name, pinned(DEMO_TOPICS).containsKey(name));
+    }
+
+    @Test
+    public void theMechanismsTeleOpHoldsTheLiftAndArmAtTheirTargets() {
+        // targets 0: the lift rests at the bottom (its switch pressed) and the arm on its rest stop
+        assertTrue(mech.mechRig.liftDown());
+        assertEquals(KineticSim.MechanismRig.ARM_REST_DEG, mech.mechRig.armPlant.angleDeg(), 1.0);
+        // the plant-backed motors report into the device maps (power, position, velocity, amps) and the wrist holds
+        assertEquals(4, mech.motors.get(KineticSim.MechanismRig.LIFT_LEFT).length);
+        assertEquals(0.5, mech.servos.get(KineticSim.MechanismRig.WRIST)[0], 0);
+        assertEquals(0, sim.servos.size());
     }
 }
