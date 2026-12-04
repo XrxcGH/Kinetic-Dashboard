@@ -1,7 +1,7 @@
 # UI audit (`npm run audit:ui`)
 
 A repeatable layout check for Kinetic. It opens every page of the renderer in headless Edge or Chrome, in several
-window sizes, themes, UI scales, team colors, and robot states, and reports text that is cut off, text drawn over
+window sizes, themes (modes), UI scales, theme colors, and robot states, and reports text that is cut off, text drawn over
 other text, uneven padding and spacing, small text and click targets, low contrast, and canvas labels (the Field
 widget, graphs, the route layer) that collide with each other, with dots, or with lines.
 
@@ -20,7 +20,7 @@ npx vite --port 5180 --strictPort   # Vite dev server, http://localhost:5180 (le
 # chip with a brownout (see "What it visits"; the Device tester's trip latches a fault for the chip either way).
 npm run audit:ui -- --quick         # about 3 minutes: 1366x768, plus three pages at 1000x640
 npm run audit:ui                    # full run, about 8 to 10 minutes
-npm run audit:ui -- --matrix        # the full run plus 150 % at every size and the accent sweep (release check)
+npm run audit:ui -- --matrix        # the full run plus 150 % at every size and the theme sweep (release check)
 npm run audit:ui -- --quick --states competition   # only the competition mode passes
 ```
 
@@ -38,10 +38,11 @@ Options (after `--`):
 | `--browser PATH` | Edge, then Chrome | Browser executable (or set `UI_AUDIT_BROWSER`) |
 | `--settle MS` | 450 quick / 600 full | Wait after each navigation before measuring |
 | `--headful` | off | Show the browser (for debugging the audit itself) |
-| `--matrix` | off | Full run only: adds every page at 1024x640, 1366x768, 1920x1080, and 2560x1440 at 150 % (and 2560x1440 at 125 %), both themes, and the accent sweep. The whole TITLEBAR-SPEC section 11 matrix; run it before a release |
-| `--sweep` | off | Adds only the accent sweep (also with `--quick`): the Dashboard at 1024x640 x 125 %, both themes, side panel open, once per team-color preset of `src/lib/accentPresets.ts` (Gold is one of them) |
+| `--matrix` | off | Full run only: adds every page at 1024x640, 1366x768, 1920x1080, and 2560x1440 at 150 % (and 2560x1440 at 125 %), both themes, and the theme sweep. The whole TITLEBAR-SPEC section 11 matrix; run it before a release |
+| `--sweep` | off | Adds only the theme sweep (also with `--quick`): the Dashboard at 1024x640 x 125 %, both modes, side panel open, once per preset of `src/lib/themePresets.ts`, plus two custom themes (`#f5e56b` linked, and `#1a1a1a` with a `#00ffff` accent) that also visit Settings (THEME-SPEC 5.3) |
 | `--app-settings JSON` | none | App settings seeded into every combo, on top of the standard ones, for example `'{"textInputSendButton":false}'` (or set `UI_AUDIT_APP_SETTINGS`). A key set to `null` is removed, so the app uses its default. For competition mode, use the `competition` state (`--states competition`) instead: seeding `competitionMode` into every combo keeps the connected passes from connecting |
 | `--states a,b` | every state | Only the combos in these robot states: `connected`, `disconnected`, `competition`, `teleop`, and `auto` (`running` is both OpMode passes). Combines with `--quick`, `--pages`, and the rest |
+| `--colored` | off | Only the combos with theme colors: Slate and the light custom primary `#f5e56b` (both modes), the custom `#2f6f8f` / `#e0a040` combos, and with `--sweep` every preset. A targeted run after a theme change. Combines with `--quick`, `--pages`, `--states`, and the rest |
 | `--list` | off | Print the combos the other options select, one JSON line each (id, robot state, theme, size, scale, pages, seeded app settings, and `faultChip`), and exit. Needs no app, simulator, or browser (the simulator is assumed reachable) |
 | `--self-test-lock` | off | Run the OpMode lock through a made-up schedule of page visits, print its trace as one JSON line, and exit (for `tests/uiAuditOpModeLock.test.mjs`). Needs no app, simulator, or browser |
 
@@ -195,7 +196,7 @@ missing is skipped (with a note in the report where it says so), never reported 
 | `visitTabs`, `visitViewSwitches` | every page | deep | a tab list; a row of 2 to 5 `aria-pressed` buttons | shared |
 | `visitDashboard` (side panel, Widgets, Topics, `visitMenus`, `visitEditMenu`, shortcuts, About, widget settings) | Dashboard | deep | the title bar's menus; a widget with a settings button | shared |
 | `visitMenus` | each page | `shellMenus` (level-4 run) | the title bar's menu bar | shared |
-| `visitSidePanel` | Dashboard | `sidePanel` (plain-browser run, accent sweep) | | shared |
+| `visitSidePanel` | Dashboard | `sidePanel` (plain-browser run, theme sweep) | | shared |
 | `visitFieldExport` | Dashboard | deep | a Field widget with Export PNG (`HAS_FIELD_EXPORT`) | shared |
 | `visitTextInput` (last on the Dashboard; reloads the app) | Dashboard | deep, `textInput` | typing: connected, `textInputSendButton: false` (dark) | shared |
 | `visitAutoBuilder` (+ `visitAutoBuilderExport`) | Auto Builder | every combo; the rest deep | File list drawer: under 1180 px; No-go areas: `HAS_NOGO_SETTING` | shared |
@@ -214,7 +215,7 @@ missing is skipped (with a note in the report where it says so), never reported 
 | Window sizes | 1366x768; `min` 1000x640 for Drive Tuning, and for Hardware and Settings (deep) | 1024x640, 1366x768, 1600x900, 1920x1080, 2560x1440 (deep); 1024, 1366, 1920 for the other passes; `min` 1000x640 (Kinetic's smallest window, DEFAULT-TABS-SPEC 9): the Dashboard (deep), Drive Tuning, and Hardware and Settings (deep: the Device tester and Robot health) | |
 | Themes | dark, light | dark, light | |
 | UI scale | 100 %, 125 % | 100 %, 125 % (1024, 1366, 1920) | 125 % at 2560x1440; 150 % at 1024, 1366, 1920, and 2560 |
-| Team color | default, Gold `#c58a0a` | default, Gold | the accent sweep: every preset at 1024x640 x 125 % (`--sweep` alone adds just this) |
+| Theme colors | default; custom linked `#f5e56b` (1366x768 light); custom `#2f6f8f` / `#e0a040` (1000x640 light, Hardware and Settings) | default; Slate (1366x768) and custom linked `#f5e56b` (1920x1080), both modes; custom `#2f6f8f` / `#e0a040` (1000x640 light Hardware and Settings, and both `titlebarLevel=4` runs) | the theme sweep: every preset, plus two custom themes, at 1024x640 x 125 % (`--sweep` alone adds just this) |
 | Robot | connected to the simulator, disconnected | the same, at 1024, 1366, and 1920 (disconnected) | |
 | Competition mode | 1366x768, both themes: Dashboard, Drive Station, Settings, Logs & Recordings, and Robot Web Apps, with `competitionMode: true` (no robot connection on purpose) | the same at 1024x640 and 1366x768 | |
 | OpMode running | "Manual TeleOp", then the first autonomous | the same, at two sizes | |
@@ -223,12 +224,12 @@ missing is skipped (with a note in the report where it says so), never reported 
 | Fault chip | 1000x640, both themes, also narrowed until it says "Fault" | the same, plus 1024x640, both themes | |
 
 Settings are set the way the app stores them in a browser: `kinetic.theme`, `kinetic.uiScale` (CSS zoom),
-`kinetic.appSettings.accentColor`, `kinetic.connection` (host and port of `--sim`); "disconnected" presses
+`kinetic.appSettings.themeColors` (the combo's `colors`; the legacy `accentColor` is removed), `kinetic.connection` (host and port of `--sim`); "disconnected" presses
 Disconnect in the connection bar; "competition" seeds `competitionMode: true` (below) and presses nothing, because
 the app never connects with that setting on (API-DESIGN 8.6).
 
 **App settings seed** (`cfg.appSettings`): `prelude.js` merges an object of app settings into `kinetic.appSettings`
-the same way as the team color, on every load (a key set to `null` is removed, so the app uses its default). Every
+the same way as the theme colors, on every load (a key set to `null` is removed, so the app uses its default). Every
 combo gets `APP_SETTINGS` from `audit.mjs`, then its own keys, then `--app-settings`. Today that is a 6-digit team
 number, `teamIdentity: { number: "888888" }` (the longest the app takes), so the status bar's "Team 888888" label is
 checked at every size; the plain-browser run sets `teamIdentity: null` (no team, the app's default), and the deep
@@ -274,7 +275,7 @@ afterwards (an OpMode that was already running is left alone).
 | `titlebar-overlap` | high | The centered title (`.tb-center`) runs into the menus (`.tb-left`), the quick actions (`.tb-actions`), or the caption-button reserve (the bar's right padding, `--titlebar-reserve-right`); or the quick actions run into the reserve |
 | `titlebar-height` | medium | `.titlebar` is not `--titlebar-h` tall (within 0.5 CSS px), `--titlebar-h` is not a px length, or it is under 40 px |
 | `tabstrip-tool-clip` | high | The Dashboard tab-strip tools (`.dash-strip-tools`: Auto tabs, Lock, Saved, the side-panel toggle) are wider than their group, or a tool is cut by the group or the strip, at any fit level |
-| `tabstrip-tool-contrast` | medium | On `--tabstrip-bg` (team-derived): tool text under 4.5:1, or under 3:1 for icons, a visible button border, a pressed fill, the Auto tabs switch track (its border when off, its fill when on or paused) and its thumb against the track, or the focus ring color (`--tabstrip-tool-ring`, the tab text, drawn after a 2 px gap of the strip; `--card-head-text` on a build without that token). Disabled controls are exempt. TITLEBAR-SPEC 4.3; the accent sweep runs it for every preset |
+| `tabstrip-tool-contrast` | medium | On `--tabstrip-bg` (team-derived): tool text under 4.5:1, or under 3:1 for icons, a visible button border, a pressed fill, the Auto tabs switch track (its border when off, its fill when on or paused) and its thumb against the track, or the focus ring color (`--tabstrip-tool-ring`, the tab text, drawn after a 2 px gap of the strip; `--card-head-text` on a build without that token). Disabled controls are exempt. TITLEBAR-SPEC 4.3; the theme sweep runs it for every preset |
 | `statusbar-fault-fit` | high | Status bar fault chip screens only: a part of the status bar runs past its content box (`shell/useFitLevel.ts` `overflows()`), the fault chip runs outside the bar or the window, its text is cut, its accessible name does not start with its full text ("Fault: …", the bar's live announcement), or it has no tooltip |
 | `hscroll` | low | A small box scrolls sideways, or a canvas of placed items does (a box whose overflowing content has only absolutely positioned children, like the dashboard grid, where widgets keep their x / y and narrow windows scroll instead) |
 

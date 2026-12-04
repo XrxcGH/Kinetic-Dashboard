@@ -1,0 +1,263 @@
+/* Settings > Appearance > Theme (ThemeCard.tsx, THEME-SPEC section 4): the preset gallery, the Custom colors with two
+   color pickers, the notices, and Revert to default.  The gallery's mini windows take their colors from inline styles
+   (each card in its own theme); everything else uses the app's tokens.  The pickers sit side by side when the card is
+   640 px or wider (container query) and stack below that. */
+
+.tc {
+  container-type: inline-size;
+  container-name: themecard;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+}
+
+/* ------------------------------------------------------------------ gallery */
+.tc-gallery {
+  display: grid;
+  /* At least 136 px a card, and at most five a row, so a wide card shows two even rows of five. */
+  --tc-gap: var(--space-3, 12px);
+  grid-template-columns: repeat(auto-fill, minmax(max(136px, calc((100% - 4 * var(--tc-gap)) / 5)), 1fr));
+  gap: var(--tc-gap);
+  /* room for the 2 px selected ring (offset 2 px) of the edge cards */
+  padding: 4px;
+  margin: -4px;
+}
+.tc-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 104px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 12px);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast, 120ms) var(--ease, ease-out), transform var(--dur-fast, 120ms) var(--ease, ease-out),
+    box-shadow var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.tc-tile:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+.tc-tile:active {
+  transform: none;
+}
+.tc-tile:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+/* Selected: a 2 px accent ring outside the card (no layout shift), plus the check and "Selected" (never color alone). */
+.tc-tile.is-on {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.tc-tile.is-on:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+/* The mini window: a title bar with "Aa", a tab strip with one active pill, and a body with an accent line and a
+   primary button chip. */
+.tc-mini {
+  display: flex;
+  flex-direction: column;
+  height: 62px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm, 8px);
+  overflow: hidden;
+}
+.tc-mini-head {
+  flex: none;
+  height: 18px;
+  padding: 0 7px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+}
+.tc-mini-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 13px;
+  padding: 0 6px;
+}
+.tc-mini-pill {
+  width: 24px;
+  height: 8px;
+  border-radius: 4px;
+}
+.tc-mini-tab {
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+  opacity: 0.6;
+}
+.tc-mini-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 4px;
+  padding: 0 6px;
+  border-radius: 4px;
+}
+.tc-mini-line {
+  flex: 0 1 44px;
+  height: 3px;
+  border-radius: 2px;
+}
+.tc-mini-btn {
+  flex: none;
+  width: 26px;
+  height: 11px;
+  border-radius: 3px;
+}
+
+.tc-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.tc-name-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tc-default {
+  font-weight: 400;
+  color: var(--muted);
+}
+/* The Custom card's hue dot (decorative: any color). */
+.tc-hue-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.tc-selected {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px 1px 5px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 16px;
+  box-shadow: 0 0 0 2px var(--panel-2);
+}
+
+/* ------------------------------------------------------------------ notes */
+.tc-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.tc-note > .set-ic {
+  margin-top: 2px;
+  color: var(--info);
+}
+.tc-note-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+/* The status region stays in the page (a live region must exist before its text); empty, it takes no gap. */
+.tc-status:empty {
+  margin-top: calc(-1 * var(--space-4, 16px));
+}
+.tc-note.tc-adjust {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--panel-2);
+  color: var(--text-2);
+}
+
+/* ------------------------------------------------------------------ custom */
+.tc-custom {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  padding-top: var(--space-4, 16px);
+  border-top: 1px solid var(--border);
+}
+.tc-custom-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-width: 0;
+}
+.tc-custom-title {
+  font-family: var(--font-ui);
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.tc-link {
+  font-size: 13.5px;
+  color: var(--text);
+}
+.tc-pickers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5, 20px) var(--space-6, 24px);
+  align-items: start;
+}
+@container themecard (min-width: 640px) {
+  .tc-pickers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.tc-linked {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.tc-linked-text {
+  margin: 0 0 6px;
+}
+
+.tc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+  padding-top: var(--space-4, 16px);
+  border-top: 1px solid var(--border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-tile,
+  .tc-tile:hover {
+    transform: none;
+  }
+}
+/* The linked accent's preview chips line up with the picker's (the picker is at most 320 px wide). */
+.tc-linked .cp-preview {
+  max-width: 320px;
+}

@@ -37,7 +37,7 @@ function runPrelude(cfg, { local = {}, session = {} } = {}) {
   return { local: localStorage, session: sessionStorage };
 }
 
-const BASE = { theme: 'dark', scale: 1.25, accent: null, host: 'localhost', port: 5811, basePort: '5181', showPages: [], startPage: 'dashboard' };
+const BASE = { theme: 'dark', scale: 1.25, colors: null, host: 'localhost', port: 5811, basePort: '5181', showPages: [], startPage: 'dashboard' };
 const settings = (s) => JSON.parse(s.local.getItem('kinetic.appSettings'));
 
 test('the combo basics: theme, UI scale, robot address, and the start page on the first load only', () => {
@@ -50,16 +50,30 @@ test('the combo basics: theme, UI scale, robot address, and the start page on th
   assert.equal(again.local.getItem('kinetic.page'), 'autos', 'a reload keeps the page the audit went to');
 });
 
-test('cfg.appSettings is merged into kinetic.appSettings; null removes a key; the team color still applies', () => {
+test('cfg.appSettings is merged into kinetic.appSettings; null removes a key; the theme colors apply', () => {
   const s = runPrelude(
-    { ...BASE, accent: '#c58a0a', appSettings: { teamIdentity: { number: '888888', name: '' }, textInputSendButton: false, competitionMode: null } },
-    { local: { 'kinetic.appSettings': JSON.stringify({ projectDir: 'C:/team', competitionMode: true }) } },
+    { ...BASE, colors: { preset: 'slate' }, appSettings: { teamIdentity: { number: '888888', name: '' }, textInputSendButton: false, competitionMode: null } },
+    { local: { 'kinetic.appSettings': JSON.stringify({ projectDir: 'C:/team', competitionMode: true, accentColor: '#c58a0a' }) } },
   );
-  assert.deepEqual(settings(s), { projectDir: 'C:/team', accentColor: '#c58a0a', teamIdentity: { number: '888888', name: '' }, textInputSendButton: false });
+  assert.deepEqual(settings(s), {
+    projectDir: 'C:/team',
+    themeColors: { preset: 'slate', primary: '', accent: '', linkAccent: false, from: 'iris' },
+    teamIdentity: { number: '888888', name: '' },
+    textInputSendButton: false,
+  });
 });
 
-test('no accent and no appSettings: the team color key is removed and nothing else changes', () => {
-  const s = runPrelude(BASE, { local: { 'kinetic.appSettings': JSON.stringify({ accentColor: '#123456', recentHosts: ['a'] }) } });
+test('custom theme colors are seeded as themeColors, and the legacy accentColor is removed', () => {
+  const linked = settings(runPrelude({ ...BASE, colors: { preset: 'custom', primary: '#f5e56b', accent: '#f5e56b', linkAccent: true } }));
+  assert.deepEqual(linked, { themeColors: { preset: 'custom', primary: '#f5e56b', accent: '#f5e56b', linkAccent: true, from: 'iris' } });
+  const pair = settings(
+    runPrelude({ ...BASE, colors: { preset: 'custom', primary: '#2f6f8f', accent: '#e0a040', linkAccent: false } }, { local: { 'kinetic.appSettings': JSON.stringify({ accentColor: '#123456' }) } }),
+  );
+  assert.deepEqual(pair, { themeColors: { preset: 'custom', primary: '#2f6f8f', accent: '#e0a040', linkAccent: false, from: 'iris' } });
+});
+
+test('no colors and no appSettings: the theme keys are removed (the Iris default) and nothing else changes', () => {
+  const s = runPrelude(BASE, { local: { 'kinetic.appSettings': JSON.stringify({ accentColor: '#123456', themeColors: { preset: 'teal' }, recentHosts: ['a'] }) } });
   assert.deepEqual(settings(s), { recentHosts: ['a'] });
   // a later key can be seeded the same way (AUDIT-45 seeds competitionMode)
   assert.deepEqual(settings(runPrelude({ ...BASE, appSettings: { competitionMode: true } })), { competitionMode: true });

@@ -1,7 +1,9 @@
 // Injected into every page the UI audit opens, before the app's own scripts (page.evaluateOnNewDocument).
 // It is a plain function source: audit.mjs calls it with the combo's settings as its single argument.
-//   1. Seeds localStorage with the combo (theme, UI scale, team color, robot address, optional pages shown, and any
-//      app settings in cfg.appSettings, such as the team number or textInputSendButton).
+//   1. Seeds localStorage with the combo (theme, UI scale, theme colors, robot address, optional pages shown, and any
+//      app settings in cfg.appSettings, such as the team number or textInputSendButton).  cfg.colors is the theme
+//      ({ preset } or { preset: 'custom', primary, accent, linkAccent }); it is written as the `themeColors` app setting
+//      and the legacy `accentColor` is removed, so the combo shows exactly that theme (none: the Iris default).
 //   2. Turns on the canvas registry (globalThis.__kineticAudit) and records EVERY canvas label, small filled mark
 //      (dots, badges, arrowheads), and stroked line into globalThis.__kineticCanvasText, the same registry the app's
 //      own semantic hooks (src/lib/canvasAudit.ts) write to.  So canvases the app does not hook are audited too.
@@ -25,7 +27,13 @@ function __kineticAuditPrelude(cfg) {
     ls.setItem('kinetic.theme', cfg.theme);
     ls.setItem('kinetic.uiScale', String(cfg.scale));
     ls.setItem('kinetic.connection', JSON.stringify({ host: cfg.host, port: cfg.port }));
-    merge('kinetic.appSettings', { accentColor: cfg.accent || null });
+    const colors = cfg.colors && typeof cfg.colors === 'object' && typeof cfg.colors.preset === 'string' ? cfg.colors : null;
+    merge('kinetic.appSettings', {
+      accentColor: null,
+      themeColors: colors
+        ? { preset: colors.preset, primary: colors.primary || '', accent: colors.accent || '', linkAccent: colors.linkAccent === true, from: colors.from || 'iris' }
+        : null,
+    });
     // Any other app settings (the browser build keeps them in kinetic.appSettings; lib/appSettings.ts reads it at
     // start-up), merged the same way: a key set to null is removed, so the app uses its default.  Seeded on every
     // load, so a reload keeps the combo's settings.

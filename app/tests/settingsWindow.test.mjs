@@ -54,8 +54,8 @@ test('Remember window position moved from the Dashboard card to the Window card'
   assert.equal(appearance.match(/'rememberWindow'/g).length, 1, 'one rememberWindow hook');
 });
 
-test('the Window card: id "window", after Theme and size, rows in the spec order', () => {
-  assertOrder(fnBody(appearance, 'AppearanceTab'), ['<ThemeCard />', '<WindowCard />', '<TeamColorCard />'], 'Appearance cards');
+test('the Window card: id "window", after Mode and size, rows in the spec order', () => {
+  assertOrder(fnBody(appearance, 'AppearanceTab'), ['<ModeCard />', '<WindowCard />', '<ThemeCard />'], 'Appearance cards');
   const win = fnBody(appearance, 'WindowCard');
   assert.match(win, /<Card id="window" title="Window"/);
   assertOrder(win, ['<TitleBarRow', 'label="Remember window position"', '<FitBesideDsRows />'], 'Window rows');

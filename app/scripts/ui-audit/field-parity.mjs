@@ -171,7 +171,7 @@ async function openPage(browser, theme, vw, vh, startPage) {
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   await page.setViewport({ width: vw, height: vh, deviceScaleFactor: 1 });
-  const cfg = { theme, scale: 1, accent: '', host: simUrl.hostname, port: parseInt(simUrl.port || '5810', 10), basePort: new URL(BASE).port, showPages: [], startPage };
+  const cfg = { theme, scale: 1, colors: null, host: simUrl.hostname, port: parseInt(simUrl.port || '5810', 10), basePort: new URL(BASE).port, showPages: [], startPage };
   await page.evaluateOnNewDocument(`${PRELUDE}\n;__kineticAuditPrelude(${JSON.stringify(cfg)});`);
   await page.goto(BASE, { waitUntil: 'load', timeout: 30000 });
   await page.waitForSelector('nav.nav .nav-item', { timeout: 20000 });

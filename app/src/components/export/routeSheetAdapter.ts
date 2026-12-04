@@ -2,8 +2,8 @@
 // Autos & Field card), the Autos & Field header button, and the Auto Builder all export through it.  Each caller hands
 // it a getter for its sources (live route topics, or .kauto and .kpath files turned into plans by
 // autobuilder/exportRoutes.ts); the sheet itself is drawn by field/fieldSheet.ts from a ready plan.  Options are saved
-// as kinetic.export.field; the team line and the team color are the app settings every export shares.
-import { exportAccentHex, exportTeamLine } from './exportOptions';
+// as kinetic.export.field; the team line and the theme colors are the app settings every export shares.
+import { exportTeamLine, exportThemeColors } from './exportOptions';
 import type { OptionField, SheetAdapter } from './types';
 import { renderRouteSheet, routeSheetLayout, type RouteSheetData, type RouteSheetEnv } from '../../field/fieldSheet';
 import { ROUTE_SHEET_DEFAULTS, routeFileName, routeSheetTitle, sheetFont, type Alliance, type RouteSheetOptions, type SheetFont } from '../../field/fieldSheetLayout';
@@ -48,9 +48,9 @@ export async function routeFontsReady(): Promise<void> {
   }
 }
 
-/** The team line, the team color, and today (the options decide whether the date shows). */
+/** The team line, the theme colors, and today (the options decide whether the date shows). */
 export function routeSheetEnv(): RouteSheetEnv {
-  return { team: exportTeamLine(), accent: exportAccentHex(), date: new Date() };
+  return { team: exportTeamLine(), colors: exportThemeColors(), date: new Date() };
 }
 
 /** The source the options pick ('' or an unknown key: the first) and the alliance to draw it for. */

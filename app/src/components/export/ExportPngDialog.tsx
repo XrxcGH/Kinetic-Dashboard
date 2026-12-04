@@ -11,7 +11,7 @@ import { navigate } from '../../lib/nav';
 import { TEAM_NAME_MAX_LENGTH } from '../../lib/teamIdentity';
 import { errorText } from '../../lib/text';
 import { exportCopy, exportSave } from './exportActions';
-import { EXPORT_SCALES, EXPORT_THEME_CHOICES, useExportAccentHex, useExportOptions } from './exportOptions';
+import { EXPORT_SCALES, EXPORT_THEME_CHOICES, useExportOptions, useExportThemeColors } from './exportOptions';
 import type { ExportPngDialogProps, OptionField } from './types';
 import './export.css';
 
@@ -25,7 +25,8 @@ export function ExportPngDialog<O>({ adapter, open, onClose }: ExportPngDialogPr
 function ExportPngDialogBody<O>({ adapter, onClose }: { adapter: ExportPngDialogProps<O>['adapter']; onClose(): void }) {
   const [stored, update] = useExportOptions(adapter);
   const [team, setTeam] = useTeamIdentity();
-  const accent = useExportAccentHex();
+  const colors = useExportThemeColors();
+  const colorsKey = colors.isDefault ? '' : `${colors.primary}-${colors.accent}`;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [previewError, setPreviewError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -44,7 +45,7 @@ function ExportPngDialogBody<O>({ adapter, onClose }: { adapter: ExportPngDialog
       );
     }, PREVIEW_DELAY_MS);
     return () => window.clearTimeout(t);
-  }, [adapter, stored.opts, stored.theme, team.number, team.name, accent]);
+  }, [adapter, stored.opts, stored.theme, team.number, team.name, colorsKey]);
 
   const setOpt = (key: string, v: unknown) => update({ opts: { ...stored.opts, [key]: v } as O });
   const confirmed = { ...stored, configured: true };
@@ -89,10 +90,10 @@ function ExportPngDialogBody<O>({ adapter, onClose }: { adapter: ExportPngDialog
       <div className="xp-dialog">
         <div className="form-grid xp-options">
           <span className="label">
-            Theme
+            Mode
           </span>
           <div className="xp-field">
-            <Seg ariaLabel="Theme" value={stored.theme} options={EXPORT_THEME_OPTIONS} onChange={(theme) => update({ theme })} />
+            <Seg ariaLabel="Mode" value={stored.theme} options={EXPORT_THEME_OPTIONS} onChange={(theme) => update({ theme })} />
           </div>
 
           <span className="label">
@@ -149,14 +150,14 @@ function ExportPngDialogBody<O>({ adapter, onClose }: { adapter: ExportPngDialog
               The preview could not be drawn: {previewError}
             </p>
           )}
-          <p className="hint">Exports use the team color from Settings, with colors kept readable on the chosen theme.</p>
+          <p className="hint">Exports use the theme colors from Settings, kept readable on the chosen mode.</p>
         </div>
       </div>
     </Modal>
   );
 }
 
-/** The theme choices with their meaning in the name too ("Ink, dark"), not only in the tooltip. */
+/** The mode choices (Ink, Paper, Print) with their meaning in the name too ("Ink, dark"), not only in the tooltip. */
 export const EXPORT_THEME_OPTIONS = EXPORT_THEME_CHOICES.map((o) => ({
   ...o,
   label: (

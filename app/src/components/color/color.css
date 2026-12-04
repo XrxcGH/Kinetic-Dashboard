@@ -1,0 +1,249 @@
+/* The color picker and its preview chips (THEME-SPEC 3.2 and 3.6).  Imported by ColorPicker.tsx and SwatchPreview.tsx.
+
+   Layout: label and hint, the saturation and brightness square (3 / 2, at most 280 px wide), the hue strip (16 px
+   tall, 24 px pointer target), the swatch + HEX box + eyedropper row, the preview slot, and the reset button.  The
+   picker is fluid (220 to 320 px).  The square and the strip are CSS gradients (crisp at any zoom, no redraw on a theme
+   change).  Handles are 18 px circles with a 2 px white border and a 1 px dark outer ring, so they reach 3:1 against
+   either side on any color; they stop at the edges (clamp in ColorPicker.tsx), so nothing overhangs the picker. */
+
+.cp {
+  --cp-handle: 18px;
+  --cp-handle-r: 9px;
+  --cp-track-max: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: min(220px, 100%);
+  max-width: 320px;
+}
+.cp.is-disabled {
+  opacity: 0.5;
+}
+.cp.is-disabled :where(.cp-square, .cp-hue) {
+  cursor: not-allowed;
+}
+
+.cp-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cp-label {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.cp-hint {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- the square ---- */
+.cp-square {
+  position: relative;
+  width: 100%;
+  max-width: var(--cp-track-max);
+  aspect-ratio: 3 / 2;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, var(--cp-hue, #f00));
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+  outline: none;
+}
+
+/* ---- the hue strip (24 px target, 16 px visible band) ---- */
+.cp-hue {
+  position: relative;
+  width: 100%;
+  max-width: var(--cp-track-max);
+  height: 24px;
+  touch-action: none;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  border-radius: var(--radius-sm);
+}
+.cp-hue::before {
+  content: '';
+  position: absolute;
+  inset: 4px 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(to right, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%);
+}
+
+.cp-square:focus-visible,
+.cp-hue:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+/* ---- handles ---- */
+.cp-handle {
+  position: absolute;
+  top: 50%;
+  width: var(--cp-handle);
+  height: var(--cp-handle);
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(0, 0, 0, 0.6);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* ---- swatch, HEX box, eyedropper ---- */
+.cp-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: var(--cp-track-max);
+  min-width: 0;
+}
+.cp-swatch {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  box-sizing: border-box;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+.cp-hex {
+  flex: 1 1 auto;
+  width: 0;
+  min-width: 9ch;
+}
+.cp-dropper {
+  flex: none;
+}
+.cp-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--stop);
+  overflow-wrap: anywhere;
+}
+.cp-error .kicon {
+  margin-top: 1px;
+}
+
+.cp-preview-slot {
+  min-width: 0;
+}
+
+.cp-reset-row {
+  display: flex;
+  min-width: 0;
+}
+.cp-reset {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+.cp-reset[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.cp-reset[aria-disabled='true']:hover {
+  background: transparent;
+}
+
+/* ---- preview chips (SwatchPreview) ---- */
+.cp-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.cp-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 6px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+.cp-chip-sample {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 28px;
+  flex: none;
+  box-sizing: border-box;
+  border: 1px solid var(--border-strong);
+  border-radius: calc(var(--radius-sm) - 2px);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1;
+}
+.cp-chip-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.cp-chip-name {
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.cp-chip-ratio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  color: var(--muted);
+}
+.cp-chip-pass,
+.cp-chip-fail {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 600;
+}
+.cp-chip-pass {
+  color: var(--text);
+}
+.cp-chip-fail {
+  color: var(--stop);
+}
+
+/* High contrast (Windows forced colors): the gradients keep their colors (they ARE the content); the frames and the
+   handles get system colors, and the focus shows as an outline (box-shadow is not drawn in forced colors). */
+@media (forced-colors: active) {
+  .cp-square,
+  .cp-hue {
+    forced-color-adjust: none;
+  }
+  .cp-square,
+  .cp-hue::before,
+  .cp-swatch,
+  .cp-chip-sample {
+    border-color: CanvasText;
+  }
+  .cp-handle {
+    border-color: Canvas;
+    box-shadow: 0 0 0 2px CanvasText;
+  }
+  .cp-square:focus-visible,
+  .cp-hue:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .cp-swatch,
+  .cp-chip-sample {
+    forced-color-adjust: none;
+  }
+}

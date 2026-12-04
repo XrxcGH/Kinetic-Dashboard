@@ -1,13 +1,13 @@
 // Controller PNG sheet (CONTROLLERS-SPEC section 7.3): the SheetAdapter the export button and dialog use
 // (controllerSheetAdapter), drawn on a canvas from the pure layout in sheetLayout.ts.  The diagram is the same
 // buildDiagramScene primitives the page draws (screen: false: no live layers), so the PNG has the page's callout boxes
-// and wrapping.  Colors come from exportPalette(theme, team color) only: each CSS variable name (diagram roles through
+// and wrapping.  Colors come from exportPalette(theme, theme colors) only: each CSS variable name (diagram roles through
 // diagramStyle.ts) is resolved with its read(); the document's styles are never read.  Browser only.
 //
 // Data: the Controllers page registers what it shows with setControllerSheetSource(); with nothing registered the sheet
 // shows an Xbox pad with "No action labels yet".
 import type { SheetAdapter, ExportTheme, RenderScale } from '../components/export/types';
-import { exportAccentHex, exportTeamLine } from '../components/export/exportOptions';
+import { exportTeamLine, exportThemeColors } from '../components/export/exportOptions';
 import { auditDot, auditFrame, auditText } from '../lib/canvasAudit';
 import { exportPalette } from '../lib/exportPalette';
 import { createExportCanvas } from '../lib/pngExport';
@@ -116,7 +116,7 @@ export async function renderControllerSheet(opts: ControllerSheetOptions, theme:
   } else {
     ({ canvas, ctx } = createExportCanvas(layout.width, layout.height, scale));
   }
-  const { read } = exportPalette(theme, exportAccentHex());
+  const { read } = exportPalette(theme, exportThemeColors());
   // Every name the sheet reads is in the export tables (tests/controllers/sheet.test.mjs); the fallback only guards
   // against a future table gap drawing nothing.
   const color = (name: string) => read(name) || read('--text') || '#000000';
