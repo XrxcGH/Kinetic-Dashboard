@@ -8,7 +8,9 @@
 //   - 180° spin offsets, measured with zero offsets configured. Pinpoint, two-wheel, and OctoQuad swap the axes:
 //     xPodOffset = −y/2, yPodOffset = −x/2 of the apparent displacement. OTOS (no swap): (−x/2, −y/2). Sign convention:
 //     positive xPodOffset = forward pod left of center; positive yPodOffset = strafe pod forward of center. Derivation: the
-//     tracked point p (robot frame) turns 180° about the center, so it moves by −2p in the field frame.
+//     tracked point p (robot frame) turns 180° about the center, so it moves by −2p in the field frame. Exception: Pedro's
+//     own TwoWheelLocalizer (3.0.1 `deltaX = forward − xPodOffset·Δθ`; 2.x `forwardPodY` the same) reads the forward
+//     pod's offset as minus its lateral position, so Pedro two-wheel gets −forwardPodLateral (`pedroPodOffsets`).
 //   - Pedro 2 corner method from (72, 72): strafeX = (72 − x)/2, forwardY = (72 − y)/2. Naming trap: the 2.x automatic
 //     offsets page maps forwardY to `xPodOffset`; Kinetic names results by meaning (forward pod lateral position, strafe
 //     pod forward position) and the target map decides the field name.
@@ -194,12 +196,37 @@ export function spinAccepted(s: SpinReading, minDeg: number = SPIN_MIN_DEG): boo
 
 /**
  * Pod offsets by meaning, inches: `forwardPodLateral` is the forward (x) pod's lateral position (positive = left of
- * center; Pedro 3 `xPodOffset`), `strafePodForward` is the strafe (y) pod's forward position (positive = forward of
- * center; Pedro 3 `yPodOffset`).
+ * center; Pedro 3 Pinpoint `xPodOffset`, which goBILDA's setOffsets takes as is), `strafePodForward` is the strafe (y)
+ * pod's forward position (positive = forward of center; Pedro 3 `yPodOffset`). Pedro's two-wheel `xPodOffset` is
+ * minus `forwardPodLateral` (`pedroPodOffsets`).
  */
 export interface PodOffsets {
   forwardPodLateral: number;
   strafePodForward: number;
+}
+
+/**
+ * The values Pedro writes to `xPodOffset` and `yPodOffset` for this localizer, from the offsets by meaning.
+ *
+ * Pedro 3.0.1 TwoWheelLocalizer.update: `deltaX = forwardTicksToInches·forward − xPodOffset·Δθ` and
+ * `deltaY = strafeTicksToInches·strafe − yPodOffset·Δθ` (Pedro 2.1 TwoWheelLocalizer: the same with `forwardPodY` and
+ * `strafePodX`). A forward pod at lateral position y (left positive) reads `−y·Δθ` in a spin in place, so deltaX is zero
+ * only when xPodOffset = −y; a strafe pod at forward position x reads `x·Δθ`, so yPodOffset = x. Pedro's Pinpoint path
+ * hands both straight to goBILDA's setOffsets (X pod left of center positive), and its three-wheel localizer reads
+ * `leftPodY` and `rightPodY` as left positive, so only the two-wheel forward pod takes the minus sign (Pedro 2.1.2,
+ * 3.0.1, 3.0.2, and main as of 2026-11 all read it this way).
+ *
+ * Pedro's own two-wheel tuner (Quickstart `TwoWheelTuner`, `TwoWheelOffsets`) returns (−y/2, −x/2) of the apparent
+ * displacement, the Pinpoint formula, so it shows +forwardPodLateral: the opposite of what its two-wheel localizer
+ * needs. Kinetic writes what the localizer needs and says so on the card (analyze.ts SPIN_OFFSETS).
+ */
+export function pedroPodOffsets(o: PodOffsets, localizer: string | null | undefined): { xPodOffset: number; yPodOffset: number } {
+  return { xPodOffset: pedroForwardPodSign(localizer) * o.forwardPodLateral, yPodOffset: o.strafePodForward };
+}
+
+/** −1 when Pedro's localizer reads the forward pod offset as minus its lateral position (two-wheel), else 1. */
+export function pedroForwardPodSign(localizer: string | null | undefined): 1 | -1 {
+  return localizer === 'deadWheels2' ? -1 : 1;
 }
 
 export interface SpinOffsetsResult {
