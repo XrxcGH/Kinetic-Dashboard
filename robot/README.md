@@ -271,7 +271,8 @@ and `POST` only for the Kinetic app's own origins (the installed app, or a page 
   `HOLD_PROBE`, `RAMP`, `STEP`, `SETPOINT_RUN`, and `CHECKS`) while it is in INIT or running, under the same rules as
   Drive Tuning: nothing moves until the app starts a test, every test stops when the app's heartbeat stops (250 ms), and
   no test runs in competition mode. It restores each motor's run mode, direction, and zero-power behavior when a test
-  ends.
+  ends. The hold probe's first run takes about 3 s longer than its repeats (it finds each breakaway twice for a steadier
+  kS), and the Homing check waits for the same 3 to 10 s as the generated `home()` (sized from the travel).
 - **Hardware monitor** (off by default; each read costs bus time) publishes `HW/<device>/power`, `/position`,
   `/velocity`, and `/current` (current only at 5 Hz or slower) for motors, `HW/<device>/position` for servos, and
   `HW/<device>/power` for CR servos, at 1 to 20 Hz. It also reads each hub (`HW/<hub>/inputV`, `minInputV`,
@@ -357,7 +358,8 @@ mechanism flags are `reversedMotor`, `reversedEncoder`, `swappedMotors`, `follow
 `followerReversedNoEncoder`, `encoderDead`, `binding`, `backlash`, `beltSlip`, `batterySag`, `leftInRunUsingEncoder`,
 `frictionlessFloat`, `velocityWrap`, and `feedJam`. `feedJam` is accepted but has no effect yet. `simDrag` holds the
 lift or arm where the student drags it, as a hand would, so the Sweep card can be tried without a robot. The simulator
-does not publish analog input voltages, so the servo range finder's feedback readout has nothing to show there.
+does not publish analog input voltages (the robot library does: `HW/<name>/voltage`, at most 5 times a second), so the
+servo range finder's feedback readout has nothing to show there.
 
 **Run-mode rule.** The plants model the rule the Mechanisms guide teaches: Kinetic's volt gains need
 RUN_WITHOUT_ENCODER. With `leftInRunUsingEncoder` on, the mode recorded at the start of a test reads
