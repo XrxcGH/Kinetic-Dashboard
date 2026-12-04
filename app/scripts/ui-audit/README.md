@@ -24,6 +24,20 @@ npm run audit:ui -- --matrix        # the full run plus 150 % at every size and 
 npm run audit:ui -- --quick --states competition   # only the competition mode passes
 ```
 
+Stop the dev server and the simulator when you are done. In PowerShell, this stops whatever listens on the given
+ports:
+
+```
+foreach ($p in 5180, 5810) { Get-NetTCPConnection -State Listen -LocalPort $p -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force } }
+```
+
+A script that takes the ports as a parameter has to split them itself when it is run with `powershell -File`:
+`-File` hands it `5187,5817` as one string, and PowerShell's `[int]` conversion reads the comma as a thousands
+separator, so an `[int[]]` parameter gets the single number 51875817 and stops nothing. The maintainers' lane helper
+(`stop-port.ps1`, in the handoff tools, not in this repo) reads `-Port` as text and splits it, so `-Port 5187,5817`,
+`-Port 5187 5817`, and `-Port @(5187, 5817)` each stop both ports. It never stops the release-gate ports 5180 and
+5810, says what it stopped on each port, and exits 1 on a value that is not a port.
+
 Options (after `--`):
 
 | Option | Default | What it does |
@@ -271,7 +285,7 @@ afterwards (an OpMode that was already running is left alone).
 | `card-overflow` / `clip-element` | medium | An element sticks out of its card or panel (or is cut by it) |
 | `padding-asym` | medium | Left and right inner padding of a card differ by more than 4 px, measured to the box's children and its own text; when that text wraps, its ragged side (the right of left-aligned text) is measured to the content edge, since where a line breaks is not padding (not when the tighter side ends in a small icon button, such as a close × or a gear) |
 | `padding-asym-v` | low | Top and bottom inner padding differ by more than 6 px, measured to the box's children and its own text (not the unused room under the last row of a scroll box, `overflow-y: auto / scroll`, whose rows are shorter than the box) |
-| `padding-small` | low | Content sits less than 8 px from a card's edge, measured to its ink. In a menu, list box, tab list, radio group, or segmented track (a box up to 56 px tall whose in-flow children are two or more buttons, tabs, or radios on one row), an item's own hover, focus, or selected background is its inset highlight, so the item counts by its text and icons |
+| `padding-small` | low | Content sits less than 8 px from a card's edge, measured to its ink (see "What counts as ink"). In a menu, list box, tab list, radio group, or segmented track (a box up to 56 px tall whose in-flow children are two or more buttons, tabs, or radios on one row), an item's own hover, focus, or selected background is its inset highlight, so the item counts by its text and icons |
 | `gap-uneven` | low | The vertical gaps between a card's groups are uneven: the largest is over 6 px and 1.5 times the smallest. A gap after a label, heading, or hint (it belongs to the control under it), gaps of 3 px or less (attached rows, dividers), and gaps over 64 px (spacers) are left out; a status line jammed under buttons counts. Header, title, toolbar, actions, and footer rows are left out only as the card's first or last rows; a section heading in the middle is a row, so the gap before it counts. Both sequences are in the report |
 | `align-inconsistent` | medium | One row of a card is centered while its siblings are left-aligned, or the reverse. Each row is judged inside its own frame: a painted row inside its own padding, an unpainted row that fills its parent's width inside its own box (so the padding of a wrapper, like a log's inset, never reads as centering), and a narrower unpainted row (a block centered by `margin: auto`) inside the card. A painted row whose content is placed by data (a meter, progress bar, or slider, or a bar whose children are all absolutely positioned) is judged by its own box. A painted button that fills its parent's content box (a full-width "Hold to run" bar, a block "Continue") counts as full width, like the rows beside it: its centered label is the button convention, not a centered row. A painted box that is not a button, and a button narrower than its parent, are judged as above |
 | `icon-misalign` | medium | An icon and the text next to it are more than 2 px off center (an icon flush with the top of a title and description is a deliberate top alignment) |
@@ -299,6 +313,23 @@ afterwards (an OpMode that was already running is left alone).
 The padding, gap, and alignment checks look at cards: boxes with a background or border and rounded corners, at
 least 120x40 CSS px (in CSS px, so a 36 px title bar or segmented control is not judged as a card at 125 % when it is
 not one at 100 %).
+
+### What counts as ink
+
+`padding-small` (and the row alignment of `align-inconsistent`) measure a card's rows by their ink: their text, icons,
+controls, and boxes with a background or border. Text counts by the line boxes that show. A line that
+`-webkit-line-clamp` with `overflow: hidden` hides (the Robot status next step, clamped to two lines at 4x3 and 5x3)
+still has a line box, and the browser still reports it, but nothing of it is painted, so it is not ink: the card is
+measured to the last line the clamp shows. The same goes for any `overflow: hidden` or `clip` box, or one with
+`contain: paint`, from the text up to the card's row: a line it cuts counts only by the part inside it. Clips at the
+card or above it (the viewport, the card's own overflow) are left out here: cut text is `clip-text`'s business. Real
+small padding is still reported: the lines a clamp shows, and a painted box with 3 px padding around a clamp, count as
+before. Three kinds of lines past a box's edge stay ink: a line clamp without `overflow: hidden` paints the lines
+after the clamp past its box; a scroll box (`overflow: auto` or `scroll`, like the Robot log's list) goes on past its
+edge on its scrolling axis, so its rows count whole there, even inside an `overflow: hidden` wrapper; and absolutely
+placed text is not cut by a static box between it and its containing block (the box it is placed by), since the
+browser does not clip it there either.
+`tests/uiAuditLineClamp.test.mjs` covers these cases in a real browser.
 
 ### How canvas labels are found
 
