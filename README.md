@@ -47,8 +47,9 @@ The installer is the only Windows build. Installed copies update themselves from
 | PNG export | A printable controller sheet with your labels, and route sheets of the field with an auto's path and numbered steps, one at a time or every auto at once, with your team number and team color. |
 | Tuning | Live constants of any type, with labels, units, and ranges from `@KineticTunable`, saved on the robot, listed in a snapshot, and written back into the Java source with a before/after preview. |
 | Testing | A markdown checklist runner with OpMode buttons, live values, captures, fill-in blanks, and a markdown report. |
+| Practice match | A match clock with AUTO, the transition, and TELEOP that can follow your Autonomous OpMode, a scorer and review built from season rules (BIOBUZZ 2026-27 ships; other seasons import as packs), ranking point progress, a practice log, and Markdown, CSV, and JSON export. Scores are practice estimates; the referees and the official Score Calculator decide. See [Practice Match](docs/practice-match.md) and [Season packs](docs/seasons.md). |
 | Code | For Android Studio projects: GitHub fetch/pull/clone, local folders, downloading the code that is on the robot, Gradle builds with the right JDK, and adb deploys over Wi-Fi or USB. |
-| Logs | Robot log viewer, session recording, replay through every widget, and CSV export. |
+| Logs | Robot log viewer, session recording with match marks and phase bands, replay through every widget, and CSV export. |
 | Integrations | The Robot Controller console (OnBot Java and Blocks), FTC Dashboard (Road Runner tuning), and Panels, plus the Pedro Pathing tuner and the Limelight UI when your robot uses them; Android Studio and VS Code. |
 
 ## Example integration

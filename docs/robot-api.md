@@ -581,7 +581,36 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `gamepadType` (`GAMEPAD_TYPE`) | text, the SDK controller type | The gamepad monitor → `Kinetic/Gamepad1/Type`, `Kinetic/Gamepad2/Type` | Controllers page (which diagram to draw) |
 | `controlMap` (`CONTROL_MAP`) | JSON, the labels of one map | [`Kinetic.controls(n)`](#controller-labels) → `Kinetic/Controls/<n>` | Controllers page labels and the controller sheet |
 
-`KineticRoles` also names the metadata keys (`META_ROLE`, `META_GROUP`, `META_UNITS`, `META_LABEL`, `META_DESCRIPTION`, `META_MIN`, `META_MAX`, `META_STEP`, `META_WHEEL`, `META_GAIN`, `META_RELATIVE`, `META_FRAME`). The wire format is in [Protocol](protocol.md).
+`KineticRoles` also names the metadata keys (`META_ROLE`, `META_GROUP`, `META_UNITS`, `META_LABEL`, `META_DESCRIPTION`, `META_MIN`, `META_MAX`, `META_STEP`, `META_WHEEL`, `META_GAIN`, `META_RELATIVE`, `META_FRAME`, `META_ACHIEVEMENT`, `META_ELEMENT`). The wire format is in [Protocol](protocol.md).
+
+### Game counts
+
+The [Practice Match](practice-match.md) page can read game counts your robot code sends, and score them with the [season pack](seasons.md). Nothing scores points on the robot: these are plain counts, and the ids in the meta keys are the season pack's own (`achievements` and `elements`, see [The format](seasons.md#the-format)). They are all optional.
+
+| Role (`KineticRoles`) | Value | Meta | On the laptop |
+|---|---|---|---|
+| `heldCount` (`HELD_COUNT`) | number: game pieces the robot holds now (a sensor or an estimate) | `element` (`META_ELEMENT`), optional | "Held 3 of 4 (rule)" against the season's possession limit, on the Practice Match page and the Shooter & Vision page header |
+| `launchCount` (`LAUNCH_COUNT`) | number: pieces launched, starts at 0, never goes down during an OpMode | `element`, optional | The Practice Match page's tip assist, and the shot log's **Add a row per launch**. With no topic in this role, Kinetic reads `Shooter/Shots` as the launch count. |
+| `scoreCount` (`SCORE_COUNT`) | number: times a scoring achievement happened, starts at 0, never goes down during an OpMode | `achievement` (`META_ACHIEVEMENT`), required; `alliance` (`red` or `blue`), optional | Each rise is offered on the Practice Match page as a chip to confirm or dismiss; a decrease is ignored |
+| No role, a number | a count right now, such as pieces in a goal | `achievement`, required | A gauge: its last value is offered as that achievement's at-rest count when the match is reviewed |
+
+```java
+// Pieces the intake holds now, for the possession limit
+Kinetic.topic("Intake/Held").role(KineticRoles.HELD_COUNT).meta(KineticRoles.META_ELEMENT, "pollen").put(held);
+// Tips a sensor saw, for the practice scorer to confirm
+Kinetic.topic("Score/Tips").role(KineticRoles.SCORE_COUNT).meta(KineticRoles.META_ACHIEVEMENT, "hiveTip")
+    .meta("alliance", "red").put(tips);
+// A gauge: pieces in the goal right now
+Kinetic.topic("Score/CellCount").meta(KineticRoles.META_ACHIEVEMENT, "cellLeftover").put(inCell);
+```
+
+The ids above are the BIOBUZZ pack's; use your season pack's ids. In competition mode the library sends none of these, and the app reads none of them.
+
+**Robot marks.** A log line with the source `mark` becomes a **Robot mark** in a recording, drawn on the plot at the time it was sent (see [Marks and match phases](logs-replay.md#marks-and-match-phases)):
+
+```java
+Kinetic.log("info", "mark", "Intake jammed");
+```
 
 ## Units and frames
 

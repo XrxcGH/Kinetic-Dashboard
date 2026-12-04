@@ -6,7 +6,7 @@ The **Test Day** page turns a markdown checklist (for example your project's `do
 
 Kinetic opens `docs/TEST_DAY.md` (or `TEST-DAY.md`) of your project folder by itself. To use another file, click **Open…** or pick one under **Checklists in your project** (the project's markdown files that have at least one `- [ ]` box).
 
-No checklist yet? Click **Create a starter checklist**. Kinetic writes a generic `docs/TEST_DAY.md` into your project (it never overwrites one): battery, wiring, the configuration name, the hardware name check, driving (with a step that asks whether the drive was tuned with this battery set), two blanks for your mechanisms, autonomous, and wrap-up. With the robot connected, it names your real TeleOp and Autonomous OpModes, so those steps get INIT and START buttons; Kinetic's own tool OpModes (such as **Kinetic Device Tester** and **Kinetic Drive Tuning**) are never picked. Without a project folder it asks where to save. Or save something like this yourself and grow it over the season:
+No checklist yet? Click **Create a starter checklist**. Kinetic writes a generic `docs/TEST_DAY.md` into your project (it never overwrites one): battery, wiring, the configuration name, the hardware name check, driving (with a step that asks whether the drive was tuned with this battery set), two blanks for your mechanisms, autonomous, a [practice match](#practice-match), and wrap-up. With the robot connected, it names your real TeleOp and Autonomous OpModes, so those steps get INIT and START buttons; Kinetic's own tool OpModes (such as **Kinetic Device Tester** and **Kinetic Drive Tuning**) are never picked. Without a project folder it asks where to save. Or save something like this yourself and grow it over the season:
 
 ```markdown
 ## 1. Before power
@@ -46,6 +46,12 @@ Any markdown works:
 The right-hand panel always shows the robot connection, battery voltage, the active OpMode with **START** and **STOP**, and the full telemetry. On narrow windows it moves above the list.
 
 **Drive Tuning** (next to **Open a checklist…** before a checklist is open, and in the toolbar after) opens the [Drive Tuning](drive-tuning.md) page, for when a step finds the drive needs tuning.
+
+## Practice match
+
+**Practice match** in the toolbar opens the [Practice Match](practice-match.md) page, to run a full match with your season rules: the clock, the score sheet, and the practice log.
+
+When the checklist has a step that names a practice match (the starter has "Run a full practice match on the Practice Match page. Total: ____ points"), the button opens the page for that step. The page says which step opened it and has **Back to Test Day**. When you save the match to the practice log, its summary (the match, the mode and alliance, the AUTO, TELEOP, and foul points, the ranking points, the season pack, the recording, and your notes) is attached to the step as a capture, so it lands in the exported report. Fill in the total and mark the step as you would any other.
 
 ## Export the report
 

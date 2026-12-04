@@ -26,7 +26,7 @@ It works for any FTC robot:
 - [No-go areas and collision warnings](#no-go-areas-and-collision-warnings)
 - [Route around](#route-around)
 - [Build an auto](#build-an-auto)
-- [Preview and the 30-second limit](#preview-and-the-30-second-limit)
+- [Preview and the AUTO limit](#preview-and-the-auto-limit)
 - [Save to the project or send to the robot](#save-to-the-project-or-send-to-the-robot)
 - [Export autos as images](#export-autos-as-images)
 - [Run it on the robot](#run-it-on-the-robot)
@@ -68,7 +68,7 @@ Open it from **Auto Builder** in the left menu (under **Tune**, after **Autos & 
 | **File list** (left) | **Paths** and **Autos** tabs with counts, search, folders that fold, and a **Project settings** row. **+** makes a new file. Right-click a file (or use its menu) to rename (F2), duplicate, move to a folder, export, or delete it. A dot marks unsaved files. Below 1180 px wide the list becomes a drawer: open it with the **File list** button. |
 | **Field** (center) | The field drawing with the open path or auto. You edit directly on it. |
 | **Inspector** (right) | Numbers and settings for what you selected: a waypoint, a marker, a zone, the path, the auto's steps, or the no-go areas, plus an **Issues** list. |
-| **Timeline** (bottom) | Play, pause, restart, scrub, and speed (0.5x, 1x, 2x) for the preview, with the time, the total, and the 30-second check. |
+| **Timeline** (bottom) | Play, pause, restart, scrub, and speed (0.5x, 1x, 2x) for the preview, with the time, the total, and the AUTO-length check. |
 
 ## Open or create a project
 
@@ -192,7 +192,7 @@ When the values match no preset, the editor says **Custom values**.
 - **Battery-safe scale** (Constraints tab) lowers the physical top speed, for example to 85 %, so paths still work on a tired battery.
 - Start a new auto with **Gentle**, check it on the field, then speed it up.
 
-The trajectory, the time, and the 30-second check update as you type.
+The trajectory, the time, and the AUTO-length check update as you type.
 
 ## No-go areas and collision warnings
 
@@ -257,12 +257,12 @@ Two paths can never run at the same time; the editor marks that as an error. Eac
 
 Named commands have no length the app can know. To make the preview time realistic, give each one a preview time in **Project settings > Controller and commands**.
 
-## Preview and the 30-second limit
+## Preview and the AUTO limit
 
 The timeline plays the open path or auto with the robot drawn on the field.
 
 - **Space** plays and pauses, **Home** goes back to the start, and you can drag along the timeline to scrub. Speeds are 0.5x, 1x, and 2x.
-- The chip says **Fits in 30 s** or how many seconds the auto is **over 30 s**, and a dashed line marks 30 s on the timeline.
+- The chip says **Fits in 30 s** or how many seconds the auto is **over 30 s**, and a dashed line marks the end of the AUTO period on the timeline. The length is the AUTO period of the [season rules](settings.md#season-rules): 30 s for BIOBUZZ and with **None**. The issues list uses it too ("longer than the 30 s AUTO period").
 - The **Red** / **Blue** switch shows the auto as the other alliance will drive it. You can keep editing while it is flipped.
 - In an auto, click a step's bar in the timeline to select it.
 
@@ -360,6 +360,6 @@ How to tune:
 | "Unknown command “X”" | No named command with that exact name (names are case-sensitive) is registered in `registerCommands()`. It runs as a no-op. INIT the auto OpMode once while connected so the editor learns the robot's names. |
 | An event marker does nothing | Its name is not registered and it has no command of its own. |
 | The auto does not start and the status is **error** | Read the warnings on the Driver Station or the `Kinetic/Auto/Warnings` topic. With **Refuse to start**, any collision stops the auto: fix the path or use **Route around**. |
-| The auto is over 30 s | Shorten waits, raise the speed limits, or set realistic preview times for named commands so the estimate is right. |
+| The auto is over the AUTO period (30 s for BIOBUZZ) | Shorten waits, raise the speed limits, or set realistic preview times for named commands so the estimate is right. |
 | **Open the project folder** is not available | Folders open only in the desktop app. Choose your project folder on the **Code & Deploy** page first. |
 | **Send to robot** fails with "This robot has no storage folder for autos" | The robot app could not create `/sdcard/FIRST/kinetic/`. Check the Robot Controller's storage permission, or save into the project and deploy. |

@@ -20,6 +20,7 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 | [Dashboard and widgets](dashboard.md) | The Dashboard's menus in Kinetic's title bar, the default tabs and how their cards find your robot's data, the widget grid (drag, resize, and lock), the Topics and Widgets side panel, layouts on the laptop and the robot, automatic tab switching, and shortcuts. |
 | [Widget reference](widgets.md) | Every widget and what it is for, what a card says when it has no data, and how widgets find their data by themselves. |
 | [Drive Station](drive-station.md) | Choosing, INIT, START, and STOP of OpModes; the match timer; the laptop gamepad. |
+| [Practice Match](practice-match.md) | Running and scoring a practice match with your season rules: the AUTO, transition, and TELEOP clock, following the robot's OpMode, the scorer and its review, robot events, saving, exporting, and the practice log. |
 | [Controllers](controllers.md) | Testing controllers (a button checklist, stick drift, and the Driver Station path to the robot), labeling what each button does, sharing the labels with your team, exporting a controller sheet as a PNG, and the match rules for controllers and Kinetic. |
 | [Tuning](tuning.md) | Live constants with their labels, units, and ranges, saving them on the robot, a snapshot of tuned values, writing them back into the code, and the PID and flywheel tuners. |
 | [Shooter and vision](shooter-vision.md) | For robots with a shooter or a Limelight: the Limelight view, shot table builder, flywheel tuning, and the trajectory estimate. |
@@ -28,9 +29,10 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 | [Drive Tuning](drive-tuning.md) | Measuring your drivetrain step by step (directions, encoders, track width, feedforward, and more) for Pedro Pathing, Road Runner, or Kinetic's follower, applying the values live, writing them into your code, and checking the result. |
 | [Hardware](hardware.md) | Robot health (hub voltage, current, and temperature, hub LED codes, faults, the laptop link and power, and the loop time), configured devices, the name check, live readings, and the device tester with its current limit. |
 | [Code and deploy](code-deploy.md) | Getting code from GitHub, a folder, or the robot; building; deploying over Wi-Fi or USB. |
-| [Logs and replay](logs-replay.md) | The Kinetic log, the robot's logs over Wi-Fi or USB with saved searches, recordings with their events, and replaying a recording through every widget. |
+| [Logs and replay](logs-replay.md) | The Kinetic log, the robot's logs over Wi-Fi or USB with saved searches, recordings with their events and marks, and replaying a recording through every widget, with match phases. |
 | [Robot web apps](integrations.md) | The Robot Controller console, FTC Dashboard and Panels, the Pedro Pathing tuner and Limelight UI if your robot uses them, Android Studio, and VS Code. |
-| [Settings](settings.md) | Your team number and name, the robot address, competition mode, robot health, update rates, the theme, the window and its title bar (including fitting beside the FTC Driver Station), team color, corners, grid, named layouts, the project folder, and advanced options. |
+| [Settings](settings.md) | Your team number and name, the robot address, competition mode, robot health, update rates, the theme, the window and its title bar (including fitting beside the FTC Driver Station), team color, corners, grid, named layouts, the project folder, season rules, and advanced options. |
+| [Season packs](seasons.md) | How season rules work: where packs come from, which one is active, the format, how to update one after a Team Update, and how to add a season. |
 
 ## Reference
 

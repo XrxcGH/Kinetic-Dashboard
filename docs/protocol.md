@@ -122,6 +122,9 @@ A topic's `meta` (in `topics`, `announce`, and `/api/topics`) can carry these ke
 | `mech` | On a mechanism's `Setpoint` topic: an object `{type, units, min, max}` (`type` is `lift`, `arm`, `turret`, `flywheel`, `roller`, or `servo`; `min` and `max` are the soft limits in `units`), plus `len`, `px`, and `py` (arm or slide length and pivot position from the frame center, in inches) when the code gives them. The app ignores a `type` it does not know. |
 | `relative` | For `chassisSpeeds` and `chassisCommand`: `field` or `robot`. |
 | `frame`, `robot` | On `Field/` topics: see [Field topics](#field-topics). |
+| `achievement` | A season pack achievement id. Required on a `scoreCount` topic. On a number topic with no role, it makes the topic a gauge: a count right now whose last value fills that achievement's at-rest count when a practice match is reviewed. |
+| `element` | A season pack element id, on a `heldCount` or `launchCount` topic. |
+| `alliance` | On a `scoreCount` topic: `red` or `blue`, the alliance the count is for (absent: the team's own). |
 
 **Roles** (`TOPIC_ROLES` in `protocol.ts`, `KineticRoles` in the library):
 
@@ -132,11 +135,12 @@ A topic's `meta` (in `topics`, `announce`, and `/api/topics`) can carry these ke
 | Vision (`Kinetic.vision`) | `visionValid`, `tx`, `ty`, `ta`, `tagIds`, `tagCount`, `tagId`, `targetRange`, `bearing`, `tagYaw`, `latencyMs`, `fps`, `visionStatus`, `visionPose` (a `pose` topic) |
 | Power and status (`Kinetic.battery`, `status`) | `batteryVolts`, `status`, `statusLevel`, `loopTime` (one OpMode loop, ms), `hubWarnings` (the hubs' current warnings, a list of text) |
 | Game pieces | `gamePiece` (true while the robot holds one) |
+| Game counts (the [Practice Match](practice-match.md) page scores them with the [season pack](seasons.md)) | `heldCount` (pieces held now), `launchCount` and `scoreCount` (start at 0 and never go down during an OpMode; the app ignores a decrease) |
 | Gamepads (gamepad monitor, `Kinetic.controls`) | `gamepad`, `gamepadType`, `controlMap` |
 
 What each role means, and which call sends it, is in [Roles](robot-api.md#roles).
 
-**How the app finds a topic.** For each value a widget needs and the user has not chosen: the topics with the role, within the widget's `group` when it has one (read-only topics before writable ones except for `gain`, then shorter names, then A to Z); then the older names in `ROLE_FALLBACK_NAMES` (`Robot/Battery`, `Robot/LoopMs`, `Robot/Status`, `Robot/StatusLevel`, `Drive/HeadingDeg`, `Field/Vision`, the `Shooter/` names `TargetTps`, `VelocityTps`, `AtSpeed`, and `RangeIn`, and the `Limelight/` leaves `valid`, `tx`, `ty`, `ta`, `tags`, `tagCount`, `tagId`, `rangeIn`, `fps`, `ageMs` for `latencyMs`, and `status`); then, for a few widgets, a name pattern or the main pose. A user's choice always wins. See [How widgets find your data](robot-api.md#how-widgets-find-your-data).
+**How the app finds a topic.** For each value a widget needs and the user has not chosen: the topics with the role, within the widget's `group` when it has one (read-only topics before writable ones except for `gain`, then shorter names, then A to Z); then the older names in `ROLE_FALLBACK_NAMES` (`Robot/Battery`, `Robot/LoopMs`, `Robot/Status`, `Robot/StatusLevel`, `Drive/HeadingDeg`, `Field/Vision`, the `Shooter/` names `TargetTps`, `VelocityTps`, `AtSpeed`, and `RangeIn`, `Shooter/Shots` for `launchCount`, and the `Limelight/` leaves `valid`, `tx`, `ty`, `ta`, `tags`, `tagCount`, `tagId`, `rangeIn`, `fps`, `ageMs` for `latencyMs`, and `status`); then, for a few widgets, a name pattern or the main pose. A user's choice always wins. See [How widgets find your data](robot-api.md#how-widgets-find-your-data).
 
 ## Robot to app
 
@@ -259,10 +263,12 @@ A recording is a JSON Lines file (one JSON object per line), written on the lapt
 | Line | Meaning |
 |---|---|
 | `{"lt": <ms>, "m": <message>}` | One message the robot sent, with the laptop's time. |
-| `{"lt": <ms>, "mark": {"kind", "label", "data"?}}` | A mark: a practice match, a cue, a note, a fault Kinetic latched or a lost and restored link (`kind` `diag`), and the others in the **Events** list. |
+| `{"lt": <ms>, "mark": {"kind", "label", "data"?}}` | A mark. `kind` is `practice` (a practice match's start, phases, and end; the phases make the match phase bands), `cue`, `shot`, `note`, `gain`, `test`, `robot`, or `diag` (a fault Kinetic latched, or a lost and restored link). `label` is short text, and `data` any JSON object. A reader skips a kind it does not know. See [Marks and match phases](logs-replay.md#marks-and-match-phases). |
 | `{"lt": <ms>, "app": {"latencyMs": <n>}}` | The laptop link's round trip when a pong arrived (the **Laptop link (ms)** series). |
 
-A reader skips lines of any other kind, so files from older and newer versions of Kinetic load.
+A reader skips lines of any other kind, so files from older and newer versions of Kinetic load. Versions of Kinetic from before marks count a mark line as a bad line and skip it, so they open a recording with marks, without them.
+
+A robot mark is not a line of its own: it is a `log` message with `src` `mark` (`Kinetic.log("info", "mark", "text")`), which the viewer shows as a `robot` mark.
 
 ## Server port
 
@@ -400,6 +406,7 @@ The [Auto Builder](auto-builder.md) stores each project as three kinds of JSON f
 | `wallMarginIn` | number | 0 | Clearance from the field walls. |
 | `collisionMode` | `"warn"` or `"refuse"` | `"warn"` | What the robot does with an auto that hits a no-go area. |
 | `namedCommands` | `{ name: { previewSeconds?, description? } }` | `{}` | Editor hints only. |
+| `season` | a season pack id, or `"none"` | (absent) | Locks the [season rules](settings.md#season-rules) for everyone who opens the project: `"none"` means no pack (standard timings, no scoring). Without it, each laptop uses its own choice. An id Kinetic does not have falls back to that choice. |
 
 `robot`: `widthIn`, `lengthIn` (frame, 18 × 18), `bumperIn` (added on each side, 0), `drivetrain` (`mecanum`, `xdrive`, `swerve`, or `tank`), `trackWidthIn` (14), `wheelbaseIn` (13), `wheelDiameterIn` (4.094), `maxWheelSpeedIn` (in/s at the wheel; about 66.9 for 312 RPM), `motor` (`{ rpm, gearRatio }` or `null`), `massLb` (30), `moiLbIn2` (or `null`), `trackingOffset` (`{ xIn, yIn }` from the frame center, x forward, y left), `mechanisms` (`[{ name, xIn, yIn, headingDeg }]`), `strafeMultiplier` (optional; `KineticMecanum.fromProject` uses 1 when it is missing), and `provenance` (optional: where a field's value came from, `{ <field>: "measured" | "datasheet" | "typed" | "estimated" }`; **Drive Tuning** marks the values it measured). Keys Kinetic does not know are kept when it saves the file.
 
@@ -480,6 +487,8 @@ curl -X PUT -H "Content-Type: application/json" --data-binary @"Near 3.kauto" \
 The app reads and writes a project folder through the `autos` namespace of [`app/shared/ipc.ts`](../app/shared/ipc.ts): `projectRoot(projectDir)` (the `TeamCode/src/main/assets/kinetic` folder of a project, not created), `chooseFolder()`, `list(root)`, `read(root, rel)`, `write(root, rel, text)`, `remove(root, rel)` (moves the file to the trash), and `rename(root, from, to)`. A root must end with `TeamCode/src/main/assets/kinetic` or be a folder the user chose; relative paths follow the same rule as the robot, links that lead out of the root are refused, and writes are checked (size, a JSON object with `version` 1) and atomic.
 
 The Controllers page saves its profiles in the same folder through the separate `controls` namespace: `projectFile(projectDir)`, `read(projectDir)`, and `write(projectDir, text, { dryRun, baseHash })`. The file is `TeamCode/src/main/assets/kinetic/controls.json` (`{ "kinetic": "controls", "version": 1, "profiles": [...], "removed": { "<profile id>": <time> } }`, at most 256 KiB). A dry run returns the text before and after, the hash of the new text (`hash`), and the hash of the file's bytes as they are now (`baseHash`, `null` when there is no file). A write must pass that `baseHash` back (a write without one is refused); when it no longer matches the file, nothing is written and the result has `stale: true`; otherwise the old file is copied to `controls.json.kinetic-bak` and the new one is written atomically. `autos.write` never writes this file.
+
+Two namespaces keep files in the app's own data folder, not in the project: `seasons` (`list()`, `read(name)`, `write(name, text)`, and `delete(name)` for imported season packs, `<userData>/seasons/<id>.season.json`, at most 1 MB; see [Season packs](seasons.md)) and `practice` (`list()`, `read(day, name)`, `write(day, name, text)`, and `delete(day, name)` for the practice log, `<userData>/practice/<yyyy-mm-dd>/<match id>.practice.json`, a `kinetic.practice/1` JSON object of at most 2 MB; see [Practice Match](practice-match.md#save-and-export)). Names are lowercase letters, digits, and dashes; writes are atomic, and `delete` moves the file to the trash.
 
 ### Runtime topics
 
