@@ -112,7 +112,10 @@ test('status bar: the team label gives way after the robot name and before the c
   assert.match(src, /const fitKey = \[[^\]]*teamText[^\]]*\]/, 'the fit key includes the team label');
   assert.match(src, /teamText && level < LV_NO_TEAM/, 'the label shows only when set and below its level');
   assert.match(src, /className="statusbar-team"/);
-  assert.match(src, /\[teamLine\(team\), robotTip\]\.filter\(Boolean\)\.join\(' · '\)/, 'the middle tooltip starts with the team line');
+  // the middle tooltip starts with the visible team label (tests/statusBarTooltip.test.mjs), and the team line (with the
+  // team name) follows as detail when it says more
+  assert.match(src, /centerTooltip\(\{\s*team: teamText,/, 'the middle tooltip starts with the visible team label');
+  assert.match(src, /detail: \[fullTeam !== teamText \? fullTeam : null,/, 'then the team line with the name');
 });
 
 test('status bar and Settings: no team number is assumed anywhere', () => {

@@ -1,7 +1,8 @@
-// The Hubs card's layout (S2W8): the table or the per-hub blocks are chosen by a size observer that starts once the
-// box is on screen (HubTable returns a state first, so an observer set up there never saw the box and the table was
-// always used: it scrolled sideways at 1024x640 at 125 %), the table falls back to the blocks when it does not fit,
-// and no hub name, verdict, or serial is split mid-word.  Checked in the source.  Run: npm test.
+// The Hubs card's layout (S2W8): the table or the per-hub blocks are chosen by a size observer on the hubs' box
+// (useBoxSize's callback ref measures it whenever it mounts; HubTable returns a state first, and the old [] deps
+// observer never saw a box that came later, so the table was always used: it scrolled sideways at 1024x640 at 125 %),
+// the table falls back to the blocks when it does not fit, and no hub name, verdict, or serial is split mid-word.
+// Checked in the source (tests/diag/useBoxSize.test.mjs runs the hook).  Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
