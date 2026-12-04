@@ -180,10 +180,10 @@ interface HubGridProps {
 }
 
 /**
- * The Hubs card's hubs: a table on a wide card, one block per hub (a list of name and value pairs) on a narrow one.  A
- * component of its own so its size observer starts once the box is on screen (HubTable returns a state first).  The
+ * The Hubs card's hubs: a table on a wide card, one block per hub (a list of name and value pairs) on a narrow one.  The
  * table never scrolls sideways: when it does not fit (a long hub name or serial, a larger UI scale), the blocks are
- * used up to that width.
+ * used up to that width.  The box is measured whenever it mounts (a callback ref), also when HubTable showed a state
+ * first.
  */
 function HubGrid({ rows, status, opRunning, brownoutAt, missing }: HubGridProps) {
   const [boxRef, size] = useBoxSize<HTMLDivElement>();

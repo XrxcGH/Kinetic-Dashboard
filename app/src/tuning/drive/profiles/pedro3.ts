@@ -91,12 +91,19 @@ function imuOrientation(type: string, localizer: DriveLocalizerKind[]): DriveTar
   );
 }
 
+/**
+ * Pod offsets. Pedro's TwoWheelLocalizer subtracts xPodOffset·Δθ from the forward pod, so its positive side is the right
+ * (push.ts pedroPodOffsets); Pinpoint (goBILDA setOffsets) takes left of center positive.
+ */
 function podOffsets(type: string, localizer: DriveLocalizerKind[], extra: Extra = {}): DriveTarget[] {
+  const twoWheel = type === 'TwoWheelConfig';
   return [
     cv(type, 'xPodOffset', 'in', 'rebuild', {
       label: 'Forward pod offset',
       measuredBy: ['SPIN_OFFSETS'],
-      note: 'Positive = the forward pod is left of center.',
+      note: twoWheel
+        ? "Positive = the forward pod is right of center (Pedro's two-wheel localizer subtracts it)."
+        : 'Positive = the forward pod is left of center.',
       when: { localizer },
       ...extra,
     }),

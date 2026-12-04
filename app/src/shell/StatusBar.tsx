@@ -57,6 +57,36 @@ function faultChipText(faults: readonly DiagFault[]): { text: string; label: str
 /** Text color for each battery level (the thresholds are the connection bar's). */
 const BATTERY_TONE: Record<BatteryLevel, string> = { low: 'text-stop', warn: 'text-warn', good: 'text-go' };
 
+/** What the middle of the bar says, in the pieces it is drawn from (the bar drops the team and robot at narrow levels). */
+export interface CenterText {
+  /** "Team 12345", or '' when no number is set. */
+  team: string;
+  /** The robot name, or null without a robot (live or replay). */
+  robot: string | null;
+  /** The OpMode, its state icon, and its state word ("■", "Auto", "Stopped"); null for no OpMode. */
+  op: { name: string; icon?: string; word?: string } | null;
+  /** The text shown without a robot ("Waiting for a robot", or the competition-mode line). */
+  idle: string;
+  /** More than the bar shows, for the tooltip only (the team name, the competition-mode sentence). */
+  detail?: readonly (string | null | undefined)[];
+}
+
+/** The OpMode part as shown: "■ Auto · Stopped", "Auto", or "No OpMode". */
+export function centerOpText(op: CenterText['op']): string {
+  if (!op) return 'No OpMode';
+  return `${op.icon ? `${op.icon} ` : ''}${op.name}${op.word ? ` · ${op.word}` : ''}`;
+}
+
+/**
+ * The middle's tooltip: exactly the text the middle shows at full width ("Team 12345 · Robot · ■ Auto · Stopped"), so
+ * whatever a narrow bar drops or cuts is in it word for word, then any detail on a line of its own.
+ */
+export function centerTooltip(c: CenterText): string {
+  const shown = [c.team, ...(c.robot != null ? [c.robot, centerOpText(c.op)] : [c.idle])].filter(Boolean).join(' · ');
+  const more = (c.detail ?? []).map((d) => d?.trim()).filter((d): d is string => !!d && d !== shown);
+  return [shown, ...more].join('\n');
+}
+
 export function StatusBar() {
   const status = useRobot((s) => s.status);
   const host = useRobot((s) => s.host);
@@ -120,16 +150,20 @@ export function StatusBar() {
             tip: portAuto ? `Trying to reach the robot at ${host} on ports ${DEFAULT_PORT} and ${FALLBACK_PORT}` : `Trying to reach the robot at ${addr}`,
           }
         : { tone: 'err', icon: '✕', text: 'Robot: disconnected', tip: 'Not connected. Enter the robot address in the top bar and press Connect.' };
-  const tipWord = opState ? (opModeState?.state === 'INIT' ? 'in INIT' : opState.word.toLowerCase()) : '';
   // While competition mode keeps Kinetic off, the middle says so (and where to turn it off) instead of "Waiting for a
   // robot"; the tooltip has the full sentence, as on the connection bar.
   const compLine = comp ? competitionLine(comp.kind === 'local' ? 'local' : 'robot') : null;
-  const robotTip = hasRobot
-    ? `${robotName}: ${opName ? `${opName}${tipWord ? ` (${tipWord})` : ''}` : 'no OpMode is active'}`
-    : comp
-      ? comp.long
-      : 'Waiting for a robot';
-  const centerTip = [teamLine(team), robotTip].filter(Boolean).join(' · ');
+  const idleText = compLine ?? 'Waiting for a robot';
+  // The tooltip starts with exactly what the middle shows at full width, then the team name and the competition-mode
+  // sentence when there are any.
+  const fullTeam = teamLine(team);
+  const centerTip = centerTooltip({
+    team: teamText,
+    robot: hasRobot ? robotName : null,
+    op: opName ? { name: opName, icon: opState?.icon, word: opState?.word } : null,
+    idle: idleText,
+    detail: [fullTeam !== teamText ? fullTeam : null, comp?.long],
+  });
 
   const batteryLvl = battery == null ? null : batteryLevel(battery);
   const batteryTone = batteryLvl ? BATTERY_TONE[batteryLvl] : '';
@@ -177,10 +211,8 @@ export function StatusBar() {
               <span className="muted statusbar-text">No OpMode</span>
             )}
           </>
-        ) : compLine ? (
-          <span className="muted statusbar-text">{compLine}</span>
         ) : (
-          <span className="muted statusbar-text">Waiting for a robot</span>
+          <span className="muted statusbar-text">{idleText}</span>
         )}
       </div>
 

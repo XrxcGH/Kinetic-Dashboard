@@ -16,9 +16,9 @@ The robot library opens **one TCP port, 5810**, on the Robot Controller (the sam
 | `GET /api/tunables`, `/api/topics` | Snapshots as JSON (for scripts). `/api/topics` has `topics` (name, type, kind, meta) and `values`. |
 | `GET /api/layout` | A dashboard layout stored on the robot. |
 | `GET /api/logs/robot` | The end of the Robot Controller log (about the last 512 KB, cut at a line). |
-| `GET /api/logs/robot/full` | The whole Robot Controller log, streamed (`hello.features.logsFull`). Capped at 32 MB: a larger file sends its last 32 MB with the header `X-Kinetic-Truncated: 1`. |
-| `GET /api/logs/list` | JSON `[{name, size, modified}]` (`hello.features.logsFull`): the Robot Controller log and its siblings named `robotControllerLog*.txt`, plus the files in the match-log folder (`FIRST/matchlogs`). |
-| `GET /api/logs/file/<name>` | One file from that list, streamed, with the same cap and header. The name must match a listed name exactly; a name with `/`, `\`, or `..` gets 404. |
+| `GET /api/logs/robot/full` | The whole Robot Controller log, streamed (`hello.features.logsFull`). Capped at 32 MB: a larger file sends its last 32 MB, cut at a line start, with the header `X-Kinetic-Truncated: 1`. An older robot answers 404, and the app then reads `/api/logs/robot` instead. |
+| `GET /api/logs/list` | JSON `[{name, size, modified}]` (`hello.features.logsFull`; `size` in bytes, `modified` in ms since 1970): the Robot Controller log; the files in its folder named `robotControllerLog*.txt` or `robotControllerLog.txt.<n>` (by name); then the files directly in the match-log folder (`FIRST/matchlogs`, newest first). Plain files only, each name once. |
+| `GET /api/logs/file/<name>` | One file from that list (the name URL-encoded), streamed, with the same cap and header. The name must match a listed name exactly; a name with `/`, `\`, or `..` gets 404. |
 | `GET /camera/<name>` | A registered camera's MJPEG stream, passed through (the name in lowercase, spaces as `-`): `/camera/limelight` while a Limelight 3A is configured, or a camera added with `Kinetic.camera`. |
 | `/api/autos`, `/api/autos/file` | Auto Builder files on the robot: `GET` the list, and `GET`, `PUT`, or `DELETE` one file. See [Robot endpoints](#robot-endpoints). |
 
@@ -153,7 +153,7 @@ On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics
 | `devices`, `gamepadStatus`, `result`, `pong` | Device list, laptop-gamepad state, command answers, latency. |
 | `competition` | Just before the robot turns its Kinetic server off for competition mode: who turned it on (`sources`), the flag file, a one-sentence message, and the delay before the connection closes (`closingInMs`). |
 
-`hello` also carries `serverPort` (the port the server is on and why; see [Server port](#server-port)) and `coexist` (other dashboards and libraries found in the robot code: a list of `{id, version?, ports?, note?}`, with `id` one of `COEXIST_IDS` in `protocol.ts`, such as `ftcDashboard`, `panels`, `nextFtc`, or `pedroAutoTune`). Both are absent on older robots, and `coexist` is absent when the robot did not check. `hello.robot.wallMs` is the robot's wall clock (`System.currentTimeMillis()`) when the `hello` was built, so the app can match a recording's times to the robot log's times; it is absent on older robots.
+`hello` also carries `serverPort` (the port the server is on and why; see [Server port](#server-port)) and `coexist` (other dashboards and libraries found in the robot code: a list of `{id, version?, ports?, note?}`, with `id` one of `COEXIST_IDS` in `protocol.ts`, such as `ftcDashboard`, `panels`, `nextFtc`, or `pedroAutoTune`). Both are absent on older robots, and `coexist` is absent when the robot did not check. `hello.robot.wallMs` is the robot's wall clock (`System.currentTimeMillis()`) when the `hello` was built, so the app can match a recording's times to the robot log's times: the robot time of a moment in a recording is `wallMs` plus the laptop time since that `hello` was recorded, read in the laptop's time zone (log stamps are the robot's local time; see [Device clocks](logs-replay.md#device-clocks)). It is absent on older robots.
 
 With `hello.features.diag`, each `LynxModule` entry of `devices` carries `hub`: `{address, parent, firmware, serial}` (`address` is the RS485 module address, `parent` is true for the hub the Robot Controller talks to directly, and `firmware` and `serial` are `null` when unknown). Motors and servos carry `hubName`, the configured name of the hub they are plugged into.
 
@@ -192,7 +192,7 @@ Messages for Drive Tuning and the mechanism tools (`test*` in `protocol.ts`). A 
 | `testSamples` | robot to app | Numbered chunks of sample rows (`seq`, `rows`); the first chunk names the `columns`, the first being the time. `seq` starts at 0 for each test. Never sent through `values`. |
 | `simFault`, `simDrag` | app to simulator | Simulator only (`hello.features.simFaults`, `simDrag`): turn on a simulated fault; hold a mechanism where the user drags it. |
 
-`applies` says when an applied value takes effect: `immediate`, `nextInit` (the next OpMode init, or the next test that builds the team's drive), `rebuild` (after `testRebuild`), or `deploy` (source only, after Build & deploy). A `fault` is `{kind, what, value, message}`, with `kind` one of `brownout`, `overCurrent`, `stall`, `hubUnresponsive`, `hubReset`, or `noBattery`. `what` is the hub name (`brownout`, `hubUnresponsive`), the motor name (`overCurrent`, `stall`), the SDK warning (`hubReset`), or empty; `value` is the volts or amps that tripped it (0 when there is none).
+`applies` says when an applied value takes effect: `immediate`, `nextInit` (the next OpMode init, or the next test that builds the team's drive), `rebuild` (after `testRebuild`), or `deploy` (source only, after Build & deploy). A `fault` is a `TestFault`: `{kind, what, value, message}`, with `kind` one of `brownout`, `overCurrent`, `stall`, `hubUnresponsive`, `hubReset`, or `noBattery`. `what` is the hub name (`brownout`, `hubUnresponsive`), the motor name (`overCurrent`, `stall`), the SDK warning (`hubReset`), or empty; `value` is the volts or amps that tripped it (0 when there is none).
 
 ### Drive tests
 
@@ -218,7 +218,7 @@ The app works out `turnDiameterIn` from the measured turn radius when the angula
 With `hello.features.diag`, the robot has Kinetic's robot health (see [Hardware](hardware.md#robot-health)):
 
 - `hwMonitor` takes `scope`: `all` (the default: every device plus the hubs) or `hubs` (only the hub readings, at most 2 Hz). Motor current is read only at 5 Hz or slower.
-- `hwSet` (device tester only) takes `prop` `currentLimit` (`value` 0 turns the over-current check off, or 0.1 to 15 A) and `clearFault` (clears the latched `Tester/Fault` and enables the disabled motor again); `name` is ignored for both. `watch` is refused for now.
+- `hwSet` (device tester only) takes `prop` `currentLimit` and `clearFault` too (see [Device tester commands](#device-tester-commands)).
 - The robot sends these topics (`DIAG_TOPICS` and `hubTopic` in `protocol.ts`). None is sent in competition mode.
 
 | Topic | Meaning |
@@ -236,6 +236,21 @@ With `hello.features.diag`, the robot has Kinetic's robot health (see [Hardware]
 | `Tester/<motor>/peakA`, `Tester/<motor>/meanA` | A: the peak and average current of a motor's last hold. |
 
 Each hub reading carries `meta.group` = the hub's name.
+
+### Device tester commands
+
+`hwSet` drives one device of the **Kinetic Device Tester** OpMode (`HwSetCmd` in `protocol.ts`). The robot refuses it in competition mode and whenever that OpMode is not in INIT or running, and answers a command that carries `req` with a `result` (an `error` sentence when it was refused). The OpMode applies accepted commands on its own thread.
+
+| `prop` | `name` | `value` | Does |
+|---|---|---|---|
+| `power` | A motor or continuous servo | -1 to 1 | Runs it. A device with no `power` or `velocity` command for 1 s stops; the app resends every 200 ms while a button is held. |
+| `velocity` | A motor (`DcMotorEx`) | ticks per second | Runs it with the motor's velocity control. |
+| `position` | A servo | 0 to 1 | Moves it. |
+| `stop` | Not used | Not used | Stops every motor and continuous servo. |
+| `currentLimit` | Ignored | 0, or 0.1 to 15 (A) | With `hello.features.diag`: sets the guard's current limit for this run, and the current alert of every motor already run. 0 turns the current and current-alert checks off; brownout and hub checks stay on. |
+| `clearFault` | Ignored | Not used | With `hello.features.diag`: clears the latched trip and enables every motor the guard disabled. |
+
+Any other `prop` is refused as unknown (`watch` too, for now). While a trip is latched, `power` and `velocity` other than 0 are refused with the trip's message; `position` and 0 still work. The guard's rules and its `Tester/*` topics are in [Current limit and faults](hardware.md#current-limit-and-faults): `Tester/Fault` holds the latched trip's `message` (empty when none, and again after the OpMode stops), the same text as a `TestFault` `message`.
 
 ## Recording files
 

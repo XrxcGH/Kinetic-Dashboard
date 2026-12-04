@@ -434,7 +434,8 @@ async function openCombo(browser, combo, pages, onContext = () => {}) {
     startPage: pages[0]?.id,
     appSettings: combo.appSettings,
   };
-  await page.evaluateOnNewDocument(`${PRELUDE}\n;__kineticAuditPrelude(${JSON.stringify(cfg)});`);
+  // The prelude, then the checks with their canvas clip layer (it wraps the prelude's canvas hooks, so it comes second).
+  await page.evaluateOnNewDocument(`${PRELUDE}\n;__kineticAuditPrelude(${JSON.stringify(cfg)});\n${CHECKS}\n;__kineticAuditClips();`);
   page.on('pageerror', (e) => errors.push({ combo: combo.label, where: 'page', message: String(e?.message || e).slice(0, 300) }));
   await page.goto(combo.url, { waitUntil: 'load', timeout: 30000 });
   await page.waitForSelector('nav.nav .nav-item', { timeout: 20000 });

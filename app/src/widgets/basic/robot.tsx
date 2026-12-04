@@ -50,7 +50,7 @@ function MatchTimer(props: WidgetProps<TimerCfg>) {
 }
 
 /** The phase pill, the digits, and the time-left bar that every timer mode draws. */
-function TimerFace({ cls, phase, glyph, text, left, bar, label, width, height }: {
+function TimerFace({ cls, phase, glyph, text, left, bar: wantBar, label, width, height }: {
   cls: string;
   /** The pill text: the phase in words (the state is never color alone). */
   phase: string;
@@ -70,8 +70,13 @@ function TimerFace({ cls, phase, glyph, text, left, bar, label, width, height }:
   const em = [...text].reduce((w, ch) => w + (ch === ':' ? 0.3 : 0.62), 0);
   const pill = height >= 44;
   const pillH = !pill ? 0 : height >= 96 ? 30 : 22;
-  const showBar = bar && height >= 110;
-  const font = clamp(Math.min((width * 0.94) / em, (height - pillH - (showBar ? 14 : 0)) / 0.9), 14, 440);
+  const bar = wantBar && height >= 110;
+  // The pill, the bar, and the 4 px gaps between the parts come off the height, and the digits get one pixel of font
+  // size per pixel left: their text box is taller than the 0.9 em line they sit on, so this keeps it out of the
+  // card's padding.
+  const parts = (pill ? 1 : 0) + 1 + (bar ? 1 : 0);
+  const gaps = (parts - 1) * 4;
+  const font = clamp(Math.min((width * 0.94) / em, height - pillH - (bar ? 10 : 0) - gaps), 14, 440);
   return (
     <div className={`bw-timer ${cls}`} role="timer" aria-label={label}>
       {pill && (
@@ -89,7 +94,7 @@ function TimerFace({ cls, phase, glyph, text, left, bar, label, width, height }:
           </span>
         ))}
       </span>
-      {showBar && (
+      {bar && (
         <span className="bw-timer-bar" aria-hidden>
           <span style={{ transform: `scaleX(${left})` }} />
         </span>

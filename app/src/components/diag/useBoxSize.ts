@@ -2,14 +2,26 @@
 // useElementSize (getBoundingClientRect): in a plain browser the UI scale is CSS `zoom` on <html>, and there the
 // bounding box is the zoomed size, so a chart drawn at that width sticks out of its card and a layout switch picks
 // the wide layout too early.  clientWidth stays in the element's own CSS px at every scale.
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+// The ref is a callback ref: the observer attaches whenever the element mounts or is replaced, also after the first
+// render (a component that shows a state first and its box later), and the size goes back to 0x0 while there is none.
+import { useLayoutEffect, useState } from 'react';
 
-export function useBoxSize<T extends HTMLElement = HTMLDivElement>(): [RefObject<T>, { width: number; height: number }] {
-  const ref = useRef<T>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
+export interface BoxSize {
+  width: number;
+  height: number;
+}
+
+const NO_BOX: BoxSize = { width: 0, height: 0 };
+
+export function useBoxSize<T extends HTMLElement = HTMLDivElement>(): [(el: T | null) => void, BoxSize] {
+  // The element itself is state: a new element re-renders, and the effect below moves the observer to it.
+  const [el, setEl] = useState<T | null>(null);
+  const [size, setSize] = useState<BoxSize>(NO_BOX);
   useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
+    if (!el) {
+      setSize(NO_BOX);
+      return;
+    }
     const update = () => {
       const width = el.clientWidth;
       const height = el.clientHeight;
@@ -19,6 +31,6 @@ export function useBoxSize<T extends HTMLElement = HTMLDivElement>(): [RefObject
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
-  return [ref, size];
+  }, [el]);
+  return [setEl, size];
 }

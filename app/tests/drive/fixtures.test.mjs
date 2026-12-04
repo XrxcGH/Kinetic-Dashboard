@@ -97,7 +97,8 @@ function forwardRamp(f) {
     : f.indexed('pos').map((c, i) => ({ pos: f.col(c), vel: f.col(`vel${i}`), lynx: true }));
   const probe = forwardRampFit(log, powers, encoders);
   const fit = forwardRampFit(log, powers, encoders, { exclude: probe.x.map((x) => !(x > 0)) });
-  return { fit, inPerTick: hasPods(f) ? f.truth.podInPerTick : f.truth.wheelInPerTick };
+  // probe keeps every point, as Road Runner's page does; fit leaves the standstill points out.
+  return { fit, probe, inPerTick: hasPods(f) ? f.truth.podInPerTick : f.truth.wheelInPerTick };
 }
 
 /**
@@ -228,13 +229,26 @@ test('RAMP_FORWARD gives kV and kS at every loop period, encoder resolution, bat
   }
 });
 
+/** The window the plant's encoders average a velocity over (EncoderModel.DEFAULT_WINDOW_S, the hub's 50 ms). */
+const VELOCITY_WINDOW_S = 0.05;
+
 test(
   'RAMP_FORWARD kS (RR parity, no acceleration term) is within 10% of the true kS',
   {
+    // Kept as a todo on purpose (S2W9): parity cannot hold, and the remedy would break parity. RR's forward-ramp page
+    // fits volts = kS + kV·v with no acceleration term, on the device's own windowed velocity. On a ramp the robot is
+    // always speeding up (a ≈ 7.2 in/s² at 0.1 power/s here), so that line's intercept is, by physics, kS + kA·a
+    // (+7.0% to 8.4% of kS on these fixtures) plus kV·a·W/2 for a velocity averaged over the last W = 50 ms, which reads
+    // the speed of 25 ms ago (+2.6% to 3.2%), plus the loop's own lag and encoder steps (+0.1% to 2.5%; 50 ms loop and
+    // the coarse encoder are the largest). Total: 10.0% to 12.8% high with the standstill points left out (the box RR's
+    // docs ask for, and what the other profiles do automatically). With RR's page as is, every point kept, the
+    // standstill points pull the intercept down instead: 10.5% to 16.2% low. Neither is a bug in Kinetic's fit; the next
+    // test pins this breakdown as a hard check. Kinetic could subtract kA·a and the window lag (or fit kS and kA
+    // together), but the value would then no longer be the one RR's page shows.
     todo:
-      'At the default ramp rate (0.1 power/s) the intercept carries kA·a (about 0.09 V) plus the 50 ms velocity window and ' +
-      'the one-loop power lag, so the RR-parity kS reads 10.0% to 12.8% high on these fixtures (1.33 V for a true 1.2 V). ' +
-      'Options: subtract kA·a once FF_CHECK gives kA, fit kS and kA together, or a slower ramp.',
+      "RR's page has no kA term and fits the device's 50 ms windowed velocity, so its kS is kS + kA·a + kV·a·25 ms: " +
+      '10.0% to 12.8% high on these fixtures with the standstill points boxed out (10.5% to 16.2% low with them kept). ' +
+      'Parity and the true kS cannot both hold; the breakdown is pinned by the next test.',
   },
   () => {
     for (const f of ofTest('RAMP_FORWARD')) {
@@ -243,6 +257,25 @@ test(
     }
   },
 );
+
+test("RAMP_FORWARD RR-parity kS is the true kS plus kA·a plus the velocity window's lag (why parity misses kS)", () => {
+  // The plant's true kS + kA·a + kV·a·W/2 (a from the fit's own moving points); observed within 2.5% of kS (the coarse
+  // encoder and the 50 ms loop), checked at 3%. The two named terms alone are 9.6% to 11.6% of kS, more than any
+  // loop-rate residual, so the RR-parity kS sitting about 10% high is the method, not noise.
+  for (const f of ofTest('RAMP_FORWARD')) {
+    const T = f.truth;
+    const { fit, probe: kept, inPerTick } = forwardRamp(f);
+    const a = rampAcceleration(fit, f.col('t'), inPerTick);
+    const kAa = T.kAVoltsPerInPerS2 * a;
+    const lag = T.kVVoltsPerInPerS * a * (VELOCITY_WINDOW_S / 2);
+    const expected = T.kSVolts + kAa + lag;
+    const off = Math.abs(fit.kS - expected) / T.kSVolts;
+    assert.ok(off <= 0.03, `${f.file} kS ${fit.kS.toFixed(4)} vs kS + kA·a + kV·a·W/2 ${expected.toFixed(4)} (${(100 * off).toFixed(2)}% of kS)`);
+    assert.ok((kAa + lag) / T.kSVolts > 0.09, `${f.file}: the two terms are ${(100 * (kAa + lag) / T.kSVolts).toFixed(1)}% of kS`);
+    // RR's page as is (every point kept): the standstill points pull kS below the boxed-out value.
+    assert.ok(kept.kS < T.kSVolts && kept.kS < fit.kS, `${f.file}: every point kept gives kS ${kept.kS.toFixed(4)}`);
+  }
+});
 
 test('RAMP_LATERAL gives lateralInPerTick as the true lateral gains predict it', () => {
   for (const f of ofTest('RAMP_LATERAL')) {

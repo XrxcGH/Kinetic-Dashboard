@@ -402,7 +402,9 @@ export const TESTING_TAB: TabDef = {
         slot: 'testing.graph',
         type: 'graph',
         title: 'Target vs. actual',
-        config: { series: [{ topic: '' }, { topic: '' }], windowSec: 10 },
+        // The setpoint line is dashed and stepped, like the per-mechanism Testing graphs: a cue that is not color
+        // alone, and a target that jumps draws as a staircase.
+        config: { series: [{ topic: '', dashed: true, stepped: true }, { topic: '' }], windowSec: 10 },
         // The measured line picks the first mechanism group; the target line follows it into the same group and is
         // left out when that group has no setpoint.
         roles: [

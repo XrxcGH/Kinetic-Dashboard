@@ -6,14 +6,14 @@
 // instead of its editor.  The list never scrolls sideways.  Search and the revert flow are shared with the Tunables page (components/tunables/search.ts and
 // revertAll.ts).  Offline with cached values the rows stay, read-only; a live-tuning lock disables the editors.
 // Styling uses the shared classes (btn, badge, input, tn-filter, tn-banner) plus inline layout, all from theme tokens.
-import { memo, useMemo, useState, type CSSProperties } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { TunableField, TunableGroup } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { useRobot } from '../../robot/store';
 import { navigate, openDoc } from '../../lib/nav';
 import { GAP } from '../../dashboard/layoutStore';
 import { DEFAULT_GRID_SIZE } from '../../dashboard/layoutSettings';
-import { WidgetState } from '../../components/WidgetState';
+import { WidgetState } from '../basic/common';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import { TunableEditor, formatTunableValue, tunableArrayDepth, useLiveTuningLocked, useTunableLock } from '../../components/tunables/TunableEditor';
 import { LOCK_REASON, tunableTitle } from '../../components/tunables/tunableMeta';
@@ -69,7 +69,8 @@ const NO_FILTERS: FieldFilters = { modified: false, saved: false, readOnly: fals
 
 const S = {
   root: { display: 'flex', flexDirection: 'column', height: '100%', minWidth: 0, minHeight: 0 },
-  header: { flex: 'none', display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 8px 6px' },
+  // 8 px between the header's lines and before the first group heading (its top margin), the same as between groups.
+  header: { flex: 'none', display: 'flex', flexDirection: 'column', gap: 8, padding: '8px 8px 0' },
   line: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6, minWidth: 0 },
   searchWrap: { position: 'relative', flex: '1 1 120px', minWidth: 0, color: 'var(--muted)' },
   searchIcon: { position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', display: 'flex' },
@@ -138,7 +139,30 @@ const TunableListRow = memo(function TunableListRow({
   const hasLabel = title !== field.name;
   const canRevert = connected && !field.readOnly && !lockReason && (field.modified || field.saved);
   const isArray = tunableArrayDepth(field.type) >= 1;
-  const summary = isArray && !arraysInline ? formatTunableValue(field.value) : '';
+  const isMatrix = tunableArrayDepth(field.type) >= 2;
+  // A matrix inline must fit its cell: wider than the cell, it would scroll sideways, so the row shows the summary and
+  // the link instead until the cell is as wide as the matrix needs (measured when it last overflowed).
+  const editRef = useRef<HTMLDivElement>(null);
+  const [needW, setNeedW] = useState(0);
+  const [cellW, setCellW] = useState(0);
+  const valueKey = useMemo(() => (isMatrix ? JSON.stringify(field.value) : ''), [isMatrix, field.value]);
+  useLayoutEffect(() => setNeedW(0), [valueKey]);
+  const matrixTooWide = isMatrix && arraysInline && needW > 0 && cellW < needW;
+  useLayoutEffect(() => {
+    const el = editRef.current;
+    if (!el || !isMatrix || !arraysInline) return;
+    const check = () => {
+      const w = el.clientWidth;
+      setCellW(w);
+      const sc = el.querySelector<HTMLElement>('.tn-matrix-scroll');
+      if (sc && sc.scrollWidth > sc.clientWidth + 1) setNeedW(w + sc.scrollWidth - sc.clientWidth);
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isMatrix, arraysInline, valueKey, matrixTooWide]);
+  const summary = isArray && (!arraysInline || matrixTooWide) ? formatTunableValue(field.value) : '';
 
   const revert = async () => {
     setBusy(true);
@@ -179,7 +203,7 @@ const TunableListRow = memo(function TunableListRow({
           </span>
         )}
       </div>
-      <div style={S.editCell}>
+      <div style={S.editCell} ref={editRef}>
         {summary ? (
           <div style={S.summary}>
             <span className="mono truncate" style={S.summaryText} title={summary} data-audit-allow-truncate>

@@ -25,11 +25,13 @@
 //      hints.  Never pass emoji or text glyphs as icons: pick a StateIconName (or add one to STATE_ICONS in
 //      components/WidgetState.tsx).
 //   3. Size: the state fills its box and adapts with container queries (tile only, one row, medium, large); give it
-//      the widget's whole content box (height: 100%) and it never clips.  Do not add your own padding around it.
+//      the widget's whole content box (height: 100%) and it never clips: a hint longer than its tier's lines is
+//      dropped from view (fitStateHint; read out and in the tooltip).  Do not add your own padding around it.
 //   Unbound is the 'unbound' state with the usual words and a "Choose topic" button.
 // ---------------------------------------------------------------------------------------------------------------
+import { useLayoutEffect, useRef } from 'react';
 import type { WidgetStateKind, WidgetStateProps } from '../../components/WidgetState';
-import { WidgetState } from '../../components/WidgetState';
+import { WidgetState as BaseWidgetState } from '../../components/WidgetState';
 import { useRobot } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
 import { isIdleOpMode } from '../../robot/opMode';
@@ -48,10 +50,69 @@ export * from './TickScale';
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 // ------------------------------------------------------------------------------------------------ empty states
-// WidgetState, StateIcon, and their types live in components/WidgetState.tsx (panelKit uses them too).
+// WidgetState, StateIcon, and their types live in components/WidgetState.tsx (panelKit uses them too); widgets use
+// the WidgetState below, which also fits the hint to the card.
 
-export { StateIcon, WidgetState } from '../../components/WidgetState';
+export { StateIcon } from '../../components/WidgetState';
 export type { StateIconName, WidgetStateAction, WidgetStateKind, WidgetStateProps } from '../../components/WidgetState';
+
+/**
+ * Drops the hint of one WidgetState from view when it does not fit the lines its size tier gives it (it would end in
+ * an ellipsis, lose its last lines, or push the button out of the card): the state then steps down to the tile, the
+ * title, and the button, and the hint stays read out and in the tooltip.  `data-hint-fit="off"` on the state's root
+ * (basic.css) hides it; the hint is measured in its tier's form first, so a card made larger shows it again.
+ * Exported for tests.
+ */
+export function fitStateHint(root: HTMLElement) {
+  if (root.dataset.hintFit) delete root.dataset.hintFit;
+  const hint = root.querySelector<HTMLElement>('.ws-hint');
+  const inner = hint?.parentElement;
+  // No hint, or a tier that already hides it (tiny, row, and medium forms).
+  if (!hint || !inner || getComputedStyle(hint).position === 'absolute') return;
+  const box = inner.getBoundingClientRect();
+  const cut = hint.scrollHeight > hint.clientHeight + 1 || hint.scrollWidth > hint.clientWidth + 1;
+  const pushed = [...inner.children].some((k) => {
+    const r = k.getBoundingClientRect();
+    return r.height > 0 && (r.bottom > box.bottom + 0.5 || r.top < box.top - 0.5);
+  });
+  if (cut || pushed) root.dataset.hintFit = 'off';
+}
+
+/**
+ * The shared empty / waiting state (components/WidgetState.tsx) for widgets: the same props and look, plus the hint
+ * fit above, re-checked whenever the card's size or the state's words change.  The compact one-row form shows no hint,
+ * so it is the plain state.
+ */
+export function WidgetState(props: WidgetStateProps) {
+  const mark = useRef<HTMLSpanElement>(null);
+  const { compact, kind, title, hint } = props;
+  const withAction = !!props.action;
+  useLayoutEffect(() => {
+    if (compact) return;
+    const root = mark.current?.previousElementSibling;
+    if (!(root instanceof HTMLElement) || !root.classList.contains('ws')) return;
+    const fit = () => fitStateHint(root);
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(root);
+    // A 'waiting' state draws its words only after its short delay, and a default title or hint can change without a
+    // prop change (the no-library words): fit them when they appear or change.
+    const mo = new MutationObserver(fit);
+    mo.observe(root, { childList: true, subtree: true, characterData: true });
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+    };
+  }, [compact, kind, title, hint, withAction]);
+  // The state keeps its place in the tree either way, so switching to or from compact does not remount it (and restart
+  // the waiting delay).
+  return (
+    <>
+      <BaseWidgetState {...props} />
+      {!compact && <span ref={mark} hidden className="ws-fit-mark" />}
+    </>
+  );
+}
 
 /**
  * Which state a widget that draws `topics` shows instead of its value (null = draw the value).  Call it before any

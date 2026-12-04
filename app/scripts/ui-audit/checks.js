@@ -26,6 +26,131 @@
 //   titlebar-height                .titlebar height is not --titlebar-h (within 0.5 px), or --titlebar-h is under 40
 //   tabstrip-tool-clip, tabstrip-tool-contrast  the Dashboard tab-strip tools: cut, or text under 4.5:1 and icons,
 //                                  borders, switch tracks and thumbs, pressed fills, and the focus ring under 3:1
+//
+// __kineticAuditClips() (below) is also installed before the app loads (audit.mjs, right after prelude.js): it notes
+// the canvas clip region on every stroked line the prelude records, and canvas-label-on-line tests only the part of
+// a line inside it (the part the canvas really draws).
+
+/**
+ * Canvas clip regions for the canvas-label-on-line check.  Wraps the 2D context (outside prelude.js's own wrappers, so
+ * it must run after the prelude) and keeps, per canvas, the box (backing px) the current clip draws inside: the
+ * bounding box of each clip() path (a rounded plot well counts as its rectangle), cut by the clip already in force,
+ * kept across save() / restore(), and cleared by reset() or a width or height assignment (which clear the context).
+ * Each 'seg' item a stroke() or strokeRect() adds to globalThis.__kineticCanvasText gets that box as `clip: [left, top,
+ * right, bottom]`.  A clip(Path2D) has an unknown shape: lines drawn under it are left uncut.  Never breaks drawing.
+ */
+function __kineticAuditClips() {
+  const G = globalThis;
+  if (G.__kineticAuditClipsOn || typeof CanvasRenderingContext2D === 'undefined') return;
+  G.__kineticAuditClipsOn = true;
+  const P = CanvasRenderingContext2D.prototype;
+  const wrap = (name, before, after) => {
+    const orig = P[name];
+    if (typeof orig !== 'function') return;
+    P[name] = function (...args) {
+      let memo;
+      try {
+        memo = before ? before(this, ...args) : undefined;
+      } catch {
+        /* never break drawing */
+      }
+      const out = orig.apply(this, args);
+      try {
+        if (after) after(this, memo, ...args);
+      } catch {
+        /* never break drawing */
+      }
+      return out;
+    };
+  };
+  const T = (ctx, x, y) => {
+    const m = ctx.getTransform();
+    return [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
+  };
+  // the points of the current path (corners and control points: enough for its bounding box)
+  const paths = new WeakMap();
+  const pts = (ctx) => {
+    let p = paths.get(ctx);
+    if (!p) paths.set(ctx, (p = []));
+    return p;
+  };
+  const add = (ctx, ...xy) => {
+    const p = pts(ctx);
+    for (let i = 0; i + 1 < xy.length; i += 2) p.push(T(ctx, xy[i], xy[i + 1]));
+  };
+  wrap('beginPath', (ctx) => paths.set(ctx, []));
+  wrap('moveTo', (ctx, x, y) => add(ctx, x, y));
+  wrap('lineTo', (ctx, x, y) => add(ctx, x, y));
+  wrap('quadraticCurveTo', (ctx, a, b, x, y) => add(ctx, a, b, x, y));
+  wrap('bezierCurveTo', (ctx, a, b, c, d, x, y) => add(ctx, a, b, c, d, x, y));
+  wrap('arcTo', (ctx, a, b, c, d) => add(ctx, a, b, c, d));
+  wrap('arc', (ctx, x, y, r) => add(ctx, x - r, y - r, x + r, y - r, x + r, y + r, x - r, y + r));
+  wrap('ellipse', (ctx, x, y, rx, ry) => add(ctx, x - rx, y - ry, x + rx, y - ry, x + rx, y + ry, x - rx, y + ry));
+  const rectish = (ctx, x, y, w, h) => add(ctx, x, y, x + w, y, x + w, y + h, x, y + h);
+  wrap('rect', rectish);
+  wrap('roundRect', rectish);
+
+  const clips = new WeakMap(); // canvas -> { box: [l, t, r, b] | null, stack }
+  const clipOf = (ctx) => {
+    let s = clips.get(ctx.canvas);
+    if (!s) clips.set(ctx.canvas, (s = { box: null, stack: [] }));
+    return s;
+  };
+  wrap('save', (ctx) => {
+    const s = clipOf(ctx);
+    s.stack.push(s.box);
+  });
+  wrap('restore', (ctx) => {
+    const s = clipOf(ctx);
+    if (s.stack.length) s.box = s.stack.pop();
+  });
+  wrap('reset', (ctx) => clips.delete(ctx.canvas));
+  wrap('clip', (ctx, arg) => {
+    if (arg && typeof arg === 'object') return; // clip(Path2D): shape unknown
+    const p = pts(ctx);
+    if (!p.length) return;
+    const xs = p.map((q) => q[0]);
+    const ys = p.map((q) => q[1]);
+    const b = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    const s = clipOf(ctx);
+    const o = s.box;
+    s.box = o ? [Math.max(o[0], b[0]), Math.max(o[1], b[1]), Math.min(o[2], b[2]), Math.min(o[3], b[3])] : b;
+  });
+  if (typeof HTMLCanvasElement !== 'undefined') {
+    for (const prop of ['width', 'height']) {
+      const d = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, prop);
+      if (!d || !d.set) continue;
+      Object.defineProperty(HTMLCanvasElement.prototype, prop, {
+        ...d,
+        set(v) {
+          clips.delete(this);
+          d.set.call(this, v);
+        },
+      });
+    }
+  }
+  // stroke / strokeRect: the 'seg' items the prelude adds inside the call get the clip box
+  const itemsOf = (ctx) => {
+    const id = ctx.canvas && ctx.canvas.dataset && ctx.canvas.dataset.auditId;
+    const e = id && G.__kineticCanvasText && G.__kineticCanvasText[id];
+    return e ? e.items : null;
+  };
+  const tag = (ctx, before) => {
+    const box = clips.get(ctx.canvas)?.box;
+    const items = itemsOf(ctx);
+    if (!box || !items) return;
+    // the prelude starts a fresh list when one grows past its cap: then every item in it is new
+    const from = before && before.items === items ? before.n : 0;
+    for (let i = from; i < items.length; i++) if (items[i].kind === 'seg') items[i].clip = box;
+  };
+  const count = (ctx) => {
+    const items = itemsOf(ctx);
+    return { items, n: items ? items.length : 0 };
+  };
+  wrap('stroke', count, tag);
+  wrap('strokeRect', count, tag);
+}
+
 (() => {
   const SEV = {
     'clip-text': 3,
@@ -1173,7 +1298,14 @@
         }
         const marks = items.filter(({ it }) => it.kind === 'mark' || (it.kind === 'fill' && it.w * kc <= 26 && it.h * kc <= 26 && it.w * kc >= 2 && it.h * kc >= 2));
         const opaque = items.filter(({ it }) => it.kind === 'fill' && (it.a ?? 0) >= 0.85);
-        const segs = items.filter(({ it }) => it.kind === 'seg' && Math.hypot(it.x2 - it.x, it.y2 - it.y) * kc >= 4);
+        // Lines as the canvas draws them: each cut to its clip region (__kineticAuditClips), so a chart line clipped at
+        // the plot's edge is not seen running under the axis labels outside it.
+        const segs = [];
+        for (const S of items) {
+          if (S.it.kind !== 'seg') continue;
+          const c = S.it.clip ? clipSegment(S.it.x, S.it.y, S.it.x2, S.it.y2, S.it.clip) : [S.it.x, S.it.y, S.it.x2, S.it.y2];
+          if (c && Math.hypot(c[2] - c[0], c[3] - c[1]) * kc >= 4) segs.push({ ...S, xy: c });
+        }
         const cname = (c.getAttribute('aria-label') || contextOf(c) || 'canvas').slice(0, 50);
         const seen = new Set();
         const once = (key) => (seen.has(key) ? false : (seen.add(key), true));
@@ -1256,10 +1388,10 @@
           if (box.right <= box.left || box.bottom <= box.top) continue;
           for (const S of segs) {
             if (under(S)) continue;
-            const x0 = cr.left + S.it.x * k;
-            const y0 = cr.top + S.it.y * k;
-            const x1 = cr.left + S.it.x2 * k;
-            const y1 = cr.top + S.it.y2 * k;
+            const x0 = cr.left + S.xy[0] * k;
+            const y0 = cr.top + S.xy[1] * k;
+            const x1 = cr.left + S.xy[2] * k;
+            const y1 = cr.top + S.xy[3] * k;
             if (segHitsRect(x0, y0, x1, y1, box) && once('ls' + A.it.text)) {
               add('canvas-label-on-line', c, A.v, A.it.text, `A line crosses the canvas label "${A.it.text}" in ${cname} (${S.it.src}).`, { src: A.it.src, seg: [x0, y0, x1, y1].map(Math.round) });
               break;
@@ -1464,6 +1596,27 @@
     stats.ms = Math.round(performance.now() - t0);
     stats.zoom = Z;
     return { findings, stats };
+  }
+
+  /** The part of a segment inside the box [left, top, right, bottom] (Liang-Barsky), or null when none of it is. */
+  function clipSegment(x0, y0, x1, y1, box) {
+    let t0 = 0;
+    let t1 = 1;
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const p = [-dx, dx, -dy, dy];
+    const q = [x0 - box[0], box[2] - x0, y0 - box[1], box[3] - y0];
+    for (let i = 0; i < 4; i++) {
+      if (p[i] === 0) {
+        if (q[i] < 0) return null;
+      } else {
+        const t = q[i] / p[i];
+        if (p[i] < 0) t0 = Math.max(t0, t);
+        else t1 = Math.min(t1, t);
+        if (t0 > t1) return null;
+      }
+    }
+    return [x0 + t0 * dx, y0 + t0 * dy, x0 + t1 * dx, y0 + t1 * dy];
   }
 
   function segHitsRect(x0, y0, x1, y1, r) {

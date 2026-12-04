@@ -32,6 +32,7 @@ import {
   isMarkKind,
   marksToPlotBands,
   startsPhaseBand,
+  type MarkKind,
   type MarkPlotData,
   type PlotMark,
 } from '../../robot/events';
@@ -280,33 +281,28 @@ function eventPriority(kind: RecordingEventKind): number {
   return isMarkKind(kind) ? MARK_KIND_PRIORITY[kind] : MARK_KIND_PRIORITY.diag;
 }
 
-/** The icon of an event kind (the legend), and of an event: for a `diag` mark, link or fault. Always shown with text. */
+/**
+ * The icon of each mark kind and diagnostics event kind.  Keyed by the kinds' own types (robot/events.ts MARK_KINDS,
+ * recording.ts DIAG_EVENT_KINDS), so a new kind does not compile until it has an icon here.
+ */
+const MARK_KIND_ICONS: Record<MarkKind, IconName> = {
+  practice: 'clock',
+  cue: 'clock',
+  shot: 'record',
+  note: 'pencil',
+  gain: 'chart',
+  test: 'play',
+  robot: 'robot',
+  diag: 'alert',
+};
+const DIAG_EVENT_ICONS: Record<DiagEventKind, IconName> = { hubWarning: 'alert', testerFault: 'alert', lowInput: 'battery' };
+
+/** The icon of an event kind (the legend). Always shown with text. */
 function kindIcon(kind: RecordingEventKind): IconName {
-  switch (kind) {
-    case 'hubWarning':
-    case 'testerFault':
-    case 'diag':
-      return 'alert';
-    case 'lowInput':
-      return 'battery';
-    case 'practice':
-    case 'cue':
-      return 'clock';
-    case 'shot':
-      return 'record';
-    case 'note':
-      return 'pencil';
-    case 'gain':
-      return 'chart';
-    case 'test':
-      return 'play';
-    case 'robot':
-      return 'robot';
-    default:
-      return 'info';
-  }
+  return (isMarkKind(kind) ? MARK_KIND_ICONS[kind] : DIAG_EVENT_ICONS[kind]) ?? 'info';
 }
 
+/** The icon of an event: its kind, and for a `diag` mark, link or fault. Always shown with its text. */
 function eventIcon(e: RecordingEvent): IconName {
   if (e.kind === 'diag' && (e.mark?.data?.event === 'linkLost' || e.mark?.data?.event === 'linkBack')) return 'wifi';
   return kindIcon(e.kind);
@@ -365,7 +361,7 @@ function MarkLegend({
       )}
       {kinds.map((k) => {
         const label = kindLabel(k);
-        // "Gain change" -> "gain change", but "Device Tester fault" keeps its product name
+        // A mark kind's label starts lower case in the text (gain change), but "Device Tester fault" keeps its product name
         const inText = label.charAt(0).toLowerCase() + label.slice(1);
         const n = counts.get(k) ?? 0;
         const off = hidden.has(k);
