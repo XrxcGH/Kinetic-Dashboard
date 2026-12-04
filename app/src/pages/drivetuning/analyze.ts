@@ -16,7 +16,7 @@ import type { DriveKind, ProfileId } from '../../tuning/drive/targetMap.ts';
 import type { ResultKey } from '../../tuning/drive/order.ts';
 import { fitLine, fitThroughOrigin, type LineFit } from '../../tuning/characterize/fit.ts';
 import { brakingCurve, foresightHeadingId, foresightTranslationalId, maxVelocity, trialStats } from '../../tuning/drive/estimators.ts';
-import { angularScalar, otosLinearScalar, rrLateralTicks, spinAccepted, spinPodOffsets, spinSolvable, trackedPointFromSpin } from '../../tuning/drive/push.ts';
+import { angularScalar, otosLinearScalar, pedroForwardPodSign, pedroPodOffsets, rrLateralTicks, spinAccepted, spinPodOffsets, spinSolvable, trackedPointFromSpin } from '../../tuning/drive/push.ts';
 import { deadWheelTrackFactor } from '../../tuning/drive/rrFits.ts';
 import { NOMINAL_VOLTS } from '../../tuning/drive/units.ts';
 
@@ -497,13 +497,38 @@ function analyzeSpin(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
     // own tuner halves the displacement, which assumes exactly 180°, so that value is shown as a check.
     const fwd = r.offsets.forwardPodLateral;
     const str = r.offsets.strafePodForward;
-    values.push({ key: 'xPodOffset', label: 'Forward pod offset', value: fwd, units: 'in', estimator: KINETIC, inches: 'positive = left of center' });
-    values.push({ key: 'yPodOffset', label: 'Strafe pod offset', value: str, units: 'in', estimator: KINETIC, inches: 'positive = forward of center' });
+    // Pedro's two-wheel localizer subtracts xPodOffset·Δθ from the forward pod, so it wants minus the lateral position
+    // (push.ts pedroPodOffsets); every other localizer and profile takes the position itself. canon keeps the meaning.
+    const pedro = ctx.profile === 'pedro3';
+    const written = pedro ? pedroPodOffsets(r.offsets, ctx.localizer) : { xPodOffset: fwd, yPodOffset: str };
+    const flipped = pedro && pedroForwardPodSign(ctx.localizer) < 0;
+    values.push({
+      key: 'xPodOffset',
+      label: 'Forward pod offset',
+      value: written.xPodOffset,
+      units: 'in',
+      estimator: KINETIC,
+      inches: flipped ? 'positive = right of center' : 'positive = left of center',
+    });
+    values.push({ key: 'yPodOffset', label: 'Strafe pod offset', value: written.yPodOffset, units: 'in', estimator: KINETIC, inches: 'positive = forward of center' });
     canon.xPodOffset = fwd;
     canon.yPodOffset = str;
     notes.push(`Solved for the measured ${fmtValue((reading.headingChange * 180) / Math.PI, 4)}° turn, not an assumed 180°.`);
-    if (ctx.profile === 'pedro3') {
-      notes.push(`Pedro's tuner, which assumes exactly 180°, would show ${fmtValue(r.halfTurn.forwardPodLateral, 3)} in and ${fmtValue(r.halfTurn.strafePodForward, 3)} in.`);
+    if (flipped) {
+      notes.push(
+        `The forward pod is ${fmtValue(Math.abs(fwd), 3)} in ${fwd >= 0 ? 'left' : 'right'} of center. Pedro's two-wheel localizer subtracts the forward pod offset times the turn, so its offset is positive right of center: the opposite of Pinpoint's sign.`,
+      );
+    }
+    if (pedro) {
+      // Pedro's own tuners, Pinpoint and two-wheel alike, show (−y/2, −x/2) of the displacement (push.ts
+      // pedroPodOffsets), so the check is shown as Pedro shows it; on two-wheel its forward value is the opposite sign.
+      const half = r.halfTurn;
+      const shown = `${fmtValue(half.forwardPodLateral, 3)} in and ${fmtValue(half.strafePodForward, 3)} in`;
+      notes.push(
+        flipped
+          ? `Pedro's two-wheel tuner, which assumes exactly 180°, would show ${shown}. It uses Pinpoint's sign for the forward pod, which Pedro's two-wheel localizer reads the other way, so Kinetic's value is the one to write.`
+          : `Pedro's tuner, which assumes exactly 180°, would show ${shown}.`,
+      );
     }
   }
   return analysis('SPIN_OFFSETS', { values, produces: ['podOffsets'], notes, canon });
@@ -670,7 +695,10 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
   const ipt = num(ctx.known?.inPerTick);
   const tank = ctx.drive === 'tank';
   const rr = ctx.profile === 'rr1';
-  // Road Runner: the track width its kinematics turn with (×1 mecanum, ×2 tank; rrFits deadWheelTrackFactor). Others fit
+  // Road Runner: the track width its kinematics turn with (×1 mecanum, ×2 tank; rrFits deadWheelTrackFactor), from RR
+  // core's Kinematics.kt: MecanumKinematics wheels at ω × trackWidth, TankKinematics sides at ω × 0.5 × trackWidth.
+  // RR's own dead-wheel page (road-runner-ftc web/tuning/common.ts loadDeadWheelAngularRampRegression) multiplies by
+  // ×2 mecanum and ×1 tank instead, so it shows twice this value on mecanum and half on tank (the rrPage note). Others fit
   // the turn radius r (×1: one wheel's surface speed against the turn rate) and turn it into the track width Kinetic's
   // own drive turns with: tank wheels at ω × trackWidth / 2 (KineticDrivetrains.tank), so 2r; mecanum wheels at
   // ω × (trackWidth + wheelbase) / 2 (KineticMecanum), so 2r − wheelbase.
@@ -771,10 +799,16 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
             ['par1YTicks', 'Parallel wheel 1 y', 1],
             ['perpXTicks', 'Perpendicular wheel x', 1],
           ]
-        : [
-            ['parYTicks', 'Parallel wheel y', pinpoint ? -1 : 1],
-            ['perpXTicks', 'Perpendicular wheel x', 1],
-          ];
+        : pinpoint
+          ? [
+              // A Pinpoint has pods, as the rr1 profile's PinpointLocalizer targets call them; dead wheels are wheels.
+              ['parYTicks', 'Parallel pod y', -1],
+              ['perpXTicks', 'Perpendicular pod x', 1],
+            ]
+          : [
+              ['parYTicks', 'Parallel wheel y', 1],
+              ['perpXTicks', 'Perpendicular wheel x', 1],
+            ];
     names.forEach(([key, label, s], i) => {
       const c = podv[i];
       if (!c) return;
@@ -788,7 +822,9 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
         : "Wheel positions (ticks): each wheel's slope against the turn rate, as Road Runner's own tuning page shows it, so a parallel wheel's y is minus its distance left of center.",
     );
   }
-  // Road Runner on dead wheels, Pinpoint, or OTOS: RR's own tuning page fits this side with ×2 (mecanum) and ×1 (tank).
+  // Road Runner on dead wheels, Pinpoint, or OTOS: RR's own tuning page fits (V − kS) / kV × 2 (mecanum) or × 1 (tank)
+  // against ω, where Kinetic uses × 1 and × 2 (RR's kinematics), so the page shows twice Kinetic's value on mecanum and
+  // half on tank. Pinned against RR's page formula in tests/drive/driveSigns.test.mjs.
   const rrPage =
     ctx.profile === 'rr1' && !!ctx.localizer && ctx.localizer !== 'driveEncoders'
       ? [`Road Runner's own tuning page shows ${tank ? 'half' : 'twice'} this track width for dead wheels; Kinetic's value matches how Road Runner turns the robot.`]

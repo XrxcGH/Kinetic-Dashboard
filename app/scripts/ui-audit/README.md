@@ -45,6 +45,24 @@ Options (after `--`):
 | `--list` | off | Print the combos the other options select, one JSON line each (id, robot state, theme, size, scale, pages, seeded app settings, and `faultChip`), and exit. Needs no app, simulator, or browser (the simulator is assumed reachable) |
 | `--self-test-lock` | off | Run the OpMode lock through a made-up schedule of page visits, print its trace as one JSON line, and exit (for `tests/uiAuditOpModeLock.test.mjs`). Needs no app, simulator, or browser |
 
+### Once with the mechanisms simulator (`--profile mechanisms`)
+
+The audit drives the simulator that `--sim` points at; it never starts one, so the simulator's profile is chosen when
+you start it. The mechanism pages (the Device tester's servo range finder, the Mechanisms tools) only have their
+mechanism parts on the `mechanisms` profile, so a release gate also runs the audit once against a second simulator
+started with `--profile mechanisms`, on its own port, next to the usual demo one. It is a separate run, not a pass of
+the main run: one run has one simulator, and the OpMode lock serializes the OpMode visits on it.
+
+```
+# a second simulator with the mechanism plants, on a free port of its own (not the main run's)
+..\robot\sim\run-sim.ps1 --profile mechanisms --port 5814   # from app
+npm run audit:ui -- --quick --sim ws://localhost:5814/ws --out <dir>/mechanisms
+```
+
+Add `--pages` with the mechanism pages to keep it short. Compare its totals with the main run's: the pages are the
+same, so a finding only this run has comes from a mechanism part. A simulator without the profile prints that it is not
+built yet and exits; then there is nothing to run.
+
 ## What it visits
 
 - **Every page** listed in `src/pages/index.ts`, read at run time, so a page added later is audited with no change
@@ -264,7 +282,7 @@ afterwards (an OpMode that was already running is left alone).
 | `canvas-label-outside` | high | A canvas label runs past the canvas edge |
 | `canvas-label-crowded` | medium | Two canvas labels nearly touch: glyphs under 3 px apart, or on one line closer than one em (two em when they come from different layers, like "AUDIENCE" in the row of tile letters). Not for a glyph in its own badge next to its caption, or lines of one legend box |
 | `canvas-label-on-mark` | medium | A canvas label sits on a dot, badge, or arrowhead (a dot smaller than the label drawn in its middle, like an aim point under "UP 42-45", counts; a badge about the label's size drawn just before it is its own background) |
-| `canvas-label-on-line` | medium | A line (a field structure, the field border, an axis) crosses a canvas label |
+| `canvas-label-on-line` | medium | A line (a field structure, the field border, an axis, a chart's data) crosses a canvas label, counting only the part of the line its canvas clip lets it draw (see "How canvas labels are found") |
 | `canvas-label-hidden` | medium | A canvas label is drawn under an opaque box (an info box, a legend) |
 | `canvas-label-small` | low | A canvas label under 10 px on screen. Not for the PNG export dialog's preview (`canvas[data-export-preview]`): it is drawn at 0.5x on purpose, so its text is the PNG's size, not the screen's. Every other canvas label check runs on it |
 | `focus-ring` | high | Controllers page: the drawn focus ring (`.ctl-focus`) of a callout focused with Tab is not visible, or its stroke is under 3:1 against the card (WCAG 2.4.11 / 1.4.11) |
@@ -292,6 +310,15 @@ named entries through `src/lib/canvasAudit.ts` (`field:tile`, `field:axis`, `fie
 (`data-kinetic-export`, from `lib/pngExport.ts`) is never recorded: it is never on screen. A new canvas widget is
 audited automatically; to give its labels names in the report, call `auditText` / `auditDot` / `auditPath` from
 `src/lib/canvasAudit.ts` next to its own drawing calls.
+
+Lines are checked as the canvas really draws them. `checks.js` also installs a clip layer before the app loads
+(`__kineticAuditClips()`, right after the prelude, in `audit.mjs`): it follows `clip()`, `save()`, `restore()`,
+`reset()`, and width or height assignments, and notes on each recorded line the box its clip draws inside (the
+bounding box of the clip path, so a rounded plot well counts as its rectangle; nested clips cut each other). The
+`canvas-label-on-line` check then tests only the part of a line inside that box. So a chart line that the plot clips at
+its left edge is not reported under the y labels beside it, while a line that really crosses a label inside the plot
+still is. A `clip(Path2D)` has an unknown shape: lines drawn under it are checked whole, as before.
+`tests/uiAuditCanvasClip.test.mjs` covers this on a real canvas.
 
 ## Read the report
 

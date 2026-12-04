@@ -76,8 +76,10 @@ export interface GraphCfg {
 
 /**
  * Legend chip: color dot, name, live value.  A compact chip shows the dot and the value; its name is still read out.
- * After each new value it calls onRender, so the graph re-measures its legend in the same commit (a longer value can
- * wrap the legend to a second row, and the plot must shrink before the browser draws or measures it).
+ * A chip never clips: when the name and the value do not fit on one line, the value wraps under the name (the chip
+ * grows a line); only a name wider than the whole legend on its own is shortened, with the full name and the topic in
+ * the tooltip.  After each new value it calls onRender, so the graph re-measures its legend in the same commit (a
+ * longer value can wrap the legend, and the plot must shrink before the browser draws or measures it).
  */
 function LegendValue({ s, i, compact, right, onRender }: { s: ChartSeries; i: number; compact: boolean; right: boolean; onRender(): void }) {
   const v = useThrottledTopic(s.topic);
@@ -85,27 +87,31 @@ function LegendValue({ s, i, compact, right, onRender }: { s: ChartSeries; i: nu
   const n = toNumber(v);
   // A line whose topic this robot does not publish (the full topic list arrived without it) says so: '!' and words.
   const missing = useTopicState(s.topic, v !== undefined) === 'missing';
-  const tip = missing ? ` isn't published by this robot. Choose another topic in the settings.` : s.topic;
+  const name = s.label || shortName(s.topic) || s.topic;
   const color = s.color || `var(--series-${(i % 8) + 1}, currentColor)`;
   // A dashed line has a dashed swatch (the non-color cue), and a line on the right axis says so with an "R".
   const swatch = s.dashed ? { background: `linear-gradient(90deg, ${color} 0 4px, transparent 4px 7px, ${color} 7px)` } : { background: color };
-  const name = s.label || shortName(s.topic) || s.topic;
-  // A chip with a line option (its dash or "R" takes a little room) may shorten its name on a narrow card: the tooltip
-  // then gives the full name, the topic, and the axis.  Chips without options keep their tooltip as it was.
+  // The tooltip always holds the full name (a label is not part of the topic) and the topic.
+  const where = s.topic.includes(name) ? s.topic : `${name}: ${s.topic}`;
+  // A chip with a line option (its dash or "R" takes a little room) always names the line first and says when it is on
+  // the right axis.
   const optioned = !!s.dashed || right;
   const optionTip = `${name}: ${s.topic}${right ? ', right axis' : ''}`;
+  const tip = missing ? `${where} isn't published by this robot. Choose another topic in the settings.` : optioned ? optionTip : where;
   return (
-    <span className={`bw-legend-chip ${missing ? 'missing' : ''}`} title={optioned && !missing ? optionTip : tip}>
-      <span className={s.dashed ? 'bw-swatch dashed' : 'bw-swatch'} style={swatch} />
-      <span className={compact ? 'sr-only' : 'truncate'} data-audit-allow-truncate={optioned && !compact ? '' : undefined}>
-        {name}
-      </span>
-      {right && (
-        <span className="bw-legend-axis">
-          <span aria-hidden>R</span>
-          <span className="sr-only">right axis</span>
+    <span className={`bw-legend-chip ${missing ? 'missing' : ''}`} title={tip}>
+      <span className="bw-legend-name">
+        <span className={s.dashed ? 'bw-swatch dashed' : 'bw-swatch'} style={swatch} />
+        <span className={compact ? 'sr-only' : 'truncate'} data-audit-allow-truncate={compact ? undefined : ''}>
+          {name}
         </span>
-      )}
+        {right && (
+          <span className="bw-legend-axis">
+            <span aria-hidden>R</span>
+            <span className="sr-only">right axis</span>
+          </span>
+        )}
+      </span>
       {missing ? (
         <b className="bw-legend-missing">
           <span aria-hidden>!</span>
@@ -118,11 +124,29 @@ function LegendValue({ s, i, compact, right, onRender }: { s: ChartSeries; i: nu
   );
 }
 
-/** Height of a one-row legend (a 27 px chip beside the 28 px pause button), its two-row cap (basic.css), and the
- *  smallest plot the legend may leave. */
+/** Height of a one-row legend (a 27 px chip beside the 28 px pause button), its usual two-row cap, the most a legend
+ *  may take on a tall card (chips that wrap their value take two lines), and the smallest plot the legend may leave. */
 const LEGEND_ROW_H = 28;
 const LEGEND_MAX_H = 58;
+const LEGEND_TALL_H = 104;
 const MIN_PLOT_H = 40;
+
+/**
+ * Hides the chips that end past the legend's height cap (the box clips at its max-height), so a chip is shown whole
+ * or not at all: chips fill rows in order, so every chip after the first hidden one is hidden too.  Those lines stay
+ * on the plot and in its hover readout.  A hidden chip is transparent, not removed, so a screen reader still reads
+ * every line's name and value.  Exported for tests.
+ */
+export function fitLegendChips(box: HTMLElement) {
+  const chips = [...box.children] as HTMLElement[];
+  for (const c of chips) c.style.opacity = '';
+  const limit = box.clientHeight;
+  let over = false;
+  for (const c of chips) {
+    if (!over && c.offsetTop + c.offsetHeight > limit + 0.5) over = true;
+    if (over) c.style.opacity = '0';
+  }
+}
 
 /**
  * The lines a graph draws: the series that have a topic.  A series whose topic is '' (an automatic line that found
@@ -155,9 +179,11 @@ function Graph({ config, width, height, openSettings }: WidgetProps<GraphCfg>) {
   // chips (dot and value; lines whose chip does not fit stay on the plot and in its hover readout), and a card too
   // short for even that shows the plot alone.
   const compact = series.length > 1 && height - LEGEND_MAX_H - 6 < MIN_PLOT_H;
+  // The chips' height cap: one row when compact; else two rows, or more on a tall card while the plot keeps MIN_PLOT_H.
+  const legendCap = compact ? LEGEND_ROW_H - 1 : Math.max(LEGEND_MAX_H, Math.min(LEGEND_TALL_H, height - 6 - MIN_PLOT_H));
   // One row (one line, or compact chips) is LEGEND_ROW_H tall; two rows are measured (the legend is then shown, so the
   // measurement is current).  Predicting the one-row height keeps a hidden legend from staying hidden on a stale size.
-  const expectedLegendH = compact || series.length < 2 ? LEGEND_ROW_H : legendH;
+  const expectedLegendH = compact || series.length < 2 ? LEGEND_ROW_H : Math.min(legendH, legendCap);
   const legend = !state && config.showLegend !== false && series.length > 0 && height - expectedLegendH - 6 >= MIN_PLOT_H;
 
   // The legend wraps to a second row when the chips do not fit: measure it so the plot takes exactly the rest (on a
@@ -165,6 +191,7 @@ function Graph({ config, width, height, openSettings }: WidgetProps<GraphCfg>) {
   const measureLegend = useCallback(() => {
     const el = legendRef.current;
     if (!el) return;
+    if (el.firstElementChild instanceof HTMLElement) fitLegendChips(el.firstElementChild);
     const h = el.offsetHeight;
     setLegendH((prev) => (prev === h ? prev : h));
   }, []);
@@ -175,7 +202,7 @@ function Graph({ config, width, height, openSettings }: WidgetProps<GraphCfg>) {
     const ro = new ResizeObserver(measureLegend);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [legend, measureLegend]);
+  }, [legend, measureLegend, legendCap]);
 
   if (series.length === 0 || state === 'unbound')
     return <Unbound title="No lines yet" hint="Drop a number topic here, or add lines in the settings." action={openSettings ? { label: 'Add lines', onClick: openSettings, icon: 'gear' } : null} />;
@@ -220,7 +247,7 @@ function Graph({ config, width, height, openSettings }: WidgetProps<GraphCfg>) {
     <div className="bw-graph">
       {legend && (
         <div className={`bw-legend ${compact ? 'compact' : ''}`} ref={legendRef}>
-          <div className="bw-legend-chips">
+          <div className="bw-legend-chips" style={{ maxHeight: legendCap }}>
             {series.map((s, i) => (
               <LegendValue key={`${s.topic}-${i}`} s={s} i={i} compact={compact} right={split && s.axis === 'right'} onRender={measureLegend} />
             ))}

@@ -8,6 +8,7 @@ import {
   recordingEvents,
   seriesToCsv,
   summarize,
+  type DiagEventKind,
   type ParsedRecording,
   type RecordingEvent,
 } from './recording';
@@ -18,7 +19,7 @@ import { saveTextFile } from '../../lib/files';
 import { baseName } from '../../lib/paths';
 import { notify, notifyError } from '../../components/toast';
 import { Icon, type IconName } from '../../components/icons';
-import { MARK_KIND_LABELS, isMarkKind } from '../../robot/events';
+import { MARK_KIND_LABELS, isMarkKind, type MarkKind } from '../../robot/events';
 import { SearchInput } from '../../components/pageKit';
 import { navigate } from '../../lib/nav';
 import { robotWallAt } from './robotLogParse';
@@ -199,32 +200,26 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
   );
 }
 
+/**
+ * The icon of each mark kind and diagnostics event kind.  Keyed by the kinds' own types (robot/events.ts MARK_KINDS,
+ * recording.ts DIAG_EVENT_KINDS), so a new kind does not compile until it has an icon here.
+ */
+const MARK_KIND_ICONS: Record<MarkKind, IconName> = {
+  practice: 'clock',
+  cue: 'clock',
+  shot: 'record',
+  note: 'pencil',
+  gain: 'chart',
+  test: 'play',
+  robot: 'robot',
+  diag: 'alert',
+};
+const DIAG_EVENT_ICONS: Record<DiagEventKind, IconName> = { hubWarning: 'alert', testerFault: 'alert', lowInput: 'battery' };
+
 /** The icon of an event: its kind, and for a `diag` mark, link or fault. Always shown with its text. */
 function eventIcon(e: RecordingEvent): IconName {
-  switch (e.kind) {
-    case 'hubWarning':
-    case 'testerFault':
-      return 'alert';
-    case 'lowInput':
-      return 'battery';
-    case 'diag':
-      return e.mark?.data?.event === 'linkLost' || e.mark?.data?.event === 'linkBack' ? 'wifi' : 'alert';
-    case 'practice':
-    case 'cue':
-      return 'clock';
-    case 'shot':
-      return 'record';
-    case 'note':
-      return 'pencil';
-    case 'gain':
-      return 'chart';
-    case 'test':
-      return 'play';
-    case 'robot':
-      return 'robot';
-    default:
-      return 'info';
-  }
+  if (e.kind === 'diag' && (e.mark?.data?.event === 'linkLost' || e.mark?.data?.event === 'linkBack')) return 'wifi';
+  return (isMarkKind(e.kind) ? MARK_KIND_ICONS[e.kind] : DIAG_EVENT_ICONS[e.kind]) ?? 'info';
 }
 
 /** Plain words for an event's kind (the mark kinds' MARK_KIND_LABELS, or the diagnostics event labels). */

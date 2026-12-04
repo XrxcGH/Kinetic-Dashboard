@@ -52,9 +52,9 @@ The export dialogs of the [Controllers](controllers.md#export-a-controller-sheet
 |---|---|
 | **Read hub health automatically** | While a Hubs card or Hub health widget is on screen, read each hub's voltage, current, and temperature once a second (on by default). Each reading costs a few hub commands during your OpMode. The **Live hub readings** switch on the card overrides it until you quit Kinetic. |
 | **Warn above (A)** | A motor above this current on two readings in a row is flagged as over-current (8 A by default, 1 to 15 A). REV rates a motor port for 10 A continuous. |
-| **Device tester current limit (A)** | The device tester stops a motor that stays above this current for 0.3 s (8 A by default, 0.1 to 15 A). Each tester session starts here. Below 2 A is only for checking the guard on a free-spinning motor. |
+| **Device tester current limit (A)** | The device tester stops a motor that stays above this current for 0.3 s (8 A by default, 0.1 to 15 A), and sets each motor's current alert on its hub to it while the tester runs. The **Current limit** field on the tester starts here; a value typed there lasts until you leave the **Hardware** page. Below 2 A is only for checking the guard on a free-spinning motor. See [Current limit and faults](hardware.md#current-limit-and-faults). |
 
-**Reset to the defaults** turns reading on and sets 8 A and 8 A again.
+**Reset to the defaults** turns reading on and sets **Warn above** and the tester's current limit back to 8 A.
 
 **Update rates** (the last card) set how often widgets redraw.
 

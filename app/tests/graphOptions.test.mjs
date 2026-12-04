@@ -3,8 +3,8 @@
 // the legend gives a dashed line a dashed swatch and a right-axis line an "R" (never color alone), and a line option
 // set back to its default is removed from the saved config, so trying an option and undoing it saves what was there.
 // graphs.tsx is bundled with esbuild into a fresh OS temp folder (React stays the real one) and rendered to static
-// markup with react-dom/server; so are graphs.tsx and TimeChart.tsx of the base commit (item/s2 fe28dd3, before A2a), to
-// compare saved layouts with.  Nothing is written inside the repository.
+// markup with react-dom/server; so are graphs.tsx and TimeChart.tsx of the base commit (item/s2 bb95fa0: no A2a, with the
+// S2W9 legend wrap), to compare saved layouts with.  Nothing is written inside the repository.
 // Run: npm test
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +18,7 @@ import { build } from 'esbuild';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASIC = path.join(APP, 'src/widgets/basic');
-const BASE_COMMIT = 'fe28dd3';
+const BASE_COMMIT = 'bb95fa0';
 const require = createRequire(import.meta.url);
 let tmp;
 let M; // today's graphs.tsx
@@ -152,7 +152,7 @@ test('the options reach the chart and the legend: dashed swatch, "R" for the rig
   // an optioned chip may shorten its name on a narrow card: the tooltip has the full name, the topic, and the axis
   assert.match(html, /title="Volts: Arm\/AppliedVolts, right axis"/);
   assert.match(html, /title="Setpoint: Arm\/Setpoint"/);
-  assert.equal((html.match(/data-audit-allow-truncate/g) ?? []).length, 2, 'only the two optioned chips');
+  assert.equal((html.match(/data-audit-allow-truncate/g) ?? []).length, 3, 'every chip that shows its name (the S2W9 legend wrap)');
   assert.match(html, /aria-label="Pause the graph"/);
   // with every line on the right there is one axis (on the left): no "R"
   const allRight = render({ series: [{ topic: 'Arm/Measured', axis: 'right' }, { topic: 'Arm/Setpoint', axis: 'right' }], windowSec: 5 });

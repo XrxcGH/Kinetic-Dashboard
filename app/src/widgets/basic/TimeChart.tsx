@@ -12,6 +12,8 @@
 // (each value held until the next sample, a staircase), and on the `right` axis (its own scale, labels, and the
 // `rightLabel` title); `zeroLine` draws a solid line at zero and widens the range to show it.  All optional: a chart
 // that uses none of them draws exactly as before.
+// Each line enters at the plot's left edge at its value there (windowStart), so nothing is drawn left of the plot under
+// the y labels; guide labels keep off the lines as drawn where one end of the guide is clear.
 import { useEffect, useRef } from 'react';
 import { getSeries, latestTime } from '../../robot/history';
 import { layoutMarkLabels } from '../../robot/events';
@@ -131,14 +133,76 @@ function resolveColor(c: string | undefined, i: number): string {
   return (c && resolveVar(c)) || SERIES_COLORS[i % SERIES_COLORS.length];
 }
 
-/** Overlay label boxes (guides and marks): font size, box height, and inner padding (CSS px). */
-const MARK_FONT = 11;
+/**
+ * Overlay label boxes (guides and marks): font size, box height, and inner padding (CSS px).  Defined once in src/
+ * (tests/markKinds.test.mjs): if robot/events.ts exports the same names, import them from there and drop these.
+ */
+const MARK_FONT_PX = 11;
 const MARK_BOX_H = 15;
 const MARK_PAD_X = 4;
 
 /** Space between a y label and the plot, and the least space left of the widest y label (CSS px). */
 const Y_LABEL_GAP = 7;
 const Y_LABEL_EDGE = 3;
+
+/**
+ * Where one line starts inside a window that begins at `t0` (robot seconds), for samples `t`/`v` up to index `end`:
+ * `first` is the first sample at or after t0, and `edge` the line's value at t0 (linear between the last sample
+ * before the window and `first`) when there is a sample before the window.  The line is drawn from the plot's left
+ * edge at that value, never from the sample itself: that one lies left of the plot, under the y labels, where the
+ * canvas clips it (and where a line used to leave a gap at the left edge when its column was left of the canvas).
+ */
+export function windowStart(t: number[], v: ArrayLike<number>, t0: number, end: number): { first: number; edge: number | null } {
+  const first = lowerBound(t, t0);
+  if (first >= end) return { first: end, edge: null };
+  if (first === 0 || t[first] === t0) return { first, edge: null };
+  const a = first - 1;
+  return { first, edge: v[a] + ((v[first] - v[a]) * (t0 - t[a])) / (t[first] - t[a]) };
+}
+
+/** true when the segment (x0, y0)-(x1, y1) passes through the box (Liang-Barsky). */
+function segmentHitsBox(x0: number, y0: number, x1: number, y1: number, b: LabelRect): boolean {
+  let lo = 0;
+  let hi = 1;
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const p = [-dx, dx, -dy, dy];
+  const q = [x0 - b.x, b.x + b.w - x0, y0 - b.y, b.y + b.h - y0];
+  for (let i = 0; i < 4; i++) {
+    if (p[i] === 0) {
+      if (q[i] < 0) return false;
+    } else {
+      const r = q[i] / p[i];
+      if (p[i] < 0) lo = Math.max(lo, r);
+      else hi = Math.min(hi, r);
+      if (lo > hi) return false;
+    }
+  }
+  return true;
+}
+
+/** One line as drawn inside the plot (the points after decimation), and its width. */
+interface DrawnLine {
+  xs: number[];
+  ys: number[];
+  lw: number;
+}
+
+/** true when a drawn line runs through the box (widened by half the line's width). */
+function lineCrosses(lines: readonly DrawnLine[], box: LabelRect): boolean {
+  for (const l of lines) {
+    const pad = l.lw / 2;
+    const b = { x: box.x - pad, y: box.y - pad, w: box.w + 2 * pad, h: box.h + 2 * pad };
+    for (let i = 1; i < l.xs.length; i++) {
+      const xa = l.xs[i - 1];
+      const xb = l.xs[i];
+      if ((xa < b.x && xb < b.x) || (xa > b.x + b.w && xb > b.x + b.w)) continue;
+      if (segmentHitsBox(xa, l.ys[i - 1], xb, l.ys[i], b)) return true;
+    }
+    if (l.xs.length === 1 && segmentHitsBox(l.xs[0], l.ys[0], l.xs[0], l.ys[0], b)) return true;
+  }
+  return false;
+}
 
 function niceStep(range: number, target: number): number {
   const raw = range / Math.max(target, 1);
@@ -387,7 +451,7 @@ function drawXMarkLabels(
   ctx: CanvasRenderingContext2D, marks: readonly ChartXMark[], xOf: (t: number) => number, left: number, w: number, top: number, h: number, now: number, pal: Palette,
 ): LabelRect[] {
   const drawn: LabelRect[] = [];
-  ctx.font = `${MARK_FONT}px ${pal.mono}`;
+  ctx.font = `${MARK_FONT_PX}px ${pal.mono}`;
   const items: { m: ChartXMark; text: string; x: number; width: number }[] = [];
   for (const m of marks) {
     if (!m.label) continue;
@@ -418,13 +482,14 @@ function drawXMarkLabels(
 
 /**
  * Draws the guide labels: at the right end of each line, or at the left end when a mark label is in the way, or not at
- * all (never over a mark label: the event matters more than the yardstick).
+ * all (never over a mark label: the event matters more than the yardstick).  Of the two ends, one that the data lines
+ * really cross (as drawn inside the plot) is used only when both are crossed: the box would hide the data under it.
  */
 function drawGuideLabels(
   ctx: CanvasRenderingContext2D, guides: readonly ChartGuide[], yOf: (v: number) => number, left: number, w: number, top: number, h: number, pal: Palette,
-  blocked: readonly LabelRect[],
+  blocked: readonly LabelRect[], lines: readonly DrawnLine[],
 ) {
-  ctx.font = `${MARK_FONT}px ${pal.mono}`;
+  ctx.font = `${MARK_FONT_PX}px ${pal.mono}`;
   const items: { g: ChartGuide; y: number; width: number }[] = [];
   for (const g of guides) {
     if (!g.label || !Number.isFinite(g.value)) continue;
@@ -441,7 +506,8 @@ function drawGuideLabels(
   items.forEach((it, i) => {
     const pl = placed[i];
     if (!pl.shown || it.width > w - 8) return;
-    const at = [left + w - 4 - it.width, left + 4].find((x) => !blocked.some((b) => overlaps(b, { x, y: pl.left, w: it.width, h: MARK_BOX_H })));
+    const free = [left + w - 4 - it.width, left + 4].filter((x) => !blocked.some((b) => overlaps(b, { x, y: pl.left, w: it.width, h: MARK_BOX_H })));
+    const at = free.find((x) => !lineCrosses(lines, { x, y: pl.left, w: it.width, h: MARK_BOX_H })) ?? free[0];
     if (at === undefined) return;
     labelBox(ctx, it.g.label!, at, pl.left, it.width, it.g.color ? resolveVar(it.g.color) : pal.borderStrong, pal);
   });
@@ -526,7 +592,9 @@ export function TimeChart({
 
       const windowSecs = p.windowSec > 0 ? p.windowSec : 10;
       const t0 = now - windowSecs;
-      // Visible data and y range.  Lines on the right axis get their own range (only while a line stays on the left).
+      // Visible data and y range: the samples inside the window, plus each line's value at the window's left edge
+      // (windowStart), not the sample before the window itself.  Lines on the right axis get their own range (only
+      // while a line stays on the left).
       const split = p.series.some((s) => s.axis === 'right') && p.series.some((s) => s.axis !== 'right');
       const rightOf = (si: number) => split && p.series[si].axis === 'right';
       let lo = Infinity;
@@ -536,9 +604,27 @@ export function TimeChart({
       const visible = p.series.map((s, si) => {
         const data = getSeries(s.topic);
         if (!data || data.t.length === 0) return null;
-        const start = Math.max(0, lowerBound(data.t, t0) - 1);
         const end = p.paused ? lowerBound(data.t, now + 1e-9) : data.t.length;
-        if (rightOf(si)) {
+        const ws = windowStart(data.t, data.v, t0, end);
+        const start = ws.first;
+        // A stepped line holds the last value before the window (not a value between it and the next sample), and
+        // keeps holding it when no sample is inside the window yet (a setpoint sent once, long ago).
+        const edge = p.series[si].stepped
+          ? (start > 0 && (start >= end || data.t[start] !== t0) ? data.v[start - 1] : null)
+          : ws.edge;
+        // The hover readout reads from the sample before the window, as it always has.
+        const hoverFrom = Math.max(0, lowerBound(data.t, t0) - 1);
+        const onRight = rightOf(si);
+        if (edge != null) {
+          if (onRight) {
+            if (edge < loR) loR = edge;
+            if (edge > hiR) hiR = edge;
+          } else {
+            if (edge < lo) lo = edge;
+            if (edge > hi) hi = edge;
+          }
+        }
+        if (onRight) {
           for (let i = start; i < end; i++) {
             const v = data.v[i];
             if (v < loR) loR = v;
@@ -551,7 +637,7 @@ export function TimeChart({
             if (v > hi) hi = v;
           }
         }
-        return { data, start, end };
+        return { data, start, end, edge, hoverFrom };
       });
       if (p.bands) for (const b of p.bands) {
         lo = Math.min(lo, b.from);
@@ -669,9 +755,11 @@ export function TimeChart({
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
       ctx.lineWidth = p.lineWidth;
+      // The lines as drawn inside the plot, for the guide labels (they keep off the data where they can).
+      const drawn: DrawnLine[] = [];
       visible.forEach((vis, si) => {
         if (!vis) return;
-        const { data, start, end } = vis;
+        const { data, start, end, edge } = vis;
         const s = p.series[si];
         const color = resolveColor(s.color, si);
         const yAt = yFor(si);
@@ -683,6 +771,14 @@ export function TimeChart({
         // A stepped line also keeps each column's first and last value: the level it holds runs from the last one.
         let cfirst = 0;
         let clast = 0;
+        // A line that started before the window enters at the plot's left edge, at its value there.
+        if (edge != null) {
+          col = Math.floor(xOf(t0));
+          cmin = edge;
+          cmax = edge;
+          cfirst = edge;
+          clast = edge;
+        }
         const flush = s.stepped
           ? (x: number) => {
               for (const v of [cfirst, cmin, cmax, clast]) {
@@ -700,9 +796,8 @@ export function TimeChart({
                 ys.push(yAt(cmax));
               }
             };
-        // A stepped line's sample from before the window can sit far left of the canvas (a setpoint sent once, long
-        // ago): it goes in the plot's first column, so the level it holds is still drawn (and the line never runs
-        // through the y labels left of the plot).
+        // Every sample from start on lies inside the window; a stepped line's points are still kept to the plot's
+        // first column, so the line never runs through the y labels left of the plot.
         const minCol = s.stepped ? Math.floor(left) : -Infinity;
         for (let i = start; i < end; i++) {
           const c = Math.max(minCol, Math.floor(xOf(data.t[i])));
@@ -748,6 +843,7 @@ export function TimeChart({
         // One sample alone would be invisible: draw a short dash so the value shows.
         if (xs.length === 1) ctx.lineTo(xs[0] + 0.01, ys[0]);
         ctx.stroke();
+        drawn.push({ xs, ys, lw: s.dashed ? Math.max(p.lineWidth, 2) : p.lineWidth });
         if (s.dashed) {
           ctx.setLineDash([]);
           ctx.lineCap = 'round';
@@ -798,7 +894,7 @@ export function TimeChart({
       // Overlay labels (charts with axes only), placed by the one collision-aware label layout.
       if (p.axes && !p.ghost) {
         const markBoxes = p.xMarks?.length ? drawXMarkLabels(ctx, p.xMarks, xOf, left, w, top, h, now, pal) : [];
-        if (p.guides?.length) drawGuideLabels(ctx, p.guides, yOf, left, w, top, h, pal, markBoxes);
+        if (p.guides?.length) drawGuideLabels(ctx, p.guides, yOf, left, w, top, h, pal, markBoxes, drawn);
       }
 
       // Hover cursor with a rounded readout card.
@@ -815,11 +911,11 @@ export function TimeChart({
         ctx.setLineDash([]);
         const rows: { label: string; value: string; color: string }[] = [];
         visible.forEach((vis, si) => {
-          if (!vis || vis.end <= vis.start) return;
+          if (!vis || vis.end <= vis.hoverFrom) return;
           let i = lowerBound(vis.data.t, t);
           // A stepped line holds each value until the next sample: the cursor reads the level drawn there.
           if (p.series[si].stepped && (i >= vis.end || vis.data.t[i] > t)) i -= 1;
-          i = Math.min(vis.end - 1, Math.max(vis.start, i));
+          i = Math.min(vis.end - 1, Math.max(vis.hoverFrom, i));
           const color = resolveColor(p.series[si].color, si);
           const v = vis.data.v[i];
           rows.push({ label: p.series[si].label || leafName(p.series[si].topic), value: formatNumber(v), color });

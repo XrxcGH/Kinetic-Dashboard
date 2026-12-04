@@ -219,6 +219,8 @@ public final class KineticCore {
     private int monitorMsPasses;
     // Robot/Loop*: one timer for Kinetic.loop() and telemetry.update(), guarded by itself
     private final LoopTimer loopTimer = new LoopTimer();
+    /** Robot/LoopMs written by robot code itself (an older guide's snippet): the core then skips it. Guarded by loopTimer. */
+    private final CodeWriterWatch loopMsWatch = new CodeWriterWatch(LOOP_MS_CODE_HOLD_NANOS);
 
     // gamepad monitor: one lease per requesting client {hz, last renewal ms}, guarded by monitorLock; the rest is touched
     // by the gamepad thread only (and by tests through gamepadMonitorTick)
@@ -2206,6 +2208,9 @@ public final class KineticCore {
     private static final Map<String, Object> MS_META = Collections.unmodifiableMap(Json.obj("units", "ms"));
     private static final Map<String, Object> MB_META = Collections.unmodifiableMap(Json.obj("units", "MB"));
     private static final Map<String, Object> HZ_META = Collections.unmodifiableMap(Json.obj("units", "Hz"));
+    static final String LOOP_MS = "Robot/LoopMs";
+    /** How long the core leaves Robot/LoopMs to robot code after it saw robot code write it (as LoopTimer's code hold). */
+    static final long LOOP_MS_CODE_HOLD_NANOS = LoopTimer.CODE_HOLD_NANOS;
     private static final Map<String, Object> LOOP_MS_META = Collections.unmodifiableMap(Json.obj(
             "role", com.kinetic.KineticRoles.LOOP_TIME, "units", "ms"));
     private static final Map<String, Object> HUB_WARNINGS_META = Collections.unmodifiableMap(Json.obj(
@@ -2390,6 +2395,11 @@ public final class KineticCore {
      * telemetry wrapper's update(). Once a second, while an OpMode is in INIT or running, publishes {@code Robot/LoopMs}
      * (mean, role loopTime), {@code Robot/LoopMsP95}, {@code Robot/LoopMsMax}, and {@code Robot/LoopHz}. A no-op in
      * competition mode and while the server is stopped. Never throws; allocates only when it publishes.
+     *
+     * <p>One writer per topic: while robot code puts {@code Robot/LoopMs} itself (an older guide's snippet,
+     * {@code Kinetic.topic("Robot/LoopMs").role(KineticRoles.LOOP_TIME).put(ms)}), the core leaves that topic and its role
+     * alone, and takes it back {@link #LOOP_MS_CODE_HOLD_NANOS} after robot code stopped (see {@link CodeWriterWatch}).
+     * The other three topics are always the core's.
      */
     public void loopTick(long nowNanos, int source) {
         if (off || !running) return;
@@ -2404,8 +2414,11 @@ public final class KineticCore {
                 max = loopTimer.maxMs();
                 hz = loopTimer.hz();
                 loopTimer.nextWindow(nowNanos);
+                if (!loopMsWatch.codeHolds(store.get(LOOP_MS), nowNanos)) {
+                    putMeta(LOOP_MS, Topic.DOUBLE, null, round3(mean), LOOP_MS_META);
+                    loopMsWatch.ownWrite(store.get(LOOP_MS));
+                }
             }
-            putMeta("Robot/LoopMs", Topic.DOUBLE, null, round3(mean), LOOP_MS_META);
             putMeta("Robot/LoopMsP95", Topic.DOUBLE, null, round3(p95), MS_META);
             putMeta("Robot/LoopMsMax", Topic.DOUBLE, null, round3(max), MS_META);
             putMeta("Robot/LoopHz", Topic.DOUBLE, null, Math.round(hz * 10) / 10.0, HZ_META);
@@ -2417,6 +2430,7 @@ public final class KineticCore {
     private void resetLoopTimer() {
         synchronized (loopTimer) {
             loopTimer.reset();
+            loopMsWatch.reset(store.get(LOOP_MS));
         }
     }
 

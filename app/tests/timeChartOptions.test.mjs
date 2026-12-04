@@ -1,8 +1,8 @@
 // TimeChart's line options (MECHANISM-TOOLS §4.6.1, 7a A2a; src/widgets/basic/TimeChart.tsx): dashed lines, stepped
 // lines, a right axis with its own scale and title, and a zero line.  Every option is optional, so a chart (and a saved
 // Graph card) that uses none of them must draw exactly what it drew before: the first tests draw the same legacy
-// charts with the TimeChart of the base commit (item/s2 fe28dd3, before A2a) and with today's, and compare every
-// canvas call.
+// charts with the TimeChart of the base commit (item/s2 bb95fa0: no A2a, with the S2W9 window edge) and with today's,
+// and compare every canvas call.
 // Both charts are bundled with esbuild into a fresh OS temp folder with tiny stand-ins for React's hooks, the theme, and
 // the widget environment, and drawn on a recording fake canvas.  Nothing is written inside the repository.
 // Run: npm test
@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BASE_COMMIT = 'fe28dd3';
+const BASE_COMMIT = 'bb95fa0';
 const CHART = 'src/widgets/basic/TimeChart.tsx';
 
 const REACT_STUB = `

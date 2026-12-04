@@ -169,13 +169,17 @@ The tester has a guard on the robot. While the tester runs, it watches the hub i
 | A hub's input at or below 9 V on two readings in a row (a brownout sign), a hub that stops responding, a hub that resets or loses power, or no battery | Everything. |
 | A motor above the **Current limit** for 0.3 s, or the hub's current alert for that motor on two readings in a row (a stalled motor) | That motor, which is disabled until you clear the fault. |
 
-- **Current limit**: 0.1 to 15 A. Each tester session starts at **Device tester current limit** in **Settings → Network → Robot health** (8 A by default); a change here lasts for this session. Below 2 A, a note says that is only for checking the guard on a free-spinning motor.
+- **Current limit**: 0.1 to 15 A. The field starts at **Device tester current limit** in **Settings → Network → Robot health** (8 A by default); a value you type here lasts until you leave the **Hardware** page, and Kinetic sends it to the robot each time the tester starts and whenever you change it. Below 2 A, a note says that is only for checking the guard on a free-spinning motor.
+- **Current alert**: the first time you run a motor, the tester sets that motor's current alert on its hub to the current limit, and puts the old alert back when the tester stops. The hub raises the alert when the motor pulls more than that; the guard counts it as a stall when the alert is up on two readings in a row.
 - **Current checks**: turning them off asks first, because a stalled motor then keeps pulling high current while you hold its button. Brownout and hub checks stay on, and the current checks turn back on when the tester stops.
-- **Fault**: when the guard trips, a red banner says what happened and what to check, and every hold button reads **Press Clear to run again**. Fix the cause, then press **Clear**: it clears the fault and enables the disabled motor again. The fault also shows in the status bar's fault chip.
+- **Fault**: when the guard trips, a red banner says what happened and what to check, and every hold button reads **Press Clear to run again**. Servo positions still work. Fix the cause, then press **Clear** on the banner: it clears the fault and enables the disabled motor again.
+- **Motor disable**: after an over-current or a stall, the tester sets that motor's power to 0 and disables its port on the hub, so it cannot move until you press **Clear** or the tester stops.
 - **Last hold**: under each motor, the peak and average current of its last hold, and on the motor you held last, the lowest hub input during that hold.
-- Below 12 V, the Driver Station telemetry shows a battery note. It never blocks the tester.
+- **Driver Station**: the tester's telemetry shows the fault, the current limit (or **off**), and, below 12 V, a battery note. The battery note never blocks the tester; with no battery reading at all (0.5 V or less), the tester refuses to run a motor.
 
-When the tester OpMode stops, every disabled motor is enabled again and every motor's current alert goes back to what it was. With a robot library that has no guard, the page shows a note: update the robot code to get the current limit.
+The fault also latches **Test stopped** in the status bar's fault chip and on the Hubs card (see [Faults and the status bar](#faults-and-the-status-bar)). **Clear** on the banner lets the tester run again; clear **Test stopped** on the Hubs card.
+
+When the tester OpMode stops, every disabled motor is enabled again and every motor's current alert goes back to what it was. With a robot library that has no guard, the page shows a note: update the robot code to get the current limit. What to do after each kind of trip is in [The device tester stopped](troubleshooting.md#the-device-tester-stopped).
 
 ## Firmware and REV Hardware Client
 

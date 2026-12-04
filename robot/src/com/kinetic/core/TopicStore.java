@@ -168,6 +168,7 @@ public final class TopicStore {
      */
     public void setDouble(Topic t, double v, double ts) {
         synchronized (t) {
+            t.writes++;
             Object cur = t.value;
             if (cur instanceof Double
                     && Double.doubleToLongBits(((Double) cur).doubleValue()) == Double.doubleToLongBits(v)) {
@@ -201,6 +202,7 @@ public final class TopicStore {
     /** Sets a value, records numeric samples, and queues the topic for the next batch if the value changed. */
     public void setValue(Topic t, Object value, double ts) {
         synchronized (t) {
+            t.writes++;
             if (!t.dirty && Topic.sameValue(t.value, value)) return;
             t.value = value;
             if (value instanceof Double) t.addSample(ts, (Double) value);

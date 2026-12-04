@@ -24,6 +24,7 @@ public final class Topic implements Json.JsonWritable {
     double[] sampleV = new double[4];
     int sampleCount;
     long lastSetByDashboardSeq; // incremented on every dashboard "set"
+    long writes; // every value write (TopicStore.setValue and setDouble), an unchanged value included
 
     Topic(String name, String type, String kind, boolean writable, Map<String, Object> meta) {
         this.name = name;
@@ -59,6 +60,15 @@ public final class Topic implements Json.JsonWritable {
      */
     public synchronized long dashboardSetCount() {
         return lastSetByDashboardSeq;
+    }
+
+    /**
+     * How many times the topic's value was written since it was created, by anyone (robot code, the core, or a dashboard
+     * "set"), an unchanged value included. The core compares it with its own writes to tell when robot code also writes a
+     * topic it publishes ({@link CodeWriterWatch}).
+     */
+    public synchronized long writeCount() {
+        return writes;
     }
 
     /** Appends a numeric sample; caller holds the lock. */

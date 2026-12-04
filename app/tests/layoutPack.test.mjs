@@ -269,6 +269,8 @@ test('data: a bound key is saved empty, and every bind targets a key the config 
     g.roles.find((r) => r.key === 'series.0.topic'),
     { key: 'series.0.topic', bind: 'mechanism', role: 'setpoint', sameGroupAs: 'series.1.topic', optional: true },
   );
+  // The setpoint (series 0) is dashed and stepped, like the per-mechanism Testing graphs: a cue that is not color.
+  assert.deepEqual(g.config.series, [{ topic: '', dashed: true, stepped: true }, { topic: '' }]);
 });
 
 test('data: battery thresholds equal BATTERY_WARN and BATTERY_LOW in robot/powerLimits.ts', () => {
