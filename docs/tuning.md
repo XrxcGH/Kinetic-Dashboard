@@ -4,6 +4,8 @@ Change constants **while the robot runs**, keep the good values on the robot, an
 
 To measure a drivetrain's constants (directions, encoder scale, track width, feedforward, and the follower's gains) with guided tests instead of trying values by hand, use [Drive Tuning](drive-tuning.md).
 
+To set up and tune a lift, arm, turret, flywheel, roller, or servo the same way, use the [Mechanisms guide](mechanisms.md). It finds the gains with short robot tests (in volts), lets you tune them live, and writes them into one class of your code. A mechanism's gains also show here as `@KineticTunable` constants.
+
 ## Tunables page
 
 Kinetic lists every registered constants class (see [Put Kinetic in your robot code](robot-setup.md#recommended-make-your-constants-tunable)) as groups, for example `MyConstants.Arm` for a nested class `Arm` inside `MyConstants`.

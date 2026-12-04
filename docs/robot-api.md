@@ -14,7 +14,7 @@ Topic names use `/` to make folders, for example `Arm/Angle` or `Drive/Heading`.
 | Graph or show any value | [`Kinetic.put`](#send-values), or keep your `telemetry.addData` (captured as `Telemetry/<caption>`) |
 | Show the robot on the field | [`Kinetic.odometry`](#odometry), [`Kinetic.pose`](#the-field), or an [adapter](#adapters-for-libraries-you-already-use) for Pedro Pathing, Road Runner, the Pinpoint, or the OTOS |
 | Show what a camera sees | [`Kinetic.vision`](#vision), or the Limelight or VisionPortal [adapter](#adapters-for-libraries-you-already-use) |
-| Tune a flywheel, arm, or lift | [`Kinetic.mechanism`](#mechanisms-and-motors) with [`Kinetic.pidf`](#live-gains) or [`@KineticTunable`](#tunable-constants) fields |
+| Tune a flywheel, arm, or lift | The [Mechanisms page](mechanisms.md) and [`Kinetic.mechanismControl`](#mechanism-control), or [`Kinetic.mechanism`](#mechanisms-and-motors) with [`Kinetic.pidf`](#live-gains) or [`@KineticTunable`](#tunable-constants) fields |
 | Change a value from the laptop | [`Kinetic.number`, `toggle`, `text`, `chooser`, `button`](#get-input-from-the-laptop) |
 | Pick an auto before START | [`Kinetic.chooser`](#get-input-from-the-laptop) |
 | Label what each gamepad button does | [`Kinetic.controls`](#controller-labels) |
@@ -414,15 +414,103 @@ shooter.setpoint(targetTps).measured(flywheel.getVelocity()).output(flywheel.get
 | `position(v)` | `Position` (`position`, ticks) |
 | `velocity(v)` | `Velocity` (`velocity`, ticks/s) |
 | `current(amps)` | `Current` (`current`, A) |
+| `appliedVolts(v)` | `AppliedVolts` (`appliedVolts`, V): the volts a controller applies to the motor |
+| `goal(v)` | `Goal` (`goal`): the final target of a profiled move (the setpoint is the moving reference) |
 | `send()` | Publishes what was set since the last `send()` (plus the computed `AtTarget` and `Error`), then forgets it |
 
-Setup calls: `units(s)` labels the setpoint, measured value, and error; `tolerance(t)` (`NaN` turns it off); `publishError(boolean)`; and your own leaf names with `names(setpointLeaf, measuredLeaf)`, `names(setpointLeaf, measuredLeaf, atTargetLeaf)`, or `leaf(role, leafName)` (before the first `send()`). A team that already sends `Shooter/TargetTps`, `Shooter/VelocityTps`, and `Shooter/AtSpeed` keeps those names and gains the roles:
+Setup calls: `units(s)` labels the setpoint, measured value, error, and goal; `describe(type, units, min, max)` says what the mechanism is (`lift`, `arm`, `turret`, `flywheel`, `roller`, or `servo`; another name is kept in lower case; `null` removes it), the units of its positions, and its travel (`NaN` leaves a bound out), sent once as `meta.mech` on the `Setpoint` topic; `geometry(lengthIn, pivotXIn, pivotYIn)` adds the arm or slide length and the pivot position in inches for drawing it; `tolerance(t)` (`NaN` turns it off); `publishError(boolean)`; and your own leaf names with `names(setpointLeaf, measuredLeaf)`, `names(setpointLeaf, measuredLeaf, atTargetLeaf)`, or `leaf(role, leafName)` (before the first `send()`). A team that already sends `Shooter/TargetTps`, `Shooter/VelocityTps`, and `Shooter/AtSpeed` keeps those names and gains the roles:
 
 ```java
 Kinetic.mechanism("Shooter").names("TargetTps", "VelocityTps", "AtSpeed").units("ticks/s").tolerance(40);
 ```
 
 `Kinetic.motor(name, motor)` publishes a motor or servo without any SDK type in the library (it reads by method name): `<name>/power` (`getPower()`, role `output`), `<name>/position` (`getCurrentPosition()`, role `position`, ticks; a servo's `getPosition()`, 0 to 1), and `<name>/velocity` (`getVelocity()`, `DcMotorEx` only, role `velocity`, ticks/s). A CR servo publishes its power. `Kinetic.motor(name, motor, true)` also reads `getCurrent(CurrentUnit.AMPS)` as `<name>/current` (role `current`). Each read is a hub command unless you turned on bulk caching, and current is never in the bulk data, so every current read is its own hub command; that is why it is off by default. What that costs depends on the robot: compare the **Loop time** card on the **Hardware** page with it on and off (see [Loop time card](hardware.md#loop-time-card)). The lowercase leaves match the hardware monitor's `HW/<device>/<value>` names.
+
+## Mechanism control
+
+`KineticMechanismControl` runs a lift, arm, turret, flywheel, or roller for you: a motion profile, feedforward, and PID in **volts**, turned into a motor power with the battery voltage, plus soft limits and a power cap. It publishes its readouts through `Kinetic.mechanism` under the same name, so the graphs, tuners, and the [Mechanisms page](mechanisms.md) find them. The Mechanisms page's Save step generates a class that uses it, so most teams never write this by hand.
+
+```java
+KineticMechanismControl lift = Kinetic.mechanismControl("Lift", KineticMechanismControl.Type.LIFT)
+        .units("in").ticksPerUnit(TICKS_PER_IN).softLimits(0, 30).maxPower(0.9).tolerance(0.5).profile(30, 60);  // once
+lift.gains().gravity(KineticGains.Gravity.STATIC);                                                                // once
+lift.gains().set(KP, KI, KD, KS, KV, KA, KG);                                                // every loop (cheap)
+lift.goTo(targetInches);
+liftMotor.setPower(lift.update(liftMotor.getCurrentPosition(), liftMotor.getVelocity(), batteryVolts));
+```
+
+**Run the motor in `RUN_WITHOUT_ENCODER`.** In `RUN_USING_ENCODER` or `RUN_TO_POSITION`, `setPower` is a request to the hub's own control loop, and the two loops stack. See [Run mode](mechanisms.md#run-mode).
+
+`Kinetic.mechanismControl(name, type)` is cached per name: later calls return the first controller, whatever type they pass. `new KineticMechanismControl(name, type)` makes one that is not cached. Use one controller per mechanism, from the OpMode thread. The control math runs in competition mode too (matches need it); only publishing and app edits of live gains stop. It never throws: a failed loop returns power 0 and is logged once.
+
+| Setup (once) | Does |
+|---|---|
+| `units(u)` | The position unit: `in`, `deg`, `rev`, or `ticks` (default `ticks`). |
+| `ticksPerUnit(t)` | Encoder ticks per unit (default 1). `update` takes ticks; everything else is in units. |
+| `softLimits(min, max)` | Goals are clamped inside them, and `power()` does not push past them (`NaN` leaves a side open). |
+| `maxPower(p)` | The largest power sent, 0 to 1 (default 1). |
+| `tolerance(t)` | The at-target band, in units (units per second for a speed). Without it, `atTarget()` is always `false`. |
+| `profile(maxVelocity, maxAcceleration)` | A trapezoid motion profile for position moves (units per second, and per second squared). 0 or less turns it off, and the reference jumps to the goal. |
+| `batteryFilter(tauSeconds)` | The battery filter's time constant (default 0.5 s; 0 or less uses each reading as it is). |
+| `integralLimit(volts)` | The largest I term (default 2 V; 0 turns the integral off). |
+| `useGains(gains)` | Uses these gains, for example from `Kinetic.gains` (below); `update` then copies in the app's edits. `null` goes back to the controller's own gains. |
+| `gains()` | The gains in use. |
+
+| Each loop | Does |
+|---|---|
+| `goTo(position)` | Moves to a position in units, clamped to the soft limits. A new goal resets the integral. |
+| `velocity(unitsPerSecond)` | Holds a speed (flywheels and rollers). |
+| `power(p)` | Open loop, clamped to the power cap; 0 past a soft limit in that direction. |
+| `stop()` | Power 0 until the next `goTo`, `velocity`, or `power`. |
+| `limitForward(blocked)`, `limitReverse(blocked)` | Blocks positive or negative power, for example from a limit switch. Stays set until called again, so call them every loop. |
+| `update(positionTicks, velocityTicksPerSec, batteryVolts)` | Runs one loop and returns the motor power. The time step comes from the auto clock (the system clock on a robot, the simulator's clock in the simulator); `update(..., dtSeconds)` takes it from you. |
+
+Readouts from the last `update`: `position()`, `velocity()`, `setpoint()` (the profile's moving reference), `goal()`, `error()`, `atTarget()`, `appliedVolts()`, `power()`, `timeLeft()` (of the profiled move), `mechanism()` (its `KineticMechanism`), `name()`, and `type()`.
+
+Each loop it reads the position and velocity in ticks and converts them with `ticksPerUnit`; corrects the hub's velocity reading when it is off by a multiple of 65,536 (see [The velocity wrap](mechanisms.md#the-velocity-wrap)); filters the battery reading (a reading of 0 or less, or `NaN`, keeps the last good one, or 12 V before the first, with a one-time warning); steps the profile; adds feedforward + P + I + D in volts (D is kD × (reference velocity − velocity) during a profiled move, else −kD × velocity; a speed target uses −kD × acceleration); divides by the battery; clamps to the power cap; and publishes `Setpoint`, `Goal` (profiled moves only), `Measured`, `Output`, `AtTarget`, `Error`, `Velocity`, and `AppliedVolts`, plus `meta.mech` from `describe`. `AtTarget` waits for the profile to finish. `Measured` is the velocity for a speed target, a flywheel, or a roller, else the position.
+
+### Gains in volts
+
+`KineticGains` holds seven gains and the feedforward math. It is plain math (it works in competition mode), allocates nothing, and never throws. A gain set to `NaN` or infinity keeps its last value.
+
+| Call | Does |
+|---|---|
+| `set(kP, kI, kD, kS, kV, kA, kG)` | Sets all seven. Seven field writes: fine every loop. |
+| `pid(kP, kI, kD)`, `feedforward(kS, kV, kA, kG)` | Sets the feedback or the feedforward gains. |
+| `gravity(Gravity.NONE / STATIC / COSINE)` | No gravity term (turrets, flywheels, rollers); a constant kG (a lift); or kG × cos θ of the measured angle (an arm). |
+| `cosineZero(horizontalPosition, unitsPerRadian)` | For `COSINE`: the reading with the arm level and pointing forward, and the units per radian (`180 / Math.PI` for degrees). Until it is called, `COSINE` adds kG at every angle. |
+| `staticSign(StaticSign.VELOCITY / ERROR)`, `staticDeadband(d)` | What kS follows (the reference velocity, the default, or the error), and the band below which kS is 0 so a mechanism holding still does not chatter. |
+| `kP()` … `kG()`, `gravity()`, `staticSign()` | Read them back. |
+| `feedforwardVolts(measuredPosition, velocityRef, accelRef, error)` | kS × sign + kV × velocity + kA × acceleration + gravity. |
+| `worstGravityVolts(min, max)`, `maxAchievableVelocity(volts, accel, gravityVolts)`, `maxAchievableAcceleration(volts, velocity, gravityVolts)` | What the motor can do at a supply voltage; the app's profile suggestion uses the same formulas. |
+| `poll()` | For gains from `Kinetic.gains`: copies in the app's edits and returns `true` once after a change. |
+
+Units, where "unit" is the mechanism's unit: kS and kG in volts; kV in volts per (unit/s); kA in volts per (unit/s²); kP in volts per unit; kI in volts per (unit × s); kD in volts per (unit/s). A speed controller uses kP in volts per (unit/s), kI in volts per unit, and kD in volts per (unit/s²). Why volts, and how these map to other libraries' forms, is in [Volts, power, and feedforward forms](mechanisms.md#volts-power-and-feedforward-forms).
+
+`Kinetic.gains(name, defaults)` returns `defaults` bound to seven live topics, `<name>/kP` … `<name>/kG` (role `gain`, `meta.gain`, `meta.group = name`), that the app's tuners and the Mechanisms page edit. Give it to a controller with `useGains`, or call `poll()` yourself. It is cached per name (later calls ignore their defaults), and the values last until the robot app restarts: for values that survive a restart, keep the gains in `@KineticTunable(role = KineticRoles.GAIN)` static fields and call `set` every loop, as the generated class does. In competition mode the topics are not created, and the gains still work. Do not use the same name for `Kinetic.pidf`: both publish `<name>/kP`.
+
+```java
+KineticGains armGains = Kinetic.gains("Arm", new KineticGains().pid(0.04, 0, 0.001).feedforward(0.18, 0.021, 0, 0.95));
+arm.useGains(armGains);   // a KineticMechanismControl; its update() copies the app's edits in
+```
+
+### Motion profiles
+
+`KineticProfile(maxVelocity, maxAcceleration)` is the trapezoid profile the controller uses (a triangle on short moves), for your own loops. It publishes nothing and works the same in competition mode.
+
+```java
+KineticProfile profile = new KineticProfile(30, 60);   // in/s and in/s², for example
+profile.reset(liftInches, 0);                          // once, when the mechanism starts moving
+profile.goal(targetInches);                            // every loop
+profile.step(dtSeconds);
+double reference = profile.position(), velocityRef = profile.velocity();
+```
+
+`step` always moves on from the profile's own reference, never from the measured state, so a mechanism that lags behind does not drag the reference back; seed it with `reset(position, velocity)` once. The time step is clamped to 0 to 0.1 s. A maximum velocity of 0 or less means no velocity limit; a maximum acceleration of 0 or less makes the reference jump to the goal. Also `constraints(maxV, maxA)`, `acceleration()`, `finished()`, and `timeLeft()`.
+
+### The Kinetic Mechanism Tuning OpMode
+
+The library includes a TeleOp named **Kinetic Mechanism Tuning** (group Kinetic) for the Mechanisms page's tests. INIT it from the Mechanisms page or the Driver Station; while it is in INIT or running, the robot accepts the page's tests (see [Mechanism tests](protocol.md#mechanism-tests)). It knows no device names: each test names its motors, limit switch, and servo. During a test it sets the motors to `RUN_WITHOUT_ENCODER` and `BRAKE` with the directions the test gives, and puts back each motor's mode, direction, and zero-power behavior when the test ends. It shows one line of status on the Driver Station. It does nothing in competition mode.
 
 ## Drivetrain
 
@@ -553,7 +641,10 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `position` (`POSITION`) | number, ticks | `mechanism(n).position`; `motor(n, m)` → `n/position` | Graphs, position loops |
 | `velocity` (`VELOCITY`) | number, ticks/s | `mechanism(n).velocity`; `motor(n, m)` → `n/velocity` | Graphs |
 | `current` (`CURRENT`) | number, A | `mechanism(n).current`; `motor(n, m, true)` → `n/current` | Graphs and gauges, Test Day current checks |
-| `gain` (`GAIN`) | writable number | `pidf(n, ...)` → `n/kP` ... (`meta.gain`); `@KineticTunable(role = GAIN)` | Gain lists of the PID and flywheel tuners |
+| `gain` (`GAIN`) | writable number | `pidf(n, ...)` → `n/kP` ... (`meta.gain`); `gains(n, ...)` → `n/kP` ... `n/kG`; `@KineticTunable(role = GAIN)` | Gain lists of the PID and flywheel tuners, the Mechanisms page |
+| `appliedVolts` (`APPLIED_VOLTS`) | number, V | `mechanism(n).appliedVolts` → `n/AppliedVolts`; `mechanismControl(n, ...)` | Mechanisms page, graphs |
+| `goal` (`GOAL`) | number, your units | `mechanism(n).goal` → `n/Goal`; `mechanismControl(n, ...)` during a profiled move | Mechanisms page, graphs (the setpoint is the moving reference) |
+| `mechanismView` (`MECHANISM_VIEW`) | reserved | nothing yet | A future mechanism drawing |
 | `wheelPower` (`WHEEL_POWER`) | number, power (`meta.wheel`) | `drive(n).wheels` | Mecanum widget |
 | `wheelVelocity` (`WHEEL_VELOCITY`) | number, ticks/s (`meta.wheel`) | `drive(n).wheelVelocities` | Mecanum widget |
 | `chassisSpeeds` (`CHASSIS_SPEEDS`) | `[vx, vy, omega]`, in/s and rad/s (`meta.relative`) | `odometry(n)` → `n/Velocity`; `drive(n).chassis` → `n/Chassis` | Speed readouts, velocity arrows |
@@ -581,7 +672,7 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `gamepadType` (`GAMEPAD_TYPE`) | text, the SDK controller type | The gamepad monitor → `Kinetic/Gamepad1/Type`, `Kinetic/Gamepad2/Type` | Controllers page (which diagram to draw) |
 | `controlMap` (`CONTROL_MAP`) | JSON, the labels of one map | [`Kinetic.controls(n)`](#controller-labels) → `Kinetic/Controls/<n>` | Controllers page labels and the controller sheet |
 
-`KineticRoles` also names the metadata keys (`META_ROLE`, `META_GROUP`, `META_UNITS`, `META_LABEL`, `META_DESCRIPTION`, `META_MIN`, `META_MAX`, `META_STEP`, `META_WHEEL`, `META_GAIN`, `META_RELATIVE`, `META_FRAME`). The wire format is in [Protocol](protocol.md).
+`KineticRoles` also names the metadata keys (`META_ROLE`, `META_GROUP`, `META_UNITS`, `META_LABEL`, `META_DESCRIPTION`, `META_MIN`, `META_MAX`, `META_STEP`, `META_WHEEL`, `META_GAIN`, `META_RELATIVE`, `META_FRAME`). `KineticMechanism.describe` adds `meta.mech`. The wire format is in [Protocol](protocol.md).
 
 ## Units and frames
 
