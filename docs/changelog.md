@@ -2,6 +2,11 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- Robot library: with the hardware monitor on, every analog input's voltage is sent as `HW/<analog>/voltage` (in volts, at most 5 times a second, never in competition mode). The simulator does not publish analog inputs.
+- Robot library: `Robot/LoopMs` has one writer at a time. If your code puts that topic itself, the library leaves it alone and takes it back about 3 s after your code stops, so the two values no longer take turns on the **Loop time** card.
+
 ## 1.4.0
 
 - Kinetic has its own title bar. The **File**, **Edit**, **View**, **Robot**, and **Help** menus, **Settings**, and **Add widget** sit at the very top, next to the window buttons. Dragging and Snap Layouts work as before, and **Use the Windows title bar** (**Settings > Appearance > Window**) switches back.
