@@ -124,7 +124,8 @@
      tiny     (default)                       tile 24; title and hint visually hidden (read out; tooltip)
      row      >= 120 wide and < 96 tall       tile 26 + title beside it (3 lines from 52 tall, 2 from 40, else 1;
                                               ellipsis);
-                                              hint as tooltip
+                                              hint as tooltip; from 160 wide, an action shows as an icon-only
+                                              button after the title, in place of the tile
      medium   >= 120 x 96                     tile 36, title (2 lines from 120 tall, or with no button), icon-only
                                               button
      large    >= 200 x 150                    tile 44, title, hint (1 to 3 lines by height), labeled button
@@ -281,6 +282,30 @@
 @container ws (min-width: 120px) and (min-height: 52px) and (max-height: 95.98px) {
   .ws-title {
     -webkit-line-clamp: 3;
+  }
+}
+/* row with room for a button (from 160 wide): the action as a small icon button after the title, the size of the tile,
+   so a short card (a 3 x 2 Game piece or Target in view) still reaches Show me how.  The button takes the tile's place
+   (the tile is decorative, and the title keeps the room for its lines) and its icon has the kind's color.  Its label
+   is read out (visually hidden) and is its tooltip. */
+@container ws (min-width: 160px) and (max-height: 95.98px) {
+  .ws-in:has(> .ws-act) > .ws-tile {
+    display: none;
+  }
+  .ws-in:has(> .ws-act) > .ws-title {
+    margin-left: 0;
+  }
+  .btn.ws-act {
+    display: inline-flex;
+    width: 26px;
+    min-width: 26px;
+    height: 26px;
+    min-height: 26px;
+    margin-left: 8px;
+    padding: 0;
+  }
+  .btn.ws-act > svg {
+    color: var(--ws-ink);
   }
 }
 /* medium (from 120 wide, like the row form: a narrow, tall card shows its title too) */
@@ -986,6 +1011,13 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
+}
+/* A dashed line's swatch is two short dashes (graphs.tsx sets them), the non-color cue for a setpoint; only 2 px wider
+   than the dot, so a chip keeps its room. */
+.bw-swatch.dashed {
+  width: 11px;
+  height: 3px;
+  border-radius: 0;
 }
 .bw-pause {
   flex: none;

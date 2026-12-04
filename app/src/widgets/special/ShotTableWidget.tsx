@@ -204,7 +204,7 @@ export function ShotTableEditor({
           )}
         </div>
 
-        <ShotLive config={config} rows={sorted} />
+        <ShotLive config={config} rows={sorted} narrow={narrow} />
         <ShotTopicsNote rangeTopic={config.rangeTopic} targetTopic={config.targetTopic} />
 
         <div style={{ display: 'flex', flexDirection: narrow ? 'column' : 'row', gap: 12, flex: narrow ? 'none' : 1, minHeight: 0, minWidth: 0 }}>
@@ -215,7 +215,13 @@ export function ShotTableEditor({
                   <tr>
                     <th style={{ width: 30 }}>#</th>
                     <th>Distance (in)</th>
-                    <th>Speed (ticks/s)</th>
+                    {/* In a narrow card the unit may break after its slash, so the table fits its box without scrolling
+                        sideways (beside the chart the header keeps "(ticks/s)" whole). */}
+                    <th>
+                      Speed (ticks/
+                      {narrow && <wbr />}
+                      s)
+                    </th>
                     <th style={{ width: 36 }}>
                       <span className="sp-sr-only">Delete</span>
                     </th>
@@ -300,7 +306,7 @@ export function ShotTableEditor({
 }
 
 /** Live range and speeds (its own component so only this line re-renders at the data rate). */
-function ShotLive({ config, rows }: { config: ShotTableConfig; rows: ShotRow[] }) {
+function ShotLive({ config, rows, narrow }: { config: ShotTableConfig; rows: ShotRow[]; narrow?: boolean }) {
   // One throttled subscription (the widget's update period) for the three fast topics.
   const [rangeRaw, targetRaw, actualRaw] = useTopicValues([config.rangeTopic, config.targetTopic, config.actualTopic]);
   const range = num(rangeRaw);
@@ -309,7 +315,9 @@ function ShotLive({ config, rows }: { config: ShotTableConfig; rows: ShotRow[] }
   const tableV = range != null ? velocityAt(rows, range) : NaN;
   const inside = range != null && rows.length > 0 ? inRange(rows, range) : null;
   return (
-    <div className="sp-strip" aria-label="Live shooter values">
+    // In a narrow card the values wrap onto more lines: each line spreads to both edges, so the strip's inner space is
+    // the same on the left and the right.
+    <div className="sp-strip" aria-label="Live shooter values" style={narrow ? { justifyContent: 'space-between' } : undefined}>
       <span className="kv1">
         Range <b>{fx(range)}</b> in
       </span>

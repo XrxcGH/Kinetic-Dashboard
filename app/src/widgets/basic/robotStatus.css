@@ -208,9 +208,11 @@
   font-size: 13px;
   line-height: 1.35;
 }
+/* The rows scroll, and the box is at least two rows tall (ReadoutsWidget.tsx MIN_ROWS_PX; the whole card when it is
+   shorter): a fixed footer that would squeeze it more scrolls with the rows instead, so the box never shows a sliver. */
 .rdout-scroll {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: min(48px, 100%);
   overflow-y: auto;
 }
 .rdout-rows {

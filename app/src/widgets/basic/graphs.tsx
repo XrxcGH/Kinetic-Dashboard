@@ -79,13 +79,16 @@ function LegendValue({ s, i, compact, onRender }: { s: ChartSeries; i: number; c
   // A line whose topic this robot does not publish (the full topic list arrived without it) says so: '!' and words.
   const missing = useTopicState(s.topic, v !== undefined) === 'missing';
   const name = s.label || shortName(s.topic) || s.topic;
+  const color = s.color || `var(--series-${(i % 8) + 1}, currentColor)`;
+  // A dashed line has a dashed swatch (the non-color cue, the same as the line on the plot).
+  const swatch = s.dashed ? { background: `linear-gradient(90deg, ${color} 0 4px, transparent 4px 7px, ${color} 7px)` } : { background: color };
   // The tooltip always holds the full name (a label is not part of the topic) and the topic.
   const where = s.topic.includes(name) ? s.topic : `${name}: ${s.topic}`;
   const tip = missing ? `${where} isn't published by this robot. Choose another topic in the settings.` : where;
   return (
     <span className={`bw-legend-chip ${missing ? 'missing' : ''}`} title={tip}>
       <span className="bw-legend-name">
-        <span className="bw-swatch" style={{ background: s.color || `var(--series-${(i % 8) + 1}, currentColor)` }} />
+        <span className={s.dashed ? 'bw-swatch dashed' : 'bw-swatch'} style={swatch} />
         <span className={compact ? 'sr-only' : 'truncate'} data-audit-allow-truncate={compact ? undefined : ''}>
           {name}
         </span>
