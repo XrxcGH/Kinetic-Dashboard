@@ -211,7 +211,7 @@ export function ConnectionBar() {
   const portReason = connected && !replay ? portReasonText(hello?.serverPort, DEFAULT_PORT) : null;
   // The tooltip names the two ways back while competition mode keeps Kinetic off.
   const statusTip = comp ? comp.long : portReason ? `${fullStatus}\nPort ${portReason.short}: ${portReason.tip}` : lastError ?? fullStatus;
-  const themeLabel = `Switch to the ${theme === 'dark' ? 'paper (light)' : 'ink (dark)'} theme`;
+  const themeLabel = `Switch to the ${theme === 'dark' ? 'Paper (light)' : 'Ink (dark)'} mode`;
   const opWord = opModeState?.state ?? '';
   const opTip = opName ? `${opWord}: ${opName}` : 'No OpMode is running';
 

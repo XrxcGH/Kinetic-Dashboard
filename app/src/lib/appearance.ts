@@ -1,20 +1,20 @@
-// Appearance settings applied to the whole app: the "Team color" (app setting `accentColor`) and the card corner
-// radius (app setting `cornerRadius`).  brand.css holds the defaults (Iris, 12 px); this module only overrides the
-// CSS variables on <html> when a setting differs, and removes the overrides when it is back at the default.
-// Every derived text/background pair, including the hover, focus, and selected states, is pushed to WCAG AA (4.5:1)
-// by lightening or darkening the team color away from its text color.  The color math lives in shared/colorMath.ts,
-// the presets in ./accentPresets.ts, and the theme surface table and accentVariables() in ./accent.ts (all pure); the
-// old names are re-exported here, so no importer changes.
-import { useLayoutEffect } from 'react';
-import { parseHex, toHex } from '@shared/colorMath';
-import { accentVariables } from './accent';
-import { DEFAULT_ACCENT } from './accentPresets';
+// Appearance settings applied to the whole app: the theme colors (app setting `themeColors`, THEME-SPEC section 2.6;
+// the old `accentColor` is mapped at read time by ./themeModel.ts) and the card corner radius (app setting
+// `cornerRadius`).  brand.css holds the defaults (Iris, 12 px).
+//   Theme  the default (Iris / Iris) writes nothing: brand.css as is, so the default look is pixel-identical by
+//          construction.  Any other theme is one <style id="kinetic-theme"> with both mode blocks (derived by
+//          ./themeEngine.ts, every pair pushed to WCAG AA) and <html data-theme-colors>, so switching Ink and Paper
+//          needs no re-derivation; a picker drag shows its preview the same way.
+//   Radius inline variables on <html>, removed when the setting is back at the default.
+// The presets and the old color names are re-exported here, so existing imports keep working.
+import { useEffect, useLayoutEffect } from 'react';
 import { useAppSetting } from './appSettings';
-import { useTheme } from './theme';
+import { applyThemeToDocument, overlayColorsFor, syncThemePaint, useResolvedThemeColors, useSavedThemeColors } from './themeColors';
+import { registerTitleBarColors, syncTitleBarOverlay } from './theme';
 
 export { contrast, parseHex } from '@shared/colorMath';
 export { ACCENT_PRESETS, DEFAULT_ACCENT, type AccentPreset } from './accentPresets';
-export { accentVariables } from './accent';
+export { THEME_PRESETS, DEFAULT_THEME_ID, type ThemePreset, type ThemePresetId } from './themePresets';
 
 export const DEFAULT_CORNER_RADIUS = 12;
 
@@ -30,7 +30,6 @@ export function radiusVariables(px: number): Record<string, string> {
   };
 }
 
-const ACCENT_KEYS = Object.keys(accentVariables(DEFAULT_ACCENT, 'dark'));
 const RADIUS_KEYS = Object.keys(radiusVariables(DEFAULT_CORNER_RADIUS));
 
 function setVariables(keys: string[], values: Record<string, string> | null) {
@@ -41,23 +40,39 @@ function setVariables(keys: string[], values: Record<string, string> | null) {
   }
 }
 
+// The Electron caption overlay asks for the saved theme's derived title bar on every window.setTitleBar call
+// (lib/theme.ts cannot import this module: a cycle through the title bar).
+registerTitleBarColors(overlayColorsFor);
+
 /**
- * Mount once (App.tsx): keeps the CSS variables in step with the appearance settings and the theme.  Layout effects,
- * so the variables are on <html> before any widget's passive effect redraws a canvas for the new theme.
+ * Keeps the document in step with the appearance settings.  Layout effects, so the theme and the variables are in place
+ * before any widget's passive effect redraws a canvas.  Mount it once through <AppearanceSync /> (App.tsx): a picker
+ * drag changes the preview on every animation frame, and only that empty component should re-render for it, not the app.
  */
 export function useAppearance() {
-  const theme = useTheme((s) => s.theme);
-  const [accentColor] = useAppSetting<string>('accentColor', '');
+  const shown = useResolvedThemeColors();
+  const saved = useSavedThemeColors();
   const [cornerRadius] = useAppSetting<number>('cornerRadius', DEFAULT_CORNER_RADIUS);
 
   useLayoutEffect(() => {
-    const rgb = parseHex(accentColor);
-    const isDefault = !rgb || toHex(rgb) === DEFAULT_ACCENT;
-    setVariables(ACCENT_KEYS, isDefault ? null : accentVariables(accentColor, theme));
-  }, [accentColor, theme]);
+    applyThemeToDocument(shown.isDefault ? null : { primary: shown.primary, accent: shown.accent });
+  }, [shown.isDefault, shown.primary, shown.accent]);
+
+  // The saved theme (never a drag preview): the caption overlay colors and the first paint of the next launch.
+  const savedKey = saved.isDefault ? '' : `${saved.primary}-${saved.accent}`;
+  useEffect(() => {
+    void syncTitleBarOverlay();
+    void syncThemePaint();
+  }, [savedKey]);
 
   useLayoutEffect(() => {
     const r = typeof cornerRadius === 'number' && Number.isFinite(cornerRadius) ? cornerRadius : DEFAULT_CORNER_RADIUS;
     setVariables(RADIUS_KEYS, Math.round(r) === DEFAULT_CORNER_RADIUS ? null : radiusVariables(r));
   }, [cornerRadius]);
+}
+
+/** Renders nothing; mounts useAppearance() in its own component, so preview frames never re-render the app shell. */
+export function AppearanceSync(): null {
+  useAppearance();
+  return null;
 }

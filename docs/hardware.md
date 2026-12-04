@@ -147,7 +147,7 @@ A name that is off by one letter or one capital is the most common reason a robo
 
 ## Live readings
 
-Turn on the **hardware monitor** to read every motor's power, encoder position, velocity, and (at 5 Hz or slower) current, and every servo's position. It is off by default because each reading costs a little time on the robot's bus; turn it off when you test loop timing. Readings also appear as `HW/<device>/…` topics for graphs. With the monitor on, the robot also reads each hub's input voltage and current, at most twice a second.
+Turn on the **hardware monitor** to read every motor's power, encoder position, velocity, and (at 5 Hz or slower) current, every servo's position, and every analog input's voltage (at most 5 times a second). It is off by default because each reading costs a little time on the robot's bus; turn it off when you test loop timing. Readings also appear as `HW/<device>/…` topics for graphs. With the monitor on, the robot also reads each hub's input voltage and current, at most twice a second.
 
 ## Device tester
 

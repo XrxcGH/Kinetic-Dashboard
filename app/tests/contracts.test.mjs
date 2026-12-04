@@ -20,6 +20,8 @@ import {
 import { CONTROLS_BACKUP_SUFFIX, CONTROLS_FILE, CONTROLS_FILE_MAX_BYTES, KINETIC_ASSETS_SEGMENTS } from '../shared/names.ts';
 import { BLACK, WHITE, contrast, mix, parseHex, toHex } from '../shared/colorMath.ts';
 import { ACCENT_PRESETS, DEFAULT_ACCENT } from '../src/lib/accentPresets.ts';
+import { DEFAULT_THEME_ID, THEME_PRESETS } from '../src/lib/themePresets.ts';
+import { DEFAULT_THEME_COLORS, THEME_COLORS_KEY } from '../src/lib/themeModel.ts';
 import {
   EMPTY_TEAM,
   TEAM_IDENTITY_KEY,
@@ -181,4 +183,27 @@ test('color math and presets moved out of appearance.ts', () => {
   assert.equal(ACCENT_PRESETS.length, 9);
   assert.equal(ACCENT_PRESETS[0].hex, DEFAULT_ACCENT);
   for (const p of ACCENT_PRESETS) assert.ok(parseHex(p.hex), p.name);
+});
+
+test('theme presets (THEME-SPEC 1.3): the contract the Settings gallery, the audit, and the exports build on', () => {
+  assert.equal(THEME_COLORS_KEY, 'themeColors');
+  assert.equal(DEFAULT_THEME_ID, 'iris');
+  assert.deepEqual(DEFAULT_THEME_COLORS, { preset: 'iris', primary: '', accent: '', linkAccent: false, from: 'iris' });
+  assert.equal(THEME_PRESETS.length, 9);
+  assert.equal(new Set(THEME_PRESETS.map((p) => p.id)).size, 9, 'unique ids');
+  for (const p of THEME_PRESETS) {
+    assert.deepEqual(Object.keys(p).sort(), ['accent', 'accentName', 'id', 'name', 'primary', 'primaryName']);
+    assert.match(p.id, /^[a-z]+$/);
+    assert.match(p.primary, /^#[0-9a-f]{6}$/);
+    assert.match(p.accent, /^#[0-9a-f]{6}$/);
+    assert.ok(p.name.length <= 6, `${p.name} fits a gallery card`);
+  }
+  assert.equal(THEME_PRESETS[0].primary, DEFAULT_ACCENT);
+  assert.deepEqual(
+    THEME_PRESETS.map((p) => p.accent),
+    ACCENT_PRESETS.map((p) => p.hex),
+  );
+  // the module has no runtime imports, so the UI audit can load it with a plain import (or its regex fallback)
+  const src = readFileSync(new URL('../src/lib/themePresets.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /^import (?!type )/m);
 });

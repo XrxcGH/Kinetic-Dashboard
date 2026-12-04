@@ -5,7 +5,7 @@
 // complete) fold into one footer, "Not sent: Tags seen, Game piece", with Show how.  Rows scroll inside the card when
 // it is shorter than its rows; nothing clips: a value too wide for its row wraps (a position between x and y, its units
 // always with the last number), and a long label wraps too.
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { TopicInfo, TopicValue } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { readRoles, resolveBind, resolveRoles, type BindId, type RoleBind, type RoleKey } from '../../dashboard/roleBind';
@@ -303,12 +303,33 @@ function ReadoutValue({ row }: { row: RowView }) {
 /** Content height below which the "Not sent" footer scrolls with the rows instead of taking a fixed line (3×2). */
 export const FOOT_IN_LIST_PX = 110;
 
+/**
+ * The least height of the rows' scroll box (two rows; robotStatus.css .rdout-scroll has the same floor): a fixed
+ * footer that would leave the rows less than this scrolls with them instead, so the box never shows a sliver of a row.
+ */
+export const MIN_ROWS_PX = 48;
+
+/** The gap between the rows and a fixed footer (robotStatus.css .rdout gap). */
+const FOOT_GAP_PX = 4;
+
+/**
+ * true when a fixed footer `footH` px tall would leave the rows of a `boxH` px tall card less than MIN_ROWS_PX (a footer
+ * that wraps onto two lines in a narrow card): the footer then scrolls with the rows.  Exported for tests.
+ */
+export function footSqueezesRows(boxH: number, footH: number): boolean {
+  return boxH > 0 && footH > 0 && boxH - footH - FOOT_GAP_PX < MIN_ROWS_PX;
+}
+
 function ReadoutsWidget({ config, height }: WidgetProps<ReadoutsConfig>) {
   const live = useRobotLive();
   const listed = useRobot((s) => s.topicsListed);
   const topics = useRobot((s) => s.topics);
   const openSettings = useOpenSettings();
   const [helpOpen, setHelpOpen] = useState(false);
+  // The card's box and the footer, measured so a fixed footer never squeezes the rows (footSqueezesRows).
+  const rootRef = useRef<HTMLDivElement>(null);
+  const footRef = useRef<HTMLDivElement>(null);
+  const [squeezed, setSqueezed] = useState(false);
 
   const items = useMemo(() => readItems(config), [config]);
   const binds = useMemo(() => bindsByRow(config), [config]);
@@ -331,6 +352,28 @@ function ReadoutsWidget({ config, height }: WidgetProps<ReadoutsConfig>) {
     const shown = v === undefined ? null : readoutText(item, v, { metaUnits, heading: bind?.bind === 'heading', level: i === statusIdx ? level : undefined });
     return { i, item, bind, shown, state: rowState(item, !!bind, topics, listed, shown !== null) };
   });
+
+  const hasFoot = rows.some((r) => r.state === 'unresolved') && rows.some((r) => r.state !== 'unresolved');
+  // In a short card (3×2) a fixed footer would leave the rows less than one line, so it scrolls with them instead; the
+  // same when the footer wraps and would leave the rows under MIN_ROWS_PX.  The footer is about as tall in either place,
+  // so the choice does not flip back and forth.
+  const footInList = hasFoot && (height < FOOT_IN_LIST_PX || squeezed);
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!hasFoot || !root) {
+      setSqueezed(false);
+      return;
+    }
+    const check = () => {
+      const foot = footRef.current;
+      setSqueezed(footSqueezesRows(root.clientHeight, foot ? foot.offsetHeight : 0));
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(root);
+    if (footRef.current) ro.observe(footRef.current);
+    return () => ro.disconnect();
+  }, [live, hasFoot, footInList]);
 
   if (!live) return <WidgetState kind="offline" hint="Connect to the robot, or replay a recording, to see the readouts." />;
   if (!rows.length) return <WidgetState kind="unbound" title="No rows yet" hint="Add rows in the settings of this card." action={openSettings ? { label: 'Open settings', onClick: openSettings, icon: 'gear' } : null} />;
@@ -369,7 +412,7 @@ function ReadoutsWidget({ config, height }: WidgetProps<ReadoutsConfig>) {
 
   const notSent = unresolved.map((r) => r.item.label || 'Unnamed').join(', ');
   const foot = unresolved.length > 0 && (
-    <div className="rdout-foot">
+    <div className="rdout-foot" ref={footRef}>
       <span className="rdout-foot-text" title={`Not sent: ${notSent}`} data-audit-allow-truncate>
         Not sent: {notSent}
       </span>
@@ -379,10 +422,8 @@ function ReadoutsWidget({ config, height }: WidgetProps<ReadoutsConfig>) {
       </button>
     </div>
   );
-  // In a short card (3×2) a fixed footer would leave the rows less than one line, so it scrolls with them instead.
-  const footInList = height < FOOT_IN_LIST_PX;
   return (
-    <div className="rdout">
+    <div className="rdout" ref={rootRef}>
       {/* The rows scroll when the card is shorter than they are; the region takes the focus, so a keyboard can scroll
           it too. */}
       <div className="rdout-scroll" tabIndex={0} role="group" aria-label="Readouts">

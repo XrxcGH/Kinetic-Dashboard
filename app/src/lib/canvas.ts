@@ -41,7 +41,8 @@ export function prepCanvas(canvas: HTMLCanvasElement, w: number, h: number): Can
 // ------------------------------------------------------------------------------------------------ style changes
 
 // Canvas and uPlot drawings read the theme's CSS variables (palette(), cssVar()).  They must re-read them after the
-// variables actually changed on <html>: the theme (data-theme), the team color and the corner radius (inline custom
+// variables actually changed on <html>: the mode (data-theme), the theme colors (data-theme-colors, which changes with
+// every new theme or preview frame; lib/themeColors.ts writes its <style> first), the corner radius (inline custom
 // properties), and the UI scale (zoom).  Keying on the theme store is not enough, because the app writes those
 // attributes in its own effects, which React runs after the children's effects.  A MutationObserver on <html>
 // fires after the change is in the DOM, so a redraw keyed on this version always sees the new values.
@@ -55,7 +56,7 @@ function watchRootStyle() {
     styleVersion++;
     styleListeners.forEach((l) => l());
   });
-  styleObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style', 'class'] });
+  styleObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-theme-colors', 'style', 'class'] });
 }
 
 function subscribeRootStyle(cb: () => void): () => void {
@@ -72,7 +73,7 @@ function rootStyleVersion(): number {
 }
 
 /**
- * A number that changes after the theme, team color, corner radius, or UI scale changed on <html>.  Use it as an
+ * A number that changes after the mode, theme colors, corner radius, or UI scale changed on <html>.  Use it as an
  * effect dependency (or just call it to re-render) wherever colors or radii are read from CSS variables.
  */
 export function useStyleVersion(): number {
@@ -81,7 +82,7 @@ export function useStyleVersion(): number {
 
 /**
  * Runs draw() in requestAnimationFrame whenever markDirty() was called (or every frame while `continuous`).
- * Returns markDirty.  Theme, team color, and corner radius changes mark it dirty automatically.
+ * Returns markDirty.  Mode, theme color, and corner radius changes mark it dirty automatically.
  */
 export function useCanvasLoop(draw: () => boolean | void, continuous = false): () => void {
   const dirty = useRef(true);

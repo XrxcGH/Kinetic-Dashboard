@@ -9,9 +9,9 @@ import { getSettings, setSettings } from './ipc/settings';
 import { shutdownRecorder } from './ipc/storage';
 import { broadcast } from './ipc/events';
 import { applyOverlay, broadcastWindowState, guestBlur, guestMouseInput, handleInput, startupFitBounds } from './ipc/window';
-import { setMainWindow, setOverlayHeight, setTitleBarTheme } from './windowRef';
+import { setMainWindow, setOverlayHeight, setOverlayPalette, setTitleBarTheme } from './windowRef';
 import { INK_BG, LOCAL_FILE_SCHEME, PAPER_BG, PRODUCT } from '../shared/names';
-import { frameMode, overlayHeightFor, titleBarColors, type TitleBarTheme } from '../shared/titlebar';
+import { frameMode, overlayHeightFor, sanitizeThemePaint, titleBarColors, TITLEBAR_COLORS, type TitleBarTheme } from '../shared/titlebar';
 import { WINDOW_MIN } from '../shared/windowFit';
 
 const isDev = !!process.env.KINETIC_DEV_URL;
@@ -114,9 +114,23 @@ function savedTheme(): TitleBarTheme {
   return setting('theme') === 'light' ? 'light' : 'dark';
 }
 
-/** Window color before the first paint: --bg of the saved theme. */
+/** The first-paint colors of the saved theme colors (THEME-SPEC 2.8, `themePaint`, validated), or null for Iris. */
+function savedThemePaint() {
+  return sanitizeThemePaint(setting('themePaint'));
+}
+
+/** Window color before the first paint: --bg of the saved mode (and theme colors). */
 function windowBackground(): string {
-  return savedTheme() === 'light' ? PAPER_BG : INK_BG;
+  const mode = savedTheme();
+  const paint = savedThemePaint();
+  if (paint) return paint[mode].bg;
+  return mode === 'light' ? PAPER_BG : INK_BG;
+}
+
+/** The first caption overlay palette: the saved theme's bar with the default text colors, or null for Iris. */
+function firstOverlayPalette(mode: TitleBarTheme) {
+  const paint = savedThemePaint();
+  return paint ? { ...TITLEBAR_COLORS[mode], bg: paint[mode].bar } : null;
 }
 
 /** The UI scale the renderer mirrored into the settings file (1 when missing), for the overlay height before load. */
@@ -152,8 +166,10 @@ function createWindow() {
   const frame = frameMode(process.platform, setting('titleBarStyle'), highContrast);
   const theme = savedTheme();
   const overlayHeight = overlayHeightFor(savedUiScale());
+  const firstPalette = firstOverlayPalette(theme);
   setTitleBarTheme(theme);
   setOverlayHeight(overlayHeight);
+  setOverlayPalette(firstPalette);
   // "Fit beside the Driver Station" at start: the work area of the saved position's display (else the primary one)
   // minus the reserved strip, never maximized.  Otherwise the remembered placement, as before.
   const fit = setting('fitBesideDs') === true;
@@ -167,7 +183,8 @@ function createWindow() {
     minHeight: WINDOW_MIN.height,
     // The --bg of the saved theme (INK_BG and PAPER_BG in shared/names.ts, styles/brand.css, and index.html; keep the
     // three in step).  The renderer mirrors its theme into the settings file (lib/theme.ts), so a paper user never
-    // sees an ink window first.
+    // sees an ink window first, and the theme colors' first paint (`themePaint`, lib/themeColors.ts), so a custom
+    // theme never flashes Iris.
     backgroundColor: windowBackground(),
     // Shown after the first paint (reveal() below) instead of right away.
     show: false,
@@ -176,7 +193,7 @@ function createWindow() {
     // Overlay: Kinetic draws the bar, and Windows draws the caption buttons over its right end in the bar's colors and
     // at its height (the renderer sends the theme and height again through window.setTitleBar once it loads).
     ...(frame === 'overlay'
-      ? { titleBarStyle: 'hidden' as const, titleBarOverlay: { ...titleBarColors(theme, true), height: overlayHeight } }
+      ? { titleBarStyle: 'hidden' as const, titleBarOverlay: { ...titleBarColors(theme, true, firstPalette), height: overlayHeight } }
       : // Native frame: no Alt menu bar on Windows and Linux.
         { autoHideMenuBar: process.platform !== 'darwin' }),
     webPreferences: {

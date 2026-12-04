@@ -68,7 +68,7 @@ From top to bottom, the window has:
 | **Robot Web Apps** | The robot's own web pages inside Kinetic: the RC console, and FTC Dashboard, Panels, the Pedro Pathing tuner, or the Limelight UI if your robot uses them. |
 | **Logs & Recordings** | The Kinetic log and the robot's own logs (over Wi-Fi or a USB cable); record a session and replay it later. See [Logs and replay](logs-replay.md). |
 | **Help** | These guides. |
-| **Settings** | Your team number, the robot address, the theme and team color, layouts, the project folder, and shortcuts. See [Settings](settings.md). |
+| **Settings** | Your team number, the robot address, the mode and theme colors, layouts, the project folder, and shortcuts. See [Settings](settings.md). |
 
 ### Kinetic's title bar
 

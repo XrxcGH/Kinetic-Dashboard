@@ -5,7 +5,8 @@
 //   npm run audit:ui -- [--base http://localhost:5180] [--sim ws://localhost:5810/ws] [--out DIR] [--quick]
 //                       [--jobs 3] [--pages dashboard,autos] [--browser PATH] [--no-running] [--headful]
 //                       [--matrix] [--sweep] [--app-settings '{"key":value}']
-//                       [--states connected,disconnected,competition,teleop,auto] [--list] [--self-test-lock]
+//                       [--states connected,disconnected,competition,teleop,auto] [--colored] [--list]
+//                       [--self-test-lock]
 //
 // See scripts/ui-audit/README.md.  Writes <out>/<run-id>/report.md, report.json, and shots/.
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -32,9 +33,10 @@ if (flag('help') || flag('h')) {
   process.exit(0);
 }
 const QUICK = flag('quick');
-/** The whole title bar matrix (TITLEBAR-SPEC 11): every page at s, m, l, and xl x 100/125/150 %, plus the accent sweep. */
+/** The whole title bar matrix (TITLEBAR-SPEC 11): every page at s, m, l, and xl x 100/125/150 %, plus the theme sweep. */
 const MATRIX = flag('matrix');
-/** The accent sweep alone: the Dashboard at s x 125 %, both themes, side panel open, once per team-color preset. */
+/** The theme sweep alone (THEME-SPEC 5.3): the Dashboard at s x 125 %, both modes, side panel open, once per theme preset,
+ *  plus two custom themes (a light linked primary, and a near-black primary with a cyan accent) that also visit Settings. */
 const SWEEP = MATRIX || flag('sweep');
 /** App settings seeded into every combo (kinetic.appSettings), on top of the standard ones (see APP_SETTINGS). */
 const EXTRA_APP_SETTINGS = (() => {
@@ -65,6 +67,8 @@ const ONLY_STATES = (() => {
   }
   return list;
 })();
+/** --colored: only the combos with theme colors (a preset or a custom theme), for a targeted run after a theme change. */
+const COLORED = flag('colored');
 /** --list: print the combos of the run (the simulator assumed reachable) and exit; no app, simulator, or browser. */
 const LIST = flag('list');
 /** --self-test-lock: run the OpMode lock (createOpModeLock) through a made-up schedule, print its trace, and exit. */
@@ -277,7 +281,22 @@ const withTesterLock = withOpModeLock;
 // min is Kinetic's smallest window (shared/windowFit.ts WINDOW_MIN; DEFAULT-TABS-SPEC 9): the Dashboard, Drive Tuning,
 // Hardware, and Settings (see combos()).
 const SIZES = { min: [1000, 640], s: [1024, 640], m: [1366, 768], w: [1600, 900], l: [1920, 1080], xl: [2560, 1440] };
-const GOLD = '#c58a0a';
+/**
+ * The theme colors of a combo (THEME-SPEC 5.3), seeded as the `themeColors` app setting by prelude.js (which also
+ * removes the legacy accentColor).  SLATE is a low-chroma preset; LIGHT_LINKED a light primary (dark title text, the
+ * strip pushed dark: the known hard case); UNLINKED a custom pair, so Settings > Appearance shows both pickers.
+ */
+const SLATE = { preset: 'slate' };
+const LIGHT_LINKED = { preset: 'custom', primary: '#f5e56b', accent: '#f5e56b', linkAccent: true };
+const UNLINKED = { preset: 'custom', primary: '#2f6f8f', accent: '#e0a040', linkAccent: false };
+const SWEEP_CUSTOM = [LIGHT_LINKED, { preset: 'custom', primary: '#1a1a1a', accent: '#00ffff', linkAccent: false }];
+/** The color part of a combo label: the preset id, custom-<primary>-<accent>, or default-color. */
+function colorsLabel(colors) {
+  if (!colors) return 'default-color';
+  if (colors.preset !== 'custom') return colors.preset;
+  const accent = colors.linkAccent ? colors.primary : colors.accent;
+  return `custom-${colors.primary.slice(1)}-${accent.slice(1)}`;
+}
 /**
  * Where the status bar's fault chip is checked (visitFaultChip; 6b T7a): the deep, connected, idle combos at 100 % of
  * these sizes that visit the Hardware page.  'narrow' also narrows the window until the chip says only "Fault".
@@ -303,29 +322,29 @@ const COMPETITION = { conn: 'competition', pages: COMPETITION_PAGES, appSettings
 /** The robot state of a combo (one of STATES). */
 const comboState = (c) => c.run || c.conn;
 
-/** The team-color presets of Settings (src/lib/accentPresets.ts), for the accent sweep. */
-async function loadAccentPresets() {
-  const file = path.join(APP, 'src', 'lib', 'accentPresets.ts');
+/** The theme presets of Settings (src/lib/themePresets.ts THEME_PRESETS), for the theme sweep: [{ id, name }]. */
+async function presetList() {
+  const file = path.join(APP, 'src', 'lib', 'themePresets.ts');
   try {
     const m = await import(pathToFileURL(file).href); // Node 22.18+ / 23.6+ strips the types
-    if (Array.isArray(m.ACCENT_PRESETS) && m.ACCENT_PRESETS.length) return m.ACCENT_PRESETS.map((p) => ({ name: p.name, hex: p.hex }));
+    if (Array.isArray(m.THEME_PRESETS) && m.THEME_PRESETS.length) return m.THEME_PRESETS.map((p) => ({ id: p.id, name: p.name }));
   } catch {
     /* an older Node: read the list as text */
   }
   const src = fs.readFileSync(file, 'utf8');
-  const def = /DEFAULT_ACCENT\s*=\s*'(#[0-9a-fA-F]{6})'/.exec(src)?.[1];
-  return [...src.matchAll(/\{\s*name:\s*'([^']+)',\s*hex:\s*(?:'(#[0-9a-fA-F]{6})'|DEFAULT_ACCENT)\s*\}/g)].map((m) => ({ name: m[1], hex: m[2] || def }));
+  return [...src.matchAll(/\{\s*id:\s*'([a-z]+)',\s*name:\s*'([^']+)'/g)].map((m) => ({ id: m[1], name: m[2] }));
 }
 
 /**
- * Every combination of the run.  Options on a combo, besides size, theme, scale, team color, and robot state:
+ * Every combination of the run.  Options on a combo, besides size, theme (the mode), scale, and robot state:
+ *   colors       the theme colors ({ preset } or { preset: 'custom', primary, accent, linkAccent }); null: the default
  *   deep         tabs, view switches, menus, dialogs, and the page extras (the visit* functions)
- *   pages        only these page ids (the min size, the plain-browser, level-4, and accent sweep runs)
+ *   pages        only these page ids (the min size, the plain-browser, level-4, and theme sweep runs)
  *   query        the URL query: ?titlebar=desktop by default, '' for the plain-browser run, plus titlebarLevel=4
  *   appSettings  app settings for this combo, on top of APP_SETTINGS
  *   textInput    deep combos: a "Text input" tab is added and visited (dark: textInputSendButton false)
  *   shellMenus   every title bar menu is opened on each page (the level-4 run: the single Menu button)
- *   sidePanel    the Dashboard is also checked with the side panel open (plain-browser run, accent sweep)
+ *   sidePanel    the Dashboard is also checked with the side panel open (plain-browser run, theme sweep)
  * Set here from the others:
  *   faultChip    'size' or 'narrow' (FAULT_CHIP_SIZES): the status bar with its fault chip is checked on the Hardware page
  */
@@ -333,7 +352,7 @@ function combos(simOk, presets) {
   const list = [];
   const c = (size, theme, o = {}) => {
     const [vw, vh] = SIZES[size];
-    const k = { size, vw, vh, theme, scale: 1, accent: null, accentName: null, conn: simOk ? 'connected' : 'disconnected', run: null, deep: false, pages: null, query: DESKTOP_QUERY, tags: [], ...o };
+    const k = { size, vw, vh, theme, scale: 1, colors: null, conn: simOk ? 'connected' : 'disconnected', run: null, deep: false, pages: null, query: DESKTOP_QUERY, tags: [], ...o };
     if (!simOk && k.conn === 'connected') k.conn = 'disconnected';
     // The status bar's fault chip (visitFaultChip, on the Hardware page after the Device tester latched its fault).
     k.faultChip = (k.deep && k.conn === 'connected' && !k.run && k.scale === 1 && (!k.pages || k.pages.includes('hardware')) && FAULT_CHIP_SIZES[size]) || false;
@@ -341,7 +360,7 @@ function combos(simOk, presets) {
     // The competition state is the seeded setting, so --app-settings cannot turn it off there.
     if (k.conn === 'competition') k.appSettings.competitionMode = true;
     k.url = `${BASE}/${k.query}`;
-    const color = k.accentName ? k.accentName.toLowerCase() : k.accent ? 'gold' : 'default-color';
+    const color = colorsLabel(k.colors);
     k.label = `${vw}x${vh} ${k.theme} ${Math.round(k.scale * 100)}% ${color} ${k.run ? `running-${k.run}` : k.conn}${k.tags.length ? ' ' + k.tags.join(' ') : ''}`;
     k.id = slug(k.label);
     list.push(k);
@@ -351,17 +370,20 @@ function combos(simOk, presets) {
   const THEMES = ['dark', 'light'];
   // Hardware and Settings, deep, at the min size: visitHardware (the Device tester under the tester lock, and Settings >
   // Network > Robot health), and every Settings tab.
-  const HARDWARE_MIN = () => ({ deep: true, pages: ['hardware', 'settings'], tags: ['hardware-settings'] });
+  // The light one has custom unlinked colors, so every Settings tab, the Theme card's Custom section with both pickers
+  // included, is checked at Kinetic's smallest window.
+  const HARDWARE_MIN = (theme) => ({ deep: true, pages: ['hardware', 'settings'], tags: ['hardware-settings'], ...(theme === 'light' ? { colors: UNLINKED } : {}) });
   if (QUICK) {
     c('m', 'dark', deep('dark'));
     c('m', 'light', deep('light'));
     c('m', 'dark', { scale: 1.25 });
-    c('m', 'light', { accent: GOLD });
+    // The light custom primary in both modes (ink title text, the strip pushed dark in Paper; a pale strip in Ink).
+    for (const theme of THEMES) c('m', theme, { colors: LIGHT_LINKED });
     c('m', 'dark', { conn: 'disconnected' });
     c('m', 'light', { conn: 'disconnected' });
     for (const theme of THEMES) c('m', theme, COMPETITION);
     for (const theme of THEMES) c('min', theme, { pages: ['drivetuning'], tags: ['drivetuning-only'] });
-    for (const theme of THEMES) c('min', theme, HARDWARE_MIN());
+    for (const theme of THEMES) c('min', theme, HARDWARE_MIN(theme));
     if (RUNNING && simOk) {
       c('m', 'dark', { run: 'teleop' });
       c('m', 'dark', { run: 'auto' });
@@ -374,16 +396,20 @@ function combos(simOk, presets) {
     for (const theme of THEMES) c('min', theme, { pages: ['drivetuning'], tags: ['drivetuning-only'] });
     // Hardware at Kinetic's smallest window: the Hubs card, Hub LED codes, Loop time, the Device tester, and Settings
     // with its Robot health card (DIAGNOSTICS plan T6 and T13).
-    for (const theme of THEMES) c('min', theme, HARDWARE_MIN());
+    for (const theme of THEMES) c('min', theme, HARDWARE_MIN(theme));
     for (const size of ['s', 'm', 'l']) for (const theme of THEMES) c(size, theme, { scale: 1.25 });
-    for (const size of ['m', 'l']) for (const theme of THEMES) c(size, theme, { accent: GOLD });
+    // Theme colors: a low-chroma preset, and a light custom primary (ink title text, the strip pushed dark).
+    for (const theme of THEMES) c('m', theme, { colors: SLATE });
+    for (const theme of THEMES) c('l', theme, { colors: LIGHT_LINKED });
     for (const size of ['s', 'm', 'l']) for (const theme of THEMES) c(size, theme, { conn: 'disconnected' });
     // Competition mode on (no robot connection on purpose): the banner and the connection bar's "Off" state.
     for (const size of ['s', 'm']) for (const theme of THEMES) c(size, theme, COMPETITION);
     // The browser build with no caption-button reserve, and no team number (the app's defaults).
     c('s', 'dark', { query: '', pages: ['dashboard'], sidePanel: true, appSettings: { teamIdentity: null }, tags: ['plain-browser', 'no-team'] });
     // The narrowest title bar: the five menus folded into one Menu button.
-    for (const theme of THEMES) c('s', theme, { scale: 1.25, query: `${DESKTOP_QUERY}&titlebarLevel=4`, pages: ['dashboard', 'settings'], shellMenus: true, tags: ['titlebar-level-4'] });
+    // (With custom unlinked colors: Settings > Appearance shows the Custom section with both pickers at 125 %.)
+    for (const theme of THEMES)
+      c('s', theme, { scale: 1.25, query: `${DESKTOP_QUERY}&titlebarLevel=4`, pages: ['dashboard', 'settings'], shellMenus: true, colors: UNLINKED, tags: ['titlebar-level-4'] });
     if (MATRIX) {
       // Every page at s, m, l, and xl x 100/125/150 %: 100 % is the deep pass above, and 125 % at s, m, and l too.
       for (const theme of THEMES) c('xl', theme, { scale: 1.25 });
@@ -394,9 +420,13 @@ function combos(simOk, presets) {
       for (const size of ['m', 'l']) c(size, 'dark', { run: 'auto' });
     }
   }
-  // The accent sweep (TITLEBAR-SPEC 4.3 and 11): the tab-strip tools on every team-derived strip.  Gold is one of the
-  // presets, so the Gold run is part of it.
-  if (SWEEP) for (const p of presets) for (const theme of THEMES) c('s', theme, { scale: 1.25, accent: p.hex, accentName: p.name, pages: ['dashboard'], sidePanel: true, tags: ['accent-sweep'] });
+  // The theme sweep (TITLEBAR-SPEC 4.3 and 11, THEME-SPEC 5.3): the tab-strip tools and every derived pair on each
+  // preset's strip and surfaces, then two custom themes that also visit Settings (the Theme card with its pickers).
+  if (SWEEP) {
+    for (const p of presets) for (const theme of THEMES) c('s', theme, { scale: 1.25, colors: { preset: p.id }, pages: ['dashboard'], sidePanel: true, tags: ['theme-sweep'] });
+    for (const colors of SWEEP_CUSTOM)
+      for (const theme of THEMES) c('s', theme, { scale: 1.25, colors, pages: ['dashboard', 'settings'], sidePanel: true, tags: ['theme-sweep'] });
+  }
   return list;
 }
 
@@ -426,7 +456,7 @@ async function openCombo(browser, combo, pages, onContext = () => {}) {
   const cfg = {
     theme: combo.theme,
     scale: combo.scale,
-    accent: combo.accent,
+    colors: combo.colors,
     host: SIM_HOST,
     port: SIM_PORT,
     basePort: BASE_PORT,
@@ -908,7 +938,7 @@ async function visitEditMenu(page, combo, p) {
   });
 }
 
-/** The Dashboard with the side panel open (the plain-browser run and the accent sweep). */
+/** The Dashboard with the side panel open (the plain-browser run and the theme sweep). */
 async function visitSidePanel(page, combo, p) {
   await step(combo, p, 'Side panel open', async () => {
     await closeDialogs(page);
@@ -2154,7 +2184,7 @@ function writeReport(meta, groups, pagesIn) {
   const totals = {};
   for (const g of groups) totals[g.check] = (totals[g.check] || 0) + 1;
   md.push(`# Kinetic UI audit ${RUN_ID}`, '');
-  md.push(`- Mode: **${QUICK ? 'quick' : 'full'}${MATRIX ? ' + matrix' : SWEEP ? ' + accent sweep' : ''}**, ${meta.combos.length} combos, ${results.length} screens checked, ${((Date.now() - T0) / 60000).toFixed(1)} min`);
+  md.push(`- Mode: **${QUICK ? 'quick' : 'full'}${MATRIX ? ' + matrix' : SWEEP ? ' + theme sweep' : ''}**, ${meta.combos.length} combos, ${results.length} screens checked, ${((Date.now() - T0) / 60000).toFixed(1)} min`);
   md.push(`- App: ${BASE}  Simulator: ${SIM} (${meta.simOk ? 'reachable' : 'NOT reachable: connected passes ran disconnected'})`);
   md.push(`- Browser: ${meta.exe}`);
   if (meta.running.length) md.push(`- OpMode passes: ${meta.running.join('; ')}`);
@@ -2223,13 +2253,13 @@ function writeReport(meta, groups, pagesIn) {
 
 // ------------------------------------------------------------------------------------------------ main
 /** --states: is this combo's robot state one of them (every state when the option is not given). */
-const wantState = (c) => !ONLY_STATES.length || ONLY_STATES.includes(comboState(c));
+const wantState = (c) => (!ONLY_STATES.length || ONLY_STATES.includes(comboState(c))) && (!COLORED || !!c.colors);
 
 /** --list: the combos of the run, one JSON line each, with their state and pages (the simulator assumed reachable). */
 async function listCombos() {
   let pages = readPages();
   if (ONLY_PAGES.length) pages = pages.filter((p) => ONLY_PAGES.includes(p.id));
-  const presets = SWEEP ? await loadAccentPresets() : [];
+  const presets = SWEEP ? await presetList() : [];
   const list = combos(true, presets).filter((c) => comboPages(c, pages).length && wantState(c));
   for (const c of list)
     console.log(
@@ -2242,6 +2272,7 @@ async function listCombos() {
         deep: c.deep,
         pages: comboPages(c, pages).map((p) => p.id),
         appSettings: c.appSettings,
+        colors: c.colors,
         faultChip: comboPages(c, pages).some((p) => p.id === 'hardware') ? c.faultChip : false,
       }),
     );
@@ -2321,10 +2352,11 @@ async function main() {
   const before = await simState();
   const simOk = !!before;
   if (!simOk) notes.push(`Simulator not reachable at ${SIM}: every pass that connects ran disconnected (the competition passes never connect) and the OpMode passes were skipped.`);
-  const presets = SWEEP ? await loadAccentPresets() : [];
-  if (SWEEP && !presets.length) notes.push('The accent sweep found no presets in src/lib/accentPresets.ts.');
+  const presets = SWEEP ? await presetList() : [];
+  if (SWEEP && !presets.length) notes.push('The theme sweep found no presets in src/lib/themePresets.ts.');
   const list = combos(simOk, presets).filter((c) => comboPages(c, pages).length && wantState(c));
   if (ONLY_STATES.length) notes.push(`Only the robot states ${ONLY_STATES.join(', ')} (--states).`);
+  if (COLORED) notes.push('Only the combos with theme colors (--colored).');
   if (list.some((c) => c.conn === 'competition'))
     notes.push(`The competition combos seed competitionMode: true (no robot connection on purpose; the banner and "Off: competition mode" must show) on ${COMPETITION_PAGES.filter((id) => pages.some((p) => p.id === id)).join(', ')}.`);
   notes.push(`Seeded app settings: ${JSON.stringify({ ...APP_SETTINGS, ...EXTRA_APP_SETTINGS })} in every combo (the plain-browser run has no team number); every combo opens ${DESKTOP_QUERY} unless its line below names another URL query.`);

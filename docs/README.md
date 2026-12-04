@@ -31,7 +31,7 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 | [Code and deploy](code-deploy.md) | Getting code from GitHub, a folder, or the robot; building; deploying over Wi-Fi or USB. |
 | [Logs and replay](logs-replay.md) | The Kinetic log, the robot's logs over Wi-Fi or USB with saved searches, recordings with their events and marks, and replaying a recording through every widget, with match phases. |
 | [Robot web apps](integrations.md) | The Robot Controller console, FTC Dashboard and Panels, the Pedro Pathing tuner and Limelight UI if your robot uses them, Android Studio, and VS Code. |
-| [Settings](settings.md) | Your team number and name, the robot address, competition mode, robot health, update rates, the theme, the window and its title bar (including fitting beside the FTC Driver Station), team color, corners, grid, named layouts, the project folder, season rules, and advanced options. |
+| [Settings](settings.md) | Your team number and name, the robot address, competition mode, robot health, update rates, the mode (Ink or Paper), the window and its title bar (including fitting beside the FTC Driver Station), the theme colors (presets, or your own primary and accent), corners, grid, named layouts, the project folder, season rules, and advanced options. |
 | [Season packs](seasons.md) | How season rules work: where packs come from, which one is active, the format, how to update one after a Team Update, and how to add a season. |
 
 ## Reference

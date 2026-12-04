@@ -578,11 +578,12 @@ export interface KineticNativeApi {
   window: {
     state(): Promise<WindowState>;
     /**
-     * Theme and overlay height (DIPs).  Main validates with sanitizeTitleBarRequest (shared/titlebar.ts): theme 'dark' or
-     * 'light'; height finite, rounded, and clamped to 38..72, else 40.  Main picks the colors from TITLEBAR_COLORS (the
-     * renderer never sends raw colors).  Stores the theme always; applies the overlay only when frame is 'overlay'.
+     * Mode, overlay height (DIPs), and the theme's derived bar colors.  Main validates with sanitizeTitleBarRequest
+     * (shared/titlebar.ts): theme 'dark' or 'light'; height finite, rounded, and clamped to 38..72, else 40; colors
+     * kept only when bg, text, and dim are all 6-digit hex colors, else (and when omitted, the default theme) main uses
+     * TITLEBAR_COLORS.  Stores the theme and colors always; applies the overlay only when frame is 'overlay'.
      */
-    setTitleBar(opts: { theme: 'dark' | 'light'; height: number }): Promise<void>;
+    setTitleBar(opts: { theme: 'dark' | 'light'; height: number; colors?: { bg: string; text: string; dim: string } }): Promise<void>;
     /** win.close() (the close-time bounds save and the quit cleanup run). */
     close(): Promise<void>;
     setFullScreen(on: boolean): Promise<void>;

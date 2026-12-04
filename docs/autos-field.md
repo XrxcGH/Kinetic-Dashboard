@@ -122,7 +122,7 @@ The first time, **Export PNG** opens the options (**Export field PNG**); after t
 | **Include robot position now** | On the Field widget and the Autos & Field page: draws the live robot, labeled "Robot now" (off by default). |
 | **Include progress** | On the Field widget and the Autos & Field page: shows finished steps and the current step, as on screen (off by default). |
 
-The image uses your team color from **Settings > Appearance**, adjusted so it stays readable on the chosen theme.
+The image uses the theme colors from **Settings > Appearance**, adjusted so they stay readable on the chosen mode (Ink, Paper, or Print).
 
 ### Export all routes
 

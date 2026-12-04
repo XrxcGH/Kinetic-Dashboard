@@ -4,13 +4,13 @@
 //
 // One drawing code path: the field panel is drawn by the same drawFieldScene the Field widget uses (field/fieldScene.ts),
 // at the panel's size with sceneView, so the collision-aware labels (Placer, tile bands, halo chips) are the screen's.
-// Colors come from exportPalette(theme, team color) only (SceneColors from its read, P, and series; the route colors
+// Colors come from exportPalette(theme, theme colors) only (SceneColors from its read, P, and series; the route colors
 // from routeColors(P, read, theme)); nothing here reads the document's styles.  The field drawing is always a built-in
 // vector preset (field/presets), never an imported field model (asserted).
 //
 // Layer rule (plan P14): field/ imports nothing from autobuilder/ or components/; the SheetAdapter that wraps this is
 // components/export/routeSheetAdapter.ts.
-import { exportMode, type ExportTheme } from '../lib/accent';
+import { exportMode, type ExportColors, type ExportTheme } from '../lib/accent';
 import { auditDot, auditFrame, auditText } from '../lib/canvasAudit';
 import { resolveColorWith, type Palette } from '../lib/canvas';
 import { exportPalette } from '../lib/exportPalette';
@@ -65,10 +65,13 @@ export interface RouteSheetData {
   robot?: { x: number; y: number; h: number; source: PoseSource } | null;
 }
 
-/** What every sheet of one export shares: the team line, the team color ('' = Iris), and the date (null: none). */
+/**
+ * What every sheet of one export shares: the team line, the theme colors (the resolved `themeColors` setting, a
+ * { primary, accent } pair, or a legacy team-color hex; '' = Iris), and the date (null: none).
+ */
 export interface RouteSheetEnv {
   team: string;
-  accent: string;
+  colors: ExportColors;
   date: Date | null;
 }
 
@@ -322,15 +325,15 @@ function sheetCanvas(w: number, h: number, scale: SheetScale, target?: HTMLCanva
 // ------------------------------------------------------------------------------------------------ the route sheet
 
 /** The colors of an export theme for a scene: exportPalette's reader, Palette, and series, and the route colors. */
-export function sheetColors(theme: ExportTheme, accent: string): SceneColors {
-  const xp = exportPalette(theme, accent);
+export function sheetColors(theme: ExportTheme, colors: ExportColors): SceneColors {
+  const xp = exportPalette(theme, colors);
   return { P: xp.P, read: xp.read, RC: routeColors(xp.P, xp.read, exportMode(theme)), series: xp.series };
 }
 
 /** The layout of one sheet (for the size before drawing: fitScale). */
 export function routeSheetLayout(data: RouteSheetData, opts: RouteSheetOptions, theme: ExportTheme, env: RouteSheetEnv): RouteSheetLayout {
   const { ctx: scratch } = createExportCanvas(1, 1, 1);
-  return prepare(scratch, data, opts, sheetColors(theme, env.accent), env).layout;
+  return prepare(scratch, data, opts, sheetColors(theme, env.colors), env).layout;
 }
 
 function prepare(scratch: CanvasRenderingContext2D, data: RouteSheetData, opts: RouteSheetOptions, colors: SceneColors, env: RouteSheetEnv) {
@@ -356,7 +359,7 @@ function prepare(scratch: CanvasRenderingContext2D, data: RouteSheetData, opts: 
  * (marked data-kinetic-export) of logical size x scale is returned.  The caller waits for the fonts first.
  */
 export function renderRouteSheet(data: RouteSheetData, opts: RouteSheetOptions, theme: ExportTheme, scale: SheetScale, target: HTMLCanvasElement | undefined, env: RouteSheetEnv): HTMLCanvasElement {
-  const colors = sheetColors(theme, env.accent);
+  const colors = sheetColors(theme, env.colors);
   const { ctx: scratch } = createExportCanvas(1, 1, 1);
   const { layout, scene, ink, robot, kinds } = prepare(scratch, data, opts, colors, env);
   const { canvas, ctx } = sheetCanvas(layout.width, layout.height, scale, target);
@@ -408,7 +411,7 @@ export interface ContactThumb {
 
 /** The contact sheet (index.png): the sheets as thumbnails, 3 per row, with their names. */
 export function renderContactSheet(thumbs: readonly ContactThumb[], theme: ExportTheme, scale: SheetScale, env: RouteSheetEnv, target?: HTMLCanvasElement): HTMLCanvasElement {
-  const { read, P } = exportPalette(theme, env.accent);
+  const { read, P } = exportPalette(theme, env.colors);
   const { ctx: scratch } = createExportCanvas(1, 1, 1);
   const n = thumbs.length;
   const sub = [`${n} ${n === 1 ? 'route' : 'routes'}`, env.team.trim(), env.date ? longDate(env.date) : ''].filter(Boolean).join(' · ');

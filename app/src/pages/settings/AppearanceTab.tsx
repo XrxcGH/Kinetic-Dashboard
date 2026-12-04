@@ -1,5 +1,6 @@
-// Settings > Appearance: theme and size, page visibility, team color, corners, the window (the title bar, remember the
-// window, and fit beside the FTC Driver Station), and the dashboard grid and text inputs.
+// Settings > Appearance: mode (Ink or Paper) and size, page visibility, the window (the title bar, remember the window,
+// and fit beside the FTC Driver Station), the theme colors (ThemeCard.tsx), corners, and the dashboard grid and text
+// inputs.
 import { useEffect, useState } from 'react';
 import { frameMode, type FrameMode } from '@shared/titlebar';
 import { DS_SIZE_DEFAULT, DS_SIZE_MAX, DS_SIZE_MIN, sanitizeDsFit, type DsSide } from '@shared/windowFit';
@@ -9,7 +10,6 @@ import { notify } from '../../components/toast';
 import { askConfirm } from '../../components/Modal';
 import { flushAppSettings, useAppSetting } from '../../lib/appSettings';
 import { useAppInfo } from '../../lib/hooks';
-import { ACCENT_PRESETS } from '../../lib/appearance';
 import { UI_SCALES, setUiScale, useUiScale } from '../../lib/uiScale';
 import { GRID_SIZES, GRID_SIZE_LABELS, LAYOUT_LOCKED_KEY, useGridSizeSetting, useShowGrid } from '../../dashboard/layoutStore';
 import { TEXT_SEND_BUTTON_KEY, useTextSendButton } from '../../dashboard/widgetEnv';
@@ -18,30 +18,30 @@ import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
 // A cycle (index.ts imports the Settings page), but these are only called while rendering, after both modules have loaded.
 import { optionalPages, setPageVisibility, usePageVisibility, type PageVisibility } from '../index';
 import { Card, IC, Icon, num, Row, Toggle } from './blocks';
+import { ThemeCard } from './ThemeCard';
 
 const THEMES: readonly ThemeName[] = ['dark', 'light'];
-
-const HEX = /^#[0-9a-f]{6}$/i;
 
 export function AppearanceTab() {
   return (
     <div className="settings-cards">
-      <ThemeCard />
+      <ModeCard />
       <WindowCard />
-      <TeamColorCard />
+      <ThemeCard />
       <ShapeCard />
       <DashboardCard />
     </div>
   );
 }
 
-function ThemeCard() {
+/** Mode (Ink or Paper), UI scale, and the optional pages.  The theme colors are the Theme card (ThemeCard.tsx). */
+function ModeCard() {
   const { theme, setTheme } = useTheme();
   const scale = useUiScale((s) => s.scale);
   return (
-    <Card id="appearance" title="Theme and size" icon={IC.sun}>
+    <Card id="appearance" title="Mode and size" icon={IC.sun}>
       <div className="settings-rows">
-        <Row label="Theme" hint="Ink is dark, Paper is light." labelId="set-theme-label" stack>
+        <Row label="Mode" hint="Ink is dark, Paper is light. Every theme has both." labelId="set-theme-label" stack>
           <div className="settings-themes" role="radiogroup" aria-labelledby="set-theme-label" onKeyDown={(e) => rovingKeyDown(e, THEMES, theme, setTheme)}>
             <button role="radio" aria-checked={theme === 'dark'} tabIndex={rovingTabIndex(THEMES, theme, 0)} className={`settings-theme ${theme === 'dark' ? 'active' : ''}`} onClick={() => setTheme('dark')}>
               <Icon d={IC.moon} size={18} />
@@ -375,109 +375,7 @@ function FitBesideDsRows() {
   );
 }
 
-// ------------------------------------------------------------------------------------------------ team color
-
-function TeamColorCard() {
-  const [raw, setAccent] = useAppSetting<string>('accentColor', '');
-  const accent = typeof raw === 'string' && HEX.test(raw) ? raw.toLowerCase() : '';
-  const presets = ACCENT_PRESETS;
-  const isDefault = (p: { name: string }) => p.name.toLowerCase() === 'iris';
-  const swatchNames = presets.map((p) => p.name);
-  const onName = presets.find((p) => (isDefault(p) ? accent === '' || accent === p.hex.toLowerCase() : accent === p.hex.toLowerCase()))?.name ?? '';
-  const iris = presets.find(isDefault)?.hex ?? '';
-  const shown = accent || (HEX.test(iris) ? iris.toLowerCase() : '');
-  const [text, setText] = useState(shown);
-  useEffect(() => setText(shown), [shown]);
-
-  const matchesPreset = presets.some((p) => (isDefault(p) ? accent === '' || accent === p.hex.toLowerCase() : accent === p.hex.toLowerCase()));
-
-  const commitText = () => {
-    let t = text.trim();
-    if (t && !t.startsWith('#')) t = `#${t}`;
-    if (/^#[0-9a-f]{3}$/i.test(t)) t = `#${t[1]}${t[1]}${t[2]}${t[2]}${t[3]}${t[3]}`;
-    if (!HEX.test(t)) {
-      if (text.trim()) notify('Type a color as six hex digits, for example #6b4a94.', 'warn');
-      setText(shown);
-      return;
-    }
-    t = t.toLowerCase();
-    setText(t);
-    if (t !== accent) setAccent(t === iris.toLowerCase() ? '' : t);
-  };
-
-  return (
-    <Card id="color" title="Team color" sub="Colors the widget title bars, the tab strip, and the primary buttons. Text stays readable on any color." icon={IC.drop}>
-      <div
-        className="settings-swatches"
-        role="radiogroup"
-        aria-label="Team color presets"
-        onKeyDown={(e) =>
-          rovingKeyDown(e, swatchNames, onName, (name) => {
-            const p = presets.find((x) => x.name === name);
-            if (p) setAccent(isDefault(p) ? '' : p.hex.toLowerCase());
-          })
-        }
-      >
-        {presets.map((p, i) => {
-          const hex = p.hex.toLowerCase();
-          const on = isDefault(p) ? accent === '' || accent === hex : accent === hex;
-          return (
-            <button
-              key={p.name}
-              role="radio"
-              aria-checked={on}
-              tabIndex={rovingTabIndex(swatchNames, onName, i)}
-              className={`settings-swatch ${on ? 'active' : ''}`}
-              onClick={() => setAccent(isDefault(p) ? '' : hex)}
-              title={`${p.name} (${hex})`}
-            >
-              <span className="settings-swatch-dot" style={{ background: p.hex }} aria-hidden="true" />
-              <span className="settings-swatch-name">
-                {p.name}
-                {isDefault(p) && <span className="settings-swatch-default"> (default)</span>}
-              </span>
-              {on && (
-                <span className="settings-swatch-check" aria-hidden="true">
-                  <Icon d={IC.check} size={15} />
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="settings-rows">
-        <Row label="Custom color" hint={!matchesPreset && accent ? 'A custom color is in use.' : 'Pick any color, or type its hex code.'} htmlFor="set-accent-hex" stack>
-          <div className="settings-color">
-            <input
-              type="color"
-              className="settings-color-well"
-              aria-label="Pick a custom team color"
-              value={shown || '#6b4a94'}
-              onChange={(e) => setAccent(e.target.value.toLowerCase() === iris.toLowerCase() ? '' : e.target.value.toLowerCase())}
-            />
-            <input
-              id="set-accent-hex"
-              className="input mono settings-color-hex"
-              value={text}
-              maxLength={7}
-              spellCheck={false}
-              placeholder="#6b4a94"
-              onChange={(e) => setText(e.target.value)}
-              onBlur={commitText}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') e.currentTarget.blur();
-              }}
-            />
-            <button className="btn ghost" onClick={() => setAccent('')} disabled={accent === ''} title="Back to Iris, the Kinetic purple">
-              Reset
-            </button>
-          </div>
-        </Row>
-      </div>
-    </Card>
-  );
-}
+// ------------------------------------------------------------------------------------------------ corners and grid
 
 function ShapeCard() {
   const [raw, setRadius] = useAppSetting<number>('cornerRadius', 12);

@@ -5,7 +5,7 @@ Open **Settings** with the **Settings** button in Kinetic's title bar (the top r
 | Tab | What is in it |
 |---|---|
 | **Network** | Your team number and name, where the robot is, competition mode, and how often widgets redraw. |
-| **Appearance** | The theme, UI scale, the window and its title bar, team color, corner radius, and the dashboard grid. |
+| **Appearance** | The mode (Ink or Paper), UI scale, the window and its title bar, the theme colors, corner radius, and the dashboard grid. |
 | **Layouts** | Named dashboard layouts, layouts on the robot, and automatic tabs. |
 | **Project** | Your robot code folder, the field and robot defaults, and the season rules. |
 | **Developer** | Advanced options for troubleshooting. |
@@ -69,10 +69,9 @@ Shorter periods look smoother and use more of the laptop's CPU. **Reset to 50 ms
 
 | Setting | What it does |
 |---|---|
-| **Theme** | **Ink** (dark, the default) or **Paper** (light). The theme button in the connection bar and **View → Theme** switch it too. |
+| **Mode** | **Ink** (dark, the default) or **Paper** (light). Every theme has both. The mode button in the connection bar and **View → Mode** switch it too. |
 | **UI scale** | Makes everything bigger or smaller, for reading the screen from a step away (also **View → UI scale**, or Ctrl+= / Ctrl+- / Ctrl+0). |
 | **Shooter & Vision page in the menu** | **Automatic** (the default) lists the page when the robot, or the last robot this laptop connected to, has a camera, vision topics, a shot table, or a flywheel. **Always** and **Never** override that. See [Shooter and vision](shooter-vision.md#when-the-page-appears). |
-| **Team color** | Colors the widget title bars, the tab strip, the primary buttons, and exported images (adjusted so they stay readable). Pick a preset (Iris, the Kinetic purple, is the default), pick any color, or type its hex code (for example `#6b4a94`). **Reset** goes back to Iris. Kinetic adjusts the text so it stays readable on any color, in both themes. |
 | **Corner radius** | How round the cards, panels, and widgets are: 0 px (square) to 20 px (round). The default is 12 px. A preview shows the result. |
 | **Show grid** | Draws the faint grid lines behind the widgets. |
 | **Grid size** | The size of one grid cell: 48, 56, 64 (the default), 80, 96, or 128 px. Smaller cells place widgets more precisely; saved layouts keep their cell positions. |
@@ -80,6 +79,41 @@ Shorter periods look smoother and use more of the laptop's CPU. **Reset to 50 ms
 | **Always show a Send button on text inputs** | On (the default): every text input widget shows **Send**. Off: **Send** appears only while a text input has text that is not sent yet. **Enter** always sends. |
 
 Animations follow the system's reduce motion setting; turn that on to switch them off.
+
+### Theme
+
+The **Theme** card sets Kinetic's colors: a **primary** color and an **accent** color. **View → Theme colors…** opens it.
+
+- The **primary** colors the window: the title bars, the tab strip, and the tint of the backgrounds, borders, and text.
+- The **accent** colors what you interact with: links, focus rings, selections, check boxes, and primary buttons.
+
+Pick one of the presets. Each pairs an accent with a matching primary:
+
+| Preset | Primary | Accent |
+|---|---|---|
+| **Iris** (the default, the Kinetic purple) | Iris `#6b4a94` | Iris `#6b4a94` |
+| **Violet** | Amethyst `#634d99` | Violet `#7a4fd0` |
+| **Orchid** | Plum `#81417e` | Orchid `#a2509e` |
+| **Indigo** | Deep indigo `#4956a0` | Indigo `#4a57b8` |
+| **Teal** | Deep teal `#006a71` | Teal `#237f86` |
+| **Moss** | Forest `#366a4c` | Moss `#3f7355` |
+| **Ember** | Rust `#94402c` | Ember `#b8452a` |
+| **Gold** | Bronze `#7c5500` | Gold `#c58a0a` |
+| **Slate** | Blue-gray `#525d76` | Slate `#56617a` |
+
+Each card shows a small window in that theme, in the current mode. Or pick **Custom** and choose your own colors:
+
+- Each color has a color picker: drag in the square for saturation and brightness and along the strip for the hue, or type a hex code (3 or 6 digits, for example `#6b4a94`). The arrow keys move a picker by one step, and Shift+arrow by ten. Where the browser allows it, the eyedropper picks a color from the screen.
+- The window shows the new colors while you drag, and keeps them when you let go.
+- **Use the primary for the accent** gives both the same color.
+- Under each picker, small samples show the title bar and the tab strip (primary), or a primary button and a link (accent), in Ink and in Paper, each with its contrast ratio.
+- **Reset to** (a preset name) goes back to the colors of the preset that Custom started from.
+
+Text stays readable on any choice, in both modes. When Kinetic has to make a title bar or a primary button a little lighter or darker for that, a note under the pickers says which color it used. Links and focus rings always use a shade of the accent that reads on each mode.
+
+The green, red, and yellow of go, stop, and warnings never change with the theme, and neither do the graph, path, and pose colors. When an accent looks like one of the status colors (for example **Moss** and go), a note says so; status buttons and chips keep their icons and labels, so they stay clear.
+
+**Revert to default** goes back to Iris; **Undo** on the notice brings your theme back. Your custom colors are kept when you pick a preset, so **Custom** returns to them. Exported images use the theme too.
 
 ### Window
 

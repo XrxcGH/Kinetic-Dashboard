@@ -475,7 +475,7 @@ The library sends these by itself:
 
 | Topic | Units | When |
 |---|---|---|
-| `Robot/LoopMs` (role `loopTime`) | ms | The mean loop time, once a second while an OpMode is in INIT or running. |
+| `Robot/LoopMs` (role `loopTime`) | ms | The mean loop time, once a second while an OpMode is in INIT or running. Robot code that puts this topic itself keeps it: the library leaves it alone while your code writes it, and takes it back about 3 s after your code stops. |
 | `Robot/LoopMsP95`, `Robot/LoopMsMax` | ms | The 95th percentile and the slowest loop of that second. |
 | `Robot/LoopHz` | Hz | Loops per second. |
 | `Kinetic/MonitorMs` | ms | How long one pass of Kinetic's hardware monitor takes, at most once a second while the monitor runs. |
@@ -483,8 +483,9 @@ The library sends these by itself:
 | `Robot/HeapUsedMB`, `Robot/HeapMaxMB` | MB | The robot app's memory in use and its limit, once a second while the laptop is connected. |
 | `HW/<hub>/inputV`, `HW/<hub>/minInputV`, `HW/<hub>/currentA` | V, V, A | Each hub's input voltage, its lowest input since the last OpMode INIT, and its total current. |
 | `HW/<hub>/auxV`, `/gpioA`, `/i2cA`, `/tempC`, `/notResponding`, `/bulkMode` | V, A, A, °C | The 5 V rail, the GPIO and I2C bus currents, the temperature, whether the SDK says the hub stopped responding, and its bulk caching mode. Sent every fourth hub reading. |
+| `HW/<analog>/voltage` | V | Each analog input's voltage (for example a feedback servo's wire), at most 5 times a second while the hardware monitor reads every device. |
 
-`<hub>` is the hub's name in the configuration. Kinetic reads the hubs (at most twice a second) only while the hardware monitor runs, which the **Hardware** page and the **Hub health** widget turn on while they need it. In competition mode, none of these is sent and nothing reads the hubs.
+`<analog>` is the analog input's name in the configuration. The simulator does not publish analog inputs, so this topic appears only on a real robot. `<hub>` is the hub's name in the configuration. Kinetic reads the hubs (at most twice a second) only while the hardware monitor runs, which the **Hardware** page and the **Hub health** widget turn on while they need it. In competition mode, none of these is sent and nothing reads the hubs.
 
 ## Adapters for libraries you already use
 
@@ -1062,7 +1063,7 @@ With an older Kinetic library (one without `Kinetic.loop()`), the library does n
 Kinetic.topic("Robot/LoopMs").role(KineticRoles.LOOP_TIME).units("ms").put(loopMs);
 ```
 
-`loopMs` is your own measurement, for example the time since the last pass from an `ElapsedTime`. Add `import com.kinetic.KineticRoles;`. After you update the library, replace that line with `Kinetic.loop()`: the library then writes `Robot/LoopMs` itself once a second, and the two values would take turns on the card.
+`loopMs` is your own measurement, for example the time since the last pass from an `ElapsedTime`. Add `import com.kinetic.KineticRoles;`. After you update the library, replace that line with `Kinetic.loop()`. Until you do, the library leaves `Robot/LoopMs` to your code (it still sends `Robot/LoopMsP95`, `Robot/LoopMsMax`, and `Robot/LoopHz`) and takes it back about 3 s after your code stops putting it.
 
 ### Default tabs: status
 

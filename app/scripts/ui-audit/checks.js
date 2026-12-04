@@ -881,11 +881,57 @@ function __kineticAuditClips() {
       const s = cs(el);
       return rgba(s.backgroundColor)[3] > 0.04 || (s.backgroundImage && s.backgroundImage !== 'none') || (px(s.borderTopWidth) + px(s.borderLeftWidth) + px(s.borderBottomWidth) > 0 && rgba(s.borderTopColor)[3] > 0.05);
     };
+    /**
+     * The cut that the boxes from `el` up to `stop` (both included) put on `el`'s content: each one's padding box on
+     * the axes where it hides what overflows (overflow hidden or clip, or contain: paint).  A scroll box (overflow auto
+     * or scroll) does not cut on its scrolling axis, and nothing around it does either: its rows go on past its edge
+     * and are reached by scrolling, so they stay ink, as a scrolled list's rows always have.  An absolutely placed box
+     * skips the static boxes between it and its containing block, as it does when painted (`stop` too, when that block
+     * is above it).  Clips above `stop` (the
+     * viewport, the card's own overflow) are left out: they are other checks' business.
+     */
+    const clipWithin = (el, stop) => {
+      let c = { left: -1e9, top: -1e9, right: 1e9, bottom: 1e9 };
+      let scrolledX = false;
+      let scrolledY = false;
+      for (let e = el, i = 0; e && e !== document.body && e !== document.documentElement && i < 40; i++) {
+        const s = cs(e);
+        scrolledX ||= scrolls(s.overflowX);
+        scrolledY ||= scrolls(s.overflowY);
+        const cx = clipsX(s) && !scrolledX;
+        const cy = clipsY(s) && !scrolledY;
+        if (cx || cy) {
+          const pb = paddingBox(e);
+          c = inter(c, { left: cx ? pb.left : -1e9, right: cx ? pb.right : 1e9, top: cy ? pb.top : -1e9, bottom: cy ? pb.bottom : 1e9 });
+        }
+        if (e === stop || s.position === 'fixed') break;
+        let p = e.parentElement;
+        if (s.position === 'absolute') {
+          while (p && p !== stop && p !== document.body && cs(p).position === 'static' && cs(p).transform === 'none') p = p.parentElement;
+          // its containing block is above `stop`, so no box from here to `stop` cuts it
+          if (p === stop && cs(p).position === 'static' && cs(p).transform === 'none') break;
+        }
+        e = p;
+      }
+      return c;
+    };
+    /**
+     * A text run's ink inside `stop`: the part of each line box that shows through the clips from the text up to
+     * `stop`.  A line that -webkit-line-clamp with overflow: hidden (or any overflow: hidden box) hides entirely is not
+     * ink: its line box is still reported, but nothing of it is painted.  A line clamp without overflow: hidden paints
+     * the lines after the clamp, so they stay ink, and so do the rows of a scroll box past its edge.  Null when no line
+     * shows.
+     */
+    const shownBox = (t, stop) => {
+      const c = clipWithin(t.el, stop);
+      if (c.left <= -1e9 && c.top <= -1e9 && c.right >= 1e9 && c.bottom >= 1e9) return t.box;
+      return union(t.lines.map((l) => inter(l, c)).filter((r) => !empty(r)));
+    };
     const inkCache = new Map();
     const inkOf = (el) => {
       if (inkCache.has(el)) return inkCache.get(el);
       const rs = [];
-      for (const t of texts) if (el === t.el || el.contains(t.el)) rs.push(t.box);
+      for (const t of texts) if (el === t.el || el.contains(t.el)) rs.push(shownBox(t, el));
       for (const d of [el, ...el.querySelectorAll('*')]) {
         if (!allSet.has(d) || d.ownerSVGElement) continue;
         if (REPLACED.has(d.tagName) || hasPaint(d)) rs.push(R(d));
@@ -995,7 +1041,7 @@ function __kineticAuditClips() {
         const chooser = track || b.matches('[role=menu], [role=listbox], [role=tablist], [role=radiogroup], .menu');
         const contentInk = (k) => {
           const rs = [];
-          for (const t of texts) if (k === t.el || k.contains(t.el)) rs.push(t.box);
+          for (const t of texts) if (k === t.el || k.contains(t.el)) rs.push(shownBox(t, k));
           for (const d of k.querySelectorAll('*')) if (allSet.has(d) && !d.ownerSVGElement && (REPLACED.has(d.tagName) || hasPaint(d))) rs.push(R(d));
           return union(rs) || inkOf(k);
         };
@@ -1103,7 +1149,7 @@ function __kineticAuditClips() {
                 placed = true;
               } else if (painted) {
                 const rs = [...x.r.children].filter((k) => allSet.has(k)).map((k) => inkOf(k));
-                for (const t of texts) if (t.el === x.r) rs.push(t.box);
+                for (const t of texts) if (t.el === x.r) rs.push(shownBox(t, x.r));
                 ink = union(rs);
               } else ink = inkOf(x.r);
               if (!ink) return null;
