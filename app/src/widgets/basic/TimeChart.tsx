@@ -16,7 +16,7 @@
 // the y labels; guide labels keep off the lines as drawn where one end of the guide is clear.
 import { useEffect, useRef } from 'react';
 import { getSeries, latestTime } from '../../robot/history';
-import { layoutMarkLabels } from '../../robot/events';
+import { MARK_BOX_H, MARK_FONT_PX, MARK_PAD_X, layoutMarkLabels } from '../../robot/events';
 import { SERIES_COLORS, useTheme } from '../../lib/theme';
 import { formatNumber, leafName } from '../../lib/format';
 import { lowerBound } from '../../lib/num';
@@ -132,14 +132,6 @@ function rootStyle(): CSSStyleDeclaration {
 function resolveColor(c: string | undefined, i: number): string {
   return (c && resolveVar(c)) || SERIES_COLORS[i % SERIES_COLORS.length];
 }
-
-/**
- * Overlay label boxes (guides and marks): font size, box height, and inner padding (CSS px).  Defined once in src/
- * (tests/markKinds.test.mjs): if robot/events.ts exports the same names, import them from there and drop these.
- */
-const MARK_FONT_PX = 11;
-const MARK_BOX_H = 15;
-const MARK_PAD_X = 4;
 
 /** Space between a y label and the plot, and the least space left of the widest y label (CSS px). */
 const Y_LABEL_GAP = 7;

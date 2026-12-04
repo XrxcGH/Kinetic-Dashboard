@@ -18,13 +18,25 @@ import { SHOT_TABLE_DEFAULTS, type ShotTableConfig } from '../tuning/shotTable';
 import { ControlTuner, FLYWHEEL_DEFAULTS, TunerSettings, type TunerConfig } from '../widgets/special/TunerWidgets';
 import { TrajectorySettings, TrajectoryView, TRAJECTORY_DEFAULTS, type TrajectoryConfig } from '../widgets/special/TrajectoryWidget';
 import { WidgetState } from '../widgets/basic/common';
-import { ShotSession } from './shooter/ShotSession';
+import { ShotSession, type SessionShot } from './shooter/ShotSession';
+import { useActiveSeason } from '../lib/season';
+import { usePracticeClock, usePracticeShotLink } from '../practice/clockStore';
 import { OpModeQuick } from '../components/OpModeRunner';
 import { HeadButton, Icon, PanelCard } from '../components/panelKit';
 import type { IconName as SharedIconName } from '../components/icons';
 import { usePersistentConfig, usePersistentState } from '../lib/storage';
 import { useShooterSources } from './shooter/shooterSources';
+import { connectMatchScorer } from '../practice/matchStore';
+import { connectRobotEvents, HeldReadout } from '../practice/RobotEventChips';
 import '../components/panelKit.css';
+import '../practice/practice.css';
+
+// The shot log's "+1 <achievement>" goes to the practice match's scorer (practice/matchStore.ts), which counts it at the
+// shot's match time; attached here too, so it works whichever page loaded first.
+connectMatchScorer();
+// The robot's game counts (7b S10b): launchCount rises during a practice match feed the Practice page's tip assist, and
+// the held count shows in the toolbar ("Held 3 of 4 (G407)"); started here too, so it works whichever page loaded first.
+connectRobotEvents();
 
 // ------------------------------------------------------------------------------------------------ panel
 
@@ -207,6 +219,11 @@ export default function ShooterPage() {
   const [readoutOpen, setReadoutOpen] = useState(false);
   const [tableOpen, setTableOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
+  // The shot log follows the active season pack (its result words and launch rules) and links shots to a running
+  // practice match (match time and period; "+1" only once the Practice page's scorer is attached).
+  const seasonPack = useActiveSeason().pack;
+  const practiceLink = usePracticeShotLink<SessionShot>();
+  const practiceAlliance = usePracticeClock((s) => s.alliance);
 
   const src = useShooterSources(ll.prefix);
   const connected = useRobot((s) => s.status === 'connected');
@@ -234,6 +251,7 @@ export default function ShooterPage() {
         <h1>Shooter &amp; Vision</h1>
         <span className="page-sub">Camera and aim readout, shot table, and flywheel tuning, for robots that have them. Changes go live without redeploying.</span>
         <div className="toolbar">
+          <HeldReadout pack={seasonPack} />
           <OpModeQuick name={tunerName} />
           {diagName !== tunerName && <OpModeQuick name={diagName} />}
           <button type="button" className="btn ghost small" onClick={() => setQuickOpen(true)} title="Choose the OpModes the quick buttons run">
@@ -338,7 +356,7 @@ export default function ShooterPage() {
 
             {showTable && (
               <Panel icon="clipboard" title="Shot session" sub="Record, tape, and export the shots of the day" className="sp-span-all">
-                <ShotSession tableConfig={table} />
+                <ShotSession tableConfig={table} pack={seasonPack} match={practiceLink} alliance={practiceAlliance ?? undefined} />
               </Panel>
             )}
 

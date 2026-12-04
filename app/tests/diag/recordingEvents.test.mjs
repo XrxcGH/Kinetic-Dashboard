@@ -199,7 +199,7 @@ test('the viewer: an Events list under the plot, a click zooms the plot, labels 
   const viewer = readFileSync(new URL('../../src/pages/logs/RecordingViewer.tsx', import.meta.url), 'utf8');
   const plot = readFileSync(new URL('../../src/pages/logs/RecordingPlot.tsx', import.meta.url), 'utf8');
   assert.match(viewer, /const events = useMemo\(\(\) => recordingEvents\(rec\), \[rec\]\);/);
-  assert.match(viewer, /<RecordingPlot times=\{data\.times\} columns=\{data\.columns\} names=\{selected\} labels=\{plotLabels\} zoomTo=\{zoom\} \/>/);
+  assert.match(viewer, /<RecordingPlot times=\{data\.times\} columns=\{data\.columns\} names=\{selected\} labels=\{plotLabels\} zoomTo=\{zoom\} marks=\{plotMarks\} \/>/);
   assert.match(viewer, /const range = eventZoomRange\(e\.t, endS\);/);
   assert.match(viewer, /<h3 id=\{headId\}>Events<\/h3>/);
   // each row is a real button (keyboard reachable), with the time, an icon, and the text

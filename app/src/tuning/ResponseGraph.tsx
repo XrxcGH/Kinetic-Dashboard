@@ -1,10 +1,25 @@
 // Live uPlot graph of setpoint vs measurement (+ band, error, output) over the last N seconds, from topic history.
 // Draws in requestAnimationFrame at most once per the "Default graph period" app setting (33 ms unless changed);
 // no React re-render per frame.
-import { useEffect, useRef } from 'react';
+// Live marks (robot/events.ts live mark sources: the practice clock's phases and cues, mechanism tuning's gain changes
+// and tests) are drawn on it through the one marker renderer, `marksPlugin`: ticks with labels, and the match phase
+// bands.  Live only: a replay shows its marks in the Logs viewer and its phases on the replay bar.
+import { useEffect, useMemo, useRef } from 'react';
 import uPlot from 'uplot';
 import { getSeries, latestTime } from '../robot/history';
-import { robotNowMs } from '../robot/store';
+import { robotNowMs, useRobot } from '../robot/store';
+import {
+  MARK_KINDS,
+  MARK_KIND_COLORS,
+  MARK_KIND_LABELS,
+  marksPlugin,
+  marksToPlotBands,
+  marksToPlotMarks,
+  useLiveMarks,
+  type MarkPlotData,
+  type TimedMark,
+} from '../robot/events';
+import { useNow } from '../lib/hooks';
 import { cssVar } from '../lib/theme';
 import { heldAt } from './stepResponse';
 import { lowerBound } from '../lib/num';
@@ -41,6 +56,14 @@ export function ResponseGraph(p: ResponseGraphProps) {
   const hasBand = p.bandFrac != null;
   const hasOut = !!p.outputTopic;
   const showErr = !!p.showError;
+  // Live marks, unless a recording is replayed (its clock is not the live one).
+  const replaying = useRobot((s) => s.source === 'replay');
+  const allLive = useLiveMarks();
+  const live = replaying ? NO_MARKS : allLive;
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  // What the marks plugin draws, rebuilt by the data loop on the plot's x axis (seconds before now).
+  const marksRef = useRef<MarkPlotData | null>(null);
 
   // (re)create the plot when the theme, team color, or the series set changes
   useEffect(() => {
@@ -101,6 +124,7 @@ export function ResponseGraph(p: ResponseGraphProps) {
       },
       series,
       axes,
+      plugins: [marksPlugin(() => marksRef.current)],
     };
     const data: uPlot.AlignedData = series.map(() => []) as unknown as uPlot.AlignedData;
     const u = new uPlot(opts, data, el);
@@ -140,7 +164,8 @@ export function ResponseGraph(p: ResponseGraphProps) {
       const out = q.outputTopic ? getSeries(q.outputTopic) : undefined;
       const now = robotNowMs() > 0 ? robotNowMs() / 1000 : latestTime();
       const tail = (s: typeof sp) => (s && s.t.length ? `${s.t.length}:${s.t[s.t.length - 1]}` : '0');
-      const key = `${now}|${q.setpointTopic}|${q.measTopic}|${q.outputTopic ?? ''}|${tail(sp)}|${tail(ms)}|${tail(out)}|${q.windowSec}|${q.bandFrac}|${q.bandFloor}`;
+      const marks = liveRef.current;
+      const key = `${now}|${q.setpointTopic}|${q.measTopic}|${q.outputTopic ?? ''}|${tail(sp)}|${tail(ms)}|${tail(out)}|${q.windowSec}|${q.bandFrac}|${q.bandFloor}|${marks.length}:${marks.length ? marks[marks.length - 1].lt : 0}`;
       if (u === lastPlot && key === lastKey) return;
       lastPlot = u;
       lastKey = key;
@@ -173,11 +198,28 @@ export function ResponseGraph(p: ResponseGraphProps) {
         if (showErr) cols[c++].push(nn(m - s));
         if (hasOut) cols[c++].push(nn(heldAt(out, t)));
       }
+      // marks on the x axis: seconds before now (local and robot clocks advance together)
+      if (marks.length) {
+        const localNow = performance.now();
+        const toX = (m: TimedMark) => (m.lt - localNow) / 1000;
+        marksRef.current = { marks: marksToPlotMarks(marks, toX), bands: marksToPlotBands(marks, toX, 0) };
+      } else marksRef.current = null;
       u.setData(cols as unknown as uPlot.AlignedData);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, [hasBand, hasOut, showErr]);
+
+  // the kinds of the live marks inside the window, for the legend (checked once a second while there are any)
+  const nowTick = useNow(1000, live.length > 0);
+  const markKinds = useMemo(() => {
+    if (!live.length) return [];
+    const since = performance.now() - p.windowSec * 1000;
+    const kinds = new Set(live.filter((m) => m.lt >= since).map((m) => m.kind));
+    return MARK_KINDS.filter((k) => kinds.has(k));
+    // nowTick: the window moves with the clock
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, p.windowSec, nowTick]);
 
   const P = palette();
   const legend: { label: string; color: string; dash?: boolean; thin?: boolean }[] = [
@@ -205,7 +247,15 @@ export function ResponseGraph(p: ResponseGraphProps) {
             {l.label}
           </span>
         ))}
+        {markKinds.map((k) => (
+          <span key={`mark-${k}`} className="item">
+            <span className="swatch" style={{ color: MARK_KIND_COLORS[k], width: 0, height: 12, borderTop: 0, borderLeft: '2px dashed currentColor', borderRadius: 0 }} />
+            {MARK_KIND_LABELS[k]}
+          </span>
+        ))}
       </div>
     </div>
   );
 }
+
+const NO_MARKS: readonly TimedMark[] = [];

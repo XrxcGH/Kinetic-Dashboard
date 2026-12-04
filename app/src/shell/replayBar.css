@@ -58,11 +58,19 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+/* The scrubber and, for a practice match, its phase bands under it (one grid column, so they share the width). */
+.replay-track {
+  flex: 1 1 220px;
+  min-width: 140px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 3px;
+}
 /* Scrubber: a rounded track; the part already played is filled with the accent (the thumb's shadow draws it). */
 .replay-scrub {
   -webkit-appearance: none;
   appearance: none;
-  flex: 1 1 220px;
+  width: 100%;
   min-width: 140px;
   height: 14px;
   margin: 0;
@@ -95,6 +103,64 @@
 .replay-scrub:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring, 0 0 0 3px var(--accent-soft));
+}
+/* Match phase bands (robot/events.ts phaseBands of the replay's practice marks), lined up with the thumb's travel:
+   inset by half the thumb plus the border.  Each band is shaded with the accent (neighbors a little differently) and
+   starts with a solid accent edge; its name shows when it fits.  The phase at the replay position is text beside
+   the time (.replay-phase), so the bands never rely on color alone. */
+.replay-bands {
+  position: relative;
+  height: 16px;
+  margin: 0 7px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+}
+.replay-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  min-width: 2px;
+  border-left: 2px solid var(--accent);
+  border-radius: 0 var(--radius-xs, 4px) var(--radius-xs, 4px) 0;
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+}
+.replay-band.alt {
+  background: color-mix(in srgb, var(--accent) 24%, var(--panel));
+}
+.replay-band-label {
+  padding: 0 4px;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--text);
+}
+.replay-phase {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--control-h-sm, 28px);
+  padding: 0 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-pill, 999px);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text);
+}
+/* Every text the chip can show sits in one grid cell, and only the current one is visible: the chip keeps the width
+   of the longest, so the scrubber beside it does not shift when the phase changes. */
+.replay-phase-text {
+  display: inline-grid;
+}
+.replay-phase-text > span {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.replay-phase-text > span.on {
+  visibility: visible;
 }
 .replay-name {
   max-width: 240px;

@@ -91,10 +91,32 @@ The recording viewer plots any numeric topics of a recording over time. Drag acr
 
 Under the plot, the **Events** list shows what happened during the recording, in time order, each with its time, an icon, and words:
 
-- Marks: practice matches, cues, shots, notes, gain changes, tests, and marks your robot code sent.
+- [Marks](#marks-and-match-phases): practice match phases, cues, shots, and marks your robot code sent.
 - **Link or fault**: a fault Kinetic latched (for example **Possible brownout: Control Hub**), **Link lost**, and **Link back after 3.2 s**.
 - **Hub warning**: a warning the SDK raised about a hub, with Kinetic's suggested fix.
 - **Low hub input**: a hub's lowest input fell to 9 V or less.
 - **Device Tester fault**: the device tester's guard stopped a test.
 
 Click an event (or press **Enter** or **Space** on it) to zoom the plot to 5 seconds either side of it; double-click the plot to see the whole recording again. The robot-log button on an event opens the **Robot log** at that time.
+
+### Marks and match phases
+
+While it records, Kinetic writes marks into the recording as things happen, and the viewer draws each one as a tick on the plot in its kind's color, with its label:
+
+| Kind | Written when |
+|---|---|
+| **Practice match** | A [practice match](practice-match.md) starts (by hand, or by the AUTO OpMode it followed), enters AUTO, the transition, or TELEOP, sees the TELEOP OpMode start, ends, or is stopped early (**Match aborted**). |
+| **Cue** | A timer cue of the season rules, such as the endgame, with the time left. |
+| **Shot** | A shot is logged on the [Shooter & Vision](shooter-vision.md#shot-session) page. |
+| **Robot mark** | Your robot code logs a message with the source `mark` (see [Robot API](robot-api.md#game-counts)). |
+| **Link or fault** | A fault Kinetic latched, a lost link, or a restored link. |
+
+The recording format also has the kinds **Note**, **Gain change**, and **Test**; nothing in Kinetic writes them yet.
+
+**Legend.** Above the Events list, one button per kind in the recording shows its icon, its name, and how many there are. Click a button (or Tab to it and press **Enter** or **Space**) to hide that kind on the plot and in the list, and again to show it.
+
+**Match phases.** A recording of a practice match shows its phases (AUTO, the transition, and TELEOP) as shaded bands on the plot, with each phase's name written in the band, so they never rely on color alone. **Match phases** in the legend shows or hides the bands. In a replay, the same bands sit under the timeline, and the phase at the replay position is written beside the time (**Pre-match** before the match starts and **Post-match** after it ends).
+
+**Export marks** (in the Events heading, when the recording has marks) saves them as `<recording>-marks.csv` with the columns `time_s`, `kind`, `label`, and `data` (seconds from the start of the recording, and the mark's extra data as JSON).
+
+A practice match that records names its recording `practice-<date and time>`, so it is easy to find in the list. Older versions of Kinetic counted the mark lines of a recording as bad lines and skipped them, so they still open these recordings, without the marks.

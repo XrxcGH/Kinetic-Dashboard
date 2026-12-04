@@ -1,8 +1,8 @@
 // Drive Station: the laptop version of the REV Driver Station screen.
 // Staged flow: 1 choose an OpMode (TeleOp / Autonomous, groups, search, recently used) -> 2 INIT -> 3 START, with STOP
-// always available (Esc = STOP anywhere on this page).  Shows the run state with elapsed time and an optional 30 s
-// Autonomous auto-stop, a large telemetry mirror, and the virtual gamepad (on-screen controller, keyboard, or a
-// controller plugged into the laptop).
+// always available (Esc = STOP anywhere on this page).  Shows the run state with elapsed time and an optional
+// Autonomous auto-stop at the end of the season's AUTO period (lib/season.ts), a large telemetry mirror, and the
+// virtual gamepad (on-screen controller, keyboard, or a controller plugged into the laptop).
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { OpModeInfo, OpModeStateMsg } from '@shared/protocol';
 import { robotNowMs, useRobot } from '../robot/store';
@@ -16,6 +16,7 @@ import { COMPETITION_SETTINGS_PLACE, NotConnected, useCompetitionOffKind, type C
 import { PRODUCT } from '@shared/names';
 import { readLS, writeLS } from '../lib/storage';
 import { activeOpModeName } from '../robot/selectors';
+import { secondsLabel, secondsWords, useSeasonTiming } from '../lib/season';
 import './driver/driver.css';
 import { LINE_ICONS, LineIcon, type LineIconProps } from '../components/LineIcon';
 
@@ -23,7 +24,6 @@ import { LINE_ICONS, LineIcon, type LineIconProps } from '../components/LineIcon
 
 const RECENT_KEY = 'kinetic.driver.recent';
 const MAX_RECENT = 5;
-const AUTO_MS = 30_000;
 
 function loadRecent(): string[] {
   try {
@@ -317,6 +317,8 @@ const RunStatus = memo(function RunStatus({
   competition: CompetitionOff;
 }) {
   const [, setTick] = useState(0);
+  const { autoS } = useSeasonTiming();
+  const autoMs = autoS * 1000;
   const [autoStop, setAutoStopState] = useState(() => readLS('kinetic.driver.autoStop') !== '0');
   const stoppedFor = useRef<number | null>(null);
 
@@ -339,15 +341,15 @@ const RunStatus = memo(function RunStatus({
   }, [connected, state]);
 
   const elapsed = startLocal == null ? 0 : performance.now() - startLocal;
-  const countdown = isAuto && state === 'RUNNING' && autoStop;
-  const remaining = Math.max(0, AUTO_MS - elapsed);
+  const countdown = isAuto && state === 'RUNNING' && autoStop && autoS > 0;
+  const remaining = Math.max(0, autoMs - elapsed);
 
-  // Autonomous auto-stop at 30 s (once per run).
+  // Autonomous auto-stop at the end of the AUTO period (once per run).
   useEffect(() => {
     if (!countdown || !opState || remaining > 0) return;
     if (stoppedFor.current === opState.ts) return;
     stoppedFor.current = opState.ts;
-    notify('Autonomous reached 30 seconds: STOP sent.', 'info');
+    notify(`Autonomous reached ${secondsWords(autoS)}: STOP sent.`, 'info');
     void sendStop();
   });
 
@@ -392,12 +394,12 @@ const RunStatus = memo(function RunStatus({
         </div>
       </div>
       {countdown && (
-        <div className="ds-auto-bar" title="Autonomous period (30 s)" role="progressbar" aria-label="Autonomous time left" aria-valuemin={0} aria-valuemax={30} aria-valuenow={Math.round(remaining / 1000)}>
-          <div className={`ds-auto-fill ${low ? 'low' : ''}`} style={{ transform: `scaleX(${remaining / AUTO_MS})` }} />
+        <div className="ds-auto-bar" title={`Autonomous period (${secondsLabel(autoS)})`} role="progressbar" aria-label="Autonomous time left" aria-valuemin={0} aria-valuemax={autoS} aria-valuenow={Math.round(remaining / 1000)}>
+          <div className={`ds-auto-fill ${low ? 'low' : ''}`} style={{ transform: `scaleX(${autoMs > 0 ? remaining / autoMs : 0})` }} />
         </div>
       )}
       <div className="ds-autostop">
-        <Switch checked={autoStop} onChange={setAutoStop} label="Stop Autonomous OpModes after 30 seconds" title="Works while this page is open" />
+        <Switch checked={autoStop} onChange={setAutoStop} label={`Stop Autonomous OpModes after ${secondsWords(autoS)}`} title="Works while this page is open" />
         <span className="hint">While this page is open.</span>
       </div>
     </div>

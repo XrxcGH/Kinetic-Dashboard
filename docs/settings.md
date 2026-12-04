@@ -7,7 +7,7 @@ Open **Settings** with the **Settings** button in Kinetic's title bar (the top r
 | **Network** | Your team number and name, where the robot is, competition mode, and how often widgets redraw. |
 | **Appearance** | The mode (Ink or Paper), UI scale, the window and its title bar, the theme colors, corner radius, and the dashboard grid. |
 | **Layouts** | Named dashboard layouts, layouts on the robot, and automatic tabs. |
-| **Project** | Your robot code folder, and the field and robot defaults. |
+| **Project** | Your robot code folder, the field and robot defaults, and the season rules. |
 | **Developer** | Advanced options for troubleshooting. |
 | **Shortcuts** | Every keyboard shortcut. |
 | **About** | The app version, the robot, the code on the robot, and updates. |
@@ -154,6 +154,23 @@ The folder with your FTC robot code (the one that contains `TeamCode`). **Tunabl
 | **Robot size** | **Automatic** uses the size the robot code publishes (`Kinetic.setRobotSize`, or a route's robot size), else the Auto Builder project's robot (with bumpers), else 18 × 18 in. **Custom** sets a width and length in inches for robots whose code does not publish one and that have no Auto Builder project. |
 
 **Reset field and robot defaults** brings back all three.
+
+### Season rules
+
+**Season rules** chooses the season pack: the game's match periods, timer cues, and scoring for practice. The Match timer, Drive Station, Autos & Field, Auto Builder, the shot log, and the [Practice Match](practice-match.md) page time and score matches with it. How packs work, and how to write or update one, is in [Season packs](seasons.md).
+
+| Item | What it does |
+|---|---|
+| **Season** | **Automatic** (the shipped pack for today's date, named in the list; **BIOBUZZ 2026-27** this season), a pack Kinetic ships or one you imported (**(imported)**), or **None (no scoring; standard timings)**: AUTO 30 s and TELEOP 120 s with an **Endgame** cue at 20 s left, and no scoring. A pack with errors is listed as **(has errors)** and cannot be chosen. |
+| Source line | Where the numbers come from, such as "Rules from Competition Manual TU11 (checked 2026-12-02)", with links to the manual, the **Q&A**, and **Open the official Score Calculator**. Under it, the periods and cues of the pack. |
+| Staleness reminder | When the pack was checked more than 14 days ago: "Team Updates come out weekly. Check the manual for changes since TU11." Kinetic never downloads rules. |
+| Field warning | When the pack's field is not the field your project (or **Field drawing** above) uses. |
+| Team values | Values your team measures, such as **POLLEN for the first tip** and **POLLEN per tip after the first** for BIOBUZZ. Empty means not set: the estimates that need them say so. They are kept per pack on this laptop. |
+| **Import pack…** | Opens a `.season.json` file, checks it, and lists each problem with its place in the file and a fix. A valid pack is saved and chosen. |
+| **Export pack…** | Saves the active pack as a file, to share or to edit a copy. |
+| **Remove imported pack** | Removes the active imported pack (to the trash in the desktop app). |
+
+When the project's `kinetic.project.json` has a `season` key (a pack id, or `"none"`), it wins: the card says **Set by kinetic.project.json** and the list is locked until you remove the key. Scores and estimates in Kinetic are for practice; the referees and the official Score Calculator decide match scores.
 
 ## Developer
 

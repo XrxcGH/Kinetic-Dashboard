@@ -1,0 +1,383 @@
+// Practice Match (PRACTICE-MATCH-SPEC 4.7, item 7b plan S6): a solo practice match with the season rules, for any team
+// and any season (everything comes from the active season pack in Settings > Project > Season rules).
+//
+//   Header      The clock (practice/ClockPanel), Start or Abort, Solo or Two robots, the alliance, the pack's
+//               `matchSetup` pickers, the robot link chip ("Following the robot" / "Manual"), Follow the robot, and
+//               "Record this match".
+//   Scoring     practice/Scorer: end of AUTO (the snapshot), during the match, at the end (the Review), and fouls.
+//   Side        Totals (polite live summary every 2 s at most), ranking point bars, the reserve and tip assist, and the
+//               event list with Undo (Ctrl+Z, ignored while a text field has focus) and notes.
+//   Full window Only the clock and the total (a pit display); Escape or the button returns.
+//   Robot       practice/RobotEventChips (7b S10b): the robot's scoreCount changes as chips to confirm (applied by
+//               themselves for the simulator), gauges at the end, the held readout, and launchCount feeding the tip
+//               assist (the larger of the robot's count and the shot log's).
+//   Log         practice/SessionView (7b S8): Save to log, Save to project (Markdown, only on request), exports, and the
+//               session view of the day.  Opened from Test Day's Practice match button, a save attaches the match
+//               summary to that checklist step (testday/session.ts appendCapture).
+//   Footer      "Practice estimate. Official scores come from the referees." and the pack's source line.
+//
+// One column in a narrow page area, two columns when it is wide (a container query in practice.css).  With no pack: a
+// plain clock and a note pointing to Season rules.  Competition mode (R704/R904): Follow the robot, the recording, and
+// robot events are off; the manual clock, scoring, and the practice log still work, because they use no radio.
+//
+// UI audit: while the audit runs (canvasAuditOn), window.__kineticPractice moves the clock to any period
+// (jumpPracticeClock, no marks or tones), opens the full window, and shows a sample practice log and robot events
+// (never saved), so scripts/ui-audit/audit.mjs visitPractice can capture AUTO, the transition, TELEOP, the Review,
+// Full window, and the practice log.
+import { useEffect, useMemo } from 'react';
+import type { AllianceId } from '@shared/season';
+import { activeSeason, useActiveSeason, useSeasonParams, useSeasonTiming, getSeasonTiming } from '../lib/season';
+import { canvasAuditOn } from '../lib/canvasAudit';
+import { isTextTarget } from '../lib/dom';
+import { navigate, useNav } from '../lib/nav';
+import { openExternal } from '../lib/ipc';
+import { notifyError } from '../components/toast';
+import { useRobot } from '../robot/store';
+import { useRecorder } from '../robot/recorder';
+import { Icon } from '../components/icons';
+import { Switch } from '../components/Switch';
+import { Callout } from '../components/pageKit';
+import { Seg } from '../components/pickers';
+import { sourceLine } from '@shared/season';
+import {
+  armPracticeClock,
+  jumpPracticeClock,
+  resetPracticeClock,
+  setFollowRobot,
+  setPracticeAlliance,
+  useFollowActive,
+  usePracticeClock,
+  usePracticeClockView,
+} from '../practice/clockStore';
+import { cap, listWords, reserveView, scoreSheet, tipAssist, type ClockFacts, type MatchMode } from '../practice/match';
+import { setFullWindow, setMatchMode, setMatchSetupChoice, setRecordMatch, undoMatchChange, usePracticeMatch } from '../practice/matchStore';
+import { ClockPanel } from '../practice/ClockPanel';
+import { Scorer } from '../practice/Scorer';
+import { RpPanel, TotalsPanel } from '../practice/TotalsPanel';
+import { ReservePanel } from '../practice/ReservePanel';
+import { EventsList } from '../practice/EventsList';
+import { SaveExportPanel, SessionView, setPracticeLogSample, type TestDayLink } from '../practice/SessionView';
+import { RobotEventChips, setRobotReportsSample, useRobotLaunchFeeds } from '../practice/RobotEventChips';
+import { practiceSummaryText, type PracticeMatch } from '../practice/record';
+import { appendCapture } from './testday/session';
+import '../components/pageKit.css';
+import '../practice/practice.css';
+
+// ------------------------------------------------------------------------------------------------ UI audit hook
+
+type PracticeAuditHook = {
+  periods(): { id: string; kind: string; seconds: number }[];
+  jump(periodId: string, remainingS: number): boolean;
+  full(on: boolean): void;
+  /** A sample practice log and robot events (never saved or applied), for the layout checks; false with no season rules. */
+  sample(on: boolean): boolean;
+  reset(): void;
+};
+
+function showSample(on: boolean): boolean {
+  const pack = activeSeason().pack;
+  setPracticeLogSample(on, pack);
+  setRobotReportsSample(on, pack);
+  return !!pack;
+}
+
+if (canvasAuditOn()) {
+  (globalThis as typeof globalThis & { __kineticPractice?: PracticeAuditHook }).__kineticPractice = {
+    periods: () => getSeasonTiming().periods.map((p) => ({ id: p.id, kind: p.kind, seconds: p.seconds })),
+    jump: (periodId, remainingS) => jumpPracticeClock(periodId, remainingS),
+    full: (on) => setFullWindow(on),
+    sample: showSample,
+    reset: () => {
+      setFullWindow(false);
+      void showSample(false);
+      resetPracticeClock();
+    },
+  };
+}
+
+const FOOTER = 'Practice estimate. Official scores come from the referees.';
+
+// ------------------------------------------------------------------------------------------------ Test Day link
+
+/** The Test Day step in the navigation params (Test Day's Practice match button), or null. */
+function testDayLink(v: unknown): TestDayLink | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o.file !== 'string' || !o.file || typeof o.itemId !== 'string' || !o.itemId) return null;
+  const raw = typeof o.step === 'string' && o.step.trim() ? o.step : o.itemId;
+  const step = raw.replace(/[*_`]/g, '').trim();
+  return { file: o.file, itemId: o.itemId, step: step.length > 60 ? `${step.slice(0, 57)}…` : step };
+}
+
+/** Matches already attached to a step (match id + step), so saving the same match again does not attach it twice. */
+const attachedToTestDay = new Set<string>();
+
+/** After a save: attaches the match summary to the Test Day step that opened the page (once per match). */
+function attachToTestDay(link: TestDayLink | null, rec: PracticeMatch): string {
+  if (!link) return '';
+  const key = `${rec.id}@${link.file}#${link.itemId}`;
+  if (attachedToTestDay.has(key)) return '';
+  if (!appendCapture(link.file, link.itemId, practiceSummaryText(rec))) return 'The summary could not be attached to Test Day (the browser storage is full or blocked).';
+  attachedToTestDay.add(key);
+  return `Its summary is attached to Test Day step ${link.step}.`;
+}
+
+// ------------------------------------------------------------------------------------------------ setup
+
+/** A visible label and a segmented control (components/pickers Seg: one Tab stop, arrow keys move the choice). */
+function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string; swatch?: string }[]; onChange(v: T): void }) {
+  return (
+    <div className="pm-field">
+      <span className="pm-field-label" aria-hidden>
+        {label}
+      </span>
+      <Seg
+        ariaLabel={label}
+        value={value}
+        onChange={onChange}
+        options={options.map((o) => ({
+          value: o.id,
+          label: (
+            <>
+              {o.swatch && <span className={`pm-swatch ${o.swatch}`} aria-hidden />}
+              {o.label}
+            </>
+          ),
+        }))}
+      />
+    </div>
+  );
+}
+
+function LinkChip({ competition, connected, follow, robotStarted, opMode }: { competition: boolean; connected: boolean; follow: boolean; robotStarted: boolean; opMode: string | null }) {
+  if (robotStarted) {
+    return (
+      <span className="badge info pm-link">
+        <Icon name="robot" size={13} /> {opMode ? `Started by ${opMode}` : 'Started by the robot'}
+      </span>
+    );
+  }
+  const following = !competition && follow && connected;
+  return (
+    <span className={`badge ${following ? 'info' : 'off'} pm-link`} title={following ? 'An AUTO OpMode start on the robot starts the match' : 'Start the match with the Start button'}>
+      <Icon name={following ? 'robot' : 'clock'} size={13} /> {following ? 'Following the robot' : 'Manual'}
+    </span>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ page
+
+export default function PracticePage() {
+  const season = useActiveSeason();
+  const pack = season.pack;
+  const timing = useSeasonTiming();
+  const view = usePracticeClockView(timing);
+  const clock = usePracticeClock((s) => s.clock);
+  const alliance: AllianceId = usePracticeClock((s) => s.alliance) ?? 'red';
+  const follow = usePracticeClock((s) => s.follow);
+  const followActive = useFollowActive();
+  const competition = useRobot((s) => s.competitionLocal);
+  const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
+  const recording = useRecorder((s) => s.recording);
+  const doc = usePracticeMatch((s) => s.doc);
+  const mode = usePracticeMatch((s) => s.mode);
+  const tier = usePracticeMatch((s) => s.eventTier);
+  const matchSetup = usePracticeMatch((s) => s.matchSetup);
+  const record = usePracticeMatch((s) => s.record);
+  const recordingName = usePracticeMatch((s) => s.recordingName);
+  const feeds = usePracticeMatch((s) => s.feeds);
+  const autoConfirmed = usePracticeMatch((s) => s.autoConfirmed);
+  const reviewed = usePracticeMatch((s) => s.reviewed);
+  const notes = usePracticeMatch((s) => s.notes);
+  const full = usePracticeMatch((s) => s.full);
+  const [params] = useSeasonParams(pack);
+  const navParams = useNav((s) => s.params);
+  const testday = useMemo(() => testDayLink(navParams.testday), [navParams]);
+  const robotFeeds = useRobotLaunchFeeds(pack);
+
+  useEffect(() => armPracticeClock(), []);
+
+  // Ctrl+Z: undo the last change (never while a text field has focus, so typing keeps its own undo, and never while a
+  // dialog is open, so a confirmation or another page's dialog keeps its keys).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (e.key === 'Escape' && usePracticeMatch.getState().full) {
+        setFullWindow(false);
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z' || isTextTarget(e.target)) return;
+      if (undoMatchChange()) e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const status = view.status;
+  const facts: ClockFacts = { status, matchS: status === 'ready' ? null : view.matchS };
+  const ended = status === 'ended';
+  const result = useMemo(
+    () => (pack ? scoreSheet(pack, doc.sheet, { alliance, mode, eventTier: tier, matchSetup, final: ended }) : null),
+    [pack, doc.sheet, alliance, mode, tier, matchSetup, ended],
+  );
+  const reserve = pack && result ? reserveView(pack, doc.sheet, result, facts) : null;
+  // The tip assist counts the shot log's launches or the robot's launchCount, whichever is larger (a launch in both
+  // counts once).
+  const shotAssist = pack && result ? tipAssist(pack, doc.sheet, feeds, params, result) : null;
+  const robotAssist = pack && result && Object.keys(robotFeeds).length ? tipAssist(pack, doc.sheet, robotFeeds, params, result) : null;
+  const assist = robotAssist && (!shotAssist || robotAssist.launched > shotAssist.launched) ? { ...robotAssist, text: `${robotAssist.text}, from the robot's launch count` } : shotAssist;
+  const missingSetup = pack ? pack.matchSetup.filter((m) => !matchSetup[m.id]).map((m) => m.label) : [];
+
+  if (full) {
+    return (
+      <div className="pm-fullwin fade-in" data-practice-full>
+        {/* First in the DOM, so the focus order matches what is seen; it takes the focus from the Full window button. */}
+        <button className="btn pm-fullwin-exit" onClick={() => setFullWindow(false)} autoFocus>
+          <Icon name="x" /> Exit full window
+        </button>
+        <ClockPanel view={view} timing={timing} clock={clock} full />
+        {result && <TotalsPanel result={result} big />}
+      </div>
+    );
+  }
+
+  const header = (
+    <div className="page-header">
+      <h1>Practice Match</h1>
+      <span className="page-sub">{pack ? `${pack.name} ${pack.years}: the clock, scoring, and ranking points from your season rules.` : 'A match clock for practice.'}</span>
+      <div className="toolbar">
+        <button className="btn" onClick={() => setFullWindow(true)} title="Show only the clock and the total (for a pit display). Escape returns.">
+          <Icon name="desktop" /> Full window
+        </button>
+      </div>
+    </div>
+  );
+
+  const compNote = competition && (
+    <Callout kind="warn" className="pm-callout">
+      Competition mode is on (R704 and R904): Follow the robot, recording, and robot events are off. The manual clock, scoring, and the practice log still work, because they use no radio.
+    </Callout>
+  );
+
+  if (!pack || !result) {
+    return (
+      <div className="pm-page fade-in">
+        {header}
+        {compNote}
+        <ClockPanel view={view} timing={timing} clock={clock} />
+        <Callout kind="info" className="pm-callout">
+          <p>
+            No season rules are chosen, so this is a plain match clock (AUTO {timing.autoS} s, TELEOP {timing.teleopS} s). Pick a season in Settings &gt; Project &gt; Season rules to score a practice match.
+          </p>
+          <button className="btn small" onClick={() => navigate('settings', { section: 'season' })}>
+            Open Season rules
+          </button>
+        </Callout>
+        <SessionView pack={null} />
+        <p className="pm-footer">{FOOTER}</p>
+      </div>
+    );
+  }
+
+  const modeOptions: { id: MatchMode; label: string }[] = [
+    { id: 'solo', label: 'Solo: our robot' },
+    { id: 'two', label: pack.robotsPerAlliance === 2 ? 'Two robots' : `${pack.robotsPerAlliance} robots` },
+  ];
+  const allianceOptions = pack.alliances.map((a) => ({ id: a, label: cap(a), swatch: a }));
+
+  return (
+    <div className="pm-page fade-in">
+      {header}
+      {compNote}
+      {testday && (
+        <Callout kind="info" className="pm-callout">
+          <p>{`Opened from Test Day step ${testday.step}. Save the match to the log to attach its summary to that step.`}</p>
+          <button className="btn small" onClick={() => navigate('testday')}>
+            <Icon name="arrowLeft" size={13} /> Back to Test Day
+          </button>
+        </Callout>
+      )}
+      <div className="pm-top">
+        <ClockPanel view={view} timing={timing} clock={clock} />
+        <section className="pm-setup panel" aria-label="Match setup">
+          <div className="pm-setup-row">
+            <Segmented label="Robots" value={mode} options={modeOptions} onChange={setMatchMode} />
+            <Segmented label="Alliance" value={alliance} options={allianceOptions} onChange={(a) => setPracticeAlliance(a)} />
+          </div>
+          {pack.matchSetup.length > 0 && (
+            <div className="pm-setup-row">
+              {pack.matchSetup.map((m) => (
+                <label key={m.id} className="pm-field">
+                  <span className="pm-field-label">{m.label}</span>
+                  <select className="select small" value={matchSetup[m.id] ?? ''} onChange={(e) => setMatchSetupChoice(m.id, e.target.value || null)}>
+                    <option value="">Pick before the start</option>
+                    {m.choices.map((ch) => (
+                      <option key={ch.id} value={ch.id}>
+                        {ch.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+          )}
+          <div className="pm-setup-row">
+            <LinkChip competition={competition} connected={connected} follow={follow} robotStarted={clock.source === 'robot' && status !== 'ready'} opMode={clock.autoOpMode} />
+            <Switch
+              checked={followActive}
+              disabled={competition}
+              onChange={setFollowRobot}
+              label={competition ? 'Follow the robot (Off: competition mode)' : 'Follow the robot'}
+              title="Start the match when an AUTO OpMode starts on the robot"
+            />
+            <Switch
+              checked={record && !competition}
+              disabled={competition}
+              onChange={setRecordMatch}
+              label={competition ? 'Record this match (Off: competition mode)' : 'Record this match'}
+              title="Record the robot's messages during the match, named after the match"
+            />
+          </div>
+          <p className="pm-item-note">
+            {recordingName && recording
+              ? `Recording ${recordingName}.`
+              : competition
+                ? 'Nothing is sent to or recorded from the robot in competition mode.'
+                : connected
+                  ? record
+                    ? 'A recording starts with the match and stops at its end.'
+                    : 'This match is not recorded.'
+                  : 'Not connected: the match runs on the manual clock, and nothing is recorded.'}
+          </p>
+          {missingSetup.length > 0 && <p className="pm-item-note">{`Pick the ${listWords(missingSetup)} to score the pattern.`}</p>}
+        </section>
+      </div>
+
+      <div className="pm-layout">
+        <div className="pm-main">
+          <Scorer pack={pack} sheet={doc.sheet} result={result} clock={facts} mode={mode} alliance={alliance} autoConfirmed={autoConfirmed} reviewed={reviewed} />
+        </div>
+        <div className="pm-side">
+          <RobotEventChips pack={pack} />
+          <TotalsPanel result={result} />
+          <RpPanel pack={pack} result={result} mode={mode} tier={tier} />
+          <ReservePanel pack={pack} reserve={reserve} assist={assist} />
+          <EventsList doc={doc} notes={notes} />
+          <SaveExportPanel pack={pack} params={params} testday={testday} ended={ended} onSaved={(rec) => attachToTestDay(testday, rec)} />
+        </div>
+      </div>
+
+      <SessionView pack={pack} />
+
+      <footer className="pm-footer">
+        <p>{FOOTER}</p>
+        <p>
+          {sourceLine(pack)}.{' '}
+          <button type="button" className="btn small ghost" onClick={() => openExternal(pack.source.url, (e) => notifyError('Could not open the page', e))}>
+            <Icon name="external" size={13} /> Open the manual
+          </button>
+        </p>
+      </footer>
+    </div>
+  );
+}

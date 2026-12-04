@@ -1,4 +1,8 @@
 // Robot widgets: match timer, OpMode control, telemetry mirror, log, and alerts.
+//
+// Layer note (item 7b plan C10, a documented exception in the CLEANUP-SPEC 3.3 table style): the Match timer's
+// `practice` mode imports the feature module practice/clockStore.ts (one practice clock for the whole app), so a
+// Dashboard tab can show the practice match.  clockStore imports nothing from widgets or pages.
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { LogLevel, LogMsg, OpModeInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
@@ -7,72 +11,80 @@ import { useRobotLive, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { formatClock } from '../../lib/format';
 import { isIdleOpMode } from '../../robot/opMode';
 import { notify, notifyError } from '../../components/toast';
+import { matchTimerEndgame, secondsLabel, useSeasonTiming } from '../../lib/season';
+import type { SeasonTiming } from '@shared/season';
+import { armPracticeClock, useFollowActive, usePracticeClockView } from '../../practice/clockStore';
 import { Field, FieldGrid, NumberInput, Seg, StateIcon, WidgetState, clamp, measureEm, useFontsVersion } from './common';
 
 // ------------------------------------------------------------------------------------------------ match timer
 
+/** Period lengths and the endgame threshold: unset (the default) follows Settings > Project > Season rules. */
 interface TimerCfg {
-  mode: 'robot' | 'stopwatch';
-  autoSec: number;
-  teleopSec: number;
-  endgameSec: number;
+  /** `robot`: counts down the running OpMode's period; `stopwatch`: counts up; `practice`: the practice match clock. */
+  mode: 'robot' | 'stopwatch' | 'practice';
+  autoSec?: number;
+  teleopSec?: number;
+  endgameSec?: number;
+}
+
+type TimerTimes = Pick<TimerCfg, 'autoSec' | 'teleopSec' | 'endgameSec'>;
+
+/**
+ * The numbers set in the widget.  Layouts saved before the season rules stored the old defaults (30, 120, and 20) in
+ * every Match timer, so that exact set means "not changed" and follows the season like an empty one.
+ */
+function timerOverrides(c: TimerCfg): TimerTimes {
+  if (c.autoSec === 30 && c.teleopSec === 120 && c.endgameSec === 20) return {};
+  return { autoSec: c.autoSec, teleopSec: c.teleopSec, endgameSec: c.endgameSec };
 }
 
 /**
  * Giant digits that fill the card, colored by the time left (calm while waiting, green while running, amber in the
  * endgame, red in the last 10 seconds), with the match phase in a pill above and the time left as a thin bar below.
+ * The period lengths and the endgame (its threshold and label, from the pack's `style: endgame` cue) come from the
+ * season timing (lib/season.ts); numbers set in the widget's settings still win.  Mode `practice` shows the practice
+ * match clock instead (PracticeTimer).
  */
-function MatchTimer({ config, width, height }: WidgetProps<TimerCfg>) {
-  const state = useRobot((s) => s.opModeState);
-  const opModes = useRobot((s) => s.opModes);
-  const [, tick] = useState(0);
-  const flavor = useMemo(() => opModes.find((o) => o.name === state?.name)?.flavor, [opModes, state?.name]);
-  const running = state?.state === 'RUNNING' && !isIdleOpMode(state.name);
-  const inInit = state?.state === 'INIT' && !isIdleOpMode(state.name);
-  // The clock only needs to redraw while an OpMode runs.
-  useEffect(() => {
-    if (!running) return;
-    const id = window.setInterval(() => tick((t) => t + 1), 100);
-    return () => clearInterval(id);
-  }, [running]);
+function MatchTimer(props: WidgetProps<TimerCfg>) {
+  return props.config.mode === 'practice' ? <PracticeTimer {...props} /> : <RobotTimer {...props} />;
+}
 
-  const stopwatch = config.mode === 'stopwatch';
-  const auto = flavor === 'AUTONOMOUS';
-  const total = Math.max(0, auto ? config.autoSec ?? 30 : config.teleopSec ?? 120);
-  const elapsed = running ? Math.max(0, (robotNowMs() - state!.ts) / 1000) : 0;
-  const seconds = stopwatch ? elapsed : running ? Math.max(0, total - elapsed) : total;
-  const over = !stopwatch && running && seconds <= 0;
-  const last = !stopwatch && running && seconds <= 10;
-  const endgame = !stopwatch && running && !auto && seconds <= (config.endgameSec ?? 20);
-  const cls = over ? 'over' : last ? 'last' : endgame ? 'endgame' : running ? 'running' : inInit ? 'init' : 'idle';
-
-  let phase: string;
-  if (stopwatch) phase = running ? 'Running' : inInit ? 'INIT' : 'Stopped';
-  else if (!running && !inInit) phase = 'No OpMode';
-  else phase = `${auto ? 'Autonomous' : 'TeleOp'}${inInit ? ' · INIT' : over ? ' · Time' : endgame ? ' · Endgame' : ''}`;
-  const glyph = over ? '■' : running ? '●' : inInit ? '◐' : '○';
-
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  const text = `${m}:${String(s).padStart(2, '0')}`;
+/** The phase pill, the digits, and the time-left bar that every timer mode draws. */
+function TimerFace({ cls, phase, glyph, text, left, bar: wantBar, label, width, height }: {
+  cls: string;
+  /** The pill text: the phase in words (the state is never color alone). */
+  phase: string;
+  glyph: string;
+  /** "2:30". */
+  text: string;
+  /** Share of the time left, 0..1 (the bar). */
+  left: number;
+  /** Draw the bar (when the card is tall enough). */
+  bar: boolean;
+  /** The screen reader text. */
+  label: string;
+  width: number;
+  height: number;
+}) {
   // Every digit sits in a cell of the same width, so the time does not wobble as it counts.
   const em = [...text].reduce((w, ch) => w + (ch === ':' ? 0.3 : 0.62), 0);
   const pill = height >= 44;
   const pillH = !pill ? 0 : height >= 96 ? 30 : 22;
-  const bar = !stopwatch && height >= 110;
+  const bar = wantBar && height >= 110;
   // The pill, the bar, and the 4 px gaps between the parts come off the height, and the digits get one pixel of font
   // size per pixel left: their text box is taller than the 0.9 em line they sit on, so this keeps it out of the
   // card's padding.
   const parts = (pill ? 1 : 0) + 1 + (bar ? 1 : 0);
   const gaps = (parts - 1) * 4;
   const font = clamp(Math.min((width * 0.94) / em, height - pillH - (bar ? 10 : 0) - gaps), 14, 440);
-  const left = stopwatch || total <= 0 ? 0 : clamp(seconds / total, 0, 1);
   return (
-    <div className={`bw-timer ${cls}`} role="timer" aria-label={`${phase}, ${m} minutes ${s} seconds${stopwatch ? '' : ' left'}`}>
+    <div className={`bw-timer ${cls}`} role="timer" aria-label={label}>
       {pill && (
         <span className={`bw-timer-phase ${height >= 96 ? '' : 'small'}`}>
           <span aria-hidden>{glyph}</span>
-          <span className="truncate">{phase}</span>
+          <span className="truncate" title={phase}>
+            {phase}
+          </span>
         </span>
       )}
       <span className="bw-timer-time" style={{ fontSize: font }} aria-hidden>
@@ -91,44 +103,170 @@ function MatchTimer({ config, width, height }: WidgetProps<TimerCfg>) {
   );
 }
 
+/** The countdown of the running OpMode's period (mode `robot`), or a count-up while it runs (mode `stopwatch`). */
+function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
+  const timing = useSeasonTiming();
+  const seasonEndgame = matchTimerEndgame(timing);
+  const set = timerOverrides(config);
+  const state = useRobot((s) => s.opModeState);
+  const opModes = useRobot((s) => s.opModes);
+  const [, tick] = useState(0);
+  const flavor = useMemo(() => opModes.find((o) => o.name === state?.name)?.flavor, [opModes, state?.name]);
+  const running = state?.state === 'RUNNING' && !isIdleOpMode(state.name);
+  const inInit = state?.state === 'INIT' && !isIdleOpMode(state.name);
+  // The clock only needs to redraw while an OpMode runs.
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(() => tick((t) => t + 1), 100);
+    return () => clearInterval(id);
+  }, [running]);
+
+  const stopwatch = config.mode === 'stopwatch';
+  const auto = flavor === 'AUTONOMOUS';
+  const total = Math.max(0, auto ? set.autoSec ?? timing.autoS : set.teleopSec ?? timing.teleopS);
+  const endgameSec = set.endgameSec ?? seasonEndgame?.seconds;
+  const endgameLabel = seasonEndgame?.label ?? 'Endgame';
+  const elapsed = running ? Math.max(0, (robotNowMs() - state!.ts) / 1000) : 0;
+  const seconds = stopwatch ? elapsed : running ? Math.max(0, total - elapsed) : total;
+  const over = !stopwatch && running && seconds <= 0;
+  const last = !stopwatch && running && seconds <= 10;
+  const endgame = !stopwatch && running && !auto && endgameSec != null && seconds <= endgameSec;
+  const cls = over ? 'over' : last ? 'last' : endgame ? 'endgame' : running ? 'running' : inInit ? 'init' : 'idle';
+
+  let phase: string;
+  if (stopwatch) phase = running ? 'Running' : inInit ? 'INIT' : 'Stopped';
+  else if (!running && !inInit) phase = 'No OpMode';
+  else phase = `${auto ? 'Autonomous' : 'TeleOp'}${inInit ? ' · INIT' : over ? ' · Time' : endgame ? ` · ${endgameLabel}` : ''}`;
+  const glyph = over ? '■' : running ? '●' : inInit ? '◐' : '○';
+
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  const left = stopwatch || total <= 0 ? 0 : clamp(seconds / total, 0, 1);
+  return (
+    <TimerFace
+      cls={cls}
+      phase={phase}
+      glyph={glyph}
+      text={`${m}:${String(s).padStart(2, '0')}`}
+      left={left}
+      bar={!stopwatch}
+      label={`${phase}, ${m} minutes ${s} seconds${stopwatch ? '' : ' left'}`}
+      width={width}
+      height={height}
+    />
+  );
+}
+
+/**
+ * The practice match clock (practice/clockStore.ts, PRACTICE-MATCH-SPEC 4.6): AUTO, the transition, and TELEOP of the
+ * season rules in field style (2:30 to 2:00 through AUTO, 0:08 to 0:01 in the transition, 2:00 to 0:00 in TELEOP).
+ * The phase name and the cue text are always in the pill (never color alone), and nothing pulses (reduced motion needs
+ * no special case).  While it is on screen, an AUTO OpMode start on the robot starts the match (Follow the robot),
+ * unless competition mode is on.  The widget's own period numbers do not apply: a practice match follows the season.
+ */
+function PracticeTimer({ width, height }: WidgetProps<TimerCfg>) {
+  const timing = useSeasonTiming();
+  const view = usePracticeClockView(timing);
+  const follow = useFollowActive();
+  useEffect(() => armPracticeClock(), []);
+  const running = view.status === 'running';
+  const ended = view.status === 'ended';
+  const last = running && view.phase !== 'transition' && view.displayS <= 10;
+  const cls = ended ? 'over' : last ? 'last' : view.endgame ? 'endgame' : view.handsOff ? 'init' : running ? 'running' : 'idle';
+  const phase = view.status === 'ready' ? (follow ? 'Ready · Follows the robot' : 'Ready') : view.statusText;
+  const glyph = ended ? '■' : view.handsOff ? '◐' : running ? '●' : '○';
+  const shown = Math.max(0, Math.ceil(view.displayS - 1e-6));
+  const m = Math.floor(shown / 60);
+  const s = shown % 60;
+  return (
+    <TimerFace
+      cls={cls}
+      phase={phase}
+      glyph={glyph}
+      text={view.clockText}
+      left={view.status === 'ready' ? 1 : clamp(1 - view.progress, 0, 1)}
+      bar
+      label={`Practice match, ${phase}, ${m} minutes ${s} seconds${ended ? '' : ' left'}`}
+      width={width}
+      height={height}
+    />
+  );
+}
+
 export const matchTimer: WidgetDefinition<TimerCfg> = {
   type: 'match-timer',
   name: 'Match timer',
   category: 'Robot',
-  description: 'Counts down 0:30 for Autonomous OpModes and 2:00 for TeleOp from the moment the OpMode starts; turns amber in the endgame and red in the last 10 seconds.',
+  description:
+    'Counts down the Autonomous or TeleOp period of the season rules (Settings > Project) from the moment the OpMode starts; turns amber in the endgame and red in the last 10 seconds. Practice match mode shows the whole practice match: AUTO, the transition, and TELEOP.',
   icon: '⏱️',
   bodyPadding: 8,
   defaultSize: { w: 4, h: 3 },
   minSize: { w: 2, h: 2 },
-  defaultConfig: () => ({ mode: 'robot', autoSec: 30, teleopSec: 120, endgameSec: 20 }),
+  defaultConfig: () => ({ mode: 'robot' }),
   component: MatchTimer,
-  settings: ({ config, setConfig }) => (
+  settings: ({ config, setConfig }) => <MatchTimerSettings config={config} setConfig={setConfig} />,
+};
+
+const ROBOT_MODE_HINT = 'The countdown starts when an OpMode starts; the stopwatch counts up while it runs.';
+const MODE_HINTS: Record<TimerCfg['mode'], string> = {
+  robot: ROBOT_MODE_HINT,
+  stopwatch: ROBOT_MODE_HINT,
+  practice: 'The whole practice match. It starts when an AUTO OpMode starts, unless competition mode is on.',
+};
+
+/** "AUTO <n> s, Transition <n> s, and TELEOP <n> s" from the season timing (the period labels and lengths). */
+function practiceSummary(timing: SeasonTiming): string {
+  const parts = timing.periods.map((p) => `${p.label} ${secondsLabel(p.seconds)}`);
+  if (parts.length < 3) return parts.join(' and ');
+  return `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}`;
+}
+
+/** The Match timer's settings: an empty number follows the season rules (shown as the placeholder). */
+function MatchTimerSettings({ config, setConfig }: { config: TimerCfg; setConfig(patch: Partial<TimerCfg>): void }) {
+  const timing = useSeasonTiming();
+  const mode: TimerCfg['mode'] = config.mode === 'stopwatch' || config.mode === 'practice' ? config.mode : 'robot';
+  const endgame = matchTimerEndgame(timing);
+  const times = timerOverrides(config);
+  // Changing one number of an old default set keeps the other two following the season.
+  const setTime = (patch: TimerTimes) => setConfig({ autoSec: times.autoSec, teleopSec: times.teleopSec, endgameSec: times.endgameSec, ...patch });
+  return (
     <>
-      <Field label="Mode" group hint="The countdown starts when an OpMode starts; the stopwatch counts up while it runs.">
+      <Field label="Mode" group hint={MODE_HINTS[mode]}>
         <Seg
           label="Timer mode"
-          value={config.mode === 'stopwatch' ? 'stopwatch' : 'robot'}
+          value={mode}
           options={[
             { value: 'robot', label: 'Match countdown' },
             { value: 'stopwatch', label: 'Stopwatch' },
+            { value: 'practice', label: 'Practice match' },
           ]}
-          onChange={(mode) => setConfig({ mode })}
+          onChange={(next) => setConfig({ mode: next })}
         />
       </Field>
-      <FieldGrid>
-        <Field label="Autonomous (s)">
-          <NumberInput value={config.autoSec} onChange={(autoSec) => setConfig({ autoSec: autoSec ?? 30 })} />
-        </Field>
-        <Field label="TeleOp (s)">
-          <NumberInput value={config.teleopSec} onChange={(teleopSec) => setConfig({ teleopSec: teleopSec ?? 120 })} />
-        </Field>
-        <Field label="Endgame, last (s)">
-          <NumberInput value={config.endgameSec} onChange={(endgameSec) => setConfig({ endgameSec: endgameSec ?? 20 })} />
-        </Field>
-      </FieldGrid>
+      {mode === 'practice' ? (
+        <span className="hint bw-field-hint">
+          The practice match follows the season rules in Settings &gt; Project ({practiceSummary(timing)}), so the numbers of the other modes do not apply.
+        </span>
+      ) : (
+        <>
+          <FieldGrid>
+            <Field label="Autonomous (s)">
+              <NumberInput value={times.autoSec} placeholder={String(timing.autoS)} onChange={(autoSec) => setTime({ autoSec })} />
+            </Field>
+            <Field label="TeleOp (s)">
+              <NumberInput value={times.teleopSec} placeholder={String(timing.teleopS)} onChange={(teleopSec) => setTime({ teleopSec })} />
+            </Field>
+            <Field label="Endgame, last (s)">
+              <NumberInput value={times.endgameSec} placeholder={endgame ? String(endgame.seconds) : 'None'} onChange={(endgameSec) => setTime({ endgameSec })} />
+            </Field>
+          </FieldGrid>
+          <span className="hint bw-field-hint">Leave a number empty to follow the season rules in Settings &gt; Project.</span>
+        </>
+      )}
     </>
-  ),
-};
+  );
+}
 
 // ------------------------------------------------------------------------------------------------ OpMode control
 

@@ -11,9 +11,6 @@ import { isProvenance } from '../mechanisms/types.ts';
 
 export type FileKind = 'path' | 'auto';
 
-/** The AUTO period (s): the preview marks its end and longer paths and autos get a warning. */
-export const AUTO_PERIOD_S = 30;
-
 export type ParseResult<T> = { ok: true; value: T; warnings: string[] } | { ok: false; error: string };
 
 // ------------------------------------------------------------------------------------------------ defaults

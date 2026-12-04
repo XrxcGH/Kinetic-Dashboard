@@ -1,10 +1,22 @@
-// Settings > Project: the FTC project folder and the field and robot defaults.
+// Settings > Project: the FTC project folder, the field and robot defaults, and the Season rules (the season pack
+// that sets match timing and scoring everywhere in the app; lib/season.ts).
 import { useEffect, useState } from 'react';
-import { isElectron, native } from '../../lib/ipc';
+import type { SeasonError, SeasonPack } from '@shared/season';
+import { seasonTiming, sourceLine } from '../../../shared/season.ts';
+import { isElectron, native, openExternal } from '../../lib/ipc';
 import { notify, notifyError } from '../../components/toast';
-import { chooseProjectDir, DEFAULT_ROBOT_SIZE_IN, useFieldAppDefaults, useProjectDir, type FieldFrameSetting } from '../../lib/appSettings';
+import { askConfirm } from '../../components/Modal';
+import { Callout } from '../../components/pageKit';
+import { chooseProjectDir, DEFAULT_ROBOT_SIZE_IN, useAppSetting, useFieldAppDefaults, useProjectDir, type FieldFrameSetting } from '../../lib/appSettings';
 import { DEFAULT_FIELD_PRESET, FIELD_PRESETS } from '../../field/presets';
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
+import { openTextFile, saveTextFile } from '../../lib/files';
+import { listText, plural } from '../../lib/text';
+import {
+  SEASON_CHOICE_KEY, SEASON_NONE, checkSeasonImport, defaultPackId, isSeasonStale, loadImportedSeasons, refreshProjectSeason,
+  removeImportedSeason, saveImportedSeason, scoreCalculatorUrl, seasonExportText, secondsLabel, setSeasonChoice, staleHint,
+  todayIso, useActiveSeason, useSeason, useSeasonParams, type SeasonEntry,
+} from '../../lib/season';
 import { Card, IC, Icon, Row } from './blocks';
 
 export function ProjectTab() {
@@ -49,6 +61,7 @@ export function ProjectTab() {
         </ul>
       </Card>
       <FieldDefaultsCard />
+      <SeasonCard />
     </div>
   );
 }
@@ -187,6 +200,308 @@ function FieldDefaultsCard() {
           Reset field and robot defaults
         </button>
       </div>
+    </Card>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ season rules
+
+const SEASON_FILTERS = [{ name: 'Season pack', extensions: ['json'] }];
+/** At most this many validator errors are listed after a failed import (the rest are counted). */
+const MAX_LISTED_ERRORS = 12;
+
+function presetName(id: string): string {
+  return FIELD_PRESETS.find((p) => p.id === id)?.name ?? id;
+}
+
+/** "Periods: AUTO 30 s, Transition 8 s, and TELEOP 120 s. Cues: …" */
+function timingSummary(pack: SeasonPack | null): string {
+  const t = seasonTiming(pack);
+  const periods = listText(t.periods.map((p) => `${p.label} ${secondsLabel(p.seconds)}`));
+  const cues = t.cues.map((c) => `${c.label} (${secondsLabel(c.remainingS)} left in ${t.periods.find((p) => p.id === c.phase)?.label ?? c.phase})`);
+  return `Periods: ${periods}.${cues.length ? ` Cues: ${listText(cues)}.` : ''}`;
+}
+
+const fileLeaf = (name: string) => name.split(/[\\/]/).pop() ?? name;
+
+/** A team value of the pack: a number field that commits on blur or Enter (empty goes back to the pack's default). */
+function ParamInput({ id, value, label, onCommit }: { id: string; value: number | null; label: string; onCommit(v: number | null): void }) {
+  const shown = value == null ? '' : String(value);
+  const [text, setText] = useState(shown);
+  useEffect(() => setText(shown), [shown]);
+  const commit = () => {
+    const t = text.trim();
+    if (t === '') return onCommit(null);
+    const v = Number(t);
+    if (Number.isFinite(v) && v >= 0) onCommit(v);
+    else setText(shown);
+  };
+  return (
+    <input
+      id={id}
+      className="input mono"
+      type="number"
+      min={0}
+      step="any"
+      value={text}
+      placeholder="Not set"
+      aria-label={label}
+      style={{ width: 96 }}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+      }}
+    />
+  );
+}
+
+function SeasonParams({ pack }: { pack: SeasonPack }) {
+  const [values, setParam] = useSeasonParams(pack);
+  return (
+    <div className="settings-rows">
+      {pack.params.map((p) => {
+        const note = typeof (p as { note?: unknown }).note === 'string' ? ((p as { note?: string }).note as string) : '';
+        const kind = p.kind === 'rule' ? `Set by rule${p.rule ? ` ${p.rule}` : ''}.` : 'Measured on your field.';
+        const def = p.default == null ? 'No default: estimates that need it say so until you set it.' : `Default ${p.default} ${p.unit}.`;
+        return (
+          <Row key={p.id} label={p.label} hint={`${note || kind} ${def}`} htmlFor={`set-season-param-${p.id}`}>
+            <ParamInput id={`set-season-param-${p.id}`} value={values[p.id] ?? null} label={`${p.label} (${p.unit})`} onCommit={(v) => setParam(p.id, v)} />
+            <span className="hint">{p.unit}</span>
+          </Row>
+        );
+      })}
+    </div>
+  );
+}
+
+function SeasonCard() {
+  const active = useActiveSeason();
+  const shipped = useSeason((s) => s.shipped);
+  const imported = useSeason((s) => s.imported);
+  const [dir] = useProjectDir();
+  const project = useSeason((s) => (s.project && s.project.dir === dir ? s.project : null));
+  const [choice] = useAppSetting<unknown>(SEASON_CHOICE_KEY, undefined);
+  const [fd] = useFieldAppDefaults();
+  const [issue, setIssue] = useState<{ file: string; errors: SeasonError[]; warn: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  // The card shows the files as they are now: read the imported packs and the project's season key again on open.
+  useEffect(() => {
+    void loadImportedSeasons(true);
+    void refreshProjectSeason(dir, true);
+  }, [dir]);
+
+  const today = todayIso();
+  const pack = active.pack;
+  const all: SeasonEntry[] = [...shipped, ...imported];
+  const autoEntry = shipped.find((e) => e.id === defaultPackId(shipped, today));
+  const activeEntry = pack ? all.find((e) => e.pack === pack) ?? null : null;
+  const byProject = active.source === 'project';
+  const choiceStr = typeof choice === 'string' ? choice : '';
+  const selectValue = byProject
+    ? (pack?.id ?? SEASON_NONE)
+    : choiceStr === SEASON_NONE || all.some((e) => e.pack?.id === choiceStr)
+      ? choiceStr
+      : '';
+  const broken = imported.filter((e) => !e.pack);
+  const calc = pack ? scoreCalculatorUrl(pack) : null;
+  const comparePreset = project?.fieldPreset ?? fd.preset ?? DEFAULT_FIELD_PRESET;
+  const presetMismatch = !!pack?.fieldPreset && pack.fieldPreset !== comparePreset;
+  const open = (url: string) => openExternal(url, (e) => notifyError('Could not open the page', e));
+
+  const doImport = async () => {
+    setIssue(null);
+    let file: { name: string; text: string } | null;
+    try {
+      file = await openTextFile(SEASON_FILTERS);
+    } catch (e) {
+      notifyError('Could not open the file', e);
+      return;
+    }
+    if (!file) return;
+    const name = fileLeaf(file.name);
+    const check = checkSeasonImport(file.text, name.replace(/(\.season)?\.json$/i, '') || 'pack');
+    const ok = check.entry.pack;
+    if (!ok) {
+      setIssue({ file: name, errors: check.entry.errors, warn: false });
+      return;
+    }
+    if (
+      check.conflict === 'imported' &&
+      !(await askConfirm({
+        title: `Replace ${check.entry.label}?`,
+        message: `You already imported a pack with the id "${ok.id}". Importing this file replaces it.`,
+        okLabel: 'Replace',
+      }))
+    )
+      return;
+    setBusy(true);
+    try {
+      await saveImportedSeason(check.entry);
+      if (!byProject) await setSeasonChoice(ok.id);
+      notify(byProject ? `Imported ${check.entry.label}.` : `Imported ${check.entry.label} and chose it.`, 'ok');
+      if (check.entry.warnings.length) setIssue({ file: name, errors: check.entry.warnings, warn: true });
+    } catch (e) {
+      notifyError('Could not import the pack', e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doExport = async () => {
+    if (!activeEntry?.pack) return;
+    try {
+      const p = await saveTextFile(`${activeEntry.pack.id}.season.json`, seasonExportText(activeEntry), SEASON_FILTERS, 'application/json');
+      if (p) notify(p === 'download' ? 'Downloaded the season pack.' : `Saved ${p}.`, 'ok');
+    } catch (e) {
+      notifyError('Could not save the season pack', e);
+    }
+  };
+
+  const doRemove = async (e: SeasonEntry | null) => {
+    if (!e || e.origin !== 'imported') return;
+    const ok = await askConfirm({
+      title: `Remove ${e.label}?`,
+      message: isElectron ? 'The pack file moves to the trash. You can import it again later.' : 'The pack is removed from this browser. You can import it again later.',
+      okLabel: 'Remove',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await removeImportedSeason(e);
+      notify(`Removed ${e.label}.`, 'ok');
+    } catch (err) {
+      notifyError('Could not remove the pack', err);
+    }
+  };
+
+  const listed = issue ? issue.errors.slice(0, MAX_LISTED_ERRORS) : [];
+  return (
+    <Card
+      id="season"
+      title="Season rules"
+      sub="The game's match periods, timer cues, and scoring for practice. The Match timer, Drive Station, Autos & Field, and Auto Builder time the match with them."
+      icon={IC.clock}
+      wide
+    >
+      <div className="settings-rows">
+        <Row
+          label="Season"
+          hint="Automatic picks the pack for today's date. Kinetic never downloads rules: packs change only when you import one or update Kinetic."
+          htmlFor="set-season"
+        >
+          <select id="set-season" className="select" style={{ maxWidth: '100%' }} value={selectValue} disabled={byProject} onChange={(e) => void setSeasonChoice(e.target.value || null)}>
+            <option value="">{`Automatic (${autoEntry?.label ?? 'None'})`}</option>
+            {all.map((e) =>
+              e.pack ? (
+                <option key={`${e.origin}:${e.file}`} value={e.pack.id}>
+                  {e.origin === 'imported' ? `${e.label} (imported)` : e.label}
+                </option>
+              ) : (
+                <option key={`${e.origin}:${e.file}`} value={`invalid:${e.file}`} disabled>
+                  {`${e.label} (has errors)`}
+                </option>
+              ),
+            )}
+            <option value={SEASON_NONE}>None (no scoring; standard timings)</option>
+          </select>
+        </Row>
+      </div>
+      {byProject && (
+        <Callout>
+          Set by kinetic.project.json (<span className="mono">&quot;season&quot;: &quot;{active.projectSeason}&quot;</span>). Remove that key from the project to choose here.
+        </Callout>
+      )}
+      {active.projectMissing && (
+        <Callout kind="warn">
+          kinetic.project.json names the season &quot;{active.projectSeason}&quot;, which is not installed or has errors. Import that pack, or Kinetic uses the choice
+          above.
+        </Callout>
+      )}
+      {active.choiceMissing && <Callout kind="warn">The pack you chose is no longer available, so Kinetic uses the automatic pack.</Callout>}
+      {pack ? (
+        <>
+          <p className="hint settings-note">
+            {sourceLine(pack)}.{' '}
+            <button type="button" className="settings-link" onClick={() => open(pack.source.url)}>
+              {pack.source.document}
+            </button>
+            {pack.source.qaUrl && (
+              <>
+                {' · '}
+                <button type="button" className="settings-link" onClick={() => open(pack.source.qaUrl!)}>
+                  Q&amp;A
+                </button>
+              </>
+            )}
+            {calc && (
+              <>
+                {' · '}
+                <button type="button" className="settings-link" onClick={() => open(calc)}>
+                  Open the official Score Calculator
+                </button>
+              </>
+            )}
+          </p>
+          <p className="hint settings-note">{timingSummary(pack)}</p>
+          {isSeasonStale(pack, today) && <Callout kind="warn">{staleHint(pack)}</Callout>}
+          {presetMismatch && (
+            <Callout kind="warn">
+              This pack&apos;s field is {presetName(pack.fieldPreset!)}, and {project?.fieldPreset ? 'kinetic.project.json' : 'Field drawing (above)'} uses{' '}
+              {presetName(comparePreset)}. Field zones and rule checks follow the pack&apos;s field.
+            </Callout>
+          )}
+          {pack.params.length > 0 && <SeasonParams pack={pack} />}
+        </>
+      ) : (
+        <p className="hint settings-note">No season rules, so no scoring and the standard timings. {timingSummary(null)}</p>
+      )}
+      {broken.length > 0 && (
+        <Callout kind="warn">
+          {listText(broken.map((e) => e.label))} {broken.length === 1 ? 'has' : 'have'} errors and cannot be chosen. Import a fixed copy, or remove{' '}
+          {broken.length === 1 ? 'it' : 'them'}.
+          <ul className="settings-confirm-list">
+            {broken.map((e) => (
+              <li key={e.file}>
+                {e.label}: <span className="mono">{e.errors[0]?.path || 'file'}</span> {e.errors[0]?.message}
+                {e.errors.length > 1 ? ` ${plural(e.errors.length - 1, 'more error')}.` : ''}{' '}
+                <button type="button" className="settings-link" aria-label={`Remove ${e.label}`} onClick={() => void doRemove(e)}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Callout>
+      )}
+      {issue && (
+        <Callout kind={issue.warn ? 'warn' : 'err'} role="alert">
+          <strong>{issue.warn ? `Imported ${issue.file}, with notes:` : `Could not import ${issue.file}:`}</strong>
+          <ul className="settings-confirm-list">
+            {listed.map((e, i) => (
+              <li key={i}>
+                <span className="mono">{e.path || 'file'}</span>: {e.message} {e.fix}
+              </li>
+            ))}
+            {issue.errors.length > listed.length && <li>{`And ${issue.errors.length - listed.length} more.`}</li>}
+          </ul>
+        </Callout>
+      )}
+      <div className="toolbar settings-actions">
+        <button className="btn" disabled={busy} onClick={() => void doImport()}>
+          Import pack…
+        </button>
+        <button className="btn" disabled={!activeEntry} onClick={() => void doExport()}>
+          Export pack…
+        </button>
+        {activeEntry?.origin === 'imported' && (
+          <button className="btn ghost" onClick={() => void doRemove(activeEntry)}>
+            Remove imported pack
+          </button>
+        )}
+      </div>
+      <p className="hint settings-note">
+        Scores and estimates in Kinetic are for practice. The referees and the official Score Calculator decide match scores.
+      </p>
     </Card>
   );
 }

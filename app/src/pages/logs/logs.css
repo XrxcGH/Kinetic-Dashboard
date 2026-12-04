@@ -1026,6 +1026,7 @@
   white-space: nowrap;
 }
 .rec-event-icon {
+  display: flex;
   margin-top: 2px;
   color: var(--text-2);
 }
@@ -1042,6 +1043,83 @@
 .rec-event-log {
   flex: none;
   margin-right: 2px;
+}
+/* Marks on the plot (item 7b plan S7b): the Events head's "Export marks" button, and the legend under the head, one
+   toggle button per event kind in the recording (pressed = drawn on the plot and listed): a swatch of its plot tick (a
+   dashed line in the kind's color, 3:1 on the panel in both themes), its icon, its name, and its count.  "Match phases"
+   has a shaded swatch with an accent edge, like the bands.  Buttons wrap to more lines instead of clipping. */
+.rec-events-export {
+  margin-left: auto;
+}
+.rec-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 0;
+}
+.rec-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  max-width: 100%;
+  padding: 2px 10px 2px 8px;
+  border: 1px solid var(--border-input, var(--border-strong));
+  border-radius: var(--radius-pill, 999px);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast, 120ms) var(--ease, ease-out),
+    border-color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.rec-legend-item:hover {
+  background: var(--panel-hover);
+}
+.rec-legend-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring, 0 0 0 3px var(--accent-soft));
+}
+.rec-legend-item[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+/* Hidden kinds: the name struck through and the swatch hollow, so the state is not shown by color alone. */
+.rec-legend-item[aria-pressed='false'] > span:not(.rec-legend-tick):not(.rec-legend-band) {
+  text-decoration: line-through;
+}
+.rec-legend-item[aria-pressed='false'] .rec-legend-tick,
+.rec-legend-item[aria-pressed='false'] .rec-legend-band {
+  opacity: 0.45;
+}
+.rec-legend-tick {
+  flex: none;
+  width: 0;
+  height: 14px;
+  border-left: 2px dashed currentColor;
+}
+.rec-legend-band {
+  flex: none;
+  width: 12px;
+  height: 14px;
+  border-left: 2px solid currentColor;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+.rec-legend-icon {
+  color: var(--text-2);
+}
+.rec-legend-count {
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+.rec-events-none {
+  padding: 8px 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm, 8px);
 }
 /* uPlot chrome for every chart in the app (the recording plot here, and the tuner and Shooter response graphs).
    uPlot's stock crosshair is a slate-gray #607D8B dashed line; recolor it with the input-border token, which meets
@@ -1090,7 +1168,8 @@
   .lvl-toggle,
   .lvl-toggle .lvl-mark > .kicon,
   .log-row,
-  .rec-topic {
+  .rec-topic,
+  .rec-legend-item {
     transition: none !important;
   }
 }

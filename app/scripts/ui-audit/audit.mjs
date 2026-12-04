@@ -1661,6 +1661,77 @@ async function visitMechanisms(page, combo, p) {
   await closeDialogs(page);
 }
 
+/**
+ * Practice Match (item 7b plan S6, PRACTICE-MATCH-SPEC 4.7): the page's first capture is Ready; then AUTO, the transition,
+ * TELEOP, the Review (the match ended), and Full window.  The clock moves through the dev-only hook
+ * window.__kineticPractice (pages/PracticePage.tsx, only while the audit runs): jumpPracticeClock() puts the running clock
+ * in a period with some seconds left, without marks or tones; nothing is sent to the robot.  The clock is reset at the end.
+ */
+async function visitPractice(page, combo, p) {
+  const has = await page.evaluate(() => typeof window.__kineticPractice?.jump === 'function').catch(() => false);
+  if (!has) {
+    errors.push({ combo: combo.label, where: `${p.label} › clock`, message: 'window.__kineticPractice is missing (a production build?): AUTO, the transition, TELEOP, Review, and Full window were not laid out' });
+    return;
+  }
+  const periods = await page.evaluate(() => window.__kineticPractice.periods());
+  const jump = (id, left) => page.evaluate((a, b) => window.__kineticPractice.jump(a, b), id, left);
+  try {
+    // Seconds left in each period for its capture: mid-AUTO, mid-transition, and TELEOP after a cue (BIOBUZZ unlocks
+    // FLOWERS at 1:00 left, so the stack buttons are enabled there).
+    const shots = [
+      ['AUTO', 'auto', 12],
+      ['Transition', 'transition', 4],
+      ['TELEOP', 'teleop', 45],
+    ];
+    for (const [state, kind, left] of shots) {
+      const per = periods.find((x) => x.kind === kind);
+      if (!per) continue;
+      await step(combo, p, state, async () => {
+        if (!(await jump(per.id, Math.min(left, Math.max(1, per.seconds - 1))))) throw new Error(`The practice clock did not jump to ${per.id}`);
+        await settle(page, 350);
+        await capture(page, combo, p, state);
+      });
+    }
+    const last = periods[periods.length - 1];
+    if (last) {
+      await step(combo, p, 'Review', async () => {
+        await jump(last.id, 0);
+        // With season rules the Review group opens; with none (a plain clock) only the clock shows the end.
+        await page.waitForSelector('[data-practice-review], .pm-digits.ended', { timeout: 4000 });
+        await settle(page, 350);
+        await capture(page, combo, p, 'Review', { shotAlways: true });
+      });
+    }
+    await step(combo, p, 'Full window', async () => {
+      await page.evaluate(() => window.__kineticPractice.full(true));
+      await page.waitForSelector('[data-practice-full]', { timeout: 3000 });
+      await settle(page, 300);
+      await capture(page, combo, p, 'Full window', { shotAlways: true });
+    });
+    // 7b S8 and S10b: the practice log (a sample day of three matches, never saved) and the Robot events card (sample
+    // chips and a held count over its limit, never applied).  Both sit low on a tall page, so each is scrolled into
+    // view and checked where it is.
+    await page.evaluate(() => window.__kineticPractice.full(false));
+    // sample(true) is false with no season rules (a plain clock has neither card).
+    if (await page.evaluate(() => typeof window.__kineticPractice.sample === 'function' && window.__kineticPractice.sample(true))) {
+      for (const [state, sel] of [
+        ['Robot events', '[data-practice-robot]'],
+        ['Practice log', '[data-practice-session-table]'],
+      ]) {
+        await step(combo, p, state, async () => {
+          await page.waitForSelector(sel, { timeout: 4000 });
+          await scrollToEl(page, sel);
+          await settle(page, 300);
+          await captureHere(page, combo, p, state);
+        });
+      }
+    }
+  } finally {
+    await page.evaluate(() => window.__kineticPractice?.reset()).catch(() => {});
+    await closeDialogs(page);
+  }
+}
+
 // ------------------------------------------------------------------------------------------------ Hardware: Robot health
 /**
  * Runs the checks on the screen as it is (no stepping through the page from its top, which capture() does and which
@@ -2433,6 +2504,7 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'controllers') await visitControllers(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
   if (p.id === 'mechanisms') await visitMechanisms(page, combo, p);
+  if (p.id === 'practice') await visitPractice(page, combo, p);
   if (p.id === 'dashboard' && combo.sidePanel) await visitSidePanel(page, combo, p);
   if (combo.shellMenus) await visitMenus(page, combo, p);
   if (combo.deep) {
@@ -2445,6 +2517,7 @@ async function visitPage(page, combo, p, holder) {
     if (p.id === 'hardware') await visitHardware(page, combo, p);
     if (p.id === 'hardware') await visitHardwareQuickWins(page, combo, p);
     if (p.id === 'logs') await visitRecordingEvents(page, combo, p);
+    if (p.id === 'logs') await visitRecordingMarks(page, combo, p);
     // last on the Dashboard: it reloads the app with the extra tab
     if (p.id === 'dashboard' && combo.textInput) await visitTextInput(page, combo, p);
     await closeDialogs(page);
@@ -2853,6 +2926,94 @@ async function visitRecordingEvents(page, combo, p) {
       await captureHere(page, combo, p, 'Recording: zoomed to an event');
     });
   } finally {
+    if (opened) {
+      await page
+        .evaluate(() => [...document.querySelectorAll('.rec-viewer button')].find((x) => /all recordings/i.test(x.textContent || ''))?.click())
+        .catch(() => {});
+      await settle(page, 200);
+    }
+    if (before) await clickTab(before).catch(() => {});
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ Logs: recording marks
+/**
+ * Logs & Recordings, a practice match recording with marks of every kind (item 7b plan S7b), in the deep combos: opens
+ * app/tests/fixtures/logs/practice-marks-recording.jsonl through "Open file…", then (1) the viewer with the marks and
+ * the AUTO, Transition, and TELEOP bands on the plot and the legend over the Events list, (2) the legend with one kind
+ * turned off from the keyboard (focus, Space), and (3) Replay, paused and moved into TELEOP with the keyboard (PageUp
+ * on the scrubber): the replay bar with the match phase bands and the phase text, on the Logs page.  Then the replay is
+ * ended and the Logs page's tab restored.
+ */
+async function visitRecordingMarks(page, combo, p) {
+  const fixture = path.join(APP, 'tests', 'fixtures', 'logs', 'practice-marks-recording.jsonl');
+  if (!fs.existsSync(fixture)) return;
+  const clickTab = (name) =>
+    page.evaluate((n) => {
+      const t = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => (x.textContent || '').toLowerCase().includes(n.toLowerCase()));
+      t?.click();
+      return !!t;
+    }, name);
+  const before = await page
+    .evaluate(() => [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => x.getAttribute('aria-selected') === 'true')?.textContent?.trim() || '')
+    .catch(() => '');
+  let opened = false;
+  let replaying = false;
+  try {
+    opened = await step(combo, p, 'Recording with marks', async () => {
+      await closeDialogs(page);
+      if (!(await clickTab('recordings'))) throw new Error('The Recordings tab was not found on the Logs page');
+      await settle(page, 300);
+      const [chooser] = await Promise.all([
+        page.waitForFileChooser({ timeout: 5000 }),
+        page.evaluate(() => [...document.querySelectorAll('main.page button')].find((x) => /open file/i.test(x.textContent || ''))?.click()),
+      ]);
+      await chooser.accept([fixture]);
+      await page.waitForSelector('.rec-viewer .rec-legend', { timeout: 8000 });
+      await settle(page, 500);
+      await scrollToEl(page, '.rec-plot-col');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Recording with marks');
+    });
+    if (!opened) return;
+    await step(combo, p, 'Recording: legend with a kind hidden', async () => {
+      const ok = await page.evaluate(() => {
+        const b = [...document.querySelectorAll('.rec-legend .rec-legend-item')].find((x) => /note/i.test(x.textContent || ''));
+        b?.focus();
+        return !!b;
+      });
+      if (!ok) throw new Error('The legend has no Note button');
+      await page.keyboard.press('Space');
+      await page.waitForSelector('.rec-legend .rec-legend-item[aria-pressed="false"]', { timeout: 3000 });
+      await scrollToEl(page, '.rec-events');
+      await settle(page, 300);
+      await captureHere(page, combo, p, 'Recording: legend with a kind hidden');
+    });
+    await step(combo, p, 'Replay bar: match phases', async () => {
+      await page.evaluate(() => [...document.querySelectorAll('.rec-viewer button')].find((x) => /^\s*replay\s*$/i.test(x.textContent || ''))?.click());
+      await page.waitForSelector('.replay-bar .replay-bands', { timeout: 8000 });
+      replaying = true;
+      await page.evaluate(() => {
+        const b = [...document.querySelectorAll('.replay-bar button')].find((x) => x.getAttribute('aria-label') === 'Pause');
+        b?.click();
+      });
+      await dismissToasts(page);
+      // back on the Logs page (the replay opens the Dashboard, whose widgets are not what this visit checks), then
+      // into TELEOP from the keyboard, so the phase text shows beside the time
+      await goPage(page, p);
+      await page.focus('.replay-bar .replay-scrub');
+      for (let i = 0; i < 5; i++) await page.keyboard.press('PageUp');
+      await page.waitForSelector('.replay-bar .replay-phase', { timeout: 3000 });
+      await settle(page, 400);
+      await captureHere(page, combo, p, 'Replay bar: match phases');
+    });
+  } finally {
+    if (replaying) {
+      await page.evaluate(() => [...document.querySelectorAll('.replay-bar button')].find((x) => /exit replay/i.test(x.textContent || ''))?.click()).catch(() => {});
+      await settle(page, 300);
+      await goPage(page, p).catch(() => {});
+      await ensureConnection(page, combo).catch(() => {});
+    }
     if (opened) {
       await page
         .evaluate(() => [...document.querySelectorAll('.rec-viewer button')].find((x) => /all recordings/i.test(x.textContent || ''))?.click())

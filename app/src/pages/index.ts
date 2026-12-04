@@ -11,6 +11,7 @@ import ControllersPage from './ControllersPage';
 import TunablesPage from './TunablesPage';
 import MechanismsPage from './MechanismsPage';
 import TestDayPage from './TestDayPage';
+import PracticePage from './PracticePage';
 import ShooterPage from './ShooterPage';
 import { useShooterPageRelevant } from './shooter/shooterSources';
 import AutosPage from './AutosPage';
@@ -42,6 +43,7 @@ export const pages: PageDef[] = [
   { id: 'driver', label: 'Drive Station', icon: '▶', section: 'Robot', component: DriverPage, hint: 'Choose, INIT, START, and STOP OpModes; telemetry; laptop gamepad' },
   { id: 'controllers', label: 'Controllers', icon: '◎', section: 'Robot', component: ControllersPage, hint: 'Test controllers and label what each button does' },
   { id: 'testday', label: 'Test Day', icon: '☑', section: 'Robot', component: TestDayPage, hint: 'Run a markdown checklist (docs/TEST_DAY.md) with live values and notes' },
+  { id: 'practice', label: 'Practice Match', icon: '⏱', section: 'Robot', component: PracticePage, hint: 'A solo practice match: the match clock, scoring from your season rules, ranking point progress, and an event list' },
   { id: 'hardware', label: 'Hardware', icon: '⚙', section: 'Robot', component: HardwarePage, hint: 'Robot health (hubs and loop time), configured devices, name check, live readings, and the device tester' },
   { id: 'tunables', label: 'Tunables', icon: '⚖', section: 'Tune', component: TunablesPage, hint: 'Edit constants live, save on the robot, write them back into the code' },
   { id: 'mechanisms', label: 'Mechanisms', icon: '⇕', section: 'Tune', component: MechanismsPage, hint: 'Set up, check, and tune a lift, arm, turret, flywheel, roller, or servo, step by step' },

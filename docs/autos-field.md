@@ -164,7 +164,7 @@ After an autonomous path test, the readout shows how far the robot ended from wh
 
 - Every **chooser** the robot offers (for example **Route** and **Alliance**) appears as a dropdown or as buttons. The robot's own menu (D-pad) keeps working; whichever changed last wins.
 - When you change the route or the alliance, the robot sends the new plan and the field redraws it, so you can check the whole route before INIT and START.
-- The Autonomous OpModes are listed with **INIT**, **START** (with a 30-second countdown), and **STOP**.
+- The Autonomous OpModes are listed with **INIT**, **START** (with a countdown of the season rules' AUTO period: 30 seconds for BIOBUZZ and with **None**), and **STOP**.
 - Telemetry lines with READY, REFUSED, PROBLEM, Waiting, or Stopped are highlighted, so a refused route is obvious.
 
 Stay next to the robot with the Driver Station in hand while an auto runs.

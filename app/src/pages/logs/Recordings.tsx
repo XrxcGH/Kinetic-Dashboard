@@ -10,6 +10,7 @@ import { formatBytes, formatDuration } from '../../lib/format';
 import { baseName } from '../../lib/paths';
 import { useNow } from '../../lib/hooks';
 import { stopRecording, useRecordToggle, useRecorder } from '../../robot/recorder';
+import { clearReplayMarks, setReplayMarks } from '../../robot/events';
 import { parseRecording, type ParsedRecording } from './recording';
 import { RecordingViewer } from './RecordingViewer';
 import { Icon } from '../../components/icons';
@@ -38,8 +39,11 @@ async function beginReplay(rec: ParsedRecording) {
   if (useRecorder.getState().recording) {
     await stopRecording();
   }
+  // The replay bar draws the match phase bands of these marks; it clears them when the replay ends.
+  setReplayMarks(rec.marks);
   useRobot.getState().startReplay(displayName(rec.name), rec.entries);
-  if (useRobot.getState().source === 'replay') {
+  if (useRobot.getState().source !== 'replay') clearReplayMarks();
+  else {
     navigate('dashboard');
     notify('Use the bar at the bottom to pause, seek, change the speed, or exit replay.', 'info', { title: `Replaying ${displayName(rec.name)}` });
   }
@@ -94,7 +98,8 @@ export function RecordingsTab() {
   };
 
   if (openRec) {
-    return <RecordingViewer rec={openRec} onClose={() => useLogsUi.setState({ openRec: null })} onReplay={() => void beginReplay(openRec)} />;
+    // keyed by the recording, so the zoom, the topics, the legend, and the selected event start over for another one
+    return <RecordingViewer key={openRec.name} rec={openRec} onClose={() => useLogsUi.setState({ openRec: null })} onReplay={() => void beginReplay(openRec)} />;
   }
 
   return (

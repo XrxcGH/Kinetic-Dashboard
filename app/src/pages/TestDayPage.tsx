@@ -20,7 +20,7 @@ import { browserDownload, fileStamp } from '../lib/files';
 import { Icon, type IconName } from '../components/icons';
 import { rovingKeyDown, rovingTabIndex, scrollBehavior } from '../lib/a11y';
 import { dirOf, handleLink, inlineHtml, joinPath } from './testday/markdown';
-import { AUTO_NAMES, HAS_BOX, starterChecklist } from './testday/starter';
+import { AUTO_NAMES, HAS_BOX, PRACTICE_STEP_RE, starterChecklist } from './testday/starter';
 import { ItemCard } from './testday/ItemCard';
 import { LivePanel, matchTelemetry, telemetryText } from './testday/LivePanel';
 import './testday/testday.css';
@@ -463,6 +463,18 @@ export default function TestDayPage() {
               </button>
               <button className="btn" onClick={() => navigate('mechanisms')} title="Mechanisms: set up, check, and tune a lift, arm, turret, flywheel, roller, or servo">
                 <Icon name="chart" /> Mechanisms
+              </button>
+              {/* Practice Match (PRACTICE-MATCH-SPEC 4.8): opened for the checklist's practice match step, if it has one,
+                  so the saved match's summary attaches to that step as a capture. */}
+              <button
+                className="btn"
+                onClick={() => {
+                  const step = items.find((it) => PRACTICE_STEP_RE.test(it.text));
+                  navigate('practice', step ? { testday: { file: session.file, itemId: step.id, step: step.num ?? step.text } } : {});
+                }}
+                title="Practice Match: run a practice match with your season rules; a step that names a practice match gets its summary"
+              >
+                <Icon name="clock" /> Practice match
               </button>
               <button className="btn primary" onClick={exportReport} title="Write a markdown report with every result, note, and capture">
                 <Icon name="download" /> Export report

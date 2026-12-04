@@ -32,6 +32,13 @@ const NAV_ICONS: Record<string, ReactNode> = {
   ),
   // Test Day: a checklist.
   testday: <path {...S} d="M7 4h6.2M7 8h6.2M7 12h6.2M2.4 4l1 1 1.7-1.9M2.4 8l1 1 1.7-1.9M2.4 12l1 1 1.7-1.9" />,
+  // Practice Match: a stopwatch.
+  practice: (
+    <>
+      <circle {...S} cx="8" cy="9.2" r="5" />
+      <path {...S} d="M6.4 1.8h3.2M8 1.8v2.4M8 9.2V6.6M12 4.6l1-1" />
+    </>
+  ),
   // Hardware: a chip.
   hardware: (
     <>

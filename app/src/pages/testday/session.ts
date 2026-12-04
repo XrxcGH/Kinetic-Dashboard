@@ -57,6 +57,37 @@ export function saveSession(s: Session) {
   }
 }
 
+/**
+ * Adds a capture to one step of a saved session, without the checklist (PRACTICE-MATCH-SPEC 4.8: the Practice Match
+ * page attaches a match summary to the Test Day step that opened it).  `file` is the session key Test Day uses (the
+ * checklist path, or its title when it has no file).  A missing session or step is created; Test Day fills in the
+ * rest when it opens the checklist again.  Returns false when the browser storage could not be written.
+ */
+export function appendCapture(file: string, itemId: string, text: string, at: string = new Date().toISOString(), title = ''): boolean {
+  let s: Session | null = null;
+  try {
+    s = JSON.parse(localStorage.getItem(KEY + file) || 'null');
+  } catch {
+    s = null;
+  }
+  if (!s || typeof s !== 'object' || !s.results || typeof s.results !== 'object') {
+    s = { file, title, startedAt: at, results: {} };
+  }
+  const prev = s.results[itemId];
+  const r: ItemResult =
+    prev && typeof prev === 'object'
+      ? { ...prev, captures: Array.isArray(prev.captures) ? prev.captures : [], blanks: Array.isArray(prev.blanks) ? prev.blanks : [] }
+      : { status: 'todo', notes: '', blanks: [], captures: [] };
+  r.captures = [...r.captures, { at, text }];
+  s.results = { ...s.results, [itemId]: r };
+  try {
+    localStorage.setItem(KEY + file, JSON.stringify(s));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function clearSession(file: string) {
   try {
     localStorage.removeItem(KEY + file);

@@ -1,13 +1,13 @@
-// Auto Builder preview bar: play / pause, restart, scrub, speed 0.5x / 1x / 2x, time and total, the 30 s AUTO limit,
-// event marker ticks (paths), and the command lanes (autos; click a block, or next to it, to select its command).  The
-// preview clock lives here (one requestAnimationFrame loop while playing); the canvas draws the robot at
-// store.preview.timeS.
+// Auto Builder preview bar: play / pause, restart, scrub, speed 0.5x / 1x / 2x, time and total, the AUTO limit (the
+// season's AUTO period from lib/season.ts), event marker ticks (paths), and the command lanes (autos; click a block, or
+// next to it, to select its command).  The preview clock lives here (one requestAnimationFrame loop while playing);
+// the canvas draws the robot at store.preview.timeS.
 import { useEffect, useId, useMemo, useRef, type MouseEvent } from 'react';
 import type { KPath } from '@shared/protocol';
 import { useAutoTimeline, usePathTrajectory } from './derived';
 import { AbIcon } from './icons';
 import { formatClockSeconds } from './ioCore';
-import { AUTO_PERIOD_S } from './model';
+import { secondsLabel, useSeasonTiming } from '../lib/season';
 import { timeAtT } from './math/trajectory';
 import { parseFileKey, useAutoBuilder, type PreviewState } from './store';
 
@@ -89,6 +89,8 @@ function usePreviewClock(total: number) {
 }
 
 export function Timeline() {
+  const { autoS } = useSeasonTiming();
+  const autoText = secondsLabel(autoS);
   const sched = useActiveSchedule();
   const preview = useAutoBuilder((s) => s.preview);
   const setPreview = useAutoBuilder((s) => s.setPreview);
@@ -101,7 +103,7 @@ export function Timeline() {
 
   const time = Math.min(preview.timeS, total);
   const atEnd = total > 0 && time >= total - 1e-6;
-  const over = total - AUTO_PERIOD_S;
+  const over = total - autoS;
   const disabled = !sched || total <= 0;
   const pct = (t: number) => (total > 0 ? `${(Math.max(0, Math.min(total, t)) / total) * 100}%` : '0%');
 
@@ -196,7 +198,7 @@ export function Timeline() {
         )}
         <div className="ab-tl-rail">
           <div className="ab-tl-fill" style={{ width: pct(time) }} />
-          {total > AUTO_PERIOD_S && <div className="ab-tl-limit" style={{ left: pct(AUTO_PERIOD_S) }} title="End of the 30 s AUTO period" />}
+          {total > autoS && <div className="ab-tl-limit" style={{ left: pct(autoS) }} title={`End of the ${autoText} AUTO period`} />}
           <label htmlFor={rangeId} className="sr-only">
             Preview time
           </label>
@@ -229,14 +231,14 @@ export function Timeline() {
             <span className="ab-chip-text">{sched.error}</span>
           </span>
         ) : over > 0 ? (
-          <span className="ab-chip ab-chip-warn" role="status" title={`The auto is ${over.toFixed(1)} s longer than the 30 s AUTO period`}>
+          <span className="ab-chip ab-chip-warn" role="status" title={`The auto is ${over.toFixed(1)} s longer than the ${autoText} AUTO period`}>
             <AbIcon name="clock" size={13} />
-            <span className="ab-chip-text">{over.toFixed(1)} s over 30 s</span>
+            <span className="ab-chip-text">{`${over.toFixed(1)} s over ${autoText}`}</span>
           </span>
         ) : sched && total > 0 ? (
-          <span className="ab-chip ab-chip-ok" title={`${(AUTO_PERIOD_S - total).toFixed(1)} s to spare in the 30 s AUTO period`}>
+          <span className="ab-chip ab-chip-ok" title={`${(autoS - total).toFixed(1)} s to spare in the ${autoText} AUTO period`}>
             <AbIcon name="clock" size={13} />
-            <span className="ab-chip-text">Fits in 30 s</span>
+            <span className="ab-chip-text">{`Fits in ${autoText}`}</span>
           </span>
         ) : null}
       </div>

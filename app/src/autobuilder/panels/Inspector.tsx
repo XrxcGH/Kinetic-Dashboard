@@ -15,6 +15,7 @@ import { KeepOutEditor, KeepOutPanel } from './KeepOutPanel';
 import { ITEM_NAME, ItemEditor, ItemList, LIST_TITLE, type ListKind } from './ListsPanel';
 import { formatNumber, formatSeconds, shapeSummary, SCOPE_LABEL } from './logic';
 import { PathPanel } from './PathPanel';
+import { secondsLabel, useSeasonTiming } from '../../lib/season';
 import { WaypointPanel } from './WaypointPanel';
 import './panels.css';
 
@@ -180,9 +181,10 @@ function AutoInspector({ name }: { name: string }) {
   const dirty = useAutoBuilder((s) => s.files[fileKey('auto', name)]?.dirty ?? false);
   const selection = useAutoBuilder((s) => s.selection);
   const tl = useAutoTimeline(name);
+  const { autoS } = useSeasonTiming();
   if (!auto) return null;
   const total = tl?.totalS ?? 0;
-  const over = total > 30;
+  const over = total > autoS;
   return (
     <>
       <FileHeader
@@ -194,7 +196,7 @@ function AutoInspector({ name }: { name: string }) {
             <span className="ab-stat-k">Total</span> <span className="mono">{formatSeconds(total)}</span>
             {over && (
               <span className="badge warn">
-                <span aria-hidden>⚠</span> Over 30 s
+                <span aria-hidden>⚠</span> {`Over ${secondsLabel(autoS)}`}
               </span>
             )}
           </div>

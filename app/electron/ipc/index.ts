@@ -11,6 +11,7 @@ import { gitHandlers } from './git';
 import { killProc } from './proc';
 import { installLib, projectInfo } from './project';
 import { downloadRobotFile, downloadRobotLog, downloadSource, downloadSourceAsProject } from './robot';
+import { seasonsHandlers } from './seasons';
 import { settingsHandlers } from './settings';
 import { createFile, fieldDocs, scanControls, writeTargets, writeTunables } from './source';
 import { storageHandlers } from './storage';
@@ -29,6 +30,7 @@ const handlers: Record<Channel, Handler> = {
   ...adbHandlers,
   ...autosHandlers,
   ...controlsHandlers,
+  ...seasonsHandlers,
   ...updateHandlers,
   ...windowHandlers,
   'tools.detect': () => detectTools(true),

@@ -34,7 +34,31 @@ The shot table is the list of flywheel speeds per distance that the robot interp
 
 ### Shot session
 
-The **Shot session** panel follows a typical tuning session: each recorded row gets the taped distance and the result (scored, high, short, or wide) and a note. Export the session as markdown or CSV.
+The **Shot session** panel is the shot log for a tuning session. **Record shot** takes the live range and target speed, adds a row to the session, and adds a row to the shot table. Each row then gets the taped distance and the result (with a **Diff** between the taped and the robot's range) and a note.
+
+The result buttons use the words of the [season rules](settings.md#season-rules): for BIOBUZZ, **Into CELL** (✓), **Bounced out** (↺), **Missed HIVE** (✕), and **Wrong CELL** (⚠). With **None** (no season pack), they are **Score**, **High**, **Low**, and **Miss**. Shots saved by older versions keep their words.
+
+Each row also keeps what the robot reported when the shot was recorded. A column stays empty when the robot does not send it.
+
+| Column | What it shows |
+|---|---|
+| **Speed** and **Dip** | The target speed, and how far the flywheel speed dipped while feeding. |
+| **Battery** | The battery volts (the `batteryVolts` role, else `Robot/Battery`). |
+| **Pose** | The robot's position in inches and its heading, from the Field widget's main pose topic. |
+| **Match** | While a [practice match](practice-match.md) runs: the period and the match time, such as **AUTO 0:12**. The column appears once a shot has one. |
+| **Status** | **Scored**; **Scored but penalized** or **Not scored: outside the launch area** (with the rule and the foul) for a hit launched from outside the season's launch area; or a miss's own word. |
+
+**Launch areas.** When the season pack has a launch-area rule, Kinetic checks the robot's outline at the shot's pose against the rule's launch areas (for the alliance chosen on the Practice Match page), and says why when it cannot: **No launch-area rule**, **Not checked: no robot pose**, **Not checked: no robot size**, **Not checked: no alliance chosen**, or **Not checked: a launch area is not on this field**. The BIOBUZZ pack has no launch-area rule, so its shots are never penalized here.
+
+**During a practice match.** When a result counts toward a scoring achievement of the pack, the row offers **+1** with the achievement's name to count the shot on the [practice scorer](practice-match.md#score-the-match), and then says **Counted on the scorer**. A result that only feeds an estimate gets no button: BIOBUZZ **Into CELL** feeds the HIVE TIP estimate, and you count the tip itself on the scorer.
+
+**Add a row per launch** (shown when the robot sends a launch count, see [Game counts](robot-api.md#game-counts)) adds a row each time the count goes up, such as "Launch detected at 1:12, choose a result". You choose the result; Kinetic never fills it in.
+
+**Make rate** in the toolbar is the shots that hit out of the shots with a result.
+
+When the robot sends a held count (see [Game counts](robot-api.md#game-counts)), the page header shows how many game pieces the robot holds, such as "Held 3 of 4 (rule)" against the season's possession limit, with "risk of" and the rule above the limit. It is hidden in competition mode.
+
+Export the session as **Markdown** or **CSV**, or copy it as Markdown. The CSV has the columns `n`, `time`, `robot_range_in`, `taped_in`, `target_tps`, `actual_tps`, `dip_pct`, `result`, `note`, `x`, `y`, `heading`, `frame`, `battery_v`, `legal`, `status`, `match_id`, `match_s`, and `period`; the Markdown adds the make rate and the scoring rows as Java to paste into the shot table. While a recording runs, each shot also writes a **Shot** mark into it (see [Marks and match phases](logs-replay.md#marks-and-match-phases)).
 
 For a robot with a shooter tuning OpMode wired to Kinetic, the speed, the range, flywheel on/off, and **Record row** work from the laptop, and the recorded rows appear in the list. [Example: team 38063's robot](examples/team-38063.md) shows one such wiring.
 
