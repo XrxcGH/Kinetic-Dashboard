@@ -187,6 +187,10 @@ public class LogEndpointsTest {
         } catch (Exception e) {
             Assume.assumeNoException("this system cannot create symbolic links", e);
         }
+        // The library finds a link's real folder with File.getCanonicalFile (java.nio.file is missing on the Control Hub's
+        // Android). That resolves links on Android and Linux, but not on a Windows JVM, so there this test cannot apply.
+        Assume.assumeTrue("File.getCanonicalFile does not resolve symbolic links on this JVM",
+                link.getCanonicalFile().equals(new File(root, "secret.txt").getCanonicalFile()));
         assertFalse(names(get("/api/logs/list").body).contains("escape.txt"));
         Response r = get("/api/logs/file/escape.txt");
         assertEquals(404, r.status);
