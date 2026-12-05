@@ -2954,6 +2954,7 @@ async function visitPage(page, combo, p, holder) {
     if (p.id === 'hardware') await visitHardwareQuickWins(page, combo, p);
     if (p.id === 'logs') await visitRecordingEvents(page, combo, p);
     if (p.id === 'logs') await visitRecordingMarks(page, combo, p);
+    if (p.id === 'logs') await visitModelCheck(page, combo, p);
     // last on the Dashboard: it reloads the app with the extra tab
     if (p.id === 'dashboard' && combo.textInput) await visitTextInput(page, combo, p);
     await closeDialogs(page);
@@ -3457,6 +3458,86 @@ async function visitRecordingMarks(page, combo, p) {
         .catch(() => {});
       await settle(page, 200);
     }
+    if (before) await clickTab(before).catch(() => {});
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ Logs: Model check
+/**
+ * Logs & Recordings, the Model check under a recording (plan item 10 S27, MECHANISM-TOOLS-SPEC §4.4.6), in the deep
+ * combos: opens app/tests/fixtures/logs/model-check-recording.jsonl (a lift and a flywheel with their gains, and a Wi-Fi
+ * gap) through "Open file…", then (1) the Model check with both mechanisms' verdicts, (2) the first one's replay plot
+ * after "Show the replay", and then opens model-check-changed.jsonl (the same gains a day later, the mechanisms changed)
+ * for (3) "Something changed: re-run Measure automatically" against the first session. Each viewer is closed and the
+ * page's tab restored. The panel shows only with a recording loaded, so the visit fails when `.rec-model` is missing.
+ */
+async function visitModelCheck(page, combo, p) {
+  const day1 = path.join(APP, 'tests', 'fixtures', 'logs', 'model-check-recording.jsonl');
+  const day2 = path.join(APP, 'tests', 'fixtures', 'logs', 'model-check-changed.jsonl');
+  if (!fs.existsSync(day1) || !fs.existsSync(day2)) return;
+  const clickTab = (name) =>
+    page.evaluate((n) => {
+      const t = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => (x.textContent || '').toLowerCase().includes(n.toLowerCase()));
+      t?.click();
+      return !!t;
+    }, name);
+  const closeViewer = async () => {
+    await page
+      .evaluate(() => [...document.querySelectorAll('.rec-viewer button')].find((x) => /all recordings/i.test(x.textContent || ''))?.click())
+      .catch(() => {});
+    await settle(page, 200);
+  };
+  const openFile = async (file) => {
+    await closeDialogs(page);
+    if (!(await clickTab('recordings'))) throw new Error('The Recordings tab was not found on the Logs page');
+    await settle(page, 300);
+    const [chooser] = await Promise.all([
+      page.waitForFileChooser({ timeout: 5000 }),
+      page.evaluate(() => [...document.querySelectorAll('main.page button')].find((x) => /open file/i.test(x.textContent || ''))?.click()),
+    ]);
+    await chooser.accept([file]);
+    await page.waitForSelector('.rec-viewer .rec-model .rec-model-row', { timeout: 8000 });
+    await settle(page, 500);
+  };
+  const before = await page
+    .evaluate(() => [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => x.getAttribute('aria-selected') === 'true')?.textContent?.trim() || '')
+    .catch(() => '');
+  try {
+    const opened = await step(combo, p, 'Recording: Model check', async () => {
+      await openFile(day1);
+      const rows = await page.evaluate(() => document.querySelectorAll('.rec-model .rec-model-row').length);
+      if (rows < 2) throw new Error(`The Model check shows ${rows} mechanisms; the fixture has 2`);
+      await scrollToEl(page, '.rec-model');
+      await settle(page, 300);
+      await captureHere(page, combo, p, 'Recording: Model check');
+    });
+    if (!opened) return;
+    await step(combo, p, 'Model check: replay plot', async () => {
+      const ok = await page.evaluate(() => {
+        const b = [...document.querySelectorAll('.rec-model .rec-model-row button')].find((x) => /show the replay/i.test(x.textContent || ''));
+        b?.focus();
+        b?.click();
+        return !!b;
+      });
+      if (!ok) throw new Error('No "Show the replay" button in the Model check');
+      await page.waitForSelector('.rec-model .rec-model-row button[aria-expanded="true"]', { timeout: 3000 });
+      await page.waitForSelector('.rec-model .rec-plot-wrap canvas', { timeout: 5000 });
+      await settle(page, 500);
+      await scrollToEl(page, '.rec-model');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Model check: replay plot');
+    });
+    await closeViewer();
+    await step(combo, p, 'Model check: something changed', async () => {
+      await openFile(day2);
+      await page.waitForFunction(() => /Something changed/.test(document.querySelector('.rec-model')?.textContent || ''), { timeout: 5000 });
+      await scrollToEl(page, '.rec-model');
+      await settle(page, 300);
+      await captureHere(page, combo, p, 'Model check: something changed');
+    });
+  } finally {
+    // closed whether or not a step failed after the file opened (a no-op without a viewer)
+    await closeViewer().catch(() => {});
     if (before) await clickTab(before).catch(() => {});
   }
 }

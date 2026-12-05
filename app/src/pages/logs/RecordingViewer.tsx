@@ -40,6 +40,7 @@ import { SearchInput } from '../../components/pageKit';
 import { navigate } from '../../lib/nav';
 import { robotWallAt } from './robotLogParse';
 import { setTab } from './logsUi';
+import { ModelCheck } from './ModelCheck';
 
 function openRobotLogAt(at: number) {
   setTab('robot'); // the page may already have params.tab = 'robot' from an earlier jump, so set the tab here too
@@ -253,6 +254,7 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
           )}
         </div>
       </div>
+      <ModelCheck rec={rec} />
       <div className="hint">
         Drag across the chart to zoom in; double-click to zoom out. {events.length > 0 ? 'Click an event to zoom to it. ' : ''}
         Replay plays the recording through the dashboard, graphs, telemetry, and every other page as if the robot were live.
