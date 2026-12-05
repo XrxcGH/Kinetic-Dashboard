@@ -13,6 +13,17 @@ import { runningJobs } from './proc';
 import { getSettings } from './settings';
 import type { Handler } from './util';
 
+// ---------------------------------------------------------------------------------------------- relaunch
+
+/** The will-quit listener of a Restart now ('window.relaunch'), while that quit has not finished or been cancelled. */
+let pendingRelaunch: (() => void) | null = null;
+
+/** The unsaved-changes question cancelled the quit (main.ts): a pending Restart now must not fire on a later close. */
+export function cancelPendingRelaunch() {
+  if (pendingRelaunch) app.removeListener('will-quit', pendingRelaunch);
+  pendingRelaunch = null;
+}
+
 // ---------------------------------------------------------------------------------------------- state and overlay
 
 /** The window's frame and state ('window.state' events carry the same object). */
@@ -228,7 +239,13 @@ export const windowHandlers = {
   },
   'window.busy': () => ({ jobs: runningJobs() }),
   'window.relaunch': () => {
-    app.relaunch();
+    // Relaunch only once the quit is final (will-quit, after every window closed): the Code Editor's unsaved-changes
+    // question can still cancel this quit, and an app.relaunch() made before it would stay armed for the next normal
+    // close (or start a second instance on the next Restart now).
+    if (!pendingRelaunch) {
+      pendingRelaunch = () => app.relaunch();
+      app.once('will-quit', pendingRelaunch);
+    }
     app.quit();
   },
   'window.fitBesideDs': (opts) => fitBesideDs(opts),

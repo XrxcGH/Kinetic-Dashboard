@@ -85,12 +85,119 @@ export function linkOrder(readme: string): string[] {
   return out;
 }
 
+/**
+ * Whether a file a doc links to may be opened with its system app (shell.openPath).  An allowlist of document,
+ * picture, and plain-text types: openPath RUNS programs and scripts (.bat, .exe, .js, .hta, .lnk...) with their
+ * Windows handlers, and a README in a cloned repo is untrusted.  Anything else is only shown in its folder.
+ */
+export function canOpenWithSystem(path: string): boolean {
+  return /\.(pdf|txt|log|csv|json|xml|java|kt|kts|gradle|properties|ya?ml|png|jpe?g|gif|webp|bmp|md|markdown)$/i.test(path);
+}
+
 export interface RenderedDoc {
   html: string;
   headings: { id: string; text: string; level: number }[];
 }
 
 const EXTERNAL = /^(https?:|mailto:)/i;
+/** Attributes that make the page load (or open) a URL. */
+const URL_ATTRS = new Set(['href', 'src', 'xlink:href', 'poster', 'background', 'data', 'action', 'formaction']);
+
+/**
+ * A network path: //host/share or \\host\share (URL-encoded or not), or any file: URL.  It is never loaded or
+ * resolved: on Windows, opening one connects to that host over SMB and sends the user's NTLM credentials, and a README
+ * from a cloned repo is untrusted.  Markdown images and links use relative paths.
+ */
+export function isNetworkPath(ref: string): boolean {
+  // As a browser reads a URL: tabs and newlines anywhere, and leading controls and spaces, are ignored.
+  let r = ref.replace(/[\t\n\r]/g, '').replace(/^[\u0000- ]+/, '');
+  try {
+    r = decodeURIComponent(r);
+  } catch {
+    /* keep */
+  }
+  return /^[\\/]{2}/.test(r) || /^file:/i.test(r);
+}
+
+/** A URL attribute as the URL parser reads its scheme: C0 controls, spaces, and DEL anywhere are dropped (java&#9;script:). */
+const squash = (v: string) => v.replace(/[\u0000-\u0020\u007f]/g, '');
+
+/**
+ * Whether a URL attribute may stay: a relative path, #anchor, or drive path (resolved to a local file below), or an
+ * http(s), mailto, or raster data:image URL.  Every other scheme (javascript:, vbscript:, data:text/html, file:, and
+ * any unknown one) and every network path is dropped.  An allowlist, so a new trick spelling of a scheme fails closed.
+ */
+export function isSafeUrl(value: string): boolean {
+  if (isNetworkPath(value)) return false;
+  const v = squash(value);
+  if (/^[A-Za-z]:[\\/]/.test(v)) return true; // C:\docs\a.png (not a one-letter scheme)
+  if (!/^[A-Za-z][A-Za-z0-9+.-]*:/.test(v)) return true; // no scheme: relative, /path, or #anchor
+  return /^(https?:|mailto:|data:image\/(png|jpe?g|gif|webp|bmp|avif);)/i.test(v);
+}
+
+/**
+ * True when an attribute value has a CSS url(...) that is not a plain #fragment.  SVG presentation attributes
+ * (filter, mask, clip-path, marker-*, fill, stroke) load their url() targets, and url(//host/share/f.svg#x) from a
+ * file: page is an SMB fetch.  Inline SVG in a README only ever needs url(#id).  CSS escapes (\2f) could spell a
+ * network path, so anything but a fragment is refused.
+ */
+export function hasUnsafeCssUrl(value: string): boolean {
+  const v = squash(value).toLowerCase();
+  if (!v.includes('url(')) return false;
+  for (const m of v.matchAll(/url\(([^)]*)\)?/g)) {
+    const target = m[1].replace(/^['"]|['"]$/g, '');
+    if (!/^#[\w.:-]+$/.test(target)) return true;
+  }
+  return false;
+}
+
+/**
+ * Elements removed with their content.  map/area: an <area href> is a link the click handlers would not see.  The SVG
+ * animation elements (set, animate...) can set an href (or any attribute) at run time to a value no attribute check
+ * here ever sees, for example <set attributeName="href" to="//host/share/a.png">, which is an SMB fetch on Windows.
+ * noscript, noembed, noframes, template: their content parses one way where scripting is off and another way (as raw
+ * text) where it is on, so a sanitized tree could serialize to HTML that re-parses into new elements (mutation XSS).
+ */
+const REMOVED_TAGS = new Set([
+  'script', 'iframe', 'object', 'embed', 'style', 'link', 'meta', 'base', 'form', 'frame', 'frameset', 'portal',
+  'noscript', 'noembed', 'noframes', 'template',
+  'map', 'area',
+  'set', 'animate', 'animatemotion', 'animatetransform', 'animatecolor', 'discard', 'foreignobject',
+]);
+
+/** The minimal element shape sanitizeTree needs (a DOM Element; tests pass a small fake). */
+export interface SanitizeElement {
+  readonly localName: string;
+  readonly attributes: ArrayLike<{ name: string; value: string }>;
+  removeAttribute(name: string): void;
+  remove(): void;
+}
+
+/**
+ * Strips everything under `root` that could run script, navigate the window, or load a network path: the elements in
+ * REMOVED_TAGS, event handlers, style, srcdoc, srcset, ping, every URL attribute that isSafeUrl refuses, every
+ * attribute with a url() that is not a #fragment, and every attribute whose value holds < or >.  Chromium before M138
+ * (Electron 33 is M130) does not escape < and > when it serializes an attribute, so such a value could become markup
+ * when the HTML is parsed again.
+ */
+export function sanitizeTree(root: { querySelectorAll(sel: string): ArrayLike<SanitizeElement> }): void {
+  for (const el of Array.from(root.querySelectorAll('*'))) {
+    // localName keeps the SVG camel case (animateMotion), so it is compared lowercased.
+    if (REMOVED_TAGS.has(el.localName.toLowerCase())) {
+      el.remove();
+      continue;
+    }
+    for (const attr of Array.from(el.attributes)) {
+      const n = attr.name.toLowerCase();
+      // srcset is never resolved to a local file here, and a candidate in it could be a network path.
+      if (n.startsWith('on') || n === 'style' || n === 'srcdoc' || n === 'srcset' || n === 'ping') el.removeAttribute(attr.name);
+      else if (/[<>]/.test(attr.value)) el.removeAttribute(attr.name);
+      else if (URL_ATTRS.has(n) && !isSafeUrl(attr.value)) el.removeAttribute(attr.name);
+      // alt, title, and aria-* are only text (never loaded), so "url(" in a caption stays.
+      else if (n !== 'alt' && n !== 'title' && !n.startsWith('aria-') && hasUnsafeCssUrl(attr.value)) el.removeAttribute(attr.name);
+    }
+  }
+}
 
 /**
  * Markdown -> safe HTML.  Relative links get data-doc (absolute path + #hash) so the page can open them in place,
@@ -98,16 +205,13 @@ const EXTERNAL = /^(https?:|mailto:)/i;
  */
 export function renderMarkdown(md: string, docPath: string): RenderedDoc {
   const raw = marked.parse(md, { async: false, gfm: true, breaks: false }) as string;
-  const dom = new DOMParser().parseFromString(`<div id="root">${raw}</div>`, 'text/html');
-  const root = dom.getElementById('root')!;
-  root.querySelectorAll('script,iframe,object,embed,style,link,meta,base,form,frame,frameset').forEach((e) => e.remove());
-  root.querySelectorAll('*').forEach((el) => {
-    for (const attr of [...el.attributes]) {
-      const n = attr.name.toLowerCase();
-      if (n.startsWith('on') || n === 'style' || n === 'srcdoc') el.removeAttribute(attr.name);
-      else if ((n === 'href' || n === 'src' || n === 'xlink:href') && /^\s*(javascript|vbscript|data:text)/i.test(attr.value)) el.removeAttribute(attr.name);
-    }
-  });
+  // Parsed in a <template> of the live document, not a DOMParser document: the template has the same scripting flag
+  // as the page that inserts the result (so noscript and friends parse the same both times), and its content is
+  // inert (no image loads or handlers run while it is sanitized).
+  const tpl = document.createElement('template');
+  tpl.innerHTML = `<div>${raw}</div>`;
+  const root = tpl.content.firstElementChild as HTMLElement;
+  sanitizeTree(root);
   const dir = folderOf(docPath);
   const used = new Map<string, number>();
   const headings: RenderedDoc['headings'] = [];
@@ -126,6 +230,8 @@ export function renderMarkdown(md: string, docPath: string): RenderedDoc {
       a.setAttribute('rel', 'noreferrer');
     } else if (href.startsWith('#')) {
       a.setAttribute('data-anchor', href.slice(1));
+    } else if (/^data:/i.test(squash(href))) {
+      a.removeAttribute('href'); // a data: image is fine as a picture, never as a link target
     } else {
       const [file, hash] = href.split('#');
       a.setAttribute('data-doc', resolvePath(dir, file));
@@ -139,7 +245,7 @@ export function renderMarkdown(md: string, docPath: string): RenderedDoc {
     if (!img.hasAttribute('alt')) img.setAttribute('alt', '');
   });
   root.querySelectorAll('table').forEach((t) => {
-    const wrap = dom.createElement('div');
+    const wrap = document.createElement('div');
     wrap.className = 'table-wrap';
     t.replaceWith(wrap);
     wrap.appendChild(t);

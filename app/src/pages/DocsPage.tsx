@@ -6,7 +6,7 @@ import { isElectron, native, openExternal } from '../lib/ipc';
 import { useNav } from '../lib/nav';
 import { useProjectDir } from '../lib/appSettings';
 import { notify } from '../components/toast';
-import { docTitle, folderOf, isExampleDoc, linkOrder, renderMarkdown, snippet, type DocEntry } from './docs/markdown';
+import { canOpenWithSystem, docTitle, folderOf, isExampleDoc, linkOrder, renderMarkdown, snippet, type DocEntry } from './docs/markdown';
 import { PRODUCT } from '@shared/names';
 import { Icon } from '../components/icons';
 import { Callout, EmptyState, PathText, SearchInput } from '../components/pageKit';
@@ -171,25 +171,28 @@ function DocsDesktop() {
   }, [rendered, current?.hash]);
 
   const onArticleClick = (e: React.MouseEvent) => {
-    const a = (e.target as HTMLElement).closest('a');
+    // No link ever navigates the app window: an <a> (SVG's too, whose xlink:href is never rewritten) or anything else
+    // with an href.  A link with none of the data-* attributes below does nothing.
+    const a = (e.target as Element).closest('a, area, [href]');
     if (!a) return;
+    e.preventDefault();
     const ext = a.getAttribute('data-ext');
     const anchor = a.getAttribute('data-anchor');
     const doc = a.getAttribute('data-doc');
     if (ext) {
-      e.preventDefault();
       openExternal(ext, (err) => notify(String(err), 'err'));
     } else if (anchor != null) {
-      e.preventDefault();
       document.getElementById(anchor)?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
     } else if (doc) {
-      e.preventDefault();
       const hash = a.getAttribute('data-hash') ?? undefined;
       if (/\.(md|markdown)$/i.test(doc)) void open(doc, hash);
-      else
+      // openPath runs programs and scripts (.bat, .js, .lnk...), so only safe types open in their app; the rest are
+      // shown in their folder.
+      else if (canOpenWithSystem(doc))
         void native.shell.openPath(doc).then((err) => {
           if (err) notify(`Cannot open ${doc}: ${err}`, 'err');
         });
+      else void native.shell.showItemInFolder(doc);
     }
   };
 

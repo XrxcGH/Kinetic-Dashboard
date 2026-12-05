@@ -1,14 +1,15 @@
-import { app, BrowserWindow, Menu, nativeTheme, net, protocol, screen, shell, type MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, dialog, Menu, nativeTheme, net, protocol, screen, session, shell, type MenuItemConstructorOptions } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { registerIpc } from './ipc';
+import { isAppPageUrl, isLocalDrivePath, isLocalFileUrl, resolveLocalPath } from './lib/localUrl';
 import { initUpdater } from './updater';
 import { killAll } from './ipc/proc';
 import { getSettings, setSettings } from './ipc/settings';
 import { shutdownRecorder } from './ipc/storage';
 import { broadcast } from './ipc/events';
-import { applyOverlay, broadcastWindowState, guestBlur, guestMouseInput, handleInput, startupFitBounds } from './ipc/window';
+import { applyOverlay, broadcastWindowState, cancelPendingRelaunch, guestBlur, guestMouseInput, handleInput, startupFitBounds } from './ipc/window';
 import { setMainWindow, setOverlayHeight, setOverlayPalette, setTitleBarTheme } from './windowRef';
 import { INK_BG, LOCAL_FILE_SCHEME, PAPER_BG, PRODUCT } from '../shared/names';
 import { frameMode, overlayHeightFor, sanitizeThemePaint, titleBarColors, TITLEBAR_COLORS, type TitleBarTheme } from '../shared/titlebar';
@@ -32,8 +33,14 @@ function registerLocalFileProtocol() {
       let p = decodeURIComponent(u.pathname);
       if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1); // /C:/... -> C:/...
       p = path.normalize(p);
-      if (!path.isAbsolute(p) || !IMAGE_EXT.test(p) || !fs.existsSync(p)) return new Response('Not found', { status: 404 });
-      return net.fetch(pathToFileURL(p).toString());
+      // Local drives only, checked before anything touches the path: a UNC path (//host/share from a README) would
+      // make Windows connect to that host and send the user's NTLM credentials.
+      if (!isLocalDrivePath(p) || !path.isAbsolute(p) || !IMAGE_EXT.test(p)) return new Response('Not found', { status: 404 });
+      // A symbolic link or junction (a cloned repo can hold one) could still point at a UNC share: every link on the
+      // way is checked before the file is opened, and the resolved path is what loads.
+      const real = await resolveLocalPath(p);
+      if (!real || !IMAGE_EXT.test(real)) return new Response('Not found', { status: 404 });
+      return net.fetch(pathToFileURL(real).toString());
     } catch {
       return new Response('Bad request', { status: 400 });
     }
@@ -207,6 +214,40 @@ function createWindow() {
 
   setMainWindow(win, frame);
   win.on('closed', () => setMainWindow(null));
+  // The Code Editor blocks the unload (beforeunload) while a file has unsaved changes: ask before closing or reloading.
+  win.webContents.on('will-prevent-unload', (ev) => {
+    const r = dialog.showMessageBoxSync(win, {
+      type: 'warning',
+      buttons: ['Leave without saving', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+      title: PRODUCT,
+      message: 'You have unsaved changes in the Code Editor.',
+      detail: 'Press Cancel, then save them (Ctrl+S), to keep them.',
+    });
+    if (r === 0) ev.preventDefault();
+    // Cancel ends a quit that may have been a Restart now: it must not relaunch on a later close.
+    else cancelPendingRelaunch();
+  });
+
+  // The app page never navigates away from itself.  A link in a rendered doc that slipped past the sanitizer would
+  // otherwise load any site in this window, with the preload bridge (every IPC channel).  Reloads do not come here.
+  const appPage = isDev ? (process.env.KINETIC_DEV_URL as string) : pathToFileURL(path.join(__dirname, '..', 'dist', 'index.html')).href;
+  const guardNavigation = (e: Electron.Event, url: string) => {
+    // Fails closed: a check that throws counts as "not the app page" (preventDefault must never be skipped).
+    let own = false;
+    try {
+      own = isAppPageUrl(url, appPage, isDev);
+    } catch {
+      own = false;
+    }
+    if (own) return;
+    e.preventDefault();
+    openExternalSafe(url);
+  };
+  win.webContents.on('will-navigate', guardNavigation);
+  win.webContents.on('will-redirect', guardNavigation);
 
   // maximize() on a hidden window shows it at once on Windows, so it happens here, together with show().  With
   // show:false and the caption overlay, 'ready-to-show' can come late or never (Electron #42409), so 'did-finish-load'
@@ -277,6 +318,11 @@ app.on('web-contents-created', (_e, contents) => {
 
 app.whenReady().then(() => {
   registerLocalFileProtocol();
+  // The Help page and the Code Editor preview (default session) render untrusted Markdown.  Whatever a README finds
+  // to make the page load (an SVG animation, a filter url(), a future trick), a file: URL with a host (UNC,
+  // file://host/share) is an SMB connection that sends the user's NTLM credentials: it is cancelled here, as the PDF
+  // window's session does (isAllowedPdfUrl).  The app's own files (file:///C:/...) load as before.
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ['file://*/*'] }, (d, cb) => cb({ cancel: !isLocalFileUrl(d.url) }));
   registerIpc();
   setAppMenu();
   // A Windows high-contrast theme turned on or off while Kinetic runs: the overlay takes the system colors (or its own
@@ -295,9 +341,19 @@ app.whenReady().then(() => {
   });
 });
 
-app.on('before-quit', () => {
+// will-quit, not before-quit: before-quit comes before the windows close, and the Code Editor's unsaved-changes
+// question (will-prevent-unload above) can still cancel the quit then, which would leave Kinetic open with its builds
+// killed and its recording stopped.  will-quit comes only once every window has closed.  The quit waits (once) for the
+// recording file to be closed, then goes on.
+let quitCleanupDone = false;
+app.on('will-quit', (e) => {
   killAll(); // builds, installs, clones
-  void shutdownRecorder();
+  if (quitCleanupDone) return;
+  quitCleanupDone = true;
+  e.preventDefault();
+  void shutdownRecorder()
+    .catch(() => {})
+    .finally(() => app.quit());
 });
 
 app.on('window-all-closed', () => {
