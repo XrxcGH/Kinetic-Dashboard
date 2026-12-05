@@ -1,0 +1,887 @@
+/* Code Editor workbench.  Tokens only (both themes and custom theme colors work), each with a fallback.  The page is
+   full-bleed (App.tsx FILL_PAGES): it fills the content area and scrolls inside its panes, not as a whole.  The
+   previews have their own sheet (preview.css). */
+
+.ed-pad {
+  height: 100%;
+  overflow: auto;
+  padding: var(--page-pad, 24px);
+}
+
+.ed-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  padding: var(--page-pad, 24px);
+  padding-bottom: var(--space-3, 12px);
+}
+.ed-header {
+  flex: none;
+  margin-bottom: 0;
+}
+.ed-root {
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- shell: activity bar | side | splitter | main */
+.ed-shell {
+  flex: 1 1 0;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.ed-activity {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 48px;
+  padding: 6px 0;
+  background: var(--panel-2);
+  border-right: 1px solid var(--border);
+}
+.ed-activity-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 44px;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.ed-activity-btn:hover {
+  color: var(--text);
+}
+.ed-activity-btn.active {
+  color: var(--text);
+  border-left-color: var(--accent);
+  background: var(--panel-hover);
+}
+.ed-activity-btn:focus-visible {
+  /* A real outline inside the control: --focus-ring is a box-shadow list, not a color, and the global outer ring
+     would be clipped by the scrolling lists, the tab strip, and the shell. */
+  outline: 2px solid var(--accent);
+  box-shadow: none;
+  outline-offset: -3px;
+}
+.ed-activity-badge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  /* The pairs of .btn.warn and .btn.stop: dark text on amber, light text on red (AA in both themes). */
+  color: var(--on-warn, #1a1228);
+  background: var(--warn-btn, var(--warn));
+}
+.ed-activity-badge.err {
+  color: var(--on-stop, #fbf8ff);
+  background: var(--stop-btn, var(--stop));
+}
+
+.ed-side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  max-width: 45%;
+  background: var(--panel);
+}
+.ed-side-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 38px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+.ed-side-title {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.ed-side-head .icon-only {
+  padding: 0 6px;
+}
+.ed-side-head .btn.on {
+  color: var(--accent); /* --accent-text is text on a solid --accent fill (about 1:1 here) */
+  background: var(--accent-soft);
+}
+/* A 24 px grip (WCAG 2.5.8, like the Dashboard side panel's) that takes 12 px of room: it reaches 3 px over the side
+   panel (its scrollbar's clear margin) and 9 px over the main pane (the tabs, breadcrumbs, and gutter start further
+   in).  The 1 px line between the panes is at the main pane's edge, so the room reads as the side panel's; the side
+   panel's header rule runs on to the line. */
+.ed-splitter {
+  flex: none;
+  width: 24px;
+  margin-left: -3px;
+  margin-right: -9px;
+  z-index: 1;
+  cursor: col-resize;
+  background: linear-gradient(var(--border), var(--border)) 14px 0 / 1px 100% no-repeat;
+}
+.ed-splitter:hover,
+.ed-splitter:focus-visible {
+  outline: none;
+  background: linear-gradient(var(--accent), var(--accent)) 13px 0 / 3px 100% no-repeat;
+}
+.ed-side-head {
+  margin-right: -11px;
+  padding-right: 17px;
+}
+
+.ed-side-body {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+.ed-side-note {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ed-ok {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--go);
+  font-size: 13px;
+}
+
+/* ---------------------------------------------------------------- explorer tree */
+.ed-tree-wrap {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 0 12px;
+}
+.ed-tree-empty {
+  padding: 8px 12px;
+}
+.ed-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ed-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding-right: 10px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+.ed-tree-row:hover {
+  background: var(--panel-hover);
+}
+.ed-tree-row.active {
+  background: var(--accent-soft);
+}
+.ed-tree-row:focus-visible {
+  /* A real outline inside the control: --focus-ring is a box-shadow list, not a color, and the global outer ring
+     would be clipped by the scrolling lists, the tab strip, and the shell. */
+  outline: 2px solid var(--accent);
+  box-shadow: none;
+  outline-offset: -2px;
+}
+.ed-tree-chev {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  color: var(--muted);
+  transition: transform var(--dur-fast, 0.12s) var(--ease, ease);
+}
+/* The chevron icon points right (a closed folder); an open folder turns it down. */
+.ed-tree-chev.open {
+  transform: rotate(90deg);
+}
+.ed-tree-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ed-file-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+}
+.ed-file-icon.dir {
+  color: var(--warn);
+}
+.ed-file-icon.java {
+  color: var(--info);
+}
+.ed-file-icon.gradle {
+  color: var(--go);
+}
+.ed-file-icon.md {
+  color: var(--accent);
+}
+/* --warn, not the brand --gold (the same #ffb81c in both themes, about 1.7:1 on the light panel). */
+.ed-file-icon.img {
+  color: var(--warn);
+}
+.ed-dirty-dot {
+  margin-left: auto;
+  padding-left: 6px;
+  color: var(--text-2);
+  font-size: 10px;
+}
+
+/* ---------------------------------------------------------------- search, outline, problems */
+.ed-search-box {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 10px 12px 4px;
+}
+.ed-search-box .input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.ed-toggles {
+  display: flex;
+  gap: 2px;
+}
+.ed-toggle {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ed-toggle:hover {
+  background: var(--panel-hover);
+}
+.ed-toggle.on {
+  color: var(--accent); /* --accent-text is text on a solid --accent fill (about 1:1 here) */
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.ed-results,
+.ed-results ul,
+.ed-outline,
+.ed-outline ul,
+.ed-problems {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ed-result-file {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 12px 2px;
+  font-size: 13px;
+  min-width: 0;
+}
+.ed-result-name {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ed-result-dir {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ed-count {
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--text-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.ed-result-line,
+.ed-outline-item,
+.ed-problem {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 12px 3px 24px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.ed-result-line:hover,
+.ed-outline-item:hover,
+.ed-problem:hover {
+  background: var(--panel-hover);
+}
+.ed-result-line:focus-visible,
+.ed-outline-item:focus-visible,
+.ed-problem:focus-visible {
+  /* A real outline inside the control: --focus-ring is a box-shadow list, not a color, and the global outer ring
+     would be clipped by the scrolling lists, the tab strip, and the shell. */
+  outline: 2px solid var(--accent);
+  box-shadow: none;
+  outline-offset: -2px;
+}
+.ed-result-ln {
+  flex: none;
+  min-width: 3ch;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.ed-result-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+.ed-result-text.cut::before {
+  content: '…';
+}
+.ed-result-text mark {
+  background: var(--warn-soft);
+  color: var(--text);
+  outline: 1px solid var(--warn);
+  border-radius: 2px;
+}
+.ed-outline {
+  padding: 4px 0 12px;
+}
+.ed-outline-item {
+  padding-right: 12px;
+  align-items: center;
+}
+.ed-sym {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--panel-2);
+  color: var(--text-2);
+}
+.ed-sym-class,
+.ed-sym-interface,
+.ed-sym-enum,
+.ed-sym-record {
+  color: var(--info);
+  background: var(--info-soft, var(--panel-2));
+}
+.ed-sym-method,
+.ed-sym-constructor {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.ed-sym-field,
+.ed-sym-enumConstant {
+  color: var(--go);
+  background: var(--go-soft, var(--panel-2));
+}
+.ed-outline-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+.ed-outline-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+.ed-seg {
+  flex: none;
+  margin: 10px 12px 0;
+  width: auto;
+  max-width: calc(100% - 24px);
+  flex-wrap: wrap;
+}
+.ed-crumbs .ed-seg {
+  margin: 0;
+}
+.ed-problem {
+  padding-left: 12px;
+  align-items: flex-start;
+}
+.ed-sev {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 999px;
+}
+.ed-sev-error {
+  color: var(--stop);
+  background: var(--stop-soft, var(--panel-2));
+}
+.ed-sev-warning {
+  color: var(--warn);
+  background: var(--warn-soft, var(--panel-2));
+}
+.ed-sev-info {
+  color: var(--info);
+  background: var(--info-soft, var(--panel-2));
+}
+.ed-problem-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.ed-problem-msg {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.ed-problem-where {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------- main: tabs, breadcrumbs, content, output */
+.ed-main {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.ed-tabs {
+  flex: none;
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: thin;
+}
+.ed-tab {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+  height: 36px;
+  padding: 0 4px 0 0;
+  border-right: 1px solid var(--border);
+  border-top: 2px solid transparent;
+  color: var(--text-2);
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+/* .ed-tab is the visual tab; the role="tab" element inside it holds the icon and name, and the close control is its
+   sibling: a pointer-only span hidden from assistive technology (aria-hidden), because a tablist may own only tabs.
+   Keyboard and screen reader users close a tab with Delete or Ctrl+W. */
+.ed-tab-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+  padding-left: 12px;
+}
+.ed-tab:hover {
+  color: var(--text);
+  background: var(--panel-hover);
+}
+.ed-tab.active {
+  color: var(--text);
+  background: var(--panel);
+  border-top-color: var(--accent);
+}
+.ed-tab-label:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.ed-tab:has(> .ed-tab-label:focus-visible) {
+  /* A real outline inside the tab: --focus-ring is a box-shadow list, not a color, and an outer ring would be
+     clipped by the tab strip. */
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.ed-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ed-tab.dirty .ed-tab-name {
+  font-style: italic;
+}
+.ed-tab-dir {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ed-tab-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.ed-tab-close > * {
+  grid-area: 1 / 1;
+}
+.ed-tab-close .kicon {
+  opacity: 0;
+}
+.ed-tab.active .ed-tab-close .kicon,
+.ed-tab:hover .ed-tab-close .kicon {
+  opacity: 1;
+}
+.ed-tab-dot {
+  display: none;
+  font-size: 11px;
+}
+.ed-tab.dirty .ed-tab-dot {
+  display: block;
+}
+.ed-tab.dirty .ed-tab-close .kicon {
+  opacity: 0;
+}
+.ed-tab.dirty .ed-tab-close:hover .ed-tab-dot {
+  display: none;
+}
+.ed-tab.dirty .ed-tab-close:hover .kicon {
+  opacity: 1;
+}
+.ed-tab-close:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+.ed-crumbs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 3px 10px 3px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.ed-crumb-path {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ed-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 2px;
+}
+/* The chevron icon already points right, toward the next part of the path. */
+.ed-crumb .kicon {
+  opacity: 0.8;
+}
+.ed-crumb.last {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.ed-content {
+  flex: 1 1 0;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+}
+.ed-pane {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ed-content.split > .ed-pane + .ed-pane {
+  border-left: 1px solid var(--border);
+}
+.ed-cm {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+}
+.ed-cm > .cm-editor {
+  height: 100%;
+}
+.ed-output {
+  flex: none;
+  height: clamp(160px, 32%, 360px);
+  min-height: 0;
+  border-top: 1px solid var(--border);
+  padding: 8px;
+  background: var(--panel-2);
+  display: flex;
+  flex-direction: column;
+}
+.ed-output .cd-term-wrap {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ed-output .cd-term {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ed-output .cd-console {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* ---------------------------------------------------------------- welcome */
+.ed-welcome {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4, 16px);
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-5, 20px);
+}
+.ed-keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 6px 24px;
+  width: min(640px, 100%);
+  margin: 0;
+}
+.ed-keys > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.ed-keys dt {
+  flex: none;
+}
+.ed-keys dd {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.ed-page kbd,
+.ed-pad kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong, var(--border));
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- status bar */
+.ed-status {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  min-height: 28px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-2);
+}
+.ed-status .spacer {
+  flex: 1 1 0;
+}
+.ed-status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ed-status-item > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.ed-status-item:not(.static):hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+.ed-status-item.static {
+  cursor: default;
+}
+.ed-status-item.on {
+  color: var(--accent); /* --accent-text is text on a solid --accent fill (about 1:1 here) */
+}
+.ed-status-item:focus-visible {
+  /* A real outline inside the control: --focus-ring is a box-shadow list, not a color, and the global outer ring
+     would be clipped by the scrolling lists, the tab strip, and the shell. */
+  outline: 2px solid var(--accent);
+  box-shadow: none;
+  outline-offset: -2px;
+}
+.ed-font button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.ed-font button:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+/* ---------------------------------------------------------------- quick open */
+.ed-quick-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 12vh;
+  background: color-mix(in srgb, var(--bg) 40%, transparent);
+  -webkit-app-region: no-drag;
+}
+.ed-quick {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, calc(100vw - 48px));
+  max-height: 60vh;
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: var(--radius, 12px);
+  background: var(--panel);
+  box-shadow: var(--shadow-3, 0 18px 48px rgba(0, 0, 0, 0.35));
+  overflow: hidden;
+}
+.ed-quick-input {
+  flex: none;
+  margin: 10px;
+  width: auto;
+}
+.ed-quick-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 6px 8px;
+  overflow: auto;
+}
+.ed-quick-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.ed-quick-item.sel {
+  background: var(--accent-soft);
+}
+.ed-quick-name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.ed-quick-dir {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ed-tree-chev {
+    transition: none;
+  }
+}

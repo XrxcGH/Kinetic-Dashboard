@@ -19,6 +19,7 @@ import AutoBuilderPage from '../autobuilder/AutoBuilderPage';
 import DriveTuningPage from './DriveTuningPage';
 import HardwarePage from './HardwarePage';
 import CodePage from './CodePage';
+import EditorPage from './EditorPage';
 import IntegrationsPage from './IntegrationsPage';
 import LogsPage from './LogsPage';
 import DocsPage from './DocsPage';
@@ -59,6 +60,7 @@ export const pages: PageDef[] = [
   { id: 'autos', label: 'Autos & Field', icon: '⌖', section: 'Tune', component: AutosPage, hint: 'Pick and run autos, watch the robot on the field' },
   { id: 'autobuilder', label: 'Auto Builder', icon: '⤳', section: 'Tune', component: AutoBuilderPage, hint: 'Draw paths on the field and chain them into autos; send them to the robot without a redeploy' },
   { id: 'drivetuning', label: 'Drive Tuning', icon: '⇄', section: 'Tune', component: DriveTuningPage, hint: 'Measure your drivetrain and tune its constants step by step, for any drive library' },
+  { id: 'editor', label: 'Code Editor', icon: '⌨', section: 'Code', component: EditorPage, hint: 'Edit the project code in Kinetic: Java with suggestions and error checks, Markdown documents, and images' },
   { id: 'code', label: 'Code & Deploy', icon: '⇪', section: 'Code', component: CodePage, hint: 'Get code (GitHub, folder, or robot), build, and deploy over Wi-Fi or USB' },
   { id: 'integrations', label: 'Robot Web Apps', icon: '⧉', section: 'Code', component: IntegrationsPage, hint: 'The RC console and the web tools your robot code includes, plus your editors' },
   { id: 'logs', label: 'Logs & Recordings', icon: '☰', section: 'Code', component: LogsPage, hint: 'Robot log, Kinetic messages, and session recording and replay' },

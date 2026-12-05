@@ -99,6 +99,13 @@ const NAV_ICONS: Record<string, ReactNode> = {
       <path {...S} d="M8.6 3.2a6.2 6.2 0 0 1 5.4 5.6M11.8 8.2l2.2.6.6-2.2" />
     </>
   ),
+  // Code Editor: a code window with brackets.
+  editor: (
+    <>
+      <rect {...S} x="1.8" y="2.6" width="12.4" height="10.8" rx="1.6" />
+      <path {...S} d="M6.4 6.4 4.6 8l1.8 1.6M9.6 6.4 11.4 8 9.6 9.6" />
+    </>
+  ),
   // Code & Deploy: upload.
   code: <path {...S} d="M8 10.2V2.6M5 5.4l3-2.8 3 2.8M3 9.6v2.5a1.3 1.3 0 0 0 1.3 1.3h7.4a1.3 1.3 0 0 0 1.3-1.3V9.6" />,
   // Robot Web Apps: a browser window.

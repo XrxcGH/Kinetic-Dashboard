@@ -2,6 +2,12 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- **Code Editor**, a new page: it edits your robot code inside Kinetic. Java gets suggestions as you type (with their imports), snippets for a whole TeleOp or Autonomous OpMode, live checks for common FTC mistakes, and **Check** (Ctrl+F9), which compiles TeamCode with the real compiler and lists the errors in **Problems**. It also searches the whole project, shows Markdown side by side with the document (and exports it as a PDF), and views images.
+- **Code & Deploy**: the **Project** card has tabs for **Overview**, **History**, **Folder**, **GitHub**, and **Robot**. **History** switches branches, tests an older commit (build and deploy it, then go back), undoes a commit with a new commit, starts a branch, and puts uncommitted changes aside and brings them back. Build, Deploy, and Commit are tabs of one **Build & Deploy** card, and the console and step list are in the **Output** card.
+- Fixed: in **Help** and the Markdown preview, a link to a program or script (for example a `.bat` or `.js` file in a cloned repository) shows the file in its folder instead of running it, and a doc can no longer load files from a network share or run script.
+
 ## 1.5.1
 
 1.5.1 is the first published 1.5 release (1.5.0 stopped in its installer build on a robot library test that cannot run on Windows), so these notes cover everything new since 1.4.0.

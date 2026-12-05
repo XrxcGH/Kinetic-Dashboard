@@ -23,7 +23,7 @@ import { startRobotEvents } from './dashboard/robotEvents';
 import { startFieldBridge } from './autobuilder/fieldBridge';
 
 /** Pages that manage their own scrolling and padding (full-bleed). */
-const FILL_PAGES = new Set(['dashboard', 'autobuilder']);
+const FILL_PAGES = new Set(['dashboard', 'autobuilder', 'editor']);
 
 export default function App() {
   const pageId = useNav((s) => s.page);
