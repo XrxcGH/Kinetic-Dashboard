@@ -22,6 +22,7 @@
     "dist:mac:dir": "npm run build && node scripts/prepack.mjs && electron-builder --mac dir --universal",
     "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"tests/**/*.test.mjs\"",
     "icon": "node scripts/make-icon.mjs",
+    "lint:copy": "node scripts/copy-lint/lint.mjs",
     "audit:ui": "node scripts/ui-audit/audit.mjs"
   },
   "build": {

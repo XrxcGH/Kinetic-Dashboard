@@ -1,0 +1,17 @@
+[
+  {"file":"app/src/dashboard/WidgetGallery.tsx","rule":"sentence-case","match":"Field & Vision","text":"Field & Vision"},
+  {"file":"app/src/widgets/basic/ReadoutsWidget.tsx","rule":"plain-latin","match":"e.g.","text":"Topic name, e.g. Drive/Heading"},
+  {"file":"app/src/widgets/basic/RobotStatusWidget.tsx","rule":"sentence-case","match":"X Ready","text":"X Ready"},
+  {"file":"app/src/widgets/basic/form.tsx","rule":"plain-latin","match":"e.g.","text":"Topic name, e.g. Drive/Heading"},
+  {"file":"app/src/widgets/basic/form.tsx","rule":"plain-latin","match":"e.g.","text":"Tunable, e.g. Constants.Arm.kP"},
+  {"file":"app/src/widgets/basic/graphs.tsx","rule":"plain-latin","match":"e.g.","text":"e.g. Applied volts"},
+  {"file":"app/src/widgets/basic/graphs.tsx","rule":"plain-latin","match":"e.g.","text":"e.g. ticks/s"},
+  {"file":"app/src/widgets/basic/robot.tsx","rule":"plain-latin","match":"e.g.","text":"e.g. telemetry, opmode, dashboard"},
+  {"file":"app/src/widgets/basic/robot.tsx","rule":"terms","match":"opmode","text":"e.g. telemetry, opmode, dashboard"},
+  {"file":"app/src/widgets/basic/values.tsx","rule":"plain-latin","match":"e.g.","text":"e.g. in, ticks/s, V"},
+  {"file":"app/src/widgets/special/FieldWidget.tsx","rule":"double-space","match":"X  y","text":"x X  y X in  X"},
+  {"file":"app/src/widgets/special/FieldWidget.tsx","rule":"double-space","match":"in  X","text":"x X  y X in  X"},
+  {"file":"app/src/widgets/special/FieldWidget.tsx","rule":"plain-latin","match":"e.g.","text":"e.g. start, shot spot 2"},
+  {"file":"app/src/widgets/special/ShotTableWidget.tsx","rule":"ellipsis","match":"...","text":"Copy the rows as Java ({30.0, 1150.0}, ...)"},
+  {"file":"app/src/widgets/special/TunerWidgets.tsx","rule":"sentence-case","match":"X XX XError X X","text":"X XX XError X X"}
+]

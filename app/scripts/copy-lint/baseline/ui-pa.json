@@ -1,0 +1,10 @@
+[
+  {"file":"app/src/controllers/ui/fakePad.ts","rule":"sentence-case","match":"Xbox 360 Controller (XInput STANDARD GAMEPAD)","text":"Xbox 360 Controller (XInput STANDARD GAMEPAD)"},
+  {"file":"app/src/pages/AutosPage.tsx","rule":"sentence-case","match":"Open the Auto Builder to draw and change autos; Send to robot updates them without a redeploy","text":"Open the Auto Builder to draw and change autos; Send to robot updates them without a redeploy"},
+  {"file":"app/src/pages/ControllersPage.tsx","rule":"sentence-case","match":"Switch to This laptop","text":"Switch to This laptop"},
+  {"file":"app/src/pages/DriverPage.tsx","rule":"sentence-case","match":"Stop Autonomous OpModes after X","text":"Stop Autonomous OpModes after X"},
+  {"file":"app/src/pages/PracticePage.tsx","rule":"sentence-case","match":"Open Season rules","text":"Open Season rules"},
+  {"file":"app/src/pages/TestDayPage.tsx","rule":"sentence-case","match":"X/ Xsteps done (X%)","text":"X/ Xsteps done (X%)"},
+  {"file":"app/src/pages/driver/gamepad/state.ts","rule":"sentence-case","match":"View (back), Menu (start), and Guide","text":"View (back), Menu (start), and Guide"},
+  {"file":"app/src/practice/ReservePanel.tsx","rule":"sentence-case","match":"Open Season rules","text":"Open Season rules"}
+]

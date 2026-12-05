@@ -1,0 +1,216 @@
+{
+  "$comment": "Copy lint areas (item 6 plan §4; PARALLEL-SCHEDULE-3 amendment A2). One area = one review lane. Every file the lint reads belongs to exactly one area through its globs (paths from the repo root; ** any folders, * any name part, {a,b} either); copyLint.test.mjs fails on a file in no area or in two, so a new folder or guide needs a glob here. The twins area takes single text items out of their file's area: an item whose file is twins[].file and whose symbol is twins[].symbol or lies inside it (extract.mjs symbolMatches), and, when startsWith is given, whose text starts with it. The twin constants are item 6 C8, found from the parity tests named in source. Wave B1 = W2, wave B2 = W3, wave C = W4 (PARALLEL-SCHEDULE-3 §4).",
+  "areas": [
+    {
+      "id": "ui-ab",
+      "lane": "6-ui-ab",
+      "step": "6 S3",
+      "wave": "B1",
+      "title": "Auto Builder UI",
+      "globs": ["app/src/autobuilder/**"]
+    },
+    {
+      "id": "ui-dash",
+      "lane": "6-ui-dash",
+      "step": "6 S4",
+      "wave": "B1",
+      "title": "Dashboard and widgets",
+      "globs": ["app/src/dashboard/**", "app/src/widgets/**", "app/src/pages/DashboardPage.tsx"]
+    },
+    {
+      "id": "ui-shell",
+      "lane": "6-ui-shell",
+      "step": "6 S5",
+      "wave": "B1",
+      "title": "Shell, shared components, and the page list (nav labels and hints)",
+      "globs": ["app/src/shell/**", "app/src/components/**", "app/src/App.tsx", "app/src/main.tsx", "app/src/pages/index.ts"]
+    },
+    {
+      "id": "ui-core",
+      "lane": "6-ui-core",
+      "step": "6 S6",
+      "wave": "B1",
+      "title": "Core libraries: lib, field, robot, mechanisms",
+      "globs": ["app/src/lib/**", "app/src/field/**", "app/src/robot/**", "app/src/mechanisms/**"]
+    },
+    {
+      "id": "ui-pb",
+      "lane": "6-ui-pb",
+      "step": "6 S7",
+      "wave": "B1",
+      "title": "Pages B: Hardware, Logs & Recordings, Code & Deploy, Code Editor, Robot Web Apps, Help, and Settings",
+      "globs": [
+        "app/src/pages/{HardwarePage,LogsPage,CodePage,EditorPage,IntegrationsPage,DocsPage,SettingsPage}.tsx",
+        "app/src/pages/{hardware,logs,code,editor,integrations,docs,settings}/**"
+      ]
+    },
+    {
+      "id": "ui-pa",
+      "lane": "6-ui-pa",
+      "step": "6 S8",
+      "wave": "B1",
+      "title": "Pages A: Drive Station, Controllers, Test Day, Practice Match, Autos & Field, and Shooter & Vision",
+      "globs": [
+        "app/src/pages/{DriverPage,ControllersPage,TestDayPage,PracticePage,AutosPage,ShooterPage}.tsx",
+        "app/src/pages/{driver,testday,autos,shooter}/**",
+        "app/src/controllers/**",
+        "app/src/practice/**"
+      ]
+    },
+    {
+      "id": "ui-tune",
+      "lane": "6-ui-tune",
+      "step": "6 S9",
+      "wave": "B1",
+      "title": "Tuning pages: Drive Tuning, Mechanisms, Tunables, and the tuning modules",
+      "globs": [
+        "app/src/pages/{DriveTuningPage,MechanismsPage,TunablesPage}.tsx",
+        "app/src/pages/{drivetuning,mechanisms,tunables}/**",
+        "app/src/tuning/**"
+      ]
+    },
+    {
+      "id": "ui-elec",
+      "lane": "6-ui-elec",
+      "step": "6 S10",
+      "wave": "B1",
+      "title": "Electron and shared (minus twins), index.html, and the package description",
+      "globs": ["app/electron/**", "app/shared/**", "app/index.html", "app/package.json"]
+    },
+    {
+      "id": "lib",
+      "lane": "6-lib",
+      "step": "6 S11",
+      "wave": "B2",
+      "title": "Java library strings and public Javadoc (minus twins)",
+      "globs": ["robot/src/com/kinetic/**"]
+    },
+    {
+      "id": "doc-start",
+      "lane": "6-doc-start",
+      "step": "6 S12",
+      "wave": "B2",
+      "title": "Docs: start-here set",
+      "globs": ["README.md", "docs/{README,getting-started,robot-setup,dashboard,widgets}.md"]
+    },
+    {
+      "id": "doc-api",
+      "lane": "6-doc-api",
+      "step": "6 S13",
+      "wave": "B2",
+      "title": "Docs: robot API",
+      "globs": ["docs/robot-api.md"]
+    },
+    {
+      "id": "doc-ref",
+      "lane": "6-doc-ref",
+      "step": "6 S14",
+      "wave": "B2",
+      "title": "Docs: reference and operations",
+      "globs": ["docs/{protocol,integrations,code-deploy,code-editor,logs-replay,settings,troubleshooting}.md"]
+    },
+    {
+      "id": "doc-auto",
+      "lane": "6-doc-auto",
+      "step": "6 S15",
+      "wave": "B2",
+      "title": "Docs: autos and controllers",
+      "globs": ["docs/{auto-builder,autos-field,drive-station,controllers}.md"]
+    },
+    {
+      "id": "doc-guides",
+      "lane": "6-doc-guides",
+      "step": "6 S16",
+      "wave": "B2",
+      "title": "Docs: train A and B guides",
+      "globs": ["docs/{drive-tuning,hardware,tuning,shooter-vision,test-day,mechanisms,practice-match,seasons}.md"]
+    },
+    {
+      "id": "doc-meta",
+      "lane": "6-doc-meta",
+      "step": "6 S17",
+      "wave": "B2",
+      "title": "Docs: design, library readmes, changelog (spelling, terms, and Oxford comma only), and the team example (wording only)",
+      "globs": ["DESIGN.md", "robot/README.md", "robot/sdkstubs/README.md", "docs/changelog.md", "docs/examples/**"]
+    },
+    {
+      "id": "java-sim",
+      "lane": "6-twins",
+      "step": "6 S18",
+      "wave": "C",
+      "title": "Simulator strings (matched to the robot's in the same step as the twins)",
+      "globs": ["robot/sim/src/**"]
+    },
+    {
+      "id": "twins",
+      "lane": "6-twins",
+      "step": "6 S18",
+      "wave": "C",
+      "title": "Twin strings (item 6 C8): edited once on the Java, simulator, and TypeScript sides together",
+      "globs": [],
+      "twins": [
+        {
+          "file": "app/shared/protocol.ts",
+          "symbol": "DEVICE_TESTER_CHECKS",
+          "source": "app/tests/deviceTesterChecks.test.mjs"
+        },
+        {
+          "file": "app/shared/protocol.ts",
+          "symbol": "SIGN_CHECK_RESULTS",
+          "source": "app/tests/deviceTesterChecks.test.mjs"
+        },
+        {
+          "file": "app/shared/protocol.ts",
+          "symbol": "PAIR_NUDGE_STATUSES",
+          "source": "app/tests/deviceTesterChecks.test.mjs"
+        },
+        {
+          "file": "robot/src/com/kinetic/ftc/KineticDeviceTester.java",
+          "symbol": "KineticDeviceTester",
+          "source": "app/tests/deviceTesterChecks.test.mjs (result texts and props) and robot/sim/test/com/kinetic/sim/DeviceTesterSimTest.java (the simulator repeats every tester text, refusal, and telemetry line)"
+        },
+        {
+          "file": "robot/src/com/kinetic/core/KineticCore.java",
+          "symbol": "KineticCore.handleHwSet",
+          "startsWith": "hwSet needs prop: ",
+          "source": "app/tests/deviceTesterChecks.test.mjs"
+        },
+        {
+          "file": "app/shared/protocol.ts",
+          "symbol": "DEVICE_TESTER_OPMODE",
+          "source": "app/tests/mechanismTuningOpMode.test.mjs (OpMode names shared with KineticCore.java)"
+        },
+        {
+          "file": "app/shared/protocol.ts",
+          "symbol": "DRIVE_TUNING_OPMODE",
+          "source": "app/tests/mechanismTuningOpMode.test.mjs"
+        },
+        {
+          "file": "app/shared/protocol.ts",
+          "symbol": "MECHANISM_TUNING_OPMODE",
+          "source": "app/tests/mechanismTuningOpMode.test.mjs"
+        },
+        {
+          "file": "robot/src/com/kinetic/core/KineticCore.java",
+          "symbol": "KineticCore.DEVICE_TESTER_OPMODE",
+          "source": "app/tests/mechanismTuningOpMode.test.mjs"
+        },
+        {
+          "file": "robot/src/com/kinetic/core/KineticCore.java",
+          "symbol": "KineticCore.DRIVE_TUNING_OPMODE",
+          "source": "app/tests/mechanismTuningOpMode.test.mjs"
+        },
+        {
+          "file": "robot/src/com/kinetic/core/KineticCore.java",
+          "symbol": "KineticCore.MECHANISM_TUNING_OPMODE",
+          "source": "app/tests/mechanismTuningOpMode.test.mjs"
+        },
+        {
+          "file": "robot/src/com/kinetic/KineticRoles.java",
+          "symbol": "KineticRoles",
+          "source": "app/tests/protocolRoles.test.mjs (role constants and their Javadoc pair with TOPIC_ROLES)"
+        }
+      ]
+    }
+  ]
+}

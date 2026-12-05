@@ -1,0 +1,7 @@
+[
+  {"file":"app/src/pages/MechanismsPage.tsx","rule":"sentence-case","match":"Set in Calibrate","text":"Set in Calibrate","count":2},
+  {"file":"app/src/pages/drivetuning/ApplyStep.tsx","rule":"sentence-case","match":"Continue to Confirm","text":"Continue to Confirm"},
+  {"file":"app/src/pages/drivetuning/SetupStep.tsx","rule":"sentence-case","match":"Continue to Run tests","text":"Continue to Run tests"},
+  {"file":"app/src/pages/mechanisms/CalibrateStep.tsx","rule":"sentence-case","match":"How far it moved from Zero to the X","text":"How far it moved from Zero to the X"},
+  {"file":"app/src/pages/mechanisms/CalibrateStep.tsx","rule":"sentence-case","match":"Mark Zero","text":"Mark Zero"}
+]
