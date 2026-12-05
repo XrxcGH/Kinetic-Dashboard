@@ -6,13 +6,13 @@ The page has three parts:
 
 | Part | Tabs |
 |---|---|
-| **Project** | **Overview** (the folder, git status, the library, and editors), **History** (branches and commits), and the three ways to get code: **Folder**, **GitHub**, and **Robot**. |
+| **Project** | **Overview** (the folder, Git status, the library, and editors), **History** (branches and commits), and the three ways to get code: **Folder**, **GitHub**, and **Robot**. |
 | **Build & Deploy** | **Build**, **Deploy**, and **Commit**. The Commit tab shows how many files changed. |
 | **Output** | The steps of Build & Deploy and the live console of every build, install, and clone, whichever tab is open. |
 
 ## Choose the project
 
-Pick your project folder (the one with `gradlew`, `TeamCode`, and `FtcRobotController`). This page is for **Android Studio** projects. OnBot Java and Blocks programs live on the Control Hub and are edited in the RC console (open it from **Robot Web Apps**), so there is no folder to choose; to add Kinetic to such a robot, see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks).
+Pick your project folder (the one with `gradlew`, `TeamCode`, and `FtcRobotController`). This page is for **Android Studio** projects. OnBot Java and Blocks programs live on the Control Hub and are edited in the Robot Controller console (open it from **Robot Web Apps**), so there is no folder to choose; to add Kinetic to such a robot, see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks).
 
 Git is optional. Without it (or without a GitHub remote), open the project from the **Folder** tab; builds and deploys work the same. **Overview** shows the branch, uncommitted files, the last commit, and whether you are ahead of or behind GitHub. **Edit code** opens the [Code Editor](code-editor.md); **Open in Android Studio**, **Open in VS Code**, and **Show folder** open the same folder elsewhere.
 
@@ -22,9 +22,9 @@ The **History** tab is for trying changes and going back. Nothing on it rewrites
 
 - **Switch branches.** Pick a branch (yours, or one on GitHub from the last fetch) and press **Switch**. **New branch…** starts a branch at the current commit, so you can try something without touching the branch the team drives with.
 - **Test an older version.** Every commit has **Test this version**: Kinetic checks out that commit, and you build and deploy it as usual. A banner says you are testing an older version, and **Back to *branch*** returns to where you were. The list keeps showing that branch's commits, so you can step to the next or previous version. To keep working from an older commit, use **Start a branch here…**: commits made while testing belong to no branch, so the **Commit** tab asks you to start one first, and leaving the older version with such commits offers to keep them on a new branch (or, if you choose, to leave them behind, which Kinetic cannot undo).
-- **Undo a commit.** **Undo…** adds a new commit that reverses the chosen one (git revert). The original stays in the history, so an undo can be undone. If later commits changed the same lines, the commit is already undone, or git does not know your name and email yet, Kinetic stops and changes nothing. It also changes nothing while another git tool has a revert or cherry-pick in progress, even one that stopped part of the way through several commits: finish it (or abort it) in that tool first. Merge commits (like "Merge pull request #12") have no **Undo**: undo the commits they brought in, one at a time.
+- **Undo a commit.** **Undo…** adds a new commit that reverses the chosen one (`git revert`). The original stays in the history, so an undo can be undone. If later commits changed the same lines, the commit is already undone, or Git does not know your name and email yet, Kinetic stops and changes nothing. It also changes nothing while another Git tool has a revert or cherry-pick in progress, even one that stopped part of the way through several commits: finish it (or abort it) in that tool first. Merge commits (like "Merge pull request #12") have no **Undo**: undo the commits they brought in, one at a time.
 - **Changes** shows what a commit changed, and the branch button starts a branch at that commit.
-- **Put changes aside.** Switching needs a clean folder, so when you have uncommitted changes Kinetic offers to put them aside first (git stash). They are listed on the tab; **Bring back** restores them on the branch you are on (go back to a branch first when you are testing an older version). If they conflict with that version, Kinetic brings nothing back and keeps them in the list, and your own uncommitted changes and files stay exactly as they were; the message says whether to bring them back on the branch they were put aside on, or (when that branch moved on since) to compare them by hand. It also brings nothing back when a file they change has staged changes (ready to commit, for example after a commit that failed) or uncommitted changes of yours, or when a new file in the put-aside copy already exists; the message names the files and says what to do first. Staged changes to other files stay as they are. If git stops part-way because another program has a file open, Kinetic undoes the part that went in, brings nothing back, and names the file to close. If Kinetic cannot fully undo a conflict or a stopped bring-back (for example, another program has a file locked), it says so and names the files that still hold some of the put-aside changes.
+- **Put changes aside.** Switching needs a clean folder, so when you have uncommitted changes Kinetic offers to put them aside first (`git stash`). They are listed on the tab; **Bring back** restores them on the branch you are on (go back to a branch first when you are testing an older version). If they conflict with that version, Kinetic brings nothing back and keeps them in the list, and your own uncommitted changes and files stay exactly as they were; the message says whether to bring them back on the branch they were put aside on, or (when that branch moved on since) to compare them by hand. It also brings nothing back when a file they change has staged changes (ready to commit, for example after a commit that failed) or uncommitted changes of yours, or when a new file in the put-aside copy already exists; the message names the files and says what to do first. Staged changes to other files stay as they are. If Git stops part-way because another program has a file open, Kinetic undoes the part that went in, brings nothing back, and names the file to close. If Kinetic cannot fully undo a conflict or a stopped bring-back (for example, another program has a file locked), it says so and names the files that still hold some of the put-aside changes.
 
 ## Get code: three ways
 
@@ -44,7 +44,7 @@ The **Robot** tab also compares the robot's commit with your folder: "The robot 
 
 The result is `TeamCode/build/outputs/apk/debug/TeamCode-debug.apk`, the same file Android Studio makes; **Show in folder** (**Show in Finder** on a Mac) opens its folder.
 
-Kinetic runs the project's own Gradle wrapper: `gradlew.bat` on Windows, `./gradlew` on a Mac. The tools each laptop needs (JDK 17, adb, and optionally git) are listed in [What the laptop needs to build and deploy](robot-setup.md#what-the-laptop-needs-to-build-and-deploy).
+Kinetic runs the project's own Gradle wrapper: `gradlew.bat` on Windows, `./gradlew` on a Mac. The tools each laptop needs (JDK 17, adb, and optionally Git) are listed in [What the laptop needs to build and deploy](robot-setup.md#what-the-laptop-needs-to-build-and-deploy).
 
 ### On a Mac
 
@@ -62,9 +62,9 @@ Kinetic runs the project's own Gradle wrapper: `gradlew.bat` on Windows, `./grad
 
 **Install last build** installs the APK from the last build without building again, and **Install an .apk…** installs any APK file you choose. With **Restart the robot app after install** on, Kinetic restarts the Robot Controller app so the new code runs.
 
-## Build & Deploy in one click
+## Build & deploy in one click
 
-**Build & Deploy** builds, installs, restarts the robot app, waits for Kinetic to reconnect, and checks that the robot now reports the commit you built (without git it compares the build time; without `kinetic.gradle` the check is skipped, not failed). Each step shows ✓, ✕, or a spinner. If a step fails, the console shows why and the later steps do not run.
+**Build & Deploy** builds, installs, restarts the robot app, waits for Kinetic to reconnect, and checks that the robot now reports the commit you built (without Git it compares the build time; without `kinetic.gradle` the check is skipped, not failed). Each step shows ✓, ✕, or a spinner. If a step fails, the console shows why and the later steps do not run.
 
 ## Write tuned values into the code
 

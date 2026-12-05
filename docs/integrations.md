@@ -8,8 +8,8 @@ The **Robot Web Apps** page opens the robot's own web pages inside Kinetic (in t
 | FTC Dashboard | `http://192.168.43.1:8080/dash` | If your code also uses FTC Dashboard: its graphs, its camera view, and Road Runner's tuning OpModes. Works with or without the Kinetic library. |
 | Panels | `http://192.168.43.1:8001` | If your code also uses Panels. |
 | Pedro Pathing tuner | `http://192.168.43.1:10158` | If your code uses Pedro Pathing: its tuning procedures (Mecanum, Pinpoint, Foresight). It answers only while Pedro's AutoTune OpMode runs (ports 10158 and 12649). |
-| Limelight UI | `http://192.168.43.1:5801` | If your robot has a Limelight 3A: pipelines, exposure, and AprilTag filters. Kinetic's robot library forwards it while the Limelight is in the active configuration, unless Panels' or FTC Dashboard's Limelight proxy serves it (see [Running alongside other tools](#running-alongside-other-tools)). With the Limelight plugged into the laptop instead: `http://172.29.0.1:5801` or `http://limelight.local:5801`. |
-| Limelight stream | `http://192.168.43.1:5800` | If your robot has a Limelight 3A: the raw camera stream. |
+| Limelight (through the robot) | `http://192.168.43.1:5801` | If your robot has a Limelight 3A: pipelines, exposure, and AprilTag filters. Kinetic's robot library forwards it while the Limelight is in the active configuration, unless Panels' or FTC Dashboard's Limelight proxy serves it (see [Running alongside other tools](#running-alongside-other-tools)). With the Limelight plugged into the laptop instead: `http://172.29.0.1:5801` or `http://limelight.local:5801`. |
+| Limelight camera stream | `http://192.168.43.1:5800` | If your robot has a Limelight 3A: the raw camera stream. |
 
 The main list holds the Robot Controller console, the apps your project uses (Kinetic reads the Gradle files of the project folder for FTC Dashboard, Road Runner, Pedro Pathing, and Panels, and looks for a Limelight 3A on the robot), and any other app that answers. The rest wait, collapsed, under **Not found on this robot** with a neutral **Not running** badge; that is expected for apps your robot does not use. Kinetic keeps checking them, and one that starts answering moves up. FTC Dashboard is the exception: the Robot Controller answers at its address whether or not the code includes it, so it moves up only when the project names the library.
 
@@ -36,7 +36,7 @@ Kinetic can share the robot code with other dashboards and libraries. Each tool 
 | **NextFTC commands, NextControl, and Ivy** | None | Lists them. | Nothing. |
 | **FTCLib and SolversLib** | None | Reads their motors with `Kinetic.motor` and drives them in Kinetic autos. | Nothing. |
 | **Pedro Pathing AutoTune** | 10158 and 12649, only while its AutoTune OpMode runs | Lists it, and opens its page on **Robot Web Apps**. | Nothing. |
-| **REV Hardware Client** | None (an app on the laptop) | Starts it from **Tools on this laptop**. Both use adb. | Close it before you deploy from Kinetic. |
+| **REV Hardware Client** | None (an app on the laptop) | Starts it from **Desktop tools**. Both use adb. | Close it before you deploy from Kinetic. |
 
 The Robot Controller's own web server uses 8080 the whole time, and the Limelight 3A itself serves its stream on 5800 and its UI on 5801. Kinetic never moves its own server to ports 5800 to 5809 (the Limelight), 8000 (FTC Dashboard), 8001 or 8002 (Panels), or 8080.
 
@@ -58,7 +58,7 @@ None of this has been measured on a Control Hub yet. The Panels and NextFTC beha
 
 Kinetic is a practice, pit, and test-day tool. During matches, the FTC rules allow only the Driver Station on the robot's network, and they prohibit third-party telemetry tools, Kinetic included (see [Match rules](controllers.md#match-rules)). Before the event:
 
-1. **Turn on Kinetic's competition mode.** On the Driver Station, INIT the OpMode **Kinetic Competition Mode** (group "Kinetic"), read the state it shows, and press START. Or create the flag file `/sdcard/FIRST/kinetic.competition`. Kinetic's server, its Limelight forwarders, and its camera view then stay off until you turn competition mode off again. Turn it on in the app too (**Settings → Network**). [At competitions](getting-started.md#at-competitions) has every step.
+1. **Turn on Kinetic's competition mode.** On the Driver Station, INIT the OpMode **Kinetic Competition Mode** (group "Kinetic"), read the state it shows, and press START. Or create the flag file `/sdcard/FIRST/kinetic.competition`. Kinetic's server, its Limelight forwarders, and its camera view then stay off until you turn competition mode off again. Turn it on in the app too (**Settings > Network**). [At competitions](getting-started.md#at-competitions) has every step.
 2. **Turn off FTC Dashboard** with its own switch, if your code uses it: see FTC Dashboard's [competition page](https://acmerobotics.github.io/ftc-dashboard/competition). Kinetic's competition mode does not turn it off.
 3. **Turn off Panels** with its **Enable/Disable Panels** OpMode, if your code uses it. Kinetic's competition mode does not turn it off.
 4. **Leave NextFTC's server the way your team set it.** Kinetic never changes NextFTC's settings, so check them yourself against the [Match rules](controllers.md#match-rules).
