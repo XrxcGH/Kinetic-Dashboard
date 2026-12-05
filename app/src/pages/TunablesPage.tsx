@@ -603,7 +603,7 @@ export default function TunablesPage() {
 
   const previewWrite = async (dirOverride?: string) => {
     if (!isElectron) {
-      notify('Writing to your code needs the Kinetic desktop app, because it edits the .java files in your project folder.', 'warn');
+      notify('Writing to your code needs the Kinetic desktop app, because it edits the .java and .kt files in your project folder.', 'warn');
       return;
     }
     const changes = modifiedFields.map((f) => ({ className: f.className, field: f.name, type: f.type, value: f.value }));
@@ -679,7 +679,7 @@ export default function TunablesPage() {
           title={
             isElectron
               ? 'Rewrite the field declarations in your Java code with the current values (preview first)'
-              : 'Needs the Kinetic desktop app: it edits the .java files in your project folder'
+              : 'Needs the Kinetic desktop app: it edits the .java and .kt files in your project folder'
           }
         >
           {busy !== 'write' && <Icon d={IC.code} size={15} />} Write to code…
