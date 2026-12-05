@@ -2,6 +2,20 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## 1.6.0
+
+- **Mechanisms**, a new page: it sets up, checks, and tunes one lift, arm, turret, flywheel, roller, or servo at a time. It measures where the ends are, confirms every motor and encoder turns the right way, finds starting gains with short robot tests, lets you tune them live, and writes one Java class into your code after you preview it. Tests run only with the hold-to-run button, and **STOP** is always on screen. It works with the simulator's `--profile mechanisms` too.
+- **Kinetic Mechanism Tuning**, a new robot OpMode: the Mechanisms page's tests run while it is in INIT or running (**INIT Mechanism Tuning** starts it). It knows no device names and puts every motor back the way it found it.
+- **Practice Match**, a new page: a match clock (AUTO, the transition, and TELEOP, with tones if you want them), a scoring panel built from your season rules, a live total with ranking point progress, and an event list with **Undo** and notes. After the match, **Review** the points at rest. **Save to log** keeps the match on this laptop, **Save to project** writes it as Markdown, and you can export a match as Markdown, CSV, or JSON, or a whole day as Markdown or CSV. **Follow the robot** starts the match when your Autonomous OpMode starts.
+- Replay: a recorded practice match shows its marks (the match start, each phase, timer cues, and shots) and shaded **Match phases** bands for AUTO, the transition, and TELEOP, with the phase written in each band. The Dashboard **Match timer** has a **Practice match** mode.
+- **Season rules**: the new setting in **Settings > Project** picks a season pack, the game's match periods, timer cues, scoring, ranking points, and fouls as data. The **BIOBUZZ 2026-27** pack comes with Kinetic, and you can import the pack for another season, so Kinetic works for any FTC season. The Match timer, Drive Station, Autos & Field, Auto Builder, the shot log, and Practice Match all read it.
+- Shot log: each shot now also records the robot's pose (x, y, and heading), the battery volts, and whether the shot was legal (the launch-area check from the season rules), with the practice match and its phase. These are new columns in the CSV and new text in the Markdown export, and **Add a row per launch** follows your robot's launch count.
+- **Test Day**: new **Mechanisms** and **Practice match** buttons in the toolbar, and the starter checklist has a practice match step, which attaches the saved match's summary to that step.
+- Fixed: a starter checklist that is not saved as a file stays open when you go to Drive Tuning, Mechanisms, or Practice Match from the Test Day toolbar and come back (until the app closes). Once you choose a project folder, Test Day opens that project's checklist, or saves this one as `docs/TEST_DAY.md` with your results when the project has none.
+- Robot library: mechanism control for the new page (`Kinetic.mechanismControl`, with motion profiles and gains in volts) and `Kinetic.gains`, the seven live gains the Mechanisms page edits. See "Mechanism control" in the robot API guide.
+- Robot library: game count roles, `heldCount`, `launchCount`, and `scoreCount`. Practice Match uses them for the pieces your robot holds, tip assist, and scoring chips to confirm, and the shot log uses `launchCount`.
+- Robot library: use **Update Kinetic in this project** (in **Settings > About**, or on the **Robot library** notice after the app updates), then build and deploy.
+
 ## 1.5.1
 
 1.5.1 is the first published 1.5 release (1.5.0 stopped in its installer build on a robot library test that cannot run on Windows), so these notes cover everything new since 1.4.0.
@@ -19,7 +33,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - "Theme" in Settings and the **View** menu is now **Mode** (Ink or Paper); **View → Theme colors…** opens the Theme card.
 - Exported images follow the whole theme (backgrounds and accent), in Ink, Paper, and Print.
 - A custom team color from an earlier version keeps working as a custom theme, and now also tints the backgrounds.
-- Robot library: `Kinetic.loop()`, the hub and loop time topics, the Device Tester's guard, the robot log over Wi-Fi, the **Kinetic Drive Tuning** OpMode, and the port fallback. Use **Update Kinetic in this project** (**Code & Deploy** or **Settings > About**), then build and deploy.
+- Robot library: `Kinetic.loop()`, the hub and loop time topics, the Device Tester's guard, the robot log over Wi-Fi, the **Kinetic Drive Tuning** OpMode, and the port fallback. Use **Update Kinetic in this project** (in **Settings > About**, or on the **Robot library** notice after the app updates), then build and deploy.
 - Robot library: with the hardware monitor on, every analog input's voltage is sent as `HW/<analog>/voltage` (in volts, at most 5 times a second, never in competition mode). The simulator does not publish analog inputs.
 - Robot library: `Robot/LoopMs` has one writer at a time. If your code puts that topic itself, the library leaves it alone and takes it back about 3 s after your code stops, so the two values no longer take turns on the **Loop time** card.
 - Fixed: live graphs keep their history. A sample that arrived a few milliseconds out of order used to clear the line, so a graph showed only its last second or so.
