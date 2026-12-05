@@ -64,7 +64,7 @@ function unreachableText(h: string, ports: number[]) {
   return isLocalHost(h)
     ? `Cannot reach ${whereText(h, ports)}. Is the simulator running on this laptop?`
     : `Cannot reach ${whereText(h, ports)}. Is the laptop on the robot Wi-Fi and the robot app running? ` +
-        'The robot also needs the Kinetic robot library in its code (Help, Put Kinetic in your robot code).';
+        'The robot also needs the Kinetic robot library in its code (Help: Put Kinetic in your robot code).';
 }
 function noLibraryText(h: string, ports: number[]) {
   return (
@@ -372,7 +372,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     switch (msg.t) {
       case 'hello':
         if (msg.protocol !== PROTOCOL_VERSION) {
-          apply({ lastError: `Robot speaks protocol ${msg.protocol}, this app speaks ${PROTOCOL_VERSION}. Update one of them.` });
+          apply({ lastError: `The robot speaks protocol ${msg.protocol}, and this app speaks ${PROTOCOL_VERSION}. Update one of them.` });
         }
         clockOffset = msg.ts - performance.now();
         if (!replayActive && !draft) {

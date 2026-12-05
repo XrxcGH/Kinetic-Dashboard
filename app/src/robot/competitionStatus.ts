@@ -69,7 +69,7 @@ export function competitionOffHint(host?: string): string {
 
 /** The toast after the app turned the setting on while not connected (API-DESIGN 8.6). */
 export const COMPETITION_NOT_TOLD =
-  `The robot was not told. Turn it on there with the Driver Station OpMode '${COMPETITION_OPMODE}', the flag file, or ` +
+  `The robot was not told. Turn it on there with the Driver Station OpMode "${COMPETITION_OPMODE}", the flag file, or ` +
   'Kinetic.competitionMode(true).';
 
 /** The toast when the robot's library is too old to accept the command. */

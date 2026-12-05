@@ -107,7 +107,7 @@ test('banner and toasts: the rule numbers come from MATCH_RULES; the not-told te
   assert.match(b, /^Competition mode: Kinetic will not connect to the robot\. FTC rules R\d+ and R\d+ allow only the Driver Station on the robot's network during matches\.$/);
   assert.equal(
     COMPETITION_NOT_TOLD,
-    "The robot was not told. Turn it on there with the Driver Station OpMode 'Kinetic Competition Mode', the flag file, or Kinetic.competitionMode(true).",
+    'The robot was not told. Turn it on there with the Driver Station OpMode "Kinetic Competition Mode", the flag file, or Kinetic.competitionMode(true).',
   );
 });
 

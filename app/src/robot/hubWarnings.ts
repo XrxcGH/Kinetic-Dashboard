@@ -19,7 +19,7 @@ export const HUB_WARNING_FIXES: readonly WarningFix[] = [
     keywords: ['not responding', 'unresponsive'],
     fix:
       'A hub stopped answering. Check its power plug and its RS485 or USB cable; the hub LED tells you more ' +
-      '(Help: Hub LED codes).',
+      '(Hub LED codes on the Hardware page).',
   },
   {
     keywords: ['reset', 'lost power', 'power loss'],

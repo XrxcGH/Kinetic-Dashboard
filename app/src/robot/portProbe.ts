@@ -8,6 +8,7 @@
 //
 // Pure, with no runtime imports (only types), so node tests load it directly: callers pass the port constants in.
 import type { ServerConfigInfo, ServerPortInfo } from '../../shared/protocol.ts';
+import { listText } from '../lib/text.ts';
 
 /** localStorage key (robot/store.ts): the port each robot address last connected on, {host: port}. */
 export const ROBOT_PORTS_KEY = 'kinetic.robotPorts';
@@ -113,8 +114,7 @@ export function isKineticHello(msg: unknown): boolean {
 export function portsText(ports: number[]): string {
   const list = ports.length ? ports : [];
   if (list.length <= 1) return `port ${list[0] ?? ''}`.trim();
-  if (list.length === 2) return `ports ${list[0]} and ${list[1]}`;
-  return `ports ${list.slice(0, -1).join(', ')}, and ${list[list.length - 1]}`;
+  return `ports ${listText(list.map(String))}`;
 }
 
 /** Why the robot is on its port, in words: `short` for a details row, `tip` for a tooltip or a card. */

@@ -10,6 +10,7 @@ import { DEFAULT_FOLDER, constantValues, generateMechanism, javaNumber, mechanis
 import { GAIN_KEYS, isPositionType } from './types.ts';
 import type { AnyKineticMechanism, GainKey, HomingKind, MechOutput } from './types.ts';
 import { isJavaIdentifier } from './validate.ts';
+import { listText } from '../lib/text.ts';
 
 // ------------------------------------------------------------------------------------------------ paths
 
@@ -354,7 +355,7 @@ export function addedLines(text: string): string[] {
 export function gitWarning(status: GitFileStatus | null, file: string): string | null {
   if (!status || !status.repo || !status.dirty) return null;
   const base = normalizePath(file).split('/').pop() ?? file;
-  return `${base} has changes that are not committed. Kinetic copies it to ${base}.kinetic-bak before writing, but commit first if you want git to keep your version.`;
+  return `${base} has changes that are not committed. Kinetic copies it to ${base}.kinetic-bak before writing, but commit first if you want Git to keep your version.`;
 }
 
 // ------------------------------------------------------------------------------------------------ read-back (rule 9)
@@ -410,11 +411,8 @@ export function leaveUnsavedNeedsConfirm(from: string, to: string, unsavedCount:
   return unsavedCount > 0 && from === MECHANISMS_PAGE && to !== MECHANISMS_PAGE;
 }
 
-const list = (xs: readonly string[]): string =>
-  xs.length <= 1 ? (xs[0] ?? '') : xs.length === 2 ? `${xs[0]} and ${xs[1]}` : `${xs.slice(0, -1).join(', ')}, and ${xs[xs.length - 1]}`;
-
 /** The leave confirmation's message: which values of which mechanisms are only on the robot. */
 export function leaveUnsavedMessage(unsaved: readonly { name: string; gains: readonly string[] }[]): string {
-  const parts = unsaved.map((u) => `${list(u.gains)} of ${u.name}`);
-  return `${list(parts)} ${unsaved.length === 1 && unsaved[0].gains.length === 1 ? 'was' : 'were'} applied on the robot but not saved. They are lost when the robot restarts. Save them in the Save step first, or leave without saving.`;
+  const parts = unsaved.map((u) => `${listText([...u.gains])} of ${u.name}`);
+  return `${listText(parts)} ${unsaved.length === 1 && unsaved[0].gains.length === 1 ? 'was' : 'were'} applied on the robot but not saved. They are lost when the robot restarts. Save them in the Save step first, or leave without saving.`;
 }
