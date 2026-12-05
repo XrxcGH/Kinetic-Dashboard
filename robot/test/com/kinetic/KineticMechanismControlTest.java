@@ -349,9 +349,165 @@ public class KineticMechanismControlTest {
         assertEquals(KineticRoles.MEASURED, topic("Tpu/Measured").meta().get("role"));
     }
 
+    // ------------------------------------------------------------------------------------------------ phase 2 options
+
+    @Test
+    public void continuousTakesTheShortestPathAcrossTheWrap() {
+        KineticMechanismControl c = control("Wrap", KineticMechanismControl.Type.TURRET).units("deg")
+                .softLimits(0, 180).tolerance(1).continuous(360);
+        c.gains().pid(0.1, 0, 0);
+        // from 350 to 10: 20 forward across the wrap, not 340 back; soft limits do not clamp the goal
+        c.goTo(10);
+        assertEquals(0.1 * 20 / 12, c.update(350, 0, 12, 0.02), EPS);
+        assertEquals(20, c.error(), EPS);
+        assertEquals(370, c.setpoint(), EPS);
+        assertFalse(c.atTarget());
+        // one turn on, the wrapped distance is 0.5: at target, and position() keeps counting
+        c.update(369.5, 0, 12, 0.02);
+        assertEquals(369.5, c.position(), 0);
+        assertEquals(0.5, c.error(), EPS);
+        assertTrue(c.atTarget());
+        // back the other way: from 369.5 (9.5) to 350 is 19.5 back
+        c.goTo(350);
+        assertEquals(350, c.goal(), 0);
+        assertEquals(-0.1 * 19.5 / 12, c.update(369.5, 0, 12, 0.02), EPS);
+        assertEquals(350, c.setpoint(), EPS);
+
+        // profiled: the profile heads forward to the nearest goal and publishes it
+        KineticMechanismControl p = control("WrapProf", KineticMechanismControl.Type.TURRET).units("deg")
+                .continuous(360).profile(90, 180);
+        p.goTo(10);
+        p.update(350, 0, 12, 0.02);
+        p.update(350, 0, 12, 0.02);
+        assertTrue("moving forward", p.setpoint() > 350);
+        assertEquals(370, ((Double) value("WrapProf/Goal")).doubleValue(), 0);
+        for (int i = 0; i < 50; i++) p.update(p.setpoint(), p.velocity(), 12, 0.02);
+        assertEquals("the goal keeps its bits while the reference moves", 370,
+                ((Double) value("WrapProf/Goal")).doubleValue(), 0);
+
+        // off: the plain distance and the soft limits are back
+        c.continuous(0).goTo(350);
+        assertEquals(180, c.goal(), 0);
+    }
+
+    @Test
+    public void velocityRampLimitsTheRate() {
+        KineticMechanismControl c = control("Ramp", KineticMechanismControl.Type.FLYWHEEL).tolerance(10)
+                .velocityRamp(1000);
+        c.gains().set(0, 0, 0, 0, 0.004, 0.001, 0);
+        c.velocity(1500);
+        // starts from the measured speed (0) and moves 1000/s * 0.1 s = 100 per loop; kA sees the ramp rate
+        double p = c.update(0, 0, 12, 0.1);
+        assertEquals(100, c.setpoint(), EPS);
+        assertEquals((0.004 * 100 + 0.001 * 1000) / 12, p, EPS);
+        assertEquals(1500, c.goal(), 0);
+        double pos = 0;
+        for (int i = 2; i <= 14; i++) {
+            pos += c.setpoint() * 0.1;
+            c.update(pos, c.setpoint(), 12, 0.1);
+            assertEquals(100.0 * i, c.setpoint(), EPS);
+        }
+        // measured at the target while the reference is still at 1400 (no time passes): not yet at target
+        c.update(pos, 1500, 12, 0);
+        assertEquals(1400, c.setpoint(), EPS);
+        assertFalse("waits for the ramp", c.atTarget());
+        pos += c.setpoint() * 0.1;
+        c.update(pos, 1495, 12, 0.1);
+        assertEquals("reaches the target exactly", 1500, c.setpoint(), 0);
+        assertTrue(c.atTarget());
+        // a lower target ramps down at the same rate
+        c.velocity(1000);
+        c.update(pos + 150, 1500, 12, 0.1);
+        assertEquals(1400, c.setpoint(), EPS);
+        // off: the reference jumps to the target
+        c.velocityRamp(0);
+        c.update(pos + 290, 1400, 12, 0.1);
+        assertEquals(1000, c.setpoint(), 0);
+    }
+
+    @Test
+    public void bangBangBelowAndAboveTarget() {
+        KineticMechanismControl c = control("Bang", KineticMechanismControl.Type.FLYWHEEL).maxPower(0.8)
+                .bangBang(true, 0.9);
+        c.gains().set(0.01, 0.5, 0.001, 0.12, 0.004, 0, 0);
+        c.velocity(1500);
+        // below the target: full forward power (maxPower), no PID
+        assertEquals(0.8, c.update(0, 1400, 12, 0.02), 0);
+        // above the target: 0.9 x feedforward, no P, I, or D
+        double ff = 0.12 + 0.004 * 1500;
+        assertEquals(0.9 * ff / 12, c.update(31, 1550, 12, 0.02), EPS);
+        // NaN scale uses the default 0.9; never reverse, even with a feedforward below 0
+        c.bangBang(true, Double.NaN);
+        assertEquals(0.9 * ff / 12, c.update(62, 1550, 12, 0.02), EPS);
+        c.gains().set(0, 0, 0, 0, -0.004, 0, 0);
+        assertEquals(0, c.update(93, 1550, 12, 0.02), 0);
+        // a target of 0 sends 0, even when the wheel reads slightly backward
+        c.velocity(0);
+        assertEquals(0, c.update(93, -5, 12, 0.02), 0);
+        // off: feedforward plus PID again
+        c.gains().set(0.01, 0, 0, 0, 0.004, 0, 0);
+        c.bangBang(false, 0.9).velocity(1000);
+        assertEquals((0.004 * 1000 + 0.01 * 100) / 12, c.update(93, 900, 12, 0), EPS);
+
+        // with a ramp, a target of 0 sends 0 at once (the wheel coasts) while the reference ramps down
+        KineticMechanismControl down = control("BangDown", KineticMechanismControl.Type.FLYWHEEL).bangBang(true, 0.9)
+                .velocityRamp(1000);
+        down.gains().set(0, 0, 0, 0.12, 0.004, 0, 0);
+        down.velocity(0);
+        assertEquals(0, down.update(0, 1500, 12, 0.1), 0);
+        assertEquals(1400, down.setpoint(), EPS);
+        assertEquals(0, down.update(100, 1200, 12, 0.1), 0);
+
+        // FLYWHEEL only: a roller ignores it
+        KineticMechanismControl r = control("BangRoller", KineticMechanismControl.Type.ROLLER).bangBang(true, 0.9);
+        r.gains().set(0.01, 0, 0, 0, 0.004, 0, 0);
+        r.velocity(1000);
+        assertEquals((0.004 * 1000 + 0.01 * 100) / 12, r.update(0, 900, 12, 0.02), EPS);
+    }
+
+    @Test
+    public void atSpeedBandIsAsymmetricWithAFloor() {
+        KineticMechanismControl c = control("Band", KineticMechanismControl.Type.FLYWHEEL).tolerance(1)
+                .atSpeedBand(0.05, 0.10, 20);
+        // at 1000: 50 below and 100 above (the tolerance of 1 is not used)
+        c.velocity(1000);
+        assertTrue(band(c, 950));
+        assertFalse(band(c, 949));
+        assertTrue(band(c, 1100));
+        assertFalse(band(c, 1101));
+        // at 100 the floor of 20 wins on both sides
+        c.velocity(100);
+        assertTrue(band(c, 80));
+        assertFalse(band(c, 79));
+        assertTrue(band(c, 120));
+        assertFalse(band(c, 121));
+        // a reverse target: "below" is slower (toward 0), "above" is faster
+        c.velocity(-1000);
+        assertTrue(band(c, -950));
+        assertFalse(band(c, -949));
+        assertTrue(band(c, -1100));
+        assertFalse(band(c, -1101));
+        // turned off: the tolerance is back
+        c.atSpeedBand(-1, 0, 0).velocity(1000);
+        assertFalse(band(c, 990));
+        assertTrue(band(c, 1000.5));
+
+        // FLYWHEEL only: a roller uses its tolerance (none here, so never at target)
+        KineticMechanismControl r = control("BandRoller", KineticMechanismControl.Type.ROLLER)
+                .atSpeedBand(0.05, 0.10, 20);
+        r.velocity(1000);
+        assertFalse(band(r, 1000));
+    }
+
+    /** One update at this measured speed (position held), then atTarget(). */
+    private static boolean band(KineticMechanismControl c, double speed) {
+        c.update(0, speed, 12, 0);
+        return c.atTarget();
+    }
+
     // ------------------------------------------------------------------------------------------------ allocation
 
-    private static com.sun.management.ThreadMXBean allocationBean() {
+    static com.sun.management.ThreadMXBean allocationBean() {
         ThreadMXBean b = ManagementFactory.getThreadMXBean();
         if (!(b instanceof com.sun.management.ThreadMXBean)) return null;
         com.sun.management.ThreadMXBean sb = (com.sun.management.ThreadMXBean) b;
@@ -361,7 +517,7 @@ public class KineticMechanismControlTest {
     }
 
     /** Bytes allocated by the best of three runs of n loops (a JIT recompilation can allocate a little in one run). */
-    private static long allocated(com.sun.management.ThreadMXBean bean, Runnable loop, int n) {
+    static long allocated(com.sun.management.ThreadMXBean bean, Runnable loop, int n) {
         long id = Thread.currentThread().getId();
         for (int i = 0; i < 20000; i++) loop.run();
         long b0 = bean.getThreadAllocatedBytes(id);
