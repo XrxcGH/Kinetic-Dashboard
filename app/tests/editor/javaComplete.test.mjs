@@ -261,3 +261,41 @@ test('annotations, annotation elements, declaration names, and import paths', ()
   assert.ok(imp.labels.includes('com.qualcomm.robotcore.hardware.DcMotorEx'));
   assert.equal(imp.result.from, 'package a;\nimport '.length);
 });
+
+test('a module word used as a name (Pose2 to, int with) does not break completion, and ranges are in the document', () => {
+  // @lezer/java reads to, with, uses... as module keywords; completion parses the masked text (same length).
+  const route = (body) => opMode(body, `private Pose2 last;
+    double moveSeconds(Pose2 from, Pose2 to) { return from.distanceTo(to); }
+    int with = 1;
+    private Pose2 goal;
+    double lookahead() { return 0; }`) + `
+class Pose2 {
+    public double x;
+    public double distanceTo(Pose2 other) { return 0; }
+}
+`;
+  // Members declared after the module word are still found, with their names as written.
+  const all = complete(route('lo|'), { explicit: true });
+  for (const m of ['lookahead', 'goal', 'with', 'moveSeconds', 'last']) assert.ok(all.labels.includes(m), m);
+  assert.ok(!all.labels.some((l) => /\$/.test(l)), 'no masked spelling is offered');
+  assert.equal(all.result.from, all.pos - 2, 'the range starts at the word, in the document as written');
+  assert.ok(complete(route('goal.|')).labels.includes('distanceTo'), 'a field declared after `Pose2 to`');
+  assert.ok(complete(route('with|'), { explicit: true }).labels.includes('with'));
+  // `to` itself, a parameter: its members, and the word as written in the range.
+  const inParam = route('').replace('return from.distanceTo(to);', 'return to.| 0;');
+  const p = complete(inParam);
+  assert.ok(p.labels.includes('distanceTo'), 'members of the parameter named to');
+  assert.equal(p.state.sliceDoc(p.pos - 3, p.pos), 'to.');
+  assert.equal(resolveReceiverType(p.state, p.pos - 1, null, PATH), 'Pose2');
+  // Before the editor finished parsing, and still quiet inside a comment that says "to".
+  assert.ok(complete(route('goal.|'), { parse: false }).labels.includes('distanceTo'));
+  assert.equal(complete(route('// go to goal.|'), { explicit: true }).result, null);
+  // A file whose module words are only in comments and strings keeps the editor's own parse (the fast path).
+  assert.ok(complete(opMode('// drive to the wall\n        String s = "with"; leftFront.|')).labels.includes('setVelocity'));
+});
+
+test('importEdits after a static import of a member named with', () => {
+  const text = 'package a;\n\nimport static a.b.C.with;\n\nclass X { int to = with(1); }\n';
+  const edits = importEdits(text, ['com.qualcomm.robotcore.hardware.DcMotorEx']);
+  assert.deepEqual(edits, [{ from: text.indexOf('import static'), insert: 'import com.qualcomm.robotcore.hardware.DcMotorEx;\n' }]);
+});

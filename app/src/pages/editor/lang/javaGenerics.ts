@@ -220,46 +220,96 @@ export function mapBack(pos: number, spaces: number[]): number {
  */
 const MODULE_WORDS = new Set(['to', 'with', 'uses', 'requires', 'exports', 'opens', 'provides', 'transitive']);
 const IDENT_PART = /[\p{L}\p{N}\p{M}_$]/u;
+/** An identifier, or the start of a comment or a literal (skipped whole with skipLiteral). */
+const WORD_OR_LITERAL = /[\p{L}\p{N}\p{M}_$]+|\/[/*]|["']/gu;
 /** `module a.b {`: the file is a module declaration (module-info.java), where the words are keywords. */
 const MODULE_DECL = /^module\s+[\p{L}_$][\p{L}\p{N}\p{M}_$]*(?:\s*\.\s*[\p{L}_$][\p{L}\p{N}\p{M}_$]*)*\s*\{/u;
 
-/**
- * Each module word used as a name, outside literals and comments, with its last letter written as `$` (to -> t$,
- * with -> wit$): the same length, so positions stay, and not a keyword.  A module declaration is left as it is.
- * unmaskModuleWords turns names read from the masked text back.
- */
-export function maskModuleWords(text: string): string {
-  if (!/\b(?:to|with|uses|requires|exports|opens|provides|transitive)\b/.test(text)) return text;
-  const cuts: number[] = []; // index of the last letter of each word to mask
-  for (let i = 0; i < text.length; ) {
-    const skip = skipLiteral(text, i);
-    if (skip !== i) {
-      i = skip;
-      continue;
-    }
-    if (!IDENT_PART.test(text[i])) {
-      i++;
-      continue;
-    }
-    let j = i + 1;
-    while (j < text.length && IDENT_PART.test(text[j])) j++;
-    const word = text.slice(i, j);
-    if (word === 'module' && MODULE_DECL.test(text.slice(i, i + 400))) return text;
-    if (MODULE_WORDS.has(word)) cuts.push(j - 1);
-    i = j;
-  }
-  if (!cuts.length) return text;
-  let out = '';
-  let last = 0;
-  for (const c of cuts) {
-    out += text.slice(last, c) + '$';
-    last = c + 1;
-  }
-  return out + text.slice(last);
+/** maskModuleWords' text, and each spelling it wrote mapped back to its module word (`t$` -> `to`). */
+export interface ModuleWordMask {
+  text: string;
+  spellings: Record<string, string>;
 }
 
-const UNMASK: Record<string, string> = { t$: 'to', wit$: 'with', use$: 'uses', require$: 'requires', export$: 'exports', open$: 'opens', provide$: 'provides', transitiv$: 'transitive' };
-/** A name or type read from maskModuleWords' text, with the module words written back. */
-export function unmaskModuleWords(s: string): string {
-  return s.includes('$') ? s.replace(/(?<![\p{L}\p{N}\p{M}_$])(?:t|wit|use|require|export|open|provide|transitiv)\$(?![\p{L}\p{N}\p{M}_$])/gu, (m) => UNMASK[m]) : s;
+/**
+ * Same-length spellings for a module word, in order of preference (the last letter written as `$` first): each is a
+ * valid name, and none is a keyword or another module word.
+ */
+function spellingsFor(word: string): string[] {
+  const head = word.slice(0, -1);
+  const tail = word.slice(1);
+  return [...'$_0123456789'].map((c) => head + c).concat([`$${tail}`, `_${tail}`]);
+}
+
+/** A regular expression source matching any of `names` as a whole name (not part of a longer one). */
+function wholeNames(names: string[]): string {
+  return `(?<![\\p{L}\\p{N}\\p{M}_$])(?:${names.map((n) => n.replace(/\$/g, '\\$')).join('|')})(?![\\p{L}\\p{N}\\p{M}_$])`;
+}
+
+/**
+ * Each module word used as a name, outside literals and comments, written with a spelling of the same length that is
+ * not a keyword (to -> t$, with -> wit$), so positions stay.  A spelling already in the file as a name (in code, a
+ * literal, or a comment) is passed over for the next one (t_, t0, ...), so turning names back with `spellings` never
+ * changes a name that was written that way.  A module declaration is left as it is.
+ */
+export function moduleWordMask(text: string): ModuleWordMask {
+  const none: ModuleWordMask = { text, spellings: {} };
+  if (!/\b(?:to|with|uses|requires|exports|opens|provides|transitive)\b/.test(text)) return none;
+  const cuts: { at: number; word: string }[] = []; // start and word of each name to mask
+  const re = new RegExp(WORD_OR_LITERAL.source, WORD_OR_LITERAL.flags);
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const tok = m[0];
+    if (!IDENT_PART.test(tok[0])) {
+      re.lastIndex = Math.max(skipLiteral(text, m.index), m.index + 1);
+      continue;
+    }
+    if (tok === 'module' && MODULE_DECL.test(text.slice(m.index, m.index + 400))) return none;
+    if (MODULE_WORDS.has(tok)) cuts.push({ at: m.index, word: tok });
+  }
+  if (!cuts.length) return none;
+  const spelling = new Map<string, string | null>(); // word -> its spelling, or null when every spelling is taken
+  const spellings: Record<string, string> = {};
+  for (const { word } of cuts) {
+    if (spelling.has(word)) continue;
+    const pick = spellingsFor(word).find((s) => !(s in spellings) && !new RegExp(wholeNames([s]), 'u').test(text)) ?? null;
+    spelling.set(word, pick);
+    if (pick) spellings[pick] = word;
+  }
+  let out = '';
+  let last = 0;
+  for (const { at, word } of cuts) {
+    const s = spelling.get(word);
+    if (!s) continue;
+    out += text.slice(last, at) + s;
+    last = at + word.length;
+  }
+  return last ? { text: out + text.slice(last), spellings } : none;
+}
+
+/** moduleWordMask's text alone (to -> t$, with -> wit$, unless the file already has that name). */
+export function maskModuleWords(text: string): string {
+  return moduleWordMask(text).text;
+}
+
+/** A function that writes back the module words in a name or type read from moduleWordMask's text. */
+export function moduleWordUnmasker(spellings: Readonly<Record<string, string>>): (s: string) => string {
+  const names = Object.keys(spellings);
+  if (!names.length) return (s) => s;
+  const re = new RegExp(wholeNames(names), 'gu');
+  return (s) => s.replace(re, (m) => spellings[m]);
+}
+
+/** The preferred spellings, each module word's last letter written as `$`. */
+const DEFAULT_SPELLINGS: Record<string, string> = {
+  t$: 'to', wit$: 'with', use$: 'uses', require$: 'requires', export$: 'exports', open$: 'opens', provide$: 'provides',
+  transitiv$: 'transitive',
+};
+const unmaskDefault = moduleWordUnmasker(DEFAULT_SPELLINGS);
+
+/**
+ * A name or type with the module words written back: by `spellings` (from moduleWordMask) when given, else by the
+ * preferred spellings (t$ -> to), which are right only for a file that did not already use one of them as a name.
+ */
+export function unmaskModuleWords(s: string, spellings?: Readonly<Record<string, string>>): string {
+  return spellings ? moduleWordUnmasker(spellings)(s) : unmaskDefault(s);
 }

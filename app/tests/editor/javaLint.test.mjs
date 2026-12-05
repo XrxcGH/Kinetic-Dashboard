@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lintJava } from '../../src/pages/editor/lang/javaLint.ts';
-import { maskModuleWords, maskTextBlockEscapes, unmaskModuleWords } from '../../src/pages/editor/lang/javaGenerics.ts';
+import { maskModuleWords, maskTextBlockEscapes, moduleWordMask, unmaskModuleWords } from '../../src/pages/editor/lang/javaGenerics.ts';
 
 /** Findings as { line, text, message, source, severity } for readable assertions. */
 function lint(src) {
@@ -583,4 +583,40 @@ public class A extends LinearOpMode {
   // A helper that does not show it still leaves the warning.
   const quiet = src.replace('private void showTelemetry() { telemetry.update(); }', 'private void showTelemetry() { }');
   assert.equal(bySource(quiet, 'kinetic: telemetry').length, 2);
+});
+
+test('an import named with (or to, uses...) referenced only in Javadoc is not unused', () => {
+  // The import's name is read from the masked text (wit$); Javadoc is not masked, so the names are compared unmasked.
+  const src = `import org.team.util.with;
+import org.team.util.to;
+import org.team.util.uses;
+import static a.b.C.requires;
+
+/** Builds a route: see {@link with} and {@link to#go(int)}. */
+class Route {
+  int n = 1;
+}
+`;
+  const unused = bySource(src, 'kinetic: unused import');
+  assert.deepEqual(unused.map((f) => f.text), ['org.team.util.uses'], 'only the one no comment names (static imports are not checked)');
+  assert.deepEqual(bySource(src, 'kinetic: syntax'), []);
+  // @see counts as well, and a use in code (masked on both sides) still counts.
+  assert.deepEqual(bySource('import org.team.util.with;\n/** @see with */\nclass R {}\n', 'kinetic: unused import'), []);
+  assert.deepEqual(bySource('import org.team.util.with;\nclass R { with w; }\n', 'kinetic: unused import'), []);
+});
+
+test('the module-word mask never writes a spelling the file already has (t$, wit$)', () => {
+  const src = 'class A { int t$ = 1; int wit$ = 2; int f(int to, int with) { return to + with + t$ + wit$; } }';
+  const mask = moduleWordMask(src);
+  assert.equal(mask.text.length, src.length, 'same length, so positions stay');
+  assert.deepEqual(mask.spellings, { t_: 'to', wit_: 'with' });
+  assert.equal(mask.text, 'class A { int t$ = 1; int wit$ = 2; int f(int t_, int wit_) { return t_ + wit_ + t$ + wit$; } }');
+  assert.equal(unmaskModuleWords('t$ t_ wit$ wit_', mask.spellings), 't$ to wit$ with', 'only the spellings this mask wrote');
+  // A spelling found only in a comment or a string is passed over too.
+  assert.deepEqual(moduleWordMask('class A { int to; String s = "t$"; /* t_ */ }').spellings, { t0: 'to' });
+  // Every same-length spelling taken: the word is left as it is rather than collide.
+  const crowded = `class A { int ${[...'$_0123456789'].map((c) => `t${c}`).concat(['$o', '_o']).join(', ')}; int to; }`;
+  assert.equal(maskModuleWords(crowded), crowded);
+  assert.deepEqual(lint(src), []);
+  assert.deepEqual(lint('class A { int t$ = 1; void f(int to) { t$ = to; } }'), []);
 });

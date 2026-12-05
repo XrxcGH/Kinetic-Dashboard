@@ -14,11 +14,12 @@ import {
   type Completion, type CompletionContext, type CompletionResult, type CompletionSource,
 } from '@codemirror/autocomplete';
 import { syntaxTree } from '@codemirror/language';
-import type { ChangeSpec, EditorState } from '@codemirror/state';
+import type { ChangeSpec, EditorState, Text } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { SyntaxNode, Tree } from '@lezer/common';
 import { parser } from '@lezer/java';
 import { FTC_API, OBJECT_MEMBERS, apiImport, apiType, type ApiMember } from './ftcApi.ts';
+import { maskModuleWords } from './javaGenerics.ts';
 import {
   baseTypeName, child, children, declType, indexFile, nodeText,
   type IndexedClass, type IndexedFile, type IndexedMember, type ProjectIndex,
@@ -31,11 +32,37 @@ export interface JavaCompletionOptions {
 
 // ---------------- tree access ----------------
 
-/** The editor's own parse when it covers the document (lang-java uses the same grammar), else a fresh parse. */
+/** Masked parses by document (a Text is immutable), so the several reads in one request scan and parse once. */
+const maskedTrees = new WeakMap<Text, Tree | null>();
+
+/**
+ * The editor's own parse when it covers the document (lang-java uses the same grammar), else a fresh parse.  When the
+ * document uses a module word as a name (`Pose2 to`), which the grammar misreads as a keyword (javaGenerics.ts), it is
+ * a parse of moduleWordMask's text instead: the same length, so every node's offsets are the document's as they are,
+ * and a name read from the document through it comes out as written (`to`, not the masked spelling).
+ */
 function treeOf(state: EditorState): Tree {
+  const doc = state.doc;
+  let masked = maskedTrees.get(doc);
+  if (masked === undefined) {
+    masked = maskedParse(doc.toString());
+    maskedTrees.set(doc, masked);
+  }
+  if (masked) return masked;
   const t = syntaxTree(state);
-  if (t.type.name === 'Program' && t.length >= state.doc.length) return t;
-  return parser.parse(state.doc.toString());
+  if (t.type.name === 'Program' && t.length >= doc.length) return t;
+  return parser.parse(doc.toString());
+}
+
+/** A parse of `text` with its module-word names masked, or null when it has none (the fast path). */
+function maskedParse(text: string): Tree | null {
+  const masked = maskModuleWords(text);
+  return masked === text ? null : parser.parse(masked);
+}
+
+/** `text` parsed, with its module-word names masked (same offsets; see treeOf). */
+function parseMasked(text: string): Tree {
+  return maskedParse(text) ?? parser.parse(text);
 }
 
 const NO_COMPLETE = new Set(['LineComment', 'BlockComment', 'StringLiteral', 'CharacterLiteral', 'TextBlock']);
@@ -681,7 +708,7 @@ interface ImportFacts {
 }
 
 function importFacts(text: string, tree?: Tree): ImportFacts {
-  const t = tree ?? parser.parse(text);
+  const t = tree ?? parseMasked(text);
   const facts: ImportFacts = { pkg: '', pkgEnd: -1, imports: [] };
   for (const c of children(t.topNode)) {
     if (c.name === 'PackageDeclaration') {

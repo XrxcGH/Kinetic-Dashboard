@@ -260,3 +260,23 @@ test('an @Utility OpMode is indexed as an OpMode', () => {
   const src = '@Utility(name = "Test Gamepad")\npublic class U extends OpMode { public void init() {} public void loop() {} }';
   assert.deepEqual(indexFile('U.java', src).classes[0].opMode, { kind: 'Utility', name: 'Test Gamepad', group: '', disabled: false });
 });
+
+test('a name really spelled t$ or wit$ stays as written next to a module word used as a name', () => {
+  const src = `package org.firstinspires.ftc.teamcode;
+public class Spellings {
+  int t$ = 1;
+  double wit$;
+  double moveSeconds(Pose2 from, Pose2 to) { return t$; }
+  int with = 2;
+  String transitiv$() { return "transitive"; }
+  int transitive;
+}`;
+  const cls = indexFile('S.java', src).classes[0];
+  const names = ['t$', 'wit$', 'moveSeconds', 'with', 'transitiv$', 'transitive'];
+  assert.deepEqual(cls.members.map((m) => m.name), names);
+  assert.deepEqual(cls.members[2].params, [{ type: 'Pose2', name: 'from' }, { type: 'Pose2', name: 'to' }]);
+  for (const m of cls.members) assert.equal(src.slice(m.nameFrom, m.nameTo), m.name, `${m.name} at its own offsets`);
+  assert.deepEqual(outline(src)[0].children.map((c) => c.name), names);
+  const def = findDefinition(buildProjectIndex([{ path: 'S.java', text: src }]), 't$');
+  assert.equal(def.length, 1, 'the definition of t$ is t$ alone, not the masked to');
+});

@@ -8,7 +8,7 @@
 import { parser } from '@lezer/java';
 import type { SyntaxNode, Tree } from '@lezer/common';
 import { child, children, readAnnotations, readModifiers } from './projectIndex.ts';
-import { mapBack, maskModuleWords, maskTextBlockEscapes, splitGenericClosers } from './javaGenerics.ts';
+import { mapBack, maskTextBlockEscapes, moduleWordMask, moduleWordUnmasker, splitGenericClosers } from './javaGenerics.ts';
 
 export interface LintFinding {
   from: number;
@@ -68,16 +68,18 @@ export function lintJava(text: string): LintFinding[] {
   try {
     // Nested generics' closing >> / >>> parse as a shift without this (javaGenerics.ts): lint the split text and map
     // the findings back.  An escaped """ in a text block, and a module word used as a name (`Pose2 to`), are masked first
-    // (same length; parser bugs, javaGenerics.ts).
-    const masked = maskModuleWords(maskTextBlockEscapes(text));
+    // (same length; parser bugs, javaGenerics.ts).  Names compared with comments are written back with `unmask`.
+    const mask = moduleWordMask(maskTextBlockEscapes(text));
+    const masked = mask.text;
+    const unmask = moduleWordUnmasker(mask.spellings);
     let split = splitGenericClosers(masked);
-    if (!split.spaces.length) return lint(masked);
+    if (!split.spaces.length) return lint(masked, undefined, unmask);
     // The split can be wrong: `g(a < b, c < d, e >> f)` is two comparisons and a shift, which the scanner cannot tell
     // from a type by syntax alone.  The split text is linted only when the text as written has errors and the split
     // has fewer.
     const rawTree = parser.parse(masked);
     const rawErrors = countErrors(rawTree);
-    if (rawErrors === 0) return lint(masked, rawTree);
+    if (rawErrors === 0) return lint(masked, rawTree, unmask);
     let splitTree = parser.parse(split.text);
     let splitErrors = countErrors(splitTree);
     // Both have errors (a real nested generic and such a call in one file): each split list on a line with an error
@@ -114,9 +116,9 @@ export function lintJava(text: string): LintFinding[] {
         }
       }
     }
-    if (rawErrors < splitErrors) return lint(masked, rawTree);
-    if (!split.spaces.length) return lint(masked);
-    const found = lint(split.text, splitTree);
+    if (rawErrors < splitErrors) return lint(masked, rawTree, unmask);
+    if (!split.spaces.length) return lint(masked, undefined, unmask);
+    const found = lint(split.text, splitTree, unmask);
     const len = text.length;
     return found.map((f) => {
       const from = Math.min(mapBack(f.from, split.spaces), Math.max(0, len - 1));
@@ -156,7 +158,8 @@ function countErrors(tree: Tree): number {
   return n;
 }
 
-function lint(text: string, parsed?: Tree): LintFinding[] {
+/** `unmask` writes back the module words lintJava masked in a name (comments are never masked). */
+function lint(text: string, parsed?: Tree, unmask: (s: string) => string = (s) => s): LintFinding[] {
   if (typeof text !== 'string' || text.length === 0) return [];
   const tree = parsed ?? parser.parse(text);
   const out: LintFinding[] = [];
@@ -219,7 +222,7 @@ function lint(text: string, parsed?: Tree): LintFinding[] {
 
   out.push(...syntaxFindings(text, errors, open > close));
   checkOpModes(text, classes, out);
-  checkUnusedImports(imports, used, comments, out);
+  checkUnusedImports(imports, used, comments, out, unmask);
 
   const len = text.length;
   const clean: LintFinding[] = [];
@@ -347,13 +350,18 @@ function hasErrorNode(node: SyntaxNode): boolean {
   return false;
 }
 
-function checkUnusedImports(imports: { name: string; from: number; to: number }[], used: Set<string>, comments: string[], out: LintFinding[]) {
+function checkUnusedImports(
+  imports: { name: string; from: number; to: number }[], used: Set<string>, comments: string[], out: LintFinding[],
+  unmask: (s: string) => string,
+) {
   const unused = imports.filter((i) => !used.has(i.name));
   if (!unused.length) return;
-  // Javadoc references ({@link Foo}, @see Foo) count as uses, as they do in IDEs.
+  // Javadoc references ({@link Foo}, @see Foo) count as uses, as they do in IDEs.  Comments are never masked, so the
+  // name is compared as written (`with`, not the masked `wit$`).
   const docs = comments.filter((c) => c.includes('@link') || c.includes('@see') || c.includes('@throws')).join('\n');
   for (const i of unused) {
-    if (docs && new RegExp(`(^|[^\\w$])${i.name.replace(/\$/g, '\\$')}([^\\w$]|$)`).test(docs)) continue;
+    const name = unmask(i.name);
+    if (docs && new RegExp(`(^|[^\\w$])${name.replace(/\$/g, '\\$')}([^\\w$]|$)`).test(docs)) continue;
     out.push({ from: i.from, to: i.to, severity: 'info', message: MSG.unusedImport, source: SRC.unusedImport });
   }
 }
