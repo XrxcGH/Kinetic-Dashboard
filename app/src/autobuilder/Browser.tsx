@@ -10,6 +10,7 @@ import { deleteFile, duplicateFile, exportFile, getFromRobot, importFile, newFil
 import { groupByFolder, type BrowserItem } from './ioCore';
 import { SYNC_TEXT } from './Toolbar';
 import { useAutoBuilder, type DocEntry, type FileKey, type FileKind, type RobotSync } from './store';
+import { IS_MAC } from '../lib/platform';
 
 interface Item extends BrowserItem {
   key: FileKey;
@@ -162,7 +163,8 @@ export function Browser({ id }: { id?: string }) {
     if (e.key === 'F2') {
       e.preventDefault();
       void renameFile(it.key);
-    } else if (e.key === 'Delete') {
+    } else if (e.key === 'Delete' || (IS_MAC && e.key === 'Backspace')) {
+      // macOS: the key labeled delete sends Backspace (Delete is fn+delete there).
       e.preventDefault();
       void deleteFile(it.key);
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {

@@ -26,12 +26,21 @@ The **From the robot** card also compares the robot's commit with your folder: "
 
 The result is `TeamCode/build/outputs/apk/debug/TeamCode-debug.apk`, the same file Android Studio makes; **Show in folder** opens its folder.
 
+Kinetic runs the project's own Gradle wrapper: `gradlew.bat` on Windows, `./gradlew` on a Mac. The tools each laptop needs (JDK 17, adb, and optionally git) are listed in [What the laptop needs to build and deploy](robot-setup.md#what-the-laptop-needs-to-build-and-deploy).
+
+### On a Mac
+
+- **JDK:** Kinetic finds JDKs in `/Library/Java/JavaVirtualMachines` (the Temurin `.pkg` installs there), Homebrew's `openjdk@17`, Gradle's downloaded JDKs, and Android Studio's bundled JDK. A Mac with no JDK 17 can install Temurin 17 from adoptium.net or run `brew install --cask temurin@17`.
+- **gradlew is not executable:** a project copied from a zip file or a USB stick often loses the "executable" mark on `gradlew`. Kinetic then runs it with `/bin/sh` and says so in the console; to fix it for good, run `chmod +x gradlew` in the project folder.
+- **gradlew has Windows line endings:** a project copied from a Windows laptop can have them. Kinetic then starts the Gradle wrapper with Java directly (the same thing `gradlew` does) and says so in the console.
+- **Open in Android Studio** and **Open in VS Code** open the apps in `/Applications` (or `~/Applications`).
+
 ## Deploy
 
 | Target | How to connect |
 |---|---|
 | **Wi-Fi** (Control Hub) | Join the robot's Wi-Fi and click **Connect** (runs `adb connect 192.168.43.1:5555`). |
-| **USB** | Plug the laptop into the Control Hub's USB-C port. It appears in the list by itself. |
+| **USB** | Plug the laptop into the Control Hub's USB-C port. It appears in the list by itself. A Mac needs no USB driver. |
 
 **Install last build** installs the APK from the last build without building again, and **Install an .apk…** installs any APK file you choose. With **Restart the robot app after install** on, Kinetic restarts the Robot Controller app so the new code runs.
 

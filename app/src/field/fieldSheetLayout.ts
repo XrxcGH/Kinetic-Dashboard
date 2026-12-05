@@ -161,9 +161,9 @@ export type SheetMeasure = (text: string, size: number, weight: number, font: Sh
 
 /** The bundled families (styles/fonts.css), with the same fallbacks as brand.css. */
 export const SHEET_FONT_STACK: Readonly<Record<SheetFont, string>> = {
-  head: "Archivo, Inter, 'Segoe UI', sans-serif",
-  ui: "Inter, 'Segoe UI', system-ui, sans-serif",
-  mono: "'Spline Sans Mono', 'Cascadia Mono', Consolas, monospace",
+  head: "Archivo, Inter, 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif",
+  ui: "Inter, 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, 'Helvetica Neue', sans-serif",
+  mono: "'Spline Sans Mono', 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace",
 };
 
 /** A canvas font string ("600 15px Inter, …"). */

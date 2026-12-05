@@ -33,6 +33,7 @@ import { Timeline } from './Timeline';
 import { Toolbar, TOOL_KEYS } from './Toolbar';
 import { canRedo, canUndo, parseFileKey, useAutoBuilder, type DocEntry, type EditorTool, type HistoryKey } from './store';
 import './shell.css';
+import { isModKey } from '../lib/platform';
 
 const PATH_ONLY_TOOLS: EditorTool[] = ['addWaypoint', 'rotationTarget', 'eventMarker', 'constraintZone', 'pointTowards'];
 const BROWSER_KEY = 'kinetic.autoBuilder.browserOpen';
@@ -43,7 +44,8 @@ function useShortcuts(pageRef: RefObject<HTMLElement>) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s = useAutoBuilder.getState();
-      const mod = e.ctrlKey || e.metaKey;
+      // The shortcut modifier: Ctrl on Windows, Command on macOS (lib/platform.ts).
+      const mod = isModKey(e);
       const key = e.key.toLowerCase();
       const overlay = document.querySelector('.modal, [role="menu"]');
       const inProjectDialog = !!overlay && s.dialog?.kind === 'project' && !!(e.target as HTMLElement | null)?.closest?.('.modal');
@@ -76,7 +78,8 @@ function useShortcuts(pageRef: RefObject<HTMLElement>) {
         if (s.active) duplicateFile(s.active);
         return;
       }
-      if (text || mod || e.altKey) return;
+      // Any modifier (also Control alone on a Mac) leaves the bare keys alone.
+      if (text || e.ctrlKey || e.metaKey || e.altKey) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (e.code === 'Space') {
         if (tag === 'BUTTON' || tag === 'A' || tag === 'SUMMARY') return;

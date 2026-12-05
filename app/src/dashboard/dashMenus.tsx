@@ -10,6 +10,7 @@ import type { MenuId, PageContribution } from '../shell/titlebar/titlebarStore';
 import type { SidePanelTab } from './SidePanel';
 import { promptNewTab } from './TabBar';
 import { openDoc } from '../lib/nav';
+import { redoKeys } from '../lib/platform';
 
 /** What the menus show and call (the page's state and actions). */
 export interface DashMenuContext {
@@ -83,7 +84,7 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
       label: 'Edit',
       items: () => [
         { label: 'Undo', icon: <DashIcon name="undo" />, shortcut: 'Ctrl+Z', disabled: !c.canUndo, onSelect: undo },
-        { label: 'Redo', icon: <DashIcon name="redo" />, shortcut: 'Ctrl+Y', disabled: !c.canRedo, onSelect: redo },
+        { label: 'Redo', icon: <DashIcon name="redo" />, shortcut: redoKeys(), disabled: !c.canRedo, onSelect: redo },
         { kind: 'sep' },
         {
           label: 'Copy selected widgets',

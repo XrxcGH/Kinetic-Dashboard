@@ -1,6 +1,9 @@
 // Settings > Shortcuts: the keyboard shortcuts.  "Everywhere" lists the title bar and app-wide keys (TITLEBAR-SPEC section
 // 10); SHORTCUTS (dashboard/dialogs.tsx) stays the Dashboard list, so the card's "On the Dashboard, unless noted." holds.
+// Keys are written the Windows way and shown in the macOS form on a Mac (shortcutLabel in lib/platform.ts), where
+// Option never opens the menus (it types accented letters) and Control+Command+F is full screen.
 import { SHORTCUTS } from '../../dashboard/dialogs';
+import { IS_MAC, shortcutLabel } from '../../lib/platform';
 import { Card, IC } from './blocks';
 
 /** Keys and what they do; ' / ' separates alternatives (shown with "or"). */
@@ -14,16 +17,20 @@ interface ShortcutRow {
  * (TabBar, TopicTree, WidgetFrame, and the Auto Builder).
  */
 const EVERYWHERE: ShortcutRow[] = [
-  { keys: 'Alt / F10', what: "Move to the menus in Kinetic's title bar, and back" },
-  { keys: 'Alt+F', what: 'Open the File menu' },
-  { keys: 'Alt+E', what: 'Open the Edit menu' },
-  { keys: 'Alt+V', what: 'Open the View menu' },
-  { keys: 'Alt+R', what: 'Open the Robot menu' },
-  { keys: 'Alt+H', what: 'Open the Help menu' },
+  ...(IS_MAC
+    ? [{ keys: 'F10', what: "Move to the menus in Kinetic's title bar, and back" }]
+    : [
+        { keys: 'Alt / F10', what: "Move to the menus in Kinetic's title bar, and back" },
+        { keys: 'Alt+F', what: 'Open the File menu' },
+        { keys: 'Alt+E', what: 'Open the Edit menu' },
+        { keys: 'Alt+V', what: 'Open the View menu' },
+        { keys: 'Alt+R', what: 'Open the Robot menu' },
+        { keys: 'Alt+H', what: 'Open the Help menu' },
+      ]),
   { keys: 'Esc', what: 'Close a menu' },
   { keys: 'Ctrl+,', what: 'Open Settings' },
   { keys: 'F1', what: 'Open Help' },
-  { keys: 'F11', what: 'Turn full screen on or off (desktop app)' },
+  { keys: IS_MAC ? '⌃⌘F' : 'F11', what: 'Turn full screen on or off (desktop app)' },
   { keys: 'Ctrl+=', what: 'Make the UI bigger' },
   { keys: 'Ctrl+-', what: 'Make the UI smaller' },
   { keys: 'Ctrl+0', what: 'Set the UI scale back to 100%' },
@@ -42,7 +49,7 @@ function Keys({ keys }: { keys: string }) {
       {keys.split(' / ').map((k, i) => (
         <span key={`${k}:${i}`} className="settings-keys-part">
           {i > 0 && <span className="muted">or</span>}
-          <span className="kbd">{k}</span>
+          <span className="kbd">{shortcutLabel(k)}</span>
         </span>
       ))}
     </span>

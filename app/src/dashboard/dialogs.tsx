@@ -5,6 +5,8 @@ import type { DashboardLayout } from './types';
 import { mergeLayout, type MergeMode } from './layoutStore';
 import { fetchRobotLayout } from './layoutFiles';
 import { Modal } from '../components/Modal';
+import { shortcutLabel } from '../lib/platform';
+import { SHORTCUTS } from './dashKeys';
 import { notify } from '../components/toast';
 import { robotRequestsBlocked, useRobot } from '../robot/store';
 
@@ -13,33 +15,8 @@ export { exportLayoutFile, fetchRobotLayout, openLayoutFile, saveLayoutToRobot }
 
 // ------------------------------------------------------------------------------------------------ shortcuts
 
-export const SHORTCUTS: { keys: string; what: string }[] = [
-  { keys: 'L / E', what: 'Lock or unlock the layout (a locked layout cannot be moved, resized, or changed by accident)' },
-  { keys: 'A', what: 'Open the Widgets tab of the side panel to add a widget' },
-  { keys: 'T', what: 'Show or hide the Topics tab of the side panel' },
-  { keys: '1 … 9', what: 'Switch to dashboard tab 1 to 9' },
-  { keys: 'Ctrl+Z', what: 'Undo the last layout change' },
-  { keys: 'Ctrl+Y / Ctrl+Shift+Z', what: 'Redo the last undone layout change' },
-  { keys: 'Ctrl+S', what: 'Save the layout now (it also saves by itself)' },
-  { keys: 'Ctrl+Shift+S', what: 'Save a copy of the layout as a JSON file' },
-  { keys: 'Ctrl+O', what: 'Open a layout JSON file from this laptop' },
-  { keys: 'Ctrl+D', what: 'Download the layout stored on the robot' },
-  { keys: 'Ctrl+C', what: 'Copy the selected widgets' },
-  { keys: 'Ctrl+V', what: 'Paste widgets (on any tab)' },
-  { keys: 'Ctrl+A', what: 'Select every widget on the tab' },
-  { keys: 'Click a title bar', what: 'Select a widget; Shift+click adds to the selection; drag the title bar to move it' },
-  { keys: 'Double-click a title', what: 'Rename a widget or a tab (F2 on the focused one)' },
-  { keys: 'Delete', what: 'Remove the selected widgets' },
-  { keys: 'Tab, then Space', what: 'Move the keyboard focus to a widget, then select it' },
-  { keys: 'Arrow keys', what: 'Move the selected, focused widget by one cell; Shift+arrow resizes it' },
-  { keys: 'Enter', what: 'Open the settings of the focused widget' },
-  { keys: 'Alt+←', what: 'Move the focused tab left' },
-  { keys: 'Alt+→', what: 'Move the focused tab right' },
-  { keys: 'Esc', what: 'Clear the selection' },
-  { keys: '?', what: 'Show this list' },
-  { keys: 'Alt+drop', what: 'Drop a topic with the best-fitting widget (no menu)' },
-  { keys: 'Esc (Drive Station)', what: 'STOP the OpMode' },
-];
+// The list lives in dashKeys.ts (pure, so node tests load it); re-exported for Settings > Shortcuts.
+export { SHORTCUTS };
 
 export function ShortcutsModal({ onClose }: { onClose(): void }) {
   return (
@@ -58,7 +35,7 @@ export function ShortcutsModal({ onClose }: { onClose(): void }) {
                 {s.keys.split(' / ').map((k, i) => (
                   <span key={k}>
                     {i > 0 && <span className="muted"> or </span>}
-                    <span className="kbd">{k}</span>
+                    <span className="kbd">{shortcutLabel(k)}</span>
                   </span>
                 ))}
               </td>
@@ -128,7 +105,7 @@ export function LoadFromRobotModal({ onClose }: { onClose(): void }) {
             onClick={() => {
               if (!layout) return;
               mergeLayout(layout, mode);
-              notify('Robot layout downloaded. Ctrl+Z undoes it.', 'ok');
+              notify(shortcutLabel('Robot layout downloaded. Ctrl+Z undoes it.'), 'ok');
               onClose();
             }}
           >

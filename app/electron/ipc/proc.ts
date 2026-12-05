@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process';
 import type { ProcExitEvent, ProcHandle, ProcOutputEvent } from '../../shared/ipc';
 import { broadcast } from './events';
-import { errText, isWin, killTree } from './util';
+import { errText, isWin, killTree, resolveCommand, spawnEnv } from './util';
 
 interface Running {
   pid?: number;
@@ -59,7 +59,7 @@ export interface StartOptions {
   onExit?(code: number, id: string): void;
 }
 
-/** Spawns a process (no shell) and streams it.  Returns immediately with the handle. */
+/** Spawns a process (no shell) and streams it.  Returns immediately with the handle.  macOS: see util.resolveCommand and spawnEnv. */
 export function startProc(cmd: string, args: string[], opts: StartOptions = {}): ProcHandle {
   const id = `p${++counter}-${Date.now().toString(36)}`;
   const entry: Running = { label: opts.label ?? cmd, killed: false };
@@ -67,11 +67,19 @@ export function startProc(cmd: string, args: string[], opts: StartOptions = {}):
   // Defer so the renderer receives the handle before the first output line.
   setImmediate(() => {
     if (opts.banner) emitOutput(id, 'info', opts.banner);
+    const resolved = resolveCommand(cmd);
+    if ('error' in resolved) {
+      emitOutput(id, 'stderr', resolved.error);
+      procs.delete(id);
+      opts.onExit?.(-1, id);
+      emitExit(id, -1);
+      return;
+    }
     let child;
     try {
-      child = spawn(cmd, args, {
+      child = spawn(resolved.cmd, args, {
         cwd: opts.cwd,
-        env: opts.env ?? process.env,
+        env: spawnEnv(opts.env ?? process.env),
         windowsHide: true,
         detached: !isWin, // own process group so the whole tree can be killed
       });

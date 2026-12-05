@@ -4,6 +4,7 @@
 import type { DashboardLayout, DashboardTab, TabMode, WidgetInstance } from './types';
 import { isElectron, native } from '../lib/ipc';
 import { readLS, removeLS, writeLS } from '../lib/storage';
+import { shortcutLabel } from '../lib/platform';
 import { mergeLayoutAutoRecord, parseLayoutAutoRecord, type LayoutAutoRecord } from './layoutRev';
 
 /**
@@ -56,7 +57,9 @@ export function parseLayoutJson(text: string): unknown {
     return JSON.parse(text);
   } catch {
     throw new Error(
-      'This file is not a Kinetic tab or layout file (it is not valid JSON). Choose a .json file saved from Kinetic with Layout > Save a copy as a file (Ctrl+Shift+S).',
+      shortcutLabel(
+        'This file is not a Kinetic tab or layout file (it is not valid JSON). Choose a .json file saved from Kinetic with Layout > Save a copy as a file (Ctrl+Shift+S).',
+      ),
     );
   }
 }

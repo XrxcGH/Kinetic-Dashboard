@@ -1,16 +1,17 @@
-// The Dashboard page's keyboard shortcuts (the list in dialogs.tsx SHORTCUTS).  The handler is installed once; it reads
-// the page's latest callbacks through `live`.
+// The Dashboard page's keyboard shortcuts (the list in dashKeys.ts SHORTCUTS, shown by dialogs.tsx).  The handler is
+// installed once; it reads the page's latest callbacks through `live`.
 import { useEffect, type MutableRefObject } from 'react';
 import { activeTab, copyWidgets, redo, saveNow, selectTab, setLocked, setSelection, undo, useLayout } from './layoutStore';
 import { currentOpModeKey } from './robotEvents';
 import { exportLayoutFile, openLayoutFile } from './layoutFiles';
 import type { SidePanelTab } from './SidePanel';
 import { notify } from '../components/toast';
+import { dashModAction } from './dashKeys';
 
 /** What the shortcuts call on the page (read through a ref, so the handler always sees the current page). */
 export interface DashShortcutActions {
   togglePanelTab(t: SidePanelTab, focusSearch?: boolean): void;
-  /** Ctrl+D: the Download from robot dialog. */
+  /** Ctrl+D (Command+D on macOS): the Download from robot dialog. */
   openLoadRobot(): void;
   /** ?: the shortcut list. */
   openShortcuts(): void;
@@ -36,45 +37,53 @@ export function useDashShortcuts(live: MutableRefObject<DashShortcutActions>) {
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector('.modal-backdrop, .menu')) return; // a dialog or menu has the keyboard
       if (isTyping(e)) return;
-      const ctrl = e.ctrlKey || e.metaKey;
       const st = useLayout.getState();
       const t = activeTab();
       const k = e.key.toLowerCase();
-      if (ctrl && k === 'z' && !e.shiftKey) {
+      // Ctrl on Windows, Command on macOS (dashKeys.ts); the rows of SHORTCUTS.
+      const mod = dashModAction(e);
+      if (mod === 'undo') {
         e.preventDefault();
         undo();
-      } else if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) {
+      } else if (mod === 'redo') {
         e.preventDefault();
         redo();
-      } else if (ctrl && k === 's' && e.shiftKey) {
+      } else if (mod === 'saveCopy') {
         e.preventDefault();
         void exportLayoutFile();
-      } else if (ctrl && k === 's') {
+      } else if (mod === 'save') {
         e.preventDefault();
         void saveNow(false);
-      } else if (ctrl && k === 'o') {
+      } else if (mod === 'open') {
         e.preventDefault();
         void openLayoutFile();
-      } else if (ctrl && k === 'd') {
+      } else if (mod === 'loadRobot') {
         e.preventDefault();
         live.current.openLoadRobot();
-      } else if (ctrl && k === 'c' && st.selection.length && t && !hasTextSelection()) {
+      } else if (mod === 'copy') {
         // Highlighted text (in a Log or Telemetry widget, say) is copied by the browser as usual.
-        e.preventDefault();
-        copyWidgets(t.id, st.selection);
-      } else if (ctrl && k === 'v' && t) {
-        e.preventDefault();
-        live.current.paste();
-      } else if (ctrl && k === 'a' && !st.locked && t && !hasTextSelection()) {
-        e.preventDefault();
-        setSelection(t.widgets.map((w) => w.id));
+        if (st.selection.length && t && !hasTextSelection()) {
+          e.preventDefault();
+          copyWidgets(t.id, st.selection);
+        }
+      } else if (mod === 'paste') {
+        if (t) {
+          e.preventDefault();
+          live.current.paste();
+        }
+      } else if (mod === 'selectAll') {
+        if (!st.locked && t && !hasTextSelection()) {
+          e.preventDefault();
+          setSelection(t.widgets.map((w) => w.id));
+        }
       } else if (/^[1-9]$/.test(e.key) && !e.altKey) {
         const target = st.layout.tabs[parseInt(e.key, 10) - 1];
         if (target) {
           e.preventDefault();
           selectTab(target.id, true, currentOpModeKey());
         }
-      } else if (ctrl || e.altKey) {
+      } else if (e.ctrlKey || e.metaKey || e.altKey) {
+        // Any other modifier combination is not a Dashboard key (Control alone on a Mac included).
         return;
       } else if (k === 'e' || k === 'l') {
         e.preventDefault();

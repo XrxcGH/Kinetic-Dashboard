@@ -1,6 +1,8 @@
 // Settings > About, "Updates" card body: current version, "Check for updates" with live status, last checked time,
 // "Download updates automatically", "Beta updates", the link to all releases, and the robot library versions with
-// "Update Kinetic in this project" when the project's copy is older.
+// "Update Kinetic in this project" when the project's copy is older.  On a Mac app that cannot install updates itself
+// (status.manualInstall), the card still checks, says why it cannot install, offers "Download X" (the new DMG in the
+// browser) instead of "Restart and update", and has no "Download updates automatically" switch.
 import { useEffect, useState } from 'react';
 import type { LibraryVersions, UpdateState } from '@shared/ipc';
 import { isElectron, native } from '../../lib/ipc';
@@ -12,14 +14,18 @@ import { compareLibrary, updateLibraryInProject } from './libraryCheck';
 import { formatAgo, formatBytes, openUpdatePrompt, showNotes, startUpdateWatch, useUpdate } from './updateStore';
 import './update.css';
 
-function describe(state: UpdateState, current: string): { tone: '' | 'ok' | 'warn' | 'err'; icon: string; text: string } {
+function describe(state: UpdateState, current: string, manual: boolean): { tone: '' | 'ok' | 'warn' | 'err'; icon: string; text: string } {
   switch (state.kind) {
     case 'checking':
       return { tone: '', icon: '', text: 'Checking for updates…' };
     case 'notAvailable':
       return { tone: 'ok', icon: '✓', text: `Kinetic ${current} is the newest version.` };
     case 'available':
-      return { tone: 'warn', icon: '↓', text: `Kinetic ${state.version} is available.` };
+      return {
+        tone: 'warn',
+        icon: '↓',
+        text: manual ? `Kinetic ${state.version} is available. Download the new DMG and drag Kinetic to the Applications folder to install it.` : `Kinetic ${state.version} is available.`,
+      };
     case 'downloading':
       return {
         tone: '',
@@ -48,7 +54,8 @@ export function UpdatesPanel() {
   if (!status) return <p className="settings-row-hint">Loading the update status…</p>;
 
   const st = status.state;
-  const d = describe(st, status.currentVersion);
+  const manual = status.supported ? status.manualInstall || null : null;
+  const d = describe(st, status.currentVersion, !!manual);
   const working = st.kind === 'checking' || st.kind === 'downloading';
   const setOpt = (opts: { autoDownload?: boolean; allowPrerelease?: boolean }) =>
     void native.update.setOptions(opts).catch((e) => notifyError('Could not save the update setting', e));
@@ -67,16 +74,22 @@ export function UpdatesPanel() {
             <span style={{ width: `${Math.round(st.percent)}%` }} />
           </div>
         )}
+        {manual && <p className="settings-row-hint update-manual-note">{manual}</p>}
         <div className="update-actions">
           <button type="button" className="btn" disabled={!status.supported || working || st.kind === 'downloaded'} onClick={() => void native.update.checkNow().catch((e) => notifyError('Update check failed', e))}>
             Check for updates
           </button>
           {st.kind === 'available' && (
-            <button type="button" className="btn primary" onClick={() => void native.update.download().catch((e) => notifyError('Could not download the update', e))}>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => void native.update.download().catch((e) => notifyError(manual ? 'Could not open the download' : 'Could not download the update', e))}
+              title={manual ? 'Opens the new DMG in your browser' : undefined}
+            >
               Download {st.version}
             </button>
           )}
-          {st.kind === 'downloaded' && (
+          {st.kind === 'downloaded' && !manual && (
             <button type="button" className="btn primary" onClick={openUpdatePrompt}>
               Restart and update
             </button>
@@ -99,24 +112,26 @@ export function UpdatesPanel() {
         <span>{formatAgo(status.lastChecked)}</span>
       </div>
 
-      <div className="settings-row">
-        <div className="settings-row-text">
-          <span className="settings-row-label">Download updates automatically</span>
-          <span className="settings-row-hint">Downloads in the background; nothing installs until you restart or quit Kinetic.</span>
+      {!manual && (
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-row-label">Download updates automatically</span>
+            <span className="settings-row-hint">Downloads in the background; nothing installs until you restart or quit Kinetic.</span>
+          </div>
+          <div className="settings-row-control">
+            <Switch
+              checked={status.autoDownload}
+              onChange={(v) => setOpt({ autoDownload: v })}
+              label={
+                <span className="settings-onoff">
+                  <span className="sr-only">Download updates automatically: </span>
+                  {status.autoDownload ? 'On' : 'Off'}
+                </span>
+              }
+            />
+          </div>
         </div>
-        <div className="settings-row-control">
-          <Switch
-            checked={status.autoDownload}
-            onChange={(v) => setOpt({ autoDownload: v })}
-            label={
-              <span className="settings-onoff">
-                <span className="sr-only">Download updates automatically: </span>
-                {status.autoDownload ? 'On' : 'Off'}
-              </span>
-            }
-          />
-        </div>
-      </div>
+      )}
       <div className="settings-row">
         <div className="settings-row-text">
           <span className="settings-row-label">Beta updates</span>

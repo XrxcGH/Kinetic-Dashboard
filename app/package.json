@@ -18,6 +18,8 @@
     "dist": "npm run build && node scripts/prepack.mjs && electron-builder --win nsis --publish never",
     "version:set": "node scripts/version-set.mjs",
     "dist:dir": "npm run build && node scripts/prepack.mjs && electron-builder --win dir",
+    "dist:mac": "npm run build && node scripts/prepack.mjs && electron-builder --mac --universal --publish never",
+    "dist:mac:dir": "npm run build && node scripts/prepack.mjs && electron-builder --mac dir --universal",
     "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"tests/**/*.test.mjs\"",
     "icon": "node scripts/make-icon.mjs",
     "audit:ui": "node scripts/ui-audit/audit.mjs"
@@ -70,6 +72,52 @@
       "allowToChangeInstallationDirectory": true,
       "artifactName": "Kinetic-${version}-setup.exe",
       "shortcutName": "Kinetic"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon-mac.png",
+      "artifactName": "Kinetic-${version}-mac.${ext}",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "sign": "./scripts/mac-sign.cjs",
+      "notarize": true
+    },
+    "dmg": {
+      "artifactName": "Kinetic-${version}-mac.dmg",
+      "title": "Kinetic ${version}",
+      "window": {
+        "width": 540,
+        "height": 380
+      },
+      "contents": [
+        {
+          "x": 140,
+          "y": 190,
+          "type": "file"
+        },
+        {
+          "x": 400,
+          "y": 190,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
     }
   },
   "dependencies": {

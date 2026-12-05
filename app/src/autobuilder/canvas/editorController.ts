@@ -118,6 +118,7 @@ import {
   type DisplayFlip,
 } from './geometry';
 import { cursorFor, emptyScene, HIT_PX, nearestOnScreenCurve, pickAt, PRIORITY, sameItem, type HitItem, type HitScene } from './hitTest';
+import { IS_MAC, isModKey, redoKeys } from '../../lib/platform';
 
 // ------------------------------------------------------------------------------------------------ model of one frame
 
@@ -214,9 +215,9 @@ interface Drag {
 const HELP =
   'Drag waypoints, control handles, rotation knobs, markers, zone ends, and no-go area corners to edit them. ' +
   'Double-click the field to add a waypoint at the end, or double-click the path to insert one. ' +
-  'Hold Shift to snap, and Alt to move one control handle on its own. ' +
+  `Hold Shift to snap, and ${IS_MAC ? 'Option' : 'Alt'} to move one control handle on its own. ` +
   'Arrow keys move the selection by half an inch (Shift: one tile); left and right move items along the path, up and down turn rotation targets. ' +
-  'Press the bracket keys to step through the items, Delete to remove the selection, Escape to cancel, and Ctrl+Z or Ctrl+Y to undo or redo.';
+  `Press the bracket keys to step through the items, Delete to remove the selection, Escape to cancel, and Ctrl+Z or ${redoKeys()} to undo or redo.`;
 export const FIELD_EDITOR_HELP = HELP;
 
 const TOOL_HINT: Partial<Record<AutoBuilderState['tool'], string>> = {
@@ -2242,7 +2243,8 @@ export class FieldEditorController {
 
   private onKey = (e: KeyboardEvent) => {
     const s = useAutoBuilder.getState();
-    const mod = e.ctrlKey || e.metaKey;
+    // The shortcut modifier: Ctrl on Windows, Command on macOS (lib/platform.ts).
+    const mod = isModKey(e);
     const key = e.key;
     if (mod && !e.altKey && (key === 'z' || key === 'Z' || key === 'y' || key === 'Y')) {
       const redo = key === 'y' || key === 'Y' || ((key === 'z' || key === 'Z') && e.shiftKey);
@@ -2255,7 +2257,7 @@ export class FieldEditorController {
       }
       return;
     }
-    if (mod) return; // Ctrl+S, Ctrl+D, ... belong to the shell
+    if (e.ctrlKey || e.metaKey) return; // Ctrl+S, Ctrl+D, ... belong to the shell (Control alone on a Mac does nothing)
     if (key === 'Alt') {
       e.preventDefault(); // keeps the window menu from taking focus during Alt-drags
       return;

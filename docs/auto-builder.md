@@ -108,7 +108,7 @@ The robot's outline is used everywhere in the Auto Builder: on the field, in the
 ## Make a path
 
 1. Open the **Paths** tab and click **+** (**New path**). A new path has two waypoints.
-2. Drag the **anchors** (numbered circles) to move waypoints, and drag the **handles** (small circles on thin lines) to change the direction and the curve. The two handles of a waypoint stay in a straight line; hold **Alt** while dragging to move one alone and make a sharp turn.
+2. Drag the **anchors** (numbered circles) to move waypoints, and drag the **handles** (small circles on thin lines) to change the direction and the curve. The two handles of a waypoint stay in a straight line; hold **Alt** (**Option** on a Mac) while dragging to move one alone and make a sharp turn.
 3. Add waypoints: double-click empty field to add one at the end (or use the **Add waypoint** tool, W), or double-click on the curve to insert one there without changing its shape.
 4. Delete a waypoint with **Delete**, **Backspace**, or a right-click. A path always keeps at least two.
 5. Hold **Shift** while dragging to snap: to a 0.5 in grid, the tile seams, and the x or y of other waypoints (dashed guide lines show what it snapped to), and headings to 15-degree steps.
@@ -330,6 +330,8 @@ How to tune:
 4. Write the good values into **Project settings > Controller and commands** and save, so they are the defaults next time. A dashboard value that nobody changed follows the project file.
 
 ## Keyboard shortcuts
+
+On a Mac, press **Command (⌘)** where this table says **Ctrl**.
 
 | Keys | Does |
 |---|---|

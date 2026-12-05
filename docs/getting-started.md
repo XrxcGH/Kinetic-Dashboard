@@ -2,9 +2,25 @@
 
 ## 1. Install the app
 
-Download the installer, **Kinetic-x.y.z-setup.exe**, from the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest) and run it. Kinetic needs nothing else to show the robot: no Android Studio, no internet. Windows SmartScreen may warn about an unrecognized app the first time, because the installer is not code-signed yet: choose **More info**, then **Run anyway**.
+Every [release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest) has a Windows installer and a Mac version. Kinetic needs nothing else to show the robot: no Android Studio, no internet.
 
-After that, Kinetic keeps itself up to date. When a new version is published, it downloads in the background (a small progress chip appears in the status bar) and Kinetic asks you to **Restart and update**. Choose **Later** and it installs the next time you quit Kinetic. It never asks while a robot OpMode is in INIT or running. **Settings > About** has **Check for updates** and the update options.
+### Install on Windows
+
+Download the installer, **Kinetic-x.y.z-setup.exe**, from the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest) and run it. Windows SmartScreen may warn about an unrecognized app the first time, because the installer is not code-signed yet: choose **More info**, then **Run anyway**.
+
+### Install on a Mac
+
+1. Download **Kinetic-x.y.z-mac.dmg** from the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest). It is one app for both Apple Silicon and Intel Macs.
+2. Open the DMG and drag **Kinetic** onto the **Applications** folder next to it. Then eject the disk image and start Kinetic from **Applications**.
+3. The Mac version is not signed by Apple yet, so the first time you open it, macOS warns that it cannot check Kinetic for malware and does not open it. You allow it once:
+   - **macOS 15 Sequoia and later**: choose **Done** in the warning, open **System Settings > Privacy & Security**, scroll down to **Security**, and press **Open Anyway** next to the message about Kinetic. Confirm with your password or Touch ID, then choose **Open Anyway** again.
+   - **macOS 14 Sonoma and earlier**: in **Applications**, Control-click (or right-click) **Kinetic**, choose **Open**, then **Open** again in the warning.
+
+After that, Kinetic opens like any other app. You never need to turn off Gatekeeper or any other macOS security setting for Kinetic.
+
+### After you install
+
+Kinetic keeps itself up to date. When a new version is published, it downloads in the background (a small progress chip appears in the status bar) and Kinetic asks you to **Restart and update**. Choose **Later** and it installs the next time you quit Kinetic. It never asks while a robot OpMode is in INIT or running. **Settings > About** has **Check for updates** and the update options. On a Mac, until the Mac version is signed by Apple, Kinetic tells you about the new version and you install it from the new DMG the same way: see [Updates on a Mac](settings.md#updates-on-a-mac).
 
 To build and deploy code from Kinetic you also need what Android Studio needs: a **JDK 17** (Kinetic finds Adoptium, Microsoft, and Android Studio JDKs by itself) and the **Android SDK platform tools** (`adb`). If Android Studio already builds your project on this laptop, you have both.
 
@@ -76,17 +92,17 @@ The top row of the window is Kinetic's own title bar. It is the same on every pa
 
 | Menu | What is in it |
 |---|---|
-| **File** | **Manage layouts…**, **Settings…** (Ctrl+,), and **Exit** (Alt+F4). |
+| **File** | **Manage layouts…**, **Settings…** (Ctrl+,), and **Exit** (Alt+F4; on a Mac, **Quit Kinetic**, Command+Q). |
 | **Edit** | **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, and **Select all** while you are typing in a text box. |
-| **View** | **Theme** (Ink or Paper), **UI scale** (Ctrl+0 for 100 %), **Collapse the side menu**, **Full screen** (F11), and **Fit beside the Driver Station**. |
+| **View** | **Theme** (Ink or Paper), **UI scale** (Ctrl+0 for 100 %), **Collapse the side menu**, **Full screen** (F11, or Control+Command+F on a Mac), and **Fit beside the Driver Station**. |
 | **Robot** | **Connect** or **Disconnect**, **Connect to** (the Control Hub, a phone Robot Controller, or the simulator on this laptop), **Stop the OpMode**, **Start recording** or **Stop recording**, **Robot Web Apps**, and **Hardware and device check**. |
 | **Help** | **Kinetic help** (F1), **Getting started**, **Keyboard shortcuts**, **Check for updates**, and **About Kinetic**. |
 
 Some pages add their own items at the top of a menu, under the page's name. The Dashboard adds its layout, editing, and view items; see [Menus](dashboard.md#menus).
 
-The keyboard works too: Alt or F10 opens the menus (Alt+F, Alt+E, Alt+V, Alt+R, and Alt+H open each one), Ctrl+, opens Settings, F1 opens Help, F11 switches to full screen, and Ctrl+= / Ctrl+- / Ctrl+0 make everything bigger, smaller, or 100 %. In a narrow window the menus fold into one **Menu** button.
+The keyboard works too: Alt or F10 opens the menus (Alt+F, Alt+E, Alt+V, Alt+R, and Alt+H open each one), Ctrl+, opens Settings, F1 opens Help, F11 switches to full screen, and Ctrl+= / Ctrl+- / Ctrl+0 make everything bigger, smaller, or 100 %. On a Mac, F10 opens the menus (Option does not), Control+Command+F turns full screen on or off, and Command replaces Ctrl. In a narrow window the menus fold into one **Menu** button.
 
-Drag the title bar to move the window; Snap Layouts and the window buttons work as usual. To use the standard Windows title bar instead, turn on **Use the Windows title bar** in **Settings → Appearance → Window** and restart Kinetic. On macOS and Linux, and with a Windows high-contrast theme, Kinetic always uses the system title bar.
+Drag the title bar to move the window; Snap Layouts and the window buttons work as usual. To use the standard Windows title bar instead, turn on **Use the Windows title bar** in **Settings → Appearance → Window** and restart Kinetic. On a Mac, Kinetic's title bar has the macOS window buttons at its left end; **Use the macOS title bar** (same place) shows the standard macOS title bar above Kinetic's menus after a restart. On Linux, and with a Windows high-contrast theme, Kinetic always uses the system title bar.
 
 ### Your first widget
 
@@ -156,4 +172,4 @@ Kinetic is for practice, test days, and the pit. During matches, the FTC rules a
 
 ## Keyboard shortcuts
 
-On every page: Alt or F10 opens the menus of Kinetic's title bar, Ctrl+, opens Settings, F1 opens Help, F11 switches to full screen, and Ctrl+= / Ctrl+- / Ctrl+0 change the UI scale. Two pages have their own keys: **Esc** on the Drive Station page stops the running OpMode, and **P**, **F**, and **S** on the Test Day page pass, fail, or skip the selected step. On the Dashboard, press **?** for the full list (it is also in **Settings → Shortcuts**); the dashboard keys are in [Keyboard shortcuts](dashboard.md#keyboard-shortcuts).
+On every page: Alt or F10 opens the menus of Kinetic's title bar, Ctrl+, opens Settings, F1 opens Help, F11 switches to full screen, and Ctrl+= / Ctrl+- / Ctrl+0 change the UI scale. On a Mac, F10 opens the menus (Option does not), Control+Command+F turns full screen on or off, and Command replaces Ctrl. Two pages have their own keys: **Esc** on the Drive Station page stops the running OpMode, and **P**, **F**, and **S** on the Test Day page pass, fail, or skip the selected step. On the Dashboard, press **?** for the full list (it is also in **Settings → Shortcuts**); the dashboard keys are in [Keyboard shortcuts](dashboard.md#keyboard-shortcuts).

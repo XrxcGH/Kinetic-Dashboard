@@ -2,6 +2,10 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- **Kinetic for Mac**: every release now has a Mac version next to the Windows installer, **Kinetic-x.y.z-mac.dmg**, one app for both Apple Silicon and Intel Macs. Open the DMG and drag Kinetic onto **Applications**. It is not signed by Apple yet, so macOS asks you to allow it the first time you open it ("Install on a Mac" in Getting started shows how).
+
 ## 1.6.0
 
 - **Mechanisms**, a new page: it sets up, checks, and tunes one lift, arm, turret, flywheel, roller, or servo at a time. It measures where the ends are, confirms every motor and encoder turns the right way, finds starting gains with short robot tests, lets you tune them live, and writes one Java class into your code after you preview it. Tests run only with the hold-to-run button, and **STOP** is always on screen. It works with the simulator's `--profile mechanisms` too.

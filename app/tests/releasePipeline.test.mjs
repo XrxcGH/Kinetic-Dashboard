@@ -1,0 +1,179 @@
+// Guards for the release pipeline: every release ships the Windows installer and the Mac build (app/package.json
+// build settings, app/build/entitlements.mac.plist, and .github/workflows/release.yml agree on the file names).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = path.dirname(APP);
+const pkg = JSON.parse(fs.readFileSync(path.join(APP, 'package.json'), 'utf8'));
+const build = pkg.build;
+const release = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8').replace(/\r\n/g, '\n');
+const ci = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8').replace(/\r\n/g, '\n');
+
+/** The workflow's text for one job (from "  <id>:" to the next job or the end). */
+function job(id) {
+  const m = new RegExp(`\\n  ${id}:\\n([\\s\\S]*?)(?=\\n  [\\w-]+:\\n|$)`).exec(release.slice(release.indexOf('\njobs:')));
+  assert.ok(m, `release.yml has a ${id} job`);
+  return m[1];
+}
+
+const WINDOWS_ASSETS = ['Kinetic-${VERSION}-setup.exe', 'Kinetic-${VERSION}-setup.exe.blockmap', 'latest.yml'];
+const MAC_ASSETS = [
+  'Kinetic-${VERSION}-mac.dmg',
+  'Kinetic-${VERSION}-mac.dmg.blockmap',
+  'Kinetic-${VERSION}-mac.zip',
+  'Kinetic-${VERSION}-mac.zip.blockmap',
+  'latest-mac.yml',
+];
+/** The names as a pwsh step writes them ("Kinetic-$env:VERSION-mac.dmg"). */
+const pwshName = (n) => n.replace('${VERSION}', '$env:VERSION');
+
+test('Windows build settings are unchanged', () => {
+  assert.deepEqual(build.win, { target: ['nsis'], icon: 'build/icon.png' });
+  assert.equal(build.nsis.artifactName, 'Kinetic-${version}-setup.exe');
+  assert.match(pkg.scripts.dist, /electron-builder --win nsis --publish never$/);
+  assert.deepEqual(
+    build.publish.map((p) => p.provider),
+    ['github'],
+    'installed apps find updates through the github provider',
+  );
+});
+
+test('Mac build settings: one universal DMG and zip with the release names', () => {
+  const mac = build.mac;
+  assert.deepEqual(
+    mac.target.map((t) => [t.target, t.arch]),
+    [
+      ['dmg', ['universal']],
+      ['zip', ['universal']],
+    ],
+  );
+  assert.equal(mac.category, 'public.app-category.developer-tools');
+  assert.equal(mac.artifactName, 'Kinetic-${version}-mac.${ext}');
+  assert.equal(build.dmg.artifactName, 'Kinetic-${version}-mac.dmg');
+  assert.equal(mac.hardenedRuntime, true);
+  assert.equal(mac.gatekeeperAssess, false);
+  assert.equal(mac.entitlements, 'build/entitlements.mac.plist');
+  assert.equal(mac.entitlementsInherit, 'build/entitlements.mac.plist');
+  // Notarization only runs when APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, and APPLE_TEAM_ID are set (electron-builder 25).
+  assert.equal(mac.notarize, true);
+  assert.ok(!('identity' in mac), 'no fixed identity: CSC_LINK decides, scripts/mac-sign.cjs signs ad-hoc without one');
+  assert.ok(fs.existsSync(path.resolve(APP, mac.sign)), `${mac.sign} exists`);
+  const contents = build.dmg.contents;
+  assert.ok(contents.some((c) => c.type === 'file' && !c.path), 'the DMG shows the app');
+  assert.ok(contents.some((c) => c.type === 'link' && c.path === '/Applications'), 'the DMG shows an Applications link');
+  assert.match(pkg.scripts['dist:mac'], /electron-builder --mac --universal --publish never$/);
+  assert.match(pkg.scripts['dist:mac:dir'], /electron-builder --mac dir --universal$/);
+});
+
+test('the Mac icon is at least 512 px (electron-builder refuses a smaller .icns source)', () => {
+  const png = fs.readFileSync(path.join(APP, build.mac.icon));
+  assert.equal(png.toString('ascii', 12, 16), 'IHDR');
+  assert.ok(png.readUInt32BE(16) >= 512 && png.readUInt32BE(20) >= 512);
+});
+
+test('Mac entitlements: only what Electron needs under the hardened runtime, plus the network', () => {
+  const plist = fs.readFileSync(path.join(APP, build.mac.entitlements), 'utf8');
+  const keys = [...plist.matchAll(/<key>([^<]+)<\/key>\s*<true\/>/g)].map((m) => m[1]).sort();
+  assert.deepEqual(keys, [
+    'com.apple.security.cs.allow-jit',
+    'com.apple.security.cs.allow-unsigned-executable-memory',
+    'com.apple.security.network.client',
+    'com.apple.security.network.server',
+  ]);
+});
+
+test('extraResources (robot library and docs) are shared by both platforms', () => {
+  assert.deepEqual(
+    build.extraResources.map((r) => r.to),
+    ['robot-lib', 'docs'],
+  );
+  assert.ok(!build.mac.extraResources && !build.win.extraResources);
+});
+
+test('release.yml: test, both builds, then one publish job that needs both', () => {
+  for (const id of ['test', 'build-windows', 'build-mac', 'publish']) job(id);
+  assert.match(job('build-windows'), /runs-on: windows-latest/);
+  assert.match(job('build-mac'), /runs-on: macos-latest/);
+  assert.match(job('publish'), /needs: \[test, build-windows, build-mac\]/);
+  assert.doesNotMatch(release, /--publish always/, 'electron-builder never creates the release');
+  assert.match(job('build-windows'), /npx electron-builder --win nsis --publish never/);
+  assert.match(job('build-mac'), /npx electron-builder --mac --universal --publish never/);
+});
+
+test('release.yml: each build uploads its files and the publish job checks all of them', () => {
+  const win = job('build-windows');
+  const mac = job('build-mac');
+  const publish = job('publish');
+  for (const n of WINDOWS_ASSETS) assert.ok(win.includes(`app/release/${n.replace('${VERSION}', '${{ env.VERSION }}')}`), `Windows uploads ${n}`);
+  for (const n of MAC_ASSETS) assert.ok(mac.includes(`app/release/${n.replace('${VERSION}', '${{ env.VERSION }}')}`), `Mac uploads ${n}`);
+  const checks = publish.split('foreach ($want in @(').slice(1);
+  assert.equal(checks.length, 2, 'the files are checked before and after the draft is created');
+  for (const c of checks) for (const n of [...WINDOWS_ASSETS, ...MAC_ASSETS]) assert.ok(c.includes(pwshName(n).replace(/^latest/, "'latest")), `publish checks ${n}`);
+  assert.match(publish, /gh release create \$env:TAG @flags @files/);
+  assert.match(publish, /'--draft'/);
+  assert.match(publish, /if \(\$env:VERSION -match '-'\) \{ \$flags \+= '--prerelease' \}/);
+  assert.match(publish, /A draft release for \$env:TAG already exists/);
+  assert.match(publish, /is already published/);
+});
+
+test('release.yml: Mac signing only with the secrets, ad-hoc otherwise', () => {
+  const mac = job('build-mac');
+  for (const s of ['CSC_LINK', 'CSC_KEY_PASSWORD', 'APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID']) {
+    assert.ok(mac.includes(`secrets.${s}`), `build-mac reads ${s}`);
+  }
+  assert.match(mac, /CSC_IDENTITY_AUTO_DISCOVERY: 'false'/);
+  assert.match(mac, /if: env\.HAS_MAC_CERT == 'true'/);
+  assert.match(mac, /if: env\.HAS_MAC_CERT != 'true'/);
+});
+
+test('release.yml: with the certificate secrets, the Mac check requires a Developer ID signature', () => {
+  const mac = job('build-mac');
+  assert.match(
+    mac,
+    /if \[ "\$HAS_MAC_CERT" = 'true' \]; then\n\s+sig="\$\(codesign --display --verbose=2 "\$MAC_APP" 2>&1\)"\n\s+grep -q '\^Authority=Developer ID Application:'/,
+  );
+});
+
+test('scripts/mac-sign.cjs fails instead of signing ad-hoc when CSC_LINK gave no identity', async () => {
+  const require = createRequire(import.meta.url);
+  const macSign = require(path.join(APP, 'scripts', 'mac-sign.cjs')).default;
+  const saved = { ...process.env };
+  try {
+    for (const k of ['APPLE_ID', 'APPLE_API_KEY', 'APPLE_KEYCHAIN_PROFILE']) delete process.env[k];
+    process.env.CSC_LINK = 'base64-p12';
+    await assert.rejects(macSign({ app: 'Kinetic.app', identity: undefined }), /CSC_LINK is set.*Developer ID Application/);
+    delete process.env.CSC_LINK;
+    process.env.APPLE_ID = 'someone@example.com';
+    await assert.rejects(macSign({ app: 'Kinetic.app', identity: undefined }), /Notarization is configured/);
+  } finally {
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    Object.assign(process.env, saved);
+  }
+});
+
+test('release.yml: both packaged apps run once in smoke mode', () => {
+  assert.match(job('build-windows'), /node scripts\/smoke-run\.mjs release\/win-unpacked\/Kinetic\.exe/);
+  assert.match(job('build-mac'), /MAC_APP: release\/mac-universal\/Kinetic\.app/);
+  assert.match(job('build-mac'), /node scripts\/smoke-run\.mjs "\$MAC_APP"/);
+});
+
+test('release.yml: a dry run builds the dispatched branch and skips the tag checks and the release', () => {
+  assert.match(release, /dry_run:\n\s+description: .+\n\s+type: boolean\n\s+default: false/);
+  assert.match(release, /BUILD_REF: \$\{\{ inputs\.dry_run && github\.ref \|\| inputs\.tag \|\| github\.ref \}\}/);
+  assert.equal((release.match(/ref: \$\{\{ env\.BUILD_REF \}\}/g) ?? []).length, 4, 'every job checks out BUILD_REF');
+  assert.match(job('test'), /- name: Check that the tag matches the app version\n\s+if: \$\{\{ !inputs\.dry_run \}\}/);
+  assert.match(job('publish'), /^\s+if: \$\{\{ !inputs\.dry_run \}\}/m);
+});
+
+test('ci.yml: app tests and the type check run on macOS too', () => {
+  const m = /\n  test-macos:\n([\s\S]*)$/.exec(ci);
+  assert.ok(m, 'ci.yml has a test-macos job');
+  assert.match(m[1], /runs-on: macos-latest/);
+  assert.match(m[1], /run: npm test/);
+  assert.match(m[1], /run: npm run typecheck/);
+});

@@ -14,6 +14,7 @@ import { LIB_GRADLE, PRODUCT } from '@shared/names';
 import { Icon, type IconName } from '../../components/icons';
 import { Callout, CardHead, EmptyState, PathText } from '../../components/pageKit';
 import { rovingKeyDown } from '../../lib/a11y';
+import { IS_MAC } from '../../lib/platform';
 import { AsyncButton, type Ctx } from './shared';
 
 export function GetCodeCard({ ctx }: { ctx: Ctx }) {
@@ -116,8 +117,11 @@ function GitHubTab({ ctx }: { ctx: Ctx }) {
   if (noGit) {
     return (
       <EmptyState icon="branch" title="Git isn't installed on this laptop" compact>
-        GitHub needs Git. Install Git for Windows and press Refresh, or copy the project onto this laptop (a USB stick, or Download ZIP on GitHub)
-        and open it from Local folder. Building and deploying work without Git.
+        {IS_MAC
+          ? 'GitHub needs Git. Open Terminal and run xcode-select --install (or brew install git with Homebrew), then press Refresh. '
+          : 'GitHub needs Git. Install Git for Windows and press Refresh. '}
+        Or copy the project onto this laptop (a USB stick, or Download ZIP on GitHub) and open it from Local folder. Building and deploying work
+        without Git.
       </EmptyState>
     );
   }

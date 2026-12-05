@@ -27,9 +27,9 @@ export function fitSize(w: number, h: number, em: number, min = 11, max = 160, l
 export type Face = 'head' | 'ui' | 'mono';
 const FACE_VAR: Record<Face, string> = { head: '--font-head', ui: '--font-ui', mono: '--font-mono' };
 const FACE_FALLBACK: Record<Face, string> = {
-  head: "Archivo, Inter, 'Segoe UI', sans-serif",
-  ui: "Inter, 'Segoe UI', system-ui, sans-serif",
-  mono: "'Spline Sans Mono', Consolas, monospace",
+  head: "Archivo, Inter, 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif",
+  ui: "Inter, 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, 'Helvetica Neue', sans-serif",
+  mono: "'Spline Sans Mono', Consolas, 'SF Mono', Menlo, monospace",
 };
 const emCache = new Map<string, number>();
 const familyCache = new Map<Face, string>();

@@ -6,6 +6,7 @@ import { app, nativeTheme, screen, systemPreferences, type BrowserWindow, type E
 import type { WindowState } from '../../shared/ipc';
 import { altTracker, ALT_IDLE, type AltEvent, type AltState } from '../../shared/altKey';
 import { guestKeyAction, sanitizeTitleBarRequest, titleBarColors } from '../../shared/titlebar';
+import { macKeyInput, trafficLightPosition } from '../../shared/macos';
 import { fitBesideDsBounds, sanitizeDsFit } from '../../shared/windowFit';
 import { getFrame, getMainWindow, getOverlayHeight, getOverlayPalette, getTitleBarTheme, setOverlayHeight, setOverlayPalette, setTitleBarTheme } from '../windowRef';
 import { broadcast } from './events';
@@ -51,14 +52,18 @@ function overlayColors(focused: boolean): { color: string; symbolColor: string }
   return color && symbolColor ? { color, symbolColor } : themed;
 }
 
+const isMac = process.platform === 'darwin';
+
 /**
  * Applies the overlay colors and height (overlay frame only; the native frame has no overlay).  `focused` comes from
- * the focus or blur event when there is one (isFocused() can still hold the old value inside it).
+ * the focus or blur event when there is one (isFocused() can still hold the old value inside it).  macOS draws its own
+ * traffic lights in the system colors, so there only their position follows the bar's height (the UI scale).
  */
 export function applyOverlay(win: BrowserWindow | null = getMainWindow(), focused?: boolean) {
   if (!win || win.isDestroyed() || getFrame() !== 'overlay') return;
   try {
-    win.setTitleBarOverlay({ ...overlayColors(focused ?? win.isFocused()), height: getOverlayHeight() });
+    if (isMac) win.setWindowButtonPosition(trafficLightPosition(getOverlayHeight()));
+    else win.setTitleBarOverlay({ ...overlayColors(focused ?? win.isFocused()), height: getOverlayHeight() });
   } catch {
     /* an overlay update is cosmetic: never fail the caller over it */
   }
@@ -111,12 +116,13 @@ export function guestBlur(guest: WebContents) {
 /**
  * One key handler for the app page (isGuest false) and for robot web pages (isGuest true), from before-input-event
  * (TITLEBAR-SPEC section 6.2).  preventDefault only for the keys of the spec's table (guestKeyAction not null); Alt
- * keydown, Space, Alt+Space, and Alt+F4 stay native.
+ * keydown, Space, Alt+Space, and Alt+F4 stay native.  macOS: Command takes Ctrl's place in the table (macKeyInput),
+ * and Option alone never moves to the menus (Option types accented letters there; the native menu bar has the menus).
  */
 export function handleInput(target: WebContents, event: Event, input: Input, isGuest: boolean) {
   const win = getMainWindow();
   if (!win) return;
-  if (isGuest && (input.type === 'keyDown' || input.type === 'keyUp')) {
+  if (isGuest && !isMac && (input.type === 'keyDown' || input.type === 'keyUp')) {
     const toggle = feedGuestAlt(target, {
       type: input.type === 'keyDown' ? 'keydown' : 'keyup',
       key: input.key,
@@ -127,7 +133,7 @@ export function handleInput(target: WebContents, event: Event, input: Input, isG
     });
     if (toggle) broadcast('window.key', { action: 'menus' });
   }
-  const action = guestKeyAction(input, { isGuest, isPackaged: app.isPackaged });
+  const action = guestKeyAction(isMac ? macKeyInput(input) : input, { isGuest, isPackaged: app.isPackaged });
   if (!action) return;
   event.preventDefault();
   switch (action.kind) {

@@ -1,8 +1,11 @@
 // Kinetic's title bar (TITLEBAR-SPEC sections 1, 3, 4, 5, and 7 to 10): one neutral row above everything else with
 // the mark, the menus (File, Edit, View, Robot, and Help), the context text centered in the window, and the quick
 // actions (Add widget, Settings).  On Windows the native window buttons sit over its right end (Window Controls
-// Overlay); the page never draws them.  It renders in the browser build too (no caption reserve there;
-// ?titlebar=desktop adds a placeholder for one, and ?titlebarLevel=N forces a narrow-width level for the audit).
+// Overlay); on macOS the traffic lights sit over its left end (titleBarStyle 'hidden'), and the bar leaves room for
+// them (.mac-frame).  The page never draws window buttons.  On macOS the HTML menus stay (they carry each page's own
+// commands, which the native menu bar does not), but Option never opens them: Option types accented letters there.
+// It renders in the browser build too (no caption reserve there; ?titlebar=desktop adds a placeholder for one, and
+// ?titlebarLevel=N forces a narrow-width level for the audit).
 //
 // Everything that is not a control is a drag region (titlebar.css).  While a menu is open the whole bar stops being
 // one, so a click on empty bar space reaches the page and closes the menu.  While a modal dialog is open the HTML
@@ -10,6 +13,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ALT_IDLE, altTracker, type AltEvent, type AltState } from '@shared/altKey';
 import { titlebarAccent, type WindowKeyAction } from '@shared/titlebar';
+import { macTitlebarReserve } from '@shared/macos';
 import type { WindowState } from '@shared/ipc';
 import type { MenuEntry } from '../../components/Menu';
 import { DashIcon } from '../../dashboard/icons';
@@ -19,6 +23,7 @@ import { canFocus, restoreFocus } from '../../lib/focus';
 import { useAppInfo } from '../../lib/hooks';
 import { isElectron, native, onNative } from '../../lib/ipc';
 import { navigate } from '../../lib/nav';
+import { IS_MAC, isModOnly, shortcutLabel } from '../../lib/platform';
 import { syncTitleBarOverlay, useTheme } from '../../lib/theme';
 import { setUiScale, useUiScale } from '../../lib/uiScale';
 import { stepUiScale } from '../../lib/uiScaleMath';
@@ -186,6 +191,8 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
 
   const fullScreen = isElectron && windowState.fullScreen;
   const nativeFrame = isElectron && windowState.frame === 'native';
+  // macOS with Kinetic's own bar: the traffic lights sit over the bar's left end.
+  const macFrame = isElectron && IS_MAC && windowState.frame === 'overlay';
   const fullScreenRef = useRef(fullScreen);
   fullScreenRef.current = fullScreen;
 
@@ -257,6 +264,12 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
       alive = false;
     };
   }, [scale, remeasure]);
+
+  // The traffic lights' room on the bar's left (CSS px, so it grows as the UI scale shrinks the page); 0 elsewhere.
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty('--titlebar-reserve-left', macFrame ? `${macTitlebarReserve(scale)}px` : '0px');
+    setMeasureTick((n) => n + 1);
+  }, [macFrame, scale]);
 
   // The mark, focus ring, and open-menu underline: the theme's accent, pushed to 3:1 on the theme's derived bar and its
   // hover fill (THEME-SPEC 2.6; the Iris default gives brand.css's value).
@@ -425,10 +438,11 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
 
     const onKeyDown = (e: KeyboardEvent) => {
       feed({ type: 'keydown', key: e.key, repeat: e.repeat, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, metaKey: e.metaKey, isComposing: e.isComposing, defaultPrevented: e.defaultPrevented });
-      if (e.key === 'Alt' && !e.repeat && !e.ctrlKey && !e.metaKey && !isKeyboardDriving() && !modalRef.current) setAltHint(true);
+      if (!IS_MAC && e.key === 'Alt' && !e.repeat && !e.ctrlKey && !e.metaKey && !isKeyboardDriving() && !modalRef.current) setAltHint(true);
       if (e.defaultPrevented) return;
       const a = actions.current;
-      const ctrl = e.ctrlKey && !e.altKey && !e.metaKey;
+      // The shortcut modifier alone: Ctrl on Windows, Command on macOS (lib/platform.ts).
+      const ctrl = isModOnly(e);
       const bare = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
 
       // F10 alone (Shift+F10 stays the context-menu key).
@@ -437,8 +451,9 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
         if (!e.repeat) a.toggleMenus();
         return;
       }
-      // Alt+F / E / V / R / H open a menu (not at level 4, not while the keyboard drives, not under a modal).
-      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.repeat) {
+      // Alt+F / E / V / R / H open a menu (not at level 4, not while the keyboard drives, not under a modal).  Not on
+      // macOS, where Option+letter types a character.
+      if (!IS_MAC && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.repeat) {
         const m = MENU_ORDER.find((x) => x.key === e.key.toLowerCase() || e.code === `Key${x.key.toUpperCase()}`);
         if (m && levelRef.current < 4 && !isKeyboardDriving() && !modalRef.current) {
           e.preventDefault(); // no system "ding"
@@ -450,7 +465,7 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
         if (ctrl && !isTextTarget(e.target)) zoomKey(e, a.zoom);
         return;
       }
-      // Ctrl+, and F1 work everywhere, also in a text field.
+      // Ctrl+, (Cmd+, on macOS) and F1 work everywhere, also in a text field.
       if (ctrl && !e.shiftKey && (e.key === ',' || e.code === 'Comma')) {
         e.preventDefault();
         navigate('settings');
@@ -469,7 +484,7 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
         const toggle = feed({ type: 'keyup', key: e.key, defaultPrevented: e.defaultPrevented });
         // The underline stays only while the focus is in the menus.
         if (!headerRef.current?.contains(document.activeElement)) setAltHint(false);
-        if (toggle) actions.current.toggleMenus();
+        if (toggle && !IS_MAC) actions.current.toggleMenus();
       } else feed({ type: 'keyup', key: e.key });
     };
     const onPointer = (e: PointerEvent) => void feed({ type: e.type as 'pointerdown' | 'pointerup' | 'pointermove', buttons: e.buttons });
@@ -595,7 +610,7 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
             : {
                 type: 'button' as const,
                 onClick: () => navigate('settings'),
-                title: 'Settings (Ctrl+,)',
+                title: `Settings (${shortcutLabel('Ctrl+,')})`,
                 'aria-label': icons ? 'Settings' : undefined,
                 'aria-current': onSettings ? ('page' as const) : undefined,
               })}
@@ -624,7 +639,9 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
     fullScreen && reveal ? 'fs-reveal' : '',
     windowState.focused ? '' : 'blurred',
     nativeFrame ? 'native-frame' : '',
-    altHint ? 'alt-hint' : '',
+    macFrame ? 'mac-frame' : '',
+    // Access letters are underlined only where Alt+letter opens the menus (never on macOS).
+    altHint && !IS_MAC ? 'alt-hint' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -675,6 +692,7 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
               )
             }
             keyShortcutFor={(id) => {
+              if (IS_MAC) return id === 'menu' ? 'F10' : undefined;
               if (id === 'menu') return 'Alt F10';
               const m = MENU_ORDER.find((x) => x.id === id);
               return m ? `Alt+${m.key.toUpperCase()}` : undefined;
@@ -760,7 +778,7 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
   );
 }
 
-/** Ctrl+= (also Ctrl+Shift+= and Numpad +), Ctrl+- (and Numpad -), and Ctrl+0 step the UI scale. */
+/** Ctrl+= (also Ctrl+Shift+= and Numpad +), Ctrl+- (and Numpad -), and Ctrl+0 step the UI scale (Command on macOS). */
 function zoomKey(e: KeyboardEvent, zoom: (dir: -1 | 1 | 'reset') => void) {
   if (e.key === '=' || e.key === '+' || e.code === 'Equal' || e.code === 'NumpadAdd') {
     e.preventDefault();

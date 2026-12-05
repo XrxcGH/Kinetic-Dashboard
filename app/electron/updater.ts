@@ -1,4 +1,4 @@
-// Auto-update from GitHub Releases (electron-updater, NSIS installer only).
+// Auto-update from GitHub Releases (electron-updater: the Windows NSIS installer and the Mac app).
 //
 // Feed: the GitHub provider XrxcGH/Kinetic-Dashboard from resources/app-update.yml (written by electron-builder from
 // package.json build.publish; the repository is public, so the app reads releases anonymously and never holds a
@@ -14,8 +14,16 @@
 // checks the publisher's signature only when app-update.yml has a publisherName, which electron-builder writes when
 // signing is configured (win.signtoolOptions / CSC_LINK).  Leave verifyUpdateCodeSignature at its default: with
 // signing configured, an update signed by someone else is refused.
+//
+// macOS: electron-updater's MacUpdater installs through Squirrel.Mac, which refuses an update unless the running app is
+// signed with an Apple Developer ID.  At start the app runs `codesign -dv --verbose=2` on its own bundle (once, cached;
+// any error counts as unsigned).  A Developer ID-signed app in /Applications downloads and installs like the Windows
+// installer (from the zip in latest-mac.yml).  An unsigned (ad-hoc) app, or one running from the disk image, still checks
+// GitHub on the same schedule but never downloads: status.manualInstall explains why, and update.download opens the new
+// DMG in the browser (electron/lib/macUpdate.ts).  Until codesign answers, nothing downloads.
 import { app, shell } from 'electron';
 import { autoUpdater } from 'electron-updater';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { LibraryVersions, UpdateStatus } from '../shared/ipc';
@@ -24,7 +32,8 @@ import { compareVersions, extractVersion, isVersion } from '../shared/semver';
 import { broadcast } from './ipc/events';
 import { TEAMCODE_JAVA } from './ipc/project';
 import { appInfo, getSettings, setSettings } from './ipc/settings';
-import { UpdateController } from './lib/updateLogic';
+import { UpdateController, type UpdateInfoLike } from './lib/updateLogic';
+import { isDeveloperIdSigned, isHttpsUrl, macBundlePath, macDownloadUrl, macManualInstallNote, MAC_PENDING_NOTE, type MacUpdateInfoLike } from './lib/macUpdate';
 import { errText, optStr, readTextSafe } from './ipc/util';
 
 export const RELEASES_URL = 'https://github.com/XrxcGH/Kinetic-Dashboard/releases';
@@ -93,7 +102,11 @@ function overrideUrl(): string | null {
 /** Why this copy cannot update itself, or null when it can. */
 function unsupportedReason(override: string | null): string | null {
   if (!app.isPackaged) return 'Updates work in the installed app only; this is a development build.';
-  if (process.platform !== 'win32') return 'Automatic updates are set up for the Windows installer only.';
+  if (process.platform === 'darwin') {
+    if (!override && !fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) return 'This build has no update feed (app-update.yml is missing).';
+    return null;
+  }
+  if (process.platform !== 'win32') return 'Updates are set up for the Windows installer and the Mac app only.';
   const exeDir = path.dirname(process.execPath);
   const installed = fs.existsSync(path.join(exeDir, `Uninstall ${PRODUCT}.exe`));
   if (!installed) return 'This copy of Kinetic was not installed with the installer, so it cannot update itself. Install it with Kinetic-x.y.z-setup.exe.';
@@ -122,6 +135,67 @@ function detectWhatsNew(current: string): UpdateStatus['whatsNew'] {
   };
 }
 
+// ------------------------------------------------------------------------------------------------ macOS
+
+/**
+ * Why this Mac app installs updates by browser download (status.manualInstall), or null when it installs them itself.
+ * Always null on Windows and Linux.  Starts as MAC_PENDING_NOTE on macOS until codesign has answered.
+ */
+let macManual: string | null = process.platform === 'darwin' ? MAC_PENDING_NOTE : null;
+/** The last update-available info (its files list the DMG), for the browser download. */
+let lastInfo: (UpdateInfoLike & MacUpdateInfoLike) | null = null;
+let macSigned: Promise<boolean> | null = null;
+
+/** Runs `codesign -dv --verbose=2` on the app bundle once (no shell) and caches whether it is Developer ID-signed. */
+function macDeveloperIdSigned(bundle: string | null): Promise<boolean> {
+  if (!macSigned) {
+    macSigned = new Promise<boolean>((resolve) => {
+      if (!bundle) return resolve(false);
+      try {
+        execFile('/usr/bin/codesign', ['-dv', '--verbose=2', bundle], { timeout: 15_000, windowsHide: true }, (err, stdout, stderr) => {
+          // codesign prints the details to stderr; an unsigned bundle exits non-zero ("code object is not signed at all").
+          if (err) writeLog('info', `codesign: ${String(stderr || err.message).trim().split(/\r?\n/)[0]}`);
+          resolve(!err && isDeveloperIdSigned(`${stdout}\n${stderr}`));
+        });
+      } catch (e) {
+        writeLog('warn', `codesign could not run: ${errText(e)}`);
+        resolve(false);
+      }
+    });
+  }
+  return macSigned;
+}
+
+/** The status the renderer sees: on a Mac app that installs by download, with manualInstall and no auto download. */
+function view(s: UpdateStatus): UpdateStatus {
+  return macManual ? { ...s, manualInstall: macManual, autoDownload: false } : s;
+}
+
+/** Decides how this Mac app installs updates; applies the user's auto-download setting once it may install itself. */
+async function resolveMacMode() {
+  const bundle = macBundlePath(process.execPath);
+  const signed = await macDeveloperIdSigned(bundle);
+  macManual = macManualInstallNote(signed, bundle);
+  writeLog('info', `Mac app ${bundle ?? process.execPath}: ${signed ? 'Developer ID-signed' : 'not Developer ID-signed'}; ${macManual ? 'updates are downloaded from GitHub in the browser' : 'updates install automatically'}`);
+  if (!controller) return;
+  // setOptions emits the new status (with or without manualInstall) to the renderer.
+  if (macManual) controller.setOptions(false, undefined);
+  else controller.setOptions(settingBool('updateAutoDownload', true), undefined);
+}
+
+/** "Download" on a Mac app that cannot install updates: opens the new DMG (or its release page) in the browser. */
+async function openMacDownload(): Promise<UpdateStatus> {
+  const st = ctl().status();
+  const version = st.state.kind === 'available' || st.state.kind === 'downloaded' ? st.state.version : (lastInfo?.version ?? null);
+  const url = macDownloadUrl(lastInfo, version, RELEASES_URL, overrideUrl());
+  if (!isHttpsUrl(url)) throw new Error('The download link is not an https address');
+  writeLog('info', `Opening the Mac download in the browser: ${url}`);
+  // Keep the notes so the next start (on the new version) can show "what's new" like an automatic update does.
+  if (st.state.kind === 'available') saveSettings({ updateDownloaded: { version: st.state.version, notes: st.state.notes, date: st.state.date } });
+  await shell.openExternal(url);
+  return view(st);
+}
+
 /** Starts the updater: call once, before the window exists (its first update.status call needs it running). */
 export function initUpdater() {
   if (controller) return;
@@ -138,19 +212,27 @@ export function initUpdater() {
     unsupportedReason: reason,
     feed: override ?? 'github:XrxcGH/Kinetic-Dashboard',
     logFile: logFile(),
-    autoDownload: settingBool('updateAutoDownload', true),
+    // On macOS nothing downloads until codesign says the app can install updates itself (resolveMacMode).
+    autoDownload: macManual ? false : settingBool('updateAutoDownload', true),
     allowPrerelease: settingBool('updateBeta', false),
     lastChecked: typeof s.updateLastChecked === 'number' ? s.updateLastChecked : null,
     now: () => Date.now(),
     compareVersions,
     log: (level, m) => writeLog(level, m),
-    onChange: (status) => broadcast('update.state', status),
+    onChange: (status) => broadcast('update.state', view(status)),
     onChecked: (at) => saveSettings({ updateLastChecked: at }),
     onDownloaded: (d) => saveSettings({ updateDownloaded: d }),
   });
+  autoUpdater.on('update-available', (info: UpdateInfoLike & MacUpdateInfoLike) => {
+    lastInfo = info;
+  });
   controller.setWhatsNew(detectWhatsNew(current));
   writeLog('info', `Kinetic ${current} started; updates ${reason ? `off (${reason})` : `from ${override ?? 'GitHub Releases'}`}`);
-  if (reason) return;
+  if (reason) {
+    macManual = null; // a development build or a copy without a feed: the unsupported reason says it all
+    return;
+  }
+  if (process.platform === 'darwin') void resolveMacMode();
   const tick = () => void controller?.check(false);
   setTimeout(tick, FIRST_CHECK_MS).unref?.();
   setInterval(tick, CHECK_EVERY_MS).unref?.();
@@ -183,10 +265,11 @@ function ctl(): UpdateController {
 }
 
 export const updateHandlers = {
-  'update.status': () => ctl().status(),
-  'update.checkNow': () => ctl().check(true),
-  'update.download': () => ctl().download(),
+  'update.status': () => view(ctl().status()),
+  'update.checkNow': async () => view(await ctl().check(true)),
+  'update.download': async () => (macManual ? openMacDownload() : view(await ctl().download())),
   'update.restartAndInstall': () => {
+    if (macManual) throw new Error('This Mac build cannot install updates itself. Download the new DMG from GitHub instead.');
     if (!ctl().restartAndInstall()) throw new Error('No update has been downloaded yet');
   },
   'update.openReleasePage': async (version: unknown) => {
@@ -202,7 +285,8 @@ export const updateHandlers = {
     if (allowPrerelease !== undefined) patch.updateBeta = allowPrerelease;
     saveSettings(patch);
     writeLog('info', `Update options: ${JSON.stringify(patch)}`);
-    return ctl().setOptions(autoDownload, allowPrerelease);
+    // A Mac app that installs by browser download keeps the setting saved but never downloads by itself.
+    return view(ctl().setOptions(macManual ? false : autoDownload, allowPrerelease));
   },
   'update.ackWhatsNew': () => {
     ctl().setWhatsNew(null);

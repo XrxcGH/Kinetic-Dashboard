@@ -28,6 +28,20 @@ Android Studio keeps working exactly as before: the same Gradle wrapper, the sam
 
 `kinetic.gradle` is optional. Without it, everything else works, but the robot reports no build: **From the robot** on **Code & Deploy** has nothing to download, and **Build & Deploy** skips its "the robot runs this code" check. Git is optional too: without it, the build info has no commit, and Kinetic compares build times instead.
 
+## What the laptop needs to build and deploy
+
+Building and deploying from Kinetic uses the same tools as Android Studio. Kinetic finds them by itself; press **Refresh** on **Code & Deploy** after installing one.
+
+| Tool | Windows | Mac (Apple Silicon or Intel) |
+|---|---|---|
+| **JDK 17** | Eclipse Temurin 17 (the `.msi`), or the JDK that comes with Android Studio | Eclipse Temurin 17 (the `.pkg` from adoptium.net), or `brew install --cask temurin@17` or `brew install openjdk@17` with Homebrew. Android Studio's bundled JDK also works. |
+| **Android SDK** (builds) | Installed by Android Studio (in `%LOCALAPPDATA%\Android\Sdk`) | Installed by Android Studio (open it once; it goes in `~/Library/Android/sdk`), or `brew install --cask android-commandlinetools`, then `sdkmanager --licenses` and `sdkmanager "platform-tools"` |
+| **adb** (deploys to the robot) | Comes with the Android SDK (platform-tools) | Comes with the Android SDK (platform-tools). `brew install --cask android-platform-tools` installs adb only: enough to deploy, not to build. |
+| **git** (optional) | Git for Windows | The Xcode Command Line Tools: run `xcode-select --install` in Terminal. Homebrew's `brew install git` also works. |
+| **USB driver** | Sometimes needed for USB deploys: install the Google USB Driver from Android Studio's SDK Manager | Not needed |
+
+On a Mac, Kinetic also looks in Homebrew's folders (`/opt/homebrew` on Apple Silicon, `/usr/local` on Intel), because apps started from the Dock do not see the folders your Terminal adds. Until the Command Line Tools are installed, Kinetic reports git as missing instead of starting Apple's git, which would only open the installer.
+
 ## What you get with no other code
 
 | Feature | How it works |
