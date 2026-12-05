@@ -2935,6 +2935,7 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
   if (p.id === 'mechanisms') await visitMechanisms(page, combo, p);
   if (p.id === 'mechanisms') await visitCharacterize(page, combo, p);
+  if (p.id === 'shooter' || p.id === 'dashboard') await visitShotTable(page, combo, p);
   if (p.id === 'practice') await visitPractice(page, combo, p);
   if (p.id === 'code') await visitCodeDeploy(page, combo, p);
   if (p.id === 'editor') await visitEditor(page, combo, p);
@@ -3458,5 +3459,134 @@ async function visitRecordingMarks(page, combo, p) {
       await settle(page, 200);
     }
     if (before) await clickTab(before).catch(() => {});
+  }
+}
+
+// --- m2-shot ---
+/**
+ * The shot table with shot log data (plan item 10 S36), on Shooter & Vision and on the Dashboard's Shot table card,
+ * wherever the robot has a shot table (the simulator's SHOT_TABLE).  A made-up shot log and setup are seeded in this
+ * browser profile's storage (nothing is sent to the robot): one distance ready to promote, one already in the table,
+ * one that needs more shots, one that scores too low, and one with only shots from before the setup changed (stale),
+ * plus a row captured on another wheel (its stale tag) and rows 1.2 V apart (the battery-spread warning).  Then the
+ * line and curve fits over the chart, and the Hardware setup dialog.  The stored values are put back afterward.
+ */
+async function visitShotTable(page, combo, p) {
+  const findTable = (ms) =>
+    page
+      .waitForSelector('[data-shot-table]', { timeout: ms })
+      .then((h) => h.evaluate((e) => e.getAttribute('data-shot-table')))
+      .catch(() => null);
+  // the Dashboard's own tabs (not the side panel's)
+  const tabState = () =>
+    page.evaluate(() => {
+      const all = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].filter((t) => t.getBoundingClientRect().width > 0 && !t.closest('.sd-tabs'));
+      return { n: all.length, selected: all.findIndex((t) => t.getAttribute('aria-selected') === 'true') };
+    });
+  const clickTab = (ti) =>
+    page.evaluate((i) => {
+      const all = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].filter((t) => t.getBoundingClientRect().width > 0 && !t.closest('.sd-tabs'));
+      all[i]?.click();
+    }, ti);
+  let id = await findTable(p.id === 'dashboard' ? 1500 : 6000);
+  // On the Dashboard the Shot table card may sit on another tab (the default layout puts it on Tuning): try each tab,
+  // and choose the first one again afterward.
+  let backTo = -1;
+  if (!id && p.id === 'dashboard') {
+    const tabs = await tabState();
+    for (let t = 0; t < Math.min(tabs.n, 12) && !id; t++) {
+      if (t === tabs.selected) continue;
+      await clickTab(t);
+      id = await findTable(1500);
+    }
+    if (tabs.selected >= 0) {
+      if (id) backTo = tabs.selected;
+      else await clickTab(tabs.selected).catch(() => {});
+    }
+  }
+  if (!id) {
+    runNotes.add('The shot table steps (S36) ran only where the robot has a shot table (the simulator, connected).');
+    return;
+  }
+  const KEYS = ['kinetic.shotSession', 'kinetic.shotTableMeta', 'kinetic.shooter.shotTable'];
+  const saved = await page.evaluate((keys) => keys.map((k) => localStorage.getItem(k)), KEYS);
+  const fitTo = async (label) => {
+    const ok = await page.evaluate((l) => {
+      const b = [...document.querySelectorAll('[data-shot-fit] [role="radiogroup"] button')].find((x) => x.textContent.trim() === l);
+      b?.click();
+      return !!b;
+    }, label);
+    if (!ok) throw new Error(`The fit switch has no ${label} button`);
+  };
+  try {
+    await step(combo, p, 'Shot table: shot log seeded', async () => {
+      await page.evaluate((tableId) => {
+        const now = Date.now();
+        const shots = [];
+        // [distance in, target ticks/s, hits, misses, minutes ago, battery V]
+        const groups = [
+          [38.5, 1190, 9, 1, 30, 12.6], // ready: 9 of 10 since the setup change
+          [30.5, 1150, 9, 1, 40, 12.8], // in the table already (row 1 has 1150 ticks/s)
+          [45.0, 1265, 3, 2, 20, 12.4], // needs more shots
+          [50.0, 1300, 5, 5, 10, 12.2], // scores too low
+          [26.0, 1100, 4, 2, 300, 13.1], // only before the setup changed: stale
+        ];
+        for (const [d, v, hits, misses, ago, volts] of groups) {
+          for (let i = 0; i < hits + misses; i++) {
+            const time = now - ago * 60000 + i * 1000;
+            shots.push({ id: time, time, rangeIn: d + (i % 3) * 0.5 - 0.5, targetTps: v, tapedIn: null, result: i < hits ? 'score' : 'miss', note: '', batteryV: volts });
+          }
+        }
+        localStorage.setItem('kinetic.shotSession', JSON.stringify(shots));
+        const setup = { compression: '0.5 in', wheel: 'gray 72A', hood: '35°' };
+        localStorage.setItem(
+          'kinetic.shotTableMeta',
+          JSON.stringify({
+            [tableId]: {
+              setup,
+              setupAt: now - 120 * 60000,
+              rows: {
+                '30.0': { batteryV: 11.9, setup: { ...setup, wheel: 'green 60A' }, at: now - 400 * 60000 },
+                '39.0': { batteryV: 13.1, setup, at: now - 60 * 60000 },
+              },
+            },
+          }),
+        );
+      }, id);
+      // the table reads its storage again every 1.5 s
+      await page.waitForSelector('[data-shot-stale]', { timeout: 6000 });
+      if (p.id === 'shooter') await page.waitForSelector('[data-shot-bin="ready"]', { timeout: 6000 });
+      await settle(page, 300);
+      await capture(page, combo, p, 'Shot table: shot log seeded', { shotAlways: true });
+    });
+    for (const [label, state] of [
+      ['Line', 'Shot table: line fit'],
+      ['Curve', 'Shot table: curve fit'],
+    ]) {
+      await step(combo, p, state, async () => {
+        await fitTo(label);
+        await settle(page, 300);
+        await scrollToEl(page, '[data-shot-fit]');
+        await captureHere(page, combo, p, state);
+      });
+    }
+    await step(combo, p, 'Shot table: hardware setup', async () => {
+      await fitTo('Off');
+      const ok = await page.evaluate(() => {
+        const b = [...document.querySelectorAll('[data-shot-table] .sp-toolbar button')].find((x) => x.textContent.trim() === 'Setup');
+        b?.click();
+        return !!b;
+      });
+      if (!ok) throw new Error('The shot table has no Setup button');
+      await page.waitForSelector('[data-shot-setup]', { timeout: 3000 });
+      await settle(page, 250);
+      await capture(page, combo, p, 'Shot table: hardware setup', { shotAlways: true });
+    });
+  } finally {
+    await closeDialogs(page);
+    await page
+      .evaluate((keys, vals) => keys.forEach((k, i) => (vals[i] == null ? localStorage.removeItem(k) : localStorage.setItem(k, vals[i]))), KEYS, saved)
+      .catch(() => {});
+    if (backTo >= 0) await clickTab(backTo).catch(() => {});
   }
 }
