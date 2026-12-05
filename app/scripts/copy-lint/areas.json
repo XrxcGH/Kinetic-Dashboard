@@ -123,7 +123,7 @@
       "step": "6 S16",
       "wave": "B2",
       "title": "Docs: train A and B guides",
-      "globs": ["docs/{drive-tuning,hardware,tuning,shooter-vision,test-day,mechanisms,practice-match,seasons}.md"]
+      "globs": ["docs/{sample-to-mechanism,drive-tuning,hardware,tuning,shooter-vision,test-day,mechanisms,practice-match,seasons}.md"]
     },
     {
       "id": "doc-meta",
