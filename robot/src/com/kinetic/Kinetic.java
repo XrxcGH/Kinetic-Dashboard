@@ -1533,6 +1533,29 @@ public final class Kinetic {
         core().log("info", "selectTab", tabName == null ? "" : tabName);
     }
 
+    // ---- recording marks (Kinetic.mark)
+
+    /**
+     * Marks this moment in the app's recordings and live graphs: a log message with source {@code mark}, which the app
+     * draws as a labeled tick of kind "Robot mark" on the Logs page graphs and the live tuning graphs. Use it for events
+     * the robot code knows about and the app cannot see, such as a game piece taken in, a state machine step, or a path
+     * segment starting. Keep the label short (the graphs show about 32 characters).
+     *
+     * <pre>
+     *   if (pieceJustTakenIn) Kinetic.mark("Piece in");
+     *   Kinetic.mark("Shoot from the far zone");
+     * </pre>
+     *
+     * Call it on events, not every loop: each call is one log line. In competition mode it does nothing (nothing is
+     * logged or sent, and nothing is allocated).
+     *
+     * @param label the text shown next to the mark (null is sent as an empty label)
+     */
+    public static void mark(String label) {
+        if (off()) return;
+        core().log("info", "mark", label == null ? "" : label);
+    }
+
     public static boolean isDashboardConnected() {
         try {
             return core().isDashboardConnected();
