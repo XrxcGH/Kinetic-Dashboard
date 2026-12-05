@@ -1,0 +1,83 @@
+{
+ "name": "Swerve Project",
+ "version": 1,
+ "type": "Swerve",
+ "variables": {
+  "expressions": {},
+  "poses": {}
+ },
+ "config": {
+  "frontLeft": {
+   "x": {
+    "exp": "6.7 in",
+    "val": 0.17
+   },
+   "y": {
+    "exp": "7.1 in",
+    "val": 0.18
+   }
+  },
+  "backLeft": {
+   "x": {
+    "exp": "-5.9 in",
+    "val": -0.15
+   },
+   "y": {
+    "exp": "7.1 in",
+    "val": 0.18
+   }
+  },
+  "mass": {
+   "exp": "14 kg",
+   "val": 14
+  },
+  "inertia": {
+   "exp": "0.45 kg m ^ 2",
+   "val": 0.45
+  },
+  "gearing": {
+   "exp": "20",
+   "val": 20
+  },
+  "radius": {
+   "exp": "1.9 in",
+   "val": 0.048
+  },
+  "vmax": {
+   "exp": "6000 RPM",
+   "val": 628.3185307179587
+  },
+  "tmax": {
+   "exp": "0.9 N * m",
+   "val": 0.9
+  },
+  "cof": {
+   "exp": "1.1",
+   "val": 1.1
+  },
+  "bumper": {
+   "front": {
+    "exp": "9.4 in",
+    "val": 0.24
+   },
+   "side": {
+    "exp": "8.7 in",
+    "val": 0.22
+   },
+   "back": {
+    "exp": "7.9 in",
+    "val": 0.2
+   }
+  },
+  "differentialTrackWidth": {
+   "exp": "14 in",
+   "val": 0.3556
+  }
+ },
+ "generationFeatures": [],
+ "codegen": {
+  "root": null,
+  "genVars": true,
+  "genTrajData": true
+ }
+}
