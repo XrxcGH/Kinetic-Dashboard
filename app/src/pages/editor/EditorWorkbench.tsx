@@ -2,7 +2,8 @@
 // panel, editor tabs with the editor or a preview, an Output panel for Check and Build, and a status bar.
 // Shortcuts: Ctrl+P go to file, Ctrl+S save, Ctrl+Alt+S save all, Ctrl+W close tab, Ctrl+Shift+E / F / O / M side
 // panels, Ctrl+F9 Check (compile, like Android Studio's Make), Ctrl+Shift+B Build, F12 or Ctrl+click go to definition,
-// Ctrl+F find, Ctrl+H replace, Ctrl+G go to line, Ctrl+/ comment, Alt+Up/Down move a line, Ctrl+D next match.
+// Ctrl+F find, Ctrl+H replace, Ctrl+G go to line, Ctrl+/ comment, Alt+Up/Down move a line, Ctrl+D next match.  On a
+// Mac, Command replaces Ctrl, and the keys that clash with macOS follow VS Code on the Mac (editorKeys.ts lists them).
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { native, ipcErrorText } from '../../lib/ipc';
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
@@ -28,9 +29,11 @@ import {
 } from './editorStore';
 import { askChoice, modalOpen } from '../../components/Modal';
 import { indexProject } from './projectFiles';
-import { relPath } from './editorLogic';
+import { crumbParts } from './editorLogic';
 import { LANG_LABEL, langOf } from './cm/languages';
 import { findDefinition, type ProjectIndex } from './lang/projectIndex';
+import { editorKeyAction, editorKeys } from './editorKeys';
+import { IS_MAC, shortcutLabel, showInFolderLabel } from '../../lib/platform';
 import './editor.css';
 import './preview.css';
 
@@ -41,6 +44,10 @@ let lastRoot: string | null = null;
 const MD_MODES: readonly MdMode[] = ['edit', 'split', 'preview'];
 const MD_MODE_LABEL: Record<MdMode, string> = { edit: 'Edit', split: 'Split', preview: 'Document' };
 const CHECK_TASK = ':TeamCode:compileDebugJavaWithJavac';
+/** The shortcut labels, for this platform (written the Windows way; shown through shortcutLabel). */
+const KEYS = editorKeys();
+/** "Explorer (Ctrl+Shift+E)", in this platform's form. */
+const withKey = (text: string, keys: string) => `${text} (${shortcutLabel(keys)})`;
 
 export default function EditorWorkbench() {
   const [dir, setDir] = useProjectDir();
@@ -347,23 +354,23 @@ function Workbench({ root }: { root: string }) {
       // Nothing runs behind a dialog or Quick Open either: Check or Build would save the edits a "Close without
       // saving" or Delete question is about to discard, and Ctrl+W or Ctrl+P would stack more dialogs.
       if (e.defaultPrevented || modalOpen() || quick) return;
-      const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
-      const k = e.key.toLowerCase();
-      if (ctrl && !e.shiftKey && k === 'p') setQuick(true);
+      // Ctrl on Windows, Command on a Mac (editorKeys.ts has the Mac keys that differ).
+      const action = editorKeyAction(e);
+      if (action === 'quickOpen') setQuick(true);
       // A file with no changes is not written (only re-read if it changed on disk).
-      else if (ctrl && !e.shiftKey && k === 's') void (activeFile && (activeFile.dirty ? saveFile(activeFile.path) : reloadChangedFiles()));
-      else if ((e.ctrlKey || e.metaKey) && e.altKey && k === 's') void saveAll();
-      else if (ctrl && !e.shiftKey && k === 'w') void (active && closeFile(active));
-      else if (ctrl && e.shiftKey && k === 'e') showSide('explorer');
-      else if (ctrl && e.shiftKey && k === 'f') {
+      else if (action === 'save') void (activeFile && (activeFile.dirty ? saveFile(activeFile.path) : reloadChangedFiles()));
+      else if (action === 'saveAll') void saveAll();
+      else if (action === 'closeTab') void (active && closeFile(active));
+      else if (action === 'explorer') showSide('explorer');
+      else if (action === 'search') {
         setSide('search');
         setSideOpen(true);
         setSearchFocus((n) => n + 1);
-      } else if (ctrl && e.shiftKey && k === 'o') showSide('outline');
-      else if (ctrl && e.shiftKey && k === 'm') showSide('problems');
-      else if (ctrl && e.shiftKey && k === 'b') void build();
-      else if (ctrl && e.key === 'F9') void check();
-      else if (ctrl && e.key === '`') setOutputOpen(!outputOpen);
+      } else if (action === 'outline') showSide('outline');
+      else if (action === 'problems') showSide('problems');
+      else if (action === 'build') void build();
+      else if (action === 'check') void check();
+      else if (action === 'output') setOutputOpen(!outputOpen);
       else return;
       e.preventDefault();
     };
@@ -386,19 +393,19 @@ function Workbench({ root }: { root: string }) {
   };
 
   const tabItems = (path: string): MenuEntry[] => [
-    { label: 'Close', shortcut: 'Ctrl+W', onSelect: () => void closeFile(path) },
+    { label: 'Close', shortcut: KEYS.closeTab, onSelect: () => void closeFile(path) },
     { label: 'Close others', onSelect: () => void closeAll(path) },
     { label: 'Close all', onSelect: () => void closeAll() },
     { kind: 'sep' },
     { label: 'Copy path', icon: <Icon name="copy" size={14} />, onSelect: () => void navigator.clipboard.writeText(path) },
-    { label: 'Show in folder', icon: <Icon name="external" size={14} />, onSelect: () => void native.shell.showItemInFolder(path) },
+    { label: showInFolderLabel(), icon: <Icon name="external" size={14} />, onSelect: () => void native.shell.showItemInFolder(path) },
   ];
 
   const activities: [Side, string, IconName, number | null][] = [
-    ['explorer', 'Explorer (Ctrl+Shift+E)', 'folder', null],
-    ['search', 'Search (Ctrl+Shift+F)', 'search', null],
-    ['outline', 'Outline (Ctrl+Shift+O)', 'list', null],
-    ['problems', 'Problems (Ctrl+Shift+M)', 'alert', counts.errors + counts.warnings || null],
+    ['explorer', withKey('Explorer', KEYS.explorer), 'folder', null],
+    ['search', withKey('Search', KEYS.search), 'search', null],
+    ['outline', withKey('Outline', KEYS.outline), 'list', null],
+    ['problems', withKey('Problems', KEYS.problems), 'alert', counts.errors + counts.warnings || null],
   ];
 
   const md: MdMode = (activeFile && mdMode[normPath(activeFile.path)]) || 'split';
@@ -408,7 +415,7 @@ function Workbench({ root }: { root: string }) {
   const fileProblems = activeFile ? problemCounts(problems, activeFile.path) : { errors: 0, warnings: 0 };
   const onCursor = useCallback((c: CursorInfo) => setCursor(c), []);
 
-  const crumbs = activeFile ? relPath(root, activeFile.path).split(/[\\/]/) : [];
+  const crumbs = activeFile ? crumbParts(root, activeFile.path) : [];
 
   return (
     <div className="ed-page fade-in" style={{ ['--ed-font-size' as string]: `${fontSize}px` }}>
@@ -418,16 +425,16 @@ function Workbench({ root }: { root: string }) {
           {baseName(root)}
         </span>
         <div className="toolbar">
-          <button className="btn" onClick={() => setQuick(true)} title="Go to a file by name (Ctrl+P)">
+          <button className="btn" onClick={() => setQuick(true)} title={withKey('Go to a file by name', KEYS.goToFile)}>
             <Icon name="search" /> Go to file
           </button>
-          <button className="btn" onClick={() => void (active && saveFile(active))} disabled={!activeFile?.dirty} title="Save this file (Ctrl+S)">
+          <button className="btn" onClick={() => void (active && saveFile(active))} disabled={!activeFile?.dirty} title={withKey('Save this file', KEYS.save)}>
             <Icon name="check" /> Save
           </button>
-          <button className="btn" onClick={() => void check()} disabled={busy || !opts.jdk} title={opts.jdk ? 'Save, then compile the Java code to find errors without building the app (Ctrl+F9)' : 'Install JDK 17 first'}>
+          <button className="btn" onClick={() => void check()} disabled={busy || !opts.jdk} title={opts.jdk ? withKey('Save, then compile the Java code to find errors without building the app', KEYS.check) : 'Install JDK 17 first'}>
             <Icon name="filter" /> Check
           </button>
-          <button className="btn" onClick={() => void build()} disabled={busy || !opts.jdk} title={opts.jdk ? 'Save, then build the APK (Ctrl+Shift+B)' : 'Install JDK 17 first'}>
+          <button className="btn" onClick={() => void build()} disabled={busy || !opts.jdk} title={opts.jdk ? withKey('Save, then build the APK', KEYS.build) : 'Install JDK 17 first'}>
             <Icon name="box" /> Build
           </button>
           <button className="btn go" onClick={() => void deploy()} disabled={busy} title="Save, then open Deploy on Code & Deploy (Build & Deploy installs it on the robot)">
@@ -541,10 +548,11 @@ function Workbench({ root }: { root: string }) {
                       className="ed-tab-label"
                       aria-selected={isActive}
                       aria-controls="ed-content"
-                      aria-keyshortcuts="Delete"
+                      aria-keyshortcuts={IS_MAC ? 'Backspace Delete' : 'Delete'}
                       tabIndex={isActive ? 0 : -1}
                       onKeyDown={(e) => {
-                        // Arrow keys, Home, and End move through the tabs (the focus stays in the tab list); Delete closes.
+                        // Arrow keys, Home, and End move through the tabs (the focus stays in the tab list); Delete closes
+                        // (also Backspace on a Mac, whose Delete key is Backspace).
                         const list = e.currentTarget.closest('[role="tablist"]');
                         const n =
                           e.key === 'ArrowRight' ? open[(i + 1) % open.length]
@@ -556,7 +564,7 @@ function Workbench({ root }: { root: string }) {
                           useEditor.setState({ active: n.path });
                           requestAnimationFrame(() => (list?.querySelector('[role="tab"][aria-selected="true"]') as HTMLElement | null)?.focus());
                           e.preventDefault();
-                        } else if (e.key === 'Delete') {
+                        } else if (e.key === 'Delete' || (IS_MAC && e.key === 'Backspace')) {
                           e.preventDefault();
                           // The focused tab goes away: the focus moves to the tab that is active now (or the
                           // welcome's Go to file button when none is left), never to the page body.
@@ -579,11 +587,11 @@ function Workbench({ root }: { root: string }) {
                       </span>
                     </div>
                     {/* Pointer only, and hidden from assistive technology: a tablist may own only tabs, and keyboard
-                        users close a tab with Delete or Ctrl+W. */}
+                        users close a tab with Delete or Ctrl+W (Backspace or Command+W on a Mac). */}
                     <span
                       className="ed-tab-close"
                       aria-hidden="true"
-                      title={f.dirty ? 'Unsaved changes: Ctrl+S saves' : 'Close (Ctrl+W)'}
+                      title={f.dirty ? `Unsaved changes: ${shortcutLabel(KEYS.save)} saves` : withKey('Close', KEYS.closeTab)}
                       onClick={(e) => {
                         e.stopPropagation();
                         void closeFile(f.path);
@@ -675,7 +683,7 @@ function Workbench({ root }: { root: string }) {
           type="button"
           className="ed-status-item"
           onClick={() => showSide('problems')}
-          title="Problems (Ctrl+Shift+M)"
+          title={withKey('Problems', KEYS.problems)}
           aria-label={`${counts.errors} error${counts.errors === 1 ? '' : 's'} and ${counts.warnings} warning${counts.warnings === 1 ? '' : 's'}: show Problems`}
         >
           <span className={counts.errors ? 'text-stop' : ''}>
@@ -685,7 +693,7 @@ function Workbench({ root }: { root: string }) {
             <Icon name="alert" size={12} /> {counts.warnings}
           </span>
         </button>
-        <button type="button" className={`ed-status-item ${outputOpen ? 'on' : ''}`} onClick={() => setOutputOpen(!outputOpen)} aria-pressed={outputOpen} title="Show or hide the Output (Ctrl+`)">
+        <button type="button" className={`ed-status-item ${outputOpen ? 'on' : ''}`} onClick={() => setOutputOpen(!outputOpen)} aria-pressed={outputOpen} title={withKey('Show or hide the Output', KEYS.output)}>
           <Icon name="terminal" size={12} /> Output
           {jobStatus === 'running' && <span className="spinner" aria-hidden />}
           {jobStatus === 'running' && <span className="sr-only">{jobTitle} running</span>}
@@ -735,21 +743,32 @@ function LivePreview({ path }: { path: string }) {
 }
 
 function Welcome({ onQuick }: { onQuick(): void }) {
-  const rows: [string, string][] = [
-    ['Ctrl+P', 'Go to a file'],
-    ['Ctrl+Shift+F', 'Search the project'],
-    ['Ctrl+F9', 'Check: compile and list errors'],
-    ['Ctrl+Shift+B', 'Build the app'],
-    ['Tab', 'Accept a suggestion'],
-    // Tab indents inside the editor, so the way out must be told (WCAG 2.1.2).
-    ['Escape, then Tab', 'Leave the editor (Ctrl+M: Tab moves the focus)'],
-    ['F12 or Ctrl+click', 'Go to a definition'],
-    ['Ctrl+/', 'Comment or uncomment lines'],
-  ];
+  // Written the Windows way and shown in this platform's form (on a Mac: ⌘P, ⇧⌘F, ⌘B or ⌘F9, ...).
+  const rows: [string, string][] = (
+    [
+      [KEYS.goToFile, 'Go to a file'],
+      [KEYS.search, 'Search the project'],
+      [KEYS.check, 'Check: compile and list errors'],
+      [KEYS.build, 'Build the app'],
+      ['Tab', 'Accept a suggestion'],
+      // Tab indents inside the editor, so the way out must be told (WCAG 2.1.2).
+      ['Escape, then Tab', `Leave the editor (${KEYS.tabFocus}: Tab moves the focus)`],
+      [KEYS.definition, 'Go to a definition'],
+      [KEYS.comment, 'Comment or uncomment lines'],
+    ] as [string, string][]
+  ).map(([k, v]) => [shortcutLabel(k), shortcutLabel(v)]);
   return (
     <div className="ed-welcome">
       <EmptyState icon="code" title="Open a file from the Explorer">
-        Pick a file on the left, or press <kbd>Ctrl</kbd>+<kbd>P</kbd> and type part of its name.
+        Pick a file on the left, or press{' '}
+        {IS_MAC ? (
+          <kbd>{shortcutLabel(KEYS.goToFile)}</kbd>
+        ) : (
+          <>
+            <kbd>Ctrl</kbd>+<kbd>P</kbd>
+          </>
+        )}{' '}
+        and type part of its name.
         <div className="cd-actions" style={{ justifyContent: 'center', marginTop: 12 }}>
           <button className="btn primary" onClick={onQuick}>
             <Icon name="search" /> Go to file

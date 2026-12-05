@@ -9,6 +9,7 @@ import { Icon } from '../../components/icons';
 import { Callout, PathText } from '../../components/pageKit';
 import { useBuildOptions, type Ctx } from './shared';
 import { saveEditorBefore } from '../editor/editorSaveGuard';
+import { showInFolderLabel } from '../../lib/platform';
 
 function useApkInfo(dir: string) {
   const version = useCode((s) => s.version);
@@ -124,7 +125,7 @@ export function BuildTab({ ctx }: { ctx: Ctx }) {
           <strong className="mono">{formatSize(apk.size)}</strong>
           <span className="hint">built {formatWhen(apk.modified)}</span>
           <button className="btn small" onClick={() => void native.shell.showItemInFolder(apk.path)} title={apk.path}>
-            <Icon name="folder" size={14} /> Show in folder
+            <Icon name="folder" size={14} /> {showInFolderLabel()}
           </button>
         </div>
       )}

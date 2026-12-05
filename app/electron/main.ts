@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { registerIpc } from './ipc';
-import { isAppPageUrl, isLocalDrivePath, isLocalFileUrl, resolveLocalPath } from './lib/localUrl';
+import { isAppPageUrl, isLocalFileUrl, localFileUrlPath, resolveLocalPath } from './lib/localUrl';
 import { initUpdater } from './updater';
 import { killAll } from './ipc/proc';
 import { getSettings, setSettings } from './ipc/settings';
@@ -31,13 +31,11 @@ protocol.registerSchemesAsPrivileged([
 function registerLocalFileProtocol() {
   protocol.handle(LOCAL_FILE_SCHEME, async (req) => {
     try {
-      const u = new URL(req.url);
-      let p = decodeURIComponent(u.pathname);
-      if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1); // /C:/... -> C:/...
-      p = path.normalize(p);
-      // Local drives only, checked before anything touches the path: a UNC path (//host/share from a README) would
-      // make Windows connect to that host and send the user's NTLM credentials.
-      if (!isLocalDrivePath(p) || !path.isAbsolute(p) || !IMAGE_EXT.test(p)) return new Response('Not found', { status: 404 });
+      // The path the URL names: a drive path on Windows, a /Users/... path on macOS.  Local drives only, checked before
+      // anything touches the path: a UNC path (//host/share from a README) would make Windows connect to that host and
+      // send the user's NTLM credentials.
+      const p = localFileUrlPath(req.url);
+      if (!p || !IMAGE_EXT.test(p)) return new Response('Not found', { status: 404 });
       // A symbolic link or junction (a cloned repo can hold one) could still point at a UNC share: every link on the
       // way is checked before the file is opened, and the resolved path is what loads.
       const real = await resolveLocalPath(p);

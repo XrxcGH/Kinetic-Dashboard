@@ -1,6 +1,8 @@
 // Explorer of the Code Editor: the project folder as a tree (folders first), loaded as folders open.  Enter or a
-// click opens a file; right-click (or Shift+F10) offers New file, New folder, Rename, Delete (to the Recycle Bin),
-// Copy path, and Show in folder.  Build output and tool folders (.git, .gradle, .idea, build) are hidden unless asked.
+// click opens a file; right-click (or Shift+F10) offers New file, New folder, Rename, Delete (to the Recycle Bin, or
+// the Trash on a Mac), Copy path, and Show in folder (Show in Finder).  Build output and tool folders (.git, .gradle,
+// .idea, build) are hidden unless asked.  Delete is the Delete key, and also Command+Backspace on a Mac (the Finder's
+// Move to Trash key; a Mac keyboard's Delete key is Backspace).
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { native, ipcErrorText } from '../../lib/ipc';
 import { askConfirm, askText } from '../../components/Modal';
@@ -10,6 +12,8 @@ import { Icon } from '../../components/icons';
 import { joinPath } from '../../lib/paths';
 import { baseName, deletedOnDisk, dirtyFilesUnder, normPath, openFile, renamedOnDisk, useEditor, withAutoSavePaused } from './editorStore';
 import { newFileTemplate } from './templates';
+import { editorKeys } from './editorKeys';
+import { IS_MAC, osWord, showInFolderLabel } from '../../lib/platform';
 
 const HIDDEN = new Set(['.git', '.gradle', '.idea', 'build', '.vscode', 'node_modules', '.DS_Store']);
 
@@ -173,15 +177,17 @@ export function FileTree({ root, showHidden, expanded, setExpanded }: { root: st
     }
   };
   const remove = async (e: Entry) => {
-    // The Recycle Bin gets the saved files only: say which open tabs have unsaved changes that would be lost.
+    // The Recycle Bin (the Trash on a Mac) gets the saved files only: say which open tabs have unsaved changes that
+    // would be lost.
     const lost = dirtyFilesUnder(e.path).map((f) => baseName(f.path));
-    const base = e.dir ? 'The folder and everything in it go to the Recycle Bin. You can restore them from there.' : 'You can restore it from the Recycle Bin.';
+    const bin = osWord('trash');
+    const base = e.dir ? `The folder and everything in it go to the ${bin}. You can restore them from there.` : `You can restore it from the ${bin}.`;
     // Auto save waits while the question is open, so the edits it says will be lost are not written behind it.
     const ok = await withAutoSavePaused(() =>
       askConfirm({
-        title: `Move ${e.name} to the Recycle Bin?`,
+        title: `Move ${e.name} to the ${bin}?`,
         message: lost.length ? `${base} ${listNames(lost)} ha${lost.length === 1 ? 's' : 've'} unsaved changes that will be lost.` : base,
-        okLabel: 'Move to Recycle Bin',
+        okLabel: `Move to ${bin}`,
         danger: true,
       }),
     );
@@ -206,10 +212,10 @@ export function FileTree({ root, showHidden, expanded, setExpanded }: { root: st
       ? ([
           { kind: 'sep' },
           { label: 'Rename…', icon: <Icon name="pencil" size={14} />, shortcut: 'F2', onSelect: () => void rename(e) },
-          { label: 'Delete', icon: <Icon name="trash" size={14} />, shortcut: 'Del', danger: true, onSelect: () => void remove(e) },
+          { label: 'Delete', icon: <Icon name="trash" size={14} />, shortcut: editorKeys().deleteFile, danger: true, onSelect: () => void remove(e) },
           { kind: 'sep' },
           { label: 'Copy path', icon: <Icon name="copy" size={14} />, onSelect: () => void navigator.clipboard.writeText(e.path) },
-          { label: 'Show in folder', icon: <Icon name="external" size={14} />, onSelect: () => void native.shell.showItemInFolder(e.path) },
+          { label: showInFolderLabel(), icon: <Icon name="external" size={14} />, onSelect: () => void native.shell.showItemInFolder(e.path) },
         ] as MenuEntry[])
       : []),
   ];
@@ -250,7 +256,7 @@ export function FileTree({ root, showHidden, expanded, setExpanded }: { root: st
       else moveFocus(rows.slice(0, i).reverse().find((r) => r.depth === focused.depth - 1));
     } else if (k === 'Enter' || k === ' ') activate(focused);
     else if (k === 'F2') void rename(focused);
-    else if (k === 'Delete') void remove(focused);
+    else if (k === 'Delete' || (IS_MAC && k === 'Backspace' && ev.metaKey)) void remove(focused);
     else if ((k === 'F10' && ev.shiftKey) || k === 'ContextMenu') {
       const r = list.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(focused.path)}"]`)?.getBoundingClientRect();
       if (r) setMenu({ x: r.left + 24, y: r.bottom, entry: focused });

@@ -11,6 +11,24 @@ export function isLocalDrivePath(p: string, platform: NodeJS.Platform = process.
   return p.startsWith('/') && !p.startsWith('//');
 }
 
+/**
+ * The local path a <LOCAL_FILE_SCHEME>://local/<path> URL names (the renderer's localFileUrl in pages/docs/markdown.ts
+ * makes them): "kinetic-file://local/C:/docs/a%20b.png" -> "C:\docs\a b.png" on Windows, and
+ * "kinetic-file://local/Users/jo/robot/docs/a.png" -> "/Users/jo/robot/docs/a.png" on macOS and Linux.  Null when the
+ * path is not on a local drive (a UNC //host/share path, or a relative one).  Throws on a URL or a percent escape that
+ * does not parse (the protocol handler answers 400).
+ */
+export function localFileUrlPath(url: string, platform: NodeJS.Platform = process.platform): string | null {
+  const u = new URL(url);
+  let p = decodeURIComponent(u.pathname);
+  if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1); // /C:/... -> C:/...
+  const lib = platform === 'win32' ? path.win32 : path.posix;
+  p = lib.normalize(p);
+  // Local drives only, checked before anything touches the path: a UNC path (//host/share from a README) would make
+  // Windows connect to that host and send the user's NTLM credentials.
+  return isLocalDrivePath(p, platform) && lib.isAbsolute(p) ? p : null;
+}
+
 /** A file: URL with no host whose path is on a local drive (never file://host/share or file:////host/share). */
 export function isLocalFileUrl(url: string, platform: NodeJS.Platform = process.platform): boolean {
   let u: URL;

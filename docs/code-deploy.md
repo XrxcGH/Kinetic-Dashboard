@@ -42,7 +42,7 @@ The **Robot** tab also compares the robot's commit with your folder: "The robot 
 2. **Offline build** is turned on by itself when there is no internet (on the robot's Wi-Fi). Gradle then uses the libraries it already downloaded. Build once with internet after changing dependencies.
 3. Click **Build**. The Output console shows Gradle's output live; errors are red and warnings amber. **Cancel** stops the build.
 
-The result is `TeamCode/build/outputs/apk/debug/TeamCode-debug.apk`, the same file Android Studio makes; **Show in folder** opens its folder.
+The result is `TeamCode/build/outputs/apk/debug/TeamCode-debug.apk`, the same file Android Studio makes; **Show in folder** (**Show in Finder** on a Mac) opens its folder.
 
 Kinetic runs the project's own Gradle wrapper: `gradlew.bat` on Windows, `./gradlew` on a Mac. The tools each laptop needs (JDK 17, adb, and optionally git) are listed in [What the laptop needs to build and deploy](robot-setup.md#what-the-laptop-needs-to-build-and-deploy).
 

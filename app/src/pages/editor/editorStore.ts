@@ -13,6 +13,7 @@ import { isTextPath } from './cm/languages';
 import { parseJavacOutput } from './lang/javacOutput';
 import { allowUnloadOnce, registerUnsavedAsk, unloadAllowed } from './unsavedGuard';
 import { registerSaveBefore } from './editorSaveGuard';
+import { shortcutLabel } from '../../lib/platform';
 
 export type FileKind = 'text' | 'markdown' | 'image';
 export type MdMode = 'edit' | 'split' | 'preview';
@@ -348,8 +349,8 @@ async function doSave(path: string, auto: boolean): Promise<boolean> {
 /** Save-alls running (auto or by hand). */
 let savingAll = 0;
 /**
- * Questions open that may throw edits away (close without saving, delete to the Recycle Bin): auto save waits, so the
- * edit the student is about to discard is not written behind the dialog.
+ * Questions open that may throw edits away (close without saving, delete to the Recycle Bin or the Trash): auto save
+ * waits, so the edit the student is about to discard is not written behind the dialog.
  */
 let autoSavePaused = 0;
 
@@ -400,7 +401,7 @@ export async function closeFile(path: string): Promise<void> {
     const ok = await withAutoSavePaused(() =>
       askConfirm({
         title: `Close ${baseName(path)} without saving?`,
-        message: 'Your changes to this file will be lost. Press Cancel, then Save (Ctrl+S), to keep them.',
+        message: shortcutLabel('Your changes to this file will be lost. Press Cancel, then Save (Ctrl+S), to keep them.'),
         okLabel: 'Close without saving',
         danger: true,
       }),

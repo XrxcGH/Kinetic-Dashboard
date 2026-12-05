@@ -9,6 +9,7 @@ import { Icon } from '../../components/icons';
 import { notify, notifyError } from '../../components/toast';
 import { isElectron, native, openExternal } from '../../lib/ipc';
 import { scrollBehavior } from '../../lib/a11y';
+import { IS_MAC, showInFolderLabel } from '../../lib/platform';
 import { canOpenWithSystem, docTitle, folderOf, linkTargetAllowed, renderMarkdown } from '../docs/markdown';
 import { isTextPath } from './cm/languages';
 import {
@@ -55,14 +56,15 @@ export function MarkdownPreview({ path, text, onOpenFile }: { path: string; text
   const minZoom = DOC_ZOOM_STEPS[0];
   const maxZoom = DOC_ZOOM_STEPS[DOC_ZOOM_STEPS.length - 1];
 
-  // Ctrl+wheel steps the zoom (a non-passive listener, so the page itself does not scroll or zoom).
+  // Ctrl+wheel steps the zoom (a non-passive listener, so the page itself does not scroll or zoom).  On a Mac,
+  // Command+wheel too (a trackpad pinch already arrives as Ctrl+wheel).
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return;
+      if (!(e.ctrlKey || (IS_MAC && e.metaKey))) return;
       e.preventDefault();
       if (e.deltaY === 0) return;
       setMode(e.deltaY < 0 ? zoomInStep(zoomRef.current, DOC_ZOOM_STEPS) : zoomOutStep(zoomRef.current, DOC_ZOOM_STEPS));
@@ -111,7 +113,7 @@ export function MarkdownPreview({ path, text, onOpenFile }: { path: string; text
       await native.doc.htmlToPdf(pdfDocumentHtml(docTitle(text, path), body), out, folderOf(path));
       notify(`Saved ${fileNameOf(out)}.`, 'ok', {
         title: 'PDF exported',
-        action: { label: 'Show in folder', onClick: () => void native.shell.showItemInFolder(out) },
+        action: { label: showInFolderLabel(), onClick: () => void native.shell.showItemInFolder(out) },
       });
     } catch (e) {
       notifyError('Could not export the PDF', e);

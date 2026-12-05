@@ -19,6 +19,8 @@ import { docs, liveViews, normPath, patchFile, useEditor, type CompileDiag, type
 import { lintJava } from './lang/javaLint';
 import { javaCompletionSource } from './lang/javaComplete';
 import type { ProjectIndex } from './lang/projectIndex';
+import { editorKeys } from './editorKeys';
+import { isModKey, shortcutLabel } from '../../lib/platform';
 
 export interface CursorInfo {
   line: number;
@@ -52,7 +54,7 @@ let focusAnswered = 0;
 /** The reveal seq last applied, for the same reason. */
 let revealApplied = -1;
 
-/** Ctrl+H: the find panel with its replace field focused. */
+/** Ctrl+H (Command+Option+F on a Mac): the find panel with its replace field focused. */
 function openReplace(view: EditorView): boolean {
   openSearchPanel(view);
   requestAnimationFrame(() => (view.dom.querySelector('.cm-search input[name="replace"]') as HTMLInputElement | null)?.focus());
@@ -137,9 +139,11 @@ function extensionsFor(doc: DocEntry): Extension[] {
         },
       },
       // Ctrl+G go to a line and Ctrl+H replace, as the docs list them.  They come before searchKeymap, whose Mod-g is
-      // find next (F3 and Shift+Ctrl+G still find the next and previous match).
-      { key: 'Mod-g', run: gotoLine, preventDefault: true },
-      { key: 'Mod-h', run: openReplace, preventDefault: true },
+      // find next (F3 and Shift+Ctrl+G still find the next and previous match).  On a Mac they are VS Code's Mac keys:
+      // Control+G goes to a line (Command+G stays find next, as in every Mac app) and Command+Option+F replaces
+      // (Command+H hides the app).  CodeMirror's Tab focus key is already Shift+Option+M there (not Command+M).
+      { key: 'Mod-g', mac: 'Ctrl-g', run: gotoLine, preventDefault: true },
+      { key: 'Mod-h', mac: 'Mod-Alt-f', run: openReplace, preventDefault: true },
       ...closeBracketsKeymap,
       ...defaultKeymap,
       ...searchKeymap,
@@ -151,9 +155,10 @@ function extensionsFor(doc: DocEntry): Extension[] {
       indentWithTab,
     ]),
     EditorView.domEventHandlers({
-      // Ctrl+click goes to the definition, like VS Code and Android Studio.
+      // Ctrl+click (Command+click on a Mac, where Control+click opens the context menu) goes to the definition, like
+      // VS Code and Android Studio.
       mousedown: (e, view) => {
-        if (!(e.ctrlKey || e.metaKey) || e.button !== 0) return false;
+        if (!isModKey(e) || e.button !== 0) return false;
         const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
         if (pos == null) return false;
         const w = view.state.wordAt(pos);
@@ -278,7 +283,8 @@ export function CodeView(p: Props) {
   return (
     <>
       <span id={TAB_HELP_ID} className="sr-only">
-        Tab indents. To leave the editor, press Escape, then Tab. Ctrl+M switches Tab between indenting and moving the focus.
+        Tab indents. To leave the editor, press Escape, then Tab. {shortcutLabel(editorKeys().tabFocus)} switches Tab
+        between indenting and moving the focus.
       </span>
       <div className="ed-cm" ref={host} />
     </>

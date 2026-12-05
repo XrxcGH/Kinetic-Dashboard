@@ -7,6 +7,7 @@ import { EmptyState } from '../../components/pageKit';
 import { Icon } from '../../components/icons';
 import { Seg } from '../../components/pickers';
 import { ipcErrorText, isElectron, native } from '../../lib/ipc';
+import { IS_MAC } from '../../lib/platform';
 import {
   IMAGE_ZOOM_STEPS, clampZoom, extOf, fileNameOf, fitScale, formatBytes, formatZoom, imageMime, isSvgPath, pixelatedAt,
   wheelZoom, zoomInStep, zoomOutStep,
@@ -129,13 +130,14 @@ export function ImageView({ path, version, onEditText }: { path: string; version
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
 
-  // Ctrl+wheel zooms around the pointer: the point under it stays put after the zoom.
+  // Ctrl+wheel zooms around the pointer: the point under it stays put after the zoom.  On a Mac, Command+wheel too (a
+  // trackpad pinch already arrives as Ctrl+wheel).
   const anchor = useRef<{ x: number; y: number; px: number; py: number; ratio: number } | null>(null);
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return;
+      if (!(e.ctrlKey || (IS_MAC && e.metaKey))) return;
       e.preventDefault();
       const from = zoomRef.current;
       const to = wheelZoom(from, e.deltaY, IMAGE_ZOOM_STEPS);
