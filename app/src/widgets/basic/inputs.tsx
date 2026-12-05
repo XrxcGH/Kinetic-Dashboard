@@ -571,7 +571,7 @@ export const textInput: WidgetDefinition<{ binding: Binding }> = droppableInput<
   name: 'Text input',
   category: 'Inputs',
   description:
-    'Type text for a robot text input or a string tunable; Enter applies it, or Send (always shown unless turned off in Settings).',
+    'Type text for a robot text input or a string tunable, then press Enter or Send to apply it.',
   icon: '✏️',
   defaultSize: { w: 4, h: 2 },
   minSize: { w: 2, h: 2 },

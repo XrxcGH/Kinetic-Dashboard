@@ -56,6 +56,7 @@ import { askConfirm } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
 import { openTextFile } from '../lib/files';
 import { shortcutLabel } from '../lib/platform';
+import { plural } from '../lib/text';
 import { useUiScale } from '../lib/uiScale';
 import { useRobot } from '../robot/store';
 import { readLS, writeLS } from '../lib/storage';
@@ -328,7 +329,7 @@ export default function DashboardPage() {
       const f = await openTextFile([{ name: 'Tab or layout JSON', extensions: ['json'] }]);
       if (!f) return;
       const n = importTabsJson(f.text);
-      notify(`Imported ${n} tab${n === 1 ? '' : 's'}.`, 'ok');
+      notify(`Imported ${plural(n, 'tab')}.`, 'ok');
     } catch (e) {
       notifyError('Import failed', e);
     }
@@ -362,7 +363,7 @@ export default function DashboardPage() {
     if (!ensureUnlocked('clear the tab')) return;
     const ok = await askConfirm({
       title: `Clear the tab "${t.name}"?`,
-      message: `Its ${t.widgets.length} widget${t.widgets.length === 1 ? ' is' : 's are'} removed. The tab itself stays. ${shortcutLabel('Ctrl+Z')} undoes it.`,
+      message: `Its ${plural(t.widgets.length, 'widget')} ${t.widgets.length === 1 ? 'is' : 'are'} removed. The tab itself stays. ${shortcutLabel('Ctrl+Z')} undoes it.`,
       okLabel: 'Clear tab',
       danger: true,
     });
@@ -384,7 +385,7 @@ export default function DashboardPage() {
     }
     const ok = await askConfirm({
       title: 'Clear the whole layout?',
-      message: `All ${n} widget${n === 1 ? '' : 's'} on ${m} tab${m === 1 ? '' : 's'} ${n === 1 ? 'is' : 'are'} removed. The tabs stay. ${shortcutLabel('Ctrl+Z')} undoes it.`,
+      message: `All ${plural(n, 'widget')} on ${plural(m, 'tab')} ${n === 1 ? 'is' : 'are'} removed. The tabs stay. ${shortcutLabel('Ctrl+Z')} undoes it.`,
       okLabel: 'Clear layout',
       danger: true,
     });

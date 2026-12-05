@@ -8,6 +8,7 @@ import type { Rotation } from '../../field/fieldView';
 import { DEFAULT_FIELD_PRESET, FIELD_PRESETS, fieldPreset } from '../../field/presets';
 import { NumberInput, Row, Seg, TopicInput, TopicListInput } from '../../components/pickers';
 import { useFieldAppDefaults, type FieldAppDefaults } from '../../lib/appSettings';
+import { plural } from '../../lib/text';
 import { useFieldProject } from '../../field/projectInfo';
 import {
   COMPARE_AUTO, compareModeOf, effectiveCompareTopic, FIELD_DEFAULTS, fieldPoseTopics, fieldSizeOf, keepOutHint, resolveFieldConfig, robotSizeOf, robotSizeText,
@@ -118,7 +119,7 @@ export function FieldSettings({ config: raw, setConfig }: WidgetSettingsProps<Fi
       </Row>
       <Row
         label="Pose source"
-        hint="Tag fix: the first robot is drawn green and solid with a tag glyph while AprilTags confirm its pose. Odometry only: amber and dashed, with a ring that grows with the distance and time since the last fix. The tag count comes from the pose's 4th value, else the tags topic (automatic: Limelight/tagCount, else Limelight/valid)."
+        hint="Tag fix: the first robot is drawn green and solid with a tag glyph while AprilTags confirm its pose. Odometry only: amber and dashed, with a ring that grows with the distance and time since the last fix. The tag count comes from the pose's fourth value, else the tags topic (automatic: Limelight/tagCount, else Limelight/valid)."
       >
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
           <Seg
@@ -290,7 +291,7 @@ export function FieldSettings({ config: raw, setConfig }: WidgetSettingsProps<Fi
       <Row label="Markers">
         <div className="row">
           <span className="muted">
-            {config.markers.length} marker{config.markers.length === 1 ? '' : 's'}
+            {plural(config.markers.length, 'marker')}
           </span>
           <button className="btn small" disabled={!config.markers.length} onClick={() => setConfig({ markers: [] })}>
             Remove all

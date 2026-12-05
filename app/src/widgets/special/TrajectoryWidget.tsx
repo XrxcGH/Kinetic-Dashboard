@@ -281,7 +281,7 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
 
   function calibrate() {
     if (!Number.isFinite(meanEff)) {
-      notify('Need shot table rows that the model can reach to calibrate.', 'warn');
+      notify('Calibration needs shot table rows that the model can reach.', 'warn');
       return;
     }
     setModel({ efficiency: Math.round(meanEff * 1000) / 1000 });

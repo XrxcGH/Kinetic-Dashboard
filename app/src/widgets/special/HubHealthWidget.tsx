@@ -421,7 +421,7 @@ export function MotorCurrentTable({ title }: { /** A heading over the bars or th
         </div>
       ))}
       <p className="hint diag-motor-scale">
-        Bars run from 0 to {MOTOR_BAR_MAX_A} A. The line marks the warning at {oneDecimal(motorWarnAmps)} A (Settings, Network, Robot health).
+        Bars run from 0 to {MOTOR_BAR_MAX_A} A. The line marks the warning at {oneDecimal(motorWarnAmps)} A (Settings &gt; Network &gt; Robot health).
       </p>
     </div>
   );

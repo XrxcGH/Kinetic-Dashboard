@@ -12,7 +12,7 @@ import { useRobot } from '../../robot/store';
 import { useCompetitionOff, useRobotLive } from '../../robot/selectors';
 import { useElementSize } from '../../lib/canvas';
 import { formatNumber } from '../../lib/format';
-import { listText } from '../../lib/text';
+import { listText, plural } from '../../lib/text';
 import { Switch } from '../../components/Switch';
 import { notify } from '../../components/toast';
 import { TopicListInput } from '../../components/pickers';
@@ -459,7 +459,7 @@ function InputGroupSettings({ config, setConfig }: WidgetSettingsProps<InputGrou
       {pinned > 0 && (
         <Field label="Pinned rows" group hint="Pinned rows replace the automatic list below.">
           <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-            <span>{pinned === 1 ? '1 pinned row' : `${pinned} pinned rows`}</span>
+            <span>{plural(pinned, 'pinned row')}</span>
             <button type="button" className="btn small" onClick={() => setConfig({ items: undefined })}>
               Use the automatic list
             </button>

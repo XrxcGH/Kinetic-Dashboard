@@ -58,7 +58,7 @@ export function parseLayoutJson(text: string): unknown {
   } catch {
     throw new Error(
       shortcutLabel(
-        'This file is not a Kinetic tab or layout file (it is not valid JSON). Choose a .json file saved from Kinetic with Layout > Save a copy as a file (Ctrl+Shift+S).',
+        'This file is not a Kinetic tab or layout file (it is not valid JSON). Choose a .json file saved from Kinetic with File > Save a copy as a file (Ctrl+Shift+S).',
       ),
     );
   }
