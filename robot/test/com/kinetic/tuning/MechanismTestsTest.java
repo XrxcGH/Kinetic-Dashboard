@@ -839,6 +839,28 @@ public class MechanismTestsTest {
     }
 
     @Test
+    public void setpointRunOnAFlywheelMeasuresASpinDownsOvershootBelowTheLowerSpeed() throws Exception {
+        io = new FakeTuneIO(1);
+        tests = new MechanismTests(io);
+        io.kG = 0;
+        io.top = 1e12;
+        io.x = 1e6;
+        Map<String, Object> p = Json.obj("type", "flywheel", "name", "Launcher", "motors",
+                Arrays.asList(Json.obj("name", "launcher", "direction", "FORWARD", "encoder", true)), "units", "ticks",
+                "gains", Json.obj("kP", 0.002, "kI", 0.0, "kD", 0.0, "kS", 0.25, "kV", 0.004, "kA", 0.0005, "kG", 0.0),
+                "setpoints", Arrays.asList(800.0, 400.0), "holdS", 0.5);
+        TestProcedure t = start("SETPOINT_RUN", p);
+        assertEquals(String.valueOf(t.result()), TestProcedure.DONE, run(t, 20000));
+        List<?> steps = (List<?>) t.result().get("steps");
+        assertEquals(2, steps.size());
+        Map<String, Object> down = map(steps.get(1));
+        assertEquals(Boolean.TRUE, down.get("reached"));
+        // the speed it started from (about 800) is not an overshoot of the lower setpoint
+        assertTrue(String.valueOf(down), num(down.get("overshoot")) < 40);
+        assertEnded();
+    }
+
+    @Test
     public void trackingStopsWhenTheErrorKeepsGrowing() throws Exception {
         io = new FakeTuneIO(1);
         tests = new MechanismTests(io);

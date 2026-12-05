@@ -218,21 +218,26 @@ export function gainLabel(gain: GainKey, type: MechanismType): string {
   return gain === 'kG' && type === 'arm' ? 'kG (kCos)' : gain;
 }
 
-/** Units of a volt gain for a mechanism unit (§3.1). */
-export function gainUnits(gain: GainKey, units: MechanismUnits): string {
+/**
+ * Units of a volt gain for a mechanism unit (§3.1).  A flywheel or roller (`type`) controls speed, not position, so its
+ * kP acts on a speed error, kD on an acceleration, and kI on a position (as the generated code labels them).
+ */
+export function gainUnits(gain: GainKey, units: MechanismUnits, type?: MechanismType): string {
+  const velocity = type === 'flywheel' || type === 'roller';
   switch (gain) {
     case 'kS':
     case 'kG':
       return 'V';
     case 'kV':
-    case 'kD':
       return `V/(${units}/s)`;
+    case 'kD':
+      return velocity ? `V/(${units}/s²)` : `V/(${units}/s)`;
     case 'kA':
       return `V/(${units}/s²)`;
     case 'kP':
-      return `V/${units}`;
+      return velocity ? `V/(${units}/s)` : `V/${units}`;
     case 'kI':
-      return `V/(${units}·s)`;
+      return velocity ? `V/${units}` : `V/(${units}·s)`;
   }
 }
 

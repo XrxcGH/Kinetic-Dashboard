@@ -2732,8 +2732,8 @@ public final class MechanismTests {
             }
 
             // step stats
-            double over = cfg.spins() ? (sp >= 0 ? measured - sp : sp - measured)
-                    : (sp >= moveStart ? measured - sp : sp - measured);
+            // past the setpoint in the direction of the move (a spin-down to a lower speed overshoots below it)
+            double over = sp >= moveStart ? measured - sp : sp - measured;
             if (over > overshoot) overshoot = over;
             boolean at = control.atTarget() || (Math.abs(sp - measured) <= tl && Math.abs(sp - ref) <= tl);
             if (at && !finite(reachedAt)) reachedAt = t;

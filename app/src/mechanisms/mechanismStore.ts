@@ -4,7 +4,8 @@
 // `reduceMechanisms` in its own hook and persists through the Auto Builder project (it writes only `kinetic`).
 // Every action that edits carries its time (`at`, ISO) so the reducers stay pure.  Pure and test-importable.
 import { encoderMotor, initialTicksPerUnit, isMotorType, isPositionType, newMechanism, parseKinetic, toV2 } from './types.ts';
-import { velocityFromPosition } from '../tuning/characterize/derivative.ts';
+import { differenceWindow, velocityFromPosition } from '../tuning/characterize/derivative.ts';
+import { olsFit } from '../tuning/characterize/fit.ts';
 import type {
   AnyKineticMechanism, GainKey, HoldProbeResult, KineticMechanism, MechCalibration, MechGains, MechMotor, MechOutput, MechanismType,
 } from './types.ts';
@@ -320,6 +321,8 @@ export type MechTestKind = 'SWEEP' | 'JOG' | 'NUDGE' | 'HOLD_PROBE' | 'RAMP' | '
 export const TEST_POWER_CAP = 0.4;
 export const NUDGE_POWER_CAP = 0.35;
 export const JOG_POWER_CAP = 0.2;
+/** Volts a spinning type's faster default step speed needs: 80% of TEST_POWER_CAP at 12 V, leaving room for kP. */
+export const STEP_PAIR_VOLTS = 0.8 * TEST_POWER_CAP * 12;
 /** JOG's provisional window before Zero and Top are marked (MechanismTests.JOG_WINDOW_TICKS). */
 export const JOG_WINDOW_TICKS = 300;
 /** Tests refuse to start below this battery voltage (TuneLimits.BATTERY_BLOCK_VOLTS; §8.2). */
@@ -586,7 +589,10 @@ export function ksFromNudge(values: unknown): number | null {
 /**
  * The quasistatic points of a RAMP for the kS and kV line: x = speed in units/s from timestamped position (at least
  * 50 ms windows, §4.4.2(b)), y = |applied volts|, only while ramping (phase 1 forward, 3 reverse) and moving faster than
- * `minSpeed` units/s.  Reverse points are mirrored so both directions fit one line.
+ * `minSpeed` units/s.  Reverse points are mirrored so both directions fit one line.  With `kA` (V per unit/s², from
+ * rampKa), each point's volts are less the share that accelerated the mechanism (kA times its acceleration), with speed,
+ * volts, and acceleration over the same windows and away from phase changes, so the line's intercept is kS and not kS
+ * plus kA times the ramp's steady acceleration.
  */
 export function rampPoints(
   columns: readonly string[] | null,
@@ -594,8 +600,27 @@ export function rampPoints(
   ticksPerUnit: number,
   encoderSign: 1 | -1 = 1,
   minSpeed = 0,
+  kA = 0,
 ): { x: number[]; y: number[] } {
   const out = { x: [] as number[], y: [] as number[] };
+  if (kA > 0) {
+    const r = rampSeries(columns, rows, ticksPerUnit, encoderSign);
+    if (!r) return out;
+    // the correction's acceleration over a wider window: a 50 ms difference of a 50 ms velocity carries the encoder's
+    // count steps, and a ramp's acceleration changes slowly (rows that window would straddle a phase change are left out)
+    const wide = RAMP_ACCEL_WINDOW_S;
+    const aw = velocityFromPosition(r.t, r.v1, wide);
+    r.use.forEach((ok, i) => {
+      if (!ok || (r.phase[i] !== 1 && r.phase[i] !== 3) || !Number.isFinite(aw[i])) return;
+      if (r.changes.some((c) => Math.abs(r.t[i] - c) < wide)) return;
+      const s = Math.sign(r.Vw[i]);
+      const x = r.v[i] * s;
+      if (!(x > minSpeed)) return;
+      out.x.push(x);
+      out.y.push(Math.abs(r.Vw[i]) - kA * aw[i] * s);
+    });
+    return out;
+  }
   if (!columns || !rows.length || !(ticksPerUnit > 0)) return out;
   const ci = (n: string) => columns.indexOf(n);
   const [it, ip, iv, ia] = [ci('tNanos'), ci('position'), ci('appliedVolts'), ci('aux1')];
@@ -615,6 +640,81 @@ export function rampPoints(
     out.y.push(Math.abs(volts));
   });
   return out;
+}
+
+/** Window (s) of the acceleration rampPoints removes kA times. */
+const RAMP_ACCEL_WINDOW_S = 0.25;
+
+/** The trapezoid average of x over each sample's difference window (NaN where none fits); `held` for step-held volts. */
+function windowAverage(t: readonly number[], x: readonly number[], held = false): number[] {
+  return t.map((_, i) => {
+    const w = differenceWindow(t, i);
+    if (!w) return NaN;
+    let s = 0;
+    for (let m = w[0]; m < w[1]; m++) s += (held ? x[m] : (x[m] + x[m + 1]) / 2) * (t[m + 1] - t[m]);
+    return s / (t[w[1]] - t[w[0]]);
+  });
+}
+
+/**
+ * A RAMP run as the §4.4.3 regression reads it: velocity from position over 50 ms windows (v1), acceleration by the same
+ * difference of it (a), velocity and volts averaged over the windows again (v, Vw) so all three describe the same stretch
+ * of time, and the rows a fit may use (finite, moving faster than the hub's velocity step, away from a phase change or a
+ * volts reversal, which the windows would straddle).
+ */
+function rampSeries(columns: readonly string[] | null, rows: readonly (readonly number[])[], ticksPerUnit: number, encoderSign: 1 | -1) {
+  if (!columns || rows.length < 10 || !(ticksPerUnit > 0)) return null;
+  const ci = (n: string) => columns.indexOf(n);
+  const [it, ip, iv, ia] = [ci('tNanos'), ci('position'), ci('appliedVolts'), ci('aux1')];
+  if (it < 0 || ip < 0 || iv < 0 || ia < 0) return null;
+  const t = rows.map((r) => r[it] / 1e9);
+  const V = rows.map((r) => r[iv]);
+  const phase = rows.map((r) => r[ia]);
+  const v1 = velocityFromPosition(t, rows.map((r) => (r[ip] * encoderSign) / ticksPerUnit));
+  const a = velocityFromPosition(t, v1);
+  const v = windowAverage(t, v1);
+  const Vw = windowAverage(t, windowAverage(t, V, true));
+  const spans = t.map((_, i) => { const w = differenceWindow(t, i); return w ? t[w[1]] - t[w[0]] : NaN; }).filter(Number.isFinite).sort((p, q) => p - q);
+  const guardS = Math.max(0.1, spans[Math.floor(spans.length / 2)] ?? 0);
+  const changes: number[] = [];
+  for (let i = 1; i < t.length; i++) if (phase[i] !== phase[i - 1] || V[i] * V[i - 1] < 0) changes.push(t[i]);
+  const floor = 20 / ticksPerUnit; // the hub's velocity step: slower is not trusted as motion
+  const use = t.map((ti, i) =>
+    i > 0 && i < t.length - 1 && [v[i], a[i], Vw[i]].every(Number.isFinite) && Math.abs(v[i]) > floor && !changes.some((c) => Math.abs(ti - c) < guardS));
+  return { t, phase, changes, v1, v, a, Vw, use };
+}
+
+/**
+ * kA (V per unit/s²) of a spinning mechanism from one RAMP run, by the §4.4.3 regression: acceleration against speed,
+ * volts, and direction over every usable sample (the coast between the ramps is what tells kA from kS).  A slow ramp still
+ * accelerates the wheel, by about rate / kV, so a plain line through volts against speed reads kS + kA·rate/kV;
+ * rampPoints takes this kA to remove that.  Null when the fit cannot tell the terms apart or kA is over 25% uncertain,
+ * which leaves the plain line.  No R² floor: on a slow ramp of a heavy wheel the encoder's count steps dominate the
+ * small acceleration, so R² drops while kA stays precise.  A run with one direction only (stopped after the forward
+ * ramp) fits without the direction column, which the intercept then stands in for.
+ */
+export function rampKa(
+  columns: readonly string[] | null,
+  rows: readonly (readonly number[])[],
+  ticksPerUnit: number,
+  encoderSign: 1 | -1 = 1,
+): number | null {
+  const r = rampSeries(columns, rows, ticksPerUnit, encoderSign);
+  if (!r) return null;
+  const cols = { v: [] as number[], V: [] as number[], sgn: [] as number[], a: [] as number[] };
+  r.use.forEach((ok, i) => {
+    if (!ok) return;
+    cols.v.push(r.v[i]);
+    cols.V.push(r.Vw[i]);
+    cols.sgn.push(Math.sign(r.v[i]));
+    cols.a.push(r.a[i]);
+  });
+  // a constant direction column is collinear with the intercept; coef[1] and stdErr[1] stay the volts term either way
+  const oneWay = cols.sgn.every((s) => s === cols.sgn[0]);
+  const fit = olsFit(oneWay ? [cols.v, cols.V] : [cols.v, cols.V, cols.sgn], cols.a, { intercept: true });
+  if (!fit.ok || !(fit.stdErr[1] <= 0.25 * Math.abs(fit.coef[1]))) return null;
+  const kA = 1 / fit.coef[1];
+  return Number.isFinite(kA) && kA > 0 ? kA : null;
 }
 
 /** One SETPOINT_RUN step (MechanismTests.SetpointRun). */
@@ -641,7 +741,11 @@ export function readSetpointSteps(values: unknown): SetpointStep[] {
   });
 }
 
-/** Two setpoints to step between: 25% and 75% of the soft limits (position types), or of a speed (spinning types). */
+/**
+ * Two setpoints to step between: 25% and 75% of the soft limits (position types), or, for spinning types, half and all
+ * of the speed the feedforward holds at STEP_PAIR_VOLTS (inside the tests' power cap, so the faster one is reachable),
+ * or a fixed pair when kV is not fitted yet or kS leaves under a quarter of STEP_PAIR_VOLTS.
+ */
 export function defaultStepPair(m: AnyKineticMechanism): [number, number] | null {
   if (isPositionType(m.type)) {
     const l = m.limits;
@@ -651,7 +755,10 @@ export function defaultStepPair(m: AnyKineticMechanism): [number, number] | null
   }
   if (m.type === 'flywheel' || m.type === 'roller') {
     const g = m.gains;
-    const top = g.kV > 0 ? (6 - g.kS) / g.kV : m.units === 'ticks' ? 1500 : 20;
+    const fallback = m.units === 'ticks' ? 1500 : 20;
+    // the fitted speed only with about 1 V left above kS: a stiff roller's NUDGE kS can reach STEP_PAIR_VOLTS
+    const head = STEP_PAIR_VOLTS - g.kS;
+    const top = g.kV > 0 && head > 0.25 * STEP_PAIR_VOLTS ? head / g.kV : fallback;
     const r = (x: number) => Number(x.toPrecision(3));
     return [r(top * 0.5), r(top)];
   }

@@ -62,6 +62,12 @@ test('gain labels use kCos for arms, and units follow §3.1', () => {
   assert.equal(gainUnits('kP', 'deg'), 'V/deg');
   assert.equal(gainUnits('kI', 'in'), 'V/(in·s)');
   assert.equal(gainUnits('kD', 'rev'), 'V/(rev/s)');
+  // a flywheel or roller controls speed: kP acts on a speed error (as the generated code labels it)
+  assert.equal(gainUnits('kP', 'ticks', 'flywheel'), 'V/(ticks/s)');
+  assert.equal(gainUnits('kD', 'ticks', 'roller'), 'V/(ticks/s²)');
+  assert.equal(gainUnits('kI', 'rev', 'flywheel'), 'V/rev');
+  assert.equal(gainUnits('kV', 'ticks', 'flywheel'), 'V/(ticks/s)');
+  assert.equal(gainUnits('kP', 'in', 'lift'), 'V/in');
   assert.equal(powerAt12V(6), 0.5);
 });
 

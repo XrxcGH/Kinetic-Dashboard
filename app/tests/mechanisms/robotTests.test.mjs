@@ -8,12 +8,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  JOG_POWER_CAP, NUDGE_POWER_CAP, TEST_POWER_CAP, calibrationFromMarks, defaultStepPair, directionVerdict, emptyMechanisms,
-  findEntry, ksFromNudge, kvFromStep, latestTicks, mechanismStatus, rampPoints, readChecks, readHoldProbe, readNudge,
+  JOG_POWER_CAP, NUDGE_POWER_CAP, STEP_PAIR_VOLTS, TEST_POWER_CAP, calibrationFromMarks, defaultStepPair, directionVerdict, emptyMechanisms,
+  findEntry, ksFromNudge, kvFromStep, latestTicks, mechanismStatus, rampKa, rampPoints, readChecks, readHoldProbe, readNudge,
   readSetpointSteps, reduceMechanisms, reverseMotors, reversedAlone, statusSummary, sweepValue, testParams,
 } from '../../src/mechanisms/mechanismStore.ts';
 import { newMechanism, parseKinetic } from '../../src/mechanisms/types.ts';
 import { SPEC_EXAMPLE, validArm } from './helpers.mjs';
+import { fitLine } from '../../src/tuning/characterize/fit.ts';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel) => fs.readFileSync(path.join(APP, 'src', rel), 'utf8');
@@ -207,6 +208,79 @@ test('rampPoints: speed from position against |volts|, ramp phases only, reverse
   assert.deepEqual(rampPoints(columns, rows, 0), { x: [], y: [] });
 });
 
+test('rampKa: a flywheel ramp line starts at kS once the volts that accelerated the wheel are left out', () => {
+  // synthetic flywheel fixtures (KvKaPlant, kS 0.15, kV 0.12, kA 0.02 per rev; the motor one from the catalog): at 1.5 V/s
+  // the wheel keeps accelerating by about rate / kV, so the plain line reads kS + kA·rate/kV, more than twice kS
+  const dir = path.join(APP, 'tests', 'fixtures', 'characterize');
+  for (const file of ['flywheel-ramp-dt20.json', 'flywheel-ramp-dt5.json', 'flywheel-ramp-dt50.json', 'flywheel-ramp-motor-dt20.json', 'flywheel-ramp-wrap-dt20.json']) {
+    const f = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+    const tpu = f.params.ticksPerUnit;
+    const plain = fitLine(...Object.values(rampPoints(f.columns, f.rows, tpu)));
+    assert.ok(plain.intercept > 1.4 * f.truth.kS, `${file}: the plain line's kS ${plain.intercept} is biased high`);
+    const kA = rampKa(f.columns, f.rows, tpu);
+    assert.ok(kA != null && Math.abs(kA - f.truth.kA) <= 0.05 * f.truth.kA, `${file}: kA ${kA} vs ${f.truth.kA}`);
+    const fit = fitLine(...Object.values(rampPoints(f.columns, f.rows, tpu, 1, 0, kA)));
+    assert.ok(Math.abs(fit.intercept - f.truth.kS) <= 0.05 * f.truth.kS, `${file}: kS ${fit.intercept} vs ${f.truth.kS}`);
+    assert.ok(Math.abs(fit.slope - f.truth.kV) <= 0.05 * f.truth.kV, `${file}: kV ${fit.slope} vs ${f.truth.kV}`);
+  }
+  assert.equal(rampKa(null, [], 28), null);
+});
+
+/**
+ * A KvKa wheel on MechanismTests' RAMP (ramp to the 0.4 cap, 0.5 s braked coast, reverse, coast) logged one row per
+ * jittered loop, with floor-quantized encoder counts and a seeded jitter so the run is the same every time.
+ */
+function syntheticRamp({ kS = 0.15, kV = 0.12, kA, tpu, rate, battery = 12.5, cap = 0.4, dt = 0.02, seed = 1 }) {
+  let s = seed;
+  const rand = () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+  const rows = [];
+  let t = 0, pos = 0, vel = 0, phase = 1, volts = 0, inPhase = 0;
+  const step = (V, span) => {
+    for (let k = 0, n = Math.ceil(span / 0.001), h = span / n; k < n; k++) {
+      if (vel === 0 && Math.abs(V) <= kS) continue;
+      const nv = vel + ((V - kS * Math.sign(vel || V) - kV * vel) / kA) * h;
+      vel = vel !== 0 && Math.sign(nv) !== Math.sign(vel) && Math.abs(V) <= kS ? 0 : nv;
+      pos += vel * h;
+    }
+  };
+  while (phase <= 4) {
+    const span = dt * (0.8 + 0.4 * rand());
+    let V = 0;
+    if (phase === 1 || phase === 3) {
+      volts += rate * span;
+      if (volts >= cap * battery) { phase++; inPhase = 0; volts = 0; } else V = (phase === 1 ? 1 : -1) * volts;
+    } else if (inPhase >= 0.5) { phase++; inPhase = 0; }
+    if (phase > 4) break;
+    step(V, span);
+    t += span;
+    inPhase += span;
+    rows.push([Math.round(t * 1e9), V / battery, battery, V, Math.floor(pos * tpu), 0, phase, V]);
+  }
+  return { columns: ['tNanos', 'power', 'batteryVolts', 'appliedVolts', 'position', 'velocity', 'aux1', 'aux2'], rows };
+}
+
+test('rampKa: a heavy wheel on the slowest ramp keeps its kA though count steps pull R² down', () => {
+  // τ = kA/kV = 2.5 s at 0.25 V/s (the page's minimum), 28 counts per rev: the plain line reads kS about 4x too high
+  const tpu = 28;
+  const r = syntheticRamp({ kA: 0.3, tpu, rate: 0.25 });
+  const plain = fitLine(...Object.values(rampPoints(r.columns, r.rows, tpu)));
+  assert.ok(plain.intercept > 0.5, `the plain line's kS ${plain.intercept} is biased high`);
+  const kA = rampKa(r.columns, r.rows, tpu);
+  assert.ok(kA != null && Math.abs(kA - 0.3) <= 0.05 * 0.3, `kA ${kA} vs 0.3`);
+  const fit = fitLine(...Object.values(rampPoints(r.columns, r.rows, tpu, 1, 0, kA)));
+  assert.ok(Math.abs(fit.intercept - 0.15) <= 0.03, `kS ${fit.intercept} vs 0.15`);
+  assert.ok(Math.abs(fit.slope - 0.12) <= 0.05 * 0.12, `kV ${fit.slope} vs 0.12`);
+});
+
+test('rampKa: a run stopped after the forward ramp and coast still gives kA', () => {
+  const f = JSON.parse(fs.readFileSync(path.join(APP, 'tests', 'fixtures', 'characterize', 'flywheel-ramp-dt20.json'), 'utf8'));
+  const tpu = f.params.ticksPerUnit;
+  const phase = f.columns.indexOf('aux1');
+  const rows = f.rows.slice(0, f.rows.findIndex((x) => x[phase] === 3));
+  const kA = rampKa(f.columns, rows, tpu);
+  assert.ok(kA != null && Math.abs(kA - f.truth.kA) <= 0.05 * f.truth.kA, `kA ${kA} vs ${f.truth.kA}`);
+});
+
 test('readSetpointSteps and defaultStepPair', () => {
   const steps = readSetpointSteps({
     steps: [{ setpoint: 7.4, start: 0.8, timeToTargetS: 0.6, overshoot: 0.2, finalError: 0.01, reached: true }, { setpoint: 20 }],
@@ -216,6 +290,14 @@ test('readSetpointSteps and defaultStepPair', () => {
   assert.equal(steps[1].timeToTarget, null);
   assert.deepEqual(defaultStepPair(structuredClone(SPEC_EXAMPLE)), [7.4, 20.6]);
   assert.deepEqual(defaultStepPair(newMechanism('flywheel')), [750, 1500]);
+  // with a fitted kV the faster speed needs STEP_PAIR_VOLTS, inside the tests' 40% power cap at 12 V
+  const fly = newMechanism('flywheel');
+  const [, top] = defaultStepPair({ ...fly, gains: { ...fly.gains, kS: 0.3, kV: 0.004 } });
+  assert.ok(Math.abs(0.3 + 0.004 * top - STEP_PAIR_VOLTS) < 0.01, `top ${top}`);
+  assert.ok(0.3 + 0.004 * top < TEST_POWER_CAP * 12, 'reachable under the power cap');
+  // a stiff roller whose NUDGE kS is past STEP_PAIR_VOLTS gets the fixed pair, never negative or near-zero speeds
+  const roller = newMechanism('roller');
+  assert.deepEqual(defaultStepPair({ ...roller, units: 'ticks', gains: { ...roller.gains, kS: 4.0, kV: 0.002 } }), [750, 1500]);
   assert.equal(defaultStepPair(newMechanism('servo')), null);
   assert.equal(defaultStepPair(newMechanism('lift')), null, 'no soft limits yet');
 });

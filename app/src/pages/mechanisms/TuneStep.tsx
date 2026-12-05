@@ -46,6 +46,7 @@ import {
   defaultStepPair,
   ksFromNudge,
   kvFromStep,
+  rampKa,
   rampPoints,
   readChecks,
   readHoldProbe,
@@ -179,7 +180,7 @@ function LiveGains({ name, kinetic: k, session, dispatch, gains, title }: Pick<M
               source={{ kind: 'test', target: mechanismGainTarget(name, g, { min: 0 }), gain: gainLabel(g, k.type) }}
               quick="pid"
               label={gainLabel(g, k.type)}
-              units={gainUnits(g, k.units)}
+              units={gainUnits(g, k.units, k.type)}
               powerAt12V
               unsaved={session.applied[g] !== undefined}
               initial={k.gains[g]}
@@ -194,7 +195,7 @@ function LiveGains({ name, kinetic: k, session, dispatch, gains, title }: Pick<M
               <div key={g}>
                 <dt>{gainLabel(g, k.type)}</dt>
                 <dd className="mono">
-                  {fmt(k.gains[g], 4)} {gainUnits(g, k.units)}
+                  {fmt(k.gains[g], 4)} {gainUnits(g, k.units, k.type)}
                 </dd>
               </div>
             ))}
@@ -827,7 +828,9 @@ function FlywheelTune(p: MechStepProps) {
 
 function RampFit({ run, name, kinetic: k, dispatch }: { run: CardRun } & Pick<MechStepProps, 'name' | 'kinetic' | 'dispatch'>) {
   const tpu = tpuOf(k) ?? 1;
-  const pts = useMemo(() => rampPoints(run.columns, run.rows, tpu, 1, 0), [run.columns, run.rows, tpu]);
+  // the wheel accelerates all through the ramp: without kA the line would start at kS + kA·rate/kV, not kS
+  const kA = useMemo(() => rampKa(run.columns, run.rows, tpu), [run.columns, run.rows, tpu]);
+  const pts = useMemo(() => rampPoints(run.columns, run.rows, tpu, 1, 0, kA ?? 0), [run.columns, run.rows, tpu, kA]);
   const [fit, setFit] = useState<LineFit | null>(null);
   if (pts.x.length < 5) return <p className="mx-note"><span>Too few moving samples to fit. Run the ramp again; check that the wheel spins freely.</span></p>;
   const ks = fit?.ok ? fit.intercept : NaN;
@@ -836,6 +839,11 @@ function RampFit({ run, name, kinetic: k, dispatch }: { run: CardRun } & Pick<Me
   return (
     <div className="mx-test-out">
       <ScatterFit x={pts.x} y={pts.y} xLabel={`Speed (${k.units}/s)`} yLabel="Volts" slopeLabel="kV" interceptLabel="kS" onFit={(f) => setFit(f)} />
+      {kA != null && (
+        <p className="mx-note">
+          <span>{`Each point leaves out the volts that sped the wheel up (kA ${fmt(kA, 3)} ${gainUnits('kA', k.units)}), so the line starts at kS.`}</span>
+        </p>
+      )}
       {usable ? (
         <>
           <dl className="mx-facts">
