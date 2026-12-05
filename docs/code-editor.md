@@ -36,7 +36,7 @@ They come from two places:
    - a loop that the stop button cannot end
    - `sleep()` inside an iterative OpMode's `loop()`, which freezes the robot
    - two OpModes in one file with the same name
-   - telemetry that never calls `update()`
+   - telemetry added in a loop that never calls `update()` (`telemetry.update()`, `updateTelemetry(telemetry)`, and an `update(telemetry)` such as Panels' `telemetryM.update(telemetry)` all count, and a `for` loop in a helper method is shown by its caller's update)
    - string comparison with `==`
    - unused imports
    - empty `catch` blocks

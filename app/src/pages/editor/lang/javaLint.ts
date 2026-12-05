@@ -6,7 +6,7 @@
 // revisits the bodies of OpMode classes.  Pure: no CodeMirror view, no React, no I/O.  Never throws.
 
 import { parser } from '@lezer/java';
-import type { SyntaxNode } from '@lezer/common';
+import type { SyntaxNode, Tree } from '@lezer/common';
 import { child, children, readAnnotations, readModifiers } from './projectIndex.ts';
 import { mapBack, maskTextBlockEscapes, splitGenericClosers } from './javaGenerics.ts';
 
@@ -68,9 +68,40 @@ export function lintJava(text: string): LintFinding[] {
   try {
     // Nested generics' closing >> / >>> parse as a shift without this (javaGenerics.ts): lint the split text and map
     // the findings back.  An escaped """ in a text block is masked first (same length; a parser bug, javaGenerics.ts).
-    const split = splitGenericClosers(maskTextBlockEscapes(text));
-    const found = lint(split.text);
-    if (!split.spaces.length) return found;
+    const masked = maskTextBlockEscapes(text);
+    let split = splitGenericClosers(masked);
+    if (!split.spaces.length) return lint(masked);
+    // The split can be wrong: `g(a < b, c < d, e >> f)` is two comparisons and a shift, which the scanner cannot tell
+    // from a type by syntax alone.  The split text is linted only when the text as written has errors and the split
+    // has fewer.
+    const rawTree = parser.parse(masked);
+    const rawErrors = countErrors(rawTree);
+    if (rawErrors === 0) return lint(masked, rawTree);
+    let splitTree = parser.parse(split.text);
+    let splitErrors = countErrors(splitTree);
+    // Both have errors (a real nested generic and such a call in one file): each split list on a line with an error
+    // in the split text is tried as written, and stays that way when that removes errors.  At most a few parses.
+    if (splitErrors > 0) {
+      const leave = new Set<number>();
+      let tries = 0;
+      for (const g of split.groups) {
+        if (tries >= 8 || splitErrors === 0) break;
+        if (!errorOnLines(splitTree, split.spaces, masked, g)) continue;
+        tries++;
+        const trial = splitGenericClosers(masked, new Set([...leave, g.from]));
+        const trialTree = parser.parse(trial.text);
+        const n = countErrors(trialTree);
+        if (n < splitErrors) {
+          leave.add(g.from);
+          split = trial;
+          splitTree = trialTree;
+          splitErrors = n;
+        }
+      }
+    }
+    if (rawErrors < splitErrors) return lint(masked, rawTree);
+    if (!split.spaces.length) return lint(masked);
+    const found = lint(split.text, splitTree);
     const len = text.length;
     return found.map((f) => {
       const from = Math.min(mapBack(f.from, split.spaces), Math.max(0, len - 1));
@@ -82,9 +113,37 @@ export function lintJava(text: string): LintFinding[] {
   }
 }
 
-function lint(text: string): LintFinding[] {
+/** True when the split text's tree has an error on a line of the list `g` (positions in the original text). */
+function errorOnLines(tree: Tree, spaces: number[], text: string, g: { from: number; to: number }): boolean {
+  const start = text.lastIndexOf('\n', g.from - 1) + 1;
+  const nl = text.indexOf('\n', g.to);
+  const end = nl < 0 ? text.length : nl;
+  let hit = false;
+  tree.iterate({
+    enter(node) {
+      if (hit) return false;
+      if (node.type.isError) {
+        const at = mapBack(node.from, spaces);
+        if (at >= start && at <= end) hit = true;
+      }
+    },
+  });
+  return hit;
+}
+
+function countErrors(tree: Tree): number {
+  let n = 0;
+  tree.iterate({
+    enter(node) {
+      if (node.type.isError) n++;
+    },
+  });
+  return n;
+}
+
+function lint(text: string, parsed?: Tree): LintFinding[] {
   if (typeof text !== 'string' || text.length === 0) return [];
-  const tree = parser.parse(text);
+  const tree = parsed ?? parser.parse(text);
   const out: LintFinding[] = [];
 
   const errors: SyntaxNode[] = [];
@@ -335,6 +394,17 @@ const isStopCheck = (c: Call) => (c.name === 'opModeIsActive' || c.name === 'isS
 const isTelemetry = (c: Call) => /^(this\.)?telemetry$/.test(c.recv);
 const isTelemetryAdd = (c: Call) => (c.name === 'addData' || c.name === 'addLine') && isTelemetry(c);
 const isTelemetryUpdate = (c: Call) => c.name === 'update' && isTelemetry(c);
+/** True when the call's only argument is the OpMode's telemetry. */
+const passesTelemetry = (text: string, c: Call) => {
+  const a = child(c.node, 'ArgumentList');
+  return !!a && /^(this\.)?telemetry$/.test(text.slice(a.from + 1, a.to - 1).replace(/\s+/g, ''));
+};
+/**
+ * Shows the telemetry: telemetry.update(), the SDK's own updateTelemetry(telemetry), or an update(telemetry) that
+ * pushes it (Panels' telemetryM.update(telemetry), common in Pedro Pathing code).
+ */
+const showsTelemetry = (text: string, c: Call) =>
+  isTelemetryUpdate(c) || ((c.name === 'update' || (c.name === 'updateTelemetry' && isOwn(c))) && passesTelemetry(text, c));
 
 /**
  * Visits every method invocation under a node (not inside nested class bodies), with the loops that enclose it.
@@ -458,7 +528,7 @@ function checkLinear(text: string, methods: { name: string; body: SyntaxNode }[]
 
     forEachCall(text, m.body, (c, loops) => {
       if (isTelemetryAdd(c) && loops.length) adds.push({ call: c, loops: loops.slice() });
-      else if (isTelemetryUpdate(c)) updates.push(c.node.from);
+      else if (showsTelemetry(text, c)) updates.push(c.node.from);
       if (!isRun) return;
       if (waitEnd < 0 && c.name === 'waitForStart' && isOwn(c)) waitEnd = c.node.to;
       if (isHardwareLookup(c) && loops.some((l) => WHILE_LOOPS.has(l.name))) {
@@ -483,14 +553,16 @@ function checkLinear(text: string, methods: { name: string; body: SyntaxNode }[]
     }
 
     // Telemetry added in a loop is fine when any enclosing loop also calls telemetry.update(), or when only for loops
-    // enclose it (a bounded listing, "one line per motor") and the update follows them.
+    // enclose it (a bounded listing, "one line per motor") and the update follows them.  In a helper method (not
+    // runOpMode), for loops alone are fine: the caller updates, as in the SDK's AprilTag samples (telemetryAprilTag()
+    // and then telemetry.update() in runOpMode's loop).
     const reported = new Set<number>();
     for (const a of adds) {
       const outer = a.loops[0];
       if (reported.has(outer.from)) continue;
       const shown =
         a.loops.some((l) => updates.some((u) => u >= l.from && u < l.to)) ||
-        (!a.loops.some((l) => WHILE_LOOPS.has(l.name)) && updates.some((u) => u >= outer.to));
+        (!a.loops.some((l) => WHILE_LOOPS.has(l.name)) && (!isRun || updates.some((u) => u >= outer.to)));
       if (shown) continue;
       reported.add(outer.from);
       warn(out, a.call.node.from, a.call.nameTo, MSG.telemetry, SRC.telemetry);

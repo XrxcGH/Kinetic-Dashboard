@@ -272,8 +272,10 @@ export const fileHandlers = {
   'shell.openPath': async (p) => {
     const file = absPath(p, 'path');
     // openPath launches a program or script with its Windows handler; the renderer never asks for one, so a request
-    // for one (a doc link from a cloned repo) is refused here as a backstop.  Its error string is the return value.
-    if (RUNNABLE_EXT.test(file)) return `Kinetic does not run programs or scripts (${path.basename(file)}). Open its folder instead.`;
+    // for one (a doc link from a cloned repo) is refused here as a backstop.  Its error string is the return value.  A
+    // folder only opens in the file manager, so one named like a script (a cloned repo called ftc-scout.js) is fine.
+    const st = await fsp.stat(file).catch(() => null);
+    if (!st?.isDirectory() && RUNNABLE_EXT.test(file)) return `Kinetic does not run programs or scripts (${path.basename(file)}). Open its folder instead.`;
     return shell.openPath(file);
   },
   'shell.showItemInFolder': (p) => shell.showItemInFolder(absPath(p, 'path')),

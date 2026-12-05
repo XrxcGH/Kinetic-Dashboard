@@ -21,7 +21,7 @@ const hook = [
 ].join('\n');
 register('data:text/javascript,' + encodeURIComponent(hook));
 
-const { isNetworkPath, isSafeUrl, hasUnsafeCssUrl, sanitizeTree, canOpenWithSystem } = await import('../src/pages/docs/markdown.ts');
+const { isNetworkPath, isSafeUrl, hasUnsafeCssUrl, sanitizeTree, canOpenWithSystem, resolvePath } = await import('../src/pages/docs/markdown.ts');
 
 test('isNetworkPath: UNC and file: in every spelling', () => {
   for (const p of [
@@ -70,7 +70,8 @@ test('hasUnsafeCssUrl: only url(#fragment) may stay', () => {
 
 test('canOpenWithSystem: documents and pictures only, never programs or scripts', () => {
   for (const p of ['C:\\r\\guide.pdf', 'notes.txt', 'Drive.java', 'build.gradle', 'logo.png', 'data.csv']) assert.equal(canOpenWithSystem(p), true, p);
-  for (const p of ['tools\\setup.bat', 'docs/guide.js', 'x.exe', 'run.cmd', 'a.hta', 'link.lnk', 'x.vbs', 'p.ps1', 'w.url', 'm.msi', 'k.jar', 'noext'])
+  // .xml opens in Word or Excel (macros) when Office is installed and the file has an mso-application line.
+  for (const p of ['tools\\setup.bat', 'docs/guide.js', 'setup.xml', 'x.exe', 'run.cmd', 'a.hta', 'link.lnk', 'x.vbs', 'p.ps1', 'w.url', 'm.msi', 'k.jar', 'noext'])
     assert.equal(canOpenWithSystem(p), false, p);
 });
 
@@ -181,4 +182,32 @@ test('sanitizeTree drops script URLs, network paths, unsafe url() attributes, sr
       if (name === 'title' || name === 'alt') continue;
       assert.ok(!isNetworkPath(value) && !/^\s*(java|vb)script:/i.test(value.replace(/[\u0000-\u0020]/g, '')) && !hasUnsafeCssUrl(value), `${e.localName}[${name}=${value}]`);
     }
+});
+
+test('sanitizeTree removes xmp, plaintext, mglyph, and malignmark (MathML mutation XSS) and every name attribute', () => {
+  // <math><mtext><table><mglyph><xmp><img onerror></xmp>: the <img> is text inside xmp on the first parse, and becomes
+  // a real element when the serialized HTML is parsed again.
+  const root = new El('div', {}, [
+    new El('math', {}, [new El('mtext', {}, [new El('mglyph', {}, [new El('xmp')]), new El('malignmark'), new El('table')])]),
+    new El('plaintext'),
+    new El('img', { name: 'createElement', src: 'a.png' }),
+    new El('img', { name: 'body' }),
+    new El('a', { name: 'top', id: 'top' }),
+  ]);
+  sanitizeTree(root);
+  const names = root.all().map((e) => e.localName);
+  for (const gone of ['xmp', 'plaintext', 'mglyph', 'malignmark']) assert.ok(!names.includes(gone), `${gone} removed`);
+  for (const kept of ['math', 'mtext', 'table', 'img', 'a']) assert.ok(names.includes(kept), `${kept} kept`);
+  for (const e of root.all()) assert.equal(e.attrs.has('name'), false, `${e.localName}[name] removed`);
+  assert.equal(root.all().find((e) => e.localName === 'a').attrs.get('id'), 'top', 'id stays');
+});
+
+test('resolvePath keeps a network folder (\\\\server\\share) and never climbs above its share', () => {
+  // String.raw keeps the backslashes as typed.
+  const r = String.raw;
+  assert.equal(resolvePath(r`\\server\home\stu\Robot`, 'docs/setup.md'), r`\\server\home\stu\Robot\docs\setup.md`);
+  assert.equal(resolvePath(r`\\server\home\stu\Robot`, '../../../../x.md'), r`\\server\home\x.md`);
+  assert.equal(resolvePath(r`C:\r\docs`, '../a.md'), r`C:\r\a.md`);
+  assert.equal(resolvePath(r`C:\r`, '../../a.md'), r`C:\a.md`);
+  assert.equal(resolvePath('/home/r/docs', '../a%20b.md'), '/home/r/a b.md');
 });

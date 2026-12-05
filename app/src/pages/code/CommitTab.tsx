@@ -28,7 +28,8 @@ export function CommitTab({ ctx }: { ctx: Ctx }) {
   };
   const commit = async () => {
     // A commit takes the files on disk: unsaved Code Editor text is saved first, or left out on the student's say.  A
-    // file saved now may not be in this list yet; the list reloads, so it can go in the next commit.
+    // file saved now may not be in this list yet; Save all reloads the list (even when this commit is then canceled),
+    // so it can go in the next commit.
     if (!(await saveEditorBefore('committing'))) return;
     const list = files.filter((f) => selected.has(f));
     const ok = await askConfirm({

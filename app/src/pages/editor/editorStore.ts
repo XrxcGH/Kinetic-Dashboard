@@ -501,6 +501,9 @@ export function reloadChange(old: string, fresh: string): TransactionSpec {
   return { changes: { from: a, to: old.length - b, insert: fresh.slice(a, fresh.length - b) }, annotations: Transaction.addToHistory.of(false) };
 }
 
+/** The editor views on screen (CodeView adds and removes its own), so a reload from disk can go through the view. */
+export const liveViews = new Set<{ readonly state: EditorState; dispatch(spec: TransactionSpec): void }>();
+
 /**
  * Re-reads open files that changed on disk (git pull, Write to code, another editor).  Files without unsaved
  * changes reload; files with unsaved changes keep the editor's text and are saved over only after a question.
@@ -540,7 +543,15 @@ export async function reloadChangedFiles(): Promise<void> {
           const fresh = newDoc(f.path, text);
           d.saved = fresh.saved;
           d.eol = fresh.eol;
-          if (d.state) d.state = d.state.update(reloadChange(d.state.doc.toString(), fresh.saved)).state;
+          if (d.state) {
+            const change = reloadChange(d.state.doc.toString(), fresh.saved);
+            // The file on screen reloads through its view: an update the view sends before CodeView would swap a new
+            // state in (the focus change from the click back into Kinetic, a keystroke) then starts from the new text,
+            // instead of putting the old text back into d.state (later saved over the outside change, unasked).
+            const v = [...liveViews].find((x) => x.state === d.state);
+            if (v) v.dispatch(change);
+            else d.state = d.state.update(change).state;
+          }
         }
       }
       patchFile(f.path, { mtime: st.modified });
@@ -606,7 +617,13 @@ registerSaveBefore(async (action) => {
     }),
   );
   if (pick == null) return false;
-  if (pick === 'save') return saveAll();
+  if (pick === 'save') {
+    const ok = await saveAll();
+    // Code & Deploy re-reads the project, so a file that only now differs from the last commit shows up in the Commit
+    // list (and History knows the folder has changes) whether or not the action then goes ahead.
+    useCode.setState((s) => ({ version: s.version + 1 }));
+    return ok;
+  }
   return true;
 });
 

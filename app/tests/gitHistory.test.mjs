@@ -1,7 +1,8 @@
 // The git channels behind the History tab of Code & Deploy (electron/ipc/git.ts), against real temporary repositories:
-// Undo (revert) refuses merge commits, never rolls back another tool's operation, and leaves nothing staged when it
-// fails (no git identity, already undone); Bring back (stash pop) puts back what a conflicting pop touched (unrelated
-// staged changes stay) and refuses a stash list that changed, staged changes to the same files, and new files that
+// Undo (revert) refuses merge commits, never rolls back another tool's operation (a stopped or part-way revert or
+// cherry-pick), and leaves nothing staged when it fails (no git identity, already undone); Bring back (stash pop) puts
+// back what a conflicting pop changed (unrelated staged changes, files with uncommitted edits, files at paths the stash
+// deleted, and edits git applied to a renamed file are all handled) and refuses a stash list that changed, staged changes to the same files, and new files that
 // already exist anywhere in the repository; branch names "@" and "@{" are refused; and commits made on a tested older
 // version are counted.
 import { after, before, test } from 'node:test';
@@ -318,4 +319,97 @@ test('commits made while testing an older version are counted until they are on 
   assert.equal(await G['git.unreachable'](r.dir), 1);
   assert.equal((await G['git.createBranch'](r.dir, 'keep-fix')).ok, true);
   assert.equal(await G['git.unreachable'](r.dir), 0, 'kept on a branch');
+});
+
+test('Undo refuses while another tool\'s multi-commit cherry-pick is part-way, even with its stopped step committed', { skip: !hasGit }, async () => {
+  const r = repo();
+  r.g('checkout', '-q', '-b', 'other');
+  const p1 = r.commit('a.txt', '1\nOTHER\n3\n', 'other one');
+  const p2 = r.commit('b.txt', 'b\n', 'other two');
+  r.g('checkout', '-q', 'main');
+  r.commit('a.txt', '1\nMAIN\n3\n', 'main change');
+  assert.throws(() => r.g('cherry-pick', p1, p2));
+  // Resolved by hand and committed with `git commit`: no CHERRY_PICK_HEAD, but .git/sequencer still holds p2.
+  fs.writeFileSync(path.join(r.dir, 'a.txt'), '1\nBOTH\n3\n');
+  r.g('add', 'a.txt');
+  r.g('commit', '-q', '--no-edit');
+  assert.equal(r.has('CHERRY_PICK_HEAD'), false);
+  const own = r.commit('c.txt', 'c\n', 'own work');
+  const head = r.g('rev-parse', 'HEAD');
+  const res = await G['git.revert'](r.dir, own);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /in progress/);
+  assert.equal(r.g('rev-parse', 'HEAD'), head, 'nothing was rolled back');
+  assert.equal(fs.existsSync(path.join(r.dir, '.git', 'sequencer')), true, 'the rest of the cherry-pick is still there');
+});
+
+test('Bring back on a conflict never puts back a file with uncommitted edits whose put-aside change is already in this version', { skip: !hasGit }, async () => {
+  const r = repo();
+  r.commit('b.txt', '1\n2\n3\n', 'b');
+  fs.writeFileSync(path.join(r.dir, 'a.txt'), '1\nSAME\n3\n');
+  fs.writeFileSync(path.join(r.dir, 'b.txt'), '1\nMINE\n3\n');
+  assert.equal((await G['git.stash'](r.dir, 'aside')).ok, true);
+  // The same change to a.txt came in another way (a teammate's commit), and b.txt changed differently.
+  fs.writeFileSync(path.join(r.dir, 'a.txt'), '1\nSAME\n3\n');
+  r.commit('b.txt', '1\nTHEIRS\n3\n', 'moved on');
+  // The student's own uncommitted work in a.txt, in no stash and no commit.
+  fs.writeFileSync(path.join(r.dir, 'a.txt'), '1\nSAME\n3\nSTUDENT UNCOMMITTED WORK\n');
+  const [s] = await G['git.stashList'](r.dir);
+  const res = await G['git.stashPop'](r.dir, s.ref, s.hash);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /nothing was brought back/);
+  assert.equal(r.read('a.txt'), '1\nSAME\n3\nSTUDENT UNCOMMITTED WORK\n', 'the uncommitted edit is still there');
+  assert.equal(r.read('b.txt'), '1\nTHEIRS\n3\n');
+  assert.equal(r.g('diff', '--name-only', '--diff-filter=U'), '');
+  assert.equal((await G['git.stashList'](r.dir)).length, 1);
+});
+
+test('Bring back on a conflict never deletes a file now at a path the stash deleted', { skip: !hasGit }, async () => {
+  const r = repo();
+  r.commit('X.txt', 'x\n', 'x');
+  fs.rmSync(path.join(r.dir, 'X.txt'));
+  fs.writeFileSync(path.join(r.dir, 'a.txt'), '1\nMINE\n3\n');
+  assert.equal((await G['git.stash'](r.dir, 'aside')).ok, true);
+  r.g('rm', '-q', 'X.txt');
+  r.commit('a.txt', '1\nTHEIRS\n3\n', 'moved on');
+  fs.writeFileSync(path.join(r.dir, 'X.txt'), 'new student work\n');
+  const [s] = await G['git.stashList'](r.dir);
+  const res = await G['git.stashPop'](r.dir, s.ref, s.hash);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /nothing was brought back/);
+  assert.equal(r.read('X.txt'), 'new student work\n', 'the untracked file is still there');
+  assert.equal(r.read('a.txt'), '1\nTHEIRS\n3\n');
+});
+
+test('Bring back on a conflict also puts back an edit git applied to a file this version renamed', { skip: !hasGit }, async () => {
+  const r = repo();
+  r.commit('Auto.java', 'class Auto {\n  // 2\n  // 3\n  // 4\n  int five;\n  // 6\n}\n', 'auto');
+  fs.writeFileSync(path.join(r.dir, 'Auto.java'), 'class Auto {\n  // 2\n  // 3\n  // 4\n  int FIVE;\n  // 6\n}\n');
+  fs.writeFileSync(path.join(r.dir, 'a.txt'), '1\nMINE\n3\n');
+  assert.equal((await G['git.stash'](r.dir, 'aside')).ok, true);
+  r.g('mv', 'Auto.java', 'Auto2.java');
+  r.commit('a.txt', '1\nTHEIRS\n3\n', 'rename and move on');
+  const renamed = r.read('Auto2.java');
+  const [s] = await G['git.stashList'](r.dir);
+  const res = await G['git.stashPop'](r.dir, s.ref, s.hash);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /nothing was brought back/);
+  assert.equal(r.read('Auto2.java'), renamed, 'the stashed edit is not left in the renamed file');
+  assert.equal(r.g('status', '--porcelain', '--untracked-files=no'), '', 'nothing staged or changed');
+  assert.equal((await G['git.stashList'](r.dir)).length, 1);
+});
+
+test('Bring back over an untracked copy of a staged new file says the file already exists', { skip: !hasGit }, async () => {
+  const r = repo();
+  // Staged, so it goes into the stash's index (not its untracked files) and the up-front check does not see it.
+  fs.writeFileSync(path.join(r.dir, 'n.java'), 'class N {}\n');
+  r.g('add', 'n.java');
+  assert.equal((await G['git.stash'](r.dir, 'aside')).ok, true);
+  fs.writeFileSync(path.join(r.dir, 'n.java'), 'class N { made again }\n');
+  const [s] = await G['git.stashList'](r.dir);
+  const res = await G['git.stashPop'](r.dir, s.ref, s.hash);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /This file already exists: n\.java/);
+  assert.doesNotMatch(res.stderr, /uncommitted changes/);
+  assert.equal(r.read('n.java'), 'class N { made again }\n');
 });

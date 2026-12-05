@@ -15,7 +15,7 @@ import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, c
 import { forceLinting, linter, lintGutter, lintKeymap, type Diagnostic } from '@codemirror/lint';
 import { kineticEditorTheme, kineticHighlight } from './cm/theme';
 import { langOf, languageExtension } from './cm/languages';
-import { docs, normPath, patchFile, useEditor, type CompileDiag, type DocEntry } from './editorStore';
+import { docs, liveViews, normPath, patchFile, useEditor, type CompileDiag, type DocEntry } from './editorStore';
 import { lintJava } from './lang/javaLint';
 import { javaCompletionSource } from './lang/javaComplete';
 import type { ProjectIndex } from './lang/projectIndex';
@@ -166,6 +166,9 @@ function extensionsFor(doc: DocEntry): Extension[] {
     // aria-describedby: how to Tab out of the editor (Tab indents here), as WCAG 2.1.2 asks (the hint is in CodeView).
     EditorView.contentAttributes.of(() => ({ 'aria-label': `Editing ${doc.path.split(/[\\/]/).pop()}`, 'aria-describedby': TAB_HELP_ID })),
     EditorView.updateListener.of((u) => {
+      // An update from a state that is no longer the file's (it was replaced behind the view) must not put the old text
+      // back: CodeView swaps the new state in.
+      if (doc.state && u.startState !== doc.state) return;
       doc.state = u.state;
       if (u.docChanged) {
         const dirty = u.state.doc.toString() !== doc.saved;
@@ -202,7 +205,9 @@ export function CodeView(p: Props) {
     if (!host.current) return;
     const v = new EditorView({ parent: host.current });
     view.current = v;
+    liveViews.add(v);
     return () => {
+      liveViews.delete(v);
       if (shown.current && v.state === shown.current.state) shown.current.scroll = v.scrollSnapshot();
       shown.current = null;
       v.destroy();

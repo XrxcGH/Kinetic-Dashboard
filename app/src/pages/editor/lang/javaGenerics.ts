@@ -9,26 +9,37 @@ export interface SplitText {
   text: string;
   /** Indexes of the inserted spaces in `text`, ascending. */
   spaces: number[];
+  /** Each type-argument list that was (or, when left out, would have been) split: its `<` and the index after it. */
+  groups: { from: number; to: number }[];
 }
 
 /**
  * Characters a type-argument list may hold (names, `?`, `,`, `.`, arrays, `&` bounds, annotations, nesting).  Comments
  * and an annotation's (arguments) are skipped separately.
  */
-const TYPE_ARG_CHAR = /[A-Za-z0-9_$.,?&@[\]\s<>]/;
+const TYPE_ARG_CHAR = /[\p{L}\p{N}\p{M}_$.,?&@[\]\s<>]/u;
 
-/** Index after the balanced (...) group that starts at `i` (string literals and comments skipped), or -1. */
+/**
+ * Index after the balanced (...) group that starts at `i` (string literals and comments skipped, and {...} array values
+ * such as @Foo({1, 2}) balanced), or -1.
+ */
 function skipParens(text: string, i: number): number {
   let depth = 0;
+  let braces = 0;
   for (let j = i; j < text.length; ) {
     const skip = skipLiteral(text, j);
     if (skip !== j) {
       j = skip;
       continue;
     }
-    if (text[j] === '(') depth++;
-    else if (text[j] === ')' && --depth === 0) return j + 1;
-    else if (text[j] === ';' || text[j] === '{' || text[j] === '}') return -1;
+    const c = text[j];
+    if (c === '(') depth++;
+    else if (c === ')' && --depth === 0) return j + 1;
+    else if (c === '{') braces++;
+    else if (c === '}') {
+      if (braces === 0) return -1;
+      braces--;
+    } else if (c === ';' && braces === 0) return -1;
     j++;
   }
   return -1;
@@ -42,8 +53,9 @@ function skipParens(text: string, i: number): number {
 function scanTypeArgs(text: string, i: number): { end: number; runs: { at: number; len: number }[] } | null {
   let j = i + 1;
   while (j < text.length && /\s/.test(text[j])) j++;
-  // A type argument starts with a name, `?` (wildcard), or `@` (an annotation); `<>` (the diamond) has nothing to split.
-  if (!/[A-Za-z_$?@]/.test(text[j] ?? '')) return null;
+  // A type argument starts with a name (in any language's letters), `?` (wildcard), or `@` (an annotation); `<>` (the
+  // diamond) has nothing to split.
+  if (!/[\p{L}_$?@]/u.test(text[j] ?? '')) return null;
   let depth = 1;
   const runs: { at: number; len: number }[] = [];
   for (; j < text.length; j++) {
@@ -56,7 +68,7 @@ function scanTypeArgs(text: string, i: number): { end: number; runs: { at: numbe
     // A type annotation with arguments (List<@SuppressWarnings("x") String>): its (...) group is skipped whole.
     if (c === '@') {
       let k = j + 1;
-      while (k < text.length && /[A-Za-z0-9_$.]/.test(text[k])) k++;
+      while (k < text.length && /[\p{L}\p{N}\p{M}_$.]/u.test(text[k])) k++;
       let p = k;
       while (p < text.length && /\s/.test(text[p])) p++;
       if (text[p] === '(') {
@@ -125,9 +137,10 @@ function textBlockEnd(text: string, i: number): number {
 }
 
 /**
- * The text with every `\"""` inside a text block written as `\"\"` (same length, so positions stay).  @lezer/java 1.2
- * ends a text block at an escaped triple quote and then reports "expected ';'" on valid code.  Only the string's
- * content changes, which no check reads.
+ * In a file with an escaped quote before two more (`\"""`), every escaped quote `\"` inside a text block written as
+ * `\'` (same length, so positions stay).  @lezer/java 1.2 ends a text block at an escaped triple quote and then reports
+ * "expected ';'" on valid code.  Only the string's content changes, which no check reads, and only two characters at a
+ * time, so a block that ends right after an escaped quote (`\""""`) keeps its closing delimiter.
  */
 export function maskTextBlockEscapes(text: string): string {
   if (!text.includes('\\"""')) return text;
@@ -139,11 +152,11 @@ export function maskTextBlockEscapes(text: string): string {
       const stop = e < 0 ? text.length : e;
       for (let j = i + 3; j < stop; j++) {
         if (text[j] !== '\\') continue;
-        if (text.startsWith('"""', j + 1)) {
-          out += text.slice(last, j) + '\\"\\"';
-          last = j + 4;
-          j += 3;
-        } else j++;
+        if (text[j + 1] === '"') {
+          out += text.slice(last, j) + "\\'";
+          last = j + 2;
+        }
+        j++;
       }
       i = e < 0 ? text.length : e + 3;
       continue;
@@ -154,9 +167,14 @@ export function maskTextBlockEscapes(text: string): string {
   return out + text.slice(last);
 }
 
-export function splitGenericClosers(text: string): SplitText {
-  if (!text.includes('>>')) return { text, spaces: [] };
+/**
+ * Splits every generic closer run.  `leave` holds the `<` of lists to leave as written (lintJava, when a split turned a
+ * comparison and a shift into a syntax error).
+ */
+export function splitGenericClosers(text: string, leave?: ReadonlySet<number>): SplitText {
+  if (!text.includes('>>')) return { text, spaces: [], groups: [] };
   const cuts: number[] = []; // original indexes to put a space before
+  const groups: { from: number; to: number }[] = [];
   for (let i = 0; i < text.length; ) {
     const skip = skipLiteral(text, i);
     if (skip !== i) {
@@ -166,14 +184,15 @@ export function splitGenericClosers(text: string): SplitText {
     if (text[i] === '<' && text[i + 1] !== '<' && text[i + 1] !== '=' && text[i - 1] !== '<') {
       const r = scanTypeArgs(text, i);
       if (r) {
-        for (const run of r.runs) for (let k = 1; k < run.len; k++) cuts.push(run.at + k);
+        if (r.runs.length) groups.push({ from: i, to: r.end });
+        if (!leave?.has(i)) for (const run of r.runs) for (let k = 1; k < run.len; k++) cuts.push(run.at + k);
         i = r.end;
         continue;
       }
     }
     i++;
   }
-  if (!cuts.length) return { text, spaces: [] };
+  if (!cuts.length) return { text, spaces: [], groups };
   let out = '';
   let last = 0;
   const spaces: number[] = [];
@@ -184,7 +203,7 @@ export function splitGenericClosers(text: string): SplitText {
     last = c;
   }
   out += text.slice(last);
-  return { text: out, spaces };
+  return { text: out, spaces, groups };
 }
 
 /** A position in the split text, as a position in the original (an inserted space maps to the `>` after it). */

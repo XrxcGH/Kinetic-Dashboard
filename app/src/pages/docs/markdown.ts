@@ -23,7 +23,11 @@ export function folderOf(p: string): string {
   return i >= 0 ? p.slice(0, i) : p;
 }
 
-/** Resolves a relative path (with ./ and ../, URL-encoded or not) against an absolute folder. */
+/**
+ * Resolves a relative path (with ./ and ../, URL-encoded or not) against an absolute folder.  A Windows network folder
+ * (\\server\share\..., a project opened from a school share) keeps its leading \\, and .. never climbs above
+ * \\server\share.
+ */
 export function resolvePath(baseDir: string, rel: string): string {
   let r = rel;
   try {
@@ -33,14 +37,18 @@ export function resolvePath(baseDir: string, rel: string): string {
   }
   const sep = isWinPath(baseDir) ? '\\' : '/';
   if (/^[A-Za-z]:[\\/]/.test(r) || r.startsWith('/') || r.startsWith('\\\\')) return r.replace(/[\\/]/g, sep);
-  const parts = baseDir.split(/[\\/]+/).filter((s, i) => s || i === 0);
+  const unc = sep === '\\' && /^[\\/]{2}[^\\/]/.test(baseDir);
+  const parts = unc ? baseDir.split(/[\\/]+/).filter(Boolean) : baseDir.split(/[\\/]+/).filter((s, i) => s || i === 0);
+  // The root that .. stops at: C: or / (one part), or server and share (two).
+  const keep = unc ? 2 : 1;
   for (const seg of r.split(/[\\/]+/)) {
     if (!seg || seg === '.') continue;
     if (seg === '..') {
-      if (parts.length > 1) parts.pop();
+      if (parts.length > keep) parts.pop();
     } else parts.push(seg);
   }
   const joined = parts.join(sep);
+  if (unc) return '\\\\' + joined;
   return baseDir.startsWith('/') && !joined.startsWith('/') ? '/' + joined : joined;
 }
 
@@ -88,10 +96,12 @@ export function linkOrder(readme: string): string[] {
 /**
  * Whether a file a doc links to may be opened with its system app (shell.openPath).  An allowlist of document,
  * picture, and plain-text types: openPath RUNS programs and scripts (.bat, .exe, .js, .hta, .lnk...) with their
- * Windows handlers, and a README in a cloned repo is untrusted.  Anything else is only shown in its folder.
+ * Windows handlers, and a README in a cloned repo is untrusted.  Anything else is only shown in its folder.  Not .xml:
+ * with Microsoft Office installed, Windows hands an .xml file with an mso-application line to Word or Excel, and those
+ * documents can carry macros.
  */
 export function canOpenWithSystem(path: string): boolean {
-  return /\.(pdf|txt|log|csv|json|xml|java|kt|kts|gradle|properties|ya?ml|png|jpe?g|gif|webp|bmp|md|markdown)$/i.test(path);
+  return /\.(pdf|txt|log|csv|json|java|kt|kts|gradle|properties|ya?ml|png|jpe?g|gif|webp|bmp|md|markdown)$/i.test(path);
 }
 
 export interface RenderedDoc {
@@ -157,10 +167,12 @@ export function hasUnsafeCssUrl(value: string): boolean {
  * here ever sees, for example <set attributeName="href" to="//host/share/a.png">, which is an SMB fetch on Windows.
  * noscript, noembed, noframes, template: their content parses one way where scripting is off and another way (as raw
  * text) where it is on, so a sanitized tree could serialize to HTML that re-parses into new elements (mutation XSS).
+ * xmp and plaintext: raw text the serializer writes unescaped, so where a re-parse puts them in MathML their text
+ * becomes markup.  mglyph and malignmark: the elements that move MathML content between namespaces on a re-parse.
  */
 const REMOVED_TAGS = new Set([
   'script', 'iframe', 'object', 'embed', 'style', 'link', 'meta', 'base', 'form', 'frame', 'frameset', 'portal',
-  'noscript', 'noembed', 'noframes', 'template',
+  'noscript', 'noembed', 'noframes', 'template', 'xmp', 'plaintext', 'mglyph', 'malignmark',
   'map', 'area',
   'set', 'animate', 'animatemotion', 'animatetransform', 'animatecolor', 'discard', 'foreignobject',
 ]);
@@ -178,7 +190,8 @@ export interface SanitizeElement {
  * REMOVED_TAGS, event handlers, style, srcdoc, srcset, ping, every URL attribute that isSafeUrl refuses, every
  * attribute with a url() that is not a #fragment, and every attribute whose value holds < or >.  Chromium before M138
  * (Electron 33 is M130) does not escape < and > when it serializes an attribute, so such a value could become markup
- * when the HTML is parsed again.
+ * when the HTML is parsed again.  name goes too: <img name="body"> or name="createElement" would replace that property
+ * of document (DOM clobbering) while the doc is shown, which breaks the whole app.
  */
 export function sanitizeTree(root: { querySelectorAll(sel: string): ArrayLike<SanitizeElement> }): void {
   for (const el of Array.from(root.querySelectorAll('*'))) {
@@ -190,7 +203,7 @@ export function sanitizeTree(root: { querySelectorAll(sel: string): ArrayLike<Sa
     for (const attr of Array.from(el.attributes)) {
       const n = attr.name.toLowerCase();
       // srcset is never resolved to a local file here, and a candidate in it could be a network path.
-      if (n.startsWith('on') || n === 'style' || n === 'srcdoc' || n === 'srcset' || n === 'ping') el.removeAttribute(attr.name);
+      if (n.startsWith('on') || n === 'style' || n === 'srcdoc' || n === 'srcset' || n === 'ping' || n === 'name') el.removeAttribute(attr.name);
       else if (/[<>]/.test(attr.value)) el.removeAttribute(attr.name);
       else if (URL_ATTRS.has(n) && !isSafeUrl(attr.value)) el.removeAttribute(attr.name);
       // alt, title, and aria-* are only text (never loaded), so "url(" in a caption stays.
@@ -256,5 +269,30 @@ export function renderMarkdown(md: string, docPath: string): RenderedDoc {
     cb.setAttribute('aria-label', cb.hasAttribute('checked') ? 'Done' : 'Not done');
     cb.setAttribute('tabindex', '-1');
   });
-  return { html: root.innerHTML, headings };
+  keepLeadingBreaks(root);
+  const html = root.innerHTML;
+  // Fail closed: the HTML must parse back into exactly this tree.  If it does not (a serializer and parser mismatch, the
+  // root of every mutation XSS), the page would insert a tree that was never sanitized.
+  const check = document.createElement('template');
+  check.innerHTML = `<div>${html}</div>`;
+  const back = check.content.firstElementChild as HTMLElement;
+  keepLeadingBreaks(back);
+  if (back.innerHTML !== html) return { html: UNSAFE_DOC, headings: [] };
+  return { html, headings };
 }
+
+/**
+ * The parser drops a line break right after <pre> (and <textarea>, <listing>), and Chromium does not write one back, so
+ * text in one that starts with a line break (a raw <pre> with a blank first line) would lose it on every parse.  It is
+ * doubled before serializing, so the page's own parse gives back exactly this text, and the same is done to the parsed
+ * copy before the two are compared.
+ */
+function keepLeadingBreaks(root: HTMLElement): void {
+  root.querySelectorAll('pre, textarea, listing').forEach((el) => {
+    const t = el.firstChild;
+    if (t && t.nodeType === 3 && t.nodeValue?.startsWith('\n')) t.nodeValue = '\n' + t.nodeValue;
+  });
+}
+
+/** Shown instead of a document whose HTML would change when it is parsed again. */
+export const UNSAFE_DOC = '<p>Kinetic cannot show this document safely. Open it in a text editor to read it.</p>';

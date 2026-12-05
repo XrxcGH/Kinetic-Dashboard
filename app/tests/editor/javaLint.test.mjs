@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lintJava } from '../../src/pages/editor/lang/javaLint.ts';
+import { maskTextBlockEscapes } from '../../src/pages/editor/lang/javaGenerics.ts';
 
 /** Findings as { line, text, message, source, severity } for readable assertions. */
 function lint(src) {
@@ -175,6 +176,36 @@ test('comments and annotation arguments in generics, comparisons before a shift,
   // A real error after the text block is still found.
   const bad = 'class A {\n  void d() {\n    String s = """\n      a \\"""\n      """\n    int x = 1;\n  }\n}\n';
   assert.equal(bySource(bad, 'kinetic: syntax').length, 1);
+});
+
+test('comparisons and a shift of a name are not split; non-ASCII names, annotation array values, and a text block ending in \\" are handled', () => {
+  const members = [
+    // Two comparisons and a shift whose operand is a name: valid as written, so never split.
+    'int r(int a, int b, int c, int d, int e, int f) { return g(a < b, c < d, e >> f) ? 1 : 0; }',
+    'void s(int a, int b, int c, int d, int e, int f) { g(a < b, c < d, e >> (f)); }',
+    'void t(int a, int b, int c, int d, int e) { boolean[] x = {a < b, c < d >> e}; }',
+    'int u(int a, int b, int c, int d, int e, int f) { return a < b ? c < d >> e : f; }',
+    // Type names in any language's letters.
+    'Map<String, List<Señal>> m;',
+    'Map<String, List<Poziție>> p;',
+    // A type annotation whose argument is an array value.
+    'List<@Foo({1, 2}) List<Integer>> z;',
+    'Map<String, @Foo(x = {1, 2}) List<Integer>> n;',
+    // A text block whose content ends with an escaped quote right before the closing delimiter.
+    'String q = """\n      say \\"hi\\"""";',
+  ];
+  for (const m of members) {
+    const src = `import java.util.*;\nclass A {\n  ${m}\n}\n`;
+    assert.deepEqual(bySource(src, 'kinetic: syntax'), [], m);
+  }
+  // In one file with a real nested generic (which needs the split), the comparisons are still left as written.
+  const mixed = `import java.util.*;\nclass A {\n  private Map<String, List<Integer>> m;\n  ${members[0]}\n  ${members[1]}\n}\n`;
+  assert.deepEqual(bySource(mixed, 'kinetic: syntax'), []);
+  // A real syntax error in the same file is still found.
+  assert.ok(bySource(mixed.replace('  int r(', '  int r(;'), 'kinetic: syntax').length > 0);
+  // The text block masking keeps every position and never touches the closing delimiter: only the escaped quotes change.
+  const block = 'String q = """\n  say \\"hi\\"""";\n';
+  assert.equal(maskTextBlockEscapes(block), 'String q = """\n  say \\\'hi\\\'""";\n');
 });
 
 test('a syntax error after a nested generic still points at the right text', () => {
@@ -377,6 +408,42 @@ test('telemetry in an inner loop shown by the outer loop, outside loops, or in a
 test('an update after a while loop does not count as showing the loop\'s telemetry', () => {
   const src = '@TeleOp class A extends LinearOpMode { public void runOpMode() { waitForStart(); while (opModeIsActive()) { telemetry.addData("x", 1); } telemetry.update(); } }';
   assert.equal(bySource(src, 'kinetic: telemetry').length, 1);
+});
+
+test('telemetry listed in a for loop of a helper method is shown by its caller (the SDK AprilTag samples)', () => {
+  const src = `@TeleOp class ConceptAprilTag extends LinearOpMode {
+  public void runOpMode() {
+    waitForStart();
+    while (opModeIsActive()) {
+      telemetryAprilTag();
+      telemetry.update();
+      sleep(20);
+    }
+  }
+  private void telemetryAprilTag() {
+    List<AprilTagDetection> currentDetections = aprilTag.getDetections();
+    telemetry.addData("# AprilTags Detected", currentDetections.size());
+    for (AprilTagDetection detection : currentDetections) {
+      telemetry.addLine(String.format("\n==== (ID %d) %s", detection.id, detection.metadata.name));
+    }
+  }
+}`;
+  assert.deepEqual(bySource(src, 'kinetic: telemetry'), []);
+  // A while loop in a helper still needs its own update.
+  const helperWhile = '@TeleOp class A extends LinearOpMode { void spin() { while (opModeIsActive()) { telemetry.addData("x", 1); } } public void runOpMode() {} }';
+  assert.equal(bySource(helperWhile, 'kinetic: telemetry').length, 1);
+});
+
+test('updateTelemetry(telemetry) and update(telemetry) count as showing the telemetry', () => {
+  for (const call of ['updateTelemetry(telemetry);', 'telemetryM.update(telemetry);', 'this.updateTelemetry(this.telemetry);']) {
+    const src = `@TeleOp class A extends LinearOpMode { public void runOpMode() { waitForStart(); while (opModeIsActive()) { telemetry.addData("x", 1); ${call} } } }`;
+    assert.deepEqual(bySource(src, 'kinetic: telemetry'), [], call);
+  }
+  // Another object's updateTelemetry, or an update of something else, does not.
+  for (const call of ['logger.updateTelemetry(telemetry);', 'pose.update(other);']) {
+    const src = `@TeleOp class A extends LinearOpMode { public void runOpMode() { waitForStart(); while (opModeIsActive()) { telemetry.addData("x", 1); ${call} } } }`;
+    assert.equal(bySource(src, 'kinetic: telemetry').length, 1, call);
+  }
 });
 
 // ---------------- unused imports ----------------
