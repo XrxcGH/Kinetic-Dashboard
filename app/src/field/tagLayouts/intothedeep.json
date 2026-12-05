@@ -1,0 +1,105 @@
+{
+  "format": "kinetic.tagLayout/1",
+  "id": "intothedeep",
+  "name": "INTO THE DEEP",
+  "season": "2024-2025",
+  "units": "inches",
+  "family": "tag36h11",
+  "frame": {
+    "id": "ftc",
+    "note": "FTC field frame: origin at the field center, +Z up, right-handed; heading 0 along +X, counterclockwise positive. Positions are inches. Each pose orientation is the SDK quaternion (w, x, y, z) of the tag in this frame."
+  },
+  "source": {
+    "text": "FTC SDK AprilTagGameDatabase.getIntoTheDeepTagLibrary() (org.firstinspires.ftc:Vision:12.0.0), values read from the SDK class with javap -c. No value is measured from the official field CAD.",
+    "artifact": "org.firstinspires.ftc:Vision:12.0.0",
+    "method": "org.firstinspires.ftc.vision.apriltag.AprilTagGameDatabase.getIntoTheDeepTagLibrary()",
+    "cadDerived": false
+  },
+  "tags": [
+    {
+      "id": 11,
+      "name": "BlueAudienceWall",
+      "size": 4,
+      "pose": {
+        "x": -70.25,
+        "y": 46.83,
+        "z": 5.75,
+        "qw": 0.5,
+        "qx": -0.5,
+        "qy": -0.5,
+        "qz": 0.5
+      }
+    },
+    {
+      "id": 12,
+      "name": "BlueAllianceWall",
+      "size": 4,
+      "pose": {
+        "x": 0,
+        "y": 70.25,
+        "z": 5.75,
+        "qw": 0.7071067,
+        "qx": -0.7071067,
+        "qy": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": 13,
+      "name": "BlueRearWall",
+      "size": 4,
+      "pose": {
+        "x": 70.25,
+        "y": 46.83,
+        "z": 5.75,
+        "qw": 0.5,
+        "qx": -0.5,
+        "qy": 0.5,
+        "qz": -0.5
+      }
+    },
+    {
+      "id": 14,
+      "name": "RedRearWall",
+      "size": 4,
+      "pose": {
+        "x": 70.25,
+        "y": -46.83,
+        "z": 5.75,
+        "qw": 0.5,
+        "qx": -0.5,
+        "qy": 0.5,
+        "qz": -0.5
+      }
+    },
+    {
+      "id": 15,
+      "name": "RedAllianceWall",
+      "size": 4,
+      "pose": {
+        "x": 0,
+        "y": -70.25,
+        "z": 5.75,
+        "qw": 0,
+        "qx": 0,
+        "qy": 0.7071067,
+        "qz": -0.7071067
+      }
+    },
+    {
+      "id": 16,
+      "name": "RedAudienceWall",
+      "size": 4,
+      "pose": {
+        "x": -70.25,
+        "y": -46.83,
+        "z": 5.75,
+        "qw": 0.5,
+        "qx": -0.5,
+        "qy": -0.5,
+        "qz": 0.5
+      }
+    }
+  ],
+  "clusters": []
+}

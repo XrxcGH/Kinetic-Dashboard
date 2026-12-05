@@ -1,0 +1,198 @@
+{
+  "format": "kinetic.tagLayout/1",
+  "id": "biobuzz",
+  "name": "BIOBUZZ",
+  "season": "2026-2027",
+  "units": "inches",
+  "family": "tag36h11",
+  "frame": {
+    "id": "ftc",
+    "note": "FTC field frame: origin at the field center, +Z up, right-handed; heading 0 along +X, counterclockwise positive. Positions are inches. Each pose orientation is the SDK quaternion (w, x, y, z) of the tag in this frame.",
+    "seasonNote": "The SDK gives no field pose for the BIOBUZZ clusters (its cluster poses are a zero placeholder), and the tags move as the cells tip, so every cluster pose is null. Teams add measured positions in the tag map editor. Member offsets are the SDK positionInClusterPlane values, in inches in the cluster's own frame, not field poses."
+  },
+  "source": {
+    "text": "FTC SDK AprilTagGameDatabase.getBioBuzzTagLibrary() (org.firstinspires.ftc:Vision:12.0.0), values read from the SDK class with javap -c. No value is measured from the official field CAD.",
+    "artifact": "org.firstinspires.ftc:Vision:12.0.0",
+    "method": "org.firstinspires.ftc.vision.apriltag.AprilTagGameDatabase.getBioBuzzTagLibrary()",
+    "cadDerived": false
+  },
+  "tags": [],
+  "clusters": [
+    {
+      "id": "red-scoring",
+      "name": "RED SCORING",
+      "shortName": "RED SCORING",
+      "pose": null,
+      "members": [
+        {
+          "id": 30,
+          "size": 3.25,
+          "offset": {
+            "x": -6.5,
+            "y": 7.1874,
+            "z": -5.622
+          }
+        },
+        {
+          "id": 31,
+          "size": 3.25,
+          "offset": {
+            "x": -2.75,
+            "y": 7.1874,
+            "z": -5.622
+          }
+        },
+        {
+          "id": 32,
+          "size": 3.25,
+          "offset": {
+            "x": 2.75,
+            "y": 7.1874,
+            "z": -5.622
+          }
+        },
+        {
+          "id": 33,
+          "size": 3.25,
+          "offset": {
+            "x": 6.5,
+            "y": 7.1874,
+            "z": -5.622
+          }
+        }
+      ]
+    },
+    {
+      "id": "red-audience",
+      "name": "RED AUDIENCE",
+      "shortName": "RED AUDIENCE",
+      "pose": null,
+      "members": [
+        {
+          "id": 34,
+          "size": 3.25,
+          "offset": {
+            "x": -6.5,
+            "y": 7.1874,
+            "z": -5.622
+          }
+        },
+        {
+          "id": 35,
+          "size": 3.25,
+          "offset": {
+            "x": -2.75,
+            "y": 7.1874,
+            "z": -5.622
+          }
+        },
+        {
+          "id": 36,
+          "size": 3.25,
+          "offset": {
+            "x": 2.75,
+            "y": 7.1874,
+            "z": -5.622
+          }
+        },
+        {
+          "id": 37,
+          "size": 3.25,
+          "offset": {
+            "x": 6.5,
+            "y": 7.1874,
+            "z": -5.622
+          }
+        }
+      ]
+    },
+    {
+      "id": "blue-audience",
+      "name": "BLUE AUDIENCE",
+      "shortName": "BLUE AUDIENCE",
+      "pose": null,
+      "members": [
+        {
+          "id": 38,
+          "size": 3.25,
+          "offset": {
+            "x": -6.5,
+            "y": 7.1874,
+            "z": -5.622
+          }
+        },
+        {
+          "id": 39,
+          "size": 3.25,
+          "offset": {
+            "x": -2.75,
+            "y": 7.1874,
+            "z": -5.622
+          }
+        },
+        {
+          "id": 40,
+          "size": 3.25,
+          "offset": {
+            "x": 2.75,
+            "y": 7.1874,
+            "z": -5.622
+          }
+        },
+        {
+          "id": 41,
+          "size": 3.25,
+          "offset": {
+            "x": 6.5,
+            "y": 7.1874,
+            "z": -5.622
+          }
+        }
+      ]
+    },
+    {
+      "id": "blue-scoring",
+      "name": "BLUE SCORING",
+      "shortName": "BLUE SCORING",
+      "pose": null,
+      "members": [
+        {
+          "id": 42,
+          "size": 3.25,
+          "offset": {
+            "x": -6.5,
+            "y": 7.1874,
+            "z": -5.622
+          }
+        },
+        {
+          "id": 43,
+          "size": 3.25,
+          "offset": {
+            "x": -2.75,
+            "y": 7.1874,
+            "z": -5.622
+          }
+        },
+        {
+          "id": 44,
+          "size": 3.25,
+          "offset": {
+            "x": 2.75,
+            "y": 7.1874,
+            "z": -5.622
+          }
+        },
+        {
+          "id": 45,
+          "size": 3.25,
+          "offset": {
+            "x": 6.5,
+            "y": 7.1874,
+            "z": -5.622
+          }
+        }
+      ]
+    }
+  ]
+}

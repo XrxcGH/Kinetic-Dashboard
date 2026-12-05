@@ -1,0 +1,73 @@
+{
+  "format": "kinetic.tagLayout/1",
+  "id": "sample",
+  "name": "SDK sample tags",
+  "season": "any",
+  "units": "inches",
+  "family": "tag36h11",
+  "frame": {
+    "id": "ftc",
+    "note": "FTC field frame: origin at the field center, +Z up, right-handed; heading 0 along +X, counterclockwise positive. Positions are inches. Each pose orientation is the SDK quaternion (w, x, y, z) of the tag in this frame.",
+    "seasonNote": "The tags the SDK sample OpModes use. None has a field pose; the 581/582 cluster pose is a zero placeholder in the SDK, so it is null here. Member offsets are the SDK positionInClusterPlane values, in inches in the cluster's own frame, not field poses."
+  },
+  "source": {
+    "text": "FTC SDK AprilTagGameDatabase.getSampleTagLibrary() (org.firstinspires.ftc:Vision:12.0.0), values read from the SDK class with javap -c. No value is measured from the official field CAD.",
+    "artifact": "org.firstinspires.ftc:Vision:12.0.0",
+    "method": "org.firstinspires.ftc.vision.apriltag.AprilTagGameDatabase.getSampleTagLibrary()",
+    "cadDerived": false
+  },
+  "tags": [
+    {
+      "id": 583,
+      "name": "Robbie",
+      "size": 2,
+      "pose": null
+    },
+    {
+      "id": 584,
+      "name": "Number 5",
+      "size": 4,
+      "pose": null
+    },
+    {
+      "id": 585,
+      "name": "C3PO",
+      "size": 6,
+      "pose": null
+    },
+    {
+      "id": 586,
+      "name": "K9",
+      "size": 6,
+      "pose": null
+    }
+  ],
+  "clusters": [
+    {
+      "id": "center-goal",
+      "name": "Center Goal",
+      "shortName": "GOAL",
+      "pose": null,
+      "members": [
+        {
+          "id": 581,
+          "size": 3,
+          "offset": {
+            "x": -2,
+            "y": 0,
+            "z": 0
+          }
+        },
+        {
+          "id": 582,
+          "size": 3,
+          "offset": {
+            "x": 2,
+            "y": 0,
+            "z": 0
+          }
+        }
+      ]
+    }
+  ]
+}

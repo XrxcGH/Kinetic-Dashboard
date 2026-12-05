@@ -30,9 +30,11 @@ export interface FieldPreset {
   ops: FieldOp[];
   /** Named zones in Pedro inches (season rules); absent when the preset has none. */
   zones?: readonly FieldZone[];
+  /** The AprilTag layout id for this field (one of TAG_LAYOUT_IDS in field/tagLayouts); absent when none. */
+  tagLayout?: string;
 }
 
-const BIOBUZZ: FieldPreset = { ...BIOBUZZ_2026, zones: BIOBUZZ_2026_ZONES };
+const BIOBUZZ: FieldPreset = { ...BIOBUZZ_2026, zones: BIOBUZZ_2026_ZONES, tagLayout: 'biobuzz' };
 
 export const FIELD_PRESETS: FieldPreset[] = [BIOBUZZ, { id: 'plain', name: 'Plain tiles', size: 0, tiles: 6, ops: [] }];
 
