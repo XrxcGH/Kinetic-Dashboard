@@ -268,7 +268,7 @@ export function HistoryTab({ ctx }: { ctx: Ctx }) {
     );
   if (!git)
     return (
-      <EmptyState compact icon="branch" title="Not a git repository">
+      <EmptyState compact icon="branch" title="Not a Git repository">
         Branches and history need git. Clone the project from GitHub (GitHub tab) to get its history.
       </EmptyState>
     );

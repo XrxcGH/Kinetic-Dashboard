@@ -689,7 +689,7 @@ function TelemetryPanel() {
             className="ds-empty"
             iconNode={<Icon d={IC.plug} size={26} />}
             what="telemetry"
-            hint={`Telemetry shows up here while an OpMode runs. Connect from the bar above; the robot's code needs the ${PRODUCT} robot library.`}
+            hint={`Telemetry shows up here while an OpMode runs. Connect from the top bar; the robot's code needs the ${PRODUCT} robot library.`}
           />
         ) : items.length === 0 ? (
           <div className="empty ds-empty">

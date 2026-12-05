@@ -8,7 +8,7 @@ export type FieldFrameSetting = 'auto' | 'pedro' | 'ftc';
 /**
  * App-wide defaults of the Field widgets and the Autos page (Settings > Project > Field and robot).  A field stores its
  * own value only when the user overrides it in its settings; unset keys follow these.  Unset here: the built-in
- * season field, 'auto', and the size the robot code publishes (else 18 x 18 in, the FTC maximum).
+ * season field, 'auto', and the size the robot code publishes (else 18 × 18 in, the FTC maximum).
  */
 export interface FieldAppDefaults {
   preset?: string;

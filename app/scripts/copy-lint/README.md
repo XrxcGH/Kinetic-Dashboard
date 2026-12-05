@@ -28,7 +28,7 @@ longer than the match. Exit codes: 0 clean; 1 new findings, stale entries, a fil
 
 | Source | Text |
 |---|---|
-| `app/src`, `app/electron`, `app/shared` (`.ts`, `.tsx`) | JSX text, visible attributes (`title`, `aria-label`, `placeholder`, `alt`, `label`, ...), visible object properties, `toast*` and dialog arguments, IPC error messages, and named copy constants. Never identifiers, union values, CSS classes, topic names, or comments. |
+| `app/src`, `app/electron`, `app/shared` (`.ts`, `.tsx`) | JSX text (elements on lines of their own join with a space, as the layout shows them apart), visible attributes (`title`, `aria-label`, `placeholder`, `alt`, `label`, ...), visible object properties (`label`, `title`, `hint`, `message`, card subtitles `sub`, step `detail`, completion `info`, ...), the first argument of `toast*` and the dialog calls, every argument of `fail()`, IPC error messages, and named copy constants. Never identifiers, union values, CSS classes, topic names, or comments. |
 | `robot/src`, `robot/sim/src` (`.java`) | String literals with a space and a letter, and the Javadoc of public members (spelling and terms only). |
 | `docs/**/*.md`, `README.md`, `DESIGN.md`, `robot/README.md`, `robot/sdkstubs/README.md` | Headings, prose, and table cells, without code, URLs, or link targets. |
 | `app/index.html`, `app/package.json` | The title and the description. |

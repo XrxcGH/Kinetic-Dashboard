@@ -195,7 +195,7 @@ function OverviewTab({ ctx, goTo }: { ctx: Ctx; goTo(tab: ProjectTab): void }) {
           ) : (
             <>
               <dt>Git</dt>
-              <dd>Not a git repository (no history, no branches).</dd>
+              <dd>Not a Git repository (no history, no branches).</dd>
             </>
           )}
           <dt>{PRODUCT} library</dt>

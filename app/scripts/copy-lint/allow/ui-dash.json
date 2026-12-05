@@ -18,9 +18,15 @@
     "reason": "Example values for the log source filter, which matches the robot's source names exactly; opmode is the literal source name the library sends (protocol.ts LogEntry src)"
   },
   {
-    "file": "app/src/widgets/special/TunerWidgets.tsx",
+    "file": "app/src/widgets/special/ShotTableWidget.tsx",
     "rule": "sentence-case",
-    "text": "X XX XError X X",
-    "reason": "Three separate JSX spans (Target or Setpoint, Actual or Measured, Error) that the extractor joins into one string; Error starts its own label"
+    "text": "Table (robot math) Target Actual",
+    "reason": "Not one label: the shot table plot's legend entries (Table, Target, Actual), each beside its swatch, in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); each entry starts its own label on screen"
+  },
+  {
+    "file": "app/src/widgets/special/TrajectoryWidget.tsx",
+    "rule": "sentence-case",
+    "text": "Trying Needed Table rows Opening",
+    "reason": "Not one label: the trajectory plot's legend entries (Trying, Needed, Table rows, Opening), each beside its swatch, in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); each entry starts its own label on screen"
   }
 ]

@@ -44,7 +44,7 @@ export interface FieldConfig {
   mirror: boolean;
   /**
    * Robot footprint override (in).  undefined = the robot code's size (pose meta, then a route plan), else the Auto
-   * Builder project's, else the app default, else 18 x 18.
+   * Builder project's, else the app default, else 18 × 18.
    */
   robotW?: number;
   robotL?: number;
@@ -288,7 +288,7 @@ export type RobotSizeSource = 'widget' | 'robot' | 'route' | 'project' | 'app' |
 /**
  * The robot footprint to draw: the widget's own size when set, else the size the robot code publishes (the main pose
  * topic's meta, then the first route plan with a robot), else the Auto Builder project's robot (bumpers included), else
- * the app default, else 18 x 18 in (the FTC maximum).
+ * the app default, else 18 × 18 in (the FTC maximum).
  */
 export function robotSizeOf(
   c: Pick<ResolvedFieldConfig, 'robotW' | 'robotL' | 'appRobot' | 'projectRobot'>,

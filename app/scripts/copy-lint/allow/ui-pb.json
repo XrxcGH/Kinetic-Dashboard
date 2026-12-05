@@ -1,29 +1,5 @@
 [
   {
-    "file": "app/src/pages/code/BuildDeployCard.tsx",
-    "rule": "sentence-case",
-    "text": "Build & Deploy",
-    "reason": "Feature name: the Build & Deploy card and its one-click pipeline, written this way on its card, button, and step list, and in the guides; the UI audit harness finds the card by this title (audit.mjs ship-tab)"
-  },
-  {
-    "file": "app/src/pages/code/Console.tsx",
-    "rule": "sentence-case",
-    "text": "Build & Deploy",
-    "reason": "Feature name: the header of the Build & Deploy step list, the same name as its card and button"
-  },
-  {
-    "file": "app/src/pages/code/Console.tsx",
-    "rule": "sentence-case",
-    "text": "Build & Deploy is running…",
-    "reason": "Feature name: Build & Deploy, the one-click pipeline named on its card and button"
-  },
-  {
-    "file": "app/src/pages/code/DeployTab.tsx",
-    "rule": "sentence-case",
-    "text": "Build & Deploy",
-    "reason": "Feature name: the button that runs the Build & Deploy pipeline, the same name as its card"
-  },
-  {
     "file": "app/src/pages/code/DeployTab.tsx",
     "rule": "sentence-case",
     "text": "Change on the Build tab",
@@ -56,12 +32,6 @@
   {
     "file": "app/src/pages/settings/AppearanceTab.tsx",
     "rule": "sentence-case",
-    "text": "12.6 VButton",
-    "reason": "Not one string: the aria-hidden corner preview has a value (12.6 V) and a sample button (Button) in two spans, which the extractor joins"
-  },
-  {
-    "file": "app/src/pages/settings/AppearanceTab.tsx",
-    "rule": "sentence-case",
     "text": "Always show a Send button on text inputs",
     "reason": "Send is the label of the Text input widget's button, written as the button shows it"
   },
@@ -76,5 +46,41 @@
     "rule": "sentence-case",
     "text": "Open the official Score Calculator",
     "reason": "Score Calculator is the name of FIRST's official tool on the FTC event portal (other software keeps its own case, item 6 C13); the guides write it the same way"
+  },
+  {
+    "file": "app/src/pages/HardwarePage.tsx",
+    "rule": "sentence-case",
+    "text": "X Servo",
+    "reason": "Not one label: a servo card's header: the device name and its Servo badge, in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Servo starts its own label on screen"
+  },
+  {
+    "file": "app/src/pages/editor/ImageView.tsx",
+    "rule": "sentence-case",
+    "text": "X X X Zoom X",
+    "reason": "Not one label: the image status bar's four fields (size, bytes, format, zoom), in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Zoom starts its own label on screen"
+  },
+  {
+    "file": "app/src/pages/settings/AppearanceTab.tsx",
+    "rule": "sentence-case",
+    "text": "Ink Dark",
+    "reason": "Not one label: the Ink mode button's name and its subtitle line (Dark), in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Dark starts its own label on screen"
+  },
+  {
+    "file": "app/src/pages/settings/AppearanceTab.tsx",
+    "rule": "sentence-case",
+    "text": "Paper Light",
+    "reason": "Not one label: the Paper mode button's name and its subtitle line (Light), in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Light starts its own label on screen"
+  },
+  {
+    "file": "app/src/pages/settings/AppearanceTab.tsx",
+    "rule": "sentence-case",
+    "text": "12.6 V Button",
+    "reason": "Not one label: the aria-hidden corner preview's sample value (12.6 V) and sample button (Button), in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Button starts its own label on screen"
+  },
+  {
+    "file": "app/src/pages/settings/NetworkTab.tsx",
+    "rule": "sentence-case",
+    "text": "Custom Type any address",
+    "reason": "Not one label: the Custom address preset's name and its subtitle line, in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Type starts its own label on screen"
   }
 ]

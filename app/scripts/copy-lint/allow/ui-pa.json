@@ -12,24 +12,6 @@
     "reason": "This laptop is the name of the Source option the button selects, written as the option shows it (docs/controllers.md bolds it the same way)"
   },
   {
-    "file": "app/src/pages/DriverPage.tsx",
-    "rule": "sentence-case",
-    "text": "Stop Autonomous OpModes after X",
-    "reason": "Autonomous is the SDK's OpMode type (@Autonomous, the pair of TeleOp), not the plain adjective; the Driver Station and docs/drive-station.md write it capitalized"
-  },
-  {
-    "file": "app/src/pages/PracticePage.tsx",
-    "rule": "sentence-case",
-    "text": "Start the match when an Autonomous OpMode starts on the robot",
-    "reason": "Autonomous is the SDK's OpMode type (@Autonomous, the pair of TeleOp), not the AUTO period; docs/practice-match.md writes the same words for Follow the robot"
-  },
-  {
-    "file": "app/src/practice/clock.ts",
-    "rule": "sentence-case",
-    "text": "the Autonomous OpMode",
-    "reason": "Autonomous is the SDK's OpMode type (@Autonomous, the pair of TeleOp), not the AUTO period; the fallback name in \"Practice match started by the Autonomous OpMode\""
-  },
-  {
     "file": "app/src/pages/PracticePage.tsx",
     "rule": "sentence-case",
     "text": "Open Season rules",
@@ -42,15 +24,27 @@
     "reason": "Season rules is the title of the Settings > Project card the button opens, written as that card shows it"
   },
   {
-    "file": "app/src/pages/TestDayPage.tsx",
-    "rule": "sentence-case",
-    "text": "X/ Xsteps done (X%)",
-    "reason": "Not one string: three spans (count, \"/ total\", \"steps done (pct%)\") that the extractor joins without spaces; on screen it reads \"3 / 12 steps done (25%)\""
-  },
-  {
     "file": "app/src/pages/driver/gamepad/state.ts",
     "rule": "sentence-case",
     "text": "View (back), Menu (start), and Guide",
     "reason": "Names of controller buttons as printed on an Xbox controller, like A, B, X, and Y in the rows above; the SDK names follow in parentheses"
+  },
+  {
+    "file": "app/src/pages/DriverPage.tsx",
+    "rule": "sentence-case",
+    "text": "STOP Press Esc",
+    "reason": "Not one label: the STOP button's label and its key hint line below it, in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Press starts its own label on screen"
+  },
+  {
+    "file": "app/src/pages/DriverPage.tsx",
+    "rule": "sentence-case",
+    "text": "↑ ↓ move the selection Double-click to INIT",
+    "reason": "Not one label: two key hints in the OpMode chooser footer, shown apart, in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Double-click starts its own label on screen"
+  },
+  {
+    "file": "app/src/pages/shooter/ShotSession.tsx",
+    "rule": "sentence-case",
+    "text": "X this session Make rate: X",
+    "reason": "Not one label: two badges (the shot count and the make rate), in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Make starts its own label on screen"
   }
 ]

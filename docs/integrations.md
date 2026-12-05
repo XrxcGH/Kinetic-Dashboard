@@ -1,4 +1,4 @@
-# Robot web apps and tools
+# Robot Web Apps
 
 The **Robot Web Apps** page opens the robot's own web pages inside Kinetic (in tabs, with back, reload, and close) or in your browser. Each card shows whether the page answers right now.
 
@@ -13,7 +13,7 @@ The **Robot Web Apps** page opens the robot's own web pages inside Kinetic (in t
 
 The main list holds the Robot Controller console, the apps your project uses (Kinetic reads the Gradle files of the project folder for FTC Dashboard, Road Runner, Pedro Pathing, and Panels, and looks for a Limelight 3A on the robot), and any other app that answers. The rest wait, collapsed, under **Not found on this robot** with a neutral **Not running** badge; that is expected for apps your robot does not use. Kinetic keeps checking them, and one that starts answering moves up. FTC Dashboard is the exception: the Robot Controller answers at its address whether or not the code includes it, so it moves up only when the project names the library.
 
-## Tools on this laptop
+## Tools and docs
 
 | Button | Opens |
 |---|---|
@@ -52,7 +52,7 @@ None of this has been measured on a Control Hub yet. The Panels and NextFTC beha
 
 **Pedro Pathing AutoTune.** Pedro's AutoTune pages answer on 10158 and 12649 only while its AutoTune OpMode runs, so the **Pedro Pathing tuner** on **Robot Web Apps** opens only then. No port is shared with Kinetic.
 
-**REV Hardware Client.** Kinetic only starts it (see [Tools on this laptop](#tools-on-this-laptop)); it never updates firmware or changes hub settings itself. REV Hardware Client and Kinetic's deploy both use adb, so close the client before you deploy.
+**REV Hardware Client.** Kinetic only starts it (see [Tools and docs](#tools-and-docs)); it never updates firmware or changes hub settings itself. REV Hardware Client and Kinetic's deploy both use adb, so close the client before you deploy.
 
 ## Before an event
 

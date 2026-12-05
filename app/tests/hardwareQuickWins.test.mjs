@@ -330,7 +330,7 @@ test('tester not running: Identify is disabled and points at the text that says 
   assert.ok(status, 'the status text says what starting the tester allows');
   for (const b of buttonsWith(html, 'Identify</button>')) {
     assert.match(b, /disabled=""/);
-    assert.match(b, /title="Start the device tester first"/);
+    assert.match(b, /title="Start the Device Tester first"/);
     assert.ok(b.includes(`aria-describedby="${status[1]}"`));
   }
 });

@@ -28,7 +28,7 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 | [Auto Builder](auto-builder.md) | Drawing paths on the field, robot size and speed limits, no-go areas and collision warnings, building autos from paths, waits, named commands, and groups, sending them to the robot without a redeploy, and tuning the path follower. |
 | [Drive Tuning](drive-tuning.md) | Measuring your drivetrain step by step (directions, encoders, track width, feedforward, and more) for Pedro Pathing, Road Runner, or Kinetic's follower, applying the values live, writing them into your code, and checking the result. |
 | [Mechanisms](mechanisms.md) | Setting up and tuning a lift, arm, turret, flywheel, roller, or servo one step at a time (type and devices, calibrate, check, tune, and save), with safety limits, volt gains, the feedforward forms, run mode, homing, and troubleshooting. |
-| [Hardware](hardware.md) | Robot health (hub voltage, current, and temperature, hub LED codes, faults, the laptop link and power, and the loop time), configured devices, the name check, live readings, the device tester with its current limit, and its sign check, paired-motor nudge, and servo range finder. |
+| [Hardware](hardware.md) | Robot health (hub voltage, current, and temperature, hub LED codes, faults, the laptop link and power, and the loop time), configured devices, the name check, live readings, the Device Tester with its current limit, and its sign check, paired-motor nudge, and servo range finder. |
 | [Code Editor](code-editor.md) | Editing Java, Markdown, and images in Kinetic; suggestions, error checks, and a compile Check. |
 | [Code & Deploy](code-deploy.md) | Getting code from GitHub, a folder, or the robot; branches and older versions; building; deploying over Wi-Fi or USB. |
 | [Logs & Recordings](logs-replay.md) | The Kinetic log, the robot's logs over Wi-Fi or USB with saved searches, recordings with their events and marks, and replaying a recording through every widget, with match phases. |
@@ -54,6 +54,6 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 ## Safety, always
 
 - **The Driver Station stays the emergency stop.** Keep it in someone's hands whenever the robot can move. Kinetic's STOP buttons are a convenience, not a replacement.
-- Put the robot **on blocks** before using the device tester or spinning mechanisms from the laptop.
-- Kinetic changes the robot only when you ask it to: tuned values, OpMode commands, the laptop gamepad, and the device tester.
+- Put the robot **on blocks** before using the Device Tester or spinning mechanisms from the laptop.
+- Kinetic changes the robot only when you ask it to: tuned values, OpMode commands, the laptop gamepad, and the Device Tester.
 - Kinetic is for practice, test days, and the pit, never during matches: turn on competition mode before an event, on the robot and in the app (**Settings > Network**). See [At competitions](getting-started.md#at-competitions) and [Match rules](controllers.md#match-rules).

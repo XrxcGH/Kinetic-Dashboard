@@ -70,7 +70,7 @@ Under the plots: the round trip's median and worst, missed pongs, lost links, an
 
 > **Laptop link (Kinetic's own connection), not the Driver Station link.** The card always says so: it measures Kinetic's Wi-Fi connection from the laptop. Kinetic cannot see the Driver Station's own link, ping, or signal strength; read those on the Driver Station.
 
-The card sends nothing to the robot. The round trip is measured live only: a recording keeps it as the **Laptop link (ms)** series (see [Logs and replay](logs-replay.md#recordings)).
+The card sends nothing to the robot. The round trip is measured live only: a recording keeps it as the **Laptop link (ms)** series (see [Logs & Recordings](logs-replay.md#recordings)).
 
 ### Loop time card
 
@@ -118,11 +118,11 @@ Kinetic latches these faults and keeps each one until you clear it:
 | **Possible brownout** | A hub's lowest input since INIT fell to 9 V or less. |
 | **Hub not responding** | A hub stopped answering. |
 | **Over-current** | A motor read above **Warn above** on two readings in a row. |
-| **Test stopped** | The device tester's guard stopped a test (see [Current limit and faults](#current-limit-and-faults)). |
+| **Test stopped** | The Device Tester's guard stopped a test (see [Current limit and faults](#current-limit-and-faults)). |
 
 While a fault is latched, the status bar at the bottom of the window shows a fault chip with the newest fault and its time (for example **Possible brownout 14:02**, and **(+1)** for each other fault) on every page. Click it to open the Hubs card. On a narrow window the chip shortens to **Fault**. The chip only reads what Kinetic already knows, so it shows in competition mode too.
 
-Clear a fault on the Hubs card. The list starts over when Kinetic connects to a robot at another address. Kinetic's faults are display only: on the robot, Kinetic's guard stops only Kinetic's own tests (the device tester and Drive Tuning). Kinetic never stops your OpModes.
+Clear a fault on the Hubs card. The list starts over when Kinetic connects to a robot at another address. Kinetic's faults are display only: on the robot, Kinetic's guard stops only Kinetic's own tests (the Device Tester and Drive Tuning). Kinetic never stops your OpModes.
 
 Each new hub warning from the SDK also shows once as a pop-up (**Hub warning**) with Kinetic's suggested fix and the SDK's words, and as a line in the Kinetic log. A warning that clears and comes back shows again.
 
@@ -151,11 +151,11 @@ A name that is off by one letter or one capital is the most common reason a robo
 
 Turn on the **hardware monitor** to read every motor's power, encoder position, velocity, and (at 5 Hz or slower) current, every servo's position, and every analog input's voltage (at most 5 times a second). It is off by default because each reading costs a little time on the robot's bus; turn it off when you test loop timing. Readings also appear as `HW/<device>/…` topics for graphs. With the monitor on, the robot also reads each hub's input voltage and current, at most twice a second.
 
-## Device tester
+## Device Tester
 
 > **Put the robot on blocks.** Wheels and mechanisms move.
 
-1. Click **Start device tester**. Kinetic runs the OpMode **Kinetic Device Tester** (INIT and START).
+1. Click **Start Device Tester**. Kinetic runs the OpMode **Kinetic Device Tester** (INIT and START).
 2. Motors: hold the power slider (hold-to-run: the motor stops when you let go or if the laptop loses the connection for 1 s).
 3. Servos: set a position. Continuous-rotation servos: hold a power.
 4. **STOP ALL** (red), or **Esc** anywhere on the page, stops every device at once. Stopping the OpMode does too.
@@ -195,7 +195,7 @@ The tester has a guard on the robot. While the tester runs, it watches the hub i
 | A hub's input at or below 9 V on two readings in a row (a brownout sign), a hub that stops responding, a hub that resets or loses power, or no battery | Everything. |
 | A motor above the **Current limit** for 0.3 s, or the hub's current alert for that motor on two readings in a row (a stalled motor) | That motor, which is disabled until you clear the fault. |
 
-- **Current limit**: 0.1 to 15 A. The field starts at **Device tester current limit** in **Settings > Network > Robot health** (8 A by default); a value you type here lasts until you leave the **Hardware** page, and Kinetic sends it to the robot each time the tester starts and whenever you change it. Below 2 A, a note says that is only for checking the guard on a free-spinning motor.
+- **Current limit**: 0.1 to 15 A. The field starts at **Device Tester current limit** in **Settings > Network > Robot health** (8 A by default); a value you type here lasts until you leave the **Hardware** page, and Kinetic sends it to the robot each time the tester starts and whenever you change it. Below 2 A, a note says that is only for checking the guard on a free-spinning motor.
 - **Current alert**: the first time you run a motor, the tester sets that motor's current alert on its hub to the current limit, and puts the old alert back when the tester stops. The hub raises the alert when the motor pulls more than that; the guard counts it as a stall when the alert is up on two readings in a row.
 - **Current checks**: turning them off asks first, because a stalled motor then keeps pulling high current while you hold its button. Brownout and hub checks stay on, and the current checks turn back on when the tester stops.
 - **Fault**: when the guard trips, a red banner says what happened and what to check, and every hold button reads **Clear the fault to run again**. Servo positions still work. Fix the cause, then press **Clear** on the banner: it clears the fault and enables the disabled motor again.
@@ -205,7 +205,7 @@ The tester has a guard on the robot. While the tester runs, it watches the hub i
 
 The fault also latches **Test stopped** in the status bar's fault chip and on the Hubs card (see [Faults and the status bar](#faults-and-the-status-bar)). **Clear** on the banner lets the tester run again; clear **Test stopped** on the Hubs card.
 
-When the tester OpMode stops, every disabled motor is enabled again and every motor's current alert goes back to what it was. With a robot library that has no guard, the page shows a note: update the robot code to get the current limit. What to do after each kind of trip is in [The device tester stopped](troubleshooting.md#the-device-tester-stopped).
+When the tester OpMode stops, every disabled motor is enabled again and every motor's current alert goes back to what it was. With a robot library that has no guard, the page shows a note: update the robot code to get the current limit. What to do after each kind of trip is in [The Device Tester stopped](troubleshooting.md#the-device-tester-stopped).
 
 ## Firmware and REV Hardware Client
 

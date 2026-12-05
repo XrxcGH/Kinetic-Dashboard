@@ -64,7 +64,7 @@ The line under the bar names the next cue, for example "Next: FLOWER ownership u
 | **Robots** | **Solo: our robot** counts one robot: every per-robot switch (such as LEAVE and PARK) has one switch, **Our robot**. **Two robots** gives each robot of the alliance its own switch and adds **Fouls credited to us**. |
 | **Alliance** | **Red** or **Blue**: which pieces are yours (for example red or blue NECTAR) and who owns a FLOWER. |
 | Per-match choices | Seasons with a random choice before START (a pattern to match, for example) show a picker for it. BIOBUZZ has none. |
-| **Record this match** | On by default. With a connected robot, the match start opens a recording named after the match (`practice-` and the date and time), and the end closes it. See [Logs and replay](logs-replay.md#marks-and-match-phases). |
+| **Record this match** | On by default. With a connected robot, the match start opens a recording named after the match (`practice-` and the date and time), and the end closes it. See [Logs & Recordings](logs-replay.md#marks-and-match-phases). |
 
 ## Score the match
 

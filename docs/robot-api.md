@@ -622,7 +622,7 @@ Any one source turns it on; it is off only when all are off. `Kinetic.isCompetit
 |---|---|
 | The Kinetic server is stopped (a connected laptop is told first, then disconnected within a quarter second), so port 5810 is closed. | Your OpModes and the Driver Station, unchanged. Telemetry goes only to the Driver Station. |
 | Every `Kinetic`, handle, builder, and adapter call returns after one check: inputs return their defaults, `button` returns `false`, `pidf` returns its defaults, and `tunable` returns your getter's value. | `Kinetic.tunables(...)` and the values saved on the robot (a local file). Revert them or copy them into your code before an event: the Competition Mode OpMode lists them. |
-| The telemetry capture, hardware monitor, laptop gamepad, gamepad monitor, OpMode control, device tester commands, cameras, and Limelight forwarding. | Log lines, written to the robot's log file for reading after the match. |
+| The telemetry capture, hardware monitor, laptop gamepad, gamepad monitor, OpMode control, Device Tester commands, cameras, and Limelight forwarding. | Log lines, written to the robot's log file for reading after the match. |
 
 When the last source turns off, the server starts again in the same robot app.
 
@@ -1233,7 +1233,7 @@ The **Target vs. actual** graph on **Testing** draws the first mechanism's setpo
 - `Robot/Battery` (volts, role `batteryVolts`, once a second), `Robot/OpMode`, and `Robot/OpModeState`.
 - The device list of the active configuration; with the hardware monitor on, `HW/<device>/power`, `/position`, `/velocity`, and `/current`, and each hub's readings (`HW/<hub>/inputV` and the others in [Loop time and robot health topics](#loop-time-and-robot-health-topics)).
 - The loop time (`Robot/LoopMs` and the others, timed from `telemetry.update()`), the SDK's hub warnings (`Robot/HubWarnings`), and the robot app's memory (`Robot/HeapUsedMB`, `Robot/HeapMaxMB`).
-- The OpMode **Kinetic Device Tester** (group "Kinetic") for testing each motor and servo from the laptop, with a current limit and brownout guard (see [Device tester](hardware.md#device-tester)).
+- The OpMode **Kinetic Device Tester** (group "Kinetic") for testing each motor and servo from the laptop, with a current limit and brownout guard (see [Device Tester](hardware.md#device-tester)).
 - The OpMode **Kinetic Drive Tuning** (TeleOp, group "Kinetic") for the **Drive Tuning** page. It moves nothing until the laptop starts a test, and stops the drive when the laptop's link drops, on STOP, at each test's time limit, and when the OpMode stops. In competition mode it runs no tests (see [Drive Tuning](drive-tuning.md)).
 - The OpMode **Kinetic Competition Mode** (group "Kinetic") for turning Kinetic off before an event, from the Driver Station (see [Competition mode](#competition-mode)).
 - The laptop gamepad (copied into `gamepad1` or `gamepad2`).

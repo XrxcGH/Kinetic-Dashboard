@@ -699,7 +699,7 @@ export default function TunablesPage() {
             iconNode={<Icon d={IC.plug} size={26} />}
             what="its tunables"
             title="Not connected to the robot"
-            hint={`Connect from the bar above (robot Wi-Fi: 192.168.43.1, simulator: localhost) to see and edit its tunables. The robot's code needs the ${PRODUCT} robot library.`}
+            hint={`Connect from the top bar (robot Wi-Fi: 192.168.43.1, simulator: localhost) to see and edit its tunables. The robot's code needs the ${PRODUCT} robot library.`}
           />
         ) : (
           <div className="panel empty tn-empty">

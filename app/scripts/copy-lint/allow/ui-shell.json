@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "file": "app/src/shell/update/UpdatesPanel.tsx",
+    "rule": "sentence-case",
+    "text": "Installed version X Last checked X",
+    "reason": "Not one label: two key and value rows of the Updates panel grid (Installed version, Last checked), in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Last starts its own label on screen"
+  }
+]

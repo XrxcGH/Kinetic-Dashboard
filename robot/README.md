@@ -14,7 +14,7 @@ robot/
                                    Limelight 3A, VisionPortal AprilTags, and FTC Dashboard packets (reflection only)
   src/com/kinetic/auto/...         Auto Builder runtime (paths, autos, named commands)
   src/com/kinetic/core/...         pure Java: server, JSON, topics, tunables, telemetry, gamepad, logs
-  src/com/kinetic/ftc/...          FTC SDK glue (hooks, telemetry wrapper, OpModes, devices, Limelight, device tester,
+  src/com/kinetic/ftc/...          FTC SDK glue (hooks, telemetry wrapper, OpModes, devices, Limelight, Device Tester,
                                    Kinetic Competition Mode, KineticAutoOpMode)
   examples/                        KineticAutoExample.java (an Auto Builder OpMode)
   kinetic.gradle                   build snapshot (build.json + source.zip packaged as APK assets)
@@ -244,7 +244,7 @@ All responses carry `Access-Control-Allow-Origin: *`, so any page can read. A CO
 and `POST` only for the Kinetic app's own origins (the installed app, or a page on `localhost`, `127.0.0.1`, or
 `[::1]`); every other origin gets `GET` and `HEAD` only, so a web page cannot write or delete the robot's files.
 
-## Device tester and hardware monitor
+## Device Tester and hardware monitor
 
 - **Kinetic Device Tester** (TeleOp, group "Kinetic") lets the dashboard drive single devices by name: motor power or
   velocity, servo position, and CR servo power. Device commands are rejected unless this OpMode is in INIT or running.
@@ -261,7 +261,7 @@ and `POST` only for the Kinetic app's own origins (the installed app, or a page 
   Nothing moves until the app starts a test; every test stops when the app's heartbeat stops (250 ms), on STOP, at
   its time limit, or when the OpMode stops. No test runs in competition mode. See
   [`docs/drive-tuning.md`](../docs/drive-tuning.md).
-- **Device tester commands beyond power and position.** `velocity` runs a motor in RUN_USING_ENCODER at ticks per
+- **Device Tester commands beyond power and position.** `velocity` runs a motor in RUN_USING_ENCODER at ticks per
   second (a later `power` puts RUN_WITHOUT_ENCODER back); `signCheck` runs one motor forward for 300 ms and sets
   `Tester/<motor>/SignCheck` to `ok`, `reversed`, `no encoder change`, or `current with no motion`; `pairNudge` runs two
   motors together for 300 ms and sets `Tester/Pair/Result`; `servoMin` and `servoMax` clamp a servo for the run, and
@@ -390,7 +390,7 @@ session, and the server port with its fallback and `server.json`).
 
 ## Safety
 
-- **The dashboard can drive a real robot.** INIT/START from the dashboard, the virtual gamepad, and the device tester
+- **The dashboard can drive a real robot.** INIT/START from the dashboard, the virtual gamepad, and the Device Tester
   move motors. Put the robot on blocks or keep a driver at the Driver Station, ready to press STOP. The Driver Station
   STOP button always works.
 - **Tuned values change robot behavior immediately**, including while an OpMode is running. Change one value at a time

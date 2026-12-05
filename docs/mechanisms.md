@@ -19,7 +19,7 @@ To try it without a robot, run the simulator with its mechanisms (`--profile mec
 A plan for one practice session per mechanism. Do the first mechanism you need to score with first.
 
 1. **Before power.** Charge the battery. Check by hand that the mechanism moves freely end to end, with nothing rubbing, and that cables reach.
-2. **Names and wiring.** On [Hardware](hardware.md), start the device tester and run a **Sign check** on each motor, and the **Paired motors** nudge for two motors on one mechanism. Stop the device tester when you are done.
+2. **Names and wiring.** On [Hardware](hardware.md), start the Device Tester and run a **Sign check** on each motor, and the **Paired motors** nudge for two motors on one mechanism. Stop the Device Tester when you are done.
 3. **Type and Devices.** On **Mechanisms**, click **New mechanism**, pick the type, give it a Java name, then pick its motors, encoder, followers, and limit switch.
 4. **INIT Mechanism Tuning**, check **Robot on blocks / mechanism free to move**, and work down the steps on the left: **Calibrate**, **Check**, **Tune**, and **Save**.
 5. **Deploy and try it.** Build and deploy, run an OpMode of yours that uses the new class, and watch the **Live** card settle at each named position.

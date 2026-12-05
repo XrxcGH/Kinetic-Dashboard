@@ -1,4 +1,4 @@
-# Autos and the field
+# Autos & Field
 
 The **Autos & Field** page is for running and checking autonomous routes and odometry.
 

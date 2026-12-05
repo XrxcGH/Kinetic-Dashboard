@@ -186,7 +186,7 @@ const activeName = (st) => (st?.name && !st.name.startsWith('$') && st.state !==
 /**
  * The OpMode lock (README, "One simulator, one OpMode at a time").  Every combo shares one simulator, and an OpMode
  * that runs on it changes what EVERY connected app shows: the Dashboard switches to its Testing tab (OpMode-driven tab
- * switching) and back to Setup when it stops, the status bar names the OpMode, and a Device tester trip latches a
+ * switching) and back to Setup when it stops, the status bar names the OpMode, and a Device Tester trip latches a
  * fault (the status bar's fault chip) in every app.  So results would depend on timing.  The lock is a reader-writer
  * lock with two holds:
  *   shared     each connected, idle combo holds it for one whole page visit (the page, its tabs, dialogs, and extras),
@@ -194,7 +194,7 @@ const activeName = (st) => (st?.name && !st.name.startsWith('$') && st.state !==
  *   exclusive  a visit that starts an OpMode (withOpModeLock) holds it alone: it waits for the page visits in flight to
  *              finish, and no page visit starts until it is done (requests are served in order, so a waiting
  *              exclusive request goes before every shared request after it)
- * A page visit that asks for the exclusive hold (the Device tester inside the Hardware page) gives its own shared hold
+ * A page visit that asks for the exclusive hold (the Device Tester inside the Hardware page) gives its own shared hold
  * up while it waits and gets it back afterwards (AsyncLocalStorage tells whose page visit asks; a nested exclusive
  * request just runs).  Each exclusive section ends a generation: every other combo reloads the app before its next page
  * (visitPage), so nothing from the OpMode run (a latched fault, a toast, a switched tab) shows in its later screens.
@@ -273,7 +273,7 @@ function createOpModeLock() {
 const opModeLock = createOpModeLock();
 /**
  * Runs `fn`, a visit that starts an OpMode on the shared simulator (simOp 'init' / 'start'), under the OpMode lock's
- * exclusive hold.  Every such visit must use it (the Device tester, and any later one).  withTesterLock is its older name.
+ * exclusive hold.  Every such visit must use it (the Device Tester, and any later one).  withTesterLock is its older name.
  */
 const withOpModeLock = (fn) => opModeLock.exclusive(fn);
 const withTesterLock = withOpModeLock;
@@ -370,7 +370,7 @@ function combos(simOk, presets) {
     const [vw, vh] = SIZES[size];
     const k = { size, vw, vh, theme, scale: 1, colors: null, conn: simOk ? 'connected' : 'disconnected', run: null, deep: false, pages: null, query: DESKTOP_QUERY, tags: [], ...o };
     if (!simOk && k.conn === 'connected') k.conn = 'disconnected';
-    // The status bar's fault chip (visitFaultChip, on the Hardware page after the Device tester latched its fault).
+    // The status bar's fault chip (visitFaultChip, on the Hardware page after the Device Tester latched its fault).
     k.faultChip = (k.deep && k.conn === 'connected' && !k.run && k.scale === 1 && (!k.pages || k.pages.includes('hardware')) && FAULT_CHIP_SIZES[size]) || false;
     k.appSettings = { ...APP_SETTINGS, ...(o.appSettings || {}), ...EXTRA_APP_SETTINGS };
     // The competition state is the seeded setting, so --app-settings cannot turn it off there.
@@ -384,7 +384,7 @@ function combos(simOk, presets) {
   // Deep combos also visit a tab of Text inputs; in the dark ones Send shows only while there is text to send.
   const deep = (theme) => ({ deep: true, textInput: true, ...(theme === 'dark' ? { appSettings: { textInputSendButton: false } } : {}) });
   const THEMES = ['dark', 'light'];
-  // Hardware and Settings, deep, at the min size: visitHardware (the Device tester under the tester lock, and Settings >
+  // Hardware and Settings, deep, at the min size: visitHardware (the Device Tester under the tester lock, and Settings >
   // Network > Robot health), and every Settings tab.
   // The light one has custom unlinked colors, so every Settings tab, the Theme card's Custom section with both pickers
   // included, is checked at Kinetic's smallest window.
@@ -410,7 +410,7 @@ function combos(simOk, presets) {
     for (const theme of THEMES) c('min', theme, { ...deep(theme), pages: ['dashboard'], tags: ['dashboard-only'] });
     // Drive Tuning at Kinetic's smallest window: every step, the result card, Apply, and Confirm (item 7 plan S11d).
     for (const theme of THEMES) c('min', theme, { pages: ['drivetuning'], tags: ['drivetuning-only'] });
-    // Hardware at Kinetic's smallest window: the Hubs card, Hub LED codes, Loop time, the Device tester, and Settings
+    // Hardware at Kinetic's smallest window: the Hubs card, Hub LED codes, Loop time, the Device Tester, and Settings
     // with its Robot health card (DIAGNOSTICS plan T6 and T13).
     for (const theme of THEMES) c('min', theme, HARDWARE_MIN(theme));
     for (const size of ['s', 'm', 'l', 'xxl']) for (const theme of THEMES) c(size, theme, { scale: 1.25 });
@@ -1538,7 +1538,7 @@ async function visitDriveTuning(page, combo, p) {
       if (b && !b.disabled) b.click();
       return b ? !b.disabled : null;
     });
-    if (!cont) throw new Error(cont === null ? 'No "Continue to Run tests" button in Setup' : '"Continue to Run tests" is disabled after choosing a profile and checking the safety card');
+    if (!cont) throw new Error(cont === null ? 'No "Next: Run tests" button in Setup' : '"Next: Run tests" is disabled after choosing a profile and checking the safety card');
     await body('run');
     await settle(page, 250);
     await capture(page, combo, p, 'Run tests');
@@ -2000,7 +2000,7 @@ async function visitEditor(page, combo, p) {
 // ------------------------------------------------------------------------------------------------ Hardware: Robot health
 /**
  * Runs the checks on the screen as it is (no stepping through the page from its top, which capture() does and which
- * stops after six screens, short of the Device tester at the bottom of a tall Hardware page) and records the result.
+ * stops after six screens, short of the Device Tester at the bottom of a tall Hardware page) and records the result.
  */
 async function captureHere(page, combo, pageDef, state) {
   if (!(await page.evaluate(() => !!window.__uiAudit))) await page.evaluate(CHECKS);
@@ -2028,12 +2028,12 @@ const scrollToEl = (page, sel) =>
     return !!el;
   }, sel);
 
-const TESTER_CARD = 'section[aria-label="Device tester"]';
+const TESTER_CARD = 'section[aria-label="Device Tester"]';
 
 /**
  * Hardware page, Robot health (DIAGNOSTICS plan T6 and T13), in the deep combos: (1) the Hubs card, (2) the "Hub LED
  * codes" dialog, (3) the Hubs card with latched faults (needs the simulator started with --hubs 4 --faults all; skipped
- * when no fault latches), (4) the Loop time card, (5) the Device tester on the simulator: started, the current limit
+ * when no fault latches), (4) the Loop time card, (5) the Device Tester on the simulator: started, the current limit
  * set to 0.1 A (its "free-spinning motor" hint), the first motor held until the guard trips, the latched fault banner
  * and the motor cards with the hold buttons blocked and the last-hold statistics, the "Turn off the current limit?"
  * confirmation (cancelled), and Clear (the card and its motor cards again); then the tester is stopped.  One combo at a time runs the tester, and only in the idle state
@@ -2097,7 +2097,7 @@ async function visitHardware(page, combo, p) {
   }
 }
 
-/** The Device tester part of visitHardware (under the tester lock). */
+/** The Device Tester part of visitHardware (under the tester lock). */
 async function visitDeviceTester(page, combo, p) {
   const st = await simState();
   const tester = (st?.opmodes || []).find((o) => /device tester/i.test(o.name));
@@ -2119,7 +2119,7 @@ async function visitDeviceTester(page, combo, p) {
   };
   let started = false;
   try {
-    const ok = await step(combo, p, 'Device tester: running, 0.1 A limit', async () => {
+    const ok = await step(combo, p, 'Device Tester: running, 0.1 A limit', async () => {
       await simOp('init', tester.name);
       started = true;
       await sleep(400);
@@ -2130,10 +2130,10 @@ async function visitDeviceTester(page, combo, p) {
       await sleep(400);
       await scrollToEl(page, TESTER_CARD);
       await settle(page, 300);
-      await captureHere(page, combo, p, 'Device tester: running, 0.1 A limit');
+      await captureHere(page, combo, p, 'Device Tester: running, 0.1 A limit');
     });
     if (!ok) return;
-    const tripped = await step(combo, p, 'Device tester: fault latched', async () => {
+    const tripped = await step(combo, p, 'Device Tester: fault latched', async () => {
       let latched = false;
       for (let attempt = 0; attempt < 2 && !latched; attempt++) {
         await setLimit('0.2');
@@ -2146,7 +2146,7 @@ async function visitDeviceTester(page, combo, p) {
           const r = b.getBoundingClientRect();
           return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
         }, TESTER_CARD);
-        if (!box) throw new Error('No enabled "Hold to run" button on a motor card of the Device tester');
+        if (!box) throw new Error('No enabled "Hold to run" button on a motor card of the Device Tester');
         await page.mouse.move(box.x, box.y);
         await page.mouse.down();
         try {
@@ -2158,14 +2158,14 @@ async function visitDeviceTester(page, combo, p) {
           await page.mouse.up();
         }
       }
-      if (!latched) throw new Error('Holding a motor with a 0.1 A current limit did not latch a fault in the Device tester');
+      if (!latched) throw new Error('Holding a motor with a 0.1 A current limit did not latch a fault in the Device Tester');
       await scrollToEl(page, TESTER_CARD);
       await settle(page, 500);
-      await captureHere(page, combo, p, 'Device tester: fault latched');
+      await captureHere(page, combo, p, 'Device Tester: fault latched');
       // the motor cards: the hold buttons blocked with the reason, and the last hold's statistics
       await scrollToEl(page, `${TESTER_CARD} .sp-dev-grid`);
       await settle(page, 300);
-      await captureHere(page, combo, p, 'Device tester: fault latched, motor cards');
+      await captureHere(page, combo, p, 'Device Tester: fault latched, motor cards');
     });
     if (!tripped) return;
     await step(combo, p, 'Dialog: Turn off the current limit', async () => {
@@ -2174,13 +2174,13 @@ async function visitDeviceTester(page, combo, p) {
         sw?.click();
         return !!sw;
       }, TESTER_CARD);
-      if (!ok) throw new Error('No "Current checks" switch in the Device tester');
+      if (!ok) throw new Error('No "Current checks" switch in the Device Tester');
       await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
       await settle(page, 300);
       await capture(page, combo, p, 'Dialog: Turn off the current limit', { shotAlways: true });
       await closeDialogs(page); // Cancel: the limit stays on
     });
-    await step(combo, p, 'Device tester: fault cleared', async () => {
+    await step(combo, p, 'Device Tester: fault cleared', async () => {
       const ok = await page.evaluate((s) => {
         const b = [...document.querySelectorAll(`${s} .sp-tester-fault button`)].find((x) => /clear/i.test(x.textContent || ''));
         b?.click();
@@ -2191,10 +2191,10 @@ async function visitDeviceTester(page, combo, p) {
       await page.waitForFunction((s) => !document.querySelector(`${s} .sp-tester-fault`), { timeout: 3000 }, TESTER_CARD).catch(() => {});
       await scrollToEl(page, TESTER_CARD);
       await settle(page, 300);
-      await captureHere(page, combo, p, 'Device tester: fault cleared');
+      await captureHere(page, combo, p, 'Device Tester: fault cleared');
       await scrollToEl(page, `${TESTER_CARD} .sp-dev-grid`);
       await settle(page, 300);
-      await captureHere(page, combo, p, 'Device tester: fault cleared, motor cards');
+      await captureHere(page, combo, p, 'Device Tester: fault cleared, motor cards');
     });
   } finally {
     if (started) {
@@ -2266,7 +2266,7 @@ async function visitHardwareQuickWins(page, combo, p) {
     const motorCard = `${TESTER_CARD} .sp-dev[data-audit-quick]`;
     let started = false;
     try {
-      const ok = await step(combo, p, 'Device tester: velocity mode', async () => {
+      const ok = await step(combo, p, 'Device Tester: velocity mode', async () => {
         await simOp('init', tester.name);
         started = true;
         await sleep(400);
@@ -2279,7 +2279,7 @@ async function visitHardwareQuickWins(page, combo, p) {
           [...c.querySelectorAll('[role="radio"]')].find((b) => b.textContent.trim() === 'Velocity')?.click();
           return true;
         }, TESTER_CARD);
-        if (!marked) throw new Error('No motor card with a Power / Velocity choice in the Device tester');
+        if (!marked) throw new Error('No motor card with a Power / Velocity choice in the Device Tester');
         await page.waitForSelector(`${motorCard} select`, { timeout: 3000 });
         const first = await page.evaluate((s) => document.querySelector(`${s} select optgroup option`)?.value ?? null, motorCard);
         if (!first) throw new Error('The motor picker lists no catalog motors');
@@ -2287,10 +2287,10 @@ async function visitHardwareQuickWins(page, combo, p) {
         await page.waitForFunction((s) => /RPM/.test(document.querySelector(`${s} .sp-dev-rpm`)?.textContent || ''), { timeout: 3000 }, motorCard);
         await page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: 'center' }), motorCard);
         await settle(page, 300);
-        await captureHere(page, combo, p, 'Device tester: velocity mode');
+        await captureHere(page, combo, p, 'Device Tester: velocity mode');
       });
       if (!ok) return;
-      await step(combo, p, 'Device tester: velocity, Other motor', async () => {
+      await step(combo, p, 'Device Tester: velocity, Other motor', async () => {
         await page.select(`${motorCard} select`, 'other');
         await page.waitForSelector(`${motorCard} .sp-dev-cpr`, { timeout: 3000 });
         await page.evaluate((s) => {
@@ -2303,9 +2303,9 @@ async function visitHardwareQuickWins(page, combo, p) {
         await page.waitForFunction((s) => /RPM$/.test((document.querySelector(`${s} .sp-dev-rpm`)?.textContent || '').trim()), { timeout: 3000 }, motorCard);
         await page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: 'center' }), motorCard);
         await settle(page, 300);
-        await captureHere(page, combo, p, 'Device tester: velocity, Other motor');
+        await captureHere(page, combo, p, 'Device Tester: velocity, Other motor');
       });
-      await step(combo, p, 'Device tester: Identify', async () => {
+      await step(combo, p, 'Device Tester: Identify', async () => {
         // the 0.1 A limit an earlier step typed would trip the guard on the nudge: the tester's default first
         const field = await page.evaluate((s) => {
           const el = document.querySelector(`${s} .sp-limit-input`);
@@ -2328,18 +2328,18 @@ async function visitHardwareQuickWins(page, combo, p) {
         if (!clicked) throw new Error('The motor card’s Identify button is missing or disabled while the tester runs');
         await page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: 'center' }), motorCard);
         await sleep(120);
-        await captureHere(page, combo, p, 'Device tester: Identify');
+        await captureHere(page, combo, p, 'Device Tester: Identify');
         await page.waitForFunction((s) => !document.querySelector(`${s} .sp-identify.busy`), { timeout: 3000 }, motorCard);
       });
-      await step(combo, p, 'Device tester: Mechanisms link', async () => {
+      await step(combo, p, 'Device Tester: Mechanisms link', async () => {
         if (!(await page.evaluate((s) => {
           const el = document.querySelector(`${s} .sp-mech-link`);
           el?.scrollIntoView({ block: 'center' });
           return !!el;
         }, TESTER_CARD)))
-          throw new Error('No Mechanisms page link in the Device tester');
+          throw new Error('No Mechanisms page link in the Device Tester');
         await settle(page, 300);
-        await captureHere(page, combo, p, 'Device tester: Mechanisms link');
+        await captureHere(page, combo, p, 'Device Tester: Mechanisms link');
       });
       // ---- 7a A5: sign check, paired nudge, servo range finder, strip charts
       const signCard = `${TESTER_CARD} .sp-dev[data-audit-sign]`;
@@ -2369,7 +2369,7 @@ async function visitHardwareQuickWins(page, combo, p) {
           .then((h) => h.jsonValue());
       const simFault = (flag, on) => simCall({ t: 'simFault', flag, on, req: ++reqId }, { waitFor: (g) => !!g.result, timeoutMs: 3000 });
       let signName = null;
-      const signed = await step(combo, p, 'Device tester: sign check', async () => {
+      const signed = await step(combo, p, 'Device Tester: sign check', async () => {
         signName = await page.evaluate((s) => {
           const name = (c) => c.querySelector('.sp-dev-name')?.textContent.trim();
           const cards = [...document.querySelectorAll(`${s} .sp-dev`)].filter((c) => [...c.querySelectorAll('button')].some((b) => (b.textContent || '').trim() === 'Sign check'));
@@ -2378,16 +2378,16 @@ async function visitHardwareQuickWins(page, combo, p) {
           c.setAttribute('data-audit-sign', '1');
           return name(c);
         }, TESTER_CARD);
-        if (!signName) throw new Error('No motor card with a Sign check button in the Device tester');
+        if (!signName) throw new Error('No motor card with a Sign check button in the Device Tester');
         if (!(await clickIn(signCard, 'Sign check'))) throw new Error(`The Sign check button of ${signName} is disabled while the tester runs`);
         const word = await resultWord(signCard);
         if (signName === 'launcher' && word !== '✓ OK') throw new Error(`Sign check of launcher on the simulator read "${word}", expected OK`);
         await page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: 'center' }), signCard);
         await settle(page, 300);
-        await captureHere(page, combo, p, 'Device tester: sign check');
+        await captureHere(page, combo, p, 'Device Tester: sign check');
       });
       if (signed && signName === 'launcher') {
-        await step(combo, p, 'Device tester: sign check, reversed encoder', async () => {
+        await step(combo, p, 'Device Tester: sign check, reversed encoder', async () => {
           const r = await simFault('reversedEncoder', true);
           if (!r?.result?.ok) return; // a simulator without the mechanism faults: nothing to show
           try {
@@ -2397,14 +2397,14 @@ async function visitHardwareQuickWins(page, combo, p) {
             if (word !== '⇄ Reversed') throw new Error(`Sign check with a reversed encoder read "${word}", expected Reversed`);
             await page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: 'center' }), signCard);
             await settle(page, 300);
-            await captureHere(page, combo, p, 'Device tester: sign check, reversed encoder');
+            await captureHere(page, combo, p, 'Device Tester: sign check, reversed encoder');
           } finally {
             await simFault('reversedEncoder', false);
           }
         });
       }
       const pair = `${TESTER_CARD} [data-pair-nudge]`;
-      await step(combo, p, 'Device tester: paired motors', async () => {
+      await step(combo, p, 'Device Tester: paired motors', async () => {
         const picked = await page.evaluate((s) => {
           const labels = [...document.querySelectorAll(`${s} .sp-pair-motor`)];
           if (labels.length < 2) return null;
@@ -2421,11 +2421,11 @@ async function visitHardwareQuickWins(page, combo, p) {
         if (picked.join() === 'liftLeft,liftRight' && word !== '✓ Together') throw new Error(`The lift pair nudge read "${word}", expected Together`);
         await page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: 'center' }), pair);
         await settle(page, 300);
-        await captureHere(page, combo, p, 'Device tester: paired motors');
+        await captureHere(page, combo, p, 'Device Tester: paired motors');
       });
       const servoCard = `${TESTER_CARD} .sp-dev[data-audit-servo]`;
       let servoName = null;
-      await step(combo, p, 'Device tester: servo range finder', async () => {
+      await step(combo, p, 'Device Tester: servo range finder', async () => {
         servoName = await page.evaluate((s) => {
           const all = [...document.querySelectorAll(`${s} .sp-dev`)].filter((c) => c.querySelector('[data-servo-range]'));
           const c = all.find((x) => x.querySelector('[data-servo-range="wrist"]')) || all[0];
@@ -2459,10 +2459,10 @@ async function visitHardwareQuickWins(page, combo, p) {
           document.querySelector(s)?.scrollIntoView({ block: 'start' });
         }, servoCard);
         await settle(page, 300);
-        await captureHere(page, combo, p, 'Device tester: servo range finder');
+        await captureHere(page, combo, p, 'Device Tester: servo range finder');
         await page.evaluate((s) => document.querySelector(`${s} .srf-pwm`)?.scrollIntoView({ block: 'center' }), servoCard);
         await settle(page, 200);
-        await captureHere(page, combo, p, 'Device tester: servo range finder, PWM range');
+        await captureHere(page, combo, p, 'Device Tester: servo range finder, PWM range');
       });
       if (servoName) {
         await step(combo, p, 'Dialog: Widen the PWM range', async () => {
@@ -2485,7 +2485,7 @@ async function visitHardwareQuickWins(page, combo, p) {
           await closeDialogs(page); // Cancel: the usual range stays
         });
       }
-      await step(combo, p, 'Device tester: strip charts', async () => {
+      await step(combo, p, 'Device Tester: strip charts', async () => {
         // live readings at 5 Hz: the monitor sends the current too, so the motor cards show their current strip (the
         // switch and the rate are disabled while the robot answers, so each waits for the other)
         const monitorSwitch = 'main.page .page-header [role="switch"]';
@@ -2503,7 +2503,7 @@ async function visitHardwareQuickWins(page, combo, p) {
         await sleep(1500); // a little history
         await page.evaluate((s) => document.querySelector(`${s} .sp-dev-strip`)?.scrollIntoView({ block: 'center' }), card);
         await settle(page, 300);
-        await captureHere(page, combo, p, 'Device tester: strip charts');
+        await captureHere(page, combo, p, 'Device Tester: strip charts');
       });
     } finally {
       // back to power mode with no motor picked (saved per device on this laptop)
@@ -2639,7 +2639,7 @@ async function captureStatusBar(page, combo, pageDef, state, { chipOnly = false 
 
 /**
  * The status bar with its fault chip (6b T7a; combos with `faultChip`): a latched robot health fault shows as the right
- * side's first item ("Test stopped 14:02 (+2)").  On the Hardware page after the Device tester, whose trip latched a
+ * side's first item ("Test stopped 14:02 (+2)").  On the Hardware page after the Device Tester, whose trip latched a
  * fault in this app (or with any fault the simulator's --faults toggles latched).  (1) "Status bar: fault chip" at the
  * combo's size; (2) 'narrow' combos: the window is narrowed 10 px at a time until the bar's last fit level shortens the
  * chip to "Fault" ("Status bar: fault chip, shortened to Fault"), checked there, and the window size is restored.
@@ -2652,7 +2652,7 @@ async function visitFaultChip(page, combo, p) {
     () => false,
   );
   if (!has) {
-    runNotes.add('The status bar fault chip steps were skipped where no fault latched: start the simulator with --hubs 4 --faults all, or let the Device tester run (connected, idle combos).');
+    runNotes.add('The status bar fault chip steps were skipped where no fault latched: start the simulator with --hubs 4 --faults all, or let the Device Tester run (connected, idle combos).');
     return;
   }
   const ok = await step(combo, p, 'Status bar: fault chip', async () => {
@@ -2984,7 +2984,7 @@ async function listCombos() {
 
 /**
  * --self-test-lock: three made-up workers (the pool) run combos of page visits through the OpMode lock, two of them with
- * an exclusive section inside a page (like the Device tester inside Hardware), and one of them nested twice.  Prints one
+ * an exclusive section inside a page (like the Device Tester inside Hardware), and one of them nested twice.  Prints one
  * JSON line: the trace of events ({ t, who, ev }) and each combo's reloads, for tests/uiAuditOpModeLock.test.mjs.
  */
 async function selfTestLock() {
@@ -3050,7 +3050,7 @@ async function main() {
   if (pages.some((p) => p.id === 'controllers')) notes.push('The Controllers "Scan TeleOp source" dialog step runs only in the desktop app with a project folder; a browser run skips it.');
   if (pages.some((p) => p.id === 'hardware'))
     notes.push(
-      'The Hardware step "Hubs card: faults" needs the simulator started with --hubs 4 --faults all (skipped when no fault latches); its Device tester steps run under the OpMode lock (no other page visit meanwhile; the other connected combos reload the app afterwards), idle combos only, and leave the tester stopped.',
+      'The Hardware step "Hubs card: faults" needs the simulator started with --hubs 4 --faults all (skipped when no fault latches); its Device Tester steps run under the OpMode lock (no other page visit meanwhile; the other connected combos reload the app afterwards), idle combos only, and leave the tester stopped.',
     );
 
   const before = await simState();

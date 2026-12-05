@@ -94,7 +94,7 @@ export function GitHubTab({ ctx, onHistory }: { ctx: Ctx; onHistory?: () => void
       ) : (
         <Callout>
           {dir
-            ? 'This folder is not a git repository, so there is nothing to fetch or pull. You can still clone a repository below.'
+            ? 'This folder is not a Git repository, so there is nothing to fetch or pull. You can still clone a repository below.'
             : 'Choose a project folder, or clone one from GitHub below.'}
         </Callout>
       )}

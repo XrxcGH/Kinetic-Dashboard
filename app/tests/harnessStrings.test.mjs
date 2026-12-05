@@ -1,5 +1,5 @@
 // The UI audit harness finds elements by their text (item 6 C6; plan .claude/handoff/plans/item6-copy.md §3 S2):
-// `textContent.trim() === 'Disconnect'`, `[aria-label="Device tester"]`, `/^Scan TeleOp source/` passed to clickMain,
+// `textContent.trim() === 'Disconnect'`, `[aria-label="Device Tester"]`, `/^Scan TeleOp source/` passed to clickMain,
 // and so on in app/scripts/ui-audit/audit.mjs and prelude.js. Every such literal label must still exist in app/src, so
 // a copy edit that renames one fails here instead of silently skipping an audit state. Wave B lanes do not rename a
 // harness-matched label; if one must change, the lane reports it and lane 6-fixups (6 S19) changes audit.mjs.
@@ -140,7 +140,7 @@ const LABELS = harnessLabels();
 
 test('the harness scan finds the labels audit.mjs matches by text', () => {
   const keys = new Set(LABELS.map(keyOf));
-  for (const k of ['exact:Disconnect', 'exact:Connect', 'exact:Device tester', 'exact:Cancel', 'regex:^Scan TeleOp source', 'regex:^All routes', 'exact:Sign check', 'exact:Split', 'prefix:Explorer', 'includes:recordings', 'regex:^help$', 'regex:export png', 'regex:more tools']) {
+  for (const k of ['exact:Disconnect', 'exact:Connect', 'exact:Device Tester', 'exact:Cancel', 'regex:^Scan TeleOp source', 'regex:^All routes', 'exact:Sign check', 'exact:Split', 'prefix:Explorer', 'includes:recordings', 'regex:^help$', 'regex:export png', 'regex:more tools']) {
     assert.ok(keys.has(k), `the scan reads ${k}`);
   }
   assert.ok(keys.size >= 60, `only ${keys.size} labels found`);

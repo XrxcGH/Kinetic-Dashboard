@@ -63,8 +63,8 @@ export function CommitTab({ ctx }: { ctx: Ctx }) {
   return (
     <>
       {!git ? (
-        <EmptyState compact icon="commit" title={ctx.dir ? 'Not a git repository' : 'No project yet'}>
-          {ctx.dir ? 'This folder has no git history, so there is nothing to commit.' : 'Choose a project folder first (Project card, Folder tab).'}
+        <EmptyState compact icon="commit" title={ctx.dir ? 'Not a Git repository' : 'No project yet'}>
+          {ctx.dir ? 'This folder has no Git history, so there is nothing to commit.' : 'Choose a project folder first (Project card, Folder tab).'}
         </EmptyState>
       ) : !git.dirty ? (
         <EmptyState compact icon="check" title="Nothing to commit">

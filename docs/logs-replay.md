@@ -1,4 +1,4 @@
-# Logs and replay
+# Logs & Recordings
 
 The **Logs & Recordings** page has three tabs: **Kinetic log**, **Robot log**, and **Recordings**.
 
@@ -95,7 +95,7 @@ Under the plot, the **Events** list shows what happened during the recording, in
 - **Link or fault**: a fault Kinetic latched (for example **Possible brownout: Control Hub**), **Link lost**, and **Link back after 3.2 s**.
 - **Hub warning**: a warning the SDK raised about a hub, with Kinetic's suggested fix.
 - **Low hub input**: a hub's lowest input fell to 9 V or less.
-- **Device Tester fault**: the device tester's guard stopped a test.
+- **Device Tester fault**: the Device Tester's guard stopped a test.
 
 Click an event (or press **Enter** or **Space** on it) to zoom the plot to 5 seconds either side of it; double-click the plot to see the whole recording again. The robot-log button on an event opens the **Robot log** at that time.
 
