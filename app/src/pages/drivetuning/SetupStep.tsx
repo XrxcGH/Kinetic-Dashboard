@@ -10,7 +10,7 @@ import { chooseProjectDir, useProjectDir } from '../../lib/appSettings';
 import { hubFirmwareStatus } from '../../robot/hubs';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import { PathText } from '../../components/pageKit';
-import { errorText } from '../../lib/text';
+import { errorText, listText, plural } from '../../lib/text';
 import { APPLIES_SHORT, isProjectJson, valueText } from './applyModel';
 import { CornerDiagram } from './CornerDiagram';
 import { initialSetup, previewCode, readProject, resolvedTargets, useDevices } from './driveData';
@@ -166,7 +166,7 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
             </div>
             {project && (
               <p className="dt-small-note">
-                Read {project.sourceCount} Java {project.sourceCount === 1 ? 'file' : 'files'}
+                Read {plural(project.sourceCount, 'Java file')}
                 {project.projectJson ? ' and kinetic.project.json' : ''}.
               </p>
             )}
@@ -258,7 +258,7 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
             )}
             {files.length > 0 && (
               <p className="dt-small-note" data-write-targets>
-                Apply writes to {files.join(', ')}, after you see one diff of every change. Kinetic copies each file first.
+                Apply writes to {listText(files)}, after you see one diff of every change. Kinetic copies each file first.
               </p>
             )}
           </>
@@ -376,7 +376,7 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
             drivePage.goTo('run', testActive);
           }}
         >
-          Continue to Run tests
+          Next: Run tests
           <LineIcon className="dt-ic" d={LINE_ICONS.chevron} size={14} />
         </button>
       </div>

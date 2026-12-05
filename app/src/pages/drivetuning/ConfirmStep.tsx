@@ -10,7 +10,7 @@ import { askConfirm } from '../../components/Modal';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import { notify } from '../../components/toast';
 import { isElectron, native } from '../../lib/ipc';
-import { errorText } from '../../lib/text';
+import { errorText, plural } from '../../lib/text';
 import { testSession } from '../../robot/testSession';
 import { validationRuns, type ValidationRun } from '../../tuning/drive/order';
 import { kineticMap } from '../../tuning/drive/profiles';
@@ -162,7 +162,7 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
       message: (
         <>
           <p>
-            Kinetic puts back {liveBack.length} {liveBack.length === 1 ? 'value' : 'values'} on the robot and {java.length + json.length} in your code, as they were before Drive Tuning
+            Kinetic puts back {plural(liveBack.length, 'value')} on the robot and {java.length + json.length} in your code, as they were before Drive Tuning
             changed them. Each file is copied first.
           </p>
           {diff.length > 0 && (
@@ -259,7 +259,7 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
 
       <section className="dt-card" aria-label="Validation runs">
         <h3 className="dt-card-title">Validation runs</h3>
-        <p className="dt-small-note">Each run drives the Kinetic follower over your localizer. Run one before you apply and one after to compare, or just one after to check.</p>
+        <p className="dt-small-note">Each run drives the Kinetic follower over your localizer. Run one before you apply and one after to compare, or only one after to check.</p>
         <fieldset className="dt-variants" disabled={testActive}>
           <legend className="dt-legend">Run</legend>
           {runs.map((r) => (

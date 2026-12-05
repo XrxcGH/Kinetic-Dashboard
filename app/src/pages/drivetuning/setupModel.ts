@@ -186,6 +186,15 @@ export interface NameCheck {
   text: string;
 }
 
+/** A localizer device kind as a noun with its article, for "is not a motor port in the configuration". */
+const DEVICE_WITH_ARTICLE: Record<LocalizerJob['device'], string> = {
+  motor: 'a motor port',
+  Pinpoint: 'a Pinpoint',
+  OTOS: 'an OTOS',
+  OctoQuad: 'an OctoQuad',
+  channel: 'a channel',
+};
+
 /** Each name the tests use, checked against the robot's configuration (null devices = not connected: unknown). */
 export function hardwareCheck(setup: DriveSetup, devices: readonly DeviceInfo[] | null | undefined): NameCheck[] {
   const out: NameCheck[] = [];
@@ -200,12 +209,12 @@ export function hardwareCheck(setup: DriveSetup, devices: readonly DeviceInfo[] 
     if (!known) return { label, name, status: 'unknown', text: `${label}: "${name}" (connect to check it against the robot's configuration).` };
     const d = byName.get(name);
     if (!d) return { label, name, status: 'missing', text: `${label}: the robot's configuration has no device named "${name}".` };
-    if (!want(d)) return { label, name, status: 'wrongType', text: `${label}: "${name}" is not a ${kind} in the configuration.` };
+    if (!want(d)) return { label, name, status: 'wrongType', text: `${label}: "${name}" is not ${kind} in the configuration.` };
     return { label, name, status: 'ok', text: `${label}: "${name}" found.` };
   };
   for (const c of CORNERS) {
     const name = setup.motors[c].name;
-    out.push(check(`${labels[c]} motor`, name, (d) => d.type === 'DcMotor', 'motor', !!name && (seen.get(name) ?? 0) > 1));
+    out.push(check(`${labels[c]} motor`, name, (d) => d.type === 'DcMotor', 'a motor', !!name && (seen.get(name) ?? 0) > 1));
   }
   for (const j of LOCALIZER_JOBS[setup.localizer]) {
     const name = setup.locNames[j.job] ?? '';
@@ -216,7 +225,7 @@ export function hardwareCheck(setup: DriveSetup, devices: readonly DeviceInfo[] 
       continue;
     }
     const want = j.device === 'motor' ? (d: DeviceInfo) => d.type === 'DcMotor' : (d: DeviceInfo) => deviceOfKind([d], j.device) === d;
-    out.push(check(j.label, name, want, j.device === 'motor' ? 'motor port' : j.device));
+    out.push(check(j.label, name, want, DEVICE_WITH_ARTICLE[j.device]));
   }
   if (setup.localizer === 'teamFactory') {
     const ok = /^[\w.$]+#\w+$/.test(setup.factory.trim());
@@ -228,7 +237,7 @@ export function hardwareCheck(setup: DriveSetup, devices: readonly DeviceInfo[] 
     });
   }
   // The angular ramp and the IMU test read the hub IMU on every profile.
-  out.push(check('IMU', setup.imu.name, (d) => d.type === 'IMU', 'IMU'));
+  out.push(check('IMU', setup.imu.name, (d) => d.type === 'IMU', 'an IMU'));
   return out;
 }
 

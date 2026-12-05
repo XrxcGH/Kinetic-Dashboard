@@ -25,6 +25,7 @@ import { Icon, type IconName } from '../../components/icons';
 import { chooseProjectDir, useProjectDir } from '../../lib/appSettings';
 import { ipcErrorText, isElectron, native } from '../../lib/ipc';
 import { navigate, useNav } from '../../lib/nav';
+import { listText, plural } from '../../lib/text';
 import { useRobot } from '../../robot/store';
 import { testGateReason, testSession } from '../../robot/testSession';
 import { DEFAULT_FOLDER, constantValues, javaNumber, mechanismClassName } from '../../mechanisms/codegen';
@@ -324,7 +325,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
     dispatch({ type: 'markSaved', name, output: out, at: nowIso() });
     const saved = await saveProject();
     notify(
-      `${written.length ? `Wrote ${written.join(', ')}` : 'Your code already had these values'}${saved ? ' and saved kinetic.project.json' : '. kinetic.project.json is not saved yet: use Save at the top'}.`,
+      `${written.length ? `Wrote ${listText(written)}` : 'Your code already had these values'}${saved ? ' and saved kinetic.project.json' : '. kinetic.project.json is not saved yet: use Save at the top'}.`,
       saved ? 'ok' : 'warn',
     );
   }
@@ -371,9 +372,9 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
       }
       const rows = previewRows(edits, results);
       const lines: string[] = [];
-      if (w.written.length) lines.push(`Wrote ${w.written.join(', ')}.`);
-      if (w.unchanged.length) lines.push(`Already the same: ${w.unchanged.join(', ')}.`);
-      if (w.kept.length) lines.push(`Kept your values: ${w.kept.join(', ')}.`);
+      if (w.written.length) lines.push(`Wrote ${listText(w.written)}.`);
+      if (w.unchanged.length) lines.push(`Already the same: ${listText(w.unchanged)}.`);
+      if (w.kept.length) lines.push(`Kept your values: ${listText(w.kept)}.`);
       setResult({
         file: output.file,
         lines,
@@ -381,7 +382,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
         backups: w.backups,
       });
       setPreview(null);
-      await finishSave({ ...output, lastWritten: w.lastWritten }, w.written.length ? [`${w.written.length} value${w.written.length === 1 ? '' : 's'} in ${classOfFile(output.file)}.java`] : []);
+      await finishSave({ ...output, lastWritten: w.lastWritten }, w.written.length ? [`${plural(w.written.length, 'value')} in ${classOfFile(output.file)}.java`] : []);
     } catch (e) {
       setError(`Could not write the values: ${errText(e)}`);
     } finally {
@@ -504,7 +505,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
             {kinetic.setpoints.length === 0
               ? `No named ${kinetic.type === 'servo' || position ? 'positions' : 'speeds'} yet. Add them in Tune; the class still works with goTo(value).`
               : notRun.length
-                ? `Not run on the robot this session: ${notRun.join(', ')}.`
+                ? `Not run on the robot this session: ${listText(notRun)}.`
                 : `Every named ${position || kinetic.type === 'servo' ? 'position' : 'speed'} ran on the robot this session.`}
           </Line>
         </ul>
@@ -517,8 +518,8 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
         <div className="mx-callout mx-callout-warn mx-save-desktop" role="status">
           <Icon name="desktop" size={16} />
           <span>
-            Writing to your code is only in the Kinetic desktop app. Here you can copy the class and paste it into a new file named {className}.java in{' '}
-            <span className="mono mx-save-path">{DEFAULT_FOLDER}</span>, or copy just the values into your own class.
+            Writing to your code needs the Kinetic desktop app. Here you can copy the class and paste it into a new file named {className}.java in{' '}
+            <span className="mono mx-save-path">{DEFAULT_FOLDER}</span>, or copy only the values into your own class.
           </span>
         </div>
       )}
@@ -563,7 +564,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
           <p className="mx-note">
             <Icon name="info" size={14} />
             <span>
-              Kinetic owns {Object.keys(output!.lastWritten).length} values in this class{kinetic.savedAt ? `, last written ${fmtDate(kinetic.savedAt)}` : ''}. A value you changed in your code is kept unless you pick Kinetic&rsquo;s.
+              Kinetic owns {plural(Object.keys(output!.lastWritten).length, 'value')} in this class{kinetic.savedAt ? `, last written ${fmtDate(kinetic.savedAt)}` : ''}. A value you changed in your code is kept unless you pick Kinetic&rsquo;s.
             </span>
           </p>
         </section>
@@ -909,10 +910,10 @@ function AfterSave({
             <strong>Applied on robot:</strong>{' '}
             {applied.length ? (
               <>
-                {applied.join(', ')} applied live this session <span className="badge warn">Not saved</span>
+                {listText(applied)} applied live this session <span className="badge warn">Not saved</span>
               </>
             ) : appliedAtSave.length ? (
-              `${appliedAtSave.join(', ')} were applied live, then saved.`
+              `${listText(appliedAtSave)} ${appliedAtSave.length === 1 ? 'was' : 'were'} applied live, then saved.`
             ) : (
               'Nothing was applied live from this page this session.'
             )}
@@ -959,7 +960,7 @@ function AfterSave({
           <p className="mx-body-hint">
             {deployed ? 'Run' : 'After you deploy, run'} an OpMode of yours that makes a new {cls}(), calls its init(hardwareMap) once
             {servo ? '' : ' and its update() every loop'}, then sends it to each named {servo ? 'position' : 'target'} below with goTo(...). Watch the Live
-            panel{connected ? '' : ' (connect to the robot first)'}: it should {servo ? 'move to' : 'settle at'} each one.
+            card{connected ? '' : ' (connect to the robot first)'}: it should {servo ? 'move to' : 'settle at'} each one.
           </p>
           {kinetic.setpoints.length ? (
             <ul className="mx-save-targets">

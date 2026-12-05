@@ -134,7 +134,7 @@ export function useMechTestGate(powered: boolean, onBlocks: boolean): string | n
   const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
   const active = useRobot((s) => activeOpModeName(s.opModeState));
   const volts = useBatteryVolts();
-  if (competition) return 'Competition mode is on: tests never run then.';
+  if (competition) return 'Competition mode is on: tests do not run.';
   if (replay) return 'Replay: tests need the live robot.';
   if (!connected) return 'Connect to the robot first.';
   if (active !== MECHANISM_TUNING_OPMODE) {
@@ -145,7 +145,7 @@ export function useMechTestGate(powered: boolean, onBlocks: boolean): string | n
   if (powered && volts !== undefined && volts < TEST_BATTERY_BLOCK_V) {
     return `Battery ${volts.toFixed(2)} V: charge or swap it. Tests need at least ${TEST_BATTERY_BLOCK_V.toFixed(1)} V.`;
   }
-  if (powered && !onBlocks) return 'Tick "Robot on blocks / mechanism free" in the Safety card first.';
+  if (powered && !onBlocks) return 'Check "Robot on blocks / mechanism free to move" in the Safety card first.';
   return null;
 }
 

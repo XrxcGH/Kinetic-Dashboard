@@ -603,7 +603,7 @@ export default function TunablesPage() {
 
   const previewWrite = async (dirOverride?: string) => {
     if (!isElectron) {
-      notify('Writing values into your code needs the Kinetic desktop app, because it edits the .java files in your project folder.', 'warn');
+      notify('Writing to your code needs the Kinetic desktop app, because it edits the .java files in your project folder.', 'warn');
       return;
     }
     const changes = modifiedFields.map((f) => ({ className: f.className, field: f.name, type: f.type, value: f.value }));

@@ -17,6 +17,7 @@
 //
 // Pure module (node tests import it): `import type` only from @shared, erasable syntax only.
 import type { Applies, DriveLocalizerKind, DriveTestKind, TargetAccessKind, TestValueTarget } from '@shared/protocol';
+import { listText } from '../../lib/text.ts';
 
 /** Drive library profiles (DRIVE-TUNING-SPEC §3.1).  Phase 1 builds pedro3, rr1, kinetic, and measure. */
 export type ProfileId = 'pedro3' | 'pedro2' | 'rr1' | 'rr05' | 'kinetic' | 'template' | 'nextftc' | 'measure';
@@ -246,11 +247,9 @@ export function loadTemplateTargetMap(json: unknown): TemplateMapResult {
   return { map: { profile: 'template', targets }, errors };
 }
 
-/** "a", "a or b", "a, b, or c" (American English, Oxford comma). */
+/** "a", "a or b", "a, b, or c" (American English, Oxford comma): listText() with "or" by default. */
 export function listWords(items: readonly string[], conj = 'or'): string {
-  if (items.length <= 1) return items.join('');
-  if (items.length === 2) return `${items[0]} ${conj} ${items[1]}`;
-  return `${items.slice(0, -1).join(', ')}, ${conj} ${items[items.length - 1]}`;
+  return listText([...items], conj);
 }
 
 /**

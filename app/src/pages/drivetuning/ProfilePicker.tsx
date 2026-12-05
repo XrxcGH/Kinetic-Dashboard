@@ -1,6 +1,7 @@
 // The drive library picker (item 7 plan S11b; DRIVE-TUNING-SPEC §5.1): the Phase 1 profiles as a radio group, the
 // detected one preselected with the evidence Kinetic found, and the later-phase libraries listed with their fallback.
 import { useId } from 'react';
+import { listText } from '../../lib/text';
 import type { DetectResult } from '../../tuning/drive/detect';
 import { PROFILES } from '../../tuning/drive/profiles';
 import type { ProfileId } from '../../tuning/drive/targetMap';
@@ -53,7 +54,7 @@ export function ProfilePicker({ value, detect, disabled, onPick }: { value: Prof
           ))}
         </ul>
       )}
-      <p className="dt-small-note">Later versions add {later.map((p) => p.label).join(', ').replace(/, ([^,]*)$/, ', and $1')}. Until then, Measure only works with any library.</p>
+      <p className="dt-small-note">Later versions add {listText(later.map((p) => p.label))}. Until then, use Measure only: it works with any library.</p>
     </fieldset>
   );
 }

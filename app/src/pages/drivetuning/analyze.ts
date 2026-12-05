@@ -19,6 +19,7 @@ import { brakingCurve, foresightHeadingId, foresightTranslationalId, maxVelocity
 import { angularScalar, otosLinearScalar, pedroForwardPodSign, pedroPodOffsets, rrLateralTicks, spinAccepted, spinPodOffsets, spinSolvable, trackedPointFromSpin } from '../../tuning/drive/push.ts';
 import { deadWheelTrackFactor } from '../../tuning/drive/rrFits.ts';
 import { NOMINAL_VOLTS } from '../../tuning/drive/units.ts';
+import { plural } from '../../lib/text.ts';
 
 // ------------------------------------------------------------------------------------------------ types
 
@@ -615,8 +616,8 @@ function analyzeRampForward(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
   if (stillKept > 0) {
     a.notes.push(
       rr
-        ? `${stillKept} ${stillKept === 1 ? 'point was' : 'points were'} recorded before the robot started moving. Road Runner's page keeps them, and they raise kV and lower kS: drag a box around them on the scatter and press E to leave them out.`
-        : `Left out ${stillKept} ${stillKept === 1 ? 'point' : 'points'} from before the robot started moving (${fmtValue(standstillLimit(v), 2)} in/s or slower).`,
+        ? `${stillKept} ${stillKept === 1 ? 'point was' : 'points were'} recorded before the robot started moving. Road Runner's tuning page keeps them, and they raise kV and lower kS: drag a box around them on the scatter and press E to leave them out.`
+        : `Left out ${plural(stillKept, 'point')} from before the robot started moving (${fmtValue(standstillLimit(v), 2)} in/s or slower).`,
     );
   }
   return a;
@@ -931,7 +932,7 @@ function analyzeDecel(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
   const key = dir === 'left' ? 'naturalStrafeDeceleration' : 'naturalForwardDeceleration';
   const label = dir === 'left' ? 'Strafe coast deceleration' : 'Forward coast deceleration';
   if (ctx.profile === 'pedro3') values.push({ key, label, value: st.mean, units: 'in/s²', estimator: PEDRO, spread: st.n > 1 ? st.spread : undefined, n: st.n });
-  const notes = [`${label}: ${fmtValue(st.mean, 4)} in/s² over ${st.n} trial${st.n === 1 ? '' : 's'}${st.n > 1 ? ` (spread ${fmtPct(st.spread)})` : ''}.`];
+  const notes = [`${label}: ${fmtValue(st.mean, 4)} in/s² over ${plural(st.n, 'trial')}${st.n > 1 ? ` (spread ${fmtPct(st.spread)})` : ''}.`];
   if (dir === 'forward' && ctx.profile === 'pedro3' && !ctx.doneVariants?.includes('left')) notes.push('Run it again with the direction set to left for the strafe value.');
   return analysis('DECEL', { values, produces: ['decel'], notes, canon: { [dir === 'left' ? 'decelStrafe' : 'decelForward']: st.mean } });
 }

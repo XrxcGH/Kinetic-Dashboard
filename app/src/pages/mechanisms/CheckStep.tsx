@@ -6,6 +6,7 @@
 // the student moves the servo and says which way it went, and the Servo check reads the range.
 import { useEffect, useId, useState } from 'react';
 import { Icon } from '../../components/icons';
+import { listText } from '../../lib/text';
 import { MECHANISM_TYPE_LABELS, isPositionType, type KineticMechanism, type MechanismType } from '../../mechanisms/types';
 import {
   CHECK_LABELS,
@@ -60,7 +61,8 @@ function MotorCheck({ name, kinetic: k, session, issues, onBlocks, dispatch, foo
   const label = MECHANISM_TYPE_LABELS[k.type].toLowerCase();
   const position = isPositionType(k.type);
   const gravity = k.gains.gravity !== 'NONE' && (k.type === 'lift' || k.type === 'arm');
-  const needsCalibration = position && !k.calibration ? 'Calibrate first: the nudge measures "up" from Zero and Top.' : null;
+  const far = k.type === 'turret' ? 'far end' : 'top';
+  const needsCalibration = position && !k.calibration ? `Calibrate first: the nudge measures "up" from the zero and ${far} marks.` : null;
   const noMotors = k.motors.length ? null : 'Add the motors in Devices first.';
   const sig = devicesSig(k);
   const [answer, setAnswer] = useState<{ sig: string; a: DirectionAnswer } | null>(null);
@@ -143,7 +145,7 @@ function MotorCheck({ name, kinetic: k, session, issues, onBlocks, dispatch, foo
         mechanism={name}
         kinetic={k}
         powered
-        what={k.motors.length > 1 ? `${k.motors.map((m) => m.name).join(', ')}: each alone, then all together.` : `${k.motors[0]?.name ?? 'The motor'}.`}
+        what={k.motors.length > 1 ? `${listText(k.motors.map((m) => m.name))}: each alone, then all together.` : `${k.motors[0]?.name ?? 'The motor'}.`}
         howFar={position ? 'A few ticks: at most 5% of the travel.' : 'A fraction of a turn.'}
         cap={NUDGE_POWER_CAP}
         onBlocks={onBlocks}
@@ -208,7 +210,7 @@ function MotorCheck({ name, kinetic: k, session, issues, onBlocks, dispatch, foo
                     You and the encoder disagree. The encoder says it moved {nudge.direction === 'up' ? 'the right way' : nudge.direction === 'reversed' ? 'the wrong way' : 'nowhere'};
                     you saw {shown === 'right' ? 'the right way' : shown === 'wrong' ? 'the wrong way' : 'no movement'}.{' '}
                     {position
-                      ? 'The sweep in Calibrate decides which way the encoder counts: check that Zero and Top were marked at the right ends, or calibrate again.'
+                      ? `The sweep in Calibrate decides which way the encoder counts: check that the zero and ${far} marks are at the right ends, or calibrate again.`
                       : 'Check that the motor marked Encoder in Devices is the one whose encoder is plugged in.'}{' '}
                     Then nudge again and watch closely.
                   </Verdict>

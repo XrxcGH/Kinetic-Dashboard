@@ -71,7 +71,7 @@ function driveParams(cls: 'MecanumDrive' | 'TankDrive', drive: DriveKind): Drive
       libraryDefault: 0,
       valid: { min: 0 },
       measuredBy: ['FF_CHECK'],
-      note: 'A ramp never gives kA; FF_CHECK fits it or the slider sets it.',
+      note: 'A ramp never gives kA; the feedforward check fits it, or you set it with the slider.',
       when,
     }),
     param(cls, 'maxWheelVel', 'in/s', 'nextInit', {
@@ -185,7 +185,7 @@ export const rr1Targets: DriveTarget[] = [
       libraryDefault: 0,
       valid: { min: 0 },
       measuredBy: ['FEEDBACK'],
-      note: 'Robot-frame gain; the heading gains are shared with turns. Manual in Phase 1: run ManualFeedbackTuner and type the value.',
+      note: 'Robot-frame gain; the heading gains are shared with turns. Manual in this version: run ManualFeedbackTuner and type the value.',
       when: { drive: ['mecanum'] },
     }),
   ),

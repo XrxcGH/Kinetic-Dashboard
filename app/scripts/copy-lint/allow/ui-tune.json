@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "file": "app/src/pages/MechanismsPage.tsx",
+    "rule": "sentence-case",
+    "text": "Set in Calibrate",
+    "reason": "Calibrate is the name of a Mechanisms setup step, written as its step tab shows it (like Devices, Check, and Tune elsewhere on the page)"
+  }
+]

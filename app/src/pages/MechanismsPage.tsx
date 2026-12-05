@@ -31,6 +31,7 @@ import { Icon, type IconName } from '../components/icons';
 import { LINE_ICONS, LineIcon } from '../components/LineIcon';
 import { isElectron } from '../lib/ipc';
 import { navigate } from '../lib/nav';
+import { listText } from '../lib/text';
 import {
   MECHANISM_TYPE_LABELS,
   UNIT_NAMES,
@@ -166,6 +167,16 @@ function selectMechanism(name: string) {
   useMechPage.setState({ draft: null, step: e?.kinetic ? s.step : 'type' });
   mechDispatch({ type: 'select', name });
 }
+
+/** A mechanism type as a noun with its article, for sentences: "an arm", "a servo". */
+const TYPE_WITH_ARTICLE: Record<MechanismType, string> = {
+  lift: 'a lift',
+  arm: 'an arm',
+  turret: 'a turret',
+  flywheel: 'a flywheel',
+  roller: 'a roller',
+  servo: 'a servo',
+};
 
 /** A free name for a new mechanism of a type: "Lift", then "Lift2", ... (letters only, so it is a Java name). */
 function freeName(type: MechanismType): string {
@@ -390,18 +401,18 @@ function railSteps(entry: MechanismEntry | null, issues: Issue[]): RailStep[] {
     const warn = firstOf(list, 'warning');
     if (err) return { id, state: 'block', text: RAIL_WORD.block, reason: err };
     if (fallback === 'done' && warn) return { id, state: 'warn', text: RAIL_WORD.warn, reason: warn };
-    return { id, state: fallback, text: fallback === 'skipped' ? `Not needed for a ${MECHANISM_TYPE_LABELS[m.type].toLowerCase()}` : RAIL_WORD[fallback] };
+    return { id, state: fallback, text: fallback === 'skipped' ? `Not needed for ${TYPE_WITH_ARTICLE[m.type]}` : RAIL_WORD[fallback] };
   };
   return [
     pick('type', nameIssues, 'done'),
     noDevices ? { id: 'devices', state: 'todo', text: RAIL_WORD.todo } : pick('devices', deviceIssues, 'done'),
-    { id: 'calibrate', state: fromStatus(st.calibrated), text: st.calibrated === 'skipped' ? `Not needed for a ${MECHANISM_TYPE_LABELS[m.type].toLowerCase()}` : RAIL_WORD[fromStatus(st.calibrated)] },
+    { id: 'calibrate', state: fromStatus(st.calibrated), text: st.calibrated === 'skipped' ? `Not needed for ${TYPE_WITH_ARTICLE[m.type]}` : RAIL_WORD[fromStatus(st.calibrated)] },
     { id: 'check', state: fromStatus(st.checked), text: RAIL_WORD[fromStatus(st.checked)] },
     { id: 'tune', state: fromStatus(st.tuned), text: st.tuned === 'skipped' ? 'Not needed for a roller' : RAIL_WORD[fromStatus(st.tuned)] },
     {
       id: 'save',
       state: st.unsavedGains.length ? 'warn' : fromStatus(st.saved),
-      text: st.unsavedGains.length ? `Not saved: ${st.unsavedGains.join(', ')}` : RAIL_WORD[fromStatus(st.saved)],
+      text: st.unsavedGains.length ? `Not saved: ${listText(st.unsavedGains)}` : RAIL_WORD[fromStatus(st.saved)],
     },
   ];
 }
@@ -743,8 +754,8 @@ export default function MechanismsPage() {
       (!keepsMotors && k.motors.length > 0);
     if (loses) {
       const ok = await askConfirm({
-        title: `Make ${entry.name} a ${MECHANISM_TYPE_LABELS[t].toLowerCase()}?`,
-        message: `Its calibration, soft limits, gains, setpoints, units, ${keepsMotors ? '' : 'motor model, '}and servo or feed device are cleared, because they were set for a ${MECHANISM_TYPE_LABELS[k.type].toLowerCase()}.${k.motors.length ? (keepsMotors ? ' The motors, motor model, gearing, and spool stay.' : ' The motors are cleared too.') : ''}${isPositionType(t) && k.limitSwitch ? ' The limit switch stays.' : ''}`,
+        title: `Make ${entry.name} ${TYPE_WITH_ARTICLE[t]}?`,
+        message: `Its calibration, soft limits, gains, setpoints, units, ${keepsMotors ? '' : 'motor model, '}and servo or feed device are cleared, because they were set for ${TYPE_WITH_ARTICLE[k.type]}.${k.motors.length ? (keepsMotors ? ' The motors, motor model, gearing, and spool stay.' : ' The motors are cleared too.') : ''}${isPositionType(t) && k.limitSwitch ? ' The limit switch stays.' : ''}`,
         okLabel: 'Change the type',
         danger: true,
       });
@@ -880,7 +891,7 @@ export default function MechanismsPage() {
     <div className="mx-page page-anim">
       <div className="page-header">
         <h1>Mechanisms</h1>
-        <span className="page-sub">Set up, check, and tune a lift, arm, turret, flywheel, roller, or servo, step by step</span>
+        <span className="page-sub">Set up, check, and tune a lift, arm, turret, flywheel, roller, or servo, step by step.</span>
       </div>
 
       <ProjectBar />

@@ -417,8 +417,8 @@ test('validation metrics, before and after, and the comparison verdicts', () => 
   const m = validationMetrics(VALUES(1));
   assert.equal(m.peakAlongIn, 2, 'peaks are sizes');
   assert.deepEqual(m.segments[0], { xIn: 0.2, yIn: -0.1, headingDeg: 0.5 });
-  assert.match(metricsSummary(m), /^Along the path 1 in RMS, off the path 0\.5 in RMS, heading 1 deg RMS\.$/);
-  assert.match(metricsSummary(validationMetrics(VALUES(1, 'Turn'))), /^Heading 1 deg RMS/);
+  assert.match(metricsSummary(m), /^Along the path 1 in RMS, off the path 0\.5 in RMS, heading 1° RMS\.$/);
+  assert.match(metricsSummary(validationMetrics(VALUES(1, 'Turn'))), /^Heading 1° RMS/);
 
   const recs = [
     { run: 'Line', time: 100, metrics: validationMetrics(VALUES(2)) },

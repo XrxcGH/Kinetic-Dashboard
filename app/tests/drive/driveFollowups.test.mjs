@@ -137,11 +137,11 @@ test('RAMP_FORWARD for Road Runner keeps every point, as its tuning page does, a
     assert.ok(a.ok, `${f.file}: ${a.reason ?? ''}`);
     const k = analyzeRun(run, ctxOf(f, 'kinetic'));
     assert.ok(a.canon['kV.Vin'] > k.canon['kV.Vin'] * 1.02, `${f.file}: the standstill points pull Road Runner's kV up`);
-    assert.ok(a.notes.some((x) => /Road Runner's page keeps them/.test(x) && /press E/.test(x)), `${f.file}: the note`);
+    assert.ok(a.notes.some((x) => /Road Runner's tuning page keeps them/.test(x) && /press E/.test(x)), `${f.file}: the note`);
     // Excluding them by hand gives the same line as the other profiles.
     const boxed = analyzeRun(run, ctx, standstillMask(column(run, 'vx')));
     assert.ok(Math.abs(boxed.canon['kV.Vin'] - k.canon['kV.Vin']) < 1e-12, `${f.file}: boxed`);
-    assert.ok(!boxed.notes.some((x) => /Road Runner's page keeps them/.test(x)), `${f.file}: no note once excluded`);
+    assert.ok(!boxed.notes.some((x) => /Road Runner's tuning page keeps them/.test(x)), `${f.file}: no note once excluded`);
   }
 });
 
