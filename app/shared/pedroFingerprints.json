@@ -1,0 +1,55 @@
+{
+  "$comment": "Pedro Pathing 3 procedure drift check (DRIVE-TUNING-SPEC §5.3 item 7; item 10 S40). SHA-256 fingerprints of known upstream Pedro Quickstart procedure versions, never their code. Rule pedro-java-v1 (app/src/tuning/drive/pedroAutoTune.ts pedroCodeText): the Java source without comments, without whitespace outside string and character literals, and without the package and import statements, hashed as UTF-8. Keys are the upstream class names (the file name without .java). status current = matches upstream as last checked; older = an earlier upstream version, with the upstream fixes it lacks in missing (nanGuards, overrunAbort, driftAbort, distanceInput). To add a version: hash the upstream file with pedroFingerprint() and add an entry with its source in basis.",
+  "format": 1,
+  "rule": "pedro-java-v1",
+  "procedures": {
+    "MecanumTuner": {
+      "name": "Mecanum Tuner",
+      "versions": [
+        {
+          "sha256": "2266efa07e6816913325afdeec59bc0ff2fad679e8e31c18f3ea8c4f6222f409",
+          "status": "current",
+          "upstream": "Quickstart master, checked 2026-12-02",
+          "basis": "Run C (2026-12-02) diffed a Quickstart copy byte for byte against upstream master: identical. Hashed from that copy.",
+          "missing": []
+        }
+      ]
+    },
+    "PinpointTuner": {
+      "name": "Pinpoint Tuner",
+      "versions": [
+        {
+          "sha256": "fcdef61432bb644068cffdc79b2ebfed40b47547f6ba6cb5aab6d5ad27568f41",
+          "status": "current",
+          "upstream": "Quickstart master, checked 2026-12-02",
+          "basis": "Run C (2026-12-02) diffed a Quickstart copy against upstream master: two comments differ, no code. Hashed from that copy (comments are not part of the code text).",
+          "missing": []
+        }
+      ]
+    },
+    "ForesightTuner": {
+      "name": "Foresight Tuner",
+      "versions": [
+        {
+          "sha256": "3a30d9e6d8e8fcbc5aed2520807fc2cb8687663d70bad874ee35e86424d4fbbc",
+          "status": "older",
+          "upstream": "Quickstart of the tuning 1.0.0 era",
+          "basis": "Run C (2026-12-02) compared a tuning 1.0.0-era Quickstart copy with upstream master: master adds the fit and gain NaN guards and the braking OVERRUN and DRIFT aborts. Hashed from that copy; the current master fingerprint is not recorded yet.",
+          "missing": ["nanGuards", "overrunAbort", "driftAbort"]
+        }
+      ]
+    },
+    "Tests": {
+      "name": "Tests",
+      "versions": [
+        {
+          "sha256": "3c29a21c0906e8e85ebe52c2cbf8efd3305062a0a979c43f92e2901927cf623e",
+          "status": "older",
+          "upstream": "Quickstart of the tuning 1.0.0 era",
+          "basis": "Run C (2026-12-02) diffed a tuning 1.0.0-era Quickstart copy against upstream master: master honors the distance input, nothing else differs. Hashed from that copy; the current master fingerprint is not recorded yet.",
+          "missing": ["distanceInput"]
+        }
+      ]
+    }
+  }
+}
