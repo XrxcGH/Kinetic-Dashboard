@@ -210,7 +210,7 @@ The status line on the **Drive Tuning** page says what blocks the robot:
 |---|---|
 | **Competition mode is on**, or **The robot is in competition mode** | Drive Tuning is a practice and pit tool. Turn competition mode off in **Settings → Network**, or on the robot (see [At competitions](getting-started.md#at-competitions)), then tune in the pit or at practice. |
 | **Kinetic isn't in the robot's code** | Install the Kinetic library from **Code & Deploy**, then build and deploy. |
-| **This robot's Kinetic library has no Drive Tuning**, or **The robot does not list "Kinetic Drive Tuning"** | Update Kinetic in the robot code (**Code & Deploy**), then build and deploy. |
+| **This robot's Kinetic library has no Drive Tuning**, or **The robot does not list "Kinetic Drive Tuning"** | Update Kinetic in the robot code (**Update Kinetic in this project** in **Settings > About**), then build and deploy. |
 | **"…" is running** or **"…" is in INIT** (another OpMode) | Stop it from the Driver Station or the Drive Station page, then INIT **Kinetic Drive Tuning**. |
 | **No Drive Tuning OpMode is running** | INIT **Kinetic Drive Tuning** with the button on the page or on the Driver Station. |
 | **The simulator is not running its drive robot** | Restart the simulator with `--profile drive` (see **Simulator** in the Kinetic repository's `robot/README.md`). |
@@ -244,7 +244,7 @@ Problems on the [Controllers](controllers.md) page:
 | A Bluetooth controller works here | That is fine for bench tests, but during a match controllers must be plugged in with a cable. See [Match rules](controllers.md#match-rules). |
 | **No controller assigned on the Driver Station** | Press **Start + A** on the controller for gamepad 1, or **Start + B** for gamepad 2. On PlayStation controllers it is usually **Options + Cross** or **Options + Circle**. |
 | **Choose or INIT an OpMode on the Driver Station to read its gamepads** | Select or INIT an OpMode on the Driver Station: the robot reads the gamepads of the active OpMode. |
-| **Robot does not report gamepads** | The robot's Kinetic library is older than the app: update it on **Code & Deploy** (or **Settings > About**), build, and deploy. Until then, use **This laptop**. |
+| **Robot does not report gamepads** | The robot's Kinetic library is older than the app: update it with **Update Kinetic in this project** in **Settings > About**, build, and deploy. Until then, use **This laptop**. |
 | A button is labeled "X" but the PlayStation controller's X does something else | Kinetic follows the SDK: `x` is **Square**, and **Cross** is `a`. |
 | **Save to project…** is grayed out | It needs the desktop app and a project folder (set it on the **Code & Deploy** page). |
 
