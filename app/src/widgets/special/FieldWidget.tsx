@@ -162,7 +162,9 @@ function overlayOf(val: unknown): FieldOverlay | undefined {
 /**
  * What this view shows now, as route sheets (CONTROLLERS-SPEC 8.1): its field (preset, size, rotation, mirror, frame,
  * robot size), its overlays and paths, and one source per route it shows, with the robot's pose and the route progress
- * at click time (drawn only when the export options include them).  `empty` is the field without a route.
+ * at click time (drawn only when the export options include them), and the project's no-go areas exactly as this view
+ * draws them (its "No-go areas" setting, the field size check, the alliance, and the match period; the export's own
+ * switch is not read).  `empty` is the field without a route.
  */
 function viewSheetSources(c: ResolvedFieldConfig, t: ViewTopics): { sources: RouteSheetSource[]; empty: RouteSheetData } {
   const st = useRobot.getState();
@@ -198,6 +200,12 @@ function viewSheetSources(c: ResolvedFieldConfig, t: ViewTopics): { sources: Rou
     const source = c.poseSource === 'off' ? 'unknown' : poseSourceOf(readTags(st, pose, c.tagsTopic));
     robot = { x, y, h: frameHeadingToPedro(frame, pose[2] ?? 0), source };
   }
+  // the same rule as the scene FieldView draws (keepOuts there)
+  const project = useFieldProject.getState().project;
+  const keepOuts: RouteSheetData['keepOuts'] =
+    c.showKeepOuts && project && keepOutsFit(project, S)
+      ? { areas: project.keepOuts, alliance: keepOutAlliance(st, t.allRouteTopics, project), autoNow: opModeKind(st.opModeState, st.opModes) !== 'teleop', byOption: false }
+      : null;
   const sources: RouteSheetSource[] = [];
   for (const name of t.routeTopics) {
     const plan = parseRoutePlan(st.values[name]);
@@ -212,10 +220,11 @@ function viewSheetSources(c: ResolvedFieldConfig, t: ViewTopics): { sources: Rou
       paths,
       progress: num(st.values[progressTopicName(name)]) ?? undefined,
       robot,
+      keepOuts,
     };
     sources.push({ key: `live:${name}`, name: plan.name ?? plan.id ?? leafName(name), kind: 'live', perAlliance: false, ownAlliance: plan.alliance ?? null, sheet: () => data });
   }
-  return { sources, empty: { plan: null, name: 'Field', topic: '', field, overlays, paths, robot } };
+  return { sources, empty: { plan: null, name: 'Field', topic: '', field, overlays, paths, robot, keepOuts } };
 }
 
 /**

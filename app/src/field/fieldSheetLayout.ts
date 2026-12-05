@@ -11,6 +11,7 @@
 import { fmt1, fmtCount, ROUTE_KIND_LABEL, stepTimeText, planDurationSec, type FieldFrame, type RoutePlanView } from './routePlan.ts';
 import { exportFileName } from '../lib/pngBytes.ts';
 import type { RouteStepKind } from '@shared/protocol';
+import type { FieldKeepOut } from './projectInfo.ts';
 
 // ------------------------------------------------------------------------------------------------ options
 
@@ -35,6 +36,9 @@ export interface RouteSheetOptions {
   /** Live views only: the done and current steps as on screen. */
   includeProgress: boolean;
   orientation: SheetOrientation;
+  /** "Show no-go areas": the project's no-go areas on the sheets of Auto Builder autos and paths (live views follow
+   *  their Field view's own "No-go areas" setting instead). */
+  showKeepOuts: boolean;
 }
 
 export const ROUTE_SHEET_DEFAULTS: Readonly<RouteSheetOptions> = Object.freeze({
@@ -45,7 +49,38 @@ export const ROUTE_SHEET_DEFAULTS: Readonly<RouteSheetOptions> = Object.freeze({
   includeRobot: false,
   includeProgress: false,
   orientation: 'screen',
+  showKeepOuts: true,
 });
+
+// ------------------------------------------------------------------------------------------------ no-go areas
+
+/** The project's no-go areas on one sheet (FieldScene.keepOuts, plus who decides whether they show). */
+export interface SheetKeepOuts {
+  /** In Pedro inches (field/projectInfo.ts); off areas (enabled false) are kept and skipped. */
+  areas: readonly FieldKeepOut[];
+  /** The alliance the sheet is drawn for (an area of the other alliance is muted and dashed, as on screen). */
+  alliance: Alliance;
+  /** AUTO is on: true for an auto's sheet; a live view passes its own (false during TeleOp). */
+  autoNow: boolean;
+  /**
+   * true: the export's "Show no-go areas" option decides (Auto Builder autos and paths); false: the view already
+   * decided with its own "No-go areas" setting (the Field widget), so the option is not read.
+   */
+  byOption: boolean;
+}
+
+/**
+ * The no-go areas the sheet draws (the scene's keepOuts), or null: none given, none turned on, or "Show no-go areas"
+ * off for a sheet that follows the option.  A sheet that draws any also lists "No-go area" in its legend.
+ */
+export function sheetKeepOutScene(
+  ko: SheetKeepOuts | null | undefined,
+  opts: Pick<RouteSheetOptions, 'showKeepOuts'>,
+): { areas: readonly FieldKeepOut[]; alliance: Alliance; autoNow: boolean } | null {
+  if (!ko || !ko.areas.some((k) => k.enabled)) return null;
+  if (ko.byOption && !opts.showKeepOuts) return null;
+  return { areas: ko.areas, alliance: ko.alliance, autoNow: ko.autoNow };
+}
 
 // ------------------------------------------------------------------------------------------------ text
 

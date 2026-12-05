@@ -10,6 +10,8 @@ import type { Rotation } from '../field/fieldView';
 import { parseRoutePlan, type RoutePlanView } from '../field/routePlan';
 import { errorText } from '../lib/text';
 import { native } from '../lib/ipc';
+import type { SheetKeepOuts } from '../field/fieldSheetLayout';
+import { projectToField } from './fieldProject';
 import { projectRootInfo } from './io';
 import { parseLoaded } from './ioCore';
 import { flipPath, flipsFor } from './math/frames';
@@ -60,6 +62,16 @@ export function projectSheetField(project: KProject, view: { rot: Rotation; mirr
   };
 }
 
+/**
+ * The project's no-go areas on a sheet drawn for `alliance` (in Pedro inches, as the Field widget gets them), or null
+ * when none is turned on.  An auto runs in AUTO, so AUTO-only areas apply; "Show no-go areas" decides whether they show.
+ */
+export function projectSheetKeepOuts(project: KProject, alliance: AllianceColor): SheetKeepOuts | null {
+  // only the areas are read (the source and its label are for the Field widget's settings hint)
+  const areas = projectToField(project, 'autobuilder', '').keepOuts;
+  return areas.some((k) => k.enabled) ? { areas, alliance, autoNow: true, byOption: true } : null;
+}
+
 /** Export sources for every auto and path of the docs, drawn for `shown` by default (the view's or the project's alliance). */
 export function routeDocSources(docs: RouteDocs, view?: { rot: Rotation; mirror: boolean }, shown?: AllianceColor | null): { autos: RouteSheetSource[]; paths: RouteSheetSource[] } {
   const { project } = docs;
@@ -69,7 +81,7 @@ export function routeDocSources(docs: RouteDocs, view?: { rot: Rotation; mirror:
   const sheetOf = (name: string, plan: (a: AllianceColor) => RoutePlanView | null) => (alliance: AllianceColor | null) => {
     const a = alliance ?? own;
     const p = plan(a);
-    return p ? { plan: p, name, topic: name, field } : null;
+    return p ? { plan: p, name, topic: name, field, keepOuts: projectSheetKeepOuts(project, a) } : null;
   };
   const autos = [...docs.autos]
     .sort((a, b) => a.name.localeCompare(b.name))

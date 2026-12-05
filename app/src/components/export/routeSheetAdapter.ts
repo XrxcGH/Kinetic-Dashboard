@@ -3,6 +3,10 @@
 // it a getter for its sources (live route topics, or .kauto and .kpath files turned into plans by
 // autobuilder/exportRoutes.ts); the sheet itself is drawn by field/fieldSheet.ts from a ready plan.  Options are saved
 // as kinetic.export.field; the team line and the theme colors are the app settings every export shares.
+//
+// No-go areas: a source's sheet carries the project's areas (RouteSheetData.keepOuts).  Auto Builder autos and paths
+// follow the "Show no-go areas" switch (on by default; shown in the dialogs of project files); a live Field view
+// follows its own "No-go areas" setting, so its dialog has no switch.
 import { exportTeamLine, exportThemeColors } from './exportOptions';
 import type { OptionField, SheetAdapter } from './types';
 import { renderRouteSheet, routeSheetLayout, type RouteSheetData, type RouteSheetEnv } from '../../field/fieldSheet';
@@ -75,6 +79,9 @@ const ORIENTATION_FIELD: OptionField = {
   ],
 };
 
+/** The switch of the project's no-go areas (Auto Builder autos and paths; live views follow their own setting). */
+const KEEP_OUTS_FIELD: OptionField = { key: 'showKeepOuts', label: 'Show no-go areas', kind: 'switch' };
+
 export interface RouteSheetAdapterConfig {
   /** The dialog title (default "Export route PNG"). */
   title?: string;
@@ -86,7 +93,7 @@ export interface RouteSheetAdapterConfig {
   routeChoices?: { value: string; label: string }[];
   /** Show the alliance choice (Auto Builder autos and paths). */
   alliance?: boolean;
-  /** Show "Include robot position now" and "Include progress" (live views). */
+  /** Show "Include robot position now" and "Include progress" (live views); without it, "Show no-go areas" shows. */
   live?: boolean;
 }
 
@@ -109,6 +116,7 @@ export function makeRouteSheetAdapter(cfg: RouteSheetAdapterConfig): SheetAdapte
   }
   fields.push({ key: 'date', label: 'Date', kind: 'switch' });
   fields.push(ORIENTATION_FIELD);
+  if (!cfg.live) fields.push(KEEP_OUTS_FIELD);
   if (cfg.live) {
     fields.push({ key: 'includeRobot', label: 'Include robot position now', kind: 'switch' });
     fields.push({ key: 'includeProgress', label: 'Include progress', kind: 'switch' });

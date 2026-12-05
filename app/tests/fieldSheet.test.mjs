@@ -343,6 +343,10 @@ const PAIRS = [
   ['--route-score', '--panel', 3, 'score glyph'],
   ['--route-wait', '--panel', 3, 'wait glyph'],
   ['--route-error', '--panel', 3, 'the checker flag on a glyph'],
+  ['--stop', '--panel', 3, 'the "No-go area" legend glyph'],
+  ['--stop', '--field-bg', 3, 'a no-go area outline and hatch on the field'],
+  ['--stop', '--field-tile', 3, 'a no-go area outline and hatch on a tile'],
+  ['--muted', '--field-tile', 3, 'the dashed outline of a no-go area that does not apply'],
 ];
 
 test('every color the sheet reads resolves in each export theme with any team color (print with #ffff00 and #1a1228 too), and every pair is AA', () => {
