@@ -971,6 +971,30 @@ public final class Kinetic {
         return c;
     }
 
+    // ---- mechanism view (a Mechanism2d-style builder)
+
+    /**
+     * A Mechanism2d-style drawing for the app's mechanism view widget: roots on a canvas, ligaments with angles relative
+     * to their parent, and wheels, published as "&lt;name&gt;/State" (role mechanismView; the structure once as
+     * {@code meta.mech}, the live lengths, angles, and targets as one {@code double[]}). Cached per name: a later call
+     * returns the same view with the new canvas size. See {@link KineticMechanismView}.
+     *
+     * <pre>
+     *   KineticMechanismView v = Kinetic.mechanismView("Lift", 24, 40);   // canvas in inches, origin bottom left
+     *   KineticMechanismView.Ligament stage = v.root("Base", 12, 2).ligament("Stage", 6, 90);
+     *   // every loop:
+     *   stage.length(liftIn).targetLength(liftTargetIn);
+     *   v.send();
+     * </pre>
+     *
+     * @param name   the view's name (the topic prefix and {@code meta.group})
+     * @param width  canvas width in the canvas units (inches unless {@link KineticMechanismView#units(String)} says)
+     * @param height canvas height in the canvas units
+     */
+    public static KineticMechanismView mechanismView(String name, double width, double height) {
+        return KineticMechanismView.forName(name, width, height);
+    }
+
     /**
      * Wheel powers and velocities, measured chassis speeds, and the drive command under "&lt;name&gt;/", each with its role
      * (the app's Mecanum widget reads them). Cached per name. See {@link KineticDrive}.
