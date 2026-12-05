@@ -240,7 +240,7 @@ final class SimAuto {
             scoring = true;
             feedRequest = false;
             double aim = aimErrorDeg();
-            log(String.format(Locale.US, "score: launching %d piece%s from %.0f in (shooter %.0f deg off the goal)",
+            log(String.format(Locale.US, "score: launching %d piece%s from %.0f in (shooter %.0f° off the goal)",
                     pieces0, pieces0 == 1 ? "" : "s", sim.rangeToGoal(), aim));
         }
 
@@ -367,7 +367,7 @@ final class SimAuto {
         String name = KineticAuto.loadedAuto();
         KineticSim.add(items, caps, "Auto", name.isEmpty() ? "(none: send one from the Auto Builder)" : name, null);
         KineticSim.add(items, caps, "Alliance", KineticAuto.alliance(), null);
-        KineticSim.add(items, caps, "Auto status", KineticAuto.status(), null);
+        KineticSim.add(items, caps, "Status", KineticAuto.status(), null);
         if (!init) {
             KineticSim.add(items, caps, "Time", String.format(Locale.US, "%.1f s", KineticAuto.elapsedS()),
                     KineticAuto.elapsedS());
