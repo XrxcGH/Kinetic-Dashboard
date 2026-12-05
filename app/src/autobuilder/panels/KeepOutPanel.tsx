@@ -9,6 +9,7 @@ import { fieldPreset } from '../../field/presets';
 import { keepOutsForProject, PRESET_KEEP_OUTS } from '../presets';
 import { useAutoBuilder } from '../store';
 import { Msg, NumberField, Segmented, SwitchRow, TextField, newGesture } from './controls';
+import { listText } from '../../lib/text';
 import { useProjectEditor } from './hooks';
 import { changeShapeType, mirrorKeepOut, newKeepOutAtCenter, removeKeepOut, SCOPE_LABEL, shapeSummary, updateKeepOut } from './logic';
 
@@ -242,7 +243,7 @@ export function KeepOutEditor({ k }: { k: KKeepOut }) {
                   type="button"
                   className="btn ghost icon small"
                   aria-label={`Remove corner ${i + 1}`}
-                  title={s.points.length <= 3 ? 'A polygon needs at least 3 corners' : 'Remove corner'}
+                  title={s.points.length <= 3 ? 'A polygon needs at least three corners' : 'Remove corner'}
                   disabled={locked || s.points.length <= 3}
                   onClick={() => {
                     setShape({ type: 'polygon', points: s.points.filter((_, j) => j !== i) }, newGesture('ko-remove-corner'));
@@ -324,7 +325,7 @@ export function KeepOutEditor({ k }: { k: KKeepOut }) {
         <div className="ab-ko-source">
           {presetName && <Msg kind="info">From the {presetName} field preset.</Msg>}
           {original && <Msg kind="info">Mirror of “{original.name}” for the other alliance.</Msg>}
-          {mirrors.length > 0 && <Msg kind="info">Mirrored as {mirrors.map((m) => `“${m.name}”`).join(', ')}.</Msg>}
+          {mirrors.length > 0 && <Msg kind="info">Mirrored as {listText(mirrors.map((m) => `“${m.name}”`))}.</Msg>}
         </div>
       )}
       <div className="ab-actions">

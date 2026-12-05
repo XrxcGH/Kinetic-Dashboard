@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import { Modal } from '../components/Modal';
 import { AbIcon } from './icons';
 import { relOf, robotCanonical, sendThisCopy, takeRobotCopy, textOf } from './io';
+import { plural } from '../lib/text';
 import { collapseDiff, lineDiff, type DiffRow } from './ioCore';
 import { useAutoBuilder, type HistoryKey } from './store';
 
@@ -118,10 +119,10 @@ function ConflictDialog({ fileKey }: { fileKey: HistoryKey }) {
               ) : (
                 <>
                   <span>
-                    <span className="ab-diff-sign ab-diff-del">−</span> {stats.del} {stats.del === 1 ? 'line' : 'lines'} here
+                    <span className="ab-diff-sign ab-diff-del">−</span> {plural(stats.del, 'line')} here
                   </span>
                   <span>
-                    <span className="ab-diff-sign ab-diff-add">+</span> {stats.add} {stats.add === 1 ? 'line' : 'lines'} on the robot
+                    <span className="ab-diff-sign ab-diff-add">+</span> {plural(stats.add, 'line')} on the robot
                   </span>
                 </>
               )}
@@ -131,7 +132,7 @@ function ConflictDialog({ fileKey }: { fileKey: HistoryKey }) {
                 r.type === 'skip' ? (
                   <div key={i} className="ab-diff-row ab-diff-skip" role="row">
                     <span role="cell">
-                      {r.count} unchanged {r.count === 1 ? 'line' : 'lines'}
+                      {plural(r.count, 'unchanged line')}
                     </span>
                   </div>
                 ) : (

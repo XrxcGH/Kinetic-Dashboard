@@ -29,6 +29,7 @@ import { getAppSetting } from '../lib/appSettings';
 import { isElectron, native } from '../lib/ipc';
 import { baseName } from '../lib/paths';
 import { osWord } from '../lib/platform';
+import { listText } from '../lib/text';
 import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../robot/store';
 import { autoIssues, pathIssues } from './derived';
 import { EXAMPLE_AUTO_NAMES, EXAMPLE_COMMANDS, EXAMPLE_PATH_NAMES, examplePathsAndAutos } from './examples';
@@ -384,7 +385,7 @@ export function addExamples(): void {
   if (missing.length)
     st().editProject((p) => ({ ...p, namedCommands: { ...(p.namedCommands ?? {}), ...Object.fromEntries(missing.map((n) => [n, EXAMPLE_COMMANDS[n]])) } }));
   if (first) st().setActive(first);
-  notify(`Added ${EXAMPLE_PATH_NAMES.length} example paths and ${EXAMPLE_AUTO_NAMES.length} autos in the Examples folder. Save to keep them.`, 'ok');
+  notify(`Added ${EXAMPLE_PATH_NAMES.length} example paths and ${EXAMPLE_AUTO_NAMES.length} autos to the Examples folder. Save to keep them.`, 'ok');
 }
 
 // ------------------------------------------------------------------------------------------------ save
@@ -674,7 +675,7 @@ function relToKey(rel: string): HistoryKey | null {
 const nameError = (kind: FileKind, current: string | null) => (v: string) => {
   const n = v.trim();
   if (!n) return 'Type a name';
-  if (!isValidName(n)) return 'Use letters, digits, spaces, _ . and -, starting with a letter or digit (up to 64)';
+  if (!isValidName(n)) return 'Use letters, digits, spaces, underscores, periods, and hyphens (up to 64 characters), starting with a letter or digit and not ending with a period';
   if (n !== current && st().files[fileKey(kind, n)]) return `A ${kind} with this name already exists`;
   return null;
 };
@@ -743,10 +744,10 @@ export async function deleteFile(key: FileKey): Promise<boolean> {
   const users = e.kind === 'path' ? autosUsingPath((Object.values(s.files) as DocEntry[]).filter((a) => a.kind === 'auto').map((a) => ({ name: a.name, doc: a.doc as KAuto })), e.name) : [];
   const stored = !!s.savedHashes[key];
   const where =
-    !stored ? 'It was never saved, so it is gone for good.' : s.location.kind === 'robot' ? 'It is removed from the robot.' : `The file goes to the ${osWord('trash')}, where you can restore it.`;
+    !stored ? 'It was never saved, so it cannot be restored.' : s.location.kind === 'robot' ? 'It is removed from the robot.' : `The file goes to the ${osWord('trash')}, where you can restore it.`;
   const ok = await askConfirm({
     title: `Delete ${e.name}?`,
-    message: `${users.length ? `Used by ${users.join(', ')}: ${users.length === 1 ? 'that auto' : 'those autos'} will show a missing path. ` : ''}${where}`,
+    message: `${users.length ? `Used by ${listText(users)}: ${users.length === 1 ? 'that auto' : 'those autos'} will show a missing path. ` : ''}${where}`,
     okLabel: 'Delete',
     danger: true,
   });

@@ -332,7 +332,7 @@ export function importPath(json: unknown, opts: PPPathImportOptions): PPPathImpo
   };
 
   const wps = list(o.waypoints);
-  if (wps.length < 2) throw new InteropError('The PathPlanner path needs at least 2 waypoints.');
+  if (wps.length < 2) throw new InteropError('The PathPlanner path needs at least two waypoints.');
   let locked = 0;
   let linked = 0;
   const waypoints: KWaypoint[] = wps.map((w, i) => {
@@ -656,7 +656,7 @@ export function importSettings(json: unknown, opts: PPSettingsImportOptions = {}
   } else {
     if (holonomic === true && robot.drivetrain === 'tank') {
       robot.drivetrain = 'mecanum';
-      report.approximated.push('holonomicMode true: PathPlanner does not say which holonomic drive, so the drivetrain is now mecanum; change it in Robot settings if it is not.');
+      report.approximated.push('holonomicMode true: PathPlanner does not say which holonomic drive, so the drivetrain is now mecanum; change it in Project settings > Robot if it is not.');
     } else if (holonomic === true) report.converted.push(`holonomicMode true: the ${robot.drivetrain} drivetrain was kept.`);
     const mods = MODULES.map((k) => ({ x: o[`${k}ModuleX`], y: o[`${k}ModuleY`] })).filter((p): p is { x: number; y: number } => isNum(p.x) && isNum(p.y));
     if (mods.length) {

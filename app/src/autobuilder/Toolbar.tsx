@@ -221,7 +221,7 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
                   >
                     <AbIcon name="warn" size={13} />
                     <span className="ab-chip-text">Differs</span>
-                    <span className="sr-only">from the robot copy: compare</span>
+                    <span className="sr-only"> from the robot copy: compare</span>
                   </button>
                 ) : (
                   <span className={`ab-chip ab-chip-sync ab-sync-${sync}`} title={SYNC_TEXT[sync]}>

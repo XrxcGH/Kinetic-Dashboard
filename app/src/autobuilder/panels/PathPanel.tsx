@@ -138,7 +138,7 @@ export function PathPanel({ pathName }: { pathName: string }) {
         label="Drive style"
         value={path.holonomic === true ? 'on' : path.holonomic === false ? 'off' : 'project'}
         options={[
-          { value: 'project', label: `Project setting (${project.holonomic ? 'holonomic' : 'non-holonomic'})` },
+          { value: 'project', label: `Project default (${project.holonomic ? 'holonomic' : 'non-holonomic'})` },
           { value: 'on', label: 'Holonomic (can strafe and turn freely)' },
           { value: 'off', label: 'Non-holonomic (faces its direction of travel)' },
         ]}
@@ -156,7 +156,7 @@ export function PathPanel({ pathName }: { pathName: string }) {
         label="Reversed"
         checked={path.reversed}
         disabled={holonomic}
-        hint={holonomic ? 'Only for non-holonomic paths' : 'Drive the path backwards (the back of the robot leads)'}
+        hint={holonomic ? 'Only for non-holonomic paths' : 'Drive the path backward (the back of the robot leads)'}
         onChange={(v) => {
           set({ reversed: v }, newGesture('reversed'));
           done();

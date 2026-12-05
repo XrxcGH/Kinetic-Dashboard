@@ -177,7 +177,7 @@ test('path: unreadable files throw an InteropError with a plain sentence; unknow
   assert.throws(() => importPath([], { ...PEDRO, name: 'x' }), InteropError);
   const one = read('paths/Sample Curve.path');
   one.waypoints = one.waypoints.slice(0, 1);
-  assert.throws(() => importPath(one, { ...PEDRO, name: 'x' }), /at least 2 waypoints/);
+  assert.throws(() => importPath(one, { ...PEDRO, name: 'x' }), /at least two waypoints/);
   const bad = read('paths/Sample Curve.path');
   bad.waypoints[0].anchor.x = 'left';
   assert.throws(() => importPath(bad, { ...PEDRO, name: 'x' }), /Waypoint 1 anchor x is not a number/);
