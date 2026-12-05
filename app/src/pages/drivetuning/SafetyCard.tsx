@@ -12,8 +12,8 @@ const ICON: Record<Level, string> = { ok: LINE_ICONS.check, warn: LINE_ICONS.war
 
 const FIRMWARE_TEXT: Record<HubFirmwareStatus['worst'], { level: Level; text: string }> = {
   ok: { level: 'ok', text: 'Hub firmware is current and the same on every hub.' },
-  old: { level: 'warn', text: 'A hub has firmware older than 1.8.2. Update it with REV Hardware Client: encoder velocity reads are wrong on old firmware.' },
-  mismatch: { level: 'warn', text: 'The hubs have different firmware versions. Update them to the same version with REV Hardware Client.' },
+  old: { level: 'warn', text: 'A hub has firmware older than 1.8.2. Update it with the REV Hardware Client: encoder velocity reads are wrong on old firmware.' },
+  mismatch: { level: 'warn', text: 'The hubs have different firmware versions. Update them to the same version with the REV Hardware Client.' },
   unknown: { level: 'unknown', text: 'Hub firmware unknown (connect to check it).' },
 };
 

@@ -526,7 +526,7 @@ function PositionTune(p: MechStepProps) {
   const keys = { probe: cardKey(name, 'probe'), stepV: cardKey(name, 'stepV'), ks: cardKey(name, 'ks'), steps: cardKey(name, 'steps') };
   const gravity = (k.type === 'lift' || k.type === 'arm') && k.gains.gravity !== 'NONE';
   const label = MECHANISM_TYPE_LABELS[k.type].toLowerCase();
-  const noCal = !k.calibration || !tpuOf(k) ? 'Calibrate first (Zero, Top, and the travel).' : !k.limits ? 'Set the soft limits in Calibrate first.' : null;
+  const noCal = !k.calibration || !tpuOf(k) ? `Calibrate first (the zero and ${k.type === 'turret' ? 'far end' : 'top'} marks, and the travel).` : !k.limits ? 'Set the soft limits in Calibrate first.' : null;
   const needsHorizontal = k.type === 'arm' && k.gains.gravity === 'COSINE' && k.calibration?.horizontalTicks == null ? 'Mark horizontal in Calibrate first.' : null;
   const [repeat, setRepeat] = useState(true);
   const [dir, setDir] = useState<1 | -1>(1);

@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import uPlot from 'uplot';
 import { fitLine, fitThroughOrigin, updateExclusion, type LineFit, type SelectBox } from './characterize/fit';
 import { cssVar } from '../lib/theme';
+import { plural } from '../lib/text';
 import { palette, useElementSize, useStyleVersion } from '../lib/canvas';
 import '../components/panelKit.css';
 import './testControls.css';
@@ -104,7 +105,7 @@ export function fitSummary(fit: LineFit, total: number, labels: { slope?: string
   const parts = [`${labels.slope ?? 'Slope'} ${fmt(fit.slope)}`];
   if (fit.params > 1) parts.push(`${labels.intercept ?? 'intercept'} ${fmt(fit.intercept)}`);
   parts.push(`R² ${Number.isFinite(fit.r2) ? fit.r2.toFixed(3) : 'n/a'}`);
-  return `${parts.join(', ')}: ${fit.n} of ${total} point${total === 1 ? '' : 's'}.`;
+  return `${parts.join(', ')}: ${fit.n} of ${plural(total, 'point')}.`;
 }
 
 // ------------------------------------------------------------------------------------------------ component

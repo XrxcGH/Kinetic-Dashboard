@@ -10,6 +10,7 @@
 //     secondary 6.2 with the 2.5 in breakpoint; coast kV = 1/K, brake kV = 0.85 × coast kV (forward run only).
 // Pure module, tested in node.
 import { fitLine, kahanSum, rSquared } from '../characterize/fit.ts';
+import { plural } from '../../lib/text.ts';
 import { firstOrderId, type FirstOrderResult } from '../characterize/firstOrder.ts';
 import { quadOriginFit, type QuadOriginResult } from '../characterize/quadOrigin.ts';
 
@@ -120,7 +121,7 @@ export function maxVelocity(input: MaxVelocityInput): MaxVelocityResult {
   if (idx.length < PEDRO_VMAX_SAMPLES) {
     return {
       ok: false,
-      reason: `Only ${idx.length} velocity sample${idx.length === 1 ? '' : 's'} before the distance was passed; at least ${PEDRO_VMAX_SAMPLES} are needed. Use a longer lane or a faster loop.`,
+      reason: `Only ${plural(idx.length, 'velocity sample')} before the distance was passed; at least ${PEDRO_VMAX_SAMPLES} are needed. Use a longer lane or a faster loop.`,
       value: NaN,
       window: [],
       plateau: false,

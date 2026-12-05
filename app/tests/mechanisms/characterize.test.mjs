@@ -176,7 +176,7 @@ test('a weak acceleration fit gives the spec verdict "kA unreliable: acceleratio
   const d = diagnose(p, fit, { skipSimulation: true });
   const v = d.verdicts.find((x) => x.id === 'kA-unreliable');
   assert.ok(v, JSON.stringify(d.verdicts));
-  assert.match(v.text, /^kA unreliable: acceleration R² 0\.\d\d(, uncertain by \d+%)?\. Check for a loose belt or string\.$/);
+  assert.match(v.text, /^kA unreliable: acceleration R² 0\.\d\d( and uncertain by \d+%)?\. Check for a loose belt or string\.$/);
   assert.equal(v.icon, 'alert');
   assert.equal(d.kAUnreliable, true);
 });

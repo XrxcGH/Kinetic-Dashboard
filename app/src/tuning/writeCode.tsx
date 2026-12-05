@@ -7,7 +7,7 @@ import { isElectron, native } from '../lib/ipc';
 import { Modal } from '../components/Modal';
 import { notify } from '../components/toast';
 import { chooseProjectDir, getAppSetting } from '../lib/appSettings';
-import { errorText } from '../lib/text';
+import { errorText, plural } from '../lib/text';
 import { baseName } from '../lib/paths';
 
 export interface CodeChange {
@@ -21,7 +21,7 @@ export function useWriteToCode(): { start(changes: CodeChange[]): Promise<void>;
 
   async function start(changes: CodeChange[]) {
     if (!isElectron) {
-      notify('Writing to code works in the Kinetic desktop app (it edits the Java files on this laptop).', 'warn');
+      notify('Writing to your code needs the Kinetic desktop app, because it edits the .java files in your project folder.', 'warn');
       return;
     }
     if (!changes.length) return;
@@ -30,14 +30,14 @@ export function useWriteToCode(): { start(changes: CodeChange[]): Promise<void>;
       let dir = (await getAppSetting<string>('projectDir')) || '';
       if (!dir) dir = (await chooseProjectDir()) || '';
       if (!dir) {
-        notify('Choose your FTC project folder first (Code & Deploy page).', 'warn');
+        notify('Choose your FTC project folder (the one with TeamCode) first.', 'warn');
         return;
       }
       const tc: TunableChange[] = changes.map((c) => ({ className: c.field.className, field: c.field.name, type: c.field.type, value: c.value }));
       const edits = await native.source.writeTunables(dir, tc, true);
       setState({ dir, changes: tc, edits });
     } catch (e) {
-      notify(`Could not prepare the code change: ${errorText(e)}`, 'err');
+      notify(`Could not prepare the code changes: ${errorText(e)}`, 'err');
     } finally {
       setBusy(false);
     }
@@ -51,10 +51,10 @@ export function useWriteToCode(): { start(changes: CodeChange[]): Promise<void>;
     try {
       const done = await native.source.writeTunables(state.dir, changes, false);
       const n = done.filter((e) => e.ok).length;
-      notify(`Wrote ${n} constant${n === 1 ? '' : 's'} into the code. Build and deploy to make it permanent.`, 'ok');
+      notify(`Wrote ${plural(n, 'constant')} into your code. Build and deploy to make ${n === 1 ? 'it' : 'them'} permanent.`, 'ok');
       setState(null);
     } catch (e) {
-      notify(`Writing the code failed: ${errorText(e)}`, 'err');
+      notify(`Could not write the code: ${errorText(e)}`, 'err');
     } finally {
       setBusy(false);
     }
@@ -72,7 +72,7 @@ export function useWriteToCode(): { start(changes: CodeChange[]): Promise<void>;
             Cancel
           </button>
           <button className={`btn primary ${busy ? 'busy' : ''}`} disabled={!okCount || busy} onClick={apply}>
-            Apply {okCount} change{okCount === 1 ? '' : 's'}
+            Apply {plural(okCount, 'change')}
           </button>
         </>
       }

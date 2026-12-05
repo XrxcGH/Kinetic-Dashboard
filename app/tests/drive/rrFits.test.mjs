@@ -165,9 +165,9 @@ test('RAMP_LATERAL refuses without kS and kV or without a perpendicular encoder,
   const neg = power.map((p) => -p);
   const powers = { frontLeft: neg, backLeft: power, frontRight: power, backRight: neg };
   const perp = { pos: integrate(t, speed, -0.8) };
-  assert.match(lateralRampFit({ t, volts }, powers, [perp], { kS: NaN, kV: 0.0005, inPerTick: 0.002 }).reason, /RAMP_FORWARD/);
+  assert.match(lateralRampFit({ t, volts }, powers, [perp], { kS: NaN, kV: 0.0005, inPerTick: 0.002 }).reason, /forward ramp/);
   assert.match(lateralRampFit({ t, volts }, powers, [], { kS: 1, kV: 0.0005, inPerTick: 0.002 }).reason, /perpendicular/);
-  assert.match(lateralRampFit({ t, volts }, powers, [perp], { kS: 1, kV: 0.0005, inPerTick: 0 }).reason, /PUSH_FORWARD/);
+  assert.match(lateralRampFit({ t, volts }, powers, [perp], { kS: 1, kV: 0.0005, inPerTick: 0 }).reason, /forward push/);
   const rev = lateralRampFit({ t, volts }, powers, [perp], { kS: 1, kV: 0.0005, inPerTick: 0.002 });
   assert.equal(rev.ok, false);
   assert.equal(rev.warnings.length, 1);
@@ -267,7 +267,7 @@ test('RAMP_ANGULAR on dead wheels recovers each wheel position and the track wid
 
   const noFf = angularRampDeadWheels({ t, volts }, { ...inputs, kV: 0 });
   assert.equal(noFf.ok, false);
-  assert.match(noFf.trackWidth.reason, /RAMP_FORWARD/);
+  assert.match(noFf.trackWidth.reason, /forward ramp/);
   assert.ok(Number.isFinite(noFf.par[0].ticks), 'wheel positions do not need kS and kV');
 });
 

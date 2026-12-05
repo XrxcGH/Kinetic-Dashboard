@@ -263,7 +263,7 @@ test('the Save step uses the guarded channels and the project writer, and reuses
   assert.match(src, /native\.git\.status\(/);
   assert.match(src, /testSession\.read\(/, 'read-back');
   assert.match(src, /data-mech-body="save"/);
-  assert.match(src, /only in the Kinetic desktop app/);
+  assert.match(src, /needs the Kinetic desktop app/);
   assert.match(src, /navigator\.clipboard\.writeText/);
   assert.doesNotMatch(src, /WriteToCodeModal|native\.(fs\.writeText|autos\.)|JSON\.parse/);
   const io = fs.readFileSync(path.join(APP, 'src', 'autobuilder', 'io.ts'), 'utf8');

@@ -65,7 +65,7 @@ export function confirmChecklist(f: ConfirmFacts): ConfirmItem[] {
       ? { id: 'deployed', label: 'Deployed', state: f.deployed ? 'done' : 'notNeeded', text: f.deployed ? 'Built and deployed.' : 'Nothing waits for a build: every value is live on the robot.' }
       : f.deployed
         ? { id: 'deployed', label: 'Deployed', state: 'done', text: 'Built and deployed with the new values.' }
-        : { id: 'deployed', label: 'Deployed', state: 'todo', text: 'Some values take effect only after Build & deploy (Code & Deploy).' };
+        : { id: 'deployed', label: 'Deployed', state: 'todo', text: 'Some values take effect only after you build and deploy (Code & Deploy).' };
   return [live, written, deployed];
 }
 
@@ -162,11 +162,11 @@ export function compareRows(before: ValidationMetrics | null, after: ValidationM
   });
 }
 
-/** A one-line summary of a run ("Off the path 0.4 in RMS, heading 1.2 deg RMS"). */
+/** A one-line summary of a run ("Off the path 0.4 in RMS, heading 1.2° RMS"). */
 export function metricsSummary(m: ValidationMetrics): string {
   const f = (v: number) => fmtValue(Math.abs(v) < 5e-4 ? 0 : v, 3);
-  if (m.run === 'Turn') return `Heading ${f(m.rmsHeadingDeg)} deg RMS (peak ${f(m.peakHeadingDeg)} deg).`;
-  return `Along the path ${f(m.rmsAlongIn)} in RMS, off the path ${f(m.rmsCrossIn)} in RMS, heading ${f(m.rmsHeadingDeg)} deg RMS.`;
+  if (m.run === 'Turn') return `Heading ${f(m.rmsHeadingDeg)}° RMS (peak ${f(m.peakHeadingDeg)}°).`;
+  return `Along the path ${f(m.rmsAlongIn)} in RMS, off the path ${f(m.rmsCrossIn)} in RMS, heading ${f(m.rmsHeadingDeg)}° RMS.`;
 }
 
 /** One trace of an overlay (a column of one run against its own time). */
