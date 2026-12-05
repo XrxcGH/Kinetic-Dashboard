@@ -1,17 +1,19 @@
-// The Recordings tab: the recorder, the list of recordings, and the recording viewer.
+// The Recordings tab: the recorder, the list of recordings, and the recording viewer. "Open file…" opens a Kinetic
+// recording (.jsonl) or a WPILOG file (.wpilog, item 10 S16), which is read into an in-memory recording.
 import { useEffect, useState } from 'react';
 import type { RecordingInfo } from '@shared/ipc';
 import { useRobot } from '../../robot/store';
 import { isElectron, native } from '../../lib/ipc';
 import { navigate } from '../../lib/nav';
 import { notify, notifyError } from '../../components/toast';
-import { openTextFile } from '../../lib/files';
+import { openBinaryFile } from '../../lib/files';
 import { formatBytes, formatDuration } from '../../lib/format';
 import { baseName } from '../../lib/paths';
 import { useNow } from '../../lib/hooks';
 import { stopRecording, useRecordToggle, useRecorder } from '../../robot/recorder';
 import { clearReplayMarks, setReplayMarks } from '../../robot/events';
-import { parseRecording, type ParsedRecording } from './recording';
+import { isWpilogBytes, isWpilogName, parseRecording, wpilogToRecording, type ParsedRecording } from './recording';
+import { importSummaryText } from './WpilogExport';
 import { RecordingViewer } from './RecordingViewer';
 import { Icon } from '../../components/icons';
 import { Callout, CardHead, EmptyState, PathText } from '../../components/pageKit';
@@ -28,7 +30,32 @@ interface ListedRecording {
 }
 
 function displayName(name: string): string {
-  return baseName(name).replace(/\.jsonl$/i, '');
+  return baseName(name).replace(/\.(jsonl|wpilog)$/i, '');
+}
+
+/** The file types "Open file…" accepts: Kinetic recordings and WPILOG files. */
+const OPEN_FILTERS = [
+  { name: 'Recording or WPILOG', extensions: ['jsonl', 'json', 'txt', 'wpilog'] },
+  { name: 'Kinetic recording', extensions: ['jsonl', 'json', 'txt'] },
+  { name: 'WPILOG', extensions: ['wpilog'] },
+];
+
+/**
+ * Lets the user pick a recording or a WPILOG file, and reads it. The desktop app reads a .wpilog as bytes and anything
+ * else as text (so a large recording is not held to the 32 MB binary read); a browser reads the bytes and tells a
+ * WPILOG file by its header.
+ */
+async function pickRecordingFile(): Promise<{ name: string; text?: string; bytes?: Uint8Array } | null> {
+  if (isElectron) {
+    const path = await native.dialog.openFile('Open a recording', OPEN_FILTERS);
+    if (!path) return null;
+    if (isWpilogName(path)) return { name: path, bytes: await native.fs.readBinary(path) };
+    return { name: path, text: await native.fs.readText(path) };
+  }
+  const f = await openBinaryFile(OPEN_FILTERS);
+  if (!f) return null;
+  if (isWpilogBytes(f.bytes)) return { name: f.name, bytes: f.bytes };
+  return { name: f.name, text: new TextDecoder().decode(f.bytes) };
 }
 
 async function beginReplay(rec: ParsedRecording) {
@@ -83,11 +110,20 @@ export function RecordingsTab() {
   };
   const importFile = async () => {
     try {
-      const f = await openTextFile([{ name: 'Kinetic recording', extensions: ['jsonl', 'json', 'txt'] }]);
+      const f = await pickRecordingFile();
       if (!f) return;
       setLoadingKey('import');
       await new Promise((r) => setTimeout(r, 16));
-      const rec = parseRecording(f.name, f.text);
+      if (f.bytes) {
+        const rec = wpilogToRecording(f.name, f.bytes);
+        if (!rec.entries.length) notify('That WPILOG file has no entries Kinetic can show.', 'warn');
+        else {
+          useLogsUi.setState({ openRec: rec });
+          if (rec.wpilog) notify(`Imported ${displayName(f.name)}: ${importSummaryText(rec.wpilog)}.`, rec.wpilog.skipped.length ? 'info' : 'ok');
+        }
+        return;
+      }
+      const rec = parseRecording(f.name, f.text ?? '');
       if (!rec.entries.length) notify('That file has no readable recording lines.', 'warn');
       else useLogsUi.setState({ openRec: rec });
     } catch (e) {
@@ -259,7 +295,7 @@ function RecordingsList({
             {!listing && <Icon name="refresh" size={14} />}
           </button>
         )}
-        <button className={`btn small ${loadingKey === 'import' ? 'busy' : ''}`} onClick={onImport} title="Open a .jsonl recording file from this laptop">
+        <button className={`btn small ${loadingKey === 'import' ? 'busy' : ''}`} onClick={onImport} title="Open a .jsonl recording or a .wpilog file from this laptop">
           {loadingKey !== 'import' && <Icon name="folder" size={14} />} Open file…
         </button>
       </CardHead>
