@@ -424,7 +424,8 @@ export function ShotChart({ rows, rangeTopic, targetTopic, actualTopic }: { rows
       ctx.lineTo(X(d), h - B);
       ctx.stroke();
       ctx.globalAlpha = 1;
-      ctx.fillText(String(Math.round(d * 10) / 10), X(d), h - B + 5);
+      // A distance label at the plot's left edge would sit on the bottom speed label in the corner: grid line only.
+      if (X(d) - L >= 14) ctx.fillText(String(Math.round(d * 10) / 10), X(d), h - B + 5);
     }
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';

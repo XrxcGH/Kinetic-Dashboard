@@ -2,6 +2,12 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- Fixed: exported route sheets (PNG export from the **Auto Builder**, the **Autos & Field** page, and the **Field** widget) now show the project's no-go areas, hatched and named as on screen, with a **No-go area** entry in the legend. Auto Builder exports have a **Show no-go areas** switch, on by default, and Field widget exports follow the widget's own setting.
+- Fixed: the **Field** widget's vision ghost now fades by the camera's capture age when the robot code tags that topic with the `visionCaptureAge` role. The `<camera>/captureAgeMs` name still works.
+- Fixed: on 4K screens, **Auto Builder** timeline step names that do not fit their block are hidden instead of cut off, and the value axis of **Logs & Recordings** charts is as wide as its numbers, so labels such as 12.445 are no longer cut off.
+
 ## 1.7.0
 
 - **Code Editor**, a new page: it edits your robot code inside Kinetic. Java gets suggestions as you type (with their imports), snippets for a whole TeleOp or Autonomous OpMode, live checks for common FTC mistakes, and **Check** (Ctrl+F9), which compiles TeamCode with the real compiler and lists the errors in **Problems**. It also searches the whole project, shows Markdown side by side with the document (and exports it as a PDF), and views images.

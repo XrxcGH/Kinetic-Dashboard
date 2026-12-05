@@ -51,13 +51,23 @@ export function RecordingPlot({
     const grid = cssVar('--grid-line') || 'rgba(127,127,127,0.1)';
     const border = cssVar('--border') || '#444';
     const shown = legend.split('\u0000');
-    const axis = (label?: string): uPlot.Axis => ({
+    const tickFont = '11px ' + (cssVar('--font-mono') || 'monospace');
+    // The value axis is as wide as its widest label (uPlot's fixed 50 px cut off labels such as "12.445" when a tall plot
+    // or a narrow data range picks fine steps); 18 px = tick (10) + gap (5) + a little air.
+    const measure = document.createElement('canvas').getContext('2d');
+    if (measure) measure.font = tickFont;
+    const valueAxisSize = (_u: uPlot, values: string[] | null): number => {
+      if (!measure || !values || !values.length) return 50;
+      return Math.max(50, Math.ceil(Math.max(...values.map((v) => measure.measureText(String(v)).width))) + 18);
+    };
+    const axis = (label?: string, fit = false): uPlot.Axis => ({
       stroke: text,
       grid: { stroke: grid, width: 1 },
       ticks: { stroke: border, width: 1 },
       label,
       labelFont: '12px ' + (cssVar('--font-ui') || 'sans-serif'),
-      font: '11px ' + (cssVar('--font-mono') || 'monospace'),
+      font: tickFont,
+      ...(fit ? { size: valueAxisSize } : {}),
     });
     const first = times.length ? times[0] : 0;
     const last = times.length ? times[times.length - 1] : 0;
@@ -78,7 +88,7 @@ export function RecordingPlot({
           value: (_u: uPlot, v: number | null) => (v == null ? '–' : formatNumber(v)),
         })),
       ],
-      axes: [axis('seconds'), axis()],
+      axes: [axis('seconds'), axis(undefined, true)],
       plugins: [marksPlugin(() => marksRef.current)],
       hooks: {
         setScale: [
