@@ -141,11 +141,11 @@ export function ghostValidTopic(topics: Record<string, TopicInfo>, compare: stri
   return typeof g === 'string' && g.trim() ? findTopicByRole(topics, 'visionValid', g) : undefined;
 }
 
-/** The capture age topic of the ghost's camera: role captureAgeMs in its group, else "<group>/captureAgeMs". */
+/** The capture age topic of the ghost's camera: role visionCaptureAge in its group, else "<group>/captureAgeMs". */
 export function ghostCaptureAgeTopic(topics: Record<string, TopicInfo>, compare: string): string | undefined {
   const g = topicGroup(topics, compare);
   if (!g) return undefined;
-  return findTopicByRole(topics, 'captureAgeMs', g) ?? (topics[`${g}/captureAgeMs`] ? `${g}/captureAgeMs` : undefined);
+  return findTopicByRole(topics, 'visionCaptureAge', g) ?? (topics[`${g}/captureAgeMs`] ? `${g}/captureAgeMs` : undefined);
 }
 
 export interface GhostState {

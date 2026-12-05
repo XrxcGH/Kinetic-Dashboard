@@ -80,7 +80,7 @@ const SIM = topics([
 
 test('role lists', () => {
   assert.deepEqual([...VISION_ROLES], ['visionValid', 'tx', 'ty', 'ta', 'tagIds', 'tagCount', 'tagId', 'visionStatus', 'visionPose']);
-  assert.deepEqual([...VISION_POSE_ROLES], ['visionPose']);
+  assert.deepEqual([...VISION_POSE_ROLES], ['visionPose', 'visionPoseAlt', 'fusedPose']);
   assert.deepEqual([...MECHANISM_ROLES], ['setpoint', 'measured', 'atTarget']);
   for (const g of ['Shooter', 'Flywheel', 'Launcher', 'outtake', 'Cannon', 'Catapult']) assert.ok(SHOOTER_GROUP_HINT.test(g), g);
   for (const g of ['Arm', 'Lift', 'Aim', 'Intake']) assert.ok(!SHOOTER_GROUP_HINT.test(g), g);

@@ -164,6 +164,74 @@ test('KineticRoles.java has the game count constants and their meta keys', () =>
   assert.equal(constant('META_ELEMENT'), 'element');
 });
 
+// ------------------------------------------------------------------------- Phase 2 roles (10 S0; 7c S4, S5, and S20)
+
+const PHASE2_ROLES = {
+  TARGET_POSE: 'targetPose',
+  POSE_ERROR: 'poseError',
+  FIELD_OVERLAY: 'fieldOverlay',
+  COMMANDS_RUNNING: 'commandsRunning',
+  COMMAND_EVENT: 'commandEvent',
+  VISION_STDDEVS: 'visionStdDevs',
+  VISION_CAPTURE_AGE: 'visionCaptureAge',
+  PIPELINE_INDEX: 'pipelineIndex',
+  VISION_POSE_ALT: 'visionPoseAlt',
+  FUSED_POSE: 'fusedPose',
+  VISION_DECISION: 'visionDecision',
+};
+
+test('the eleven Phase 2 roles are in TOPIC_ROLES and in KineticRoles.java, with the same values and Javadoc', () => {
+  const java = readFileSync(new URL('../../robot/src/com/kinetic/KineticRoles.java', import.meta.url), 'utf8');
+  for (const [name, value] of Object.entries(PHASE2_ROLES)) {
+    assert.ok(isTopicRole(value), `'${value}' is not in TOPIC_ROLES`);
+    const decl = new RegExp(`public\\s+static\\s+final\\s+String\\s+${name}\\s*=\\s*"([^"]*)"`);
+    assert.equal(java.match(decl)?.[1], value, `KineticRoles.${name}`);
+    // the line before the constant closes a Javadoc comment
+    const documented = new RegExp(`\\*/\\s*public\\s+static\\s+final\\s+String\\s+${name}\\s*=`);
+    assert.ok(documented.test(java), `KineticRoles.${name} has Javadoc`);
+  }
+});
+
+test('Phase 2 fallback names: only fusedPose has one (Field/Fused)', () => {
+  assert.deepEqual(ROLE_FALLBACK_NAMES.fusedPose, ['Field/Fused']);
+  for (const value of Object.values(PHASE2_ROLES)) {
+    if (value !== 'fusedPose') assert.equal(ROLE_FALLBACK_NAMES[value], undefined, `${value} has no older name`);
+  }
+});
+
+test('resolveRoleTopic: fusedPose by role, then Field/Fused; the vision details resolve per camera group', () => {
+  assert.equal(resolveRoleTopic(topics([['Field/Fused', undefined]]), 'fusedPose'), 'Field/Fused');
+  const t = topics([
+    ['Field/Fused', undefined],
+    ['Field/Estimator', { role: 'fusedPose', group: 'Estimator', frame: 'pedro' }],
+    ['Estimator/decision', { role: 'visionDecision', group: 'Estimator' }],
+    ['Limelight/captureAgeMs', { role: 'visionCaptureAge', group: 'Limelight', units: 'ms' }],
+    ['Limelight/stdDevs', { role: 'visionStdDevs', group: 'Limelight' }],
+    ['Limelight/pipeline', { role: 'pipelineIndex', group: 'Limelight' }],
+    ['Field/Limelight MT1', { role: 'visionPoseAlt', group: 'Limelight' }],
+    ['Webcam/captureAgeMs', { role: 'visionCaptureAge', group: 'Webcam', units: 'ms' }],
+    ['Field/Dash/Overlay', { role: 'fieldOverlay', group: 'Dash' }],
+    ['Commands/Running', { role: 'commandsRunning' }],
+    ['Commands/Event', { role: 'commandEvent' }],
+    ['RR/Error', { role: 'poseError', group: 'RR' }],
+    ['Field/RR/Target', { role: 'targetPose', group: 'RR' }],
+  ]);
+  assert.equal(resolveRoleTopic(t, 'fusedPose'), 'Field/Estimator', 'the role wins over the fallback name');
+  assert.equal(resolveRoleTopic(t, 'visionDecision', 'estimator'), 'Estimator/decision');
+  assert.equal(resolveRoleTopic(t, 'visionCaptureAge', 'Webcam'), 'Webcam/captureAgeMs');
+  assert.equal(resolveRoleTopic(t, 'visionCaptureAge', 'Limelight'), 'Limelight/captureAgeMs');
+  assert.equal(resolveRoleTopic(t, 'visionStdDevs', 'Limelight'), 'Limelight/stdDevs');
+  assert.equal(resolveRoleTopic(t, 'pipelineIndex', 'Limelight'), 'Limelight/pipeline');
+  assert.equal(resolveRoleTopic(t, 'visionPoseAlt', 'Limelight'), 'Field/Limelight MT1');
+  assert.equal(resolveRoleTopic(t, 'visionCaptureAge', 'Arm'), undefined);
+  assert.deepEqual(roleGroups(t, ['visionCaptureAge']), ['Limelight', 'Webcam']);
+  assert.equal(resolveRoleTopic(t, 'fieldOverlay', 'dash'), 'Field/Dash/Overlay');
+  assert.equal(resolveRoleTopic(t, 'commandsRunning'), 'Commands/Running');
+  assert.equal(resolveRoleTopic(t, 'commandEvent'), 'Commands/Event');
+  assert.equal(resolveRoleTopic(t, 'poseError', 'RR'), 'RR/Error');
+  assert.equal(resolveRoleTopic(t, 'targetPose', 'RR'), 'Field/RR/Target');
+});
+
 // ------------------------------------------------------------------------------------------------ Java parity
 
 test('TOPIC_ROLES and KineticRoles.java list the same roles', () => {

@@ -18,8 +18,11 @@ export type TopicMap = Record<string, TopicInfo>;
 
 /** Roles of a camera's topics (one group per camera). */
 export const VISION_ROLES = ['visionValid', 'tx', 'ty', 'ta', 'tagIds', 'tagCount', 'tagId', 'visionStatus', 'visionPose'] as const;
-/** Roles of a robot pose measured by vision (never the main pose while another pose exists). */
-export const VISION_POSE_ROLES: readonly string[] = ['visionPose'];
+/**
+ * Roles of a robot pose measured by vision, or fused from odometry and vision (never the main pose while another pose
+ * exists): the camera pose, the camera's other pose (visionPoseAlt), and a pose estimator's output (fusedPose).
+ */
+export const VISION_POSE_ROLES: readonly string[] = ['visionPose', 'visionPoseAlt', 'fusedPose'];
 /** Roles of a mechanism's closed loop. */
 export const MECHANISM_ROLES = ['setpoint', 'measured', 'atTarget'] as const;
 /** A mechanism group named like a shooter. */

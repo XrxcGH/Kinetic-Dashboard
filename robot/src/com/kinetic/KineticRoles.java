@@ -141,6 +141,61 @@ public final class KineticRoles {
     /** One OpMode's control map from {@code Kinetic.controls(...)} (json, "Kinetic/Controls/&lt;name&gt;"). */
     public static final String CONTROL_MAP = "controlMap";
 
+    // ---- path following, field drawings, and commands (the adapters for other FTC libraries set these)
+
+    /**
+     * The pose a path follower is driving to now (double[] kind "pose", inches and radians, with meta.frame), for
+     * example {@code Field/<follower>/Target}. The app draws it as a dashed robot outline labeled "Target".
+     */
+    public static final String TARGET_POSE = "targetPose";
+    /**
+     * A path follower's pose error {@code [x, y, heading]} (double[], inches, inches, and radians): the target relative
+     * to the robot. The app shows it as an error readout next to the target.
+     */
+    public static final String POSE_ERROR = "poseError";
+    /**
+     * A field drawing mirrored from another dashboard (json kind "field", a FieldOverlay with {@code canvas} ops), for
+     * example {@code Field/<prefix>/Overlay}; meta.group names its source. The Field widget lists one layer per group.
+     */
+    public static final String FIELD_OVERLAY = "fieldOverlay";
+    /** The names of the commands running now (string[]), for example {@code Commands/Running}. */
+    public static final String COMMANDS_RUNNING = "commandsRunning";
+    /**
+     * The latest command event (string: the event, then the command name, such as "start ScoreHigh"), on a topic such
+     * as {@code Commands/Event}. The app lists each change as an event.
+     */
+    public static final String COMMAND_EVENT = "commandEvent";
+
+    // ---- vision details and pose fusion
+
+    /**
+     * How much to trust a vision pose: standard deviations {@code [x, y, heading]} (double[], the camera's length units
+     * and radians), for example {@code <camera>/stdDevs}.
+     */
+    public static final String VISION_STDDEVS = "visionStdDevs";
+    /**
+     * The total age of the camera frame when it was published (double, milliseconds: capture, processing, and
+     * staleness), for example {@code <camera>/captureAgeMs}. The Field widget fades the vision ghost by it.
+     */
+    public static final String VISION_CAPTURE_AGE = "visionCaptureAge";
+    /** The camera's active pipeline index (double), for example {@code <camera>/pipeline}. */
+    public static final String PIPELINE_INDEX = "pipelineIndex";
+    /**
+     * A second robot pose from the same camera (double[] kind "pose"), the one the robot code did not pick, for example
+     * the other MegaTag pose of a Limelight. Never the main pose while another pose exists.
+     */
+    public static final String VISION_POSE_ALT = "visionPoseAlt";
+    /**
+     * A robot pose that fuses odometry and vision (double[] kind "pose", with meta.frame), for example
+     * {@code Field/Fused}. The app draws it as an extra trace, never as the main pose while an odometry pose exists.
+     */
+    public static final String FUSED_POSE = "fusedPose";
+    /**
+     * What the pose estimator did with the latest vision measurement (string: "accepted" or the reason it was
+     * rejected), for example {@code <estimator>/decision}.
+     */
+    public static final String VISION_DECISION = "visionDecision";
+
     // ---- meta keys
 
     public static final String META_ROLE = "role";

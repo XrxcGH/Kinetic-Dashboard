@@ -70,3 +70,28 @@ test('an explicit meta.group always wins over the name, and only Field/ names fa
   const outside = map(pose('Bot/Drivetrain'), ...odometry('Drivetrain'), ...AUTO);
   assert.equal(mainPoseTopic(outside), 'Field/Target');
 });
+
+test('visionPoseAlt and fusedPose (7c C1) never become the main pose while an odometry pose exists', () => {
+  const alt = pose('Field/Limelight MT1', { role: 'visionPoseAlt', group: 'Limelight', frame: 'ftc' });
+  const cam = pose('Field/Limelight', { role: 'visionPose', group: 'Limelight', frame: 'ftc' });
+  const fused = pose('Field/Fused', { role: 'fusedPose', group: 'Fused', frame: 'pedro' });
+  const drive = pose('Field/Drivetrain', { frame: 'pedro', group: 'Drivetrain' });
+  const t = map(alt, cam, fused, drive, ...odometry('Drivetrain'));
+  assert.equal(mainPoseTopic(t), 'Field/Drivetrain');
+  // the three vision-half poses rank after the odometry pose, by the plain name rules among themselves
+  assert.deepEqual(rankPoseTopics(t), ['Field/Drivetrain', 'Field/Fused', 'Field/Limelight', 'Field/Limelight MT1']);
+  // even when the fused or alt pose's group owns a heading (an estimator that also publishes a heading), odometry wins
+  const sneaky = map(fused, alt, drive, ...odometry('Drivetrain'), ...odometry('Fused'), ...odometry('Limelight'));
+  assert.equal(mainPoseTopic(sneaky), 'Field/Drivetrain');
+  // and a plain pose with no odometry group (Kinetic Auto's) still ranks before them
+  const auto = map(fused, alt, ...AUTO);
+  assert.deepEqual(rankPoseTopics(auto), ['Field/Target', 'Field/AutoPose', 'Field/Fused', 'Field/Limelight MT1']);
+  // the compare ghost stays the camera's visionPose, never the alt or fused pose
+  assert.equal(autoCompareTopic(t), 'Field/Limelight');
+  assert.equal(autoCompareTopic(map(fused, alt, drive, ...odometry('Drivetrain'))), undefined);
+});
+
+test('a lone fused or alt pose is still the main pose (a robot that publishes nothing else)', () => {
+  assert.equal(mainPoseTopic(map(pose('Field/Fused', { role: 'fusedPose', group: 'Fused' }))), 'Field/Fused');
+  assert.equal(mainPoseTopic(map(pose('Field/Cam MT2', { role: 'visionPoseAlt', group: 'Cam' }))), 'Field/Cam MT2');
+});
