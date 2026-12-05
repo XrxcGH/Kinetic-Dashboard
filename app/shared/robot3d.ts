@@ -335,7 +335,7 @@ function idx(path: string, i: number): string {
 function describe(v: unknown): string {
   if (v === null) return 'null';
   if (Array.isArray(v)) return 'a list';
-  if (typeof v === 'string') return `"${v.length > 40 ? `${v.slice(0, 40)}...` : v}"`;
+  if (typeof v === 'string') return `"${v.length > 40 ? `${v.slice(0, 40)}…` : v}"`;
   if (typeof v === 'number') return Number.isFinite(v) ? String(v) : 'not a finite number';
   return typeof v === 'object' ? 'an object' : String(v);
 }

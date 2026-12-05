@@ -289,7 +289,7 @@ test('2-D SHOT_TABLE, the commented row removed: warning about the dropped comme
     [44, 1250],
   ]);
   assert.ok(r.edit.ok);
-  assert.match(r.edit.warning, /comment\(s\) between rows were dropped/);
+  assert.match(r.edit.warning, /1 comment between rows was dropped/);
   assert.ok(r.text.includes('{\r\n                {30.0, 1150.0},\r\n                {44.0, 1250.0}};'));
 });
 

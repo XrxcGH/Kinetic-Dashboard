@@ -176,7 +176,7 @@ export interface SourceEdit {
   after: string;
   ok: boolean;
   error?: string;
-  /** ok, but worth showing (e.g. "2 comment(s) between rows were dropped", an expression replaced by a literal). */
+  /** ok, but worth showing (for example "2 comments between rows were dropped", or an expression replaced by a literal). */
   warning?: string;
   /** ok, and the source already holds this value: nothing is written for this field. */
   unchanged?: boolean;

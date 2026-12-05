@@ -1,8 +1,10 @@
 // Pure Java-source helpers (no Electron, no fs): a small tokenizer, class/field lookup, literal formatting,
 // "write a tuned value back into the declaration" and "read the Javadoc of each field".
 // Used by electron/ipc/source.ts; unit-tested by tests/javaSource.test.mjs (node --test).
-// Only type imports here, so Node can run this file directly with type stripping.
+// Only type imports and shared/plural.ts (which has no imports) here, so Node can run this file directly with type
+// stripping.
 import type { FieldDoc, SourceEdit, TunableChange } from '../../shared/ipc';
+import { plural } from '../../shared/plural.ts';
 
 // ------------------------------------------------------------------------------------------------
 // Tokenizer
@@ -701,7 +703,7 @@ function edit1D(
     const it = node.items[i];
     return formatScalar(base, v, it && !it.node ? itemText(src, it) : undefined, typeName);
   });
-  if (node.comments.length) warnings.push(`${node.comments.length} comment(s) inside the array were dropped because its length changed`);
+  if (node.comments.length) warnings.push(`${plural(node.comments.length, 'comment')} inside the array ${node.comments.length === 1 ? 'was' : 'were'} dropped because its length changed`);
   const multiLine = node.items.length > 0 && src.slice(node.open, node.items[0].s).includes('\n');
   if (!multiLine) {
     repl.push({ s: node.open, e: node.close + 1, text: rebuildFlat(src, texts, node) });
@@ -780,7 +782,7 @@ function edit2D(
   node.items.forEach((_, j) => {
     if (!used.has(j)) dropped += leading[j].length + (trailing[j] ? 1 : 0);
   });
-  if (dropped) warnings.push(`${dropped} comment(s) between rows were dropped (their rows were removed)`);
+  if (dropped) warnings.push(`${plural(dropped, 'comment')} between rows ${dropped === 1 ? 'was' : 'were'} dropped (their rows were removed)`);
 
   const multiLine = node.items.length > 0 ? src.slice(node.open, node.items[0].s).includes('\n') || node.comments.length > 0 : rows.length > 1;
   if (!multiLine) {
