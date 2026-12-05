@@ -291,8 +291,26 @@ test('ghostValidTopic and ghostCaptureAgeTopic look in the pose camera group', (
   assert.equal(ghostCaptureAgeTopic(simTopics, 'Field/Limelight'), undefined);
   const capNamed = { ...simTopics, ...named({ 'Limelight/captureAgeMs': { kind: 'number', type: 'double', meta: {} } }) };
   assert.equal(ghostCaptureAgeTopic(capNamed, 'Field/Limelight'), 'Limelight/captureAgeMs');
-  const byRole = { ...simTopics, ...named({ 'Limelight/capture': { kind: 'number', type: 'double', meta: { role: 'captureAgeMs', group: 'Limelight' } } }) };
+  const byRole = { ...simTopics, ...named({ 'Limelight/capture': { kind: 'number', type: 'double', meta: { role: 'visionCaptureAge', group: 'Limelight' } } }) };
   assert.equal(ghostCaptureAgeTopic(byRole, 'Field/Limelight'), 'Limelight/capture');
+});
+
+test('ghostCaptureAgeTopic: the role is visionCaptureAge (7c C2), before the name, and only in the ghost camera group', () => {
+  // the role wins over the <group>/captureAgeMs name
+  const both = {
+    ...simTopics,
+    ...named({
+      'Limelight/captureAgeMs': { kind: 'number', type: 'double', meta: {} },
+      'Limelight/frameAge': { kind: 'number', type: 'double', meta: { role: 'visionCaptureAge', group: 'Limelight' } },
+    }),
+  };
+  assert.equal(ghostCaptureAgeTopic(both, 'Field/Limelight'), 'Limelight/frameAge');
+  // 'captureAgeMs' is a leaf name, not a role: a topic tagged with it is not the capture age
+  const wrongRole = { ...simTopics, ...named({ 'Limelight/age': { kind: 'number', type: 'double', meta: { role: 'captureAgeMs', group: 'Limelight' } } }) };
+  assert.equal(ghostCaptureAgeTopic(wrongRole, 'Field/Limelight'), undefined);
+  // another camera's capture age is never this ghost's
+  const other = { ...simTopics, ...named({ 'Webcam/captureAgeMs': { kind: 'number', type: 'double', meta: { role: 'visionCaptureAge', group: 'Webcam' } } }) };
+  assert.equal(ghostCaptureAgeTopic(other, 'Field/Limelight'), undefined);
 });
 
 test('ghostState fades the ghost with its age and hides it after 1 s or without a target', () => {

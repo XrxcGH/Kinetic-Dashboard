@@ -314,8 +314,14 @@ export function statusSummary(st: MechanismStatus): string {
 // What the Calibrate, Check, and Tune steps send to the robot's mechanism tests (MECHANISM-TOOLS-SPEC §3.6, the library's
 // MechanismTests) and how they read the answers.  Pure: the steps (pages/mechanisms/*Step.tsx) only render these.
 
-/** Test kinds the steps start (MechanismTests.KINDS). */
-export type MechTestKind = 'SWEEP' | 'JOG' | 'NUDGE' | 'HOLD_PROBE' | 'RAMP' | 'STEP' | 'SETPOINT_RUN' | 'CHECKS';
+/**
+ * Test kinds the steps start (MechanismTests.KINDS).  MAX_SPEED, EXERCISE, BURST, and COAST are the flywheel and
+ * endurance tests (MECHANISM-TOOLS-SPEC T31); the library refuses them (MechanismTests.RESERVED) until it moves them to
+ * KINDS, so a step that sends one must handle the refusal.
+ */
+export type MechTestKind =
+  | 'SWEEP' | 'JOG' | 'NUDGE' | 'HOLD_PROBE' | 'RAMP' | 'STEP' | 'SETPOINT_RUN' | 'CHECKS'
+  | 'MAX_SPEED' | 'EXERCISE' | 'BURST' | 'COAST';
 
 /** The robot's caps (TuneLimits.DEFAULT_POWER_CAP, MechanismTests.NUDGE_POWER_CAP and JOG_POWER_CAP). */
 export const TEST_POWER_CAP = 0.4;

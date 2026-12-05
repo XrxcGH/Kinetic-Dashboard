@@ -153,7 +153,43 @@ export interface TopicInfo {
 export interface FieldOverlay {
   frame?: 'pedro' | 'ftc' | null; // default (absent or null): the topic's meta.frame, else the widget's frame
   ops: FieldOp[];
+  /**
+   * FTC Dashboard canvas ops mirrored by KineticAdapters.ftcDashboardPacket (INTEROP-SPEC §4.3, topic
+   * "Field/<prefix or Dash>/Overlay", role 'fieldOverlay'), drawn in order after `ops`.  When it is present, `ops` may be
+   * empty and `frame` defaults to 'ftc'.
+   */
+  canvas?: DashCanvasOp[];
 }
+/**
+ * One FTC Dashboard canvas op (INTEROP-SPEC §4.3), keyed by `type` with FTC Dashboard's JSON field names.  Units are
+ * FTC Dashboard's: inches and radians.  State ops (stroke, fill, strokeWidth, alpha, translate, rotation, scale) change
+ * how the ops after them draw.  Points are number arrays.  A `stroke` boolean on a shape means outline (true) or fill
+ * (false).  `usePageFrame` true = page (screen) coordinates instead of field coordinates.
+ */
+export type DashCanvasOp =
+  | { type: 'circle'; x: number; y: number; radius: number; stroke: boolean }
+  | { type: 'polygon'; xPoints: number[]; yPoints: number[]; stroke: boolean }
+  | { type: 'polyline'; xPoints: number[]; yPoints: number[] }
+  | { type: 'stroke'; color: string }
+  | { type: 'fill'; color: string }
+  | { type: 'strokeWidth'; width: number }
+  | { type: 'alpha'; alpha: number }
+  | { type: 'translate'; x: number; y: number }
+  | { type: 'rotation'; rotation: number }
+  | { type: 'scale'; scaleX: number; scaleY: number }
+  | { type: 'text'; text: string; x: number; y: number; font: string; theta: number; stroke: boolean; usePageFrame: boolean }
+  | {
+      type: 'image'; path: string; x: number; y: number; width: number; height: number; theta: number; pivotX: number;
+      pivotY: number; usePageFrame: boolean;
+    }
+  | {
+      type: 'grid'; x: number; y: number; width: number; height: number; numTicksX: number; numTicksY: number; theta: number;
+      pivotX: number; pivotY: number; usePageFrame: boolean;
+    }
+  | {
+      type: 'spline'; ax: number; bx: number; cx: number; dx: number; ex: number; fx: number; ay: number; by: number;
+      cy: number; dy: number; ey: number; fy: number;
+    };
 export type FieldOp =
   | { op: 'circle'; x: number; y: number; r: number; color?: string; fill?: string; width?: number }
   | { op: 'line'; pts: number[]; color?: string; width?: number; dash?: boolean } // polyline [x0,y0,x1,y1,...]
@@ -214,6 +250,17 @@ export interface CameraInfo {
   name: string; // "Limelight"
   /** URL path on the robot server (e.g. "/camera/limelight") OR an absolute URL. */
   url: string;
+  /**
+   * The robot's stream caps for a camera it serves itself (Kinetic.cameraStream, VISION-TOOLS-SPEC §3.5): frames per
+   * second, image width in pixels, and JPEG quality (1-100).  Absent = not reported (a URL proxy or an older robot).
+   */
+  stream?: CameraStreamCaps;
+}
+/** CameraInfo.stream: each cap is absent when the robot does not report it. */
+export interface CameraStreamCaps {
+  maxFps?: number;
+  maxWidthPx?: number;
+  quality?: number;
 }
 
 export interface HelloMsg {
@@ -264,6 +311,8 @@ export interface OpModeInfo {
   group: string; // "$$$$$$$" (the SDK's default group) is sent as ""
   flavor: OpModeFlavor;
   source?: string; // ANDROID_STUDIO | BLOCKLY | ONBOTJAVA | EXTERNAL_LIBRARY
+  /** An Autonomous: the TeleOp it preselects when it ends (the SDK's OpMode metadata).  Absent = none (INTEROP-SPEC §4.6). */
+  autoTransition?: string;
 }
 export interface OpModesMsg {
   t: 'opmodes';
@@ -325,6 +374,11 @@ export interface TunableField extends TunableFieldMeta {
   /** true = cannot be tuned live: a `static final` primitive/String is inlined by javac. */
   readOnly?: boolean;
   readOnlyReason?: string;
+  /**
+   * A 1-D array field whose length never changes (an OpenCV Scalar as double[4], a Rect as int[4] x, y, width, height):
+   * the editor edits the elements but offers no add or remove.  Absent = any length.
+   */
+  fixedLength?: number;
 }
 /** Annotated classes also carry the TunableGroupMeta keys, flat on the group. */
 export interface TunableGroup extends TunableGroupMeta {
@@ -644,6 +698,36 @@ export interface KRobotConfig {
   strafeMultiplier?: number; // KineticMecanum strafe correction; absent = 1 (not written)
   /** Where each numeric robot value came from, keyed by its field name (e.g. {"maxWheelSpeedIn": "measured"}). */
   provenance?: Record<string, Provenance>;
+  /**
+   * Game pieces the robot starts with, overriding the season pack's preload count (drills that start with fewer).
+   * TypeScript only: the robot never reads it (PRACTICE-MATCH-SPEC §4.11).
+   */
+  preload?: number;
+  /** The R105 expansion data (PRACTICE-MATCH-SPEC §4.14).  TypeScript only: the robot never reads it. */
+  envelope?: KRobotEnvelope;
+}
+/**
+ * robot.envelope in kinetic.project.json (PRACTICE-MATCH-SPEC §4.14): which frame side is the long (24 in) axis, the
+ * robot height, and the extensions that reach past the frame.
+ */
+export interface KRobotEnvelope {
+  longAxis: 'length' | 'width';
+  heightIn: number;
+  extensions: KEnvelopeExtension[];
+}
+/**
+ * One extension of KRobotEnvelope.  When `mechanism` names a robot.mechanisms[] entry, its reach comes from that entry's
+ * `kinetic` config (MECHANISM-TOOLS-SPEC §3.8: the calibrated travel and limits.max, in its units), mapped to inches by
+ * `inPerUnit` and `baseIn`; `mechanicalMaxIn` and `softwareMaxIn` are typed only for an extension with no mechanism.
+ */
+export interface KEnvelopeExtension {
+  name: string;
+  side: 'front' | 'back' | 'left' | 'right' | 'up';
+  mechanism?: string;
+  mechanicalMaxIn?: number;
+  softwareMaxIn?: number;
+  inPerUnit?: number;
+  baseIn?: number;
 }
 export interface KPid { kP: number; kI: number; kD: number }
 export interface KControllerGains {
@@ -671,7 +755,37 @@ export interface KKeepOut {
   source?: string | null; // 'preset:<presetId>:<structureId>'
   mirrorOf?: string | null; // id of the keep-out this one mirrors for the other alliance
 }
-export interface KNamedCommandInfo { previewSeconds?: number; description?: string }
+export interface KNamedCommandInfo {
+  previewSeconds?: number;
+  description?: string;
+  /** Game pieces the command takes in and puts out (PRACTICE-MATCH-SPEC §4.11).  TypeScript only. */
+  pieces?: KNamedCommandPieces;
+  /** The season pack achievement the command scores (PRACTICE-MATCH-SPEC §4.11).  TypeScript only. */
+  scores?: KNamedCommandScores;
+  /** The mechanism goal the command drives to (MECHANISM-TOOLS-SPEC §3.8 and §4.11).  TypeScript only. */
+  mechanismGoal?: KMechanismGoal;
+}
+/** namedCommands.<name>.pieces: `in` = pieces taken in ('fill' = up to the possession max), `out` = pieces put out. */
+export interface KNamedCommandPieces {
+  in?: number | 'fill';
+  out?: number;
+  element?: string; // a season pack element id
+}
+/** namedCommands.<name>.scores: a season pack achievement id, and optionally which target (for example a goal). */
+export interface KNamedCommandScores {
+  achievement: string;
+  target?: string;
+}
+/**
+ * namedCommands.<name>.mechanismGoal (MECHANISM-TOOLS-SPEC §3.8's goal entry, keyed by the command): the mechanism (a
+ * robot.mechanisms[] name), its goal (a preset by name, or a position or velocity value in `units`), and whether the
+ * auto waits at the goal before the next command.
+ */
+export interface KMechanismGoal {
+  mechanism: string;
+  goal: { kind: 'preset' | 'position' | 'velocity'; preset?: string; value?: number; units?: string };
+  waitAtGoal: boolean;
+}
 
 /** kinetic.project.json */
 export interface KProject {
@@ -739,6 +853,14 @@ export const AUTO_TOPICS = {
 } as const;
 export type AutoRunStatus = 'idle' | 'ready' | 'running' | 'finished' | 'error';
 
+/**
+ * string[] parallel to AUTO_TOPICS.commands (same order): the library each named command comes from, so the app can
+ * badge commands registered from other libraries (INTEROP-SPEC §4.8).  Absent = every command is Kinetic's.
+ */
+export const AUTO_COMMAND_SOURCES_TOPIC = 'Kinetic/Auto/CommandSources';
+/** A value of AUTO_COMMAND_SOURCES_TOPIC.  The app shows a value it does not know as is. */
+export type AutoCommandSource = 'kinetic' | 'ftclib' | 'solverslib' | 'ivy' | 'nextftc1';
+
 /** File name part of an Auto Builder file (no extension). */
 export const AUTO_NAME_PATTERN = '[A-Za-z0-9](?:[A-Za-z0-9 _.-]{0,62}[A-Za-z0-9_-])?';
 const AUTO_PATH_RE = new RegExp(`^(?:paths/(${AUTO_NAME_PATTERN})\\.kpath|autos/(${AUTO_NAME_PATTERN})\\.kauto|kinetic\\.project\\.json)$`);
@@ -784,6 +906,15 @@ export const TOPIC_ROLES = [
   // vision (Kinetic.vision); 'visionPose' is a kind 'pose' topic
   'visionValid', 'tx', 'ty', 'ta', 'tagIds', 'tagCount', 'tagId', 'targetRange', 'bearing', 'tagYaw', 'latencyMs', 'fps',
   'visionStatus', 'visionPose',
+  // vision details and pose fusion (VISION-TOOLS-SPEC §3.1): 'visionStdDevs' = [x, y, heading] trust; 'visionCaptureAge'
+  // = total frame age at publish, ms; 'pipelineIndex'; 'visionPoseAlt' = the camera pose the robot code did not pick
+  // (kind 'pose'); 'fusedPose' = an odometry and vision estimate (kind 'pose'); 'visionDecision' = 'accepted' or a
+  // rejection reason
+  'visionStdDevs', 'visionCaptureAge', 'pipelineIndex', 'visionPoseAlt', 'fusedPose', 'visionDecision',
+  // path following, field drawings, and commands (INTEROP-SPEC §4.3, §4.4, §4.7): 'targetPose' = the pose a follower
+  // drives to (kind 'pose'); 'poseError' = [x, y, heading] target relative to the robot; 'fieldOverlay' = a FieldOverlay
+  // with canvas ops; 'commandsRunning' = string[]; 'commandEvent' = the latest event text ("start <Name>")
+  'targetPose', 'poseError', 'fieldOverlay', 'commandsRunning', 'commandEvent',
   // power and status (Kinetic.battery, Kinetic.status); 'loopTime' = one OpMode loop, ms; 'hubWarnings' = the SDK's hub
   // warnings (string[])
   'batteryVolts', 'status', 'statusLevel', 'loopTime', 'hubWarnings',
@@ -814,8 +945,8 @@ export type MechType = 'lift' | 'arm' | 'turret' | 'flywheel' | 'roller' | 'serv
 /**
  * meta.mech on a mechanism's Setpoint topic (KineticMechanism.describe and geometry): what the mechanism is, its units
  * and soft limits, and for drawing: len = arm or slide length (in), px, py = pivot from the frame center (in).
- * The app ignores a type it does not know.  (Phase 2: a mechanismView topic, meta.kind "mechanism2d", carries a
- * different meta.mech shape, MECHANISM-TOOLS-SPEC §3.5; its type is added then.)
+ * The app ignores a type it does not know.  (A mechanismView topic, meta.kind "mechanism2d", carries a different
+ * meta.mech shape: MechanismViewMeta.)
  */
 export interface MechMeta {
   type: MechType | (string & {});
@@ -825,6 +956,33 @@ export interface MechMeta {
   len?: number;
   px?: number;
   py?: number;
+}
+/**
+ * meta.mech of a 'mechanismView' topic, whose meta.kind is "mechanism2d" (KineticMechanismView, MECHANISM-TOOLS-SPEC
+ * §3.5): the structure, sent once.  w, h = the canvas size in `units`, origin bottom left.  The per-loop state is the
+ * double[] topic "<name>/State": [len, ang, targetLen, targetAng] per ligament node, in nodes order, NaN = not set.
+ */
+export interface MechanismViewMeta {
+  w: number;
+  h: number;
+  units: string;
+  nodes: MechanismViewNode[];
+}
+/**
+ * One node of MechanismViewMeta, Mechanism2d style.  root: placed at (x, y) on the canvas, parent null.  ligament: len
+ * (canvas units) and ang (degrees counterclockwise relative to the parent).  wheel: len = its radius.  color "#RRGGBB",
+ * weight = line width in px.
+ */
+export interface MechanismViewNode {
+  name: string;
+  parent: string | null;
+  len: number;
+  ang: number;
+  color?: string;
+  weight?: number;
+  type: 'root' | 'ligament' | 'wheel';
+  x?: number;
+  y?: number;
 }
 /** chassisSpeeds / chassisCommand: the frame of vx and vy (meta.relative). */
 export type SpeedFrame = 'field' | 'robot';
@@ -888,6 +1046,7 @@ export const ROLE_FALLBACK_NAMES: Partial<Record<TopicRole, readonly string[]>> 
   status: ['Robot/Status'],
   statusLevel: ['Robot/StatusLevel'],
   launchCount: ['Shooter/Shots'],
+  fusedPose: ['Field/Fused'],
 };
 
 /**
@@ -972,6 +1131,11 @@ export interface TunableFieldMeta {
   declared?: boolean;
   /** false = the robot refuses a change while an OpMode is RUNNING (a gear ratio, a limit, a zero).  Default true. */
   whileRunning?: boolean;
+  /**
+   * Where the field was found: Kinetic's own registration, an FTC Dashboard @Config class, or a Panels @Configurable
+   * class (INTEROP-SPEC §4.5, §4.6).  Absent = 'kinetic'.
+   */
+  source?: 'kinetic' | 'ftcDashboard' | 'panels';
 }
 /** Present on a TunableGroup when its class has @KineticTunable. */
 export interface TunableGroupMeta {
