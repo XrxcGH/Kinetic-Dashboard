@@ -1,4 +1,4 @@
-# Shooter and vision
+# Shooter & Vision
 
 The **Shooter & Vision** page puts everything for aiming and shooting on one screen: the camera and aim readout, the shot table, the flywheel, and a trajectory estimate. It is for robots that launch game pieces or have a camera.
 
@@ -6,7 +6,7 @@ The **Shooter & Vision** page puts everything for aiming and shooting on one scr
 
 The page is in the menu only when the robot (or the last robot this laptop connected to) has something for it: a camera, vision topics (such as `Limelight/tx`), a shot table tunable, or flywheel topics or gains. On the page, each panel shows only when the robot has what it needs. A robot with none of them gets one card that says so, with **Show the panels anyway** and **Open the shooter and vision guide**; after showing them anyway, **Show only what this robot has** goes back.
 
-To always or never list the page, use **Settings → Appearance → Shooter & Vision page in the menu** (**Automatic**, **Always**, or **Never**).
+To always or never list the page, use **Settings > Appearance > Shooter & Vision page in the menu** (**Automatic**, **Always**, or **Never**).
 
 Every panel reads topics your code sends, and finds them by role first, so your own names work. The flywheel tuner, shot table, and trajectory read your shooter mechanism (a `Kinetic.mechanism` group named like shoot, flywheel, launch, outtake, cannon, or catapult), and the vision readout reads a camera group (`Kinetic.vision`, or the Limelight or AprilTag adapter, under any name). Without roles, they use the usual names (`Limelight/tx`, `Shooter/VelocityTps`, a tunable named `SHOT_TABLE`, and so on), and then shooter or flywheel topics they find by name. A topic you choose in a panel's settings always wins. See [How widgets find your data](robot-api.md#how-widgets-find-your-data).
 
