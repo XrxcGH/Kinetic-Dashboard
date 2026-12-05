@@ -1678,6 +1678,168 @@ async function visitMechanisms(page, combo, p) {
 }
 
 /**
+ * Measure automatically (plan item 10 S23, MECHANISM-TOOLS-SPEC 4.4): a new lift's Tune step with the panel, its slow
+ * ramp card open (setup and the hold-to-run control only; nothing starts), then the results part with two of the
+ * simulator's known-truth fixtures (lift ramp and step) loaded through the dev-only hook window.__kineticCharacterize
+ * (pages/mechanisms/CharacterizePanel.tsx, only while the audit runs; never sent to the robot): the scatter, the verdicts,
+ * and the table of fitted values, then again with a box of points excluded (dragged on the plot, then E), and Reset (the
+ * keyboard must land on the panel's title).  Every state keeps a screenshot, and one log line per combo names the states
+ * reached, so a run shows the panel was visited.  The lift is removed at the end, as visitMechanisms does.
+ */
+async function visitCharacterize(page, combo, p) {
+  const body = (id) => page.waitForSelector(`[data-mech-body="${id}"]`, { timeout: 5000 });
+  const click = (sel) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (!el || el.disabled) return false;
+      el.click();
+      return true;
+    }, sel);
+  const reached = [];
+  const shoot = async (state, note = '') => {
+    await capture(page, combo, p, state, { shotAlways: true });
+    reached.push((state.replace(/^Lift: Tune, Measure automatically,? ?/, '') || 'panel') + note);
+  };
+  const made = await step(combo, p, 'Lift: Tune, Measure automatically', async () => {
+    if (!(await click('[data-mech-new]'))) throw new Error('No "New mechanism" card on the Mechanisms page');
+    await body('type');
+    if (!(await click('[data-mech-type="lift"] input'))) throw new Error('No Lift type card in the Type step');
+    await settle(page, 150);
+    if (!(await click('[data-mech-create]'))) throw new Error('"Create lift" is missing or disabled after picking Lift');
+    await body('devices');
+    if (!(await click('[data-mech-step="tune"]'))) throw new Error('No "tune" step in the Mechanisms rail');
+    await body('tune');
+    await page.waitForSelector('[data-mech-body="tune"] [data-mech-char]', { timeout: 3000 });
+    await settle(page, 250);
+    await shoot('Lift: Tune, Measure automatically');
+  });
+  if (!made) {
+    log(`${combo.label}: Measure automatically panel NOT reached (see the errors)`);
+    return;
+  }
+  await step(combo, p, 'Lift: Tune, Measure automatically, slow ramp', async () => {
+    const sel = '[data-mech-open="charQs"]';
+    const shut = await page.evaluate((s) => document.querySelector(s)?.getAttribute('aria-expanded') === 'false', sel);
+    if (shut && !(await click(sel))) throw new Error('The slow ramp card cannot be opened');
+    await page.waitForSelector('[data-mech-test="charQs"] .mx-test-body', { timeout: 3000 });
+    await settle(page, 250);
+    await shoot('Lift: Tune, Measure automatically, slow ramp');
+  });
+  // The measured values, before and after a box exclusion.  A capture checks at most six screens from the top: the
+  // cards above the measured values are set aside (inline style, put back in finally) so every size reaches the
+  // scatter, the verdicts, the table, and the buttons.
+  const aside = () =>
+    page.evaluate(() => {
+      const result = document.querySelector('[data-mech-char-result]');
+      const body = document.querySelector('[data-mech-body="tune"]');
+      for (let el = result?.previousElementSibling; el; el = el.previousElementSibling) el.setAttribute('data-audit-aside', el.getAttribute('style') ?? '');
+      const panel = result?.closest('[data-mech-char]');
+      for (let el = panel?.previousElementSibling; el && body?.contains(el); el = el.previousElementSibling) {
+        if (!el.matches('.mx-body-head')) el.setAttribute('data-audit-aside', el.getAttribute('style') ?? '');
+      }
+      document.querySelectorAll('[data-audit-aside]').forEach((el) => (el.style.display = 'none'));
+    });
+  const putBack = () =>
+    page
+      .evaluate(() =>
+        document.querySelectorAll('[data-audit-aside]').forEach((el) => {
+          el.setAttribute('style', el.getAttribute('data-audit-aside'));
+          el.removeAttribute('data-audit-aside');
+        }),
+      )
+      .catch(() => {});
+  const loaded = await step(combo, p, 'Lift: Tune, Measure automatically, measured values', async () => {
+    const dir = path.join(HERE, '..', '..', 'tests', 'fixtures', 'characterize');
+    const run = (file, card) => {
+      const f = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+      return { card, test: f.test, columns: f.columns, rows: f.rows, params: f.params, values: f.result?.values ?? {} };
+    };
+    const runs = [run('lift-ramp-dt20.json', 'charQs'), run('lift-step-dt20.json', 'charDynF')];
+    const ok = await page.evaluate((r) => globalThis.__kineticCharacterize?.load(r) ?? false, runs);
+    if (!ok) throw new Error('window.__kineticCharacterize is missing (the audit flag is not set) or no panel is mounted');
+    await page.waitForSelector('[data-mech-char-result] [data-mech-char-table]', { timeout: 3000 });
+    try {
+      await aside();
+      await settle(page, 400);
+      await shoot('Lift: Tune, Measure automatically, measured values');
+    } finally {
+      await putBack();
+    }
+  });
+  if (loaded) {
+    await step(combo, p, 'Lift: Tune, Measure automatically, box excluded', async () => {
+      try {
+        await aside();
+        await page.waitForSelector('[data-mech-char-result] .sf-plot .u-over', { timeout: 3000 });
+        const tableText = () => page.evaluate(() => document.querySelector('[data-mech-char-table]')?.textContent ?? '');
+        const before = await tableText();
+        // Drag a box over a slice of the plot (full height), then press E with the plot focused; try three slices in
+        // turn until one holds points.
+        let excluded = 0;
+        for (const [a, b] of [[0.04, 0.22], [0.3, 0.55], [0.6, 0.96]]) {
+          await page.evaluate(() => document.querySelector('[data-mech-char-result] .sf-plot')?.scrollIntoView({ block: 'center' }));
+          await settle(page, 150);
+          const r = await page.evaluate(() => {
+            const o = document.querySelector('[data-mech-char-result] .sf-plot .u-over')?.getBoundingClientRect();
+            return o && o.width > 20 && o.height > 20 ? { x: o.x, y: o.y, w: o.width, h: o.height } : null;
+          });
+          if (!r) throw new Error('The scatter plot has no drawing area to drag a box on');
+          await page.mouse.move(r.x + r.w * a, r.y + 3);
+          await page.mouse.down();
+          await page.mouse.move(r.x + r.w * ((a + b) / 2), r.y + r.h / 2, { steps: 4 });
+          await page.mouse.move(r.x + r.w * b, r.y + r.h - 3, { steps: 4 });
+          await page.mouse.up();
+          await settle(page, 150);
+          await page.evaluate(() => document.querySelector('[data-mech-char-result] .sf-plot')?.focus());
+          await page.keyboard.press('e');
+          await settle(page, 200);
+          excluded = await page.evaluate(() => {
+            const m = /(\d+) excluded\./.exec(document.querySelector('[data-mech-char-result] .sf-summary')?.textContent ?? '');
+            return m ? Number(m[1]) : 0;
+          });
+          if (excluded > 0) break;
+        }
+        if (!excluded) throw new Error('A box dragged over the scatter and E excluded no points');
+        if ((await tableText()) === before) throw new Error(`${excluded} points were excluded, but the table of fitted values did not change`);
+        await settle(page, 300);
+        await shoot('Lift: Tune, Measure automatically, box excluded', ` (${excluded} points)`);
+      } finally {
+        await putBack();
+      }
+    });
+    await step(combo, p, 'Lift: Tune, Measure automatically, after Reset', async () => {
+      if (!(await click('[data-mech-char-reset]'))) throw new Error('No Reset button in the panel after loading runs');
+      await page.waitForFunction(() => !document.querySelector('[data-mech-char-result]'), { timeout: 3000 });
+      const focus = await page.evaluate(() => {
+        const a = document.activeElement;
+        return a?.closest('[data-mech-char]') && a.matches('h3') ? 'title' : `${a?.tagName ?? 'nothing'}${a?.className ? '.' + String(a.className).split(' ')[0] : ''}`;
+      });
+      if (focus !== 'title') throw new Error(`After Reset the keyboard is on ${focus}, not the panel's title`);
+      await settle(page, 250);
+      await shoot('Lift: Tune, Measure automatically, after Reset');
+    });
+  }
+  await step(combo, p, 'Lift: Tune, Measure automatically, remove', async () => {
+    await click('[data-mech-char-reset]');
+    await click('[data-mech-step="type"]');
+    await body('type');
+    if (!(await click('[data-mech-remove]'))) throw new Error('No "Remove setup" button in the Type step');
+    await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+    const ok = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => x.textContent.trim() === 'Remove setup');
+      b?.click();
+      return !!b;
+    });
+    if (!ok) throw new Error('The Remove setup dialog has no "Remove setup" button');
+    await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 3000 });
+  });
+  await closeDialogs(page);
+  // Name any state a failed step skipped, so a partial visit does not read as a full one.
+  const missed = ['slow ramp', 'measured values', 'box excluded', 'after Reset'].filter((s) => !reached.some((r) => r.startsWith(s)));
+  log(`${combo.label}: Measure automatically panel visited: ${reached.join('; ')}${missed.length ? `; MISSED: ${missed.join(', ')} (see the errors)` : ''}`);
+}
+
+/**
  * Practice Match (item 7b plan S6, PRACTICE-MATCH-SPEC 4.7): the page's first capture is Ready; then AUTO, the transition,
  * TELEOP, the Review (the match ended), and Full window.  The clock moves through the dev-only hook
  * window.__kineticPractice (pages/PracticePage.tsx, only while the audit runs): jumpPracticeClock() puts the running clock
@@ -2772,6 +2934,7 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'controllers') await visitControllers(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
   if (p.id === 'mechanisms') await visitMechanisms(page, combo, p);
+  if (p.id === 'mechanisms') await visitCharacterize(page, combo, p);
   if (p.id === 'practice') await visitPractice(page, combo, p);
   if (p.id === 'code') await visitCodeDeploy(page, combo, p);
   if (p.id === 'editor') await visitEditor(page, combo, p);
