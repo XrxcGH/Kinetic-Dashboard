@@ -956,6 +956,13 @@ export interface MechMeta {
   len?: number;
   px?: number;
   py?: number;
+  /**
+   * Wrist on an arm (MECHANISM-TOOLS-SPEC T25; item 11 S46): the name of the arm mechanism this one is mounted on; its
+   * gravity term then adds the parent's angle each loop (KineticGains.gravityAngleOffset).
+   */
+  mountedOn?: string;
+  /** A servo with analog position feedback wired (item 11 S46): treated like a turret for checks. */
+  feedback?: 'analog';
 }
 /**
  * meta.mech of a 'mechanismView' topic, whose meta.kind is "mechanism2d" (KineticMechanismView, MECHANISM-TOOLS-SPEC
@@ -1240,6 +1247,78 @@ export function testerTopic(motor: string, prop: 'peakA' | 'meanA' | 'SignCheck'
   return `Tester/${motor}/${prop}`;
 }
 
+// Robot Check sensor watch (DIAGNOSTICS-SPEC §4.11; item 11 S1 contract, built by item 11 S19 on the robot and S20 in the
+// app).  The app sends hwSet {name, prop: 'watch', value: 1} for each watched sensor every TESTER_WATCH_RESEND_MS, and
+// value 0 to end it.  While watched, the Device Tester reads the sensor on its OpMode thread at most 10 Hz and publishes
+// testerSensorTopic(name, field).  At most TESTER_WATCH_MAX sensors at once; a watch ends TESTER_WATCH_TTL_MS after the
+// last resend, and on OpMode stop.  A field the SDK does not report is never published ("Not reported by this SDK").
+
+/** Prefix of the Robot Check sensor topics: Tester/Sensor/<name>/<field>. */
+export const TESTER_SENSOR_PREFIX = 'Tester/Sensor/';
+/** The most sensors watched at once. */
+export const TESTER_WATCH_MAX = 4;
+/** A watch ends this long after the app's last resend (ms). */
+export const TESTER_WATCH_TTL_MS = 2000;
+/** The app resends each watch this often (ms). */
+export const TESTER_WATCH_RESEND_MS = 500;
+/**
+ * What a watched sensor publishes (DIAGNOSTICS-SPEC §4.11).  IMU: yaw (deg) and angularVelocity (yaw rate, deg/s).
+ * DistanceSensor: distance (mm).  TouchSensor and DigitalChannel: state (boolean: pressed, or the channel reads high).
+ * NormalizedColorSensor: red, green, blue, alpha (normalized 0 to 1).
+ */
+export type TesterSensorField = 'yaw' | 'angularVelocity' | 'distance' | 'state' | 'red' | 'green' | 'blue' | 'alpha';
+/** The units of each TesterSensorField ('' = none). */
+export const TESTER_SENSOR_UNITS: Readonly<Record<TesterSensorField, string>> = {
+  yaw: 'deg',
+  angularVelocity: 'deg/s',
+  distance: 'mm',
+  state: '',
+  red: '',
+  green: '',
+  blue: '',
+  alpha: '',
+};
+/** The topic of one watched sensor field, e.g. testerSensorTopic('imu', 'yaw') = "Tester/Sensor/imu/yaw". */
+export function testerSensorTopic(name: string, field: TesterSensorField): string {
+  return `${TESTER_SENSOR_PREFIX}${name}/${field}`;
+}
+
+// Device Tester settings snapshot (MECHANISM-TOOLS-SPEC T25; item 11 S1 contract, built by item 11 S47).  On request the
+// Device Tester publishes Tester/Snapshot/<device> once: a JSON string of TesterSnapshot.  The app shows it with "Copy
+// as Java" and never stores it.
+
+/** Prefix of the settings snapshot topics: Tester/Snapshot/<device>. */
+export const TESTER_SNAPSHOT_PREFIX = 'Tester/Snapshot/';
+/** The snapshot topic of one device, e.g. testerSnapshotTopic('lift') = "Tester/Snapshot/lift". */
+export function testerSnapshotTopic(device: string): string {
+  return `${TESTER_SNAPSHOT_PREFIX}${device}`;
+}
+/** PIDF coefficients as the SDK reports them for one run mode. */
+export interface TesterPidf {
+  p: number;
+  i: number;
+  d: number;
+  f: number;
+}
+/**
+ * The value of Tester/Snapshot/<device> (JSON).  Every setting is optional: one the device or SDK does not report is
+ * left out.  mode: the DcMotor RunMode name; direction: the configured direction; zeroPower: the ZeroPowerBehavior
+ * name; pidf: per RunMode name (RUN_USING_ENCODER, RUN_TO_POSITION), when readable (DcMotorEx); positionTolerance:
+ * ticks (RUN_TO_POSITION); pwm: a servo's PWM range in µs.  t: robot time (ms) when it was read.
+ */
+export interface TesterSnapshot {
+  device: string;
+  /** The DeviceInfo type of the device (DcMotor, Servo, CRServo, ...). */
+  type: string;
+  mode?: string;
+  direction?: 'FORWARD' | 'REVERSE';
+  zeroPower?: 'BRAKE' | 'FLOAT' | 'UNKNOWN';
+  pidf?: Partial<Record<string, TesterPidf>>;
+  positionTolerance?: number;
+  pwm?: { low: number; high: number };
+  t: number;
+}
+
 /**
  * One latched PowerGuard trip (DIAGNOSTICS-SPEC §3.4), on TestProgressMsg and TestResultMsg.  what = the hub name
  * (brownout, hubUnresponsive), the motor name (overCurrent, stall), the SDK warning (hubReset), or "".  value = the volts
@@ -1315,6 +1394,12 @@ export interface DriveTestParams {
   trials?: number;
   powers?: number[];
   distanceIn?: number;
+  /**
+   * FF_CHECK only (DRIVE-TUNING-SPEC §3.5, D15; item 11 S44): 'linear' (default) is the profiled 64 in back-and-forth;
+   * 'turn' is a profiled in-place turn of ±180° from the measured angular limits, for angular kA and the MOI estimate.
+   * The app sends 'turn' only to a library that has it (item 11 S44 decides how the app knows).
+   */
+  variant?: 'linear' | 'turn';
 }
 
 /** How TestValueTarget.path is reached on the robot (DRIVE-TUNING-SPEC §4.3 TargetAccess). */
