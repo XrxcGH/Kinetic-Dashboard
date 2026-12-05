@@ -1,5 +1,7 @@
 # Checks every push and pull request: app unit tests, both TypeScript projects, the renderer build, and the robot
-# library's JUnit tests.  Builds no installer and publishes nothing (release.yml does that for v* tags).
+# library's JUnit tests on Windows, and the app unit tests and both TypeScript projects again on macOS (Kinetic ships a
+# Mac version too).  The robot library tests run on Windows only: robot/test/run-tests.ps1 uses Windows paths.
+# Builds no installer and publishes nothing (release.yml does that for v* tags).
 name: CI
 
 on:
@@ -64,3 +66,26 @@ jobs:
 
       - name: Robot library tests
         run: ./robot/test/run-tests.ps1
+
+  test-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install app dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: App unit tests
+        working-directory: app
+        run: npm test
+
+      - name: Type check (renderer and main process)
+        working-directory: app
+        run: npm run typecheck

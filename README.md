@@ -16,7 +16,9 @@ Kinetic is for any FTC robot. Telemetry, OpMode control, tuning, and the device 
 
 ## Quick start
 
-1. Download the installer from the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest) (or build the app, see below) and open it.
+1. Download Kinetic from the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest) (or build the app, see below):
+   - **Windows**: run the installer, **Kinetic-x.y.z-setup.exe**.
+   - **Mac** (Apple Silicon or Intel): open **Kinetic-x.y.z-mac.dmg** and drag Kinetic onto **Applications**. The Mac version is not signed by Apple yet, so the first open shows a warning: on macOS 15 and later, press **Open Anyway** in **System Settings > Privacy & Security**; on older macOS, Control-click Kinetic and choose **Open**. See [Install on a Mac](docs/getting-started.md#install-on-a-mac).
 2. Add the robot library to your code: **Code & Deploy → Install Kinetic into this project**, then **Build & Deploy** (or see [`docs/robot-setup.md`](docs/robot-setup.md)). This needs an Android Studio project; OnBot Java and Blocks teams, see [OnBot Java and Blocks](docs/robot-setup.md#onbot-java-and-blocks).
 3. Join the robot's Wi-Fi. Kinetic connects to `192.168.43.1` by itself.
 
@@ -31,9 +33,10 @@ cd app
 npm install
 npm run dev        # run from source with hot reload
 npm run dist       # Windows installer (Kinetic-x.y.z-setup.exe) in app/release/
+npm run dist:mac   # on a Mac: Kinetic-x.y.z-mac.dmg and .zip (Apple Silicon and Intel) in app/release/
 ```
 
-The installer is the only Windows build. Installed copies update themselves from [GitHub Releases](https://github.com/XrxcGH/Kinetic-Dashboard/releases): when a new release is published, Kinetic downloads it in the background and asks to restart.
+The installer is the only Windows build, and the universal DMG is the Mac build. Every release ships both: pushing a version tag runs [`.github/workflows/release.yml`](.github/workflows/release.yml), which builds them, starts each packaged app once, and puts them in a draft release. Mac builds are signed ad-hoc until the repository has an Apple Developer ID certificate; with the secrets listed at the top of that file, they are signed and notarized. Installed copies update themselves from [GitHub Releases](https://github.com/XrxcGH/Kinetic-Dashboard/releases): when a new release is published, Kinetic downloads it in the background and asks to restart. Mac builds that are not signed by Apple show the new version and a download link instead (see [Updates on a Mac](docs/settings.md#updates-on-a-mac)).
 
 ## Features at a glance
 

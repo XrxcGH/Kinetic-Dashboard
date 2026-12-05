@@ -1,5 +1,5 @@
-// Runs before electron-builder: makes sure every extraResources source exists and the icon is there,
-// so packaging never fails because a source folder does not exist yet.
+// Runs before electron-builder: makes sure every extraResources source exists and the icons are there (Windows and
+// Mac), so packaging never fails because a source folder does not exist yet.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -15,6 +15,10 @@ for (const r of pkg.build.extraResources ?? []) {
     console.log(`[prepack] created missing folder ${from}`);
   }
 }
+const makeIcon = path.join(app, 'scripts', 'make-icon.mjs');
 const icon = path.join(app, 'build', 'icon.png');
-if (!fs.existsSync(icon)) execFileSync(process.execPath, [path.join(app, 'scripts', 'make-icon.mjs'), icon], { stdio: 'inherit' });
+if (!fs.existsSync(icon)) execFileSync(process.execPath, [makeIcon, icon], { stdio: 'inherit' });
+// The Mac icon (build.mac.icon): electron-builder needs at least 512 px for the .icns.
+const macIcon = path.join(app, 'build', 'icon-mac.png');
+if (!fs.existsSync(macIcon)) execFileSync(process.execPath, [makeIcon, macIcon, '1024', '--mac'], { stdio: 'inherit' });
 console.log('[prepack] ok');
