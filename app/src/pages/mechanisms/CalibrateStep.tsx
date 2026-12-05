@@ -5,7 +5,8 @@
 // The typed travel gives ticks per unit; two sweeps must agree within 3%; soft limits are proposed 3% inside each end.
 // Servo positions find the servo's safe range with the range finder (components/ServoRangeFinder.tsx, 7a A5) through the
 // Device Tester, which the step asks to INIT; its named positions are the setpoints.  A flywheel or roller needs no
-// calibration.  The expansion-check link (PRACTICE T16) stays hidden until that check exists.
+// calibration.  The expansion-check link (PRACTICE T16) stays hidden until that check exists.  A live view of the
+// mechanism (the Mechanism view card's drawing, item 10 S32) shows it move, with its target and this setup's soft limits.
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { DEVICE_TESTER_OPMODE, DIAG_TOPICS } from '@shared/protocol';
@@ -36,6 +37,7 @@ import {
   testParams,
   type CalibrationMarks,
 } from '../../mechanisms/mechanismStore';
+import { MechanismViewPanel } from '../../widgets/special/MechanismViewWidget';
 import { Issues } from './DevicesStep';
 import { NumberField, TestCard, cardKey, useCardRun, useOpenDefault, type MechStepProps } from './TestCard';
 
@@ -453,6 +455,13 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
       </section>
 
       {k.calibration && <SoftLimits name={name} kinetic={k} issues={issues} dispatch={dispatch} />}
+
+      <section className="mx-card" aria-labelledby={`${id}-view`} data-mech-live-view>
+        <h3 id={`${id}-view`} className="mx-card-title">
+          Live view
+        </h3>
+        <MechanismViewPanel group={name} label={label} limits={k.limits ? { min: k.limits.min, max: k.limits.max, units: k.units } : null} />
+      </section>
 
       <Issues list={issues.filter((i) => /^(calibration|ticksPerUnit)/.test(i.field))} />
       <div className="mx-actions mx-actions-end">{footer}</div>
