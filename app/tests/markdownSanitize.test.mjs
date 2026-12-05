@@ -1,8 +1,9 @@
 // The Help page and Code Editor preview render untrusted Markdown (a cloned repo's README): src/pages/docs/markdown.ts
 // must strip everything that could run script, navigate the app window, or load a network path (on Windows a UNC load
 // sends the user's NTLM credentials).  isNetworkPath, isSafeUrl, hasUnsafeCssUrl, and canOpenWithSystem are tested
-// directly; sanitizeTree runs on a small fake element tree (node has no DOMParser), shaped like what DOMParser gives
-// for the HTML in each case (character references such as &#9; are already decoded there).
+// directly; sanitizeTree runs on a small fake element tree, shaped like what DOMParser gives for the HTML in each case
+// (character references such as &#9; are already decoded there).  The whole pipeline (DOMPurify, then sanitizeTree,
+// then the round-trip check) runs in a real DOM in markdownDom.test.mjs.
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -120,6 +121,9 @@ test('sanitizeTree removes image maps, SVG animation, and script-capable element
       new El('animateTransform', {}),
       new El('discard', {}),
       new El('foreignObject', {}, [new El('p')]),
+      // mpath under a kept parent, so its own REMOVED_TAGS entry is what removes it (not an animateMotion ancestor).
+      new El('g', {}, [new El('mpath', { href: '#p' })]),
+      new El('filter', {}, [new El('feImage', { href: '//attacker/s/e.png' })]),
       new El('script', {}, []),
     ]),
     new El('iframe', { src: 'https://x' }),
@@ -127,9 +131,9 @@ test('sanitizeTree removes image maps, SVG animation, and script-capable element
   ]);
   sanitizeTree(root);
   const names = root.all().map((e) => e.localName);
-  for (const gone of ['map', 'area', 'set', 'animate', 'animateMotion', 'animateTransform', 'discard', 'foreignObject', 'script', 'iframe'])
+  for (const gone of ['map', 'area', 'set', 'animate', 'animateMotion', 'animateTransform', 'discard', 'foreignObject', 'mpath', 'feImage', 'script', 'iframe'])
     assert.ok(!names.includes(gone), `${gone} removed`);
-  for (const kept of ['img', 'svg', 'image', 'use', 'p', 'a']) assert.ok(names.includes(kept), `${kept} kept`);
+  for (const kept of ['img', 'svg', 'image', 'use', 'g', 'filter', 'p', 'a']) assert.ok(names.includes(kept), `${kept} kept`);
 });
 
 test('sanitizeTree blocks mutation XSS: noscript and friends go, and no attribute keeps < or >', () => {

@@ -1,5 +1,6 @@
 // Markdown docs for the Help page: path helpers, titles, search snippets, and safe HTML rendering with marked.
 import { marked } from 'marked';
+import DOMPurify, { type Config as PurifyConfig, type DOMPurify as Purifier } from 'dompurify';
 import { LOCAL_FILE_SCHEME } from '@shared/names';
 
 export interface DocEntry {
@@ -180,13 +181,96 @@ export function hasUnsafeCssUrl(value: string): boolean {
  * text) where it is on, so a sanitized tree could serialize to HTML that re-parses into new elements (mutation XSS).
  * xmp and plaintext: raw text the serializer writes unescaped, so where a re-parse puts them in MathML their text
  * becomes markup.  mglyph and malignmark: the elements that move MathML content between namespaces on a re-parse.
+ * mpath points an animation at a path; feImage loads a URL into a filter, and no README picture needs one.
  */
 const REMOVED_TAGS = new Set([
   'script', 'iframe', 'object', 'embed', 'style', 'link', 'meta', 'base', 'form', 'frame', 'frameset', 'portal',
   'noscript', 'noembed', 'noframes', 'template', 'xmp', 'plaintext', 'mglyph', 'malignmark',
   'map', 'area',
-  'set', 'animate', 'animatemotion', 'animatetransform', 'animatecolor', 'discard', 'foreignobject',
+  'set', 'animate', 'animatemotion', 'animatetransform', 'animatecolor', 'discard', 'mpath', 'foreignobject', 'feimage',
 ]);
+
+/**
+ * The first pass over untrusted HTML: DOMPurify, a maintained sanitizer that parses the HTML itself and knows the
+ * namespace and parser tricks (mutation XSS, DOM clobbering, raw text elements) better than any list here.  HTML, SVG,
+ * and SVG filters only (no MathML).  sanitizeTree then runs on its output with Kinetic's own URL rules, and the
+ * round-trip check runs last, so a hole in either pass alone is not enough.
+ *
+ * Its URL rule is tested against every attribute that is not plain text (DOMPurify drops whitespace and controls
+ * first), so it has to pass values with no scheme at all (width="50%", d="M0 0", url(#grad)).  It allows what isSafeUrl
+ * allows: no scheme, a drive path, http(s), mailto, or a raster data:image, and never a network path (//host).
+ */
+export const PURIFY_URI = /^(?:(?:https?|mailto):|data:image\/(?:png|jpe?g|gif|webp|bmp|avif);|[a-z]:[\\/]|(?![\\/]{2}|[a-z][a-z0-9+.-]*:))/i;
+
+/**
+ * Removed by DOMPurify (with content for the ones in ADD_FORBID_CONTENTS): style; forms and their controls (a task
+ * list's <input type="checkbox"> stays, see the hooks); frames and plugins; the SMIL animation elements and
+ * foreignObject; templates and the raw text elements; image maps; and dialog (an open one floats over the app).
+ */
+const PURIFY_CONFIG: PurifyConfig = {
+  USE_PROFILES: { html: true, svg: true, svgFilters: true, mathMl: false },
+  FORBID_TAGS: [
+    ...REMOVED_TAGS,
+    'button', 'select', 'option', 'optgroup', 'textarea', 'datalist', 'output', 'dialog',
+  ],
+  ADD_FORBID_CONTENTS: ['map', 'select', 'datalist', 'object'],
+  FORBID_ATTR: ['style', 'srcset', 'srcdoc', 'ping', 'action', 'formaction', 'usemap'],
+  ALLOW_DATA_ATTR: false,
+  ALLOW_UNKNOWN_PROTOCOLS: false,
+  // Off: with it on, DOMPurify drops any id or name that names a document or form property, which takes ordinary README
+  // anchors with it (<a name="scripts">, <div id="hidden">).  Those ids cannot clobber anything here.  sanitizeTree
+  // strips every name; the elements document exposes by id (object, and img with a name) are removed or lose that
+  // name; and the parse runs in an inert template document.  DOMPurify's own node clobbering checks do not use this flag.
+  SANITIZE_DOM: false,
+  ALLOWED_URI_REGEXP: PURIFY_URI,
+};
+
+/** The window whose DOM parses and sanitizes (the page's own; node tests set a jsdom window with setDomWindow). */
+type DomWindow = Window & typeof globalThis;
+let domWindow: DomWindow | null = null;
+let purifier: Purifier | null = null;
+
+/**
+ * For tests in node only: parse and sanitize with this window (a jsdom window) instead of the page's.  null goes back
+ * to the page's window.
+ */
+export function setDomWindow(win: DomWindow | null): void {
+  domWindow = win;
+  purifier = null;
+}
+
+const dom = (): DomWindow => domWindow ?? window;
+
+function getPurifier(): Purifier {
+  if (purifier) return purifier;
+  const p = DOMPurify(dom());
+  // A task list's checkbox is the only form control that stays: disabled, with no attribute but type and checked.
+  p.addHook('uponSanitizeElement', (node, data) => {
+    if (data.tagName === 'input' && (node as Element).getAttribute('type')?.toLowerCase() !== 'checkbox') node.parentNode?.removeChild(node);
+  });
+  p.addHook('afterSanitizeAttributes', (el) => {
+    if (el.localName !== 'input') return;
+    for (const a of Array.from(el.attributes)) if (a.name !== 'type' && a.name !== 'checked') el.removeAttribute(a.name);
+    el.setAttribute('disabled', '');
+  });
+  // The parser drops a line break right after <pre> and the serializer does not write it back, so a <pre> whose text
+  // starts with a blank line would lose it here (see keepLeadingBreaks).
+  p.addHook('afterSanitizeElements', (node) => {
+    const el = node as Element;
+    if ((el.localName === 'pre' || el.localName === 'listing') && el.namespaceURI === 'http://www.w3.org/1999/xhtml') {
+      const t = el.firstChild;
+      if (t && t.nodeType === 3 && t.nodeValue?.startsWith('\n')) t.nodeValue = '\n' + t.nodeValue;
+    }
+  });
+  purifier = p;
+  return p;
+}
+
+/** Untrusted HTML through DOMPurify, or null when it cannot run here (no DOM): the caller then refuses the HTML. */
+function purify(raw: string): string | null {
+  const p = getPurifier();
+  return p.isSupported ? p.sanitize(raw, PURIFY_CONFIG) : null;
+}
 
 /** The minimal element shape sanitizeTree needs (a DOM Element; tests pass a small fake). */
 export interface SanitizeElement {
@@ -228,12 +312,17 @@ export function sanitizeTree(root: { querySelectorAll(sel: string): ArrayLike<Sa
 
 /**
  * Markdown -> safe HTML.  Relative links get data-doc (absolute path + #hash) so the page can open them in place,
- * external links get data-ext, images point at local files, tables scroll, task lists get a class.
+ * external links get data-ext, images point at local files, tables scroll, task lists get a class.  The HTML from marked
+ * goes through DOMPurify, then sanitizeTree, and only then gets Kinetic's own data-* attributes (so none can come from
+ * the author), and the result must survive the round-trip check or the whole doc is refused.
  */
 export function renderMarkdown(md: string, docPath: string): RenderedDoc {
   const raw = marked.parse(md, { async: false, gfm: true, breaks: false }) as string;
-  const root = parseHtml(raw);
-  // <a name="wiring"></a> (a README's table-of-contents anchor) loses its name below; it becomes an id instead.
+  const clean = purify(raw);
+  if (clean === null) return { html: UNSAFE_DOC, headings: [] };
+  const root = parseHtml(clean);
+  // <a name="wiring"></a> (a README's table-of-contents anchor) loses its name below; it becomes an id instead.  An id
+  // on an <a> cannot clobber a document property, so a name such as "scripts" or "images" is kept as the id too.
   const named = Array.from(root.querySelectorAll('a[name]'), (a) => [a, a.getAttribute('name') ?? ''] as const);
   sanitizeTree(root);
   const dir = folderOf(docPath);
@@ -293,7 +382,7 @@ export function renderMarkdown(md: string, docPath: string): RenderedDoc {
     if (!img.hasAttribute('alt')) img.setAttribute('alt', '');
   });
   root.querySelectorAll('table').forEach((t) => {
-    const wrap = document.createElement('div');
+    const wrap = t.ownerDocument.createElement('div');
     wrap.className = 'table-wrap';
     t.replaceWith(wrap);
     wrap.appendChild(t);
@@ -314,7 +403,7 @@ export function renderMarkdown(md: string, docPath: string): RenderedDoc {
  * image loads or handlers run while it is sanitized).
  */
 function parseHtml(raw: string): HTMLElement {
-  const tpl = document.createElement('template');
+  const tpl = dom().document.createElement('template');
   tpl.innerHTML = `<div>${raw}</div>`;
   return tpl.content.firstElementChild as HTMLElement;
 }
@@ -333,11 +422,13 @@ function serializeChecked(root: HTMLElement): string | null {
 }
 
 /**
- * HTML from marked (Markdown from a project, which is untrusted) made safe to insert: sanitizeTree, then the same
- * round-trip check as renderMarkdown.  When the check fails, the text alone, escaped.
+ * HTML from marked (Markdown from a project, which is untrusted) made safe to insert: DOMPurify, sanitizeTree, then the
+ * same round-trip check as renderMarkdown.  When DOMPurify cannot run or the check fails, the text alone, escaped.
  */
 export function sanitizeHtml(raw: string): string {
-  const root = parseHtml(raw);
+  const clean = purify(raw);
+  if (clean === null) return escapeHtml(parseHtml(raw).textContent ?? '');
+  const root = parseHtml(clean);
   sanitizeTree(root);
   return serializeChecked(root) ?? escapeHtml(root.textContent ?? '');
 }
@@ -351,7 +442,7 @@ const escapeHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;')
  */
 function normalizeBreaks(root: HTMLElement): void {
   const fix = (v: string) => v.replace(/\r\n?/g, '\n').replace(/\0/g, '');
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const walker = root.ownerDocument.createTreeWalker(root, dom().NodeFilter.SHOW_TEXT);
   for (let t = walker.nextNode(); t; t = walker.nextNode()) if (/[\r\0]/.test(t.nodeValue ?? '')) t.nodeValue = fix(t.nodeValue ?? '');
   root.querySelectorAll('*').forEach((el) => {
     for (const a of Array.from(el.attributes)) if (/[\r\0]/.test(a.value)) a.value = fix(a.value);
