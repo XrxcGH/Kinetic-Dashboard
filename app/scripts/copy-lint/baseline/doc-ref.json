@@ -1,8 +1,4 @@
 [
   {"file":"docs/code-deploy.md","rule":"sentence-case","match":"Build & Deploy in one click","text":"Build & Deploy in one click"},
-  {"file":"docs/code-deploy.md","rule":"sentence-case","match":"On a Mac","text":"On a Mac"},
-  {"file":"docs/settings.md","rule":"sentence-case","match":"Shortcuts and About","text":"Shortcuts and About"},
-  {"file":"docs/settings.md","rule":"sentence-case","match":"Updates on a Mac","text":"Updates on a Mac"},
-  {"file":"docs/troubleshooting.md","rule":"sentence-case","match":"Build and deploy tools on a Mac","text":"Build and deploy tools on a Mac"},
-  {"file":"docs/troubleshooting.md","rule":"sentence-case","match":"Kinetic does not update itself on a Mac","text":"Kinetic does not update itself on a Mac"}
+  {"file":"docs/settings.md","rule":"sentence-case","match":"Shortcuts and About","text":"Shortcuts and About"}
 ]
