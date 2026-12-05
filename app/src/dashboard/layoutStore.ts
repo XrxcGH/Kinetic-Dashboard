@@ -7,6 +7,7 @@ import type { DashboardLayout, DashboardTab, TabMode, WidgetInstance } from './t
 import { isElectron, native } from '../lib/ipc';
 import { notify } from '../components/toast';
 import { shortcutLabel } from '../lib/platform';
+import { plural } from '../lib/text';
 import { getAppSetting, peekAppSetting, setAppSetting, useAppSetting } from '../lib/appSettings';
 import { readLS, writeLS } from '../lib/storage';
 import { findFreeSpot, fitLayout, isFree, minCellsOf, type Box } from './layoutGeometry';
@@ -59,8 +60,8 @@ export function cloneTab(t: DashboardTab, name?: string): DashboardTab {
 /** The note after widgets were enlarged; `canUndo` adds an Undo button (one Ctrl+Z restores the saved sizes). */
 function noteGrown(grown: number, moved: number, canUndo: boolean) {
   if (grown <= 0) return;
-  const what = `${grown} widget${grown === 1 ? ' was' : 's were'} enlarged to the smallest size that shows ${grown === 1 ? 'its' : 'their'} content`;
-  const rest = moved ? `, and ${moved} nearby widget${moved === 1 ? '' : 's'} moved to make room.` : '.';
+  const what = `${plural(grown, 'widget')} ${grown === 1 ? 'was' : 'were'} enlarged to the smallest size that shows ${grown === 1 ? 'its' : 'their'} content`;
+  const rest = moved ? `, and ${plural(moved, 'nearby widget')} moved to make room.` : '.';
   notify(`${what}${rest}${canUndo ? shortcutLabel(' Undo (Ctrl+Z) restores the saved sizes.') : ''}`, 'info', {
     timeoutMs: 9000,
     action: canUndo ? { label: 'Undo', onClick: () => undo() } : undefined,
@@ -729,7 +730,7 @@ export function copyWidgets(tabId: string, ids: string[]) {
   } catch {
     /* clipboard permission */
   }
-  notify(shortcutLabel(`Copied ${ws.length} widget${ws.length === 1 ? '' : 's'}. Press Ctrl+V on any tab to paste.`), 'info', { timeoutMs: 2500 });
+  notify(shortcutLabel(`Copied ${plural(ws.length, 'widget')}. Press Ctrl+V on any tab to paste.`), 'info', { timeoutMs: 2500 });
 }
 
 export function pasteWidgets(tabId: string) {

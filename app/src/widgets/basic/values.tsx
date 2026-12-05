@@ -3,6 +3,7 @@ import type { TopicInfo, TopicType } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useThrottledTopic } from '../../dashboard/widgetEnv';
 import { formatValue, formatNumber } from '../../lib/format';
+import { plural } from '../../lib/text';
 import { toNumber } from '../../robot/history';
 import { cssVar } from '../../lib/theme';
 import {
@@ -85,7 +86,7 @@ function TextSettings({ config, setConfig }: WidgetSettingsProps<TextCfg>) {
           <NumberInput value={config.precision} onChange={(precision) => setConfig({ precision })} placeholder="Automatic" />
         </Field>
         <Field label="Units" hint="Shown after the value.">
-          <input className="input" value={config.units ?? ''} onChange={(e) => setConfig({ units: e.target.value })} placeholder="e.g. in, ticks/s, V" />
+          <input className="input" value={config.units ?? ''} onChange={(e) => setConfig({ units: e.target.value })} placeholder="Such as in, ticks/s, or V" />
         </Field>
       </FieldGrid>
     </>
@@ -455,7 +456,7 @@ function MultiColor({ config }: WidgetProps<{ topic: string }>) {
   return (
     <div className="bw-color" style={{ background: bg }} role="img" aria-label={`Colors ${colors.join(', ')}`} title={colors.join(', ')}>
       <span className="bw-color-chip mono">
-        {colors.length} color{colors.length === 1 ? '' : 's'}
+        {plural(colors.length, 'color')}
       </span>
     </div>
   );
@@ -463,7 +464,7 @@ function MultiColor({ config }: WidgetProps<{ topic: string }>) {
 
 export const multiColor: WidgetDefinition<{ topic: string }> = droppable<{ topic: string }>({
   type: 'multi-color-view',
-  name: 'Multi color view',
+  name: 'Multicolor view',
   category: 'Values',
   description: 'Shows a string[] of "#RRGGBB" colors as a gradient.',
   icon: '🌈',

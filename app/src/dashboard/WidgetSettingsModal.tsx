@@ -360,7 +360,7 @@ export function WidgetSettingsModal({ tabId, widgetId, onClose }: { tabId: strin
                   </option>
                 ))}
               </select>
-              <span className="hint">A longer period is lighter on the laptop. The app-wide default is in Settings → Network.</span>
+              <span className="hint">A longer period is lighter on the laptop. The app-wide default is in Settings &gt; Network.</span>
             </div>
           </>
         )}

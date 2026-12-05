@@ -374,7 +374,7 @@ function MecanumSettings({ config: raw, setConfig }: WidgetSettingsProps<Mecanum
           label={WHEEL_NAMES[w].charAt(0).toUpperCase() + WHEEL_NAMES[w].slice(1)}
           hint={
             w === 'br'
-              ? 'With the built-in names, the card reads the drive your robot code sends with Kinetic.drive(...). Without one, it reads the hardware monitor (HW/<motor>/power or /velocity) and matches motors named like leftFront, front_left, or rearRight automatically.'
+              ? 'With the built-in names, the card reads the drive your robot code sends with Kinetic.drive(...). If your code does not call it, the card reads the hardware monitor (HW/<motor>/power or /velocity) and matches motors named like leftFront, front_left, or rearRight automatically.'
               : undefined
           }
         >

@@ -359,7 +359,7 @@ function GraphSettings({ config, setConfig }: WidgetSettingsProps<GraphCfg>) {
           <input
             className="input"
             value={config.rightLabel ?? ''}
-            placeholder="e.g. Applied volts"
+            placeholder="For example: Applied volts"
             onChange={(e) => setConfig({ rightLabel: e.target.value || undefined })}
           />
         </Field>
@@ -699,7 +699,7 @@ function RangeSettings({ config, setConfig }: { config: RangeCfg; setConfig(patc
           <NumberInput value={config.max} onChange={(max) => setConfig({ max: max ?? 100 })} />
         </Field>
         <Field label="Units">
-          <input className="input" value={config.units ?? ''} placeholder="e.g. ticks/s" onChange={(e) => setConfig({ units: e.target.value })} />
+          <input className="input" value={config.units ?? ''} placeholder="Such as ticks/s" onChange={(e) => setConfig({ units: e.target.value })} />
         </Field>
         <Field label="Decimal places">
           <NumberInput value={config.precision} onChange={(precision) => setConfig({ precision })} placeholder="Automatic" />
@@ -878,7 +878,7 @@ export const gyro: WidgetDefinition<GyroCfg> = droppable<GyroCfg>({
         />
       </Field>
       <Check checked={config.ccwPositive} onChange={(ccwPositive) => setConfig({ ccwPositive })}>
-        Counter-clockwise is positive (FTC IMU, Pedro)
+        Counterclockwise is positive (FTC IMU, Pedro Pathing)
       </Check>
     </>
   ),

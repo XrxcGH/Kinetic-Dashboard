@@ -275,7 +275,7 @@ export function ShotTableEditor({
                     () => notify('Could not copy.', 'err'),
                   );
                 }}
-                title="Copy the rows as Java ({30.0, 1150.0}, ...)"
+                title="Copy the rows as Java ({30.0, 1150.0}, …)"
               >
                 <Icon name="copy" size={14} /> Copy as Java
               </button>

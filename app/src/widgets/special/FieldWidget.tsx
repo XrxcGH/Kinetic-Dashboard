@@ -32,7 +32,7 @@ import {
 import { drawLegend, mixColor, routeColors, tagGlyph, type RouteDrawInput, type RouteHit } from '../../field/routeDraw';
 import { useFieldAppDefaults } from '../../lib/appSettings';
 import { useOpModeSeen, WidgetState, type StateIconName, type WidgetStateKind } from '../basic/common';
-import { listText } from '../../lib/text';
+import { listText, plural } from '../../lib/text';
 import { leafName } from '../../lib/format';
 import type { RouteSheetData, RouteSheetField } from '../../field/fieldSheet';
 import type { RouteSheetOptions } from '../../field/fieldSheetLayout';
@@ -750,7 +750,7 @@ export function FieldView({
       if (src === 'fix') {
         const n = Math.max(1, Math.round(tags ?? 1));
         suffix = ` · tags ${n}`;
-        line = `Pose: tag fix (${n} tag${n === 1 ? '' : 's'})`;
+        line = `Pose: tag fix (${plural(n, 'tag')})`;
       } else if (src === 'odometry') {
         const since = odo.current.sinceFixSec(clk);
         suffix = since != null ? ` · odometry ${fmt1(since)} s` : ' · odometry';
@@ -917,7 +917,7 @@ export function FieldView({
     if (hp && hp[0] >= 0 && hp[1] >= 0 && hp[0] <= S && hp[1] <= S) {
       const [fx0, fy0] = toFrame(disp, S, hp[0], hp[1]);
       info.push({
-        text: small ? `x ${fx0.toFixed(0)} y ${fy0.toFixed(0)}` : `x ${fx0.toFixed(1)}  y ${fy0.toFixed(1)} in  ${tileName(S, tiles, hp[0], hp[1])}`,
+        text: small ? `x ${fx0.toFixed(0)}, y ${fy0.toFixed(0)}` : `x ${fx0.toFixed(1)}, y ${fy0.toFixed(1)} in · ${tileName(S, tiles, hp[0], hp[1])}`,
         prio: 2,
       });
     }
@@ -1184,7 +1184,7 @@ export function FieldView({
         setConfig({ markers: config.markers.filter((_, i) => i !== near) });
         return;
       }
-      const label = await askText({ title: 'Add a marker', label: 'Label (optional)', placeholder: 'e.g. start, shot spot 2', okLabel: 'Add marker' });
+      const label = await askText({ title: 'Add a marker', label: 'Label (optional)', placeholder: 'For example: start or shot spot 2', okLabel: 'Add marker' });
       if (label === null) return;
       setConfig({ markers: [...config.markers, { x: Math.round(p[0] * 10) / 10, y: Math.round(p[1] * 10) / 10, label: label.trim() }] });
     }
@@ -1227,12 +1227,12 @@ export function FieldView({
       };
   }
 
-  const routeCount = routeTopics.length ? `, ${routeTopics.length} planned route${routeTopics.length === 1 ? '' : 's'}` : '';
+  const routeCount = routeTopics.length ? `, ${plural(routeTopics.length, 'planned route')}` : '';
   const enabledKeepOuts = fp.project ? fp.project.keepOuts.filter((k) => k.enabled).length : 0;
   const keepOutsFitHere = !!fp.project && keepOutsFit(fp.project, fieldSizeOf(config));
   const keepOutsShown = config.showKeepOuts && keepOutsFitHere ? enabledKeepOuts : 0;
-  const keepOutCount = keepOutsShown ? `, ${keepOutsShown} no-go area${keepOutsShown === 1 ? '' : 's'} shown` : '';
-  const ariaLabel = `Field view, ${poseTopics.length} robot pose${poseTopics.length === 1 ? '' : 's'}, ${pathTopics.length} path${pathTopics.length === 1 ? '' : 's'}${routeCount}${keepOutCount}. ${readout}${chip ? ` ${chip.hint}` : ''}`;
+  const keepOutCount = keepOutsShown ? `, ${plural(keepOutsShown, 'no-go area')} shown` : '';
+  const ariaLabel = `Field view, ${plural(poseTopics.length, 'robot pose')}, ${plural(pathTopics.length, 'path')}${routeCount}${keepOutCount}. ${readout}${chip ? ` ${chip.hint}` : ''}`;
   const poseSourceAvail = useRobot((s) => {
     if (config.poseSource === 'off' || !mainTopic) return false;
     const p = s.values[mainTopic];

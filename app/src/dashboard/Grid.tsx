@@ -625,7 +625,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
         {
           label: 'Always use the best fit',
           text: 'Always',
-          desc: 'Skip this menu next time. Turn it back on in Settings → Layouts. Alt+drop also skips it.',
+          desc: 'Skip this menu next time. Turn it back on in Settings > Layouts. Alt+drop also skips it.',
           checked: false,
           onSelect: () => {
             writeLS(DROP_PICK_BEST_KEY, '1');

@@ -146,13 +146,13 @@ export function NewDefaultsDialog({ onClose, onReset }: { onClose(): void; onRes
       </p>
       <p>
         <strong>Open as a new layout</strong> saves your tabs, then opens the new ones as the layout "{newName}". Switch back any time
-        in Settings → Layouts.
+        in Settings &gt; Layouts.
       </p>
       <p>
         <strong>Reset to defaults</strong> replaces your tabs in this layout, after a confirmation. {shortcutLabel('Ctrl+Z')} undoes it.
       </p>
       <p>
-        <strong>Keep my tabs</strong> changes nothing. File → Open the default tabs as a new layout brings them back later.
+        <strong>Keep my tabs</strong> changes nothing. File &gt; Open the default tabs as a new layout brings them back later.
       </p>
     </Modal>
   );

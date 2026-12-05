@@ -10,6 +10,7 @@ import { createFocusRequest, useInterval } from '../lib/hooks';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { notify } from '../components/toast';
 import { shortcutLabel } from '../lib/platform';
+import { plural } from '../lib/text';
 import { setDragPayload, TOPIC_MIME } from './dragState';
 import { activeTab, addTab, addWidgetAuto, addWidgetsAuto, ensureUnlocked, useLayout } from './layoutStore';
 import { autoPopulateWidgets, bestWidget, fittingWidgets, makeInstance, topicInfoFor, widgetTopics } from './widgetFactory';
@@ -163,7 +164,7 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
       return;
     }
     addTab(f.name, widgets);
-    notify(`New tab "${f.name}" with ${widgets.length} widget${widgets.length === 1 ? '' : 's'}.`, 'ok');
+    notify(`New tab "${f.name}" with ${plural(widgets.length, 'widget')}.`, 'ok');
   };
 
   const addAllHere = (f: Folder) => {
@@ -177,7 +178,7 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
     }
     // One step: a single Ctrl+Z removes them all.
     const n = addWidgetsAuto(tab.id, list).length;
-    notify(n ? shortcutLabel(`Added ${n} widget${n === 1 ? '' : 's'} from ${f.path}. Ctrl+Z removes them.`) : `No widget fits the topics in ${f.path}.`, n ? 'ok' : 'warn', {
+    notify(n ? shortcutLabel(`Added ${plural(n, 'widget')} from ${f.path}. Ctrl+Z removes them.`) : `No widget fits the topics in ${f.path}.`, n ? 'ok' : 'warn', {
       timeoutMs: 2200,
     });
   };
@@ -191,7 +192,7 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
         items: [
           { kind: 'title', label: row.folder.path },
           { label: 'Fill a new tab', icon: <DashIcon name="layout" />, desc: `One widget per topic (${n})`, onSelect: () => populate(row.folder) },
-          { label: 'Add all to this tab', icon: <DashIcon name="plus" />, desc: `${n} widget${n === 1 ? '' : 's'} in free spots`, onSelect: () => addAllHere(row.folder) },
+          { label: 'Add all to this tab', icon: <DashIcon name="plus" />, desc: `${plural(n, 'widget')} in free spots`, onSelect: () => addAllHere(row.folder) },
           { kind: 'sep' },
           { label: open.has(row.folder.path) ? 'Collapse' : 'Expand', icon: <DashIcon name={open.has(row.folder.path) ? 'chevron' : 'caret'} />, onSelect: () => toggle(row.folder.path) },
         ],
@@ -376,7 +377,7 @@ function routeValueText(value: unknown): string {
   if (!plan) return 'No plan';
   const n = plan.steps.length;
   const title = plan.name ?? plan.id;
-  return `${n} ${n === 1 ? 'step' : 'steps'}${title ? ` · ${title}` : ''}`;
+  return `${plural(n, 'step')}${title ? ` · ${title}` : ''}`;
 }
 
 const TopicRow = memo(function TopicRow({
