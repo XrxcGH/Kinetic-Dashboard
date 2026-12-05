@@ -9,7 +9,7 @@ Kinetic ships the **BIOBUZZ 2026-27** pack. This guide is for anyone who wants t
 | Kind | Where it lives | Notes |
 |---|---|---|
 | Shipped | Inside Kinetic | Never written. An update of Kinetic can bring a newer copy. |
-| Imported | The desktop app: `seasons/<pack id>.season.json` in Kinetic's app data folder (**Settings → Developer → App data folder**). A browser: the browser's storage. | **Import pack…** in Season rules adds one; **Remove imported pack** moves it to the trash. A pack with the same id as a shipped pack is refused, so an edited pack is always a copy with its own id. |
+| Imported | The desktop app: `seasons/<pack id>.season.json` in Kinetic's app data folder (**Settings > Developer > App data folder**). A browser: the browser's storage. | **Import pack…** in Season rules adds one; **Remove imported pack** moves it to the trash. A pack with the same id as a shipped pack is refused, so an edited pack is always a copy with its own id. |
 
 Kinetic never downloads rules. A pack changes only when you import one or update Kinetic.
 
@@ -18,7 +18,7 @@ Kinetic never downloads rules. A pack changes only when you import one or update
 The first of these wins:
 
 1. The project's `kinetic.project.json` has a `season` key with a pack id, or `"none"`. Season rules then says **Set by kinetic.project.json**, and the choice there is locked. A project that names a pack you do not have gets a warning, and the next rule applies. The robot does not read this key.
-2. The choice in **Settings → Project → Season rules**: a pack, or **None (no scoring; standard timings)**.
+2. The choice in **Settings > Project > Season rules**: a pack, or **None (no scoring; standard timings)**.
 3. **Automatic**: the shipped pack whose `activeFrom` to `activeTo` dates include today, else the newest shipped pack.
 
 A pack with errors can never be active. With **None**, Kinetic uses the standard timings: AUTO 30 s, no transition, TELEOP 120 s, and an **Endgame** cue at 20 s left.
@@ -81,7 +81,7 @@ Any other key (such as `note`, which the BIOBUZZ pack uses to cite the manual's 
 | `unlock` | `{ phase, remainingS }`: the control stays off until then, with the reason. |
 | `sides` | `both`: pieces of either alliance count. Default `own`. |
 | `levels`, `allianceBonus` | For `levels`: `[{ id, label, points }]`, and a bonus `{ when: { allRobots: <level id> }, points }`. |
-| `stack` | For `stack`: `{ count, names, elements, perElementIfOwned, owner: { by: "topmost", element }, bottomBonus? }`. The owner is the alliance of the top-most piece of `owner.element`. |
+| `stack` | For `stack`: `{ count, names, elements, perElementIfOwned, owner: { by: "topmost", element }, bottomBonus? }`. The owner is the alliance of the topmost piece of `owner.element`. |
 | `pattern` | For `pattern`: `{ slots, setup, perMatch: { auto?, teleop? } }`, compared with the `matchSetup` choice named by `setup`. |
 
 ### Metrics
