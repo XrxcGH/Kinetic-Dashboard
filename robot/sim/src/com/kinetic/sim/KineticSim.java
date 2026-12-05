@@ -247,9 +247,9 @@ public final class KineticSim {
     // devices: name -> {power, positionTicks, velocityTps}
     final Map<String, double[]> motors = new LinkedHashMap<String, double[]>();
     final Map<String, double[]> crServos = new LinkedHashMap<String, double[]>();
-    // device tester commands: name -> {prop code, value, time}
+    // Device Tester commands: name -> {prop code, value, time}
     final ConcurrentHashMap<String, double[]> testerCmds = new ConcurrentHashMap<String, double[]>();
-    // device tester guard (DIAGNOSTICS-SPEC §3.4): one PowerGuard per tester run (new at INIT), fed on the sim thread
+    // Device Tester guard (DIAGNOSTICS-SPEC §3.4): one PowerGuard per tester run (new at INIT), fed on the sim thread
     // with simHubs as its HubReader; the hub current alert and motor disable are simulated (see applyTesterCommands)
     volatile PowerGuard.Settings testerSettings = new PowerGuard.Settings();
     volatile PowerGuard testerGuard = new PowerGuard(testerSettings);
@@ -415,31 +415,31 @@ public final class KineticSim {
                 }
             } else if (a.equals("--help") || a.equals("-h")) {
                 System.out.println("Usage: KineticSim [--port 5810] [--fallback-port 5812] [--port-busy] [--source DIR]"
-                        + " [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist ID,ID,...]"
+                        + " [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist IDS]"
                         + " [--profile demo|drive|mechanisms] [--motor-catalog FILE] [--seed N] [--hubs N]"
-                        + " [--faults all|NAME,NAME,...]");
-                System.out.println("  --fallback-port N  the port to use when --port is in use (default "
+                        + " [--faults F]");
+                usage("--fallback-port N", "the port to use when --port is in use (default "
                         + KineticCore.FALLBACK_PORT + ")");
-                System.out.println("  --port-busy        hold --port with a stand-in server that answers 404, so the"
-                        + " simulator starts on the fallback port");
-                System.out.println("  --coexist IDS      report these tool ids (comma-separated, for example"
+                usage("--port-busy", "hold --port with a stand-in server that answers 404, so the simulator"
+                        + " starts on the fallback port");
+                usage("--coexist IDS", "report these tool ids (comma-separated, for example"
                         + " ftcDashboard,panels,nextFtc) in hello.coexist");
-                System.out.println("  --demo-gamepad  start with the \"" + DEMO_GAMEPAD + "\" toggle on: the gamepad"
-                        + " monitor shows moving demo input (the robot does not move)");
-                System.out.println("  --profile P        demo (default): the demo robot; drive: adds the \""
-                        + KineticCore.DRIVE_TUNING_OPMODE + "\" OpMode on a simulated mecanum drive; mechanisms: adds the"
-                        + " \"" + KineticCore.MECHANISM_TUNING_OPMODE + "\" OpMode, a two-motor lift with a limit switch,"
-                        + " an arm, a wrist servo, and a launcher flywheel (default --hubs 3)");
-                System.out.println("  --motor-catalog F  motor catalog JSON for the physics profiles (the run-sim"
-                        + " scripts pass app/shared/motorCatalog.json when it exists)");
-                System.out.println("  --seed N           seed of every noise source (default " + SIM_SEED
-                        + " for the demo, 1 for the other profiles)");
-                System.out.println("  --hubs N           1 to " + SimHubs.MAX_HUBS + " hubs (default "
-                        + SimHubs.DEFAULT_HUBS + ", " + MechanismRig.HUBS + " with --profile mechanisms): 1 is the"
-                        + " Control Hub only (the flywheel and intake motor then report no hub), 3 adds \"Expansion Hub 3\", and 4 adds a fourth hub with a long name"
-                        + " (for layout checks)");
-                System.out.println("  --faults F         turn fault toggles on at start: all, or a comma-separated list"
-                        + " of " + String.join(", ", SimHubs.FAULTS) + "; the brownout then repeats every "
+                usage("--demo-gamepad", "start with the \"" + DEMO_GAMEPAD + "\" toggle on: the gamepad monitor"
+                        + " shows moving demo input (the robot does not move)");
+                usage("--profile P", "demo (default): the demo robot; drive: adds the \""
+                        + KineticCore.DRIVE_TUNING_OPMODE + "\" OpMode on a simulated mecanum drive; mechanisms: adds"
+                        + " the \"" + KineticCore.MECHANISM_TUNING_OPMODE + "\" OpMode, a two-motor lift with a limit"
+                        + " switch, an arm, a wrist servo, and a launcher flywheel (default --hubs 3)");
+                usage("--motor-catalog F", "motor catalog JSON for the physics profiles (the run-sim scripts pass"
+                        + " app/shared/motorCatalog.json when it exists)");
+                usage("--seed N", "seed of every noise source (default " + SIM_SEED + " for the demo, 1 for the"
+                        + " other profiles)");
+                usage("--hubs N", "1 to " + SimHubs.MAX_HUBS + " hubs (default " + SimHubs.DEFAULT_HUBS + ", "
+                        + MechanismRig.HUBS + " with --profile mechanisms): 1 is the Control Hub only (the flywheel"
+                        + " and intake motor then report no hub), 3 adds \"Expansion Hub 3\", and 4 adds a fourth hub"
+                        + " with a long name (for layout checks)");
+                usage("--faults F", "turn fault toggles on at start: all, or a comma-separated list of "
+                        + String.join(", ", SimHubs.FAULTS) + "; the brownout then repeats every "
                         + fmt0(SimHubs.BROWNOUT_REPEAT_SEC) + " s (for UI audits)");
                 System.out.println("  Fault toggles (Sim/Fault/...) and the \"" + SimHubs.LOOP_DELAY + "\" number can"
                         + " also be changed from the app while the simulator runs.");
@@ -666,11 +666,12 @@ public final class KineticSim {
         }
         core.refreshDevices();
         System.out.println();
-        System.out.println("Kinetic simulator running: http://localhost:" + core.port() + "/  (WebSocket ws://localhost:"
+        System.out.println("Kinetic simulator running: http://localhost:" + core.port() + "/ (WebSocket ws://localhost:"
                 + core.port() + "/ws), port reason: " + core.portReason());
-        System.out.println("Storage: " + storage.getAbsolutePath() + (source != null ? "   Source: " + source : ""));
-        System.out.println("Hubs: " + String.join(", ", simHubs.hubNames()) + (simHubs.startOn.isEmpty() ? ""
-                : "   Faults on at start: " + String.join(", ", simHubs.startOn)));
+        System.out.println("Storage: " + storage.getAbsolutePath());
+        if (source != null) System.out.println("Source: " + source);
+        System.out.println("Hubs: " + String.join(", ", simHubs.hubNames()));
+        if (!simHubs.startOn.isEmpty()) System.out.println("Faults on at start: " + String.join(", ", simHubs.startOn));
         System.out.println("Press Ctrl+C to stop.");
         System.out.println();
 
@@ -1009,7 +1010,7 @@ public final class KineticSim {
             b.score(RED_GOAL_X, RED_GOAL_Y, 4, "Shoot 4 at the UP cell")
                     .drive("Along the wall", RED_START_H, CORRIDOR_X, SLIDE_Y)
                     .drive("Up the corridor", RED_START_H, CORRIDOR_X, CORRIDOR_END_Y)
-                    .note("Backwards (the shooter end first) up the left corridor, clear of the HIVE.")
+                    .note("Backward (the shooter end first) up the left corridor, clear of the HIVE.")
                     .drive("Into the LOADING ZONE", PARK_H, PARK_X, PARK_Y)
                     .park().note("In the LOADING ZONE, 4 in off the alliance wall.");
         } else {
@@ -1018,7 +1019,7 @@ public final class KineticSim {
                     .score(RED_GOAL_X, RED_GOAL_Y, 4, "Shoot 4 at the UP cell")
                     .drive("To the FLOWER on the alliance wall", Math.PI, CORRIDOR_X, 30, FLOWER_STANCE_X, FLOWER_Y)
                     .intake(FLOWER_X, FLOWER_Y, 3, "Intake FLOWER (+3)").error()
-                    .note("The team's route checker flags FLOWER pick-ups (ERROR until the wheel reach is measured).")
+                    .note("The team's route checker flags FLOWER pickups (ERROR until the wheel reach is measured).")
                     .drive("Back to the shooting spot", RED_START_H, CORRIDOR_X, 30, RED_START_X, RED_START_Y + 4)
                     .score(RED_GOAL_X, RED_GOAL_Y, 3, "Shoot 3 at the UP cell")
                     .end();
@@ -1742,7 +1743,11 @@ public final class KineticSim {
         List<String[]> items = new ArrayList<String[]>();
         List<Object[]> caps = new ArrayList<Object[]>();
         boolean init = "INIT".equals(state);
-        if (init) {
+        // the built-in OpModes and Kinetic autos write their own lines, as on a robot (no generic status line)
+        boolean builtIn = isKineticAuto(active) || KineticCore.DEVICE_TESTER_OPMODE.equals(active)
+                || (mechRig != null && KineticCore.MECHANISM_TUNING_OPMODE.equals(active))
+                || (driveRig != null && KineticCore.DRIVE_TUNING_OPMODE.equals(active));
+        if (init && !builtIn) {
             add(items, caps, "Status", "Initialized; press START", null);
             if (isAuto(active)) {
                 add(items, caps, "Route", route, null);
@@ -1751,31 +1756,41 @@ public final class KineticSim {
         }
         if (isKineticAuto(active)) simAuto.telemetry(items, caps, init);
         if (KineticCore.DEVICE_TESTER_OPMODE.equals(active)) {
-            add(items, caps, "Device Tester", "Send commands from Kinetic (Devices tab).", null);
+            // the robot's lines (KineticDeviceTester.showTelemetry), in its order
+            items.add(new String[]{null, "Kinetic Device Tester (" + (init ? "INIT" : "running") + ")"});
+            items.add(new String[]{null, "Use the Device Tester on the Hardware page in Kinetic to drive one motor or"
+                    + " servo at a time."});
+            items.add(new String[]{null, "Motors and continuous servos stop when no command arrives for 1 second."});
             PowerGuard.Trip trip = testerGuard.tripped();
             if (trip != null) add(items, caps, "Fault", trip.message, null);
             if (testerBatteryNote != null) add(items, caps, "Battery", testerBatteryNote, null);
             PowerGuard.Settings ts = testerSettings;
             add(items, caps, "Current limit", ts.currentCheck ? String.format(Locale.US, "%.1f A", ts.motorAmps) : "off",
                     null);
+            add(items, caps, "Last", testerLast != null ? testerLast : "Waiting for commands", null);
+            int devices = 0;
             for (Map.Entry<String, double[]> e : testerCmds.entrySet()) {
-                add(items, caps, e.getKey(), String.format(Locale.US, "%s %.2f", propName((int) e.getValue()[0]),
-                        e.getValue()[1]), null);
+                double[] c = e.getValue();
+                add(items, caps, e.getKey(), c[0] == P_POWER ? "power " + format3(c[1])
+                        : "velocity " + String.format(Locale.US, "%.0f", c[1]) + " ticks/s", null);
+                devices++;
             }
             TesterRun run = testerRun;
             if (run != null) {
-                add(items, caps, run.b == null ? "Sign check" : "Pair nudge", (run.b == null ? run.a
-                        : run.a + " and " + run.b) + " at power " + format3(run.power), null);
+                String what = (run.b == null ? "sign check" : "pair nudge") + " at power " + format3(run.power);
+                add(items, caps, run.a, what, null);
+                if (run.b != null) add(items, caps, run.b, what, null);
+                devices++;
             }
+            if (devices == 0) items.add(new String[]{null, "No device is active."});
             for (Map.Entry<String, double[]> e : testerClamps.entrySet()) {
                 add(items, caps, e.getKey() + " range", format3(e.getValue()[0]) + " to " + format3(e.getValue()[1]),
                         null);
             }
-            String last = testerLast;
-            if (last != null) add(items, caps, "Last", last, null);
-            items.add(new String[]{null, "Motors stop 1 s after the last power command (dead-man)."});
         } else if (mechRig != null && KineticCore.MECHANISM_TUNING_OPMODE.equals(active)) {
             items.add(new String[]{null, mechRig.telemetryLine(!init)});
+        } else if (driveRig != null && KineticCore.DRIVE_TUNING_OPMODE.equals(active)) {
+            items.add(new String[]{null, driveRig.telemetryLine(!init)});
         } else {
             add(items, caps, "Flywheel", String.format(Locale.US, "%.0f / %.0f tps%s", flywheelTps, targetTps,
                     atSpeed ? " (at speed)" : ""), null);
@@ -1921,7 +1936,7 @@ public final class KineticSim {
      * {@code hubWarning} adds {@link #warningText()} to {@code Robot/HubWarnings}. The fault hub is "Expansion Hub 2"
      * (the Control Hub with --hubs 1).
      *
-     * <p>It is also the {@link HubReader} the device tester's {@link PowerGuard} reads ({@link #hubNames},
+     * <p>It is also the {@link HubReader} the Device Tester's {@link PowerGuard} reads ({@link #hubNames},
      * {@link #inputVolts}, {@link #notResponding}, {@link #motorAmps}, {@link #warnings}); {@link #overCurrentOn} is the
      * fault's current-alert flag.
      */
@@ -2215,7 +2230,7 @@ public final class KineticSim {
             minInputV.clear();
         }
 
-        // ---- HubReader (the device tester's guard; any thread: reads the snapshot and the volatile fault flags)
+        // ---- HubReader (the Device Tester's guard; any thread: reads the snapshot and the volatile fault flags)
 
         @Override
         public List<String> hubNames() {
@@ -2307,10 +2322,6 @@ public final class KineticSim {
     }
 
     static final int P_POWER = 1, P_VELOCITY = 2;
-
-    static String propName(int p) {
-        return p == P_POWER ? "power" : "velocity";
-    }
 
     // ---- Device Tester checks and servo setup: the same limits, texts, and topics as KineticDeviceTester (plan item 7a
     // L5 and S4; DEVICE_TESTER_CHECKS, SIGN_CHECK_RESULTS, and TESTER_PAIR_RESULT_TOPIC in app/shared/protocol.ts)
@@ -2421,7 +2432,7 @@ public final class KineticSim {
             for (DeviceInfo d : devices()) {
                 if (d.name.equals(name)) {
                     throw new IllegalArgumentException("'" + name + "' (" + d.type + ") is not a motor, servo, or"
-                            + " continuous servo; the device tester drives only those");
+                            + " continuous servo; the Device Tester drives only those");
                 }
             }
             throw new IllegalArgumentException("No motor, servo, or continuous servo named '" + name
@@ -2441,9 +2452,11 @@ public final class KineticSim {
         if ("power".equals(prop)) {
             double v = clamp(value, -1, 1);
             testerCmds.put(name, new double[]{P_POWER, v, t()});
+            testerLast = name + ": power " + format3(v); // the robot's Last line
             return name + " power = " + format3(value);
         }
         testerCmds.put(name, new double[]{P_VELOCITY, value, t()});
+        testerLast = name + ": velocity " + String.format(Locale.US, "%.0f", value) + " ticks/s";
         return name + " velocity = " + format3(value);
     }
 
@@ -2877,12 +2890,14 @@ public final class KineticSim {
         TesterRun run = testerRun;
         if (run != null && testerInterrupts(run, now)) testerCancelRun();
         boolean powered = false;
+        List<String> deadman = new ArrayList<String>();
         for (Map.Entry<String, double[]> e : testerCmds.entrySet()) {
             String name = e.getKey();
             double[] cmd = e.getValue();
             if (now - cmd[2] > 1.0) {
                 testerCmds.remove(name);
                 core.log("info", "telemetry", name + " stopped (no command for 1 s)");
+                if (cmd[1] != 0) deadman.add(name);
                 continue;
             }
             boolean nonzero = cmd[1] != 0;
@@ -2900,6 +2915,7 @@ public final class KineticSim {
                 if (m != null && testerSettings.currentCheck) testerAlertArmed.add(name);
             }
         }
+        if (!deadman.isEmpty()) testerLast = "Dead-man stop: " + deadman; // the robot's text
         run = testerRun;
         if (run != null && !testerStepRun(run)) {
             motors.get(run.a)[0] = run.power;
@@ -3302,6 +3318,18 @@ public final class KineticSim {
 
         public KineticTestRunner runner() {
             return runner;
+        }
+
+        /** The Driver Station line of "Kinetic Drive Tuning", like the robot's OpMode (KineticDriveTuning.showLine). */
+        String telemetryLine(boolean started) {
+            KineticTestRunner r = runner;
+            String test = r == null ? null : r.runningTest();
+            PowerGuard.Trip fault = r == null ? null : r.fault();
+            if (test != null) return "Running " + test + ". STOP on the Driver Station or in Kinetic stops it.";
+            if (fault != null) return "Stopped by a fault: " + fault.message;
+            return "Ready (" + (started ? "running" : "INIT") + "): start a test on Kinetic's Drive Tuning page ("
+                    + io.motorCount() + (plant.truth().tank ? " tank" : " mecanum") + " motors, localizer "
+                    + plant.localizerKind() + ", IMU)."; // the simulated drive always has an IMU
         }
 
         /** The {@code simFault} handler: drive and power flags (and the mechanism ones, which the drive ignores). */
@@ -3916,7 +3944,8 @@ public final class KineticSim {
             if (test != null) {
                 SimTuneIO io = devices.last();
                 String what = io == null ? "" : io.summary();
-                return "Running " + test + (what.isEmpty() ? "" : " on " + what) + ". STOP in Kinetic stops it.";
+                return "Running " + test + (what.isEmpty() ? "" : " on " + what)
+                        + ". STOP on the Driver Station or in Kinetic stops it.";
             }
             if (fault != null) return "Stopped by a fault: " + fault.message;
             return "Ready (" + (started ? "running" : "INIT") + "): start a test on Kinetic's Mechanisms page.";
@@ -4207,5 +4236,10 @@ public final class KineticSim {
 
     static String fmt0(double v) {
         return String.format(Locale.US, "%.0f", v);
+    }
+
+    /** One option line of --help: the option, padded to a column, then what it does. */
+    private static void usage(String option, String text) {
+        System.out.println(String.format(Locale.US, "  %-18s %s", option, text));
     }
 }

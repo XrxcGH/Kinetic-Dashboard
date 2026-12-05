@@ -93,8 +93,8 @@ final class FakeCamera implements HttpHandler {
             // overlay text
             g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
             g.setColor(new Color(220, 220, 220));
-            g.drawString("LIMELIGHT (SIM)  " + fmt.format(new Date()), 6, 14);
-            g.drawString(sim.llValid ? String.format("tags %d  tx %6.2f  ty %6.2f  ta %5.2f", ids.length, tx, ty, ta)
+            g.drawString("LIMELIGHT (SIM) " + fmt.format(new Date()), 6, 14);
+            g.drawString(sim.llValid ? String.format("tags %d, tx %.2f, ty %.2f, ta %.2f", ids.length, tx, ty, ta)
                     : "no target", 6, 232);
         } finally {
             g.dispose();
