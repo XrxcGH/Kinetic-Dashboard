@@ -13,7 +13,9 @@
  *   - `layoutMarkLabels`: the one collision-aware label layout for mark labels (no second copy anywhere).
  *   - `phaseBands`: match phase bands (AUTO, transition, TELEOP) from `practice` phase marks.
  *   - `registerMarkSource` / `createMarkSource`: live mark sources (marks made this session, drawn on live graphs before
- *     a recording is saved). The practice clock registers first; mechanism tuning adds its own later.
+ *     a recording is saved). The practice clock registers its own; `tuningMarkSource` (gain changes and test start and
+ *     stop, from robot/testSession.ts) and `robotMarkSource` (`Kinetic.mark`, from dashboard/robotEvents.ts) are the
+ *     other two, with the pure mark makers `gainMark`, `testMarksBetween`, and `addRobotLogMarks`.
  *   - `setReplayMarks` / `useReplayMarks`: the marks of the recording being replayed, for the replay bar (the robot store's
  *     replay state carries no marks). The Logs page sets them right before `startReplay` and clears them when replay ends.
  * And the one marker renderer (item 7b plan S7b), at the end of this file:
@@ -350,6 +352,217 @@ export function createMarkSource(id: string, limit = 2000): OwnedMarkSource {
       emit();
     },
   };
+}
+
+// ------------------------------------------------------------------------------------------------ tuning and robot marks
+
+// MECHANISM-TOOLS-SPEC §4.6.4 (item 10 plan S30). The app marks the gain changes it sends (kind `gain`, "kP 0.010 →
+// 0.020") and test start and stop from its own command history (kind `test`); robot/testSession.ts writes both through
+// `addMark` (robot/recorder.ts) and into the live source below. The robot's `Kinetic.mark(label)` log messages (source
+// `mark`, kind `robot`) are already in a recording as log lines (the reader turns them into marks), so
+// dashboard/robotEvents.ts adds them to their own live source only. The renderer below draws all of them; there is no
+// second one.
+
+/** The live mark source id of tuning marks: gain changes the app sent and test start and stop. */
+export const TUNING_MARK_SOURCE = 'mechanism-tuning';
+/** The live mark source id of the robot's `Kinetic.mark` messages. */
+export const ROBOT_LIVE_MARK_SOURCE = 'robot-marks';
+
+/** A source made and registered on first use, so nothing is drawn or registered until the first mark. */
+function lazySource(id: string): () => OwnedMarkSource {
+  let source: OwnedMarkSource | null = null;
+  return () => {
+    if (!source) {
+      source = createMarkSource(id);
+      registerMarkSource(source);
+    }
+    return source;
+  };
+}
+
+/** The live source of tuning marks (created and registered on first use). */
+export const tuningMarkSource: () => OwnedMarkSource = lazySource(TUNING_MARK_SOURCE);
+/** The live source of `Kinetic.mark` messages (created and registered on first use). */
+export const robotMarkSource: () => OwnedMarkSource = lazySource(ROBOT_LIVE_MARK_SOURCE);
+
+/**
+ * Significant digits a gain value shows in a mark label: at least the minimum, and up to the maximum when the value
+ * needs them (0.0105 shows as 0.0105, not 0.011); more only when two values would still read the same.
+ */
+const GAIN_MIN_SIG = 2;
+const GAIN_MAX_SIG = 4;
+const GAIN_MAX_DECIMALS = 8;
+
+function finiteNumber(v: unknown): number | undefined {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function decimalsForSig(v: number, sig: number): number {
+  return Math.max(0, Math.min(GAIN_MAX_DECIMALS, sig - 1 - Math.floor(Math.log10(Math.abs(v)))));
+}
+
+/** The fewest decimals (from GAIN_MIN_SIG to GAIN_MAX_SIG significant digits) that show `v` exactly. */
+function decimalsFor(v: number): number {
+  if (v === 0) return 0;
+  const lo = decimalsForSig(v, GAIN_MIN_SIG);
+  const hi = decimalsForSig(v, GAIN_MAX_SIG);
+  for (let d = lo; d < hi; d++) if (Math.abs(Number(v.toFixed(d)) - v) <= Math.abs(v) * 1e-9) return d;
+  return hi;
+}
+
+/**
+ * The "before → after" text of a gain change, both values with the same decimals: "0.010 → 0.020", "1.5 → 2.0",
+ * "0.0012 → 0.0013", "0.0100 → 0.0105" (more decimals until the two differ). An unknown `before` gives "→ 0.020".
+ */
+export function gainChangeText(before: unknown, after: unknown): string {
+  const b = finiteNumber(before);
+  const a = finiteNumber(after);
+  if (a === undefined) return before == null ? `→ ${String(after)}` : `${String(before)} → ${String(after)}`;
+  let d = Math.max(decimalsFor(a), b === undefined ? 0 : decimalsFor(b));
+  if (b !== undefined && b !== a) while (d < GAIN_MAX_DECIMALS && b.toFixed(d) === a.toFixed(d)) d++;
+  return b === undefined ? `→ ${a.toFixed(d)}` : `${b.toFixed(d)} → ${a.toFixed(d)}`;
+}
+
+/** The short name of a value target for a mark label: the last part of its path ("Lift/kP" → "kP"). */
+export function gainNameOf(target: { id: string; path?: string }): string {
+  const full = target.path || target.id;
+  const parts = full.split(/[/.]/).filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : full;
+}
+
+/** False when `after` is the value `before` already was (two equal numbers, or the same value): nothing changed. */
+export function isGainChange(before: unknown, after: unknown): boolean {
+  const b = finiteNumber(before);
+  const a = finiteNumber(after);
+  if (a !== undefined && b !== undefined) return a !== b;
+  return !Object.is(before, after);
+}
+
+/** A `gain` mark: "kP 0.010 → 0.020", with the name and both values in `data`. */
+export function gainMark(name: string, before: unknown, after: unknown, data?: MarkData): Mark {
+  const d: MarkData = { ...data, name, after };
+  const b = finiteNumber(before);
+  if (b !== undefined) d.before = b;
+  else if (before != null) d.before = before;
+  return { kind: 'gain', label: `${name} ${gainChangeText(before, after)}`, data: d };
+}
+
+/** How a test run ended, for its end mark: refused = the robot never started it. */
+export type TestOutcome = 'done' | 'stopped' | 'fault' | 'refused';
+
+/** What the test marks read from the test session's state (robot/testSessionCore.ts `TestSessionState`). */
+export interface TestRunView {
+  phase: string;
+  test: string | null;
+  target: { kind: string; group?: string } | null;
+  /** Local ms (the recorder's clock) when the test was started from the app; null when idle. */
+  startedAt: number | null;
+  stopReason?: string | null;
+  error?: string | null;
+  fault?: { message?: string } | null;
+}
+
+const TEST_ACTIVE_PHASES: ReadonlySet<string> = new Set(['starting', 'running', 'stopping']);
+
+const TEST_EVENT_WORDS: Record<'start' | TestOutcome, string> = {
+  start: 'Test start',
+  done: 'Test done',
+  stopped: 'Test stopped',
+  fault: 'Test fault',
+  refused: 'Test refused',
+};
+
+/**
+ * A test id in plain words for a mark label: an id in capitals ("SETPOINT_RUN", "MAX_SPEED") reads "setpoint run" and
+ * "max speed"; any other id is kept as it is.
+ */
+export function testWords(test: string): string {
+  return /^[A-Z][A-Z0-9_]*$/.test(test) ? test.toLowerCase().replace(/_+/g, ' ').trim() : test;
+}
+
+/** The plain name of a test for its marks ("Forward push"), or undefined to use `testWords` of its id. */
+export type TestNameOf = (test: string, target: { kind: string; group?: string } | null) => string | undefined;
+
+/**
+ * A `test` mark: "Test start: Lift step", "Test stopped: Lift step", with the details in `data`. A mechanism test shows
+ * the mechanism's name (its group); a drive test does not (its group is the drive library's profile id). `nameOf` gives
+ * the test's plain name (Drive Tuning's test names); without one the id reads in plain words (`testWords`).
+ */
+export function testMark(
+  event: 'start' | TestOutcome,
+  run: { test: string | null; target: { kind: string; group?: string } | null },
+  reason?: string | null,
+  nameOf?: TestNameOf,
+): Mark {
+  const name = run.test ? (nameOf?.(run.test, run.target) ?? testWords(run.test)) : null;
+  const group = run.target?.kind === 'drive' ? null : run.target?.group;
+  const what = [group, name].filter((s): s is string => !!s).join(' ');
+  const data: MarkData = { event, test: run.test ?? null, kind: run.target?.kind ?? null, group: run.target?.group ?? null };
+  if (reason) data.reason = reason;
+  return { kind: 'test', label: what ? `${TEST_EVENT_WORDS[event]}: ${what}` : TEST_EVENT_WORDS[event], data };
+}
+
+/**
+ * The test marks for one change of the test session's state: a start mark when a start command went out (at its
+ * `startedAt`) and an end mark when a run that was starting, running, or stopping ended (at `now`). Pure.
+ */
+export function testMarksBetween(prev: TestRunView, next: TestRunView, now: number, nameOf?: TestNameOf): TimedMark[] {
+  const out: TimedMark[] = [];
+  const started = next.phase === 'starting' && next.startedAt != null && next.startedAt !== prev.startedAt;
+  const wasActive = TEST_ACTIVE_PHASES.has(prev.phase);
+  if (wasActive && (started || !TEST_ACTIVE_PHASES.has(next.phase))) {
+    let outcome: TestOutcome;
+    let reason: string | null | undefined;
+    if (started) {
+      outcome = 'stopped';
+    } else if (next.phase === 'done' || next.phase === 'stopped' || next.phase === 'fault') {
+      outcome = next.phase;
+      reason = next.phase === 'fault' ? (next.fault?.message ?? next.stopReason) : next.phase === 'stopped' ? next.stopReason : null;
+    } else {
+      outcome = prev.phase === 'starting' ? 'refused' : 'stopped';
+      reason = outcome === 'refused' ? next.error : next.stopReason;
+    }
+    const run = { test: prev.test ?? next.test, target: prev.target ?? next.target };
+    out.push({ ...testMark(outcome, run, reason, nameOf), lt: started ? (next.startedAt as number) : now });
+  }
+  if (started) out.push({ ...testMark('start', next, null, nameOf), lt: next.startedAt as number });
+  return out;
+}
+
+/** The `robot` mark of a robot log message from `Kinetic.mark` (source `mark`), else null. */
+export function robotLogMark(log: { src?: unknown; msg?: unknown }): Mark | null {
+  if (log.src !== ROBOT_MARK_SOURCE || typeof log.msg !== 'string') return null;
+  return { kind: 'robot', label: log.msg };
+}
+
+/**
+ * Adds the `Kinetic.mark` messages among new robot log messages to the live robot mark source; returns how many were
+ * added. `robotNow` (robot ms, `robotNowMs()`) and `localNow` (`performance.now()`) are read at the same moment and place
+ * each mark at its robot time on the local clock. A message seen before (the connect backlog after a reconnect) is not
+ * added again.
+ */
+export function addRobotLogMarks(
+  logs: readonly { ts: number; src: string; msg: string }[],
+  robotNow: number,
+  localNow: number,
+  source: OwnedMarkSource = robotMarkSource(),
+): number {
+  let added = 0;
+  for (const log of logs) {
+    const mark = robotLogMark(log);
+    if (!mark) continue;
+    const ts = Number.isFinite(log.ts) ? log.ts : null;
+    if (ts != null) {
+      const known = source.getMarks().some((m) => m.data?.ts === ts && m.label === mark.label);
+      if (known) continue;
+      mark.data = { ts };
+    }
+    const lt = ts != null && robotNow > 0 ? Math.min(localNow, localNow - (robotNow - ts)) : localNow;
+    source.add(mark, lt);
+    added++;
+  }
+  return added;
 }
 
 // ------------------------------------------------------------------------------------------------ replay marks
