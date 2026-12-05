@@ -141,7 +141,7 @@ export function OpModeRunner({
         </select>
       </label>
       <div className="sp-runner-step">
-        <span className="sp-step-num">Step 2 · INIT, then start</span>
+        <span className="sp-step-num">Step 2 · INIT, then START</span>
         <div className="sp-steps" role="group" aria-label="OpMode controls">
           <button className={`btn primary sp-big-btn op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!sel || !connected || !!busy || running} onClick={() => act('init', sel)} title={sel ? `Initialize ${sel}` : 'Choose an OpMode first'}>
             <Icon name="power" size={18} /> INIT

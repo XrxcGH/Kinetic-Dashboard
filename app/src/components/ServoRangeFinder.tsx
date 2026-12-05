@@ -301,7 +301,7 @@ export function ServoRangeFinder({
           </button>
         )}
       </div>
-      {pwmOn === false && <p className="srf-hint">PWM is off: the servo is limp. PWM on, or any move, makes it hold a position again.</p>}
+      {pwmOn === false && <p className="srf-hint">PWM is off: the servo is limp. Press PWM on, or move the servo, to make it hold a position again.</p>}
       {compact ? (
         <details className="sp-details srf-more">
           <summary>Positions, feedback, and PWM</summary>

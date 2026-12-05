@@ -5,6 +5,7 @@ import type { UpdateStatus } from '@shared/ipc';
 import { isElectron, native, onNative } from '../../lib/ipc';
 import { useRobot } from '../../robot/store';
 import { activeOpModeName } from '../../robot/selectors';
+import { plural } from '../../lib/text';
 
 /** Notes shown in the "what's new" dialog. */
 export interface NotesView {
@@ -86,8 +87,8 @@ export function formatAgo(ms: number | null, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - ms) / 1000));
   if (s < 60) return 'Just now';
   const m = Math.round(s / 60);
-  if (m < 60) return `${m} minute${m === 1 ? '' : 's'} ago`;
+  if (m < 60) return `${plural(m, 'minute')} ago`;
   const h = Math.round(m / 60);
-  if (h < 24) return `${h} hour${h === 1 ? '' : 's'} ago`;
+  if (h < 24) return `${plural(h, 'hour')} ago`;
   return new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }

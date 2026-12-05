@@ -1,6 +1,0 @@
-[
-  {"file":"app/src/components/pickers.tsx","rule":"plain-latin","match":"e.g.","text":"Search tunables (e.g. FLYWHEEL P, kP, PIDF)…"},
-  {"file":"app/src/components/tunables/TunableEditor.tsx","rule":"double-space","match":"X  (Shift:","text":"+ X  (Shift: x10, Alt: /10)"},
-  {"file":"app/src/components/tunables/TunableEditor.tsx","rule":"double-space","match":"X  (Shift:","text":"- X  (Shift: x10, Alt: /10)"},
-  {"file":"app/src/shell/StatusBar.tsx","rule":"sentence-case","match":"Fault: XX.X Open the Hubs card on the Hardware page","text":"Fault: XX.X Open the Hubs card on the Hardware page"}
-]
