@@ -1,0 +1,3 @@
+[
+  {"file":"docs/changelog.md","rule":"oxford-comma","match":"stays the default and","text":"Themes: **Settings > Appearance > Theme** has nine presets, each a primary color (the title bars, the tab strip, and the window tint) with a matching accent (links, focus rings, selections, and primary buttons). Iris, the Kinetic purple, stays the default and looks the same as before."}
+]

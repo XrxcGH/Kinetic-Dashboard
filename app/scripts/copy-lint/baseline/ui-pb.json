@@ -1,0 +1,20 @@
+[
+  {"file":"app/src/pages/HardwarePage.tsx","rule":"oxford-comma","match":"hands and","text":"⚠ Robot on blocks. Wheels off the floor, hands and cables clear. Motors run only while you hold the button. Esc or STOP ALL stops everything."},
+  {"file":"app/src/pages/HardwarePage.tsx","rule":"plain-latin","match":"e.g.","text":"e.g. 537.7"},
+  {"file":"app/src/pages/HardwarePage.tsx","rule":"sentence-case","match":"Press Clear to run again","text":"Press Clear to run again"},
+  {"file":"app/src/pages/code/BuildDeployCard.tsx","rule":"sentence-case","match":"Build & Deploy","text":"Build & Deploy"},
+  {"file":"app/src/pages/code/Console.tsx","rule":"sentence-case","match":"Build & Deploy","text":"Build & Deploy"},
+  {"file":"app/src/pages/code/Console.tsx","rule":"sentence-case","match":"Build & Deploy is running…","text":"Build & Deploy is running…"},
+  {"file":"app/src/pages/code/DeployTab.tsx","rule":"sentence-case","match":"Build & Deploy","text":"Build & Deploy"},
+  {"file":"app/src/pages/code/DeployTab.tsx","rule":"sentence-case","match":"Change on the Build tab","text":"Change on the Build tab"},
+  {"file":"app/src/pages/editor/EditorWorkbench.tsx","rule":"sentence-case","match":"Ln X, Col XX","text":"Ln X, Col XX"},
+  {"file":"app/src/pages/editor/EditorWorkbench.tsx","rule":"sentence-case","match":"Open a file from the Explorer","text":"Open a file from the Explorer"},
+  {"file":"app/src/pages/editor/EditorWorkbench.tsx","rule":"sentence-case","match":"X errorX and X warningX: show Problems","text":"X errorX and X warningX: show Problems"},
+  {"file":"app/src/pages/editor/FileTree.tsx","rule":"sentence-case","match":"File name (a .java file starts from an OpMode template when its name ends in TeleOp or Auto)","text":"File name (a .java file starts from an OpMode template when its name ends in TeleOp or Auto)"},
+  {"file":"app/src/pages/editor/lang/javaComplete.ts","rule":"sentence-case","match":"LinearOpMode Autonomous class","text":"LinearOpMode Autonomous class"},
+  {"file":"app/src/pages/editor/lang/javaComplete.ts","rule":"terms","match":"teleop","text":"teleop"},
+  {"file":"app/src/pages/settings/AppearanceTab.tsx","rule":"sentence-case","match":"12.6 VButton","text":"12.6 VButton"},
+  {"file":"app/src/pages/settings/AppearanceTab.tsx","rule":"sentence-case","match":"Always show a Send button on text inputs","text":"Always show a Send button on text inputs","count":2},
+  {"file":"app/src/pages/settings/LayoutsTab.tsx","rule":"sentence-case","match":"Edit the test patterns in Developer","text":"Edit the test patterns in Developer"},
+  {"file":"app/src/pages/settings/ProjectTab.tsx","rule":"sentence-case","match":"Open the official Score Calculator","text":"Open the official Score Calculator"}
+]
