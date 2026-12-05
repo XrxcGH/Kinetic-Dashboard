@@ -1,0 +1,161 @@
+{
+  "format": "kinetic.tagLayout/1",
+  "id": "centerstage",
+  "name": "CENTERSTAGE",
+  "season": "2023-2024",
+  "units": "inches",
+  "family": "tag36h11",
+  "frame": {
+    "id": "ftc",
+    "note": "FTC field frame: origin at the field center, +Z up, right-handed; heading 0 along +X, counterclockwise positive. Positions are inches. Each pose orientation is the SDK quaternion (w, x, y, z) of the tag in this frame."
+  },
+  "source": {
+    "text": "FTC SDK AprilTagGameDatabase.getCenterStageTagLibrary() (org.firstinspires.ftc:Vision:12.0.0), values read from the SDK class with javap -c. No value is measured from the official field CAD.",
+    "artifact": "org.firstinspires.ftc:Vision:12.0.0",
+    "method": "org.firstinspires.ftc.vision.apriltag.AprilTagGameDatabase.getCenterStageTagLibrary()",
+    "cadDerived": false
+  },
+  "tags": [
+    {
+      "id": 1,
+      "name": "BlueAllianceLeft",
+      "size": 2,
+      "pose": {
+        "x": 60.25,
+        "y": 41.41,
+        "z": 4,
+        "qw": 0.3535534,
+        "qx": -0.6123724,
+        "qy": 0.6123724,
+        "qz": -0.3535534
+      }
+    },
+    {
+      "id": 2,
+      "name": "BlueAllianceCenter",
+      "size": 2,
+      "pose": {
+        "x": 60.25,
+        "y": 35.41,
+        "z": 4,
+        "qw": 0.3535534,
+        "qx": -0.6123724,
+        "qy": 0.6123724,
+        "qz": -0.3535534
+      }
+    },
+    {
+      "id": 3,
+      "name": "BlueAllianceRight",
+      "size": 2,
+      "pose": {
+        "x": 60.25,
+        "y": 29.41,
+        "z": 4,
+        "qw": 0.3535534,
+        "qx": -0.6123724,
+        "qy": 0.6123724,
+        "qz": -0.3535534
+      }
+    },
+    {
+      "id": 4,
+      "name": "RedAllianceLeft",
+      "size": 2,
+      "pose": {
+        "x": 60.25,
+        "y": -29.41,
+        "z": 4,
+        "qw": 0.3535534,
+        "qx": -0.6123724,
+        "qy": 0.6123724,
+        "qz": -0.3535534
+      }
+    },
+    {
+      "id": 5,
+      "name": "RedAllianceCenter",
+      "size": 2,
+      "pose": {
+        "x": 60.25,
+        "y": -35.41,
+        "z": 4,
+        "qw": 0.3535534,
+        "qx": -0.6123724,
+        "qy": 0.6123724,
+        "qz": -0.3535534
+      }
+    },
+    {
+      "id": 6,
+      "name": "RedAllianceRight",
+      "size": 2,
+      "pose": {
+        "x": 60.25,
+        "y": -41.41,
+        "z": 4,
+        "qw": 0.3535534,
+        "qx": -0.6123724,
+        "qy": 0.6123724,
+        "qz": -0.3535534
+      }
+    },
+    {
+      "id": 7,
+      "name": "RedAudienceWallLarge",
+      "size": 5,
+      "pose": {
+        "x": -70.25,
+        "y": -40.625,
+        "z": 5.5,
+        "qw": 0.5,
+        "qx": -0.5,
+        "qy": -0.5,
+        "qz": 0.5
+      }
+    },
+    {
+      "id": 8,
+      "name": "RedAudienceWallSmall",
+      "size": 2,
+      "pose": {
+        "x": -70.25,
+        "y": -35.125,
+        "z": 4,
+        "qw": 0.5,
+        "qx": -0.5,
+        "qy": -0.5,
+        "qz": 0.5
+      }
+    },
+    {
+      "id": 9,
+      "name": "BlueAudienceWallSmall",
+      "size": 2,
+      "pose": {
+        "x": -70.25,
+        "y": 35.125,
+        "z": 4,
+        "qw": 0.5,
+        "qx": -0.5,
+        "qy": -0.5,
+        "qz": 0.5
+      }
+    },
+    {
+      "id": 10,
+      "name": "BlueAudienceWallLarge",
+      "size": 5,
+      "pose": {
+        "x": -70.25,
+        "y": 40.625,
+        "z": 5.5,
+        "qw": 0.5,
+        "qx": -0.5,
+        "qy": -0.5,
+        "qz": 0.5
+      }
+    }
+  ],
+  "clusters": []
+}
