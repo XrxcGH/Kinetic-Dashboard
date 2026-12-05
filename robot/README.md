@@ -30,9 +30,9 @@ robot/
    ```groovy
    apply from: 'kinetic.gradle'
    ```
-   Every build (Android Studio or `gradlew`) then embeds `kinetic/build.json` (git commit, branch, dirty flag, build time,
+   Every build (Android Studio or `gradlew`) then embeds `kinetic/build.json` (Git commit, branch, dirty flag, build time,
    user, host, last commit message, and project folder) and `kinetic/source.zip` (`TeamCode/src/main/**`) in the APK.
-   Git is optional; without it `build.json` simply has fewer fields.
+   Git is optional; without it `build.json` has fewer fields.
 3. Build and install the Robot Controller app as usual. The server starts by itself when the app starts (SDK
    `@OnCreate` / `@OnCreateEventLoop` hooks in `com.kinetic.ftc`); no OpMode changes are needed.
 4. Optional: register your constants classes for live tuning. Every Kinetic call works before the server starts, so
@@ -328,7 +328,7 @@ hub with a long name, for layout checks). The hubs report their address, firmwar
 real robot. The toggles `Sim/Fault/brownout`, `hubUnresponsive`, `overCurrent`, `oldFirmware`, and `hubWarning` (in the
 app, or `--faults all` or a comma-separated list at start, after which the brownout repeats) add each fault, and the
 number `Sim/Loop delay ms` slows the simulated loop, which calls `Kinetic.loop()`. `<storage>/FIRST/matchlogs` holds one
-synthetic match log for the Logs page.
+synthetic match log for the Logs & Recordings page.
 
 **Profiles.** `--profile demo` (the default) is the demo robot. `--profile drive` adds the "Kinetic Drive Tuning"
 OpMode on a simulated mecanum drive, so every Drive Tuning test runs end to end on the laptop; it reads
@@ -366,7 +366,7 @@ RUN_WITHOUT_ENCODER. With `leftInRunUsingEncoder` on, the mode recorded at the s
 RUN_USING_ENCODER, as if team code had left the motors there, and the Check step's run mode check reports it.
 
 **Trying a test from the page.** Start the simulator with `--profile mechanisms`, connect the app, choose
-**Mechanisms**, press **INIT Mechanism Tuning**, tick **Robot on blocks / mechanism free to move**, and run any card.
+**Mechanisms**, press **INIT Mechanism Tuning**, check **Robot on blocks / mechanism free to move**, and run any card.
 Turn a fault on first to see how the step reports it.
 
 `--demo-gamepad` (or the toggle `Sim/Demo gamepad` in the app) shows moving demo input on the Controllers page's Robot
