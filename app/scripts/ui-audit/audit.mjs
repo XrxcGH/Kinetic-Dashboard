@@ -6,6 +6,7 @@
 //                       [--jobs 3] [--pages dashboard,autos] [--browser PATH] [--no-running] [--headful]
 //                       [--matrix] [--sweep] [--app-settings '{"key":value}']
 //                       [--states connected,disconnected,competition,teleop,auto] [--colored] [--list]
+//                       [--sizes min,s,m,w,l,xl,xxl]
 //                       [--self-test-lock]
 //
 // See scripts/ui-audit/README.md.  Writes <out>/<run-id>/report.md, report.json, and shots/.
@@ -29,11 +30,11 @@ const opt = (name, def) => {
   return eq ? eq.slice(name.length + 3) : def;
 };
 if (flag('help') || flag('h')) {
-  console.log(fs.readFileSync(path.join(HERE, 'audit.mjs'), 'utf8').split('\n').slice(0, 10).join('\n'));
+  console.log(fs.readFileSync(path.join(HERE, 'audit.mjs'), 'utf8').split('\n').slice(0, 12).join('\n'));
   process.exit(0);
 }
 const QUICK = flag('quick');
-/** The whole title bar matrix (TITLEBAR-SPEC 11): every page at s, m, l, and xl x 100/125/150 %, plus the theme sweep. */
+/** The whole title bar matrix (TITLEBAR-SPEC 11): every page at s, m, l, xl, and xxl x 100/125/150 %, plus the theme sweep. */
 const MATRIX = flag('matrix');
 /** The theme sweep alone (THEME-SPEC 5.3): the Dashboard at s x 125 %, both modes, side panel open, once per theme preset,
  *  plus two custom themes (a light linked primary, and a near-black primary with a cyan accent) that also visit Settings. */
@@ -280,7 +281,22 @@ const withTesterLock = withOpModeLock;
 // ------------------------------------------------------------------------------------------------ combos
 // min is Kinetic's smallest window (shared/windowFit.ts WINDOW_MIN; DEFAULT-TABS-SPEC 9): the Dashboard, Drive Tuning,
 // Hardware, and Settings (see combos()).
-const SIZES = { min: [1000, 640], s: [1024, 640], m: [1366, 768], w: [1600, 900], l: [1920, 1080], xl: [2560, 1440] };
+// xxl is a 4K monitor at 100 % (HANDOFF 0: no clipping from 1024 px to 4K; INVENTORY-3 12 gap 1): the full run and
+// --matrix only, never --quick.
+const SIZES = { min: [1000, 640], s: [1024, 640], m: [1366, 768], w: [1600, 900], l: [1920, 1080], xl: [2560, 1440], xxl: [3840, 2160] };
+/** --sizes: only the combos at these SIZES names (for example xxl, to re-check 4K alone); every size by default. */
+const ONLY_SIZES = (() => {
+  const list = (opt('sizes', '') || '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  const bad = list.filter((s) => !Object.hasOwn(SIZES, s));
+  if (bad.length) {
+    console.error(`[ui-audit] --sizes takes ${Object.keys(SIZES).join(', ')} (got ${bad.join(', ')}).`);
+    process.exit(2);
+  }
+  return list;
+})();
 /**
  * The theme colors of a combo (THEME-SPEC 5.3), seeded as the `themeColors` app setting by prelude.js (which also
  * removes the legacy accentColor).  SLATE is a low-chroma preset; LIGHT_LINKED a light primary (dark title text, the
@@ -389,7 +405,7 @@ function combos(simOk, presets) {
       c('m', 'dark', { run: 'auto' });
     }
   } else {
-    for (const size of ['s', 'm', 'w', 'l', 'xl']) for (const theme of THEMES) c(size, theme, deep(theme));
+    for (const size of ['s', 'm', 'w', 'l', 'xl', 'xxl']) for (const theme of THEMES) c(size, theme, deep(theme));
     // Kinetic's smallest window: the Dashboard's deep visit (DEFAULT-TABS-SPEC 9).
     for (const theme of THEMES) c('min', theme, { ...deep(theme), pages: ['dashboard'], tags: ['dashboard-only'] });
     // Drive Tuning at Kinetic's smallest window: every step, the result card, Apply, and Confirm (item 7 plan S11d).
@@ -397,7 +413,7 @@ function combos(simOk, presets) {
     // Hardware at Kinetic's smallest window: the Hubs card, Hub LED codes, Loop time, the Device tester, and Settings
     // with its Robot health card (DIAGNOSTICS plan T6 and T13).
     for (const theme of THEMES) c('min', theme, HARDWARE_MIN(theme));
-    for (const size of ['s', 'm', 'l']) for (const theme of THEMES) c(size, theme, { scale: 1.25 });
+    for (const size of ['s', 'm', 'l', 'xxl']) for (const theme of THEMES) c(size, theme, { scale: 1.25 });
     // Theme colors: a low-chroma preset, and a light custom primary (ink title text, the strip pushed dark).
     for (const theme of THEMES) c('m', theme, { colors: SLATE });
     for (const theme of THEMES) c('l', theme, { colors: LIGHT_LINKED });
@@ -411,9 +427,9 @@ function combos(simOk, presets) {
     for (const theme of THEMES)
       c('s', theme, { scale: 1.25, query: `${DESKTOP_QUERY}&titlebarLevel=4`, pages: ['dashboard', 'settings'], shellMenus: true, colors: UNLINKED, tags: ['titlebar-level-4'] });
     if (MATRIX) {
-      // Every page at s, m, l, and xl x 100/125/150 %: 100 % is the deep pass above, and 125 % at s, m, and l too.
+      // Every page at s, m, l, xl, and xxl x 100/125/150 %: 100 % is the deep pass above, and 125 % at s, m, l, and xxl too.
       for (const theme of THEMES) c('xl', theme, { scale: 1.25 });
-      for (const size of ['s', 'm', 'l', 'xl']) for (const theme of THEMES) c(size, theme, { scale: 1.5 });
+      for (const size of ['s', 'm', 'l', 'xl', 'xxl']) for (const theme of THEMES) c(size, theme, { scale: 1.5 });
     }
     if (RUNNING && simOk) {
       for (const size of ['m', 'l']) for (const theme of THEMES) c(size, theme, { run: 'teleop' });
@@ -2940,8 +2956,8 @@ function writeReport(meta, groups, pagesIn) {
 }
 
 // ------------------------------------------------------------------------------------------------ main
-/** --states: is this combo's robot state one of them (every state when the option is not given). */
-const wantState = (c) => (!ONLY_STATES.length || ONLY_STATES.includes(comboState(c))) && (!COLORED || !!c.colors);
+/** --states, --colored, and --sizes: does this combo pass them (every combo when none is given). */
+const wantState = (c) => (!ONLY_STATES.length || ONLY_STATES.includes(comboState(c))) && (!COLORED || !!c.colors) && (!ONLY_SIZES.length || ONLY_SIZES.includes(c.size));
 
 /** --list: the combos of the run, one JSON line each, with their state and pages (the simulator assumed reachable). */
 async function listCombos() {
@@ -3045,6 +3061,7 @@ async function main() {
   const list = combos(simOk, presets).filter((c) => comboPages(c, pages).length && wantState(c));
   if (ONLY_STATES.length) notes.push(`Only the robot states ${ONLY_STATES.join(', ')} (--states).`);
   if (COLORED) notes.push('Only the combos with theme colors (--colored).');
+  if (ONLY_SIZES.length) notes.push(`Only the sizes ${ONLY_SIZES.map((s) => `${s} (${SIZES[s].join('x')})`).join(', ')} (--sizes).`);
   if (list.some((c) => c.conn === 'competition'))
     notes.push(`The competition combos seed competitionMode: true (no robot connection on purpose; the banner and "Off: competition mode" must show) on ${COMPETITION_PAGES.filter((id) => pages.some((p) => p.id === id)).join(', ')}.`);
   notes.push(`Seeded app settings: ${JSON.stringify({ ...APP_SETTINGS, ...EXTRA_APP_SETTINGS })} in every combo (the plain-browser run has no team number); every combo opens ${DESKTOP_QUERY} unless its line below names another URL query.`);
