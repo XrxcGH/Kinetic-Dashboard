@@ -2956,6 +2956,8 @@ async function visitPage(page, combo, p, holder) {
     if (p.id === 'logs') await visitRecordingEvents(page, combo, p);
     if (p.id === 'logs') await visitRecordingMarks(page, combo, p);
     if (p.id === 'logs') await visitModelCheck(page, combo, p);
+    if (p.id === 'logs') await visitStepAnalysis(page, combo, p);
+    if (p.id === 'dashboard') await visitTunerOverlay(page, combo, p);
     // last on the Dashboard: it reloads the app with the extra tab
     if (p.id === 'dashboard' && combo.textInput) await visitTextInput(page, combo, p);
     await closeDialogs(page);
@@ -3669,5 +3671,149 @@ async function visitShotTable(page, combo, p) {
       .evaluate((keys, vals) => keys.forEach((k, i) => (vals[i] == null ? localStorage.removeItem(k) : localStorage.setItem(k, vals[i]))), KEYS, saved)
       .catch(() => {});
     if (backTo >= 0) await clickTab(backTo).catch(() => {});
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ Logs: Analyze step
+/**
+ * Logs & Recordings, "Analyze step" and "Compare runs" under a recording (plan item 10 S29, MECHANISM-TOOLS-SPEC §4.6.2),
+ * in the deep combos: opens app/tests/fixtures/logs/model-check-recording.jsonl (a lift and a flywheel with setpoint
+ * steps) through "Open file…", then (1) the step table and the plot of a step, (2) Compare runs aligned at the step with
+ * the compare table, (3) the lift with START picked (1 OpMode run: the "needs at least 2" words). The viewer is closed
+ * after, and the page's tab restored. The panel shows only with a recording loaded, so the visit fails when `.rec-step`
+ * is missing.
+ */
+async function visitStepAnalysis(page, combo, p) {
+  const file = path.join(APP, 'tests', 'fixtures', 'logs', 'model-check-recording.jsonl');
+  if (!fs.existsSync(file)) return;
+  const clickTab = (name) =>
+    page.evaluate((n) => {
+      const t = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => (x.textContent || '').toLowerCase().includes(n.toLowerCase()));
+      t?.click();
+      return !!t;
+    }, name);
+  const closeViewer = async () => {
+    await page
+      .evaluate(() => [...document.querySelectorAll('.rec-viewer button')].find((x) => /all recordings/i.test(x.textContent || ''))?.click())
+      .catch(() => {});
+    await settle(page, 200);
+  };
+  const press = (label) =>
+    page.evaluate((l) => {
+      const b = [...document.querySelectorAll('.rec-step button')].find((x) => (x.textContent || '').trim().endsWith(l));
+      b?.focus();
+      b?.click();
+      return !!b;
+    }, label);
+  const before = await page
+    .evaluate(() => [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => x.getAttribute('aria-selected') === 'true')?.textContent?.trim() || '')
+    .catch(() => '');
+  try {
+    const opened = await step(combo, p, 'Recording: Analyze step', async () => {
+      await closeDialogs(page);
+      if (!(await clickTab('recordings'))) throw new Error('The Recordings tab was not found on the Logs page');
+      await settle(page, 300);
+      const [chooser] = await Promise.all([
+        page.waitForFileChooser({ timeout: 5000 }),
+        page.evaluate(() => [...document.querySelectorAll('main.page button')].find((x) => /open file/i.test(x.textContent || ''))?.click()),
+      ]);
+      await chooser.accept([file]);
+      await page.waitForSelector('.rec-viewer .rec-step', { timeout: 8000 });
+      if (!(await press('Analyze step'))) throw new Error('No "Analyze step" button');
+      await page.waitForSelector('.rec-step table tbody tr', { timeout: 3000 });
+      await page.waitForSelector('.rec-step .rec-plot-wrap canvas', { timeout: 5000 });
+      // the second step of the table
+      await page.evaluate(() => document.querySelectorAll('.rec-step table tbody tr button')[1]?.click());
+      await settle(page, 500);
+      await scrollToEl(page, '.rec-step');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Recording: Analyze step');
+    });
+    if (!opened) return;
+    await step(combo, p, 'Recording: Compare runs', async () => {
+      await press('Hide step stats');
+      if (!(await press('Compare runs'))) throw new Error('No "Compare runs" button');
+      await page.waitForSelector('.rec-step [role="radiogroup"]', { timeout: 3000 });
+      await page.waitForSelector('.rec-step .rec-plot-wrap canvas', { timeout: 5000 });
+      await settle(page, 500);
+      await scrollToEl(page, '.rec-step');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Recording: Compare runs');
+    });
+    await step(combo, p, 'Compare runs: Lift at START', async () => {
+      await page.select('.rec-step select', 'Lift');
+      await settle(page, 200);
+      await page.evaluate(() => [...document.querySelectorAll('.rec-step [role="radiogroup"] input')][1]?.click());
+      await settle(page, 400);
+      await scrollToEl(page, '.rec-step');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Compare runs: Lift at START');
+    });
+  } finally {
+    await closeViewer().catch(() => {});
+    if (before) await clickTab(before).catch(() => {});
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ Dashboard: tuner stats
+/**
+ * Dashboard, the Flywheel tuner's "More stats" and its feedforward overlay (plan item 10 S29), in the deep combos: finds
+ * the tuner on any of the Dashboard's tabs, opens More stats, and presses Remember and "Suggest kV and kA" when they are
+ * enabled (the suggestion card over the graph), then closes what it opened.
+ */
+async function visitTunerOverlay(page, combo, p) {
+  const tabsOf = () =>
+    page.evaluate(() => {
+      const all = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].filter((t) => t.getBoundingClientRect().width > 0 && !t.closest('.sd-tabs'));
+      return { n: all.length, selected: all.findIndex((t) => t.getAttribute('aria-selected') === 'true') };
+    });
+  const clickTab = (ti) =>
+    page.evaluate((i) => {
+      const all = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].filter((t) => t.getBoundingClientRect().width > 0 && !t.closest('.sd-tabs'));
+      all[i]?.click();
+    }, ti);
+  const findMore = () =>
+    page.evaluate(() => [...document.querySelectorAll('main.page button[aria-expanded]')].some((b) => /More stats/.test(b.textContent || '') && b.getBoundingClientRect().width > 0));
+  const tabs = await tabsOf();
+  let found = await findMore();
+  for (let t = 0; t < Math.min(tabs.n, 12) && !found; t++) {
+    if (t === tabs.selected) continue;
+    await clickTab(t);
+    await settle(page, 400);
+    found = await findMore();
+  }
+  if (!found) {
+    if (tabs.selected >= 0) await clickTab(tabs.selected).catch(() => {});
+    runNotes.add('The tuner overlay steps (S29) ran only where the Dashboard has a Flywheel tuner.');
+    return;
+  }
+  const press = (re) =>
+    page.evaluate((src) => {
+      const r = new RegExp(src);
+      const b = [...document.querySelectorAll('main.page button')].find((x) => r.test((x.textContent || '').trim()) && x.getBoundingClientRect().width > 0 && !x.disabled);
+      b?.scrollIntoView({ block: 'center' });
+      b?.click();
+      return !!b;
+    }, re.source);
+  try {
+    await step(combo, p, 'Flywheel tuner: More stats', async () => {
+      await press(/More stats$/);
+      await settle(page, 400);
+      await press(/Remember$/);
+      await settle(page, 600);
+      await captureHere(page, combo, p, 'Flywheel tuner: More stats');
+    });
+    await step(combo, p, 'Flywheel tuner: Suggest kV and kA', async () => {
+      if (!(await press(/Suggest kV and kA$/))) {
+        runNotes.add('"Suggest kV and kA" was not enabled (no samples or no applied volts), so its card was not checked.');
+        return;
+      }
+      await settle(page, 800);
+      await captureHere(page, combo, p, 'Flywheel tuner: Suggest kV and kA');
+    });
+  } finally {
+    await press(/Dismiss$/).catch(() => {});
+    await press(/Fewer stats$/).catch(() => {});
+    if (tabs.selected >= 0) await clickTab(tabs.selected).catch(() => {});
   }
 }

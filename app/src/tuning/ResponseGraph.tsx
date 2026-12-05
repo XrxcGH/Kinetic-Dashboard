@@ -4,7 +4,11 @@
 // Live marks (robot/events.ts live mark sources: the practice clock's phases and cues, mechanism tuning's gain changes
 // and tests) are drawn on it through the one marker renderer, `marksPlugin`: ticks with labels, and the match phase
 // bands.  Live only: a replay shows its marks in the Logs viewer and its phases on the replay bar.
-import { useEffect, useMemo, useRef } from 'react';
+// The feedforward overlay (MECHANISM-TOOLS-SPEC §4.6.3, plan item 10 S29; the `overlay` prop, for a speed graph such as
+// the Flywheel tuner's): under the legend, the RMS error of the measured speed against the target over the window, and
+// "Suggest kV and kA", which fits the feedforward from the window's speed and applied volts (tuning/ffOverlay.ts over the
+// shared fitter) and shows the gains, their change from the gains in use, and the fit's notes as icon plus words.
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import uPlot from 'uplot';
 import { getSeries, latestTime } from '../robot/history';
 import { robotNowMs, useRobot } from '../robot/store';
@@ -19,9 +23,12 @@ import {
   type MarkPlotData,
   type TimedMark,
 } from '../robot/events';
-import { useNow } from '../lib/hooks';
+import { useInterval, useNow } from '../lib/hooks';
 import { cssVar } from '../lib/theme';
 import { heldAt } from './stepResponse';
+import { suggestFeedforward, velocityError, type FeedforwardGains, type Suggestion, type VelocityError } from './ffOverlay';
+import type { MechModel } from './characterize/mechanismFit';
+import { Icon, type IconName } from '../components/icons';
 import { lowerBound } from '../lib/num';
 import { palette, useElementSize, useStyleVersion } from '../lib/canvas';
 import { useDefaultGraphPeriod } from '../dashboard/widgetEnv';
@@ -39,6 +46,17 @@ export interface ResponseGraphProps {
   setpointLabel?: string;
   measLabel?: string;
   units?: string;
+  /** The feedforward overlay under the graph (a speed graph: the setpoint is the target speed). */
+  overlay?: FeedforwardOverlayProps;
+}
+
+export interface FeedforwardOverlayProps {
+  /** The applied volts topic ('' when the robot sends none: "Suggest kV and kA" then says so). */
+  voltsTopic: string;
+  model: MechModel;
+  /** Reads the feedforward gains in use now, for the change in the suggestion (called when the user asks, so a gain
+   *  sent since the graph last rendered is counted). */
+  current?: () => Partial<FeedforwardGains>;
 }
 
 const MAX_POINTS = 1500;
@@ -221,6 +239,8 @@ export function ResponseGraph(p: ResponseGraphProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, p.windowSec, nowTick]);
 
+  const ff = useFeedforwardOverlay(p.overlay, p.setpointTopic, p.measTopic, p.windowSec, p.units, replaying);
+
   const P = palette();
   const legend: { label: string; color: string; dash?: boolean; thin?: boolean }[] = [
     { label: p.setpointLabel ?? 'Setpoint', color: P.warn },
@@ -233,6 +253,7 @@ export function ResponseGraph(p: ResponseGraphProps) {
   return (
     <div className="sp-col sp-fill" style={{ gap: 6 }}>
       <div className="sp-plot sp-grow">
+        {ff.card}
         <div
           ref={ref}
           role="img"
@@ -254,8 +275,182 @@ export function ResponseGraph(p: ResponseGraphProps) {
           </span>
         ))}
       </div>
+      {ff.row}
     </div>
   );
+}
+
+/** The window the graph shows now, in robot seconds. */
+function visibleWindow(windowSec: number): { from: number; to: number } {
+  const now = robotNowMs() > 0 ? robotNowMs() / 1000 : latestTime();
+  return { from: now - windowSec, to: now };
+}
+
+/** Three significant digits ("0.00452", "0.21", "12.3"). */
+export function sig3(x: number): string {
+  return Number.isFinite(x) ? String(Number(x.toPrecision(3))) : '—';
+}
+
+/** "+12%" or "−8%" for a fractional change; '' when none. */
+export function changeText(f: number | undefined): string {
+  if (f == null || !Number.isFinite(f)) return '';
+  const pct = Math.round(f * 100);
+  return pct === 0 ? 'same as now' : `${pct > 0 ? '+' : '−'}${Math.abs(pct)}% from now`;
+}
+
+/** The RMS line: "RMS error 23.4 ticks/s over the last 10 s, 5.1 fast on average". */
+export function rmsText(e: VelocityError, windowSec: number, units?: string): string {
+  if (!e.n) return `No samples to compare in the last ${windowSec} s.`;
+  const u = units ? ` ${units}` : '';
+  const d = (x: number) => (Math.abs(x) >= 100 ? 0 : Math.abs(x) >= 10 ? 1 : 2);
+  const mean = Math.abs(e.mean) < e.rms * 0.05 ? 'no bias' : `${e.mean.toFixed(d(e.mean)).replace('-', '')}${u} ${e.mean > 0 ? 'fast' : 'slow'} on average`;
+  return `RMS error ${e.rms.toFixed(d(e.rms))}${u} over the last ${windowSec} s, ${mean}`;
+}
+
+const VERDICT_ICONS: Record<string, IconName> = { check: 'check', alert: 'alert', stopSign: 'stopSign', info: 'info' };
+const VERDICT_TEXT_CLASS: Record<string, string> = { ok: '', warn: 'sp-warn', fail: 'sp-warn err', info: '' };
+
+/**
+ * The overlay (none without `overlay`): `row` goes under the legend, the RMS speed error over the window (refreshed
+ * twice a second) and "Suggest kV and kA"; `card` is the suggestion, drawn over the plot's corner until dismissed, so the
+ * graph keeps its size. Icon plus words for every state; the result is announced (role status).
+ */
+function useFeedforwardOverlay(
+  overlay: FeedforwardOverlayProps | undefined,
+  setpointTopic: string,
+  measTopic: string,
+  windowSec: number,
+  units: string | undefined,
+  replaying: boolean,
+): { row: ReactNode; card: ReactNode } {
+  const [err, setErr] = useState<VelocityError | null>(null);
+  const [result, setResult] = useState<Suggestion | null>(null);
+  // a plain reason when there is nothing to fit (no applied volts in the window)
+  const [noFit, setNoFit] = useState('');
+  const resultId = useId();
+  const on = !!overlay;
+  const voltsTopic = overlay?.voltsTopic ?? '';
+  const model = overlay?.model ?? 'simple';
+  useInterval(() => setErr(velocityError(getSeries(setpointTopic), getSeries(measTopic), visibleWindow(windowSec))), on ? 500 : null);
+  // another mechanism: an old suggestion no longer matches the graph
+  useEffect(() => {
+    setResult(null);
+    setNoFit('');
+  }, [setpointTopic, measTopic, voltsTopic, model]);
+  if (!overlay) return { row: null, card: null };
+  const u = units?.trim() || undefined;
+  const speedU = u ?? 'units/s';
+  const accelU = /\/s$/.test(speedU) ? `${speedU}²` : `${speedU}/s`;
+  const suggest = () => {
+    const velocity = getSeries(measTopic);
+    const volts = voltsTopic ? getSeries(voltsTopic) : undefined;
+    const win = visibleWindow(windowSec);
+    if (!velocity || !volts || !volts.t.some((t) => t >= win.from && t <= win.to)) {
+      setResult(null);
+      setNoFit(`No applied volts in the last ${windowSec} s, so there is nothing to fit. Run the mechanism, then try again.`);
+      return;
+    }
+    setNoFit('');
+    setResult(suggestFeedforward({ velocity, volts, window: win, model, current: overlay.current?.(), units: u }));
+  };
+  const dismiss = () => {
+    setResult(null);
+    setNoFit('');
+  };
+  const g = result?.gains;
+  const row = (
+    <div className="row" style={{ gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
+      <span className="hint mono" style={{ minWidth: 0 }} title="Root mean square of the measured minus the target speed over the window the graph shows">
+        {err ? rmsText(err, windowSec, u) : `RMS error over the last ${windowSec} s`}
+      </span>
+      {voltsTopic ? (
+        <button
+          type="button"
+          className="btn small ghost"
+          onClick={suggest}
+          disabled={!err?.n}
+          aria-controls={resultId}
+          title={replaying ? 'Fit kS, kV, and kA from the speed and applied volts of the replayed window' : 'Fit kS, kV, and kA from the speed and applied volts the graph shows now'}
+        >
+          <Icon name="chart" size={14} /> Suggest kV and kA
+        </button>
+      ) : (
+        <span className="hint" title="The robot sends no applied volts for this mechanism (role appliedVolts), so the fit has nothing to work from">
+          Suggest kV and kA needs the applied volts.
+        </span>
+      )}
+    </div>
+  );
+  const card = (
+    <div
+      id={resultId}
+      role="status"
+      aria-live="polite"
+      style={{ position: 'absolute', top: 8, right: 8, zIndex: 2, maxWidth: 'min(330px, calc(100% - 16px))', maxHeight: 'calc(100% - 16px)', overflow: 'auto' }}
+    >
+      {!result && noFit && (
+        <div className="sp-subcard" style={{ gap: 4, background: 'var(--panel)' }}>
+          <div className="row" style={{ gap: 8, justifyContent: 'space-between', flexWrap: 'wrap' }}>
+            <span className="label">No suggestion</span>
+            <button type="button" className="btn small ghost" onClick={dismiss} title="Hide this message">
+              <Icon name="x" size={13} /> Dismiss
+            </button>
+          </div>
+          <div className="sp-warn">
+            <Icon name="alert" size={14} />
+            <span>{noFit}</span>
+          </div>
+        </div>
+      )}
+      {result && (
+        <div className="sp-subcard" style={{ gap: 4, background: 'var(--panel)' }}>
+          <div className="row" style={{ gap: 8, justifyContent: 'space-between', flexWrap: 'wrap' }}>
+            <span className="label">{result.ok ? 'Suggested feedforward' : g ? 'Suggested, with problems' : 'No suggestion'}</span>
+            <button type="button" className="btn small ghost" onClick={dismiss} title="Hide the suggestion">
+              <Icon name="x" size={13} /> Dismiss
+            </button>
+          </div>
+          {g ? (
+            <ul className="sp-col mono" style={{ gap: 2, listStyle: 'none', margin: 0, padding: 0, fontSize: 12.5 }}>
+              <li>
+                kS {sig3(g.kS)} V{result.change.kS != null ? ` (${changeText(result.change.kS)})` : ''}
+              </li>
+              <li>
+                kV {sig3(g.kV)} V per {speedU}
+                {result.change.kV != null ? ` (${changeText(result.change.kV)})` : ''}
+              </li>
+              <li>
+                kA {sig3(g.kA)} V per {accelU}
+                {result.change.kA != null ? ` (${changeText(result.change.kA)})` : ''}
+                {result.kAUnreliable ? ', not reliable' : ''}
+              </li>
+            </ul>
+          ) : (
+            <div className="sp-warn">
+              <Icon name="alert" size={14} />
+              <span>{result.reason}</span>
+            </div>
+          )}
+          {result.verdicts
+            .filter((v) => v.level !== 'ok')
+            .slice(0, 3)
+            .map((v) => (
+              <div key={v.id} className={VERDICT_TEXT_CLASS[v.level] || 'sp-note'}>
+                <Icon name={VERDICT_ICONS[v.icon] ?? 'info'} size={14} />
+                <span>{v.text}</span>
+              </div>
+            ))}
+          {g && (
+            <div className="sp-note">
+              <Icon name="info" size={14} />
+              <span>From this window only: try it, then check the graph. Steady speeds fit kV; speed changes fit kA.</span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+  return { row, card };
 }
 
 const NO_MARKS: readonly TimedMark[] = [];
