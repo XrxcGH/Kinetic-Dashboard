@@ -3,7 +3,8 @@
 // own with "Include paths"), checked by default, with the alliance (Red, Blue, or Both = two images for an auto that
 // flips), an optional contact sheet (index.png, 3 per row), and the shared options.  Save draws one PNG per route and
 // alliance and saves them all at once (exportSaveMany: one new subfolder in the desktop app, up to 30 downloads in a
-// browser, with the "Downloaded 30 of N" note).
+// browser, with the "Downloaded 30 of N" note).  "Show no-go areas" (saved with the route sheet options, on by default)
+// draws the project's no-go areas on the autos and paths; live routes follow their Field view's own "No-go areas".
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Modal } from '../Modal';
 import { Seg } from '../pickers';
@@ -96,6 +97,8 @@ export function ExportAllDialog({ title = 'Export all routes as PNG', onClose, l
   }, [sources, includePaths]);
   const chosen = rows.filter((r) => !unchecked.has(r.key));
   const anyFlips = rows.some((r) => r.perAlliance);
+  const projectFiles = rows.some((r) => r.kind !== 'live');
+  const liveListed = rows.some((r) => r.kind === 'live');
   const imageCount = chosen.reduce((n, r) => n + alliancesFor(r, alliance).length, 0) + (contactSheet && chosen.length ? 1 : 0);
   const team = exportTeamLine();
 
@@ -226,6 +229,17 @@ export function ExportAllDialog({ title = 'Export all routes as PNG', onClose, l
           <span className="label">Include paths</span>
           <div className="xp-field">
             <Switch checked={includePaths} onChange={setIncludePaths} ariaLabel="Include paths" disabled={busy || !sources?.paths.length} />
+          </div>
+
+          <span className="label">Show no-go areas</span>
+          <div className="xp-field">
+            <Switch
+              checked={stored.opts.showKeepOuts}
+              onChange={(showKeepOuts) => update({ opts: { ...stored.opts, showKeepOuts } })}
+              ariaLabel="Show no-go areas"
+              disabled={busy || !projectFiles}
+            />
+            {liveListed && <p className="hint">{'Applies to autos and paths. Live routes follow the "No-go areas" setting of their field view.'}</p>}
           </div>
 
           <span className="label">Contact sheet (index.png)</span>

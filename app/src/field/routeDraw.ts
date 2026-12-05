@@ -9,7 +9,7 @@ import {
 } from './fieldView';
 import { auditText } from '../lib/canvasAudit';
 import { fmt1, fmtCount, ROUTE_KIND_LABEL, stepState, stepTimeText, type RoutePlanView, type RouteStepView, type StepState } from './routePlan';
-import { uiFont, withAlpha, type Palette, type TokenReader } from '../lib/canvas';
+import { hatch, uiFont, withAlpha, type Palette, type TokenReader } from '../lib/canvas';
 
 // ------------------------------------------------------------------------------------------------ colors
 
@@ -236,7 +236,8 @@ export interface RouteDrawOptions {
   small: boolean;
 }
 
-export type LegendKind = 'drive' | 'start' | 'intake' | 'score' | 'wait' | 'park' | 'end' | 'marker' | 'error' | 'nominal' | 'fix' | 'odo';
+/** 'nogo': the project's no-go areas (route sheets list it when they draw one). */
+export type LegendKind = 'drive' | 'start' | 'intake' | 'score' | 'wait' | 'park' | 'end' | 'marker' | 'error' | 'nominal' | 'fix' | 'odo' | 'nogo';
 
 /** Something the pointer can hover: a step's shape or badge, or the route's inferred end. */
 export interface RouteHit {
@@ -858,16 +859,17 @@ function endFlag(ctx: Ctx, x: number, y: number, ink: string, C: RouteColors, sm
 
 // ------------------------------------------------------------------------------------------------ legend
 
-const LEGEND_ORDER: LegendKind[] = ['drive', 'start', 'intake', 'score', 'wait', 'park', 'end', 'marker', 'nominal', 'error', 'fix', 'odo'];
+const LEGEND_ORDER: LegendKind[] = ['drive', 'start', 'intake', 'score', 'wait', 'park', 'end', 'marker', 'nominal', 'error', 'fix', 'odo', 'nogo'];
 const LEGEND_TEXT: Record<LegendKind, string> = {
   ...ROUTE_KIND_LABEL,
   nominal: 'Approximate',
   error: 'Flagged',
   fix: 'Tag fix',
   odo: 'Odometry',
+  nogo: 'No-go area',
 };
 
-function legendGlyph(ctx: Ctx, k: LegendKind, x: number, y: number, ink: string, C: RouteColors) {
+function legendGlyph(ctx: Ctx, k: LegendKind, x: number, y: number, ink: string, C: RouteColors, P: Palette) {
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -937,6 +939,18 @@ function legendGlyph(ctx: Ctx, k: LegendKind, x: number, y: number, ink: string,
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(x, y, 9, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    case 'nogo':
+      // as field/keepOutDraw.ts draws an area that applies: a light fill, the hatch, and a solid outline in --stop
+      ctx.beginPath();
+      ctx.rect(x - 8, y - 6, 16, 12);
+      ctx.fillStyle = withAlpha(P.stop, 0.1);
+      ctx.fill();
+      ctx.fillStyle = hatch(ctx, P.stop, 0.55);
+      ctx.fill();
+      ctx.strokeStyle = P.stop;
+      ctx.lineWidth = 2;
       ctx.stroke();
       break;
   }
@@ -1023,7 +1037,7 @@ export function drawLegend(
     const row = i % rows;
     const gx = at.x + pad + col * colW + 10;
     const gy = at.y + pad + row * rowH + rowH / 2 - 1;
-    legendGlyph(ctx, k, gx, gy, ink, C);
+    legendGlyph(ctx, k, gx, gy, ink, C, P);
     ctx.font = uiFont(11, 600);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';

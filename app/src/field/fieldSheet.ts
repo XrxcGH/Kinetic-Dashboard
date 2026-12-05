@@ -8,6 +8,10 @@
 // from routeColors(P, read, theme)); nothing here reads the document's styles.  The field drawing is always a built-in
 // vector preset (field/presets), never an imported field model (asserted).
 //
+// No-go areas: the project's (RouteSheetData.keepOuts, in Pedro inches from field/projectInfo.ts) are drawn by the
+// scene's own drawKeepOutAreas (field/keepOutDraw.ts: hatched and outlined where they apply, dashed where they do not,
+// each named on a chip placed by the sheet's Placer), and the legend lists "No-go area" whenever the sheet draws one.
+//
 // Layer rule (plan P14): field/ imports nothing from autobuilder/ or components/; the SheetAdapter that wraps this is
 // components/export/routeSheetAdapter.ts.
 import { exportMode, type ExportColors, type ExportTheme } from '../lib/accent';
@@ -18,8 +22,8 @@ import { fitScale } from '../lib/pngBytes';
 import { createExportCanvas } from '../lib/pngExport';
 import { drawFieldScene, LABEL_FIELD, makeFramePlacer, sceneView, SMALL_FIELD, type FieldScene, type OverlayDraw, type PathDraw, type SceneColors } from './fieldScene';
 import {
-  COLUMN_W, contactSheetLayout, FIELD_PANEL, layoutRouteSheet, LEGEND_INSET, LEGEND_SCALE, longDate, routeSheetInput, sheetFont, type RouteSheetItem, type RouteSheetLayout,
-  type RouteSheetOptions, type SheetMeasure,
+  COLUMN_W, contactSheetLayout, FIELD_PANEL, layoutRouteSheet, LEGEND_INSET, LEGEND_SCALE, longDate, routeSheetInput, sheetFont, sheetKeepOutScene, type RouteSheetItem,
+  type RouteSheetLayout, type RouteSheetOptions, type SheetKeepOuts, type SheetMeasure,
 } from './fieldSheetLayout';
 import { drawRobot, type Frame, type Rotation } from './fieldView';
 import { FIELD_PRESETS, fieldPreset, type FieldPreset } from './presets';
@@ -63,6 +67,8 @@ export interface RouteSheetData {
   progress?: number;
   /** The robot's pose now, in the drawing (pedro) frame ("Include robot position now"). */
   robot?: { x: number; y: number; h: number; source: PoseSource } | null;
+  /** The project's no-go areas (null or absent: none); sheetKeepOutScene decides whether they show. */
+  keepOuts?: SheetKeepOuts | null;
 }
 
 /**
@@ -130,7 +136,7 @@ function sheetScene(data: RouteSheetData, opts: RouteSheetOptions, ink: string, 
     preset,
     robotW: f.robotW,
     robotL: f.robotL,
-    keepOuts: null,
+    keepOuts: sheetKeepOutScene(data.keepOuts, opts),
     overlays: [...(data.overlays ?? [])],
     paths: [...(data.paths ?? [])],
     routes,
@@ -145,6 +151,8 @@ function drawPanel(ctx: CanvasRenderingContext2D, scene: FieldScene, colors: Sce
   const placer = makeFramePlacer(size, size);
   const fieldPx = scene.S * v.scale;
   const out = drawFieldScene(ctx, v, colors, placer, scene, { labels: fieldPx >= LABEL_FIELD, small: fieldPx < SMALL_FIELD });
+  // sheetKeepOutScene gives keepOuts only when at least one area is on, and drawKeepOutAreas draws every area that is on
+  if (scene.keepOuts) out.legendKinds.add('nogo');
   if (robot) {
     const { RC, P, series } = colors;
     const color = robot.source === 'fix' ? RC.fix : robot.source === 'odometry' ? RC.odo : series[0] ?? P.accent;
