@@ -117,6 +117,11 @@ export function rowsToJava(rows: ShotRow[]): string {
   return rows.map((r) => `{${r.d.toFixed(1)}, ${r.v.toFixed(1)}}`).join(',\n');
 }
 
+// The shot table model (MECHANISM-TOOLS-SPEC §4.7.4, plan item 10 S35): extra output columns interpolated like
+// velocityAt, per-row battery volts and evidence, setup tags and stale rows, the advisory linear and quadratic fits, the
+// battery-spread warning, and the InterpLUT export. Pure, so it lives in shotFit.ts, where node tests import it directly.
+export * from './shotFit.ts';
+
 // ------------------------------------------------------------------------------------------------ shared drafts
 
 interface Draft {
