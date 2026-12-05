@@ -1281,3 +1281,37 @@
 .mx-save-deploy-line > .mx-save-line-icon {
   margin-top: 0;
 }
+
+/* ------------------------------------------------------------------------------------------------ Measure automatically */
+/* CharacterizePanel.tsx: a head card, the three test cards, and the measured values; each part's state is an icon and
+   words, and the table scrolls sideways inside its card instead of clipping. */
+.mx-char {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.mx-char-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mx-char-part {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.mx-char-part > .mx-ic {
+  margin-top: 2px;
+  color: var(--text-2);
+}
+.mx-char-result .sf {
+  min-width: 0;
+}
