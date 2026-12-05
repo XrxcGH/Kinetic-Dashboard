@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "name": "S Curve",
+  "frame": "pedro",
+  "waypoints": [
+    {
+      "anchor": {
+        "x": 23.622,
+        "y": 70.8661
+      },
+      "prevControl": null,
+      "nextControl": {
+        "x": 31.129,
+        "y": 79.7227
+      },
+      "locked": true
+    },
+    {
+      "anchor": {
+        "x": 54.642,
+        "y": 86.4818
+      },
+      "prevControl": {
+        "x": 41.6256,
+        "y": 93.7249
+      },
+      "nextControl": {
+        "x": 67.5808,
+        "y": 79.2819
+      },
+      "locked": true
+    },
+    {
+      "anchor": {
+        "x": 94.4974,
+        "y": 53.1496
+      },
+      "prevControl": {
+        "x": 80.0659,
+        "y": 53.1392
+      },
+      "nextControl": {
+        "x": 103.96,
+        "y": 53.1564
+      },
+      "locked": true
+    },
+    {
+      "anchor": {
+        "x": 118.1102,
+        "y": 70.8661
+      },
+      "prevControl": {
+        "x": 112.3915,
+        "y": 64.1193
+      },
+      "nextControl": null,
+      "locked": true
+    }
+  ],
+  "rotationTargets": [
+    {
+      "t": 0.8679,
+      "rotationDeg": 24.7687
+    },
+    {
+      "t": 2.0818,
+      "rotationDeg": 69.7009
+    }
+  ],
+  "eventMarkers": [
+    {
+      "name": "Mid",
+      "t": 1.418,
+      "command": {
+        "type": "named",
+        "name": "Mid"
+      }
+    }
+  ],
+  "constraintZones": [],
+  "pointTowardsZones": [],
+  "globalConstraints": {
+    "maxVelIn": 85.5536,
+    "maxAccIn": 200.0298,
+    "maxDecIn": null,
+    "maxAngVelDeg": 52.7343,
+    "maxAngAccDeg": 50.6938,
+    "maxCentripetalIn": null,
+    "unlimited": false
+  },
+  "useDefaultConstraints": false,
+  "idealStartingState": {
+    "velocityIn": 0,
+    "rotationDeg": 0
+  },
+  "goalEndState": {
+    "velocityIn": 0,
+    "rotationDeg": 90
+  },
+  "reversed": false,
+  "source": {
+    "tool": "choreo",
+    "file": "S Curve.traj",
+    "sampled": true
+  }
+}
