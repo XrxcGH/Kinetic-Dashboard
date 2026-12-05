@@ -8,7 +8,7 @@ import type { RouteSheetSource } from '../components/export/routeSheetAdapter';
 import type { RouteSheetField } from '../field/fieldSheet';
 import type { Rotation } from '../field/fieldView';
 import { parseRoutePlan, type RoutePlanView } from '../field/routePlan';
-import { errorText } from '../lib/text';
+import { errorText, plural } from '../lib/text';
 import { native } from '../lib/ipc';
 import type { SheetKeepOuts } from '../field/fieldSheetLayout';
 import { projectToField } from './fieldProject';
@@ -153,7 +153,7 @@ export async function loadProjectRouteDocs(): Promise<{ docs: RouteDocs | null; 
       if (e.kind === 'auto') autos.push(e.doc as KAuto);
       else paths[e.name] = e.doc as KPath;
     }
-    const skipped = r.errors.length ? ` ${r.errors.length} file${r.errors.length === 1 ? '' : 's'} could not be read.` : '';
+    const skipped = r.errors.length ? ` ${plural(r.errors.length, 'file')} could not be read.` : '';
     return { docs: { project: r.project, autos, paths }, note: autos.length ? skipped.trim() : `The project folder has no autos.${skipped}` };
   } catch (e) {
     return { docs: null, note: `The project folder could not be read: ${errorText(e)}` };

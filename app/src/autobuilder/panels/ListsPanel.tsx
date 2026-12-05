@@ -292,7 +292,7 @@ export function ItemEditor({ pathName, kind, index }: { pathName: string; kind: 
           <SelectField
             label="Aim with"
             value={z.mechanism ?? ''}
-            options={[{ value: '', label: 'The robot front' }, ...mechs.map((m) => ({ value: m.name, label: m.name }))]}
+            options={[{ value: '', label: "The robot's front" }, ...mechs.map((m) => ({ value: m.name, label: m.name }))]}
             hint={mechs.length ? undefined : 'Add mechanism points (shooter, intake) in Project settings to aim them'}
             onChange={(v) => {
               edit((doc) => {

@@ -311,7 +311,7 @@ export function exportPath(kpath: KPath, opts: PPPathExportOptions): PPPathExpor
   if (kpath.eventMarkers.length) report.converted.push(`${plural(kpath.eventMarkers.length, 'event marker')}.`);
   report.converted.push(`Global constraints (in/s to m/s); nominalVoltage ${volts} V from batteryScale.`);
   const aimed = kpath.pointTowardsZones.filter((z) => z.mechanism).length;
-  if (aimed) report.dropped.push(`${plural(aimed, 'point-towards zone')} aimed a mechanism; PathPlanner aims the robot front.`);
+  if (aimed) report.dropped.push(`${plural(aimed, 'point-towards zone')} aimed a mechanism; PathPlanner aims the robot's front.`);
   if (typeof kpath.holonomic === 'boolean') report.dropped.push('The path\'s own holonomic setting: PathPlanner sets it once in settings.json.');
   return { fileName: `${kpath.name}.path`, json, report };
 }

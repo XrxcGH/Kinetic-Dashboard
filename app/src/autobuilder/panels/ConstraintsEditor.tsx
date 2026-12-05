@@ -121,7 +121,7 @@ export function ConstraintsEditor(p: ConstraintsEditorProps) {
           step={5}
           decimals={1}
           disabled={off}
-          hint={c.maxDecIn === null ? 'Empty = same as acceleration' : undefined}
+          hint={c.maxDecIn === null ? 'Empty: same as acceleration' : undefined}
           onChange={(v, g) => set({ maxDecIn: v }, g)}
           onDone={p.onDone}
           className="row"
@@ -165,7 +165,7 @@ export function ConstraintsEditor(p: ConstraintsEditorProps) {
           step={5}
           decimals={1}
           disabled={off}
-          hint={c.maxCentripetalIn === null ? 'Empty = same as acceleration' : undefined}
+          hint={c.maxCentripetalIn === null ? 'Empty: same as acceleration' : undefined}
           onChange={(v, g) => set({ maxCentripetalIn: v }, g)}
           onDone={p.onDone}
           className="row"
