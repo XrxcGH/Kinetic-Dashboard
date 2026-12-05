@@ -1,6 +1,7 @@
 package com.kinetic.sim;
 
 import com.kinetic.Kinetic;
+import com.kinetic.sim.physics.FlywheelLoad;
 import com.kinetic.sim.physics.SimFaults;
 import com.kinetic.sim.physics.SimMotor;
 import com.kinetic.tuning.MechanismTests;
@@ -25,17 +26,22 @@ import static org.junit.Assert.assertTrue;
  * real CHECKS suite runs through {@link SimTuneIO} and exactly the expected checks fail. The lift is the mechanisms
  * profile's own rig ({@link KineticSim.MechanismRig}: two motors on a spool, the follower REVERSE in the team's init, a
  * bottom limit switch); the arm and the flywheel are the fixture generator's {@code KvKaPlant}s with known gains (built-in
- * motor, so no catalog file is needed). Feed jam is left out (T31, BURST). §5.4's examples: "follower reversed, no
- * follower encoder" fails Follower direction only; "motor left in RUN_USING_ENCODER" fails nothing, Run mode warns, and
- * the restore returns the mode; "velocity wrap" fails nothing (the fit's recovery of the truth from the wrapped
- * flywheel's RAMP is app/tests/characterize/mechanismFixtures.test.mjs).
+ * motor, so no catalog file is needed). §5.4's examples: "follower reversed, no follower encoder" fails Follower
+ * direction only; "motor left in RUN_USING_ENCODER" fails nothing, Run mode warns, and the restore returns the mode;
+ * "velocity wrap" fails nothing (the fit's recovery of the truth from the wrapped flywheel's RAMP is
+ * app/tests/characterize/mechanismFixtures.test.mjs); "feed jam" fails Counted versus fed only (its own row: CHECKS after
+ * a BURST on the fixture generator's launcher with game pieces, plan item 10 S21).
+ * <p>
+ * Frictionless lift in FLOAT (S21): in {@link #FLAGS} the team's code leaves the lift in BRAKE, so the fault never acts.
+ * Its own row leaves the lift in FLOAT as well: CHECKS still fails nothing (every test brakes, and a nudge always powers
+ * one motor), and the restore puts back FLOAT, where the fault drops the lift.
  * <p>
  * Warnings are not part of the matrix except Run mode's: a fault can change how far a slow move coasts, so Soft limits is
  * checked to never fail where it runs. The clean lift and arm pass every check without a warning: at the lower soft limit
  * a lift or arm that back-drives holds its gravity volts instead of sinking on at zero power.
  */
 public class MechanismChecksFaultMatrixTest {
-    /** Every mechanism flag but feed jam. */
+    /** Every mechanism flag but feed jam (its own row: it needs a BURST first). */
     static final String[] FLAGS = {SimFaults.REVERSED_MOTOR, SimFaults.REVERSED_ENCODER, SimFaults.SWAPPED_MOTORS,
             SimFaults.FOLLOWER_REVERSED, SimFaults.FOLLOWER_REVERSED_NO_ENCODER, SimFaults.ENCODER_DEAD,
             SimFaults.BINDING, SimFaults.BACKLASH, SimFaults.BELT_SLIP, SimFaults.BATTERY_SAG,
@@ -228,5 +234,94 @@ public class MechanismChecksFaultMatrixTest {
             Map<String, Map<String, Object>> c = benchChecks(MechanismFixtures.kvkaFlywheel(tpr), e.getKey(), null);
             assertMatrix("flywheel", e.getKey(), e.getValue(), c);
         }
+    }
+
+    // ------------------------------------------------------------------------------------------------ feed jam
+
+    /**
+     * BURST, then CHECKS a few seconds later, on one bench: the fixture generator's launcher with game pieces and its
+     * feeder motor. Returns the CHECKS; {@code burstValues[0]} gets the BURST's result.
+     */
+    static Map<String, Map<String, Object>> checksAfterBurst(String flag, Map<String, Object>[] burstValues)
+            throws Exception {
+        MechanismFixtures.Mech m = MechanismFixtures.launcher(new FlywheelLoad());
+        SimFaults f = new SimFaults();
+        if (flag != null) f.set(flag, true, Double.NaN);
+        MechanismFixtures.Bench b = new MechanismFixtures.Bench(m.plant, m.feeder, f, null, null, 1);
+        Map<String, Object> p = new LinkedHashMap<String, Object>(m.params);
+        p.putAll(MechanismFixtures.burst());
+        DriveHarness.Run burst = b.run("BURST", m.group, p, 60);
+        assertTrue("BURST ends ok: " + burst.result, burst.ok());
+        burstValues[0] = burst.values();
+        b.advance(5); // the wheel brakes to a stop before the student runs Check
+        DriveHarness.Run r = b.run("CHECKS", m.group, new LinkedHashMap<String, Object>(m.params), 60);
+        assertTrue("CHECKS ends ok: " + r.result, r.ok());
+        return checks(r.values());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void aFeedJamFailsCountedVersusFedOnly() throws Exception {
+        Map<String, Object>[] burst = new Map[1];
+        Map<String, Map<String, Object>> clean = checksAfterBurst(null, burst);
+        assertMatrix("loaded flywheel", null, Collections.<String>emptyList(), clean);
+        assertEquals(String.valueOf(burst[0]), 3.0, ((Number) burst[0].get("counted")).doubleValue(), 0);
+        // no shot counter moved, so Kinetic's dips stand in: a match only warns
+        assertEquals(describe(clean), "warn", clean.get("countedVsFed").get("result"));
+        Map<String, Map<String, Object>> jam = checksAfterBurst(SimFaults.FEED_JAM, burst);
+        assertMatrix("loaded flywheel", SimFaults.FEED_JAM, Collections.singletonList("countedVsFed"), jam);
+        assertEquals(String.valueOf(burst[0]), 3.0, ((Number) burst[0].get("fed")).doubleValue(), 0);
+        assertEquals(String.valueOf(burst[0]), 1.0, ((Number) burst[0].get("counted")).doubleValue(), 0);
+        String msg = (String) jam.get("countedVsFed").get("message");
+        assertTrue(msg, msg.contains("1 counted for 3 fed") && msg.contains("feed jam"));
+        // the jam changes nothing else: every other check reads the same as without it
+        for (String id : MechanismTests.CHECK_IDS) {
+            if ("countedVsFed".equals(id)) continue;
+            assertEquals(id + describe(jam), clean.get(id).get("result"), jam.get(id).get("result"));
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ FLOAT
+
+    /**
+     * CHECKS on the lift the team's code left in FLOAT (with {@code flag}, or none), then a hand raises it 6 in and lets
+     * go; returns the CHECKS, and the height (in) the lift is at 1.5 s later in {@code heightIn[0]}.
+     */
+    static Map<String, Map<String, Object>> floatLiftChecks(String flag, double[] heightIn) throws Exception {
+        KineticSim.MechanismRig rig = SimTuneIOTest.rig();
+        rig.teamInit();
+        rig.liftLeft.setZeroPowerBehavior(SimMotor.ZeroPowerBehavior.FLOAT);
+        rig.liftRight.setZeroPowerBehavior(SimMotor.ZeroPowerBehavior.FLOAT);
+        if (flag != null) rig.faults.set(flag, true, Double.NaN);
+        Map<String, Object> r = SimTuneIOTest.runChecks(rig, liftParams(rig));
+        assertEquals("CHECKS ends ok: " + r, Boolean.TRUE, r.get("ok"));
+        assertEquals("the restore puts back the team's FLOAT", SimMotor.ZeroPowerBehavior.FLOAT,
+                rig.liftLeft.zeroPowerBehavior());
+        assertEquals(SimMotor.ZeroPowerBehavior.FLOAT, rig.liftRight.zeroPowerBehavior());
+        rig.drag("Lift", 6, false);
+        SimTuneIOTest.advance(rig, 2.0);
+        assertEquals(6, rig.lift.heightM() / KineticSim.MechanismRig.IN, 0.3);
+        rig.drag("Lift", 0, true);
+        SimTuneIOTest.advance(rig, 1.5);
+        heightIn[0] = rig.lift.heightM() / KineticSim.MechanismRig.IN;
+        @SuppressWarnings("unchecked")
+        Map<String, Object> values = (Map<String, Object>) r.get("values");
+        return checks(values);
+    }
+
+    @Test
+    public void aFrictionlessLiftLeftInFloatFailsNothingAndIsRestoredToFloat() throws Exception {
+        double[] held = new double[1], fell = new double[1];
+        Map<String, Map<String, Object>> clean = floatLiftChecks(null, held);
+        assertMatrix("lift in FLOAT", null, Collections.<String>emptyList(), clean);
+        Map<String, Map<String, Object>> c = floatLiftChecks(SimFaults.FRICTIONLESS_FLOAT, fell);
+        assertMatrix("lift in FLOAT", SimFaults.FRICTIONLESS_FLOAT, Collections.<String>emptyList(), c);
+        assertEquals(describe(c), "skip", c.get("zeroPowerFloat").get("result"));
+        for (String id : MechanismTests.CHECK_IDS) {
+            assertEquals(id + describe(c), clean.get(id).get("result"), c.get(id).get("result"));
+        }
+        // the fault is live once the team's FLOAT is back: let go 6 in up, its friction holds the lift, the fault drops it
+        assertEquals("held", 6, held[0], 0.3);
+        assertTrue("fell to " + fell[0] + " in", fell[0] < 0.5);
     }
 }
