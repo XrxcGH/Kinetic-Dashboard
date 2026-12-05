@@ -1,6 +1,6 @@
 # Settings
 
-Open **Settings** with the **Settings** button in Kinetic's title bar (the top row of the window), **File → Settings…**, **Ctrl+,**, or the left navigation. It has seven tabs. Every change applies at once and is saved on this laptop.
+Open **Settings** with the **Settings** button in Kinetic's title bar (the top row of the window), **File > Settings…**, **Ctrl+,**, or the left navigation. It has seven tabs. Every change applies at once and is saved on this laptop.
 
 | Tab | What is in it |
 |---|---|
@@ -69,8 +69,8 @@ Shorter periods look smoother and use more of the laptop's CPU. **Reset to 50 ms
 
 | Setting | What it does |
 |---|---|
-| **Mode** | **Ink** (dark, the default) or **Paper** (light). Every theme has both. The mode button in the connection bar and **View → Mode** switch it too. |
-| **UI scale** | Makes everything bigger or smaller, for reading the screen from a step away (also **View → UI scale**, or Ctrl+= / Ctrl+- / Ctrl+0). |
+| **Mode** | **Ink** (dark, the default) or **Paper** (light). Every theme has both. The mode button in the connection bar and **View > Mode** switch it too. |
+| **UI scale** | Makes everything bigger or smaller, for reading the screen from a step away (also **View > UI scale**, or Ctrl+= / Ctrl+- / Ctrl+0). |
 | **Shooter & Vision page in the menu** | **Automatic** (the default) lists the page when the robot, or the last robot this laptop connected to, has a camera, vision topics, a shot table, or a flywheel. **Always** and **Never** override that. See [Shooter and vision](shooter-vision.md#when-the-page-appears). |
 | **Corner radius** | How round the cards, panels, and widgets are: 0 px (square) to 20 px (round). The default is 12 px. A preview shows the result. |
 | **Show grid** | Draws the faint grid lines behind the widgets. |
@@ -82,7 +82,7 @@ Animations follow the system's reduce motion setting; turn that on to switch the
 
 ### Theme
 
-The **Theme** card sets Kinetic's colors: a **primary** color and an **accent** color. **View → Theme colors…** opens it.
+The **Theme** card sets Kinetic's colors: a **primary** color and an **accent** color. **View > Theme colors…** opens it.
 
 - The **primary** colors the window: the title bars, the tab strip, and the tint of the backgrounds, borders, and text.
 - The **accent** colors what you interact with: links, focus rings, selections, check boxes, and primary buttons.
@@ -123,7 +123,7 @@ The **Window** card sets Kinetic's title bar and where its window opens. These s
 |---|---|
 | **Use the Windows title bar** (**Use the macOS title bar** on a Mac) | Shows the standard Windows frame and its window buttons around Kinetic's window; Kinetic's menus then sit in their own row under the Windows frame. On a Mac, Kinetic's own title bar has the macOS window buttons at its left end, and this setting shows the standard macOS title bar above Kinetic's menus instead. Takes effect after a restart: **Restart now** appears when it is needed (if a build, an install, a clone, or a recording is running, Kinetic asks first and saves the recording). While a Windows high-contrast theme is on, Kinetic always uses the Windows title bar. On Linux, Kinetic always uses the system title bar. |
 | **Remember window position** | Opens Kinetic where you left it, at the same size. Takes effect the next time Kinetic starts. |
-| **Fit beside the Driver Station** | Leaves room on this screen for the FTC Driver Station, for example a mirrored Driver Hub or phone window, and fills the rest of the screen each time Kinetic starts. Kinetic never moves the other window. **Side** is **Right**, **Left**, or **Below**. **Space to leave** is 200 to 1200 px (480 px beside, or 260 px below, by default). **Fit now** (or **View → Fit beside the Driver Station**) fits the window right away. |
+| **Fit beside the Driver Station** | Leaves room on this screen for the FTC Driver Station, for example a mirrored Driver Hub or phone window, and fills the rest of the screen each time Kinetic starts. Kinetic never moves the other window. **Side** is **Right**, **Left**, or **Below**. **Space to leave** is 200 to 1200 px (480 px beside, or 260 px below, by default). **Fit now** (or **View > Fit beside the Driver Station**) fits the window right away. |
 
 ## Layouts
 
@@ -183,7 +183,7 @@ Advanced settings. The defaults are right for most teams.
 | **App data folder** | Where Kinetic keeps layouts, settings, and recordings on this laptop. **Open the app data folder** shows it. |
 | **Developer tools** | **Open developer tools** shows the console, network, and page inspector for Kinetic itself, which helps when you report a problem with Kinetic. Press it again to close them. Desktop app only. |
 
-## Shortcuts and About
+## Shortcuts and about
 
 **Shortcuts** lists every keyboard shortcut. **Everywhere** has the keys of Kinetic's title bar and every page (Alt or F10 for the menus, Ctrl+, for Settings, F1 for Help, F11 for full screen, and Ctrl+= / Ctrl+- / Ctrl+0 for the UI scale; on a Mac, F10 opens the menus (Option does not), Control+Command+F is full screen, and Command replaces Ctrl); the Dashboard's keys are the same list as **?** on the Dashboard. **About** shows the app version, the platform, the protocol version, the robot, and the code on the robot.
 
