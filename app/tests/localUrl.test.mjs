@@ -34,7 +34,9 @@ test('isAppPageUrl: the main window may only load its own page', () => {
 });
 
 test('resolveLocalPath: follows local links, refuses missing files and links to a share', async (t) => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-localurl-'));
+  // Resolved first: on macOS the temp folder is under /var, a link to /private/var, and resolveLocalPath follows it.
+  // (fs.realpathSync resolves links the same way and, like resolveLocalPath, keeps Windows short names as they are.)
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-localurl-')));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const real = path.join(tmp, 'real');
   fs.mkdirSync(real);
