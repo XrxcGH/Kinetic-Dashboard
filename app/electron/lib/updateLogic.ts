@@ -55,7 +55,7 @@ export function classifyUpdateError(e: unknown): { kind: UpdateErrorKind; quiet:
   if (/rate limit|\b429\b|HttpError: 403|status(Code)?[ :=]+403|\b403 Forbidden/i.test(raw)) {
     return { kind: 'rateLimited', quiet: true, message: 'GitHub is limiting requests from this network right now. Kinetic tries again later.' };
   }
-  if (/Unable to find latest version|No published versions|Cannot find latest\.yml|Cannot find channel|HttpError: 404|\b404 Not Found/i.test(raw)) {
+  if (/Unable to find latest version|No published versions|Cannot find latest(-mac)?\.yml|Cannot find channel|HttpError: 404|\b404 Not Found/i.test(raw)) {
     return { kind: 'noReleases', quiet: true, message: 'No Kinetic release is published yet.' };
   }
   const first = (e instanceof Error ? e.message : String(e)).split(/\r?\n/)[0].trim();

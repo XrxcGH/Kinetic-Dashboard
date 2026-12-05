@@ -4,12 +4,15 @@ import { useRobot } from '../../robot/store';
 import { buildLabel } from '../../robot/selectors';
 import { isElectron } from '../../lib/ipc';
 import { UpdatesPanel } from '../../shell/update/UpdatesPanel';
+import { useUpdate } from '../../shell/update/updateStore';
 import { Card, IC } from './blocks';
 import { useAppInfo } from '../../lib/hooks';
 
 export function AboutTab() {
   const hello = useRobot((s) => s.hello);
   const info = useAppInfo();
+  // A Mac app without a Developer ID cannot install updates itself (status.manualInstall): say so in the subtitle too.
+  const manualInstall = useUpdate((s) => !!(s.status?.supported && s.status.manualInstall));
   return (
     <div className="settings-cards">
       <Card id="about" title="About Kinetic" icon={IC.info} wide>
@@ -62,7 +65,11 @@ export function AboutTab() {
           )}
         </div>
       </Card>
-      <Card id="updates" title="Updates" sub="New versions come from GitHub Releases and install when Kinetic restarts" icon={IC.download} wide>
+      <Card id="updates" title="Updates" sub={
+          manualInstall
+            ? 'New versions come from GitHub Releases; on this Mac, install them by downloading the new DMG'
+            : 'New versions come from GitHub Releases and install when Kinetic restarts'
+        } icon={IC.download} wide>
         <UpdatesPanel />
       </Card>
     </div>
