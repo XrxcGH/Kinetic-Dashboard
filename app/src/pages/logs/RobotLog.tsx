@@ -632,7 +632,7 @@ export function RobotLog({ active = true, competition = false }: { active?: bool
           onClose={() => setJump(null)}
         />
       )}
-      <div className={`robot-log ${wrap ? 'wrap' : ''}`} hidden={listShown} ref={ref} onScroll={onScroll} role="log" aria-label="Robot controller log" tabIndex={0}>
+      <div className={`robot-log ${wrap ? 'wrap' : ''}`} hidden={listShown} ref={ref} onScroll={onScroll} role="log" aria-label="Robot Controller log" tabIndex={0}>
         {loaded == null && !loading && !isWifiLog(wanted) && (
           <EmptyState icon={wanted === 'usb' ? 'usb' : 'file'} title={wanted === 'usb' && !isElectron ? 'Nothing to show yet' : 'Open a file from the list above'}>
             {wanted === 'usb'

@@ -179,7 +179,7 @@ test('a latched fault shows its message and Clear; every hold button is blocked 
   assert.doesNotMatch(clear[0], /disabled/);
   const id = /<span class="sp-tester-fault-text" id="([^"]+)"/.exec(html)?.[1];
   assert.ok(id, 'the message has an id');
-  const blocked = buttonsWith(html, 'Press Clear to run again');
+  const blocked = buttonsWith(html, 'Clear the fault to run again');
   assert.equal(blocked.length, 2, 'the motor and the continuous servo; the servo card has no hold button');
   for (const b of blocked) {
     assert.match(b, /disabled=""/);

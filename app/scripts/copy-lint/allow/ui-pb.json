@@ -1,1 +1,80 @@
-[]
+[
+  {
+    "file": "app/src/pages/code/BuildDeployCard.tsx",
+    "rule": "sentence-case",
+    "text": "Build & Deploy",
+    "reason": "Feature name: the Build & Deploy card and its one-click pipeline, written this way on its card, button, and step list, and in the guides; the UI audit harness finds the card by this title (audit.mjs ship-tab)"
+  },
+  {
+    "file": "app/src/pages/code/Console.tsx",
+    "rule": "sentence-case",
+    "text": "Build & Deploy",
+    "reason": "Feature name: the header of the Build & Deploy step list, the same name as its card and button"
+  },
+  {
+    "file": "app/src/pages/code/Console.tsx",
+    "rule": "sentence-case",
+    "text": "Build & Deploy is running…",
+    "reason": "Feature name: Build & Deploy, the one-click pipeline named on its card and button"
+  },
+  {
+    "file": "app/src/pages/code/DeployTab.tsx",
+    "rule": "sentence-case",
+    "text": "Build & Deploy",
+    "reason": "Feature name: the button that runs the Build & Deploy pipeline, the same name as its card"
+  },
+  {
+    "file": "app/src/pages/code/DeployTab.tsx",
+    "rule": "sentence-case",
+    "text": "Change on the Build tab",
+    "reason": "Build is the label of the tab it names, written as the tab shows it"
+  },
+  {
+    "file": "app/src/pages/editor/EditorWorkbench.tsx",
+    "rule": "sentence-case",
+    "text": "X errorX and X warningX: show Problems",
+    "reason": "Problems is the label of the Code Editor side panel the button opens, written as the panel shows it"
+  },
+  {
+    "file": "app/src/pages/editor/EditorWorkbench.tsx",
+    "rule": "sentence-case",
+    "text": "Ln X, Col XX",
+    "reason": "Status bar line and column readout in the form code editors use (Ln 12, Col 5); Ln and Col are abbreviations, not words of a sentence"
+  },
+  {
+    "file": "app/src/pages/editor/EditorWorkbench.tsx",
+    "rule": "sentence-case",
+    "text": "Open a file from the Explorer",
+    "reason": "Explorer is the label of the Code Editor side panel with the file tree, written as the panel shows it"
+  },
+  {
+    "file": "app/src/pages/editor/lang/javaComplete.ts",
+    "rule": "terms",
+    "text": "teleop",
+    "reason": "Snippet trigger word: what the student types for the TeleOp class snippet (beside for, fori, and hwmotor), not prose"
+  },
+  {
+    "file": "app/src/pages/settings/AppearanceTab.tsx",
+    "rule": "sentence-case",
+    "text": "12.6 VButton",
+    "reason": "Not one string: the aria-hidden corner preview has a value (12.6 V) and a sample button (Button) in two spans, which the extractor joins"
+  },
+  {
+    "file": "app/src/pages/settings/AppearanceTab.tsx",
+    "rule": "sentence-case",
+    "text": "Always show a Send button on text inputs",
+    "reason": "Send is the label of the Text input widget's button, written as the button shows it"
+  },
+  {
+    "file": "app/src/pages/settings/LayoutsTab.tsx",
+    "rule": "sentence-case",
+    "text": "Edit the test patterns in Developer",
+    "reason": "Developer is the label of the Settings tab the link opens, written as the tab shows it"
+  },
+  {
+    "file": "app/src/pages/settings/ProjectTab.tsx",
+    "rule": "sentence-case",
+    "text": "Open the official Score Calculator",
+    "reason": "Score Calculator is the name of FIRST's official tool on the FTC event portal (other software keeps its own case, item 6 C13); the guides write it the same way"
+  }
+]

@@ -74,10 +74,10 @@ function PatternsCard() {
       wide
     >
       <div className="settings-rows">
-        <Row label="Testing if the group has one of these words" htmlFor="set-groups" stack>
+        <Row label="Words in the group" htmlFor="set-groups" stack>
           <input id="set-groups" className="input settings-wide-input" value={groups} spellCheck={false} onChange={(e) => setGroups(e.target.value)} onBlur={save} />
         </Row>
-        <Row label="Testing if the name has one of these words" htmlFor="set-names" stack>
+        <Row label="Words in the name" htmlFor="set-names" stack>
           <input id="set-names" className="input settings-wide-input" value={names} spellCheck={false} onChange={(e) => setNames(e.target.value)} onBlur={save} />
         </Row>
       </div>
