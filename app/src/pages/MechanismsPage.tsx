@@ -18,7 +18,7 @@ import { useEffect, useId, useMemo, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { MECHANISM_TUNING_OPMODE, type KMechanism, type KProject } from '@shared/protocol';
 import { useAutoBuilder } from '../autobuilder/store';
-import { hasUnsavedWork, lastLocation, locationLabel, openLocation, openProjectFolder, openRobot, saveProject } from '../autobuilder/io';
+import { hasUnsavedProject, hasUnsavedWork, lastLocation, locationLabel, openLocation, openProjectFolder, openRobot, saveProject } from '../autobuilder/io';
 import { isReplaying, robotRequestsBlocked, useRobot } from '../robot/store';
 import { activeOpModeName, useBatteryVolts } from '../robot/selectors';
 import { HW_PREFIX, useHwMonitor } from '../robot/hw';
@@ -269,7 +269,7 @@ function useRestoreProject() {
 
 function ProjectBar() {
   const location = useAutoBuilder((s) => s.location);
-  const dirty = useAutoBuilder((s) => s.projectEntry.dirty && (s.projectEntry.savedJson !== null || s.projectEntry.history.past.length > 0));
+  const dirty = useAutoBuilder(hasUnsavedProject); // the same rule the leave and open guards use
   const busy = useAutoBuilder((s) => s.busy);
   const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
   const none = location.kind === 'none';

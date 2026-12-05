@@ -1,8 +1,11 @@
-// Auto Builder recovery drafts: what the draft keeper does with the stored draft (src/autobuilder/ioCore.ts).
+// Auto Builder recovery drafts and unsaved work: what the draft keeper does with the stored draft, and when a project
+// counts as unsaved (src/autobuilder/ioCore.ts).
 // Run: npm test (node --test; the .ts modules run with type stripping).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { draftKeeperAction } from '../../src/autobuilder/ioCore.ts';
+import { draftKeeperAction, projectUnsaved } from '../../src/autobuilder/ioCore.ts';
+import { HISTORY_LIMIT, emptyHistory, record, undo } from '../../src/autobuilder/history.ts';
+import { defaultProject, serializeProject } from '../../src/autobuilder/model.ts';
 
 test('draft keeper: unsaved work is written, replacing any offered draft', () => {
   assert.equal(draftKeeperAction(true, false), 'write');
@@ -38,4 +41,32 @@ test('draft keeper: a session that offers, ignores, and closes keeps the draft; 
   assert.equal(pending, false);
   tick(false); // the user undoes back to the saved state: nothing to recover
   assert.equal(stored, false);
+});
+
+test('projectUnsaved: a never-saved project counts only while it differs from how it started', () => {
+  // an edit put back as it started (the Mechanisms page's set up and Remove setup), and real work past a full, partly
+  // undone history
+  const base = defaultProject();
+  const baseJson = serializeProject(base);
+  const edited = { ...base, robot: { ...base.robot, massLb: 31 } };
+  const entry = (history) => ({ dirty: true, savedJson: null, baseJson, history });
+  assert.equal(projectUnsaved(entry(emptyHistory()), base), false, 'nobody touched it');
+  let h = record(emptyHistory(), base);
+  assert.equal(projectUnsaved(entry(h), edited), true, 'edited');
+  h = record(h, edited);
+  assert.equal(projectUnsaved(entry(h), base), false, 'put back as it started');
+  // 201 edits drop the start from the history; undoing twice lands on a state equal to the oldest kept step
+  h = record(emptyHistory(), base);
+  let cur = edited;
+  for (let i = 0; i < 200; i++) {
+    const next = i % 2 ? edited : { ...edited, robot: { ...edited.robot, wheelbaseIn: 12 } };
+    h = record(h, cur);
+    cur = next;
+  }
+  assert.equal(h.past.length, HISTORY_LIMIT);
+  for (let i = 0; i < 2; i++) [cur, h] = undo(h, cur);
+  assert.equal(serializeProject(cur), serializeProject(h.past[0]), 'the case the old past[0] rule read as saved');
+  assert.equal(projectUnsaved(entry(h), cur), true, 'the first edit is still unsaved');
+  assert.equal(projectUnsaved({ ...entry(h), dirty: false }, cur), false);
+  assert.equal(projectUnsaved({ ...entry(emptyHistory()), savedJson: baseJson }, base), true, 'saved before and dirty');
 });

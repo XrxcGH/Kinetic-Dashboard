@@ -31,7 +31,7 @@ import { baseName } from '../lib/paths';
 import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../robot/store';
 import { autoIssues, pathIssues } from './derived';
 import { EXAMPLE_AUTO_NAMES, EXAMPLE_COMMANDS, EXAMPLE_PATH_NAMES, examplePathsAndAutos } from './examples';
-import { autosUsingPath, compareWithRobot, copyName, draftKeeperAction, filesForSend, freshProject, parseImported, parseLoaded, type LoadedText } from './ioCore';
+import { autosUsingPath, compareWithRobot, copyName, draftKeeperAction, filesForSend, freshProject, parseImported, parseLoaded, projectUnsaved, type LoadedText } from './ioCore';
 import { isValidName, parseDocText, parseProjectText, parseRelPath, relPathFor, sanitizeName, serializeDoc, serializeProject } from './model';
 import {
   allPaths,
@@ -57,14 +57,19 @@ const LAST_LOCATION_KEY = 'kinetic.autoBuilder.location';
 const DRAFTS_KEY = 'kinetic.autoBuilder.drafts';
 const ROBOT_TIMEOUT_MS = 8000;
 
+/** Project settings that would be lost (ioCore.projectUnsaved); the Mechanisms page's badge reads the same rule. */
+export function hasUnsavedProject(s: AutoBuilderState): boolean {
+  return projectUnsaved(s.projectEntry, s.project);
+}
+
 /**
  * Work that would be lost: an unsaved file, or project settings that were saved before or edited since (a fresh
- * default project that nobody touched does not count).
+ * default project that nobody touched does not count, nor one whose edits put it back as it started: a mechanism set
+ * up and removed again on the Mechanisms page).
  */
 export function hasUnsavedWork(s: AutoBuilderState): boolean {
   if ((Object.values(s.files) as DocEntry[]).some((e) => e.dirty)) return true;
-  const pe = s.projectEntry;
-  return pe.dirty && (pe.savedJson !== null || pe.history.past.length > 0);
+  return hasUnsavedProject(s);
 }
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
