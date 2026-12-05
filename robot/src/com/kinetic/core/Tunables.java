@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,6 +27,13 @@ import java.util.TreeMap;
  * Live-tunable static fields (reflection over registered classes and their nested classes, recursively), with saved
  * overrides persisted as JSON ({id: value}) in the storage directory and applied at registration.
  *
+ * <p>A public static non-final field whose type is a plain class (a {@code PARAMS}-style object) is walked too, one level
+ * per call, up to {@value #MAX_OBJECT_DEPTH} levels, through its public non-static non-final fields: the object becomes
+ * the group {@code Owner.FIELD} and each leaf a field ({@code MecanumDrive.PARAMS.inPerTick}). Cycles and arrays of
+ * objects are skipped, and the object reference is re-read on every read and write, so a reassigned object is followed
+ * (INTEROP-SPEC §4.5). {@link #registerField} adds one field at a time (static or on an instance) with a source;
+ * every registration path dedupes by field plus the object that holds it, so a field reached twice is registered once.
+ *
  * <p>Fields and classes may carry {@link KineticTunable}: its label, units, range, step, description, role, and
  * whileRunning flag are published with the field, and the range and whileRunning rules are enforced here (a set, save,
  * or revert that breaks them is refused with a readable message; a saved value outside the range is ignored at start).
@@ -35,6 +43,29 @@ public final class Tunables {
     static final String FINAL_CONST_REASON =
             "static final: javac copies the value into the code; remove 'final' to tune it";
     static final String FINAL_REF_REASON = "static final: remove 'final' to tune it";
+    static final String FINAL_FIELD_REASON = "final: remove 'final' to tune it";
+
+    /** {@link #typeOf} for a plain class whose public fields are walked as a nested group. */
+    static final String OBJECT = "object";
+    /** How many object levels a nested walk follows (the static field's own object is level 1). */
+    public static final int MAX_OBJECT_DEPTH = 3;
+    /** Source of a field Kinetic registered itself (a class walk or {@code Kinetic.tunableField}). */
+    public static final String SOURCE_KINETIC = "kinetic";
+    /** Source of a field found in an FTC Dashboard {@code @Config} class. */
+    public static final String SOURCE_FTC_DASHBOARD = "ftcDashboard";
+    /** Source of a field found through Panels' configurables. */
+    public static final String SOURCE_PANELS = "panels";
+    /**
+     * Packages whose classes are never walked as nested objects (the JDK, Android, Kotlin, the FTC SDK, and its vision
+     * libraries). The FTC SDK's {@code org.firstinspires.ftc} packages are left out except the team's own
+     * {@code org.firstinspires.ftc.teamcode}.
+     */
+    private static final String[] PLATFORM_PACKAGES = {"java.", "javax.", "jdk.", "sun.", "com.sun.", "android.",
+            "androidx.", "dalvik.", "com.android.", "kotlin.", "kotlinx.", "com.qualcomm.", "org.opencv.",
+            "org.openftc."};
+    private static final String FTC_SDK_PACKAGE = "org.firstinspires.ftc.";
+    private static final String TEAM_CODE_PACKAGE = "org.firstinspires.ftc.teamcode.";
+    private static final Field[] NO_PATH = new Field[0];
 
     /** Callback for every value change (from the dashboard or a revert). */
     public interface Listener {
@@ -69,7 +100,17 @@ public final class Tunables {
 
     public static final class Entry {
         public final String id, group, name, className, type;
+        /** Where the field was found: {@link #SOURCE_KINETIC}, {@link #SOURCE_FTC_DASHBOARD}, or {@link #SOURCE_PANELS}. */
+        public final String source;
         final Field field;
+        final boolean isStatic;
+        /**
+         * The object registered with an instance field (null for a static root). A later registration of the same field
+         * path under the same id with a new object (the next OpMode's subsystem) moves the entry to that object.
+         */
+        Object owner;
+        /** The object fields read, in order, from the owner (or a static field) to the object that holds this field. */
+        final Field[] path;
         final boolean readOnly;
         final String readOnlyReason;
         final boolean finalArray;
@@ -80,18 +121,25 @@ public final class Tunables {
         Annotation ann;
         String lastJson;
         boolean savedApplied;
+        /** True once a second registration of this field was logged (it is logged once). */
+        boolean duplicateLogged;
 
-        Entry(String group, Field f, String type, Object def) {
+        Entry(String group, String name, Field f, String type, Object def, Object owner, Field[] path, String source) {
             this.group = group;
-            this.name = f.getName();
-            this.id = group + "." + f.getName();
+            this.name = name;
+            this.id = group + "." + name;
             this.className = f.getDeclaringClass().getName();
             this.type = type;
+            this.source = source;
             this.field = f;
-            boolean fin = Modifier.isFinal(f.getModifiers());
+            int mod = f.getModifiers();
+            this.isStatic = Modifier.isStatic(mod);
+            this.owner = isStatic ? null : owner;
+            this.path = path == null ? NO_PATH : path;
+            boolean fin = Modifier.isFinal(mod);
             this.finalArray = fin && f.getType().isArray();
             this.readOnly = fin && !f.getType().isArray();
-            this.readOnlyReason = !readOnly ? null
+            this.readOnlyReason = !readOnly ? null : !isStatic ? FINAL_FIELD_REASON
                     : (f.getType().isPrimitive() || f.getType() == String.class) ? FINAL_CONST_REASON : FINAL_REF_REASON;
             if (f.getType().isEnum()) {
                 Object[] cs = f.getType().getEnumConstants();
@@ -103,6 +151,32 @@ public final class Tunables {
             this.defaultValue = def;
             this.defaultJson = Json.write(def);
             this.lastJson = defaultJson;
+        }
+
+        /**
+         * The object that holds this field now: null for a static field, else the owner, then each object field of the
+         * path read in turn (re-read on every call, so a reassigned object is followed). Null when a link is null.
+         */
+        Object holder() throws IllegalAccessException {
+            if (isStatic) return null;
+            return resolve(owner, path);
+        }
+    }
+
+    /**
+     * An object field walked as a nested group, with its group and the object it was read from (null for a static
+     * field; a new object registered under the same group replaces it).
+     */
+    private static final class Root {
+        final Field field;
+        final String group;
+        Object owner;
+        boolean duplicateLogged;
+
+        Root(Field field, String group, Object owner) {
+            this.field = field;
+            this.group = group;
+            this.owner = owner;
         }
     }
 
@@ -122,6 +196,14 @@ public final class Tunables {
     private final LinkedHashMap<String, Entry> entries = new LinkedHashMap<String, Entry>();
     private final Set<Class<?>> registered = new HashSet<Class<?>>();
     private final Map<String, Object> saved = new TreeMap<String, Object>(); // id -> JSON value
+    /** Entries by field (Field.equals: same class, name, and type), for the dedupe of every registration path. */
+    private final HashMap<Field, List<Entry>> byField = new HashMap<Field, List<Entry>>();
+    /** Object fields walked as nested groups (deduped by field plus owner). */
+    private final List<Root> roots = new ArrayList<Root>();
+    /** Fields {@link #registerField} refused for their type (each is logged once). */
+    private final Set<Field> unsupportedLogged = new HashSet<Field>();
+    /** Counts entries added or moved to a new object, so a registration knows whether anything changed. */
+    private int changes;
     private File storageDir;
     private boolean savedLoaded;
 
@@ -160,14 +242,92 @@ public final class Tunables {
         core.onTunablesChanged();
     }
 
+    /**
+     * Registers one field under {@code <group>.<name>} with a source ({@link #SOURCE_KINETIC},
+     * {@link #SOURCE_FTC_DASHBOARD}, or {@link #SOURCE_PANELS}; anything else counts as Kinetic). A static field ignores
+     * {@code owner}; an instance field is read from {@code owner}. Private fields are allowed. A field whose type is a
+     * plain class is walked as a nested group {@code <group>.<name>} (see the class comment). An empty group or name
+     * falls back to the field's class and name. Every registration path dedupes by field plus the object that holds it:
+     * the first registration keeps its name, and a second one is logged once and skipped. The same instance field under
+     * the same id on a new object (the next OpMode's subsystem) moves the entry to the new object. Saved overrides apply
+     * now when the storage folder is known. Never throws: a field Kinetic cannot tune is logged once.
+     *
+     * @param group  the group (the id is {@code group + "." + name}); null or empty uses the field's class name
+     * @param name   the field's name in the app; null or empty uses the Java field name
+     * @param f      the field
+     * @param owner  the object that holds an instance field (ignored for a static field)
+     * @param source where the field was found
+     */
+    public void registerField(String group, String name, Field f, Object owner, String source) {
+        List<String> applied;
+        synchronized (this) {
+            if (f == null) {
+                core.logInternal("warn", "A tunable field registration named no field; it is skipped");
+                return;
+            }
+            boolean st = Modifier.isStatic(f.getModifiers());
+            Object own = st ? null : owner;
+            if (!st && own == null) {
+                if (unsupportedLogged.add(f)) {
+                    core.logInternal("warn", fieldText(f) + " is not static, so it needs the object that holds it;"
+                            + " it is skipped");
+                }
+                return;
+            }
+            if (!st && !f.getDeclaringClass().isInstance(own)) {
+                if (unsupportedLogged.add(f)) {
+                    core.logInternal("warn", fieldText(f) + " is not a field of " + own.getClass().getName()
+                            + "; it is skipped");
+                }
+                return;
+            }
+            String type = typeOf(f.getType());
+            if (type == null) {
+                if (unsupportedLogged.add(f)) {
+                    core.logInternal("warn", fieldText(f) + " has a type Kinetic cannot tune yet ("
+                            + f.getType().getName() + "); it is skipped");
+                }
+                return;
+            }
+            String src = sourceOf(source);
+            int before = changes;
+            if (OBJECT.equals(type)) {
+                Root r = findRootLocked(f, own);
+                if (r != null) {
+                    if (!r.duplicateLogged) {
+                        r.duplicateLogged = true;
+                        core.logInternal("info", fieldText(f) + " is already registered for live tuning; the second"
+                                + " registration is skipped");
+                    }
+                    return;
+                }
+                try {
+                    f.setAccessible(true);
+                } catch (Throwable t) {
+                    core.logInternal("warn", "Cannot read " + fieldText(f) + ": " + t);
+                    return;
+                }
+                walkObjectLocked(groupOrClass(group, f) + "." + nameOrField(name, f), f.getType(), own,
+                        new Field[]{f}, 1, src);
+            } else {
+                Entry same = findSameLocked(f, own);
+                if (same != null) {
+                    duplicateLocked(same, f);
+                    return;
+                }
+                addEntryLocked(groupOrClass(group, f), f.getDeclaringClass().getName(), null, nameOrField(name, f), f,
+                        type, own, NO_PATH, src, annotationOf(f));
+            }
+            if (changes == before) return;
+            applied = applySavedLocked();
+        }
+        reportApplied(applied);
+        core.onTunablesChanged();
+    }
+
     private void walk(Class<?> c, Class<?> top) {
         if (c.isEnum() || c.isAnnotation() || c.isAnonymousClass() || c.isLocalClass() || c.isSynthetic()) return;
-        KineticTunable classAnn = null;
-        try {
-            classAnn = c.getAnnotation(KineticTunable.class);
-        } catch (Throwable ignored) {
-            // unreadable annotation: treat the class as unannotated
-        }
+        KineticTunable classAnn = annotationOf(c);
         if (classAnn != null && classAnn.exclude()) return;
         String group = groupName(c, top);
         Field[] fs;
@@ -182,32 +342,20 @@ public final class Tunables {
             if (!Modifier.isStatic(mod) || !Modifier.isPublic(mod) || f.isSynthetic()) continue;
             String type = typeOf(f.getType());
             if (type == null) continue;
-            KineticTunable fieldAnn = null;
-            try {
-                fieldAnn = f.getAnnotation(KineticTunable.class);
-            } catch (Throwable ignored) {
-                // unreadable annotation: treat the field as unannotated
-            }
+            if (OBJECT.equals(type) && Modifier.isFinal(mod)) continue; // only a non-final object field is walked
+            KineticTunable fieldAnn = annotationOf(f);
             if (fieldAnn != null && fieldAnn.exclude()) continue;
-            try {
-                f.setAccessible(true);
-                Object v = f.get(null);
-                Entry e = new Entry(group, f, type, deepCopy(v));
-                if (fieldAnn != null) e.ann = readAnnotation(e.id, type, v, fieldAnn);
-                Group g = groups.get(group);
-                if (g == null) {
-                    g = new Group(group, c.getName());
-                    if (classAnn != null) {
-                        g.label = classAnn.label() == null ? "" : classAnn.label();
-                        g.description = classAnn.description() == null ? "" : classAnn.description();
-                    }
-                    groups.put(group, g);
+            if (OBJECT.equals(type)) {
+                try {
+                    f.setAccessible(true);
+                } catch (Throwable t) {
+                    core.logInternal("warn", "Cannot read " + c.getName() + "." + f.getName() + ": " + t);
+                    continue;
                 }
-                g.fields.add(e);
-                entries.put(e.id, e);
-            } catch (Throwable t) {
-                core.logInternal("warn", "Cannot read " + c.getName() + "." + f.getName() + ": " + t);
+                walkObjectLocked(group + "." + f.getName(), f.getType(), null, new Field[]{f}, 1, SOURCE_KINETIC);
+                continue;
             }
+            addEntryLocked(group, c.getName(), classAnn, f.getName(), f, type, null, NO_PATH, SOURCE_KINETIC, fieldAnn);
         }
         Class<?>[] nested;
         try {
@@ -225,6 +373,212 @@ public final class Tunables {
         for (Class<?> n : nested) {
             if (Modifier.isStatic(n.getModifiers())) walk(n, top);
         }
+    }
+
+    /**
+     * Walks one object level: the object at the end of {@code path} (read from {@code owner}) becomes the group
+     * {@code group}, its public non-static non-final fields of a supported type become fields, and each object field is
+     * walked one level deeper, up to {@link #MAX_OBJECT_DEPTH}. A type already on the path (a cycle) and a null object
+     * are skipped.
+     */
+    private void walkObjectLocked(String group, Class<?> type, Object owner, Field[] path, int depth, String source) {
+        if (depth > MAX_OBJECT_DEPTH) return;
+        for (int i = 0; i < path.length - 1; i++) {
+            if (path[i].getType() == type) return; // a cycle: this class already holds the path
+        }
+        Object holder;
+        try {
+            holder = resolve(owner, path);
+        } catch (Throwable t) {
+            core.logInternal("warn", "Cannot read " + group + ": " + t);
+            return;
+        }
+        if (holder == null) return; // nothing to tune yet (a later registerField can add it)
+        if (depth == 1) {
+            Root r = findRootLocked(path[0], owner);
+            if (r != null) {
+                if (!r.duplicateLogged) {
+                    r.duplicateLogged = true;
+                    core.logInternal("info", fieldText(path[0]) + " is already registered for live tuning; the second"
+                            + " registration is skipped");
+                }
+                return;
+            }
+            Root moved = null;
+            for (int i = 0; i < roots.size() && moved == null; i++) {
+                Root o = roots.get(i);
+                if (o.owner != null && owner != null && o.group.equals(group) && o.field.equals(path[0])) moved = o;
+            }
+            if (moved != null) moved.owner = owner; // the same group on a new object: its entries move below
+            else roots.add(new Root(path[0], group, owner));
+        }
+        KineticTunable classAnn = annotationOf(type);
+        if (classAnn != null && classAnn.exclude()) return;
+        Field[] fs;
+        try {
+            fs = type.getFields();
+        } catch (Throwable t) {
+            core.logInternal("warn", "Cannot read the fields of " + type.getName() + ": " + t);
+            return;
+        }
+        for (Field f : fs) {
+            int mod = f.getModifiers();
+            if (Modifier.isStatic(mod) || Modifier.isFinal(mod) || f.isSynthetic()) continue;
+            String t = typeOf(f.getType());
+            if (t == null) continue;
+            KineticTunable fieldAnn = annotationOf(f);
+            if (fieldAnn != null && fieldAnn.exclude()) continue;
+            if (OBJECT.equals(t)) {
+                try {
+                    f.setAccessible(true);
+                } catch (Throwable ex) {
+                    continue;
+                }
+                Field[] next = Arrays.copyOf(path, path.length + 1);
+                next[path.length] = f;
+                walkObjectLocked(group + "." + f.getName(), f.getType(), owner, next, depth + 1, source);
+            } else {
+                addEntryLocked(group, type.getName(), classAnn, f.getName(), f, t, owner, path, source, fieldAnn);
+            }
+        }
+    }
+
+    /**
+     * Adds one entry (and its group) unless the same field on the same object is already registered (logged once) or
+     * the id is taken by another field (logged). Never throws.
+     */
+    private void addEntryLocked(String group, String groupClass, KineticTunable groupAnn, String name, Field f,
+            String type, Object owner, Field[] path, String source, KineticTunable fieldAnn) {
+        try {
+            f.setAccessible(true);
+            boolean st = Modifier.isStatic(f.getModifiers());
+            Object holder = st ? null : resolve(owner, path);
+            if (!st && holder == null) return;
+            Entry same = findSameLocked(f, holder);
+            if (same != null) {
+                duplicateLocked(same, f);
+                return;
+            }
+            String id = group + "." + name;
+            Entry taken = entries.get(id);
+            if (taken != null && !st && taken.owner != null && owner != null && taken.owner != owner
+                    && taken.field.equals(f) && samePath(taken.path, path)) {
+                // the same field under the same id on a new object (the next OpMode's subsystem): follow the new one
+                taken.owner = owner;
+                taken.savedApplied = false; // a saved value applies to the new object too
+                changes++;
+                return;
+            }
+            if (taken != null) {
+                core.logInternal("warn", id + " already names " + taken.className + "." + taken.field.getName() + "; "
+                        + fieldText(f) + " is skipped");
+                return;
+            }
+            Object v = f.get(holder);
+            Entry e = new Entry(group, name, f, type, deepCopy(v), owner, path, source);
+            if (fieldAnn != null) e.ann = readAnnotation(e.id, type, v, fieldAnn);
+            Group g = groups.get(group);
+            if (g == null) {
+                g = new Group(group, groupClass);
+                if (groupAnn != null) {
+                    g.label = groupAnn.label() == null ? "" : groupAnn.label();
+                    g.description = groupAnn.description() == null ? "" : groupAnn.description();
+                }
+                groups.put(group, g);
+            }
+            g.fields.add(e);
+            entries.put(e.id, e);
+            List<Entry> same2 = byField.get(f);
+            if (same2 == null) {
+                same2 = new ArrayList<Entry>(1);
+                byField.put(f, same2);
+            }
+            same2.add(e);
+            changes++;
+        } catch (Throwable t) {
+            core.logInternal("warn", "Cannot read " + fieldText(f) + ": " + t);
+        }
+    }
+
+    /**
+     * The entry already registered for {@code f} on {@code holder} (any entry of a static field), or null. Allocates
+     * nothing.
+     */
+    private Entry findSameLocked(Field f, Object holder) {
+        List<Entry> list = byField.get(f);
+        if (list == null) return null;
+        for (int i = 0; i < list.size(); i++) {
+            Entry e = list.get(i);
+            if (e.isStatic) return e;
+            try {
+                if (holder != null && e.holder() == holder) return e;
+            } catch (Throwable ignored) {
+                // an unreadable path holds nothing
+            }
+        }
+        return null;
+    }
+
+    private Root findRootLocked(Field f, Object owner) {
+        for (int i = 0; i < roots.size(); i++) {
+            Root r = roots.get(i);
+            if (r.owner == owner && r.field.equals(f)) return r;
+        }
+        return null;
+    }
+
+    /** True when both paths read the same fields in the same order. */
+    private static boolean samePath(Field[] a, Field[] b) {
+        if (a.length != b.length) return false;
+        for (int i = 0; i < a.length; i++) {
+            if (!a[i].equals(b[i])) return false;
+        }
+        return true;
+    }
+
+    /** Logs a second registration of an entry's field once; later ones are silent. */
+    private void duplicateLocked(Entry same, Field f) {
+        if (same.duplicateLogged) return;
+        same.duplicateLogged = true;
+        core.logInternal("info", fieldText(f) + " is already the tunable " + same.id
+                + "; the second registration is skipped");
+    }
+
+    /** Reads each object field of {@code path} in turn, starting from {@code owner}; null when a link is null. */
+    static Object resolve(Object owner, Field[] path) throws IllegalAccessException {
+        Object o = owner;
+        for (int i = 0; i < path.length; i++) {
+            o = path[i].get(o);
+            if (o == null) return null;
+        }
+        return o;
+    }
+
+    private static KineticTunable annotationOf(java.lang.reflect.AnnotatedElement el) {
+        try {
+            return el.getAnnotation(KineticTunable.class);
+        } catch (Throwable ignored) {
+            return null; // unreadable annotation: treat it as unannotated
+        }
+    }
+
+    private static String fieldText(Field f) {
+        return f.getDeclaringClass().getName() + "." + f.getName();
+    }
+
+    private static String groupOrClass(String group, Field f) {
+        if (group != null && !group.trim().isEmpty()) return group.trim();
+        return groupName(f.getDeclaringClass(), f.getDeclaringClass());
+    }
+
+    private static String nameOrField(String name, Field f) {
+        return name != null && !name.trim().isEmpty() ? name.trim() : f.getName();
+    }
+
+    /** The source key for a registration: a known source as given, anything else {@link #SOURCE_KINETIC}. */
+    static String sourceOf(String source) {
+        if (SOURCE_FTC_DASHBOARD.equals(source) || SOURCE_PANELS.equals(source)) return source;
+        return SOURCE_KINETIC;
     }
 
     static String groupName(Class<?> c, Class<?> top) {
@@ -253,7 +607,22 @@ public final class Tunables {
         if (t == String[].class) return "string[]";
         if (t == double[][].class) return "double[][]";
         if (t == int[][].class) return "int[][]";
+        if (isPlainClass(t)) return OBJECT;
         return null;
+    }
+
+    /**
+     * True for a class whose public fields can be walked as a nested group: not a primitive, array, enum, interface,
+     * annotation, boxed number, or String, and not a JDK, Android, Kotlin, FTC SDK, or vision library class (a class in
+     * {@code org.firstinspires.ftc.teamcode} counts as plain).
+     */
+    static boolean isPlainClass(Class<?> t) {
+        if (t == null || t.isPrimitive() || t.isArray() || t.isEnum() || t.isInterface() || t.isAnnotation()) return false;
+        String n = t.getName();
+        for (String p : PLATFORM_PACKAGES) {
+            if (n.startsWith(p)) return false;
+        }
+        return !n.startsWith(FTC_SDK_PACKAGE) || n.startsWith(TEAM_CODE_PACKAGE);
     }
 
     /** True for the types a numeric range applies to (numbers and arrays or tables of numbers). */
@@ -393,9 +762,12 @@ public final class Tunables {
         return currentValue(e);
     }
 
+    /** The field's value now (deep copy), read through its current holder; null when the holder is null. */
     private Object currentValue(Entry e) {
         try {
-            return deepCopy(e.field.get(null));
+            Object h = e.holder();
+            if (h == null && !e.isStatic) return null;
+            return deepCopy(e.field.get(h));
         } catch (Exception ex) {
             return null;
         }
@@ -475,7 +847,7 @@ public final class Tunables {
         e.lastJson = curJson;
         Map<String, Object> m = Json.obj("id", e.id, "group", e.group, "name", e.name, "className", e.className,
                 "type", e.type, "value", new Json.Raw(curJson), "defaultValue", new Json.Raw(e.defaultJson),
-                "saved", saved.containsKey(e.id), "modified", !curJson.equals(e.defaultJson));
+                "saved", saved.containsKey(e.id), "modified", !curJson.equals(e.defaultJson), "source", e.source);
         if (e.enumValues != null) m.put("enumValues", e.enumValues);
         if (e.readOnly) {
             m.put("readOnly", true);
@@ -530,12 +902,16 @@ public final class Tunables {
         Object v = convert(t, jsonValue, e.id);
         checkRange(e, v);
         try {
+            Object h = e.holder();
+            if (h == null && !e.isStatic) {
+                throw new IllegalArgumentException(e.id + " cannot be set now: the object that holds it is null");
+            }
             if (e.finalArray) {
-                Object target = e.field.get(null);
+                Object target = e.field.get(h);
                 if (target == null) throw new IllegalArgumentException(e.id + " is null and final; it cannot be set");
                 copyInPlace(target, v, e.id);
             } else {
-                e.field.set(null, v);
+                e.field.set(h, v);
             }
         } catch (IllegalAccessException ex) {
             throw new IllegalArgumentException("Cannot write " + e.id + ": " + ex.getMessage());
