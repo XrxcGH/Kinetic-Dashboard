@@ -55,7 +55,7 @@ public class KineticArmExample extends LinearOpMode {
             arm.update(); // exactly once per loop: homes when needed, then runs the controller
 
             if (arm.homingFailed()) {
-                telemetry.addData("Arm", "Homing gave up: check the arm can reach its stop, then press Back");
+                telemetry.addData("Arm", "Homing gave up: check that the arm can reach its stop, then press Back");
             }
             telemetry.addData("Arm angle (deg)", "%.1f", arm.position());
             telemetry.addData("Arm at target", arm.atTarget());

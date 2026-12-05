@@ -292,8 +292,8 @@ public class PowerGuardTest {
         assertNotNull(t);
         assertEquals("hubUnresponsive", t.kind);
         assertEquals(HUB, t.what);
-        assertEquals("Stopped: Expansion Hub 2 stopped responding. Check its power and cable, and the hub LED (Help:"
-                + " Hub LED codes), then press Clear.", t.message);
+        assertEquals("Stopped: Expansion Hub 2 stopped responding. Check its power and cable, and the hub LED (Hub LED"
+                + " codes on the Hardware page), then press Clear.", t.message);
     }
 
     @Test
@@ -689,8 +689,8 @@ public class PowerGuardTest {
     @Test
     public void emptyNamesReadWellInMessages() {
         PowerGuard g = new PowerGuard(new PowerGuard.Settings());
-        assertEquals("Stopped: a hub stopped responding. Check its power and cable, and the hub LED (Help: Hub LED"
-                + " codes), then press Clear.", g.hub("", Double.NaN, true, 0).message);
+        assertEquals("Stopped: a hub stopped responding. Check its power and cable, and the hub LED (Hub LED codes on"
+                + " the Hardware page), then press Clear.", g.hub("", Double.NaN, true, 0).message);
 
         g = new PowerGuard(new PowerGuard.Settings());
         g.hub(null, 8.0, false, 0);

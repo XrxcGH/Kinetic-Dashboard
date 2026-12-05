@@ -469,8 +469,8 @@ function motorClass(
       ' * <p>Call {@code init(hardwareMap)} once, then {@code update()} every loop: it finds zero first (see home()), then',
       ' * moves to the target given by {@code goTo(...)} or {@code command(...)}.',
       ' *',
-      ' * <p>Zero carries over: the encoder is never reset and the zero is kept in a static field, so teleop keeps the zero',
-      ' * autonomous found and does not home again. After the robot is power cycled it homes on the first update().',
+      ' * <p>Zero carries over: the encoder is never reset and the zero is kept in a static field, so TeleOp keeps the',
+      ' * zero that autonomous found and does not home again. After the robot is power cycled it homes on the first update().',
     );
   } else {
     L.push(
@@ -550,7 +550,7 @@ function motorClass(
   // fields
   if (position) {
     L.push(
-      '    private static int zeroTicks; // encoder reading at zero, kept from autonomous into teleop',
+      '    private static int zeroTicks; // encoder reading at zero, kept from autonomous into TeleOp',
       '    private static boolean homed;',
       '',
     );
