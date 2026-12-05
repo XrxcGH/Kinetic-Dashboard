@@ -183,6 +183,29 @@ public class KineticRoadRunnerKeysTest {
     }
 
     @Test
+    public void ftcDashboardPacketMapsTheRoadRunnerKeysToo() {
+        // INTEROP-SPEC §4.4: a team that mirrors its packet with ftcDashboardPacket gets the pose, error, and target
+        KineticAdapters.ftcDashboardPacket(rrPacket(24, 36, 90, 10, 2, 15), "RrDash");
+        assertArrayEquals(new double[]{24, 36, Math.PI / 2}, arr("Field/RrDash/Pose"), EPS);
+        assertArrayEquals(new double[]{10, 2, Math.toRadians(15)}, arr("RrDash/Error"), EPS);
+        assertArrayEquals(new double[]{22, 46, Math.toRadians(105)}, arr("Field/RrDash/Target"), EPS);
+        assertEquals(KineticRoles.TARGET_POSE, meta("Field/RrDash/Target", "role"));
+        // the keys are still mirrored as topics of their own
+        assertEquals(24.0, topic("RrDash/x").value());
+
+        // no prefix: the group is Dash, the same as the packet's field drawing
+        KineticAdapters.ftcDashboardPacket(rrPacket(3, 4, 0, 1, 0, 0));
+        assertArrayEquals(new double[]{3, 4, 0}, arr("Field/Dash/Pose"), EPS);
+        assertArrayEquals(new double[]{4, 4, 0}, arr("Field/Dash/Target"), EPS);
+
+        // a packet without the keys publishes no pose
+        TelemetryPacket plain = new TelemetryPacket(false);
+        plain.put("speed", 3);
+        KineticAdapters.ftcDashboardPacket(plain, "RrDashPlain");
+        assertNull(store().get("Field/RrDashPlain/Pose"));
+    }
+
+    @Test
     public void numbersInTheDataMapAreReadAsIs() {
         Map<String, Object> data = new HashMap<String, Object>();
         data.put("x", 7.0);

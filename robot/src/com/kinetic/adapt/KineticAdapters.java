@@ -1849,6 +1849,7 @@ public final class KineticAdapters {
             Object data = a.data != null ? Reflect.get(telemetryPacket, a.data, a.key)
                     : Reflect.invoke(telemetryPacket, a.getData, NO_ARGS, a.key);
             if (data instanceof Map) {
+                roadRunnerKeys((Map<?, ?>) data, prefix);
                 for (Map.Entry<?, ?> e : ((Map<?, ?>) data).entrySet()) {
                     Object k = e.getKey();
                     if (k == null) continue;
