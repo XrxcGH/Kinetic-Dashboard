@@ -116,9 +116,9 @@ import java.util.zip.ZipOutputStream;
  * mecanum drive plant ({@link DriveRig}: Drive Tuning tests end to end, the drive simulator faults, and the fake team
  * classes); the demo's topics stay as they are. {@code mechanisms} adds the "Kinetic Mechanism Tuning" OpMode and
  * physics-backed mechanism devices to the demo robot ({@link MechanismRig}: a two-motor lift with a limit switch, an arm,
- * a positional wrist servo, and a launcher flywheel; mechanism tests end to end through {@link SimTuneIO}, the
- * mechanism simulator faults, and dragging), and defaults --hubs to 3 so its extra motors have ports; the demo's topics
- * stay as they are.
+ * a positional wrist servo, a launcher flywheel, and a turret on a slip ring; mechanism tests end to end through
+ * {@link SimTuneIO}, the mechanism simulator faults, and dragging), and defaults --hubs to 3 so its extra motors have
+ * ports; the demo's topics stay as they are.
  *
  * <p>Ports: the server starts on --port, or on --fallback-port when --port is in use (hello serverPort.reason
  * "fallback-busy"). --port-busy first holds --port with a stand-in server that answers every request with 404, like
@@ -493,10 +493,12 @@ public final class KineticSim {
                         + " ftcDashboard,panels,nextFtc) in hello.coexist");
                 usage("--demo-gamepad", "start with the \"" + DEMO_GAMEPAD + "\" toggle on: the gamepad monitor"
                         + " shows moving demo input (the robot does not move)");
+                // --- m2-turret --- (the turret joins the mechanisms list)
                 usage("--profile P", "demo (default): the demo robot; drive: adds the \""
                         + KineticCore.DRIVE_TUNING_OPMODE + "\" OpMode on a simulated mecanum drive; mechanisms: adds"
                         + " the \"" + KineticCore.MECHANISM_TUNING_OPMODE + "\" OpMode, a two-motor lift with a limit"
-                        + " switch, an arm, a wrist servo, and a launcher flywheel (default --hubs 3)");
+                        + " switch, an arm, a wrist servo, a launcher flywheel, and a turret (default --hubs 3)");
+                // --- end m2-turret ---
                 usage("--motor-catalog F", "motor catalog JSON for the physics profiles (the run-sim scripts pass"
                         + " app/shared/motorCatalog.json when it exists)");
                 usage("--seed N", "seed of every noise source (default " + SIM_SEED + " for the demo, 1 for the"
@@ -542,12 +544,15 @@ public final class KineticSim {
         sim.applySeed(seed);
         if (PROFILE_MECHANISMS.equals(profile)) {
             // before the hubs: they map every configured motor (the mechanism ones too) to its hub
-            sim.mechRig = new MechanismRig(catalog, configuredDevices(), physicsFly); // --- m2-sim --- (launcher load)
+            // --- m2-turret --- (the profile's rig with the turret; m2-sim's physicsFly gives the launcher its load)
+            sim.mechRig = new MechanismRig(catalog, configuredDevices(), physicsFly, true);
             System.out.println("Mechanisms profile: a two-motor lift (" + MechanismRig.LIFT_LEFT + ", "
                     + MechanismRig.LIFT_RIGHT + " mounted mirrored, so the team's code runs it REVERSE; limit switch "
                     + MechanismRig.LIFT_DOWN + "), an arm (" + MechanismRig.ARM + "), a wrist servo ("
-                    + MechanismRig.WRIST + "), and a launcher flywheel (" + MechanismRig.LAUNCHER + ") on " + hubCount
-                    + " hubs; select \"" + KineticCore.MECHANISM_TUNING_OPMODE + "\" to run tests");
+                    + MechanismRig.WRIST + "), a launcher flywheel (" + MechanismRig.LAUNCHER + "), and a turret ("
+                    + MechanismRig.TURRET + ", on a slip ring) on " + hubCount + " hubs; select \""
+                    + KineticCore.MECHANISM_TUNING_OPMODE + "\" to run tests");
+            // --- end m2-turret ---
         }
         sim.simHubs = new SimHubs(sim, hubCount);
         sim.simHubs.startWith(faults);
@@ -1977,11 +1982,12 @@ public final class KineticSim {
 
     /**
      * The profile's configured devices: {@link #configuredDevices()}, then the mechanisms profile's
-     * ({@link MechanismRig#configuredDevices()}).
+     * ({@link MechanismRig#configuredDevices()}, and its turret's).
      */
     List<DeviceInfo> profileDevices() {
         List<DeviceInfo> l = configuredDevices();
         if (mechRig != null) l.addAll(MechanismRig.configuredDevices());
+        if (mechRig != null) l.addAll(mechRig.turretDevices()); // --- m2-turret --- (empty without the turret)
         if (physicsFlywheel != null) l.add(PhysicsFlywheel.hoodDevice()); // --- m2-sim ---
         return l;
     }
@@ -3912,6 +3918,9 @@ public final class KineticSim {
         MechanismRig r = mechRig;
         double liftTarget = teleOp ? MechanismRig.liftTarget() : Double.NaN;
         double armTarget = teleOp ? MechanismRig.armTarget() : Double.NaN;
+        // --- m2-turret --- (read only when the rig has the turret, so a rig without one adds no topic)
+        double turretTarget = teleOp && r.hasTurret() ? MechanismRig.turretTarget() : Double.NaN;
+        // --- end m2-turret ---
         double otherA = MechanismRig.OTHER_LOAD_A;
         for (Map.Entry<String, double[]> e : motors.entrySet()) {
             // a motor a plant drives draws its own current in the solve: counted once
@@ -3924,7 +3933,7 @@ public final class KineticSim {
             // --- end m2-sim ---
             otherA += Math.abs(e.getValue()[0]) * 4.2 + 0.05;
         }
-        r.step(DT, tester ? motors : null, teleOp, tuning, liftTarget, armTarget, otherA);
+        r.step(DT, tester ? motors : null, teleOp, tuning, liftTarget, armTarget, turretTarget, otherA); // --- m2-turret ---
         if (r.brownout()) simHubs.brownout = true;
         r.writeBack(motors, servos, tuning);
     }
@@ -3941,7 +3950,12 @@ public final class KineticSim {
      * <li>an arm: {@link #ARM} on a 2:1 chain ({@link ArmPlant}: cosine gravity), resting on its lower stop at
      * {@link #ARM_REST_DEG} degrees from horizontal-forward;</li>
      * <li>a positional servo {@link #WRIST} (it holds 0.5 until the Device Tester sets its {@code position}); and</li>
-     * <li>a launcher flywheel {@link #LAUNCHER} ({@link SimpleMotorPlant}); the demo's {@code flywheel} is unchanged.</li>
+     * <li>a launcher flywheel {@link #LAUNCHER} ({@link SimpleMotorPlant}); the demo's {@code flywheel} is unchanged;
+     * and</li>
+     * <li>with {@code --profile mechanisms}, a turret {@link #TURRET} on a slip ring
+     * ({@link HandTurret}: no stops, no gravity) that the team's TeleOp holds at {@link #TURRET_TARGET} with
+     * {@code KineticMechanismControl.continuous(360)} and the live {@code Kinetic.gains("Turret")}, taking the shortest
+     * way around. Aim is not this turret: it stays the heading PIDF of the routes.</li>
      * </ul>
      * Any other configured motor gets a default {@link SimpleMotorPlant} (a roller) the first time a mechanism test names
      * it, so a roller Check works on every demo motor; its readings replace the demo's only while "Kinetic Mechanism
@@ -3991,6 +4005,21 @@ public final class KineticSim {
         public static final String LIFT_TARGET = "Lift/Target in", ARM_TARGET = "Arm/Target deg";
         static final double LIFT_MAX_IN = 26, ARM_MAX_DEG = 90;
         static final double IN = 0.0254;
+        // --- m2-turret ---
+        /** The turret's motor (plan item 10 S33): a catalog motor through {@link #TURRET_GEAR}. */
+        public static final String TURRET = "turret";
+        static final String TURRET_MOTOR = "gobilda-5203-312";
+        /**
+         * The turret's truth: a ring-gear reduction, the inertia of the turntable and what rides on it (kg·m²), and
+         * its friction (N·m, N·m·s/rad). It sits on a slip ring, so it has no stops and turns freely past one turn.
+         */
+        static final double TURRET_GEAR = 4, TURRET_INERTIA = 0.03, TURRET_DRY_NM = 0.3, TURRET_VISCOUS = 0.05;
+        /** The most the dragging hand pushes on the turret (N·m). */
+        static final double TURRET_HAND_NM = 10;
+        /** The team TeleOp's turret target, in degrees from facing forward (any angle; it takes the shortest way). */
+        public static final String TURRET_TARGET = "Turret/Target deg";
+        static final double TURRET_PERIOD_DEG = 360;
+        // --- end m2-turret ---
 
         /** The physics lock: every SimMotor, plant, and the battery. */
         final Object lock = new Object();
@@ -4021,6 +4050,15 @@ public final class KineticSim {
         final KineticMechanismControl liftCtl, armCtl;
         private final double liftTicksPerIn, armTicksPerDeg;
         private final double[] sense = new double[5];
+        // --- m2-turret ---
+        /** The turret's port, plant, and TeleOp controller (all null in a rig built without the turret). */
+        public final SimMotor turret;
+        public final HandTurret turretPlant;
+        final KineticMechanismControl turretCtl;
+        private final double turretTicksPerDeg;
+        /** The turret's position and velocity in ticks (sim thread only). */
+        private final double[] turretSense = new double[2];
+        // --- end m2-turret ---
 
         /**
          * A rig with motors from {@code catalog} (null: the built-in fallback) on a robot whose other configured devices
@@ -4036,14 +4074,31 @@ public final class KineticSim {
          * BURST's feeder motor puts game pieces into it ({@link SimTuneIO.Loads}) and the speed dips.
          */
         public MechanismRig(MotorModel.Catalog catalog, List<DeviceInfo> others, boolean physicsFlywheel) {
+            this(catalog, others, physicsFlywheel, false); // --- m2-turret --- (no turret)
+        }
         // --- end m2-sim ---
+
+        // --- m2-turret ---
+        /**
+         * The same, and with {@code withTurret} a {@link #TURRET} motor on a slip-ring turret ({@link HandTurret}),
+         * held by the team's TeleOp with {@code KineticMechanismControl.continuous} and draggable with simDrag.
+         * {@code --profile mechanisms} builds the rig with the turret; the shorter constructors build it without one, so
+         * the topics and devices they pin stay as they are.
+         */
+        public MechanismRig(MotorModel.Catalog catalog, List<DeviceInfo> others, boolean physicsFlywheel,
+                boolean withTurret) {
+        // --- end m2-turret ---
             this.catalog = catalog == null ? MotorModel.Catalog.builtInOnly() : catalog;
             if (others != null) for (DeviceInfo d : others) otherDevices.put(d.name, d.type);
             liftLeft = new SimMotor(LIFT_LEFT, this.catalog.get(LIFT_MOTOR));
             liftRight = new SimMotor(LIFT_RIGHT, this.catalog.get(LIFT_MOTOR));
             arm = new SimMotor(ARM, this.catalog.get(ARM_MOTOR).withGearing(ARM_CHAIN));
             launcher = new SimMotor(LAUNCHER, this.catalog.get(LAUNCHER_MOTOR));
-            dedicated = new SimMotor[]{liftLeft, liftRight, arm, launcher};
+            // --- m2-turret ---
+            turret = withTurret ? new SimMotor(TURRET, this.catalog.get(TURRET_MOTOR).withGearing(TURRET_GEAR)) : null;
+            dedicated = turret == null ? new SimMotor[]{liftLeft, liftRight, arm, launcher}
+                    : new SimMotor[]{liftLeft, liftRight, arm, launcher, turret};
+            // --- end m2-turret ---
             lift = new HandLift(liftLeft, liftRight);
             lift.mount(1, -1);
             lift.friction(LIFT_DRY_N, LIFT_VISCOUS_NS_PER_M);
@@ -4062,6 +4117,24 @@ public final class KineticSim {
             addPlant(lift);
             addPlant(armPlant);
             addPlant(launcherPlant);
+            // --- m2-turret ---
+            if (turret != null) {
+                turretPlant = new HandTurret(turret);
+                turretPlant.coulomb(TURRET_DRY_NM);
+                turretPlant.viscous(TURRET_VISCOUS);
+                turretPlant.faults(faults);
+                turretPlant.hand.tune(turretPlant.inertia(), TURRET_HAND_NM);
+                addPlant(turretPlant);
+                turretTicksPerDeg = turretPlant.countsPerUnit(0) * Math.PI / 180;
+                turretCtl = new KineticMechanismControl("Turret", KineticMechanismControl.Type.TURRET).units("deg")
+                        .ticksPerUnit(turretTicksPerDeg).continuous(TURRET_PERIOD_DEG).maxPower(0.8).tolerance(2)
+                        .profile(300, 900);
+            } else {
+                turretPlant = null;
+                turretTicksPerDeg = Double.NaN;
+                turretCtl = null;
+            }
+            // --- end m2-turret ---
             liftSwitch = new SimTuneIO.Switch() {
                 @Override
                 public boolean pressed() {
@@ -4102,7 +4175,33 @@ public final class KineticSim {
             return liftTicksPerIn;
         }
 
-        /** True for the profile's own motors (liftLeft, liftRight, arm, launcher). */
+        // --- m2-turret ---
+        /** True when the rig has the turret ({@code --profile mechanisms}). */
+        public boolean hasTurret() {
+            return turret != null;
+        }
+
+        /** Ticks per degree of turret rotation on the turret motor's encoder (NaN without the turret). */
+        public double turretTicksPerDeg() {
+            return turretTicksPerDeg;
+        }
+
+        /** The turret's configured motor (empty without the turret), added to the profile's devices. */
+        List<DeviceInfo> turretDevices() {
+            List<DeviceInfo> l = new ArrayList<DeviceInfo>();
+            if (turret != null) {
+                l.add(new DeviceInfo(TURRET, "DcMotor", "com.qualcomm.robotcore.hardware.DcMotorImplEx",
+                        "Expansion Hub 3, port 2", 2));
+            }
+            return l;
+        }
+
+        static double turretTarget() {
+            return Kinetic.number(TURRET_TARGET, 0, 0, TURRET_PERIOD_DEG, 5);
+        }
+        // --- end m2-turret ---
+
+        /** True for the profile's own motors (liftLeft, liftRight, arm, launcher, and the turret when it has one). */
         boolean isMechanismMotor(String name) {
             for (SimMotor m : dedicated) if (m.name().equals(name)) return true;
             return false;
@@ -4159,6 +4258,16 @@ public final class KineticSim {
             armCtl.useGains(Kinetic.gains("Arm", ag));
             liftTarget();
             armTarget();
+            // --- m2-turret --- (no gravity; feedforward from the plant's truth, like the lift and arm)
+            if (turretCtl != null) {
+                double turretKv = turret.motor().gearing / turret.motor().kvRadPerSecPerVolt / degPerRad;
+                KineticGains tg = new KineticGains().gravity(KineticGains.Gravity.NONE).pid(0.5, 0, 0.01)
+                        .feedforward(round3(turretPlant.staticFrictionVolts() / 2), round3(turretKv),
+                                round3(turretPlant.voltsForTorque(turretPlant.inertia()) / degPerRad), 0);
+                turretCtl.useGains(Kinetic.gains("Turret", tg));
+                turretTarget();
+            }
+            // --- end m2-turret ---
         }
 
         static double liftTarget() {
@@ -4204,6 +4313,7 @@ public final class KineticSim {
             }
             liftCtl.stop();
             armCtl.stop();
+            if (turretCtl != null) turretCtl.stop(); // --- m2-turret ---
         }
 
         /** An OpMode stopped: every mechanism motor to power 0 (the SDK stops the motors when an OpMode ends). */
@@ -4230,8 +4340,20 @@ public final class KineticSim {
          */
         public void step(double dt, Map<String, double[]> testerPowers, boolean teleOp, boolean tuning,
                 double liftTarget, double armTarget, double otherA) {
+            step(dt, testerPowers, teleOp, tuning, liftTarget, armTarget, Double.NaN, otherA); // --- m2-turret ---
+        }
+
+        // --- m2-turret ---
+        /**
+         * The same, and the team's TeleOp also turns the turret (when the rig has one) to {@code turretTarget} degrees
+         * the shortest way around (NaN keeps its last target, or leaves it unpowered before the first).
+         */
+        public void step(double dt, Map<String, double[]> testerPowers, boolean teleOp, boolean tuning,
+                double liftTarget, double armTarget, double turretTarget, double otherA) {
+        // --- end m2-turret ---
             try {
                 double liftPower = 0, armPower = 0;
+                double turretPower = 0; // --- m2-turret ---
                 if (teleOp) {
                     boolean down;
                     synchronized (lock) {
@@ -4241,10 +4363,21 @@ public final class KineticSim {
                         sense[3] = arm.getVelocity();
                         sense[4] = battery.volts();
                         down = liftSwitch.pressed();
+                        // --- m2-turret ---
+                        if (turret != null) {
+                            turretSense[0] = turret.getCurrentPosition();
+                            turretSense[1] = turret.getVelocity();
+                        }
+                        // --- end m2-turret ---
                     }
                     // outside the lock: the controllers publish their topics
                     liftPower = liftCtl.limitReverse(down).goTo(liftTarget).update(sense[0], sense[1], sense[4], dt);
                     armPower = armCtl.goTo(armTarget).update(sense[2], sense[3], sense[4], dt);
+                    // --- m2-turret ---
+                    if (turretCtl != null) {
+                        turretPower = turretCtl.goTo(turretTarget).update(turretSense[0], turretSense[1], sense[4], dt);
+                    }
+                    // --- end m2-turret ---
                 }
                 synchronized (lock) {
                     if (testerPowers != null) {
@@ -4257,6 +4390,7 @@ public final class KineticSim {
                         setPower(liftRight, liftPower);
                         setPower(arm, armPower);
                         setPower(launcher, 0);
+                        if (turret != null) setPower(turret, turretPower); // --- m2-turret ---
                     } else if (!tuning) {
                         for (SimMotor m : dedicated) setPower(m, 0);
                     }
@@ -4425,12 +4559,13 @@ public final class KineticSim {
             synchronized (lock) {
                 lift.hand.release();
                 armPlant.hand.release();
+                if (turretPlant != null) turretPlant.hand.release(); // --- m2-turret ---
             }
         }
 
         // ---- simFault and simDrag
 
-        /** The {@code simFault} (every flag) and {@code simDrag} (lift and arm) handler. */
+        /** The {@code simFault} (every flag) and {@code simDrag} (lift, arm, and the turret when it has one) handler. */
         public SimHandler simHandler() {
             return new SimHandler() {
                 @Override
@@ -4460,7 +4595,8 @@ public final class KineticSim {
          * Holds the lift or arm that {@code group} names at {@code value} while the student drags it ({@code done}: let
          * go). The group is the mechanism the last started test named ({@code params.name}: the value is in its units,
          * from Zero when it has a calibration, else relative to where the drag began), or any name with "lift" or "arm"
-         * in it (inches above the lift's bottom, degrees above the arm's rest). Throws with a readable message.
+         * in it (inches above the lift's bottom, degrees above the arm's rest), or "turret" when the rig has one (degrees
+         * from facing forward, reached the shortest way around). Throws with a readable message.
          */
         public Map<String, Object> drag(String group, double value, boolean done) {
             if (group == null || group.trim().isEmpty()) throw new IllegalArgumentException("simDrag needs a group.");
@@ -4472,19 +4608,30 @@ public final class KineticSim {
                 SimpleMotorPlant plant = params != null ? plantOf(params) : null;
                 if (plant == null) plant = plantByName(group);
                 if (plant == null) {
+                    // --- m2-turret --- (the turret joins the list when the rig has one)
                     throw new IllegalArgumentException("No simulated mechanism named " + group + " to drag: the"
-                            + " mechanisms profile has a lift (" + LIFT_LEFT + ", " + LIFT_RIGHT + ") and an arm ("
-                            + ARM + ").");
+                            + " mechanisms profile has a lift (" + LIFT_LEFT + ", " + LIFT_RIGHT + ")"
+                            + (turretPlant == null ? " and an arm (" + ARM + ")."
+                            : ", an arm (" + ARM + "), and a turret (" + TURRET + ")."));
+                    // --- end m2-turret ---
                 }
-                Hand hand = plant == lift ? lift.hand : armPlant.hand;
+                Hand hand = plant == lift ? lift.hand : plant == turretPlant ? turretPlant.hand // --- m2-turret ---
+                        : armPlant.hand;
                 if (done) {
                     hand.release();
                     return Json.obj("group", group, "held", false);
                 }
                 double target = params != null ? targetFromParams(plant, params, hand, value) : Double.NaN;
                 if (Double.isNaN(target)) {
-                    target = plant == lift ? lift.lowerStop() + value * IN / SPOOL_RADIUS_M
-                            : Math.toRadians(ARM_REST_DEG + value);
+                    // --- m2-turret --- (the turret: the copy of the angle nearest where it points now)
+                    if (plant == turretPlant) {
+                        double period = 2 * Math.PI, want = Math.toRadians(value);
+                        target = want - period * Math.floor((want - plant.position()) / period + 0.5);
+                    } else {
+                        target = plant == lift ? lift.lowerStop() + value * IN / SPOOL_RADIUS_M
+                                : Math.toRadians(ARM_REST_DEG + value);
+                    }
+                    // --- end m2-turret ---
                 }
                 double lo = plant.lowerStop(), hi = plant.upperStop();
                 if (!Double.isNaN(lo)) target = Math.max(lo, target);
@@ -4502,7 +4649,7 @@ public final class KineticSim {
             return n instanceof String && ((String) n).trim().equalsIgnoreCase(group.trim()) ? p : null;
         }
 
-        /** The lift or arm plant the params' motors drive, or null. */
+        /** The lift, arm, or turret plant the params' motors drive, or null. */
         private SimpleMotorPlant plantOf(Map<String, Object> params) {
             List<String> names = new ArrayList<String>();
             MechanismTests.motorNames(params, names);
@@ -4511,6 +4658,7 @@ public final class KineticSim {
                 if (m == null) continue;
                 for (int i = 0; i < lift.motorCount(); i++) if (lift.motor(i) == m) return lift;
                 if (armPlant.motor(0) == m) return armPlant;
+                if (turretPlant != null && turretPlant.motor(0) == m) return turretPlant; // --- m2-turret ---
             }
             return null;
         }
@@ -4519,6 +4667,7 @@ public final class KineticSim {
             String g = group.toLowerCase(Locale.ROOT);
             if (g.contains("lift") || g.contains("elevator") || g.contains("slide")) return lift;
             if (g.contains("arm")) return armPlant;
+            if (turretPlant != null && g.contains("turret")) return turretPlant; // --- m2-turret ---
             return null;
         }
 
@@ -4635,6 +4784,30 @@ public final class KineticSim {
             return hand.torque(super.externalTorque(position, velocity), position, velocity);
         }
     }
+
+    // --- m2-turret ---
+    /**
+     * The mechanisms profile's turret (plan item 10 S33), with a {@link Hand} for simDrag: a {@link SimpleMotorPlant}
+     * on a slip ring (no stops, no gravity), position in radians of the turntable from facing forward.
+     */
+    public static final class HandTurret extends SimpleMotorPlant {
+        final Hand hand = new Hand();
+
+        HandTurret(SimMotor motor) {
+            super(MechanismRig.TURRET_INERTIA, motor);
+        }
+
+        /** The turret's angle in degrees from facing forward (counting past one turn). */
+        public double angleDeg() {
+            return Math.toDegrees(position());
+        }
+
+        @Override
+        protected double externalTorque(double position, double velocity) {
+            return hand.torque(super.externalTorque(position, velocity), position, velocity);
+        }
+    }
+    // --- end m2-turret ---
 
     // ------------------------------------------------------------------------------------------------ math
 
