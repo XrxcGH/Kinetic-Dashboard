@@ -252,7 +252,8 @@ export function ResponseGraph(p: ResponseGraphProps) {
   else if (hasOut) legend.push({ label: 'Output', color: P.alt, thin: true });
   return (
     <div className="sp-col sp-fill" style={{ gap: 6 }}>
-      <div className="sp-plot sp-grow">
+      {/* at least the plot's own 60 px floor plus its inset, so rows under the graph (legend, RMS) never squeeze it into overflowing */}
+      <div className="sp-plot sp-grow" style={{ minHeight: 100 }}>
         {ff.card}
         <div
           ref={ref}
