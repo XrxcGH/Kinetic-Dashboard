@@ -59,7 +59,7 @@ Kinetic remembers your choice on this laptop. Before you choose, it shows **Robo
 | **No controller assigned on the Driver Station** | On the controller, press **Start + A** for gamepad 1 or **Start + B** for gamepad 2. On PlayStation controllers it is usually **Options + Cross** or **Options + Circle**. |
 | **Choose or INIT an OpMode on the Driver Station to read its gamepads** | The robot reads the gamepads of the OpMode that is selected or running. |
 | **Kinetic virtual gamepad is driving this slot** | A Kinetic laptop gamepad (the Drive Station page, in another window or on another laptop) is sending to this slot. Turn it off there to test the real controller. |
-| **Not connected to a robot** | Press **Connect** in the connection bar (or choose **Robot → Connect**), or switch to **This laptop**. |
+| **Not connected to a robot** | Press **Connect** in the connection bar (or choose **Robot > Connect**), or switch to **This laptop**. |
 | **Waiting for the robot** | The page has asked the robot for its gamepads; the first values usually arrive within a second or two. |
 | **Robot does not report gamepads** | Update the Kinetic library in your TeamCode (**Update Kinetic in this project** in **Settings > About**), or wait for the robot. |
 | **Gamepad data not supported** | The app and the robot library are different versions. Update the one that is older. |
@@ -107,7 +107,7 @@ A stick held when the controller is plugged in reads 0 until it returns to the c
 
 Click **Test** on a card to open its tests. Results belong to that gamepad and source, and start over when you change the source or the controller type.
 
-**Press every button.** Every control of the shown controller is listed. A control is ticked (**Seen**) the first time you press it; a trigger counts when it is pressed at least halfway, and a stick counts once you push it all the way up, down, left, and right. The progress reads, for example, "14 of 21 controls seen", and **All controls work** when every control was seen. **Not applicable** takes a control off the list (for example the center button of an F310 in D mode); **Count it** puts it back. **Reset** starts over.
+**Press every button.** Every control of the shown controller is listed. A control is checked off (**Seen**) the first time you press it; a trigger counts when it is pressed at least halfway, and a stick counts once you push it all the way up, down, left, and right. The progress reads, for example, "14 of 21 controls seen", and **All controls work** when every control was seen. **Not applicable** takes a control off the list (for example the center button of an F310 in D mode); **Count it** puts it back. **Reset** starts over.
 
 **Stick drift.** Set the **Deadzone** (0.06 for this laptop and 0.05 for the robot by default; it is the dashed ring on the diagram), then click **Check drift** and let go of both sticks. Kinetic counts down, measures for 1.5 seconds, and gives each stick a verdict:
 
@@ -194,7 +194,7 @@ Labels are saved on this laptop as you type, in the app settings, so they surviv
 
 | Way | What it shares |
 |---|---|
-| **Save to project…** (profile button) | Every profile, in a file in your robot code, for git. |
+| **Save to project…** (profile button) | Every profile, in a file in your robot code, for Git. |
 | **Export JSON…** and **Import JSON…** (profile button) | One profile as a file. Importing a profile with the same name as one you have asks: **Merge** (the imported label wins where both have one) or **Replace**. |
 | **Export CSV…** (Action labels card) | One map, for a spreadsheet. |
 | **Copy as Java** (Action labels card) | One map as `Kinetic.controls(…)` code, so the robot declares the labels. |
@@ -202,10 +202,10 @@ Labels are saved on this laptop as you type, in the app settings, so they surviv
 
 ### The project file (controls.json)
 
-**Save to project…** writes your profiles to `TeamCode/src/main/assets/kinetic/controls.json` in the project folder set on the **Code & Deploy** page (desktop app only). The file sits with your robot code, so commit it to git and teammates get the same labels when they pull.
+**Save to project…** writes your profiles to `TeamCode/src/main/assets/kinetic/controls.json` in the project folder set on the **Code & Deploy** page (desktop app only). The file sits with your robot code, so commit it to Git and teammates get the same labels when they pull.
 
 - **You see the change first.** The dialog **Save labels to the project** shows the file, the profiles it adds, changes, and removes, and the lines that change. Nothing is written until you click **Apply**.
-- **A backup.** Before it overwrites the file, Kinetic copies the old one to `controls.json.kinetic-bak` next to it. Only the version before the most recent save is kept. Add `TeamCode/src/main/assets/kinetic/*.kinetic-bak` to your `.gitignore` so the backup stays out of git and out of the robot app.
+- **A backup.** Before it overwrites the file, Kinetic copies the old one to `controls.json.kinetic-bak` next to it. Only the version before the most recent save is kept. Add `TeamCode/src/main/assets/kinetic/*.kinetic-bak` to your `.gitignore` so the backup stays out of Git and out of the robot app.
 - **Someone else changed it.** If the file changes on disk after the preview (for example after a `git pull`), Apply writes nothing and says "The file changed since this preview. Review it again." The preview then refreshes.
 - **Read back.** When you open the page, Kinetic reads the file and keeps the newer copy of each profile, yours or the file's. When the file had newer profiles, a notice says how many it loaded.
 - **Deleted profiles stay deleted for teammates.** The file remembers which profiles were deleted, so an older copy on a teammate's laptop does not bring them back.
