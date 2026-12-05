@@ -2,7 +2,7 @@
 // markers, a "zero here" reference (drift checks), the start-pose ghost, and odometry vs vision comparison.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { AUTO_TOPICS, type DashCanvasOp, type FieldOverlay, type TopicInfo } from '@shared/protocol';
+import { AUTO_TOPICS, roleMetaOf, type DashCanvasOp, type FieldOverlay, type TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
@@ -12,8 +12,8 @@ import { PopupMenu, type MenuEntry } from '../../components/Menu';
 import { useUiScale } from '../../lib/uiScale';
 import { pick, useRankedPoseTopics, useRoleGroups, useTopicNames, useTopicNamesOfKind } from '../../robot/discover';
 import {
-  aroundCands, chipBox, cornerAnchor, drawCanvasOps, drawChipText, fieldRect, drawInfoBox, drawRobot, frameHeadingToPedro, fromFrame, LABEL_MIN_PX, pedroHeadingToFrame, pedroVectorToFrame,
-  Placer, speedColor, tileName, toField, toFrame, toScreen, type Frame, type Rotation, type View,
+  aroundCands, chipBox, cornerAnchor, drawCanvasOps, drawChipText, fieldRect, drawInfoBox, drawRobot, drawTargetLegend, drawTargetPose, frameHeadingToPedro, fromFrame, LABEL_MIN_PX, pedroHeadingToFrame,
+  pedroVectorToFrame, Placer, readableInk, speedColor, tileName, toField, toFrame, toScreen, type Frame, type Rotation, type View,
 } from '../../field/fieldView';
 import { drawFieldScene, LABEL_FIELD, makeFramePlacer, sceneView, SMALL_FIELD, type FieldScene, type OverlayDraw, type PathDraw, type SceneColors } from '../../field/fieldScene';
 import { fieldPreset } from '../../field/presets';
@@ -170,6 +170,38 @@ function isOverlay(ov: unknown): ov is FieldOverlay {
 /** Topics with an overlay layer of their own (role fieldOverlay and a prefix): each prefix gets a toggle. */
 const isOverlayLayerTopic = (t: TopicInfo) => !!overlayPrefixOf(t);
 
+/** A follower's target pose (kind pose, role targetPose, INTEROP-SPEC §4.4): drawn as a dashed outline, never as a robot. */
+const isTargetPoseTopic = (t: TopicInfo) => t.kind === 'pose' && roleMetaOf(t).role === 'targetPose';
+/** A follower's pose error (role poseError: [x, y, heading] of the target, relative to the robot): a readout row. */
+const isPoseErrorTopic = (t: TopicInfo) => roleMetaOf(t).role === 'poseError';
+
+/**
+ * The group a pose, target, or error topic belongs to: its meta.group, else the folder of "Field/<group>/Target" or
+ * "<group>/Error", else the leaf without a "Target" or "Error" ending (Pedro's "Field/<poseName>Target").
+ */
+function topicGroupOf(name: string, t: TopicInfo | undefined): string {
+  const g = t?.meta?.group;
+  if (typeof g === 'string' && g.trim()) return g.trim();
+  const parts = name.split('/').filter((x) => x && x !== 'Field');
+  if (parts.length > 1) return parts[parts.length - 2];
+  return (parts[0] ?? '').replace(/(Target|Error)$/, '');
+}
+
+/**
+ * One readout row of a pose error (role poseError, `[x, y, heading]`, meta.units like "in, in, rad", meta.relative
+ * "robot" unless it says "field"): how far off and which way, in the topic's units, the heading in degrees.
+ */
+function poseErrorText(group: string, e: readonly number[], t: TopicInfo | undefined): string {
+  const units = typeof t?.meta?.units === 'string' ? t.meta.units.split(',').map((u) => u.trim()) : [];
+  const u = units[0] || 'in';
+  const hu = (units[2] ?? 'rad').toLowerCase();
+  const head = e.length > 2 && Number.isFinite(e[2]) ? (hu.startsWith('deg') || hu === '°' ? e[2] : deg(e[2])) : null;
+  const frame = t?.meta?.relative === 'field' ? 'field frame' : 'robot frame';
+  const who = group ? `${group} pose error` : 'Pose error';
+  const along = `${fx(Math.hypot(e[0], e[1]))} ${u} (x ${fx(e[0])} ${u}, y ${fx(e[1])} ${u}, ${frame})`;
+  return head == null ? `${who}: ${along}` : `${who}: ${along}, heading ${fx(wrapDeg(head))}°`;
+}
+
 /** One FTC Dashboard canvas to draw (FieldOverlay.canvas): its ops and frame ('ftc' unless the overlay names one). */
 interface CanvasDraw {
   ops: DashCanvasOp[];
@@ -268,8 +300,10 @@ export function useFieldSheetExport(raw: FieldConfig): {
   const layerOverlays = useTopicNames(isOverlayLayerTopic);
   const autoRoutes = useTopicNamesOfKind('route');
   const allRouteTopics = pick(config.routeTopics, autoRoutes);
+  // a target pose is never the robot (the same rule as FieldView's pose list)
+  const targetTopics = useTopicNames(isTargetPoseTopic);
   const topics: ViewTopics = {
-    poseTopics: fieldPoseTopics(config.poseTopics, rankedPoses, compareTopic, topicMap),
+    poseTopics: fieldPoseTopics(config.poseTopics, rankedPoses, compareTopic, topicMap).filter((n) => !targetTopics.includes(n)),
     pathTopics: pick(config.pathTopics, autoPaths),
     overlayTopics: fieldOverlayTopics(pick(config.overlayTopics, autoOverlays), layerOverlays),
     routeTopics: config.showRoute ? allRouteTopics : [],
@@ -338,7 +372,11 @@ export function FieldView({
   const layerGroups = useRoleGroups(OVERLAY_LAYER_ROLES);
   const overlayLayers = useMemo(() => overlayLayerPrefixes(layerGroups), [layerGroups]);
   const autoRoutes = useTopicNamesOfKind('route');
-  const poseTopics = fieldPoseTopics(config.poseTopics, rankedPoses, compareTopic, topicMap);
+  // target poses and pose errors (INTEROP-SPEC §4.4): a target is drawn as a dashed outline, so it is never one of the
+  // robots, even in a typed pose list
+  const targetTopics = useTopicNames(isTargetPoseTopic);
+  const errorTopics = useTopicNames(isPoseErrorTopic);
+  const poseTopics = fieldPoseTopics(config.poseTopics, rankedPoses, compareTopic, topicMap).filter((n) => !targetTopics.includes(n));
   const pathTopics = pick(config.pathTopics, autoPaths);
   const overlayTopics = fieldOverlayTopics(pick(config.overlayTopics, autoOverlays), layerOverlays);
   const allRouteTopics = pick(config.routeTopics, autoRoutes);
@@ -384,8 +422,8 @@ export function FieldView({
   const poseSrc = useRef<PoseSourceState>({ src: 'unknown', tags: undefined, val: undefined, clock: null, from: '', to: '', t0: 0, text: '' });
   const cfgRef = useRef(config);
   cfgRef.current = config;
-  const listsRef = useRef({ poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic });
-  listsRef.current = { poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic };
+  const listsRef = useRef({ poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic, targetTopics, errorTopics });
+  listsRef.current = { poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic, targetTopics, errorTopics };
   /** The vision ghost was drawn in the last frame (it fades and hides with its age, so it redraws while shown). */
   const ghostShown = useRef(false);
   /** The ghost's comparison with the main pose, for the canvas's accessible name ('' = no ghost). */
@@ -430,7 +468,7 @@ export function FieldView({
     if (!ctx) return;
     if (z !== 1) ctx.scale(z, z);
     const c = cfgRef.current;
-    const { poseTopics: poses, pathTopics: paths, overlayTopics: overlays, routeTopics: routes, allRouteTopics, compareTopic: cmpTopic } = listsRef.current;
+    const { poseTopics: poses, pathTopics: paths, overlayTopics: overlays, routeTopics: routes, allRouteTopics, compareTopic: cmpTopic, targetTopics: targets } = listsRef.current;
     const S = fieldSizeOf(c);
     const st = useRobot.getState();
     // Colors from the document (an export passes exportPalette's instead): palette() is paletteFrom(the document,
@@ -645,6 +683,35 @@ export function FieldView({
       ctx.stroke();
       placer.block(rx, ry, 9);
     }
+
+    // target poses (role targetPose): where a follower drives the robot, as a long-dashed outline with a cross at its
+    // center, under the robots, in the color of the pose of its group (INTEROP-SPEC §4.4: Road Runner and Pedro use
+    // opposite colors for target and actual, so the shape, its label, and the "Target" legend entry say which is which)
+    let targetInk = '';
+    targets.forEach((name, k) => {
+      const tv = numArray(st.values[name]);
+      if (!tv || tv.length < 2) return;
+      const topic = st.topics[name];
+      const frame = frameOf(topic);
+      const g = topicGroupOf(name, topic);
+      const lg = g.toLowerCase();
+      const pi = poses.findIndex((n) => topicGroupOf(n, st.topics[n]).toLowerCase() === lg);
+      const color = resolveColorWith(read, topic?.meta?.color, series[(pi >= 0 ? pi : poses.length + k) % series.length]);
+      if (!targetInk) targetInk = color;
+      const [gx, gy] = fromFrame(frame, S, tv[0], tv[1]);
+      drawTargetPose(ctx, v, gx, gy, frameHeadingToPedro(frame, tv[2] ?? 0), {
+        color,
+        P,
+        w: rs.w,
+        l: rs.l,
+        label: c.showLabels ? (g ? `${g} target` : 'Target') : undefined,
+        labelBelow: true,
+        placer,
+        labelPrio: 60,
+        // never pushed onto another label: the legend entry and the shape still say what it is
+        labelOptional: true,
+      });
+    });
 
     // trails + robots
     const now = robotNowMs();
@@ -1016,7 +1083,10 @@ export function FieldView({
         legendKinds.add('fix');
         legendKinds.add('odo');
       }
-      drawLegend(ctx, legendKinds, legendInk, RC, P, w, h, [infoBox, tipBox], { placer, view: v });
+      const legendBox = drawLegend(ctx, legendKinds, legendInk, RC, P, w, h, [infoBox, tipBox], { placer, view: v });
+      // "Target" (dashed outline plus the word) under the route legend, as wide as it, while a target pose is drawn;
+      // its glyph holds 3:1 on the legend panel
+      if (targetInk) drawTargetLegend(ctx, readableInk(targetInk, P.panel, P.text, 3), P, w, h, legendBox, [infoBox, tipBox], { placer, view: v });
     }
 
     // last: every label of the frame, highest priority first (robot labels, the current step, badges, field text, tiles)
@@ -1068,8 +1138,9 @@ export function FieldView({
         if (s.values === p.values) return;
         if (cfgRef.current.showKeepOuts && s.values[AUTO_TOPICS.alliance] !== p.values[AUTO_TOPICS.alliance]) return markDirty();
         // every route topic, also when routes are hidden: a plan's robot size sets the footprint
-        const { poseTopics: poses, pathTopics: paths, overlayTopics: overlays, allRouteTopics: routes } = listsRef.current;
+        const { poseTopics: poses, pathTopics: paths, overlayTopics: overlays, allRouteTopics: routes, targetTopics: targets } = listsRef.current;
         for (const n of poses) if (s.values[n] !== p.values[n]) return markDirty();
+        for (const n of targets) if (s.values[n] !== p.values[n]) return markDirty();
         for (const n of paths) if (s.values[n] !== p.values[n]) return markDirty();
         for (const n of overlays) if (s.values[n] !== p.values[n]) return markDirty();
         for (const n of routes) {
@@ -1097,6 +1168,7 @@ export function FieldView({
     zoom,
     JSON.stringify(config),
     poseTopics.join(),
+    targetTopics.join(),
     compareTopic,
     pathTopics.join(),
     overlayTopics.join(),
@@ -1135,6 +1207,13 @@ export function FieldView({
     // No pose: the state line under the field says so (and why); the accessible name gets the same words.
     if (!rows.length) full.push(st.status === 'connected' || st.source === 'replay' ? 'No robot pose yet' : 'Waiting for the robot');
     if (poseSrc.current.text) rows.push(poseSrc.current.text);
+    // pose errors (role poseError): how far the robot is from its follower's target, in the topic's units
+    for (const name of listsRef.current.errorTopics.slice(0, 2)) {
+      const e = numArray(st.values[name]);
+      if (!e || e.length < 2) continue;
+      const t = st.topics[name];
+      rows.push(poseErrorText(topicGroupOf(name, t), e, t));
+    }
     // the vision ghost while it shows, with its age (VISION V3): a row under the field and in the accessible name, at
     // every field size (the info box on the field shows it only from INFO_POSE_FIELD up).  Once a vision pose has
     // arrived the row stays while the ghost hides (no target, or 1 s old), so the field does not jump by a row each
