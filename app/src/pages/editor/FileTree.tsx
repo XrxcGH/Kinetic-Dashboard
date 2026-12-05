@@ -138,7 +138,7 @@ export function FileTree({ root, showHidden, expanded, setExpanded }: { root: st
     const dir = where ? (where.dir ? where.path : parentOf(where.path)) : root;
     const name = await askText({
       title: folder ? 'New folder' : 'New file',
-      label: folder ? 'Folder name' : 'File name (a .java file starts from an OpMode template when its name ends in TeleOp or Auto)',
+      label: folder ? 'Folder name' : 'File name (a .java file starts from an OpMode template when its name ends in "TeleOp" or "Auto")',
       placeholder: folder ? 'subsystems' : 'MyTeleOp.java',
       okLabel: 'Create',
       validate: validName,

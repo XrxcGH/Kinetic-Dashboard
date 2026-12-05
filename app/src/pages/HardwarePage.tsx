@@ -471,7 +471,7 @@ function HoldButton({
   if (blocked)
     return (
       <button type="button" className="btn sp-hold" disabled aria-describedby={describedBy} title="The guard stopped the tester: press Clear in the fault message first">
-        <Icon name="nogo" size={15} /> Press Clear to run again
+        <Icon name="nogo" size={15} /> Clear the fault to run again
       </button>
     );
   return (
@@ -1074,7 +1074,7 @@ function MotorCard({
                 className="input small mono sp-dev-cpr"
                 inputMode="decimal"
                 value={cprText}
-                placeholder="e.g. 537.7"
+                placeholder="537.7"
                 onChange={(e) => setCprText(e.target.value.replace(/[^\d.,]/g, ''))}
                 onBlur={commitCpr}
                 onKeyDown={(e) => {
@@ -1317,7 +1317,7 @@ function LimitControl({ active, canSend, supported }: { active: boolean; canSend
           title={off || (active && canSend && supported) ? undefined : 'Current checks can be turned off only while the tester runs'}
         />
         <span className="hint sp-limit-hint" id={`${id}-hint`}>
-          Stops a motor that stays above the limit for 0.3 s. {min} to {max} A; the starting value is in Settings › Network › Robot health.
+          Stops a motor that stays above the limit for 0.3 s. {min} to {max} A; the starting value is in Settings &gt; Network &gt; Robot health.
         </span>
       </div>
       {!off && amps < 2 && (
@@ -1443,7 +1443,7 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
         <div className="sp-banner" role="alert">
           {/* One paragraph, so the sentence runs on after the bold lead-in and wraps to the banner's full width. */}
           <span>
-            <b>⚠ Robot on blocks.</b> Wheels off the floor, hands and cables clear. Motors run only while you hold the button. Esc or STOP ALL stops
+            <b>⚠ Robot on blocks.</b> Wheels off the floor; hands and cables clear. Motors run only while you hold the button. Esc or STOP ALL stops
             everything.
           </span>
         </div>

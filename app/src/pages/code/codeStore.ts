@@ -201,7 +201,7 @@ export async function buildAndDeploy(o: DeployOptions): Promise<boolean> {
       ? [
           { id: 'restart', label: 'Restart the robot app', status: 'pending' as StepStatus },
           { id: 'wait', label: `Wait for the ${PRODUCT} connection`, status: 'pending' as StepStatus },
-          { id: 'verify', label: 'Check the robot runs this code', status: 'pending' as StepStatus },
+          { id: 'verify', label: 'Check that the robot runs this code', status: 'pending' as StepStatus },
         ]
       : []),
   ];

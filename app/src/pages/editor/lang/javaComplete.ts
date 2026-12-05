@@ -897,7 +897,7 @@ const SNIPPETS: SnippetDef[] = [
       '\t\twaitForStart();\n\n\t\twhile (opModeIsActive()) {\n\t\t\t${}\n\n\t\t\ttelemetry.update();\n\t\t}\n\t}\n}',
   },
   {
-    label: 'auto', detail: 'LinearOpMode Autonomous class', file: true,
+    label: 'auto', detail: 'LinearOpMode autonomous class', file: true,
     imports: [`${OPMODE}.Autonomous`, `${OPMODE}.LinearOpMode`],
     template: (cls) => `@Autonomous(name = "\${${cls}}", group = "\${Autonomous}", preselectTeleOp = "\${}")\n` +
       `public class ${cls} extends LinearOpMode {\n` +

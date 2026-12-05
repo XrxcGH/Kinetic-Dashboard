@@ -292,7 +292,7 @@ function RobotHealthCard() {
     diag.motorWarnAmps === DIAG_SETTING_DEFAULTS.motorWarnAmps &&
     diag.testerLimitAmps === DIAG_SETTING_DEFAULTS.testerLimitAmps;
   return (
-    <Card id="robothealth" title="Robot health" sub="The Hubs card and the Device tester on the Hardware page, and the Hub health widget." icon={IC.power} wide>
+    <Card id="robothealth" title="Robot health" sub="The Hubs card and the Device tester card on the Hardware page, and the Hub health widget." icon={IC.power} wide>
       <div className="settings-rows">
         <Row
           label="Read hub health automatically"
@@ -309,7 +309,7 @@ function RobotHealthCard() {
         </Row>
         <Row
           label="Device tester current limit (A)"
-          hint={`The Device tester stops a motor that stays above this current for 0.3 s. Each tester session starts here. ${TESTER_LIMIT_AMPS_RANGE.min} to ${TESTER_LIMIT_AMPS_RANGE.max} A; below 2 A only for checking the guard on a free-spinning motor.`}
+          hint={`The device tester stops a motor that stays above this current for 0.3 s. Each tester session starts here. ${TESTER_LIMIT_AMPS_RANGE.min} to ${TESTER_LIMIT_AMPS_RANGE.max} A; below 2 A only for checking the guard on a free-spinning motor.`}
           htmlFor="set-tester-limit"
         >
           <AmpsField id="set-tester-limit" value={diag.testerLimitAmps} range={TESTER_LIMIT_AMPS_RANGE} onCommit={(v) => void setDiagSetting('testerLimitAmps', v)} />
@@ -319,7 +319,7 @@ function RobotHealthCard() {
         <button
           className="btn ghost"
           disabled={isDefault}
-          title={`Read hub health on, warn above ${DIAG_SETTING_DEFAULTS.motorWarnAmps} A, and a ${DIAG_SETTING_DEFAULTS.testerLimitAmps} A tester limit`}
+          title={`Read hub health on, warn above ${DIAG_SETTING_DEFAULTS.motorWarnAmps} A, and a tester limit of ${DIAG_SETTING_DEFAULTS.testerLimitAmps} A`}
           onClick={() => {
             void setDiagSetting('autoHubSampling', DIAG_SETTING_DEFAULTS.autoHubSampling);
             void setDiagSetting('motorWarnAmps', DIAG_SETTING_DEFAULTS.motorWarnAmps);
