@@ -1,1 +1,32 @@
-[]
+[
+  {
+    "file": "app/src/pages/MechanismsPage.tsx",
+    "rule": "sentence-case",
+    "text": "Set in Calibrate",
+    "reason": "Calibrate is the name of a Mechanisms setup step, written as its step tab shows it (like Devices, Check, and Tune elsewhere on the page)"
+  },
+  {
+    "file": "app/src/pages/MechanismsPage.tsx",
+    "rule": "sentence-case",
+    "text": "New mechanism Lift, arm, turret, flywheel, roller, or servo",
+    "reason": "Not one label: the New mechanism button's name and its line of types below it, in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Lift starts its own label on screen"
+  },
+  {
+    "file": "app/src/pages/drivetuning/ApplyStep.tsx",
+    "rule": "sentence-case",
+    "text": "X Ready to write kinetic.project.json",
+    "reason": "Not one label: a value row's header: the value's name, its Ready to write badge, and the file it goes to, in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Ready starts its own label on screen"
+  },
+  {
+    "file": "app/src/pages/mechanisms/SaveStep.tsx",
+    "rule": "sentence-case",
+    "text": "Before: X After: X",
+    "reason": "Not one label: the screen-reader prefixes of two diff lines (Before: and After:, each before its line of code) in separate elements that the extractor joins with a space (item 6 D-J); After starts the second line"
+  },
+  {
+    "file": "app/src/tuning/ScatterFit.tsx",
+    "rule": "sentence-case",
+    "text": "Used Excluded Beyond 3 sigma X",
+    "reason": "Not one label: the scatter plot's legend entries (Used, Excluded, Beyond 3 sigma), each beside its swatch, in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); each entry starts its own label on screen"
+  }
+]

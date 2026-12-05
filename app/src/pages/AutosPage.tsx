@@ -100,7 +100,7 @@ function PoseCheck() {
             </span>
           </>
         ) : (
-          <span className="hint">The start pose is taken when an OpMode starts, or press Mark start.</span>
+          <span className="hint">The start pose is taken when an OpMode starts, or when you press Mark start.</span>
         )}
       </div>
       <div className="row" style={{ gap: 6 }}>
@@ -199,7 +199,7 @@ export default function AutosPage() {
               icon="pencil"
               label="Auto Builder"
               showLabel
-              title="Open the Auto Builder to draw and change autos; Send to robot updates them without a redeploy"
+              title="Open the Auto Builder to draw and change autos, then send them to the robot with no redeploy"
               onClick={() => navigate('autobuilder')}
             />
           }

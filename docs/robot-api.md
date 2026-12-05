@@ -117,7 +117,7 @@ The two frames are turned 90 degrees from each other, not only shifted: Kinetic 
 There are two ways to say which frame your numbers are in:
 
 - **In your code (best):** call `Kinetic.setFieldFrame("ftc")` or `("pedro")` once, before the first `pose`, `path`, `field`, or `route` call, for example in an `@OnCreateEventLoop` method or at the start of `init`. Every field topic then carries its frame, and every laptop draws it correctly with no setup. The code always wins over the app's settings. `Kinetic.fieldFrame()` returns the frame you set, or `null`.
-- **In the app:** if your code never calls `setFieldFrame`, the field topics carry no frame, and the app's **Field frame** setting decides: **Settings → Project → Field and robot** for every Field widget, or the **Frame** setting of one Field widget. **Automatic** (the default) means Pedro.
+- **In the app:** if your code never calls `setFieldFrame`, the field topics carry no frame, and the app's **Field frame** setting decides: **Settings > Project > Field and robot** for every Field widget, or the **Frame** setting of one Field widget. **Automatic** (the default) means Pedro.
 
 So a team with FTC-frame poses that does neither sees the robot shifted by half a field and turned by 90 degrees. Either fix works; the line of code fixes it for every laptop.
 
@@ -137,7 +137,7 @@ The adapters set it on their own topics too (Pedro poses are `pedro`; Road Runne
 
 ### Robot size
 
-`Kinetic.setRobotSize(widthIn, lengthIn)` (width side to side, length front to back) sets the outline the Field widget draws for every pose. Without it, Kinetic uses a route's `.robot(w, l)`, the size in **Settings → Project → Field and robot** or the widget's own setting, and otherwise 18 × 18 in, the largest robot the rules allow.
+`Kinetic.setRobotSize(widthIn, lengthIn)` (width side to side, length front to back) sets the outline the Field widget draws for every pose. Without it, Kinetic uses a route's `.robot(w, l)`, the size in **Settings > Project > Field and robot** or the widget's own setting, and otherwise 18 × 18 in, the largest robot the rules allow.
 
 ### Odometry
 
@@ -622,7 +622,7 @@ Any one source turns it on; it is off only when all are off. `Kinetic.isCompetit
 |---|---|
 | The Kinetic server is stopped (a connected laptop is told first, then disconnected within a quarter second), so port 5810 is closed. | Your OpModes and the Driver Station, unchanged. Telemetry goes only to the Driver Station. |
 | Every `Kinetic`, handle, builder, and adapter call returns after one check: inputs return their defaults, `button` returns `false`, `pidf` returns its defaults, and `tunable` returns your getter's value. | `Kinetic.tunables(...)` and the values saved on the robot (a local file). Revert them or copy them into your code before an event: the Competition Mode OpMode lists them. |
-| The telemetry capture, hardware monitor, laptop gamepad, gamepad monitor, OpMode control, device tester commands, cameras, and Limelight forwarding. | Log lines, written to the robot's log file for reading after the match. |
+| The telemetry capture, hardware monitor, laptop gamepad, gamepad monitor, OpMode control, Device Tester commands, cameras, and Limelight forwarding. | Log lines, written to the robot's log file for reading after the match. |
 
 When the last source turns off, the server starts again in the same robot app.
 
@@ -663,7 +663,7 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `latencyMs` (`LATENCY_MS`) | ms | `vision(n).latencyMs` | Vision card, Test Day vision check |
 | `fps` (`FPS`) | frames/s | `vision(n).fps` | Vision card |
 | `visionStatus` (`VISION_STATUS`) | text | `vision(n).status` → `n/status` | Vision card status line |
-| `visionPose` (`VISION_POSE`) | pose, inches and radians | `vision(n).robotPose` → `Field/<n>` | Field widget's vision ghost (never its main pose unless it is the only pose) |
+| `visionPose` (`VISION_POSE`) | pose, in inches and radians | `vision(n).robotPose` → `Field/<n>` | Field widget's vision ghost (never its main pose unless it is the only pose) |
 | `batteryVolts` (`BATTERY_VOLTS`) | V | `Kinetic.battery`, and the hub reading → `Robot/Battery` | Connection bar, status bar, Test Day, battery widgets |
 | `status` (`STATUS`) | text | `Kinetic.status` → `Robot/Status` | Status bar, **Robot status** card |
 | `statusLevel` (`STATUS_LEVEL`) | `ok`, `info`, `warn`, `error` | `Kinetic.status(level, text)` → `Robot/StatusLevel` | Status bar color |
@@ -728,7 +728,7 @@ The builders convert for you (`inMeters()`, `inMillimeters()`, `degrees()`, ...)
 | `Kinetic.put(name, List / Map / Object)`, `putJson` | any | Converts every call: not for tight loops |
 | `Kinetic.topic`, `group`, `odometry`, `vision`, `mechanism`, `drive`, `pidf` | any | None after the first call for a name (cached) |
 | `KineticTopic.put`, `KineticGroup.put` | any | As `Kinetic.put`, without the name lookup |
-| `number`, `toggle`, `text`, `chooser`, `button`, `KineticPidf` getters and `changed()` | any | None |
+| `number`, `toggle`, `text`, `chooser`, and `button`; `KineticPidf` getters and `changed()` | any | None |
 | `Kinetic.tunable(...)` | the thread that calls it (the setter runs there) | None when unchanged |
 | Builder setters and `send()` (odometry, vision, mechanism, drive) | one thread per name | None for unchanged values; one boxed number per changed value, one small array per changed pose or vector |
 | Adapters | one thread per source | A few boxed numbers from reflection, plus what the vendor getter allocates |
@@ -1233,7 +1233,7 @@ The **Target vs. actual** graph on **Testing** draws the first mechanism's setpo
 - `Robot/Battery` (volts, role `batteryVolts`, once a second), `Robot/OpMode`, and `Robot/OpModeState`.
 - The device list of the active configuration; with the hardware monitor on, `HW/<device>/power`, `/position`, `/velocity`, and `/current`, and each hub's readings (`HW/<hub>/inputV` and the others in [Loop time and robot health topics](#loop-time-and-robot-health-topics)).
 - The loop time (`Robot/LoopMs` and the others, timed from `telemetry.update()`), the SDK's hub warnings (`Robot/HubWarnings`), and the robot app's memory (`Robot/HeapUsedMB`, `Robot/HeapMaxMB`).
-- The OpMode **Kinetic Device Tester** (group "Kinetic") for testing each motor and servo from the laptop, with a current limit and brownout guard (see [Device tester](hardware.md#device-tester)).
+- The OpMode **Kinetic Device Tester** (group "Kinetic") for testing each motor and servo from the laptop, with a current limit and brownout guard (see [Device Tester](hardware.md#device-tester)).
 - The OpMode **Kinetic Drive Tuning** (TeleOp, group "Kinetic") for the **Drive Tuning** page. It moves nothing until the laptop starts a test, and stops the drive when the laptop's link drops, on STOP, at each test's time limit, and when the OpMode stops. In competition mode it runs no tests (see [Drive Tuning](drive-tuning.md)).
 - The OpMode **Kinetic Competition Mode** (group "Kinetic") for turning Kinetic off before an event, from the Driver Station (see [Competition mode](#competition-mode)).
 - The laptop gamepad (copied into `gamepad1` or `gamepad2`).
@@ -1425,7 +1425,7 @@ Each stage catches its own errors and reports them on the Driver Station and in 
 
 ### Named commands
 
-Register every name your autos and event markers use, in `registerCommands()` (or before `KineticAuto.configure` in your own OpMode). Names are case-sensitive. A name the robot does not know runs as a no-op and shows up as the warning "Unknown command “X”". The registered names are published as `Kinetic/Auto/Commands`, so the Auto Builder suggests them and flags unknown names once the OpMode has been INIT'd while the app is connected.
+Register every name your autos and event markers use, in `registerCommands()` (or before `KineticAuto.configure` in your own OpMode). Names are case-sensitive. A name the robot does not know is skipped (nothing runs) and shows up as the warning "Unknown command “X”". The registered names are published as `Kinetic/Auto/Commands`, so the Auto Builder suggests them and flags unknown names once the OpMode has been INIT'd while the app is connected.
 
 | Registration | Runs |
 |---|---|
@@ -1534,7 +1534,7 @@ return KineticDrivetrains.mecanum(pose, KineticMecanum.fromProject(KineticAuto.p
         drive.leftFront, drive.rightFront, drive.leftBack, drive.rightBack);
 ```
 
-**Your own drive code.** Implement `KineticDrivetrain` directly, or use `robotRelative` with your drive method. For a **tank** drive, draw non-holonomic paths (set the **Type** to Tank) and use `KineticDrivetrains.tank`. A tank drive cannot move sideways, so the adapter turns the controller's sideways correction into steering: the robot points its front (its back when the path is reversed) a little toward the path, up to 45 degrees, and drives back onto it. If you write your own output instead, do not just drop `left`, or the robot drifts beside the path and never comes back.
+**Your own drive code.** Implement `KineticDrivetrain` directly, or use `robotRelative` with your drive method. For a **tank** drive, draw non-holonomic paths (set the **Type** to Tank) and use `KineticDrivetrains.tank`. A tank drive cannot move sideways, so the adapter turns the controller's sideways correction into steering: the robot points its front (its back when the path is reversed) a little toward the path, up to 45 degrees, and drives back onto it. If you write your own output instead, do not drop `left`, or the robot drifts beside the path and never comes back.
 
 ### Your own OpMode (LinearOpMode)
 

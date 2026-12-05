@@ -1,1 +1,32 @@
-[]
+[
+  {
+    "file": "app/src/dashboard/WidgetGallery.tsx",
+    "rule": "sentence-case",
+    "text": "Field & Vision",
+    "reason": "A WidgetCategory union value (dashboard/types.ts) used as an id in CATEGORY_ORDER; the gallery shows it through CATEGORY_LABEL as \"Field & vision\""
+  },
+  {
+    "file": "app/src/widgets/basic/RobotStatusWidget.tsx",
+    "rule": "sentence-case",
+    "text": "X Ready",
+    "reason": "X is the status glyph (STATUS_GLYPH.ok, a check mark), so Ready is the first word of the label"
+  },
+  {
+    "file": "app/src/widgets/basic/robot.tsx",
+    "rule": "terms",
+    "text": "For example: telemetry, opmode, or dashboard",
+    "reason": "Example values for the log source filter, which matches the robot's source names exactly; opmode is the literal source name the library sends (protocol.ts LogEntry src)"
+  },
+  {
+    "file": "app/src/widgets/special/ShotTableWidget.tsx",
+    "rule": "sentence-case",
+    "text": "Table (robot math) Target Actual",
+    "reason": "Not one label: the shot table plot's legend entries (Table, Target, Actual), each beside its swatch, in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); each entry starts its own label on screen"
+  },
+  {
+    "file": "app/src/widgets/special/TrajectoryWidget.tsx",
+    "rule": "sentence-case",
+    "text": "Trying Needed Table rows Opening",
+    "reason": "Not one label: the trajectory plot's legend entries (Trying, Needed, Table rows, Opening), each beside its swatch, in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); each entry starts its own label on screen"
+  }
+]

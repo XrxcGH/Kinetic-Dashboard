@@ -201,7 +201,7 @@ export async function buildAndDeploy(o: DeployOptions): Promise<boolean> {
       ? [
           { id: 'restart', label: 'Restart the robot app', status: 'pending' as StepStatus },
           { id: 'wait', label: `Wait for the ${PRODUCT} connection`, status: 'pending' as StepStatus },
-          { id: 'verify', label: 'Check the robot runs this code', status: 'pending' as StepStatus },
+          { id: 'verify', label: 'Check that the robot runs this code', status: 'pending' as StepStatus },
         ]
       : []),
   ];
@@ -308,7 +308,7 @@ export async function buildAndDeploy(o: DeployOptions): Promise<boolean> {
     if (since != null && builtAt < since) {
       return fail('verify', `The robot runs code built ${builtText}, which is older than this deploy. The install may not have taken effect.`);
     }
-    return done('ok', `No git commit to compare, so the build time was checked: the robot runs code built ${builtText}.`);
+    return done('ok', `No Git commit to compare, so the build time was checked: the robot runs code built ${builtText}.`);
   } catch (e) {
     const running = useCode.getState().steps.find((s) => s.status === 'running');
     return fail(running?.id ?? 'install', e instanceof Error ? e.message : String(e));

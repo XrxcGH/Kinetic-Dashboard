@@ -17,6 +17,9 @@ import { browserDownload, fileStamp } from '../lib/files';
 import { formatBytes } from '../lib/format';
 import { isMarkKind, type Mark } from './events';
 
+/** "1 message", "2,048 messages" (the count with thousands separators). */
+const messagesText = (n: number): string => `${n.toLocaleString()} ${n === 1 ? 'message' : 'messages'}`;
+
 /** A recording kept in memory (browser, or when the desktop app could not write the file). */
 export interface MemoryRecording {
   name: string;
@@ -219,7 +222,7 @@ export async function stopRecording(): Promise<void> {
     try {
       const r = await native.recorder.stop();
       const file = r?.file ?? st.file;
-      notify(`Saved ${formatBytes(r?.bytes ?? byteCount)} (${msgCount.toLocaleString()} messages).`, 'ok', {
+      notify(`Saved ${formatBytes(r?.bytes ?? byteCount)} (${messagesText(msgCount)}).`, 'ok', {
         title: 'Recording saved',
         action: file ? { label: 'Show in folder', onClick: () => void native.shell.showItemInFolder(file) } : undefined,
       });
@@ -235,7 +238,7 @@ export async function stopRecording(): Promise<void> {
     } catch {
       /* the in-memory copy is still listed */
     }
-    notify(`${msgCount.toLocaleString()} messages (${formatBytes(text.length)}). It was downloaded and is listed under Recordings for this session.`, 'ok', {
+    notify(`${messagesText(msgCount)} (${formatBytes(text.length)}). It was downloaded and is listed under Recordings for this session.`, 'ok', {
       title: 'Recording finished',
     });
     memLines = [];

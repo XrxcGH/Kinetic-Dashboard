@@ -47,9 +47,9 @@ export interface TestGateFacts {
   tuning: readonly string[] | undefined;
 }
 
-/** "Init "Kinetic Drive Tuning" on the robot first." for a target kind the robot does not accept now. */
+/** 'INIT "Kinetic Drive Tuning" on the robot first.' for a target kind the robot does not accept now. */
 export function initFirstText(kind: TestTarget['kind']): string {
-  return `Init "${kind === 'drive' ? DRIVE_TUNING_OPMODE : MECHANISM_TUNING_OPMODE}" on the robot first.`;
+  return `INIT "${kind === 'drive' ? DRIVE_TUNING_OPMODE : MECHANISM_TUNING_OPMODE}" on the robot first.`;
 }
 
 /**

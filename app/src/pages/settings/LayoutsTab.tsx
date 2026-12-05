@@ -222,7 +222,7 @@ function AutoTabsCard({ goDeveloper }: { goDeveloper(): void }) {
     <Card
       id="autotabs"
       title="Auto tabs"
-      sub="Tabs follow the robot: Autonomous OpModes open the Autonomous tab, TeleOp OpModes the TeleOp tab, test and tuning OpModes the Testing tab, and the Setup tab when no OpMode is running."
+      sub="Tabs follow the robot: Autonomous OpModes open the Autonomous tab, TeleOp OpModes the TeleOp tab, and test and tuning OpModes the Testing tab. The Setup tab opens when no OpMode is running."
       icon={IC.tabs}
       wide
     >

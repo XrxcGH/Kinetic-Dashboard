@@ -1,9 +1,9 @@
-/* Hardware page (pages/HardwarePage.tsx): the device tester (hold buttons, device cards, quick-value chips, the
+/* Hardware page (pages/HardwarePage.tsx): the Device Tester (hold buttons, device cards, quick-value chips, the
    rounded range slider, the current limit, the guard's fault banner, and the last-hold statistics).  sp- prefix.
    Colors come from the theme variables only, each with a fallback; shape and motion use the shared tokens.  It loads
    after components/panelKit.css (the shared sp- kit). */
 
-/* ------------------------------------------------------------------------------------------------ device tester */
+/* ------------------------------------------------------------------------------------------------ Device Tester */
 .btn.sp-hold {
   user-select: none;
   touch-action: none;

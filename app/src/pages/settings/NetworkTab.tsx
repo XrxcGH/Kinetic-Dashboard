@@ -1,6 +1,6 @@
 // Settings > Network: the team (number and name), the robot address and port, auto-reconnect, the robot's own server
 // port settings (ServerPortCard.tsx, while connected), competition mode (CompetitionCard.tsx), robot health (hub
-// readings, the motor current warning, and the Device tester's starting current limit), and the widget and graph update
+// readings, the motor current warning, and the Device Tester's starting current limit), and the widget and graph update
 // periods.
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { DEFAULT_PORT, DEFAULT_ROBOT_HOST, FALLBACK_PORT } from '@shared/protocol';
@@ -283,7 +283,7 @@ function ConnectionCard() {
 
 // Robot health (DIAGNOSTICS-SPEC §4.1, §4.5, §10 Q2, Q3): hub-only readings at 1 Hz while a Hubs card or Hub health
 // widget is on screen, the current above which a motor is flagged (the Motor current marker and the app-side
-// over-current fault), and the current limit the Device tester starts each session with (the tester's own field changes
+// over-current fault), and the current limit the Device Tester starts each session with (the tester's own field changes
 // it for that session only).  App settings diag.autoHubSampling, diag.motorWarnAmps, and diag.testerLimitAmps.
 function RobotHealthCard() {
   const diag = useDiagSettings();
@@ -292,7 +292,7 @@ function RobotHealthCard() {
     diag.motorWarnAmps === DIAG_SETTING_DEFAULTS.motorWarnAmps &&
     diag.testerLimitAmps === DIAG_SETTING_DEFAULTS.testerLimitAmps;
   return (
-    <Card id="robothealth" title="Robot health" sub="The Hubs card and the Device tester on the Hardware page, and the Hub health widget." icon={IC.power} wide>
+    <Card id="robothealth" title="Robot health" sub="The Hubs card and the Device Tester card on the Hardware page, and the Hub health widget." icon={IC.power} wide>
       <div className="settings-rows">
         <Row
           label="Read hub health automatically"
@@ -308,8 +308,8 @@ function RobotHealthCard() {
           <AmpsField id="set-motor-warn" value={diag.motorWarnAmps} range={MOTOR_WARN_AMPS_RANGE} onCommit={(v) => void setDiagSetting('motorWarnAmps', v)} />
         </Row>
         <Row
-          label="Device tester current limit (A)"
-          hint={`The Device tester stops a motor that stays above this current for 0.3 s. Each tester session starts here. ${TESTER_LIMIT_AMPS_RANGE.min} to ${TESTER_LIMIT_AMPS_RANGE.max} A; below 2 A only for checking the guard on a free-spinning motor.`}
+          label="Device Tester current limit (A)"
+          hint={`The Device Tester stops a motor that stays above this current for 0.3 s. Each tester session starts here. ${TESTER_LIMIT_AMPS_RANGE.min} to ${TESTER_LIMIT_AMPS_RANGE.max} A; below 2 A only for checking the guard on a free-spinning motor.`}
           htmlFor="set-tester-limit"
         >
           <AmpsField id="set-tester-limit" value={diag.testerLimitAmps} range={TESTER_LIMIT_AMPS_RANGE} onCommit={(v) => void setDiagSetting('testerLimitAmps', v)} />
@@ -319,7 +319,7 @@ function RobotHealthCard() {
         <button
           className="btn ghost"
           disabled={isDefault}
-          title={`Read hub health on, warn above ${DIAG_SETTING_DEFAULTS.motorWarnAmps} A, and a ${DIAG_SETTING_DEFAULTS.testerLimitAmps} A tester limit`}
+          title={`Read hub health on, warn above ${DIAG_SETTING_DEFAULTS.motorWarnAmps} A, and a tester limit of ${DIAG_SETTING_DEFAULTS.testerLimitAmps} A`}
           onClick={() => {
             void setDiagSetting('autoHubSampling', DIAG_SETTING_DEFAULTS.autoHubSampling);
             void setDiagSetting('motorWarnAmps', DIAG_SETTING_DEFAULTS.motorWarnAmps);

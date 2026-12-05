@@ -421,7 +421,7 @@ export function ApplyStep({ gate, testActive }: { gate: DriveGate; testActive: b
           </p>
         ) : (
           <>
-            <p className="dt-small-note">Source-only values and anything written while the robot ran the old code take effect after Build &amp; deploy on Code &amp; Deploy.</p>
+            <p className="dt-small-note">Source-only values and anything written while the robot ran the old code take effect after you build and deploy on the Code &amp; Deploy page.</p>
             <div className="dt-actions">
               <button type="button" className="btn small" onClick={() => navigate('code')}>
                 <LineIcon className="dt-ic" d={LINE_ICONS.code} size={14} />
@@ -438,7 +438,7 @@ export function ApplyStep({ gate, testActive }: { gate: DriveGate; testActive: b
 
       <div className="dt-actions dt-actions-end">
         <button type="button" className="btn primary" disabled={!state.applied || testActive} onClick={() => drivePage.goTo('confirm', testActive)}>
-          Continue to Confirm
+          Next: Confirm and try it
           <LineIcon className="dt-ic" d={LINE_ICONS.chevron} size={14} />
         </button>
       </div>

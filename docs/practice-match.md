@@ -9,11 +9,11 @@ Kinetic is a practice and pit tool. Do not run it during matches: see [Practice 
 ## Open the page
 
 - **Practice Match** in the left menu, under **Robot**, right after **Test Day**.
-- **Practice match** in the [Test Day](test-day.md#practice-match) toolbar. When the open checklist has a step that names a practice match, saving the match attaches its summary to that step.
+- **Practice Match** in the [Test Day](test-day.md#practice-match) toolbar. When the open checklist has a step that names a practice match, saving the match attaches its summary to that step.
 
 ## Season rules come first
 
-The page takes the match periods, timer cues, scoring, ranking points, and fouls from the **season rules** chosen in **Settings → Project → Season rules** (see [Season rules](settings.md#season-rules)). Kinetic ships the **BIOBUZZ 2026-27** rules and picks them by itself during that season. To use another season, import its season pack (see [Season packs](seasons.md)).
+The page takes the match periods, timer cues, scoring, ranking points, and fouls from the **season rules** chosen in **Settings > Project > Season rules** (see [Season rules](settings.md#season-rules)). Kinetic ships the **BIOBUZZ 2026-27** rules and picks them by itself during that season. To use another season, import its season pack (see [Season packs](seasons.md)).
 
 With **None** chosen, the page is a plain match clock (AUTO 30 s and TELEOP 120 s, with no transition) and a note with **Open Season rules**. The practice log still shows the saved matches.
 
@@ -43,7 +43,7 @@ There are two ways to start, and both run the same clock.
 
 The chip next to the switches says **Following the robot**, **Manual**, or **Started by** and the OpMode's name.
 
-After the start, the clock is in charge, like the field timer: the robot cannot pause or shift it. When the TeleOp OpMode starts late (or early), the event list and the recording get a mark such as "TELEOP OpMode started 1.4 s after TELEOP began". There is no pause, because the field never pauses. **Abort match** ends the match early after a confirmation; what you scored stays on the page.
+After the start, the clock is in charge, like the field timer: the robot cannot pause or shift it. When the TeleOp OpMode starts late (or early), the event list and the recording get a mark such as "TeleOp OpMode started 1.4 s after TELEOP began". There is no pause, because the field never pauses. **Abort match** ends the match early after a confirmation; what you scored stays on the page.
 
 Starting a match starts a fresh score sheet and clears the notes. The one exception is the first match after Kinetic starts: scores you entered before it are kept for it. The setup choices carry over from match to match.
 
@@ -64,7 +64,7 @@ The line under the bar names the next cue, for example "Next: FLOWER ownership u
 | **Robots** | **Solo: our robot** counts one robot: every per-robot switch (such as LEAVE and PARK) has one switch, **Our robot**. **Two robots** gives each robot of the alliance its own switch and adds **Fouls credited to us**. |
 | **Alliance** | **Red** or **Blue**: which pieces are yours (for example red or blue NECTAR) and who owns a FLOWER. |
 | Per-match choices | Seasons with a random choice before START (a pattern to match, for example) show a picker for it. BIOBUZZ has none. |
-| **Record this match** | On by default. With a connected robot, the match start opens a recording named after the match (`practice-` and the date and time), and the end closes it. See [Logs and replay](logs-replay.md#marks-and-match-phases). |
+| **Record this match** | On by default. With a connected robot, the match start opens a recording named after the match (`practice-` and the date and time), and the end closes it. See [Logs & Recordings](logs-replay.md#marks-and-match-phases). |
 
 ## Score the match
 
@@ -104,7 +104,7 @@ These cards show only for seasons that have them.
 - **Reserve** (BIOBUZZ's human player NECTAR): **May enter now** and **still staged**, the Ref Tablet minimum still out of play, and **+1 NECTAR entered**. None may be entered at the start, each of your tips allows one more, and every staged piece may be entered from 1:00 left. Entering more than allowed says **More than allowed so far** with the rule and its penalty. The formula is Kinetic's reading of the manual, and the card says so.
 - **Tip assist**: how many pieces went into the CELL since the start (or since the last tip), against your own measured count, for example "Launched into CELL since the last tip: 5 of 8 (your measured count)". It counts shot log results of **Into CELL** during the match, or the robot's launch count when that is larger. It never adds a tip by itself. Until you set your counts it says "Set your tip counts in Season rules to see this".
 
-**Measure your tip counts on your own field.** The manual does not say how many launched pieces tip a HIVE, so the BIOBUZZ rules have two counts you set in **Settings → Project → Season rules**, both empty at first:
+**Measure your tip counts on your own field.** The manual does not say how many launched pieces tip a HIVE, so the BIOBUZZ rules have two counts you set in **Settings > Project > Season rules**, both empty at first:
 
 | Count | How to measure it |
 |---|---|
@@ -152,7 +152,7 @@ The Markdown names the season rules and the manual version they were checked aga
 
 ### From Test Day
 
-The starter checklist that Test Day writes has a **Practice match** step. In an older checklist, add a step that names a practice match, for example "Run a full practice match". **Practice match** in the Test Day toolbar opens this page for that step; the page shows **Back to Test Day**, and **Save to log** attaches the match summary to the step as a capture. See [Test day](test-day.md#practice-match).
+The starter checklist that Test Day writes has a **Practice match** step. In an older checklist, add a step that names a practice match, for example "Run a full practice match". **Practice Match** in the Test Day toolbar opens this page for that step; the page shows **Back to Test Day**, and **Save to log** attaches the match summary to the step as a capture. See [Test Day](test-day.md#practice-match).
 
 ## Keyboard
 
@@ -162,10 +162,10 @@ Every control can be reached with **Tab**. Counters are spin buttons (arrow keys
 
 Kinetic is a practice, test-day, and pit tool. During matches, the FTC rules allow only the Driver Station on the robot's network (see [Match rules](controllers.md#match-rules)), so keep the laptop off the robot's Wi-Fi and follow the event's Wi-Fi rules in the venue.
 
-With **competition mode** on in the app (**Settings → Network**), the page reads nothing from the robot: **Follow the robot**, **Record this match**, and robot events are off, and a note says so. The manual clock, scoring, and the practice log still work, because they use no radio. See [At competitions](getting-started.md#at-competitions).
+With **competition mode** on in the app (**Settings > Network**), the page reads nothing from the robot: **Follow the robot**, **Record this match**, and robot events are off, and a note says so. The manual clock, scoring, and the practice log still work, because they use no radio. See [At competitions](getting-started.md#at-competitions).
 
 ## Rules and links
 
 - [Competition Manual](https://ftc-resources.firstinspires.org/ftc/game/manual) and the [Team Updates](https://ftc-resources.firstinspires.org/ftc/game/tu-combined): the rules. They decide; Kinetic's season rules are numbers and rule numbers taken from them, in Kinetic's own words.
 - [Game Q&A](https://game-qa.firstinspires.org/boards/2027/FTC/QA): answers to rule questions.
-- [Score Calculator](https://event-portal.firstinspires.org/ftc/2027/scoreCalculator): the official calculator. Settings → Project → Season rules links to the calculator of the chosen season.
+- [Score Calculator](https://event-portal.firstinspires.org/ftc/2027/scoreCalculator): the official calculator. **Settings > Project > Season rules** links to the calculator of the chosen season.

@@ -566,7 +566,7 @@ function ReadoutsSettings({ config, setConfig }: WidgetSettingsProps<ReadoutsCon
                       value={it.topic}
                       onChange={(topic) => setTopic(i, topic.trim())}
                       types={TYPES_OF[it.format]}
-                      placeholder={bound ? 'Automatic' : 'Topic name, e.g. Drive/Heading'}
+                      placeholder={bound ? 'Automatic' : 'Topic name, such as Drive/Heading'}
                       ariaLabel={`${name} topic`}
                     />
                     {bound && it.topic && !auto && (

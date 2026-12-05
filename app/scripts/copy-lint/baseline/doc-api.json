@@ -1,4 +1,0 @@
-[
-  {"file":"docs/robot-api.md","rule":"oxford-comma","match":"X getters and","text":"X, X, X, X, X, X getters and X"},
-  {"file":"docs/robot-api.md","rule":"oxford-comma","match":"inches and","text":"pose, inches and radians"}
-]

@@ -12,7 +12,7 @@ One row per REV hub (the Control Hub's built-in hub and each Expansion Hub) in t
 
 | Part | What it does |
 |---|---|
-| **Live hub readings** | Reads each hub's voltage, current, and temperature once a second while the card is on screen. It follows **Settings → Network → Robot health → Read hub health automatically** until you flip it; your choice then lasts until you quit Kinetic and applies to every Hubs card and **Hub health** widget. Each reading costs about three hub commands per hub, so it takes a little bus time from your OpMode. Kinetic never asks for hub readings during a replay, while the window is hidden, or in competition mode. |
+| **Live hub readings** | Reads each hub's voltage, current, and temperature once a second while the card is on screen. It follows **Settings > Network > Robot health > Read hub health automatically** until you flip it; your choice then lasts until you quit Kinetic and applies to every Hubs card and **Hub health** widget. Each reading costs about three hub commands per hub, so it takes a little bus time from your OpMode. Kinetic never asks for hub readings during a replay, while the window is hidden, or in competition mode. |
 | **Open Robot Controller console** | Opens the Robot Controller console (`http://<robot>:8080`) in your browser. Shown only while Kinetic is connected to a real robot over Wi-Fi. |
 | **Hub LED codes** | What each hub LED pattern means, and the hub's electrical limits (see [Hub LED codes and limits](#hub-led-codes-and-limits)). |
 | **Faults** | Latched faults (see [Faults and the status bar](#faults-and-the-status-bar)), each with its time and **Clear**, plus **Clear all**. |
@@ -55,7 +55,7 @@ The hubs share one battery, so their inputs should be close. When two hubs are m
 
 #### Motor current
 
-One bar per DC motor, grouped by hub and sorted by port, on a 0 to 10 A scale (10 A is REV's continuous rating for a motor port). The line on each bar marks **Warn above** from **Settings → Network → Robot health** (8 A by default). A motor above it shows **! Above 8.0 A**; above it on two readings in a row, it latches an **Over-current** fault.
+One bar per DC motor, grouped by hub and sorted by port, on a 0 to 10 A scale (10 A is REV's continuous rating for a motor port). The line on each bar marks **Warn above** from **Settings > Network > Robot health** (8 A by default). A motor above it shows **! Above 8.0 A**; above it on two readings in a row, it latches an **Over-current** fault.
 
 Motor current comes from the hardware monitor's per-device readings at 5 Hz or slower (see [Live readings](#live-readings)). Without them the card says so, with **Turn on at 2 Hz** (or **Set 5 Hz** when the monitor runs faster).
 
@@ -68,9 +68,9 @@ Two plots on one time axis, over the last 2, 5, or 10 minutes:
 
 Under the plots: the round trip's median and worst, missed pongs, lost links, and robot value messages per second. While a camera sends its frame rate, latency, or capture age (by role), a **Vision link** row shows them.
 
-> **Laptop link, not the Driver Station link.** The card always says so: it measures Kinetic's Wi-Fi connection from the laptop. Kinetic cannot see the Driver Station's own link, ping, or signal strength; read those on the Driver Station.
+> **Laptop link (Kinetic's own connection), not the Driver Station link.** The card always says so: it measures Kinetic's Wi-Fi connection from the laptop. Kinetic cannot see the Driver Station's own link, ping, or signal strength; read those on the Driver Station.
 
-The card sends nothing to the robot. The round trip is measured live only: a recording keeps it as the **Laptop link (ms)** series (see [Logs and replay](logs-replay.md#recordings)).
+The card sends nothing to the robot. The round trip is measured live only: a recording keeps it as the **Laptop link (ms)** series (see [Logs & Recordings](logs-replay.md#recordings)).
 
 ### Loop time card
 
@@ -118,11 +118,11 @@ Kinetic latches these faults and keeps each one until you clear it:
 | **Possible brownout** | A hub's lowest input since INIT fell to 9 V or less. |
 | **Hub not responding** | A hub stopped answering. |
 | **Over-current** | A motor read above **Warn above** on two readings in a row. |
-| **Test stopped** | The device tester's guard stopped a test (see [Current limit and faults](#current-limit-and-faults)). |
+| **Test stopped** | The Device Tester's guard stopped a test (see [Current limit and faults](#current-limit-and-faults)). |
 
 While a fault is latched, the status bar at the bottom of the window shows a fault chip with the newest fault and its time (for example **Possible brownout 14:02**, and **(+1)** for each other fault) on every page. Click it to open the Hubs card. On a narrow window the chip shortens to **Fault**. The chip only reads what Kinetic already knows, so it shows in competition mode too.
 
-Clear a fault on the Hubs card. The list starts over when Kinetic connects to a robot at another address. Kinetic's faults are display only: on the robot, Kinetic's guard stops only Kinetic's own tests (the device tester and Drive Tuning). Kinetic never stops your OpModes.
+Clear a fault on the Hubs card. The list starts over when Kinetic connects to a robot at another address. Kinetic's faults are display only: on the robot, Kinetic's guard stops only Kinetic's own tests (the Device Tester and Drive Tuning). Kinetic never stops your OpModes.
 
 Each new hub warning from the SDK also shows once as a pop-up (**Hub warning**) with Kinetic's suggested fix and the SDK's words, and as a line in the Kinetic log. A warning that clears and comes back shows again.
 
@@ -151,11 +151,11 @@ A name that is off by one letter or one capital is the most common reason a robo
 
 Turn on the **hardware monitor** to read every motor's power, encoder position, velocity, and (at 5 Hz or slower) current, every servo's position, and every analog input's voltage (at most 5 times a second). It is off by default because each reading costs a little time on the robot's bus; turn it off when you test loop timing. Readings also appear as `HW/<device>/…` topics for graphs. With the monitor on, the robot also reads each hub's input voltage and current, at most twice a second.
 
-## Device tester
+## Device Tester
 
 > **Put the robot on blocks.** Wheels and mechanisms move.
 
-1. Click **Start device tester**. Kinetic runs the OpMode **Kinetic Device Tester** (INIT and START).
+1. Click **Start Device Tester**. Kinetic runs the OpMode **Kinetic Device Tester** (INIT and START).
 2. Motors: hold the power slider (hold-to-run: the motor stops when you let go or if the laptop loses the connection for 1 s).
 3. Servos: set a position. Continuous-rotation servos: hold a power.
 4. **STOP ALL** (red), or **Esc** anywhere on the page, stops every device at once. Stopping the OpMode does too.
@@ -171,7 +171,7 @@ Use it to check wiring, directions, and encoders one device at a time, before an
 
 ### Paired motors
 
-For two motors that drive one mechanism (a two-motor lift). Tick the two motors, pick a power (0.1 to 0.3, either direction), and press **Nudge both**: they run together for 0.3 s and stop early if their moves drift apart. The result says whether they moved the same way and by the same amount: **ok**, **diverged**, **opposite** (the encoders counted in opposite directions: reverse one motor), or **no encoder change**. Run it before the [Mechanisms](mechanisms.md) page's Check step.
+For two motors that drive one mechanism (a two-motor lift). Pick the two motors, pick a power (0.1 to 0.3, either direction), and press **Nudge both**: they run together for 0.3 s and stop early if their moves drift apart. The result says whether they moved the same way and by the same amount: **ok**, **diverged**, **opposite** (the encoders counted in opposite directions: reverse one motor), or **no encoder change**. Run it before the [Mechanisms](mechanisms.md) page's Check step.
 
 ### Servo range finder
 
@@ -195,23 +195,23 @@ The tester has a guard on the robot. While the tester runs, it watches the hub i
 | A hub's input at or below 9 V on two readings in a row (a brownout sign), a hub that stops responding, a hub that resets or loses power, or no battery | Everything. |
 | A motor above the **Current limit** for 0.3 s, or the hub's current alert for that motor on two readings in a row (a stalled motor) | That motor, which is disabled until you clear the fault. |
 
-- **Current limit**: 0.1 to 15 A. The field starts at **Device tester current limit** in **Settings → Network → Robot health** (8 A by default); a value you type here lasts until you leave the **Hardware** page, and Kinetic sends it to the robot each time the tester starts and whenever you change it. Below 2 A, a note says that is only for checking the guard on a free-spinning motor.
+- **Current limit**: 0.1 to 15 A. The field starts at **Device Tester current limit** in **Settings > Network > Robot health** (8 A by default); a value you type here lasts until you leave the **Hardware** page, and Kinetic sends it to the robot each time the tester starts and whenever you change it. Below 2 A, a note says that is only for checking the guard on a free-spinning motor.
 - **Current alert**: the first time you run a motor, the tester sets that motor's current alert on its hub to the current limit, and puts the old alert back when the tester stops. The hub raises the alert when the motor pulls more than that; the guard counts it as a stall when the alert is up on two readings in a row.
 - **Current checks**: turning them off asks first, because a stalled motor then keeps pulling high current while you hold its button. Brownout and hub checks stay on, and the current checks turn back on when the tester stops.
-- **Fault**: when the guard trips, a red banner says what happened and what to check, and every hold button reads **Press Clear to run again**. Servo positions still work. Fix the cause, then press **Clear** on the banner: it clears the fault and enables the disabled motor again.
+- **Fault**: when the guard trips, a red banner says what happened and what to check, and every hold button reads **Clear the fault to run again**. Servo positions still work. Fix the cause, then press **Clear** on the banner: it clears the fault and enables the disabled motor again.
 - **Motor disable**: after an over-current or a stall, the tester sets that motor's power to 0 and disables its port on the hub, so it cannot move until you press **Clear** or the tester stops.
 - **Last hold**: under each motor, the peak and average current of its last hold, and on the motor you held last, the lowest hub input during that hold.
 - **Driver Station**: the tester's telemetry shows the fault, the current limit (or **off**), and, below 12 V, a battery note. The battery note never blocks the tester; with no battery reading at all (0.5 V or less), the tester refuses to run a motor.
 
 The fault also latches **Test stopped** in the status bar's fault chip and on the Hubs card (see [Faults and the status bar](#faults-and-the-status-bar)). **Clear** on the banner lets the tester run again; clear **Test stopped** on the Hubs card.
 
-When the tester OpMode stops, every disabled motor is enabled again and every motor's current alert goes back to what it was. With a robot library that has no guard, the page shows a note: update the robot code to get the current limit. What to do after each kind of trip is in [The device tester stopped](troubleshooting.md#the-device-tester-stopped).
+When the tester OpMode stops, every disabled motor is enabled again and every motor's current alert goes back to what it was. With a robot library that has no guard, the page shows a note: update the robot code to get the current limit. What to do after each kind of trip is in [The Device Tester stopped](troubleshooting.md#the-device-tester-stopped).
 
 ## Firmware and REV Hardware Client
 
 Kinetic never updates firmware and never changes hub settings. For firmware updates, hub addresses, and other hub settings, use REV's own app, the REV Hardware Client.
 
-Kinetic starts it for you from **Robot Web Apps → Tools on this laptop**. It looks for REV Hardware Client in the usual install places on Windows, macOS, and Linux:
+Kinetic starts it for you from **Robot Web Apps > Tools and docs > Desktop tools**. It looks for REV Hardware Client in the usual install places on Windows, macOS, and Linux:
 
 | The button reads | Meaning |
 |---|---|

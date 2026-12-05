@@ -233,7 +233,7 @@ export function validateMechanism(name: string, m: AnyKineticMechanism, ctx: Val
   if (m.feed) {
     if (mine.has(m.feed)) err('feed', `"${m.feed}" is listed twice. Each device can appear once.`);
     else if (live && !live.motors.includes(m.feed) && !live.servos.includes(m.feed)) {
-      warn('feed', `No motor or servo named "${m.feed}" in the robot configuration. BURST needs a feed device it can drive.`);
+      warn('feed', `No motor or servo named "${m.feed}" in the robot configuration. Kinetic needs a feed device it can drive to test several shots in a row.`);
     }
   }
 
@@ -309,7 +309,7 @@ export function validateMechanism(name: string, m: AnyKineticMechanism, ctx: Val
   const g = m.gains;
   for (const k of GAIN_KEYS) {
     if (!Number.isFinite(g[k])) err(`gains.${k}`, `${k} must be a number.`);
-    else if (g[k] < 0) err(`gains.${k}`, `${k} cannot be negative. A negative gain usually means a motor direction is wrong: re-run Check.`);
+    else if (g[k] < 0) err(`gains.${k}`, `${k} cannot be negative. A negative gain usually means a motor direction is wrong: run Check again.`);
   }
   if (!GRAVITY_BY_TYPE[m.type].includes(g.gravity)) {
     err('gains.gravity', `A ${label.toLowerCase()} uses ${GRAVITY_BY_TYPE[m.type].join(' or ')} gravity, not ${g.gravity}.`);

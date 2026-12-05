@@ -10,6 +10,7 @@
 // A table row is the robot's double[] `{distance, speed, extra outputs...}`; battery, evidence, and setup live in the app.
 // `shotTable.ts` re-exports this module, so UI code imports from there. Pure and node-importable (node --test).
 import { olsFit } from './characterize/fit.ts';
+import { listText } from '../lib/text.ts';
 import { DEFAULT_BAND_V, DEFAULT_BIN_IN, makeRates, resolveResult, shotDistance, type RateOptions, type StatShot } from '../practice/shotStats.ts';
 import { resultsFor } from '../../shared/season.ts';
 
@@ -197,8 +198,7 @@ export function markStale(rows: readonly ShotTableRow[], current: ShotSetup | nu
 export function staleText(s: RowStatus): string | null {
   if (s.status !== 'stale') return null;
   const names = s.changed.map((f) => SETUP_LABEL[f]);
-  const list = names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
-  return `Captured with a different ${list}. Check this row again.`;
+  return `Captured with a different ${listText(names)}. Check this row again.`;
 }
 
 // ---------------------------------------------------------------------------------------------- fits (advisory)

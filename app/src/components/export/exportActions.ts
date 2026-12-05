@@ -4,6 +4,7 @@
 import { ipcErrorText, native } from '../../lib/ipc';
 import { fitScale, MAX_EXPORT_PIXELS, type ExportScale } from '../../lib/pngBytes';
 import { canvasToPng, canvasToPngBlob, copyPng, saveManyPng, savePng, type SaveResult } from '../../lib/pngExport';
+import { plural } from '../../lib/text';
 import { notify } from '../toast';
 import type { SheetAdapter, StoredExportOptions } from './types';
 
@@ -89,7 +90,7 @@ export async function exportSaveMany(files: { name: string; bytes: Uint8Array; s
     const r = await saveManyPng(files, folderLabel);
     if (r.canceled) return;
     if (chosenScale) noteScale(chosenScale, Math.min(chosenScale, ...files.map((f) => f.scale ?? chosenScale)) as ExportScale);
-    const n = (k: number) => `${k} image${k === 1 ? '' : 's'}`;
+    const n = (k: number) => plural(k, 'image');
     if (r.where) {
       const where = r.where;
       notify(`Saved ${n(r.saved)}`, 'ok', { action: { label: 'Open folder', onClick: () => void native.shell.openPath(where).catch(() => {}) } });

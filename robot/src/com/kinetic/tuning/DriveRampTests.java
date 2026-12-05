@@ -43,7 +43,7 @@ final class DriveRampTests {
             max = DriveTests.num(params, "rampMax", 0.9);
             turns = DriveTests.num(params, "turns", 5);
             if (rate <= 0 || max <= 0 || max > 1) {
-                throw new IllegalArgumentException("rampRate must be above 0 and rampMax above 0 and at most 1.");
+                throw new IllegalArgumentException("rampRate must be above 0, and rampMax above 0 and at most 1.");
             }
             if (turns <= 0) throw new IllegalArgumentException("turns must be above 0.");
             max = Math.min(max, powerCap);

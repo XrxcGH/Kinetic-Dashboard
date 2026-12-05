@@ -1,8 +1,8 @@
-// The copy lint over the whole repo (item 6 S2; plan .claude/handoff/plans/item6-copy.md §2, §3 S2, §4): no finding
-// outside the area baselines and allow entries, every baseline and allow entry still matches a finding (a lane that
-// changes a baselined string removes its entry), allow entries say why, every file the lint reads belongs to exactly
-// one area of areas.json, the twin constants (C8) still exist, and the CLI's pieces behave (globs, exceptions,
-// deterministic baselines, worker split). scripts/copy-lint/README.md explains the workflow.
+// The copy lint over the whole repo (item 6 S2; plan .claude/handoff/plans/item6-copy.md §2, §3 S2, §3 S20, §4),
+// strict since S20: no finding outside the allow entries, every allow entry still matches a finding and says why, no
+// baseline folder or --write-baseline comes back, every file the lint reads belongs to exactly one area of areas.json,
+// the twin constants (C8) still exist, and the CLI's pieces behave (globs, exceptions, worker split).
+// scripts/copy-lint/README.md explains the workflow.
 // Run: npm test   (or: npm run lint:copy for the readable report)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,13 +12,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ALLOW_DIR,
-  BASELINE_DIR,
+  LINT_DIR,
   REPO,
   allowProblems,
   applyExceptions,
   areasOfFile,
-  baselineEntries,
-  baselineJson,
   filesFor,
   globToRegExp,
   lintFiles,
@@ -38,19 +36,14 @@ const ids = [...areaData.byId.keys()];
 
 // ---------------------------------------------------------------------------------------------- the repo
 
-test('the whole repo has no copy finding outside the baselines and allow entries, and no stale entry', async (t) => {
+test('the whole repo has no copy finding outside the allow entries, and no stale allow entry', async (t) => {
   const r = await runLint();
-  t.diagnostic(`${r.files} files, ${r.items} strings, ${r.findings.length} findings (${r.baselined} baselined, ${r.allowed} allowed), ${r.ms} ms`);
+  t.diagnostic(`${r.files} files, ${r.items} strings, ${r.findings.length} findings (${r.allowed} allowed), ${r.ms} ms`);
   const show = (f) => `${f.file}:${f.line}:${f.col} ${f.rule} ${JSON.stringify(f.match)} → ${f.suggestion}\n    in: ${f.text}`;
   assert.deepEqual(
     r.fresh.map(show),
     [],
-    'New copy findings. Fix the text (scripts/copy-lint/README.md), or add an allow entry with a reason; never re-baseline your own new text.',
-  );
-  assert.deepEqual(
-    r.staleBaseline.map((e) => `baseline/${e.area}.json: ${e.file} ${e.rule} ${JSON.stringify(e.match)} in ${JSON.stringify(e.text)}`),
-    [],
-    'Baseline entries that match nothing: the string changed or the finding is fixed. Remove these entries (your lane changed the string).',
+    'Copy findings. Fix the text (scripts/copy-lint/README.md), or add an allow entry with a reason.',
   );
   assert.deepEqual(
     r.staleAllow.map((e) => `allow/${e.area}.json: ${e.file} ${e.rule} ${JSON.stringify(e.text)}`),
@@ -105,43 +98,31 @@ test('areas.json follows item 6 §4 with the PARALLEL-SCHEDULE-3 A2 split', () =
   assert.equal(areasOfFile(areaData, 'docs/examples/team-38063.md')[0], 'doc-meta');
 });
 
-test('every area has an allow file (an array), and baseline and allow files name known areas only', () => {
+test('every area has an allow file (an array), and allow files name known areas only', () => {
   for (const id of ids) {
     const f = join(ALLOW_DIR, `${id}.json`);
     assert.ok(existsSync(f), `allow/${id}.json exists`);
     assert.ok(Array.isArray(JSON.parse(readFileSync(f, 'utf8'))), `allow/${id}.json is an array`);
   }
-  for (const dir of [ALLOW_DIR, BASELINE_DIR]) {
-    if (!existsSync(dir)) continue;
-    for (const name of readdirSync(dir)) {
-      assert.match(name, /\.json$/, name);
-      assert.ok(ids.includes(name.replace(/\.json$/, '')), `${name} names an area of areas.json`);
-    }
+  for (const name of readdirSync(ALLOW_DIR)) {
+    assert.match(name, /\.json$/, name);
+    assert.ok(ids.includes(name.replace(/\.json$/, '')), `${name} names an area of areas.json`);
   }
 });
 
-test('baseline files are in the written form: sorted, one entry per line, stable keys', () => {
-  if (!existsSync(BASELINE_DIR)) return;
-  for (const name of readdirSync(BASELINE_DIR)) {
-    const text = readFileSync(join(BASELINE_DIR, name), 'utf8');
-    const entries = JSON.parse(text);
-    assert.ok(entries.length > 0, `${name}: an area with no findings has no baseline file; delete it`);
-    const expanded = entries.flatMap((e) => Array.from({ length: e.count ?? 1 }, () => e));
-    assert.equal(text, baselineJson(baselineEntries(expanded)), `${name} is not in --write-baseline form (run the command in README.md)`);
-    for (const e of entries) assert.equal(areasOfFile(areaData, e.file).length, 1, `${name}: ${e.file}`);
-  }
+test('the lint is strict: there is no baseline folder (retired at item 6 S20)', () => {
+  assert.ok(
+    !existsSync(join(LINT_DIR, 'baseline')),
+    'scripts/copy-lint/baseline/ is back. The lint reads no baselines since item 6 S20: fix the text, or add an allow entry with a reason, then delete the folder.',
+  );
 });
 
-test('baseline and allow entries sit in the file of their own area (twin strings in twins.json)', () => {
+test('allow entries sit in the file of their own area (twin strings in twins.json)', () => {
   const twinFiles = new Set(areaData.twins.map((t) => t.file));
   for (const id of ids) {
-    for (const [kind, dir] of [['baseline', BASELINE_DIR], ['allow', ALLOW_DIR]]) {
-      const f = join(dir, `${id}.json`);
-      if (!existsSync(f)) continue;
-      for (const e of JSON.parse(readFileSync(f, 'utf8'))) {
-        const ok = id === 'twins' ? twinFiles.has(e.file) : areasOfFile(areaData, e.file)[0] === id;
-        assert.ok(ok, `${kind}/${id}.json names ${e.file}, which is in area ${areasOfFile(areaData, e.file).join(', ') || 'none'}`);
-      }
+    for (const e of JSON.parse(readFileSync(join(ALLOW_DIR, `${id}.json`), 'utf8'))) {
+      const ok = id === 'twins' ? twinFiles.has(e.file) : areasOfFile(areaData, e.file)[0] === id;
+      assert.ok(ok, `allow/${id}.json names ${e.file}, which is in area ${areasOfFile(areaData, e.file).join(', ') || 'none'}`);
     }
   }
 });
@@ -196,25 +177,20 @@ test('globToRegExp: **, *, ?, and {a,b}', () => {
 
 const F = (o) => ({ area: 'ui-ab', file: 'app/src/a.tsx', line: 1, col: 1, level: 'error', rule: 'terms', match: 'opmode', suggestion: 'OpMode', text: 'Pick an opmode', kind: 'label', symbol: null, ...o });
 
-test('applyExceptions: baseline counts, allow entries by text or match, and stale entries', () => {
+test('applyExceptions: allow entries by text or match, every occurrence, and stale entries', () => {
   const f1 = F({});
   const f2 = F({ line: 9 });
   const f3 = F({ rule: 'no-exclamation', match: 'Saved!', text: 'Saved!' });
   const r = applyExceptions([f1, f2, f3], {
-    baseline: [
-      { area: 'ui-ab', file: f1.file, rule: 'terms', match: 'opmode', text: 'Pick an opmode' },
-      { area: 'ui-ab', file: f1.file, rule: 'terms', match: 'gone', text: 'Gone' },
-    ],
     allow: [{ area: 'ui-ab', file: f1.file, rule: 'no-exclamation', text: 'Saved!', reason: 'A quoted product name' }],
   });
-  assert.deepEqual(r.fresh, [f2], 'one baseline entry covers one finding');
-  assert.equal(r.baselined, 1);
+  assert.deepEqual(r.fresh, [f1, f2], 'a finding no allow entry names stays a finding');
   assert.equal(r.allowed, 1);
-  assert.deepEqual(r.staleBaseline.map((e) => e.match), ['gone']);
   assert.deepEqual(r.staleAllow, []);
-  const r2 = applyExceptions([f1, f2], { baseline: [{ file: f1.file, rule: 'terms', match: 'opmode', text: 'Pick an opmode', count: 3 }] });
-  assert.deepEqual(r2.fresh, []);
-  assert.deepEqual(r2.staleBaseline.map((e) => e.count), [1], 'an unused part of a count is stale');
+  assert.deepEqual(Object.keys(r).sort(), ['allowed', 'fresh', 'staleAllow'], 'no baseline fields since item 6 S20');
+  const r2 = applyExceptions([f1, f2], { allow: [{ area: 'ui-ab', file: f1.file, rule: 'terms', text: 'Pick an opmode', reason: 'An example of the old name' }] });
+  assert.deepEqual(r2.fresh, [], 'an allow entry covers every occurrence in its file');
+  assert.equal(r2.allowed, 2);
   const r3 = applyExceptions([f1], { allow: [{ area: 'ui-ab', file: f1.file, rule: 'terms', text: 'opmode', reason: 'An example of the old name' }] });
   assert.deepEqual(r3.fresh, [], 'an allow entry may name the match instead of the whole string');
   const r4 = applyExceptions([f1], { allow: [{ area: 'ui-ab', file: 'app/src/b.tsx', rule: 'terms', text: 'Pick an opmode', reason: 'Another file entirely here' }] });
@@ -238,24 +214,6 @@ test('allowProblems: every field and a real reason are required, and the rule mu
   assert.match(p[2], /why/);
 });
 
-test('baselineEntries and baselineJson are deterministic (sorted, counted, stable keys)', () => {
-  const a = F({ file: 'b.tsx' });
-  const b = F({ file: 'a.tsx', rule: 'us-spelling', match: 'colour', text: 'The colour' });
-  const c = F({ file: 'a.tsx', rule: 'oxford-comma', match: 'x and', text: 'w, v, x and y' });
-  const once = baselineJson(baselineEntries([a, b, c, a]));
-  const again = baselineJson(baselineEntries([c, a, b, a]));
-  assert.equal(once, again);
-  assert.equal(
-    once,
-    '[\n' +
-      '  {"file":"a.tsx","rule":"oxford-comma","match":"x and","text":"w, v, x and y"},\n' +
-      '  {"file":"a.tsx","rule":"us-spelling","match":"colour","text":"The colour"},\n' +
-      '  {"file":"b.tsx","rule":"terms","match":"opmode","text":"Pick an opmode","count":2}\n' +
-      ']\n',
-  );
-  assert.equal(baselineJson([]), '[]\n');
-});
-
 test('the worker split gives the same findings as one thread', async () => {
   const files = filesFor('ui-pb', { areaData });
   const one = lintFiles(files, { areaData });
@@ -265,7 +223,7 @@ test('the worker split gives the same findings as one thread', async () => {
   assert.equal(split.items, one.items);
 });
 
-test('the CLI: --area, --json, exit codes, and a bad option', () => {
+test('the CLI: --area, --json, --strict as a no-op, exit codes, --write-baseline, and a bad option', () => {
   const run = (...args) => spawnSync(process.execPath, [LINT, ...args], { cwd: APP, encoding: 'utf8' });
   const ok = run('--area', 'twins', '--json');
   assert.equal(ok.status, 0, ok.stderr);
@@ -273,8 +231,16 @@ test('the CLI: --area, --json, exit codes, and a bad option', () => {
   assert.equal(j.ok, true);
   assert.deepEqual(Object.keys(j.perArea), ['twins']);
   assert.ok(j.items > 50, 'the twin strings are read');
-  const strict = run('--area', 'doc-start', '--strict');
-  assert.equal(strict.status, existsSync(join(BASELINE_DIR, 'doc-start.json')) ? 1 : 0, strict.stdout);
+  assert.ok(!('baselined' in j) && !('staleBaseline' in j), 'the JSON has no baseline fields since item 6 S20');
+  const strict = run('--area', 'twins', '--json', '--strict');
+  assert.equal(strict.status, 0, strict.stderr);
+  const pick = ({ ok: o, items, allowed, findings, staleAllow }) => ({ o, items, allowed, findings, staleAllow });
+  assert.deepEqual(pick(JSON.parse(strict.stdout)), pick(j), '--strict changes nothing (every run is strict)');
+  const write = run('--write-baseline');
+  assert.equal(write.status, 2, write.stdout);
+  assert.match(write.stderr, /retired at item 6 S20/);
+  assert.match(write.stderr, /allow entry/);
+  assert.ok(!existsSync(join(LINT_DIR, 'baseline')), '--write-baseline wrote nothing');
   assert.equal(run('--area', 'no-such-area').status, 2);
   assert.equal(run('--frobnicate').status, 2);
 });

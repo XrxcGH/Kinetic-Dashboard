@@ -15,6 +15,10 @@ type GalleryCategory = WidgetCategory | 'Layout';
 
 const CATEGORY_ORDER: GalleryCategory[] = ['Values', 'Graphs', 'Inputs', 'Robot', 'Field & Vision', 'Tuning', 'Testing', 'Layout'];
 
+/** What the gallery shows for a category: the ids are union values (types.ts), the labels are sentence case. */
+const CATEGORY_LABEL: Partial<Record<GalleryCategory | 'All', string>> = { 'Field & Vision': 'Field & vision' };
+const categoryLabel = (c: GalleryCategory | 'All') => CATEGORY_LABEL[c] ?? c;
+
 /** Shown when a widget definition has no icon of its own. */
 const CATEGORY_ICON: Record<GalleryCategory, string> = {
   Values: '🔢',
@@ -139,7 +143,7 @@ export function WidgetGallery({ onAdd, focusKey = 0 }: WidgetGalleryProps) {
               setQuery('');
             }}
           >
-            {c}
+            {categoryLabel(c)}
           </button>
         ))}
       </div>
@@ -158,9 +162,9 @@ export function WidgetGallery({ onAdd, focusKey = 0 }: WidgetGalleryProps) {
           </div>
         )}
         {groups.map((g) => (
-          <section key={g.category} className="wg-group" aria-label={g.category}>
+          <section key={g.category} className="wg-group" aria-label={categoryLabel(g.category)}>
             <h3 className="wg-group-title">
-              {g.category}
+              {categoryLabel(g.category)}
               <span className="wg-group-count">{g.items.length}</span>
             </h3>
             {g.items.map((e) => (

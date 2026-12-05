@@ -20,6 +20,7 @@ import {
   type AchievementValue, type EventSource, type MatchInputs, type ReserveState, type ScoreEvent, type ScoreResult,
 } from './score.ts';
 import { formatMatchClock } from './clock.ts';
+import { listText } from '../lib/text.ts';
 
 // ------------------------------------------------------------------------------------------------ types
 
@@ -151,11 +152,9 @@ export function elementRefs(pack: Pick<SeasonPack, 'elements' | 'alliances'>, id
 /** "Red" for `red` (alliance ids and other lowercase words shown as labels). */
 export const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
-/** "A", "A and B", or "A, B, and C" (the Oxford comma). */
+/** "A", "A and B", or "A, B, and C" (the Oxford comma; lib/text.ts listText). */
 export function listWords(items: readonly string[]): string {
-  if (items.length <= 1) return items.join('');
-  if (items.length === 2) return `${items[0]} and ${items[1]}`;
-  return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
+  return listText([...items]);
 }
 
 const lowerFirst = (s: string) => (s && !/^[A-Z]{2}/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);

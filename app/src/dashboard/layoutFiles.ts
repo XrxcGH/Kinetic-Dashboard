@@ -5,6 +5,7 @@ import { exportLayoutJson, parseLayoutJson, replaceLayout, useLayout, validateLa
 import { askConfirm } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
 import { shortcutLabel } from '../lib/platform';
+import { plural } from '../lib/text';
 import { fileStamp, openTextFile, saveTextFile } from '../lib/files';
 import { robotHttpUrl, useRobot } from '../robot/store';
 
@@ -25,7 +26,7 @@ export async function openLayoutFile() {
     const ok = await askConfirm({
       title: 'Open this layout?',
       message: shortcutLabel(
-        `It has ${layout.tabs.length} tab${layout.tabs.length === 1 ? '' : 's'} (${layout.tabs.map((t) => t.name).join(', ')}). It replaces the tabs you have now. Ctrl+Z undoes it.`,
+        `It has ${plural(layout.tabs.length, 'tab')} (${layout.tabs.map((t) => t.name).join(', ')}). It replaces the tabs you have now. Ctrl+Z undoes it.`,
       ),
       okLabel: 'Replace my tabs',
     });

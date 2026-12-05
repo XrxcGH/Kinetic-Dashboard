@@ -650,7 +650,7 @@ export function NameCombo(p: {
           onKeyDown={onKey}
         />
         {unknown && (
-          <span id={`${id}-unknown`} className="ab-flag warn" title="The robot has not registered a command with this name; it runs as a no-op">
+          <span id={`${id}-unknown`} className="ab-flag warn" title="The robot has not registered a command with this name, so nothing runs">
             <span aria-hidden>⚠</span> Unknown
           </span>
         )}

@@ -27,9 +27,9 @@ export function CompetitionCard() {
       if (!ok) return;
       const r = await askRobotForCompetition();
       await setCompetitionSetting(true);
-      if (r === 'sent') notify(`The robot turned its Kinetic server off. The Driver Station OpMode '${COMPETITION_OPMODE}' turns it back on.`, 'ok');
+      if (r === 'sent') notify(`The robot turned its Kinetic server off. The Driver Station OpMode "${COMPETITION_OPMODE}" turns it back on.`, 'ok');
       else if (r === 'unsupported') notify(COMPETITION_UNSUPPORTED, 'warn');
-      else if (r === 'refused') notify(`The robot did not confirm. Turn it on there with the Driver Station OpMode '${COMPETITION_OPMODE}'.`, 'warn');
+      else if (r === 'refused') notify(`The robot did not confirm. Turn it on there with the Driver Station OpMode "${COMPETITION_OPMODE}".`, 'warn');
       else notify(COMPETITION_NOT_TOLD, 'info');
       return;
     }

@@ -114,7 +114,7 @@ export function BuildTab({ ctx }: { ctx: Ctx }) {
         )}
       </div>
       {opts.jdk && /Android Studio/.test(chosenJdk?.source ?? '') && (
-        <Callout kind="warn">Android Studio’s bundled Java fails on some computers. If the build fails early, pick an Eclipse Adoptium or Microsoft JDK 17.</Callout>
+        <Callout kind="warn">Android Studio’s bundled Java fails on some computers. If the build fails early, pick an Eclipse Temurin or Microsoft JDK 17.</Callout>
       )}
       {apk && (
         <div className="cd-artifact fade-in">

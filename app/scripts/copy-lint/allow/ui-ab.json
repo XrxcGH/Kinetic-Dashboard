@@ -1,1 +1,14 @@
-[]
+[
+  {
+    "file": "app/src/autobuilder/AutoBuilderPage.tsx",
+    "rule": "sentence-case",
+    "text": "Start with example autos Four paths and two autos for the red alliance to learn from and change",
+    "reason": "Not one label: the first-run option's title (Start with example autos) and its hint line below it, in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Four starts its own label on screen"
+  },
+  {
+    "file": "app/src/autobuilder/panels/PathPanel.tsx",
+    "rule": "sentence-case",
+    "text": "Length X in Time X",
+    "reason": "Not one label: two stats of the path panel (Length and Time), each a key and a value, in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Time starts its own label on screen"
+  }
+]

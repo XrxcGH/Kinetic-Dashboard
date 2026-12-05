@@ -25,6 +25,7 @@ import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { askConfirm, askText } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
 import { IS_MAC, shortcutLabel } from '../lib/platform';
+import { plural } from '../lib/text';
 import { saveTextFile } from '../lib/files';
 import { useFitLevel } from '../shell/useFitLevel';
 
@@ -153,7 +154,7 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
     if (t.widgets.length) {
       const ok = await askConfirm({
         title: `Delete the tab "${t.name}"?`,
-        message: shortcutLabel(`It has ${t.widgets.length} widget${t.widgets.length === 1 ? '' : 's'}. Ctrl+Z brings it back.`),
+        message: shortcutLabel(`It has ${plural(t.widgets.length, 'widget')}. Ctrl+Z brings it back.`),
         okLabel: 'Delete tab',
         danger: true,
       });

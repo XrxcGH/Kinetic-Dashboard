@@ -215,7 +215,7 @@ function RobotTab() {
             <NumberField className="row" label="Max wheel speed" unit="in/s" value={r.maxWheelSpeedIn} min={0} minExclusive max={500} step={1} decimals={1} hint="Measured at the wheel surface" onChange={(v, g) => setRobot({ maxWheelSpeedIn: v! }, g)} onDone={done} />
           )}
           <p className="hint">
-            Physical caps at {Math.round(project.batteryScale * 100)} % battery scale: {formatNumber(physical.velIn, 1)} in/s and {formatNumber(physical.angVelDeg, 0)}°/s turning.
+            Physical caps at {Math.round(project.batteryScale * 100)}% battery scale: {formatNumber(physical.velIn, 1)} in/s and {formatNumber(physical.angVelDeg, 0)}°/s turning.
           </p>
         </fieldset>
 

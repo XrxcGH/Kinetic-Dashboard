@@ -11,6 +11,7 @@
 // Pure (no fs, no Electron): electron/ipc/source.ts reads and writes the files; tests/javaPatterns.test.mjs runs this
 // module directly with Node's type stripping (so runtime imports carry the .ts suffix, and shared types are type-only).
 import type { ArgStep, TargetEdit, TargetEditResult, TargetShape, ValueSite } from '../../shared/ipc';
+import { plural } from '../../shared/plural.ts';
 import {
   classifyType,
   detectEol,
@@ -625,7 +626,7 @@ function locateCall(ctx: Ctx, body: Body, member: string, receiver: string | und
   if (hits.length > 1) return { status: 'manual', error: `${name} is called ${hits.length} times in class ${cls}; Kinetic cannot tell which one counts` };
   const h = hits[0];
   const args = splitArgs(toks, h.open, h.close);
-  if (index >= args.length) return { status: 'missing', error: `${name} has ${args.length} argument(s); argument ${index + 1} is missing` };
+  if (index >= args.length) return { status: 'missing', error: `${name} has ${plural(args.length, 'argument')}; argument ${index + 1} is missing` };
   return { a: args[index][0], b: args[index][1], anchor: h.anchor, end: statementEnd(toks, h.close) };
 }
 
@@ -659,7 +660,7 @@ function drill(ctx: Ctx, loc: Loc, path: ArgStep[] | undefined): Loc | Miss {
       };
     }
     const args = splitArgs(ctx.toks, c.open, c.close);
-    if (step.index >= args.length) return { status: 'manual', error: `${step.call}(...) has ${args.length} argument(s); argument ${step.index + 1} is missing`, current, loc: { ...loc, a, b } };
+    if (step.index >= args.length) return { status: 'manual', error: `${step.call}(...) has ${plural(args.length, 'argument')}; argument ${step.index + 1} is missing`, current, loc: { ...loc, a, b } };
     [a, b] = args[step.index];
   }
   return { ...loc, a, b };

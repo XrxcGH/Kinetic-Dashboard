@@ -186,7 +186,7 @@ test('Follow the robot: only while armed, only on the live robot, never in compe
   t = 59_200;
   run('Drive', 0);
   const labels = globalThis.__marks.map((m) => m.label);
-  assert.deepEqual(labels.slice(-3), ['Transition', 'TELEOP', 'TELEOP OpMode started 1.5 s after TELEOP began']);
+  assert.deepEqual(labels.slice(-3), ['Transition', 'TELEOP', 'TeleOp OpMode started 1.5 s after TELEOP began']);
   assert.equal(M.usePracticeClock.getState().clock.startLt, 19_700, 'the clock never moves');
 
   disarm();

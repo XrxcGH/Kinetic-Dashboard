@@ -331,7 +331,7 @@ export default function DriveTuningPage() {
     <div className="dt-page page-anim">
       <div className="page-header">
         <h1>Drive Tuning</h1>
-        <span className="page-sub">Measure your drivetrain and tune its constants, step by step, for your drive library</span>
+        <span className="page-sub">Measure your drivetrain and tune its constants, step by step, for your drive library.</span>
       </div>
 
       <GateCard gate={gate} />

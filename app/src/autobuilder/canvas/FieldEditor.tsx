@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { KAuto, KPath } from '@shared/protocol';
 import { useStyleVersion } from '../../lib/canvas';
 import { shortcutLabel } from '../../lib/platform';
+import { plural } from '../../lib/text';
 import { pathIssues, pathTrajectory, autoTimeline } from '../derived';
 import { activeEntry, allPaths, useAutoBuilder, type AutoBuilderState } from '../store';
 import { describeSelection, FieldEditorController, FIELD_EDITOR_HELP, fmt } from './editorController';
@@ -26,7 +27,7 @@ function summarize(s: AutoBuilderState): Summary {
   const project = s.project;
   const alliance = s.view.alliance ?? project.defaultAlliance;
   const k = project.keepOut.length;
-  const areas = `${k} no-go ${k === 1 ? 'area' : 'areas'}`;
+  const areas = plural(k, 'no-go area');
   if (!e) return { label: `Field editor. No file open; ${areas}.`, items: project.keepOut.map((x) => `No-go area ${x.name}${x.enabled ? '' : ' (off)'}`), listLabel: 'No-go areas' };
   if (e.kind === 'path') {
     const p = e.doc as KPath;
@@ -40,7 +41,7 @@ function summarize(s: AutoBuilderState): Summary {
     const parts = [`Field editor for path ${e.name}: ${p.waypoints.length} waypoints`];
     if (tr.traj) parts.push(`${fmt(tr.traj.lengthIn, 0)} inches, ${fmt(tr.traj.totalTimeS, 2)} seconds`);
     else if (tr.error) parts.push(`cannot be driven (${tr.error})`);
-    if (issues) parts.push(`${issues} collision ${issues === 1 ? 'warning' : 'warnings'}`);
+    if (issues) parts.push(plural(issues, 'collision warning'));
     const sel = describeSelection({ pm: { doc: p }, project }, s.selection);
     const items = p.waypoints.map((w, i) => {
       const extra = [w.locked ? 'locked' : '', w.linkedName ? `linked to ${w.linkedName}` : ''].filter(Boolean).join(', ');
@@ -58,7 +59,7 @@ function summarize(s: AutoBuilderState): Summary {
   const items = drives.map((d, i) => `Path ${i + 1}: ${d.path}, from ${fmt(d.t0, 2)} to ${fmt(d.t1, 2)} seconds`);
   if (a.startingPose) items.unshift(`Starting pose at (${fmt(a.startingPose.x)}, ${fmt(a.startingPose.y)}), ${fmt(a.startingPose.rotationDeg, 0)} degrees`);
   return {
-    label: `Field preview for auto ${e.name}: ${drives.length} ${drives.length === 1 ? 'path' : 'paths'}, ${fmt(tl.totalS, 2)} seconds in total.`,
+    label: `Field preview for auto ${e.name}: ${plural(drives.length, 'path')}, ${fmt(tl.totalS, 2)} seconds in total.`,
     items,
     listLabel: `Paths of auto ${e.name}`,
   };

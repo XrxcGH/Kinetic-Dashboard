@@ -8,6 +8,7 @@ import { autoIssues, autoTimeline, pathIssues, pathTrajectory, type CollisionIss
 import { validateCommandTree, validateMarkers, type CommandIssue } from '../math/timeline';
 import { allPaths, parseFileKey, useAutoBuilder, type FileKey, type Selection } from '../store';
 import { secondsLabel, useSeasonTiming } from '../../lib/season';
+import { listText, plural } from '../../lib/text';
 import { Msg } from './controls';
 import { useRegisteredCommands } from './hooks';
 import { formatSeconds, samePath } from './logic';
@@ -103,7 +104,7 @@ export function IssuesPanel({ fileKey: key }: { fileKey: FileKey | null }) {
         <Msg kind="ok">No issues found{isAuto ? ' in this auto and its paths' : ''}.</Msg>
       ) : (
         <p className="ab-count" aria-live="polite">
-          {[errors ? `${errors} ${errors === 1 ? 'error' : 'errors'}` : '', warnings ? `${warnings} ${warnings === 1 ? 'warning' : 'warnings'}` : ''].filter(Boolean).join(', ')}
+          {listText([errors ? plural(errors, 'error') : '', warnings ? plural(warnings, 'warning') : ''].filter(Boolean))}
           . Select one to show it.
         </p>
       )}

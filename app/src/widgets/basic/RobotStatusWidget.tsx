@@ -24,6 +24,7 @@ import { useRobot, type RobotStore } from '../../robot/store';
 import { activeOpModeName, addrText, opStateInfo, useCompetitionOff, useRobotLive, visibleOpModeName } from '../../robot/selectors';
 import { notify } from '../../components/toast';
 import { formatNumber } from '../../lib/format';
+import { plural } from '../../lib/text';
 import { StateIcon, STATUS_GLYPH, useOpModeSeen, type StateIconName } from './common';
 import './robotStatus.css';
 
@@ -182,7 +183,7 @@ export function nextStep(f: { competition: boolean; live: boolean; noLibrary: bo
   if (!f.live) return { kind: 'connect', text: "Join the robot's Wi-Fi, then press Connect at the top." };
   if (!f.opModeSeen) return { kind: 'opMode', text: 'Pick an OpMode on the Driver Station or the OpMode card, then press INIT.' };
   const n = f.coverage.missingCards;
-  if (n > 0) return { kind: 'missing', text: n === 1 ? '1 card is waiting for data.' : `${n} cards are waiting for data.` };
+  if (n > 0) return { kind: 'missing', text: `${plural(n, 'card')} ${n === 1 ? 'is' : 'are'} waiting for data.` };
   return { kind: 'ready', text: `${STATUS_GLYPH.ok} Ready` };
 }
 

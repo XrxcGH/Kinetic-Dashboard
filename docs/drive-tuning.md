@@ -39,7 +39,7 @@ Kinetic reads your project and marks the library it found as **Detected**, with 
 | **Kinetic follower** | `kinetic.project.json` through the Auto Builder, plus your pose source calls. |
 | **Measure only** | Nothing: it runs every test and shows the numbers. |
 
-Pedro Pathing 2.x, Kinetic's starter template, Road Runner 0.5.x, and NextFTC come in later versions. Until then, **Measure only** works with any library.
+Pedro Pathing 2.x, Kinetic's starter template, Road Runner 0.5.x, and NextFTC come in later versions. Until then, use **Measure only**: it works with any library.
 
 ### Drive and localizer
 
@@ -54,7 +54,7 @@ Use the names from the robot's configuration. For each drive motor, set the name
 
 ### Safety card
 
-The card lists what must be true before the robot moves: competition mode off, the Drive Tuning OpMode ready, the battery, the hub firmware (older than 1.8.2, or different on two hubs, gives wrong encoder speeds; update with REV Hardware Client), clear floor space, one person at **STOP** or **Esc**, and that powered tests run only while someone holds the run button. Check **I read the safety card, and a teammate knows where STOP is.**, then **Continue to Run tests**.
+The card lists what must be true before the robot moves: competition mode off, the Drive Tuning OpMode ready, the battery, the hub firmware (older than 1.8.2, or different on two hubs, gives wrong encoder speeds; update it with the REV Hardware Client), clear floor space, one person at **STOP** or **Esc**, and that powered tests run only while someone holds the run button. Check **I read the safety card, and a teammate knows where STOP is.**, then **Next: Run tests**.
 
 ## Run tests
 

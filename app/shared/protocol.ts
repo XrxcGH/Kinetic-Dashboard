@@ -530,7 +530,7 @@ export type ClientMsg =
   | TestStartCmd | TestStopCmd | TestHeartbeatCmd | TestApplyCmd | TestReadCmd | TestRebuildCmd | TestAckCmd | TestResendCmd
   | TestClearFaultCmd | SimFaultCmd | SimDragCmd | ServerConfigCmd;
 
-/** Name of the built-in device tester OpMode registered by the robot library. */
+/** Name of the built-in Device Tester OpMode registered by the robot library (KineticCore.DEVICE_TESTER_OPMODE). */
 export const DEVICE_TESTER_OPMODE = 'Kinetic Device Tester';
 
 /**

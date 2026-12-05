@@ -244,7 +244,7 @@ function NumberEditor({ field, disabled, compact, commit }: EditorProps) {
         className="tn-step"
         disabled={disabled || atMin}
         onClick={(e) => bump(-1, e)}
-        title={atMin ? 'At the lowest allowed value' : `- ${stepText}  (Shift: x10, Alt: /10)`}
+        title={atMin ? 'At the lowest allowed value' : `- ${stepText} (Shift: ×10, Alt: ÷10)`}
         aria-label={`Decrease ${title}`}
       >
         −
@@ -263,7 +263,7 @@ function NumberEditor({ field, disabled, compact, commit }: EditorProps) {
         className="tn-step"
         disabled={disabled || atMax}
         onClick={(e) => bump(1, e)}
-        title={atMax ? 'At the highest allowed value' : `+ ${stepText}  (Shift: x10, Alt: /10)`}
+        title={atMax ? 'At the highest allowed value' : `+ ${stepText} (Shift: ×10, Alt: ÷10)`}
         aria-label={`Increase ${title}`}
       >
         +

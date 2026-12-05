@@ -154,7 +154,7 @@ public final class KineticMecanum {
         return !Double.isNaN(v) && v >= MIN_BATTERY_VOLTS && v <= MAX_BATTERY_VOLTS;
     }
 
-    /** The battery volts volts mode divides by: {@link #batteryVolts}, else "Robot/Battery", else 12 V. */
+    /** The battery voltage that volts mode divides by: {@link #batteryVolts}, else "Robot/Battery", else 12 V. */
     double effectiveBatteryVolts() {
         if (!Double.isNaN(batteryVolts)) return batteryVolts;
         try {

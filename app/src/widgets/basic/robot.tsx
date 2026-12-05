@@ -9,6 +9,7 @@ import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { formatClock } from '../../lib/format';
+import { listText, plural } from '../../lib/text';
 import { isIdleOpMode } from '../../robot/opMode';
 import { notify, notifyError } from '../../components/toast';
 import { matchTimerEndgame, secondsLabel, useSeasonTiming } from '../../lib/season';
@@ -161,7 +162,7 @@ function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
  * The practice match clock (practice/clockStore.ts, PRACTICE-MATCH-SPEC 4.6): AUTO, the transition, and TELEOP of the
  * season rules in field style (2:30 to 2:00 through AUTO, 0:08 to 0:01 in the transition, 2:00 to 0:00 in TELEOP).
  * The phase name and the cue text are always in the pill (never color alone), and nothing pulses (reduced motion needs
- * no special case).  While it is on screen, an AUTO OpMode start on the robot starts the match (Follow the robot),
+ * no special case).  While it is on screen, an Autonomous OpMode start on the robot starts the match (Follow the robot),
  * unless competition mode is on.  The widget's own period numbers do not apply: a practice match follows the season.
  */
 function PracticeTimer({ width, height }: WidgetProps<TimerCfg>) {
@@ -212,14 +213,12 @@ const ROBOT_MODE_HINT = 'The countdown starts when an OpMode starts; the stopwat
 const MODE_HINTS: Record<TimerCfg['mode'], string> = {
   robot: ROBOT_MODE_HINT,
   stopwatch: ROBOT_MODE_HINT,
-  practice: 'The whole practice match. It starts when an AUTO OpMode starts, unless competition mode is on.',
+  practice: 'The whole practice match. It starts when an Autonomous OpMode starts, unless competition mode is on.',
 };
 
 /** "AUTO <n> s, Transition <n> s, and TELEOP <n> s" from the season timing (the period labels and lengths). */
 function practiceSummary(timing: SeasonTiming): string {
-  const parts = timing.periods.map((p) => `${p.label} ${secondsLabel(p.seconds)}`);
-  if (parts.length < 3) return parts.join(' and ');
-  return `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}`;
+  return listText(timing.periods.map((p) => `${p.label} ${secondsLabel(p.seconds)}`));
 }
 
 /** The Match timer's settings: an empty number follows the season rules (shown as the placeholder). */
@@ -700,7 +699,7 @@ export const logWidget: WidgetDefinition<LogCfg> = {
         <Seg label="Lowest level shown" value={config.minLevel ?? 'info'} options={LEVELS.map((l) => ({ value: l, label: LEVEL_NAME[l] }))} onChange={(minLevel) => setConfig({ minLevel })} />
       </Field>
       <Field label="Only this source" hint="Empty = all sources.">
-        <input className="input" value={config.source ?? ''} placeholder="e.g. telemetry, opmode, dashboard" onChange={(e) => setConfig({ source: e.target.value })} />
+        <input className="input" value={config.source ?? ''} placeholder="For example: telemetry, opmode, or dashboard" onChange={(e) => setConfig({ source: e.target.value })} />
       </Field>
     </>
   ),
@@ -740,7 +739,7 @@ function Alerts({ id }: WidgetProps<Record<string, never>>) {
     <div className="bw-alerts">
       <div className="bw-alerts-head">
         <span className="hint">
-          {alerts.length} alert{alerts.length === 1 ? '' : 's'}
+          {plural(alerts.length, 'alert')}
         </span>
         <button type="button" className="btn ghost small" onClick={clear}>
           Dismiss all

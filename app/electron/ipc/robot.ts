@@ -37,7 +37,7 @@ async function get(url: string, timeoutMs: number): Promise<Response> {
       throw new Error(
         `The robot app is running, but the ${PRODUCT} robot library is not in its code, so there is nothing to download from ${url} (${why}). ` +
           `Install ${PRODUCT} into the project (Code & Deploy page), apply kinetic.gradle, then build and deploy once. ` +
-          'Blocks and OnBot Java code is on the Robot Controller console (Robot Web Apps page).',
+          'Code made in Blocks or OnBot Java is on the Robot Controller console (Robot Web Apps page).',
       );
     }
     throw new Error(`Cannot reach ${url} (${why}). Is the laptop on the robot Wi-Fi and the robot app running?`);

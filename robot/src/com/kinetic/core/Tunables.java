@@ -764,8 +764,9 @@ public final class Tunables {
 
     private void reportApplied(List<String> applied) {
         if (applied == null || applied.isEmpty()) return;
-        core.logInternal("warn", "Applied " + applied.size() + " saved tuned value" + (applied.size() == 1 ? "" : "s")
-                + " that override the code: " + KineticCore.joinList(applied));
+        core.logInternal("warn", "Applied " + applied.size() + " saved tuned "
+                + (applied.size() == 1 ? "value that overrides" : "values that override") + " the code: "
+                + KineticCore.joinList(applied));
     }
 
     private void writeLocked() throws IOException {

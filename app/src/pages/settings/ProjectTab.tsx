@@ -69,7 +69,7 @@ export function ProjectTab() {
 const FIELD_FRAMES: readonly FieldFrameSetting[] = ['auto', 'pedro', 'ftc'];
 const FIELD_FRAME_TEXT: Record<FieldFrameSetting, { label: string; title: string }> = {
   auto: { label: 'Automatic', title: 'The frame the robot code names with Kinetic.setFieldFrame, else Pedro' },
-  pedro: { label: 'Pedro', title: 'Origin in the red alliance wall / audience corner, 0 to 144 in' },
+  pedro: { label: 'Pedro', title: 'Origin at the corner of the red alliance wall and the audience side, 0 to 144 in' },
   ftc: { label: 'FTC field frame', title: 'Origin at the field center, -72 to 72 in, +y from the red wall toward blue' },
 };
 const SIZE_MODES = ['auto', 'custom'] as const;
@@ -114,7 +114,7 @@ function FieldDefaultsCard() {
     <Card
       id="field"
       title="Field and robot"
-      sub="Defaults for every Field widget and the Autos page. A field can still override them in its own settings."
+      sub="Defaults for every Field widget and the Autos & Field page. A field can still override them in its own settings."
       icon={IC.grid}
       wide
     >

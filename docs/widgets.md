@@ -18,7 +18,7 @@ The names below are the ones in the Widgets tab, grouped by its categories. Type
 | **Boolean box** | Green with ✓ when true, red with ✕ when false (labels and colors are yours). | At speed, target seen, connected. |
 | **Indicator grid** | Several true/false topics as green ✓ and red ✕ cells. | A pre-match or pre-test checklist. |
 | **List** | An array topic as a numbered list. | Recorded shot rows, seen tag IDs. |
-| **Single color view** / **Multi color view** | A `#RRGGBB` string, or a list of them as a gradient. | Color sensors, LEDs. |
+| **Single color view** / **Multicolor view** | A `#RRGGBB` string, or a list of them as a gradient. | Color sensors, LEDs. |
 | **Number bar** | A filled bar from a minimum to a maximum, horizontal or vertical, with a labeled scale and optional amber and red thresholds. | Power, fill levels. |
 | **Radial gauge** | A dial with a needle, for a value with a known range. **Scale**: **Even** labels, or **Nice numbers** on round steps (such as 4, 6, 8, 10, and 12). Optional amber and red limits (below or above a value) color the value and say so in words. An optional **Target topic** draws a notch outside the dial, such as a setpoint. | Flywheel speed, loop time, battery. |
 | **Readouts** | A short list of labeled values: numbers, yes or no, text, and positions. Each row can find its data by role on any robot. | Loop time, position, a few key numbers at once. |
@@ -39,7 +39,7 @@ Inputs control a **robot input** (from `Kinetic.number`, `toggle`, `text`, `choo
 | **Number slider** | Drag to set a number (sends on release, or while dragging). The scale underneath shows the range, from the widget's settings, the tunable's `@KineticTunable` range, or the range the robot code declares. With no range anywhere, it says **No range for this setpoint**; **Open settings** sets one. |
 | **Number input** | Type a number and press Enter, or step with − / + and the arrow keys. |
 | **Toggle switch** / **Toggle button** | Turn something on or off. |
-| **Text input** | Type text; Enter or **Send** applies it. **Send** shows all the time, or only while you have unsent text when **Always show a Send button on text inputs** is off (**Settings → Appearance → Dashboard**). |
+| **Text input** | Type text; Enter or **Send** applies it. **Send** shows all the time, or only while you have unsent text when **Always show a Send button on text inputs** is off (**Settings > Appearance > Dashboard**). |
 | **Robot inputs** | The robot's buttons, toggles, and numbers in one scrolling card: press, flip, or slide them. Setpoint tunables can join as sliders, marked with a **Tunable** chip. The default tabs use it for **Robot buttons**, **Commands**, and **Setpoints**. Off while competition mode is on. |
 | **Chooser (dropdown)** / **Chooser (buttons)** | Pick one option, such as the autonomous route or the alliance. A ✓ shows that the robot confirmed the choice. |
 | **Chooser group** | Every chooser the robot offers (route, alliance, and so on), in one card, as buttons or dropdowns. The default **Setup** tab has one, titled **Auto choices**. |
@@ -68,7 +68,7 @@ Inputs control a **robot input** (from `Kinetic.number`, `toggle`, `text`, `choo
 | **Odometry** | x, y, and heading from a pose, the distance traveled since you reset it, and the speed. |
 | **Hardware monitor** | Live motor and servo readings (turn the monitor on in the Hardware page, or with **Turn on readings** on the card). |
 
-## Field & Vision
+## Field & vision
 
 | Widget | Shows |
 |---|---|
@@ -80,7 +80,7 @@ Drag a route topic (such as `Field/Auto`) from the Topics tab onto the grid to g
 
 ### Field settings
 
-Besides the topics to draw (robots, paths, and overlays), the frame, the view, the robot size, the field drawing, the trail, and the markers, the Field widget has these settings for routes, the pose source, and the Auto Builder project's no-go areas. See [Autos and the field](autos-field.md) for what each shape and color means.
+Besides the topics to draw (robots, paths, and overlays), the frame, the view, the robot size, the field drawing, the trail, and the markers, the Field widget has these settings for routes, the pose source, and the Auto Builder project's no-go areas. See [Autos & Field](autos-field.md) for what each shape and color means.
 
 | Setting | Default | Does |
 |---|---|---|
@@ -103,7 +103,7 @@ The field stays usable at the smallest widget size: when there is no room, it hi
 | **Tunables** | Every tunable constant in one card: search, **Changed only**, edit, **Revert** a row or **Revert all**, and a button to open the **Tunables** page. The default **Testing** tab has one. |
 | **PID tuner** | Setpoint vs. measurement vs. error, step-response numbers (rise time, overshoot, settling time, steady-state error), gain editors with quick ×0.5, ×2, and ±10% buttons, and a history of gain sets. **Mechanism** (in its settings) picks any mechanism group your robot sends, such as an arm or a lift, and its topics and gains follow; **None: choose the topics below** is the default. |
 | **Flywheel tuner** | Target vs. measured speed with the at-speed band, the dip when a ball is fed, and the flywheel PIDF gains. **Mechanism** is **Automatic** (your shooter group, by name, such as one named shooter, flywheel, or launcher) or any other mechanism group. It reads the group's topics by role, then `Shooter/TargetTps`, `Shooter/VelocityTps`, and `Shooter/AtSpeed`, and, while connected, guesses shooter or flywheel topics by name and says **Found automatically**. A name you type yourself is never replaced. |
-| **Shot table** | For a `double[][]` tunable of `{distance, speed}` rows (found by itself when it is named `SHOT_TABLE`, or named like a shooter's, such as `FLYWHEEL_TABLE`). Edit distance → speed rows, see the curve the robot interpolates, record a row from the live range and speed, send it to the robot, save it, and write it into the code. |
+| **Shot table** | For a `double[][]` tunable of `{distance, speed}` rows (found by itself when it is named `SHOT_TABLE`, or named like a shooter's, such as `FLYWHEEL_TABLE`). Edit the distance and speed rows, see the curve the robot interpolates, record a row from the live range and speed, send it to the robot, save it, and write it into the code. |
 | **Trajectory** | An estimate of the ball's path from wheel speed, angle, and heights; finds the speed needed for a distance. The shot table measured on the field is the truth. |
 
 The tuners use the live gains your code sends with `Kinetic.pidf` for the chosen mechanism; **Back to automatic** returns to them after you pick gains yourself.
@@ -120,7 +120,7 @@ Instead of a blank card or a made-up value, a widget with nothing to draw shows 
 
 | State | What it says | What it means | What to do |
 |---|---|---|---|
-| Offline | **Waiting for the robot** | The app is not connected and no recording is replaying. | Connect from the connection bar (or **Robot → Connect**), or replay a recording. If it never connects, see [Troubleshooting](troubleshooting.md#kinetic-does-not-connect). When the robot answers but its code has no Kinetic library, cards say **Kinetic isn't in the robot's code** instead: install the library from **Code & Deploy** (see [Put Kinetic in your robot code](robot-setup.md)). |
+| Offline | **Waiting for the robot** | The app is not connected and no recording is replaying. | Connect from the connection bar (or **Robot > Connect**), or replay a recording. If it never connects, see [Troubleshooting](troubleshooting.md#kinetic-does-not-connect). When the robot answers but its code has no Kinetic library, cards say **Kinetic isn't in the robot's code** instead: install the library from **Code & Deploy** (see [Put Kinetic in your robot code](robot-setup.md)). |
 | Waiting | **No value yet** | Connected; the topic exists or may still come, but no value has arrived. It appears only after a short moment, so values that arrive right away cause no flicker. | Usually nothing: many values are sent only while an OpMode runs, so INIT or START one. |
 | Not published | **Heading isn't published yet** for `Drive/Heading` (or **isn't published**; a graph with several lines says **These topics aren't published yet** or **These topics aren't published**) | Connected, the robot sent its full list of topics, and the one this card shows is not in it. "Yet" means no OpMode has run on this connection, so it may still appear once one does. | Run the OpMode that sends it. If it never appears, the robot code does not send that name: click **Choose topic** to pick one it does send, or delete the card. Check the spelling, including capitals: `Arm/angle` and `Arm/Angle` are different topics. |
 | No topic | **Choose a topic** | The card has no topic yet. | Drop a topic from the **Topics** tab on it, or click **Choose topic**. |

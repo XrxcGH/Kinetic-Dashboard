@@ -27,6 +27,7 @@ import { computeStepStats } from '../../tuning/stepResponse';
 import { NumberInput } from '../../components/pickers';
 import { Switch } from '../../components/Switch';
 import { fx } from '../../lib/num';
+import { plural } from '../../lib/text';
 import { usePersistentState } from '../../lib/storage';
 import { useFieldAppDefaults } from '../../lib/appSettings';
 import { requestFieldProject, useFieldProject } from '../../field/projectInfo';
@@ -649,7 +650,7 @@ export function ShotSession({
           <Icon name="record" size={14} /> Record shot
         </button>
         <span className="badge off" aria-live="polite">
-          {shots.length} shot{shots.length === 1 ? '' : 's'} this session
+          {plural(shots.length, 'shot')} this session
         </span>
         <span className="badge off" title="Shots that hit, out of the shots with a result">
           Make rate: {overall.n ? rateText(overall) : 'no results yet'}

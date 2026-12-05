@@ -225,7 +225,7 @@ export const TEST_INFO: Partial<Record<DriveTestKind, TestInfo>> = {
     how: POWERED,
     fullPower: false,
     variants: [{ id: 'default', label: 'Odometry check', params: {} }],
-    space: ONE(84, 84, 'The robot moves about 60 in in each direction and turns.'),
+    space: ONE(84, 84, 'The robot moves up to 60 in forward and left, and turns.'),
     defaultDistanceIn: 60,
   },
   LOCALIZATION: {

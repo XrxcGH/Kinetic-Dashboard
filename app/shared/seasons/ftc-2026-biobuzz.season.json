@@ -78,7 +78,7 @@
       },
       "assess": ["live", "atRest"],
       "unlock": { "phase": "teleop", "remainingS": 60 },
-      "note": "Table 10-2 and 10.5.2: the owner is the alliance of the top-most NECTAR, whoever placed it (QA30). The bottom NECTAR bonus applying once per FLOWER is a reading of the manual (unverified)."
+      "note": "Table 10-2 and 10.5.2: the owner is the alliance of the topmost NECTAR, whoever placed it (QA30). The bottom NECTAR bonus applying once per FLOWER is a reading of the manual (unverified)."
     },
     { "id": "garden", "label": "GARDEN", "input": "counter", "points": { "teleop": 1 }, "assess": "atRest", "sides": "both", "note": "Table 10-2: either alliance's NECTAR and any POLLEN in your GARDEN at the end." }
   ],
@@ -104,8 +104,8 @@
     { "id": "G417", "headline": "Change the HIVE only by launching into the up CELL", "penalty": "warning; MAJOR and YELLOW CARD if strategic" },
     { "id": "G421", "headline": "Do not pin longer than 3 s", "penalty": "MAJOR, plus a MAJOR for every further 3 s" },
     { "id": "G426", "headline": "Human player NECTAR timing, entry method, and removal", "penalty": "MINOR per NECTAR or element", "refs": ["G427", "G428"], "note": "Kinetic's reserve counter follows these rules." },
-    { "id": "R102", "headline": "Start inside 18 x 18 x 18 in", "penalty": "inspection", "check": { "kind": "startBox", "in": [18, 18, 18] } },
-    { "id": "R105", "headline": "After start: 18 x 24 in footprint, 29 in tall", "penalty": "inspection; G416 in matches", "refs": ["G416"], "check": { "kind": "expansionBox", "in": [18, 24, 29], "verticalFrom": "field", "relativeTo": "robot", "softwareLimitsCount": false }, "note": "Height from the field; mechanical limits only. Which way the 24 in side points (Figure 12-1) is unverified." },
+    { "id": "R102", "headline": "Start inside 18 × 18 × 18 in", "penalty": "inspection", "check": { "kind": "startBox", "in": [18, 18, 18] } },
+    { "id": "R105", "headline": "After start: 18 × 24 in footprint, 29 in tall", "penalty": "inspection; G416 in matches", "refs": ["G416"], "check": { "kind": "expansionBox", "in": [18, 24, 29], "verticalFrom": "field", "relativeTo": "robot", "softwareLimitsCount": false }, "note": "Height from the field; mechanical limits only. Which way the 24 in side points (Figure 12-1) is unverified." },
     { "id": "G304", "headline": "Start touching your wall on your half, with exactly 4 POLLEN", "penalty": "warning", "check": [{ "kind": "startPose" }, { "kind": "preload" }], "note": "Also not in a FLOWER volume or the LOADING ZONE (G304 as edited by TU03 and TU07)." },
     { "id": "R503", "headline": "At most 8 motors, 8 servos, and 1 extra Expansion Hub", "penalty": "inspection", "refs": ["R701"], "check": { "kind": "actuators", "motors": 8, "servos": 8, "expansionHubs": 1 } },
     { "id": "R704", "headline": "Telemetry rules for matches; Kinetic is a practice and pit tool", "penalty": "see the manual", "role": "telemetry" },

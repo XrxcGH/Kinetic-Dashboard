@@ -6,7 +6,7 @@ import { notify, notifyError } from '../../components/toast';
 import { native } from '../../lib/ipc';
 import { navigate } from '../../lib/nav';
 import { baseName } from '../../lib/paths';
-import { plural } from '../../lib/text';
+import { listText, plural } from '../../lib/text';
 import { norm, simpleClass } from './tree';
 
 function sameTarget(e: { className: string; field: string }, c: TunableChange) {
@@ -43,11 +43,11 @@ export function WriteToCodeModal({
       const bad = res.filter((r) => !r.ok);
       const good = res.filter((r) => r.ok).length;
       if (bad.length) {
-        notify(`${bad.length} field${bad.length === 1 ? '' : 's'} could not be written: ${bad.map((b) => `${b.field} (${b.error ?? 'error'})`).join(', ')}`, 'err');
+        notify(`${plural(bad.length, 'field')} could not be written: ${listText(bad.map((b) => `${b.field} (${b.error ?? 'error'})`))}`, 'err');
       }
       if (good) {
         notify(
-          `Wrote ${good} value${good === 1 ? '' : 's'} into your code. Build & Deploy on the Code page to make ${good === 1 ? 'it the new default' : 'them the new defaults'} on the robot.`,
+          `Wrote ${plural(good, 'value')} into your code. Build and deploy on the Code & Deploy page to make ${good === 1 ? 'it the new default' : 'them the new defaults'} on the robot.`,
           'ok',
           { title: 'Code updated', action: { label: 'Open Code & Deploy', onClick: () => navigate('code') }, timeoutMs: 12000 },
         );
@@ -109,7 +109,7 @@ export function WriteToCodeModal({
           <div className="tn-banner warn">
             <span aria-hidden="true">!</span>
             <span>
-              Not found in the project: <span className="mono">{missing.map((m) => `${simpleClass(m.className)}.${m.field}`).join(', ')}</span>. Is this the right
+              Not found in the project: <span className="mono">{listText(missing.map((m) => `${simpleClass(m.className)}.${m.field}`))}</span>. Is this the right
               folder?
             </span>
           </div>

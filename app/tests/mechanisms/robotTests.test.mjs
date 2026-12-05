@@ -66,8 +66,8 @@ test('testParams: a spinning type sends its typed ticks per wheel turn without a
 
 test('calibrationFromMarks: needs Zero, Top far enough apart, and the travel', () => {
   const none = { zero: null, top: null, horizontal: null };
-  assert.match(calibrationFromMarks(none, 'in', 20, T1).why, /Zero/);
-  assert.match(calibrationFromMarks({ ...none, zero: 0 }, 'in', 20, T1).why, /Top/);
+  assert.match(calibrationFromMarks(none, 'in', 20, T1).why, /Mark zero/);
+  assert.match(calibrationFromMarks({ ...none, zero: 0 }, 'in', 20, T1).why, /Mark top/);
   assert.match(calibrationFromMarks({ ...none, zero: 0, top: 10 }, 'in', 20, T1).why, /20 ticks/);
   assert.match(calibrationFromMarks({ ...none, zero: 0, top: 3000 }, 'in', null, T1).why, /how far/);
   const ok = calibrationFromMarks({ zero: 100, top: 3100, horizontal: null }, 'in', 25, T1);

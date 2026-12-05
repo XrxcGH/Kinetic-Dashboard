@@ -221,7 +221,7 @@ test('a latched fault blocks the sign check with the reason; a stopped tester as
   }
   await connect({ state: null });
   html = render();
-  for (const b of buttonsWith(html, 'Sign check</button>')) assert.match(b, /title="Start the device tester first"/);
+  for (const b of buttonsWith(html, 'Sign check</button>')) assert.match(b, /title="Start the Device Tester first"/);
 });
 
 // ------------------------------------------------------------------------------------------------ strip chart
@@ -398,7 +398,7 @@ test('the wizard’s Servo positions step uses the range finder and asks to INIT
   const servo = src.slice(src.indexOf('function ServoRange('));
   assert.match(servo, /<ServoRangeFinder\b/);
   assert.match(servo, /act\('init', DEVICE_TESTER_OPMODE\)/);
-  assert.match(servo, /INIT the device tester/);
+  assert.match(servo, /INIT the Device Tester/);
   assert.match(servo, /patch: \{ setpoints: toSetpoints\(p\) \}/, 'named positions are the setpoints');
   assert.match(servo, /\.\.\.k\.setpoints\.find\(\(sp\) => sp\.name === q\.name\), name: q\.name, value: q\.value/, 'a kept setpoint keeps its other keys');
   assert.match(servo, /patch: \{ servoRange: \{ min: done\.range\.min, max: done\.range\.max \} \}/);

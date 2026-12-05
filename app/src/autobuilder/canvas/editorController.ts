@@ -1596,7 +1596,7 @@ export class FieldEditorController {
       const near = this.curveT(m, pt.x, pt.y, this.touch ? 24 : 14);
       if (near === null) {
         if (!hit || hit.item.kind === 'curve' || hit.item.kind === 'keepOut') {
-          this.announce('Click on the path');
+          this.announce('Click the path');
           return;
         }
       } else if (tool === 'rotationTarget' || tool === 'eventMarker') {

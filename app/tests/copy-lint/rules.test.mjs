@@ -153,19 +153,17 @@ const REAL_CATCHES = [
   { src: 'app/src/widgets/basic/graphs.tsx:702 (placeholder)', kind: 'label', rule: 'plain-latin', text: 'e.g. ticks/s' },
   { src: 'app/src/widgets/basic/values.tsx:88 (placeholder)', kind: 'label', rule: 'plain-latin', text: 'e.g. in, ticks/s, V' },
   { src: 'app/src/widgets/special/FieldWidget.tsx:1178 (placeholder)', kind: 'label', rule: 'plain-latin', text: 'e.g. start, shot spot 2' },
-  { src: 'docs/code-deploy.md:38', kind: 'heading', rule: 'sentence-case', text: '## Build & Deploy in one click' },
   { src: 'docs/settings.md:186', kind: 'heading', rule: 'sentence-case', text: '## Shortcuts and About' },
   { src: 'docs/widgets.md:71', kind: 'heading', rule: 'sentence-case', text: '## Field & Vision' },
   { src: 'app/src/dashboard/WidgetGallery.tsx:16 (category)', kind: 'label', rule: 'sentence-case', text: 'Field & Vision' },
   { src: 'app/src/pages/MechanismsPage.tsx:579', kind: 'label', rule: 'sentence-case', text: 'Set in Calibrate' },
-  { src: 'app/src/pages/code/Console.tsx:165', kind: 'label', rule: 'sentence-case', text: 'Build & Deploy' },
   { src: 'app/src/components/tunables/TunableEditor.tsx:247 (title)', kind: 'label', rule: 'double-space', text: '- X  (Shift: x10, Alt: /10)' },
   { src: 'app/src/components/tunables/tunableMeta.ts:164', kind: 'sentence', rule: 'double-space', text: 'X = X   (code X, saved on the robot)' },
   { src: 'app/src/widgets/special/FieldWidget.tsx:911 (canvas text)', kind: 'label', rule: 'double-space', text: 'x X  y X in  X' },
   { src: 'app/src/widgets/special/ShotTableWidget.tsx:278 (title)', kind: 'label', rule: 'ellipsis', text: 'Copy the rows as Java ({30.0, 1150.0}, ...)' },
 ];
 
-test('real strings from the repo that the rules catch (30)', () => {
+test('real strings from the repo that the rules catch (28)', () => {
   assert.ok(REAL_CATCHES.length >= 20);
   for (const r of REAL_CATCHES) {
     const found = check(r.text, r.kind);
@@ -208,6 +206,10 @@ const REAL_CLEAN = [
   { src: 'docs/auto-builder.md:219', kind: 'prose', text: 'Colliding stretches are drawn dashed in amber with a **!** badge.' },
   { src: 'app/src/pages/settings/ShortcutsTab.tsx:18', kind: 'label', text: 'Open the File menu' },
   { src: 'app/src/pages/logs/recording.ts:403', kind: 'label', text: 'Device Tester stopped: X' },
+  { src: 'docs/code-deploy.md:65 (D-D: a feature name in terms.json)', kind: 'heading', text: '## Build & Deploy in one click' },
+  { src: 'app/src/pages/code/Console.tsx:165 (D-D)', kind: 'label', text: 'Build & Deploy' },
+  { src: 'app/src/pages/DriverPage.tsx (D-D: the SDK OpMode type)', kind: 'label', text: 'Stop Autonomous OpModes after X' },
+  { src: 'app/src/pages/PracticePage.tsx (D-D)', kind: 'label', text: 'Start the match when an Autonomous OpMode starts on the robot' },
   { src: 'app/src/tuning/drive/profiles/index.ts:20', kind: 'label', text: 'Pedro Pathing 3 (Foresight)' },
   { src: 'app/src/components/Modal.tsx:136 (title)', kind: 'label', text: 'Close (Esc)' },
   { src: 'app/src/pages/logs/RobotLog.tsx:596 (title)', kind: 'label', text: 'Show lines up to this time, its whole minute or second: HH:MM, HH:MM:SS, or MM-DD HH:MM:SS.mmm' },
@@ -225,7 +227,7 @@ const REAL_CLEAN = [
   { src: 'robot/sim/src/com/kinetic/sim/KineticSim.java:444 (usage)', kind: 'sentence', text: '  Fault toggles (Sim/Fault/...) and the "X" number can' },
 ];
 
-test('real strings from the repo that no rule flags (47)', () => {
+test('real strings from the repo that no rule flags (51)', () => {
   assert.ok(REAL_CLEAN.length >= 20);
   for (const r of REAL_CLEAN) {
     const found = check(r.text, r.kind);

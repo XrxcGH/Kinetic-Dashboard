@@ -1,1 +1,86 @@
-[]
+[
+  {
+    "file": "app/src/pages/code/DeployTab.tsx",
+    "rule": "sentence-case",
+    "text": "Change on the Build tab",
+    "reason": "Build is the label of the tab it names, written as the tab shows it"
+  },
+  {
+    "file": "app/src/pages/editor/EditorWorkbench.tsx",
+    "rule": "sentence-case",
+    "text": "X errorX and X warningX: show Problems",
+    "reason": "Problems is the label of the Code Editor side panel the button opens, written as the panel shows it"
+  },
+  {
+    "file": "app/src/pages/editor/EditorWorkbench.tsx",
+    "rule": "sentence-case",
+    "text": "Ln X, Col XX",
+    "reason": "Status bar line and column readout in the form code editors use (Ln 12, Col 5); Ln and Col are abbreviations, not words of a sentence"
+  },
+  {
+    "file": "app/src/pages/editor/EditorWorkbench.tsx",
+    "rule": "sentence-case",
+    "text": "Open a file from the Explorer",
+    "reason": "Explorer is the label of the Code Editor side panel with the file tree, written as the panel shows it"
+  },
+  {
+    "file": "app/src/pages/editor/lang/javaComplete.ts",
+    "rule": "terms",
+    "text": "teleop",
+    "reason": "Snippet trigger word: what the student types for the TeleOp class snippet (beside for, fori, and hwmotor), not prose"
+  },
+  {
+    "file": "app/src/pages/settings/AppearanceTab.tsx",
+    "rule": "sentence-case",
+    "text": "Always show a Send button on text inputs",
+    "reason": "Send is the label of the Text input widget's button, written as the button shows it"
+  },
+  {
+    "file": "app/src/pages/settings/LayoutsTab.tsx",
+    "rule": "sentence-case",
+    "text": "Edit the test patterns in Developer",
+    "reason": "Developer is the label of the Settings tab the link opens, written as the tab shows it"
+  },
+  {
+    "file": "app/src/pages/settings/ProjectTab.tsx",
+    "rule": "sentence-case",
+    "text": "Open the official Score Calculator",
+    "reason": "Score Calculator is the name of FIRST's official tool on the FTC event portal (other software keeps its own case, item 6 C13); the guides write it the same way"
+  },
+  {
+    "file": "app/src/pages/HardwarePage.tsx",
+    "rule": "sentence-case",
+    "text": "X Servo",
+    "reason": "Not one label: a servo card's header: the device name and its Servo badge, in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Servo starts its own label on screen"
+  },
+  {
+    "file": "app/src/pages/editor/ImageView.tsx",
+    "rule": "sentence-case",
+    "text": "X X X Zoom X",
+    "reason": "Not one label: the image status bar's four fields (size, bytes, format, zoom), in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Zoom starts its own label on screen"
+  },
+  {
+    "file": "app/src/pages/settings/AppearanceTab.tsx",
+    "rule": "sentence-case",
+    "text": "Ink Dark",
+    "reason": "Not one label: the Ink mode button's name and its subtitle line (Dark), in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Dark starts its own label on screen"
+  },
+  {
+    "file": "app/src/pages/settings/AppearanceTab.tsx",
+    "rule": "sentence-case",
+    "text": "Paper Light",
+    "reason": "Not one label: the Paper mode button's name and its subtitle line (Light), in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Light starts its own label on screen"
+  },
+  {
+    "file": "app/src/pages/settings/AppearanceTab.tsx",
+    "rule": "sentence-case",
+    "text": "12.6 V Button",
+    "reason": "Not one label: the aria-hidden corner preview's sample value (12.6 V) and sample button (Button), in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Button starts its own label on screen"
+  },
+  {
+    "file": "app/src/pages/settings/NetworkTab.tsx",
+    "rule": "sentence-case",
+    "text": "Custom Type any address",
+    "reason": "Not one label: the Custom address preset's name and its subtitle line, in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Type starts its own label on screen"
+  }
+]

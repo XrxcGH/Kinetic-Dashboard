@@ -31,10 +31,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
- * Built-in OpMode that lets the Kinetic Devices page drive single motors and servos. Commands are accepted only while
- * this OpMode is in INIT or running; they are applied on this OpMode's thread. Dead-man: a motor or continuous servo
- * stops when no power/velocity command arrived for it in the last second (the dashboard re-sends while a control is
- * held). Everything stops when the OpMode stops.
+ * Built-in OpMode that lets the Device Tester on Kinetic's Hardware page drive single motors and servos. Commands are
+ * accepted only while this OpMode is in INIT or running; they are applied on this OpMode's thread. Dead-man: a motor or
+ * continuous servo stops when no power/velocity command arrived for it in the last second (the dashboard re-sends while
+ * a control is held). Everything stops when the OpMode stops.
  *
  * <p>Guard (DIAGNOSTICS-SPEC §3.4): one {@link PowerGuard} per run, read through {@link KineticHooks#hubs()} (none
  * before an event loop attaches: then nothing is read and nothing trips). The first nonzero command of a hold runs
@@ -1005,7 +1005,8 @@ public class KineticDeviceTester extends LinearOpMode {
 
     private void showTelemetry() {
         telemetry.addLine("Kinetic Device Tester (" + (isStarted() ? "running" : "INIT") + ")");
-        telemetry.addLine("Use the Devices page in Kinetic to drive one motor or servo at a time.");
+        telemetry.addLine("Use the Device Tester on the Hardware page in Kinetic to drive one motor or servo at a"
+                + " time.");
         telemetry.addLine("Motors and continuous servos stop when no command arrives for 1 second.");
         PowerGuard.Trip t = guard.tripped();
         if (t != null) telemetry.addData("Fault", t.message);

@@ -38,8 +38,8 @@ export async function startBuild(optsArg: unknown): Promise<ProcHandle> {
   if (!jdk || !isDir(jdk)) {
     throw new Error(
       process.platform === 'darwin'
-        ? 'No JDK found. Install JDK 17 (the Eclipse Temurin 17 .pkg from adoptium.net, or brew install --cask temurin@17) and press Refresh tools.'
-        : 'No JDK found. Install JDK 17 (for example Eclipse Temurin 17) and press Refresh tools.',
+        ? 'No JDK found. Install JDK 17 (the Eclipse Temurin 17 .pkg from adoptium.net, or brew install --cask temurin@17), then press Refresh.'
+        : 'No JDK found. Install JDK 17 (for example Eclipse Temurin 17), then press Refresh.',
     );
   }
   const jdkInfo = readJdk(jdk, 'chosen');

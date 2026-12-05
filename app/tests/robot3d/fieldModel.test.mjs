@@ -221,7 +221,7 @@ test('tags: four per sticker at the SDK offsets, left to right facing the openin
   assert.equal(tags.length, 16);
   assert.deepEqual(tags.map((t) => t.tagId).sort((a, b) => a - b), Array.from({ length: 16 }, (_, i) => 30 + i));
   for (const t of tags) {
-    assert.equal(t.note, 'Tag order on the sticker not yet checked on a real field');
+    assert.equal(t.note, 'The tag order on the sticker has not been checked on a real field yet');
     assert.equal(t.sizeIn, 3.25);
   }
   // The axis follows the opening, so an UP and a DOWN opening on the same side give the same axis: +x facing an
@@ -342,6 +342,6 @@ test('a plain field has tiles and walls only', () => {
 });
 
 test('the BIOBUZZ scene lists the parts it leaves out', () => {
-  assert.ok(scene.notes.some((n) => n.includes('Tag order on the sticker not yet checked on a real field')));
+  assert.ok(scene.notes.some((n) => n.includes('The tag order on the sticker has not been checked on a real field yet')));
   assert.ok(scene.notes.some((n) => n.startsWith('HIVE uprights')));
 });

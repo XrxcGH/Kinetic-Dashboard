@@ -348,10 +348,10 @@ test('ghostAgeText', () => {
 });
 
 test('ghostReadoutText: the comparison with its age, for the rows under the field and the accessible name (L1)', () => {
-  assert.equal(ghostReadoutText('Limelight', { main: 'Robot', d: 0.31, dh: 0.84 }, 300), 'Limelight vs Robot: 0.3 in, 0.8°, 0.3 s old');
+  assert.equal(ghostReadoutText('Limelight', { main: 'Robot', d: 0.31, dh: 0.84 }, 300), 'Limelight vs. Robot: 0.3 in, 0.8°, 0.3 s old');
   // no robot clock yet: no age
-  assert.equal(ghostReadoutText('Limelight', { main: 'Robot', d: 2, dh: -1.25 }), 'Limelight vs Robot: 2.0 in, -1.3°');
-  assert.equal(ghostReadoutText('Limelight', { main: 'Robot', d: 2, dh: 0 }, Number.NaN), 'Limelight vs Robot: 2.0 in, 0.0°');
+  assert.equal(ghostReadoutText('Limelight', { main: 'Robot', d: 2, dh: -1.25 }), 'Limelight vs. Robot: 2.0 in, -1.3°');
+  assert.equal(ghostReadoutText('Limelight', { main: 'Robot', d: 2, dh: 0 }, Number.NaN), 'Limelight vs. Robot: 2.0 in, 0.0°');
   // no main pose to compare with
   assert.equal(ghostReadoutText('Vision', null, 650), 'Vision, 0.7 s old');
   assert.equal(ghostReadoutText('Vision', null), 'Vision');

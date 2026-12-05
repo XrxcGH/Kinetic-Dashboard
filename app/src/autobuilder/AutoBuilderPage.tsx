@@ -222,7 +222,7 @@ function FirstRun() {
                 {connected
                   ? 'Edit the paths and autos stored on the robot'
                   : noLibrary
-                    ? "The robot's code doesn't include the Kinetic library yet"
+                    ? "The robot's code does not include the Kinetic library yet"
                     : 'Connect to the robot first'}
               </span>
             </span>

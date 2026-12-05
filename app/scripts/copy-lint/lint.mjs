@@ -1,20 +1,20 @@
 #!/usr/bin/env node
 // Copy lint CLI (item 6 S2; plan .claude/handoff/plans/item6-copy.md §2 and §3 S2). Walks the user-visible sources of
-// §2.1, extracts their text (extract.mjs), checks it (rules.mjs), and reports every finding that is not frozen in an
-// area baseline (baseline/<area>.json, today's findings) or excused by an allow entry (allow/<area>.json, with a
-// reason). README.md next to this file explains the rules, the files, and the lane workflow.
+// §2.1, extracts their text (extract.mjs), checks it (rules.mjs), and reports every finding that is not excused by an
+// allow entry (allow/<area>.json, with a reason). Strict since item 6 S20: there are no baselines, so only an allow
+// entry excuses a finding. README.md next to this file explains the rules, the files, and the workflow.
 //
-//   node scripts/copy-lint/lint.mjs                    every area; exit 1 on a new finding or a stale entry
+//   node scripts/copy-lint/lint.mjs                    every area; exit 1 on a finding or a stale allow entry
 //   node scripts/copy-lint/lint.mjs --area ui-ab       one area (ids in areas.json)
-//   node scripts/copy-lint/lint.mjs --strict           ignore the baselines (allow entries still apply)
 //   node scripts/copy-lint/lint.mjs --json             machine-readable result on stdout
-//   node scripts/copy-lint/lint.mjs --write-baseline   rewrite baseline/<area>.json from today's findings
+//   node scripts/copy-lint/lint.mjs --strict           accepted and ignored (every run is strict)
 //   (npm run lint:copy -- <flags> from app/)
 //
-// Exit codes: 0 clean; 1 new findings, stale entries, unassigned files, or allow entries without a reason; 2 bad
-// arguments, an unknown area, or a JSON file that does not parse.
+// Exit codes: 0 clean; 1 findings, stale allow entries, unassigned files, or allow entries without a reason; 2 bad
+// arguments (--write-baseline included: baselines were retired at item 6 S20), an unknown area, or a JSON file that
+// does not parse.
 // Speed: no type checking (ts.createSourceFile only); the whole repo runs in about 2 s (C10: under 5 s).
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +24,6 @@ import { RULES, checkText } from './rules.mjs';
 
 export const LINT_DIR = dirname(fileURLToPath(import.meta.url));
 export const REPO = join(LINT_DIR, '..', '..', '..');
-export const BASELINE_DIR = join(LINT_DIR, 'baseline');
 export const ALLOW_DIR = join(LINT_DIR, 'allow');
 
 // ------------------------------------------------------------------------------------------------ sources (§2.1)
@@ -158,10 +157,10 @@ export function properNouns(repo = REPO) {
 // ------------------------------------------------------------------------------------------------ the run
 
 /**
- * Lints a list of repo-relative files (synchronously, in this thread) and returns every finding, before baselines
- * and allow entries. Finding = {area, file, line, col, level, rule, match, suggestion, text, kind, symbol}: `text` is
- * the whole visible string (the key of baseline and allow entries) and `match` the part that broke the rule. With
- * `area`, only that area's strings are checked (a twin string belongs to twins, not to its file's area).
+ * Lints a list of repo-relative files (synchronously, in this thread) and returns every finding, before allow
+ * entries. Finding = {area, file, line, col, level, rule, match, suggestion, text, kind, symbol}: `text` is the whole
+ * visible string (the key of allow entries) and `match` the part that broke the rule. With `area`, only that area's
+ * strings are checked (a twin string belongs to twins, not to its file's area).
  */
 export function lintFiles(files, { repo = REPO, area = null, areaData = loadAreas(), nouns = properNouns(repo) } = {}) {
   const findings = [];
@@ -257,7 +256,7 @@ export async function lintRepo({ repo = REPO, area = null, areaData = loadAreas(
   return { files: list.length, items, findings, unassigned, ms: Math.round(performance.now() - t0) };
 }
 
-// ------------------------------------------------------------------------------------------------ baselines and allow entries
+// ------------------------------------------------------------------------------------------------ allow entries
 
 const readJsonArray = (file) => {
   if (!existsSync(file)) return [];
@@ -266,8 +265,6 @@ const readJsonArray = (file) => {
   return v;
 };
 
-/** baseline/<area>.json entries ({file, rule, match, text, count?}); [] when the area has none. */
-export const loadBaseline = (areaId, dir = BASELINE_DIR) => readJsonArray(join(dir, `${areaId}.json`)).map((e) => ({ ...e, area: areaId }));
 /** allow/<area>.json entries ({file, rule, text, reason, match?}); [] when the area has none. */
 export const loadAllow = (areaId, dir = ALLOW_DIR) => readJsonArray(join(dir, `${areaId}.json`)).map((e) => ({ ...e, area: areaId }));
 
@@ -287,20 +284,14 @@ export function allowProblems(entries) {
 // area and a run of every area agree.
 const allowMatches = (e, f) =>
   (!e.area || !f.area || e.area === f.area) && e.file === f.file && e.rule === f.rule && (e.text === f.text || e.text === f.match) && (!e.match || e.match === f.match);
-const baseKey = (x) => JSON.stringify([x.file, x.rule, x.match, x.text]);
 
 /**
- * Splits findings into fresh ones (neither baselined nor allowed) and reports entries that no longer match anything.
- * A baseline entry covers `count` (default 1) findings with the same file, rule, match, and text; an allow entry covers
- * every finding of its file and rule whose text (or match) is its text.
+ * Splits findings into fresh ones (not allowed) and reports allow entries that no longer match anything. An allow entry
+ * covers every finding of its file and rule whose text (or match) is its text.
  */
-export function applyExceptions(findings, { baseline = [], allow = [] } = {}) {
-  const budget = new Map();
-  for (const e of baseline) budget.set(baseKey(e), (budget.get(baseKey(e)) ?? 0) + (e.count ?? 1));
-  const used = new Map();
+export function applyExceptions(findings, { allow = [] } = {}) {
   const allowUsed = new Set();
   const fresh = [];
-  let baselined = 0;
   let allowed = 0;
   for (const f of findings) {
     const a = allow.find((e) => allowMatches(e, f));
@@ -309,58 +300,20 @@ export function applyExceptions(findings, { baseline = [], allow = [] } = {}) {
       allowed++;
       continue;
     }
-    const k = baseKey(f);
-    const u = used.get(k) ?? 0;
-    if (u < (budget.get(k) ?? 0)) {
-      used.set(k, u + 1);
-      baselined++;
-      continue;
-    }
     fresh.push(f);
   }
-  const staleBaseline = [];
-  const seen = new Set();
-  for (const e of baseline) {
-    const k = baseKey(e);
-    if (seen.has(k)) continue;
-    seen.add(k);
-    const left = (budget.get(k) ?? 0) - (used.get(k) ?? 0);
-    if (left > 0) staleBaseline.push({ ...e, count: left });
-  }
   const staleAllow = allow.filter((e) => !allowUsed.has(e));
-  return { fresh, baselined, allowed, staleBaseline, staleAllow };
-}
-
-/** Baseline entries for a list of findings: grouped, counted, sorted, with stable keys (a reviewable diff). */
-export function baselineEntries(findings) {
-  const groups = new Map();
-  for (const f of findings) {
-    const k = baseKey(f);
-    const g = groups.get(k);
-    if (g) g.count++;
-    else groups.set(k, { file: f.file, rule: f.rule, match: f.match, text: f.text, count: 1 });
-  }
-  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-  return [...groups.values()]
-    .sort((a, b) => cmp(a.file, b.file) || cmp(a.rule, b.rule) || cmp(a.text, b.text) || cmp(a.match, b.match))
-    .map(({ file, rule, match, text, count }) => (count > 1 ? { file, rule, match, text, count } : { file, rule, match, text }));
-}
-
-/** The JSON text of a baseline file: one entry per line, so a rebase diff shows whole entries. */
-export function baselineJson(entries) {
-  if (!entries.length) return '[]\n';
-  return `[\n${entries.map((e) => `  ${JSON.stringify(e)}`).join(',\n')}\n]\n`;
+  return { fresh, allowed, staleAllow };
 }
 
 /** Everything the CLI and copyLint.test.mjs need: the run, the exceptions, and the per-area counts. */
-export async function runLint({ repo = REPO, area = null, strict = false, baselineDir = BASELINE_DIR, allowDir = ALLOW_DIR, workers = null } = {}) {
+export async function runLint({ repo = REPO, area = null, allowDir = ALLOW_DIR, workers = null } = {}) {
   const areaData = loadAreas();
   if (area && !areaData.byId.has(area)) throw new UsageError(`Unknown area "${area}". Areas: ${[...areaData.byId.keys()].join(', ')}`);
   const ids = area ? [area] : [...areaData.byId.keys()];
   const run = await lintRepo({ repo, area, areaData, workers });
-  const baseline = strict ? [] : ids.flatMap((id) => loadBaseline(id, baselineDir));
   const allow = ids.flatMap((id) => loadAllow(id, allowDir));
-  const ex = applyExceptions(run.findings, { baseline, allow });
+  const ex = applyExceptions(run.findings, { allow });
   const perArea = {};
   for (const id of ids) perArea[id] = { findings: 0, errors: 0, warnings: 0, fresh: 0 };
   for (const f of run.findings) {
@@ -370,7 +323,7 @@ export async function runLint({ repo = REPO, area = null, strict = false, baseli
     else a.warnings++;
   }
   for (const f of ex.fresh) perArea[f.area].fresh++;
-  return { ...run, ...ex, perArea, areaIds: ids, allowProblems: allowProblems(allow), strict };
+  return { ...run, ...ex, perArea, areaIds: ids, allowProblems: allowProblems(allow) };
 }
 
 export class UsageError extends Error {}
@@ -378,50 +331,34 @@ export class UsageError extends Error {}
 // ------------------------------------------------------------------------------------------------ CLI
 
 function parseArgs(argv) {
-  const o = { area: null, strict: false, json: false, write: false };
+  const o = { area: null, json: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--area') {
       o.area = argv[++i];
       if (!o.area) throw new UsageError('--area needs an area id');
     } else if (a.startsWith('--area=')) o.area = a.slice(7);
-    else if (a === '--strict') o.strict = true;
+    else if (a === '--strict') continue; // every run is strict since item 6 S20; kept so old scripts still run
     else if (a === '--json') o.json = true;
-    else if (a === '--write-baseline') o.write = true;
+    else if (a === '--write-baseline')
+      throw new UsageError(
+        '--write-baseline is gone: baselines were retired at item 6 S20, and the copy lint is always strict. Fix the text, or add an allow entry with a reason to allow/<area>.json (README.md next to lint.mjs).',
+      );
     else if (a === '--help' || a === '-h') o.help = true;
     else throw new UsageError(`Unknown option ${a}`);
   }
-  if (o.write && o.strict) throw new UsageError('--write-baseline and --strict do not go together');
   return o;
 }
 
-const HELP = `Usage: node scripts/copy-lint/lint.mjs [--area <id>] [--strict] [--json] [--write-baseline]
-  --area <id>        lint one area (areas.json)
-  --strict           ignore the baselines; only allow entries excuse a finding
-  --json             print the result as JSON
-  --write-baseline   rewrite baseline/<area>.json from today's findings (allow entries are left out)
-  --help             show this help`;
+const HELP = `Usage: node scripts/copy-lint/lint.mjs [--area <id>] [--json]
+  --area <id>   lint one area (areas.json)
+  --json        print the result as JSON
+  --strict      accepted and ignored: every run is strict (only allow entries excuse a finding)
+  --help        show this help`;
 
 function line(f) {
   const s = `${f.file}:${f.line}:${f.col} ${f.level} ${f.rule} ${f.match} → ${f.suggestion}`;
   return f.text !== f.match ? `${s}\n    in: ${f.text.length > 200 ? `${f.text.slice(0, 200)}…` : f.text}` : s;
-}
-
-/**
- * Writes the baselines of a strict run's areas from its fresh findings (allow entries already left out); an area with
- * no findings has no baseline file (a wave B area is done when its file is gone).
- */
-export function writeBaselines(result, dir = BASELINE_DIR) {
-  mkdirSync(dir, { recursive: true });
-  const written = {};
-  for (const id of result.areaIds) {
-    const entries = baselineEntries(result.fresh.filter((f) => f.area === id));
-    const file = join(dir, `${id}.json`);
-    if (entries.length) writeFileSync(file, baselineJson(entries));
-    else if (existsSync(file)) rmSync(file);
-    written[id] = entries.reduce((n, e) => n + (e.count ?? 1), 0);
-  }
-  return written;
 }
 
 async function main(argv) {
@@ -439,41 +376,23 @@ async function main(argv) {
   }
   let r;
   try {
-    // --write-baseline reads no baseline: every finding not excused by an allow entry goes into the new files
-    r = await runLint({ area: o.area, strict: o.strict || o.write });
+    r = await runLint({ area: o.area });
   } catch (e) {
     console.error(e instanceof UsageError ? e.message : `copy lint: ${e.message}`);
     return 2;
   }
-  if (o.write) {
-    const written = writeBaselines(r);
-    if (o.json) console.log(JSON.stringify({ written, ms: r.ms }, null, 2));
-    else {
-      for (const [id, n] of Object.entries(written)) console.log(`${id.padEnd(11)} ${String(n).padStart(5)} finding${n === 1 ? '' : 's'} baselined`);
-      console.log(`Wrote baseline/ for ${Object.keys(written).length} area(s) in ${r.ms} ms.`);
-    }
-    if (r.unassigned.length || r.allowProblems.length) {
-      for (const u of r.unassigned) console.error(`${u.file}: in ${u.areas.length ? u.areas.join(' and ') : 'no area'} (areas.json)`);
-      for (const p of r.allowProblems) console.error(p);
-      return 1;
-    }
-    return 0;
-  }
-  const bad = r.fresh.length + r.staleBaseline.length + r.staleAllow.length + r.unassigned.length + r.allowProblems.length;
+  const bad = r.fresh.length + r.staleAllow.length + r.unassigned.length + r.allowProblems.length;
   if (o.json) {
     console.log(
       JSON.stringify(
         {
           ok: bad === 0,
-          strict: r.strict,
           files: r.files,
           items: r.items,
           ms: r.ms,
           perArea: r.perArea,
           findings: r.fresh,
-          baselined: r.baselined,
           allowed: r.allowed,
-          staleBaseline: r.staleBaseline,
           staleAllow: r.staleAllow,
           unassigned: r.unassigned,
           allowProblems: r.allowProblems,
@@ -485,15 +404,13 @@ async function main(argv) {
     return bad ? 1 : 0;
   }
   for (const f of r.fresh) console.log(line(f));
-  for (const e of r.staleBaseline)
-    console.log(`stale baseline/${e.area}.json entry (the string changed or the finding is fixed; remove it): ${e.file} ${e.rule} ${JSON.stringify(e.match)}${e.count > 1 ? ` x${e.count}` : ''}`);
   for (const e of r.staleAllow) console.log(`stale allow/${e.area}.json entry (matches nothing; remove it): ${e.file} ${e.rule} ${JSON.stringify(e.text)}`);
   for (const u of r.unassigned) console.log(`${u.file}: in ${u.areas.length ? u.areas.join(' and ') : 'no area'}; every file needs exactly one area glob in areas.json`);
   for (const p of r.allowProblems) console.log(p);
   const errors = r.fresh.filter((f) => f.level === 'error').length;
   console.log(
-    `${r.fresh.length} new finding${r.fresh.length === 1 ? '' : 's'} (${errors} error${errors === 1 ? '' : 's'}, ${r.fresh.length - errors} warning${r.fresh.length - errors === 1 ? '' : 's'})` +
-      `${r.strict ? ' in strict mode' : `, ${r.baselined} baselined`}, ${r.allowed} allowed; ${r.files} files, ${r.items} strings, ${r.ms} ms.`,
+    `${r.fresh.length} finding${r.fresh.length === 1 ? '' : 's'} (${errors} error${errors === 1 ? '' : 's'}, ${r.fresh.length - errors} warning${r.fresh.length - errors === 1 ? '' : 's'}), ` +
+      `${r.allowed} allowed; ${r.files} files, ${r.items} strings, ${r.ms} ms.`,
   );
   return bad ? 1 : 0;
 }

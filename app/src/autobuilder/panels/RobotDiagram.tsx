@@ -3,6 +3,7 @@
 // (panels.css); every part also has its own shape or a text label.
 import type { KRobotConfig } from '@shared/protocol';
 import { formatNumber } from './logic';
+import { listText } from '../../lib/text';
 
 const DRIVE_NAME: Record<KRobotConfig['drivetrain'], string> = { mecanum: 'mecanum', xdrive: 'X-drive', swerve: 'swerve', tank: 'tank' };
 
@@ -35,7 +36,7 @@ export function RobotDiagram({ robot, size }: { robot: KRobotConfig; size: numbe
     (b > 0 ? ` with ${formatNumber(b, 2)} in bumpers` : '') +
     `, ${DRIVE_NAME[r.drivetrain]} drive, track width ${formatNumber(r.trackWidthIn, 2)} in, wheelbase ${formatNumber(r.wheelbaseIn, 2)} in` +
     `, tracking point at ${formatNumber(r.trackingOffset.xIn, 2)}, ${formatNumber(r.trackingOffset.yIn, 2)} in` +
-    (r.mechanisms.length ? `, mechanisms: ${r.mechanisms.map((m) => m.name).join(', ')}` : '');
+    (r.mechanisms.length ? `, mechanisms: ${listText(r.mechanisms.map((m) => m.name))}` : '');
 
   const fr = rect(-r.lengthIn / 2, r.lengthIn / 2, -r.widthIn / 2, r.widthIn / 2);
   const br = rect(-hl, hl, -hw, hw);

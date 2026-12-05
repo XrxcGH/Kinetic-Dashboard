@@ -1,5 +1,0 @@
-[
-  {"file":"docs/README.md","rule":"vs-period","match":"vs","text":"The 2D field, the planned route and how to read it, tag fix vs odometry, odometry checks, picking and running autos, and exporting routes as PNG images."},
-  {"file":"docs/robot-setup.md","rule":"oxford-comma","match":"live and","text":"Telemetry, live and graphable"},
-  {"file":"docs/widgets.md","rule":"sentence-case","match":"Field & Vision","text":"Field & Vision"}
-]

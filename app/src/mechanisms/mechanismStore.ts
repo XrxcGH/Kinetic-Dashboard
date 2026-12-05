@@ -398,8 +398,8 @@ export function calibrationFromMarks(
   travel: number | null,
   measuredAt: string,
 ): { ok: true; calibration: MechCalibration; ticksPerUnit: number; travelTicks: number } | { ok: false; why: string } {
-  if (marks.zero == null) return { ok: false, why: 'Mark Zero first.' };
-  if (marks.top == null) return { ok: false, why: 'Mark Top (the far end) next.' };
+  if (marks.zero == null) return { ok: false, why: 'Mark zero first.' };
+  if (marks.top == null) return { ok: false, why: 'Mark top (the far end) next.' };
   const travelTicks = Math.abs(marks.top - marks.zero);
   if (travelTicks < 20) {
     return { ok: false, why: 'Zero and Top are less than 20 ticks apart: move it all the way from one end stop to the other.' };

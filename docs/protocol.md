@@ -34,7 +34,7 @@ Every HTTP answer carries `Access-Control-Allow-Origin: *`, so any page can read
 
 Topics under `Field/` carry a `kind` that tells the Field widget how to draw them. Units are inches and radians (counter-clockwise, 0 along the frame's +x). Their `meta` carries only what the robot code set:
 
-- `meta.frame`, after `Kinetic.setFieldFrame(...)`: `pedro` (Pedro Pathing: origin in the red alliance wall / audience corner, +x toward blue, +y away from the audience, 0 to 144 in) or `ftc` (the official FTC field frame: origin at the field center, +y from the red wall toward blue, +x at right angles to it, -72 to 72 in). The two are turned 90 degrees apart: x<sub>pedro</sub> = y<sub>ftc</sub> + 72, y<sub>pedro</sub> = 72 − x<sub>ftc</sub>, heading<sub>pedro</sub> = heading<sub>ftc</sub> − 90° (with half the field size for 72), like Pedro Pathing's `FTCCoordinates`. Without `meta.frame` the Field widget uses its **Frame** setting (**Automatic** = Pedro). See [Field frames](robot-api.md#field-frames).
+- `meta.frame`, after `Kinetic.setFieldFrame(...)`: `pedro` (Pedro Pathing: origin at the corner of the red alliance wall and the audience side, +x toward blue, +y away from the audience, 0 to 144 in) or `ftc` (the official FTC field frame: origin at the field center, +y from the red wall toward blue, +x at right angles to it, -72 to 72 in). The two are turned 90 degrees apart: x<sub>pedro</sub> = y<sub>ftc</sub> + 72, y<sub>pedro</sub> = 72 − x<sub>ftc</sub>, heading<sub>pedro</sub> = heading<sub>ftc</sub> − 90° (with half the field size for 72), like Pedro Pathing's `FTCCoordinates`. Without `meta.frame` the Field widget uses its **Frame** setting (**Automatic** = Pedro). See [Field frames](robot-api.md#field-frames).
 - `meta.robot`, after `Kinetic.setRobotSize(width, length)`: the robot footprint `{ "w": 17.62, "l": 17.8 }` in inches, which the Field widget draws unless the user set a size.
 
 | Kind | Type | Value |
@@ -169,7 +169,7 @@ With `hello.features.diag`, each `LynxModule` entry of `devices` carries `hub`: 
 | `tune`, `tuneSave`, `tuneRevert` | Changes a constant; saves on the robot; reverts to the code's value. |
 | `opmode` | `init` (with a name), `start`, or `stop`. |
 | `gamepad` | Laptop gamepad state for slot 1 or 2, sent 20 to 50 times a second. The robot stops using it 500 ms after the last message. |
-| `hwMonitor`, `hwSet` | Live device readings; commands for the device tester OpMode only. See [Device Tester](#device-tester) and [Robot health](#robot-health). |
+| `hwMonitor`, `hwSet` | Live device readings; commands for the Device Tester OpMode only. See [Device Tester](#device-tester) and [Robot health](#robot-health). |
 | `gamepadMonitor` | Asks the robot to publish its real `gamepad1` and `gamepad2` (`enabled`, `hz`), renewed every 2 s. See [Gamepad monitor and controller labels](#gamepad-monitor-and-controller-labels). Only when `hello.features.gamepadMonitor` is true. |
 | `layoutPut` | Stores a dashboard layout on the robot. |
 | `ping`, `sync` | Latency; resend everything. |
@@ -281,7 +281,7 @@ Every mechanism test streams the same eight sample columns: `tNanos`, `power` (t
 With `hello.features.diag`, the robot has Kinetic's robot health (see [Hardware](hardware.md#robot-health)):
 
 - `hwMonitor` takes `scope`: `all` (the default: every device plus the hubs) or `hubs` (only the hub readings, at most 2 Hz). Motor current is read only at 5 Hz or slower.
-- `hwSet` (device tester only) takes `prop` `currentLimit` and `clearFault` too (see [Device tester commands](#device-tester-commands)).
+- `hwSet` (Device Tester only) takes `prop` `currentLimit` and `clearFault` too (see [Device Tester commands](#device-tester-commands)).
 - The robot sends these topics (`DIAG_TOPICS` and `hubTopic` in `protocol.ts`). None is sent in competition mode.
 
 | Topic | Meaning |
@@ -294,13 +294,13 @@ With `hello.features.diag`, the robot has Kinetic's robot health (see [Hardware]
 | `HW/<hub>/currentA`, `gpioA`, `i2cA` | A: the hub's total, GPIO, and I2C currents. |
 | `HW/<hub>/tempC` | °C. |
 | `HW/<hub>/notResponding`, `bulkMode` | Boolean; `AUTO`, `MANUAL`, or `OFF`. |
-| `Tester/Fault` | Text, empty when none: the device tester's latched guard trip. |
-| `Tester/MinV` | V: the lowest hub input while the device tester drove a device. |
+| `Tester/Fault` | Text, empty when none: the Device Tester's latched guard trip. |
+| `Tester/MinV` | V: the lowest hub input while the Device Tester drove a device. |
 | `Tester/<motor>/peakA`, `Tester/<motor>/meanA` | A: the peak and average current of a motor's last hold. |
 
 Each hub reading carries `meta.group` = the hub's name.
 
-### Device tester commands
+### Device Tester commands
 
 `hwSet` drives one device of the **Kinetic Device Tester** OpMode (`HwSetCmd` in `protocol.ts`). The robot refuses it in competition mode and whenever that OpMode is not in INIT or running, and answers a command that carries `req` with a `result` (an `error` sentence when it was refused). The OpMode applies accepted commands on its own thread.
 

@@ -113,6 +113,7 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
   const arm = k.type === 'arm';
   const falls = arm || (k.type === 'lift' && k.gains.gravity === 'STATIC');
   const far = k.type === 'turret' ? 'far end' : 'top';
+  const markFar = k.type === 'turret' ? 'Mark far end' : 'Mark top';
   const upWord = k.type === 'turret' ? 'forward' : 'up';
   const zeroEnd = k.type === 'turret' ? 'one end stop' : k.type === 'arm' ? 'its lower stop' : 'its bottom stop';
   const ticksUnits = k.units === 'ticks';
@@ -169,10 +170,10 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
       </p>
       <div className="mx-actions">
         <button type="button" className="btn small" disabled={current.ticks == null} onClick={() => mark('zero')} data-mech-mark="zero">
-          Mark Zero
+          Mark zero
         </button>
         <button type="button" className="btn small" disabled={current.ticks == null} onClick={() => mark('top')} data-mech-mark="top">
-          Mark {k.type === 'turret' ? 'far end' : 'Top'}
+          {markFar}
         </button>
         {arm && (
           <button type="button" className="btn small" disabled={current.ticks == null} onClick={() => mark('horizontal')} data-mech-mark="horizontal">
@@ -296,7 +297,7 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
               {holdNote}
               <ol className="mx-steps">
                 <li>Put the {label} at {zeroEnd}, then Start.</li>
-                <li>Press Mark Zero, move it slowly all the way to the {far}, and press Mark {k.type === 'turret' ? 'far end' : 'Top'}.</li>
+                <li>Press Mark zero, move it slowly all the way to the {far}, and press {markFar}.</li>
                 {arm && <li>Hold the arm level (horizontal, pointing forward) and press Mark horizontal.</li>}
                 <li>Press STOP when you are done; nothing moves on its own.</li>
               </ol>
@@ -336,7 +337,7 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
           cardKey={jogKey}
           id="jog"
           title="Jog"
-          summary={`Hold to drive the ${label} slowly; let go to stop. Mark Zero and the ${far} as you reach them.`}
+          summary={`Hold to drive the ${label} slowly; let go to stop. Mark zero and the ${far} as you reach them.`}
           test="JOG"
           stopEnds
           mechanism={name}
@@ -346,7 +347,7 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
           howFar={
             k.calibration
               ? 'Inside the soft limits.'
-              : `Inside the window either side of where the first jog started (${JOG_WINDOW_TICKS} ticks unless you change it below), until Zero and the ${far} are marked.`
+              : `Inside the window either side of where the first jog started (${JOG_WINDOW_TICKS} ticks unless you change it below), until zero and the ${far} are marked.`
           }
           cap={JOG_POWER_CAP}
           onBlocks={onBlocks}
@@ -364,7 +365,7 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
               {holdNote}
               <p className="mx-note">
                 <span>
-                  Jog toward {zeroEnd} and Mark Zero, then toward the {far} and Mark {k.type === 'turret' ? 'far end' : 'Top'}. The stall guard stops a motor pushing
+                  Jog toward {zeroEnd} and press Mark zero, then toward the {far} and press {markFar}. The stall guard stops a motor pushing
                   into a stop. If the window ends a jog early, widen it.
                 </span>
               </p>
@@ -418,7 +419,7 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
         {!ticksUnits && (
           <div className="mx-form-grid">
             <NumberField
-              label={`How far it moved from Zero to the ${far}`}
+              label={`How far it moved from zero to the ${far}`}
               unit={k.units}
               min={0}
               value={marks.travel}
@@ -552,7 +553,7 @@ function ServoRange({ name, kinetic: k, issues, dispatch, footer }: MechStepProp
       </div>
       <section className="mx-card" aria-labelledby={`${id}-tester`} data-mech-servo-tester>
         <h3 id={`${id}-tester`} className="mx-card-title">
-          Device tester
+          Device Tester
         </h3>
         <p className="mx-note" id={`${id}-why`}>
           <Icon name="info" size={16} />
@@ -632,11 +633,11 @@ function useTesterGate(): { reason: string | null; text: string; action: ReactNo
     };
   if (!active)
     return {
-      reason: 'INIT the device tester first',
+      reason: 'INIT the Device Tester first',
       text: `The servo moves through "${DEVICE_TESTER_OPMODE}". INIT it to jog and mark the servo; a servo holds its position, so keep hands clear.`,
       action: (
         <button type="button" className={`btn primary small ${busy === 'init' ? 'busy' : ''}`} disabled={!!busy} onClick={() => void act('init', DEVICE_TESTER_OPMODE)} data-mech-tester-init>
-          <Icon name="play" size={14} /> INIT the device tester
+          <Icon name="play" size={14} /> INIT the Device Tester
         </button>
       ),
       faulted,
@@ -646,7 +647,7 @@ function useTesterGate(): { reason: string | null; text: string; action: ReactNo
     text: `"${DEVICE_TESTER_OPMODE}" is ${state?.state === 'RUNNING' ? 'running' : 'in INIT'}. Stop it when you are done, before the next test.`,
     action: (
       <button type="button" className={`btn small ${busy === 'stop' ? 'busy' : ''}`} disabled={!!busy} onClick={() => void act('stop')} data-mech-tester-stop>
-        <Icon name="stop" size={14} /> Stop the device tester
+        <Icon name="stop" size={14} /> Stop the Device Tester
       </button>
     ),
     faulted,

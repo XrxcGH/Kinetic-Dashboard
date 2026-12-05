@@ -7,6 +7,7 @@
 // the only cue. Thresholds are Kinetic design values (stated in each constant's comment), not sourced.
 // Pure module (no React, no store), node-importable, tested in node.
 import { rSquared } from './fit.ts';
+import { listText } from '../../lib/text.ts';
 import type { GainName, MechanismFit } from './mechanismFit.ts';
 import { isCoast, isForward, isQuasistatic, type CharPart, type CharSample, type PreparedRecording } from './preprocess.ts';
 
@@ -281,7 +282,7 @@ export function diagnose(prepared: readonly PreparedRecording[], fit: MechanismF
   if (!fit.kA.valid) {
     out.push(verdict('kA-invalid', 'fail', unreliable('kA', fit.kA.problem), 'kA'));
   } else if (why.length) {
-    out.push(verdict('kA-unreliable', 'warn', `kA unreliable: ${why.join(', ')}. Check for a loose belt or string.`, 'kA'));
+    out.push(verdict('kA-unreliable', 'warn', `kA unreliable: ${listText(why)}. Check for a loose belt or string.`, 'kA'));
   } else if (tooFast) {
     out.push(
       verdict(

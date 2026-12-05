@@ -64,7 +64,7 @@ test('Test Day: the toolbar button opens Practice Match for the practice match s
   const page = read('src/pages/TestDayPage.tsx');
   assert.match(page, /const step = items\.find\(\(it\) => PRACTICE_STEP_RE\.test\(it\.text\)\);/);
   assert.match(page, /navigate\('practice', step \? \{ testday: \{ file: session\.file, itemId: step\.id, step: step\.num \?\? step\.text \} \} : \{\}\)/);
-  assert.match(page, /<Icon name="clock" \/> Practice match\n/);
+  assert.match(page, /<Icon name="clock" \/> Practice Match\n/);
 });
 
 test('Practice page: save, export, session view, Test Day return, robot events, and the Ctrl+Z dialog guard', () => {

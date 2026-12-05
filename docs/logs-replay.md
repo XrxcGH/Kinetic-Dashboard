@@ -1,4 +1,4 @@
-# Logs and replay
+# Logs & Recordings
 
 The **Logs & Recordings** page has three tabs: **Kinetic log**, **Robot log**, and **Recordings**.
 
@@ -46,7 +46,7 @@ In competition mode, Kinetic asks first (**Pull logs over USB?**): only in the p
 Review a match over USB, never over the robot Wi-Fi during a match: the FTC rules allow only the Driver Station on the robot's network then (see [Match rules](controllers.md#match-rules)). The match logs and the robot log stay on the Control Hub, so after the match:
 
 1. In the pit, plug the Control Hub into the laptop with a USB data cable (some cables only charge).
-2. Open **Logs & Recordings → Robot log**, choose **USB: device files**, and pick the Control Hub.
+2. Open **Logs & Recordings > Robot log**, choose **USB: device files**, and pick the Control Hub.
 3. **Open** the match log from `FIRST/matchlogs`, or the robot log.
 4. Narrow it down with **OpMode run**, **From** and **To**, or the saved searches (`battery`, `not responding`, `lynx`, and the others).
 5. For the Driver Station's side, plug in the Driver Hub or Driver Station phone the same way and open its log.
@@ -95,7 +95,7 @@ Under the plot, the **Events** list shows what happened during the recording, in
 - **Link or fault**: a fault Kinetic latched (for example **Possible brownout: Control Hub**), **Link lost**, and **Link back after 3.2 s**.
 - **Hub warning**: a warning the SDK raised about a hub, with Kinetic's suggested fix.
 - **Low hub input**: a hub's lowest input fell to 9 V or less.
-- **Device Tester fault**: the device tester's guard stopped a test.
+- **Device Tester fault**: the Device Tester's guard stopped a test.
 
 Click an event (or press **Enter** or **Space** on it) to zoom the plot to 5 seconds either side of it; double-click the plot to see the whole recording again. The robot-log button on an event opens the **Robot log** at that time.
 
@@ -105,7 +105,7 @@ While it records, Kinetic writes marks into the recording as things happen, and 
 
 | Kind | Written when |
 |---|---|
-| **Practice match** | A [practice match](practice-match.md) starts (by hand, or by the AUTO OpMode it followed), enters AUTO, the transition, or TELEOP, sees the TELEOP OpMode start, ends, or is stopped early (**Match aborted**). |
+| **Practice match** | A [practice match](practice-match.md) starts (by hand, or from an Autonomous OpMode, as in "Practice match started by the Autonomous OpMode"), enters AUTO, the transition, or TELEOP, sees a TeleOp OpMode start ("TeleOp OpMode started 1.4 s after TELEOP began"), ends (**Match ended**), or is stopped early (**Match aborted**). |
 | **Cue** | A timer cue of the season rules, such as the endgame, with the time left. |
 | **Shot** | A shot is logged on the [Shooter & Vision](shooter-vision.md#shot-session) page. |
 | **Robot mark** | Your robot code logs a message with the source `mark` (see [Robot API](robot-api.md#game-counts)). |

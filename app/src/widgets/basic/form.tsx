@@ -93,7 +93,7 @@ export function TopicPicker({
         className="input mono bw-picker"
         list={id}
         value={value ?? ''}
-        placeholder={placeholder ?? 'Topic name, e.g. Drive/Heading'}
+        placeholder={placeholder ?? 'Topic name, such as Drive/Heading'}
         onChange={(e) => onChange(e.target.value)}
         spellCheck={false}
         autoComplete="off"
@@ -126,7 +126,7 @@ export function TunablePicker({ value, onChange, types }: { value: string | unde
         className="input mono bw-picker"
         list={id}
         value={value ?? ''}
-        placeholder="Tunable, e.g. Constants.Arm.kP"
+        placeholder="Tunable, such as Constants.Arm.kP"
         onChange={(e) => onChange(e.target.value)}
         spellCheck={false}
         autoComplete="off"

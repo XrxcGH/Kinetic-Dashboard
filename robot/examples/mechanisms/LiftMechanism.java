@@ -18,8 +18,8 @@ import com.qualcomm.robotcore.hardware.VoltageSensor;
  * <p>Call {@code init(hardwareMap)} once, then {@code update()} every loop: it finds zero first (see home()), then
  * moves to the target given by {@code goTo(...)} or {@code command(...)}.
  *
- * <p>Zero carries over: the encoder is never reset and the zero is kept in a static field, so teleop keeps the zero
- * autonomous found and does not home again. After the robot is power cycled it homes on the first update().
+ * <p>Zero carries over: the encoder is never reset and the zero is kept in a static field, so TeleOp keeps the
+ * zero that autonomous found and does not home again. After the robot is power cycled it homes on the first update().
  *
  * <p>The gains are volts for motors in RUN_WITHOUT_ENCODER, which init() sets. If other code switches these motors to
  * RUN_USING_ENCODER, the hub runs its own speed loop under this one and the gains no longer fit.
@@ -56,7 +56,7 @@ public class LiftMechanism {
         }
     }
 
-    private static int zeroTicks; // encoder reading at zero, kept from autonomous into teleop
+    private static int zeroTicks; // encoder reading at zero, kept from autonomous into TeleOp
     private static boolean homed;
 
     private final KineticMechanismControl control =

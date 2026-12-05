@@ -1064,7 +1064,9 @@ final class FtcDriveIO implements DriveIO {
                     vy = l.getField("velY_mmS");
                     vh = l.getField("velHeading_radS");
                 }
-                if (encoders == null && localizer == null) return "This OctoQuad driver has no reads Kinetic knows.";
+                if (encoders == null && localizer == null) {
+                    return "This OctoQuad driver has no read method that Kinetic knows.";
+                }
                 dev = d;
                 return null;
             } catch (Throwable e) {

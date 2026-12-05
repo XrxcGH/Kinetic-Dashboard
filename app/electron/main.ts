@@ -263,7 +263,7 @@ function createWindow() {
       noLink: true,
       title: PRODUCT,
       message: 'You have unsaved changes in the Code Editor.',
-      detail: 'Press Cancel, then save them (Ctrl+S), to keep them.',
+      detail: `Press Cancel, then save them (${process.platform === 'darwin' ? '⌘S' : 'Ctrl+S'}), to keep them.`,
     });
     if (r === 0) ev.preventDefault();
     // Cancel ends a quit that may have been a Restart now: it must not relaunch on a later close.

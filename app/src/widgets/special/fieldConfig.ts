@@ -44,7 +44,7 @@ export interface FieldConfig {
   mirror: boolean;
   /**
    * Robot footprint override (in).  undefined = the robot code's size (pose meta, then a route plan), else the Auto
-   * Builder project's, else the app default, else 18 x 18.
+   * Builder project's, else the app default, else 18 × 18.
    */
   robotW?: number;
   robotL?: number;
@@ -199,14 +199,14 @@ export function ghostAgeText(ageMs: number): string {
 
 /**
  * The vision ghost in words, for the info box, the rows under the field, and the canvas's accessible name (VISION V3:
- * "the legend shows the age"): "Limelight vs Robot: 0.3 in, 0.8°, 0.3 s old", or "Limelight, 0.3 s old" when there is
+ * "the legend shows the age"): "Limelight vs. Robot: 0.3 in, 0.8°, 0.3 s old", or "Limelight, 0.3 s old" when there is
  * no main pose to compare with (a comma, so the row "Vision ghost: Limelight, 0.3 s old" has one colon).  `cmp` holds
  * the main pose's label, the distance in inches, and the heading difference in degrees; an unknown age (no robot clock
  * yet) leaves the age out.
  */
 export function ghostReadoutText(label: string, cmp: { main: string; d: number; dh: number } | null, ageMs?: number): string {
   const age = ageMs != null && Number.isFinite(ageMs) ? ghostAgeText(ageMs) : '';
-  if (cmp) return `${label} vs ${cmp.main}: ${cmp.d.toFixed(1)} in, ${cmp.dh.toFixed(1)}°${age ? `, ${age}` : ''}`;
+  if (cmp) return `${label} vs. ${cmp.main}: ${cmp.d.toFixed(1)} in, ${cmp.dh.toFixed(1)}°${age ? `, ${age}` : ''}`;
   return age ? `${label}, ${age}` : label;
 }
 
@@ -288,7 +288,7 @@ export type RobotSizeSource = 'widget' | 'robot' | 'route' | 'project' | 'app' |
 /**
  * The robot footprint to draw: the widget's own size when set, else the size the robot code publishes (the main pose
  * topic's meta, then the first route plan with a robot), else the Auto Builder project's robot (bumpers included), else
- * the app default, else 18 x 18 in (the FTC maximum).
+ * the app default, else 18 × 18 in (the FTC maximum).
  */
 export function robotSizeOf(
   c: Pick<ResolvedFieldConfig, 'robotW' | 'robotL' | 'appRobot' | 'projectRobot'>,

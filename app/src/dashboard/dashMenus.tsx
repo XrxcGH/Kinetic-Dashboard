@@ -73,7 +73,7 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
         {
           label: 'Open the default tabs as a new layout',
           icon: <DashIcon name="layout" />,
-          desc: 'Your tabs stay; switch back in Settings → Layouts',
+          desc: 'Your tabs stay; switch back in Settings > Layouts',
           onSelect: () => void c.openDefaultsAsNew(),
         },
         { label: 'Reset to the default layout…', icon: <DashIcon name="reset" />, danger: true, onSelect: () => void c.resetDefault() },

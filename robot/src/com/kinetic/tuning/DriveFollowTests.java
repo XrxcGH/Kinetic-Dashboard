@@ -259,7 +259,7 @@ final class DriveFollowTests {
 
         @Override
         String phaseName() {
-            if (phase == REPOSITION) return "repositioning: B resumes";
+            if (phase == REPOSITION) return "repositioning: press B to resume";
             return "pass " + (pass + 1) + (sign > 0 ? ", out" : ", back");
         }
 

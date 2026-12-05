@@ -620,7 +620,7 @@ public final class KineticCore {
         return ok;
     }
 
-    /** Creates the flag file (votes unchanged). True when it exists afterwards. */
+    /** Creates the flag file (votes unchanged). True when it exists afterward. */
     private boolean writeCompetitionFlagFileOnly() {
         File f = competitionFlagFile;
         if (f == null) return false;

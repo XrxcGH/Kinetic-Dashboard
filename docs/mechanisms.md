@@ -19,9 +19,9 @@ To try it without a robot, run the simulator with its mechanisms (`--profile mec
 A plan for one practice session per mechanism. Do the first mechanism you need to score with first.
 
 1. **Before power.** Charge the battery. Check by hand that the mechanism moves freely end to end, with nothing rubbing, and that cables reach.
-2. **Names and wiring.** On [Hardware](hardware.md), start the device tester and run a **Sign check** on each motor, and the **Paired motors** nudge for two motors on one mechanism. Stop the device tester when you are done.
+2. **Names and wiring.** On [Hardware](hardware.md), start the Device Tester and run a **Sign check** on each motor, and the **Paired motors** nudge for two motors on one mechanism. Stop the Device Tester when you are done.
 3. **Type and Devices.** On **Mechanisms**, click **New mechanism**, pick the type, give it a Java name, then pick its motors, encoder, followers, and limit switch.
-4. **INIT Mechanism Tuning**, tick **Robot on blocks / mechanism free to move**, and work down the steps on the left: **Calibrate**, **Check**, **Tune**, and **Save**.
+4. **INIT Mechanism Tuning**, check **Robot on blocks / mechanism free to move**, and work down the steps on the left: **Calibrate**, **Check**, **Tune**, and **Save**.
 5. **Deploy and try it.** Build and deploy, run an OpMode of yours that uses the new class, and watch the **Live** card settle at each named position.
 6. **Retune with the game piece loaded.** Every value the page fills in is a starting point.
 
@@ -53,7 +53,7 @@ Every guard is enforced on the robot; the page only shows it.
 - **Time cap.** Every test has one; a step on a mechanism with hard stops gets 4 s.
 - **Restore.** Each test records every motor's run mode, direction, and zero-power behavior, sets RUN_WITHOUT_ENCODER and BRAKE (FLOAT while the mechanism is moved by hand), and puts all three back when the test ends, faults, or the OpMode stops. Nothing on the robot changes for good.
 
-The page also refuses to start a test while it is not connected to the live robot (a replay does not count), while competition mode is on, while **Kinetic Mechanism Tuning** is not in INIT or running, or while **Robot on blocks / mechanism free to move** is not ticked.
+The page also refuses to start a test while it is not connected to the live robot (a replay does not count), while competition mode is on, while **Kinetic Mechanism Tuning** is not in INIT or running, or while **Robot on blocks / mechanism free to move** is not checked.
 
 ## Type
 
@@ -87,8 +87,8 @@ Calibrate finds where zero and the far end are, so positions can be in inches or
 
 | Card | What you do |
 |---|---|
-| **Sweep by hand** | Nothing is powered: the motors float while you move the mechanism from end stop to end stop. Press **Mark Zero** at the bottom (or start), **Mark Top** at the far end, and, on an arm, **Mark horizontal** with the arm level and pointing forward. The marks come from the encoder's live reading. |
-| **Can't move it by hand?** | Hold to jog it slowly up or down (at most 20% power) and mark Zero and Top as you reach them. Until both are marked, it stays inside a window of 300 ticks either side of where the first jog started (you can widen it). |
+| **Sweep by hand** | Nothing is powered: the motors float while you move the mechanism from end stop to end stop. Press **Mark zero** at the bottom (or start), **Mark top** at the far end (**Mark far end** on a turret), and, on an arm, **Mark horizontal** with the arm level and pointing forward. The marks come from the encoder's live reading. |
+| **Can't move it by hand: jog it with the motors at low power** | Hold to jog it slowly up or down (at most 20% power) and mark zero and the top as you reach them. Until both are marked, it stays inside a window of 300 ticks either side of where the first jog started (you can widen it). |
 | **Marks and travel** | Type how far it moved from Zero to Top (for example 27 in, or 120°). Kinetic works out the ticks per unit. Sweep twice: the two sweeps must agree within 3%. |
 | **Soft limits** | The lower and upper limits, and **Max power in your code**. Kinetic proposes limits 3% inside each end stop (**Use the proposal**). Tests and the generated code never drive past them. |
 
@@ -205,7 +205,7 @@ Homing drives at 1.5 V; stall homing stops when the encoder moves no faster than
 - **Spin-up**: the ramp gives kS and kV, so most of the voltage comes from feedforward, and kP only fixes what is left.
 - **Recovery**: raise kP until the speed comes back quickly after each shot without swinging above and below the target. Watch the graph while you feed game pieces.
 - **Wait for it**: in your code, feed a game piece only when `atTarget()` is true.
-- **Shot tables**: the [Shooter and vision](shooter-vision.md) page builds a table of speeds by distance.
+- **Shot tables**: the [Shooter & Vision](shooter-vision.md) page builds a table of speeds by distance.
 
 **Hub PIDF (legacy).** Many flywheels use the hub's own velocity loop: `setVelocity` in RUN_USING_ENCODER with `setVelocityPIDFCoefficients`. That keeps working, and the **Flywheel tuner** widget tunes it (see [Tuning](tuning.md#tuning-widgets-on-the-dashboard)). Kinetic's flywheel path uses volt gains in RUN_WITHOUT_ENCODER instead: its units are known and it is compensated for the battery. Do not mix the two on one motor.
 
@@ -226,6 +226,6 @@ A REV hub reports a motor's velocity as a 16-bit number, so a very fast, high-re
 | The hold probe says it never drifted down | Friction, a spring, or surgical tubing holds it up. | Check it moves freely by hand, then probe again. |
 | The hold volts change along the travel | A spring or surgical tubing pulls on it. | Tune at the height you score from, or remove the spring and probe again. |
 | A test stops with "released" | You let go of the hold button. | Keep holding the button (or **Enter**) until the test finishes. |
-| A test does not start | See the Safety card: the robot is not connected, **Kinetic Mechanism Tuning** is not in INIT, the battery is below 12.0 V, or the on-blocks box is not ticked. | Fix what the card names. |
+| A test does not start | See the Safety card: the robot is not connected, **Kinetic Mechanism Tuning** is not in INIT, the battery is below 12.0 V, or the on-blocks box is not checked. | Fix what the card names. |
 
 For the robot's own messages, see [Troubleshooting](troubleshooting.md).

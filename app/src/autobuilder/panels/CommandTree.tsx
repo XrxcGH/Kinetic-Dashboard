@@ -7,6 +7,7 @@
 // group (or go to its parent), Home/End, Enter edits the step, Delete removes it, Alt+Up/Down moves it, Alt+Right puts it
 // into the group above, Alt+Left takes it out of its group, Shift+F10 opens the step menu.
 import { shortcutLabel } from '../../lib/platform';
+import { plural } from '../../lib/text';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import type { KAuto, KCommandNode } from '@shared/protocol';
 import { PopupMenu, type MenuEntry } from '../../components/Menu';
@@ -369,7 +370,7 @@ export function CommandTreeEditor(p: CommandTreeEditorProps) {
                 aria-posinset={row.posInSet}
                 aria-selected={sel}
                 aria-expanded={group ? !isCollapsed : undefined}
-                aria-label={`${nodeLabel(n)}${group ? `, ${(n as { children: KCommandNode[] }).children.length} steps` : ''}${row.isDeadline ? ', the deadline' : ''}${span ? `, ${formatSeconds(span.t1 - span.t0)}` : ''}${iss.length ? `, ${iss.length} ${iss.length === 1 ? 'problem' : 'problems'}` : ''}`}
+                aria-label={`${nodeLabel(n)}${group ? `, ${plural((n as { children: KCommandNode[] }).children.length, 'step')}` : ''}${row.isDeadline ? ', the deadline' : ''}${span ? `, ${formatSeconds(span.t1 - span.t0)}` : ''}${iss.length ? `, ${plural(iss.length, 'problem')}` : ''}`}
                 tabIndex={tab}
                 className={`ab-cmd${sel ? ' selected' : ''}${group ? ' group' : ''}${drag && samePath(drag, row.path) ? ' dragging' : ''}${drop?.key === key ? ` drop-${drop.zone}` : ''}`}
                 style={{ ['--d' as string]: row.depth - 1 }}
@@ -435,7 +436,7 @@ export function CommandTreeEditor(p: CommandTreeEditorProps) {
                   {row.isDeadline && <span className="ab-tag">Deadline</span>}
                   {group && (
                     <span className="ab-cmd-count muted">
-                      {(n as { children: KCommandNode[] }).children.length} {(n as { children: KCommandNode[] }).children.length === 1 ? 'step' : 'steps'}
+                      {plural((n as { children: KCommandNode[] }).children.length, 'step')}
                     </span>
                   )}
                   <span className="ab-cmd-spacer" />

@@ -80,7 +80,7 @@ export function checkRows(rows: ShotRow[], minV: number, maxV: number): RowProbl
   if (isSorted(rows)) {
     for (let i = 1; i < rows.length; i++) {
       if (rows[i].v < rows[i - 1].v) {
-        out.push({ row: i, level: 'warn', text: `Row ${i + 1}: speed goes down as the distance goes up. Usually farther needs faster.` });
+        out.push({ row: i, level: 'warn', text: `Row ${i + 1}: speed goes down as the distance goes up. A farther shot usually needs more speed.` });
       }
     }
   }

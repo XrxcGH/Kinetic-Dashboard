@@ -360,8 +360,8 @@ function TunablesCard({ width }: WidgetProps<TunableListConfig>) {
       type="button"
       className="btn icon small ghost"
       onClick={() => navigate('tunables')}
-      title="Open Tunables page"
-      aria-label="Open Tunables page"
+      title="Open the Tunables page"
+      aria-label="Open the Tunables page"
     >
       <Icon d={OPEN_PAGE_ICON} size={14} />
     </button>

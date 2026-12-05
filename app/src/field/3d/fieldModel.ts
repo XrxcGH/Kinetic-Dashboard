@@ -9,9 +9,9 @@
 // AprilTags (C6): tag poses come from the four sticker plates (center, normal, 17 x 5 in) plus the SDK offsets along the
 // sticker, ids ascending from left to right as seen by someone facing the cell's opening (audience cells from the
 // audience, far cells from the far wall): +x for the audience cells, -x for the far ones. That rule does not change when
-// a cell tips. The real order is not in the CAD, so every tag carries the note "Tag order on the sticker not yet checked
-// on a real field". When `field/tagLayouts.ts` (VISION V13) gives tag poses, they should come from it instead. Tags are
-// drawn as bordered squares with the id (C15), not patterns.
+// a cell tips. The real order is not in the CAD, so every tag carries the note "The tag order on the sticker has not
+// been checked on a real field yet". When `field/tagLayouts.ts` (VISION V13) gives tag poses, they should come from it
+// instead. Tags are drawn as bordered squares with the id (C15), not patterns.
 //
 // Pure and framework-free: no DOM, no React; relative runtime imports carry the .ts suffix so node --test imports it.
 import { FIELD_PRESETS, fieldPreset } from '../presets/index.ts';

@@ -187,7 +187,7 @@ async function revert(dirArg: unknown, hashArg: unknown): Promise<CommandResult>
   // Never start on top of a revert or cherry-pick another git tool left stopped or part-way: aborting ours would roll
   // that back (to where its sequence started), and --quit would drop the rest of it.
   if ((await sequencerBusy(dir, 'REVERT_HEAD')) || (await sequencerBusy(dir, 'CHERRY_PICK_HEAD')) || (await sequenceInProgress(dir)))
-    return fail('Another revert or cherry-pick is in progress. Finish it (or abort it) in your git tool first.');
+    return fail('Another revert or cherry-pick is in progress. Finish it (or abort it) in your Git tool first.');
   const st = await git(dir, ['status', '--porcelain'], 20_000);
   if (st.ok && st.stdout.trim()) return fail('Commit or put aside your uncommitted changes first.');
   // A merge commit has two parents; reverting it needs a choice of side (-m), which Undo does not guess.
@@ -225,7 +225,7 @@ async function revert(dirArg: unknown, hashArg: unknown): Promise<CommandResult>
 }
 
 const NO_IDENTITY =
-  'Nothing was changed: git does not know your name and email yet, so it cannot make the undo commit. Set user.name and user.email (ask a mentor, or run git config --global user.name "Your Name" and git config --global user.email "you@example.com"), then try again.';
+  'Nothing was changed: Git does not know your name and email yet, so it cannot make the undo commit. Set user.name and user.email (ask a mentor, or run git config --global user.name "Your Name" and git config --global user.email "you@example.com"), then try again.';
 
 /** A new branch from the current commit (or from `from`), switched to. */
 async function createBranch(dirArg: unknown, nameArg: unknown, fromArg?: unknown): Promise<CommandResult> {
@@ -314,7 +314,7 @@ async function stashPop(dirArg: unknown, refArg?: unknown, hashArg?: unknown): P
   const which = ref ?? 'stash@{0}';
   if (hash) {
     const now = await git(dir, ['rev-parse', '-q', '--verify', which], 10_000);
-    if (!now.ok || now.stdout.trim() !== hash) return fail('The list of put-aside changes changed (another git tool changed it). Check the list again and try again.');
+    if (!now.ok || now.stdout.trim() !== hash) return fail('The list of put-aside changes changed (another Git tool changed it). Check the list again and try again.');
   }
   const topR = await git(dir, ['rev-parse', '--show-toplevel'], 10_000);
   const top = topR.ok && topR.stdout.trim() ? path.resolve(topR.stdout.trim()) : dir;
@@ -336,7 +336,7 @@ async function stashPop(dirArg: unknown, refArg?: unknown, hashArg?: unknown): P
   ]);
   // Without these, a conflict could not be undone safely (an empty HEAD list would delete files that are in it).
   if (!tracked.ok || !stagedR.ok || !dirtyR.ok || !headR.ok || !stashTreeR.ok || !indexR.ok || !othersR.ok)
-    return fail('Kinetic could not read the state of this folder in git (it may be busy or very large), so nothing was brought back. Try again in a moment.');
+    return fail('Kinetic could not read the state of this folder in Git (it may be busy or very large), so nothing was brought back. Try again in a moment.');
   const newFiles = zList(untracked);
   const trackedList = zList(tracked);
   const touched = [...new Set([...trackedList, ...newFiles])];
@@ -439,7 +439,7 @@ async function stashPop(dirArg: unknown, refArg?: unknown, hashArg?: unknown): P
     if (marked.length)
       parts.push(`${listNames(marked)} ${one(marked.length, 'has', 'have')} conflict markers (<<<<<<<) in ${one(marked.length, 'it', 'them')}: fix ${one(marked.length, 'that file', 'those files')} by hand, or ask a mentor.`);
     if (unplaced.length)
-      parts.push(`git could not decide where ${listNames(unplaced)} ${one(unplaced.length, 'belongs', 'belong')}, so ${one(unplaced.length, 'it is', 'they are')} left half-merged: ask a mentor to sort ${one(unplaced.length, 'it', 'them')} out.`);
+      parts.push(`Git could not decide where ${listNames(unplaced)} ${one(unplaced.length, 'belongs', 'belong')}, so ${one(unplaced.length, 'it is', 'they are')} left half-merged: ask a mentor to sort ${one(unplaced.length, 'it', 'them')} out.`);
     if (rest.length)
       parts.push(
         `${listNames(rest)} still ${one(rest.length, 'has', 'have')} some of the put-aside edits: close any program that is using ${one(rest.length, 'it', 'them')}, then change ${one(rest.length, 'it', 'them')} back to the last commit, or ask a mentor.`,
@@ -486,7 +486,7 @@ async function stashPop(dirArg: unknown, refArg?: unknown, hashArg?: unknown): P
       // change at all.
       if (files.length && !files.some((f) => touchedSet.has(f)))
         parts.push(
-          `${listNames(files)} ${one(files.length, 'is', 'are')} marked to be added to git without ${one(files.length, 'its', 'their')} content, and git cannot bring changes back over that. Commit ${one(files.length, 'it', 'them')}, or unstage ${one(files.length, 'it', 'them')} (git reset), first.`,
+          `${listNames(files)} ${one(files.length, 'is', 'are')} marked to be added to Git without ${one(files.length, 'its', 'their')} content, and Git cannot bring changes back over that. Commit ${one(files.length, 'it', 'them')}, or unstage ${one(files.length, 'it', 'them')} (git reset), first.`,
         );
       else if (localB.length)
         parts.push(`You have uncommitted changes to ${files.length ? listNames(files) : 'files'} that the put-aside changes also change. Commit or put aside your changes first.`);
@@ -520,7 +520,7 @@ async function stashPop(dirArg: unknown, refArg?: unknown, hashArg?: unknown): P
       );
     const said = r.stderr.split(/\r?\n/).find((l) => /^(error|fatal):/i.test(l.trim()))?.trim();
     return fail(
-      `Kinetic could not bring these changes back${because}, so nothing was brought back. They are still in the list. ${locked ? 'Close that program, then try again.' : `Try again, or ask a mentor${said ? ` (git said: ${said})` : ''}.`}${await restoredNote()}`,
+      `Kinetic could not bring these changes back${because}, so nothing was brought back. They are still in the list. ${locked ? 'Close that program, then try again.' : `Try again, or ask a mentor${said ? ` (Git said: ${said})` : ''}.`}${await restoredNote()}`,
     );
   }
   const left = await undoPop([]);

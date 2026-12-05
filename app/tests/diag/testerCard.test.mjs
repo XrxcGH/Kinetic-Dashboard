@@ -179,7 +179,7 @@ test('a latched fault shows its message and Clear; every hold button is blocked 
   assert.doesNotMatch(clear[0], /disabled/);
   const id = /<span class="sp-tester-fault-text" id="([^"]+)"/.exec(html)?.[1];
   assert.ok(id, 'the message has an id');
-  const blocked = buttonsWith(html, 'Press Clear to run again');
+  const blocked = buttonsWith(html, 'Clear the fault to run again');
   assert.equal(blocked.length, 2, 'the motor and the continuous servo; the servo card has no hold button');
   for (const b of blocked) {
     assert.match(b, /disabled=""/);
@@ -207,7 +207,7 @@ test('a fault left from a stopped tester is not shown', async () => {
   await connect({ state: null, values: { 'Tester/Fault': TRIP } });
   const html = render();
   assert.doesNotMatch(html, /sp-tester-fault/);
-  assert.match(html, /Start device tester/);
+  assert.match(html, /Start Device Tester/);
 });
 
 test('Current checks can be turned off only while the tester runs; the limit field stays editable', async () => {
@@ -237,7 +237,7 @@ test('competition mode: the tester cannot start and nothing is sent', async () =
   const sock = await connect({ state: null });
   M.useRobot.getState().setCompetitionLocal(true);
   const html = render();
-  const start = buttonsWith(html, 'Start device tester');
+  const start = buttonsWith(html, 'Start Device Tester');
   assert.equal(start.length, 1);
   assert.match(start[0], /disabled=""/);
   assert.equal(sock.sent.filter((m) => m.t === 'hwSet').length, 0);
@@ -273,7 +273,7 @@ test('Off needs a confirmation that names the risk; the limit range and the low-
 
 test('Settings > Network > Robot health has the Device tester current limit with the tester range', () => {
   const src = read('pages/settings/NetworkTab.tsx');
-  assert.match(src, /label="Device tester current limit \(A\)"/);
+  assert.match(src, /label="Device Tester current limit \(A\)"/);
   assert.match(src, /range=\{TESTER_LIMIT_AMPS_RANGE\} onCommit=\{\(v\) => void setDiagSetting\('testerLimitAmps', v\)\}/);
   assert.match(src, /void setDiagSetting\('testerLimitAmps', DIAG_SETTING_DEFAULTS\.testerLimitAmps\);/);
   assert.match(src, /diag\.testerLimitAmps === DIAG_SETTING_DEFAULTS\.testerLimitAmps/);

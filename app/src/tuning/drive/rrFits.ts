@@ -199,13 +199,13 @@ export function lateralRampFit(
     suggestExclude: [],
   });
   if (perpEncoders.length === 0) {
-    return empty('No perpendicular (strafe) encoder was found. RAMP_LATERAL needs dead wheels, a Pinpoint, or an OTOS.');
+    return empty('No perpendicular (strafe) encoder was found. The lateral ramp needs dead wheels, a Pinpoint, or an OTOS.');
   }
   if (!(Number.isFinite(inputs.kV) && inputs.kV > 0) || !Number.isFinite(inputs.kS)) {
-    return empty('RAMP_LATERAL needs kS and kV from RAMP_FORWARD first.');
+    return empty('The lateral ramp needs kS and kV from the forward ramp first.');
   }
   if (!(Number.isFinite(inputs.inPerTick) && inputs.inPerTick !== 0)) {
-    return empty('RAMP_LATERAL needs inPerTick from PUSH_FORWARD first.');
+    return empty('The lateral ramp needs inches per tick from the forward push first.');
   }
   const volts = lateralAppliedVoltage(log.volts, powers);
   const [s, e] = rrTrimRange(n);
@@ -443,7 +443,7 @@ export function angularRampDeadWheels(
       ...fitThroughOrigin([], []),
       ok: false,
       code: 'too-few',
-      reason: 'The track width needs kS and kV from RAMP_FORWARD first.',
+      reason: 'The track width needs kS and kV from the forward ramp first.',
       x: [],
       y: [],
       source: [],
