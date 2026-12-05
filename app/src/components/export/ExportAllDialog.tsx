@@ -12,7 +12,7 @@ import { Switch } from '../Switch';
 import { navigate } from '../../lib/nav';
 import { fitScale, type ExportScale } from '../../lib/pngBytes';
 import { canvasToPng } from '../../lib/pngExport';
-import { errorText } from '../../lib/text';
+import { errorText, plural } from '../../lib/text';
 import { renderContactSheet, renderRouteSheet, routeSheetLayout, thumbnailOf, type ContactThumb } from '../../field/fieldSheet';
 import { allianceWord, mergeRouteSources, routeFileName, routeSheetTitle, uniqueFileNames, type Alliance } from '../../field/fieldSheetLayout';
 import { exportSaveMany } from './exportActions';
@@ -60,8 +60,6 @@ function alliancesFor(s: RouteSheetSource, choice: AllianceChoice): (Alliance | 
   if (!s.perAlliance) return [null];
   return choice === 'both' ? ['red', 'blue'] : [choice];
 }
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Lets the browser paint between sheets (a status line updates; the window stays responsive). */
 const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -177,7 +175,7 @@ export function ExportAllDialog({ title = 'Export all routes as PNG', onClose, l
             Cancel
           </button>
           <button type="button" className="btn primary" onClick={() => void onSave()} disabled={busy || loading || imageCount === 0}>
-            {imageCount > 0 ? `Save ${plural(imageCount, 'image', 'images')}…` : 'Save images…'}
+            {imageCount > 0 ? `Save ${plural(imageCount, 'image')}…` : 'Save images…'}
           </button>
         </>
       }

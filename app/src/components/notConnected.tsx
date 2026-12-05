@@ -64,7 +64,7 @@ export function useNotConnectedText(what: string): NotConnectedText {
       title: 'Competition mode is on',
       hint:
         `${PRODUCT} does not connect to the robot while competition mode is on, so ${what} can't show here. ` +
-        `Turn it off in ${COMPETITION_SETTINGS_PLACE}, or with Turn off on the banner above.`,
+        `Turn it off in ${COMPETITION_SETTINGS_PLACE}, or with “Turn off” on the banner above.`,
     };
   if (competition === 'robot')
     return {

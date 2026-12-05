@@ -21,6 +21,7 @@ import { teamLabel, teamLine } from '../lib/teamIdentity';
 import { navigate } from '../lib/nav';
 import { useDiagFaults, type DiagFault } from '../robot/diagFaults';
 import { clockHM, FAULT_LABEL } from '../robot/hubs';
+import { plural } from '../lib/text';
 import { Icon } from '../components/icons';
 import './shell.css';
 // side effect: the robot health watcher latches app-side faults on every page (this bar is always mounted)
@@ -44,11 +45,11 @@ function faultChipText(faults: readonly DiagFault[]): { text: string; label: str
   if (!f) return null;
   const more = faults.length - 1;
   const text = `${FAULT_LABEL[f.kind]} ${clockHM(f.at)}${more ? ` (+${more})` : ''}`;
-  const moreText = more ? ` ${more} more ${more === 1 ? 'fault' : 'faults'}.` : '';
+  const moreText = more ? ` ${plural(more, 'more fault')}.` : '';
   const what = f.what.trim() ? `, ${f.what.trim()}` : '';
   return {
     text,
-    label: `Fault: ${text}${what}.${moreText} Open the Hubs card on the Hardware page`,
+    label: `Fault: ${text}${what}.${moreText} Opens the Hubs card on the Hardware page.`,
     // the message already names the fault and the hub or motor ("Possible brownout: Expansion Hub 2 input fell to ...")
     tip: `At ${clockHM(f.at)}: ${f.message}${moreText} Click to open the Hubs card on the Hardware page.`,
   };

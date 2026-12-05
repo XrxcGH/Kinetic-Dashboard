@@ -133,7 +133,7 @@ export function TunablePicker({
   }, [byId, q, accept, score]);
   return (
     <div className="col" style={{ gap: 6, minWidth: 0 }}>
-      <input className="input" placeholder="Search tunables (e.g. FLYWHEEL P, kP, PIDF)…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search tunables" />
+      <input className="input" placeholder="Search tunables (for example kP or FLYWHEEL P)…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search tunables" />
       <select className="select" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} style={{ width: '100%' }} aria-label="Tunable">
         <option value="">{autoLabel ?? '(automatic)'}</option>
         {value && !byId[value] && <option value={value}>{value} (not on the robot)</option>}
