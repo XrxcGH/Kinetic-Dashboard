@@ -143,7 +143,7 @@ function validDate(y: number, mo: number, d: number, h: number, mi: number, s: n
 
 /** Lower = better.  Vendor JDKs before the IDE's bundled runtime (Android Studio's JBR is broken on some machines). */
 const SOURCE_RANK: Record<string, number> = {
-  Adoptium: 0, Microsoft: 0, Zulu: 1, Oracle: 1, Corretto: 1, System: 1, JAVA_HOME: 2, PATH: 2, 'Gradle toolchain': 3, 'Android Studio': 4,
+  Adoptium: 0, Microsoft: 0, Zulu: 1, Oracle: 1, Corretto: 1, System: 1, Homebrew: 1, JAVA_HOME: 2, PATH: 2, 'Gradle toolchain': 3, 'Android Studio': 4,
 };
 const majorRank = (m: number) => (m === 17 ? 0 : m === 21 ? 1 : m > 21 ? 2 + (m - 21) : 50 - m);
 

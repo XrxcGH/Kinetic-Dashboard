@@ -8,7 +8,7 @@ import { isDeviceLogDir, isDevicePullPath, usbDeviceFolder, usbLocalName } from 
 import { parseDevices, parseLsLong } from '../lib/parse';
 import { startProc } from './proc';
 import { detectTools } from './tools';
-import { absPath, exists, notOption, run, str, type Handler } from './util';
+import { absPath, exists, isMac, notOption, run, str, type Handler } from './util';
 
 /** applicationId of every FTC SDK project (build.common.gradle) and its launcher activity (FtcRobotController manifest). */
 export const RC_PACKAGE = 'com.qualcomm.ftcrobotcontroller';
@@ -16,7 +16,13 @@ export const RC_ACTIVITY = 'org.firstinspires.ftc.robotcontroller.internal.Permi
 
 function adb(): string {
   const p = detectTools().adb;
-  if (!p) throw new Error('adb was not found. Install the Android SDK platform-tools (Android Studio installs them).');
+  if (!p) {
+    throw new Error(
+      isMac
+        ? 'adb was not found. Install Android Studio and open it once (it installs the Android SDK platform-tools), or run brew install --cask android-platform-tools.'
+        : 'adb was not found. Install the Android SDK platform-tools (Android Studio installs them).',
+    );
+  }
   return p;
 }
 function serialArgs(serial: unknown): string[] {
