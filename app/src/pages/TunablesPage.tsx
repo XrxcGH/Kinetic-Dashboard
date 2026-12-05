@@ -47,7 +47,7 @@ import { scrollBehavior } from '../lib/a11y';
 import { NotConnected } from '../components/notConnected';
 import { PRODUCT } from '@shared/names';
 import { plural } from '../lib/text';
-import { shortcutLabel } from '../lib/platform';
+import { isModKey, shortcutLabel } from '../lib/platform';
 import { restartAnimation } from '../lib/dom';
 import '../components/tunables/tunables.css';
 import { LINE_ICONS, LineIcon, type LineIconProps } from '../components/LineIcon';
@@ -503,7 +503,7 @@ export default function TunablesPage() {
   // Ctrl+F (Cmd+F on macOS) focuses the search box.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+      if (isModKey(e) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
         searchRef.current?.focus();
         searchRef.current?.select();

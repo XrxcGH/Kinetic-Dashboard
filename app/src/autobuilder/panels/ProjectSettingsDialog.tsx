@@ -4,7 +4,7 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import type { AllianceColor, AllianceFlip, AutoFrame, CollisionMode, DrivetrainType, KMechanism, KNamedCommandInfo, KPid, KProject, KRobotConfig } from '@shared/protocol';
 import { Modal } from '../../components/Modal';
-import { shortcutLabel } from '../../lib/platform';
+import { redoKeys, shortcutLabel } from '../../lib/platform';
 import { FIELD_PRESETS } from '../../field/presets';
 import { motorWheelSpeedIn } from '../model';
 import { canRedo, canUndo, useAutoBuilder, type ProjectTab } from '../store';
@@ -62,7 +62,7 @@ export function ProjectSettingsDialog({ open, tab, onTab, onClose }: ProjectSett
           <button type="button" className="btn" disabled={!undoable} onClick={() => undo('project')} title={shortcutLabel('Undo (Ctrl+Z)')}>
             Undo
           </button>
-          <button type="button" className="btn" disabled={!redoable} onClick={() => redo('project')} title={shortcutLabel('Redo (Ctrl+Y)')}>
+          <button type="button" className="btn" disabled={!redoable} onClick={() => redo('project')} title={shortcutLabel(`Redo (${redoKeys()})`)}>
             Redo
           </button>
           <button type="button" className="btn primary" onClick={onClose}>

@@ -156,7 +156,7 @@ The starter checklist that Test Day writes has a **Practice match** step. In an 
 
 ## Keyboard
 
-Every control can be reached with **Tab**. Counters are spin buttons (arrow keys), the setup choices are segmented controls (arrow keys), **Ctrl+Z** undoes the last change, and **Escape** leaves the full window. No single-key shortcuts work while a text box has focus.
+Every control can be reached with **Tab**. Counters are spin buttons (arrow keys), the setup choices are segmented controls (arrow keys), **Ctrl+Z** (**⌘Z** on a Mac) undoes the last change, and **Escape** leaves the full window. No single-key shortcuts work while a text box has focus.
 
 ## Practice only
 

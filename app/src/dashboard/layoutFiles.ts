@@ -4,6 +4,7 @@ import type { DashboardLayout } from './types';
 import { exportLayoutJson, parseLayoutJson, replaceLayout, useLayout, validateLayout } from './layoutStore';
 import { askConfirm } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
+import { shortcutLabel } from '../lib/platform';
 import { fileStamp, openTextFile, saveTextFile } from '../lib/files';
 import { robotHttpUrl, useRobot } from '../robot/store';
 
@@ -23,7 +24,9 @@ export async function openLayoutFile() {
     const layout = validateLayout(parseLayoutJson(f.text));
     const ok = await askConfirm({
       title: 'Open this layout?',
-      message: `It has ${layout.tabs.length} tab${layout.tabs.length === 1 ? '' : 's'} (${layout.tabs.map((t) => t.name).join(', ')}). It replaces the tabs you have now. Ctrl+Z undoes it.`,
+      message: shortcutLabel(
+        `It has ${layout.tabs.length} tab${layout.tabs.length === 1 ? '' : 's'} (${layout.tabs.map((t) => t.name).join(', ')}). It replaces the tabs you have now. Ctrl+Z undoes it.`,
+      ),
       okLabel: 'Replace my tabs',
     });
     if (ok) {
@@ -61,7 +64,7 @@ export async function saveLayoutToRobot() {
   try {
     const r = await useRobot.getState().request({ t: 'layoutPut', layout });
     if (!r.ok) throw new Error(r.error || 'The robot refused the layout.');
-    notify('Layout uploaded to the robot. Other laptops can download it with Ctrl+D.', 'ok');
+    notify(shortcutLabel('Layout uploaded to the robot. Other laptops can download it with Ctrl+D.'), 'ok');
   } catch (e) {
     notifyError('Could not upload the layout to the robot', e);
   }

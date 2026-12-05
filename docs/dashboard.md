@@ -20,7 +20,7 @@ On the Dashboard, each menu of the title bar starts with the Dashboard's items u
 | Menu | Dashboard items |
 |---|---|
 | **File** | **Open from a file…** (Ctrl+O), **Save now** (Ctrl+S), **Save a copy as a file…** (Ctrl+Shift+S), **Download from robot…** (Ctrl+D), **Upload to robot**, **Import tabs from a file…**, **Open the default tabs as a new layout**, and **Reset to the default layout…** |
-| **Edit** | **Undo** (Ctrl+Z), **Redo** (Ctrl+Y), **Copy selected widgets** (Ctrl+C), **Paste widgets** (Ctrl+V), **Select all widgets** (Ctrl+A), **Lock layout** (L; a closed or open padlock shows the layout's state), **New tab…**, **Clear this tab…**, and **Clear layout…** |
+| **Edit** | **Undo** (Ctrl+Z), **Redo** (Ctrl+Y; Command+Shift+Z on a Mac), **Copy selected widgets** (Ctrl+C), **Paste widgets** (Ctrl+V), **Select all widgets** (Ctrl+A), **Lock layout** (L; a closed or open padlock shows the layout's state), **New tab…**, **Clear this tab…**, and **Clear layout…** |
 | **View** | **Side panel** (**Topics**, T, and **Widgets**, A), **Show grid**, **Grid size**, and **Auto tabs** |
 | **Help** | **Dashboard shortcuts** (?), **Dashboard guide** (this page), **Widget reference**, and **Show the getting-started tip** |
 

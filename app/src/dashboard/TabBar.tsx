@@ -24,6 +24,7 @@ import { DashIcon } from './icons';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { askConfirm, askText } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
+import { IS_MAC, shortcutLabel } from '../lib/platform';
 import { saveTextFile } from '../lib/files';
 import { useFitLevel } from '../shell/useFitLevel';
 
@@ -152,14 +153,14 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
     if (t.widgets.length) {
       const ok = await askConfirm({
         title: `Delete the tab "${t.name}"?`,
-        message: `It has ${t.widgets.length} widget${t.widgets.length === 1 ? '' : 's'}. Ctrl+Z brings it back.`,
+        message: shortcutLabel(`It has ${t.widgets.length} widget${t.widgets.length === 1 ? '' : 's'}. Ctrl+Z brings it back.`),
         okLabel: 'Delete tab',
         danger: true,
       });
       if (!ok) return;
     }
     deleteTab(t.id);
-    if (!t.widgets.length) notify(`Tab "${t.name}" deleted. Ctrl+Z brings it back.`, 'info', { timeoutMs: 2500 });
+    if (!t.widgets.length) notify(shortcutLabel(`Tab "${t.name}" deleted. Ctrl+Z brings it back.`), 'info', { timeoutMs: 2500 });
   };
 
   const exportTab = async (t: DashboardTab) => {
@@ -230,7 +231,8 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
       e.preventDefault();
       setRenaming(tabs[i].id);
       return;
-    } else if (e.key === 'Delete') {
+    } else if (e.key === 'Delete' || (IS_MAC && e.key === 'Backspace')) {
+      // macOS: the key labeled delete sends Backspace (Delete is fn+delete there).
       e.preventDefault();
       e.stopPropagation();
       void remove(tabs[i]);

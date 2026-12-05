@@ -46,6 +46,14 @@ export function modLabel(mac: boolean = IS_MAC): string {
   return mac ? '⌘' : 'Ctrl';
 }
 
+/**
+ * The Redo key a label names, written the Windows way: "Ctrl+Y" on Windows, "Ctrl+Shift+Z" on macOS (shown as ⇧⌘Z,
+ * the Redo key of every Mac app).  Kinetic's Redo handlers accept both on both systems.
+ */
+export function redoKeys(mac: boolean = IS_MAC): string {
+  return mac ? 'Ctrl+Shift+Z' : 'Ctrl+Y';
+}
+
 /** A key combination written the Windows way: modifiers joined with "+", then one key ("Ctrl+Shift+S", "Ctrl+,"). */
 const COMBO = /\b((?:(?:Ctrl|Alt|Shift)\+)+)([A-Za-z0-9]+|[^\sA-Za-z0-9])/g;
 /** The macOS modifier symbols, in Apple's order (Option, Shift, Command). */
@@ -59,13 +67,19 @@ const MAC_MODS: [string, string][] = [
  * A shortcut label or a text that names shortcuts, for this platform.  Kinetic writes shortcuts the Windows way
  * ("Ctrl+Z", "Ctrl+Shift+S", "Ctrl+Y / Ctrl+Shift+Z", "Ctrl+Z undoes it."); on Windows the text comes back unchanged.
  * On macOS every combination that uses Ctrl becomes the Mac form, with Command for Ctrl and the symbols in Apple's
- * order ("⌘Z", "⇧⌘S", "⌘,"); combinations without Ctrl ("Shift+F10", "Alt+F4") and the rest of the text stay.
+ * order ("⌘Z", "⇧⌘S", "⌘,"), and Alt becomes Option ("⌥↑", or "Option+arrow keys" before a word).  Other
+ * combinations ("Shift+F10", the Windows-only "Alt+F4") and the rest of the text stay.
  */
 export function shortcutLabel(text: string, mac: boolean = IS_MAC): string {
   if (!mac || !text) return text;
   return text.replace(COMBO, (whole: string, mods: string, key: string) => {
     const held = mods.split('+').filter(Boolean);
-    if (!held.includes('Ctrl')) return whole;
+    if (!held.includes('Ctrl')) {
+      // Option combinations: symbols for one key ("Alt+↑" -> "⌥↑"), the word for longer ones ("Alt+arrow keys" ->
+      // "Option+arrow keys").  Alt+F4 is a Windows-only key and stays.
+      if (!held.includes('Alt') || /^F4$/i.test(key)) return whole;
+      if (key.length > 1) return whole.replace(/\bAlt\b/, 'Option');
+    }
     return MAC_MODS.filter(([m]) => held.includes(m))
       .map(([, glyph]) => glyph)
       .join('') + key;

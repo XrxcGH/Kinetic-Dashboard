@@ -10,7 +10,7 @@ import { notify } from '../../components/toast';
 import { flushAppSettings, peekAppSetting } from '../../lib/appSettings';
 import { ipcErrorText, native } from '../../lib/ipc';
 import { navigate, openDoc } from '../../lib/nav';
-import { IS_MAC, shortcutLabel } from '../../lib/platform';
+import { IS_MAC, redoKeys, shortcutLabel } from '../../lib/platform';
 import type { ThemeName } from '../../lib/theme';
 import { UI_SCALES } from '../../lib/uiScaleMath';
 import { ROBOT_HOSTS } from '../../robot/selectors';
@@ -91,7 +91,7 @@ function editItems(c: AppMenuContext): MenuEntry[] {
   return [
     { kind: 'title', label: 'Text' },
     { label: 'Undo', shortcut: 'Ctrl+Z', onSelect: run('undo') },
-    { label: 'Redo', shortcut: IS_MAC ? 'Ctrl+Shift+Z' : 'Ctrl+Y', onSelect: run('redo') },
+    { label: 'Redo', shortcut: redoKeys(), onSelect: run('redo') },
     { kind: 'sep' },
     { label: 'Cut', shortcut: 'Ctrl+X', onSelect: run('cut') },
     { label: 'Copy', shortcut: 'Ctrl+C', onSelect: run('copy') },

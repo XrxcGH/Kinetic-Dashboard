@@ -73,6 +73,10 @@ test('shortcutLabel: text around the shortcuts, and combinations without Ctrl, s
   assert.equal(shortcutLabel('Press Ctrl+V on any tab to paste.', MAC), 'Press ⌘V on any tab to paste.');
   assert.equal(shortcutLabel('Shift+F10', MAC), 'Shift+F10');
   assert.equal(shortcutLabel('Alt+F4', MAC), 'Alt+F4');
+  assert.equal(shortcutLabel('Alt+↑', MAC), '⌥↑');
+  assert.equal(shortcutLabel('Alt+Shift+K', MAC), '⌥⇧K');
+  assert.equal(shortcutLabel('Drag to move (or Alt+arrow keys)', MAC), 'Drag to move (or Option+arrow keys)');
+  assert.equal(shortcutLabel('Drag to move (or Alt+arrow keys)', WIN), 'Drag to move (or Alt+arrow keys)');
   assert.equal(shortcutLabel('F1', MAC), 'F1');
   assert.equal(shortcutLabel('⌃⌘F', MAC), '⌃⌘F');
   assert.equal(shortcutLabel('', MAC), '');

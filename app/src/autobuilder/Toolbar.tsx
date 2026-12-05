@@ -9,7 +9,7 @@ import { ExportAllDialog } from '../components/export/ExportAllDialog';
 import { ExportPngDialog } from '../components/export/ExportPngDialog';
 import { makeRouteSheetAdapter } from '../components/export/routeSheetAdapter';
 import { isElectron } from '../lib/ipc';
-import { ariaShortcut, shortcutLabel } from '../lib/platform';
+import { ariaShortcut, redoKeys, shortcutLabel } from '../lib/platform';
 import { useRobot } from '../robot/store';
 import { openConflict } from './ConflictDialog';
 import { AbIcon, type AbIconName } from './icons';
@@ -239,7 +239,7 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
 
       <div className="ab-tb-group" role="group" aria-label="Undo and redo">
         <IconButton icon="undo" label="Undo" shortcut="Ctrl+Z" disabled={!history.undo} onClick={() => undoRedo(false)} />
-        <IconButton icon="redo" label="Redo" shortcut="Ctrl+Y" disabled={!history.redo} onClick={() => undoRedo(true)} />
+        <IconButton icon="redo" label="Redo" shortcut={redoKeys()} disabled={!history.redo} onClick={() => undoRedo(true)} />
       </div>
 
       <div className="ab-tb-group ab-tools" role="radiogroup" aria-label="Editing tool">

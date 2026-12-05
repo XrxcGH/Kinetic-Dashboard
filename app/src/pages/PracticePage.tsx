@@ -32,6 +32,7 @@ import { isTextTarget } from '../lib/dom';
 import { navigate, useNav } from '../lib/nav';
 import { openExternal } from '../lib/ipc';
 import { notifyError } from '../components/toast';
+import { isModKey } from '../lib/platform';
 import { useRobot } from '../robot/store';
 import { useRecorder } from '../robot/recorder';
 import { Icon } from '../components/icons';
@@ -197,8 +198,8 @@ export default function PracticePage() {
 
   useEffect(() => armPracticeClock(), []);
 
-  // Ctrl+Z: undo the last change (never while a text field has focus, so typing keeps its own undo, and never while a
-  // dialog is open, so a confirmation or another page's dialog keeps its keys).
+  // Ctrl+Z (Command+Z on macOS): undo the last change (never while a text field has focus, so typing keeps its own
+  // undo, and never while a dialog is open, so a confirmation or another page's dialog keeps its keys).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector('[aria-modal="true"]')) return;
@@ -206,7 +207,7 @@ export default function PracticePage() {
         setFullWindow(false);
         return;
       }
-      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z' || isTextTarget(e.target)) return;
+      if (!isModKey(e) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z' || isTextTarget(e.target)) return;
       if (undoMatchChange()) e.preventDefault();
     };
     window.addEventListener('keydown', onKey);

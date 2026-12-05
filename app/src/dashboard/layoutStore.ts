@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import type { DashboardLayout, DashboardTab, TabMode, WidgetInstance } from './types';
 import { isElectron, native } from '../lib/ipc';
 import { notify } from '../components/toast';
+import { shortcutLabel } from '../lib/platform';
 import { getAppSetting, peekAppSetting, setAppSetting, useAppSetting } from '../lib/appSettings';
 import { readLS, writeLS } from '../lib/storage';
 import { findFreeSpot, fitLayout, isFree, minCellsOf, type Box } from './layoutGeometry';
@@ -60,7 +61,7 @@ function noteGrown(grown: number, moved: number, canUndo: boolean) {
   if (grown <= 0) return;
   const what = `${grown} widget${grown === 1 ? ' was' : 's were'} enlarged to the smallest size that shows ${grown === 1 ? 'its' : 'their'} content`;
   const rest = moved ? `, and ${moved} nearby widget${moved === 1 ? '' : 's'} moved to make room.` : '.';
-  notify(`${what}${rest}${canUndo ? ' Undo (Ctrl+Z) restores the saved sizes.' : ''}`, 'info', {
+  notify(`${what}${rest}${canUndo ? shortcutLabel(' Undo (Ctrl+Z) restores the saved sizes.') : ''}`, 'info', {
     timeoutMs: 9000,
     action: canUndo ? { label: 'Undo', onClick: () => undo() } : undefined,
   });
@@ -728,13 +729,13 @@ export function copyWidgets(tabId: string, ids: string[]) {
   } catch {
     /* clipboard permission */
   }
-  notify(`Copied ${ws.length} widget${ws.length === 1 ? '' : 's'}. Press Ctrl+V on any tab to paste.`, 'info', { timeoutMs: 2500 });
+  notify(shortcutLabel(`Copied ${ws.length} widget${ws.length === 1 ? '' : 's'}. Press Ctrl+V on any tab to paste.`), 'info', { timeoutMs: 2500 });
 }
 
 export function pasteWidgets(tabId: string) {
   const clip = get().clipboard;
   if (!clip?.length) {
-    notify('The widget clipboard is empty. Select widgets and press Ctrl+C first.', 'info', { timeoutMs: 2500 });
+    notify(shortcutLabel('The widget clipboard is empty. Select widgets and press Ctrl+C first.'), 'info', { timeoutMs: 2500 });
     return;
   }
   const tab = tabById(tabId);

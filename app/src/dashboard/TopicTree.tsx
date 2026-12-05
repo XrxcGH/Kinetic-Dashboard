@@ -9,6 +9,7 @@ import { readJSON, TOPIC_TREE_OPEN_KEY, writeJSON } from '../lib/storage';
 import { createFocusRequest, useInterval } from '../lib/hooks';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { notify } from '../components/toast';
+import { shortcutLabel } from '../lib/platform';
 import { setDragPayload, TOPIC_MIME } from './dragState';
 import { activeTab, addTab, addWidgetAuto, addWidgetsAuto, ensureUnlocked, useLayout } from './layoutStore';
 import { autoPopulateWidgets, bestWidget, fittingWidgets, makeInstance, topicInfoFor, widgetTopics } from './widgetFactory';
@@ -176,7 +177,7 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
     }
     // One step: a single Ctrl+Z removes them all.
     const n = addWidgetsAuto(tab.id, list).length;
-    notify(n ? `Added ${n} widget${n === 1 ? '' : 's'} from ${f.path}. Ctrl+Z removes them.` : `No widget fits the topics in ${f.path}.`, n ? 'ok' : 'warn', {
+    notify(n ? shortcutLabel(`Added ${n} widget${n === 1 ? '' : 's'} from ${f.path}. Ctrl+Z removes them.`) : `No widget fits the topics in ${f.path}.`, n ? 'ok' : 'warn', {
       timeoutMs: 2200,
     });
   };

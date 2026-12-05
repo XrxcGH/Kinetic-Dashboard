@@ -18,6 +18,7 @@ import { assignPeriod, type ScoreResult } from './score';
 import { Icon } from '../components/icons';
 import { Switch } from '../components/Switch';
 import { Seg } from '../components/pickers';
+import { shortcutLabel } from '../lib/platform';
 import {
   counterInPeriod,
   elementRefs,
@@ -506,7 +507,7 @@ export function Scorer({
           <div className="pm-group-head">
             <h2>TELEOP</h2>
           </div>
-          <p className="pm-group-note">Each change counts in the period it happens. Ctrl+Z takes back the last one.</p>
+          <p className="pm-group-note">Each change counts in the period it happens. {shortcutLabel('Ctrl+Z')} takes back the last one.</p>
           <div className="pm-items">
             {groups.live.map((i) => (
               <ItemFor key={`${i.achievement.id}-${i.period}`} item={i} c={c} />
