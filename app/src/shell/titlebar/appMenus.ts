@@ -1,7 +1,8 @@
 // The title bar's app-wide menu items (TITLEBAR-SPEC section 4.2): File, Edit (the text commands), View, Robot (the FTC
 // part that makes the row Kinetic's own; it only calls existing actions), and Help.  The active page adds its own items
 // above these (mergeMenu.ts).  "Desktop" items are left out of the browser build.  Every Settings link navigates with
-// { section }, which SettingsPage routes through SECTION_TAB (a `tab` param is ignored).
+// { section }, which SettingsPage routes through SECTION_TAB (a `tab` param is ignored).  Shortcuts are written the
+// Windows way; the menu shows the macOS form there (shortcutLabel in lib/platform.ts, applied by components/Menu.tsx).
 import { sanitizeDsFit } from '@shared/windowFit';
 import type { WindowState } from '@shared/ipc';
 import type { MenuEntry } from '../../components/Menu';
@@ -9,6 +10,7 @@ import { notify } from '../../components/toast';
 import { flushAppSettings, peekAppSetting } from '../../lib/appSettings';
 import { ipcErrorText, native } from '../../lib/ipc';
 import { navigate, openDoc } from '../../lib/nav';
+import { IS_MAC, shortcutLabel } from '../../lib/platform';
 import type { ThemeName } from '../../lib/theme';
 import { UI_SCALES } from '../../lib/uiScaleMath';
 import { ROBOT_HOSTS } from '../../robot/selectors';
@@ -71,7 +73,13 @@ function fileItems(c: AppMenuContext): MenuEntry[] {
     { label: 'Manage layouts…', onSelect: () => navigate('settings', { section: 'layouts' }) },
     { label: 'Settings…', shortcut: 'Ctrl+,', onSelect: () => navigate('settings') },
     ...(c.desktop
-      ? ([{ kind: 'sep' }, { label: 'Exit', shortcut: 'Alt+F4', onSelect: () => void native.window.close().catch(() => {}) }] as MenuEntry[])
+      ? ([
+          { kind: 'sep' },
+          // Closing the window quits Kinetic on both systems (electron/main.ts); macOS calls it Quit, with Command+Q.
+          IS_MAC
+            ? { label: 'Quit Kinetic', shortcut: 'Ctrl+Q', onSelect: () => void native.window.close().catch(() => {}) }
+            : { label: 'Exit', shortcut: 'Alt+F4', onSelect: () => void native.window.close().catch(() => {}) },
+        ] as MenuEntry[])
       : []),
   ];
 }
@@ -83,13 +91,13 @@ function editItems(c: AppMenuContext): MenuEntry[] {
   return [
     { kind: 'title', label: 'Text' },
     { label: 'Undo', shortcut: 'Ctrl+Z', onSelect: run('undo') },
-    { label: 'Redo', shortcut: 'Ctrl+Y', onSelect: run('redo') },
+    { label: 'Redo', shortcut: IS_MAC ? 'Ctrl+Shift+Z' : 'Ctrl+Y', onSelect: run('redo') },
     { kind: 'sep' },
     { label: 'Cut', shortcut: 'Ctrl+X', onSelect: run('cut') },
     { label: 'Copy', shortcut: 'Ctrl+C', onSelect: run('copy') },
     c.desktop
       ? { label: 'Paste', shortcut: 'Ctrl+V', onSelect: run('paste') }
-      : { label: 'Paste', shortcut: 'Ctrl+V', disabled: true, desc: 'Use Ctrl+V', onSelect: () => {} },
+      : { label: 'Paste', shortcut: 'Ctrl+V', disabled: true, desc: `Use ${shortcutLabel('Ctrl+V')}`, onSelect: () => {} },
     { label: 'Select all', shortcut: 'Ctrl+A', onSelect: run('selectAll') },
   ];
 }
@@ -116,7 +124,8 @@ function viewItems(c: AppMenuContext): MenuEntry[] {
   if (c.desktop) {
     items.push(
       { kind: 'sep' },
-      { label: 'Full screen', shortcut: 'F11', checked: c.windowState.fullScreen, onSelect: () => void native.window.setFullScreen(!c.windowState.fullScreen).catch(() => {}) },
+      // macOS: the View menu's Enter Full Screen key (Control+Command+F); F11 belongs to the system there.
+      { label: 'Full screen', shortcut: IS_MAC ? '⌃⌘F' : 'F11', checked: c.windowState.fullScreen, onSelect: () => void native.window.setFullScreen(!c.windowState.fullScreen).catch(() => {}) },
       { label: 'Fit beside the Driver Station', onSelect: () => void fitBesideDsNow() },
     );
     if (c.devBuild) {

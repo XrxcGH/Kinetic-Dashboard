@@ -63,7 +63,7 @@ test('the Window card: id "window", after Mode and size, rows in the spec order'
   assert.match(settingsPage, /window: 'appearance'/);
 });
 
-test('Use the Windows title bar: the titleBarStyle key, the hints, and the restart notice', () => {
+test('Use the Windows (or macOS) title bar: the titleBarStyle key, the hints, and the restart notice', () => {
   const row = fnBody(appearance, 'TitleBarRow');
   assert.match(row, /useAppSetting<string>\('titleBarStyle', 'custom'\)/);
   assert.match(row, /setStyle\(v \? 'native' : 'custom'\)/);
@@ -71,10 +71,13 @@ test('Use the Windows title bar: the titleBarStyle key, the hints, and the resta
   assert.match(row, /Restart Kinetic to apply this\./);
   assert.match(row, /\(In a development build, restart the dev script instead\.\)/);
   assert.match(row, /Restart now/);
-  // Disabled outside the desktop app and off Windows; the running frame comes from main.
-  assert.match(row, /const enabled = isElectron && windows;/);
+  assert.match(row, /Shows the standard macOS title bar above Kinetic's menus\. Takes effect after a restart\./);
+  assert.match(row, /On Linux, Kinetic always uses the system title bar\./);
+  // Disabled outside the desktop app and on Linux; the running frame comes from main, the wanted one from windowFrame
+  // (shared/macos.ts), the same rule main uses.
+  assert.match(row, /const enabled = isElectron && \(windows \|\| mac\);/);
   assert.match(row, /native\.window\s*\.state\(\)/);
-  assert.match(row, /frameMode\(/);
+  assert.match(row, /windowFrame\(/);
 });
 
 test('Restart now asks about busy jobs and a recording, then flushes the settings before it relaunches', () => {

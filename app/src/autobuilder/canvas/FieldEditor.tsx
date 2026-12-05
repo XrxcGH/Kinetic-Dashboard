@@ -5,6 +5,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { KAuto, KPath } from '@shared/protocol';
 import { useStyleVersion } from '../../lib/canvas';
+import { shortcutLabel } from '../../lib/platform';
 import { pathIssues, pathTrajectory, autoTimeline } from '../derived';
 import { activeEntry, allPaths, useAutoBuilder, type AutoBuilderState } from '../store';
 import { describeSelection, FieldEditorController, FIELD_EDITOR_HELP, fmt } from './editorController';
@@ -129,7 +130,7 @@ export function FieldEditor({ className }: FieldEditorProps) {
         aria-describedby={`${id}-help ${id}-list`}
       />
       <p id={`${id}-help`} className="sr-only">
-        {FIELD_EDITOR_HELP}
+        {shortcutLabel(FIELD_EDITOR_HELP)}
       </p>
       <div id={`${id}-list`} className="sr-only">
         <p>{summary.listLabel}</p>

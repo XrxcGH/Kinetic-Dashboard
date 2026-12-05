@@ -5,6 +5,7 @@ import type { DashboardLayout } from './types';
 import { mergeLayout, type MergeMode } from './layoutStore';
 import { fetchRobotLayout } from './layoutFiles';
 import { Modal } from '../components/Modal';
+import { shortcutLabel } from '../lib/platform';
 import { notify } from '../components/toast';
 import { robotRequestsBlocked, useRobot } from '../robot/store';
 
@@ -58,7 +59,7 @@ export function ShortcutsModal({ onClose }: { onClose(): void }) {
                 {s.keys.split(' / ').map((k, i) => (
                   <span key={k}>
                     {i > 0 && <span className="muted"> or </span>}
-                    <span className="kbd">{k}</span>
+                    <span className="kbd">{shortcutLabel(k)}</span>
                   </span>
                 ))}
               </td>

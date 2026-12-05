@@ -26,7 +26,7 @@ On the Dashboard, each menu of the title bar starts with the Dashboard's items u
 
 **Clear layout…** removes the widgets from every tab after you confirm. The tabs stay, and **Ctrl+Z** brings the widgets back. **File → Manage layouts…** (opens **Settings → Layouts**) and **Help → About Kinetic** are among the items for every page; see [Kinetic's title bar](getting-started.md#kinetics-title-bar).
 
-Every menu works with the keyboard: Alt or F10 opens the menus (Alt+F, Alt+E, Alt+V, Alt+R, and Alt+H open each one), Left and Right move between the menus, Down or Enter opens one, Enter chooses an item, and Esc closes it.
+Every menu works with the keyboard: Alt or F10 opens the menus (Alt+F, Alt+E, Alt+V, Alt+R, and Alt+H open each one), Left and Right move between the menus, Down or Enter opens one, Enter chooses an item, and Esc closes it. On a Mac, F10 opens the menus (Option does not), and Command replaces Ctrl.
 
 ## Tabs
 
@@ -185,7 +185,7 @@ Kinetic saves the layout on this laptop by itself as you change it. The right en
 
 ## Keyboard shortcuts
 
-Press **?** on the Dashboard for the full list (it is also in **Settings → Shortcuts**). The most useful ones:
+Press **?** on the Dashboard for the full list (it is also in **Settings → Shortcuts**). On a Mac, press **Command (⌘)** wherever this page says **Ctrl**; Kinetic shows its shortcuts that way there. The most useful ones:
 
 | Keys | Action |
 |---|---|

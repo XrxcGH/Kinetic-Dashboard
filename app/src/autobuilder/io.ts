@@ -28,6 +28,7 @@ import { notify } from '../components/toast';
 import { getAppSetting } from '../lib/appSettings';
 import { isElectron, native } from '../lib/ipc';
 import { baseName } from '../lib/paths';
+import { osWord } from '../lib/platform';
 import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../robot/store';
 import { autoIssues, pathIssues } from './derived';
 import { EXAMPLE_AUTO_NAMES, EXAMPLE_COMMANDS, EXAMPLE_PATH_NAMES, examplePathsAndAutos } from './examples';
@@ -742,7 +743,7 @@ export async function deleteFile(key: FileKey): Promise<boolean> {
   const users = e.kind === 'path' ? autosUsingPath((Object.values(s.files) as DocEntry[]).filter((a) => a.kind === 'auto').map((a) => ({ name: a.name, doc: a.doc as KAuto })), e.name) : [];
   const stored = !!s.savedHashes[key];
   const where =
-    !stored ? 'It was never saved, so it is gone for good.' : s.location.kind === 'robot' ? 'It is removed from the robot.' : 'The file goes to the Recycle Bin (Trash), where you can restore it.';
+    !stored ? 'It was never saved, so it is gone for good.' : s.location.kind === 'robot' ? 'It is removed from the robot.' : `The file goes to the ${osWord('trash')}, where you can restore it.`;
   const ok = await askConfirm({
     title: `Delete ${e.name}?`,
     message: `${users.length ? `Used by ${users.join(', ')}: ${users.length === 1 ? 'that auto' : 'those autos'} will show a missing path. ` : ''}${where}`,

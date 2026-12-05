@@ -331,6 +331,8 @@ How to tune:
 
 ## Keyboard shortcuts
 
+On a Mac, press **Command (⌘)** where this table says **Ctrl**.
+
 | Keys | Does |
 |---|---|
 | **V**, **W**, **R**, **E**, **Z**, **P**, **M** | Select, add waypoint, rotation target, event marker, constraint zone, point-towards zone, measure. |

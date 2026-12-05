@@ -2,7 +2,8 @@
 // and fit beside the FTC Driver Station), the theme colors (ThemeCard.tsx), corners, and the dashboard grid and text
 // inputs.
 import { useEffect, useState } from 'react';
-import { frameMode, type FrameMode } from '@shared/titlebar';
+import type { FrameMode } from '@shared/titlebar';
+import { windowFrame } from '@shared/macos';
 import { DS_SIZE_DEFAULT, DS_SIZE_MAX, DS_SIZE_MIN, sanitizeDsFit, type DsSide } from '@shared/windowFit';
 import { useTheme, type ThemeName } from '../../lib/theme';
 import { ipcErrorText, isElectron, native } from '../../lib/ipc';
@@ -165,12 +166,17 @@ async function restartKinetic(): Promise<void> {
   await native.window.relaunch();
 }
 
-/** Use the Windows title bar (key titleBarStyle: 'custom' or 'native'), its restart notice, and Restart now. */
+/**
+ * Use the Windows (or macOS) title bar (key titleBarStyle: 'custom' or 'native'), its restart notice, and Restart now.
+ * Linux always has the system title bar.
+ */
 function TitleBarRow({ platform, devBuild }: { platform: string | null; devBuild: boolean }) {
   const [style, setStyle] = useAppSetting<string>('titleBarStyle', 'custom');
   const [running, setRunning] = useState<FrameMode | null>(null);
   const [restarting, setRestarting] = useState(false);
   const windows = platform === 'win32';
+  const mac = platform === 'darwin';
+  const system = mac ? 'macOS' : 'Windows';
   const highContrast = windows && forcedColors();
 
   // The frame this window started with (main picks it at start), to know whether the setting still needs a restart.
@@ -191,17 +197,19 @@ function TitleBarRow({ platform, devBuild }: { platform: string | null; devBuild
   }, []);
 
   const useNative = style === 'native';
-  const wanted = platform ? frameMode(platform, useNative ? 'native' : 'custom', highContrast) : null;
-  const needsRestart = isElectron && windows && running != null && wanted != null && wanted !== running;
-  const enabled = isElectron && windows;
+  const wanted = platform ? windowFrame(platform, useNative ? 'native' : 'custom', highContrast) : null;
+  const needsRestart = isElectron && (windows || mac) && running != null && wanted != null && wanted !== running;
+  const enabled = isElectron && (windows || mac);
 
   const hint = !isElectron
     ? NEEDS_DESKTOP
-    : platform && !windows
-      ? 'On macOS and Linux, Kinetic always uses the system title bar.'
-      : `Shows the standard Windows frame and its window buttons. Takes effect after a restart.${
-          highContrast ? ' While a Windows high-contrast theme is on, Kinetic always uses the Windows title bar.' : ''
-        }`;
+    : platform && !windows && !mac
+      ? 'On Linux, Kinetic always uses the system title bar.'
+      : mac
+        ? "Shows the standard macOS title bar above Kinetic's menus. Takes effect after a restart."
+        : `Shows the standard Windows frame and its window buttons. Takes effect after a restart.${
+            highContrast ? ' While a Windows high-contrast theme is on, Kinetic always uses the Windows title bar.' : ''
+          }`;
 
   const restart = async () => {
     setRestarting(true);
@@ -216,8 +224,8 @@ function TitleBarRow({ platform, devBuild }: { platform: string | null; devBuild
 
   return (
     <>
-      <Row label="Use the Windows title bar" hint={hint}>
-        <Toggle name="Use the Windows title bar" checked={useNative} onChange={(v) => setStyle(v ? 'native' : 'custom')} disabled={!enabled} />
+      <Row label={`Use the ${system} title bar`} hint={hint}>
+        <Toggle name={`Use the ${system} title bar`} checked={useNative} onChange={(v) => setStyle(v ? 'native' : 'custom')} disabled={!enabled} />
       </Row>
       <div role="status">
         {needsRestart && (
