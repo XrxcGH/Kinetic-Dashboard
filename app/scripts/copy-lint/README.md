@@ -5,8 +5,10 @@ package description. It enforces the house style (American English, the Oxford c
 and never rewrites a file: a person or an agent reads every finding in context and fixes the text, or excuses it with
 a reasoned allow entry.
 
-It runs inside `npm test` (`app/tests/copyLint.test.mjs`), so every branch gets it. Source: item 6 of the Kinetic plan
-(`.claude/handoff/plans/item6-copy.md`, §2 for the rules and §4 for the lanes).
+It runs inside `npm test` (`app/tests/copyLint.test.mjs`), so every branch gets it, and the release workflow runs
+`npm test`, so a release cannot ship a copy finding. It is strict (see [Strict mode](#strict-mode)): every finding
+fails it unless an allow entry excuses it. Source: item 6 of the Kinetic plan (`.claude/handoff/plans/item6-copy.md`,
+§2 for the rules, §4 for the lanes, and §3 S20 for strict mode).
 
 ## Commands
 
@@ -14,15 +16,17 @@ Run these from `app/`.
 
 | Command | What it does |
 |---|---|
-| `npm run lint:copy` | Every area. Prints each new finding and each stale entry; exit 1 if there is any. |
+| `npm run lint:copy` | Every area. Prints each finding and each stale allow entry; exit 1 if there is any. |
 | `npm run lint:copy -- --area ui-ab` | One area (ids below). |
-| `npm run lint:copy -- --area ui-ab --strict` | Ignores the baseline: the area's real state. A review lane is done when this prints 0 findings. |
-| `npm run lint:copy -- --json` | The same result as JSON (findings, stale entries, per-area counts, time). |
-| `npm run lint:copy -- --write-baseline` | Rewrites `baseline/<area>.json` from today's findings (all areas, or one with `--area`). |
+| `npm run lint:copy -- --json` | The same result as JSON (findings, allowed count, stale allow entries, per-area counts, time). |
+
+`--strict` is still accepted so old scripts run, and does nothing: every run is strict. `--write-baseline` is a usage
+error (exit 2) since 6 S20.
 
 A finding reads `file:line:col level rule match → suggestion`, then `in:` and the whole string when the string is
-longer than the match. Exit codes: 0 clean; 1 new findings, stale entries, a file in no area
-(or two), or an allow entry without a reason; 2 a bad option, an unknown area, or a JSON file that does not parse.
+longer than the match. Exit codes: 0 clean; 1 findings, stale allow entries, a file in no area (or two), or an allow
+entry without a reason; 2 a bad option (`--write-baseline` included), an unknown area, or a JSON file that does not
+parse.
 
 ## What it reads
 
@@ -95,37 +99,17 @@ the role Javadoc. `areas.json` names each by `{file, symbol}` (plus `startsWith`
 too) and the parity test it comes from. A twin string belongs to the `twins` area, not to its file's area, so wave B
 lanes skip it and lane 6-twins edits every side at once. `copyLint.test.mjs` fails when a twin constant is renamed.
 
-## Baselines
+## Strict mode
 
-`baseline/<area>.json` freezes the findings that existed when the lint arrived, so `npm test` passes on today's text
-while the review lanes work through them. One entry per line:
+Since 6 S20 (the item 6 copy review gate) there are no baselines: every finding fails `npm run lint:copy` and
+`npm test` unless an allow entry excuses it. When a change adds or edits text and the lint reports a finding:
 
-```json
-{"file":"docs/widgets.md","rule":"sentence-case","match":"Field & Vision","text":"Field & Vision"}
-```
+1. **Fix the text.** This is the answer almost every time: the rules table above says what each rule wants.
+2. **Or add an allow entry** to `allow/<area>.json` (the area of the file, or `twins` for a twin string) when the text
+   is right as written, with a reason that says why (below).
 
-`text` is the whole string and `match` the part that broke the rule; `count` appears when the same finding occurs
-more than once in the file. There are no line numbers, so edits elsewhere in a file do not disturb an entry. An area
-with no findings has no baseline file. `--write-baseline` writes entries sorted by file, rule, text, and match, with
-the keys always in that order, so a rewrite's diff shows exactly the findings that came or went.
-
-- **A review lane (wave B)** fixes its area until `npm run lint:copy -- --area <id> --strict` prints 0 findings, then
-  deletes `baseline/<id>.json`. That is what "done" means for an area.
-- **Any lane that changes a baselined string** must remove that entry (the string no longer matches it, and
-  `copyLint.test.mjs` fails on the stale entry). If the new text still breaks the rule, fix it or give it an allow
-  entry; never re-baseline text you wrote.
-- **New text never goes into a baseline.** A new finding fails `npm test`: fix the text, or add an allow entry.
-
-### Refreshing the baselines after a rebase (orchestrator)
-
-When this lint merges, or when a branch merges `main` with new strings before the lint turns strict (6 S20), refresh
-the baselines and re-run the tests with one command from `app/`:
-
-```
-node scripts/copy-lint/lint.mjs --write-baseline && npm test
-```
-
-Review the `baseline/` diff before committing: it should show only the strings the merged lanes added.
+`copyLint.test.mjs` fails if `baseline/` comes back, and `--write-baseline` exits 2. During the item 6 review, per-area
+baseline files froze the findings that predated the lint until each review lane fixed its area; 6 S20 retired them.
 
 ## Allow entries
 
@@ -148,21 +132,16 @@ then covers every string with that match in the file; an optional `match` narrow
 An allow entry covers every occurrence in its file, and only findings of its own area: an entry for a twin string goes
 in `allow/twins.json`.
 
-## Strict mode (after 6 S20)
-
-At the 1.8.0 copy review gate, 6 S20 deletes `baseline/` and `copyLint.test.mjs` reads only the allow files: from then
-on every finding fails `npm test`, and the release workflow runs `npm test`.
-
 ## Files
 
 | File | What |
 |---|---|
-| `lint.mjs` | The CLI and the run (walker, areas, baselines, allow entries). |
+| `lint.mjs` | The CLI and the run (walker, areas, allow entries). |
 | `rules.mjs` | The rules (pure: `checkText(text, ctx)`). |
 | `extract.mjs` | The text extractors (TypeScript, Java, Markdown, HTML, package.json). |
 | `spelling.json`, `terms.json` | The word lists. |
 | `areas.json` | Areas, their globs and lanes, and the twins. |
-| `baseline/`, `allow/` | Per-area findings frozen today, and reasoned exceptions. |
+| `allow/` | Reasoned exceptions, one file per area. |
 
 Tests: `app/tests/copyLint.test.mjs` (this lint over the repo), `app/tests/copy-lint/` (rules and extractors),
 `app/tests/docAnchors.test.mjs` (Help links from the app land on a heading), and `app/tests/harnessStrings.test.mjs`
