@@ -9,8 +9,9 @@
 // Colors are inputs (CONTROLLERS-SPEC 8.3): every helper takes a Palette (and drawOp a token reader for topic colors),
 // so the same code draws the screen (paletteFrom(cssVar, ...)) and an export (exportPalette(theme, accent)).  Nothing
 // here reads the document's styles; only speedColor (live trails and the Auto Builder) looks at the theme.
-import type { FieldOp } from '@shared/protocol';
+import type { DashCanvasOp, FieldOp } from '@shared/protocol';
 import { auditDot, auditFrame, auditPath, auditText, canvasAuditOn } from '../lib/canvasAudit';
+import { blendOver, parseCanvasColor, resolveCanvasOps, type CanvasPrim } from './canvasOps';
 import { monoFont, resolveColorWith, uiFont, withAlpha, type Palette, type TokenReader } from '../lib/canvas';
 import { frameHeadingToPedro, framePointToPedro, pedroHeadingToFrame, pedroPointToFrame, pedroVectorToFrame, type FieldFrame } from './routePlan';
 
@@ -1514,6 +1515,164 @@ export function drawOp(
     }
   }
   ctx.restore();
+}
+
+// ------------------------------------------------------------------------------------------------ FTC Dashboard canvas
+
+/** The shapes of one canvas op list, kept per list (the Field widget keeps a parsed overlay per value). */
+const canvasCache = new WeakMap<readonly DashCanvasOp[], CanvasPrim[]>();
+/** CSS colors (named colors included) as the canvas reads them back: '#rrggbb' or 'rgba(...)'; '' = not a color. */
+const cssColorCache = new Map<string, string>();
+const NOT_A_COLOR = '#010203';
+
+function cssColorOf(ctx: CanvasRenderingContext2D, c: string): string {
+  const hit = cssColorCache.get(c);
+  if (hit !== undefined) return hit;
+  let out = '';
+  if (parseCanvasColor(c)) out = c;
+  else {
+    ctx.save();
+    ctx.fillStyle = NOT_A_COLOR;
+    ctx.fillStyle = c;
+    const got = String(ctx.fillStyle);
+    ctx.restore();
+    out = got.toLowerCase() === NOT_A_COLOR && c.toLowerCase() !== NOT_A_COLOR ? '' : got;
+  }
+  if (cssColorCache.size > 200) cssColorCache.clear();
+  cssColorCache.set(c, out);
+  return out;
+}
+
+/** The alpha inside a CSS color ("#4caf507a", "rgba(...)", named colors 1). */
+function colorAlpha(ctx: CanvasRenderingContext2D, c: string): number {
+  return parseCanvasColor(cssColorOf(ctx, c))?.[3] ?? 1;
+}
+
+/**
+ * The color a canvas shape draws in: its own color (with `alpha` times the color's own alpha) laid over the field tile,
+ * then moved toward the theme text color just enough for `min`:1 on both the tile and the mat (readableInk), so any
+ * team's drawing holds WCAG AA contrast in both themes.  A string that is not a color becomes the text color.
+ * `fold` false keeps the color opaque (a fill, whose alpha and color alpha the caller applies as globalAlpha, once).
+ */
+function canvasInk(ctx: CanvasRenderingContext2D, color: string, alpha: number, P: Palette, min: number, fold = true): string {
+  const rgba = parseCanvasColor(cssColorOf(ctx, color));
+  if (!rgba) return P.text;
+  const tile = parseCanvasColor(P.fieldTile);
+  const base = blendOver(rgba, tile ?? rgba, tile && fold ? alpha * rgba[3] : 1);
+  return readableInk(readableInk(base, P.fieldTile, P.text, min), P.fieldBg, P.text, min);
+}
+
+/**
+ * Draws an FTC Dashboard canvas (FieldOverlay.canvas, INTEROP-SPEC §6.3) on the view.  The ops go through the state
+ * machine in canvasOps.ts (stroke, fill, width, alpha, and a transform whose parts replace each other; page-frame
+ * mapping; stroke: false fills; splines at 32 samples); shapes are in the overlay's `frame`, page-frame shapes in the
+ * FTC frame.  Lines and outlines hold 3:1 against the field (drawn opaque, their alpha folded into the color), fills keep
+ * their alpha, and text holds 4.5:1 on its chip.  With a placer, every shape is registered there and every text op
+ * becomes a label placed around its anchor, so it avoids the structure and the other labels like every other field
+ * label.  `prio`: the label priority in the placer (the robot's own overlays 40).
+ */
+export function drawCanvasOps(
+  ctx: CanvasRenderingContext2D,
+  v: View,
+  ops: readonly DashCanvasOp[],
+  frame: Frame | undefined,
+  P: Palette,
+  placer?: Placer,
+  prio = 40,
+) {
+  let prims = canvasCache.get(ops);
+  if (!prims) {
+    prims = resolveCanvasOps(ops, { minTextPx: LABEL_MIN_PX }).prims;
+    canvasCache.set(ops, prims);
+  }
+  const audit = canvasAuditOn();
+  for (const p of prims) {
+    const f: Frame | undefined = p.page ? 'ftc' : frame;
+    ctx.save();
+    if (p.kind === 'text') {
+      const [x, y] = fromFrame(f, v.S, p.x, p.y);
+      const [sx, sy] = toScreen(v, x, y);
+      const font = uiFont(p.size, 600);
+      const panel = P.panel;
+      const base = canvasInk(ctx, p.color, 1, P, 3);
+      const color = readableInk(base, panel, P.text);
+      if (placer) {
+        const b = chipBox(ctx, font, p.text, 4, 1);
+        const text = p.text;
+        placer.label({
+          prio,
+          w: b.w,
+          h: b.h,
+          text: b.text,
+          em: p.size,
+          group: 'field:canvas',
+          cands: anchorCands(sx, sy, b.w, b.h, placer),
+          lineCost: 0.5,
+          maxCost: 3,
+          draw: (box) => drawChipText(ctx, text, box, { font, color, bg: panel, border: withAlpha(base, 0.45), padX: 4, padY: 1, radius: 4, src: 'field:canvas' }),
+        });
+      } else {
+        ctx.font = font;
+        ctx.fillStyle = color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(p.text, sx, sy);
+        auditText(ctx, p.text, sx, sy, 'field:canvas');
+      }
+      ctx.restore();
+      continue;
+    }
+    // strokes: opaque, their alpha folded into the color; fills: the opaque color, drawn at alpha times its own alpha
+    const ink = canvasInk(ctx, p.color, p.alpha, P, 3, !p.fill);
+    ctx.lineWidth = Math.max(1, p.width);
+    ctx.strokeStyle = ink;
+    ctx.fillStyle = ink;
+    if (p.fill) ctx.globalAlpha = Math.max(0, Math.min(1, p.alpha * colorAlpha(ctx, p.color)));
+    if (p.kind === 'circle') {
+      const [x, y] = fromFrame(f, v.S, p.x, p.y);
+      const [sx, sy] = toScreen(v, x, y);
+      const rpx = Math.max(1, p.r * v.scale);
+      ctx.beginPath();
+      ctx.arc(sx, sy, rpx, 0, Math.PI * 2);
+      if (p.fill) ctx.fill();
+      else ctx.stroke();
+      if (audit && rpx <= 12) auditDot(ctx, sx, sy, rpx, 'field:canvas');
+      if (placer) {
+        if (rpx <= 13) placer.block(sx, sy, rpx + 1);
+        else placer.soft(sx, sy, rpx, 1);
+      }
+    } else {
+      const scr: number[] = [];
+      let x0 = Infinity;
+      let y0 = Infinity;
+      let x1 = -Infinity;
+      let y1 = -Infinity;
+      for (let i = 0; i + 1 < p.pts.length; i += 2) {
+        const [x, y] = fromFrame(f, v.S, p.pts[i], p.pts[i + 1]);
+        const [sx, sy] = toScreen(v, x, y);
+        scr.push(sx, sy);
+        x0 = Math.min(x0, sx);
+        x1 = Math.max(x1, sx);
+        y0 = Math.min(y0, sy);
+        y1 = Math.max(y1, sy);
+      }
+      ctx.beginPath();
+      for (let i = 0; i + 1 < scr.length; i += 2) {
+        if (i === 0) ctx.moveTo(scr[i], scr[i + 1]);
+        else ctx.lineTo(scr[i], scr[i + 1]);
+      }
+      if (p.closed) ctx.closePath();
+      if (p.fill) ctx.fill();
+      else ctx.stroke();
+      if (audit) auditPath(ctx, scr, p.closed, 'field:canvas');
+      if (placer) {
+        // a small filled shape reads as a mark (labels stay off it); anything else as lines (a hairline matters less)
+        if (p.fill && x1 - x0 <= 26 && y1 - y0 <= 26) placer.block((x0 + x1) / 2, (y0 + y1) / 2, Math.max(x1 - x0, y1 - y0) / 2);
+        else placer.path(scr, p.closed, p.width <= 1 ? 0.4 : 1);
+      }
+    }
+    ctx.restore();
+  }
 }
 
 /** A line broken at its spaces into lines at most maxW wide (a single word wider than that stays whole). */
