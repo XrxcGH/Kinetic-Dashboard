@@ -26,9 +26,9 @@ On a small field (under about 220 px), the info box in the bottom-right corner s
 
 **Settings > Project > Field and robot** sets the defaults for every Field widget and the Autos & Field page:
 
-- **Field drawing**: BIOBUZZ 2026-27 (the default) or **Plain tiles** (a plain 12 ft field of 6 x 6 tiles; a field's own settings can change its size and tile count).
+- **Field drawing**: BIOBUZZ 2026-27 (the default) or **Plain tiles** (a plain 12 ft field of 6 × 6 tiles; a field's own settings can change its size and tile count).
 - **Field frame**: how to read poses whose robot code does not name a frame (see [Field frames](#field-frames)). **Automatic** (the default) uses Pedro for them.
-- **Robot size**: **Automatic** (the default) uses the size the robot code publishes (`Kinetic.setRobotSize(width, length)`, or the robot size of a planned route), else the Auto Builder project's robot (with bumpers), else 18 x 18 in, the FTC maximum. **Custom** sets your robot's width and length for when the code does not publish them and there is no Auto Builder project.
+- **Robot size**: **Automatic** (the default) uses the size the robot code publishes (`Kinetic.setRobotSize(width, length)`, or the robot size of a planned route), else the Auto Builder project's robot (with bumpers), else 18 × 18 in, the FTC maximum. **Custom** sets your robot's width and length for when the code does not publish them and there is no Auto Builder project.
 
 Each Field widget, and the Autos & Field page (the **Field settings** button), can override any of these; **Use the app defaults** clears the overrides. Fields saved by an older version of Kinetic keep the values they saved.
 
@@ -84,7 +84,7 @@ While the auto runs, the robot sends the number of the step it is on (`Field/Aut
 
 | Step state | How it looks |
 |---|---|
-| Finished | Dimmed (about 40 % strength). |
+| Finished | Dimmed (about 40% strength). |
 | Now | Normal, with a double ring around its marker that pulses for about 2 s when the step starts (no pulse when the computer asks for reduced motion). |
 | Coming up | Normal. |
 | Not running (`-1`, or no progress topic) | Every step normal. |
@@ -146,7 +146,7 @@ The main robot shows where its pose comes from. The main robot is the pose your 
 | **Odometry estimate** | 0 tags in view | **Amber**, dashed outline, and a dashed **uncertainty ring**; "· odometry 4.2 s" after the label. | "Pose: odometry only, 4.2 s since tags" ("no tag fix yet" before the first fix) |
 | **Unknown** | The robot does not say | The robot's usual color, as before. | Nothing extra. |
 
-The uncertainty ring is a rough guide, not a measurement. It sits outside the robot's corners by 1 in, plus 2 % of the distance driven since the last tag fix, plus 0.25 in for every second since that fix, up to 12 in. It resets as soon as a tag is seen again. The change between the two looks fades over about 0.2 s.
+The uncertainty ring is a rough guide, not a measurement. It sits outside the robot's corners by 1 in, plus 2% of the distance driven since the last tag fix, plus 0.25 in for every second since that fix, up to 12 in. It resets as soon as a tag is seen again. The change between the two looks fades over about 0.2 s.
 
 When the pose has no 4th number, the widget reads the tag count from the tags topic in its **Pose source** setting. Left empty ("Tags topic: automatic"), it uses a topic with the `poseSource` or `tagCount` role, else `Limelight/tagCount`, else a topic with the `visionValid` role, else `Limelight/valid` (true counts as one tag). A pose that has a 4th number always wins. Set **Pose source** to **Off** to draw the robot in its usual color always.
 

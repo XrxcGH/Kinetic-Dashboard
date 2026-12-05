@@ -68,7 +68,7 @@ Open it from **Auto Builder** in the left menu (under **Tune**, after **Autos & 
 | **File list** (left) | **Paths** and **Autos** tabs with counts, search, folders that fold, and a **Project settings** row. **+** makes a new file. Right-click a file (or use its menu) to rename (F2), duplicate, move to a folder, export, or delete it. A dot marks unsaved files. Below 1180 px wide the list becomes a drawer: open it with the **File list** button. |
 | **Field** (center) | The field drawing with the open path or auto. You edit directly on it. |
 | **Inspector** (right) | Numbers and settings for what you selected: a waypoint, a marker, a zone, the path, the auto's steps, or the no-go areas, plus an **Issues** list. |
-| **Timeline** (bottom) | Play, pause, restart, scrub, and speed (0.5x, 1x, 2x) for the preview, with the time, the total, and the AUTO-length check. |
+| **Timeline** (bottom) | Play, pause, restart, scrub, and speed (0.5×, 1×, 2×) for the preview, with the time, the total, and the AUTO-length check. |
 
 ## Open or create a project
 
@@ -181,7 +181,7 @@ Presets fill in all six at once:
 | Preset | Max velocity | Max acceleration | Max angular velocity | Max angular acceleration |
 |---|---|---|---|---|
 | **Gentle** | half the physical top speed | 30 in/s² | 180 deg/s | 360 deg/s² |
-| **Normal** | 75 % of the physical top speed | 60 in/s² | 270 deg/s | 540 deg/s² |
+| **Normal** | 75% of the physical top speed | 60 in/s² | 270 deg/s | 540 deg/s² |
 | **Aggressive** | the physical top speed | 100 in/s² | 360 deg/s | 720 deg/s² |
 | **Unlimited** | only the robot's physical limits apply | | | |
 
@@ -189,7 +189,7 @@ When the values match no preset, the editor says **Custom values**.
 
 - **Physical limits.** The robot's top speed and top turning speed come from the **Robot** tab. A limit above them has no effect, and the editor says so ("Max velocity is limited to N in/s by the wheel speed"). Driving and turning share the wheels, so turning while driving lowers the top speed.
 - **Effective turning radius** (Constraints tab, under **Physical limits**) shows the distance that sets the top turning speed, measured for your drivetrain: half the track width plus half the wheelbase for mecanum, from the center to a wheel for X-drive and swerve, and half the track width for tank. The hint under it names the rule for the project's drivetrain.
-- **Battery-safe scale** (Constraints tab) lowers the physical top speed, for example to 85 %, so paths still work on a tired battery.
+- **Battery-safe scale** (Constraints tab) lowers the physical top speed, for example to 85%, so paths still work on a tired battery.
 - Start a new auto with **Gentle**, check it on the field, then speed it up.
 
 The trajectory, the time, and the AUTO-length check update as you type.
@@ -206,7 +206,7 @@ No-go areas are places the robot must not enter: field structures, the other all
 | **Shape** and its numbers | Rectangle (**Center X**, **Center Y**, **Width**, **Height**, **Rotation**), circle (**Radius**), or polygon (corners you can add and remove). Drag corners, the center, or the rotate handle on the field. |
 | **Margin** | Extra clearance in inches around the area. |
 | **Robots that must avoid it** | Both alliances, red only, or blue only. |
-| **AUTO only** | Only during autonomous, for example the other alliance's half. |
+| **AUTO only** | Only during the autonomous period, for example the other alliance's side. |
 | **Enabled** | Turn it off without deleting it. |
 | **Mirror for the other alliance** | Makes a mirrored copy for the other alliance that follows the original when you change it. |
 
@@ -261,7 +261,7 @@ Named commands have no length the app can know. To make the preview time realist
 
 The timeline plays the open path or auto with the robot drawn on the field.
 
-- **Space** plays and pauses, **Home** goes back to the start, and you can drag along the timeline to scrub. Speeds are 0.5x, 1x, and 2x.
+- **Space** plays and pauses, **Home** goes back to the start, and you can drag along the timeline to scrub. Speeds are 0.5×, 1×, and 2×.
 - The chip says **Fits in 30 s** or how many seconds the auto is **over 30 s**, and a dashed line marks the end of the AUTO period on the timeline. The length is the AUTO period of the [season rules](settings.md#season-rules): 30 s for BIOBUZZ and with **None**. The issues list uses it too ("longer than the 30 s AUTO period").
 - The **Red** / **Blue** switch shows the auto as the other alliance will drive it. You can keep editing while it is flipped.
 - In an auto, click a step's bar in the timeline to select it.
@@ -359,7 +359,7 @@ On a Mac, press **Command (⌘)** where this table says **Ctrl**.
 | The robot lags behind and then rushes | The planned speed is faster than the robot can drive. Lower **Max wheel speed** to a measured value, use a slower preset, or lower the **Battery-safe scale**. |
 | The robot wobbles or overshoots the end | Translation or rotation **kP** is too high, or `kD` is 0 on a heavy robot. See [Tune the controller live](#tune-the-controller-live). |
 | A path ends but the robot waits before the next step | It is settling within the end tolerances. Loosen `End tolerance in` or `End tolerance deg`, or set an **End velocity** above 0 to flow into the next path. |
-| "Unknown command “X”" | No named command with that exact name (names are case-sensitive) is registered in `registerCommands()`. It runs as a no-op. INIT the auto OpMode once while connected so the editor learns the robot's names. |
+| "Unknown command “X”" | No named command with that exact name (names are case-sensitive) is registered in `registerCommands()`. Nothing runs. INIT the auto OpMode once while connected so the editor learns the robot's names. |
 | An event marker does nothing | Its name is not registered and it has no command of its own. |
 | The auto does not start and the status is **error** | Read the warnings on the Driver Station or the `Kinetic/Auto/Warnings` topic. With **Refuse to start**, any collision stops the auto: fix the path or use **Route around**. |
 | The auto is over the AUTO period (30 s for BIOBUZZ) | Shorten waits, raise the speed limits, or set realistic preview times for named commands so the estimate is right. |

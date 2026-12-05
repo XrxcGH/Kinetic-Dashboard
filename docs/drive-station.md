@@ -7,7 +7,7 @@ The **Drive Station** page runs OpModes from the laptop, with large controls and
 1. Pick the OpMode in the list. It is grouped by TeleOp and Autonomous and by the OpMode's group; type to search. Recently used OpModes are at the top.
 2. **INIT** (purple). The robot runs the OpMode's INIT code; its telemetry appears.
 3. **START** (green). For Autonomous OpModes a countdown of the AUTO period runs (30 seconds for BIOBUZZ and with **None**: the length comes from the [season rules](settings.md#season-rules)); TeleOp shows the time since START.
-4. **STOP** (red). Always available. **Esc** also stops the OpMode while this page is open, and the red **STOP** button in the connection bar (or **Robot → Stop the OpMode**) works on every page.
+4. **STOP** (red). Always available. **Esc** also stops the OpMode while this page is open, and the red **STOP** button in the connection bar (or **Robot > Stop the OpMode**) works on every page.
 
 The state (INIT or RUNNING) and the time since it began are shown next to the buttons. **Stop Autonomous OpModes after 30 seconds** (the number follows the season rules) sends STOP when the countdown reaches zero, once per run, while this page is open. Turn it off to let an Autonomous OpMode run on. To time and score a whole match, with the transition and TELEOP, use the [Practice Match](practice-match.md) page.
 
@@ -31,4 +31,4 @@ Use it for menus at INIT (for example D-pad left for RED in the Auto Route Picke
 
 ## Show the FTC Driver Station beside Kinetic
 
-To keep a mirrored Driver Hub, a phone window, or the Driver Station app on the same screen, turn on **Fit beside the Driver Station** in **Settings → Appearance → Window**. Pick the **Side** (**Right**, **Left**, or **Below**) and the **Space to leave**. Kinetic then fills the rest of the screen each time it starts, and **View → Fit beside the Driver Station** fits it again right away. Kinetic only leaves the space: it never moves the other window, so put the Driver Station window there yourself. See [Window](settings.md#window).
+To keep a mirrored Driver Hub, a phone window, or the Driver Station app on the same screen, turn on **Fit beside the Driver Station** in **Settings > Appearance > Window**. Pick the **Side** (**Right**, **Left**, or **Below**) and the **Space to leave**. Kinetic then fills the rest of the screen each time it starts, and **View > Fit beside the Driver Station** fits it again right away. Kinetic only leaves the space: it never moves the other window, so put the Driver Station window there yourself. See [Window](settings.md#window).
