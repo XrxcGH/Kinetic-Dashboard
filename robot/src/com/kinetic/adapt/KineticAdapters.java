@@ -166,6 +166,10 @@ public final class KineticAdapters {
     /** Members of one Follower class. Pedro 3: pose(), velocity(), currentPath(); Pedro 1/2: getPose(), ... */
     private static final class PedroAccess {
         final Method pose, velocity, angularVelocity, path;
+        /** The target pose: Pedro 3 {@code closestPose()}, Pedro 1/2 {@code getClosestPose()} (a Pose or a PathPoint). */
+        final Method target;
+        /** Pedro 2 {@code getClosestPointHeadingGoal()}: the heading the follower drives to at the closest point. */
+        final Method targetHeading;
         final String key;
 
         PedroAccess(Class<?> c) {
@@ -174,9 +178,82 @@ public final class KineticAdapters {
             velocity = Reflect.method(c, 0, "velocity", "getVelocity");
             angularVelocity = Reflect.method(c, "getAngularVelocity", 0);
             path = Reflect.method(c, 0, "currentPath", "getCurrentPath");
+            Method t = Reflect.method(c, 0, PEDRO_TARGET);
+            target = t != null && !t.getReturnType().isPrimitive() ? t : null;
+            Method th = Reflect.method(c, 0, PEDRO_TARGET_HEADING);
+            targetHeading = th != null && th.getReturnType() == double.class ? th : null;
             if (pose == null) Reflect.note(key, key + " has no pose() or getPose(); nothing published");
+            else if (target == null) {
+                Reflect.note(key + ":target", key + " has no closestPose() or getClosestPose(); the target pose is not"
+                        + " published");
+            }
         }
     }
+
+    // --- i2-dash2 --- Pedro target pose (INTEROP-SPEC §4.4)
+    /** Follower members probed in order for the target pose: Pedro 3, then Pedro 1.x and 2.x. */
+    private static final String[] PEDRO_TARGET = {"closestPose", "getClosestPose"};
+    /** Follower members probed for the heading goal at the closest point (Pedro 2.x). */
+    private static final String[] PEDRO_TARGET_HEADING = {"getClosestPointHeadingGoal"};
+    /** Inner pose of a closest-point object without x and y (Pedro 2.x {@code PathPoint.getPose()}); NO_METHOD = none. */
+    private static final ConcurrentHashMap<Class<?>, Method> PEDRO_TARGET_POSES = new ConcurrentHashMap<Class<?>, Method>();
+
+    /** {@code Field/<poseName>Target} (role targetPose, frame pedro) and its reused value buffer. */
+    private static final class PedroTarget {
+        final Out.Slot slot;
+        final double[] v = new double[3];
+
+        PedroTarget(String poseName) {
+            slot = Out.arraySlot(Out.FIELD_PREFIX + poseName + "Target", "pose",
+                    Out.meta("role", com.kinetic.KineticRoles.TARGET_POSE, "group", poseName, "frame", "pedro"));
+        }
+    }
+
+    private static final ConcurrentHashMap<String, PedroTarget> PEDRO_TARGETS = new ConcurrentHashMap<String, PedroTarget>();
+
+    /**
+     * Publishes the follower's target pose (the closest point on its current path) as {@code Field/<poseName>Target}.
+     * Called only while the follower has a path. A closest-point object without x and y is read through its own
+     * {@code getPose()} or {@code pose()}; the heading is Pedro 2's heading goal when the follower has one, else the
+     * target's own heading. Allocates nothing when the target did not move (the follower's own getters may).
+     */
+    private static void publishPedroTarget(Object follower, PedroAccess a, String poseName) {
+        Object r = Reflect.invoke(follower, a.target, NO_ARGS, a.key);
+        if (r == null) return;
+        Triple t = pose(r.getClass());
+        if (!t.hasXY()) {
+            Class<?> rc = r.getClass();
+            Method inner = PEDRO_TARGET_POSES.get(rc);
+            if (inner == null) {
+                inner = Reflect.method(rc, 0, "getPose", "pose");
+                if (inner == null || inner.getReturnType().isPrimitive()) {
+                    inner = NO_METHOD;
+                    Reflect.note(a.key + ":target-pose", a.key + ": " + rc.getName() + " has no x, y, getPose(), or"
+                            + " pose(); the target pose is not published");
+                }
+                PEDRO_TARGET_POSES.putIfAbsent(rc, inner);
+            }
+            if (inner == NO_METHOD) return;
+            r = Reflect.invoke(r, inner, NO_ARGS, a.key);
+            if (r == null) return;
+            t = pose(r.getClass());
+            if (!t.hasXY()) return;
+        }
+        double x = t.x(r), y = t.y(r);
+        double h = a.targetHeading != null ? Reflect.invokeDouble(follower, a.targetHeading, a.key) : t.h(r);
+        if (Double.isNaN(x) || Double.isNaN(y) || Double.isNaN(h)) return;
+        PedroTarget out = PEDRO_TARGETS.get(poseName);
+        if (out == null) {
+            PedroTarget n = new PedroTarget(poseName);
+            out = PEDRO_TARGETS.putIfAbsent(poseName, n);
+            if (out == null) out = n;
+        }
+        out.v[0] = x;
+        out.v[1] = y;
+        out.v[2] = h;
+        out.slot.put(out.v, 3);
+    }
+    // --- end i2-dash2 ---
 
     private static final ConcurrentHashMap<Class<?>, PedroAccess> PEDRO = new ConcurrentHashMap<Class<?>, PedroAccess>();
     /** Pedro paths: Pedro 3 {@code get(double t)}, Pedro 1/2 {@code getPoint(double t)}. */
@@ -206,6 +283,14 @@ public final class KineticAdapters {
      * {@code getYComponent()}, with {@code getAngularVelocity()} on 2.x); {@code currentPath()} with {@code get(t)} /
      * {@code getCurrentPath()} with {@code getPoint(t)}. Velocity is published as field-relative: true for Pedro 3 with
      * the Pinpoint localizer; other localizers are assumed to match. Never calls {@code update()}.
+     *
+     * <p><b>Target pose.</b> While the follower has a current path, the point it drives toward (the closest point on
+     * the path) is published as {@code Field/<poseName>Target} (kind {@code pose}, {@code meta.role = "targetPose"},
+     * {@code meta.group = <poseName>}, {@code meta.frame = "pedro"}), which the dashboard draws as a dashed outline
+     * labeled "Target". Members read: {@code closestPose()} (Pedro 3) or {@code getClosestPose()} (Pedro 1.x and 2.x;
+     * a 2.x {@code PathPoint} is read through its {@code getPose()}), with the heading from
+     * {@code getClosestPointHeadingGoal()} when the follower has it. A follower without these members logs once and
+     * publishes no target; the last target stays drawn when the follower is idle.
      *
      * @param follower the team's Follower; null logs once and returns
      * @param poseName odometry name (null = "Robot")
@@ -244,12 +329,13 @@ public final class KineticAdapters {
                 }
             }
 
-            if (pathName != null && a.path != null) {
+            if (a.path != null && (pathName != null || a.target != null)) {
                 Object path = Reflect.invoke(follower, a.path, NO_ARGS, a.key);
-                if (path != null && path != o.lastPath) {
+                if (pathName != null && path != null && path != o.lastPath) {
                     o.lastPath = path;
                     publishPedroPath(path, pathName);
                 }
+                if (path != null && a.target != null) publishPedroTarget(follower, a, o.name);
             }
         } catch (Throwable t) {
             Reflect.fail("Kinetic.pedro", t);
@@ -520,6 +606,156 @@ public final class KineticAdapters {
         Triple t = pose(lin.getClass());
         o.velocity(t.x(lin), t.y(lin), w, false);
     }
+
+    // --- i2-dash2 --- Road Runner FollowTrajectoryAction keys (INTEROP-SPEC §4.4)
+
+    /** The keys Road Runner 1.0's quickstart {@code FollowTrajectoryAction} puts into its packet each loop. */
+    static final String RR_X = "x", RR_Y = "y", RR_HEADING_DEG = "heading (deg)", RR_X_ERROR = "xError",
+            RR_Y_ERROR = "yError", RR_HEADING_ERROR_DEG = "headingError (deg)";
+
+    /** One prefix's Road Runner topics and reused value buffers. */
+    private static final class RrKeys {
+        final Out.Slot pose, error, target;
+        final double[] p = new double[3], e = new double[3], t = new double[3];
+
+        RrKeys(String group) {
+            pose = Out.arraySlot(Out.FIELD_PREFIX + group + "/Pose", "pose", Out.meta("frame", "ftc", "group", group));
+            error = Out.arraySlot(group + "/Error", "value", Out.meta("role", com.kinetic.KineticRoles.POSE_ERROR,
+                    "group", group, "units", "in, in, rad", "relative", "robot"));
+            target = Out.arraySlot(Out.FIELD_PREFIX + group + "/Target", "pose", Out.meta("role",
+                    com.kinetic.KineticRoles.TARGET_POSE, "group", group, "frame", "ftc"));
+        }
+    }
+
+    /** Road Runner topics by the prefix as passed (null = ""): one lookup, no allocation per call. */
+    private static final ConcurrentHashMap<String, RrKeys> RR_KEYS = new ConcurrentHashMap<String, RrKeys>();
+
+    /**
+     * Publishes the pose, error, and target of a Road Runner 1.0 trajectory from the team's FTC Dashboard
+     * {@code TelemetryPacket}. Same as {@code roadRunnerPacket(telemetryPacket, null)}: the topics use the group
+     * {@code Dash}, the same group as {@code ftcDashboardPacket}'s field drawing.
+     *
+     * @param telemetryPacket the packet the team passed to its action's {@code run}; null logs once and returns
+     */
+    public static void roadRunnerPacket(Object telemetryPacket) {
+        roadRunnerPacket(telemetryPacket, null);
+    }
+
+    /**
+     * Publishes the pose, error, and target of a Road Runner 1.0 trajectory from the team's FTC Dashboard
+     * {@code TelemetryPacket}, so the dashboard can draw where the robot is and where it is trying to be. Call it each
+     * loop after the action's {@code run(packet)}, next to (or instead of) {@code ftcDashboardPacket}:
+     *
+     * <pre>
+     *   TelemetryPacket packet = new TelemetryPacket();
+     *   boolean running = action.run(packet);
+     *   KineticAdapters.roadRunnerPacket(packet, "Drive");
+     * </pre>
+     *
+     * <p>The quickstart's {@code FollowTrajectoryAction} puts {@code x}, {@code y}, and {@code heading (deg)} (the
+     * localizer's current pose) and {@code xError}, {@code yError}, and {@code headingError (deg)} (the trajectory's
+     * target as seen from the robot: target minus pose, in the robot's frame). From those keys this publishes
+     * <ul>
+     *   <li>{@code Field/<group>/Pose}: {@code [x, y, heading]} (kind {@code pose}, inches and radians,
+     *   {@code meta.frame = "ftc"}), when the three pose keys are present;</li>
+     *   <li>{@code <group>/Error}: {@code [xError, yError, headingError]} (inches, inches, radians,
+     *   {@code meta.role = "poseError"}), when the three error keys are present too;</li>
+     *   <li>{@code Field/<group>/Target}: the pose composed with that error (kind {@code pose},
+     *   {@code meta.role = "targetPose"}), which the dashboard draws as a dashed outline labeled "Target".</li>
+     * </ul>
+     * Each topic carries {@code meta.group = <group>}. A packet without these keys (a turn, or no trajectory running)
+     * publishes nothing, so the last values stay. Values may be text (what {@code put} stores) or numbers.
+     *
+     * <p>Reads only the packet's private {@code data} map (or {@code getData()}); calls nothing on the packet and never
+     * sends it. Cost: six map lookups and up to six number parses per call; an unchanged value allocates nothing in
+     * Kinetic. Does nothing in competition mode.
+     *
+     * @param telemetryPacket the packet the team passed to its action's {@code run}; null logs once and returns
+     * @param prefix          the group (for example "Drive"); null or empty = "Dash"; a trailing "/" is ignored
+     */
+    public static void roadRunnerPacket(Object telemetryPacket, String prefix) {
+        if (Reflect.off()) return;
+        try {
+            if (telemetryPacket == null) {
+                Reflect.note("rrPacket:null", "Kinetic.roadRunnerPacket: the packet is null; nothing published");
+                return;
+            }
+            Class<?> c = telemetryPacket.getClass();
+            PacketAccess a = PACKETS.get(c);
+            if (a == null) {
+                a = new PacketAccess(c);
+                PACKETS.putIfAbsent(c, a);
+            }
+            Object data = a.data != null ? Reflect.get(telemetryPacket, a.data, a.key)
+                    : Reflect.invoke(telemetryPacket, a.getData, NO_ARGS, a.key);
+            if (data instanceof Map) roadRunnerKeys((Map<?, ?>) data, prefix);
+        } catch (Throwable t) {
+            Reflect.fail("Kinetic.roadRunnerPacket", t);
+        }
+    }
+
+    /**
+     * The Road Runner key mapping of {@link #roadRunnerPacket(Object, String)} on a packet's data map (package-private,
+     * so {@code ftcDashboardPacket} can share it). Never throws.
+     */
+    static void roadRunnerKeys(Map<?, ?> data, String prefix) {
+        try {
+            double x = rrNum(data.get(RR_X)), y = rrNum(data.get(RR_Y)), hDeg = rrNum(data.get(RR_HEADING_DEG));
+            if (!finite(x) || !finite(y) || !finite(hDeg)) return;
+            String px = prefix == null ? "" : prefix;
+            RrKeys k = RR_KEYS.get(px);
+            if (k == null) {
+                String g = px.endsWith("/") ? px.substring(0, px.length() - 1) : px;
+                RrKeys n = new RrKeys(g.isEmpty() ? "Dash" : g);
+                k = RR_KEYS.putIfAbsent(px, n);
+                if (k == null) k = n;
+            }
+            double h = Math.toRadians(hDeg);
+            k.p[0] = x;
+            k.p[1] = y;
+            k.p[2] = h;
+            k.pose.put(k.p, 3);
+
+            double ex = rrNum(data.get(RR_X_ERROR)), ey = rrNum(data.get(RR_Y_ERROR));
+            double ehDeg = rrNum(data.get(RR_HEADING_ERROR_DEG));
+            if (!finite(ex) || !finite(ey) || !finite(ehDeg)) return;
+            double eh = Math.toRadians(ehDeg);
+            k.e[0] = ex;
+            k.e[1] = ey;
+            k.e[2] = eh;
+            k.error.put(k.e, 3);
+            rrTarget(x, y, h, ex, ey, eh, k.t);
+            k.target.put(k.t, 3);
+        } catch (Throwable t) {
+            Reflect.fail("Kinetic.roadRunnerPacket", t);
+        }
+    }
+
+    /**
+     * The target pose from Road Runner's error ({@code error = target.minusExp(pose) = pose.inverse() * target}, the
+     * target in the robot's frame): {@code target = pose * error}. The heading is wrapped to (-pi, pi].
+     */
+    static void rrTarget(double x, double y, double h, double ex, double ey, double eh, double[] out) {
+        double c = Math.cos(h), s = Math.sin(h);
+        out[0] = x + c * ex - s * ey;
+        out[1] = y + s * ex + c * ey;
+        double th = h + eh;
+        th = Math.IEEEremainder(th, 2 * Math.PI);
+        if (th <= -Math.PI) th += 2 * Math.PI;
+        out[2] = th;
+    }
+
+    /** A packet value as a number: a Number as is, text through {@code parseNumber}, anything else NaN. */
+    private static double rrNum(Object v) {
+        if (v instanceof Number) return ((Number) v).doubleValue();
+        if (v instanceof String) return parseNumber((String) v);
+        return Double.NaN;
+    }
+
+    private static boolean finite(double d) {
+        return !Double.isNaN(d) && !Double.isInfinite(d);
+    }
+    // --- end i2-dash2 ---
 
     // ================================================================================================ goBILDA Pinpoint
 
@@ -2187,5 +2423,7 @@ public final class KineticAdapters {
         PACKET_STATES.clear();
         PACKET_STATES_BY_PREFIX.clear();
         TAG_METAS.clear();
+        RR_KEYS.clear(); // i2-dash2
+        PEDRO_TARGETS.clear(); // i2-dash2
     }
 }
