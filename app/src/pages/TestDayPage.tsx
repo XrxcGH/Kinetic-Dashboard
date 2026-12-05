@@ -3,7 +3,6 @@
 // live telemetry for the captions it quotes, and a Capture button that stores the robot's values as evidence.
 // Results survive restarts (localStorage) and export as a markdown report into the project's docs/test-results folder.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { marked } from 'marked';
 import { parseChecklist, type Checklist, type ChecklistItem } from './testday/parse';
 import {
   clearSession, emptyResult, loadSession, reportMarkdown, saveSession, type ItemResult, type ItemStatus, type Session,
@@ -19,7 +18,7 @@ import { askConfirm } from '../components/Modal';
 import { browserDownload, fileStamp } from '../lib/files';
 import { Icon, type IconName } from '../components/icons';
 import { rovingKeyDown, rovingTabIndex, scrollBehavior } from '../lib/a11y';
-import { dirOf, handleLink, inlineHtml, joinPath } from './testday/markdown';
+import { blockHtml, dirOf, handleLink, inlineHtml, joinPath } from './testday/markdown';
 import { AUTO_NAMES, HAS_BOX, PRACTICE_STEP_RE, starterChecklist } from './testday/starter';
 import { ItemCard } from './testday/ItemCard';
 import { LivePanel, matchTelemetry, telemetryText } from './testday/LivePanel';
@@ -589,7 +588,7 @@ export default function TestDayPage() {
                 if (q || filter !== 'all') return null;
                 return (
                   <div key={block.id} className="testday-text markdown" onClick={(e) => handleLink(e, baseDir)}>
-                    <div dangerouslySetInnerHTML={{ __html: marked.parse(block.markdown, { async: false }) as string }} />
+                    <div dangerouslySetInnerHTML={{ __html: blockHtml(block.markdown) }} />
                   </div>
                 );
               }

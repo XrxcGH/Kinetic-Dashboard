@@ -129,6 +129,17 @@ export function isNetworkPath(ref: string): boolean {
   return /^[\\/]{2}/.test(r) || /^file:/i.test(r);
 }
 
+/**
+ * Whether a link target from a rendered doc may be opened, read, or shown: never a network path, unless the doc itself
+ * is on that same share (a project the user opened from \\server\share, whose relative links resolve there).
+ */
+export function linkTargetAllowed(target: string, fromDocPath: string): boolean {
+  if (!isNetworkPath(target)) return true;
+  if (!isNetworkPath(fromDocPath)) return false;
+  const share = (p: string) => p.replace(/\\/g, '/').split('/').filter(Boolean).slice(0, 2).join('/').toLowerCase();
+  return share(target) === share(fromDocPath);
+}
+
 /** A URL attribute as the URL parser reads its scheme: C0 controls, spaces, and DEL anywhere are dropped (java&#9;script:). */
 const squash = (v: string) => v.replace(/[\u0000-\u0020\u007f]/g, '');
 
@@ -191,7 +202,9 @@ export interface SanitizeElement {
  * attribute with a url() that is not a #fragment, and every attribute whose value holds < or >.  Chromium before M138
  * (Electron 33 is M130) does not escape < and > when it serializes an attribute, so such a value could become markup
  * when the HTML is parsed again.  name goes too: <img name="body"> or name="createElement" would replace that property
- * of document (DOM clobbering) while the doc is shown, which breaks the whole app.
+ * of document (DOM clobbering) while the doc is shown, which breaks the whole app.  Every data-* attribute goes: the
+ * click handlers trust data-doc, data-ext, data-anchor, and data-hash as values Kinetic wrote (renderMarkdown adds its
+ * own after this), so an author's <a data-doc="\\host\share\x.pdf"> would open a network path.
  */
 export function sanitizeTree(root: { querySelectorAll(sel: string): ArrayLike<SanitizeElement> }): void {
   for (const el of Array.from(root.querySelectorAll('*'))) {
@@ -203,7 +216,8 @@ export function sanitizeTree(root: { querySelectorAll(sel: string): ArrayLike<Sa
     for (const attr of Array.from(el.attributes)) {
       const n = attr.name.toLowerCase();
       // srcset is never resolved to a local file here, and a candidate in it could be a network path.
-      if (n.startsWith('on') || n === 'style' || n === 'srcdoc' || n === 'srcset' || n === 'ping' || n === 'name') el.removeAttribute(attr.name);
+      if (n.startsWith('on') || n.startsWith('data-') || n === 'style' || n === 'srcdoc' || n === 'srcset' || n === 'ping' || n === 'name')
+        el.removeAttribute(attr.name);
       else if (/[<>]/.test(attr.value)) el.removeAttribute(attr.name);
       else if (URL_ATTRS.has(n) && !isSafeUrl(attr.value)) el.removeAttribute(attr.name);
       // alt, title, and aria-* are only text (never loaded), so "url(" in a caption stays.
@@ -218,21 +232,42 @@ export function sanitizeTree(root: { querySelectorAll(sel: string): ArrayLike<Sa
  */
 export function renderMarkdown(md: string, docPath: string): RenderedDoc {
   const raw = marked.parse(md, { async: false, gfm: true, breaks: false }) as string;
-  // Parsed in a <template> of the live document, not a DOMParser document: the template has the same scripting flag
-  // as the page that inserts the result (so noscript and friends parse the same both times), and its content is
-  // inert (no image loads or handlers run while it is sanitized).
-  const tpl = document.createElement('template');
-  tpl.innerHTML = `<div>${raw}</div>`;
-  const root = tpl.content.firstElementChild as HTMLElement;
+  const root = parseHtml(raw);
+  // <a name="wiring"></a> (a README's table-of-contents anchor) loses its name below; it becomes an id instead.
+  const named = Array.from(root.querySelectorAll('a[name]'), (a) => [a, a.getAttribute('name') ?? ''] as const);
   sanitizeTree(root);
   const dir = folderOf(docPath);
   const used = new Map<string, number>();
   const headings: RenderedDoc['headings'] = [];
-  root.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((h) => {
-    const base = slugify(h.textContent ?? '') || 'section';
-    const n = used.get(base) ?? 0;
-    used.set(base, n + 1);
-    h.id = n ? `${base}-${n}` : base;
+  const heads = 'h1,h2,h3,h4,h5,h6';
+  // Ids the author gave other elements: a heading never takes one of them.
+  const taken = new Set(Array.from(root.querySelectorAll('[id]'), (e) => (e.matches(heads) ? '' : e.id)).filter(Boolean));
+  // The author's own heading id stays (a link to #custom), unless another element (or an earlier heading) has it.
+  const kept = new Set<Element>();
+  root.querySelectorAll(heads).forEach((h) => {
+    const own = h.getAttribute('id');
+    if (own && !taken.has(own)) {
+      kept.add(h);
+      taken.add(own);
+    }
+  });
+  // Then an explicit <a name> anchor, before the slugs, so a heading's slug never takes its name.
+  for (const [a, name] of named)
+    if (name && !/[<>]/.test(name) && !a.id && !taken.has(name) && root.contains(a)) {
+      a.id = name;
+      taken.add(name);
+    }
+  root.querySelectorAll(heads).forEach((h) => {
+    let id = kept.has(h) ? h.id : '';
+    if (!id) {
+      const base = slugify(h.textContent ?? '') || 'section';
+      let n = used.get(base) ?? 0;
+      id = n ? `${base}-${n}` : base;
+      while (taken.has(id)) id = `${base}-${++n}`;
+      used.set(base, n + 1);
+    }
+    taken.add(id);
+    h.id = id;
     headings.push({ id: h.id, text: h.textContent ?? '', level: Number(h.tagName[1]) });
   });
   root.querySelectorAll('a[href]').forEach((a) => {
@@ -269,26 +304,69 @@ export function renderMarkdown(md: string, docPath: string): RenderedDoc {
     cb.setAttribute('aria-label', cb.hasAttribute('checked') ? 'Done' : 'Not done');
     cb.setAttribute('tabindex', '-1');
   });
+  const html = serializeChecked(root);
+  return html === null ? { html: UNSAFE_DOC, headings: [] } : { html, headings };
+}
+
+/**
+ * Parsed in a <template> of the live document, not a DOMParser document: the template has the same scripting flag as
+ * the page that inserts the result (so noscript and friends parse the same both times), and its content is inert (no
+ * image loads or handlers run while it is sanitized).
+ */
+function parseHtml(raw: string): HTMLElement {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = `<div>${raw}</div>`;
+  return tpl.content.firstElementChild as HTMLElement;
+}
+
+/**
+ * The HTML of a sanitized tree, or null when it would not parse back into exactly this tree (a serializer and parser
+ * mismatch, the root of every mutation XSS): the page would then insert a tree that was never sanitized.
+ */
+function serializeChecked(root: HTMLElement): string | null {
+  normalizeBreaks(root);
   keepLeadingBreaks(root);
   const html = root.innerHTML;
-  // Fail closed: the HTML must parse back into exactly this tree.  If it does not (a serializer and parser mismatch, the
-  // root of every mutation XSS), the page would insert a tree that was never sanitized.
-  const check = document.createElement('template');
-  check.innerHTML = `<div>${html}</div>`;
-  const back = check.content.firstElementChild as HTMLElement;
+  const back = parseHtml(html);
   keepLeadingBreaks(back);
-  if (back.innerHTML !== html) return { html: UNSAFE_DOC, headings: [] };
-  return { html, headings };
+  return back.innerHTML === html ? html : null;
+}
+
+/**
+ * HTML from marked (Markdown from a project, which is untrusted) made safe to insert: sanitizeTree, then the same
+ * round-trip check as renderMarkdown.  When the check fails, the text alone, escaped.
+ */
+export function sanitizeHtml(raw: string): string {
+  const root = parseHtml(raw);
+  sanitizeTree(root);
+  return serializeChecked(root) ?? escapeHtml(root.textContent ?? '');
+}
+
+const escapeHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/**
+ * A carriage return (from &#13; in pasted HTML, or %0D in a link that resolvePath decoded) is written as it is, and the
+ * parser turns it into a line break, so a tree with one never parses back the same and the whole doc would be refused.
+ * Each becomes a line break here, and a NUL (from %00) is dropped, in text and in attribute values.
+ */
+function normalizeBreaks(root: HTMLElement): void {
+  const fix = (v: string) => v.replace(/\r\n?/g, '\n').replace(/\0/g, '');
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let t = walker.nextNode(); t; t = walker.nextNode()) if (/[\r\0]/.test(t.nodeValue ?? '')) t.nodeValue = fix(t.nodeValue ?? '');
+  root.querySelectorAll('*').forEach((el) => {
+    for (const a of Array.from(el.attributes)) if (/[\r\0]/.test(a.value)) a.value = fix(a.value);
+  });
 }
 
 /**
  * The parser drops a line break right after <pre> (and <textarea>, <listing>), and Chromium does not write one back, so
  * text in one that starts with a line break (a raw <pre> with a blank first line) would lose it on every parse.  It is
  * doubled before serializing, so the page's own parse gives back exactly this text, and the same is done to the parsed
- * copy before the two are compared.
+ * copy before the two are compared.  Only HTML elements: the parser keeps that break in an SVG or MathML <textarea>.
  */
 function keepLeadingBreaks(root: HTMLElement): void {
   root.querySelectorAll('pre, textarea, listing').forEach((el) => {
+    if (el.namespaceURI !== 'http://www.w3.org/1999/xhtml') return;
     const t = el.firstChild;
     if (t && t.nodeType === 3 && t.nodeValue?.startsWith('\n')) t.nodeValue = '\n' + t.nodeValue;
   });

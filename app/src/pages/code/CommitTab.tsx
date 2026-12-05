@@ -1,5 +1,5 @@
 // Code & Deploy, Commit tab: commit tuned values and code changes on this computer.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { native } from '../../lib/ipc';
 import { askConfirm } from '../../components/Modal';
 import { notify } from '../../components/toast';
@@ -8,6 +8,7 @@ import { Icon } from '../../components/icons';
 import { Callout, EmptyState, PathText } from '../../components/pageKit';
 import { DETACHED, startBranchHere } from './HistoryTab';
 import { useCode } from './codeStore';
+import { keepCommitSelection } from './logic';
 import { AsyncButton, type Ctx } from './shared';
 import { saveEditorBefore } from '../editor/editorSaveGuard';
 
@@ -20,7 +21,14 @@ export function CommitTab({ ctx }: { ctx: Ctx }) {
   const [message, setMessage] = useState(DEFAULT_COMMIT_MESSAGE);
   const [diff, setDiff] = useState<string | null>(null);
 
-  useEffect(() => setSelected(new Set(files)), [files]);
+  // The list reloads often (a job ending, Save all before an action that is then canceled): each file keeps the box the
+  // student left it with, and only a file new to the list starts checked.
+  const prevFiles = useRef<string[]>([]);
+  useEffect(() => {
+    const previous = prevFiles.current;
+    setSelected((sel) => keepCommitSelection(previous, files, sel));
+    prevFiles.current = files;
+  }, [files]);
 
   const showDiff = async () => {
     if (diff != null) return setDiff(null);
@@ -29,7 +37,7 @@ export function CommitTab({ ctx }: { ctx: Ctx }) {
   const commit = async () => {
     // A commit takes the files on disk: unsaved Code Editor text is saved first, or left out on the student's say.  A
     // file saved now may not be in this list yet; Save all reloads the list (even when this commit is then canceled),
-    // so it can go in the next commit.
+    // keeping every box as the student left it, and a newly saved file joins the list checked for the next commit.
     if (!(await saveEditorBefore('committing'))) return;
     const list = files.filter((f) => selected.has(f));
     const ok = await askConfirm({

@@ -6,7 +6,7 @@ import { isElectron, native, openExternal } from '../lib/ipc';
 import { useNav } from '../lib/nav';
 import { useProjectDir } from '../lib/appSettings';
 import { notify } from '../components/toast';
-import { canOpenWithSystem, docTitle, folderOf, isExampleDoc, linkOrder, renderMarkdown, snippet, type DocEntry } from './docs/markdown';
+import { canOpenWithSystem, docTitle, folderOf, isExampleDoc, linkOrder, linkTargetAllowed, renderMarkdown, snippet, type DocEntry } from './docs/markdown';
 import { PRODUCT } from '@shared/names';
 import { Icon } from '../components/icons';
 import { Callout, EmptyState, PathText, SearchInput } from '../components/pageKit';
@@ -183,7 +183,9 @@ function DocsDesktop() {
       openExternal(ext, (err) => notify(String(err), 'err'));
     } else if (anchor != null) {
       document.getElementById(anchor)?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
-    } else if (doc) {
+    } else if (doc && current && linkTargetAllowed(doc, current.path)) {
+      // A network path is never opened (it would send the user's NTLM credentials to that host), unless this doc is
+      // on that same share.
       const hash = a.getAttribute('data-hash') ?? undefined;
       if (/\.(md|markdown)$/i.test(doc)) void open(doc, hash);
       // openPath runs programs and scripts (.bat, .js, .lnk...), so only safe types open in their app; the rest are

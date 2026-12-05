@@ -21,7 +21,7 @@ const hook = [
 ].join('\n');
 register('data:text/javascript,' + encodeURIComponent(hook));
 
-const { isNetworkPath, isSafeUrl, hasUnsafeCssUrl, sanitizeTree, canOpenWithSystem, resolvePath } = await import('../src/pages/docs/markdown.ts');
+const { isNetworkPath, isSafeUrl, hasUnsafeCssUrl, sanitizeTree, canOpenWithSystem, resolvePath, linkTargetAllowed } = await import('../src/pages/docs/markdown.ts');
 
 test('isNetworkPath: UNC and file: in every spelling', () => {
   for (const p of [
@@ -210,4 +210,25 @@ test('resolvePath keeps a network folder (\\\\server\\share) and never climbs ab
   assert.equal(resolvePath(r`C:\r\docs`, '../a.md'), r`C:\r\a.md`);
   assert.equal(resolvePath(r`C:\r`, '../../a.md'), r`C:\a.md`);
   assert.equal(resolvePath('/home/r/docs', '../a%20b.md'), '/home/r/a b.md');
+});
+
+test('sanitizeTree drops every author data-* attribute (the click handlers trust data-doc and data-ext)', () => {
+  const unc = new El('a', { 'data-doc': String.raw`\\evil.example\share\wiring.pdf` });
+  const span = new El('span', { href: '', 'data-doc': '//evil.example/s/x.md' });
+  const swap = new El('a', { href: 'guide.md', 'data-ext': 'https://phish.example', 'data-anchor': 'x', 'data-hash': 'y', 'DATA-Other': 'z' });
+  const root = new El('div', {}, [unc, span, swap]);
+  sanitizeTree(root);
+  for (const e of root.all()) for (const { name } of e.attributes) assert.ok(!name.toLowerCase().startsWith('data-'), `${e.localName}[${name}] removed`);
+  assert.equal(swap.attrs.get('href'), 'guide.md', 'the link itself stays');
+});
+
+test('linkTargetAllowed: never a network path, unless the doc is on that same share', () => {
+  const r = String.raw;
+  assert.equal(linkTargetAllowed(r`C:\proj\docs\a.pdf`, r`C:\proj\README.md`), true);
+  assert.equal(linkTargetAllowed('/home/r/a.md', '/home/r/README.md'), true);
+  assert.equal(linkTargetAllowed(r`\\evil.example\share\wiring.pdf`, r`C:\proj\README.md`), false);
+  assert.equal(linkTargetAllowed('//evil.example/s/x.md', '/home/r/README.md'), false);
+  assert.equal(linkTargetAllowed(r`\\server\home\stu\Robot\docs\a.md`, r`\\server\home\stu\Robot\README.md`), true);
+  assert.equal(linkTargetAllowed(r`\\SERVER\Home\x.md`, r`\\server\home\stu\README.md`), true, 'share names ignore case');
+  assert.equal(linkTargetAllowed(r`\\evil.example\share\x.md`, r`\\server\home\README.md`), false, 'another share');
 });

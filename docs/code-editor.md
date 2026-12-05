@@ -31,12 +31,12 @@ Red wavy lines are errors, amber ones are warnings, and lines in the accent colo
 They come from two places:
 
 1. **Live checks while you type**, for open Java files: syntax errors (a missing `;` or `}`), and checks for common FTC mistakes:
-   - an OpMode with no `@TeleOp` or `@Autonomous`, which does not show on the Driver Station
+   - an OpMode with no `@TeleOp` or `@Autonomous` (or the SDK's `@Utility`), which does not show on the Driver Station
    - hardware looked up inside the loop
    - a loop that the stop button cannot end
    - `sleep()` inside an iterative OpMode's `loop()`, which freezes the robot
    - two OpModes in one file with the same name
-   - telemetry added in a loop that never calls `update()` (`telemetry.update()`, `updateTelemetry(telemetry)`, and an `update(telemetry)` such as Panels' `telemetryM.update(telemetry)` all count, and a `for` loop in a helper method is shown by its caller's update)
+   - telemetry added in a loop that never calls `update()` (`telemetry.update()`, `updateTelemetry(telemetry)`, and an `update(telemetry)` such as Panels' `telemetryM.update(telemetry)` all count, a call to one of the OpMode's own methods that updates counts too, and a `for` loop in a helper method is shown by its caller's update)
    - string comparison with `==`
    - unused imports
    - empty `catch` blocks

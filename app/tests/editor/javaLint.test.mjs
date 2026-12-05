@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lintJava } from '../../src/pages/editor/lang/javaLint.ts';
-import { maskTextBlockEscapes } from '../../src/pages/editor/lang/javaGenerics.ts';
+import { maskModuleWords, maskTextBlockEscapes, unmaskModuleWords } from '../../src/pages/editor/lang/javaGenerics.ts';
 
 /** Findings as { line, text, message, source, severity } for readable assertions. */
 function lint(src) {
@@ -527,4 +527,60 @@ test('a 2000-line file lints in under 200 ms', () => {
   const ms = performance.now() - t0;
   assert.deepEqual(out, []);
   assert.ok(ms < 200, `took ${ms.toFixed(1)} ms`);
+});
+
+test('module words used as names (to, with, uses, requires...) are not syntax errors, and module-info is left alone', () => {
+  for (const w of ['to', 'with', 'uses', 'requires', 'exports', 'opens', 'provides', 'transitive'])
+    assert.deepEqual(lint(`class A { void f(int ${w}) { int x = ${w} + 1; String s = "${w}"; } }`), [], w);
+  const pose = `class TimingModel {
+  double moveSeconds(Pose2 from, Pose2 to) { return from.distanceTo(to) / 2; }
+  java.util.List<String> copy(java.util.List<String> with) { return new java.util.ArrayList<String>(with); }
+}`;
+  assert.deepEqual(lint(pose), []);
+  const mod = 'module org.team.robot {\n  requires transitive java.logging;\n  exports org.team.robot to org.team.app;\n}\n';
+  assert.equal(maskModuleWords(mod), mod, 'a module declaration keeps its keywords');
+  // Same length, so every position stays; literals and comments are not touched.
+  const src = 'int to = 1; // to\nString s = "to"; char c = \'t\'; toX = with$;';
+  const masked = maskModuleWords(src);
+  assert.equal(masked.length, src.length);
+  assert.equal(masked, 'int t$ = 1; // to\nString s = "to"; char c = \'t\'; toX = with$;');
+  assert.equal(unmaskModuleWords('Pose2 t$, wit$, use$'), 'Pose2 to, with, uses');
+});
+
+test('an OpMode registered with @Utility (FTC SDK 12) is not told to add @TeleOp or @Autonomous', () => {
+  const src = `import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.eventloop.opmode.Utility;
+@Utility(name = "Test Gamepad", group = "Utilities")
+public class UtilityTestGamepad extends OpMode {
+  @Override public void init() {}
+  @Override public void loop() {}
+}`;
+  assert.deepEqual(bySource(src, 'kinetic: opmode'), []);
+});
+
+test('many comparison-and-shift calls next to a real nested generic stay clean', () => {
+  for (const n of [1, 8, 9, 12, 20]) {
+    const calls = Array.from({ length: n }, (_, i) => `  boolean m${i}(boolean a, boolean b, int c, int d, int e, int f) {\n    return g(a < b, c < d, e >> f);\n  }`).join('\n');
+    const src = `import java.util.*; class A { private Map<String, List<Integer>> m;\n  static boolean g(boolean a, boolean b, int c) { return a; }\n${calls}\n}\n`;
+    assert.deepEqual(lint(src).filter((f) => f.source === 'kinetic: syntax'), [], `N=${n}`);
+  }
+});
+
+test('telemetry shown by the class\'s own helper method called in the loop is fine', () => {
+  const src = `import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+@TeleOp
+public class A extends LinearOpMode {
+  public void runOpMode() {
+    waitForStart();
+    while (opModeIsActive()) { telemetry.addData("x", 1); showTelemetry(); }
+    while (opModeIsActive()) { telemetry.addData("y", 2); status(); }
+  }
+  private void showTelemetry() { telemetry.update(); }
+  private void status() { showTelemetry(); }
+}`;
+  assert.deepEqual(bySource(src, 'kinetic: telemetry'), []);
+  // A helper that does not show it still leaves the warning.
+  const quiet = src.replace('private void showTelemetry() { telemetry.update(); }', 'private void showTelemetry() { }');
+  assert.equal(bySource(quiet, 'kinetic: telemetry').length, 2);
 });

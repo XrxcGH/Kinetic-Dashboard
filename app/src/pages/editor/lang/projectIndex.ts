@@ -8,7 +8,7 @@
 
 import { parser } from '@lezer/java';
 import type { SyntaxNode, Tree } from '@lezer/common';
-import { mapBack, splitGenericClosers } from './javaGenerics.ts';
+import { mapBack, maskModuleWords, splitGenericClosers, unmaskModuleWords } from './javaGenerics.ts';
 
 // ---------------- public types ----------------
 
@@ -47,7 +47,8 @@ export interface IndexedMember {
 }
 
 export interface OpModeInfo {
-  kind: 'TeleOp' | 'Autonomous';
+  /** Utility: registered with @Utility (FTC SDK 12), listed with the Driver Station's utilities. */
+  kind: 'TeleOp' | 'Autonomous' | 'Utility';
   /** Driver Station name: the annotation's name, or the class name when it has none. */
   name: string;
   group: string;
@@ -276,10 +277,10 @@ export function readParams(text: string, params: SyntaxNode | null): IndexedPara
 
 /** OpMode facts from a class's annotations. */
 export function opModeOf(className: string, annotations: IndexedAnnotation[]): OpModeInfo | null {
-  const a = annotations.find((x) => x.name === 'TeleOp' || x.name === 'Autonomous');
+  const a = annotations.find((x) => x.name === 'TeleOp' || x.name === 'Autonomous' || x.name === 'Utility');
   if (!a) return null;
   return {
-    kind: a.name as 'TeleOp' | 'Autonomous',
+    kind: a.name as OpModeInfo['kind'],
     name: a.args.name ?? className,
     group: a.args.group ?? '',
     ...(a.args.preselectTeleOp !== undefined ? { preselectTeleOp: a.args.preselectTeleOp } : {}),
@@ -289,13 +290,26 @@ export function opModeOf(className: string, annotations: IndexedAnnotation[]): O
 
 // ---------------- file indexing ----------------
 
+/** Every string in an indexed file (but its path) with the module words maskModuleWords masked written back. */
+function unmaskDeep<T>(v: T): T {
+  if (typeof v === 'string') return unmaskModuleWords(v) as T;
+  if (Array.isArray(v)) return v.map(unmaskDeep) as T;
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    for (const k of Object.keys(o)) if (k !== 'path') o[k] = unmaskDeep(o[k]);
+  }
+  return v;
+}
+
 /** Indexes one file. Pass the tree when you already have it (the editor's own parse); otherwise the text is parsed. */
 export function indexFile(path: string, source: string, tree?: Tree): IndexedFile {
   // Parsed here: nested generics' closing >> split first (javaGenerics.ts), or the members after such a declaration
   // can be lost to the parser's error recovery.  Only spaces are added, so lines stay the same, and nodeText drops
-  // the spaces from type text.  A tree passed in belongs to the text as it is.
-  const split = tree ? null : splitGenericClosers(source);
-  const text = split ? split.text : source;
+  // the spaces from type text.  A module word used as a name (`Pose2 to`) is masked first for the same reason, and the
+  // names read are written back below.  A tree passed in belongs to the text as it is.
+  const masked = tree ? source : maskModuleWords(source);
+  const split = tree ? null : splitGenericClosers(masked);
+  const text = split ? split.text : masked;
   const t = tree ?? parser.parse(text);
   const starts = lineStarts(text);
   const top = t.topNode;
@@ -341,7 +355,8 @@ export function indexFile(path: string, source: string, tree?: Tree): IndexedFil
       c.members.forEach(back);
     }
   }
-  return { path, package: pkg, imports, classes };
+  const file = { path, package: pkg, imports, classes };
+  return masked === source ? file : unmaskDeep(file);
 }
 
 function readClass(

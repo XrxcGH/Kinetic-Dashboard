@@ -263,8 +263,23 @@ function listNames(names: string[]): string {
 
 /** NUL-separated git output as a list. */
 const zList = (r: CommandResult) => (r.ok ? r.stdout.split('\0').filter(Boolean) : []);
-/** The file names git lists, tab-indented, under a refusal ("error: Your local changes ... would be overwritten"). */
-const listedFiles = (stderr: string) => stderr.split(/\r?\n/).filter((l) => /^\s+\S/.test(l)).map((l) => l.trim());
+/**
+ * git's messages split into blocks: each line that is not indented starts one ("error: Your local changes ... would be
+ * overwritten by merge:"), and the tab-indented file names under it belong to it.  One run can print two refusals.
+ */
+function messageBlocks(stderr: string): { header: string; files: string[] }[] {
+  const out: { header: string; files: string[] }[] = [];
+  for (const line of stderr.split(/\r?\n/)) {
+    if (/^\s+\S/.test(line)) out[out.length - 1]?.files.push(line.trim());
+    else if (line.trim()) out.push({ header: line.trim(), files: [] });
+  }
+  return out;
+}
+/** The file git could not write or replace (open in another program on Windows), from its error, or null. */
+function lockedFile(stderr: string): string | null {
+  const m = /unable to unlink(?: old)? '([^']+)'|unable to create file ([^\r\n:]+?)(?::|$)|cannot create (?:directory|file) (?:at )?'([^']+)'/im.exec(stderr);
+  return m ? (m[1] ?? m[2] ?? m[3]).trim() : null;
+}
 /** Paths in batches that stay well inside the Windows command line. */
 function batches(paths: string[], size = 100): string[][] {
   const out: string[][] = [];
@@ -275,16 +290,19 @@ function batches(paths: string[], size = 100): string[][] {
 const topSpecs = (paths: string[]) => paths.map((p) => ':(top,literal)' + p);
 /** True when something (a file, a folder, or a link) is at `p`. */
 const exists = (p: string) => fsp.lstat(p).then(() => true, () => false);
+/** A path as the file system compares it: Windows and macOS ignore case. */
+const fsKey = process.platform === 'win32' || process.platform === 'darwin' ? (p: string) => p.toLowerCase() : (p: string) => p;
 
 /**
  * Bring back put-aside changes (the newest, or `ref` like stash@{1}).  `hash` is the stash the list showed: stash@{n}
  * is positional, so when another git tool put changes aside (or brought some back) since, nothing happens.  When the
- * changes conflict with this version, the paths the pop changed are put back as they were (the stash is kept), so the
- * folder never holds conflict markers or an unmerged index; files with uncommitted changes from before the pop (which
- * git did not write) and files that were there before it are never put back or deleted.  If that fails, the message
- * says so and names the files.  Refused before anything is applied: staged changes to a file the stash also changes
- * (the undo would destroy them), put-aside new files that already exist (git would apply the rest and then fail), and
- * a folder whose git state cannot be read (a conflict could not be undone safely).  Paths are repository-relative
+ * changes conflict with this version, or git stops part-way (a file open in another program), the paths the pop changed
+ * are put back as they were (the stash is kept), so the folder never holds conflict markers or an unmerged index; files
+ * with uncommitted changes from before the pop (which git did not write) and files that were there before it are never
+ * put back or deleted.  If that fails, the message says so and names the files.  Refused before anything is applied:
+ * staged changes to a file the stash also changes (the undo would destroy them), put-aside new files that already exist
+ * (git would apply the rest and then fail), and a folder whose git state cannot be read (a conflict could not be undone
+ * safely).  Paths are repository-relative
  * (--full-tree, :(top)), so a project in a subfolder of a larger repository is covered too.
  */
 async function stashPop(dirArg: unknown, refArg?: unknown, hashArg?: unknown): Promise<CommandResult> {
@@ -304,16 +322,20 @@ async function stashPop(dirArg: unknown, refArg?: unknown, hashArg?: unknown): P
   // its new files (the third parent).  All repository-relative, with no rename detection (a rename lists both names).
   // Also read before the pop: the files of this version (HEAD), the files of the put-aside copy, and every path with
   // uncommitted changes (staged or not), so that a conflict can be undone without touching anything else.
-  const [tracked, untracked, stagedR, dirtyR, headR, stashTreeR] = await Promise.all([
+  // The index and the untracked files before the pop: an index entry the pop adds is told apart from one that was there
+  // (by name, which a case-only rename changes), and a file the pop wrote from one the student had.
+  const [tracked, untracked, stagedR, dirtyR, headR, stashTreeR, indexR, othersR] = await Promise.all([
     git(dir, ['diff', '--name-only', '-z', '--no-renames', `${which}^1`, which, '--'], 20_000),
     git(dir, ['ls-tree', '-r', '-z', '--full-tree', '--name-only', `${which}^3`, '--'], 10_000),
     git(dir, ['diff', '--cached', '--name-only', '-z', '--no-renames', 'HEAD', '--'], 20_000),
     git(dir, ['diff', '--name-only', '-z', '--no-renames', 'HEAD', '--'], 20_000),
     git(dir, ['ls-tree', '-r', '-z', '--full-tree', '--name-only', 'HEAD', '--'], 20_000),
     git(dir, ['ls-tree', '-r', '-z', '--full-tree', '--name-only', which, '--'], 20_000),
+    git(top, ['ls-files', '-z'], 20_000),
+    git(top, ['ls-files', '-z', '--others', '--exclude-standard'], 20_000),
   ]);
   // Without these, a conflict could not be undone safely (an empty HEAD list would delete files that are in it).
-  if (!tracked.ok || !stagedR.ok || !dirtyR.ok || !headR.ok || !stashTreeR.ok)
+  if (!tracked.ok || !stagedR.ok || !dirtyR.ok || !headR.ok || !stashTreeR.ok || !indexR.ok || !othersR.ok)
     return fail('Kinetic could not read the state of this folder in git (it may be busy or very large), so nothing was brought back. Try again in a moment.');
   const newFiles = zList(untracked);
   const trackedList = zList(tracked);
@@ -341,13 +363,107 @@ async function stashPop(dirArg: unknown, refArg?: unknown, hashArg?: unknown): P
   const inHead = new Set(zList(headR));
   const inStash = new Set(zList(stashTreeR));
   const newSet = new Set(newFiles);
-  // Files the pop may create in the index: in the put-aside copy, not in HEAD, not one of its untracked files, and not
-  // there now.  A path the stash deleted is not in its copy, so a file there now is never removed.
-  const mayCreate: string[] = [];
-  for (const f of trackedList)
-    if (inStash.has(f) && !inHead.has(f) && !newSet.has(f) && !dirty.has(f) && !(await exists(path.join(top, f)))) mayCreate.push(f);
+  const inIndex = new Set(zList(indexR));
+  // On disk before the pop (as the file system compares names): in the index, untracked, or changed.
+  const thereBefore = new Set([...inIndex, ...zList(othersR), ...dirty].map(fsKey));
+  // Index entries the pop may create: in the put-aside copy, not in HEAD, not one of its untracked files, and not in the
+  // index now (decided by git, which tells Auto.java from auto.java even where the file system does not).  A path the
+  // stash deleted is not in its copy, so a file there now is never removed.  Each one's file is deleted only when
+  // nothing was there before the pop.
+  const mayCreate = trackedList.filter((f) => inStash.has(f) && !inHead.has(f) && !inIndex.has(f) && !newSet.has(f) && !dirty.has(f));
+  const mayDelete: string[] = [];
+  for (const f of mayCreate) if (!(await exists(path.join(top, f)))) mayDelete.push(f);
   const r = await git(dir, ['stash', 'pop', ...(ref ? [ref] : [])]);
   if (r.ok) return r;
+  const one = (n: number, a: string, b: string) => (n === 1 ? a : b);
+
+  /**
+   * Put back what the pop changed: the stash's paths, anything left unmerged, anything else the pop staged (rename
+   * detection can apply an edit to a file HEAD renamed), and `extra`.  Paths with uncommitted changes from before (dirty)
+   * stay as they are; new files the pop restored are left (named by the caller).  Answers null when the folder is back
+   * as it was, or the sentences that name what is left.
+   */
+  const undoPop = async (extra: string[]): Promise<string | null> => {
+    let ok = true;
+    const attempted = new Set<string>();
+    const restore = async (paths: string[]) => {
+      for (const f of paths) attempted.add(f);
+      for (const batch of batches(paths)) if (!(await git(dir, ['checkout', 'HEAD', '--', ...topSpecs(batch)], 20_000)).ok) ok = false;
+    };
+    const unmerged = await git(dir, ['diff', '--name-only', '-z', '--diff-filter=U'], 10_000);
+    if (!unmerged.ok) ok = false;
+    await restore([...new Set([...trackedList, ...zList(unmerged), ...extra])].filter((f) => inHead.has(f) && !dirty.has(f)));
+    // Still unmerged and in neither HEAD nor the index before the pop (a file git could not place, such as a new file
+    // in a folder this version renamed, or a file both sides renamed): the pop created that entry.
+    const strays = await git(dir, ['diff', '--name-only', '-z', '--diff-filter=U'], 10_000);
+    if (!strays.ok) ok = false;
+    const created = zList(strays).filter((f) => !inHead.has(f) && !dirty.has(f) && !inIndex.has(f) && !mayCreate.includes(f));
+    for (const batch of batches([...mayCreate, ...created]))
+      if (!(await git(dir, ['rm', '-q', '-f', '--cached', '--ignore-unmatch', '--', ...topSpecs(batch)], 20_000)).ok) ok = false;
+    const notRemoved: string[] = [];
+    for (const f of [...mayDelete, ...created.filter((c) => !thereBefore.has(fsKey(c)))])
+      await fsp.rm(path.join(top, f), { force: true }).catch(() => notRemoved.push(f));
+    /**
+     * Paths whose index differs from HEAD now and did not before the pop, or null when git cannot say.  Only the index:
+     * the pop stages what it merged, while an editor saving a file at the same moment changes only the work tree.
+     */
+    const stagedSince = async (): Promise<string[] | null> => {
+      const c = await git(dir, ['diff', '--cached', '--name-only', '-z', '--no-renames', 'HEAD', '--'], 20_000);
+      return c.ok ? zList(c).filter((f) => !dirty.has(f)) : null;
+    };
+    const staged0 = await stagedSince();
+    if (staged0 === null) ok = false;
+    else await restore(staged0.filter((f) => inHead.has(f) && !attempted.has(f)));
+    // Checked again: a restore that failed (or left a path unmerged) must never be reported as "nothing was brought back".
+    const [still, staged, worktree, stages] = await Promise.all([
+      git(dir, ['diff', '--name-only', '-z', '--diff-filter=U'], 10_000),
+      stagedSince(),
+      git(dir, ['diff', '--name-only', '-z', '--no-renames', 'HEAD', '--'], 20_000),
+      git(top, ['ls-files', '-u', '-z'], 10_000),
+    ]);
+    const left = still.ok ? zList(still) : zList(unmerged);
+    const leftSet = new Set(left);
+    const removedSet = new Set(notRemoved);
+    // Still different from HEAD: anything staged since, and any path put back whose file still differs (locked open).
+    const rest = [...new Set([...(staged ?? []), ...zList(worktree).filter((f) => attempted.has(f))])].filter((f) => !leftSet.has(f) && !removedSet.has(f));
+    if (ok && still.ok && staged !== null && worktree.ok && !left.length && !rest.length && !notRemoved.length) return null;
+    // Conflict markers are only in a file that has both sides (stages 2 and 3); the others are a file git could not place.
+    const sides = new Map<string, Set<string>>();
+    for (const e of zList(stages)) {
+      const m = /^\d+ [0-9a-f]+ (\d)\t(.*)$/s.exec(e);
+      if (m) sides.set(m[2], (sides.get(m[2]) ?? new Set()).add(m[1]));
+    }
+    const marked = left.filter((f) => !stages.ok || (sides.get(f)?.has('2') && sides.get(f)?.has('3')));
+    const unplaced = left.filter((f) => !marked.includes(f));
+    const parts: string[] = [];
+    if (marked.length)
+      parts.push(`${listNames(marked)} ${one(marked.length, 'has', 'have')} conflict markers (<<<<<<<) in ${one(marked.length, 'it', 'them')}: fix ${one(marked.length, 'that file', 'those files')} by hand, or ask a mentor.`);
+    if (unplaced.length)
+      parts.push(`git could not decide where ${listNames(unplaced)} ${one(unplaced.length, 'belongs', 'belong')}, so ${one(unplaced.length, 'it is', 'they are')} left half-merged: ask a mentor to sort ${one(unplaced.length, 'it', 'them')} out.`);
+    if (rest.length)
+      parts.push(
+        `${listNames(rest)} still ${one(rest.length, 'has', 'have')} some of the put-aside edits: close any program that is using ${one(rest.length, 'it', 'them')}, then change ${one(rest.length, 'it', 'them')} back to the last commit, or ask a mentor.`,
+      );
+    if (notRemoved.length)
+      parts.push(
+        `${listNames(notRemoved)} ${one(notRemoved.length, 'was', 'were')} added by the put-aside changes and could not be deleted: close any program that is using ${one(notRemoved.length, 'it', 'them')}, then delete ${one(notRemoved.length, 'it', 'them')}.`,
+      );
+    if (!parts.length) parts.push('Kinetic could not check which files still have some of the put-aside edits: ask a mentor to check the folder.');
+    return parts.join(' ');
+  };
+
+  /** The sentence that names the stash's new files git already put back (they are in the put-aside copy too). */
+  const restoredNote = async (): Promise<string> => {
+    if (!newFiles.length) return '';
+    // Run from the top of the repository, so the listed names are repository-relative like the stash's.
+    const specs = newFiles.map((f) => ':(top,literal)' + f);
+    const st = await git(top, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...specs], 10_000);
+    const present = st.ok ? st.stdout.split('\0').filter((l) => l.startsWith('?? ')).map((l) => l.slice(3)) : [];
+    return present.length
+      ? ` Its new file${present.length === 1 ? ' was' : 's were'} already put back (${listNames(present)}); ${present.length === 1 ? 'it is' : 'they are'} still in the put-aside copy too, so delete ${present.length === 1 ? 'it' : 'them'} before bringing the changes back.`
+      : '';
+  };
+
   const unmerged = await git(dir, ['diff', '--name-only', '-z', '--diff-filter=U'], 10_000);
   if (!unmerged.ok || !unmerged.stdout.replace(/\0/g, '').trim()) {
     // Not a conflict.  The untracked-file restore can still fail after the tracked edits went in (a file created in
@@ -357,81 +473,63 @@ async function stashPop(dirArg: unknown, refArg?: unknown, hashArg?: unknown): P
         ...r,
         stderr: 'The edits to existing files were brought back, but the new files were not, because some of them already exist. The put-aside copy is still in the list: delete those files, then compare before bringing it back again.',
       };
-    // Refused up front (nothing applied).  Checked first: git's "untracked working tree files would be overwritten by
-    // merge" also matches the general refusal below.
-    if (/untracked working tree files would be overwritten/i.test(r.stderr)) {
-      const files = listedFiles(r.stderr);
-      return fail(
-        `${files.length === 1 ? 'This file already exists' : 'These files already exist'}${files.length ? `: ${listNames(files)}` : ''}, and the put-aside changes add ${files.length === 1 ? 'it' : 'them'}. Delete or rename ${files.length === 1 ? 'it' : 'them'}, then bring the changes back. Nothing was brought back.`,
-      );
-    }
-    if (/would be overwritten by merge/i.test(r.stderr)) {
-      const files = listedFiles(r.stderr);
+    // Refused up front (nothing applied).  git can print two refusals in one run (uncommitted changes to tracked files,
+    // then untracked files in the way), so each list is worded on its own: an untracked file may be deleted, a file
+    // with uncommitted changes must never be.
+    const blocks = messageBlocks(r.stderr);
+    const localB = blocks.filter((b) => /would be overwritten by merge/i.test(b.header) && !/untracked working tree files/i.test(b.header));
+    const untrackedB = blocks.filter((b) => /untracked working tree files would be overwritten/i.test(b.header));
+    if (localB.length || untrackedB.length) {
+      const parts: string[] = [];
+      const files = localB.flatMap((b) => b.files);
       // git also refuses over a file marked to be added with no content yet (git add -N), which the stash may not
       // change at all.
       if (files.length && !files.some((f) => touchedSet.has(f)))
-        return fail(
-          `${listNames(files)} ${files.length === 1 ? 'is' : 'are'} marked to be added to git without ${files.length === 1 ? 'its' : 'their'} content, and git cannot bring changes back over that. Commit ${files.length === 1 ? 'it' : 'them'}, or unstage ${files.length === 1 ? 'it' : 'them'} (git reset), first. Nothing was brought back.`,
+        parts.push(
+          `${listNames(files)} ${one(files.length, 'is', 'are')} marked to be added to git without ${one(files.length, 'its', 'their')} content, and git cannot bring changes back over that. Commit ${one(files.length, 'it', 'them')}, or unstage ${one(files.length, 'it', 'them')} (git reset), first.`,
         );
-      return fail(
-        `You have uncommitted changes to ${files.length ? listNames(files) : 'files'} that the put-aside changes also change, so nothing was brought back. Commit or put aside your changes first.`,
-      );
+      else if (localB.length)
+        parts.push(`You have uncommitted changes to ${files.length ? listNames(files) : 'files'} that the put-aside changes also change. Commit or put aside your changes first.`);
+      if (untrackedB.length) {
+        const ex = untrackedB.flatMap((b) => b.files);
+        parts.push(
+          `${one(ex.length, 'This file already exists', 'These files already exist')}${ex.length ? `: ${listNames(ex)}` : ''}, and the put-aside changes add ${one(ex.length, 'it', 'them')}. Delete or rename ${one(ex.length, 'it', 'them')}, then bring the changes back.`,
+        );
+      }
+      return fail(`${parts.join(' ')} Nothing was brought back.`);
     }
-    return r;
-  }
-  // Put back only what the pop changed: the stash's paths, anything left unmerged, and anything else the pop staged
-  // (rename detection can apply an edit to a file HEAD renamed).  Paths with uncommitted changes from before (dirty)
-  // stay as they are; new files the pop restored are left (named below).
-  let ok = true;
-  const attempted = new Set<string>();
-  const restore = async (paths: string[]) => {
-    for (const f of paths) attempted.add(f);
-    for (const batch of batches(paths)) if (!(await git(dir, ['checkout', 'HEAD', '--', ...topSpecs(batch)], 20_000)).ok) ok = false;
-  };
-  await restore([...new Set([...trackedList, ...zList(unmerged)])].filter((f) => inHead.has(f) && !dirty.has(f)));
-  // A file the stash added to the index that was not there before: the pop created it.
-  for (const batch of batches(mayCreate))
-    if (!(await git(dir, ['rm', '-q', '-f', '--cached', '--ignore-unmatch', '--', ...topSpecs(batch)], 20_000)).ok) ok = false;
-  const notRemoved: string[] = [];
-  for (const f of mayCreate) await fsp.rm(path.join(top, f), { force: true }).catch(() => notRemoved.push(f));
-  /**
-   * Paths whose index differs from HEAD now and did not before the pop, or null when git cannot say.  Only the index:
-   * the pop stages what it merged, while an editor saving a file at the same moment changes only the work tree.
-   */
-  const stagedSince = async (): Promise<string[] | null> => {
-    const c = await git(dir, ['diff', '--cached', '--name-only', '-z', '--no-renames', 'HEAD', '--'], 20_000);
-    return c.ok ? zList(c).filter((f) => !dirty.has(f)) : null;
-  };
-  const extra = await stagedSince();
-  if (extra === null) ok = false;
-  else await restore(extra.filter((f) => inHead.has(f) && !attempted.has(f)));
-  // Checked again: a restore that failed (or left a path unmerged) must never be reported as "nothing was brought back".
-  const [still, staged, worktree] = await Promise.all([
-    git(dir, ['diff', '--name-only', '-z', '--diff-filter=U'], 10_000),
-    stagedSince(),
-    git(dir, ['diff', '--name-only', '-z', '--no-renames', 'HEAD', '--'], 20_000),
-  ]);
-  const left = still.ok ? zList(still) : zList(unmerged);
-  const leftSet = new Set(left);
-  // Still different from HEAD: anything staged since, any path put back whose file still differs (locked open), and any
-  // file the pop created that could not be deleted.
-  const rest = [...new Set([...(staged ?? []), ...zList(worktree).filter((f) => attempted.has(f)), ...notRemoved])].filter((f) => !leftSet.has(f));
-  if (!ok || !still.ok || staged === null || !worktree.ok || left.length || rest.length) {
-    const one = (n: number, a: string, b: string) => (n === 1 ? a : b);
-    const parts: string[] = [];
-    if (left.length)
-      parts.push(`${listNames(left)} ${one(left.length, 'has', 'have')} conflict markers (<<<<<<<) in ${one(left.length, 'it', 'them')}: fix ${one(left.length, 'that file', 'those files')} by hand, or ask a mentor.`);
-    if (rest.length)
-      parts.push(
-        `${listNames(rest)} still ${one(rest.length, 'has', 'have')} some of the put-aside edits: close any program that is using ${one(rest.length, 'it', 'them')}, then change ${one(rest.length, 'it', 'them')} back to the last commit, or ask a mentor.`,
+    // git stopped part-way without a conflict (a file open in another program on Windows): undo whatever went in, the
+    // same way as after a conflict, so the folder never keeps half of the changes (or conflict markers) unannounced.
+    const locked = lockedFile(r.stderr);
+    const [wt, idx] = await Promise.all([
+      git(dir, ['diff', '--name-only', '-z', '--no-renames', 'HEAD', '--'], 20_000),
+      git(dir, ['diff', '--cached', '--name-only', '-z', '--no-renames', 'HEAD', '--'], 20_000),
+    ]);
+    const changed = [...new Set([...zList(wt), ...zList(idx)])].filter((f) => !dirty.has(f));
+    const appeared: string[] = [];
+    for (const f of [...newFiles, ...mayDelete]) if (await exists(path.join(top, f))) appeared.push(f);
+    const because = locked ? ` because ${locked} is open in another program` : '';
+    if (wt.ok && idx.ok && !changed.length && !appeared.length) {
+      if (locked) return fail(`A file is open in another program (${locked}): close it, then try again. Nothing was brought back.`);
+      return r;
+    }
+    const left = await undoPop(changed);
+    if (left !== null)
+      return fail(
+        `Kinetic could not bring these changes back${because}, and it could not undo the part that went in. ${left} The changes are still in the list. Do this before you commit.`,
       );
-    if (!parts.length) parts.push('Kinetic could not check which files still have some of the put-aside edits: ask a mentor to check the folder.');
+    const said = r.stderr.split(/\r?\n/).find((l) => /^(error|fatal):/i.test(l.trim()))?.trim();
+    return fail(
+      `Kinetic could not bring these changes back${because}, so nothing was brought back. They are still in the list. ${locked ? 'Close that program, then try again.' : `Try again, or ask a mentor${said ? ` (git said: ${said})` : ''}.`}${await restoredNote()}`,
+    );
+  }
+  const left = await undoPop([]);
+  if (left !== null)
     return {
       ...r,
       ok: false,
-      stderr: `These changes touch the same lines as this version, and Kinetic could not undo the half-done merge. ${parts.join(' ')} The changes are still in the list. Do this before you commit.`,
+      stderr: `These changes touch the same lines as this version, and Kinetic could not undo the half-done merge. ${left} The changes are still in the list. Do this before you commit.`,
     };
-  }
   // The advice depends on where they were put aside: on this same branch (it moved on since: a Pull or a commit), going
   // "back" to it would only repeat the conflict.
   const subject = await git(dir, ['log', '-1', '--format=%s', which, '--'], 10_000);
@@ -441,14 +539,7 @@ async function stashPop(dirArg: unknown, refArg?: unknown, hashArg?: unknown): P
     from && from === current
       ? `These changes conflict with commits made on ${current} since they were put aside, so nothing was brought back. They are still in the list. Commit (or put aside) your other work first, then compare the put-aside changes with this version by hand, or ask a mentor.`
       : `These changes conflict with this version, so nothing was brought back. They are still in the list: go back to the branch they were put aside on${from ? ` (${from})` : ''} and bring them back there.`;
-  if (newFiles.length) {
-    // Run from the top of the repository, so the listed names are repository-relative like the stash's.
-    const specs = newFiles.map((f) => ':(top,literal)' + f);
-    const st = await git(top, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...specs], 10_000);
-    const present = st.ok ? st.stdout.split('\0').filter((l) => l.startsWith('?? ')).map((l) => l.slice(3)) : [];
-    if (present.length)
-      msg += ` Its new file${present.length === 1 ? ' was' : 's were'} already put back (${listNames(present)}); ${present.length === 1 ? 'it is' : 'they are'} still in the put-aside copy too, so delete ${present.length === 1 ? 'it' : 'them'} before bringing the changes back.`;
-  }
+  msg += await restoredNote();
   return { ...r, ok: false, stderr: msg };
 }
 

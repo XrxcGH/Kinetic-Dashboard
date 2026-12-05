@@ -8,7 +8,7 @@
 import { parser } from '@lezer/java';
 import type { SyntaxNode, Tree } from '@lezer/common';
 import { child, children, readAnnotations, readModifiers } from './projectIndex.ts';
-import { mapBack, maskTextBlockEscapes, splitGenericClosers } from './javaGenerics.ts';
+import { mapBack, maskModuleWords, maskTextBlockEscapes, splitGenericClosers } from './javaGenerics.ts';
 
 export interface LintFinding {
   from: number;
@@ -67,8 +67,9 @@ const COMMENTS = new Set(['LineComment', 'BlockComment']);
 export function lintJava(text: string): LintFinding[] {
   try {
     // Nested generics' closing >> / >>> parse as a shift without this (javaGenerics.ts): lint the split text and map
-    // the findings back.  An escaped """ in a text block is masked first (same length; a parser bug, javaGenerics.ts).
-    const masked = maskTextBlockEscapes(text);
+    // the findings back.  An escaped """ in a text block, and a module word used as a name (`Pose2 to`), are masked first
+    // (same length; parser bugs, javaGenerics.ts).
+    const masked = maskModuleWords(maskTextBlockEscapes(text));
     let split = splitGenericClosers(masked);
     if (!split.spaces.length) return lint(masked);
     // The split can be wrong: `g(a < b, c < d, e >> f)` is two comparisons and a shift, which the scanner cannot tell
@@ -80,13 +81,27 @@ export function lintJava(text: string): LintFinding[] {
     let splitTree = parser.parse(split.text);
     let splitErrors = countErrors(splitTree);
     // Both have errors (a real nested generic and such a call in one file): each split list on a line with an error
-    // in the split text is tried as written, and stays that way when that removes errors.  At most a few parses.
+    // in the split text is tried as written, and stays that way when that removes errors.  First all of them in one
+    // parse (a real generic's line has no error in the split text, so any number of such calls are put back at once),
+    // then one at a time, at most a few parses.
     if (splitErrors > 0) {
       const leave = new Set<number>();
+      const bulk = split.groups.filter((g) => errorOnLines(splitTree, split.spaces, masked, g)).map((g) => g.from);
+      if (bulk.length > 1) {
+        const trial = splitGenericClosers(masked, new Set(bulk));
+        const trialTree = parser.parse(trial.text);
+        const n = countErrors(trialTree);
+        if (n < splitErrors) {
+          for (const b of bulk) leave.add(b);
+          split = trial;
+          splitTree = trialTree;
+          splitErrors = n;
+        }
+      }
       let tries = 0;
       for (const g of split.groups) {
         if (tries >= 8 || splitErrors === 0) break;
-        if (!errorOnLines(splitTree, split.spaces, masked, g)) continue;
+        if (leave.has(g.from) || !errorOnLines(splitTree, split.spaces, masked, g)) continue;
         tries++;
         const trial = splitGenericClosers(masked, new Set([...leave, g.from]));
         const trialTree = parser.parse(trial.text);
@@ -468,7 +483,8 @@ function checkOpModes(text: string, classes: SyntaxNode[], out: LintFinding[]) {
 
     // Duplicate OpMode names (disabled OpModes are not registered, so they cannot clash).
     const disabled = anns.some((a) => a.name === 'Disabled');
-    const opIdx = anns.findIndex((a) => a.name === 'TeleOp' || a.name === 'Autonomous');
+    // @Utility (FTC SDK 12) registers an OpMode too, in the Driver Station's utilities list.
+    const opIdx = anns.findIndex((a) => a.name === 'TeleOp' || a.name === 'Autonomous' || a.name === 'Utility');
     if (opIdx >= 0 && !disabled) {
       const name = anns[opIdx].args.name ?? className;
       if (seenNames.has(name)) {
@@ -488,7 +504,7 @@ function checkOpModes(text: string, classes: SyntaxNode[], out: LintFinding[]) {
 
     const methods = methodsOf(text, cls);
     if (base === 'OpMode') checkIterative(text, methods, out);
-    else checkLinear(text, methods, out);
+    else checkLinear(text, methods, showingMethods(text, methods), out);
   }
 }
 
@@ -518,7 +534,30 @@ function checkIterative(text: string, methods: { name: string; body: SyntaxNode 
   }
 }
 
-function checkLinear(text: string, methods: { name: string; body: SyntaxNode }[], out: LintFinding[]) {
+/**
+ * Names of this class's methods that show the telemetry, directly or through another of them (a loop that calls its own
+ * showTelemetry() helper updates every time round).
+ */
+function showingMethods(text: string, methods: { name: string; body: SyntaxNode }[]): Set<string> {
+  const shows = new Set<string>();
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const m of methods) {
+      if (shows.has(m.name)) continue;
+      let s = false;
+      forEachCall(text, m.body, (c) => {
+        if (showsTelemetry(text, c) || (isOwn(c) && shows.has(c.name))) s = true;
+      });
+      if (s) {
+        shows.add(m.name);
+        changed = true;
+      }
+    }
+  }
+  return shows;
+}
+
+function checkLinear(text: string, methods: { name: string; body: SyntaxNode }[], showers: Set<string>, out: LintFinding[]) {
   for (const m of methods) {
     const adds: { call: Call; loops: SyntaxNode[] }[] = [];
     const updates: number[] = [];
@@ -528,7 +567,7 @@ function checkLinear(text: string, methods: { name: string; body: SyntaxNode }[]
 
     forEachCall(text, m.body, (c, loops) => {
       if (isTelemetryAdd(c) && loops.length) adds.push({ call: c, loops: loops.slice() });
-      else if (showsTelemetry(text, c)) updates.push(c.node.from);
+      else if (showsTelemetry(text, c) || (isOwn(c) && showers.has(c.name))) updates.push(c.node.from);
       if (!isRun) return;
       if (waitEnd < 0 && c.name === 'waitForStart' && isOwn(c)) waitEnd = c.node.to;
       if (isHardwareLookup(c) && loops.some((l) => WHILE_LOOPS.has(l.name))) {

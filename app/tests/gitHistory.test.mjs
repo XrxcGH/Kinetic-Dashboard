@@ -2,9 +2,10 @@
 // Undo (revert) refuses merge commits, never rolls back another tool's operation (a stopped or part-way revert or
 // cherry-pick), and leaves nothing staged when it fails (no git identity, already undone); Bring back (stash pop) puts
 // back what a conflicting pop changed (unrelated staged changes, files with uncommitted edits, files at paths the stash
-// deleted, and edits git applied to a renamed file are all handled) and refuses a stash list that changed, staged changes to the same files, and new files that
-// already exist anywhere in the repository; branch names "@" and "@{" are refused; and commits made on a tested older
-// version are counted.
+// deleted, edits git applied to a renamed file, files git could not place, case-only renames, and a pop git stopped
+// part-way because a file was open are all handled) and refuses a stash list that changed, staged changes to the same
+// files, and new files that already exist anywhere in the repository, wording each of git's refusals on its own;
+// branch names "@" and "@{" are refused; and commits made on a tested older version are counted.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -412,4 +413,117 @@ test('Bring back over an untracked copy of a staged new file says the file alrea
   assert.match(res.stderr, /This file already exists: n\.java/);
   assert.doesNotMatch(res.stderr, /uncommitted changes/);
   assert.equal(r.read('n.java'), 'class N { made again }\n');
+});
+
+test('Bring back refused for both uncommitted edits and an untracked file words each list on its own', { skip: !hasGit }, async () => {
+  const r = repo();
+  r.commit('Auto.java', 'class Auto {}\n', 'auto');
+  fs.writeFileSync(path.join(r.dir, 'Auto.java'), 'class Auto { int put; }\n');
+  fs.writeFileSync(path.join(r.dir, 'Helper.java'), 'class Helper {}\n');
+  r.g('add', 'Helper.java'); // Android Studio's "Add file to Git?": in the stash's index, not its untracked files
+  assert.equal((await G['git.stash'](r.dir, 'aside')).ok, true);
+  fs.writeFileSync(path.join(r.dir, 'Auto.java'), 'class Auto { int newWork; }\n');
+  fs.writeFileSync(path.join(r.dir, 'Helper.java'), 'class Helper { made again }\n');
+  const [s] = await G['git.stashList'](r.dir);
+  const res = await G['git.stashPop'](r.dir, s.ref, s.hash);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /uncommitted changes to Auto\.java that/);
+  assert.match(res.stderr, /This file already exists: Helper\.java,/);
+  assert.doesNotMatch(res.stderr, /exists?: [^.]*Auto\.java/, 'the file with uncommitted work is never called a file to delete');
+  assert.equal(r.read('Auto.java'), 'class Auto { int newWork; }\n');
+  assert.equal((await G['git.stashList'](r.dir)).length, 1);
+});
+
+test('Bring back clears an unmerged new file in a folder this version renamed, with no claim of conflict markers', { skip: !hasGit }, async () => {
+  const r = repo();
+  fs.mkdirSync(path.join(r.dir, 'old'));
+  fs.writeFileSync(path.join(r.dir, 'old/A.java'), 'class A {}\n');
+  r.commit('old/B.java', 'class B {}\n', 'old folder');
+  fs.writeFileSync(path.join(r.dir, 'old/New.java'), 'class New {}\n');
+  r.g('add', 'old/New.java');
+  assert.equal((await G['git.stash'](r.dir, 'aside')).ok, true);
+  r.g('mv', 'old', 'newdir');
+  r.g('commit', '-q', '-m', 'rename folder');
+  const [s] = await G['git.stashList'](r.dir);
+  const res = await G['git.stashPop'](r.dir, s.ref, s.hash);
+  assert.equal(res.ok, false);
+  assert.doesNotMatch(res.stderr, /conflict markers/);
+  assert.equal(r.g('ls-files', '-u'), '', 'no unmerged index entries');
+  assert.equal(r.g('status', '--porcelain', '--untracked-files=all'), '', 'the folder is as it was');
+  assert.equal((await G['git.stashList'](r.dir)).length, 1);
+});
+
+test('Bring back clears a file both sides renamed, with no claim of conflict markers', { skip: !hasGit }, async () => {
+  const r = repo();
+  r.commit('A.java', 'class A {\n  // one\n  // two\n  // three\n}\n', 'a');
+  r.g('mv', 'A.java', 'B.java');
+  assert.equal((await G['git.stash'](r.dir, 'aside')).ok, true);
+  r.g('mv', 'A.java', 'C.java');
+  r.g('commit', '-q', '-m', 'rename to C');
+  const [s] = await G['git.stashList'](r.dir);
+  const res = await G['git.stashPop'](r.dir, s.ref, s.hash);
+  assert.equal(res.ok, false);
+  assert.doesNotMatch(res.stderr, /conflict markers/);
+  assert.equal(r.g('ls-files', '-u'), '', 'no unmerged index entries');
+  assert.equal(r.g('status', '--porcelain', '--untracked-files=all'), '', 'the folder is as it was');
+  assert.equal(fs.existsSync(path.join(r.dir, 'B.java')), false);
+});
+
+// A case-insensitive file system (Windows, macOS): Auto.java and auto.java are the same file on disk.
+const caseInsensitive = (() => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-case-'));
+  fs.writeFileSync(path.join(d, 'x'), '');
+  const yes = fs.existsSync(path.join(d, 'X'));
+  fs.rmSync(d, { recursive: true, force: true });
+  return yes;
+})();
+
+test('Bring back after a conflict leaves no staged twin of a case-only rename', { skip: !hasGit || !caseInsensitive }, async () => {
+  const r = repo();
+  r.g('config', 'core.ignorecase', 'true');
+  r.commit('auto.java', 'class Auto {}\n', 'auto');
+  r.g('mv', 'auto.java', 'Auto.java');
+  fs.writeFileSync(path.join(r.dir, 'a.txt'), '1\nMINE\n3\n');
+  assert.equal((await G['git.stash'](r.dir, 'aside')).ok, true);
+  r.commit('a.txt', '1\nTHEIRS\n3\n', 'moved on');
+  const [s] = await G['git.stashList'](r.dir);
+  const res = await G['git.stashPop'](r.dir, s.ref, s.hash);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /nothing was brought back/);
+  assert.equal(r.g('ls-files'), 'a.txt\nauto.java', 'the index holds only this version\'s names');
+  assert.equal(r.g('status', '--porcelain', '--untracked-files=all'), '');
+  assert.equal(fs.readFileSync(path.join(r.dir, 'auto.java'), 'utf8'), 'class Auto {}\n');
+});
+
+test('Bring back that git stops part-way (a file open in another program) is undone and says which file', { skip: !hasGit || process.platform !== 'win32' }, async () => {
+  const r = repo();
+  r.commit('b.txt', 'b\n', 'b');
+  r.commit('c.txt', 'c\n', 'c');
+  fs.writeFileSync(path.join(r.dir, 'a.txt'), '1\nSTASH\n3\n');
+  fs.writeFileSync(path.join(r.dir, 'b.txt'), 'b stash\n');
+  fs.writeFileSync(path.join(r.dir, 'c.txt'), 'c stash\n');
+  fs.writeFileSync(path.join(r.dir, 'new.txt'), 'new\n');
+  assert.equal((await G['git.stash'](r.dir, 'aside')).ok, true);
+  r.commit('a.txt', '1\nHEAD\n3\n', 'moved on');
+  // Hold b.txt open the way an editor or a virus scanner can: readable, but it cannot be replaced or deleted.
+  const { spawn } = await import('node:child_process');
+  const holder = spawn('powershell', ['-NoProfile', '-Command', `$f=[IO.File]::Open('${path.join(r.dir, 'b.txt')}','Open','Read','Read'); 'ready'; Start-Sleep 60`], { stdio: ['ignore', 'pipe', 'ignore'] });
+  try {
+    await new Promise((resolve, reject) => {
+      holder.stdout.on('data', (d) => String(d).includes('ready') && resolve());
+      holder.on('exit', () => reject(new Error('the holder exited')));
+    });
+    const [s] = await G['git.stashList'](r.dir);
+    const res = await G['git.stashPop'](r.dir, s.ref, s.hash);
+    assert.equal(res.ok, false);
+    assert.match(res.stderr, /b\.txt is open in another program/);
+    assert.match(res.stderr, /nothing was brought back/);
+    assert.equal(r.read('a.txt'), '1\nHEAD\n3\n', 'no conflict markers are left');
+    assert.equal(r.read('c.txt'), 'c\n', 'the part that went in was put back');
+    assert.equal(r.g('status', '--porcelain', '--untracked-files=no'), '');
+    if (fs.existsSync(path.join(r.dir, 'new.txt'))) assert.match(res.stderr, /new\.txt/);
+    assert.equal((await G['git.stashList'](r.dir)).length, 1, 'the stash is kept');
+  } finally {
+    holder.kill();
+  }
 });

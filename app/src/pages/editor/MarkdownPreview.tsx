@@ -9,7 +9,7 @@ import { Icon } from '../../components/icons';
 import { notify, notifyError } from '../../components/toast';
 import { isElectron, native, openExternal } from '../../lib/ipc';
 import { scrollBehavior } from '../../lib/a11y';
-import { canOpenWithSystem, docTitle, folderOf, renderMarkdown } from '../docs/markdown';
+import { canOpenWithSystem, docTitle, folderOf, linkTargetAllowed, renderMarkdown } from '../docs/markdown';
 import { isTextPath } from './cm/languages';
 import {
   DOC_CSS, DOC_ZOOM_STEPS, clampZoom, fileNameOf, fitWidthZoom, formatZoom, isImagePath, isMarkdownPath, localUrlsToFileUrls,
@@ -85,8 +85,9 @@ export function MarkdownPreview({ path, text, onOpenFile }: { path: string; text
     } else if (anchor != null) {
       const target = scroller.current?.querySelector(`[id="${CSS.escape(anchor)}"]`);
       target?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
-    } else if (doc) {
-      // Text and code (a .bat or .js too) open in the editor, where they are only text.  Other files open in their
+    } else if (doc && linkTargetAllowed(doc, path)) {
+      // Never a network path (it would send the user's NTLM credentials to that host), unless this file is on that
+      // same share.  Text and code (a .bat or .js too) open in the editor, where they are only text.  Other files open in their
       // own app only when that cannot run anything (canOpenWithSystem); the rest are shown in their folder.
       if (onOpenFile && (isMarkdownPath(doc) || isImagePath(doc) || isTextPath(doc))) onOpenFile(doc);
       else if (!isElectron) return;

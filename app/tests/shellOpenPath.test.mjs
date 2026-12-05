@@ -60,6 +60,8 @@ test('shell.openPath opens a folder named like a script, and still refuses the s
   assert.match(await H['shell.openPath'](script), /does not run programs or scripts/);
   // A path that does not exist is still checked by its name.
   assert.match(await H['shell.openPath'](path.join(tmp, 'missing.bat')), /does not run programs or scripts/);
+  // A script name on a share is refused by its name, without a stat that would connect to the host.
+  if (process.platform === 'win32') assert.match(await H['shell.openPath'](String.raw`\\host.invalid\share\setup.js`), /does not run programs or scripts/);
   assert.deepEqual(opened, [repo], 'nothing else was opened');
   const notes = path.join(tmp, 'notes.txt');
   fs.writeFileSync(notes, 'notes\n');

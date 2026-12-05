@@ -240,3 +240,23 @@ test('members after a nested generic that closes with >> are indexed, at their o
   assert.equal(byName.more.line, 4);
   for (const m of c.members) assert.equal(src.slice(m.nameFrom, m.nameTo), m.name, `${m.name} offsets point at its name`);
 });
+
+test('a module word used as a name (Pose2 to) keeps the members after it, with the names as written', () => {
+  const src = `package org.firstinspires.ftc.teamcode;
+public class RouteAnalysis {
+  double moveSeconds(Pose2 from, Pose2 to) { return 0; }
+  int with = 1;
+  double lookahead() { return 0; }
+}`;
+  const cls = indexFile('R.java', src).classes[0];
+  assert.deepEqual(cls.members.map((m) => m.name), ['moveSeconds', 'with', 'lookahead']);
+  assert.deepEqual(cls.members[0].params, [{ type: 'Pose2', name: 'from' }, { type: 'Pose2', name: 'to' }]);
+  const w = cls.members[1];
+  assert.equal(src.slice(w.nameFrom, w.nameTo), 'with', 'positions are in the text as written');
+  assert.deepEqual(outline(src)[0].children.map((c) => c.name), ['moveSeconds', 'with', 'lookahead']);
+});
+
+test('an @Utility OpMode is indexed as an OpMode', () => {
+  const src = '@Utility(name = "Test Gamepad")\npublic class U extends OpMode { public void init() {} public void loop() {} }';
+  assert.deepEqual(indexFile('U.java', src).classes[0].opMode, { kind: 'Utility', name: 'Test Gamepad', group: '', disabled: false });
+});

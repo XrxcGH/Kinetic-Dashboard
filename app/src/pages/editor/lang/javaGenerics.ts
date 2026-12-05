@@ -212,3 +212,54 @@ export function mapBack(pos: number, spaces: number[]): number {
   while (n < spaces.length && spaces[n] < pos) n++;
   return pos - n;
 }
+
+/**
+ * The module-declaration words.  @lezer/java 1.2 reads them as keywords everywhere, but outside module-info.java they
+ * are ordinary identifiers (`moveSeconds(Pose2 from, Pose2 to)`), so valid code got a red "Syntax error" and the
+ * outline lost the members after it.
+ */
+const MODULE_WORDS = new Set(['to', 'with', 'uses', 'requires', 'exports', 'opens', 'provides', 'transitive']);
+const IDENT_PART = /[\p{L}\p{N}\p{M}_$]/u;
+/** `module a.b {`: the file is a module declaration (module-info.java), where the words are keywords. */
+const MODULE_DECL = /^module\s+[\p{L}_$][\p{L}\p{N}\p{M}_$]*(?:\s*\.\s*[\p{L}_$][\p{L}\p{N}\p{M}_$]*)*\s*\{/u;
+
+/**
+ * Each module word used as a name, outside literals and comments, with its last letter written as `$` (to -> t$,
+ * with -> wit$): the same length, so positions stay, and not a keyword.  A module declaration is left as it is.
+ * unmaskModuleWords turns names read from the masked text back.
+ */
+export function maskModuleWords(text: string): string {
+  if (!/\b(?:to|with|uses|requires|exports|opens|provides|transitive)\b/.test(text)) return text;
+  const cuts: number[] = []; // index of the last letter of each word to mask
+  for (let i = 0; i < text.length; ) {
+    const skip = skipLiteral(text, i);
+    if (skip !== i) {
+      i = skip;
+      continue;
+    }
+    if (!IDENT_PART.test(text[i])) {
+      i++;
+      continue;
+    }
+    let j = i + 1;
+    while (j < text.length && IDENT_PART.test(text[j])) j++;
+    const word = text.slice(i, j);
+    if (word === 'module' && MODULE_DECL.test(text.slice(i, i + 400))) return text;
+    if (MODULE_WORDS.has(word)) cuts.push(j - 1);
+    i = j;
+  }
+  if (!cuts.length) return text;
+  let out = '';
+  let last = 0;
+  for (const c of cuts) {
+    out += text.slice(last, c) + '$';
+    last = c + 1;
+  }
+  return out + text.slice(last);
+}
+
+const UNMASK: Record<string, string> = { t$: 'to', wit$: 'with', use$: 'uses', require$: 'requires', export$: 'exports', open$: 'opens', provide$: 'provides', transitiv$: 'transitive' };
+/** A name or type read from maskModuleWords' text, with the module words written back. */
+export function unmaskModuleWords(s: string): string {
+  return s.includes('$') ? s.replace(/(?<![\p{L}\p{N}\p{M}_$])(?:t|wit|use|require|export|open|provide|transitiv)\$(?![\p{L}\p{N}\p{M}_$])/gu, (m) => UNMASK[m]) : s;
+}
