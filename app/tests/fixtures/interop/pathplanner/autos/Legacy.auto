@@ -1,0 +1,8 @@
+{
+  "version": 1.0,
+  "startingPose": { "position": { "x": 0.5, "y": 0.6 }, "rotation": 90.0 },
+  "command": { "type": "path", "data": { "pathName": "Sample Curve" } },
+  "folder": null,
+  "choreoAuto": false,
+  "unusedFlag": 3
+}
