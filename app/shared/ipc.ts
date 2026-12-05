@@ -393,6 +393,13 @@ export interface KineticNativeApi {
     trash(path: string): Promise<void>;
     /** Creates a folder and its parents. */
     mkdir(path: string): Promise<void>;
+    // --- fs.writeTemp --- (item 11 S1 contract, INTEROP T27; item 11 S11 builds it in electron/ipc/files.ts; pending until then)
+    /**
+     * Writes bytes to a temporary file named `name` (a plain file name: no folders and no path characters) under
+     * os.tmpdir()/kinetic and returns its absolute path (for example a .wpilog to open in AdvantageScope).  Uint8Array
+     * only, at most 64 MB.  Kinetic removes that folder when the app quits.
+     */
+    writeTemp(name: string, bytes: Uint8Array): Promise<string>;
   };
   doc: {
     /**
@@ -416,6 +423,9 @@ export interface KineticNativeApi {
     openInVSCode(dir: string): Promise<CommandResult>;
     /** Starts the installed REV Hardware Client (RHC2 preferred); fails when none is found. */
     openRevHardwareClient(): Promise<CommandResult>;
+    // --- tools.findAdvantageScope --- (item 11 S1 contract; item 11 S11 builds it in electron/ipc/tools.ts; pending until then)
+    /** The installed AdvantageScope program (absolute path), or null when none is found. */
+    findAdvantageScope(): Promise<string | null>;
   };
   project: {
     info(dir: string): Promise<ProjectInfo>;
@@ -643,6 +653,116 @@ export interface KineticNativeApi {
     /** Fits the window beside the Driver Station (settings fitBesideDs / dsDockSide / dsDockSize when opts is omitted). */
     fitBesideDs(opts?: { side?: DsSide; size?: number }): Promise<{ ok: boolean; reserve: number; clamped: boolean; tooSmall: boolean }>;
   };
+
+  // The namespaces below were typed ahead of their handlers (PARALLEL-SCHEDULE-3 A5).  Until a lane builds one, its
+  // channels live in electron/ipc/pending.ts and reject with "Not available in this version of Kinetic"; no page may
+  // call them before then.  Each implementing lane edits only its own marked block (here and in the types below).
+
+  // --- stats --- (item 11 S1 contract; PRACTICE-MATCH-SPEC §4.15; item 11 S22 builds electron/ipc/stats.ts, S24 the key)
+  /**
+   * Public season stats, fetched by the main process only (allowlist api.ftcscout.org and ftc-api.firstinspires.org,
+   * 10 s timeout, no redirect to another host, cache in <userData>/stats-cache/).  The FTC Events API key is stored by
+   * the main process and never returned to the renderer: there is no getter for it, ever.
+   */
+  stats: {
+    /** One request (nothing is polled).  A failure is a result with ok false and a message, never a thrown error. */
+    fetch(req: StatsFetchRequest): Promise<StatsFetchResult>;
+    /** Empties <userData>/stats-cache/. */
+    cacheClear(): Promise<void>;
+    /** Whether an FTC Events API key is stored, and how (never the key). */
+    eventsKeyStatus(): Promise<StatsEventsKeyStatus>;
+    /** Stores the user's own FTC Events API username and key (safeStorage; session-only when encryption is unavailable). */
+    eventsKeySet(user: string, key: string): Promise<StatsEventsKeyStatus>;
+    /** Deletes the stored username and key. */
+    eventsKeyRemove(): Promise<StatsEventsKeyStatus>;
+  };
+
+  // --- pedroAutoTune --- (item 10 S40 contract; DRIVE-TUNING-SPEC §5.3; item 10 S40 builds electron/ipc/pedroAutoTune.ts)
+  /**
+   * The Pedro Pathing 3 AutoTune client in the main process: GET http://<host>:10158/api/tuners, then the one-client
+   * WebSocket ws://<host>:12649.  Server messages arrive as 'pedroAutoTune.message' events and the connection state as
+   * 'pedroAutoTune.state' events.
+   */
+  pedroAutoTune: {
+    /** The procedures the robot's tuning server lists now (ids change on every scan, so resolve by name). */
+    tuners(host: string): Promise<PedroTuner[]>;
+    /**
+     * Resolves `procedure` by name, opens the WebSocket, and sends init {id}.  When another client holds the one
+     * connection, the state's phase is alreadyConnected.
+     */
+    start(host: string, procedure: string): Promise<PedroAutoTuneState>;
+    /** Client confirm {requestId}: the step's OpMode starts by itself after it. */
+    confirm(requestId: PedroRequestId): Promise<void>;
+    /** Client inputs {requestId, values}. */
+    inputs(requestId: PedroRequestId, values: Record<string, string | number | boolean>): Promise<void>;
+    /** Client stopOpMode {requestId} (only when the running step has canStop true). */
+    stopOpMode(requestId: PedroRequestId): Promise<void>;
+    /** Client abort, then the socket closes (STOP sends it always). */
+    abort(): Promise<void>;
+    /** The current connection state (the same object 'pedroAutoTune.state' events push). */
+    state(): Promise<PedroAutoTuneState>;
+  };
+
+  // --- rrTuning --- (item 10 S42a contract; DRIVE-TUNING-SPEC §5.4; item 10 S42a builds electron/ipc/rrTuning.ts)
+  rrTuning: {
+    /**
+     * GET http://<host>:8080/tuning/<kind>/latest.json (road-runner-ftc FileServing).  Fails soft: ok false with
+     * "Download the file from the robot's /tuning page and open it here", never a thrown error.
+     */
+    fetch(host: string, kind: RrTuningKind): Promise<RrTuningFetchResult>;
+  };
+
+  // --- cad --- (item 8 S9 contract; item 8 S9 builds electron/ipc/cad.ts over the utility process electron/cad/cadWorker.ts)
+  /**
+   * CAD import in an Electron utility process (cancel = kill the process).  Meshes stay in <userData>/cad-cache/<key>/;
+   * bytes never cross IPC.  Progress arrives as 'cad.progress' events with the caller's jobId.
+   */
+  cad: {
+    /** Imports a STEP, IGES, STL, OBJ, glTF, or 3MF file (absolute path), or answers from the cache. */
+    import(path: string, options: CadImportOptions): Promise<CadJobResult>;
+    /** Runs the simplifier again on a cached import with new options. */
+    reprocess(key: string, options: CadImportOptions): Promise<CadJobResult>;
+    /** Writes the GLB and robot3d.json of a cached import into destDir (the utility process writes them). */
+    export(key: string, options: CadExportOptions, destDir: string): Promise<CadExportResult>;
+    /** Kills the job's utility process (any stage); its call then resolves with status 'canceled'. */
+    cancel(jobId: string): Promise<void>;
+    /** The cache folder, its entries, total size, and cap. */
+    cacheInfo(): Promise<CadCacheInfo>;
+    /** Deletes every cached import. */
+    cacheClear(): Promise<void>;
+  };
+
+  // --- template --- (item 9 S14 contract; item 9 S14 builds electron/ipc/template.ts and electron/lib/templateCreate.ts)
+  /** "New robot project from the Kinetic template": the template zip bundled with the app. */
+  template: {
+    /** templateInfo.json and whether the bundled zip is there. */
+    info(): Promise<TemplateInfo>;
+    /** Creates a project from the template; refuses a non-empty target folder. */
+    create(req: TemplateCreateRequest): Promise<TemplateCreateResult>;
+  };
+
+  // --- recorderVideo --- (item 7c S32 contract, 7c C13 "recorder.video"; item 7c S32 builds electron/ipc/video.ts)
+  /**
+   * The optional camera video sidecar of a recording (VISION-TOOLS-SPEC §4.7), under <userData>/recordings next to the
+   * JSONL: <recording>.<camera>.mjpeg (JPEG frames back to back) and <recording>.<camera>.frames.jsonl (one
+   * VideoFrameIndexEntry per line).  `recordingFile` is the .jsonl path recorder.start returned; camera names are
+   * sanitized like recording names.  Laptop only; nothing leaves the laptop.
+   */
+  recorderVideo: {
+    /**
+     * Appends one JPEG frame and its index line.  At VIDEO_SIDECAR_MAX_BYTES (all cameras of the recording together)
+     * nothing more is written and the result says capped (the recording goes on without video).
+     */
+    append(recordingFile: string, camera: string, lt: number, jpeg: Uint8Array): Promise<VideoAppendResult>;
+    /** Closes the sidecar files of a recording (recorder.stop calls it too). */
+    close(recordingFile: string): Promise<void>;
+    /** The cameras with a sidecar for this recording ([] when there is none). */
+    list(recordingFile: string): Promise<VideoSidecarInfo[]>;
+    /** The frame index of one camera (lt ascending). */
+    readIndex(recordingFile: string, camera: string): Promise<VideoFrameIndexEntry[]>;
+    /** The bytes of one frame (off and len from its index entry; at most 4 MB). */
+    readFrame(recordingFile: string, camera: string, off: number, len: number): Promise<Uint8Array>;
+  };
 }
 
 /** The app window's frame and state ('window.state' events carry the same object). */
@@ -776,6 +896,14 @@ export interface KineticNativeEvents {
   'window.moved': null;
   /** A shortcut pressed inside a robot web page (<webview>) that the app page handles. */
   'window.key': { action: WindowKeyAction };
+  // --- pedroAutoTune --- (events; item 10 S40)
+  /** One message from Pedro's tuning server, as received. */
+  'pedroAutoTune.message': PedroServerMessage;
+  /** The client's connection state changed. */
+  'pedroAutoTune.state': PedroAutoTuneState;
+  // --- cad --- (events; item 8 S9)
+  /** A stage of a cad.import, cad.reprocess, or cad.export job. */
+  'cad.progress': CadProgressEvent;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -821,4 +949,259 @@ export interface PracticeFileInfo {
   size: number;
   /** ms since the epoch. */
   modified: number;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Types of the namespaces typed ahead of their handlers (PARALLEL-SCHEDULE-3 A5; channels pending in
+// electron/ipc/pending.ts until each lane builds them).  One marked block per namespace; a lane edits only its own.
+// ---------------------------------------------------------------------------------------------------------------
+
+// --- stats --- (types; item 11 S22 to S24, PRACTICE-MATCH-SPEC §4.15)
+
+/** Where stats.fetch goes: FTCScout (no key) or the FTC Events API (the user's own key, Advanced). */
+export type StatsSource = 'ftcscout' | 'ftcEvents';
+export interface StatsFetchRequest {
+  source: StatsSource;
+  /**
+   * The path under the source's base URL, starting with '/': FTCScout REST "/rest/v1/teams/<n>/events/<season>" or
+   * "/graphql"; FTC Events "/v2.0/<season>/...".  The main process refuses anything that leaves the allowlisted host.
+   */
+  route: string;
+  /** Query-string values (encoded by the main process). */
+  query?: Record<string, string | number>;
+  /** FTCScout GraphQL only (route "/graphql"): sent as a POST body. */
+  graphql?: { query: string; variables?: Record<string, unknown> };
+  /** Skip the cache (the Refresh button); the answer still refreshes the cache. */
+  refresh?: boolean;
+}
+export interface StatsFetchResult {
+  ok: boolean;
+  /** HTTP status (0 when no answer arrived: offline, timeout, refused redirect). */
+  status: number;
+  /** The parsed JSON body, or null. */
+  data: unknown;
+  /** When the data was fetched from the source (ms since the epoch; for a cache hit, the original fetch time). */
+  fetchedAt: number;
+  fromCache: boolean;
+  /** One sentence for the user when ok is false. */
+  error?: string;
+}
+/** The FTC Events API key's storage (never the key itself). */
+export interface StatsEventsKeyStatus {
+  /** A key is available (stored, or held for this session only). */
+  stored: boolean;
+  /** The username that goes with the key, for "Signed in as". */
+  user?: string;
+  /** False when safeStorage cannot encrypt here: the key is kept for this session only and never written. */
+  encrypted: boolean;
+}
+
+// --- pedroAutoTune --- (types; item 10 S40, DRIVE-TUNING-SPEC §5.3)
+
+/** One entry of GET /api/tuners. */
+export interface PedroTuner {
+  id: string;
+  name: string;
+  description?: string;
+}
+/** The id Pedro puts on confirm, inputs, and opModeRunning messages (echoed back unchanged). */
+export type PedroRequestId = string | number;
+export type PedroInputType = 'STRING' | 'DOUBLE' | 'INT' | 'BOOLEAN' | 'ENUM';
+/** One field of an inputs message, with its default and optional bounds (ENUM: its options). */
+export interface PedroInputField {
+  key: string;
+  label?: string;
+  type: PedroInputType;
+  default?: string | number | boolean;
+  min?: number;
+  max?: number;
+  options?: string[];
+}
+/** A message from Pedro's tuning server.  display: Pedro's own presentation hints, passed through. */
+export type PedroServerMessage =
+  | { type: 'init'; name: string }
+  | { type: 'confirm'; requestId: PedroRequestId; title: string; message: string; display?: unknown }
+  | { type: 'inputs'; requestId: PedroRequestId; fields: PedroInputField[]; display?: unknown }
+  | { type: 'opModeRunning'; requestId: PedroRequestId; canStop: boolean; name: string; display?: unknown }
+  /** results: key -> value text (some keys are labels with spaces); resultCode: Pedro's generated Java, shown read-only. */
+  | { type: 'complete'; results: Record<string, string>; resultCode?: string }
+  | { type: 'error'; message: string };
+/**
+ * The client's state.  alreadyConnected: another client (Pedro's page in a browser) holds the one connection; the fix
+ * is to close that tab.
+ */
+export interface PedroAutoTuneState {
+  phase: 'idle' | 'connecting' | 'running' | 'complete' | 'error' | 'alreadyConnected' | 'closed';
+  host?: string;
+  /** The procedure name start() resolved. */
+  procedure?: string;
+  /** One sentence when phase is error. */
+  error?: string;
+}
+
+// --- rrTuning --- (types; item 10 S42a, DRIVE-TUNING-SPEC §5.4)
+
+/** The three Road Runner tuning loggers whose latest.json Kinetic reads. */
+export type RrTuningKind = 'forward-ramp' | 'lateral-ramp' | 'angular-ramp';
+export interface RrTuningFetchResult {
+  ok: boolean;
+  kind: RrTuningKind;
+  /** The X-Filename header, when the robot sent one. */
+  fileName?: string;
+  /** The JSON text as served (parsed by src/tuning/drive/rrImport.ts). */
+  text?: string;
+  /** One sentence when ok is false. */
+  error?: string;
+}
+
+// --- cad --- (types; item 8 S9)
+
+/** Simplifier presets (item 8 S6): Low 50k, Medium 150k (default), High 400k triangles, or Original. */
+export type CadQuality = 'low' | 'medium' | 'high' | 'original';
+export interface CadImportOptions {
+  /** The caller's id for this job: cad.cancel(jobId) and the 'cad.progress' events use it. */
+  jobId: string;
+  /** Default 'medium'. */
+  quality?: CadQuality;
+  /** A triangle budget instead of the preset's. */
+  triangles?: number;
+  /** The user accepted the memory warning of an earlier 'confirmMemory' result. */
+  allowLowMemory?: boolean;
+}
+/** One part of an imported model (names from the assembly tree, colors from the faces). */
+export interface CadPartSummary {
+  name: string;
+  /** "#RRGGBB". */
+  color: string;
+  triangles: number;
+}
+/**
+ * The end of a cad.import or cad.reprocess job.  confirmMemory: the estimate (60 x the STEP size) is above 70 percent
+ * of the free memory, so nothing ran; call again with allowLowMemory to go on.  Refusals (a STEP over 200 MB, an
+ * unreadable file) are thrown errors with the next steps in the message.
+ */
+export type CadJobResult =
+  | {
+      status: 'ok';
+      key: string;
+      fromCache: boolean;
+      parts: CadPartSummary[];
+      triangles: number;
+      originalTriangles: number;
+      /** Inches: [minX, minY, minZ, maxX, maxY, maxZ]. */
+      bbox: [number, number, number, number, number, number];
+    }
+  | { status: 'confirmMemory'; estimateBytes: number; freeBytes: number }
+  | { status: 'canceled' };
+export interface CadExportOptions {
+  jobId: string;
+  quality?: CadQuality;
+  triangles?: number;
+  /** meshopt (default): EXT_meshopt_compression + KHR_mesh_quantization; none: an uncompressed GLB (AdvantageScope). */
+  compression?: 'meshopt' | 'none';
+  /** The GLB file name (default robot.glb); robot3d.json is written next to it. */
+  fileName?: string;
+}
+export interface CadExportResult {
+  status: 'ok' | 'canceled';
+  glbPath?: string;
+  jsonPath?: string;
+  /** The GLB size (warn above 5 MB). */
+  bytes?: number;
+}
+export interface CadCacheEntry {
+  key: string;
+  /** The imported file's name. */
+  name?: string;
+  bytes: number;
+  /** ms since the epoch. */
+  modified: number;
+}
+export interface CadCacheInfo {
+  dir: string;
+  bytes: number;
+  /** 2 GB: the oldest entries go first above it. */
+  capBytes: number;
+  entries: CadCacheEntry[];
+}
+/** Staged progress (item 8 C3): Reading, Building parts, Simplifying (per try), Writing. */
+export interface CadProgressEvent {
+  jobId: string;
+  stage: 'reading' | 'building' | 'simplifying' | 'writing' | 'done';
+  elapsedMs: number;
+  /** Reading: about 2.5 s per MB of STEP. */
+  estimateMs?: number;
+  /** Simplifying: which try. */
+  attempt?: number;
+}
+
+// --- template --- (types; item 9 S14)
+
+/** app/shared/templateInfo.json plus where the bundled zip is. */
+export interface TemplateInfo {
+  /** The zip is in the app's resources (process.resourcesPath/template packaged, app/resources/template in dev). */
+  available: boolean;
+  name?: string;
+  version?: string;
+  commit?: string;
+  /** The Kinetic library version the template was built against. */
+  kineticVersion?: string;
+  sha256?: string;
+}
+export interface TemplateCreateRequest {
+  /** Absolute folder the project folder goes in. */
+  parentDir: string;
+  /** The new project folder's name (no path characters); it must not exist or must be empty. */
+  folderName: string;
+  /** 1 to 5 digits. */
+  teamNumber: string;
+  teamName: string;
+  robotName: string;
+  /** Moves the team's Java packages (item 9 C14; the Android namespace stays); omitted: unchanged. */
+  javaPackage?: string;
+  /** git init, git add -A, and a first commit when git has a user identity (otherwise init only). */
+  gitInit: boolean;
+}
+export interface TemplateCreateResult {
+  ok: boolean;
+  /** The created project folder. */
+  projectDir: string;
+  /** committed, initOnly (git has no user identity), off (gitInit false), or missing (git is not installed). */
+  git: 'committed' | 'initOnly' | 'off' | 'missing';
+  /** What was done, one line each, for the progress log. */
+  log: string[];
+  /** One sentence when ok is false. */
+  error?: string;
+}
+
+// --- recorderVideo --- (types; item 7c S32, VISION-TOOLS-SPEC §4.7)
+
+/** The size cap of one recording's video sidecar files, all cameras together (200 MB). */
+export const VIDEO_SIDECAR_MAX_BYTES = 200 * 1024 * 1024;
+/** Frames per second the renderer records at most. */
+export const VIDEO_SIDECAR_MAX_FPS = 5;
+/** The widest frame the renderer records (px; larger frames are scaled down first). */
+export const VIDEO_SIDECAR_MAX_WIDTH = 640;
+/** One line of <recording>.<camera>.frames.jsonl: lt = the recording's laptop time; off, len = bytes in the .mjpeg. */
+export interface VideoFrameIndexEntry {
+  lt: number;
+  off: number;
+  len: number;
+}
+export interface VideoAppendResult {
+  /** The frame's index entry (absent when capped). */
+  entry?: VideoFrameIndexEntry;
+  /** Total sidecar bytes of the recording so far. */
+  bytes: number;
+  /** The cap was reached: this frame and every later one are not written. */
+  capped: boolean;
+}
+export interface VideoSidecarInfo {
+  camera: string;
+  /** The .mjpeg file. */
+  file: string;
+  /** The .frames.jsonl file. */
+  indexFile: string;
+  bytes: number;
+  frames: number;
 }
