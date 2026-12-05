@@ -73,6 +73,23 @@ test('duplicates Gradle prints twice are kept once; distinct ones stay in order'
   assert.equal(out[1].message, 'missing return statement');
 });
 
+test('Gradle 9 repeats the compiler output indented under "What went wrong": one diagnostic, same column', () => {
+  const block = (pad) => [
+    `${pad}${WIN}:7: error: ';' expected`,
+    `${pad}    private int x = twice(1)`,
+    `${pad}                            ^`,
+    `${pad}1 error`,
+  ];
+  const out = parseJavacOutput([
+    '> Task :TeamCode:compileDebugJavaWithJavac FAILED', ...block(''), '', 'FAILURE: Build failed with an exception.', '',
+    '* What went wrong:', "Execution failed for task ':TeamCode:compileDebugJavaWithJavac'.",
+    '> Compilation failed; see the compiler output below.', ...block('  '), '', '* Try:',
+  ]);
+  assert.deepEqual(out, [{ file: WIN, line: 7, column: 29, severity: 'error', message: "';' expected" }]);
+  // Only the indented copy (a log that starts at the summary): the same diagnostic, without "1 error" in it.
+  assert.deepEqual(parseJavacOutput(block('  ')), out);
+});
+
 test('tabs: javac copies them into the caret line, and expanded tabs map back to the character', () => {
   const out = parseJavacOutput([
     '/t/Tabs.java:4: error: not a statement',

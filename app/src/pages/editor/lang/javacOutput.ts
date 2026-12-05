@@ -86,6 +86,12 @@ interface Pending {
   /** 'source': the next line is the echoed source; 'caret': the caret line; 'details': indented details. */
   expect: 'source' | 'caret' | 'details';
   source: string | null;
+  /**
+   * The header's own indent.  Gradle 9 repeats the compiler output under "* What went wrong:" indented by two
+   * spaces; the lines under such a header lose that indent, so the caret column and the "1 error" line read as they do
+   * in the first copy (and the repeat is dropped as a duplicate).
+   */
+  indent: string;
 }
 
 /** Reads javac (and Kotlin) diagnostics from console lines, in the order printed, without duplicates. */
@@ -117,7 +123,7 @@ export function parseJavacOutput(lines: string[]): JavacDiagnostic[] {
       finish();
       st.cur = {
         diag: { file: j[1].trim(), line: Number(j[2]), severity: j[3] as 'error' | 'warning', message: j[4].trim() },
-        details: [], expect: 'source', source: null,
+        details: [], expect: 'source', source: null, indent: /^[ \t]*/.exec(line)?.[0] ?? '',
       };
       return true;
     }
@@ -135,10 +141,11 @@ export function parseJavacOutput(lines: string[]): JavacDiagnostic[] {
   };
 
   for (const raw of lines) {
-    const line = raw.replace(/\r+$/, '');
-    if (header(line)) continue;
+    const full = raw.replace(/\r+$/, '');
+    if (header(full)) continue;
     const p = st.cur;
     if (!p) continue;
+    const line = p.indent && full.startsWith(p.indent) ? full.slice(p.indent.length) : full;
     if (p.expect === 'source') {
       const label = DETAIL_LABEL.exec(line);
       if (label) {

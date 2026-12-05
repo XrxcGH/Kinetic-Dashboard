@@ -18,7 +18,7 @@ import { NumberInput, Row, Seg, TopicInput } from '../../components/pickers';
 import { useInterval } from '../../lib/hooks';
 import { clamp, deg, fx, num, numArray, wrapDeg } from '../../lib/num';
 import { listText } from '../../lib/text';
-import { Icon, Stat } from '../../components/panelKit';
+import { Icon, InlineState, Stat } from '../../components/panelKit';
 import { builtInWheelTopics, hwWheelTopics, isAutomaticWheels, mecanumRoleTopics, wheelOfDevice, WHEELS, type Wheel } from './mecanumTopics';
 import { dialPrecision, growRange, type GrowingRange } from './MechanismWidgets';
 import '../../components/panelKit.css';
@@ -410,22 +410,37 @@ export interface OdometryConfig {
 export const ODOMETRY_DEFAULTS: OdometryConfig = { poseTopic: '', reference: null, expectedIn: 48, toleranceIn: 1.5 };
 
 /** No pose topic chosen and none published: offline, waiting for the list, or "the robot publishes no pose". */
-function OdometryEmpty() {
+/** inline: the one-row form for an auto-height panel (the Autos page); a dashboard cell uses the full form. */
+function OdometryEmpty({ inline }: { inline?: boolean }) {
   const live = useRobotLive();
   const listed = useRobot((s) => s.topicsListed);
-  if (!live) return <WidgetState kind="offline" hint="Connect to the robot, or replay a recording, to see its position." />;
-  if (!listed) return <WidgetState kind="waiting" icon="field" title="Looking for a pose" hint="Connected. Waiting for the robot's list of topics." />;
-  return (
-    <WidgetState
-      kind="missing"
-      icon="field"
-      title="No pose topic"
-      hint="Publish [x, y, heading] with Kinetic.pose(...), or choose a topic in the settings."
-    />
-  );
+  if (!live) {
+    const hint = 'Connect to the robot, or replay a recording, to see its position.';
+    return inline ? <InlineState kind="offline" what="its position" title="Waiting for the robot" hint={hint} /> : <WidgetState kind="offline" hint={hint} />;
+  }
+  if (!listed) {
+    const props = { kind: 'waiting', icon: 'field', title: 'Looking for a pose', hint: "Connected. Waiting for the robot's list of topics." } as const;
+    return inline ? <InlineState {...props} /> : <WidgetState {...props} />;
+  }
+  const props = {
+    kind: 'missing',
+    icon: 'field',
+    title: 'No pose topic',
+    hint: 'Publish [x, y, heading] with Kinetic.pose(...), or choose a topic in the settings.',
+  } as const;
+  return inline ? <InlineState {...props} /> : <WidgetState {...props} />;
 }
 
-export function OdometryView({ config: raw, setConfig }: { config: OdometryConfig; setConfig(p: Partial<OdometryConfig>): void }) {
+export function OdometryView({
+  config: raw,
+  setConfig,
+  inline,
+}: {
+  config: OdometryConfig;
+  setConfig(p: Partial<OdometryConfig>): void;
+  /** Placed in an auto-height panel: its empty states use the one-row form. */
+  inline?: boolean;
+}) {
   const config = { ...ODOMETRY_DEFAULTS, ...raw };
   // The robot's main pose (robot/poseRank.ts): an odometry pose, then Field/Robot, never a vision pose while another
   // pose exists, so a running Kinetic Auto's planned pose (Field/AutoPose) does not take over.
@@ -457,10 +472,7 @@ export function OdometryView({ config: raw, setConfig }: { config: OdometryConfi
     if (x == null || y == null) return;
     setConfig({ reference: { x, y, h: h ?? 0, travel: getTravel(topic) } });
   };
-  if (!topic)
-    return (
-      <OdometryEmpty />
-    );
+  if (!topic) return <OdometryEmpty inline={inline} />;
   const unit = (u: string) => <span className="u">{u}</span>;
   return (
     <div className="sp-col sp-cq" style={{ gap: 8 }}>

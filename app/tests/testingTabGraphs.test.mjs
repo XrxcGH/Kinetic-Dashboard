@@ -24,9 +24,11 @@ const BASE_COMMIT = '37c0390';
 /**
  * Later commits that changed defaultLayout.ts and were checked to leave the layout without mechanism groups as it was,
  * so the base still differs from today's by this step alone: 37273d9 only renamed graphPresets.mechanismGroups to
- * responseGroups (used by detectRobotFeatures for live topics, never by makeDefaultLayout with given features).
+ * responseGroups (used by detectRobotFeatures for live topics, never by makeDefaultLayout with given features), and
+ * 679bfbe only imported shortcutLabel and wrapped two notify() strings in adaptLayoutToRobot (toast text, never part of
+ * a layout).
  */
-const CHECKED_LATER = ['37273d9'];
+const CHECKED_LATER = ['37273d9', '679bfbe'];
 const LAYOUT = path.join(APP, 'src/dashboard/defaultLayout.ts');
 const require = createRequire(import.meta.url);
 const slash = (p) => p.replace(/\\/g, '/');

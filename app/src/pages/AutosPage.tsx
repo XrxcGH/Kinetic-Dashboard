@@ -219,7 +219,7 @@ export default function AutosPage() {
           <PanelCard icon="route" title="Odometry distance check">
             <div className="sp-col" style={{ gap: 12 }}>
               <div className="hint">Reset here, push the robot along the tape (for example 48 in forward, then 48 in left), and read Moved.</div>
-              <OdometryView config={odo} setConfig={setOdo} />
+              <OdometryView config={odo} setConfig={setOdo} inline />
             </div>
           </PanelCard>
           <PanelCard icon="terminal" title="Telemetry" sub={telemetryOpMode || undefined}>
