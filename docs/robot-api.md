@@ -117,7 +117,7 @@ The two frames are turned 90 degrees from each other, not only shifted: Kinetic 
 There are two ways to say which frame your numbers are in:
 
 - **In your code (best):** call `Kinetic.setFieldFrame("ftc")` or `("pedro")` once, before the first `pose`, `path`, `field`, or `route` call, for example in an `@OnCreateEventLoop` method or at the start of `init`. Every field topic then carries its frame, and every laptop draws it correctly with no setup. The code always wins over the app's settings. `Kinetic.fieldFrame()` returns the frame you set, or `null`.
-- **In the app:** if your code never calls `setFieldFrame`, the field topics carry no frame, and the app's **Field frame** setting decides: **Settings → Project → Field and robot** for every Field widget, or the **Frame** setting of one Field widget. **Automatic** (the default) means Pedro.
+- **In the app:** if your code never calls `setFieldFrame`, the field topics carry no frame, and the app's **Field frame** setting decides: **Settings > Project > Field and robot** for every Field widget, or the **Frame** setting of one Field widget. **Automatic** (the default) means Pedro.
 
 So a team with FTC-frame poses that does neither sees the robot shifted by half a field and turned by 90 degrees. Either fix works; the line of code fixes it for every laptop.
 
@@ -137,7 +137,7 @@ The adapters set it on their own topics too (Pedro poses are `pedro`; Road Runne
 
 ### Robot size
 
-`Kinetic.setRobotSize(widthIn, lengthIn)` (width side to side, length front to back) sets the outline the Field widget draws for every pose. Without it, Kinetic uses a route's `.robot(w, l)`, the size in **Settings → Project → Field and robot** or the widget's own setting, and otherwise 18 × 18 in, the largest robot the rules allow.
+`Kinetic.setRobotSize(widthIn, lengthIn)` (width side to side, length front to back) sets the outline the Field widget draws for every pose. Without it, Kinetic uses a route's `.robot(w, l)`, the size in **Settings > Project > Field and robot** or the widget's own setting, and otherwise 18 × 18 in, the largest robot the rules allow.
 
 ### Odometry
 
@@ -663,7 +663,7 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `latencyMs` (`LATENCY_MS`) | ms | `vision(n).latencyMs` | Vision card, Test Day vision check |
 | `fps` (`FPS`) | frames/s | `vision(n).fps` | Vision card |
 | `visionStatus` (`VISION_STATUS`) | text | `vision(n).status` → `n/status` | Vision card status line |
-| `visionPose` (`VISION_POSE`) | pose, inches and radians | `vision(n).robotPose` → `Field/<n>` | Field widget's vision ghost (never its main pose unless it is the only pose) |
+| `visionPose` (`VISION_POSE`) | pose, in inches and radians | `vision(n).robotPose` → `Field/<n>` | Field widget's vision ghost (never its main pose unless it is the only pose) |
 | `batteryVolts` (`BATTERY_VOLTS`) | V | `Kinetic.battery`, and the hub reading → `Robot/Battery` | Connection bar, status bar, Test Day, battery widgets |
 | `status` (`STATUS`) | text | `Kinetic.status` → `Robot/Status` | Status bar, **Robot status** card |
 | `statusLevel` (`STATUS_LEVEL`) | `ok`, `info`, `warn`, `error` | `Kinetic.status(level, text)` → `Robot/StatusLevel` | Status bar color |
@@ -728,7 +728,7 @@ The builders convert for you (`inMeters()`, `inMillimeters()`, `degrees()`, ...)
 | `Kinetic.put(name, List / Map / Object)`, `putJson` | any | Converts every call: not for tight loops |
 | `Kinetic.topic`, `group`, `odometry`, `vision`, `mechanism`, `drive`, `pidf` | any | None after the first call for a name (cached) |
 | `KineticTopic.put`, `KineticGroup.put` | any | As `Kinetic.put`, without the name lookup |
-| `number`, `toggle`, `text`, `chooser`, `button`, `KineticPidf` getters and `changed()` | any | None |
+| `number`, `toggle`, `text`, `chooser`, and `button`; `KineticPidf` getters and `changed()` | any | None |
 | `Kinetic.tunable(...)` | the thread that calls it (the setter runs there) | None when unchanged |
 | Builder setters and `send()` (odometry, vision, mechanism, drive) | one thread per name | None for unchanged values; one boxed number per changed value, one small array per changed pose or vector |
 | Adapters | one thread per source | A few boxed numbers from reflection, plus what the vendor getter allocates |
@@ -1425,7 +1425,7 @@ Each stage catches its own errors and reports them on the Driver Station and in 
 
 ### Named commands
 
-Register every name your autos and event markers use, in `registerCommands()` (or before `KineticAuto.configure` in your own OpMode). Names are case-sensitive. A name the robot does not know runs as a no-op and shows up as the warning "Unknown command “X”". The registered names are published as `Kinetic/Auto/Commands`, so the Auto Builder suggests them and flags unknown names once the OpMode has been INIT'd while the app is connected.
+Register every name your autos and event markers use, in `registerCommands()` (or before `KineticAuto.configure` in your own OpMode). Names are case-sensitive. A name the robot does not know is skipped (nothing runs) and shows up as the warning "Unknown command “X”". The registered names are published as `Kinetic/Auto/Commands`, so the Auto Builder suggests them and flags unknown names once the OpMode has been INIT'd while the app is connected.
 
 | Registration | Runs |
 |---|---|
@@ -1534,7 +1534,7 @@ return KineticDrivetrains.mecanum(pose, KineticMecanum.fromProject(KineticAuto.p
         drive.leftFront, drive.rightFront, drive.leftBack, drive.rightBack);
 ```
 
-**Your own drive code.** Implement `KineticDrivetrain` directly, or use `robotRelative` with your drive method. For a **tank** drive, draw non-holonomic paths (set the **Type** to Tank) and use `KineticDrivetrains.tank`. A tank drive cannot move sideways, so the adapter turns the controller's sideways correction into steering: the robot points its front (its back when the path is reversed) a little toward the path, up to 45 degrees, and drives back onto it. If you write your own output instead, do not just drop `left`, or the robot drifts beside the path and never comes back.
+**Your own drive code.** Implement `KineticDrivetrain` directly, or use `robotRelative` with your drive method. For a **tank** drive, draw non-holonomic paths (set the **Type** to Tank) and use `KineticDrivetrains.tank`. A tank drive cannot move sideways, so the adapter turns the controller's sideways correction into steering: the robot points its front (its back when the path is reversed) a little toward the path, up to 45 degrees, and drives back onto it. If you write your own output instead, do not drop `left`, or the robot drifts beside the path and never comes back.
 
 ### Your own OpMode (LinearOpMode)
 
