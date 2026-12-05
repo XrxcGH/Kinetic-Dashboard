@@ -160,7 +160,7 @@ function LinkChip({ competition, connected, follow, robotStarted, opMode }: { co
   }
   const following = !competition && follow && connected;
   return (
-    <span className={`badge ${following ? 'info' : 'off'} pm-link`} title={following ? 'An AUTO OpMode start on the robot starts the match' : 'Start the match with the Start button'}>
+    <span className={`badge ${following ? 'info' : 'off'} pm-link`} title={following ? 'An Autonomous OpMode start on the robot starts the match' : 'Start the match with the Start button'}>
       <Icon name={following ? 'robot' : 'clock'} size={13} /> {following ? 'Following the robot' : 'Manual'}
     </span>
   );
@@ -329,7 +329,7 @@ export default function PracticePage() {
               disabled={competition}
               onChange={setFollowRobot}
               label={competition ? 'Follow the robot (Off: competition mode)' : 'Follow the robot'}
-              title="Start the match when an AUTO OpMode starts on the robot"
+              title="Start the match when an Autonomous OpMode starts on the robot"
             />
             <Switch
               checked={record && !competition}

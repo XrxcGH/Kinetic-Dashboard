@@ -3,6 +3,7 @@ import { Fragment, memo, useMemo, useState } from 'react';
 import { quotedPhrases, type ChecklistItem } from './parse';
 import type { ItemResult, ItemStatus } from './session';
 import { useRobot } from '../../robot/store';
+import { plural } from '../../lib/text';
 import { Icon, type IconName } from '../../components/icons';
 import { handleLink, inlineHtml } from './markdown';
 import { LiveValues, OpModeButtons } from './LivePanel';
@@ -181,7 +182,7 @@ export const ItemCard = memo(function ItemCard({ item, result, selected, isNext,
         <details className="testday-captures" onClick={(e) => e.stopPropagation()}>
           <summary>
             <Icon name="chevron" size={12} />
-            {result.captures.length} capture{result.captures.length === 1 ? '' : 's'}
+            {plural(result.captures.length, 'capture')}
           </summary>
           {result.captures.map((c, i) => (
             <div key={i} className="testday-capture">
