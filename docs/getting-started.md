@@ -64,7 +64,8 @@ From top to bottom, the window has:
 | **Autos & Field** | Pick and run autonomous routes; watch the robot on the field. |
 | **Auto Builder** | Draw paths on the field and chain them into autos; send them to the robot without a redeploy. See [Auto Builder](auto-builder.md). |
 | **Drive Tuning** | Measure your drivetrain and tune its constants, step by step, for your drive library, then write them into your code. See [Drive Tuning](drive-tuning.md). |
-| **Code & Deploy** | Get code (GitHub, a folder, or the robot), build, and deploy (Android Studio projects). |
+| **Code Editor** | Edit your robot code in Kinetic: Java with suggestions and wavy error lines, a compile Check, Markdown as a document (and PDF), and images. See [Code Editor](code-editor.md). |
+| **Code & Deploy** | Get code (GitHub, a folder, or the robot), switch branches or test an older commit, build, and deploy (Android Studio projects). See [Code and deploy](code-deploy.md). |
 | **Robot Web Apps** | The robot's own web pages inside Kinetic: the RC console, and FTC Dashboard, Panels, the Pedro Pathing tuner, or the Limelight UI if your robot uses them. |
 | **Logs & Recordings** | The Kinetic log and the robot's own logs (over Wi-Fi or a USB cable); record a session and replay it later. See [Logs and replay](logs-replay.md). |
 | **Help** | These guides. |
@@ -120,6 +121,7 @@ You can install the app and use parts of it before the library is in your robot 
 
 - **Robot Web Apps**: the RC console (configuration, logs, OnBot Java, and Blocks), FTC Dashboard and Panels if your code uses them, and the Limelight UI with the Limelight plugged into the laptop.
 - **Code & Deploy** for an Android Studio project: get code from GitHub or a folder, build with the right JDK, and deploy over Wi-Fi or USB. Installing the library is one button there.
+- **Code Editor**: edit the project's Java and Markdown files, with suggestions, error checks, and a compile Check.
 - **Test Day**: run a checklist, mark steps, add notes and fill-ins, and export the report (without live values, captures, or OpMode buttons).
 - **Logs & Recordings**: replay and export recordings made earlier, and read the robot's log files over a USB cable (desktop app).
 - **Dashboard** layouts: arrange tabs and cards, and save and load layout files.
@@ -133,7 +135,7 @@ You can install the app and use parts of it before the library is in your robot 
 - INIT, START, and STOP from the laptop, the match timer following the OpMode, automatic tab switching, and the laptop gamepad.
 - The **Robot** source of the Controllers page (the Driver Station's controllers as the robot gets them) and labels declared in robot code.
 - Tunables, the hardware list and name check, the hardware monitor, robot health, the device tester, and Drive Tuning.
-- Recording new sessions, the robot log over Wi-Fi, and **From the robot** (the code that is deployed).
+- Recording new sessions, the robot log over Wi-Fi, and the **Robot** tab of the **Project** card on **Code & Deploy** (the code that is deployed).
 
 If your code already uses **FTC Dashboard** (for example with Road Runner) or **Panels**, they keep working next to Kinetic, with or without the library: open them on **Robot Web Apps**.
 
@@ -156,4 +158,4 @@ Kinetic is for practice, test days, and the pit. During matches, the FTC rules a
 
 ## Keyboard shortcuts
 
-On every page: Alt or F10 opens the menus of Kinetic's title bar, Ctrl+, opens Settings, F1 opens Help, F11 switches to full screen, and Ctrl+= / Ctrl+- / Ctrl+0 change the UI scale. Two pages have their own keys: **Esc** on the Drive Station page stops the running OpMode, and **P**, **F**, and **S** on the Test Day page pass, fail, or skip the selected step. On the Dashboard, press **?** for the full list (it is also in **Settings → Shortcuts**); the dashboard keys are in [Keyboard shortcuts](dashboard.md#keyboard-shortcuts).
+On every page: Alt or F10 opens the menus of Kinetic's title bar, Ctrl+, opens Settings, F1 opens Help, F11 switches to full screen, and Ctrl+= / Ctrl+- / Ctrl+0 change the UI scale. Some pages have their own keys: **Esc** on the Drive Station page stops the running OpMode; **P**, **F**, and **S** on the Test Day page pass, fail, or skip the selected step; and the **Code Editor** has its own (see [Shortcuts](code-editor.md#shortcuts)). On the Dashboard, press **?** for the full list (it is also in **Settings → Shortcuts**); the dashboard keys are in [Keyboard shortcuts](dashboard.md#keyboard-shortcuts).

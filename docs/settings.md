@@ -9,7 +9,7 @@ Open **Settings** with the **Settings** button in Kinetic's title bar (the top r
 | **Layouts** | Named dashboard layouts, layouts on the robot, and automatic tabs. |
 | **Project** | Your robot code folder, the field and robot defaults, and the season rules. |
 | **Developer** | Advanced options for troubleshooting. |
-| **Shortcuts** | Every keyboard shortcut. |
+| **Shortcuts** | The app-wide and Dashboard keyboard shortcuts (the Code Editor's are in [its guide](code-editor.md#shortcuts)). |
 | **About** | The app version, the robot, the code on the robot, and updates. |
 
 ## Network

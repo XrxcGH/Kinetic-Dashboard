@@ -1,17 +1,18 @@
-// Code & Deploy, Deploy card: install the APK over Wi-Fi or USB with adb and check what the robot runs.
+// Code & Deploy, Deploy tab: install the APK over Wi-Fi or USB with adb and check what the robot runs.  Its steps
+// and output show in the Output card.
 import { useCallback, useEffect, useState } from 'react';
 import type { AdbDevice } from '@shared/ipc';
 import { ipcErrorText, native } from '../../lib/ipc';
 import { useAppSetting } from '../../lib/appSettings';
 import { notify, notifyError } from '../../components/toast';
 import { buildAndDeploy, useCode } from './codeStore';
-import { StepList } from './Console';
 import { WIFI_ADB } from '@shared/names';
 import { Icon } from '../../components/icons';
-import { Callout, CardHead } from '../../components/pageKit';
+import { Callout } from '../../components/pageKit';
 import { AsyncButton, useBuildOptions, type Ctx } from './shared';
+import { saveEditorBefore } from '../editor/editorSaveGuard';
 
-export function DeployCard({ ctx }: { ctx: Ctx }) {
+export function DeployTab({ ctx, onBuildSettings }: { ctx: Ctx; onBuildSettings(): void }) {
   const [kind, setKind] = useAppSetting<'wifi' | 'usb'>('deployTarget', 'wifi');
   const [address, setAddress] = useAppSetting<string>('deployWifiAddress', WIFI_ADB);
   const [restart, setRestart] = useAppSetting<boolean>('restartAfterInstall', true);
@@ -22,6 +23,7 @@ export function DeployCard({ ctx }: { ctx: Ctx }) {
   const pipeline = useCode((s) => s.pipelineRunning);
   const busy = status === 'running' || pipeline;
   const o = useBuildOptions(ctx);
+  const chosen = ctx.tools?.jdks.find((j) => j.path === o.jdk);
 
   const refresh = useCallback(async () => {
     try {
@@ -51,6 +53,8 @@ export function DeployCard({ ctx }: { ctx: Ctx }) {
     void refresh();
   };
   const deploy = async (build: boolean, apkPath?: string) => {
+    // Build & Deploy builds the files on disk: unsaved Code Editor text is saved first, or left out on the student's say.
+    if (build && !(await saveEditorBefore('building and deploying'))) return;
     try {
       const ok = await buildAndDeploy({
         dir: ctx.dir,
@@ -76,18 +80,18 @@ export function DeployCard({ ctx }: { ctx: Ctx }) {
   };
 
   return (
-    <section className="panel pg-card cd-card" aria-labelledby="deploy-title">
-      <CardHead icon="rocket" title="Deploy" id="deploy-title" sub="Install the app on the Control Hub over Wi-Fi or a USB cable">
-        {kind === 'wifi' ? (
-          <span className={`badge ${wifiConnected ? 'ok' : 'off'}`}>{wifiConnected ? '✓ adb connected' : '○ adb not connected'}</span>
-        ) : (
-          <span className={`badge ${serial ? 'ok' : 'off'}`}>{serial ? '✓ USB device ready' : '○ No USB device'}</span>
-        )}
-      </CardHead>
+    <>
       <div className="cd-field">
-        <span className="cd-field-label" id="target-label">
-          How is the robot connected?
-        </span>
+        <div className="cd-label-row">
+          <span className="cd-field-label" id="target-label">
+            How is the robot connected?
+          </span>
+          {kind === 'wifi' ? (
+            <span className={`badge ${wifiConnected ? 'ok' : 'off'}`}>{wifiConnected ? '✓ adb connected' : '○ adb not connected'}</span>
+          ) : (
+            <span className={`badge ${serial ? 'ok' : 'off'}`}>{serial ? '✓ USB device ready' : '○ No USB device'}</span>
+          )}
+        </div>
         <div className="cd-choices" role="radiogroup" aria-labelledby="target-label">
           {(
             [
@@ -193,8 +197,16 @@ export function DeployCard({ ctx }: { ctx: Ctx }) {
           Install an .apk…
         </button>
       </div>
-      {!ctx.info?.isFtcProject && <span className="hint">Choose an FTC project folder first (Project card).</span>}
-      <StepList />
-    </section>
+      <span className="hint cd-build-note">
+        {!ctx.info?.isFtcProject
+          ? 'Choose an FTC project folder first (Project card, Folder tab).'
+          : `Builds with ${chosen ? `Java ${chosen.version}` : 'no JDK yet'}, ${o.offline ? 'offline' : 'online'}.`}{' '}
+        {ctx.info?.isFtcProject && (
+          <button type="button" className="btn ghost small" onClick={onBuildSettings}>
+            Change on the Build tab
+          </button>
+        )}
+      </span>
+    </>
   );
 }

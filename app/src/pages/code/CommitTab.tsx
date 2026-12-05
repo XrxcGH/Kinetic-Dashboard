@@ -1,15 +1,20 @@
-// Code & Deploy, Commit card: commit and push the tuned values.
+// Code & Deploy, Commit tab: commit tuned values and code changes on this computer.
 import { useEffect, useMemo, useState } from 'react';
 import { native } from '../../lib/ipc';
 import { askConfirm } from '../../components/Modal';
 import { notify } from '../../components/toast';
 import { DEFAULT_COMMIT_MESSAGE } from '@shared/names';
 import { Icon } from '../../components/icons';
-import { CardHead, EmptyState } from '../../components/pageKit';
+import { Callout, EmptyState, PathText } from '../../components/pageKit';
+import { DETACHED, startBranchHere } from './HistoryTab';
+import { useCode } from './codeStore';
 import { AsyncButton, type Ctx } from './shared';
+import { saveEditorBefore } from '../editor/editorSaveGuard';
 
-export function CommitCard({ ctx }: { ctx: Ctx }) {
+export function CommitTab({ ctx }: { ctx: Ctx }) {
   const git = ctx.info?.git;
+  // Testing an older version (History tab): a commit now would belong to no branch, so a branch comes first.
+  const detached = !!git && DETACHED.test(git.branch);
   const files = useMemo(() => git?.changedFiles ?? [], [git?.changedFiles]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [message, setMessage] = useState(DEFAULT_COMMIT_MESSAGE);
@@ -22,6 +27,9 @@ export function CommitCard({ ctx }: { ctx: Ctx }) {
     setDiff(await native.git.diff(ctx.dir));
   };
   const commit = async () => {
+    // A commit takes the files on disk: unsaved Code Editor text is saved first, or left out on the student's say.  A
+    // file saved now may not be in this list yet; the list reloads, so it can go in the next commit.
+    if (!(await saveEditorBefore('committing'))) return;
     const list = files.filter((f) => selected.has(f));
     const ok = await askConfirm({
       title: `Commit ${list.length} file${list.length === 1 ? '' : 's'}?`,
@@ -44,20 +52,23 @@ export function CommitCard({ ctx }: { ctx: Ctx }) {
   };
 
   return (
-    <section className="panel pg-card cd-card" aria-labelledby="commit-title">
-      <CardHead icon="commit" title="Commit" id="commit-title" sub="Save tuned values and code changes in the git history">
-        {git && (git.dirty ? <span className="badge warn">● {files.length} changed</span> : <span className="badge ok">✓ Clean</span>)}
-      </CardHead>
+    <>
       {!git ? (
         <EmptyState compact icon="commit" title={ctx.dir ? 'Not a git repository' : 'No project yet'}>
-          {ctx.dir ? 'This folder has no git history, so there is nothing to commit.' : 'Choose a project folder first (Project card).'}
+          {ctx.dir ? 'This folder has no git history, so there is nothing to commit.' : 'Choose a project folder first (Project card, Folder tab).'}
         </EmptyState>
       ) : !git.dirty ? (
         <EmptyState compact icon="check" title="Nothing to commit">
-          Values you write back from the Tunables page show up here, ready to commit.
+          Code you edit and values you write back from the Tunables page show up here, ready to commit.
         </EmptyState>
       ) : (
         <>
+          {detached && (
+            <Callout kind="warn" icon="clock">
+              You are testing an older version, so a commit now would belong to no branch. Start a branch here first, or go back to a branch on the
+              History tab of the Project card.
+            </Callout>
+          )}
           <div className="cd-list-head">
             <span>
               <strong>{selected.size}</strong> of {files.length} file{files.length === 1 ? '' : 's'} selected
@@ -85,9 +96,8 @@ export function CommitCard({ ctx }: { ctx: Ctx }) {
                       setSelected(s);
                     }}
                   />
-                  <span className="truncate" title={f}>
-                    {f}
-                  </span>
+                  {/* The file name stays in view; the folders in front of it are cut first (the tooltip has all). */}
+                  <PathText path={f} />
                 </label>
               </li>
             ))}
@@ -97,9 +107,24 @@ export function CommitCard({ ctx }: { ctx: Ctx }) {
             <textarea id="commit-msg" className="textarea" rows={2} value={message} onChange={(e) => setMessage(e.target.value)} />
           </div>
           <div className="cd-actions">
-            <AsyncButton className="btn primary" onClick={commit} disabled={!selected.size || !message.trim()} title="Commit on this computer (push it later from your git tool)">
-              <Icon name="check" /> Commit {selected.size} file{selected.size === 1 ? '' : 's'}…
-            </AsyncButton>
+            {detached ? (
+              <AsyncButton
+                className="btn primary"
+                onClick={async () => {
+                  if (await startBranchHere(ctx.dir, 'Start a branch for your commit')) {
+                    ctx.reload();
+                    useCode.setState((s) => ({ version: s.version + 1 }));
+                  }
+                }}
+                title="Start a branch at the version you are testing, so your commit belongs to it"
+              >
+                <Icon name="branch" /> Start a branch here first…
+              </AsyncButton>
+            ) : (
+              <AsyncButton className="btn primary" onClick={commit} disabled={!selected.size || !message.trim()} title="Commit on this computer (push it later from your git tool)">
+                <Icon name="check" /> Commit {selected.size} file{selected.size === 1 ? '' : 's'}…
+              </AsyncButton>
+            )}
             <AsyncButton className="btn ghost" onClick={showDiff}>
               {diff != null ? 'Hide changes' : 'Show changes'}
             </AsyncButton>
@@ -115,6 +140,6 @@ export function CommitCard({ ctx }: { ctx: Ctx }) {
           )}
         </>
       )}
-    </section>
+    </>
   );
 }

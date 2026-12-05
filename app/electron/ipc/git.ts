@@ -1,18 +1,23 @@
 // git.* channels and the git part of project.info.  Every call is `git -C <dir> ...` without a shell.
+import fsp from 'node:fs/promises';
 import path from 'node:path';
-import type { CommandResult, GitBranch, GitCommit, GitFileStatus, ProcHandle, ProjectInfo } from '../../shared/ipc';
+import type { CommandResult, GitBranch, GitCommit, GitFileStatus, GitStash, ProcHandle, ProjectInfo } from '../../shared/ipc';
 import { parseStatus } from '../lib/parse';
 import { startProc } from './proc';
 import { absPath, notOption, run, str, type Handler } from './util';
 
 const GIT_ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', LANG: 'C' };
-/** `git log --format`: hash, subject, committer date (ISO), author name, separated by U+001F. */
-const COMMIT_FORMAT = '--format=%H%x1f%s%x1f%cI%x1f%an';
+/** `git log --format`: hash, subject, committer date (ISO), author name, parent hashes, separated by U+001F. */
+const COMMIT_FORMAT = '--format=%H%x1f%s%x1f%cI%x1f%an%x1f%P';
 
 function parseCommit(line: string): GitCommit {
-  const [hash, subject, date, author] = line.split('\x1f');
-  return { hash, subject, date, author };
+  const [hash, subject, date, author, parents] = line.split('\x1f');
+  const c: GitCommit = { hash, subject, date, author };
+  if ((parents ?? '').trim().split(/\s+/).filter(Boolean).length > 1) c.merge = true;
+  return c;
 }
+
+const fail = (stderr: string): CommandResult => ({ ok: false, code: 1, stdout: '', stderr });
 
 export function git(dir: string, args: string[], timeoutMs = 60_000): Promise<CommandResult> {
   return run('git', ['-C', dir, ...args], { env: GIT_ENV, timeoutMs });
@@ -88,10 +93,11 @@ function clone(urlArg: unknown, parentArg: unknown, branchArg: unknown): ProcHan
   });
 }
 
-async function log(dirArg: unknown, n: unknown): Promise<GitCommit[]> {
+async function log(dirArg: unknown, n: unknown, refArg?: unknown): Promise<GitCommit[]> {
   const dir = absPath(dirArg, 'dir');
   const count = typeof n === 'number' && n > 0 ? Math.min(500, Math.floor(n)) : 20;
-  const r = await git(dir, ['log', `-${count}`, COMMIT_FORMAT]);
+  const ref = typeof refArg === 'string' && refArg.trim() ? [notOption(refArg, 'ref')] : [];
+  const r = await git(dir, ['log', `-${count}`, COMMIT_FORMAT, ...ref, '--']);
   if (!r.ok) return [];
   return r.stdout.split(/\r?\n/).filter(Boolean).map(parseCommit);
 }
@@ -138,6 +144,264 @@ export async function gitStatus(dirArg: unknown, fileArg?: unknown): Promise<Git
   return { repo: true, tracked, dirty: files.length > 0, files };
 }
 
+/** A commit hash (4 to 40 hex digits): the only form these channels take, so nothing is read as an option or a path. */
+function commitHash(v: unknown): string {
+  const h = str(v, 'commit').trim();
+  if (!/^[0-9a-f]{4,40}$/i.test(h)) throw new Error(`Not a commit hash: ${h}`);
+  return h;
+}
+
+/** Test an older version: check the commit out on its own (detached), leaving every branch as it is. */
+async function checkoutCommit(dirArg: unknown, hashArg: unknown): Promise<CommandResult> {
+  return git(absPath(dirArg, 'dir'), ['checkout', '--detach', commitHash(hashArg), '--']);
+}
+
+/**
+ * Commits that only HEAD reaches: commits made while testing an older version (detached HEAD), which a checkout
+ * would leave behind in the reflog.  0 on a branch, or when every commit is on a branch, a remote branch, or a tag.
+ */
+async function unreachable(dirArg: unknown): Promise<number> {
+  const r = await git(absPath(dirArg, 'dir'), ['rev-list', '--count', 'HEAD', '--not', '--branches', '--remotes', '--tags'], 20_000);
+  return r.ok ? Number(r.stdout.trim()) || 0 : 0;
+}
+
+/** True while a revert or cherry-pick is stopped in this repository. */
+async function sequencerBusy(dir: string, ref: 'REVERT_HEAD' | 'CHERRY_PICK_HEAD'): Promise<boolean> {
+  return (await git(dir, ['rev-parse', '-q', '--verify', ref], 10_000)).ok;
+}
+
+/** Undo a commit safely: a new commit that reverses it (history is kept).  On a conflict nothing is left half-done. */
+async function revert(dirArg: unknown, hashArg: unknown): Promise<CommandResult> {
+  const dir = absPath(dirArg, 'dir');
+  const hash = commitHash(hashArg);
+  // Never start on top of a revert or cherry-pick another git tool left stopped: aborting ours would roll that back.
+  if ((await sequencerBusy(dir, 'REVERT_HEAD')) || (await sequencerBusy(dir, 'CHERRY_PICK_HEAD')))
+    return fail('Another revert or cherry-pick is in progress. Finish it (or abort it) in your git tool first.');
+  const st = await git(dir, ['status', '--porcelain'], 20_000);
+  if (st.ok && st.stdout.trim()) return fail('Commit or put aside your uncommitted changes first.');
+  // A merge commit has two parents; reverting it needs a choice of side (-m), which Undo does not guess.
+  const parents = await git(dir, ['rev-list', '--parents', '-n', '1', hash, '--'], 10_000);
+  if (parents.ok && parents.stdout.trim().split(/\s+/).length > 2)
+    return fail('This is a merge commit (it brought another branch in), so Undo cannot reverse it on its own. Undo the commits it brought in, one at a time.');
+  // No name and email for git (a fresh school laptop): the commit step would fail after the reversal is applied.
+  const ident = await git(dir, ['var', 'GIT_COMMITTER_IDENT'], 10_000);
+  if (!ident.ok) return fail(NO_IDENTITY);
+  const head = await git(dir, ['rev-parse', '-q', '--verify', 'HEAD'], 10_000);
+  const r = await git(dir, ['revert', '--no-edit', hash]);
+  if (r.ok) return r;
+  const conflict = /^CONFLICT/m.test(r.stdout) || /could not revert/i.test(r.stderr);
+  // Roll back only the revert this call started (it was checked above that none was in progress).
+  if (await sequencerBusy(dir, 'REVERT_HEAD')) await git(dir, ['revert', '--abort']);
+  else {
+    // A failure at the commit step (identity, commit signing) or "nothing to commit" leaves no REVERT_HEAD, but can
+    // leave the reversal staged and MERGE_MSG behind ("Revert ..." pre-filled in the next commit).  The folder was
+    // checked clean above, so with HEAD where it was, resetting to it only removes what this call applied.
+    const now = await git(dir, ['rev-parse', '-q', '--verify', 'HEAD'], 10_000);
+    if (head.ok && now.ok && now.stdout.trim() === head.stdout.trim()) {
+      await git(dir, ['revert', '--quit'], 10_000);
+      await git(dir, ['reset', '--merge'], 20_000);
+      for (const name of ['MERGE_MSG', 'AUTO_MERGE']) {
+        const p = await git(dir, ['rev-parse', '--git-path', name], 10_000);
+        if (p.ok && p.stdout.trim()) await fsp.rm(path.resolve(dir, p.stdout.trim()), { force: true }).catch(() => undefined);
+      }
+    }
+  }
+  if (conflict) return { ...r, stderr: 'Nothing was changed: later commits touch the same lines, so this commit cannot be undone on its own.' };
+  if (/nothing to commit|nothing added to commit/i.test(r.stdout + r.stderr)) return fail("This commit's changes are already undone, so nothing was changed.");
+  if (/identity unknown|tell me who you are/i.test(r.stderr)) return fail(NO_IDENTITY);
+  // Anything else (commit signing failed...): git's own words.
+  return r;
+}
+
+const NO_IDENTITY =
+  'Nothing was changed: git does not know your name and email yet, so it cannot make the undo commit. Set user.name and user.email (ask a mentor, or run git config --global user.name "Your Name" and git config --global user.email "you@example.com"), then try again.';
+
+/** A new branch from the current commit (or from `from`), switched to. */
+async function createBranch(dirArg: unknown, nameArg: unknown, fromArg?: unknown): Promise<CommandResult> {
+  const dir = absPath(dirArg, 'dir');
+  const name = notOption(nameArg, 'branch name');
+  // A full ref, not --branch: --branch expands shorthands, so "@" (HEAD) and "@{-1}" (the previous branch) passed.
+  const ok = name !== '@' && !name.includes('@{') ? await git(dir, ['check-ref-format', `refs/heads/${name}`], 10_000) : null;
+  if (!ok?.ok) return { ok: false, code: 1, stdout: '', stderr: `"${name}" is not a valid branch name (no spaces, no "@" alone or "@{", and no ~ ^ : ? * [ or \\).` };
+  const from = typeof fromArg === 'string' && fromArg.trim() ? [commitHash(fromArg)] : [];
+  return git(dir, ['checkout', '-b', name, ...from]);
+}
+
+/** Put uncommitted changes (new files too) aside, so the folder matches the last commit. */
+async function stash(dirArg: unknown, messageArg?: unknown): Promise<CommandResult> {
+  const msg = typeof messageArg === 'string' && messageArg.trim() ? messageArg.trim() : 'Put aside in Kinetic';
+  return git(absPath(dirArg, 'dir'), ['stash', 'push', '--include-untracked', '-m', msg]);
+}
+
+async function stashList(dirArg: unknown): Promise<GitStash[]> {
+  const r = await git(absPath(dirArg, 'dir'), ['stash', 'list', '--format=%gd%x1f%H%x1f%s%x1f%cI']);
+  if (!r.ok) return [];
+  return r.stdout
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((l) => {
+      const [ref, hash, message, date] = l.split('\x1f');
+      return { ref, hash, message: (message ?? '').replace(/^On [^:]+: /, ''), date };
+    });
+}
+
+/** "a", "a and b", or "a, b, and c". */
+function listNames(names: string[]): string {
+  return names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
+}
+
+/** NUL-separated git output as a list. */
+const zList = (r: CommandResult) => (r.ok ? r.stdout.split('\0').filter(Boolean) : []);
+/** The file names git lists, tab-indented, under a refusal ("error: Your local changes ... would be overwritten"). */
+const listedFiles = (stderr: string) => stderr.split(/\r?\n/).filter((l) => /^\s+\S/.test(l)).map((l) => l.trim());
+/** Top-level pathspecs, taken literally (no wildcards), in batches that stay well inside the Windows command line. */
+function topSpecs(paths: string[], batch = 100): string[][] {
+  const out: string[][] = [];
+  for (let i = 0; i < paths.length; i += batch) out.push(paths.slice(i, i + batch).map((p) => ':(top,literal)' + p));
+  return out;
+}
+
+/**
+ * Bring back put-aside changes (the newest, or `ref` like stash@{1}).  `hash` is the stash the list showed: stash@{n}
+ * is positional, so when another git tool put changes aside (or brought some back) since, nothing happens.  When the
+ * changes conflict with this version, the paths the pop touched are put back as they were (the stash is kept), so the
+ * folder never holds conflict markers or an unmerged index; if that fails, the message says so and names the files.
+ * Refused before anything is applied: staged changes to a file the stash also changes (the undo would destroy them),
+ * and put-aside new files that already exist (git would apply the rest and then fail).  Paths are repository-relative
+ * (--full-tree, :(top)), so a project in a subfolder of a larger repository is covered too.
+ */
+async function stashPop(dirArg: unknown, refArg?: unknown, hashArg?: unknown): Promise<CommandResult> {
+  const dir = absPath(dirArg, 'dir');
+  const ref = typeof refArg === 'string' && refArg ? refArg : null;
+  if (ref && !/^stash@\{\d+\}$/.test(ref)) throw new Error(`Not a stash: ${ref}`);
+  const hash = typeof hashArg === 'string' && hashArg ? hashArg : null;
+  if (hash && !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(hash)) throw new Error(`Not a commit hash: ${hash}`);
+  const which = ref ?? 'stash@{0}';
+  if (hash) {
+    const now = await git(dir, ['rev-parse', '-q', '--verify', which], 10_000);
+    if (!now.ok || now.stdout.trim() !== hash) return fail('The list of put-aside changes changed (another git tool changed it). Check the list again and try again.');
+  }
+  const topR = await git(dir, ['rev-parse', '--show-toplevel'], 10_000);
+  const top = topR.ok && topR.stdout.trim() ? path.resolve(topR.stdout.trim()) : dir;
+  // What the pop touches: the stash's edits to tracked files (index and work tree are both in <stash>^1..<stash>) and
+  // its new files (the third parent).  All repository-relative.
+  const [tracked, untracked, stagedR] = await Promise.all([
+    git(dir, ['diff', '--name-only', '-z', `${which}^1`, which, '--'], 20_000),
+    git(dir, ['ls-tree', '-r', '-z', '--full-tree', '--name-only', `${which}^3`, '--'], 10_000),
+    git(dir, ['diff', '--cached', '--name-only', '-z', 'HEAD', '--'], 10_000),
+  ]);
+  const newFiles = zList(untracked);
+  const touched = [...new Set([...zList(tracked), ...newFiles])];
+  // Staged changes (Android Studio's "Add file to Git?", a commit that failed after `git add`) stay where they are,
+  // unless the stash changes the same file: putting that file back after a conflict would destroy the staged copy.
+  const touchedSet = new Set(touched);
+  const stagedOverlap = zList(stagedR).filter((f) => touchedSet.has(f));
+  if (stagedOverlap.length)
+    return fail(
+      `${listNames(stagedOverlap)} ${stagedOverlap.length === 1 ? 'has' : 'have'} staged changes (ready to commit) and ${stagedOverlap.length === 1 ? 'is' : 'are'} in the put-aside changes too, so nothing was brought back. Commit, or put aside, ${stagedOverlap.length === 1 ? 'that file' : 'those files'} first.`,
+    );
+  // git restores new files only after it has applied the edits to tracked files, so one that already exists makes the
+  // pop fail half-done: it is refused here, before anything is applied.
+  const existing: string[] = [];
+  for (const f of newFiles) {
+    try {
+      await fsp.lstat(path.join(top, f));
+      existing.push(f);
+    } catch {
+      /* not there: it can be restored */
+    }
+  }
+  if (existing.length)
+    return fail(
+      `${existing.length === 1 ? 'This new file already exists' : 'These new files already exist'}: ${listNames(existing)}. Delete or rename ${existing.length === 1 ? 'it' : 'them'}, then bring the changes back. Nothing was brought back.`,
+    );
+  const r = await git(dir, ['stash', 'pop', ...(ref ? [ref] : [])]);
+  if (r.ok) return r;
+  const unmerged = await git(dir, ['diff', '--name-only', '-z', '--diff-filter=U'], 10_000);
+  if (!unmerged.ok || !unmerged.stdout.replace(/\0/g, '').trim()) {
+    // Not a conflict.  The untracked-file restore can still fail after the tracked edits went in (a file created in
+    // the moment since the check above): say what happened instead of git's words.
+    if (/could not restore untracked files/i.test(r.stderr))
+      return {
+        ...r,
+        stderr: 'The edits to existing files were brought back, but the new files were not, because some of them already exist. The put-aside copy is still in the list: delete those files, then compare before bringing it back again.',
+      };
+    // Refused up front (nothing applied).
+    if (/would be overwritten by merge/i.test(r.stderr)) {
+      const files = listedFiles(r.stderr);
+      // git also refuses over a file marked to be added with no content yet (git add -N), which the stash may not
+      // change at all.
+      if (files.length && !files.some((f) => touchedSet.has(f)))
+        return fail(
+          `${listNames(files)} ${files.length === 1 ? 'is' : 'are'} marked to be added to git without ${files.length === 1 ? 'its' : 'their'} content, and git cannot bring changes back over that. Commit ${files.length === 1 ? 'it' : 'them'}, or unstage ${files.length === 1 ? 'it' : 'them'} (git reset), first. Nothing was brought back.`,
+        );
+      return fail(
+        `You have uncommitted changes to ${files.length ? listNames(files) : 'files'} that the put-aside changes also change, so nothing was brought back. Commit or put aside your changes first.`,
+      );
+    }
+    if (/untracked working tree files would be overwritten/i.test(r.stderr)) {
+      const files = listedFiles(r.stderr);
+      return fail(
+        `${files.length === 1 ? 'This file already exists' : 'These files already exist'}${files.length ? `: ${listNames(files)}` : ''}, and the put-aside changes add ${files.length === 1 ? 'it' : 'them'}. Delete or rename ${files.length === 1 ? 'it' : 'them'}, then bring the changes back. Nothing was brought back.`,
+      );
+    }
+    return r;
+  }
+  // Put back only what the pop touched (and anything left unmerged).  Those paths were clean before it (git refuses a
+  // pop over uncommitted changes to them, and staged ones were refused above), so HEAD is exactly how they were; the
+  // student's other uncommitted and staged changes stay.  New files the pop restored are left (named below).
+  const headR = await git(dir, ['ls-tree', '-r', '-z', '--full-tree', '--name-only', 'HEAD'], 20_000);
+  const inHead = new Set(zList(headR));
+  const newSet = new Set(newFiles);
+  const toRestore = [...new Set([...zList(tracked), ...zList(unmerged)])];
+  let rs: CommandResult = { ok: headR.ok, code: 0, stdout: '', stderr: '' };
+  for (const specs of topSpecs(toRestore.filter((f) => inHead.has(f)))) {
+    const c = await git(dir, ['checkout', 'HEAD', '--', ...specs], 20_000);
+    if (!c.ok) rs = c;
+  }
+  // A file the stash added to the index (not in HEAD, not one of its untracked files): the pop created it.
+  const added = toRestore.filter((f) => !inHead.has(f) && !newSet.has(f));
+  for (const specs of topSpecs(added)) {
+    const c = await git(dir, ['rm', '-q', '-f', '--cached', '--ignore-unmatch', '--', ...specs], 20_000);
+    if (!c.ok) rs = c;
+  }
+  for (const f of added) await fsp.rm(path.join(top, f), { force: true }).catch(() => undefined);
+  // Checked again: a restore that failed (or left a path unmerged) must never be reported as "nothing was brought back".
+  const still = await git(dir, ['diff', '--name-only', '-z', '--diff-filter=U'], 10_000);
+  const left = still.ok ? zList(still) : zList(unmerged);
+  if (!rs.ok || !still.ok || left.length)
+    return {
+      ...r,
+      ok: false,
+      stderr: `These changes touch the same lines as this version, and Kinetic could not undo the half-done merge. ${listNames(left)} ${left.length === 1 ? 'has' : 'have'} conflict markers (<<<<<<<) in ${left.length === 1 ? 'it' : 'them'}, and the changes are still in the list. Fix ${left.length === 1 ? 'that file' : 'those files'} by hand, or ask a mentor, before you commit.`,
+    };
+  // The advice depends on where they were put aside: on this same branch (it moved on since: a Pull or a commit), going
+  // "back" to it would only repeat the conflict.
+  const subject = await git(dir, ['log', '-1', '--format=%s', which, '--'], 10_000);
+  const from = /^(?:WIP on|On) ([^:]+):/.exec(subject.ok ? subject.stdout.trim() : '')?.[1] ?? null;
+  const current = (await git(dir, ['branch', '--show-current'], 10_000)).stdout.trim();
+  let msg =
+    from && from === current
+      ? `These changes conflict with commits made on ${current} since they were put aside, so nothing was brought back. They are still in the list. Commit (or put aside) your other work first, then compare the put-aside changes with this version by hand, or ask a mentor.`
+      : `These changes conflict with this version, so nothing was brought back. They are still in the list: go back to the branch they were put aside on${from ? ` (${from})` : ''} and bring them back there.`;
+  if (newFiles.length) {
+    // Run from the top of the repository, so the listed names are repository-relative like the stash's.
+    const specs = newFiles.map((f) => ':(top,literal)' + f);
+    const st = await git(top, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...specs], 10_000);
+    const present = st.ok ? st.stdout.split('\0').filter((l) => l.startsWith('?? ')).map((l) => l.slice(3)) : [];
+    if (present.length)
+      msg += ` Its new file${present.length === 1 ? ' was' : 's were'} already put back (${listNames(present)}); ${present.length === 1 ? 'it is' : 'they are'} still in the put-aside copy too, so delete ${present.length === 1 ? 'it' : 'them'} before bringing the changes back.`;
+  }
+  return { ...r, ok: false, stderr: msg };
+}
+
+/** What one commit changed (its patch, at most 1 MB). */
+async function show(dirArg: unknown, hashArg: unknown): Promise<string> {
+  const r = await git(absPath(dirArg, 'dir'), ['show', '--stat', '--patch', '--format=%H%n%an, %cI%n%n%B', commitHash(hashArg)]);
+  const text = r.ok ? r.stdout : r.stderr;
+  return text.length > 1_000_000 ? text.slice(0, 1_000_000) + '\n... (truncated)' : text;
+}
+
 export const gitHandlers = {
   'git.status': gitStatus,
   'git.branches': branches,
@@ -148,4 +412,12 @@ export const gitHandlers = {
   'git.log': log,
   'git.diff': diff,
   'git.commit': commit,
+  'git.checkoutCommit': checkoutCommit,
+  'git.unreachable': unreachable,
+  'git.revert': revert,
+  'git.createBranch': createBranch,
+  'git.stash': stash,
+  'git.stashList': stashList,
+  'git.stashPop': stashPop,
+  'git.show': show,
 } satisfies Record<string, Handler>;

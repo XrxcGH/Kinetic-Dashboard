@@ -2,6 +2,7 @@
 //   <Modal title="..." onClose={...} actions={<button/>}>...</Modal>
 //   if (await askConfirm({ title: 'Delete tab?', message: '...', danger: true })) ...
 //   const name = await askText({ title: 'Rename', initial: 'Tab 1' });   // null when cancelled
+//   const pick = await askChoice({ title: '...', choices: [{ id: 'save', label: 'Save all' }, ...] });  // null = Cancel
 // <DialogHost/> is mounted once in App.
 //
 // The dialog renders into document.body (a portal), so it always covers the whole window, whatever the page around
@@ -36,6 +37,9 @@ const FOCUSABLE =
 
 /** Open dialogs, bottom to top: only the top one reacts to Escape. */
 const openModals: symbol[] = [];
+
+/** True while any dialog is open: page-wide shortcuts must not act behind it (only Escape is stopped here). */
+export const modalOpen = () => openModals.length > 0;
 /** Dialog element -> where it gives the focus back (for a dialog opened from inside another one). */
 const dialogReturns = new WeakMap<Element, FocusTarget | null>();
 
@@ -154,6 +158,8 @@ interface ConfirmReq {
   message?: ReactNode;
   okLabel?: string;
   danger?: boolean;
+  /** Start the focus on Cancel (a second step after a choice, so a repeated Enter cannot confirm it at once). */
+  focusCancel?: boolean;
   resolve(v: boolean): void;
 }
 interface TextReq {
@@ -167,7 +173,23 @@ interface TextReq {
   validate?(v: string): string | null;
   resolve(v: string | null): void;
 }
-type DialogReq = ConfirmReq | TextReq;
+/** One button of askChoice. */
+export interface Choice<T extends string> {
+  id: T;
+  label: string;
+  /** Drawn as a destructive (stop) button. */
+  danger?: boolean;
+}
+interface ChoiceReq {
+  id: number;
+  kind: 'choice';
+  title: string;
+  message?: ReactNode;
+  choices: Choice<string>[];
+  danger?: boolean;
+  resolve(v: string | null): void;
+}
+type DialogReq = ConfirmReq | TextReq | ChoiceReq;
 
 const useDialogs = create<{ queue: DialogReq[] }>(() => ({ queue: [] }));
 let dialogId = 1;
@@ -179,8 +201,19 @@ function pop() {
   useDialogs.setState((s) => ({ queue: s.queue.slice(1) }));
 }
 
-export function askConfirm(opts: { title: string; message?: ReactNode; okLabel?: string; danger?: boolean }): Promise<boolean> {
+export function askConfirm(opts: { title: string; message?: ReactNode; okLabel?: string; danger?: boolean; focusCancel?: boolean }): Promise<boolean> {
   return new Promise((resolve) => push({ id: dialogId++, kind: 'confirm', ...opts, resolve }));
+}
+
+/**
+ * A question with several answers plus Cancel, e.g. Save all / Discard / Cancel.  Resolves to the chosen id, or null
+ * for Cancel, Escape, or the close button, so dismissing never picks a destructive answer.  The focus starts on the
+ * first answer that is not `danger`.
+ */
+export function askChoice<T extends string>(opts: { title: string; message?: ReactNode; choices: Choice<T>[]; danger?: boolean }): Promise<T | null> {
+  return new Promise((resolve) =>
+    push({ id: dialogId++, kind: 'choice', ...opts, choices: opts.choices, resolve: (v) => resolve(v as T | null) }),
+  );
 }
 
 export function askText(opts: {
@@ -261,8 +294,9 @@ function TextDialog({ req }: { req: TextReq }) {
 
 function ConfirmDialog({ req }: { req: ConfirmReq }) {
   const okRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const descId = useId();
-  useEffect(() => okRef.current?.focus(), []);
+  useEffect(() => (req.focusCancel ? cancelRef.current : okRef.current)?.focus(), [req.focusCancel]);
   const done = (v: boolean) => {
     req.resolve(v);
     pop();
@@ -276,7 +310,7 @@ function ConfirmDialog({ req }: { req: ConfirmReq }) {
       describedBy={req.message ? descId : undefined}
       actions={
         <>
-          <button className="btn" onClick={() => done(false)}>
+          <button ref={cancelRef} className="btn" onClick={() => done(false)}>
             Cancel
           </button>
           <button ref={okRef} className={`btn ${req.danger ? 'stop' : 'primary'}`} onClick={() => done(true)}>
@@ -294,8 +328,53 @@ function ConfirmDialog({ req }: { req: ConfirmReq }) {
   );
 }
 
+function ChoiceDialog({ req }: { req: ChoiceReq }) {
+  const firstRef = useRef<HTMLButtonElement>(null);
+  const descId = useId();
+  const safeIndex = Math.max(0, req.choices.findIndex((c) => !c.danger));
+  useEffect(() => firstRef.current?.focus(), []);
+  const done = (v: string | null) => {
+    req.resolve(v);
+    pop();
+  };
+  return (
+    <Modal
+      title={req.title}
+      onClose={() => done(null)}
+      width={500}
+      role={req.danger ? 'alertdialog' : 'dialog'}
+      describedBy={req.message ? descId : undefined}
+      actions={
+        <>
+          <button className="btn" onClick={() => done(null)}>
+            Cancel
+          </button>
+          {req.choices.map((c, i) => (
+            <button
+              key={c.id}
+              ref={i === safeIndex ? firstRef : undefined}
+              className={`btn ${c.danger ? 'stop' : i === safeIndex ? 'primary' : ''}`}
+              onClick={() => done(c.id)}
+            >
+              {c.label}
+            </button>
+          ))}
+        </>
+      }
+    >
+      {req.message && (
+        <div id={descId} style={{ color: 'var(--text-2)' }}>
+          {req.message}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 export function DialogHost() {
   const req = useDialogs((s) => s.queue[0]);
   if (!req) return null;
-  return req.kind === 'confirm' ? <ConfirmDialog key={req.id} req={req} /> : <TextDialog key={req.id} req={req} />;
+  if (req.kind === 'confirm') return <ConfirmDialog key={req.id} req={req} />;
+  if (req.kind === 'choice') return <ChoiceDialog key={req.id} req={req} />;
+  return <TextDialog key={req.id} req={req} />;
 }

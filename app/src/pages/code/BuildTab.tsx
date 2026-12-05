@@ -1,14 +1,14 @@
-// Code & Deploy, Build card: build the APK with the project's own Gradle wrapper.
+// Code & Deploy, Build tab: build the APK with the project's own Gradle wrapper.  Its output shows in the Output card.
 import { useEffect, useState } from 'react';
 import { native } from '../../lib/ipc';
 import { Switch } from '../../components/Switch';
 import { runJob, useCode } from './codeStore';
-import { Console } from './Console';
 import { formatSize, formatWhen } from './logic';
 import { APK_REL, DEFAULT_TASK } from '@shared/names';
 import { Icon } from '../../components/icons';
-import { Callout, CardHead, PathText } from '../../components/pageKit';
+import { Callout, PathText } from '../../components/pageKit';
 import { useBuildOptions, type Ctx } from './shared';
+import { saveEditorBefore } from '../editor/editorSaveGuard';
 
 function useApkInfo(dir: string) {
   const version = useCode((s) => s.version);
@@ -28,7 +28,7 @@ function useApkInfo(dir: string) {
   return apk;
 }
 
-export function BuildCard({ ctx }: { ctx: Ctx }) {
+export function BuildTab({ ctx }: { ctx: Ctx }) {
   const opts = useBuildOptions(ctx);
   const status = useCode((s) => s.status);
   const pipeline = useCode((s) => s.pipelineRunning);
@@ -37,28 +37,25 @@ export function BuildCard({ ctx }: { ctx: Ctx }) {
   const running = status === 'running' || pipeline;
   const canBuild = !!ctx.dir && !!ctx.info?.isFtcProject && !!opts.jdk && !running;
 
-  const build = () => runJob('Build', () => native.build.start({ dir: ctx.dir, jdk: opts.jdk || undefined, offline: opts.offline }));
+  // Gradle builds the files on disk: unsaved Code Editor text is saved first, or left out on the student's say.
+  const build = async () => {
+    if (!(await saveEditorBefore('building'))) return;
+    await runJob('Build', () => native.build.start({ dir: ctx.dir, jdk: opts.jdk || undefined, offline: opts.offline }));
+  };
   const chosenJdk = jdks.find((j) => j.path === opts.jdk);
   const whyNot = !ctx.dir
-    ? 'Choose a project folder first (Project card)'
+    ? 'Choose a project folder first (Project card, Folder tab)'
     : !ctx.info?.isFtcProject
-      ? 'Choose an FTC project first (Project card)'
+      ? 'Choose an FTC project first (Project card, Folder tab)'
       : !opts.jdk
         ? 'Install JDK 17 first, then press Refresh'
         : undefined;
 
   return (
-    <section className="panel pg-card cd-card span-all" aria-labelledby="build-title">
-      <CardHead
-        icon="box"
-        title="Build"
-        id="build-title"
-        sub={
-          <>
-            Runs <span className="mono">{DEFAULT_TASK}</span> with the project’s own Gradle wrapper, like Android Studio
-          </>
-        }
-      />
+    <>
+      <p className="hint">
+        Runs <span className="mono">{DEFAULT_TASK}</span> with the project’s own Gradle wrapper, like Android Studio. The output shows below.
+      </p>
       <div className="cd-options">
         <div className="cd-field" style={{ flex: '1 1 320px' }}>
           <label htmlFor="jdk-select">Java (JDK)</label>
@@ -74,7 +71,9 @@ export function BuildCard({ ctx }: { ctx: Ctx }) {
             {jdks.map((j) => (
               <option key={j.path} value={j.path} title={j.path}>
                 Java {j.version} · {j.source}
-                {j.path === ctx.tools?.recommendedJdk ? ' · recommended' : ''}
+                {/* Not on the chosen one: the closed list shows it, and the badge under the list says so (the longer
+                    text was cut in a half-width card). */}
+                {j.path === ctx.tools?.recommendedJdk && j.path !== opts.jdk ? ' · recommended' : ''}
               </option>
             ))}
           </select>
@@ -92,13 +91,15 @@ export function BuildCard({ ctx }: { ctx: Ctx }) {
           </span>
         </div>
         <div className="cd-field" style={{ flex: '0 1 auto' }}>
-          <span className="cd-field-label" id="offline-label">
+          <span className="cd-field-label">
             Offline build
           </span>
+          {/* The switch's own name says what it controls (its visible label is only the state; role=switch says on or off). */}
           <Switch
             checked={opts.offline}
             onChange={(v) => opts.setOffline(v)}
             disabled={running}
+            ariaLabel={opts.offlineAuto ? 'Offline build (on because there is no internet)' : 'Offline build'}
             label={opts.offlineAuto ? 'On (no internet)' : opts.offline ? 'On' : 'Off'}
             title="Gradle --offline: use only downloaded dependencies (needed on the robot Wi-Fi)"
           />
@@ -114,7 +115,6 @@ export function BuildCard({ ctx }: { ctx: Ctx }) {
       {opts.jdk && /Android Studio/.test(chosenJdk?.source ?? '') && (
         <Callout kind="warn">Android Studio’s bundled Java fails on some computers. If the build fails early, pick an Eclipse Adoptium or Microsoft JDK 17.</Callout>
       )}
-      <Console />
       {apk && (
         <div className="cd-artifact fade-in">
           <span className="badge info">APK</span>
@@ -128,6 +128,6 @@ export function BuildCard({ ctx }: { ctx: Ctx }) {
           </button>
         </div>
       )}
-    </section>
+    </>
   );
 }

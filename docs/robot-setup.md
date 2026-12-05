@@ -26,7 +26,7 @@ Writing **OnBot Java** or **Blocks**? See [OnBot Java and Blocks](#onbot-java-an
 
 Android Studio keeps working exactly as before: the same Gradle wrapper, the same Run button. `kinetic.gradle` only adds a small build step that packs a copy of your source code and the git commit into the app, so Kinetic can show **which code is on the robot** and download it later.
 
-`kinetic.gradle` is optional. Without it, everything else works, but the robot reports no build: **From the robot** on **Code & Deploy** has nothing to download, and **Build & Deploy** skips its "the robot runs this code" check. Git is optional too: without it, the build info has no commit, and Kinetic compares build times instead.
+`kinetic.gradle` is optional. Without it, everything else works, but the robot reports no build: the **Robot** tab of the **Project** card on **Code & Deploy** has nothing to download, and **Build & Deploy** skips its "the robot runs this code" check. Git is optional too: without it, the build info has no commit, and Kinetic compares build times instead.
 
 ## What you get with no other code
 
