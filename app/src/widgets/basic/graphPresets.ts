@@ -13,7 +13,9 @@
 //     so the card finds its topics on any robot and keeps finding them);
 //   - pages/mechanisms/TuneStep.tsx: the live graph of a setpoint run (mechanismResponse, flywheelResponse with its
 //     at-speed band through TimeChart's `bands` prop, atSpeedBands);
-//   - pages/mechanisms/TestCard.tsx: a test's samples drawn with a preset's lines (presetSampleLines).
+//   - pages/mechanisms/TestCard.tsx: a test's samples drawn with a preset's lines (presetSampleLines);
+//   - widgets/special/TunerWidgets.tsx: the feedforward overlay of the Flywheel tuner (presetOverlay: the lines a
+//     preset flags as the overlay's target, measured speed, and applied volts; MECHANISM-TOOLS-SPEC §4.6.3).
 //
 // Pure (no React, no store, no DOM), so tests/graphPresets.test.mjs runs it in node: the runtime import is relative,
 // with the .ts suffix; the type-only imports are erased at run time.
@@ -42,7 +44,14 @@ export interface PresetLine {
   axis?: 'right';
   /** The preset's key line: without it the graph has nothing to show (a card says so). */
   key?: boolean;
+  /** The line's part in the feedforward overlay (MECHANISM-TOOLS-SPEC §4.6.3): the target speed, the measured speed
+   *  compared with it (the RMS velocity error), or the applied volts that "Suggest kV and kA" fits from. Only presets
+   *  whose measured line is a speed flag lines. */
+  overlay?: OverlayRole;
 }
+
+/** What a line is to the feedforward overlay. */
+export type OverlayRole = 'target' | 'measured' | 'volts';
 
 const SETPOINT: PresetLine = { role: 'setpoint', label: 'Setpoint', dashed: true, stepped: true };
 
@@ -62,9 +71,9 @@ export const PRESET_LINES: Readonly<Record<PresetId, readonly PresetLine[]>> = {
   ],
   /** Flywheel: target and actual speed (with the at-speed band, atSpeedBands); applied volts on the right axis. */
   flywheelResponse: [
-    { ...SETPOINT, label: 'Target' },
-    { role: 'measured', label: 'Actual', key: true },
-    { role: 'appliedVolts', label: 'Applied volts', axis: 'right' },
+    { ...SETPOINT, label: 'Target', overlay: 'target' },
+    { role: 'measured', label: 'Actual', key: true, overlay: 'measured' },
+    { role: 'appliedVolts', label: 'Applied volts', axis: 'right', overlay: 'volts' },
   ],
   /** Velocity; current on the right axis. */
   velocityAndCurrent: [
@@ -210,6 +219,34 @@ export function atSpeedBands(target: unknown, band: AtSpeedBand, color = 'var(--
   const half = Math.max(Math.abs(t) * Math.max(0, band.frac), Math.max(0, band.floor));
   if (!(half > 0)) return [];
   return [{ from: t - half, to: t + half, color }];
+}
+
+// ------------------------------------------------------------------------------------------------ feedforward overlay
+
+/** The topics of a preset's overlay lines on this robot ('' for a line the robot does not send). */
+export interface PresetOverlay {
+  target: string;
+  measured: string;
+  volts: string;
+}
+
+/** Whether a preset has an overlay (a measured line flagged as a speed). */
+export function hasOverlay(id: PresetId): boolean {
+  return PRESET_LINES[id].some((l) => l.overlay === 'measured');
+}
+
+/**
+ * The overlay lines of a preset for one mechanism group (by default defaultMechanismGroup), found by role like the
+ * graph's own lines; null when the preset has no overlay or the group is unknown. The RMS error needs `target` and
+ * `measured`; "Suggest kV and kA" also needs `volts`.
+ */
+export function presetOverlay(id: PresetId, topics: TopicMap, group?: string): PresetOverlay | null {
+  if (!hasOverlay(id)) return null;
+  const g = group?.trim() || defaultMechanismGroup(topics);
+  if (!g) return null;
+  const out: PresetOverlay = { target: '', measured: '', volts: '' };
+  for (const line of PRESET_LINES[id]) if (line.overlay) out[line.overlay] = presetTopic(topics, line.role, g);
+  return out;
 }
 
 // ------------------------------------------------------------------------------------------------ dashboard cards
