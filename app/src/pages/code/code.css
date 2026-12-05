@@ -20,6 +20,61 @@
   flex: none;
   max-width: 100%;
 }
+/* Card tabs wrap instead of scrolling, so no tab is ever hidden off the edge of a narrow card. */
+.cd-card .cd-tabs {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+.cd-card .cd-tabs .tab {
+  padding: 0 10px;
+  gap: 5px;
+}
+.cd-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--warn-soft, var(--panel-2));
+  color: var(--warn, var(--text));
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.tab.active .cd-tab-count {
+  background: var(--btn-primary-text, #fff);
+  color: var(--btn-primary-bg, #000);
+}
+.cd-tab-body[hidden] {
+  display: none;
+}
+.cd-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+}
+.cd-label-row > .cd-field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.cd-build-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px var(--space-2, 8px);
+}
+.cd-output {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  min-width: 0;
+}
 .cd-card p {
   margin: 0;
   line-height: 1.55;
@@ -77,6 +132,11 @@
 .cd-actions .spacer {
   min-width: 0;
 }
+/* A button whose label holds a long name (a branch): never wider than its row; the name's span truncates. */
+.btn.cd-btn-fit {
+  max-width: 100%;
+  min-width: 0;
+}
 .cd-field {
   display: flex;
   flex-direction: column;
@@ -94,14 +154,16 @@
 }
 .cd-field-note {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
   min-width: 0;
   font-size: 12px;
   color: var(--muted);
 }
+/* A path too long for the room beside a badge gets a line of its own before any of it is cut. */
 .cd-field-note > .pg-path {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   font-size: 12px;
 }
 .cd-inline {
@@ -620,4 +682,97 @@
     transition: none !important;
     transform: none;
   }
+}
+
+/* ---------------------------------------------------------------- History tab: commits as a timeline */
+.cd-branch-row {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.cd-commits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--panel-2);
+  max-height: 520px;
+  overflow: auto;
+}
+.cd-commit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+.cd-commit:last-child {
+  border-bottom: 0;
+}
+.cd-commit.current {
+  background: var(--accent-soft);
+}
+.cd-commit-main {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-width: 0;
+}
+.cd-commit-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 50%;
+  border: 2px solid var(--muted);
+  background: var(--panel);
+}
+.cd-commit.current .cd-commit-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.cd-commit-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cd-commit-subject {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.cd-commit-badge {
+  margin-left: 8px;
+  vertical-align: 1px;
+}
+/* The badge's soft fill over the panel, not over the current row's accent tint (4.3:1 there, under AA). */
+.cd-commit.current .cd-commit-badge.ok {
+  background: linear-gradient(var(--go-soft), var(--go-soft)), var(--panel);
+}
+/* A change put aside: its message and age wrap (a long message is never cut). */
+.cd-stash-text {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cd-commit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-left: 20px;
+}
+.cd-commit .cd-diff {
+  margin: 0 0 0 20px;
+  max-height: 320px;
+}
+/* The soft tints alone are close on the light theme's lavender (the added line read gray): a status-colored edge too. */
+.cd-diff .diff-after {
+  box-shadow: inset 3px 0 var(--go);
+}
+.cd-diff .diff-before {
+  box-shadow: inset 3px 0 var(--stop);
 }

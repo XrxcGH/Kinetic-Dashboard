@@ -15,6 +15,7 @@ import { UI_SCALES, setUiScale, useUiScale } from '../../lib/uiScale';
 import { GRID_SIZES, GRID_SIZE_LABELS, LAYOUT_LOCKED_KEY, useGridSizeSetting, useShowGrid } from '../../dashboard/layoutStore';
 import { TEXT_SEND_BUTTON_KEY, useTextSendButton } from '../../dashboard/widgetEnv';
 import { stopRecording, useRecorder } from '../../robot/recorder';
+import { confirmUnsavedBeforeQuit, keepUnsavedGuard } from '../editor/unsavedGuard';
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
 // A cycle (index.ts imports the Settings page), but these are only called while rendering, after both modules have loaded.
 import { optionalPages, setPageVisibility, usePageVisibility, type PageVisibility } from '../index';
@@ -161,9 +162,17 @@ async function restartKinetic(): Promise<void> {
     });
     if (!ok) return;
   }
-  if (useRecorder.getState().recording) await stopRecording();
-  await flushAppSettings();
-  await native.window.relaunch();
+  // Unsaved Code Editor files are asked about here, in the app, before anything stops: a Cancel in the window's own
+  // unload question would come after the quit started.
+  if (!(await confirmUnsavedBeforeQuit('restarting'))) return;
+  try {
+    if (useRecorder.getState().recording) await stopRecording();
+    await flushAppSettings();
+    await native.window.relaunch();
+  } catch (e) {
+    keepUnsavedGuard();
+    throw e;
+  }
 }
 
 /**

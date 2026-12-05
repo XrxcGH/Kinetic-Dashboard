@@ -16,6 +16,7 @@ import { useRobot } from '../../robot/store';
 import { flushAppSettings, useProjectDir } from '../../lib/appSettings';
 import { Modal } from '../../components/Modal';
 import { notify, notifyError } from '../../components/toast';
+import { confirmUnsavedBeforeQuit, keepUnsavedGuard } from '../../pages/editor/unsavedGuard';
 import { compareLibrary, updateLibraryInProject } from './libraryCheck';
 import { promptOffer, type AvailableState } from './promptOffer';
 import { renderReleaseNotes } from './releaseNotes';
@@ -55,11 +56,24 @@ function ReadyDialog({ version, notes, date, current, busy }: { version: string;
   const released = formatReleaseDate(date);
 
   const restart = async () => {
+    // Unsaved Code Editor files are asked about here, before anything starts: the installer is started before the
+    // window closes, so the window's own unload question would come too late to cancel the update.
+    if (!(await confirmUnsavedBeforeQuit('restarting to update'))) return;
     setRestarting(true);
     try {
       await flushAppSettings();
+      // A failed install does not throw: electron-updater reports it as an update error and Kinetic keeps running.
+      // Then closing must ask about unsaved editor files again (unsavedGuard also lets the allowance lapse on its own).
+      const unsub = useUpdate.subscribe((s) => {
+        if (s.status?.state.kind === 'error') {
+          keepUnsavedGuard();
+          unsub();
+        }
+      });
+      window.setTimeout(unsub, 60_000);
       await native.update.restartAndInstall();
     } catch (e) {
+      keepUnsavedGuard();
       setRestarting(false);
       notifyError('Could not restart to update', e);
     }

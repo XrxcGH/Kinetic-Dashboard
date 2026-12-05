@@ -120,6 +120,18 @@ built yet and exits; then there is nothing to run.
   Autos page settings persist), and goes back to the Auto Builder. That last part is skipped, with a note in the
   report, while the Field settings have no No-go areas check box. Each combination is a fresh browser context, so
   the examples never leak into the next one.
+- **Code & Deploy**, in every combination: each tab of the Project card (Overview, History, Folder, GitHub, and Robot;
+  History also with its newest commit's changes shown, "Project: History, changes of a commit") and of the Build &
+  Deploy card (Build, Deploy, and Commit), read from the cards' tab strips, so a new tab is visited too; the tabs the
+  page had are chosen again afterwards. The generic tab and view-switch visits skip this page.
+- **Code Editor**, in every combination: a Java file opened from the Explorer tree ("Java file"), the Outline and
+  Problems side panels, Search with the query "class", the Explorer again, the project's top README.md in the Split and
+  Document views ("Markdown: Split", "Markdown: Document"), Go to file (Ctrl+P) with a query ("Dialog: Go to file"), an
+  SVG picture opened through Go to file ("Image (SVG)"), and the Output panel. The generic tab and view-switch visits
+  skip this page.
+- Both pages need the desktop bridge (and the editor a project folder). In a plain browser they show their desktop-only
+  fallback: their steps are skipped, with a note in the report. To audit them in a browser, serve the app with a preview
+  bridge that answers the `fs.*`, `project.*`, `git.*`, and `tools.*` calls, loaded before the app's script.
 - **Controllers**: in every connected, idle combination, it turns on the simulator's `Sim/Demo gamepad` (the sim
   walks every control of gamepad 1), switches the page to the Robot source, and checks it with controls lit ("Robot
   source: demo gamepad"); the demo is turned off again afterwards (also when the run is interrupted). In the deep
@@ -234,6 +246,8 @@ missing is skipped (with a note in the report where it says so), never reported 
 | `visitAutoBuilder` (+ `visitAutoBuilderExport`) | Auto Builder | every combo; the rest deep | File list drawer: under 1180 px; No-go areas: `HAS_NOGO_SETTING` | shared |
 | `visitAutosExport` | Autos & Field | deep | Export PNG on the page (`HAS_AUTOS_EXPORT`) | shared |
 | `visitControllers` | Controllers | demo gamepad: connected, idle; the rest deep | the simulator's `Sim/Demo gamepad`; Scan: the desktop app with a project folder | shared |
+| `visitCodeDeploy` | Code & Deploy | every combo | the desktop bridge (skipped, with a note, on the desktop-only fallback) | shared |
+| `visitEditor` | Code Editor | every combo | the desktop bridge and a project folder (skipped, with a note, otherwise); a .java file, a README.md, and an .svg file for those steps | shared |
 | `visitDriveTuning` | Drive Tuning | every combo | result card, Apply, Confirm: a dev build (`window.__kineticDriveTuningSeed`); starts no test | shared |
 | `visitHardware` (Hubs card, Hub LED codes, Loop time, Robot health) | Hardware, Settings | deep | Hubs card: faults: `--hubs 4 --faults all` | shared |
 | `visitDeviceTester` (inside `visitHardware`) | Hardware | deep, connected, idle | "Kinetic Device Tester" on the simulator, no other OpMode active | **exclusive** (`withTesterLock`) |

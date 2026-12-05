@@ -1,102 +1,31 @@
-// Code & Deploy, Get code card: clone or pull from GitHub, copy a folder, or pull the code from the robot.
-import { useEffect, useState } from 'react';
-import type { GitBranch } from '@shared/ipc';
+// Code & Deploy, the Project card's source tabs: clone or pull from GitHub, open a folder, or get the code from the robot.
+import { useState } from 'react';
 import type { BuildInfo } from '@shared/protocol';
 import { ipcErrorText, native } from '../../lib/ipc';
 import { useAppSetting } from '../../lib/appSettings';
-import { askConfirm } from '../../components/Modal';
 import { notify } from '../../components/toast';
 import { useRobot } from '../../robot/store';
-import { runJob, useCode } from './codeStore';
+import { runJob } from './codeStore';
 import { compareRobotCode, formatWhen, githubPage, repoFolderName } from './logic';
 import { dirName, joinPath } from '../../lib/paths';
 import { LIB_GRADLE, PRODUCT } from '@shared/names';
-import { Icon, type IconName } from '../../components/icons';
-import { Callout, CardHead, EmptyState, PathText } from '../../components/pageKit';
-import { rovingKeyDown } from '../../lib/a11y';
+import { Icon } from '../../components/icons';
+import { Callout, EmptyState, PathText } from '../../components/pageKit';
 import { IS_MAC } from '../../lib/platform';
 import { AsyncButton, type Ctx } from './shared';
 
-export function GetCodeCard({ ctx }: { ctx: Ctx }) {
-  // No saved choice yet: GitHub when the project (or this laptop) uses git with a remote, else Local folder, so a team
-  // without git or GitHub does not start on a tab that cannot work for them.
-  const [saved, setTab] = useAppSetting<'github' | 'local' | 'robot' | ''>('codeSourceTab', '');
-  const autoTab = ctx.info ? (ctx.info.git?.remote ? 'github' : 'local') : ctx.tools && !ctx.tools.git ? 'local' : 'github';
-  const tab = saved || autoTab;
-  const tabs: [typeof tab, string, IconName][] = [
-    ['github', 'GitHub', 'cloud'],
-    ['local', 'Local folder', 'folder'],
-    ['robot', 'From the robot', 'robot'],
-  ];
-  return (
-    <section className="panel pg-card cd-card" aria-labelledby="get-title">
-      <CardHead icon="download" title="Get code" id="get-title" sub="From GitHub, a folder on this laptop, or the robot itself" />
-      <div
-        className="tabs"
-        role="tablist"
-        aria-label="Where the code comes from"
-        onKeyDown={(e) => rovingKeyDown(e, tabs.map(([id]) => id), tab, setTab, undefined, 'tab')}
-      >
-        {tabs.map(([id, label, icon]) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={tab === id}
-            aria-controls="get-tabpanel"
-            tabIndex={tab === id ? 0 : -1}
-            className={`tab ${tab === id ? 'active' : ''}`}
-            onClick={() => setTab(id)}
-            id={`get-tab-${id}`}
-          >
-            <Icon name={icon} size={15} /> {label}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" id="get-tabpanel" aria-labelledby={`get-tab-${tab}`} className="cd-tab-body fade-in" key={tab}>
-        {tab === 'github' && <GitHubTab ctx={ctx} />}
-        {tab === 'local' && <LocalTab ctx={ctx} />}
-        {tab === 'robot' && <RobotTab ctx={ctx} />}
-      </div>
-    </section>
-  );
-}
-
-function GitHubTab({ ctx }: { ctx: Ctx }) {
+export function GitHubTab({ ctx, onHistory }: { ctx: Ctx; onHistory?: () => void }) {
   const { dir, info, online } = ctx;
   const git = info?.git;
-  const [branches, setBranches] = useState<GitBranch[]>([]);
-  const [target, setTarget] = useState('');
   const [url, setUrl] = useState('');
   const [cloneBranch, setCloneBranch] = useState('');
-  const version = useCode((s) => s.version);
 
-  useEffect(() => {
-    if (!dir || !git) return setBranches([]);
-    native.git.branches(dir).then(setBranches, () => setBranches([]));
-  }, [dir, git?.branch, version]);
-  useEffect(() => setTarget(git?.branch ?? ''), [git?.branch]);
 
   const offlineHint = 'No internet: the laptop is probably on the robot Wi-Fi. Join a network with internet to use GitHub.';
   const run = async (what: 'fetch' | 'pull') => {
     const r = what === 'fetch' ? await native.git.fetch(dir) : await native.git.pull(dir);
     if (r.ok) notify(`${what === 'fetch' ? 'Fetched' : 'Pulled'}: ${(r.stdout + r.stderr).trim().split('\n').pop() || 'done'}`, 'ok');
     else notify((r.stderr || r.stdout).trim(), 'err', { title: `git ${what} failed` });
-    ctx.reload();
-  };
-  const checkout = async () => {
-    if (!target || target === git?.branch) return;
-    if (git?.dirty) {
-      const ok = await askConfirm({
-        title: `Switch to ${target}?`,
-        message: `You have ${git.changedFiles.length} uncommitted file(s). Git keeps them if it can, or refuses to switch. Commit them first (Commit card) to be safe.`,
-        okLabel: 'Switch anyway',
-        danger: true,
-      });
-      if (!ok) return;
-    }
-    const r = await native.git.checkout(dir, target);
-    if (r.ok) notify(`Switched to ${target}.`, 'ok');
-    else notify((r.stderr || r.stdout).trim(), 'err', { title: 'Could not switch branch' });
     ctx.reload();
   };
   const clone = async () => {
@@ -109,8 +38,6 @@ function GitHubTab({ ctx }: { ctx: Ctx }) {
       ctx.setDir(target);
     }
   };
-  const local = branches.filter((b) => !b.remote);
-  const remote = branches.filter((b) => b.remote && !local.some((l) => b.name.endsWith('/' + l.name)));
   const page = githubPage(git?.remote);
   const noGit = !!ctx.tools && !ctx.tools.git;
 
@@ -120,8 +47,8 @@ function GitHubTab({ ctx }: { ctx: Ctx }) {
         {IS_MAC
           ? 'GitHub needs Git. Open Terminal and run xcode-select --install (or brew install git with Homebrew), then press Refresh. '
           : 'GitHub needs Git. Install Git for Windows and press Refresh. '}
-        Or copy the project onto this laptop (a USB stick, or Download ZIP on GitHub) and open it from Local folder. Building and deploying work
-        without Git.
+        Or copy the project onto this laptop (a USB stick, or Download ZIP on GitHub) and open it from the Folder tab. Building and deploying
+        work without Git.
       </EmptyState>
     );
   }
@@ -134,9 +61,8 @@ function GitHubTab({ ctx }: { ctx: Ctx }) {
             <span className="cd-field-label">Remote</span>
             <div className="cd-path">
               <Icon name="cloud" />
-              <span className="truncate" title={git.remote ?? undefined}>
-                {git.remote ?? <span className="pg-path-none">No remote (origin) configured</span>}
-              </span>
+              {/* The repository name stays in view; the address in front of it is cut first (the tooltip has all). */}
+              <PathText path={git.remote} placeholder="No remote (origin) configured" />
               {page && (
                 <button className="btn ghost small" onClick={() => void native.shell.openExternal(page)} aria-label="Open the GitHub page" title={page}>
                   <Icon name="external" size={14} /> GitHub
@@ -153,36 +79,17 @@ function GitHubTab({ ctx }: { ctx: Ctx }) {
             </AsyncButton>
           </div>
           {online === false && <Callout kind="warn">{offlineHint}</Callout>}
-          <div className="cd-field">
-            <label htmlFor="branch-select">Branch</label>
-            <div className="cd-inline">
-              <select id="branch-select" className="select" value={target} onChange={(e) => setTarget(e.target.value)}>
-                <optgroup label="On this computer">
-                  {local.map((b) => (
-                    <option key={b.name} value={b.name}>
-                      {b.name}
-                      {b.current ? ' (current)' : ''}
-                    </option>
-                  ))}
-                </optgroup>
-                {remote.length > 0 && (
-                  <optgroup label="On GitHub (from the last fetch)">
-                    {remote.map((b) => (
-                      <option key={b.name} value={b.name}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
-              <AsyncButton className="btn primary" onClick={checkout} disabled={!target || target === git.branch} title="Check out the chosen branch">
-                <Icon name="branch" /> Switch branch
-              </AsyncButton>
-            </div>
-            {git.dirty && target !== git.branch && (
-              <span className="hint text-warn">! {git.changedFiles.length} uncommitted file(s): commit them before switching.</span>
-            )}
-          </div>
+          {onHistory && (
+            <span className="hint cd-build-note">
+              {/* One flex item, so the sentence wraps as text (bare text runs would each become a flex item). */}
+              <span>
+                On <strong className="mono">{git.branch}</strong>. Switch branches, test an older commit, or undo one on the History tab.
+              </span>
+              <button type="button" className="btn ghost small" onClick={onHistory}>
+                <Icon name="branch" size={13} /> History
+              </button>
+            </span>
+          )}
         </>
       ) : (
         <Callout>
@@ -219,7 +126,7 @@ function GitHubTab({ ctx }: { ctx: Ctx }) {
   );
 }
 
-function LocalTab({ ctx }: { ctx: Ctx }) {
+export function LocalTab({ ctx }: { ctx: Ctx }) {
   const [recent] = useAppSetting<string[]>('recentProjects', []);
   const choose = async () => {
     const d = await native.dialog.openFolder('Choose an FTC project folder (the one with TeamCode)', ctx.dir || undefined);
@@ -260,7 +167,7 @@ function LocalTab({ ctx }: { ctx: Ctx }) {
   );
 }
 
-function RobotTab({ ctx }: { ctx: Ctx }) {
+export function RobotTab({ ctx }: { ctx: Ctx }) {
   const status = useRobot((s) => s.status);
   const host = useRobot((s) => s.host);
   const port = useRobot((s) => s.port);
@@ -327,7 +234,7 @@ function RobotTab({ ctx }: { ctx: Ctx }) {
       ) : (
         <Callout kind={noLibrary ? 'warn' : 'info'}>
           {noLibrary
-            ? `The robot app answers, but its code has no ${PRODUCT} robot library, so it cannot report which code it runs. Install ${PRODUCT} into the project (Project card), then build and deploy.`
+            ? `The robot app answers, but its code has no ${PRODUCT} robot library, so it cannot report which code it runs. Install ${PRODUCT} into the project (Project card, Overview tab), then build and deploy.`
             : 'Join the robot Wi-Fi and connect (top bar) to see which code the robot runs.'}
         </Callout>
       )}

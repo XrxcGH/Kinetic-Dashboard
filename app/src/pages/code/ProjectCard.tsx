@@ -1,15 +1,78 @@
-// Code & Deploy, Project card: the FTC project folder, its tools, and the library status.
+// Code & Deploy, Project card: the FTC project folder, with tabs for its status (Overview), its branches and commits
+// (History), and the three ways to get code onto this laptop (a folder, GitHub, or the robot itself).
 import { native } from '../../lib/ipc';
+import { useAppSetting } from '../../lib/appSettings';
 import { askConfirm } from '../../components/Modal';
 import { notify } from '../../components/toast';
 import { formatWhen } from './logic';
 import { LIB_GRADLE, LIB_JAVA_PATH, PRODUCT } from '@shared/names';
 import { Icon } from '../../components/icons';
-import { Callout, CardHead, PathText } from '../../components/pageKit';
+import { Callout, CardHead, EmptyState, PathText } from '../../components/pageKit';
 import { navigate, openDoc, SETUP_DOC } from '../../lib/nav';
-import { AsyncButton, type Ctx } from './shared';
+import { AsyncButton, CardTabPanel, CardTabs, type CardTab, type Ctx } from './shared';
+import { GitHubTab, LocalTab, RobotTab } from './SourceTabs';
+import { HistoryTab } from './HistoryTab';
 
-export function ProjectCard({ ctx, recent }: { ctx: Ctx; recent: string[] }) {
+type ProjectTab = 'overview' | 'history' | 'local' | 'github' | 'robot';
+
+export function ProjectCard({ ctx }: { ctx: Ctx }) {
+  const { dir, info } = ctx;
+  // No saved choice yet: Overview once a folder is chosen, else Folder.  A saved choice always shows (Overview and
+  // History have their own "no project yet" states), so every tab in the list can be selected.
+  const [saved, setTab] = useAppSetting<ProjectTab | ''>('codeProjectTab', '');
+  const tab: ProjectTab = saved || (dir ? 'overview' : 'local');
+  // Opening a project from any source tab shows its Overview.
+  const tabCtx: Ctx = {
+    ...ctx,
+    setDir: (d) => {
+      ctx.setDir(d);
+      setTab('overview');
+    },
+  };
+  const tabs: CardTab<ProjectTab>[] = [
+    { id: 'overview', label: 'Overview', icon: 'info', title: 'The project: git status, the library, and editors' },
+    { id: 'history', label: 'History', icon: 'branch', title: 'Switch branches, test an older commit, undo a commit, or put changes aside' },
+    { id: 'local', label: 'Folder', icon: 'folder', title: 'Open a project folder on this laptop' },
+    { id: 'github', label: 'GitHub', icon: 'cloud', title: 'Fetch, pull, or clone' },
+    { id: 'robot', label: 'Robot', icon: 'robot', title: 'See and download the code the robot runs' },
+  ];
+  return (
+    <section className="panel pg-card cd-card" aria-labelledby="proj-title">
+      <CardHead icon="folder" title="Project" id="proj-title" sub="Open, get, and check the FTC project on this laptop">
+        {info && (
+          <span className={`badge ${info.isFtcProject ? 'ok' : 'err'}`}>{info.isFtcProject ? '✓ FTC project' : '✕ Not an FTC project'}</span>
+        )}
+      </CardHead>
+      <div className="cd-path" aria-label="Project folder">
+        <Icon name="folder" />
+        <PathText path={dir} placeholder="No project folder chosen yet" />
+        {dir && (
+          <button className="btn ghost small" onClick={() => void native.shell.openPath(dir)} title="Show this folder in the file manager">
+            Show folder
+          </button>
+        )}
+      </div>
+      <CardTabs idBase="proj" label="Project and where its code comes from" tabs={tabs} value={tab} onChange={setTab} />
+      <CardTabPanel idBase="proj" id="overview" active={tab === 'overview'}>
+        <OverviewTab ctx={tabCtx} goTo={setTab} />
+      </CardTabPanel>
+      <CardTabPanel idBase="proj" id="history" active={tab === 'history'}>
+        <HistoryTab ctx={tabCtx} />
+      </CardTabPanel>
+      <CardTabPanel idBase="proj" id="local" active={tab === 'local'}>
+        <LocalTab ctx={tabCtx} />
+      </CardTabPanel>
+      <CardTabPanel idBase="proj" id="github" active={tab === 'github'}>
+        <GitHubTab ctx={tabCtx} onHistory={() => setTab('history')} />
+      </CardTabPanel>
+      <CardTabPanel idBase="proj" id="robot" active={tab === 'robot'}>
+        <RobotTab ctx={tabCtx} />
+      </CardTabPanel>
+    </section>
+  );
+}
+
+function OverviewTab({ ctx, goTo }: { ctx: Ctx; goTo(tab: ProjectTab): void }) {
   const { dir, info, tools } = ctx;
   const git = info?.git;
   const choose = async () => {
@@ -51,47 +114,26 @@ export function ProjectCard({ ctx, recent }: { ctx: Ctx; recent: string[] }) {
     ctx.reload();
   };
 
-  return (
-    <section className="panel pg-card cd-card" aria-labelledby="proj-title">
-      <CardHead icon="folder" title="Project" id="proj-title" sub="The FTC project folder on this laptop">
-        {info && (
-          <span className={`badge ${info.isFtcProject ? 'ok' : 'err'}`}>{info.isFtcProject ? '✓ FTC project' : '✕ Not an FTC project'}</span>
-        )}
-      </CardHead>
-      <div className="cd-path" aria-label="Project folder">
-        <Icon name="folder" />
-        <PathText path={dir} placeholder="No project folder chosen yet" />
-        {dir && (
-          <button className="btn ghost small" onClick={() => void native.shell.openPath(dir)} title="Show this folder in the file manager">
-            Show folder
+  if (!dir) {
+    return (
+      <>
+        <EmptyState compact icon="folder" title="No project yet">
+          Open the folder that holds TeamCode and FtcRobotController, or clone your team’s repository from GitHub.
+        </EmptyState>
+        <div className="cd-actions">
+          <button className="btn primary" onClick={() => void choose()}>
+            <Icon name="folder" /> Choose folder…
           </button>
-        )}
-      </div>
-      {!dir && <span className="hint">Choose the folder that holds TeamCode and FtcRobotController, or clone one from GitHub in the next card.</span>}
-      <div className="cd-actions">
-        <button className={`btn ${dir ? '' : 'primary'}`} onClick={choose}>
-          <Icon name="folder" /> {dir ? 'Choose another folder…' : 'Choose folder…'}
-        </button>
-        {recent.filter((r) => r !== dir).length > 0 && (
-          <select
-            className="select"
-            aria-label="Open a recent project"
-            value=""
-            onChange={(e) => e.target.value && ctx.setDir(e.target.value)}
-            title="Switch to a project you opened before"
-            style={{ flex: '1 1 160px', minWidth: 0 }}
-          >
-            <option value="">Recent projects…</option>
-            {recent
-              .filter((r) => r !== dir)
-              .map((r) => (
-                <option key={r} value={r} title={r}>
-                  {r}
-                </option>
-              ))}
-          </select>
-        )}
-      </div>
+          <button className="btn" onClick={() => goTo('github')}>
+            <Icon name="cloud" /> Clone from GitHub
+          </button>
+        </div>
+        <OnRobotCodeNote />
+      </>
+    );
+  }
+  return (
+    <>
       {ctx.infoError && <Callout kind="err">{ctx.infoError}</Callout>}
       {info && (
         <dl className="cd-kv">
@@ -105,7 +147,12 @@ export function ProjectCard({ ctx, recent }: { ctx: Ctx; recent: string[] }) {
             <>
               <dt>Branch</dt>
               <dd>
-                <strong className="mono">{git.branch}</strong>
+                <span className="pg-inline cd-branch-row">
+                  <strong className="mono">{git.branch}</strong>
+                  <button className="btn ghost small" onClick={() => goTo('history')} title="Switch branches or test an older commit">
+                    <Icon name="branch" size={13} /> Switch or go back
+                  </button>
+                </span>
               </dd>
               <dt>Changes</dt>
               <dd>
@@ -163,6 +210,9 @@ export function ProjectCard({ ctx, recent }: { ctx: Ctx; recent: string[] }) {
       )}
       {dir && (
         <div className="cd-actions">
+          <button className="btn primary" onClick={() => navigate('editor')} title={`Edit the code in ${PRODUCT}'s Code Editor`}>
+            <Icon name="pencil" /> Edit code
+          </button>
           <button
             className="btn"
             onClick={() => void open('studio')}
@@ -186,8 +236,8 @@ export function ProjectCard({ ctx, recent }: { ctx: Ctx; recent: string[] }) {
           </div>
         </Callout>
       )}
-      {(!dir || (info && !info.isFtcProject)) && <OnRobotCodeNote />}
-    </section>
+      {info && !info.isFtcProject && <OnRobotCodeNote />}
+    </>
   );
 }
 

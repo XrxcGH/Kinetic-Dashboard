@@ -12,10 +12,8 @@ import { Icon } from '../components/icons';
 import { EmptyState } from '../components/pageKit';
 import type { Ctx } from './code/shared';
 import { ProjectCard } from './code/ProjectCard';
-import { GetCodeCard } from './code/GetCodeCard';
-import { BuildCard } from './code/BuildCard';
-import { DeployCard } from './code/DeployCard';
-import { CommitCard } from './code/CommitCard';
+import { BuildDeployCard } from './code/BuildDeployCard';
+import { OutputCard } from './code/OutputCard';
 import './code/code.css';
 
 // =====================================================================================================
@@ -45,8 +43,12 @@ function CodePageDesktop() {
   const version = useCode((s) => s.version);
   const [tools, setTools] = useState<ToolsInfo | null>(null);
   const [online, setOnline] = useState<boolean | null>(null);
-  const [info, setInfo] = useState<ProjectInfo | null>(null);
-  const [infoError, setInfoError] = useState<string | null>(null);
+  // The project info with the folder it was read for: right after the folder changes, the old project's info must not
+  // be shown as the new one's (the History tab, mounted under every tab, would act on it: it forgot the new project's
+  // saved way back from an older version because the old project was on a branch).
+  const [loaded, setLoaded] = useState<{ dir: string; info: ProjectInfo | null; error: string | null } | null>(null);
+  const info = loaded && loaded.dir === dir ? loaded.info : null;
+  const infoError = loaded && loaded.dir === dir ? loaded.error : null;
   const [tick, setTick] = useState(0);
 
   const setDir = useCallback(
@@ -71,13 +73,12 @@ function CodePageDesktop() {
   useEffect(() => {
     let alive = true;
     if (!dir) {
-      setInfo(null);
-      setInfoError(null);
+      setLoaded(null);
       return;
     }
     native.project.info(dir).then(
-      (i) => alive && (setInfo(i), setInfoError(null)),
-      (e) => alive && (setInfo(null), setInfoError(ipcErrorText(e))),
+      (i) => alive && setLoaded({ dir, info: i, error: null }),
+      (e) => alive && setLoaded({ dir, info: null, error: ipcErrorText(e) }),
     );
     return () => {
       alive = false;
@@ -119,11 +120,9 @@ function CodePageDesktop() {
         </div>
       </header>
       <div className="cd-grid stagger">
-        <ProjectCard ctx={ctx} recent={recent} />
-        <GetCodeCard ctx={ctx} />
-        <BuildCard ctx={ctx} />
-        <DeployCard ctx={ctx} />
-        <CommitCard ctx={ctx} />
+        <ProjectCard ctx={ctx} />
+        <BuildDeployCard ctx={ctx} />
+        <OutputCard />
       </div>
     </div>
   );

@@ -97,3 +97,12 @@ export function githubPage(remote: string | null | undefined): string | null {
   const m = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(remote.trim());
   return m ? `https://github.com/${m[1]}/${m[2]}` : null;
 }
+
+/**
+ * The Commit tab's checked files after the changed-files list reloads: each file keeps the box the student left it
+ * with, and only a file that was not in the previous list starts checked (all of them on the first load).
+ */
+export function keepCommitSelection(previous: readonly string[], files: readonly string[], selected: ReadonlySet<string>): Set<string> {
+  const before = new Set(previous);
+  return new Set(files.filter((f) => selected.has(f) || !before.has(f)));
+}

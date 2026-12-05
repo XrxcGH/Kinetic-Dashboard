@@ -1,9 +1,11 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
+import { strictCspPlugin } from './scripts/csp.mjs';
 
 export default defineConfig({
-  plugins: [react()],
+  // strictCspPlugin: packaged builds get a strict script-src (scripts/csp.mjs); the dev server keeps index.html's policy.
+  plugins: [react(), strictCspPlugin()],
   base: './',
   resolve: {
     alias: {

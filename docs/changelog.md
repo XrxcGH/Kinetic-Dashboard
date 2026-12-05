@@ -4,6 +4,9 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 
 ## Unreleased
 
+- **Code Editor**, a new page: it edits your robot code inside Kinetic. Java gets suggestions as you type (with their imports), snippets for a whole TeleOp or Autonomous OpMode, live checks for common FTC mistakes, and **Check** (Ctrl+F9), which compiles TeamCode with the real compiler and lists the errors in **Problems**. It also searches the whole project, shows Markdown side by side with the document (and exports it as a PDF), and views images.
+- **Code & Deploy**: the **Project** card has tabs for **Overview**, **History**, **Folder**, **GitHub**, and **Robot**. **History** switches branches, tests an older commit (build and deploy it, then go back), undoes a commit with a new commit, starts a branch, and puts uncommitted changes aside and brings them back. Build, Deploy, and Commit are tabs of one **Build & Deploy** card, and the console and step list are in the **Output** card.
+- Fixed: in **Help** and the Markdown preview, a link to a program or script (for example a `.bat` or `.js` file in a cloned repository) shows the file in its folder instead of running it, and a doc can no longer load files from a network share or run script.
 - **Kinetic for Mac**: every release now has a Mac version next to the Windows installer, **Kinetic-x.y.z-mac.dmg**, one app for both Apple Silicon and Intel Macs. Open the DMG and drag Kinetic onto **Applications**. It is not signed by Apple yet, so macOS asks you to allow it the first time you open it ("Install on a Mac" in Getting started shows how).
 
 ## 1.6.0

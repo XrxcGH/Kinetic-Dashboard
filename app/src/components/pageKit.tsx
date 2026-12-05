@@ -102,7 +102,10 @@ export function PathText({ path, placeholder }: { path: string | null | undefine
     <span className="pg-path" title={path}>
       {m ? (
         <>
-          <span className="pg-path-head">{m[1]}</span>
+          {/* Cut on purpose (the tooltip has the whole path); a cut last part is still a UI audit finding. */}
+          <span className="pg-path-head" data-audit-allow-truncate="">
+            {m[1]}
+          </span>
           <span className="pg-path-tail">{m[2]}</span>
         </>
       ) : (

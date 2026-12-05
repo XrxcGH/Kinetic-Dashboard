@@ -56,7 +56,10 @@ export interface ProjectInfo {
   };
 }
 
-export interface GitCommit { hash: string; subject: string; date: string; author: string }
+/** merge: the commit has more than one parent (git.log and project.info only). */
+export interface GitCommit { hash: string; subject: string; date: string; author: string; merge?: boolean }
+/** Changes put aside with git stash: ref is stash@{n} (positional), hash the stash commit (what ref pointed at when listed). */
+export interface GitStash { ref: string; hash: string; message: string; date: string }
 export interface GitBranch { name: string; current: boolean; remote: boolean; lastCommitDate?: string }
 export interface CommandResult { ok: boolean; code: number; stdout: string; stderr: string }
 
@@ -382,6 +385,21 @@ export interface KineticNativeApi {
     stat(path: string): Promise<{ size: number; modified: number; dir: boolean } | null>;
     /** Absolute path; Uint8Array only; at most 64 MB; creates the folder; writes a temporary file, then renames it. */
     writeBinary(path: string, data: Uint8Array): Promise<void>;
+    /** The bytes of a file (images in the Code Editor); fails above 32 MB. */
+    readBinary(path: string): Promise<Uint8Array>;
+    /** Renames or moves a file or folder; fails when the target exists. */
+    rename(from: string, to: string): Promise<void>;
+    /** Moves a file or folder to the Recycle Bin (never a permanent delete). */
+    trash(path: string): Promise<void>;
+    /** Creates a folder and its parents. */
+    mkdir(path: string): Promise<void>;
+  };
+  doc: {
+    /**
+     * Prints a complete HTML document (scripts off) to a PDF file.  baseDir resolves its relative links and images
+     * (a Markdown file's folder).  US Letter, backgrounds printed.
+     */
+    htmlToPdf(html: string, outPath: string, baseDir?: string): Promise<void>;
   };
   clipboard: {
     /** Puts a PNG image on the clipboard (PNG signature checked; at most 64 MB). */
@@ -409,7 +427,29 @@ export interface KineticNativeApi {
     fetch(dir: string): Promise<CommandResult>;
     pull(dir: string): Promise<CommandResult>;
     clone(url: string, parentDir: string, branch?: string): Promise<ProcHandle>;
-    log(dir: string, n?: number): Promise<GitCommit[]>;
+    /** The last n commits of HEAD, or of ref (a branch) when given. */
+    log(dir: string, n?: number, ref?: string): Promise<GitCommit[]>;
+    /** Checks out one commit on its own (detached HEAD) to test an older version; branches stay as they are. */
+    checkoutCommit(dir: string, hash: string): Promise<CommandResult>;
+    /** How many commits only HEAD reaches (made while testing an older version); 0 on a branch. */
+    unreachable(dir: string): Promise<number>;
+    /**
+     * A new commit that undoes `hash`; on a conflict it is aborted and nothing changes.  Refuses merge commits, a dirty
+     * folder, and a revert or cherry-pick already in progress.
+     */
+    revert(dir: string, hash: string): Promise<CommandResult>;
+    /** Creates a branch (from the current commit, or from `from`) and switches to it. */
+    createBranch(dir: string, name: string, from?: string): Promise<CommandResult>;
+    /** Puts uncommitted changes (new files too) aside. */
+    stash(dir: string, message?: string): Promise<CommandResult>;
+    stashList(dir: string): Promise<GitStash[]>;
+    /**
+     * Brings back put-aside changes (the newest, or ref stash@{n}).  With hash (GitStash.hash), refuses when ref no
+     * longer points at that stash.  On a conflict nothing is brought back and the stash is kept.
+     */
+    stashPop(dir: string, ref?: string, hash?: string): Promise<CommandResult>;
+    /** One commit's message, file list, and patch (at most 1 MB). */
+    show(dir: string, hash: string): Promise<string>;
     diff(dir: string): Promise<string>;
     commit(dir: string, message: string, files?: string[]): Promise<CommandResult>;
     /**

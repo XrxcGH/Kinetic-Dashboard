@@ -106,3 +106,8 @@ export function osWord(word: OsWord, mac: boolean = IS_MAC): string {
   if (word === 'trash') return mac ? 'Trash' : 'Recycle Bin';
   return mac ? 'Finder' : 'File Explorer';
 }
+
+/** The command that shows a file in the system's file manager: "Show in folder" / "Show in Finder" (Windows / macOS). */
+export function showInFolderLabel(mac: boolean = IS_MAC): string {
+  return mac ? 'Show in Finder' : 'Show in folder';
+}
