@@ -2,7 +2,7 @@
 // markers, a "zero here" reference (drift checks), the start-pose ghost, and odometry vs vision comparison.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { AUTO_TOPICS, type FieldOverlay, type TopicInfo } from '@shared/protocol';
+import { AUTO_TOPICS, type DashCanvasOp, type FieldOverlay, type TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
@@ -10,9 +10,9 @@ import { cssVar, SERIES_COLORS, useTheme } from '../../lib/theme';
 import { askText } from '../../components/Modal';
 import { PopupMenu, type MenuEntry } from '../../components/Menu';
 import { useUiScale } from '../../lib/uiScale';
-import { pick, useRankedPoseTopics, useTopicNamesOfKind } from '../../robot/discover';
+import { pick, useRankedPoseTopics, useRoleGroups, useTopicNames, useTopicNamesOfKind } from '../../robot/discover';
 import {
-  aroundCands, chipBox, cornerAnchor, drawChipText, fieldRect, drawInfoBox, drawRobot, frameHeadingToPedro, fromFrame, LABEL_MIN_PX, pedroHeadingToFrame, pedroVectorToFrame,
+  aroundCands, chipBox, cornerAnchor, drawCanvasOps, drawChipText, fieldRect, drawInfoBox, drawRobot, frameHeadingToPedro, fromFrame, LABEL_MIN_PX, pedroHeadingToFrame, pedroVectorToFrame,
   Placer, speedColor, tileName, toField, toFrame, toScreen, type Frame, type Rotation, type View,
 } from '../../field/fieldView';
 import { drawFieldScene, LABEL_FIELD, makeFramePlacer, sceneView, SMALL_FIELD, type FieldScene, type OverlayDraw, type PathDraw, type SceneColors } from '../../field/fieldScene';
@@ -42,8 +42,9 @@ import { readExportOptions } from '../../components/export/exportOptions';
 import { makeRouteSheetAdapter, type RouteSheetSource } from '../../components/export/routeSheetAdapter';
 import type { SheetAdapter } from '../../components/export/types';
 import {
-  displayFrameOf, FIELD_DEFAULTS, fieldPoseTopics, fieldSizeOf, ghostCaptureAgeTopic, ghostReadoutText, ghostState, ghostValidTopic, keepOutAlliance,
-  keepOutsFit, inchesText, resolveFieldConfig, robotSizeOf, tilesOf, topicFrameOf, type FieldConfig, type ResolvedFieldConfig,
+  displayFrameOf, FIELD_DEFAULTS, fieldOverlayTopics, fieldPoseTopics, fieldSizeOf, ghostCaptureAgeTopic, ghostReadoutText, ghostState, ghostValidTopic, keepOutAlliance,
+  keepOutsFit, inchesText, OVERLAY_LAYER_ROLES, overlayLayerLabel, overlayLayerPrefixes, overlayLayerShown, overlayPrefixOf, overlayTopicShown, resolveFieldConfig, robotSizeOf, tilesOf,
+  toggleOverlayLayer, topicFrameOf, type FieldConfig, type ResolvedFieldConfig,
 } from './fieldConfig';
 import { CHIP, splitTools, type ToolSpec } from './fieldToolbar';
 import { FieldSettings, useCompareTopic } from './FieldSettings';
@@ -156,7 +157,23 @@ function overlayOf(val: unknown): FieldOverlay | undefined {
       return undefined;
     }
   }
-  return ov && typeof ov === 'object' && Array.isArray((ov as FieldOverlay).ops) ? (ov as FieldOverlay) : undefined;
+  return isOverlay(ov) ? ov : undefined;
+}
+
+/** A parsed FieldOverlay: an `ops` list, or an FTC Dashboard `canvas` list (whose `ops` may be left out). */
+function isOverlay(ov: unknown): ov is FieldOverlay {
+  if (!ov || typeof ov !== 'object') return false;
+  const o = ov as Partial<FieldOverlay>;
+  return Array.isArray(o.ops) || Array.isArray(o.canvas);
+}
+
+/** Topics with an overlay layer of their own (role fieldOverlay and a prefix): each prefix gets a toggle. */
+const isOverlayLayerTopic = (t: TopicInfo) => !!overlayPrefixOf(t);
+
+/** One FTC Dashboard canvas to draw (FieldOverlay.canvas): its ops and frame ('ftc' unless the overlay names one). */
+interface CanvasDraw {
+  ops: DashCanvasOp[];
+  frame: Frame;
 }
 
 /**
@@ -184,8 +201,9 @@ function viewSheetSources(c: ResolvedFieldConfig, t: ViewTopics): { sources: Rou
   };
   const overlays: OverlayDraw[] = [];
   for (const name of t.overlayTopics) {
+    if (!overlayTopicShown(st.topics[name], c.hiddenOverlays)) continue;
     const ov = overlayOf(st.values[name]);
-    if (ov) overlays.push({ ops: ov.ops, frame: asFieldFrame(ov.frame) ?? frameOfTopic(name) });
+    if (ov && Array.isArray(ov.ops)) overlays.push({ ops: ov.ops, frame: asFieldFrame(ov.frame) ?? frameOfTopic(name) });
   }
   const paths: PathDraw[] = [];
   t.pathTopics.forEach((name, i) => {
@@ -247,12 +265,13 @@ export function useFieldSheetExport(raw: FieldConfig): {
   const topicMap = useRobot((s) => s.topics);
   const autoPaths = useTopicNamesOfKind('path');
   const autoOverlays = useTopicNamesOfKind('field');
+  const layerOverlays = useTopicNames(isOverlayLayerTopic);
   const autoRoutes = useTopicNamesOfKind('route');
   const allRouteTopics = pick(config.routeTopics, autoRoutes);
   const topics: ViewTopics = {
     poseTopics: fieldPoseTopics(config.poseTopics, rankedPoses, compareTopic, topicMap),
     pathTopics: pick(config.pathTopics, autoPaths),
-    overlayTopics: pick(config.overlayTopics, autoOverlays),
+    overlayTopics: fieldOverlayTopics(pick(config.overlayTopics, autoOverlays), layerOverlays),
     routeTopics: config.showRoute ? allRouteTopics : [],
     allRouteTopics,
   };
@@ -314,10 +333,14 @@ export function FieldView({
   const topicMap = useRobot((s) => s.topics);
   const autoPaths = useTopicNamesOfKind('path');
   const autoOverlays = useTopicNamesOfKind('field');
+  const layerOverlays = useTopicNames(isOverlayLayerTopic);
+  // one toggle per overlay prefix (topics with role fieldOverlay, such as the FTC Dashboard mirror "Field/Dash/Overlay")
+  const layerGroups = useRoleGroups(OVERLAY_LAYER_ROLES);
+  const overlayLayers = useMemo(() => overlayLayerPrefixes(layerGroups), [layerGroups]);
   const autoRoutes = useTopicNamesOfKind('route');
   const poseTopics = fieldPoseTopics(config.poseTopics, rankedPoses, compareTopic, topicMap);
   const pathTopics = pick(config.pathTopics, autoPaths);
-  const overlayTopics = pick(config.overlayTopics, autoOverlays);
+  const overlayTopics = fieldOverlayTopics(pick(config.overlayTopics, autoOverlays), layerOverlays);
   const allRouteTopics = pick(config.routeTopics, autoRoutes);
   const routeTopics = config.showRoute ? allRouteTopics : [];
   const [tool, setTool] = useState<Tool>('none');
@@ -350,6 +373,10 @@ export function FieldView({
   const [moreAt, setMoreAt] = useState<{ x: number; y: number } | null>(null);
   const moreBtnRef = useRef<HTMLButtonElement | null>(null);
   const moreClosedAt = useRef(0);
+  /** The "Overlays" menu (one toggle per overlay prefix): where it is open, its chip, and when it last closed. */
+  const [layersAt, setLayersAt] = useState<{ x: number; y: number } | null>(null);
+  const layersBtnRef = useRef<HTMLButtonElement | null>(null);
+  const layersClosedAt = useRef(0);
   const stageRef = useRef<HTMLDivElement>(null);
   /** Per route topic: the progress step last seen and when it changed (for the capped pulse). */
   const progressSeen = useRef(new Map<string, { step: number; t: number }>());
@@ -419,7 +446,9 @@ export function FieldView({
     const cache = overlayCache.current;
     for (const key of [...cache.keys()]) if (!overlays.includes(key)) cache.delete(key);
     const overlayDraws: OverlayDraw[] = [];
+    const canvasDraws: CanvasDraw[] = [];
     for (const name of overlays) {
+      if (!overlayTopicShown(st.topics[name], c.hiddenOverlays)) continue;
       const val = st.values[name] as FieldOverlay | string | undefined;
       let entry = cache.get(name);
       if (!entry || entry.src !== val) {
@@ -431,12 +460,14 @@ export function FieldView({
             parsed = undefined;
           }
         } else parsed = val;
-        entry = { src: val, ov: parsed };
+        entry = { src: val, ov: isOverlay(parsed) ? parsed : undefined };
         cache.set(name, entry);
       }
       const ov = entry.ov;
-      if (!ov || !Array.isArray(ov.ops)) continue;
-      overlayDraws.push({ ops: ov.ops, frame: asFieldFrame(ov.frame) ?? frameOf(st.topics[name]) });
+      if (!ov) continue;
+      if (Array.isArray(ov.ops) && ov.ops.length) overlayDraws.push({ ops: ov.ops, frame: asFieldFrame(ov.frame) ?? frameOf(st.topics[name]) });
+      // an FTC Dashboard canvas is in the FTC frame unless the overlay names another (INTEROP-SPEC §5)
+      if (Array.isArray(ov.canvas) && ov.canvas.length) canvasDraws.push({ ops: ov.canvas, frame: asFieldFrame(ov.frame) ?? 'ftc' });
     }
 
     // paths (the series color after the pose's when a path has no color of its own)
@@ -517,6 +548,8 @@ export function FieldView({
     const placer = (placerRef.current = makeFramePlacer(w, h, placerRef.current));
     // field, preset, no-go areas, overlays, paths, and routes (field/fieldScene.ts, shared with the PNG export)
     const out = drawFieldScene(ctx, v, colors, placer, scene, { labels: c.routeLabels && fieldPx >= LABEL_FIELD, small });
+    // FTC Dashboard canvases (FieldOverlay.canvas), over the scene and under the robots, text in the same label layout
+    for (const cv of canvasDraws) drawCanvasOps(ctx, v, cv.ops, cv.frame, P, placer, 40);
     const hitLists = out.hits;
     const legendKinds = out.legendKinds;
     /** prio: on small fields only the one line with the lowest prio is kept (0 = measure, 1 = hovered step, 2 =
@@ -1296,6 +1329,21 @@ export function FieldView({
       onClick: () => setConfig({ showKeepOuts: !config.showKeepOuts }),
     });
   }
+  if (overlayLayers.length > 0) {
+    tools.push({
+      key: 'layers',
+      icon: 'sliders',
+      label: 'Overlays',
+      title: 'Overlays: show or hide each drawing the robot code sends for the field, such as an FTC Dashboard field overlay',
+      onClick: () => {
+        // A click on the chip while its menu is open closes the menu (mousedown) and must not reopen it.
+        if (performance.now() - layersClosedAt.current < 250) return;
+        // from the "More tools" menu the chip is not on screen: open under the More tools button
+        const r = (layersBtnRef.current?.isConnected ? layersBtnRef.current : moreBtnRef.current)?.getBoundingClientRect();
+        if (r) setLayersAt({ x: r.left, y: r.bottom + 4 });
+      },
+    });
+  }
   tools.push({
     key: 'export',
     icon: 'download',
@@ -1365,6 +1413,21 @@ export function FieldView({
     setMoreAt(null);
     moreBtnRef.current?.focus();
   };
+  const layerItems: MenuEntry[] = overlayLayers.map((g) => ({
+    label: overlayLayerLabel(g),
+    text: overlayLayerLabel(g),
+    checked: overlayLayerShown(config.hiddenOverlays, g),
+    onSelect: () => setConfig({ hiddenOverlays: toggleOverlayLayer(config.hiddenOverlays, g) }),
+  }));
+  const hasLayers = overlayLayers.length > 0;
+  useEffect(() => {
+    if (!hasLayers) setLayersAt(null);
+  }, [hasLayers]);
+  const closeLayers = () => {
+    layersClosedAt.current = performance.now();
+    setLayersAt(null);
+    (layersBtnRef.current?.isConnected ? layersBtnRef.current : moreBtnRef.current)?.focus();
+  };
 
   return (
     <div ref={rootRef} className={`sp-field ${plan.side ? 'side' : ''} ${flush ? 'pad' : ''}`}>
@@ -1386,6 +1449,19 @@ export function FieldView({
                 aria-haspopup="menu"
                 aria-expanded={!!moreAt}
                 on={!!moreAt}
+                iconOnly={plan.iconOnly}
+                onClick={t.onClick}
+              />
+            ) : t.key === 'layers' ? (
+              <Tool
+                key={t.key}
+                ref={layersBtnRef}
+                icon={t.icon}
+                label={t.label}
+                title={t.title}
+                aria-haspopup="menu"
+                aria-expanded={!!layersAt}
+                on={!!layersAt}
                 iconOnly={plan.iconOnly}
                 onClick={t.onClick}
               />
@@ -1428,6 +1504,9 @@ export function FieldView({
       </div>
       {moreAt && overflowItems.length > 0 && (
         <PopupMenu x={moreAt.x} y={moreAt.y} items={overflowItems} onClose={closeMore} label="More field tools" minWidth={220} />
+      )}
+      {layersAt && layerItems.length > 0 && (
+        <PopupMenu x={layersAt.x} y={layersAt.y} items={layerItems} onClose={closeLayers} label="Overlays" minWidth={220} />
       )}
       <ExportPngDialog adapter={sheet.adapter} open={exportOpen} onClose={() => setExportOpen(false)} />
       <div ref={footRef} className="sp-field-foot" style={footShown ? undefined : { display: 'none' }}>
