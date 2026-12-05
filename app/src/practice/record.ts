@@ -19,6 +19,7 @@
 import type { AllianceId, EventTier, Metric, ScoringPeriod, SeasonPack } from '../../shared/season.ts';
 import { SCORING_PERIODS, parseMetric, seasonTiming } from '../../shared/season.ts';
 import { PRACTICE_NAME_RE } from '../../shared/ipc.ts';
+import { plural } from '../lib/text.ts';
 import { sessionAverages, type EventSource, type MatchInputs, type ScoreResult } from './score.ts';
 import { cap, listWords, matchTimeText, periodLabelAt, scoreSheet, type MatchMode, type MatchSheet } from './match.ts';
 
@@ -466,7 +467,7 @@ export function practiceMarkdown(rec: PracticeMatch, pack: SeasonPack | null = n
   out.push('## Robot', '');
   out.push(`- OpModes: ${rec.opModes.length ? rec.opModes.map((o) => `\`${o.replace(/`/g, "'")}\``).join(', ') : 'none (manual clock)'}`);
   out.push(`- Recording: ${rec.recording ? `\`${rec.recording.replace(/`/g, "'")}\`` : 'none'}`);
-  out.push(`- Shot log: ${rec.shots.length ? `${rec.shots.length} shot${rec.shots.length === 1 ? '' : 's'} linked to this match` : 'no shots linked'}`);
+  out.push(`- Shot log: ${rec.shots.length ? `${plural(rec.shots.length, 'shot')} linked to this match` : 'no shots linked'}`);
   out.push('');
 
   out.push('## Events', '');

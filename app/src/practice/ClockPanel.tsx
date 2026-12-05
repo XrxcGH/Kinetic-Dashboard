@@ -141,7 +141,7 @@ export function ClockPanel({
         </p>
       )}
       <div className="pm-tones">
-        <Switch checked={tones.on} onChange={toggleTones} label="Tones" title="Short tones made by Kinetic at the start, the end of AUTO, TELEOP, each cue, and the end. Off by default." />
+        <Switch checked={tones.on} onChange={toggleTones} label="Tones" title="Short tones made by Kinetic at the start, the end of AUTO, the start of TELEOP, each cue, and the end. Off by default." />
         <label className="pm-volume" htmlFor={volId}>
           <span>Volume</span>
           <input

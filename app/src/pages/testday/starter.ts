@@ -6,7 +6,7 @@ const KINETIC_TOOL_OPMODES = new Set<string>([DEVICE_TESTER_OPMODE, DRIVE_TUNING
 
 /** Checklist file names Test Day opens by itself from the project's docs folder (the first one found). */
 export const AUTO_NAMES = ['TEST_DAY.md', 'TEST-DAY.md', 'test_day.md', 'test-day.md'];
-/** The starter's practice match step (Test Day's Practice match button looks for a step that names a practice match). */
+/** The starter's practice match step (Test Day's Practice Match button looks for a step that names a practice match). */
 export const PRACTICE_MATCH_STEP = 'Run a full practice match on the Practice Match page';
 /** A checklist step that is about a practice match (any wording that names one). */
 export const PRACTICE_STEP_RE = /\bpractice match\b/i;
@@ -76,7 +76,7 @@ export function starterChecklist(opModes: OpModeInfo[], configName: string | und
     `## ${pm}. Practice match`,
     '',
     `- [ ] **${pm}.1** ${PRACTICE_MATCH_STEP}. Total: ____ points`,
-    '  Use the Practice match button in the toolbar; when the match is saved, its summary is attached to this step.',
+    '  Use the Practice Match button in the toolbar; when the match is saved, its summary is attached to this step.',
   );
   const n = pm + 1;
   lines.push(

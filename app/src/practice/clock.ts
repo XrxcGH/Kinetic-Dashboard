@@ -103,10 +103,10 @@ export function practiceMatchId(d: Date = new Date()): string {
 /** "1.4 s" (one decimal). */
 const secText = (s: number) => `${(Math.round(Math.abs(s) * 10) / 10).toFixed(1)} s`;
 
-/** The mark label of a TELEOP OpMode start: "TELEOP OpMode started 1.4 s after TELEOP began" (or before, or with). */
+/** The mark label of a TeleOp OpMode start: "TeleOp OpMode started 1.4 s after TELEOP began" (or before, or with). */
 export function teleopOpModeLabel(delayS: number): string {
-  if (Math.abs(delayS) < TELEOP_ON_TIME_S) return 'TELEOP OpMode started with TELEOP';
-  return `TELEOP OpMode started ${secText(delayS)} ${delayS > 0 ? 'after' : 'before'} TELEOP began`;
+  if (Math.abs(delayS) < TELEOP_ON_TIME_S) return 'TeleOp OpMode started with TELEOP';
+  return `TeleOp OpMode started ${secText(delayS)} ${delayS > 0 ? 'after' : 'before'} TELEOP began`;
 }
 
 /** The first TELEOP-kind period of a timing, or null. */
@@ -388,7 +388,7 @@ export function clockEventMark(ev: ClockEvent, state: Pick<ClockState, 'matchId'
     case 'start':
       return {
         kind: 'practice',
-        label: ev.source === 'robot' ? `Practice match started by ${ev.opMode ?? 'the AUTO OpMode'}` : 'Practice match started',
+        label: ev.source === 'robot' ? `Practice match started by ${ev.opMode ?? 'the Autonomous OpMode'}` : 'Practice match started',
         data: { matchId: ev.matchId, source: ev.source, ...(ev.opMode ? { opMode: ev.opMode } : {}) },
       };
     case 'phase': {

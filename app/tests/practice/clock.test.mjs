@@ -171,7 +171,7 @@ test('a TELEOP OpMode start is a mark with how late it was; the clock never move
   assert.deepEqual(brief(r.events), ['phase:transition@30', 'phase:teleop@38', 'teleopOpMode']);
   const ev = r.events.at(-1);
   assert.equal(ev.delayS, 1.4);
-  assert.equal(ev.label, 'TELEOP OpMode started 1.4 s after TELEOP began');
+  assert.equal(ev.label, 'TeleOp OpMode started 1.4 s after TELEOP began');
   assert.equal(r.state.startLt, T0, 'no clock shift');
   assert.equal(C.clockView(r.state, BIOBUZZ, at(39.4)).clockText, '1:59');
   // Only the first TELEOP start of a match is noted.
@@ -179,11 +179,11 @@ test('a TELEOP OpMode start is a mark with how late it was; the clock never move
   assert.deepEqual(twice.events, []);
   // Early (in the transition) and on time.
   const early = C.observeOpMode(s, BIOBUZZ, { name: 'Drive', flavor: 'TELEOP', lt: at(36) }, { follow: true, matchId: 'x' });
-  assert.equal(early.events.at(-1).label, 'TELEOP OpMode started 2.0 s before TELEOP began');
-  assert.equal(C.teleopOpModeLabel(0.01), 'TELEOP OpMode started with TELEOP');
+  assert.equal(early.events.at(-1).label, 'TeleOp OpMode started 2.0 s before TELEOP began');
+  assert.equal(C.teleopOpModeLabel(0.01), 'TeleOp OpMode started with TELEOP');
   // "None" has no transition: TELEOP starts at 30 s.
   const n = C.observeOpMode(start(NONE).state, NONE, { name: 'Drive', flavor: 'TELEOP', lt: at(30.25) }, { follow: true, matchId: 'x' });
-  assert.equal(n.events.at(-1).label, 'TELEOP OpMode started 0.3 s after TELEOP began');
+  assert.equal(n.events.at(-1).label, 'TeleOp OpMode started 0.3 s after TELEOP began');
 });
 
 test('abort ends the match early (the page confirms first); there is no pause', () => {

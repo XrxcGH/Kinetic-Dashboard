@@ -13,6 +13,7 @@ import { toNumber } from '../robot/history';
 import { isElectron, native } from '../lib/ipc';
 import { useProjectDir, chooseProjectDir } from '../lib/appSettings';
 import { navigate } from '../lib/nav';
+import { plural } from '../lib/text';
 import { notify, notifyError } from '../components/toast';
 import { askConfirm } from '../components/Modal';
 import { browserDownload, fileStamp } from '../lib/files';
@@ -185,7 +186,7 @@ export default function TestDayPage() {
 
   const openFile = async () => {
     if (isElectron) {
-      const p = await native.dialog.openFile('Open a markdown checklist', [{ name: 'Markdown', extensions: ['md', 'markdown', 'txt'] }]);
+      const p = await native.dialog.openFile('Open a Markdown checklist', [{ name: 'Markdown', extensions: ['md', 'markdown', 'txt'] }]);
       if (p) await load(p);
       return;
     }
@@ -287,7 +288,7 @@ export default function TestDayPage() {
         const r = s.results[id];
         return { ...s, results: { ...s.results, [id]: { ...r, captures: [...r.captures, { at: new Date().toISOString(), text }] } } };
       });
-      notify(matched.length ? `Captured ${matched.length} value${matched.length === 1 ? '' : 's'}` : 'Captured the whole telemetry screen', 'ok');
+      notify(matched.length ? `Captured ${plural(matched.length, 'value')}` : 'Captured the whole telemetry screen', 'ok');
     },
     [],
   );
@@ -352,7 +353,7 @@ export default function TestDayPage() {
       <div className="testday-empty fade-in">
         <div className="page-header">
           <h1>Test Day</h1>
-          <span className="page-sub">Run a markdown checklist next to the live robot.</span>
+          <span className="page-sub">Run a Markdown checklist next to the live robot.</span>
         </div>
         <div className="panel td-welcome">
           <div className="td-welcome-top">
@@ -362,7 +363,7 @@ export default function TestDayPage() {
             <div style={{ minWidth: 0 }}>
               <h2>{candidates.length ? 'Open a checklist to begin' : 'Start a checklist'}</h2>
               <p>
-                Pick a checklist written in markdown, such as <code>docs/TEST_DAY.md</code>. Every <code>- [ ]</code> box becomes a step you
+                Pick a checklist written in Markdown, such as <code>docs/TEST_DAY.md</code>. Every <code>- [ ]</code> box becomes a step you
                 work through next to the live robot. Results are saved as you go, and they export as a report.
               </p>
             </div>
@@ -389,7 +390,7 @@ export default function TestDayPage() {
                 title={
                   projectDir
                     ? `Writes a generic checklist to docs/${AUTO_NAMES[0]} in your project, ready to edit`
-                    : 'Opens a generic checklist: battery, hardware names, drive, mechanisms, autonomous'
+                    : 'Opens a generic checklist: the battery, hardware names, driving, mechanisms, and autonomous'
                 }
               >
                 <Icon name="plus" /> Create a starter checklist
@@ -470,7 +471,7 @@ export default function TestDayPage() {
               {file ? file.split(/[\\/]/).slice(-2).join('/') : ''}
             </span>
             <div className="toolbar">
-              <button className="btn" onClick={openFile} title="Open another markdown checklist">
+              <button className="btn" onClick={openFile} title="Open another Markdown checklist">
                 <Icon name="folder" /> Open…
               </button>
               {isElectron && file && (
@@ -497,9 +498,9 @@ export default function TestDayPage() {
                 }}
                 title="Practice Match: run a practice match with your season rules; a step that names a practice match gets its summary"
               >
-                <Icon name="clock" /> Practice match
+                <Icon name="clock" /> Practice Match
               </button>
-              <button className="btn primary" onClick={exportReport} title="Write a markdown report with every result, note, and capture">
+              <button className="btn primary" onClick={exportReport} title="Write a Markdown report with every result, note, and capture">
                 <Icon name="download" /> Export report
               </button>
             </div>
