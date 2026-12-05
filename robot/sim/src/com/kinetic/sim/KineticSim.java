@@ -40,6 +40,7 @@ import com.kinetic.sim.physics.ArmPlant;
 import com.kinetic.sim.physics.BatteryModel;
 import com.kinetic.sim.physics.DrivePlant;
 import com.kinetic.sim.physics.ElevatorPlant;
+import com.kinetic.sim.physics.FlywheelLoad;
 import com.kinetic.sim.physics.MotorModel;
 import com.kinetic.sim.physics.SimFaults;
 import com.kinetic.sim.physics.SimMotor;
@@ -94,6 +95,12 @@ import java.util.zip.ZipOutputStream;
  * <p>Usage: java -cp out com.kinetic.sim.KineticSim [--port 5810] [--fallback-port 5812] [--port-busy] [--source DIR]
  * [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist ID,ID,...] [--profile demo|drive|mechanisms]
  * [--motor-catalog FILE] [--seed N] [--hubs N] [--faults all|NAME,NAME,...]
+ * [--headless] [--speed max|N] [--physics-flywheel]
+ *
+ * <p>Headless and physics options (plan item 10 S20, {@link PhysicsFlywheel}): --headless makes every timer read
+ * simulated time, so a run with the same --seed gives the same output; --speed max skips the pacing sleep (--speed N runs
+ * at N times real time); --physics-flywheel puts the flywheel on a motor plant with a game-piece load on the simulated
+ * battery, driven by {@code KineticMechanismControl}, with a hood servo and {@code Sim/Shooter/ExitSpeed}.
  *
  * <p>Robot health ({@link SimHubs}): the configured hubs ("Control Hub", "Expansion Hub 2", and with --hubs up to 4 the
  * extra "Expansion Hub 3" and "Expansion Hub 4 (long name for layout checks)") report identity in the devices message
@@ -285,6 +292,49 @@ public final class KineticSim {
     /** Positional servos: name -> {position} (the mechanisms profile's wrist; none on the demo robot). */
     final Map<String, double[]> servos = new LinkedHashMap<String, double[]>();
 
+    // --- m2-sim --- (plan item 10 S20: --headless, --speed, --physics-flywheel)
+    /** --headless, or a --speed other than 1: every timer reads simulated time ({@link #t()}), never the laptop's clock. */
+    boolean simClock;
+    /** --speed: times real time the main loop is paced at; {@link #SPEED_MAX} skips the pacing sleep. */
+    double speed = 1;
+    static final double SPEED_MAX = Double.POSITIVE_INFINITY;
+    /** --physics-flywheel: the flywheel's motor plant, game-piece load, and controller (null: the first-order lag). */
+    PhysicsFlywheel physicsFlywheel;
+
+    /** --speed's value: "max" ({@link #SPEED_MAX}) or a number from 0.1 to 100; null when it is neither. */
+    static Double parseSpeed(String s) {
+        if (s == null) return null;
+        String t = s.trim();
+        if (t.equalsIgnoreCase("max")) return SPEED_MAX;
+        try {
+            double v = Double.parseDouble(t);
+            return v >= 0.1 && v <= 100 ? v : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** Real nanoseconds per sim step at {@code speed}; 0 for {@link #SPEED_MAX} (no pacing sleep). */
+    static long frameNanos(double speed) {
+        return Double.isInfinite(speed) ? 0 : Math.round(DT_NS / speed);
+    }
+
+    /** True when the main loop sleeps to keep pace (any --speed but max). */
+    boolean paced() {
+        return !Double.isInfinite(speed);
+    }
+
+    /** A --speed value for messages ("2", "0.5"). */
+    static String speedText(double v) {
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
+    }
+
+    /** Milliseconds for the demo gamepad: simulated with {@link #simClock}, else the laptop's clock. */
+    long clockMs() {
+        return simClock ? Math.round(simTime * 1000) : System.currentTimeMillis();
+    }
+    // --- end m2-sim ---
+
     PrintWriter logFile;
 
     // Auto Builder autos ("Kinetic Auto" OpMode): sim time (s, +DT per step; the auto runner's clock) and the runner glue
@@ -377,6 +427,10 @@ public final class KineticSim {
         Long seedArg = null;
         Integer hubArg = null;
         List<String> faults = Collections.emptyList();
+        // --- m2-sim ---
+        boolean headless = false, physicsFly = false;
+        Double speedArg = null;
+        // --- end m2-sim ---
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
             if ((a.equals("--port") || a.equals("-p")) && i + 1 < args.length) port = Integer.parseInt(args[++i]);
@@ -389,6 +443,18 @@ public final class KineticSim {
             else if (a.equals("--demo-gamepad")) demoGamepad = true;
             else if (a.equals("--profile") && i + 1 < args.length) profile = args[++i];
             else if (a.equals("--motor-catalog") && i + 1 < args.length) motorCatalog = new File(args[++i]);
+            // --- m2-sim ---
+            else if (a.equals("--headless")) headless = true;
+            else if (a.equals("--physics-flywheel")) physicsFly = true;
+            else if (a.equals("--speed") && i + 1 < args.length) {
+                String s = args[++i];
+                speedArg = parseSpeed(s);
+                if (speedArg == null) {
+                    System.err.println("--speed needs max or a number from 0.1 to 100, got \"" + s + "\".");
+                    System.exit(2);
+                }
+            }
+            // --- end m2-sim ---
             else if (a.equals("--seed") && i + 1 < args.length) {
                 String s = args[++i];
                 try {
@@ -418,6 +484,7 @@ public final class KineticSim {
                         + " [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist IDS]"
                         + " [--profile demo|drive|mechanisms] [--motor-catalog FILE] [--seed N] [--hubs N]"
                         + " [--faults F]");
+                System.out.println("       [--headless] [--speed max|N] [--physics-flywheel]"); // --- m2-sim ---
                 usage("--fallback-port N", "the port to use when --port is in use (default "
                         + KineticCore.FALLBACK_PORT + ")");
                 usage("--port-busy", "hold --port with a stand-in server that answers 404, so the simulator"
@@ -441,6 +508,16 @@ public final class KineticSim {
                 usage("--faults F", "turn fault toggles on at start: all, or a comma-separated list of "
                         + String.join(", ", SimHubs.FAULTS) + "; the brownout then repeats every "
                         + fmt0(SimHubs.BROWNOUT_REPEAT_SEC) + " s (for UI audits)");
+                // --- m2-sim ---
+                usage("--headless", "every timer reads simulated time, so a run with the same --seed gives the same"
+                        + " output");
+                usage("--speed S", "max: no pacing sleep (as fast as the laptop runs), or 0.1 to 100 times real time"
+                        + " (default 1); timers read simulated time when S is not 1");
+                usage("--physics-flywheel", "the flywheel runs on a motor plant whose game pieces take energy from it,"
+                        + " on the simulated battery, held by KineticMechanismControl (gains \"" + PhysicsFlywheel.CONTROL
+                        + "\") in RUN_WITHOUT_ENCODER; adds the hood servo and " + PhysicsFlywheel.EXIT_SPEED + "; with"
+                        + " --profile mechanisms the launcher gets the same load, so BURST shows speed dips");
+                // --- end m2-sim ---
                 System.out.println("  Fault toggles (Sim/Fault/...) and the \"" + SimHubs.LOOP_DELAY + "\" number can"
                         + " also be changed from the app while the simulator runs.");
                 return;
@@ -454,7 +531,7 @@ public final class KineticSim {
         }
         long seed = seedArg != null ? seedArg : defaultSeed(profile);
         MotorModel.Catalog catalog = null;
-        if (!PROFILE_DEMO.equals(profile)) {
+        if (!PROFILE_DEMO.equals(profile) || physicsFly) { // --- m2-sim --- (--physics-flywheel reads it too)
             // the physics profiles read the motor catalog; the demo robot does not (its output stays as it was)
             catalog = MotorModel.Catalog.load(motorCatalog);
             for (String w : catalog.warnings()) System.err.println(w);
@@ -465,7 +542,7 @@ public final class KineticSim {
         sim.applySeed(seed);
         if (PROFILE_MECHANISMS.equals(profile)) {
             // before the hubs: they map every configured motor (the mechanism ones too) to its hub
-            sim.mechRig = new MechanismRig(catalog, configuredDevices());
+            sim.mechRig = new MechanismRig(catalog, configuredDevices(), physicsFly); // --- m2-sim --- (launcher load)
             System.out.println("Mechanisms profile: a two-motor lift (" + MechanismRig.LIFT_LEFT + ", "
                     + MechanismRig.LIFT_RIGHT + " mounted mirrored, so the team's code runs it REVERSE; limit switch "
                     + MechanismRig.LIFT_DOWN + "), an arm (" + MechanismRig.ARM + "), a wrist servo ("
@@ -481,6 +558,21 @@ public final class KineticSim {
                     + truth.localizer + " localizer; select \"" + KineticCore.DRIVE_TUNING_OPMODE + "\" to run tests"
                     + (sim.driveRig.hardwareMap() == null ? " (fake team classes not compiled in)" : ""));
         }
+        // --- m2-sim ---
+        sim.simClock = headless || speedArg != null && speedArg != 1;
+        if (speedArg != null) sim.speed = speedArg;
+        if (sim.simClock) {
+            System.out.println("Headless: every timer reads simulated time" + (sim.paced() ? ", at " + speedText(sim.speed)
+                    + " times real time" : ", as fast as the laptop runs (no pacing sleep)") + "; seed " + seed);
+        }
+        if (physicsFly) {
+            sim.physicsFlywheel = new PhysicsFlywheel(catalog, sim.mechRig);
+            System.out.println("Physics flywheel: " + Hardware.FLYWHEEL + " on a motor plant with a game-piece load, held"
+                    + " by KineticMechanismControl (gains \"" + PhysicsFlywheel.CONTROL + "\"), a hood servo ("
+                    + PhysicsFlywheel.HOOD + "), and " + PhysicsFlywheel.EXIT_SPEED
+                    + (sim.mechRig != null ? "; the launcher has the same load, so a BURST shows speed dips" : ""));
+        }
+        // --- end m2-sim ---
         sim.examplesDir = examples;
         sim.demoGamepadDefault = demoGamepad;
         sim.fallbackPort = fallbackPort;
@@ -617,6 +709,7 @@ public final class KineticSim {
             crServos.put(s, new double[3]);
         }
         if (mechRig != null) mechRig.addDevices(motors, servos);
+        if (physicsFlywheel != null) physicsFlywheel.addDevices(motors, servos); // --- m2-sim ---
 
         // team-style registrations before the server starts (saved overrides are applied at start)
         Kinetic.setFieldFrame("pedro"); // like a robot that uses Pedro Pathing: poses are in the Pedro frame
@@ -627,10 +720,11 @@ public final class KineticSim {
         Kinetic.toggle("Drive/Slow mode", false);
         Kinetic.number("Shooter/Offset tps", 0);
         Kinetic.number("Arm/Target deg", 0, 0, 90, 1); // a ranged number: the Setpoints card shows it as a slider
-        simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), System.currentTimeMillis());
+        simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), clockMs()); // --- m2-sim --- (clock)
         declareControls();
         setUpRoleTopics();
         if (mechRig != null) mechRig.setUpTopics(); // Lift and Arm gains and targets (new names only)
+        if (physicsFlywheel != null) physicsFlywheel.setUpTopics(); // --- m2-sim --- (Flywheel gains, Sim/Shooter/*)
         simHubs.readToggles(); // the Sim/Fault/* toggles (on with --faults)
         loopDelayMs();
 
@@ -677,26 +771,45 @@ public final class KineticSim {
 
         long next = System.nanoTime();
         int tick = 0;
+        // --- m2-sim --- (--speed: the pacing; max skips the sleep)
+        long frame = frameNanos(speed);
         while (true) {
-            long t0 = System.nanoTime();
-            try {
-                step(tick++);
-            } catch (Throwable t) {
-                core.logInternal("error", "Simulator step failed: " + t);
-                t.printStackTrace();
+            loopOnce(tick++);
+            if (frame <= 0) {
+                if ((tick & 0xFF) == 0) Thread.yield(); // let the server threads in now and then
+                continue;
             }
-            // the reported loop time: the step's own time plus DT, give or take 1 ms
-            loopMs = (System.nanoTime() - t0) / 1e6 + (DT_MS - 1) + rnd.nextDouble() * 2;
-            next += DT_NS;
+            next += frame;
             long sleep = (next - System.nanoTime()) / 1_000_000L;
             if (sleep > 0) Thread.sleep(sleep);
             else next = System.nanoTime();
         }
+        // --- end m2-sim ---
     }
 
+    // --- m2-sim --- (--headless: sim-time timers and loop time)
+    /**
+     * One pass of the main loop: the step, then the reported loop time (DT give or take 1 ms, plus the step's own time on
+     * the laptop's clock; with {@link #simClock} the laptop's time is left out, so the same seed gives the same output).
+     */
+    void loopOnce(int tick) {
+        long t0 = System.nanoTime();
+        try {
+            step(tick);
+        } catch (Throwable t) {
+            core.logInternal("error", "Simulator step failed: " + t);
+            t.printStackTrace();
+        }
+        double own = simClock ? 0 : (System.nanoTime() - t0) / 1e6;
+        loopMs = own + (DT_MS - 1) + rnd.nextDouble() * 2;
+    }
+
+    /** Seconds since start: simulated time with {@link #simClock} (--headless), else the laptop's clock. */
     double t() {
+        if (simClock) return simTime;
         return (System.currentTimeMillis() - startMs) / 1000.0;
     }
+    // --- end m2-sim ---
 
     // ------------------------------------------------------------------------------------------------ OpModes
 
@@ -784,6 +897,7 @@ public final class KineticSim {
 
     void onInit() {
         shots = 0;
+        if (physicsFlywheel != null) physicsFlywheel.teamInit(); // --- m2-sim ---
         atSpeedNotified = false;
         simHubs.resetMinimums(); // HW/<hub>/minInputV counts from this INIT, like the FTC glue
         if (mechRig != null) {
@@ -1187,7 +1301,7 @@ public final class KineticSim {
         }
         boolean slow = Kinetic.toggle("Drive/Slow mode", false);
         // the demo only feeds the gamepad monitor's snapshot, never g1 above, so the robot does not move
-        simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), System.currentTimeMillis());
+        simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), clockMs()); // --- m2-sim --- (clock)
         double offset = Kinetic.number("Shooter/Offset tps", 0);
         if (Kinetic.button("Shooter/Record row")) {
             String row = String.format(Locale.US, "%.1f in, %.0f tps", llRange, targetTps);
@@ -1284,24 +1398,29 @@ public final class KineticSim {
         }
 
         // ---- flywheel physics: first-order lag toward F-scaled target, noise, dips when a ball is fed
-        double ffScale = Shooter.FLYWHEEL_APPLY_PIDF ? Shooter.FLYWHEEL_PIDF_F / 12.5 : 0.9;
-        double tau = 0.35 * 40.0 / Math.max(1.0, Shooter.FLYWHEEL_PIDF_P);
-        double cmdTarget = tester ? motors.get("flywheel")[0] * 2800 : targetTps;
-        double ss = cmdTarget * ffScale;
-        if (cmdTarget <= 1) tau = 1.2; // coasting down
-        flywheelTps += (ss - flywheelTps) * Math.min(1, DT / tau) + rnd.nextGaussian() * (cmdTarget > 0 ? 6 : 0.5);
-        flywheelTps = Math.max(0, flywheelTps);
-        atSpeed = targetTps > 0 && flywheelTps >= targetTps * (1 - Shooter.AT_SPEED_BELOW_FRAC) - Shooter.AT_SPEED_FLOOR_TPS
-                && flywheelTps <= targetTps * (1 + Shooter.AT_SPEED_ABOVE_FRAC) + Shooter.AT_SPEED_FLOOR_TPS;
-        boolean gated = Shooter.FEED_MODE == Shooter.FeedMode.CONTINUOUS || atSpeed;
-        if (feeding && gated && now - lastShotT >= Shooter.FEED_SECONDS_PER_SHOT) {
-            lastShotT = now;
-            shots++;
-            flywheelTps -= targetTps * Shooter.SHOT_DIP_FRAC * 2.5;
-            if (kineticAuto) simAuto.onShot();
+        // --- m2-sim --- (--physics-flywheel: the motor plant, its game-piece load, and the controller replace the lag)
+        if (physicsFlywheel != null) {
+            physicsFlywheelStep(tester, now, range, kineticAuto);
+        } else {
+            double ffScale = Shooter.FLYWHEEL_APPLY_PIDF ? Shooter.FLYWHEEL_PIDF_F / 12.5 : 0.9;
+            double tau = 0.35 * 40.0 / Math.max(1.0, Shooter.FLYWHEEL_PIDF_P);
+            double cmdTarget = tester ? motors.get("flywheel")[0] * 2800 : targetTps;
+            double ss = cmdTarget * ffScale;
+            if (cmdTarget <= 1) tau = 1.2; // coasting down
+            flywheelTps += (ss - flywheelTps) * Math.min(1, DT / tau) + rnd.nextGaussian() * (cmdTarget > 0 ? 6 : 0.5);
+            flywheelTps = Math.max(0, flywheelTps);
+            atSpeed = atSpeed(flywheelTps, targetTps);
+            boolean gated = Shooter.FEED_MODE == Shooter.FeedMode.CONTINUOUS || atSpeed;
+            if (feeding && gated && now - lastShotT >= Shooter.FEED_SECONDS_PER_SHOT) {
+                lastShotT = now;
+                shots++;
+                flywheelTps -= targetTps * Shooter.SHOT_DIP_FRAC * 2.5;
+                if (kineticAuto) simAuto.onShot();
+            }
         }
+        // --- end m2-sim ---
         if (!tester) {
-            motors.get("flywheel")[0] = clamp(flywheelTps / 2800, 0, 1);
+            if (physicsFlywheel == null) motors.get("flywheel")[0] = clamp(flywheelTps / 2800, 0, 1); // --- m2-sim ---
             crServos.get("feeder")[0] = feeding ? Shooter.FEEDER_FORWARD_POWER : 0;
             double intake = motors.get("intakeMotor")[0];
             crServos.get("servoLeft")[0] = intake;
@@ -1332,6 +1451,8 @@ public final class KineticSim {
         battery = trend - 0.35 * load + rnd.nextGaussian() * 0.01;
         if (driveTuning) battery = driveRig.plant.batteryVolts(); // the plant's battery, sagging with its motors
         if (mechRig != null) battery = mechRig.batteryVolts(); // the mechanism plants' battery, sagging with their motors
+        // --- m2-sim --- (--physics-flywheel on the demo robot: the flywheel's battery, sagging with its motor)
+        if (physicsFlywheel != null && mechRig == null && !driveTuning) battery = physicsFlywheel.batteryVolts();
         // the mechanisms profile's battery does not drain: no low-battery warning there
         if (trend < 12.4 && mechRig == null && !lowBatteryNotified) {
             lowBatteryNotified = true;
@@ -1447,7 +1568,10 @@ public final class KineticSim {
         // ---- loop time: "Sim/Loop delay ms" pauses the loop (0.5 to 1.5 times the value), then Kinetic.loop() once
         double delay = loopDelayMs();
         if (active_) {
-            if (delay > 0) pauseMs(delay * (0.5 + diagRnd.nextDouble()));
+            if (delay > 0) {
+                double ms = delay * (0.5 + diagRnd.nextDouble());
+                if (paced()) pauseMs(ms); // --- m2-sim --- (--speed max: the same draw, no sleep)
+            }
             Kinetic.loop();
         }
     }
@@ -1858,6 +1982,7 @@ public final class KineticSim {
     List<DeviceInfo> profileDevices() {
         List<DeviceInfo> l = configuredDevices();
         if (mechRig != null) l.addAll(MechanismRig.configuredDevices());
+        if (physicsFlywheel != null) l.add(PhysicsFlywheel.hoodDevice()); // --- m2-sim ---
         return l;
     }
 
@@ -3500,6 +3625,273 @@ public final class KineticSim {
         }
     }
 
+    // --- m2-sim --- (plan item 10 S20: --physics-flywheel)
+    /** True when {@code tps} is inside the demo's at-speed band around {@code targetTps} (never for a target of 0). */
+    static boolean atSpeed(double tps, double targetTps) {
+        return targetTps > 0 && tps >= targetTps * (1 - Shooter.AT_SPEED_BELOW_FRAC) - Shooter.AT_SPEED_FLOOR_TPS
+                && tps <= targetTps * (1 + Shooter.AT_SPEED_ABOVE_FRAC) + Shooter.AT_SPEED_FLOOR_TPS;
+    }
+
+    /**
+     * The flywheel part of one sim step with --physics-flywheel: the team's code aims the hood from the range, a ball goes
+     * in when the demo feeds (at speed, one per "Time per shot", as before), the controller (or the Device Tester's power)
+     * drives the motor, the plant advances on the battery, and every ball that left publishes its exit speed and counts
+     * as a hit or a miss ({@link PhysicsFlywheel#hit}).
+     */
+    void physicsFlywheelStep(boolean tester, double now, double range, boolean kineticAuto) {
+        PhysicsFlywheel pf = physicsFlywheel;
+        double[] fly = motors.get(Hardware.FLYWHEEL);
+        double[] hood = servos.get(PhysicsFlywheel.HOOD);
+        if (!tester && hood != null) hood[0] = PhysicsFlywheel.hoodTable(range); // the team's code aims the hood
+        double otherA;
+        if (mechRig != null) {
+            otherA = pf.otherLoadA(); // everything else on the mechanisms profile's battery, from its last solve
+        } else {
+            otherA = MechanismRig.OTHER_LOAD_A;
+            for (Map.Entry<String, double[]> e : motors.entrySet()) {
+                if (!Hardware.FLYWHEEL.equals(e.getKey())) otherA += Math.abs(e.getValue()[0]) * 4.2 + 0.05;
+            }
+        }
+        double power = pf.step(DT, tester, fly[0], targetTps, otherA);
+        if (!tester) fly[0] = power;
+        if (fly.length > MechanismRig.AMPS) fly[MechanismRig.AMPS] = pf.currentA();
+        flywheelTps = pf.velocityTps();
+        atSpeed = atSpeed(flywheelTps, targetTps);
+        boolean gated = Shooter.FEED_MODE == Shooter.FeedMode.CONTINUOUS || atSpeed;
+        if (feeding && gated && now - lastShotT >= Shooter.FEED_SECONDS_PER_SHOT) {
+            lastShotT = now;
+            shots++;
+            pf.feed(); // it touches the wheel on the next step
+            if (kineticAuto) simAuto.onShot();
+        }
+        FlywheelLoad.Shot s;
+        while ((s = pf.poll()) != null) {
+            if (pf.hit(s, range, hood == null ? PhysicsFlywheel.HOOD_REST : hood[0])) pf.hits++;
+            pf.publish(s);
+        }
+    }
+
+    /**
+     * {@code --physics-flywheel} (MECHANISM-TOOLS-SPEC §5.1 and §5.3, plan item 10 S20): the demo's {@code flywheel} on
+     * a {@link FlywheelLoad.Plant} (a {@link SimpleMotorPlant} whose game pieces take energy and momentum from it) on a
+     * {@link BatteryModel} (the mechanisms profile's battery when it runs, so the plants sag each other), held at the
+     * demo's targets by {@code KineticMechanismControl} with the live gains {@code Kinetic.gains("Flywheel")} (defaults
+     * from the plant's truth). RUN_WITHOUT_ENCODER only: the simulator has no hub velocity loop (D11), so the motor
+     * refuses power in any other mode and stays stopped.
+     *
+     * <p>A hood servo ({@link #HOOD}) is the second output of the demo's shot table: the team's code sets it from the
+     * range ({@link #hoodTable}), the Device Tester can move it. Each ball that leaves publishes
+     * {@link #EXIT_SPEED} (m/s) and is a hit when the wheel was within {@link #HIT_BAND_FRAC} of the shot table's speed
+     * for the range and the hood within {@link #HOOD_TOLERANCE} of the hood table ({@link #HITS} counts hits since
+     * INIT). Synthetic values only (no team's robot). Sim thread only, except under the physics lock.
+     */
+    static final class PhysicsFlywheel {
+        /** The catalog motor; a bare 6000 RPM estimate stands in when the catalog lacks it. */
+        static final String MOTOR_ID = "gobilda-5203-6000";
+        static final String HOOD = "hood", CONTROL = "Flywheel", EXIT_SPEED = "Sim/Shooter/ExitSpeed",
+                HITS = "Sim/Shooter/Hits";
+        /** The hood's position at rest, at the shot table's nearest and farthest rows, and the hit tolerance. */
+        static final double HOOD_REST = 0.5, HOOD_NEAR = 0.35, HOOD_FAR = 0.65, HOOD_TOLERANCE = 0.05;
+        /** A ball hits when the wheel speed it met is within this fraction of the shot table's speed. */
+        static final double HIT_BAND_FRAC = 0.08;
+        /** The default proportional gain (volts per tick/s of error). */
+        static final double DEFAULT_KP = 0.03;
+
+        final Object lock;
+        final BatteryModel battery;
+        final SimMotor motor;
+        final FlywheelLoad.Plant plant;
+        final KineticMechanismControl control;
+        final double ticksPerRad;
+        int hits;
+        private double lastPower;
+        private KineticTopic exitTopic, hitsTopic;
+
+        /** The flywheel with motors from {@code catalog} (null: built-in), on {@code rig}'s battery (null: its own). */
+        PhysicsFlywheel(MotorModel.Catalog catalog, MechanismRig rig) {
+            MotorModel.Catalog c = catalog == null ? MotorModel.Catalog.builtInOnly() : catalog;
+            MotorModel m = c.find(MOTOR_ID);
+            if (m == null) {
+                m = new MotorModel(MOTOR_ID, "goBILDA", "5203 series bare motor (6000 RPM)", 6000,
+                        1.47 * MotorModel.NM_PER_KG_CM, 9.2, 0.25, 12, 28, "", MotorModel.ESTIMATE, 1, 1);
+            }
+            motor = new SimMotor(Hardware.FLYWHEEL, m);
+            plant = new FlywheelLoad.Plant(MechanismRig.LAUNCHER_INERTIA, new FlywheelLoad(), motor);
+            plant.viscous(MechanismRig.LAUNCHER_VISCOUS);
+            if (rig != null) plant.faults(rig.faults);
+            lock = rig != null ? rig.lock : new Object();
+            battery = rig != null ? rig.battery : new BatteryModel();
+            ticksPerRad = plant.countsPerUnit(0);
+            control = new KineticMechanismControl(CONTROL, KineticMechanismControl.Type.FLYWHEEL).units("ticks/s")
+                    .maxPower(1).atSpeedBand(Shooter.AT_SPEED_BELOW_FRAC, Shooter.AT_SPEED_ABOVE_FRAC,
+                            Shooter.AT_SPEED_FLOOR_TPS);
+            teamInit();
+        }
+
+        /** The hood servo's configuration entry (a positional servo on the Control Hub). */
+        static DeviceInfo hoodDevice() {
+            return new DeviceInfo(HOOD, "Servo", "com.qualcomm.robotcore.hardware.ServoImplEx", "Control Hub, servo port 4",
+                    4);
+        }
+
+        /**
+         * The hood position the team's code sets for {@code rangeIn}: a straight line across the shot table's rows, held
+         * at its ends.
+         */
+        static double hoodTable(double rangeIn) {
+            double[][] t = Shooter.SHOT_TABLE;
+            double near = t.length > 0 ? t[0][0] : 30, far = t.length > 1 ? t[t.length - 1][0] : near + 14;
+            double f = clamp((rangeIn - near) / Math.max(1e-6, far - near), 0, 1);
+            return HOOD_NEAR + f * (HOOD_FAR - HOOD_NEAR);
+        }
+
+        /** The flywheel as a plant-backed motor ({power, position, velocity, amps}) and the hood servo. */
+        void addDevices(Map<String, double[]> motors, Map<String, double[]> servos) {
+            motors.put(Hardware.FLYWHEEL, new double[MechanismRig.AMPS + 1]);
+            servos.put(HOOD, new double[]{HOOD_REST});
+        }
+
+        /** The live gains (defaults from the plant: volts per tick/s) and the shot topics. */
+        void setUpTopics() {
+            double radPerTick = 1 / ticksPerRad;
+            MotorModel m = motor.motor();
+            double emf = m.count * m.gearing * m.ktNmPerAmp * (m.currentPerMotorA(0, 0) - m.currentPerMotorA(0, 1));
+            double kV = plant.voltsForTorque(emf + MechanismRig.LAUNCHER_VISCOUS) * radPerTick;
+            double kA = plant.voltsForTorque(plant.inertia()) * radPerTick;
+            KineticGains g = new KineticGains().pid(DEFAULT_KP, 0, 0)
+                    .feedforward(round3(plant.staticFrictionVolts()), round5(kV), round5(kA), 0);
+            control.useGains(Kinetic.gains(CONTROL, g));
+            exitTopic = Kinetic.topic(EXIT_SPEED).group("Shooter").units("m/s")
+                    .description("Exit speed of the last game piece the simulated flywheel launched.");
+            hitsTopic = Kinetic.topic(HITS).group("Shooter")
+                    .description("Game pieces since INIT that left at the shot table's speed with the hood set right.");
+        }
+
+        static double round5(double v) {
+            return Math.round(v * 1e5) / 1e5;
+        }
+
+        /**
+         * The team's init(): RUN_WITHOUT_ENCODER, power 0, FLOAT (a flywheel coasts), the controller reset, balls left
+         * from the last run forgotten, and hits 0 (published once the topics exist).
+         */
+        void teamInit() {
+            synchronized (lock) {
+                try {
+                    motor.setMode(SimMotor.RunMode.RUN_WITHOUT_ENCODER);
+                    motor.setPower(0);
+                    motor.setZeroPowerBehavior(SimMotor.ZeroPowerBehavior.FLOAT);
+                } catch (RuntimeException ignored) {
+                    // a refused setting keeps its value
+                }
+                plant.load().clear();
+            }
+            control.stop();
+            hits = 0;
+            if (hitsTopic != null) hitsTopic.put(0);
+        }
+
+        /**
+         * Drives the motor for one step of {@code dt} seconds (the Device Tester's {@code testerPower} while it runs,
+         * else the controller toward {@code targetTps}, or power 0 for a target of 0, so the wheel coasts), then advances
+         * the plant with {@code otherA} amps of other load on the battery. Returns the power sent.
+         */
+        double step(double dt, boolean tester, double testerPower, double targetTps, double otherA) {
+            double power;
+            if (tester) {
+                power = clamp(testerPower, -1, 1);
+            } else {
+                double pos, vel, volts;
+                synchronized (lock) {
+                    pos = motor.getCurrentPosition();
+                    vel = motor.getVelocity();
+                    volts = battery.volts();
+                }
+                if (targetTps > 0) control.velocity(targetTps);
+                else control.stop();
+                power = control.update(pos, vel, volts, dt); // outside the lock: it publishes its topics
+            }
+            synchronized (lock) {
+                try {
+                    motor.setPower(power);
+                } catch (RuntimeException e) {
+                    power = 0; // a mode the simulator does not drive: the motor stays stopped
+                }
+                lastPower = power;
+                SimpleMotorPlant.advanceAll(dt, battery, otherA, plant);
+            }
+            return power;
+        }
+
+        /** One ball goes in (false when it jams). */
+        boolean feed() {
+            synchronized (lock) {
+                return plant.load().feed();
+            }
+        }
+
+        /** The oldest launched ball not published yet, or null. */
+        FlywheelLoad.Shot poll() {
+            synchronized (lock) {
+                return plant.load().poll();
+            }
+        }
+
+        /**
+         * The demo's shot model: a hit when the wheel speed the ball met is within {@link #HIT_BAND_FRAC} of the shot
+         * table's speed for {@code rangeIn} and the {@code hood} position within {@link #HOOD_TOLERANCE} of
+         * {@link #hoodTable}.
+         */
+        boolean hit(FlywheelLoad.Shot s, double rangeIn, double hood) {
+            double want = shotTable(rangeIn);
+            double met = Math.abs(s.entryRadS) * ticksPerRad;
+            return want > 0 && Math.abs(met - want) <= HIT_BAND_FRAC * want
+                    && Math.abs(hood - hoodTable(rangeIn)) <= HOOD_TOLERANCE;
+        }
+
+        /** Publishes one ball's exit speed and the hit count (after {@link #setUpTopics}). */
+        void publish(FlywheelLoad.Shot s) {
+            if (exitTopic != null) exitTopic.put(round3(s.exitSpeedMps));
+            if (hitsTopic != null) hitsTopic.put(hits);
+        }
+
+        /** The encoder's velocity (ticks/s, hub-style). */
+        double velocityTps() {
+            synchronized (lock) {
+                return motor.getVelocity();
+            }
+        }
+
+        /** The motor's current (A). */
+        double currentA() {
+            synchronized (lock) {
+                return motor.getCurrent();
+            }
+        }
+
+        /** What the flywheel draws from the battery (A): the power times the motor current (the H-bridge duty). */
+        double batteryA() {
+            synchronized (lock) {
+                return Math.abs(lastPower * motor.getCurrent());
+            }
+        }
+
+        /** Everything else the shared battery fed at its last solve (A, zero or more). */
+        double otherLoadA() {
+            synchronized (lock) {
+                return Math.max(0, battery.loadA() - Math.abs(lastPower * motor.getCurrent()));
+            }
+        }
+
+        /** The battery's terminal volts. */
+        double batteryVolts() {
+            synchronized (lock) {
+                return battery.volts();
+            }
+        }
+    }
+    // --- end m2-sim ---
+
     // ------------------------------------------------------------------------------------------------ mechanisms profile
 
     /** True when the mechanisms profile's "Kinetic Mechanism Tuning" OpMode is the active one (INIT or running). */
@@ -3523,7 +3915,14 @@ public final class KineticSim {
         double otherA = MechanismRig.OTHER_LOAD_A;
         for (Map.Entry<String, double[]> e : motors.entrySet()) {
             // a motor a plant drives draws its own current in the solve: counted once
-            if (!r.plantDriven(e.getKey(), tuning)) otherA += Math.abs(e.getValue()[0]) * 4.2 + 0.05;
+            if (r.plantDriven(e.getKey(), tuning)) continue;
+            // --- m2-sim --- (--physics-flywheel: the flywheel plant's own battery current)
+            if (physicsFlywheel != null && Hardware.FLYWHEEL.equals(e.getKey())) {
+                otherA += physicsFlywheel.batteryA();
+                continue;
+            }
+            // --- end m2-sim ---
+            otherA += Math.abs(e.getValue()[0]) * 4.2 + 0.05;
         }
         r.step(DT, tester ? motors : null, teleOp, tuning, liftTarget, armTarget, otherA);
         if (r.brownout()) simHubs.brownout = true;
@@ -3560,7 +3959,8 @@ public final class KineticSim {
      * runs on the server thread and {@link #step} on the sim thread; the runner and the controllers run outside the lock
      * (the runner locks itself, then {@link SimTuneIO} takes the physics lock). Java 8, no lambdas.
      */
-    public static final class MechanismRig implements TestHandler, SimTuneIO.Resolver {
+    public static final class MechanismRig implements TestHandler, SimTuneIO.Resolver,
+            SimTuneIO.Loads { // --- m2-sim --- (Loads: the launcher's game-piece load with --physics-flywheel)
         public static final String LIFT_LEFT = "liftLeft", LIFT_RIGHT = "liftRight", LIFT_DOWN = "liftDown",
                 ARM = "arm", WRIST = "wrist", LAUNCHER = "launcher";
         /** Catalog motors (the built-in fallback stands in for any the catalog lacks). */
@@ -3627,6 +4027,16 @@ public final class KineticSim {
          * are {@code others} (the demo's: its motors get default plants on demand).
          */
         public MechanismRig(MotorModel.Catalog catalog, List<DeviceInfo> others) {
+            this(catalog, others, false);
+        }
+
+        // --- m2-sim ---
+        /**
+         * The same, and with {@code physicsFlywheel} (--physics-flywheel) the launcher carries a {@link FlywheelLoad}, so
+         * BURST's feeder motor puts game pieces into it ({@link SimTuneIO.Loads}) and the speed dips.
+         */
+        public MechanismRig(MotorModel.Catalog catalog, List<DeviceInfo> others, boolean physicsFlywheel) {
+        // --- end m2-sim ---
             this.catalog = catalog == null ? MotorModel.Catalog.builtInOnly() : catalog;
             if (others != null) for (DeviceInfo d : others) otherDevices.put(d.name, d.type);
             liftLeft = new SimMotor(LIFT_LEFT, this.catalog.get(LIFT_MOTOR));
@@ -3644,7 +4054,10 @@ public final class KineticSim {
             armPlant.viscous(ARM_VISCOUS);
             armPlant.faults(faults);
             armPlant.hand.tune(armPlant.inertia(), ARM_HAND_NM);
-            launcherPlant = new SimpleMotorPlant(LAUNCHER_INERTIA, launcher).viscous(LAUNCHER_VISCOUS).faults(faults);
+            // --- m2-sim --- (--physics-flywheel: the launcher with a game-piece load)
+            launcherPlant = (physicsFlywheel ? new FlywheelLoad.Plant(LAUNCHER_INERTIA, new FlywheelLoad(), launcher)
+                    : new SimpleMotorPlant(LAUNCHER_INERTIA, launcher)).viscous(LAUNCHER_VISCOUS).faults(faults);
+            // --- end m2-sim ---
             for (SimMotor m : dedicated) ports.put(m.name(), m);
             addPlant(lift);
             addPlant(armPlant);
@@ -3918,6 +4331,15 @@ public final class KineticSim {
             throw new IllegalArgumentException("No digital channel or touch sensor named " + name
                     + " in the configuration.");
         }
+
+        // --- m2-sim ---
+        /** The launcher's game-piece load with --physics-flywheel; null for every other motor, or without the flag. */
+        @Override
+        public FlywheelLoad flywheelLoad(SimMotor wheel) {
+            return wheel == launcher && launcherPlant instanceof FlywheelLoad.Plant
+                    ? ((FlywheelLoad.Plant) launcherPlant).load() : null;
+        }
+        // --- end m2-sim ---
 
         // ---- runner
 
