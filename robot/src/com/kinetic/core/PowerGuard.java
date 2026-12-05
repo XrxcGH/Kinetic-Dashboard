@@ -201,7 +201,8 @@ public final class PowerGuard {
         String name = hub == null ? "" : hub;
         if (notResponding && settings.stopOnUnresponsive) {
             latch(new Trip(Trip.HUB_UNRESPONSIVE, name, volts, "Stopped: " + label(name, "a hub")
-                    + " stopped responding. Check its power and cable, and the hub LED (Help: Hub LED codes)" + CLEAR));
+                    + " stopped responding. Check its power and cable, and the hub LED (Hub LED codes on the Hardware"
+                    + " page)" + CLEAR));
         }
         if (Double.isNaN(volts)) return latched;
         if (Double.isNaN(minVolts) || volts < minVolts) minVolts = volts;

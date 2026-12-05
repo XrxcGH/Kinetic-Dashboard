@@ -2710,8 +2710,8 @@ public final class MechanismTests {
                         overErr = Math.abs(err);
                     } else if (t - overSince >= TRACK_GROW_S && Math.abs(err) > overErr) {
                         return fail("The " + cfg.type + " is not following its setpoint: " + fmt(Math.abs(err), 2)
-                                + " " + cfg.units + " behind and growing. Check the gains, the motor directions, and "
-                                + "for binding.");
+                                + " " + cfg.units + " behind and growing. Check the gains and the motor directions, and"
+                                + " look for binding.");
                     }
                 } else {
                     overSince = Double.NaN;
@@ -2724,8 +2724,8 @@ public final class MechanismTests {
             if (Math.abs(vRef) > noise && Math.abs(v) > noise && vRef * v < 0) {
                 if (!finite(opposeSince)) opposeSince = t;
                 if (t - opposeSince >= TRACK_OPPOSE_S) {
-                    return fail("The " + cfg.type + " moves the opposite way to its setpoint: check the motor directions"
-                            + " and the encoder sign (run CHECKS).");
+                    return fail("The " + cfg.type + " moves the opposite way from its setpoint: check the motor"
+                            + " directions and the encoder sign (run CHECKS).");
                 }
             } else {
                 opposeSince = Double.NaN;
