@@ -24,7 +24,7 @@ Writing **OnBot Java** or **Blocks**? See [OnBot Java and Blocks](#onbot-java-an
 
 4. Build and deploy.
 
-Android Studio keeps working exactly as before: the same Gradle wrapper, the same Run button. `kinetic.gradle` only adds a small build step that packs a copy of your source code and the git commit into the app, so Kinetic can show **which code is on the robot** and download it later.
+Android Studio keeps working exactly as before: the same Gradle wrapper, the same Run button. `kinetic.gradle` only adds a small build step that packs a copy of your source code and the Git commit into the app, so Kinetic can show **which code is on the robot** and download it later.
 
 `kinetic.gradle` is optional. Without it, everything else works, but the robot reports no build: the **Robot** tab of the **Project** card on **Code & Deploy** has nothing to download, and **Build & Deploy** skips its "the robot runs this code" check. Git is optional too: without it, the build info has no commit, and Kinetic compares build times instead.
 
@@ -37,16 +37,16 @@ Building and deploying from Kinetic uses the same tools as Android Studio. Kinet
 | **JDK 17** | Eclipse Temurin 17 (the `.msi`), or the JDK that comes with Android Studio | Eclipse Temurin 17 (the `.pkg` from adoptium.net), or `brew install --cask temurin@17` or `brew install openjdk@17` with Homebrew. Android Studio's bundled JDK also works. |
 | **Android SDK** (builds) | Installed by Android Studio (in `%LOCALAPPDATA%\Android\Sdk`) | Installed by Android Studio (open it once; it goes in `~/Library/Android/sdk`), or `brew install --cask android-commandlinetools`, then `sdkmanager --licenses` and `sdkmanager "platform-tools"` |
 | **adb** (deploys to the robot) | Comes with the Android SDK (platform-tools) | Comes with the Android SDK (platform-tools). `brew install --cask android-platform-tools` installs adb only: enough to deploy, not to build. |
-| **git** (optional) | Git for Windows | The Xcode Command Line Tools: run `xcode-select --install` in Terminal. Homebrew's `brew install git` also works. |
+| **Git** (optional) | Git for Windows | The Xcode Command Line Tools: run `xcode-select --install` in Terminal. Homebrew's `brew install git` also works. |
 | **USB driver** | Sometimes needed for USB deploys: install the Google USB Driver from Android Studio's SDK Manager | Not needed |
 
-On a Mac, Kinetic also looks in Homebrew's folders (`/opt/homebrew` on Apple Silicon, `/usr/local` on Intel), because apps started from the Dock do not see the folders your Terminal adds. Until the Command Line Tools are installed, Kinetic reports git as missing instead of starting Apple's git, which would only open the installer.
+On a Mac, Kinetic also looks in Homebrew's folders (`/opt/homebrew` on Apple Silicon, `/usr/local` on Intel), because apps started from the Dock do not see the folders your Terminal adds. Until the Command Line Tools are installed, Kinetic reports Git as missing instead of starting Apple's Git, which would only open the installer.
 
 ## What you get with no other code
 
 | Feature | How it works |
 |---|---|
-| Telemetry, live and graphable | Every `telemetry.addData("Caption", value)` of every OpMode becomes a topic `Telemetry/Caption` that any widget can show or graph. The Driver Station still gets the same telemetry. |
+| Telemetry, live, and graphable | Every `telemetry.addData("Caption", value)` of every OpMode becomes a topic `Telemetry/Caption` that any widget can show or graph. The Driver Station still gets the same telemetry. |
 | OpMode list and control | Kinetic lists your OpModes and can INIT, START, and STOP them. |
 | Devices and battery | The robot configuration's devices, battery voltage, and (when you turn it on) live motor and servo readings. |
 | Laptop gamepad | A controller plugged into the laptop, or the on-screen one, can act as gamepad 1 or 2. |
@@ -95,7 +95,7 @@ Every call is cheap, thread-safe, and never throws into your code. Name topics a
 
 ### Which field frame?
 
-Tell Kinetic which coordinates your poses and paths use, once, before the first `pose`, `path`, `field`, or `route` call (an `@OnCreateEventLoop` method like the one above is a good place). Without the call, the app assumes Pedro unless someone changes **Settings → Project → Field and robot** on each laptop. Add `Kinetic.setRobotSize(widthIn, lengthIn)` next to it so the field draws your robot at its real size.
+Tell Kinetic which coordinates your poses and paths use, once, before the first `pose`, `path`, `field`, or `route` call (an `@OnCreateEventLoop` method like the one above is a good place). Without the call, the app assumes Pedro unless someone changes **Settings > Project > Field and robot** on each laptop. Add `Kinetic.setRobotSize(widthIn, lengthIn)` next to it so the field draws your robot at its real size.
 
 | Your localization | Call |
 |---|---|
@@ -121,4 +121,4 @@ Deploying an Android Studio build replaces the Robot Controller app, not your pr
 - The Driver Station remains in charge: the DS can stop any OpMode, and a real DS gamepad overrides the laptop gamepad as soon as it moves.
 - If no laptop is connected, Kinetic does nothing except keep a small server waiting.
 - Values saved on the robot from the **Tunables** page are applied at every start until you clear them: see [Values saved on the robot](troubleshooting.md#values-saved-on-the-robot).
-- FTC rules keep laptops off the robot's Wi-Fi during matches: see [At competitions](getting-started.md#at-competitions) for the rules and the steps before an event. Turn on competition mode on the robot (the Driver Station OpMode **Kinetic Competition Mode**) and in the app (**Settings → Network → Competition mode**, which can also tell a connected robot to turn its server off).
+- FTC rules keep laptops off the robot's Wi-Fi during matches: see [At competitions](getting-started.md#at-competitions) for the rules and the steps before an event. Turn on competition mode on the robot (the Driver Station OpMode **Kinetic Competition Mode**) and in the app (**Settings > Network > Competition mode**, which can also tell a connected robot to turn its server off).
