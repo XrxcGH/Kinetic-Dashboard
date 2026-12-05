@@ -19,7 +19,8 @@ npx vite --port 5180 --strictPort   # Vite dev server, http://localhost:5180 (le
 # --hubs 4 --faults all to also check the Hardware page's Hubs card with latched faults and the status bar's fault
 # chip with a brownout (see "What it visits"; the Device tester's trip latches a fault for the chip either way).
 npm run audit:ui -- --quick         # about 3 minutes: 1366x768, plus three pages at 1000x640
-npm run audit:ui                    # full run, about 8 to 10 minutes
+npm run audit:ui                    # full run with 4K (3840x2160), about 25 minutes with the simulator
+npm run audit:ui -- --sizes xxl     # only the 4K combos of the full run, about 3 minutes
 npm run audit:ui -- --matrix        # the full run plus 150 % at every size and the theme sweep (release check)
 npm run audit:ui -- --quick --states competition   # only the competition mode passes
 ```
@@ -52,11 +53,12 @@ Options (after `--`):
 | `--browser PATH` | Edge, then Chrome | Browser executable (or set `UI_AUDIT_BROWSER`) |
 | `--settle MS` | 450 quick / 600 full | Wait after each navigation before measuring |
 | `--headful` | off | Show the browser (for debugging the audit itself) |
-| `--matrix` | off | Full run only: adds every page at 1024x640, 1366x768, 1920x1080, and 2560x1440 at 150 % (and 2560x1440 at 125 %), both themes, and the theme sweep. The whole TITLEBAR-SPEC section 11 matrix; run it before a release |
+| `--matrix` | off | Full run only: adds every page at 1024x640, 1366x768, 1920x1080, 2560x1440, and 3840x2160 at 150 % (and 2560x1440 at 125 %), both themes, and the theme sweep. The whole TITLEBAR-SPEC section 11 matrix; run it before a release |
 | `--sweep` | off | Adds only the theme sweep (also with `--quick`): the Dashboard at 1024x640 x 125 %, both modes, side panel open, once per preset of `src/lib/themePresets.ts`, plus two custom themes (`#f5e56b` linked, and `#1a1a1a` with a `#00ffff` accent) that also visit Settings (THEME-SPEC 5.3) |
 | `--app-settings JSON` | none | App settings seeded into every combo, on top of the standard ones, for example `'{"textInputSendButton":false}'` (or set `UI_AUDIT_APP_SETTINGS`). A key set to `null` is removed, so the app uses its default. For competition mode, use the `competition` state (`--states competition`) instead: seeding `competitionMode` into every combo keeps the connected passes from connecting |
 | `--states a,b` | every state | Only the combos in these robot states: `connected`, `disconnected`, `competition`, `teleop`, and `auto` (`running` is both OpMode passes). Combines with `--quick`, `--pages`, and the rest |
 | `--colored` | off | Only the combos with theme colors: Slate and the light custom primary `#f5e56b` (both modes), the custom `#2f6f8f` / `#e0a040` combos, and with `--sweep` every preset. A targeted run after a theme change. Combines with `--quick`, `--pages`, `--states`, and the rest |
+| `--sizes a,b` | every size | Only the combos at these window sizes, by name: `min` 1000x640, `s` 1024x640, `m` 1366x768, `w` 1600x900, `l` 1920x1080, `xl` 2560x1440, and `xxl` 3840x2160 (4K). For example `--sizes xxl` re-checks 4K alone after a fix. Combines with `--quick`, `--pages`, `--states`, and the rest (the quick run has no `xxl` combo) |
 | `--list` | off | Print the combos the other options select, one JSON line each (id, robot state, theme, size, scale, pages, seeded app settings, and `faultChip`), and exit. Needs no app, simulator, or browser (the simulator is assumed reachable) |
 | `--self-test-lock` | off | Run the OpMode lock through a made-up schedule of page visits, print its trace as one JSON line, and exit (for `tests/uiAuditOpModeLock.test.mjs`). Needs no app, simulator, or browser |
 
@@ -258,9 +260,9 @@ missing is skipped (with a note in the report where it says so), never reported 
 
 | Combination | Quick | Full | `--matrix` adds |
 |---|---|---|---|
-| Window sizes | 1366x768; `min` 1000x640 for Drive Tuning, and for Hardware and Settings (deep) | 1024x640, 1366x768, 1600x900, 1920x1080, 2560x1440 (deep); 1024, 1366, 1920 for the other passes; `min` 1000x640 (Kinetic's smallest window, DEFAULT-TABS-SPEC 9): the Dashboard (deep), Drive Tuning, and Hardware and Settings (deep: the Device tester and Robot health) | |
+| Window sizes | 1366x768; `min` 1000x640 for Drive Tuning, and for Hardware and Settings (deep) | 1024x640, 1366x768, 1600x900, 1920x1080, 2560x1440, 3840x2160 (deep; `xxl`, a 4K monitor at 100 %: the user's rule is no clipping from 1024 px to 4K); 1024, 1366, 1920 for the other passes; `min` 1000x640 (Kinetic's smallest window, DEFAULT-TABS-SPEC 9): the Dashboard (deep), Drive Tuning, and Hardware and Settings (deep: the Device tester and Robot health) | |
 | Themes | dark, light | dark, light | |
-| UI scale | 100 %, 125 % | 100 %, 125 % (1024, 1366, 1920) | 125 % at 2560x1440; 150 % at 1024, 1366, 1920, and 2560 |
+| UI scale | 100 %, 125 % | 100 %, 125 % (1024, 1366, 1920, 3840) | 125 % at 2560x1440; 150 % at 1024, 1366, 1920, 2560, and 3840 |
 | Theme colors | default; custom linked `#f5e56b` (1366x768 light); custom `#2f6f8f` / `#e0a040` (1000x640 light, Hardware and Settings) | default; Slate (1366x768) and custom linked `#f5e56b` (1920x1080), both modes; custom `#2f6f8f` / `#e0a040` (1000x640 light Hardware and Settings, and both `titlebarLevel=4` runs) | the theme sweep: every preset, plus two custom themes, at 1024x640 x 125 % (`--sweep` alone adds just this) |
 | Robot | connected to the simulator, disconnected | the same, at 1024, 1366, and 1920 (disconnected) | |
 | Competition mode | 1366x768, both themes: Dashboard, Drive Station, Settings, Logs & Recordings, and Robot Web Apps, with `competitionMode: true` (no robot connection on purpose) | the same at 1024x640 and 1366x768 | |

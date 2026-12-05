@@ -742,14 +742,22 @@
   top: 0;
 }
 .ab-tl-mark-label {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: none;
 }
-/* A step too short for its name shows no stub of it ("sc…", "W"); its name is in the tooltip and the accessible
-   name, and in the step list. */
+/* A step too short for its name shows no stub of it ("sc…", "W", "Wait 0.2…"); its name is in the tooltip and the
+   accessible name, and in the step list.  The block wraps: a zero-width strut as tall as the block comes first, so a
+   name wider than the block drops to a second line, below the block's clip, at any window width (a wide window,
+   like 4K, makes blocks a little wider than the 40 px rule below but still narrower than their name). */
 .ab-tl-mark:not(.ab-tl-point) {
   container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+}
+.ab-tl-mark:not(.ab-tl-point)::before {
+  content: '';
+  width: 0;
+  height: 100%;
 }
 @container (max-width: 40px) {
   .ab-tl-mark-label {
