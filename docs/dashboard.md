@@ -7,7 +7,7 @@ The **Dashboard** page is a set of tabs. Each tab is a grid of widget cards that
 | Part | What it is |
 |---|---|
 | **Title bar** (the top row of the window) | Kinetic's title bar: the **File**, **Edit**, **View**, **Robot**, and **Help** menus, **Add widget**, and **Settings**. On the Dashboard, each menu starts with the Dashboard's own items (below). |
-| **Tab strip** | The purple bar above the grid: one pill per tab and **+** to add a tab. At its right end are the Dashboard tools: the **Auto tabs** switch, **Lock layout**, **Saved** or **Saving…**, and the side-panel button. |
+| **Tab strip** | The bar above the grid, in your team color: one pill per tab and **+** to add a tab. At its right end are the Dashboard tools: the **Auto tabs** switch, **Lock layout**, **Saved** or **Saving…**, and the side-panel button. |
 | **Grid** | The widgets of the open tab. Widgets snap to its cells. |
 | **Side panel** (right) | **Topics** (everything the robot sends) and **Widgets** (the widget gallery). Hide it when you need the room. |
 
@@ -24,7 +24,7 @@ On the Dashboard, each menu of the title bar starts with the Dashboard's items u
 | **View** | **Side panel** (**Topics**, T, and **Widgets**, A), **Show grid**, **Grid size**, and **Auto tabs** |
 | **Help** | **Dashboard shortcuts** (?), **Dashboard guide** (this page), **Widget reference**, and **Show the getting-started tip** |
 
-**Clear layout…** removes the widgets from every tab after you confirm. The tabs stay, and **Ctrl+Z** brings the widgets back. **File → Manage layouts…** (opens **Settings → Layouts**) and **Help → About Kinetic** are among the items for every page; see [Kinetic's title bar](getting-started.md#kinetics-title-bar).
+**Clear layout…** removes the widgets from every tab after you confirm. The tabs stay, and **Ctrl+Z** brings the widgets back. **File > Manage layouts…** (opens **Settings > Layouts**) and **Help > About Kinetic** are among the items for every page; see [Kinetic's title bar](getting-started.md#kinetics-title-bar).
 
 Every menu works with the keyboard: Alt or F10 opens the menus (Alt+F, Alt+E, Alt+V, Alt+R, and Alt+H open each one), Left and Right move between the menus, Down or Enter opens one, Enter chooses an item, and Esc closes it. On a Mac, F10 opens the menus (Option does not), and Command replaces Ctrl.
 
@@ -77,7 +77,7 @@ Many robots send these only while an OpMode runs, so the cards can appear the fi
 - While your tabs are still exactly as Kinetic made them, the new cards go in by themselves and a note (**Cards added**) says so. **Ctrl+Z** takes them out again.
 - Once you have changed the layout (moved, resized, added, removed, or renamed a card, or locked the layout), Kinetic asks first: the note (**Cards for this robot**) offers **Add cards**, which puts the missing cards in free space on Tuning. It asks once for each kind of card.
 
-**File → Reset to the default layout…** brings these tabs back, sized for the current window and with the Tuning cards for what the connected robot sends. It replaces your tabs after you confirm, and **Ctrl+Z** undoes it. **File → Open the default tabs as a new layout** keeps your tabs and opens the default tabs as a separate layout instead.
+**File > Reset to the default layout…** brings these tabs back, sized for the current window and with the Tuning cards for what the connected robot sends. It replaces your tabs after you confirm, and **Ctrl+Z** undoes it. **File > Open the default tabs as a new layout** keeps your tabs and opens the default tabs as a separate layout instead.
 
 #### New default tabs in an older layout
 
@@ -85,9 +85,9 @@ A layout made by an older version of Kinetic keeps its tabs: Kinetic never redra
 
 | Choice | What happens |
 |---|---|
-| **Open as a new layout** | Saves your tabs, then opens the new tabs as the layout "Kinetic defaults" ("Kinetic defaults 2" and so on when that name is taken). Switch back any time in **Settings → Layouts**. |
+| **Open as a new layout** | Saves your tabs, then opens the new tabs as the layout "Kinetic defaults" ("Kinetic defaults 2" and so on when that name is taken). Switch back any time in **Settings > Layouts**. |
 | **Reset to defaults…** | Replaces your tabs in this layout, after you confirm. **Ctrl+Z** undoes it. |
-| **Keep my tabs** | Changes nothing. **File → Open the default tabs as a new layout** brings the new tabs back later. |
+| **Keep my tabs** | Changes nothing. **File > Open the default tabs as a new layout** brings the new tabs back later. |
 
 ### Automatic tab switching
 
@@ -97,12 +97,12 @@ Right-click a tab and choose under **Open this tab automatically** when it opens
 |---|---|
 | An **Autonomous** OpMode is in INIT or running | The tab set to Autonomous |
 | A **TeleOp** OpMode is in INIT or running | The tab set to TeleOp |
-| A test, tuning, or diagnostic OpMode is in INIT or running (see below) | The tab set to Testing |
+| A test, tuner, or diagnostic OpMode is in INIT or running (see below) | The tab set to Testing |
 | No OpMode | The tab set to **Setup (no OpMode)**, which is the **Setup** tab in the default layout |
 
-An OpMode counts as a test when its name has one of the words Test, Testing, Tester, Check, Tuner, Tuning, Diagnostic, Calibration, or Live, or its group has Test, Testing, Diagnostic, Tuning, or Kinetic. Kinetic matches whole words only (a plural "s" is fine, and `camelCase` and `under_scores` split words), so **Shooter Tuner**, **00 Robot Check**, **DriveTest**, and **Arm_Tests** are tests, but **Contest Auto**, **Fastest Auto**, and **Deliver TeleOp** are not. System OpModes count as tests too. Change the words in **Settings → Developer**.
+An OpMode counts as a test when its name has one of the words Test, Testing, Tester, Check, Tuner, Tuning, Diagnostic, Calibration, or Live, or its group has Test, Testing, Diagnostic, Tuning, or Kinetic. Kinetic matches whole words only (a plural "s" is fine, and `camelCase` and `under_scores` split words), so **Shooter Tuner**, **00 Robot Check**, **DriveTest**, and **Arm_Tests** are tests, but **Contest Auto**, **Fastest Auto**, and **Deliver TeleOp** are not. System OpModes count as tests too. Change the words in **Settings > Developer**.
 
-Clicking a tab yourself pauses the switching until the next OpMode starts or stops (the switch then reads **Auto tabs · paused**). Turn switching off with the **Auto tabs** switch at the right end of the tab strip (or **View → Auto tabs**). Robot code can also switch tabs with `Kinetic.selectTab("Name")`.
+Clicking a tab yourself pauses the switching until the next OpMode starts or stops (the switch then reads **Auto tabs · paused**). Turn switching off with the **Auto tabs** switch at the right end of the tab strip (or **View > Auto tabs**). Robot code can also switch tabs with `Kinetic.selectTab("Name")`.
 
 ## Widgets
 
@@ -116,14 +116,14 @@ The layout is unlocked by default: you can move and resize widgets at any time.
 | Move | Drag the widget's title bar. Widgets snap to the grid and never overlap. |
 | Resize | Drag any edge or corner of the widget. A badge shows the new size in cells (for example 4 × 3). |
 | Rename | Double-click the title (or press **F2** on the focused widget). |
-| Change settings | The gear (⚙) in the title bar, or **Enter** on the focused widget. Every widget has a title, a size, and an update period (how often it redraws; by default the period set in **Settings → Network**). |
+| Change settings | The gear (⚙) in the title bar, or **Enter** on the focused widget. Every widget has a title, a size, and an update period (how often it redraws; by default the period set in **Settings > Network**). |
 | More actions | The **⋯** in the title bar (or right-click the widget): settings, duplicate, copy, show the value as another widget, move to another tab, and remove. |
 | Select several | Click a title bar to select a widget, **Shift**+click to add more, or **Ctrl+A** for all. A bar at the bottom offers Duplicate, Copy, and Remove. |
 | Use the keyboard | **Tab** to a widget, **Space** to select it, then the arrow keys move it one cell and **Shift**+arrow resizes it. |
 | Remove | The **×** in the title bar, or select widgets and press **Delete**. |
 | Copy | Duplicate, or copy and paste (also onto another tab). |
 | Undo or redo | **Ctrl+Z**, and **Ctrl+Y** (or **Ctrl+Shift+Z**). |
-| Lock | Click **Lock layout** at the right end of the tab strip (or **Edit → Lock layout**, or press **L**). Widgets cannot be moved, resized, added, or removed by accident, but buttons, sliders, and choosers still work. The button then reads **Locked**; click it or press **L** again to unlock. Kinetic remembers the lock. |
+| Lock | Click **Lock layout** at the right end of the tab strip (or **Edit > Lock layout**, or press **L**). Widgets cannot be moved, resized, added, or removed by accident, but buttons, sliders, and choosers still work. The button then reads **Locked**; click it or press **L** again to unlock. Kinetic remembers the lock. |
 
 The gear, **⋯**, and **×** appear when you point at a widget or focus it. While the robot is disconnected, a widget with nothing to show says **Waiting for the robot** in its body; one that already shows values keeps them, slightly dimmed. A widget whose topic the robot does not send says so, with a **Choose topic** button. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
 
@@ -133,11 +133,11 @@ A **List layout** (in the **Layout** category of the Widgets tab) is a card that
 
 ### The grid
 
-**View → Grid size** sets the size of one cell: Compact (48 px), Cozy (56 px), Standard (64 px, the default), Large (80 px), Extra large (96 px), or Giant (128 px). Smaller cells place widgets more precisely. Widgets keep their cell positions when you change it. **View → Show grid** turns the faint grid lines on or off. Both are also in **Settings → Appearance**.
+**View > Grid size** sets the size of one cell: Compact (48 px), Cozy (56 px), Standard (64 px, the default), Large (80 px), Extra large (96 px), or Giant (128 px). Smaller cells place widgets more precisely. Widgets keep their cell positions when you change it. **View > Show grid** turns the faint grid lines on or off. Both are also in **Settings > Appearance**.
 
 ## The side panel
 
-The side panel on the right has two tabs. Show or hide it with the side-panel button at the right end of the tab strip, or from **View → Side panel**. **T** shows or hides the Topics tab, and **A** (or **Add widget**) opens the Widgets tab with the search box ready. Drag its left edge to make it wider or narrower (double-click the edge to reset the width). Kinetic remembers whether it is open, which tab is showing, and its width.
+The side panel on the right has two tabs. Show or hide it with the side-panel button at the right end of the tab strip, or from **View > Side panel**. **T** shows or hides the Topics tab, and **A** (or **Add widget**) opens the Widgets tab with the search box ready. Drag its left edge to make it wider or narrower (double-click the edge to reset the width). Kinetic remembers whether it is open, which tab is showing, and its width.
 
 ### Topics
 
@@ -155,7 +155,7 @@ Where topics come from:
 
 ### Widgets
 
-The **Widgets** tab is the widget gallery: search, categories (Values, Graphs, Inputs, Robot, Field & Vision, Tuning, and Layout), and one card per widget with its icon, name, one-line description, and default size. See the [widget reference](widgets.md) for what each one shows.
+The **Widgets** tab is the widget gallery: search, categories (Values, Graphs, Inputs, Robot, Field & vision, Tuning, and Layout), and one card per widget with its icon, name, one-line description, and default size. See the [widget reference](widgets.md) for what each one shows.
 
 ## Layouts
 
@@ -163,13 +163,13 @@ Kinetic saves the layout on this laptop by itself as you change it. The right en
 
 | Action | Where |
 |---|---|
-| Save now | **File → Save now** (Ctrl+S) |
-| Save a copy as a JSON file (to share or commit) | **File → Save a copy as a file…** (Ctrl+Shift+S) |
-| Open a layout JSON file from this laptop (replaces your tabs; Ctrl+Z undoes it) | **File → Open from a file…** (Ctrl+O) |
-| Add the tabs from a file to your own | **File → Import tabs from a file…** |
-| Export one tab | Right-click the tab → **Export tab as JSON…** |
-| Store the layout on the robot | **File → Upload to robot** |
-| Load the layout stored on the robot | **File → Download from robot…** (Ctrl+D) |
+| Save now | **File > Save now** (Ctrl+S) |
+| Save a copy as a JSON file (to share or commit) | **File > Save a copy as a file…** (Ctrl+Shift+S) |
+| Open a layout JSON file from this laptop (replaces your tabs; Ctrl+Z undoes it) | **File > Open from a file…** (Ctrl+O) |
+| Add the tabs from a file to your own | **File > Import tabs from a file…** |
+| Export one tab | Right-click the tab, then choose **Export tab as JSON…** |
+| Store the layout on the robot | **File > Upload to robot** |
+| Load the layout stored on the robot | **File > Download from robot…** (Ctrl+D) |
 
 **Upload to robot** stores the layout on the Control Hub, so any laptop that connects can download the team's layout. **Download from robot…** asks how to combine it with yours:
 
@@ -181,11 +181,11 @@ Kinetic saves the layout on this laptop by itself as you change it. The right en
 
 **Ctrl+Z** undoes a download. A layout can also ship in the APK as the asset `kinetic/layout.json`; the robot serves it when no uploaded layout exists.
 
-**Settings → Layouts** (or **File → Manage layouts…**) keeps several named layouts on this laptop, for example one per driver, robot, or event. Load, rename, export, or delete them there, save the current one under a new name, open one from a file, and download from or upload to the robot.
+**Settings > Layouts** (or **File > Manage layouts…**) keeps several named layouts on this laptop, for example one per driver, robot, or event. Load, rename, export, or delete them there, save the current one under a new name, open one from a file, and download from or upload to the robot.
 
 ## Keyboard shortcuts
 
-Press **?** on the Dashboard for the full list (it is also in **Settings → Shortcuts**). On a Mac, press **Command (⌘)** wherever this page says **Ctrl**; Kinetic shows its shortcuts that way there. The most useful ones:
+Press **?** on the Dashboard for the full list (it is also in **Settings > Shortcuts**). On a Mac, press **Command (⌘)** wherever this page says **Ctrl**; Kinetic shows its shortcuts that way there. The most useful ones:
 
 | Keys | Action |
 |---|---|

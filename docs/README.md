@@ -11,7 +11,7 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 | [Getting started](getting-started.md) | You are opening Kinetic for the first time: install, connect, and a tour of the window and Kinetic's title bar. |
 | [Put Kinetic in your robot code](robot-setup.md) | Your robot code does not have the Kinetic library yet (any Android Studio FTC project; [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks) too). |
 | [Without the Kinetic library](getting-started.md#without-the-kinetic-library) | You want to try Kinetic before changing your robot code. |
-| [Test day](test-day.md) | You are about to run a checklist such as `docs/TEST_DAY.md`. |
+| [Test Day](test-day.md) | You are about to run a checklist such as `docs/TEST_DAY.md`. |
 
 ## Using Kinetic
 
@@ -23,16 +23,16 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 | [Practice Match](practice-match.md) | Running and scoring a practice match with your season rules: the AUTO, transition, and TELEOP clock, following the robot's OpMode, the scorer and its review, robot events, saving, exporting, and the practice log. |
 | [Controllers](controllers.md) | Testing controllers (a button checklist, stick drift, and the Driver Station path to the robot), labeling what each button does, sharing the labels with your team, exporting a controller sheet as a PNG, and the match rules for controllers and Kinetic. |
 | [Tuning](tuning.md) | Live constants with their labels, units, and ranges, saving them on the robot, a snapshot of tuned values, writing them back into the code, and the PID and flywheel tuners. |
-| [Shooter and vision](shooter-vision.md) | For robots with a shooter or a Limelight: the Limelight view, shot table builder, flywheel tuning, and the trajectory estimate. |
-| [Autos and the field](autos-field.md) | The 2D field, the planned route and how to read it, tag fix vs odometry, odometry checks, picking and running autos, and exporting routes as PNG images. |
+| [Shooter & Vision](shooter-vision.md) | For robots with a shooter or a Limelight: the Limelight view, shot table builder, flywheel tuning, and the trajectory estimate. |
+| [Autos & Field](autos-field.md) | The 2D field, the planned route and how to read it, a tag fix versus odometry, odometry checks, picking and running autos, and exporting routes as PNG images. |
 | [Auto Builder](auto-builder.md) | Drawing paths on the field, robot size and speed limits, no-go areas and collision warnings, building autos from paths, waits, named commands, and groups, sending them to the robot without a redeploy, and tuning the path follower. |
 | [Drive Tuning](drive-tuning.md) | Measuring your drivetrain step by step (directions, encoders, track width, feedforward, and more) for Pedro Pathing, Road Runner, or Kinetic's follower, applying the values live, writing them into your code, and checking the result. |
 | [Mechanisms](mechanisms.md) | Setting up and tuning a lift, arm, turret, flywheel, roller, or servo one step at a time (type and devices, calibrate, check, tune, and save), with safety limits, volt gains, the feedforward forms, run mode, homing, and troubleshooting. |
 | [Hardware](hardware.md) | Robot health (hub voltage, current, and temperature, hub LED codes, faults, the laptop link and power, and the loop time), configured devices, the name check, live readings, the device tester with its current limit, and its sign check, paired-motor nudge, and servo range finder. |
 | [Code Editor](code-editor.md) | Editing Java, Markdown, and images in Kinetic; suggestions, error checks, and a compile Check. |
-| [Code and deploy](code-deploy.md) | Getting code from GitHub, a folder, or the robot; branches and older versions; building; deploying over Wi-Fi or USB. |
-| [Logs and replay](logs-replay.md) | The Kinetic log, the robot's logs over Wi-Fi or USB with saved searches, recordings with their events and marks, and replaying a recording through every widget, with match phases. |
-| [Robot web apps](integrations.md) | The Robot Controller console, FTC Dashboard and Panels, the Pedro Pathing tuner and Limelight UI if your robot uses them, Android Studio, and VS Code. |
+| [Code & Deploy](code-deploy.md) | Getting code from GitHub, a folder, or the robot; branches and older versions; building; deploying over Wi-Fi or USB. |
+| [Logs & Recordings](logs-replay.md) | The Kinetic log, the robot's logs over Wi-Fi or USB with saved searches, recordings with their events and marks, and replaying a recording through every widget, with match phases. |
+| [Robot Web Apps](integrations.md) | The Robot Controller console, FTC Dashboard and Panels, the Pedro Pathing tuner and Limelight UI if your robot uses them, Android Studio, and VS Code. |
 | [Settings](settings.md) | Your team number and name, the robot address, competition mode, robot health, update rates, the mode (Ink or Paper), the window and its title bar (including fitting beside the FTC Driver Station), the theme colors (presets, or your own primary and accent), corners, grid, named layouts, the project folder, season rules, and advanced options. |
 | [Season packs](seasons.md) | How season rules work: where packs come from, which one is active, the format, how to update one after a Team Update, and how to add a season. |
 
@@ -56,4 +56,4 @@ Its center is the Dashboard: tabs of widget cards that you drag, resize from any
 - **The Driver Station stays the emergency stop.** Keep it in someone's hands whenever the robot can move. Kinetic's STOP buttons are a convenience, not a replacement.
 - Put the robot **on blocks** before using the device tester or spinning mechanisms from the laptop.
 - Kinetic changes the robot only when you ask it to: tuned values, OpMode commands, the laptop gamepad, and the device tester.
-- Kinetic is for practice, test days, and the pit, never during matches: turn on competition mode before an event, on the robot and in the app (**Settings → Network**). See [At competitions](getting-started.md#at-competitions) and [Match rules](controllers.md#match-rules).
+- Kinetic is for practice, test days, and the pit, never during matches: turn on competition mode before an event, on the robot and in the app (**Settings > Network**). See [At competitions](getting-started.md#at-competitions) and [Match rules](controllers.md#match-rules).
