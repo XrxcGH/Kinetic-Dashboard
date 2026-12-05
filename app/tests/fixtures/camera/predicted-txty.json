@@ -1,0 +1,124 @@
+{
+  "format": "kinetic.cameraFixture/1",
+  "about": "Shared fixture for field/cameraModel.ts (VISION-TOOLS-SPEC 4.2, item 8 plan S3 and C5). Used by tests/robot3d/cameraModel.test.mjs now and by VISION 7c S12 (txTyToPixel) later.",
+  "frame": "pedro: inches, origin at the red / audience inside corner of the perimeter, z up from the tile top; headings and yaw in degrees, counterclockwise from +x",
+  "convention": "sim (KineticSim Limelight block): tx = -(bearing - camera yaw), right positive; ty = atan2(target z - camera z, horizontal distance) - camera pitch, up positive; degrees; a camera rolled 180 degrees (CAMERA_RESULTS_ROLLED_180) negates both. Not yet checked against a real Limelight (VISION V2(g)).",
+  "sources": {
+    "field": "fieldcad/verified.md section 2 and finding 2 (dimensions only, no CAD geometry): RED audience cell (red1, UP) sticker center (57.932, 57.787, 49.666), normal (0, -0.5, -0.866); BLUE far cell (blue2, UP) sticker center (83.432, 83.561, 49.666), normal (0, 0.5, -0.866); field side 141.348",
+    "mount": "the simulator's example robot (robot/sim BioBuzzConstants.Vision): camera 3.655 in behind the tracking point, centered, 14.25 in up, yaw 180 (looking backward), pitch 40 up, results rolled 180",
+    "expected": "computed with a line-for-line port of the KineticSim formula; the red start values match verified.md finding 2 (44.362 in, 38.60 deg, ty -1.40 before the roll, incidence 21.4 deg). Incidence uses the normal scaled to unit length (the rounded 0.866 is 2e-5 short), which the sim does not do: at these poses the two differ by under 0.02 deg (more when nearly head-on)"
+  },
+  "camera": { "preset": "limelight3a", "hfovDeg": 54.5, "vfovDeg": 42, "resolution": [640, 480] },
+  "mount": { "xIn": -3.655, "yIn": 0, "zIn": 14.25, "yawDeg": 180, "pitchDeg": 40, "rollDeg": 180 },
+  "toleranceDeg": 0.01,
+  "toleranceIn": 0.001,
+  "cases": [
+    {
+      "id": "red-start",
+      "note": "RED anchor start: on the HIVE axis, front touching the audience wall, facing the wall; the camera looks back at the red audience sticker",
+      "robotPose": { "x": 57.924, "y": 9.77, "headingDeg": -90 },
+      "target": [57.932, 57.787, 49.666],
+      "targetNormal": [0, -0.5, -0.866],
+      "expect": {
+        "cameraIn": [57.924, 13.425, 14.25],
+        "cameraYawDeg": 90,
+        "horizontalIn": 44.362,
+        "elevationDeg": 38.6018,
+        "txDegBeforeRoll": 0.0103,
+        "tyDegBeforeRoll": -1.3982,
+        "txDeg": -0.0103,
+        "tyDeg": 1.3982,
+        "incidenceDeg": 21.3975
+      }
+    },
+    {
+      "id": "blue-start",
+      "note": "The half-turn image of red-start (the field's 180 degree symmetry): the camera looks at the blue far sticker",
+      "robotPose": { "x": 83.424, "y": 131.578, "headingDeg": 90 },
+      "target": [83.432, 83.561, 49.666],
+      "targetNormal": [0, 0.5, -0.866],
+      "expect": {
+        "cameraIn": [83.424, 127.923, 14.25],
+        "cameraYawDeg": -90,
+        "horizontalIn": 44.362,
+        "elevationDeg": 38.6018,
+        "txDegBeforeRoll": -0.0103,
+        "tyDegBeforeRoll": -1.3982,
+        "txDeg": 0.0103,
+        "tyDeg": 1.3982,
+        "incidenceDeg": 21.3975
+      }
+    },
+    {
+      "id": "red-start-turned",
+      "note": "The red start position turned 20 degrees clockwise: the sticker moves to one side of the image",
+      "robotPose": { "x": 57.924, "y": 9.77, "headingDeg": -110 },
+      "target": [57.932, 57.787, 49.666],
+      "targetNormal": [0, -0.5, -0.866],
+      "expect": {
+        "cameraIn": [59.1741, 13.2046, 14.25],
+        "cameraYawDeg": 70,
+        "horizontalIn": 44.5997,
+        "elevationDeg": 38.4526,
+        "txDegBeforeRoll": -21.5959,
+        "tyDegBeforeRoll": -1.5474,
+        "txDeg": 21.5959,
+        "tyDeg": 1.5474,
+        "incidenceDeg": 21.5704
+      }
+    },
+    {
+      "id": "red-left-of-axis",
+      "robotPose": { "x": 48, "y": 16, "headingDeg": -105 },
+      "target": [57.932, 57.787, 49.666],
+      "targetNormal": [0, -0.5, -0.866],
+      "expect": {
+        "cameraIn": [48.946, 19.5305, 14.25],
+        "cameraYawDeg": 75,
+        "horizontalIn": 39.2977,
+        "elevationDeg": 42.0259,
+        "txDegBeforeRoll": -1.7815,
+        "tyDegBeforeRoll": 2.0259,
+        "txDeg": 1.7815,
+        "tyDeg": -2.0259,
+        "incidenceDeg": 19.7189
+      }
+    },
+    {
+      "id": "red-right-of-axis",
+      "robotPose": { "x": 70, "y": 20, "headingDeg": -75 },
+      "target": [57.932, 57.787, 49.666],
+      "targetNormal": [0, -0.5, -0.866],
+      "expect": {
+        "cameraIn": [69.054, 23.5305, 14.25],
+        "cameraYawDeg": 105,
+        "horizontalIn": 36.0168,
+        "elevationDeg": 44.5181,
+        "txDegBeforeRoll": -2.987,
+        "tyDegBeforeRoll": 4.5181,
+        "txDeg": 2.987,
+        "tyDeg": -4.5181,
+        "incidenceDeg": 18.863
+      }
+    },
+    {
+      "id": "red-close-upright",
+      "note": "A camera mounted upright (roll 0): the published values equal the values before the roll",
+      "mount": { "xIn": -3.655, "yIn": 0, "zIn": 14.25, "yawDeg": 180, "pitchDeg": 40, "rollDeg": 0 },
+      "robotPose": { "x": 57.924, "y": 30, "headingDeg": -90 },
+      "target": [57.932, 57.787, 49.666],
+      "targetNormal": [0, -0.5, -0.866],
+      "expect": {
+        "cameraIn": [57.924, 33.655, 14.25],
+        "cameraYawDeg": 90,
+        "horizontalIn": 24.132,
+        "elevationDeg": 55.73,
+        "txDegBeforeRoll": 0.019,
+        "tyDegBeforeRoll": 15.73,
+        "txDeg": 0.019,
+        "tyDeg": 15.73,
+        "incidenceDeg": 4.2693
+      }
+    }
+  ]
+}
