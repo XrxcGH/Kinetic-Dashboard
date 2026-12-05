@@ -139,8 +139,17 @@ public class MechanismTestsTest {
         p.stopOutputs();
         assertFalse(tests.busy());
         assertNotNull(tests.create("NUDGE"));
-        assertEquals(8, MechanismTests.KINDS.size());
+        assertEquals(12, MechanismTests.KINDS.size());
         for (String k : MechanismTests.KINDS) assertTrue(MechanismTests.isKind(k));
+        // Phase 2 moved the flywheel and roller tests out of RESERVED: none is refused as reserved now
+        for (String k : new String[] {"MAX_SPEED", "EXERCISE", "BURST", "COAST"}) {
+            assertTrue(k, MechanismTests.isKind(k));
+            assertFalse(k, MechanismTests.RESERVED.contains(k));
+        }
+        assertTrue(MechanismTests.RESERVED.isEmpty());
+        assertEquals(11, MechanismTests.CHECK_IDS.size());
+        assertTrue(MechanismTests.CHECK_IDS.contains("zeroPowerFloat"));
+        assertTrue(MechanismTests.CHECK_IDS.contains("countedVsFed"));
     }
 
     @Test
