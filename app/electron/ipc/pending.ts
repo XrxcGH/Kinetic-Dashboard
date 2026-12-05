@@ -17,7 +17,7 @@
 import type { Handler } from './util';
 
 /** What every pending channel rejects with. */
-export const PENDING_MESSAGE = 'Not available in this version of Kinetic';
+export const PENDING_MESSAGE = 'Not available in this version of Kinetic.';
 
 const pending: Handler = () => Promise.reject(new Error(PENDING_MESSAGE));
 

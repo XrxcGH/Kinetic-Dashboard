@@ -917,7 +917,7 @@ export default function MechanismsPage() {
             <button type="button" className="btn primary small" onClick={startDraft}>
               <Icon name="plus" size={14} /> New mechanism
             </button>
-            <button type="button" className="btn small" onClick={() => navigate('hardware')} title="Hardware: the robot's configured devices and the device tester">
+            <button type="button" className="btn small" onClick={() => navigate('hardware')} title="Hardware: the robot's configured devices and the Device Tester">
               <Icon name="cpu" size={14} /> See the robot&rsquo;s devices
             </button>
           </div>

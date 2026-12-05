@@ -10,7 +10,7 @@
 //   - the robot app runs without the Kinetic library (the store's `noLibrary`, set when a failed connection finds the
 //     Robot Controller app answering on port 8080 but nothing on the Kinetic port; plain telemetry, Blocks, OnBot
 //     Java): say so, and offer to install it (Code & Deploy), how to add it (Help), and the Robot Controller console;
-//   - not reachable: "Not connected", connect from the bar above, and the robot code needs the Kinetic library.
+//   - not reachable: "Not connected", connect from the top bar, and the robot code needs the Kinetic library.
 // A robot that has the library (and connects) never sees the last two.
 import type { ReactNode } from 'react';
 import { navigate, openDoc, SETUP_DOC } from '../lib/nav';
@@ -86,7 +86,7 @@ export function useNotConnectedText(what: string): NotConnectedText {
         noLibrary,
         competition,
         title: 'Not connected',
-        hint: `Connect to the robot from the bar above to see ${what}. The robot's code needs the ${PRODUCT} robot library.`,
+        hint: `Connect to the robot from the top bar to see ${what}. The robot's code needs the ${PRODUCT} robot library.`,
       };
 }
 

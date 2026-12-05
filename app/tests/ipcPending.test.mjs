@@ -1,5 +1,5 @@
 // Pending IPC channels (PARALLEL-SCHEDULE-3 A5): channels typed in shared/ipc.ts before any lane builds them have a
-// stub in electron/ipc/pending.ts that rejects with "Not available in this version of Kinetic".  This test checks that
+// stub in electron/ipc/pending.ts that rejects with "Not available in this version of Kinetic."  This test checks that
 // every stub rejects with that message, that the contract, the real handlers, and the stubs line up (no channel both
 // pending and real, none missing, no stub outside the contract), and that no file under app/src calls a pending channel.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
@@ -52,7 +52,7 @@ function realChannels() {
 
 test('every pending channel rejects with the pending message', async () => {
   assert.ok(PENDING.length > 0);
-  assert.equal(PENDING_MESSAGE, 'Not available in this version of Kinetic');
+  assert.equal(PENDING_MESSAGE, 'Not available in this version of Kinetic.');
   for (const ch of PENDING) {
     await assert.rejects(Promise.resolve().then(() => PENDING_HANDLERS[ch]('x', 1)), (e) => e instanceof Error && e.message === PENDING_MESSAGE, ch);
   }

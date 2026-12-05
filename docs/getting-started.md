@@ -74,16 +74,16 @@ From top to bottom, the window has:
 | **Drive Station** | Choose an OpMode, then INIT, START, and STOP from the laptop; see the telemetry in large type; drive with a laptop gamepad. |
 | **Controllers** | Test controllers and label what each button does: a button checklist, a stick drift check, and a printable controller sheet. See [Controllers](controllers.md). |
 | **Test Day** | Run your Markdown checklist with live values, notes, and a report. |
-| **Hardware** | Robot health (each hub's voltage, current, and temperature, the laptop link and power, and the loop time), every configured device, a name check, live readings, and a device tester. See [Hardware](hardware.md). |
+| **Hardware** | Robot health (each hub's voltage, current, and temperature, the laptop link and power, and the loop time), every configured device, a name check, live readings, and the Device Tester. See [Hardware](hardware.md). |
 | **Tunables** | Change constants while the robot runs; write them back into your code. |
-| **Shooter & Vision** | For robots with a camera or a shooter: the camera and aim readout, shot table, flywheel tuning, and trajectory. It is in the menu only when your robot has one of them (see [Shooter and vision](shooter-vision.md#when-the-page-appears)). |
+| **Shooter & Vision** | For robots with a camera or a shooter: the camera and aim readout, shot table, flywheel tuning, and trajectory. It is in the menu only when your robot has one of them (see [Shooter & Vision](shooter-vision.md#when-the-page-appears)). |
 | **Autos & Field** | Pick a route, run the auto, and watch the robot on the field. |
 | **Auto Builder** | Draw paths on the field and chain them into autos; send them to the robot without a redeploy. See [Auto Builder](auto-builder.md). |
 | **Drive Tuning** | Measure your drivetrain and tune its constants, step by step, for your drive library, then write them into your code. See [Drive Tuning](drive-tuning.md). |
 | **Code Editor** | Edit your robot code in Kinetic: Java with suggestions and wavy error lines, a compile Check, Markdown as a document (and PDF), and images. See [Code Editor](code-editor.md). |
-| **Code & Deploy** | Get code (GitHub, a folder, or the robot), switch branches or test an older commit, build, and deploy (Android Studio projects). See [Code and deploy](code-deploy.md). |
+| **Code & Deploy** | Get code (GitHub, a folder, or the robot), switch branches or test an older commit, build, and deploy (Android Studio projects). See [Code & Deploy](code-deploy.md). |
 | **Robot Web Apps** | The robot's own web pages inside Kinetic: the Robot Controller console, and FTC Dashboard, Panels, the Pedro Pathing tuner, or the Limelight UI if your robot uses them. |
-| **Logs & Recordings** | The Kinetic log and the robot's own logs (over Wi-Fi or a USB cable); record a session and replay it later. See [Logs and replay](logs-replay.md). |
+| **Logs & Recordings** | The Kinetic log and the robot's own logs (over Wi-Fi or a USB cable); record a session and replay it later. See [Logs & Recordings](logs-replay.md). |
 | **Help** | These guides. |
 | **Settings** | Your team number, the robot address, the mode and theme colors, layouts, the project folder, and shortcuts. See [Settings](settings.md). |
 
@@ -150,7 +150,7 @@ You can install the app and use parts of it before the library is in your robot 
 - Live telemetry, graphs, the field, the camera, and every other widget that shows robot values.
 - INIT, START, and STOP from the laptop, the match timer following the OpMode, automatic tab switching, and the laptop gamepad.
 - The **Robot** source of the Controllers page (the Driver Station's controllers as the robot gets them) and labels declared in robot code.
-- Tunables, the hardware list and name check, the hardware monitor, robot health, the device tester, and Drive Tuning.
+- Tunables, the hardware list and name check, the hardware monitor, robot health, the Device Tester, and Drive Tuning.
 - Recording new sessions, the robot log over Wi-Fi, and the **Robot** tab of the **Project** card on **Code & Deploy** (the code that is deployed).
 
 If your code already uses **FTC Dashboard** (for example with Road Runner) or **Panels**, they keep working next to Kinetic, with or without the library: open them on **Robot Web Apps**.

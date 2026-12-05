@@ -106,7 +106,7 @@ REV Hardware Client and Kinetic's **Code & Deploy** page both talk to the robot 
 
 1. Quit REV Hardware Client.
 2. Deploy again from **Code & Deploy**. If it still fails, unplug the USB cable and plug it in again, or click **Connect** again for Wi-Fi.
-3. When you need REV Hardware Client again (for firmware updates or hub settings), finish deploying first, then start it from **Robot Web Apps > Desktop tools** (see [Tools on this laptop](integrations.md#tools-on-this-laptop)).
+3. When you need REV Hardware Client again (for firmware updates or hub settings), finish deploying first, then start it from **Robot Web Apps > Desktop tools** (see [Tools and docs](integrations.md#tools-and-docs)).
 
 ## Build and deploy tools on a Mac
 
@@ -173,9 +173,9 @@ The Hubs card shows **✕ Not responding** on a hub, the fault chip shows **Hub 
 
 A hub that drops out now and then often points to a loose cable or static (see [ESD and wiring](#esd-and-wiring)). REV's [Expansion Hub troubleshooting](https://docs.revrobotics.com/duo-control/troubleshooting-the-control-system/expansion-hub-troubleshooting) and [Control Hub troubleshooting](https://docs.revrobotics.com/duo-control/troubleshooting-the-control-system/control-hub-troubleshooting) cover more cases.
 
-## The device tester stopped
+## The Device Tester stopped
 
-The device tester's guard stopped a test: the **Hardware** page shows a red **Fault** banner, the hold buttons read **Clear the fault to run again**, and the status bar's fault chip shows **Test stopped** (see [Current limit and faults](hardware.md#current-limit-and-faults)). The banner and the Driver Station's telemetry say which kind of trip it was:
+The Device Tester's guard stopped a test: the **Hardware** page shows a red **Fault** banner, the hold buttons read **Clear the fault to run again**, and the status bar's fault chip shows **Test stopped** (see [Current limit and faults](hardware.md#current-limit-and-faults)). The banner and the Driver Station's telemetry say which kind of trip it was:
 
 | The banner starts with | What happened | What to do |
 |---|---|---|

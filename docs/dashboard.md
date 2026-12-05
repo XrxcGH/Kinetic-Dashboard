@@ -7,7 +7,7 @@ The **Dashboard** page is a set of tabs. Each tab is a grid of widget cards that
 | Part | What it is |
 |---|---|
 | **Title bar** (the top row of the window) | Kinetic's title bar: the **File**, **Edit**, **View**, **Robot**, and **Help** menus, **Add widget**, and **Settings**. On the Dashboard, each menu starts with the Dashboard's own items (below). |
-| **Tab strip** | The bar above the grid, in your team color: one pill per tab and **+** to add a tab. At its right end are the Dashboard tools: the **Auto tabs** switch, **Lock layout**, **Saved** or **Saving…**, and the side-panel button. |
+| **Tab strip** | The bar above the grid, in the theme's primary color (see [Theme](settings.md#theme)): one pill per tab and **+** to add a tab. At its right end are the Dashboard tools: the **Auto tabs** switch, **Lock layout**, **Saved** or **Saving…**, and the side-panel button. |
 | **Grid** | The widgets of the open tab. Widgets snap to its cells. |
 | **Side panel** (right) | **Topics** (everything the robot sends) and **Widgets** (the widget gallery). Hide it when you need the room. |
 

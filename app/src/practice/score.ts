@@ -235,7 +235,7 @@ function stackSpecOf(spec: SeasonPack | Achievement | StackSpec): StackSpec | un
 }
 
 /**
- * The owner of a stack (bottom to top element refs): the alliance of the top-most owner element (BIOBUZZ: the top-most
+ * The owner of a stack (bottom to top element refs): the alliance of the topmost owner element (BIOBUZZ: the topmost
  * NECTAR's color, whoever placed it). Null when no owner element is in the stack. `spec` is the pack (its first stack
  * achievement), the achievement, or its `stack` block.
  */

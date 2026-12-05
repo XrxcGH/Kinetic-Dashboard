@@ -553,7 +553,7 @@ function ServoRange({ name, kinetic: k, issues, dispatch, footer }: MechStepProp
       </div>
       <section className="mx-card" aria-labelledby={`${id}-tester`} data-mech-servo-tester>
         <h3 id={`${id}-tester`} className="mx-card-title">
-          Device tester
+          Device Tester
         </h3>
         <p className="mx-note" id={`${id}-why`}>
           <Icon name="info" size={16} />
@@ -633,11 +633,11 @@ function useTesterGate(): { reason: string | null; text: string; action: ReactNo
     };
   if (!active)
     return {
-      reason: 'INIT the device tester first',
+      reason: 'INIT the Device Tester first',
       text: `The servo moves through "${DEVICE_TESTER_OPMODE}". INIT it to jog and mark the servo; a servo holds its position, so keep hands clear.`,
       action: (
         <button type="button" className={`btn primary small ${busy === 'init' ? 'busy' : ''}`} disabled={!!busy} onClick={() => void act('init', DEVICE_TESTER_OPMODE)} data-mech-tester-init>
-          <Icon name="play" size={14} /> INIT the device tester
+          <Icon name="play" size={14} /> INIT the Device Tester
         </button>
       ),
       faulted,
@@ -647,7 +647,7 @@ function useTesterGate(): { reason: string | null; text: string; action: ReactNo
     text: `"${DEVICE_TESTER_OPMODE}" is ${state?.state === 'RUNNING' ? 'running' : 'in INIT'}. Stop it when you are done, before the next test.`,
     action: (
       <button type="button" className={`btn small ${busy === 'stop' ? 'busy' : ''}`} disabled={!!busy} onClick={() => void act('stop')} data-mech-tester-stop>
-        <Icon name="stop" size={14} /> Stop the device tester
+        <Icon name="stop" size={14} /> Stop the Device Tester
       </button>
     ),
     faulted,

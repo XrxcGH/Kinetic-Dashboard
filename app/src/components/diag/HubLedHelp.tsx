@@ -58,7 +58,7 @@ export const LED_CODES: readonly LedCode[] = [
   {
     led: 'Dark, or no answer after a failed update',
     meaning: "Not listed on REV's LED page.",
-    todo: "Use REV Hardware Client 2 and REV's Expansion Hub troubleshooting.",
+    todo: "Use REV Hardware Client and REV's Expansion Hub troubleshooting.",
   },
 ];
 

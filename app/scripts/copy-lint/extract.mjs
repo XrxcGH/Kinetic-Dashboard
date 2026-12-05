@@ -28,15 +28,19 @@
 //
 // What is visible text (item 6 plan §2.1; C2 lists the code that a raw grep confuses with copy):
 //   TypeScript (ts.createSourceFile only: no program, no type check, so the whole repo extracts in well under 5 s)
-//     - JSX text, with the JSX whitespace rule; inline children (b, strong, em, a, span, ...) join their parent's text,
+//     - JSX text, with the JSX whitespace rule; inline children (b, strong, em, a, span, ...) join their parent's text
+//       (with a space where an element starts or ends a line: React drops that line break, and the layout shows the
+//       parts apart; not before closing punctuation or after a slash or an opening bracket, where the text attaches),
 //       {expressions} read as X, <code>, <kbd>, <pre>, <samp>, <script>, and <style> are never text; an aria-hidden
 //       inline child is left out of the run (a glyph is dropped, words are an item of their own);
 //     - JSX attributes and object properties (and destructuring or parameter defaults) named title, aria-label,
-//       aria-description, placeholder, alt, label, text, desc, description, hint, help, message, fix, empty, tooltip, and name
-//       (name only when the value contains a space), and camelCase keys ending in Label, Title, Hint, Message, Tooltip,
-//       Desc, Description, Help, or Text (okLabel, emptyText); a title attribute on a DOM element is a tooltip (sentence);
-//     - the first argument of toast*, notify*, askText, askConfirm, confirm, fail, and setError; `throw new Error(...)`
-//       in IPC handlers (files under electron/ipc/);
+//       aria-description, placeholder, alt, label, text, desc, description, hint, help, message, fix, empty, tooltip,
+//       sub (a card subtitle), detail, info (these three not when the value is one lowercase identifier or SVG path
+//       data, as in icon maps), and name (name only when the value contains a space), and camelCase keys
+//       ending in Label, Title, Hint, Message, Tooltip, Desc, Description, Help, or Text (okLabel, emptyText); a title
+//       attribute on a DOM element is a tooltip (sentence);
+//     - the first argument of toast*, notify*, askText, askConfirm, confirm, and setError, and every argument of fail
+//       (fail(id, message)); `throw new Error(...)` in IPC handlers (files under electron/ipc/);
 //     - named copy constants: a SCREAMING_CASE const whose string (or the strings in its object or array) starts with a
 //       capital letter and has a space ('Not reported by this SDK'), not SVG path data or code;
 //     - string literals, template literals (each ${} part is X), `+` chains of them, and both branches of ?: , ||, ??
@@ -131,7 +135,16 @@ export function classify(text, hint) {
 function finish(builder, file, hint, symbol, extraSkip) {
   const segs = [];
   let full = '';
-  for (const p of builder.parts) {
+  // a joining space never doubles the space the next piece starts with (<span className="sr-only"> of </span>), and
+  // the space between elements on lines of their own is left out where the text attaches: before closing punctuation
+  // (Locked, then <span className="sr-only">: {reason}</span>) or after a slash or an opening bracket (Alt+→/ ←)
+  const parts = builder.parts.filter((p, i, all) => {
+    if (!p.synthetic || !/^\s+$/.test(p.text)) return true;
+    const next = all[i + 1]?.text ?? '';
+    if (/^\s/.test(next)) return false;
+    return !(p.elementGap && (/^[.,:;!?)\]%]/.test(next) || /[/([]$/.test(all[i - 1]?.text ?? '')));
+  });
+  for (const p of parts) {
     segs.push({ start: full.length, length: p.text.length, line: p.line, col: p.col, exact: !p.ph && !p.synthetic });
     full += p.text;
   }
@@ -206,7 +219,7 @@ function decodeEntities(text) {
 const KEY_HINTS = {
   label: 'label', title: 'label', text: 'auto', name: 'label',
   desc: 'sentence', description: 'sentence', hint: 'sentence', help: 'sentence', message: 'sentence', fix: 'sentence',
-  empty: 'sentence', tooltip: 'sentence',
+  empty: 'sentence', tooltip: 'sentence', sub: 'sentence', detail: 'sentence', info: 'sentence',
   'aria-label': 'label', 'aria-description': 'sentence', placeholder: 'label', alt: 'label',
 };
 const KEY_SUFFIX_HINTS = [
@@ -384,6 +397,10 @@ export function extractTs(path, source) {
   }
 
   const needsSpace = (t) => !/\s/.test(t.trim());
+  // sub, detail, and info also key icon maps and tone tables ({ info: 'info' }, { info: 'M12 3a9 ...' }): a single
+  // lowercase identifier or SVG path data there is not text
+  const notSlotText = (t) => /^[a-z][A-Za-z0-9]*$/.test(t.trim()) || (SVG_PATH.test(t.trim()) && /\d/.test(t));
+  const slotSkip = (key) => (key === 'name' ? needsSpace : key === 'sub' || key === 'detail' || key === 'info' ? notSlotText : undefined);
 
   /** A SCREAMING_CASE constant: its strings that read as copy (in objects, arrays, and branches too). */
   function constLeaves(e) {
@@ -475,17 +492,45 @@ export function extractTs(path, source) {
       }
       b = new TextBuilder();
     };
+    // Elements on lines of their own (<span>3</span>, then <span>steps done</span> on the next line) render with no
+    // space between them, and the layout (flex, a block, a gap) shows them apart, so their text joins with a space.
+    // Text that touches an element on one line (<b>Bold</b>.) joins as it renders. lastEl: the last content was an
+    // inline element; gap: whitespace with a line break (which React drops) came after the last content.
+    let lastEl = false;
+    let gap = false;
+    const space = (node) => {
+      const p = at(node.getStart(sf));
+      const n = b.parts.length;
+      b.join(' ', p.line, p.col);
+      if (b.parts.length > n) b.parts[n].elementGap = true;
+    };
     const walk = (children) => {
       for (const c of children) {
-        if (ts.isJsxText(c)) addJsxText(b, c);
-        else if (ts.isJsxExpression(c)) {
+        if (ts.isJsxText(c)) {
+          const raw = source.slice(c.pos, c.end);
+          if (!/\S/.test(raw)) {
+            if (/[\r\n]/.test(raw)) gap = true;
+            else addJsxText(b, c);
+            continue;
+          }
+          if (lastEl && (gap || /^\s*[\r\n]/.test(raw))) space(c);
+          addJsxText(b, c);
+          lastEl = false;
+          gap = /[\r\n]\s*$/.test(raw);
+        } else if (ts.isJsxExpression(c)) {
           if (!c.expression) continue;
+          if (!isStringish(c.expression) && hasJsx(c.expression)) {
+            flush();
+            lastEl = gap = false;
+            continue;
+          }
+          if (lastEl && gap) space(c);
           if (isStringish(c.expression)) b.append(textOf(c.expression, hint));
-          else if (hasJsx(c.expression)) flush();
           else {
             const p = at(c.expression.getStart(sf));
             b.ph(p.line, p.col);
           }
+          lastEl = gap = false;
         } else if (ts.isJsxFragment(c)) {
           consumed.add(c);
           walk(c.children);
@@ -493,19 +538,31 @@ export function extractTs(path, source) {
           const t = tagOf(c);
           if (CODE_TAGS.has(t)) {
             consumed.add(c);
+            if (gap) space(c);
             const p = at(c.getStart(sf));
             b.ph(p.line, p.col);
+            lastEl = true;
+            gap = false;
           } else if (INLINE_TAGS.has(t)) {
             if (ts.isJsxElement(c) && ariaHidden(c)) {
               // aria-hidden decoration is not part of the sentence: a glyph (● ✓ «) is left out, and words (a visual
               // label beside an sr-only one, a unit, a key hint) are still on screen, so they are an item of their own
-              if (hasWords(c)) flush();
-              else consumed.add(c);
+              if (hasWords(c)) {
+                flush();
+                lastEl = gap = false;
+              } else consumed.add(c);
             } else {
               consumed.add(c);
+              if (gap) space(c);
+              lastEl = gap = false;
               if (ts.isJsxElement(c)) walk(c.children);
+              lastEl = true;
+              gap = false;
             }
-          } else flush();
+          } else {
+            flush();
+            lastEl = gap = false;
+          }
         }
       }
     };
@@ -532,7 +589,7 @@ export function extractTs(path, source) {
       if (name === 'title' && isDomTag(tag)) hint = 'sentence';
       const init = node.initializer;
       if (hint && init) {
-        const skip = name === 'name' ? needsSpace : undefined;
+        const skip = slotSkip(name);
         if (ts.isStringLiteral(init)) leaves(init, hint, skip);
         else if (ts.isJsxExpression(init) && init.expression) leaves(init.expression, hint, skip);
       }
@@ -541,15 +598,16 @@ export function extractTs(path, source) {
     } else if (ts.isPropertyAssignment(node)) {
       const key = propName(node.name);
       const hint = keyHint(key);
-      if (hint) leaves(node.initializer, hint, key === 'name' ? needsSpace : undefined);
+      if (hint) leaves(node.initializer, hint, slotSkip(key));
     } else if ((ts.isBindingElement(node) || ts.isParameter(node)) && node.initializer) {
       const key = ts.isBindingElement(node) ? propName(node.propertyName ?? node.name) : propName(node.name);
       const hint = keyHint(key);
-      if (hint) leaves(node.initializer, hint, key === 'name' ? needsSpace : undefined);
+      if (hint) leaves(node.initializer, hint, slotSkip(key));
     } else if (ts.isCallExpression(node) && node.arguments.length) {
       const callee = node.expression;
       const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : null;
-      if (name && CALLS.test(name)) leaves(node.arguments[0], 'sentence');
+      if (name === 'fail') for (const a of node.arguments) leaves(a, 'sentence');
+      else if (name && CALLS.test(name)) leaves(node.arguments[0], 'sentence');
     } else if (ipc && ts.isThrowStatement(node) && node.expression) {
       const e = strip(node.expression);
       if (ts.isNewExpression(e) && ts.isIdentifier(e.expression) && /Error$/.test(e.expression.text) && e.arguments?.length) leaves(e.arguments[0], 'sentence');

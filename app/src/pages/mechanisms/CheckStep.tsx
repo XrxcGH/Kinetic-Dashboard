@@ -348,7 +348,7 @@ function ServoCheck({ name, kinetic: k, session, onBlocks, dispatch, footer }: M
     <div className="mx-step-body" data-mech-body="check">
       <div className="mx-body-head">
         <h2 className="mx-body-title">Check</h2>
-        <p className="mx-body-hint">Move {k.servo || 'the servo'} with its slider on the Hardware page (Device tester) and confirm which way it goes.</p>
+        <p className="mx-body-hint">Move {k.servo || 'the servo'} with its slider on the Hardware page (Device Tester) and confirm which way it goes.</p>
       </div>
       <section className="mx-card" aria-labelledby={`${id}-dir`}>
         <h3 id={`${id}-dir`} className="mx-card-title">

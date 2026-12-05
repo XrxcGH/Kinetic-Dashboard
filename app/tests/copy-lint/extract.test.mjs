@@ -198,6 +198,87 @@ test('extractTs: throw new Error is text in IPC handlers only', () => {
   assert.deepEqual(texts(extractTs('app/src/lib/project.ts', src)), []);
 });
 
+test('extractTs: card subtitles (sub), detail and info texts, and every string argument of fail() (item 6 D-J)', () => {
+  const src = [
+    'export const P = () => <PanelCard title="Device Tester" sub="Run one motor or servo at a time" />;',
+    "const step = { id: 'build', label: 'Build', detail: 'Runs the Gradle wrapper of the project' };",
+    "const note = { from: 0, to: 4, info: 'Starts a TeleOp class' };",
+    "return fail('wait', `No ${PRODUCT} connection after 90 s.`);",
+    "const t = { sub: cond && 'Shown under the title', detail: 42, info: undefined };",
+  ].join('\n');
+  const items = extractTs('app/src/sample.tsx', src);
+  assertShape(items);
+  assert.deepEqual(
+    items.map((i) => [i.text, i.kind]),
+    [
+      ['Device Tester', 'label'],
+      ['Run one motor or servo at a time', 'sentence'],
+      ['Build', 'label'],
+      ['Runs the Gradle wrapper of the project', 'sentence'],
+      ['Starts a TeleOp class', 'sentence'],
+      ['wait', 'sentence'],
+      ['No X connection after 90 s.', 'sentence'],
+      ['Shown under the title', 'sentence'],
+    ],
+  );
+  // icon maps and tone tables share the keys: a lowercase identifier or SVG path data there is not text
+  assert.deepEqual(texts(extractTs('app/src/c.ts', "const ICON = { info: 'info', ok: 'check' };\nconst D = { info: 'M12 3a9 9 0 1 0 0 18z' };\nconst W = { info: 'Note' };")), ['Note']);
+  // toast and the other calls still read only their first argument (the second is a tone or an options object)
+  assert.deepEqual(texts(extractTs('app/src/b.tsx', "notify('Saved the layout', 'not text either');")), ['Saved the layout']);
+});
+
+test('extractTs: elements on lines of their own join with a space; text that touches an element does not (item 6 D-J)', () => {
+  const src = [
+    'export const A = () => (',
+    '  <div className="count">',
+    '    <span className="num">{done}</span>',
+    '    <span className="of">/ {total}</span>',
+    '    <span className="label">steps done ({pct}%)</span>',
+    '  </div>',
+    ');',
+    'export const B = () => (',
+    '  <span>',
+    '    <strong>Not connected</strong>',
+    "    Join the robot's Wi-Fi.",
+    '  </span>',
+    ');',
+    'export const C = () => (',
+    '  <p>',
+    '    Press <b>Save</b>. Then',
+    '    <a href="x">open the guide</a>',
+    '    for more.',
+    '  </p>',
+    ');',
+    'export const D = () => (',
+    '  <span>',
+    '    <span className="name">Differs</span>',
+    '    <span className="sr-only"> from the robot copy</span>',
+    '  </span>',
+    ');',
+    // text that attaches gets no joining space: closing punctuation after it, or a slash before it
+    'export const E = () => (',
+    '  <span>',
+    '    Locked',
+    '    <span className="sr-only">: {reason}</span>',
+    '  </span>',
+    ');',
+    'export const F = () => (',
+    '  <p>',
+    '    <span className="kbd">Alt</span>/',
+    '    <span className="kbd">←</span> back',
+    '  </p>',
+    ');',
+  ].join('\n');
+  assert.deepEqual(texts(extractTs('app/src/a.tsx', src)), [
+    'X / X steps done (X%)',
+    "Not connected Join the robot's Wi-Fi.",
+    'Press Save. Then open the guide for more.',
+    'Differs from the robot copy',
+    'Locked: X',
+    'Alt/← back',
+  ]);
+});
+
 test('extractTs: Inspector.tsx (Auto Builder panel) excerpt', () => {
   const items = extractTs('app/src/autobuilder/panels/Inspector.tsx', fixture('real/Inspector.excerpt.tsx'));
   assertShape(items);

@@ -1,4 +1,4 @@
-# Code and deploy
+# Code & Deploy
 
 The **Code & Deploy** page does what Android Studio's Run button does, plus the things the shop needs: getting the code onto this laptop from wherever it is, trying other branches and older versions, and checking what is on the robot. To write code, use the [Code Editor](code-editor.md).
 
@@ -62,7 +62,7 @@ Kinetic runs the project's own Gradle wrapper: `gradlew.bat` on Windows, `./grad
 
 **Install last build** installs the APK from the last build without building again, and **Install an .apk…** installs any APK file you choose. With **Restart the robot app after install** on, Kinetic restarts the Robot Controller app so the new code runs.
 
-## Build & deploy in one click
+## Build & Deploy in one click
 
 **Build & Deploy** builds, installs, restarts the robot app, waits for Kinetic to reconnect, and checks that the robot now reports the commit you built (without Git it compares the build time; without `kinetic.gradle` the check is skipped, not failed). Each step shows ✓, ✕, or a spinner. If a step fails, the console shows why and the later steps do not run.
 

@@ -18,7 +18,7 @@ export function BuildDeployCard({ ctx }: { ctx: Ctx }) {
   const tabs: CardTab<ShipTab>[] = [
     { id: 'build', label: 'Build', icon: 'box', title: 'Build the APK, and choose the Java and offline settings' },
     { id: 'deploy', label: 'Deploy', icon: 'rocket', title: 'Install the app on the robot over Wi-Fi or USB' },
-    { id: 'commit', label: 'Commit', icon: 'commit', count: changed, title: 'Save changes in the git history' },
+    { id: 'commit', label: 'Commit', icon: 'commit', count: changed, title: 'Save changes in the Git history' },
   ];
   return (
     <section className="panel pg-card cd-card" aria-labelledby="ship-title">

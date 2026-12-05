@@ -199,7 +199,7 @@ export function driveRobotGate(f: DriveRobotFacts): DriveGate {
         'The Control Hub answers, but its code does not include the Kinetic robot library, so Drive Tuning cannot run tests. Install it from Code & Deploy, then build and deploy.',
       );
     }
-    return gate('disconnected', 'info', 'Not connected', 'Connect to the robot from the bar above. You can still look through Setup without a robot.');
+    return gate('disconnected', 'info', 'Not connected', 'Connect to the robot from the top bar. You can still look through Setup without a robot.');
   }
   if (f.waitingForHello) {
     return gate('waiting', 'info', 'Connected: reading the robot', "Kinetic is checking which tuning tests the robot's library has. This takes a moment.");

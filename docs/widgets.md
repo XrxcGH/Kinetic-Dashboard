@@ -80,7 +80,7 @@ Drag a route topic (such as `Field/Auto`) from the Topics tab onto the grid to g
 
 ### Field settings
 
-Besides the topics to draw (robots, paths, and overlays), the frame, the view, the robot size, the field drawing, the trail, and the markers, the Field widget has these settings for routes, the pose source, and the Auto Builder project's no-go areas. See [Autos and the field](autos-field.md) for what each shape and color means.
+Besides the topics to draw (robots, paths, and overlays), the frame, the view, the robot size, the field drawing, the trail, and the markers, the Field widget has these settings for routes, the pose source, and the Auto Builder project's no-go areas. See [Autos & Field](autos-field.md) for what each shape and color means.
 
 | Setting | Default | Does |
 |---|---|---|
