@@ -1399,6 +1399,51 @@ public final class Kinetic {
         });
     }
 
+    // --- i2-tun1 --- tunableField, static fields (INTEROP-SPEC §4.5)
+    /**
+     * Registers one static field for live tuning as {@code <group>.<field name>}, for a field outside the classes given
+     * to {@link #tunables(Class[])} (a private field works too). A field whose type is a plain class (a
+     * {@code PARAMS}-style object) is walked as the nested group {@code <group>.<field name>}, its public non-final
+     * fields up to three levels deep. A field registered twice (here and by a class walk, say) is registered once, under
+     * its first name. Saved overrides apply now. Call it once at init; it works in competition mode too and never
+     * throws (a problem is logged once).
+     *
+     * <pre>Kinetic.tunableField("Arm", ArmConstants.class.getDeclaredField("kP"));</pre>
+     *
+     * @param group the group shown in the app (null or empty: the field's class name)
+     * @param field a static field
+     */
+    public static void tunableField(String group, java.lang.reflect.Field field) {
+        try {
+            core().tunables().registerField(group, null, field, null, Tunables.SOURCE_KINETIC);
+        } catch (Throwable t) {
+            failOnce("tunableField", group == null ? "" : group, t);
+        }
+    }
+    // --- end i2-tun1 ---
+
+    // --- i2-tun1 --- tunableField, a field on an object (INTEROP-SPEC §4.5)
+    /**
+     * Registers one field of {@code owner} for live tuning as {@code <group>.<field name>}: the app reads and writes
+     * that field on that object. A static field ignores {@code owner}. Call it again with a new object under the same
+     * group (the next OpMode's subsystem, say) and the tunable moves to the new object, with any saved value applied to
+     * it. Otherwise the same as {@link #tunableField(String, java.lang.reflect.Field)}.
+     *
+     * <pre>Kinetic.tunableField("Lift", lift, Lift.class.getField("kG"));</pre>
+     *
+     * @param group the group shown in the app (null or empty: the field's class name)
+     * @param owner the object that holds the field
+     * @param field a field of {@code owner}'s class
+     */
+    public static void tunableField(String group, Object owner, java.lang.reflect.Field field) {
+        try {
+            core().tunables().registerField(group, null, field, owner, Tunables.SOURCE_KINETIC);
+        } catch (Throwable t) {
+            failOnce("tunableField", group == null ? "" : group, t);
+        }
+    }
+    // --- end i2-tun1 ---
+
     // ------------------------------------------------------------------------------------------------ status and power
 
     /** One line of robot status for the app's status bar: topic "Robot/Status" (role status). The level is unchanged. */
