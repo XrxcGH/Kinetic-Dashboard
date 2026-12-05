@@ -890,7 +890,7 @@ function checkRuleCheck(c: Checker, ctx: Ctx, v: unknown, path: string): void {
   const kind = c.str(v, 'kind', path, true);
   if (kind === undefined) return;
   if (!(RULE_CHECK_KINDS as readonly string[]).includes(kind)) {
-    c.warn(`${path}.kind`, `This Kinetic version does not know the rule check "${kind}" and ignores it.`, `Known checks: ${RULE_CHECK_KINDS.join(', ')}.`);
+    c.warn(`${path}.kind`, `This version of Kinetic does not know the rule check "${kind}" and ignores it.`, `Known checks: ${RULE_CHECK_KINDS.join(', ')}.`);
     return;
   }
   const box = (key: string) => {

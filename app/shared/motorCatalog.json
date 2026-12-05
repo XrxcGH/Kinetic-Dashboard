@@ -132,7 +132,7 @@
     "encoderCountsPerRev": 560,
     "source": "https://docs.revrobotics.com/duo-build/actuators/motors/hd-hex-motor",
     "provenance": "datasheet",
-    "notes": "Vendor page: 300 rpm and 2.1 N·m (297.4 oz-in) for the 20:1 spur gearbox. Currents are the motor's. Output counts = 28 counts at the motor × 20."
+    "notes": "Vendor page: 300 RPM and 2.1 N·m (297.4 oz-in) for the 20:1 spur gearbox. Currents are the motor's. Output counts = 28 counts at the motor × 20."
   },
   {
     "id": "rev-hd-hex-40-spur",
@@ -147,7 +147,7 @@
     "encoderCountsPerRev": 1120,
     "source": "https://docs.revrobotics.com/duo-build/actuators/motors/hd-hex-motor",
     "provenance": "datasheet",
-    "notes": "Vendor page: 150 rpm and 4.2 N·m (594.7 oz-in) for the 40:1 spur gearbox (also on revrobotics.com/rev-41-1301). Currents are the motor's. Output counts = 28 counts at the motor × 40."
+    "notes": "Vendor page: 150 RPM and 4.2 N·m (594.7 oz-in) for the 40:1 spur gearbox (also on revrobotics.com/rev-41-1301). Currents are the motor's. Output counts = 28 counts at the motor × 40."
   },
   {
     "id": "rev-hd-hex-up-5",
@@ -162,7 +162,7 @@
     "encoderCountsPerRev": 146.44,
     "source": "https://docs.revrobotics.com/duo-build/actuators/motors/hd-hex-motor",
     "provenance": "datasheet",
-    "notes": "Vendor page: 1147 RPM and 0.55 N·m with the UltraPlanetary 5:1 cartridge (actual 5.23:1). Currents are the motor's. Output counts = 28 counts at the motor × 5.23 (the page's rounded ratio)."
+    "notes": "Vendor page: 1,147 RPM and 0.55 N·m with the UltraPlanetary 5:1 cartridge (actual 5.23:1). Currents are the motor's. Output counts = 28 counts at the motor × 5.23 (the page's rounded ratio)."
   },
   {
     "id": "rev-hd-hex-up-20",

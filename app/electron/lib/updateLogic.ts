@@ -59,7 +59,7 @@ export function classifyUpdateError(e: unknown): { kind: UpdateErrorKind; quiet:
     return { kind: 'noReleases', quiet: true, message: 'No Kinetic release is published yet.' };
   }
   const first = (e instanceof Error ? e.message : String(e)).split(/\r?\n/)[0].trim();
-  return { kind: 'other', quiet: false, message: first.length > 200 ? `${first.slice(0, 197)}...` : first || 'The update failed.' };
+  return { kind: 'other', quiet: false, message: first.length > 200 ? `${first.slice(0, 199)}…` : first || 'The update failed.' };
 }
 
 export interface ControllerOptions {

@@ -279,8 +279,8 @@ export function findAdb(probe: ToolProbe, sdk: string | null): string | null {
 
 /** Shown when the only git on a Mac is Apple's stub (running it would open the Command Line Tools installer). */
 export const MAC_GIT_HINT =
-  'git is not installed. On a Mac, open Terminal and run xcode-select --install to install the Xcode Command Line Tools (they include git), or install git with Homebrew (brew install git). Then press Refresh on Code & Deploy.';
-export const GIT_MISSING = 'git was not found. Install git, then press Refresh on Code & Deploy.';
+  'Git is not installed. On a Mac, open Terminal and run xcode-select --install to install the Xcode Command Line Tools (they include Git), or install Git with Homebrew (brew install git). Then press Refresh on Code & Deploy.';
+export const GIT_MISSING = 'Git was not found. Install Git, then press Refresh on Code & Deploy.';
 
 export interface GitFound {
   path: string | null;
