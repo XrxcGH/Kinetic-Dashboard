@@ -3,6 +3,9 @@
 //     (Later = it installs when Kinetic quits).  Never mid-run: while the robot is in INIT or running an OpMode, only
 //     the status-bar chip shows, and the prompt appears after the OpMode stops.  Opened from the chip during a run, it
 //     warns that the robot keeps running its OpMode while Kinetic restarts.
+//   - "Kinetic X is available" on a Mac app that cannot install updates itself (status.manualInstall: no Developer ID
+//     signature, or running from the disk image): release notes, "Download" (opens the new DMG in the browser), and
+//     "Later".  Same timing rules as the ready prompt; there is no restart.
 //   - the one-time "Updated to X" toast after the restart, with the release notes.
 //   - the robot-library notice after an update, when the robot's code or the project has an older Kinetic library.
 // Keyboard: the dialog traps Tab, Escape = Later (components/Modal).
@@ -15,6 +18,7 @@ import { Modal } from '../../components/Modal';
 import { notify, notifyError } from '../../components/toast';
 import { confirmUnsavedBeforeQuit, keepUnsavedGuard } from '../../pages/editor/unsavedGuard';
 import { compareLibrary, updateLibraryInProject } from './libraryCheck';
+import { promptOffer, type AvailableState } from './promptOffer';
 import { renderReleaseNotes } from './releaseNotes';
 import { deferUpdate, formatReleaseDate, showNotes, startUpdateWatch, useRobotBusy, useUpdate } from './updateStore';
 import './update.css';
@@ -115,6 +119,63 @@ function ReadyDialog({ version, notes, date, current, busy }: { version: string;
   );
 }
 
+/** Mac app without a Developer ID signature: the update is downloaded in the browser and installed from the DMG. */
+function AvailableDialog({ version, notes, date, current, note }: { version: string; notes: string; date: string | null; current: string; note: string }) {
+  const [opening, setOpening] = useState(false);
+  const primary = useRef<HTMLButtonElement>(null);
+  useEffect(() => primary.current?.focus(), []);
+  const released = formatReleaseDate(date);
+
+  const download = async () => {
+    setOpening(true);
+    try {
+      await native.update.download();
+      deferUpdate(version);
+      notify('Open the downloaded DMG, quit Kinetic, and drag the new Kinetic onto the Applications folder to replace the old one.', 'info', {
+        title: `Downloading Kinetic ${version} in your browser`,
+        timeoutMs: 15000,
+      });
+    } catch (e) {
+      setOpening(false);
+      notifyError('Could not open the download', e);
+    }
+  };
+
+  return (
+    <Modal
+      title={`Kinetic ${version} is available`}
+      onClose={() => deferUpdate(version)}
+      width={600}
+      actions={
+        <>
+          <button type="button" className="btn ghost" onClick={() => void native.update.openReleasePage(version).catch(() => {})}>
+            View on GitHub
+          </button>
+          <span style={{ flex: 1 }} />
+          <button type="button" className="btn" onClick={() => deferUpdate(version)} disabled={opening} title="Reminds you the next time Kinetic starts (Esc)">
+            Later
+          </button>
+          <button ref={primary} type="button" className="btn primary" onClick={() => void download()} disabled={opening}>
+            Download
+          </button>
+        </>
+      }
+    >
+      <div className="update-dialog">
+        <p className="update-meta">
+          {released ? `Released ${released}. ` : ''}You have version {current}. Download opens the new DMG in your browser; your layouts and settings stay
+          when you replace the app.
+        </p>
+        <p className="update-meta small" role="note">
+          {note}
+        </p>
+        <h3 className="update-notes-title">What&apos;s new</h3>
+        <ReleaseNotes notes={notes} version={version} />
+      </div>
+    </Modal>
+  );
+}
+
 function NotesDialog() {
   const view = useUpdate((s) => s.notesView);
   if (!view) return null;
@@ -206,15 +267,24 @@ export function UpdatePrompt() {
   useLibraryNotice(updated);
 
   const st = status?.state;
-  const ready = st?.kind === 'downloaded' ? st : null;
+  const manual = status?.manualInstall || null;
+  const ready = st?.kind === 'downloaded' && !manual ? st : null;
+  // A check (available -> checking -> available) keeps the offer, so an open dialog stays open and mounted.
+  const lastOffer = useRef<AvailableState | null>(null);
+  const offer = promptOffer(st, !!manual, lastOffer.current);
+  lastOffer.current = offer;
+  const target = ready ?? offer;
   useEffect(() => {
-    if (!ready && promptOpen) useUpdate.setState({ promptOpen: false });
-  }, [ready, promptOpen]);
-  const show = !!ready && (promptOpen || (laterVersion !== ready.version && !busy));
+    if (!target && promptOpen) useUpdate.setState({ promptOpen: false });
+  }, [target, promptOpen]);
+  const show = !!target && (promptOpen || (laterVersion !== target.version && !busy));
 
   return (
     <>
       {show && ready && <ReadyDialog key={ready.version} version={ready.version} notes={ready.notes} date={ready.date} current={status!.currentVersion} busy={busy} />}
+      {show && offer && manual && (
+        <AvailableDialog key={offer.version} version={offer.version} notes={offer.notes} date={offer.date} current={status!.currentVersion} note={manual} />
+      )}
       <NotesDialog />
     </>
   );

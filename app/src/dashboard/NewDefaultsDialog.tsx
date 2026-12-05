@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { Modal } from '../components/Modal';
 import { navigate, useNav } from '../lib/nav';
 import { notify, notifyError } from '../components/toast';
+import { shortcutLabel } from '../lib/platform';
 import { DashIcon } from './icons';
 import { listLayouts, readLayoutAutoRecord, saveNow, storeLayout, switchLayout, useLayout, writeLayoutAutoRecord } from './layoutStore';
 import { freeLayoutName, layoutHasSlots, layoutRevAction, markOffered } from './layoutRev';
@@ -148,7 +149,7 @@ export function NewDefaultsDialog({ onClose, onReset }: { onClose(): void; onRes
         in Settings → Layouts.
       </p>
       <p>
-        <strong>Reset to defaults</strong> replaces your tabs in this layout, after a confirmation. Ctrl+Z undoes it.
+        <strong>Reset to defaults</strong> replaces your tabs in this layout, after a confirmation. {shortcutLabel('Ctrl+Z')} undoes it.
       </p>
       <p>
         <strong>Keep my tabs</strong> changes nothing. File → Open the default tabs as a new layout brings them back later.

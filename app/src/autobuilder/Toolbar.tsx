@@ -9,6 +9,7 @@ import { ExportAllDialog } from '../components/export/ExportAllDialog';
 import { ExportPngDialog } from '../components/export/ExportPngDialog';
 import { makeRouteSheetAdapter } from '../components/export/routeSheetAdapter';
 import { isElectron } from '../lib/ipc';
+import { ariaShortcut, redoKeys, shortcutLabel } from '../lib/platform';
 import { useRobot } from '../robot/store';
 import { openConflict } from './ConflictDialog';
 import { AbIcon, type AbIconName } from './icons';
@@ -68,8 +69,8 @@ function IconButton({ icon, label, onClick, disabled, shortcut, pressed, classNa
       disabled={disabled}
       aria-label={label}
       aria-pressed={pressed}
-      aria-keyshortcuts={shortcut?.replace(/Ctrl/g, 'Control')}
-      title={shortcut ? `${label} (${shortcut})` : label}
+      aria-keyshortcuts={shortcut ? ariaShortcut(shortcut) : undefined}
+      title={shortcut ? `${label} (${shortcutLabel(shortcut)})` : label}
     >
       <AbIcon name={icon} />
       {children}
@@ -238,7 +239,7 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
 
       <div className="ab-tb-group" role="group" aria-label="Undo and redo">
         <IconButton icon="undo" label="Undo" shortcut="Ctrl+Z" disabled={!history.undo} onClick={() => undoRedo(false)} />
-        <IconButton icon="redo" label="Redo" shortcut="Ctrl+Y" disabled={!history.redo} onClick={() => undoRedo(true)} />
+        <IconButton icon="redo" label="Redo" shortcut={redoKeys()} disabled={!history.redo} onClick={() => undoRedo(true)} />
       </div>
 
       <div className="ab-tb-group ab-tools" role="radiogroup" aria-label="Editing tool">
@@ -314,8 +315,8 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
           className={`btn small${dirtyAny ? ' primary' : ''}${busy ? ' busy' : ''}`}
           onClick={() => void saveAll()}
           disabled={!!busy}
-          title={dirtyAny ? 'Save every unsaved file (Ctrl+S)' : 'Everything is saved (Ctrl+S)'}
-          aria-keyshortcuts="Control+S"
+          title={shortcutLabel(dirtyAny ? 'Save every unsaved file (Ctrl+S)' : 'Everything is saved (Ctrl+S)')}
+          aria-keyshortcuts={ariaShortcut('Ctrl+S')}
         >
           <AbIcon name="save" />
           <span className="ab-btn-label">{dirtyAny ? 'Save' : 'Saved'}</span>

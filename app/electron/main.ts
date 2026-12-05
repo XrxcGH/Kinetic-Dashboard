@@ -12,8 +12,10 @@ import { broadcast } from './ipc/events';
 import { applyOverlay, broadcastWindowState, cancelPendingRelaunch, guestBlur, guestMouseInput, handleInput, startupFitBounds } from './ipc/window';
 import { setMainWindow, setOverlayHeight, setOverlayPalette, setTitleBarTheme } from './windowRef';
 import { INK_BG, LOCAL_FILE_SCHEME, PAPER_BG, PRODUCT } from '../shared/names';
-import { frameMode, overlayHeightFor, sanitizeThemePaint, titleBarColors, TITLEBAR_COLORS, type TitleBarTheme } from '../shared/titlebar';
+import { overlayHeightFor, sanitizeThemePaint, titleBarColors, TITLEBAR_COLORS, type TitleBarTheme } from '../shared/titlebar';
+import { trafficLightPosition, windowFrame } from '../shared/macos';
 import { WINDOW_MIN } from '../shared/windowFit';
+import { startSmokeWatch } from './smoke';
 
 const isDev = !!process.env.KINETIC_DEV_URL;
 
@@ -148,15 +150,50 @@ function savedUiScale(): number {
 
 /**
  * The application menu.  Windows and Linux: none.  A menu bar would fight the title bar's HTML menus for Alt, and the
- * default menu's zoom roles would change page zoom behind the UI scale's back.  macOS: only the app, Edit, and Window
- * role menus, which Cmd+C / V / X / A / Z / Q need there (no zoom roles).  TITLEBAR-SPEC section 6.2.
+ * default menu's zoom roles would change page zoom behind the UI scale's back.  TITLEBAR-SPEC section 6.2.
+ *
+ * macOS: the menu bar every Mac app has, built from Electron's roles: Kinetic (About, Settings with Cmd+comma, Services,
+ * Hide, and Quit), Edit (the text commands, so Cmd+Z / X / C / V / A work in every text field), View (full screen, and
+ * in development builds reload and the developer tools), Window, and Help.  No zoom roles: Cmd+= / - / 0 step Kinetic's
+ * own UI scale in the renderer.  Kinetic's HTML menus stay in its title bar, because they carry each page's own
+ * commands.  Settings and Help reach the renderer as 'window.key' events, the same path keys pressed in a robot web
+ * page take.  The page sees a key first, so Cmd+comma, which the page handles itself, never runs twice.
  */
 function setAppMenu() {
   if (process.platform !== 'darwin') {
     Menu.setApplicationMenu(null);
     return;
   }
-  const template: MenuItemConstructorOptions[] = [{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }];
+  app.setAboutPanelOptions({ applicationName: PRODUCT, applicationVersion: app.getVersion() });
+  const send = (action: 'settings' | 'help') => () => broadcast('window.key', { action });
+  const template: MenuItemConstructorOptions[] = [
+    {
+      label: PRODUCT,
+      submenu: [
+        { role: 'about', label: `About ${PRODUCT}` },
+        { type: 'separator' },
+        { label: 'Settings…', accelerator: 'Cmd+,', click: send('settings') },
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide', label: `Hide ${PRODUCT}` },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        { role: 'quit', label: `Quit ${PRODUCT}` },
+      ],
+    },
+    { role: 'editMenu' },
+    {
+      label: 'View',
+      submenu: [
+        { role: 'togglefullscreen' },
+        ...(app.isPackaged ? [] : ([{ type: 'separator' }, { role: 'reload' }, { role: 'toggleDevTools' }] as MenuItemConstructorOptions[])),
+      ],
+    },
+    { role: 'windowMenu' },
+    { role: 'help', submenu: [{ label: `${PRODUCT} Help`, click: send('help') }] },
+  ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
@@ -170,7 +207,7 @@ function createWindow() {
   } catch {
     /* treat as off */
   }
-  const frame = frameMode(process.platform, setting('titleBarStyle'), highContrast);
+  const frame = windowFrame(process.platform, setting('titleBarStyle'), highContrast);
   const theme = savedTheme();
   const overlayHeight = overlayHeightFor(savedUiScale());
   const firstPalette = firstOverlayPalette(theme);
@@ -198,9 +235,12 @@ function createWindow() {
     title: PRODUCT,
     icon: fs.existsSync(icon) ? icon : undefined,
     // Overlay: Kinetic draws the bar, and Windows draws the caption buttons over its right end in the bar's colors and
-    // at its height (the renderer sends the theme and height again through window.setTitleBar once it loads).
+    // at its height (the renderer sends the theme and height again through window.setTitleBar once it loads).  macOS
+    // draws the traffic lights over its left end instead, centered in the bar (the renderer leaves room for them).
     ...(frame === 'overlay'
-      ? { titleBarStyle: 'hidden' as const, titleBarOverlay: { ...titleBarColors(theme, true, firstPalette), height: overlayHeight } }
+      ? process.platform === 'darwin'
+        ? { titleBarStyle: 'hidden' as const, trafficLightPosition: trafficLightPosition(overlayHeight) }
+        : { titleBarStyle: 'hidden' as const, titleBarOverlay: { ...titleBarColors(theme, true, firstPalette), height: overlayHeight } }
       : // Native frame: no Alt menu bar on Windows and Linux.
         { autoHideMenuBar: process.platform !== 'darwin' }),
     webPreferences: {
@@ -211,6 +251,7 @@ function createWindow() {
       webviewTag: true, // Robot Web Apps page embeds robot web pages (RC console, Pedro tuner, Limelight UI)
     },
   });
+  startSmokeWatch(win, app); // KINETIC_SMOKE=1 only (electron/smoke.ts)
 
   setMainWindow(win, frame);
   win.on('closed', () => setMainWindow(null));
@@ -309,7 +350,8 @@ app.on('web-contents-created', (_e, contents) => {
       return { action: 'deny' };
     });
     // Keys pressed in a robot web page never reach the app page, so main handles F11, Alt alone, F10, zoom,
-    // Ctrl+comma, F1, and (development builds) reload and the developer tools for it, always on the app page.
+    // Ctrl+comma, F1, and (development builds) reload and the developer tools for it, always on the app page (Command
+    // instead of Ctrl, and no Option-alone menus, on macOS).
     contents.on('before-input-event', (e, input) => handleInput(contents, e, input, true));
     contents.on('input-event', (_e, input) => guestMouseInput(contents, input));
     contents.on('blur', () => guestBlur(contents));
@@ -356,6 +398,9 @@ app.on('will-quit', (e) => {
     .finally(() => app.quit());
 });
 
+// Kinetic is a single-window tool, so closing its window quits it on macOS too (as System Settings and Calculator do):
+// builds, installs, and the recorder stop with it (before-quit) instead of running on with no window to show them.
+// 'activate' above still opens a window if the Dock icon is clicked before the first one exists.
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  app.quit();
 });

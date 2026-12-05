@@ -6,6 +6,7 @@
 // Keyboard (tree pattern, flat treeitems with aria-level): Up/Down move between steps, Left/Right collapse/expand a
 // group (or go to its parent), Home/End, Enter edits the step, Delete removes it, Alt+Up/Down moves it, Alt+Right puts it
 // into the group above, Alt+Left takes it out of its group, Shift+F10 opens the step menu.
+import { shortcutLabel } from '../../lib/platform';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import type { KAuto, KCommandNode } from '@shared/protocol';
 import { PopupMenu, type MenuEntry } from '../../components/Menu';
@@ -395,7 +396,7 @@ export function CommandTreeEditor(p: CommandTreeEditorProps) {
                   <span
                     className="ab-cmd-grip"
                     draggable
-                    title="Drag to move (or Alt+arrow keys)"
+                    title={shortcutLabel('Drag to move (or Alt+arrow keys)')}
                     aria-hidden
                     onDragStart={(e) => {
                       e.dataTransfer.effectAllowed = 'move';

@@ -21,6 +21,12 @@ import { build } from 'esbuild';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASE_COMMIT = '37c0390';
+/**
+ * Later commits that changed defaultLayout.ts and were checked to leave the layout without mechanism groups as it was,
+ * so the base still differs from today's by this step alone: 37273d9 only renamed graphPresets.mechanismGroups to
+ * responseGroups (used by detectRobotFeatures for live topics, never by makeDefaultLayout with given features).
+ */
+const CHECKED_LATER = ['37273d9'];
 const LAYOUT = path.join(APP, 'src/dashboard/defaultLayout.ts');
 const require = createRequire(import.meta.url);
 const slash = (p) => p.replace(/\\/g, '/');
@@ -38,14 +44,18 @@ let M; // today's defaultLayout.ts
 let BASE; // the base commit's, or null (baseText)
 
 /**
- * The base commit's defaultLayout.ts, or null when git or the commit is not available, or when a later commit changed
- * the file again (then the base no longer differs from today's by this step alone; the other tests still hold).
+ * The base commit's defaultLayout.ts, or null when git or the commit is not available, or when a later commit (not in
+ * CHECKED_LATER) changed the file again (then the base no longer differs from today's by this step alone; the other
+ * tests still hold).
  */
 function baseText() {
   const git = (args) => execFileSync('git', args, { cwd: APP, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   try {
-    const since = Number(git(['rev-list', '--count', `${BASE_COMMIT}..HEAD`, '--', 'src/dashboard/defaultLayout.ts']).trim());
-    if (!(since <= 1)) return null;
+    const since = git(['rev-list', `${BASE_COMMIT}..HEAD`, '--', 'src/dashboard/defaultLayout.ts'])
+      .split('\n')
+      .map((c) => c.trim())
+      .filter((c) => c && !CHECKED_LATER.some((ok) => c.startsWith(ok)));
+    if (!(since.length <= 1)) return null;
     return git(['show', `${BASE_COMMIT}:app/src/dashboard/defaultLayout.ts`]);
   } catch {
     return null;

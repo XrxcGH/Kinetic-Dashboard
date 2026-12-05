@@ -321,10 +321,10 @@
 }
 
 :root {
-  /* Type */
-  --font-ui: 'Inter', 'Segoe UI', system-ui, -apple-system, Arial, sans-serif;
-  --font-head: 'Archivo', 'Inter', 'Segoe UI', sans-serif;
-  --font-mono: 'Spline Sans Mono', 'Cascadia Mono', Consolas, 'SF Mono', monospace;
+  /* Type: the bundled fonts (fonts.css) first, then the Windows and macOS system fonts as fallbacks. */
+  --font-ui: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Helvetica Neue', Arial, sans-serif;
+  --font-head: 'Archivo', 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, 'Helvetica Neue', sans-serif;
+  --font-mono: 'Spline Sans Mono', 'Cascadia Mono', Consolas, 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
 
   /* Shape */
   --radius-xs: 6px;

@@ -28,10 +28,11 @@ import { notify } from '../components/toast';
 import { getAppSetting } from '../lib/appSettings';
 import { isElectron, native } from '../lib/ipc';
 import { baseName } from '../lib/paths';
+import { osWord } from '../lib/platform';
 import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../robot/store';
 import { autoIssues, pathIssues } from './derived';
 import { EXAMPLE_AUTO_NAMES, EXAMPLE_COMMANDS, EXAMPLE_PATH_NAMES, examplePathsAndAutos } from './examples';
-import { autosUsingPath, compareWithRobot, copyName, draftKeeperAction, filesForSend, freshProject, parseImported, parseLoaded, type LoadedText } from './ioCore';
+import { autosUsingPath, compareWithRobot, copyName, draftKeeperAction, filesForSend, freshProject, parseImported, parseLoaded, projectUnsaved, type LoadedText } from './ioCore';
 import { isValidName, parseDocText, parseProjectText, parseRelPath, relPathFor, sanitizeName, serializeDoc, serializeProject } from './model';
 import {
   allPaths,
@@ -57,14 +58,19 @@ const LAST_LOCATION_KEY = 'kinetic.autoBuilder.location';
 const DRAFTS_KEY = 'kinetic.autoBuilder.drafts';
 const ROBOT_TIMEOUT_MS = 8000;
 
+/** Project settings that would be lost (ioCore.projectUnsaved); the Mechanisms page's badge reads the same rule. */
+export function hasUnsavedProject(s: AutoBuilderState): boolean {
+  return projectUnsaved(s.projectEntry, s.project);
+}
+
 /**
  * Work that would be lost: an unsaved file, or project settings that were saved before or edited since (a fresh
- * default project that nobody touched does not count).
+ * default project that nobody touched does not count, nor one whose edits put it back as it started: a mechanism set
+ * up and removed again on the Mechanisms page).
  */
 export function hasUnsavedWork(s: AutoBuilderState): boolean {
   if ((Object.values(s.files) as DocEntry[]).some((e) => e.dirty)) return true;
-  const pe = s.projectEntry;
-  return pe.dirty && (pe.savedJson !== null || pe.history.past.length > 0);
+  return hasUnsavedProject(s);
 }
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -737,7 +743,7 @@ export async function deleteFile(key: FileKey): Promise<boolean> {
   const users = e.kind === 'path' ? autosUsingPath((Object.values(s.files) as DocEntry[]).filter((a) => a.kind === 'auto').map((a) => ({ name: a.name, doc: a.doc as KAuto })), e.name) : [];
   const stored = !!s.savedHashes[key];
   const where =
-    !stored ? 'It was never saved, so it is gone for good.' : s.location.kind === 'robot' ? 'It is removed from the robot.' : 'The file goes to the Recycle Bin (Trash), where you can restore it.';
+    !stored ? 'It was never saved, so it is gone for good.' : s.location.kind === 'robot' ? 'It is removed from the robot.' : `The file goes to the ${osWord('trash')}, where you can restore it.`;
   const ok = await askConfirm({
     title: `Delete ${e.name}?`,
     message: `${users.length ? `Used by ${users.join(', ')}: ${users.length === 1 ? 'that auto' : 'those autos'} will show a missing path. ` : ''}${where}`,

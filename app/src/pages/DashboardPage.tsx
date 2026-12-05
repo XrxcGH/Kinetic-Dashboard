@@ -55,6 +55,7 @@ import { Switch } from '../components/Switch';
 import { askConfirm } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
 import { openTextFile } from '../lib/files';
+import { shortcutLabel } from '../lib/platform';
 import { useUiScale } from '../lib/uiScale';
 import { useRobot } from '../robot/store';
 import { readLS, writeLS } from '../lib/storage';
@@ -337,7 +338,7 @@ export default function DashboardPage() {
     const ok = await askConfirm({
       title: 'Reset to the default layout?',
       message:
-        'Your tabs are replaced by the default Setup, Autonomous, TeleOp, Testing, and Tuning tabs, sized for this window. Each card finds its data by what it means, so it works with any robot, and a card with nothing to show says how to send it. Ctrl+Z undoes it.',
+        `Your tabs are replaced by the default Setup, Autonomous, TeleOp, Testing, and Tuning tabs, sized for this window. Each card finds its data by what it means, so it works with any robot, and a card with nothing to show says how to send it. ${shortcutLabel('Ctrl+Z')} undoes it.`,
       okLabel: 'Reset layout',
       danger: true,
     });
@@ -361,7 +362,7 @@ export default function DashboardPage() {
     if (!ensureUnlocked('clear the tab')) return;
     const ok = await askConfirm({
       title: `Clear the tab "${t.name}"?`,
-      message: `Its ${t.widgets.length} widget${t.widgets.length === 1 ? ' is' : 's are'} removed. The tab itself stays. Ctrl+Z undoes it.`,
+      message: `Its ${t.widgets.length} widget${t.widgets.length === 1 ? ' is' : 's are'} removed. The tab itself stays. ${shortcutLabel('Ctrl+Z')} undoes it.`,
       okLabel: 'Clear tab',
       danger: true,
     });
@@ -383,7 +384,7 @@ export default function DashboardPage() {
     }
     const ok = await askConfirm({
       title: 'Clear the whole layout?',
-      message: `All ${n} widget${n === 1 ? '' : 's'} on ${m} tab${m === 1 ? '' : 's'} ${n === 1 ? 'is' : 'are'} removed. The tabs stay. Ctrl+Z undoes it.`,
+      message: `All ${n} widget${n === 1 ? '' : 's'} on ${m} tab${m === 1 ? '' : 's'} ${n === 1 ? 'is' : 'are'} removed. The tabs stay. ${shortcutLabel('Ctrl+Z')} undoes it.`,
       okLabel: 'Clear layout',
       danger: true,
     });
@@ -515,7 +516,7 @@ export default function DashboardPage() {
                   <button className="btn small ghost" onClick={() => duplicateWidgets(tab.id, selection)} title="Duplicate the selected widgets">
                     <DashIcon name="duplicate" /> Duplicate
                   </button>
-                  <button className="btn small ghost" onClick={() => copyWidgets(tab.id, selection)} title="Copy the selected widgets (Ctrl+C)">
+                  <button className="btn small ghost" onClick={() => copyWidgets(tab.id, selection)} title={`Copy the selected widgets (${shortcutLabel('Ctrl+C')})`}>
                     <DashIcon name="copy" /> Copy
                   </button>
                   <button className="btn small ghost dash-selection-remove" onClick={() => removeKeepingFocus(tab.id, selection)} title="Remove the selected widgets (Delete)">

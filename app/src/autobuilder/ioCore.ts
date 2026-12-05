@@ -310,6 +310,22 @@ export function formatClockSeconds(s: number, digits = 2): string {
   return `${v.toFixed(digits)} s`;
 }
 
+// ------------------------------------------------------------------------------------------------ unsaved project
+
+/**
+ * Project settings that would be lost: saved before and edited since, or never saved and changed from the project as
+ * it started (`baseJson`, set when the store loads or resets it).  A fresh default project nobody touched does not
+ * count, nor one whose edits put it back as it started (a mechanism set up and removed again on the Mechanisms page).
+ */
+export function projectUnsaved(
+  pe: { dirty: boolean; savedJson: string | null; baseJson: string | null; history: { past: readonly unknown[] } },
+  project: KProject,
+): boolean {
+  if (!pe.dirty) return false;
+  if (pe.savedJson !== null) return true;
+  return pe.baseJson === null ? pe.history.past.length > 0 : serializeProject(project) !== pe.baseJson;
+}
+
 // ------------------------------------------------------------------------------------------------ recovery drafts
 
 /**

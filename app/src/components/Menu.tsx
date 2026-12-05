@@ -10,6 +10,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { captureReturnFocus, focusIsLost, menuOpeners, restoreFocus } from '../lib/focus';
+import { shortcutLabel } from '../lib/platform';
 import { cssZoomFactor, useUiScale } from '../lib/uiScale';
 
 export type MenuEntry =
@@ -26,6 +27,7 @@ export type MenuEntry =
        * keeps its slot and the ✓ shows in a trailing .menu-check column (before the shortcut).
        */
       checked?: boolean;
+      /** Written the Windows way ("Ctrl+Shift+S"); shown in the macOS form there ("⇧⌘S", lib/platform.ts). */
       shortcut?: string;
       desc?: ReactNode;
       icon?: ReactNode;
@@ -259,7 +261,7 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
                 {it.checked ? '✓' : ''}
               </span>
             )}
-            {it.shortcut && <span className="menu-shortcut">{it.shortcut}</span>}
+            {it.shortcut && <span className="menu-shortcut">{shortcutLabel(it.shortcut)}</span>}
           </button>
         );
       })}

@@ -34,6 +34,8 @@ export interface DocEntry<T = KPath | KAuto> {
 
 export interface ProjectEntry {
   savedJson: string | null;
+  /** The project as loadAll or reset started it (ioCore.projectUnsaved compares a never-saved project with it). */
+  baseJson: string | null;
   dirty: boolean;
   history: History<KProject>;
 }
@@ -210,7 +212,7 @@ function initialState() {
   return {
     location: { kind: 'none' } as StorageLocation,
     project,
-    projectEntry: { savedJson: null, dirty: true, history: emptyHistory<KProject>() } as ProjectEntry,
+    projectEntry: { savedJson: null, baseJson: serializeProject(project), dirty: true, history: emptyHistory<KProject>() } as ProjectEntry,
     files: {} as Record<FileKey, DocEntry>,
     active: null as FileKey | null,
     selection: NONE,
@@ -307,6 +309,7 @@ export const useAutoBuilder = create<AutoBuilderState>((set, get) => {
         project: p,
         projectEntry: {
           savedJson: projectSavedJson,
+          baseJson: serializeProject(p),
           dirty: isDirty(serializeProject(p), projectSavedJson),
           history: emptyHistory<KProject>(),
         },

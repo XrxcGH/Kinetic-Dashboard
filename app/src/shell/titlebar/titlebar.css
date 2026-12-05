@@ -4,8 +4,8 @@
      .titlebar > .tb-left (.tb-mark + .tb-menus > .tb-menubar > .tb-menu-btn), .tb-center (.tb-app + .tb-seg...),
      .tb-actions > .tb-action, .tb-caption-placeholder (?titlebar=desktop), .tb-measure (off-screen measuring copy)
    States on .titlebar: .menu-open (the whole bar takes clicks), .fs-hidden / .fs-reveal (full screen), .blurred
-   (window not focused), .native-frame (the Windows frame: no drag region), .alt-hint (access letters underlined),
-   .tb-level-N (the narrow-width level).
+   (window not focused), .native-frame (the system frame: no drag region), .mac-frame (macOS with Kinetic's bar: room
+   for the traffic lights on the left), .alt-hint (access letters underlined), .tb-level-N (the narrow-width level).
    Drag regions: everything that is not a control drags the window.  no-drag is always set explicitly, never
    inherited (Electron changed the cascade).  Each cluster is one no-drag rectangle.  No DOM handlers on drag areas.
    ===================================================================================================== */
@@ -56,6 +56,12 @@
   height: 100%;
   /* 12 px from the window's left edge (Windows 11 rounds the corner). */
   padding-left: 12px;
+}
+/* macOS with Kinetic's own bar: the traffic lights sit over the bar's left end, so the mark starts after them
+   (--titlebar-reserve-left, which TitleBar.tsx sets from the UI scale).  The measuring copy gets the same room, so the
+   narrow-width levels count it.  That strip stays a drag region; macOS handles clicks on the buttons itself. */
+.titlebar.mac-frame .tb-left {
+  padding-left: max(12px, var(--titlebar-reserve-left, 0px));
 }
 .tb-mark {
   display: block;

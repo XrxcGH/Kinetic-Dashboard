@@ -5,6 +5,7 @@ import { askConfirm, askText } from '../../components/Modal';
 import { notify, notifyError } from '../../components/toast';
 import { fileStamp, openTextFile, saveTextFile } from '../../lib/files';
 import { baseName } from '../../lib/paths';
+import { shortcutLabel } from '../../lib/platform';
 import { DROP_PICK_BEST_KEY, readLS, writeLS } from '../../lib/storage';
 import {
   deleteLayout,
@@ -188,7 +189,7 @@ function LayoutsCard() {
         <div className="settings-action-group">
           <span className="label">On the robot</span>
           <div className="toolbar">
-            <button className="btn" onClick={() => setRobotModal(true)} title="Download the layout stored on the robot (Ctrl+D on the Dashboard)">
+            <button className="btn" onClick={() => setRobotModal(true)} title={`Download the layout stored on the robot (${shortcutLabel('Ctrl+D')} on the Dashboard)`}>
               <Icon d={IC.download} size={15} /> Download from robot…
             </button>
             <button className="btn" onClick={() => void saveLayoutToRobot()} title="Store this layout on the robot so other laptops can download it">

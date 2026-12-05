@@ -1,9 +1,11 @@
 // The Practice Match page's event list (PRACTICE-MATCH-SPEC 4.7, item 7b plan S6): every change with its match time,
 // period, achievement, change, and source (you, the robot, the simulator, or the shot log), newest first; Undo for the
-// last change (also Ctrl+Z, ignored while a text field has focus); a notes field; and Clear (with a confirmation).
+// last change (also Ctrl+Z, Command+Z on macOS, ignored while a text field has focus); a notes field; and Clear (with a
+// confirmation).
 import { useId } from 'react';
 import { Icon } from '../components/icons';
 import { askConfirm } from '../components/Modal';
+import { shortcutLabel } from '../lib/platform';
 import { matchTimeText, undoLabel, type MatchDoc } from './match';
 import type { EventSource } from './score';
 import { clearMatchSheet, setMatchNotes, undoMatchChange } from './matchStore';
@@ -31,7 +33,7 @@ export function EventsList({ doc, notes }: { doc: MatchDoc; notes: string }) {
     <section className="pm-events panel" aria-label="Events">
       <div className="pm-group-head">
         <h2>Events</h2>
-        <button className="btn small" onClick={() => undoMatchChange()} disabled={!undo} title={undo ? `Undo: ${undo} (Ctrl+Z)` : 'Nothing to undo'}>
+        <button className="btn small" onClick={() => undoMatchChange()} disabled={!undo} title={undo ? `Undo: ${undo} (${shortcutLabel('Ctrl+Z')})` : 'Nothing to undo'}>
           <Icon name="undo" size={14} /> Undo
         </button>
         <button className="btn small ghost" onClick={() => void clear()} disabled={!log.length && !notes}>

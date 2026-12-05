@@ -1,6 +1,8 @@
 // Status-bar chip for updates: a quiet progress bar while an update downloads, "Update ready" once it is downloaded
 // (click = the "Restart and update" dialog, also during an OpMode), and "Update available" when automatic downloads
-// are off (click = download).  Nothing otherwise.  Never a modal.
+// are off (click = download).  On a Mac app that cannot install updates itself (status.manualInstall), "Update
+// available" opens the "Kinetic X is available" dialog, whose Download button opens the new DMG in the browser.
+// Nothing otherwise.  The chip itself never opens a modal on its own.
 import { native } from '../../lib/ipc';
 import { notifyError } from '../../components/toast';
 import { openUpdatePrompt, useRobotBusy, useUpdate } from './updateStore';
@@ -8,6 +10,7 @@ import './update.css';
 
 export function UpdateChip() {
   const state = useUpdate((s) => s.status?.state);
+  const manual = useUpdate((s) => !!s.status?.manualInstall);
   const busy = useRobotBusy();
   if (!state) return null;
 
@@ -31,6 +34,15 @@ export function UpdateChip() {
       <button type="button" className="statusbar-item update-chip ready" onClick={openUpdatePrompt} title={tip} aria-label={`Update ready: Kinetic ${state.version}`}>
         <span className="update-chip-dot" aria-hidden />
         Update ready
+      </button>
+    );
+  }
+
+  if (state.kind === 'available' && manual) {
+    return (
+      <button type="button" className="statusbar-item update-chip" onClick={openUpdatePrompt} title={`Kinetic ${state.version} is available. Click to see what's new and download the new DMG.`}>
+        <span aria-hidden>↓ </span>
+        Update {state.version} available
       </button>
     );
   }

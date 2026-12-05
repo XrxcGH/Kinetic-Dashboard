@@ -115,7 +115,7 @@ Kinetic never works one count out from the other: each is what you measured.
 
 ### Events and undo
 
-**Events** lists every change, newest first, with its match time, the period, what changed, and who changed it: **You**, **Robot**, **Simulator**, or **Shot log**. **Undo** (or **Ctrl+Z**) takes back the last change; Ctrl+Z does nothing while you type in a text box, so the box keeps its own undo. **Notes** holds what to try next match. **Clear** removes every score, foul, event, and note after a confirmation, and leaves the clock alone.
+**Events** lists every change, newest first, with its match time, the period, what changed, and who changed it: **You**, **Robot**, **Simulator**, or **Shot log**. **Undo** (or **Ctrl+Z**, **⌘Z** on a Mac) takes back the last change; Ctrl+Z does nothing while you type in a text box, so the box keeps its own undo. **Notes** holds what to try next match. **Clear** removes every score, foul, event, and note after a confirmation, and leaves the clock alone.
 
 ## Robot events
 
@@ -156,7 +156,7 @@ The starter checklist that Test Day writes has a **Practice match** step. In an 
 
 ## Keyboard
 
-Every control can be reached with **Tab**. Counters are spin buttons (arrow keys), the setup choices are segmented controls (arrow keys), **Ctrl+Z** undoes the last change, and **Escape** leaves the full window. No single-key shortcuts work while a text box has focus.
+Every control can be reached with **Tab**. Counters are spin buttons (arrow keys), the setup choices are segmented controls (arrow keys), **Ctrl+Z** (**⌘Z** on a Mac) undoes the last change, and **Escape** leaves the full window. No single-key shortcuts work while a text box has focus.
 
 ## Practice only
 

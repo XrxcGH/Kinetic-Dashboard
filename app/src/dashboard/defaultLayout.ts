@@ -41,6 +41,7 @@ import { NAV_COLLAPSED_KEY, readLS } from '../lib/storage';
 import { listText } from '../lib/text';
 import { cssZoomFactor } from '../lib/uiScale';
 import { notify } from '../components/toast';
+import { shortcutLabel } from '../lib/platform';
 import { findShotTable, hasFlywheelGains } from '../robot/discover';
 import { resolveRoles, type RoleBind } from './roleBind';
 import { packTab, type TabDef } from './layoutPack';
@@ -845,7 +846,7 @@ export function adaptLayoutToRobot() {
     // Named by the features that brought cards (a camera or choosers alone add none: the slot tabs show them already).
     const owning = new Set(defaultTabs(all, cv).flatMap((t) => t.specs.map((sp) => sp.feature)));
     const nouns = listText(featureNouns(Array.from(fresh).filter((x) => owning.has(x))));
-    notify(`The dashboard now has cards for this robot's ${nouns}. Ctrl+Z undoes it.`, 'ok', { title: 'Cards added', timeoutMs: 8000 });
+    notify(shortcutLabel(`The dashboard now has cards for this robot's ${nouns}. Ctrl+Z undoes it.`), 'ok', { title: 'Cards added', timeoutMs: 8000 });
     return;
   }
 
@@ -868,7 +869,7 @@ export function adaptLayoutToRobot() {
           return;
         }
         addCards(additions);
-        notify(`Added ${additions.length === 1 ? 'a card' : `${additions.length} cards`}. Ctrl+Z undoes it.`, 'ok', { timeoutMs: 4000 });
+        notify(shortcutLabel(`Added ${additions.length === 1 ? 'a card' : `${additions.length} cards`}. Ctrl+Z undoes it.`), 'ok', { timeoutMs: 4000 });
       },
     },
   });

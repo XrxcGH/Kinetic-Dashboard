@@ -32,7 +32,7 @@ export interface ToolsInfo {
   androidSdk: string | null;
   adb: string | null;
   git: string | null;
-  androidStudio: string | null; // path to studio64.exe
+  androidStudio: string | null; // studio64.exe on Windows, the Android Studio .app bundle on macOS, studio.sh on Linux
   vscode: string | null;
   /** REV Hardware Client program or shortcut, when installed (RHC2 preferred over the legacy RHC1). */
   revHardwareClient?: string | null;
@@ -601,9 +601,12 @@ export interface KineticNativeApi {
     status(): Promise<UpdateStatus>;
     /** Checks now (Settings > About "Check for updates").  Errors show in the state, never thrown. */
     checkNow(): Promise<UpdateStatus>;
-    /** Downloads the available update (when "Download updates automatically" is off). */
+    /**
+     * Downloads the available update (when "Download updates automatically" is off).  When status.manualInstall is set
+     * (a Mac app without a Developer ID signature), opens the new version's DMG (or its release page) in the browser.
+     */
     download(): Promise<UpdateStatus>;
-    /** Quits, installs the downloaded update silently, and starts the new version. */
+    /** Quits, installs the downloaded update silently, and starts the new version (never with status.manualInstall). */
     restartAndInstall(): Promise<void>;
     /** Opens the GitHub release page of `version` (or the list of all releases) in the system browser. */
     openReleasePage(version?: string): Promise<void>;
@@ -725,6 +728,13 @@ export interface UpdateStatus {
   /** The updater's log file (userData/logs/updater.log). */
   logFile: string;
   whatsNew: WhatsNewInfo | null;
+  /**
+   * Set when this copy cannot install updates itself, only on macOS: an app without a Developer ID signature (Squirrel.Mac
+   * refuses to install), or one running from the disk image.  Kinetic still checks GitHub, but download() opens the new
+   * DMG in the browser and nothing installs on restart.  The text is one or two sentences for the user.  Absent or null
+   * on Windows and Linux.
+   */
+  manualInstall?: string | null;
 }
 
 export interface LibraryVersions {

@@ -130,8 +130,8 @@ export function sanitizeThemePaint(x: unknown): ThemePaint | null {
 
 /**
  * Which frame the window gets.  Windows: the custom title bar ('overlay') unless the app setting titleBarStyle is
- * 'native' or a Windows high-contrast theme is on.  macOS and Linux: the native frame (Kinetic ships a Windows
- * installer only; a Mac layout is future work).
+ * 'native' or a Windows high-contrast theme is on.  macOS and Linux: the native frame.  The window and Settings use
+ * windowFrame (shared/macos.ts), which gives macOS Kinetic's own bar with the traffic lights and falls back to this.
  */
 export function frameMode(platform: string, setting: unknown, highContrast: boolean): FrameMode {
   if (platform !== 'win32') return 'native';

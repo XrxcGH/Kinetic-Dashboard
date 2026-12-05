@@ -11,6 +11,7 @@ import { dirName, joinPath } from '../../lib/paths';
 import { LIB_GRADLE, PRODUCT } from '@shared/names';
 import { Icon } from '../../components/icons';
 import { Callout, EmptyState, PathText } from '../../components/pageKit';
+import { IS_MAC } from '../../lib/platform';
 import { AsyncButton, type Ctx } from './shared';
 
 export function GitHubTab({ ctx, onHistory }: { ctx: Ctx; onHistory?: () => void }) {
@@ -43,8 +44,11 @@ export function GitHubTab({ ctx, onHistory }: { ctx: Ctx; onHistory?: () => void
   if (noGit) {
     return (
       <EmptyState icon="branch" title="Git isn't installed on this laptop" compact>
-        GitHub needs Git. Install Git for Windows and press Refresh, or copy the project onto this laptop (a USB stick, or Download ZIP on GitHub)
-        and open it from the Folder tab. Building and deploying work without Git.
+        {IS_MAC
+          ? 'GitHub needs Git. Open Terminal and run xcode-select --install (or brew install git with Homebrew), then press Refresh. '
+          : 'GitHub needs Git. Install Git for Windows and press Refresh. '}
+        Or copy the project onto this laptop (a USB stick, or Download ZIP on GitHub) and open it from the Folder tab. Building and deploying
+        work without Git.
       </EmptyState>
     );
   }

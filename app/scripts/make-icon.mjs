@@ -1,14 +1,20 @@
 // Generates build/icon.png: an Iris Light "K" on a flat Graphite square (brand colors, nearly sharp corners), with no
 // external tools.
-// Usage: node scripts/make-icon.mjs [out.png] [size]   (default build/icon.png, 256)
+// Usage: node scripts/make-icon.mjs [out.png] [size] [--mac]   (default build/icon.png, 256)
+//   --mac: the same square on Apple's icon grid (an 824 px body on a 1024 px canvas, the rest transparent), so it is as
+//   big as other apps in the Dock and Finder.  build/icon-mac.png is "build/icon-mac.png 1024 --mac" (electron-builder
+//   needs at least 512 px for the Mac .icns).
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const out = process.argv[2] || path.join(here, '..', 'build', 'icon.png');
-const S = Number(process.argv[3]) || 256;
+const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const out = args[0] || path.join(here, '..', 'build', 'icon.png');
+const S = Number(args[1]) || 256;
+// The square's body is 0.96 of the canvas (margin m below); on Apple's grid it is 824/1024 of it.
+const INSET = process.argv.includes('--mac') ? 824 / 1024 / 0.96 : 1;
 
 // ---------------------------------------------------------------- shapes (in a 0..1 square)
 const R = 0.03; // corner radius (the brand uses sharp corners; a hair of rounding keeps the OS icon edge clean)
@@ -46,8 +52,12 @@ for (let y = 0; y < S; y++) {
     let fg = 0;
     for (let sy = 0; sy < SS; sy++)
       for (let sx = 0; sx < SS; sx++) {
-        const u = (x + (sx + 0.5) / SS) / S;
-        const v = (y + (sy + 0.5) / SS) / S;
+        let u = (x + (sx + 0.5) / SS) / S;
+        let v = (y + (sy + 0.5) / SS) / S;
+        if (INSET !== 1) {
+          u = 0.5 + (u - 0.5) / INSET;
+          v = 0.5 + (v - 0.5) / INSET;
+        }
         if (inRoundedSquare(u, v)) {
           bg++;
           if (inK(u, v)) fg++;

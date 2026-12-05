@@ -205,6 +205,10 @@ button.update-chip:focus-visible {
   background: var(--accent);
   transition: width var(--dur) var(--ease);
 }
+/* Mac app without a Developer ID: why updates are downloaded in the browser (indented under the status text) */
+.settings-row-hint.update-manual-note {
+  margin: var(--space-1) 0 0 calc(16px + var(--space-2));
+}
 .update-actions {
   display: flex;
   flex-wrap: wrap;

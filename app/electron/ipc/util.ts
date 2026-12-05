@@ -1,8 +1,10 @@
 // Shared helpers for the IPC handlers: argument checks, PATH lookup, running a command to completion.
-import { spawn, type SpawnOptions } from 'node:child_process';
+import { spawn, spawnSync, type SpawnOptions } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { CommandResult } from '../../shared/ipc';
+import { findGit, findOnPath, GIT_MISSING, MAC_GIT_HINT, parseXcodeSelect, toolEnv, type ToolProbe } from '../lib/toolPaths';
 
 export { LIB, PRODUCT } from '../../shared/names';
 
@@ -69,21 +71,72 @@ export function readTextSafe(p: string): string | null {
   }
 }
 
-/** Finds an executable on PATH (Windows: tries PATHEXT). */
-export function which(name: string): string | null {
-  const dirs = (process.env.PATH || process.env.Path || '').split(path.delimiter).filter(Boolean);
-  const exts = isWin ? (process.env.PATHEXT || '.EXE;.CMD;.BAT;.COM').split(';').map((e) => e.toLowerCase()) : [''];
-  for (const d of dirs) {
-    for (const e of exts) {
-      const p = path.join(d.replace(/^"|"$/g, ''), name + e);
-      try {
-        if (fs.statSync(p).isFile()) return p;
-      } catch {
-        /* next */
-      }
-    }
+/** A file Kinetic can run: any file on Windows (PATHEXT decides), a file with an executable bit elsewhere. */
+function runnable(p: string): boolean {
+  try {
+    if (!fs.statSync(p).isFile()) return false;
+    if (!isWin) fs.accessSync(p, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
   }
-  return null;
+}
+
+/** Every match for an executable on PATH (Windows: tries PATHEXT; macOS: Homebrew and /usr/local first when PATH lacks them). */
+export function whichAll(name: string): string[] {
+  return findOnPath(name, process.platform, process.env, runnable);
+}
+
+/** Finds an executable on PATH (Windows: tries PATHEXT; macOS: also Homebrew and /usr/local, see lib/toolPaths.ts). */
+export function which(name: string): string | null {
+  return whichAll(name)[0] ?? null;
+}
+
+/** The real file system for lib/toolPaths.ts. */
+export function toolProbe(): ToolProbe {
+  return { platform: process.platform, env: process.env, home: os.homedir(), exists, isDir, listDirs, whichAll };
+}
+
+/** The environment to spawn tools with (macOS: PATH gets Homebrew and /usr/local, which Dock-started apps lack). */
+export function spawnEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return toolEnv(process.platform, env);
+}
+
+let xcodeCache: { at: number; dir: string | null } | null = null;
+/** Forgets the cached `xcode-select -p` answer (Refresh right after installing the Command Line Tools). */
+export function resetXcodeCache(): void {
+  xcodeCache = null;
+}
+/** macOS: the active developer folder from `xcode-select -p` (null when the Command Line Tools are missing), cached 15 s. */
+export function xcodeDeveloperDir(): string | null {
+  if (!isMac) return null;
+  if (xcodeCache && Date.now() - xcodeCache.at < 15_000) return xcodeCache.dir;
+  let dir: string | null = null;
+  try {
+    // xcode-select itself never opens the installer; it exits 2 when no developer folder is set.
+    const r = spawnSync('/usr/bin/xcode-select', ['-p'], { encoding: 'utf8', timeout: 5000 });
+    dir = parseXcodeSelect(r.status, r.stdout);
+  } catch {
+    dir = null;
+  }
+  xcodeCache = { at: Date.now(), dir };
+  return dir;
+}
+
+/** git as a full path, or null with the reason (macOS: never Apple's stub, which opens an installer dialog). */
+export function gitCommand(): { path: string | null; hint: string } {
+  const g = findGit(toolProbe(), xcodeDeveloperDir);
+  return { path: g.path, hint: g.needsCommandLineTools ? MAC_GIT_HINT : GIT_MISSING };
+}
+
+/**
+ * The program to spawn for `cmd`: unchanged, except bare `git` on macOS, which becomes the git findGit chose (or an
+ * error with the install hint instead of Apple's installer dialog).
+ */
+export function resolveCommand(cmd: string): { cmd: string } | { error: string } {
+  if (!isMac || cmd !== 'git') return { cmd };
+  const g = gitCommand();
+  return g.path ? { cmd: g.path } : { error: g.hint };
 }
 
 // ---------------------------------------------------------------- commands
@@ -105,10 +158,15 @@ export function run(cmd: string, args: string[], opts: RunOptions = {}): Promise
       done = true;
       resolve(r);
     };
+    const resolved = resolveCommand(cmd);
+    if ('error' in resolved) {
+      finish({ ok: false, code: -1, stdout: '', stderr: resolved.error });
+      return;
+    }
     let child;
     try {
-      const so: SpawnOptions = { cwd: opts.cwd, env: opts.env ?? process.env, windowsHide: true };
-      child = spawn(cmd, args, so);
+      const so: SpawnOptions = { cwd: opts.cwd, env: spawnEnv(opts.env ?? process.env), windowsHide: true };
+      child = spawn(resolved.cmd, args, so);
     } catch (e) {
       finish({ ok: false, code: -1, stdout: '', stderr: errText(e) });
       return;
@@ -167,7 +225,7 @@ export function killTree(pid: number | undefined) {
 export function launchDetached(cmd: string, args: string[], cwd?: string): Promise<CommandResult> {
   return new Promise((resolve) => {
     try {
-      const child = spawn(cmd, args, { cwd, detached: true, stdio: 'ignore', windowsHide: false });
+      const child = spawn(cmd, args, { cwd, env: spawnEnv(), detached: true, stdio: 'ignore', windowsHide: false });
       child.once('error', (e) => resolve({ ok: false, code: -1, stdout: '', stderr: e.message }));
       child.once('spawn', () => {
         child.unref();

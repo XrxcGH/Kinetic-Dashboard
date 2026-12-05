@@ -1,11 +1,27 @@
-# Builds the Windows installer for a version tag and uploads it to a DRAFT GitHub release named "Kinetic vX.Y.Z".
+# Builds Kinetic for Windows and Mac for a version tag and uploads both to a DRAFT GitHub release named "Kinetic vX.Y.Z".
 #
 #   cd app; npm run version:set 1.2.0   (then fill in docs/changelog.md and commit)
 #   git tag v1.2.0; git push origin v1.2.0
 #
-# The draft carries Kinetic-X.Y.Z-setup.exe, its .blockmap, and latest.yml (what installed apps read).  Nothing reaches
-# users until a maintainer reviews the notes and presses "Publish release"; then every installed Kinetic sees it at
-# its next start or within 4 hours.
+# Jobs: test (tag and version checks, app and robot library tests), then build-windows and build-mac side by side
+# (each starts its packaged app once in smoke mode and keeps its files as a workflow artifact), then publish, which
+# creates the draft with every file from both builds:
+#   Kinetic-X.Y.Z-setup.exe, its .blockmap, and latest.yml       Windows (installed apps read latest.yml)
+#   Kinetic-X.Y.Z-mac.dmg, Kinetic-X.Y.Z-mac.zip, their
+#   .blockmap files, and latest-mac.yml                          Mac, one universal build for Intel and Apple Silicon
+#                                                                (installed apps read latest-mac.yml and the zip)
+# Nothing reaches users until a maintainer reviews the notes and presses "Publish release"; then every installed
+# Kinetic sees it at its next start or within 4 hours.
+#
+# Mac signing: without Apple secrets the Mac app is signed ad-hoc (it runs on Apple Silicon after the user presses Open
+# Anyway once).  Add these repository secrets and the next release is signed with the Developer ID certificate and
+# notarized, with no change here:
+#   CSC_LINK (the .p12 certificate, base64) and CSC_KEY_PASSWORD                  signing
+#   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, and APPLE_TEAM_ID                      notarization (needs the certificate)
+#
+# Dry run (tests the pipeline from a branch: builds both platforms and keeps their files as workflow artifacts, skips
+# the tag checks, and creates no release):
+#   gh workflow run release.yml --ref <branch> -f dry_run=true -f tag=v<version>
 name: Release
 
 on:
@@ -14,29 +30,39 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing tag to build, for example v1.2.0
+        description: Existing tag to build, for example v1.2.0 (in a dry run, only a label)
         required: true
+      dry_run:
+        description: Dry run. Build the branch this runs on and keep the files as artifacts only (no tag checks, no release)
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: release-${{ inputs.tag || github.ref_name }}
+  group: release-${{ inputs.dry_run && format('dry-run-{0}', github.ref_name) || inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  # What to build: the tag, or in a dry run the branch the workflow was started on.
+  BUILD_REF: ${{ inputs.dry_run && github.ref || inputs.tag || github.ref }}
+
 jobs:
-  release:
+  test:
+    name: Tests
     runs-on: windows-latest
+    timeout-minutes: 30
     defaults:
       run:
         shell: pwsh
-    env:
-      TAG: ${{ inputs.tag || github.ref_name }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ env.BUILD_REF }}
 
       - uses: actions/setup-node@v4
         with:
@@ -50,13 +76,19 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Check that the tag matches the app version
+      - name: Read the app version
+        id: version
         run: |
           $version = (Get-Content app/package.json -Raw | ConvertFrom-Json).version
-          if ("v$version" -ne $env:TAG) { throw "Tag $env:TAG does not match app/package.json version $version (run npm run version:set first)." }
-          $lib = Select-String -Path robot/src/com/kinetic/core/KineticCore.java -Pattern 'String VERSION = "([^"]+)"'
-          if ($lib.Matches[0].Groups[1].Value -ne $version) { throw "KineticCore.VERSION is $($lib.Matches[0].Groups[1].Value), expected $version (run npm run version:set)." }
+          "version=$version" >> $env:GITHUB_OUTPUT
           "VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Check that the tag matches the app version
+        if: ${{ !inputs.dry_run }}
+        run: |
+          if ("v$env:VERSION" -ne $env:TAG) { throw "Tag $env:TAG does not match app/package.json version $env:VERSION (run npm run version:set first)." }
+          $lib = Select-String -Path robot/src/com/kinetic/core/KineticCore.java -Pattern 'String VERSION = "([^"]+)"'
+          if ($lib.Matches[0].Groups[1].Value -ne $env:VERSION) { throw "KineticCore.VERSION is $($lib.Matches[0].Groups[1].Value), expected $env:VERSION (run npm run version:set)." }
 
       - name: Fetch JUnit for the robot library tests
         run: |
@@ -78,15 +110,234 @@ jobs:
       - name: Robot library tests
         run: ./robot/test/run-tests.ps1
 
+  build-windows:
+    name: Windows installer
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUILD_REF }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install app dependencies
+        working-directory: app
+        run: npm ci
+
       - name: Type check and build the app
         working-directory: app
         run: |
           npm run build
           node scripts/prepack.mjs
 
+      - name: Build the installer
+        # --publish never still writes latest.yml (and app-update.yml inside the app) from the "github" publish settings
+        # in package.json.  The publish job uploads the files.
+        working-directory: app
+        run: npx electron-builder --win nsis --publish never
+
+      - name: Check the installer files
+        working-directory: app/release
+        run: |
+          foreach ($want in @("Kinetic-$env:VERSION-setup.exe", "Kinetic-$env:VERSION-setup.exe.blockmap", 'latest.yml')) {
+            if (-not (Test-Path -LiteralPath $want)) { throw "electron-builder did not write $want (release has: $((Get-ChildItem -Name) -join ', '))." }
+          }
+          if (-not (Select-String -LiteralPath latest.yml -SimpleMatch "Kinetic-$env:VERSION-setup.exe" -Quiet)) { throw 'latest.yml does not name the installer.' }
+
+      - name: Smoke test (the packaged app starts and loads its page)
+        working-directory: app
+        run: node scripts/smoke-run.mjs release/win-unpacked/Kinetic.exe
+
+      - name: Keep the build as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kinetic-${{ env.VERSION }}-windows
+          path: |
+            app/release/Kinetic-${{ env.VERSION }}-setup.exe
+            app/release/Kinetic-${{ env.VERSION }}-setup.exe.blockmap
+            app/release/latest.yml
+          if-no-files-found: error
+
+  build-mac:
+    name: Mac app
+    needs: test
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
+      # Signing and notarizing switch on by themselves once the repository secrets exist (see the header).
+      HAS_MAC_CERT: ${{ secrets.CSC_LINK != '' && secrets.CSC_KEY_PASSWORD != '' }}
+      HAS_NOTARY: ${{ secrets.CSC_LINK != '' && secrets.CSC_KEY_PASSWORD != '' && secrets.APPLE_ID != '' && secrets.APPLE_APP_SPECIFIC_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
+      # Where electron-builder writes the app of a universal build ("mac" plus "-universal").
+      MAC_APP: release/mac-universal/Kinetic.app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUILD_REF }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install app dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Type check and build the app
+        working-directory: app
+        run: |
+          npm run build
+          node scripts/prepack.mjs
+
+      - name: Build the DMG and zip (Developer ID signed)
+        if: env.HAS_MAC_CERT == 'true'
+        working-directory: app
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          # electron-builder notarizes only when these are set (an empty value counts as not set).
+          APPLE_ID: ${{ env.HAS_NOTARY == 'true' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ env.HAS_NOTARY == 'true' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ env.HAS_NOTARY == 'true' && secrets.APPLE_TEAM_ID || '' }}
+        run: |
+          if [ "$HAS_NOTARY" != 'true' ]; then
+            echo "::warning title=Mac build not notarized::CSC_LINK is set, but APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, or APPLE_TEAM_ID is missing, so the Mac app is signed but not notarized."
+          fi
+          npx electron-builder --mac --universal --publish never
+
+      - name: Build the DMG and zip (ad-hoc signed)
+        if: env.HAS_MAC_CERT != 'true'
+        working-directory: app
+        env:
+          # No certificate: never pick up a stray identity.  scripts/mac-sign.cjs signs ad-hoc instead.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          echo "::notice title=Mac build signed ad-hoc::There is no CSC_LINK secret, so the Mac app is signed ad-hoc and not notarized. Users press Open Anyway once (docs/getting-started.md)."
+          npx electron-builder --mac --universal --publish never
+
+      - name: Check the Mac files
+        working-directory: app
+        run: |
+          set -euo pipefail
+          for want in "Kinetic-$VERSION-mac.dmg" "Kinetic-$VERSION-mac.dmg.blockmap" "Kinetic-$VERSION-mac.zip" "Kinetic-$VERSION-mac.zip.blockmap" latest-mac.yml; do
+            if [ ! -f "release/$want" ]; then echo "::error::electron-builder did not write $want"; ls -la release; exit 1; fi
+          done
+          grep -q "Kinetic-$VERSION-mac.zip" release/latest-mac.yml || { echo '::error::latest-mac.yml does not name the zip'; cat release/latest-mac.yml; exit 1; }
+          if [ ! -d "$MAC_APP" ]; then echo "::error::$MAC_APP is missing"; ls -la release; exit 1; fi
+          # One app for both kinds of Mac.
+          archs="$(lipo -archs "$MAC_APP/Contents/MacOS/Kinetic")"
+          echo "Architectures: $archs"
+          [[ "$archs" == *x86_64* && "$archs" == *arm64* ]] || { echo "::error::Kinetic is not universal ($archs)"; exit 1; }
+          # A valid signature (ad-hoc or Developer ID): Apple Silicon refuses to start an app without one.
+          codesign --verify --deep --strict --verbose=2 "$MAC_APP"
+          codesign --display --verbose=2 "$MAC_APP" 2>&1 | grep -E '^(Identifier|Format|Signature|Authority|TeamIdentifier|Runtime)' || true
+          # With the certificate secrets, an ad-hoc signature also passes --verify, so require the Developer ID.
+          if [ "$HAS_MAC_CERT" = 'true' ]; then
+            sig="$(codesign --display --verbose=2 "$MAC_APP" 2>&1)"
+            grep -q '^Authority=Developer ID Application:' <<<"$sig" || { echo '::error::CSC_LINK is set, but the Mac app is not Developer ID signed'; exit 1; }
+          fi
+          # The robot library, the docs, and the update feed land in Contents/Resources, as in resources/ on Windows.
+          for res in robot-lib/kinetic.gradle robot-lib/src docs/getting-started.md app-update.yml app.asar; do
+            [ -e "$MAC_APP/Contents/Resources/$res" ] || { echo "::error::Contents/Resources/$res is missing"; exit 1; }
+          done
+          # The DMG holds the app and a link to Applications.
+          mnt="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "release/Kinetic-$VERSION-mac.dmg" >/dev/null
+          ok=1
+          [ -d "$mnt/Kinetic.app" ] || { echo '::error::the DMG has no Kinetic.app'; ok=0; }
+          [ -L "$mnt/Applications" ] || { echo '::error::the DMG has no Applications link'; ok=0; }
+          codesign --verify --deep --strict "$mnt/Kinetic.app" || ok=0
+          hdiutil detach "$mnt" >/dev/null
+          [ "$ok" = 1 ]
+
+      - name: Check notarization
+        if: env.HAS_NOTARY == 'true'
+        working-directory: app
+        run: |
+          xcrun stapler validate "$MAC_APP"
+          spctl --assess --type execute --verbose=2 "$MAC_APP"
+
+      - name: Smoke test (the packaged app starts and loads its page)
+        working-directory: app
+        run: node scripts/smoke-run.mjs "$MAC_APP"
+
+      - name: Keep the build as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kinetic-${{ env.VERSION }}-mac
+          path: |
+            app/release/Kinetic-${{ env.VERSION }}-mac.dmg
+            app/release/Kinetic-${{ env.VERSION }}-mac.dmg.blockmap
+            app/release/Kinetic-${{ env.VERSION }}-mac.zip
+            app/release/Kinetic-${{ env.VERSION }}-mac.zip.blockmap
+            app/release/latest-mac.yml
+          if-no-files-found: error
+
+  publish:
+    name: Draft release
+    if: ${{ !inputs.dry_run }}
+    needs: [test, build-windows, build-mac]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUILD_REF }}
+
+      - name: Download both builds
+        uses: actions/download-artifact@v4
+        with:
+          pattern: kinetic-${{ env.VERSION }}-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Check that both builds are here
+        run: |
+          $have = @(Get-ChildItem release-assets -File -Name)
+          foreach ($want in @(
+              "Kinetic-$env:VERSION-setup.exe", "Kinetic-$env:VERSION-setup.exe.blockmap", 'latest.yml',
+              "Kinetic-$env:VERSION-mac.dmg", "Kinetic-$env:VERSION-mac.dmg.blockmap",
+              "Kinetic-$env:VERSION-mac.zip", "Kinetic-$env:VERSION-mac.zip.blockmap", 'latest-mac.yml')) {
+            if ($have -notcontains $want) { throw "The builds are missing $want (they have: $($have -join ', '))." }
+          }
+
       - name: Check that the tag has no release yet
-        # electron-builder creates the draft itself. It looks for an existing release through the REST release list,
-        # which can leave drafts out, so a draft made earlier would end up as a second, duplicate draft. Start clean.
+        # One draft per tag: a draft or release made earlier would leave two releases for the same version.
         run: |
           $view = gh release view $env:TAG --json isDraft --jq .isDraft 2> $null
           $exists = $LASTEXITCODE -eq 0
@@ -96,42 +347,41 @@ jobs:
             throw "A draft release for $env:TAG already exists. Delete it on GitHub, then re-run this workflow."
           }
 
-      - name: Build the installer and upload it to a new draft
-        working-directory: app
-        env:
-          EP_DRAFT: 'true' # never publish from CI: the maintainer publishes the draft
-        run: npx electron-builder --win nsis --publish always
-
-      - name: Name the draft and add the notes
-        # The changelog section for this version comes first, then GitHub's generated list of changes. The draft is
-        # found through GraphQL (ordered by creation), which lists drafts reliably.
+      - name: Write the release notes
+        # The changelog section for this version comes first, then GitHub's generated list of changes.
         run: |
-          $owner, $repo = $env:GITHUB_REPOSITORY.Split('/')
-          $query = 'query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){releases(first:20,orderBy:{field:CREATED_AT,direction:DESC}){nodes{databaseId tagName isDraft releaseAssets(first:20){nodes{name}}}}}}'
-          $nodes = (gh api graphql -f query=$query -f owner=$owner -f repo=$repo | ConvertFrom-Json).data.repository.releases.nodes
-          $draft = $nodes | Where-Object { $_.isDraft -and $_.tagName -eq $env:TAG } | Select-Object -First 1
-          if (-not $draft) { throw "electron-builder did not create a draft release for $env:TAG." }
-          $assets = @($draft.releaseAssets.nodes | ForEach-Object { $_.name })
-          foreach ($want in @("Kinetic-$env:VERSION-setup.exe", "Kinetic-$env:VERSION-setup.exe.blockmap", 'latest.yml')) {
-            if ($assets -notcontains $want) { throw "The draft for $env:TAG is missing $want (it has: $($assets -join ', '))." }
-          }
           $changelog = Get-Content docs/changelog.md -Raw
           $escaped = [regex]::Escape($env:VERSION)
           # "## 1.2.0" or "## 1.2.0 (date)", never "## 1.2.0-beta.1" for 1.2.0.
           $m = [regex]::Match($changelog, "(?ms)^##\s+$escaped(?![-.\w])[^\r\n]*\r?\n(.*?)(?=^##\s|\z)")
           $notes = if ($m.Success) { $m.Groups[1].Value.Trim() } else { '' }
           $generated = gh api -X POST "repos/$env:GITHUB_REPOSITORY/releases/generate-notes" -f tag_name=$env:TAG --jq .body
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub could not generate the list of changes.' }
           $body = (@($notes, ($generated -join "`n")) | Where-Object { $_ }) -join "`n`n"
-          # tag_name is sent again: without it the edited draft came back as "untagged-..." (v1.2.0).
-          $payload = @{ tag_name = $env:TAG; name = "Kinetic $env:TAG"; body = $body; prerelease = ($env:VERSION -match '-') } | ConvertTo-Json -Compress
-          $payload | gh api -X PATCH "repos/$env:GITHUB_REPOSITORY/releases/$($draft.databaseId)" --input - --jq '.name + " (draft: " + (.draft|tostring) + ")"'
+          Set-Content -LiteralPath release-notes.md -Value $body -Encoding utf8NoBOM
 
-      - name: Keep the build as a workflow artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: kinetic-${{ env.VERSION }}-windows
-          path: |
-            app/release/*.exe
-            app/release/*.blockmap
-            app/release/latest.yml
-          if-no-files-found: error
+      - name: Create the draft with every file
+        # Never published from CI: the maintainer publishes the draft.  Prerelease when the version has a dash.
+        run: |
+          $files = @(Get-ChildItem release-assets -File | ForEach-Object { $_.FullName })
+          $flags = @('--draft', '--verify-tag', '--title', "Kinetic $env:TAG", '--notes-file', 'release-notes.md')
+          if ($env:VERSION -match '-') { $flags += '--prerelease' }
+          gh release create $env:TAG @flags @files
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed for $env:TAG." }
+
+      - name: Check the draft's files
+        # The draft is found through GraphQL (ordered by creation), which lists drafts reliably.
+        run: |
+          $owner, $repo = $env:GITHUB_REPOSITORY.Split('/')
+          $query = 'query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){releases(first:20,orderBy:{field:CREATED_AT,direction:DESC}){nodes{databaseId tagName name isDraft isPrerelease releaseAssets(first:30){nodes{name}}}}}}'
+          $nodes = (gh api graphql -f query=$query -f owner=$owner -f repo=$repo | ConvertFrom-Json).data.repository.releases.nodes
+          $draft = $nodes | Where-Object { $_.isDraft -and $_.tagName -eq $env:TAG } | Select-Object -First 1
+          if (-not $draft) { throw "No draft release for $env:TAG was created." }
+          $assets = @($draft.releaseAssets.nodes | ForEach-Object { $_.name })
+          foreach ($want in @(
+              "Kinetic-$env:VERSION-setup.exe", "Kinetic-$env:VERSION-setup.exe.blockmap", 'latest.yml',
+              "Kinetic-$env:VERSION-mac.dmg", "Kinetic-$env:VERSION-mac.dmg.blockmap",
+              "Kinetic-$env:VERSION-mac.zip", "Kinetic-$env:VERSION-mac.zip.blockmap", 'latest-mac.yml')) {
+            if ($assets -notcontains $want) { throw "The draft for $env:TAG is missing $want (it has: $($assets -join ', '))." }
+          }
+          "$($draft.name) (draft, prerelease: $($draft.isPrerelease)): $($assets.Count) files"

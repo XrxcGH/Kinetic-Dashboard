@@ -108,6 +108,21 @@ REV Hardware Client and Kinetic's **Code & Deploy** page both talk to the robot 
 2. Deploy again from **Code & Deploy**. If it still fails, unplug the USB cable and plug it in again, or click **Connect** again for Wi-Fi.
 3. When you need REV Hardware Client again (for firmware updates or hub settings), finish deploying first, then start it from **Robot Web Apps → Tools on this laptop** (see [Tools on this laptop](integrations.md#tools-on-this-laptop)).
 
+## Build and deploy tools on a Mac
+
+Kinetic on a Mac (Apple Silicon or Intel) builds and deploys with the same tools as on Windows; see [What the laptop needs to build and deploy](robot-setup.md#what-the-laptop-needs-to-build-and-deploy). Press **Refresh** on **Code & Deploy** after installing a tool.
+
+| Problem | Fix |
+|---|---|
+| No JDK found | Install Eclipse Temurin 17 (the `.pkg` from adoptium.net), or run `brew install --cask temurin@17` with Homebrew. |
+| adb was not found | Install Android Studio and open it once (it installs the Android SDK in `~/Library/Android/sdk`), or run `brew install --cask android-platform-tools`. That cask installs adb only: deploys work, but builds still need the Android SDK. |
+| The build stops with `SDK location not found` | The Android SDK is missing. Install Android Studio and open it once, or run `brew install --cask android-commandlinetools`, then `sdkmanager --licenses` and `sdkmanager "platform-tools"`. Press **Refresh** on **Code & Deploy** and build again. |
+| Git is missing, or "git is not installed" | Open Terminal and run `xcode-select --install` to install the Xcode Command Line Tools (they include git), or run `brew install git`. Git is optional: the **Local folder** source works without it. |
+| A tool works in Terminal but Kinetic does not find it | Apps started from the Dock do not see the folders your shell adds to `PATH`. Kinetic also looks in `/opt/homebrew`, `/usr/local`, and `/opt/local`; a tool installed anywhere else is not found. Install it in one of those places, or start Kinetic from Terminal with `/Applications/Kinetic.app/Contents/MacOS/Kinetic` so it gets your shell's `PATH`. |
+| The console says `gradlew` is not marked executable | Kinetic runs it with `/bin/sh` and the build goes on. To fix it for good, run `chmod +x gradlew` in the project folder. |
+| The console says `gradlew` has Windows line endings | Kinetic starts the Gradle wrapper with Java directly and the build goes on. To fix the file itself (for builds from Terminal), run `sed -i '' $'s/\r$//' gradlew` in the project folder. |
+| The robot does not appear over USB | A Mac needs no USB driver. Try another cable (some only charge) or another port, and make sure REV Hardware Client is closed. |
+
 ## No camera image
 
 - **Limelight 3A**: it must be plugged into the Control Hub (the blue USB 3 port), show a green light, and be in the **active hardware configuration**: Kinetic adds the Limelight camera only then (check the **Hardware** page). Kinetic shows the stream through the robot (`/camera/limelight`). If the Limelight UI does not open on **Robot Web Apps**, try the direct address with the Limelight plugged into the laptop's USB instead. With Panels' or FTC Dashboard's Limelight proxy in your code, that tool may serve the Limelight UI instead of Kinetic (see [Running alongside other tools](integrations.md#running-alongside-other-tools)).
@@ -210,7 +225,7 @@ The status line on the **Drive Tuning** page says what blocks the robot:
 |---|---|
 | **Competition mode is on**, or **The robot is in competition mode** | Drive Tuning is a practice and pit tool. Turn competition mode off in **Settings → Network**, or on the robot (see [At competitions](getting-started.md#at-competitions)), then tune in the pit or at practice. |
 | **Kinetic isn't in the robot's code** | Install the Kinetic library from **Code & Deploy**, then build and deploy. |
-| **This robot's Kinetic library has no Drive Tuning**, or **The robot does not list "Kinetic Drive Tuning"** | Update Kinetic in the robot code (**Code & Deploy**), then build and deploy. |
+| **This robot's Kinetic library has no Drive Tuning**, or **The robot does not list "Kinetic Drive Tuning"** | Update Kinetic in the robot code (**Update Kinetic in this project** in **Settings > About**), then build and deploy. |
 | **"…" is running** or **"…" is in INIT** (another OpMode) | Stop it from the Driver Station or the Drive Station page, then INIT **Kinetic Drive Tuning**. |
 | **No Drive Tuning OpMode is running** | INIT **Kinetic Drive Tuning** with the button on the page or on the Driver Station. |
 | **The simulator is not running its drive robot** | Restart the simulator with `--profile drive` (see **Simulator** in the Kinetic repository's `robot/README.md`). |
@@ -244,7 +259,7 @@ Problems on the [Controllers](controllers.md) page:
 | A Bluetooth controller works here | That is fine for bench tests, but during a match controllers must be plugged in with a cable. See [Match rules](controllers.md#match-rules). |
 | **No controller assigned on the Driver Station** | Press **Start + A** on the controller for gamepad 1, or **Start + B** for gamepad 2. On PlayStation controllers it is usually **Options + Cross** or **Options + Circle**. |
 | **Choose or INIT an OpMode on the Driver Station to read its gamepads** | Select or INIT an OpMode on the Driver Station: the robot reads the gamepads of the active OpMode. |
-| **Robot does not report gamepads** | The robot's Kinetic library is older than the app: update it on **Code & Deploy** (or **Settings > About**), build, and deploy. Until then, use **This laptop**. |
+| **Robot does not report gamepads** | The robot's Kinetic library is older than the app: update it with **Update Kinetic in this project** in **Settings > About**, build, and deploy. Until then, use **This laptop**. |
 | A button is labeled "X" but the PlayStation controller's X does something else | Kinetic follows the SDK: `x` is **Square**, and **Cross** is `a`. |
 | **Save to project…** is grayed out | It needs the desktop app and a project folder (set it on the **Code & Deploy** page). |
 
@@ -255,6 +270,10 @@ Kinetic draws its own title bar (the top row of the window) with the Windows win
 ## Kinetic does not fit beside the Driver Station
 
 **Fit beside the Driver Station** (**Settings → Appearance → Window**) only leaves space for the FTC Driver Station: it never moves the other window, so drag that window into the space yourself. Kinetic fits itself each time it starts, and **View → Fit beside the Driver Station** (or **Fit now** in Settings) fits it again after you change the screen or the side. If the space is too small or too large, change **Space to leave** (200 to 1200 px). It needs the Kinetic desktop app.
+
+## Kinetic does not update itself on a Mac
+
+Mac builds that are not signed with an Apple Developer ID cannot replace themselves, so Kinetic only says that a new version is available. Click **Download** in the **Kinetic X.Y.Z is available** message (the **Update available** chip in the status bar opens it again) or **Download X.Y.Z** in **Settings > About > Updates**, quit Kinetic, open the downloaded `Kinetic-X.Y.Z-mac.dmg`, and drag Kinetic onto the **Applications** folder to replace the old copy. Layouts and settings stay. A signed build that still does not update is probably running from the disk image or straight from Downloads: drag it to **Applications** and start it from there. See [Updates on a Mac](settings.md#updates-on-a-mac). The updater's log is `logs/updater.log` in the data folder shown in **Settings > About**.
 
 ## The robot is drawn off the field, shifted, or turned
 

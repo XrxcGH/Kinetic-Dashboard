@@ -27,6 +27,11 @@ import './testday/testday.css';
 const TD_FILTERS = ['all', 'todo', 'fail'] as const;
 
 const LAST_FILE_KEY = 'kinetic.testday.file';
+/**
+ * A starter checklist opened without a file (no project folder, or the save dialog cancelled): its text, kept for this
+ * app run so it is still open after a visit to Practice Match, Drive Tuning, or Mechanisms from the toolbar.
+ */
+const UNSAVED_KEY = 'kinetic.testday.unsaved';
 
 const FEATURES: { icon: IconName; text: string }[] = [
   { icon: 'check', text: 'Pass, Fail, and Skip on every step' },
@@ -43,8 +48,8 @@ function barStops(pass: number, fail: number, skip: number, total: number): Reac
 
 export default function TestDayPage() {
   const [projectDir] = useProjectDir();
-  const [file, setFile] = useState<string>(() => localStorage.getItem(LAST_FILE_KEY) || '');
-  const [source, setSource] = useState<string | null>(null);
+  const [file, setFile] = useState<string>(() => (sessionStorage.getItem(UNSAVED_KEY) != null ? '' : localStorage.getItem(LAST_FILE_KEY) || ''));
+  const [source, setSource] = useState<string | null>(() => sessionStorage.getItem(UNSAVED_KEY));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -65,21 +70,39 @@ export default function TestDayPage() {
       setFile(path);
       setLoadError(null);
       localStorage.setItem(LAST_FILE_KEY, path);
+      sessionStorage.removeItem(UNSAVED_KEY);
     } catch (e) {
       setLoadError(`Cannot read ${path}: ${(e as Error).message}`);
     }
   }, []);
 
-  // First visit: the project's docs/TEST_DAY.md (or TEST-DAY.md), else the last file used.
+  // First visit: the project's docs/TEST_DAY.md (or TEST-DAY.md), else the last file used.  An unsaved starter
+  // checklist does not stop this: once a project folder is chosen, the project's checklist opens, or the starter is
+  // written to docs/TEST_DAY.md (no file is there) with its results, as its notice promised.
   useEffect(() => {
-    if (!isElectron || source) return;
+    if (!isElectron || (source && file)) return;
     (async () => {
       if (file && (await native.fs.exists(file).catch(() => false))) return load(file);
-      if (projectDir) {
-        for (const name of AUTO_NAMES) {
-          const p = joinPath(projectDir, 'docs', name);
-          if (await native.fs.exists(p).catch(() => false)) return load(p);
-        }
+      if (!projectDir) return;
+      for (const name of AUTO_NAMES) {
+        const p = joinPath(projectDir, 'docs', name);
+        if (await native.fs.exists(p).catch(() => false)) return load(p);
+      }
+      const unsaved = sessionStorage.getItem(UNSAVED_KEY);
+      if (!unsaved) return;
+      const target = joinPath(projectDir, 'docs', AUTO_NAMES[0]);
+      try {
+        // the results move with it: an unsaved checklist's session is stored under its title, a file's under its path
+        const parsed = parseChecklist(unsaved);
+        const results = loadSession(parsed.title, parsed);
+        await native.fs.writeText(target, unsaved);
+        saveSession({ ...results, file: target });
+        await load(target);
+        notify(`Saved the starter checklist as docs/${AUTO_NAMES[0]}.`, 'ok', {
+          action: { label: 'Edit the file', onClick: () => void native.shell.openPath(target) },
+        });
+      } catch (e) {
+        notifyError('Could not save the starter checklist', e);
       }
     })();
   }, [projectDir]);
@@ -113,6 +136,7 @@ export default function TestDayPage() {
     const openUnsaved = () => {
       setSource(text);
       setFile('');
+      sessionStorage.setItem(UNSAVED_KEY, text);
       setLoadError(null);
       notify('Starter checklist opened. It is not saved as a file yet; choose a project folder to keep it in docs/TEST_DAY.md.', 'info');
     };

@@ -121,7 +121,7 @@ The **Window** card sets Kinetic's title bar and where its window opens. These s
 
 | Setting | What it does |
 |---|---|
-| **Use the Windows title bar** | Shows the standard Windows frame and its window buttons around Kinetic's window; Kinetic's menus then sit in their own row under the Windows frame. Takes effect after a restart: **Restart now** appears when it is needed (if a build, an install, a clone, or a recording is running, Kinetic asks first and saves the recording). While a Windows high-contrast theme is on, Kinetic always uses the Windows title bar. On macOS and Linux, Kinetic always uses the system title bar. |
+| **Use the Windows title bar** (**Use the macOS title bar** on a Mac) | Shows the standard Windows frame and its window buttons around Kinetic's window; Kinetic's menus then sit in their own row under the Windows frame. On a Mac, Kinetic's own title bar has the macOS window buttons at its left end, and this setting shows the standard macOS title bar above Kinetic's menus instead. Takes effect after a restart: **Restart now** appears when it is needed (if a build, an install, a clone, or a recording is running, Kinetic asks first and saves the recording). While a Windows high-contrast theme is on, Kinetic always uses the Windows title bar. On Linux, Kinetic always uses the system title bar. |
 | **Remember window position** | Opens Kinetic where you left it, at the same size. Takes effect the next time Kinetic starts. |
 | **Fit beside the Driver Station** | Leaves room on this screen for the FTC Driver Station, for example a mirrored Driver Hub or phone window, and fills the rest of the screen each time Kinetic starts. Kinetic never moves the other window. **Side** is **Right**, **Left**, or **Below**. **Space to leave** is 200 to 1200 px (480 px beside, or 260 px below, by default). **Fit now** (or **View → Fit beside the Driver Station**) fits the window right away. |
 
@@ -185,7 +185,7 @@ Advanced settings. The defaults are right for most teams.
 
 ## Shortcuts and About
 
-**Shortcuts** lists every keyboard shortcut. **Everywhere** has the keys of Kinetic's title bar and every page (Alt or F10 for the menus, Ctrl+, for Settings, F1 for Help, F11 for full screen, and Ctrl+= / Ctrl+- / Ctrl+0 for the UI scale); the Dashboard's keys are the same list as **?** on the Dashboard. **About** shows the app version, the platform, the protocol version, the robot, and the code on the robot.
+**Shortcuts** lists every keyboard shortcut. **Everywhere** has the keys of Kinetic's title bar and every page (Alt or F10 for the menus, Ctrl+, for Settings, F1 for Help, F11 for full screen, and Ctrl+= / Ctrl+- / Ctrl+0 for the UI scale; on a Mac, F10 opens the menus (Option does not), Control+Command+F is full screen, and Command replaces Ctrl); the Dashboard's keys are the same list as **?** on the Dashboard. **About** shows the app version, the platform, the protocol version, the robot, and the code on the robot.
 
 ### Updates
 
@@ -195,9 +195,18 @@ The **Updates** card on **About** shows the installed version and the update sta
 |---|---|
 | **Check for updates** | Asks GitHub Releases now. Kinetic also checks 10 seconds after it starts and every 4 hours, quietly: no message when the laptop is offline. |
 | **Last checked** | When the last check finished. |
-| **Download updates automatically** | On (the default): a new version downloads in the background, then Kinetic asks to **Restart and update**. Off: the status bar shows **Update available**; click it to download. |
+| **Download updates automatically** | On (the default): a new version downloads in the background, then Kinetic asks to **Restart and update**. Off: the status bar shows **Update available**; click it to download. Not shown on a Mac that installs updates from the DMG (see [Updates on a Mac](#updates-on-a-mac)). |
 | **Beta updates** | Also offers pre-releases. Kinetic never goes back to an older version, so turning this off keeps the beta until the next release. |
 | **All releases** | Opens the list of releases on GitHub. |
 | **Robot library** | The robot library version this app ships, the one in your project folder, and the one on the connected robot. When the project's copy is older, **Update Kinetic in this project** copies the new one in (after asking); build and deploy afterward. |
 
 An update never interrupts a run: while an OpMode is in INIT or running, only the **Update ready** chip shows in the status bar, and Kinetic asks after the OpMode stops. **Later** installs the update when you quit Kinetic. After the restart, a message says which version you are on, with **What's new**.
+
+#### Updates on a Mac
+
+Kinetic for Mac checks GitHub Releases on the same schedule as on Windows. How the new version installs depends on how the app is signed:
+
+- **Signed with an Apple Developer ID**: the same as on Windows. The update downloads, Kinetic asks to **Restart and update**, and **Later** installs it when you quit. Keep Kinetic in the **Applications** folder: a copy running from the disk image cannot update itself, and the **Updates** card says so.
+- **Not signed with a Developer ID** (Mac builds are not signed yet): macOS does not let the app replace itself, so Kinetic only tells you about the new version. **Kinetic X.Y.Z is available** opens with the release notes; **Download** opens the new `Kinetic-X.Y.Z-mac.dmg` in your browser. Quit Kinetic, open the DMG, and drag Kinetic onto the **Applications** folder to replace the old copy. Your layouts and settings stay. **Later** hides the message until Kinetic starts again; the **Update X.Y.Z available** chip in the status bar opens the message again, and **Download X.Y.Z** on the **Updates** card opens the download directly. There is no **Restart and update** on these builds.
+
+After you start the new version, the message about which version you are on, with **What's new**, appears as it does after an automatic update.
