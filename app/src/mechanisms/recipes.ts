@@ -108,7 +108,7 @@ const RECIPES: Record<MechanismType, Recipe> = {
       card({
         id: 'kS',
         title: 'Static friction (kS)',
-        text: 'Raise kS until the turret barely starts to turn, then back off a touch.',
+        text: 'Raise kS until the turret barely starts to turn, then back it off a little.',
         preset: 'mechanismResponse',
         gains: ['kS'],
         test: 'step',

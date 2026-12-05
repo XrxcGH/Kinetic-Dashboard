@@ -17,6 +17,7 @@ import {
   type DiagSettings,
 } from './powerLimits.ts';
 import { formatNumber } from '../lib/format.ts';
+import { plural } from '../lib/text.ts';
 
 /** Topic values, as the robot store keeps them. */
 export type TopicValues = Readonly<Record<string, unknown>>;
@@ -215,7 +216,7 @@ const CONTROL_HUB_ADDRESS = 173;
 export function blinkText(address: number | null | undefined, parent: boolean | null | undefined): string | null {
   if (address == null || !Number.isInteger(address) || address < 1 || address > 254) return null;
   if (address === CONTROL_HUB_ADDRESS && parent !== false) return null;
-  return `LED: ${address} blue blink${address === 1 ? '' : 's'}`;
+  return `LED: ${plural(address, 'blue blink')}`;
 }
 
 // ------------------------------------------------------------------------------------------------ firmware (§4.9)
@@ -471,7 +472,7 @@ export function detectFaults(
           'hubUnresponsive',
           h.name,
           0,
-          `${h.name} stopped responding. Check its power and cable, and the hub LED (Help: Hub LED codes), then press Clear.`,
+          `${h.name} stopped responding. Check its power and cable, and the hub LED (Hub LED codes on the Hardware page), then press Clear.`,
         );
       }
       unresponsive[h.name] = h.notResponding;
@@ -487,7 +488,7 @@ export function detectFaults(
         'overCurrent',
         m.name,
         m.amps,
-        `${m.name} drew ${oneDecimal(m.amps)} A, above the ${oneDecimal(warn)} A warning on two readings in a row. ` +
+        `${m.name} drew ${oneDecimal(m.amps)} A, above the ${oneDecimal(warn)} A warning level on two readings in a row. ` +
           'Check for binding or a stall, then press Clear.',
       );
     }

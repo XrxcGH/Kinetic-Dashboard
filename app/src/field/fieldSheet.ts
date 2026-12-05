@@ -20,6 +20,7 @@ import { resolveColorWith, type Palette } from '../lib/canvas';
 import { exportPalette } from '../lib/exportPalette';
 import { fitScale } from '../lib/pngBytes';
 import { createExportCanvas } from '../lib/pngExport';
+import { plural } from '../lib/text';
 import { drawFieldScene, LABEL_FIELD, makeFramePlacer, sceneView, SMALL_FIELD, type FieldScene, type OverlayDraw, type PathDraw, type SceneColors } from './fieldScene';
 import {
   COLUMN_W, contactSheetLayout, FIELD_PANEL, layoutRouteSheet, LEGEND_INSET, LEGEND_SCALE, longDate, routeSheetInput, sheetFont, sheetKeepOutScene, type RouteSheetItem,
@@ -422,7 +423,7 @@ export function renderContactSheet(thumbs: readonly ContactThumb[], theme: Expor
   const { read, P } = exportPalette(theme, env.colors);
   const { ctx: scratch } = createExportCanvas(1, 1, 1);
   const n = thumbs.length;
-  const sub = [`${n} ${n === 1 ? 'route' : 'routes'}`, env.team.trim(), env.date ? longDate(env.date) : ''].filter(Boolean).join(' · ');
+  const sub = [plural(n, 'route'), env.team.trim(), env.date ? longDate(env.date) : ''].filter(Boolean).join(' · ');
   const layout = contactSheetLayout('Routes', sub, thumbs.map((t) => t.name), thumbs.map((t) => ({ w: t.w, h: t.h })), measurer(scratch));
   // many routes make a tall index: the scale drops (as fitScale does for every sheet) to stay under the pixel limit
   const fit = scale === 0.5 ? scale : fitScale(layout.width, layout.height, scale);

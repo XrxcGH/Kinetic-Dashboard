@@ -3,6 +3,7 @@
 // Pure and framework-free (no React, no DOM, no runtime imports), so node --test runs it directly.
 // The contract is app/shared/protocol.ts (RoutePlan, RouteStep, the pose's optional 4th element, "<route>Step" progress).
 import type { RoutePlan, RouteStep, RouteStepKind, TopicInfo } from '@shared/protocol';
+import { plural } from '../lib/text.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Field frames
@@ -362,7 +363,7 @@ export function planSummary(plan: RoutePlanView, opts: { end?: boolean } = {}): 
   const head = title ? `Route ${title}` : 'Route';
   const n = plan.steps.length;
   if (n === 0) return `${head}: no steps.`;
-  const parts = [`${n} ${n === 1 ? 'step' : 'steps'}`];
+  const parts = [plural(n, 'step')];
   const dur = planDurationSec(plan);
   if (dur != null && dur > 0) parts.push(`about ${fmt1(dur)} s`);
   if (plan.endPose && opts.end !== false) parts.push(`ends at x ${fmt1(plan.endPose[0])}, y ${fmt1(plan.endPose[1])}`);

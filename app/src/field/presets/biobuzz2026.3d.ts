@@ -109,7 +109,7 @@ export const BIOBUZZ_2026_3D: Field3dPreset = {
   tags: {
     sizeIn: 3.25,
     offsetsIn: [-6.5, -2.75, 2.75, 6.5],
-    orderNote: 'Tag order on the sticker not yet checked on a real field',
+    orderNote: 'The tag order on the sticker has not been checked on a real field yet',
     source: 'verified.md: consumer notes (3D tool) and finding 4 (SDK offsets, 3.25 in tags)',
   },
 
