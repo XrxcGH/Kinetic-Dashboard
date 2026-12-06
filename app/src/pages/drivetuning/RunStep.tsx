@@ -14,20 +14,23 @@ import { errorText } from '../../lib/text';
 import { testSession, useTestSession } from '../../robot/testSession';
 import { ScatterFit } from '../../tuning/ScatterFit';
 import { gateSteps, TEST_LABELS, type GatedStep } from '../../tuning/drive/order';
-import { TARGET_MAPS } from '../../tuning/drive/profiles';
-import { targetsFor, toTestValueTarget, type DriveTarget } from '../../tuning/drive/targetMap';
+import { targetsFor, toTestValueTarget, type DriveTarget, type ProfileId } from '../../tuning/drive/targetMap';
 import { analyzeRun, BRAKE_ROOM_HINT, fmtPct, fmtValue, samplesCsv, type TestAnalysis } from './analyze';
 import { changeText, getProjectValue, projectForRun, targetKey, valueText } from './applyModel';
 import { analyzeContext, knownFromCode, useDevices, useTargets } from './driveData';
 import { lastSeconds, LiveGraph, sampleSeries } from './LiveGraph';
 import { drivePage, useDrivePage, type RunRecord } from './pageStore';
 import { driveStartBlocked, hasSpaceAck, type DriveGate } from './pageState';
-import { baseParams, hardwareCheck, localizerKnowns, setupProblem } from './setupModel';
+import { baseParams, hardwareCheck, localizerKnowns, orderContextFor, profileTargets, setupProblem, type DriveSetup } from './setupModel';
 import { SpaceCard } from './SpaceCard';
 import { isFullPower, isPowered, requiredVariants, TEST_INFO, testParams, variantsFor } from './testPlan';
 // --- d2-ui (item 10 S41) ---
 import { BRIDGE_PROFILE, BridgeOffer } from './BridgePanel';
 // --- end d2-ui ---
+// --- d2-rr2 (item 10 S42b) ---
+import { ImportOffer } from './ImportPanel';
+import { IMPORT_PROFILE } from './importModel';
+// --- end d2-rr2 ---
 
 const STATE_ICON: Record<GatedStep['state'], string> = {
   done: LINE_ICONS.check,
@@ -44,13 +47,12 @@ function useSteps(): GatedStep[] {
   const resultKeys = useDrivePage((s) => s.resultKeys);
   const doneTests = useDrivePage((s) => s.doneTests);
   const codeValues = useDrivePage((s) => s.codeValues);
+  // The order context (orderContextFor) carries Pedro 2.x's sub-mode, so Predictive Braking replaces the PIDF loops when
+  // detect (or the student) says so.
   return useMemo(
     () =>
       gateSteps({
-        profile: profile ?? 'measure',
-        drive: setup?.drive ?? 'mecanum',
-        localizer: setup?.localizer ?? null,
-        usesImu: setup?.usesImu,
+        ...orderContextFor(profile, setup),
         results: resultKeys,
         done: doneTests,
         values: codeValues,
@@ -68,6 +70,9 @@ export function RunStep({ gate, batteryV, testActive }: { gate: DriveGate; batte
   // --- d2-ui (item 10 S41): the Pedro AutoTune bridge is offered for Pedro Pathing 3 only ---
   const offerBridge = useDrivePage((s) => s.profile) === BRIDGE_PROFILE;
   // --- end d2-ui ---
+  // --- d2-rr2 (item 10 S42b): the Road Runner import is offered for Road Runner 1.0 only ---
+  const offerImport = useDrivePage((s) => s.profile) === IMPORT_PROFILE;
+  // --- end d2-rr2 ---
 
   // Arrow keys move through the list (one tab stop).
   const onKeyDown = (e: React.KeyboardEvent<HTMLOListElement>) => {
@@ -93,6 +98,9 @@ export function RunStep({ gate, batteryV, testActive }: { gate: DriveGate; batte
       {/* --- d2-ui (item 10 S41) --- */}
       {offerBridge && <BridgeOffer testActive={testActive} />}
       {/* --- end d2-ui --- */}
+      {/* --- d2-rr2 (item 10 S42b) --- */}
+      {offerImport && <ImportOffer testActive={testActive} />}
+      {/* --- end d2-rr2 --- */}
       <div className="dt-run">
         <nav className="dt-testlist" aria-labelledby={`${listId}-t`}>
           <h3 id={`${listId}-t`} className="dt-sub-title">
@@ -162,7 +170,7 @@ function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate:
   const [distance, setDistance] = useState('');
   const [powerCap, setPowerCap] = useState('');
   const [tape, setTape] = useState('');
-  const feedbackTargets = useMemo(() => feedbackTargetsFor(profile, setup?.drive, setup?.localizer, targets), [profile, setup, targets]);
+  const feedbackTargets = useMemo(() => feedbackTargetsFor(profile, setup, targets), [profile, setup, targets]);
   const [gains, setGains] = useState<Record<string, string>>(() => initialGains(feedbackTargets, state.acceptedValues, state.codeValues, state.project?.projectJson ?? null));
   const id = useId();
 
@@ -575,11 +583,11 @@ function ResultCard({ record, required, testActive, tapeIn }: { record: RunRecor
 // ------------------------------------------------------------------------------------------------ feedback gains
 
 /** The gains FEEDBACK sets: the profile's targets measured by FEEDBACK (unresolved ones too, to show their names). */
-function feedbackTargetsFor(profile: string, drive: 'mecanum' | 'tank' | undefined, localizer: Parameters<typeof targetsFor>[1]['localizer'] | undefined, resolved: readonly DriveTarget[]): DriveTarget[] {
+function feedbackTargetsFor(profile: ProfileId, setup: DriveSetup | null, resolved: readonly DriveTarget[]): DriveTarget[] {
   const fromResolved = resolved.filter((t) => t.measuredBy?.includes('FEEDBACK'));
   if (fromResolved.length) return fromResolved;
-  const map = TARGET_MAPS[profile as keyof typeof TARGET_MAPS];
-  return map ? targetsFor(map.targets, { drive, localizer: localizer ?? undefined }).filter((t) => t.measuredBy?.includes('FEEDBACK')) : [];
+  const list = profileTargets(profile, setup);
+  return list.length ? targetsFor(list, { drive: setup?.drive, localizer: setup?.localizer ?? undefined }).filter((t) => t.measuredBy?.includes('FEEDBACK')) : [];
 }
 
 function initialGains(targets: readonly DriveTarget[], accepted: Record<string, { value: unknown }>, codeValues: Record<string, unknown>, projectJson: Record<string, unknown> | null): Record<string, string> {

@@ -1640,6 +1640,91 @@ async function visitDriveBridge(page, combo, p) {
   await closeDialogs(page);
 }
 
+// --- d2-rr2 (item 10 S42b) ---
+/**
+ * Drive Tuning: the Road Runner import panel and the Pedro Pathing 2.x Setup and Run order (item 10 S42b; d2-rr2).  The
+ * browser audit has no IPC and no robot files, so the dev-only seed (src/pages/drivetuning/importAuditSeed.dev.ts,
+ * window.__kineticDriveImportSeed) builds synthetic Road Runner ramp logs and lays out each state as a preview that sends
+ * nothing: the Run tests offer for Road Runner 1.0, the forward ramp's fit, the lateral ramp with kS and kV carried from
+ * the forward file, the angular ramp with both encoder groups (the group choice), the failed fetch with Open a file, the
+ * Pedro Pathing 2.x Setup in both sub-modes (its profile radio and hint, the mass field, and the mass error), and both
+ * Pedro Pathing 2.x Run orders (PIDF loops, or predictive braking in their place).
+ */
+async function visitDriveImport(page, combo, p) {
+  const seeded = await page.evaluate(() => typeof window.__kineticDriveImportSeed === 'function');
+  if (!seeded) {
+    errors.push({ combo: combo.label, where: `${p.label} › import seed`, message: 'window.__kineticDriveImportSeed is missing (a production build?): the Road Runner import and Pedro 2.x states were not laid out' });
+    return;
+  }
+  const seed = async (s) => {
+    const res = await page.evaluate((x) => window.__kineticDriveImportSeed(x), s);
+    if (res !== 'ok') throw new Error(`The Road Runner import seed failed for ${s}: ${res}`);
+  };
+  const has = (sel) => page.evaluate((x) => !!document.querySelector(x), sel);
+  const screens = [
+    ['offer', 'Run tests: Road Runner import offer', '[data-step-body="run"] [data-import-offer]'],
+    ['forward', 'Import: forward ramp', '[data-import-section="forward-ramp"] [data-import-plot="forward"]'],
+    ['lateral', 'Import: lateral ramp with kS and kV carried', '[data-import-section="lateral-ramp"] [data-import-plot="lateral"]'],
+    ['angular', 'Import: angular ramp with both groups', '[data-import-section="angular-ramp"] [data-import-group]'],
+    ['fetchFailed', 'Import: fetch failed, open a file', '[data-import-fallback="failed"]'],
+    ['pedro2-pidf-setup', 'Setup: Pedro Pathing 2.x, PIDF loops', '[data-step-body="setup"] [data-pedro2-setup] [data-pedro2-mass]'],
+    ['pedro2-braking-setup', 'Setup: Pedro Pathing 2.x, predictive braking, mass error', '[data-step-body="setup"] [data-pedro2-mass-error]'],
+    ['pedro2-pidf-run', 'Run tests: Pedro Pathing 2.x PIDF order', '[data-step-body="run"] button[data-test="PIDF_LOOP"]'],
+    ['pedro2-braking-run', 'Run tests: Pedro Pathing 2.x predictive braking order', '[data-step-body="run"] button[data-test="PREDICTIVE_BRAKE"]'],
+  ];
+  for (const [s, state, sel] of screens) {
+    await step(combo, p, state, async () => {
+      await seed(s);
+      await page.waitForSelector(sel, { timeout: 4000 });
+      if (s === 'forward' && !(await has('[data-import-value="kV"]'))) throw new Error('The forward ramp shows no kV value');
+      if (s === 'lateral' && !((await has('[data-import-carried]')) && (await has('[data-import-value="lateralInPerTick"]')))) throw new Error('The lateral ramp shows no lateralInPerTick (kS and kV were not carried)');
+      if (s === 'angular' && !(await has('[data-import-plot="angular.track"]'))) throw new Error('The angular ramp has no track width plot');
+      if (s === 'fetchFailed' && !(await has('[data-import-open-file]'))) throw new Error('The failed fetch offers no "Open a file"');
+      if (s.endsWith('-setup') && !(await has('[data-step-body="setup"] input[type="radio"][value="pedro2"]:checked'))) throw new Error('The Pedro Pathing 2.x profile is not picked in Setup');
+      if (s === 'pedro2-pidf-run' && (await has('button[data-test="PREDICTIVE_BRAKE"]'))) throw new Error('The PIDF order also lists predictive braking');
+      if (s === 'pedro2-braking-run' && (await has('button[data-test="PIDF_LOOP"]'))) throw new Error('The predictive braking order also lists the PIDF loops');
+      await settle(page, 350);
+      await capture(page, combo, p, state, { shotAlways: true });
+    });
+  }
+  await page.evaluate(() => window.__kineticDriveImportSeed('reset')).catch(() => {});
+  await closeDialogs(page);
+}
+
+/**
+ * Dashboard: a "Wheel vectors" tab for the deep combos (no default tab has one; item 10 S48's widget, d2-wheels), laid out
+ * like the Text input tab: prelude.js adds the tab to the saved layout on the next load.  One Wheel vectors card at its
+ * default size, so its robot outline, legend, and resultant table are checked for clipping in every deep combo.
+ */
+const WHEEL_VECTORS_TAB = {
+  id: 'audit-wheel-vectors',
+  name: 'Wheel vectors',
+  widgets: [{ id: 'audit-wv', type: 'wheelVectors', title: 'Wheel vectors', x: 0, y: 0, w: 4, h: 7, config: {} }],
+};
+async function visitWheelVectors(page, combo, p) {
+  const state = 'Wheel vectors tab';
+  await step(combo, p, state, async () => {
+    await closeDialogs(page);
+    await page.evaluate((tab) => sessionStorage.setItem('kinetic.__auditAddTab', JSON.stringify(tab)), WHEEL_VECTORS_TAB);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('nav.nav .nav-item', { timeout: 20000 });
+    await page.evaluate(CHECKS);
+    await ensureConnection(page, combo);
+    await goPage(page, p);
+    await page.waitForFunction((name) => [...document.querySelectorAll('main.page [role="tab"]')].some((x) => (x.textContent || '').trim().startsWith(name)), { timeout: 8000 }, WHEEL_VECTORS_TAB.name);
+    const picked = await page.evaluate((name) => {
+      const t = [...document.querySelectorAll('main.page [role="tab"]')].find((x) => (x.textContent || '').replace(/\s+/g, ' ').trim().startsWith(name));
+      t?.click();
+      return !!t;
+    }, WHEEL_VECTORS_TAB.name);
+    if (!picked) throw new Error('The Wheel vectors tab was not found after the reload');
+    await page.waitForSelector('[data-widget-id="audit-wv"]', { timeout: 5000 });
+    await settle(page, 400);
+    await capture(page, combo, p, state, { shotAlways: true });
+  });
+}
+// --- end d2-rr2 ---
+
 /**
  * Mechanisms (item 7a plan A3b): New mechanism (the Type step with its six type cards), Lift, Create, the Devices step
  * empty and with two motors, then each step of the rail (Type with units and gravity, Calibrate, Check, Tune, Save),
@@ -2824,6 +2909,7 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'controllers') await visitControllers(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveBridge(page, combo, p);
+  if (p.id === 'drivetuning') await visitDriveImport(page, combo, p); // d2-rr2
   if (p.id === 'mechanisms') await visitMechanisms(page, combo, p);
   if (p.id === 'practice') await visitPractice(page, combo, p);
   if (p.id === 'code') await visitCodeDeploy(page, combo, p);
@@ -2844,6 +2930,7 @@ async function visitPage(page, combo, p, holder) {
     if (p.id === 'hardware') await visitHardwareQuickWins(page, combo, p);
     if (p.id === 'logs') await visitRecordingEvents(page, combo, p);
     if (p.id === 'logs') await visitRecordingMarks(page, combo, p);
+    if (p.id === 'dashboard') await visitWheelVectors(page, combo, p); // d2-rr2: reloads with its tab, before the Text input visit
     // last on the Dashboard: it reloads the app with the extra tab
     if (p.id === 'dashboard' && combo.textInput) await visitTextInput(page, combo, p);
     await closeDialogs(page);
