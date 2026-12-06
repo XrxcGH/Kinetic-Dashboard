@@ -53,6 +53,8 @@
       "globs": [
         "app/src/pages/{DriverPage,ControllersPage,TestDayPage,PracticePage,AutosPage,ShooterPage}.tsx",
         "app/src/pages/{driver,testday,autos,shooter}/**",
+        "app/src/pages/VisionPage.tsx",
+        "app/src/pages/vision/**",
         "app/src/controllers/**",
         "app/src/practice/**"
       ]
