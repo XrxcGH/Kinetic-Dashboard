@@ -211,6 +211,32 @@ test('writeTargets: project-folder limits, missing files, and Kotlin files', asy
   await assert.rejects(() => M.writeTargets(p.dir, [], true, { baseHashes: [] }), /baseHashes/);
 });
 
+test('writeTargets: Pedro 2.x builder calls in Java and Kotlin are read (value and line) and never written', async () => {
+  const p = project('builders');
+  const java = ['public class Constants {', '    public static PinpointConstants localizerConstants = new PinpointConstants()', '            .forwardPodY(-5)', '            .forwardEncoderDirection(GoBildaPinpointDriver.EncoderDirection.FORWARD);', '}', ''].join('\n');
+  const kotlin = ['object Constants {', '    @JvmField val followerConstants = FollowerConstants()', '        .mass(10.65)', '}', ''].join('\n');
+  fs.writeFileSync(p.abs('Constants.java'), java);
+  fs.writeFileSync(path.join(p.java, 'Pedro.kt'), kotlin);
+  const edits = [
+    { id: 'pod', file: p.rel('Constants.java'), classChain: ['Constants'], member: 'forwardPodY', shape: { kind: 'builderCall', builder: 'PinpointConstants' }, value: -4.5 },
+    { id: 'dir', file: p.rel('Constants.java'), classChain: ['Constants'], member: 'forwardEncoderDirection', shape: { kind: 'builderCall', builder: 'PinpointConstants', enumType: 'GoBildaPinpointDriver.EncoderDirection' }, value: 'REVERSED' },
+    { id: 'mass', file: p.rel('Pedro.kt'), classChain: ['Constants'], member: 'mass', shape: { kind: 'builderCall', builder: 'FollowerConstants' }, value: 11 },
+  ];
+  const preview = await M.writeTargets(p.dir, edits, true);
+  const written = await M.writeTargets(p.dir, edits, false);
+  for (const res of [preview, written]) {
+    assert.deepEqual(res.map((r) => r.status), ['manual', 'manual', 'manual']);
+    assert.deepEqual(res.map((r) => r.current), ['-5', 'GoBildaPinpointDriver.EncoderDirection.FORWARD', '10.65']);
+    assert.deepEqual(res.map((r) => r.line), [3, 4, 3]);
+    assert.equal(res[1].manualText, '.forwardEncoderDirection(GoBildaPinpointDriver.EncoderDirection.REVERSED);');
+    assert.equal(res[2].manualText, '.mass(11.0)');
+    assert.ok(res.every((r) => !r.backup), 'a manual target makes no backup');
+  }
+  assert.equal(fs.readFileSync(p.abs('Constants.java'), 'utf8'), java, 'the Java file is untouched');
+  assert.equal(fs.readFileSync(path.join(p.java, 'Pedro.kt'), 'utf8'), kotlin, 'the Kotlin file is untouched');
+  assert.equal(fs.existsSync(p.abs('Constants.java') + M.SOURCE_BACKUP_SUFFIX), false);
+});
+
 test('writeTunables: old calls unchanged; a real write backs up first; opts.baseHashes re-checks', async () => {
   const p = project('tunables');
   const file = p.abs('DriveConstants.java');

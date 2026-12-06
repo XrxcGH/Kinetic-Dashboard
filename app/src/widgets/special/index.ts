@@ -16,6 +16,7 @@ import { mechanismsWidget } from './MechanismWidgets';
 import { mechanismViewWidget } from './MechanismViewWidget';
 import { hubHealthWidget } from './HubHealthWidget';
 import { linkPowerWidget } from './LinkPowerWidget';
+import { wheelVectorsWidget } from './WheelVectorsWidget';
 
 export const specialWidgets: WidgetDefinition[] = [
   fieldWidget,
@@ -30,6 +31,7 @@ export const specialWidgets: WidgetDefinition[] = [
   mecanumWidget,
   odometryWidget,
   robotSpeedWidget,
+  wheelVectorsWidget,
   mechanismsWidget,
   mechanismViewWidget,
   inputGroup,

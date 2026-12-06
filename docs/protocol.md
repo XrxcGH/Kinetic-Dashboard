@@ -288,7 +288,7 @@ Messages for Drive Tuning and the mechanism tools (`test*` in `protocol.ts`). A 
 
 ### Drive tests
 
-The `test` of a drive `testStart` is one of `DriveTestKind`: `IMU`, `DIRECTIONS`, `PUSH_FORWARD`, `PUSH_LATERAL`, `SPIN_OFFSETS`, `OTOS`, `RAMP_FORWARD`, `RAMP_LATERAL`, `RAMP_ANGULAR`, `VMAX`, `DECEL`, `HEADING_BRAKE`, `HEADING_ID`, `BRAKE`, `TRANSLATIONAL_ID`, `FF_CHECK`, `FEEDBACK`, `ODOMETRY_CHECK`, `LOCALIZATION`, and `VALIDATE`. `PREDICTIVE_BRAKE`, `PIDF_LOOP`, `CENTRIPETAL`, and `OCTOQUAD` are reserved: a robot that does not know a kind refuses it with a message.
+The `test` of a drive `testStart` is one of `DriveTestKind`: `IMU`, `DIRECTIONS`, `PUSH_FORWARD`, `PUSH_LATERAL`, `SPIN_OFFSETS`, `OTOS`, `RAMP_FORWARD`, `RAMP_LATERAL`, `RAMP_ANGULAR`, `VMAX`, `DECEL`, `HEADING_BRAKE`, `HEADING_ID`, `BRAKE`, `TRANSLATIONAL_ID`, `FF_CHECK`, `FEEDBACK`, `ODOMETRY_CHECK`, `LOCALIZATION`, `VALIDATE`, and the Pedro Pathing 2.x loop kinds `PREDICTIVE_BRAKE`, `PIDF_LOOP`, and `CENTRIPETAL`. `OCTOQUAD` is reserved: a robot that does not know a kind, or that reserves it, refuses it with a message.
 
 Its `params` (`DriveTestParams`; inches and radians):
 

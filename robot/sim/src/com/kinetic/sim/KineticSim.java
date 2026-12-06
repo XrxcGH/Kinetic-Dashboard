@@ -3992,6 +3992,42 @@ public final class KineticSim {
             if (r == null) throw new IllegalStateException("The drive tests are not ready yet.");
             if ("testRebuild".equals(type)) TargetAccess.clearCache(); // the fakes' fields are read again
             Object out = r.handle(type, msg);
+            // --- d2-follow --- After testRebuild, binds the static link of each compiled fake follower (the Pedro 2.x
+            // fake Follower.link and DriveLink.io, which the Pedro 3 path follower and the rr1 drive read) to this rig's
+            // drive IO through java.lang.reflect.Proxy: the Link interfaces live in robot/sim/test, so the simulator
+            // reaches them only by name, and nothing happens when the fakes are not compiled in. The fake HardwareMap
+            // has no motors, so without this the fake followers would read no pose and drive nothing (item 10 S45).
+            if ("testRebuild".equals(type)) {
+                final SimDriveIO drive = io;
+                String[][] links = {{"com.kinetic.sim.fakes.pedro2.Follower", "link"}, {"com.kinetic.sim.fakes.DriveLink", "io"}};
+                for (String[] link : links) {
+                    try {
+                        java.lang.reflect.Field f = Class.forName(link[0]).getField(link[1]);
+                        Class<?> iface = f.getType();
+                        if (!iface.isInterface()) continue;
+                        f.set(null, java.lang.reflect.Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[]{iface},
+                                new java.lang.reflect.InvocationHandler() {
+                                    @Override
+                                    public Object invoke(Object proxy, java.lang.reflect.Method m, Object[] a)
+                                            throws Throwable {
+                                        if (m.getDeclaringClass() == Object.class) {
+                                            if ("equals".equals(m.getName())) return proxy == a[0];
+                                            if ("hashCode".equals(m.getName())) return System.identityHashCode(proxy);
+                                            return "simulated drive link";
+                                        }
+                                        try {
+                                            return SimDriveIO.class.getMethod(m.getName(), m.getParameterTypes()).invoke(drive, a);
+                                        } catch (java.lang.reflect.InvocationTargetException e) {
+                                            throw e.getCause() == null ? e : e.getCause();
+                                        }
+                                    }
+                                }));
+                    } catch (Throwable e) {
+                        // the fakes are not compiled in, or have no such link: nothing to bind
+                    }
+                }
+            }
+            // --- end d2-follow ---
             if ("testStart".equals(type) && msg != null) {
                 Object p = msg.get("params");
                 @SuppressWarnings("unchecked")

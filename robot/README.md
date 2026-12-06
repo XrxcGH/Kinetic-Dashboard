@@ -398,6 +398,24 @@ the topics `Sim/Shooter/ExitSpeed` (the exit speed in meters per second of the l
 `--profile mechanisms` the launcher gets the same load, so a burst shows speed dips. All of it is synthetic physics, no
 team's robot.
 
+**Drive profile and the fake team projects.** `--profile drive` runs the same Drive Tuning engine as the robot's "Kinetic
+Drive Tuning" OpMode (`KineticTestRunner.forDrive`) behind a simulated mecanum drive with known true values, a
+motor model from the catalog, and the drive and power faults (the `simFault` command). Hand tests (the pushes, a hand
+Spin for offsets, and the OTOS hand runs) need someone to move the robot: the sticks of gamepad 1 push it (left stick
+moves, right stick turns), and with the toggle `Sim/Drive/Auto push` on (its default) a scripted push does it when the
+sticks are idle. Drive Tuning's follower and rebuild steps need team code to build, so the run-sim scripts also compile
+the synthetic classes under `robot/sim/test/com/kinetic/sim/fakes` (stand-ins shaped like each library's quickstart,
+against Kinetic's own simple classes, with no team's real code). Three sub-folders are whole fake team projects:
+`pedro3` (a Pedro Pathing 3 `Constants` with Foresight, drivetrain, and Pinpoint configs and `createFollower`), `pedro2`
+(a Pedro Pathing 2.x `Constants` with builder chains for the follower and the mecanum drive, and its own `Follower`),
+and `rr1` (a Road Runner 1.0 `MecanumDrive` with its nested `Params`, a Pinpoint localizer, and `TuningOpModes`). After a
+`testRebuild` the simulator binds the fake follower and drive to the simulated drive, so Feedback tuning and the
+validation runs through "your own follower" move the simulated robot. If the fakes are not compiled in, the rebuild
+finds nothing to build and the Kinetic follower still works. The Drive Tuning tests (`DriveRigTest`,
+`DriveFollowerPathsTest`, and `DriveLoopSimTest`) rebuild against these classes. The fake PIDF loops, Predictive braking,
+and Centripetal runs have been tried in the simulator only; the Pedro Pathing 2.x library names and Pedro's AutoTune
+bridge have not been tried on a robot.
+
 **Mechanisms profile.** `--profile mechanisms` adds the "Kinetic Mechanism Tuning" OpMode on top of the demo robot
 (and starts with three hubs, because it has more motors than two hubs have ports), so every Mechanisms page step runs
 end to end on the laptop. Everything in it is synthetic physics, no team's robot:

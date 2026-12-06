@@ -35,11 +35,12 @@ Kinetic reads your project and marks the library it found as **Detected**, with 
 | Library | What Kinetic writes |
 |---|---|
 | **Pedro Pathing 3 (Foresight)** | Your `Constants` (Foresight, drivetrain, and localizer configs). |
+| **Pedro Pathing 2.x** | Shows the builder calls in your `Constants` (follower, drivetrain, and localizer) with their file and line, and measures the loops. Every value is edited by hand for now: see [Pedro Pathing 2.x](#pedro-pathing-2x). |
 | **Road Runner 1.0** | `MecanumDrive.Params` and your localizer, the way Road Runner tuners do. |
 | **Kinetic follower** | `kinetic.project.json` through the Auto Builder, plus your pose source calls. |
 | **Measure only** | Nothing: it runs every test and shows the numbers. |
 
-Pedro Pathing 2.x, Kinetic's starter template, Road Runner 0.5.x, and NextFTC come in later versions. Until then, use **Measure only**: it works with any library.
+Kinetic's starter template, Road Runner 0.5.x (legacy), and NextFTC drive config come in later versions. Until then, use **Measure only**: it works with any library.
 
 ### Drive and localizer
 
@@ -47,6 +48,13 @@ Pedro Pathing 2.x, Kinetic's starter template, Road Runner 0.5.x, and NextFTC co
 - **Localizer**: drive motor encoders, two dead wheels (with the IMU), three dead wheels, goBILDA Pinpoint, SparkFun OTOS, OctoQuad, or your team's own localizer.
 - **The localizer uses the hub IMU for heading**: check it when it does.
 - **What your code holds now**: each value Kinetic can tune, with the value in your code and when a change takes effect.
+
+### Pedro Pathing 2.x setup
+
+With **Pedro Pathing 2.x**, Setup adds a card with two fields:
+
+- **Version and loop**: **PIDF loops (Pedro Pathing 2.0)** or **Predictive braking (Pedro Pathing 2.1)**. Kinetic picks it from your code: if it finds `PredictiveBrakingCoefficients`, it picks predictive braking, and otherwise the PIDF loops. Change it if that is wrong. Run tests follows your pick.
+- **Robot mass (kg)**: Pedro Pathing reads `FollowerConstants.mass` in kilograms (1 lb is 0.45359237 kg). Kinetic starts it from the Auto Builder's robot mass when the project has one. Leave it empty to keep the value in your code. The mass is typed here, not measured, and goes to **Apply** when you press **Next: Run tests**.
 
 ### Hardware names
 
@@ -63,7 +71,7 @@ The list shows the tests in the order your library needs them. Each test says wh
 Before a test starts:
 
 - The **Space** card shows the floor it needs, in tiles and inches, drawn to scale. Clear it and confirm, once per test each session.
-- **Top speed**, **Coast deceleration**, and **Heading braking** run at full power: allow full power once per session.
+- **Top speed**, **Coast deceleration**, **Heading braking**, and (Pedro Pathing 2.x) **Predictive braking** run at full power: allow full power once per session.
 - **Powered tests** run only while you hold **Hold to run** (or **Enter**). Letting go stops the robot. Push tests (you push the robot) stop when the robot is still.
 - **Space** never stops a test. **STOP** and **Esc** always do.
 
@@ -89,7 +97,10 @@ The robot also stops a test by itself when the laptop's link drops for 250 ms, a
 | **Heading response** | A short turn burst, for Pedro Pathing's heading gain. | 36 × 36 in |
 | **Braking distance** | Drives at several powers and brakes, to fit the braking distance against the speed. | 96 × 24 in |
 | **Translational response** | Short bursts forward and left, for Pedro Pathing's translational gains. | 72 × 72 in |
-| **Feedback tuning** | Follows a straight path out and back with the Kinetic follower and the gains you set, and reports the tracking error of each pass. | 84 × 24 in |
+| **PIDF loops** | Pedro Pathing 2.x. Turns off every loop in your follower but one and measures it: the translational and heading loops hold the robot still while you push or twist it, and the drive loop drives 40 in out and back. | 64 × 36 in |
+| **Predictive braking** | Pedro Pathing 2.x. Drives forward and back at powers from full down to 0.2, brakes each time, and fits the braking distance against the speed (kLinear and kQuadratic). Runs at full power. | 120 × 24 in |
+| **Centripetal scaling** | Pedro Pathing 2.x. Your follower drives a 20 in curve out and back, over and over, and Kinetic measures whether the robot runs wide or cuts inside the turn. | 44 × 44 in |
+| **Feedback tuning** | Follows a straight path 64 in out and back, over and over, with the feedback gains you type, and reports the tracking error of each pass. With the Kinetic follower it drives Kinetic's own follower; with Road Runner 1.0 it drives your Road Runner drive. | 84 × 24 in |
 | **Odometry check** | Short moves and turns, then a rest: checks the pose reads each move in the right direction and holds still at rest. | 84 × 84 in |
 | **Localization test** | A teammate drives with gamepad 1 at half power while the field view shows the pose; press A each time the robot is back on a floor mark. | 96 × 96 in |
 
@@ -100,16 +111,23 @@ Which tests your library runs, in order:
 | **Road Runner 1.0**, drive encoders | IMU orientation, Directions, Forward push, Lateral push (mecanum), Angular ramp (kS, kV, and the track width), Feedforward check, the two checks (optional), Feedback tuning, then **Confirm and try it**. |
 | **Road Runner 1.0**, other localizers | OTOS calibration (OTOS), IMU orientation, Directions, Forward push (not OTOS), Forward ramp, Lateral ramp (mecanum), Angular ramp (the track width, and the dead-wheel positions), Feedforward check, the two checks (optional), Feedback tuning, then **Confirm and try it**. |
 | **Pedro Pathing 3** | Directions, the localizer's steps (Pinpoint: Forward push, optional, and Spin for offsets; OTOS: OTOS calibration; dead wheels: IMU orientation when used, Forward push, Lateral push, and Spin for offsets), the two checks (optional), Top speed, Coast deceleration, Heading braking, Heading response, Braking distance, Translational response, then **Confirm and try it**. On mecanum, Coast deceleration and Braking distance need both forward and left. |
+| **Pedro Pathing 2.x** | Directions, the localizer's steps (as for Pedro Pathing 3, except that a Pinpoint takes its pod type or resolution as set, so it has only Spin for offsets, and there is no OctoQuad step), the two checks (optional), Top speed, Coast deceleration, then **PIDF loops** (PIDF mode) or **Predictive braking** (Predictive Braking mode), **Centripetal scaling**, and **Confirm and try it**. |
 | **Kinetic follower** | IMU orientation (when used), Directions, OTOS calibration or the pushes and Spin for offsets, the two checks (optional), Forward ramp, Angular ramp (optional), Feedforward check, Top speed, Feedback tuning, then **Confirm and try it**. |
 | **Measure only** | Every test, in any order. |
 
-Road Runner's feedback gains are a manual step for now: run Road Runner's own **ManualFeedbackTuner** OpMode from the Driver Station, then type the gains on the page. Kinetic shows the current values with their file and line, and writes yours through **Apply**. Until the dead-wheel positions are measured (they still hold Road Runner's defaults), the feedback step stays blocked.
+For Road Runner 1.0, **Feedback tuning** drives your own Road Runner drive 64 in out and back and applies the gains you type (six for mecanum, four for tank) on the running robot, as Road Runner's own **ManualFeedbackTuner** does: type them, press **Send these gains to the robot**, then run. Kinetic shows the current values with their file and line, and writes yours through **Apply**. Until the dead-wheel positions are measured (they still hold Road Runner's defaults), the run is refused.
 
 ### Results
 
 After a test, the result card shows each value: the measured value, the value before, the change, and how sure the fit is (R², the spread, and the number of samples), with a scatter plot of the fit where there is one. The label under each value says where it came from, for example **Road Runner's fit, written**, **Pedro's estimator, written**, **Kinetic's fit, written**, **Kinetic's suggestion**, or **SparkFun's formula, written**. Notes and warnings explain anything unusual, and **Stop reason** says why the test ended.
 
 **Accept values** keeps the values for **Apply** (**Mark done** for a test that only checks). **Export CSV** saves the test's samples.
+
+### Gain history and refine
+
+**Feedback tuning** keeps every run of the session in **Gain history**, newest first: the gains it ran with and, for each pass, the overshoot, the settling time, and the peak and RMS cross-track, heading, and along-track errors. A metric the follower does not send reads **Not measured**, never 0: Road Runner's drive sends no along-track error, so Kinetic cannot measure it there. **Restore** puts a past set of gains back in the gain fields; start the run from the safety column as usual.
+
+**Refine (optional)** is off until you press **Start refining**, and it needs two Feedback tuning runs first. It suggests the next gains to try, changing one gain per trial to lower the overshoot plus the settling time, and it stays inside bounds shown on the card (inside every limit Road Runner's drive checks). **Use the proposed gains** fills the gain fields; you start each trial yourself. It stops when no change helps or after 12 trials, with the reason in words, and **Restore the best set** puts the best gains back.
 
 ## Apply
 
@@ -123,7 +141,7 @@ After a test, the result card shows each value: the measured value, the value be
 
 The checklist says, each with an icon and words, whether the values are **Updated on the robot**, **Written to your code**, and **Deployed**.
 
-The validation runs drive the Kinetic follower over your localizer, whatever your drive library:
+The validation runs drive the Kinetic follower over your localizer, whatever your drive library. With Pedro Pathing 3, Pedro Pathing 2.x, or Road Runner 1.0 selected, a **Follower** choice lets you run the same kind of check through your own follower instead (see [Your own follower](#your-own-follower)).
 
 | Run | What the robot does |
 |---|---|
@@ -133,6 +151,18 @@ The validation runs drive the Kinetic follower over your localizer, whatever you
 | **Turn** | A quarter, a half, and a whole turn on the spot, each and back. |
 
 The table compares the last run before the latest apply with the last run after it (the error along the path, off the path, and in heading), with a verdict, and the graph lays both runs' errors over each other.
+
+### Your own follower
+
+With **Pedro Pathing 3**, **Pedro Pathing 2.x**, or **Road Runner 1.0**, **Follower** offers your own follower first (**Your Pedro Pathing 3 follower**, **Your Pedro Pathing 2.x follower**, or **Your Road Runner 1.0 drive**) and **The Kinetic follower over your localizer (a localizer check)**. The **Path** list then shows the shapes your follower takes:
+
+| Follower | Paths |
+|---|---|
+| Pedro Pathing 3 | Line (48 in out and back), Curve, Interpolation, and Hold |
+| Pedro Pathing 2.x | Line, Hold, Circle (20 in across), and Triangle |
+| Road Runner 1.0 | Line and RR spline |
+
+Kinetic hands the path to the follower the robot built (after **Rebuild now** on **Apply**; if the robot has not built it yet, the run stops and says so) and measures it with your localizer. The before and after table shows, for each path, the end pose error, the peak and RMS cross-track error, the overshoot, the settling time, and the move time; for Hold, the peak offset, the overshoot, the settling time, and the heading. Along-track and heading tracking errors are not measured for your own follower, because Road Runner follows a time-based reference Kinetic cannot see and Pedro Pathing has no timed target: those rows read **Not measured**. The Kinetic follower's runs do measure them.
 
 **Revert** puts back the values the robot and your code had before Drive Tuning changed them, after showing the diff. Each file is copied first.
 
@@ -151,11 +181,38 @@ The table compares the last run before the latest apply with the last run after 
 - **Spin for offsets** solves the pod offsets for the turn the localizer actually measured. Pedro's own tuner assumes exactly 180°, so the result card also shows what it would give, as a check.
 - Values that the follower reads only when it is built take effect after **Rebuild now**.
 
+### Pedro Pathing 2.x
+
+Pedro Pathing 2.x's documentation is not available offline, so Kinetic has not checked its members against the 2.x library yet (a held check, until it runs on a robot).
+
+- Values are found by the type of their builder (for example `FollowerConstants` or `PinpointConstants`), wherever your code builds it, not by variable name.
+- Every value is source only for now: **Apply** shows the exact builder call as **Edit by hand**, and **Update on the robot** does not change it live. Members Kinetic could not confirm are marked as not yet checked against the library and shown read-only with their file and line.
+- The three loop tests, **PIDF loops**, **Predictive braking** (`PREDICTIVE_BRAKE`), and **Centripetal scaling** (`CENTRIPETAL`), run and show their measurements, but the values they measure stay read-only: copy them into your code by hand. See [Drive tests](protocol.md#drive-tests).
+- The validation runs and **Rebuild now** go through the follower your code builds. Kinetic suggests `package.Class#createFollower`, as the Pedro Pathing quickstart names it; change it if your code differs.
+
 ### Kinetic follower
 
 - The feedforward is in power units unless the project says volts (see [Tune the controller live](auto-builder.md#tune-the-controller-live)).
 - **Track width**: the angular ramp measures the turn radius (shown in the result card's notes). On a tank drive, the track width is twice the turn radius. On a mecanum drive, Kinetic turns the robot with (track width + wheelbase) / 2, so the track width is twice the turn radius minus the wheelbase: set the **Wheelbase** in the Auto Builder's **Project settings** (**Robot** tab) first, or the result is refused. A wheelbase of twice the turn radius or more is refused as wrong. **Measure only** works out the track width the same way.
 - The values go into `kinetic.project.json`, where `KineticMecanum.fromProject` reads them (see [The drivetrain interface](robot-api.md#the-drivetrain-interface)).
+
+### Pedro Pathing 3 AutoTune bridge
+
+Under **Run tests** with Pedro Pathing 3 selected, **Pedro's own AutoTune** offers **Open the AutoTune bridge**. Kinetic's own tests stay the default; the bridge runs Pedro Pathing's own tuning procedures on the robot and brings their results to **Apply**. It is **not yet tested on a robot** (a held check): treat the first run with extra care.
+
+- It is in the desktop app only, and the robot code with Pedro's tuning library must be running. Type the **Robot address** and press **List procedures**, then choose one under **Procedures on the robot**. Kinetic finds each procedure by its name.
+- Each step appears as a card: a confirmation first (**Continue** sends it), then inputs with their type and bounds and the error next to the field, then the running step. Pedro sends no samples, so there are no graphs.
+- **STOP** ends the running step and then the procedure. Kinetic cannot stop every step: a step whose `canStop` is false (every Foresight step, and any step Pedro reports as one it cannot stop) first shows a red card, **Kinetic cannot stop this step**. Check **I will keep a hand on the Driver Station STOP during this step.** before **Continue** works, and keep your hand there: **STOP** in the bridge does not end that step, only the Driver Station STOP does. The card also offers Kinetic's own **Top speed** and **Coast deceleration** tests, which STOP does end.
+- Results appear mapped onto your library's values; **Accept** sends them to **Apply** with Kinetic's own results, and each is written through the normal writer, with a diff and a backup. Pedro's generated code is shown read-only and never pasted. A result Kinetic does not know can be bound to a field with **Bind to a field**.
+- In competition mode the bridge sends nothing, and **STOP** is disabled with every other send, as Drive Tuning sends nothing at all in competition mode. Use the Driver Station STOP.
+
+If the bridge says Pedro's tuning page is open somewhere else, see [The Pedro AutoTune bridge says Pedro's tuning page is open somewhere else](troubleshooting.md#the-pedro-autotune-bridge-says-pedros-tuning-page-is-open-somewhere-else).
+
+### Road Runner import
+
+Under **Run tests** with Road Runner 1.0 selected, **Road Runner's own ramp files** offers **Import Road Runner files**. If you already ran Road Runner's `ForwardRampLogger`, `LateralRampLogger`, and `AngularRampLogger`, Kinetic reads their files, fits each one the way Road Runner's tuning page does, and shows every plot and fit on one screen. Pick which logger wrote the file, then either **Open a file** or, in the desktop app, **Fetch the forward ramp from the robot** (or the lateral or angular ramp). The angular file may hold both encoder groups: pick **Drive encoders** or **Dead wheels**, whichever your localizer uses. The lateral and dead-wheel fits carry kS and kV from the forward ramp. kA does not come from a ramp: run **Feedforward check** for it. The values go to **Apply** the way a Kinetic run's do.
+
+The robot fetch asks the Robot Controller's web server at port 8080 for `/tuning/<kind>/latest.json`. Both come from Road Runner's documentation and have not been checked on a robot, so the fetch fails soft: any failure shows **Download the file from the robot's /tuning page and open it here.** and **Open a file** still works. In competition mode Kinetic does not fetch; opening a file is local. See [Fetching a Road Runner file from the robot fails](troubleshooting.md#fetching-a-road-runner-file-from-the-robot-fails).
 
 ### Heading without the IMU
 

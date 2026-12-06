@@ -11,7 +11,10 @@ import { hubFirmwareStatus } from '../../robot/hubs';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import { PathText } from '../../components/pageKit';
 import { errorText, listText, plural } from '../../lib/text';
-import { APPLIES_SHORT, isProjectJson, valueText } from './applyModel';
+import { APPLIES_SHORT, factoryProblem, followerFactory, isProjectJson, TEAM_FOLLOWER_PROFILES, targetKey, valueText } from './applyModel';
+import { notify } from '../../components/toast';
+import { testSession, useTestSession } from '../../robot/testSession';
+import { pedro2Map, type Pedro2Mode } from '../../tuning/drive/profiles';
 import { CornerDiagram } from './CornerDiagram';
 import { initialSetup, previewCode, readProject, resolvedTargets, useDevices } from './driveData';
 import { drivePage, useDrivePage } from './pageStore';
@@ -29,6 +32,11 @@ import {
   LOCALIZER_JOBS,
   LOCALIZER_KINDS,
   LOCALIZER_LABELS,
+  massKgFromProject,
+  massKgValue,
+  massProblem,
+  PEDRO2_MODE_LABELS,
+  PEDRO2_MODES,
   TANK_LABELS,
   type Corner,
   type DriveSetup,
@@ -110,6 +118,7 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
   // code holds now" and the Before columns do not keep the old profile's values (or show "not found") until Read again.
   const drive = setup?.drive;
   const localizer = setup?.localizer;
+  const pedro2Mode = setup?.pedro2Mode;
   useEffect(() => {
     const s = useDrivePage.getState();
     if (!isElectron || !s.project || !s.profile) return;
@@ -122,12 +131,16 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
     return () => {
       alive = false;
     };
-  }, [profile, drive, localizer]);
+  }, [profile, drive, localizer, pedro2Mode]);
 
   const targets = useMemo(() => resolvedTargets(profile, setup, project), [profile, setup, project]);
   const checks = useMemo(() => (setup ? hardwareCheck(setup, devices) : []), [setup, devices]);
   const firmware = useMemo(() => (devices ? hubFirmwareStatus(devices) : null), [devices]);
   const motorNames = useMemo(() => (devices ?? []).filter((d) => d.type === 'DcMotor').map((d) => d.name), [devices]);
+  // The team's follower (rr1, Pedro 2.x, Pedro 3): the factory testRebuild builds it with, suggested from the code.
+  const guess = useMemo(() => followerFactory(profile, setup?.drive ?? 'mecanum', targets.targets, project?.detect.anchors), [profile, setup?.drive, targets, project]);
+  const rebuilding = useTestSession((s) => s.rebuilding);
+  const [building, setBuilding] = useState(false);
 
   if (!setup) return null;
   const edit = (patch: Partial<DriveSetup>) => {
@@ -139,7 +152,22 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
   const imuProblem = imuOrientationProblem(setup.imu.logo, setup.imu.usb);
   const shown = showAll ? targets.targets : targets.targets.slice(0, 8);
   const files = [...new Set(targets.targets.filter((t) => !t.readOnly).map((t) => (isProjectJson(t) ? 'kinetic.project.json (through the Auto Builder)' : t.file.split('/').slice(-1)[0])))];
-  const canContinue = !!profile && safetyChecked && !imuProblem;
+  // Pedro Pathing 2.x: the robot mass in kilograms (FollowerConstants.mass), typed here and handed to Apply on Next.
+  const pedro2 = profile === 'pedro2';
+  const massError = pedro2 ? massProblem(setup.massKg) : null;
+  const canContinue = !!profile && safetyChecked && !imuProblem && !massError;
+  const handOverMass = () => {
+    if (!pedro2) return;
+    const target = pedro2Map.targets.find((t) => t.id === 'FollowerConstants.mass');
+    if (!target) return;
+    const key = targetKey(target);
+    const kg = massKgValue(setup.massKg);
+    if (kg == null) {
+      drivePage.dropAccepted(key, testActive);
+      return;
+    }
+    drivePage.acceptTyped([{ key, label: target.label ?? 'Robot mass', value: kg, units: 'kg', test: 'DIRECTIONS', variant: 'default', estimator: 'Typed on Setup', source: 'Setup' }], testActive);
+  };
 
   return (
     <div className="dt-step-body fade-in" data-step-body="setup">
@@ -185,6 +213,54 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
       <section className="dt-card" aria-label="Drive library">
         <ProfilePicker value={profile} detect={project?.detect ?? null} disabled={testActive} onPick={(id) => drivePage.chooseProfile(id, testActive)} />
       </section>
+
+      {pedro2 && (
+        <section className="dt-card" aria-labelledby={`${formId}-p2`} data-pedro2-setup>
+          <h3 id={`${formId}-p2`} className="dt-card-title">
+            Pedro Pathing 2.x
+          </h3>
+          <div className="dt-form-grid">
+            <label className="dt-field">
+              <span>Version and loop</span>
+              <select className="select small" value={setup.pedro2Mode ?? 'pidf'} disabled={testActive} onChange={(e) => edit({ pedro2Mode: e.target.value as Pedro2Mode })} data-pedro2-mode>
+                {PEDRO2_MODES.map((m) => (
+                  <option key={m} value={m}>
+                    {PEDRO2_MODE_LABELS[m]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="dt-field" data-pedro2-mass>
+              <span>Robot mass (kg)</span>
+              <input
+                className="input small"
+                inputMode="decimal"
+                value={setup.massKg}
+                placeholder="For example, 13.5"
+                onChange={(e) => edit({ massKg: e.target.value })}
+                onBlur={handOverMass}
+                aria-invalid={massError ? true : undefined}
+                aria-describedby={massError ? `${formId}-mass-note ${formId}-mass-error` : `${formId}-mass-note`}
+                disabled={testActive}
+              />
+            </label>
+          </div>
+          <p id={`${formId}-mass-note`} className="dt-small-note">
+            Pedro Pathing reads FollowerConstants.mass in kilograms (1 lb is 0.45359237 kg). {massKgFromProject(project?.projectJson) ? 'Kinetic starts it from the Auto Builder’s robot mass. ' : ''}Leave it empty to keep the value in your code.
+          </p>
+          <p className="dt-small-note">
+            {project?.detect.pedro2Mode
+              ? `Kinetic found ${project.detect.pedro2Mode === 'predictiveBraking' ? 'PredictiveBrakingCoefficients in your code, so it picked predictive braking' : 'no PredictiveBrakingCoefficients in your code, so it picked the PIDF loops'}. Change it here if that is wrong.`
+              : 'Run tests uses the PIDF loops for Pedro Pathing 2.0 and predictive braking for 2.1.'}
+          </p>
+          {massError && (
+            <p id={`${formId}-mass-error`} className="dt-inline-note dt-note-warn" role="alert" data-pedro2-mass-error>
+              <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={14} />
+              {massError}
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="dt-card" aria-labelledby={`${formId}-drive`}>
         <h3 id={`${formId}-drive`} className="dt-card-title">
@@ -357,13 +433,36 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
         </ul>
       </section>
 
+      {profile && TEAM_FOLLOWER_PROFILES.includes(profile) && (
+        <FollowerCard
+          factory={setup.followerFactory ?? guess.factory}
+          text={guess.text}
+          profile={profile}
+          canBuild={gate.ready && !testActive && !rebuilding && !building}
+          gateText={gate.ready ? null : gate.text}
+          busy={rebuilding || building}
+          onChange={(v) => edit({ followerFactory: v })}
+          onBuild={async (f) => {
+            setBuilding(true);
+            try {
+              await testSession.rebuild(f);
+              notify('The robot built your follower. Runs through your own follower use it until you build it again.', 'ok', { timeoutMs: 3500 });
+            } catch (e) {
+              notify(`The robot could not build your follower: ${errorText(e)}`, 'err');
+            } finally {
+              setBuilding(false);
+            }
+          }}
+        />
+      )}
+
       <SafetyCard gate={gate} batteryV={batteryV} firmware={firmware} checked={safetyChecked} onCheck={(v) => drivePage.update({ safetyChecked: v, ...(v ? {} : { setupDone: false }) }, testActive)} />
 
       <div className="dt-actions dt-actions-end">
         {!canContinue && (
           <span className="dt-inline-note">
             <LineIcon className="dt-ic" d={LINE_ICONS.info} size={14} />
-            {!profile ? 'Pick a drive library first.' : imuProblem ? 'Fix the IMU orientation first.' : 'Check the safety card first.'}
+            {!profile ? 'Pick a drive library first.' : imuProblem ? 'Fix the IMU orientation first.' : massError ? 'Fix the robot mass first.' : 'Check the safety card first.'}
           </span>
         )}
         <button
@@ -372,6 +471,7 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
           disabled={!canContinue || testActive}
           data-setup-continue
           onClick={() => {
+            handOverMass();
             drivePage.update({ setupDone: true }, testActive);
             drivePage.goTo('run', testActive);
           }}
@@ -381,5 +481,71 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
         </button>
       </div>
     </div>
+  );
+}
+
+/** The team's follower: the factory the robot builds it with (testRebuild), and Build it on the robot. */
+function FollowerCard({
+  factory,
+  text,
+  profile,
+  canBuild,
+  gateText,
+  busy,
+  onChange,
+  onBuild,
+}: {
+  factory: string;
+  text: string;
+  profile: string;
+  canBuild: boolean;
+  gateText: string | null;
+  busy: boolean;
+  onChange(v: string): void;
+  onBuild(f: string): void;
+}) {
+  const id = useId();
+  const problem = factory.trim() ? factoryProblem(factory) : null;
+  const uses =
+    profile === 'rr1'
+      ? 'Feedback tuning and the validation runs that go through your Road Runner drive use the drive the robot builds here.'
+      : profile === 'pedro2'
+        ? 'The validation runs that go through your Pedro Pathing follower use the follower the robot builds here.'
+        : 'The validation runs that go through your Pedro Pathing follower use the follower the robot builds here, and so do the values that take effect on a rebuild.';
+  return (
+    <section className="dt-card" aria-labelledby={`${id}-t`} data-follower-card>
+      <h3 id={`${id}-t`} className="dt-card-title">
+        Your follower
+      </h3>
+      <p className="dt-small-note">{uses} Build it again after you deploy new code.</p>
+      <div className="dt-rebuild">
+        <label className="dt-field">
+          <span>Follower factory (package.Class#method or new package.Class)</span>
+          <input
+            className="input small mono"
+            value={factory}
+            onChange={(e) => onChange(e.target.value)}
+            spellCheck={false}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={`${id}-note`}
+            data-follower-factory
+          />
+        </label>
+        <button type="button" className="btn small" disabled={!canBuild || !!factoryProblem(factory)} onClick={() => onBuild(factory.trim())} data-follower-build>
+          <LineIcon className="dt-ic" d={LINE_ICONS.revert} size={14} />
+          {busy ? 'Building…' : 'Build it on the robot'}
+        </button>
+      </div>
+      <p id={`${id}-note`} className="dt-small-note">
+        {text}
+      </p>
+      {problem && (
+        <p className="dt-inline-note dt-note-warn" role="alert">
+          <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={14} />
+          {problem}
+        </p>
+      )}
+      {gateText && <p className="dt-small-note">{gateText}</p>}
+    </section>
   );
 }

@@ -21,8 +21,9 @@ import java.util.Map;
  *
  * <p>Families (package-private): {@code DriveSetupTests} (IMU, DIRECTIONS, PUSH_FORWARD, PUSH_LATERAL, SPIN_OFFSETS,
  * OTOS, ODOMETRY_CHECK, LOCALIZATION), {@code DriveRampTests} (RAMP_FORWARD, RAMP_LATERAL, RAMP_ANGULAR),
- * {@code DriveCoastTests} (VMAX, DECEL, HEADING_BRAKE, HEADING_ID, BRAKE, TRANSLATIONAL_ID), and
- * {@code DriveFollowTests} (FF_CHECK, FEEDBACK, VALIDATE).
+ * {@code DriveCoastTests} (VMAX, DECEL, HEADING_BRAKE, HEADING_ID, BRAKE, TRANSLATIONAL_ID),
+ * {@code DriveFollowTests} (FF_CHECK, FEEDBACK, VALIDATE), and {@code DriveLoopTests} (PREDICTIVE_BRAKE, PIDF_LOOP, and
+ * CENTRIPETAL, Phase 2: Pedro Pathing 2.x).
  *
  * <p><b>Motor order.</b> Mecanum: {@code fl, fr, bl, br} (the {@code KineticMecanum} order). Tank: the left side's
  * motors (or groups) first, then the right side's, half and half. A positive power drives that wheel forward.
@@ -38,15 +39,15 @@ import java.util.Map;
  * {@code stopOutputs}) zeroes the motors and calls {@link DriveIO#restore()} exactly once.
  */
 public final class DriveTests {
-    /** Phase 1 test kinds this robot runs (protocol.ts {@code DriveTestKind}). */
+    /** Test kinds this robot runs (protocol.ts {@code DriveTestKind}): Phase 1, then the Phase 2 Pedro 2.x kinds. */
     public static final List<String> KINDS = Collections.unmodifiableList(Arrays.asList(
             "IMU", "DIRECTIONS", "PUSH_FORWARD", "PUSH_LATERAL", "SPIN_OFFSETS", "OTOS",
             "RAMP_FORWARD", "RAMP_LATERAL", "RAMP_ANGULAR",
             "VMAX", "DECEL", "HEADING_BRAKE", "HEADING_ID", "BRAKE", "TRANSLATIONAL_ID",
-            "FF_CHECK", "FEEDBACK", "ODOMETRY_CHECK", "LOCALIZATION", "VALIDATE"));
-    /** Reserved names (Phase 2 and 3): refused with a message. */
-    public static final List<String> RESERVED = Collections.unmodifiableList(Arrays.asList(
-            "PREDICTIVE_BRAKE", "PIDF_LOOP", "CENTRIPETAL", "OCTOQUAD"));
+            "FF_CHECK", "FEEDBACK", "ODOMETRY_CHECK", "LOCALIZATION", "VALIDATE",
+            "PREDICTIVE_BRAKE", "PIDF_LOOP", "CENTRIPETAL"));
+    /** Reserved names (Phase 3): refused with a message. */
+    public static final List<String> RESERVED = Collections.unmodifiableList(Arrays.asList("OCTOQUAD"));
 
     private final DriveIO io;
     private final GamepadSource gamepad;
@@ -69,7 +70,7 @@ public final class DriveTests {
         return io;
     }
 
-    /** True for a Phase 1 kind. */
+    /** True for a kind this robot runs. */
     public static boolean isKind(String kind) {
         return kind != null && KINDS.contains(kind);
     }
@@ -110,8 +111,11 @@ public final class DriveTests {
         else if ("BRAKE".equals(kind)) p = new DriveCoastTests.Brake(this);
         else if ("TRANSLATIONAL_ID".equals(kind)) p = new DriveCoastTests.TranslationalId(this);
         else if ("FF_CHECK".equals(kind)) p = new DriveFollowTests.FfCheck(this);
-        else if ("FEEDBACK".equals(kind)) p = new DriveFollowTests.Feedback(this);
-        else if ("VALIDATE".equals(kind)) p = new DriveFollowTests.Validate(this);
+        else if ("FEEDBACK".equals(kind)) p = new DriveFollowTests.ByFollower(this, kind); // params.follower picks
+        else if ("VALIDATE".equals(kind)) p = new DriveFollowTests.ByFollower(this, kind); // kinetic or the team's
+        else if ("PREDICTIVE_BRAKE".equals(kind)) p = new DriveLoopTests.PredictiveBrake(this);
+        else if ("PIDF_LOOP".equals(kind)) p = new DriveLoopTests.PidfLoop(this);
+        else if ("CENTRIPETAL".equals(kind)) p = new DriveLoopTests.Centripetal(this);
         else if (RESERVED.contains(kind)) {
             throw new IllegalArgumentException(kind + " is not built into this version of Kinetic yet: update Kinetic "
                     + "on the robot when a version with it is out.");
@@ -415,6 +419,22 @@ public final class DriveTests {
             return false;
         }
 
+        /**
+         * True when this procedure sets the motor powers ({@link #cmd}, capped and checked here). False when the team's
+         * follower drives the motors itself (the Pedro 2.x tests in {@code DriveLoopTests}): the base then sends
+         * nothing while the test runs, the {@code p} columns read NaN, and every end still zeroes the motors directly.
+         */
+        boolean commandsMotors() {
+            return true;
+        }
+
+        /**
+         * Called once when the test ends (done, fault, or stop), after the motors were zeroed and before
+         * {@link DriveIO#restore()}: undo what {@link #begin()} changed outside the drive IO. Must not throw.
+         */
+        void onEnd() {
+        }
+
         /** Names of this test's own columns (at most 8), written from {@link #extra}. */
         String[] extraColumns() {
             return null;
@@ -536,9 +556,10 @@ public final class DriveTests {
                 Arrays.fill(cmd, 0);
                 Arrays.fill(extra, Double.NaN);
                 int r = tick();
-                if (r == RUNNING && !send()) {
+                if (r == RUNNING && commandsMotors() && !send()) {
                     return fail("A computed power was not a finite number; the motors were stopped.");
                 }
+                if (!commandsMotors()) Arrays.fill(out, Double.NaN);
                 fillRow();
                 if (r != RUNNING) return finish(r);
                 return RUNNING;
@@ -845,6 +866,11 @@ public final class DriveTests {
         private void restoreOnce() {
             if (!prepared || restored) return;
             restored = true;
+            try {
+                onEnd();
+            } catch (Throwable ignored) {
+                // onEnd never throws; a broken one must not stop the restore
+            }
             try {
                 io.restore();
             } catch (Throwable ignored) {

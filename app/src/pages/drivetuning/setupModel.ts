@@ -7,7 +7,9 @@
 // team's code or a fixed list.  Pure module (node tests import it): `import type` only from @shared; runtime imports
 // use .ts suffixes.
 import type { DeviceInfo, DriveLocalizerKind, DriveMotorSpec, HubFacing } from '@shared/protocol';
-import type { DriveKind, ProfileId } from '../../tuning/drive/targetMap.ts';
+import type { DriveKind, DriveTarget, ProfileId } from '../../tuning/drive/targetMap.ts';
+import type { OrderContext } from '../../tuning/drive/order.ts';
+import { pedro2TargetsForMode, TARGET_MAPS, type Pedro2Mode } from '../../tuning/drive/profiles/index.ts';
 
 // ------------------------------------------------------------------------------------------------ words
 
@@ -83,6 +85,16 @@ export interface DriveSetup {
   /** "pkg.Class#method" for teamFactory. */
   factory: string;
   imu: { name: string; logo: HubFacing; usb: HubFacing };
+  /** Pedro Pathing 2.x sub-mode (detect.ts DetectResult.pedro2Mode, or the student's pick); null: PIDF. */
+  pedro2Mode: Pedro2Mode | null;
+  /** Pedro Pathing 2.x robot mass in kilograms, as typed (FollowerConstants.mass); empty: not set. */
+  massKg: string;
+  /**
+   * The team's follower factory for testRebuild ("pkg.Class#method" or "new pkg.Class"), as typed (an emptied field
+   * stays empty on Setup); undefined: Kinetic's suggestion from the code (applyModel.ts followerFactory).  Optional, so
+   * setups made elsewhere stay valid.
+   */
+  followerFactory?: string;
 }
 
 /** A blank setup for a drive and localizer: every name empty, every motor FORWARD, the hub flat with USB forward. */
@@ -96,6 +108,8 @@ export function blankSetup(drive: DriveKind = 'mecanum', localizer: DriveLocaliz
     locNames: {},
     factory: '',
     imu: { name: '', logo: 'UP', usb: 'FORWARD' },
+    pedro2Mode: null,
+    massKg: '',
   };
 }
 
@@ -328,4 +342,62 @@ export function baseParams(setup: DriveSetup, knowns: LocalizerKnowns = {}): Rec
   const out: Record<string, unknown> = { motors, localizer };
   if (setup.imu.name.trim()) out.imu = { name: setup.imu.name.trim(), logo: setup.imu.logo, usb: setup.imu.usb };
   return out;
+}
+
+// ------------------------------------------------------------------------------------------------ profile targets and order
+
+/** The chosen profile's targets before the drive and localizer filter: Pedro 2.x keeps only its sub-mode's members. */
+export function profileTargets(profile: ProfileId | null, setup: Pick<DriveSetup, 'pedro2Mode'> | null): DriveTarget[] {
+  const map = profile ? TARGET_MAPS[profile] : undefined;
+  if (!map) return [];
+  return profile === 'pedro2' ? pedro2TargetsForMode(map.targets, setup?.pedro2Mode ?? null) : map.targets.slice();
+}
+
+/** What order.ts gateSteps needs from the page: the profile, the drive, the localizer, the IMU use, and Pedro 2.x's sub-mode. */
+export function orderContextFor(profile: ProfileId | null, setup: Pick<DriveSetup, 'drive' | 'localizer' | 'usesImu' | 'pedro2Mode'> | null): OrderContext {
+  return {
+    profile: profile ?? 'measure',
+    drive: setup?.drive ?? 'mecanum',
+    localizer: setup?.localizer ?? null,
+    usesImu: setup?.usesImu,
+    pedro2Mode: profile === 'pedro2' ? (setup?.pedro2Mode ?? null) : null,
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ Pedro 2.x setup
+
+export const PEDRO2_MODES: readonly Pedro2Mode[] = ['pidf', 'predictiveBraking'];
+export const PEDRO2_MODE_LABELS: Record<Pedro2Mode, string> = {
+  pidf: 'PIDF loops (Pedro Pathing 2.0)',
+  predictiveBraking: 'Predictive braking (Pedro Pathing 2.1)',
+};
+
+/** Kilograms in one pound (exact). */
+export const KG_PER_LB = 0.45359237;
+/** The largest robot mass the field takes, in kilograms (a typo guard, far above any FTC robot). */
+export const MASS_MAX_KG = 50;
+
+/** The robot mass in kilograms from kinetic.project.json robot.massLb, as text with two decimals, or empty. */
+export function massKgFromProject(projectJson: Record<string, unknown> | null | undefined): string {
+  const robot = projectJson && typeof projectJson.robot === 'object' && projectJson.robot ? (projectJson.robot as Record<string, unknown>) : null;
+  const lb = robot?.massLb;
+  if (typeof lb !== 'number' || !Number.isFinite(lb) || lb <= 0) return '';
+  return String(Math.round(lb * KG_PER_LB * 100) / 100);
+}
+
+/** Why the typed mass is not usable, in one sentence, or null (empty is allowed: nothing is written). */
+export function massProblem(text: string | null | undefined): string | null {
+  const t = (text ?? '').trim();
+  if (!t) return null;
+  const n = Number(t);
+  if (!Number.isFinite(n) || n <= 0) return 'Type the robot mass in kilograms as a number above 0.';
+  if (n > MASS_MAX_KG) return `The robot mass must be at most ${MASS_MAX_KG} kg. Check that it is in kilograms, not pounds.`;
+  return null;
+}
+
+/** The typed mass in kilograms, or null when it is empty or not usable. */
+export function massKgValue(text: string | null | undefined): number | null {
+  const t = (text ?? '').trim();
+  if (!t || massProblem(t)) return null;
+  return Number(t);
 }

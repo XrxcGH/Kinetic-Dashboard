@@ -138,10 +138,12 @@ async function until(fn, ms = 2000) {
 
 // ------------------------------------------------------------------------------------------------ contract and wire
 
-test('the handlers cover exactly the pedroAutoTune channels of the contract (their stubs are in pending.ts until S41)', () => {
-  const pending = Object.keys(PENDING_HANDLERS).filter((k) => k.startsWith('pedroAutoTune.')).sort();
-  assert.deepEqual(Object.keys(pedroAutoTuneHandlers).sort(), pending);
-  assert.equal(pending.length, 7);
+test('the handlers cover exactly the pedroAutoTune channels of the contract (S41 removed their stubs from pending.ts)', () => {
+  assert.deepEqual(Object.keys(PENDING_HANDLERS).filter((k) => k.startsWith('pedroAutoTune.')), []);
+  assert.deepEqual(
+    Object.keys(pedroAutoTuneHandlers).sort(),
+    ['abort', 'confirm', 'inputs', 'start', 'state', 'stopOpMode', 'tuners'].map((m) => `pedroAutoTune.${m}`),
+  );
 });
 
 test('normalizePedroMessage flattens the tuning 1.0.x inputs and picks the Java result code', () => {

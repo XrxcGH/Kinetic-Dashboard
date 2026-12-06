@@ -7,7 +7,7 @@
 // runtime imports use .ts suffixes.
 import type { Applies } from '@shared/protocol';
 import type { ArgStep, TargetEdit, TargetEditResult, TargetShape, ValueSite } from '@shared/ipc';
-import type { DriveTarget } from '../../tuning/drive/targetMap.ts';
+import type { AnchorMap, DriveKind, DriveTarget, ProfileId } from '../../tuning/drive/targetMap.ts';
 import { fmtValue } from './analyze.ts';
 
 // ------------------------------------------------------------------------------------------------ words
@@ -144,8 +144,14 @@ export function writerShape(t: DriveTarget): TargetShape | null {
       return { kind: 'callArgs', index: t.arg ?? 0 };
     case 'getterSet':
       return { kind: 'getterSet', getter: `get${t.member.charAt(0).toUpperCase()}${t.member.slice(1)}` };
-    case 'builderCall':
-      return { kind: 'builderCall', builder: t.classChain[t.classChain.length - 1] ?? '' };
+    case 'builderCall': {
+      // The builder is the chain's type (FollowerConstants), never the class it was found in (the resolved class chain);
+      // an enum value is written with its type, and a value inside the call follows the call path.
+      const shape: TargetShape & { enumType?: string; path?: ArgStep[] } = { kind: 'builderCall', builder: t.configType ?? t.classChain[t.classChain.length - 1] ?? '' };
+      if (enumValue && t.enumType) shape.enumType = t.enumType;
+      if (path) shape.path = path;
+      return shape;
+    }
     default:
       return null;
   }
@@ -273,4 +279,65 @@ export function projectValuesFor(targets: readonly DriveTarget[], values: Readon
  */
 export function projectForRun(project: Record<string, unknown> | null, targets: readonly DriveTarget[], values: Readonly<Record<string, number | string | boolean>>): Record<string, unknown> {
   return setProjectValues(project ?? { version: 1 }, projectValuesFor(targets, values));
+}
+
+// ------------------------------------------------------------------------------------------------ the team's follower (Rebuild now)
+
+/**
+ * The profiles whose runs use the team's own follower or drive, which the robot builds through testRebuild before them
+ * (FollowerBridge.create): Road Runner 1.0's FEEDBACK (TeamFeedback) and the validation runs through the team's follower
+ * (TeamValidate), and Pedro Pathing 3's values that take effect on a rebuild.
+ */
+export const TEAM_FOLLOWER_PROFILES: readonly ProfileId[] = ['pedro3', 'pedro2', 'rr1'];
+
+/** What the robot accepts as a factory (FollowerBridge.create): "pkg.Class#method" or "new pkg.Class". */
+export function factoryProblem(factory: string): string | null {
+  const f = factory.trim();
+  if (!f) return 'Type the factory first.';
+  return /^new\s+[\w.$]+$/.test(f) || /^[\w.$]+#[\w$]+$/.test(f) ? null : 'Type it as package.Class#method (a static method that takes the HardwareMap) or new package.Class.';
+}
+
+/** The class anchor (fully qualified class) of the class a config or builder anchor sits in. */
+function classOf(anchors: AnchorMap, file: string, chain: readonly string[]): string {
+  for (const [key, a] of Object.entries(anchors)) {
+    if (key.includes(':') || key !== chain[chain.length - 1] || a.file !== file || a.classChain.join('.') !== chain.join('.')) continue;
+    if (a.runtime) return a.runtime;
+  }
+  return '';
+}
+
+/** The follower factory Kinetic suggests for Rebuild now, and one sentence about it (factory "" when there is none). */
+export function followerFactory(profile: ProfileId | null, drive: DriveKind, targets: readonly DriveTarget[], anchors: AnchorMap | undefined): { factory: string; text: string } {
+  const all = anchors ?? {};
+  const typeIt = 'Type it as package.Class#method (a static method that takes the HardwareMap) or new package.Class.';
+  if (!profile || !TEAM_FOLLOWER_PROFILES.includes(profile)) {
+    return { factory: '', text: 'This drive library has no follower to rebuild: Kinetic’s own follower uses the new values directly.' };
+  }
+  if (profile === 'rr1') {
+    const name = drive === 'tank' ? 'TankDrive' : 'MecanumDrive';
+    const a = all[name];
+    return a?.runtime
+      ? { factory: `new ${a.runtime}`, text: `Kinetic builds your Road Runner drive with new ${name}(hardwareMap, pose), as the Road Runner quickstart does. Change it if your drive class is named differently.` }
+      : { factory: '', text: `Kinetic did not find your ${name} class in the code. ${typeIt}` };
+  }
+  let cls = '';
+  if (profile === 'pedro3') {
+    // Pedro Pathing 3: the class holding the config objects whose values take effect on a rebuild.
+    for (const t of targets) {
+      if (t.applies !== 'rebuild' || !t.runtime) continue;
+      const anchor = Object.values(all).find((a) => a.runtime && t.runtime!.path.startsWith(a.runtime));
+      if (anchor) {
+        cls = anchor.runtime.replace(/\.[a-z]\w*$/, '');
+        break;
+      }
+    }
+  } else {
+    // Pedro Pathing 2.x: the class that builds the FollowerConstants chain (a static field names it directly).
+    const a = all['pedro2:FollowerConstants'];
+    if (a) cls = a.runtime ? a.runtime.replace(/\.[A-Za-z_$][\w$]*$/, '') : classOf(all, a.file, a.classChain);
+  }
+  const lib = profile === 'pedro3' ? 'Pedro Pathing 3' : 'Pedro Pathing 2.x';
+  return cls
+    ? { factory: `${cls}#createFollower`, text: `Kinetic builds your follower with ${cls.split('.').pop()}.createFollower, as the ${lib} quickstart names it. Change it if your code names it differently.` }
+    : { factory: '', text: `Kinetic did not find the class that builds your ${lib} follower. ${typeIt}` };
 }
