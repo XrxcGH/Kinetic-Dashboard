@@ -111,8 +111,8 @@ public final class DriveTests {
         else if ("BRAKE".equals(kind)) p = new DriveCoastTests.Brake(this);
         else if ("TRANSLATIONAL_ID".equals(kind)) p = new DriveCoastTests.TranslationalId(this);
         else if ("FF_CHECK".equals(kind)) p = new DriveFollowTests.FfCheck(this);
-        else if ("FEEDBACK".equals(kind)) p = new DriveFollowTests.Feedback(this);
-        else if ("VALIDATE".equals(kind)) p = new DriveFollowTests.Validate(this);
+        else if ("FEEDBACK".equals(kind)) p = new DriveFollowTests.ByFollower(this, kind); // params.follower picks
+        else if ("VALIDATE".equals(kind)) p = new DriveFollowTests.ByFollower(this, kind); // kinetic or the team's
         else if ("PREDICTIVE_BRAKE".equals(kind)) p = new DriveLoopTests.PredictiveBrake(this);
         else if ("PIDF_LOOP".equals(kind)) p = new DriveLoopTests.PidfLoop(this);
         else if ("CENTRIPETAL".equals(kind)) p = new DriveLoopTests.Centripetal(this);
