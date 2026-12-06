@@ -12,6 +12,19 @@ import { robotHttpUrl, robotNowMs, robotRequestsBlocked, useRobot } from '../../
 import { isRobotUrl } from '../../robot/competitionStatus';
 import { notify } from '../../components/toast';
 import { fileStamp } from '../../lib/files';
+import { ipcErrorText, isElectron, native } from '../../lib/ipc';
+import type { VideoFrameIndexEntry, VideoSidecarInfo } from '@shared/ipc';
+import { useLogsUi } from '../../pages/logs/logsUi';
+import {
+  frameLibrary,
+  nearestFrame,
+  pickSidecarCamera,
+  recordingDisplayName,
+  recordingFileFor,
+  replayStartLt,
+  snapshotTelemetry,
+  startLtOfRecordingText,
+} from '../../pages/vision/frameLibraryModel';
 import { NumberInput, Row, Seg, TopicInput } from '../../components/pickers';
 import { useElementSize } from '../../lib/canvas';
 import { num } from '../../lib/num';
@@ -128,20 +141,117 @@ const NO_CAMERA_HINT = `${CARD_HELP.camera.hint} ${CARD_HELP.camera.note ?? ''} 
 // The hello message lists the cameras once, at connect.  The library can add one later (the Limelight appears when
 // the hardware map with a Limelight 3A is attached, at OpMode INIT), so while a robot camera view is on screen the
 // list is read again from /api/info: right away, after OpMode changes, and every 15 s, or every 2 s while a view that
-// shows the live counters (the Vision page's Cameras card) is on screen and the window is not hidden.  Each answer keeps
-// every camera's stream caps and live counters (streamStats.parseCameraList), so a camera listed without counters loses
-// its older ones.  One poller serves every view.
+// shows the live counters (the Vision page's Cameras card) is on screen.  While the window is hidden nothing is read;
+// when it shows again the list is read at once and then on the normal schedule (S3W13/G5: the counters no longer wait
+// up to 15 s after the window is restored).  Each answer keeps every camera's stream caps and live counters
+// (streamStats.parseCameraList), so a camera listed without counters loses its older ones.  One poller serves every
+// view.
 type CameraList = { hello: HelloMsg; list: CameraInfo[] };
 let fetchedCameras: CameraList | null = null;
 const cameraListeners = new Set<() => void>();
-let pollUsers = 0;
-let liveUsers = 0;
-let pollTimer: number | undefined;
-let pollUnsub: (() => void) | undefined;
 let pollInflight = false;
+
+// <camera-poller> The poller's schedule, with its timers, visibility, and read injected (no imports and no JSX in this
+// block: app/tests/vision/cameraPoller.test.mjs loads it on its own).
 /** The camera list's refresh period, and the live counters' (milliseconds). */
-const LIST_MS = 15_000;
-const LIVE_MS = 2000;
+export const LIST_MS = 15_000;
+export const LIVE_MS = 2000;
+
+/** The next read's delay: none without a user or while the window is hidden, else LIVE_MS with a live view, else LIST_MS. */
+export function cameraPollDelay(users: number, liveUsers: number, hidden: boolean): number | null {
+  if (users <= 0 || hidden) return null;
+  return liveUsers > 0 ? LIVE_MS : LIST_MS;
+}
+
+export interface CameraPollerDeps {
+  /** One read of the camera list (it skips itself while another read runs). */
+  read(): Promise<void>;
+  /** document.hidden. */
+  isHidden(): boolean;
+  /** Adds or removes the one visibilitychange listener. */
+  listen(cb: () => void): void;
+  unlisten(cb: () => void): void;
+  setTimer(cb: () => void, ms: number): number;
+  clearTimer(id: number | undefined): void;
+  /** Called when the first view starts watching, and when the last one leaves. */
+  onFirstUser?(): void;
+  onLastUser?(): void;
+}
+
+export interface CameraPoller {
+  /** A view starts watching (live: it shows the live counters); call the answer when it leaves. */
+  start(live: boolean): () => void;
+  /** Views watching, live ones, and whether the visibility listener is on (for the tests). */
+  readonly users: number;
+  readonly liveUsers: number;
+  readonly listening: boolean;
+}
+
+export function createCameraPoller(d: CameraPollerDeps): CameraPoller {
+  let users = 0;
+  let liveUsers = 0;
+  let listening = false;
+  let timer: number | undefined;
+  const schedule = () => {
+    d.clearTimer(timer);
+    timer = undefined;
+    const ms = cameraPollDelay(users, liveUsers, d.isHidden());
+    if (ms == null) return;
+    timer = d.setTimer(() => {
+      timer = undefined;
+      void d.read().finally(schedule);
+    }, ms);
+  };
+  const readNow = () => {
+    if (d.isHidden()) return;
+    void d.read().finally(schedule);
+  };
+  // Hidden: the timer stops (schedule finds no delay).  Visible again: one read at once, then the normal schedule.
+  const onVisibility = () => {
+    if (users === 0) return;
+    if (d.isHidden()) schedule();
+    else {
+      d.clearTimer(timer);
+      timer = undefined;
+      readNow();
+    }
+  };
+  return {
+    start(live) {
+      const first = users++ === 0;
+      const firstLive = live && liveUsers++ === 0;
+      if (first) {
+        d.listen(onVisibility);
+        listening = true;
+        d.onFirstUser?.();
+      }
+      if ((first || firstLive) && !d.isHidden()) void d.read();
+      schedule();
+      let left = false;
+      return () => {
+        if (left) return;
+        left = true;
+        if (live) liveUsers--;
+        if (--users === 0) {
+          d.unlisten(onVisibility);
+          listening = false;
+          d.onLastUser?.();
+        }
+        schedule();
+      };
+    },
+    get users() {
+      return users;
+    },
+    get liveUsers() {
+      return liveUsers;
+    },
+    get listening() {
+      return listening;
+    },
+  };
+}
+// </camera-poller>
 
 async function refreshCameras() {
   const st = useRobot.getState();
@@ -165,33 +275,32 @@ async function refreshCameras() {
   }
 }
 
-/** Sets the next read: every LIVE_MS while a live view is on screen and the window shows, otherwise every LIST_MS. */
-function schedulePoll() {
-  window.clearTimeout(pollTimer);
-  pollTimer = undefined;
-  if (pollUsers === 0) return;
-  const ms = liveUsers > 0 && document.visibilityState !== 'hidden' ? LIVE_MS : LIST_MS;
-  pollTimer = window.setTimeout(() => void refreshCameras().finally(schedulePoll), ms);
-}
+let pollUnsub: (() => void) | undefined;
+const cameraPoller = createCameraPoller({
+  read: refreshCameras,
+  isHidden: () => document.hidden,
+  listen: (cb) => document.addEventListener('visibilitychange', cb),
+  unlisten: (cb) => document.removeEventListener('visibilitychange', cb),
+  setTimer: (cb, ms) => window.setTimeout(cb, ms),
+  clearTimer: (id) => window.clearTimeout(id),
+  // A new hello or OpMode state lists cameras the library may have added (not while the window is hidden).
+  onFirstUser: () => {
+    pollUnsub = useRobot.subscribe((s, p) => {
+      if (s.hello !== p.hello || s.opModeState?.state !== p.opModeState?.state) {
+        window.setTimeout(() => {
+          if (!document.hidden) void refreshCameras();
+        }, 1500);
+      }
+    });
+  },
+  onLastUser: () => {
+    pollUnsub?.();
+    pollUnsub = undefined;
+  },
+});
 
 function startCameraPoll(live: boolean): () => void {
-  const first = pollUsers++ === 0;
-  const firstLive = live && liveUsers++ === 0;
-  if (first) {
-    pollUnsub = useRobot.subscribe((s, p) => {
-      if (s.hello !== p.hello || s.opModeState?.state !== p.opModeState?.state) window.setTimeout(() => void refreshCameras(), 1500);
-    });
-  }
-  if (first || firstLive) void refreshCameras();
-  schedulePoll();
-  return () => {
-    if (live) liveUsers--;
-    if (--pollUsers === 0) {
-      pollUnsub?.();
-      pollUnsub = undefined;
-    }
-    schedulePoll();
-  };
+  return cameraPoller.start(live);
 }
 
 function subscribeCameras(l: () => void) {
@@ -226,6 +335,202 @@ export function cameraCandidates(list: CameraInfo[], preferred: string | undefin
   return [...list.filter((c) => !isLimelightCamera(c.name)), ...list.filter((c) => isLimelightCamera(c.name))];
 }
 
+// ------------------------------------------------------------------------------------------------ recorded video
+
+// A recording's camera video sidecar (item 7c S32 writes it; S33 plays it): the recordings-folder file of a recording,
+// its recorded cameras (recorderVideo.list), each camera's frame index (recorderVideo.readIndex, read once and kept),
+// and the frame nearest a laptop time (recorderVideo.readFrame) as an object URL.  The Camera widget plays it in a
+// replay; the recording viewer (pages/logs/RecordingViewer.tsx) and the frame library (pages/vision/FrameLibrary.tsx)
+// use the same readers.  Desktop app only: a browser has no sidecar files.
+
+/**
+ * What a recording has of camera video: still reading, none, or its file and the cameras with frames.  `empty` names the
+ * cameras whose video files exist without a single frame (a camera server that does not allow the app to read its
+ * picture records nothing: the S3W13 CORS note).
+ */
+export type RecordingVideo = { state: 'loading' } | { state: 'none'; empty?: string[] } | { state: 'ready'; file: string; cameras: VideoSidecarInfo[] };
+
+const NO_VIDEO: RecordingVideo = { state: 'none' };
+const NO_SIDECARS: VideoSidecarInfo[] = [];
+const LOADING_VIDEO: RecordingVideo = { state: 'loading' };
+
+/**
+ * The recordings-folder file of a recording (a listed name or the path it was opened from), or null: not in the
+ * desktop app, or not a recording in the recordings folder.
+ */
+export async function recordingFileOf(name: string): Promise<string | null> {
+  if (!isElectron || !name) return null;
+  const listed = await native.recorder.list().catch(() => []);
+  return recordingFileFor(name, listed);
+}
+
+/** The recorded cameras of a recording that have frames (none when there are none, or when they cannot be read). */
+export async function recordingVideoOf(name: string): Promise<RecordingVideo> {
+  const file = await recordingFileOf(name);
+  if (!file) return NO_VIDEO;
+  const all = await native.recorderVideo.list(file).catch(() => [] as VideoSidecarInfo[]);
+  const cameras = all.filter((c) => c.frames > 0);
+  if (cameras.length) return { state: 'ready', file, cameras };
+  return all.length ? { state: 'none', empty: all.map((c) => c.camera) } : NO_VIDEO;
+}
+
+/** recordingVideoOf for a view: loading, then the answer; none for an empty name. */
+export function useRecordingVideo(name: string | null | undefined): RecordingVideo {
+  const [v, setV] = useState<{ name: string; video: RecordingVideo } | null>(null);
+  useEffect(() => {
+    if (!name) return;
+    let alive = true;
+    void recordingVideoOf(name).then((video) => alive && setV({ name, video }));
+    return () => {
+      alive = false;
+    };
+  }, [name]);
+  if (!name) return NO_VIDEO;
+  return v && v.name === name ? v.video : LOADING_VIDEO;
+}
+
+const indexCache = new Map<string, Promise<VideoFrameIndexEntry[]>>();
+
+/** One camera's frame index (lt ascending), read once per recording, camera, and frame count. */
+export function readSidecarIndex(file: string, camera: string, frames = 0): Promise<VideoFrameIndexEntry[]> {
+  const key = `${file}\n${camera}\n${frames}`;
+  let p = indexCache.get(key);
+  if (!p) {
+    p = native.recorderVideo.readIndex(file, camera);
+    p.catch(() => indexCache.delete(key));
+    indexCache.set(key, p);
+    // a handful of indexes at most (a few cameras of the recordings opened in this session)
+    if (indexCache.size > 12) indexCache.delete(indexCache.keys().next().value as string);
+  }
+  return p;
+}
+
+/** One frame's JPEG bytes. */
+export function readSidecarFrame(file: string, camera: string, e: VideoFrameIndexEntry): Promise<Uint8Array> {
+  return native.recorderVideo.readFrame(file, camera, e.off, e.len);
+}
+
+/** The frame nearest a time, as a view shows it: the index state, the picked frame, and its picture's object URL. */
+export interface SidecarFrameView {
+  state: 'loading' | 'ready' | 'empty' | 'error';
+  frames: number;
+  /** The frame picked and how far it is from the time asked for (ms, positive = later). */
+  frame: { entry: VideoFrameIndexEntry; at: number; gapMs: number } | null;
+  /** The picture shown (the last one read; it may still be the previous frame while the picked one is read). */
+  url: string | null;
+  error?: string;
+}
+
+/**
+ * Plays one recorded camera: reads its index, picks the frame nearest laptop time `lt` plus `offsetMs`
+ * (frameLibraryModel nearestFrame), and reads that frame, one read at a time (a newer pick waits for the read in
+ * flight, then reads its own).  The object URLs are revoked when replaced and when the view goes.
+ */
+export function useSidecarFrame(file: string | null, camera: string | null, frames: number, lt: number | null, offsetMs = 0): SidecarFrameView {
+  const key = file && camera ? `${file}\n${camera}\n${frames}` : '';
+  const [index, setIndex] = useState<{ key: string; list: VideoFrameIndexEntry[] | null; error?: string } | null>(null);
+  useEffect(() => {
+    if (!file || !camera) return;
+    const k = `${file}\n${camera}\n${frames}`;
+    let alive = true;
+    readSidecarIndex(file, camera, frames).then(
+      (list) => alive && setIndex({ key: k, list }),
+      (e: unknown) => alive && setIndex({ key: k, list: null, error: ipcErrorText(e) }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [file, camera, frames]);
+  const list = index && index.key === key ? index.list : null;
+  const frame = useMemo(() => (list && lt != null ? nearestFrame(list, lt, offsetMs) : null), [list, lt, offsetMs]);
+
+  const [shown, setShown] = useState<{ key: string; url: string } | null>(null);
+  const wantRef = useRef<{ key: string; file: string; camera: string; e: VideoFrameIndexEntry } | null>(null);
+  wantRef.current = frame && file && camera ? { key, file, camera, e: frame.entry } : null;
+  const loadedRef = useRef<{ key: string; off: number } | null>(null);
+  const busyRef = useRef(false);
+  const urlRef = useRef<string | null>(null);
+  const aliveRef = useRef(true);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+      urlRef.current = null;
+      loadedRef.current = null;
+    };
+  }, []);
+  const wantOff = frame?.entry.off ?? -1;
+  useEffect(() => {
+    if (busyRef.current) return; // the read in flight picks up the newest pick when it ends
+    busyRef.current = true;
+    void (async () => {
+      try {
+        for (;;) {
+          const w = wantRef.current;
+          if (!w || !aliveRef.current) return;
+          if (loadedRef.current && loadedRef.current.key === w.key && loadedRef.current.off === w.e.off) return;
+          loadedRef.current = { key: w.key, off: w.e.off };
+          const bytes = await readSidecarFrame(w.file, w.camera, w.e).catch(() => null);
+          if (!aliveRef.current) return;
+          if (!bytes) continue;
+          const url = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'image/jpeg' }));
+          if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+          urlRef.current = url;
+          setShown({ key: w.key, url });
+        }
+      } finally {
+        busyRef.current = false;
+      }
+    })();
+  }, [key, wantOff]);
+
+  if (!key) return { state: 'empty', frames: 0, frame: null, url: null };
+  if (index && index.key === key && index.error) return { state: 'error', frames: 0, frame: null, url: null, error: index.error };
+  if (!list) return { state: 'loading', frames, frame: null, url: null };
+  if (!list.length) return { state: 'empty', frames: 0, frame: null, url: null };
+  return { state: 'ready', frames: list.length, frame, url: shown && shown.key === key ? shown.url : null };
+}
+
+const startCache = new Map<string, Promise<number | null>>();
+
+/**
+ * The laptop time a replay of the recording `file` starts at (replay position 0): from the open recording when it is
+ * the one replayed (the Logs viewer's Replay), else from the file (read once per file).
+ */
+function replayStartOf(name: string, file: string): Promise<number | null> {
+  const open = useLogsUi.getState().openRec;
+  if (open && recordingDisplayName(open.name) === recordingDisplayName(name)) return Promise.resolve(replayStartLt(open.entries));
+  let p = startCache.get(file);
+  if (!p) {
+    p = native.recorder.read(file).then(startLtOfRecordingText);
+    p.catch(() => startCache.delete(file));
+    startCache.set(file, p);
+    if (startCache.size > 8) startCache.delete(startCache.keys().next().value as string);
+  }
+  return p;
+}
+
+/** The replayed recording's video, and the laptop time its position 0 is (null while it is read). */
+function useReplayVideo(on: boolean, name: string | null): { video: RecordingVideo; startLt: number | null; startKnown: boolean } {
+  const video = useRecordingVideo(on ? name : null);
+  const file = video.state === 'ready' ? video.file : null;
+  const [start, setStart] = useState<{ file: string; lt: number | null } | null>(null);
+  useEffect(() => {
+    if (!file || !name) return;
+    let alive = true;
+    replayStartOf(name, file).then(
+      (lt) => alive && setStart({ file, lt }),
+      () => alive && setStart({ file, lt: null }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [file, name]);
+  const known = !!start && start.file === file;
+  return { video, startLt: known ? start.lt : null, startKnown: known };
+}
+
 // ------------------------------------------------------------------------------------------------ view
 
 type Status = 'connecting' | 'live' | 'error';
@@ -257,10 +562,50 @@ export function CameraView({
   const cam = fromRobot ? candidates[Math.min(attempt, Math.max(0, candidates.length - 1))] : undefined;
   const url =
     config.source === 'custom' ? config.url.trim() : config.source === 'direct' ? `http://${host}:${config.directPort || 5800}/` : cam ? robotHttpUrl(cam.url) : '';
-  const camName = config.source === 'custom' ? 'The camera' : config.source === 'direct' ? `Port ${config.directPort || 5800}` : cam?.name ?? 'The camera';
+  // Replay: the recording's camera video (item 7c S33) plays instead of the stream, for a robot camera or a robot port.
+  const replayVideoOn = replay && config.source !== 'custom';
+  const replayName = useRobot((s) => (replayVideoOn ? (s.replay?.name ?? null) : null));
+  const replayPos = useRobot((s) => (replayVideoOn && s.replay ? s.replay.positionMs : 0));
+  const rv = useReplayVideo(replayVideoOn, replayName);
+  const rvCameras = rv.video.state === 'ready' ? rv.video.cameras : NO_SIDECARS;
+  const rvCamera = replayVideoOn
+    ? pickSidecarCamera(
+        rvCameras.map((c) => c.camera),
+        fromRobot ? config.camera || undefined : undefined,
+        candidates.map((c) => c.name),
+        config.source === 'direct',
+      )
+    : null;
+  const rvFrame = useSidecarFrame(
+    rv.video.state === 'ready' ? rv.video.file : null,
+    rvCamera,
+    rvCameras.find((c) => c.camera === rvCamera)?.frames ?? 0,
+    rv.startLt != null ? rv.startLt + replayPos : null,
+  );
+  const playing = replayVideoOn && !!rvFrame.url;
+  const rvState: 'loading' | 'none' | 'error' | 'ready' | null = !replayVideoOn
+    ? null
+    : rv.video.state === 'loading'
+      ? 'loading'
+      : rv.video.state === 'none' || rvFrame.state === 'empty' || (rv.startKnown && rv.startLt == null)
+        ? 'none'
+        : rvFrame.state === 'error'
+          ? 'error'
+          : playing
+            ? 'ready'
+            : 'loading';
+  const camName = playing && rvCamera
+    ? rvCamera
+    : config.source === 'custom'
+      ? 'The camera'
+      : config.source === 'direct'
+        ? `Port ${config.directPort || 5800}`
+        : (cam?.name ?? 'The camera');
   // The marker's topics: the shown robot camera's own (by role) while they are the built-in names.
   const topics = useRobot((s) => s.topics);
-  const shownCamera = fromRobot ? cam?.name : undefined;
+  // While recorded video plays, the overlays and the marker follow the recorded camera and the recording's camera list.
+  const shownCamera = playing ? (rvCamera ?? undefined) : fromRobot ? cam?.name : undefined;
+  const viewCameras = useMemo(() => (playing ? rvCameras.map((c) => c.camera) : cameras.map((c) => c.name)), [playing, rvCameras, cameras]);
   const target = useMemo(
     () => cameraTargetTopics(topics, shownCamera, { tx: config.txTopic, ty: config.tyTopic, valid: config.validTopic }, BUILT_IN_TARGET),
     [topics, shownCamera, config.txTopic, config.tyTopic, config.validTopic],
@@ -349,7 +694,23 @@ export function CameraView({
         a.download = `camera_${fileStamp()}.png`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-        notify('Snapshot saved to your Downloads folder.', 'ok');
+        // The frame library (item 7c S33) keeps the picture with the telemetry of this moment.
+        const telemetry = snapshotTelemetry(useRobot.getState().values);
+        const shot = { width: c.width, height: c.height };
+        const camera = playing && rvCamera ? rvCamera : fromRobot ? cam?.name : camName;
+        void blob.arrayBuffer().then((buf) =>
+          frameLibrary.add([
+            {
+              source: 'app',
+              wallMs: Date.now(),
+              camera,
+              image: { bytes: new Uint8Array(buf), mime: 'image/png', ...shot },
+              telemetry,
+              ...(replay && replayName ? { recording: replayName, note: 'Taken during a replay.' } : {}),
+            },
+          ]),
+        );
+        notify('Snapshot saved to your Downloads folder and added to the frame library.', 'ok');
       }, 'image/png');
     } catch {
       notify('The camera server does not allow snapshots (no CORS header). Use a robot camera instead of a custom URL.', 'err');
@@ -376,13 +737,13 @@ export function CameraView({
   };
 
   const dense = !!compact || box.height < 170 || box.width < 230;
-  const live = status === 'live' && !!src;
+  const live = playing || (status === 'live' && !!src);
   // A camera's tx/ty (Limelight/tx: the Limelight's) belong to its own picture: on another robot camera the marker
   // would point at nothing.
   const targetOn =
     config.showTarget &&
     !!target.tx &&
-    (config.source !== 'robot' || targetOnCamera(topics, target.tx, cam?.name, cameras.map((c) => c.name)));
+    (config.source !== 'robot' || targetOnCamera(topics, target.tx, shownCamera, viewCameras));
 
   // Overlays (components/cameraOverlay.tsx): the camera's det/ and box/ arrays, its image size, and the topics of the
   // stale rule, read at the widget's update period; the shapes are rebuilt on every render for the picture's size.
@@ -394,10 +755,10 @@ export function CameraView({
       autoOverlaySource(
         sources,
         shownCamera,
-        cameras.map((c) => c.name),
+        viewCameras,
         target.tx ? targetGroup(topics, target.tx) : undefined,
       ),
-    [pickedSource, sources, shownCamera, cameras, target.tx, topics],
+    [pickedSource, sources, shownCamera, viewCameras, target.tx, topics],
   );
   const fresh = overlaySource ? freshnessTopics(topics, overlaySource) : null;
   const ovTopics = useMemo(() => {
@@ -457,7 +818,7 @@ export function CameraView({
   const summary = overlaySummary(view.shapes);
   // The stale rule needs the clock to move while no new data arrives.
   const [, setTick] = useState(0);
-  const watchAge = status === 'live' && !!overlaySource && wantDetections;
+  const watchAge = live && !!overlaySource && wantDetections;
   useEffect(() => {
     if (!watchAge) return;
     const id = window.setInterval(() => setTick((n) => (n + 1) % 1_000_000), 250);
@@ -480,8 +841,24 @@ export function CameraView({
           : `${camName} does not answer. Is it plugged in and powered? Retrying every 5 seconds.`;
 
   let state: ReactNode = null;
-  if (replay && config.source !== 'custom')
-    state = <WidgetState kind="empty" overlay icon="camera" title="No camera in a replay" hint="Recordings keep the robot's values, not its video." />;
+  if (rvState === 'loading')
+    state = <WidgetState kind="waiting" overlay icon="camera" title="Loading the camera video" hint="Reading the recording's camera video from this laptop." />;
+  else if (rvState === 'error')
+    state = <WidgetState kind="error" overlay icon="camera" title="Camera video not available" hint={`The recording's camera video could not be read: ${rvFrame.error ?? 'unknown error'}.`} />;
+  else if (rvState === 'none')
+    state = (
+      <WidgetState
+        kind="empty"
+        overlay
+        icon="camera"
+        title="No camera video in this recording"
+        hint={
+          rv.video.state === 'none' && rv.video.empty?.length
+            ? 'Camera video was on, but no frame was saved. The camera server may not allow the app to read its picture.'
+            : 'Turn on Record camera video in the recorder on the Logs page, and the picture plays here in a replay.'
+        }
+      />
+    );
   else if (waitingRobot)
     state = (
       <WidgetState
@@ -517,9 +894,12 @@ export function CameraView({
   else if (status === 'connecting') state = <WidgetState kind="waiting" overlay icon="camera" title={`Connecting to ${camName}`} hint="The picture shows as soon as the stream answers." />;
 
   return (
-    <div ref={boxRef} className={`sp-camera ws-host ${flush ? 'flush' : ''}`} role="group" aria-label={cam ? `Camera stream: ${cam.name}` : 'Camera stream'}>
+    <div ref={boxRef} className={`sp-camera ws-host ${flush ? 'flush' : ''}`} role="group" aria-label={playing ? `Recorded camera video: ${camName}` : cam ? `Camera stream: ${cam.name}` : 'Camera stream'}>
       <div className="sp-cam-frame" style={frameStyle}>
-        {src && (
+        {playing && (
+          <img ref={imgRef} src={rvFrame.url ?? undefined} alt={`Recorded picture from ${camName}`} onLoad={(e) => readNatural(e.currentTarget)} />
+        )}
+        {!playing && src && (
           <img
             key={`${src}-${cors ? 'c' : 'n'}`}
             ref={imgRef}
@@ -549,7 +929,7 @@ export function CameraView({
       {!live && state}
       {/* Live: a small dot (the camera's name is its tooltip and is read out); the states above say everything else. */}
       <span className="sp-sr-only" aria-live="polite">
-        {live ? `${camName} is live` : status === 'error' && !waitingRobot && !noCamera ? 'Camera not available' : ''}
+        {playing ? `${camName}: camera video from the recording` : live ? `${camName} is live` : status === 'error' && !waitingRobot && !noCamera ? 'Camera not available' : ''}
       </span>
       {live && (summary || staleOld) && (
         <span className="sp-sr-only">{staleOld ? 'No new detections for over a second, so the tag outlines and boxes are hidden.' : `Overlay: ${summary}.`}</span>
@@ -562,13 +942,15 @@ export function CameraView({
       )}
       {live && (
         <>
-          <div className="sp-cam-chip sp-cam-status icon-only" title={`${cam?.name ?? 'Camera'}: live`} aria-hidden>
+          <div className="sp-cam-chip sp-cam-status icon-only" title={playing ? `${camName}: recorded video` : `${cam?.name ?? 'Camera'}: live`} aria-hidden>
             <span className="dot ok" />
           </div>
           <div className="sp-cam-bar">
-            <button type="button" className="sp-cam-chip icon-only" onClick={reconnect} aria-label="Reconnect the stream" title="Reconnect">
-              <Icon name="rotate" size={14} />
-            </button>
+            {!playing && (
+              <button type="button" className="sp-cam-chip icon-only" onClick={reconnect} aria-label="Reconnect the stream" title="Reconnect">
+                <Icon name="rotate" size={14} />
+              </button>
+            )}
             <button type="button" className={`sp-cam-chip ${dense ? 'icon-only' : ''}`} onClick={snapshot} aria-label="Save a snapshot as PNG" title="Snapshot (PNG)">
               <Icon name="camera" size={14} />
               {!dense && <span>Snapshot</span>}

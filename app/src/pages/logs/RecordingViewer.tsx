@@ -1,7 +1,10 @@
 // Shows what is inside a recording: summary, topics (pick numeric ones to plot), the marks and events drawn on the plot
 // (with the match phase bands of a practice match), the Events list under the plot with its legend (a click zooms the
 // plot to the event; the legend shows or hides each kind), CSV and marks.csv export, and Replay.
-import { useId, useMemo, useState } from 'react';
+// Camera video (item 7c S33, VISION-TOOLS-SPEC §4.7): when the recording has a video sidecar, the frame nearest the
+// plot's cursor (or the Time slider) with a ±500 ms sync-offset slider per camera, and "Add to frame library"; a plain
+// line when it has none.  The sidecar readers are the Camera widget's (widgets/special/CameraWidget.tsx).
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   DIAG_EVENT_KINDS,
   DIAG_EVENT_LABELS,
@@ -43,6 +46,20 @@ import { robotWallAt } from './robotLogParse';
 import { setTab } from './logsUi';
 import { ModelCheck } from './ModelCheck';
 import { StepAnalysis } from './StepAnalysis';
+import { isElectron } from '../../lib/ipc';
+import { Seg } from '../../components/pickers';
+import { readSidecarFrame, useRecordingVideo, useSidecarFrame } from '../../widgets/special/CameraWidget';
+import {
+  FRAME_GAP_NOTE_MS,
+  SYNC_OFFSET_LIMIT_MS,
+  SYNC_OFFSET_STEP_MS,
+  clampOffset,
+  frameLibrary,
+  offsetText,
+  recordingDisplayName,
+  sidecarWallMs,
+  telemetryAt,
+} from '../vision/frameLibraryModel';
 
 function openRobotLogAt(at: number) {
   setTab('robot'); // the page may already have params.tab = 'robot' from an earlier jump, so set the tab here too
@@ -109,6 +126,7 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
     });
   // A laptop-side series is listed and plotted by its plain name ("Laptop link (ms)"), not its reserved key.
   const labelOf = useMemo(() => new Map(summary.topics.map((t) => [t.name, t.label ?? t.name])), [summary]);
+  const plotWrapRef = useRef<HTMLDivElement>(null);
   const plotLabels = useMemo(() => selected.map((n) => labelOf.get(n) ?? n), [selected, labelOf]);
 
   const q = query.toLowerCase();
@@ -237,7 +255,7 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
           </div>
         </div>
         <div className="rec-plot-col">
-          <div className="rec-plot-wrap">
+          <div className="rec-plot-wrap" ref={plotWrapRef}>
             <RecordingPlot times={data.times} columns={data.columns} names={selected} labels={plotLabels} zoomTo={zoom} marks={plotMarks} />
           </div>
           {events.length > 0 && (
@@ -257,6 +275,7 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
           )}
         </div>
       </div>
+      <RecordingVideoView rec={rec} plotHost={plotWrapRef} />
       <ModelCheck rec={rec} />
       <StepAnalysis rec={rec} />
       <div className="hint">
@@ -508,6 +527,204 @@ function EventList({
       <span className="sr-only" role="status" aria-live="polite">
         {said}
       </span>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ camera video
+
+/**
+ * Follows the plot's cursor: uPlot's live legend writes the time under the cursor into its first row (Time (s)), so a
+ * change there is the cursor moving.  Calls `onTime` with that time in seconds (at most once a frame); off the plot the
+ * legend shows a dash and nothing is called, so the last time stays.
+ */
+function usePlotCursor(host: RefObject<HTMLDivElement | null>, on: boolean, onTime: (t: number) => void) {
+  const cb = useRef(onTime);
+  cb.current = onTime;
+  useEffect(() => {
+    const el = host.current;
+    if (!on || !el || typeof MutationObserver === 'undefined') return;
+    let raf = 0;
+    const read = () => {
+      raf = 0;
+      const text = el.querySelector('.u-legend .u-series:first-child .u-value')?.textContent ?? '';
+      const t = text.trim() ? Number(text) : NaN;
+      if (Number.isFinite(t)) cb.current(t);
+    };
+    const mo = new MutationObserver(() => {
+      if (!raf) raf = requestAnimationFrame(read);
+    });
+    mo.observe(el, { subtree: true, childList: true, characterData: true });
+    return () => {
+      mo.disconnect();
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [host, on]);
+}
+
+/** "12.30 s" from the start of the recording. */
+const secondsText = (t: number) => `${t.toFixed(2)} s`;
+
+/**
+ * The recording's camera video (item 7c S33): the frame nearest the plot's cursor or the Time slider, the camera
+ * (when several were recorded), a sync-offset slider per camera (±500 ms; a positive offset shows a later frame, for
+ * video that arrived behind the telemetry), and "Add to frame library".  A recording without video gets one line.
+ */
+function RecordingVideoView({ rec, plotHost }: { rec: ParsedRecording; plotHost: RefObject<HTMLDivElement | null> }) {
+  const uid = useId();
+  const video = useRecordingVideo(rec.wpilog ? null : rec.name);
+  const cams = video.state === 'ready' ? video.cameras : [];
+  const [pick, setPick] = useState<string | null>(null);
+  const info = cams.find((c) => c.camera === pick) ?? cams[0] ?? null;
+  const camera = info?.camera ?? null;
+  const [offsets, setOffsets] = useState<Record<string, number>>({});
+  const offset = camera ? (offsets[camera] ?? 0) : 0;
+  const durS = Math.max(0, rec.durationMs / 1000);
+  const t0 = rec.entries[0]?.lt ?? 0;
+  const [t, setT] = useState(0);
+  const ready = video.state === 'ready';
+  usePlotCursor(plotHost, ready, (x) => setT(Math.min(durS, Math.max(0, x))));
+  const view = useSidecarFrame(ready ? video.file : null, camera, info?.frames ?? 0, ready ? t0 + t * 1000 : null, offset);
+  const [adding, setAdding] = useState(false);
+
+  const head = (hint: string) => (
+    <div className="rec-vid-head">
+      <h3 id={`${uid}-h`}>Camera video</h3>
+      <span className="hint">{hint}</span>
+    </div>
+  );
+  if (video.state === 'loading') {
+    return (
+      <section className="rec-vid" aria-labelledby={`${uid}-h`} data-rec-video="loading">
+        {head('Looking for camera video saved with this recording.')}
+      </section>
+    );
+  }
+  if (video.state === 'none' || !info || !camera) {
+    return (
+      <section className="rec-vid" aria-labelledby={`${uid}-h`} data-rec-video="none">
+        {head(
+          video.state === 'none' && video.empty?.length
+            ? `Camera video was on, but no frame of ${new Intl.ListFormat('en-US', { type: 'conjunction' }).format(video.empty)} was saved. The camera server may not allow the app to read its picture.`
+            : rec.wpilog
+              ? 'A WPILOG file has no camera video. Camera video is saved with Kinetic recordings.'
+              : isElectron
+                ? 'This recording has no camera video. Turn on Record camera video in the recorder to save it with your next recording.'
+                : 'This recording has no camera video. Camera video is saved with recordings in the Kinetic desktop app.',
+        )}
+      </section>
+    );
+  }
+
+  const frameT = view.frame ? (view.frame.entry.lt - t0) / 1000 : null;
+  const gap = view.frame && Math.abs(view.frame.gapMs) > FRAME_GAP_NOTE_MS ? view.frame.gapMs : null;
+  const setOffset = (ms: number) => setOffsets((o) => ({ ...o, [camera]: clampOffset(ms) }));
+
+  const addToLibrary = async () => {
+    const f = view.frame;
+    if (!f || video.state !== 'ready') return;
+    setAdding(true);
+    try {
+      const bytes = await readSidecarFrame(video.file, camera, f.entry);
+      const lt = f.entry.lt;
+      const wall = sidecarWallMs(rec.name, t0, lt, robotWallAt(rec.entries, lt)) ?? Date.now();
+      const at = (lt - t0) / 1000;
+      frameLibrary.add([
+        {
+          source: 'sidecar',
+          wallMs: wall,
+          camera,
+          recording: recordingDisplayName(rec.name),
+          lt,
+          t: at,
+          image: { bytes: bytes.slice(), mime: 'image/jpeg' },
+          telemetry: telemetryAt(rec.entries, lt),
+        },
+      ]);
+      notify(`Added the ${camera} frame at ${secondsText(at)} to the frame library on the Vision page.`, 'ok');
+    } catch (e) {
+      notifyError('Could not add the frame to the frame library', e);
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  return (
+    <section className="rec-vid" aria-labelledby={`${uid}-h`} data-rec-video="ready">
+      {head(`${info.frames.toLocaleString()} ${info.frames === 1 ? 'frame' : 'frames'} of ${camera}. The picture follows the cursor on the plot, or move the Time slider.`)}
+      <div className="rec-vid-body">
+        <div className="rec-vid-frame">
+          {view.url ? (
+            <img src={view.url} alt={`${camera} at ${frameT != null ? secondsText(frameT) : secondsText(t)}`} />
+          ) : (
+            <span className="hint">{view.state === 'error' ? `The camera video could not be read: ${view.error ?? 'unknown error'}.` : 'Reading the frame…'}</span>
+          )}
+        </div>
+        <div className="rec-vid-ctl">
+          {cams.length > 1 && (
+            <div className="rec-vid-field">
+              <span className="rec-vid-label" aria-hidden>
+                Camera
+              </span>
+              <Seg ariaLabel="Camera" value={camera} onChange={(v) => setPick(v)} options={cams.map((c) => ({ value: c.camera, label: c.camera }))} />
+            </div>
+          )}
+          <div className="rec-vid-field">
+            <label className="rec-vid-label" htmlFor={`${uid}-t`}>
+              Time
+            </label>
+            <input
+              id={`${uid}-t`}
+              type="range"
+              className="rec-vid-range"
+              min={0}
+              max={durS || 0.05}
+              step={0.05}
+              value={t}
+              onChange={(e) => setT(Number(e.target.value))}
+              aria-valuetext={`${t.toFixed(2)} seconds`}
+            />
+            <output htmlFor={`${uid}-t`} className="rec-vid-value mono">
+              {secondsText(t)}
+            </output>
+          </div>
+          <div className="rec-vid-field">
+            <label className="rec-vid-label" htmlFor={`${uid}-off`}>
+              Sync offset
+            </label>
+            <input
+              id={`${uid}-off`}
+              type="range"
+              className="rec-vid-range"
+              min={-SYNC_OFFSET_LIMIT_MS}
+              max={SYNC_OFFSET_LIMIT_MS}
+              step={SYNC_OFFSET_STEP_MS}
+              value={offset}
+              onChange={(e) => setOffset(Number(e.target.value))}
+              aria-valuetext={`${offset} milliseconds`}
+              aria-describedby={`${uid}-off-hint`}
+            />
+            <output htmlFor={`${uid}-off`} className="rec-vid-value mono">
+              {offsetText(offset)}
+            </output>
+            <button type="button" className="btn ghost small" onClick={() => setOffset(0)} disabled={offset === 0} title={`Set the ${camera} sync offset back to 0 ms`}>
+              Reset
+            </button>
+          </div>
+          <p className="hint rec-vid-hint" id={`${uid}-off-hint`}>
+            A positive offset shows a later frame, for video that arrives behind the telemetry. Each camera keeps its own offset.
+          </p>
+          <p className="rec-vid-status">
+            {frameT != null ? `Showing the frame at ${secondsText(frameT)}.` : ''}
+            {gap != null ? ` No frame within ${FRAME_GAP_NOTE_MS / 1000} s of this time: the nearest is ${(Math.abs(gap) / 1000).toFixed(1)} s ${gap > 0 ? 'later' : 'earlier'}.` : ''}
+          </p>
+          <div className="rec-vid-actions">
+            <button type="button" className={`btn small ${adding ? 'busy' : ''}`} onClick={() => void addToLibrary()} disabled={!view.frame || adding} title="Keep this frame with the telemetry at its time in the Vision page's frame library">
+              {!adding && <Icon name="plus" size={14} />} Add to frame library
+            </button>
+          </div>
+        </div>
+      </div>
     </section>
   );
 }

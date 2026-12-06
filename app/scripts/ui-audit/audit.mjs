@@ -4769,6 +4769,45 @@ async function visitVisionAccuracyTool(page, combo, p, kit) {
 }
 // --- end v2-acc ---
 
+// --- v2-play: the frame library visit (item 7c plan S33) ---
+VISION_TOOL_VISITS.push({ id: 'frameLibrary', state: 'Tool: Frame library (made-up frames)', run: visitVisionFrameLibraryTool });
+
+/**
+ * The frame library (S33): opened from the Tools card, then filled with made-up frames of every source by
+ * FrameLibrary.tsx's seed (window.__kineticFrameLibrarySeed, dev builds while the audit runs) so the index, the picture,
+ * and the telemetry are laid out; captured and closed.  It never takes a camera picture or a Limelight snapshot, never
+ * reads a recording, and never exports a file.
+ */
+async function visitVisionFrameLibraryTool(page, combo, p, kit) {
+  const state = 'Tool: Frame library (made-up frames)';
+  await openVisionTool(page, 'Frame library', kit);
+  const seeded = await page.evaluate(() => (typeof window.__kineticFrameLibrarySeed === 'function' ? window.__kineticFrameLibrarySeed() : null));
+  if (!seeded) throw new Error('window.__kineticFrameLibrarySeed is missing (a production build?): the frame library was not laid out');
+  await page
+    .waitForFunction(
+      () =>
+        document.querySelectorAll('.modal[aria-modal="true"] [data-vp="frame-index"] .vp-fl-item').length >= 6 &&
+        !!document.querySelector('.modal[aria-modal="true"] [data-vp="frame-detail"] .vp-fl-picture img'),
+      { timeout: 5000 },
+    )
+    .catch(() => {
+      throw new Error('The frame library did not list the made-up frames with a picture');
+    });
+  await kit.settle(page, 400);
+  const seen = await page.evaluate(() => {
+    const m = document.querySelector('.modal[aria-modal="true"]');
+    return {
+      items: m.querySelectorAll('[data-vp="frame-index"] .vp-fl-item').length,
+      kinds: [...new Set([...m.querySelectorAll('.vp-fl-item-kind')].map((k) => (k.textContent || '').trim()))].join(', '),
+      values: m.querySelectorAll('[data-vp="frame-detail"] .vp-fl-values .vp-fl-value').length,
+    };
+  });
+  log(`Vision: Frame library in ${combo.label}: ${seen.items} frames (${seen.kinds}); ${seen.values} telemetry values shown`);
+  await kit.captureHere(page, combo, p, state);
+  await closeVisionTool(page);
+}
+// --- end v2-play ---
+
 /**
  * Vision page (item 7c plan S13).  In the connected, idle combos: the Limelight card with the fake Limelight's status,
  * pipelines, and results (the default simulator runs FakeLimelightApi behind Kinetic's /limelight/api proxy), then the
