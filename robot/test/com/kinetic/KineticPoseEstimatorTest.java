@@ -720,6 +720,64 @@ public class KineticPoseEstimatorTest {
         assertTrue("100 000 loops of vision math allocated " + used + " bytes", used < 1024);
     }
 
+    @Test
+    public void sendPublishesTheModeAndStdDevs() {
+        // W14-e: the Vision page's Fusion card reads <name>/mode and <name>/stdDevs
+        KineticPoseEstimator est = new KineticPoseEstimator("S").frame("pedro").visionFrame("pedro")
+                .odometryStdDevs(1.5, 2, 0.04).visionStdDevs(6, 7, 0.4);
+        est.reset(20, 20, 0);
+        est.addOdometry(20, 20, 0, 1000000000L);
+        est.send();
+        assertEquals("shadow", value("S/mode"));
+        assertEquals("S", meta("S/mode", "group"));
+        assertEquals("in, in, rad, in, in, rad", meta("S/stdDevs", "units"));
+        // before an accepted frame: the base vision std devs, then the odometry ones
+        assertArrayEquals(new double[]{6, 7, 0.4, 1.5, 2, 0.04}, (double[]) value("S/stdDevs"), 1e-12);
+        // an unchanged send keeps the same value (sent only on change)
+        Object before = value("S/stdDevs");
+        est.send();
+        assertTrue("an unchanged stdDevs is not replaced", before == value("S/stdDevs"));
+        // an accepted multi-tag frame at 60 in: base x factor(60 in) x multiTagScale
+        assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(21, 20, 0, 1000000000L, 2, 60, 1));
+        est.send();
+        double f = est.distanceFactor(60) * 0.25;
+        assertArrayEquals(new double[]{6 * f, 7 * f, 0.4 * f, 1.5, 2, 0.04}, (double[]) value("S/stdDevs"), 1e-12);
+        // caller-supplied std devs are what the frame used
+        est.addOdometry(20, 20, 0, 1100000000L);
+        assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(20.5, 20, 0, 1100000000L, 1, 20, 1, 3, 4, 0.2));
+        est.send();
+        assertArrayEquals(new double[]{3, 4, 0.2, 1.5, 2, 0.04}, (double[]) value("S/stdDevs"), 1e-12);
+        // a rejected frame keeps the last accepted std devs
+        assertEquals(KineticPoseEstimator.NO_TAGS, est.addVision(20.5, 20, 0, 1100000000L, 0, 20, 1));
+        est.send();
+        assertArrayEquals(new double[]{3, 4, 0.2, 1.5, 2, 0.04}, (double[]) value("S/stdDevs"), 1e-12);
+        // the mode follows mode(...)
+        est.mode(KineticPoseEstimator.APPLY);
+        est.send();
+        assertEquals("apply", value("S/mode"));
+        est.mode(7); // ignored
+        est.send();
+        assertEquals("apply", value("S/mode"));
+        est.mode(KineticPoseEstimator.SHADOW);
+        est.send();
+        assertEquals("shadow", value("S/mode"));
+        // reset: back to the base vision std devs
+        est.reset(20, 20, 0);
+        est.send();
+        assertArrayEquals(new double[]{6, 7, 0.4, 1.5, 2, 0.04}, (double[]) value("S/stdDevs"), 1e-12);
+    }
+
+    @Test
+    public void modeAndStdDevsAreNotPublishedInCompetitionMode() {
+        Kinetic.competitionMode(true);
+        KineticPoseEstimator est = new KineticPoseEstimator("SC").frame("pedro");
+        est.reset(20, 20, 0);
+        est.addOdometry(20, 20, 0, 1000000000L);
+        est.send();
+        assertNull(store().get("SC/mode"));
+        assertNull(store().get("SC/stdDevs"));
+    }
+
     // ------------------------------------------------------------------------------------------------ helpers
 
     /** {RMS, max, final position error, final heading error} of the fused poses against the truth rows. */

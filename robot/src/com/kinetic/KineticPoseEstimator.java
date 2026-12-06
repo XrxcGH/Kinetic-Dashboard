@@ -35,8 +35,11 @@ import com.kinetic.auto.KineticFrames;
  * <p>Publishing ({@link #send()}): "Field/&lt;name&gt;" (role {@link KineticRoles#FUSED_POSE}, with {@code meta.frame}),
  * "&lt;name&gt;/decision" (role {@link KineticRoles#VISION_DECISION}: {@link #reasonName(int)} of the latest frame),
  * "&lt;name&gt;/correction" [dx, dy, dHeading] (the would-be correction of this loop, in both modes), and
- * "&lt;name&gt;/counts" (one count per reason, indexed by the reason constants). The default name is "Fused". The name
- * must not equal a vision instance name, or their leaves would share a prefix.
+ * "&lt;name&gt;/counts" (one count per reason, indexed by the reason constants), "&lt;name&gt;/mode" ("shadow" or
+ * "apply"), and "&lt;name&gt;/stdDevs" [vision x, y, heading, odometry x, y, heading] in inches and radians (the vision
+ * std devs of the latest accepted frame, or the base {@link #visionStdDevs(double, double, double)} before one, and the
+ * {@link #odometryStdDevs(double, double, double)}). The default name is "Fused". The name must not equal a vision
+ * instance name, or their leaves would share a prefix.
  *
  * <p>Units: inches and radians, heading counter-clockwise. Odometry poses and the output are in {@link #frame(String)};
  * vision poses are in {@link #visionFrame(String)} (default "ftc", what the Limelight and AprilTag adapters publish).
@@ -112,6 +115,7 @@ public final class KineticPoseEstimator {
     private static final int REASONS = 14;
     private static final String[] NAMES = {"accepted", "noTags", "stale", "tooOldForBuffer", "outOfOrder", "jump",
             "spinning", "moving", "lowArea", "tagNotAllowed", "highStdDev", "outOfField", "rateLimit", "disabled"};
+    private static final String[] MODE_NAMES = {"shadow", "apply"};
     private static final String DEFAULT_NAME = "Fused";
     private static final double DEFAULT_S = 144;
     private static final double TWO_PI = 2 * Math.PI;
@@ -128,7 +132,7 @@ public final class KineticPoseEstimator {
 
     private final String name;
     private final FieldPose pose;
-    private KineticTopic decisionTopic, correctionTopic, countsTopic;
+    private KineticTopic decisionTopic, correctionTopic, countsTopic, modeTopic, stdDevsTopic;
 
     // configuration
     private int mode = SHADOW;
@@ -174,6 +178,9 @@ public final class KineticPoseEstimator {
     private boolean corrected;
     private int decision = -1;
     private final long[] counts = new long[REASONS];
+    // the vision std devs of the latest accepted frame (published in stdDevs; the base ones until a frame is accepted)
+    private boolean hasStd;
+    private double lastSx, lastSy, lastSh;
 
     // scratch (no allocation per loop)
     private final double[] pt = new double[2];
@@ -181,6 +188,7 @@ public final class KineticPoseEstimator {
     private final double[] b = new double[3];
     private final double[] countsOut = new double[REASONS];
     private final double[] correctionOut = new double[3];
+    private final double[] stdDevsOut = new double[6];
 
     // tunables (built by tunable(true))
     private Knob[] knobs;
@@ -530,6 +538,7 @@ public final class KineticPoseEstimator {
         oy = 0;
         oh = 0;
         hasAccepted = false;
+        hasStd = false;
         jumpRun = 0;
         tagsSet = false;
         cx = 0;
@@ -613,8 +622,9 @@ public final class KineticPoseEstimator {
     }
 
     /**
-     * Publishes the fused pose, the latest decision, this loop's would-be correction, and the counts (and syncs the
-     * tunables after {@link #tunable(boolean) tunable(true)}). Publishes nothing in competition mode. Example:
+     * Publishes the fused pose, the latest decision, this loop's would-be correction, the counts, the mode, and the std
+     * devs (and syncs the tunables after {@link #tunable(boolean) tunable(true)}). Values are sent only when they change.
+     * Publishes nothing in competition mode. Example:
      * {@code est.send();}
      */
     public void send() {
@@ -629,6 +639,8 @@ public final class KineticPoseEstimator {
                 decisionTopic = Kinetic.topic(name + "/decision").role(KineticRoles.VISION_DECISION).group(name);
                 correctionTopic = Kinetic.topic(name + "/correction").group(name).units("in, in, rad");
                 countsTopic = Kinetic.topic(name + "/counts").group(name);
+                modeTopic = Kinetic.topic(name + "/mode").group(name);
+                stdDevsTopic = Kinetic.topic(name + "/stdDevs").group(name).units("in, in, rad, in, in, rad");
             }
             if (decision >= 0) decisionTopic.put(NAMES[decision]);
             correctionOut[0] = cx;
@@ -637,6 +649,14 @@ public final class KineticPoseEstimator {
             correctionTopic.putDoubles(correctionOut, 3);
             for (int i = 0; i < REASONS; i++) countsOut[i] = counts[i];
             countsTopic.putDoubles(countsOut, REASONS);
+            modeTopic.put(MODE_NAMES[mode]); // a static string: the store sends it only when it changes
+            stdDevsOut[0] = hasStd ? lastSx : visSx;
+            stdDevsOut[1] = hasStd ? lastSy : visSy;
+            stdDevsOut[2] = hasStd ? lastSh : visSh;
+            stdDevsOut[3] = odoSx;
+            stdDevsOut[4] = odoSy;
+            stdDevsOut[5] = odoSh;
+            stdDevsTopic.putDoubles(stdDevsOut, 6);
         } catch (Throwable t) {
             Kinetic.failOnce("poseEstimator.send", name, t);
         }
@@ -770,6 +790,10 @@ public final class KineticPoseEstimator {
         cy += dy;
         ch += dh;
         corrected = true;
+        hasStd = true;
+        lastSx = stdX;
+        lastSy = stdY;
+        lastSh = stdH;
         hasAccepted = true;
         lastAccepted = capture;
         corrBase = capture;
