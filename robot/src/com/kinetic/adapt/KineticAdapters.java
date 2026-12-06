@@ -882,7 +882,7 @@ public final class KineticAdapters {
 
     private static final class LLResultAccess {
         final Method valid, tx, ty, ta, fiducials, captureLatency, targetingLatency, staleness, stamp, botposeTagCount,
-                botpose, botposeMt2;
+                botpose, botposeMt2, stddevMt1, stddevMt2, pipelineIndex;
         final String key;
 
         LLResultAccess(Class<?> c) {
@@ -899,6 +899,9 @@ public final class KineticAdapters {
             botposeTagCount = Reflect.method(c, "getBotposeTagCount", 0);
             botpose = Reflect.method(c, "getBotpose", 0);
             botposeMt2 = Reflect.method(c, "getBotpose_MT2", 0);
+            stddevMt1 = Reflect.method(c, "getStddevMt1", 0);
+            stddevMt2 = Reflect.method(c, "getStddevMt2", 0);
+            pipelineIndex = Reflect.method(c, "getPipelineIndex", 0);
         }
     }
 
@@ -949,6 +952,19 @@ public final class KineticAdapters {
      *   {@code megaTag2}) as {@code Field/<name>} (inches, radians, frame {@code ftc}, role {@code visionPose}), so the
      *   Field widget can draw it next to odometry.</li>
      * </ul>
+     * Through {@code Kinetic.vision(name)} (see {@link com.kinetic.KineticVision}; the adapter sets that handle to
+     * inches, radian pose headings, and frame {@code ftc} on every call, so leave its units alone) it also publishes:
+     * <ul>
+     *   <li>{@code pipeline}: {@code getPipelineIndex()};</li>
+     *   <li>{@code captureAgeMs}: {@code getStaleness() + getCaptureLatency() + getTargetingLatency()} in milliseconds,
+     *   so the capture time is {@code System.nanoTime()} minus that age ({@code getControlHubTimeStampNanos()} is
+     *   wall-clock time and is not used);</li>
+     *   <li>with the robot pose: the other MegaTag pose as {@code Field/<name> MT2} (or {@code Field/<name> MT1} with
+     *   {@code megaTag2}; role {@code visionPoseAlt}, inches, radians, frame {@code ftc}; skipped while it is all zero,
+     *   which the Limelight reports when it did not compute it), and {@code stdDevs} (role
+     *   {@code visionStdDevs}): the selected pose's {@code getStddevMt1()} or {@code getStddevMt2()} x and y (meters,
+     *   published in inches) and yaw (degrees, published in radians).</li>
+     * </ul>
      * A null result publishes {@code valid = false} and the status only. Never calls {@code getStatus()} (an HTTP request
      * to the camera on every call), {@code start()}, or {@code pipelineSwitch()}. Verified against FTC SDK 12.0.0.
      *
@@ -958,6 +974,7 @@ public final class KineticAdapters {
      */
     public static void limelight(Object limelight3A, String name, boolean megaTag2) {
         if (Reflect.off()) return;
+        com.kinetic.KineticVision kv = null;
         try {
             if (limelight3A == null) {
                 Reflect.note("limelight:null", "Kinetic.limelight: the Limelight is null; nothing published");
@@ -970,7 +987,8 @@ public final class KineticAdapters {
                 LL.putIfAbsent(c, a);
             }
             if (a.latest == null) return;
-            Out.Vision v = Out.vision(nameOr(name, "Limelight"));
+            String vname = nameOr(name, "Limelight");
+            Out.Vision v = Out.vision(vname);
             boolean running = a.running == null || Reflect.invokeBool(limelight3A, a.running, a.key, true);
             boolean connected = a.connected == null || Reflect.invokeBool(limelight3A, a.connected, a.key, true);
             Object r = Reflect.invoke(limelight3A, a.latest, NO_ARGS, a.key);
@@ -985,8 +1003,11 @@ public final class KineticAdapters {
                 ra = new LLResultAccess(rc);
                 LL_RESULTS.putIfAbsent(rc, ra);
             }
+            kv = visionHandle(vname);
             boolean valid = Reflect.invokeBool(r, ra.valid, ra.key, false);
             v.valid.put(valid);
+            double pipe = Reflect.invokeDouble(r, ra.pipelineIndex, ra.key);
+            if (!Double.isNaN(pipe)) kv.pipeline((int) pipe);
             if (valid) {
                 v.tx.put(Reflect.invokeDouble(r, ra.tx, ra.key));
                 v.ty.put(Reflect.invokeDouble(r, ra.ty, ra.key));
@@ -1037,6 +1058,8 @@ public final class KineticAdapters {
             double lat = Reflect.invokeDouble(r, ra.captureLatency, ra.key)
                     + Reflect.invokeDouble(r, ra.targetingLatency, ra.key) + (Double.isNaN(stale) ? 0 : stale);
             if (!Double.isNaN(lat)) v.latencyMs.put(lat);
+            // A6: the frame's age from the Limelight's own latencies (never the wall-clock hub timestamp)
+            if (!Double.isNaN(lat) && !Double.isNaN(stale)) kv.captureAgeMs(lat);
             Object stamp = Reflect.invoke(r, ra.stamp, NO_ARGS, ra.key);
             if (stamp instanceof Number) {
                 double fps = v.frame(((Number) stamp).longValue(), System.nanoTime());
@@ -1047,15 +1070,28 @@ public final class KineticAdapters {
 
             double tagCount = Reflect.invokeDouble(r, ra.botposeTagCount, ra.key);
             if (tagCount > 0) {
-                Method bp = megaTag2 && ra.botposeMt2 != null ? ra.botposeMt2 : ra.botpose;
+                boolean mt2 = megaTag2 && ra.botposeMt2 != null;
+                Method bp = mt2 ? ra.botposeMt2 : ra.botpose;
                 P3 p3 = P3S.get()[1];
                 if (readPose3d(Reflect.invoke(r, bp, NO_ARGS, ra.key), p3, Kinetic.Units.IN_PER_M)
                         && !Double.isNaN(p3.yawRad)) {
                     v.robotPose(p3.x, p3.y, p3.yawRad, (int) tagCount);
+                    stageStdDevs(kv, Reflect.invoke(r, mt2 ? ra.stddevMt2 : ra.stddevMt1, NO_ARGS, ra.key));
+                }
+                // A5: the MegaTag pose that was not selected (all zero = not computed, for example MegaTag 2 without
+                // updateRobotOrientation)
+                Method alt = mt2 ? ra.botpose : ra.botposeMt2;
+                P3 alt3 = P3S.get()[0];
+                if (alt != null && readPose3d(Reflect.invoke(r, alt, NO_ARGS, ra.key), alt3, Kinetic.Units.IN_PER_M)
+                        && !Double.isNaN(alt3.yawRad) && !(alt3.x == 0 && alt3.y == 0 && alt3.yawRad == 0)) {
+                    altPoseName(kv, vname, mt2);
+                    kv.robotPoseAlt(alt3.x, alt3.y, alt3.yawRad);
                 }
             }
         } catch (Throwable t) {
             Reflect.fail("Kinetic.limelight", t);
+        } finally {
+            if (kv != null) kv.send();
         }
     }
 
@@ -1066,10 +1102,12 @@ public final class KineticAdapters {
      * ({@code AprilTagMetadata}) on AprilTagSingleDetection, and {@code percentClusterFound} and {@code metadata}
      * ({@code AprilTagClusterMetadata}) on AprilTagClusterDetection (verified with javap against 12.0.0). Older SDKs
      * have no clusters and keep {@code id}, {@code decisionMargin}, and {@code metadata} on AprilTagDetection itself,
-     * where {@code getField} finds them too. A detection class with no {@code metadata} field is read as before.
+     * where {@code getField} finds them too. A detection class with no {@code metadata} field is read as before. Every
+     * SDK keeps {@code rawPose} ({@code AprilTagPoseRaw}: public {@code x}, {@code y}, {@code z} in the detection's
+     * {@code distanceUnit}) on AprilTagDetection.
      */
     private static final class DetectionAccess {
-        final Field id, ftcPose, robotPose, stamp, distanceUnit, metadata, margin, percent;
+        final Field id, ftcPose, rawPose, robotPose, stamp, distanceUnit, metadata, margin, percent;
         /** A cluster detection (it has {@code percentClusterFound}). */
         final boolean cluster;
         final String key;
@@ -1078,6 +1116,7 @@ public final class KineticAdapters {
             key = "Kinetic.aprilTags: " + c.getName();
             id = publicNumberField(c, new String[]{"id"});
             ftcPose = publicField(c, "ftcPose");
+            rawPose = publicField(c, "rawPose");
             robotPose = publicField(c, "robotPose");
             distanceUnit = publicField(c, "distanceUnit");
             metadata = publicField(c, "metadata");
@@ -1324,7 +1363,25 @@ public final class KineticAdapters {
      *   cluster with the most tags found first), then the smallest {@code ftcPose.range}, then (single tags) the larger
      *   {@code decisionMargin}.</li>
      * </ul>
-     * Reads {@code getDetections()} (never {@code getFreshDetections()}, which would take fresh frames away from the
+     * Through {@code Kinetic.vision(name)} (see {@link com.kinetic.KineticVision}; the adapter sets that handle to
+     * inches, radian pose headings, and frame {@code ftc} on every call, so leave its units alone) it also publishes:
+     * <ul>
+     *   <li>per detection, for the first {@value com.kinetic.KineticVision#MAX_DETECTIONS} in list order, the parallel
+     *   arrays under {@code <name>/det/}: {@code id} (-1 for a cluster, which has no id), {@code x}, {@code y}, and
+     *   {@code z} (the {@code rawPose} translation in inches, in the SDK's camera frame: x right, y down, z forward),
+     *   {@code yaw}, {@code pitch}, and {@code roll} (the {@code ftcPose} angles in degrees), and {@code margin} (the
+     *   decision margin; NaN for a cluster); plus {@code rx}, {@code ry}, and {@code rh} (that detection's own
+     *   {@code robotPose} in inches and degrees, frame {@code ftc}), which are NaN for a detection with no
+     *   {@code robotPose} or no field pose (the same rule as the robot pose above);</li>
+     *   <li>{@code cluster} and {@code clusterPct}: the name ({@code AprilTagClusterMetadata.name}, else its
+     *   {@code shortName}, else empty) and {@code percentClusterFound} of the cluster detection with the most tags
+     *   found (then the nearest);</li>
+     *   <li>{@code captureAgeMs}: the age of the newest frame, now minus {@code frameAcquisitionNanoTime} (the
+     *   {@code System.nanoTime()} clock for UVC webcams).</li>
+     * </ul>
+     * When nothing is in view the {@code det/} arrays keep their last values; read {@code valid} first.
+     *
+     * <p>Reads {@code getDetections()} (never {@code getFreshDetections()}, which would take fresh frames away from the
      * team's code). Distances use the detection's {@code distanceUnit} (inches by default); angles are degrees unless
      * the processor was built with radians ({@code anglesInRadians}). Verified against FTC SDK 12.0.0, where {@code id}
      * moved from {@code AprilTagDetection} to {@code AprilTagSingleDetection}; older SDKs are read the same way.
@@ -1337,6 +1394,7 @@ public final class KineticAdapters {
      */
     public static void aprilTags(Object processorOrDetections, String name, boolean anglesInRadians, Object visionPortal) {
         if (Reflect.off()) return;
+        com.kinetic.KineticVision kv = null;
         try {
             if (processorOrDetections == null) {
                 Reflect.note("aprilTags:null", "Kinetic.aprilTags: the processor is null; nothing published");
@@ -1361,10 +1419,18 @@ public final class KineticAdapters {
                 Object o = Reflect.invoke(processorOrDetections, m, NO_ARGS, "Kinetic.aprilTags: getDetections");
                 list = o instanceof List ? (List<?>) o : null;
             }
-            Out.Vision v = Out.vision(nameOr(name, "AprilTags"));
+            String vname = nameOr(name, "AprilTags");
+            Out.Vision v = Out.vision(vname);
+            kv = visionHandle(vname);
             int n = list == null ? 0 : list.size();
             v.ensureIds(n);
             double angScale = anglesInRadians ? 180.0 / Math.PI : 1.0;
+            // A3 and A4: per-detection arrays (up to KineticVision's cap) and the cluster with the most tags found
+            int staged = 0;
+            boolean haveCluster = false;
+            Object clusterMeta = null;
+            int clusterFound = 0;
+            double clusterPct = Double.NaN, clusterRange = Double.NaN;
             double best = Double.POSITIVE_INFINITY, bestId = Double.NaN, bestBearing = Double.NaN,
                     bestElev = Double.NaN, bestYaw = Double.NaN;
             long newest = 0;
@@ -1393,24 +1459,38 @@ public final class KineticAdapters {
                 }
                 Object meta = da.metadata == null ? null : Reflect.get(d, da.metadata, da.key);
                 // A3: a cluster counts the tags of it found in this frame
-                int tags = da.cluster
-                        ? clusterTagsFound(clusterMembers(meta), Reflect.getDouble(d, da.percent, da.key)) : 1;
+                double pct = da.cluster ? Reflect.getDouble(d, da.percent, da.key) : Double.NaN;
+                int tags = da.cluster ? clusterTagsFound(clusterMembers(meta), pct) : 1;
                 tagCount += tags;
                 Object fp = Reflect.get(d, da.ftcPose, da.key);
                 FtcPoseAccess fa = null;
                 double range = Double.NaN;
+                double unit = Reflect.inchesPer(Reflect.enumName(Reflect.get(d, da.distanceUnit, da.key)));
+                if (Double.isNaN(unit)) unit = 1.0;
                 if (fp != null) {
                     fa = FTC_POSES.get(fp.getClass());
                     if (fa == null) {
                         fa = new FtcPoseAccess(fp.getClass());
                         FTC_POSES.putIfAbsent(fp.getClass(), fa);
                     }
-                    double unit = Reflect.inchesPer(Reflect.enumName(Reflect.get(d, da.distanceUnit, da.key)));
-                    range = Reflect.getDouble(fp, fa.range, fa.key) * (Double.isNaN(unit) ? 1.0 : unit);
+                    range = Reflect.getDouble(fp, fa.range, fa.key) * unit;
                 }
                 // A1: a tag with no field pose (zero position, identity orientation) gives a tag-relative robotPose
                 Object rp = Reflect.get(d, da.robotPose, da.key);
-                if (rp != null && (da.metadata == null || hasFieldPose(meta))) {
+                boolean usable = rp != null && (da.metadata == null || hasFieldPose(meta));
+                if (staged < com.kinetic.KineticVision.MAX_DETECTIONS) {
+                    stageDetection(kv, d, da, fp, id, unit, angScale, usable ? rp : null);
+                    staged++;
+                }
+                if (da.cluster && (!haveCluster || tags > clusterFound || (tags == clusterFound
+                        && (Double.isNaN(clusterRange) ? !Double.isNaN(range) : range < clusterRange)))) {
+                    haveCluster = true;
+                    clusterMeta = meta;
+                    clusterFound = tags;
+                    clusterPct = pct;
+                    clusterRange = range;
+                }
+                if (usable) {
                     poseTags += tags;
                     double margin = da.margin == null ? Double.NaN : Reflect.getDouble(d, da.margin, da.key);
                     if (robotPose == null || betterPose(da.cluster, tags, range, margin, poseCluster, poseFound,
@@ -1442,7 +1522,11 @@ public final class KineticAdapters {
                 v.ty.put(bestElev);
             }
             long now = System.nanoTime();
-            if (newest > 0) v.latencyMs.put((now - newest) / 1e6);
+            if (newest > 0) {
+                v.latencyMs.put((now - newest) / 1e6);
+                kv.captureAgeMs((now - newest) / 1e6);
+            }
+            if (haveCluster) kv.cluster(clusterName(clusterMeta), clusterPct);
 
             Method[] pm = null;
             if (visionPortal != null) {
@@ -1469,8 +1553,338 @@ public final class KineticAdapters {
             }
         } catch (Throwable t) {
             Reflect.fail("Kinetic.aprilTags", t);
+        } finally {
+            if (kv != null) kv.send();
         }
     }
+
+    // --- v1-adapt --- (7c S6: KineticVision leaves for AprilTags and the Limelight, and color blobs)
+
+    /**
+     * The {@code Kinetic.vision(name)} handle an adapter stages its extra leaves on, set to the units the adapters pass:
+     * inches, radian pose headings, and frame {@code ftc} (each setter is a no-op when nothing changed).
+     */
+    private static com.kinetic.KineticVision visionHandle(String name) {
+        return Kinetic.vision(name).inInches().poseDegrees(false).frame("ftc");
+    }
+
+    /** {@code AprilTagPoseRaw}: public {@code x}, {@code y}, {@code z} in the detection's {@code distanceUnit}. */
+    private static final class RawPoseAccess {
+        final Field x, y, z;
+        final String key;
+
+        RawPoseAccess(Class<?> c) {
+            key = "Kinetic.aprilTags: " + c.getName();
+            x = publicNumberField(c, new String[]{"x"});
+            y = publicNumberField(c, new String[]{"y"});
+            z = publicNumberField(c, new String[]{"z"});
+        }
+    }
+
+    /** {@code AprilTagPoseFtc} angles: public {@code yaw}, {@code pitch}, {@code roll}. */
+    private static final class FtcAnglesAccess {
+        final Field yaw, pitch, roll;
+        final String key;
+
+        FtcAnglesAccess(Class<?> c) {
+            key = "Kinetic.aprilTags: " + c.getName();
+            yaw = publicNumberField(c, new String[]{"yaw"});
+            pitch = publicNumberField(c, new String[]{"pitch"});
+            roll = publicNumberField(c, new String[]{"roll"});
+        }
+    }
+
+    /** {@code AprilTagClusterMetadata}: public {@code name} and {@code shortName}. */
+    private static final class ClusterNameAccess {
+        final Field name, shortName;
+        final String key;
+
+        ClusterNameAccess(Class<?> c) {
+            key = "Kinetic.aprilTags: " + c.getName();
+            name = publicField(c, "name");
+            shortName = publicField(c, "shortName");
+        }
+    }
+
+    private static final ConcurrentHashMap<Class<?>, RawPoseAccess> RAW_POSES = new ConcurrentHashMap<Class<?>, RawPoseAccess>();
+    private static final ConcurrentHashMap<Class<?>, FtcAnglesAccess> FTC_ANGLES = new ConcurrentHashMap<Class<?>, FtcAnglesAccess>();
+    private static final ConcurrentHashMap<Class<?>, ClusterNameAccess> CLUSTER_NAMES = new ConcurrentHashMap<Class<?>, ClusterNameAccess>();
+
+    /** The id {@code det/id} carries for a detection without one (an SDK 12 cluster detection). */
+    static final int NO_DETECTION_ID = -1;
+
+    /**
+     * A4: stages one detection on {@code kv}: the {@code rawPose} translation in inches ({@code inPer} inches per
+     * {@code distanceUnit}), the {@code ftcPose} angles in degrees ({@code angScale} degrees per reported unit), the
+     * decision margin (NaN for a cluster), and, when {@code usablePose} is not null, that detection's robot pose.
+     */
+    private static void stageDetection(com.kinetic.KineticVision kv, Object d, DetectionAccess da, Object fp, double id,
+            double inPer, double angScale, Object usablePose) {
+        double x = Double.NaN, y = Double.NaN, z = Double.NaN;
+        Object raw = Reflect.get(d, da.rawPose, da.key);
+        if (raw != null) {
+            Class<?> rc = raw.getClass();
+            RawPoseAccess ra = RAW_POSES.get(rc);
+            if (ra == null) {
+                ra = new RawPoseAccess(rc);
+                RAW_POSES.putIfAbsent(rc, ra);
+            }
+            x = Reflect.getDouble(raw, ra.x, ra.key) * inPer;
+            y = Reflect.getDouble(raw, ra.y, ra.key) * inPer;
+            z = Reflect.getDouble(raw, ra.z, ra.key) * inPer;
+        }
+        double yaw = Double.NaN, pitch = Double.NaN, roll = Double.NaN;
+        if (fp != null) {
+            Class<?> fc = fp.getClass();
+            FtcAnglesAccess aa = FTC_ANGLES.get(fc);
+            if (aa == null) {
+                aa = new FtcAnglesAccess(fc);
+                FTC_ANGLES.putIfAbsent(fc, aa);
+            }
+            yaw = Reflect.getDouble(fp, aa.yaw, aa.key) * angScale;
+            pitch = Reflect.getDouble(fp, aa.pitch, aa.key) * angScale;
+            roll = Reflect.getDouble(fp, aa.roll, aa.key) * angScale;
+        }
+        double margin = da.cluster || da.margin == null ? Double.NaN : Reflect.getDouble(d, da.margin, da.key);
+        kv.detection(Double.isNaN(id) ? NO_DETECTION_ID : (int) id, x, y, z, yaw, pitch, roll, margin);
+        if (usablePose != null) {
+            P3 p3 = P3S.get()[0];
+            if (readPose3d(usablePose, p3, 1.0) && !Double.isNaN(p3.yawDeg)) {
+                kv.detectionRobotPose(p3.x, p3.y, p3.yawDeg);
+            }
+        }
+    }
+
+    /** A3: a cluster's {@code name}, else its {@code shortName}, else empty (no metadata or neither field). */
+    private static String clusterName(Object meta) {
+        if (meta == null) return "";
+        Class<?> c = meta.getClass();
+        ClusterNameAccess a = CLUSTER_NAMES.get(c);
+        if (a == null) {
+            a = new ClusterNameAccess(c);
+            CLUSTER_NAMES.putIfAbsent(c, a);
+        }
+        Object n = Reflect.get(meta, a.name, a.key);
+        if (!(n instanceof String) || ((String) n).isEmpty()) n = Reflect.get(meta, a.shortName, a.key);
+        return n instanceof String ? (String) n : "";
+    }
+
+    /**
+     * A5: the Limelight's MegaTag standard deviations ({@code double[6]}: x, y, z in meters, then roll, pitch, yaw in
+     * degrees) staged as {@code stdDevs}: x and y in inches, yaw in radians. Anything shorter or not finite is skipped.
+     */
+    private static void stageStdDevs(com.kinetic.KineticVision kv, Object stddev) {
+        if (!(stddev instanceof double[])) return;
+        double[] s = (double[]) stddev;
+        if (s.length < 6) return;
+        double x = s[0] * Kinetic.Units.IN_PER_M, y = s[1] * Kinetic.Units.IN_PER_M, h = Math.toRadians(s[5]);
+        if (Double.isNaN(x) || Double.isNaN(y) || Double.isNaN(h)) return;
+        kv.stdDevs(x, y, h);
+    }
+
+    /** The two alternate pose names of one Limelight, built once, and which one its handle has now. */
+    private static final class AltNames {
+        final String mt1, mt2;
+        /** 0 = never set, 1 = "MT1", 2 = "MT2". */
+        volatile int applied;
+
+        AltNames(String name) {
+            mt1 = name + " MT1";
+            mt2 = name + " MT2";
+        }
+    }
+
+    private static final ConcurrentHashMap<String, AltNames> ALT_NAMES = new ConcurrentHashMap<String, AltNames>();
+
+    /**
+     * A5: names the handle's alternate pose after the MegaTag that was not selected ({@code Field/<name> MT1} when the
+     * main pose is MegaTag 2, else {@code Field/<name> MT2}); renames only when that changes.
+     */
+    private static void altPoseName(com.kinetic.KineticVision kv, String name, boolean mainIsMt2) {
+        AltNames a = ALT_NAMES.get(name);
+        if (a == null) {
+            AltNames n = new AltNames(name);
+            a = ALT_NAMES.putIfAbsent(name, n);
+            if (a == null) a = n;
+        }
+        int want = mainIsMt2 ? 1 : 2;
+        if (a.applied != want) {
+            kv.leaf(com.kinetic.KineticRoles.VISION_POSE_ALT, want == 1 ? a.mt1 : a.mt2);
+            a.applied = want;
+        }
+    }
+
+    // color blobs (A8)
+
+    /**
+     * SDK 12 {@code ColorBlobLocatorProcessor.Blob}: {@code getBoxFit()} returns an OpenCV {@code RotatedRect}. The
+     * method is looked up on the nearest public class (the public abstract {@code Blob}; the SDK's
+     * {@code BlobImpl} is package-private). A class without it is logged once.
+     */
+    private static final class BlobAccess {
+        final Method boxFit;
+        final String key;
+
+        BlobAccess(Class<?> c) {
+            Class<?> pub = publicType(c);
+            key = "Kinetic.colorBlobs: " + pub.getName();
+            boxFit = Reflect.method(pub, "getBoxFit", 0);
+            if (boxFit == null) Reflect.note("colorBlobs:boxFit:" + pub.getName(), key
+                    + " has no getBoxFit(); its blobs publish no box");
+        }
+    }
+
+    /**
+     * OpenCV {@code RotatedRect}: public {@code center} ({@code Point}), {@code size} ({@code Size}), and
+     * {@code angle} (degrees), read as fields. A class missing one is logged once and gives no box.
+     */
+    private static final class RotatedRectAccess {
+        final Field center, size, angle;
+        final boolean ok;
+        final String key;
+
+        RotatedRectAccess(Class<?> c) {
+            key = "Kinetic.colorBlobs: " + c.getName();
+            center = publicField(c, "center");
+            size = publicField(c, "size");
+            angle = publicNumberField(c, new String[]{"angle"});
+            ok = center != null && size != null && angle != null;
+            if (!ok) Reflect.note("colorBlobs:rect:" + c.getName(), key
+                    + " has no public center, size, and angle fields; no box published");
+        }
+    }
+
+    /** Two public number fields of a small value class: OpenCV {@code Point} (x, y) or {@code Size} (width, height). */
+    private static final class PairAccess {
+        final Field a, b;
+        final String key;
+
+        PairAccess(Class<?> c, String an, String bn) {
+            key = "Kinetic.colorBlobs: " + c.getName();
+            a = publicNumberField(c, new String[]{an});
+            b = publicNumberField(c, new String[]{bn});
+            if (a == null || b == null) Reflect.note("colorBlobs:pair:" + c.getName(), key + " has no public " + an
+                    + " and " + bn + " number fields; no box published");
+        }
+    }
+
+    private static final ConcurrentHashMap<Class<?>, BlobAccess> BLOBS = new ConcurrentHashMap<Class<?>, BlobAccess>();
+    private static final ConcurrentHashMap<Class<?>, RotatedRectAccess> ROTATED_RECTS = new ConcurrentHashMap<Class<?>, RotatedRectAccess>();
+    private static final ConcurrentHashMap<Class<?>, PairAccess> CV_POINTS = new ConcurrentHashMap<Class<?>, PairAccess>();
+    private static final ConcurrentHashMap<Class<?>, PairAccess> CV_SIZES = new ConcurrentHashMap<Class<?>, PairAccess>();
+    /** Argument classes already logged as "not a List" by {@link #colorBlobs}. */
+    private static final ConcurrentHashMap<Class<?>, Boolean> NOT_BLOB_LISTS = new ConcurrentHashMap<Class<?>, Boolean>();
+
+    /** {@code c} or its nearest superclass that is public (and whose enclosing classes are public); else {@code c}. */
+    private static Class<?> publicType(Class<?> c) {
+        for (Class<?> k = c; k != null && k != Object.class; k = k.getSuperclass()) {
+            boolean pub = true;
+            for (Class<?> e = k; e != null && pub; e = e.getEnclosingClass()) {
+                pub = java.lang.reflect.Modifier.isPublic(e.getModifiers());
+            }
+            if (pub) return k;
+        }
+        return c;
+    }
+
+    private static PairAccess pair(ConcurrentHashMap<Class<?>, PairAccess> map, Class<?> c, String an, String bn) {
+        PairAccess p = map.get(c);
+        if (p == null) {
+            p = new PairAccess(c, an, bn);
+            map.putIfAbsent(c, p);
+        }
+        return p;
+    }
+
+    /**
+     * Publishes the color blobs of an FTC SDK 12 {@code ColorBlobLocatorProcessor} as camera {@code name} (null =
+     * "ColorBlobs") through {@code Kinetic.vision(name)} (see {@link com.kinetic.KineticVision}):
+     * <ul>
+     *   <li>{@code valid}: true when at least one blob gave a box this loop (blobs without a readable box do not
+     *   count, so {@code valid} never vouches for last loop's boxes);</li>
+     *   <li>per blob, for the first {@value com.kinetic.KineticVision#MAX_DETECTIONS} in list order (sort or
+     *   filter the list first to choose which ones), the parallel arrays under
+     *   {@code <name>/box/}: {@code cx}, {@code cy}, {@code w}, {@code h} (pixels), and {@code angle} (degrees) from
+     *   {@code getBoxFit()} (an OpenCV {@code RotatedRect}: {@code center}, {@code size}, {@code angle}).</li>
+     * </ul>
+     * The blob list carries no frame size, so call {@code Kinetic.vision(name).imageSize(width, height)} once with the
+     * camera resolution; the app needs it to scale the boxes over the camera stream. When no blob is in view the
+     * {@code box/} arrays keep their last values; read {@code valid} first. A blob class without {@code getBoxFit()}, or
+     * a box without public {@code center}, {@code size}, and {@code angle} fields, is skipped and logged once. Use a
+     * name of its own (not the name of an AprilTag or Limelight camera), since {@code valid} would be shared.
+     *
+     * <pre>
+     *   List&lt;ColorBlobLocatorProcessor.Blob&gt; blobs = colorLocator.getBlobs();
+     *   KineticAdapters.colorBlobs(blobs, "ColorBlobs");
+     * </pre>
+     * Reads only; never calls anything that changes the processor. Verified against FTC SDK 12.0.0.
+     *
+     * @param blobList a {@code List} of {@code ColorBlobLocatorProcessor.Blob} (from {@code getBlobs()}); null logs once
+     *                 and returns
+     * @param name     camera name (null = "ColorBlobs")
+     */
+    public static void colorBlobs(Object blobList, String name) {
+        if (Reflect.off()) return;
+        com.kinetic.KineticVision kv = null;
+        try {
+            if (blobList == null) {
+                Reflect.note("colorBlobs:null", "Kinetic.colorBlobs: the blob list is null; nothing published");
+                return;
+            }
+            if (!(blobList instanceof List)) {
+                Class<?> c = blobList.getClass();
+                if (NOT_BLOB_LISTS.putIfAbsent(c, Boolean.TRUE) == null) {
+                    Reflect.warn("Kinetic.colorBlobs: " + c.getName() + " is not a List of blobs; nothing published");
+                }
+                return;
+            }
+            List<?> list = (List<?>) blobList;
+            kv = visionHandle(nameOr(name, "ColorBlobs"));
+            int n = list.size();
+            int boxes = 0;
+            for (int i = 0; i < n && boxes < com.kinetic.KineticVision.MAX_DETECTIONS; i++) {
+                Object b = list.get(i);
+                if (b == null) continue;
+                Class<?> bc = b.getClass();
+                BlobAccess ba = BLOBS.get(bc);
+                if (ba == null) {
+                    ba = new BlobAccess(bc);
+                    BLOBS.putIfAbsent(bc, ba);
+                }
+                if (ba.boxFit == null) continue;
+                Object rr = Reflect.invoke(b, ba.boxFit, NO_ARGS, ba.key);
+                if (rr == null) continue;
+                Class<?> rc = rr.getClass();
+                RotatedRectAccess ra = ROTATED_RECTS.get(rc);
+                if (ra == null) {
+                    ra = new RotatedRectAccess(rc);
+                    ROTATED_RECTS.putIfAbsent(rc, ra);
+                }
+                if (!ra.ok) continue;
+                Object center = Reflect.get(rr, ra.center, ra.key);
+                Object size = Reflect.get(rr, ra.size, ra.key);
+                if (center == null || size == null) continue;
+                PairAccess pa = pair(CV_POINTS, center.getClass(), "x", "y");
+                PairAccess sa = pair(CV_SIZES, size.getClass(), "width", "height");
+                double cx = Reflect.getDouble(center, pa.a, pa.key), cy = Reflect.getDouble(center, pa.b, pa.key);
+                double w = Reflect.getDouble(size, sa.a, sa.key), h = Reflect.getDouble(size, sa.b, sa.key);
+                double angle = Reflect.getDouble(rr, ra.angle, ra.key);
+                if (Double.isNaN(cx) || Double.isNaN(cy) || Double.isNaN(w) || Double.isNaN(h) || Double.isNaN(angle)) {
+                    continue;
+                }
+                kv.box(cx, cy, w, h, angle);
+                boxes++;
+            }
+            // valid only when this loop's box arrays are fresh: a loop with no box leaves the last arrays in place
+            kv.valid(boxes > 0);
+        } catch (Throwable t) {
+            Reflect.fail("Kinetic.colorBlobs", t);
+        } finally {
+            if (kv != null) kv.send();
+        }
+    }
+
+    // --- v1-adapt --- end
 
     // ================================================================================================ FTC Dashboard packet
 
