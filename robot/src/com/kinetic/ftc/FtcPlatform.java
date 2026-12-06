@@ -12,6 +12,7 @@ import com.kinetic.core.HubMonitor;
 import com.kinetic.core.OpModeControl;
 import com.kinetic.core.OpModeInfo;
 import com.kinetic.core.KineticCore;
+import com.kinetic.core.Tunables;
 import com.qualcomm.ftccommon.configuration.RobotConfigFile;
 import com.qualcomm.ftccommon.configuration.RobotConfigFileManager;
 import com.qualcomm.hardware.lynx.LynxModule;
@@ -38,10 +39,12 @@ import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMeta;
 import org.firstinspires.ftc.robotcore.internal.opmode.RegisteredOpModes;
+import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -73,7 +76,53 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
     FtcPlatform(OpModeManagerImpl manager, KineticCore core) {
         this.manager = manager;
         this.core = core;
+        // --- i2-tun2 --- the app's classes for Kinetic.tunablesFromAnnotations (INTEROP-SPEC §4.5)
+        core.tunables().setAppClasses(DexClasses.INSTANCE);
+        // --- end i2-tun2 ---
     }
+
+    // --- i2-tun2 --- class enumeration for Kinetic.tunablesFromAnnotations (INTEROP-SPEC §4.5)
+    /**
+     * Lists the app's own classes from its dex, the route FTC Dashboard uses ({@code dalvik.system.DexFile} on the
+     * app's package code path, by reflection, because the class is deprecated). Library packages are skipped
+     * ({@link Tunables#scanSkips}), and classes are loaded without running their static initializers. Called once, on
+     * Kinetic's background search thread. Not yet hub-tested on SDK 11 and 12.
+     */
+    static final class DexClasses implements Tunables.AppClasses {
+        static final DexClasses INSTANCE = new DexClasses();
+
+        private DexClasses() {
+        }
+
+        @Override
+        public Iterable<Class<?>> list() throws Exception {
+            String path = AppUtil.getInstance().getApplication().getPackageCodePath();
+            Class<?> dexClass = Class.forName("dalvik.system.DexFile");
+            Object dex = dexClass.getConstructor(String.class).newInstance(path);
+            List<Class<?>> out = new ArrayList<Class<?>>();
+            try {
+                Enumeration<?> names = (Enumeration<?>) dexClass.getMethod("entries").invoke(dex);
+                ClassLoader loader = FtcPlatform.class.getClassLoader();
+                while (names.hasMoreElements()) {
+                    Object n = names.nextElement();
+                    if (!(n instanceof String) || Tunables.scanSkips((String) n)) continue;
+                    try {
+                        out.add(Class.forName((String) n, false, loader));
+                    } catch (Throwable ignored) {
+                        // a class that cannot load (a missing optional library) is not the team's @Config class
+                    }
+                }
+            } finally {
+                try {
+                    dexClass.getMethod("close").invoke(dex);
+                } catch (Throwable ignored) {
+                    // closing is best effort
+                }
+            }
+            return out;
+        }
+    }
+    // --- end i2-tun2 ---
 
     OpModeManagerImpl manager() {
         return manager;

@@ -325,6 +325,217 @@ public final class Tunables {
         core.onTunablesChanged();
     }
 
+    // --- i2-tun2 --- annotation discovery: FTC Dashboard @Config classes (INTEROP-SPEC §4.5)
+
+    /** FTC Dashboard's {@code @Config} annotation, matched by name (Kinetic never depends on FTC Dashboard). */
+    public static final String FTC_DASHBOARD_CONFIG = "com.acmerobotics.dashboard.config.Config";
+    /** A {@code @Config} class that also has an annotation with this simple name is skipped (the SDK's and others'). */
+    static final String DISABLED_ANNOTATION = "Disabled";
+    /** Name of the one background thread that searches the app's classes. */
+    static final String SCAN_THREAD_NAME = "kinetic-config-scan";
+    /**
+     * Package prefixes the class listing skips: the JDK, Android, Kotlin, the FTC SDK, and common libraries, never team
+     * code (the SDK's {@code org.firstinspires.ftc.teamcode} is listed).
+     */
+    private static final String[] SCAN_SKIP = {"java.", "javax.", "jdk.", "sun.", "com.sun.", "android.",
+            "androidx.", "dalvik.", "kotlin.", "kotlinx.", "com.google.", "com.vuforia.", "com.qualcomm.",
+            "org.firstinspires.ftc.robotcore.", "org.firstinspires.ftc.robotserver.", "org.firstinspires.inspection.",
+            "org.opencv.", "org.openftc.", "org.tensorflow.", "org.intellij.", "org.jetbrains.", "org.apache.",
+            "org.json.", "junit.", "org.junit.", "okhttp3.", "okio.", "fi.iki.elonen.", "com.kinetic.",
+            "com.acmerobotics.dashboard."};
+
+    /**
+     * The app's own classes, for {@code Kinetic.tunablesFromAnnotations}. The FTC glue lists them from the app's dex
+     * (FTC Dashboard's route); tests give a list. Called once, on the background search thread.
+     */
+    public interface AppClasses {
+        /** The app's classes, loaded without running their static initializers. */
+        Iterable<Class<?>> list() throws Exception;
+    }
+
+    private AppClasses appClasses;
+    private String configAnnotation = FTC_DASHBOARD_CONFIG;
+    /** True once the search was asked for (read without the lock, so a repeated request allocates nothing). */
+    private volatile boolean scanRequested;
+    private boolean scanStarted;
+    private Thread scanThread;
+
+    /**
+     * True for a class name the app class listing skips (a library package, never team code). Allocates nothing.
+     *
+     * @param className a binary class name
+     */
+    public static boolean scanSkips(String className) {
+        if (className == null) return true;
+        for (String p : SCAN_SKIP) {
+            if (className.startsWith(p)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Sets where the app's classes come from (the FTC glue sets it when it attaches). A search asked for earlier starts
+     * now. Setting it again after the search started changes nothing.
+     */
+    public void setAppClasses(AppClasses source) {
+        boolean start;
+        synchronized (this) {
+            appClasses = source;
+            start = source != null && scanRequested && !scanStarted;
+            if (start) scanStarted = true;
+        }
+        if (start) startScan(source);
+    }
+
+    /** Tests: the annotation that marks a class to register (FTC Dashboard's {@code @Config} by default). */
+    synchronized void useConfigAnnotation(String name) {
+        configAnnotation = name;
+    }
+
+    /** Tests: the search thread, or null before it starts. */
+    synchronized Thread scanThread() {
+        return scanThread;
+    }
+
+    /**
+     * Asks for the one search of the app's {@code @Config} classes. It runs on a background thread as soon as the app's
+     * classes can be listed; a second request does nothing and allocates nothing. Never throws.
+     */
+    public void scanAnnotationsAsync() {
+        if (scanRequested) return;
+        AppClasses src;
+        synchronized (this) {
+            if (scanRequested) return;
+            scanRequested = true;
+            src = appClasses;
+            if (src != null) scanStarted = true;
+        }
+        if (src == null) {
+            core.logInternal("info", "FTC Dashboard @Config classes are added once the Robot Controller app lists the"
+                    + " app's classes (on the robot only)");
+            return;
+        }
+        startScan(src);
+    }
+
+    private void startScan(final AppClasses src) {
+        final String annotation;
+        synchronized (this) {
+            annotation = configAnnotation;
+        }
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                Iterable<Class<?>> classes;
+                try {
+                    classes = src.list();
+                } catch (Throwable e) {
+                    core.logInternal("warn", "Cannot list the app's classes to find FTC Dashboard @Config classes: "
+                            + e);
+                    return;
+                }
+                registerConfigClasses(classes, annotation);
+            }
+        }, SCAN_THREAD_NAME);
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        synchronized (this) {
+            scanThread = t;
+        }
+        t.start();
+    }
+
+    /**
+     * Registers the classes annotated with {@code annotation} (matched by its full name) with source
+     * {@link #SOURCE_FTC_DASHBOARD}, the way FTC Dashboard reads them: the group is the annotation's {@code value} or
+     * the class's simple name, and each public static non-final field is registered through {@link #registerField} (a
+     * plain-class field as a nested group). A class that also has an annotation named {@code Disabled} is skipped, and
+     * so is a class already walked by {@link #register} (given to it, or nested in a class given to it). Never throws.
+     *
+     * @return the number of classes registered
+     */
+    int registerConfigClasses(Iterable<Class<?>> classes, String annotation) {
+        if (classes == null || annotation == null) return 0;
+        int found = 0, before = size();
+        try {
+            for (Class<?> c : classes) {
+                if (c == null) continue;
+                java.lang.annotation.Annotation cfg = annotationNamed(c, annotation, false);
+                if (cfg == null || annotationNamed(c, DISABLED_ANNOTATION, true) != null) continue;
+                if (alreadyWalked(c)) {
+                    core.logInternal("info", c.getName() + " is already registered with Kinetic.tunables; its @Config"
+                            + " fields keep their Kinetic names");
+                    continue;
+                }
+                Field[] fs;
+                try {
+                    fs = c.getFields();
+                } catch (Throwable t) {
+                    core.logInternal("warn", "Cannot read the fields of " + c.getName() + ": " + t);
+                    continue;
+                }
+                String group = configGroup(c, cfg);
+                found++;
+                for (Field f : fs) {
+                    int mod = f.getModifiers();
+                    if (!Modifier.isStatic(mod) || Modifier.isFinal(mod) || f.isSynthetic()) continue;
+                    registerField(group, f.getName(), f, null, SOURCE_FTC_DASHBOARD);
+                }
+            }
+        } catch (Throwable t) {
+            core.logInternal("warn", "The search for FTC Dashboard @Config classes stopped: " + t);
+        }
+        int added = size() - before;
+        core.logInternal("info", found == 0 ? "Found no FTC Dashboard @Config classes"
+                : "Found " + found + (found == 1 ? " FTC Dashboard @Config class" : " FTC Dashboard @Config classes")
+                + " and added " + added + (added == 1 ? " tunable" : " tunables"));
+        return found;
+    }
+
+    /**
+     * True when {@link #register} already walked {@code c}: it was given to it, or it is a static nested class of one
+     * that was (the class walk covers static nested classes), so its fields keep their Kinetic names.
+     */
+    private synchronized boolean alreadyWalked(Class<?> c) {
+        try {
+            for (Class<?> k = c; k != null; k = Modifier.isStatic(k.getModifiers()) ? k.getEnclosingClass() : null) {
+                if (registered.contains(k)) return true;
+            }
+        } catch (Throwable ignored) {
+            // an enclosing class that cannot load: only the class itself counts
+        }
+        return registered.contains(c);
+    }
+
+    /**
+     * The annotation on {@code c} whose type has the full name (or, with {@code simple}, the simple name)
+     * {@code name}; null when there is none or the annotations cannot be read.
+     */
+    private static java.lang.annotation.Annotation annotationNamed(Class<?> c, String name, boolean simple) {
+        try {
+            for (java.lang.annotation.Annotation a : c.getDeclaredAnnotations()) {
+                Class<?> t = a.annotationType();
+                if (name.equals(simple ? t.getSimpleName() : t.getName())) return a;
+            }
+        } catch (Throwable ignored) {
+            // an annotation whose class is missing: treat the class as unannotated
+        }
+        return null;
+    }
+
+    /** FTC Dashboard's group name: the annotation's non-empty {@code value}, else the class's simple name. */
+    private static String configGroup(Class<?> c, java.lang.annotation.Annotation cfg) {
+        try {
+            Object v = cfg.annotationType().getMethod("value").invoke(cfg);
+            if (v instanceof String && !((String) v).trim().isEmpty()) return ((String) v).trim();
+        } catch (Throwable ignored) {
+            // no value: the class name below
+        }
+        String s = c.getSimpleName();
+        return s == null || s.isEmpty() ? groupName(c, c) : s;
+    }
+    // --- end i2-tun2 ---
+
     private void walk(Class<?> c, Class<?> top) {
         if (c.isEnum() || c.isAnnotation() || c.isAnonymousClass() || c.isLocalClass() || c.isSynthetic()) return;
         KineticTunable classAnn = annotationOf(c);
