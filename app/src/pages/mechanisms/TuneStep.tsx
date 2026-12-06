@@ -4,6 +4,8 @@
 //   Turret: kS from a nudge's breakaway, then kP and kD with SETPOINT RUN, profile, and setpoints.
 //   Flywheel: a RAMP fitted through tuning/characterize/fit.ts (ScatterFit) gives kS and kV, then kP with speed steps.
 //   Roller: direction and stall only.  Servo positions: named positions inside the range.
+//   Lift, arm, turret, and flywheel also get "Measure automatically" (CharacterizePanel, §4.4): quasistatic and dynamic
+//     runs fitted together for kS, kV, kA, and kG, after the first card.
 // Live gains go to the robot's tuning session with testApply and are read back with testRead (tuning/GainEditor, test
 // source) before the graph is trusted; each one is kept in the project and badged "Not saved" until the Save step.
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -56,6 +58,8 @@ import {
 import { Issues } from './DevicesStep';
 import { CheckList } from './CheckStep';
 import { NumberField, TestCard, Verdict, cardKey, useCardRun, useMechTestGate, useOpenDefault, type CardRun, type MechStepProps } from './TestCard';
+import { CharacterizePanel } from './CharacterizePanel';
+import { FlywheelTools } from './FlywheelTools';
 
 const CATALOG = parseMotorCatalog(catalogJson);
 const fmt = (x: number | null | undefined, d = 3) => (x == null || !Number.isFinite(x) ? '—' : String(Number(x.toPrecision(d))));
@@ -611,6 +615,7 @@ function PositionTune(p: MechStepProps) {
         </TestCard>
       )}
 
+      <CharacterizePanel name={name} kinetic={k} onBlocks={onBlocks} dispatch={dispatch} blockedReason={noCal ?? needsHorizontal} />
       <LiveGains name={name} kinetic={k} session={p.session} dispatch={dispatch} gains={gains} title="2. Live gains" />
       <StepRunCard
         name={name}
@@ -812,6 +817,13 @@ function FlywheelTune(p: MechStepProps) {
         result={(run) => <RampFit run={run} {...p} />}
         done={k.gains.source === 'fit' || k.gains.kV > 0}
       />
+      <CharacterizePanel
+        name={name}
+        kinetic={k}
+        onBlocks={onBlocks}
+        dispatch={dispatch}
+        blockedReason={k.motors.length ? (tpu ? null : 'Type the encoder ticks per wheel turn first.') : 'Add the motors in Devices first.'}
+      />
       <LiveGains name={name} kinetic={k} session={p.session} dispatch={dispatch} gains={['kS', 'kV', 'kP']} title="2. Live gains" />
       <StepRunCard
         name={name}
@@ -822,6 +834,7 @@ function FlywheelTune(p: MechStepProps) {
         done={k.gains.kP > 0}
       />
       <SetpointsCard {...p} runnable />
+      <FlywheelTools {...p} />
     </>
   );
 }

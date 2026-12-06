@@ -1,10 +1,13 @@
 package com.kinetic.sim;
 
 import com.kinetic.sim.physics.BatteryModel;
+import com.kinetic.sim.physics.FlywheelLoad;
 import com.kinetic.sim.physics.SimFaults;
 import com.kinetic.sim.physics.SimMotor;
 import com.kinetic.tuning.MechanismTests;
 import com.kinetic.tuning.TuneIO;
+
+import java.util.Arrays;
 
 /**
  * The motors, encoder, and limit switch a mechanism test sees in the simulator (MECHANISM-TOOLS-SPEC §5.2): the
@@ -23,11 +26,21 @@ import com.kinetic.tuning.TuneIO;
  *
  * <p>The limit switch is digital channel 0 ({@link Switch}): true when pressed.
  *
+ * <p><b>Phase 2</b> ({@link TuneIO.Extras}): the zero-power behavior now and as the team's code left it (recorded here
+ * before {@link SimMotor#prepareForTest}), the motor current ({@link SimMotor#getCurrent}), and a current alert kept
+ * in this object (flagged while the current is above it; {@link #restore} clears it, as the robot puts back the team's
+ * alert). The simulator has no feeder servo: a test that names one is refused when it binds; a feeder motor binds like
+ * any motor.
+ *
+ * <p><b>Flywheel load</b> (plan item 10 S20): when the {@link Resolver} is also {@link Loads} and the wheel (channel 0)
+ * has a {@link FlywheelLoad}, each time BURST's feeder motor channel goes from zero to non-zero power one ball goes into
+ * the wheel ({@link FlywheelLoad#feed}), so the encoder sees the dips a real burst makes.
+ *
  * <p><b>Threads.</b> Every method takes the simulator's physics lock (given at construction), so a {@code testStart} on
  * the server thread and the physics step on the sim thread never touch a {@link SimMotor} at once. Methods never throw
  * (an unknown reading is {@code NaN}, or {@code false} for {@link #digital}). Java 8, no lambdas.
  */
-public final class SimTuneIO implements TuneIO {
+public final class SimTuneIO implements TuneIO, TuneIO.Extras {
     /** A simulated digital input (limit switch): true when pressed. Called under the physics lock. */
     public interface Switch {
         boolean pressed();
@@ -36,6 +49,15 @@ public final class SimTuneIO implements TuneIO {
     /** The simulated clock (nanoseconds), the same one the physics advances. */
     public interface Clock {
         long nanoTime();
+    }
+
+    /**
+     * A {@link Resolver} that also knows each wheel's {@link FlywheelLoad} (the simulator with {@code --physics-flywheel},
+     * or a test bench). Called under the physics lock.
+     */
+    public interface Loads {
+        /** The load on the flywheel {@code wheel} drives, or null for none. */
+        FlywheelLoad flywheelLoad(SimMotor wheel);
     }
 
     /**
@@ -61,6 +83,12 @@ public final class SimTuneIO implements TuneIO {
     private final SimFaults faults;
     private final Clock clock;
     private final boolean[] prepared;
+    private final SimMotor.ZeroPowerBehavior[] savedZeroPower;
+    private final double[] alertAmps;
+    /** BURST's feeder channel and the wheel's load it feeds (-1 and null: none), and the feeder's last state. */
+    private int feederCh = -1;
+    private FlywheelLoad feedLoad;
+    private boolean feederOn;
 
     /**
      * A test's devices: {@code motors} by channel with the directions the team's code uses ({@code reversed}), the
@@ -92,6 +120,9 @@ public final class SimTuneIO implements TuneIO {
         this.faults = faults;
         this.clock = clock;
         this.prepared = new boolean[motors.length];
+        this.savedZeroPower = new SimMotor.ZeroPowerBehavior[motors.length];
+        this.alertAmps = new double[motors.length];
+        Arrays.fill(alertAmps, Double.NaN);
     }
 
     /** Channel count. */
@@ -102,6 +133,27 @@ public final class SimTuneIO implements TuneIO {
     /** The port of channel {@code ch}. */
     public SimMotor motor(int ch) {
         return motors[ch];
+    }
+
+    /**
+     * Feeds {@code load} one ball each time channel {@code feederChannel} goes from zero to non-zero power (BURST's
+     * feeder motor). A null load or a channel out of range turns feeding off. Returns this.
+     */
+    public SimTuneIO feedsInto(int feederChannel, FlywheelLoad load) {
+        synchronized (lock) {
+            boolean ok = load != null && feederChannel >= 0 && feederChannel < motors.length;
+            feederCh = ok ? feederChannel : -1;
+            feedLoad = ok ? load : null;
+            feederOn = false;
+        }
+        return this;
+    }
+
+    /** The load BURST's feeder feeds, or null. */
+    public FlywheelLoad feedLoad() {
+        synchronized (lock) {
+            return feedLoad;
+        }
     }
 
     /** True between {@link #prepareForTest} and {@link #restore} for channel {@code ch}. */
@@ -131,6 +183,11 @@ public final class SimTuneIO implements TuneIO {
         synchronized (lock) {
             try {
                 motors[ch].setPower(p);
+                if (ch == feederCh && feedLoad != null) {
+                    // the feeder starts a push: one ball goes into the wheel
+                    if (p != 0 && !feederOn) feedLoad.feed();
+                    feederOn = p != 0;
+                }
             } catch (RuntimeException e) {
                 // a mode the simulator does not drive (RUN_USING_ENCODER, RUN_TO_POSITION): the motor stays stopped
             }
@@ -185,6 +242,8 @@ public final class SimTuneIO implements TuneIO {
         synchronized (lock) {
             SimMotor m = motors[ch];
             try {
+                // the team's zero-power behavior, before the motor's own recording (which has no getter)
+                if (!prepared[ch] && !m.prepared()) savedZeroPower[ch] = m.zeroPowerBehavior();
                 // records mode, direction, and zero-power once, then RUN_WITHOUT_ENCODER, power 0, BRAKE
                 m.prepareForTest(false, faults);
                 m.setDirection(reversed[ch] ? SimMotor.Direction.REVERSE : SimMotor.Direction.FORWARD);
@@ -218,9 +277,59 @@ public final class SimTuneIO implements TuneIO {
         }
     }
 
+    // ------------------------------------------------------------------------------------------------ Extras
+
+    @Override
+    public String zeroPowerBehavior(int ch) {
+        if (ch < 0 || ch >= motors.length) return null;
+        synchronized (lock) {
+            SimMotor.ZeroPowerBehavior z = motors[ch].zeroPowerBehavior();
+            return z == null ? null : z.name();
+        }
+    }
+
+    @Override
+    public String previousZeroPowerBehavior(int ch) {
+        if (ch < 0 || ch >= motors.length) return null;
+        synchronized (lock) {
+            return prepared[ch] && savedZeroPower[ch] != null ? savedZeroPower[ch].name() : null;
+        }
+    }
+
+    @Override
+    public double current(int ch) {
+        if (ch < 0 || ch >= motors.length) return Double.NaN;
+        synchronized (lock) {
+            double a = motors[ch].getCurrent();
+            return Double.isNaN(a) || Double.isInfinite(a) ? Double.NaN : a;
+        }
+    }
+
+    @Override
+    public void currentAlert(int ch, double amps) {
+        if (ch < 0 || ch >= motors.length || !(amps > 0) || Double.isInfinite(amps)) return;
+        synchronized (lock) {
+            if (prepared[ch]) alertAmps[ch] = amps;
+        }
+    }
+
+    @Override
+    public boolean currentAlert(int ch) {
+        if (ch < 0 || ch >= motors.length) return false;
+        synchronized (lock) {
+            return alertAmps[ch] > 0 && motors[ch].getCurrent() > alertAmps[ch];
+        }
+    }
+
+    @Override
+    public boolean feederServo(double position) {
+        return false; // refused at bind
+    }
+
     @Override
     public void restore() {
         synchronized (lock) {
+            feederOn = false;
             for (SimMotor m : motors) {
                 try {
                     m.setPower(0);
@@ -229,8 +338,10 @@ public final class SimTuneIO implements TuneIO {
                 }
             }
             for (int i = 0; i < motors.length; i++) {
+                alertAmps[i] = Double.NaN;
                 if (!prepared[i]) continue;
                 prepared[i] = false;
+                savedZeroPower[i] = null;
                 SimMotor m = motors[i];
                 try {
                     SimMotor.RunMode was = m.previousRunMode();
@@ -273,6 +384,10 @@ public final class SimTuneIO implements TuneIO {
         @Override
         public TuneIO bind(MechanismTests.Channels c) throws Exception {
             if (c == null) throw new IllegalArgumentException("The test named no devices.");
+            if (c.feederServo() != null) {
+                throw new IllegalArgumentException("The simulator has no feeder servo (" + c.feederServo() + "): name a"
+                        + " feeder motor, or feed by hand.");
+            }
             synchronized (lock) {
                 int n = c.motorCount();
                 SimMotor[] ms = new SimMotor[n];
@@ -283,6 +398,9 @@ public final class SimTuneIO implements TuneIO {
                 }
                 Switch sw = c.limitSwitch() == null ? null : resolver.digital(c.limitSwitch());
                 SimTuneIO io = new SimTuneIO(lock, ms, rev, sw, c.limitSwitch(), battery, faults, clock);
+                if (c.feederChannel() >= 0 && n > 0 && resolver instanceof Loads) {
+                    io.feedsInto(c.feederChannel(), ((Loads) resolver).flywheelLoad(ms[0]));
+                }
                 last = io;
                 return io;
             }

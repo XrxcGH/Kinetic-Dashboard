@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseChecklist, type Checklist, type ChecklistItem } from './testday/parse';
 import {
-  clearSession, emptyResult, loadSession, reportMarkdown, saveSession, type ItemResult, type ItemStatus, type Session,
+  appendCapture, clearSession, emptyResult, loadSession, reportMarkdown, saveSession, type ItemResult, type ItemStatus, type Session,
 } from './testday/session';
 import { useRobot } from '../robot/store';
 import { batteryTopic, useBatteryVolts } from '../robot/selectors';
@@ -20,7 +20,10 @@ import { browserDownload, fileStamp } from '../lib/files';
 import { Icon, type IconName } from '../components/icons';
 import { rovingKeyDown, rovingTabIndex, scrollBehavior } from '../lib/a11y';
 import { blockHtml, dirOf, handleLink, inlineHtml, joinPath } from './testday/markdown';
-import { AUTO_NAMES, HAS_BOX, PRACTICE_STEP_RE, starterChecklist } from './testday/starter';
+import {
+  AUTO_NAMES, HAS_BOX, MECH_CHECKS_STEP_RE, PRACTICE_STEP_RE, mechanismBringUpChecklist, starterChecklist, starterFile, type StarterId,
+} from './testday/starter';
+import { MechanismChecks, setUpMechanisms } from './testday/MechanismChecks';
 import { ItemCard } from './testday/ItemCard';
 import { LivePanel, matchTelemetry, telemetryText } from './testday/LivePanel';
 import './testday/testday.css';
@@ -33,6 +36,8 @@ const LAST_FILE_KEY = 'kinetic.testday.file';
  * app run so it is still open after a visit to Practice Match, Drive Tuning, or Mechanisms from the toolbar.
  */
 const UNSAVED_KEY = 'kinetic.testday.unsaved';
+/** The docs/ file name the unsaved starter is saved as once a project folder is chosen (TEST_DAY.md when missing). */
+const UNSAVED_NAME_KEY = 'kinetic.testday.unsavedName';
 
 const FEATURES: { icon: IconName; text: string }[] = [
   { icon: 'check', text: 'Pass, Fail, and Skip on every step' },
@@ -72,6 +77,7 @@ export default function TestDayPage() {
       setLoadError(null);
       localStorage.setItem(LAST_FILE_KEY, path);
       sessionStorage.removeItem(UNSAVED_KEY);
+      sessionStorage.removeItem(UNSAVED_NAME_KEY);
     } catch (e) {
       setLoadError(`Cannot read ${path}: ${(e as Error).message}`);
     }
@@ -79,19 +85,25 @@ export default function TestDayPage() {
 
   // First visit: the project's docs/TEST_DAY.md (or TEST-DAY.md), else the last file used.  An unsaved starter
   // checklist does not stop this: once a project folder is chosen, the project's checklist opens, or the starter is
-  // written to docs/TEST_DAY.md (no file is there) with its results, as its notice promised.
+  // written to docs/TEST_DAY.md (no file is there) with its results, as its notice promised.  An unsaved mechanism
+  // bring-up starter goes to its own file (docs/MECHANISM_BRING_UP.md), or that file opens when it is already there.
   useEffect(() => {
     if (!isElectron || (source && file)) return;
     (async () => {
       if (file && (await native.fs.exists(file).catch(() => false))) return load(file);
       if (!projectDir) return;
-      for (const name of AUTO_NAMES) {
-        const p = joinPath(projectDir, 'docs', name);
-        if (await native.fs.exists(p).catch(() => false)) return load(p);
-      }
       const unsaved = sessionStorage.getItem(UNSAVED_KEY);
+      const unsavedName = sessionStorage.getItem(UNSAVED_NAME_KEY) || AUTO_NAMES[0];
+      const own = unsaved && unsavedName !== AUTO_NAMES[0] ? joinPath(projectDir, 'docs', unsavedName) : null;
+      if (own && (await native.fs.exists(own).catch(() => false))) return load(own);
+      if (!own) {
+        for (const name of AUTO_NAMES) {
+          const p = joinPath(projectDir, 'docs', name);
+          if (await native.fs.exists(p).catch(() => false)) return load(p);
+        }
+      }
       if (!unsaved) return;
-      const target = joinPath(projectDir, 'docs', AUTO_NAMES[0]);
+      const target = own ?? joinPath(projectDir, 'docs', AUTO_NAMES[0]);
       try {
         // the results move with it: an unsaved checklist's session is stored under its title, a file's under its path
         const parsed = parseChecklist(unsaved);
@@ -99,7 +111,7 @@ export default function TestDayPage() {
         await native.fs.writeText(target, unsaved);
         saveSession({ ...results, file: target });
         await load(target);
-        notify(`Saved the starter checklist as docs/${AUTO_NAMES[0]}.`, 'ok', {
+        notify(`Saved the starter checklist as docs/${unsavedName}.`, 'ok', {
           action: { label: 'Edit the file', onClick: () => void native.shell.openPath(target) },
         });
       } catch (e) {
@@ -128,36 +140,40 @@ export default function TestDayPage() {
     };
   }, [projectDir]);
 
-  // A starter checklist: written to docs/TEST_DAY.md in the project (never over an existing file), or, with no
-  // project folder, saved where the user picks (or opened unsaved when they cancel).
-  const createStarter = async () => {
+  // A starter checklist (the test day one, or the mechanism bring-up one with a section per set-up mechanism): written
+  // to its file in the project's docs folder (never over an existing file), or, with no project folder, saved where
+  // the user picks (or opened unsaved when they cancel).
+  const createStarter = async (kind: StarterId = 'testday') => {
     const st = useRobot.getState();
     const live = st.status === 'connected' && st.source === 'live';
-    const text = starterChecklist(live ? st.opModes : [], live ? st.devices?.configName : undefined);
+    const config = live ? st.devices?.configName : undefined;
+    const text = kind === 'mechanisms' ? mechanismBringUpChecklist(setUpMechanisms(), config) : starterChecklist(live ? st.opModes : [], config);
+    const name = starterFile(kind);
     const openUnsaved = () => {
       setSource(text);
       setFile('');
       sessionStorage.setItem(UNSAVED_KEY, text);
+      sessionStorage.setItem(UNSAVED_NAME_KEY, name);
       setLoadError(null);
-      notify('Starter checklist opened. It is not saved as a file yet; choose a project folder to keep it in docs/TEST_DAY.md.', 'info');
+      notify(`Starter checklist opened. It is not saved as a file yet; choose a project folder to keep it in docs/${name}.`, 'info');
     };
     if (!isElectron) return openUnsaved();
     try {
       let target: string | null;
       if (projectDir) {
-        target = joinPath(projectDir, 'docs', AUTO_NAMES[0]);
+        target = joinPath(projectDir, 'docs', name);
         if (await native.fs.exists(target).catch(() => false)) {
-          notify(`docs/${AUTO_NAMES[0]} already exists, so it was opened instead.`, 'info');
+          notify(`docs/${name} already exists, so it was opened instead.`, 'info');
           return load(target);
         }
       } else {
-        target = await native.dialog.saveFile('Save the starter checklist', AUTO_NAMES[0], [{ name: 'Markdown', extensions: ['md'] }]);
+        target = await native.dialog.saveFile('Save the starter checklist', name, [{ name: 'Markdown', extensions: ['md'] }]);
         if (!target) return openUnsaved();
       }
       await native.fs.writeText(target, text);
       await load(target);
       const saved = target;
-      notify(projectDir ? `Created docs/${AUTO_NAMES[0]}. Edit it to fit your robot.` : 'Checklist saved. Edit it to fit your robot.', 'ok', {
+      notify(projectDir ? `Created docs/${name}. Edit it to fit your robot.` : 'Checklist saved. Edit it to fit your robot.', 'ok', {
         action: { label: 'Edit the file', onClick: () => void native.shell.openPath(saved) },
       });
     } catch (e) {
@@ -293,6 +309,30 @@ export default function TestDayPage() {
     [],
   );
 
+  // The Mechanism checks card's report and gains, kept as a capture of a step (MECHANISM-TOOLS-SPEC §4.5).  The open
+  // session is written first (so storage holds exactly what is on screen, even after an earlier write failed), then
+  // appendCapture adds to it in storage and the session is read again; when the storage cannot be written, the capture
+  // is kept in this session only.
+  const addEvidence = useCallback(
+    (itemId: string, text: string): boolean => {
+      if (!session || !list) return false;
+      const key = session.file;
+      saveSession(session);
+      if (appendCapture(key, itemId, text, new Date().toISOString(), list.title)) {
+        setSession(loadSession(key, list)); // the card says where it went (its status line), so no toast
+        return true;
+      }
+      setSession((s) => {
+        if (!s || !s.results[itemId]) return s;
+        const r = s.results[itemId];
+        return { ...s, results: { ...s.results, [itemId]: { ...r, captures: [...r.captures, { at: new Date().toISOString(), text }] } } };
+      });
+      notify('The report is kept in this session only: the browser storage is full. Export the report to save it.', 'warn');
+      return true;
+    },
+    [session, list],
+  );
+
   // ------------------------------------------------------------------ export
   const exportReport = async () => {
     if (!session || !list) return;
@@ -396,6 +436,19 @@ export default function TestDayPage() {
                 <Icon name="plus" /> Create a starter checklist
               </button>
             )}
+            {/* hidden only when the project's docs/ already has it (the file createStarter would open) */}
+            {!candidates.some((c) => c.slice(projectDir.length + 1).replace(/\\/g, '/').toLowerCase() === `docs/${starterFile('mechanisms')}`.toLowerCase()) && (
+              <button
+                className="btn"
+                onClick={() => void createStarter('mechanisms')}
+                title={`A checklist for bringing up each mechanism: devices, calibrate, directions, the mechanism checks, tuning, and saving${
+                  projectDir ? `, written to docs/${starterFile('mechanisms')}` : ''
+                }`}
+                data-testday-starter="mechanisms"
+              >
+                <Icon name="plus" /> Create a mechanism bring-up checklist
+              </button>
+            )}
             <button className={`btn ${candidates.length === 0 ? '' : 'primary'}`} onClick={openFile}>
               <Icon name="folder" /> Open a checklist…
             </button>
@@ -434,6 +487,7 @@ export default function TestDayPage() {
             </div>
           )}
         </div>
+        <MechanismChecks steps={null} defaultOpen style={{ marginTop: 'var(--space-4, 16px)' }} />
       </div>
     );
   }
@@ -569,6 +623,15 @@ export default function TestDayPage() {
               </span>
             </span>
           </div>
+
+          <MechanismChecks
+            key={session.file}
+            steps={items}
+            selected={selected}
+            defaultOpen={items.some((it) => MECH_CHECKS_STEP_RE.test(it.text))}
+            onEvidence={addEvidence}
+            style={{ marginBottom: 'var(--space-3, 12px)' }}
+          />
 
           <div className="testday-list" ref={listRef}>
             {list.blocks.map((block) => {

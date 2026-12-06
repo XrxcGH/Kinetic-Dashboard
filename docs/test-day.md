@@ -34,7 +34,7 @@ Any Markdown works:
 | `____` | A fill-in box (for example, battery volts or a measured distance). |
 | Paragraphs and tables | Shown as they are. |
 
-A good place to set up and tune each mechanism before test day is the [Mechanisms guide](mechanisms.md): it checks every motor direction and encoder and finds starting gains in one practice session. On test day, a mechanism step then only needs a retune with the game piece loaded.
+A good place to set up and tune each mechanism before test day is the [Mechanisms guide](mechanisms.md): it checks every motor direction and encoder and finds starting gains in one practice session. On test day, a mechanism step then only needs a retune with the game piece loaded. For the checks themselves, see [Mechanism checks](#mechanism-checks) below.
 
 ## Work through it
 
@@ -48,6 +48,21 @@ A good place to set up and tune each mechanism before test day is the [Mechanism
 The right-hand panel always shows the robot connection, battery voltage, the active OpMode with **START** and **STOP**, and the full telemetry. On narrow windows it moves above the list.
 
 **Drive Tuning** (next to **Open a checklist…** before a checklist is open, and in the toolbar after) opens the [Drive Tuning](drive-tuning.md) page, for when a step finds the drive needs tuning.
+
+## Mechanism bring-up
+
+**Create a mechanism bring-up checklist** (next to **Create a starter checklist**, until the project has one) writes `docs/MECHANISM_BRING_UP.md`: before power, connect (with the active configuration's name), then one section for each mechanism set up in the project (a blank one when there are none), and a wrap-up. Each mechanism's section follows the order the [Mechanisms](mechanisms.md) page uses: its devices, its calibration (or its servo range), its directions, the mechanism checks, its tuning, and its saved gains. The steps use the mechanism's own name and type, and it works for any robot.
+
+## Mechanism checks
+
+The **Mechanism checks** card (shown when the robot lists **Kinetic Mechanism Tuning** or the project has a mechanism set up) runs the mechanism self-test suite from this page, so a test-day step can hold its result. It uses the setup kept in your project's `kinetic.project.json`, so open your project on the Mechanisms page first if the card says none is set up.
+
+1. Pick the mechanism. With the robot connected and competition mode off, press **INIT Mechanism Tuning**, and check **Robot on blocks / mechanism free to move**. The tick is the Mechanisms page's, so it carries over both ways. The card has its own **STOP**, and **Esc** stops a test here too.
+2. Press **Hold to run the checks** and keep holding, about 20 to 40 seconds. A servo's check runs without moving anything, and reads the range you set in Calibrate.
+3. The result lists each check as pass, warning, fail, or skipped, with its message. The suite is the one on the Mechanisms page's [Check step](mechanisms.md#check): run mode, encoder, directions, followers, soft limits, stall, and homing for a lift, arm, or turret; run mode, encoder, directions, followers, and stall for a roller; and, for a flywheel, also zero-power FLOAT (when it uses bang-bang control) and counted versus fed (after a burst from the Mechanisms page's [flywheel tools](mechanisms.md#flywheel-tools)).
+4. Under **Add the report to step**, pick a checklist step (a step that says "mechanism checks", and that names the mechanism, is chosen for you) and press **Add to the step**. The step keeps the counts, each check's result and message, and the mechanism's final gains as a capture, so they land in the exported report.
+
+The flywheel's other robot tests (the burst, the exercise, the two-target switch, and the max speed) and the coast-down are run from the Mechanisms page's Tune step, not from this card.
 
 ## Practice Match
 

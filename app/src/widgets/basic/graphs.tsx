@@ -538,6 +538,9 @@ export function GaugeDial({ value, min, max, units, precision, options = {}, wid
   const lift = showUnits ? clamp(valueY0 + unitsStep + unitsFont * 0.25 + 1 - height, 0, r * 0.12) : 0;
   const valueY = valueY0 - lift;
   const unitsY = valueY + unitsStep;
+  // On a dial too short for the units even after that lift (a Mechanisms card at 66 px), the units line is left out
+  // rather than cut at the bottom; the dial's label still says them.
+  const unitsDrawn = showUnits && unitsY + unitsFont * 0.25 + 1 <= height;
   const valueBoxes = [centeredTextBox(cx, valueY, chars, valueFont), ...(showUnits ? [centeredTextBox(cx, unitsY, units!.length, unitsFont)] : [])];
   const inside = ring ? labelsFor(valueBoxes) : null;
   // Where the number leaves no room for the end labels inside the dial (a small dial: the Speed card, a Mechanisms
@@ -644,7 +647,7 @@ export function GaugeDial({ value, min, max, units, precision, options = {}, wid
         {glyph && <tspan style={{ fill: status.level === 'err' ? 'var(--stop)' : 'var(--warn)' }}>{glyph}</tspan>}
         {numText}
       </text>
-      {showUnits && (
+      {unitsDrawn && (
         <text className="bw-dial-units bw-dial-halo" x={cx} y={unitsY} textAnchor="middle" fontSize={unitsFont} strokeWidth={Math.max(3, unitsFont * 0.3)}>
           {units}
         </text>
