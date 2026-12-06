@@ -3,7 +3,7 @@
 //
 // - The scene: `field/3d/renderer.ts` (WebGL2, renders on demand), the field of the app's Field preset
 //   (`fieldMesh.ts`; its lights stay on when the Field layer is off), the robot (`robotMesh.ts`: the box from the robot
-//   configuration, `robotBoxDims(useFieldProject())`, or the demo robot GLB read with GLTFLoader and meshoptimizer's decoder, see readRobotModel),
+//   configuration, `robotBoxDims(useFieldProject())`, or the demo robot GLB, read by `robotMesh.ts` createRobotMesh),
 //   the ghosts and trail (`poseObjects.ts`, with `robot/poseTrail.ts` as the trail source), and the plan layers
 //   (`planObjects.ts` and its shot arc), each registered in the `LayerRegistry` (`layers.ts`; the reserved
 //   expansionBox id has no builder and draws nothing). Colors come from the theme (`robotColorsFrom(fieldColors())`,
@@ -17,11 +17,7 @@
 // - Everything is freed on unmount: the controls, the layers, the meshes, the renderer and its context.
 // - While the UI audit runs, auditStates.ts gets this step's states and a frame sampler.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Box3, Group, type Mesh, type Object3D, type PerspectiveCamera } from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'meshoptimizer/decoder';
-// @ts-expect-error meshoptimizer ships no types for its JavaScript decoder (see readRobotModel below)
-import { MeshoptDecoder as MeshoptDecoderJs } from '../../../node_modules/meshoptimizer/meshopt_decoder_reference.js';
+import { Box3, Group, type PerspectiveCamera } from 'three';
 import demoGlbUrl from '../../assets/robot3d/demo-robot.glb?url';
 import demoSidecar from '../../assets/robot3d/demo-robot3d.json';
 import { parseRobot3d, type Poi } from '../../../shared/robot3d';
@@ -33,11 +29,11 @@ import { layoutLabels, placedKey, poseLabels, viewProjection, type PlacedLabel, 
 import { LayerRegistry, parseLayerVisibility, type LayerId, type LayerImpl, type LayerRow } from '../../field/3d/layers';
 import { PLAN_LAYER_IMPLS, planColorsFrom, planLayerLabels } from '../../field/3d/planObjects';
 import { PoseObjects, poseColorsFrom, type PoseColors, type PoseObjectSpec } from '../../field/3d/poseObjects';
-import { createFieldRenderer, disposeObject, type FieldRenderer, type RendererFailure } from '../../field/3d/renderer';
-import { buildRobotBox, modelToRobotMatrix, robotBoxDims, robotColorsFrom, ROBOT_MESH_MESSAGES, type RobotAlliance, type RobotBoxDims, type RobotMesh, type RobotModelSource } from '../../field/3d/robotMesh';
+import { createFieldRenderer, type FieldRenderer, type RendererFailure } from '../../field/3d/renderer';
+import { buildRobotBox, createRobotMesh, robotBoxDims, robotColorsFrom, type RobotAlliance, type RobotBoxDims, type RobotMesh } from '../../field/3d/robotMesh';
 import { SceneBinding, useScene, type Field3dCtx, type SceneSettings, type SceneStatus } from '../../field/3d/useScene';
 import { parseSavedViews, savedViewsToJson, VIEW_PRESETS, type DriverStationChoice, type SavedView, type ViewKind } from '../../field/3d/views';
-import { poseMatrix, type FieldFrame } from '../../field/3d/sceneFrame';
+import type { FieldFrame } from '../../field/3d/sceneFrame';
 import { Placer, readableInk } from '../../field/fieldView';
 import { DEFAULT_FIELD_PRESET } from '../../field/presets';
 import { requestFieldProject, useFieldProject, type FieldProject } from '../../field/projectInfo';
@@ -110,93 +106,33 @@ function loadDemoBytes(): Promise<ArrayBuffer> {
   return demoBytes;
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Reading a robot GLB
-// ---------------------------------------------------------------------------------------------------------------
-//
-// Robot GLBs are meshopt-compressed (item 8 C8). robotMesh.ts reads them with meshoptimizer's WebAssembly decoder, but
-// the app's Content-Security-Policy refuses WebAssembly in the renderer (scripts/csp.mjs and index.html have no
-// 'wasm-unsafe-eval'; tests/cspBuild.test.mjs pins that), so that decoder cannot start here and every model would fall
-// back to the box. Until robotMesh.ts or the policy changes (reported by lane r3-page, S3W13), this page reads models
-// with meshoptimizer's own pure JavaScript decoder (meshopt_decoder_reference.js, the same package, MIT; it gives the
-// same bytes, tests/robot3d/demoDecode.test.mjs) and otherwise places the model exactly like robotMesh.ts
-// loadRobotModel. The WebAssembly decoder's refusal (it tries to start when robotMesh.ts loads) is caught here, so it
-// is not an unhandled error.
-MeshoptDecoder.ready.catch(() => {
-  /* refused by the Content-Security-Policy: models are read with the JavaScript decoder below */
-});
-
-let gltfLoader: GLTFLoader | null = null;
-
-/** Reads a robot GLB into a robot mesh (rejects when the bytes are not a readable glTF). */
-async function readRobotModel(src: RobotModelSource, dims: RobotBoxDims): Promise<RobotMesh> {
-  if (!gltfLoader) {
-    gltfLoader = new GLTFLoader();
-    gltfLoader.setMeshoptDecoder(MeshoptDecoderJs as Parameters<GLTFLoader['setMeshoptDecoder']>[0]);
-  }
-  const bytes = src.bytes instanceof ArrayBuffer ? src.bytes : src.bytes.slice().buffer;
-  const gltf = await gltfLoader.parseAsync(bytes, '');
-  const root = new Group();
-  root.name = 'robot3d.model';
-  root.matrixAutoUpdate = false;
-  root.userData = { kind: 'model', part: 'model', alliance: null };
-  const model = new Group();
-  model.name = 'robot3d.modelFrame';
-  model.matrixAutoUpdate = false;
-  model.matrix.fromArray(modelToRobotMatrix(src.alignment));
-  const hidden = new Set(src.hidden ?? []);
-  gltf.scene.traverse((o: Object3D) => {
-    if (hidden.has(o.name) || (typeof o.userData.name === 'string' && hidden.has(o.userData.name))) o.visible = false;
-    if ((o as Mesh).isMesh) {
-      o.castShadow = true;
-      o.receiveShadow = true;
-    }
-  });
-  model.add(gltf.scene);
-  root.add(model);
-  return {
-    root,
-    kind: 'model',
-    dims,
-    setPose(frame, S, pose) {
-      root.matrix.fromArray(poseMatrix(frame, S, pose));
-      root.matrixWorldNeedsUpdate = true;
-    },
-    setAlliance() {
-      /* a model keeps its own colors */
-    },
-    setColors() {
-      /* a model keeps its own colors */
-    },
-    dispose() {
-      root.removeFromParent();
-      disposeObject(root);
-      root.clear();
-    },
-  };
-}
-
 function asKind(v: unknown): RobotModelKind {
   return v === 'demo' ? 'demo' : 'box';
+}
+
+/** The robot the 3D Field page shows (box or demo robot, kept on this computer); the 3D Field widget shows the same. */
+export function savedRobotKind(): RobotModelKind {
+  return asKind(readJSON<unknown>(ROBOT_KEY, 'box'));
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // The scene (imperative; one per mounted view)
 // ---------------------------------------------------------------------------------------------------------------
 
-interface SceneCallbacks {
+export interface SceneCallbacks {
   onCamera(state: CameraControlsState): void;
   onStatus(status: SceneStatus): void;
   onRobot(state: RobotModelState): void;
   onLayers(rows: LayerRow[]): void;
 }
 
-interface FieldChoice {
+export interface FieldChoice {
   presetId: string;
   frame: FieldFrame;
 }
 
-class Field3dScene {
+/** One 3D view's scene (the page's, and each 3D Field widget's, `widgets/special/Field3dWidget.tsx`). */
+export class Field3dScene {
   readonly renderer: FieldRenderer;
   readonly binding: SceneBinding;
   readonly controls: CameraControls;
@@ -397,12 +333,13 @@ class Field3dScene {
       return;
     }
     const sidecar = parseRobot3d(src.sidecar).value;
-    let res: { mesh: RobotMesh; fallback: string | null };
-    try {
-      res = { mesh: await readRobotModel({ bytes: src.bytes, alignment: sidecar?.alignment ?? null, hidden: sidecar?.parts.filter((p) => p.hidden).map((p) => p.name) }, this.dims), fallback: null };
-    } catch {
-      res = { mesh: buildRobotBox(this.dims, colors, this.alliance), fallback: ROBOT_MESH_MESSAGES.modelUnreadable };
-    }
+    // createRobotMesh never rejects: a model that cannot be read comes back as the box with its fallback message
+    const res = await createRobotMesh({
+      model: { bytes: src.bytes, alignment: sidecar?.alignment ?? null, hidden: sidecar?.parts.filter((p) => p.hidden).map((p) => p.name) },
+      dims: this.dims,
+      colors,
+      alliance: this.alliance,
+    });
     if (token !== this.robotToken || this.disposed) {
       res.mesh.dispose();
       return;
@@ -631,7 +568,7 @@ function writeLabels(root: HTMLElement, placed: readonly PlacedLabel[]) {
 // The view (React)
 // ---------------------------------------------------------------------------------------------------------------
 
-function fieldChoice(preset: string | undefined, frame: string | undefined): FieldChoice {
+export function fieldChoice(preset: string | undefined, frame: string | undefined): FieldChoice {
   return { presetId: preset ?? DEFAULT_FIELD_PRESET, frame: frame === 'ftc' ? 'ftc' : 'pedro' };
 }
 
@@ -721,7 +658,7 @@ export default function Field3dView() {
       onLayers: setLayers,
     });
     setScene(s);
-    void s.setRobot(asKind(readJSON<unknown>(ROBOT_KEY, 'box')));
+    void s.setRobot(savedRobotKind());
     const offSampler = setField3dSampler(() => s.sample());
     return () => {
       offSampler();
