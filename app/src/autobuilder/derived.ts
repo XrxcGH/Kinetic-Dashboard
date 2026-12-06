@@ -103,6 +103,34 @@ export function robotCommandList(v: unknown): string[] | null {
   return Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === 'string') : null;
 }
 
+/** Badge text for each AUTO_COMMAND_SOURCES_TOPIC value; kinetic gets no badge, an unknown value shows as is. */
+const COMMAND_SOURCE_LABELS: ReadonlyMap<string, string> = new Map([
+  ['ftclib', 'FTCLib'],
+  ['solverslib', 'SolversLib'],
+  ['ivy', 'Ivy'],
+  ['nextftc1', 'NextFTC 1'],
+]);
+
+/**
+ * The library badge of each robot command that does not come from Kinetic: `commands` is topic Kinetic/Auto/Commands
+ * and `sources` the parallel topic Kinetic/Auto/CommandSources (same order).  A name whose source is missing (no
+ * topic, a short array, or not a string), empty, or kinetic has no entry.  Pure.
+ */
+export function robotCommandSources(commands: unknown, sources: unknown): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!Array.isArray(commands) || !Array.isArray(sources)) return out;
+  const n = Math.min(commands.length, sources.length);
+  for (let i = 0; i < n; i++) {
+    const name = commands[i];
+    const src = sources[i];
+    if (typeof name !== 'string' || !name || typeof src !== 'string') continue;
+    const value = src.trim();
+    if (!value || value === 'kinetic') continue;
+    out.set(name, COMMAND_SOURCE_LABELS.get(value) ?? value);
+  }
+  return out;
+}
+
 /** Names the robot registered (topic Kinetic/Auto/Commands, a string array), [] when not published. */
 export function useRobotCommandNames(): string[] {
   const v = useRobot((s) => s.values[AUTO_TOPICS.commands]);

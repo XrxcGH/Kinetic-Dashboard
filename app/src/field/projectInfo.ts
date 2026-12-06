@@ -1,5 +1,6 @@
 // The Auto Builder project as the field layer sees it: the robot size (bumpers included) and the no-go areas in Pedro
-// inches, plus where they came from.  The Field widget reads this store; it never imports the Auto Builder (layer rule:
+// inches, plus where they came from (and, optionally, the frame, bumpers, tracking offset, and mechanism points that the
+// 3D field reads).  The Field widget reads this store; it never imports the Auto Builder (layer rule:
 // field/ sits below widgets/ and autobuilder/).  The Auto Builder publishes into it (autobuilder/fieldBridge.ts):
 // live from the open project, else from the project folder or the robot through a loader it registers here.
 //
@@ -30,6 +31,17 @@ export interface FieldKeepOut {
   enabled: boolean;
 }
 
+/**
+ * A mechanism point of the robot configuration (the shape of `KMechanism` without its `kinetic` block): measured from
+ * the frame center in plan, x forward and y left (in), heading in degrees counter-clockwise from forward.
+ */
+export interface FieldMechanism {
+  name: string;
+  xIn: number;
+  yIn: number;
+  headingDeg: number;
+}
+
 /** The field-level view of an Auto Builder project. */
 export interface FieldProject {
   source: FieldProjectSource;
@@ -41,6 +53,16 @@ export interface FieldProject {
   defaultAlliance: 'red' | 'blue';
   /** The field the project is for (the widget skips the areas on a field of another size). */
   fieldSizeIn: number;
+  // The robot configuration in more detail, for the 3D field (item 8 C11).  Optional: a publisher that does not fill
+  // them leaves them out, and every reader of `robot` above is unchanged.
+  /** The frame without bumpers (in): w side to side, l front to back.  `robot` = frameIn + 2 * bumperIn on each axis. */
+  frameIn?: { w: number; l: number };
+  /** Bumper thickness on every side (in; 0 = the perimeter is the frame). */
+  bumperIn?: number;
+  /** The pose point (odometry center) measured from the frame center (in; x forward, y left). */
+  trackingOffset?: { xIn: number; yIn: number };
+  /** The robot's mechanism points (frame center; x forward, y left). */
+  mechanisms?: FieldMechanism[];
 }
 
 export interface FieldProjectState {

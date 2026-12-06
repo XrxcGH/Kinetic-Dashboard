@@ -298,6 +298,14 @@ public final class KineticSim {
     boolean portBusy;
     /** --coexist: tool ids reported in hello.coexist (null = not reported). */
     List<String> coexistIds;
+    // --- i2-sim ---
+    /**
+     * --interop-demo: run the interop demo parts ({@link com.kinetic.sim.interop.InteropDemo}) through the real
+     * {@code com.kinetic.adapt} adapters, and give one demo Autonomous an {@code autoTransition}. Off: nothing of it
+     * loads, so every default topic and the OpMode list stay exactly as they were.
+     */
+    boolean interopDemo;
+    // --- end i2-sim ---
 
     // ---- Kinetic API handles (set up in run() before the server starts). The topic NAMES are the ones the sim published
     // before roles existed (saved layouts depend on them); the builders only add roles, groups, units, and a few
@@ -377,8 +385,17 @@ public final class KineticSim {
         Long seedArg = null;
         Integer hubArg = null;
         List<String> faults = Collections.emptyList();
+        // --- i2-sim ---
+        boolean interopDemo = false;
+        // --- end i2-sim ---
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
+            // --- i2-sim ---
+            if (a.equals("--interop-demo")) {
+                interopDemo = true;
+                continue;
+            }
+            // --- end i2-sim ---
             if ((a.equals("--port") || a.equals("-p")) && i + 1 < args.length) port = Integer.parseInt(args[++i]);
             else if (a.equals("--fallback-port") && i + 1 < args.length) fallbackPort = Integer.parseInt(args[++i]);
             else if (a.equals("--port-busy")) portBusy = true;
@@ -441,6 +458,12 @@ public final class KineticSim {
                 usage("--faults F", "turn fault toggles on at start: all, or a comma-separated list of "
                         + String.join(", ", SimHubs.FAULTS) + "; the brownout then repeats every "
                         + fmt0(SimHubs.BROWNOUT_REPEAT_SEC) + " s (for UI audits)");
+                // --- i2-sim ---
+                usage("--interop-demo", "add synthetic stand-ins for other FTC libraries, mirrored through Kinetic's"
+                        + " adapters: an FTC Dashboard-style packet and field drawing (Dash/* and Field/Dash/Overlay),"
+                        + " and \"" + com.kinetic.sim.interop.InteropDemo.THEN_TELEOP + "\" as the TeleOp that \""
+                        + com.kinetic.sim.interop.InteropDemo.AUTO + "\" selects when it ends");
+                // --- end i2-sim ---
                 System.out.println("  Fault toggles (Sim/Fault/...) and the \"" + SimHubs.LOOP_DELAY + "\" number can"
                         + " also be changed from the app while the simulator runs.");
                 return;
@@ -486,6 +509,9 @@ public final class KineticSim {
         sim.fallbackPort = fallbackPort;
         sim.portBusy = portBusy;
         sim.coexistIds = coexist;
+        // --- i2-sim ---
+        sim.interopDemo = interopDemo;
+        // --- end i2-sim ---
         sim.run(port, source, storage);
     }
 
@@ -647,6 +673,14 @@ public final class KineticSim {
             }
         });
 
+        // --- i2-sim ---
+        if (interopDemo) {
+            List<String> parts = com.kinetic.sim.interop.InteropDemo.start();
+            System.out.println("Interop demo: " + (parts.isEmpty() ? "no parts compiled in"
+                    : String.join(", ", parts)) + "; \"" + com.kinetic.sim.interop.InteropDemo.AUTO + "\" then selects \""
+                    + com.kinetic.sim.interop.InteropDemo.THEN_TELEOP + "\"");
+        }
+        // --- end i2-sim ---
         core.setOpModes(opModeList());
         if (driveRig != null) {
             core.setSimHandler(driveRig.simHandler()); // simFault: the drive and power faults (hello features.simFaults)
@@ -1440,6 +1474,10 @@ public final class KineticSim {
         if (!isAuto(active) || !active_) {
             if (tick % 5 == 0) trail();
         }
+
+        // --- i2-sim ---
+        if (interopDemo) com.kinetic.sim.interop.InteropDemo.loop(simTime);
+        // --- end i2-sim ---
 
         // ---- telemetry (like telemetry.update() in the OpMode loop)
         if (active_) publishTelemetry(g1, range, route, alliance);
@@ -3229,6 +3267,9 @@ public final class KineticSim {
         if (mechRig != null) {
             l.add(new OpModeInfo(KineticCore.MECHANISM_TUNING_OPMODE, "Kinetic", "TELEOP", "ANDROID_STUDIO"));
         }
+        // --- i2-sim ---
+        if (interopDemo) return com.kinetic.sim.interop.InteropDemo.withAutoTransition(l);
+        // --- end i2-sim ---
         return l;
     }
 

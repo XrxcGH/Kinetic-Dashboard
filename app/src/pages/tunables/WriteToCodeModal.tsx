@@ -1,4 +1,4 @@
-// "Write to code" preview: shows the dry-run edits (before / after per field), then applies them.
+// "Write to code" preview: shows the dry-run edits (before / after per field, with the file's language), then applies them.
 import { useState } from 'react';
 import type { SourceEdit, TunableChange } from '@shared/ipc';
 import { Modal } from '../../components/Modal';
@@ -7,6 +7,7 @@ import { native } from '../../lib/ipc';
 import { navigate } from '../../lib/nav';
 import { baseName } from '../../lib/paths';
 import { listText, plural } from '../../lib/text';
+import { FileLanguage } from '../../tuning/writeCode';
 import { norm, simpleClass } from './tree';
 
 function sameTarget(e: { className: string; field: string }, c: TunableChange) {
@@ -138,6 +139,7 @@ export function WriteToCodeModal({
                     {baseName(e.file)}
                     {e.line ? `:${e.line}` : ''}
                   </span>
+                  <FileLanguage file={e.file} />
                   <span className="spacer" />
                   {e.ok ? <span className="badge ok">✓ Ready</span> : <span className="badge err">✕ Cannot write</span>}
                 </div>

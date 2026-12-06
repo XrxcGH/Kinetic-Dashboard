@@ -200,9 +200,9 @@ export interface FieldDoc { className: string; field: string; doc: string; marke
 
 // ---------------------------------------------------------------------------------------------------------------
 // Drive Tuning and Mechanisms writers (DRIVE-TUNING-SPEC §5.6, MECHANISM-TOOLS-SPEC §4.2.5).  source.writeTargets edits
-// one value per TargetEdit in the team's Java code through app/electron/lib/javaPatterns.ts: scoped by file + class
-// chain + member (never a name alone); only the value tokens change; comments, line endings, and indentation are kept;
-// a second run changes nothing.
+// one value per TargetEdit in the team's Java or Kotlin code through app/electron/lib/javaPatterns.ts (a .kt file in its
+// Kotlin mode, INTEROP-SPEC §6.8): scoped by file + class chain + member (never a name alone); only the value tokens
+// change; comments, line endings, and indentation are kept; a second run changes nothing.
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
@@ -277,7 +277,10 @@ export type TargetShape =
 export interface TargetEdit {
   /** Optional caller id, echoed in the result (a target-map id such as "inPerTick"). */
   id?: string;
-  /** The .java file, relative to the project folder (TeamCode/src/main/java/...) or absolute inside it. */
+  /**
+   * The .java or .kt file, relative to the project folder (TeamCode/src/main/java/... or TeamCode/src/main/kotlin/...)
+   * or absolute inside it.
+   */
   file: string;
   /** Outer class first: ["MecanumDrive", "Params"]. */
   classChain: string[];
@@ -300,7 +303,7 @@ export interface TargetEdit {
  * The result of one TargetEdit (`field` = member, `className` = the class chain joined with '$').  status: ok (written,
  * or would be in a dry run), unchanged (the code already holds the value), yoursChanged (the code differs from
  * lastWritten and from the value: kept), manual (an expression, a value that does not fit the code, a shape Kinetic
- * does not write, or a file that could not be saved: manualText is the text to type when there is one), reference (the code uses another constant: never written), missing (no such file, class, member, or
+ * does not write, a file that is neither .java nor .kt, or a file that could not be saved:manualText is the text to type when there is one), reference (the code uses another constant: never written), missing (no such file, class, member, or
  * statement), stale (the file changed since the preview: nothing written).
  */
 export interface TargetEditResult extends SourceEdit {
@@ -519,7 +522,8 @@ export interface KineticNativeApi {
   };
   source: {
     /**
-     * dryRun=true: compute the edits without writing.  Finds each class's .java under projectDir/TeamCode/src/main/java.
+     * dryRun=true: compute the edits without writing.  Finds each class's .java under projectDir/TeamCode/src/main/java;
+     * a class with no .java file is looked up in the .kt files of TeamCode/src/main/java and TeamCode/src/main/kotlin.
      * A real write copies each changed file to `<file>.kinetic-bak` first (SourceEdit.backup).  opts.baseHashes: the
      * SourceEdit.baseHash values of the preview; a file that changed since then is not written (stale).
      */
@@ -528,7 +532,7 @@ export interface KineticNativeApi {
      * Drive Tuning and Mechanisms writer: one TargetEditResult per edit, in request order.  dryRun=true is the preview
      * (current text, line, status, and baseHash per target).  A real write re-checks opts.baseHashes (stale), copies each
      * changed file to `<file>.kinetic-bak` (or to the app's data folder when the project folder is read-only), and
-     * writes atomically.  Files must be .java inside projectDir.
+     * writes atomically.  Files must be .java or .kt inside projectDir (the language comes from the extension).
      */
     writeTargets(projectDir: string, edits: TargetEdit[], dryRun: boolean, opts?: SourceWriteOptions): Promise<TargetEditResult[]>;
     /** Exclusive create (folders made as needed): an existing file is never replaced (created false). */
