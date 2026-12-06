@@ -464,35 +464,111 @@ public final class KineticCore {
         return "/camera/" + name.toLowerCase(Locale.ROOT).replace(' ', '-');
     }
 
-    /** Registers a camera; an http(s) URL is proxied at /camera/&lt;lowercase name&gt;. */
-    public void camera(String name, String upstreamUrl) {
+    /**
+     * Registers a camera; an http(s) URL is proxied at /camera/&lt;lowercase name&gt;. Like every camera this server
+     * serves, its live frame rate, data rate, and viewer count are counted and listed in hello and /api/info.
+     */
+    public synchronized void camera(String name, String upstreamUrl) {
         String path = cameraPath(name);
-        HttpHandler existing = routes.get(path);
+        HttpHandler existing = unwrapCamera(routes.get(path));
         if (existing instanceof MjpegProxy) {
             ((MjpegProxy) existing).setUpstream(upstreamUrl);
         } else {
-            routes.put(path, new MjpegProxy(name, upstreamUrl));
+            putCameraRoute(path, new MjpegProxy(name, upstreamUrl));
         }
-        addCameraInfo(name, path);
+        addCameraInfo(name, path, null);
     }
 
-    /** Registers a camera served by a custom handler (the simulator's fake stream). */
-    public void camera(String name, HttpHandler handler) {
+    /**
+     * Registers a camera served by a custom handler (the simulator's fake stream). The handler is wrapped so its live
+     * frame rate, data rate, and viewer count appear in hello and /api/info.
+     */
+    public synchronized void camera(String name, HttpHandler handler) {
         String path = cameraPath(name);
-        routes.put(path, handler);
-        addCameraInfo(name, path);
+        putCameraRoute(path, handler);
+        addCameraInfo(name, path, null);
     }
 
-    private synchronized void addCameraInfo(String name, String path) {
-        for (Map<String, Object> c : cameras) {
-            if (name.equals(c.get("name"))) return;
+    /**
+     * Registers a camera served by a custom handler that applies stream caps (a camera stream source the robot
+     * compresses itself): hello and /api/info list the caps as the camera's {@code stream} entry ({@code maxFps},
+     * {@code maxWidthPx}, {@code quality}), next to the live counters. A cap of 0 or less is not listed.
+     */
+    public synchronized void camera(String name, HttpHandler handler, int maxFps, int maxWidthPx, int quality) {
+        String path = cameraPath(name);
+        putCameraRoute(path, handler);
+        Map<String, Object> caps = new LinkedHashMap<String, Object>();
+        if (maxFps > 0) caps.put("maxFps", maxFps);
+        if (maxWidthPx > 0) caps.put("maxWidthPx", maxWidthPx);
+        if (quality > 0) caps.put("quality", quality);
+        addCameraInfo(name, path, caps);
+    }
+
+    /** Routes a camera through its counting wrapper; a replaced handler that is Closeable is closed. */
+    private void putCameraRoute(String path, HttpHandler handler) {
+        HttpHandler cur = routes.get(path);
+        if (cur instanceof CountedCamera && ((CountedCamera) cur).inner == handler) return;
+        HttpHandler old = unwrapCamera(cur);
+        routes.put(path, handler instanceof CountedCamera ? handler : new CountedCamera(handler));
+        if (old != handler) closeCamera(old);
+    }
+
+    private static HttpHandler unwrapCamera(HttpHandler h) {
+        return h instanceof CountedCamera ? ((CountedCamera) h).inner : h;
+    }
+
+    /** Closes a camera handler that holds resources (java.io.Closeable); never throws. */
+    private static void closeCamera(HttpHandler h) {
+        if (!(h instanceof java.io.Closeable)) return;
+        try {
+            ((java.io.Closeable) h).close();
+        } catch (Throwable ignored) {
         }
-        cameras.add(Json.obj("name", name, "url", path));
+    }
+
+    /**
+     * Lists a camera, or updates its entry in place (same position). Registering it again unchanged does nothing, so a
+     * camera call repeated every loop neither allocates nor copies the list.
+     */
+    private synchronized void addCameraInfo(String name, String path, Map<String, Object> caps) {
+        Map<String, Object> want = caps != null && !caps.isEmpty() ? caps : null;
+        for (int i = 0; i < cameras.size(); i++) {
+            Map<String, Object> c = cameras.get(i);
+            if (!name.equals(c.get("name"))) continue;
+            Object had = c.get("stream");
+            if (path.equals(c.get("url")) && (want == null ? had == null : want.equals(had))) return;
+            cameras.set(i, cameraInfo(name, path, want));
+            return;
+        }
+        cameras.add(cameraInfo(name, path, want));
+    }
+
+    private static Map<String, Object> cameraInfo(String name, String path, Map<String, Object> caps) {
+        Map<String, Object> info = Json.obj("name", name, "url", path);
+        if (caps != null) info.put("stream", caps);
+        return info;
+    }
+
+    /**
+     * The camera entries for hello and /api/info: name, url, the caps ({@code stream}) when the camera reports them, and
+     * {@code live} = {fps, kbps, viewers} counted over the last second for every camera this server serves.
+     */
+    private List<Object> cameraEntries() {
+        List<Object> out = new ArrayList<Object>();
+        long now = CountedCamera.nowMs();
+        for (Map<String, Object> c : cameras) {
+            Map<String, Object> e = new LinkedHashMap<String, Object>(c);
+            HttpHandler h = routes.get(String.valueOf(c.get("url")));
+            if (h instanceof CountedCamera) e.put("live", ((CountedCamera) h).live(now));
+            out.add(e);
+        }
+        return out;
     }
 
     /**
      * Unregisters a camera: its /camera/&lt;name&gt; route is removed and it is no longer listed in hello, /api/info, or
-     * the status page. Returns false if no camera had that name.
+     * the status page. A handler that is Closeable (a camera stream source) is closed, so its stream stops. Returns
+     * false if no camera had that name.
      */
     public synchronized boolean removeCamera(String name) {
         if (name == null) return false;
@@ -503,7 +579,7 @@ public final class KineticCore {
                 removed = true;
             }
         }
-        if (removed) routes.remove(cameraPath(name));
+        if (removed) closeCamera(unwrapCamera(routes.remove(cameraPath(name))));
         return removed;
     }
 
@@ -1165,7 +1241,7 @@ public final class KineticCore {
             features.put("simDrag", safeBool(sh, false));
         }
         Map<String, Object> hello = Json.obj("protocol", PROTOCOL_VERSION, "server", "kinetic-robot/" + VERSION, "ts",
-                round3(now()), "robot", robot, "build", buildInfo(), "cameras", new ArrayList<Object>(cameras),
+                round3(now()), "robot", robot, "build", buildInfo(), "cameras", cameraEntries(),
                 "features", features);
         if (running) {
             Map<String, Object> sp = Json.obj("port", port, "reason", portReason != null ? portReason : REASON_CONFIGURED);
@@ -2739,5 +2815,192 @@ public final class KineticCore {
     @SuppressWarnings("unchecked")
     private static Map<String, Object> castMap(Object o) {
         return (Map<String, Object>) o;
+    }
+
+    // ------------------------------------------------------------------------------------------------ camera counters
+
+    /**
+     * Wraps a camera's handler and counts what it serves: connected viewers, bytes, and frames (one per multipart
+     * boundary, or one per response for a single image). Each connection keeps its own 1 s window; a camera reports the
+     * highest frame rate of its viewers (each viewer gets the same stream), the sum of their data rates, and the viewer
+     * count. Thread safe; nothing is allocated per frame or per write (only per connection).
+     */
+    static final class CountedCamera implements HttpHandler {
+        /** Length of one counting window. */
+        static final long WINDOW_MS = 1000;
+        final HttpHandler inner;
+        final CopyOnWriteArrayList<CountingStream> viewers = new CopyOnWriteArrayList<CountingStream>();
+
+        CountedCamera(HttpHandler inner) {
+            this.inner = inner;
+        }
+
+        static long nowMs() {
+            return System.nanoTime() / 1000000L;
+        }
+
+        @Override
+        public void handle(HttpUtil.Request req, OutputStream out) throws IOException {
+            CountingStream cs = new CountingStream(out, nowMs());
+            viewers.add(cs);
+            try {
+                inner.handle(req, cs);
+            } finally {
+                viewers.remove(cs);
+            }
+        }
+
+        /** {fps, kbps, viewers} over each viewer's last full window (0 with no viewers). */
+        Map<String, Object> live(long now) {
+            double fps = 0, kbps = 0;
+            int n = 0;
+            for (CountingStream cs : viewers) {
+                n++;
+                synchronized (cs) {
+                    cs.roll(now);
+                    if (cs.fps > fps) fps = cs.fps;
+                    kbps += cs.kbps;
+                }
+            }
+            return Json.obj("fps", Math.round(fps * 10) / 10.0, "kbps", Math.round(kbps * 10) / 10.0, "viewers", n);
+        }
+    }
+
+    /**
+     * An OutputStream that passes everything through and counts bytes and frames. It reads the response head (up to
+     * 2 KB) for the Content-Type: a multipart boundary counts one frame per "--boundary" in the body (a boundary written
+     * with its own leading dashes works too), and an image/* response counts one frame.
+     */
+    static final class CountingStream extends OutputStream {
+        private static final int HEAD_MAX = 2048;
+        private final OutputStream out;
+        private byte[] head = new byte[256];
+        private int headLen;
+        private boolean inHead = true;
+        private boolean isImage;
+        private byte[] pattern; // "--" + boundary; null = do not count frames
+        private int[] fail;
+        private int matched;
+        // counting window (guarded by this)
+        private long windowStart;
+        private long curBytes, curFrames;
+        double fps, kbps;
+        long totalBytes, totalFrames;
+
+        CountingStream(OutputStream out, long now) {
+            this.out = out;
+            this.windowStart = now;
+        }
+
+        @Override
+        public void write(int b) throws IOException {
+            out.write(b);
+            count(b, null, 0, 1, CountedCamera.nowMs());
+        }
+
+        @Override
+        public void write(byte[] b, int off, int len) throws IOException {
+            out.write(b, off, len);
+            count(0, b, off, len, CountedCamera.nowMs());
+        }
+
+        @Override
+        public void flush() throws IOException {
+            out.flush();
+        }
+
+        @Override
+        public void close() throws IOException {
+            out.close();
+        }
+
+        /** Counts len bytes (from b, or the single byte one when b is null) written at now. */
+        synchronized void count(int one, byte[] b, int off, int len, long now) {
+            int frames = 0;
+            for (int i = 0; i < len; i++) {
+                int c = (b == null ? one : b[off + i]) & 0xff;
+                if (inHead) {
+                    headByte(c);
+                    if (!inHead && isImage) frames++;
+                } else if (pattern != null) {
+                    while (matched > 0 && pattern[matched] != (byte) c) matched = fail[matched - 1];
+                    if (pattern[matched] == (byte) c) matched++;
+                    if (matched == pattern.length) {
+                        frames++;
+                        matched = 0;
+                    }
+                }
+            }
+            roll(now);
+            curBytes += len;
+            curFrames += frames;
+            totalBytes += len;
+            totalFrames += frames;
+        }
+
+        private void headByte(int c) {
+            if (headLen == head.length) {
+                if (head.length >= HEAD_MAX) {
+                    inHead = false; // not an HTTP head we understand: count bytes only
+                    return;
+                }
+                head = Arrays.copyOf(head, Math.min(HEAD_MAX, head.length * 2));
+            }
+            head[headLen++] = (byte) c;
+            if (headLen >= 4 && head[headLen - 4] == '\r' && head[headLen - 3] == '\n' && head[headLen - 2] == '\r'
+                    && head[headLen - 1] == '\n') {
+                inHead = false;
+                parseHead(new String(head, 0, headLen, WsCodec.UTF8));
+                head = null;
+            }
+        }
+
+        private void parseHead(String h) {
+            for (String line : h.split("\r\n")) {
+                String l = line.toLowerCase(Locale.ROOT);
+                if (!l.startsWith("content-type:")) continue;
+                String type = l.substring("content-type:".length()).trim();
+                if (type.startsWith("image/")) {
+                    isImage = true;
+                    return;
+                }
+                int bi = l.indexOf("boundary=");
+                if (!type.startsWith("multipart/") || bi < 0) return;
+                // the boundary keeps its case: take it from the original line
+                String bnd = line.substring(bi + "boundary=".length()).trim();
+                int semi = bnd.indexOf(';');
+                if (semi >= 0) bnd = bnd.substring(0, semi).trim();
+                if (bnd.length() >= 2 && bnd.charAt(0) == '"' && bnd.charAt(bnd.length() - 1) == '"') {
+                    bnd = bnd.substring(1, bnd.length() - 1);
+                }
+                while (bnd.startsWith("-")) bnd = bnd.substring(1);
+                if (bnd.isEmpty()) return;
+                setPattern(("--" + bnd).getBytes(WsCodec.UTF8));
+                return;
+            }
+        }
+
+        private void setPattern(byte[] p) {
+            int[] f = new int[p.length];
+            int k = 0;
+            for (int i = 1; i < p.length; i++) {
+                while (k > 0 && p[i] != p[k]) k = f[k - 1];
+                if (p[i] == p[k]) k++;
+                f[i] = k;
+            }
+            fail = f;
+            pattern = p;
+        }
+
+        /** Closes the window when it is at least WINDOW_MS old: its rates become the reported ones. */
+        void roll(long now) {
+            long dt = now - windowStart;
+            if (dt < CountedCamera.WINDOW_MS) return;
+            fps = curFrames * 1000.0 / dt;
+            kbps = curBytes * 8.0 / dt; // bytes * 8 / (dt / 1000 s) / 1000
+            curFrames = 0;
+            curBytes = 0;
+            windowStart = now;
+        }
     }
 }
