@@ -89,3 +89,57 @@ export function setField3dSampler(fn: () => Field3dSample): () => void {
     install();
   };
 }
+
+// ------------------------------------------------------------------------------------------------ 8 S17 points of interest
+// The Points of interest panel's states (PoiPanel.tsx): the list, the editor open on a point, and the editor open on a
+// camera point (its field of view and resolution). Each state shows the demo robot (its POIs) and every layer first, so
+// it reads the same whichever state ran before it.
+
+/** What the POI states need from the panel. */
+export interface PoiAuditHooks {
+  /** Shows the demo robot; resolves once it is drawn. */
+  showDemo(): Promise<void>;
+  /** Switches every layer on. */
+  allLayers(): void;
+  /** Opens the editor on a POI (null closes it). */
+  select(id: string | null): void;
+  /** The first camera POI, or the first other POI ('other'); null when there is none. */
+  firstOf(type: 'camera' | 'other'): string | null;
+  /** Scrolls the panel, the editor, or the editor's camera fields into view. */
+  scrollTo(part: 'panel' | 'editor' | 'camera'): void;
+}
+
+/** The POI state names, in order. */
+export const POI_AUDIT_STATES = ['Points of interest: list', 'Points of interest: editor', 'Points of interest: camera point'] as const;
+
+/**
+ * Registers the POI states (a no-op outside the audit). They are added after the current task's other registrations
+ * (a microtask later, before the audit can read the list), so they list after the view's own states. Returns the
+ * unregister.
+ */
+export function addPoiAuditStates(h: PoiAuditHooks): () => void {
+  if (!canvasAuditOn()) return () => {};
+  const frames = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+  const prepare = async (open: 'camera' | 'other' | null) => {
+    await h.showDemo();
+    h.allLayers();
+    h.select(open ? h.firstOf(open) : null);
+    await frames();
+    h.scrollTo(open === 'camera' ? 'camera' : open ? 'editor' : 'panel');
+    await frames();
+  };
+  const states: Field3dAuditState[] = [
+    { name: POI_AUDIT_STATES[0], enter: () => prepare(null) },
+    { name: POI_AUDIT_STATES[1], enter: () => prepare('other') },
+    { name: POI_AUDIT_STATES[2], enter: () => prepare('camera') },
+  ];
+  let off: (() => void) | null = null;
+  let gone = false;
+  queueMicrotask(() => {
+    if (!gone) off = addField3dAuditStates('s17-poi', states);
+  });
+  return () => {
+    gone = true;
+    off?.();
+  };
+}

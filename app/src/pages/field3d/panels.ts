@@ -10,6 +10,7 @@ import type { IconName } from '../../components/icons';
 import type { LayerId, LayerRow } from '../../field/3d/layers';
 import type { CameraControlsState } from '../../field/3d/cameraControls';
 import LayersPanel from './LayersPanel';
+import PoiPanel from './PoiPanel';
 
 /** Which robot the view draws: the box from the robot configuration, the demo robot, or a model shown by a panel. */
 export type RobotModelKind = 'box' | 'demo' | 'model';
@@ -54,4 +55,5 @@ export interface Field3dPanelDef {
 /** The side panels after the Robot model card, in order. Append only: one line per later step. */
 export const FIELD3D_PANELS: readonly Field3dPanelDef[] = [
   { id: 'layers', title: 'Layers', icon: 'eye', component: LayersPanel },
+  { id: 'poi', title: 'Points of interest', icon: 'list', component: PoiPanel },
 ];
