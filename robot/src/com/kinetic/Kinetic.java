@@ -1444,6 +1444,38 @@ public final class Kinetic {
     }
     // --- end i2-tun1 ---
 
+    // --- i2-tun2 --- tunablesFromAnnotations, FTC Dashboard @Config classes (INTEROP-SPEC §4.5)
+    /**
+     * Adds the fields of every FTC Dashboard {@code @Config} class in the app as tunables, so values a team already
+     * tunes in FTC Dashboard show in Kinetic too, without registering each class. The search runs once per app
+     * process, on a background thread (never the loop), and reads only the app's own classes; calling this again does
+     * nothing. It matches the annotation {@code com.acmerobotics.dashboard.config.Config} by name, so Kinetic never
+     * needs FTC Dashboard to build. Each class is read the way FTC Dashboard reads it: the group is the
+     * {@code @Config} value or the class's simple name, its public static non-final fields become tunables, and a
+     * field whose type is a plain class is walked as a nested group. A field of a type Kinetic cannot tune yet is
+     * skipped with one warning. A class that also has {@code @Disabled} is skipped. Panels' {@code @Configurable}
+     * classes are not searched here. A field already registered (by {@link #tunables(Class[])} or
+     * {@link #tunableField(String, java.lang.reflect.Field)}) keeps its first name, and each new field records that it
+     * came from FTC Dashboard (source {@code ftcDashboard}). Saved overrides apply as each field is added. FTC
+     * Dashboard and Kinetic can both change the same value and the last change wins, so tune in one tool at a time.
+     *
+     * <p>Call it once at init (an OpMode's {@code init}, say). It works in competition mode too and never throws. On
+     * the simulator nothing is listed, so register those classes with {@link #tunables(Class[])} instead.
+     *
+     * <p>Not yet hub-tested: how the app's classes are listed on Robot Controller SDK 11 and 12 is still to be
+     * confirmed on a Control Hub. If the listing fails, one warning is logged and nothing is added.
+     *
+     * <pre>Kinetic.tunablesFromAnnotations();</pre>
+     */
+    public static void tunablesFromAnnotations() {
+        try {
+            core().tunables().scanAnnotationsAsync();
+        } catch (Throwable t) {
+            failOnce("tunablesFromAnnotations", "", t);
+        }
+    }
+    // --- end i2-tun2 ---
+
     // ------------------------------------------------------------------------------------------------ status and power
 
     /** One line of robot status for the app's status bar: topic "Robot/Status" (role status). The level is unchanged. */
