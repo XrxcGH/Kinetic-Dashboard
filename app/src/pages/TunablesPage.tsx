@@ -3,7 +3,8 @@
 // left, and the fields grouped in rounded rows on the right.  Each row states its status with an icon and a word
 // (Modified, Saved, Read-only), never with color alone.  @KineticTunable metadata adds a label (the Java name below
 // it), a description, units and range chips, and "Locked while running"; Snapshot shows the robot's paste-ready list
-// of tuned values; live Kinetic.pidf gains get their own group at the top.
+// of tuned values; live Kinetic.pidf gains get their own group at the top.  Each field names its source in a badge
+// (Kinetic, FTC Dashboard @Config, or Panels @Configurable), and a field FTC Dashboard can change too says so.
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { FieldDoc } from '@shared/ipc';
 import type { TopicInfo, TunableField, TunableGroup } from '@shared/protocol';
@@ -13,6 +14,8 @@ import { openDoc, SETUP_DOC, useNav } from '../lib/nav';
 import {
   TopicNumberEditor,
   TunableEditor,
+  TunableSourceBadge,
+  TunableSourceNote,
   formatTunableValue,
   useLiveTuningLocked,
   useTunableLock,
@@ -92,7 +95,6 @@ const TunableRow = memo(function TunableRow({ field, doc, connected }: { field: 
   const units = unitsOf(field);
   const range = rangeText(field, !units);
   const ignored = rangeIgnored(field);
-  const hasChips = !!units || !!range || field.whileRunning === false || ignored;
 
   const revert = async () => {
     setBusy(true);
@@ -131,30 +133,30 @@ const TunableRow = memo(function TunableRow({ field, doc, connected }: { field: 
             {help}
           </div>
         )}
-        {hasChips && (
-          <div className="tn-meta-chips">
-            {units && (
-              <span className="chip tn-meta-chip" title="Units">
-                {units}
-              </span>
-            )}
-            {range && (
-              <span className="chip tn-meta-chip" title="Range the robot enforces">
-                {range}
-              </span>
-            )}
-            {field.whileRunning === false && (
-              <span className="badge off tn-meta-badge" title="The robot refuses a change to this value while an OpMode is running.">
-                <Icon d={IC.lock} size={12} /> Locked while running
-              </span>
-            )}
-            {ignored && (
-              <span className="tn-meta-muted" title="The declared range is not valid, so the robot does not enforce it. The robot log says why.">
-                Range ignored (see the robot log)
-              </span>
-            )}
-          </div>
-        )}
+        <div className="tn-meta-chips">
+          <TunableSourceBadge field={field} />
+          {units && (
+            <span className="chip tn-meta-chip" title="Units">
+              {units}
+            </span>
+          )}
+          {range && (
+            <span className="chip tn-meta-chip" title="Range the robot enforces">
+              {range}
+            </span>
+          )}
+          {field.whileRunning === false && (
+            <span className="badge off tn-meta-badge" title="The robot refuses a change to this value while an OpMode is running.">
+              <Icon d={IC.lock} size={12} /> Locked while running
+            </span>
+          )}
+          {ignored && (
+            <span className="tn-meta-muted" title="The declared range is not valid, so the robot does not enforce it. The robot log says why.">
+              Range ignored (see the robot log)
+            </span>
+          )}
+        </div>
+        <TunableSourceNote field={field} />
         {field.readOnly && field.readOnlyReason && (
           <div className="tn-ro-reason" title={field.readOnlyReason}>
             {field.readOnlyReason}
