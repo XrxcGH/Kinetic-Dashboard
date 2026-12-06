@@ -13,10 +13,29 @@ export function isLimelightName(name: string | undefined): boolean {
   return !!name && /limelight/i.test(name);
 }
 
-export type VisionLeaf = 'valid' | 'tx' | 'ty' | 'ta' | 'fps' | 'range' | 'tags' | 'tagCount' | 'status' | 'latency';
+export type VisionLeaf =
+  | 'valid'
+  | 'tx'
+  | 'ty'
+  | 'ta'
+  | 'fps'
+  | 'range'
+  | 'tags'
+  | 'tagCount'
+  | 'status'
+  | 'latency'
+  | 'stdDevs'
+  | 'captureAge'
+  | 'pipeline'
+  | 'pose'
+  | 'altPose';
 
-/** Each value the card reads: its role, and the leaf names under the prefix to try when no topic has the role. */
-export const VISION_LEAVES: readonly { leaf: VisionLeaf; role: RoleName; names: readonly string[] }[] = [
+/**
+ * Each value the card reads: its role, and the names to try when no topic has the role: `names` under the prefix
+ * ("<prefix>tx"), or for a pose `fieldNames` after "Field/<group>" (KineticVision publishes a camera's poses as
+ * "Field/<name>" and "Field/<name> MT1", not under its prefix).
+ */
+export const VISION_LEAVES: readonly { leaf: VisionLeaf; role: RoleName; names: readonly string[]; fieldNames?: readonly string[] }[] = [
   { leaf: 'valid', role: 'visionValid', names: ['valid'] },
   { leaf: 'tx', role: 'tx', names: ['tx'] },
   { leaf: 'ty', role: 'ty', names: ['ty'] },
@@ -28,6 +47,15 @@ export const VISION_LEAVES: readonly { leaf: VisionLeaf; role: RoleName; names: 
   { leaf: 'status', role: 'visionStatus', names: ['status'] },
   // KineticVision's leaf is latencyMs; the simulator renames it to ageMs.
   { leaf: 'latency', role: 'latencyMs', names: ['latencyMs', 'ageMs'] },
+  // KineticVision's detail leaves (VISION-TOOLS-SPEC §3.1): std devs [x, y, heading] (in, in, rad), the total frame age
+  // (ms), and the active pipeline index.
+  { leaf: 'stdDevs', role: 'visionStdDevs', names: ['stdDevs'] },
+  { leaf: 'captureAge', role: 'visionCaptureAge', names: ['captureAgeMs'] },
+  { leaf: 'pipeline', role: 'pipelineIndex', names: ['pipeline'] },
+  // The camera's robot pose ("Field/<name>") and its other MegaTag pose ("Field/<name> MT1", or " MT2" when the main pose
+  // is MegaTag 1).
+  { leaf: 'pose', role: 'visionPose', names: [], fieldNames: [''] },
+  { leaf: 'altPose', role: 'visionPoseAlt', names: [], fieldNames: [' MT1', ' MT2'] },
 ];
 
 function sameName(a: string | undefined, b: string | undefined): boolean {
@@ -43,11 +71,31 @@ export function visionLeafTopics(topics: TopicMap, prefix: string): Record<Visio
   const p = prefix ?? '';
   const group = groupOfPrefix(p);
   const out = {} as Record<VisionLeaf, string>;
-  for (const { leaf, role, names } of VISION_LEAVES) {
+  for (const { leaf, role, names, fieldNames } of VISION_LEAVES) {
     const byRole = group ? findTopicByRole(topics, role, group) : undefined;
-    out[leaf] = byRole ?? names.map((n) => p + n).find((n) => topics[n] !== undefined) ?? p + names[0];
+    const tries = fieldNames ? fieldNames.map((n) => `Field/${group ?? ''}${n}`) : names.map((n) => p + n);
+    out[leaf] = byRole ?? tries.find((n) => topics[n] !== undefined) ?? tries[0];
   }
   return out;
+}
+
+/** Which MegaTag a camera pose is: 1, 2, or unknown (null). */
+export type MegaTagNumber = 1 | 2 | null;
+
+/** The MegaTag a pose topic's name says ("Field/Limelight MT2" is 2), else null. */
+export function megaTagOfName(name: string | undefined): MegaTagNumber {
+  const m = /(?:^|[\s/])MT([12])\s*$/i.exec(name ?? '');
+  return m ? (m[1] === '1' ? 1 : 2) : null;
+}
+
+/**
+ * Which MegaTag the camera's main pose and its other pose are, from the other pose's name (the Limelight adapter names
+ * it after the MegaTag it did not pick: "Field/<name> MT1" while the main pose is MegaTag 2, else "... MT2").  Without
+ * another pose, or with a name that says neither, both are unknown (null).
+ */
+export function megaTagPair(altTopic: string | undefined): { main: MegaTagNumber; alt: MegaTagNumber } {
+  const alt = megaTagOfName(altTopic);
+  return { main: alt === 1 ? 2 : alt === 2 ? 1 : null, alt };
 }
 
 const READOUT_ROLES: readonly string[] = VISION_ROLES.filter((r) => r !== 'visionPose');
