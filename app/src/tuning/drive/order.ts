@@ -1,8 +1,9 @@
 // Drive Tuning test order and gating (DRIVE-TUNING-SPEC §3.4, §3.7).  The wizard blocks a step until its inputs exist
-// and says which result is missing and which test gives it.  Road Runner 1.0's FEEDBACK is a manual step in Phase 1
-// (RR's ManualFeedbackTuner; Kinetic shows the current gains and writes what the student types), refused while the
-// localizer's wheel positions are all still at Road Runner's defaults.  Pedro Pathing 2.x has two sub-modes: PIDF (the
-// translational, heading, and drive loops) or Predictive Braking, which replaces those loop steps.
+// and says which result is missing and which test gives it.  Road Runner 1.0's FEEDBACK is a Kinetic run through the
+// team's own drive (Phase 2, item 10 S46: follower "rr1", 64 in out and back, the gains applied live as RR's
+// ManualFeedbackTuner does), refused while the localizer's wheel positions are all still at Road Runner's defaults.
+// Pedro Pathing 2.x has two sub-modes: PIDF (the translational, heading, and drive loops) or Predictive Braking, which
+// replaces those loop steps.
 // Pure module (node tests import it): `import type` only from @shared.
 import type { DriveLocalizerKind, DriveTestKind } from '@shared/protocol';
 import { listWords, type DriveKind, type ProfileId } from './targetMap.ts';
@@ -99,8 +100,13 @@ export interface OrderStep {
   produces: ResultKey[];
   /** Optional steps never block later ones. */
   optional?: boolean;
-  /** Manual step (rr1 FEEDBACK in Phase 1): the student runs the library's own tuner and types the values. */
+  /** Manual step: the student runs the library's own tuner and types the values (no profile has one today). */
   manual?: string;
+  /**
+   * The step runs through the team's own follower or drive (testStart params.follower; DriveFollowTests.ByFollower):
+   * Road Runner 1.0's FEEDBACK is "rr1".  Absent: Kinetic's own procedure.
+   */
+  follower?: 'rr1';
   /** A later phase: listed with this sentence, not offered yet. */
   later?: string;
 }
@@ -120,9 +126,6 @@ export interface OrderContext {
 
 const s = (test: DriveTestKind, needs: ResultKey[], produces: ResultKey[], extra: Partial<OrderStep> = {}): OrderStep => ({ test, needs, produces, ...extra });
 
-const RR_FEEDBACK_MANUAL =
-  "Run Road Runner's ManualFeedbackTuner OpMode from the Driver Station, then type the gains here. Kinetic shows the current values with file and line and writes yours through Apply, with a diff, a backup, and Revert.";
-
 /** The checks every profile offers after the localizer is set (optional). */
 function checks(after: ResultKey[]): OrderStep[] {
   return [
@@ -134,7 +137,9 @@ function checks(after: ResultKey[]): OrderStep[] {
 function rr1Order(ctx: OrderContext): OrderStep[] {
   const tank = ctx.drive === 'tank';
   const loc = ctx.localizer ?? 'driveEncoders';
-  const feedback = s('FEEDBACK', ['kS', 'kV', 'kA', 'trackWidth'], ['feedback'], { manual: RR_FEEDBACK_MANUAL });
+  // A Kinetic run through the team's Road Runner drive (DriveFollowTests.TeamFeedback): the six gains (four for tank)
+  // are applied live while it runs, and the ones in effect at the end are the result.
+  const feedback = s('FEEDBACK', ['kS', 'kV', 'kA', 'trackWidth'], ['feedback'], { follower: 'rr1' });
   const validate = s('VALIDATE', ['feedback'], ['validation']);
   if (loc === 'driveEncoders') {
     return [
@@ -384,7 +389,12 @@ export function gateSteps(input: GateInput): GatedStep[] {
   });
 }
 
-export type ValidationRun = 'Line' | 'Strafe' | 'Square' | 'Turn';
+/**
+ * Validation paths (§3.7).  The Kinetic follower drives Line, Strafe, Square, and Turn; the team's own followers take
+ * the shapes DriveFollowTests.TeamValidate reads (FollowerBridge.runsFor): Pedro Pathing 3 Line, Curve, Interpolation,
+ * and Hold; Pedro Pathing 2.x Line, Hold, Circle, and Triangle; Road Runner 1.0 Line and RR spline.
+ */
+export type ValidationRun = 'Line' | 'Strafe' | 'Square' | 'Turn' | 'Curve' | 'Interpolation' | 'Hold' | 'Circle' | 'Triangle' | 'RR spline';
 
 /** Phase 1 validation runs (§3.7), through the Kinetic follower over the team's localizer.  Strafe and Square need a holonomic drive. */
 export function validationRuns(drive: DriveKind): ValidationRun[] {
