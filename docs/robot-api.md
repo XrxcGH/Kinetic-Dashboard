@@ -417,7 +417,7 @@ Without lambdas (OnBot Java), pass anonymous `KineticDoubleGetter` and `KineticD
 
 ## Vision
 
-`Kinetic.vision(name)` returns a `KineticVision`: stage what the camera sees each loop, then `send()`. Each value becomes `<name>/<leaf>` with its role and `meta.group = name`. Only the values you set are published.
+`Kinetic.vision(name)` returns a `KineticVision`: stage what the camera sees each loop, then `send()`. Each value becomes `<name>/<leaf>` with its role and `meta.group = name`. Only the values you set are published. The [Vision guide](vision.md) covers the rules, the Vision page, MegaTag, and the AprilTag frames.
 
 ```java
 KineticVision cam = Kinetic.vision("Limelight");
@@ -442,12 +442,23 @@ cam.status(limelight.isConnected() ? "OK" : "DISCONNECTED").send();
 | `fps(fps)` | `fps` (`fps`) |
 | `status(text)` | `status` (`visionStatus`), for example `OK`, `STALE`, or `DISCONNECTED` |
 | `robotPose(x, y, heading)`, `robotPose(x, y, heading, tags)` | `Field/<name>` (kind `pose`, role `visionPose`): the robot pose measured by vision, drawn by the Field widget next to odometry |
-| `noTarget()` | `valid = false` this loop, and nothing else staged this loop |
+| `robotPoseAlt(x, y, heading)` | `Field/<name> MT1` (kind `pose`, role `visionPoseAlt`): a second robot pose from the same camera, such as the Limelight's other MegaTag pose. Rename it with `leaf(KineticRoles.VISION_POSE_ALT, "Limelight MT2")`. The app never draws it as the main pose while another pose exists. |
+| `stdDevs(x, y, headingRad)` | `stdDevs` (`visionStdDevs`): how much to trust this loop's vision pose, as the array `[x, y, heading]` (lengths in your unit, converted to inches; the heading in radians) |
+| `captureAgeMs(ms)` | `captureAgeMs` (`visionCaptureAge`): the total age of this loop's camera frame when you publish it (capture, processing, and waiting). `latencyMs` stays the pipeline latency. The Field widget fades the vision ghost by it. |
+| `pipeline(index)` | `pipeline` (`pipelineIndex`): the camera's active pipeline |
+| `cluster(name, percentFound)` | `cluster` (text) and `clusterPct` (%): a group of tags measured as one target, for the SDK's `AprilTagClusterDetection`, which has no id, corners, or decision margin |
+| `imageSize(widthPx, heightPx)` | `imageW` and `imageH` (px): the camera image size, which the app needs to scale `box` overlays and to give USB hints |
+| `detection(id, x, y, z, yawDeg, pitchDeg, rollDeg, decisionMargin)` | One more entry in the parallel number arrays under `<name>/det/`: `id`, `x`, `y`, `z` (your length unit, converted to inches), `yaw`, `pitch`, `roll` (degrees), and `margin`. The axes are the camera frame you choose. Call it once per detection. |
+| `detectionRobotPose(x, y, headingDeg)` | `det/rx`, `det/ry` (inches), and `det/rh` (degrees) for the last `detection(...)`: the robot pose that tag gives on its own. A detection without it reads NaN there. |
+| `box(cxPx, cyPx, wPx, hPx, angleDeg)` | One more entry in the parallel arrays under `<name>/box/`: `cx`, `cy`, `w`, `h` (pixels in the camera image), and `angle` (degrees). Use it for color blobs and other 2D targets. |
+| `noTarget()` | `valid = false` this loop. Staged target values (offsets, tags, poses, std devs, cluster, detections, and boxes) are dropped; `status`, `fps`, `latencyMs`, `captureAgeMs`, `pipeline`, and the image size are kept. The pose topics keep their last value. |
 | `send()` | Publishes what was set since the last `send()`, then forgets it |
 
-Setup calls: `inInches()` (default), `inMeters()`, or `inMillimeters()` for the range and robot pose; `poseDegrees(true)` when the robot-pose heading is in degrees; `frame("ftc")` for the robot pose's field frame; and `leaf(role, leafName)` to keep a name you already use, for example `leaf(KineticRoles.LATENCY_MS, "ageMs")` (call it before the first `send()`).
+`detection`, `detectionRobotPose`, and `box` take up to `KineticVision.MAX_DETECTIONS` (16) entries per loop; extra calls are dropped, with one log line. Their arrays have no role: the app finds them under the camera's name (`<name>/det/id` and `<name>/box/cx`), and their `meta.group` is `<name>/detections`. They keep their last values when a loop sends no detections, so read `valid` first; the app hides stale tags and boxes by `valid` and `captureAgeMs`.
 
-`tx` follows the Limelight convention (+ = right) and `bearing` the FTC SDK's (+ = left). Send whichever your camera gives you.
+Setup calls: `inInches()` (default), `inMeters()`, or `inMillimeters()` for the range, robot poses, detections, and std devs; `poseDegrees(true)` when the robot-pose heading is in degrees; `frame("ftc")` for the robot poses' field frame (it applies to `robotPose`, `robotPoseAlt`, and `det/rx`, `ry`, and `rh`); and `leaf(role, leafName)` to keep a name you already use, for example `leaf(KineticRoles.LATENCY_MS, "ageMs")` (call it before the first `send()`; the arrays and the `cluster`, `clusterPct`, `imageW`, and `imageH` leaves keep their names).
+
+`tx` follows the Limelight convention (+ = right) and `bearing` the FTC SDK's (+ = left). Send whichever your camera gives you. Which axes `detection` uses is up to you: the Detections card shows the values as sent. See [AprilTag frames](vision.md#apriltag-frames).
 
 ## Mechanisms and motors
 
@@ -646,8 +657,9 @@ KineticAdapters.motor("Shooter", flywheel);          // Shooter/power, Shooter/p
 | `roadRunner(poseSource)`, `roadRunner(poseSource, poseVelocity, poseName)` | A Road Runner 1.0 `Pose2d`, a localizer with `getPose()`, or a quickstart drive with a `localizer` or `pose` field (Road Runner 0.5 drives and poses too); optionally the `PoseVelocity2d` your `updatePoseEstimate()` returned | `Field/<poseName>` (default `Robot`, frame `ftc`), `<poseName>/HeadingDeg`, and `<poseName>/Velocity` (robot-relative) when you pass the velocity |
 | `pinpoint(driver)`, `pinpoint(driver, poseName)` | A `GoBildaPinpointDriver` (SDK 10 and later, and the older goBILDA driver) | `Field/<poseName>` (default `Pinpoint`, in your `setFieldFrame` frame), `<poseName>/Velocity`, `<poseName>/HeadingDeg`, `<poseName>/Status` |
 | `otos(sensor)`, `otos(sensor, poseName)` | A `SparkFunOTOS` | `Field/<poseName>` (default `OTOS`, in your `setFieldFrame` frame), `<poseName>/Velocity`, `<poseName>/HeadingDeg`. One I2C read (about 1 ms) per call. |
-| `limelight(ll, name)`, `limelight(ll, name, megaTag2)` | A `Limelight3A` | The [vision](#vision) leaves under `<name>/` (default `Limelight`): `valid`, `tx`, `ty`, `ta`, `tags`, `tagCount`, the nearest tag's `tagId`, `rangeIn`, `bearingDeg`, `yawDeg`, `latencyMs`, `fps`, and `status` (`OK`, `STALE` after 1 s without a new result, `NO_RESULT`, `DISCONNECTED`, `STOPPED`); with tags in view, the robot pose (`getBotpose()`, or `getBotpose_MT2()` with `megaTag2 = true`) as `Field/<name>` (frame `ftc`) |
-| `aprilTags(src, name)`, `aprilTags(src, name, anglesInRadians)`, `aprilTags(src, name, anglesInRadians, visionPortal)` | An `AprilTagProcessor` or a `List` of `AprilTagDetection`; optionally the `VisionPortal` for fps and camera state | The vision leaves under `<name>/` (default `AprilTags`): `valid`, `tags`, `tagCount`, the nearest tag's `tagId`, `rangeIn`, `bearingDeg`, `yawDeg`, `tx` (= −bearing), `ty` (= elevation), `latencyMs`, `fps`, `status`; the robot pose as `Field/<name>` (frame `ftc`) when the SDK computed one (a camera pose set on the processor). The pose comes from the best detection that has a place on the field: a tag group (cluster) before a single tag, and among groups the one with more tags found; then the closest; then the larger decision margin. Tags with no field position (such as a season's obelisk tags) never move the robot pose. `tagCount` counts each tag of a group that was found. |
+| `limelight(ll, name)`, `limelight(ll, name, megaTag2)` | A `Limelight3A` | The [vision](#vision) leaves under `<name>/` (default `Limelight`): `valid`, `tx`, `ty`, `ta`, `tags`, `tagCount`, the nearest tag's `tagId`, `rangeIn`, `bearingDeg`, `yawDeg`, `latencyMs` (capture, targeting, and staleness), `fps`, `pipeline` (`getPipelineIndex()`), `captureAgeMs` (staleness plus capture and targeting latency, so the capture time is `System.nanoTime()` minus it), and `status` (`OK`, `STALE` after 1 s without a new result, `NO_RESULT`, `DISCONNECTED`, `STOPPED`); with tags in view, the robot pose (`getBotpose()`, or `getBotpose_MT2()` with `megaTag2 = true`) as `Field/<name>` (frame `ftc`), the other MegaTag pose as `Field/<name> MT2` (or `Field/<name> MT1` with `megaTag2 = true`; role `visionPoseAlt`; skipped while it is all zero, which the Limelight reports when it did not compute it), and `stdDevs` of the pose you chose (`getStddevMt1()` or `getStddevMt2()`: x and y in inches, heading in radians). See [MegaTag 1 and MegaTag 2](vision.md#megatag-1-and-megatag-2). |
+| `aprilTags(src, name)`, `aprilTags(src, name, anglesInRadians)`, `aprilTags(src, name, anglesInRadians, visionPortal)` | An `AprilTagProcessor` or a `List` of `AprilTagDetection`; optionally the `VisionPortal` for fps and camera state | The vision leaves under `<name>/` (default `AprilTags`): `valid`, `tags`, `tagCount`, the nearest tag's `tagId`, `rangeIn`, `bearingDeg`, `yawDeg`, `tx` (= −bearing), `ty` (= elevation), `latencyMs`, `fps`, `status`; the robot pose as `Field/<name>` (frame `ftc`) when the SDK computed one (a camera pose set on the processor). The pose comes from the best detection that has a place on the field: a tag group (cluster) before a single tag, and among groups the one with more tags found; then the closest; then the larger decision margin. Tags with no field position (such as a season's obelisk tags) never move the robot pose. `tagCount` counts each tag of a group that was found. It also publishes, for the first 16 detections in list order, the `det/` arrays: `id` (**-1 for a cluster**, which has no id), `x`, `y`, and `z` (the `rawPose` translation in inches: x right, y down, z forward), `yaw`, `pitch`, and `roll` (the `ftcPose` angles in degrees), `margin` (NaN for a cluster), and `rx`, `ry`, and `rh` (that detection's own `robotPose`, NaN when it has none, or no field pose); `cluster` and `clusterPct` for the cluster with the most tags found; and `captureAgeMs` (now minus the newest `frameAcquisitionNanoTime`). When nothing is in view the `det/` arrays keep their last values: read `valid` first. See [AprilTag frames](vision.md#apriltag-frames). |
+| `colorBlobs(blobs, name)` | The `List` from an SDK 12 `ColorBlobLocatorProcessor`'s `getBlobs()` | The vision leaf `valid` (true when at least one blob gave a box this loop) and, for the first 16 blobs in list order, the `box/` arrays under `<name>/box/` (default name `ColorBlobs`): `cx`, `cy`, `w`, `h` (pixels), and `angle` (degrees), from each blob's `getBoxFit()`. The list carries no image size, so call `Kinetic.vision(name).imageSize(width, height).send()` once with the camera resolution. A blob without a readable box is skipped, with one log line. Sort or filter the list first to choose which blobs are sent. |
 | `ftcDashboardPacket(packet)`, `ftcDashboardPacket(packet, prefix)`, `ftcDashboardPacket(packet, prefix, frame)` | An FTC Dashboard `TelemetryPacket` | Each key as a topic (under `<prefix>/` when given), as a number, boolean, or text; `addLine` lines go to the Kinetic log; and the packet's field drawing as `Field/<prefix>/Overlay` (`Field/Dash/Overlay` with no prefix). `frame` is `"ftc"` (the default) or `"pedro"`, for a drawing in Pedro Pathing's coordinates. It does not send the packet to FTC Dashboard. See [FTC Dashboard packets and Road Runner](#ftc-dashboard-packets-and-road-runner). |
 | `roadRunnerPacket(packet)`, `roadRunnerPacket(packet, prefix)` | The `TelemetryPacket` your Road Runner 1.0 action filled in `run(packet)` | `Field/<group>/Pose`, `<group>/Error`, and `Field/<group>/Target` (the group is the prefix, `Dash` by default), in the `ftc` frame |
 | `motor(name, m)`, `motor(name, m, current)` | A `DcMotor`, `DcMotorEx`, `Servo`, or `CRServo` | The same as [`Kinetic.motor`](#mechanisms-and-motors) |
@@ -659,7 +671,28 @@ How every adapter behaves:
 - **Quiet.** `null`, or an object without the expected members, returns at once and logs one warning per adapter and class. A value that cannot be read is skipped, never guessed.
 - **Cheap.** Members are looked up once per class. Reflection boxes each number it reads (a few small objects per call), and some vendor getters allocate (`getDetections()` copies its list).
 - **Frames.** When the adapter's frame matches `Kinetic.setFieldFrame`, the pose goes through `Kinetic.pose`, so `setRobotSize` applies; otherwise the topic carries its own frame.
+- **The vision adapters own their camera's handle.** `limelight`, `aprilTags`, and `colorBlobs` publish through `Kinetic.vision(name)`, and `limelight` and `aprilTags` set that handle to inches, radian pose headings, and frame `ftc` on every call. Leave the units of `Kinetic.vision(name)` alone for a name an adapter publishes, and give color blobs a name of their own (not the name of an AprilTag or Limelight camera), because `valid` would be shared. `aprilTags` reads `getDetections()`, never `getFreshDetections()`, so it takes no frames away from your own code.
 - **Verified against** FTC SDK 12.0 (Pinpoint, OTOS, Limelight 3A, VisionPortal AprilTags, motors) and Pedro Pathing 3.0.1. The Pedro 1.x/2.x, Road Runner, and FTC Dashboard member names come from their published sources; a name that differs in your version only skips that value.
+
+### Vision adapters
+
+Call the vision adapters once per loop, after you read the camera. Each camera gets its own name.
+
+```java
+// Limelight 3A: MegaTag 2 is the main pose, MegaTag 1 is sent beside it as Field/Limelight MT1.
+limelight.updateRobotOrientation(imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES)); // MegaTag 2 needs the heading every loop
+KineticAdapters.limelight(limelight, "Limelight", true);
+
+// A webcam's AprilTags: per-tag arrays under Webcam/det/, a robot pose when the processor has a camera pose.
+KineticAdapters.aprilTags(aprilTag, "Webcam", false, visionPortal);
+
+// A webcam's color blobs: boxes under ColorBlobs/box/. Send the image size once, before the loop.
+Kinetic.vision("ColorBlobs").imageSize(640, 480).send();
+// ...and every loop:
+KineticAdapters.colorBlobs(colorLocator.getBlobs(), "ColorBlobs");
+```
+
+Leave the units of `Kinetic.vision(name)` alone for a name an adapter publishes. To publish detections you computed yourself, use a name of your own with `Kinetic.vision(name).detection(...)` (see [Vision](#vision)). A full OpMode is in `robot/examples/KineticVisionExample.java`.
 
 ### FTC Dashboard packets and Road Runner
 
@@ -851,6 +884,10 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `fps` (`FPS`) | frames/s | `vision(n).fps` | Vision card |
 | `visionStatus` (`VISION_STATUS`) | text | `vision(n).status` → `n/status` | Vision card status line |
 | `visionPose` (`VISION_POSE`) | pose, in inches and radians | `vision(n).robotPose` → `Field/<n>` | Field widget's vision ghost (never its main pose unless it is the only pose) |
+| `visionPoseAlt` (`VISION_POSE_ALT`) | pose, in inches and radians | `vision(n).robotPoseAlt` → `Field/<n> MT1` (the Limelight adapter: `Field/<n> MT2` or `MT1`, whichever pose it did not choose) | Vision page's MegaTag card; Limelight widget's pose rows. Never the Field widget's main pose while another pose exists |
+| `visionStdDevs` (`VISION_STDDEVS`) | `[x, y, heading]`, inches, inches, and radians | `vision(n).stdDevs` → `n/stdDevs` | Limelight widget's std devs row |
+| `visionCaptureAge` (`VISION_CAPTURE_AGE`) | ms | `vision(n).captureAgeMs` → `n/captureAgeMs` | Field widget's vision ghost (fades by it); Camera widget overlays and Vision page (stale rule); Vision page's Health card |
+| `pipelineIndex` (`PIPELINE_INDEX`) | number | `vision(n).pipeline` → `n/pipeline` | Vision page's Limelight card |
 | `targetPose` (`TARGET_POSE`) | pose, in inches and radians, with `meta.frame` | `roadRunnerPacket` → `Field/<group>/Target`; `pedro(follower)` → `Field/<poseName>Target` | Field widget: a dashed outline labeled Target |
 | `poseError` (`POSE_ERROR`) | `[x, y, heading]`, inches, inches, and radians, the target relative to the robot | `roadRunnerPacket` → `<group>/Error` | Field widget: an error readout beside the target |
 | `fieldOverlay` (`FIELD_OVERLAY`) | JSON, a field overlay with a `canvas` list (`meta.group` names the source) | `ftcDashboardPacket` → `Field/<prefix>/Overlay` | Field widget: one **Overlays** layer per group |
@@ -1109,7 +1146,8 @@ public class LimelightTeleOp extends LinearOpMode {
         while (opModeIsActive()) {
             limelight.updateRobotOrientation(imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES)); // MegaTag 2
             // Limelight/valid, tx, ty, ta, tags, tagCount, tagId, rangeIn, bearingDeg, yawDeg, latencyMs, fps,
-            // status, and Field/Limelight (the MegaTag 2 robot pose) for the Field widget's compare ghost
+            // status, pipeline, captureAgeMs, Field/Limelight (the MegaTag 2 robot pose) for the Field widget's compare
+            // ghost, Field/Limelight MT1 (the other pose), and Limelight/stdDevs
             KineticAdapters.limelight(limelight, "Limelight", true);
         }
         limelight.stop();
@@ -1255,17 +1293,34 @@ The Camera widget shows an MJPEG stream that the robot serves at `/camera/<name>
 |---|---|---|
 | **Limelight 3A** on the Control Hub's USB | Nothing: add it to the active hardware configuration as usual. | When the active configuration has a Limelight 3A, Kinetic adds the camera **Limelight** (stream at `/camera/limelight`) and forwards the Limelight web UI to `http://192.168.43.1:5801` and the stream to port 5800. When the configuration has none, there is no Limelight camera and those ports stay closed. |
 | A camera that already serves **MJPEG over HTTP** (an IP camera, or a coprocessor) | `Kinetic.camera("Name", "http://address/stream")` once. | The stream through the robot, with the Camera widget's crosshair and aim marker. |
-| A **USB webcam** used with `VisionPortal` or the SDK AprilTag processor | See below. | Kinetic cannot show its image yet. |
+| A **USB webcam** used with `VisionPortal` or the SDK AprilTag processor | See below. | **No webcam image yet**: Kinetic cannot show its image. |
 | No camera | Nothing. | No camera is listed. |
 
 The Camera widget's **Robot camera** source lists the robot's cameras under **Camera**. **Automatic** (the default) shows a camera your code adds first and the Limelight after it, and tries the next camera when one does not answer; pick a name to always show that camera. A **Custom URL** such as `http://192.168.43.1:5810/camera/<name>` (the name in lowercase, spaces as `-`) also works.
 
-**USB webcams.** A webcam on the Control Hub has no stream address: the FTC SDK hands its frames to `VisionPortal` inside the Robot Controller app, and the Kinetic library has no way to stream those frames yet. Until it does:
+**USB webcams.** A webcam on the Control Hub has no stream address: the FTC SDK hands its frames to `VisionPortal` inside the Robot Controller app, and the Kinetic library has no way to stream those frames yet (**no webcam image yet**). Until it does:
 
-- Send what the camera finds as topics: `KineticAdapters.aprilTags(processor, "Webcam", false, visionPortal)` sends the tags, the nearest tag's range and bearing, and the SDK's robot pose (see [A VisionPortal webcam team](#a-visionportal-webcam-team)), or send your own values with [`Kinetic.vision`](#vision). Widgets show those like any other value, and the Field widget draws the vision pose as a ghost beside the robot's odometry pose.
+- Send what the camera finds as topics: `KineticAdapters.aprilTags(processor, "Webcam", false, visionPortal)` sends the tags, the nearest tag's range and bearing, each detection's position and angles, and the SDK's robot pose (see [A VisionPortal webcam team](#a-visionportal-webcam-team)); `KineticAdapters.colorBlobs(blobs, "ColorBlobs")` sends color blobs as boxes; or send your own values with [`Kinetic.vision`](#vision). Widgets show those like any other value, and the Field widget draws the vision pose as a ghost beside the robot's odometry pose.
 - To see the image, use the Driver Station's camera preview during INIT, or, if your code uses FTC Dashboard, its camera view (`FtcDashboard.getInstance().startCameraStream(visionPortal, fps)`) on **Robot Web Apps**.
 
+**What the robot reports about its cameras.** `hello` and `GET /api/info` list each camera with its `name` and `url`. For a camera the robot serves itself they also carry `live`: `fps` (the highest frame rate among the viewers), `kbps` (the viewers' data rates added up), and `viewers` (the open pictures, Kinetic's own included), counted over the last second. `hello` is a snapshot from when the app connected; `GET /api/info` is current. The Vision page's **Cameras** card reads them (see [Streams and bandwidth](vision.md#streams-and-bandwidth)). View each camera in one tool at a time.
+
 **Changing the Limelight forwarding.** `Kinetic.limelightHost` is the Limelight's address on the hub's USB network. Set it to another address to forward a Limelight there even when the configuration does not list one, or to `null` to turn the Limelight camera and the forwarded ports off even when the configuration has one. Kinetic checks it about once a second and at every INIT, so any place in your code works, for example an `@OnCreateEventLoop` method.
+
+### Limelight REST proxy
+
+While a Limelight 3A is in the active configuration, the robot also forwards a short list of the Limelight's REST requests (its port 5807) at `/limelight/api/<path>` on Kinetic's port. The Vision page's **Limelight** card uses it, so the card's requests all go through the robot. Robot code does not call it: your own code keeps using `Limelight3A`.
+
+| Method and path | What it does |
+|---|---|
+| `GET status` | The Limelight's temperature, CPU use, frame rate, and active pipeline |
+| `GET results` | Its latest results |
+| `GET hwreport` | Its hardware report |
+| `GET pipeline-atindex?index=N` | One pipeline's settings |
+| `POST pipeline-switch?index=N` | Switches the active pipeline (practice only: robot code can switch it back) |
+| `POST capture-snapshot` | Saves a snapshot of the camera image on the Limelight |
+
+Everything else is refused, including every calibration request. Each request has a 2 second connect and a 3 second read limit, and answers over 1 MB are not passed on. Only one request per path runs at a time, and nothing is retried. The answers, such as 403 and 503, are in [Protocol](protocol.md#limelight-rest-proxy). In competition mode the proxy is off.
 
 <a id="topic-names-the-built-in-widgets-look-for"></a>
 
@@ -1290,8 +1345,9 @@ The widget's settings show what it found under **Data source** (for example "Aut
 | **Mechanisms** | `measured`, `setpoint`, `atTarget` | Each mechanism group | `Shooter/VelocityTps`, `Shooter/TargetTps`, `Shooter/AtSpeed` |
 | **Flywheel tuner**, **Shot table**, **Trajectory** | `setpoint`, `measured`, `atTarget`, `targetRange`, and the group's `gain` topics | The shooter group: a mechanism group named like shoot, flywheel, launch, outtake, cannon, or catapult, or the one you pick in **Mechanism** | `Shooter/TargetTps`, `Shooter/VelocityTps`, `Shooter/AtSpeed`, `Shooter/RangeIn`; while connected, other shooter or flywheel topics by name (found automatically) |
 | **PID tuner** | `setpoint`, `measured`, `output`, `error`, and the group's `gain` topics | The group you pick in **Mechanism** | None: choose the topics, or a mechanism |
-| **Vision target (Limelight)** | `visionValid`, `tx`, `ty`, `ta`, `tagIds`, `tagCount`, `tagId`, `targetRange`, `fps`, `latencyMs`, `visionStatus` | The camera group named by its prefix (default `Limelight`), else the first camera group (found automatically) | `<prefix>valid`, `<prefix>tx`, and so on: `Limelight/valid`, `tx`, `ty`, `ta`, `tags`, `tagCount`, `tagId`, `rangeIn`, `fps`, `ageMs` (latency), `status` |
+| **Vision target (Limelight)** | `visionValid`, `tx`, `ty`, `ta`, `tagIds`, `tagCount`, `tagId`, `targetRange`, `fps`, `latencyMs`, `visionStatus`; for its pose and std dev rows, `visionPose`, `visionPoseAlt`, and `visionStdDevs` | The camera group named by its prefix (default `Limelight`), else the first camera group (found automatically) | `<prefix>valid`, `<prefix>tx`, and so on: `Limelight/valid`, `tx`, `ty`, `ta`, `tags`, `tagCount`, `tagId`, `rangeIn`, `fps`, `ageMs` (latency), `status` |
 | **Camera** aim marker | `tx`, `ty` | A camera group | `Limelight/tx`, `Limelight/ty` |
+| **Camera** overlays (tag outlines, blob boxes) | The camera's `det/` and `box/` arrays, `imageW` and `imageH`, `visionValid`, and `visionCaptureAge` | The vision name picked in **Detections from**, else the shown camera's own | `<name>/det/id`, `x`, `y`, `z`, `yaw`, `pitch`, `roll`; `<name>/box/cx`, `cy`, `w`, `h`; `<name>/imageW`, `imageH` |
 | **Field** | Every pose topic; `visionPose` for the vision ghost; `poseSource` or `tagCount` for the pose source | | The main pose is drawn as the first robot; `Field/Vision` is the vision ghost; `Limelight/tagCount`, else `Limelight/valid`, for the pose source |
 | **Auto choices** and the Autos & Field page's **Choosers** panel | Every chooser (`Kinetic.chooser`), under any name | | |
 | **Shot table** (its table) | A `double[][]` tunable | | `SHOT_TABLE`, else a `double[][]` whose name has SHOT, SHOOT, FLYWHEEL, or LAUNCH in it, else a TABLE or LOOKUP `double[][]` in a shooter group (such as `Constants.Shooter`) |
