@@ -3,9 +3,12 @@
 // (globalThis.__kineticAudit).  window.__kineticDriveTuningSeed(step) fills the page's session with one made-up
 // session on the Kinetic follower profile: a forward ramp run (synthetic samples from a simple drivetrain model, analyzed
 // by analyze.ts like a real run), its values accepted and applied live, and a Line validation run before and after the
-// apply.  Then it opens `step`.  The audit uses it to lay out the result card, Apply, and Confirm in every window size
-// and theme without moving a robot; the real flow is walked on the simulator.  Nothing is sent to a robot and nothing is
-// written; generic names only.
+// apply.  Then it opens `step`.  Confirm (item 10 S46) gets a Pedro Pathing 3 session instead, so the path picker shows
+// the team's own follower: a top-speed run accepted and applied, a Kinetic-follower Line run before and after, and a
+// team-follower Curve run before and after (TeamValidate-shaped results, so the along-track and heading rows read "Not
+// measured"); the Curve is the latest run, so Confirm opens on it.  The audit uses it to lay out the result card,
+// Apply, and Confirm in every window size and theme without moving a robot; the real flow is walked on the simulator.
+// Nothing is sent to a robot and nothing is written; generic names only.
 import type { DriveTestKind } from '@shared/protocol';
 import { analyzeRun, type TestRun } from './analyze';
 import { validationMetrics } from './confirmModel';
@@ -56,8 +59,40 @@ function lineRun(scale: number): TestRun {
   return { test: 'VALIDATE', ok: true, message: null, values, columns: ['t', 'ea', 'ec', 'eh'], rows };
 }
 
-function seed(step: DriveStepId): string {
-  drivePage.reset();
+/** A team-follower Curve run (DriveFollowTests.TeamValidate's result shape): smaller errors with better values (`scale`). */
+function teamCurveRun(scale: number): TestRun {
+  const rows: number[][] = [];
+  for (let i = 0; i <= 200; i++) {
+    const t = i * 0.02;
+    const leg = t < 2 ? 0 : 1;
+    rows.push([t, 0, leg, scale * Math.cos(t * 1.6) * 0.9, scale * Math.sin(t * 2.2) * 0.6, scale * Math.sin(t * 1.3) * 2.0, scale * Math.sin(t * 2.6) * 0.7]);
+  }
+  const leg = (k: number, sign: number) => ({
+    leg: k,
+    type: 'curve',
+    endErrorXIn: 0.35 * scale * sign,
+    endErrorYIn: -0.25 * scale,
+    endErrorHeadingDeg: 1.4 * scale * sign,
+    moveS: 1.9 + 0.1 * k,
+    peakCrossIn: 0.9 * scale,
+    rmsCrossIn: 0.42 * scale,
+    overshootIn: 0.3 * scale,
+    settleS: 2.1 + 0.4 * scale,
+    samples: 100,
+  });
+  const values = {
+    run: 'Curve',
+    sizeIn: 48,
+    legs: [leg(0, 1), leg(1, -1)],
+    plannedEnd: { xIn: 0, yIn: 0, headingDeg: 0 },
+    follower: 'pedro3',
+    followerClass: 'Follower',
+  };
+  return { test: 'VALIDATE', ok: true, message: null, values, columns: ['t', 'phase', 'leg', 'ex', 'ey', 'eh', 'cross'], rows };
+}
+
+/** The setup every made-up session uses (generic names). */
+function seedSetup() {
   const setup = blankSetup('mecanum', 'pinpoint', false);
   setup.motors = {
     fl: { name: 'frontLeft', direction: 'REVERSE' },
@@ -67,6 +102,54 @@ function seed(step: DriveStepId): string {
   };
   setup.locNames = { device: 'pinpoint' };
   setup.imu.name = 'imu';
+  return setup;
+}
+
+/** Confirm with the path picker: a Pedro Pathing 3 session, its top speeds applied, and Line and Curve runs before and after. */
+function seedConfirm(): string {
+  drivePage.reset();
+  drivePage.chooseProfile('pedro3', false);
+  drivePage.update({ setup: seedSetup(), safetyChecked: true, setupDone: true }, false);
+  const vmax: TestRun = {
+    test: 'VMAX',
+    ok: true,
+    message: null,
+    values: { test: 'VMAX', forward: { maxVelocity: 61.5, samples: 40, batteryV: 12.8 }, left: { maxVelocity: 47.2, samples: 52, batteryV: 12.7 }, distanceIn: 48 },
+    columns: null,
+    rows: [],
+  };
+  const a = analyzeRun(vmax, { profile: 'pedro3', drive: 'mecanum', localizer: 'pinpoint' });
+  if (!a.ok) return `The made-up top-speed run did not analyze: ${a.reason ?? 'no reason'}`;
+  drivePage.addRun({ test: 'VMAX', variant: 'both', run: vmax, params: {}, stopReason: null });
+  drivePage.accept(a, 'both', [], false);
+
+  const now = Date.now();
+  const runs: { run: TestRun; params: Record<string, unknown>; time: number }[] = [
+    { run: lineRun(1), params: { run: 'Line' }, time: now - 80_000 },
+    { run: teamCurveRun(1), params: { run: 'Curve', follower: 'pedro3' }, time: now - 60_000 },
+    { run: lineRun(0.5), params: { run: 'Line' }, time: now - 10_000 },
+    { run: teamCurveRun(0.45), params: { run: 'Curve', follower: 'pedro3' }, time: now },
+  ];
+  const ids = new Map<number, number>();
+  for (const r of runs) {
+    const rec = drivePage.addRun({ test: 'VALIDATE', variant: r.params.run as string, run: r.run, params: r.params, stopReason: null });
+    ids.set(rec.id, r.time);
+    const m = validationMetrics(r.run.values);
+    if (!m) return `A made-up ${String(r.params.run)} run gave no metrics`;
+    drivePage.addValidation({ run: m.run, time: r.time, metrics: m });
+  }
+  for (const v of a.values) drivePage.logTarget(`ForesightConfig.${v.key}`, { liveBefore: 0, liveApplied: v.value, readBack: v.value, liveTime: now - 40_000 });
+  drivePage.update({ applied: true, applyTime: now - 40_000 }, false);
+  useDrivePage.setState((s) => ({ runs: s.runs.map((r) => (ids.has(r.id) ? { ...r, time: ids.get(r.id)! } : r)) }));
+  const reason = drivePage.goTo('confirm', false);
+  if (reason) useDrivePage.setState({ step: 'confirm' });
+  return 'ok';
+}
+
+function seed(step: DriveStepId): string {
+  if (step === 'confirm') return seedConfirm();
+  drivePage.reset();
+  const setup = seedSetup();
   drivePage.chooseProfile('kinetic', false);
   drivePage.update({ setup, safetyChecked: true, setupDone: true }, false);
 

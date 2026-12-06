@@ -11,7 +11,9 @@ test('RR 1.0 mecanum with drive encoders follows §3.4', () => {
   assert.deepEqual(kinds(o), ['IMU', 'DIRECTIONS', 'PUSH_FORWARD', 'PUSH_LATERAL', 'RAMP_ANGULAR', 'FF_CHECK', 'FEEDBACK', 'VALIDATE']);
   const ramp = o.find((s) => s.test === 'RAMP_ANGULAR');
   assert.deepEqual(ramp.produces, ['kS', 'kV', 'trackWidth']);
-  assert.ok(o.find((s) => s.test === 'FEEDBACK').manual, 'FEEDBACK is manual in Phase 1');
+  const fb = o.find((s) => s.test === 'FEEDBACK');
+  assert.equal(fb.manual, undefined, 'FEEDBACK is a Kinetic run in Phase 2 (item 10 S46), not a manual step');
+  assert.equal(fb.follower, 'rr1', 'through the team’s Road Runner drive');
 });
 
 test('RR 1.0 with dead wheels or Pinpoint follows §3.4', () => {
@@ -83,9 +85,9 @@ test('gating: blocked steps name what is missing and which test gives it', () =>
   assert.equal(g.find((s) => s.test === 'RAMP_FORWARD').state, 'done');
 
   g = gateSteps({ ...ctx, results: ['imu', 'directions', 'inPerTick', 'kS', 'kV', 'lateralInPerTick', 'trackWidth', 'kA', 'wheelPositions'] });
-  const manual = g.find((s) => s.test === 'FEEDBACK');
-  assert.equal(manual.state, 'manual');
-  assert.match(manual.message, /ManualFeedbackTuner/);
+  const run = g.find((s) => s.test === 'FEEDBACK');
+  assert.equal(run.state, 'ready', 'a run the student starts, no longer a manual step');
+  assert.equal(run.message, undefined);
   assert.equal(g.find((s) => s.test === 'VALIDATE').state, 'blocked');
   g = gateSteps({ ...ctx, results: ['imu', 'directions', 'inPerTick', 'kS', 'kV', 'lateralInPerTick', 'trackWidth', 'kA', 'wheelPositions', 'feedback'] });
   assert.equal(g.find((s) => s.test === 'VALIDATE').state, 'ready');

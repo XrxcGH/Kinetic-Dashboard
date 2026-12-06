@@ -29,8 +29,9 @@ then copy `<temp folder>/drive-*.json` here (the other files there are the motor
 
 ## `projects/`
 
-Three made-up FTC projects, one per Phase 1 profile (Pedro Pathing 3, Road Runner 1.0, and the Kinetic follower),
-shaped like each library's quickstart but written against Kinetic's own stand-in classes in `com.kinetic.sim.fakes`.
+Four made-up FTC projects, one per built profile with team-shaped classes (Pedro Pathing 3, Pedro Pathing 2.x, Road
+Runner 1.0, and the Kinetic follower), shaped like each library's quickstart but written against Kinetic's own
+stand-in classes in `com.kinetic.sim.fakes`.
 The `.java` files under `TeamCode/src/main/java/com/kinetic/sim/fakes/<profile>/` are byte-identical copies of
 `robot/sim/test/com/kinetic/sim/fakes/<profile>/`, which the simulator compiles (so a drive test's `testRebuild` can
 build them). Change both together.
