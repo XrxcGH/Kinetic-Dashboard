@@ -178,18 +178,34 @@ test('writeTargets: a file that cannot be saved is reported per target, and the 
 test('writeTargets: project-folder limits, missing files, and Kotlin files', async () => {
   const p = project('limits');
   fs.writeFileSync(path.join(p.java, 'Drive.kt'), 'object Drive { var k = 1.0 }\n');
+  fs.writeFileSync(path.join(p.java, 'Drive.gradle'), 'ext { k = 1.0 }\n');
   const base = { classChain: ['A'], member: 'x', shape: { kind: 'staticField' }, value: 1 };
   const res = await M.writeTargets(p.dir, [
     { ...base, file: '../outside/A.java' },
     { ...base, file: p.rel('Nope.java') },
-    { ...base, file: p.rel('Drive.kt') },
+    { ...base, file: p.rel('Drive.kt'), classChain: ['Drive'], member: 'k', value: 2 },
+    { ...base, file: p.rel('Drive.gradle') },
+    { ...base, file: '../outside/A.kt' },
+    { ...base, file: p.rel('Nope.kt') },
   ], false);
   assert.equal(res[0].status, 'missing');
   assert.match(res[0].error, /outside the project folder/);
   assert.equal(res[1].status, 'missing');
   assert.match(res[1].error, /No file TeamCode[\\/]src[\\/]main[\\/]java[\\/].*Nope\.java in the project/);
-  assert.equal(res[2].status, 'manual');
-  assert.match(res[2].error, /only \.java files/);
+  // a Kotlin target is written like a Java one (INTEROP-SPEC §6.8; DRIVE-TUNING-SPEC §5.6), with its backup
+  assert.equal(res[2].status, 'ok');
+  assert.equal(res[2].ok, true);
+  assert.equal(fs.readFileSync(path.join(p.java, 'Drive.kt'), 'utf8'), 'object Drive { var k = 2.0 }\n');
+  assert.equal(fs.readFileSync(res[2].backup, 'utf8'), 'object Drive { var k = 1.0 }\n');
+  // a file that is neither .java nor .kt is still refused, and nothing is written to it
+  assert.equal(res[3].status, 'manual');
+  assert.equal(res[3].error, 'Kinetic writes only .java and .kt files, so edit Drive.gradle by hand');
+  assert.equal(fs.readFileSync(path.join(p.java, 'Drive.gradle'), 'utf8'), 'ext { k = 1.0 }\n');
+  // a .kt file has the same project-folder limits and missing-file message as a .java file
+  assert.equal(res[4].status, 'missing');
+  assert.match(res[4].error, /outside the project folder/);
+  assert.equal(res[5].status, 'missing');
+  assert.match(res[5].error, /No file TeamCode[\\/]src[\\/]main[\\/]java[\\/].*Nope\.kt in the project/);
   await assert.rejects(() => M.writeTargets('relative/dir', [], true), /must be an absolute path/);
   await assert.rejects(() => M.writeTargets(p.dir, [{ ...base, file: p.rel('A.java'), value: Infinity }], true), /finite number/);
   await assert.rejects(() => M.writeTargets(p.dir, [], true, { baseHashes: [] }), /baseHashes/);
@@ -222,9 +238,12 @@ test('writeTunables: old calls unchanged; a real write backs up first; opts.base
   assert.equal(done[0].backup, file + '.kinetic-bak');
   assert.deepEqual(fs.readFileSync(done[0].backup), beforeWrite);
   assert.ok(fs.readFileSync(file, 'utf8').includes('\tpublic static double kA = 0.004;'));
-  // an unknown class keeps its old message
+  // an unknown class: the message names both places a class can be (.java, and .kt in src/main/java or src/main/kotlin)
   const bad = await M.writeTunables(p.dir, [{ ...change[0], className: 'org.firstinspires.ftc.teamcode.Nope' }], true);
-  assert.equal(bad[0].error, `No .java file for org.firstinspires.ftc.teamcode.Nope under ${path.join(p.dir, 'TeamCode', 'src', 'main', 'java')}`);
+  assert.equal(
+    bad[0].error,
+    `No .java or .kt file for org.firstinspires.ftc.teamcode.Nope under ${path.join(p.dir, 'TeamCode', 'src', 'main', 'java')} or ${path.join(p.dir, 'TeamCode', 'src', 'main', 'kotlin')}`,
+  );
 });
 
 test('backupFile: falls back to the app data folder when the copy beside the file cannot be written', async () => {

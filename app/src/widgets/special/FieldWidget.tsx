@@ -2,7 +2,7 @@
 // markers, a "zero here" reference (drift checks), the start-pose ghost, and odometry vs vision comparison.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { AUTO_TOPICS, type FieldOverlay, type TopicInfo } from '@shared/protocol';
+import { AUTO_TOPICS, roleMetaOf, type DashCanvasOp, type FieldOverlay, type TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
@@ -10,10 +10,10 @@ import { cssVar, SERIES_COLORS, useTheme } from '../../lib/theme';
 import { askText } from '../../components/Modal';
 import { PopupMenu, type MenuEntry } from '../../components/Menu';
 import { useUiScale } from '../../lib/uiScale';
-import { pick, useRankedPoseTopics, useTopicNamesOfKind } from '../../robot/discover';
+import { pick, useRankedPoseTopics, useRoleGroups, useTopicNames, useTopicNamesOfKind } from '../../robot/discover';
 import {
-  aroundCands, chipBox, cornerAnchor, drawChipText, fieldRect, drawInfoBox, drawRobot, frameHeadingToPedro, fromFrame, LABEL_MIN_PX, pedroHeadingToFrame, pedroVectorToFrame,
-  Placer, speedColor, tileName, toField, toFrame, toScreen, type Frame, type Rotation, type View,
+  aroundCands, chipBox, cornerAnchor, drawCanvasOps, drawChipText, fieldRect, drawInfoBox, drawRobot, drawTargetLegend, drawTargetPose, frameHeadingToPedro, fromFrame, LABEL_MIN_PX, pedroHeadingToFrame,
+  pedroVectorToFrame, Placer, readableInk, speedColor, tileName, toField, toFrame, toScreen, type Frame, type Rotation, type View,
 } from '../../field/fieldView';
 import { drawFieldScene, LABEL_FIELD, makeFramePlacer, sceneView, SMALL_FIELD, type FieldScene, type OverlayDraw, type PathDraw, type SceneColors } from '../../field/fieldScene';
 import { fieldPreset } from '../../field/presets';
@@ -43,8 +43,9 @@ import { readExportOptions } from '../../components/export/exportOptions';
 import { makeRouteSheetAdapter, type RouteSheetSource } from '../../components/export/routeSheetAdapter';
 import type { SheetAdapter } from '../../components/export/types';
 import {
-  displayFrameOf, FIELD_DEFAULTS, fieldPoseTopics, fieldSizeOf, ghostCaptureAgeTopic, ghostReadoutText, ghostState, ghostValidTopic, keepOutAlliance,
-  keepOutsFit, inchesText, resolveFieldConfig, robotSizeOf, tilesOf, topicFrameOf, type FieldConfig, type ResolvedFieldConfig,
+  displayFrameOf, FIELD_DEFAULTS, fieldOverlayTopics, fieldPoseTopics, fieldSizeOf, ghostCaptureAgeTopic, ghostReadoutText, ghostState, ghostValidTopic, keepOutAlliance,
+  keepOutsFit, inchesText, OVERLAY_LAYER_ROLES, overlayLayerLabel, overlayLayerPrefixes, overlayLayerShown, overlayPrefixOf, overlayTopicShown, resolveFieldConfig, robotSizeOf, tilesOf,
+  toggleOverlayLayer, topicFrameOf, type FieldConfig, type ResolvedFieldConfig,
 } from './fieldConfig';
 import { CHIP, splitTools, type ToolSpec } from './fieldToolbar';
 import { FieldSettings, useCompareTopic } from './FieldSettings';
@@ -157,7 +158,55 @@ function overlayOf(val: unknown): FieldOverlay | undefined {
       return undefined;
     }
   }
-  return ov && typeof ov === 'object' && Array.isArray((ov as FieldOverlay).ops) ? (ov as FieldOverlay) : undefined;
+  return isOverlay(ov) ? ov : undefined;
+}
+
+/** A parsed FieldOverlay: an `ops` list, or an FTC Dashboard `canvas` list (whose `ops` may be left out). */
+function isOverlay(ov: unknown): ov is FieldOverlay {
+  if (!ov || typeof ov !== 'object') return false;
+  const o = ov as Partial<FieldOverlay>;
+  return Array.isArray(o.ops) || Array.isArray(o.canvas);
+}
+
+/** Topics with an overlay layer of their own (role fieldOverlay and a prefix): each prefix gets a toggle. */
+const isOverlayLayerTopic = (t: TopicInfo) => !!overlayPrefixOf(t);
+
+/** A follower's target pose (kind pose, role targetPose, INTEROP-SPEC §4.4): drawn as a dashed outline, never as a robot. */
+const isTargetPoseTopic = (t: TopicInfo) => t.kind === 'pose' && roleMetaOf(t).role === 'targetPose';
+/** A follower's pose error (role poseError: [x, y, heading] of the target, relative to the robot): a readout row. */
+const isPoseErrorTopic = (t: TopicInfo) => roleMetaOf(t).role === 'poseError';
+
+/**
+ * The group a pose, target, or error topic belongs to: its meta.group, else the folder of "Field/<group>/Target" or
+ * "<group>/Error", else the leaf without a "Target" or "Error" ending (Pedro's "Field/<poseName>Target").
+ */
+function topicGroupOf(name: string, t: TopicInfo | undefined): string {
+  const g = t?.meta?.group;
+  if (typeof g === 'string' && g.trim()) return g.trim();
+  const parts = name.split('/').filter((x) => x && x !== 'Field');
+  if (parts.length > 1) return parts[parts.length - 2];
+  return (parts[0] ?? '').replace(/(Target|Error)$/, '');
+}
+
+/**
+ * One readout row of a pose error (role poseError, `[x, y, heading]`, meta.units like "in, in, rad", meta.relative
+ * "robot" unless it says "field"): how far off and which way, in the topic's units, the heading in degrees.
+ */
+function poseErrorText(group: string, e: readonly number[], t: TopicInfo | undefined): string {
+  const units = typeof t?.meta?.units === 'string' ? t.meta.units.split(',').map((u) => u.trim()) : [];
+  const u = units[0] || 'in';
+  const hu = (units[2] ?? 'rad').toLowerCase();
+  const head = e.length > 2 && Number.isFinite(e[2]) ? (hu.startsWith('deg') || hu === '°' ? e[2] : deg(e[2])) : null;
+  const frame = t?.meta?.relative === 'field' ? 'field frame' : 'robot frame';
+  const who = group ? `${group} pose error` : 'Pose error';
+  const along = `${fx(Math.hypot(e[0], e[1]))} ${u} (x ${fx(e[0])} ${u}, y ${fx(e[1])} ${u}, ${frame})`;
+  return head == null ? `${who}: ${along}` : `${who}: ${along}, heading ${fx(wrapDeg(head))}°`;
+}
+
+/** One FTC Dashboard canvas to draw (FieldOverlay.canvas): its ops and frame ('ftc' unless the overlay names one). */
+interface CanvasDraw {
+  ops: DashCanvasOp[];
+  frame: Frame;
 }
 
 /**
@@ -185,8 +234,9 @@ function viewSheetSources(c: ResolvedFieldConfig, t: ViewTopics): { sources: Rou
   };
   const overlays: OverlayDraw[] = [];
   for (const name of t.overlayTopics) {
+    if (!overlayTopicShown(st.topics[name], c.hiddenOverlays)) continue;
     const ov = overlayOf(st.values[name]);
-    if (ov) overlays.push({ ops: ov.ops, frame: asFieldFrame(ov.frame) ?? frameOfTopic(name) });
+    if (ov && Array.isArray(ov.ops)) overlays.push({ ops: ov.ops, frame: asFieldFrame(ov.frame) ?? frameOfTopic(name) });
   }
   const paths: PathDraw[] = [];
   t.pathTopics.forEach((name, i) => {
@@ -248,12 +298,15 @@ export function useFieldSheetExport(raw: FieldConfig): {
   const topicMap = useRobot((s) => s.topics);
   const autoPaths = useTopicNamesOfKind('path');
   const autoOverlays = useTopicNamesOfKind('field');
+  const layerOverlays = useTopicNames(isOverlayLayerTopic);
   const autoRoutes = useTopicNamesOfKind('route');
   const allRouteTopics = pick(config.routeTopics, autoRoutes);
+  // a target pose is never the robot (the same rule as FieldView's pose list)
+  const targetTopics = useTopicNames(isTargetPoseTopic);
   const topics: ViewTopics = {
-    poseTopics: fieldPoseTopics(config.poseTopics, rankedPoses, compareTopic, topicMap),
+    poseTopics: fieldPoseTopics(config.poseTopics, rankedPoses, compareTopic, topicMap).filter((n) => !targetTopics.includes(n)),
     pathTopics: pick(config.pathTopics, autoPaths),
-    overlayTopics: pick(config.overlayTopics, autoOverlays),
+    overlayTopics: fieldOverlayTopics(pick(config.overlayTopics, autoOverlays), layerOverlays),
     routeTopics: config.showRoute ? allRouteTopics : [],
     allRouteTopics,
   };
@@ -315,10 +368,18 @@ export function FieldView({
   const topicMap = useRobot((s) => s.topics);
   const autoPaths = useTopicNamesOfKind('path');
   const autoOverlays = useTopicNamesOfKind('field');
+  const layerOverlays = useTopicNames(isOverlayLayerTopic);
+  // one toggle per overlay prefix (topics with role fieldOverlay, such as the FTC Dashboard mirror "Field/Dash/Overlay")
+  const layerGroups = useRoleGroups(OVERLAY_LAYER_ROLES);
+  const overlayLayers = useMemo(() => overlayLayerPrefixes(layerGroups), [layerGroups]);
   const autoRoutes = useTopicNamesOfKind('route');
-  const poseTopics = fieldPoseTopics(config.poseTopics, rankedPoses, compareTopic, topicMap);
+  // target poses and pose errors (INTEROP-SPEC §4.4): a target is drawn as a dashed outline, so it is never one of the
+  // robots, even in a typed pose list
+  const targetTopics = useTopicNames(isTargetPoseTopic);
+  const errorTopics = useTopicNames(isPoseErrorTopic);
+  const poseTopics = fieldPoseTopics(config.poseTopics, rankedPoses, compareTopic, topicMap).filter((n) => !targetTopics.includes(n));
   const pathTopics = pick(config.pathTopics, autoPaths);
-  const overlayTopics = pick(config.overlayTopics, autoOverlays);
+  const overlayTopics = fieldOverlayTopics(pick(config.overlayTopics, autoOverlays), layerOverlays);
   const allRouteTopics = pick(config.routeTopics, autoRoutes);
   const routeTopics = config.showRoute ? allRouteTopics : [];
   const [tool, setTool] = useState<Tool>('none');
@@ -351,6 +412,10 @@ export function FieldView({
   const [moreAt, setMoreAt] = useState<{ x: number; y: number } | null>(null);
   const moreBtnRef = useRef<HTMLButtonElement | null>(null);
   const moreClosedAt = useRef(0);
+  /** The "Overlays" menu (one toggle per overlay prefix): where it is open, its chip, and when it last closed. */
+  const [layersAt, setLayersAt] = useState<{ x: number; y: number } | null>(null);
+  const layersBtnRef = useRef<HTMLButtonElement | null>(null);
+  const layersClosedAt = useRef(0);
   const stageRef = useRef<HTMLDivElement>(null);
   /** Per route topic: the progress step last seen and when it changed (for the capped pulse). */
   const progressSeen = useRef(new Map<string, { step: number; t: number }>());
@@ -358,8 +423,8 @@ export function FieldView({
   const poseSrc = useRef<PoseSourceState>({ src: 'unknown', tags: undefined, val: undefined, clock: null, from: '', to: '', t0: 0, text: '' });
   const cfgRef = useRef(config);
   cfgRef.current = config;
-  const listsRef = useRef({ poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic });
-  listsRef.current = { poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic };
+  const listsRef = useRef({ poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic, targetTopics, errorTopics });
+  listsRef.current = { poseTopics, pathTopics, overlayTopics, routeTopics, allRouteTopics, compareTopic, targetTopics, errorTopics };
   /** The vision ghost was drawn in the last frame (it fades and hides with its age, so it redraws while shown). */
   const ghostShown = useRef(false);
   /** The ghost's comparison with the main pose, for the canvas's accessible name ('' = no ghost). */
@@ -415,7 +480,7 @@ export function FieldView({
     if (!ctx) return;
     if (z !== 1) ctx.scale(z, z);
     const c = cfgRef.current;
-    const { poseTopics: poses, pathTopics: paths, overlayTopics: overlays, routeTopics: routes, allRouteTopics, compareTopic: cmpTopic } = listsRef.current;
+    const { poseTopics: poses, pathTopics: paths, overlayTopics: overlays, routeTopics: routes, allRouteTopics, compareTopic: cmpTopic, targetTopics: targets } = listsRef.current;
     const S = fieldSizeOf(c);
     const st = useRobot.getState();
     // Colors from the document (an export passes exportPalette's instead): palette() is paletteFrom(the document,
@@ -431,7 +496,9 @@ export function FieldView({
     const cache = overlayCache.current;
     for (const key of [...cache.keys()]) if (!overlays.includes(key)) cache.delete(key);
     const overlayDraws: OverlayDraw[] = [];
+    const canvasDraws: CanvasDraw[] = [];
     for (const name of overlays) {
+      if (!overlayTopicShown(st.topics[name], c.hiddenOverlays)) continue;
       const val = st.values[name] as FieldOverlay | string | undefined;
       let entry = cache.get(name);
       if (!entry || entry.src !== val) {
@@ -443,12 +510,14 @@ export function FieldView({
             parsed = undefined;
           }
         } else parsed = val;
-        entry = { src: val, ov: parsed };
+        entry = { src: val, ov: isOverlay(parsed) ? parsed : undefined };
         cache.set(name, entry);
       }
       const ov = entry.ov;
-      if (!ov || !Array.isArray(ov.ops)) continue;
-      overlayDraws.push({ ops: ov.ops, frame: asFieldFrame(ov.frame) ?? frameOf(st.topics[name]) });
+      if (!ov) continue;
+      if (Array.isArray(ov.ops) && ov.ops.length) overlayDraws.push({ ops: ov.ops, frame: asFieldFrame(ov.frame) ?? frameOf(st.topics[name]) });
+      // an FTC Dashboard canvas is in the FTC frame unless the overlay names another (INTEROP-SPEC §5)
+      if (Array.isArray(ov.canvas) && ov.canvas.length) canvasDraws.push({ ops: ov.canvas, frame: asFieldFrame(ov.frame) ?? 'ftc' });
     }
 
     // paths (the series color after the pose's when a path has no color of its own)
@@ -529,6 +598,8 @@ export function FieldView({
     const placer = (placerRef.current = makeFramePlacer(w, h, placerRef.current));
     // field, preset, no-go areas, overlays, paths, and routes (field/fieldScene.ts, shared with the PNG export)
     const out = drawFieldScene(ctx, v, colors, placer, scene, { labels: c.routeLabels && fieldPx >= LABEL_FIELD, small });
+    // FTC Dashboard canvases (FieldOverlay.canvas), over the scene and under the robots, text in the same label layout
+    for (const cv of canvasDraws) drawCanvasOps(ctx, v, cv.ops, cv.frame, P, placer, 40);
     const hitLists = out.hits;
     const legendKinds = out.legendKinds;
     /** prio: on small fields only the one line with the lowest prio is kept (0 = measure, 1 = hovered step, 2 =
@@ -624,6 +695,35 @@ export function FieldView({
       ctx.stroke();
       placer.block(rx, ry, 9);
     }
+
+    // target poses (role targetPose): where a follower drives the robot, as a long-dashed outline with a cross at its
+    // center, under the robots, in the color of the pose of its group (INTEROP-SPEC §4.4: Road Runner and Pedro use
+    // opposite colors for target and actual, so the shape, its label, and the "Target" legend entry say which is which)
+    let targetInk = '';
+    targets.forEach((name, k) => {
+      const tv = numArray(st.values[name]);
+      if (!tv || tv.length < 2) return;
+      const topic = st.topics[name];
+      const frame = frameOf(topic);
+      const g = topicGroupOf(name, topic);
+      const lg = g.toLowerCase();
+      const pi = poses.findIndex((n) => topicGroupOf(n, st.topics[n]).toLowerCase() === lg);
+      const color = resolveColorWith(read, topic?.meta?.color, series[(pi >= 0 ? pi : poses.length + k) % series.length]);
+      if (!targetInk) targetInk = color;
+      const [gx, gy] = fromFrame(frame, S, tv[0], tv[1]);
+      drawTargetPose(ctx, v, gx, gy, frameHeadingToPedro(frame, tv[2] ?? 0), {
+        color,
+        P,
+        w: rs.w,
+        l: rs.l,
+        label: c.showLabels ? (g ? `${g} target` : 'Target') : undefined,
+        labelBelow: true,
+        placer,
+        labelPrio: 60,
+        // never pushed onto another label: the legend entry and the shape still say what it is
+        labelOptional: true,
+      });
+    });
 
     // trails + robots
     const now = robotNowMs();
@@ -1070,7 +1170,10 @@ export function FieldView({
         legendKinds.add('fix');
         legendKinds.add('odo');
       }
-      drawLegend(ctx, legendKinds, legendInk, RC, P, w, h, [infoBox, tipBox], { placer, view: v });
+      const legendBox = drawLegend(ctx, legendKinds, legendInk, RC, P, w, h, [infoBox, tipBox], { placer, view: v });
+      // "Target" (dashed outline plus the word) under the route legend, as wide as it, while a target pose is drawn;
+      // its glyph holds 3:1 on the legend panel
+      if (targetInk) drawTargetLegend(ctx, readableInk(targetInk, P.panel, P.text, 3), P, w, h, legendBox, [infoBox, tipBox], { placer, view: v });
     }
 
     // last: every label of the frame, highest priority first (robot labels, the current step, badges, field text, tiles)
@@ -1122,8 +1225,9 @@ export function FieldView({
         if (s.values === p.values) return;
         if (cfgRef.current.showKeepOuts && s.values[AUTO_TOPICS.alliance] !== p.values[AUTO_TOPICS.alliance]) return markDirty();
         // every route topic, also when routes are hidden: a plan's robot size sets the footprint
-        const { poseTopics: poses, pathTopics: paths, overlayTopics: overlays, allRouteTopics: routes } = listsRef.current;
+        const { poseTopics: poses, pathTopics: paths, overlayTopics: overlays, allRouteTopics: routes, targetTopics: targets } = listsRef.current;
         for (const n of poses) if (s.values[n] !== p.values[n]) return markDirty();
+        for (const n of targets) if (s.values[n] !== p.values[n]) return markDirty();
         for (const n of paths) if (s.values[n] !== p.values[n]) return markDirty();
         for (const n of overlays) if (s.values[n] !== p.values[n]) return markDirty();
         for (const n of routes) {
@@ -1154,6 +1258,7 @@ export function FieldView({
     zoom,
     JSON.stringify(config),
     poseTopics.join(),
+    targetTopics.join(),
     compareTopic,
     pathTopics.join(),
     overlayTopics.join(),
@@ -1192,6 +1297,13 @@ export function FieldView({
     // No pose: the state line under the field says so (and why); the accessible name gets the same words.
     if (!rows.length) full.push(st.status === 'connected' || st.source === 'replay' ? 'No robot pose yet' : 'Waiting for the robot');
     if (poseSrc.current.text) rows.push(poseSrc.current.text);
+    // pose errors (role poseError): how far the robot is from its follower's target, in the topic's units
+    for (const name of listsRef.current.errorTopics.slice(0, 2)) {
+      const e = numArray(st.values[name]);
+      if (!e || e.length < 2) continue;
+      const t = st.topics[name];
+      rows.push(poseErrorText(topicGroupOf(name, t), e, t));
+    }
     // the vision ghost while it shows, with its age (VISION V3): a row under the field and in the accessible name, at
     // every field size (the info box on the field shows it only from INFO_POSE_FIELD up).  Once a vision pose has
     // arrived the row stays while the ghost hides (no target, or 1 s old), so the field does not jump by a row each
@@ -1398,6 +1510,21 @@ export function FieldView({
       onClick: () => setConfig({ showKeepOuts: !config.showKeepOuts }),
     });
   }
+  if (overlayLayers.length > 0) {
+    tools.push({
+      key: 'layers',
+      icon: 'sliders',
+      label: 'Overlays',
+      title: 'Overlays: show or hide each drawing the robot code sends for the field, such as an FTC Dashboard field overlay',
+      onClick: () => {
+        // A click on the chip while its menu is open closes the menu (mousedown) and must not reopen it.
+        if (performance.now() - layersClosedAt.current < 250) return;
+        // from the "More tools" menu the chip is not on screen: open under the More tools button
+        const r = (layersBtnRef.current?.isConnected ? layersBtnRef.current : moreBtnRef.current)?.getBoundingClientRect();
+        if (r) setLayersAt({ x: r.left, y: r.bottom + 4 });
+      },
+    });
+  }
   tools.push({
     key: 'export',
     icon: 'download',
@@ -1467,6 +1594,21 @@ export function FieldView({
     setMoreAt(null);
     moreBtnRef.current?.focus();
   };
+  const layerItems: MenuEntry[] = overlayLayers.map((g) => ({
+    label: overlayLayerLabel(g),
+    text: overlayLayerLabel(g),
+    checked: overlayLayerShown(config.hiddenOverlays, g),
+    onSelect: () => setConfig({ hiddenOverlays: toggleOverlayLayer(config.hiddenOverlays, g) }),
+  }));
+  const hasLayers = overlayLayers.length > 0;
+  useEffect(() => {
+    if (!hasLayers) setLayersAt(null);
+  }, [hasLayers]);
+  const closeLayers = () => {
+    layersClosedAt.current = performance.now();
+    setLayersAt(null);
+    (layersBtnRef.current?.isConnected ? layersBtnRef.current : moreBtnRef.current)?.focus();
+  };
 
   return (
     <div ref={rootRef} className={`sp-field ${plan.side ? 'side' : ''} ${flush ? 'pad' : ''}`}>
@@ -1488,6 +1630,19 @@ export function FieldView({
                 aria-haspopup="menu"
                 aria-expanded={!!moreAt}
                 on={!!moreAt}
+                iconOnly={plan.iconOnly}
+                onClick={t.onClick}
+              />
+            ) : t.key === 'layers' ? (
+              <Tool
+                key={t.key}
+                ref={layersBtnRef}
+                icon={t.icon}
+                label={t.label}
+                title={t.title}
+                aria-haspopup="menu"
+                aria-expanded={!!layersAt}
+                on={!!layersAt}
                 iconOnly={plan.iconOnly}
                 onClick={t.onClick}
               />
@@ -1530,6 +1685,9 @@ export function FieldView({
       </div>
       {moreAt && overflowItems.length > 0 && (
         <PopupMenu x={moreAt.x} y={moreAt.y} items={overflowItems} onClose={closeMore} label="More field tools" minWidth={220} />
+      )}
+      {layersAt && layerItems.length > 0 && (
+        <PopupMenu x={layersAt.x} y={layersAt.y} items={layerItems} onClose={closeLayers} label="Overlays" minWidth={220} />
       )}
       <ExportPngDialog adapter={sheet.adapter} open={exportOpen} onClose={() => setExportOpen(false)} />
       <div ref={footRef} className="sp-field-foot" style={footShown ? undefined : { display: 'none' }}>

@@ -1,9 +1,9 @@
 // Store plumbing shared by the panels: edit helpers that carry gesture ids and close them, the robot's physical caps,
 // and the named-command names (suggestions and the "registered" set used for the Unknown flag).
 import { useCallback, useMemo } from 'react';
-import { AUTO_TOPICS, type KAuto, type KPath, type KProject } from '@shared/protocol';
+import { AUTO_COMMAND_SOURCES_TOPIC, AUTO_TOPICS, type KAuto, type KPath, type KProject } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
-import { robotCommandList, useKnownCommandNames } from '../derived';
+import { robotCommandList, robotCommandSources, useKnownCommandNames } from '../derived';
 import { physicalLimits } from '../model';
 import { fileKey, useAutoBuilder, type Selection } from '../store';
 
@@ -70,4 +70,14 @@ export function useCommandSuggestions(): string[] {
     for (const n of used) out.add(n);
     return [...out];
   }, [used, reg]);
+}
+
+/**
+ * The library badge ("FTCLib", "SolversLib", "Ivy", "NextFTC 1") of each robot command from another library, by name
+ * (topics Kinetic/Auto/Commands and Kinetic/Auto/CommandSources).  Empty while every command is Kinetic's.
+ */
+export function useCommandSources(): Map<string, string> {
+  const commands = useRobot((s) => s.values[AUTO_TOPICS.commands]);
+  const sources = useRobot((s) => s.values[AUTO_COMMAND_SOURCES_TOPIC]);
+  return useMemo(() => robotCommandSources(commands, sources), [commands, sources]);
 }

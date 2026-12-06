@@ -9,8 +9,9 @@
 // Colors are inputs (CONTROLLERS-SPEC 8.3): every helper takes a Palette (and drawOp a token reader for topic colors),
 // so the same code draws the screen (paletteFrom(cssVar, ...)) and an export (exportPalette(theme, accent)).  Nothing
 // here reads the document's styles; only speedColor (live trails and the Auto Builder) looks at the theme.
-import type { FieldOp } from '@shared/protocol';
+import type { DashCanvasOp, FieldOp } from '@shared/protocol';
 import { auditDot, auditFrame, auditPath, auditText, canvasAuditOn } from '../lib/canvasAudit';
+import { blendOver, parseCanvasColor, resolveCanvasOps, type CanvasPrim } from './canvasOps';
 import { monoFont, resolveColorWith, uiFont, withAlpha, type Palette, type TokenReader } from '../lib/canvas';
 import { frameHeadingToPedro, framePointToPedro, pedroHeadingToFrame, pedroPointToFrame, pedroVectorToFrame, type FieldFrame } from './routePlan';
 
@@ -944,12 +945,18 @@ export class Placer {
 
 // ------------------------------------------------------------------------------------------------ colors
 
-function rgbOf(c: string): [number, number, number] | null {
+/**
+ * [r, g, b] (0 to 255) of a CSS color written as #rgb, #rgba, #rrggbb, #rrggbbaa, rgb(), or rgba(); null for anything
+ * else (named colors, hsl(), color-mix()).  The alpha of #rgba and #rrggbbaa is dropped: readableInk returns an opaque
+ * color, so only the color itself counts (FieldDraw and FTC Dashboard drawings send #rrggbbaa).  Self-contained (no
+ * module names inside), so tests/rgbOf.test.mjs can load it from this file's text.
+ */
+export function rgbOf(c: string): [number, number, number] | null {
   const s = c.trim();
-  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(s);
+  const m = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(s);
   if (m) {
     let h = m[1];
-    if (h.length === 3) h = h.split('').map((ch) => ch + ch).join('');
+    if (h.length <= 4) h = h.split('').map((ch) => ch + ch).join('');
     return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
   }
   const f = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(s);
@@ -1254,7 +1261,16 @@ export interface RobotStyle {
    * usually sits right under the live robot): it is never forced onto another label.  Default: always shown.
    */
   labelOptional?: boolean;
+  /**
+   * A follower's target pose (role targetPose, INTEROP-SPEC §4.4): a long-dashed outline with no fill, a heavier dashed
+   * front edge, and a cross at the center instead of the dot, so it reads as "where the robot should be" by its shape
+   * and its "Target" legend entry, never by color alone (WCAG 1.4.1).
+   */
+  target?: boolean;
 }
+
+/** The dash of a target pose's outline (drawRobot's `target`); the legend glyph uses about half of it, [4, 2.5]. */
+export const TARGET_DASH: readonly number[] = [8, 4];
 
 /** Robot outline (pose in pedro inches, heading in radians, 0 = +x). */
 export function drawRobot(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, h: number, st: RobotStyle) {
@@ -1275,7 +1291,21 @@ export function drawRobot(ctx: CanvasRenderingContext2D, v: View, x: number, y: 
     else ctx.lineTo(sx, sy);
   });
   ctx.closePath();
-  if (st.ghost) {
+  if (st.target) {
+    ctx.setLineDash(TARGET_DASH as number[]);
+    ctx.strokeStyle = st.color;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // front edge, heavier and still dashed (the heading reads without the arrow too)
+    const [f0x, f0y] = toScreen(v, ...pts[0]);
+    const [f1x, f1y] = toScreen(v, ...pts[1]);
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(f0x, f0y);
+    ctx.lineTo(f1x, f1y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  } else if (st.ghost) {
     ctx.setLineDash([5, 5]);
     ctx.strokeStyle = st.color;
     ctx.lineWidth = 2;
@@ -1303,15 +1333,25 @@ export function drawRobot(ctx: CanvasRenderingContext2D, v: View, x: number, y: 
   const [ex, ey] = toScreen(v, x + c * hl * 0.9, y + s * hl * 0.9);
   ctx.lineWidth = 2;
   arrow(ctx, sx, sy, ex, ey, st.color, 6);
-  ctx.beginPath();
-  ctx.arc(sx, sy, 2.5, 0, Math.PI * 2);
-  ctx.fill();
-  auditDot(ctx, sx, sy, 2.5, 'field:robot');
+  if (st.target) {
+    // a cross at the target point (the live robot has a dot there)
+    ctx.beginPath();
+    ctx.moveTo(sx - 4, sy - 4);
+    ctx.lineTo(sx + 4, sy + 4);
+    ctx.moveTo(sx + 4, sy - 4);
+    ctx.lineTo(sx - 4, sy + 4);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.arc(sx, sy, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  auditDot(ctx, sx, sy, st.target ? 4 : 2.5, 'field:robot');
   const r = (Math.max(st.w, st.l) / 2) * v.scale * 1.05;
   const pl = st.placer;
   if (pl) {
     const reach = (Math.hypot(st.w, st.l) / 2) * v.scale;
-    pl.soft(sx, sy, reach, st.ghost ? 2 : 5);
+    pl.soft(sx, sy, reach, st.ghost || st.target ? 2 : 5);
     pl.block(sx, sy, 3);
     pl.block(ex, ey, 4);
   }
@@ -1370,6 +1410,142 @@ export function drawRobot(ctx: CanvasRenderingContext2D, v: View, x: number, y: 
     auditText(ctx, label, lx, ly, 'field:robot');
   }
   ctx.restore();
+}
+
+/**
+ * A follower's target pose (role targetPose, INTEROP-SPEC §4.4) at (x, y, h) in pedro inches and radians: drawRobot's
+ * `target` outline (long dashes, no fill, heavier dashed front edge, a cross at the center) with its label on a chip.
+ */
+export function drawTargetPose(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, h: number, st: Omit<RobotStyle, 'target' | 'ghost' | 'dash'>) {
+  drawRobot(ctx, v, x, y, h, { ...st, target: true });
+}
+
+// ------------------------------------------------------------------------------------------------ target legend
+
+/** The words of the target pose's legend entry (next to its dashed glyph: the shape and the word, never color alone). */
+export const TARGET_LEGEND_TEXT = 'Target';
+
+/**
+ * Where the one-row "Target" legend box goes (bw x bh on a w x h canvas).  With the route legend's box `main`: right
+ * under it (over it when `main` sits in the lower half, the other side when that does not fit), on the same side edge,
+ * so the two read as one legend.  Otherwise (or when neither fits): the corner spot of `corners` with the lowest
+ * `cost` (the corner order breaking ties).  A box must stay 4 px inside the canvas and off every `avoid` box (pass
+ * `main` there too); null when nothing fits, so the entry is left out rather than clipped.  Self-contained (no module
+ * names inside), so tests/targetLegend.test.mjs can load it from this file's text.
+ */
+export function legendStackBox(
+  main: BoxRect | null,
+  bw: number,
+  bh: number,
+  w: number,
+  h: number,
+  avoid: readonly (BoxRect | null | undefined)[],
+  corners: readonly (readonly [number, number])[],
+  cost?: (r: BoxRect) => number,
+): BoxRect | null {
+  const fits = (r: BoxRect) =>
+    r.x >= 4 &&
+    r.y >= 4 &&
+    r.x + r.w <= w - 4 &&
+    r.y + r.h <= h - 4 &&
+    !avoid.some((a) => !!a && r.x < a.x + a.w && r.x + r.w > a.x && r.y < a.y + a.h && r.y + r.h > a.y);
+  if (main) {
+    const x = main.x + main.w / 2 > w / 2 ? main.x + main.w - bw : main.x;
+    const below = { x, y: main.y + main.h + 4, w: bw, h: bh };
+    const above = { x, y: main.y - 4 - bh, w: bw, h: bh };
+    const order = main.y + main.h / 2 < h / 2 ? [below, above] : [above, below];
+    for (const r of order) if (fits(r)) return r;
+  }
+  let best: BoxRect | null = null;
+  let bestCost = Infinity;
+  corners.forEach(([x, y], i) => {
+    const r = { x, y, w: bw, h: bh };
+    if (!fits(r)) return;
+    const k = (cost ? cost(r) : 0) + i * 0.5;
+    if (k < bestCost) {
+      bestCost = k;
+      best = r;
+    }
+  });
+  return best;
+}
+
+/**
+ * The "Target" legend entry of the Field widget (target poses, INTEROP-SPEC §4.4): a one-row box styled like the route
+ * legend (field/routeDraw.ts drawLegend: 11 px text, 18 px row, 7 px padding) with a small dashed robot outline in `ink`
+ * and the word.  It is stacked on the route legend's box `main` (as wide as it) or, without one, put in the least
+ * crowded field corner; registered in the placer; nothing is drawn (null) when it cannot fit.
+ */
+export function drawTargetLegend(
+  ctx: CanvasRenderingContext2D,
+  ink: string,
+  P: Palette,
+  w: number,
+  h: number,
+  main: BoxRect | null,
+  avoid: readonly (BoxRect | null | undefined)[],
+  opts: { placer?: Placer; view?: View } = {},
+): BoxRect | null {
+  const rowH = 18;
+  const pad = 7;
+  const glyphW = 22;
+  ctx.save();
+  ctx.font = uiFont(11, 600);
+  const own = glyphW + ctx.measureText(TARGET_LEGEND_TEXT).width + pad * 2;
+  const bw = Math.ceil(Math.max(own, main ? main.w : 0));
+  const bh = rowH + pad * 2 - 2;
+  const v = opts.view;
+  const corners: [number, number][] = v
+    ? (['tl', 'bl', 'tr', 'br'] as const).map((k): [number, number] => {
+        const [ax, ay] = cornerAnchor(v, w, h, k, 8);
+        return [k[1] === 'l' ? ax : ax - bw, k[0] === 't' ? ay : ay - bh];
+      })
+    : [
+        [8, 8],
+        [8, h - 8 - bh],
+      ];
+  const pl = opts.placer;
+  const at = legendStackBox(main, bw, bh, w, h, main ? [...avoid, main] : avoid, corners, pl ? (r) => pl.areaCost(r) : undefined);
+  if (!at) {
+    ctx.restore();
+    return null;
+  }
+  ctx.fillStyle = withAlpha(P.panel, 0.94);
+  ctx.strokeStyle = P.borderStrong;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(at.x, at.y, at.w, at.h, P.radius);
+  ctx.fill();
+  ctx.stroke();
+  // the glyph: a small robot outline, long-dashed, front edge heavier (right), a cross at its center
+  const gx = at.x + pad + 10;
+  const gy = at.y + pad + rowH / 2 - 1;
+  ctx.strokeStyle = ink;
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4, 2.5]);
+  ctx.strokeRect(gx - 7, gy - 5, 14, 10);
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(gx + 7, gy - 5);
+  ctx.lineTo(gx + 7, gy + 5);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(gx - 2.5, gy - 2.5);
+  ctx.lineTo(gx + 2.5, gy + 2.5);
+  ctx.moveTo(gx + 2.5, gy - 2.5);
+  ctx.lineTo(gx - 2.5, gy + 2.5);
+  ctx.stroke();
+  ctx.font = uiFont(11, 600);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = P.text;
+  ctx.fillText(TARGET_LEGEND_TEXT, at.x + pad + glyphW, gy + 0.5);
+  ctx.restore();
+  pl?.box(at, 4);
+  return at;
 }
 
 /** The colors drawOp takes: the theme Palette, and the token reader for topic colors like "--accent". */
@@ -1514,6 +1690,164 @@ export function drawOp(
     }
   }
   ctx.restore();
+}
+
+// ------------------------------------------------------------------------------------------------ FTC Dashboard canvas
+
+/** The shapes of one canvas op list, kept per list (the Field widget keeps a parsed overlay per value). */
+const canvasCache = new WeakMap<readonly DashCanvasOp[], CanvasPrim[]>();
+/** CSS colors (named colors included) as the canvas reads them back: '#rrggbb' or 'rgba(...)'; '' = not a color. */
+const cssColorCache = new Map<string, string>();
+const NOT_A_COLOR = '#010203';
+
+function cssColorOf(ctx: CanvasRenderingContext2D, c: string): string {
+  const hit = cssColorCache.get(c);
+  if (hit !== undefined) return hit;
+  let out = '';
+  if (parseCanvasColor(c)) out = c;
+  else {
+    ctx.save();
+    ctx.fillStyle = NOT_A_COLOR;
+    ctx.fillStyle = c;
+    const got = String(ctx.fillStyle);
+    ctx.restore();
+    out = got.toLowerCase() === NOT_A_COLOR && c.toLowerCase() !== NOT_A_COLOR ? '' : got;
+  }
+  if (cssColorCache.size > 200) cssColorCache.clear();
+  cssColorCache.set(c, out);
+  return out;
+}
+
+/** The alpha inside a CSS color ("#4caf507a", "rgba(...)", named colors 1). */
+function colorAlpha(ctx: CanvasRenderingContext2D, c: string): number {
+  return parseCanvasColor(cssColorOf(ctx, c))?.[3] ?? 1;
+}
+
+/**
+ * The color a canvas shape draws in: its own color (with `alpha` times the color's own alpha) laid over the field tile,
+ * then moved toward the theme text color just enough for `min`:1 on both the tile and the mat (readableInk), so any
+ * team's drawing holds WCAG AA contrast in both themes.  A string that is not a color becomes the text color.
+ * `fold` false keeps the color opaque (a fill, whose alpha and color alpha the caller applies as globalAlpha, once).
+ */
+function canvasInk(ctx: CanvasRenderingContext2D, color: string, alpha: number, P: Palette, min: number, fold = true): string {
+  const rgba = parseCanvasColor(cssColorOf(ctx, color));
+  if (!rgba) return P.text;
+  const tile = parseCanvasColor(P.fieldTile);
+  const base = blendOver(rgba, tile ?? rgba, tile && fold ? alpha * rgba[3] : 1);
+  return readableInk(readableInk(base, P.fieldTile, P.text, min), P.fieldBg, P.text, min);
+}
+
+/**
+ * Draws an FTC Dashboard canvas (FieldOverlay.canvas, INTEROP-SPEC §6.3) on the view.  The ops go through the state
+ * machine in canvasOps.ts (stroke, fill, width, alpha, and a transform whose parts replace each other; page-frame
+ * mapping; stroke: false fills; splines at 32 samples); shapes are in the overlay's `frame`, page-frame shapes in the
+ * FTC frame.  Lines and outlines hold 3:1 against the field (drawn opaque, their alpha folded into the color), fills keep
+ * their alpha, and text holds 4.5:1 on its chip.  With a placer, every shape is registered there and every text op
+ * becomes a label placed around its anchor, so it avoids the structure and the other labels like every other field
+ * label.  `prio`: the label priority in the placer (the robot's own overlays 40).
+ */
+export function drawCanvasOps(
+  ctx: CanvasRenderingContext2D,
+  v: View,
+  ops: readonly DashCanvasOp[],
+  frame: Frame | undefined,
+  P: Palette,
+  placer?: Placer,
+  prio = 40,
+) {
+  let prims = canvasCache.get(ops);
+  if (!prims) {
+    prims = resolveCanvasOps(ops, { minTextPx: LABEL_MIN_PX }).prims;
+    canvasCache.set(ops, prims);
+  }
+  const audit = canvasAuditOn();
+  for (const p of prims) {
+    const f: Frame | undefined = p.page ? 'ftc' : frame;
+    ctx.save();
+    if (p.kind === 'text') {
+      const [x, y] = fromFrame(f, v.S, p.x, p.y);
+      const [sx, sy] = toScreen(v, x, y);
+      const font = uiFont(p.size, 600);
+      const panel = P.panel;
+      const base = canvasInk(ctx, p.color, 1, P, 3);
+      const color = readableInk(base, panel, P.text);
+      if (placer) {
+        const b = chipBox(ctx, font, p.text, 4, 1);
+        const text = p.text;
+        placer.label({
+          prio,
+          w: b.w,
+          h: b.h,
+          text: b.text,
+          em: p.size,
+          group: 'field:canvas',
+          cands: anchorCands(sx, sy, b.w, b.h, placer),
+          lineCost: 0.5,
+          maxCost: 3,
+          draw: (box) => drawChipText(ctx, text, box, { font, color, bg: panel, border: withAlpha(base, 0.45), padX: 4, padY: 1, radius: 4, src: 'field:canvas' }),
+        });
+      } else {
+        ctx.font = font;
+        ctx.fillStyle = color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(p.text, sx, sy);
+        auditText(ctx, p.text, sx, sy, 'field:canvas');
+      }
+      ctx.restore();
+      continue;
+    }
+    // strokes: opaque, their alpha folded into the color; fills: the opaque color, drawn at alpha times its own alpha
+    const ink = canvasInk(ctx, p.color, p.alpha, P, 3, !p.fill);
+    ctx.lineWidth = Math.max(1, p.width);
+    ctx.strokeStyle = ink;
+    ctx.fillStyle = ink;
+    if (p.fill) ctx.globalAlpha = Math.max(0, Math.min(1, p.alpha * colorAlpha(ctx, p.color)));
+    if (p.kind === 'circle') {
+      const [x, y] = fromFrame(f, v.S, p.x, p.y);
+      const [sx, sy] = toScreen(v, x, y);
+      const rpx = Math.max(1, p.r * v.scale);
+      ctx.beginPath();
+      ctx.arc(sx, sy, rpx, 0, Math.PI * 2);
+      if (p.fill) ctx.fill();
+      else ctx.stroke();
+      if (audit && rpx <= 12) auditDot(ctx, sx, sy, rpx, 'field:canvas');
+      if (placer) {
+        if (rpx <= 13) placer.block(sx, sy, rpx + 1);
+        else placer.soft(sx, sy, rpx, 1);
+      }
+    } else {
+      const scr: number[] = [];
+      let x0 = Infinity;
+      let y0 = Infinity;
+      let x1 = -Infinity;
+      let y1 = -Infinity;
+      for (let i = 0; i + 1 < p.pts.length; i += 2) {
+        const [x, y] = fromFrame(f, v.S, p.pts[i], p.pts[i + 1]);
+        const [sx, sy] = toScreen(v, x, y);
+        scr.push(sx, sy);
+        x0 = Math.min(x0, sx);
+        x1 = Math.max(x1, sx);
+        y0 = Math.min(y0, sy);
+        y1 = Math.max(y1, sy);
+      }
+      ctx.beginPath();
+      for (let i = 0; i + 1 < scr.length; i += 2) {
+        if (i === 0) ctx.moveTo(scr[i], scr[i + 1]);
+        else ctx.lineTo(scr[i], scr[i + 1]);
+      }
+      if (p.closed) ctx.closePath();
+      if (p.fill) ctx.fill();
+      else ctx.stroke();
+      if (audit) auditPath(ctx, scr, p.closed, 'field:canvas');
+      if (placer) {
+        // a small filled shape reads as a mark (labels stay off it); anything else as lines (a hairline matters less)
+        if (p.fill && x1 - x0 <= 26 && y1 - y0 <= 26) placer.block((x0 + x1) / 2, (y0 + y1) / 2, Math.max(x1 - x0, y1 - y0) / 2);
+        else placer.path(scr, p.closed, p.width <= 1 ? 0.4 : 1);
+      }
+    }
+    ctx.restore();
+  }
 }
 
 /** A line broken at its spaces into lines at most maxW wide (a single word wider than that stays whole). */

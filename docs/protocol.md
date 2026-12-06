@@ -34,14 +34,14 @@ Every HTTP answer carries `Access-Control-Allow-Origin: *`, so any page can read
 
 Topics under `Field/` carry a `kind` that tells the Field widget how to draw them. Units are inches and radians (counter-clockwise, 0 along the frame's +x). Their `meta` carries only what the robot code set:
 
-- `meta.frame`, after `Kinetic.setFieldFrame(...)`: `pedro` (Pedro Pathing: origin at the corner of the red alliance wall and the audience side, +x toward blue, +y away from the audience, 0 to 144 in) or `ftc` (the official FTC field frame: origin at the field center, +y from the red wall toward blue, +x at right angles to it, -72 to 72 in). The two are turned 90 degrees apart: x<sub>pedro</sub> = y<sub>ftc</sub> + 72, y<sub>pedro</sub> = 72 − x<sub>ftc</sub>, heading<sub>pedro</sub> = heading<sub>ftc</sub> − 90° (with half the field size for 72), like Pedro Pathing's `FTCCoordinates`. Without `meta.frame` the Field widget uses its **Frame** setting (**Automatic** = Pedro). See [Field frames](robot-api.md#field-frames).
+- `meta.frame`, after `Kinetic.setFieldFrame(...)`: `pedro` (Pedro Pathing: origin at the corner of the red alliance wall and the audience side, +x toward blue, +y away from the audience, 0 to 144 in) or `ftc` (the FTC field frame of the DECODE season: origin at the field center, +y from the red wall toward blue, +x toward the audience wall, -72 to 72 in; poses from the CENTERSTAGE and INTO THE DEEP seasons are turned 180 degrees from it). The two are turned 90 degrees apart: x<sub>pedro</sub> = y<sub>ftc</sub> + 72, y<sub>pedro</sub> = 72 − x<sub>ftc</sub>, heading<sub>pedro</sub> = heading<sub>ftc</sub> − 90° (with half the field size for 72), like Pedro Pathing's `FTCCoordinates`. Without `meta.frame` the Field widget uses its **Frame** setting (**Automatic** = Pedro). See [Field frames](robot-api.md#field-frames).
 - `meta.robot`, after `Kinetic.setRobotSize(width, length)`: the robot footprint `{ "w": 17.62, "l": 17.8 }` in inches, which the Field widget draws unless the user set a size.
 
 | Kind | Type | Value |
 |---|---|---|
 | `pose` | `double[]` | `[x, y, heading, tags?]`. The optional 4th number is the count of AprilTags the pose is checked against right now: `1` or more = **tag fix** (the true location), `0` = **odometry only** (an estimate), absent = unknown. |
 | `path` | `double[]` | `[x0, y0, x1, y1, ...]`. |
-| `field` | `json` | An overlay drawing (`FieldOverlay`). |
+| `field` | `json` | An overlay drawing (`FieldOverlay`): `ops`, Kinetic's own shapes, or a `canvas` list of FTC Dashboard operations (see [Topics from other libraries](#topics-from-other-libraries)). |
 | `route` | `json` | A planned autonomous route (`RoutePlan`, below). |
 
 When a pose has no 4th number, the Field widget may read the tag count from another topic instead (its **Tags topic** setting; by default `Limelight/tagCount`, else `Limelight/valid`). A number counts as itself, `true`/`false` as 1/0, and an array (tag IDs) as its length.
@@ -133,6 +133,7 @@ A topic's `meta` (in `topics`, `announce`, and `/api/topics`) can carry these ke
 | Mechanism (`Kinetic.mechanism`, `motor`, `pidf`) | `setpoint`, `measured`, `output`, `atTarget`, `error`, `position`, `velocity`, `current`, `gain`, `appliedVolts` (the volts the controller applies, V), `goal` (the final target of a profiled move; equals the setpoint without a profile), `mechanismView` (reserved for a mechanism drawing) |
 | Drive and odometry (`Kinetic.drive`, `odometry`) | `wheelPower`, `wheelVelocity`, `chassisSpeeds`, `chassisCommand`, `heading`, `poseSource` |
 | Vision (`Kinetic.vision`) | `visionValid`, `tx`, `ty`, `ta`, `tagIds`, `tagCount`, `tagId`, `targetRange`, `bearing`, `tagYaw`, `latencyMs`, `fps`, `visionStatus`, `visionPose` (a `pose` topic) |
+| Path following, drawings, and commands (the adapters for other FTC libraries) | `targetPose` (a `pose` topic: the pose a follower drives to), `poseError` (`[x, y, heading]`, the target relative to the robot), `fieldOverlay` (a `field` topic with a `canvas` list), `commandsRunning` (a list of text), `commandEvent` (text such as `start ScoreHigh`) |
 | Power and status (`Kinetic.battery`, `status`) | `batteryVolts`, `status`, `statusLevel`, `loopTime` (one OpMode loop, ms), `hubWarnings` (the hubs' current warnings, a list of text) |
 | Game pieces | `gamePiece` (true while the robot holds one) |
 | Game counts (the [Practice Match](practice-match.md) page scores them with the [season pack](seasons.md)) | `heldCount` (pieces held now), `launchCount` and `scoreCount` (start at 0 and never go down during an OpMode; the app ignores a decrease) |
@@ -141,6 +142,25 @@ A topic's `meta` (in `topics`, `announce`, and `/api/topics`) can carry these ke
 What each role means, and which call sends it, is in [Roles](robot-api.md#roles).
 
 **How the app finds a topic.** For each value a widget needs and the user has not chosen: the topics with the role, within the widget's `group` when it has one (read-only topics before writable ones except for `gain`, then shorter names, then A to Z); then the older names in `ROLE_FALLBACK_NAMES` (`Robot/Battery`, `Robot/LoopMs`, `Robot/Status`, `Robot/StatusLevel`, `Drive/HeadingDeg`, `Field/Vision`, the `Shooter/` names `TargetTps`, `VelocityTps`, `AtSpeed`, and `RangeIn`, `Shooter/Shots` for `launchCount`, and the `Limelight/` leaves `valid`, `tx`, `ty`, `ta`, `tags`, `tagCount`, `tagId`, `rangeIn`, `fps`, `ageMs` for `latencyMs`, and `status`); then, for a few widgets, a name pattern or the main pose. A user's choice always wins. See [How widgets find your data](robot-api.md#how-widgets-find-your-data).
+
+## Topics from other libraries
+
+The adapters in `com.kinetic.adapt` (and `KineticTelemetry`) publish these topics from other FTC libraries. Names in angle brackets are chosen by the robot code; the roles are in [Roles and topic meta](#roles-and-topic-meta).
+
+| Topic | Kind, type, and role | Sent by |
+|---|---|---|
+| `Telemetry/<name>` | number | A bare `addLine("name: number")` line (`KineticTelemetry`, on by default, at most 64 names per OpMode), and a NextFTC telemetry key (`KineticNextFtc.telemetry()`: the leading `/` dropped, numbers, booleans, number arrays, and text kept as such). A `/` inside a name is sent as a division slash (`∕`). A caption, a number line, and a NextFTC key with the same name share one topic, and the last write wins. |
+| `<prefix>/<key>` | number, boolean, or text | `KineticAdapters.ftcDashboardPacket(packet, prefix)`: each key of an FTC Dashboard packet (no prefix: the bare key). |
+| `Field/<prefix>/Overlay` (`Field/Dash/Overlay` with no prefix) | kind `field`, type `json`, role `fieldOverlay`, `meta.group` = the prefix | `ftcDashboardPacket`: a `FieldOverlay` with a `canvas` list of FTC Dashboard's operations (circle, polygon, polyline, stroke, fill, strokeWidth, alpha, translate, rotation, scale, text, grid, spline; images are skipped). The units are inches and radians, and the frame is `ftc` unless the call said `pedro`. At most 2,000 operations. The app draws one layer per `group`. |
+| `Field/<group>/Pose` | kind `pose`, `meta.frame` `ftc` | `KineticAdapters.roadRunnerPacket(packet, group)` (`Dash` when no group is given). |
+| `<group>/Error` | `double[]` `[x, y, heading]`, role `poseError`, `meta.relative` `robot` | `roadRunnerPacket`: the target relative to the robot, in inches, inches, and radians. |
+| `Field/<group>/Target` | kind `pose`, role `targetPose`, `meta.frame` `ftc` | `roadRunnerPacket`: the trajectory's target pose. |
+| `Field/<poseName>Target` | kind `pose`, role `targetPose`, `meta.frame` `pedro`, `meta.group` = the pose name | `KineticAdapters.pedro(follower)`, while the follower has a path. |
+| `Commands/Running` | `string[]`, role `commandsRunning` | `KineticFtcLib.commandScheduler(scheduler)`: the names of the commands running now. |
+| `Commands/Event` | string, role `commandEvent` | `commandScheduler`: the latest event, `start <Name>`, `finish <Name>`, or `interrupt <Name>`. When several happen in one loop, the last is published. |
+| `<name>/Setpoint`, `Measured`, `Error`, `AtTarget`, `Goal`, `kP`, `kI`, `kD`, `kF`, and for motors `kS`, `kV`, `kA`, and `Position/kP` | numbers and a boolean with their mechanism roles; the gains are writable with `meta.gain` | `KineticFtcLib.ftclibMotor` and `pidController`. |
+| `Field/<poseName>`, `<poseName>/HeadingDeg` | kind `pose` in the code's frame; role `heading` | `KineticFtcLib.ftclib(odometry, poseName, units)`. |
+| `Kinetic/Auto/CommandSources` | `string[]` | The auto runner (see [Runtime topics](#runtime-topics)). |
 
 ## Robot to app
 
@@ -354,7 +374,7 @@ When the user types no port, the app tries the port that worked last time for th
 
 ## Tunables
 
-`tunables` lists every group with its fields (`id` is `<Group>.<FIELD>`, plus `type`, `value`, `defaultValue`, `saved`, `modified`, and `readOnly`). A field with `@KineticTunable` also carries these keys, flat on the field (not nested under `meta`): `label`, `units`, `min`, `max`, `step`, `description`, `role` (such as `gain` or `setpoint`), `declared` (true when the annotation is present and its range is valid), and `whileRunning` (false: the robot refuses a change while an OpMode is running). A class with `@KineticTunable` carries `label` and `description` on its group. The robot enforces `min` and `max`: a `tune` or a saved value outside them gets a `result` with a readable `error`.
+`tunables` lists every group with its fields (`id` is `<Group>.<FIELD>`, plus `type`, `value`, `defaultValue`, `saved`, `modified`, and `readOnly`). A field with `@KineticTunable` also carries these keys, flat on the field (not nested under `meta`): `label`, `units`, `min`, `max`, `step`, `description`, `role` (such as `gain` or `setpoint`), `declared` (true when the annotation is present and its range is valid), and `whileRunning` (false: the robot refuses a change while an OpMode is running). Every field also carries `source`, where the robot found it: `kinetic` (absent means the same), `ftcDashboard` (an FTC Dashboard `@Config` class, from `Kinetic.tunablesFromAnnotations()`), or `panels` (a Panels `@Configurable` class, from `KineticPanels.configurables()`). The app shows it as a badge, and a value from FTC Dashboard also carries the note that FTC Dashboard can change it too. The app shows a `source` it does not know as Kinetic's. A class with `@KineticTunable` carries `label` and `description` on its group. The robot enforces `min` and `max`: a `tune` or a saved value outside them gets a `result` with a readable `error`.
 
 The `tunables` message and `GET /api/tunables` also carry `protocol` (`kinetic-tuning/1`), `overrides` (how many fields differ from the code), and `snapshot`: one line per such field, `<id> = <value>   (code <default>)`, with `, saved on the robot` inside the parentheses when it is saved there (after two comment lines that start with `#`). The app's **Snapshot…** shows it.
 
@@ -552,5 +572,7 @@ Two namespaces keep files in the app's own data folder, not in the project: `sea
 ### Runtime topics
 
 While a `KineticAuto` runs, the robot publishes `Field/Auto` (a route plan built from the auto: a `start` step, a `drive` step per path with its event markers as `marker` steps, a step per named command (`intake` when the name contains "intake"; `score` for "score", "shoot", or "launch"; `park` for "park"; else `marker`), a `wait` step per wait, and `end`), `Field/AutoStep`, `Field/AutoPose`, `Field/Target`, `Field/AutoTrajectory`, and `Kinetic/Auto/*` (`Status`, `Name`, `Path`, `Time`, `Error/X`, `Error/Y`, `Error/Rotation`, `Error/Distance`, `Commands`, `Autos`, `Warnings`), plus the choosers `Auto/Routine` and `Auto/Alliance` and the controller numbers `Auto/Controller/*`. The names are in `AUTO_TOPICS` in `protocol.ts`; their meaning is in the [Robot API](robot-api.md#topics-the-runner-publishes).
+
+`Kinetic/Auto/CommandSources` (`AUTO_COMMAND_SOURCES_TOPIC`) is a `string[]` parallel to `Kinetic/Auto/Commands`, in the same order: the library each registered name comes from, one of `kinetic`, `ftclib`, `solverslib`, `ivy`, or `nextftc1`. The Auto Builder shows a badge for each name that is not `kinetic`, and shows a value it does not know as is. The topic exists only while at least one name comes from another library (`KineticNamedCommands.registerForeign` and `registerForeignScheduled`), and is removed when every name is Kinetic's. A missing topic, or a name with no entry, means Kinetic's.
 
 While a path runs inside a parallel, race, or deadline group, `Field/AutoStep` stays on its drive step (named and wait steps that start with it are skipped); event marker steps still advance it.
