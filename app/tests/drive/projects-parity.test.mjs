@@ -9,13 +9,13 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DRIVE_PROJECTS, SIM_FAKES, relPath, walkFiles } from './driveFixtures.mjs';
 
-const PROFILES = ['pedro3', 'rr1', 'kinetic'];
+const PROFILES = ['pedro3', 'pedro2', 'rr1', 'kinetic'];
 const JAVA_ROOT = 'TeamCode/src/main/java';
 const teamFolder = (profile) => join(DRIVE_PROJECTS, profile, JAVA_ROOT, 'com/kinetic/sim/fakes', profile);
 const simFolder = (profile) => join(SIM_FAKES, profile);
 const javaIn = (dir) => readdirSync(dir).filter((n) => n.endsWith('.java')).sort();
 
-test('the synthetic projects are exactly the three Phase 1 profiles, and so are the sim fake folders', () => {
+test('the synthetic projects are exactly the profiles with team-shaped classes, and so are the sim fake folders', () => {
   const projects = readdirSync(DRIVE_PROJECTS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
   assert.deepEqual(projects.sort(), [...PROFILES].sort());
   const simDirs = readdirSync(SIM_FAKES, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);

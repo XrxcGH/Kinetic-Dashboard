@@ -520,6 +520,8 @@ export class Placer {
   private readonly placed: PlacedBox[] = [];
   // evaluate()'s result (fields, not an object per candidate)
   private evHard = 0;
+  /** Of evHard: the spot covers a label placed before, a badge, or an opaque box (not just near one, or on a mark). */
+  private evCover = 0;
   private evCost = 0;
   private evCrossed = false;
   /** Canvas size in CSS px (set by the constructor and reset). */
@@ -798,6 +800,7 @@ export class Placer {
     const lineCost = s.lineCost ?? 0.5;
     const softCost = s.softCost ?? 1;
     let hard = 0;
+    let cover = 0;
     let cost = 0;
     let crossed = false;
     const hits = this.hits;
@@ -810,6 +813,7 @@ export class Placer {
           const hit = round ? distToRect(cx, cy, o.x, o.y, o.w, o.h) < rr + g : x < o.x + o.w + g && x + w + g > o.x && y < o.y + o.h + g && y + h + g > o.y;
           if (hit) {
             hard++;
+            if (round ? distToRect(cx, cy, o.x, o.y, o.w, o.h) < rr : x < o.x + o.w && x + w > o.x && y < o.y + o.h && y + h > o.y) cover++;
             break;
           }
           if (em > 0 && o.em > 0) {
@@ -826,6 +830,7 @@ export class Placer {
           const ocy = o.y + o.r;
           const d = round ? Math.hypot(cx - ocx, cy - ocy) - rr : distToRect(ocx, ocy, x, y, w, h);
           if (d < o.r + 1.5) hard++;
+          if (o.lab && d < o.r) cover++;
           break;
         }
         case OB_SEG:
@@ -853,6 +858,7 @@ export class Placer {
       }
     }
     this.evHard = hard;
+    this.evCover = cover;
     this.evCost = cost;
     this.evCrossed = crossed;
   }
@@ -888,7 +894,9 @@ export class Placer {
           bCrossed = this.evCrossed;
         }
       } else if (s.keep) {
-        const fc = cost + this.evHard * 10;
+        // a label that must be shown sits on a dot or a line before it covers a label placed before it (a higher
+        // priority one: the robot's own label under a vision pose's) or an opaque box, which would hide that text
+        const fc = cost + this.evHard * 10 + this.evCover * 1000;
         if (!hasFb || fc < fCost) {
           hasFb = true;
           fx = x;

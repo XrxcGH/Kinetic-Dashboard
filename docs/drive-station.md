@@ -9,7 +9,7 @@ The **Drive Station** page runs OpModes from the laptop, with large controls and
 3. **START** (green). For Autonomous OpModes a countdown of the AUTO period runs (30 seconds for BIOBUZZ and with **None**: the length comes from the [season rules](settings.md#season-rules)); TeleOp shows the time since START.
 4. **STOP** (red). Always available. **Esc** also stops the OpMode while this page is open, and the red **STOP** button in the connection bar (or **Robot > Stop the OpMode**) works on every page.
 
-The state (INIT or RUNNING) and the time since it began are shown next to the buttons. **Stop Autonomous OpModes after 30 seconds** (the number follows the season rules) sends STOP when the countdown reaches zero, once per run, while this page is open. Turn it off to let an Autonomous OpMode run on. To time and score a whole match, with the transition and TELEOP, use the [Practice Match](practice-match.md) page.
+Under an Autonomous OpMode that preselects a TeleOp for when it ends (the `preselectTeleOp` of its `@Autonomous` annotation), the page says `then TeleOp: <name>`, with the TeleOp's name, so you can see which TeleOp it queues. It shows for the OpMode you picked and, while another one is running, for the running one. The state (INIT or RUNNING) and the time since it began are shown next to the buttons. **Stop Autonomous OpModes after 30 seconds** (the number follows the season rules) sends STOP when the countdown reaches zero, once per run, while this page is open. Turn it off to let an Autonomous OpMode run on. To time and score a whole match, with the transition and TELEOP, use the [Practice Match](practice-match.md) page.
 
 ## Laptop gamepad
 

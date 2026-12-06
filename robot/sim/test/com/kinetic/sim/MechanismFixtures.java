@@ -8,6 +8,7 @@ import com.kinetic.sim.physics.ArmPlant;
 import com.kinetic.sim.physics.BatteryModel;
 import com.kinetic.sim.physics.ElevatorPlant;
 import com.kinetic.sim.physics.FixtureGen;
+import com.kinetic.sim.physics.FlywheelLoad;
 import com.kinetic.sim.physics.KvKaPlant;
 import com.kinetic.sim.physics.MotorModel;
 import com.kinetic.sim.physics.SimFaults;
@@ -37,6 +38,13 @@ import java.util.Random;
  * faulted runs ({@code encoder-dead}, {@code reversed-encoder}) are data the app must refuse. Synthetic: no team data;
  * the same seed writes the same files.
  *
+ * <p>Phase 2 (plan item 10 S21): the flywheel tools' runs on a physics launcher (a {@link SimpleMotorPlant} on the
+ * synthetic bare motor): a first-order STEP held to steady speed, MAX_SPEED, COAST, EXERCISE, and BURST with game pieces
+ * ({@link FlywheelLoad.Plant}, fed by a feeder motor through {@link SimTuneIO.Loads}) at every loop period plus one with
+ * a feed jam; and Measure automatically's runs on the KvKa lift and arm in both directions, back to back on one bench
+ * the way the panel runs them (§4.4.1: the quasistatic RAMP forward and reverse, then STEP forward, then STEP in
+ * reverse).
+ *
  * <p>{@link Bench} is also what the fault-matrix and homing tests drive a mechanism with.
  */
 public final class MechanismFixtures implements FixtureGen.Section {
@@ -54,16 +62,22 @@ public final class MechanismFixtures implements FixtureGen.Section {
      * One mechanism on the bench: a plant and its motors behind {@link SimTuneIO.Devices}, a limit switch (optional),
      * the battery, the fault switches, and a fresh {@code KineticTestRunner.forMechanism} (no hub reader), driven the
      * way the simulator and the app drive it: {@code testStart}, a held heartbeat every loop, the plant advanced by the
-     * loop period, then the runner's step. Loops are {@code dt × (1 ± jitter)} from a seeded random.
+     * loop period, then the runner's step. Loops are {@code dt × (1 ± jitter)} from a seeded random. A bench may also
+     * hold a feeder (BURST's feeder motor on its own small plant, advanced with the mechanism); when the plant is a
+     * {@link FlywheelLoad.Plant}, the bench is the {@link SimTuneIO.Loads} that feeds it.
      */
-    public static final class Bench implements SimTuneIO.Resolver {
+    public static final class Bench implements SimTuneIO.Resolver, SimTuneIO.Loads {
         public final SimpleMotorPlant plant;
+        /** BURST's feeder motor on its own plant, or null. */
+        public final SimpleMotorPlant feeder;
         public final BatteryModel battery = new BatteryModel();
         public final SimFaults faults;
         public final SimTuneIO.Devices devices;
         public final KineticTestRunner runner;
         public final DriveHarness.Sink sink = new DriveHarness.Sink();
         public double dt = BASE_DT, jitter;
+        /** Tests this bench has run. */
+        public int runs;
         private final Random loopRnd;
         private final String switchName;
         private final SimTuneIO.Switch limit;
@@ -73,7 +87,14 @@ public final class MechanismFixtures implements FixtureGen.Section {
          * reading {@code limit} (both may be null), and the loop seed.
          */
         public Bench(SimpleMotorPlant plant, SimFaults faults, String switchName, SimTuneIO.Switch limit, long seed) {
+            this(plant, null, faults, switchName, limit, seed);
+        }
+
+        /** The same, with BURST's {@code feeder} plant (may be null; its motors resolve by name after the plant's). */
+        public Bench(SimpleMotorPlant plant, SimpleMotorPlant feeder, SimFaults faults, String switchName,
+                SimTuneIO.Switch limit, long seed) {
             this.plant = plant;
+            this.feeder = feeder;
             this.faults = faults == null ? new SimFaults() : faults;
             plant.faults(this.faults);
             this.switchName = limit == null ? null : switchName;
@@ -93,7 +114,22 @@ public final class MechanismFixtures implements FixtureGen.Section {
         @Override
         public SimMotor motor(String name) {
             for (int i = 0; i < plant.motorCount(); i++) if (plant.motor(i).name().equals(name)) return plant.motor(i);
+            if (feeder != null) {
+                for (int i = 0; i < feeder.motorCount(); i++) {
+                    if (feeder.motor(i).name().equals(name)) return feeder.motor(i);
+                }
+            }
             throw new IllegalArgumentException("No motor named " + name + " in the configuration.");
+        }
+
+        /** The game-piece load of the wheel {@code wheel} drives: the plant's, when it is a loaded flywheel. */
+        @Override
+        public FlywheelLoad flywheelLoad(SimMotor wheel) {
+            if (!(plant instanceof FlywheelLoad.Plant)) return null;
+            for (int i = 0; i < plant.motorCount(); i++) {
+                if (plant.motor(i) == wheel) return ((FlywheelLoad.Plant) plant).load();
+            }
+            return null;
         }
 
         @Override
@@ -110,13 +146,19 @@ public final class MechanismFixtures implements FixtureGen.Section {
 
         /** Advances the plant {@code seconds} with whatever the motors are set to (no test), in loop-sized steps. */
         public void advance(double seconds) {
-            for (double t = 0; t < seconds - 1e-9; t += dt) SimpleMotorPlant.advanceAll(dt, battery, OTHER_LOAD_A, plant);
+            for (double t = 0; t < seconds - 1e-9; t += dt) physics(dt);
+        }
+
+        /** The plant (and the feeder, when there is one) on the battery for {@code seconds}. */
+        private void physics(double seconds) {
+            if (feeder == null) SimpleMotorPlant.advanceAll(seconds, battery, OTHER_LOAD_A, plant);
+            else SimpleMotorPlant.advanceAll(seconds, battery, OTHER_LOAD_A, plant, feeder);
         }
 
         /** One loop: a held heartbeat, the plant, then the runner (the simulator's order). */
         public void loop(double loopDt) {
             runner.heartbeat(true);
-            SimpleMotorPlant.advanceAll(loopDt, battery, OTHER_LOAD_A, plant);
+            physics(loopDt);
             runner.step();
         }
 
@@ -127,6 +169,7 @@ public final class MechanismFixtures implements FixtureGen.Section {
         public DriveHarness.Run run(String test, String group, Map<String, Object> params, double maxS) throws Exception {
             Kinetic.competitionMode(false);
             sink.clear();
+            runs++;
             runner.start(test, Json.obj("kind", TestHandler.KIND_MECHANISM, "group", group), params);
             double t0 = plant.timeS();
             while (runner.running() && plant.timeS() - t0 < maxS) loop(nextDt());
@@ -203,9 +246,16 @@ public final class MechanismFixtures implements FixtureGen.Section {
         final Map<String, Object> truth;
         final String switchName;
         final SimTuneIO.Switch limit;
+        /** BURST's feeder motor on its own plant, or null. */
+        final SimpleMotorPlant feeder;
 
         Mech(String kind, String group, SimpleMotorPlant plant, Map<String, Object> params, Map<String, Object> truth,
                 String switchName, SimTuneIO.Switch limit) {
+            this(kind, group, plant, params, truth, switchName, limit, null);
+        }
+
+        Mech(String kind, String group, SimpleMotorPlant plant, Map<String, Object> params, Map<String, Object> truth,
+                String switchName, SimTuneIO.Switch limit, SimpleMotorPlant feeder) {
             this.kind = kind;
             this.group = group;
             this.plant = plant;
@@ -213,6 +263,7 @@ public final class MechanismFixtures implements FixtureGen.Section {
             this.truth = truth;
             this.switchName = switchName;
             this.limit = limit;
+            this.feeder = feeder;
         }
     }
 
@@ -373,6 +424,12 @@ public final class MechanismFixtures implements FixtureGen.Section {
         SimMotor s = new SimMotor("launcher", m);
         double inertia = 2.5e-5, viscous = 2e-6;
         SimpleMotorPlant p = new SimpleMotorPlant(inertia, s).viscous(viscous);
+        return new Mech("flywheel", "Launcher", p, flywheelParams(m.countsPerShaftRev()),
+                motorFlywheelTruth(p, m, inertia, viscous), null, null);
+    }
+
+    /** The feedforward truth of a flywheel {@code p} on motor {@code m} (see {@link #physicsFlywheel}). */
+    static Map<String, Object> motorFlywheelTruth(SimpleMotorPlant p, MotorModel m, double inertia, double viscous) {
         double perRad = m.count * m.gearing * m.ktNmPerAmp * (m.currentPerMotorA(0, 0) - m.currentPerMotorA(0, 1));
         double revPerRad = 2 * Math.PI;
         Map<String, Object> truth = new LinkedHashMap<String, Object>();
@@ -385,7 +442,65 @@ public final class MechanismFixtures implements FixtureGen.Section {
         truth.put("units", "rev");
         truth.put("ticksPerUnit", m.countsPerShaftRev());
         truth.put("motor", m.toJson());
-        return new Mech("flywheel", "Launcher", p, flywheelParams(m.countsPerShaftRev()), truth, null, null);
+        return truth;
+    }
+
+    // ------------------------------------------------------------------------------------------------ the launcher
+
+    /**
+     * The launcher's truth (Phase 2): a heavier wheel than {@link #physicsFlywheel}'s, the same as the simulator's
+     * mechanisms profile (kg·m² and N·m·s per radian at the wheel shaft), so a game piece dips it by about a sixth.
+     */
+    static final double LAUNCHER_INERTIA = 2.5e-4, LAUNCHER_VISCOUS = 1e-5;
+    /** The launcher's flywheel-test settings: the mentor's power cap and the shot speed (rev/s). */
+    static final double LAUNCHER_POWER_CAP = 1.0, LAUNCHER_SETPOINT = 40;
+    /** The flywheel-test gains (kS and kV rounded from the truth; kP in volts per rev/s). */
+    static final double LAUNCHER_KP = 1.0;
+    /** BURST: game pieces per run, and the at-speed band (wider than the hub's 20 ticks/s steps, narrower than a dip). */
+    static final int BURST_BALLS = 3;
+    static final double BURST_BAND = 0.08;
+    /** BURST's feeder: a roller on the built-in motor. */
+    static final double FEEDER_INERTIA = 2e-4, FEEDER_VISCOUS = 1e-4;
+
+    static double round3(double v) {
+        return Math.round(v * 1000) / 1000.0;
+    }
+
+    /**
+     * The launcher (the synthetic bare motor on {@link #LAUNCHER_INERTIA}) with its truth: the feedforward gains, the
+     * first-order model (above kS, steady speed K rev/s per volt, time constant τ s), and the FLOAT coast-down (the
+     * deceleration in rev/s² is {@code viscousPerS × v + coulombRevPerS2}, no v² term). With {@code load}, the plant is
+     * a {@link FlywheelLoad.Plant}, BURST's feeder motor comes with it, and the truth adds the load and the dip a ball
+     * makes at the shot speed. Params carry the mentor's power cap, "on blocks or into a net", and the gains the closed
+     * loop tests need.
+     */
+    static Mech launcher(FlywheelLoad load) {
+        MotorModel m = bare6000();
+        SimMotor s = new SimMotor("launcher", m);
+        SimpleMotorPlant p = load == null ? new SimpleMotorPlant(LAUNCHER_INERTIA, s)
+                : new FlywheelLoad.Plant(LAUNCHER_INERTIA, load, s);
+        p.viscous(LAUNCHER_VISCOUS);
+        Map<String, Object> truth = motorFlywheelTruth(p, m, LAUNCHER_INERTIA, LAUNCHER_VISCOUS);
+        double kS = (Double) truth.get("kS"), kV = (Double) truth.get("kV"), kA = (Double) truth.get("kA");
+        truth.put("inertiaKgM2", LAUNCHER_INERTIA);
+        truth.put("viscousNmsPerRad", LAUNCHER_VISCOUS);
+        truth.put("firstOrder", Json.obj("K", 1 / kV, "tauS", kA / kV, "kS", kS));
+        truth.put("coast", Json.obj("viscousPerS", LAUNCHER_VISCOUS / LAUNCHER_INERTIA, "coulombRevPerS2",
+                p.staticFriction() / LAUNCHER_INERTIA / (2 * Math.PI), "quadraticPerRev", 0.0));
+        Map<String, Object> params = flywheelParams(m.countsPerShaftRev());
+        params.put("limits", Json.obj("powerCap", LAUNCHER_POWER_CAP));
+        params.put("onBlocks", Boolean.TRUE);
+        params.put("gains", Json.obj("kS", round3(kS), "kV", round3(kV), "kP", LAUNCHER_KP));
+        SimpleMotorPlant feeder = null;
+        if (load != null) {
+            truth.put("load", Json.obj("massKg", load.massKg(), "wheelRadiusM", load.wheelRadiusM(), "surfaceRatio",
+                    load.surfaceRatio(), "efficiency", load.efficiency(), "feedInMps", load.feedInMps(), "contactS",
+                    load.contactS()));
+            truth.put("dipAtSetpointFrac",
+                    load.exchange(LAUNCHER_INERTIA, LAUNCHER_SETPOINT * 2 * Math.PI).dropFraction());
+            feeder = new SimpleMotorPlant(FEEDER_INERTIA, new SimMotor("feeder", m312())).viscous(FEEDER_VISCOUS);
+        }
+        return new Mech("flywheel", "Launcher", p, params, truth, null, null, feeder);
     }
 
     // ------------------------------------------------------------------------------------------------ fixtures
@@ -397,6 +512,11 @@ public final class MechanismFixtures implements FixtureGen.Section {
         final Map<String, Object> extra;
         final double dt, jitter;
         final String[] faults;
+        /**
+         * Specs with the same session run back to back on one bench (and one mechanism), in order, each starting where
+         * the last left the mechanism; null: a bench of its own.
+         */
+        String session;
 
         Spec(String name, String test, String variant, Mech mech, Map<String, Object> extra, double dt, double jitter,
                 String... faults) {
@@ -409,6 +529,11 @@ public final class MechanismFixtures implements FixtureGen.Section {
             this.jitter = jitter;
             this.faults = faults;
         }
+
+        Spec in(String sessionId) {
+            this.session = sessionId;
+            return this;
+        }
     }
 
     static String ms(double dt) {
@@ -420,7 +545,43 @@ public final class MechanismFixtures implements FixtureGen.Section {
         return Json.obj("volts", 4.0, "durationS", durationS);
     }
 
-    /** Every fixture, in order. Each spec builds its own plant. */
+    /** STEP params: {@code volts} for {@code durationS} in {@code direction} (+1 up or forward, -1 down or in reverse). */
+    static Map<String, Object> step(double volts, double durationS, double direction) {
+        return Json.obj("volts", volts, "durationS", durationS, "direction", direction);
+    }
+
+    /** Measure automatically's quasistatic RAMP at {@code voltsPerS}, forward then reverse. */
+    static Map<String, Object> measureRamp(double voltsPerS) {
+        return Json.obj("voltsPerS", voltsPerS, "reverse", Boolean.TRUE);
+    }
+
+    /**
+     * BURST params: the shot speed, the balls, the band, and the feeder motor. The shot counter names a topic nothing
+     * publishes, so the result never depends on what other code in the same JVM published (Kinetic's dips stand in).
+     */
+    static Map<String, Object> burst() {
+        return Json.obj("setpoint", LAUNCHER_SETPOINT, "balls", (double) BURST_BALLS, "bandFrac", BURST_BAND,
+                "intervalS", 1.0, "feeder", Json.obj("kind", "motor", "name", "feeder", "power", 1.0, "pulseS", 0.25),
+                "shotCounter", "Launcher/Shots");
+    }
+
+    /**
+     * Measure automatically on {@code m}, as the panel runs it (§4.4.1), back to back on one bench: the quasistatic RAMP
+     * forward and reverse at {@code voltsPerS}, then STEP forward at {@code stepVolts} for {@code stepS}, then the same
+     * STEP in reverse from where the forward step left it (it ends early near the lower soft limit).
+     */
+    static void measureSession(List<Spec> out, String kind, Mech m, double voltsPerS, double stepVolts, double stepS) {
+        String id = kind + "-measure-" + ms(BASE_DT);
+        double j = FixtureGen.JITTER;
+        out.add(new Spec(kind + "-measure-ramp-" + ms(BASE_DT), "RAMP", "measure", m, measureRamp(voltsPerS), BASE_DT, j)
+                .in(id));
+        out.add(new Spec(kind + "-measure-step-forward-" + ms(BASE_DT), "STEP", "measure", m,
+                step(stepVolts, stepS, 1), BASE_DT, j).in(id));
+        out.add(new Spec(kind + "-measure-step-reverse-" + ms(BASE_DT), "STEP", "measure", m,
+                step(stepVolts, stepS, -1), BASE_DT, j).in(id));
+    }
+
+    /** Every fixture, in order. Each spec builds its own plant (a session's specs share one). */
     static List<Spec> specs(long seed) {
         List<Spec> out = new ArrayList<Spec>();
         double j = FixtureGen.JITTER;
@@ -465,6 +626,26 @@ public final class MechanismFixtures implements FixtureGen.Section {
         out.add(new Spec("flywheel-ramp-wrap-" + ms(BASE_DT), "RAMP", "wrap", kvkaFlywheel(8192), none, BASE_DT, j,
                 SimFaults.VELOCITY_WRAP));
         out.add(new Spec("flywheel-ramp-motor-" + ms(BASE_DT), "RAMP", "physics", physicsFlywheel(), none, BASE_DT, j));
+        // Phase 2 (item 10 S21). The launcher: a first-order STEP held to steady speed (about five time constants),
+        // MAX_SPEED, COAST, and EXERCISE; BURST with game pieces at every loop period, and one with a feed jam
+        out.add(new Spec("flywheel-step-first-order-" + ms(BASE_DT), "STEP", "physics", launcher(null),
+                step(4, 5, 1), BASE_DT, j));
+        out.add(new Spec("flywheel-max-speed-" + ms(BASE_DT), "MAX_SPEED", "physics", launcher(null),
+                Json.obj("power", LAUNCHER_POWER_CAP, "durationS", 5.0), BASE_DT, j));
+        out.add(new Spec("flywheel-coast-" + ms(BASE_DT), "COAST", "physics", launcher(null),
+                Json.obj("volts", 6.0, "spinUpS", 6.0, "coastS", 15.0), BASE_DT, j));
+        out.add(new Spec("flywheel-exercise-" + ms(BASE_DT), "EXERCISE", "physics", launcher(null),
+                Json.obj("setpoint", LAUNCHER_SETPOINT), BASE_DT, j));
+        for (double dt : FixtureGen.LOOP_DTS) {
+            out.add(new Spec("flywheel-burst-" + ms(dt), "BURST", "load", launcher(new FlywheelLoad()), burst(), dt, j));
+        }
+        out.add(new Spec("flywheel-burst-feed-jam-" + ms(BASE_DT), "BURST", "faulted", launcher(new FlywheelLoad()),
+                burst(), BASE_DT, j, SimFaults.FEED_JAM));
+        // Measure automatically in both directions on the KvKa lift and arm. The lift ramps at the panel's default
+        // 1 V/s; the arm at 1.5 V/s, because at 1 V/s both of the app's fits read its kS about 7.5% high (kV and kG stay
+        // within 3%), past the 5% the RAMP fixture tests allow
+        measureSession(out, "lift", kvkaLift(), 1.0, 4, 1.5);
+        measureSession(out, "arm", kvkaArm(), 1.5, 4, 1.5);
         return out;
     }
 
@@ -473,12 +654,20 @@ public final class MechanismFixtures implements FixtureGen.Section {
         return "mechanism";
     }
 
-    /** Runs one spec; returns the fixture. */
-    static Map<String, Object> fixture(Spec s, long seed) throws Exception {
+    /**
+     * Runs one spec; returns the fixture. A spec in a session runs on that session's bench in {@code sessions} (made
+     * by its first spec), so it starts where the session's last run left the mechanism.
+     */
+    static Map<String, Object> fixture(Spec s, long seed, Map<String, Bench> sessions) throws Exception {
         Mech m = s.mech;
-        SimFaults faults = new SimFaults();
-        for (String f : s.faults) faults.set(f, true, Double.NaN);
-        Bench b = new Bench(m.plant, faults, m.switchName, m.limit, seed);
+        Bench b = s.session == null ? null : sessions.get(s.session);
+        if (b == null) {
+            SimFaults faults = new SimFaults();
+            for (String f : s.faults) faults.set(f, true, Double.NaN);
+            // a session's loops come from their own seed, so its RAMP is not a copy of the single run's
+            b = new Bench(m.plant, m.feeder, faults, m.switchName, m.limit, s.session == null ? seed : seed + 1);
+            if (s.session != null) sessions.put(s.session, b);
+        }
         b.dt = s.dt;
         b.jitter = s.jitter;
         Map<String, Object> params = new LinkedHashMap<String, Object>(m.params);
@@ -497,6 +686,7 @@ public final class MechanismFixtures implements FixtureGen.Section {
         f.put("jitter", s.jitter);
         f.put("substepS", SimpleMotorPlant.SUBSTEP_S);
         f.put("faults", Arrays.asList(s.faults));
+        if (s.session != null) f.put("session", Json.obj("id", s.session, "run", (double) b.runs));
         Map<String, Object> truth = new LinkedHashMap<String, Object>(m.truth);
         double sag = 0, backlash = 0;
         for (String fl : s.faults) {
@@ -506,6 +696,11 @@ public final class MechanismFixtures implements FixtureGen.Section {
         truth.put("sagOhms", sag);
         truth.put("backlashDeg", backlash);
         truth.put("openCircuitVolts", b.battery.openCircuitVolts());
+        if (m.plant instanceof FlywheelLoad.Plant) {
+            FlywheelLoad load = ((FlywheelLoad.Plant) m.plant).load();
+            truth.put("ballsLaunched", (double) load.launched());
+            truth.put("ballsJammed", (double) load.jammed());
+        }
         f.put("truth", truth);
         f.put("columns", Arrays.asList(r.columns));
         List<Object> rows = new ArrayList<Object>(r.rows.size());
@@ -528,10 +723,11 @@ public final class MechanismFixtures implements FixtureGen.Section {
     public List<String> write(File dir, long seed) throws IOException {
         List<String> names = new ArrayList<String>();
         List<Object> index = new ArrayList<Object>();
+        Map<String, Bench> sessions = new LinkedHashMap<String, Bench>();
         for (Spec s : specs(seed)) {
             Map<String, Object> f;
             try {
-                f = fixture(s, seed);
+                f = fixture(s, seed, sessions);
             } catch (Exception e) {
                 throw new IOException("The mechanism fixture " + s.name + " failed: " + e.getMessage(), e);
             }

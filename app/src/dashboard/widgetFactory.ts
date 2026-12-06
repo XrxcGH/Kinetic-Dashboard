@@ -1,7 +1,7 @@
 // Creating widget instances: best-fit widgets for a topic, new instances with default sizes, and auto-populate a tab
 // from a topic folder.  The generated default layout, and adding cards to it when the robot sends more, are in
 // defaultLayout.ts (re-exported here).
-import type { TopicInfo, TopicType } from '@shared/protocol';
+import { roleMetaOf, type TopicInfo, type TopicType } from '@shared/protocol';
 import { useRobot } from '../robot/store';
 import { allWidgets, widgetDef } from './registry';
 import type { WidgetDefinition, WidgetInstance } from './types';
@@ -59,6 +59,14 @@ const KIND_WIDGET: Partial<Record<NonNullable<TopicInfo['kind']>, { type: string
   route: { type: 'field', score: 10 },
 };
 
+/**
+ * Topic roles that belong to one widget the same way (offered first when the topic is dropped on the grid or
+ * double-clicked): a KineticMechanismView State topic (role 'mechanismView') is drawn by the Mechanism view card.
+ */
+const ROLE_WIDGET: Partial<Record<string, { type: string; score: number }>> = {
+  mechanismView: { type: 'mechanismView', score: 10 },
+};
+
 /** Widgets that can show the topic, best first. */
 export function fittingWidgets(topic: TopicInfo): FitCandidate[] {
   const out: FitCandidate[] = [];
@@ -72,7 +80,8 @@ export function fittingWidgets(topic: TopicInfo): FitCandidate[] {
     }
     if (score > 0) out.push({ def, score });
   }
-  const pref = topic.kind ? KIND_WIDGET[topic.kind] : undefined;
+  const role = roleMetaOf(topic).role;
+  const pref = (topic.kind ? KIND_WIDGET[topic.kind] : undefined) ?? (typeof role === 'string' ? ROLE_WIDGET[role] : undefined);
   if (pref) {
     const def = widgetDef(pref.type);
     if (def) {

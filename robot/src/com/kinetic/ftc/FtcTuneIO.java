@@ -9,8 +9,11 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.TouchSensor;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
+
+import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -40,11 +43,17 @@ import java.util.List;
  * {@code TouchSensor} reads {@code isPressed()}. A switch wired the other way reads backward; the Check step's Homing
  * check reports that. A channel set to OUTPUT is set to INPUT for the test and put back.
  *
+ * <p><b>Phase 2</b> ({@link TuneIO.Extras}): the zero-power behavior now and as recorded, the motor current
+ * ({@code getCurrent}, one hub read each, so the tests read it only every 5th loop and only with the current check on),
+ * the hub's current alert ({@code setCurrentAlert}, recorded first and put back by {@link #restore}: set only inside
+ * Kinetic Mechanism Tuning, DIAGNOSTICS-SPEC G2) and {@code isOverCurrent}, and BURST's feeder servo
+ * ({@link MechanismTests.Channels#feederServo}).
+ *
  * <p><b>Threads.</b> Every method is synchronized: the runner steps on the OpMode thread, and a STOP, a lost client, or
  * the OpMode's end may zero the motors and restore from another thread. Methods never throw (a missing reading is
  * {@code NaN}, or {@code false} for {@link #digital}).
  */
-final class FtcTuneIO implements TuneIO {
+final class FtcTuneIO implements TuneIO, TuneIO.Extras {
     private final HardwareMap hm;
     private final Battery battery;
     private final DcMotorEx[] motors;
@@ -54,12 +63,14 @@ final class FtcTuneIO implements TuneIO {
     private final DigitalChannel channel;
     private final TouchSensor touch;
     private final String switchName;
+    private final Servo feeder;
 
     // recorded by prepareForTest, put back by restore
     private final boolean[] prepared;
     private final DcMotor.RunMode[] savedModes;
     private final DcMotorSimple.Direction[] savedDirections;
     private final DcMotor.ZeroPowerBehavior[] savedBrakes;
+    private final double[] savedAlerts;
     private List<LynxModule> hubs = Collections.emptyList();
     private LynxModule.BulkCachingMode[] savedBulk = new LynxModule.BulkCachingMode[0];
     private boolean hubsPrepared;
@@ -67,6 +78,11 @@ final class FtcTuneIO implements TuneIO {
 
     FtcTuneIO(HardwareMap hm, Battery battery, DcMotorEx[] motors, String[] names, boolean[] reversed,
             DigitalChannel channel, TouchSensor touch, String switchName) {
+        this(hm, battery, motors, names, reversed, channel, touch, switchName, null);
+    }
+
+    FtcTuneIO(HardwareMap hm, Battery battery, DcMotorEx[] motors, String[] names, boolean[] reversed,
+            DigitalChannel channel, TouchSensor touch, String switchName, Servo feeder) {
         this.hm = hm;
         this.battery = battery;
         this.motors = motors;
@@ -82,10 +98,13 @@ final class FtcTuneIO implements TuneIO {
         this.channel = channel;
         this.touch = touch;
         this.switchName = switchName;
+        this.feeder = feeder;
         this.prepared = new boolean[n];
         this.savedModes = new DcMotor.RunMode[n];
         this.savedDirections = new DcMotorSimple.Direction[n];
         this.savedBrakes = new DcMotor.ZeroPowerBehavior[n];
+        this.savedAlerts = new double[n];
+        Arrays.fill(savedAlerts, Double.NaN);
     }
 
     /** One phrase for the Driver Station line: the motors and the limit switch. */
@@ -249,6 +268,69 @@ final class FtcTuneIO implements TuneIO {
         return savedModes[ch].name();
     }
 
+    // ------------------------------------------------------------------------------------------------ Extras
+
+    @Override
+    public synchronized String zeroPowerBehavior(int ch) {
+        if (ch < 0 || ch >= motors.length) return null;
+        try {
+            DcMotor.ZeroPowerBehavior z = motors[ch].getZeroPowerBehavior();
+            return z == null ? null : z.name();
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    @Override
+    public synchronized String previousZeroPowerBehavior(int ch) {
+        if (ch < 0 || ch >= motors.length || !prepared[ch] || savedBrakes[ch] == null) return null;
+        return savedBrakes[ch].name();
+    }
+
+    @Override
+    public synchronized double current(int ch) {
+        if (ch < 0 || ch >= motors.length) return Double.NaN;
+        try {
+            double a = motors[ch].getCurrent(CurrentUnit.AMPS);
+            return Double.isNaN(a) || Double.isInfinite(a) ? Double.NaN : a;
+        } catch (Throwable e) {
+            return Double.NaN;
+        }
+    }
+
+    @Override
+    public synchronized void currentAlert(int ch, double amps) {
+        if (ch < 0 || ch >= motors.length || !prepared[ch] || !(amps > 0) || Double.isInfinite(amps)) return;
+        try {
+            if (Double.isNaN(savedAlerts[ch])) savedAlerts[ch] = motors[ch].getCurrentAlert(CurrentUnit.AMPS);
+            motors[ch].setCurrentAlert(amps, CurrentUnit.AMPS);
+        } catch (Throwable ignored) {
+            // the Stall check keeps its velocity rule
+        }
+    }
+
+    @Override
+    public synchronized boolean currentAlert(int ch) {
+        if (ch < 0 || ch >= motors.length) return false;
+        try {
+            return motors[ch].isOverCurrent();
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    @Override
+    public synchronized boolean feederServo(double position) {
+        if (feeder == null) return false;
+        if (!(position >= 0 && position <= 1)) return true;
+        try {
+            feeder.setPosition(position);
+            return true;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
     @Override
     public synchronized void restore() {
         for (int i = 0; i < motors.length; i++) {
@@ -265,6 +347,14 @@ final class FtcTuneIO implements TuneIO {
             prepared[i] = false;
             DcMotorEx m = motors[i];
             DcMotor.RunMode mode = savedModes[i] == DcMotor.RunMode.STOP_AND_RESET_ENCODER ? null : savedModes[i];
+            if (!Double.isNaN(savedAlerts[i])) {
+                try {
+                    m.setCurrentAlert(savedAlerts[i], CurrentUnit.AMPS);
+                } catch (Throwable e) {
+                    problems.add(names[i]);
+                }
+                savedAlerts[i] = Double.NaN;
+            }
             try {
                 if (savedDirections[i] != null) m.setDirection(savedDirections[i]);
                 if (savedBrakes[i] != null) m.setZeroPowerBehavior(savedBrakes[i]);
@@ -381,7 +471,16 @@ final class FtcTuneIO implements TuneIO {
                             + " Robot screen.");
                 }
             }
-            FtcTuneIO io = new FtcTuneIO(hm, battery, ms, names, rev, dc, ts, sw);
+            Servo feed = null;
+            String fs = ch.feederServo();
+            if (fs != null) {
+                feed = servo(fs);
+                if (feed == null) {
+                    throw new IllegalArgumentException("No servo named " + fs + " in the active configuration: check the"
+                            + " feeder's name on the Driver Station's Configure Robot screen.");
+                }
+            }
+            FtcTuneIO io = new FtcTuneIO(hm, battery, ms, names, rev, dc, ts, sw, feed);
             last = io;
             return io;
         }
@@ -411,6 +510,14 @@ final class FtcTuneIO implements TuneIO {
         private DcMotorEx motor(String name) {
             try {
                 return name == null ? null : hm.tryGet(DcMotorEx.class, name);
+            } catch (Throwable e) {
+                return null;
+            }
+        }
+
+        private Servo servo(String name) {
+            try {
+                return hm.tryGet(Servo.class, name);
             } catch (Throwable e) {
                 return null;
             }

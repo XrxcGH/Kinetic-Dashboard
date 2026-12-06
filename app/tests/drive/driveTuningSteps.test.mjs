@@ -19,8 +19,15 @@ import {
   guessMotorNames,
   hardwareCheck,
   imuOrientationProblem,
+  KG_PER_LB,
+  massKgFromProject,
+  massKgValue,
+  massProblem,
+  orderContextFor,
+  profileTargets,
   setupProblem,
 } from '../../src/pages/drivetuning/setupModel.ts';
+import { gateSteps } from '../../src/tuning/drive/order.ts';
 import {
   isFullPower,
   isPowered,
@@ -38,6 +45,8 @@ import {
   changedOutside,
   changeText,
   commentFor,
+  factoryProblem,
+  followerFactory,
   getProjectValue,
   parseCurrent,
   previewValue,
@@ -544,4 +553,133 @@ test('the samples CSV has a header row and one line per sample', () => {
   const lines = csv.trim().split(/\r?\n/);
   assert.equal(lines[0], 't,v');
   assert.equal(lines.length, 3);
+});
+
+// --- d2-rr2 (item 10 S42b, Pedro 2.x setup and run wiring) ---
+
+test('Pedro 2.x: the setup keeps the sub-mode and it reaches gateSteps (Predictive Braking replaces the PIDF loops)', () => {
+  const setup = blankSetup('mecanum', 'pinpoint');
+  assert.equal(setup.pedro2Mode, null);
+  assert.equal(setup.massKg, '');
+  const tests = (s) => gateSteps({ ...orderContextFor('pedro2', s), results: [], done: [], values: {} }).map((st) => st.test);
+  // No sub-mode (Pedro 2.0, or nothing detected): the PIDF loops.
+  assert.ok(tests(setup).includes('PIDF_LOOP'));
+  assert.ok(!tests(setup).includes('PREDICTIVE_BRAKE'));
+  const braking = { ...setup, pedro2Mode: 'predictiveBraking' };
+  assert.equal(orderContextFor('pedro2', braking).pedro2Mode, 'predictiveBraking');
+  assert.ok(tests(braking).includes('PREDICTIVE_BRAKE'));
+  assert.ok(!tests(braking).includes('PIDF_LOOP'));
+  assert.ok(tests({ ...setup, pedro2Mode: 'pidf' }).includes('PIDF_LOOP'));
+  // Other profiles never carry it; no setup at all is the measure profile on mecanum.
+  assert.equal(orderContextFor('pedro3', braking).pedro2Mode, null);
+  assert.deepEqual(orderContextFor(null, null), { profile: 'measure', drive: 'mecanum', localizer: null, usesImu: undefined, pedro2Mode: null });
+  // The sub-mode is not a test param.
+  assert.equal('pedro2Mode' in baseParams(braking), false);
+});
+
+test('Pedro 2.x: the profile targets are only the sub-mode’s members (pedro2TargetsForMode)', () => {
+  const ids = (mode) => profileTargets('pedro2', { pedro2Mode: mode }).map((t) => t.id);
+  assert.ok(ids(null).some((id) => id.startsWith('FollowerConstants.drivePIDFCoefficients')));
+  assert.ok(!ids(null).some((id) => id.startsWith('FollowerConstants.predictiveBrakingCoefficients')));
+  assert.ok(ids('predictiveBraking').some((id) => id.startsWith('FollowerConstants.predictiveBrakingCoefficients')));
+  assert.ok(!ids('predictiveBraking').some((id) => id.startsWith('FollowerConstants.drivePIDFCoefficients')));
+  assert.ok(ids('pidf').includes('FollowerConstants.mass') && ids('predictiveBraking').includes('FollowerConstants.mass'));
+  // Every other profile: its whole map (a copy), and nothing for a profile without one.
+  assert.equal(profileTargets('rr1', null).length, TARGET_MAPS.rr1.targets.length);
+  assert.notEqual(profileTargets('rr1', null), TARGET_MAPS.rr1.targets);
+  assert.deepEqual(profileTargets(null, null), []);
+  assert.deepEqual(profileTargets('rr05', null), []);
+});
+
+test('Pedro 2.x: the robot mass in kilograms, from the project in pounds, with a plain error', () => {
+  assert.equal(KG_PER_LB, 0.45359237);
+  assert.equal(massKgFromProject({ robot: { massLb: 30 } }), '13.61');
+  assert.equal(massKgFromProject({ robot: {} }), '');
+  assert.equal(massKgFromProject({ robot: { massLb: -1 } }), '');
+  assert.equal(massKgFromProject(null), '');
+  assert.equal(massProblem(''), null, 'empty keeps the code value');
+  assert.equal(massProblem('  '), null);
+  assert.equal(massProblem('13.5'), null);
+  assert.equal(massProblem('abc'), 'Type the robot mass in kilograms as a number above 0.');
+  assert.equal(massProblem('0'), 'Type the robot mass in kilograms as a number above 0.');
+  assert.equal(massProblem('-2'), 'Type the robot mass in kilograms as a number above 0.');
+  assert.match(massProblem('135'), /at most 50 kg\. Check that it is in kilograms, not pounds\.$/);
+  assert.equal(massKgValue(' 13.5 '), 13.5);
+  assert.equal(massKgValue(''), null);
+  assert.equal(massKgValue('135'), null);
+  assert.equal(massKgValue(undefined), null);
+});
+
+// ------------------------------------------------------------------------------------------------ d2-refine (item 10 W12)
+
+test('Pedro 2.x: Setup reads each builder value and its line through the writer; the builder is the chain type, enums keep their type', () => {
+  const p = readProject('pedro2');
+  assert.equal(p.d.profile, 'pedro2');
+  const mass = p.targets.find((t) => t.id === 'FollowerConstants.mass');
+  assert.deepEqual(writerShape(mass), { kind: 'builderCall', builder: 'FollowerConstants' }, 'never the class the chain is in');
+  const kP = p.targets.find((t) => t.id === 'FollowerConstants.translationalPIDFCoefficients.P');
+  assert.deepEqual(writerShape(kP), { kind: 'builderCall', builder: 'FollowerConstants', path: [{ call: 'new PIDFCoefficients', index: 0 }] });
+  const { values, status } = preview(p);
+  assert.equal(values['FollowerConstants.mass'], 10.65);
+  assert.equal(values['FollowerConstants.forwardZeroPowerAcceleration'], -41.28);
+  assert.equal(values['FollowerConstants.translationalPIDFCoefficients.P'], 0.12);
+  assert.equal(values['FollowerConstants.drivePIDFCoefficients.T'], 0.6);
+  assert.equal(values['MecanumConstants.xVelocity'], 57.8);
+  assert.equal(status['FollowerConstants.mass'], 'manual', 'builder calls stay manual until the 2.x library is checked (H3)');
+  // the file and line are read, and the text to type is the whole line
+  const e = targetEdit(mass, 11.2);
+  const r = applyTargetEdits(p.text(e.file), e.file, [e]).results[0];
+  assert.equal(r.current, '10.65');
+  assert.ok(r.line > 0);
+  assert.equal(r.manualText, '.mass(11.2)');
+  const dir = { id: 'PinpointConstants.forwardEncoderDirection', file: e.file, classChain: e.classChain, member: 'forwardEncoderDirection', shape: 'builderCall', units: '', applies: 'deploy', configType: 'PinpointConstants', valueKind: 'enum', enumType: 'GoBildaPinpointDriver.EncoderDirection', enumValues: ['FORWARD', 'REVERSED'] };
+  assert.deepEqual(writerShape(dir), { kind: 'builderCall', builder: 'PinpointConstants', enumType: 'GoBildaPinpointDriver.EncoderDirection' });
+  assert.equal(targetEdit(dir, 'REVERSE').value, 'REVERSED');
+});
+
+test('Rebuild now: the follower factory from the detect anchors for Road Runner 1.0 and Pedro Pathing 2.x and 3; a plain sentence otherwise', () => {
+  const p2 = readProject('pedro2');
+  let f = followerFactory('pedro2', 'mecanum', p2.targets, p2.d.anchors);
+  assert.equal(f.factory, 'com.kinetic.sim.fakes.pedro2.Constants#createFollower');
+  assert.match(f.text, /Constants\.createFollower, as the Pedro Pathing 2\.x quickstart names it/);
+  const rr = readProject('rr1');
+  f = followerFactory('rr1', 'mecanum', rr.targets, rr.d.anchors);
+  assert.match(f.factory, /^new [\w.]+\.MecanumDrive$/);
+  assert.match(f.text, /new MecanumDrive\(hardwareMap, pose\)/);
+  const p3 = readProject('pedro3');
+  f = followerFactory('pedro3', 'mecanum', p3.targets, p3.d.anchors);
+  assert.match(f.factory, /^[\w.]+\.Constants#createFollower$/);
+  // nothing found: the sentence says how to type it
+  f = followerFactory('rr1', 'tank', [], {});
+  assert.equal(f.factory, '');
+  assert.match(f.text, /did not find your TankDrive class/);
+  f = followerFactory('pedro2', 'mecanum', [], {});
+  assert.equal(f.factory, '');
+  // a profile without a team follower
+  for (const id of ['kinetic', 'measure', null]) {
+    f = followerFactory(id, 'mecanum', [], {});
+    assert.equal(f.factory, '');
+    assert.match(f.text, /no follower to rebuild/);
+  }
+  // what the robot accepts (FollowerBridge.create)
+  assert.equal(factoryProblem('a.b.Constants#createFollower'), null);
+  assert.equal(factoryProblem('new a.b.MecanumDrive'), null);
+  assert.match(factoryProblem('Constants.createFollower'), /package\.Class#method/);
+  assert.equal(factoryProblem(' '), 'Type the factory first.');
+});
+
+test('wiring: RunStep mounts the gain history for FEEDBACK only, with the refine entry; Setup and Apply build the team follower', () => {
+  const run = readFileSync(fileURLToPath(new URL('../../src/pages/drivetuning/RunStep.tsx', import.meta.url)), 'utf8');
+  assert.match(run, /\{test === 'FEEDBACK' && gainInputs && \(\s*<GainHistory/);
+  assert.match(run, /follower=\{feedbackFollower\(profile\)\}/);
+  assert.equal((run.match(/<GainHistory/g) ?? []).length, 1, 'mounted once');
+  const gh = readFileSync(fileURLToPath(new URL('../../src/pages/drivetuning/GainHistory.tsx', import.meta.url)), 'utf8');
+  assert.match(gh, /drivePage\.startRefine\(/, 'the refine starts only from its button');
+  assert.match(gh, /data-refine-proposal/);
+  assert.doesNotMatch(gh, /testSession\.(start|apply)\(/, 'a proposal only fills the gain fields; the student starts the run');
+  const setup = readFileSync(fileURLToPath(new URL('../../src/pages/drivetuning/SetupStep.tsx', import.meta.url)), 'utf8');
+  assert.match(setup, /TEAM_FOLLOWER_PROFILES\.includes\(profile\) && \(\s*<FollowerCard/);
+  const apply = readFileSync(fileURLToPath(new URL('../../src/pages/drivetuning/ApplyStep.tsx', import.meta.url)), 'utf8');
+  assert.match(apply, /\(needsRebuild \|\| teamFollower\) && \(/);
+  assert.match(apply, /state\.setup\?\.followerFactory \|\| guess\.factory/);
 });

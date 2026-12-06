@@ -1,9 +1,10 @@
-// Drive Tuning profiles (DRIVE-TUNING-SPEC §3.1, §5.1): one target map per Phase 1 profile.  Pedro 2.x, Road Runner
-// 0.5.x, NextFTC, and the Kinetic template come in later phases (the template's map is read from its
-// kinetic.template.json by loadTemplateTargetMap).  Data only.
+// Drive Tuning profiles (DRIVE-TUNING-SPEC §3.1, §5.1): one target map per built profile (Phase 1, plus Pedro 2.x from
+// Phase 2).  Road Runner 0.5.x, NextFTC, and the Kinetic template come in later phases (the template's map is read from
+// its kinetic.template.json by loadTemplateTargetMap).  Data only.
 import type { ProfileId, TargetMap } from '../targetMap.ts';
 import { kineticMap } from './kinetic.ts';
 import { measureMap } from './measure.ts';
+import { pedro2Map } from './pedro2.ts';
 import { pedro3Map } from './pedro3.ts';
 import { rr1Map } from './rr1.ts';
 
@@ -11,33 +12,36 @@ export interface ProfileInfo {
   id: ProfileId;
   /** As shown in the profile picker. */
   label: string;
-  /** The phase that builds it (1 = this version). */
+  /** 1 = built in this version (the picker offers it); 2 or 3 = the later phase that builds it (listed by name). */
   phase: 1 | 2 | 3;
 }
 
 /** Every profile Kinetic knows, in picker order. */
 export const PROFILES: readonly ProfileInfo[] = [
   { id: 'pedro3', label: 'Pedro Pathing 3 (Foresight)', phase: 1 },
+  { id: 'pedro2', label: 'Pedro Pathing 2.x', phase: 1 },
   { id: 'rr1', label: 'Road Runner 1.0', phase: 1 },
   { id: 'kinetic', label: 'Kinetic follower', phase: 1 },
   { id: 'measure', label: 'Measure only', phase: 1 },
-  { id: 'pedro2', label: 'Pedro Pathing 2.x', phase: 2 },
   { id: 'template', label: 'Kinetic starter template', phase: 3 },
   { id: 'rr05', label: 'Road Runner 0.5.x (legacy)', phase: 3 },
   { id: 'nextftc', label: 'NextFTC drive config', phase: 3 },
 ];
 
+/** The picker entry of a profile (Measure only for an unknown id). */
 export function profileInfo(id: ProfileId): ProfileInfo {
-  return PROFILES.find((p) => p.id === id) ?? PROFILES[3];
+  return PROFILES.find((p) => p.id === id) ?? PROFILES.find((p) => p.id === 'measure')!;
 }
 
-/** The built-in target maps (Phase 1). */
+/** The built-in target maps (every profile the picker offers). */
 export const TARGET_MAPS: Partial<Record<ProfileId, TargetMap>> = {
   pedro3: pedro3Map,
+  pedro2: pedro2Map,
   rr1: rr1Map,
   kinetic: kineticMap,
   measure: measureMap,
 };
 
-export { kineticMap, measureMap, pedro3Map, rr1Map };
+export { kineticMap, measureMap, pedro2Map, pedro3Map, rr1Map };
+export { pedro2TargetsForMode, pedro2ModesOf, type Pedro2Mode } from './pedro2.ts';
 export { RR_WHEEL_POSITION_DEFAULTS } from './rr1.ts';

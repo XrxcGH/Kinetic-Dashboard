@@ -4,9 +4,16 @@
 // The store routes testProgress, testResult, and testSamples here (onTestMessage); this sets driveTuningActive while a
 // drive test runs (UPDATER-SPEC "no pop-up mid-run"), and ends the session when the connection drops, a replay starts,
 // or competition mode turns on (the robot zeroes its outputs once the heartbeat stops).
+// Recording marks (MECHANISM-TOOLS-SPEC §4.6.4, item 10 plan S30): every gain change sent with testApply gets a `gain` mark
+// ("kP 0.010 → 0.020") and every test start and end a `test` mark, from this session's own commands (no robot call),
+// written through recorder.addMark and into the live tuning mark source (robot/events.ts). Gain writes that do not go
+// through testApply (tunables, gain topics) call markGainChange from their one send path, never from a widget.
 import { create } from 'zustand';
-import type { TestTarget } from '@shared/protocol';
+import type { DriveTestKind, TestTarget } from '@shared/protocol';
 import { isReplaying, onTestMessage, robotRequestsBlocked, useRobot, type RobotStore } from './store';
+import { addMark } from './recorder';
+import { gainMark, gainNameOf, isGainChange, testMarksBetween, tuningMarkSource, type Mark, type MarkData, type TestNameOf } from './events';
+import { TEST_LABELS } from '../tuning/drive/order';
 import {
   BLOCKED_COMPETITION,
   createTestSession,
@@ -59,13 +66,59 @@ const browserClock: TestClock = {
   clearInterval: (h) => window.clearInterval(h as number),
 };
 
+// ------------------------------------------------------------------------------------------------ recording marks
+
+/**
+ * Writes one tuning mark at `lt` (local ms, the recorder's clock): into the recording (a no-op when none is running) and
+ * into the live tuning mark source, so live graphs show it before a recording is saved.
+ */
+export function writeTuningMark(mark: Mark, lt: number = performance.now()): void {
+  const m: Mark = { kind: mark.kind, label: mark.label, ...(mark.data !== undefined ? { data: mark.data } : {}) };
+  addMark(m, lt);
+  tuningMarkSource().add(m, lt);
+}
+
+/**
+ * Marks a gain change the app sent ("kP 0.010 → 0.020"). testSession.apply calls it for every accepted testApply; a gain
+ * send path outside the test session (tunables, gain topics) calls it once the robot accepted the value. A value sent
+ * again unchanged (saved gains applied once more) writes nothing. Returns true when a mark was written.
+ */
+export function markGainChange(name: string, before: unknown, after: unknown, data?: MarkData, lt?: number): boolean {
+  if (!isGainChange(before, after)) return false;
+  writeTuningMark(gainMark(name, before, after, data), lt);
+  return true;
+}
+
+const core: TestSession = createTestSession(transport, browserClock);
+
 /** The session (actions and getSamples()); read its state with useTestSession. */
-export const testSession: TestSession = createTestSession(transport, browserClock);
+export const testSession: TestSession = {
+  ...core,
+  apply(target, value, kind) {
+    const lt = performance.now();
+    return core.apply(target, value, kind).then((r) => {
+      if (!r.error) {
+        const after = r.after ?? value;
+        markGainChange(gainNameOf(target), r.before, after, { path: target.path, ...(kind ? { target: kind } : {}) }, lt);
+      }
+      return r;
+    });
+  },
+};
 
 /** The session state as a zustand store: useTestSession((s) => s.phase). */
 export const useTestSession = create<TestSessionState>(() => testSession.getState());
 
+/** A test's plain name for its marks: Drive Tuning's test names ("Forward push"); mechanism test ids read in plain words. */
+const testNameOf: TestNameOf = (test, target) =>
+  target?.kind === 'drive' && Object.prototype.hasOwnProperty.call(TEST_LABELS, test) ? TEST_LABELS[test as DriveTestKind] : undefined;
+
+let lastRun = testSession.getState();
 testSession.subscribe((s) => {
+  // Test start and end marks from this session's own state changes (start commands and run ends).
+  const prevRun = lastRun;
+  lastRun = s;
+  for (const m of testMarksBetween(prevRun, s, performance.now(), testNameOf)) writeTuningMark(m, m.lt);
   useTestSession.setState(s, true);
   const drive = isDriveTestActive(s);
   if (useRobot.getState().driveTuningActive !== drive) useRobot.getState().setDriveTuningActive(drive);

@@ -1,10 +1,14 @@
 // Mechanism code generation (MECHANISM-TOOLS-SPEC §4.2.3): path B writes one self-contained `<Name>Mechanism.java` that
 // runs the library's KineticMechanismControl (constants block first, @KineticTunable values, a Setpoint enum, init with
 // the directions from Check, homing, goTo, an auto command, and a one-call update); path C's core form is the same values
-// as TunableChange rows for the team's own @KineticTunable fields (the existing Write to code).  Pure and
+// as TunableChange rows for the team's own @KineticTunable fields (the existing Write to code), and its library forms
+// (SolversLib and FTCLib feedforward, PIDF, and Motor coefficients, T34) are built by pathC.ts and turned into writer
+// TargetEdits here (pathCTargetEdits, through INTEROP T25's patterns in electron/lib/javaPatterns.ts).  Pure and
 // test-importable (node --test): no React, no IPC.  app/tests/codegen.golden.test.mjs compares the output with the
 // checked-in robot/examples/mechanisms/*Mechanism.java.
-import type { TunableChange } from '../../shared/ipc.ts';
+import type { TargetEdit, TargetShape, TunableChange } from '../../shared/ipc.ts';
+import { ftclibTarget } from '../../electron/lib/javaPatterns.ts';
+import type { PathCForm } from './pathC.ts';
 import { MECHANISM_TYPE_LABELS, encoderMotor, isPositionType, ticksToUnits, travelUnits } from './types.ts';
 import type {
   AnyKineticMechanism, GainKey, GainSource, MechMotor, MechPhysics, MechanismType, MechanismUnits,
@@ -237,6 +241,59 @@ export function tunableChanges(
     const field = bindings ? bindings[k] : k;
     if (!field || !Number.isFinite(v)) continue;
     out.push({ className, field, type: 'double', value: v });
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------------------------------------ path C library forms
+
+/**
+ * Where a path C form is in the team's code (MECHANISM-TOOLS-SPEC §4.2.3, T34): the file, the class chain, the variable
+ * that holds the feedforward or the PIDFController (or the motor a setter is called on), and, when that variable is
+ * assigned in a method or constructor rather than in its own declaration, that method.
+ */
+export interface PathCWriteTarget {
+  file: string;
+  classChain: string[];
+  variable: string;
+  method?: string;
+}
+
+/** The id of one path C value in TargetEdit.id and in output.lastWritten: `<form>.<argument>` (armFF.kCos). */
+export const pathCValueId = (form: PathCForm, arg: string): string => `${form.id}.${arg}`;
+
+/**
+ * Path C target definitions: one TargetEdit per known value of a form, for source.writeTargets.  The setter and
+ * PIDFController values go through INTEROP T25's FTCLib and SolversLib patterns (ftclibTarget); the feedforward
+ * constructors are constructor-argument edits of the shared writer (argument `index` of `new <Class>(...)` held by the
+ * variable); the unverified NextFTC builder steps are builderCall shapes, which the writer always answers with the text
+ * to type.  Omitted arguments (kA of 0, so the shorter overload fits too) and unknown values are left out; `lastWritten`
+ * (by pathCValueId) lets the writer tell "you changed this in code".
+ */
+export function pathCTargetEdits(form: PathCForm, t: PathCWriteTarget, lastWritten: Record<string, number> = {}): TargetEdit[] {
+  const out: TargetEdit[] = [];
+  const file = t.file;
+  const classChain = [...t.classChain];
+  const method = t.method && t.method.trim() ? t.method.trim() : undefined;
+  for (const call of form.calls) {
+    call.args.forEach((a, index) => {
+      if (a.omitted || a.value == null || !Number.isFinite(a.value)) return;
+      const id = pathCValueId(form, a.name);
+      const lw = Object.prototype.hasOwnProperty.call(lastWritten, id) ? lastWritten[id] : undefined;
+      let edit: TargetEdit;
+      if (call.pattern === 'pidfController') {
+        edit = ftclibTarget('pidfController', { file, classChain, arg: a.name, value: a.value, holder: t.variable, method, id, lastWritten: lw });
+      } else if (call.pattern) {
+        edit = ftclibTarget(call.pattern, { file, classChain, arg: a.name, value: a.value, receiver: t.variable, id, lastWritten: lw });
+      } else {
+        const shape: TargetShape = call.kind === 'builder'
+          ? { kind: 'builderCall', builder: t.variable }
+          : { kind: 'constructorArgs', site: method ? { at: 'assignment', method } : { at: 'field' }, path: [{ call: `new ${call.name}`, index }] };
+        edit = { id, file, classChain, member: call.kind === 'builder' ? call.name : t.variable, shape, value: a.value };
+        if (lw !== undefined) edit.lastWritten = lw;
+      }
+      out.push(edit);
+    });
   }
   return out;
 }

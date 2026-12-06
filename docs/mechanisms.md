@@ -12,7 +12,7 @@ Kinetic is a practice and pit tool. Mechanism tests run only from a laptop on th
 - The mechanism free to move through its whole travel, the robot on blocks for anything that spins, and one person at the laptop with a hand near **STOP** or **Esc**.
 - The desktop app and your project folder, to write the class into your code. In a web browser you can run every step and copy the class instead.
 
-To try it without a robot, run the simulator with its mechanisms (`--profile mechanisms`; see **Simulator** in the Kinetic repository's `robot/README.md`). It has a two-motor lift with a limit switch, an arm, a wrist servo, and a launcher flywheel.
+To try it without a robot, run the simulator with its mechanisms (`--profile mechanisms`; see **Simulator** in the Kinetic repository's `robot/README.md`). It has a two-motor lift with a limit switch, an arm, a wrist servo, a launcher flywheel, and a turret on a slip ring. Add `--physics-flywheel` and the launcher takes a game-piece load, so a burst shows speed dips.
 
 ## One session, start to finish
 
@@ -38,6 +38,7 @@ The page keeps each mechanism's setup in the Auto Builder project (`kinetic.proj
 | Safety (right) | Competition mode, the robot connection, whether **Kinetic Mechanism Tuning** is ready, the battery, the power cap, the soft limits, and **Robot on blocks / mechanism free to move**. |
 | STOP and status | **STOP** is always on screen, with what the robot is doing and any fault (with **Clear**). |
 | Live | The mechanism's position, velocity, and applied volts, from the running test or from the hardware monitor. |
+| Live view (Calibrate) | A drawing of the mechanism that follows the robot (see [The mechanism view](#the-mechanism-view)). |
 
 ## Safety
 
@@ -115,6 +116,8 @@ Check confirms every direction before any tuning. Directions are never flipped f
 | **Stall** | Nothing stalls during the powered moves (a flywheel or roller spins briefly). |
 | **Homing** | The limit switch trips at the expected end, or stall homing stops within 2% of Zero. |
 | **Servo** | The servo's range is set (servo positions). |
+| **Zero-power FLOAT** | A flywheel that uses bang-bang control had every motor in FLOAT. Bang-bang control needs FLOAT, because BRAKE fights the pulses. Skipped for any other mechanism. |
+| **Counted versus fed** | After a [burst](#flywheel-tools), your shot counter counted every game piece that was fed. Skipped until a burst has run. |
 
 The mechanism is **Checked** when the directions are confirmed and no check failed. For servo positions, you move the servo and say which way it went, and the **Servo check** reads the range from Calibrate.
 
@@ -132,6 +135,41 @@ Feedforward first, then kP, then kD, then kI only if it is needed. Each gain sho
 
 The graph of each run shows the setpoint dashed and the measured value solid. Each named setpoint has its own **Run** card: it moves there with the live gains and holds it for a second.
 
+A lift, arm, turret, or flywheel also gets **Measure automatically** and a flywheel gets **Flywheel tools**, both optional and described below. Their values are starting points: retune with the game piece loaded.
+
+### Measure automatically
+
+**Measure automatically (optional)** finds kS, kV, and kA together from three short runs, and kG too for a lift with a constant gravity term or an arm with a cosine gravity term (an arm needs its **Horizontal** mark from Calibrate first). It is an alternative to the hold probe and the ramp, and it can use the hold probe's values as a check on its own.
+
+| Run | What moves | What it gives |
+|---|---|---|
+| **Run 1 of 3: slow ramp each way (quasistatic)** | The volts rise slowly in one direction, the mechanism coasts, then they rise slowly the other way. **Ramp rate** is 1 V/s by default (0.25 to 4). It stops near a soft limit or at the power cap. | Speed at each volt: kS and kV, and gravity gives kG. |
+| **Run 2 of 3: quick step up (dynamic)** | A sudden constant push. **Volts** (2 V by default, 4 V for a flywheel) and **Duration** (1 s, 2 s for a flywheel). On a lift, arm, or turret, Kinetic lowers the volts so it travels less than 40% of the way to the soft limit. | How fast it gathers speed: kA. |
+| **Run 3 of 3: quick step down (dynamic)** | The same push the other way. A turret or flywheel says "forward" and "in reverse". | Both directions in the fit, so friction and gravity can be told apart. |
+
+Hold the button through each run; letting go, **Esc**, or **STOP** ends it, and every [safety guard](#safety) applies. Each run waits for the one before it ("Run the slow ramp first."), and each runs once until you press **Reset**, which forgets the runs so each can run again. The list under the title says, for each of the four parts, **Not run yet**, how many samples were used ("120 of 150 samples used"), or **No usable samples**.
+
+**Measured values** appears when a run has samples:
+
+- **The plot.** Each point is one sample: its speed, and the volts that went to speed (less what sped it up, and less what held it against gravity), with both directions on one line. The line's height at zero speed is about kS and its slope is about kV. Drag a box over points that look wrong, then press **E** to exclude them or **I** to include them again. The values update at once.
+- **Verdicts.** Each is an icon plus words: whether the data was rich enough to tell every term apart, whether replaying the volts through the fitted model matches the run (the simulated-velocity R²), which gains are uncertain ("kS uncertain by 30%. Run the tests again over more travel."), whether kA is unreliable (for example when the mechanism reaches speed too fast to see its acceleration), and whether only slow ramp data was used. A run that shows the encoder did not move, or counted the other way, is refused with the fix.
+- **The table.** **Hold probe and fit** (or **Fitted values** with no hold probe) lists each gain with the hold probe's value, the fitted value, the difference, and the **New value** the button would write. When the travel was too short for a fit, kS and kG come from the hold probe, and the verdicts say so.
+- **Use these values** sets the gains now (the live gains go to the robot, like the other Tune cards) and **Save** writes them into the class. It reads **In use** when the mechanism already has them. It writes nothing when the run was refused, or when the fit is not usable and there is no hold probe.
+- **Export CSV** saves every sample with the part it belongs to and whether it was used, excluded, or dropped (with the reason).
+- **Export for SysId** saves one `.wpilog` of every sample, in meters or radians, for WPILib's SysId analysis. It needs the mechanism's units to become SI (for a lift in ticks, the spool diameter from Devices; for a turning mechanism in ticks, the motor and gearing). **Not yet checked in SysId**: nobody has loaded the file in the SysId app, so treat it as untested until that is done. The entry names in the file are not documented here for the same reason.
+
+A recording that is running marks each test's start and end. Later, the [Model check](logs-replay.md#model-check) on the Logs & Recordings page tells you whether the measured gains still describe the mechanism.
+
+#### Flywheel speed-up and spin-down
+
+For a flywheel, two more cards sit under the panel.
+
+**Flywheel speed-up (first order)** reads a finished quick step (Run 2 or 3, or a max speed run from [Flywheel tools](#flywheel-tools)). How fast the wheel gathers speed after a sudden constant push gives **K** (the steady speed per volt above kS), **τ** (the time to get about two thirds of the way there), **kV = 1/K**, and **kA = τ/K**. **Run to read** picks the run when there is more than one. A 5 s step duration lets the wheel reach steady speed; a verdict says when it did not ("Not at steady speed yet": K reads low, so kV reads high and kA is off), and when kS is 0 (kV reads high). **Use kV and kA** sets both.
+
+**kP starting point (heuristic)** is kP = τ·α²/K for a **Speed-up α** you type (a range is shown; the default is the middle). It is a heuristic to start from, not a measured value: tune kP live with a game piece loaded. **Use this kP** sets it.
+
+**Spin-down (coast)** spins the wheel up (**Spin-up volts**, **Spin-up time**), cuts the power with the motors floating, and records the spin-down (**Coast time**). Keep holding the button while it coasts. The **Spin-down** card then fits slowing = a·v + b·v² and says how long the wheel takes to reach half speed and a tenth of its speed, and how many turns it makes on the way, next to the times it measured. A verdict flags a poor fit, or a run that ended before a tenth of the speed.
+
 ## Save
 
 **Ready to save** lists what is done and what is missing: problems to fix, whether the directions were checked this session, whether the gains are tuned (with every gain 0 the class can be written, but the mechanism does not move under its own control until you tune it and save again), and which named positions ran this session.
@@ -143,6 +181,22 @@ For a lift, arm, or turret, **How it finds zero** picks the homing (see [Homing 
 - **In a web browser**: **Copy the class**, or **Copy the values** for your own class.
 
 Kinetic never commits, never deletes a file, and never adds code to a file you wrote. Then the checklist shows **Applied on robot**, **Written**, and **Deployed**, with a link to **Code & Deploy**, and **Try it** lists each `goTo(<Name>Mechanism.Setpoint.<NAME>)` to try. Leaving the page with applied values that are not saved asks first.
+
+### Values only, in your library's form
+
+For teams with their own mechanism code, the Save step also has **Values only, in your library's form** (every type except servo positions). Kinetic writes numbers only, in the form your code already uses, and never adds code to your file. For `@KineticTunable` fields, use **Copy the values** above.
+
+| Pick | Choices |
+|---|---|
+| **Library** | **SolversLib** or **FTCLib**. FTCLib has had no release since 2.1.1, and SolversLib keeps the same class and method names. NextFTC is not offered yet: its builder names have not been checked against a released version. |
+| **Form** | **Elevator feedforward**, **Arm feedforward (radians)**, **Simple motor feedforward**, **PIDF controller**, **Motor velocity control (MotorEx)**, or **Motor position control (MotorEx)**, as many as fit this mechanism. |
+| **Values in** | **Motor power (at 12 V)** (volts ÷ 12) or **Volts**, for the forms that take either. |
+| **Position your code passes** | **Encoder ticks** or the mechanism's unit, for the forms that depend on it. The arm form is always in radians, and the card converts. |
+| **Max ticks/s of your MotorEx** | For velocity control only: type it, or press **Read it from my code** (desktop app). The card says where the number came from; a catalog default is a guess, so check it against your MotorEx. |
+
+The card then shows the form's call, a table of each argument with the Kinetic gain it takes, its value, and its units, and a sample line. **Copy the line** puts the sample on the clipboard. Notes say how the numbers convert (for example, kF in a PIDF controller multiplies the setpoint, so it is not kV, and kG in the arm form is the library's kCos). A flywheel also gets a note on putting a shot table into an `InterpLUT`: one `lut.add(x, y)` per row, then `lut.createLUT()`, and keep every lookup strictly inside the first and last rows.
+
+In the desktop app, **Write it into your code** writes the numbers into your own file: name the file, the class, and the variable that holds the controller (and, optionally, the method that assigns it), press **Preview the changes** to see each line before and after, then **Write the values**. It keeps a backup, checks that the file did not change since the preview, and keeps a value you changed in code unless you pick Kinetic's. When it cannot write a value, it says why and you type that one yourself.
 
 ### The generated class
 
@@ -205,13 +259,41 @@ Homing drives at 1.5 V; stall homing stops when the encoder moves no faster than
 - **Spin-up**: the ramp gives kS and kV, so most of the voltage comes from feedforward, and kP only fixes what is left.
 - **Recovery**: raise kP until the speed comes back quickly after each shot without swinging above and below the target. Watch the graph while you feed game pieces.
 - **Wait for it**: in your code, feed a game piece only when `atTarget()` is true.
+- **Ramp, band, and bang-bang**: `KineticMechanismControl` can limit how fast the speed target climbs (`velocityRamp`), define "at speed" as a band that is wider above the target than below it (`atSpeedBand`), and run bang-bang control (`bangBang`, which needs FLOAT). See [Speed controls](robot-api.md#speed-and-turret-controls). The burst below suggests the band.
 - **Shot tables**: the [Shooter & Vision](shooter-vision.md) page builds a table of speeds by distance.
 
 **Hub PIDF (legacy).** Many flywheels use the hub's own velocity loop: `setVelocity` in RUN_USING_ENCODER with `setVelocityPIDFCoefficients`. That keeps working, and the **Flywheel tuner** widget tunes it (see [Tuning](tuning.md#tuning-widgets-on-the-dashboard)). Kinetic's flywheel path uses volt gains in RUN_WITHOUT_ENCODER instead: its units are known and it is compensated for the battery. Do not mix the two on one motor.
 
+## Flywheel tools
+
+**Flywheel tools (optional)** is a group of cards at the bottom of a flywheel's Tune step. They shoot a burst of game pieces and show how far the wheel dips and how fast it recovers, check that your shot counter counted every piece, watch the wheel move between speeds, and find the hub's PIDF starting point from its top speed. The burst and max speed spin the wheel fast: put the robot on blocks or aim the wheel into a net, and have a mentor set the **Power cap** each one asks for. Every card needs the motors and the encoder ticks per wheel turn, and most need kV or kP from the ramp first.
+
+| Card | What it does |
+|---|---|
+| **Burst (dip, recovery, and shot detection)** | Holds the **Shot speed**, feeds the **Game pieces** (3 by default) one every **Time between feeds** (1 s), and measures each dip and recovery. **At-speed band** (±5%) is what counts as at speed, and **Feeder push** is how long the feeder runs for each piece. The **Feeder** is its motor, its servo, or **By hand** (the progress line says when to feed). |
+| **Counted versus fed** | After a burst, compares what you fed with your shot counter (a topic with the `launchCount` role). Nothing moves. The same check is **Counted versus fed** in the [Check step](#check). |
+| **Exercise (the scripted pattern)** | Ramps up to the **Top speed** you type, coasts, ramps down, then steps among 60%, 80%, and 100% of it (**Hold at each**), timing every move. It takes about 20 seconds and uses the live gains, so change a gain between runs and compare the tables. |
+| **Two targets (near and far shot)** | One button switches the wheel between a **Near shot speed** and a **Far shot speed** you type, so you see how fast it recovers between a near and a far shot. |
+| **Max speed (hub PIDF starting point)** | Runs at the power you type until the speed is steady (at most 5 s), then coasts. |
+
+**Burst results.** The card lists the time to the at-speed band, the time to the first shot, the mean and worst dip, the mean recovery, shots per second, the first-shot overshoot, and the shot speed, then a table, **Each dip the encoder saw**, with how long the wheel took to get back in band after each piece. Two cards follow:
+
+- **Suggested at-speed band** gives the band below and above the target, and a floor in the mechanism's units per second, as twice the ripple the wheel showed while it held the speed before the first feed, kept between 2% and 15%. These are Kinetic design values, not sourced. **Copy** puts a line such as `.atSpeedBand(0.05, 0.1, 20)` on the clipboard to add to your `KineticMechanismControl` setup.
+- **Shot detection (dip calibration)** suggests a **Dip threshold** (about half the median dip), a **Refractory time** (about 0.7 × the time between feeds), and a **Spin-up ignore window** (1.5 × the time to the band), for a shot counter that counts dips. These too are Kinetic design values. The card says what a counter with these values would have counted on this burst. **Write into your code** shows the `@KineticTunable` number fields the robot sends, lets you pick the field that holds each value, and then writes through [Write to code](tuning.md#keep-or-undo), which shows each line first and keeps a backup. Without such fields it says to mark your counter's values `@KineticTunable`.
+
+**Max speed** shows **Hub PIDF starting point (hub units, not Kinetic volts gains)**: **F**, **P** (F ÷ 10), **I** (P ÷ 10), **D** (0), the max speed used, and the battery volts. F is 32,767 ÷ the max ticks per second, as inferred from FIRST Global's worked example, not verified as a formula, and whether the hub's F compensates for the battery voltage is not verified either. A run below full power says F comes out too high. Hub PIDF changes do not last through a hub power cycle: set them in every OpMode. Kinetic never turns its volts gains into these.
+
+## The mechanism view
+
+**Live view** in the Calibrate step draws the mechanism as it moves: a lift bar, an arm angle, a turret pointer, a flywheel speed arc, a roller arrow, or a servo, with the target as a dashed ghost, the error in units, and the soft limits hatched. On the Dashboard, the **Mechanism view** widget draws every mechanism the robot sends (see [Widgets](widgets.md#mechanism-view)). Your robot code can also draw its own mechanism, such as a lift with a wrist on it, with `KineticMechanismView` (see [Drawing a mechanism](robot-api.md#drawing-a-mechanism)).
+
 ## The velocity wrap
 
 A REV hub reports a motor's velocity as a 16-bit number, so a very fast, high-resolution encoder can read wrong past 32,767 counts per second. `KineticMechanismControl` compares the reading with the change in position and corrects one that is off by a multiple of 65,536. Most FTC motor encoders never get near it; an external encoder on a fast flywheel can.
+
+## Test Day checks
+
+On the [Test Day](test-day.md) page, the **Mechanism checks** card runs the same **Checks** suite on any mechanism set up in your project, then adds the report and the mechanism's gains to a checklist step as evidence. Test Day can also write a **Mechanism bring-up** starter checklist with one section per mechanism, in the order this page uses. The robot's burst, exercise, max speed, and coast-down tests are on this page, in the Tune step.
 
 ## Troubleshooting
 
@@ -226,6 +308,8 @@ A REV hub reports a motor's velocity as a 16-bit number, so a very fast, high-re
 | The hold probe says it never drifted down | Friction, a spring, or surgical tubing holds it up. | Check it moves freely by hand, then probe again. |
 | The hold volts change along the travel | A spring or surgical tubing pulls on it. | Tune at the height you score from, or remove the spring and probe again. |
 | A test stops with "released" | You let go of the hold button. | Keep holding the button (or **Enter**) until the test finishes. |
+| Measure automatically says kA is unreliable | The mechanism reaches speed too fast for the 50 ms velocity windows, or a belt or string is loose. | Check for a loose belt or string, then run the three runs again. |
+| Measure automatically says the travel was too short | Fewer than 30 samples could be fitted. | Run the three runs again with more travel; until then, kS and kG come from the hold probe. |
 | A test does not start | See the Safety card: the robot is not connected, **Kinetic Mechanism Tuning** is not in INIT, the battery is below 12.0 V, or the on-blocks box is not checked. | Fix what the card names. |
 
 For the robot's own messages, see [Troubleshooting](troubleshooting.md).

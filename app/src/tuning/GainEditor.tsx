@@ -10,7 +10,7 @@
 import { useEffect, useState } from 'react';
 import type { TestTarget, TestValueTarget } from '@shared/protocol';
 import { useRobot } from '../robot/store';
-import { testSession, useTestSession } from '../robot/testSession';
+import { markGainChange, testSession, useTestSession } from '../robot/testSession';
 import { notify } from '../components/toast';
 import { NumberInput } from '../components/pickers';
 import { clamp, niceStep, roundSig } from '../lib/num';
@@ -45,12 +45,18 @@ export function gainValue(id: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
-/** Sends a gain live: a tunable with tune, a "topic:" gain with setTopic.  Shows a toast and returns false on failure. */
+/**
+ * Sends a gain live: a tunable with tune, a "topic:" gain with setTopic.  Shows a toast and returns false on failure.
+ * Once the robot accepts a changed value, a `gain` mark ("kP 0.010 → 0.020") goes into the recording and onto the live
+ * graphs (robot/testSession.ts markGainChange; test-session gains are marked by testSession.apply instead).
+ */
 export async function tuneValue(id: string, value: number): Promise<boolean> {
   try {
     const topic = topicGainName(id);
+    const before = gainValue(id);
     const r = topic !== undefined ? await useRobot.getState().setTopic(topic, value) : await useRobot.getState().tune(id, value);
     if (!r.ok) throw new Error(r.error || 'refused');
+    markGainChange(gainLabel(id), before, value, { source: topic !== undefined ? 'topic' : 'tunable' });
     return true;
   } catch (e) {
     notify(`Could not set ${gainLabel(id)}: ${errorText(e)}`, 'err');

@@ -53,7 +53,7 @@ The installer is the only Windows build, and the universal DMG is the Mac build.
 | Practice match | A match clock with AUTO, the transition, and TELEOP that can follow your Autonomous OpMode, a scorer and review built from season rules (BIOBUZZ 2026-27 ships; other seasons import as packs), ranking point progress, a practice log, and Markdown, CSV, and JSON export. Scores are practice estimates; the referees and the official Score Calculator decide. See [Practice Match](docs/practice-match.md) and [Season packs](docs/seasons.md). |
 | Code | For Android Studio projects: GitHub fetch/pull/clone, local folders, downloading the code that is on the robot, Gradle builds with the right JDK, and adb deploys over Wi-Fi or USB; switching branches, testing older commits, and undoing commits; and a built-in code editor with Java suggestions, FTC error checks, and a compile Check. See [Code Editor](docs/code-editor.md). |
 | Logs | Robot log viewer, session recording with match marks and phase bands, replay through every widget, and CSV export. |
-| Integrations | The Robot Controller console (OnBot Java and Blocks), FTC Dashboard (Road Runner tuning), and Panels, plus the Pedro Pathing tuner and the Limelight UI when your robot uses them; Android Studio and VS Code. |
+| Integrations | The Robot Controller console (OnBot Java and Blocks), FTC Dashboard (Road Runner tuning), and Panels, plus the Pedro Pathing tuner and the Limelight UI when your robot uses them; a Vision page for a Limelight or webcam (Limelight pipelines, MegaTag poses, camera streams, and detections; see [Vision](docs/vision.md)); Android Studio and VS Code. |
 
 ## Example integration
 

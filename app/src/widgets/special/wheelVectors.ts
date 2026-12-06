@@ -1,0 +1,282 @@
+// The Wheel vectors widget's pure part (DRIVE-TUNING-SPEC §5.1, item 10 S48): which topics hold the commanded and the
+// measured wheel values, each wheel's vector, the chassis resultant, the scaling rules, and the reversed-wheel hint.
+//   Topics: the KineticDrive leaves by ROLE (API-DESIGN §6.8): role wheelPower = commanded, role wheelVelocity =
+//   measured, one topic per meta.wheel in one meta.group, read with mecanumTopics.ts's helpers (the Mecanum card's
+//   rules, imported read-only).  Only when neither role is published does the widget read the hardware monitor's
+//   HW/<motor>/power and HW/<motor>/velocity topics, matched by motor name, the same fallback the Mecanum card uses.
+//   Frame: robot-relative, x forward, y to the left, turn counterclockwise positive (the KineticDrive chassis frame).
+// Pure: runtime imports are relative and .ts-suffixed, so node tests can load this file; WheelVectorsWidget.tsx imports it.
+import { roleMetaOf, type TopicInfo } from '../../../shared/protocol.ts';
+import { builtInWheelTopics, hwWheelTopics, mecanumRoleTopics, WHEELS, type Wheel, type WheelSource } from './mecanumTopics.ts';
+
+type TopicMap = Record<string, TopicInfo>;
+
+/** A tank drive's two sides (meta.wheel l and r). */
+export type Side = 'l' | 'r';
+export const SIDES: readonly Side[] = ['l', 'r'];
+/** One wheel of either drive. */
+export type WheelId = Wheel | Side;
+export type DriveKind = 'mecanum' | 'tank';
+export type WheelValues = Partial<Record<WheelId, number>>;
+
+/** The wheels a drive of each kind has, in drawing order. */
+export function wheelsOf(kind: DriveKind): readonly WheelId[] {
+  return kind === 'tank' ? SIDES : WHEELS;
+}
+
+const NAMES: Record<WheelId, string> = {
+  fl: 'front left',
+  fr: 'front right',
+  bl: 'back left',
+  br: 'back right',
+  l: 'left side',
+  r: 'right side',
+};
+
+/** "front left", "left side", ... (lower case, for use inside a sentence). */
+export function wheelName(id: WheelId): string {
+  return NAMES[id];
+}
+
+// ------------------------------------------------------------------------------------------------ topics
+
+export interface WheelVectorTopics {
+  kind: DriveKind;
+  /** 'role' = the KineticDrive leaves; 'monitor' = the hardware monitor's HW/ topics (mecanum only). */
+  via: 'role' | 'monitor';
+  /** The drive group the topics came from (meta.group), when they have one. */
+  group: string | undefined;
+  /** Role wheelPower (or HW/<motor>/power): what the code asks each wheel for, -1..1. */
+  commanded: Partial<Record<WheelId, string>>;
+  /** Role wheelVelocity (or HW/<motor>/velocity): what each wheel really does, in its units. */
+  measured: Partial<Record<WheelId, string>>;
+}
+
+function sameGroup(a: unknown, b: string): boolean {
+  return typeof a === 'string' && a.toLowerCase() === b.toLowerCase();
+}
+
+/** Only the topics in one drive group (undefined = the topics with no group), so both roles come from one drive. */
+function inGroup(topics: TopicMap, group: string | undefined): TopicMap {
+  const out: TopicMap = {};
+  for (const name in topics) {
+    const g = roleMetaOf(topics[name]).group;
+    const ungrouped = !(typeof g === 'string' && g.trim());
+    if (group === undefined ? ungrouped : sameGroup(g, group)) out[name] = topics[name];
+  }
+  return out;
+}
+
+type RoleFound = NonNullable<ReturnType<typeof mecanumRoleTopics>>;
+
+function roleWheels(found: RoleFound): { kind: DriveKind; ids: Partial<Record<WheelId, string>> } {
+  return found.kind === 'mecanum' ? { kind: 'mecanum', ids: { ...found.topics } } : { kind: 'tank', ids: { l: found.left, r: found.right } };
+}
+
+/**
+ * The drive's commanded and measured wheel topics.  By role first: the commanded drive (wheelPower) as the Mecanum card
+ * finds it, then the measured one (wheelVelocity) from the same group and kind (any group only when that group sends
+ * none); a robot that sends only one of the two roles gets the other side empty.  With neither role, the hardware
+ * monitor's topics for the four mecanum wheels (`hwNames` are the published HW/ names, `hwGroups` maps each motor to
+ * its published properties); only topics the robot publishes are kept.  null = nothing found either way.
+ */
+export function wheelVectorTopics(
+  topics: TopicMap,
+  hwNames: readonly string[] = [],
+  hwGroups: ReadonlyMap<string, readonly string[]> = new Map(),
+): WheelVectorTopics | null {
+  const cmd = mecanumRoleTopics(topics, 'power');
+  if (cmd) {
+    const c = roleWheels(cmd);
+    const want = cmd.kind;
+    const sameDrive = mecanumRoleTopics(inGroup(topics, cmd.group), 'velocity');
+    const anyDrive = mecanumRoleTopics(topics, 'velocity');
+    const meas = sameDrive?.kind === want ? sameDrive : anyDrive?.kind === want ? anyDrive : null;
+    return { kind: c.kind, via: 'role', group: cmd.group, commanded: c.ids, measured: meas ? roleWheels(meas).ids : {} };
+  }
+  const vel = mecanumRoleTopics(topics, 'velocity');
+  if (vel) {
+    const m = roleWheels(vel);
+    return { kind: m.kind, via: 'role', group: vel.group, commanded: {}, measured: m.ids };
+  }
+  const fromHw = (source: WheelSource): Partial<Record<WheelId, string>> => {
+    const t = hwWheelTopics(builtInWheelTopics(source), source, hwNames, hwGroups);
+    const out: Partial<Record<WheelId, string>> = {};
+    for (const w of WHEELS) if (hwNames.includes(t[w])) out[w] = t[w];
+    return out;
+  };
+  const commanded = fromHw('power');
+  const measured = fromHw('velocity');
+  if (!Object.keys(commanded).length && !Object.keys(measured).length) return null;
+  return { kind: 'mecanum', via: 'monitor', group: undefined, commanded, measured };
+}
+
+// ------------------------------------------------------------------------------------------------ vectors
+
+export interface Vec {
+  /** Robot forward. */
+  x: number;
+  /** Robot left. */
+  y: number;
+}
+
+const S = Math.SQRT1_2;
+
+/**
+ * The direction a mecanum wheel pushes the robot at positive power (rollers at 45 degrees, the usual X pattern seen from
+ * above): front left and back right push forward and to the right, front right and back left forward and to the left.
+ * These are the same signs as the resultant below (front left adds forward and takes away left).
+ */
+export const MECANUM_FORCE: Record<Wheel, Vec> = {
+  fl: { x: S, y: -S },
+  fr: { x: S, y: S },
+  bl: { x: S, y: S },
+  br: { x: S, y: -S },
+};
+
+/** One wheel's vector: its force direction times its value (a tank side pushes straight ahead). */
+export function wheelVector(kind: DriveKind, id: WheelId, value: number): Vec {
+  if (kind === 'tank' || id === 'l' || id === 'r') return { x: value, y: 0 };
+  const f = MECANUM_FORCE[id as Wheel];
+  return { x: f.x * value, y: f.y * value };
+}
+
+/**
+ * The chassis resultant from the wheels, in the wheels' own units (power for commanded, scaled velocity for measured):
+ * vx forward, vy to the left, omega counterclockwise.  No track width is known here, so omega is the wheels' turning
+ * share in the same units, not radians per second.  Mecanum (standard inverse of the 45 degree roller kinematics):
+ *   vx = (fl + fr + bl + br) / 4,  vy = (-fl + fr + bl - br) / 4,  omega = (-fl + fr - bl + br) / 4.
+ * Tank: vx = (l + r) / 2, vy = 0, omega = (r - l) / 2.  null while any wheel's value is missing.
+ */
+export function chassisResultant(kind: DriveKind, v: WheelValues): { vx: number; vy: number; omega: number } | null {
+  const ok = (id: WheelId) => typeof v[id] === 'number' && Number.isFinite(v[id]);
+  if (!wheelsOf(kind).every(ok)) return null;
+  if (kind === 'tank') {
+    const l = v.l!;
+    const r = v.r!;
+    return { vx: (l + r) / 2, vy: 0, omega: (r - l) / 2 };
+  }
+  const { fl, fr, bl, br } = v as Record<Wheel, number>;
+  return { vx: (fl + fr + bl + br) / 4, vy: (-fl + fr + bl - br) / 4, omega: (-fl + fr - bl + br) / 4 };
+}
+
+// ------------------------------------------------------------------------------------------------ scaling
+
+/**
+ * Scaling.  Commanded values are motor powers, drawn against -1..1 (clamped).  Measured velocities are drawn against a
+ * full-length value chosen by this rule:
+ *   1. the units' max: when every measured topic states a positive meta.max, the largest of them;
+ *   2. otherwise the largest speed seen: the largest |velocity| of any wheel since the widget started reading these
+ *      topics (it only grows, so a wheel that slows down draws shorter instead of the picture rescaling every frame).
+ * Until any wheel has moved (largest seen 0), the measured arrows have no length.
+ */
+export function velocityScale(metaMax: readonly (number | undefined)[], largestSeen: number): { scale: number; rule: 'unitsMax' | 'largestSeen' } {
+  const maxes = metaMax.filter((m): m is number => typeof m === 'number' && Number.isFinite(m) && m > 0);
+  if (metaMax.length > 0 && maxes.length === metaMax.length) return { scale: Math.max(...maxes), rule: 'unitsMax' };
+  return { scale: Number.isFinite(largestSeen) && largestSeen > 0 ? largestSeen : 0, rule: 'largestSeen' };
+}
+
+/** The new largest speed seen: the old one or any wheel's |value|, whichever is larger. */
+export function growLargest(prev: number, values: WheelValues): number {
+  let out = Number.isFinite(prev) && prev > 0 ? prev : 0;
+  for (const v of Object.values(values)) if (typeof v === 'number' && Number.isFinite(v)) out = Math.max(out, Math.abs(v));
+  return out;
+}
+
+/** Each value divided by `scale` and clamped to -1..1 (scale 0: every value 0; missing values stay missing). */
+export function scaleValues(values: WheelValues, scale: number): WheelValues {
+  const out: WheelValues = {};
+  for (const [id, v] of Object.entries(values) as [WheelId, number | undefined][]) {
+    if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+    out[id] = scale > 0 ? Math.max(-1, Math.min(1, v / scale)) : 0;
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------------------------------------ hint
+
+/** A wheel is judged only while its command is at least this power (smaller commands may not overcome friction). */
+export const COMMAND_MIN = 0.15;
+/** ...and its measured velocity is at least this share of full length (noise and a stopped wheel never count). */
+export const MEASURED_MIN = 0.1;
+/** How long (ms) a wheel must keep turning against its command before the hint shows (a command that just reversed
+ * takes a moment to reverse the wheel). */
+export const HINT_HOLD_MS = 400;
+
+/** The wheels whose measured velocity (scaled, -1..1) turns against their command (power). */
+export function reversedWheels(kind: DriveKind, commanded: WheelValues, measuredScaled: WheelValues): WheelId[] {
+  const out: WheelId[] = [];
+  for (const id of wheelsOf(kind)) {
+    const c = commanded[id];
+    const m = measuredScaled[id];
+    if (typeof c !== 'number' || typeof m !== 'number' || !Number.isFinite(c) || !Number.isFinite(m)) continue;
+    if (Math.abs(c) >= COMMAND_MIN && Math.abs(m) >= MEASURED_MIN && Math.sign(c) !== Math.sign(m)) out.push(id);
+  }
+  return out;
+}
+
+/**
+ * Hold the hint: `since` maps each wheel to when it started turning against its command; returns the new map, the
+ * wheels that have done so for at least `holdMs` (a wheel that agrees again leaves the map at once), and `dueIn`, the
+ * ms until the next held wheel reaches `holdMs` (null when none is waiting), so the widget can redraw then even when
+ * the values stop changing.
+ */
+export function sustain(
+  since: ReadonlyMap<WheelId, number>,
+  flagged: readonly WheelId[],
+  now: number,
+  holdMs = HINT_HOLD_MS,
+): { since: Map<WheelId, number>; shown: WheelId[]; dueIn: number | null } {
+  const next = new Map<WheelId, number>();
+  const shown: WheelId[] = [];
+  let dueIn: number | null = null;
+  for (const id of flagged) {
+    const t = since.get(id) ?? now;
+    next.set(id, t);
+    const wait = holdMs - (now - t);
+    if (wait <= 0) shown.push(id);
+    else dueIn = dueIn == null ? wait : Math.min(dueIn, wait);
+  }
+  return { since: next, shown, dueIn };
+}
+
+function listText(items: readonly string[]): string {
+  if (items.length <= 2) return items.join(' and ');
+  return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
+}
+
+function capital(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** The hint for wheels turning against their commands (a risk to check, never a verdict), or '' for none. */
+export function reversedHint(ids: readonly WheelId[]): string {
+  if (!ids.length) return '';
+  const names = capital(listText(ids.map(wheelName)));
+  return ids.length === 1 ? `${names} turns against its command: risk of a reversed motor.` : `${names} turn against their commands: risk of a reversed motor.`;
+}
+
+/** What to check, shown after the hint when the card has room (and as its tooltip otherwise). */
+export function reversedAdvice(count: number): string {
+  return count === 1 ? "Check that motor's and its encoder's direction." : "Check those motors' and their encoders' directions.";
+}
+
+/**
+ * The note naming the wheels whose topics are missing ('' for none): the whole commanded or measured side, or up to
+ * three wheel topics by name ("Some wheels are not sent: front left power, back right velocity, and more.").
+ */
+export function missingNote(kind: DriveKind, missingCmd: readonly WheelId[], missingMeas: readonly WheelId[]): string {
+  const all = wheelsOf(kind).length;
+  if (!missingCmd.length && !missingMeas.length) return '';
+  if (missingMeas.length === all && !missingCmd.length) return 'No measured velocity: the robot sends no wheel velocities.';
+  if (missingCmd.length === all && !missingMeas.length) return 'No commanded power: the robot sends no wheel powers.';
+  const items = [...missingCmd.map((w) => `${wheelName(w)} power`), ...missingMeas.map((w) => `${wheelName(w)} velocity`)];
+  const named = items.length > 3 ? `${items.slice(0, 3).join(', ')}, and more` : listText(items);
+  return `Some wheels are not sent: ${named}.`;
+}
+
+/** The resultant in words for screen readers: "forward 0.50, left 0.00, turning left 0.10". */
+export function resultantText(r: { vx: number; vy: number; omega: number } | null, digits = 2): string {
+  if (!r) return 'not known';
+  return `forward ${r.vx.toFixed(digits)}, left ${r.vy.toFixed(digits)}, turning left ${r.omega.toFixed(digits)}`;
+}

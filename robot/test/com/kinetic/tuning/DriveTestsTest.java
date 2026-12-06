@@ -146,12 +146,14 @@ public class DriveTestsTest {
         assertFalse(dt.busy());
         assertNotNull(dt.create("VMAX"));
         for (String k : DriveTests.KINDS) assertTrue(DriveTests.isKind(k));
-        assertEquals(20, DriveTests.KINDS.size());
+        assertEquals(23, DriveTests.KINDS.size());
     }
 
     @Test
     public void columnsStayWithinTheBudget() throws Exception {
         for (String kind : DriveTests.KINDS) {
+            // PIDF_LOOP and CENTRIPETAL need the rebuilt team follower: DriveLoopTestsTest checks their columns
+            if ("PIDF_LOOP".equals(kind) || "CENTRIPETAL".equals(kind)) continue;
             FakeDriveIO io = new FakeDriveIO(4);
             DriveTests dt = new DriveTests(io, new Pad());
             Map<String, Object> p = "VALIDATE".equals(kind) ? params("run", "Line")

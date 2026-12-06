@@ -5,6 +5,7 @@ import com.kinetic.tuning.DriveTests;
 
 import org.junit.Test;
 
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +27,9 @@ public class DriveFixturesTest {
             dts.add(s.dt);
             assertTrue("unique name " + s.name, names.add(s.name));
         }
-        assertTrue(kinds.containsAll(DriveTests.KINDS));
+        Set<String> phase1 = new HashSet<String>(DriveTests.KINDS);
+        phase1.removeAll(Arrays.asList("PREDICTIVE_BRAKE", "PIDF_LOOP", "CENTRIPETAL")); // Phase 2 (Pedro 2.x)
+        assertTrue(kinds.containsAll(phase1));
         for (double dt : FixtureGen.LOOP_DTS) assertTrue(dts.contains(dt));
         for (String v : new String[]{"ideal", "lowres", "realistic", "sag", "tank"}) assertTrue(v, variants.contains(v));
         assertTrue(FixtureGen.SECTIONS.size() >= 2);

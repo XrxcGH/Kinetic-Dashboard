@@ -182,8 +182,8 @@ public class KineticTopicHandleTest {
     }
 
     /** One loop of every per-loop call whose values do not change. */
-    private static void loopOnce(KineticTopic h, KineticMechanism mech, KineticVision vis, KineticOdometry odo,
-            KineticDrive drive, KineticPidf pid, int[] tags) {
+    private static void loopOnce(KineticTopic h, KineticMechanism mech, KineticVision vis, KineticVision visCap,
+            KineticOdometry odo, KineticDrive drive, KineticPidf pid, int[] tags) {
         h.put(1.5);
         Kinetic.put("Alloc/plain", 3.5);
         Kinetic.put("Alloc/int", 7);
@@ -193,7 +193,14 @@ public class KineticTopicHandleTest {
         Kinetic.put("Alloc/units", 4.5, "in");
         mech.setpoint(1000).measured(990).output(0.8).send();
         vis.valid(true).target(1, 2, 3).tags(tags, 2).tag(7, 40, 5, 2).latencyMs(20).status("OK").robotPose(10, 20, 0.5)
-                .send();
+                .robotPoseAlt(11, 21, 0.6).stdDevs(2, 2, 0.1).captureAgeMs(35).pipeline(1).cluster("Cluster", 75)
+                .imageSize(640, 480).detection(3, 1, 2, 30, 5, 0, 0, 90).detectionRobotPose(10, 20, 30)
+                .detection(5, -1, 2, 40, -5, 0, 0, 80).box(100, 120, 40, 30, 0).send();
+        // more detections and boxes than the cap: the extra calls are dropped without allocating
+        for (int i = 0; i <= KineticVision.MAX_DETECTIONS; i++) {
+            visCap.detection(i, 1, 2, 3, 0, 0, 0, 50).box(i, 1, 2, 3, 0);
+        }
+        visCap.send();
         odo.pose(10, 20, 0.5).velocity(1, 2, 0.1).tagsInView(1).send();
         drive.wheels(0.1, 0.2, 0.3, 0.4).command(0.5, 0, 0.1).chassis(10, 0, 0.2).send();
         pid.p();
@@ -215,13 +222,14 @@ public class KineticTopicHandleTest {
         KineticTopic h = Kinetic.topic("Alloc/handle").units("ticks/s");
         KineticMechanism mech = Kinetic.mechanism("AllocMech").units("ticks/s").tolerance(20);
         KineticVision vis = Kinetic.vision("AllocCam");
+        KineticVision visCap = Kinetic.vision("AllocCamCap");
         KineticOdometry odo = Kinetic.odometry("AllocOdo");
         KineticDrive drive = Kinetic.drive("AllocDrive");
         KineticPidf pid = Kinetic.pidf("AllocPid", 0.1, 0, 0, 0);
         int[] tags = {3, 5};
         long id = Thread.currentThread().getId();
         // warm up: JIT, sample buffers at their cap, every topic created
-        for (int i = 0; i < 20000; i++) loopOnce(h, mech, vis, odo, drive, pid, tags);
+        for (int i = 0; i < 20000; i++) loopOnce(h, mech, vis, visCap, odo, drive, pid, tags);
         long b0 = bean.getThreadAllocatedBytes(id);
         long b1 = bean.getThreadAllocatedBytes(id);
         long overhead = b1 - b0;
@@ -229,7 +237,7 @@ public class KineticTopicHandleTest {
         long used = Long.MAX_VALUE;
         for (int run = 0; run < 3 && used >= 1024; run++) {
             long before = bean.getThreadAllocatedBytes(id);
-            for (int i = 0; i < 100000; i++) loopOnce(h, mech, vis, odo, drive, pid, tags);
+            for (int i = 0; i < 100000; i++) loopOnce(h, mech, vis, visCap, odo, drive, pid, tags);
             used = Math.min(used, bean.getThreadAllocatedBytes(id) - before - overhead);
         }
         assertTrue("100 000 unchanged loops allocated " + used + " bytes", used < 1024);

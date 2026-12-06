@@ -341,8 +341,13 @@ export function diagnose(prepared: readonly PreparedRecording[], fit: MechanismF
 function gainVerdict(fit: MechanismFit, name: 'kS' | 'kV' | 'kG', unit: string): Verdict {
   const g = fit[name];
   if (!g.valid) return verdict(`${name}-invalid`, 'fail', unreliable(name, g.problem), name);
-  if (name === 'kS' && g.value < 0) {
+  // A kS just under zero means friction too small to measure; one well below zero is a poor fit, not small friction.
+  if (name === 'kS' && g.value < 0 && Math.abs(g.value) < 0.05) {
     return verdict('kS-small', 'info', `kS came out just under zero (${sig(g.value)} V): friction is too small to measure, so use 0.`, 'kS');
+  }
+  if (name === 'kS' && g.value < 0) {
+    const why = g.relErr > MAX_REL_ERR ? `, uncertain by ${pct(g.relErr)}` : '';
+    return verdict('kS-negative', 'warn', `kS came out below zero (${sig(g.value)} V${why}), which friction cannot be, so 0 is used. Run the tests again over more travel.`, 'kS');
   }
   if (g.relErr > MAX_REL_ERR && !(name === 'kS' && Math.abs(g.value) < 0.05)) {
     return verdict(`${name}-uncertain`, 'warn', `${name} uncertain by ${pct(g.relErr)}. Run the tests again over more travel.`, name);

@@ -6,6 +6,8 @@
 // names are the quickstart's too (leftFront, leftBack, rightBack, rightFront; par, perp; par0, par1); the Setup step
 // reads the team's names from source.  Tank motor directions are a manual edit with the exact line (the tank
 // quickstart sets them on motor lists).
+// The path gains (six for mecanum, four for tank) are measured by FEEDBACK, a Kinetic run through the team's own drive
+// (item 10 S46; DriveFollowTests.TeamFeedback writes them live on <Drive>.PARAMS, applies "immediate", §3.8).
 // Data only (item 7 plan R5): no I/O, no writer calls.
 import type { DriveKind, DriveTarget, TargetMap } from '../targetMap.ts';
 
@@ -185,7 +187,7 @@ export const rr1Targets: DriveTarget[] = [
       libraryDefault: 0,
       valid: { min: 0 },
       measuredBy: ['FEEDBACK'],
-      note: 'Robot-frame gain; the heading gains are shared with turns. Manual in this version: run ManualFeedbackTuner and type the value.',
+      note: 'Robot-frame gain; the heading gains are shared with turns. Feedback tuning drives your Road Runner drive out and back and applies it live while the robot runs.',
       when: { drive: ['mecanum'] },
     }),
   ),

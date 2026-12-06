@@ -31,6 +31,7 @@ import com.kinetic.core.PowerGuard;
 import com.kinetic.core.ServerConfig;
 import com.kinetic.core.SimHandler;
 import com.kinetic.core.KineticCore;
+import com.kinetic.core.LimelightApi; // v1-simll
 import com.kinetic.core.TestHandler;
 import com.kinetic.core.Topic;
 import com.kinetic.sim.BioBuzzConstants.Hardware;
@@ -40,6 +41,7 @@ import com.kinetic.sim.physics.ArmPlant;
 import com.kinetic.sim.physics.BatteryModel;
 import com.kinetic.sim.physics.DrivePlant;
 import com.kinetic.sim.physics.ElevatorPlant;
+import com.kinetic.sim.physics.FlywheelLoad;
 import com.kinetic.sim.physics.MotorModel;
 import com.kinetic.sim.physics.SimFaults;
 import com.kinetic.sim.physics.SimMotor;
@@ -93,7 +95,27 @@ import java.util.zip.ZipOutputStream;
  *
  * <p>Usage: java -cp out com.kinetic.sim.KineticSim [--port 5810] [--fallback-port 5812] [--port-busy] [--source DIR]
  * [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist ID,ID,...] [--profile demo|drive|mechanisms]
- * [--motor-catalog FILE] [--seed N] [--hubs N] [--faults all|NAME,NAME,...]
+ * [--motor-catalog FILE] [--seed N] [--hubs N] [--faults all|NAME,NAME,...] [--sim-camera] [--tag-layout FILE]
+ * [--no-fake-limelight] [--headless] [--speed max|N] [--physics-flywheel]
+ *
+ * <p>Simulated camera ({@link SimCamera}, the "Limelight 3A (estimate)" preset): through the Limelight handle it adds
+ * {@code Limelight/det/*}, {@code stdDevs}, {@code captureAgeMs}, {@code pipeline}, {@code imageW}, {@code imageH}, and
+ * the MegaTag 1 pose "Field/Limelight MT1" (role visionPoseAlt, noisier than "Field/Limelight"), plus the
+ * "Sim/odometryDrift" number (default 0) and the true pose "Field/Truth" (no role). Without --sim-camera it publishes
+ * only while the Limelight block reports a valid target; with it, the camera's own visibility test (frustum, incidence,
+ * every corner in the image, range, and area) decides. Its noise has its own generator, so older topics keep their
+ * values.
+ *
+ * <p>Fake Limelight ({@link FakeLimelightApi}): a local REST server on an ephemeral port answers the endpoints
+ * Kinetic's Limelight proxy allows, and the proxy at {@code /limelight/api} points at it, so the app's Limelight tools
+ * work against the simulator; {@code --no-fake-limelight} turns it off. --tag-layout (with --sim-camera) replaces the
+ * demo tags with the posed tags of a tag layout file ({@code app/src/field/tagLayouts/*.json}), and the fake stream
+ * draws every tag the camera reports as its projected outline and id.
+ *
+ * <p>Headless and physics options (plan item 10 S20, {@link PhysicsFlywheel}): --headless makes every timer read
+ * simulated time, so a run with the same --seed gives the same output; --speed max skips the pacing sleep (--speed N runs
+ * at N times real time); --physics-flywheel puts the flywheel on a motor plant with a game-piece load on the simulated
+ * battery, driven by {@code KineticMechanismControl}, with a hood servo and {@code Sim/Shooter/ExitSpeed}.
  *
  * <p>Robot health ({@link SimHubs}): the configured hubs ("Control Hub", "Expansion Hub 2", and with --hubs up to 4 the
  * extra "Expansion Hub 3" and "Expansion Hub 4 (long name for layout checks)") report identity in the devices message
@@ -109,9 +131,9 @@ import java.util.zip.ZipOutputStream;
  * mecanum drive plant ({@link DriveRig}: Drive Tuning tests end to end, the drive simulator faults, and the fake team
  * classes); the demo's topics stay as they are. {@code mechanisms} adds the "Kinetic Mechanism Tuning" OpMode and
  * physics-backed mechanism devices to the demo robot ({@link MechanismRig}: a two-motor lift with a limit switch, an arm,
- * a positional wrist servo, and a launcher flywheel; mechanism tests end to end through {@link SimTuneIO}, the
- * mechanism simulator faults, and dragging), and defaults --hubs to 3 so its extra motors have ports; the demo's topics
- * stay as they are.
+ * a positional wrist servo, a launcher flywheel, and a turret on a slip ring; mechanism tests end to end through
+ * {@link SimTuneIO}, the mechanism simulator faults, and dragging), and defaults --hubs to 3 so its extra motors have
+ * ports; the demo's topics stay as they are.
  *
  * <p>Ports: the server starts on --port, or on --fallback-port when --port is in use (hello serverPort.reason
  * "fallback-busy"). --port-busy first holds --port with a stand-in server that answers every request with 404, like
@@ -162,6 +184,21 @@ public final class KineticSim {
     final Random diagRnd = new Random(diagSeed(SIM_SEED));
     /** XOR mask from --seed to the robot-health generator's seed. */
     static final long DIAG_SEED_MASK = 0x6B74L;
+    // --- v1-simcam ---
+    /**
+     * Noise of the simulated camera ({@link SimCamera}: detections, capture age, the MegaTag 1 pose) and of the odometry
+     * drift. A third generator (VISION plan C6), so {@link #rnd} and {@link #visionRnd} draw exactly what they drew
+     * before it existed and every older topic keeps its values. Used on the sim thread only.
+     */
+    final Random simCameraRnd = new Random(simCameraSeed(SIM_SEED));
+    /** XOR mask from --seed to the simulated camera's generator seed. */
+    static final long SIM_CAMERA_SEED_MASK = 0x5C3AL;
+
+    /** The simulated camera's generator seed for a --seed value. */
+    static long simCameraSeed(long seed) {
+        return seed ^ SIM_CAMERA_SEED_MASK;
+    }
+    // --- end v1-simcam ---
 
     /** --profile values. */
     static final String PROFILE_DEMO = "demo", PROFILE_DRIVE = "drive", PROFILE_MECHANISMS = "mechanisms";
@@ -191,6 +228,9 @@ public final class KineticSim {
         rnd.setSeed(seed);
         visionRnd.setSeed(visionSeed(seed));
         diagRnd.setSeed(diagSeed(seed));
+        // --- v1-simcam ---
+        simCameraRnd.setSeed(simCameraSeed(seed));
+        // --- end v1-simcam ---
     }
 
     /** --hubs default: the mechanisms profile has more motors than two hubs have ports, so it starts with three. */
@@ -284,6 +324,49 @@ public final class KineticSim {
     MechanismRig mechRig;
     /** Positional servos: name -> {position} (the mechanisms profile's wrist; none on the demo robot). */
     final Map<String, double[]> servos = new LinkedHashMap<String, double[]>();
+
+    // --- m2-sim --- (plan item 10 S20: --headless, --speed, --physics-flywheel)
+    /** --headless, or a --speed other than 1: every timer reads simulated time ({@link #t()}), never the laptop's clock. */
+    boolean simClock;
+    /** --speed: times real time the main loop is paced at; {@link #SPEED_MAX} skips the pacing sleep. */
+    double speed = 1;
+    static final double SPEED_MAX = Double.POSITIVE_INFINITY;
+    /** --physics-flywheel: the flywheel's motor plant, game-piece load, and controller (null: the first-order lag). */
+    PhysicsFlywheel physicsFlywheel;
+
+    /** --speed's value: "max" ({@link #SPEED_MAX}) or a number from 0.1 to 100; null when it is neither. */
+    static Double parseSpeed(String s) {
+        if (s == null) return null;
+        String t = s.trim();
+        if (t.equalsIgnoreCase("max")) return SPEED_MAX;
+        try {
+            double v = Double.parseDouble(t);
+            return v >= 0.1 && v <= 100 ? v : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** Real nanoseconds per sim step at {@code speed}; 0 for {@link #SPEED_MAX} (no pacing sleep). */
+    static long frameNanos(double speed) {
+        return Double.isInfinite(speed) ? 0 : Math.round(DT_NS / speed);
+    }
+
+    /** True when the main loop sleeps to keep pace (any --speed but max). */
+    boolean paced() {
+        return !Double.isInfinite(speed);
+    }
+
+    /** A --speed value for messages ("2", "0.5"). */
+    static String speedText(double v) {
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
+    }
+
+    /** Milliseconds for the demo gamepad: simulated with {@link #simClock}, else the laptop's clock. */
+    long clockMs() {
+        return simClock ? Math.round(simTime * 1000) : System.currentTimeMillis();
+    }
+    // --- end m2-sim ---
 
     PrintWriter logFile;
 
@@ -385,6 +468,17 @@ public final class KineticSim {
         Long seedArg = null;
         Integer hubArg = null;
         List<String> faults = Collections.emptyList();
+        // --- v1-simcam ---
+        boolean simCameraArg = false;
+        // --- end v1-simcam ---
+        // --- v1-simll ---
+        boolean noFakeLimelight = false;
+        String tagLayoutArg = null;
+        // --- end v1-simll ---
+        // --- m2-sim ---
+        boolean headless = false, physicsFly = false;
+        Double speedArg = null;
+        // --- end m2-sim ---
         // --- i2-sim ---
         boolean interopDemo = false;
         // --- end i2-sim ---
@@ -406,6 +500,31 @@ public final class KineticSim {
             else if (a.equals("--demo-gamepad")) demoGamepad = true;
             else if (a.equals("--profile") && i + 1 < args.length) profile = args[++i];
             else if (a.equals("--motor-catalog") && i + 1 < args.length) motorCatalog = new File(args[++i]);
+            // --- v1-simcam ---
+            else if (a.equals("--sim-camera")) simCameraArg = true;
+            // --- end v1-simcam ---
+            // --- v1-simll ---
+            else if (a.equals(NO_FAKE_LIMELIGHT)) noFakeLimelight = true;
+            else if (a.equals("--tag-layout")) {
+                if (i + 1 >= args.length) {
+                    System.err.println(TAG_LAYOUT_USAGE);
+                    System.exit(2);
+                }
+                tagLayoutArg = args[++i];
+            }
+            // --- end v1-simll ---
+            // --- m2-sim ---
+            else if (a.equals("--headless")) headless = true;
+            else if (a.equals("--physics-flywheel")) physicsFly = true;
+            else if (a.equals("--speed") && i + 1 < args.length) {
+                String s = args[++i];
+                speedArg = parseSpeed(s);
+                if (speedArg == null) {
+                    System.err.println("--speed needs max or a number from 0.1 to 100, got \"" + s + "\".");
+                    System.exit(2);
+                }
+            }
+            // --- end m2-sim ---
             else if (a.equals("--seed") && i + 1 < args.length) {
                 String s = args[++i];
                 try {
@@ -434,7 +553,15 @@ public final class KineticSim {
                 System.out.println("Usage: KineticSim [--port 5810] [--fallback-port 5812] [--port-busy] [--source DIR]"
                         + " [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist IDS]"
                         + " [--profile demo|drive|mechanisms] [--motor-catalog FILE] [--seed N] [--hubs N]"
-                        + " [--faults F]");
+                        + " [--faults F]"
+                        // --- v1-simcam ---
+                        + " [--sim-camera]"
+                        // --- end v1-simcam ---
+                        // --- v1-simll ---
+                        + " [--tag-layout FILE] [--no-fake-limelight]"
+                        // --- end v1-simll ---
+                );
+                System.out.println("       [--headless] [--speed max|N] [--physics-flywheel]"); // --- m2-sim ---
                 usage("--fallback-port N", "the port to use when --port is in use (default "
                         + KineticCore.FALLBACK_PORT + ")");
                 usage("--port-busy", "hold --port with a stand-in server that answers 404, so the simulator"
@@ -443,10 +570,12 @@ public final class KineticSim {
                         + " ftcDashboard,panels,nextFtc) in hello.coexist");
                 usage("--demo-gamepad", "start with the \"" + DEMO_GAMEPAD + "\" toggle on: the gamepad monitor"
                         + " shows moving demo input (the robot does not move)");
+                // --- m2-turret --- (the turret joins the mechanisms list)
                 usage("--profile P", "demo (default): the demo robot; drive: adds the \""
                         + KineticCore.DRIVE_TUNING_OPMODE + "\" OpMode on a simulated mecanum drive; mechanisms: adds"
                         + " the \"" + KineticCore.MECHANISM_TUNING_OPMODE + "\" OpMode, a two-motor lift with a limit"
-                        + " switch, an arm, a wrist servo, and a launcher flywheel (default --hubs 3)");
+                        + " switch, an arm, a wrist servo, a launcher flywheel, and a turret (default --hubs 3)");
+                // --- end m2-turret ---
                 usage("--motor-catalog F", "motor catalog JSON for the physics profiles (the run-sim scripts pass"
                         + " app/shared/motorCatalog.json when it exists)");
                 usage("--seed N", "seed of every noise source (default " + SIM_SEED + " for the demo, 1 for the"
@@ -458,6 +587,28 @@ public final class KineticSim {
                 usage("--faults F", "turn fault toggles on at start: all, or a comma-separated list of "
                         + String.join(", ", SimHubs.FAULTS) + "; the brownout then repeats every "
                         + fmt0(SimHubs.BROWNOUT_REPEAT_SEC) + " s (for UI audits)");
+                // --- v1-simcam ---
+                usage("--sim-camera", "the simulated camera (" + SimCamera.LIMELIGHT_3A + ") decides which tags the"
+                        + " Limelight sees (frustum, incidence, every corner in the image, range, and area); without it,"
+                        + " the camera's detections, std devs, and MegaTag 1 pose follow the Limelight's own target"
+                        + " check");
+                // --- end v1-simcam ---
+                // --- v1-simll ---
+                usage("--tag-layout F", "with --sim-camera: a tag layout file (app/src/field/tagLayouts/*.json) whose"
+                        + " posed tags replace the demo tags; tags with no field pose are skipped");
+                usage("--no-fake-limelight", "do not start the fake Limelight REST server (the app's Limelight tools"
+                        + " then report that the robot has no Limelight proxy)");
+                // --- end v1-simll ---
+                // --- m2-sim ---
+                usage("--headless", "every timer reads simulated time, so a run with the same --seed gives the same"
+                        + " output");
+                usage("--speed S", "max: no pacing sleep (as fast as the laptop runs), or 0.1 to 100 times real time"
+                        + " (default 1); timers read simulated time when S is not 1");
+                usage("--physics-flywheel", "the flywheel runs on a motor plant whose game pieces take energy from it,"
+                        + " on the simulated battery, held by KineticMechanismControl (gains \"" + PhysicsFlywheel.CONTROL
+                        + "\") in RUN_WITHOUT_ENCODER; adds the hood servo and " + PhysicsFlywheel.EXIT_SPEED + "; with"
+                        + " --profile mechanisms the launcher gets the same load, so BURST shows speed dips");
+                // --- end m2-sim ---
                 // --- i2-sim ---
                 usage("--interop-demo", "add synthetic stand-ins for other FTC libraries, mirrored through Kinetic's"
                         + " adapters: an FTC Dashboard-style packet and field drawing (Dash/* and Field/Dash/Overlay),"
@@ -477,7 +628,7 @@ public final class KineticSim {
         }
         long seed = seedArg != null ? seedArg : defaultSeed(profile);
         MotorModel.Catalog catalog = null;
-        if (!PROFILE_DEMO.equals(profile)) {
+        if (!PROFILE_DEMO.equals(profile) || physicsFly) { // --- m2-sim --- (--physics-flywheel reads it too)
             // the physics profiles read the motor catalog; the demo robot does not (its output stays as it was)
             catalog = MotorModel.Catalog.load(motorCatalog);
             for (String w : catalog.warnings()) System.err.println(w);
@@ -488,12 +639,15 @@ public final class KineticSim {
         sim.applySeed(seed);
         if (PROFILE_MECHANISMS.equals(profile)) {
             // before the hubs: they map every configured motor (the mechanism ones too) to its hub
-            sim.mechRig = new MechanismRig(catalog, configuredDevices());
+            // --- m2-turret --- (the profile's rig with the turret; m2-sim's physicsFly gives the launcher its load)
+            sim.mechRig = new MechanismRig(catalog, configuredDevices(), physicsFly, true);
             System.out.println("Mechanisms profile: a two-motor lift (" + MechanismRig.LIFT_LEFT + ", "
                     + MechanismRig.LIFT_RIGHT + " mounted mirrored, so the team's code runs it REVERSE; limit switch "
                     + MechanismRig.LIFT_DOWN + "), an arm (" + MechanismRig.ARM + "), a wrist servo ("
-                    + MechanismRig.WRIST + "), and a launcher flywheel (" + MechanismRig.LAUNCHER + ") on " + hubCount
-                    + " hubs; select \"" + KineticCore.MECHANISM_TUNING_OPMODE + "\" to run tests");
+                    + MechanismRig.WRIST + "), a launcher flywheel (" + MechanismRig.LAUNCHER + "), and a turret ("
+                    + MechanismRig.TURRET + ", on a slip ring) on " + hubCount + " hubs; select \""
+                    + KineticCore.MECHANISM_TUNING_OPMODE + "\" to run tests");
+            // --- end m2-turret ---
         }
         sim.simHubs = new SimHubs(sim, hubCount);
         sim.simHubs.startWith(faults);
@@ -504,11 +658,45 @@ public final class KineticSim {
                     + truth.localizer + " localizer; select \"" + KineticCore.DRIVE_TUNING_OPMODE + "\" to run tests"
                     + (sim.driveRig.hardwareMap() == null ? " (fake team classes not compiled in)" : ""));
         }
+        // --- m2-sim ---
+        sim.simClock = headless || speedArg != null && speedArg != 1;
+        if (speedArg != null) sim.speed = speedArg;
+        if (sim.simClock) {
+            System.out.println("Headless: every timer reads simulated time" + (sim.paced() ? ", at " + speedText(sim.speed)
+                    + " times real time" : ", as fast as the laptop runs (no pacing sleep)") + "; seed " + seed);
+        }
+        if (physicsFly) {
+            sim.physicsFlywheel = new PhysicsFlywheel(catalog, sim.mechRig);
+            System.out.println("Physics flywheel: " + Hardware.FLYWHEEL + " on a motor plant with a game-piece load, held"
+                    + " by KineticMechanismControl (gains \"" + PhysicsFlywheel.CONTROL + "\"), a hood servo ("
+                    + PhysicsFlywheel.HOOD + "), and " + PhysicsFlywheel.EXIT_SPEED
+                    + (sim.mechRig != null ? "; the launcher has the same load, so a BURST shows speed dips" : ""));
+        }
+        // --- end m2-sim ---
         sim.examplesDir = examples;
         sim.demoGamepadDefault = demoGamepad;
         sim.fallbackPort = fallbackPort;
         sim.portBusy = portBusy;
         sim.coexistIds = coexist;
+        // --- v1-simcam ---
+        sim.simCameraGate = simCameraArg;
+        if (simCameraArg) {
+            System.out.println("--sim-camera: the simulated camera decides which tags are seen ("
+                    + SimCamera.limelight3A() + ")");
+        }
+        // --- end v1-simcam ---
+        // --- v1-simll ---
+        sim.fakeLimelightOn = !noFakeLimelight;
+        if (tagLayoutArg != null) {
+            if (!simCameraArg) {
+                System.err.println("--tag-layout needs --sim-camera: the simulated camera decides which of the"
+                        + " layout's tags are seen.");
+                System.err.println(TAG_LAYOUT_USAGE);
+                System.exit(2);
+            }
+            sim.simLayoutTags = loadTagLayout(new File(tagLayoutArg));
+        }
+        // --- end v1-simll ---
         // --- i2-sim ---
         sim.interopDemo = interopDemo;
         // --- end i2-sim ---
@@ -643,6 +831,7 @@ public final class KineticSim {
             crServos.put(s, new double[3]);
         }
         if (mechRig != null) mechRig.addDevices(motors, servos);
+        if (physicsFlywheel != null) physicsFlywheel.addDevices(motors, servos); // --- m2-sim ---
 
         // team-style registrations before the server starts (saved overrides are applied at start)
         Kinetic.setFieldFrame("pedro"); // like a robot that uses Pedro Pathing: poses are in the Pedro frame
@@ -653,10 +842,18 @@ public final class KineticSim {
         Kinetic.toggle("Drive/Slow mode", false);
         Kinetic.number("Shooter/Offset tps", 0);
         Kinetic.number("Arm/Target deg", 0, 0, 90, 1); // a ranged number: the Setpoints card shows it as a slider
-        simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), System.currentTimeMillis());
+        simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), clockMs()); // --- m2-sim --- (clock)
         declareControls();
         setUpRoleTopics();
+        // --- v1-simcam ---
+        setUpSimCamera(); // the simulated camera's outputs and the Sim/odometryDrift number
+        // --- end v1-simcam ---
+        // --- v1-simll ---
+        if (simLayoutTags != null) useTagLayout(simLayoutTags);
+        if (fakeLimelightOn) startFakeLimelight();
+        // --- end v1-simll ---
         if (mechRig != null) mechRig.setUpTopics(); // Lift and Arm gains and targets (new names only)
+        if (physicsFlywheel != null) physicsFlywheel.setUpTopics(); // --- m2-sim --- (Flywheel gains, Sim/Shooter/*)
         simHubs.readToggles(); // the Sim/Fault/* toggles (on with --faults)
         loopDelayMs();
 
@@ -711,26 +908,45 @@ public final class KineticSim {
 
         long next = System.nanoTime();
         int tick = 0;
+        // --- m2-sim --- (--speed: the pacing; max skips the sleep)
+        long frame = frameNanos(speed);
         while (true) {
-            long t0 = System.nanoTime();
-            try {
-                step(tick++);
-            } catch (Throwable t) {
-                core.logInternal("error", "Simulator step failed: " + t);
-                t.printStackTrace();
+            loopOnce(tick++);
+            if (frame <= 0) {
+                if ((tick & 0xFF) == 0) Thread.yield(); // let the server threads in now and then
+                continue;
             }
-            // the reported loop time: the step's own time plus DT, give or take 1 ms
-            loopMs = (System.nanoTime() - t0) / 1e6 + (DT_MS - 1) + rnd.nextDouble() * 2;
-            next += DT_NS;
+            next += frame;
             long sleep = (next - System.nanoTime()) / 1_000_000L;
             if (sleep > 0) Thread.sleep(sleep);
             else next = System.nanoTime();
         }
+        // --- end m2-sim ---
     }
 
+    // --- m2-sim --- (--headless: sim-time timers and loop time)
+    /**
+     * One pass of the main loop: the step, then the reported loop time (DT give or take 1 ms, plus the step's own time on
+     * the laptop's clock; with {@link #simClock} the laptop's time is left out, so the same seed gives the same output).
+     */
+    void loopOnce(int tick) {
+        long t0 = System.nanoTime();
+        try {
+            step(tick);
+        } catch (Throwable t) {
+            core.logInternal("error", "Simulator step failed: " + t);
+            t.printStackTrace();
+        }
+        double own = simClock ? 0 : (System.nanoTime() - t0) / 1e6;
+        loopMs = own + (DT_MS - 1) + rnd.nextDouble() * 2;
+    }
+
+    /** Seconds since start: simulated time with {@link #simClock} (--headless), else the laptop's clock. */
     double t() {
+        if (simClock) return simTime;
         return (System.currentTimeMillis() - startMs) / 1000.0;
     }
+    // --- end m2-sim ---
 
     // ------------------------------------------------------------------------------------------------ OpModes
 
@@ -818,6 +1034,7 @@ public final class KineticSim {
 
     void onInit() {
         shots = 0;
+        if (physicsFlywheel != null) physicsFlywheel.teamInit(); // --- m2-sim ---
         atSpeedNotified = false;
         simHubs.resetMinimums(); // HW/<hub>/minInputV counts from this INIT, like the FTC glue
         if (mechRig != null) {
@@ -1221,7 +1438,7 @@ public final class KineticSim {
         }
         boolean slow = Kinetic.toggle("Drive/Slow mode", false);
         // the demo only feeds the gamepad monitor's snapshot, never g1 above, so the robot does not move
-        simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), System.currentTimeMillis());
+        simGamepads.setDemo(Kinetic.toggle(DEMO_GAMEPAD, demoGamepadDefault), clockMs()); // --- m2-sim --- (clock)
         double offset = Kinetic.number("Shooter/Offset tps", 0);
         if (Kinetic.button("Shooter/Record row")) {
             String row = String.format(Locale.US, "%.1f in, %.0f tps", llRange, targetTps);
@@ -1318,24 +1535,29 @@ public final class KineticSim {
         }
 
         // ---- flywheel physics: first-order lag toward F-scaled target, noise, dips when a ball is fed
-        double ffScale = Shooter.FLYWHEEL_APPLY_PIDF ? Shooter.FLYWHEEL_PIDF_F / 12.5 : 0.9;
-        double tau = 0.35 * 40.0 / Math.max(1.0, Shooter.FLYWHEEL_PIDF_P);
-        double cmdTarget = tester ? motors.get("flywheel")[0] * 2800 : targetTps;
-        double ss = cmdTarget * ffScale;
-        if (cmdTarget <= 1) tau = 1.2; // coasting down
-        flywheelTps += (ss - flywheelTps) * Math.min(1, DT / tau) + rnd.nextGaussian() * (cmdTarget > 0 ? 6 : 0.5);
-        flywheelTps = Math.max(0, flywheelTps);
-        atSpeed = targetTps > 0 && flywheelTps >= targetTps * (1 - Shooter.AT_SPEED_BELOW_FRAC) - Shooter.AT_SPEED_FLOOR_TPS
-                && flywheelTps <= targetTps * (1 + Shooter.AT_SPEED_ABOVE_FRAC) + Shooter.AT_SPEED_FLOOR_TPS;
-        boolean gated = Shooter.FEED_MODE == Shooter.FeedMode.CONTINUOUS || atSpeed;
-        if (feeding && gated && now - lastShotT >= Shooter.FEED_SECONDS_PER_SHOT) {
-            lastShotT = now;
-            shots++;
-            flywheelTps -= targetTps * Shooter.SHOT_DIP_FRAC * 2.5;
-            if (kineticAuto) simAuto.onShot();
+        // --- m2-sim --- (--physics-flywheel: the motor plant, its game-piece load, and the controller replace the lag)
+        if (physicsFlywheel != null) {
+            physicsFlywheelStep(tester, now, range, kineticAuto);
+        } else {
+            double ffScale = Shooter.FLYWHEEL_APPLY_PIDF ? Shooter.FLYWHEEL_PIDF_F / 12.5 : 0.9;
+            double tau = 0.35 * 40.0 / Math.max(1.0, Shooter.FLYWHEEL_PIDF_P);
+            double cmdTarget = tester ? motors.get("flywheel")[0] * 2800 : targetTps;
+            double ss = cmdTarget * ffScale;
+            if (cmdTarget <= 1) tau = 1.2; // coasting down
+            flywheelTps += (ss - flywheelTps) * Math.min(1, DT / tau) + rnd.nextGaussian() * (cmdTarget > 0 ? 6 : 0.5);
+            flywheelTps = Math.max(0, flywheelTps);
+            atSpeed = atSpeed(flywheelTps, targetTps);
+            boolean gated = Shooter.FEED_MODE == Shooter.FeedMode.CONTINUOUS || atSpeed;
+            if (feeding && gated && now - lastShotT >= Shooter.FEED_SECONDS_PER_SHOT) {
+                lastShotT = now;
+                shots++;
+                flywheelTps -= targetTps * Shooter.SHOT_DIP_FRAC * 2.5;
+                if (kineticAuto) simAuto.onShot();
+            }
         }
+        // --- end m2-sim ---
         if (!tester) {
-            motors.get("flywheel")[0] = clamp(flywheelTps / 2800, 0, 1);
+            if (physicsFlywheel == null) motors.get("flywheel")[0] = clamp(flywheelTps / 2800, 0, 1); // --- m2-sim ---
             crServos.get("feeder")[0] = feeding ? Shooter.FEEDER_FORWARD_POWER : 0;
             double intake = motors.get("intakeMotor")[0];
             crServos.get("servoLeft")[0] = intake;
@@ -1366,6 +1588,8 @@ public final class KineticSim {
         battery = trend - 0.35 * load + rnd.nextGaussian() * 0.01;
         if (driveTuning) battery = driveRig.plant.batteryVolts(); // the plant's battery, sagging with its motors
         if (mechRig != null) battery = mechRig.batteryVolts(); // the mechanism plants' battery, sagging with their motors
+        // --- m2-sim --- (--physics-flywheel on the demo robot: the flywheel's battery, sagging with its motor)
+        if (physicsFlywheel != null && mechRig == null && !driveTuning) battery = physicsFlywheel.batteryVolts();
         // the mechanisms profile's battery does not drain: no low-battery warning there
         if (trend < 12.4 && mechRig == null && !lowBatteryNotified) {
             lowBatteryNotified = true;
@@ -1403,10 +1627,34 @@ public final class KineticSim {
         double faceDot = (lookY * (blue ? 0.5 : -0.5) + lookZ * -0.866) / lookN;
         double incidence = Math.toDegrees(Math.acos(clamp(faceDot, -1, 1)));
         llValid = Math.abs(tx) < 29.8 && range < 130 && incidence < 65;
+        // --- v1-simcam ---
+        if (simCamera != null) {
+            observeSimTags(camX, camY, camH); // geometry only: no random draws
+            if (simCameraGate) llValid = simVisibleCount > 0; // --sim-camera: the camera's visibility replaces the gate
+        }
+        // --- end v1-simcam ---
+        // --- v1-simll ---
+        SimCamera.Obs layoutNearest = null;
+        if (simLayoutTags != null && llValid && simVisibleCount > 0) {
+            // --tag-layout: the Limelight block's angles and distances come from the nearest layout tag in view
+            layoutNearest = simObs[simVisible[0]];
+            tx = layoutNearest.txDeg;
+            ty = layoutNearest.tyDeg;
+            bearing = layoutNearest.fieldBearingRad;
+            lookN = layoutNearest.range;
+            incidence = layoutNearest.incidenceDeg;
+        }
+        // --- end v1-simll ---
         llTx = llValid ? tx + rnd.nextGaussian() * 0.15 : 0;
         llTy = llValid ? ty + rnd.nextGaussian() * 0.1 : 0;
         llTa = llValid ? clamp(2400.0 / (range * range), 0.01, 10) : 0;
         llRange = range;
+        // --- v1-simll ---
+        if (layoutNearest != null) {
+            // --tag-layout: ta is the share of the image the nearest layout tag covers (percent), as on a Limelight
+            llTa = clamp(100 * layoutNearest.areaPx / ((double) simCamera.widthPx * simCamera.heightPx), 0.01, 100);
+        }
+        // --- end v1-simll ---
         int tagCount = llValid ? visibleTags(range, tx, incidence) : 0;
         // the UP cell at match start (manual 9.9 and the field CAD): RED audience cell, tags 34..37; BLUE far cell, 42..45
         int[] ids = new int[tagCount];
@@ -1415,6 +1663,18 @@ public final class KineticSim {
             ids[i] = (blue ? 42 : 34) + i;
             idNames[i] = String.valueOf(ids[i]);
         }
+        // --- v1-simcam ---
+        if (simCamera != null && simCameraGate && llValid) {
+            // --sim-camera: the tags the camera sees, nearest first
+            tagCount = simVisibleCount;
+            ids = new int[tagCount];
+            idNames = new String[tagCount];
+            for (int i = 0; i < tagCount; i++) {
+                ids[i] = simObs[simVisible[i]].id;
+                idNames[i] = String.valueOf(ids[i]);
+            }
+        }
+        // --- end v1-simcam ---
         llTagIds = ids;
 
         // ---- topics (same names and types as before the role API; the builders add roles, groups, and units)
@@ -1425,18 +1685,39 @@ public final class KineticSim {
         // bearing (+ = left, FTC SDK) and yaw of the nearest tag, from the true geometry (before the 180-degree roll flip)
         double bearingDeg = Math.toDegrees(wrap(bearing - camH));
         double tagYawDeg = Math.toDegrees(wrap(Math.atan2(lookY, lookX) - (blue ? Math.PI / 2 : -Math.PI / 2)));
+        // --- v1-simll ---
+        if (layoutNearest != null) tagYawDeg = layoutNearest.yawDeg;
+        // --- end v1-simll ---
         limelight.valid(llValid).target(llTx, llTy, llTa).tagCount(tagCount).status("OK").fps(Math.round(1.0 / DT))
                 .latencyMs(Math.round((20 + 4 * Math.sin(simTime * 1.3)) * 10) / 10.0);
         if (llValid) {
-            limelight.tag(ids[0], range, bearingDeg, tagYawDeg);
+            // v1-simll: with --tag-layout, the range is the nearest layout tag's
+            limelight.tag(ids[0], layoutNearest != null ? layoutNearest.range : range, bearingDeg, tagYawDeg);
             sendVisionPose(lookN, bearing, tagCount);
         }
+        // --- v1-simcam ---
+        if (simCamera != null) stageSimCamera(llValid, ids, tagCount, lookN, bearing);
+        // --- end v1-simcam ---
         limelight.send();
         if (!llValid) llRangeTopic.put(0.0); // as before: rangeIn reads 0 without a target (tagId, bearing, yaw keep the last)
         llTagsTopic.put(idNames);
+        // --- v1-simll ---
+        if (simCamera != null) llView = limelightSnapshot(ids); // for the fake Limelight and the fake stream
+        // --- end v1-simll ---
         headingTopic.put(Math.toDegrees(heading));
         // "Field/Robot": 4th element = AprilTags the pose is checked against now (0 = odometry only)
-        odometry.pose(poseX, poseY, heading).tagsInView(tagCount);
+        // --- v1-simcam ---
+        double odoX = poseX, odoY = poseY;
+        if (simCamera != null) {
+            stepOdometryDrift(odometryDrift());
+            if (driftX != 0 || driftY != 0) {
+                odoX += driftX;
+                odoY += driftY;
+            }
+            Kinetic.pose("Truth", poseX, poseY, heading, "pedro"); // the true pose (sim only, no role)
+        }
+        // --- end v1-simcam ---
+        odometry.pose(odoX, odoY, heading).tagsInView(tagCount);
         if (!Double.isNaN(prevPoseX)) {
             odometry.velocity((poseX - prevPoseX) / DT, (poseY - prevPoseY) / DT, wrap(heading - prevHeading) / DT);
         }
@@ -1485,7 +1766,10 @@ public final class KineticSim {
         // ---- loop time: "Sim/Loop delay ms" pauses the loop (0.5 to 1.5 times the value), then Kinetic.loop() once
         double delay = loopDelayMs();
         if (active_) {
-            if (delay > 0) pauseMs(delay * (0.5 + diagRnd.nextDouble()));
+            if (delay > 0) {
+                double ms = delay * (0.5 + diagRnd.nextDouble());
+                if (paced()) pauseMs(ms); // --- m2-sim --- (--speed max: the same draw, no sleep)
+            }
             Kinetic.loop();
         }
     }
@@ -1762,6 +2046,277 @@ public final class KineticSim {
         return true;
     }
 
+    // --- v1-simcam ---
+    /**
+     * The simulated camera: null until {@link #setUpSimCamera} (run() calls it), so a sim without it publishes nothing
+     * new.
+     */
+    SimCamera simCamera;
+    /** --sim-camera: the camera's visibility test replaces the Limelight block's gate (off: it follows the block). */
+    boolean simCameraGate;
+    /**
+     * Demo tag geometry: four tags in a 2 x 2 grid around each alliance's sticker center ({@code RED/BLUE_TAG_*},
+     * {@code TAG_Z}, with the sticker normals of the Limelight block), this size and spacing in inches. An estimate for
+     * the demo robot only.
+     */
+    static final double SIM_TAG_SIZE_IN = 3.25, SIM_TAG_SPACING_IN = 4.5;
+    SimCamera.Tag[] simTagsRed, simTagsBlue;
+    /** What the camera saw of each tag of the alliance's cell this loop (reused). */
+    SimCamera.Obs[] simObs = {new SimCamera.Obs(), new SimCamera.Obs(), new SimCamera.Obs(), new SimCamera.Obs()};
+    /** Indexes into {@link #simObs} of the tags the camera sees, nearest first, and how many. */
+    int[] simVisible = new int[4]; // v1-simll: both resized by useTagLayout
+    int simVisibleCount;
+    final double[] simMeas = new double[7], simPose = new double[3], simXy = new double[2];
+    /** The MegaTag 1 pose is this many times noisier than the main pose, plus this much heading noise (1 sigma). */
+    static final double MT1_NOISE_SCALE = 2, MT1_HEADING_SIGMA_DEG = 3;
+    static final String ODOMETRY_DRIFT = "Sim/odometryDrift";
+    /** How fast the drift direction wanders (1 sigma per loop, radians). */
+    static final double DRIFT_TURN_SIGMA_RAD = 0.05;
+    /** The odometry drift so far (Pedro frame, inches) and its direction (radians). */
+    double driftX, driftY, driftDir;
+
+    /** Creates the simulated camera, its demo tags, and the "Sim/odometryDrift" number (before the server starts). */
+    void setUpSimCamera() {
+        simCamera = SimCamera.limelight3A();
+        simTagsRed = SimCamera.Tag.grid(34, RED_TAG_X, RED_TAG_Y, TAG_Z, 0, -0.5, -0.866, SIM_TAG_SIZE_IN,
+                SIM_TAG_SPACING_IN);
+        simTagsBlue = SimCamera.Tag.grid(42, BLUE_TAG_X, BLUE_TAG_Y, TAG_Z, 0, 0.5, -0.866, SIM_TAG_SIZE_IN,
+                SIM_TAG_SPACING_IN);
+        odometryDrift();
+    }
+
+    /** Places the camera on the robot and looks at the alliance's four tags (geometry only: no random draws). */
+    void observeSimTags(double camX, double camY, double camH) {
+        SimCamera.Tag[] tags = blue ? simTagsBlue : simTagsRed;
+        simCamera.setPose(camX, camY, Vision.CAMERA_HEIGHT_IN, camH, Math.toRadians(Vision.CAMERA_PITCH_UP_DEG),
+                Vision.CAMERA_RESULTS_ROLLED_180);
+        int n = 0;
+        for (int i = 0; i < tags.length; i++) {
+            if (!simCamera.observe(tags[i], simObs[i])) continue;
+            int j = n++;
+            while (j > 0 && simObs[simVisible[j - 1]].range > simObs[i].range) {
+                simVisible[j] = simVisible[j - 1];
+                j--;
+            }
+            simVisible[j] = i;
+        }
+        simVisibleCount = n;
+    }
+
+    /** This loop's observation of tag {@code id}, or null when it is not one of the alliance's tags. */
+    SimCamera.Obs simObsFor(int id) {
+        for (SimCamera.Obs o : simObs) {
+            if (o.id == id) return o;
+        }
+        return null;
+    }
+
+    /**
+     * Stages the simulated camera's outputs on the Limelight handle: the pipeline and image size every loop, and, on
+     * each new frame while the target is valid, one detection per tag in {@code ids} (camera frame, with the pose that
+     * tag gives on its own), the std devs of the main pose, the capture age, and the MegaTag 1 pose
+     * ("Field/Limelight MT1", noisier than "Field/Limelight"). Every draw comes from {@link #simCameraRnd}.
+     */
+    void stageSimCamera(boolean valid, int[] ids, int tagCount, double tagDistIn, double bearingRad) {
+        SimCamera cam = simCamera;
+        limelight.pipeline(simPipeline()).imageSize(cam.widthPx, cam.heightPx); // v1-simll: the fake's pipeline
+        if (!valid || tagCount <= 0 || !cam.newFrame(simTime)) return;
+        Random r = simCameraRnd;
+        double[] m = simMeas;
+        for (int i = 0; i < tagCount; i++) {
+            SimCamera.Obs o = simObsFor(ids[i]);
+            if (o == null) continue;
+            cam.measure(o, r, m);
+            limelight.detection(o.id, m[0], m[1], m[2], m[3], m[4], m[5], m[6]);
+            if (visionPose(poseX, poseY, heading, o.range, o.fieldBearingRad, 1, r, simPose)) {
+                KineticFrames.fromPedroInto(KineticFrames.FTC, FIELD, simPose[0], simPose[1], simXy, 0);
+                limelight.detectionRobotPose(simXy[0], simXy[1], Math.toDegrees(wrap(simPose[2] + Math.PI / 2)));
+            }
+        }
+        visionStdDevs(tagDistIn, bearingRad, tagCount, m);
+        limelight.stdDevs(m[0], m[1], m[2]);
+        limelight.captureAgeMs(Math.round(cam.captureAgeMs(r) * 10) / 10.0);
+        if (megaTag1Pose(poseX, poseY, heading, tagDistIn, bearingRad, tagCount, r, simPose)) {
+            KineticFrames.fromPedroInto(KineticFrames.FTC, FIELD, simPose[0], simPose[1], simXy, 0);
+            limelight.robotPoseAlt(simXy[0], simXy[1], wrap(simPose[2] + Math.PI / 2));
+        }
+    }
+
+    /**
+     * Std devs of the main vision pose in the FTC frame, from the sim's error model ({@link #visionPose}): out = {x, y}
+     * (inches) and the heading (radians). FTC x runs along Pedro -y and FTC y along Pedro x.
+     */
+    static void visionStdDevs(double tagDistIn, double bearingRad, int tagCount, double[] out) {
+        double k = 1 / Math.sqrt(Math.max(1, tagCount));
+        double along = VISION_RANGE_SIGMA * (tagDistIn / 60) * tagDistIn * k;
+        double across = Math.toRadians(VISION_BEARING_SIGMA_DEG) * tagDistIn * k;
+        double c = Math.cos(bearingRad), s = Math.sin(bearingRad);
+        double pedroX = Math.sqrt(along * along * c * c + across * across * s * s);
+        double pedroY = Math.sqrt(along * along * s * s + across * across * c * c);
+        out[0] = pedroY;
+        out[1] = pedroX;
+        out[2] = Math.toRadians(VISION_HEADING_SIGMA_DEG + tagDistIn / 100) * k;
+    }
+
+    /**
+     * The MegaTag 1 pose (Pedro frame): like {@link #visionPose}, {@link #MT1_NOISE_SCALE} times noisier and with
+     * {@link #MT1_HEADING_SIGMA_DEG} more heading noise, since MegaTag 1 solves the heading from the tags alone. Returns
+     * false for a dropped frame. Always draws 5 values from {@code r}.
+     */
+    static boolean megaTag1Pose(double x, double y, double h, double tagDistIn, double bearingRad, int tagCount,
+            Random r, double[] out) {
+        boolean ok = visionPose(x, y, h, tagDistIn, bearingRad, tagCount, r, out);
+        double dh = r.nextGaussian() * Math.toRadians(MT1_HEADING_SIGMA_DEG);
+        if (!ok) return false;
+        out[0] = x + MT1_NOISE_SCALE * (out[0] - x);
+        out[1] = y + MT1_NOISE_SCALE * (out[1] - y);
+        out[2] = wrap(h + MT1_NOISE_SCALE * wrap(out[2] - h) + dh);
+        return true;
+    }
+
+    /** "Sim/odometryDrift": how fast the published odometry drifts away from the true pose (0 = none). */
+    static double odometryDrift() {
+        return Kinetic.topic(ODOMETRY_DRIFT).description("Makes the demo robot's odometry (Field/Robot) drift away from"
+                + " its true pose (Field/Truth) by about this much per minute, so a pose estimator has something to"
+                + " correct. 0 turns it off and clears the drift.").units("in/min").min(0).max(60).step(0.5).number(0);
+    }
+
+    /**
+     * One loop of odometry drift at {@code inPerMin}: the drift grows along a slowly wandering direction; 0 (or less)
+     * clears it. Always draws 1 value from {@link #simCameraRnd}, whatever the setting.
+     */
+    void stepOdometryDrift(double inPerMin) {
+        double turn = simCameraRnd.nextGaussian();
+        if (!(inPerMin > 0)) {
+            driftX = 0;
+            driftY = 0;
+            return;
+        }
+        driftDir = wrap(driftDir + turn * DRIFT_TURN_SIGMA_RAD);
+        double stepIn = inPerMin / 60 * DT;
+        driftX += stepIn * Math.cos(driftDir);
+        driftY += stepIn * Math.sin(driftDir);
+    }
+    // --- end v1-simcam ---
+
+    // --- v1-simll ---
+    static final String TAG_LAYOUT_USAGE = "Usage: KineticSim --sim-camera --tag-layout FILE (a tag layout JSON file,"
+            + " such as app/src/field/tagLayouts/decode.json)";
+    static final String NO_FAKE_LIMELIGHT = "--no-fake-limelight";
+    /** False with {@link #NO_FAKE_LIMELIGHT}. */
+    boolean fakeLimelightOn = true;
+    /** The fake Limelight REST server, or null (off, not started yet, or in tests). */
+    FakeLimelightApi fakeLimelight;
+    /** --tag-layout: the layout's posed tags (Pedro frame) that replace the demo tags, or null. */
+    SimCamera.Tag[] simLayoutTags;
+    /** What the Limelight reported on the last loop (made on the sim thread, read by the fake server and stream). */
+    volatile FakeLimelightApi.Snapshot llView;
+
+    /**
+     * The tags of a --tag-layout file, or null when none has a field pose (one line says so, and the demo tags stay).
+     * Stops the simulator with a clear message when the file cannot be read.
+     */
+    static SimCamera.Tag[] loadTagLayout(File f) {
+        SimCamera.Layout layout;
+        try {
+            layout = SimCamera.loadLayout(f, FIELD);
+        } catch (IOException | IllegalArgumentException e) {
+            System.err.println("--tag-layout: cannot use " + f.getPath() + ": " + e.getMessage() + ".");
+            System.err.println(TAG_LAYOUT_USAGE);
+            System.exit(2);
+            return null;
+        }
+        if (layout.tags.length == 0) {
+            System.out.println("--tag-layout: " + layout.name + " has no tag with a field pose, so the simulated camera"
+                    + " keeps the demo tags.");
+            return null;
+        }
+        StringBuilder ids = new StringBuilder();
+        for (SimCamera.Tag t : layout.tags) ids.append(ids.length() == 0 ? "" : ", ").append(t.id);
+        System.out.println("--tag-layout: the simulated camera uses " + layout.tags.length
+                + (layout.tags.length == 1 ? " tag" : " tags") + " from " + layout.name + " (" + ids + ") instead of"
+                + " the demo tags"
+                + (layout.skipped > 0 ? "; " + layout.skipped + " with no field pose skipped" : "")
+                + (layout.turned ? "; turned 180 degrees into Kinetic's FTC frame (the DECODE frame)" : ""));
+        return layout.tags;
+    }
+
+    /** Replaces the demo tags of both alliances with a layout's tags (after {@link #setUpSimCamera}). */
+    void useTagLayout(SimCamera.Tag[] tags) {
+        simLayoutTags = tags;
+        simTagsRed = tags;
+        simTagsBlue = tags;
+        SimCamera.Obs[] obs = new SimCamera.Obs[tags.length];
+        for (int i = 0; i < obs.length; i++) obs[i] = new SimCamera.Obs();
+        simObs = obs;
+        simVisible = new int[tags.length];
+        simVisibleCount = 0;
+    }
+
+    /**
+     * Starts the fake Limelight REST server and points a Limelight proxy at it ({@code /limelight/api} on Kinetic's
+     * port). The sim keeps running without it when no port can be bound.
+     */
+    void startFakeLimelight() {
+        try {
+            fakeLimelight = new FakeLimelightApi(new FakeLimelightApi.Source() {
+                @Override
+                public FakeLimelightApi.Snapshot snapshot() {
+                    return llView;
+                }
+            });
+        } catch (IOException e) {
+            System.err.println("The fake Limelight REST server did not start (" + e.getMessage() + "), so"
+                    + " /limelight/api answers that the robot has no Limelight proxy.");
+            return;
+        }
+        LimelightApi api = new LimelightApi(core, fakeLimelight.port());
+        api.setHost("127.0.0.1");
+        api.register();
+        System.out.println("Fake Limelight REST server on 127.0.0.1:" + fakeLimelight.port() + ", forwarded at "
+                + LimelightApi.ROUTE + " (turn it off with " + NO_FAKE_LIMELIGHT + ")");
+    }
+
+    /** The pipeline the Limelight publishes: the fake Limelight's (one volatile read), or 0 without it. */
+    int simPipeline() {
+        FakeLimelightApi f = fakeLimelight;
+        return f != null ? f.pipeline() : 0;
+    }
+
+    /**
+     * What the Limelight reported this loop, for the fake REST server and the fake stream: the target, the reported
+     * tags ({@code ids}, the same as the published detections) with what the camera measured of each (true geometry,
+     * no random draws), and the last vision pose. A new object every loop, never changed afterward.
+     */
+    FakeLimelightApi.Snapshot limelightSnapshot(int[] ids) {
+        boolean valid = llValid;
+        double[][] rows = new double[ids.length][];
+        for (int i = 0; i < ids.length; i++) {
+            SimCamera.Obs o = simObsFor(ids[i]);
+            if (o == null || !o.inFront) continue;
+            double[] r = new double[FakeLimelightApi.ROW_LENGTH];
+            r[FakeLimelightApi.ROW_TX] = o.txDeg;
+            r[FakeLimelightApi.ROW_TY] = o.tyDeg;
+            r[FakeLimelightApi.ROW_AREA_PX] = o.areaPx;
+            r[FakeLimelightApi.ROW_X] = o.x;
+            r[FakeLimelightApi.ROW_Y] = o.y;
+            r[FakeLimelightApi.ROW_Z] = o.z;
+            r[FakeLimelightApi.ROW_YAW] = o.yawDeg;
+            r[FakeLimelightApi.ROW_PITCH] = o.pitchDeg;
+            r[FakeLimelightApi.ROW_ROLL] = o.rollDeg;
+            System.arraycopy(o.corners, 0, r, FakeLimelightApi.ROW_CORNERS, 8);
+            rows[i] = r;
+        }
+        // no pose until the first vision frame that was not dropped (visionPedro starts at 0, 0, 0)
+        boolean posed = visionPedro[0] != 0 || visionPedro[1] != 0 || visionPedro[2] != 0;
+        double[] pose = valid && posed
+                ? new double[]{visionXy[0], visionXy[1], Math.toDegrees(wrap(visionPedro[2] + Math.PI / 2))} : null;
+        double latency = Math.round((20 + 4 * Math.sin(simTime * 1.3)) * 10) / 10.0;
+        return new FakeLimelightApi.Snapshot(Math.round(simTime * 1000), valid, llTx, llTy, llTa, latency,
+                simCamera.widthPx, simCamera.heightPx, ids.clone(), rows, pose);
+    }
+    // --- end v1-simll ---
+
     static double shotTable(double range) {
         double[][] t = Shooter.SHOT_TABLE;
         if (t.length == 0) return Shooter.MANUAL_TARGET_TPS;
@@ -1891,11 +2446,13 @@ public final class KineticSim {
 
     /**
      * The profile's configured devices: {@link #configuredDevices()}, then the mechanisms profile's
-     * ({@link MechanismRig#configuredDevices()}).
+     * ({@link MechanismRig#configuredDevices()}, and its turret's).
      */
     List<DeviceInfo> profileDevices() {
         List<DeviceInfo> l = configuredDevices();
         if (mechRig != null) l.addAll(MechanismRig.configuredDevices());
+        if (mechRig != null) l.addAll(mechRig.turretDevices()); // --- m2-turret --- (empty without the turret)
+        if (physicsFlywheel != null) l.add(PhysicsFlywheel.hoodDevice()); // --- m2-sim ---
         return l;
     }
 
@@ -3435,6 +3992,42 @@ public final class KineticSim {
             if (r == null) throw new IllegalStateException("The drive tests are not ready yet.");
             if ("testRebuild".equals(type)) TargetAccess.clearCache(); // the fakes' fields are read again
             Object out = r.handle(type, msg);
+            // --- d2-follow --- After testRebuild, binds the static link of each compiled fake follower (the Pedro 2.x
+            // fake Follower.link and DriveLink.io, which the Pedro 3 path follower and the rr1 drive read) to this rig's
+            // drive IO through java.lang.reflect.Proxy: the Link interfaces live in robot/sim/test, so the simulator
+            // reaches them only by name, and nothing happens when the fakes are not compiled in. The fake HardwareMap
+            // has no motors, so without this the fake followers would read no pose and drive nothing (item 10 S45).
+            if ("testRebuild".equals(type)) {
+                final SimDriveIO drive = io;
+                String[][] links = {{"com.kinetic.sim.fakes.pedro2.Follower", "link"}, {"com.kinetic.sim.fakes.DriveLink", "io"}};
+                for (String[] link : links) {
+                    try {
+                        java.lang.reflect.Field f = Class.forName(link[0]).getField(link[1]);
+                        Class<?> iface = f.getType();
+                        if (!iface.isInterface()) continue;
+                        f.set(null, java.lang.reflect.Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[]{iface},
+                                new java.lang.reflect.InvocationHandler() {
+                                    @Override
+                                    public Object invoke(Object proxy, java.lang.reflect.Method m, Object[] a)
+                                            throws Throwable {
+                                        if (m.getDeclaringClass() == Object.class) {
+                                            if ("equals".equals(m.getName())) return proxy == a[0];
+                                            if ("hashCode".equals(m.getName())) return System.identityHashCode(proxy);
+                                            return "simulated drive link";
+                                        }
+                                        try {
+                                            return SimDriveIO.class.getMethod(m.getName(), m.getParameterTypes()).invoke(drive, a);
+                                        } catch (java.lang.reflect.InvocationTargetException e) {
+                                            throw e.getCause() == null ? e : e.getCause();
+                                        }
+                                    }
+                                }));
+                    } catch (Throwable e) {
+                        // the fakes are not compiled in, or have no such link: nothing to bind
+                    }
+                }
+            }
+            // --- end d2-follow ---
             if ("testStart".equals(type) && msg != null) {
                 Object p = msg.get("params");
                 @SuppressWarnings("unchecked")
@@ -3541,6 +4134,273 @@ public final class KineticSim {
         }
     }
 
+    // --- m2-sim --- (plan item 10 S20: --physics-flywheel)
+    /** True when {@code tps} is inside the demo's at-speed band around {@code targetTps} (never for a target of 0). */
+    static boolean atSpeed(double tps, double targetTps) {
+        return targetTps > 0 && tps >= targetTps * (1 - Shooter.AT_SPEED_BELOW_FRAC) - Shooter.AT_SPEED_FLOOR_TPS
+                && tps <= targetTps * (1 + Shooter.AT_SPEED_ABOVE_FRAC) + Shooter.AT_SPEED_FLOOR_TPS;
+    }
+
+    /**
+     * The flywheel part of one sim step with --physics-flywheel: the team's code aims the hood from the range, a ball goes
+     * in when the demo feeds (at speed, one per "Time per shot", as before), the controller (or the Device Tester's power)
+     * drives the motor, the plant advances on the battery, and every ball that left publishes its exit speed and counts
+     * as a hit or a miss ({@link PhysicsFlywheel#hit}).
+     */
+    void physicsFlywheelStep(boolean tester, double now, double range, boolean kineticAuto) {
+        PhysicsFlywheel pf = physicsFlywheel;
+        double[] fly = motors.get(Hardware.FLYWHEEL);
+        double[] hood = servos.get(PhysicsFlywheel.HOOD);
+        if (!tester && hood != null) hood[0] = PhysicsFlywheel.hoodTable(range); // the team's code aims the hood
+        double otherA;
+        if (mechRig != null) {
+            otherA = pf.otherLoadA(); // everything else on the mechanisms profile's battery, from its last solve
+        } else {
+            otherA = MechanismRig.OTHER_LOAD_A;
+            for (Map.Entry<String, double[]> e : motors.entrySet()) {
+                if (!Hardware.FLYWHEEL.equals(e.getKey())) otherA += Math.abs(e.getValue()[0]) * 4.2 + 0.05;
+            }
+        }
+        double power = pf.step(DT, tester, fly[0], targetTps, otherA);
+        if (!tester) fly[0] = power;
+        if (fly.length > MechanismRig.AMPS) fly[MechanismRig.AMPS] = pf.currentA();
+        flywheelTps = pf.velocityTps();
+        atSpeed = atSpeed(flywheelTps, targetTps);
+        boolean gated = Shooter.FEED_MODE == Shooter.FeedMode.CONTINUOUS || atSpeed;
+        if (feeding && gated && now - lastShotT >= Shooter.FEED_SECONDS_PER_SHOT) {
+            lastShotT = now;
+            shots++;
+            pf.feed(); // it touches the wheel on the next step
+            if (kineticAuto) simAuto.onShot();
+        }
+        FlywheelLoad.Shot s;
+        while ((s = pf.poll()) != null) {
+            if (pf.hit(s, range, hood == null ? PhysicsFlywheel.HOOD_REST : hood[0])) pf.hits++;
+            pf.publish(s);
+        }
+    }
+
+    /**
+     * {@code --physics-flywheel} (MECHANISM-TOOLS-SPEC §5.1 and §5.3, plan item 10 S20): the demo's {@code flywheel} on
+     * a {@link FlywheelLoad.Plant} (a {@link SimpleMotorPlant} whose game pieces take energy and momentum from it) on a
+     * {@link BatteryModel} (the mechanisms profile's battery when it runs, so the plants sag each other), held at the
+     * demo's targets by {@code KineticMechanismControl} with the live gains {@code Kinetic.gains("Flywheel")} (defaults
+     * from the plant's truth). RUN_WITHOUT_ENCODER only: the simulator has no hub velocity loop (D11), so the motor
+     * refuses power in any other mode and stays stopped.
+     *
+     * <p>A hood servo ({@link #HOOD}) is the second output of the demo's shot table: the team's code sets it from the
+     * range ({@link #hoodTable}), the Device Tester can move it. Each ball that leaves publishes
+     * {@link #EXIT_SPEED} (m/s) and is a hit when the wheel was within {@link #HIT_BAND_FRAC} of the shot table's speed
+     * for the range and the hood within {@link #HOOD_TOLERANCE} of the hood table ({@link #HITS} counts hits since
+     * INIT). Synthetic values only (no team's robot). Sim thread only, except under the physics lock.
+     */
+    static final class PhysicsFlywheel {
+        /** The catalog motor; a bare 6000 RPM estimate stands in when the catalog lacks it. */
+        static final String MOTOR_ID = "gobilda-5203-6000";
+        static final String HOOD = "hood", CONTROL = "Flywheel", EXIT_SPEED = "Sim/Shooter/ExitSpeed",
+                HITS = "Sim/Shooter/Hits";
+        /** The hood's position at rest, at the shot table's nearest and farthest rows, and the hit tolerance. */
+        static final double HOOD_REST = 0.5, HOOD_NEAR = 0.35, HOOD_FAR = 0.65, HOOD_TOLERANCE = 0.05;
+        /** A ball hits when the wheel speed it met is within this fraction of the shot table's speed. */
+        static final double HIT_BAND_FRAC = 0.08;
+        /** The default proportional gain (volts per tick/s of error). */
+        static final double DEFAULT_KP = 0.03;
+
+        final Object lock;
+        final BatteryModel battery;
+        final SimMotor motor;
+        final FlywheelLoad.Plant plant;
+        final KineticMechanismControl control;
+        final double ticksPerRad;
+        int hits;
+        private double lastPower;
+        private KineticTopic exitTopic, hitsTopic;
+
+        /** The flywheel with motors from {@code catalog} (null: built-in), on {@code rig}'s battery (null: its own). */
+        PhysicsFlywheel(MotorModel.Catalog catalog, MechanismRig rig) {
+            MotorModel.Catalog c = catalog == null ? MotorModel.Catalog.builtInOnly() : catalog;
+            MotorModel m = c.find(MOTOR_ID);
+            if (m == null) {
+                m = new MotorModel(MOTOR_ID, "goBILDA", "5203 series bare motor (6000 RPM)", 6000,
+                        1.47 * MotorModel.NM_PER_KG_CM, 9.2, 0.25, 12, 28, "", MotorModel.ESTIMATE, 1, 1);
+            }
+            motor = new SimMotor(Hardware.FLYWHEEL, m);
+            plant = new FlywheelLoad.Plant(MechanismRig.LAUNCHER_INERTIA, new FlywheelLoad(), motor);
+            plant.viscous(MechanismRig.LAUNCHER_VISCOUS);
+            if (rig != null) plant.faults(rig.faults);
+            lock = rig != null ? rig.lock : new Object();
+            battery = rig != null ? rig.battery : new BatteryModel();
+            ticksPerRad = plant.countsPerUnit(0);
+            control = new KineticMechanismControl(CONTROL, KineticMechanismControl.Type.FLYWHEEL).units("ticks")
+                    .maxPower(1).atSpeedBand(Shooter.AT_SPEED_BELOW_FRAC, Shooter.AT_SPEED_ABOVE_FRAC,
+                            Shooter.AT_SPEED_FLOOR_TPS);
+            teamInit();
+        }
+
+        /** The hood servo's configuration entry (a positional servo on the Control Hub). */
+        static DeviceInfo hoodDevice() {
+            return new DeviceInfo(HOOD, "Servo", "com.qualcomm.robotcore.hardware.ServoImplEx", "Control Hub, servo port 4",
+                    4);
+        }
+
+        /**
+         * The hood position the team's code sets for {@code rangeIn}: a straight line across the shot table's rows, held
+         * at its ends.
+         */
+        static double hoodTable(double rangeIn) {
+            double[][] t = Shooter.SHOT_TABLE;
+            double near = t.length > 0 ? t[0][0] : 30, far = t.length > 1 ? t[t.length - 1][0] : near + 14;
+            double f = clamp((rangeIn - near) / Math.max(1e-6, far - near), 0, 1);
+            return HOOD_NEAR + f * (HOOD_FAR - HOOD_NEAR);
+        }
+
+        /** The flywheel as a plant-backed motor ({power, position, velocity, amps}) and the hood servo. */
+        void addDevices(Map<String, double[]> motors, Map<String, double[]> servos) {
+            motors.put(Hardware.FLYWHEEL, new double[MechanismRig.AMPS + 1]);
+            servos.put(HOOD, new double[]{HOOD_REST});
+        }
+
+        /** The live gains (defaults from the plant: volts per tick/s) and the shot topics. */
+        void setUpTopics() {
+            double radPerTick = 1 / ticksPerRad;
+            MotorModel m = motor.motor();
+            double emf = m.count * m.gearing * m.ktNmPerAmp * (m.currentPerMotorA(0, 0) - m.currentPerMotorA(0, 1));
+            double kV = plant.voltsForTorque(emf + MechanismRig.LAUNCHER_VISCOUS) * radPerTick;
+            double kA = plant.voltsForTorque(plant.inertia()) * radPerTick;
+            KineticGains g = new KineticGains().pid(DEFAULT_KP, 0, 0)
+                    .feedforward(round3(plant.staticFrictionVolts()), round5(kV), round5(kA), 0);
+            control.useGains(Kinetic.gains(CONTROL, g));
+            exitTopic = Kinetic.topic(EXIT_SPEED).group("Shooter").units("m/s")
+                    .description("Exit speed of the last game piece the simulated flywheel launched.");
+            hitsTopic = Kinetic.topic(HITS).group("Shooter")
+                    .description("Game pieces since INIT that left at the shot table's speed with the hood set right.");
+        }
+
+        static double round5(double v) {
+            return Math.round(v * 1e5) / 1e5;
+        }
+
+        /**
+         * The team's init(): RUN_WITHOUT_ENCODER, power 0, FLOAT (a flywheel coasts), the controller reset, balls left
+         * from the last run forgotten, and hits 0 (published once the topics exist).
+         */
+        void teamInit() {
+            synchronized (lock) {
+                try {
+                    motor.setMode(SimMotor.RunMode.RUN_WITHOUT_ENCODER);
+                    motor.setPower(0);
+                    motor.setZeroPowerBehavior(SimMotor.ZeroPowerBehavior.FLOAT);
+                } catch (RuntimeException ignored) {
+                    // a refused setting keeps its value
+                }
+                plant.load().clear();
+            }
+            control.stop();
+            hits = 0;
+            if (hitsTopic != null) hitsTopic.put(0);
+        }
+
+        /**
+         * Drives the motor for one step of {@code dt} seconds (the Device Tester's {@code testerPower} while it runs,
+         * else the controller toward {@code targetTps}, or power 0 for a target of 0, so the wheel coasts), then advances
+         * the plant with {@code otherA} amps of other load on the battery. Returns the power sent.
+         */
+        double step(double dt, boolean tester, double testerPower, double targetTps, double otherA) {
+            double power;
+            if (tester) {
+                power = clamp(testerPower, -1, 1);
+            } else {
+                double pos, vel, volts;
+                synchronized (lock) {
+                    pos = motor.getCurrentPosition();
+                    vel = motor.getVelocity();
+                    volts = battery.volts();
+                }
+                if (targetTps > 0) control.velocity(targetTps);
+                else control.stop();
+                power = control.update(pos, vel, volts, dt); // outside the lock: it publishes its topics
+            }
+            synchronized (lock) {
+                try {
+                    motor.setPower(power);
+                } catch (RuntimeException e) {
+                    power = 0; // a mode the simulator does not drive: the motor stays stopped
+                }
+                lastPower = power;
+                SimpleMotorPlant.advanceAll(dt, battery, otherA, plant);
+            }
+            return power;
+        }
+
+        /** One ball goes in (false when it jams). */
+        boolean feed() {
+            synchronized (lock) {
+                return plant.load().feed();
+            }
+        }
+
+        /** The oldest launched ball not published yet, or null. */
+        FlywheelLoad.Shot poll() {
+            synchronized (lock) {
+                return plant.load().poll();
+            }
+        }
+
+        /**
+         * The demo's shot model: a hit when the wheel speed the ball met is within {@link #HIT_BAND_FRAC} of the shot
+         * table's speed for {@code rangeIn} and the {@code hood} position within {@link #HOOD_TOLERANCE} of
+         * {@link #hoodTable}.
+         */
+        boolean hit(FlywheelLoad.Shot s, double rangeIn, double hood) {
+            double want = shotTable(rangeIn);
+            double met = Math.abs(s.entryRadS) * ticksPerRad;
+            return want > 0 && Math.abs(met - want) <= HIT_BAND_FRAC * want
+                    && Math.abs(hood - hoodTable(rangeIn)) <= HOOD_TOLERANCE;
+        }
+
+        /** Publishes one ball's exit speed and the hit count (after {@link #setUpTopics}). */
+        void publish(FlywheelLoad.Shot s) {
+            if (exitTopic != null) exitTopic.put(round3(s.exitSpeedMps));
+            if (hitsTopic != null) hitsTopic.put(hits);
+        }
+
+        /** The encoder's velocity (ticks/s, hub-style). */
+        double velocityTps() {
+            synchronized (lock) {
+                return motor.getVelocity();
+            }
+        }
+
+        /** The motor's current (A). */
+        double currentA() {
+            synchronized (lock) {
+                return motor.getCurrent();
+            }
+        }
+
+        /** What the flywheel draws from the battery (A): the power times the motor current (the H-bridge duty). */
+        double batteryA() {
+            synchronized (lock) {
+                return Math.abs(lastPower * motor.getCurrent());
+            }
+        }
+
+        /** Everything else the shared battery fed at its last solve (A, zero or more). */
+        double otherLoadA() {
+            synchronized (lock) {
+                return Math.max(0, battery.loadA() - Math.abs(lastPower * motor.getCurrent()));
+            }
+        }
+
+        /** The battery's terminal volts. */
+        double batteryVolts() {
+            synchronized (lock) {
+                return battery.volts();
+            }
+        }
+    }
+    // --- end m2-sim ---
+
     // ------------------------------------------------------------------------------------------------ mechanisms profile
 
     /** True when the mechanisms profile's "Kinetic Mechanism Tuning" OpMode is the active one (INIT or running). */
@@ -3561,12 +4421,22 @@ public final class KineticSim {
         MechanismRig r = mechRig;
         double liftTarget = teleOp ? MechanismRig.liftTarget() : Double.NaN;
         double armTarget = teleOp ? MechanismRig.armTarget() : Double.NaN;
+        // --- m2-turret --- (read only when the rig has the turret, so a rig without one adds no topic)
+        double turretTarget = teleOp && r.hasTurret() ? MechanismRig.turretTarget() : Double.NaN;
+        // --- end m2-turret ---
         double otherA = MechanismRig.OTHER_LOAD_A;
         for (Map.Entry<String, double[]> e : motors.entrySet()) {
             // a motor a plant drives draws its own current in the solve: counted once
-            if (!r.plantDriven(e.getKey(), tuning)) otherA += Math.abs(e.getValue()[0]) * 4.2 + 0.05;
+            if (r.plantDriven(e.getKey(), tuning)) continue;
+            // --- m2-sim --- (--physics-flywheel: the flywheel plant's own battery current)
+            if (physicsFlywheel != null && Hardware.FLYWHEEL.equals(e.getKey())) {
+                otherA += physicsFlywheel.batteryA();
+                continue;
+            }
+            // --- end m2-sim ---
+            otherA += Math.abs(e.getValue()[0]) * 4.2 + 0.05;
         }
-        r.step(DT, tester ? motors : null, teleOp, tuning, liftTarget, armTarget, otherA);
+        r.step(DT, tester ? motors : null, teleOp, tuning, liftTarget, armTarget, turretTarget, otherA); // --- m2-turret ---
         if (r.brownout()) simHubs.brownout = true;
         r.writeBack(motors, servos, tuning);
     }
@@ -3583,7 +4453,12 @@ public final class KineticSim {
      * <li>an arm: {@link #ARM} on a 2:1 chain ({@link ArmPlant}: cosine gravity), resting on its lower stop at
      * {@link #ARM_REST_DEG} degrees from horizontal-forward;</li>
      * <li>a positional servo {@link #WRIST} (it holds 0.5 until the Device Tester sets its {@code position}); and</li>
-     * <li>a launcher flywheel {@link #LAUNCHER} ({@link SimpleMotorPlant}); the demo's {@code flywheel} is unchanged.</li>
+     * <li>a launcher flywheel {@link #LAUNCHER} ({@link SimpleMotorPlant}); the demo's {@code flywheel} is unchanged;
+     * and</li>
+     * <li>with {@code --profile mechanisms}, a turret {@link #TURRET} on a slip ring
+     * ({@link HandTurret}: no stops, no gravity) that the team's TeleOp holds at {@link #TURRET_TARGET} with
+     * {@code KineticMechanismControl.continuous(360)} and the live {@code Kinetic.gains("Turret")}, taking the shortest
+     * way around. Aim is not this turret: it stays the heading PIDF of the routes.</li>
      * </ul>
      * Any other configured motor gets a default {@link SimpleMotorPlant} (a roller) the first time a mechanism test names
      * it, so a roller Check works on every demo motor; its readings replace the demo's only while "Kinetic Mechanism
@@ -3601,7 +4476,8 @@ public final class KineticSim {
      * runs on the server thread and {@link #step} on the sim thread; the runner and the controllers run outside the lock
      * (the runner locks itself, then {@link SimTuneIO} takes the physics lock). Java 8, no lambdas.
      */
-    public static final class MechanismRig implements TestHandler, SimTuneIO.Resolver {
+    public static final class MechanismRig implements TestHandler, SimTuneIO.Resolver,
+            SimTuneIO.Loads { // --- m2-sim --- (Loads: the launcher's game-piece load with --physics-flywheel)
         public static final String LIFT_LEFT = "liftLeft", LIFT_RIGHT = "liftRight", LIFT_DOWN = "liftDown",
                 ARM = "arm", WRIST = "wrist", LAUNCHER = "launcher";
         /** Catalog motors (the built-in fallback stands in for any the catalog lacks). */
@@ -3632,6 +4508,21 @@ public final class KineticSim {
         public static final String LIFT_TARGET = "Lift/Target in", ARM_TARGET = "Arm/Target deg";
         static final double LIFT_MAX_IN = 26, ARM_MAX_DEG = 90;
         static final double IN = 0.0254;
+        // --- m2-turret ---
+        /** The turret's motor (plan item 10 S33): a catalog motor through {@link #TURRET_GEAR}. */
+        public static final String TURRET = "turret";
+        static final String TURRET_MOTOR = "gobilda-5203-312";
+        /**
+         * The turret's truth: a ring-gear reduction, the inertia of the turntable and what rides on it (kg·m²), and
+         * its friction (N·m, N·m·s/rad). It sits on a slip ring, so it has no stops and turns freely past one turn.
+         */
+        static final double TURRET_GEAR = 4, TURRET_INERTIA = 0.03, TURRET_DRY_NM = 0.3, TURRET_VISCOUS = 0.05;
+        /** The most the dragging hand pushes on the turret (N·m). */
+        static final double TURRET_HAND_NM = 10;
+        /** The team TeleOp's turret target, in degrees from facing forward (any angle; it takes the shortest way). */
+        public static final String TURRET_TARGET = "Turret/Target deg";
+        static final double TURRET_PERIOD_DEG = 360;
+        // --- end m2-turret ---
 
         /** The physics lock: every SimMotor, plant, and the battery. */
         final Object lock = new Object();
@@ -3662,19 +4553,55 @@ public final class KineticSim {
         final KineticMechanismControl liftCtl, armCtl;
         private final double liftTicksPerIn, armTicksPerDeg;
         private final double[] sense = new double[5];
+        // --- m2-turret ---
+        /** The turret's port, plant, and TeleOp controller (all null in a rig built without the turret). */
+        public final SimMotor turret;
+        public final HandTurret turretPlant;
+        final KineticMechanismControl turretCtl;
+        private final double turretTicksPerDeg;
+        /** The turret's position and velocity in ticks (sim thread only). */
+        private final double[] turretSense = new double[2];
+        // --- end m2-turret ---
 
         /**
          * A rig with motors from {@code catalog} (null: the built-in fallback) on a robot whose other configured devices
          * are {@code others} (the demo's: its motors get default plants on demand).
          */
         public MechanismRig(MotorModel.Catalog catalog, List<DeviceInfo> others) {
+            this(catalog, others, false);
+        }
+
+        // --- m2-sim ---
+        /**
+         * The same, and with {@code physicsFlywheel} (--physics-flywheel) the launcher carries a {@link FlywheelLoad}, so
+         * BURST's feeder motor puts game pieces into it ({@link SimTuneIO.Loads}) and the speed dips.
+         */
+        public MechanismRig(MotorModel.Catalog catalog, List<DeviceInfo> others, boolean physicsFlywheel) {
+            this(catalog, others, physicsFlywheel, false); // --- m2-turret --- (no turret)
+        }
+        // --- end m2-sim ---
+
+        // --- m2-turret ---
+        /**
+         * The same, and with {@code withTurret} a {@link #TURRET} motor on a slip-ring turret ({@link HandTurret}),
+         * held by the team's TeleOp with {@code KineticMechanismControl.continuous} and draggable with simDrag.
+         * {@code --profile mechanisms} builds the rig with the turret; the shorter constructors build it without one, so
+         * the topics and devices they pin stay as they are.
+         */
+        public MechanismRig(MotorModel.Catalog catalog, List<DeviceInfo> others, boolean physicsFlywheel,
+                boolean withTurret) {
+        // --- end m2-turret ---
             this.catalog = catalog == null ? MotorModel.Catalog.builtInOnly() : catalog;
             if (others != null) for (DeviceInfo d : others) otherDevices.put(d.name, d.type);
             liftLeft = new SimMotor(LIFT_LEFT, this.catalog.get(LIFT_MOTOR));
             liftRight = new SimMotor(LIFT_RIGHT, this.catalog.get(LIFT_MOTOR));
             arm = new SimMotor(ARM, this.catalog.get(ARM_MOTOR).withGearing(ARM_CHAIN));
             launcher = new SimMotor(LAUNCHER, this.catalog.get(LAUNCHER_MOTOR));
-            dedicated = new SimMotor[]{liftLeft, liftRight, arm, launcher};
+            // --- m2-turret ---
+            turret = withTurret ? new SimMotor(TURRET, this.catalog.get(TURRET_MOTOR).withGearing(TURRET_GEAR)) : null;
+            dedicated = turret == null ? new SimMotor[]{liftLeft, liftRight, arm, launcher}
+                    : new SimMotor[]{liftLeft, liftRight, arm, launcher, turret};
+            // --- end m2-turret ---
             lift = new HandLift(liftLeft, liftRight);
             lift.mount(1, -1);
             lift.friction(LIFT_DRY_N, LIFT_VISCOUS_NS_PER_M);
@@ -3685,11 +4612,32 @@ public final class KineticSim {
             armPlant.viscous(ARM_VISCOUS);
             armPlant.faults(faults);
             armPlant.hand.tune(armPlant.inertia(), ARM_HAND_NM);
-            launcherPlant = new SimpleMotorPlant(LAUNCHER_INERTIA, launcher).viscous(LAUNCHER_VISCOUS).faults(faults);
+            // --- m2-sim --- (--physics-flywheel: the launcher with a game-piece load)
+            launcherPlant = (physicsFlywheel ? new FlywheelLoad.Plant(LAUNCHER_INERTIA, new FlywheelLoad(), launcher)
+                    : new SimpleMotorPlant(LAUNCHER_INERTIA, launcher)).viscous(LAUNCHER_VISCOUS).faults(faults);
+            // --- end m2-sim ---
             for (SimMotor m : dedicated) ports.put(m.name(), m);
             addPlant(lift);
             addPlant(armPlant);
             addPlant(launcherPlant);
+            // --- m2-turret ---
+            if (turret != null) {
+                turretPlant = new HandTurret(turret);
+                turretPlant.coulomb(TURRET_DRY_NM);
+                turretPlant.viscous(TURRET_VISCOUS);
+                turretPlant.faults(faults);
+                turretPlant.hand.tune(turretPlant.inertia(), TURRET_HAND_NM);
+                addPlant(turretPlant);
+                turretTicksPerDeg = turretPlant.countsPerUnit(0) * Math.PI / 180;
+                turretCtl = new KineticMechanismControl("Turret", KineticMechanismControl.Type.TURRET).units("deg")
+                        .ticksPerUnit(turretTicksPerDeg).continuous(TURRET_PERIOD_DEG).maxPower(0.8).tolerance(2)
+                        .profile(300, 900);
+            } else {
+                turretPlant = null;
+                turretTicksPerDeg = Double.NaN;
+                turretCtl = null;
+            }
+            // --- end m2-turret ---
             liftSwitch = new SimTuneIO.Switch() {
                 @Override
                 public boolean pressed() {
@@ -3730,7 +4678,33 @@ public final class KineticSim {
             return liftTicksPerIn;
         }
 
-        /** True for the profile's own motors (liftLeft, liftRight, arm, launcher). */
+        // --- m2-turret ---
+        /** True when the rig has the turret ({@code --profile mechanisms}). */
+        public boolean hasTurret() {
+            return turret != null;
+        }
+
+        /** Ticks per degree of turret rotation on the turret motor's encoder (NaN without the turret). */
+        public double turretTicksPerDeg() {
+            return turretTicksPerDeg;
+        }
+
+        /** The turret's configured motor (empty without the turret), added to the profile's devices. */
+        List<DeviceInfo> turretDevices() {
+            List<DeviceInfo> l = new ArrayList<DeviceInfo>();
+            if (turret != null) {
+                l.add(new DeviceInfo(TURRET, "DcMotor", "com.qualcomm.robotcore.hardware.DcMotorImplEx",
+                        "Expansion Hub 3, port 2", 2));
+            }
+            return l;
+        }
+
+        static double turretTarget() {
+            return Kinetic.number(TURRET_TARGET, 0, 0, TURRET_PERIOD_DEG, 5);
+        }
+        // --- end m2-turret ---
+
+        /** True for the profile's own motors (liftLeft, liftRight, arm, launcher, and the turret when it has one). */
         boolean isMechanismMotor(String name) {
             for (SimMotor m : dedicated) if (m.name().equals(name)) return true;
             return false;
@@ -3787,6 +4761,16 @@ public final class KineticSim {
             armCtl.useGains(Kinetic.gains("Arm", ag));
             liftTarget();
             armTarget();
+            // --- m2-turret --- (no gravity; feedforward from the plant's truth, like the lift and arm)
+            if (turretCtl != null) {
+                double turretKv = turret.motor().gearing / turret.motor().kvRadPerSecPerVolt / degPerRad;
+                KineticGains tg = new KineticGains().gravity(KineticGains.Gravity.NONE).pid(0.5, 0, 0.01)
+                        .feedforward(round3(turretPlant.staticFrictionVolts() / 2), round3(turretKv),
+                                round3(turretPlant.voltsForTorque(turretPlant.inertia()) / degPerRad), 0);
+                turretCtl.useGains(Kinetic.gains("Turret", tg));
+                turretTarget();
+            }
+            // --- end m2-turret ---
         }
 
         static double liftTarget() {
@@ -3832,6 +4816,7 @@ public final class KineticSim {
             }
             liftCtl.stop();
             armCtl.stop();
+            if (turretCtl != null) turretCtl.stop(); // --- m2-turret ---
         }
 
         /** An OpMode stopped: every mechanism motor to power 0 (the SDK stops the motors when an OpMode ends). */
@@ -3858,8 +4843,20 @@ public final class KineticSim {
          */
         public void step(double dt, Map<String, double[]> testerPowers, boolean teleOp, boolean tuning,
                 double liftTarget, double armTarget, double otherA) {
+            step(dt, testerPowers, teleOp, tuning, liftTarget, armTarget, Double.NaN, otherA); // --- m2-turret ---
+        }
+
+        // --- m2-turret ---
+        /**
+         * The same, and the team's TeleOp also turns the turret (when the rig has one) to {@code turretTarget} degrees
+         * the shortest way around (NaN keeps its last target, or leaves it unpowered before the first).
+         */
+        public void step(double dt, Map<String, double[]> testerPowers, boolean teleOp, boolean tuning,
+                double liftTarget, double armTarget, double turretTarget, double otherA) {
+        // --- end m2-turret ---
             try {
                 double liftPower = 0, armPower = 0;
+                double turretPower = 0; // --- m2-turret ---
                 if (teleOp) {
                     boolean down;
                     synchronized (lock) {
@@ -3869,10 +4866,21 @@ public final class KineticSim {
                         sense[3] = arm.getVelocity();
                         sense[4] = battery.volts();
                         down = liftSwitch.pressed();
+                        // --- m2-turret ---
+                        if (turret != null) {
+                            turretSense[0] = turret.getCurrentPosition();
+                            turretSense[1] = turret.getVelocity();
+                        }
+                        // --- end m2-turret ---
                     }
                     // outside the lock: the controllers publish their topics
                     liftPower = liftCtl.limitReverse(down).goTo(liftTarget).update(sense[0], sense[1], sense[4], dt);
                     armPower = armCtl.goTo(armTarget).update(sense[2], sense[3], sense[4], dt);
+                    // --- m2-turret ---
+                    if (turretCtl != null) {
+                        turretPower = turretCtl.goTo(turretTarget).update(turretSense[0], turretSense[1], sense[4], dt);
+                    }
+                    // --- end m2-turret ---
                 }
                 synchronized (lock) {
                     if (testerPowers != null) {
@@ -3885,6 +4893,7 @@ public final class KineticSim {
                         setPower(liftRight, liftPower);
                         setPower(arm, armPower);
                         setPower(launcher, 0);
+                        if (turret != null) setPower(turret, turretPower); // --- m2-turret ---
                     } else if (!tuning) {
                         for (SimMotor m : dedicated) setPower(m, 0);
                     }
@@ -3959,6 +4968,15 @@ public final class KineticSim {
             throw new IllegalArgumentException("No digital channel or touch sensor named " + name
                     + " in the configuration.");
         }
+
+        // --- m2-sim ---
+        /** The launcher's game-piece load with --physics-flywheel; null for every other motor, or without the flag. */
+        @Override
+        public FlywheelLoad flywheelLoad(SimMotor wheel) {
+            return wheel == launcher && launcherPlant instanceof FlywheelLoad.Plant
+                    ? ((FlywheelLoad.Plant) launcherPlant).load() : null;
+        }
+        // --- end m2-sim ---
 
         // ---- runner
 
@@ -4044,12 +5062,13 @@ public final class KineticSim {
             synchronized (lock) {
                 lift.hand.release();
                 armPlant.hand.release();
+                if (turretPlant != null) turretPlant.hand.release(); // --- m2-turret ---
             }
         }
 
         // ---- simFault and simDrag
 
-        /** The {@code simFault} (every flag) and {@code simDrag} (lift and arm) handler. */
+        /** The {@code simFault} (every flag) and {@code simDrag} (lift, arm, and the turret when it has one) handler. */
         public SimHandler simHandler() {
             return new SimHandler() {
                 @Override
@@ -4079,7 +5098,8 @@ public final class KineticSim {
          * Holds the lift or arm that {@code group} names at {@code value} while the student drags it ({@code done}: let
          * go). The group is the mechanism the last started test named ({@code params.name}: the value is in its units,
          * from Zero when it has a calibration, else relative to where the drag began), or any name with "lift" or "arm"
-         * in it (inches above the lift's bottom, degrees above the arm's rest). Throws with a readable message.
+         * in it (inches above the lift's bottom, degrees above the arm's rest), or "turret" when the rig has one (degrees
+         * from facing forward, reached the shortest way around). Throws with a readable message.
          */
         public Map<String, Object> drag(String group, double value, boolean done) {
             if (group == null || group.trim().isEmpty()) throw new IllegalArgumentException("simDrag needs a group.");
@@ -4091,19 +5111,30 @@ public final class KineticSim {
                 SimpleMotorPlant plant = params != null ? plantOf(params) : null;
                 if (plant == null) plant = plantByName(group);
                 if (plant == null) {
+                    // --- m2-turret --- (the turret joins the list when the rig has one)
                     throw new IllegalArgumentException("No simulated mechanism named " + group + " to drag: the"
-                            + " mechanisms profile has a lift (" + LIFT_LEFT + ", " + LIFT_RIGHT + ") and an arm ("
-                            + ARM + ").");
+                            + " mechanisms profile has a lift (" + LIFT_LEFT + ", " + LIFT_RIGHT + ")"
+                            + (turretPlant == null ? " and an arm (" + ARM + ")."
+                            : ", an arm (" + ARM + "), and a turret (" + TURRET + ")."));
+                    // --- end m2-turret ---
                 }
-                Hand hand = plant == lift ? lift.hand : armPlant.hand;
+                Hand hand = plant == lift ? lift.hand : plant == turretPlant ? turretPlant.hand // --- m2-turret ---
+                        : armPlant.hand;
                 if (done) {
                     hand.release();
                     return Json.obj("group", group, "held", false);
                 }
                 double target = params != null ? targetFromParams(plant, params, hand, value) : Double.NaN;
                 if (Double.isNaN(target)) {
-                    target = plant == lift ? lift.lowerStop() + value * IN / SPOOL_RADIUS_M
-                            : Math.toRadians(ARM_REST_DEG + value);
+                    // --- m2-turret --- (the turret: the copy of the angle nearest where it points now)
+                    if (plant == turretPlant) {
+                        double period = 2 * Math.PI, want = Math.toRadians(value);
+                        target = want - period * Math.floor((want - plant.position()) / period + 0.5);
+                    } else {
+                        target = plant == lift ? lift.lowerStop() + value * IN / SPOOL_RADIUS_M
+                                : Math.toRadians(ARM_REST_DEG + value);
+                    }
+                    // --- end m2-turret ---
                 }
                 double lo = plant.lowerStop(), hi = plant.upperStop();
                 if (!Double.isNaN(lo)) target = Math.max(lo, target);
@@ -4121,7 +5152,7 @@ public final class KineticSim {
             return n instanceof String && ((String) n).trim().equalsIgnoreCase(group.trim()) ? p : null;
         }
 
-        /** The lift or arm plant the params' motors drive, or null. */
+        /** The lift, arm, or turret plant the params' motors drive, or null. */
         private SimpleMotorPlant plantOf(Map<String, Object> params) {
             List<String> names = new ArrayList<String>();
             MechanismTests.motorNames(params, names);
@@ -4130,6 +5161,7 @@ public final class KineticSim {
                 if (m == null) continue;
                 for (int i = 0; i < lift.motorCount(); i++) if (lift.motor(i) == m) return lift;
                 if (armPlant.motor(0) == m) return armPlant;
+                if (turretPlant != null && turretPlant.motor(0) == m) return turretPlant; // --- m2-turret ---
             }
             return null;
         }
@@ -4138,6 +5170,7 @@ public final class KineticSim {
             String g = group.toLowerCase(Locale.ROOT);
             if (g.contains("lift") || g.contains("elevator") || g.contains("slide")) return lift;
             if (g.contains("arm")) return armPlant;
+            if (turretPlant != null && g.contains("turret")) return turretPlant; // --- m2-turret ---
             return null;
         }
 
@@ -4254,6 +5287,30 @@ public final class KineticSim {
             return hand.torque(super.externalTorque(position, velocity), position, velocity);
         }
     }
+
+    // --- m2-turret ---
+    /**
+     * The mechanisms profile's turret (plan item 10 S33), with a {@link Hand} for simDrag: a {@link SimpleMotorPlant}
+     * on a slip ring (no stops, no gravity), position in radians of the turntable from facing forward.
+     */
+    public static final class HandTurret extends SimpleMotorPlant {
+        final Hand hand = new Hand();
+
+        HandTurret(SimMotor motor) {
+            super(MechanismRig.TURRET_INERTIA, motor);
+        }
+
+        /** The turret's angle in degrees from facing forward (counting past one turn). */
+        public double angleDeg() {
+            return Math.toDegrees(position());
+        }
+
+        @Override
+        protected double externalTorque(double position, double velocity) {
+            return hand.torque(super.externalTorque(position, velocity), position, velocity);
+        }
+    }
+    // --- end m2-turret ---
 
     // ------------------------------------------------------------------------------------------------ math
 

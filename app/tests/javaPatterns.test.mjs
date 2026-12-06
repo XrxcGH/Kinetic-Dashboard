@@ -416,3 +416,123 @@ test('two values of one statement with different comments: one Kinetic line, bot
   assert.equal(second.text, `public class C {\n    ${KINETIC_COMMENT}kP measured 2026-12-02\n    public static PIDFCoefficients P = new PIDFCoefficients(7, 8, 3, 4);\n}\n`);
   assert.equal(second.results[1].after, `    ${KINETIC_COMMENT}kP measured 2026-12-02\n    public static PIDFCoefficients P = new PIDFCoefficients(7, 8, 3, 4);`);
 });
+
+// ------------------------------------------------------------------------------------------------ Pedro 2.x builder calls (item 10 W12)
+
+// Synthetic Pedro Pathing 2.x constants (shaped like the public 2.x quickstart's builder chains; no team's code).
+const PEDRO2 = `package org.firstinspires.ftc.teamcode.pedroPathing;
+
+public class Constants {
+    public static FollowerConstants followerConstants = new FollowerConstants()
+            .mass(10.65)
+            .forwardZeroPowerAcceleration(-41.28)
+            .translationalPIDFCoefficients(new PIDFCoefficients(0.12, 0, 0.01, 0.06))
+            .driveKalmanFilterParameters(6, 1)
+            .headingPIDFCoefficients(HEADING);
+
+    public static MecanumConstants driveConstants = new MecanumConstants()
+            .leftFrontMotorName("lf")
+            .xVelocity(57.8);
+
+    public static PinpointConstants localizerConstants = new PinpointConstants()
+            .forwardPodY(-5)
+            .forwardEncoderDirection(GoBildaPinpointDriver.EncoderDirection.FORWARD);
+}
+`;
+const PEDRO2_KT = `package org.firstinspires.ftc.teamcode.pedroPathing
+
+object Constants {
+    @JvmField val followerConstants: FollowerConstants = FollowerConstants()
+        .mass(10.65)
+        .translationalPIDFCoefficients(PIDFCoefficients(0.12, 0.0, 0.01, 0.06))
+
+    @JvmField val localizerConstants = PinpointConstants()
+        .forwardEncoderDirection(GoBildaPinpointDriver.EncoderDirection.FORWARD)
+        .forwardPodY(-5.0)
+}
+`;
+const bcall = (builder, member, value, extra = {}) => ({ file: 'F.java', classChain: ['Constants'], member, shape: { kind: 'builderCall', builder, ...extra }, value });
+const kt = (src, edit) => {
+  const r = applyTargetEdits(src, 'F.kt', [{ ...edit, file: 'F.kt' }], { language: 'kotlin' });
+  return { text: r.text, res: r.results[0] };
+};
+
+test('builder calls: the call is found first, so the result has the current value and line, and stays manual', () => {
+  let r = one(PEDRO2, bcall('FollowerConstants', 'mass', 11.2));
+  assert.equal(r.res.status, 'manual');
+  assert.equal(r.res.ok, false);
+  assert.equal(r.res.current, '10.65');
+  assert.equal(r.res.line, 5);
+  assert.equal(r.res.before, '            .mass(10.65)');
+  assert.equal(r.res.manualText, '.mass(11.2)');
+  assert.equal(r.res.error, 'Kinetic does not write builder calls yet; type it by hand');
+  assert.equal(r.text, PEDRO2, 'nothing is written');
+  // the builder type picks the chain, not the class name: MecanumConstants' xVelocity
+  r = one(PEDRO2, bcall('MecanumConstants', 'xVelocity', 61.5));
+  assert.equal(r.res.current, '57.8');
+  assert.equal(r.res.line, 13);
+  assert.equal(r.res.manualText, '.xVelocity(61.5);', 'the whole line, with the statement end');
+  // a member the chain does not call: manual with the text to add, and no line
+  r = one(PEDRO2, bcall('FollowerConstants', 'centripetalScaling', 0.0005));
+  assert.equal(r.res.status, 'manual');
+  assert.equal(r.res.current, undefined);
+  assert.equal(r.res.manualText, '.centripetalScaling(0.0005)');
+  assert.match(r.res.error, /No \.centripetalScaling\(\.\.\.\) in the FollowerConstants chain in class Constants/);
+  // a builder the class never builds
+  r = one(PEDRO2, bcall('ThreeWheelConstants', 'leftPodY', 1));
+  assert.match(r.res.error, /No new ThreeWheelConstants\(\.\.\.\) chain in class Constants/);
+  assert.equal(r.res.manualText, '.leftPodY(1.0)');
+});
+
+test('builder calls: an enum value is written with the type the target names; a hardware name stays a string', () => {
+  let r = one(PEDRO2, bcall('PinpointConstants', 'forwardEncoderDirection', 'REVERSED', { enumType: 'GoBildaPinpointDriver.EncoderDirection' }));
+  assert.equal(r.res.status, 'manual');
+  assert.equal(r.res.current, 'GoBildaPinpointDriver.EncoderDirection.FORWARD');
+  assert.equal(r.res.manualText, '.forwardEncoderDirection(GoBildaPinpointDriver.EncoderDirection.REVERSED);');
+  assert.ok(!r.res.manualText.includes('"'), 'never a quoted enum');
+  r = one(PEDRO2, bcall('ThreeWheelConstants', 'leftEncoderDirection', 'REVERSE', { enumType: 'Encoder' }));
+  assert.equal(r.res.manualText, '.leftEncoderDirection(Encoder.REVERSE)');
+  r = one(PEDRO2, bcall('MecanumConstants', 'leftFrontMotorName', 'frontLeft'));
+  assert.equal(r.res.current, '"lf"');
+  assert.equal(r.res.manualText, '.leftFrontMotorName("frontLeft")');
+});
+
+test('builder calls: a value inside the call follows the path; a first step named like the member is its own argument', () => {
+  let r = one(PEDRO2, bcall('FollowerConstants', 'translationalPIDFCoefficients', 0.2, { path: [{ call: 'new PIDFCoefficients', index: 0 }] }));
+  assert.equal(r.res.status, 'manual');
+  assert.equal(r.res.current, '0.12');
+  assert.equal(r.res.manualText, '.translationalPIDFCoefficients(new PIDFCoefficients(0.2, 0, 0.01, 0.06))');
+  r = one(PEDRO2, bcall('FollowerConstants', 'driveKalmanFilterParameters', 7, { path: [{ call: 'driveKalmanFilterParameters', index: 0 }] }));
+  assert.equal(r.res.current, '6');
+  assert.equal(r.res.manualText, '.driveKalmanFilterParameters(7.0, 1)');
+  // a name in place of the constructor: still manual (never "reference"), with the code's text
+  r = one(PEDRO2, bcall('FollowerConstants', 'headingPIDFCoefficients', 1, { path: [{ call: 'new PIDFCoefficients', index: 0 }] }));
+  assert.equal(r.res.status, 'manual');
+  assert.match(r.res.error, /HEADING/);
+  assert.equal(r.res.current, 'HEADING');
+});
+
+test('builder calls in Kotlin: found without new, enums qualified, nothing written', () => {
+  let r = kt(PEDRO2_KT, bcall('FollowerConstants', 'mass', 11.2));
+  assert.equal(r.res.status, 'manual');
+  assert.equal(r.res.current, '10.65');
+  assert.equal(r.res.line, 5);
+  assert.equal(r.res.manualText, '.mass(11.2)');
+  assert.equal(r.text, PEDRO2_KT);
+  r = kt(PEDRO2_KT, bcall('FollowerConstants', 'translationalPIDFCoefficients', 0.2, { path: [{ call: 'new PIDFCoefficients', index: 0 }] }));
+  assert.equal(r.res.current, '0.12');
+  assert.equal(r.res.manualText, '.translationalPIDFCoefficients(PIDFCoefficients(0.2, 0.0, 0.01, 0.06))');
+  r = kt(PEDRO2_KT, bcall('PinpointConstants', 'forwardEncoderDirection', 'REVERSED', { enumType: 'GoBildaPinpointDriver.EncoderDirection' }));
+  assert.equal(r.res.current, 'GoBildaPinpointDriver.EncoderDirection.FORWARD');
+  assert.equal(r.res.manualText, '.forwardEncoderDirection(GoBildaPinpointDriver.EncoderDirection.REVERSED)');
+  r = kt(PEDRO2_KT, bcall('MecanumConstants', 'leftFrontMotorName', 'front$Left'));
+  assert.equal(r.res.manualText, '.leftFrontMotorName("front\\$Left")', 'a Kotlin string escapes the template sign');
+});
+
+test('builder call input checks keep the optional enumType and path, and refuse bad ones', () => {
+  const [e] = checkTargetEdits([bcall('PinpointConstants', 'forwardEncoderDirection', 'REVERSED', { enumType: 'GoBildaPinpointDriver.EncoderDirection', path: [{ call: 'new X', index: 0 }] })]);
+  assert.deepEqual(e.shape, { kind: 'builderCall', builder: 'PinpointConstants', enumType: 'GoBildaPinpointDriver.EncoderDirection', path: [{ call: 'new X', index: 0 }] });
+  const [plain] = checkTargetEdits([bcall('MecanumConstants', 'xVelocity', 1)]);
+  assert.deepEqual(plain.shape, { kind: 'builderCall', builder: 'MecanumConstants' });
+  assert.throws(() => checkTargetEdits([bcall('MecanumConstants', 'x', 'A', { enumType: 'bad type!' })]), /enumType/);
+});

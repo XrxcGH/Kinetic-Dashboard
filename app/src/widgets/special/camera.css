@@ -55,6 +55,22 @@
   stroke: var(--go, #7cc69a);
   fill: none;
 }
+/* Detection overlays (components/cameraOverlay.tsx): solid tag outlines, dashed color-blob boxes, and the long-dashed
+   region of interest; the dash patterns tell them apart without color. */
+.sp-cam-overlay .mark {
+  fill: none;
+  stroke-linejoin: round;
+}
+.sp-cam-tag .mark {
+  stroke: var(--accent, #b79ce0);
+}
+.sp-cam-box .mark {
+  stroke: var(--warn, #ffb81c);
+}
+.sp-cam-roi .mark {
+  stroke: var(--text, #f5f1fb);
+  opacity: 0.9;
+}
 .sp-cam-overlay text {
   font-family: var(--font-mono);
   font-size: 12px;
@@ -106,6 +122,14 @@ button.sp-cam-chip:active {
   position: absolute;
   left: 8px;
   top: 8px;
+  z-index: 2;
+}
+/* "No new detections": the tags and boxes are hidden because the camera's data is old (icon plus text; icon only in a
+   small picture, with the words as its tooltip). */
+.sp-cam-stale {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
   z-index: 2;
 }
 .sp-cam-bar {

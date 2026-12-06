@@ -9,12 +9,11 @@ import { isElectron, native } from '../../lib/ipc';
 import { joinPath } from '../../lib/paths';
 import { useRobot } from '../../robot/store';
 import { detectProfile, GRADLE_FILES, type DetectFile } from '../../tuning/drive/detect';
-import { TARGET_MAPS } from '../../tuning/drive/profiles';
 import { resolveTargets, targetsFor, type DriveTarget, type ProfileId } from '../../tuning/drive/targetMap';
 import type { AnalyzeContext } from './analyze';
 import { getProjectValue, isProjectJson, parseCurrent, previewValue, targetEdit, targetKey } from './applyModel';
 import { useDrivePage, type DrivePageState, type ProjectRead } from './pageStore';
-import { blankSetup, fillNames, type DriveSetup } from './setupModel';
+import { blankSetup, fillNames, massKgFromProject, profileTargets, type DriveSetup } from './setupModel';
 
 /** The robot's configured devices (null before the robot sent them). */
 export function useDevices(): readonly DeviceInfo[] | null {
@@ -81,20 +80,28 @@ export async function readProject(dir: string): Promise<ProjectRead> {
   return { dir, detect, projectJson, projectJsonFolder, sourceCount: sources.length, time: Date.now() };
 }
 
-/** The setup Setup starts from: the detected drive, localizer, and IMU use, with names from the robot's configuration. */
+/**
+ * The setup Setup starts from: the detected drive, localizer, and IMU use, with names from the robot's configuration;
+ * Pedro Pathing 2.x's sub-mode as detected, and its robot mass from kinetic.project.json robot.massLb in kilograms.
+ */
 export function initialSetup(read: ProjectRead | null, devices: readonly DeviceInfo[] | null): DriveSetup {
   const d = read?.detect;
   const s = blankSetup(d?.drive ?? 'mecanum', d?.localizer ?? (devices?.some((x) => x.type === 'Pinpoint') ? 'pinpoint' : 'driveEncoders'), d?.usesImu ?? false);
+  s.pedro2Mode = d?.pedro2Mode ?? null;
+  s.massKg = massKgFromProject(read?.projectJson);
   return fillNames(s, devices);
 }
 
 // ------------------------------------------------------------------------------------------------ targets
 
-/** The chosen profile's targets for this drive and localizer, with the anchors the project read resolved. */
+/**
+ * The chosen profile's targets for this drive and localizer (Pedro 2.x: its sub-mode's members only, through
+ * pedro2TargetsForMode), with the anchors the project read resolved.
+ */
 export function resolvedTargets(profile: ProfileId | null, setup: DriveSetup | null, read: ProjectRead | null): { targets: DriveTarget[]; unresolved: number } {
-  const map = profile ? TARGET_MAPS[profile] : undefined;
-  if (!map) return { targets: [], unresolved: 0 };
-  const list = targetsFor(map.targets, { drive: setup?.drive, localizer: setup?.localizer });
+  const all = profileTargets(profile, setup);
+  if (!all.length) return { targets: [], unresolved: 0 };
+  const list = targetsFor(all, { drive: setup?.drive, localizer: setup?.localizer });
   const r = resolveTargets(list, read?.detect.anchors ?? {});
   return { targets: r.targets, unresolved: r.unresolved.length };
 }

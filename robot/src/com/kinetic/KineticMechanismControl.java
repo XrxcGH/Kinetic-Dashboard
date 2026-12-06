@@ -31,6 +31,17 @@ import java.util.Locale;
  * blocked direction. Then Setpoint, Goal (profiled moves only), Measured, Output, AtTarget, Error, Velocity, and
  * AppliedVolts are published with one send.
  *
+ * <p>Options for special mechanisms: {@link #continuous(double)} takes the shortest way around for a turret on a slip
+ * ring; {@link #velocityRamp(double)} limits how fast a speed target changes (flywheels and rollers);
+ * {@link #bangBang(boolean, double)} drives a flywheel at full power below its target and with scaled feedforward
+ * above it; and {@link #atSpeedBand(double, double, double)} gives a flywheel a different AtTarget band below and above
+ * its target.
+ *
+ * <p><b>Bang-bang needs FLOAT.</b> Set the flywheel motor's zero-power behavior to FLOAT before turning on
+ * {@link #bangBang(boolean, double)}. With BRAKE, the motor brakes whenever the controller sends less power and
+ * fights the controller. Bang-bang never sends reverse power. The Check step of Kinetic Mechanism
+ * Tuning verifies the zero-power behavior.
+ *
  * <p><b>Competition mode.</b> The control math always runs (matches need it); only publishing and app edits of live
  * gains stop.
  *
@@ -52,6 +63,8 @@ public final class KineticMechanismControl {
     static final double DEFAULT_BATTERY = 12.0;
     /** A hub's velocity register is 16 bits: a reading can be off by a multiple of this. */
     static final double VELOCITY_WRAP = 65536.0;
+    /** The bang-bang feedforward scale used when none (or NaN) is given. */
+    static final double DEFAULT_BANG_SCALE = 0.9;
     private static final int IDLE = 0, POSITION = 1, VELOCITY = 2, POWER = 3;
 
     private final String name;
@@ -70,6 +83,11 @@ public final class KineticMechanismControl {
     private KineticProfile profile;
     private double batteryTau = 0.5;
     private double integralLimit = 2;
+    private double period = Double.NaN;
+    private double rampAccel = Double.NaN;
+    private boolean bangBang;
+    private double bangScale = DEFAULT_BANG_SCALE;
+    private double bandBelow = Double.NaN, bandAbove = Double.NaN, bandFloor;
     private boolean metaDirty = true;
 
     // commands
@@ -77,8 +95,11 @@ public final class KineticMechanismControl {
     private double goal = Double.NaN, velocityTarget, powerCommand;
     private boolean blockedForward, blockedReverse;
     private boolean seedProfile = true;
+    private boolean seedRamp = true;
 
     // state
+    private double rampRef;
+    private double goalRef = Double.NaN;
     private double lastTimeS;
     private boolean haveTime;
     private double lastPosTicks;
@@ -129,7 +150,10 @@ public final class KineticMechanismControl {
         return this;
     }
 
-    /** Travel limits in mechanism units: goals are clamped inside them, and power() does not push past them (NaN = open). */
+    /**
+     * Travel limits in mechanism units: goals are clamped inside them, and power() does not push past them (NaN = open).
+     * Not used while {@link #continuous(double)} is on.
+     */
     public KineticMechanismControl softLimits(double min, double max) {
         double lo = min, hi = max;
         if (!Double.isNaN(lo) && !Double.isNaN(hi) && lo > hi) {
@@ -151,7 +175,8 @@ public final class KineticMechanismControl {
 
     /**
      * The AtTarget band: |goal − measured| within this (in units per second for a speed target). Without a tolerance,
-     * atTarget() is always false.
+     * atTarget() is always false. A FLYWHEEL with {@link #atSpeedBand(double, double, double)} uses that band for speed
+     * targets instead.
      */
     public KineticMechanismControl tolerance(double t) {
         tolerance = t >= 0 ? t : Double.NaN;
@@ -187,6 +212,78 @@ public final class KineticMechanismControl {
         if (!Double.isNaN(volts)) {
             integralLimit = Math.abs(volts);
             integral = clamp(integral, integralLimit);
+        }
+        return this;
+    }
+
+    /**
+     * Makes positions wrap every {@code periodUnits} (for example 360 for a turret in degrees on a slip ring). A goTo
+     * then takes the shortest way around: from 350 to 10 it moves 20 forward, not 340 back. The error and AtTarget use
+     * the wrapped distance, while position() keeps counting past one turn. Soft limits do not apply while it is on
+     * (a slip ring has no end stops). Meant for TURRET. 0 or less, or NaN, turns it off.
+     */
+    public KineticMechanismControl continuous(double periodUnits) {
+        period = periodUnits > 0 && !Double.isInfinite(periodUnits) ? periodUnits : Double.NaN;
+        return this;
+    }
+
+    /**
+     * Limits how fast the speed target of {@link #velocity(double)} changes, in units per second squared: the
+     * reference starts from the measured speed and moves toward the target at most this fast, and its rate goes into
+     * the kA feedforward. AtTarget waits until the reference reaches the target. Meant for FLYWHEEL and ROLLER.
+     * 0 or less, or NaN, turns it off (the reference jumps to the target).
+     */
+    public KineticMechanismControl velocityRamp(double maxAccel) {
+        boolean on = maxAccel > 0 && !Double.isInfinite(maxAccel);
+        if (on && !(rampAccel > 0)) seedRamp = true;
+        rampAccel = on ? maxAccel : Double.NaN;
+        return this;
+    }
+
+    /**
+     * Bang-bang speed control for a FLYWHEEL (ignored on other types): full power (up to maxPower) while the measured
+     * speed is below the reference, otherwise {@code feedforwardScale} times the feedforward volts. It never sends
+     * reverse power, and a target of 0 or less sends 0. P, I, and D are not used while it is on.
+     *
+     * <p>Set the motor's zero-power behavior to FLOAT first: with BRAKE, the motor brakes between pulses and fights
+     * the controller.
+     *
+     * @param on               true turns bang-bang on, false goes back to feedforward plus PID
+     * @param feedforwardScale the share of the feedforward used above the target (NaN uses 0.9; below 0 uses 0)
+     */
+    public KineticMechanismControl bangBang(boolean on, double feedforwardScale) {
+        bangBang = on;
+        if (Double.isNaN(feedforwardScale) || Double.isInfinite(feedforwardScale)) bangScale = DEFAULT_BANG_SCALE;
+        else bangScale = Math.max(0, feedforwardScale);
+        if (on) integral = 0;
+        if (on && type != Type.FLYWHEEL) {
+            Kinetic.logOnce("mechanismControl-bangBang:" + name, "warn", "Kinetic mechanism " + name
+                    + ": bang-bang works only on a FLYWHEEL, so it is ignored here");
+        }
+        return this;
+    }
+
+    /**
+     * A FLYWHEEL's AtTarget band, different below and above the speed target (ignored on other types, which use
+     * {@link #tolerance(double)}). AtTarget is true when the speed is short of the target by at most
+     * max(belowFrac × |target|, floor) and over it by at most max(aboveFrac × |target|, floor). For example,
+     * {@code atSpeedBand(0.05, 0.10, 20)} at 1000 ticks/s accepts 950 to 1100. It replaces the tolerance for speed
+     * targets. A negative or NaN argument turns the band off.
+     *
+     * @param belowFrac the band below the target, as a fraction of the target speed
+     * @param aboveFrac the band above the target, as a fraction of the target speed
+     * @param floor     the smallest band on each side, in units per second (so low targets still have a band)
+     */
+    public KineticMechanismControl atSpeedBand(double belowFrac, double aboveFrac, double floor) {
+        if (belowFrac >= 0 && aboveFrac >= 0 && floor >= 0
+                && !Double.isInfinite(belowFrac) && !Double.isInfinite(aboveFrac) && !Double.isInfinite(floor)) {
+            bandBelow = belowFrac;
+            bandAbove = aboveFrac;
+            bandFloor = floor;
+        } else {
+            bandBelow = Double.NaN;
+            bandAbove = Double.NaN;
+            bandFloor = 0;
         }
         return this;
     }
@@ -232,6 +329,7 @@ public final class KineticMechanismControl {
             integral = 0;
             atTarget = false;
         }
+        if (mode != VELOCITY) seedRamp = true;
         mode = VELOCITY;
         velocityTarget = unitsPerSecond;
         return this;
@@ -256,6 +354,7 @@ public final class KineticMechanismControl {
         mode = IDLE;
         integral = 0;
         seedProfile = true;
+        seedRamp = true;
         atTarget = false;
         havePos = false;
         haveVel = false;
@@ -334,23 +433,29 @@ public final class KineticMechanismControl {
 
         // 3-5. reference, volts, power
         double volts = 0, out;
+        boolean rampDone = true;
         error = 0;
         setpoint = Double.NaN;
+        goalRef = goal;
         if (mode == POSITION) {
             double vRef = 0, aRef = 0, ref;
+            boolean wraps = period > 0;
             KineticProfile p = profile;
             if (p != null) {
                 if (seedProfile) {
                     p.reset(position, velocity);
                     seedProfile = false;
                 }
-                p.goal(goal);
+                // continuous: the goal nearest the profile's reference (stable once the move has started)
+                if (wraps) goalRef = nearest(goal, p.position());
+                p.goal(goalRef);
                 p.step(dt);
                 ref = p.position();
                 vRef = p.velocity();
                 aRef = p.acceleration();
             } else {
-                ref = goal;
+                if (wraps) goalRef = nearest(goal, position);
+                ref = goalRef;
             }
             setpoint = ref;
             error = ref - position;
@@ -359,16 +464,45 @@ public final class KineticMechanismControl {
             volts = g.feedforwardVolts(position, vRef, aRef, error) + g.kP() * error + integral + d;
             out = volts / batt;
         } else if (mode == VELOCITY) {
-            setpoint = velocityTarget;
-            error = velocityTarget - velocity;
-            integral = clamp(integral + g.kI() * error * dt, integralLimit);
-            volts = g.feedforwardVolts(position, velocityTarget, 0, error) + g.kP() * error + integral
-                    - g.kD() * accel;
-            out = volts / batt;
+            double vRef = velocityTarget, aRef = 0;
+            if (rampAccel > 0) {
+                if (seedRamp) {
+                    rampRef = velocity;
+                    seedRamp = false;
+                }
+                double prev = rampRef, maxStep = rampAccel * dt, diff = velocityTarget - prev;
+                rampRef = diff > maxStep ? prev + maxStep : diff < -maxStep ? prev - maxStep : velocityTarget;
+                vRef = rampRef;
+                aRef = dt > 0 ? (rampRef - prev) / dt : 0;
+                rampDone = rampRef == velocityTarget;
+            } else {
+                seedRamp = true;
+            }
+            setpoint = vRef;
+            error = vRef - velocity;
+            if (bangBang && type == Type.FLYWHEEL) {
+                // full forward below the reference, scaled feedforward at or above it, never reverse
+                integral = 0;
+                if (!(velocityTarget > 0) || !(vRef > 0)) {
+                    out = 0;
+                } else if (velocity < vRef) {
+                    out = maxPower;
+                } else {
+                    volts = bangScale * g.feedforwardVolts(position, vRef, aRef, error);
+                    out = volts > 0 ? volts / batt : 0;
+                }
+            } else {
+                integral = clamp(integral + g.kI() * error * dt, integralLimit);
+                volts = g.feedforwardVolts(position, vRef, aRef, error) + g.kP() * error + integral
+                        + g.kD() * (aRef - accel);
+                out = volts / batt;
+            }
         } else if (mode == POWER) {
             out = powerCommand;
-            if (out > 0 && !Double.isNaN(softMax) && position >= softMax) out = 0;
-            if (out < 0 && !Double.isNaN(softMin) && position <= softMin) out = 0;
+            if (!(period > 0)) {
+                if (out > 0 && !Double.isNaN(softMax) && position >= softMax) out = 0;
+                if (out < 0 && !Double.isNaN(softMin) && position <= softMin) out = 0;
+            }
         } else {
             out = 0;
         }
@@ -383,10 +517,17 @@ public final class KineticMechanismControl {
         if (!Double.isNaN(tolerance)) {
             if (mode == POSITION) {
                 KineticProfile p = profile;
-                at = (p == null || p.finished()) && Math.abs(goal - position) <= tolerance;
-            } else if (mode == VELOCITY) {
-                at = Math.abs(velocityTarget - velocity) <= tolerance;
+                double dist = period > 0 ? wrap(goal - position) : goal - position;
+                at = (p == null || p.finished()) && Math.abs(dist) <= tolerance;
+            } else if (mode == VELOCITY && !bandOn()) {
+                at = rampDone && Math.abs(velocityTarget - velocity) <= tolerance;
             }
+        }
+        if (mode == VELOCITY && bandOn()) {
+            double mag = Math.abs(velocityTarget);
+            double below = Math.max(bandBelow * mag, bandFloor), above = Math.max(bandAbove * mag, bandFloor);
+            double over = velocityTarget < 0 ? velocityTarget - velocity : velocity - velocityTarget;
+            at = rampDone && over >= -below && over <= above;
         }
         atTarget = at;
 
@@ -424,7 +565,7 @@ public final class KineticMechanismControl {
         boolean spins = type != null && type.spins();
         if (mode == POSITION || mode == VELOCITY) {
             m.setpoint(setpoint).error(error);
-            if (mode == POSITION && profile != null) m.goal(goal);
+            if (mode == POSITION && profile != null) m.goal(goalRef);
         }
         double measured = mode == VELOCITY || (mode != POSITION && spins) ? velocity : position;
         m.measured(measured).output(power).appliedVolts(appliedVolts).atTarget(atTarget);
@@ -432,7 +573,26 @@ public final class KineticMechanismControl {
         m.send();
     }
 
+    /** The at-speed band applies: set, and the mechanism is a flywheel. */
+    private boolean bandOn() {
+        return !Double.isNaN(bandBelow) && type == Type.FLYWHEEL;
+    }
+
+    /**
+     * The copy of target (plus or minus whole periods) nearest ref: the shortest way around a continuous mechanism.
+     * Written as target plus whole periods so the result keeps the same bits from loop to loop while ref moves.
+     */
+    private double nearest(double target, double ref) {
+        return target - period * Math.floor((target - ref) / period + 0.5);
+    }
+
+    /** d wrapped into [−period/2, period/2): the shortest signed distance around a continuous mechanism. */
+    private double wrap(double d) {
+        return d - period * Math.floor(d / period + 0.5);
+    }
+
     private double clampGoal(double g) {
+        if (period > 0) return g; // continuous: no end stops
         if (!Double.isNaN(softMin) && g < softMin) return softMin;
         if (!Double.isNaN(softMax) && g > softMax) return softMax;
         return g;
@@ -456,12 +616,18 @@ public final class KineticMechanismControl {
         return velocity;
     }
 
-    /** The reference of the last update: the profile's moving position, the goal, or the speed target (NaN when idle). */
+    /**
+     * The reference of the last update: the profile's moving position, the goal, or the speed target (its ramped value
+     * with velocityRamp); NaN when idle.
+     */
     public double setpoint() {
         return setpoint;
     }
 
-    /** The final target: the goal of goTo (clamped to the soft limits) or the speed of velocity(); NaN before either. */
+    /**
+     * The final target: the goal of goTo (clamped to the soft limits unless continuous) or the speed of velocity(); NaN
+     * before either.
+     */
     public double goal() {
         return mode == VELOCITY ? velocityTarget : goal;
     }
@@ -472,8 +638,9 @@ public final class KineticMechanismControl {
     }
 
     /**
-     * True when the measured value is within the tolerance of the goal and the profile finished. False after a new
-     * goal until an update confirms it, when idle or open loop, and when no tolerance was set.
+     * True when the measured value is within the tolerance (or a flywheel's at-speed band) of the goal and the profile
+     * or speed ramp finished. False after a new goal until an update confirms it, when idle or open loop, and when no
+     * tolerance or band was set.
      */
     public boolean atTarget() {
         return atTarget;

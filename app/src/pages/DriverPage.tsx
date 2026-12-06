@@ -19,6 +19,7 @@ import { activeOpModeName } from '../robot/selectors';
 import { secondsLabel, secondsWords, useSeasonTiming } from '../lib/season';
 import './driver/driver.css';
 import { LINE_ICONS, LineIcon, type LineIconProps } from '../components/LineIcon';
+import { AutoTransitionLine } from '../components/OpModeRunner';
 
 // ------------------------------------------------------------------------------------------------ helpers
 
@@ -290,6 +291,8 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
               </span>
             </button>
           </div>
+          {/* "then TeleOp: <name>" for the picked Autonomous (RunStatus shows the running one's) */}
+          {selected !== active && <AutoTransitionLine info={selectedInfo} />}
 
           <div className={`ds-why ${whyTone}`} role="status" aria-live="polite">
             {why}
@@ -385,6 +388,7 @@ const RunStatus = memo(function RunStatus({
               {connected ? active ?? 'None running' : competition ? 'Competition mode is on' : 'Not connected to the robot'}
             </span>
           </div>
+          {connected && active && <AutoTransitionLine info={opModes.find((o) => o.name === active)} />}
         </div>
         <div className="ds-status-right">
           <div className="label">{clockLabel}</div>

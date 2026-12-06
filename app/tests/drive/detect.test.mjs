@@ -159,15 +159,16 @@ test('Road Runner ftc without a drive class with Params is not rr1', () => {
   assert.ok(r.notes.some((n) => /no MecanumDrive or TankDrive/.test(n)));
 });
 
-test('Pedro 2.x is detected with its sub-mode and runs as Measure only for now', () => {
+test('Pedro 2.x is detected with its sub-mode and is tuned as Pedro 2.x', () => {
   const r = detectProfile({
     gradle: [gradle("implementation 'com.pedropathing:ftc:2.1.1'")],
     sources: [src('Constants', 'package p; class Constants { Object o = new PredictiveBrakingCoefficients(0.1, 0.2, 0.3); }')],
   });
   assert.equal(r.detected, 'pedro2');
-  assert.equal(r.profile, 'measure');
+  assert.equal(r.profile, 'pedro2');
   assert.equal(r.pedro2Mode, 'predictiveBraking');
-  assert.ok(r.notes.some((n) => /Pedro Pathing 2\.x: its tuning comes in a later version, so Drive Tuning starts in Measure only\./.test(n)));
+  assert.equal(r.drive, 'mecanum');
+  assert.ok(!r.notes.some((n) => /later version/.test(n)), 'no later-version note');
   const pidf = detectProfile({ gradle: [gradle("implementation 'com.pedropathing:ftc:2.0.4'")], sources: [] });
   assert.equal(pidf.pedro2Mode, 'pidf');
 });

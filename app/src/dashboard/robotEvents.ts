@@ -2,12 +2,15 @@
 //   - automatic tab switching (the Autonomous / TeleOp / Testing tabs, and the Setup tab for no OpMode, follow
 //     the robot's OpMode),
 //   - robot notifications: LogMsg src 'notify' -> toast, src 'selectTab' -> switch dashboard tab,
+//   - robot marks: LogMsg src 'mark' (Kinetic.mark) -> the live robot mark source (robot/events.ts), drawn on live graphs;
+//     a recording already holds the log line, which its reader turns into a mark, so nothing is written to it here,
 //   - default cards for what the robot sends (widgetFactory.adaptLayoutToRobot), checked when its topics change.
 // startRobotEvents() is called once by App.
 import type { LogMsg, OpModeInfo, OpModeStateMsg } from '@shared/protocol';
 import { robotNowMs, useRobot } from '../robot/store';
 import { activeOpModeName } from '../robot/selectors';
 import { opModeKind } from '../robot/opMode';
+import { addRobotLogMarks } from '../robot/events';
 import { notify, type ToastKind } from '../components/toast';
 import { getAppSetting } from '../lib/appSettings';
 import { navigate } from '../lib/nav';
@@ -123,6 +126,18 @@ function handleLogs(newLogs: LogMsg[]) {
   }
 }
 
+// ------------------------------------------------------------------------------------------------ marks
+
+/**
+ * Kinetic.mark messages (LogMsg src 'mark') -> live marks of kind `robot`. Every new message counts (a connect backlog
+ * too: marks are placed at their robot time and a repeated one is skipped). In replay the recording's own marks are
+ * shown instead, so none are added.
+ */
+function handleMarks(newLogs: LogMsg[]) {
+  if (useRobot.getState().source === 'replay') return;
+  addRobotLogMarks(newLogs, robotNowMs(), performance.now());
+}
+
 // ------------------------------------------------------------------------------------------------ start
 
 let started = false;
@@ -173,7 +188,11 @@ export function startRobotEvents() {
         if (fresh.length > 50) break;
       }
       lastLog = tail;
-      if (fresh.length) handleLogs(fresh.reverse());
+      if (fresh.length) {
+        fresh.reverse();
+        handleMarks(fresh);
+        handleLogs(fresh);
+      }
     }
   });
 

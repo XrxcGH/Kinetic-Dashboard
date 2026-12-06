@@ -40,6 +40,11 @@ interface WebApp {
    * that the app is in the robot code, so it never lists the app by itself.
    */
   onRcServer?: boolean;
+  /**
+   * Listed only while it answers (the Limelight's own addresses: the USB subnet may differ on some laptops, so an
+   * address that does not answer is not offered as a link).
+   */
+  onlyWhenUp?: boolean;
 }
 
 /** A library a robot project can use; it decides which apps and docs are listed first. */
@@ -52,8 +57,8 @@ const APPS: WebApp[] = [
   { id: 'pedro', name: 'Pedro Pathing tuner', icon: 'route', desc: 'Pedro Pathing’s tuning pages. They answer only while its AutoTune OpMode runs, on ports 10158 and 12649.', url: (h) => `http://${h}:10158`, lib: 'pedro' },
   { id: 'll', name: 'Limelight (through the robot)', icon: 'eye', desc: `Limelight settings and pipelines over the robot Wi-Fi: forwarded by ${PRODUCT}, or by Panels’ or FTC Dashboard’s Limelight proxy when those run.`, url: (h) => `http://${h}:5801`, lib: 'limelight' },
   { id: 'llstream', name: 'Limelight camera stream', icon: 'video', desc: 'The raw Limelight video stream (MJPEG), forwarded over the robot Wi-Fi like the Limelight settings.', url: (h) => `http://${h}:5800`, noEmbed: true, lib: 'limelight' },
-  { id: 'llusb', name: 'Limelight (USB, direct)', icon: 'usb', desc: 'When the Limelight is plugged straight into this laptop by USB.', url: () => 'http://172.29.0.1:5801', lib: 'limelight' },
-  { id: 'lllocal', name: 'Limelight (limelight.local)', icon: 'wifi', desc: 'When the Limelight is on the same network as this laptop.', url: () => 'http://limelight.local:5801', lib: 'limelight' },
+  { id: 'llusb', name: 'Limelight (USB, direct)', icon: 'usb', desc: 'When the Limelight is plugged straight into this laptop by USB.', url: () => 'http://172.29.0.1:5801', lib: 'limelight', onlyWhenUp: true },
+  { id: 'lllocal', name: 'Limelight (limelight.local)', icon: 'wifi', desc: 'When the Limelight is on the same network as this laptop.', url: () => 'http://limelight.local:5801', lib: 'limelight', onlyWhenUp: true },
 ];
 
 interface DocLink {
@@ -177,10 +182,13 @@ export default function IntegrationsPage() {
   const [reach, setReach] = useState<Record<string, Reach>>({});
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
   const blocked = useRobot(robotRequestsBlocked);
+  // The apps that answered the last check: an onlyWhenUp card stays listed while the 20 s recheck runs, so it does not blink.
+  const wasUp = useRef<Set<string>>(new Set());
 
   const check = useCallback(async () => {
     // Competition mode: no port probes (the cards say "Not checked").
     if (robotRequestsBlocked()) {
+      wasUp.current.clear();
       setReach(Object.fromEntries(APPS.map((a) => [a.id, 'off' as Reach])));
       setCheckedAt(null);
       return;
@@ -189,6 +197,8 @@ export default function IntegrationsPage() {
     await Promise.all(
       APPS.map(async (a) => {
         const ok = await probe(a.url(host));
+        if (ok) wasUp.current.add(a.id);
+        else wasUp.current.delete(a.id);
         setReach((r) => ({ ...r, [a.id]: ok ? 'up' : 'down' }));
       }),
     );
@@ -206,10 +216,12 @@ export default function IntegrationsPage() {
     if (blocked) useTabs.setState({ tabs: [], active: null, view: 'apps' });
   }, [blocked]);
 
-  // Listed: the RC console, every app this robot uses, and every app that answers.  The rest wait in "Not found".
+  // Listed: the RC console, every app this robot uses, and every app that answers.  The rest wait in "Not found",
+  // except the onlyWhenUp ones (the Limelight's direct addresses), which are listed only while they answer.
   const expected = (a: WebApp) => !a.lib || libs.has(a.lib);
-  const shown = APPS.filter((a) => expected(a) || (reach[a.id] === 'up' && !a.onRcServer));
-  const others = APPS.filter((a) => !shown.includes(a));
+  const answers = (a: WebApp) => reach[a.id] === 'up' || (reach[a.id] === 'checking' && wasUp.current.has(a.id));
+  const shown = APPS.filter((a) => (a.onlyWhenUp ? answers(a) : expected(a) || (reach[a.id] === 'up' && !a.onRcServer)));
+  const others = APPS.filter((a) => !shown.includes(a) && !a.onlyWhenUp);
   const upCount = shown.filter((a) => reach[a.id] === 'up').length;
   const checking = Object.values(reach).some((r) => r === 'checking');
   const showViewer = view === 'tabs' && tabs.length > 0 && !blocked;

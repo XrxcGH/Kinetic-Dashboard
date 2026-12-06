@@ -71,6 +71,11 @@ public class KineticCompetitionApiTest {
         Kinetic.field("C/draw").send();
         Kinetic.mechanism("CMech").setpoint(1).measured(2).send();
         Kinetic.vision("CCam").valid(true).send();
+        // --- v1-lib ---
+        Kinetic.vision("CCam").stdDevs(1, 1, 0.1).captureAgeMs(20).pipeline(1).cluster("C", 50).imageSize(640, 480)
+                .detection(1, 2, 3, 4, 5, 6, 7, 8).detectionRobotPose(1, 2, 3).box(1, 2, 3, 4, 5)
+                .robotPoseAlt(1, 2, 3).frame("ftc").send();
+        // --- end v1-lib ---
         Kinetic.odometry("COdo").pose(1, 2, 3).send();
         Kinetic.drive("CDrive").wheels(1, 1, 1, 1).send();
         Kinetic.motor("CMotor", new KineticBuildersTest.FakeMotorEx());
@@ -118,6 +123,42 @@ public class KineticCompetitionApiTest {
         assertEquals(1.0, (Double) KineticTestSupport.value("C/after"), 0);
         assertNull(store().get("C/d"));
     }
+
+    // --- v1-lib ---
+    private static void visionLoop(KineticVision v) {
+        v.valid(true).target(1, 2, 3).stdDevs(2, 2, 0.1).captureAgeMs(35).pipeline(1).cluster("Cluster", 75)
+                .imageSize(640, 480).robotPose(10, 20, 0.5).robotPoseAlt(11, 21, 0.6);
+        for (int i = 0; i <= KineticVision.MAX_DETECTIONS; i++) {
+            v.detection(i, 1, 2, 30, 5, 0, 0, 90).detectionRobotPose(10, 20, 30).box(i, 120, 40, 30, 0);
+        }
+        v.send();
+        v.noTarget().send();
+    }
+
+    @Test
+    public void visionDetectionsPublishNothingAndAllocateNothing() {
+        Kinetic.competitionMode(true);
+        KineticVision v = Kinetic.vision("CVisionDet");
+        for (int i = 0; i < 20000; i++) visionLoop(v); // warm up: JIT and the one-time cap log
+        assertEquals("no topic created", 0, store().size());
+        java.lang.management.ThreadMXBean b = java.lang.management.ManagementFactory.getThreadMXBean();
+        if (!(b instanceof com.sun.management.ThreadMXBean)) return;
+        com.sun.management.ThreadMXBean bean = (com.sun.management.ThreadMXBean) b;
+        if (!bean.isThreadAllocatedMemorySupported()) return;
+        if (!bean.isThreadAllocatedMemoryEnabled()) bean.setThreadAllocatedMemoryEnabled(true);
+        long id = Thread.currentThread().getId();
+        long b0 = bean.getThreadAllocatedBytes(id);
+        long overhead = bean.getThreadAllocatedBytes(id) - b0;
+        long used = Long.MAX_VALUE;
+        for (int run = 0; run < 3 && used >= 1024; run++) {
+            long before = bean.getThreadAllocatedBytes(id);
+            for (int i = 0; i < 50000; i++) visionLoop(v);
+            used = Math.min(used, bean.getThreadAllocatedBytes(id) - before - overhead);
+        }
+        assertTrue("50 000 competition vision loops allocated " + used + " bytes", used < 1024);
+        assertEquals(0, store().size());
+    }
+    // --- end v1-lib ---
 
     @Test
     public void ftcLibMotorPublishesNothing() {

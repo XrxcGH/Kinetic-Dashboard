@@ -116,8 +116,17 @@ export function parseRecording(name: string, text: string): ParsedRecording {
     }
   }
   entries.sort((a, b) => a.lt - b.lt);
+  // The robot resends its log backlog on every reconnect: a robot mark seen before (same robot time and label) is
+  // skipped, so it stays at the time it first came in.
+  const seenMarks = new Set<string>();
   for (const { lt, m } of entries) {
-    if (m.t === 'log' && m.src === ROBOT_MARK_SOURCE && typeof m.msg === 'string') rawMarks.push({ lt, mark: { kind: 'robot', label: m.msg } });
+    if (m.t !== 'log' || m.src !== ROBOT_MARK_SOURCE || typeof m.msg !== 'string') continue;
+    if (Number.isFinite(m.ts)) {
+      const key = `${m.ts} ${m.msg}`;
+      if (seenMarks.has(key)) continue;
+      seenMarks.add(key);
+    }
+    rawMarks.push({ lt, mark: { kind: 'robot', label: m.msg } });
   }
   rawMarks.sort((a, b) => a.lt - b.lt);
   const t0 = entries.length ? entries[0].lt : rawMarks.length ? rawMarks[0].lt : 0;

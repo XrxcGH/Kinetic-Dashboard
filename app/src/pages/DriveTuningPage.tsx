@@ -44,12 +44,27 @@ import { SetupStep } from './drivetuning/SetupStep';
 import { RunStep } from './drivetuning/RunStep';
 import { ApplyStep } from './drivetuning/ApplyStep';
 import { ConfirmStep } from './drivetuning/ConfirmStep';
+// --- d2-ui (item 10 S41) ---
+import { BRIDGE_PROFILE, BridgePanel, useBridge } from './drivetuning/BridgePanel';
+// --- end d2-ui ---
+// --- d2-rr2 (item 10 S42b) ---
+import { ImportPanel, useImport } from './drivetuning/ImportPanel';
+import { IMPORT_PROFILE } from './drivetuning/importModel';
+// --- end d2-rr2 ---
 import '../components/pageKit.css';
 import './drivetuning/drivetuning.css';
 
 // Dev builds: window.__kineticDriveTuningSeed for scripts/ui-audit/audit.mjs (only while the audit runs; left out of
 // production builds).
 if (import.meta.env.DEV) void import('./drivetuning/auditSeed.dev');
+
+// --- d2-ui (item 10 S41): the Pedro AutoTune bridge's dev-only audit seed (window.__kineticDriveBridgeSeed) ---
+if (import.meta.env.DEV) void import('./drivetuning/bridgeAuditSeed.dev');
+// --- end d2-ui ---
+
+// --- d2-rr2 (item 10 S42b): the Road Runner import's and Pedro 2.x's dev-only audit seed (window.__kineticDriveImportSeed) ---
+if (import.meta.env.DEV) void import('./drivetuning/importAuditSeed.dev');
+// --- end d2-rr2 ---
 
 // ------------------------------------------------------------------------------------------------ robot facts
 
@@ -314,6 +329,12 @@ export default function DriveTuningPage() {
   const volts = useBatteryVolts();
   useLeaveGuard();
   useRunRecorder();
+  // --- d2-ui (item 10 S41): the Pedro AutoTune bridge takes the Run tests panel while open (pedro3 only) ---
+  const bridgeOpen = useBridge((s) => s.open) && page.profile === BRIDGE_PROFILE;
+  // --- end d2-ui ---
+  // --- d2-rr2 (item 10 S42b): the Road Runner import takes the Run tests panel while open (rr1 only) ---
+  const importOpen = useImport((s) => s.open) && page.profile === IMPORT_PROFILE;
+  // --- end d2-rr2 ---
 
   const steps = driveSteps(stepFacts(page, testActive));
   const current = steps.find((s) => s.state === 'current') ?? steps[0];
@@ -351,7 +372,15 @@ export default function DriveTuningPage() {
           </p>
           <section id={panelId} className="dt-panel panel" role="tabpanel" aria-labelledby={`dt-step-${current.id}`}>
             {current.id === 'setup' && <SetupStep gate={gate} batteryV={volts} testActive={testActive} />}
-            {current.id === 'run' && <RunStep gate={gate} batteryV={volts} testActive={testActive} />}
+            {/* d2-rr2 (item 10 S42b): the Road Runner import takes Run tests' place while open (rr1 only). */}
+            {current.id === 'run' && importOpen ? (
+              <ImportPanel gate={gate} testActive={testActive} />
+            ) : (
+              current.id === 'run' && !bridgeOpen && <RunStep gate={gate} batteryV={volts} testActive={testActive} />
+            )}
+            {/* --- d2-ui (item 10 S41) --- */}
+            {current.id === 'run' && bridgeOpen && <BridgePanel gate={gate} testActive={testActive} />}
+            {/* --- end d2-ui --- */}
             {current.id === 'apply' && <ApplyStep gate={gate} testActive={testActive} />}
             {current.id === 'confirm' && <ConfirmStep gate={gate} batteryV={volts} testActive={testActive} />}
           </section>

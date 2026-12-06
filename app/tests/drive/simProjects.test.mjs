@@ -1,5 +1,5 @@
 // Drive Tuning profile detection on the simulator's synthetic projects (tests/fixtures/drive/projects; plan item 7 S9).
-// Each folder is a made-up FTC project shaped like one Phase 1 profile, written against Kinetic's stand-in classes
+// Each folder is a made-up FTC project shaped like one built profile, written against Kinetic's stand-in classes
 // (com.kinetic.sim.fakes); the simulator compiles the same Java, so the anchors found here are the classes and static
 // fields its testRebuild and testApply reach.  Also a light check of the drive fixtures' index.  Run: npm test
 import { test } from 'node:test';
@@ -45,6 +45,25 @@ test('the Pedro Pathing 3 project is detected with its configs as static-field a
   assert.ok(r.evidence.some((e) => e.includes('com.pedropathing:revhub:3.0.0')));
 });
 
+test('the Pedro Pathing 2.x project is detected in the Predictive Braking sub-mode with its builder chains as anchors', () => {
+  const r = detectProfile(readProject('pedro2'));
+  assert.equal(r.profile, 'pedro2');
+  assert.equal(r.detected, 'pedro2');
+  assert.equal(r.pedro2Mode, 'predictiveBraking');
+  assert.equal(r.pedroVersion, '2.1.1');
+  assert.equal(r.drive, 'mecanum');
+  assert.equal(r.localizer, null, 'the synthetic constants build no localizer');
+  assert.equal(r.usesImu, false);
+  assert.equal(r.anchors['pedro2:FollowerConstants'].runtime, 'com.kinetic.sim.fakes.pedro2.Constants.followerConstants');
+  assert.equal(r.anchors['pedro2:MecanumConstants'].runtime, 'com.kinetic.sim.fakes.pedro2.Constants.driveConstants');
+  assert.ok(r.anchors['pedro2:FollowerConstants'].file.endsWith('com/kinetic/sim/fakes/pedro2/Constants.java'));
+  assert.deepEqual(r.anchors['pedro2:FollowerConstants'].classChain, ['Constants']);
+  assert.deepEqual(r.ambiguous, []);
+  assert.ok(r.evidence.some((e) => e.includes('com.pedropathing:ftc:2.1.1')));
+  assert.ok(r.evidence.some((e) => e.includes('PredictiveBrakingCoefficients')));
+  assert.ok(!r.notes.some((n) => n.includes('later version')));
+});
+
 test('the Road Runner 1.0 project is detected with its drive and Pinpoint localizer', () => {
   const r = detectProfile(readProject('rr1'));
   assert.equal(r.profile, 'rr1');
@@ -70,7 +89,7 @@ test('the Kinetic follower project is detected with its pose-source calls', () =
 });
 
 test('no synthetic project names a team', () => {
-  for (const name of ['pedro3', 'rr1', 'kinetic']) {
+  for (const name of ['pedro3', 'pedro2', 'rr1', 'kinetic']) {
     for (const f of walk(join(PROJECTS, name))) {
       const text = readFileSync(f, 'utf8');
       assert.ok(!/\bteam\s*\d{4,5}\b/i.test(text), `${f} names a team number`);

@@ -21,6 +21,11 @@ export interface TestVariant {
   hand?: boolean;
   /** Mecanum only (strafing). */
   holonomic?: boolean;
+  /**
+   * Only for these profiles; a profile with variants of its own gets those instead of the unrestricted ones (FEEDBACK
+   * through the team's Road Runner drive for rr1, the Kinetic follower for every other profile).
+   */
+  profiles?: ProfileId[];
 }
 
 export interface TestSpace {
@@ -212,12 +217,52 @@ export const TEST_INFO: Partial<Record<DriveTestKind, TestInfo>> = {
   },
   FEEDBACK: {
     test: 'FEEDBACK',
-    what: 'Follows a straight path out and back with the Kinetic follower and the gains below, and reports the tracking error of each pass.',
+    what: 'Follows a straight path 64 in out and back with the feedback gains, over and over, and reports the tracking error of each pass.',
     how: POWERED,
     fullPower: false,
-    variants: [{ id: 'default', label: 'Out and back', params: {} }],
+    variants: [
+      { id: 'default', label: 'Out and back with the Kinetic follower', params: {} },
+      // DriveFollowTests.TeamFeedback (item 10 S46): Road Runner's own drive follows lineToX(64) and back, with its six
+      // gains (four for tank) applied live on PARAMS; refused while the wheel positions are still Road Runner's defaults.
+      { id: 'rr1', label: 'Out and back with your Road Runner drive (gains apply live)', params: { follower: 'rr1' }, profiles: ['rr1'] },
+    ],
     space: ONE(84, 24, 'The robot drives 64 in out and back.'),
     defaultDistanceIn: 64,
+  },
+  // Pedro Pathing 2.x (DriveLoopTests; DRIVE-TUNING-SPEC §3.5, §3.11).  Read-only kinds until H3: every value they
+  // measure applies "deploy" and is shown, never written.
+  PIDF_LOOP: {
+    test: 'PIDF_LOOP',
+    what: "Turns off every loop in your Pedro Pathing 2.x follower but one and measures it: the translational and heading loops hold the robot still while you push or twist it, and the drive loop drives 40 in out and back.",
+    how: `${POWERED} For a hold loop, push the robot sideways (or twist it) and let go, a few times, then let go of the run button.`,
+    fullPower: false,
+    variants: [
+      { id: 'translational', label: 'Translational loop (hold and push)', params: { loop: 'translational' } },
+      { id: 'heading', label: 'Heading loop (hold and twist)', params: { loop: 'heading' } },
+      { id: 'drive', label: 'Drive loop (40 in out and back)', params: { loop: 'drive', passes: 4 } },
+    ],
+    space: ONE(64, 36, 'A hold loop keeps the robot on one spot while you push it; the drive loop drives 40 in out and back, twice.'),
+  },
+  PREDICTIVE_BRAKE: {
+    test: 'PREDICTIVE_BRAKE',
+    what: 'Drives forward and back at powers from full down to 0.2, brakes with a small reverse power each time, and fits the braking distance against the speed (kLinear and kQuadratic).',
+    how: `${POWERED} The heading may drift while it brakes, as in Pedro's own test.`,
+    fullPower: true,
+    variants: [{ id: 'default', label: 'Twelve braking trials', params: {} }],
+    space: ONE(120, 24, 'The robot drives forward and back at up to full power, up to 72 in each way, and brakes.'),
+    defaultDistanceIn: 72,
+  },
+  CENTRIPETAL: {
+    test: 'CENTRIPETAL',
+    what: 'Your Pedro Pathing 2.x follower drives a 20 in curve forward and to the side and back, over and over, and Kinetic measures whether the robot runs wide or cuts inside the turn.',
+    how: POWERED,
+    fullPower: false,
+    variants: [
+      { id: 'left', label: 'Curve to the left', params: { side: 'left', passes: 6 } },
+      { id: 'right', label: 'Curve to the right', params: { side: 'right', passes: 6 } },
+    ],
+    space: ONE(44, 44, 'The robot curves 20 in forward and 20 in to the side, and back, three times.'),
+    defaultDistanceIn: 20,
   },
   ODOMETRY_CHECK: {
     test: 'ODOMETRY_CHECK',
@@ -243,20 +288,60 @@ export function isFullPower(test: DriveTestKind): boolean {
   return !!TEST_INFO[test]?.fullPower;
 }
 
-/** The variants that apply to this drive (strafing ones need mecanum). */
-export function variantsFor(test: DriveTestKind, drive: DriveKind): TestVariant[] {
+/** A test's variants for a profile: the profile's own ones when it has any, else the unrestricted ones. */
+function profileVariants(info: TestInfo, profile: ProfileId | undefined): TestVariant[] {
+  const own = profile ? info.variants.filter((v) => v.profiles?.includes(profile)) : [];
+  return own.length ? own : info.variants.filter((v) => !v.profiles);
+}
+
+/**
+ * The variants that apply to this drive (strafing ones need mecanum) and profile (a profile with variants of its own,
+ * such as Road Runner 1.0's FEEDBACK through its own drive, gets only those; without a profile, the unrestricted ones).
+ */
+export function variantsFor(test: DriveTestKind, drive: DriveKind, profile?: ProfileId): TestVariant[] {
   const info = TEST_INFO[test];
   if (!info) return [];
-  return info.variants.filter((v) => !v.holonomic || drive === 'mecanum');
+  return profileVariants(info, profile).filter((v) => !v.holonomic || drive === 'mecanum');
 }
 
 /**
  * The variants a test needs before its result counts (Pedro Pathing 3 on mecanum needs DECEL and BRAKE both forward
- * and left; every other test needs any one).
+ * and left, and Pedro Pathing 2.x DECEL for its forward and lateral zero-power accelerations; every other test needs
+ * any one).
  */
 export function requiredVariants(test: DriveTestKind, profile: ProfileId, drive: DriveKind): string[] {
   if (profile === 'pedro3' && drive === 'mecanum' && (test === 'DECEL' || test === 'BRAKE')) return ['forward', 'left'];
+  if (profile === 'pedro2' && drive === 'mecanum' && test === 'DECEL') return ['forward', 'left'];
   return [];
+}
+
+/** Road Runner 1.0's path gains as DriveFollowTests.TeamFeedback names them (FollowerBridge.RrGains, DRIVE §3.8). */
+export const RR_FEEDBACK_GAINS: Record<DriveKind, readonly string[]> = {
+  mecanum: ['axialGain', 'lateralGain', 'headingGain', 'axialVelGain', 'lateralVelGain', 'headingVelGain'],
+  tank: ['ramseteZeta', 'ramseteBBar', 'turnGain', 'turnVelGain'],
+};
+
+/** Why TeamFeedback refuses a gain value (FollowerBridge.RrGains.problem), or null. */
+export function rrGainProblem(name: string, v: number): string | null {
+  if (!Number.isFinite(v)) return `${name} must be a finite number.`;
+  if (name === 'ramseteZeta') return v > 0 && v < 1 ? null : 'ramseteZeta must be between 0 and 1.';
+  if (name === 'ramseteBBar') return v > 0 ? null : 'ramseteBBar must be above 0.';
+  return v >= 0 ? null : `${name} must be 0 or more.`;
+}
+
+/**
+ * The extra FEEDBACK params for a profile whose step runs through the team's own drive (order.ts OrderStep.follower):
+ * Road Runner 1.0 gets follower "rr1" and, from the gains the student typed, the ones TeamFeedback takes for this drive
+ * (set at the start; a value it would refuse is left out, so the drive keeps its own).  Other profiles: {}.
+ */
+export function feedbackParams(profile: ProfileId, drive: DriveKind, typedGains: Record<string, number> = {}): Record<string, unknown> {
+  if (profile !== 'rr1') return {};
+  const gains: Record<string, number> = {};
+  for (const name of RR_FEEDBACK_GAINS[drive]) {
+    const v = typedGains[name];
+    if (typeof v === 'number' && rrGainProblem(name, v) == null) gains[name] = v;
+  }
+  return Object.keys(gains).length ? { follower: 'rr1', gains } : { follower: 'rr1' };
 }
 
 /** Tiles (24 in) that cover a length, at least one. */
@@ -316,6 +401,8 @@ function testName(test: DriveTestKind): string {
 /** What the student set on the test card. */
 export interface TestOptions {
   variant?: string;
+  /** The profile: picks its own variant when `variant` is not one of them (FEEDBACK through Road Runner's drive). */
+  profile?: ProfileId;
   /** Lane distance in inches (absent: the robot's default). */
   distanceIn?: number;
   /** Power cap, 0 to 1 (absent: the robot's default). */
@@ -343,7 +430,8 @@ export function testParams(
   extra: Record<string, unknown> = {},
 ): Record<string, unknown> {
   const info = TEST_INFO[test];
-  const variant = info?.variants.find((v) => v.id === opts.variant) ?? info?.variants[0];
+  const offered = info ? (opts.profile ? profileVariants(info, opts.profile) : info.variants) : [];
+  const variant = offered.find((v) => v.id === opts.variant) ?? offered[0] ?? info?.variants[0];
   const p: Record<string, unknown> = { ...base, ...(variant?.params ?? {}), ...extra };
   const limits: Record<string, number> = {};
   if (opts.powerCap != null && Number.isFinite(opts.powerCap) && opts.powerCap > 0 && opts.powerCap <= 1) limits.powerCap = opts.powerCap;
@@ -361,6 +449,42 @@ export function testParams(
   return p;
 }
 
+/** What the Run tests card starts a test with (RunStep's TestCard). */
+export interface RunCardInput {
+  test: DriveTestKind;
+  /** The order step's follower (order.ts OrderStep.follower): the step runs through the team's own drive. */
+  follower?: 'rr1';
+  profile: ProfileId;
+  drive: DriveKind;
+  base: Record<string, unknown>;
+  opts?: Omit<TestOptions, 'profile'>;
+  knowns?: SpecKnowns;
+  /** The gains the student typed on the card, by name (targetKey). */
+  typedGains?: Record<string, number>;
+  extra?: Record<string, unknown>;
+}
+
+/**
+ * The params the Run tests card starts a test with: testParams with the profile (so a profile with variants of its own
+ * gets them), plus feedbackParams when the step runs through the team's own drive (Road Runner 1.0's FEEDBACK goes to
+ * DriveFollowTests.TeamFeedback with follower "rr1" and the typed gains it takes, never to the Kinetic follower).
+ */
+export function runCardParams(i: RunCardInput): Record<string, unknown> {
+  const team = i.test === 'FEEDBACK' && i.follower ? feedbackParams(i.profile, i.drive, i.typedGains) : {};
+  return testParams(i.test, i.base, { ...(i.opts ?? {}), profile: i.profile }, i.knowns, { ...(i.extra ?? {}), ...team });
+}
+
+/** The typed gains TeamFeedback would refuse, one sentence each (they are left out, so the drive keeps its own). */
+export function rrGainProblems(drive: DriveKind, typedGains: Record<string, number>): string[] {
+  const out: string[] = [];
+  for (const name of RR_FEEDBACK_GAINS[drive]) {
+    const v = typedGains[name];
+    const problem = typeof v === 'number' ? rrGainProblem(name, v) : null;
+    if (problem) out.push(problem);
+  }
+  return out;
+}
+
 /** True when the test moves the robot under power (hold-to-run). */
 export function isPowered(test: DriveTestKind, variantId?: string): boolean {
   const info = TEST_INFO[test];
@@ -369,10 +493,26 @@ export function isPowered(test: DriveTestKind, variantId?: string): boolean {
   return !v?.hand;
 }
 
-/** The validation runs' words (Confirm step). */
+/**
+ * The validation paths' words and space (Confirm step; DRIVE-TUNING-SPEC §3.7).  Sizes are the robot's defaults
+ * (DriveFollowTests.Validate, FollowerBridge.defaultSize): Line 48 in, Curve and Interpolation d = 48 in, Circle radius
+ * 10 in, Triangle d = 24 in, RR spline to (30, 30) and (0, 60); the space adds room for the robot itself.
+ */
 export const VALIDATION_WORDS: Record<ValidationRun, { what: string; space: TestSpace }> = {
-  Line: { what: 'Drives 48 in forward and back with the Kinetic follower.', space: ONE(72, 24, 'The robot drives 48 in forward and back.') },
+  Line: { what: 'Drives 48 in forward and back.', space: ONE(72, 24, 'The robot drives 48 in forward and back.') },
   Strafe: { what: 'Strafes 48 in left and back.', space: ONE(24, 72, 'The robot strafes 48 in left and back.') },
   Square: { what: 'Drives a 24 in square.', space: ONE(48, 48, 'The robot drives a 24 in square, forward then left.') },
   Turn: { what: 'Turns a quarter, a half, and a whole turn on the spot, and back each time.', space: ONE(36, 36, 'The robot turns on the spot.') },
+  Curve: { what: 'Curves 48 in forward and 48 in to the left, facing along the curve, and back.', space: ONE(72, 72, 'The robot curves 48 in forward and 48 in to the left, and back.') },
+  Interpolation: {
+    what: 'Drives the same curve facing backward on the way out; on the way back it turns along the curve, then holds its heading.',
+    space: ONE(72, 72, 'The robot curves 48 in forward and 48 in to the left, and back, turning as it goes.'),
+  },
+  Hold: { what: 'Holds its place while you push the robot and let go, for 10 s.', space: ONE(36, 36, 'The robot stays on one spot; you push it a few inches and let go.') },
+  Circle: { what: 'Drives a circle 20 in across, facing its center.', space: ONE(48, 48, 'The robot drives a circle 20 in across, ahead of where it starts.') },
+  Triangle: { what: 'Drives a triangle through three poses, up to 24 in forward and 24 in to each side, and back to the start.', space: ONE(48, 72, 'The robot drives up to 24 in forward and 24 in to each side.') },
+  'RR spline': {
+    what: 'Drives a spline 30 in forward and 30 in to the left, then on to 60 in to the left, ending facing backward.',
+    space: ONE(48, 84, 'The robot drives up to 30 in forward and 60 in to the left.'),
+  },
 };

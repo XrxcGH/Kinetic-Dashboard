@@ -210,3 +210,9 @@
 .sf-plot .uplot .u-select {
   outline: 1px dashed var(--accent);
 }
+/* No box yet (or a cleared one): an outline on the empty box would draw a stray dot in the plot's top-left corner. */
+.sf-plot .uplot .u-select:not([style]),
+.sf-plot .uplot .u-select[style*='width: 0px'],
+.sf-plot .uplot .u-select[style*='height: 0px'] {
+  outline: none;
+}

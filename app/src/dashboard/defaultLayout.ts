@@ -398,7 +398,8 @@ function featureNouns(features: Iterable<LayoutFeature>): string[] {
   const out: string[] = [];
   for (const f of ALL_FEATURES) if (set.has(f) && !out.includes(FEATURE_NOUN[f])) out.push(FEATURE_NOUN[f]);
   // A mechanism group is named as the team named it ("this robot's shooter and Lift").
-  for (const g of featureGroups(set)) if (!out.includes(g)) out.push(g);
+  // A group named like a feature noun ("Shooter" beside "shooter") is named once.
+  for (const g of featureGroups(set)) if (!out.some((n) => n.toLowerCase() === g.toLowerCase())) out.push(g);
   return out;
 }
 

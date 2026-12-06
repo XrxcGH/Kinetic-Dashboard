@@ -1,7 +1,7 @@
 {
   "name": "kinetic",
   "productName": "Kinetic",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Kinetic: a real-time FTC robot dashboard for the shop (live telemetry, tuning, OpMode control, and code deploy).",
   "main": "dist-electron/main.js",
   "author": "Eric Dean",

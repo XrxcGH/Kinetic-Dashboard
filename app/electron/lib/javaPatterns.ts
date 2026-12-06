@@ -68,6 +68,13 @@ export interface CallMatch {
 }
 type CallSite = Extract<ValueSite, { at: 'call' }> & { match?: CallMatch };
 type CallArgsShape = Extract<TargetShape, { kind: 'callArgs' }> & { match?: CallMatch };
+/**
+ * Optional properties of the builderCall shape (Pedro 2.x, item 10 W12): `enumType`, the type an enum value is written
+ * with (`.forwardEncoderDirection(GoBildaPinpointDriver.EncoderDirection.REVERSED)`), and `path`, the argument inside
+ * the call (`.translationalPIDFCoefficients(new PIDFCoefficients(P, I, D, F))`; a first step named like the member is
+ * the call's own argument, `.driveKalmanFilterParameters(6, 1)`).  A shape without them behaves as before.
+ */
+type BuilderShape = Extract<TargetShape, { kind: 'builderCall' }> & { enumType?: string; path?: ArgStep[] };
 
 /** The language of the file a writer edits. */
 export type SourceLanguage = 'java' | 'kotlin';
@@ -192,8 +199,12 @@ function checkShape(v: unknown, what: string): TargetShape {
     }
     case 'getterSet':
       return { kind, getter: checkIdent(o.getter, `${what}.getter`) };
-    case 'builderCall':
-      return { kind, builder: checkQualified(o.builder, `${what}.builder`) };
+    case 'builderCall': {
+      const shape: BuilderShape = { kind, builder: checkQualified(o.builder, `${what}.builder`) };
+      if (o.enumType !== undefined) shape.enumType = checkQualified(o.enumType, `${what}.enumType`);
+      if (o.path !== undefined) shape.path = checkPath(o.path, `${what}.path`);
+      return shape;
+    }
   }
 }
 
@@ -983,10 +994,16 @@ function baseResult(file: string, edit: TargetEdit): TargetEditResult {
   return r;
 }
 
-function previewValue(edit: TargetEdit): string {
+function previewValue(edit: TargetEdit, kotlin = false): string {
   const v = edit.value;
   if (typeof v === 'number') return formatDouble(v);
-  if (typeof v === 'string') return edit.shape.kind === 'getterSet' || edit.shape.kind === 'builderCall' ? javaString(v) : v;
+  if (typeof v === 'string' && edit.shape.kind === 'builderCall') {
+    // An enum constant is written with the type the target names; any other text (a hardware name) is a string.
+    const enumType = (edit.shape as BuilderShape).enumType;
+    if (enumType && IDENT.test(v)) return `${enumType.replace(/\s+/g, '')}.${v}`;
+    return kotlin ? kotlinString(v) : javaString(v);
+  }
+  if (typeof v === 'string') return edit.shape.kind === 'getterSet' ? javaString(v) : v;
   return String(v);
 }
 
@@ -1247,12 +1264,13 @@ function planEdit(ctx: Ctx, file: string, original: TargetEdit): Plan {
   const { shape } = edit;
   try {
     edit = normalizeEncoder(edit);
-    if (shape.kind === 'getterSet' || shape.kind === 'builderCall') {
+    if (shape.kind === 'getterSet') {
       res.status = 'manual';
-      res.error = shape.kind === 'getterSet' ? 'Kinetic does not write getter-then-set code yet; type it by hand' : 'Kinetic does not write builder calls yet; type it by hand';
-      res.manualText = shape.kind === 'getterSet' ? `${shape.getter}().set(${previewValue(edit)});` : `.${edit.member}(${previewValue(edit)})`;
+      res.error = 'Kinetic does not write getter-then-set code yet; type it by hand';
+      res.manualText = `${shape.getter}().set(${previewValue(edit)});`;
       return { result: res, repls: [], region: [0, 0] };
     }
+    if (shape.kind === 'builderCall') return planBuilderCall(ctx, edit, res, shape as BuilderShape);
     if (ctx.kotlin && !kotlinWrites(shape)) {
       res.status = 'manual';
       res.error = 'Kinetic does not write this kind of value in Kotlin files yet; edit it by hand';
@@ -1274,6 +1292,95 @@ function planEdit(ctx: Ctx, file: string, original: TargetEdit): Plan {
     res.error = e instanceof Error ? e.message : String(e);
     return { result: res, repls: [], region: [0, 0] };
   }
+}
+
+const BUILDER_MANUAL = 'Kinetic does not write builder calls yet; type it by hand';
+
+/**
+ * `.<member>(...)` in the chain of `new <builder>(...)` (Java) or `<builder>(...)` (Kotlin) inside the class body: the
+ * call's arguments (a..b), anchored at its `.`.  Every chain of that builder in the class is searched; the last call of
+ * the member in a chain is the one that counts (a builder keeps the last value set).
+ */
+function locateBuilderCall(ctx: Ctx, body: Body, builder: string, member: string, cls: string): Loc | Miss {
+  const { toks } = ctx;
+  const want = builder.split('.').map((x) => x.trim());
+  const last = want[want.length - 1];
+  const chains: number[] = [];
+  for (let i = body.open + 1; i < body.close; i++) {
+    if (toks[i].k !== 'id' || toks[i].v !== last) continue;
+    const open = nextCode(toks, i);
+    if (tv(toks, open) !== '(') continue;
+    let first = i;
+    while (tv(toks, prevCode(toks, first)) === '.' && toks[prevCode(toks, prevCode(toks, first))]?.k === 'id') first = prevCode(toks, prevCode(toks, first));
+    const before = tv(toks, prevCode(toks, first));
+    if (ctx.kotlin ? ['fun', 'class', ':', '.', '?.'].includes(before) : before !== 'new') continue;
+    const q = qualifiedAt(toks, first);
+    if (!q || !suffixMatch(q.segs, want)) continue;
+    const close = matchBracket(toks, open);
+    if (close > 0) chains.push(close);
+  }
+  if (!chains.length) return { status: 'manual', error: `No ${ctx.kotlin ? '' : 'new '}${builder}(...) chain in class ${cls}` };
+  const hits: { chain: number; dot: number; open: number; close: number }[] = [];
+  chains.forEach((c, chain) => {
+    let found: (typeof hits)[number] | null = null;
+    for (let j = c; ; ) {
+      const dot = nextCode(toks, j);
+      if (tv(toks, dot) !== '.' && tv(toks, dot) !== '?.') break;
+      const id = nextCode(toks, dot);
+      const op = nextCode(toks, id);
+      if (toks[id]?.k !== 'id' || tv(toks, op) !== '(') break;
+      const close = matchBracket(toks, op);
+      if (close < 0) break;
+      if (toks[id].v === member) found = { chain, dot, open: op, close };
+      j = close;
+    }
+    if (found) hits.push(found);
+  });
+  if (!hits.length) return { status: 'manual', error: `No .${member}(...) in the ${builder} chain in class ${cls}` };
+  const h = hits[hits.length - 1];
+  const args = splitArgs(toks, h.open, h.close);
+  const loc: Loc = args.length ? { a: args[0][0], b: args[args.length - 1][1], anchor: h.dot, end: h.close } : { a: h.open, b: h.close, anchor: h.dot, end: h.close };
+  if (hits.length > 1) return { status: 'manual', error: `${builder} is built ${hits.length} times with .${member}(...) in class ${cls}; Kinetic cannot tell which one counts`, loc };
+  if (!args.length) return { status: 'manual', error: `.${member}() in the ${builder} chain has no argument`, loc };
+  return loc;
+}
+
+/**
+ * Builder calls (Pedro 2.x): found first, so the result carries the code's current value and line, then returned as a
+ * manual edit with the exact text, because no Pedro 2.x member is checked against the 2.x library yet (H3).  Every
+ * result is "manual" (shared/ipc.ts TargetShape).
+ */
+function planBuilderCall(ctx: Ctx, edit: TargetEdit, res: TargetEditResult, shape: BuilderShape): Plan {
+  const value = previewValue(edit, ctx.kotlin);
+  const simple = shape.path?.length ? undefined : `.${edit.member}(${value})`;
+  const asManual = (plan: Plan): Plan => {
+    if (plan.result.status !== 'manual') plan.result.status = 'manual';
+    if (plan.result.manualText === undefined && simple !== undefined) plan.result.manualText = simple;
+    return plan;
+  };
+  const body = ctx.kotlin ? findKotlinChain(ctx.toks, edit.classChain, ctx.fileBase, ctx.jvmName) : findClassChain(ctx.toks, edit.classChain);
+  if (!body) return asManual(missPlan(ctx, res, { status: 'manual', error: `No class ${edit.classChain.join('.')} in this file` }));
+  const call = locateBuilderCall(ctx, body, shape.builder, edit.member, edit.classChain.join('.'));
+  if (isMiss(call)) return asManual(missPlan(ctx, res, call));
+  // A first step named like the member picks the call's own argument; the rest drills into it.
+  let path = shape.path ?? [];
+  let at: Loc | Miss = call;
+  if (path.length && callSegs(path[0].call).segs.join('.') === edit.member) {
+    const own = ownArgs(ctx, call);
+    const k = path[0].index;
+    if (k >= own.length) return asManual(missPlan(ctx, res, { status: 'manual', error: `.${edit.member}(...) has ${plural(own.length, 'argument')}; argument ${k + 1} is missing`, loc: call }));
+    at = { ...call, a: own[k][0], b: own[k][1] };
+    path = path.slice(1);
+  }
+  if (path.length) at = drill(ctx, at, path);
+  if (isMiss(at)) return asManual(missPlan(ctx, res, at));
+  return finish(ctx, edit, res, at, { kind: 'manual', error: BUILDER_MANUAL, manualText: value });
+}
+
+/** The arguments of the builder call located at `call` (its brackets are around call.a..call.b). */
+function ownArgs(ctx: Ctx, call: Loc): [number, number][] {
+  const open = prevCode(ctx.toks, call.a);
+  return tv(ctx.toks, open) === '(' ? splitArgs(ctx.toks, open, matchBracket(ctx.toks, open)) : [];
 }
 
 /** The shapes the Kotlin mode writes: fields, constructor and factory arguments, enums, and calls (field or call sites). */

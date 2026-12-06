@@ -2,7 +2,11 @@
 // inline gain editors, a history of tried gain sets (PID), and an optional automatic step test (PID).  Topics and gains
 // are found by ROLE in a mechanism group (Kinetic.mechanism / Kinetic.pidf): the flywheel tuner's automatic group is
 // the shooter's; the PID tuner uses the group chosen in its settings (none = topics chosen by hand).
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+// Remember (both tuners) keeps the gains with the step stats they gave (MECHANISM-TOOLS-SPEC §4.6.2, plan item 10 S29),
+// so the tried sets can be compared; "More stats" shows the §4.6.2 metrics (10-90% rise, dead time, peak time, settling
+// to 5% and 2%, and ITAE). The Flywheel tuner's graph adds the feedforward overlay (§4.6.3): the RMS speed error over
+// the window and "Suggest kV and kA" (tuning/ResponseGraph.tsx), with its lines found by role (graphPresets.presetOverlay).
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { getSeries, latestTime } from '../../robot/history';
 import { robotNowMs, useRobot } from '../../robot/store';
@@ -21,12 +25,72 @@ import { useWriteToCode } from '../../tuning/writeCode';
 import { Icon, Stat } from '../../components/panelKit';
 import { shortName, Unbound, useOpModeSeen, useTopicState, WidgetState } from '../basic/common';
 import { useShooterTopic } from '../../tuning/shooterTopics';
+import { presetOverlay } from '../basic/graphPresets';
 import '../../components/panelKit.css';
 
 export interface GainSet {
   time: number; // Date.now()
   gains: Record<string, number>;
   note?: string; // stats summary when saved
+  /** The step stats when the set was remembered (sets saved before Kinetic kept them have only `note`). */
+  stats?: RememberedStats;
+}
+
+/** The step stats kept with a remembered gain set: the finite StepStats numbers, 4 significant digits. */
+export interface RememberedStats {
+  riseTime?: number;
+  rise1090?: number;
+  deadTime?: number;
+  overshootPct?: number;
+  peakTime?: number;
+  settlingTime?: number;
+  settling5?: number;
+  settling2?: number;
+  steadyErr?: number;
+  itae?: number;
+  dipPct?: number;
+  dipRecovery?: number;
+  dips?: number;
+}
+
+const REMEMBERED_KEYS = [
+  'riseTime',
+  'rise1090',
+  'deadTime',
+  'overshootPct',
+  'peakTime',
+  'settlingTime',
+  'settling5',
+  'settling2',
+  'steadyErr',
+  'itae',
+  'dipPct',
+  'dipRecovery',
+] as const satisfies readonly (keyof RememberedStats & keyof StepStats)[];
+
+/** The stats to keep with a gain set (undefined when no step was found, so there is nothing to compare). */
+export function rememberStats(s: StepStats | null | undefined): RememberedStats | undefined {
+  if (!s || s.stepAt == null) return undefined;
+  const out: RememberedStats = {};
+  for (const k of REMEMBERED_KEYS) {
+    const v = s[k];
+    if (typeof v === 'number' && Number.isFinite(v)) out[k] = Number(v.toPrecision(4));
+  }
+  if (s.dips > 0) out.dips = s.dips;
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** A remembered set's stats in words ("rise 0.32 s, overshoot 4.1%, settle 0.80 s"); '' with none. */
+export function rememberedLine(st: RememberedStats | undefined, units: string): string {
+  if (!st) return '';
+  const parts: string[] = [];
+  if (st.riseTime != null) parts.push(`rise ${st.riseTime.toFixed(2)} s`);
+  if (st.overshootPct != null) parts.push(`overshoot ${st.overshootPct.toFixed(1)}%`);
+  if (st.settlingTime != null) parts.push(`settle ${st.settlingTime.toFixed(2)} s`);
+  if (st.steadyErr != null) parts.push(`error ${fx(st.steadyErr, Math.abs(st.steadyErr) >= 10 ? 0 : 2)}${units ? ` ${units}` : ''}`);
+  if (st.dipPct != null) parts.push(`dip ${st.dipPct.toFixed(1)}%`);
+  if (st.itae != null) parts.push(`ITAE ${fx(st.itae, Math.abs(st.itae) >= 10 ? 0 : 2)}`);
+  return parts.join(', ');
 }
 
 export interface TunerConfig {
@@ -148,8 +212,25 @@ function useTunerTopics(mode: 'flywheel' | 'pid', config: TunerConfig) {
 }
 
 /** The response graph, or the shared state in its place when there is nothing to graph. */
-function TunerGraph({ mode, config }: { mode: 'flywheel' | 'pid'; config: TunerConfig }) {
+function TunerGraph({ mode, config, gainGroup, gainIds }: { mode: 'flywheel' | 'pid'; config: TunerConfig; gainGroup: string; gainIds: string[] }) {
   const state = useTunerGraphState(mode, config.setpointTopic, config.measTopic);
+  const topicMap = useRobot((s) => s.topics);
+  // The flywheel's applied volts, found by role in its group (the overlay line graphPresets flags), for "Suggest kV and kA".
+  const voltsTopic = useMemo(
+    () => (mode === 'flywheel' && gainGroup ? (presetOverlay('flywheelResponse', topicMap, gainGroup)?.volts ?? '') : ''),
+    [mode, gainGroup, topicMap],
+  );
+  // The feedforward gains in use now (gains named kS, kV, or kA), read when "Suggest kV and kA" is pressed, so a gain
+  // sent since the last render is the one the suggestion's change is measured from.
+  const current = () => {
+    const out: { kS?: number; kV?: number; kA?: number } = {};
+    for (const id of gainIds) {
+      const k = /^k([SVA])$/i.exec(gainLabel(id))?.[1]?.toUpperCase();
+      const v = k ? gainValue(id) : undefined;
+      if (k && v !== undefined) out[`k${k}` as 'kS' | 'kV' | 'kA'] = v;
+    }
+    return out;
+  };
   if (state)
     return (
       <div className="sp-plot ws-host" style={{ flex: '1 1 auto', minHeight: 140 }}>
@@ -167,6 +248,8 @@ function TunerGraph({ mode, config }: { mode: 'flywheel' | 'pid'; config: TunerC
       showError={mode === 'pid'}
       setpointLabel={mode === 'flywheel' ? 'Target' : 'Setpoint'}
       measLabel={mode === 'flywheel' ? 'Actual' : 'Measured'}
+      units={config.units}
+      overlay={mode === 'flywheel' ? { voltsTopic, model: 'simple', current } : undefined}
     />
   );
 }
@@ -257,16 +340,27 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
     return () => clearInterval(id);
   }, [stepOn, connected, config.setpointTopic, config.stepA, config.stepB, config.stepPeriod]);
 
-  function remember(note?: string) {
+  // the latest stats, for a Remember that runs from a timer (auto-remember after a send)
+  const statsRef = useRef<StepStats | null>(null);
+  statsRef.current = stats;
+
+  /** Adds the current gains to the history with the step stats they gave (`withStats`: a manual Remember). An
+   *  unchanged set updates the newest entry's stats instead of adding a copy. */
+  function remember(withStats: boolean) {
     const gains: Record<string, number> = {};
     for (const id of gainIds) {
       const v = gainValue(id);
       if (v !== undefined) gains[id] = v;
     }
     if (!Object.keys(gains).length) return;
+    const st = withStats ? rememberStats(statsRef.current) : undefined;
+    const note = withStats && statsRef.current ? statsLine(statsRef.current, config.units) || undefined : undefined;
     const last = config.history[0];
-    if (last && JSON.stringify(last.gains) === JSON.stringify(gains)) return;
-    setConfig({ history: [{ time: Date.now(), gains, note }, ...config.history].slice(0, 20) });
+    if (last && JSON.stringify(last.gains) === JSON.stringify(gains)) {
+      if (st) setConfig({ history: [{ ...last, stats: st, note }, ...config.history.slice(1)] });
+      return;
+    }
+    setConfig({ history: [{ time: Date.now(), gains, ...(note ? { note } : {}), ...(st ? { stats: st } : {}) }, ...config.history].slice(0, 20) });
   }
 
   async function restore(g: GainSet) {
@@ -306,7 +400,7 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
         )}
         <div style={{ display: 'flex', flexDirection: wide ? 'row' : 'column', gap: 12, flex: 1, minHeight: 0, minWidth: 0 }}>
           <div className="sp-col" style={wide ? { flex: 1, minWidth: 0, minHeight: 200 } : { flex: 'none', height: graphH, minWidth: 0 }}>
-            <TunerGraph mode={mode} config={config} />
+            <TunerGraph mode={mode} config={config} gainGroup={topics.gainGroup} gainIds={gainIds} />
           </div>
           <div className="sp-col" style={wide ? { flex: '0 0 clamp(252px, 44%, 330px)', minWidth: 0, overflow: 'auto', gap: 10, padding: 4, margin: -4 } : { flex: 'none', minWidth: 0, gap: 10 }}>
             {/* 112 px: room for the longest caption ("Steady error") inside the tile's 8 px inset */}
@@ -337,6 +431,7 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
                 </>
               )}
             </div>
+            <MoreStats stats={s} />
             <div className="row" style={{ gap: 8, marginTop: 2 }}>
               <span className="label">Gains</span>
               {!manualGains && gainCount > 0 && (
@@ -365,7 +460,7 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
             )}
             <div className="col" style={{ gap: 8 }}>
               {gainIds.map((id) => (
-                <GainEditor key={id} id={id} quick={mode === 'pid' ? 'pid' : 'step'} onSent={() => mode === 'pid' && setTimeout(() => remember(), 50)} />
+                <GainEditor key={id} id={id} quick={mode === 'pid' ? 'pid' : 'step'} onSent={() => mode === 'pid' && setTimeout(() => remember(false), 50)} />
               ))}
             </div>
             {topicGains.length > 0 && (
@@ -387,14 +482,12 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
                     </button>
                   </>
                 )}
-                {mode === 'pid' && (
-                  <button className="btn small ghost" onClick={() => remember(s ? statsLine(s, config.units) : undefined)} title="Add the current gains to the history">
-                    <Icon name="history" size={14} /> Remember
-                  </button>
-                )}
+                <button className="btn small ghost" onClick={() => remember(true)} title="Add the current gains to the history, with the step stats they gave">
+                  <Icon name="history" size={14} /> Remember
+                </button>
               </div>
             )}
-            {mode === 'pid' && config.history.length > 0 && (
+            {config.history.length > 0 && (
               <div className="sp-subcard">
                 <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
                   <span className="label">Tried gain sets</span>
@@ -403,18 +496,35 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
                   </button>
                 </div>
                 <ul className="col stagger" style={{ gap: 2, listStyle: 'none', margin: 0, padding: 0 }}>
-                  {config.history.map((g, i) => (
-                    <li key={g.time + '-' + i}>
-                      <button type="button" className="sp-history-item" onClick={() => restore(g)} title={g.note ? `${g.note}. Click to restore.` : 'Click to restore these gains'}>
-                        <Icon name="undo" size={13} />
-                        <span className="sp-ellipsis">
-                          {Object.entries(g.gains)
-                            .map(([id, v]) => `${gainLabel(id)}=${v}`)
-                            .join('  ')}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
+                  {config.history.map((g, i) => {
+                    const statText = rememberedLine(g.stats, config.units) || g.note || '';
+                    return (
+                      <li key={g.time + '-' + i}>
+                        <button
+                          type="button"
+                          className="sp-history-item"
+                          onClick={() => restore(g)}
+                          title={statText ? `${statText}. Click to restore.` : 'Click to restore these gains'}
+                          style={statText ? { alignItems: 'flex-start' } : undefined}
+                        >
+                          <Icon name="undo" size={13} />
+                          <span className="sp-col" style={{ gap: 1, minWidth: 0, flex: 1 }}>
+                            <span className="sp-ellipsis">
+                              {Object.entries(g.gains)
+                                .map(([id, v]) => `${gainLabel(id)}=${v}`)
+                                .join('  ')}
+                            </span>
+                            {statText && (
+                              <span className="sp-ellipsis hint" style={{ fontFamily: 'var(--font-ui)' }}>
+                                <span className="sr-only">Step stats: </span>
+                                {statText}
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}
@@ -462,6 +572,59 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
         </div>
       </div>
       {wc.dialog}
+    </div>
+  );
+}
+
+/** "More stats": the §4.6.2 metrics of the last step, behind a toggle (aria-expanded) so the card stays short. */
+function MoreStats({ stats: s }: { stats: StepStats | null }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const dash = '—';
+  const secs = (v: number | null | undefined) => (v != null ? `${v.toFixed(2)} s` : dash);
+  return (
+    // flex: none, so the card's scrolling column never squeezes it under the rows that follow
+    <div className="sp-col" style={{ gap: 6, flex: 'none' }}>
+      <button
+        type="button"
+        className="btn small ghost"
+        style={{ alignSelf: 'flex-start' }}
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((o) => !o)}
+        title="Rise from 10% to 90%, dead time, peak time, settling to 5% and 2%, and ITAE of the last step"
+      >
+        <Icon name="sliders" size={14} /> {open ? 'Fewer stats' : 'More stats'}
+      </button>
+      <div id={id} hidden={!open}>
+        {open && (
+          <div className="sp-stats dense" role="group" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(112px, 1fr))' }} aria-label="More step response stats">
+            <Stat label="Rise 10–90%" title="Time from 10% to 90% of the change">
+              {secs(s?.rise1090)}
+            </Stat>
+            <Stat label="Dead time" title="Time from the step until the measurement starts to move toward the new setpoint">
+              {secs(s?.deadTime)}
+            </Stat>
+            <Stat label="Peak time" title="Time from the step to the overshoot's peak">
+              {secs(s?.peakTime)}
+            </Stat>
+            <Stat label="Settle to 5%" title="Time until it stays within 5% of the step around the setpoint">
+              {secs(s?.settling5)}
+            </Stat>
+            <Stat label="Settle to 2%" title="Time until it stays within 2% of the step around the setpoint">
+              {secs(s?.settling2)}
+            </Stat>
+            <Stat label="ITAE" title="Integral of time × absolute error after the step: lower is better for the same step">
+              {s?.itae != null ? fx(s.itae, Math.abs(s.itae) >= 10 ? 0 : 2) : dash}
+            </Stat>
+            {s?.cycles && s.cycles.length > 1 && (
+              <Stat label="Steps" title="Steps found in the last 60 s (the stats above are the last one's)">
+                {s.cycles.length}
+              </Stat>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

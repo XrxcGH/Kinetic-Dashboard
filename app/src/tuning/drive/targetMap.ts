@@ -19,13 +19,16 @@
 import type { Applies, DriveLocalizerKind, DriveTestKind, TargetAccessKind, TestValueTarget } from '@shared/protocol';
 import { listText } from '../../lib/text.ts';
 
-/** Drive library profiles (DRIVE-TUNING-SPEC §3.1).  Phase 1 builds pedro3, rr1, kinetic, and measure. */
+/** Drive library profiles (DRIVE-TUNING-SPEC §3.1).  Phase 1 builds pedro3, rr1, kinetic, and measure; Phase 2 adds pedro2. */
 export type ProfileId = 'pedro3' | 'pedro2' | 'rr1' | 'rr05' | 'kinetic' | 'template' | 'nextftc' | 'measure';
 
 export const PROFILE_IDS: readonly ProfileId[] = ['pedro3', 'pedro2', 'rr1', 'rr05', 'kinetic', 'template', 'nextftc', 'measure'];
 
-/** Profiles this version can tune (Phase 1).  Others are detected and named, then run as Measure only. */
-export const PHASE1_PROFILES: readonly ProfileId[] = ['pedro3', 'rr1', 'kinetic', 'measure'];
+/**
+ * Profiles this version can tune: Phase 1 plus Pedro Pathing 2.x (Phase 2).  Others are detected and named, then run as
+ * Measure only.
+ */
+export const USABLE_PROFILES: readonly ProfileId[] = ['pedro3', 'pedro2', 'rr1', 'kinetic', 'measure'];
 
 /** Mecanum (holonomic) or tank (differential). */
 export type DriveKind = 'mecanum' | 'tank';

@@ -123,10 +123,12 @@ While it records, Kinetic writes marks into the recording as things happen, and 
 | **Practice match** | A [practice match](practice-match.md) starts (by hand, or from an Autonomous OpMode, as in "Practice match started by the Autonomous OpMode"), enters AUTO, the transition, or TELEOP, sees a TeleOp OpMode start ("TeleOp OpMode started 1.4 s after TELEOP began"), ends (**Match ended**), or is stopped early (**Match aborted**). |
 | **Cue** | A timer cue of the season rules, such as the endgame, with the time left. |
 | **Shot** | A shot is logged on the [Shooter & Vision](shooter-vision.md#shot-session) page. |
-| **Robot mark** | Your robot code logs a message with the source `mark` (see [Robot API](robot-api.md#game-counts)). |
+| **Robot mark** | Your robot code calls `Kinetic.mark("label")` (see [Marks](robot-api.md#marks)). |
 | **Link or fault** | A fault Kinetic latched, a lost link, or a restored link. |
+| **Gain change** | Kinetic sends a gain to the robot, with its name and both values ("kP 0.010 → 0.020"). |
+| **Test** | A Mechanism or Drive Tuning test starts, finishes, is stopped, faults, or is refused ("Test start: Lift step"). |
 
-The recording format also has the kinds **Note**, **Gain change**, and **Test**; nothing in Kinetic writes them yet.
+The recording format also has the kind **Note**; nothing in Kinetic writes it yet.
 
 **Legend.** Above the Events list, one button per kind in the recording shows its icon, its name, and how many there are. Click a button (or Tab to it and press **Enter** or **Space**) to hide that kind on the plot and in the list, and again to show it.
 
@@ -135,3 +137,35 @@ The recording format also has the kinds **Note**, **Gain change**, and **Test**;
 **Export marks** (in the Events heading, when the recording has marks) saves them as `<recording>-marks.csv` with the columns `time_s`, `kind`, `label`, and `data` (seconds from the start of the recording, and the mark's extra data as JSON).
 
 A practice match that records names its recording `practice-<date and time>`, so it is easy to find in the list. Older versions of Kinetic counted the mark lines of a recording as bad lines and skipped them, so they still open these recordings, without the marks.
+
+### Marks from your robot code
+
+`Kinetic.mark("label")` in your robot code marks that moment: a game piece taken in, a state machine step, a path segment starting. It is one log line with the source `mark`, so call it when something happens, not every loop, and keep the label short (the plot shows about 32 characters). The viewer draws it as a **Robot mark**, and a live tuning graph draws it too. It does nothing in competition mode. See [Marks](robot-api.md#marks).
+
+## Model check
+
+**Model check** appears in the recording viewer when the recording has a mechanism with a measured value and an applied volts topic, as `KineticMechanismControl` publishes them. For each one, Kinetic replays the recorded volts through the mechanism's measured model (a speed mechanism's speed is replayed from the volts; a position mechanism's speed is predicted one step ahead) and says how well the model still describes it. Time the Wi-Fi link was lost, or too slow to trust, is left out, and the row says how many gaps and seconds.
+
+Each row shows the mechanism, **R²** (a number from 0 to 1; "below 0" means the model is worse than the average), and a verdict in an icon and words:
+
+| Verdict | Meaning |
+|---|---|
+| **The model matches** | R² of 0.9 or more: the measured gains still describe how the mechanism moved. |
+| **The model fits loosely** | R² from 0.5 to 0.9. Hard hits, game pieces, or a hand on the mechanism lower the match. If it moved freely, run **Measure automatically** again. |
+| **The model does not match** | R² under 0.5. Run **Measure automatically** again. |
+| **Something changed: re-run "Measure automatically"** | R² fell by 0.1 or more from the median of the newest three earlier sessions with the same gains. Check for a loose belt, encoder, or gear, then measure again. **Open Mechanisms** goes to that page. |
+
+The model is the entry of the same name in your [Mechanisms](mechanisms.md#measure-automatically) project when it has kV and kA, and otherwise the gains the robot published in the recording. With neither, the row says to run Measure automatically for the mechanism. Under the verdict, the row lists the samples compared, the model's gains and where they came from, and the R² of earlier sessions with the same gains (kept on this laptop, one per recording), or says it is the first session checked. **Show the replay** plots the measured speed and the model's speed.
+
+## Step response and compare runs
+
+For a mechanism whose group has a setpoint and a measured topic (as `Kinetic.mechanism` and `Kinetic.pidf` publish them), the viewer has a **Step response** section with two buttons. A mechanism picker appears when the recording has more than one.
+
+**Analyze step** lists every setpoint step of the mechanism, one row each: the time of the step, the change, **Rise 10–90%**, **Dead time**, **Overshoot**, **Peak time**, **Settle 5%**, **Settle 2%**, and **ITAE**, the same numbers the tuner widgets show live (see [Step response numbers](tuning.md#step-response-numbers)). A step is a setpoint change of at least 2% of its range. When the group also has a goal topic (`KineticMechanismControl` with a motion profile, whose setpoint moves along the profile), the steps are the goal's changes. Pick a row's time to plot that step, with marks for the step, 90%, and settled, and the recording's gain and test marks. A recording with no steps says so.
+
+**Compare runs** overlays 2 to 4 runs, and needs at least 2. **Align at** has two choices:
+
+- **The step**: each setpoint step of the mechanism, drawn as a percent of its step (100% is the new setpoint), so steps of any size line up.
+- **START**: each OpMode run from its START, in the mechanism's units. The statistics are each run's first step.
+
+Pick the runs (**Pick 2 to 4 runs**). The table has one column per run and a row each for **Rise 10–90%**, **Dead time**, **Overshoot**, **Settle to 5%**, **Settle to 2%**, **ITAE**, **Steady error**, and **RMS error**. The best value in each row is marked "(best)" in words, never by color alone.

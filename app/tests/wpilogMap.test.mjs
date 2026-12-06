@@ -169,6 +169,18 @@ test('the export and import round trip every topic, its metadata, and its values
   near(byName['Robot/Pose'].samples[1].value, [0, 0, 0], 'second pose');
 });
 
+test('a null in a number array (the robot sends NaN as null) exports as NaN and imports back as null', () => {
+  const line = (o) => JSON.stringify(o);
+  const text = [
+    line({ lt: 1000, m: { t: 'topics', topics: [{ name: 'Limelight/det/rx', type: 'double[]', writable: false }] } }),
+    line({ lt: 1100, m: { t: 'values', ts: 100, v: { 'Limelight/det/rx': [60.5, null, 62] } } }),
+  ].join('\n') + '\n';
+  const out = recordingToWpilog(parseRecording('nan.jsonl', text));
+  assert.equal(out.skippedValues, 0, 'the record is kept');
+  const imp = wpilogToKinetic(readWpilog(out.bytes));
+  assert.deepEqual(imp.topics[0].samples[0].value, [60.5, null, 62]);
+});
+
 test('poses in inches export and import as inches', () => {
   const rec = parseRecording('fixture.jsonl', recordingText());
   const out = recordingToWpilog(rec, { poseUnits: 'in', extraHeader: 'Team 12345' });

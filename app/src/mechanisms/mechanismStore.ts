@@ -315,9 +315,8 @@ export function statusSummary(st: MechanismStatus): string {
 // MechanismTests) and how they read the answers.  Pure: the steps (pages/mechanisms/*Step.tsx) only render these.
 
 /**
- * Test kinds the steps start (MechanismTests.KINDS).  MAX_SPEED, EXERCISE, BURST, and COAST are the flywheel and
- * endurance tests (MECHANISM-TOOLS-SPEC T31); the library refuses them (MechanismTests.RESERVED) until it moves them to
- * KINDS, so a step that sends one must handle the refusal.
+ * Test kinds the steps start (MechanismTests.KINDS).  MAX_SPEED, EXERCISE, BURST, and COAST are the Phase 2 flywheel and
+ * roller tests (MECHANISM-TOOLS-SPEC T31, §4.7); the library runs all twelve (MechanismTests.RESERVED is empty).
  */
 export type MechTestKind =
   | 'SWEEP' | 'JOG' | 'NUDGE' | 'HOLD_PROBE' | 'RAMP' | 'STEP' | 'SETPOINT_RUN' | 'CHECKS'
@@ -520,6 +519,8 @@ export const CHECK_LABELS: Record<string, string> = {
   stall: 'Stall',
   homing: 'Homing',
   servo: 'Servo',
+  zeroPowerFloat: 'Zero-power FLOAT',
+  countedVsFed: 'Counted versus fed',
 };
 
 /** A CHECKS result's lines in run order, with counts. */

@@ -1,11 +1,13 @@
 package com.kinetic.core;
 
 /**
- * The Limelight 3A camera proxy (/camera/limelight) and the 5800/5801 port forwarders that make the Limelight web UI
- * reachable from the laptop. They exist only while the robot has a Limelight: a Limelight 3A in the active hardware
- * configuration, or a non-default host set by team code. Everything else (no Limelight configured, or the host set to
- * null) unregisters the camera and closes the ports. While another tool owns 5800 and 5801 (Panels' Limelight proxy, see
- * {@link #update(String, Boolean, boolean)}), the camera stays and only the forwarders are left closed.
+ * The Limelight 3A camera proxy (/camera/limelight), the 5800/5801 port forwarders that make the Limelight web UI
+ * reachable from the laptop, and the allow-listed REST proxy at /limelight/api ({@link LimelightApi}, port 5807). They
+ * exist only while the robot has a Limelight: a Limelight 3A in the active hardware configuration, or a non-default
+ * host set by team code. Everything else (no Limelight configured, the host set to null, or competition mode)
+ * unregisters the camera, closes the ports, and turns the REST proxy off. While another
+ * tool owns 5800 and 5801 (Panels' Limelight proxy, see {@link #update(String, Boolean, boolean)}), the camera stays
+ * and only the forwarders are left closed.
  */
 public final class LimelightLink {
     /** Where the Limelight 3A sits on the Control Hub's USB network (the default of Kinetic.limelightHost). */
@@ -13,24 +15,58 @@ public final class LimelightLink {
     public static final String CAMERA = "Limelight";
     public static final int STREAM_PORT = 5800;
     public static final int UI_PORT = 5801;
+    /** The Limelight's REST port, forwarded at {@link LimelightApi#ROUTE}. */
+    public static final int API_PORT = LimelightApi.DEFAULT_PORT;
 
     private final KineticCore core;
     private final int streamListen, streamTarget, uiListen, uiTarget;
     private String host; // in use; null = off
     private boolean skipForwarders; // another tool owns the forwarded ports: camera only
     private PortForwarder stream, ui;
+    private final LimelightApi api;
 
+    /**
+     * The link on the Limelight's standard ports (5800, 5801, and REST 5807), off until {@link #update} finds one. Its
+     * REST proxy is registered at {@link LimelightApi#ROUTE} now and answers 503 while the link is off.
+     *
+     * @param core the core that serves the camera and the REST proxy
+     */
     public LimelightLink(KineticCore core) {
-        this(core, STREAM_PORT, STREAM_PORT, UI_PORT, UI_PORT);
+        this(core, STREAM_PORT, STREAM_PORT, UI_PORT, UI_PORT, API_PORT);
     }
 
-    /** Custom ports (tests): listen ports may be 0 for ephemeral ones. */
+    /**
+     * Custom forwarder ports (tests), with the standard REST port; listen ports may be 0 for ephemeral ones.
+     *
+     * @param core         the core that serves the camera and the REST proxy
+     * @param streamListen the local stream port (0 for any)
+     * @param streamTarget the Limelight's stream port
+     * @param uiListen     the local web UI port (0 for any)
+     * @param uiTarget     the Limelight's web UI port
+     */
     public LimelightLink(KineticCore core, int streamListen, int streamTarget, int uiListen, int uiTarget) {
+        this(core, streamListen, streamTarget, uiListen, uiTarget, API_PORT);
+    }
+
+    /**
+     * Custom ports (tests and the simulator); listen ports may be 0 for ephemeral ones.
+     *
+     * @param core         the core that serves the camera and the REST proxy
+     * @param streamListen the local stream port (0 for any)
+     * @param streamTarget the Limelight's stream port
+     * @param uiListen     the local web UI port (0 for any)
+     * @param uiTarget     the Limelight's web UI port
+     * @param apiTarget    the Limelight's REST port ({@link #API_PORT} on a robot)
+     */
+    public LimelightLink(KineticCore core, int streamListen, int streamTarget, int uiListen, int uiTarget,
+            int apiTarget) {
         this.core = core;
         this.streamListen = streamListen;
         this.streamTarget = streamTarget;
         this.uiListen = uiListen;
         this.uiTarget = uiTarget;
+        this.api = new LimelightApi(core, apiTarget);
+        api.register();
     }
 
     /**
@@ -78,6 +114,7 @@ public final class LimelightLink {
         }
         host = want;
         core.camera(CAMERA, "http://" + want + ":" + streamTarget + "/");
+        api.setHost(want);
         if (skipForwarders) {
             closeForwarders();
             core.logInternal("info", "Limelight at " + want + ": camera at " + KineticCore.cameraPath(CAMERA)
@@ -97,7 +134,7 @@ public final class LimelightLink {
                 + (ports != null ? ", web UI forwarded on " + ports : ", web UI not forwarded (ports in use)"));
     }
 
-    /** Unregisters the camera and closes the forwarded ports. */
+    /** Unregisters the camera, closes the forwarded ports, and turns the REST proxy off. */
     public synchronized void off() {
         off("turned off");
     }
@@ -105,9 +142,10 @@ public final class LimelightLink {
     private void off(String why) {
         if (host == null) return;
         host = null;
+        api.setHost(null);
         core.removeCamera(CAMERA);
         closeForwarders();
-        core.logInternal("info", "Limelight camera and port forwarding are off (" + why + ")");
+        core.logInternal("info", "Limelight camera, port forwarding, and REST proxy are off (" + why + ")");
     }
 
     private void closeForwarders() {
@@ -122,11 +160,21 @@ public final class LimelightLink {
         return skipForwarders;
     }
 
+    /**
+     * The REST proxy this link owns; its host follows the link's (null while off).
+     *
+     * @return the proxy registered at {@link LimelightApi#ROUTE}
+     */
+    public LimelightApi api() {
+        return api;
+    }
+
     /** The host in use, or null when off. */
     public synchronized String host() {
         return host;
     }
 
+    /** True while the link has a host: the camera, the forwarders (unless skipped), and the REST proxy are on. */
     public synchronized boolean isOn() {
         return host != null;
     }
