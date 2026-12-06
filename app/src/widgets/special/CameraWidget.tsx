@@ -18,6 +18,7 @@ import { num } from '../../lib/num';
 import { Icon } from '../../components/panelKit';
 import { CARD_HELP } from '../../dashboard/slotHelp';
 import { WidgetState, measureEm } from '../basic/common';
+import { camerasChanged, parseCameraList } from '../../pages/vision/streamStats';
 import { cameraTargetTopics, isLimelightName, targetGroup, targetOnCamera, type TargetTopics } from './visionTopics';
 import { intrinsicsFromFov, txTyToPixel, type CameraPose } from '../../field/cameraModel';
 import {
@@ -126,18 +127,21 @@ const NO_CAMERA_HINT = `${CARD_HELP.camera.hint} ${CARD_HELP.camera.note ?? ''} 
 
 // The hello message lists the cameras once, at connect.  The library can add one later (the Limelight appears when
 // the hardware map with a Limelight 3A is attached, at OpMode INIT), so while a robot camera view is on screen the
-// list is read again from /api/info: right away, after OpMode changes, and every 15 s.  One poller serves every view.
+// list is read again from /api/info: right away, after OpMode changes, and every 15 s, or every 2 s while a view that
+// shows the live counters (the Vision page's Cameras card) is on screen and the window is not hidden.  Each answer keeps
+// every camera's stream caps and live counters (streamStats.parseCameraList), so a camera listed without counters loses
+// its older ones.  One poller serves every view.
 type CameraList = { hello: HelloMsg; list: CameraInfo[] };
 let fetchedCameras: CameraList | null = null;
 const cameraListeners = new Set<() => void>();
 let pollUsers = 0;
+let liveUsers = 0;
 let pollTimer: number | undefined;
 let pollUnsub: (() => void) | undefined;
 let pollInflight = false;
-
-function isCameraInfo(c: unknown): c is CameraInfo {
-  return !!c && typeof (c as CameraInfo).name === 'string' && typeof (c as CameraInfo).url === 'string';
-}
+/** The camera list's refresh period, and the live counters' (milliseconds). */
+const LIST_MS = 15_000;
+const LIVE_MS = 2000;
 
 async function refreshCameras() {
   const st = useRobot.getState();
@@ -149,9 +153,8 @@ async function refreshCameras() {
     if (!r.ok) return;
     const j = (await r.json()) as { cameras?: unknown };
     if (!Array.isArray(j?.cameras) || useRobot.getState().hello !== hello) return;
-    const list = j.cameras.filter(isCameraInfo).map((c) => ({ name: c.name, url: c.url }));
-    const before = fetchedCameras?.hello === hello ? fetchedCameras.list : hello.cameras ?? [];
-    if (JSON.stringify(before) !== JSON.stringify(list) || fetchedCameras?.hello !== hello) {
+    const list = parseCameraList(j.cameras);
+    if (fetchedCameras?.hello !== hello || camerasChanged(fetchedCameras.list, list)) {
       fetchedCameras = { hello, list };
       cameraListeners.forEach((l) => l());
     }
@@ -162,20 +165,32 @@ async function refreshCameras() {
   }
 }
 
-function startCameraPoll(): () => void {
-  if (pollUsers++ === 0) {
-    void refreshCameras();
-    pollTimer = window.setInterval(() => void refreshCameras(), 15_000);
+/** Sets the next read: every LIVE_MS while a live view is on screen and the window shows, otherwise every LIST_MS. */
+function schedulePoll() {
+  window.clearTimeout(pollTimer);
+  pollTimer = undefined;
+  if (pollUsers === 0) return;
+  const ms = liveUsers > 0 && document.visibilityState !== 'hidden' ? LIVE_MS : LIST_MS;
+  pollTimer = window.setTimeout(() => void refreshCameras().finally(schedulePoll), ms);
+}
+
+function startCameraPoll(live: boolean): () => void {
+  const first = pollUsers++ === 0;
+  const firstLive = live && liveUsers++ === 0;
+  if (first) {
     pollUnsub = useRobot.subscribe((s, p) => {
       if (s.hello !== p.hello || s.opModeState?.state !== p.opModeState?.state) window.setTimeout(() => void refreshCameras(), 1500);
     });
   }
+  if (first || firstLive) void refreshCameras();
+  schedulePoll();
   return () => {
+    if (live) liveUsers--;
     if (--pollUsers === 0) {
-      window.clearInterval(pollTimer);
       pollUnsub?.();
       pollUnsub = undefined;
     }
+    schedulePoll();
   };
 }
 
@@ -186,11 +201,14 @@ function subscribeCameras(l: () => void) {
   };
 }
 
-/** The robot's cameras (empty while not connected).  `watch` keeps the list fresh while the caller is on screen. */
-export function useRobotCameras(watch = true): CameraInfo[] {
+/**
+ * The robot's cameras (empty while not connected), with their stream caps and live counters when the robot reports
+ * them.  `watch` keeps the list fresh while the caller is on screen; `live` reads it every 2 s for the live counters.
+ */
+export function useRobotCameras(watch = true, live = false): CameraInfo[] {
   const hello = useRobot((s) => s.hello);
   const fetched = useSyncExternalStore(subscribeCameras, () => fetchedCameras);
-  useEffect(() => (watch ? startCameraPoll() : undefined), [watch]);
+  useEffect(() => (watch ? startCameraPoll(live) : undefined), [watch, live]);
   if (!hello) return EMPTY;
   if (fetched && fetched.hello === hello) return fetched.list;
   return hello.cameras ?? EMPTY;
@@ -383,9 +401,10 @@ export function CameraView({
   );
   const fresh = overlaySource ? freshnessTopics(topics, overlaySource) : null;
   const ovTopics = useMemo(() => {
-    if (!overlaySource || !fresh) return null;
-    // the marker's topics too: tag ids keep clear of its readout
-    const list = [...detTopics(overlaySource), ...boxTopics(overlaySource), `${overlaySource}/imageW`, `${overlaySource}/imageH`, fresh.valid, fresh.captureAge, target.tx, target.ty, target.valid];
+    // the marker's topics too, with or without an overlay source: the ROI label and tag ids keep clear of its readout
+    const markerTopics = [target.tx, target.ty, target.valid].filter(Boolean);
+    if (!overlaySource || !fresh) return markerTopics.length ? { list: markerTopics, valid: '', captureAge: '' } : null;
+    const list = [...detTopics(overlaySource), ...boxTopics(overlaySource), `${overlaySource}/imageW`, `${overlaySource}/imageH`, fresh.valid, fresh.captureAge, ...markerTopics];
     return { list, ...fresh };
     // keyed on the names only, so the list keeps its identity while the robot announces unrelated topics
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -407,7 +426,7 @@ export function CameraView({
     const src = overlaySource;
     // det/x and box/cx change with every measurement (det/id may not), so their arrival says the arrays are current.
     const freshness =
-      src && ovTopics ? overlayFreshness(vals[ovTopics.valid], vals[ovTopics.captureAge], [ts[ovTopics.captureAge], ts[`${src}/det/x`], ts[`${src}/box/cx`]], now) : { show: false };
+      src && ovTopics?.valid ? overlayFreshness(vals[ovTopics.valid], vals[ovTopics.captureAge], [ts[ovTopics.captureAge], ts[`${src}/det/x`], ts[`${src}/box/cx`]], now) : { show: false };
     const layoutId = resolveTagLayoutId(config.tagLayout);
     const mtx = num(vals[target.tx]);
     const mty = num(vals[target.ty]);

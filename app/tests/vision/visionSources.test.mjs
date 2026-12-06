@@ -99,6 +99,9 @@ test('VisionSources keeps its fields and rules and adds cameras and detections (
   assert.match(page, /\{ id: 'cameras', show: \(s\) => s\.cameras, Component: StreamCard \}/);
   assert.match(page, /\{ id: 'detections', show: \(s\) => s\.detections, Component: DetectionsCard, wide: true \}/);
   assert.match(page, /\{ id: 'health', show: \(s\) => s\.cameras, Component: HealthCard \}/);
+  // live, the Cameras card's rule is the relevance itself, so the empty page only says "not connected" or "no vision"
+  assert.ok(!page.includes('No vision card applies yet'), 'no empty state for a relevant robot (it always has the Cameras card)');
+  assert.ok(page.includes('No camera or vision on this robot'));
 });
 
 test('the Link and power Vision row opens the Health card, which reads the focus param', () => {

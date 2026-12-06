@@ -335,6 +335,55 @@ test('tag ids never overlap each other or the tx/ty readout: close tags share on
   assert.deepEqual(solo.map((l) => l.text).sort(), ['20', '24']);
 });
 
+test('the ROI label, the tag ids, and the tx/ty readout never overlap, wherever the marker and the region are', () => {
+  // the sim's demo cluster near the picture's center, as the audit's "every overlay on" state shows it
+  const cam = simCamera(LL.w, LL.h, LL.hfov, LL.vfov);
+  setPose(cam, 0, 0, 10, 0, 0, false);
+  const dets = [34, 35, 36, 37].map((id, i) => observe(cam, simTag(id, 110, (i % 2 ? -1 : 1) * 2.25, 10 + (i < 2 ? 2.25 : -2.25), -1, 0, 0, 3.25)).det);
+  const rois = [
+    { x: 25, y: 25, w: 50, h: 50 },
+    { x: 30, y: 20, w: 40, h: 30 },
+    { x: 0, y: 0, w: 100, h: 100 },
+    { x: 60, y: 60, w: 30, h: 30 },
+  ];
+  let checked = 0;
+  for (const [w, h] of [
+    [190, 142],
+    [320, 240],
+  ]) {
+    for (const roi of rois) {
+      for (let tx = -25; tx <= 25; tx += 5) {
+        for (let ty = -20; ty <= 20; ty += 5) {
+          const marker = { txDeg: tx + 0.2, tyDeg: ty + 0.5 };
+          const shapes = M.buildOverlay({ ...baseInput(), drawW: w, drawH: h, imageW: LL.w, imageH: LL.h, detections: dets, tagSize: () => 3.25, marker, roi });
+          const r = shapes.find((x) => x.kind === 'roi');
+          assert.ok(r, 'the region is drawn');
+          const m = M.markerReadout(marker.txDeg, marker.tyDeg, LL.hfov, LL.vfov, w, h, 7.3);
+          const boxes = [];
+          if (m) boxes.push({ what: 'readout', box: [m.lx, m.by - 12, m.lx + m.w, m.by - 12 + m.blockH] }, { what: 'ring', box: [m.x - 12, m.y - 12, m.x + 12, m.y + 12] });
+          if (r.label) boxes.push({ what: 'ROI', box: textBox(r.label, r.lx, r.ly) });
+          for (const l of shapes.filter((x) => x.kind === 'label')) boxes.push({ what: `tag ${l.text}`, box: textBox(l.text, l.lx, l.ly) });
+          for (let i = 0; i < boxes.length; i++)
+            for (let j = i + 1; j < boxes.length; j++) {
+              if (boxes[i].what === 'readout' && boxes[j].what === 'ring') continue; // the marker's own parts
+              assert.ok(!overlaps(boxes[i].box, boxes[j].box), `${w}x${h} roi ${JSON.stringify(roi)} tx ${tx} ty ${ty}: ${boxes[i].what} over ${boxes[j].what}`);
+            }
+          if (r.label) {
+            const b = textBox(r.label, r.lx, r.ly);
+            assert.ok(b[0] >= 0 && b[2] <= w && b[1] >= 0 && b[3] <= h, 'the ROI label is inside the picture');
+            checked++;
+          }
+        }
+      }
+    }
+  }
+  assert.ok(checked > 300, `the ROI label finds a place almost always (${checked})`);
+  // with no marker, the label stays inside the region's top-left corner, as before
+  const plain = M.buildOverlay({ ...baseInput(), toggles: { crosshair: true, tags: false, boxes: false, roi: true } }).find((x) => x.kind === 'roi');
+  assert.equal(plain.label, 'ROI');
+  assert.ok(plain.lx >= plain.x && plain.lx < plain.x + 10 && plain.ly > plain.y && plain.ly < plain.y + 20, 'inside the top-left corner');
+});
+
 test('7c S12 acceptance (unit form): with the sim camera, pinhole tx/ty lands within 2 px of the projected tag center', (t) => {
   // The marker is placed on the drawn stream (320 x 240) with the widget's FOV (54.5 x 42, the sim's); the outline's
   // center is the det/ pose projected at 640 x 480 and scaled by one half.

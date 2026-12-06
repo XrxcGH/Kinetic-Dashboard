@@ -60,21 +60,25 @@ test('parseCameraList keeps the caps and counters that are numbers and skips bad
   assert.deepEqual(S.parseCameraList(undefined), []);
 });
 
-test('mergeCameraCounters adds the newer caps and counters by name and keeps the rest', () => {
-  const base = [cam('Front'), cam('Limelight')];
-  const merged = S.mergeCameraCounters(base, [cam('front', { fps: 5, kbps: 100, viewers: 1 }, { maxFps: 10 })]);
-  assert.deepEqual(merged[0].live, { fps: 5, kbps: 100, viewers: 1 });
-  assert.deepEqual(merged[0].stream, { maxFps: 10 });
-  assert.equal(merged[1].live, undefined);
-  assert.deepEqual(S.mergeCameraCounters(base, null), base);
+test('camerasChanged: a counter, a cap, a name, or an address change counts; the same answer again does not', () => {
+  const base = [cam('Front', { fps: 9, kbps: 900, viewers: 1 }, { maxFps: 10 }), cam('Limelight')];
+  assert.equal(S.camerasChanged(base, S.parseCameraList(structuredClone(base))), false, 'the same answer');
+  assert.equal(S.camerasChanged(base, [cam('Front', { fps: 9, kbps: 901, viewers: 1 }, { maxFps: 10 }), cam('Limelight')]), true, 'kbps');
+  assert.equal(S.camerasChanged(base, [cam('Front', { fps: 9, kbps: 900, viewers: 2 }, { maxFps: 10 }), cam('Limelight')]), true, 'viewers');
+  assert.equal(S.camerasChanged(base, [cam('Front', { fps: 9, kbps: 900, viewers: 1 }, { maxFps: 5 }), cam('Limelight')]), true, 'a cap');
+  assert.equal(S.camerasChanged(base, [base[0]]), true, 'a camera gone');
+  assert.equal(S.camerasChanged(base, [base[0], { ...base[1], url: '/camera/ll' }]), true, 'an address');
+  // broken counters read as none, so they are no change from none
+  assert.equal(S.camerasChanged([cam('A')], [cam('A', { fps: 1 })]), false);
 });
 
-test('mergeCameraCounters: a camera the newer answer lists without counters loses its older ones (never shown as live)', () => {
+test('a newer answer that lists a camera without counters drops its older ones (never shown as live)', () => {
   const hello = [cam('Front', { fps: 9, kbps: 900, viewers: 3 }, { maxFps: 10 })];
-  const merged = S.mergeCameraCounters(hello, [cam('Front')]);
-  assert.equal(merged[0].live, undefined);
-  assert.equal(merged[0].stream, undefined);
-  assert.equal(S.totalKbps(merged), null);
+  const newer = S.parseCameraList([{ name: 'Front', url: '/camera/front' }]);
+  assert.equal(S.camerasChanged(hello, newer), true, 'the poller takes the newer answer');
+  assert.equal(newer[0].live, undefined);
+  assert.equal(newer[0].stream, undefined);
+  assert.equal(S.totalKbps(newer), null);
   assert.deepEqual(hello[0].live, { fps: 9, kbps: 900, viewers: 3 }, 'the input is not changed');
 });
 

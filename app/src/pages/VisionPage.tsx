@@ -56,6 +56,8 @@ function ToolsCard() {
 export default function VisionPage() {
   const src = useVisionSources(true);
   const cards = CARDS.filter((c) => c.show(src));
+  // Live, the Cameras card's rule (s.cameras) is the page's relevance itself, so a relevant robot always has a card:
+  // only a robot that is off, or one with no camera or vision at all, leaves the page empty.
   const nothing = cards.length === 0 && VISION_TOOLS.length === 0;
 
   return (
@@ -69,13 +71,9 @@ export default function VisionPage() {
         <section className="panel sp-panel slide-up" aria-label="Vision">
           {!src.live ? (
             <NotConnected icon="eye" what="its cameras, Limelight, and detections" />
-          ) : !src.relevant ? (
+          ) : (
             <Empty page icon={<Icon name="eye" size={24} />} title="No camera or vision on this robot">
               This page fills in when the robot has a camera, a Limelight, or topics with vision roles (such as Limelight/tx).
-            </Empty>
-          ) : (
-            <Empty page icon={<Icon name="eye" size={24} />} title="No vision card applies yet">
-              This robot has a camera or vision topics. The Limelight card shows when the robot has a Limelight.
             </Empty>
           )}
         </section>
