@@ -59,6 +59,7 @@ import { Issues } from './DevicesStep';
 import { CheckList } from './CheckStep';
 import { NumberField, TestCard, Verdict, cardKey, useCardRun, useMechTestGate, useOpenDefault, type CardRun, type MechStepProps } from './TestCard';
 import { CharacterizePanel } from './CharacterizePanel';
+import { FlywheelTools } from './FlywheelTools';
 
 const CATALOG = parseMotorCatalog(catalogJson);
 const fmt = (x: number | null | undefined, d = 3) => (x == null || !Number.isFinite(x) ? '—' : String(Number(x.toPrecision(d))));
@@ -833,6 +834,7 @@ function FlywheelTune(p: MechStepProps) {
         done={k.gains.kP > 0}
       />
       <SetpointsCard {...p} runnable />
+      <FlywheelTools {...p} />
     </>
   );
 }

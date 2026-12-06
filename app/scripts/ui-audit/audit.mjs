@@ -3044,6 +3044,7 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'mechanisms') await visitMechanisms(page, combo, p);
   if (p.id === 'mechanisms') await visitCharacterize(page, combo, p);
   if (p.id === 'mechanisms') await visitFlywheelId(page, combo, p);
+  if (p.id === 'mechanisms') await visitFlywheelTools(page, combo, p);
   if (p.id === 'shooter' || p.id === 'dashboard') await visitShotTable(page, combo, p);
   if (p.id === 'practice') await visitPractice(page, combo, p);
   if (p.id === 'code') await visitCodeDeploy(page, combo, p);
@@ -4092,4 +4093,147 @@ async function visitTunerOverlay(page, combo, p) {
     await press(/Fewer stats$/).catch(() => {});
     if (tabs.selected >= 0) await clickTab(tabs.selected).catch(() => {});
   }
+}
+
+/**
+ * Flywheel tools (plan item 10 S26, MECHANISM-TOOLS-SPEC 4.7): a new flywheel's Tune step with the tools, the burst card
+ * open (setup and the hold-to-run control only; nothing starts), then the results parts with the simulator's known-truth
+ * fixtures (a BURST at 5 ms, where the raw dip count reads 5 for 3 fed and the dip calibration counts 3; MAX SPEED;
+ * EXERCISE) and a Counted versus fed check line loaded through the dev-only hook window.__kineticFlywheelTools
+ * (pages/mechanisms/FlywheelTools.tsx, only while the audit runs; never sent to the robot): the burst results, the
+ * suggested band, and the dip calibration; Counted versus fed; the exercise table; and the hub PIDF card.  The cards
+ * above the open one are set aside while it is captured (put back after), so every size reaches the result.  One log
+ * line per combo names the states reached.  The flywheel is removed at the end, as visitMechanisms does.
+ */
+async function visitFlywheelTools(page, combo, p) {
+  const body = (id) => page.waitForSelector(`[data-mech-body="${id}"]`, { timeout: 5000 });
+  const click = (sel) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (!el || el.disabled) return false;
+      el.click();
+      return true;
+    }, sel);
+  const reached = [];
+  const shoot = async (state) => {
+    await capture(page, combo, p, state, { shotAlways: true });
+    reached.push(state.replace(/^Flywheel: Tune, tools,? ?/, '') || 'tools');
+  };
+  const openCard = async (cardId) => {
+    const sel = `[data-mech-open="${cardId}"]`;
+    const shut = await page.evaluate((s) => document.querySelector(s)?.getAttribute('aria-expanded') === 'false', sel);
+    if (shut && !(await click(sel))) throw new Error(`The "${cardId}" card cannot be opened`);
+    await page.waitForSelector(`[data-mech-test="${cardId}"] .mx-test-body`, { timeout: 3000 });
+  };
+  const aside = (cardId) =>
+    page.evaluate((id) => {
+      const card = document.querySelector(`[data-mech-test="${id}"]`);
+      const tools = card?.closest('[data-mech-flytools]');
+      const tune = document.querySelector('[data-mech-body="tune"]');
+      const hide = (el) => el.setAttribute('data-audit-aside', el.getAttribute('style') ?? '');
+      for (let el = card?.previousElementSibling; el; el = el.previousElementSibling) hide(el);
+      for (let el = tools?.previousElementSibling; el && tune?.contains(el); el = el.previousElementSibling) if (!el.matches('.mx-body-head')) hide(el);
+      document.querySelectorAll('[data-audit-aside]').forEach((el) => (el.style.display = 'none'));
+    }, cardId);
+  const putBack = () =>
+    page
+      .evaluate(() =>
+        document.querySelectorAll('[data-audit-aside]').forEach((el) => {
+          el.setAttribute('style', el.getAttribute('data-audit-aside'));
+          el.removeAttribute('data-audit-aside');
+        }),
+      )
+      .catch(() => {});
+  const made = await step(combo, p, 'Flywheel: Tune, tools', async () => {
+    if (!(await click('[data-mech-new]'))) throw new Error('No "New mechanism" card on the Mechanisms page');
+    await body('type');
+    if (!(await click('[data-mech-type="flywheel"] input'))) throw new Error('No Flywheel type card in the Type step');
+    await settle(page, 150);
+    if (!(await click('[data-mech-create]'))) throw new Error('"Create flywheel" is missing or disabled after picking Flywheel');
+    await body('devices');
+    if (!(await click('[data-mech-step="tune"]'))) throw new Error('No "tune" step in the Mechanisms rail');
+    await body('tune');
+    await page.waitForSelector('[data-mech-body="tune"] [data-mech-flytools]', { timeout: 3000 });
+    await page.evaluate(() => document.querySelector('[data-mech-flytools]')?.scrollIntoView({ block: 'start' }));
+    await settle(page, 250);
+    await shoot('Flywheel: Tune, tools');
+  });
+  if (!made) {
+    log(`${combo.label}: Flywheel tools NOT reached (see the errors)`);
+    return;
+  }
+  await step(combo, p, 'Flywheel: Tune, tools, burst setup', async () => {
+    await openCard('ftBurst');
+    try {
+      await aside('ftBurst');
+      await settle(page, 250);
+      await shoot('Flywheel: Tune, tools, burst setup');
+    } finally {
+      await putBack();
+    }
+  });
+  const loaded = await step(combo, p, 'Flywheel: Tune, tools, load sample runs', async () => {
+    const dir = path.join(HERE, '..', '..', 'tests', 'fixtures', 'characterize');
+    const run = (file, card) => {
+      const f = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+      return { card, test: f.test, columns: f.columns, rows: f.rows, params: f.params, values: f.result?.values ?? {} };
+    };
+    const burst = run('flywheel-burst-dt5.json', 'ftBurst');
+    const counted = {
+      card: 'ftCounted',
+      test: 'CHECKS',
+      columns: burst.columns,
+      rows: [],
+      params: { checks: ['countedVsFed'] },
+      values: {
+        checks: [
+          {
+            id: 'countedVsFed',
+            result: 'fail',
+            message: "Your shot counter Launcher/Shots did not count up during the BURST (it may count only in your own OpMode), so Kinetic's encoder dips stand in: 5 counted for 3 fed. Look for a feed jam, or pieces fed too close together.",
+          },
+        ],
+      },
+    };
+    const runs = [burst, counted, run('flywheel-exercise-dt20.json', 'ftExercise'), run('flywheel-max-speed-dt20.json', 'ftMax')];
+    const ok = await page.evaluate((r) => globalThis.__kineticFlywheelTools?.load(r) ?? false, runs);
+    if (!ok) throw new Error('window.__kineticFlywheelTools is missing (the audit flag is not set) or no flywheel tools are mounted');
+  });
+  if (loaded) {
+    const results = [
+      ['ftBurst', '[data-ft-burst-result] [data-ft-dipcal]', 'Flywheel: Tune, tools, burst results'],
+      ['ftCounted', '[data-mech-test="ftCounted"] [data-mech-checks]', 'Flywheel: Tune, tools, counted versus fed'],
+      ['ftExercise', '[data-mech-test="ftExercise"] [data-ft-moves]', 'Flywheel: Tune, tools, exercise'],
+      ['ftMax', '[data-ft-pidf]', 'Flywheel: Tune, tools, hub PIDF'],
+    ];
+    for (const [cardId, sel, state] of results) {
+      await step(combo, p, state, async () => {
+        await openCard(cardId);
+        await page.waitForSelector(sel, { timeout: 3000 });
+        try {
+          await aside(cardId);
+          await settle(page, 400);
+          await shoot(state);
+        } finally {
+          await putBack();
+        }
+      });
+    }
+  }
+  await step(combo, p, 'Flywheel: Tune, tools, remove', async () => {
+    await click('[data-mech-step="type"]');
+    await body('type');
+    if (!(await click('[data-mech-remove]'))) throw new Error('No "Remove setup" button in the Type step');
+    await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+    const ok = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => x.textContent.trim() === 'Remove setup');
+      b?.click();
+      return !!b;
+    });
+    if (!ok) throw new Error('The Remove setup dialog has no "Remove setup" button');
+    await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 3000 });
+  });
+  await closeDialogs(page);
+  const missed = ['burst setup', 'burst results', 'counted versus fed', 'exercise', 'hub PIDF'].filter((s) => !reached.some((r) => r.startsWith(s)));
+  log(`${combo.label}: Flywheel tools visited: ${reached.join('; ')}${missed.length ? `; MISSED: ${missed.join(', ')} (see the errors)` : ''}`);
 }
