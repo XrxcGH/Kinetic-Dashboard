@@ -20,6 +20,7 @@ The robot library opens **one TCP port, 5810**, on the Robot Controller (the sam
 | `GET /api/logs/list` | JSON `[{name, size, modified}]` (`hello.features.logsFull`; `size` in bytes, `modified` in ms since 1970): the Robot Controller log; the files in its folder named `robotControllerLog*.txt` or `robotControllerLog.txt.<n>` (by name); then the files directly in the match-log folder (`FIRST/matchlogs`, newest first). Plain files only, each name once. |
 | `GET /api/logs/file/<name>` | One file from that list (the name URL-encoded), streamed, with the same cap and header. The name must match a listed name exactly; a name with `/`, `\`, or `..` gets 404. |
 | `GET /camera/<name>` | A registered camera's MJPEG stream, passed through (the name in lowercase, spaces as `-`): `/camera/limelight` while a Limelight 3A is configured, or a camera added with `Kinetic.camera`. |
+| `GET` and `POST /limelight/api/<path>` | The Limelight 3A's REST requests on its port 5807, for the paths on a short allow-list. See [Limelight REST proxy](#limelight-rest-proxy). |
 | `/api/autos`, `/api/autos/file` | Auto Builder files on the robot: `GET` the list, and `GET`, `PUT`, or `DELETE` one file. See [Robot endpoints](#robot-endpoints). |
 
 The library also forwards TCP ports **5800** and **5801** to the Limelight (`172.29.0.1`), so its web UI opens from the laptop.
@@ -132,7 +133,7 @@ A topic's `meta` (in `topics`, `announce`, and `/api/topics`) can carry these ke
 |---|---|
 | Mechanism (`Kinetic.mechanism`, `motor`, `pidf`) | `setpoint`, `measured`, `output`, `atTarget`, `error`, `position`, `velocity`, `current`, `gain`, `appliedVolts` (the volts the controller applies, V), `goal` (the final target of a profiled move; equals the setpoint without a profile), `mechanismView` (reserved for a mechanism drawing) |
 | Drive and odometry (`Kinetic.drive`, `odometry`) | `wheelPower`, `wheelVelocity`, `chassisSpeeds`, `chassisCommand`, `heading`, `poseSource` |
-| Vision (`Kinetic.vision`) | `visionValid`, `tx`, `ty`, `ta`, `tagIds`, `tagCount`, `tagId`, `targetRange`, `bearing`, `tagYaw`, `latencyMs`, `fps`, `visionStatus`, `visionPose` (a `pose` topic) |
+| Vision (`Kinetic.vision`) | `visionValid`, `tx`, `ty`, `ta`, `tagIds`, `tagCount`, `tagId`, `targetRange`, `bearing`, `tagYaw`, `latencyMs`, `fps`, `visionStatus`, `visionPose` (a `pose` topic), and the optional details `visionStdDevs` (`[x, y, heading]`), `visionCaptureAge` (ms), `pipelineIndex`, and `visionPoseAlt` (a second `pose` topic) |
 | Path following, drawings, and commands (the adapters for other FTC libraries) | `targetPose` (a `pose` topic: the pose a follower drives to), `poseError` (`[x, y, heading]`, the target relative to the robot), `fieldOverlay` (a `field` topic with a `canvas` list), `commandsRunning` (a list of text), `commandEvent` (text such as `start ScoreHigh`) |
 | Power and status (`Kinetic.battery`, `status`) | `batteryVolts`, `status`, `statusLevel`, `loopTime` (one OpMode loop, ms), `hubWarnings` (the hubs' current warnings, a list of text) |
 | Game pieces | `gamePiece` (true while the robot holds one) |
@@ -162,6 +163,52 @@ The adapters in `com.kinetic.adapt` (and `KineticTelemetry`) publish these topic
 | `Field/<poseName>`, `<poseName>/HeadingDeg` | kind `pose` in the code's frame; role `heading` | `KineticFtcLib.ftclib(odometry, poseName, units)`. |
 | `Kinetic/Auto/CommandSources` | `string[]` | The auto runner (see [Runtime topics](#runtime-topics)). |
 
+## Vision topics
+
+`Kinetic.vision(name)` and the vision adapters (`limelight`, `aprilTags`, `colorBlobs`) publish these topics. `<name>` is the camera's name (`Limelight`, `AprilTags`, or `ColorBlobs` by default), and every leaf has `meta.group` = `<name>`, except the arrays below. The roles are in [Roles and topic meta](#roles-and-topic-meta), and the calls are in [Vision](robot-api.md#vision).
+
+| Topic | Kind, type, and role | Value |
+|---|---|---|
+| `<name>/valid`, `tx`, `ty`, `ta`, `tags`, `tagCount`, `tagId`, `rangeIn`, `bearingDeg`, `yawDeg`, `latencyMs`, `fps`, `status` | The older vision roles | The target, the nearest tag, and the camera's health. |
+| `Field/<name>` | kind `pose`, role `visionPose`, `meta.frame` `ftc` from the adapters | The robot pose the camera measured, in inches and radians. |
+| `Field/<name> MT1` (or `MT2`) | kind `pose`, role `visionPoseAlt`, `meta.frame` `ftc` | A second pose from the same camera: the Limelight's other MegaTag pose. |
+| `<name>/stdDevs` | `double[]`, role `visionStdDevs` | `[x, y, heading]` in inches, inches, and radians. |
+| `<name>/captureAgeMs` | number, role `visionCaptureAge`, ms | The age of the camera frame when it was published. |
+| `<name>/pipeline` | number, role `pipelineIndex` | The active pipeline. |
+| `<name>/cluster`, `<name>/clusterPct` | text and number (%), no role | A tag cluster: its name and the share of its tags that were found. |
+| `<name>/imageW`, `<name>/imageH` | numbers (px), no role | The camera image size. |
+| `<name>/det/id`, `x`, `y`, `z`, `yaw`, `pitch`, `roll`, `margin`, `rx`, `ry`, `rh` | `double[]`, no role, `meta.group` `<name>/detections` | One entry per detection, the same index in every array, at most 16. `id` is -1 for a cluster. `x`, `y`, `z` are inches in the camera frame the sender chose (the adapter sends the SDK's `rawPose`: x right, y down, z forward; the simulator sends x right, y forward, z up). `yaw`, `pitch`, and `roll` are degrees. `rx`, `ry` (inches) and `rh` (degrees) are that detection's own robot pose, NaN when it has none, with `meta.frame` when the sender set one. |
+| `<name>/box/cx`, `cy`, `w`, `h`, `angle` | `double[]`, no role, `meta.group` `<name>/detections` | One entry per 2D target (a color blob), at most 16: pixels in the camera image, and degrees. |
+
+The `det/` and `box/` arrays keep their last values when the camera sees nothing, so the app hides them while `<name>/valid` is false or the camera's `captureAgeMs` is more than a second old.
+
+**Cameras in `hello`.** `hello.cameras` and `GET /api/info` list each camera as `{name, url, stream?, live?}`. `url` is a path on the robot server (`/camera/limelight`) or an absolute address. `stream` is `{maxFps?, maxWidthPx?, quality?}`, the caps of a camera the robot serves itself; each cap is absent when the robot does not report it, and no camera reports them in this version. `live` is `{fps, kbps, viewers}` counted over the last second for a camera the robot serves itself: `fps` is the highest frame rate among the viewers, `kbps` the sum of their data rates in kilobits per second, and `viewers` the open connections. `hello` is a snapshot from when the app connected, and `GET /api/info` is current. Both keys are absent on older robots.
+
+## Limelight REST proxy
+
+`GET` or `POST /limelight/api/<path>` on Kinetic's port forwards the request to `http://<limelight host>:5807/<path>` and passes back the status, content type, and body. The host is the Limelight the robot found (default `172.29.0.1`; see `Kinetic.limelightHost`). The query string and a POST body are forwarded, and so are the `Content-Type` and `snapname` headers.
+
+| Method | Paths that pass |
+|---|---|
+| `GET` | `status`, `results`, `hwreport`, `pipeline-atindex` |
+| `POST` | `pipeline-switch`, `capture-snapshot` |
+
+What the robot answers, in the order it checks:
+
+| Status | When |
+|---|---|
+| 503 | Competition mode is on (the proxy is off). |
+| 403 | The method and path are not on the list above (every other path, including the calibration requests, and every other method), or a `POST` carries an `Origin` that is not the Kinetic app's (the same origins as in [Transport](#transport)). A POST with no `Origin` passes. |
+| 503 | The robot has no Limelight to forward to (none in the active configuration, and no `Kinetic.limelightHost`). |
+| 409 | Another request to the same path is still running. One request per path runs at a time. |
+| 400 | The query string has spaces or control characters. |
+| 502 | The Limelight's answer is larger than 1 MB. |
+| 503 | The Limelight did not answer in time (2 seconds to connect, 3 seconds to read) or the connection failed. Nothing is retried. |
+| 404 | A robot whose Kinetic library is older than the proxy: the route does not exist. |
+| Others | Any status the Limelight itself answers passes through unchanged. |
+
+Each request is a real request to the Limelight; the Vision page asks for `status` every 2 seconds and `results` twice a second, while its card is on screen. The simulator answers the same paths with a demo Limelight unless it was started with `--no-fake-limelight`.
+
 ## Robot to app
 
 On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics`, `values` (everything), `tunables`, `devices`, `telemetry`, and `gamepadStatus`. After that:
@@ -177,7 +224,7 @@ On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics
 | `devices`, `gamepadStatus`, `result`, `pong` | Device list, laptop-gamepad state, command answers, latency. |
 | `competition` | Just before the robot turns its Kinetic server off for competition mode: who turned it on (`sources`), the flag file, a one-sentence message, and the delay before the connection closes (`closingInMs`). |
 
-`hello` also carries `serverPort` (the port the server is on and why; see [Server port](#server-port)) and `coexist` (other dashboards and libraries found in the robot code: a list of `{id, version?, ports?, note?}`, with `id` one of `COEXIST_IDS` in `protocol.ts`, such as `ftcDashboard`, `panels`, `nextFtc`, or `pedroAutoTune`). Both are absent on older robots, and `coexist` is absent when the robot did not check. `hello.robot.wallMs` is the robot's wall clock (`System.currentTimeMillis()`) when the `hello` was built, so the app can match a recording's times to the robot log's times: the robot time of a moment in a recording is `wallMs` plus the laptop time since that `hello` was recorded, read in the laptop's time zone (log stamps are the robot's local time; see [Device clocks](logs-replay.md#device-clocks)). It is absent on older robots.
+`hello` also carries `serverPort` (the port the server is on and why; see [Server port](#server-port)) and `coexist` (other dashboards and libraries found in the robot code: a list of `{id, version?, ports?, note?}`, with `id` one of `COEXIST_IDS` in `protocol.ts`, such as `ftcDashboard`, `panels`, `nextFtc`, or `pedroAutoTune`). Both are absent on older robots, and `coexist` is absent when the robot did not check. `hello` also lists the robot's `cameras` (see [Vision topics](#vision-topics)). `hello.robot.wallMs` is the robot's wall clock (`System.currentTimeMillis()`) when the `hello` was built, so the app can match a recording's times to the robot log's times: the robot time of a moment in a recording is `wallMs` plus the laptop time since that `hello` was recorded, read in the laptop's time zone (log stamps are the robot's local time; see [Device clocks](logs-replay.md#device-clocks)). It is absent on older robots.
 
 With `hello.features.diag`, each `LynxModule` entry of `devices` carries `hub`: `{address, parent, firmware, serial}` (`address` is the RS485 module address, `parent` is true for the hub the Robot Controller talks to directly, and `firmware` and `serial` are `null` when unknown). Motors and servos carry `hubName`, the configured name of the hub they are plugged into.
 

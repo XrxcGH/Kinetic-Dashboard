@@ -19,6 +19,7 @@ $stubs = Join-Path $robot 'sdkstubs'
 # Examples that need more than the library and the stubs, with the reason printed on every run.
 $excluded = [ordered]@{
     'KineticAutoExample.java' = 'needs com.kinetic.ftc.KineticAutoOpMode, the goBILDA Pinpoint driver, and the SDK navigation types'
+    'KineticVisionExample.java' = 'needs the SDK vision types (Limelight3A, VisionPortal, AprilTagProcessor, ColorBlobLocatorProcessor), which the stubs do not have'
 }
 
 function Get-JdkMajor([string]$jdkHome) {
