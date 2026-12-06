@@ -156,10 +156,46 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
             if (m == null || m.name == null) continue;
             if (m.flavor == OpModeMeta.Flavor.SYSTEM || OpModeManagerImpl.DEFAULT_OP_MODE_NAME.equals(m.name)) continue;
             String group = m.group == null || OpModeMeta.DefaultGroup.equals(m.group) ? "" : m.group;
-            out.add(new OpModeInfo(m.name, group, flavorOf(m.flavor), m.source == null ? null : m.source.name()));
+            out.add(new OpModeInfo(m.name, group, flavorOf(m.flavor), m.source == null ? null : m.source.name(),
+                    autoTransitionOf(m)));
         }
         return out;
     }
+
+    // --- i2-tun3 --- autoTransition from the SDK's OpMode metadata (INTEROP-SPEC §4.6, item 10 C5)
+    /** Marks {@link #autoTransitionField} as looked up (a missing field is looked up once, not on every list). */
+    private static volatile boolean autoTransitionLooked;
+    private static volatile Field autoTransitionField;
+
+    /**
+     * The TeleOp an Autonomous preselects when it ends ({@code OpModeMeta.autoTransition}, read by reflection because
+     * not every SDK Kinetic supports has it), or null when it has none, the field is missing, or the read fails. An
+     * empty value stays null ({@link OpModeInfo} drops it). Never throws.
+     */
+    static String autoTransitionOf(OpModeMeta m) {
+        try {
+            if (!autoTransitionLooked) {
+                Field f = null;
+                try {
+                    f = OpModeMeta.class.getField("autoTransition");
+                    if (f.getType() != String.class) f = null;
+                } catch (Throwable ignored) {
+                    // this SDK has no autoTransition
+                }
+                autoTransitionField = f;
+                autoTransitionLooked = true;
+            }
+            Field f = autoTransitionField;
+            if (f == null || m == null) return null;
+            Object v = f.get(m);
+            if (!(v instanceof String)) return null;
+            String s = ((String) v).trim();
+            return s.isEmpty() ? null : s;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+    // --- end i2-tun3 ---
 
     /** Re-reads the OpMode list in the background (waits for registration to finish) and publishes it. */
     void refreshOpModesAsync() {

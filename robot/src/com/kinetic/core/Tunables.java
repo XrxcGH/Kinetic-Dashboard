@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Live-tunable static fields (reflection over registered classes and their nested classes, recursively), with saved
@@ -535,6 +536,59 @@ public final class Tunables {
         return s == null || s.isEmpty() ? groupName(c, c) : s;
     }
     // --- end i2-tun2 ---
+
+    // --- i2-tun3 --- after-write hook (INTEROP-SPEC §4.6): lets an adapter refresh another tool's view of a value
+
+    /**
+     * Told after Kinetic writes a tunable's value at the app's request (a set or a revert), so an adapter can refresh
+     * another tool's view of it (Panels' {@code refreshClass}). Runs on the writer's thread, outside Kinetic's lock; a
+     * hook that throws is logged and the write still stands.
+     */
+    public interface AfterWrite {
+        /**
+         * Called once per written tunable.
+         *
+         * @param id        the tunable's id
+         * @param source    where it was found ({@link #SOURCE_KINETIC}, {@link #SOURCE_FTC_DASHBOARD}, or
+         *                  {@link #SOURCE_PANELS})
+         * @param rootClass the class that declares the registered field (for a nested group, the class that declares
+         *                  its top object field)
+         */
+        void afterWrite(String id, String source, Class<?> rootClass);
+    }
+
+    private final CopyOnWriteArrayList<AfterWrite> afterWrites = new CopyOnWriteArrayList<AfterWrite>();
+
+    /**
+     * Adds a hook told after every Kinetic write; the same hook added twice is kept once, and null is ignored. Never
+     * throws.
+     *
+     * @param hook the hook
+     */
+    public void addAfterWrite(AfterWrite hook) {
+        if (hook != null) afterWrites.addIfAbsent(hook);
+    }
+
+    /** Tells every after-write hook that {@code id} was written (outside the lock). Never throws. */
+    private void afterWrite(String id) {
+        if (afterWrites.isEmpty()) return;
+        String source;
+        Class<?> root;
+        synchronized (this) {
+            Entry e = entries.get(id);
+            if (e == null) return;
+            source = e.source;
+            root = e.path.length > 0 ? e.path[0].getDeclaringClass() : e.field.getDeclaringClass();
+        }
+        for (AfterWrite h : afterWrites) {
+            try {
+                h.afterWrite(id, source, root);
+            } catch (Throwable t) {
+                core.logInternal("warn", "A hook after the write of " + id + " failed: " + t);
+            }
+        }
+    }
+    // --- end i2-tun3 ---
 
     private void walk(Class<?> c, Class<?> top) {
         if (c.isEnum() || c.isAnnotation() || c.isAnonymousClass() || c.isLocalClass() || c.isSynthetic()) return;
@@ -1106,6 +1160,7 @@ public final class Tunables {
             newValue = currentValue(e);
         }
         core.onTunableChanged(id, newValue);
+        afterWrite(id); // i2-tun3
     }
 
     private void applyLocked(Entry e, Object jsonValue) {
@@ -1306,7 +1361,10 @@ public final class Tunables {
             }
             if (storageDir != null) writeLocked();
         }
-        for (String id : changed) core.onTunableChanged(id, get(id));
+        for (String id : changed) {
+            core.onTunableChanged(id, get(id));
+            afterWrite(id); // i2-tun3
+        }
         return changed;
     }
 
