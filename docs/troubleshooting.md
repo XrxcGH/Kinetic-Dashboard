@@ -143,6 +143,26 @@ Panels' LimelightProxy plugin needs ports 5800 and 5801. If another program alre
 
 Panels' **Enable/Disable Panels** OpMode turns off Panels' own pages, but its plugins still start, so it does not free 5800 and 5801.
 
+## The camera freezes in FTC Dashboard or Kinetic
+
+View a camera in one tool at a time: if FTC Dashboard and Kinetic both show the same camera, the picture can freeze in one or both. Close the camera view in one of them (or switch it off in FTC Dashboard), and the other one should start moving again within a moment. This follows how camera libraries hand out frames and has not been measured on a Control Hub yet. See [Cameras](integrations.md#cameras).
+
+## A value changed back, or two tools disagree
+
+FTC Dashboard, Panels, and Kinetic can all change the same value, and the last change wins: nothing arbitrates between them, so a change in one tool replaces a change in another. Tune in one tool at a time, and read the value on Kinetic's **Tunables** page after a change in another tool. A field from FTC Dashboard or Panels shows its source as a badge, and the FTC Dashboard ones say "Also editable in FTC Dashboard. The last change wins." See [Where a value comes from](tuning.md#where-a-value-comes-from).
+
+## Panels' or FTC Dashboard's values do not show in Kinetic
+
+Finding other tools' classes and keys has not been tested on a Control Hub yet, so check these first:
+
+- **`@Config` classes are missing from Tunables.** Call `Kinetic.tunablesFromAnnotations()` once at init. It scans in the background, so the fields appear a moment after init. A class that also has `@Disabled` is skipped, and `@Configurable` classes are not found by it. The simulator lists none, so register those classes with `Kinetic.tunables(...)` there.
+- **Panels' fields are missing.** Call `KineticPanels.configurables()` from `init`, not from a hook or a static block, so Panels has found its classes first. A field of a type Kinetic cannot tune yet (a boxed number, a list, a map, or a library object) is skipped with a warning in the robot log.
+- **A Panels graph is missing.** Only a telemetry line of the form `name: number` becomes a topic (`Telemetry/<name>`), for up to 64 names per OpMode, unless `KineticTelemetry.setNumberLines(false)` turned it off.
+- **NextFTC telemetry is missing.** `KineticNextFtc` is experimental and not yet hub-tested. Call `KineticNextFtc.telemetry()` once at init, and read Kinetic's lines in the robot log: one says when NextFTC's telemetry is not in the app or its names do not match.
+- **FTC Dashboard's drawing is missing.** Call `KineticAdapters.ftcDashboardPacket(packet)` with the packet you send, and check the **Overlays** tool on the Field widget: the layer may be turned off. The drawing is updated at most every 100 ms.
+
+The robot log lines are in **Logs & Recordings**, or `robotControllerLog.txt`. See [Connecting other libraries](integrations.md#connecting-other-libraries).
+
 ## A widget says a topic isn't published
 
 The robot is connected, but its code does not send the topic that card shows (or sends it only while a certain OpMode runs). Run that OpMode first. If the message stays, click **Choose topic** on the card and pick one of your robot's topics, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
