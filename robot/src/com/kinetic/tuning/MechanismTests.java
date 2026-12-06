@@ -4314,7 +4314,7 @@ public final class MechanismTests {
             }
             BurstRecord b = owner.lastBurst(cfg.name);
             if (b == null) {
-                put("countedVsFed", "skip", "Run BURST first: this check compares its feeds with the shot count.");
+                put("countedVsFed", "skip", "Run Burst first: this check compares its feeds with the shot count.");
                 return;
             }
             String result;

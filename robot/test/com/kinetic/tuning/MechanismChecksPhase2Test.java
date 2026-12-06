@@ -183,7 +183,7 @@ public class MechanismChecksPhase2Test {
     public void countedVsFedNeedsABurstFirst() throws Exception {
         Map<String, Object> r = checks(MechanismFlywheelTestsTest.flywheel("Fresh"), "countedVsFed");
         assertEquals("skip", result(r, "countedVsFed"));
-        assertTrue(message(r, "countedVsFed").contains("Run BURST first"));
+        assertTrue(message(r, "countedVsFed").contains("Run Burst first"));
     }
 
     @Test

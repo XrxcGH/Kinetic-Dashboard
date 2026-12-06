@@ -8,10 +8,10 @@ import { readRepo } from './bundle.mjs';
 const SRC = readRepo('robot/src/com/kinetic/tuning/MechanismTests.java');
 const strings = (src) => [...src.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
 
-test('no message string says BURST, except the one a library test locks', () => {
+test('no message string says BURST', () => {
   const said = strings(SRC).filter((s) => /\bBURST\b/.test(s) && s !== 'BURST');
-  // MechanismChecksPhase2Test asserts "Run BURST first" (robot/test is outside this lane), so it stays until that test changes too
-  assert.deepEqual(said, ['Run BURST first: this check compares its feeds with the shot count.']);
+  assert.deepEqual(said, []);
+  assert.match(SRC, /"Run Burst first: this check compares its feeds with the shot count\."/);
   assert.match(SRC, /"Burst needs setpoint, its Shot speed \(in "/);
   assert.match(SRC, /\(the Burst card suggests both\)/);
   assert.match(SRC, /did not count up during the burst/);
