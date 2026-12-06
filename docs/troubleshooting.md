@@ -265,6 +265,16 @@ On the **Apply** step of Drive Tuning, **Changed outside Kinetic** means the rob
 
 In **Write to your code**, **Changed in your code since Kinetic wrote it** is the same for your code files: Kinetic keeps your value unless you pick **Use Kinetic's value**. See [Apply](drive-tuning.md#apply).
 
+## The Pedro AutoTune bridge says Pedro's tuning page is open somewhere else
+
+Pedro Pathing's tuning server takes one client at a time. When another one is connected, Kinetic's bridge shows **Pedro's tuning page is open somewhere else** (Pedro's server closes the second connection with "A tuning client is already connected."). Close the other browser tab that has Pedro's tuning page open, then start the procedure again from **Choose a Pedro procedure**.
+
+If the bridge says **Kinetic could not reach Pedro's tuning server**, check that the robot code with Pedro's tuning library is running, that the laptop is on the robot's network, and that **Robot address** is the robot's address. The bridge is in the desktop app only, and in competition mode it sends nothing. See [Pedro Pathing 3 AutoTune bridge](drive-tuning.md#pedro-pathing-3-autotune-bridge).
+
+## Fetching a Road Runner file from the robot fails
+
+On the **Road Runner import** panel in Drive Tuning, **Fetch the forward ramp from the robot** (or the lateral or angular ramp) asks the Robot Controller's web server at port 8080 for `/tuning/<kind>/latest.json`, with a limit of 5 seconds for the robot to answer and 30 seconds for the whole download. Both the port and the route come from Road Runner's documentation, and Kinetic has not checked them on a robot. Any failure (no answer, a different port, a missing file, a file larger than 32 MiB, or an address that is not a plain host name or IP address) shows one sentence: **Download the file from the robot's /tuning page and open it here.** Do that: open Road Runner's own **/tuning** page in a browser, download the ramp file, and use **Open a file** in the panel. A plain web browser and competition mode show the same sentence, because Kinetic fetches only in the desktop app and never in competition mode. See [Road Runner import](drive-tuning.md#road-runner-import).
+
 ## Controllers
 
 Problems on the [Controllers](controllers.md) page:

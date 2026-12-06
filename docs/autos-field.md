@@ -41,7 +41,7 @@ Poses, paths, overlays, and routes are in one of two frames:
 | Frame | Origin | Axes | Range |
 |---|---|---|---|
 | `pedro` | The corner where the red alliance wall meets the audience side | +x from the red wall toward blue, +y away from the audience | 0 to 144 in |
-| `ftc` | The field center | +y from the red wall toward blue; +x at right angles to it (here, toward the audience) | -72 to 72 in |
+| `ftc` | The field center | +y from the red wall toward blue; +x at right angles to it (here, toward the audience). This is the FTC field coordinate system of the DECODE season; poses from the CENTERSTAGE and INTO THE DEEP seasons are turned 180 degrees from it | -72 to 72 in |
 
 Headings are radians, counter-clockwise, 0 along the frame's +x, and the two frames are turned 90 degrees from each other. Hover readouts, the measure tool, and the reference readout use the frame of the main robot, shown by the small x and y arrows on the field (in a corner for Pedro, at the center for FTC). How to name the frame in your code, and what the field does when the code names none, is in [Field frames](robot-api.md#field-frames).
 
