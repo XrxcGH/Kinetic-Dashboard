@@ -2796,6 +2796,8 @@ async function visitPage(page, combo, p, holder) {
     await closeDialogs(page);
   }
   if (p.id === 'settings' && combo.conn === 'competition') await visitCompetitionCard(page, combo, p);
+  // the Vision page; the competition combos do not list it, so they check its "proxy is off" line after Settings
+  if (p.id === 'vision' || (p.id === 'settings' && combo.conn === 'competition')) await visitVision(page, combo, p);
 }
 
 async function pool(items, n, fn) {
@@ -3296,4 +3298,100 @@ async function visitRecordingMarks(page, combo, p) {
     }
     if (before) await clickTab(before).catch(() => {});
   }
+}
+
+// ------------------------------------------------------------------------------------------------ Vision page
+/**
+ * The Vision page's tool visits (VISION-TOOLS-SPEC §4.6; item 7c plan S13, correction C9): each tool step appends one
+ * entry { id, state, run(page, combo, p, kit) }, run by visitVision in the connected, idle combos after the Limelight
+ * card, one audit step each (`state` names it).  `kit` holds the helpers a visit needs: { settle, captureHere,
+ * closeDialogs, scrollToEl, goPage, sleep }.
+ */
+export const VISION_TOOL_VISITS = [];
+
+/**
+ * Vision page (item 7c plan S13).  In the connected, idle combos: the Limelight card with the fake Limelight's status,
+ * pipelines, and results (the default simulator runs FakeLimelightApi behind Kinetic's /limelight/api proxy), then the
+ * Switch dialog opened and cancelled (never confirmed: every combo shares one simulator), then each VISION_TOOL_VISITS
+ * entry.  In the competition combos (called after Settings, because they do not list the page): the card's "proxy is
+ * off" line.
+ */
+async function visitVision(page, combo, p) {
+  const CARD = 'section[aria-label="Limelight"]';
+  if (combo.conn === 'competition') {
+    const vision = readPages().find((x) => x.id === 'vision');
+    if (!vision) return;
+    const state = 'Competition mode: Limelight proxy is off';
+    await step(combo, vision, state, async () => {
+      await closeDialogs(page);
+      await goPage(page, vision);
+      await page
+        .waitForFunction((s) => /proxy is off/i.test(document.querySelector(`${s} [data-ll="off"]`)?.textContent || ''), { timeout: 8000 }, CARD)
+        .catch(() => {
+          throw new Error('The Limelight card does not say that its proxy is off in competition mode');
+        });
+      await settle(page, 300);
+      await captureHere(page, combo, vision, state);
+    });
+    return;
+  }
+  if (combo.conn !== 'connected' || combo.run) return;
+  const cardState = 'Limelight: status, pipelines, and results';
+  const shown = await step(combo, p, cardState, async () => {
+    await closeDialogs(page);
+    const ok = await page
+      .waitForFunction(
+        (s) =>
+          !!document.querySelector(`${s} [data-ll="status"]`) &&
+          document.querySelectorAll(`${s} .vp-pipe`).length > 0 &&
+          !!document.querySelector(`${s} [data-ll="results"] .sp-stats`),
+        { timeout: 12000 },
+        CARD,
+      )
+      .then(() => true)
+      .catch(() => false);
+    if (!ok) {
+      const why = await page.evaluate((s) => (document.querySelector(s)?.textContent || 'no Limelight card on the page').replace(/\s+/g, ' ').trim().slice(0, 240), CARD);
+      throw new Error(`The Limelight card did not show the fake Limelight's status, pipelines, and results: ${why}`);
+    }
+    await scrollToEl(page, CARD);
+    await settle(page, 300);
+    const seen = await page.evaluate((s) => {
+      const card = document.querySelector(s);
+      const stats = [...card.querySelectorAll('[data-ll="status"] .sp-stat')].map((x) => `${x.querySelector('.k')?.textContent}=${x.querySelector('.v')?.textContent}`);
+      return { stats, pipelines: card.querySelectorAll('.vp-pipe').length, tagRows: card.querySelectorAll('.vp-table tbody tr').length };
+    }, CARD);
+    log(`Vision: Limelight card in ${combo.label}: ${seen.stats.join(', ')}; ${seen.pipelines} pipelines; ${seen.tagRows} tag rows`);
+    await captureHere(page, combo, p, cardState);
+  });
+  if (shown) {
+    const dialogState = 'Limelight: Switch dialog (cancelled)';
+    await step(combo, p, dialogState, async () => {
+      const opened = await page.evaluate((s) => {
+        const b = [...document.querySelectorAll(`${s} .vp-pipe button`)].find((x) => !x.disabled);
+        b?.click();
+        return !!b;
+      }, CARD);
+      if (!opened) throw new Error('No pipeline on the Limelight card has a Switch button');
+      await page.waitForFunction(() => /Robot code may switch it back/.test(document.querySelector('.modal[aria-modal="true"]')?.textContent || ''), { timeout: 5000 });
+      await settle(page, 250);
+      await captureHere(page, combo, p, dialogState);
+      // Cancel, never Switch
+      const cancelled = await page.evaluate(() => {
+        const b = [...document.querySelectorAll('.modal[aria-modal="true"] button')].find((x) => (x.textContent || '').trim() === 'Cancel');
+        b?.click();
+        return !!b;
+      });
+      if (!cancelled) await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('.modal[aria-modal="true"]'), { timeout: 3000 });
+    });
+  }
+  const kit = { settle, captureHere, closeDialogs, scrollToEl, goPage, sleep };
+  for (const t of VISION_TOOL_VISITS) {
+    await step(combo, p, t.state, async () => {
+      await closeDialogs(page);
+      await t.run(page, combo, p, kit);
+    });
+  }
+  await closeDialogs(page);
 }

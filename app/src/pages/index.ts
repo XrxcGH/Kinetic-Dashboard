@@ -14,6 +14,8 @@ import TestDayPage from './TestDayPage';
 import PracticePage from './PracticePage';
 import ShooterPage from './ShooterPage';
 import { useShooterPageRelevant } from './shooter/shooterSources';
+import VisionPage from './VisionPage';
+import { useVisionPageRelevant } from './vision/visionSources';
 import AutosPage from './AutosPage';
 import AutoBuilderPage from '../autobuilder/AutoBuilderPage';
 import DriveTuningPage from './DriveTuningPage';
@@ -55,6 +57,15 @@ export const pages: PageDef[] = [
     section: 'Tune',
     component: ShooterPage,
     hint: 'Camera and aim readout, shot table, and flywheel tuning (listed when the robot has them)',
+    optional: true,
+  },
+  {
+    id: 'vision',
+    label: 'Vision',
+    icon: '◉',
+    section: 'Tune',
+    component: VisionPage,
+    hint: 'Cameras, Limelight pipelines, detections, and vision health (listed when the robot has a camera or vision)',
     optional: true,
   },
   { id: 'autos', label: 'Autos & Field', icon: '⌖', section: 'Tune', component: AutosPage, hint: 'Pick a route, run the auto, and watch the robot on the field' },
@@ -105,20 +116,33 @@ export function usePageVisibility(id: string): PageVisibility {
 }
 
 /**
+ * Whether each optional page applies to the robot, by page id: Shooter & Vision (a camera, vision, a shot table, or a
+ * flywheel) and Vision (a vision-role topic or a camera).  An optional page without an entry is always listed.  Each
+ * hook runs on every render, in this order.
+ */
+const RELEVANCE: Record<string, () => boolean> = {
+  shooter: useShooterPageRelevant,
+  vision: useVisionPageRelevant,
+};
+const RELEVANCE_IDS = Object.keys(RELEVANCE);
+
+/**
  * The pages to list in the navigation, in order.  An optional page is listed when it applies to the robot (or its
  * visibility is "show"), and always while it is the page on screen (`activeId`), so the current page never vanishes.
  */
 export function useNavPages(activeId?: string): PageDef[] {
   const vis = useSyncExternalStore(subscribeVisibility, () => visibility);
-  const shooter = useShooterPageRelevant();
+  // a fixed list of hooks, called in the same order on every render
+  const relevant = RELEVANCE_IDS.map((id) => (RELEVANCE[id]() ? '1' : '0')).join('');
   return useMemo(
     () =>
       pages.filter((p) => {
         if (!p.optional || p.id === activeId) return true;
         const v = vis[p.id] ?? 'auto';
         if (v !== 'auto') return v === 'show';
-        return p.id === 'shooter' ? shooter : true;
+        const at = RELEVANCE_IDS.indexOf(p.id);
+        return at < 0 ? true : relevant[at] === '1';
       }),
-    [vis, shooter, activeId],
+    [vis, relevant, activeId],
   );
 }

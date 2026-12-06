@@ -1,11 +1,5 @@
 [
   {
-    "file": "app/src/dashboard/WidgetGallery.tsx",
-    "rule": "sentence-case",
-    "text": "Field & Vision",
-    "reason": "A WidgetCategory union value (dashboard/types.ts) used as an id in CATEGORY_ORDER; the gallery shows it through CATEGORY_LABEL as \"Field & vision\""
-  },
-  {
     "file": "app/src/widgets/basic/RobotStatusWidget.tsx",
     "rule": "sentence-case",
     "text": "X Ready",
