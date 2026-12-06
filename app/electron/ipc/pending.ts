@@ -9,7 +9,6 @@
 //
 // Built by:  fs.writeTemp, tools.findAdvantageScope -> item 11 S11 (files.ts, tools.ts)
 //            stats.fetch, stats.cacheClear -> item 11 S22; stats.eventsKey* -> item 11 S24 (stats.ts)
-//            rrTuning.* -> item 10 S42a (rrTuning.ts)
 //            cad.* -> item 8 S9 (cad.ts)
 //            template.* -> item 9 S14 (template.ts)
 //            recorderVideo.* -> item 7c S32 (video.ts)
@@ -31,8 +30,6 @@ export const PENDING_HANDLERS = {
   'stats.eventsKeyStatus': pending,
   'stats.eventsKeySet': pending,
   'stats.eventsKeyRemove': pending,
-  // --- rrTuning ---
-  'rrTuning.fetch': pending,
   // --- cad ---
   'cad.import': pending,
   'cad.reprocess': pending,
