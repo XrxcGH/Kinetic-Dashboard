@@ -1,6 +1,6 @@
-/* 3D Field page (item 8 plan S14). The view card takes the room left beside the side panels (under them on a narrow
-   page area); the 3D canvas fills its box, and the labels are DOM chips over it (field/3d/labels.ts). Theme tokens
-   only, so both modes and custom theme colors follow. */
+/* 3D Field page (item 8 plan S14). The view card takes the room the window leaves beside the side panels (under them
+   on a narrow page area); the 3D canvas fills its box, and the labels are DOM chips over it (field/3d/labels.ts). Theme
+   tokens only, so both modes and custom theme colors follow. */
 .f3-page {
   container: f3-page / inline-size;
 }
@@ -14,6 +14,22 @@
 @container f3-page (min-width: 860px) {
   .f3-body {
     grid-template-columns: minmax(0, 1fr) 272px;
+  }
+  /* Beside the view, the side column adds no height to the row (size containment), so the row, and with it the 3D
+     view, is as tall as the window leaves (or the view card's own minimum), never as tall as a long side panel (a long
+     Points of interest list, the layers). The column scrolls on its own instead, and its panels keep their height.
+     Its box reaches 6 px past the column on the left and 8 px on the top and bottom (the panels' shadows), and 14 px
+     into the page padding on the right (the scroll bar's 12 px gutter), so the panels stay 272 px wide and nothing is
+     cut. */
+  .f3-side {
+    contain: size;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    margin: -8px -14px -8px -6px;
+    padding: 8px 2px 8px 6px;
+  }
+  .f3-side > * {
+    flex: none;
   }
 }
 .f3-view-card {
