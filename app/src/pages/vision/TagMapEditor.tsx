@@ -186,7 +186,7 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
     <Modal
       title="Tag map"
       onClose={onClose}
-      width="min(1040px, 96vw)"
+      width="min(1040px, calc((100vw - 32px) / var(--css-zoom, 1)))"
       actions={
         <>
           {fmapActions().length > 0 && <FmapButtons layout={merged} teamTags={teamTags} onImport={setTags} />}
