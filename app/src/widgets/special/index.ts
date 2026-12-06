@@ -15,6 +15,7 @@ import { tunableListWidget } from './TunablesWidget';
 import { mechanismsWidget } from './MechanismWidgets';
 import { hubHealthWidget } from './HubHealthWidget';
 import { linkPowerWidget } from './LinkPowerWidget';
+import { wheelVectorsWidget } from './WheelVectorsWidget';
 
 export const specialWidgets: WidgetDefinition[] = [
   fieldWidget,
@@ -29,6 +30,7 @@ export const specialWidgets: WidgetDefinition[] = [
   mecanumWidget,
   odometryWidget,
   robotSpeedWidget,
+  wheelVectorsWidget,
   mechanismsWidget,
   inputGroup,
   tunableListWidget,
