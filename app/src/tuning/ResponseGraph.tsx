@@ -130,7 +130,7 @@ export function ResponseGraph(p: ResponseGraphProps) {
     else if (hasOut) axes.push({ ...axis('out', 1), grid: { show: false } });
     const opts: uPlot.Options = {
       width: Math.max(100, el.clientWidth),
-      height: Math.max(80, el.clientHeight),
+      height: Math.max(60, el.clientHeight),
       pxAlign: false,
       cursor: { drag: { x: false, y: false } },
       legend: { show: false },
@@ -147,7 +147,16 @@ export function ResponseGraph(p: ResponseGraphProps) {
     const data: uPlot.AlignedData = series.map(() => []) as unknown as uPlot.AlignedData;
     const u = new uPlot(opts, data, el);
     plotRef.current = u;
+    // Follow the box in the observer callback itself, which runs before the next paint: going through React state
+    // took a frame, so a box that shrank (a row appearing under the graph) showed the plot sticking out for a frame.
+    const ro = new ResizeObserver(() => {
+      const w = Math.max(100, el.clientWidth);
+      const h = Math.max(60, el.clientHeight);
+      if (w !== u.width || h !== u.height) u.setSize({ width: w, height: h });
+    });
+    ro.observe(el);
     return () => {
+      ro.disconnect();
       u.destroy();
       plotRef.current = null;
     };
