@@ -1,0 +1,250 @@
+/* 3D Field page (item 8 plan S14). The view card takes the room left beside the side panels (under them on a narrow
+   page area); the 3D canvas fills its box, and the labels are DOM chips over it (field/3d/labels.ts). Theme tokens
+   only, so both modes and custom theme colors follow. */
+.f3-page {
+  container: f3-page / inline-size;
+}
+.f3-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+@container f3-page (min-width: 860px) {
+  .f3-body {
+    grid-template-columns: minmax(0, 1fr) 272px;
+  }
+}
+.f3-view-card {
+  min-height: 0;
+}
+.f3-view-card > .f3-view-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ---------------------------------------------------------------- toolbar */
+.f3-toolbar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.seg.f3-views {
+  flex-wrap: wrap;
+}
+.f3-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+}
+.f3-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.f3-field input[type='range'] {
+  width: 120px;
+}
+.f3-fov-value {
+  min-width: 4ch;
+  color: var(--text);
+}
+.f3-save-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.f3-save-form .input {
+  width: 160px;
+}
+
+/* ---------------------------------------------------------------- notes (state: icon and words) */
+.f3-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.f3-notes:empty {
+  display: none;
+}
+.f3-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.f3-note svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+/* ---------------------------------------------------------------- the 3D view */
+.f3-view {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 320px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--field-bg, var(--bg-2));
+}
+.f3-view[hidden] {
+  display: none;
+}
+.f3-view > canvas {
+  position: absolute;
+  inset: 0;
+}
+.f3-view > canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+.f3-labels {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.f3-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  border: 1px solid;
+  border-radius: var(--radius-sm);
+  font: 600 12px/1 var(--font-ui, system-ui, sans-serif);
+  white-space: nowrap;
+}
+.f3-label[hidden] {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- WebGL2 missing */
+.f3-missing {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.f3-steps {
+  margin: 0;
+  padding-left: 22px;
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+/* ---------------------------------------------------------------- side panels */
+.f3-side {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.f3-robot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.f3-robot p {
+  margin: 0;
+}
+.f3-robot-title {
+  color: var(--text);
+  font-weight: 600;
+}
+.f3-robot-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.f3-robot-line svg {
+  flex: none;
+  margin-top: 1px;
+}
+.f3-robot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.f3-layers {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.f3-layer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  color: var(--text);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.f3-layer input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.f3-r704 {
+  margin: 0;
+}
+.f3-loading {
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- help */
+.f3-help {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.f3-help p {
+  margin: 0;
+}
+.f3-keys {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+.f3-keys th,
+.f3-keys td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.f3-keys th {
+  color: var(--text-2);
+  font-weight: 600;
+}
+.f3-keys td:first-child {
+  white-space: nowrap;
+}

@@ -458,7 +458,8 @@ async function launch() {
     executablePath: exe,
     headless: !HEADFUL,
     defaultViewport: null,
-    args: ['--hide-scrollbars', '--force-color-profile=srgb', '--font-render-hinting=none', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--no-first-run'],
+    // SwiftShader: headless Chrome renders WebGL (the 3D Field page, item 8 C14) on the CPU; it applies to every page.
+    args: ['--hide-scrollbars', '--force-color-profile=srgb', '--font-render-hinting=none', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--no-first-run', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
   });
   return { browser, exe };
 }
@@ -2738,6 +2739,43 @@ async function reloadApp(page, combo, { firstPage = false } = {}) {
   }
 }
 
+/**
+ * 3D Field (item 8 plan S14, C14): walks the states the page registers on window.__kinetic3d (pages/field3d/
+ * auditStates.ts) in their order, enters each, and captures it. Later ROBOT3D steps add their states in their own files,
+ * never here. A state counts only once a rendered frame is confirmed (sample() reads back a grid of pixels from a frame
+ * drawn right then: one color means a blank canvas); if the view could not start, the page's message is reported.
+ */
+async function visitField3d(page, combo, p) {
+  const ready = await page
+    .waitForFunction(() => !!window.__kinetic3d || !!document.querySelector('[data-f3-missing]'), { timeout: 15000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!ready) {
+    errors.push({ combo: combo.label, where: `${p.label} › states`, message: 'window.__kinetic3d is missing (a production build, or the 3D view did not load): no 3D state was laid out' });
+    return;
+  }
+  const missing = await page.evaluate(() => document.querySelector('[data-f3-missing]')?.textContent?.trim() || '');
+  if (missing) {
+    errors.push({ combo: combo.label, where: `${p.label} › 3D view`, message: `The 3D view did not start in this browser; the page showed: ${missing.slice(0, 240)}` });
+    return;
+  }
+  const names = await page.evaluate(() => window.__kinetic3d.listStates());
+  // Each state needs a frame WebGL drew in; one flat color is fine for a single view (a Robot camera can sit against a
+  // wall), but at least one state has to show more than one color, or the canvas is blank.
+  let colorful = false;
+  for (const name of names) {
+    await step(combo, p, name, async () => {
+      if (!(await page.evaluate((n) => window.__kinetic3d.enter(n), name))) throw new Error(`The 3D Field state "${name}" could not be entered`);
+      await settle(page, 250);
+      const s = await page.evaluate(() => window.__kinetic3d.sample());
+      if (!(s.calls > 0)) throw new Error(`No rendered 3D frame in "${name}" (status ${s.status}, ${s.calls} draw calls): is SwiftShader available?`);
+      if (s.distinct > 1) colorful = true;
+      await capture(page, combo, p, name, { shotAlways: true });
+    });
+  }
+  if (names.length && !colorful) errors.push({ combo: combo.label, where: `${p.label} › 3D view`, message: 'Every 3D state showed one flat color: the canvas looks blank (is SwiftShader available?)' });
+}
+
 /** Pages whose visit function goes through their tabs and panels itself, so the generic tab and view-switch visits skip them. */
 const OWN_TABS = new Set(['code', 'editor']);
 
@@ -2775,6 +2813,7 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'practice') await visitPractice(page, combo, p);
   if (p.id === 'code') await visitCodeDeploy(page, combo, p);
   if (p.id === 'editor') await visitEditor(page, combo, p);
+  if (p.id === 'field3d') await visitField3d(page, combo, p);
   if (p.id === 'dashboard' && combo.sidePanel) await visitSidePanel(page, combo, p);
   if (combo.shellMenus) await visitMenus(page, combo, p);
   if (combo.deep) {

@@ -54,7 +54,9 @@
         "app/src/pages/{DriverPage,ControllersPage,TestDayPage,PracticePage,AutosPage,ShooterPage}.tsx",
         "app/src/pages/{driver,testday,autos,shooter}/**",
         "app/src/controllers/**",
-        "app/src/practice/**"
+        "app/src/practice/**",
+        "app/src/pages/Field3dPage.tsx",
+        "app/src/pages/field3d/**"
       ]
     },
     {

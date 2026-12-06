@@ -99,6 +99,13 @@ const NAV_ICONS: Record<string, ReactNode> = {
       <path {...S} d="M8.6 3.2a6.2 6.2 0 0 1 5.4 5.6M11.8 8.2l2.2.6.6-2.2" />
     </>
   ),
+  // 3D Field: a cube (the field and the robot in 3D).
+  field3d: (
+    <>
+      <path {...S} d="M8 1.8 13.6 5v6L8 14.2 2.4 11V5L8 1.8Z" />
+      <path {...S} d="M2.4 5 8 8.2 13.6 5M8 8.2v6" />
+    </>
+  ),
   // Code Editor: a code window with brackets.
   editor: (
     <>
