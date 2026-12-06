@@ -119,6 +119,11 @@ export interface DrivePageState {
   /** Inch and volt values later tests reuse (analyze.ts TestAnalysis.canon). */
   canon: Record<string, number>;
   armed: ArmedTest | null;
+  /**
+   * The FEEDBACK refine the student started (item 10 S47; tuning/drive/feedbackSearch.ts): it starts from the best
+   * trial up to run `startAfterId`; the gain history itself is the FEEDBACK runs above.  Null: not refining.
+   */
+  refine: { startAfterId: number } | null;
 
   // Apply and Confirm
   targetLog: Record<string, TargetLog>;
@@ -149,6 +154,7 @@ const initial: DrivePageState = {
   acceptedVariants: {},
   canon: {},
   armed: null,
+  refine: null,
   targetLog: {},
   applyTime: null,
   deployed: false,
@@ -180,6 +186,7 @@ const PROFILE_WORK: Partial<DrivePageState> = {
   deployed: false,
   selectedTest: null,
   armed: null,
+  refine: null,
 };
 
 export const drivePage = {
@@ -293,6 +300,13 @@ export const drivePage = {
       if (prev.codeBefore !== undefined) next.codeBefore = prev.codeBefore;
       return { targetLog: { ...s.targetLog, [id]: next } };
     });
+  },
+  /** Starts the FEEDBACK refine from the trials up to run `startAfterId` (never on by default). */
+  startRefine(startAfterId: number): void {
+    useDrivePage.setState({ refine: { startAfterId } });
+  },
+  stopRefine(): void {
+    useDrivePage.setState({ refine: null });
   },
   addValidation(rec: ValidationRecord): void {
     useDrivePage.setState((s) => ({ validations: [...s.validations, rec].slice(-40) }));

@@ -1388,3 +1388,99 @@ rect.dt-dg-loc {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* ------------------------------------------------------------------------------------------------ gain history (d2-refine, item 10 S47) */
+.dt-gh {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--panel);
+}
+.dt-gh > .dt-sub-title {
+  margin: 0;
+}
+.dt-gh-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.dt-gh-item {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+}
+.dt-gh-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+  list-style-position: inside;
+}
+.dt-gh-summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm, 8px);
+}
+.dt-gh-name {
+  font-size: 13.5px;
+  font-weight: 650;
+}
+.dt-gh-summary .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  white-space: normal;
+}
+.dt-gh-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0 var(--space-3) var(--space-3);
+}
+.dt-gh-gains {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  font-size: 12.5px;
+  min-width: 0;
+}
+.dt-gh-gains > div {
+  min-width: 0;
+}
+.dt-gh-gains dt {
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.dt-gh-gains dd {
+  margin: 0;
+}
+.dt-gh-table td {
+  overflow-wrap: anywhere;
+}
+.dt-gh-refine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+.dt-gh-refine-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 650;
+}

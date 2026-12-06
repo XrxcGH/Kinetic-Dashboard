@@ -21,11 +21,14 @@ import {
   changedOutside,
   changeText,
   commentFor,
+  factoryProblem,
+  followerFactory,
   getProjectValue,
   isProjectJson,
   parseCurrent,
   sameValue,
   targetEdit,
+  TEAM_FOLLOWER_PROFILES,
   targetKey,
   targetsForKey,
   valueText,
@@ -43,19 +46,6 @@ interface Row {
   target: DriveTarget | null;
 }
 
-/** The follower factory for Rebuild now: Pedro's Constants.createFollower, found from the config anchors. */
-function defaultFactory(targets: readonly DriveTarget[], anchors: Record<string, { runtime: string }> | undefined): string {
-  for (const t of targets) {
-    if (t.applies !== 'rebuild' || !t.runtime) continue;
-    const anchor = Object.values(anchors ?? {}).find((a) => a.runtime && t.runtime!.path.startsWith(a.runtime));
-    if (anchor) {
-      const cls = anchor.runtime.replace(/\.[a-z]\w*$/, '');
-      return `${cls}#createFollower`;
-    }
-  }
-  return '';
-}
-
 export function ApplyStep({ gate, testActive }: { gate: DriveGate; testActive: boolean }) {
   const state = useDrivePage((s) => s);
   const targets = useTargets();
@@ -65,7 +55,11 @@ export function ApplyStep({ gate, testActive }: { gate: DriveGate; testActive: b
   const [preview, setPreview] = useState<TargetEditResult[] | null>(null);
   const [ownership, setOwnership] = useState<Record<string, 'keepYours' | 'useKinetic'>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [factory, setFactory] = useState(() => defaultFactory(targets, state.project?.detect.anchors));
+  // The factory Rebuild now uses: the one typed on Setup, else Kinetic's suggestion from the code (Pedro Pathing 3 and
+  // 2.x createFollower, Road Runner 1.0 new MecanumDrive or TankDrive; applyModel.ts followerFactory).
+  const guess = useMemo(() => followerFactory(state.profile, state.setup?.drive ?? 'mecanum', targets, state.project?.detect.anchors), [state.profile, state.setup?.drive, targets, state.project]);
+  const [factory, setFactory] = useState(() => state.setup?.followerFactory || guess.factory);
+  const teamFollower = !!state.profile && TEAM_FOLLOWER_PROFILES.includes(state.profile);
 
   const rows: Row[] = useMemo(() => {
     const out: Row[] = [];
@@ -320,17 +314,23 @@ export function ApplyStep({ gate, testActive }: { gate: DriveGate; testActive: b
         </div>
         {!gate.ready && <p className="dt-small-note">{gate.text}</p>}
         {!liveRows.length && rows.length > 0 && <p className="dt-small-note">None of these values can change on the running robot.</p>}
-        {needsRebuild && (
-          <div className="dt-rebuild">
-            <label className="dt-field">
-              <span>Follower factory (package.Class#method)</span>
-              <input className="input small mono" value={factory} onChange={(e) => setFactory(e.target.value)} spellCheck={false} />
-            </label>
-            <button type="button" className="btn small" disabled={!canLive || !factory.trim() || rebuilding || !!busy} onClick={() => void rebuild()}>
-              <LineIcon className="dt-ic" d={LINE_ICONS.revert} size={14} />
-              {rebuilding || busy === 'rebuild' ? 'Rebuilding…' : 'Rebuild now'}
-            </button>
-          </div>
+        {(needsRebuild || teamFollower) && (
+          <>
+            <div className="dt-rebuild" data-rebuild>
+              <label className="dt-field">
+                <span>Follower factory (package.Class#method or new package.Class)</span>
+                <input className="input small mono" value={factory} onChange={(e) => setFactory(e.target.value)} spellCheck={false} />
+              </label>
+              <button type="button" className="btn small" disabled={!canLive || !!factoryProblem(factory) || rebuilding || !!busy} onClick={() => void rebuild()}>
+                <LineIcon className="dt-ic" d={LINE_ICONS.revert} size={14} />
+                {rebuilding || busy === 'rebuild' ? 'Rebuilding…' : 'Rebuild now'}
+              </button>
+            </div>
+            <p className="dt-small-note" data-rebuild-note>
+              {needsRebuild ? 'Some values take effect only after Rebuild now. ' : 'Runs that go through your own follower or drive use the one Rebuild now builds. '}
+              {guess.text}
+            </p>
+          </>
         )}
       </section>
 

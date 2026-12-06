@@ -89,6 +89,12 @@ export interface DriveSetup {
   pedro2Mode: Pedro2Mode | null;
   /** Pedro Pathing 2.x robot mass in kilograms, as typed (FollowerConstants.mass); empty: not set. */
   massKg: string;
+  /**
+   * The team's follower factory for testRebuild ("pkg.Class#method" or "new pkg.Class"), as typed (an emptied field
+   * stays empty on Setup); undefined: Kinetic's suggestion from the code (applyModel.ts followerFactory).  Optional, so
+   * setups made elsewhere stay valid.
+   */
+  followerFactory?: string;
 }
 
 /** A blank setup for a drive and localizer: every name empty, every motor FORWARD, the hub flat with USB forward. */

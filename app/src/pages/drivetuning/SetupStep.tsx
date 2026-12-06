@@ -11,7 +11,9 @@ import { hubFirmwareStatus } from '../../robot/hubs';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import { PathText } from '../../components/pageKit';
 import { errorText, listText, plural } from '../../lib/text';
-import { APPLIES_SHORT, isProjectJson, targetKey, valueText } from './applyModel';
+import { APPLIES_SHORT, factoryProblem, followerFactory, isProjectJson, TEAM_FOLLOWER_PROFILES, targetKey, valueText } from './applyModel';
+import { notify } from '../../components/toast';
+import { testSession, useTestSession } from '../../robot/testSession';
 import { pedro2Map, type Pedro2Mode } from '../../tuning/drive/profiles';
 import { CornerDiagram } from './CornerDiagram';
 import { initialSetup, previewCode, readProject, resolvedTargets, useDevices } from './driveData';
@@ -135,6 +137,10 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
   const checks = useMemo(() => (setup ? hardwareCheck(setup, devices) : []), [setup, devices]);
   const firmware = useMemo(() => (devices ? hubFirmwareStatus(devices) : null), [devices]);
   const motorNames = useMemo(() => (devices ?? []).filter((d) => d.type === 'DcMotor').map((d) => d.name), [devices]);
+  // The team's follower (rr1, Pedro 2.x, Pedro 3): the factory testRebuild builds it with, suggested from the code.
+  const guess = useMemo(() => followerFactory(profile, setup?.drive ?? 'mecanum', targets.targets, project?.detect.anchors), [profile, setup?.drive, targets, project]);
+  const rebuilding = useTestSession((s) => s.rebuilding);
+  const [building, setBuilding] = useState(false);
 
   if (!setup) return null;
   const edit = (patch: Partial<DriveSetup>) => {
@@ -427,6 +433,29 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
         </ul>
       </section>
 
+      {profile && TEAM_FOLLOWER_PROFILES.includes(profile) && (
+        <FollowerCard
+          factory={setup.followerFactory ?? guess.factory}
+          text={guess.text}
+          profile={profile}
+          canBuild={gate.ready && !testActive && !rebuilding && !building}
+          gateText={gate.ready ? null : gate.text}
+          busy={rebuilding || building}
+          onChange={(v) => edit({ followerFactory: v })}
+          onBuild={async (f) => {
+            setBuilding(true);
+            try {
+              await testSession.rebuild(f);
+              notify('The robot built your follower. Runs through your own follower use it until you build it again.', 'ok', { timeoutMs: 3500 });
+            } catch (e) {
+              notify(`The robot could not build your follower: ${errorText(e)}`, 'err');
+            } finally {
+              setBuilding(false);
+            }
+          }}
+        />
+      )}
+
       <SafetyCard gate={gate} batteryV={batteryV} firmware={firmware} checked={safetyChecked} onCheck={(v) => drivePage.update({ safetyChecked: v, ...(v ? {} : { setupDone: false }) }, testActive)} />
 
       <div className="dt-actions dt-actions-end">
@@ -452,5 +481,71 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
         </button>
       </div>
     </div>
+  );
+}
+
+/** The team's follower: the factory the robot builds it with (testRebuild), and Build it on the robot. */
+function FollowerCard({
+  factory,
+  text,
+  profile,
+  canBuild,
+  gateText,
+  busy,
+  onChange,
+  onBuild,
+}: {
+  factory: string;
+  text: string;
+  profile: string;
+  canBuild: boolean;
+  gateText: string | null;
+  busy: boolean;
+  onChange(v: string): void;
+  onBuild(f: string): void;
+}) {
+  const id = useId();
+  const problem = factory.trim() ? factoryProblem(factory) : null;
+  const uses =
+    profile === 'rr1'
+      ? 'Feedback tuning and the validation runs that go through your Road Runner drive use the drive the robot builds here.'
+      : profile === 'pedro2'
+        ? 'The validation runs that go through your Pedro Pathing follower use the follower the robot builds here.'
+        : 'The validation runs that go through your Pedro Pathing follower use the follower the robot builds here, and so do the values that take effect on a rebuild.';
+  return (
+    <section className="dt-card" aria-labelledby={`${id}-t`} data-follower-card>
+      <h3 id={`${id}-t`} className="dt-card-title">
+        Your follower
+      </h3>
+      <p className="dt-small-note">{uses} Build it again after you deploy new code.</p>
+      <div className="dt-rebuild">
+        <label className="dt-field">
+          <span>Follower factory (package.Class#method or new package.Class)</span>
+          <input
+            className="input small mono"
+            value={factory}
+            onChange={(e) => onChange(e.target.value)}
+            spellCheck={false}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={`${id}-note`}
+            data-follower-factory
+          />
+        </label>
+        <button type="button" className="btn small" disabled={!canBuild || !!factoryProblem(factory)} onClick={() => onBuild(factory.trim())} data-follower-build>
+          <LineIcon className="dt-ic" d={LINE_ICONS.revert} size={14} />
+          {busy ? 'Building…' : 'Build it on the robot'}
+        </button>
+      </div>
+      <p id={`${id}-note`} className="dt-small-note">
+        {text}
+      </p>
+      {problem && (
+        <p className="dt-inline-note dt-note-warn" role="alert">
+          <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={14} />
+          {problem}
+        </p>
+      )}
+      {gateText && <p className="dt-small-note">{gateText}</p>}
+    </section>
   );
 }

@@ -184,5 +184,114 @@ function seed(step: DriveStepId): string {
   return 'ok';
 }
 
-const G = globalThis as typeof globalThis & { __kineticAudit?: unknown; __kineticDriveTuningSeed?: (step: DriveStepId) => string };
+// --- d2-refine (item 10 S47; audit.mjs visitDriveResults) ---
+// window.__kineticDriveResultsSeed(state) lays out the FEEDBACK and Pedro Pathing 2.x result cards and the gain history
+// on Run tests, from made-up runs (nothing is sent to a robot): "rr1-feedback", Road Runner 1.0's FEEDBACK through the
+// team's drive (TeamFeedback-shaped results, along-track "Not measured") with three trials and the refine's proposal;
+// "kinetic-feedback", the Kinetic follower's FEEDBACK with three trials whose overshoot and settling come from the
+// samples, before the refine starts; "pedro2-loop", a Pedro Pathing 2.x PIDF_LOOP drive-loop result (read-only until H3).
+
+/** A TeamFeedback run: smaller overshoot and quicker settling with better gains (`q`, 1 = the first trial). */
+function rrFeedbackRun(gains: Record<string, number>, q: number): TestRun {
+  const rows: number[][] = [];
+  for (let i = 0; i <= 240; i++) {
+    const t = i * 0.02;
+    const leg = t < 2.4 ? 0 : 1;
+    rows.push([t, 0, leg, q * 0.6 * Math.cos(t * 1.7), q * 0.3 * Math.sin(t * 2.3), q * 1.4 * Math.sin(t * 1.2), q * 0.4 * Math.sin(t * 2.9)]);
+  }
+  const pass = (k: number, direction: 'out' | 'back') => ({
+    leg: k,
+    direction,
+    endErrorXIn: (direction === 'out' ? 0.3 : -0.3) * q,
+    endErrorYIn: -0.1 * q,
+    endErrorHeadingDeg: 0.6 * q,
+    moveS: 2.2,
+    peakCrossIn: 0.9 * q,
+    rmsCrossIn: 0.38 * q,
+    peakHeadingDeg: 2.4 * q,
+    rmsHeadingDeg: 1.1 * q,
+    overshootIn: 0.8 * q,
+    settleS: q > 0.9 && direction === 'back' ? null : 0.9 + 0.7 * q,
+    samples: 110,
+  });
+  const values = { follower: 'rr1', followerClass: 'MecanumDrive', drive: 'mecanum', gains, gainsBefore: gains, passes: [pass(0, 'out'), pass(1, 'back')], poseReset: true };
+  return { test: 'FEEDBACK', ok: true, message: null, values, columns: ['t', 'phase', 'leg', 'ex', 'ey', 'eh', 'cross'], rows };
+}
+
+/** A Kinetic follower FEEDBACK run: out 64 in and back; each pass passes its end by `over` in and settles. */
+function kineticFeedbackRun(over: number): TestRun {
+  const rows: number[][] = [];
+  const D = 64;
+  const dur = 2.2;
+  const hold = 0.6;
+  let t = 0;
+  const passes: Record<string, number>[] = [];
+  for (let k = 0; k < 2; k++) {
+    const from = k === 0 ? 0 : D;
+    const to = k === 0 ? D : 0;
+    for (let j = 0; j <= (dur + hold) / 0.02; j++) {
+      const tp = j * 0.02;
+      const u = Math.min(1, tp / dur);
+      const ref = from + (to - from) * (u * u * (3 - 2 * u));
+      const bump = tp > dur ? over * Math.exp(-(tp - dur) * 5) * Math.sign(to - from) : 0;
+      const meas = from + (to - from) * u + bump;
+      rows.push([t, 0, 0, ref, 0, 0, ref - meas, 0.3 * over * Math.sin(tp * 3), 0.8 * over * Math.sin(tp * 2)]);
+      t += 0.02;
+    }
+    passes.push({ pass: k, peakAlongIn: 3.4 + over, rmsAlongIn: 1.6 + over / 2, peakCrossIn: 0.3 * over, rmsCrossIn: 0.2 * over, peakHeadingDeg: 0.8 * over, rmsHeadingDeg: 0.55 * over, samples: 140 });
+  }
+  return { test: 'FEEDBACK', ok: true, message: null, values: { test: 'FEEDBACK', passes, profileS: dur }, columns: ['t', 'phase', 'seg', 'rx', 'ry', 'rh', 'ea', 'ec', 'eh'], rows };
+}
+
+/** A Pedro Pathing 2.x drive-loop PIDF_LOOP run (DriveLoopTests' result shape). */
+function pidfDriveRun(): TestRun {
+  const pass = (k: number, direction: 'out' | 'back') => ({ pass: k, direction, endOffsetIn: 0.4, overshootIn: 0.7, peakCrossIn: 0.5, peakHeadingDeg: 1.8, moveS: 1.9 });
+  return { test: 'PIDF_LOOP', ok: true, message: null, values: { test: 'PIDF_LOOP', loop: 'drive', passes: [pass(0, 'out'), pass(1, 'back')] }, columns: null, rows: [] };
+}
+
+type ResultsSeedState = 'rr1-feedback' | 'kinetic-feedback' | 'pedro2-loop';
+
+function seedResults(state: ResultsSeedState): string {
+  drivePage.reset();
+  const now = Date.now();
+  const setup = seedSetup();
+  const runs: { run: TestRun; params: Record<string, unknown>; typed?: Record<string, number> }[] = [];
+  let test: DriveTestKind = 'FEEDBACK';
+  if (state === 'rr1-feedback') {
+    drivePage.chooseProfile('rr1', false);
+    const base = { axialGain: 2, lateralGain: 2, headingGain: 3, axialVelGain: 0, lateralVelGain: 0, headingVelGain: 0 };
+    const sets = [base, { ...base, axialGain: 3 }, { ...base, axialGain: 4 }];
+    sets.forEach((g, i) => runs.push({ run: rrFeedbackRun(g, 1 - i * 0.22), params: { follower: 'rr1', gains: g }, typed: g }));
+  } else if (state === 'kinetic-feedback') {
+    drivePage.chooseProfile('kinetic', false);
+    const base = { 'translation.kP': 3, 'translation.kI': 0, 'translation.kD': 0, 'rotation.kP': 3, 'rotation.kI': 0, 'rotation.kD': 0 };
+    const sets = [base, { ...base, 'translation.kP': 4 }, { ...base, 'translation.kP': 4, 'translation.kD': 0.1 }];
+    sets.forEach((g, i) => runs.push({ run: kineticFeedbackRun(2.4 - i * 0.7), params: {}, typed: g }));
+  } else if (state === 'pedro2-loop') {
+    drivePage.chooseProfile('pedro2', false);
+    setup.pedro2Mode = 'pidf';
+    test = 'PIDF_LOOP';
+    runs.push({ run: pidfDriveRun(), params: { loop: 'drive' } });
+  } else return `Unknown state ${String(state)}`;
+  drivePage.update({ setup, safetyChecked: true, setupDone: true }, false);
+  const ids: number[] = [];
+  for (const r of runs) {
+    const rec = drivePage.addRun({ test, variant: test === 'PIDF_LOOP' ? 'drive' : 'default', run: r.run, params: r.params, stopReason: null, inputs: r.typed ? { typedGains: r.typed } : undefined });
+    ids.push(rec.id);
+  }
+  // Oldest first, a minute apart.
+  useDrivePage.setState((s) => ({ runs: s.runs.map((r) => (ids.includes(r.id) ? { ...r, time: now - (ids.length - 1 - ids.indexOf(r.id)) * 60_000 } : r)), selectedTest: test }));
+  if (state === 'rr1-feedback') drivePage.startRefine(ids[ids.length - 1]);
+  const reason = drivePage.goTo('run', false);
+  if (reason) useDrivePage.setState({ step: 'run' });
+  return 'ok';
+}
+// --- end d2-refine ---
+
+const G = globalThis as typeof globalThis & {
+  __kineticAudit?: unknown;
+  __kineticDriveTuningSeed?: (step: DriveStepId) => string;
+  __kineticDriveResultsSeed?: (state: ResultsSeedState) => string;
+};
 if (G.__kineticAudit) G.__kineticDriveTuningSeed = seed;
+if (G.__kineticAudit) G.__kineticDriveResultsSeed = seedResults;

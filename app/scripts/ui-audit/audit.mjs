@@ -1691,6 +1691,51 @@ async function visitDriveImport(page, combo, p) {
   await closeDialogs(page);
 }
 
+// --- d2-refine (item 10 S47) ---
+/**
+ * Drive Tuning: the FEEDBACK and Pedro Pathing 2.x result cards and the gain history (item 10 S47; d2-refine).  The
+ * dev-only seed (src/pages/drivetuning/auditSeed.dev.ts, window.__kineticDriveResultsSeed) lays out made-up runs on Run
+ * tests, sending nothing: Road Runner 1.0's FEEDBACK result through the team's drive with three trials in the gain
+ * history and the refine's proposal (then every trial opened), the Kinetic follower's gain history before the refine
+ * starts, and a Pedro Pathing 2.x PIDF_LOOP result (read-only until H3).
+ */
+async function visitDriveResults(page, combo, p) {
+  const seeded = await page.evaluate(() => typeof window.__kineticDriveResultsSeed === 'function');
+  if (!seeded) {
+    errors.push({ combo: combo.label, where: `${p.label} › results seed`, message: 'window.__kineticDriveResultsSeed is missing (a production build?): the feedback results and the gain history were not laid out' });
+    return;
+  }
+  const has = (sel) => page.evaluate((x) => !!document.querySelector(x), sel);
+  const screens = [
+    ['rr1-feedback', 'Run tests: Road Runner feedback result, gain history, and refine proposal', '[data-test-card="FEEDBACK"] [data-result-card="FEEDBACK"]'],
+    ['kinetic-feedback', 'Run tests: Kinetic follower gain history', '[data-test-card="FEEDBACK"] [data-gain-history] [data-gain-trial="3"]'],
+    ['pedro2-loop', 'Run tests: Pedro Pathing 2.x PIDF loop result', '[data-test-card="PIDF_LOOP"] [data-result-card="PIDF_LOOP"]'],
+  ];
+  for (const [s, state, sel] of screens) {
+    await step(combo, p, state, async () => {
+      const res = await page.evaluate((x) => window.__kineticDriveResultsSeed(x), s);
+      if (res !== 'ok') throw new Error(`The Drive Tuning results seed failed for ${s}: ${res}`);
+      await page.waitForSelector('[data-step-body="run"]', { timeout: 4000 });
+      await page.waitForSelector(sel, { timeout: 4000 });
+      if (s === 'rr1-feedback') {
+        if (!(await has('[data-gain-history] [data-gain-trial="3"]'))) throw new Error('The gain history does not list three trials');
+        if (!(await has('[data-gain-history] [data-refine-proposal]'))) throw new Error('The gain history shows no refine proposal');
+      }
+      if (s === 'kinetic-feedback' && !(await has('[data-gain-history] [data-refine-start]'))) throw new Error('The gain history has no Start refining button');
+      if (s === 'pedro2-loop' && (await has('[data-gain-history]'))) throw new Error('The PIDF loop result shows a gain history (FEEDBACK only)');
+      await settle(page, 350);
+      await capture(page, combo, p, state, { shotAlways: true });
+      if (s === 'rr1-feedback') {
+        await page.evaluate(() => document.querySelectorAll('[data-gain-history] details').forEach((d) => (d.open = true)));
+        await settle(page, 250);
+        await capture(page, combo, p, 'Run tests: gain history, every trial open');
+      }
+    });
+  }
+  await closeDialogs(page);
+}
+// --- end d2-refine ---
+
 /**
  * Dashboard: a "Wheel vectors" tab for the deep combos (no default tab has one; item 10 S48's widget, d2-wheels), laid out
  * like the Text input tab: prelude.js adds the tab to the saved layout on the next load.  One Wheel vectors card at its
@@ -2910,6 +2955,7 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveBridge(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveImport(page, combo, p); // d2-rr2
+  if (p.id === 'drivetuning') await visitDriveResults(page, combo, p); // d2-refine
   if (p.id === 'mechanisms') await visitMechanisms(page, combo, p);
   if (p.id === 'practice') await visitPractice(page, combo, p);
   if (p.id === 'code') await visitCodeDeploy(page, combo, p);

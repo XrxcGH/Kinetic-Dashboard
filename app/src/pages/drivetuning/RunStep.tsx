@@ -32,6 +32,10 @@ import { BRIDGE_PROFILE, BridgeOffer } from './BridgePanel';
 import { ImportOffer } from './ImportPanel';
 import { IMPORT_PROFILE } from './importModel';
 // --- end d2-rr2 ---
+// --- d2-refine (item 10 S47) ---
+import { GainHistory } from './GainHistory';
+import { feedbackFollower } from '../../tuning/drive/feedbackSearch';
+// --- end d2-refine ---
 
 const STATE_ICON: Record<GatedStep['state'], string> = {
   done: LINE_ICONS.check,
@@ -356,6 +360,17 @@ function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate:
           </p>
           <LivePanel test={test} latest={latest} />
           {latest && <ResultCard key={latest.id} record={latest} required={required} testActive={testActive} tapeIn={numOrUndef(tape)} />}
+          {/* --- d2-refine (item 10 S47): the FEEDBACK gain history and the optional refine (FEEDBACK only) --- */}
+          {test === 'FEEDBACK' && gainInputs && (
+            <GainHistory
+              follower={feedbackFollower(profile)}
+              drive={drive}
+              typedGains={typedGains}
+              testActive={testActive}
+              onRestore={(g) => setGains((prev) => ({ ...prev, ...Object.fromEntries(Object.entries(g).map(([k, v]) => [k, String(v)])) }))}
+            />
+          )}
+          {/* --- end d2-refine --- */}
           {runs.length > 1 && (
             <p className="dt-small-note">
               {runs.length} runs of this test this session; the latest {variants.length > 1 ? 'of this variant ' : ''}is shown.
