@@ -3045,6 +3045,7 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'mechanisms') await visitCharacterize(page, combo, p);
   if (p.id === 'mechanisms') await visitFlywheelId(page, combo, p);
   if (p.id === 'mechanisms') await visitFlywheelTools(page, combo, p);
+  if (p.id === 'mechanisms') await visitPathCForms(page, combo, p);
   if (p.id === 'shooter' || p.id === 'dashboard') await visitShotTable(page, combo, p);
   if (p.id === 'practice') await visitPractice(page, combo, p);
   if (p.id === 'code') await visitCodeDeploy(page, combo, p);
@@ -4382,4 +4383,111 @@ async function visitFlywheelTools(page, combo, p) {
   await closeDialogs(page);
   const missed = ['burst setup', 'burst results', 'counted versus fed', 'exercise', 'hub PIDF'].filter((s) => !reached.some((r) => r.startsWith(s)));
   log(`${combo.label}: Flywheel tools visited: ${reached.join('; ')}${missed.length ? `; MISSED: ${missed.join(', ')} (see the errors)` : ''}`);
+}
+
+/**
+ * Path C library forms (plan item 10 S37, MECHANISM-TOOLS-SPEC 4.2.3, T34), connected idle combos: on the Save step of a
+ * new lift, flywheel, and arm, the "Values only, in your library's form" card with SolversLib's PIDF controller (lift),
+ * FTCLib's Motor velocity control with a typed max ticks/s (flywheel: setVeloCoefficients and setFeedforwardCoefficients),
+ * and SolversLib's ArmFeedforward in radians with kCos (arm).  Synthetic values only (the new setups' gains and a typed
+ * 2800 ticks/s); nothing is previewed or written to a project, and each mechanism is removed again, as visitMechanisms
+ * does.  One log line per combo names the forms captured.
+ */
+async function visitPathCForms(page, combo, p) {
+  if (combo.conn !== 'connected' || combo.run) return;
+  const body = (id) => page.waitForSelector(`[data-mech-body="${id}"]`, { timeout: 5000 });
+  const click = (sel) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (!el || el.disabled) return false;
+      el.click();
+      return true;
+    }, sel);
+  // React listens for change on a select and input on a text field; set the value through the native setter first
+  const setValue = (sel, value) =>
+    page.evaluate(
+      ([s, v]) => {
+        const el = document.querySelector(s);
+        if (!el || el.disabled) return false;
+        const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
+        el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+        return true;
+      },
+      [sel, value],
+    );
+  const sampleHas = (text) =>
+    page.waitForFunction((t) => document.querySelector('[data-mech-pathc] [data-pathc-sample]')?.textContent.includes(t), { timeout: 3000 }, text);
+  const reached = [];
+  const forms = [
+    {
+      type: 'lift',
+      state: 'Path C: lift, SolversLib PIDF',
+      pick: async () => {
+        if (!(await setValue('[data-pathc-library]', 'solverslib'))) throw new Error('No library picker on the path C card');
+        if (!(await setValue('[data-pathc-form]', 'pidf'))) throw new Error('No form picker on the path C card');
+        await sampleHas('new PIDFController(');
+      },
+    },
+    {
+      type: 'flywheel',
+      state: 'Path C: flywheel, FTCLib Motor feedforward',
+      pick: async () => {
+        if (!(await setValue('[data-pathc-library]', 'ftclib'))) throw new Error('No library picker on the path C card');
+        if (!(await setValue('[data-pathc-form]', 'motorVelocity'))) throw new Error('No form picker on the path C card');
+        await page.waitForSelector('[data-pathc-maxtps]', { timeout: 3000 });
+        if (!(await setValue('[data-pathc-maxtps]', '2800'))) throw new Error('No max ticks/s field for the Motor form');
+        await sampleHas('.setFeedforwardCoefficients(');
+        await page.waitForFunction(() => document.querySelector('[data-mech-pathc]')?.textContent.includes('Using 2800 ticks/s'), { timeout: 3000 });
+      },
+    },
+    {
+      type: 'arm',
+      state: 'Path C: arm, ArmFeedforward with kCos',
+      pick: async () => {
+        if (!(await setValue('[data-pathc-library]', 'solverslib'))) throw new Error('No library picker on the path C card');
+        if (!(await setValue('[data-pathc-form]', 'armFF'))) throw new Error('No form picker on the path C card');
+        await sampleHas('new ArmFeedforward(');
+        await page.waitForFunction(() => document.querySelector('[data-pathc-args]')?.textContent.includes('kCos'), { timeout: 3000 });
+      },
+    },
+  ];
+  for (const f of forms) {
+    const made = await step(combo, p, `Path C: ${f.type}, Save step`, async () => {
+      if (!(await click('[data-mech-new]'))) throw new Error('No "New mechanism" card on the Mechanisms page');
+      await body('type');
+      if (!(await click(`[data-mech-type="${f.type}"] input`))) throw new Error(`No ${f.type} type card in the Type step`);
+      await settle(page, 150);
+      if (!(await click('[data-mech-create]'))) throw new Error(`"Create ${f.type}" is missing or disabled`);
+      await body('devices');
+      if (!(await click('[data-mech-step="save"]'))) throw new Error('No "save" step in the Mechanisms rail');
+      await body('save');
+      await page.waitForSelector('[data-mech-body="save"] [data-mech-pathc]', { timeout: 3000 });
+    });
+    if (made) {
+      await step(combo, p, f.state, async () => {
+        await f.pick();
+        await page.evaluate(() => document.querySelector('[data-mech-pathc]')?.scrollIntoView({ block: 'start' }));
+        await settle(page, 300);
+        await capture(page, combo, p, f.state, { shotAlways: true });
+        reached.push(f.state.replace(/^Path C: /, ''));
+      });
+      await step(combo, p, `Path C: ${f.type}, remove`, async () => {
+        await click('[data-mech-step="type"]');
+        await body('type');
+        if (!(await click('[data-mech-remove]'))) throw new Error('No "Remove setup" button in the Type step');
+        await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+        const ok = await page.evaluate(() => {
+          const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => x.textContent.trim() === 'Remove setup');
+          b?.click();
+          return !!b;
+        });
+        if (!ok) throw new Error('The Remove setup dialog has no "Remove setup" button');
+        await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 3000 });
+      });
+    }
+    await closeDialogs(page);
+  }
+  const missed = forms.map((f) => f.state.replace(/^Path C: /, '')).filter((s) => !reached.includes(s));
+  log(`${combo.label}: Path C forms visited: ${reached.join('; ') || 'none'}${missed.length ? `; MISSED: ${missed.join(', ')} (see the errors)` : ''}`);
 }
