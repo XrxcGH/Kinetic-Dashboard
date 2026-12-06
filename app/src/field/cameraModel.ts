@@ -1,7 +1,7 @@
 // The shared camera model (VISION-TOOLS-SPEC §4.2, ROBOT3D-SPEC §2; item 8 plan S3 and C5, PARALLEL-SCHEDULE-3 A8).
 // Exactly one camera module exists: the 3D field's virtual camera, the predicted tx/ty readout, and the vision page's
-// overlays all use this file. VISION's 7c S12 extends it with `txTyToPixel` (the marker mapping); nobody adds a second
-// module.
+// overlays all use this file. VISION's 7c S12 added `txTyToPixel` (the Camera widget's tx/ty marker mapping); V2(g)
+// (7c S2, on the bench) still decides its default mapping, which stays `linear` until then. Nobody adds a second module.
 //
 // Units are inches and radians, except tx and ty, which are degrees like a Limelight reports them. Image coordinates
 // are pixels with y down and the origin at the top-left corner of the image; pixel i spans [i, i + 1), so the image
@@ -84,6 +84,12 @@ export interface TxTy {
 
 /** `sim`: KineticSim's formula (the default). `pinhole`: the angles of the point in the camera frame. */
 export type TxTyConvention = 'sim' | 'pinhole';
+
+/**
+ * How `txTyToPixel` turns tx and ty into a pixel. `linear`: the angle is a fraction of the half field of view, so the
+ * image edge is half the FOV (the Camera widget's marker; the default until V2(g)). `pinhole`: x = cx + fx * tan(tx).
+ */
+export type TxTyMapping = 'linear' | 'pinhole';
 
 /**
  * A tag's pose in the field: the center of its black square, the unit normal of its printed face (pointing out of the
@@ -358,4 +364,38 @@ export function predictTxTy(camera: CameraModel, targetIn: readonly number[], co
   // A rolled camera sees the scene turned the other way: the (tx, ty) vector turns by the roll. `+ 0` turns -0 into 0.
   const cr = Math.cos(p.rollRad), sr = Math.sin(p.rollRad);
   return { txDeg: tx0 * cr - ty0 * sr + 0, tyDeg: tx0 * sr + ty0 * cr + 0 };
+}
+
+/**
+ * The pixel (y down) where a Limelight-style tx and ty (degrees; tx right positive, ty up positive, the sim's convention,
+ * as `predictTxTy` returns them) land in the camera's image: the Camera widget's target marker. Only the intrinsics are
+ * used. The result can lie outside the image (check it with `isInImage`); it is null when an angle is not a finite
+ * number, or for `pinhole` when an angle reaches 90 degrees (the point would be at infinity).
+ *
+ * - `linear` (the default): x = cx + tx / (hfov / 2) * (w / 2), y = cy - ty / (vfov / 2) * (h / 2), with the FOV from
+ *   `fovFromIntrinsics`. This is the marker's mapping since it was first drawn.
+ * - `pinhole`: x = cx + fx * tan(tx), y = cy - fy * tan(ty), the mapping `projectPoint` implies for
+ *   `predictTxTy(camera, target, 'pinhole')`. The two agree at the principal point and at the image edges (half the
+ *   FOV); between them pinhole puts an angle nearer the center (about 3% of the half width at most for a 54.5-degree
+ *   FOV), and past the edges farther out.
+ *
+ * The camera roll is not applied here: tx and ty are already in the image frame, because `predictTxTy` turns the
+ * (tx, ty) vector by the roll (and the pinhole angles are read off the rolled camera axes), and a rolled Limelight
+ * reports its angles in its own, rolled image. Turning them again would count the roll twice.
+ *
+ * Which mapping (and which ty sign) a real Limelight matches is still open: VISION V2(g)'s desk part (7c S1) confirmed
+ * degrees from the crosshair only, so `linear` stays the default until the bench part (7c S2) settles it.
+ */
+export function txTyToPixel(camera: CameraModel, txDeg: number, tyDeg: number, mapping: TxTyMapping = 'linear'): PixelPoint | null {
+  if (!Number.isFinite(txDeg) || !Number.isFinite(tyDeg)) return null;
+  const k = camera.intrinsics;
+  if (mapping === 'pinhole') {
+    if (!(Math.abs(txDeg) < 90) || !(Math.abs(tyDeg) < 90)) return null;
+    return { px: k.cx + k.fx * Math.tan(txDeg * DEG), py: k.cy - k.fy * Math.tan(tyDeg * DEG) };
+  }
+  const fov = fovFromIntrinsics(k);
+  return {
+    px: k.cx + (txDeg * DEG) / (fov.hfovRad / 2) * (k.widthPx / 2),
+    py: k.cy - (tyDeg * DEG) / (fov.vfovRad / 2) * (k.heightPx / 2),
+  };
 }
