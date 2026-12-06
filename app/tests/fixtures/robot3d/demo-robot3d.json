@@ -1,0 +1,191 @@
+{
+  "format": "kinetic.robot3d/1",
+  "name": "Kinetic demo robot",
+  "model": "demo-robot.glb",
+  "alignment": {
+    "matrix": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1
+    ],
+    "units": "in",
+    "upAxis": "z",
+    "forward": [
+      1,
+      0,
+      0
+    ],
+    "floorOffsetIn": 0
+  },
+  "quality": {
+    "preset": "medium",
+    "triangles": 1020,
+    "originalTriangles": 1020
+  },
+  "parts": [
+    {
+      "name": "Chassis",
+      "color": "#4a5058",
+      "triangles": 36,
+      "hidden": false,
+      "noSimplify": false
+    },
+    {
+      "name": "Wheels",
+      "color": "#222428",
+      "triangles": 512,
+      "hidden": false,
+      "noSimplify": false
+    },
+    {
+      "name": "Bumpers",
+      "color": "#5b6b82",
+      "triangles": 48,
+      "hidden": false,
+      "noSimplify": false
+    },
+    {
+      "name": "Intake roller",
+      "color": "#2e7d4f",
+      "triangles": 96,
+      "hidden": false,
+      "noSimplify": false
+    },
+    {
+      "name": "Camera",
+      "color": "#30343a",
+      "triangles": 12,
+      "hidden": false,
+      "noSimplify": false
+    },
+    {
+      "name": "Camera lens",
+      "color": "#1d4ed8",
+      "triangles": 80,
+      "hidden": false,
+      "noSimplify": false
+    },
+    {
+      "name": "Turret",
+      "color": "#c9ccd1",
+      "triangles": 140,
+      "hidden": false,
+      "noSimplify": false
+    },
+    {
+      "name": "Shooter",
+      "color": "#b0503a",
+      "triangles": 96,
+      "hidden": false,
+      "noSimplify": false
+    }
+  ],
+  "pois": [
+    {
+      "id": "camera",
+      "name": "Camera",
+      "type": "camera",
+      "color": "#2f80ed",
+      "label": "",
+      "xIn": 7.421,
+      "yIn": 0,
+      "zIn": 5.84,
+      "yawDeg": 0,
+      "pitchDeg": 15,
+      "rollDeg": 0,
+      "visible": true,
+      "notes": "",
+      "camera": {
+        "hfovDeg": 54.5,
+        "vfovDeg": 42,
+        "resolution": [
+          640,
+          480
+        ],
+        "preset": "limelight3a"
+      }
+    },
+    {
+      "id": "intake",
+      "name": "Intake",
+      "type": "intake",
+      "color": "#27ae60",
+      "label": "",
+      "xIn": 8,
+      "yIn": 0,
+      "zIn": 1.25,
+      "yawDeg": 0,
+      "pitchDeg": 0,
+      "rollDeg": 0,
+      "visible": true,
+      "notes": ""
+    },
+    {
+      "id": "shooter-exit",
+      "name": "Shooter exit",
+      "type": "shooterExit",
+      "color": "#eb5757",
+      "label": "",
+      "xIn": 4.344,
+      "yIn": 0,
+      "zIn": 10.458,
+      "yawDeg": 0,
+      "pitchDeg": 25,
+      "rollDeg": 0,
+      "visible": true,
+      "notes": ""
+    },
+    {
+      "id": "center-of-mass",
+      "name": "Center of mass",
+      "type": "centerOfMass",
+      "color": "#f2c94c",
+      "label": "",
+      "xIn": -0.75,
+      "yIn": 0,
+      "zIn": 4,
+      "yawDeg": 0,
+      "pitchDeg": 0,
+      "rollDeg": 0,
+      "visible": true,
+      "notes": ""
+    }
+  ],
+  "components": [
+    {
+      "name": "Turret",
+      "parts": [
+        "Turret",
+        "Shooter"
+      ],
+      "kind": "rotate",
+      "pivotIn": [
+        -2,
+        0,
+        4.5
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "topic": "",
+      "scale": 1,
+      "offset": 0,
+      "units": "deg"
+    }
+  ]
+}
