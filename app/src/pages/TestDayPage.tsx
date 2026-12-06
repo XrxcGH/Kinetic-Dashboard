@@ -23,7 +23,8 @@ import { blockHtml, dirOf, handleLink, inlineHtml, joinPath } from './testday/ma
 import {
   AUTO_NAMES, HAS_BOX, MECH_CHECKS_STEP_RE, PRACTICE_STEP_RE, mechanismBringUpChecklist, starterChecklist, starterFile, type StarterId,
 } from './testday/starter';
-import { MechanismChecks, setUpMechanisms } from './testday/MechanismChecks';
+import { MechanismChecks, checksBlankIndexes, checksBlankPatches, newChecksReports, setUpMechanisms } from './testday/MechanismChecks';
+import { useMechCards } from './mechanisms/TestCard';
 import { ItemCard } from './testday/ItemCard';
 import { LivePanel, matchTelemetry, telemetryText } from './testday/LivePanel';
 import './testday/testday.css';
@@ -332,6 +333,35 @@ export default function TestDayPage() {
     },
     [session, list],
   );
+
+  // A finished mechanism checks report fills the "____ passed, ____ failed" blanks of its step in the open checklist
+  // (the bring-up starter's step 4) when it arrives, as a new starter does.  Typed blanks are kept; blanks an earlier
+  // report filled follow the new one (kept by session file, then by step id).
+  const filledChecks = useRef(new Map<string, Map<string, readonly [string, string]>>());
+  useEffect(() => {
+    if (!list) return;
+    let prev = useMechCards.getState().runs;
+    return useMechCards.subscribe((st) => {
+      const reports = newChecksReports(prev, st.runs);
+      prev = st.runs;
+      if (!reports.length) return;
+      setSession((s) => {
+        if (!s) return s;
+        const filled = filledChecks.current.get(s.file) ?? new Map<string, readonly [string, string]>();
+        const patches = checksBlankPatches(list.items, s.results, reports, filled);
+        const ids = Object.keys(patches);
+        if (!ids.length) return s;
+        const results = { ...s.results };
+        for (const id of ids) {
+          const at = checksBlankIndexes(list.items.find((it) => it.id === id)!)!;
+          filled.set(id, [patches[id][at[0]], patches[id][at[1]]]);
+          results[id] = { ...results[id], blanks: patches[id] };
+        }
+        filledChecks.current.set(s.file, filled);
+        return { ...s, results };
+      });
+    });
+  }, [list]);
 
   // ------------------------------------------------------------------ export
   const exportReport = async () => {

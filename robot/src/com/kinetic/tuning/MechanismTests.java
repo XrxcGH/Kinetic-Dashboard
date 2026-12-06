@@ -3022,6 +3022,18 @@ public final class MechanismTests {
             super(o, kind);
         }
 
+        /**
+         * The test's name as the app's card shows it, for messages (the kind stays the protocol id): Burst, Max speed,
+         * Exercise, or Spin-down.
+         */
+        String shown() {
+            if ("BURST".equals(kind)) return "Burst";
+            if ("MAX_SPEED".equals(kind)) return "Max speed";
+            if ("EXERCISE".equals(kind)) return "Exercise";
+            if ("COAST".equals(kind)) return "Spin-down";
+            return kind;
+        }
+
         /** True for a flywheel-only test (EXERCISE, BURST); false for flywheels and rollers. */
         boolean flywheelOnly() {
             return false;
@@ -3031,7 +3043,7 @@ public final class MechanismTests {
         void checkType() {
             boolean ok = flywheelOnly() ? "flywheel".equals(cfg.type) : cfg.spins();
             if (!ok) {
-                throw new IllegalArgumentException(kind + " runs on a flywheel" + (flywheelOnly() ? "" : " or a roller")
+                throw new IllegalArgumentException(shown() + " runs on a flywheel" + (flywheelOnly() ? "" : " or a roller")
                         + "; this mechanism is a " + cfg.type + ".");
             }
         }
@@ -3049,11 +3061,11 @@ public final class MechanismTests {
         /** MAX SPEED and BURST (§8.2): the mentor's power setting and "on blocks or into a net" confirmed. */
         void requireMentorAndBlocks() {
             if (!cfg.capGiven) {
-                throw new IllegalArgumentException(kind + " needs the mentor power setting (limits.powerCap): a mentor "
+                throw new IllegalArgumentException(shown() + " needs the mentor power setting (limits.powerCap): a mentor "
                         + "raises the power cap for this test.");
             }
             if (!cfg.onBlocks) {
-                throw new IllegalArgumentException(kind + " spins the " + cfg.type + " fast: put the robot on blocks or "
+                throw new IllegalArgumentException(shown() + " spins the " + cfg.type + " fast: put the robot on blocks or "
                         + "aim the " + cfg.type + " into a net, then confirm it (params.onBlocks).");
             }
         }
@@ -3066,7 +3078,7 @@ public final class MechanismTests {
         /** EXERCISE and BURST hold speeds with the session gains: they need ticksPerUnit and kV or kP. */
         void requireGains() {
             if (!finite(cfg.tpu)) {
-                throw new IllegalArgumentException(kind + " needs ticksPerUnit to turn " + cfg.units
+                throw new IllegalArgumentException(shown() + " needs ticksPerUnit to turn " + cfg.units
                         + " into encoder ticks.");
             }
             gains = owner.sessionGains(cfg.name);
@@ -3078,8 +3090,8 @@ public final class MechanismTests {
                 }
                 gains.gravity(KineticGains.Gravity.NONE);
                 if (!(gains.kV() > 0) && !(gains.kP() > 0)) {
-                    throw new IllegalArgumentException(kind + " holds a speed with your gains, and kV and kP are both "
-                            + "0: find kV first (Measure automatically, or STEP), then apply it.");
+                    throw new IllegalArgumentException(shown() + " holds a speed with your gains, and kV and kP are both "
+                            + "0: find kV first (Measure automatically, or its quick steps), then apply it.");
                 }
             }
         }
@@ -3399,14 +3411,14 @@ public final class MechanismTests {
             if (speeds == null) {
                 double sp = num(params, "setpoint", Double.NaN);
                 if (!(sp > 0) || !finite(sp)) {
-                    throw new IllegalArgumentException("EXERCISE needs speeds (three speeds in " + cfg.units
+                    throw new IllegalArgumentException("Exercise needs speeds (three speeds in " + cfg.units
                             + " per second) or setpoint.");
                 }
                 speeds = new double[] {0.6 * sp, 0.8 * sp, sp};
             }
-            if (speeds.length != 3) throw new IllegalArgumentException("EXERCISE needs exactly three speeds.");
+            if (speeds.length != 3) throw new IllegalArgumentException("Exercise needs exactly three speeds.");
             for (double s : speeds) {
-                if (!(s > 0) || !finite(s)) throw new IllegalArgumentException("Every EXERCISE speed must be above 0.");
+                if (!(s > 0) || !finite(s)) throw new IllegalArgumentException("Every Exercise speed must be above 0.");
             }
             speeds = speeds.clone();
             Arrays.sort(speeds);
@@ -3575,7 +3587,7 @@ public final class MechanismTests {
             requireMentorAndBlocks();
             sp = num(params, "setpoint", Double.NaN);
             if (!(sp > 0) || !finite(sp)) {
-                throw new IllegalArgumentException("BURST needs setpoint (the shot speed in " + cfg.units
+                throw new IllegalArgumentException("Burst needs setpoint, its Shot speed (in " + cfg.units
                         + " per second).");
             }
             double b = num(params, "balls", 3);
@@ -4302,7 +4314,7 @@ public final class MechanismTests {
             }
             BurstRecord b = owner.lastBurst(cfg.name);
             if (b == null) {
-                put("countedVsFed", "skip", "Run BURST first: this check compares its feeds with the shot count.");
+                put("countedVsFed", "skip", "Run Burst first: this check compares its feeds with the shot count.");
                 return;
             }
             String result;
@@ -4312,10 +4324,10 @@ public final class MechanismTests {
                 result = counted == b.fed ? "pass" : "fail";
                 msg = result.equals("pass") ? "Your shot counter " + b.counter + " counted all " + b.fed + " fed."
                         : "Your shot counter " + b.counter + " counted " + counted + " of " + b.fed + " fed: adjust its"
-                        + " dip threshold and refractory time (BURST suggests both), or look for a feed jam.";
+                        + " dip threshold and refractory time (the Burst card suggests both), or look for a feed jam.";
             } else {
                 String why = b.counter == null ? "No shot counter found (publish one with role launchCount), so"
-                        : "Your shot counter " + b.counter + " did not count up during the BURST (it may count only in"
+                        : "Your shot counter " + b.counter + " did not count up during the burst (it may count only in"
                         + " your own OpMode), so";
                 // the team's counter was not checked: a match is only a warning, a mismatch (a jam) still fails
                 result = b.dips == b.fed ? "warn" : "fail";

@@ -27,7 +27,8 @@ import { Icon } from '../../components/icons';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import { isElectron } from '../../lib/ipc';
 import { navigate } from '../../lib/nav';
-import { checksEvidenceText, checksStepFor, gainsText, type BringUpMechanism } from './starter';
+import { MECH_CHECKS_STEP_RE, checksBlanks, checksEvidenceText, checksStepFor, gainsText, type BringUpMechanism } from './starter';
+import { countBlanks } from './parse';
 import '../mechanisms/mechanisms.css';
 
 /** A checklist step the report can go to. */
@@ -40,9 +41,95 @@ export interface EvidenceStep {
 /** The project's mechanisms that are set up in the Mechanisms page (and readable), in project order. */
 const setUp = (entries: readonly MechanismEntry[]) => entries.filter((e) => e.kinetic && !e.unreadable);
 
-/** The set-up mechanisms for the bring-up starter (a section each). */
+/** The card id of a mechanism's checks (a servo has its own check). */
+const checksCardId = (type: string) => (type === 'servo' ? 'servoCheck' : 'checks');
+
+/**
+ * The set-up mechanisms for the bring-up starter (a section each), with the values of their last mechanism checks run
+ * this app session (the starter fills the "____ passed, ____ failed" blanks from them).
+ */
 export function setUpMechanisms(): BringUpMechanism[] {
-  return setUp(useMechPage.getState().mech.entries).map((e) => ({ name: e.name, type: toV2(e.kinetic!).type }));
+  const runs = useMechCards.getState().runs;
+  return setUp(useMechPage.getState().mech.entries).map((e) => {
+    const type = toV2(e.kinetic!).type;
+    const checks = runs[cardKey(e.name, checksCardId(type))]?.values ?? undefined;
+    return checks ? { name: e.name, type, checks } : { name: e.name, type };
+  });
+}
+
+// ------------------------------------------------------------------------------------------------ the checks blanks
+
+/** A mechanism checks report that arrived: the mechanism's name and the run's values. */
+export interface ChecksReport {
+  name: string;
+  values: unknown;
+}
+
+/**
+ * The checks reports that are new in `next` (a checks or servo check card whose values changed and hold checks),
+ * compared with `prev` (both useMechCards runs).
+ */
+export function newChecksReports(prev: Readonly<Record<string, Pick<CardRun, 'values'> | undefined>>, next: Readonly<Record<string, Pick<CardRun, 'values'> | undefined>>): ChecksReport[] {
+  const out: ChecksReport[] = [];
+  for (const key in next) {
+    const i = key.lastIndexOf(':');
+    const id = i > 0 ? key.slice(i + 1) : '';
+    if (id !== 'checks' && id !== 'servoCheck') continue;
+    const values = next[key]?.values;
+    if (!values || values === prev[key]?.values || !checksBlanks(values)) continue;
+    out.push({ name: key.slice(0, i), values });
+  }
+  return out;
+}
+
+const CHECKS_BLANKS_RE = /_{3,} passed, _{3,} failed/;
+
+/** The indexes of a step's "____ passed, ____ failed" blanks among all its blanks (its text first), or null. */
+export function checksBlankIndexes(item: { text: string; body: readonly string[] }): [number, number] | null {
+  let before = 0;
+  for (const part of [item.text, ...item.body]) {
+    const m = CHECKS_BLANKS_RE.exec(part);
+    if (m) {
+      const i = before + countBlanks(part.slice(0, m.index));
+      return [i, i + 1];
+    }
+    before += countBlanks(part);
+  }
+  return null;
+}
+
+/**
+ * The blanks an open checklist gets from newly arrived checks reports: the mechanism checks step with the
+ * "____ passed, ____ failed" blanks that names the mechanism in bold (as the bring-up starter writes it), else the only
+ * such step when one report arrived.  Blanks someone typed are kept: only empty ones, or ones still holding what an
+ * earlier report filled in (`filled`, by step id), change.  Returns each changed step's whole blanks list.
+ */
+export function checksBlankPatches(
+  items: readonly { id: string; text: string; body: readonly string[] }[],
+  results: Readonly<Record<string, { blanks: readonly string[] } | undefined>>,
+  reports: readonly ChecksReport[],
+  filled: ReadonlyMap<string, readonly [string, string]> = new Map(),
+): Record<string, string[]> {
+  const steps = items.filter((it) => MECH_CHECKS_STEP_RE.test(it.text) && checksBlankIndexes(it));
+  const out: Record<string, string[]> = {};
+  for (const r of reports) {
+    const b = checksBlanks(r.values);
+    const name = r.name.trim().toLowerCase();
+    if (!b || !name) continue;
+    const step = steps.find((it) => [it.text, ...it.body].some((t) => t.toLowerCase().includes(`**${name}**`))) ?? (steps.length === 1 && reports.length === 1 ? steps[0] : undefined);
+    if (!step) continue;
+    const at = checksBlankIndexes(step)!;
+    const blanks = [...(out[step.id] ?? results[step.id]?.blanks ?? [])];
+    const was = filled.get(step.id);
+    const free = (k: 0 | 1) => !(blanks[at[k]] ?? '').trim() || blanks[at[k]] === was?.[k];
+    if (!free(0) || !free(1)) continue;
+    if (blanks[at[0]] === b[0] && blanks[at[1]] === b[1]) continue;
+    while (blanks.length <= at[1]) blanks.push('');
+    blanks[at[0]] = b[0];
+    blanks[at[1]] = b[1];
+    out[step.id] = blanks;
+  }
+  return out;
 }
 
 /** A step's label in the step list: its number and its text without Markdown marks. */
