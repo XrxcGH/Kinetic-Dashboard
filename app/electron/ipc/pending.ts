@@ -30,13 +30,6 @@ export const PENDING_HANDLERS = {
   'stats.eventsKeyStatus': pending,
   'stats.eventsKeySet': pending,
   'stats.eventsKeyRemove': pending,
-  // --- cad ---
-  'cad.import': pending,
-  'cad.reprocess': pending,
-  'cad.export': pending,
-  'cad.cancel': pending,
-  'cad.cacheInfo': pending,
-  'cad.cacheClear': pending,
   // --- template ---
   'template.info': pending,
   'template.create': pending,
