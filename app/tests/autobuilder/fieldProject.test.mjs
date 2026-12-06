@@ -100,3 +100,70 @@ test('a project without no-go areas gives an empty list', () => {
   const f = projectToField(project('pedro', { keepOut: [] }), 'folder', 'the project folder');
   assert.deepEqual(f.keepOuts, []);
 });
+
+// The robot configuration in more detail, for the 3D field (item 8 S12, C11): optional FieldProject fields.
+
+test('the frame, bumpers, tracking offset, and mechanism points are filled for the 3D field', () => {
+  const base = defaultProject();
+  const p = project('pedro', {
+    robot: {
+      ...base.robot,
+      widthIn: 15,
+      lengthIn: 16.5,
+      bumperIn: 1.25,
+      trackingOffset: { xIn: 2, yIn: -1.5 },
+      mechanisms: [
+        { name: 'Intake', xIn: 8, yIn: 0, headingDeg: 0, kinetic: { kind: 'roller' } },
+        { name: 'Shooter', xIn: -6, yIn: 2, headingDeg: 180 },
+      ],
+    },
+  });
+  const f = projectToField(p, 'autobuilder', 'x');
+  assert.deepEqual(f.frameIn, { w: 15, l: 16.5 });
+  assert.equal(f.bumperIn, 1.25);
+  assert.deepEqual(f.trackingOffset, { xIn: 2, yIn: -1.5 });
+  // the kinetic block stays in the Auto Builder (the field layer never reads mechanism configs)
+  assert.deepEqual(f.mechanisms, [
+    { name: 'Intake', xIn: 8, yIn: 0, headingDeg: 0 },
+    { name: 'Shooter', xIn: -6, yIn: 2, headingDeg: 180 },
+  ]);
+  // robot keeps meaning bumpers included: frameIn + 2 * bumperIn
+  assert.deepEqual(f.robot, { w: f.frameIn.w + 2 * f.bumperIn, l: f.frameIn.l + 2 * f.bumperIn });
+  // copies, not the project's own objects
+  assert.notEqual(f.trackingOffset, p.robot.trackingOffset);
+  assert.notEqual(f.mechanisms[0], p.robot.mechanisms[0]);
+});
+
+test('the default robot fills the new fields with zeros and no mechanisms', () => {
+  const f = projectToField(project('pedro'), 'folder', 'the project folder');
+  const r = defaultProject().robot;
+  assert.deepEqual(f.frameIn, { w: r.widthIn, l: r.lengthIn });
+  assert.equal(f.bumperIn, r.bumperIn);
+  assert.deepEqual(f.trackingOffset, { xIn: 0, yIn: 0 });
+  assert.deepEqual(f.mechanisms, []);
+});
+
+test('the existing fields are unchanged by the new ones (older readers see the same project)', () => {
+  const base = defaultProject();
+  const p = project('ftc', { robot: { ...base.robot, widthIn: 14, lengthIn: 17, bumperIn: 2 }, defaultAlliance: 'red' });
+  const f = projectToField(p, 'robot', 'the robot');
+  const { frameIn, bumperIn, trackingOffset, mechanisms, ...old } = f;
+  assert.deepEqual(Object.keys(old).sort(), ['defaultAlliance', 'fieldSizeIn', 'keepOuts', 'label', 'robot', 'source']);
+  assert.deepEqual(old.robot, { w: 18, l: 21 });
+  assert.equal(old.keepOuts.length, 3);
+  assert.equal(old.defaultAlliance, 'red');
+  assert.ok(frameIn && bumperIn === 2 && trackingOffset && Array.isArray(mechanisms));
+});
+
+test('a robot object without a tracking offset or mechanisms (built by hand, not parsed) leaves those fields out', () => {
+  const base = defaultProject();
+  const { trackingOffset, mechanisms, ...bare } = base.robot;
+  const p = project('pedro', { robot: { ...bare, bumperIn: -3 } });
+  const f = projectToField(p, 'folder', 'x');
+  assert.equal('trackingOffset' in f, false);
+  assert.equal('mechanisms' in f, false);
+  // a negative bumper counts as none, as robot does
+  assert.equal(f.bumperIn, 0);
+  assert.deepEqual(f.robot, { w: base.robot.widthIn, l: base.robot.lengthIn });
+  assert.ok(trackingOffset && mechanisms);
+});
