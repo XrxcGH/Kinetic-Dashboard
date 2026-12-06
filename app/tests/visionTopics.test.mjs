@@ -10,6 +10,8 @@ import {
   cameraTargetTopics,
   hasVisionSource,
   isLimelightName,
+  megaTagOfName,
+  megaTagPair,
   targetGroup,
   targetOnCamera,
   visionLeafTopics,
@@ -55,9 +57,9 @@ const WEBCAM = topics([
 test('every leaf has a role and an old name', () => {
   assert.deepEqual(
     VISION_LEAVES.map((l) => l.leaf),
-    ['valid', 'tx', 'ty', 'ta', 'fps', 'range', 'tags', 'tagCount', 'status', 'latency'],
+    ['valid', 'tx', 'ty', 'ta', 'fps', 'range', 'tags', 'tagCount', 'status', 'latency', 'stdDevs', 'captureAge', 'pipeline', 'pose', 'altPose'],
   );
-  for (const l of VISION_LEAVES) assert.ok(l.role && l.names.length > 0, l.leaf);
+  for (const l of VISION_LEAVES) assert.ok(l.role && (l.names.length > 0 || (l.fieldNames?.length ?? 0) > 0), l.leaf);
   assert.equal(BUILTIN_VISION_PREFIX, 'Limelight/');
 });
 
@@ -73,6 +75,12 @@ test('a renamed camera group resolves every leaf by role', () => {
     tagCount: 'Webcam/count',
     status: 'Webcam/state',
     latency: 'Webcam/lag',
+    // not published by this camera: the names KineticVision would use, so the card waits for them
+    stdDevs: 'Webcam/stdDevs',
+    captureAge: 'Webcam/captureAgeMs',
+    pipeline: 'Webcam/pipeline',
+    pose: 'Field/Webcam',
+    altPose: 'Field/Webcam MT1',
   });
   // the group matches case-insensitively, and a prefix without its slash names the same group
   assert.equal(visionLeafTopics(WEBCAM, 'webcam/').tx, 'Webcam/xErr');
@@ -175,4 +183,73 @@ test('targetOnCamera: a camera draws its own topics only', () => {
   assert.equal(targetOnCamera(front, 'Front/tx', 'Webcam', [...cams, 'front']), false);
   assert.equal(isLimelightName('Limelight 3A'), true);
   assert.equal(isLimelightName(undefined), false);
+});
+
+// What KineticVision and the simulator's camera add (--sim-camera): std devs, capture age, pipeline, and both poses.
+const SIM_CAMERA = {
+  ...SIM,
+  ...topics([
+    ['Limelight/stdDevs', 'double[]', { role: 'visionStdDevs', group: 'Limelight' }],
+    ['Limelight/captureAgeMs', 'double', { role: 'visionCaptureAge', group: 'Limelight' }],
+    ['Limelight/pipeline', 'double', { role: 'pipelineIndex', group: 'Limelight' }],
+    ['Field/Limelight', 'pose', { role: 'visionPose', group: 'Limelight', frame: 'ftc' }],
+    ['Field/Limelight MT1', 'pose', { role: 'visionPoseAlt', group: 'Limelight', frame: 'ftc' }],
+  ]),
+};
+
+test('the new leaves by role: std devs, capture age, pipeline, and both poses', () => {
+  const t = visionLeafTopics(SIM_CAMERA, 'Limelight/');
+  assert.equal(t.stdDevs, 'Limelight/stdDevs');
+  assert.equal(t.captureAge, 'Limelight/captureAgeMs');
+  assert.equal(t.pipeline, 'Limelight/pipeline');
+  assert.equal(t.pose, 'Field/Limelight');
+  assert.equal(t.altPose, 'Field/Limelight MT1');
+  // a team's own names, by role in the group
+  const own = topics([
+    ['Front/trust', 'double[]', { role: 'visionStdDevs', group: 'Front' }],
+    ['Front/frameAge', 'double', { role: 'visionCaptureAge', group: 'Front' }],
+    ['Front/pipe', 'double', { role: 'pipelineIndex', group: 'Front' }],
+    ['Field/FrontCam', 'pose', { role: 'visionPose', group: 'Front' }],
+    ['Field/FrontCam other', 'pose', { role: 'visionPoseAlt', group: 'Front' }],
+    // another camera's roles never leak in
+    ['Rear/trust', 'double[]', { role: 'visionStdDevs', group: 'Rear' }],
+  ]);
+  const f = visionLeafTopics(own, 'Front/');
+  assert.deepEqual([f.stdDevs, f.captureAge, f.pipeline, f.pose, f.altPose], ['Front/trust', 'Front/frameAge', 'Front/pipe', 'Field/FrontCam', 'Field/FrontCam other']);
+});
+
+test('the new leaves by name: no roles, the names KineticVision publishes', () => {
+  const legacy = topics([
+    ['Cam/stdDevs', 'double[]'],
+    ['Cam/captureAgeMs', 'double'],
+    ['Cam/pipeline', 'double'],
+    ['Field/Cam', 'pose'],
+    ['Field/Cam MT2', 'pose'],
+  ]);
+  const t = visionLeafTopics(legacy, 'Cam/');
+  assert.equal(t.stdDevs, 'Cam/stdDevs');
+  assert.equal(t.captureAge, 'Cam/captureAgeMs');
+  assert.equal(t.pipeline, 'Cam/pipeline');
+  assert.equal(t.pose, 'Field/Cam');
+  assert.equal(t.altPose, 'Field/Cam MT2'); // MT1 is not published, MT2 is
+});
+
+test('absent leaves: the built-in name, which the robot does not publish', () => {
+  const t = visionLeafTopics(SIM, 'Limelight/');
+  for (const leaf of ['stdDevs', 'captureAge', 'pipeline', 'pose', 'altPose']) assert.equal(SIM[t[leaf]], undefined, leaf);
+  assert.equal(t.altPose, 'Field/Limelight MT1');
+  // an empty prefix has no group: "Field/" names nothing published
+  assert.equal(visionLeafTopics(SIM_CAMERA, '').pose, 'Field/');
+});
+
+test('megaTagOfName and megaTagPair: the other pose names the MegaTag the robot code did not pick', () => {
+  assert.equal(megaTagOfName('Field/Limelight MT1'), 1);
+  assert.equal(megaTagOfName('Field/Limelight mt2'), 2);
+  assert.equal(megaTagOfName('Field/Limelight'), null);
+  assert.equal(megaTagOfName('Field/SMT2'), null); // only a whole word
+  assert.equal(megaTagOfName(undefined), null);
+  assert.deepEqual(megaTagPair('Field/Limelight MT1'), { main: 2, alt: 1 });
+  assert.deepEqual(megaTagPair('Field/Limelight MT2'), { main: 1, alt: 2 });
+  assert.deepEqual(megaTagPair('Field/FrontCam other'), { main: null, alt: null });
+  assert.deepEqual(megaTagPair(undefined), { main: null, alt: null });
 });

@@ -9,6 +9,7 @@ import { NotConnected } from '../components/notConnected';
 import { useVisionSources, type VisionSources } from './vision/visionSources';
 import { VISION_TOOLS } from './vision/tools';
 import LimelightCard from './vision/LimelightCard';
+import MegaTagCard from './vision/MegaTagCard';
 import '../components/panelKit.css';
 import './vision/vision.css';
 
@@ -25,6 +26,7 @@ interface VisionCardDef {
 const CARDS: VisionCardDef[] = [
   // In competition mode the Limelight card stays, to say that its proxy is off.
   { id: 'limelight', show: (s) => s.limelight || s.blocked, Component: LimelightCard, wide: true },
+  { id: 'megatag', show: (s) => s.limelight, Component: MegaTagCard, wide: true },
 ];
 
 function ToolsCard() {
