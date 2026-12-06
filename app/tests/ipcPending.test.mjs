@@ -39,14 +39,26 @@ function contractChannels() {
   return out;
 }
 
-/** Every channel key ('ns.method': ...) in the real handler files (electron/ipc/*.ts except pending.ts, electron/updater.ts). */
+/**
+ * Every channel key in the real handler files (electron/ipc/*.ts except pending.ts, electron/updater.ts): a quoted key
+ * ('ns.method': ...), or a computed key of a channel-name constant in the same file ([CH.tuners]: ... with
+ * const CH = { tuners: 'pedroAutoTune.tuners', ... }, as electron/ipc/pedroAutoTune.ts writes them).
+ */
 function realChannels() {
   const files = readdirSync(path.join(APP, 'electron/ipc'))
     .filter((f) => f.endsWith('.ts') && f !== 'pending.ts')
     .map((f) => `electron/ipc/${f}`);
   files.push('electron/updater.ts');
   const out = new Set();
-  for (const f of files) for (const m of read(f).matchAll(/^\s*'(\w+\.\w+)'\s*:/gm)) out.add(m[1]);
+  for (const f of files) {
+    const text = read(f);
+    for (const m of text.matchAll(/^\s*'(\w+\.\w+)'\s*:/gm)) out.add(m[1]);
+    const names = new Map();
+    for (const c of text.matchAll(/^const (\w+) = \{([\s\S]*?)\n\}/gm)) {
+      for (const e of c[2].matchAll(/^\s*(\w+):\s*'(\w+\.\w+)',?\s*$/gm)) names.set(`${c[1]}.${e[1]}`, e[2]);
+    }
+    for (const m of text.matchAll(/^\s*\[(\w+\.\w+)\]\s*:/gm)) if (names.has(m[1])) out.add(names.get(m[1]));
+  }
   return out;
 }
 
@@ -74,6 +86,20 @@ test('no channel is both pending and real, and every contract channel has exactl
   const missing = contract.filter((ch) => !real.has(ch) && !PENDING.includes(ch));
   assert.deepEqual(missing, [], `contract channels with no handler found: ${missing.join(', ')}`);
   assert.ok(contract.length > 100, `parsed only ${contract.length} contract channels`);
+});
+
+test('the pedroAutoTune channels are built (item 10 S41): real handlers, no stubs, and the spread line in index.ts', () => {
+  const channels = ['tuners', 'start', 'confirm', 'inputs', 'stopOpMode', 'abort', 'state'].map((m) => `pedroAutoTune.${m}`);
+  const real = realChannels();
+  for (const ch of channels) {
+    assert.ok(real.has(ch), `${ch} has no real handler`);
+    assert.ok(!PENDING.includes(ch), `${ch} is still pending`);
+  }
+  assert.deepEqual(contractChannels().filter((ch) => ch.startsWith('pedroAutoTune.')).sort(), [...channels].sort());
+  const index = read('electron/ipc/index.ts');
+  assert.match(index, /^\s*\.\.\.pedroAutoTuneHandlers,/m);
+  assert.match(index, /import \{ pedroAutoTuneHandlers \} from '\.\/pedroAutoTune';/);
+  assert.ok(!/pedroAutoTune/.test(read('electron/ipc/pending.ts')), 'pending.ts still names pedroAutoTune');
 });
 
 test('the A5 channel names stay as listed for the later lanes', () => {
