@@ -8,7 +8,7 @@
 #   generated).
 #
 # Compiles: the library without com.kinetic.ftc (that package needs the real SDK), the stubs and their self-check
-# (robot/sdkstubs/probe), and every .java file under robot/examples except the ones excluded in excluded_reason below.
+# (robot/sdkstubs/probe), and every .java file under robot/examples (samples/ and mechanisms/ too) except the ones in excluded_reason below.
 # Exit code 0 when everything compiles, 1 otherwise.
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"

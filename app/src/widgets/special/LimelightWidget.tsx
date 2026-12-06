@@ -5,7 +5,7 @@
 // and MegaTag 1, "Field/<camera>" and "Field/<camera> MT1") and one for the std devs (x, y, heading); each row hides
 // while its topic is absent.  With the built-in prefix and no Limelight, it finds the robot's other camera.
 // With nothing to read it shows the shared WidgetState.
-import { useMemo } from 'react';
+import { Fragment, useMemo } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useOpenSettings, useTopicValues } from '../../dashboard/widgetEnv';
 import { CameraView, CAMERA_DEFAULTS } from './CameraWidget';
@@ -48,20 +48,45 @@ function signed(v: number): string {
   return `${r < 0 ? '−' : ''}${Math.abs(r).toFixed(1)}`;
 }
 
-/** A pose row's value: "x 12.3 · y −45.6 in · 90.0°" (the topic's own frame), or a dash. */
-function poseRowText(v: unknown): string {
+/** A pose row's value, in parts joined by " · ": "x 12.3", "y −45.6 in", "90.0°" (the topic's own frame), or a dash. */
+function poseRowParts(v: unknown): string[] {
   const p = numbers(v);
-  if (!p) return '—';
-  const h = p.length > 2 ? ` · ${signed((p[2] * 180) / Math.PI)}°` : '';
-  return `x ${signed(p[0])} · y ${signed(p[1])} in${h}`;
+  if (!p) return ['—'];
+  const parts = [`x ${signed(p[0])}`, `y ${signed(p[1])} in`];
+  if (p.length > 2) parts.push(`${signed((p[2] * 180) / Math.PI)}°`);
+  return parts;
 }
 
-/** The std devs row's value: "x 1.2 · y 1.3 in · heading 2.0°" (inches and radians published), or a dash. */
-function stdDevsRowText(v: unknown): string {
+/** The std devs row's value, in parts: "x 1.2", "y 1.3 in", "heading 2.0°" (inches and radians published), or a dash. */
+function stdDevsRowParts(v: unknown): string[] {
   const p = numbers(v);
-  if (!p) return '—';
-  const h = p.length > 2 ? ` · heading ${Math.abs((p[2] * 180) / Math.PI).toFixed(1)}°` : '';
-  return `x ${Math.abs(p[0]).toFixed(1)} · y ${Math.abs(p[1]).toFixed(1)} in${h}`;
+  if (!p) return ['—'];
+  const parts = [`x ${Math.abs(p[0]).toFixed(1)}`, `y ${Math.abs(p[1]).toFixed(1)} in`];
+  if (p.length > 2) parts.push(`heading ${Math.abs((p[2] * 180) / Math.PI).toFixed(1)}°`);
+  return parts;
+}
+
+/** The widest usual form of each row's parts (three-digit values with a sign), for the rows' height budget. */
+const ROW_BUDGET = {
+  pose: ['x −000.0', 'y −000.0 in', '−000.0°'],
+  std: ['x 000.0', 'y 000.0 in', 'heading 000.0°'],
+} as const;
+
+/**
+ * How many lines a row value takes when it wraps between its parts in `maxChars` characters a line ("a · b · c", each
+ * part kept whole, the " · " left at the end of a line).
+ */
+function rowLines(parts: string[], maxChars: number): number {
+  let lines = 1;
+  let used = 0;
+  parts.forEach((part, i) => {
+    const len = part.length + (i < parts.length - 1 ? 2 : 0);
+    if (used > 0 && used + 1 + len > maxChars) {
+      lines++;
+      used = len;
+    } else used += (used > 0 ? 1 : 0) + len;
+  });
+  return lines;
 }
 
 /** The label of a camera pose row: "MegaTag 2", "MegaTag 1", or, when the names say neither, "Pose" and "Other pose". */
@@ -160,12 +185,12 @@ export function LimelightReadout({
   // The pose and std-dev rows: one per published topic (MegaTag names from the other pose's name, megaTagPair).
   const hasAlt = topics[leaf.altPose] !== undefined;
   const pair = megaTagPair(hasAlt ? leaf.altPose : undefined);
-  const poseRows: { key: string; label: string; topic: string; text: string }[] = [];
+  const poseRows: { key: string; label: string; topic: string; parts: string[] }[] = [];
   // Muted, as last values, only while the camera says it has no target (a robot without a valid topic never mutes them).
   const rowsOld = known && !valid;
-  if (topics[leaf.pose] !== undefined) poseRows.push({ key: 'pose', label: poseLabel(pair.main, false), topic: leaf.pose, text: poseRowText(poseRaw) });
-  if (hasAlt) poseRows.push({ key: 'alt', label: poseLabel(pair.alt, true), topic: leaf.altPose, text: poseRowText(altRaw) });
-  if (topics[leaf.stdDevs] !== undefined) poseRows.push({ key: 'std', label: 'Std devs', topic: leaf.stdDevs, text: stdDevsRowText(stdRaw) });
+  if (topics[leaf.pose] !== undefined) poseRows.push({ key: 'pose', label: poseLabel(pair.main, false), topic: leaf.pose, parts: poseRowParts(poseRaw) });
+  if (hasAlt) poseRows.push({ key: 'alt', label: poseLabel(pair.alt, true), topic: leaf.altPose, parts: poseRowParts(altRaw) });
+  if (topics[leaf.stdDevs] !== undefined) poseRows.push({ key: 'std', label: 'Std devs', topic: leaf.stdDevs, parts: stdDevsRowParts(stdRaw) });
 
   // density: how much fits in the card (the camera takes the rest when it is on)
   const h = height ?? 1000;
@@ -174,8 +199,15 @@ export function LimelightReadout({
   // "Found automatically: <camera>" (one 18 px line) only where it leaves the full layout's room.
   const autoNote = !!autoGroup && (height == null || spare >= 236 + 22);
   const baseRoom = autoNote ? spare - 22 : spare;
-  // The rows (18 px each, 2 px apart, after a gap) only where the full layout keeps its room.
-  const rowsH = poseRows.length ? poseRows.length * 20 + 8 : 0;
+  // The rows (18 px lines, 2 px apart, after a gap) only where the full layout keeps its room.  A value wraps between
+  // its parts where its column is narrow: about 7.2 px a character at 12 px mono, beside the label column (11 px
+  // labels with 0.12em letter-spacing, about 7.92 px a character, plus the 10 px gap).  Each row is budgeted at its
+  // widest form (ROW_BUDGET), so the layout does not jump as digits and minus signs come and go; a longer value still
+  // counts at its own length.
+  const labelW = Math.ceil(Math.max(0, ...poseRows.map((r) => r.label.length)) * 7.92) + 10;
+  const rowChars = Math.max(1, Math.floor((w - labelW) / 7.2));
+  const budget = (r: (typeof poseRows)[number]) => ROW_BUDGET[r.key === 'std' ? 'std' : 'pose'].map((b, i) => ((r.parts[i] ?? '').length > b.length ? r.parts[i] : b));
+  const rowsH = poseRows.length ? poseRows.reduce((sum, r) => sum + rowLines(budget(r), rowChars) * 18 + 2, 8) : 0;
   const showRows = rowsH > 0 && baseRoom - rowsH >= 236;
   const room = showRows ? baseRoom - rowsH : baseRoom;
   const full = room >= 236;
@@ -293,8 +325,13 @@ export function LimelightReadout({
           {poseRows.map((r) => (
             <div key={r.key} className={`sp-ll-row ${rowsOld ? 'muted' : ''}`}>
               <dt className="label">{r.label}</dt>
-              <dd className="mono sp-ellipsis" title={`${r.topic}${rowsOld ? ' (last value; no target now)' : ''}`}>
-                {r.text}
+              <dd className="mono" title={`${r.topic}${rowsOld ? ' (last value; no target now)' : ''}`}>
+                {r.parts.map((part, i) => (
+                  <Fragment key={i}>
+                    {i > 0 && ' '}
+                    <span className="sp-ll-part">{i < r.parts.length - 1 ? `${part} ·` : part}</span>
+                  </Fragment>
+                ))}
               </dd>
             </div>
           ))}

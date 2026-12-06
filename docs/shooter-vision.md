@@ -29,8 +29,37 @@ The shot table is the list of flywheel speeds per distance that the robot interp
 | See it | The chart shows each row as a point and the line the robot follows between rows, with a marker at the current range and speed. |
 | Edit it | Change a row, add one, delete one, sort by distance. Kinetic warns when rows are out of order. |
 | Record a row | Drive (or carry) the robot to a spot, find the lowest speed that scores, and click **Record row**: it takes the live range and target speed. |
-| Try it live | **Send to robot**. Most code reads the table at INIT, so INIT again. |
+| Try it live | **Send live**. Most code reads the table at INIT, so INIT again. |
 | Keep it | **Save on robot** (survives restarts), then **Write to code** at the end of the day (shows the change to `SHOT_TABLE` first). |
+| Check a row | The **Shots** column shows how many shots near the row scored, such as 8/10, from the [shot session](#shot-session) (each shot counts for the nearest row within 3 in). It is a dash when no shot with a result is near the row. |
+| Name the setup | **Setup** takes the compression, the wheel, and the hood the rows were captured on. See [Rows from an older setup](#rows-from-an-older-setup). |
+| See the trend | **Fit** draws a straight line (**Line**) or a **Curve** over the rows. It is a guide only: the robot follows the rows, not the fit. See [Fit](#fit). |
+| Add a row from the log | **Shot log by distance** (below) turns a distance that scores into a row. See [Promote a distance](#promote-a-distance). |
+
+The table warns when its rows were captured at very different battery voltages (a spread of more than 1.0 V): a flywheel's top speed drops with the battery, so check the rows from the lowest battery again on a charged one.
+
+### Rows from an older setup
+
+**Setup** (a button on the shot table) names the **Compression** (how far the wheel squeezes the game piece), the **Wheel** (its tread or part name), and the **Hood** (its angle or position), as free text kept on this laptop. New and promoted rows are tagged with the setup. After you change the setup, rows from the old one show a **Stale** tag, and shots logged before the change no longer count toward promoting a distance, because a table captured on a different setup may not still be right. Retake a stale row, or leave it if nothing that matters changed. The dialog can tag rows that have no setup yet.
+
+### Fit
+
+**Fit** is off by default. **Line** and **Curve** (a quadratic) draw the fit over the chart as a dashed line, and the bar says **Guide only** with the RMS error in ticks per second and a leave-one-out error (how well the fit predicts a row it did not see, shown once there are enough rows). When one predicts unseen rows better, the bar says so. Use it to spot a row that does not fit the trend, then check that row on the field.
+
+### Promote a distance
+
+**Shot log by distance** (under the shot table) groups the shot session's shots into distance bins. For each bin it shows the shots that scored of those with a result since the setup last changed (and how many older shots there are), the speed, the battery, and a status:
+
+| Status | Meaning |
+|---|---|
+| **Ready** | At least 10 shots, and at least 80% scored. The button reads **Add as row**, or **Replace row N** when the table already has a row near that distance. |
+| **More shots needed** | Fewer than 10 shots with a result since the setup changed. |
+| **Scores too low** | Under 80% scored. |
+| **No speed recorded** | The scoring shots did not record a target speed. |
+| **Stale** | Only shots from before the last setup change. |
+| **In the table** | The table already has that speed at that distance. |
+
+The row it adds is the median distance and target speed of the scoring shots. The numbers 10 and 80% are Kinetic design values chosen so a promoted row is very rarely a lucky streak, not a rule from FIRST. Promoting changes the draft only: press **Send live** to use it, **Save on robot** to keep it, and **Write to code** to put it in your source.
 
 ### Shot session
 
@@ -64,7 +93,9 @@ For a robot with a shooter tuning OpMode wired to Kinetic, the speed, the range,
 
 ## Flywheel tuning
 
-The **Flywheel tuner** (default topics `Shooter/TargetTps`, `Shooter/VelocityTps`, and `Shooter/AtSpeed`, or your own shooter topics, marked **Found automatically**) graphs the target and the measured speed with the at-speed band, measures how fast the wheel gets to speed and how deep it dips when a ball goes through, and edits the flywheel PIDF gains next to the graph. Gains applied at INIT need an INIT to take effect.
+The **Flywheel tuner** (default topics `Shooter/TargetTps`, `Shooter/VelocityTps`, and `Shooter/AtSpeed`, or your own shooter topics, marked **Found automatically**) graphs the target and the measured speed with the at-speed band, measures how fast the wheel gets to speed and how deep it dips when a ball goes through, and edits the flywheel PIDF gains next to the graph. Gains applied at INIT need an INIT to take effect. It also shows the RMS speed error over its window, and **Suggest kV and kA** fits the feedforward from the speed and applied volts it graphs.
+
+To measure a flywheel with guided robot tests (a first-order speed-up and spin-down, a burst of game pieces with the dip and recovery of each, a suggested at-speed band, a shot counter check, and the hub's PIDF starting point), use the [flywheel tools](mechanisms.md#flywheel-tools) on the Mechanisms page.
 
 ## Trajectory estimate
 

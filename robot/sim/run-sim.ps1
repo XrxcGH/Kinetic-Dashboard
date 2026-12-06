@@ -3,6 +3,7 @@
 #          [--storage <dir>] [--examples <dir>] [--demo-gamepad] [--profile demo|drive|mechanisms] [--motor-catalog <file>]
 #          [--seed <n>] [--hubs 1-4] [--faults all|NAME,NAME,...] [--sim-camera] [--tag-layout <file>]
 #          [--no-fake-limelight]
+#          [--headless] [--speed max|<n>] [--physics-flywheel]
 # The first run copies the example Auto Builder files (robot/sim/assets/kinetic, or --examples) into <storage>/autos.
 # --demo-gamepad starts with the "Sim/Demo gamepad" toggle on: the Controllers page shows moving demo input (the robot does not move).
 # --fallback-port is the port used when --port is in use; --port-busy holds --port with a stand-in server that answers 404
@@ -23,6 +24,11 @@
 # --faults turns the Sim/Fault/* toggles on at start (all, or any of brownout, hubUnresponsive, overCurrent,
 # oldFirmware, hubWarning) and repeats the brownout, for UI audits; the toggles and the "Sim/Loop delay ms" number can
 # also be changed from the app.
+# --headless makes every timer read simulated time, so a run with the same --seed gives the same output; --speed max
+# skips the pacing sleep (as fast as the laptop runs), and --speed <n> runs at n times real time (0.1 to 100).
+# --physics-flywheel puts the flywheel on a motor plant whose game pieces take energy from it, on the simulated battery,
+# held by KineticMechanismControl (gains "Flywheel") in RUN_WITHOUT_ENCODER, with a hood servo and Sim/Shooter/ExitSpeed;
+# with --profile mechanisms the launcher gets the same load, so a BURST shows speed dips.
 # <storage>/FIRST/matchlogs gets one synthetic match log the first time (for the Logs page).
 # --sim-camera lets the simulated camera ("Limelight 3A (estimate)") decide which tags the Limelight sees; without it,
 # the camera's detections, std devs, and MegaTag 1 pose follow the Limelight's own target check.

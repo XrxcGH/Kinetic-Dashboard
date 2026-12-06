@@ -171,7 +171,7 @@ export function readInputs(inputs: readonly TestInput[], text: Record<string, st
     const raw = (text[i.key] ?? String(i.default)).trim();
     const n = raw === '' ? NaN : Number(raw);
     if (!Number.isFinite(n) || n < i.min || n > i.max) {
-      return { values, problem: `Type a number from ${fmtNum(i.min)} to ${fmtNum(i.max)} for ${i.label.toLowerCase()}.` };
+      return { values, problem: `Type a number from ${fmtNum(i.min)} to ${fmtNum(i.max)} for ${i.label.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}.` };
     }
     values[i.key] = n;
   }

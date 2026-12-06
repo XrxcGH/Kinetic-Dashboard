@@ -1,14 +1,15 @@
 // Drive Tuning profile detection (DRIVE-TUNING-SPEC §3.1, §3.2).  Reads the Gradle files (library coordinates) and the
 // TeamCode sources (classes, config objects, and calls), and says which profile fits, with the evidence in words.  The
 // student can always override the choice.  It also builds the anchors the target maps resolve against (targetMap.ts):
-// every class by simple name, every Pedro 3 config object by type, and the classes that call the pose-source setters.
+// every class by simple name, every Pedro 3 config object by type, every Pedro 2.x builder chain by its builder's type
+// ("pedro2:<Type>"), and the classes that call the pose-source setters.
 //
 // GRADLE_FILES and the Road Runner, Pedro, and Panels patterns moved here from IntegrationsPage.tsx (which imports
 // them back, unchanged).
 //
 // Pure module (node tests import it): no I/O; the caller reads the files.  `import type` only from @shared.
 import type { DriveLocalizerKind } from '@shared/protocol';
-import { PHASE1_PROFILES, listWords, type AnchorMap, type DriveKind, type ProfileId } from './targetMap.ts';
+import { USABLE_PROFILES, listWords, type AnchorMap, type DriveKind, type ProfileId } from './targetMap.ts';
 
 /** Gradle files read for library coordinates, relative to the project root (IntegrationsPage reads the same list). */
 export const GRADLE_FILES = ['build.dependencies.gradle', 'build.gradle', 'TeamCode/build.gradle', 'TeamCode/build.gradle.kts', 'build.dependencies.gradle.kts'];
@@ -53,7 +54,7 @@ export interface ProfileCandidate {
 }
 
 export interface DetectResult {
-  /** The Phase 1 profile to start with (preselected in the picker). */
+  /** The profile to start with (preselected in the picker): one this version can tune (targetMap.ts USABLE_PROFILES). */
   profile: ProfileId;
   /** The best match of any phase (differs from profile when that one is not built yet). */
   detected: ProfileId;
@@ -69,8 +70,9 @@ export interface DetectResult {
   /** The localizer the team's code uses, when it can be read. */
   localizer: DriveLocalizerKind | null;
   /**
-   * The tuning uses the hub IMU orientation (order.ts OrderContext.usesImu): always for Road Runner 1.0, and for Pedro 3's
-   * TwoWheelConfig and ThreeWheelIMUConfig.  False when it cannot be read (the student can turn it on).
+   * The tuning uses the hub IMU orientation (order.ts OrderContext.usesImu): always for Road Runner 1.0, for Pedro 3's
+   * TwoWheelConfig and ThreeWheelIMUConfig, and for Pedro 2.x's TwoWheelConstants and ThreeWheelIMUConstants.  False when
+   * it cannot be read (the student can turn it on).
    */
   usesImu: boolean;
   /** Road Runner's ftc artifact version (tuner class names differ between versions). */
@@ -243,6 +245,22 @@ export const PEDRO3_CONFIG_TYPES: Record<string, DriveLocalizerKind | null> = {
   OctoQuadConfig: 'octoquad',
 };
 
+/**
+ * Pedro 2.x builder types (profiles/pedro2.ts anchors "{pedro2:<Type>}"), each with the localizer it implies (null = not
+ * a localizer) and whether that localizer reads the hub IMU.  A team's 2.x constants build one of each localizer kind.
+ */
+export const PEDRO2_BUILDER_TYPES: Record<string, { localizer: DriveLocalizerKind | null; imu?: boolean }> = {
+  FollowerConstants: { localizer: null },
+  MecanumConstants: { localizer: null },
+  PathConstraints: { localizer: null },
+  PinpointConstants: { localizer: 'pinpoint' },
+  OTOSConstants: { localizer: 'otos' },
+  ThreeWheelConstants: { localizer: 'deadWheels3' },
+  ThreeWheelIMUConstants: { localizer: 'deadWheels3', imu: true },
+  TwoWheelConstants: { localizer: 'deadWheels2', imu: true },
+  DriveEncoderConstants: { localizer: 'driveEncoders' },
+};
+
 /** Team-code calls the Kinetic follower's pose-source targets and the advisory odometryStdDevs entry name. */
 export const CALL_ANCHORS = ['setOffsets', 'setEncoderDirections', 'setLinearScalar', 'setAngularScalar', 'odometryStdDevs'];
 
@@ -298,6 +316,29 @@ function buildAnchors(sources: readonly SourceIndex[]): { anchors: AnchorMap; am
       const stmtStart = Math.max(s.clean.lastIndexOf(';', at), s.clean.lastIndexOf('{', at), s.clean.lastIndexOf('}', at));
       const isStaticField = inner === cls && /\bstatic\b/.test(s.clean.slice(stmtStart + 1, at));
       put(m[1], s.path, chain, isStaticField ? `${binaryName(s.pkg, chain)}.${m[2]}` : '');
+    }
+  }
+  // Pedro 2.x builder chains: first a field or local built with new <Type>(...) (a static field is reachable live), then
+  // the class that calls new <Type>(...) (the chain passed straight to the follower's builder).  A bare declaration
+  // (a library-shaped class keeping the constants it was given) is not a chain.
+  const builders = Object.keys(PEDRO2_BUILDER_TYPES).join('|');
+  for (const s of sources) {
+    for (const m of s.clean.matchAll(new RegExp(`(?<![.\\w])(${builders})\\s+([A-Za-z_]\\w*)\\s*=\\s*new\\s+\\1\\s*\\(`, 'g'))) {
+      const at = m.index ?? 0;
+      const inner = frameAt(s, at);
+      const cls = nearestClass(inner);
+      if (!cls) continue;
+      const chain = chainOf(cls);
+      const stmtStart = Math.max(s.clean.lastIndexOf(';', at), s.clean.lastIndexOf('{', at), s.clean.lastIndexOf('}', at));
+      const isStaticField = inner === cls && /\bstatic\b/.test(s.clean.slice(stmtStart + 1, at));
+      put(`pedro2:${m[1]}`, s.path, chain, isStaticField ? `${binaryName(s.pkg, chain)}.${m[2]}` : '');
+    }
+  }
+  for (const s of sources) {
+    for (const m of s.clean.matchAll(new RegExp(`(?<![.\\w])new\\s+(${builders})\\s*\\(`, 'g'))) {
+      const cls = nearestClass(frameAt(s, m.index ?? 0));
+      if (!cls || cls.name === m[1]) continue;
+      put(`pedro2:${m[1]}`, s.path, chainOf(cls), '', false);
     }
   }
   for (const name of CALL_ANCHORS) {
@@ -444,9 +485,9 @@ export function detectProfile(input: DetectInput): DetectResult {
 
   const candidates: ProfileCandidate[] = PRIORITY.filter((p) => ev[p]).map((p) => ({ profile: p, evidence: ev[p]!, phase: PHASE[p] }));
   const detected: ProfileId = candidates[0]?.profile ?? 'measure';
-  const usable = candidates.find((c) => PHASE1_PROFILES.includes(c.profile));
+  const usable = candidates.find((c) => USABLE_PROFILES.includes(c.profile));
   const profile: ProfileId = usable?.profile ?? 'measure';
-  if (detected !== profile && PHASE[detected] > 1) {
+  if (detected !== profile && !USABLE_PROFILES.includes(detected)) {
     notes.push(`Found ${NAMES[detected]}: its tuning comes in a later version, so Drive Tuning starts in ${NAMES[profile]}.`);
   }
   const followers = FOLLOWERS.filter((p) => ev[p]);
@@ -478,6 +519,16 @@ export function detectProfile(input: DetectInput): DetectResult {
         usesImu = type === 'TwoWheelConfig' || type === 'ThreeWheelIMUConfig';
       }
     }
+  } else if (profile === 'pedro2') {
+    // Pedro 2.x drives mecanum (MecanumConstants); the localizer is the one <Localizer>Constants builder the team builds.
+    for (const [type, info] of Object.entries(PEDRO2_BUILDER_TYPES)) {
+      if (info.localizer && anchors[`pedro2:${type}`] && !localizer) {
+        localizer = info.localizer;
+        usesImu = Boolean(info.imu);
+      }
+    }
+    if (!localizer && findWord(sources, /(?<![.\w])GoBildaPinpointDriver\b/)) localizer = 'pinpoint';
+    else if (!localizer && findWord(sources, /(?<![.\w])SparkFunOTOS\b/)) localizer = 'otos';
   } else {
     const dt = project?.robot?.drivetrain;
     if (dt === 'tank') drive = 'tank';

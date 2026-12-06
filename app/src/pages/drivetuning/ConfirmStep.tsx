@@ -1,9 +1,12 @@
-// Drive Tuning, step 4: Confirm and try it (item 7 plan S11d; DRIVE-TUNING-SPEC §3.7, §5.7).  The checklist says, with
-// an icon and words each, whether the new values are on the robot, written to the code, and deployed.  The validation
-// runs (Line, Strafe, Square, and Turn; Line and Turn on a tank drive) drive the Kinetic follower over the team's
-// localizer; the table compares the last run before the latest apply with the last one after it, and the graph lays
-// their tracking errors over each other.  Revert puts back the values the robot and the code had before Kinetic changed
-// them.
+// Drive Tuning, step 4: Confirm and try it (item 7 plan S11d, item 10 S46; DRIVE-TUNING-SPEC §3.7, §5.7).  The
+// checklist says, with an icon and words each, whether the new values are on the robot, written to the code, and
+// deployed.  The path picker offers the shapes the team's own follower takes (Pedro Pathing 3: Line, Curve,
+// Interpolation, and Hold; Pedro Pathing 2.x: Line, Hold, Circle, and Triangle; Road Runner 1.0: Line and RR spline)
+// and, as a check of the localizer, the Kinetic follower's Line, Strafe, Square, and Turn (Line and Turn on a tank
+// drive).  The table compares the last run of the path before the latest apply with the last one after it, from the
+// same follower, and says "Not measured" for a metric the run does not send; a run the robot refuses shows the robot's
+// own sentence.  The graph lays their tracking errors over each other.  Revert puts back the values the robot and the
+// code had before Kinetic changed them.
 import { useEffect, useMemo, useState } from 'react';
 import type { TargetEditResult } from '@shared/ipc';
 import { askConfirm } from '../../components/Modal';
@@ -12,12 +15,31 @@ import { notify } from '../../components/toast';
 import { isElectron, native } from '../../lib/ipc';
 import { errorText, plural } from '../../lib/text';
 import { testSession } from '../../robot/testSession';
-import { validationRuns, type ValidationRun } from '../../tuning/drive/order';
+import type { ValidationRun } from '../../tuning/drive/order';
 import { kineticMap } from '../../tuning/drive/profiles';
 import { toTestValueTarget } from '../../tuning/drive/targetMap';
-import { column } from './analyze';
 import { isProjectJson, projectForRun, sameValue, setProjectValues, targetEdit, targetsForKey, valueText, WRITE_STATUS_WORDS, type ProjectValue } from './applyModel';
-import { alignTraces, beforeAfter, compareRows, confirmChecklist, metricsSummary, validationTurnGeometry, type CheckState } from './confirmModel';
+import {
+  alignTraces,
+  beforeAfter,
+  compareTable,
+  confirmChecklist,
+  FOLLOWER_NAMES,
+  followerInText,
+  followerOfParams,
+  lastRunProblem,
+  metricsSummary,
+  NOT_MEASURED,
+  overlaySeries,
+  overlayTrace,
+  pathTravel,
+  validationFollowers,
+  validationParams,
+  validationPaths,
+  validationTurnGeometry,
+  type CheckState,
+  type ValidationFollower,
+} from './confirmModel';
 import { knownFromCode, useDevices, useSimulator, useTargets } from './driveData';
 import { LiveGraph, type GraphSeries } from './LiveGraph';
 import { drivePage, useDrivePage } from './pageStore';
@@ -38,8 +60,25 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
   const simulator = useSimulator();
   const setup = state.setup;
   const profile = state.profile ?? 'measure';
-  const runs = validationRuns(setup?.drive ?? 'mecanum');
-  const [kind, setKind] = useState<ValidationRun>(runs[0]);
+  const drive = setup?.drive ?? 'mecanum';
+  const followers = validationFollowers(profile);
+  // The follower and path open on the latest kept run's, when this profile offers them; else the team's own follower.
+  const [follower, setFollowerState] = useState<ValidationFollower>(() => {
+    const last = state.validations[state.validations.length - 1];
+    const f = last?.metrics.follower ?? 'kinetic';
+    return last && followers.includes(f) ? f : followers[0];
+  });
+  const shownFollower = followers.includes(follower) ? follower : followers[0];
+  const runs = validationPaths(shownFollower, drive);
+  const [picked, setKind] = useState<ValidationRun>(() => {
+    const last = state.validations[state.validations.length - 1];
+    return last && runs.includes(last.run) && (last.metrics.follower ?? 'kinetic') === shownFollower ? last.run : runs[0];
+  });
+  const kind = runs.includes(picked) ? picked : runs[0];
+  const setFollower = (f: ValidationFollower) => {
+    setFollowerState(f);
+    if (!validationPaths(f, drive).includes(picked)) setKind(validationPaths(f, drive)[0]);
+  };
   const [busy, setBusy] = useState(false);
 
   // The accepted values with their targets, for the checklist and Revert.
@@ -59,12 +98,16 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
     simulator,
   });
 
-  // The validation run's command: the Kinetic follower with this profile's values (the project for the Kinetic follower;
-  // the measured feedforward and limits otherwise).
+  // The validation run's command: the team's own follower (the path and params.follower; the robot builds the path from
+  // the follower that Rebuild made), or the Kinetic follower with this profile's values (the project for the Kinetic
+  // follower; the measured feedforward and limits otherwise).
   const known = useMemo(() => ({ ...knownFromCode(state.profile, targets, state.codeValues, state.project?.projectJson ?? null), ...state.canon }), [state.profile, targets, state.codeValues, state.project, state.canon]);
   const spec = useMemo(() => {
     if (!setup) return null;
     const lk = localizerKnowns(profile, setup, known);
+    if (shownFollower !== 'kinetic') {
+      return { test: 'VALIDATE' as const, target: { kind: 'drive' as const, group: profile }, params: { ...baseParams(setup, lk), ...validationParams(shownFollower, kind) } };
+    }
     let project: Record<string, unknown>;
     if (profile === 'kinetic') {
       const accepted: Record<string, number | string | boolean> = {};
@@ -82,11 +125,11 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
       const g = validationTurnGeometry(lk.turnDiameterIn, known.wheelbaseIn);
       if (g) project = setProjectValues(project, [{ path: ['robot'], key: 'trackWidthIn', value: g.trackWidthIn }, { path: ['robot'], key: 'wheelbaseIn', value: g.wheelbaseIn }]);
     }
-    const params = { ...baseParams(setup, lk), run: kind, project };
+    const params = { ...baseParams(setup, lk), ...validationParams('kinetic', kind), project };
     return { test: 'VALIDATE' as const, target: { kind: 'drive' as const, group: profile }, params };
-  }, [setup, profile, state.acceptedValues, state.project, state.canon, targets, known, kind]);
+  }, [setup, profile, state.acceptedValues, state.project, state.canon, targets, known, kind, shownFollower]);
 
-  const ackKey = `VALIDATE:${kind}`;
+  const ackKey = shownFollower === 'kinetic' ? `VALIDATE:${kind}` : `VALIDATE:${shownFollower}:${kind}`;
   const spaceOk = hasSpaceAck(state.acks, profile, ackKey);
   const blockedReason =
     driveStartBlocked({ gate, batteryV, prerequisitesMet: true, spaceAcknowledged: spaceOk }) ?? (setup ? setupProblem(hardwareCheck(setup, devices)) : 'Finish Setup first.');
@@ -100,12 +143,14 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
   }, [spec, blockedReason, kind]);
   useEffect(() => () => drivePage.setArmed(null), []);
 
-  const { before, after } = beforeAfter(state.validations, kind, state.applyTime);
-  const table = compareRows(before?.metrics ?? null, after?.metrics ?? null);
+  const { before, after } = beforeAfter(state.validations, kind, state.applyTime, shownFollower);
+  const table = compareTable(before?.metrics ?? null, after?.metrics ?? null, kind);
+  const problem = lastRunProblem(state.runs, kind, shownFollower);
+  const series = overlaySeries(kind, shownFollower);
 
-  // The overlaid tracking errors of the before and after runs.
+  // The overlaid tracking errors of the before and after runs (this path and follower, finished runs only).
   const overlay = useMemo(() => {
-    const recs = state.runs.filter((r) => r.test === 'VALIDATE' && r.variant === kind);
+    const recs = state.runs.filter((r) => r.test === 'VALIDATE' && r.variant === kind && r.run.ok && followerOfParams(r.params) === shownFollower);
     const pick = (b: boolean) => [...recs].reverse().find((r) => (state.applyTime != null && r.time < state.applyTime) === b);
     const parts: { label: string; dash: boolean; rec: (typeof recs)[number] | undefined }[] = [
       { label: 'Before', dash: true, rec: pick(true) },
@@ -114,15 +159,14 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
     const traces: { label: string; dash: boolean; t: number[]; y: number[]; color: number }[] = [];
     for (const p of parts) {
       if (!p.rec) continue;
-      const t = column(p.rec.run, 't');
-      const y = column(p.rec.run, kind === 'Turn' ? 'eh' : 'ec');
-      if (t && y) traces.push({ label: `${p.label}: ${kind === 'Turn' ? 'heading error (rad)' : 'off-path error (in)'}`, dash: p.dash, t, y, color: p.dash ? 1 : 0 });
+      const tr = overlayTrace(p.rec.run, kind, shownFollower);
+      if (tr) traces.push({ label: `${p.label}: ${series.label}`, dash: p.dash, t: tr.t, y: tr.y, color: p.dash ? 1 : 0 });
     }
     if (!traces.length) return null;
     const a = alignTraces(traces);
-    const series: GraphSeries[] = traces.map((tr, i) => ({ label: tr.label, data: a.ys[i], axis: 'left', dash: tr.dash, color: tr.color }));
-    return { x: a.x, series };
-  }, [state.runs, state.applyTime, kind]);
+    const graph: GraphSeries[] = traces.map((tr, i) => ({ label: tr.label, data: a.ys[i], axis: 'left', dash: tr.dash, color: tr.color }));
+    return { x: a.x, series: graph };
+  }, [state.runs, state.applyTime, kind, shownFollower, series.label]);
 
   const revert = async () => {
     const liveBack = gate.ready ? rows.filter((r) => toTestValueTarget(r.t) && state.targetLog[r.t.id]?.liveBefore !== undefined) : [];
@@ -259,12 +303,30 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
 
       <section className="dt-card" aria-label="Validation runs">
         <h3 className="dt-card-title">Validation runs</h3>
-        <p className="dt-small-note">Each run drives the Kinetic follower over your localizer. Run one before you apply and one after to compare, or only one after to check.</p>
-        <fieldset className="dt-variants" disabled={testActive}>
-          <legend className="dt-legend">Run</legend>
+        <p className="dt-small-note">
+          {shownFollower === 'kinetic'
+            ? followers.length > 1
+              ? "Each run drives the Kinetic follower over your localizer: it checks the localizer and drive values, not your follower's gains."
+              : 'Each run drives the Kinetic follower over your localizer.'
+            : `Each run hands the path to ${followerInText(shownFollower)} on the robot and measures it with your localizer; if the robot has not built it yet, the run stops and says so.`}{' '}
+          Run one before you apply and one after to compare, or only one after to check.
+        </p>
+        {followers.length > 1 && (
+          <fieldset className="dt-variants" disabled={testActive} data-validation-follower>
+            <legend className="dt-legend">Follower</legend>
+            {followers.map((f) => (
+              <label key={f} className="dt-checkline">
+                <input type="radio" name="dt-validate-follower" checked={shownFollower === f} onChange={() => setFollower(f)} />
+                <span>{f === 'kinetic' ? 'The Kinetic follower over your localizer (a localizer check)' : FOLLOWER_NAMES[f]}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        <fieldset className="dt-variants" disabled={testActive} data-validation-paths={shownFollower}>
+          <legend className="dt-legend">Path</legend>
           {runs.map((r) => (
             <label key={r} className="dt-checkline">
-              <input type="radio" name="dt-validate-run" checked={kind === r} onChange={() => setKind(r)} />
+              <input type="radio" name="dt-validate-run" value={r} checked={kind === r} onChange={() => setKind(r)} />
               <span>
                 {r}: {VALIDATION_WORDS[r].what}
               </span>
@@ -281,18 +343,28 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
           onConfirmFullPower={() => drivePage.confirmFullPower()}
           titleOverride={`Space for ${kind}`}
           linesOverride={spaceLines(words.space.lengthIn, words.space.widthIn, words.space.text)}
-          areaOverride={{ lengthIn: words.space.lengthIn, widthIn: words.space.widthIn, travel: kind === 'Line' ? 'forward' : kind === 'Strafe' ? 'left' : 'both' }}
+          areaOverride={{ lengthIn: words.space.lengthIn, widthIn: words.space.widthIn, travel: pathTravel(kind) }}
         />
         <p className={`dt-inline-note ${blockedReason ? 'dt-note-warn' : ''}`}>
           <LineIcon className="dt-ic" d={blockedReason ? LINE_ICONS.lock : LINE_ICONS.check} size={14} />
           {blockedReason ? `Cannot start yet: ${blockedReason}` : 'Ready: hold the run button in the safety column.'}
         </p>
+        {problem && (
+          <p className="dt-inline-note dt-note-warn" role="status" data-validation-problem>
+            <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={14} />
+            <span>
+              The last {kind} run stopped: {problem}
+            </span>
+          </p>
+        )}
         <div className="table-box dt-table-box">
-          <table className="table dt-table" data-validation-table>
-            <caption className="sr-only">{kind}: before and after</caption>
+          <table className="table dt-table" data-validation-table data-validation-follower-table={shownFollower}>
+            <caption className="sr-only">
+              {kind} with {followerInText(shownFollower)}: before and after
+            </caption>
             <thead>
               <tr>
-                <th scope="col">{kind} error</th>
+                <th scope="col">{kind}</th>
                 <th scope="col">Before</th>
                 <th scope="col">After</th>
                 <th scope="col">Verdict</th>
@@ -303,9 +375,10 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
                 <tr key={r.label}>
                   <td>
                     {r.label} <span className="dt-units">({r.units})</span>
+                    {r.note && <span className="dt-estimator">{r.note}</span>}
                   </td>
-                  <td className="mono">{r.before}</td>
-                  <td className="mono">{r.after}</td>
+                  <td className={r.before === NOT_MEASURED ? undefined : 'mono'}>{r.before}</td>
+                  <td className={r.after === NOT_MEASURED ? undefined : 'mono'}>{r.after}</td>
                   <td>{r.verdict || '—'}</td>
                 </tr>
               ))}
@@ -314,7 +387,7 @@ export function ConfirmStep({ gate, batteryV, testActive }: { gate: DriveGate; b
         </div>
         {after && <p className="dt-small-note">Latest: {metricsSummary(after.metrics)}</p>}
         {!before && !after && <p className="dt-small-note">No {kind} run yet. Hold the run button in the safety column to drive it.</p>}
-        {overlay && <LiveGraph x={overlay.x} series={overlay.series} leftLabel={kind === 'Turn' ? 'Heading error' : 'Error (in)'} label={`${kind} tracking error, before and after`} height={180} />}
+        {overlay && <LiveGraph x={overlay.x} series={overlay.series} leftLabel={series.axis} label={`${kind} tracking error, before and after`} height={180} />}
       </section>
 
       <section className="dt-card" aria-label="Revert">

@@ -65,8 +65,30 @@ A field whose type is a plain class (a `PARAMS`-style object, as in a Road Runne
 
 - **Number slider / number input / toggle / tunable** widgets edit one tunable or one robot input right on a dashboard tab. A slider takes its range from `@KineticTunable` when you set none.
 - **Tunables**: every tunable constant in one card, with search, **Changed only**, **Revert all**, and a button that opens this page. The default **Testing** tab has one.
-- **PID tuner**: pick a mechanism in **Mechanism** (its topics and live `Kinetic.pidf` gains follow), or pick a setpoint topic and a measurement topic, then the gains (kP, kI, kD, kF). It graphs setpoint, measurement, and error, measures rise time, overshoot, settling time, and steady-state error, and keeps a history of the gain sets you tried (click one to restore it). Quick buttons halve, double, or nudge a gain by 10%.
-- **Flywheel tuner**: target vs. measured speed, the at-speed band, the dip when a ball is fed, and the flywheel PIDF gains. **Mechanism** is **Automatic** (your shooter group) or any other mechanism. Its gains are the live gains your code sends with `Kinetic.pidf` until you pick others; **Back to automatic** returns to them. See [How widgets find your data](robot-api.md#how-widgets-find-your-data).
+- **PID tuner**: pick a mechanism in **Mechanism** (its topics and live `Kinetic.pidf` gains follow), or pick a setpoint topic and a measurement topic, then the gains (kP, kI, kD, kF). It graphs setpoint, measurement, and error, measures rise time, overshoot, settling time, and steady-state error (and more: see [Step response numbers](#step-response-numbers)), and keeps a history of the gain sets you tried (click one to restore it). Quick buttons halve, double, or nudge a gain by 10%.
+- **Flywheel tuner**: target vs. measured speed, the at-speed band, the dip when a ball is fed, the flywheel PIDF gains, the RMS speed error over the graph's window, and **Suggest kV and kA**, which fits the feedforward from the speed and applied volts the graph shows and says how far each gain is from the one in use (it needs the `appliedVolts` role). **Mechanism** is **Automatic** (your shooter group) or any other mechanism. Its gains are the live gains your code sends with `Kinetic.pidf` until you pick others; **Back to automatic** returns to them. See [How widgets find your data](robot-api.md#how-widgets-find-your-data).
+
+## Step response numbers
+
+A tuner measures the **last setpoint step** (a change of at least 5% of the new setpoint) from the data on its graph:
+
+| Shown | Meaning |
+|---|---|
+| **Rise to 90%** | Time from the step to 90% of the change. |
+| **Overshoot** | How far it went past the new setpoint, as a percent of the step. Over 10% is marked with a warning triangle. |
+| **Settling** | Time until it stays inside the band for 0.3 s. |
+| **Steady error** | Average error once settled (measured minus setpoint). |
+| **Dip on feed**, **Recovery**, **Dips** | Flywheel tuner only: the deepest drop below the band in the last dip, the time to get back in, and the dips counted since the last step (game pieces fed). |
+
+**More stats** adds **Rise 10–90%**, **Dead time** (from the step until the measurement starts to move), **Peak time**, **Settle to 5%** and **Settle to 2%** (until it stays within that share of the step), **ITAE** (the integral of time × absolute error after the step: lower is better for the same step size, and it grows with the step size), and **Steps** (the steps found in the last 60 seconds, when there is more than one; the numbers are the last step's).
+
+**Remember** adds the current gains to the history together with the numbers they gave, such as "rise 0.32 s, overshoot 4.1%, settle 0.80 s", so you can compare the gain sets you tried and click one to restore it. A set remembered by an older version of Kinetic shows only its note.
+
+While you tune, a graph marks each gain you send from Kinetic ("kP 0.010 → 0.020"), the start and end of a test, and any [mark your robot code makes](robot-api.md#marks) with a labeled tick, so you can see what changed before a step. A recording keeps them too.
+
+### Compare runs
+
+The same numbers, worked out for a recording instead of live data, are on the Logs & Recordings page: **Analyze step** lists every setpoint step of a mechanism, and **Compare runs** overlays 2 to 4 runs, aligned at their step or at START, with a table whose best value in each row is marked "(best)". See [Step response and compare runs](logs-replay.md#step-response-and-compare-runs).
 
 ## A good tuning loop
 

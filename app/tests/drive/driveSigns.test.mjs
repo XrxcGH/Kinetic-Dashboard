@@ -218,6 +218,18 @@ test("RAMP_ANGULAR on Road Runner: RR's own page shows twice Kinetic's track wid
   }
 });
 
+test("PUSH_FORWARD on Road Runner with a Pinpoint counts the pod's own ticks, the ticks parYTicks and RR's loggers use", () => {
+  const runs = ofTest('PUSH_FORWARD').filter((f) => f.has('pod0'));
+  assert.ok(runs.length > 0);
+  for (const f of runs) {
+    const ipt = (localizer) => analyzeRun(runOf(f), { profile: 'rr1', drive: f.truth.drive, localizer, params: f.params, known: {} }).values.find((v) => v.key === 'inPerTick')?.value;
+    const pin = ipt('pinpoint');
+    assert.ok(Math.abs(pin - f.truth.podInPerTick) / f.truth.podInPerTick < 0.03, `${f.file}: Pinpoint inPerTick ${pin} vs pod ${f.truth.podInPerTick}`);
+    const enc = ipt('driveEncoders');
+    assert.ok(Math.abs(enc - f.truth.wheelInPerTick) / f.truth.wheelInPerTick < 0.03, `${f.file}: drive encoders inPerTick ${enc} vs wheel ${f.truth.wheelInPerTick}`);
+  }
+});
+
 // ------------------------------------------------------------------------------------------------ labels
 
 test('RAMP_ANGULAR on Road Runner labels pods on Pinpoint and wheels on dead wheels, as the rr1 profile does', () => {

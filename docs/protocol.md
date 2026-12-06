@@ -120,7 +120,8 @@ A topic's `meta` (in `topics`, `announce`, and `/api/topics`) can carry these ke
 | `min`, `max`, `step` | The range and step of a number (sliders use them). |
 | `wheel` | For `wheelPower` and `wheelVelocity`: `fl`, `fr`, `bl`, `br`, or `l` and `r` for a two-sided drive. |
 | `gain` | For `gain`: `kP`, `kI`, `kD`, or `kF` (`Kinetic.pidf`); `kS`, `kV`, `kA`, or `kG` (static, velocity, acceleration, and gravity feedforward); or `kCos` (an arm's name for `kG`, whose gravity term follows the cosine of the angle). |
-| `mech` | On a mechanism's `Setpoint` topic: an object `{type, units, min, max}` (`type` is `lift`, `arm`, `turret`, `flywheel`, `roller`, or `servo`; `min` and `max` are the soft limits in `units`), plus `len`, `px`, and `py` (arm or slide length and pivot position from the frame center, in inches) when the code gives them. The app ignores a `type` it does not know. |
+| `kind` | On a `mechanismView` topic: `mechanism2d`, the drawing's format. |
+| `mech` | On a mechanism's `Setpoint` topic: an object `{type, units, min, max}` (`type` is `lift`, `arm`, `turret`, `flywheel`, `roller`, or `servo`; `min` and `max` are the soft limits in `units`), plus `len`, `px`, and `py` (arm or slide length and pivot position from the frame center, in inches) when the code gives them. The app ignores a `type` it does not know. On a `mechanismView` topic, `mech` instead holds the drawing (see [Mechanism views](#mechanism-views)). |
 | `relative` | For `chassisSpeeds` and `chassisCommand`: `field` or `robot`. |
 | `frame`, `robot` | On `Field/` topics: see [Field topics](#field-topics). |
 | `achievement` | A season pack achievement id. Required on a `scoreCount` topic. On a number topic with no role, it makes the topic a gauge: a count right now whose last value fills that achievement's at-rest count when a practice match is reviewed. |
@@ -131,7 +132,7 @@ A topic's `meta` (in `topics`, `announce`, and `/api/topics`) can carry these ke
 
 | Group | Roles |
 |---|---|
-| Mechanism (`Kinetic.mechanism`, `motor`, `pidf`) | `setpoint`, `measured`, `output`, `atTarget`, `error`, `position`, `velocity`, `current`, `gain`, `appliedVolts` (the volts the controller applies, V), `goal` (the final target of a profiled move; equals the setpoint without a profile), `mechanismView` (reserved for a mechanism drawing) |
+| Mechanism (`Kinetic.mechanism`, `motor`, `pidf`) | `setpoint`, `measured`, `output`, `atTarget`, `error`, `position`, `velocity`, `current`, `gain`, `appliedVolts` (the volts the controller applies, V), `goal` (the final target of a profiled move; equals the setpoint without a profile), `mechanismView` (a `double[]` of live values for a mechanism drawing; see [Mechanism views](#mechanism-views)) |
 | Drive and odometry (`Kinetic.drive`, `odometry`) | `wheelPower`, `wheelVelocity`, `chassisSpeeds`, `chassisCommand`, `heading`, `poseSource` |
 | Vision (`Kinetic.vision`) | `visionValid`, `tx`, `ty`, `ta`, `tagIds`, `tagCount`, `tagId`, `targetRange`, `bearing`, `tagYaw`, `latencyMs`, `fps`, `visionStatus`, `visionPose` (a `pose` topic), and the optional details `visionStdDevs` (`[x, y, heading]`), `visionCaptureAge` (ms), `pipelineIndex`, and `visionPoseAlt` (a second `pose` topic) |
 | Path following, drawings, and commands (the adapters for other FTC libraries) | `targetPose` (a `pose` topic: the pose a follower drives to), `poseError` (`[x, y, heading]`, the target relative to the robot), `fieldOverlay` (a `field` topic with a `canvas` list), `commandsRunning` (a list of text), `commandEvent` (text such as `start ScoreHigh`) |
@@ -287,7 +288,7 @@ Messages for Drive Tuning and the mechanism tools (`test*` in `protocol.ts`). A 
 
 ### Drive tests
 
-The `test` of a drive `testStart` is one of `DriveTestKind`: `IMU`, `DIRECTIONS`, `PUSH_FORWARD`, `PUSH_LATERAL`, `SPIN_OFFSETS`, `OTOS`, `RAMP_FORWARD`, `RAMP_LATERAL`, `RAMP_ANGULAR`, `VMAX`, `DECEL`, `HEADING_BRAKE`, `HEADING_ID`, `BRAKE`, `TRANSLATIONAL_ID`, `FF_CHECK`, `FEEDBACK`, `ODOMETRY_CHECK`, `LOCALIZATION`, and `VALIDATE`. `PREDICTIVE_BRAKE`, `PIDF_LOOP`, `CENTRIPETAL`, and `OCTOQUAD` are reserved: a robot that does not know a kind refuses it with a message.
+The `test` of a drive `testStart` is one of `DriveTestKind`: `IMU`, `DIRECTIONS`, `PUSH_FORWARD`, `PUSH_LATERAL`, `SPIN_OFFSETS`, `OTOS`, `RAMP_FORWARD`, `RAMP_LATERAL`, `RAMP_ANGULAR`, `VMAX`, `DECEL`, `HEADING_BRAKE`, `HEADING_ID`, `BRAKE`, `TRANSLATIONAL_ID`, `FF_CHECK`, `FEEDBACK`, `ODOMETRY_CHECK`, `LOCALIZATION`, `VALIDATE`, and the Pedro Pathing 2.x loop kinds `PREDICTIVE_BRAKE`, `PIDF_LOOP`, and `CENTRIPETAL`. `OCTOQUAD` is reserved: a robot that does not know a kind, or that reserves it, refuses it with a message.
 
 Its `params` (`DriveTestParams`; inches and radians):
 
@@ -306,7 +307,7 @@ The app works out `turnDiameterIn` from the measured turn radius when the angula
 
 ### Mechanism tests
 
-The [Mechanisms page](mechanisms.md) sends these with `target.kind` `mechanism`; the robot runs them in the `Kinetic Mechanism Tuning` OpMode or the simulator. The `test` of a mechanism `testStart` is one of `SWEEP`, `JOG`, `NUDGE`, `HOLD_PROBE`, `RAMP`, `STEP`, `SETPOINT_RUN`, and `CHECKS`. `MAX_SPEED`, `EXERCISE`, `BURST`, and `COAST` are reserved: the robot refuses them with "not built into this version of Kinetic yet". Only one mechanism test runs at a time.
+The [Mechanisms page](mechanisms.md) sends these with `target.kind` `mechanism`; the robot runs them in the `Kinetic Mechanism Tuning` OpMode or the simulator. The `test` of a mechanism `testStart` is one of `SWEEP`, `JOG`, `NUDGE`, `HOLD_PROBE`, `RAMP`, `STEP`, `SETPOINT_RUN`, `CHECKS`, `MAX_SPEED`, `EXERCISE`, `BURST`, and `COAST`. No kind is reserved now. A robot with an older library refuses the last four with "not built into this version of Kinetic yet". Only one mechanism test runs at a time.
 
 Its `params` are the mechanism's `kinetic` object as `kinetic.project.json` stores it, with the test limits merged into `limits`:
 
@@ -337,11 +338,41 @@ Inside a test, positions are "up ticks": (raw − `zeroTicks`) × `encoderSign`,
 | `RAMP` | Volts ramp forward to the power cap or until a soft limit is near, coast 0.5 s, then the same in reverse. The app fits kS and kV from the rows (a flywheel's Tune step). | `voltsPerS` (default 1.5; 0.25 to 4), `reverse` (default `true`) |
 | `STEP` | Constant volts for a short time, then 0.5 s of coast; the app reads a rough kV from the top speed. On a lift, arm, or turret the volts are lowered to stay well inside the soft limits, and the time cap is 4 s. | `volts` (default 2 V, or 4 V for a flywheel or roller; at most 4 V and 6 V), `direction`, `durationS` (default 1 s, or 2 s spinning) |
 | `SETPOINT_RUN` | Closed loop through `KineticMechanismControl` with the live gains: each setpoint until at target, then a hold. Stops when the tracking error keeps growing or the mechanism moves against the reference. Result per setpoint: time to target, overshoot, and final error. | `setpoints` (or one `setpoint`; units, or units per second spinning), `holdS` (default 1 s), `tolerance` (default 1% of travel, or 5% of the speed) |
-| `CHECKS` | The self-test suite; always ends with one `{id, result, message}` per check, `result` `pass`, `warn`, `fail`, or `skip`. A failed motion check skips the motion checks after it. Time cap 40 s. | `checks`: a list of ids (default all): `runMode`, `encoderAlive`, `direction`, `followerDirection`, `followerAgreement`, `softLimits`, `stall`, `homing`, and `servo` |
+| `CHECKS` | The self-test suite; always ends with one `{id, result, message}` per check, `result` `pass`, `warn`, `fail`, or `skip`. A failed motion check skips the motion checks after it. Time cap 40 s. | `checks`: a list of ids (default all): `runMode`, `encoderAlive`, `direction`, `followerDirection`, `followerAgreement`, `softLimits`, `stall`, `homing`, `servo`, `zeroPowerFloat` (a flywheel with `bangBang` set, whose motors must be in FLOAT), and `countedVsFed` (after a `BURST`; skipped before one) |
+| `MAX_SPEED` | A flywheel or roller at the power given (default the power cap) in `RUN_WITHOUT_ENCODER` and FLOAT until the speed is steady or `durationS` passes, then a spin-down. Needs the mentor power setting (`limits.powerCap`) and `onBlocks`. Result: the peak and steady speeds (ticks/s) and the battery volts, for the hub PIDF starting point. | `power` (above 0, at most the power cap; default the cap), `durationS` (0.5 to 5, default 3), `direction` (−1 spins backward) |
+| `EXERCISE` | A flywheel's scripted pattern with the live gains: ramp up, coast, ramp down, then steps among three speeds, timing each move. Needs gains. | `speeds` (three, in units per second) or `setpoint` (then 60%, 80%, and 100% of it), `rampS` (0.5 to 10, default 2), `coastS` (0.5 to 5, default 1.5), `holdS` (0.5 to 5, default 1.5) |
+| `BURST` | A flywheel held at the shot speed while a feeder pushes game pieces through it; measures each dip and recovery, the time to the at-speed band, and shots per second. Needs gains, `limits.powerCap`, and `onBlocks`. | `setpoint` (required), `balls` (1 to 20, default 3), `intervalS` (0.3 to 5, default 1), `settleS` (0.2 to 3), `spinUpS` (1 to 10, default 5), `bandFrac` (0.01 to 0.3, default 0.05), `feeder` (`{pulseS, power, feedPosition, restPosition}`; the motor or servo comes from the mechanism, else by hand) |
+| `COAST` | A flywheel or roller spins up, the power is cut with the motors floating, and the spin-down is recorded. The samples carry the spin-down. | `volts` (above 0, at most 12, default 6), `spinUpS` (0.5 to 6, default 3), `coastS` (1 to 15, default 6), `direction` |
 
 Every mechanism test streams the same eight sample columns: `tNanos`, `power` (the largest power sent this loop, signed), `batteryVolts`, `appliedVolts` (power × battery), `position` and `velocity` (the encoder motor's raw ticks and ticks/s), `aux1` (the phase, or the setpoint index), and `aux2` (per kind: the second encoder, the limit switch, the commanded volts, or the reference).
 
 `testApply` and `testRead` with a gain (`kP`, `kI`, `kD`, `kS`, `kV`, `kA`, `kG`, or `kCos`, named by the target's `id` or a `topic` path such as `Lift/kP`) change the session gains that `SETPOINT_RUN` uses, at once, also while it runs. Any other target is applied like a drive value and is refused while a test runs.
+
+### Mechanism views
+
+`KineticMechanismView` (`Kinetic.mechanismView(name, width, height)`) sends a mechanism drawing as one topic, `<name>/State`, with the `mechanismView` role, `meta.group` = the name, and `meta.kind` `mechanism2d`. It is a `double[]` topic whose structure rides once on its `meta.mech`, and is sent again only when the tree changes:
+
+| Part | Content |
+|---|---|
+| `meta.mech` | `{w, h, units, nodes}`: the canvas width and height, the units (`in`, `cm`, or `mm`), and the nodes in the order they were added. Each node is `{name, parent, len, ang, color, weight, type, x, y}`: `type` is `root`, `ligament`, or `wheel`; `parent` is the node it hangs from; `len` and `ang` are the length and angle (degrees counterclockwise from the parent's direction) it was added with; `x` and `y` place a root. `color` and `weight` appear when set. |
+| The value | A `double[]` with four slots per ligament and wheel, in the order they were added (a root has none): `[length, angle, targetLength, targetAngle]` for a ligament and `[speed, NaN, targetSpeed, NaN]` for a wheel. `NaN` means not set: the app then draws the length and angle the node was added with, and no target. |
+
+The canvas has its origin at the bottom left. The Dashboard's [Mechanism view](widgets.md#mechanism-view) widget draws it, with the target as a ghost. A mechanism without a drawing is drawn from its `meta.mech` `{type, units, min, max}` and its `setpoint` and `measured` topics instead.
+
+### Mechanism simulator topics
+
+The simulator (`robot/README.md`, **Simulator**) publishes these for mechanisms, with the topic names in the app's usual Topics list. All values are synthetic.
+
+| Topic | Value | When |
+|---|---|---|
+| `Sim/Shooter/ExitSpeed` | number, m/s (`meta.group` `Shooter`): the exit speed of the last game piece the simulated flywheel launched | `--physics-flywheel` |
+| `Sim/Shooter/Hits` | number: game pieces since INIT that left at the shot table's speed with the hood set right | `--physics-flywheel` |
+| `Flywheel/kP` … `Flywheel/kG` | the seven writable gains of the flywheel's controller (role `gain`), with defaults from the plant | `--physics-flywheel` |
+| `Flywheel/Setpoint`, `Measured`, `Output`, `AtTarget`, `Error`, `Velocity`, `AppliedVolts` | the controller's readouts, as `KineticMechanismControl` publishes them | `--physics-flywheel` |
+| `Lift/Target in`, `Arm/Target deg`, `Turret/Target deg` | numbers the simulated TeleOp holds each mechanism at (inches, degrees, and degrees from facing forward) | `--profile mechanisms` |
+| `Lift/kP` … `Lift/kG`, `Arm/…`, `Turret/…` | the live gains of each mechanism's controller | `--profile mechanisms` |
+
+With `--physics-flywheel` the demo robot also has a hood servo named `hood` (a device, not a topic).
 
 ## Robot health
 
@@ -394,7 +425,7 @@ A recording is a JSON Lines file (one JSON object per line), written on the lapt
 
 A reader skips lines of any other kind, so files from older and newer versions of Kinetic load. Versions of Kinetic from before marks count a mark line as a bad line and skip it, so they open a recording with marks, without them.
 
-A robot mark is not a line of its own: it is a `log` message with `src` `mark` (`Kinetic.log("info", "mark", "text")`), which the viewer shows as a `robot` mark.
+A robot mark is not a line of its own: `Kinetic.mark("text")` sends a `log` message with `src` `mark` (the same as `Kinetic.log("info", "mark", "text")`), and the viewer shows it as a `robot` mark. In competition mode `Kinetic.mark` sends nothing. The app writes the `gain` and `test` marks itself, from the gains and tests it sends.
 
 ## Server port
 

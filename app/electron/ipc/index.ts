@@ -10,8 +10,10 @@ import { fileHandlers } from './files';
 import { gitHandlers } from './git';
 import { killProc } from './proc';
 import { PENDING_HANDLERS } from './pending';
+import { pedroAutoTuneHandlers } from './pedroAutoTune';
 import { installLib, projectInfo } from './project';
 import { downloadRobotFile, downloadRobotLog, downloadSource, downloadSourceAsProject } from './robot';
+import { rrTuningHandlers } from './rrTuning';
 import { seasonsHandlers } from './seasons';
 import { settingsHandlers } from './settings';
 import { createFile, fieldDocs, scanControls, writeTargets, writeTunables } from './source';
@@ -36,6 +38,8 @@ const handlers: Record<Channel, Handler> = {
   ...updateHandlers,
   ...windowHandlers,
   ...videoHandlers,
+  ...pedroAutoTuneHandlers,
+  ...rrTuningHandlers,
   ...PENDING_HANDLERS, // typed but not built yet; see pending.ts for the rule
   'tools.detect': () => detectTools(true),
   'tools.openInAndroidStudio': openInAndroidStudio,

@@ -3,7 +3,12 @@ package com.kinetic.tuning;
 import com.kinetic.Kinetic;
 import com.kinetic.KineticGains;
 import com.kinetic.KineticMechanismControl;
+import com.kinetic.KineticRoles;
 import com.kinetic.core.Json;
+import com.kinetic.core.KineticCore;
+import com.kinetic.core.PowerGuard;
+import com.kinetic.core.Topic;
+import com.kinetic.core.TopicStore;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -23,8 +28,8 @@ import java.util.Map;
  * a condition that may never come. Fitting happens in the app; HOLD PROBE's kG and kS are computed here. Internal: not a
  * team API. Java 8, no lambdas.
  *
- * <p><b>Kinds</b> (Phase 1): SWEEP, JOG, NUDGE, HOLD_PROBE, RAMP, STEP, SETPOINT_RUN, CHECKS. Reserved (Phase 2, refused
- * with a message): MAX_SPEED, EXERCISE, BURST, COAST.
+ * <p><b>Kinds</b>: SWEEP, JOG, NUDGE, HOLD_PROBE, RAMP, STEP, SETPOINT_RUN, and CHECKS (Phase 1), and the flywheel and
+ * roller tests MAX_SPEED, EXERCISE, BURST, and COAST (Phase 2, §3.6 and §4.7). None is reserved now.
  *
  * <p><b>Params</b> ({@code testStart.params}): the mechanism's {@code kinetic} object as {@code kinetic.project.json}
  * stores it (§3.8), with test limits merged into {@code limits}:
@@ -42,6 +47,9 @@ import java.util.Map;
  *       unit; {@code kCos} is accepted for kG), {@code profile: {maxVelocity, maxAcceleration}}, {@code homing}
  *       (limitSwitch, stall, zeroHere), {@code servo} and {@code servoRange: {min, max}}, and {@code applies}
  *       ({@code "immediate"} default, or {@code "nextInit"}) for the apply answers.</li>
+ *   <li>Phase 2: {@code bangBang} (the team's flywheel runs bang-bang control, for CHECKS), {@code onBlocks} (the
+ *       student confirmed "on blocks or into a net", for MAX_SPEED and BURST), and BURST's {@code feeder} (a motor,
+ *       bound as the last channel, or a servo) and {@code shotCounter}.</li>
  *   <li>Per kind: see each class (for example {@code direction}, {@code power}, {@code voltsPerS}, {@code volts},
  *       {@code setpoints}, {@code checks}).</li>
  * </ul>
@@ -64,19 +72,19 @@ import java.util.Map;
  * {@link TuneIO#restore} exactly once.
  */
 public final class MechanismTests {
-    /** Phase 1 test kinds this robot runs. */
+    /** Test kinds this robot runs: Phase 1, then the Phase 2 flywheel and roller tests. */
     public static final List<String> KINDS = Collections.unmodifiableList(Arrays.asList(
-            "SWEEP", "JOG", "NUDGE", "HOLD_PROBE", "RAMP", "STEP", "SETPOINT_RUN", "CHECKS"));
-    /** Reserved names (Phase 2): refused with a message. */
-    public static final List<String> RESERVED = Collections.unmodifiableList(Arrays.asList(
+            "SWEEP", "JOG", "NUDGE", "HOLD_PROBE", "RAMP", "STEP", "SETPOINT_RUN", "CHECKS",
             "MAX_SPEED", "EXERCISE", "BURST", "COAST"));
+    /** Reserved names, refused with a message: none now (Phase 2 moved MAX_SPEED, EXERCISE, BURST, and COAST to KINDS). */
+    public static final List<String> RESERVED = Collections.unmodifiableList(Arrays.<String>asList());
     /** The sample columns of every mechanism test (MECHANISM-TOOLS-SPEC §3.6). */
     static final String[] COLUMNS = {"tNanos", "power", "batteryVolts", "appliedVolts", "position", "velocity", "aux1",
         "aux2"};
-    /** Check ids of CHECKS, in run order (MECHANISM-TOOLS-SPEC §4.5, Phase 1). */
+    /** Check ids of CHECKS, in run order (MECHANISM-TOOLS-SPEC §4.5): Phase 1, then the Phase 2 ids at the end. */
     public static final List<String> CHECK_IDS = Collections.unmodifiableList(Arrays.asList(
             "runMode", "encoderAlive", "direction", "followerDirection", "followerAgreement", "softLimits", "stall",
-            "homing", "servo"));
+            "homing", "servo", "zeroPowerFloat", "countedVsFed"));
 
     // ---------------------------------------------------------------- stall-homing contract (generated home() uses it)
 
@@ -164,6 +172,35 @@ public final class MechanismTests {
     /** A full FTC battery's volts (sizes the time a volts ramp needs to reach the power cap). */
     static final double FULL_BATTERY_V = 14.0;
 
+    // ---------------------------------------------------------------- flywheel and roller tests (§3.6 Phase 2, §4.7)
+
+    /** MAX SPEED runs at most this long at full power (s); default {@link #MAX_SPEED_DEFAULT_S}. */
+    public static final double MAX_SPEED_MAX_S = 5;
+    public static final double MAX_SPEED_DEFAULT_S = 3;
+    /** Steady speed: the speed changed by less than this fraction over {@link #STEADY_WINDOW_S}... */
+    public static final double STEADY_FRAC = 0.01;
+    /** ...measured over this window (s), and never before {@link #STEADY_MIN_S} (s) of spin-up. */
+    public static final double STEADY_WINDOW_S = 0.3;
+    public static final double STEADY_MIN_S = 0.5;
+    /** After MAX SPEED, EXERCISE, and BURST the wheel coasts in FLOAT at zero power for at most this long (s)... */
+    public static final double SPIN_DOWN_S = 3;
+    /** ...or until it is below this fraction of its top speed. */
+    public static final double SPIN_DOWN_FRAC = 0.1;
+    /** BURST: the at-speed band is the target ± this fraction (default); a dip starts below the band. */
+    public static final double BURST_BAND_FRAC = 0.05;
+    /** BURST: at most this many game pieces per run. */
+    public static final int BURST_MAX_BALLS = 20;
+    /** BURST: the time cap past the spin-up and the feeds (§8.2: the ball count plus 3 s). */
+    public static final double BURST_TAIL_S = 3;
+    /** BURST: the wheel holds the band this long (s, default) before the first feed and after the last dip. */
+    public static final double BURST_SETTLE_S = 0.5;
+    /** BURST: a feeder pulse lasts this long (s, default). */
+    public static final double FEED_PULSE_S = 0.25;
+    /** Current alert (A) the Stall check's second signal sets when {@code limits.currentLimitA} is absent. */
+    public static final double DEFAULT_ALERT_AMPS = PowerGuard.DEFAULT_MOTOR_AMPS;
+    /** The current alert must be flagged on this many reads in a row (read every {@link #BATTERY_EVERY} loops). */
+    static final int ALERT_READS = 2;
+
     // ---------------------------------------------------------------- devices
 
     /**
@@ -192,13 +229,35 @@ public final class MechanismTests {
         private final boolean[] follower;
         private final int encoder;
         private final String limitSwitch;
+        private final int feeder;
+        private final String feederServo;
 
         Channels(String[] motors, boolean[] reversed, boolean[] follower, int encoder, String limitSwitch) {
+            this(motors, reversed, follower, encoder, limitSwitch, -1, null);
+        }
+
+        Channels(String[] motors, boolean[] reversed, boolean[] follower, int encoder, String limitSwitch, int feeder,
+                String feederServo) {
             this.motors = motors;
             this.reversed = reversed;
             this.follower = follower;
             this.encoder = encoder;
             this.limitSwitch = limitSwitch;
+            this.feeder = feeder;
+            this.feederServo = feederServo;
+        }
+
+        /**
+         * The channel of BURST's feeder motor (the last motor channel, after the mechanism's own), or -1. A
+         * {@link Devices} binds it like any motor.
+         */
+        public int feederChannel() {
+            return feeder;
+        }
+
+        /** The name of BURST's feeder servo ({@link TuneIO.Extras#feederServo}), or null. */
+        public String feederServo() {
+            return feederServo;
         }
 
         public int motorCount() {
@@ -237,8 +296,13 @@ public final class MechanismTests {
 
     /** The {@link Channels} for {@code params}; throws with a readable message for bad params. */
     public static Channels channels(Map<String, Object> params) {
-        Config c = Config.parse(params);
-        return new Channels(c.motors.clone(), c.reversed.clone(), c.follower.clone(), c.encoder, c.limitSwitch);
+        return Config.parse(params).channels();
+    }
+
+    /** The {@link TuneIO.Extras} of {@code io} (also behind the runner's guard, which guards only power), or null. */
+    static TuneIO.Extras extras(TuneIO io) {
+        TuneIO x = io instanceof KineticTestRunner.GuardedTuneIO ? ((KineticTestRunner.GuardedTuneIO) io).io : io;
+        return x instanceof TuneIO.Extras ? (TuneIO.Extras) x : null;
     }
 
     /** Adds the names of the motors {@code params} names to {@code out} (for the power guard's current check). */
@@ -251,7 +315,7 @@ public final class MechanismTests {
         }
     }
 
-    /** True for a Phase 1 kind. */
+    /** True for a kind this robot runs ({@link #KINDS}). */
     public static boolean isKind(String kind) {
         return kind != null && KINDS.contains(kind);
     }
@@ -298,6 +362,10 @@ public final class MechanismTests {
         else if ("STEP".equals(kind)) p = new Step(this);
         else if ("SETPOINT_RUN".equals(kind)) p = new SetpointRun(this);
         else if ("CHECKS".equals(kind)) p = new Checks(this);
+        else if ("MAX_SPEED".equals(kind)) p = new MaxSpeed(this);
+        else if ("EXERCISE".equals(kind)) p = new Exercise(this);
+        else if ("BURST".equals(kind)) p = new Burst(this);
+        else if ("COAST".equals(kind)) p = new Coast(this);
         else if (RESERVED.contains(kind)) {
             throw new IllegalArgumentException(kind + " is not built into this version of Kinetic yet: update Kinetic "
                     + "on the robot when a version with it is out.");
@@ -402,16 +470,40 @@ public final class MechanismTests {
     }
 
     TuneIO bind(Config c) throws Exception {
-        Channels ch = new Channels(c.motors.clone(), c.reversed.clone(), c.follower.clone(), c.encoder, c.limitSwitch);
+        Channels ch = c.channels();
         TuneIO io = devices.bind(ch);
         if (io == null) throw new IllegalStateException("The mechanism's devices could not be opened.");
         synchronized (this) {
             lastIo = io;
-            lastChannels = c.motors.length;
+            lastChannels = ch.motorCount();
             lastName = c.name;
             lastApplies = c.applies;
         }
         return io;
+    }
+
+    /** What the last finished BURST of each mechanism fed and counted, for the Counted versus fed check. */
+    static final class BurstRecord {
+        final int fed, dips;
+        final double counterDelta;
+        final String counter;
+
+        BurstRecord(int fed, int dips, double counterDelta, String counter) {
+            this.fed = fed;
+            this.dips = dips;
+            this.counterDelta = counterDelta;
+            this.counter = counter;
+        }
+    }
+
+    private final Map<String, BurstRecord> bursts = new HashMap<String, BurstRecord>();
+
+    synchronized void recordBurst(String name, BurstRecord r) {
+        bursts.put(name, r);
+    }
+
+    synchronized BurstRecord lastBurst(String name) {
+        return bursts.get(name);
     }
 
     static final String[] GAIN_IDS = {"kP", "kI", "kD", "kS", "kV", "kA", "kG", "kCos"};
@@ -499,6 +591,35 @@ public final class MechanismTests {
         String servo;
         double servoMin = Double.NaN, servoMax = Double.NaN;
         String applies = "immediate";
+        /** BURST's feeder ({@code params.feeder}): a motor (the last channel) or a servo, else (none, or kind hand) by hand. */
+        String feederMotor, feederServo;
+        boolean feederReversed;
+        /** {@code params.bangBang} (or {@code gains.bangBang}): the team's flywheel runs bang-bang control. */
+        boolean bangBang;
+        /** {@code params.onBlocks}: the student confirmed "on blocks or into a net" (MAX SPEED, BURST). */
+        boolean onBlocks;
+        /** True when {@code limits.powerCap} was given (the mentor setting raises it). */
+        boolean capGiven;
+        /** Set by BURST before binding: only BURST opens the feeder. */
+        boolean useFeeder;
+
+        /**
+         * The devices to bind: the mechanism's motors, then (BURST only, {@link #useFeeder}) the feeder motor as the
+         * last channel and the feeder servo.
+         */
+        Channels channels() {
+            if (!useFeeder || feederMotor == null) {
+                return new Channels(motors.clone(), reversed.clone(), follower.clone(), encoder, limitSwitch, -1,
+                        useFeeder ? feederServo : null);
+            }
+            int k = motors.length;
+            String[] m = Arrays.copyOf(motors, k + 1);
+            boolean[] r = Arrays.copyOf(reversed, k + 1);
+            boolean[] f = Arrays.copyOf(follower, k + 1);
+            m[k] = feederMotor;
+            r[k] = feederReversed;
+            return new Channels(m, r, f, encoder, limitSwitch, k, feederServo);
+        }
 
         boolean spins() {
             return "flywheel".equals(type) || "roller".equals(type);
@@ -698,6 +819,33 @@ public final class MechanismTests {
                 throw new IllegalArgumentException("params.applies must be immediate or nextInit for a mechanism.");
             }
             c.applies = a;
+
+            // Phase 2: feeder, bang-bang, on blocks, and the mentor's power cap
+            c.capGiven = c.limits.get("powerCap") instanceof Number;
+            c.bangBang = bool(c.params, "bangBang", bool(g, "bangBang", false));
+            c.onBlocks = bool(c.params, "onBlocks", false);
+            Map<String, Object> fd = DriveTests.obj(c.params, "feeder");
+            String fk = fd.isEmpty() ? "hand" : str(fd, "kind", "motor");
+            if (!"hand".equals(fk)) {
+                String fn = str(fd, "name", null);
+                fn = fn == null ? null : fn.trim();
+                if (fn == null || fn.isEmpty()) throw new IllegalArgumentException("params.feeder needs the device's name.");
+                if ("motor".equals(fk)) {
+                    if (names.contains(fn)) {
+                        throw new IllegalArgumentException("The feeder " + fn + " is also one of the mechanism's motors.");
+                    }
+                    String fdir = str(fd, "direction", "FORWARD");
+                    if (!"FORWARD".equals(fdir) && !"REVERSE".equals(fdir)) {
+                        throw new IllegalArgumentException("The feeder's direction must be FORWARD or REVERSE.");
+                    }
+                    c.feederMotor = fn;
+                    c.feederReversed = "REVERSE".equals(fdir);
+                } else if ("servo".equals(fk)) {
+                    c.feederServo = fn;
+                } else {
+                    throw new IllegalArgumentException("params.feeder.kind must be motor, servo, or hand.");
+                }
+            }
             return c;
         }
     }
@@ -747,6 +895,14 @@ public final class MechanismTests {
         Config cfg;
         TuneIO io;
         int n;
+        /** BURST's feeder motor channel (after the mechanism's motors), or -1. */
+        int feedCh = -1;
+        /** The IO's Phase 2 readings and settings, or null when it has none. */
+        TuneIO.Extras ext;
+        /** The Stall rule's second signal (§4.5, §8.2): the hub's current alert, set when {@code limits.currentCheck}. */
+        boolean currentOn;
+        double alertAmps = Double.NaN;
+        private final int[] alertRun = new int[MAX_MOTORS];
 
         // readings, refreshed every step (no allocation per loop)
         final double[] chPos = new double[MAX_MOTORS], chStart = new double[MAX_MOTORS];
@@ -830,6 +986,11 @@ public final class MechanismTests {
             return false;
         }
 
+        /** Zero-power behavior of the shared moves' braked motors (the nudge): FLOAT when true (bang-bang checks). */
+        boolean restFloat() {
+            return false;
+        }
+
         /** Read and check this kind's params (before any hardware is touched). Throw to refuse. */
         void parse() throws Exception {
         }
@@ -896,10 +1057,14 @@ public final class MechanismTests {
                 timeoutS = cfg.timeoutS > 0 ? Math.min(cfg.timeoutS, TuneLimits.MAX_TIME_CAP_S) : defaultTimeoutS();
                 io = owner.bind(cfg);
                 n = cfg.motors.length;
+                feedCh = cfg.useFeeder && cfg.feederMotor != null ? n : -1;
+                ext = extras(io);
                 t0 = nowNanos;
                 for (int i = 0; i < n; i++) io.prepareForTest(i);
+                if (feedCh >= 0) io.prepareForTest(feedCh);
                 prepared = true;
                 floatAll(floatAtStart());
+                setCurrentAlerts();
                 sense();
                 if (needsEncoder() && !finite(raw)) {
                     throw new IllegalStateException("No encoder reading from " + cfg.motors[cfg.encoder] + ": pick the "
@@ -993,6 +1158,7 @@ public final class MechanismTests {
             }
             if (message != null) r.put(state == FAULT ? "error" : "note", message);
             if (stopped) r.put("stopped", Boolean.TRUE);
+            if (currentOn) r.put("currentAlertA", alertAmps);
             if (state != RUNNING) result = r;
             return r;
         }
@@ -1105,6 +1271,34 @@ public final class MechanismTests {
             return Math.max(finite(tr) ? frac * tr : def, min);
         }
 
+        /**
+         * With {@code limits.currentCheck} on, sets each motor's hub current alert to {@code limits.currentLimitA}
+         * (default {@link #DEFAULT_ALERT_AMPS}); {@link TuneIO#restore} puts the team's alerts back. Only Kinetic
+         * Mechanism Tuning runs these tests, so the alert is set only there (DIAGNOSTICS-SPEC G2).
+         */
+        private void setCurrentAlerts() {
+            currentOn = n > 0 && ext != null && Boolean.TRUE.equals(cfg.limits.get("currentCheck"));
+            if (!currentOn) return;
+            double a = num(cfg.limits, "currentLimitA", DEFAULT_ALERT_AMPS);
+            alertAmps = a > 0 ? a : DEFAULT_ALERT_AMPS;
+            for (int i = 0; i < n; i++) {
+                try {
+                    ext.currentAlert(i, alertAmps);
+                } catch (Throwable ignored) {
+                    // TuneIO never throws
+                }
+            }
+        }
+
+        /** Sends the feeder motor's power (BURST), when there is one. */
+        void feeder(double p) {
+            if (feedCh >= 0) io.setPower(feedCh, finite(p) ? clamp(p, -1, 1) : 0);
+        }
+
+        /** Every output this test drives besides the motors is put in its safe state (BURST's feeder servo). */
+        void otherOutputsOff() {
+        }
+
         /** The first channel other than the encoder's with a finite reading, or -1. */
         int secondEncoder() {
             for (int i = 0; i < n; i++) {
@@ -1170,12 +1364,35 @@ public final class MechanismTests {
             return true;
         }
 
-        /** The stall rule (§8.2): a message when it trips, else null. */
+        /**
+         * The stall rule (§8.2): a message when it trips, else null. With the current check on, the hub's current alert
+         * is a second signal: flagged on {@link #ALERT_READS} reads in a row (read every {@link #BATTERY_EVERY} loops)
+         * during commanded motion stops the test too.
+         */
         private String stallCheck() {
             // a power the soft-limit guard or the limit switch zeroed is not commanded motion (no stall against a block)
             if (!motion || !guardStall || !finite(vel) || blockedNow) {
                 stallSince = Double.NaN;
+                Arrays.fill(alertRun, 0);
                 return null;
+            }
+            if (currentOn && loops % BATTERY_EVERY == 0) {
+                for (int i = 0; i < n; i++) {
+                    boolean on;
+                    try {
+                        on = out[i] != 0 && ext.currentAlert(i);
+                    } catch (Throwable e) {
+                        on = false;
+                    }
+                    alertRun[i] = on ? alertRun[i] + 1 : 0;
+                    if (alertRun[i] >= ALERT_READS) {
+                        Arrays.fill(alertRun, 0);
+                        stallSince = Double.NaN;
+                        return "The " + cfg.type + " stalled: the hub flagged " + cfg.motors[i] + " over its "
+                                + fmt(alertAmps, 1) + " A current alert. Check for binding, a hard stop, or a motor that"
+                                + " pushes the wrong way.";
+                    }
+                }
             }
             double hold = pw(holdVolts);
             if (Math.abs(vel) < STALL_TPS && Math.abs(power - hold) > STALL_POWER) {
@@ -1196,6 +1413,7 @@ public final class MechanismTests {
                 out[i] = 0;
                 io.setPower(i, 0);
             }
+            if (feedCh >= 0) io.setPower(feedCh, 0);
             power = 0;
         }
 
@@ -1209,6 +1427,12 @@ public final class MechanismTests {
                 } catch (Throwable ignored) {
                     // TuneIO never throws; a broken one must not stop the restore
                 }
+            }
+            try {
+                if (feedCh >= 0) io.setPower(feedCh, 0);
+                otherOutputsOff();
+            } catch (Throwable ignored) {
+                // never throws
             }
         }
 
@@ -1298,7 +1522,7 @@ public final class MechanismTests {
                 sub = DRIFT;
                 subT0 = p.t;
                 driftStart = p.pos;
-                p.floatAll(false);
+                p.floatAll(p.restFloat());
             } else {
                 startRun(0);
             }
@@ -1317,7 +1541,7 @@ public final class MechanismTests {
             run = k;
             if (k >= runs.length) {
                 sub = DONE_;
-                p.floatAll(false);
+                p.floatAll(p.restFloat());
                 return;
             }
             sub = RAMP;
@@ -1327,7 +1551,7 @@ public final class MechanismTests {
             atCapSince = Double.NaN;
             runStartPos = p.pos;
             for (int i = 0; i < p.n; i++) p.chStart[i] = p.chPos[i];
-            for (int i = 0; i < p.n; i++) p.floatCh(i, !in(runs[k], i));
+            for (int i = 0; i < p.n; i++) p.floatCh(i, p.restFloat() || !in(runs[k], i));
         }
 
         private static boolean in(int[] a, int v) {
@@ -1352,7 +1576,7 @@ public final class MechanismTests {
                     if (together() && !diverged && divergence()) {
                         diverged = true;
                         sub = DONE_;
-                        p.floatAll(false);
+                        p.floatAll(p.restFloat());
                         return TestProcedure.FAULT;
                     }
                     startRun(run + 1);
@@ -1366,7 +1590,7 @@ public final class MechanismTests {
             if (together() && divergence()) {
                 readMove();
                 sub = DONE_;
-                p.floatAll(false);
+                p.floatAll(p.restFloat());
                 diverged = true;
                 return TestProcedure.FAULT;
             }
@@ -2775,16 +2999,859 @@ public final class MechanismTests {
         }
     }
 
+    // ================================================================================================ flywheel tests
+
+    /**
+     * Shared machinery of the flywheel and roller tests (§3.6 Phase 2, §4.7): FLOAT from the start (a spinning wheel
+     * coasts instead of braking, and COAST and bang-bang need FLOAT, §3.6), the steady-speed detector, the closed loop
+     * with the live session gains (EXERCISE, BURST), and the spin-down at zero power after the test. Speeds inside are
+     * up ticks/s ({@link #vel}); params give them in units per second.
+     */
+    abstract static class SpinProc extends Proc {
+        /** The steady detector keeps a speed every {@link #STEADY_WINDOW_S} / 3 s. */
+        static final int STEADY_SLOTS = 4;
+        private final double[] ring = new double[STEADY_SLOTS];
+        private int ringN, ringAt;
+        private double ringT = Double.NaN;
+        double dir = 1, peak;
+        KineticMechanismControl control;
+        KineticGains gains;
+        private double spinDownFrom;
+
+        SpinProc(MechanismTests o, String kind) {
+            super(o, kind);
+        }
+
+        /** True for a flywheel-only test (EXERCISE, BURST); false for flywheels and rollers. */
+        boolean flywheelOnly() {
+            return false;
+        }
+
+        @Override
+        void checkType() {
+            boolean ok = flywheelOnly() ? "flywheel".equals(cfg.type) : cfg.spins();
+            if (!ok) {
+                throw new IllegalArgumentException(kind + " runs on a flywheel" + (flywheelOnly() ? "" : " or a roller")
+                        + "; this mechanism is a " + cfg.type + ".");
+            }
+        }
+
+        @Override
+        boolean needsSoftLimits() {
+            return false;
+        }
+
+        @Override
+        boolean floatAtStart() {
+            return true;
+        }
+
+        /** MAX SPEED and BURST (§8.2): the mentor's power setting and "on blocks or into a net" confirmed. */
+        void requireMentorAndBlocks() {
+            if (!cfg.capGiven) {
+                throw new IllegalArgumentException(kind + " needs the mentor power setting (limits.powerCap): a mentor "
+                        + "raises the power cap for this test.");
+            }
+            if (!cfg.onBlocks) {
+                throw new IllegalArgumentException(kind + " spins the " + cfg.type + " fast: put the robot on blocks or "
+                        + "aim the " + cfg.type + " into a net, then confirm it (params.onBlocks).");
+            }
+        }
+
+        /** {@code params.direction}: -1 spins backward, anything else forward. */
+        void parseDirection() {
+            dir = num(params, "direction", 1) < 0 ? -1 : 1;
+        }
+
+        /** EXERCISE and BURST hold speeds with the session gains: they need ticksPerUnit and kV or kP. */
+        void requireGains() {
+            if (!finite(cfg.tpu)) {
+                throw new IllegalArgumentException(kind + " needs ticksPerUnit to turn " + cfg.units
+                        + " into encoder ticks.");
+            }
+            gains = owner.sessionGains(cfg.name);
+            synchronized (gains) {
+                if (cfg.hasGains) {
+                    Config c = cfg;
+                    gains.set(c.gains.kP(), c.gains.kI(), c.gains.kD(), c.gains.kS(), c.gains.kV(), c.gains.kA(),
+                            c.gains.kG());
+                }
+                gains.gravity(KineticGains.Gravity.NONE);
+                if (!(gains.kV() > 0) && !(gains.kP() > 0)) {
+                    throw new IllegalArgumentException(kind + " holds a speed with your gains, and kV and kP are both "
+                            + "0: find kV first (Measure automatically, or STEP), then apply it.");
+                }
+            }
+        }
+
+        /** The closed loop over the session gains (after {@link #requireGains}). */
+        void buildControl() {
+            control = new KineticMechanismControl(cfg.name, cfg.controlType).units(cfg.units).ticksPerUnit(cfg.tpu)
+                    .maxPower(cap).useGains(gains);
+        }
+
+        /** One closed-loop step toward {@code unitsPerS}; returns the power. */
+        double hold(double unitsPerS) {
+            control.velocity(unitsPerS);
+            synchronized (gains) {
+                return control.update(pos, vel, batt(), dt);
+            }
+        }
+
+        /** The reference in raw ticks/s for aux2. */
+        double rawRef(double unitsPerS) {
+            return unitsPerS * cfg.tpu * sign;
+        }
+
+        void resetSteady() {
+            ringN = 0;
+            ringAt = 0;
+            ringT = Double.NaN;
+        }
+
+        /**
+         * True once the speed is steady: after {@link #STEADY_MIN_S} in this phase, it changed by less than
+         * {@link #STEADY_FRAC} over {@link #STEADY_WINDOW_S} and is above the stall speed. Call once per loop.
+         */
+        boolean steady() {
+            double every = STEADY_WINDOW_S / (STEADY_SLOTS - 1);
+            if (!finite(ringT) || t - ringT >= every - 1e-9) {
+                ring[ringAt] = dir * vel;
+                ringAt = (ringAt + 1) % STEADY_SLOTS;
+                if (ringN < STEADY_SLOTS) ringN++;
+                ringT = t;
+            }
+            if (ringN < STEADY_SLOTS || inPhase() < STEADY_MIN_S) return false;
+            double newest = ring[(ringAt + STEADY_SLOTS - 1) % STEADY_SLOTS], oldest = ring[ringAt];
+            return newest > STALL_TPS && Math.abs(newest - oldest) <= STEADY_FRAC * newest;
+        }
+
+        /** Starts the spin-down: zero power (from this loop on) in FLOAT. */
+        void beginSpinDown(int ph) {
+            Arrays.fill(cmd, 0);
+            enter(ph);
+            spinDownFrom = Math.max(peak, Math.abs(vel));
+            floatAll(true);
+        }
+
+        /** The spin-down: DONE below {@link #SPIN_DOWN_FRAC} of the top speed, or after {@link #SPIN_DOWN_S}. */
+        int spinDownTick() {
+            aux2 = 0;
+            if (Math.abs(vel) <= Math.max(STALL_TPS, SPIN_DOWN_FRAC * spinDownFrom) || inPhase() >= SPIN_DOWN_S) {
+                return DONE;
+            }
+            return RUNNING;
+        }
+
+        /** {@code tps} (up ticks/s) in units per second, or NaN without ticksPerUnit. */
+        double units(double tps) {
+            return finite(cfg.tpu) ? tps / cfg.tpu : Double.NaN;
+        }
+
+        void putGains(Map<String, Object> r) {
+            if (gains == null) return;
+            synchronized (gains) {
+                r.put("gains", Json.obj("kP", gains.kP(), "kI", gains.kI(), "kD", gains.kD(), "kS", gains.kS(),
+                        "kV", gains.kV(), "kA", gains.kA()));
+            }
+        }
+
+        /** The zero-power behavior motor 0 reads now (after the restore at the end: the team's), or null. */
+        String zeroPowerNow() {
+            try {
+                return ext == null || n == 0 ? null : ext.zeroPowerBehavior(0);
+            } catch (Throwable e) {
+                return null;
+            }
+        }
+    }
+
+    // ================================================================================================ MAX SPEED
+
+    /**
+     * MAX SPEED (§3.6, flywheel and roller, on blocks or into a net): {@code power} (default the power cap, which the
+     * mentor setting raises; {@code limits.powerCap} is required, as is {@code onBlocks}) in RUN_WITHOUT_ENCODER and FLOAT
+     * until the speed is steady or {@code durationS} (default 3 s, at most 5 s) passes, then a spin-down at zero power.
+     * Records the peak and steady speeds (ticks/s) and the battery volts, for the advisory hub-PIDF helper and the kV
+     * check (§4.7.5). {@code direction} -1 spins backward. aux2 = the commanded volts.
+     */
+    static final class MaxSpeed extends SpinProc {
+        static final int SPIN = 1, SPIN_DOWN = 2;
+        double spinPower, durationS, steadyTps = Double.NaN, steadyAt = Double.NaN, volts = Double.NaN;
+        boolean reachedSteady;
+
+        MaxSpeed(MechanismTests o) {
+            super(o, "MAX_SPEED");
+        }
+
+        @Override
+        void parse() {
+            requireMentorAndBlocks();
+            parseDirection();
+            durationS = num(params, "durationS", MAX_SPEED_DEFAULT_S);
+            if (!(durationS >= 0.5) || durationS > MAX_SPEED_MAX_S) {
+                throw new IllegalArgumentException("durationS must be 0.5 to " + fmt(MAX_SPEED_MAX_S, 0) + ".");
+            }
+            spinPower = num(params, "power", cap);
+            if (!(spinPower > 0) || spinPower > cap + 1e-9) {
+                throw new IllegalArgumentException("power must be above 0 and at most the power cap (" + fmt(cap, 2)
+                        + ").");
+            }
+        }
+
+        @Override
+        double defaultTimeoutS() {
+            return durationS + SPIN_DOWN_S + 1;
+        }
+
+        @Override
+        void begin() {
+            enter(SPIN);
+            resetSteady();
+        }
+
+        @Override
+        int tick() {
+            if (phase == SPIN) {
+                peak = Math.max(peak, dir * vel);
+                all(dir * spinPower);
+                aux2 = dir * spinPower * batt();
+                motion = true;
+                if (steady()) {
+                    reachedSteady = true;
+                    steadyTps = dir * vel;
+                    steadyAt = inPhase();
+                    volts = vbatt;
+                    beginSpinDown(SPIN_DOWN);
+                } else if (inPhase() >= durationS) {
+                    volts = vbatt;
+                    beginSpinDown(SPIN_DOWN);
+                }
+                return RUNNING;
+            }
+            return spinDownTick();
+        }
+
+        @Override
+        int onTimeout() {
+            return phase == SPIN_DOWN ? DONE : super.onTimeout();
+        }
+
+        @Override
+        String phaseName() {
+            return phase == SPIN ? "spinning at power " + fmt(spinPower, 2) : "coasting down";
+        }
+
+        @Override
+        void addProgress(Map<String, Object> m) {
+            m.put("peakTps", peak);
+        }
+
+        @Override
+        void addResult(Map<String, Object> r) {
+            r.put("power", spinPower);
+            r.put("direction", dir);
+            r.put("peakTps", peak);
+            r.put("steadyTps", d(steadyTps));
+            r.put("reachedSteady", reachedSteady);
+            r.put("timeToSteadyS", d(steadyAt));
+            r.put("batteryVolts", d(volts));
+            r.put("peakUnitsPerS", d(units(peak)));
+            r.put("units", cfg.units);
+        }
+    }
+
+    // ================================================================================================ COAST
+
+    /**
+     * COAST (§3.6, flywheel and roller): spins up at {@code volts} (default 6 V, at most 12 V and the power cap) until
+     * the speed is steady or {@code spinUpS} (default 3 s) passes, then cuts the power in FLOAT and records the spin-down
+     * until the wheel stops or {@code coastS} (default 6 s) passes: rows for the coast-down fit (§4.4.4). FLOAT is set
+     * from the start; the restore at the end puts back the zero-power behavior the team's code left (the result's
+     * {@code zeroPowerAfter}). {@code direction} -1 spins backward. aux2 = the commanded volts.
+     */
+    static final class Coast extends SpinProc {
+        static final int SPIN_UP = 1, COAST = 2;
+        double requested, volts, spinUpS, coastS, cutTps = Double.NaN, stopAt = Double.NaN, endTps = Double.NaN;
+        boolean reachedSteady, stoppedSpinning;
+
+        Coast(MechanismTests o) {
+            super(o, "COAST");
+        }
+
+        @Override
+        void parse() {
+            parseDirection();
+            requested = num(params, "volts", 6);
+            if (!(requested > 0) || requested > 12) {
+                throw new IllegalArgumentException("volts must be above 0 and at most 12.");
+            }
+            spinUpS = num(params, "spinUpS", 3);
+            if (!(spinUpS >= 0.5) || spinUpS > 6) throw new IllegalArgumentException("spinUpS must be 0.5 to 6.");
+            coastS = num(params, "coastS", 6);
+            if (!(coastS >= 1) || coastS > 15) throw new IllegalArgumentException("coastS must be 1 to 15.");
+        }
+
+        @Override
+        double defaultTimeoutS() {
+            return spinUpS + coastS + 1;
+        }
+
+        @Override
+        void begin() {
+            volts = Math.min(requested, capVolts());
+            enter(SPIN_UP);
+            resetSteady();
+        }
+
+        @Override
+        int tick() {
+            if (phase == SPIN_UP) {
+                peak = Math.max(peak, dir * vel);
+                all(pw(dir * volts));
+                aux2 = dir * volts;
+                motion = true;
+                boolean st = steady();
+                if (st) reachedSteady = true;
+                if (st || inPhase() >= spinUpS) {
+                    cutTps = dir * vel;
+                    if (!(cutTps > 5 * STALL_TPS)) {
+                        return fail("The " + cfg.type + " did not spin up at " + fmt(volts, 1) + " V: check the motor "
+                                + "and its direction, or raise limits.powerCap.");
+                    }
+                    Arrays.fill(cmd, 0);
+                    enter(COAST);
+                    floatAll(true);
+                    aux2 = 0;
+                }
+                return RUNNING;
+            }
+            aux2 = 0;
+            if (Math.abs(vel) <= STALL_TPS) {
+                stoppedSpinning = true;
+                stopAt = inPhase();
+                endTps = dir * vel;
+                return DONE;
+            }
+            if (inPhase() >= coastS) {
+                endTps = dir * vel;
+                return DONE;
+            }
+            return RUNNING;
+        }
+
+        @Override
+        int onTimeout() {
+            return phase == COAST ? DONE : super.onTimeout();
+        }
+
+        @Override
+        String phaseName() {
+            return phase == SPIN_UP ? "spinning up at " + fmt(volts, 1) + " V" : "coasting in FLOAT";
+        }
+
+        @Override
+        void addResult(Map<String, Object> r) {
+            r.put("volts", volts);
+            r.put("requestedVolts", requested);
+            r.put("direction", dir);
+            r.put("reachedSteady", reachedSteady);
+            r.put("cutTps", d(cutTps));
+            r.put("stopped", stoppedSpinning);
+            r.put("stopTimeS", d(stopAt));
+            r.put("endTps", d(endTps));
+            r.put("zeroPowerAfter", zeroPowerNow());
+        }
+    }
+
+    // ================================================================================================ EXERCISE
+
+    /**
+     * EXERCISE (§3.6, §4.7.2, flywheel): the scripted pattern, robot-timed, with the live session gains: the target
+     * ramps from 0 to the top speed over {@code rampS} (default 2 s), the wheel coasts at zero power for {@code coastS}
+     * (default 1.5 s), the target ramps down from where the coast left it to 0, then steps among the three
+     * {@code speeds} (units/s; or 60%, 80%, and 100% of {@code setpoint}) in the order low, mid, high, low, high, mid,
+     * low, each held {@code holdS} (default 1.5 s), then a spin-down. Every step has stats (time to target within 5%,
+     * overshoot, and final error). aux1 = the phase (4 + the step index during the steps), aux2 = the reference (raw
+     * ticks/s).
+     */
+    static final class Exercise extends SpinProc {
+        static final int RAMP_UP = 1, COAST = 2, RAMP_DOWN = 3, STEP0 = 4, SPIN_DOWN = 20;
+        /** The steps, as indexes into the sorted speeds: every move between two of the three speeds. */
+        static final int[] ORDER = {0, 1, 2, 0, 2, 1, 0};
+        double[] speeds;
+        double rampS, coastS, holdS, downFrom, downS, moveStart, reachedAt = Double.NaN, overshoot;
+        int step = -1;
+        final List<Object> stats = new ArrayList<Object>();
+
+        Exercise(MechanismTests o) {
+            super(o, "EXERCISE");
+        }
+
+        @Override
+        boolean flywheelOnly() {
+            return true;
+        }
+
+        @Override
+        void parse() {
+            speeds = DriveTests.nums(params, "speeds", null);
+            if (speeds == null) {
+                double sp = num(params, "setpoint", Double.NaN);
+                if (!(sp > 0) || !finite(sp)) {
+                    throw new IllegalArgumentException("EXERCISE needs speeds (three speeds in " + cfg.units
+                            + " per second) or setpoint.");
+                }
+                speeds = new double[] {0.6 * sp, 0.8 * sp, sp};
+            }
+            if (speeds.length != 3) throw new IllegalArgumentException("EXERCISE needs exactly three speeds.");
+            for (double s : speeds) {
+                if (!(s > 0) || !finite(s)) throw new IllegalArgumentException("Every EXERCISE speed must be above 0.");
+            }
+            speeds = speeds.clone();
+            Arrays.sort(speeds);
+            rampS = num(params, "rampS", 2);
+            if (!(rampS >= 0.5) || rampS > 10) throw new IllegalArgumentException("rampS must be 0.5 to 10.");
+            coastS = num(params, "coastS", 1.5);
+            if (!(coastS >= 0.5) || coastS > 5) throw new IllegalArgumentException("coastS must be 0.5 to 5.");
+            holdS = num(params, "holdS", 1.5);
+            if (!(holdS >= 0.5) || holdS > 5) throw new IllegalArgumentException("holdS must be 0.5 to 5.");
+            requireGains();
+        }
+
+        @Override
+        double defaultTimeoutS() {
+            return Math.min(LONGEST_DEFAULT_TIMEOUT_S, 2 * rampS + coastS + ORDER.length * holdS + SPIN_DOWN_S + 2);
+        }
+
+        @Override
+        void begin() {
+            buildControl();
+            enter(RAMP_UP);
+        }
+
+        private double top() {
+            return speeds[2];
+        }
+
+        private void nextStep() {
+            step++;
+            if (step >= ORDER.length) {
+                Arrays.fill(cmd, 0);
+                beginSpinDown(SPIN_DOWN);
+                return;
+            }
+            moveStart = units(vel);
+            reachedAt = Double.NaN;
+            overshoot = 0;
+            enter(STEP0 + step);
+        }
+
+        @Override
+        int tick() {
+            if (phase == RAMP_UP) {
+                double ref = top() * Math.min(1, inPhase() / rampS);
+                all(hold(ref));
+                aux2 = rawRef(ref);
+                motion = inPhase() > 0.5;
+                peak = Math.max(peak, vel);
+                if (inPhase() >= rampS) enter(COAST);
+                return RUNNING;
+            }
+            if (phase == COAST) {
+                aux2 = 0;
+                if (inPhase() >= coastS) {
+                    downFrom = Math.max(0, units(vel));
+                    downS = Math.max(0.3, rampS * Math.min(1, downFrom / top()));
+                    enter(RAMP_DOWN);
+                }
+                return RUNNING;
+            }
+            if (phase == RAMP_DOWN) {
+                double ref = downFrom * Math.max(0, 1 - inPhase() / downS);
+                all(hold(ref));
+                aux2 = rawRef(ref);
+                if (inPhase() >= downS) nextStep();
+                return RUNNING;
+            }
+            if (phase == SPIN_DOWN) return spinDownTick();
+            double sp = speeds[ORDER[step]];
+            all(hold(sp));
+            aux2 = rawRef(sp);
+            motion = true;
+            peak = Math.max(peak, vel);
+            double measured = units(vel);
+            double over = sp >= moveStart ? measured - sp : sp - measured;
+            if (over > overshoot) overshoot = over;
+            double tol = Math.max(0.05 * sp, units(STALL_TPS));
+            if (Math.abs(measured - sp) <= tol && !finite(reachedAt)) reachedAt = inPhase();
+            if (inPhase() >= holdS) {
+                stats.add(Json.obj("setpoint", sp, "start", moveStart, "timeToTargetS", d(reachedAt), "overshoot",
+                        overshoot, "finalError", sp - measured, "reached", finite(reachedAt)));
+                nextStep();
+            }
+            return RUNNING;
+        }
+
+        @Override
+        int onTimeout() {
+            return phase == SPIN_DOWN ? DONE : super.onTimeout();
+        }
+
+        @Override
+        String phaseName() {
+            if (phase == RAMP_UP) return "ramping up";
+            if (phase == COAST) return "coasting";
+            if (phase == RAMP_DOWN) return "ramping down";
+            if (phase == SPIN_DOWN) return "coasting down";
+            return "holding " + fmt(speeds[ORDER[Math.max(0, step)]], 0) + " " + cfg.units + "/s";
+        }
+
+        @Override
+        void addProgress(Map<String, Object> m) {
+            if (control == null) return;
+            m.put("setpoint", control.setpoint());
+            m.put("measured", control.velocity());
+        }
+
+        @Override
+        void addResult(Map<String, Object> r) {
+            r.put("units", cfg.units);
+            r.put("speeds", Arrays.asList(speeds[0], speeds[1], speeds[2]));
+            r.put("rampS", rampS);
+            r.put("coastS", coastS);
+            r.put("holdS", holdS);
+            r.put("steps", stats);
+            putGains(r);
+        }
+    }
+
+    // ================================================================================================ BURST
+
+    /**
+     * BURST (§3.6, §4.7.1, flywheel, on blocks or into a net; {@code limits.powerCap} and {@code onBlocks} are
+     * required): holds {@code setpoint} (units/s) with the live session gains; once the wheel has held the at-speed band
+     * (the target ± {@code bandFrac}, default 5%) for {@code settleS} (default 0.5 s; within {@code spinUpS}, default 5
+     * s), it feeds {@code balls} game pieces (default 3, at most 20) every {@code intervalS} (default 1 s) and counts the
+     * dips on the encoder: a dip starts when the speed falls below the band and ends back inside it. The feeder is
+     * {@code feeder: {kind: "motor", name, direction?, power?, pulseS?}} (a motor pulsed at {@code power}, default 1, for
+     * {@code pulseS}, default 0.25 s), {@code feeder: {kind: "servo", name, feedPosition?, restPosition?, pulseS?}}, or
+     * none or {@code {kind: "hand"}} (the student feeds by hand when the progress card says so). After the last feed it
+     * waits about one interval and until the wheel is back in the band (at most the interval plus 2 s), then spins down.
+     * Time cap: the spin-up
+     * and settle, the feeds, plus 3 s (§8.2), plus the spin-down. Results per ball (entry speed, minimum speed, dip %,
+     * time back in band, interval) and for the burst (time to the band, time to the first shot, mean and worst dip, shots
+     * per second, first-shot overshoot, and a suggested at-speed band). aux2 marks each ball: +k on the loop feed k
+     * starts, −k on the loop dip k starts (NaN otherwise). The team's shot counter (role launchCount, or
+     * {@code shotCounter}) is read at the start and the end for the Counted versus fed check.
+     */
+    static final class Burst extends SpinProc {
+        static final int SPIN_UP = 1, FEED = 2, RECOVER = 3, SPIN_DOWN = 4;
+        static final double RECOVER_EXTRA_S = 2;
+        static final int TABLE = 2 * BURST_MAX_BALLS;
+        double sp, spT, band, intervalS, settleS, spinUpS, pulseS, feedPower, feedPos, restPos;
+        int balls, fed, dips;
+        String feederKind;
+        double inBandSince = Double.NaN, timeToBand = Double.NaN, pulseUntil = Double.NaN, preFeedPeak;
+        double rippleAbove, rippleBelow, feedT0;
+        boolean inDip, recorded;
+        double dipStart, dipMin, lastInBand = Double.NaN;
+        final double[] dStart = new double[TABLE], dEntry = new double[TABLE], dMin = new double[TABLE],
+                dRec = new double[TABLE];
+        String counter;
+        double counterStart = Double.NaN, counterDelta = Double.NaN;
+
+        Burst(MechanismTests o) {
+            super(o, "BURST");
+        }
+
+        @Override
+        boolean flywheelOnly() {
+            return true;
+        }
+
+        @Override
+        void parse() {
+            requireMentorAndBlocks();
+            sp = num(params, "setpoint", Double.NaN);
+            if (!(sp > 0) || !finite(sp)) {
+                throw new IllegalArgumentException("BURST needs setpoint (the shot speed in " + cfg.units
+                        + " per second).");
+            }
+            double b = num(params, "balls", 3);
+            if (!(b >= 1) || b > BURST_MAX_BALLS || b != Math.floor(b)) {
+                throw new IllegalArgumentException("balls must be a whole number from 1 to " + BURST_MAX_BALLS + ".");
+            }
+            balls = (int) b;
+            intervalS = num(params, "intervalS", 1.0);
+            if (!(intervalS >= 0.3) || intervalS > 5) throw new IllegalArgumentException("intervalS must be 0.3 to 5.");
+            settleS = num(params, "settleS", BURST_SETTLE_S);
+            if (!(settleS >= 0.2) || settleS > 3) throw new IllegalArgumentException("settleS must be 0.2 to 3.");
+            spinUpS = num(params, "spinUpS", 5);
+            if (!(spinUpS >= 1) || spinUpS > 10) throw new IllegalArgumentException("spinUpS must be 1 to 10.");
+            band = num(params, "bandFrac", BURST_BAND_FRAC);
+            if (!(band >= 0.01) || band > 0.3) throw new IllegalArgumentException("bandFrac must be 0.01 to 0.3.");
+            Map<String, Object> fd = DriveTests.obj(params, "feeder");
+            pulseS = num(fd, "pulseS", FEED_PULSE_S);
+            if (!(pulseS >= 0.05) || pulseS > 2 || pulseS >= intervalS) {
+                throw new IllegalArgumentException("feeder.pulseS must be 0.05 to 2 s and shorter than intervalS.");
+            }
+            feedPower = num(fd, "power", 1);
+            if (!(Math.abs(feedPower) > 0) || Math.abs(feedPower) > 1) {
+                throw new IllegalArgumentException("feeder.power must be -1 to 1 and not 0.");
+            }
+            feedPos = num(fd, "feedPosition", 1);
+            restPos = num(fd, "restPosition", 0);
+            if (!(feedPos >= 0 && feedPos <= 1 && restPos >= 0 && restPos <= 1)) {
+                throw new IllegalArgumentException("feeder.feedPosition and feeder.restPosition must be 0 to 1.");
+            }
+            cfg.useFeeder = true;
+            feederKind = cfg.feederMotor != null ? "motor" : cfg.feederServo != null ? "servo" : "hand";
+            requireGains();
+        }
+
+        @Override
+        double defaultTimeoutS() {
+            return Math.min(LONGEST_DEFAULT_TIMEOUT_S, spinUpS + settleS + balls * intervalS + BURST_TAIL_S
+                    + SPIN_DOWN_S);
+        }
+
+        @Override
+        void begin() {
+            if ("servo".equals(feederKind) && (ext == null || !ext.feederServo(restPos))) {
+                throw new IllegalStateException("The feeder servo " + cfg.feederServo + " could not be moved: check "
+                        + "its name on the Driver Station's Configure Robot screen.");
+            }
+            buildControl();
+            spT = sp * cfg.tpu;
+            counter = findShotCounter(cfg);
+            counterStart = counter == null ? Double.NaN : counterValue(counter);
+            enter(SPIN_UP);
+        }
+
+        private boolean pulsing() {
+            return finite(pulseUntil);
+        }
+
+        private void pulse(boolean on) {
+            if ("motor".equals(feederKind)) feeder(on ? feedPower : 0);
+            else if ("servo".equals(feederKind) && ext != null) ext.feederServo(on ? feedPos : restPos);
+            pulseUntil = on ? t + pulseS : Double.NaN;
+        }
+
+        @Override
+        void otherOutputsOff() {
+            if ("servo".equals(feederKind) && ext != null) ext.feederServo(restPos);
+        }
+
+        /** The dip counter (FEED and RECOVER): a dip starts below the band and ends back inside it. */
+        private void dipTrack(boolean inBand) {
+            if (!inDip) {
+                if (inBand) lastInBand = vel;
+                if (vel < spT * (1 - band)) {
+                    inDip = true;
+                    dipStart = t;
+                    dipMin = vel;
+                    if (dips < TABLE) {
+                        dStart[dips] = t - feedT0;
+                        dEntry[dips] = finite(lastInBand) ? lastInBand : vel;
+                        dMin[dips] = vel;
+                        dRec[dips] = Double.NaN;
+                    }
+                    dips++;
+                    if (!finite(aux2)) aux2 = -dips;
+                }
+                return;
+            }
+            dipMin = Math.min(dipMin, vel);
+            if (dips <= TABLE) dMin[dips - 1] = dipMin;
+            if (inBand) {
+                inDip = false;
+                if (dips <= TABLE) dRec[dips - 1] = t - dipStart;
+                lastInBand = vel;
+            }
+        }
+
+        @Override
+        int tick() {
+            if (phase == SPIN_DOWN) {
+                int r = spinDownTick();
+                aux2 = Double.NaN; // aux2 carries only the per-ball markers
+                return r;
+            }
+            all(hold(sp));
+            motion = true;
+            boolean inBand = Math.abs(vel - spT) <= band * spT;
+            if (phase == SPIN_UP) {
+                preFeedPeak = Math.max(preFeedPeak, vel);
+                if (inBand) {
+                    if (!finite(inBandSince)) inBandSince = t;
+                    if (!finite(timeToBand)) timeToBand = t;
+                    rippleAbove = Math.max(rippleAbove, vel - spT);
+                    rippleBelow = Math.max(rippleBelow, spT - vel);
+                } else {
+                    inBandSince = Double.NaN;
+                }
+                if (finite(inBandSince) && t - inBandSince >= settleS) {
+                    enter(FEED);
+                    feedT0 = t;
+                } else if (inPhase() >= spinUpS) {
+                    return fail("The flywheel did not hold " + fmt(sp, 0) + " " + cfg.units + "/s within "
+                            + fmt(band * 100, 0) + "% for " + fmt(settleS, 1) + " s in " + fmt(spinUpS, 0) + " s: tune kV"
+                            + " and kP first, lower the setpoint, or raise limits.powerCap.");
+                }
+                return RUNNING;
+            }
+            if (phase == FEED) {
+                if (pulsing() && t >= pulseUntil) pulse(false);
+                if (fed < balls && inPhase() >= fed * intervalS - 1e-9) {
+                    fed++;
+                    aux2 = fed;
+                    if (!"hand".equals(feederKind)) pulse(true);
+                }
+                if ("motor".equals(feederKind)) feeder(pulsing() ? feedPower : 0);
+                dipTrack(inBand);
+                if (fed >= balls && !pulsing()) enter(RECOVER);
+                return RUNNING;
+            }
+            // RECOVER
+            dipTrack(inBand);
+            boolean settled = !inDip && inBand && inPhase() >= intervalS - pulseS;
+            if (settled || inPhase() >= intervalS + RECOVER_EXTRA_S) {
+                record();
+                Arrays.fill(cmd, 0);
+                beginSpinDown(SPIN_DOWN);
+            }
+            return RUNNING;
+        }
+
+        /** Reads the shot counter and keeps the burst for the Counted versus fed check (a finished burst only). */
+        private void record() {
+            if (recorded) return;
+            recorded = true;
+            double end = counter == null ? Double.NaN : counterValue(counter);
+            counterDelta = finite(end) && finite(counterStart) ? end - counterStart : Double.NaN;
+            owner.recordBurst(cfg.name, new BurstRecord(fed, dips, counterDelta, counter));
+        }
+
+        @Override
+        int onTimeout() {
+            if (phase == SPIN_DOWN) return DONE;
+            return super.onTimeout();
+        }
+
+        @Override
+        String phaseName() {
+            if (phase == SPIN_UP) return "spinning up to " + fmt(sp, 0) + " " + cfg.units + "/s";
+            if (phase == FEED) {
+                return "hand".equals(feederKind) ? "feed ball " + fed + " of " + balls + " now"
+                        : "feeding ball " + fed + " of " + balls;
+            }
+            if (phase == RECOVER) return "recovering after the last ball";
+            return "coasting down";
+        }
+
+        @Override
+        void addProgress(Map<String, Object> m) {
+            m.put("fed", (double) fed);
+            m.put("counted", (double) dips);
+            m.put("setpointTps", spT);
+        }
+
+        @Override
+        void addResult(Map<String, Object> r) {
+            r.put("units", cfg.units);
+            r.put("setpoint", sp);
+            r.put("setpointTps", spT);
+            r.put("bandFrac", band);
+            r.put("balls", (double) balls);
+            r.put("fed", (double) fed);
+            r.put("counted", (double) dips);
+            r.put("intervalS", intervalS);
+            r.put("feeder", feederKind);
+            r.put("timeToBandS", d(timeToBand));
+            int k = Math.min(dips, TABLE);
+            List<Object> table = new ArrayList<Object>();
+            double sum = 0, worst = Double.NaN;
+            for (int i = 0; i < k; i++) {
+                double dip = spT > 0 ? (spT - dMin[i]) / spT * 100 : Double.NaN;
+                sum += finite(dip) ? dip : 0;
+                if (finite(dip) && !(dip <= worst)) worst = dip;
+                table.add(Json.obj("ball", (double) (i + 1), "startS", dStart[i], "entryTps", dEntry[i], "minTps",
+                        dMin[i], "dipPct", d(dip), "recoveryS", d(dRec[i]), "intervalS",
+                        i == 0 ? null : d(dStart[i] - dStart[i - 1])));
+            }
+            r.put("perBall", table);
+            r.put("timeToFirstShotS", k > 0 ? d(feedT0 + dStart[0]) : null);
+            r.put("meanDipPct", k > 0 ? d(sum / k) : null);
+            r.put("worstDipPct", d(worst));
+            r.put("shotsPerSecond", k > 1 && dStart[k - 1] > dStart[0] ? d((k - 1) / (dStart[k - 1] - dStart[0]))
+                    : null);
+            r.put("firstShotOvershootPct", spT > 0 ? d(Math.max(0, preFeedPeak - spT) / spT * 100) : null);
+            // Kinetic design values (not sourced): twice the ripple seen while settled, kept to 2% to 15%
+            double floor = Math.max(STALL_TPS, Math.max(rippleAbove, rippleBelow));
+            r.put("suggestedBand", spT > 0 ? Json.obj("belowFrac", clamp(2 * rippleBelow / spT, 0.02, 0.15),
+                    "aboveFrac", clamp(2 * rippleAbove / spT, 0.02, 0.15), "floor", d(units(floor))) : null);
+            r.put("shotCounter", counter);
+            r.put("counterDelta", d(counterDelta));
+            putGains(r);
+        }
+    }
+
+    // ---------------------------------------------------------------- the team's shot counter (Counted versus fed)
+
+    /**
+     * The team's shot counter topic, found once per BURST (never per loop): {@code params.shotCounter} when given, else
+     * the topic with role {@code launchCount} (one under the mechanism's name first), else {@code "<name>/Shots"}, else
+     * {@code "Shooter/Shots"} (the simulator's). Null when there is none.
+     */
+    static String findShotCounter(Config c) {
+        try {
+            String named = str(c.params, "shotCounter", null);
+            if (named != null && !named.trim().isEmpty()) return named.trim();
+            TopicStore store = KineticCore.get().topics();
+            String any = null;
+            for (Topic t : store.all()) {
+                Map<String, Object> meta = t.meta();
+                if (meta != null && KineticRoles.LAUNCH_COUNT.equals(meta.get("role"))) {
+                    if (t.name.startsWith(c.name + "/")) return t.name;
+                    if (any == null) any = t.name;
+                }
+            }
+            if (any != null) return any;
+            if (store.get(c.name + "/Shots") != null) return c.name + "/Shots";
+            if (store.get("Shooter/Shots") != null) return "Shooter/Shots";
+        } catch (Throwable ignored) {
+            // no counter
+        }
+        return null;
+    }
+
+    /** The counter topic's number now, or NaN. */
+    static double counterValue(String name) {
+        try {
+            Topic t = KineticCore.get().topics().get(name);
+            Object v = t == null ? null : t.value();
+            return v instanceof Number ? ((Number) v).doubleValue() : Double.NaN;
+        } catch (Throwable e) {
+            return Double.NaN;
+        }
+    }
+
     // ================================================================================================ CHECKS
 
     /**
-     * CHECKS, the self-test suite (§4.5, Phase 1): Run mode, Encoder alive, Direction, Follower direction, Follower
-     * agreement (one nudge sequence), Soft limits (a slow move toward each limit stops inside it), Stall (velocity rule;
-     * no stall during the powered moves, or a 1 s move for a flywheel or roller), Homing (the limit switch trips at the
-     * expected end, or stall homing with the contract constants stops within 2% of Zero), and Servo (the range finder's
-     * endpoints in params). {@code checks} (a list of ids, default all) picks some. A failed motion check skips the
-     * motion checks after it. The suite always ends DONE with a result per check: {@code {id, result: "pass"|"warn"|
-     * "fail"|"skip", message}}. Time cap 40 s. aux2 = the second encoder's raw ticks.
+     * CHECKS, the self-test suite (§4.5): Run mode, Encoder alive, Direction, Follower direction, Follower agreement
+     * (one nudge sequence), Soft limits (a slow move toward each limit stops inside it), Stall (velocity rule, plus the
+     * hub's current alert as a second signal when {@code limits.currentCheck} is on; no stall during the powered moves,
+     * or a 1 s move for a flywheel or roller), Homing (the limit switch trips at the expected end, or stall homing with
+     * the contract constants stops within 2% of Zero), Servo (the range finder's endpoints in params), and Phase 2's
+     * Zero-power FLOAT (a bang-bang flywheel, {@code bangBang}: the team's code left every motor in FLOAT) and Counted
+     * versus fed (a flywheel after a BURST this session: the team's shot counter matches the pieces fed; without a
+     * counter that moved, Kinetic's dip count stands in and a match only warns). {@code checks} (a list of ids, default all) picks some. A failed motion check skips
+     * the motion checks after it. A bang-bang flywheel is checked in FLOAT. The suite always ends DONE with a result per
+     * check: {@code {id, result: "pass"|"warn"|"fail"|"skip", message}}. Time cap 40 s. aux2 = the second encoder's raw
+     * ticks.
      */
     static final class Checks extends Proc {
         static final int RUN_MODE = 1, NUDGE = 2, SOFT_UP = 3, SOFT_DOWN = 4, STALL = 5, HOMING = 6, PAUSE = 7;
@@ -2804,6 +3871,7 @@ public final class MechanismTests {
                 overshootDown = Double.NaN;
         boolean reachedUp, reachedDown, spunUp;
         int nextAfterPause;
+        double peakAmps = Double.NaN;
 
         Checks(MechanismTests o) {
             super(o, "CHECKS");
@@ -2812,6 +3880,21 @@ public final class MechanismTests {
         @Override
         void checkType() {
             // every type: a servo runs only the Servo check
+        }
+
+        /** Bang-bang flywheels and rollers are checked in FLOAT (§3.6: braking fights bang-bang); others in BRAKE. */
+        private boolean checkFloat() {
+            return cfg.bangBang && cfg.spins();
+        }
+
+        @Override
+        boolean floatAtStart() {
+            return checkFloat();
+        }
+
+        @Override
+        boolean restFloat() {
+            return checkFloat();
         }
 
         @Override
@@ -2913,7 +3996,7 @@ public final class MechanismTests {
                     advance();
                     return;
                 }
-                floatAll(false);
+                floatAll(checkFloat());
                 double span = finite(cfg.travel) ? cfg.travel : hi - lo;
                 double target = s == SOFT_UP ? hi + 0.1 * span : lo - 0.1 * span;
                 creeper.volts = holdEst;
@@ -2922,7 +4005,7 @@ public final class MechanismTests {
                 extreme = pos;
                 blockedAt = Double.NaN;
             } else if (s == STALL) {
-                floatAll(false);
+                floatAll(checkFloat());
                 spunUp = false;
                 if (cfg.positional()) {
                     double mid = finite(cfg.travel) ? 0.5 * cfg.travel : pos;
@@ -2960,7 +4043,7 @@ public final class MechanismTests {
 
         private void pause(int next) {
             enter(PAUSE);
-            floatAll(false);
+            floatAll(checkFloat());
             nextAfterPause = next;
         }
 
@@ -2976,6 +4059,8 @@ public final class MechanismTests {
             if (s < 0) return finishChecks();
             if (s == RUN_MODE) {
                 runModeCheck();
+                zeroPowerFloatCheck();
+                countedVsFedCheck();
                 advance();
                 return planIdx >= plan.length ? finishChecks() : RUNNING;
             }
@@ -3090,17 +4175,19 @@ public final class MechanismTests {
             if (!has("softLimits")) put("softLimits", result, msg);
             if (want("stall") && !has("stall") && cfg.positional()) {
                 put("stall", stallSeen ? "fail" : "pass", stallSeen ? stallMessage
-                        : "No stall during the powered moves.");
+                        : currentOn ? "No stall during the powered moves (motion and the hub's current alert at "
+                        + fmt(alertAmps, 1) + " A)." : "No stall during the powered moves.");
             }
         }
 
         private int stallTick() {
             motion = true;
             holdVolts = cfg.gravityVolts(pos);
+            readAmps();
             double p = Math.min(0.25, cap);
             if (cfg.positional()) {
                 if (creeper.tick() && inPhase() > 0.3) {
-                    put("stall", "pass", "No stall during a short powered move.");
+                    put("stall", "pass", stallPass());
                     pause(0);
                     return RUNNING;
                 }
@@ -3110,7 +4197,7 @@ public final class MechanismTests {
             }
             if (inPhase() >= 1.0 && (cfg.spins() || inPhase() >= 3)) {
                 boolean ok = cfg.spins() ? spunUp : true;
-                put("stall", ok ? "pass" : "fail", ok ? "No stall during a short powered move."
+                put("stall", ok ? "pass" : "fail", ok ? stallPass()
                         : "The " + cfg.type + " did not spin at power " + fmt(p, 2) + ".");
                 pause(0);
             }
@@ -3131,8 +4218,122 @@ public final class MechanismTests {
             return RUNNING;
         }
 
+        /** The Stall check's pass message, with the current alert and the peak current when the current check is on. */
+        private String stallPass() {
+            if (!currentOn) return "No stall during a short powered move.";
+            return "No stall during a short powered move (motion and the hub's current alert at " + fmt(alertAmps, 1)
+                    + " A" + (finite(peakAmps) ? "; peak " + fmt(peakAmps, 1) + " A" : "") + ").";
+        }
+
+        /** During the Stall move with the current check on: the highest motor current, read every 5th loop. */
+        private void readAmps() {
+            if (!currentOn || loops % BATTERY_EVERY != 0) return;
+            for (int i = 0; i < n; i++) {
+                double a;
+                try {
+                    a = ext.current(i);
+                } catch (Throwable e) {
+                    a = Double.NaN;
+                }
+                if (finite(a) && !(a <= peakAmps)) peakAmps = a;
+            }
+        }
+
+        /**
+         * Zero-power FLOAT (bang-bang only, §4.5): the zero-power behavior the team's code left on every motor must be
+         * FLOAT, because braking fights bang-bang control.
+         */
+        private void zeroPowerFloatCheck() {
+            if (!want("zeroPowerFloat")) return;
+            if (!cfg.hasMotors()) {
+                put("zeroPowerFloat", "skip", "A servo mechanism has no motors.");
+                return;
+            }
+            if (!cfg.bangBang) {
+                put("zeroPowerFloat", "skip", "Only for a flywheel with bang-bang control.");
+                return;
+            }
+            if (!"flywheel".equals(cfg.type)) {
+                put("zeroPowerFloat", "skip", "Bang-bang control is for a flywheel; this mechanism is a " + cfg.type
+                        + ".");
+                return;
+            }
+            if (ext == null) {
+                put("zeroPowerFloat", "warn", "This robot could not read the zero-power behavior.");
+                return;
+            }
+            List<String> brake = new ArrayList<String>();
+            List<String> unknown = new ArrayList<String>();
+            Map<String, Object> behaviors = new HashMap<String, Object>();
+            for (int i = 0; i < n; i++) {
+                String b = null;
+                try {
+                    b = ext.previousZeroPowerBehavior(i);
+                } catch (Throwable ignored) {
+                    // unknown
+                }
+                behaviors.put(cfg.motors[i], b);
+                if (b == null || "UNKNOWN".equals(b)) unknown.add(cfg.motors[i]);
+                else if (!"FLOAT".equals(b)) brake.add(cfg.motors[i] + " (" + b + ")");
+            }
+            if (!brake.isEmpty()) {
+                put("zeroPowerFloat", "fail", "Your code left " + join(brake) + ". Bang-bang control needs FLOAT: set "
+                        + "ZeroPowerBehavior.FLOAT in init, or braking fights the controller.");
+            } else if (!unknown.isEmpty()) {
+                put("zeroPowerFloat", "warn", "The zero-power behavior of " + join(unknown) + " could not be read.");
+            } else {
+                put("zeroPowerFloat", "pass", "Every motor was in FLOAT.");
+            }
+            Map<String, Object> c = checks.get("zeroPowerFloat");
+            if (c != null) c.put("behaviors", behaviors);
+        }
+
+        /**
+         * Counted versus fed (flywheel, §4.5): after a BURST this session, the team's shot counter (role launchCount)
+         * counted every piece fed. When the counter is missing or did not move during the BURST (it may count only in
+         * the team's own OpMode), Kinetic's dip count on the encoder stands in: a match warns (the counter was not
+         * checked), a mismatch fails (a feed jam).
+         */
+        private void countedVsFedCheck() {
+            if (!want("countedVsFed")) return;
+            if (!"flywheel".equals(cfg.type)) {
+                put("countedVsFed", "skip", "Only for a flywheel.");
+                return;
+            }
+            BurstRecord b = owner.lastBurst(cfg.name);
+            if (b == null) {
+                put("countedVsFed", "skip", "Run BURST first: this check compares its feeds with the shot count.");
+                return;
+            }
+            String result;
+            String msg;
+            if (b.counter != null && b.counterDelta > 0) {
+                int counted = (int) Math.round(b.counterDelta);
+                result = counted == b.fed ? "pass" : "fail";
+                msg = result.equals("pass") ? "Your shot counter " + b.counter + " counted all " + b.fed + " fed."
+                        : "Your shot counter " + b.counter + " counted " + counted + " of " + b.fed + " fed: adjust its"
+                        + " dip threshold and refractory time (BURST suggests both), or look for a feed jam.";
+            } else {
+                String why = b.counter == null ? "No shot counter found (publish one with role launchCount), so"
+                        : "Your shot counter " + b.counter + " did not count up during the BURST (it may count only in"
+                        + " your own OpMode), so";
+                // the team's counter was not checked: a match is only a warning, a mismatch (a jam) still fails
+                result = b.dips == b.fed ? "warn" : "fail";
+                msg = why + " Kinetic's encoder dips stand in: " + b.dips + " counted for " + b.fed + " fed"
+                        + (b.dips == b.fed ? ". Your own counter was not checked."
+                        : ". Look for a feed jam, or pieces fed too close together.");
+            }
+            put("countedVsFed", result, msg);
+            Map<String, Object> c = checks.get("countedVsFed");
+            if (c != null) {
+                c.put("fed", (double) b.fed);
+                c.put("counted", b.counter != null && b.counterDelta > 0 ? b.counterDelta : (double) b.dips);
+                c.put("shotCounter", b.counter);
+            }
+        }
+
         private int finishChecks() {
-            floatAll(false);
+            floatAll(checkFloat());
             for (String id : CHECK_IDS) {
                 if (want(id) && !has(id)) put(id, "skip", skipReason(id));
             }

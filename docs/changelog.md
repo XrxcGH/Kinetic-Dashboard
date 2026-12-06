@@ -2,11 +2,70 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.8.0
 
-- Fixed: exported route sheets (PNG export from the **Auto Builder**, the **Autos & Field** page, and the **Field** widget) now show the project's no-go areas, hatched and named as on screen, with a **No-go area** entry in the legend. Auto Builder exports have a **Show no-go areas** switch, on by default, and Field widget exports follow the widget's own setting.
-- Fixed: the **Field** widget's vision ghost now fades by the camera's capture age when the robot code tags that topic with the `visionCaptureAge` role. The `<camera>/captureAgeMs` name still works.
-- Fixed: on 4K screens, **Auto Builder** timeline step names that do not fit their block are hidden instead of cut off, and the value axis of **Logs & Recordings** charts is as wide as its numbers, so labels such as 12.445 are no longer cut off.
+Ecosystem adapters and interop
+
+- Connect the libraries your robot already uses. FTC Dashboard, Road Runner, Pedro Pathing, Panels, FTCLib, SolversLib, and NextFTC each have an adapter that sends their values to Kinetic, and a new guide, "Connecting other libraries" (in the Integrations guide), covers them all.
+- **Field** widget: it draws FTC Dashboard's field drawings (with fills, line widths, dashes, and text sizes), a target pose from Road Runner or Pedro Pathing as a dashed outline with a Target legend entry, and a pose error readout. Kinetic's own field overlay also shows in FTC Dashboard, with a switch for each overlay.
+- **Tunables**: Kinetic finds the constants in PARAMS-style objects (up to three levels deep), `Kinetic.tunableField` adds one field at a time, and `Kinetic.tunablesFromAnnotations()` adds every FTC Dashboard `@Config` class. Each tunable shows where it came from (Kinetic, FTC Dashboard `@Config`, or Panels `@Configurable`), and FTC Dashboard values say "Also editable in FTC Dashboard. The last change wins."
+- FTCLib and SolversLib: motors, PID controllers, poses, and the command scheduler (**Commands/Running** and **Commands/Event**) show in Kinetic. Foreign commands from FTCLib, SolversLib, NextFTC 1, and Pedro Pathing Ivy can run in Auto Builder autos, with a library badge next to each one.
+- Panels: `KineticPanels.configurables()` lists every `@Configurable` field in **Tunables**, and plain "name: number" telemetry lines become graphable **Telemetry/** topics.
+- **Drive Station**: an Autonomous that queues a TeleOp shows "then TeleOp: <name>".
+- **Logs & Recordings**: export a recording as a WPILOG file, and open WPILOG files.
+- Write to code works with Kotlin (`.kt`) constants files and FTCLib patterns in **Tunables**, **Drive Tuning**, and **Mechanisms**, with the same preview, backup, and safety checks as Java.
+- Simulator: `--interop-demo` adds stand-ins for other libraries, `--physics-flywheel` loads the flywheel with game pieces so a burst shows real speed dips, and `--headless` with `--speed max` runs on simulated time, so the same `--seed` gives the same output.
+
+Vision tools
+
+- **Vision**, a new page in the Tune section (listed when the robot has a camera or vision topics): the **Limelight** card shows temperature, CPU, fps, and pipeline, and lists pipelines with a practice-only **Switch**. A **MegaTag** card compares the MegaTag 1, MegaTag 2, odometry, and fused poses, and the **Cameras**, **Detections**, and **Health** cards show stream rates with a data-rate warning, a row for each tag, and capture health.
+- **Camera** widget: overlays for AprilTag outlines with ids, color-blob boxes, and a region of interest, each switched on or off in the camera settings. They hide when the detections go stale, and their labels stay clear of the tx/ty readout.
+- Robot library: the AprilTag and Limelight adapters publish each tag's position, rotation, and decision margin, the other MegaTag pose, pose standard deviations, the pipeline, and capture age. `Kinetic.colorBlobs` publishes color blob boxes.
+- A Limelight proxy on the robot (`/limelight/api/...`) gives the app the Limelight's status, results, pipelines, and snapshots, with firm time limits, and it is off in competition mode.
+- Simulator: `--sim-camera` adds a camera with AprilTag detections, a fake Limelight, and `--tag-layout <file>` to place a season's tags.
+- A new Vision guide covers the rules, a Limelight 3A or a webcam, stream bandwidth, MegaTag 1 and 2, AprilTag frames, camera pose, calibration, exposure, and competition mode.
+
+Mechanisms
+
+- **Measure automatically**, in the Tune step: three runs with verdicts, a hold probe, and **Use these values**, plus **Export CSV** and **Export for SysId** (a WPILOG for WPILib's SysId app).
+- Flywheel: **Flywheel tools** show burst results (time to speed, time to the first shot, dip and recovery for each piece, and shots per second), shot-detection calibration, **Counted versus fed**, and a hub PIDF starting point. The speed-up and spin-down runs fit kV, kA, and a starting kP, and the new **Zero-power FLOAT** and **Counted versus fed** checks run for flywheels.
+- Turret wrap, velocity ramp, bang-bang, and an at-speed band in mechanism control, and a **Mechanism view** card on the Dashboard and in the Calibrate step that draws each mechanism with its target, error, and soft limits.
+- The Save step's "Values only, in your library's form" card shows which SolversLib or FTCLib argument gets which gain, in volts or motor power, and writes the numbers into your file with a preview and a backup.
+- **Logs & Recordings**: **Model check** replays recorded volts through each mechanism's measured model, **Analyze step** and **Compare runs** study a step response, and gain changes, test starts, and `Kinetic.mark("label")` calls appear as labeled marks on tuning graphs and in recordings.
+- Tuner widgets keep step stats with each remembered gain set, and the Flywheel tuner shows the RMS error and **Suggest kV and kA**.
+- **Test Day**: a **Mechanism checks** card runs the self-test suite and adds the report to the evidence, and a **Mechanism bring-up** starter checklist.
+- **Shooter**: the shot table shows hit rates for each row, a warning when the battery varies a lot, and an optional fit line, and **Shot log by distance** turns a distance with enough scoring shots into a table row.
+
+Drive Tuning
+
+- Pedro Pathing 2.x is a profile you can pick: it measures the PIDF loops, predictive braking, centripetal scaling, top speed, and zero-power accelerations.
+- Road Runner 1.0: import the forward, lateral, and angular ramp files (from the robot or a file), see every fit on one screen, and send the values to Apply. Feedback tuning is a run that applies the gains live.
+- For Pedro Pathing 3, **Run tests** offers the Pedro AutoTune bridge in the desktop app, with step cards, typed inputs, and a **STOP** button.
+- **Confirm and try it** picks a validation path from your own follower's shapes, with before and after numbers, and a **Your follower** card on Setup suggests the follower to use.
+- Feedback tuning keeps a gain history of every trial, any set can be restored, and an optional, bounded refine proposes one gain change per run.
+- **Wheel vectors**, a new Dashboard widget: each wheel's command next to its measured velocity, flagging a wheel that turns against its command.
+
+Docs
+
+- The Mechanisms, Drive Tuning, Logs, Widgets, Auto Builder, Drive Station, Autos & Field, Troubleshooting, and Robot API guides cover all of the above, and a new guide turns common FTC sample code into Kinetic's mechanism control.
+- Copy fixes: "Device Tester" everywhere, and the Device Tester's Driver Station telemetry names the **Hardware** page.
+
+Fixed
+
+- Exported route sheets (PNG export from the **Auto Builder**, the **Autos & Field** page, and the **Field** widget) now show the project's no-go areas, hatched and named as on screen, with a **No-go area** entry in the legend. Auto Builder exports have a **Show no-go areas** switch, on by default, and Field widget exports follow the widget's own setting.
+- The **Field** widget's vision ghost now fades by the camera's capture age when the robot code tags that topic with the `visionCaptureAge` role. The `<camera>/captureAgeMs` name still works.
+- On 4K screens, **Auto Builder** timeline step names that do not fit their block are hidden instead of cut off, and the value axis of **Logs & Recordings** charts is as wide as its numbers, so labels such as 12.445 are no longer cut off.
+- The **Shooter** tuner graph no longer overflows its card when the RMS line appears, and the **Readouts** card footer is no longer cut off while the Dashboard repacks it.
+- Registered constants classes now include their public static object fields, so a constant inside a PARAMS-style object shows in **Tunables** (a change from 1.7.0).
+
+Not yet tested on a robot
+
+- The Pedro AutoTune bridge, Road Runner 1.0 feedback tuning, and following paths with your own follower.
+- The Road Runner `/tuning` fetch (its port and route).
+- Panels and `KineticNextFtc` on a Control Hub, and `Kinetic.tunablesFromAnnotations()`.
+- A webcam image through the robot (the stream bridge is not in this release), and the Limelight's real result keys.
+- NextFTC v2 forms for the path C values.
+- **Export for SysId** has not been opened in SysId yet.
 
 ## 1.7.0
 

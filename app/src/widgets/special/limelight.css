@@ -93,8 +93,8 @@
 .sp-tx .num-big {
   line-height: 1;
 }
-/* Camera pose and std-dev rows (MegaTag 2, MegaTag 1, std devs): label and value on one 18 px line each, the values
-   lined up in one column. */
+/* Camera pose and std-dev rows (MegaTag 2, MegaTag 1, std devs): label and value on 18 px lines, the values lined up
+   in one column.  A value wraps between its parts (each kept whole) where the column is too narrow for one line. */
 .sp-ll-rows {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -116,6 +116,9 @@
   min-width: 0;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+.sp-ll-part {
+  white-space: nowrap;
 }
 .sp-ll-row.muted dd {
   color: var(--muted, #aa9fc2);

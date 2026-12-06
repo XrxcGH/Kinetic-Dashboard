@@ -209,7 +209,10 @@ export function recordingToWpilog(
   const push = (ms: number, name: string, value: unknown) => {
     const e = ids.get(name);
     if (!e) return;
-    const v = e.pose ? poseToEntry(value, poseUnits) : e.type === 'json' && typeof value !== 'string' ? JSON.stringify(value) : value;
+    // The robot sends NaN in a number array as null (JSON has no NaN; "NaN = not set" in Limelight/det and mechanism
+    // State arrays): write it back as NaN, so such a record is kept rather than left out.
+    const raw = !e.pose && e.type === 'double[]' && Array.isArray(value) ? value.map((x) => (x === null ? NaN : x)) : value;
+    const v = e.pose ? poseToEntry(raw, poseUnits) : e.type === 'json' && typeof raw !== 'string' ? JSON.stringify(raw) : raw;
     if (v === null || v === undefined || !fits(e.type, v)) {
       skippedValues++;
       return;
@@ -334,6 +337,8 @@ function topicValue(type: string, v: WpilogValue): TopicValue {
       return v;
     }
   }
+  // NaN in a number array back to null, as the robot sends it (the inverse of recordingToWpilog)
+  if (type === 'double[]' && Array.isArray(v)) return (v as number[]).map((x) => (Number.isNaN(x) ? null : x));
   return v as TopicValue;
 }
 

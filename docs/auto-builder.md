@@ -237,7 +237,7 @@ If there is no way through, it says so ("No route around the no-go areas"). If t
    | Step | Does |
    |---|---|
    | **Path** | Drives a path. |
-   | **Named command** | Runs a command your robot code registered, such as `score`. Type the name; suggestions come from the robot and from your other autos, and unknown names are flagged. |
+   | **Named command** | Runs a command your robot code registered, such as `score`. Type the name; suggestions come from the robot and from your other autos, and unknown names are flagged. When your robot code registers a command from another command library, its row in the command tree carries a badge with the library's name (**FTCLib**, **SolversLib**, **Ivy**, or **NextFTC 1**; hover it for "Registered from ...", and a screen reader reads "from ..."). Commands that Kinetic registers itself have no badge, and a library name Kinetic does not know shows as the robot sent it. The badges come from the robot's `Kinetic/Auto/CommandSources` topic, so they appear after you INIT the auto OpMode while connected (see [Protocol](protocol.md#runtime-topics)). |
    | **Wait** | Pauses for a number of seconds. |
    | **Sequential group** | Runs its steps one after another. |
    | **Parallel group** | Runs its steps together and ends when all of them end. |

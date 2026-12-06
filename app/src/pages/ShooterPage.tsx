@@ -3,6 +3,9 @@
 // panel shows when this robot has what it needs (a camera or vision topics, a SHOT_TABLE tunable, flywheel topics or
 // gains); a robot with none of them gets one setup card instead of a page of empty panels.  The navigation shows the
 // page only for such robots (useShooterPageRelevant in shooter/shooterSources.ts).  Panel settings are saved on this laptop.
+// Under the shot table, the shot log by distance (plan item 10 S36): each bin's shots since the setup changed, and
+// "promote this bin to a row" once a bin reaches the hit-rate threshold; the table itself shows the stale tags and the
+// fit overlay.
 import { useId, useMemo, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
 import { Modal } from '../components/Modal';
 import type { WidgetSettingsProps } from '../dashboard/types';
@@ -13,8 +16,8 @@ import { LimelightReadout, LimelightSettings, LIMELIGHT_DEFAULTS, type Limelight
 import { autoVisionPrefix, visionSourceGroups } from '../widgets/special/visionTopics';
 import { groupOfPrefix } from '../robot/roles';
 import { Seg } from '../components/pickers';
-import { ShotTableEditor, ShotTableSettings } from '../widgets/special/ShotTableWidget';
-import { SHOT_TABLE_DEFAULTS, type ShotTableConfig } from '../tuning/shotTable';
+import { ShotBinsTable, ShotTableEditor, ShotTableSettings, type ShotTableWidgetConfig } from '../widgets/special/ShotTableWidget';
+import { SHOT_TABLE_DEFAULTS } from '../tuning/shotTable';
 import { ControlTuner, FLYWHEEL_DEFAULTS, TunerSettings, type TunerConfig } from '../widgets/special/TunerWidgets';
 import { TrajectorySettings, TrajectoryView, TRAJECTORY_DEFAULTS, type TrajectoryConfig } from '../widgets/special/TrajectoryWidget';
 import { WidgetState } from '../widgets/basic/common';
@@ -209,7 +212,7 @@ const SHOW_ALL_KEY = 'kinetic.shooter.showAll';
 export default function ShooterPage() {
   const [camera, setCamera] = usePersistentConfig<CameraConfig>('kinetic.shooter.camera', CAMERA_DEFAULTS);
   const [ll, setLl] = usePersistentConfig<LimelightConfig>('kinetic.shooter.limelight', LIMELIGHT_DEFAULTS);
-  const [table, setTable] = usePersistentConfig<ShotTableConfig>('kinetic.shooter.shotTable', SHOT_TABLE_DEFAULTS);
+  const [table, setTable] = usePersistentConfig<ShotTableWidgetConfig>('kinetic.shooter.shotTable', SHOT_TABLE_DEFAULTS);
   const [tuner, setTuner] = usePersistentConfig<TunerConfig>('kinetic.shooter.flywheel', FLYWHEEL_DEFAULTS);
   const [traj, setTraj] = usePersistentConfig<TrajectoryConfig>('kinetic.shooter.trajectory', TRAJECTORY_DEFAULTS);
   const [tunerOpMode, setTunerOpMode] = usePersistentState<string>('kinetic.shooter.tunerOpMode', 'Shooter Tuner');
@@ -351,6 +354,12 @@ export default function ShooterPage() {
                 bodyStyle={{ height: 500 }}
               >
                 <ShotTableEditor config={table} setConfig={setTable} onSettings={() => setTableOpen(true)} />
+              </Panel>
+            )}
+
+            {showTable && (
+              <Panel icon="chart" title="Shot log by distance" sub="Promote a distance that scores to a table row" className="sp-span-all">
+                <ShotBinsTable config={table} />
               </Panel>
             )}
 

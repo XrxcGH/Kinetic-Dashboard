@@ -244,7 +244,13 @@ function MotorCheck({ name, kinetic: k, session, issues, onBlocks, dispatch, foo
         cardKey={keys.checks}
         id="checks"
         title="3. Checks"
-        summary="The self-test suite: run mode, encoder, directions, followers, soft limits, stall, and homing."
+        summary={
+          k.type === 'flywheel'
+            ? 'The self-test suite: run mode, encoder, directions, followers, stall, zero-power FLOAT, and counted versus fed.'
+            : k.type === 'roller'
+              ? 'The self-test suite: run mode, encoder, directions, followers, and stall.'
+              : 'The self-test suite: run mode, encoder, directions, followers, soft limits, stall, and homing.'
+        }
         test="CHECKS"
         mechanism={name}
         kinetic={k}

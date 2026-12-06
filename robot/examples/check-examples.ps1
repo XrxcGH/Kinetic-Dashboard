@@ -6,7 +6,7 @@
 #   -Extra  more .java files or folders to compile with the examples (for example, code the Mechanisms page generated).
 #
 # Compiles: the library without com.kinetic.ftc (that package needs the real SDK), the stubs and their self-check
-# (robot/sdkstubs/probe), and every .java file under robot/examples except the ones listed in $excluded below.
+# (robot/sdkstubs/probe), and every .java file under robot/examples (samples/ and mechanisms/ too) except the ones in $excluded below.
 # Exit code 0 when everything compiles, 1 otherwise.
 param(
     [string[]]$Extra = @()

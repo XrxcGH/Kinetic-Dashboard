@@ -1589,6 +1589,188 @@ async function visitDriveTuning(page, combo, p) {
 }
 
 /**
+ * Drive Tuning: the Pedro AutoTune bridge panel (item 10 S41; d2-ui).  The browser audit has no IPC, so the dev-only seed
+ * (src/pages/drivetuning/bridgeAuditSeed.dev.ts, window.__kineticDriveBridgeSeed) lays out each state from made-up Pedro
+ * server messages folded through the S40 page model, as a preview that sends nothing: confirm (with the drift warning),
+ * inputs with an out-of-bounds value, the red card before a step Kinetic cannot stop, running with STOP, complete with
+ * results and Pedro's generated code, error, already connected, and the desktop-app-only line.  It also checks the Run
+ * tests offer for Pedro Pathing 3, then closes the bridge again.
+ */
+async function visitDriveBridge(page, combo, p) {
+  const seeded = await page.evaluate(() => typeof window.__kineticDriveBridgeSeed === 'function');
+  if (!seeded) {
+    errors.push({ combo: combo.label, where: `${p.label} › bridge seed`, message: 'window.__kineticDriveBridgeSeed is missing (a production build?): the Pedro AutoTune bridge states were not laid out' });
+    return;
+  }
+  const seed = async (s) => {
+    const res = await page.evaluate((x) => window.__kineticDriveBridgeSeed(x), s);
+    if (res !== 'ok') throw new Error(`The Pedro AutoTune bridge seed failed for ${s}: ${res}`);
+  };
+  await step(combo, p, 'Run tests: Pedro AutoTune offer', async () => {
+    await seed('reset');
+    await seed('desktopOnly');
+    // The offer: close the bridge the seed opened, so Run tests shows with its offer for Pedro Pathing 3.
+    await page.evaluate(() => document.querySelector('[data-bridge-close]')?.click());
+    await page.waitForSelector('[data-step-body="run"] [data-bridge-offer]', { timeout: 4000 });
+    await settle(page, 300);
+    await capture(page, combo, p, 'Run tests: Pedro AutoTune offer', { shotAlways: true });
+  });
+  const screens = [
+    ['desktopOnly', 'Bridge: desktop app only', '[data-bridge-blocked="desktop"]'],
+    ['confirm', 'Bridge: step card', '[data-bridge-card="confirm"] [data-bridge-continue]'],
+    ['inputs', 'Bridge: inputs with an error', '[data-bridge-card="inputs"] [data-bridge-field-error]'],
+    ['noStop', 'Bridge: cannot stop card', '[data-bridge-card="noStop"] [data-bridge-nostop] [data-bridge-ack]'],
+    ['running', 'Bridge: running with STOP', '[data-bridge-card="running"]'],
+    ['complete', 'Bridge: results and code', '[data-bridge-card="complete"] [data-bridge-code]'],
+    ['error', 'Bridge: error', '[data-bridge-card="error"]'],
+    ['alreadyConnected', 'Bridge: already connected', '[data-bridge-card="alreadyConnected"]'],
+  ];
+  for (const [s, state, sel] of screens) {
+    await step(combo, p, state, async () => {
+      await seed(s);
+      await page.waitForSelector('[data-step-body="bridge"]', { timeout: 4000 });
+      await page.waitForSelector(sel, { timeout: 4000 });
+      if (s === 'running' && !(await page.$('[data-bridge-stop]'))) throw new Error('The running state has no STOP button');
+      if (s === 'complete' && !(await page.$('[data-bridge-row="unknown"] [data-bridge-bind]'))) throw new Error('The unknown result key has no "Bind to a field" choice');
+      await settle(page, 350);
+      await capture(page, combo, p, state, { shotAlways: true });
+    });
+  }
+  await page.evaluate(() => window.__kineticDriveBridgeSeed('reset')).catch(() => {});
+  await closeDialogs(page);
+}
+
+// --- d2-rr2 (item 10 S42b) ---
+/**
+ * Drive Tuning: the Road Runner import panel and the Pedro Pathing 2.x Setup and Run order (item 10 S42b; d2-rr2).  The
+ * browser audit has no IPC and no robot files, so the dev-only seed (src/pages/drivetuning/importAuditSeed.dev.ts,
+ * window.__kineticDriveImportSeed) builds synthetic Road Runner ramp logs and lays out each state as a preview that sends
+ * nothing: the Run tests offer for Road Runner 1.0, the forward ramp's fit, the lateral ramp with kS and kV carried from
+ * the forward file, the angular ramp with both encoder groups (the group choice), the failed fetch with Open a file, the
+ * Pedro Pathing 2.x Setup in both sub-modes (its profile radio and hint, the mass field, and the mass error), and both
+ * Pedro Pathing 2.x Run orders (PIDF loops, or predictive braking in their place).
+ */
+async function visitDriveImport(page, combo, p) {
+  const seeded = await page.evaluate(() => typeof window.__kineticDriveImportSeed === 'function');
+  if (!seeded) {
+    errors.push({ combo: combo.label, where: `${p.label} › import seed`, message: 'window.__kineticDriveImportSeed is missing (a production build?): the Road Runner import and Pedro 2.x states were not laid out' });
+    return;
+  }
+  const seed = async (s) => {
+    const res = await page.evaluate((x) => window.__kineticDriveImportSeed(x), s);
+    if (res !== 'ok') throw new Error(`The Road Runner import seed failed for ${s}: ${res}`);
+  };
+  const has = (sel) => page.evaluate((x) => !!document.querySelector(x), sel);
+  const screens = [
+    ['offer', 'Run tests: Road Runner import offer', '[data-step-body="run"] [data-import-offer]'],
+    ['forward', 'Import: forward ramp', '[data-import-section="forward-ramp"] [data-import-plot="forward"]'],
+    ['lateral', 'Import: lateral ramp with kS and kV carried', '[data-import-section="lateral-ramp"] [data-import-plot="lateral"]'],
+    ['angular', 'Import: angular ramp with both groups', '[data-import-section="angular-ramp"] [data-import-group]'],
+    ['fetchFailed', 'Import: fetch failed, open a file', '[data-import-fallback="failed"]'],
+    ['pedro2-pidf-setup', 'Setup: Pedro Pathing 2.x, PIDF loops', '[data-step-body="setup"] [data-pedro2-setup] [data-pedro2-mass]'],
+    ['pedro2-braking-setup', 'Setup: Pedro Pathing 2.x, predictive braking, mass error', '[data-step-body="setup"] [data-pedro2-mass-error]'],
+    ['pedro2-pidf-run', 'Run tests: Pedro Pathing 2.x PIDF order', '[data-step-body="run"] button[data-test="PIDF_LOOP"]'],
+    ['pedro2-braking-run', 'Run tests: Pedro Pathing 2.x predictive braking order', '[data-step-body="run"] button[data-test="PREDICTIVE_BRAKE"]'],
+  ];
+  for (const [s, state, sel] of screens) {
+    await step(combo, p, state, async () => {
+      await seed(s);
+      await page.waitForSelector(sel, { timeout: 4000 });
+      if (s === 'forward' && !(await has('[data-import-value="kV"]'))) throw new Error('The forward ramp shows no kV value');
+      if (s === 'lateral' && !((await has('[data-import-carried]')) && (await has('[data-import-value="lateralInPerTick"]')))) throw new Error('The lateral ramp shows no lateralInPerTick (kS and kV were not carried)');
+      if (s === 'angular' && !(await has('[data-import-plot="angular.track"]'))) throw new Error('The angular ramp has no track width plot');
+      if (s === 'fetchFailed' && !(await has('[data-import-open-file]'))) throw new Error('The failed fetch offers no "Open a file"');
+      if (s.endsWith('-setup') && !(await has('[data-step-body="setup"] input[type="radio"][value="pedro2"]:checked'))) throw new Error('The Pedro Pathing 2.x profile is not picked in Setup');
+      if (s === 'pedro2-pidf-run' && (await has('button[data-test="PREDICTIVE_BRAKE"]'))) throw new Error('The PIDF order also lists predictive braking');
+      if (s === 'pedro2-braking-run' && (await has('button[data-test="PIDF_LOOP"]'))) throw new Error('The predictive braking order also lists the PIDF loops');
+      await settle(page, 350);
+      await capture(page, combo, p, state, { shotAlways: true });
+    });
+  }
+  await page.evaluate(() => window.__kineticDriveImportSeed('reset')).catch(() => {});
+  await closeDialogs(page);
+}
+
+// --- d2-refine (item 10 S47) ---
+/**
+ * Drive Tuning: the FEEDBACK and Pedro Pathing 2.x result cards and the gain history (item 10 S47; d2-refine).  The
+ * dev-only seed (src/pages/drivetuning/auditSeed.dev.ts, window.__kineticDriveResultsSeed) lays out made-up runs on Run
+ * tests, sending nothing: Road Runner 1.0's FEEDBACK result through the team's drive with three trials in the gain
+ * history and the refine's proposal (then every trial opened), the Kinetic follower's gain history before the refine
+ * starts, and a Pedro Pathing 2.x PIDF_LOOP result (read-only until H3).
+ */
+async function visitDriveResults(page, combo, p) {
+  const seeded = await page.evaluate(() => typeof window.__kineticDriveResultsSeed === 'function');
+  if (!seeded) {
+    errors.push({ combo: combo.label, where: `${p.label} › results seed`, message: 'window.__kineticDriveResultsSeed is missing (a production build?): the feedback results and the gain history were not laid out' });
+    return;
+  }
+  const has = (sel) => page.evaluate((x) => !!document.querySelector(x), sel);
+  const screens = [
+    ['rr1-feedback', 'Run tests: Road Runner feedback result, gain history, and refine proposal', '[data-test-card="FEEDBACK"] [data-result-card="FEEDBACK"]'],
+    ['kinetic-feedback', 'Run tests: Kinetic follower gain history', '[data-test-card="FEEDBACK"] [data-gain-history] [data-gain-trial="3"]'],
+    ['pedro2-loop', 'Run tests: Pedro Pathing 2.x PIDF loop result', '[data-test-card="PIDF_LOOP"] [data-result-card="PIDF_LOOP"]'],
+  ];
+  for (const [s, state, sel] of screens) {
+    await step(combo, p, state, async () => {
+      const res = await page.evaluate((x) => window.__kineticDriveResultsSeed(x), s);
+      if (res !== 'ok') throw new Error(`The Drive Tuning results seed failed for ${s}: ${res}`);
+      await page.waitForSelector('[data-step-body="run"]', { timeout: 4000 });
+      await page.waitForSelector(sel, { timeout: 4000 });
+      if (s === 'rr1-feedback') {
+        if (!(await has('[data-gain-history] [data-gain-trial="3"]'))) throw new Error('The gain history does not list three trials');
+        if (!(await has('[data-gain-history] [data-refine-proposal]'))) throw new Error('The gain history shows no refine proposal');
+      }
+      if (s === 'kinetic-feedback' && !(await has('[data-gain-history] [data-refine-start]'))) throw new Error('The gain history has no Start refining button');
+      if (s === 'pedro2-loop' && (await has('[data-gain-history]'))) throw new Error('The PIDF loop result shows a gain history (FEEDBACK only)');
+      await settle(page, 350);
+      await capture(page, combo, p, state, { shotAlways: true });
+      if (s === 'rr1-feedback') {
+        await page.evaluate(() => document.querySelectorAll('[data-gain-history] details').forEach((d) => (d.open = true)));
+        await settle(page, 250);
+        await capture(page, combo, p, 'Run tests: gain history, every trial open');
+      }
+    });
+  }
+  await closeDialogs(page);
+}
+// --- end d2-refine ---
+
+/**
+ * Dashboard: a "Wheel vectors" tab for the deep combos (no default tab has one; item 10 S48's widget, d2-wheels), laid out
+ * like the Text input tab: prelude.js adds the tab to the saved layout on the next load.  One Wheel vectors card at its
+ * default size, so its robot outline, legend, and resultant table are checked for clipping in every deep combo.
+ */
+const WHEEL_VECTORS_TAB = {
+  id: 'audit-wheel-vectors',
+  name: 'Wheel vectors',
+  widgets: [{ id: 'audit-wv', type: 'wheelVectors', title: 'Wheel vectors', x: 0, y: 0, w: 4, h: 7, config: {} }],
+};
+async function visitWheelVectors(page, combo, p) {
+  const state = 'Wheel vectors tab';
+  await step(combo, p, state, async () => {
+    await closeDialogs(page);
+    await page.evaluate((tab) => sessionStorage.setItem('kinetic.__auditAddTab', JSON.stringify(tab)), WHEEL_VECTORS_TAB);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('nav.nav .nav-item', { timeout: 20000 });
+    await page.evaluate(CHECKS);
+    await ensureConnection(page, combo);
+    await goPage(page, p);
+    await page.waitForFunction((name) => [...document.querySelectorAll('main.page [role="tab"]')].some((x) => (x.textContent || '').trim().startsWith(name)), { timeout: 8000 }, WHEEL_VECTORS_TAB.name);
+    const picked = await page.evaluate((name) => {
+      const t = [...document.querySelectorAll('main.page [role="tab"]')].find((x) => (x.textContent || '').replace(/\s+/g, ' ').trim().startsWith(name));
+      t?.click();
+      return !!t;
+    }, WHEEL_VECTORS_TAB.name);
+    if (!picked) throw new Error('The Wheel vectors tab was not found after the reload');
+    await page.waitForSelector('[data-widget-id="audit-wv"]', { timeout: 5000 });
+    await settle(page, 400);
+    await capture(page, combo, p, state, { shotAlways: true });
+  });
+}
+// --- end d2-rr2 ---
+
+/**
  * Mechanisms (item 7a plan A3b): New mechanism (the Type step with its six type cards), Lift, Create, the Devices step
  * empty and with two motors, then each step of the rail (Type with units and gravity, Calibrate, Check, Tune, Save),
  * and the Remove setup dialog, which removes the lift again so later pages see the project unchanged.  No test is
@@ -1675,6 +1857,276 @@ async function visitMechanisms(page, combo, p) {
     await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 3000 });
   });
   await closeDialogs(page);
+}
+
+/**
+ * Measure automatically (plan item 10 S23, MECHANISM-TOOLS-SPEC 4.4): a new lift's Tune step with the panel, its slow
+ * ramp card open (setup and the hold-to-run control only; nothing starts), then the results part with two of the
+ * simulator's known-truth fixtures (lift ramp and step) loaded through the dev-only hook window.__kineticCharacterize
+ * (pages/mechanisms/CharacterizePanel.tsx, only while the audit runs; never sent to the robot): the scatter, the verdicts,
+ * and the table of fitted values, then again with a box of points excluded (dragged on the plot, then E), and Reset (the
+ * keyboard must land on the panel's title).  Every state keeps a screenshot, and one log line per combo names the states
+ * reached, so a run shows the panel was visited.  The lift is removed at the end, as visitMechanisms does.
+ */
+async function visitCharacterize(page, combo, p) {
+  const body = (id) => page.waitForSelector(`[data-mech-body="${id}"]`, { timeout: 5000 });
+  const click = (sel) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (!el || el.disabled) return false;
+      el.click();
+      return true;
+    }, sel);
+  const reached = [];
+  const shoot = async (state, note = '') => {
+    await capture(page, combo, p, state, { shotAlways: true });
+    reached.push((state.replace(/^Lift: Tune, Measure automatically,? ?/, '') || 'panel') + note);
+  };
+  const made = await step(combo, p, 'Lift: Tune, Measure automatically', async () => {
+    if (!(await click('[data-mech-new]'))) throw new Error('No "New mechanism" card on the Mechanisms page');
+    await body('type');
+    if (!(await click('[data-mech-type="lift"] input'))) throw new Error('No Lift type card in the Type step');
+    await settle(page, 150);
+    if (!(await click('[data-mech-create]'))) throw new Error('"Create lift" is missing or disabled after picking Lift');
+    await body('devices');
+    if (!(await click('[data-mech-step="tune"]'))) throw new Error('No "tune" step in the Mechanisms rail');
+    await body('tune');
+    await page.waitForSelector('[data-mech-body="tune"] [data-mech-char]', { timeout: 3000 });
+    await settle(page, 250);
+    await shoot('Lift: Tune, Measure automatically');
+  });
+  if (!made) {
+    log(`${combo.label}: Measure automatically panel NOT reached (see the errors)`);
+    return;
+  }
+  await step(combo, p, 'Lift: Tune, Measure automatically, slow ramp', async () => {
+    const sel = '[data-mech-open="charQs"]';
+    const shut = await page.evaluate((s) => document.querySelector(s)?.getAttribute('aria-expanded') === 'false', sel);
+    if (shut && !(await click(sel))) throw new Error('The slow ramp card cannot be opened');
+    await page.waitForSelector('[data-mech-test="charQs"] .mx-test-body', { timeout: 3000 });
+    await settle(page, 250);
+    await shoot('Lift: Tune, Measure automatically, slow ramp');
+  });
+  // The measured values, before and after a box exclusion.  A capture checks at most six screens from the top: the
+  // cards above the measured values are set aside (inline style, put back in finally) so every size reaches the
+  // scatter, the verdicts, the table, and the buttons.
+  const aside = () =>
+    page.evaluate(() => {
+      const result = document.querySelector('[data-mech-char-result]');
+      const body = document.querySelector('[data-mech-body="tune"]');
+      for (let el = result?.previousElementSibling; el; el = el.previousElementSibling) el.setAttribute('data-audit-aside', el.getAttribute('style') ?? '');
+      const panel = result?.closest('[data-mech-char]');
+      for (let el = panel?.previousElementSibling; el && body?.contains(el); el = el.previousElementSibling) {
+        if (!el.matches('.mx-body-head')) el.setAttribute('data-audit-aside', el.getAttribute('style') ?? '');
+      }
+      document.querySelectorAll('[data-audit-aside]').forEach((el) => (el.style.display = 'none'));
+    });
+  const putBack = () =>
+    page
+      .evaluate(() =>
+        document.querySelectorAll('[data-audit-aside]').forEach((el) => {
+          el.setAttribute('style', el.getAttribute('data-audit-aside'));
+          el.removeAttribute('data-audit-aside');
+        }),
+      )
+      .catch(() => {});
+  const loaded = await step(combo, p, 'Lift: Tune, Measure automatically, measured values', async () => {
+    const dir = path.join(HERE, '..', '..', 'tests', 'fixtures', 'characterize');
+    const run = (file, card) => {
+      const f = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+      return { card, test: f.test, columns: f.columns, rows: f.rows, params: f.params, values: f.result?.values ?? {} };
+    };
+    const runs = [run('lift-ramp-dt20.json', 'charQs'), run('lift-step-dt20.json', 'charDynF')];
+    const ok = await page.evaluate((r) => globalThis.__kineticCharacterize?.load(r) ?? false, runs);
+    if (!ok) throw new Error('window.__kineticCharacterize is missing (the audit flag is not set) or no panel is mounted');
+    await page.waitForSelector('[data-mech-char-result] [data-mech-char-table]', { timeout: 3000 });
+    try {
+      await aside();
+      await settle(page, 400);
+      await shoot('Lift: Tune, Measure automatically, measured values');
+    } finally {
+      await putBack();
+    }
+  });
+  if (loaded) {
+    await step(combo, p, 'Lift: Tune, Measure automatically, box excluded', async () => {
+      try {
+        await aside();
+        await page.waitForSelector('[data-mech-char-result] .sf-plot .u-over', { timeout: 3000 });
+        const tableText = () => page.evaluate(() => document.querySelector('[data-mech-char-table]')?.textContent ?? '');
+        const before = await tableText();
+        // Drag a box over a slice of the plot (full height), then press E with the plot focused; try three slices in
+        // turn until one holds points.
+        let excluded = 0;
+        for (const [a, b] of [[0.04, 0.22], [0.3, 0.55], [0.6, 0.96]]) {
+          await page.evaluate(() => document.querySelector('[data-mech-char-result] .sf-plot')?.scrollIntoView({ block: 'center' }));
+          await settle(page, 150);
+          const r = await page.evaluate(() => {
+            const o = document.querySelector('[data-mech-char-result] .sf-plot .u-over')?.getBoundingClientRect();
+            return o && o.width > 20 && o.height > 20 ? { x: o.x, y: o.y, w: o.width, h: o.height } : null;
+          });
+          if (!r) throw new Error('The scatter plot has no drawing area to drag a box on');
+          await page.mouse.move(r.x + r.w * a, r.y + 3);
+          await page.mouse.down();
+          await page.mouse.move(r.x + r.w * ((a + b) / 2), r.y + r.h / 2, { steps: 4 });
+          await page.mouse.move(r.x + r.w * b, r.y + r.h - 3, { steps: 4 });
+          await page.mouse.up();
+          await settle(page, 150);
+          await page.evaluate(() => document.querySelector('[data-mech-char-result] .sf-plot')?.focus());
+          await page.keyboard.press('e');
+          await settle(page, 200);
+          excluded = await page.evaluate(() => {
+            const m = /(\d+) excluded\./.exec(document.querySelector('[data-mech-char-result] .sf-summary')?.textContent ?? '');
+            return m ? Number(m[1]) : 0;
+          });
+          if (excluded > 0) break;
+        }
+        if (!excluded) throw new Error('A box dragged over the scatter and E excluded no points');
+        if ((await tableText()) === before) throw new Error(`${excluded} points were excluded, but the table of fitted values did not change`);
+        await settle(page, 300);
+        await shoot('Lift: Tune, Measure automatically, box excluded', ` (${excluded} points)`);
+      } finally {
+        await putBack();
+      }
+    });
+    await step(combo, p, 'Lift: Tune, Measure automatically, after Reset', async () => {
+      if (!(await click('[data-mech-char-reset]'))) throw new Error('No Reset button in the panel after loading runs');
+      await page.waitForFunction(() => !document.querySelector('[data-mech-char-result]'), { timeout: 3000 });
+      const focus = await page.evaluate(() => {
+        const a = document.activeElement;
+        return a?.closest('[data-mech-char]') && a.matches('h3') ? 'title' : `${a?.tagName ?? 'nothing'}${a?.className ? '.' + String(a.className).split(' ')[0] : ''}`;
+      });
+      if (focus !== 'title') throw new Error(`After Reset the keyboard is on ${focus}, not the panel's title`);
+      await settle(page, 250);
+      await shoot('Lift: Tune, Measure automatically, after Reset');
+    });
+  }
+  await step(combo, p, 'Lift: Tune, Measure automatically, remove', async () => {
+    await click('[data-mech-char-reset]');
+    await click('[data-mech-step="type"]');
+    await body('type');
+    if (!(await click('[data-mech-remove]'))) throw new Error('No "Remove setup" button in the Type step');
+    await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+    const ok = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => x.textContent.trim() === 'Remove setup');
+      b?.click();
+      return !!b;
+    });
+    if (!ok) throw new Error('The Remove setup dialog has no "Remove setup" button');
+    await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 3000 });
+  });
+  await closeDialogs(page);
+  // Name any state a failed step skipped, so a partial visit does not read as a full one.
+  const missed = ['slow ramp', 'measured values', 'box excluded', 'after Reset'].filter((s) => !reached.some((r) => r.startsWith(s)));
+  log(`${combo.label}: Measure automatically panel visited: ${reached.join('; ')}${missed.length ? `; MISSED: ${missed.join(', ')} (see the errors)` : ''}`);
+}
+
+/**
+ * Flywheel speed-up and spin-down (plan item 10 S24, MECHANISM-TOOLS-SPEC 4.4.4): a new flywheel's Tune step, where the
+ * Measure automatically panel ends with the flywheel card (pages/mechanisms/FlywheelIdCard.tsx).  Two of the simulator's
+ * known-truth fixtures (the 5 s first-order STEP as the panel's quick step forward, and the COAST spin-down) are loaded
+ * through the panel's dev-only hook window.__kineticCharacterize (only while the audit runs; never sent to the robot), so
+ * the card shows K, tau, kV, kA, the verdicts, the heuristic kP card, and the spin-down readout; then the COAST card is
+ * opened (setup and the hold-to-run control only; nothing starts).  The cards above the flywheel card are set aside
+ * (inline style, put back in finally) so every size reaches it.  One log line per combo names the states reached, and the
+ * flywheel is removed at the end.
+ */
+async function visitFlywheelId(page, combo, p) {
+  const body = (id) => page.waitForSelector(`[data-mech-body="${id}"]`, { timeout: 5000 });
+  const click = (sel) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (!el || el.disabled) return false;
+      el.click();
+      return true;
+    }, sel);
+  const reached = [];
+  const shoot = async (state, note = '') => {
+    await capture(page, combo, p, state, { shotAlways: true });
+    reached.push((state.replace(/^Flywheel: Tune, speed-up and spin-down,? ?/, '') || 'card') + note);
+  };
+  const aside = () =>
+    page.evaluate(() => {
+      const card = document.querySelector('[data-mech-flyid]');
+      const tune = document.querySelector('[data-mech-body="tune"]');
+      for (let el = card?.previousElementSibling; el; el = el.previousElementSibling) el.setAttribute('data-audit-aside', el.getAttribute('style') ?? '');
+      const panel = card?.closest('[data-mech-char]');
+      for (let el = panel?.previousElementSibling; el && tune?.contains(el); el = el.previousElementSibling) {
+        if (!el.matches('.mx-body-head')) el.setAttribute('data-audit-aside', el.getAttribute('style') ?? '');
+      }
+      document.querySelectorAll('[data-audit-aside]').forEach((el) => (el.style.display = 'none'));
+    });
+  const putBack = () =>
+    page
+      .evaluate(() =>
+        document.querySelectorAll('[data-audit-aside]').forEach((el) => {
+          el.setAttribute('style', el.getAttribute('data-audit-aside'));
+          el.removeAttribute('data-audit-aside');
+        }),
+      )
+      .catch(() => {});
+  const made = await step(combo, p, 'Flywheel: Tune, speed-up and spin-down', async () => {
+    if (!(await click('[data-mech-new]'))) throw new Error('No "New mechanism" card on the Mechanisms page');
+    await body('type');
+    if (!(await click('[data-mech-type="flywheel"] input'))) throw new Error('No Flywheel type card in the Type step');
+    await settle(page, 150);
+    if (!(await click('[data-mech-create]'))) throw new Error('"Create flywheel" is missing or disabled after picking Flywheel');
+    await body('devices');
+    if (!(await click('[data-mech-step="tune"]'))) throw new Error('No "tune" step in the Mechanisms rail');
+    await body('tune');
+    await page.waitForSelector('[data-mech-body="tune"] [data-mech-flyid]', { timeout: 3000 });
+    const dir = path.join(HERE, '..', '..', 'tests', 'fixtures', 'characterize');
+    const run = (file, card) => {
+      const f = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+      return { card, test: f.test, columns: f.columns, rows: f.rows, params: f.params, values: f.result?.values ?? {} };
+    };
+    const runs = [run('flywheel-step-first-order-dt20.json', 'charDynF'), run('flywheel-coast-dt20.json', 'flyCoast')];
+    const ok = await page.evaluate((r) => globalThis.__kineticCharacterize?.load(r) ?? false, runs);
+    if (!ok) throw new Error('window.__kineticCharacterize is missing (the audit flag is not set) or no panel is mounted');
+    await page.waitForSelector('[data-mech-flyid-values]', { timeout: 3000 });
+    await page.waitForSelector('[data-mech-flyid-kp]', { timeout: 3000 });
+    await page.waitForSelector('[data-mech-flyid-readout]', { timeout: 3000 });
+    try {
+      await aside();
+      await settle(page, 400);
+      await shoot('Flywheel: Tune, speed-up and spin-down');
+    } finally {
+      await putBack();
+    }
+  });
+  if (made) {
+    await step(combo, p, 'Flywheel: Tune, speed-up and spin-down, coast card', async () => {
+      const sel = '[data-mech-open="flyCoast"]';
+      const shut = await page.evaluate((s) => document.querySelector(s)?.getAttribute('aria-expanded') === 'false', sel);
+      if (shut && !(await click(sel))) throw new Error('The spin-down card cannot be opened');
+      await page.waitForSelector('[data-mech-test="flyCoast"] .mx-test-body', { timeout: 3000 });
+      try {
+        await aside();
+        await settle(page, 300);
+        await shoot('Flywheel: Tune, speed-up and spin-down, coast card');
+      } finally {
+        await putBack();
+        await click(sel);
+      }
+    });
+  }
+  await step(combo, p, 'Flywheel: Tune, speed-up and spin-down, remove', async () => {
+    await click('[data-mech-char-reset]');
+    await click('[data-mech-step="type"]');
+    await body('type');
+    if (!(await click('[data-mech-remove]'))) throw new Error('No "Remove setup" button in the Type step');
+    await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+    const ok = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => x.textContent.trim() === 'Remove setup');
+      b?.click();
+      return !!b;
+    });
+    if (!ok) throw new Error('The Remove setup dialog has no "Remove setup" button');
+    await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 3000 });
+  });
+  await closeDialogs(page);
+  const missed = ['card', 'coast card'].filter((s) => !reached.some((r) => r.startsWith(s)));
+  log(`${combo.label}: flywheel speed-up and spin-down visited: ${reached.join('; ')}${missed.length ? `; MISSED: ${missed.join(', ')} (see the errors)` : ''}`);
 }
 
 /**
@@ -2771,7 +3223,15 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'autobuilder') await visitAutoBuilder(page, combo, p);
   if (p.id === 'controllers') await visitControllers(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
+  if (p.id === 'drivetuning') await visitDriveBridge(page, combo, p);
+  if (p.id === 'drivetuning') await visitDriveImport(page, combo, p); // d2-rr2
+  if (p.id === 'drivetuning') await visitDriveResults(page, combo, p); // d2-refine
   if (p.id === 'mechanisms') await visitMechanisms(page, combo, p);
+  if (p.id === 'mechanisms') await visitCharacterize(page, combo, p);
+  if (p.id === 'mechanisms') await visitFlywheelId(page, combo, p);
+  if (p.id === 'mechanisms') await visitFlywheelTools(page, combo, p);
+  if (p.id === 'mechanisms') await visitPathCForms(page, combo, p);
+  if (p.id === 'shooter' || p.id === 'dashboard') await visitShotTable(page, combo, p);
   if (p.id === 'practice') await visitPractice(page, combo, p);
   if (p.id === 'code') await visitCodeDeploy(page, combo, p);
   if (p.id === 'editor') await visitEditor(page, combo, p);
@@ -2791,9 +3251,14 @@ async function visitPage(page, combo, p, holder) {
     if (p.id === 'hardware') await visitHardwareQuickWins(page, combo, p);
     if (p.id === 'logs') await visitRecordingEvents(page, combo, p);
     if (p.id === 'logs') await visitRecordingMarks(page, combo, p);
+    if (p.id === 'logs') await visitModelCheck(page, combo, p);
+    if (p.id === 'logs') await visitStepAnalysis(page, combo, p);
+    if (p.id === 'dashboard') await visitTunerOverlay(page, combo, p);
+    if (p.id === 'dashboard') await visitWheelVectors(page, combo, p); // d2-rr2: reloads with its tab, before the Text input visit
     if (p.id === 'logs') await visitWpilog(page, combo, p);
     // last on the Dashboard: it reloads the app with the extra tab
     if (p.id === 'dashboard' && combo.textInput) await visitTextInput(page, combo, p);
+    if (p.id === 'dashboard' || p.id === 'mechanisms') await visitMechanismView(page, combo, p);
     await closeDialogs(page);
   }
   if (p.id === 'settings' && combo.conn === 'competition') await visitCompetitionCard(page, combo, p);
@@ -3303,6 +3768,86 @@ async function visitRecordingMarks(page, combo, p) {
   }
 }
 
+// ------------------------------------------------------------------------------------------------ Logs: Model check
+/**
+ * Logs & Recordings, the Model check under a recording (plan item 10 S27, MECHANISM-TOOLS-SPEC §4.4.6), in the deep
+ * combos: opens app/tests/fixtures/logs/model-check-recording.jsonl (a lift and a flywheel with their gains, and a Wi-Fi
+ * gap) through "Open file…", then (1) the Model check with both mechanisms' verdicts, (2) the first one's replay plot
+ * after "Show the replay", and then opens model-check-changed.jsonl (the same gains a day later, the mechanisms changed)
+ * for (3) "Something changed: re-run Measure automatically" against the first session. Each viewer is closed and the
+ * page's tab restored. The panel shows only with a recording loaded, so the visit fails when `.rec-model` is missing.
+ */
+async function visitModelCheck(page, combo, p) {
+  const day1 = path.join(APP, 'tests', 'fixtures', 'logs', 'model-check-recording.jsonl');
+  const day2 = path.join(APP, 'tests', 'fixtures', 'logs', 'model-check-changed.jsonl');
+  if (!fs.existsSync(day1) || !fs.existsSync(day2)) return;
+  const clickTab = (name) =>
+    page.evaluate((n) => {
+      const t = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => (x.textContent || '').toLowerCase().includes(n.toLowerCase()));
+      t?.click();
+      return !!t;
+    }, name);
+  const closeViewer = async () => {
+    await page
+      .evaluate(() => [...document.querySelectorAll('.rec-viewer button')].find((x) => /all recordings/i.test(x.textContent || ''))?.click())
+      .catch(() => {});
+    await settle(page, 200);
+  };
+  const openFile = async (file) => {
+    await closeDialogs(page);
+    if (!(await clickTab('recordings'))) throw new Error('The Recordings tab was not found on the Logs page');
+    await settle(page, 300);
+    const [chooser] = await Promise.all([
+      page.waitForFileChooser({ timeout: 5000 }),
+      page.evaluate(() => [...document.querySelectorAll('main.page button')].find((x) => /open file/i.test(x.textContent || ''))?.click()),
+    ]);
+    await chooser.accept([file]);
+    await page.waitForSelector('.rec-viewer .rec-model .rec-model-row', { timeout: 8000 });
+    await settle(page, 500);
+  };
+  const before = await page
+    .evaluate(() => [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => x.getAttribute('aria-selected') === 'true')?.textContent?.trim() || '')
+    .catch(() => '');
+  try {
+    const opened = await step(combo, p, 'Recording: Model check', async () => {
+      await openFile(day1);
+      const rows = await page.evaluate(() => document.querySelectorAll('.rec-model .rec-model-row').length);
+      if (rows < 2) throw new Error(`The Model check shows ${rows} mechanisms; the fixture has 2`);
+      await scrollToEl(page, '.rec-model');
+      await settle(page, 300);
+      await captureHere(page, combo, p, 'Recording: Model check');
+    });
+    if (!opened) return;
+    await step(combo, p, 'Model check: replay plot', async () => {
+      const ok = await page.evaluate(() => {
+        const b = [...document.querySelectorAll('.rec-model .rec-model-row button')].find((x) => /show the replay/i.test(x.textContent || ''));
+        b?.focus();
+        b?.click();
+        return !!b;
+      });
+      if (!ok) throw new Error('No "Show the replay" button in the Model check');
+      await page.waitForSelector('.rec-model .rec-model-row button[aria-expanded="true"]', { timeout: 3000 });
+      await page.waitForSelector('.rec-model .rec-plot-wrap canvas', { timeout: 5000 });
+      await settle(page, 500);
+      await scrollToEl(page, '.rec-model');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Model check: replay plot');
+    });
+    await closeViewer();
+    await step(combo, p, 'Model check: something changed', async () => {
+      await openFile(day2);
+      await page.waitForFunction(() => /Something changed/.test(document.querySelector('.rec-model')?.textContent || ''), { timeout: 5000 });
+      await scrollToEl(page, '.rec-model');
+      await settle(page, 300);
+      await captureHere(page, combo, p, 'Model check: something changed');
+    });
+  } finally {
+    // closed whether or not a step failed after the file opened (a no-op without a viewer)
+    await closeViewer().catch(() => {});
+    if (before) await clickTab(before).catch(() => {});
+  }
+}
+
 // ------------------------------------------------------------------------------------------------ Logs: WPILOG export and import
 /**
  * The .wpilog file the WPILOG visit imports, written once per run from the practice marks fixture by the app's own
@@ -3446,6 +3991,701 @@ async function visitWpilog(page, combo, p) {
     if (opened) await closeViewer();
     if (before) await clickTab(before).catch(() => {});
   }
+}
+
+// --- m2-shot ---
+/**
+ * The shot table with shot log data (plan item 10 S36), on Shooter & Vision and on the Dashboard's Shot table card,
+ * wherever the robot has a shot table (the simulator's SHOT_TABLE).  A made-up shot log and setup are seeded in this
+ * browser profile's storage (nothing is sent to the robot): one distance ready to promote, one already in the table,
+ * one that needs more shots, one that scores too low, and one with only shots from before the setup changed (stale),
+ * plus a row captured on another wheel (its stale tag) and rows 1.2 V apart (the battery-spread warning).  Then the
+ * line and curve fits over the chart, and the Hardware setup dialog.  The stored values are put back afterward.
+ */
+async function visitShotTable(page, combo, p) {
+  const findTable = (ms) =>
+    page
+      .waitForSelector('[data-shot-table]', { timeout: ms })
+      .then((h) => h.evaluate((e) => e.getAttribute('data-shot-table')))
+      .catch(() => null);
+  // the Dashboard's own tabs (not the side panel's)
+  const tabState = () =>
+    page.evaluate(() => {
+      const all = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].filter((t) => t.getBoundingClientRect().width > 0 && !t.closest('.sd-tabs'));
+      return { n: all.length, selected: all.findIndex((t) => t.getAttribute('aria-selected') === 'true') };
+    });
+  const clickTab = (ti) =>
+    page.evaluate((i) => {
+      const all = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].filter((t) => t.getBoundingClientRect().width > 0 && !t.closest('.sd-tabs'));
+      all[i]?.click();
+    }, ti);
+  let id = await findTable(p.id === 'dashboard' ? 1500 : 6000);
+  // On the Dashboard the Shot table card may sit on another tab (the default layout puts it on Tuning): try each tab,
+  // and choose the first one again afterward.
+  let backTo = -1;
+  if (!id && p.id === 'dashboard') {
+    const tabs = await tabState();
+    for (let t = 0; t < Math.min(tabs.n, 12) && !id; t++) {
+      if (t === tabs.selected) continue;
+      await clickTab(t);
+      id = await findTable(1500);
+    }
+    if (tabs.selected >= 0) {
+      if (id) backTo = tabs.selected;
+      else await clickTab(tabs.selected).catch(() => {});
+    }
+  }
+  if (!id) {
+    runNotes.add('The shot table steps (S36) ran only where the robot has a shot table (the simulator, connected).');
+    return;
+  }
+  const KEYS = ['kinetic.shotSession', 'kinetic.shotTableMeta', 'kinetic.shooter.shotTable'];
+  const saved = await page.evaluate((keys) => keys.map((k) => localStorage.getItem(k)), KEYS);
+  const fitTo = async (label) => {
+    const ok = await page.evaluate((l) => {
+      const b = [...document.querySelectorAll('[data-shot-fit] [role="radiogroup"] button')].find((x) => x.textContent.trim() === l);
+      b?.click();
+      return !!b;
+    }, label);
+    if (!ok) throw new Error(`The fit switch has no ${label} button`);
+  };
+  try {
+    await step(combo, p, 'Shot table: shot log seeded', async () => {
+      await page.evaluate((tableId) => {
+        const now = Date.now();
+        const shots = [];
+        // [distance in, target ticks/s, hits, misses, minutes ago, battery V]
+        const groups = [
+          [38.5, 1190, 9, 1, 30, 12.6], // ready: 9 of 10 since the setup change
+          [30.5, 1150, 9, 1, 40, 12.8], // in the table already (row 1 has 1150 ticks/s)
+          [45.0, 1265, 3, 2, 20, 12.4], // needs more shots
+          [50.0, 1300, 5, 5, 10, 12.2], // scores too low
+          [26.0, 1100, 4, 2, 300, 13.1], // only before the setup changed: stale
+        ];
+        for (const [d, v, hits, misses, ago, volts] of groups) {
+          for (let i = 0; i < hits + misses; i++) {
+            const time = now - ago * 60000 + i * 1000;
+            shots.push({ id: time, time, rangeIn: d + (i % 3) * 0.5 - 0.5, targetTps: v, tapedIn: null, result: i < hits ? 'score' : 'miss', note: '', batteryV: volts });
+          }
+        }
+        localStorage.setItem('kinetic.shotSession', JSON.stringify(shots));
+        const setup = { compression: '0.5 in', wheel: 'gray 72A', hood: '35°' };
+        localStorage.setItem(
+          'kinetic.shotTableMeta',
+          JSON.stringify({
+            [tableId]: {
+              setup,
+              setupAt: now - 120 * 60000,
+              rows: {
+                '30.0': { batteryV: 11.9, setup: { ...setup, wheel: 'green 60A' }, at: now - 400 * 60000 },
+                '39.0': { batteryV: 13.1, setup, at: now - 60 * 60000 },
+              },
+            },
+          }),
+        );
+      }, id);
+      // the table reads its storage again every 1.5 s
+      await page.waitForSelector('[data-shot-stale]', { timeout: 6000 });
+      if (p.id === 'shooter') await page.waitForSelector('[data-shot-bin="ready"]', { timeout: 6000 });
+      await settle(page, 300);
+      await capture(page, combo, p, 'Shot table: shot log seeded', { shotAlways: true });
+    });
+    for (const [label, state] of [
+      ['Line', 'Shot table: line fit'],
+      ['Curve', 'Shot table: curve fit'],
+    ]) {
+      await step(combo, p, state, async () => {
+        await fitTo(label);
+        await settle(page, 300);
+        await scrollToEl(page, '[data-shot-fit]');
+        await captureHere(page, combo, p, state);
+      });
+    }
+    await step(combo, p, 'Shot table: hardware setup', async () => {
+      await fitTo('Off');
+      const ok = await page.evaluate(() => {
+        const b = [...document.querySelectorAll('[data-shot-table] .sp-toolbar button')].find((x) => x.textContent.trim() === 'Setup');
+        b?.click();
+        return !!b;
+      });
+      if (!ok) throw new Error('The shot table has no Setup button');
+      await page.waitForSelector('[data-shot-setup]', { timeout: 3000 });
+      await settle(page, 250);
+      await capture(page, combo, p, 'Shot table: hardware setup', { shotAlways: true });
+    });
+  } finally {
+    await closeDialogs(page);
+    await page
+      .evaluate((keys, vals) => keys.forEach((k, i) => (vals[i] == null ? localStorage.removeItem(k) : localStorage.setItem(k, vals[i]))), KEYS, saved)
+      .catch(() => {});
+    if (backTo >= 0) await clickTab(backTo).catch(() => {});
+  }
+}
+
+// --- m2-viewui ---
+/**
+ * The Mechanism view card (plan item 10 S32, MECHANISM-TOOLS-SPEC 4.9.1), in the deep combos.  Dashboard: a "Mechanism
+ * view" tab is added through the prelude's audit tab (the same reload visitTextInput uses) with three cards: every
+ * mechanism the robot sends with the details strip, one mechanism at the minimum size, and app-only bars (scale and
+ * offset, a servo track, a turret with a target topic, and a roller).  With the simulator
+ * connected (sim started with --profile mechanisms), "Manual TeleOp" is started under the OpMode lock so the cards draw
+ * the simulator's real lift and arm with their targets, error, AtTarget, and soft limits; the strip is checked with its
+ * TELEOP window and another mechanism chosen, then the settings dialog.  Mechanisms: with the same OpMode running, a new
+ * lift's Calibrate step shows the live view of the simulator's Lift.  Each state keeps a screenshot, and one log line
+ * per combo names the states reached.  The OpMode is stopped, and the wizard's lift removed, at the end.
+ */
+const MECH_VIEW_TAB = {
+  id: 'audit-mech-view',
+  name: 'Mechanism view',
+  widgets: [
+    { id: 'audit-mv-all', type: 'mechanismView', title: 'Mechanisms', x: 0, y: 0, w: 8, h: 7, config: { items: null, window: 'last30', details: true } },
+    { id: 'audit-mv-min', type: 'mechanismView', title: 'Lift', x: 8, y: 0, w: 3, h: 3, config: { items: [{ id: 'group:lift', source: 'group', ref: 'Lift' }], details: true } },
+    {
+      id: 'audit-mv-bind',
+      type: 'mechanismView',
+      title: 'Drawn bars',
+      x: 8,
+      y: 3,
+      w: 4,
+      h: 6,
+      config: {
+        items: [
+          { id: 'bind:Lift/Measured:1', source: 'bind', ref: 'Lift/Measured', kind: 'servo', label: 'Lift as a servo', scale: 0.04, offset: 0, min: 0, max: 1 },
+          { id: 'bind:Arm/Measured:1', source: 'bind', ref: 'Arm/Measured', kind: 'turret', label: 'Arm as a turret', units: 'deg', min: -90, max: 90, target: 'Arm/Setpoint' },
+          { id: 'bind:Shooter/VelocityTps:1', source: 'bind', ref: 'Shooter/VelocityTps', kind: 'roller', label: 'Shooter as a roller', units: 'ticks/s' },
+        ],
+        details: false,
+      },
+    },
+  ],
+};
+async function visitMechanismView(page, combo, p) {
+  const reached = [];
+  const live = combo.conn === 'connected' && !combo.run;
+  const tabSel = (name) =>
+    page.evaluate((n) => {
+      const t = [...document.querySelectorAll('main.page [role="tab"]')].find((x) => (x.textContent || '').replace(/\s+/g, ' ').trim().startsWith(n));
+      t?.click();
+      return !!t;
+    }, name);
+  // the TeleOp runs inside the OpMode lock (exclusive), so no other combo's page visit sees it
+  const runTeleOp = (fn) =>
+    withOpModeLock(async () => {
+      const st = await simState();
+      // only the mechanisms profile has the lift and arm these steps wait for; it alone lists "Kinetic Mechanism Tuning"
+      // (KineticSim.opModeList), so on the demo simulator they are left to the mechanisms run (README)
+      if (st && !(st.opmodes || []).some((o) => o.name === 'Kinetic Mechanism Tuning')) {
+        runNotes.add('The mechanism view steps (S32) with real mechanisms need a simulator started with --profile mechanisms; this simulator has none, so they run in the separate mechanisms run (README, "Once with the mechanisms simulator").');
+        return;
+      }
+      const op = (st?.opmodes || []).find((o) => o.name === 'Manual TeleOp') || (st?.opmodes || []).find((o) => o.flavor === 'TELEOP' && !/tester|tuning/i.test(o.name));
+      if (!op || activeName(st?.state)) {
+        runNotes.add('The mechanism view steps (S32) with real mechanisms ran only where the simulator was idle and has a TeleOp OpMode.');
+        return;
+      }
+      let started = false;
+      try {
+        await simOp('init', op.name);
+        started = true;
+        await sleep(400);
+        await simOp('start', op.name);
+        await sleep(900);
+        await fn();
+      } finally {
+        if (started) await simOp('stop', op.name).catch(() => {});
+        await sleep(300);
+      }
+    });
+  if (p.id === 'dashboard') {
+    const ok = await step(combo, p, 'Mechanism view tab', async () => {
+      await closeDialogs(page);
+      await page.evaluate((tab) => sessionStorage.setItem('kinetic.__auditAddTab', JSON.stringify(tab)), MECH_VIEW_TAB);
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForSelector('nav.nav .nav-item', { timeout: 20000 });
+      await page.evaluate(CHECKS);
+      await ensureConnection(page, combo);
+      await goPage(page, p);
+      await page.waitForFunction((n) => [...document.querySelectorAll('main.page [role="tab"]')].some((x) => (x.textContent || '').trim().startsWith(n)), { timeout: 8000 }, MECH_VIEW_TAB.name);
+      if (!(await tabSel(MECH_VIEW_TAB.name))) throw new Error('The Mechanism view tab was not found after the reload');
+      await page.waitForSelector('[data-widget-id="audit-mv-all"]', { timeout: 5000 });
+      await settle(page, 400);
+      await capture(page, combo, p, 'Mechanism view tab', { shotAlways: true });
+      reached.push('tab');
+    });
+    if (ok && live) {
+      await runTeleOp(async () => {
+        const ran = await step(combo, p, 'Mechanism view: TeleOp running', async () => {
+          // the Dashboard switches tabs when an OpMode starts: choose the view's tab again
+          await tabSel(MECH_VIEW_TAB.name);
+          await page.waitForSelector('[data-widget-id="audit-mv-all"] [data-mech-view-cell="group:lift"]', { timeout: 8000 });
+          await page.waitForSelector('[data-widget-id="audit-mv-all"] [data-mech-view-details]', { timeout: 3000 });
+          await settle(page, 1200);
+          const kinds = await page.evaluate(() => [...document.querySelectorAll('[data-widget-id="audit-mv-all"] [data-mech-view-cell]')].map((c) => c.getAttribute('data-mech-view-kind')));
+          if (!kinds.includes('lift') || !kinds.includes('arm')) throw new Error(`The view drew ${kinds.join(', ') || 'nothing'}; a lift and an arm expected from --profile mechanisms`);
+          await capture(page, combo, p, 'Mechanism view: TeleOp running', { shotAlways: true });
+          reached.push(`running (${kinds.join(', ')})`);
+        });
+        if (!ran) return;
+        await step(combo, p, 'Mechanism view: TELEOP window, Arm details', async () => {
+          const clicked = await page.evaluate(() => {
+            const b = [...document.querySelectorAll('[data-widget-id="audit-mv-all"] [data-mech-view-details] [role="radiogroup"] button')].find((x) => x.textContent.trim() === 'TELEOP');
+            b?.click();
+            return !!b;
+          });
+          if (!clicked) throw new Error('The details strip has no TELEOP window');
+          const sel = '[data-widget-id="audit-mv-all"] [data-mech-view-details] select';
+          if (await page.$(sel)) await page.select(sel, 'group:arm');
+          await settle(page, 700);
+          await capture(page, combo, p, 'Mechanism view: TELEOP window, Arm details', { shotAlways: true });
+          reached.push('details');
+        });
+        await step(combo, p, 'Mechanism view: settings', async () => {
+          await page.click('[data-widget-id="audit-mv-all"] .wf-btn-settings');
+          await page.waitForSelector('[aria-modal="true"] [data-mech-view-list]', { timeout: 3000 });
+          await settle(page, 400);
+          await capture(page, combo, p, 'Mechanism view: settings', { shotAlways: true });
+          await closeDialogs(page);
+          reached.push('settings');
+        });
+      });
+    }
+  }
+  if (p.id === 'mechanisms' && live) {
+    const click = (s) =>
+      page.evaluate((x) => {
+        const el = document.querySelector(x);
+        if (!el || el.disabled) return false;
+        el.click();
+        return true;
+      }, s);
+    await runTeleOp(async () => {
+      let made = false;
+      try {
+        await step(combo, p, 'Lift: Calibrate, live view', async () => {
+          await goPage(page, p);
+          if (!(await click('[data-mech-new]'))) throw new Error('No "New mechanism" card on the Mechanisms page');
+          await page.waitForSelector('[data-mech-body="type"]', { timeout: 5000 });
+          if (!(await click('[data-mech-type="lift"] input'))) throw new Error('No Lift type card in the Type step');
+          await settle(page, 150);
+          if (!(await click('[data-mech-create]'))) throw new Error('"Create lift" is missing or disabled after picking Lift');
+          made = true;
+          await page.waitForSelector('[data-mech-body="devices"]', { timeout: 5000 });
+          if (!(await click('[data-mech-step="calibrate"]'))) throw new Error('No "calibrate" step in the Mechanisms rail');
+          await page.waitForSelector('[data-mech-live-view] [data-mech-view-cell="group:lift"]', { timeout: 8000 });
+          await settle(page, 800);
+          await scrollToEl(page, '[data-mech-live-view]');
+          await captureHere(page, combo, p, 'Lift: Calibrate, live view');
+          reached.push('calibrate live view');
+        });
+      } finally {
+        if (made) {
+          await click('[data-mech-step="type"]');
+          await page.waitForSelector('[data-mech-remove]', { timeout: 3000 }).catch(() => {});
+          if (await click('[data-mech-remove]')) {
+            await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 }).catch(() => {});
+            await page.evaluate(() => [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => x.textContent.trim() === 'Remove setup')?.click());
+            await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 3000 }).catch(() => {});
+          }
+        }
+        await closeDialogs(page);
+      }
+    });
+  }
+  if (reached.length) log(`  ${combo.label} ${p.id}: mechanism view states reached: ${reached.join(', ')}`);
+}
+
+// ------------------------------------------------------------------------------------------------ Logs: Analyze step
+/**
+ * Logs & Recordings, "Analyze step" and "Compare runs" under a recording (plan item 10 S29, MECHANISM-TOOLS-SPEC §4.6.2),
+ * in the deep combos: opens app/tests/fixtures/logs/model-check-recording.jsonl (a lift and a flywheel with setpoint
+ * steps) through "Open file…", then (1) the step table and the plot of a step, (2) Compare runs aligned at the step with
+ * the compare table, (3) the lift with START picked (1 OpMode run: the "needs at least 2" words). The viewer is closed
+ * after, and the page's tab restored. The panel shows only with a recording loaded, so the visit fails when `.rec-step`
+ * is missing.
+ */
+async function visitStepAnalysis(page, combo, p) {
+  const file = path.join(APP, 'tests', 'fixtures', 'logs', 'model-check-recording.jsonl');
+  if (!fs.existsSync(file)) return;
+  const clickTab = (name) =>
+    page.evaluate((n) => {
+      const t = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => (x.textContent || '').toLowerCase().includes(n.toLowerCase()));
+      t?.click();
+      return !!t;
+    }, name);
+  const closeViewer = async () => {
+    await page
+      .evaluate(() => [...document.querySelectorAll('.rec-viewer button')].find((x) => /all recordings/i.test(x.textContent || ''))?.click())
+      .catch(() => {});
+    await settle(page, 200);
+  };
+  const press = (label) =>
+    page.evaluate((l) => {
+      const b = [...document.querySelectorAll('.rec-step button')].find((x) => (x.textContent || '').trim().endsWith(l));
+      b?.focus();
+      b?.click();
+      return !!b;
+    }, label);
+  const before = await page
+    .evaluate(() => [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].find((x) => x.getAttribute('aria-selected') === 'true')?.textContent?.trim() || '')
+    .catch(() => '');
+  try {
+    const opened = await step(combo, p, 'Recording: Analyze step', async () => {
+      await closeDialogs(page);
+      if (!(await clickTab('recordings'))) throw new Error('The Recordings tab was not found on the Logs page');
+      await settle(page, 300);
+      const [chooser] = await Promise.all([
+        page.waitForFileChooser({ timeout: 5000 }),
+        page.evaluate(() => [...document.querySelectorAll('main.page button')].find((x) => /open file/i.test(x.textContent || ''))?.click()),
+      ]);
+      await chooser.accept([file]);
+      await page.waitForSelector('.rec-viewer .rec-step', { timeout: 8000 });
+      if (!(await press('Analyze step'))) throw new Error('No "Analyze step" button');
+      await page.waitForSelector('.rec-step table tbody tr', { timeout: 3000 });
+      await page.waitForSelector('.rec-step .rec-plot-wrap canvas', { timeout: 5000 });
+      // the second step of the table
+      await page.evaluate(() => document.querySelectorAll('.rec-step table tbody tr button')[1]?.click());
+      await settle(page, 500);
+      await scrollToEl(page, '.rec-step');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Recording: Analyze step');
+    });
+    if (!opened) return;
+    await step(combo, p, 'Recording: Compare runs', async () => {
+      await press('Hide step stats');
+      if (!(await press('Compare runs'))) throw new Error('No "Compare runs" button');
+      await page.waitForSelector('.rec-step [role="radiogroup"]', { timeout: 3000 });
+      await page.waitForSelector('.rec-step .rec-plot-wrap canvas', { timeout: 5000 });
+      await settle(page, 500);
+      await scrollToEl(page, '.rec-step');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Recording: Compare runs');
+    });
+    await step(combo, p, 'Compare runs: Lift at START', async () => {
+      await page.select('.rec-step select', 'Lift');
+      await settle(page, 200);
+      await page.evaluate(() => [...document.querySelectorAll('.rec-step [role="radiogroup"] input')][1]?.click());
+      await settle(page, 400);
+      await scrollToEl(page, '.rec-step');
+      await settle(page, 200);
+      await captureHere(page, combo, p, 'Compare runs: Lift at START');
+    });
+  } finally {
+    await closeViewer().catch(() => {});
+    if (before) await clickTab(before).catch(() => {});
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ Dashboard: tuner stats
+/**
+ * Dashboard, the Flywheel tuner's "More stats" and its feedforward overlay (plan item 10 S29), in the deep combos: finds
+ * the tuner on any of the Dashboard's tabs, opens More stats, and presses Remember and "Suggest kV and kA" when they are
+ * enabled (the suggestion card over the graph), then closes what it opened.
+ */
+async function visitTunerOverlay(page, combo, p) {
+  const tabsOf = () =>
+    page.evaluate(() => {
+      const all = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].filter((t) => t.getBoundingClientRect().width > 0 && !t.closest('.sd-tabs'));
+      return { n: all.length, selected: all.findIndex((t) => t.getAttribute('aria-selected') === 'true') };
+    });
+  const clickTab = (ti) =>
+    page.evaluate((i) => {
+      const all = [...document.querySelectorAll('main.page [role="tablist"] [role="tab"]')].filter((t) => t.getBoundingClientRect().width > 0 && !t.closest('.sd-tabs'));
+      all[i]?.click();
+    }, ti);
+  const findMore = () =>
+    page.evaluate(() => [...document.querySelectorAll('main.page button[aria-expanded]')].some((b) => /More stats/.test(b.textContent || '') && b.getBoundingClientRect().width > 0));
+  const tabs = await tabsOf();
+  let found = await findMore();
+  for (let t = 0; t < Math.min(tabs.n, 12) && !found; t++) {
+    if (t === tabs.selected) continue;
+    await clickTab(t);
+    await settle(page, 400);
+    found = await findMore();
+  }
+  if (!found) {
+    if (tabs.selected >= 0) await clickTab(tabs.selected).catch(() => {});
+    runNotes.add('The tuner overlay steps (S29) ran only where the Dashboard has a Flywheel tuner.');
+    return;
+  }
+  const press = (re) =>
+    page.evaluate((src) => {
+      const r = new RegExp(src);
+      const b = [...document.querySelectorAll('main.page button')].find((x) => r.test((x.textContent || '').trim()) && x.getBoundingClientRect().width > 0 && !x.disabled);
+      b?.scrollIntoView({ block: 'center' });
+      b?.click();
+      return !!b;
+    }, re.source);
+  try {
+    await step(combo, p, 'Flywheel tuner: More stats', async () => {
+      await press(/More stats$/);
+      await settle(page, 400);
+      await press(/Remember$/);
+      await settle(page, 600);
+      await captureHere(page, combo, p, 'Flywheel tuner: More stats');
+    });
+    await step(combo, p, 'Flywheel tuner: Suggest kV and kA', async () => {
+      if (!(await press(/Suggest kV and kA$/))) {
+        runNotes.add('"Suggest kV and kA" was not enabled (no samples or no applied volts), so its card was not checked.');
+        return;
+      }
+      await settle(page, 800);
+      await captureHere(page, combo, p, 'Flywheel tuner: Suggest kV and kA');
+    });
+  } finally {
+    await press(/Dismiss$/).catch(() => {});
+    await press(/Fewer stats$/).catch(() => {});
+    if (tabs.selected >= 0) await clickTab(tabs.selected).catch(() => {});
+  }
+}
+
+/**
+ * Flywheel tools (plan item 10 S26, MECHANISM-TOOLS-SPEC 4.7): a new flywheel's Tune step with the tools, the burst card
+ * open (setup and the hold-to-run control only; nothing starts), then the results parts with the simulator's known-truth
+ * fixtures (a BURST at 5 ms, where the raw dip count reads 5 for 3 fed and the dip calibration counts 3; MAX SPEED;
+ * EXERCISE) and a Counted versus fed check line loaded through the dev-only hook window.__kineticFlywheelTools
+ * (pages/mechanisms/FlywheelTools.tsx, only while the audit runs; never sent to the robot): the burst results, the
+ * suggested band, and the dip calibration; Counted versus fed; the exercise table; and the hub PIDF card.  The cards
+ * above the open one are set aside while it is captured (put back after), so every size reaches the result.  One log
+ * line per combo names the states reached.  The flywheel is removed at the end, as visitMechanisms does.
+ */
+async function visitFlywheelTools(page, combo, p) {
+  const body = (id) => page.waitForSelector(`[data-mech-body="${id}"]`, { timeout: 5000 });
+  const click = (sel) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (!el || el.disabled) return false;
+      el.click();
+      return true;
+    }, sel);
+  const reached = [];
+  const shoot = async (state) => {
+    await capture(page, combo, p, state, { shotAlways: true });
+    reached.push(state.replace(/^Flywheel: Tune, tools,? ?/, '') || 'tools');
+  };
+  const openCard = async (cardId) => {
+    const sel = `[data-mech-open="${cardId}"]`;
+    const shut = await page.evaluate((s) => document.querySelector(s)?.getAttribute('aria-expanded') === 'false', sel);
+    if (shut && !(await click(sel))) throw new Error(`The "${cardId}" card cannot be opened`);
+    await page.waitForSelector(`[data-mech-test="${cardId}"] .mx-test-body`, { timeout: 3000 });
+  };
+  const aside = (cardId) =>
+    page.evaluate((id) => {
+      const card = document.querySelector(`[data-mech-test="${id}"]`);
+      const tools = card?.closest('[data-mech-flytools]');
+      const tune = document.querySelector('[data-mech-body="tune"]');
+      const hide = (el) => el.setAttribute('data-audit-aside', el.getAttribute('style') ?? '');
+      for (let el = card?.previousElementSibling; el; el = el.previousElementSibling) hide(el);
+      for (let el = tools?.previousElementSibling; el && tune?.contains(el); el = el.previousElementSibling) if (!el.matches('.mx-body-head')) hide(el);
+      document.querySelectorAll('[data-audit-aside]').forEach((el) => (el.style.display = 'none'));
+    }, cardId);
+  const putBack = () =>
+    page
+      .evaluate(() =>
+        document.querySelectorAll('[data-audit-aside]').forEach((el) => {
+          el.setAttribute('style', el.getAttribute('data-audit-aside'));
+          el.removeAttribute('data-audit-aside');
+        }),
+      )
+      .catch(() => {});
+  const made = await step(combo, p, 'Flywheel: Tune, tools', async () => {
+    if (!(await click('[data-mech-new]'))) throw new Error('No "New mechanism" card on the Mechanisms page');
+    await body('type');
+    if (!(await click('[data-mech-type="flywheel"] input'))) throw new Error('No Flywheel type card in the Type step');
+    await settle(page, 150);
+    if (!(await click('[data-mech-create]'))) throw new Error('"Create flywheel" is missing or disabled after picking Flywheel');
+    await body('devices');
+    if (!(await click('[data-mech-step="tune"]'))) throw new Error('No "tune" step in the Mechanisms rail');
+    await body('tune');
+    await page.waitForSelector('[data-mech-body="tune"] [data-mech-flytools]', { timeout: 3000 });
+    await page.evaluate(() => document.querySelector('[data-mech-flytools]')?.scrollIntoView({ block: 'start' }));
+    await settle(page, 250);
+    await shoot('Flywheel: Tune, tools');
+  });
+  if (!made) {
+    log(`${combo.label}: Flywheel tools NOT reached (see the errors)`);
+    return;
+  }
+  await step(combo, p, 'Flywheel: Tune, tools, burst setup', async () => {
+    await openCard('ftBurst');
+    try {
+      await aside('ftBurst');
+      await settle(page, 250);
+      await shoot('Flywheel: Tune, tools, burst setup');
+    } finally {
+      await putBack();
+    }
+  });
+  const loaded = await step(combo, p, 'Flywheel: Tune, tools, load sample runs', async () => {
+    const dir = path.join(HERE, '..', '..', 'tests', 'fixtures', 'characterize');
+    const run = (file, card) => {
+      const f = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+      return { card, test: f.test, columns: f.columns, rows: f.rows, params: f.params, values: f.result?.values ?? {} };
+    };
+    const burst = run('flywheel-burst-dt5.json', 'ftBurst');
+    const counted = {
+      card: 'ftCounted',
+      test: 'CHECKS',
+      columns: burst.columns,
+      rows: [],
+      params: { checks: ['countedVsFed'] },
+      values: {
+        checks: [
+          {
+            id: 'countedVsFed',
+            result: 'fail',
+            message: "Your shot counter Launcher/Shots did not count up during the BURST (it may count only in your own OpMode), so Kinetic's encoder dips stand in: 5 counted for 3 fed. Look for a feed jam, or pieces fed too close together.",
+          },
+        ],
+      },
+    };
+    const runs = [burst, counted, run('flywheel-exercise-dt20.json', 'ftExercise'), run('flywheel-max-speed-dt20.json', 'ftMax')];
+    const ok = await page.evaluate((r) => globalThis.__kineticFlywheelTools?.load(r) ?? false, runs);
+    if (!ok) throw new Error('window.__kineticFlywheelTools is missing (the audit flag is not set) or no flywheel tools are mounted');
+  });
+  if (loaded) {
+    const results = [
+      ['ftBurst', '[data-ft-burst-result] [data-ft-dipcal]', 'Flywheel: Tune, tools, burst results'],
+      ['ftCounted', '[data-mech-test="ftCounted"] [data-mech-checks]', 'Flywheel: Tune, tools, counted versus fed'],
+      ['ftExercise', '[data-mech-test="ftExercise"] [data-ft-moves]', 'Flywheel: Tune, tools, exercise'],
+      ['ftMax', '[data-ft-pidf]', 'Flywheel: Tune, tools, hub PIDF'],
+    ];
+    for (const [cardId, sel, state] of results) {
+      await step(combo, p, state, async () => {
+        await openCard(cardId);
+        await page.waitForSelector(sel, { timeout: 3000 });
+        try {
+          await aside(cardId);
+          await settle(page, 400);
+          await shoot(state);
+        } finally {
+          await putBack();
+        }
+      });
+    }
+  }
+  await step(combo, p, 'Flywheel: Tune, tools, remove', async () => {
+    await click('[data-mech-step="type"]');
+    await body('type');
+    if (!(await click('[data-mech-remove]'))) throw new Error('No "Remove setup" button in the Type step');
+    await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+    const ok = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => x.textContent.trim() === 'Remove setup');
+      b?.click();
+      return !!b;
+    });
+    if (!ok) throw new Error('The Remove setup dialog has no "Remove setup" button');
+    await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 3000 });
+  });
+  await closeDialogs(page);
+  const missed = ['burst setup', 'burst results', 'counted versus fed', 'exercise', 'hub PIDF'].filter((s) => !reached.some((r) => r.startsWith(s)));
+  log(`${combo.label}: Flywheel tools visited: ${reached.join('; ')}${missed.length ? `; MISSED: ${missed.join(', ')} (see the errors)` : ''}`);
+}
+
+/**
+ * Path C library forms (plan item 10 S37, MECHANISM-TOOLS-SPEC 4.2.3, T34), connected idle combos: on the Save step of a
+ * new lift, flywheel, and arm, the "Values only, in your library's form" card with SolversLib's PIDF controller (lift),
+ * FTCLib's Motor velocity control with a typed max ticks/s (flywheel: setVeloCoefficients and setFeedforwardCoefficients),
+ * and SolversLib's ArmFeedforward in radians with kCos (arm).  Synthetic values only (the new setups' gains and a typed
+ * 2800 ticks/s); nothing is previewed or written to a project, and each mechanism is removed again, as visitMechanisms
+ * does.  One log line per combo names the forms captured.
+ */
+async function visitPathCForms(page, combo, p) {
+  if (combo.conn !== 'connected' || combo.run) return;
+  const body = (id) => page.waitForSelector(`[data-mech-body="${id}"]`, { timeout: 5000 });
+  const click = (sel) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (!el || el.disabled) return false;
+      el.click();
+      return true;
+    }, sel);
+  // React listens for change on a select and input on a text field; set the value through the native setter first
+  const setValue = (sel, value) =>
+    page.evaluate(
+      ([s, v]) => {
+        const el = document.querySelector(s);
+        if (!el || el.disabled) return false;
+        const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
+        el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+        return true;
+      },
+      [sel, value],
+    );
+  const sampleHas = (text) =>
+    page.waitForFunction((t) => document.querySelector('[data-mech-pathc] [data-pathc-sample]')?.textContent.includes(t), { timeout: 3000 }, text);
+  const reached = [];
+  const forms = [
+    {
+      type: 'lift',
+      state: 'Path C: lift, SolversLib PIDF',
+      pick: async () => {
+        if (!(await setValue('[data-pathc-library]', 'solverslib'))) throw new Error('No library picker on the path C card');
+        if (!(await setValue('[data-pathc-form]', 'pidf'))) throw new Error('No form picker on the path C card');
+        await sampleHas('new PIDFController(');
+      },
+    },
+    {
+      type: 'flywheel',
+      state: 'Path C: flywheel, FTCLib Motor feedforward',
+      pick: async () => {
+        if (!(await setValue('[data-pathc-library]', 'ftclib'))) throw new Error('No library picker on the path C card');
+        if (!(await setValue('[data-pathc-form]', 'motorVelocity'))) throw new Error('No form picker on the path C card');
+        await page.waitForSelector('[data-pathc-maxtps]', { timeout: 3000 });
+        if (!(await setValue('[data-pathc-maxtps]', '2800'))) throw new Error('No max ticks/s field for the Motor form');
+        await sampleHas('.setFeedforwardCoefficients(');
+        await page.waitForFunction(() => document.querySelector('[data-mech-pathc]')?.textContent.includes('Using 2800 ticks/s'), { timeout: 3000 });
+      },
+    },
+    {
+      type: 'arm',
+      state: 'Path C: arm, ArmFeedforward with kCos',
+      pick: async () => {
+        if (!(await setValue('[data-pathc-library]', 'solverslib'))) throw new Error('No library picker on the path C card');
+        if (!(await setValue('[data-pathc-form]', 'armFF'))) throw new Error('No form picker on the path C card');
+        await sampleHas('new ArmFeedforward(');
+        await page.waitForFunction(() => document.querySelector('[data-pathc-args]')?.textContent.includes('kCos'), { timeout: 3000 });
+      },
+    },
+  ];
+  for (const f of forms) {
+    const made = await step(combo, p, `Path C: ${f.type}, Save step`, async () => {
+      if (!(await click('[data-mech-new]'))) throw new Error('No "New mechanism" card on the Mechanisms page');
+      await body('type');
+      if (!(await click(`[data-mech-type="${f.type}"] input`))) throw new Error(`No ${f.type} type card in the Type step`);
+      await settle(page, 150);
+      if (!(await click('[data-mech-create]'))) throw new Error(`"Create ${f.type}" is missing or disabled`);
+      await body('devices');
+      if (!(await click('[data-mech-step="save"]'))) throw new Error('No "save" step in the Mechanisms rail');
+      await body('save');
+      await page.waitForSelector('[data-mech-body="save"] [data-mech-pathc]', { timeout: 3000 });
+    });
+    if (made) {
+      await step(combo, p, f.state, async () => {
+        await f.pick();
+        await page.evaluate(() => document.querySelector('[data-mech-pathc]')?.scrollIntoView({ block: 'start' }));
+        await settle(page, 300);
+        await capture(page, combo, p, f.state, { shotAlways: true });
+        reached.push(f.state.replace(/^Path C: /, ''));
+      });
+      await step(combo, p, `Path C: ${f.type}, remove`, async () => {
+        await click('[data-mech-step="type"]');
+        await body('type');
+        if (!(await click('[data-mech-remove]'))) throw new Error('No "Remove setup" button in the Type step');
+        await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+        const ok = await page.evaluate(() => {
+          const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => x.textContent.trim() === 'Remove setup');
+          b?.click();
+          return !!b;
+        });
+        if (!ok) throw new Error('The Remove setup dialog has no "Remove setup" button');
+        await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 3000 });
+      });
+    }
+    await closeDialogs(page);
+  }
+  const missed = forms.map((f) => f.state.replace(/^Path C: /, '')).filter((s) => !reached.includes(s));
+  log(`${combo.label}: Path C forms visited: ${reached.join('; ') || 'none'}${missed.length ? `; MISSED: ${missed.join(', ')} (see the errors)` : ''}`);
 }
 
 // ------------------------------------------------------------------------------------------------ Vision page

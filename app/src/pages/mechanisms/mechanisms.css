@@ -1281,3 +1281,93 @@
 .mx-save-deploy-line > .mx-save-line-icon {
   margin-top: 0;
 }
+
+/* ------------------------------------------------------------------------------------------------ Measure automatically */
+/* CharacterizePanel.tsx: a head card, the three test cards, and the measured values; each part's state is an icon and
+   words, and the table scrolls sideways inside its card instead of clipping. */
+.mx-char {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.mx-char-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mx-char-part {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.mx-char-part > .mx-ic {
+  margin-top: 2px;
+  color: var(--text-2);
+}
+.mx-char-result .sf {
+  min-width: 0;
+}
+
+/* ------------------------------------------------------------------------------------------------ path C forms (S37) */
+.mx-pathc-max {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.mx-pathc-sig {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-3);
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.mx-pathc-sig > .mono {
+  min-width: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.mx-pathc-units {
+  min-width: 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.mx-pathc .mx-table-wrap:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mx-pathc-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mx-pathc-write {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.mx-pathc-legend {
+  padding: 0 var(--space-1);
+  font-size: 13.5px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}

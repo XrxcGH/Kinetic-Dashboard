@@ -7,7 +7,12 @@
 // Units.  Every fit runs in inches, seconds, and volts (the robot's pose is in inches); the value written is converted
 // to what the profile's target expects: Road Runner 1.0 keeps its tick units (kV in volts per tick/s, so kV_RR =
 // kV_in × inPerTick), the Kinetic follower its power units (power = volts / 12) unless the project is in volts mode, and
-// Pedro Pathing 3 its own (in/s, in/s², power per in).  `canon` carries the inch and volt values later tests reuse.
+// Pedro Pathing 3 and 2.x their own (in/s, in/s², power per in; Pedro 2.x's zero-power accelerations are signed, so
+// negative).  `canon` carries the inch and volt values later tests reuse.
+//
+// Phase 2 (item 10 S46): Road Runner 1.0's FEEDBACK is a run through the team's drive (DriveFollowTests.TeamFeedback),
+// whose result carries the gains in effect at the end; Pedro Pathing 2.x's PIDF_LOOP, PREDICTIVE_BRAKE, and CENTRIPETAL
+// (DriveLoopTests) report what they measured without a writable value until the 2.x library is checked (H3).
 //
 // Works for any team and any drive library: nothing here names a team or a robot.
 // Pure module (node tests import it): `import type` only from @shared; runtime imports use .ts suffixes.
@@ -15,11 +20,12 @@ import type { DriveLocalizerKind, DriveTestKind, HubFacing } from '@shared/proto
 import type { DriveKind, ProfileId } from '../../tuning/drive/targetMap.ts';
 import type { ResultKey } from '../../tuning/drive/order.ts';
 import { fitLine, fitThroughOrigin, type LineFit } from '../../tuning/characterize/fit.ts';
-import { brakingCurve, foresightHeadingId, foresightTranslationalId, maxVelocity, trialStats } from '../../tuning/drive/estimators.ts';
+import { brakingCurve, foresightHeadingId, foresightTranslationalId, maxVelocity, naturalDeceleration, trialStats } from '../../tuning/drive/estimators.ts';
 import { angularScalar, otosLinearScalar, pedroForwardPodSign, pedroPodOffsets, rrLateralTicks, spinAccepted, spinPodOffsets, spinSolvable, trackedPointFromSpin } from '../../tuning/drive/push.ts';
+import { rr1Targets } from '../../tuning/drive/profiles/rr1.ts';
 import { deadWheelTrackFactor } from '../../tuning/drive/rrFits.ts';
 import { NOMINAL_VOLTS } from '../../tuning/drive/units.ts';
-import { plural } from '../../lib/text.ts';
+import { listText, plural } from '../../lib/text.ts';
 
 // ------------------------------------------------------------------------------------------------ types
 
@@ -151,8 +157,7 @@ function analysis(test: DriveTestKind, partial: Partial<TestAnalysis>): TestAnal
   const notes = [...(partial.notes ?? [])];
   // A run that finished but measures nothing this library stores (Pedro's DECEL on a Road Runner robot) is still a
   // good run: say so instead of refusing it.
-  if (ok && values.length === 0 && !partial.reason && test !== 'ODOMETRY_CHECK' && test !== 'LOCALIZATION' && test !== 'FEEDBACK')
-    notes.push(NO_TARGET_NOTE);
+  if (ok && values.length === 0 && !partial.reason && !REPORT_ONLY.has(test)) notes.push(NO_TARGET_NOTE);
   return {
     test,
     ok,
@@ -168,6 +173,22 @@ function analysis(test: DriveTestKind, partial: Partial<TestAnalysis>): TestAnal
 
 /** The note on a finished run whose numbers this library has no place for. */
 export const NO_TARGET_NOTE = 'This library has no setting for this number, so nothing is written. The result is kept for reference and for later tests.';
+
+/** Tests whose result is a report, not a value: no NO_TARGET_NOTE when they give none. */
+const REPORT_ONLY = new Set<DriveTestKind>(['ODOMETRY_CHECK', 'LOCALIZATION', 'FEEDBACK', 'PIDF_LOOP', 'PREDICTIVE_BRAKE', 'CENTRIPETAL']);
+
+/**
+ * Pedro Pathing 2.x's loop kinds (PIDF_LOOP, PREDICTIVE_BRAKE, CENTRIPETAL) measure values that stay read-only until
+ * the 2.x library is checked (held check H3; profiles/pedro2.ts MEASURED_READ_ONLY): the result says so.
+ */
+export const PEDRO2_READ_ONLY_NOTE =
+  'Read-only for now: Kinetic has not checked these settings against the Pedro Pathing 2.x library yet, so it writes nothing. Change them in your code by hand, then run the test again to compare.';
+
+/**
+ * Along-track error through Road Runner's own drive: Road Runner follows a time-based reference that Kinetic cannot see,
+ * so it measures only the offset from the path (d2-follow's spec gap, item 10 S46).
+ */
+export const ALONG_NOT_MEASURED = 'Along the path: not measured, because Road Runner follows a time-based target Kinetic cannot see.';
 
 function refused(test: DriveTestKind, reason: string, extra: Partial<TestAnalysis> = {}): TestAnalysis {
   return analysis(test, { ...extra, ok: false, reason, values: [] });
@@ -413,11 +434,14 @@ function analyzePush(run: TestRun, ctx: AnalyzeContext, lateral: boolean): TestA
   }
   const loc = ctx.localizer ?? 'driveEncoders';
   const usePods = loc === 'deadWheels2' || loc === 'deadWheels3';
+  // Road Runner counts a Pinpoint's own pod ticks (its PinpointView encoders and the ramp loggers read the device's raw
+  // encoder counts, and RAMP_ANGULAR fits parYTicks and perpXTicks in them), so its inPerTick is per pod tick there.
+  const podTicks = usePods || (ctx.profile === 'rr1' && loc === 'pinpoint');
   if (!lateral) {
     let ticks = NaN;
-    if (usePods && pods.length) ticks = loc === 'deadWheels3' && pods.length >= 2 ? (pods[0] + pods[1]) / 2 : pods[0];
+    if (podTicks && pods.length) ticks = loc === 'deadWheels3' && pods.length >= 2 ? (pods[0] + pods[1]) / 2 : pods[0];
     else if (wheels.length) ticks = wheels.reduce((s, x) => s + x, 0) / wheels.length;
-    if (finite(ticks) && wheels.length && !usePods) {
+    if (finite(ticks) && wheels.length && !podTicks) {
       const mag = wheels.reduce((s, x) => s + Math.abs(x), 0) / wheels.length;
       if (Math.abs(ticks) < 0.25 * mag) return refused(test, 'The forward ticks are near zero: the encoders on one side are probably reversed. Run Directions first.', { notes });
     }
@@ -908,6 +932,11 @@ function analyzeVmax(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
   if (ctx.profile === 'pedro3') {
     if (vf > 0) values.push({ key: 'maxAchievableForwardVelocity', label: 'Max forward velocity', value: vf, units: 'in/s', estimator: PEDRO });
     if (vl > 0) values.push({ key: 'maxAchievableStrafeVelocity', label: 'Max strafe velocity', value: vl, units: 'in/s', estimator: PEDRO });
+  } else if (ctx.profile === 'pedro2') {
+    // Pedro Pathing 2.x MecanumConstants .xVelocity(v) and .yVelocity(v) (§3.11): the same last-10 estimator.
+    if (vf > 0) values.push({ key: 'xVelocity', label: 'Forward top speed', value: vf, units: 'in/s', estimator: PEDRO });
+    if (vl > 0) values.push({ key: 'yVelocity', label: 'Strafe top speed', value: vl, units: 'in/s', estimator: PEDRO });
+    if (vf > 0 && !(vl > 0) && ctx.drive === 'mecanum') notes.push('Run it again forward, then left, for the strafe top speed.');
   } else if (ctx.profile === 'rr1') {
     if (vf > 0) values.push({ key: 'maxWheelVel', label: 'Max wheel velocity', value: Number((vf * 0.85).toFixed(1)), units: 'in/s', estimator: KINETIC_SUGGEST, suggestion: true, inches: `85% of ${fmtValue(vf, 4)} in/s` });
   } else if (vf > 0) {
@@ -928,6 +957,7 @@ function analyzeDecel(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
   if (!per.length) return refused('DECEL', 'No coast was measured. Give the robot about one tile of room and run it again.');
   const st = trialStats(per);
   const dir = (ctx.params?.direction ?? run.values.direction) === 'left' ? 'left' : 'forward';
+  if (ctx.profile === 'pedro2') return analyzeDecelPedro2(run, ctx, trials, dir, st.mean);
   const values: MeasuredValue[] = [];
   const key = dir === 'left' ? 'naturalStrafeDeceleration' : 'naturalForwardDeceleration';
   const label = dir === 'left' ? 'Strafe coast deceleration' : 'Forward coast deceleration';
@@ -935,6 +965,57 @@ function analyzeDecel(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
   const notes = [`${label}: ${fmtValue(st.mean, 4)} in/s² over ${plural(st.n, 'trial')}${st.n > 1 ? ` (spread ${fmtPct(st.spread)})` : ''}.`];
   if (dir === 'forward' && ctx.profile === 'pedro3' && !ctx.doneVariants?.includes('left')) notes.push('Run it again with the direction set to left for the strafe value.');
   return analysis('DECEL', { values, produces: ['decel'], notes, canon: { [dir === 'left' ? 'decelStrafe' : 'decelForward']: st.mean } });
+}
+
+/**
+ * Pedro Pathing 2.x zero-power accelerations (§3.5 DECEL, §3.11): the mean finite-difference acceleration of each
+ * trial's coast along its travel, signed (estimators.ts DecelMode 'pedro2', so negative), averaged over the trials.
+ * Each trial's coast is read from the samples (phase 1, robot-frame vx forward or vy left, times the trial's sign);
+ * without samples, the speed lost over the coast time ((cutoff − 1 in/s) / coast time) stands in, negated.
+ */
+function analyzeDecelPedro2(run: TestRun, ctx: AnalyzeContext, trials: Record<string, unknown>[], dir: 'forward' | 'left', fallbackMagnitude: number): TestAnalysis {
+  const t = column(run, 't');
+  const phase = column(run, 'phase');
+  const trialCol = column(run, 'trial');
+  const vel = column(run, dir === 'left' ? 'vy' : 'vx');
+  const per: number[] = [];
+  const lineR2: number[] = [];
+  let fromSamples = 0;
+  for (const [k, tr] of trials.entries()) {
+    const index = finite(num(tr.trial)) ? num(tr.trial) : k;
+    const sgn = Math.sign(num(tr.cutoffSpeed)) || Math.sign(num(tr.sign)) || 1;
+    let value = NaN;
+    if (t && phase && trialCol && vel) {
+      const rows = run.rows.map((_, i) => i).filter((i) => trialCol[i] === index && phase[i] === 1);
+      if (rows.length >= 3) {
+        const r = naturalDeceleration({ t: rows.map((i) => t[i]), v: rows.map((i) => vel[i] * sgn), mode: 'pedro2' });
+        if (r.ok) {
+          value = r.value;
+          if (finite(r.lineR2)) lineR2.push(r.lineR2);
+          fromSamples++;
+        }
+      }
+    }
+    if (!finite(value)) {
+      const v0 = Math.abs(num(tr.cutoffSpeed));
+      const sec = num(tr.coastS);
+      if (v0 > 1 && sec > 0) value = -(v0 - 1) / sec;
+    }
+    if (finite(value)) per.push(value);
+  }
+  if (!per.length && finite(fallbackMagnitude)) per.push(-Math.abs(fallbackMagnitude));
+  const st = trialStats(per);
+  const key = dir === 'left' ? 'lateralZeroPowerAcceleration' : 'forwardZeroPowerAcceleration';
+  const label = dir === 'left' ? 'Lateral zero-power acceleration' : 'Forward zero-power acceleration';
+  const values: MeasuredValue[] = [
+    { key, label, value: st.mean, units: 'in/s²', estimator: PEDRO, spread: st.n > 1 ? Math.abs(st.spread) : undefined, n: st.n, r2: lineR2.length ? Math.min(...lineR2) : undefined },
+  ];
+  const notes = [
+    `${label}: ${fmtValue(st.mean, 4)} in/s² over ${plural(st.n, 'trial')}${st.n > 1 ? ` (spread ${fmtPct(Math.abs(st.spread))})` : ''}. Negative: Pedro Pathing 2.x keeps the slowdown as a signed acceleration.`,
+  ];
+  if (fromSamples < st.n) notes.push('Some trials had no coast samples, so their value comes from the speed lost over the coast time.');
+  if (dir === 'forward' && ctx.drive === 'mecanum' && !ctx.doneVariants?.includes('left')) notes.push('Run it again with the direction set to left for the lateral value.');
+  return analysis('DECEL', { values, produces: ['decel'], notes, canon: { [dir === 'left' ? 'decelStrafe' : 'decelForward']: Math.abs(st.mean) } });
 }
 
 function brakeTrials(run: TestRun, speedKey: string, distKey: string) {
@@ -1101,6 +1182,7 @@ function analyzeLocalization(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
 }
 
 function analyzeFeedback(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
+  if (run.values.follower === 'rr1' || (ctx.profile === 'rr1' && (ctx.params?.follower === 'rr1' || run.values.gains !== undefined))) return analyzeRrFeedback(run, ctx);
   const passes = Array.isArray(run.values.passes) ? (run.values.passes as unknown[]).map(obj) : [];
   const notes = passes.map(
     (p, i) =>
@@ -1112,6 +1194,189 @@ function analyzeFeedback(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
     .filter(([, v]) => finite(v))
     .map(([key, v]) => ({ key, label: key, value: v, units: '', estimator: 'The gains you set for this run' }));
   return analysis('FEEDBACK', { ok: true, values, produces: ['feedback'], notes });
+}
+
+/** The along-the-line end offset of a TeamFeedback pass: past the end positive (out: +x; back: −x). */
+function rrPassEndOffset(p: Record<string, unknown>): number {
+  const ex = num(p.endErrorXIn);
+  return p.direction === 'back' ? -ex : ex;
+}
+
+/**
+ * Road Runner 1.0 FEEDBACK through the team's own drive (DriveFollowTests.TeamFeedback, item 10 S46): per pass the end
+ * offset along the line, the peak and RMS cross-track and heading error, the overshoot, and the settle time; the
+ * accepted values are the gains in effect at the end (`gains`, applied live, applies immediate), else the ones typed.
+ * Road Runner's along-track error is not measured (ALONG_NOT_MEASURED).
+ */
+function analyzeRrFeedback(run: TestRun, ctx: AnalyzeContext): TestAnalysis {
+  const passes = Array.isArray(run.values.passes) ? (run.values.passes as unknown[]).map(obj) : [];
+  if (!passes.length) return refused('FEEDBACK', runFailed(run) ?? 'No pass finished. Give the robot 64 in of room and run it again.');
+  const f = (v: unknown, sig = 3) => fmtValue(num(v), sig);
+  const notes = passes.map((p, i) => {
+    const settle = num(p.settleS);
+    const parts = [
+      `cross-track ${f(p.rmsCrossIn)} in RMS (peak ${f(p.peakCrossIn)})`,
+      `heading ${f(p.rmsHeadingDeg)}° RMS (peak ${f(p.peakHeadingDeg)}°)`,
+      endOffsetWords(rrPassEndOffset(p)),
+      `overshoot ${f(p.overshootIn)} in`,
+      finite(settle) ? `settled in ${fmtValue(settle, 3)} s` : 'did not settle',
+    ];
+    return `Pass ${i + 1} (${p.direction === 'back' ? 'back' : 'out'}): ${listText(parts)}.`;
+  });
+  notes.push(ALONG_NOT_MEASURED);
+  const drive: DriveKind = run.values.drive === 'tank' ? 'tank' : run.values.drive === 'mecanum' ? 'mecanum' : ctx.drive;
+  const end = obj(run.values.gains);
+  const before = obj(run.values.gainsBefore);
+  const values: MeasuredValue[] = [];
+  const warnings: string[] = [];
+  if (Object.keys(end).length) {
+    for (const [key, v] of Object.entries(end)) {
+      const value = num(v);
+      if (!finite(value)) continue;
+      values.push({ key, label: rrGain(key).label, value, units: rrGain(key).units, estimator: 'The gain in effect at the end of the run' });
+    }
+    const changed = Object.keys(end).filter((k) => finite(num(before[k])) && num(before[k]) !== num(end[k]));
+    notes.push(
+      changed.length
+        ? `${plural(changed.length, 'gain')} changed live on your drive during the run; Apply writes ${changed.length === 1 ? 'it' : 'them'} to your code.`
+        : 'These are the gains your drive had during the run; they are already on the robot, and Apply writes them to your code.',
+    );
+  } else {
+    const gains = ctx.typedGains ?? {};
+    for (const [key, v] of Object.entries(gains)) if (finite(v)) values.push({ key, label: rrGain(key).label, value: v, units: rrGain(key).units, estimator: 'The gains you set for this run' });
+    warnings.push(`The robot did not send the gains it used, so Kinetic kept the ones you typed. Check them against your ${drive === 'tank' ? 'TankDrive' : 'MecanumDrive'} PARAMS.`);
+  }
+  if (run.values.poseReset === false) warnings.push("Kinetic could not reset Road Runner's pose before the run, so the first pass may start off the line.");
+  return analysis('FEEDBACK', { ok: true, values, produces: ['feedback'], notes, warnings });
+}
+
+/** "ended 0.4 in past the end" or "stopped 0.2 in short of the end" (along the line). */
+function endOffsetWords(v: number): string {
+  if (!finite(v)) return 'end offset not measured';
+  const a = fmtValue(Math.abs(v) < 5e-4 ? 0 : Math.abs(v), 3);
+  return v >= 0 ? `ended ${a} in past the end` : `stopped ${a} in short of the end`;
+}
+
+/** "1 push", "3 pushes" (a word whose plural is not just an added s). */
+function countWord(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** A Road Runner path gain's label and units, from the rr1 target map (profiles/rr1.ts, the targets FEEDBACK measures). */
+const RR_GAINS = new Map(rr1Targets.filter((t) => t.measuredBy?.includes('FEEDBACK')).map((t) => [t.result ?? t.member, { label: t.label ?? t.member, units: t.units }]));
+function rrGain(key: string): { label: string; units: string } {
+  return RR_GAINS.get(key) ?? { label: key, units: '' };
+}
+
+// ------------------------------------------------------------------------------------------------ Pedro Pathing 2.x loops
+
+/**
+ * PREDICTIVE_BRAKE (Pedro 2.1): braking distance (start to end of the braking) against the speed at the cut, fitted
+ * through the origin as distance = kLinear·v + kQuadratic·v².  Read-only until H3 (no value to accept).
+ */
+function analyzePredictiveBrake(run: TestRun, exclude?: ArrayLike<boolean>): TestAnalysis {
+  const trials = brakeTrials(run, 'speed', 'brakeIn');
+  if (trials.length < 3) {
+    const why = runFailed(run);
+    return refused('PREDICTIVE_BRAKE', `Fewer than three braking trials finished${why ? ` (${why.replace(/\.$/, '')})` : ''}. Give the robot 72 in each way plus room to brake, then run it again.`);
+  }
+  const fit = brakingCurve(trials, exclude);
+  const scatter: ScatterSpec = { x: trials.map((t) => t.speed), y: trials.map((t) => t.distance), xLabel: 'Speed (in/s)', yLabel: 'Braking distance (in)', model: 'origin' };
+  if (!fit.ok) return refused('PREDICTIVE_BRAKE', fit.reason ?? 'The braking fit failed.', { scatter });
+  const capped = trials.filter((t) => t.end === 'timeCap').length;
+  const notes = [
+    `Predictive braking: kLinear ${fmtValue(fit.linear, 4)} in per in/s and kQuadratic ${fmtValue(fit.quadratic, 4)} in per (in/s)² (R² ${fmtValue(fit.r2, 4)}, ${plural(fit.n, 'trial')}).`,
+    'Keep kP from your code (start near 0.1, usually 0.05 to 0.3) and tune it on the Line validation run.',
+    "Pedro's docs pair Predictive Braking with .centripetalScaling(0) and a parametric end constraint of 0.95 to 0.97 (not below 0.9).",
+    PEDRO2_READ_ONLY_NOTE,
+  ];
+  const warnings = capped ? [`${plural(capped, 'trial')} reached the braking time cap before the robot stopped; the braking power may be too low.`] : [];
+  return analysis('PREDICTIVE_BRAKE', { values: [], produces: ['predictiveBraking'], notes, warnings, scatter, canon: { predictiveKLinear: fit.linear, predictiveKQuadratic: fit.quadratic } });
+}
+
+function mean(xs: number[]): number {
+  return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN;
+}
+
+/**
+ * PIDF_LOOP (Pedro 2): one loop alone.  Hold loops (translational, heading): per push the peak offset, the overshoot on
+ * the way back, and the settle time; the drive loop: per pass the end offset, the overshoot, and the peak cross-track
+ * and heading offsets.  Read-only until H3 (no value to accept).
+ */
+function analyzePidfLoop(run: TestRun): TestAnalysis {
+  const loop = run.values.loop === 'heading' ? 'heading' : run.values.loop === 'drive' ? 'drive' : 'translational';
+  const name = loop === 'heading' ? 'Heading loop' : loop === 'drive' ? 'Drive loop' : 'Translational loop';
+  const notes: string[] = [];
+  const warnings: string[] = [];
+  const canon: Record<string, number> = {};
+  if (loop === 'drive') {
+    const passes = Array.isArray(run.values.passes) ? (run.values.passes as unknown[]).map(obj) : [];
+    if (!passes.length) return refused('PIDF_LOOP', runFailed(run) ?? 'No pass finished. Give the robot 40 in of room and run it again.');
+    for (const [i, p] of passes.entries()) {
+      notes.push(
+        `Pass ${i + 1} (${p.direction === 'back' ? 'back' : 'out'}): ended ${fmtValue(num(p.endOffsetIn), 3)} in from the end, overshoot ${fmtValue(num(p.overshootIn), 3)} in, off the path up to ${fmtValue(num(p.peakCrossIn), 3)} in, heading up to ${fmtValue(num(p.peakHeadingDeg), 3)}°, in ${fmtValue(num(p.moveS), 3)} s.`,
+      );
+    }
+    canon.pidfDriveOvershootIn = Math.max(...passes.map((p) => num(p.overshootIn)).filter(finite), 0);
+  } else {
+    const heading = loop === 'heading';
+    const pushes = Array.isArray(run.values.disturbances) ? (run.values.disturbances as unknown[]).map(obj) : [];
+    if (!pushes.length) {
+      const why = runFailed(run);
+      return refused(
+        'PIDF_LOOP',
+        `${why && !/stop/i.test(why) ? `${why} ` : ''}No ${heading ? 'twist' : 'push'} was measured. ${heading ? 'Twist the robot at least 3°' : 'Push the robot at least 1 in'} while the loop holds it, let go, and wait for it to come back before you let go of the run button.`,
+      );
+    }
+    const unit = heading ? '°' : ' in';
+    const peaks = pushes.map((d) => num(heading ? d.peakDeg : d.peakIn)).filter(finite);
+    const overs = pushes.map((d) => num(heading ? d.overshootDeg : d.overshootIn)).filter(finite);
+    const settled = pushes.filter((d) => d.settled === true && finite(num(d.settleS)));
+    const settle = settled.map((d) => num(d.settleS));
+    notes.push(
+      `${name}: ${countWord(pushes.length, heading ? 'twist' : 'push', heading ? 'twists' : 'pushes')}, up to ${fmtValue(Math.max(...peaks, 0), 3)}${unit} away; it came back with up to ${fmtValue(Math.max(...overs, 0), 3)}${unit} of overshoot${settle.length ? ` and settled in ${fmtValue(mean(settle), 3)} s on average` : ''}.`,
+    );
+    if (settled.length < pushes.length) warnings.push(`${countWord(pushes.length - settled.length, heading ? 'twist' : 'push', heading ? 'twists' : 'pushes')} did not settle before the run ended.`);
+    if (run.values.holdScaling === 'followerDefault') notes.push("Your follower has no holdPoint(pose, false), so it held with its own scaling: the loop's response is a little softer than the loop alone.");
+    if (settle.length) canon[heading ? 'pidfHeadingSettleS' : 'pidfTranslationalSettleS'] = mean(settle);
+  }
+  notes.push(PEDRO2_READ_ONLY_NOTE);
+  return analysis('PIDF_LOOP', { values: [], produces: ['pidf'], notes, warnings, canon });
+}
+
+/** Within this mean offset (in) of the curve, the centripetal scaling looks right. */
+const CENTRIPETAL_OK_IN = 0.25;
+
+/**
+ * CENTRIPETAL (Pedro 2): the signed mean offset from the curve over every pass (positive inside the turn, negative
+ * outside), weighted by each pass's samples, turned into a direction for the scaling (Kinetic's suggestion: running
+ * wide means too little centripetal correction).  Read-only until H3 (no value to accept).
+ */
+function analyzeCentripetal(run: TestRun): TestAnalysis {
+  const passes = (Array.isArray(run.values.passes) ? (run.values.passes as unknown[]).map(obj) : []).filter((p) => finite(num(p.meanInsideIn)));
+  if (!passes.length) return refused('CENTRIPETAL', runFailed(run) ?? 'No pass along the curve finished. Give the robot room for the 20 in curve and run it again.');
+  let w = 0;
+  let sum = 0;
+  for (const p of passes) {
+    const n = num(p.samples) > 0 ? num(p.samples) : 1;
+    sum += num(p.meanInsideIn) * n;
+    w += n;
+  }
+  const m = sum / w;
+  const peakOut = Math.max(...passes.map((p) => num(p.peakOutsideIn)).filter(finite), 0);
+  const peakIn = Math.max(...passes.map((p) => num(p.peakInsideIn)).filter(finite), 0);
+  const side = m >= 0 ? 'inside' : 'outside';
+  const notes = [
+    `Over ${countWord(passes.length, 'pass', 'passes')} the robot ran ${fmtValue(Math.abs(m), 3)} in ${side} the curve on average (up to ${fmtValue(peakIn, 3)} in inside and ${fmtValue(peakOut, 3)} in outside).`,
+    Math.abs(m) <= CENTRIPETAL_OK_IN
+      ? "Kinetic's suggestion: the centripetal scaling looks about right."
+      : m < 0
+        ? "Kinetic's suggestion: the robot runs wide, so raise the centripetal scaling a little (for example by 10% to 20%) and run it again."
+        : "Kinetic's suggestion: the robot cuts inside the turn, so lower the centripetal scaling a little (for example by 10% to 20%) and run it again.",
+    'Pedro Pathing 2.x takes the robot mass in kilograms (1 lb is 0.45359237 kg).',
+    PEDRO2_READ_ONLY_NOTE,
+  ];
+  return analysis('CENTRIPETAL', { values: [], produces: ['centripetal'], notes, canon: { centripetalMeanInsideIn: m } });
 }
 
 // ------------------------------------------------------------------------------------------------ entry
@@ -1129,7 +1394,9 @@ export function analyzeRun(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLik
     const failed = runFailed(run);
     // A test the student ends with STOP may still have usable data (LOCALIZATION, OTOS hand turns, a partial ramp).
     const stopOk = run.test === 'LOCALIZATION' || run.test === 'OTOS' || run.test.startsWith('RAMP_');
-    if (failed && !stopOk && !(run.test === 'BRAKE' || run.test === 'FEEDBACK')) return refused(run.test, failed);
+    // These keep what finished before a stop (trials, passes, or pushes) and say why when nothing did.
+    const partialOk = run.test === 'BRAKE' || run.test === 'FEEDBACK' || run.test === 'PIDF_LOOP' || run.test === 'PREDICTIVE_BRAKE' || run.test === 'CENTRIPETAL';
+    if (failed && !stopOk && !partialOk) return refused(run.test, failed);
     switch (run.test) {
       case 'IMU':
         return analyzeImu(run, ctx);
@@ -1169,6 +1436,12 @@ export function analyzeRun(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLik
         return analyzeLocalization(run, ctx);
       case 'FEEDBACK':
         return analyzeFeedback(run, ctx);
+      case 'PREDICTIVE_BRAKE':
+        return analyzePredictiveBrake(run, exclude);
+      case 'PIDF_LOOP':
+        return analyzePidfLoop(run);
+      case 'CENTRIPETAL':
+        return analyzeCentripetal(run);
       default:
         return refused(run.test, 'This test has no result to accept in this version.');
     }
