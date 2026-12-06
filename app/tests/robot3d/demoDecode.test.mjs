@@ -48,8 +48,10 @@ test('the JavaScript meshopt decoder matches the WebAssembly one on the demo rob
   }
 });
 
-test('the 3D Field view reads models with the JavaScript decoder and handles the WebAssembly one refusing to start', () => {
+test('robot models load with the JavaScript decoder, and the 3D Field view has no decoder of its own', () => {
+  const mesh = fs.readFileSync(path.join(APP, 'src', 'field', '3d', 'robotMesh.ts'), 'utf8');
+  assert.match(mesh, /node_modules\/meshoptimizer\/meshopt_decoder_reference\.js/);
+  assert.match(mesh, /setMeshoptDecoder\(meshoptDecoder/);
   const view = fs.readFileSync(path.join(APP, 'src', 'pages', 'field3d', 'Field3dView.tsx'), 'utf8');
-  assert.match(view, /node_modules\/meshoptimizer\/meshopt_decoder_reference\.js/);
-  assert.match(view, /MeshoptDecoder\.ready\.catch\(/);
+  assert.doesNotMatch(view, /meshoptimizer/, 'the view reads models through robotMesh.ts');
 });
