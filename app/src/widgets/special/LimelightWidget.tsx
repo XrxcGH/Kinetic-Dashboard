@@ -1,7 +1,9 @@
 // Vision target widget (Limelight or any vision code): target valid, big tx with an aim bar (green inside the
 // tolerance) over a tick scale, ty, ta, fps, latency, range, and AprilTag chips, with an optional small camera.  It reads
 // the camera named by its prefix (default "Limelight/"): each value by role in that group, else "<prefix>tx" and the
-// other old names (visionTopics.ts).  With the built-in prefix and no Limelight, it finds the robot's other camera.
+// other old names (visionTopics.ts).  Where the card has room it adds a row for each published camera pose (MegaTag 2
+// and MegaTag 1, "Field/<camera>" and "Field/<camera> MT1") and one for the std devs (x, y, heading); each row hides
+// while its topic is absent.  With the built-in prefix and no Limelight, it finds the robot's other camera.
 // With nothing to read it shows the shared WidgetState.
 import { useMemo } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
@@ -13,7 +15,7 @@ import { clamp, fx, num } from '../../lib/num';
 import { Stat } from '../../components/panelKit';
 import { useRobot } from '../../robot/store';
 import { groupOfPrefix, tagIdList } from '../../robot/roles';
-import { autoVisionPrefix, BUILTIN_VISION_PREFIX, visionLeafTopics, visionSourceGroups } from './visionTopics';
+import { autoVisionPrefix, BUILTIN_VISION_PREFIX, megaTagPair, visionLeafTopics, visionSourceGroups, type MegaTagNumber } from './visionTopics';
 import '../../components/panelKit.css';
 import './limelight.css';
 
@@ -31,6 +33,40 @@ export const LIMELIGHT_DEFAULTS: LimelightConfig = { prefix: BUILTIN_VISION_PREF
 function tickLabel(v: number): string {
   const r = Math.round(v * 10) / 10;
   return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}°`;
+}
+
+/** A finite number array value, or null. */
+function numbers(v: unknown): number[] | null {
+  if (!Array.isArray(v) && !ArrayBuffer.isView(v)) return null;
+  const out = Array.from(v as ArrayLike<unknown>, (x) => Number(x));
+  return out.length >= 2 && out.every((x) => Number.isFinite(x)) ? out : null;
+}
+
+/** "−12.3" with a real minus sign, one decimal. */
+function signed(v: number): string {
+  const r = Math.round(v * 10) / 10;
+  return `${r < 0 ? '−' : ''}${Math.abs(r).toFixed(1)}`;
+}
+
+/** A pose row's value: "x 12.3 · y −45.6 in · 90.0°" (the topic's own frame), or a dash. */
+function poseRowText(v: unknown): string {
+  const p = numbers(v);
+  if (!p) return '—';
+  const h = p.length > 2 ? ` · ${signed((p[2] * 180) / Math.PI)}°` : '';
+  return `x ${signed(p[0])} · y ${signed(p[1])} in${h}`;
+}
+
+/** The std devs row's value: "x 1.2 · y 1.3 in · heading 2.0°" (inches and radians published), or a dash. */
+function stdDevsRowText(v: unknown): string {
+  const p = numbers(v);
+  if (!p) return '—';
+  const h = p.length > 2 ? ` · heading ${Math.abs((p[2] * 180) / Math.PI).toFixed(1)}°` : '';
+  return `x ${Math.abs(p[0]).toFixed(1)} · y ${Math.abs(p[1]).toFixed(1)} in${h}`;
+}
+
+/** The label of a camera pose row: "MegaTag 2", "MegaTag 1", or, when the names say neither, "Pose" and "Other pose". */
+function poseLabel(n: MegaTagNumber, other: boolean): string {
+  return n === 2 ? 'MegaTag 2' : n === 1 ? 'MegaTag 1' : other ? 'Other pose' : 'Pose';
 }
 
 /** The state shown instead of the readout when nothing has arrived under the prefix. */
@@ -92,7 +128,7 @@ export function LimelightReadout({
     return visionSourceGroups(topics).find((s) => s.toLowerCase() === g) ?? 'Limelight';
   }, [topics, p]);
   // One throttled subscription (the widget's update period) for every value the readout shows.
-  const [validRaw, txRaw, tyRaw, taRaw, fpsRaw, rangeRaw, tagsRaw, latencyRaw] = useTopicValues([
+  const [validRaw, txRaw, tyRaw, taRaw, fpsRaw, rangeRaw, tagsRaw, latencyRaw, poseRaw, altRaw, stdRaw] = useTopicValues([
     leaf.valid,
     leaf.tx,
     leaf.ty,
@@ -101,6 +137,9 @@ export function LimelightReadout({
     leaf.range,
     leaf.tags,
     leaf.latency,
+    leaf.pose,
+    leaf.altPose,
+    leaf.stdDevs,
   ]);
   const tx = num(txRaw);
   const ty = num(tyRaw);
@@ -118,13 +157,27 @@ export function LimelightReadout({
   const markerPct = tx != null ? 50 + (clamp(tx, -barRange, barRange) / barRange) * 50 : 50;
   const bandPct = clamp((config.tolerance / barRange) * 50, 0, 50);
 
+  // The pose and std-dev rows: one per published topic (MegaTag names from the other pose's name, megaTagPair).
+  const hasAlt = topics[leaf.altPose] !== undefined;
+  const pair = megaTagPair(hasAlt ? leaf.altPose : undefined);
+  const poseRows: { key: string; label: string; topic: string; text: string }[] = [];
+  // Muted, as last values, only while the camera says it has no target (a robot without a valid topic never mutes them).
+  const rowsOld = known && !valid;
+  if (topics[leaf.pose] !== undefined) poseRows.push({ key: 'pose', label: poseLabel(pair.main, false), topic: leaf.pose, text: poseRowText(poseRaw) });
+  if (hasAlt) poseRows.push({ key: 'alt', label: poseLabel(pair.alt, true), topic: leaf.altPose, text: poseRowText(altRaw) });
+  if (topics[leaf.stdDevs] !== undefined) poseRows.push({ key: 'std', label: 'Std devs', topic: leaf.stdDevs, text: stdDevsRowText(stdRaw) });
+
   // density: how much fits in the card (the camera takes the rest when it is on)
   const h = height ?? 1000;
   const w = width ?? 1000;
   const spare = config.showCamera ? h - 130 : h;
   // "Found automatically: <camera>" (one 18 px line) only where it leaves the full layout's room.
   const autoNote = !!autoGroup && (height == null || spare >= 236 + 22);
-  const room = autoNote ? spare - 22 : spare;
+  const baseRoom = autoNote ? spare - 22 : spare;
+  // The rows (18 px each, 2 px apart, after a gap) only where the full layout keeps its room.
+  const rowsH = poseRows.length ? poseRows.length * 20 + 8 : 0;
+  const showRows = rowsH > 0 && baseRoom - rowsH >= 236;
+  const room = showRows ? baseRoom - rowsH : baseRoom;
   const full = room >= 236;
   const showScale = room >= 150;
   const showTags = room >= 190;
@@ -235,6 +288,18 @@ export function LimelightReadout({
           </Stat>
         </div>
       )}
+      {showRows && (
+        <dl className="sp-ll-rows" aria-label={rowsOld ? 'Camera poses and std devs, last values (no target now)' : 'Camera poses and std devs'}>
+          {poseRows.map((r) => (
+            <div key={r.key} className={`sp-ll-row ${rowsOld ? 'muted' : ''}`}>
+              <dt className="label">{r.label}</dt>
+              <dd className="mono sp-ellipsis" title={`${r.topic}${rowsOld ? ' (last value; no target now)' : ''}`}>
+                {r.text}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {showTags && (
         <div className="row" style={{ gap: 6, minWidth: 0 }} aria-label="AprilTags in view">
           <span className="label">Tags</span>
@@ -317,7 +382,7 @@ export const limelightWidget: WidgetDefinition<LimelightConfig> = {
   type: 'limelight',
   name: 'Vision target (Limelight)',
   category: 'Field & Vision',
-  description: 'Target found or not, tx with an aim bar, ty, ta, fps, latency, range, and AprilTag IDs, from the vision topics of any camera (Limelight/ by default).',
+  description: 'Target found or not, tx with an aim bar, ty, ta, fps, latency, range, AprilTag IDs, and the MegaTag poses and std devs, from the vision topics of any camera (Limelight/ by default).',
   defaultSize: { w: 5, h: 5 },
   minSize: { w: 3, h: 3 },
   icon: '🎯',

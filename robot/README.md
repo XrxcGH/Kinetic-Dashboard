@@ -311,6 +311,9 @@ robot\sim\run-sim.ps1 --coexist ftcDashboard,panels,nextFtc   # report these too
 robot\sim\run-sim.ps1 --profile drive        # a mecanum drive with the "Kinetic Drive Tuning" OpMode
 robot\sim\run-sim.ps1 --hubs 4 --faults all   # four hubs, every robot health fault on
 robot\sim\run-sim.ps1 --interop-demo         # stand-ins for FTC Dashboard, Road Runner, FTCLib, and their commands
+robot\sim\run-sim.ps1 --sim-camera           # the simulated camera decides which tags the Limelight sees
+robot\sim\run-sim.ps1 --sim-camera --tag-layout app\src\field\tagLayouts\decode.json   # a season's tags, not the demo tags
+robot\sim\run-sim.ps1 --no-fake-limelight    # no fake Limelight REST server
 ```
 
 `--interop-demo` adds synthetic stand-ins for other FTC libraries, driven through Kinetic's real adapters, so the app shows
@@ -328,6 +331,33 @@ with the auto "Interop demo" that runs both from the "Kinetic Auto" OpMode, writ
 never replaced. The Auto Builder shows both commands with an FTCLib badge. The flag also gives the Autonomous "Auto Route
 Picker" an `autoTransition` of "Manual TeleOp", so the OpMode runner shows "then TeleOp: Manual TeleOp". The classes are
 written from scratch for the simulator: they copy nothing from the real libraries and use no team, robot, or season names.
+
+**Simulated camera.** The demo Limelight always publishes more than the basic Limelight values: through its vision handle it
+sends the per-detection arrays under `Limelight/det/` (`id`, `x`, `y`, `z`, `yaw`, `pitch`, `roll`, and `margin`, in the
+camera frame of the SDK's `ftcPose`: x right, y out of the lens, z up), `Limelight/stdDevs`, `Limelight/captureAgeMs`,
+`Limelight/pipeline`, `Limelight/imageW` and `imageH`, and a second robot pose, `Field/Limelight MT1` (the MegaTag 1 pose,
+role `visionPoseAlt`, noisier than `Field/Limelight`). The simulated camera is a pinhole model with a resolution, a field of
+view, pixel noise, a frame rate, an exposure, a latency, a maximum range, and a minimum tag area. Its numbers are
+estimates for a demo robot, not measurements. The flags and two extra topics:
+
+- `--sim-camera`: the camera model decides which tags are seen. A tag counts when it is in front of the camera and in range,
+  faces the camera (less than 65 degrees off its face), has every corner inside the image, and covers the minimum area. The
+  Limelight's tag count, tag ids, and `valid` follow that. Without the flag the values above still publish, but only
+  while the demo's own Limelight check reports a valid target.
+- `--tag-layout FILE` (needs `--sim-camera`): replaces the demo tags with the tags of a tag layout file that have a field pose
+  (`app/src/field/tagLayouts/*.json`: `biobuzz`, `centerstage`, `decode`, `intothedeep`, or `sample`), and the fake camera
+  stream draws each tag the camera reports as an outline with its id. A tag without a field pose is skipped, and the startup
+  line says how many were used. Without `--sim-camera` the simulator stops with a usage message.
+- `--no-fake-limelight`: the fake Limelight is on by default. It is a small REST server on the laptop that answers what
+  Kinetic's Limelight proxy at `/limelight/api` allows (`status`, `results`, `hwreport`, `pipeline-atindex`,
+  `pipeline-switch`, and `capture-snapshot`) with three demo pipelines, so the app's Vision page Limelight card works with
+  no robot. A pipeline switch shows as `Limelight/pipeline` on the next loop. With the flag, the card reports that the robot
+  has no Limelight proxy.
+- `Sim/odometryDrift` (a number in inches per minute, 0 to 60, default 0): makes the published odometry (`Field/Robot`) drift
+  away from the true pose by about that much each minute, along a slowly wandering direction, so a pose estimate has
+  something to correct. 0 turns it off and clears the drift.
+- `Field/Truth` (a pose with no role, in the Pedro frame): the demo robot's true pose, without the drift. Compare it with
+  `Field/Robot` and `Field/Limelight`.
 
 Then connect the desktop app to `localhost:5810`. `--fallback-port` (default 5812) is the port the simulator uses when
 `--port` is in use; the startup line prints the port and the reason. `--port-busy` first holds `--port` with a stand-in

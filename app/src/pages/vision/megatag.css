@@ -1,0 +1,150 @@
+/* The Vision page's MegaTag card (pages/vision/MegaTagCard.tsx): mt- prefix.  Colors come from the theme variables only,
+   each with a fallback; the map's marker colors are series tokens set inline. */
+
+.mt-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.mt-grid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  align-items: start;
+}
+.mt-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.mt-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.mt-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.mt-view {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Map */
+.mt-map-box {
+  width: 100%;
+  min-width: 0;
+  /* Measured for the map size: its own content never widens it (no loop with the grid column). */
+  contain: inline-size;
+}
+.mt-map {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  overflow: hidden;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-2, #110c1a);
+}
+.mt-field {
+  fill: var(--field-bg, #181226);
+  stroke: var(--border-strong, #57477f);
+  stroke-width: 2px;
+}
+.mt-tile line {
+  stroke: var(--field-line, #453868);
+  stroke-width: 1px;
+}
+.mt-stale {
+  opacity: 0.75;
+}
+.mt-label {
+  font-size: 12px;
+  stroke-width: 3px;
+  fill: var(--text, #f3eefc);
+  stroke: var(--field-bg, #181226);
+  paint-order: stroke;
+  stroke-linejoin: round;
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-weight: 600;
+}
+
+/* Chart */
+.mt-chart {
+  width: 100%;
+  min-width: 0;
+  height: 170px;
+  contain: inline-size;
+  overflow: hidden;
+}
+
+/* Legend */
+.mt-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mt-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.35;
+}
+@media (max-width: 560px) {
+  .mt-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .mt-row .mt-state {
+    grid-column: 2 / -1;
+  }
+}
+.mt-glyphs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mt-glyph,
+.mt-line {
+  display: block;
+  flex: none;
+}
+span.mt-line {
+  width: 22px;
+  height: 10px;
+}
+.mt-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.mt-label-text {
+  font-weight: 600;
+}
+.mt-topic {
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mt-state {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mt-state.none {
+  color: var(--muted, #aa9fc2);
+}
+.mt-err {
+  min-width: 52px;
+  text-align: right;
+  white-space: nowrap;
+}

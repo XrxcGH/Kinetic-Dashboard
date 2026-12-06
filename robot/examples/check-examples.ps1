@@ -20,6 +20,7 @@ $stubs = Join-Path $robot 'sdkstubs'
 $excluded = [ordered]@{
     'KineticAutoExample.java' = 'needs com.kinetic.ftc.KineticAutoOpMode, the goBILDA Pinpoint driver, and the SDK navigation types'
     'KineticColorTuningExample.java' = 'needs the SDK vision classes (VisionPortal, ColorBlobLocatorProcessor, ColorRange, ImageRegion), the webcam name type, android.util.Size, and OpenCV''s Scalar'
+    'KineticVisionExample.java' = 'needs the SDK vision types (Limelight3A, VisionPortal, AprilTagProcessor, ColorBlobLocatorProcessor), which the stubs do not have'
 }
 
 function Get-JdkMajor([string]$jdkHome) {

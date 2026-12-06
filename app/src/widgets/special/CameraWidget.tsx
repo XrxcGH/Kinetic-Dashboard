@@ -1,13 +1,14 @@
 // Camera widget: an MJPEG stream in an <img> from one of the robot's cameras (the robot library lists them in hello and
 // /api/info; "Automatic" shows a team camera first and the Limelight after it), a port on the robot address, or any
 // URL.  Reconnects by itself, draws a crosshair and an optional tx/ty target marker (by default the shown camera's own
-// vision topics, found by role: visionTopics.ts), and saves PNG snapshots.  Its waiting, offline, "no camera", and error
-// screens are the shared WidgetState.
+// vision topics, found by role: visionTopics.ts), the camera's tag outlines, color-blob boxes, and an optional region of
+// interest (components/cameraOverlay.tsx, VISION-TOOLS-SPEC §4.3), and saves PNG snapshots with the overlays shown.  Its
+// waiting, offline, "no camera", and error screens are the shared WidgetState.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { HTTP_ENDPOINTS, type CameraInfo, type HelloMsg } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
-import { useOpenSettings, useTopicValues } from '../../dashboard/widgetEnv';
-import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../../robot/store';
+import { useOpenSettings, useThrottledRobot, useTopicValues } from '../../dashboard/widgetEnv';
+import { robotHttpUrl, robotNowMs, robotRequestsBlocked, useRobot } from '../../robot/store';
 import { isRobotUrl } from '../../robot/competitionStatus';
 import { notify } from '../../components/toast';
 import { fileStamp } from '../../lib/files';
@@ -17,13 +18,39 @@ import { num } from '../../lib/num';
 import { Icon } from '../../components/panelKit';
 import { CARD_HELP } from '../../dashboard/slotHelp';
 import { WidgetState, measureEm } from '../basic/common';
-import { cameraTargetTopics, isLimelightName, targetOnCamera, type TargetTopics } from './visionTopics';
+import { camerasChanged, parseCameraList } from '../../pages/vision/streamStats';
+import { cameraTargetTopics, isLimelightName, targetGroup, targetOnCamera, type TargetTopics } from './visionTopics';
+import { intrinsicsFromFov, txTyToPixel, type CameraPose } from '../../field/cameraModel';
+import {
+  autoOverlaySource,
+  boxTopics,
+  buildOverlay,
+  CameraOverlayMarks,
+  detTopics,
+  drawOverlayOnCanvas,
+  freshnessTopics,
+  markerReadout,
+  overlayFreshness,
+  overlayPalette,
+  overlaySources,
+  overlaySummary,
+  readBoxes,
+  readDetections,
+  resolveTagLayoutId,
+  tagLayoutChoices,
+  tagSizeIn,
+  type RoiPct,
+} from '../../components/cameraOverlay';
 import '../../components/panelKit.css';
 import './camera.css';
 
 // Not lib/num clamp: when the box is too small for the label (hi < lo), this keeps it at `lo` (the top or left edge),
 // where clamp would answer `hi`.
 const clampNum = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+
+/** The overlay's store read when there is nothing to read, and its change test (item by item). */
+const NO_DATA: unknown[] = [];
+const sameItems = (a: readonly unknown[], b: readonly unknown[]) => a === b || (a.length === b.length && a.every((v, i) => Object.is(v, b[i])));
 
 export type CameraSource = 'robot' | 'direct' | 'custom';
 
@@ -40,10 +67,25 @@ export interface CameraConfig {
   txTopic: string;
   tyTopic: string;
   validTopic: string;
-  /** Camera field of view (deg), to place the tx/ty marker.  Limelight 3A: 54.5 x 42. */
+  /** Camera field of view (deg), to place the tx/ty marker and project the tag outlines.  Limelight 3A: 54.5 x 42. */
   hfov: number;
   vfov: number;
+  // Overlays (VISION-TOOLS-SPEC §4.3).  Optional with defaults, so layouts saved before them load unchanged.
+  /** Tag outlines and ids from "<name>/det/*" (default on). */
+  showTags?: boolean;
+  /** Color-blob boxes from "<name>/box/*" (default on). */
+  showBoxes?: boolean;
+  /** The region of interest rectangle (default off). */
+  showRoi?: boolean;
+  /** The region of interest in percent of the camera image: left, top, width, and height. */
+  roi?: RoiPct;
+  /** The vision name whose det/ and box/ arrays are drawn; '' = automatic (the shown camera's own). */
+  overlaySource?: string;
+  /** The tag layout id the outline sizes come from (field/tagLayouts.ts); '' = the current season field's layout. */
+  tagLayout?: string;
 }
+
+const DEFAULT_ROI: RoiPct = { x: 25, y: 25, w: 50, h: 50 };
 
 export const CAMERA_DEFAULTS: CameraConfig = {
   source: 'robot',
@@ -57,6 +99,15 @@ export const CAMERA_DEFAULTS: CameraConfig = {
   validTopic: 'Limelight/valid',
   hfov: 54.5,
   vfov: 42,
+  // Overlays default on for every stream, VisionPortal ones included.  The V1 stream spike (7c S3, held) may find that
+  // a VisionPortal processor already draws its annotations into the streamed bitmap; then tags and boxes should default
+  // off for VisionPortal streams (the robot would say so in the camera's hello entry) so they are not drawn twice.
+  showTags: true,
+  showBoxes: true,
+  showRoi: false,
+  roi: DEFAULT_ROI,
+  overlaySource: '',
+  tagLayout: '',
 };
 
 /** Whether a robot camera is the Limelight (the library names it "Limelight"). */
@@ -76,18 +127,21 @@ const NO_CAMERA_HINT = `${CARD_HELP.camera.hint} ${CARD_HELP.camera.note ?? ''} 
 
 // The hello message lists the cameras once, at connect.  The library can add one later (the Limelight appears when
 // the hardware map with a Limelight 3A is attached, at OpMode INIT), so while a robot camera view is on screen the
-// list is read again from /api/info: right away, after OpMode changes, and every 15 s.  One poller serves every view.
+// list is read again from /api/info: right away, after OpMode changes, and every 15 s, or every 2 s while a view that
+// shows the live counters (the Vision page's Cameras card) is on screen and the window is not hidden.  Each answer keeps
+// every camera's stream caps and live counters (streamStats.parseCameraList), so a camera listed without counters loses
+// its older ones.  One poller serves every view.
 type CameraList = { hello: HelloMsg; list: CameraInfo[] };
 let fetchedCameras: CameraList | null = null;
 const cameraListeners = new Set<() => void>();
 let pollUsers = 0;
+let liveUsers = 0;
 let pollTimer: number | undefined;
 let pollUnsub: (() => void) | undefined;
 let pollInflight = false;
-
-function isCameraInfo(c: unknown): c is CameraInfo {
-  return !!c && typeof (c as CameraInfo).name === 'string' && typeof (c as CameraInfo).url === 'string';
-}
+/** The camera list's refresh period, and the live counters' (milliseconds). */
+const LIST_MS = 15_000;
+const LIVE_MS = 2000;
 
 async function refreshCameras() {
   const st = useRobot.getState();
@@ -99,9 +153,8 @@ async function refreshCameras() {
     if (!r.ok) return;
     const j = (await r.json()) as { cameras?: unknown };
     if (!Array.isArray(j?.cameras) || useRobot.getState().hello !== hello) return;
-    const list = j.cameras.filter(isCameraInfo).map((c) => ({ name: c.name, url: c.url }));
-    const before = fetchedCameras?.hello === hello ? fetchedCameras.list : hello.cameras ?? [];
-    if (JSON.stringify(before) !== JSON.stringify(list) || fetchedCameras?.hello !== hello) {
+    const list = parseCameraList(j.cameras);
+    if (fetchedCameras?.hello !== hello || camerasChanged(fetchedCameras.list, list)) {
       fetchedCameras = { hello, list };
       cameraListeners.forEach((l) => l());
     }
@@ -112,20 +165,32 @@ async function refreshCameras() {
   }
 }
 
-function startCameraPoll(): () => void {
-  if (pollUsers++ === 0) {
-    void refreshCameras();
-    pollTimer = window.setInterval(() => void refreshCameras(), 15_000);
+/** Sets the next read: every LIVE_MS while a live view is on screen and the window shows, otherwise every LIST_MS. */
+function schedulePoll() {
+  window.clearTimeout(pollTimer);
+  pollTimer = undefined;
+  if (pollUsers === 0) return;
+  const ms = liveUsers > 0 && document.visibilityState !== 'hidden' ? LIVE_MS : LIST_MS;
+  pollTimer = window.setTimeout(() => void refreshCameras().finally(schedulePoll), ms);
+}
+
+function startCameraPoll(live: boolean): () => void {
+  const first = pollUsers++ === 0;
+  const firstLive = live && liveUsers++ === 0;
+  if (first) {
     pollUnsub = useRobot.subscribe((s, p) => {
       if (s.hello !== p.hello || s.opModeState?.state !== p.opModeState?.state) window.setTimeout(() => void refreshCameras(), 1500);
     });
   }
+  if (first || firstLive) void refreshCameras();
+  schedulePoll();
   return () => {
+    if (live) liveUsers--;
     if (--pollUsers === 0) {
-      window.clearInterval(pollTimer);
       pollUnsub?.();
       pollUnsub = undefined;
     }
+    schedulePoll();
   };
 }
 
@@ -136,11 +201,14 @@ function subscribeCameras(l: () => void) {
   };
 }
 
-/** The robot's cameras (empty while not connected).  `watch` keeps the list fresh while the caller is on screen. */
-export function useRobotCameras(watch = true): CameraInfo[] {
+/**
+ * The robot's cameras (empty while not connected), with their stream caps and live counters when the robot reports
+ * them.  `watch` keeps the list fresh while the caller is on screen; `live` reads it every 2 s for the live counters.
+ */
+export function useRobotCameras(watch = true, live = false): CameraInfo[] {
   const hello = useRobot((s) => s.hello);
   const fetched = useSyncExternalStore(subscribeCameras, () => fetchedCameras);
-  useEffect(() => (watch ? startCameraPoll() : undefined), [watch]);
+  useEffect(() => (watch ? startCameraPoll(live) : undefined), [watch, live]);
   if (!hello) return EMPTY;
   if (fetched && fetched.hello === hello) return fetched.list;
   return hello.cameras ?? EMPTY;
@@ -269,6 +337,11 @@ export function CameraView({
     if (!ctx) return;
     try {
       ctx.drawImage(img, 0, 0);
+      // The overlays that are shown, drawn at the picture's own size (the same shapes as on screen).
+      if (boxRef.current) {
+        const { shapes } = overlayFor(c.width, c.height, robotNowMs());
+        drawOverlayOnCanvas(ctx, shapes, overlayPalette(boxRef.current), targetOn ? snapshotMarker(c.width, c.height) : null);
+      }
       c.toBlob((blob) => {
         if (!blob) return;
         const a = document.createElement('a');
@@ -298,8 +371,6 @@ export function CameraView({
           height: `${(dh / box.height) * 100}%`,
         }
       : undefined;
-  const cx = dw / 2;
-  const cy = dh / 2;
   const readNatural = (img: HTMLImageElement) => {
     if (img.naturalWidth > 0) setNatural((n) => (n.w === img.naturalWidth && n.h === img.naturalHeight ? n : { w: img.naturalWidth, h: img.naturalHeight }));
   };
@@ -312,6 +383,94 @@ export function CameraView({
     config.showTarget &&
     !!target.tx &&
     (config.source !== 'robot' || targetOnCamera(topics, target.tx, cam?.name, cameras.map((c) => c.name)));
+
+  // Overlays (components/cameraOverlay.tsx): the camera's det/ and box/ arrays, its image size, and the topics of the
+  // stale rule, read at the widget's update period; the shapes are rebuilt on every render for the picture's size.
+  const sources = useMemo(() => overlaySources(Object.keys(topics)), [topics]);
+  const pickedSource = (config.overlaySource ?? '').trim();
+  const overlaySource = useMemo(
+    () =>
+      pickedSource ||
+      autoOverlaySource(
+        sources,
+        shownCamera,
+        cameras.map((c) => c.name),
+        target.tx ? targetGroup(topics, target.tx) : undefined,
+      ),
+    [pickedSource, sources, shownCamera, cameras, target.tx, topics],
+  );
+  const fresh = overlaySource ? freshnessTopics(topics, overlaySource) : null;
+  const ovTopics = useMemo(() => {
+    // the marker's topics too, with or without an overlay source: the ROI label and tag ids keep clear of its readout
+    const markerTopics = [target.tx, target.ty, target.valid].filter(Boolean);
+    if (!overlaySource || !fresh) return markerTopics.length ? { list: markerTopics, valid: '', captureAge: '' } : null;
+    const list = [...detTopics(overlaySource), ...boxTopics(overlaySource), `${overlaySource}/imageW`, `${overlaySource}/imageH`, fresh.valid, fresh.captureAge, ...markerTopics];
+    return { list, ...fresh };
+    // keyed on the names only, so the list keeps its identity while the robot announces unrelated topics
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overlaySource, fresh?.valid, fresh?.captureAge, target.tx, target.ty, target.valid]);
+  // The read starts with the topic list itself, so a read made for another source (the throttled hook keeps its last
+  // read until the store changes) is never taken for this one's values.
+  const ovData = useThrottledRobot(
+    (s) => (ovTopics ? [ovTopics.list, ...ovTopics.list.map((t) => s.values[t]), ...ovTopics.list.map((t) => s.valueTs[t])] : NO_DATA),
+    sameItems,
+  );
+  const overlayFor = (drawW: number, drawH: number, now: number) => {
+    const vals: Record<string, unknown> = {};
+    const ts: Record<string, number | undefined> = {};
+    const list = ovTopics && ovData[0] === ovTopics.list ? ovTopics.list : [];
+    list.forEach((t, i) => {
+      vals[t] = ovData[1 + i];
+      ts[t] = num(ovData[1 + list.length + i]);
+    });
+    const src = overlaySource;
+    // det/x and box/cx change with every measurement (det/id may not), so their arrival says the arrays are current.
+    const freshness =
+      src && ovTopics?.valid ? overlayFreshness(vals[ovTopics.valid], vals[ovTopics.captureAge], [ts[ovTopics.captureAge], ts[`${src}/det/x`], ts[`${src}/box/cx`]], now) : { show: false };
+    const layoutId = resolveTagLayoutId(config.tagLayout);
+    const mtx = num(vals[target.tx]);
+    const mty = num(vals[target.ty]);
+    const marker = targetOn && mtx != null && mty != null && vals[target.valid] !== false ? { txDeg: mtx, tyDeg: mty } : null;
+    const shapes = buildOverlay({
+      drawW,
+      drawH,
+      imageW: src ? num(vals[`${src}/imageW`]) : undefined,
+      imageH: src ? num(vals[`${src}/imageH`]) : undefined,
+      streamW: natural.w,
+      streamH: natural.h,
+      hfovDeg: config.hfov,
+      vfovDeg: config.vfov,
+      toggles: { crosshair: config.crosshair, tags: config.showTags !== false, boxes: config.showBoxes !== false, roi: !!config.showRoi },
+      detections: src ? readDetections(vals, src) : [],
+      boxes: src ? readBoxes(vals, src) : [],
+      fresh: freshness.show,
+      tagSize: (id) => tagSizeIn(layoutId, id),
+      roi: config.roi ?? DEFAULT_ROI,
+      marker,
+      charW: measureEm('0', 'mono', 600) * 12,
+    });
+    return { shapes, freshness };
+  };
+  const view = overlayFor(dw, dh, robotNowMs());
+  const wantDetections = config.showTags !== false || config.showBoxes !== false;
+  const staleOld = wantDetections && view.freshness.reason === 'old';
+  const summary = overlaySummary(view.shapes);
+  // The stale rule needs the clock to move while no new data arrives.
+  const [, setTick] = useState(0);
+  const watchAge = status === 'live' && !!overlaySource && wantDetections;
+  useEffect(() => {
+    if (!watchAge) return;
+    const id = window.setInterval(() => setTick((n) => (n + 1) % 1_000_000), 250);
+    return () => window.clearInterval(id);
+  }, [watchAge]);
+  /** The tx/ty marker for the snapshot, where the on-screen TargetMarker puts it (the `linear` mapping). */
+  const snapshotMarker = (w: number, h: number) => {
+    const st = useRobot.getState();
+    const tx = num(st.values[target.tx]);
+    const ty = num(st.values[target.ty]);
+    if (tx == null || ty == null || st.values[target.valid] === false) return null;
+    return markerReadout(tx, ty, config.hfov, config.vfov, w, h, measureEm('0', 'mono', 600) * 12);
+  };
 
   const errorHint =
     config.source === 'custom'
@@ -383,20 +542,7 @@ export function CameraView({
         )}
         {live && dw > 0 && dh > 0 && (
           <svg className="sp-cam-overlay" viewBox={`0 0 ${dw} ${dh}`} aria-hidden>
-            {config.crosshair && (
-              <>
-                <g className="halo" strokeWidth={3}>
-                  <line x1={cx} y1={0} x2={cx} y2={dh} />
-                  <line x1={0} y1={cy} x2={dw} y2={cy} />
-                  <circle cx={cx} cy={cy} r={10} />
-                </g>
-                <g className="cross" strokeWidth={1.25}>
-                  <line x1={cx} y1={0} x2={cx} y2={dh} strokeDasharray="5 5" />
-                  <line x1={0} y1={cy} x2={dw} y2={cy} strokeDasharray="5 5" />
-                  <circle cx={cx} cy={cy} r={10} />
-                </g>
-              </>
-            )}
+            <CameraOverlayMarks shapes={view.shapes} />
             {targetOn && <TargetMarker config={config} topics={target} ox={0} oy={0} dw={dw} dh={dh} />}
           </svg>
         )}
@@ -406,6 +552,15 @@ export function CameraView({
       <span className="sp-sr-only" aria-live="polite">
         {live ? `${camName} is live` : status === 'error' && !waitingRobot && !noCamera ? 'Camera not available' : ''}
       </span>
+      {live && (summary || staleOld) && (
+        <span className="sp-sr-only">{staleOld ? 'No new detections for over a second, so the tag outlines and boxes are hidden.' : `Overlay: ${summary}.`}</span>
+      )}
+      {live && staleOld && (
+        <div className={`sp-cam-chip sp-cam-stale ${dense ? 'icon-only' : ''}`} title="No new detections for over a second: tag outlines and boxes are hidden" aria-hidden>
+          <Icon name="history" size={14} />
+          {!dense && <span>No new detections</span>}
+        </div>
+      )}
       {live && (
         <>
           <div className="sp-cam-chip sp-cam-status icon-only" title={`${cam?.name ?? 'Camera'}: live`} aria-hidden>
@@ -431,10 +586,19 @@ function TargetMarker({ config, topics, ox, oy, dw, dh }: { config: CameraConfig
   const tx = num(txRaw);
   const ty = num(tyRaw);
   if (tx == null || ty == null || valid === false) return null;
-  const cx = ox + dw / 2;
-  const cy = oy + dh / 2;
-  const x = cx + (tx / (config.hfov / 2)) * (dw / 2);
-  const y = cy - (ty / (config.vfov / 2)) * (dh / 2);
+  // The shared camera model (field/cameraModel.ts) places the marker: a camera with the widget's field of view and the
+  // drawn picture's size. The mapping stays `linear` (tx as a fraction of the half FOV) until VISION V2(g)'s bench part
+  // (7c S2) settles whether a real Limelight is pinhole or linear and the ty sign; its desk part confirmed degrees only.
+  // Only the intrinsics matter to txTyToPixel, so the pose is the origin.
+  const deg = Math.PI / 180;
+  const pose: CameraPose = { x: 0, y: 0, z: 0, yawRad: 0, pitchRad: 0, rollRad: 0 };
+  const camera = { pose, intrinsics: intrinsicsFromFov(config.hfov * deg, config.vfov * deg, dw, dh) };
+  const p = txTyToPixel(camera, tx, ty, 'linear');
+  if (!p) return null;
+  const cx = ox + camera.intrinsics.cx;
+  const cy = oy + camera.intrinsics.cy;
+  const x = ox + p.px;
+  const y = oy + p.py;
   // The readout always stays inside the picture: beside the marker (right, else left) when it fits there, otherwise
   // above or below it, on one line or, in a narrow picture, two (tx over ty).  12 px mono semibold (camera.css).
   const parts = [`tx ${tx.toFixed(1)}°`, `ty ${ty.toFixed(1)}°`];
@@ -484,12 +648,21 @@ function CameraWidget({ config }: WidgetProps<CameraConfig>) {
   return <CameraView config={config} flush />;
 }
 
+const ROI_LABELS = { x: 'Region left (%)', y: 'Region top (%)', w: 'Region width (%)', h: 'Region height (%)' } as const;
+
 export function CameraSettings({ config: raw, setConfig }: WidgetSettingsProps<CameraConfig>) {
   const config = { ...CAMERA_DEFAULTS, ...raw };
   const cameras = useRobotCameras(config.source === 'robot');
   const auto = cameraCandidates(cameras, '')[0];
   const chosen = cameraCandidates(cameras, config.camera)[0];
   const known = !config.camera || cameras.some((c) => c.name.toLowerCase() === config.camera.trim().toLowerCase());
+  const topics = useRobot((s) => s.topics);
+  const sources = useMemo(() => overlaySources(Object.keys(topics)), [topics]);
+  const source = (config.overlaySource ?? '').trim();
+  const layouts = tagLayoutChoices();
+  const autoId = resolveTagLayoutId('');
+  const autoLayout = layouts.find((l) => l.id === autoId)?.name;
+  const roi = config.roi ?? DEFAULT_ROI;
   return (
     <div className="form-grid">
       <Row
@@ -551,14 +724,67 @@ export function CameraSettings({ config: raw, setConfig }: WidgetSettingsProps<C
         </Row>
       )}
       <Row label="Overlay">
-        <div className="row" style={{ gap: 14 }}>
+        <div className="row" style={{ gap: '6px 14px', flexWrap: 'wrap' }}>
           <label className="checkbox">
             <input type="checkbox" checked={config.crosshair} onChange={(e) => setConfig({ crosshair: e.target.checked })} /> Crosshair
           </label>
           <label className="checkbox">
             <input type="checkbox" checked={config.showTarget} onChange={(e) => setConfig({ showTarget: e.target.checked })} /> Target from tx/ty
           </label>
+          <label className="checkbox">
+            <input type="checkbox" checked={config.showRoi === true} onChange={(e) => setConfig({ showRoi: e.target.checked })} /> Region of interest
+          </label>
         </div>
+      </Row>
+      {config.showRoi === true && (
+        <Row label="Region (% of the picture)" hint="Left, top, width, and height, in percent of the camera image. Drawn as a long-dashed rectangle.">
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            {(['x', 'y', 'w', 'h'] as const).map((k) => (
+              <NumberInput
+                key={k}
+                value={roi[k]}
+                onChange={(v) => setConfig({ roi: { ...roi, [k]: Math.min(100, Math.max(0, v)) } })}
+                min={0}
+                max={100}
+                ariaLabel={ROI_LABELS[k]}
+              />
+            ))}
+          </div>
+        </Row>
+      )}
+      <Row
+        label="Detections"
+        hint="Tag outlines with their ids and dashed color-blob boxes, from the camera's det/ and box/ values. Hidden while the camera sees no target or its data is more than a second old."
+      >
+        <div className="row" style={{ gap: '6px 14px', flexWrap: 'wrap' }}>
+          <label className="checkbox">
+            <input type="checkbox" checked={config.showTags !== false} onChange={(e) => setConfig({ showTags: e.target.checked })} /> Tag outlines
+          </label>
+          <label className="checkbox">
+            <input type="checkbox" checked={config.showBoxes !== false} onChange={(e) => setConfig({ showBoxes: e.target.checked })} /> Color boxes
+          </label>
+        </div>
+      </Row>
+      <Row label="Detections from" hint="Automatic draws the shown camera's own detections, or those of vision code with no camera of its own.">
+        <select className="select" value={source} onChange={(e) => setConfig({ overlaySource: e.target.value })} aria-label="Detections from">
+          <option value="">Automatic</option>
+          {sources.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+          {source && !sources.includes(source) && <option value={source}>{`${source} (not sent now)`}</option>}
+        </select>
+      </Row>
+      <Row label="Tag layout" hint="Tag sizes for the outlines. A tag that is not in the layout shows a center mark and its id.">
+        <select className="select" value={config.tagLayout ?? ''} onChange={(e) => setConfig({ tagLayout: e.target.value })} aria-label="Tag layout">
+          <option value="">{autoLayout ? `Automatic (${autoLayout})` : 'Automatic'}</option>
+          {layouts.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+        </select>
       </Row>
       <Row
         label="tx / ty / valid topics"
@@ -584,7 +810,7 @@ export const cameraWidget: WidgetDefinition<CameraConfig> = {
   type: 'camera',
   name: 'Camera',
   category: 'Field & Vision',
-  description: 'Live picture from a robot camera, a robot port, or any URL, with a crosshair, the tx/ty target, reconnect, and snapshots.',
+  description: 'Live picture from a robot camera, a robot port, or any URL, with a crosshair, the tx/ty target, tag and color-blob overlays, reconnect, and snapshots.',
   defaultSize: { w: 5, h: 4 },
   minSize: { w: 2, h: 2 },
   bodyPadding: 0,
