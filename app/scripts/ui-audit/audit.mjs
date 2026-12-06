@@ -3457,6 +3457,78 @@ async function visitWpilog(page, combo, p) {
  */
 export const VISION_TOOL_VISITS = [];
 
+// --- v2-acc: the tag map and accuracy test visits (item 7c plan S26 and the S3W11 v2-map carry) ---
+VISION_TOOL_VISITS.push(
+  { id: 'tagMap', state: 'Tool: Tag map', run: visitVisionTagMapTool },
+  { id: 'accuracyTest', state: 'Tool: Accuracy test (made-up results)', run: visitVisionAccuracyTool },
+);
+
+/** Clicks the Vision page Tools card button named `label`; throws when the card or the button is missing. */
+async function openVisionTool(page, label, kit) {
+  const found = await page
+    .waitForFunction((l) => [...document.querySelectorAll('main.page section[aria-label="Tools"] .vp-tool button')].some((b) => (b.textContent || '').trim() === l), { timeout: 8000 }, label)
+    .then(() => true)
+    .catch(() => false);
+  if (!found) throw new Error(`The Vision page Tools card has no "${label}" button`);
+  await kit.scrollToEl(page, 'main.page section[aria-label="Tools"]');
+  await page.evaluate((l) => [...document.querySelectorAll('main.page section[aria-label="Tools"] .vp-tool button')].find((b) => (b.textContent || '').trim() === l)?.click(), label);
+  await page.waitForFunction((l) => [...document.querySelectorAll('.modal[aria-modal="true"]')].some((m) => (m.querySelector('.modal-head h2')?.textContent || '').trim() === l), { timeout: 5000 }, label).catch(() => {
+    throw new Error(`"${label}" on the Tools card did not open its dialog`);
+  });
+}
+
+/** Closes the open dialog with its Done button (Escape when there is none) and waits for it to go. */
+async function closeVisionTool(page) {
+  const done = await page.evaluate(() => {
+    const b = [...document.querySelectorAll('.modal[aria-modal="true"] button')].find((x) => (x.textContent || '').trim() === 'Done');
+    b?.click();
+    return !!b;
+  });
+  if (!done) await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('.modal[aria-modal="true"]'), { timeout: 3000 });
+}
+
+/** The tag map (V22; the S3W11 v2-map carry): opened from the Tools card, captured, and closed.  Nothing is saved. */
+async function visitVisionTagMapTool(page, combo, p, kit) {
+  await openVisionTool(page, 'Tag map', kit);
+  await page.waitForFunction(() => !!document.querySelector('.modal[aria-modal="true"] canvas[role="img"]'), { timeout: 5000 }).catch(() => {
+    throw new Error('The tag map did not draw its field');
+  });
+  await kit.settle(page, 400);
+  const seen = await page.evaluate(() => document.querySelector('.modal[aria-modal="true"] canvas[role="img"]')?.getAttribute('aria-label')?.slice(0, 120) || '');
+  log(`Vision: Tag map in ${combo.label}: ${seen}`);
+  await kit.captureHere(page, combo, p, 'Tool: Tag map');
+  await closeVisionTool(page);
+}
+
+/**
+ * The accuracy test (V20): opened from the Tools card, then filled with made-up frames by accuracyAuditSeed.dev.ts
+ * (window.__kineticAccuracyTestSeed, dev builds while the audit runs) so the results table and the suggestion are laid
+ * out; captured and closed.  It never presses Ready, never exports a file, and never moves the simulated robot.
+ */
+async function visitVisionAccuracyTool(page, combo, p, kit) {
+  const state = 'Tool: Accuracy test (made-up results)';
+  await openVisionTool(page, 'Accuracy test', kit);
+  const seeded = await page.evaluate(() => (typeof window.__kineticAccuracyTestSeed === 'function' ? window.__kineticAccuracyTestSeed() : null));
+  if (!seeded) throw new Error('window.__kineticAccuracyTestSeed is missing (a production build?): the accuracy test results were not laid out');
+  await page.waitForFunction(() => document.querySelectorAll('.modal[aria-modal="true"] [data-vp="accuracy-results"] tbody tr').length > 0, { timeout: 5000 }).catch(() => {
+    throw new Error('The accuracy test did not show a results table from the made-up frames');
+  });
+  await kit.settle(page, 400);
+  const seen = await page.evaluate(() => {
+    const m = document.querySelector('.modal[aria-modal="true"]');
+    return {
+      rows: m.querySelectorAll('[data-vp="accuracy-results"] tbody tr').length,
+      states: [...m.querySelectorAll('.vp-acc-state .badge')].map((b) => (b.textContent || '').trim()).join('; '),
+      code: m.querySelector('.vp-acc-code code')?.textContent || 'no suggestion',
+    };
+  });
+  log(`Vision: Accuracy test in ${combo.label}: ${seen.rows} result rows; ${seen.states}; ${seen.code}`);
+  await kit.captureHere(page, combo, p, state);
+  await closeVisionTool(page);
+}
+// --- end v2-acc ---
+
 /**
  * Vision page (item 7c plan S13).  In the connected, idle combos: the Limelight card with the fake Limelight's status,
  * pipelines, and results (the default simulator runs FakeLimelightApi behind Kinetic's /limelight/api proxy), then the
