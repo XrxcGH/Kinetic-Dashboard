@@ -17,9 +17,18 @@ import java.util.Date;
 
 import javax.imageio.ImageIO;
 
-/** Fake Limelight MJPEG stream (multipart/x-mixed-replace, about 10 fps) drawn from the simulator state. */
+/**
+ * Fake Limelight MJPEG stream (multipart/x-mixed-replace, about 10 fps) drawn from the simulator state. With the
+ * simulated camera, each tag the Limelight reports (the same tags as the published detections) is drawn where the
+ * camera projects it: its outline (a quadrilateral, scaled from the camera's image to this 320 x 240 frame) and its
+ * id.
+ */
 final class FakeCamera implements HttpHandler {
     private static final String BOUNDARY = "kineticframe";
+    /** The frame size, pixels. */
+    static final int W = 320, H = 240;
+    /** The tag outline color. */
+    static final Color OUTLINE = new Color(0, 255, 120);
     private final KineticSim sim;
 
     FakeCamera(KineticSim sim) {
@@ -30,7 +39,7 @@ final class FakeCamera implements HttpHandler {
     public void handle(HttpUtil.Request req, OutputStream out) throws IOException {
         HttpUtil.writeHead(out, 200, "multipart/x-mixed-replace; boundary=" + BOUNDARY, -1, null);
         out.flush();
-        BufferedImage img = new BufferedImage(320, 240, BufferedImage.TYPE_INT_RGB);
+        BufferedImage img = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB);
         SimpleDateFormat fmt = new SimpleDateFormat("HH:mm:ss.SSS");
         while (true) {
             byte[] jpg = render(img, fmt);
@@ -48,6 +57,14 @@ final class FakeCamera implements HttpHandler {
     }
 
     private byte[] render(BufferedImage img, SimpleDateFormat fmt) throws IOException {
+        paint(img, fmt.format(new Date()));
+        ByteArrayOutputStream bo = new ByteArrayOutputStream(16384);
+        ImageIO.write(img, "jpg", bo);
+        return bo.toByteArray();
+    }
+
+    /** Draws one frame into {@code img} (320 x 240), with {@code clock} in the top line. */
+    void paint(BufferedImage img, String clock) {
         Graphics2D g = img.createGraphics();
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -62,6 +79,12 @@ final class FakeCamera implements HttpHandler {
             }
             double tx = sim.llTx, ty = sim.llTy, ta = sim.llTa;
             int[] ids = sim.llTagIds;
+            // --- v1-simll ---
+            FakeLimelightApi.Snapshot view = sim.llView;
+            if (view != null && sim.simCamera != null) {
+                if (view.valid) drawTags(g, view, sim.simCamera);
+            } else
+            // --- end v1-simll ---
             if (sim.llValid && ids.length > 0) {
                 int cx = (int) (160 + tx / 29.8 * 160);
                 int cy = (int) (120 - ty / 24.85 * 120);
@@ -93,14 +116,80 @@ final class FakeCamera implements HttpHandler {
             // overlay text
             g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
             g.setColor(new Color(220, 220, 220));
-            g.drawString("LIMELIGHT (SIM) " + fmt.format(new Date()), 6, 14);
+            g.drawString("LIMELIGHT (SIM) " + clock, 6, 14);
             g.drawString(sim.llValid ? String.format("tags %d, tx %.2f, ty %.2f, ta %.2f", ids.length, tx, ty, ta)
                     : "no target", 6, 232);
         } finally {
             g.dispose();
         }
-        ByteArrayOutputStream bo = new ByteArrayOutputStream(16384);
-        ImageIO.write(img, "jpg", bo);
-        return bo.toByteArray();
     }
+
+    // --- v1-simll ---
+    /**
+     * Draws each reported tag the camera measured: a dark square with a light center where the camera projects it, and
+     * its outline; then each id above its tag, or below it when another tag is in the way (kept inside the frame and
+     * clear of the top and bottom text lines).
+     */
+    static void drawTags(Graphics2D g, FakeLimelightApi.Snapshot view, SimCamera cam) {
+        int n = Math.min(view.ids.length, view.tags.length);
+        int[][] qx = new int[n][], qy = new int[n][];
+        int[] ix = new int[4], iy = new int[4];
+        double[] corners = new double[8];
+        for (int i = 0; i < n; i++) {
+            double[] row = view.tags[i];
+            if (row == null) continue;
+            System.arraycopy(row, FakeLimelightApi.ROW_CORNERS, corners, 0, 8);
+            int[] xs = new int[4], ys = new int[4];
+            if (!cam.quadInFrame(corners, W, H, xs, ys)) continue;
+            qx[i] = xs;
+            qy[i] = ys;
+            double mx = (xs[0] + xs[1] + xs[2] + xs[3]) / 4.0, my = (ys[0] + ys[1] + ys[2] + ys[3]) / 4.0;
+            for (int k = 0; k < 4; k++) {
+                ix[k] = (int) Math.round(mx + (xs[k] - mx) * 0.4);
+                iy[k] = (int) Math.round(my + (ys[k] - my) * 0.4);
+            }
+            g.setColor(new Color(20, 20, 20));
+            g.fillPolygon(xs, ys, 4);
+            g.setColor(new Color(235, 235, 235));
+            g.fillPolygon(ix, iy, 4);
+            g.setColor(OUTLINE);
+            g.setStroke(new BasicStroke(2f));
+            g.drawPolygon(xs, ys, 4);
+        }
+        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
+        int ascent = g.getFontMetrics().getAscent();
+        g.setColor(OUTLINE);
+        for (int i = 0; i < n; i++) {
+            if (qx[i] == null) continue;
+            String id = String.valueOf(view.ids[i]);
+            int tw = g.getFontMetrics().stringWidth(id);
+            int lx = Math.max(2, Math.min(W - tw - 2, min(qx[i])));
+            int above = min(qy[i]) - 4, below = max(qy[i]) + ascent + 3;
+            int ly = !labelClear(lx, above, tw, ascent, qx, qy, i) && labelClear(lx, below, tw, ascent, qx, qy, i)
+                    ? below : above;
+            g.drawString(id, lx, Math.max(16 + ascent, Math.min(H - 14, ly)));
+        }
+    }
+
+    /** True when a label's box (baseline {@code ly}) is inside the frame and clear of every other tag's outline. */
+    private static boolean labelClear(int lx, int ly, int tw, int ascent, int[][] qx, int[][] qy, int self) {
+        int top = ly - ascent, bottom = ly + 2, right = lx + tw;
+        if (top < 16 || bottom > H - 12) return false;
+        for (int j = 0; j < qx.length; j++) {
+            if (j == self || qx[j] == null) continue;
+            if (right >= min(qx[j]) - 2 && lx <= max(qx[j]) + 2 && bottom >= min(qy[j]) - 2 && top <= max(qy[j]) + 2) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static int min(int[] v) {
+        return Math.min(Math.min(v[0], v[1]), Math.min(v[2], v[3]));
+    }
+
+    private static int max(int[] v) {
+        return Math.max(Math.max(v[0], v[1]), Math.max(v[2], v[3]));
+    }
+    // --- end v1-simll ---
 }

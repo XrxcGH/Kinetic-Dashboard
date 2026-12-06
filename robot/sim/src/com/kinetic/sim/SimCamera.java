@@ -1,5 +1,16 @@
 package com.kinetic.sim;
 
+import com.kinetic.auto.KineticFrames;
+import com.kinetic.core.Json;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.Random;
 
 /**
@@ -269,6 +280,189 @@ public final class SimCamera {
         }
         return Math.abs(a) / 2;
     }
+
+    // --- v1-simll ---
+    /** The format of a tag layout file ({@code app/src/field/tagLayouts/*.json}). */
+    public static final String TAG_LAYOUT_FORMAT = "kinetic.tagLayout/1";
+    /** A layout's {@code frame.convention} for the DECODE frame, which Kinetic's {@code ftc} frame already is. */
+    public static final String DECODE_CONVENTION = "decode";
+    /** The largest tag layout file read, in bytes. */
+    static final int MAX_LAYOUT_BYTES = 1024 * 1024;
+
+    /** The posed tags of a tag layout file, converted to the sim's Pedro frame. */
+    public static final class Layout {
+        /** The layout's name (or id, or the file name). */
+        public final String name;
+        /** Its tags that have a field pose, in the Pedro frame (inches); empty when none has one. */
+        public final Tag[] tags;
+        /** How many of its tags have no field pose (and were skipped). */
+        public final int skipped;
+        /** True when its poses were turned 180 degrees into Kinetic's {@code ftc} frame (see {@link #turnsLayout}). */
+        public final boolean turned;
+
+        Layout(String name, Tag[] tags, int skipped, boolean turned) {
+            this.name = name;
+            this.tags = tags;
+            this.skipped = skipped;
+            this.turned = turned;
+        }
+    }
+
+    /**
+     * True when a layout's poses must be turned 180 degrees about +Z to land in Kinetic's {@code ftc} frame. Kinetic's
+     * {@code ftc} frame ({@link KineticFrames}) has +X toward the audience wall: a robot at (0, 0) with heading 0 faces
+     * the audience. That is the DECODE frame (its goals are at negative X, away from the audience). CENTERSTAGE and
+     * INTO THE DEEP put the audience at negative X (their audience wall tags are at x = -70.25), so a layout without
+     * the {@value #DECODE_CONVENTION} convention is turned.
+     *
+     * @param convention the layout's {@code frame.convention}, or null
+     */
+    public static boolean turnsLayout(String convention) {
+        return !DECODE_CONVENTION.equals(convention);
+    }
+
+    /**
+     * The outward normal (the way the tag faces) of an SDK tag orientation quaternion (w, x, y, z): the tag frame has x
+     * to the right, y down, and z into the tag, so the normal is the tag's -z axis in the field frame. Returns
+     * {x, y, z}.
+     */
+    public static double[] tagNormal(double qw, double qx, double qy, double qz) {
+        double n = Math.sqrt(qw * qw + qx * qx + qy * qy + qz * qz);
+        if (!(n > 1e-12)) return new double[]{1, 0, 0};
+        qw /= n;
+        qx /= n;
+        qy /= n;
+        qz /= n;
+        return new double[]{-2 * (qx * qz + qw * qy), -2 * (qy * qz - qw * qx), -(1 - 2 * (qx * qx + qy * qy))};
+    }
+
+    /**
+     * Reads a tag layout file (UTF-8 JSON, {@value #TAG_LAYOUT_FORMAT}) with {@link #parseLayout}.
+     *
+     * @throws IOException when the file cannot be read or is larger than 1 MB
+     * @throws IllegalArgumentException when it is not a tag layout (the message says why)
+     */
+    public static Layout loadLayout(File f, double fieldIn) throws IOException {
+        if (!f.isFile()) throw new IOException("there is no file " + f.getPath());
+        if (f.length() > MAX_LAYOUT_BYTES) throw new IOException(f.getPath() + " is larger than 1 MB");
+        ByteArrayOutputStream buf = new ByteArrayOutputStream((int) Math.max(16, f.length()));
+        InputStream in = new FileInputStream(f);
+        try {
+            byte[] chunk = new byte[8192];
+            int k;
+            while ((k = in.read(chunk)) > 0) buf.write(chunk, 0, k);
+        } finally {
+            in.close();
+        }
+        String name = f.getName().replaceFirst("\\.json$", "");
+        return parseLayout(new String(buf.toByteArray(), "UTF-8"), fieldIn, name);
+    }
+
+    /**
+     * The tags of a tag layout ({@value #TAG_LAYOUT_FORMAT}: inches, the FTC frame, each pose the SDK quaternion qw,
+     * qx, qy, qz) that have a field pose, converted to the Pedro frame of a field {@code fieldIn} inches across with
+     * {@link KineticFrames#toPedro} and {@link KineticFrames#rotationToPedro} (after the turn {@link #turnsLayout}
+     * decides). Tags with a null pose are skipped and counted.
+     *
+     * @param fallbackName the name used when the layout has neither a name nor an id
+     * @throws IllegalArgumentException when the text is not a tag layout (the message says why)
+     */
+    @SuppressWarnings("unchecked")
+    public static Layout parseLayout(String json, double fieldIn, String fallbackName) {
+        Map<String, Object> root;
+        try {
+            root = Json.parseObject(json);
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("it is not JSON (" + e.getMessage() + ")");
+        }
+        if (!TAG_LAYOUT_FORMAT.equals(root.get("format"))) {
+            throw new IllegalArgumentException("its format is not " + TAG_LAYOUT_FORMAT);
+        }
+        Object units = root.get("units");
+        if (units != null && !"inches".equals(units)) {
+            throw new IllegalArgumentException("its units are " + units + ", and the simulator reads inches");
+        }
+        String name = root.get("name") instanceof String ? (String) root.get("name")
+                : root.get("id") instanceof String ? (String) root.get("id") : fallbackName;
+        Object frame = root.get("frame");
+        String convention = frame instanceof Map ? Json.str((Map<String, Object>) frame, "convention") : null;
+        boolean turned = turnsLayout(convention);
+        Object list = root.get("tags");
+        if (!(list instanceof List)) throw new IllegalArgumentException("it has no tags list");
+        List<Tag> tags = new ArrayList<Tag>();
+        int skipped = 0;
+        for (Object o : (List<Object>) list) {
+            if (!(o instanceof Map)) throw new IllegalArgumentException("a tag is not an object");
+            Map<String, Object> t = (Map<String, Object>) o;
+            Double id = Json.num(t, "id"), size = Json.num(t, "size");
+            if (id == null || size == null || !(size > 0)) {
+                throw new IllegalArgumentException("each tag needs an id and a size in inches");
+            }
+            Object pose = t.get("pose");
+            if (!(pose instanceof Map)) {
+                skipped++;
+                continue;
+            }
+            Map<String, Object> p = (Map<String, Object>) pose;
+            double[] v = new double[7];
+            String[] keys = {"x", "y", "z", "qw", "qx", "qy", "qz"};
+            for (int i = 0; i < keys.length; i++) {
+                Double d = Json.num(p, keys[i]);
+                if (d == null || Double.isNaN(d) || Double.isInfinite(d)) {
+                    throw new IllegalArgumentException("tag " + id.intValue() + " has no pose " + keys[i]);
+                }
+                v[i] = d;
+            }
+            tags.add(toPedroTag(id.intValue(), v, size, turned, fieldIn));
+        }
+        return new Layout(name, tags.toArray(new Tag[0]), skipped, turned);
+    }
+
+    /** One layout tag ({x, y, z, qw, qx, qy, qz} in the FTC frame) as a {@link Tag} in the Pedro frame. */
+    static Tag toPedroTag(int id, double[] v, double size, boolean turned, double fieldIn) {
+        double x = v[0], y = v[1];
+        double[] n = tagNormal(v[3], v[4], v[5], v[6]);
+        if (turned) {
+            x = -x;
+            y = -y;
+            n[0] = -n[0];
+            n[1] = -n[1];
+        }
+        double[] p = KineticFrames.toPedro(KineticFrames.FTC, fieldIn, x, y);
+        double flat = Math.hypot(n[0], n[1]);
+        double nx = 0, ny = 0;
+        if (flat > 1e-9) {
+            double yaw = Math.toRadians(KineticFrames.rotationToPedro(KineticFrames.FTC,
+                    Math.toDegrees(Math.atan2(n[1], n[0]))));
+            nx = flat * Math.cos(yaw);
+            ny = flat * Math.sin(yaw);
+        }
+        return new Tag(id, p[0], p[1], v[2], nx, ny, n[2], size);
+    }
+
+    /**
+     * The image corners {u0, v0, ..., u3, v3} of an observation scaled to a {@code frameW} x {@code frameH} picture of
+     * this camera's image (the fake stream draws them on its 320 x 240 frame), rounded to whole pixels into {@code xs}
+     * and {@code ys}. Returns false when a corner is behind the camera (leaving them) or when the whole quad lies
+     * outside the frame (nothing of it would show).
+     */
+    public boolean quadInFrame(double[] corners, int frameW, int frameH, int[] xs, int[] ys) {
+        double sx = frameW / (double) widthPx, sy = frameH / (double) heightPx;
+        for (int k = 0; k < 4; k++) {
+            if (Double.isNaN(corners[2 * k]) || Double.isNaN(corners[2 * k + 1])) return false;
+        }
+        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+        for (int k = 0; k < 4; k++) {
+            xs[k] = (int) Math.round(corners[2 * k] * sx);
+            ys[k] = (int) Math.round(corners[2 * k + 1] * sy);
+            minX = Math.min(minX, xs[k]);
+            maxX = Math.max(maxX, xs[k]);
+            minY = Math.min(minY, ys[k]);
+            maxY = Math.max(maxY, ys[k]);
+        }
+        return maxX >= 0 && minX < frameW && maxY >= 0 && minY < frameH;
+    }
+    // --- end v1-simll ---
 
     @Override
     public String toString() {
