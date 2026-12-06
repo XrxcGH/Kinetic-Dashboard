@@ -255,6 +255,17 @@ export interface CameraInfo {
    * second, image width in pixels, and JPEG quality (1-100).  Absent = not reported (a URL proxy or an older robot).
    */
   stream?: CameraStreamCaps;
+  /** What the robot served for this camera in the last second (hello = a snapshot on connect; GET /api/info = current). */
+  live?: CameraLiveCounters;
+}
+/**
+ * CameraInfo.live: fps is the highest frame rate among the viewers, kbps the sum of their data rates (kilobits per
+ * second), and viewers the open connections.  Absent on older robots and for cameras the robot does not serve itself.
+ */
+export interface CameraLiveCounters {
+  fps: number;
+  kbps: number;
+  viewers: number;
 }
 /** CameraInfo.stream: each cap is absent when the robot does not report it. */
 export interface CameraStreamCaps {
