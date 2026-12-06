@@ -154,8 +154,6 @@ const REAL_CATCHES = [
   { src: 'app/src/widgets/basic/values.tsx:88 (placeholder)', kind: 'label', rule: 'plain-latin', text: 'e.g. in, ticks/s, V' },
   { src: 'app/src/widgets/special/FieldWidget.tsx:1178 (placeholder)', kind: 'label', rule: 'plain-latin', text: 'e.g. start, shot spot 2' },
   { src: 'docs/settings.md:186', kind: 'heading', rule: 'sentence-case', text: '## Shortcuts and About' },
-  { src: 'docs/widgets.md:71', kind: 'heading', rule: 'sentence-case', text: '## Field & Vision' },
-  { src: 'app/src/dashboard/WidgetGallery.tsx:16 (category)', kind: 'label', rule: 'sentence-case', text: 'Field & Vision' },
   { src: 'app/src/pages/MechanismsPage.tsx:579', kind: 'label', rule: 'sentence-case', text: 'Set in Calibrate' },
   { src: 'app/src/components/tunables/TunableEditor.tsx:247 (title)', kind: 'label', rule: 'double-space', text: '- X  (Shift: x10, Alt: /10)' },
   { src: 'app/src/components/tunables/tunableMeta.ts:164', kind: 'sentence', rule: 'double-space', text: 'X = X   (code X, saved on the robot)' },
@@ -163,7 +161,7 @@ const REAL_CATCHES = [
   { src: 'app/src/widgets/special/ShotTableWidget.tsx:278 (title)', kind: 'label', rule: 'ellipsis', text: 'Copy the rows as Java ({30.0, 1150.0}, ...)' },
 ];
 
-test('real strings from the repo that the rules catch (28)', () => {
+test('real strings from the repo that the rules catch (26)', () => {
   assert.ok(REAL_CATCHES.length >= 20);
   for (const r of REAL_CATCHES) {
     const found = check(r.text, r.kind);

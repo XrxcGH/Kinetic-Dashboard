@@ -19,6 +19,7 @@ STUBS="$ROBOT/sdkstubs"
 excluded_reason() {
   case "$1" in
     KineticAutoExample.java) echo "needs com.kinetic.ftc.KineticAutoOpMode, the goBILDA Pinpoint driver, and the SDK navigation types" ;;
+    KineticVisionExample.java) echo "needs the SDK vision types (Limelight3A, VisionPortal, AprilTagProcessor, ColorBlobLocatorProcessor), which the stubs do not have" ;;
     *) echo "" ;;
   esac
 }

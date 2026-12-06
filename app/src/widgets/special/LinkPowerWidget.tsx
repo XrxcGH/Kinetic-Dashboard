@@ -19,6 +19,7 @@ import { hubDevices } from '../../robot/hubs';
 import { BROWNOUT_V } from '../../robot/powerLimits';
 import { LINK_LATENCY_KEY, type LinkSummary } from '../../robot/linkStats';
 import { formatNumber, leafName } from '../../lib/format';
+import { navigate } from '../../lib/nav';
 import { useBoxSize } from '../../components/diag/useBoxSize';
 import { Row } from '../../components/pickers';
 import { InlineState, Stat } from '../../components/panelKit';
@@ -140,15 +141,18 @@ function useVisionLink(): VisionReading[] {
 const VISION_WORDS: Record<VisionReading['role'], string> = { fps: 'Frame rate', latencyMs: 'Latency', visionCaptureAge: 'Capture age' };
 
 function VisionRow({ readings }: { readings: VisionReading[] }) {
-  // "Open vision health" joins this row once VISION-TOOLS-SPEC's Health card (V12) exists.
+  // "Open vision health" opens the Vision page at its Health card (VISION-TOOLS-SPEC §4.5, item 7c S17).
   return (
-    <div className="hint" role="group" aria-label="Vision link" style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 12px', minWidth: 0 }}>
+    <div className="hint" role="group" aria-label="Vision link" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 12px', minWidth: 0 }}>
       <span style={{ fontWeight: 600, color: 'var(--text)' }}>Vision link</span>
       {readings.map((r) => (
         <span key={r.role} className="mono" title={r.topic}>
           {VISION_WORDS[r.role]} {formatNumber(Math.round(r.value * 10) / 10, r.value % 1 ? 1 : 0)} {r.units}
         </span>
       ))}
+      <button type="button" className="btn ghost small" onClick={() => navigate('vision', { focus: 'health' })} title="The Vision page's Health card: capture age, frame rate, and camera hints">
+        Open vision health
+      </button>
     </div>
   );
 }

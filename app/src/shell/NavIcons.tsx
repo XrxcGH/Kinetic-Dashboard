@@ -72,6 +72,14 @@ const NAV_ICONS: Record<string, ReactNode> = {
       <circle {...F} cx="8" cy="8" r="0.9" />
     </>
   ),
+  // Vision: an eye.
+  vision: (
+    <>
+      <path {...S} d="M1.8 8c1.5-2.7 3.6-4.2 6.2-4.2s4.7 1.5 6.2 4.2c-1.5 2.7-3.6 4.2-6.2 4.2S3.3 10.7 1.8 8z" />
+      <circle {...S} cx="8" cy="8" r="2" />
+      <circle {...F} cx="8" cy="8" r="0.7" />
+    </>
+  ),
   // Autos & Field: a path between two points on the field.
   autos: (
     <>

@@ -1,0 +1,255 @@
+/* The Vision page (pages/VisionPage.tsx) and its cards (pages/vision/*): vp- prefix. */
+
+/* One column below 1280 px, two from 1280 px up; a wide card spans both. */
+.vp-grid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+@media (min-width: 1280px) {
+  .vp-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.vp-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.vp-wide {
+  grid-column: 1 / -1;
+}
+
+/* Limelight card */
+.vp-ll {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.vp-ll-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  align-items: start;
+}
+.vp-ll-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.vp-ll-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.vp-ll-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.vp-ll-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+.vp-ll-state > .sp-inline-state {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.vp-ll-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vp-pipes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vp-pipe {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--panel-2);
+}
+.vp-pipe.active {
+  border-color: var(--go);
+}
+.vp-pipe-index {
+  min-width: 1.6em;
+  text-align: center;
+  font-weight: 600;
+}
+.vp-pipe-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.vp-pipe-desc {
+  overflow-wrap: anywhere;
+}
+
+.vp-table-box {
+  max-height: 260px;
+}
+.vp-table th,
+.vp-table td {
+  padding: 8px 10px;
+  white-space: nowrap;
+}
+
+/* Tools card */
+.vp-tools {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vp-tool {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+.vp-tool .hint {
+  overflow-wrap: anywhere;
+}
+
+/* Cameras, Detections, and Health cards (item 7c S17) */
+.vp-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.vp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.vp-pick {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+.vp-pick .select {
+  max-width: 100%;
+}
+.vp-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.vp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: var(--text);
+}
+.vp-cams,
+.vp-health {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vp-cam,
+.vp-health-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--panel-2);
+}
+.vp-cam-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+.vp-cam-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.vp-hints {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vp-hint {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.vp-hint > svg {
+  margin-top: 2px;
+}
+.vp-hint > span {
+  overflow-wrap: anywhere;
+}
+.vp-hint-tag {
+  font-weight: 600;
+  color: var(--text);
+}
+/* Not current: the rows stay readable (text keeps AA contrast); the badge above says why, in words. */
+.vp-stale {
+  border-style: dashed;
+}
+.vp-focus {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--radius);
+}
+.vp-focus:focus {
+  outline: none;
+}
+.vp-focus:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+/* The S17 cards' stat tiles: wide enough for "Dropped frames" and "Not reported"; the words wrap rather than cut. */
+.sp-stats.dense.vp-stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+}
+.vp-stats .sp-stat .k,
+.vp-stats .sp-stat .v {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}

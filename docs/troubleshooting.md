@@ -126,9 +126,26 @@ Kinetic on a Mac (Apple Silicon or Intel) builds and deploys with the same tools
 ## No camera image
 
 - **Limelight 3A**: it must be plugged into the Control Hub (the blue USB 3 port), show a green light, and be in the **active hardware configuration**: Kinetic adds the Limelight camera only then (check the **Hardware** page). Kinetic shows the stream through the robot (`/camera/limelight`). If the Limelight UI does not open on **Robot Web Apps**, try the direct address with the Limelight plugged into the laptop's USB instead. With Panels' or FTC Dashboard's Limelight proxy in your code, that tool may serve the Limelight UI instead of Kinetic (see [Running alongside other tools](integrations.md#running-alongside-other-tools)).
-- **USB webcam** (VisionPortal or the AprilTag processor): Kinetic cannot show its image yet. Send what it detects as topics, and see the image in the Driver Station's camera preview or FTC Dashboard. See [Cameras](robot-api.md#cameras).
+- **USB webcam** (VisionPortal or the AprilTag processor): there is **no webcam image yet**: Kinetic cannot show it. Send what it detects as topics, and see the image in the Driver Station's camera preview or FTC Dashboard. See [Streams and bandwidth](vision.md#streams-and-bandwidth) and [Cameras](robot-api.md#cameras).
 - **Another MJPEG camera**: register it with `Kinetic.camera("Name", url)`, and if it is not the robot's first camera, set the Camera widget's source to a custom URL. See [Cameras](robot-api.md#cameras).
 - **No camera**: nothing to fix. Delete the Camera card if you do not need it.
+
+## The Vision page's Limelight card does not show the Limelight
+
+The card asks the Limelight through the robot, so its title says which step failed. See the [Limelight REST proxy](protocol.md#limelight-rest-proxy) for the status codes behind them.
+
+| The card says | What it means | What to do |
+|---|---|---|
+| **No Limelight proxy on this robot** | The robot answered 404: its Kinetic library is older than the proxy. | Update the Kinetic library in the robot code and deploy again. |
+| **Limelight proxy is off** | The robot has no Limelight 3A to forward to, competition mode is on, or the Limelight did not answer in time. | Check that the Limelight is in the active hardware configuration, plugged into the Control Hub's blue USB 3 port, and showing a green light. Turn competition mode off. |
+| **Competition mode is on** | Kinetic sends nothing to the Limelight in competition mode. | Turn competition mode off in the app, for practice only. |
+| **The robot refused the request** | The request is not on the proxy's list, or it did not come from the Kinetic app. | Use the card's own buttons. A web page or script on another origin cannot switch pipelines. |
+| **The robot did not answer** or **in time** | The robot is slow or disconnected. | Check the connection. **Try again** reads it once more. |
+| Pipeline list or results say **try again in a moment** | Another request to the same path was still running (another Kinetic window on the same robot, for example). | Wait a moment: the card keeps its last good answer. |
+
+**MegaTag 2 is missing**: the Limelight's MegaTag 2 pose needs the robot heading every loop. Call `limelight.updateRobotOrientation(yawDegrees)` each loop before you read the result (see [MegaTag 1 and MegaTag 2](vision.md#megatag-1-and-megatag-2)).
+
+**The Detections card is empty or says Not current**: the robot code must send per-tag values (`KineticAdapters.aprilTags`, or `Kinetic.vision(name).detection(...)`), and the camera must see a target. The values stay on the card for a second after the camera loses it.
 
 ## Panels' plugins did not load
 

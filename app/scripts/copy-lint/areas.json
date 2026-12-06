@@ -53,6 +53,8 @@
       "globs": [
         "app/src/pages/{DriverPage,ControllersPage,TestDayPage,PracticePage,AutosPage,ShooterPage}.tsx",
         "app/src/pages/{driver,testday,autos,shooter}/**",
+        "app/src/pages/VisionPage.tsx",
+        "app/src/pages/vision/**",
         "app/src/controllers/**",
         "app/src/practice/**"
       ]
@@ -123,7 +125,7 @@
       "step": "6 S16",
       "wave": "B2",
       "title": "Docs: train A and B guides",
-      "globs": ["docs/{drive-tuning,hardware,tuning,shooter-vision,test-day,mechanisms,practice-match,seasons}.md"]
+      "globs": ["docs/{drive-tuning,hardware,tuning,shooter-vision,test-day,mechanisms,practice-match,seasons,vision}.md"]
     },
     {
       "id": "doc-meta",
