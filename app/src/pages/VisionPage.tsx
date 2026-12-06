@@ -9,6 +9,9 @@ import { NotConnected } from '../components/notConnected';
 import { useVisionSources, type VisionSources } from './vision/visionSources';
 import { VISION_TOOLS } from './vision/tools';
 import LimelightCard from './vision/LimelightCard';
+import StreamCard from './vision/StreamCard';
+import DetectionsCard from './vision/DetectionsCard';
+import HealthCard from './vision/HealthCard';
 import '../components/panelKit.css';
 import './vision/vision.css';
 
@@ -25,6 +28,9 @@ interface VisionCardDef {
 const CARDS: VisionCardDef[] = [
   // In competition mode the Limelight card stays, to say that its proxy is off.
   { id: 'limelight', show: (s) => s.limelight || s.blocked, Component: LimelightCard, wide: true },
+  { id: 'cameras', show: (s) => s.cameras, Component: StreamCard },
+  { id: 'detections', show: (s) => s.detections, Component: DetectionsCard, wide: true },
+  { id: 'health', show: (s) => s.cameras, Component: HealthCard },
 ];
 
 function ToolsCard() {

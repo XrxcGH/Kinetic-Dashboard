@@ -130,3 +130,126 @@
 .vp-tool .hint {
   overflow-wrap: anywhere;
 }
+
+/* Cameras, Detections, and Health cards (item 7c S17) */
+.vp-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.vp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.vp-pick {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+.vp-pick .select {
+  max-width: 100%;
+}
+.vp-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.vp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: var(--text);
+}
+.vp-cams,
+.vp-health {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vp-cam,
+.vp-health-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--panel-2);
+}
+.vp-cam-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+.vp-cam-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.vp-hints {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vp-hint {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.vp-hint > svg {
+  margin-top: 2px;
+}
+.vp-hint > span {
+  overflow-wrap: anywhere;
+}
+.vp-hint-tag {
+  font-weight: 600;
+  color: var(--text);
+}
+/* Not current: the rows stay readable (text keeps AA contrast); the badge above says why, in words. */
+.vp-stale {
+  border-style: dashed;
+}
+.vp-focus {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--radius);
+}
+.vp-focus:focus {
+  outline: none;
+}
+.vp-focus:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+/* The S17 cards' stat tiles: wide enough for "Dropped frames" and "Not reported"; the words wrap rather than cut. */
+.sp-stats.dense.vp-stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+}
+.vp-stats .sp-stat .k,
+.vp-stats .sp-stat .v {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}

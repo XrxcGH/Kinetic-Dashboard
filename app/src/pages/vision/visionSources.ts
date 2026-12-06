@@ -37,6 +37,12 @@ export function hasLimelight(topics: TopicMap, cameras: readonly NamedCamera[], 
   return Object.keys(topics).some((n) => /^limelight\//i.test(n));
 }
 
+/** Whether the robot publishes per-detection arrays: any "<name>/det/id" topic (KineticVision.detection). */
+export function hasDetectionTopics(topics: TopicMap): boolean {
+  for (const name in topics) if (/\/det\/id$/.test(name)) return true;
+  return false;
+}
+
 /** Whether the Vision page applies: any vision-role topic, or any robot camera. */
 export function visionPageRelevant(topics: TopicMap, cameras: readonly NamedCamera[]): boolean {
   return cameras.length > 0 || hasVisionRoleTopic(topics);
@@ -84,6 +90,7 @@ function subscribeSeen(l: () => void) {
 // The topic checks run on the topic list, which changes far less often than the values: cached per topic map.
 const roleMemo = new WeakMap<object, boolean>();
 const llMemo = new WeakMap<object, boolean>();
+const detMemo = new WeakMap<object, boolean>();
 function rolesOf(s: RobotStore): boolean {
   let hit = roleMemo.get(s.topics);
   if (hit === undefined) roleMemo.set(s.topics, (hit = hasVisionRoleTopic(s.topics)));
@@ -92,6 +99,12 @@ function rolesOf(s: RobotStore): boolean {
 function limelightTopicsOf(s: RobotStore): boolean {
   let hit = llMemo.get(s.topics);
   if (hit === undefined) llMemo.set(s.topics, (hit = hasLimelight(s.topics, [], s.devices?.devices ?? [])));
+  return hit;
+}
+
+function detectionsOf(s: RobotStore): boolean {
+  let hit = detMemo.get(s.topics);
+  if (hit === undefined) detMemo.set(s.topics, (hit = hasDetectionTopics(s.topics)));
   return hit;
 }
 
@@ -104,6 +117,13 @@ export interface VisionSources {
   live: boolean;
   /** Competition mode is on: Kinetic makes no robot requests. */
   blocked: boolean;
+  /**
+   * Live, and the robot lists a camera or publishes a vision-role topic (vision code whose webcam has no stream yet):
+   * the Cameras and Health cards' rule.
+   */
+  cameras: boolean;
+  /** Live, and the robot publishes per-detection arrays ("<name>/det/id"): the Detections card's rule. */
+  detections: boolean;
 }
 
 /** What this robot has for the Vision page.  `watchCameras` keeps the robot's camera list fresh (the page itself). */
@@ -111,6 +131,7 @@ export function useVisionSources(watchCameras = false): VisionSources {
   const live = useRobot((s) => s.status === 'connected' && s.source === 'live' && s.topicsListed);
   const roles = useRobot((s) => (s.status === 'connected' && s.topicsListed ? rolesOf(s) : false));
   const llTopics = useRobot((s) => (s.status === 'connected' && s.topicsListed ? limelightTopicsOf(s) : false));
+  const detTopics = useRobot((s) => (s.status === 'connected' && s.topicsListed ? detectionsOf(s) : false));
   const blocked = useRobot(robotRequestsBlocked);
   const cameras = useRobotCameras(watchCameras);
   const remembered = useSyncExternalStore(subscribeSeen, () => seen);
@@ -119,9 +140,11 @@ export function useVisionSources(watchCameras = false): VisionSources {
     if (now != null) setSeen(now);
   }, [now]);
   const limelight = live && (llTopics || hasLimelight({}, cameras));
+  const hasCameras = now === true;
+  const detections = live && detTopics;
   return useMemo(
-    () => ({ relevant: visionRelevance(now, remembered), limelight, live, blocked }),
-    [now, remembered, limelight, live, blocked],
+    () => ({ relevant: visionRelevance(now, remembered), limelight, live, blocked, cameras: hasCameras, detections }),
+    [now, remembered, limelight, live, blocked, hasCameras, detections],
   );
 }
 

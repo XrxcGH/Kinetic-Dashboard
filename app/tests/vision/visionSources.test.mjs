@@ -27,7 +27,7 @@ const hook = [
 ].join('\n');
 register('data:text/javascript,' + encodeURIComponent(hook));
 
-const { hasVisionRoleTopic, hasLimelight, visionPageRelevant, visionRelevance } = await import('../../src/pages/vision/visionSources.ts');
+const { hasVisionRoleTopic, hasLimelight, hasDetectionTopics, visionPageRelevant, visionRelevance } = await import('../../src/pages/vision/visionSources.ts');
 const { VISION_ROLES } = await import('../../src/robot/roles.ts');
 
 const topic = (meta) => ({ type: 'number', ...(meta ? { meta } : {}) });
@@ -75,6 +75,40 @@ test('hasLimelight: a Limelight camera, Limelight/ topics, or a Limelight 3A in 
   assert.equal(hasLimelight({}, [], [{ type: 'Limelight' }]), true);
   assert.equal(hasLimelight({}, [], [{ type: 'Other', className: 'com.qualcomm.hardware.limelightvision.Limelight3A' }]), true);
   assert.equal(hasLimelight({ 'FrontCam/tx': topic({ role: 'tx', group: 'FrontCam' }) }, [{ name: 'Webcam 1' }]), false);
+});
+
+test('hasDetectionTopics: any "<name>/det/id" topic (the Detections card rule), not other det/ or box/ names', () => {
+  assert.equal(hasDetectionTopics({ 'Limelight/det/id': topic({ group: 'Limelight/detections' }) }), true);
+  assert.equal(hasDetectionTopics({ 'Front Cam/det/id': topic() }), true);
+  assert.equal(hasDetectionTopics({ 'Limelight/det/x': topic(), 'Blobs/box/cx': topic() }), false, 'det/id decides');
+  assert.equal(hasDetectionTopics({ 'det/id': topic() }), false, 'a name is needed before det/');
+  assert.equal(hasDetectionTopics({}), false);
+});
+
+test('VisionSources keeps its fields and rules and adds cameras and detections (the S17 cards read them)', () => {
+  const src = read('pages/vision/visionSources.ts');
+  const iface = src.slice(src.indexOf('export interface VisionSources'), src.indexOf('}', src.indexOf('export interface VisionSources')));
+  for (const f of ['relevant', 'limelight', 'live', 'blocked', 'cameras', 'detections']) assert.match(iface, new RegExp(`\\n\\s*${f}: boolean;`), f);
+  assert.match(src, /const limelight = live && \(llTopics \|\| hasLimelight\(\{\}, cameras\)\);/, 'the Limelight rule is unchanged');
+  assert.match(src, /relevant: visionRelevance\(now, remembered\)/, 'the relevance rule is unchanged');
+  assert.match(src, /const hasCameras = now === true;/, 'cameras: live with a camera or a vision-role topic');
+  assert.match(src, /const detections = live && detTopics;/, 'detections: live with det\/id topics');
+  const page = read('pages/VisionPage.tsx');
+  const order = ['limelight', 'cameras', 'detections', 'health'].map((id) => page.indexOf(`{ id: '${id}'`));
+  assert.ok(order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1])), 'card order: limelight, cameras, detections, health');
+  assert.match(page, /\{ id: 'cameras', show: \(s\) => s\.cameras, Component: StreamCard \}/);
+  assert.match(page, /\{ id: 'detections', show: \(s\) => s\.detections, Component: DetectionsCard, wide: true \}/);
+  assert.match(page, /\{ id: 'health', show: \(s\) => s\.cameras, Component: HealthCard \}/);
+});
+
+test('the Link and power Vision row opens the Health card, which reads the focus param', () => {
+  const link = read('widgets/special/LinkPowerWidget.tsx');
+  assert.match(link, /navigate\('vision', \{ focus: 'health' \}\)/);
+  assert.ok(link.includes('Open vision health'));
+  const health = read('pages/vision/HealthCard.tsx');
+  assert.match(health, /params\.focus !== 'health'/);
+  assert.match(health, /scrollIntoView\(/);
+  assert.match(health, /\.focus\(\{ preventScroll: true \}\)/);
 });
 
 // ------------------------------------------------------------------------------------------------ pages/index.ts
