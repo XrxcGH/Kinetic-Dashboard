@@ -1260,3 +1260,124 @@ rect.dt-dg-loc {
   outline-offset: 2px;
 }
 /* --- end d2-ui --- */
+
+/* --- d2-rr2 (item 10 S42b): the Road Runner import (ImportPanel.tsx) --- */
+.dt-import-offer {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--accent-soft);
+}
+.dt-import-offer > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.dt-import-offer-text {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dt-import-offer-text > .dt-sub-title {
+  margin: 0;
+}
+/* Even rhythm under the offer: the step body's gap alone separates it from the test list's title. */
+.dt-import-offer + .dt-run .dt-testlist > .dt-sub-title:first-child {
+  margin-top: 0;
+}
+.dt-import {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.dt-import-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.dt-import-head > .dt-body-title {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dt-import-kinds,
+.dt-import-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dt-import-kinds .dt-checkline > span,
+.dt-import-groups .dt-checkline > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dt-import-host {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.dt-import-host > .dt-field {
+  flex: 1 1 220px;
+}
+.dt-import-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.dt-import-error > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--stop);
+}
+.dt-import-error > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dt-import-carried {
+  margin: 0;
+}
+.dt-import-file {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dt-import-plots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: var(--space-3);
+  min-width: 0;
+}
+.dt-import-plot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+}
+.dt-import-plot > figcaption {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

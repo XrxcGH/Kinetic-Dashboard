@@ -53,6 +53,8 @@ export interface AcceptedValue {
   time: number;
   /** Typed by the student (rr1 FEEDBACK, Kinetic gains), not measured. */
   typed?: boolean;
+  /** Where the value came from when it is not a test run ("Setup" for Pedro 2.x's typed robot mass); shown in Apply. */
+  source?: string;
 }
 
 /** What happened to one target in Apply. */
@@ -262,6 +264,25 @@ export const drivePage = {
       },
       testActive,
     );
+  },
+  /**
+   * Values typed outside a test (Pedro 2.x's robot mass on Setup): they join the accepted values for Apply, but mark no
+   * test done and give no order.ts result.
+   */
+  acceptTyped(values: readonly Omit<AcceptedValue, 'time' | 'typed'>[], testActive: boolean): void {
+    const s = useDrivePage.getState();
+    const time = Date.now();
+    const acceptedValues = { ...s.acceptedValues };
+    for (const v of values) acceptedValues[v.key] = { ...v, time, typed: true };
+    drivePage.update({ acceptedValues, accepted: Object.keys(acceptedValues).length }, testActive);
+  },
+  /** Drops one accepted value (a typed value the student cleared). */
+  dropAccepted(key: string, testActive: boolean): void {
+    const s = useDrivePage.getState();
+    if (!s.acceptedValues[key]) return;
+    const acceptedValues = { ...s.acceptedValues };
+    delete acceptedValues[key];
+    drivePage.update({ acceptedValues, accepted: Object.keys(acceptedValues).length }, testActive);
   },
   /** Records an apply, read, or write for one target; the first value seen before Kinetic changed it stays (Revert). */
   logTarget(id: string, patch: Partial<TargetLog>): void {

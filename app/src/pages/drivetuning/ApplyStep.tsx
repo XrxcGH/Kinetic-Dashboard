@@ -14,7 +14,6 @@ import { navigate } from '../../lib/nav';
 import { errorText } from '../../lib/text';
 import { testSession, useTestSession } from '../../robot/testSession';
 import { TEST_LABELS } from '../../tuning/drive/order';
-import { TARGET_MAPS } from '../../tuning/drive/profiles';
 import { targetsFor, toTestValueTarget, type DriveTarget } from '../../tuning/drive/targetMap';
 import {
   APPLIES_SHORT,
@@ -37,6 +36,7 @@ import { useSimulator, useTargets } from './driveData';
 import { drivePage, useDrivePage, type AcceptedValue } from './pageStore';
 import type { DriveGate } from './pageState';
 import { writeProjectValues } from './projectWrite';
+import { profileTargets } from './setupModel';
 
 interface Row {
   value: AcceptedValue;
@@ -79,11 +79,12 @@ export function ApplyStep({ gate, testActive }: { gate: DriveGate; testActive: b
 
   // Keys the profile has a setting for that Kinetic did not find in the code (no project read, or not in it).
   const notFound = useMemo(() => {
-    const map = state.profile ? TARGET_MAPS[state.profile] : undefined;
-    if (!map) return new Set<string>();
-    const all = targetsFor(map.targets, { drive: state.setup?.drive, localizer: state.setup?.localizer }).filter((t) => !t.readOnly);
+    // Pedro 2.x: only the detected (or picked) sub-mode's members (pedro2TargetsForMode).
+    const list = profileTargets(state.profile, state.setup);
+    if (!list.length) return new Set<string>();
+    const all = targetsFor(list, { drive: state.setup?.drive, localizer: state.setup?.localizer }).filter((t) => !t.readOnly);
     return new Set(all.map(targetKey));
-  }, [state.profile, state.setup?.drive, state.setup?.localizer]);
+  }, [state.profile, state.setup]);
 
   const liveRows = rows.filter((r) => r.target && toTestValueTarget(r.target));
   const javaRows = rows.filter((r) => r.target && !isProjectJson(r.target) && !r.target.advisory);
@@ -100,7 +101,7 @@ export function ApplyStep({ gate, testActive }: { gate: DriveGate; testActive: b
         const log = state.targetLog[t.id];
         return targetEdit(t, r.value.value, {
           lastWritten: log?.lastWritten,
-          comment: commentFor(TEST_LABELS[r.value.test], new Date(r.value.time), r.value.r2),
+          comment: commentFor(r.value.source ?? TEST_LABELS[r.value.test], new Date(r.value.time), r.value.r2),
           ownership: ownership[t.id] ?? 'keepYours',
         });
       })
@@ -253,7 +254,7 @@ export function ApplyStep({ gate, testActive }: { gate: DriveGate; testActive: b
                     <tr key={`${r.value.key}:${t?.id ?? 'none'}`}>
                       <td>
                         <span className="dt-value-label">{t?.label ?? r.value.label}</span>
-                        <span className="dt-estimator">{TEST_LABELS[r.value.test]}</span>
+                        <span className="dt-estimator">{r.value.source ?? TEST_LABELS[r.value.test]}</span>
                       </td>
                       <td className="mono" data-label="New">
                         {valueText(r.value.value)} <span className="dt-units">{r.value.units}</span>

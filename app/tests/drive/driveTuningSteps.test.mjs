@@ -19,8 +19,15 @@ import {
   guessMotorNames,
   hardwareCheck,
   imuOrientationProblem,
+  KG_PER_LB,
+  massKgFromProject,
+  massKgValue,
+  massProblem,
+  orderContextFor,
+  profileTargets,
   setupProblem,
 } from '../../src/pages/drivetuning/setupModel.ts';
+import { gateSteps } from '../../src/tuning/drive/order.ts';
 import {
   isFullPower,
   isPowered,
@@ -544,4 +551,59 @@ test('the samples CSV has a header row and one line per sample', () => {
   const lines = csv.trim().split(/\r?\n/);
   assert.equal(lines[0], 't,v');
   assert.equal(lines.length, 3);
+});
+
+// --- d2-rr2 (item 10 S42b, Pedro 2.x setup and run wiring) ---
+
+test('Pedro 2.x: the setup keeps the sub-mode and it reaches gateSteps (Predictive Braking replaces the PIDF loops)', () => {
+  const setup = blankSetup('mecanum', 'pinpoint');
+  assert.equal(setup.pedro2Mode, null);
+  assert.equal(setup.massKg, '');
+  const tests = (s) => gateSteps({ ...orderContextFor('pedro2', s), results: [], done: [], values: {} }).map((st) => st.test);
+  // No sub-mode (Pedro 2.0, or nothing detected): the PIDF loops.
+  assert.ok(tests(setup).includes('PIDF_LOOP'));
+  assert.ok(!tests(setup).includes('PREDICTIVE_BRAKE'));
+  const braking = { ...setup, pedro2Mode: 'predictiveBraking' };
+  assert.equal(orderContextFor('pedro2', braking).pedro2Mode, 'predictiveBraking');
+  assert.ok(tests(braking).includes('PREDICTIVE_BRAKE'));
+  assert.ok(!tests(braking).includes('PIDF_LOOP'));
+  assert.ok(tests({ ...setup, pedro2Mode: 'pidf' }).includes('PIDF_LOOP'));
+  // Other profiles never carry it; no setup at all is the measure profile on mecanum.
+  assert.equal(orderContextFor('pedro3', braking).pedro2Mode, null);
+  assert.deepEqual(orderContextFor(null, null), { profile: 'measure', drive: 'mecanum', localizer: null, usesImu: undefined, pedro2Mode: null });
+  // The sub-mode is not a test param.
+  assert.equal('pedro2Mode' in baseParams(braking), false);
+});
+
+test('Pedro 2.x: the profile targets are only the sub-mode’s members (pedro2TargetsForMode)', () => {
+  const ids = (mode) => profileTargets('pedro2', { pedro2Mode: mode }).map((t) => t.id);
+  assert.ok(ids(null).some((id) => id.startsWith('FollowerConstants.drivePIDFCoefficients')));
+  assert.ok(!ids(null).some((id) => id.startsWith('FollowerConstants.predictiveBrakingCoefficients')));
+  assert.ok(ids('predictiveBraking').some((id) => id.startsWith('FollowerConstants.predictiveBrakingCoefficients')));
+  assert.ok(!ids('predictiveBraking').some((id) => id.startsWith('FollowerConstants.drivePIDFCoefficients')));
+  assert.ok(ids('pidf').includes('FollowerConstants.mass') && ids('predictiveBraking').includes('FollowerConstants.mass'));
+  // Every other profile: its whole map (a copy), and nothing for a profile without one.
+  assert.equal(profileTargets('rr1', null).length, TARGET_MAPS.rr1.targets.length);
+  assert.notEqual(profileTargets('rr1', null), TARGET_MAPS.rr1.targets);
+  assert.deepEqual(profileTargets(null, null), []);
+  assert.deepEqual(profileTargets('rr05', null), []);
+});
+
+test('Pedro 2.x: the robot mass in kilograms, from the project in pounds, with a plain error', () => {
+  assert.equal(KG_PER_LB, 0.45359237);
+  assert.equal(massKgFromProject({ robot: { massLb: 30 } }), '13.61');
+  assert.equal(massKgFromProject({ robot: {} }), '');
+  assert.equal(massKgFromProject({ robot: { massLb: -1 } }), '');
+  assert.equal(massKgFromProject(null), '');
+  assert.equal(massProblem(''), null, 'empty keeps the code value');
+  assert.equal(massProblem('  '), null);
+  assert.equal(massProblem('13.5'), null);
+  assert.equal(massProblem('abc'), 'Type the robot mass in kilograms as a number above 0.');
+  assert.equal(massProblem('0'), 'Type the robot mass in kilograms as a number above 0.');
+  assert.equal(massProblem('-2'), 'Type the robot mass in kilograms as a number above 0.');
+  assert.match(massProblem('135'), /at most 50 kg\. Check that it is in kilograms, not pounds\.$/);
+  assert.equal(massKgValue(' 13.5 '), 13.5);
+  assert.equal(massKgValue(''), null);
+  assert.equal(massKgValue('135'), null);
+  assert.equal(massKgValue(undefined), null);
 });

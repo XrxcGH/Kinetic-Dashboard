@@ -8,6 +8,7 @@ import type { ProfileId } from '../../tuning/drive/targetMap';
 
 const PROFILE_HINT: Partial<Record<ProfileId, string>> = {
   pedro3: 'Writes your Constants (Foresight, drivetrain, and localizer configs).',
+  pedro2: 'Shows the builder calls for your Constants (follower, drivetrain, and localizer); loop gains stay read-only for now.',
   rr1: 'Writes MecanumDrive.Params and your localizer, the way Road Runner tuners do.',
   kinetic: 'Writes kinetic.project.json through the Auto Builder, plus your pose source calls.',
   measure: 'Runs every test and shows the numbers; writes nothing.',
