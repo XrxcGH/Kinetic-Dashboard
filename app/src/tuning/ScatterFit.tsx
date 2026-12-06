@@ -108,6 +108,62 @@ export function fitSummary(fit: LineFit, total: number, labels: { slope?: string
   return `${parts.join(', ')}: ${fit.n} of ${plural(total, 'point')}.`;
 }
 
+// ------------------------------------------------------------------------------------------------ axis room
+
+/**
+ * Clear space (CSS px) between a value axis's widest tick label and its title.  uPlot sets the rotated title against
+ * the inner edge of its band, so this is nearly all the room there is: more than one em (11 px), as the audit asks of
+ * labels on a shared line.
+ */
+export const AXIS_TITLE_CLEAR = 16;
+/** uPlot's default minimum spacing between x ticks (CSS px). */
+const X_SPACE_MIN = 50;
+const INCR_MANTISSAS = [1, 2, 2.5, 5];
+
+/** Width (CSS px) a value axis needs: its widest tick label, the tick, the gap, and clear space before the title. */
+export function valueAxisSize(labelWidth: number, tickSize: number, gap: number): number {
+  return Math.ceil(Math.max(0, labelWidth) + tickSize + gap + AXIS_TITLE_CLEAR);
+}
+
+/** The finest uPlot-style tick step (1, 2, 2.5, or 5 times a power of ten) that keeps ticks `space` px apart. */
+export function tickIncrement(range: number, dim: number, space: number): number {
+  if (!(range > 0) || !(dim > 0) || !(space > 0)) return 1;
+  const raw = (range * space) / dim;
+  let e = Math.floor(Math.log10(raw));
+  for (let k = 0; k < 3; k++, e++) {
+    for (const m of INCR_MANTISSAS) {
+      const inc = m * 10 ** e;
+      if (inc >= raw * (1 - 1e-9)) return inc;
+    }
+  }
+  return 10 ** e;
+}
+
+/** Decimals a tick step needs (0.25: 2; 500: 0), at most uPlot's 3. */
+export function stepDecimals(step: number): number {
+  for (let d = 0; d < 3; d++) {
+    const s = step * 10 ** d;
+    if (Math.abs(s - Math.round(s)) < 1e-6 * Math.max(1, Math.abs(s))) return d;
+  }
+  return 3;
+}
+
+/**
+ * The widest tick labels an x scale can show at a step: both ends rounded out to the step, with the step's decimals
+ * (uPlot's labels use the locale's grouping, "-10,000"), so the spacing never underestimates a label.
+ */
+export function endTickLabels(min: number, max: number, step: number, locale?: string): string[] {
+  if (!Number.isFinite(min) || !Number.isFinite(max) || !(step > 0)) return [];
+  const d = stepDecimals(step);
+  const f = new Intl.NumberFormat(locale, { minimumFractionDigits: d, maximumFractionDigits: d });
+  return [Math.floor(min / step) * step, Math.ceil(max / step) * step].map((v) => f.format(v === 0 ? 0 : v));
+}
+
+/** Minimum px between x ticks: the widest label plus two em of clear space (the audit asks one em), at least 50. */
+export function xTickSpace(labelWidth: number, em: number): number {
+  return Math.max(X_SPACE_MIN, Math.ceil(labelWidth + 2 * em));
+}
+
 // ------------------------------------------------------------------------------------------------ component
 
 export interface ScatterFitProps {
@@ -174,7 +230,33 @@ export function ScatterFit(p: ScatterFitProps) {
     const el = ref.current;
     if (!el) return;
     const P = palette();
-    const font = `11px ${cssVar('--font-mono') || 'monospace'}`;
+    const FONT_PX = 11;
+    const font = `${FONT_PX}px ${cssVar('--font-mono') || 'monospace'}`;
+    const TICK = 6;
+    const GAP = 4;
+    // Tick labels measured in the axis font (CSS px), so five-digit and negative values ("-10,000" ticks/s) never crowd.
+    const textWidth = (u: uPlot, texts: readonly string[]): number => {
+      const ctx = u.ctx;
+      ctx.save();
+      ctx.font = font;
+      let w = 0;
+      for (const t of texts) if (t) w = Math.max(w, ctx.measureText(t).width);
+      ctx.restore();
+      return w;
+    };
+    // The y axis is as wide as its widest label plus the tick, the gap, and clear space before the title.  uPlot's
+    // later layout passes may pick finer ticks ("2.5" after "5"), so a pass only ever widens the axis: it settles, and
+    // the labels it finally draws always fit.
+    const ySize: uPlot.Axis.Size = (u, values, axisIdx, cycleNum) => {
+      const ax = u.axes[axisIdx] as uPlot.Axis & { _size?: number };
+      const need = valueAxisSize(textWidth(u, (values ?? []).map((v) => (v == null ? '' : String(v)))), TICK, GAP);
+      return cycleNum > 1 && ax._size ? Math.max(ax._size, need) : need;
+    };
+    // The x ticks sit at least the widest label plus two em apart, so neighbors never touch.
+    const xSpace: Exclude<uPlot.Axis.Space, number> = (u, _axisIdx, min, max, dim) => {
+      const step = tickIncrement(max - min, dim, 50);
+      return xTickSpace(textWidth(u, endTickLabels(min, max, step)), FONT_PX);
+    };
     const axis = (scale: string, label: string): uPlot.Axis => ({
       scale,
       label,
@@ -183,9 +265,9 @@ export function ScatterFit(p: ScatterFitProps) {
       stroke: P.text2,
       font,
       grid: { stroke: P.border, width: 1 },
-      ticks: { stroke: P.border, width: 1, size: 6 },
-      gap: 4,
-      size: scale === 'x' ? 40 : 56,
+      ticks: { stroke: P.border, width: 1, size: TICK },
+      gap: GAP,
+      ...(scale === 'x' ? { size: 40, space: xSpace } : { size: ySize }),
     });
     const noPath = () => null;
     const series: uPlot.Series[] = [

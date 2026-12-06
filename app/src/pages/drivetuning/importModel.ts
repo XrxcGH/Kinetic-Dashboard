@@ -376,37 +376,25 @@ export function rrDeadWheelLocalizer(localizer: DriveLocalizerKind | null, parCo
   return parCount >= 2 ? 'threeDeadWheel' : 'twoDeadWheel';
 }
 
-/** Scaled copies keyed by their source array, so a plot keeps the same data identity between renders (ScatterFit resets on a new array). */
-const kiloCache = new WeakMap<readonly number[], number[]>();
-function kiloOf(y: readonly number[]): number[] {
-  let out = kiloCache.get(y);
-  if (!out) {
-    out = y.map((v) => v / 1000);
-    kiloCache.set(y, out);
-  }
-  return out;
-}
-
 export function angularPlots(base: AngularFit | null, localizer: DriveLocalizerKind | null): ImportPlot[] {
   if (!base) return [];
   const out: ImportPlot[] = [];
-  // Wheel speeds run to five digits, which crowd the plot's axis label, so these plots show thousands of ticks per second.
-  const kilo = (y: readonly number[]): number[] => kiloOf(y);
-  const twY = base.trackFactor === 1 ? 'Wheel speed (1,000 ticks/s)' : `Wheel speed × ${base.trackFactor} (1,000 ticks/s)`;
+  // Wheel speeds in ticks per second, as Road Runner logs them (ScatterFit sizes its axes for five-digit labels).
+  const twY = base.trackFactor === 1 ? 'Wheel speed (ticks/s)' : `Wheel speed × ${base.trackFactor} (ticks/s)`;
   if (base.driveEncoders) {
     const ff = base.driveEncoders.feedforward;
     if (ff.x.length) out.push({ id: 'angular.ff', title: 'Applied voltage against wheel velocity', x: ff.x, y: ff.y, xLabel: 'Wheel velocity (ticks/s)', yLabel: 'Applied voltage (V)', model: 'line', slopeLabel: 'kV', interceptLabel: 'kS' });
     const tw = base.driveEncoders.trackWidth;
-    if (tw.x.length) out.push({ id: 'angular.track', title: 'Wheel speed against turn rate', x: tw.x, y: kilo(tw.y), xLabel: 'Turn rate (rad/s)', yLabel: twY, model: 'origin', slopeLabel: 'trackWidthTicks (1,000 ticks)' });
+    if (tw.x.length) out.push({ id: 'angular.track', title: 'Wheel speed against turn rate', x: tw.x, y: tw.y, xLabel: 'Turn rate (rad/s)', yLabel: twY, model: 'origin', slopeLabel: 'trackWidthTicks' });
   }
   if (base.deadWheels) {
     const dw = base.deadWheels;
     const wheels = [...dw.par, ...dw.perp];
     const names = wheelNames(rrDeadWheelLocalizer(localizer, dw.par.length) ?? 'twoDeadWheel', dw.par.length, dw.perp.length);
     wheels.forEach((w, i) => {
-      if (w.x.length) out.push({ id: `angular.wheel.${i}`, title: `${names[i]}: wheel speed against turn rate`, x: w.x, y: kilo(w.y), xLabel: 'Turn rate (rad/s)', yLabel: 'Wheel speed (1,000 ticks/s)', model: 'origin', slopeLabel: `${names[i]} (1,000 ticks)` });
+      if (w.x.length) out.push({ id: `angular.wheel.${i}`, title: `${names[i]}: wheel speed against turn rate`, x: w.x, y: w.y, xLabel: 'Turn rate (rad/s)', yLabel: 'Wheel speed (ticks/s)', model: 'origin', slopeLabel: names[i] });
     });
-    if (dw.trackWidth.x.length) out.push({ id: 'angular.track', title: 'Commanded wheel speed against turn rate', x: dw.trackWidth.x, y: kilo(dw.trackWidth.y), xLabel: 'Turn rate (rad/s)', yLabel: twY, model: 'origin', slopeLabel: 'trackWidthTicks (1,000 ticks)' });
+    if (dw.trackWidth.x.length) out.push({ id: 'angular.track', title: 'Commanded wheel speed against turn rate', x: dw.trackWidth.x, y: dw.trackWidth.y, xLabel: 'Turn rate (rad/s)', yLabel: twY, model: 'origin', slopeLabel: 'trackWidthTicks' });
   }
   return out;
 }

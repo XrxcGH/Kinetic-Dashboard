@@ -449,6 +449,42 @@ export function testParams(
   return p;
 }
 
+/** What the Run tests card starts a test with (RunStep's TestCard). */
+export interface RunCardInput {
+  test: DriveTestKind;
+  /** The order step's follower (order.ts OrderStep.follower): the step runs through the team's own drive. */
+  follower?: 'rr1';
+  profile: ProfileId;
+  drive: DriveKind;
+  base: Record<string, unknown>;
+  opts?: Omit<TestOptions, 'profile'>;
+  knowns?: SpecKnowns;
+  /** The gains the student typed on the card, by name (targetKey). */
+  typedGains?: Record<string, number>;
+  extra?: Record<string, unknown>;
+}
+
+/**
+ * The params the Run tests card starts a test with: testParams with the profile (so a profile with variants of its own
+ * gets them), plus feedbackParams when the step runs through the team's own drive (Road Runner 1.0's FEEDBACK goes to
+ * DriveFollowTests.TeamFeedback with follower "rr1" and the typed gains it takes, never to the Kinetic follower).
+ */
+export function runCardParams(i: RunCardInput): Record<string, unknown> {
+  const team = i.test === 'FEEDBACK' && i.follower ? feedbackParams(i.profile, i.drive, i.typedGains) : {};
+  return testParams(i.test, i.base, { ...(i.opts ?? {}), profile: i.profile }, i.knowns, { ...(i.extra ?? {}), ...team });
+}
+
+/** The typed gains TeamFeedback would refuse, one sentence each (they are left out, so the drive keeps its own). */
+export function rrGainProblems(drive: DriveKind, typedGains: Record<string, number>): string[] {
+  const out: string[] = [];
+  for (const name of RR_FEEDBACK_GAINS[drive]) {
+    const v = typedGains[name];
+    const problem = typeof v === 'number' ? rrGainProblem(name, v) : null;
+    if (problem) out.push(problem);
+  }
+  return out;
+}
+
 /** True when the test moves the robot under power (hold-to-run). */
 export function isPowered(test: DriveTestKind, variantId?: string): boolean {
   const info = TEST_INFO[test];

@@ -432,6 +432,37 @@ test('ScatterFit: columns are sorted by x, split used/excluded, ring flags, and 
   assert.ok(Math.abs(r.used[0]) < 1e-9 && Math.abs(r.excluded[1] - 0.5) < 1e-9);
 });
 
+test('ScatterFit axes: the y axis fits its widest label with room before the title, and x ticks never crowd', () => {
+  // y: label, tick, gap, and clear space before the title (the audit asks one em on a shared line)
+  assert.equal(M.valueAxisSize(46.2, 6, 4), Math.ceil(46.2 + 6 + 4 + M.AXIS_TITLE_CLEAR));
+  assert.ok(M.AXIS_TITLE_CLEAR > 11, 'more than one em between the widest label and the title');
+  assert.equal(M.valueAxisSize(-5, 6, 4), 6 + 4 + M.AXIS_TITLE_CLEAR, 'no label: just the tick and the gaps');
+  // the tick steps uPlot picks: 1, 2, 2.5, or 5 times a power of ten
+  assert.equal(M.tickIncrement(12000, 600, 50), 1000);
+  assert.equal(M.tickIncrement(3, 300, 50), 0.5);
+  assert.equal(M.tickIncrement(0.9, 300, 50), 0.2);
+  assert.equal(M.tickIncrement(0, 300, 50), 1, 'a flat range falls back to 1');
+  assert.equal(M.stepDecimals(0.25), 2);
+  assert.equal(M.stepDecimals(500), 0);
+  assert.equal(M.stepDecimals(0.0001), 3, 'at most uPlot’s three decimals');
+  // the widest end labels, rounded out to the step, in the locale's grouping
+  assert.deepEqual(M.endTickLabels(-9876, 21900, 1000, 'en-US'), ['-10,000', '22,000']);
+  assert.deepEqual(M.endTickLabels(0.1, 2.3, 0.25, 'en-US'), ['0.00', '2.50']);
+  assert.deepEqual(M.endTickLabels(NaN, 1, 1), []);
+  // x spacing: the widest label plus two em, never under uPlot's 50 px
+  assert.equal(M.xTickSpace(46, 11), 68);
+  assert.equal(M.xTickSpace(10, 11), 50);
+  const space = M.xTickSpace(46, 11);
+  assert.ok(space - 46 >= 11, 'neighbors at least one em apart');
+});
+
+test('ScatterFit sizes its axes from the measured labels, not fixed widths', () => {
+  const src = fs.readFileSync(path.join(APP, 'src/tuning/ScatterFit.tsx'), 'utf8');
+  assert.match(src, /size: ySize/);
+  assert.match(src, /space: xSpace/);
+  assert.doesNotMatch(src, /size: scale === 'x' \? 40 : 56/, 'no fixed y width');
+});
+
 test('ScatterFit renders the plot group, keys, buttons, summary, and the pre-mark note', () => {
   const { x, y } = ramp();
   const html = render(M.createElement(M.ScatterFit, { x, y, xLabel: 'Velocity (in/s)', yLabel: 'Power', slopeLabel: 'kV', interceptLabel: 'kS' }));
