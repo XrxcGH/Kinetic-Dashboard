@@ -2798,6 +2798,8 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'settings' && combo.conn === 'competition') await visitCompetitionCard(page, combo, p);
   // the Vision page; the competition combos do not list it, so they check its "proxy is off" line after Settings
   if (p.id === 'vision' || (p.id === 'settings' && combo.conn === 'competition')) await visitVision(page, combo, p);
+  if (p.id === 'vision') await visitVisionCards(page, combo, p);
+  if (combo.deep && (p.id === 'dashboard' || p.id === 'shooter')) await visitCameraOverlays(page, combo, p);
 }
 
 async function pool(items, n, fn) {
@@ -3394,4 +3396,264 @@ async function visitVision(page, combo, p) {
     });
   }
   await closeDialogs(page);
+}
+
+// ------------------------------------------------------------------------------------------------ Vision page cards
+/**
+ * The Vision page's cards after the Limelight card (item 7c plan S17), in the connected, idle combos: each .vp-cell card
+ * (MegaTag, Cameras, Detections, Health, and any later card) scrolled to the top and captured, so the cards and what they
+ * show are audited at every size; then the Link and power card's "Open vision health" on the Hardware page, which must
+ * open the Vision page with the Health card focused.  The Detections card shows only while the robot publishes det/
+ * arrays (the simulator with --sim-camera); without it the run notes say so.
+ */
+async function visitVisionCards(page, combo, p) {
+  if (combo.conn !== 'connected' || combo.run) return;
+  const cells = await page
+    .waitForFunction(() => !!document.querySelector('main.page .vp-cell section[aria-label="Cameras"]'), { timeout: 10000 })
+    .then(() => page.evaluate(() => [...document.querySelectorAll('main.page .vp-cell')].map((c) => c.querySelector('section.panel')?.getAttribute('aria-label') || '')))
+    .catch(() => null);
+  if (!cells) {
+    errors.push({ combo: combo.label, where: `${p.label} › Vision cards`, message: 'The Cameras card did not show on the Vision page of a connected robot' });
+    return;
+  }
+  if (!cells.includes('Detections')) runNotes.add('The Vision page Detections card was not audited: the robot published no det/ arrays (the simulator needs --sim-camera and a tag in view; with --tag-layout the idle robot sees none).');
+  for (let i = 0; i < cells.length; i++) {
+    const title = cells[i];
+    if (!title || title === 'Limelight') continue; // visitVision captures the Limelight card
+    const state = `Card: ${title}`;
+    await step(combo, p, state, async () => {
+      await closeDialogs(page);
+      const found = await page.evaluate((k) => {
+        const el = document.querySelectorAll('main.page .vp-cell')[k];
+        el?.scrollIntoView({ block: 'start' });
+        return !!el;
+      }, i);
+      if (!found) throw new Error(`The Vision page card ${title} is gone`);
+      await settle(page, 400);
+      const seen = await page.evaluate((k) => {
+        const el = document.querySelectorAll('main.page .vp-cell')[k];
+        const stats = [...el.querySelectorAll('.sp-stat')].slice(0, 6).map((x) => `${x.querySelector('.k')?.textContent}=${x.querySelector('.v')?.textContent}`);
+        return { stats, rows: el.querySelectorAll('tbody tr').length, items: el.querySelectorAll('li').length, state: el.querySelector('[data-vp="det-state"]')?.textContent || '' };
+      }, i);
+      log(`Vision: ${title} card in ${combo.label}: ${seen.stats.join(', ') || 'no stats'}; ${seen.rows} table rows; ${seen.items} list items${seen.state ? `; ${seen.state}` : ''}`);
+      await captureHere(page, combo, p, state);
+    });
+  }
+  const hardware = readPages().find((x) => x.id === 'hardware');
+  if (!hardware) return;
+  const state = 'Health card: opened from Link and power';
+  await step(combo, p, state, async () => {
+    await closeDialogs(page);
+    await goPage(page, hardware);
+    const clicked = await page
+      .waitForFunction(() => [...document.querySelectorAll('main.page button')].some((b) => (b.textContent || '').trim() === 'Open vision health'), { timeout: 8000 })
+      .then(() => page.evaluate(() => [...document.querySelectorAll('main.page button')].find((b) => (b.textContent || '').trim() === 'Open vision health')?.click()))
+      .then(() => true)
+      .catch(() => false);
+    if (!clicked) {
+      runNotes.add('The "Open vision health" step was skipped where the Link and power card showed no Vision link row (no camera publishes fps, latency, or capture age).');
+      await goPage(page, p);
+      return;
+    }
+    await page.waitForFunction((label) => document.querySelector('main.page')?.getAttribute('aria-label') === label, { timeout: 8000 }, p.label);
+    await page.waitForFunction(() => document.activeElement?.id === 'vision-health', { timeout: 5000 }).catch(() => {
+      throw new Error('"Open vision health" opened the Vision page but did not focus its Health card');
+    });
+    await settle(page, 400);
+    await captureHere(page, combo, p, state);
+  });
+  await closeDialogs(page);
+}
+
+// ------------------------------------------------------------------------------------------------ Camera overlays
+/**
+ * The Camera widget's overlays (item 7c plan S16; the audit moved to S17), in the deep combos, on the Dashboard (the
+ * first Camera card on any tab) and on Shooter & Vision (its camera panel): the camera settings with the overlay rows,
+ * then the tag outline, color box, crosshair, and region of interest toggles all on (the settings, then the camera),
+ * then each toggle back as it was.  On the Dashboard the settings dialog saves a draft, so it is saved both times; on
+ * Shooter & Vision the settings apply at once, and "kinetic.shooter.camera" is seeded with {"showRoi": true} (merged
+ * into the saved value) before the page loads, so the region of interest shows from the start; the saved value is put
+ * back afterwards.  The "No new detections" chip and a color-box source need forced states the simulator cannot give
+ * (listed in the lane report; no data is faked here).
+ */
+async function visitCameraOverlays(page, combo, p) {
+  const TOGGLES = ['Tag outlines', 'Color boxes', 'Crosshair', 'Region of interest'];
+  const MODAL = '[aria-modal="true"]';
+  /** The four toggles' states in the open dialog (null when a toggle is missing). */
+  const readToggles = () =>
+    page.evaluate(
+      (m, names) => {
+        const labels = [...document.querySelectorAll(`${m} label.checkbox`)];
+        return names.map((n) => {
+          const l = labels.find((x) => (x.textContent || '').trim() === n);
+          const box = l?.querySelector('input[type="checkbox"]');
+          return box ? box.checked : null;
+        });
+      },
+      MODAL,
+      TOGGLES,
+    );
+  /** Sets the toggles in the open dialog to `want` (true/false per toggle; null leaves it). */
+  const setToggles = async (want) => {
+    for (let i = 0; i < TOGGLES.length; i++) {
+      if (want[i] == null) continue;
+      await page.evaluate(
+        (m, n, v) => {
+          const l = [...document.querySelectorAll(`${m} label.checkbox`)].find((x) => (x.textContent || '').trim() === n);
+          const box = l?.querySelector('input[type="checkbox"]');
+          if (box && box.checked !== v) box.click();
+        },
+        MODAL,
+        TOGGLES[i],
+        want[i],
+      );
+      await sleep(80);
+    }
+  };
+  const clickModalButton = (text) =>
+    page.evaluate(
+      (m, t) => {
+        const b = [...document.querySelectorAll(`${m} button`)].find((x) => (x.textContent || '').trim() === t);
+        b?.click();
+        return !!b;
+      },
+      MODAL,
+      text,
+    );
+  const waitModal = () => page.waitForFunction((m) => [...document.querySelectorAll(`${m} label.checkbox`)].some((x) => (x.textContent || '').trim() === 'Crosshair'), { timeout: 5000 }, MODAL);
+  const waitClosed = () => page.waitForFunction((m) => !document.querySelector(m), { timeout: 3000 }, MODAL).catch(() => {});
+
+  if (p.id === 'dashboard') {
+    // The first Camera card on any dashboard tab (an earlier visit may have left another tab open).
+    const findCamera = () =>
+      page.evaluate(() => {
+        const btn = [...document.querySelectorAll('main.page .wf .wf-btn-settings')].find(
+          (b) => b.getBoundingClientRect().width > 0 && !!b.closest('.wf')?.querySelector('.sp-cam-frame'),
+        );
+        return btn?.closest('[data-widget-id]')?.getAttribute('data-widget-id') || null;
+      });
+    let id = null;
+    const ok = await step(combo, p, 'Camera card: find it', async () => {
+      await closeDialogs(page);
+      id = await findCamera();
+      const tabs = await page.evaluate(() => [...document.querySelectorAll('main.page [role="tab"]')].map((t) => (t.textContent || '').replace(/\s+/g, ' ').trim()));
+      for (let i = 0; !id && i < tabs.length; i++) {
+        await page.evaluate((k) => document.querySelectorAll('main.page [role="tab"]')[k]?.click(), i);
+        await settle(page, 300);
+        id = await findCamera();
+      }
+      if (!id) throw new Error('No dashboard tab has a Camera card');
+    });
+    if (!ok || !id) return;
+    const card = `[data-widget-id="${id}"]`;
+    const openSettings = async () => {
+      await page.evaluate((c) => document.querySelector(`${c} .wf-btn-settings`)?.click(), card);
+      await waitModal();
+    };
+    let before = null;
+    const shown = await step(combo, p, 'Camera settings: every overlay on', async () => {
+      await openSettings();
+      before = await readToggles();
+      if (before.some((v) => v == null)) throw new Error(`The Camera settings lack an overlay toggle: ${TOGGLES.filter((_, i) => before[i] == null).join(', ')}`);
+      await setToggles(TOGGLES.map(() => true));
+      await settle(page, 300);
+      await captureHere(page, combo, p, 'Camera settings: every overlay on');
+      if (!(await clickModalButton('Save'))) throw new Error('The widget settings dialog has no Save button');
+      await waitClosed();
+    });
+    if (shown) {
+      await step(combo, p, 'Camera: every overlay on', async () => {
+        await scrollToEl(page, card);
+        await settle(page, 600);
+        await captureHere(page, combo, p, 'Camera: every overlay on');
+      });
+    }
+    if (before) {
+      await step(combo, p, 'Camera settings: overlays put back', async () => {
+        await closeDialogs(page);
+        await openSettings();
+        await setToggles(before);
+        if (!(await clickModalButton('Save'))) await page.keyboard.press('Escape');
+        await waitClosed();
+      });
+    }
+    await closeDialogs(page);
+    return;
+  }
+
+  // Shooter & Vision
+  const KEY = 'kinetic.shooter.camera';
+  const OPEN = 'main.page button[aria-label="Camera settings"]';
+  const saved = await page.evaluate((k) => localStorage.getItem(k), KEY).catch(() => null);
+  let seededOk = false;
+  try {
+    seededOk = await step(combo, p, 'Camera: region of interest (seeded)', async () => {
+      await closeDialogs(page);
+      await page.evaluate((k) => {
+        let v = {};
+        try {
+          v = JSON.parse(localStorage.getItem(k) || '{}') || {};
+        } catch {
+          v = {};
+        }
+        localStorage.setItem(k, JSON.stringify({ ...v, showRoi: true }));
+      }, KEY);
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForSelector('nav.nav .nav-item', { timeout: 20000 });
+      await page.evaluate(CHECKS);
+      await ensureConnection(page, combo);
+      await goPage(page, p);
+      await page.waitForSelector(OPEN, { timeout: 10000 }).catch(() => {
+        throw new Error('The Shooter & Vision page shows no camera panel (no "Camera settings" button)');
+      });
+      await page.evaluate(() => document.querySelector('main.page .sp-ll-cam')?.scrollIntoView({ block: 'start' }));
+      await settle(page, 600);
+      await captureHere(page, combo, p, 'Camera: region of interest (seeded)');
+    });
+    if (!seededOk) return;
+    let before = null;
+    await step(combo, p, 'Camera settings: every overlay on', async () => {
+      await page.click(OPEN);
+      await waitModal();
+      before = await readToggles();
+      if (before.some((v) => v == null)) throw new Error(`The Camera settings lack an overlay toggle: ${TOGGLES.filter((_, i) => before[i] == null).join(', ')}`);
+      await setToggles(TOGGLES.map(() => true));
+      await settle(page, 300);
+      await captureHere(page, combo, p, 'Camera settings: every overlay on');
+      await closeDialogs(page);
+      await waitClosed();
+      await page.evaluate(() => document.querySelector('main.page .sp-ll-cam')?.scrollIntoView({ block: 'start' }));
+      await settle(page, 600);
+      await captureHere(page, combo, p, 'Camera: every overlay on');
+    });
+    if (before) {
+      // The region of interest goes back to what was saved before the seed (default off).
+      let roi = false;
+      try {
+        roi = JSON.parse(saved || '{}')?.showRoi === true;
+      } catch {
+        roi = false;
+      }
+      await step(combo, p, 'Camera settings: overlays put back', async () => {
+        await closeDialogs(page);
+        await page.click(OPEN);
+        await waitModal();
+        await setToggles([before[0], before[1], before[2], roi]);
+        await closeDialogs(page);
+        await waitClosed();
+      });
+    }
+  } finally {
+    await page
+      .evaluate(
+        (k, v) => {
+          if (v == null) localStorage.removeItem(k);
+          else localStorage.setItem(k, v);
+        },
+        KEY,
+        saved,
+      )
+      .catch(() => {});
+    await closeDialogs(page);
+  }
 }
