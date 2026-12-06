@@ -167,6 +167,8 @@ export function ApplyStep({ gate, testActive }: { gate: DriveGate; testActive: b
     if (!preview) return;
     setBusy('write');
     let written = 0;
+    // values that changed a file (status ok, or a kinetic.project.json value); "unchanged" ones were already there
+    let changed = 0;
     try {
       const list = edits();
       const baseHashes: Record<string, string> = {};
@@ -189,6 +191,7 @@ export function ApplyStep({ gate, testActive }: { gate: DriveGate; testActive: b
           });
           codeValues[t.id] = row.value.value;
           written++;
+          if (res.status === 'ok') changed++;
         }
       }
       if (results.some((r) => r.status === 'stale')) notify('A file changed since the preview, so it was not written. Preview again, then write.', 'warn');
@@ -202,12 +205,19 @@ export function ApplyStep({ gate, testActive }: { gate: DriveGate; testActive: b
           drivePage.logTarget(t.id, { lastWritten: r.value.value, codeBefore: prev, writtenTime: now, where: `kinetic.project.json: ${[...t.classChain, t.member].join('.')}` });
           codeValues[t.id] = r.value.value;
           written++;
+          changed++;
         }
         if (state.project) useDrivePage.setState({ project: { ...state.project, projectJson: saved } });
       }
       useDrivePage.setState({ codeValues });
       if (written) drivePage.update({ applied: true, applyTime: now, deployed: false }, testActive);
-      notify(written ? `Wrote ${written === 1 ? 'one value' : `${written} values`} to your code.` : 'Nothing was written.', written ? 'ok' : 'warn', { timeoutMs: 3000 });
+      const kept = results.filter((r) => r.status === 'yoursChanged').length;
+      const keptText = kept ? ` Kept ${kept === 1 ? 'the value' : `the ${kept} values`} you changed in code.` : '';
+      notify(
+        (changed ? `Wrote ${changed === 1 ? 'one value' : `${changed} values`} to your code.` : written ? 'Your code already had these values.' : 'Nothing was written.') + keptText,
+        written || kept ? 'ok' : 'warn',
+        { timeoutMs: 3000 },
+      );
       setPreview(null);
     } catch (e) {
       notify(`Could not write: ${errorText(e)}`, 'err');

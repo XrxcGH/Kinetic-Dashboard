@@ -224,3 +224,15 @@ test('path C target definitions write each value through the shared writer', () 
   const inInit = pathCTargetEdits(pid, { file, classChain: ['Arm'], variable: 'pidf', method: 'init' });
   assert.deepEqual(inInit[0].shape.site, { at: 'assignment', method: 'init' });
 });
+
+test('a ticks-unit mechanism\'s conversion note does not divide by 1 tick per tick', () => {
+  const fly = exampleFlywheel(); // units: ticks
+  assert.equal(fly.units, 'ticks');
+  for (const id of ['simpleFF', 'pidf']) {
+    const f = buildPathCForm(id, fly, { library: 'solverslib' });
+    assert.match(f.conversion, /already per tick, so pass speeds in ticks\/s\./, id);
+    assert.doesNotMatch(f.conversion, /ticks per tick/, id);
+  }
+  // a mechanism in inches still names its conversion
+  assert.match(buildPathCForm('elevatorFF', exampleLift(), { library: 'solverslib', measure: 'ticks' }).conversion, /divided by 112\.4 ticks per in/);
+});

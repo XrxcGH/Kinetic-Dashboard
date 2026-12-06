@@ -4,7 +4,7 @@
 //     above kS).  firstOrder.ts finds K and τ (a log-linear fit over 10 to 80% of K, with its guards: at least two samples
 //     in the window and a negative slope); kV = 1/K and kA = τ/K.  kP = τ·α²/K for a chosen closed-loop speed-up α is a
 //     starting heuristic, never a measured value.  A tail that is still rising (more than 3% across the samples K
-//     averages) means the run ended before steady speed, so K, kV, and kA read low.
+//     averages) means the run ended before steady speed, so K reads low (kV = 1/K reads high) and kA is off.
 //   Coast-down from a COAST run: the coast phase (aux1 = 2), deceleration d = a·v + b·v² through the origin
 //     (quadOrigin.ts's coastDownFit), and the spin-down readout: the model's time from the cut speed to half and to a tenth
 //     of it, the turns on the way, and the measured times beside them.

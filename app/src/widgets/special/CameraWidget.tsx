@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { HTTP_ENDPOINTS, type CameraInfo, type HelloMsg } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
-import { useOpenSettings, useThrottledRobot, useTopicValues } from '../../dashboard/widgetEnv';
+import { useOpenSettings, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { robotHttpUrl, robotNowMs, robotRequestsBlocked, useRobot } from '../../robot/store';
 import { isRobotUrl } from '../../robot/competitionStatus';
 import { notify } from '../../components/toast';
@@ -339,8 +339,8 @@ export function CameraView({
       ctx.drawImage(img, 0, 0);
       // The overlays that are shown, drawn at the picture's own size (the same shapes as on screen).
       if (boxRef.current) {
-        const { shapes } = overlayFor(c.width, c.height, robotNowMs());
-        drawOverlayOnCanvas(ctx, shapes, overlayPalette(boxRef.current), targetOn ? snapshotMarker(c.width, c.height) : null);
+        const { shapes, marker } = overlayFor(c.width, c.height, robotNowMs());
+        drawOverlayOnCanvas(ctx, shapes, overlayPalette(boxRef.current), marker ? snapshotMarker(marker, c.width, c.height) : null);
       }
       c.toBlob((blob) => {
         if (!blob) return;
@@ -449,7 +449,7 @@ export function CameraView({
       marker,
       charW: measureEm('0', 'mono', 600) * 12,
     });
-    return { shapes, freshness };
+    return { shapes, freshness, marker };
   };
   const view = overlayFor(dw, dh, robotNowMs());
   const wantDetections = config.showTags !== false || config.showBoxes !== false;
@@ -463,14 +463,12 @@ export function CameraView({
     const id = window.setInterval(() => setTick((n) => (n + 1) % 1_000_000), 250);
     return () => window.clearInterval(id);
   }, [watchAge]);
-  /** The tx/ty marker for the snapshot, where the on-screen TargetMarker puts it (the `linear` mapping). */
-  const snapshotMarker = (w: number, h: number) => {
-    const st = useRobot.getState();
-    const tx = num(st.values[target.tx]);
-    const ty = num(st.values[target.ty]);
-    if (tx == null || ty == null || st.values[target.valid] === false) return null;
-    return markerReadout(tx, ty, config.hfov, config.vfov, w, h, measureEm('0', 'mono', 600) * 12);
-  };
+  /**
+   * The tx/ty marker for the snapshot, where the on-screen TargetMarker puts it (the `linear` mapping), from the same read
+   * of tx/ty as the overlay's shapes, so the ROI label and tag ids keep clear of it there too.
+   */
+  const snapshotMarker = (m: { txDeg: number; tyDeg: number }, w: number, h: number) =>
+    markerReadout(m.txDeg, m.tyDeg, config.hfov, config.vfov, w, h, measureEm('0', 'mono', 600) * 12);
 
   const errorHint =
     config.source === 'custom'
@@ -543,7 +541,8 @@ export function CameraView({
         {live && dw > 0 && dh > 0 && (
           <svg className="sp-cam-overlay" viewBox={`0 0 ${dw} ${dh}`} aria-hidden>
             <CameraOverlayMarks shapes={view.shapes} />
-            {targetOn && <TargetMarker config={config} topics={target} ox={0} oy={0} dw={dw} dh={dh} />}
+            {/* the overlay's own read of tx/ty, so the ROI label and tag ids keep clear of the readout drawn here */}
+            {view.marker && <TargetMarker config={config} tx={view.marker.txDeg} ty={view.marker.tyDeg} ox={0} oy={0} dw={dw} dh={dh} />}
           </svg>
         )}
       </div>
@@ -581,11 +580,7 @@ export function CameraView({
   );
 }
 
-function TargetMarker({ config, topics, ox, oy, dw, dh }: { config: CameraConfig; topics: TargetTopics; ox: number; oy: number; dw: number; dh: number }) {
-  const [txRaw, tyRaw, valid] = useTopicValues([topics.tx, topics.ty, topics.valid]);
-  const tx = num(txRaw);
-  const ty = num(tyRaw);
-  if (tx == null || ty == null || valid === false) return null;
+function TargetMarker({ config, tx, ty, ox, oy, dw, dh }: { config: CameraConfig; tx: number; ty: number; ox: number; oy: number; dw: number; dh: number }) {
   // The shared camera model (field/cameraModel.ts) places the marker: a camera with the widget's field of view and the
   // drawn picture's size. The mapping stays `linear` (tx as a fraction of the half FOV) until VISION V2(g)'s bench part
   // (7c S2) settles whether a real Limelight is pinhole or linear and the ty sign; its desk part confirmed degrees only.

@@ -340,9 +340,12 @@ export function resolveItem(topics: TopicMap, item: ViewItem): ResolvedItem {
   const setpoint = find('setpoint');
   const mech = groupMech(topics, group);
   const metaOf = roleMetaOf(topics[measured ?? setpoint ?? '']);
-  const units = mech?.units || (typeof metaOf.units === 'string' ? metaOf.units : '');
+  const metaUnits = typeof metaOf.units === 'string' ? metaOf.units : '';
+  let units = mech?.units || metaUnits;
   let kind = kindOfType(mech?.type);
   if (!kind) kind = isSpeedUnits(units) ? 'flywheel' : 'lift';
+  // A speed mechanism's meta.mech units are its position unit ("ticks"), but its value is a speed ("ticks/s").
+  if ((kind === 'flywheel' || kind === 'roller') && units && !isSpeedUnits(units)) units = isSpeedUnits(metaUnits) ? metaUnits : `${units}/s`;
   const commanded = kind === 'servo' && mech?.feedback !== 'analog';
   const limits = mech ? limitsOf(mech.min, mech.max) : limitsOf(metaOf.min, metaOf.max);
   return {

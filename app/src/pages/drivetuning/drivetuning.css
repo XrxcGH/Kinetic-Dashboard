@@ -472,6 +472,11 @@
     display: block;
     width: 100%;
   }
+  /* The hidden header's containing block: without it the header is placed against the window, outside the page's
+     scroll box, and lets the whole window scroll (the title bar slides away when a result card scrolls into view). */
+  .dt-table-stack {
+    position: relative;
+  }
   .dt-table-stack tr {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

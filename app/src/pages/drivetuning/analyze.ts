@@ -434,11 +434,14 @@ function analyzePush(run: TestRun, ctx: AnalyzeContext, lateral: boolean): TestA
   }
   const loc = ctx.localizer ?? 'driveEncoders';
   const usePods = loc === 'deadWheels2' || loc === 'deadWheels3';
+  // Road Runner counts a Pinpoint's own pod ticks (its PinpointView encoders and the ramp loggers read the device's raw
+  // encoder counts, and RAMP_ANGULAR fits parYTicks and perpXTicks in them), so its inPerTick is per pod tick there.
+  const podTicks = usePods || (ctx.profile === 'rr1' && loc === 'pinpoint');
   if (!lateral) {
     let ticks = NaN;
-    if (usePods && pods.length) ticks = loc === 'deadWheels3' && pods.length >= 2 ? (pods[0] + pods[1]) / 2 : pods[0];
+    if (podTicks && pods.length) ticks = loc === 'deadWheels3' && pods.length >= 2 ? (pods[0] + pods[1]) / 2 : pods[0];
     else if (wheels.length) ticks = wheels.reduce((s, x) => s + x, 0) / wheels.length;
-    if (finite(ticks) && wheels.length && !usePods) {
+    if (finite(ticks) && wheels.length && !podTicks) {
       const mag = wheels.reduce((s, x) => s + Math.abs(x), 0) / wheels.length;
       if (Math.abs(ticks) < 0.25 * mag) return refused(test, 'The forward ticks are near zero: the encoders on one side are probably reversed. Run Directions first.', { notes });
     }

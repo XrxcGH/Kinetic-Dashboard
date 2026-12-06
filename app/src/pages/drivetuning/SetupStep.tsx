@@ -506,6 +506,8 @@ function FollowerCard({
 }) {
   const id = useId();
   const problem = factory.trim() ? factoryProblem(factory) : null;
+  // The note and the problem can end in the same "Type it as ..." sentence: say it once, in the problem.
+  const note = problem && text.endsWith(problem) ? text.slice(0, -problem.length).trim() : text;
   const uses =
     profile === 'rr1'
       ? 'Feedback tuning and the validation runs that go through your Road Runner drive use the drive the robot builds here.'
@@ -536,9 +538,11 @@ function FollowerCard({
           {busy ? 'Building…' : 'Build it on the robot'}
         </button>
       </div>
-      <p id={`${id}-note`} className="dt-small-note">
-        {text}
-      </p>
+      {note && (
+        <p id={`${id}-note`} className="dt-small-note">
+          {note}
+        </p>
+      )}
       {problem && (
         <p className="dt-inline-note dt-note-warn" role="alert">
           <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={14} />

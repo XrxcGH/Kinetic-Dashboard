@@ -31,6 +31,10 @@ export interface RecordedTopic {
 export interface StepMechanism {
   name: string;
   setpoint: string;
+  /** A profiled KineticMechanismControl's goal topic (the target that steps; the setpoint is the profile's moving
+   *  reference). The robot sends it only during profiled position moves, so it is used only in OpMode runs that have
+   *  it (stepSetpointColumn). */
+  goal?: string;
   measured: string;
   /** The measured topic's units ("in", "ticks/s"), '' when unset. */
   units: string;
@@ -46,10 +50,12 @@ export function recordedTopics(rec: ParsedRecording): RecordedTopic[] {
   return Array.from(infos.values());
 }
 
-/** Every group with a `setpoint` and a `measured` topic, sorted by name. */
+/** Every group with a `setpoint` and a `measured` topic, sorted by name. A group that also has a `goal` (a profiled
+ *  KineticMechanismControl: its setpoint is the profile's moving reference, its goal the target that steps) keeps it,
+ *  so the OpMode runs that send it are analyzed against the goal: each move is one step, not a run of small ones. */
 export function stepMechanisms(topics: readonly RecordedTopic[]): StepMechanism[] {
   const str = (x: unknown) => (typeof x === 'string' ? x.trim() : '');
-  const groups = new Map<string, { setpoint?: string; measured?: RecordedTopic }>();
+  const groups = new Map<string, { setpoint?: string; goal?: string; measured?: RecordedTopic }>();
   for (const t of topics) {
     const group = str(t.meta?.group);
     if (!group) continue;
@@ -57,16 +63,43 @@ export function stepMechanisms(topics: readonly RecordedTopic[]): StepMechanism[
     groups.set(group, g);
     const role = str(t.meta?.role);
     if (role === 'setpoint') g.setpoint = t.name;
+    else if (role === 'goal') g.goal = t.name;
     else if (role === 'measured') g.measured = t;
   }
   const out: StepMechanism[] = [];
   for (const [name, g] of groups) {
-    if (g.setpoint && g.measured) out.push({ name, setpoint: g.setpoint, measured: g.measured.name, units: str(g.measured.meta?.units) });
+    if (g.setpoint && g.measured)
+      out.push({ name, setpoint: g.setpoint, ...(g.goal ? { goal: g.goal } : {}), measured: g.measured.name, units: str(g.measured.meta?.units) });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** One extracted column as a Series: the samples that are numbers, in strictly increasing time. */
+/**
+ * The column the step tools treat as the setpoint: the goal column inside each OpMode run that has at least one goal
+ * value (a profiled run), the setpoint column everywhere else (unprofiled runs, velocity moves, and time outside any run).
+ * With no OpMode runs the whole recording counts as one run.
+ */
+export function stepSetpointColumn(
+  times: readonly number[],
+  setpoint: readonly (number | null)[],
+  goal: readonly (number | null)[] | null,
+  runs: readonly OpModeRun[],
+): (number | null)[] {
+  if (!goal) return [...setpoint];
+  const spans = runs.length ? runs : [{ name: '', start: -Infinity, end: Infinity }];
+  const profiled = spans.filter((r) => times.some((t, i) => goal[i] != null && t >= r.start && t < r.end));
+  return times.map((t, i) => (profiled.some((r) => t >= r.start && t < r.end) ? goal[i] : setpoint[i]));
+}
+
+/** The recording's times, step setpoint column (stepSetpointColumn), and measured column for a mechanism. */
+export function stepColumns(rec: ParsedRecording, mech: StepMechanism): { times: number[]; setpoint: (number | null)[]; measured: (number | null)[] } {
+  const d = extractSeries(rec, mech.goal ? [mech.setpoint, mech.goal, mech.measured] : [mech.setpoint, mech.measured]);
+  const goal = mech.goal ? d.columns[1] : null;
+  const measured = d.columns[mech.goal ? 2 : 1];
+  return { times: d.times, setpoint: stepSetpointColumn(d.times, d.columns[0], goal, mech.goal ? opModeRuns(rec) : []), measured };
+}
+
 export function columnSeries(times: readonly number[], col: readonly (number | null)[]): Series {
   const out: Series = { t: [], v: [] };
   for (let i = 0; i < times.length; i++) {
@@ -306,8 +339,8 @@ export function StepAnalysis({ rec }: { rec: ParsedRecording }) {
 
   const data = useMemo(() => {
     if (!mech) return null;
-    const d = extractSeries(rec, [mech.setpoint, mech.measured]);
-    return { times: d.times, setpoint: columnSeries(d.times, d.columns[0]), measured: columnSeries(d.times, d.columns[1]) };
+    const d = stepColumns(rec, mech);
+    return { times: d.times, setpoint: columnSeries(d.times, d.setpoint), measured: columnSeries(d.times, d.measured) };
   }, [rec, mech]);
   const steps = useMemo(() => (data ? stepRuns(data.setpoint, data.measured) : []), [data]);
 
@@ -386,12 +419,16 @@ function AnalyzeStep({ rec, mech, runs, data }: { rec: ParsedRecording; mech: St
     const times: number[] = [];
     const sp: (number | null)[] = [];
     const ms: (number | null)[] = [];
-    const d = extractSeries(rec, [mech.setpoint, mech.measured]);
+    const d = stepColumns(rec, mech);
+    // The setpoint holds until its next value (a goal is sent only when it changes), so it is drawn as steps.
+    let held: number | null = null;
     d.times.forEach((t, i) => {
-      if (t < from || t > run.end) return;
+      const v = d.setpoint[i];
+      if (v != null) held = v;
+      if (t < from || t >= run.end) return; // the row at run.end is the next step
       times.push(t);
-      sp.push(d.columns[0][i]);
-      ms.push(d.columns[1][i]);
+      sp.push(held);
+      ms.push(d.measured[i]);
     });
     const m = run.metrics;
     const tick = (t: number, label: string, priority: number): PlotMark => ({ t, label, color: 'var(--accent)', priority });
@@ -407,7 +444,7 @@ function AnalyzeStep({ rec, mech, runs, data }: { rec: ParsedRecording; mech: St
     return {
       times,
       columns: [sp, ms],
-      names: [mech.setpoint, mech.measured],
+      names: [mech.goal ?? mech.setpoint, mech.measured],
       labels: [`Setpoint${unitsText}`, `Measured${unitsText}`],
       marks: { marks, bands: [] } as MarkPlotData,
     };

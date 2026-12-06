@@ -385,6 +385,8 @@ function gainUnits(gain: GainKey | 'kF', out: string, u: string, velocity: boole
 }
 
 const UNIT_SINGULAR: Record<MechanismUnits, string> = { in: 'in', deg: 'deg', rev: 'rev', ticks: 'tick' };
+/** A unit symbol as a word, for "Position error in inches". */
+const UNIT_WORDS: Record<string, string> = { in: 'inches', deg: 'degrees', rev: 'revolutions', tick: 'encoder ticks' };
 const DEFAULT_VARIABLE: Record<PathCFormId, string> = {
   elevatorFF: 'feedforward',
   armFF: 'feedforward',
@@ -445,7 +447,9 @@ export function buildPathCForm(id: PathCFormId, m: AnyKineticMechanism, o: PathC
       calls = [{ kind: 'constructor', name: cls, args }];
       signature = `new ${cls}(${args.map((a) => a.name).join(', ')})`;
       unitsLabel = `Speeds in ${u}/s: kV in ${gainUnits('kV', out, u, true)}, kA in ${gainUnits('kA', out, u, true)}`;
-      conversion = measure === 'ticks'
+      conversion = m.units === 'ticks'
+        ? "The mechanism's gains are already per tick, so pass speeds in ticks/s."
+        : measure === 'ticks'
         ? `The mechanism's gains per ${UNIT_SINGULAR[m.units]} divided by ${tpu ? formNumber(tpu) : 'the'} ticks per ${UNIT_SINGULAR[m.units]}, so pass speeds in ticks/s.`
         : `The mechanism's gains as they are: ${cls} works in any unit, so pass speeds in ${UNIT_SINGULAR[m.units]}/s.`;
       sample = `${cls} ${variable} = new ${cls}(${argList(args)});`;
@@ -496,8 +500,10 @@ export function buildPathCForm(id: PathCFormId, m: AnyKineticMechanism, o: PathC
       signature = 'new PIDFController(kP, kI, kD, kF)';
       unitsLabel = velocity
         ? `Speed error in ${u}/s: kP in ${args[0].units}, kF in ${args[3].units}`
-        : `Position error in ${u}: kP in ${args[0].units}, kD in ${args[2].units}`;
-      conversion = measure === 'ticks'
+        : `Position error in ${UNIT_WORDS[u] ?? u}: kP in ${args[0].units}, kD in ${args[2].units}`;
+      conversion = m.units === 'ticks'
+        ? `The mechanism's gains are already per tick, so pass ${velocity ? 'speeds in ticks/s' : 'positions in encoder ticks'}.`
+        : measure === 'ticks'
         ? `The mechanism's gains per ${UNIT_SINGULAR[m.units]} divided by ${tpu ? formNumber(tpu) : 'the'} ticks per ${UNIT_SINGULAR[m.units]}, so pass ${velocity ? 'speeds in ticks/s' : 'positions in encoder ticks'}.`
         : `The mechanism's gains as they are, so pass ${velocity ? `speeds in ${u}/s` : `positions in ${UNIT_NAMES_PLURAL[m.units]}`}.`;
       notes.push(velocity

@@ -148,6 +148,32 @@ test('mechanisms: every group with a setpoint and a measured topic, sorted, with
   // a group with only a measured topic (no setpoint) is not a step mechanism
   assert.deepEqual(M.stepMechanisms([{ name: 'Intake/Speed', meta: { role: 'measured', group: 'Intake' } }]), []);
   assert.deepEqual(M.stepMechanisms([{ name: 'Loose', meta: { role: 'setpoint' } }]), []);
+  // a profiled KineticMechanismControl: the setpoint is the profile's moving reference, so the goal is what steps
+  const profiled = M.stepMechanisms([
+    { name: 'Lift/Setpoint', meta: { role: 'setpoint', group: 'Lift', units: 'in' } },
+    { name: 'Lift/Goal', meta: { role: 'goal', group: 'Lift', units: 'in' } },
+    { name: 'Lift/Measured', meta: { role: 'measured', group: 'Lift', units: 'in' } },
+  ]);
+  assert.deepEqual(profiled, [{ name: 'Lift', setpoint: 'Lift/Setpoint', goal: 'Lift/Goal', measured: 'Lift/Measured', units: 'in' }]);
+});
+
+test('step setpoint column: the goal only in OpMode runs that send it, the setpoint elsewhere', () => {
+  const times = [0, 1, 2, 3, 4, 5, 6, 7];
+  const sp = [0, 5, 10, 10, 1, 2, 3, 3];
+  const goal = [null, null, null, null, 10, null, null, 20];
+  // run A (0 to 4) is unprofiled: no goal sample, so its setpoint steps stay; run B (4 to 8) sends a goal
+  const runs = [
+    { name: 'A', start: 0, end: 4 },
+    { name: 'B', start: 4, end: 8 },
+  ];
+  assert.deepEqual(M.stepSetpointColumn(times, sp, goal, runs), [0, 5, 10, 10, 10, null, null, 20]);
+  // no goal topic: the setpoint as it is
+  assert.deepEqual(M.stepSetpointColumn(times, sp, null, runs), sp);
+  // no OpMode runs: the whole recording is one run, and it has a goal
+  assert.deepEqual(M.stepSetpointColumn(times, sp, goal, []), goal);
+  // the unprofiled run still finds its steps (0 to 5 to 10) from the merged column
+  const merged = M.columnSeries(times, M.stepSetpointColumn(times, sp, goal, runs));
+  assert.deepEqual(merged.v.slice(0, 3), [0, 5, 10]);
 });
 
 test('column series: nulls and repeated times are dropped', () => {

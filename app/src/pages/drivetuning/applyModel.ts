@@ -313,6 +313,8 @@ export function followerFactory(profile: ProfileId | null, drive: DriveKind, tar
   if (!profile || !TEAM_FOLLOWER_PROFILES.includes(profile)) {
     return { factory: '', text: 'This drive library has no follower to rebuild: Kinetic’s own follower uses the new values directly.' };
   }
+  // No project read (a plain browser, or before Read the project): Kinetic has not looked, so it cannot say it found nothing.
+  if (!anchors) return { factory: '', text: `Kinetic suggests one when it reads your project in the desktop app. ${typeIt}` };
   if (profile === 'rr1') {
     const name = drive === 'tank' ? 'TankDrive' : 'MecanumDrive';
     const a = all[name];

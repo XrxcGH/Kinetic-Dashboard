@@ -112,7 +112,7 @@ test('without kS the input is the whole volts, so kV reads high', () => {
   assert.ok(fo.kV > f.truth.kV * 1.05, `kV ${fo.kV} with kS 0`);
 });
 
-test('a step cut short of steady speed is flagged (K, kV, and kA read low)', () => {
+test('a step cut short of steady speed is flagged (K reads low, so kV reads high)', () => {
   const f = fixture('flywheel-step-first-order-dt20.json');
   const t0 = f.rows[0][0];
   const short = { ...cardRun(f), rows: f.rows.filter((r) => r[6] === DRIVE_PHASE && r[0] - t0 < 2e9) };

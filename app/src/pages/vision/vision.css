@@ -110,6 +110,31 @@
   padding: 8px 10px;
   white-space: nowrap;
 }
+/* Narrow cards (the Detections card at 1024x640 and 125 %): the headers wrap between their words ("Range" over "(in)")
+   and a Field pose badge wraps its words, so the table fits without a sideways scroll.  Values never break. */
+.vp-table th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+.vp-table .badge {
+  white-space: normal;
+  /* a pill on one line (22 px tall), a rounded box when the words wrap */
+  border-radius: 11px;
+}
+/* Narrower still (1024x640 at 150 %): the text columns close up to 12 px apart; the table keeps 10 px at its edges and around the badge column. */
+.vp-table-box {
+  container: vp-table / inline-size;
+}
+@container vp-table (max-width: 640px) {
+  .vp-table th:not(:first-child, :last-child),
+  .vp-table td:not(:first-child, :last-child) {
+    padding-left: 6px;
+  }
+  .vp-table th:not(:last-child),
+  .vp-table td:not(:last-child) {
+    padding-right: 6px;
+  }
+}
 
 /* Tools card */
 .vp-tools {

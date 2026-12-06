@@ -4172,6 +4172,12 @@ async function visitMechanismView(page, combo, p) {
   const runTeleOp = (fn) =>
     withOpModeLock(async () => {
       const st = await simState();
+      // only the mechanisms profile has the lift and arm these steps wait for; it alone lists "Kinetic Mechanism Tuning"
+      // (KineticSim.opModeList), so on the demo simulator they are left to the mechanisms run (README)
+      if (st && !(st.opmodes || []).some((o) => o.name === 'Kinetic Mechanism Tuning')) {
+        runNotes.add('The mechanism view steps (S32) with real mechanisms need a simulator started with --profile mechanisms; this simulator has none, so they run in the separate mechanisms run (README, "Once with the mechanisms simulator").');
+        return;
+      }
       const op = (st?.opmodes || []).find((o) => o.name === 'Manual TeleOp') || (st?.opmodes || []).find((o) => o.flavor === 'TELEOP' && !/tester|tuning/i.test(o.name));
       if (!op || activeName(st?.state)) {
         runNotes.add('The mechanism view steps (S32) with real mechanisms ran only where the simulator was idle and has a TeleOp OpMode.');

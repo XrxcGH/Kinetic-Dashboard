@@ -164,7 +164,7 @@ A recording that is running marks each test's start and end. Later, the [Model c
 
 For a flywheel, two more cards sit under the panel.
 
-**Flywheel speed-up (first order)** reads a finished quick step (Run 2 or 3, or a max speed run from [Flywheel tools](#flywheel-tools)). How fast the wheel gathers speed after a sudden constant push gives **K** (the steady speed per volt above kS), **τ** (the time to get about two thirds of the way there), **kV = 1/K**, and **kA = τ/K**. **Run to read** picks the run when there is more than one. A 5 s step duration lets the wheel reach steady speed; a verdict says when it did not ("Not at steady speed yet"), so kV and kA read low, and when kS is 0, so kV reads high. **Use kV and kA** sets both.
+**Flywheel speed-up (first order)** reads a finished quick step (Run 2 or 3, or a max speed run from [Flywheel tools](#flywheel-tools)). How fast the wheel gathers speed after a sudden constant push gives **K** (the steady speed per volt above kS), **τ** (the time to get about two thirds of the way there), **kV = 1/K**, and **kA = τ/K**. **Run to read** picks the run when there is more than one. A 5 s step duration lets the wheel reach steady speed; a verdict says when it did not ("Not at steady speed yet": K reads low, so kV reads high and kA is off), and when kS is 0 (kV reads high). **Use kV and kA** sets both.
 
 **kP starting point (heuristic)** is kP = τ·α²/K for a **Speed-up α** you type (a range is shown; the default is the middle). It is a heuristic to start from, not a measured value: tune kP live with a game piece loaded. **Use this kP** sets it.
 

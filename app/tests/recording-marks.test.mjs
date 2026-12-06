@@ -75,6 +75,13 @@ test('Kinetic.mark log messages (source mark) are robot marks; other logs are no
   assert.equal(summarize(rec).logs, 3);
 });
 
+test('a robot mark resent in the reconnect backlog (same robot time and label) is kept once, at its first time', () => {
+  const again = (lt, ts, msg) => line({ lt, m: { t: 'log', ts, level: 'info', src: 'mark', msg } });
+  const rec = parseRecording('robot', [hello(0), again(500, 500, 'Lift up'), again(900, 900, 'Lift up'), again(3000, 500, 'Lift up'), again(3000, 900, 'Lift up')].join('\n'));
+  assert.deepEqual(rec.marks.map((m) => [m.label, m.t]), [['Lift up', 0.5], ['Lift up', 0.9]]);
+  assert.equal(rec.entries.length, 5, 'the log messages still replay');
+});
+
 test('summarize still lists the OpModes that ran and the build, skipping the idle OpMode', () => {
   const opm = (lt, name, state) => line({ lt, m: { t: 'opmodeState', name, state, ts: lt } });
   const helloBuild = line({ lt: 0, m: { t: 'hello', protocol: 1, server: 'x', ts: 0, robot: { name: 'R', sim: true }, build: { commit: '0123456789abc', branch: 'main', dirty: true }, cameras: [], features: {} } });

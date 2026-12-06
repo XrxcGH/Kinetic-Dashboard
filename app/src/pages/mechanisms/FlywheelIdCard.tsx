@@ -101,7 +101,7 @@ export function firstOrderVerdicts(fo: FlyFirstOrder): { id: string; level: 'ok'
       id: 'steady',
       level: 'warn',
       text: Number.isFinite(fo.tailRise)
-        ? `Not at steady speed yet: the speed still rose ${Math.round(fo.tailRise * 100)}% at the end (at most ${Math.round(STEADY_RISE_MAX * 100)}% counts as steady), so kV and kA read low. Run the step longer.`
+        ? `Not at steady speed yet: the speed still rose ${Math.round(fo.tailRise * 100)}% at the end (at most ${Math.round(STEADY_RISE_MAX * 100)}% counts as steady), so K reads low, kV reads high, and kA is off. Run the step longer.`
         : 'Too few samples at the end to tell whether it reached steady speed. Run the step longer.',
     });
   }

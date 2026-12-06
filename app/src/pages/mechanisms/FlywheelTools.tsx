@@ -558,7 +558,8 @@ function DipCalibrationCard({ cal, unitsLabel }: { cal: DipCalibration; unitsLab
         <div>
           <dt>Dip threshold</dt>
           <dd className="mono">
-            {fmt(cal.thresholdPct)}% below the shot speed ({fmt(cal.thresholdUnits)} {units}, {fmt(cal.thresholdTps, 4)} ticks/s)
+            {fmt(cal.thresholdPct)}% below the shot speed (
+            {unitsLabel === 'ticks' ? `${fmt(cal.thresholdTps, 4)} ticks/s` : `${fmt(cal.thresholdUnits)} ${units}, ${fmt(cal.thresholdTps, 4)} ticks/s`})
           </dd>
         </div>
         <div>
@@ -575,7 +576,9 @@ function DipCalibrationCard({ cal, unitsLabel }: { cal: DipCalibration; unitsLab
           <Verdict level={recountOk ? 'ok' : 'warn'}>
             {recountOk
               ? `A shot counter with these values counts ${cal.recount} of ${cal.fed} fed on this burst.`
-              : `A shot counter with these values counts ${cal.recount} of ${cal.fed} fed on this burst: look for a feed jam, or space the feeds farther apart, and run the burst again.`}
+              : cal.recount > cal.fed
+                ? `A shot counter with these values counts ${cal.recount} for ${cal.fed} fed on this burst, more than were fed: space the feeds farther apart so the wheel gets back to speed between them, and run the burst again.`
+                : `A shot counter with these values counts ${cal.recount} of ${cal.fed} fed on this burst: look for a feed jam, or space the feeds farther apart, and run the burst again.`}
           </Verdict>
         )}
         {cal.dipsUsed < cal.fed && (

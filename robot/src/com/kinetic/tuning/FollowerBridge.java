@@ -1070,7 +1070,7 @@ public final class FollowerBridge {
             }
             if (count == 0) return null;
             return l.getClass().getSimpleName() + "'s wheel positions are still at their defaults (" + found
-                    + "): find them with RAMP_ANGULAR and apply them before FEEDBACK.";
+                    + "): find them with the Angular ramp, then Update on robot and Rebuild now in Apply, before Feedback tuning.";
         } catch (Throwable e) {
             return null;
         }

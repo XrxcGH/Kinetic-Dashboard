@@ -340,7 +340,7 @@ test('rr1 FEEDBACK analysis: the gains in effect at the end, per-pass errors, an
 });
 
 test('rr1 FEEDBACK refused on the robot (default wheel positions) shows the robot’s sentence', () => {
-  const sentence = "ThreeDeadWheelLocalizer's wheel positions are still at their defaults (par0YTicks 0, perpXTicks 0, par1YTicks 1): find them with RAMP_ANGULAR and apply them before FEEDBACK.";
+  const sentence = "ThreeDeadWheelLocalizer's wheel positions are still at their defaults (par0YTicks 0, perpXTicks 0, par1YTicks 1): find them with the Angular ramp, then Update on robot and Rebuild now in Apply, before Feedback tuning.";
   const a = analyzeRun({ test: 'FEEDBACK', ok: false, message: sentence, values: { follower: 'rr1', passes: [] }, columns: null, rows: [] }, { profile: 'rr1', drive: 'mecanum', localizer: 'deadWheels3', params: { follower: 'rr1' } });
   assert.equal(a.ok, false);
   assert.equal(a.reason, sentence);

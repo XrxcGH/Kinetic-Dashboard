@@ -28,7 +28,7 @@ import { navigate, useNav } from '../../lib/nav';
 import { listText, plural } from '../../lib/text';
 import { useRobot } from '../../robot/store';
 import { testGateReason, testSession } from '../../robot/testSession';
-import { DEFAULT_FOLDER, constantValues, javaNumber, mechanismClassName, pathCTargetEdits, type PathCWriteTarget } from '../../mechanisms/codegen';
+import { DEFAULT_FOLDER, constantValues, javaNumber, mechanismClassName, pathCTargetEdits, pathCValueId, type PathCWriteTarget } from '../../mechanisms/codegen';
 import {
   LUT_EXPORT_NOTE,
   NEXTFTC_V2_DEV_KEY,
@@ -376,7 +376,8 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
 
   async function writeUpdate() {
     if (!projectDir || !output?.file || !preview || preview.kind !== 'update' || !settleBeforeWrite()) return;
-    if (preview.git) {
+    // ask only when this write changes the file: a second run that finds every value already there writes nothing
+    if (preview.git && preview.results.some((r) => r.status === 'ok')) {
       const ok = await askConfirm({ title: 'Write to a file with uncommitted changes?', message: preview.git, okLabel: 'Write the values' });
       if (!ok) return;
     }
@@ -1116,6 +1117,11 @@ function PathCCard({
 
   const target = (): PathCWriteTarget => ({ file: file.trim(), classChain: className.trim().split('.'), variable: variable.trim(), method: (!setters && method.trim()) || undefined });
   const lastWritten = (): Record<string, number> => (saved.file === file.trim() ? saved.lastWritten ?? {} : {});
+  /** A preview row's name as the team's code reads it ("SimpleMotorFeedforward: kS"), not the stored id ("simpleFF.kS"). */
+  const argLabel = (valueId: string | undefined): string => {
+    for (const c of form.calls) for (const a of c.args) if (pathCValueId(form, a.name) === valueId) return `${c.name}: ${a.name}`;
+    return valueId ?? '';
+  };
   const editsFor = (choice: Record<string, boolean>): TargetEdit[] =>
     pathCTargetEdits(form, target(), lastWritten()).map((e) => (choice[e.id ?? ''] ? { ...e, ownership: 'useKinetic' as const } : e));
 
@@ -1147,7 +1153,7 @@ function PathCCard({
       setError('A value changed on the robot since Kinetic applied it. Pick which one to write under Read back from the robot, then preview again.');
       return;
     }
-    if (preview.git) {
+    if (preview.git && preview.results.some((r) => r.status === 'ok')) {
       const ok = await askConfirm({ title: 'Write to a file with uncommitted changes?', message: preview.git, okLabel: 'Write the values' });
       if (!ok) return;
     }
@@ -1342,7 +1348,7 @@ function PathCCard({
         )}
       </ul>
       <div className="mx-actions">
-        <button type="button" className="btn small" onClick={() => void copyText(pathCCopyText(name, form), `the ${form.label.toLowerCase()} line`)} data-pathc-copy>
+        <button type="button" className="btn small" onClick={() => void copyText(pathCCopyText(name, form), `the ${form.label.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())} line`)} data-pathc-copy>
           <Icon name="copy" size={14} /> Copy the line
         </button>
       </div>
@@ -1404,7 +1410,7 @@ function PathCCard({
                   return (
                     <li key={e.id ?? i} className="mx-save-row">
                       <div className="mx-save-row-head">
-                        <span className="mono mx-save-const">{e.id}</span>
+                        <span className="mono mx-save-const">{argLabel(e.id)}</span>
                         <span className={`mx-save-status mx-save-${st.level}`}>
                           <Icon name={st.icon} size={13} /> {st.word}
                         </span>

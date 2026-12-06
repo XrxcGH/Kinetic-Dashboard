@@ -119,6 +119,18 @@ test('app-only bars: numeric topics with a mechanism role first, gains left out'
   assert.equal(V.bindItemId('Pinpoint/x', [{ id: 'bind:Pinpoint/x:1' }]), 'bind:Pinpoint/x:2');
 });
 
+test('resolve: a flywheel whose meta.mech units are its position unit shows a speed', () => {
+  // KineticMechanismControl FLYWHEEL: meta.mech { type: flywheel, units: ticks }, the Measured topic in ticks/s.
+  const t = topics([
+    ['Launcher/Setpoint', 'double', { role: 'setpoint', group: 'Launcher', units: 'ticks/s', mech: { type: 'flywheel', units: 'ticks' } }],
+    ['Launcher/Measured', 'double', { role: 'measured', group: 'Launcher', units: 'ticks/s' }],
+  ]);
+  assert.equal(V.resolveItem(t, { id: 'group:launcher', source: 'group', ref: 'Launcher' }).units, 'ticks/s');
+  const bare = topics([['Roller/Setpoint', 'double', { role: 'setpoint', group: 'Roller', mech: { type: 'roller', units: 'rev' } }]]);
+  assert.equal(V.resolveItem(bare, { id: 'group:roller', source: 'group', ref: 'Roller' }).units, 'rev/s', 'no speed units on the topics: per second added');
+  assert.equal(V.resolveItem(SIM, { id: 'group:lift', source: 'group', ref: 'Lift' }).units, 'in', 'a position mechanism keeps its unit');
+});
+
 test('resolve: kinds, limits, and topics per source', () => {
   const lift = V.resolveItem(SIM, { id: 'group:lift', source: 'group', ref: 'Lift' });
   assert.equal(lift.kind, 'lift');

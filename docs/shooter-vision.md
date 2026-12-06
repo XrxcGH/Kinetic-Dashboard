@@ -29,7 +29,7 @@ The shot table is the list of flywheel speeds per distance that the robot interp
 | See it | The chart shows each row as a point and the line the robot follows between rows, with a marker at the current range and speed. |
 | Edit it | Change a row, add one, delete one, sort by distance. Kinetic warns when rows are out of order. |
 | Record a row | Drive (or carry) the robot to a spot, find the lowest speed that scores, and click **Record row**: it takes the live range and target speed. |
-| Try it live | **Send to robot**. Most code reads the table at INIT, so INIT again. |
+| Try it live | **Send live**. Most code reads the table at INIT, so INIT again. |
 | Keep it | **Save on robot** (survives restarts), then **Write to code** at the end of the day (shows the change to `SHOT_TABLE` first). |
 | Check a row | The **Shots** column shows how many shots near the row scored, such as 8/10, from the [shot session](#shot-session) (each shot counts for the nearest row within 3 in). It is a dash when no shot with a result is near the row. |
 | Name the setup | **Setup** takes the compression, the wheel, and the hood the rows were captured on. See [Rows from an older setup](#rows-from-an-older-setup). |
@@ -59,7 +59,7 @@ The table warns when its rows were captured at very different battery voltages (
 | **Stale** | Only shots from before the last setup change. |
 | **In the table** | The table already has that speed at that distance. |
 
-The row it adds is the median distance and target speed of the scoring shots. The numbers 10 and 80% are Kinetic design values chosen so a promoted row is very rarely a lucky streak, not a rule from FIRST. Promoting changes the draft only: press **Send to robot** to use it, **Save on robot** to keep it, and **Write to code** to put it in your source.
+The row it adds is the median distance and target speed of the scoring shots. The numbers 10 and 80% are Kinetic design values chosen so a promoted row is very rarely a lucky streak, not a rule from FIRST. Promoting changes the draft only: press **Send live** to use it, **Save on robot** to keep it, and **Write to code** to put it in your source.
 
 ### Shot session
 

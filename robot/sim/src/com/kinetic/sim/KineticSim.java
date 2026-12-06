@@ -4231,7 +4231,7 @@ public final class KineticSim {
             lock = rig != null ? rig.lock : new Object();
             battery = rig != null ? rig.battery : new BatteryModel();
             ticksPerRad = plant.countsPerUnit(0);
-            control = new KineticMechanismControl(CONTROL, KineticMechanismControl.Type.FLYWHEEL).units("ticks/s")
+            control = new KineticMechanismControl(CONTROL, KineticMechanismControl.Type.FLYWHEEL).units("ticks")
                     .maxPower(1).atSpeedBand(Shooter.AT_SPEED_BELOW_FRAC, Shooter.AT_SPEED_ABOVE_FRAC,
                             Shooter.AT_SPEED_FLOOR_TPS);
             teamInit();

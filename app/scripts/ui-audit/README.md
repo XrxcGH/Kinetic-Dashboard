@@ -65,8 +65,9 @@ Options (after `--`):
 ### Once with the mechanisms simulator (`--profile mechanisms`)
 
 The audit drives the simulator that `--sim` points at; it never starts one, so the simulator's profile is chosen when
-you start it. The mechanism pages (the Device tester's servo range finder, the Mechanisms tools) only have their
-mechanism parts on the `mechanisms` profile, so a release gate also runs the audit once against a second simulator
+you start it. The mechanism pages (the Device tester's servo range finder, the Mechanisms tools, and the Mechanism view
+card with a TeleOp running) only have their mechanism parts on the `mechanisms` profile (the run on the demo simulator
+skips those steps with a run note), so a release gate also runs the audit once against a second simulator
 started with `--profile mechanisms`, on its own port, next to the usual demo one. It is a separate run, not a pass of
 the main run: one run has one simulator, and the OpMode lock serializes the OpMode visits on it.
 

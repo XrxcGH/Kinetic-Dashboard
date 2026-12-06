@@ -161,7 +161,7 @@ The model is the entry of the same name in your [Mechanisms](mechanisms.md#measu
 
 For a mechanism whose group has a setpoint and a measured topic (as `Kinetic.mechanism` and `Kinetic.pidf` publish them), the viewer has a **Step response** section with two buttons. A mechanism picker appears when the recording has more than one.
 
-**Analyze step** lists every setpoint step of the mechanism, one row each: the time of the step, the change, **Rise 10–90%**, **Dead time**, **Overshoot**, **Peak time**, **Settle 5%**, **Settle 2%**, and **ITAE**, the same numbers the tuner widgets show live (see [Step response numbers](tuning.md#step-response-numbers)). A step is a setpoint change of at least 2% of its range. Pick a row's time to plot that step, with marks for the step, 90%, and settled, and the recording's gain and test marks. A recording with no steps says so.
+**Analyze step** lists every setpoint step of the mechanism, one row each: the time of the step, the change, **Rise 10–90%**, **Dead time**, **Overshoot**, **Peak time**, **Settle 5%**, **Settle 2%**, and **ITAE**, the same numbers the tuner widgets show live (see [Step response numbers](tuning.md#step-response-numbers)). A step is a setpoint change of at least 2% of its range. When the group also has a goal topic (`KineticMechanismControl` with a motion profile, whose setpoint moves along the profile), the steps are the goal's changes. Pick a row's time to plot that step, with marks for the step, 90%, and settled, and the recording's gain and test marks. A recording with no steps says so.
 
 **Compare runs** overlays 2 to 4 runs, and needs at least 2. **Align at** has two choices:
 
