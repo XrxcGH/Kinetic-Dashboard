@@ -59,8 +59,9 @@ test('Measure only: every test, any order, all ready', () => {
   assert.ok(g.length >= 15);
   assert.ok(g.every((s) => s.state === 'ready'));
   assert.ok(!g.some((s) => s.test === 'VALIDATE' || s.test === 'FEEDBACK'));
-  // Later-phase profiles fall back to the Measure-only list.
-  assert.deepEqual(testOrder({ profile: 'pedro2', drive: 'mecanum', localizer: null }), testOrder({ profile: 'measure', drive: 'mecanum', localizer: null }));
+  // Later-phase profiles fall back to the Measure-only list; Pedro 2.x has its own order (pedro2.test.mjs).
+  assert.deepEqual(testOrder({ profile: 'rr05', drive: 'mecanum', localizer: null }), testOrder({ profile: 'measure', drive: 'mecanum', localizer: null }));
+  assert.notDeepEqual(testOrder({ profile: 'pedro2', drive: 'mecanum', localizer: null }), testOrder({ profile: 'measure', drive: 'mecanum', localizer: null }));
   assert.ok(!testOrder({ profile: 'measure', drive: 'tank', localizer: null }).some((s) => s.test === 'PUSH_LATERAL'));
 });
 
