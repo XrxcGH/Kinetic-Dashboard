@@ -130,11 +130,13 @@ span.mt-line {
 .mt-label-text {
   font-weight: 600;
 }
+/* The topic name wraps (after a "/" first, then anywhere) instead of clipping: at 1024x640 with 125% UI scale the
+   column is narrower than "Field/Limelight MT1". */
 .mt-topic {
   font-size: 11.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .mt-state {
   min-width: 0;
