@@ -10,15 +10,18 @@
 //   Verdicts and exports (§4.4.5): each verdict is an icon plus words (TestCard's Verdict), a table compares the hold
 //     probe with the fit, "Use these values" writes the same KineticGains as the other Tune cards (setGains, which the
 //     Tune step's live gains then send to the robot and Save writes to the code), and Export CSV saves every sample with
-//     why it was used, excluded, or dropped.
+//     why it was used, excluded, or dropped; Export for SysId saves one WPILOG of every sample in SI
+//     (tuning/characterize/sysidExport.ts, plan item 10 S25).
 // UI audit: while the audit runs (canvasAuditOn), window.__kineticCharacterize.load(runs) shows sample runs in the panel
 // (never sent to the robot), so scripts/ui-audit/audit.mjs visitCharacterize can capture the results part.
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { motorById, parseMotorCatalog } from '@shared/motorCatalog';
+import catalogJson from '@shared/motorCatalog.json';
 import { notify } from '../../components/toast';
 import { Icon } from '../../components/icons';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import { canvasAuditOn } from '../../lib/canvasAudit';
-import { fileStamp, saveTextFile } from '../../lib/files';
+import { fileStamp, saveBinaryFile, saveTextFile } from '../../lib/files';
 import { errorText, listText } from '../../lib/text';
 import { useTestSession, isTestActive } from '../../robot/testSession';
 import { ScatterFit } from '../../tuning/ScatterFit';
@@ -36,12 +39,15 @@ import {
 } from '../../tuning/characterize/preprocess';
 import { fitMechanism, fitRows, type GainName, type MechModel, type MechanismFit } from '../../tuning/characterize/mechanismFit';
 import { chooseGains, diagnose, type ChosenGains, type Diagnostics, type HoldProbeValues } from '../../tuning/characterize/diagnostics';
-import { MECHANISM_TYPE_LABELS, isPositionType, type KineticMechanism, type MechGains } from '../../mechanisms/types';
+import { MECHANISM_TYPE_LABELS, encoderMotor, isPositionType, type KineticMechanism, type MechGains } from '../../mechanisms/types';
 import { STARTING_POINT_NOTE, gainLabel, gainUnits } from '../../mechanisms/recipes';
 import { mechanismClassName } from '../../mechanisms/codegen';
 import { TEST_POWER_CAP, readHoldProbe, testParams } from '../../mechanisms/mechanismStore';
+import { sysidNameSets, sysidScale, sysidWpilibNamesOn, sysidWpilog, sysidFileName } from '../../tuning/characterize/sysidExport';
 import { FlywheelIdCard } from './FlywheelIdCard';
 import { TestCard, Verdict, cardKey, clearCardRun, useCardRun, useMechCards, type CardRun, type MechStepProps } from './TestCard';
+
+const CATALOG = parseMotorCatalog(catalogJson);
 
 // ------------------------------------------------------------------------------------------------ pure helpers
 
@@ -428,6 +434,39 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
     }
   };
 
+  // Export for SysId (§4.4.5, plan item 10 S25): one WPILOG of every sample in SI; the WPILib names (UNVERIFIED) only
+  // with the developer flag, as a second file.
+  const exportSysId = async () => {
+    if (!measured) return;
+    const ph = k.physics;
+    const counts = ph.motor ? motorById(CATALOG, ph.motor)?.encoderCountsPerRev : ph.motorOther?.encoderCountsPerRev;
+    const scale = sysidScale({
+      type: k.type,
+      units: k.units,
+      ticksPerUnit: ticksPerUnit(k),
+      ticksPerTurn: counts && counts > 0 ? counts * (ph.gearing > 0 ? ph.gearing : 1) : null,
+      spoolDiameterIn: ph.spoolDiameterIn ?? null,
+    });
+    if (!scale.ok) {
+      notify(scale.reason, 'err');
+      return;
+    }
+    const motor = encoderMotor(k)?.name ?? k.motors[0]?.name ?? name;
+    const stamp = fileStamp();
+    for (const nameSet of sysidNameSets(sysidWpilibNamesOn(globalThis.localStorage))) {
+      const file = sysidFileName(name, nameSet, stamp);
+      try {
+        const out = sysidWpilog(measured.prepared, { nameSet, mechanism: name, motor, scale: scale.scale, type: k.type });
+        const path = await saveBinaryFile(file, out.bytes, [{ name: 'WPILOG', extensions: ['wpilog'] }]);
+        if (!path) return;
+        notify(path === 'download' ? `Saved ${file}.` : `Saved ${path}.`, 'ok', { timeoutMs: 2500 });
+      } catch (e) {
+        notify(`Could not save the SysId file: ${errorText(e)}`, 'err');
+        return;
+      }
+    }
+  };
+
   const capPct = Math.round(TEST_POWER_CAP * 100);
   const stepInputs = [
     { key: 'volts', label: 'Volts', unit: 'V', default: spinning ? 4 : 2, min: 0.5, max: spinning ? 6 : 4, step: 0.1 },
@@ -602,6 +641,9 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
             </button>
             <button type="button" className="btn small" onClick={() => void exportCsv()} data-mech-char-csv>
               <Icon name="download" size={14} /> Export CSV
+            </button>
+            <button type="button" className="btn small" onClick={() => void exportSysId()} data-mech-char-sysid>
+              <Icon name="download" size={14} /> Export for SysId
             </button>
           </div>
         </section>
