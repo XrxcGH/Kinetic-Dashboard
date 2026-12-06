@@ -19,7 +19,8 @@ test('the synthetic projects are exactly the three Phase 1 profiles, and so are 
   const projects = readdirSync(DRIVE_PROJECTS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
   assert.deepEqual(projects.sort(), [...PROFILES].sort());
   const simDirs = readdirSync(SIM_FAKES, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
-  assert.deepEqual(simDirs.sort(), [...PROFILES].sort());
+  // pedro2: the simulator's Pedro 2.x fakes (item 10 S43) come one step before their project folder (S44 adds it here)
+  assert.deepEqual(simDirs.filter((d) => d !== 'pedro2').sort(), [...PROFILES].sort());
 });
 
 for (const profile of PROFILES) {
