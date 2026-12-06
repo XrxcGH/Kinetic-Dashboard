@@ -30,8 +30,8 @@ const CARDS: VisionCardDef[] = [
   // In competition mode the Limelight card stays, to say that its proxy is off.
   { id: 'limelight', show: (s) => s.limelight || s.blocked, Component: LimelightCard, wide: true },
   { id: 'megatag', show: (s) => s.limelight, Component: MegaTagCard, wide: true },
-  { id: 'cameras', show: (s) => s.cameras, Component: StreamCard },
   // Cameras and Health share a row (both show for any camera); Detections spans the next one.
+  { id: 'cameras', show: (s) => s.cameras, Component: StreamCard },
   { id: 'health', show: (s) => s.cameras, Component: HealthCard },
   { id: 'detections', show: (s) => s.detections, Component: DetectionsCard, wide: true },
 ];

@@ -94,8 +94,8 @@ test('VisionSources keeps its fields and rules and adds cameras and detections (
   assert.match(src, /const hasCameras = now === true;/, 'cameras: live with a camera or a vision-role topic');
   assert.match(src, /const detections = live && detTopics;/, 'detections: live with det\/id topics');
   const page = read('pages/VisionPage.tsx');
-  const order = ['limelight', 'cameras', 'detections', 'health'].map((id) => page.indexOf(`{ id: '${id}'`));
-  assert.ok(order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1])), 'card order: limelight, cameras, detections, health');
+  const order = ['limelight', 'megatag', 'cameras', 'health', 'detections'].map((id) => page.indexOf(`{ id: '${id}'`));
+  assert.ok(order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1])), 'card order: limelight, megatag, cameras, health, detections (Cameras and Health share a row)');
   assert.match(page, /\{ id: 'cameras', show: \(s\) => s\.cameras, Component: StreamCard \}/);
   assert.match(page, /\{ id: 'detections', show: \(s\) => s\.detections, Component: DetectionsCard, wide: true \}/);
   assert.match(page, /\{ id: 'health', show: \(s\) => s\.cameras, Component: HealthCard \}/);
