@@ -8,7 +8,7 @@
 // the Flywheel tuner's): under the legend, the RMS error of the measured speed against the target over the window, and
 // "Suggest kV and kA", which fits the feedforward from the window's speed and applied volts (tuning/ffOverlay.ts over the
 // shared fitter) and shows the gains, their change from the gains in use, and the fit's notes as icon plus words.
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import uPlot from 'uplot';
 import { getSeries, latestTime } from '../robot/history';
 import { robotNowMs, useRobot } from '../robot/store';
@@ -30,7 +30,7 @@ import { suggestFeedforward, velocityError, type FeedforwardGains, type Suggesti
 import type { MechModel } from './characterize/mechanismFit';
 import { Icon, type IconName } from '../components/icons';
 import { lowerBound } from '../lib/num';
-import { palette, useElementSize, useStyleVersion } from '../lib/canvas';
+import { palette, useStyleVersion } from '../lib/canvas';
 import { useDefaultGraphPeriod } from '../dashboard/widgetEnv';
 import '../components/panelKit.css';
 
@@ -62,7 +62,7 @@ export interface FeedforwardOverlayProps {
 const MAX_POINTS = 1500;
 
 export function ResponseGraph(p: ResponseGraphProps) {
-  const [ref, size] = useElementSize<HTMLDivElement>();
+  const ref = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
   const propsRef = useRef(p);
   propsRef.current = p;
@@ -147,13 +147,8 @@ export function ResponseGraph(p: ResponseGraphProps) {
     const data: uPlot.AlignedData = series.map(() => []) as unknown as uPlot.AlignedData;
     const u = new uPlot(opts, data, el);
     plotRef.current = u;
-    // Follow the box in the observer callback itself, which runs before the next paint: going through React state
-    // took a frame, so a box that shrank (a row appearing under the graph) showed the plot sticking out for a frame.
-    const ro = new ResizeObserver(() => {
-      const w = Math.max(100, el.clientWidth);
-      const h = Math.max(60, el.clientHeight);
-      if (w !== u.width || h !== u.height) u.setSize({ width: w, height: h });
-    });
+    // Box changes from outside this component (the window, the card, the page) arrive here, before the next paint.
+    const ro = new ResizeObserver(() => fitPlot(u, el));
     ro.observe(el);
     return () => {
       ro.disconnect();
@@ -162,13 +157,15 @@ export function ResponseGraph(p: ResponseGraphProps) {
     };
   }, [styleVersion, hasBand, hasOut, showErr]);
 
-  // uPlot sizes in layout px: clientWidth/Height, not the measured box (getBoundingClientRect is in screen px, which
-  // the UI scale's CSS zoom in a browser makes larger, and the plot would then overflow its box).
-  useEffect(() => {
+  // Box changes from this graph's own rows (the RMS line re-wraps when it fills in or its numbers change, mark kinds
+  // join the legend) and from the tuner around it happen in a React commit: follow them in that same commit.  The
+  // ResizeObserver alone ran a frame later, so anything that measured in between (the UI audit) saw the plot at the
+  // old height sticking out of the shrunken box.
+  useLayoutEffect(() => {
     const u = plotRef.current;
     const el = ref.current;
-    if (u && el && size.width > 0 && size.height > 0) u.setSize({ width: Math.max(100, el.clientWidth), height: Math.max(60, el.clientHeight) });
-  }, [size.width, size.height]);
+    if (u && el) fitPlot(u, el);
+  });
 
   // data loop: rebuilds the columns only when something changed (new samples, the clock moved, or the options), so an
   // idle, paused, or disconnected tuner does not redraw 30 times a second.  A recreated plot always gets its data.
@@ -288,6 +285,15 @@ export function ResponseGraph(p: ResponseGraphProps) {
       {ff.row}
     </div>
   );
+}
+
+/** Sizes the plot to its box.  uPlot sizes in layout px: clientWidth/Height, not the measured box
+ *  (getBoundingClientRect is in screen px, which the UI scale's CSS zoom in a browser makes larger, and the plot would
+ *  then overflow its box). */
+function fitPlot(u: uPlot, el: HTMLElement) {
+  const w = Math.max(100, el.clientWidth);
+  const h = Math.max(60, el.clientHeight);
+  if (w !== u.width || h !== u.height) u.setSize({ width: w, height: h });
 }
 
 /** The window the graph shows now, in robot seconds. */
