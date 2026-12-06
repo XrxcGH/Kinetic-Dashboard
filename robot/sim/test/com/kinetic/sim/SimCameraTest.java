@@ -1,0 +1,345 @@
+package com.kinetic.sim;
+
+import org.junit.Test;
+
+import java.util.Random;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * The simulated camera ({@link SimCamera}, VISION-TOOLS-SPEC §5): presets, the frame-rate guard, the pinhole projection,
+ * the visibility test (frustum, incidence below 65 degrees, every corner in the image, range, and area), noisy
+ * measurements, and the demo robot's tags. Run by robot/sim/run-sim-tests.ps1 (or .sh).
+ */
+public class SimCameraTest {
+    private static final double EPS = 1e-9;
+
+    /** A Limelight 3A estimate at (0, 0, 10) looking along +x, level and upright. */
+    private static SimCamera level() {
+        SimCamera c = SimCamera.limelight3A();
+        c.setPose(0, 0, 10, 0, 0, false);
+        return c;
+    }
+
+    /** A 6 in tag at (x, y, z) facing back toward -x (toward the camera at the origin). */
+    private static SimCamera.Tag facingBack(double x, double y, double z) {
+        return new SimCamera.Tag(1, x, y, z, -1, 0, 0, 6);
+    }
+
+    @Test
+    public void presetsAreLabeledEstimates() {
+        SimCamera ll = SimCamera.limelight3A();
+        assertEquals("Limelight 3A (estimate)", ll.label);
+        assertEquals(640, ll.widthPx);
+        assertEquals(480, ll.heightPx);
+        assertEquals(54.5, ll.hfovDeg(), 1e-9);
+        assertEquals(42, ll.vfovDeg(), 1e-9);
+        assertEquals(320, ll.cx, 0);
+        assertEquals(240, ll.cy, 0);
+        SimCamera cam = SimCamera.webcam640();
+        assertEquals("Webcam 640x480 (estimate)", cam.label);
+        assertEquals(640, cam.widthPx);
+        assertEquals(480, cam.heightPx);
+        assertTrue(cam.latencyMeanMs > ll.latencyMeanMs);
+        assertNotNull(SimCamera.preset(SimCamera.LIMELIGHT_3A));
+        assertEquals(SimCamera.WEBCAM_640, SimCamera.preset(SimCamera.WEBCAM_640).label);
+        assertNull(SimCamera.preset("Limelight"));
+        assertTrue(ll.toString().startsWith("Limelight 3A (estimate): 640 x 480 px"));
+    }
+
+    @Test
+    public void intrinsicsAndFovAgree() {
+        SimCamera a = SimCamera.fromFov("a", 800, 600, 70, 55, 0, 0, 30, 0, 0, 0, 100, 0);
+        SimCamera b = new SimCamera("b", 800, 600, a.fx, a.fy, 400, 300, 0, 0, 30, 0, 0, 0, 100, 0);
+        assertEquals(70, b.hfovDeg(), 1e-9);
+        assertEquals(55, b.vfovDeg(), 1e-9);
+        // a focal length that is not positive reads as a 60 degree field of view
+        SimCamera c = new SimCamera("c", 640, 480, 0, -1, 320, 240, 0, 0, 30, 0, 0, 0, 100, 0);
+        assertEquals(60, c.hfovDeg(), 1e-9);
+        assertEquals(60, c.vfovDeg(), 1e-9);
+    }
+
+    @Test
+    public void fpsIsGuardedAgainstZero() {
+        for (double fps : new double[]{0, -5, Double.NaN, 0.2, Double.POSITIVE_INFINITY}) {
+            SimCamera c = SimCamera.fromFov("x", 640, 480, 60, 45, 0, 0, fps, 0, 0, 0, 100, 0);
+            assertEquals("fps " + fps, SimCamera.MIN_FPS, c.fps, 0);
+            assertEquals(1 / SimCamera.MIN_FPS, c.framePeriodSec(), 0);
+        }
+        assertEquals(30, SimCamera.webcam640().fps, 0);
+    }
+
+    /** Frames over {@code seconds} of a 50 Hz loop. */
+    private static int frames(SimCamera c, double seconds) {
+        int n = 0;
+        double t = 0;
+        for (int i = 0; i < Math.round(seconds / KineticSim.DT); i++) {
+            t += KineticSim.DT;
+            if (c.newFrame(t)) n++;
+        }
+        return n;
+    }
+
+    @Test
+    public void framesArriveAtTheCameraRate() {
+        assertEquals(500, frames(SimCamera.limelight3A(), 10)); // 50 fps: every loop
+        int webcam = frames(SimCamera.webcam640(), 10);
+        assertTrue("30 fps: " + webcam, webcam >= 295 && webcam <= 305);
+        int slow = frames(SimCamera.fromFov("x", 640, 480, 60, 45, 0, 0, 0, 0, 0, 0, 100, 0), 10);
+        assertTrue("1 fps: " + slow, slow >= 9 && slow <= 11);
+        // a loop slower than the camera gets a frame every call, without a burst after a pause
+        SimCamera c = SimCamera.limelight3A();
+        assertTrue(c.newFrame(1));
+        assertTrue(c.newFrame(5));
+        assertFalse(c.newFrame(5.001));
+        assertTrue(c.newFrame(5.02));
+        // a clock that jumps back starts over instead of stalling until it catches up
+        assertTrue(c.newFrame(0.5));
+        assertFalse(c.newFrame(0.501));
+        assertTrue(c.newFrame(0.52));
+    }
+
+    @Test
+    public void projectsLikeAPinhole() {
+        SimCamera c = level();
+        SimCamera.Obs o = new SimCamera.Obs();
+        assertTrue(c.observe(facingBack(48, 0, 10), o));
+        assertEquals(48, o.range, EPS);
+        assertEquals(0, o.x, EPS);
+        assertEquals(48, o.y, EPS);
+        assertEquals(0, o.z, EPS);
+        assertEquals(0, o.txDeg, EPS);
+        assertEquals(0, o.incidenceDeg, 1e-6);
+        assertEquals(0, o.yawDeg, EPS);
+        assertEquals(0, o.pitchDeg, EPS);
+        assertEquals(0, o.rollDeg, EPS);
+        // corners: top-left, top-right, bottom-right, bottom-left, symmetric about the image center
+        double half = c.fx * 3 / 48;
+        assertEquals(320 - half, o.corners[0], 1e-6);
+        assertEquals(240 - half * c.fy / c.fx, o.corners[1], 1e-6);
+        assertEquals(320 + half, o.corners[2], 1e-6);
+        assertEquals(320 + half, o.corners[4], 1e-6);
+        assertEquals(240 + half * c.fy / c.fx, o.corners[5], 1e-6);
+        assertEquals(320 - half, o.corners[6], 1e-6);
+        assertEquals(4 * half * half * c.fy / c.fx, o.areaPx, 1e-6);
+        assertEquals(Math.min(100, 1.2 * Math.sqrt(o.areaPx)), o.margin, EPS);
+
+        // right of the camera (field -y when looking along +x): tx positive, u right of center
+        assertTrue(c.observe(facingBack(48, -10, 10), o));
+        assertEquals(10, o.x, EPS);
+        assertEquals(Math.toDegrees(Math.atan2(10, 48)), o.txDeg, EPS);
+        assertTrue(o.corners[0] > 320);
+        // above: ty positive, v above center
+        assertTrue(c.observe(facingBack(48, 0, 20), o));
+        assertEquals(10, o.z, EPS);
+        assertEquals(Math.toDegrees(Math.atan2(10, 48)), o.tyDeg, EPS);
+        assertTrue(o.corners[5] < 240);
+    }
+
+    @Test
+    public void aPitchedCameraCentersATagAtItsPitch() {
+        SimCamera c = SimCamera.limelight3A();
+        double pitch = Math.toRadians(20);
+        c.setPose(0, 0, 0, 0, pitch, false);
+        SimCamera.Obs o = new SimCamera.Obs();
+        c.observe(new SimCamera.Tag(1, 60 * Math.cos(pitch), 0, 60 * Math.sin(pitch), -1, 0, 0, 4), o);
+        assertEquals(0, o.tyDeg, 1e-9);
+        assertEquals(0, o.txDeg, 1e-9);
+        assertEquals(60, o.y, 1e-9);
+    }
+
+    @Test
+    public void anUpsideDownCameraReportsInItsRolledFrame() {
+        SimCamera c = SimCamera.limelight3A();
+        c.setPose(0, 0, 10, 0, 0, true);
+        SimCamera.Obs o = new SimCamera.Obs();
+        assertTrue(c.observe(facingBack(48, -10, 15), o));
+        assertEquals(-10, o.x, EPS);
+        assertEquals(-5, o.z, EPS);
+        assertTrue(o.txDeg < 0);
+        assertTrue(o.tyDeg < 0);
+        assertEquals(180, Math.abs(o.rollDeg), 1e-9);
+        assertTrue(o.corners[0] < 320);
+    }
+
+    @Test
+    public void tagsBehindTheCameraAreNotSeen() {
+        SimCamera.Obs o = new SimCamera.Obs();
+        assertFalse(level().observe(new SimCamera.Tag(1, -48, 0, 10, 1, 0, 0, 6), o));
+        assertFalse(o.inFront);
+        assertFalse(o.inImage);
+        assertEquals(0, o.areaPx, 0);
+        assertTrue(Double.isNaN(o.corners[0]));
+    }
+
+    @Test
+    public void tagsSeenPast65DegreesOrFromBehindAreNotDecoded() {
+        SimCamera c = level();
+        SimCamera.Obs o = new SimCamera.Obs();
+        for (double turn : new double[]{0, 30, 60, 64}) {
+            double a = Math.toRadians(turn);
+            assertTrue("turned " + turn, c.observe(new SimCamera.Tag(1, 48, 0, 10, -Math.cos(a), Math.sin(a), 0, 6), o));
+            assertEquals(turn, o.incidenceDeg, 1e-6);
+            assertEquals(turn, Math.abs(o.yawDeg), 1e-6);
+        }
+        for (double turn : new double[]{66, 80, 120, 180}) {
+            double a = Math.toRadians(turn);
+            assertFalse("turned " + turn, c.observe(new SimCamera.Tag(1, 48, 0, 10, -Math.cos(a), Math.sin(a), 0, 6), o));
+            assertEquals(turn, o.incidenceDeg, 1e-6);
+        }
+    }
+
+    @Test
+    public void everyCornerMustBeInTheImage() {
+        SimCamera c = level();
+        SimCamera.Obs o = new SimCamera.Obs();
+        double halfFov = c.hfovDeg() / 2; // 27.25 degrees; a 6 in tag at 48 in spans about 3.6 degrees each side
+        double inside = 48 * Math.tan(Math.toRadians(halfFov - 5));
+        double edge = 48 * Math.tan(Math.toRadians(halfFov - 1));
+        assertTrue(c.observe(facingBack(48, -inside, 10), o));
+        assertFalse(c.observe(facingBack(48, -edge, 10), o)); // its center is in the image, one side is not
+        assertTrue(o.inFront);
+        assertFalse(o.inImage);
+        assertTrue(Math.abs(o.txDeg) < halfFov);
+        double vInside = 48 * Math.tan(Math.toRadians(c.vfovDeg() / 2 - 5));
+        double vEdge = 48 * Math.tan(Math.toRadians(c.vfovDeg() / 2 - 1));
+        assertTrue(c.observe(facingBack(48, 0, 10 + vInside), o));
+        assertFalse(c.observe(facingBack(48, 0, 10 - vEdge), o));
+    }
+
+    @Test
+    public void rangeAndAreaLimitWhatIsSeen() {
+        SimCamera c = level();
+        SimCamera.Obs o = new SimCamera.Obs();
+        assertTrue(c.observe(facingBack(125, 0, 10), o));
+        assertFalse(c.observe(facingBack(135, 0, 10), o)); // past the 130 in range, though in the image
+        assertTrue(o.inImage);
+        assertTrue(o.areaPx >= c.minAreaPx);
+        SimCamera picky = SimCamera.fromFov("picky", 640, 480, 54.5, 42, 0, 0, 30, 0, 0, 0, 500, 2000);
+        picky.setPose(0, 0, 10, 0, 0, false);
+        assertTrue(picky.observe(facingBack(48, 0, 10), o));
+        assertFalse(picky.observe(facingBack(100, 0, 10), o)); // about 1400 square pixels: too small to decode
+        assertTrue(o.inImage);
+        assertTrue(o.areaPx < 2000);
+    }
+
+    @Test
+    public void measureDrawsFourValuesAndAddsDistanceScaledNoise() {
+        SimCamera c = level();
+        SimCamera.Obs o = new SimCamera.Obs();
+        c.observe(facingBack(60, 0, 10), o);
+        Random a = new Random(3), b = new Random(3);
+        double[] out = new double[7];
+        for (int i = 0; i < 200; i++) {
+            c.measure(o, a, out);
+            for (int k = 0; k < 4; k++) b.nextGaussian();
+            assertEquals(b.nextLong(), a.nextLong());
+        }
+        int n = 20000;
+        double sy = 0, syy = 0, sx = 0, sxx = 0;
+        Random r = new Random(9);
+        for (int i = 0; i < n; i++) {
+            c.measure(o, r, out);
+            sy += out[1];
+            syy += (out[1] - 60) * (out[1] - 60);
+            sx += out[0];
+            sxx += out[0] * out[0];
+            assertEquals(o.margin, out[6], 0);
+        }
+        assertEquals(60, sy / n, 0.03);
+        assertEquals(SimCamera.RANGE_SIGMA_AT_60 * 60, Math.sqrt(syy / n), 0.03); // 0.9 in at 60 in
+        assertEquals(0, sx / n, 0.002);
+        assertEquals(60 * c.pixelNoiseStdPx / c.fx, Math.sqrt(sxx / n), 0.003);
+    }
+
+    @Test
+    public void captureAgeIsHalfTheExposurePlusTheLatency() {
+        SimCamera c = SimCamera.webcam640();
+        Random r = new Random(5);
+        double sum = 0;
+        int n = 20000;
+        for (int i = 0; i < n; i++) {
+            double age = c.captureAgeMs(r);
+            assertTrue(age >= c.exposureMs / 2);
+            sum += age;
+        }
+        assertEquals(c.exposureMs / 2 + c.latencyMeanMs, sum / n, 0.2);
+        Random a = new Random(1), b = new Random(1);
+        c.captureAgeMs(a);
+        b.nextGaussian();
+        assertEquals(b.nextLong(), a.nextLong());
+    }
+
+    @Test
+    public void noisyCornersStayNearTheTrueOnes() {
+        SimCamera c = level();
+        SimCamera.Obs o = new SimCamera.Obs();
+        c.observe(facingBack(48, 0, 10), o);
+        double[] out = new double[8];
+        c.noisyCorners(o, new Random(2), out);
+        for (int i = 0; i < 8; i++) assertEquals(o.corners[i], out[i], 6 * c.pixelNoiseStdPx);
+    }
+
+    @Test
+    public void gridTagsAreTwoByTwoFacingTheSameWay() {
+        // facing -y: seen from the front (from -y), right is +x and up is +z
+        SimCamera.Tag[] g = SimCamera.Tag.grid(34, 0, 0, 0, 0, -1, 0, 3, 5);
+        assertEquals(4, g.length);
+        double[][] want = {{-2.5, 0, 2.5}, {2.5, 0, 2.5}, {-2.5, 0, -2.5}, {2.5, 0, -2.5}};
+        for (int i = 0; i < 4; i++) {
+            assertEquals(34 + i, g[i].id);
+            double[] c = g[i].center();
+            for (int k = 0; k < 3; k++) assertEquals(want[i][k], c[k], EPS);
+        }
+        double[] tl = new double[3], br = new double[3];
+        g[0].corner(0, tl);
+        g[0].corner(2, br);
+        assertEquals(-4, tl[0], EPS);
+        assertEquals(4, tl[2], EPS);
+        assertEquals(-1, br[0], EPS);
+        assertEquals(1, br[2], EPS);
+        // a tag facing down and outward (like the demo stickers) stays level: its top edge has no z change
+        SimCamera.Tag t = new SimCamera.Tag(1, 0, 0, 0, 0, -0.5, -0.866, 2);
+        double[] a = new double[3], b = new double[3];
+        t.corner(0, a);
+        t.corner(1, b);
+        assertEquals(a[2], b[2], EPS);
+        assertTrue(a[2] > 0);
+    }
+
+    @Test
+    public void theDemoRobotSeesItsAllianceTagsFromTheStart() {
+        KineticSim sim = new KineticSim();
+        sim.setUpSimCamera();
+        // the RED start pose: the camera looks backward (+y) at the RED cell's four tags
+        double h = KineticSim.RED_START_H, camH = h + Math.toRadians(BioBuzzConstants.Vision.CAMERA_YAW_DEG);
+        double camX = KineticSim.RED_START_X + BioBuzzConstants.Vision.CAMERA_FORWARD_IN * Math.cos(h);
+        double camY = KineticSim.RED_START_Y + BioBuzzConstants.Vision.CAMERA_FORWARD_IN * Math.sin(h);
+        sim.observeSimTags(camX, camY, camH);
+        assertEquals(4, sim.simVisibleCount);
+        boolean[] seen = new boolean[4];
+        double last = 0;
+        for (int i = 0; i < 4; i++) {
+            SimCamera.Obs o = sim.simObs[sim.simVisible[i]];
+            assertTrue(o.range >= last); // nearest first
+            last = o.range;
+            seen[o.id - 34] = true;
+            assertTrue(o.incidenceDeg < SimCamera.MAX_INCIDENCE_DEG);
+        }
+        for (boolean s : seen) assertTrue(s);
+        assertNotNull(sim.simObsFor(36));
+        assertNull(sim.simObsFor(42));
+        // looking the other way: nothing
+        sim.observeSimTags(camX, camY, camH + Math.PI);
+        assertEquals(0, sim.simVisibleCount);
+        // BLUE: the far cell's tags 42 to 45
+        sim.blue = true;
+        sim.observeSimTags(KineticSim.FIELD - camX, KineticSim.FIELD - camY, camH + Math.PI);
+        assertEquals(4, sim.simVisibleCount);
+        assertNotNull(sim.simObsFor(45));
+    }
+}
