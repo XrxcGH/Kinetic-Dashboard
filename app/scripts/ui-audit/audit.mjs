@@ -1840,6 +1840,114 @@ async function visitCharacterize(page, combo, p) {
 }
 
 /**
+ * Flywheel speed-up and spin-down (plan item 10 S24, MECHANISM-TOOLS-SPEC 4.4.4): a new flywheel's Tune step, where the
+ * Measure automatically panel ends with the flywheel card (pages/mechanisms/FlywheelIdCard.tsx).  Two of the simulator's
+ * known-truth fixtures (the 5 s first-order STEP as the panel's quick step forward, and the COAST spin-down) are loaded
+ * through the panel's dev-only hook window.__kineticCharacterize (only while the audit runs; never sent to the robot), so
+ * the card shows K, tau, kV, kA, the verdicts, the heuristic kP card, and the spin-down readout; then the COAST card is
+ * opened (setup and the hold-to-run control only; nothing starts).  The cards above the flywheel card are set aside
+ * (inline style, put back in finally) so every size reaches it.  One log line per combo names the states reached, and the
+ * flywheel is removed at the end.
+ */
+async function visitFlywheelId(page, combo, p) {
+  const body = (id) => page.waitForSelector(`[data-mech-body="${id}"]`, { timeout: 5000 });
+  const click = (sel) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (!el || el.disabled) return false;
+      el.click();
+      return true;
+    }, sel);
+  const reached = [];
+  const shoot = async (state, note = '') => {
+    await capture(page, combo, p, state, { shotAlways: true });
+    reached.push((state.replace(/^Flywheel: Tune, speed-up and spin-down,? ?/, '') || 'card') + note);
+  };
+  const aside = () =>
+    page.evaluate(() => {
+      const card = document.querySelector('[data-mech-flyid]');
+      const tune = document.querySelector('[data-mech-body="tune"]');
+      for (let el = card?.previousElementSibling; el; el = el.previousElementSibling) el.setAttribute('data-audit-aside', el.getAttribute('style') ?? '');
+      const panel = card?.closest('[data-mech-char]');
+      for (let el = panel?.previousElementSibling; el && tune?.contains(el); el = el.previousElementSibling) {
+        if (!el.matches('.mx-body-head')) el.setAttribute('data-audit-aside', el.getAttribute('style') ?? '');
+      }
+      document.querySelectorAll('[data-audit-aside]').forEach((el) => (el.style.display = 'none'));
+    });
+  const putBack = () =>
+    page
+      .evaluate(() =>
+        document.querySelectorAll('[data-audit-aside]').forEach((el) => {
+          el.setAttribute('style', el.getAttribute('data-audit-aside'));
+          el.removeAttribute('data-audit-aside');
+        }),
+      )
+      .catch(() => {});
+  const made = await step(combo, p, 'Flywheel: Tune, speed-up and spin-down', async () => {
+    if (!(await click('[data-mech-new]'))) throw new Error('No "New mechanism" card on the Mechanisms page');
+    await body('type');
+    if (!(await click('[data-mech-type="flywheel"] input'))) throw new Error('No Flywheel type card in the Type step');
+    await settle(page, 150);
+    if (!(await click('[data-mech-create]'))) throw new Error('"Create flywheel" is missing or disabled after picking Flywheel');
+    await body('devices');
+    if (!(await click('[data-mech-step="tune"]'))) throw new Error('No "tune" step in the Mechanisms rail');
+    await body('tune');
+    await page.waitForSelector('[data-mech-body="tune"] [data-mech-flyid]', { timeout: 3000 });
+    const dir = path.join(HERE, '..', '..', 'tests', 'fixtures', 'characterize');
+    const run = (file, card) => {
+      const f = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+      return { card, test: f.test, columns: f.columns, rows: f.rows, params: f.params, values: f.result?.values ?? {} };
+    };
+    const runs = [run('flywheel-step-first-order-dt20.json', 'charDynF'), run('flywheel-coast-dt20.json', 'flyCoast')];
+    const ok = await page.evaluate((r) => globalThis.__kineticCharacterize?.load(r) ?? false, runs);
+    if (!ok) throw new Error('window.__kineticCharacterize is missing (the audit flag is not set) or no panel is mounted');
+    await page.waitForSelector('[data-mech-flyid-values]', { timeout: 3000 });
+    await page.waitForSelector('[data-mech-flyid-kp]', { timeout: 3000 });
+    await page.waitForSelector('[data-mech-flyid-readout]', { timeout: 3000 });
+    try {
+      await aside();
+      await settle(page, 400);
+      await shoot('Flywheel: Tune, speed-up and spin-down');
+    } finally {
+      await putBack();
+    }
+  });
+  if (made) {
+    await step(combo, p, 'Flywheel: Tune, speed-up and spin-down, coast card', async () => {
+      const sel = '[data-mech-open="flyCoast"]';
+      const shut = await page.evaluate((s) => document.querySelector(s)?.getAttribute('aria-expanded') === 'false', sel);
+      if (shut && !(await click(sel))) throw new Error('The spin-down card cannot be opened');
+      await page.waitForSelector('[data-mech-test="flyCoast"] .mx-test-body', { timeout: 3000 });
+      try {
+        await aside();
+        await settle(page, 300);
+        await shoot('Flywheel: Tune, speed-up and spin-down, coast card');
+      } finally {
+        await putBack();
+        await click(sel);
+      }
+    });
+  }
+  await step(combo, p, 'Flywheel: Tune, speed-up and spin-down, remove', async () => {
+    await click('[data-mech-char-reset]');
+    await click('[data-mech-step="type"]');
+    await body('type');
+    if (!(await click('[data-mech-remove]'))) throw new Error('No "Remove setup" button in the Type step');
+    await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+    const ok = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => x.textContent.trim() === 'Remove setup');
+      b?.click();
+      return !!b;
+    });
+    if (!ok) throw new Error('The Remove setup dialog has no "Remove setup" button');
+    await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 3000 });
+  });
+  await closeDialogs(page);
+  const missed = ['card', 'coast card'].filter((s) => !reached.some((r) => r.startsWith(s)));
+  log(`${combo.label}: flywheel speed-up and spin-down visited: ${reached.join('; ')}${missed.length ? `; MISSED: ${missed.join(', ')} (see the errors)` : ''}`);
+}
+
+/**
  * Practice Match (item 7b plan S6, PRACTICE-MATCH-SPEC 4.7): the page's first capture is Ready; then AUTO, the transition,
  * TELEOP, the Review (the match ended), and Full window.  The clock moves through the dev-only hook
  * window.__kineticPractice (pages/PracticePage.tsx, only while the audit runs): jumpPracticeClock() puts the running clock
@@ -2935,6 +3043,7 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
   if (p.id === 'mechanisms') await visitMechanisms(page, combo, p);
   if (p.id === 'mechanisms') await visitCharacterize(page, combo, p);
+  if (p.id === 'mechanisms') await visitFlywheelId(page, combo, p);
   if (p.id === 'shooter' || p.id === 'dashboard') await visitShotTable(page, combo, p);
   if (p.id === 'practice') await visitPractice(page, combo, p);
   if (p.id === 'code') await visitCodeDeploy(page, combo, p);

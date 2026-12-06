@@ -40,6 +40,7 @@ import { MECHANISM_TYPE_LABELS, isPositionType, type KineticMechanism, type Mech
 import { STARTING_POINT_NOTE, gainLabel, gainUnits } from '../../mechanisms/recipes';
 import { mechanismClassName } from '../../mechanisms/codegen';
 import { TEST_POWER_CAP, readHoldProbe, testParams } from '../../mechanisms/mechanismStore';
+import { FlywheelIdCard } from './FlywheelIdCard';
 import { TestCard, Verdict, cardKey, clearCardRun, useCardRun, useMechCards, type CardRun, type MechStepProps } from './TestCard';
 
 // ------------------------------------------------------------------------------------------------ pure helpers
@@ -605,6 +606,7 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
           </div>
         </section>
       )}
+      {spinning && <FlywheelIdCard name={name} kinetic={k} onBlocks={p.onBlocks} dispatch={dispatch} blockedReason={p.blockedReason} />}
     </section>
   );
 }
