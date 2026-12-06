@@ -112,6 +112,26 @@ export const MECH_CHECKS_STEP_RE = /\bmechanism checks\b/i;
 export interface BringUpMechanism {
   name: string;
   type: MechanismType;
+  /** The values of its last mechanism checks run (the Mechanism checks card's report), when there is one. */
+  checks?: unknown;
+}
+
+/**
+ * The two blanks of a mechanism checks step ("____ passed, ____ failed") from a checks report's values, or null when
+ * the report has no checks.  Warnings are not failures: the passed blank says how many of them passed with a warning.
+ */
+export function checksBlanks(values: unknown): [string, string] | null {
+  const c = readChecks(values);
+  if (!c.lines.length) return null;
+  const passed = c.passed + c.warnings;
+  return [c.warnings ? `${passed} (${c.warnings} with ${c.warnings === 1 ? 'a warning' : 'warnings'})` : String(passed), String(c.failed)];
+}
+
+/** A mechanism checks step's text with its two blanks filled from a report (unchanged without a report or blanks). */
+export function fillChecksStep(text: string, values: unknown): string {
+  const b = checksBlanks(values);
+  if (!b || !/____ passed, ____ failed/.test(text)) return text;
+  return text.replace('____ passed, ____ failed', `${b[0]} passed, ${b[1]} failed`);
 }
 
 /** The steps of one mechanism's section, by type (Devices, Calibrate, Check, the checks, Tune, and Save). */
@@ -146,7 +166,8 @@ function mechanismSteps(n: number, m: BringUpMechanism | null): string[] {
     lines.push(s(3, `A nudge moves ${who} the right way, and you and the encoder agree (Mechanisms page, Check)`));
   }
   lines.push(
-    s(4, `Run the mechanism checks for ${who} from the Mechanism checks card: ____ passed, ____ failed`),
+    // filled from the last report when the mechanism has one; blanks to fill in otherwise
+    fillChecksStep(s(4, `Run the mechanism checks for ${who} from the Mechanism checks card: ____ passed, ____ failed`), m?.checks),
     '  On the card, pick this step and press Add to the step: the report and the gains are kept with it.',
     '  > **STOP** if a check fails: fix what its message says, then run the checks again.',
   );

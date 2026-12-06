@@ -571,7 +571,9 @@ export function ShotTableEditor({
 
         <div style={{ display: 'flex', flexDirection: narrow ? 'column' : 'row', gap: 12, flex: narrow ? 'none' : 1, minHeight: 0, minWidth: 0 }}>
           <div className="sp-col" style={narrow ? { flex: 'none' } : { flex: '0 0 auto', width: 'clamp(312px, 44%, 400px)', overflow: 'auto', padding: 4, margin: -4 }}>
-            <div className="table-box" style={narrow ? { maxHeight: 264 } : { flex: '1 1 auto', minHeight: 96 }}>
+            {/* Beside the chart the box hugs its rows (and scrolls when the card is shorter): stretched to the chart's
+                height it left a few pixels under the last row (the audit's padding check, 3 px at 1920x1080). */}
+            <div className="table-box" style={narrow ? { maxHeight: 264 } : { flex: '0 1 auto', minHeight: 96 }}>
               <table className="table sp-edit-table" aria-label="Shot table rows">
                 <thead>
                   <tr>

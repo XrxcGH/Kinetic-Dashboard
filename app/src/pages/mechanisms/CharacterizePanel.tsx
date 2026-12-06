@@ -83,6 +83,19 @@ export function charModel(k: Pick<KineticMechanism, 'type' | 'gains'>): MechMode
   return 'simple';
 }
 
+/**
+ * The quick steps' default volts.  A lift or an arm moves up only once the volts beat gravity (kG) and the static friction
+ * together, often 1.5 to 2.5 V on an FTC lift or arm (the simulator's lift needs about 2 V: kG 0.94 V plus 1.04 V of
+ * friction, so a 2 V step barely moved it and the fit kept 1 of 49 samples).  3.5 V leaves at least 1 V to speed it up;
+ * Kinetic still lowers the volts so it travels less than 40% of the way to the soft limit, and the max stays 4 V.  A
+ * flywheel gets 4 V; a turret or a roller, with no gravity, 2 V.
+ */
+export function defaultStepVolts(type: string): number {
+  if (type === 'flywheel') return 4;
+  if (type === 'lift' || type === 'arm') return 3.5;
+  return 2;
+}
+
 /** The gains a model measures, in the order the panel names them. */
 export const modelGains = (model: MechModel): GainName[] => (model === 'simple' ? ['kS', 'kV', 'kA'] : ['kS', 'kV', 'kA', 'kG']);
 
@@ -469,7 +482,7 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
 
   const capPct = Math.round(TEST_POWER_CAP * 100);
   const stepInputs = [
-    { key: 'volts', label: 'Volts', unit: 'V', default: spinning ? 4 : 2, min: 0.5, max: spinning ? 6 : 4, step: 0.1 },
+    { key: 'volts', label: 'Volts', unit: 'V', default: defaultStepVolts(k.type), min: 0.5, max: spinning ? 6 : 4, step: 0.1 },
     { key: 'durationS', label: 'Duration', unit: 's', default: spinning ? 2 : 1, min: 0.1, max: spinning ? 5 : 3, step: 0.1 },
   ];
   const stepHowFar = position

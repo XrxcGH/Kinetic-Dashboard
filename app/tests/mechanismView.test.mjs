@@ -392,6 +392,82 @@ test('the details strip: hidden in a small card, header rows and number columns 
   }
 });
 
+test('the drawing gets its space first: the default 6x6 card keeps the cells at least MIN_CELLS_H_MULTI tall', () => {
+  // the walk's 6 x 6 card at 1366 x 768: about 356 x 320 px inside, six mechanisms
+  const s = V.stripLayout(356, 320, true);
+  assert.equal(s.show, true);
+  assert.ok(320 - s.h - 8 >= V.MIN_CELLS_H_MULTI - 8, `cells keep ${320 - s.h - 8} px`);
+  assert.ok(s.count >= 1 && s.count < 8, `a short strip shows the first numbers only (${s.count})`);
+  assert.equal(s.count, Math.min(8, s.rows * s.cols));
+  // the full strip comes back as soon as there is room for it and the cells
+  const tall = V.stripLayout(356, 520, true);
+  assert.equal(tall.count, 8);
+  assert.equal(tall.rows, Math.ceil(8 / tall.cols));
+  // not one row fits: the strip hides
+  assert.equal(V.stripLayout(356, 300, true).show, false);
+  for (let h = 300; h <= 900; h += 10) {
+    for (const w of [320, 480, 760, 1200]) {
+      const st = V.stripLayout(w, h, true);
+      if (st.show) assert.ok(h - st.h >= V.MIN_CELLS_H_MULTI, `${w} x ${h}: the cells keep ${h - st.h} px`);
+    }
+  }
+});
+
+// ------------------------------------------------------------------------------------------------ status
+
+test('status: At target, Moving, and Idle (no target, or a stopped wheel with a zero target, whatever AtTarget says)', () => {
+  const st = (o) => V.mechStatus({ kind: 'lift', at: null, value: null, target: null, hi: 100, ageS: null, ...o });
+  assert.deepEqual(st({ at: true, value: 10, target: 10 }), { kind: 'at', icon: '✓', text: 'At target' });
+  assert.deepEqual(st({ at: false, value: 5, target: 10 }), { kind: 'moving', icon: '…', text: 'Moving' });
+  assert.equal(st({ at: null, value: 5, target: 10 }), null, 'no AtTarget topic: no status');
+  assert.equal(st({ value: 5 }), null, 'no AtTarget and no target: nothing to say');
+  // the walk: a flywheel sends AtTarget false while idle, with no target
+  assert.equal(st({ kind: 'flywheel', at: false, value: 0, target: null }).text, 'Idle');
+  assert.equal(st({ kind: 'flywheel', at: false, value: 0, target: 0 }).text, 'Idle');
+  assert.equal(st({ kind: 'flywheel', at: false, value: 1, target: 0, hi: 1500 }).text, 'Idle', 'under 2% of the speed range is stopped');
+  assert.equal(st({ kind: 'flywheel', at: false, value: 800, target: 0, hi: 1500 }).text, 'Moving', 'still coasting down to a zero target');
+  assert.equal(st({ kind: 'flywheel', at: false, value: 300, target: 1200, hi: 1500 }).text, 'Moving');
+  assert.equal(st({ kind: 'lift', at: false, value: 0, target: 0 }).text, 'Moving', 'a position target of 0 is a real target');
+});
+
+test('status: values that claimed motion and stopped changing are stale, with their age in words', () => {
+  const st = (o) => V.mechStatus({ kind: 'flywheel', at: true, value: 560, target: 550, hi: 1500, ageS: null, ...o });
+  // the walk: the test runner's Launcher stayed at "At target 560" after the test ended
+  assert.deepEqual(st({ ageS: 12 }), { kind: 'stale', icon: '⏸', text: 'No new values for 12 s' });
+  assert.equal(st({ ageS: V.STALE_AFTER_S - 0.5 }).kind, 'at', 'fresh enough');
+  assert.equal(st({ ageS: 30, value: 0, target: 0, at: false }).kind, 'idle', 'a stopped wheel sends nothing new: not stale');
+  // a position mechanism resting at its target sends nothing new, and that is not stale; moving toward one is
+  const lift = (o) => V.mechStatus({ kind: 'lift', at: true, value: 10, target: 10, hi: 30, ageS: 60, ...o });
+  assert.equal(lift({}).kind, 'at');
+  assert.equal(lift({ at: false, value: 4 }).kind, 'stale');
+  assert.equal(V.ageWords(0.2), '1 s');
+  assert.equal(V.ageWords(12.4), '12 s');
+  assert.equal(V.ageWords(125), '2 min 5 s');
+  assert.equal(V.ageWords(12 * 60 + 5), '12 min');
+  assert.equal(V.ageWords(3600 + 180), '1 h 3 min');
+});
+
+test('ageOf: the newest change of an item\'s topics against now (robot seconds); null without a time', () => {
+  const ts = { 'L/Measured': 10_000, 'L/Setpoint': 4_000 };
+  assert.equal(V.ageOf(ts, ['L/Measured', 'L/Setpoint', undefined], 22), 12);
+  assert.equal(V.ageOf(ts, ['L/Other'], 22), null);
+  assert.equal(V.ageOf(ts, ['L/Measured'], 0), null, 'no clock yet');
+  assert.equal(V.ageOf(ts, ['L/Measured'], 5), 0, 'never negative');
+});
+
+test('groupRange: the measured meta range, else the soft limits in meta.mech with their units (a dial uses it)', () => {
+  assert.deepEqual(V.groupRange(SIM, 'Lift'), { min: 0, max: 26, units: 'in' });
+  assert.deepEqual(V.groupRange(SIM, 'Arm'), { min: 0, max: 120, units: 'deg' });
+  assert.equal(V.groupRange(SIM, 'Shooter'), null, 'no meta range and no meta.mech: it grows from the values');
+  const own = topics([
+    ['T/Setpoint', 'double', { role: 'setpoint', group: 'T', units: 'deg', mech: { type: 'turret', units: 'deg', min: -90, max: 90 } }],
+    ['T/Measured', 'double', { role: 'measured', group: 'T', units: 'deg', min: -180, max: 180 }],
+  ]);
+  assert.deepEqual(V.groupRange(own, 'T'), { min: -180, max: 180, units: 'deg' }, 'the measured meta wins');
+  const wheel = topics(mechRows('W', 'ticks/s', { type: 'flywheel', units: 'ticks', min: 0, max: 1 }));
+  assert.equal(V.groupRange(wheel, 'W'), null, "a wheel's position limits are not a speed range");
+});
+
 // ------------------------------------------------------------------------------------------------ Copy as Java
 
 const JAVA_SRC = fs.readFileSync(path.join(REPO, 'robot/src/com/kinetic/KineticMechanismView.java'), 'utf8');
@@ -509,6 +585,7 @@ before(async () => {
         `import ${JSON.stringify(patch.split(path.sep).join('/'))};`,
         `export * from './src/widgets/special/MechanismViewWidget.tsx';`,
         `export { useRobot } from './src/robot/store';`,
+        `export { pushSample } from './src/robot/history';`,
         `export { createElement } from 'react';`,
         `export { renderToStaticMarkup } from 'react-dom/server';`,
       ].join('\n'),
@@ -582,6 +659,24 @@ test('the card draws every mechanism with its words: value, target, error in uni
   assert.match(html, /data-mech-view-details/);
   assert.match(html, /Copy as Java/);
   assert.match(html, /aria-label="Error statistics over"/);
+});
+
+test('the card: a flywheel idle with AtTarget false reads Idle; values that stopped changing read stale with their age', () => {
+  const idle = render({ items: [{ id: 'group:shooter', source: 'group', ref: 'Shooter' }], details: false }, { 'Shooter/VelocityTps': 0, 'Shooter/AtSpeed': false });
+  assert.match(idle, /<span aria-hidden="true">–<\/span> Idle/);
+  assert.doesNotMatch(idle, /Moving/);
+  assert.match(idle, /data-mech-view-status="idle"/);
+  // the robot clock is at 40 s (history); the shooter's values last changed at 10 s
+  const values = { 'Shooter/VelocityTps': 560, 'Shooter/TargetTps': 550, 'Shooter/AtSpeed': true };
+  M.pushSample('Clock/Loop', 40, 1);
+  const stale = render(
+    { items: [{ id: 'group:shooter', source: 'group', ref: 'Shooter' }], details: false },
+    values,
+    { valueTs: { 'Shooter/VelocityTps': 10_000, 'Shooter/TargetTps': 10_000, 'Shooter/AtSpeed': 10_000 } },
+  );
+  assert.match(stale, /<span aria-hidden="true">⏸<\/span> No new values for \d+ s/);
+  assert.match(stale, /data-mech-view-status="stale"/);
+  assert.doesNotMatch(stale, /At target/);
 });
 
 test('a servo shows its commanded position with a "Commanded" badge; null view slots render as unset', () => {

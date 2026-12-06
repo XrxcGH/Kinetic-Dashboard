@@ -9,6 +9,8 @@
 // Every verdict is an icon plus words (TestCard's Verdict); the gain buttons write the same KineticGains as the other Tune
 // cards (setGains).
 import { useId, useMemo, useState } from 'react';
+import { motorById, parseMotorCatalog } from '@shared/motorCatalog';
+import catalogJson from '@shared/motorCatalog.json';
 import { Icon } from '../../components/icons';
 import { listText } from '../../lib/text';
 import { MECHANISM_TYPE_LABELS, type KineticMechanism, type MechGains } from '../../mechanisms/types';
@@ -18,6 +20,7 @@ import {
   FIRST_ORDER_TESTS,
   KP_ALPHA,
   STEADY_RISE_MAX,
+  coastDistanceText,
   flywheelCoast,
   flywheelFirstOrder,
   flywheelKp,
@@ -29,6 +32,16 @@ import { TestCard, Verdict, cardKey, useCardRun, useMechCards, type CardRun, typ
 
 /** The card id of the COAST test (cardKey(mechanism, FLY_COAST_CARD)). */
 export const FLY_COAST_CARD = 'flyCoast';
+
+const CATALOG = parseMotorCatalog(catalogJson);
+
+/** Encoder ticks per wheel turn from the motor model (catalog or typed counts per rev, times the gearing), or null. */
+export function catalogTicksPerTurn(k: Pick<KineticMechanism, 'physics'>): number | null {
+  const ph = k.physics;
+  if (!ph) return null;
+  const counts = ph.motor ? motorById(CATALOG, ph.motor)?.encoderCountsPerRev : ph.motorOther?.encoderCountsPerRev;
+  return counts && counts > 0 ? counts * (ph.gearing > 0 ? ph.gearing : 1) : null;
+}
 
 /** Below this R² the first-order rise or the spin-down model is flagged. */
 export const FIT_R2_WARN = 0.95;
@@ -158,6 +171,7 @@ export function FlywheelIdCard(p: FlywheelIdCardProps) {
   const kP = fo && alphaOk ? flywheelKp(fo, alpha) : NaN;
 
   const tpu = mechanismTpu(k);
+  const ticksPerTurn = useMemo(() => (units === 'ticks' ? catalogTicksPerTurn(k) : null), [units, k]);
   const coast = useMemo(() => (coastRun?.ok && coastRun.columns ? flywheelCoast(coastRun, { tpu }) : null), [coastRun, tpu]);
 
   const ffWrite: Partial<MechGains> | null = fo?.ok ? { kV: sig(fo.kV), kA: sig(fo.kA), source: 'fit' } : null;
@@ -347,7 +361,7 @@ export function FlywheelIdCard(p: FlywheelIdCardProps) {
             <>
               <p className="mx-note" data-mech-flyid-readout>
                 <span>
-                  {`From ${fmt(coast.cutSpeed)} ${units}/s with the power off, the model says the ${label} slows to half speed in ${fmt(coast.modelHalfS)} s and to a tenth in ${fmt(coast.modelTenthS)} s, turning ${fmt(coast.modelTenthUnits)} ${units} on the way.`}
+                  {`From ${fmt(coast.cutSpeed)} ${units}/s with the power off, the model says the ${label} slows to half speed in ${fmt(coast.modelHalfS)} s and to a tenth in ${fmt(coast.modelTenthS)} s, making ${coastDistanceText(coast.modelTenthUnits, units, ticksPerTurn)} on the way.`}
                   {` Measured: ${listText([
                     coast.measuredHalfS == null ? 'half speed not reached' : `half speed in ${fmt(coast.measuredHalfS)} s`,
                     coast.measuredTenthS == null ? 'a tenth not reached' : `a tenth in ${fmt(coast.measuredTenthS)} s`,
@@ -365,6 +379,16 @@ export function FlywheelIdCard(p: FlywheelIdCardProps) {
                 </div>
               </dl>
             </>
+          )}
+          {!coast.ok && (coast.measuredHalfS != null || coast.measuredTenthS != null) && (
+            <p className="mx-note" data-mech-flyid-readout data-mech-flyid-measured>
+              <span>
+                {`Measured from ${fmt(coast.cutSpeed)} ${units}/s with the power off: ${listText([
+                  coast.measuredHalfS == null ? 'half speed not reached' : `half speed in ${fmt(coast.measuredHalfS)} s`,
+                  coast.measuredTenthS == null ? 'a tenth not reached' : `a tenth in ${fmt(coast.measuredTenthS)} s`,
+                ])}.`}
+              </span>
+            </p>
           )}
           <ul className="mx-verdicts" aria-label="Spin-down verdicts" data-mech-flyid-coast-verdicts>
             {coastVerdicts(coast).map((v) => (

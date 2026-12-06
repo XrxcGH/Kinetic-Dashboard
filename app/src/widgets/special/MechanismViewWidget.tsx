@@ -12,7 +12,8 @@ import { roleMetaOf, type TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { BIND_HELP } from '../../dashboard/slotHelp';
 import { useTopicValues } from '../../dashboard/widgetEnv';
-import { useRobot, type RobotStore } from '../../robot/store';
+import { robotNowMs, useRobot, type RobotStore } from '../../robot/store';
+import { isTestActive, testSession } from '../../robot/testSession';
 import { useRobotLive } from '../../robot/selectors';
 import { getSeries, latestTime } from '../../robot/history';
 import { opModeKind } from '../../robot/opMode';
@@ -24,6 +25,8 @@ import { Icon } from '../../components/icons';
 import { notify } from '../../components/toast';
 import {
   KIND_LABELS,
+  ageOf,
+  mechStatus,
   MECHANISM_VIEW_DEFAULTS,
   PAGER_H,
   STATS_WINDOWS,
@@ -57,6 +60,7 @@ import {
   viewItemId,
   windowRange,
   type Drawing,
+  type MechStatus,
   type ErrorStats,
   type MechanismViewConfig,
   type Phase,
@@ -157,10 +161,10 @@ function withUnits(v: number | null, units: string): string {
   return units === '°' || units === 'deg' ? `${text}°` : `${text} ${units}`;
 }
 
-/** The status words for AtTarget, with their icon (never color alone). */
-function atWords(at: boolean | null): { icon: string; text: string } | null {
+/** The status words for AtTarget, with their icon (never color alone): a mechanism view (tree) only. */
+function atWords(at: boolean | null): MechStatus | null {
   if (at == null) return null;
-  return at ? { icon: ICON_AT, text: 'At target' } : { icon: ICON_MOVING, text: 'Moving' };
+  return at ? { kind: 'at', icon: ICON_AT, text: 'At target' } : { kind: 'moving', icon: ICON_MOVING, text: 'Moving' };
 }
 
 /** Copies the Copy as Java text, with a toast either way. */
@@ -189,6 +193,8 @@ interface CellData {
   error: number | null;
   range: Range;
   tree: TreeLayout | null;
+  /** Seconds since any of its topics last changed (null: not known, or not live). */
+  ageS: number | null;
 }
 
 // ------------------------------------------------------------------------------------------------ drawing
@@ -303,12 +309,15 @@ function DrawingSvg({ drawing, w, h }: { drawing: Drawing; w: number; h: number 
 const LINE_H = 17;
 
 /** The words of a cell's margin (also its screen-reader name). */
-function cellWords(c: CellData): { line2: string; line3: string; status: { icon: string; text: string } | null; badge: string | null; label: string } {
+function cellWords(c: CellData): { line2: string; line3: string; status: MechStatus | null; badge: string | null; label: string } {
   const { r, value, target } = c;
   const u = r.units;
   let line2: string;
   let line3 = '';
-  let status = atWords(c.at);
+  let status =
+    r.kind === 'tree'
+      ? atWords(c.at)
+      : mechStatus({ kind: r.kind, at: c.at, value, target, hi: Math.max(Math.abs(c.range.hi), Math.abs(c.range.lo)), ageS: c.ageS });
   if (r.kind === 'tree') {
     const parts = c.tree ? treeErrors(c.tree) : [];
     const p = parts[0];
@@ -433,7 +442,12 @@ function Cell({
               </span>
             )}
             {words.status && (
-              <span className={c.at ? undefined : 'muted'} style={c.at ? { color: 'var(--go)', flex: 'none' } : { flex: 'none' }} data-mech-view-at={c.at ? 'yes' : 'no'}>
+              <span
+                className={words.status.kind === 'at' ? undefined : 'muted'}
+                style={words.status.kind === 'at' ? { color: 'var(--go)', flex: 'none' } : { flex: 'none' }}
+                data-mech-view-at={words.status.kind === 'at' ? 'yes' : 'no'}
+                data-mech-view-status={words.status.kind}
+              >
                 <span aria-hidden="true">{words.status.icon}</span> {words.status.text}
               </span>
             )}
@@ -556,20 +570,22 @@ function DetailsStrip({
         </div>
       )}
       <div className="row" style={{ gap: 10, alignItems: 'stretch', flexWrap: 'nowrap', minWidth: 0, minHeight: 0, flex: 1 }}>
-        {layout.histogram && <Histogram stats={s} w={120} h={Math.ceil(8 / layout.cols) * STRIP_ROW_H - 4} />}
+        {layout.histogram && <Histogram stats={s} w={120} h={layout.rows * STRIP_ROW_H - 4} />}
         <div
           role="group"
           aria-label={`${sel.r.label} details, ${winTitle.toLowerCase()}`}
           style={{ display: 'grid', gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))`, gap: '2px 6px', flex: 1, minWidth: 0, alignContent: 'start' }}
         >
-          <Stat k="Value" v={withUnits(value, u)} />
-          <Stat k="Target" v={withUnits(target, u)} />
-          <Stat k="Error" v={withUnits(error, u)} />
-          <Stat k="At target" v={words.status ? `${words.status.icon} ${words.status.text}` : '—'} />
-          <Stat k="Mean error" v={s ? withUnits(s.mean, u) : '—'} title={empty ?? undefined} />
-          <Stat k="RMS error" v={s ? withUnits(s.rms, u) : '—'} title={empty ?? undefined} />
-          <Stat k="Max error" v={s ? withUnits(s.max, u) : '—'} title={empty ?? undefined} />
-          <Stat k="Time" v={s ? `${formatNumber(s.seconds, 1)} s` : empty ? 'None yet' : '—'} title={empty ?? `${winTitle}: the seconds with an error to measure`} />
+          {[
+            <Stat key="value" k="Value" v={withUnits(value, u)} />,
+            <Stat key="target" k="Target" v={withUnits(target, u)} />,
+            <Stat key="error" k="Error" v={withUnits(error, u)} />,
+            <Stat key="at" k="At target" v={words.status ? `${words.status.icon} ${words.status.text}` : '—'} />,
+            <Stat key="mean" k="Mean error" v={s ? withUnits(s.mean, u) : '—'} title={empty ?? undefined} />,
+            <Stat key="rms" k="RMS error" v={s ? withUnits(s.rms, u) : '—'} title={empty ?? undefined} />,
+            <Stat key="max" k="Max error" v={s ? withUnits(s.max, u) : '—'} title={empty ?? undefined} />,
+            <Stat key="time" k="Time" v={s ? `${formatNumber(s.seconds, 1)} s` : empty ? 'None yet' : '—'} title={empty ?? `${winTitle}: the seconds with an error to measure`} />,
+          ].slice(0, layout.count)}
         </div>
       </div>
       <span className="sp-sr-only" aria-live="polite">
@@ -586,6 +602,12 @@ function useCells(resolved: ResolvedItem[]): CellData[] {
   const names = resolved.flatMap((r) => [r.value, r.target, r.atTarget, r.error]);
   const values = useTopicValues(names);
   const ranges = useRef(new Map<string, Range>());
+  // How long since each item's topics changed (live only: a replay's history runs ahead of its cursor; and not while a
+  // tuning test runs, whose steady hold on the simulator can repeat one value).  The body renders every half second, so
+  // the age keeps moving while nothing arrives.
+  const st = useRobot.getState();
+  const live = st.source === 'live' && st.status === 'connected' && !isTestActive(testSession.getState());
+  const now = live ? Math.max(latestTime(), robotNowMs() / 1000) : 0;
   return resolved.map((r, i) => {
     const raw = values.slice(i * 4, i * 4 + 4);
     let tree: TreeLayout | null = null;
@@ -605,7 +627,8 @@ function useCells(resolved: ResolvedItem[]): CellData[] {
     const prev = ranges.current.get(r.item.id) ?? null;
     const range = growRange(prev, r.kind === 'tree' ? speeds : [value, target]);
     if (range !== prev) ranges.current.set(r.item.id, range);
-    return { r, value, target, at: truthy(raw[2]), error, range, tree };
+    const ageS = live ? ageOf(st.valueTs, [r.value, r.target, r.atTarget, r.error], now) : null;
+    return { r, value, target, at: truthy(raw[2]), error, range, tree, ageS };
   });
 }
 

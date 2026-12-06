@@ -36,7 +36,9 @@
   min-height: 0;
   overflow-y: auto;
 }
-/* Six 22 px rows and a two-line next step fit a 4×4 card without scrolling. */
+/* Six 21 px rows and a two-line next step fit a 4×4 card without scrolling.  At 22 px the rows box came out 2 to 4 px
+   short of its rows (66 px of rows in 64 at 1366×768, 132 in 128 at 1600×900), so it scrolled; the step keeps its 8 px
+   padding (the audit's padding check). */
 .rstat-rows {
   margin: 0;
   display: flex;
@@ -46,7 +48,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 22px;
+  min-height: 21px;
   min-width: 0;
 }
 .rstat-label {
