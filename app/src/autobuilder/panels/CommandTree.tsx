@@ -17,7 +17,7 @@ import { isGroupNode, nodeAtPath, type NodePath } from '../commandTree';
 import { insertCommand, moveCommand, removeCommand, replaceCommand } from '../pathEdit';
 import { fileKey, useAutoBuilder } from '../store';
 import { NameCombo, NumberField, newGesture } from './controls';
-import { useAutoEditor, useCommandSuggestions, useRegisteredCommands } from './hooks';
+import { useAutoEditor, useCommandSources, useCommandSuggestions, useRegisteredCommands } from './hooks';
 import {
   GROUP_HINT, GROUP_LABEL, formatSeconds, insertionPoint, keyboardMove, nodeLabel, nodeSpans, pathAfterMove, samePath, type MoveKey,
 } from './logic';
@@ -83,6 +83,7 @@ export function CommandTreeEditor(p: CommandTreeEditorProps) {
   const addBtn = useRef<HTMLButtonElement>(null);
   const suggestions = useCommandSuggestions();
   const registered = useRegisteredCommands();
+  const commandSources = useCommandSources();
 
   const rows = useMemo(() => {
     const out: Row[] = [];
@@ -357,6 +358,7 @@ export function CommandTreeEditor(p: CommandTreeEditorProps) {
             const iss = issuesAt(row.path);
             const err = iss.some((i) => i.level === 'error');
             const tab = current ? 0 : -1;
+            const source = n.type === 'named' ? commandSources.get(n.name) : undefined;
             return (
               <li
                 key={key}
@@ -370,7 +372,7 @@ export function CommandTreeEditor(p: CommandTreeEditorProps) {
                 aria-posinset={row.posInSet}
                 aria-selected={sel}
                 aria-expanded={group ? !isCollapsed : undefined}
-                aria-label={`${nodeLabel(n)}${group ? `, ${plural((n as { children: KCommandNode[] }).children.length, 'step')}` : ''}${row.isDeadline ? ', the deadline' : ''}${span ? `, ${formatSeconds(span.t1 - span.t0)}` : ''}${iss.length ? `, ${plural(iss.length, 'problem')}` : ''}`}
+                aria-label={`${nodeLabel(n)}${group ? `, ${plural((n as { children: KCommandNode[] }).children.length, 'step')}` : ''}${source ? `, from ${source}` : ''}${row.isDeadline ? ', the deadline' : ''}${span ? `, ${formatSeconds(span.t1 - span.t0)}` : ''}${iss.length ? `, ${plural(iss.length, 'problem')}` : ''}`}
                 tabIndex={tab}
                 className={`ab-cmd${sel ? ' selected' : ''}${group ? ' group' : ''}${drag && samePath(drag, row.path) ? ' dragging' : ''}${drop?.key === key ? ` drop-${drop.zone}` : ''}`}
                 style={{ ['--d' as string]: row.depth - 1 }}
@@ -433,6 +435,11 @@ export function CommandTreeEditor(p: CommandTreeEditorProps) {
                     {GLYPH[n.type]}
                   </span>
                   <span className="ab-cmd-kind">{group ? GROUP_LABEL[n.type as GroupType] : KIND[n.type]}</span>
+                  {source && (
+                    <span className="ab-tag" title={`Registered from ${source}`}>
+                      {source}
+                    </span>
+                  )}
                   {row.isDeadline && <span className="ab-tag">Deadline</span>}
                   {group && (
                     <span className="ab-cmd-count muted">
