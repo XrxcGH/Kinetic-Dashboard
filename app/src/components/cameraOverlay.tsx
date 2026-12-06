@@ -328,6 +328,7 @@ export type OverlayShape =
   /** A tag: its outline (null: a center mark only) and its center.  Its id is a `label` shape. */
   | { kind: 'tag'; id: number; pts: Pt[] | null; cx: number; cy: number }
   | { kind: 'box'; pts: Pt[] }
+  /** The region of interest; `label` is empty when no corner had room clear of the marker's readout. */
   | { kind: 'roi'; x: number; y: number; w: number; h: number; label: string; lx: number; ly: number }
   /** Tag ids: one tag's id, or the ids of tags too close together to label one by one ("34, 35, 36"). */
   | { kind: 'label'; text: string; lx: number; ly: number };
@@ -368,7 +369,7 @@ export interface OverlayInput {
   /** A tag's size in inches by id, or undefined (a center mark is drawn then). */
   tagSize: (id: number) => number | undefined;
   roi?: RoiPct;
-  /** The tx/ty marker on the picture (when it is shown): tag ids keep clear of its ring and readout. */
+  /** The tx/ty marker on the picture (when it is shown): the ROI label and tag ids keep clear of its ring and readout. */
   marker?: { txDeg: number; tyDeg: number } | null;
   /** One character's advance of the 12 px monospaced label face (to keep labels inside the picture). */
   charW?: number;
@@ -495,6 +496,62 @@ function placeTagLabels(items: readonly TagItem[], reserved: readonly Rect[], dr
   return tryPlace(groups, false, [0, 1, 2]).shapes;
 }
 
+/** The tag shapes (outlines or center marks) and the boxes their id labels keep beside. */
+function tagShapes(input: OverlayInput, fit: ImageFit, imgW: number, imgH: number): { shapes: OverlayShape[]; items: TagItem[] } {
+  const shapes: OverlayShape[] = [];
+  const items: TagItem[] = [];
+  if (!input.detections.length) return { shapes, items };
+  const camera = originCamera(input.hfovDeg, input.vfovDeg, imgW, imgH);
+  for (const d of input.detections) {
+    const c = tagCenter(camera, d);
+    if (!c) continue;
+    // a detection with no id (the adapters send -1 for an SDK cluster) has no one tag size: a center mark
+    const size = d.id >= 0 ? input.tagSize(d.id) : undefined;
+    const corners = size ? tagOutline(camera, d, size) : null;
+    const [cx, cy] = toDrawn(fit, c.px, c.py);
+    const pts = corners ? corners.map((p) => toDrawn(fit, p.px, p.py)) : null;
+    shapes.push({ kind: 'tag', id: d.id, pts, cx, cy });
+    if (d.id < 0) continue; // and no id label
+    const xs = pts ? pts.map((p) => p[0]) : [cx - 6, cx + 6];
+    const ys = pts ? pts.map((p) => p[1]) : [cy - 6, cy + 6];
+    items.push({ ids: [Math.round(d.id)], box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
+  }
+  return { shapes, items };
+}
+
+/**
+ * Where the ROI's label goes: inside one of the region's corners (top left first), else just outside one, the first
+ * place inside the picture that is clear of the reserved boxes (the marker's readout and ring) and, when one is, of the
+ * tags too.  Null: no clear place, so the region is drawn without its label (its long dashes still tell it apart).
+ */
+function placeRoiLabel(text: string, box: Rect, reserved: readonly Rect[], tagBoxes: readonly Rect[], drawW: number, drawH: number, charW: number): Pt | null {
+  const [ax, ay, bx, by] = box;
+  const w = text.length * charW + 4;
+  const inTop = ay + 4 + LABEL_ASCENT, inBottom = by - 4 - (LABEL_LINE - LABEL_ASCENT);
+  const outTop = ay - 4 - (LABEL_LINE - LABEL_ASCENT), outBottom = by + 4 + LABEL_ASCENT + 1;
+  const left = ax + 4, right = bx - 4 - w;
+  const candidates: Pt[] = [
+    [left, inTop],
+    [right, inTop],
+    [left, inBottom],
+    [right, inBottom],
+    [left, outTop],
+    [right, outTop],
+    [left, outBottom],
+    [right, outBottom],
+  ];
+  const fits = (avoid: readonly Rect[]): Pt | null => {
+    for (const [lx0, ly0] of candidates) {
+      const lx = clampNum(lx0, LABEL_PAD, drawW - LABEL_PAD - w);
+      const ly = clampNum(ly0, LABEL_PAD + LABEL_ASCENT + 1, drawH - LABEL_PAD - (LABEL_LINE - LABEL_ASCENT));
+      const r = labelRect(text, lx, ly, charW);
+      if (!avoid.some((t) => hits(r, t))) return [lx, ly];
+    }
+    return null;
+  };
+  return fits([...reserved, ...tagBoxes]) ?? fits(reserved);
+}
+
 /**
  * Every shape a picture's overlay draws: the crosshair, the ROI, the boxes, the tags, and the tag ids, in that order
  * (later on top).  A toggle that is off draws nothing; tags and boxes also need `fresh`.
@@ -510,6 +567,15 @@ export function buildOverlay(input: OverlayInput): OverlayShape[] {
   const imgH = input.imageH && input.imageH > 0 ? input.imageH : input.streamH;
   const fit = fitImage(imgW, imgH, drawW, drawH);
   if (!fit) return out;
+  // The tx/ty marker's readout and ring are drawn where the widget's TargetMarker puts them: every label keeps clear.
+  if (input.marker) {
+    const m = markerReadout(input.marker.txDeg, input.marker.tyDeg, input.hfovDeg, input.vfovDeg, drawW, drawH, charW);
+    if (m) {
+      reserved.push([m.lx, m.by - LABEL_ASCENT - 1, m.lx + m.w, m.by - LABEL_ASCENT - 1 + m.blockH + 2]);
+      reserved.push([m.x - 12, m.y - 12, m.x + 12, m.y + 12]);
+    }
+  }
+  const tags = toggles.tags && input.fresh ? tagShapes(input, fit, imgW, imgH) : null;
   if (toggles.roi && input.roi) {
     const r = input.roi;
     const x0 = clampPct(r.x), y0 = clampPct(r.y);
@@ -517,12 +583,9 @@ export function buildOverlay(input: OverlayInput): OverlayShape[] {
     if (x1 > x0 && y1 > y0) {
       const [ax, ay] = toDrawn(fit, (x0 / 100) * imgW, (y0 / 100) * imgH);
       const [bx, by] = toDrawn(fit, (x1 / 100) * imgW, (y1 / 100) * imgH);
-      const label = 'ROI';
-      // inside its top-left corner, so it never covers a tag id above the region
-      const lx = clampNum(ax + 4, LABEL_PAD, drawW - LABEL_PAD - label.length * charW - 4);
-      const ly = clampNum(ay + 4 + LABEL_ASCENT, LABEL_PAD + LABEL_ASCENT, drawH - LABEL_PAD - 3);
-      out.push({ kind: 'roi', x: ax, y: ay, w: bx - ax, h: by - ay, label, lx, ly });
-      reserved.push(labelRect(label, lx, ly, charW));
+      const placed = placeRoiLabel('ROI', [ax, ay, bx, by], reserved, tags?.items.map((t) => t.box) ?? [], drawW, drawH, charW);
+      out.push({ kind: 'roi', x: ax, y: ay, w: bx - ax, h: by - ay, label: placed ? 'ROI' : '', lx: placed?.[0] ?? ax, ly: placed?.[1] ?? ay });
+      if (placed) reserved.push(labelRect('ROI', placed[0], placed[1], charW));
     }
   }
   if (!input.fresh) return out;
@@ -532,31 +595,9 @@ export function buildOverlay(input: OverlayInput): OverlayShape[] {
       out.push({ kind: 'box', pts: boxCorners(b).map((p) => toDrawn(fit, p.px, p.py)) });
     }
   }
-  if (toggles.tags && input.detections.length) {
-    const camera = originCamera(input.hfovDeg, input.vfovDeg, imgW, imgH);
-    const items: TagItem[] = [];
-    for (const d of input.detections) {
-      const c = tagCenter(camera, d);
-      if (!c) continue;
-      // a detection with no id (the adapters send -1 for an SDK cluster) has no one tag size: a center mark
-      const size = d.id >= 0 ? input.tagSize(d.id) : undefined;
-      const corners = size ? tagOutline(camera, d, size) : null;
-      const [cx, cy] = toDrawn(fit, c.px, c.py);
-      const pts = corners ? corners.map((p) => toDrawn(fit, p.px, p.py)) : null;
-      out.push({ kind: 'tag', id: d.id, pts, cx, cy });
-      if (d.id < 0) continue; // and no id label
-      const xs = pts ? pts.map((p) => p[0]) : [cx - 6, cx + 6];
-      const ys = pts ? pts.map((p) => p[1]) : [cy - 6, cy + 6];
-      items.push({ ids: [Math.round(d.id)], box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
-    }
-    if (input.marker) {
-      const m = markerReadout(input.marker.txDeg, input.marker.tyDeg, input.hfovDeg, input.vfovDeg, drawW, drawH, charW);
-      if (m) {
-        reserved.push([m.lx, m.by - LABEL_ASCENT - 1, m.lx + m.w, m.by - LABEL_ASCENT - 1 + m.blockH + 2]);
-        reserved.push([m.x - 12, m.y - 12, m.x + 12, m.y + 12]);
-      }
-    }
-    out.push(...placeTagLabels(items, reserved, drawW, drawH, charW));
+  if (tags) {
+    out.push(...tags.shapes);
+    out.push(...placeTagLabels(tags.items, reserved, drawW, drawH, charW));
   }
   return out;
 }
@@ -617,9 +658,11 @@ export function CameraOverlayMarks({ shapes }: { shapes: readonly OverlayShape[]
         <g key={i} className="sp-cam-roi">
           <rect className="halo" x={s.x} y={s.y} width={s.w} height={s.h} strokeWidth={3.5} />
           <rect className="mark" x={s.x} y={s.y} width={s.w} height={s.h} strokeWidth={1.5} strokeDasharray="10 6" />
-          <text x={s.lx + 2} y={s.ly}>
-            {s.label}
-          </text>
+          {s.label && (
+            <text x={s.lx + 2} y={s.ly}>
+              {s.label}
+            </text>
+          )}
         </g>,
       );
     } else if (s.kind === 'box') {
@@ -738,7 +781,7 @@ export function drawOverlayOnCanvas(ctx: CanvasRenderingContext2D, shapes: reado
       ctx.rect(s.x, s.y, s.w, s.h);
       stroke(pal.halo, 3.5, [], 0.7);
       stroke(pal.roi, 1.5, [10, 6]);
-      label(s.label, s.lx + 2, s.ly);
+      if (s.label) label(s.label, s.lx + 2, s.ly);
     } else if (s.kind === 'label') {
       label(s.text, s.lx + 2, s.ly);
     } else if (s.kind === 'box') {

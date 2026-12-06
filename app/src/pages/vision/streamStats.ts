@@ -53,22 +53,12 @@ export function parseCameraList(raw: unknown): CameraInfo[] {
 }
 
 /**
- * Takes the caps and the live counters of `fresh` (a newer /api/info answer) for the cameras of `list`, by name
- * (case-insensitive).  A camera that `fresh` lists gets exactly what `fresh` says (no counters there: none here, so
- * older counters never stay on screen as live); a camera that `fresh` does not list keeps what it had.
+ * Whether two camera lists differ in anything a view shows: a name, an address, a stream cap, or a live counter (each
+ * read as parseCameraList reads it).  The shared camera poller (CameraWidget useRobotCameras) takes a newer /api/info
+ * answer only when it differs, so the views re-render when the counters change and not on every read.
  */
-export function mergeCameraCounters(list: readonly CameraInfo[], fresh: readonly CameraInfo[] | null): CameraInfo[] {
-  if (!fresh?.length) return [...list];
-  return list.map((c) => {
-    const f = fresh.find((x) => x.name.toLowerCase() === c.name.toLowerCase());
-    if (!f) return c;
-    const out: CameraInfo = { ...c };
-    delete out.stream;
-    delete out.live;
-    if (f.stream) out.stream = f.stream;
-    if (f.live) out.live = f.live;
-    return out;
-  });
+export function camerasChanged(before: readonly CameraInfo[], after: readonly CameraInfo[]): boolean {
+  return JSON.stringify(parseCameraList(before)) !== JSON.stringify(parseCameraList(after));
 }
 
 /** The cameras without their live counters (competition mode: the streams stop, so no counter is current). */

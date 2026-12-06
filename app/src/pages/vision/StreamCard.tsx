@@ -1,14 +1,14 @@
 // The Vision page's Cameras card (VISION-TOOLS-SPEC §4.5; item 7c plan S17, correction C11): every robot camera
-// (useRobotCameras) with its stream caps and its live frame rate, data rate, and viewers (CameraInfo.live, read again
-// from /api/info every 2 s while the card is on screen; "Not reported" by an older robot or for a camera the robot does
-// not serve itself), the streams' total with a warning above 2 Mbps, the practice-only line while an OpMode is active,
-// and the one-viewer advice when the robot code also has FTC Dashboard or Panels (hello.coexist; INTEROP-SPEC T19 owns
-// the docs version of that sentence).  Vision code whose webcam has no stream says "No webcam image yet": a webcam
-// streams through the robot only once the camera stream bridge ships (VISION-TOOLS-SPEC §3.5, held).  Nothing is
-// requested in competition mode (robotRequestsBlocked) or during a replay.
-import { useEffect, useMemo, useState } from 'react';
-import { HTTP_ENDPOINTS, type CameraInfo } from '@shared/protocol';
-import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../../robot/store';
+// (useRobotCameras) with its stream caps and its live frame rate, data rate, and viewers (CameraInfo.live: the hello's
+// snapshot, then the shared camera poller reads /api/info every 2 s while the card is on screen; "Not reported" by an
+// older robot or for a camera the robot does not serve itself), the streams' total with a warning above 2 Mbps, the
+// practice-only line while an OpMode is active, and the one-viewer advice when the robot code also has FTC Dashboard or
+// Panels (hello.coexist; INTEROP-SPEC T19 owns the docs version of that sentence).  Vision code whose webcam has no
+// stream says "No webcam image yet": a webcam streams through the robot only once the camera stream bridge ships
+// (VISION-TOOLS-SPEC §3.5, held).  Nothing is requested in competition mode (robotRequestsBlocked) or during a replay.
+import { useMemo } from 'react';
+import type { CameraInfo } from '@shared/protocol';
+import { robotRequestsBlocked, useRobot } from '../../robot/store';
 import { activeOpModeName } from '../../robot/selectors';
 import { InlineState, PanelCard, Stat } from '../../components/panelKit';
 import { Callout } from '../../components/pageKit';
@@ -22,52 +22,13 @@ import {
   bandwidthWarning,
   kbpsText,
   liveCounters,
-  mergeCameraCounters,
   oneViewerLine,
-  parseCameraList,
   streamCaps,
   totalKbps,
   viewerTools,
   withoutCounters,
 } from './streamStats';
 import './vision.css';
-
-/** How often the card reads the live counters while it is on screen, milliseconds. */
-const LIVE_MS = 2000;
-
-/** The cameras of /api/info every LIVE_MS while `on` (one request at a time, none while the window is hidden). */
-function useLiveCameras(on: boolean): CameraInfo[] | null {
-  const [list, setList] = useState<CameraInfo[] | null>(null);
-  useEffect(() => {
-    if (!on) {
-      setList(null);
-      return;
-    }
-    let alive = true;
-    let timer: number | undefined;
-    const tick = async () => {
-      if (!alive) return;
-      if (document.visibilityState !== 'hidden' && !robotRequestsBlocked()) {
-        try {
-          const r = await fetch(robotHttpUrl(HTTP_ENDPOINTS.info), { cache: 'no-store', signal: AbortSignal.timeout(3000) });
-          if (r.ok) {
-            const j = (await r.json()) as { cameras?: unknown };
-            if (alive) setList(parseCameraList(j?.cameras));
-          }
-        } catch {
-          /* a slow network or an older robot: keep the last answer */
-        }
-      }
-      if (alive) timer = window.setTimeout(() => void tick(), LIVE_MS);
-    };
-    void tick();
-    return () => {
-      alive = false;
-      window.clearTimeout(timer);
-    };
-  }, [on]);
-  return list;
-}
 
 /** "up to 10 fps, 640 px wide, JPEG quality 50", or null when the robot reports no caps. */
 function capsText(cam: CameraInfo): string | null {
@@ -124,15 +85,10 @@ export default function StreamCard() {
   const hello = useRobot((s) => s.hello);
   const topics = useRobot((s) => s.topics);
   const opMode = useRobot((s) => activeOpModeName(s.opModeState));
-  const robotCameras = useRobotCameras(connected && !blocked);
-  const fresh = useLiveCameras(connected && !blocked);
-
-  // useRobotCameras keeps the names and addresses; the caps and counters come from the hello, then from each poll.  In
-  // competition mode the streams stop and nothing is polled, so the hello's counters are dropped rather than shown as live.
-  const cameras = useMemo(() => {
-    const withHello = mergeCameraCounters(robotCameras, hello?.cameras ?? null);
-    return blocked ? withoutCounters(withHello) : mergeCameraCounters(withHello, fresh);
-  }, [robotCameras, hello, fresh, blocked]);
+  // The shared list carries the caps and counters: the hello's, then each /api/info answer's (every 2 s here).  In
+  // competition mode the streams stop and nothing is read, so the last counters are dropped rather than shown as live.
+  const robotCameras = useRobotCameras(connected && !blocked, true);
+  const cameras = useMemo(() => (blocked ? withoutCounters(robotCameras) : robotCameras), [robotCameras, blocked]);
   const total = totalKbps(cameras);
   const viewers = cameras.reduce((n, c) => n + (liveCounters(c)?.viewers ?? 0), 0);
   const tools = viewerTools(hello?.coexist);
