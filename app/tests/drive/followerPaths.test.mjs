@@ -28,7 +28,7 @@ import {
   validationParams,
   validationPaths,
 } from '../../src/pages/drivetuning/confirmModel.ts';
-import { feedbackParams, RR_FEEDBACK_GAINS, rrGainProblem, testParams, variantsFor, VALIDATION_WORDS } from '../../src/pages/drivetuning/testPlan.ts';
+import { feedbackParams, RR_FEEDBACK_GAINS, rrGainProblem, rrGainProblems, runCardParams, testParams, variantsFor, VALIDATION_WORDS } from '../../src/pages/drivetuning/testPlan.ts';
 import { ALONG_NOT_MEASURED, analyzeRun } from '../../src/pages/drivetuning/analyze.ts';
 import { gateSteps, testOrder } from '../../src/tuning/drive/order.ts';
 import { rr1Map } from '../../src/tuning/drive/profiles/rr1.ts';
@@ -352,4 +352,53 @@ test('the Kinetic follower’s FEEDBACK analysis is unchanged (along-track still
   const a = analyzeRun({ test: 'FEEDBACK', ok: true, values, columns: null, rows: [] }, { profile: 'kinetic', drive: 'mecanum', localizer: 'pinpoint', typedGains: { 'translation.kP': 0.1 } });
   assert.match(a.notes[0], /along-track 0\.6 in RMS/);
   assert.ok(!a.notes.includes(ALONG_NOT_MEASURED));
+});
+
+// ------------------------------------------------------------------------------------------------ the Run tests card
+
+const RUN_STEP = readFileSync(fileURLToPath(new URL('../../src/pages/drivetuning/RunStep.tsx', import.meta.url)), 'utf8');
+
+/** What RunStep's TestCard starts for a gated step: its first variant for the profile, then runCardParams. */
+function cardStart(step, profile, drive, typedGains = {}) {
+  const variant = variantsFor(step.test, drive, profile)[0]?.id ?? 'default';
+  return runCardParams({ test: step.test, follower: step.follower, profile, drive, base: { drive }, opts: { variant }, typedGains });
+}
+
+test('an rr1 FEEDBACK start from the Run tests card goes to TeamFeedback with follower rr1 and the typed gains', () => {
+  const values = { 'TwoDeadWheelLocalizer.parYTicks': -1500, 'TwoDeadWheelLocalizer.perpXTicks': 900 };
+  const fb = gateSteps({ profile: 'rr1', drive: 'mecanum', localizer: 'deadWheels2', results: ALL, values }).find((s) => s.test === 'FEEDBACK');
+  assert.equal(fb.state, 'ready');
+  const typed = { axialGain: 8, lateralGain: 6, headingGain: 4, axialVelGain: 0.5, lateralVelGain: 0.4, headingVelGain: -0.3, 'translation.kP': 0.1 };
+  const p = cardStart(fb, 'rr1', 'mecanum', typed);
+  assert.equal(p.follower, 'rr1', 'never the Kinetic follower');
+  assert.deepEqual(p.gains, { axialGain: 8, lateralGain: 6, headingGain: 4, axialVelGain: 0.5, lateralVelGain: 0.4 }, 'a refused gain is left out, and only RR gains go');
+  assert.equal(p.drive, 'mecanum', 'the base params stay');
+  assert.equal(p.project, undefined, 'no Kinetic follower project');
+  assert.deepEqual(rrGainProblems('mecanum', typed), ['headingVelGain must be 0 or more.']);
+  // A tank drive sends its four gains.
+  const tank = gateSteps({ profile: 'rr1', drive: 'tank', localizer: 'driveEncoders', results: ALL }).find((s) => s.test === 'FEEDBACK');
+  assert.deepEqual(cardStart(tank, 'rr1', 'tank', { ramseteZeta: 0.7, ramseteBBar: 2, turnGain: 1, turnVelGain: 0 }), { drive: 'tank', follower: 'rr1', gains: { ramseteZeta: 0.7, ramseteBBar: 2, turnGain: 1, turnVelGain: 0 } });
+  // The Kinetic follower's FEEDBACK is unchanged.
+  const kin = gateSteps({ profile: 'kinetic', drive: 'mecanum', localizer: 'pinpoint', results: ALL }).find((s) => s.test === 'FEEDBACK');
+  const k = cardStart(kin, 'kinetic', 'mecanum', { axialGain: 8 });
+  assert.equal(k.follower, undefined);
+  assert.equal(k.gains, undefined);
+});
+
+test('the Pedro Pathing 2.x loop kinds start with their own variant params from the card (no follower field)', () => {
+  for (const [test, expected] of [
+    ['PIDF_LOOP', { loop: 'translational' }],
+    ['PREDICTIVE_BRAKE', {}],
+    ['CENTRIPETAL', { side: 'left', passes: 6 }],
+  ]) {
+    const p = cardStart({ test }, 'pedro2', 'mecanum');
+    assert.deepEqual(p, { drive: 'mecanum', ...expected }, test);
+  }
+});
+
+test('wiring: RunStep passes the profile to variantsFor and starts through runCardParams with the step’s follower', () => {
+  assert.match(RUN_STEP, /variantsFor\(test, drive, profile\)/);
+  assert.match(RUN_STEP, /runCardParams\(\{\s*test,\s*follower: step\.follower,\s*profile,\s*drive,/);
+  assert.ok(!/\btestParams\(/.test(RUN_STEP), 'no direct testParams call that drops the profile');
+  assert.match(RUN_STEP, /typedGains: gainInputs \? typedGains : undefined/, 'the typed gains are kept for the analysis');
 });

@@ -701,9 +701,10 @@ rect.dt-dg-loc {
 .dt-show-all {
   align-self: flex-start;
 }
+/* The drawing stays beside the lines, its top on the first line's (never wrapped above them, at any width or zoom). */
 .dt-space-body {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: flex-start;
   gap: var(--space-3);
   min-width: 0;
@@ -740,7 +741,7 @@ rect.dt-dg-loc {
   stroke-linejoin: round;
 }
 .dt-space-lines {
-  flex: 1 1 220px;
+  flex: 1 1 0;
   min-width: 0;
   margin: 0;
   padding-left: 1.2em;
@@ -1000,9 +1001,10 @@ rect.dt-dg-loc {
 }
 
 /* --- d2-ui (item 10 S41): the Pedro AutoTune bridge (BridgePanel.tsx) --- */
+/* The icon stays beside the text, on its first line (as .dt-import-offer). */
 .dt-bridge-offer {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: flex-start;
   gap: var(--space-2) var(--space-3);
   min-width: 0;
@@ -1017,7 +1019,7 @@ rect.dt-dg-loc {
   color: var(--accent);
 }
 .dt-bridge-offer-text {
-  flex: 1 1 320px;
+  flex: 1 1 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -1114,11 +1116,12 @@ rect.dt-dg-loc {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* A wrapped STOP note keeps the panel's 12 px rhythm under STOP. */
 .dt-bridge-stop {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-3);
+  gap: var(--space-3);
   min-width: 0;
 }
 .dt-bridge-stop > .dt-small-note {
@@ -1217,6 +1220,10 @@ rect.dt-dg-loc {
 .dt-bridge-running-head > .dt-card-title {
   flex: 1 1 200px;
   min-width: 0;
+}
+/* The panel's gap alone separates "Steps so far" from the card above it. */
+.dt-bridge-steps > .dt-sub-title {
+  margin-top: 0;
 }
 .dt-bridge-steps ol {
   display: flex;

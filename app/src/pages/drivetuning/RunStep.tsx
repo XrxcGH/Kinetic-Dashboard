@@ -3,8 +3,9 @@
 // and settings, the Space card, the live graph (speeds, and power on a second axis), and the result of its last run:
 // each value with the previous value, the change, the confidence (R², spread over trials), the units, and which
 // estimator produced it.  The test starts from the safety column's control (hold-to-run for powered tests), which this
-// step arms with the test's command and the §5.8 start gate.  Road Runner 1.0's feedback step is manual: the student
-// runs Road Runner's own tuner and types the gains.
+// step arms with the test's command and the §5.8 start gate.  Road Runner 1.0's feedback step runs through the team's
+// own drive (OrderStep.follower "rr1": DriveFollowTests.TeamFeedback with the typed gains applied live); a manual step,
+// should a profile have one, has the student type the gains from the library's own tuner.
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { DriveTestKind } from '@shared/protocol';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
@@ -23,7 +24,7 @@ import { drivePage, useDrivePage, type RunRecord } from './pageStore';
 import { driveStartBlocked, hasSpaceAck, type DriveGate } from './pageState';
 import { baseParams, hardwareCheck, localizerKnowns, orderContextFor, profileTargets, setupProblem, type DriveSetup } from './setupModel';
 import { SpaceCard } from './SpaceCard';
-import { isFullPower, isPowered, requiredVariants, TEST_INFO, testParams, variantsFor } from './testPlan';
+import { isFullPower, isPowered, requiredVariants, rrGainProblems, runCardParams, TEST_INFO, variantsFor } from './testPlan';
 // --- d2-ui (item 10 S41) ---
 import { BRIDGE_PROFILE, BridgeOffer } from './BridgePanel';
 // --- end d2-ui ---
@@ -165,7 +166,8 @@ function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate:
   const setup = state.setup;
   const profile = state.profile ?? 'measure';
   const drive = setup?.drive ?? 'mecanum';
-  const variants = variantsFor(test, drive);
+  // The profile picks its own variants (Road Runner 1.0's FEEDBACK runs through its own drive, not the Kinetic follower).
+  const variants = variantsFor(test, drive, profile);
   const [variant, setVariant] = useState(variants[0]?.id ?? 'default');
   const [distance, setDistance] = useState('');
   const [powerCap, setPowerCap] = useState('');
@@ -187,6 +189,10 @@ function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate:
   const manual = step.state === 'manual';
   const startable = !!info && step.state !== 'later' && !manual && test !== 'VALIDATE';
   const kineticFeedback = test === 'FEEDBACK' && profile === 'kinetic';
+  // Road Runner 1.0's FEEDBACK runs through the team's own drive (OrderStep.follower "rr1"; DriveFollowTests.TeamFeedback).
+  const teamFeedback = test === 'FEEDBACK' && step.follower === 'rr1';
+  const gainInputs = kineticFeedback || teamFeedback;
+  const gainProblems = useMemo(() => (teamFeedback ? rrGainProblems(drive, typedGains) : []), [teamFeedback, drive, typedGains]);
 
   const spec = useMemo(() => {
     if (!startable || !setup) return null;
@@ -194,21 +200,25 @@ function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate:
     const accepted: Record<string, number | string | boolean> = {};
     for (const v of Object.values(state.acceptedValues)) accepted[v.key] = v.value;
     const extra: Record<string, unknown> = kineticFeedback ? { project: projectForRun(state.project?.projectJson ?? null, targets, { ...accepted, ...typedGains }) } : {};
-    const params = testParams(
+    const params = runCardParams({
       test,
+      follower: step.follower,
+      profile,
+      drive,
       base,
-      { variant, distanceIn: numOrUndef(distance), powerCap: numOrUndef(powerCap) },
-      {
+      opts: { variant, distanceIn: numOrUndef(distance), powerCap: numOrUndef(powerCap) },
+      knowns: {
         'kS.V': known['kS.V'],
         'kV.Vin': known['kV.Vin'],
         headingBrakeA: state.canon.headingBrakeA,
         headingBrakeB: state.canon.headingBrakeB,
         headingKP: typeof state.acceptedValues['headingFeedback.kP']?.value === 'number' ? (state.acceptedValues['headingFeedback.kP'].value as number) : undefined,
       },
+      typedGains,
       extra,
-    );
+    });
     return { test, target: { kind: 'drive' as const, group: profile }, params };
-  }, [startable, setup, known, state.acceptedValues, state.project, state.canon, kineticFeedback, targets, typedGains, test, variant, distance, powerCap, profile]);
+  }, [startable, setup, known, state.acceptedValues, state.project, state.canon, kineticFeedback, targets, typedGains, test, variant, distance, powerCap, profile, drive, step.follower]);
 
   const nameProblem = setup ? setupProblem(hardwareCheck(setup, devices)) : 'Finish Setup first.';
   const spaceOk = hasSpaceAck(state.acks, profile, test);
@@ -245,9 +255,9 @@ function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate:
       blockedReason,
       label: powered ? `Hold to run: ${label}` : `Start: ${label}`,
       variant,
-      inputs: { typedDistanceIn: numOrUndef(tape), typedGains: kineticFeedback ? typedGains : undefined },
+      inputs: { typedDistanceIn: numOrUndef(tape), typedGains: gainInputs ? typedGains : undefined },
     });
-  }, [spec, powered, blockedReason, label, variant, tape, kineticFeedback, typedGains]);
+  }, [spec, powered, blockedReason, label, variant, tape, gainInputs, typedGains]);
   useEffect(() => () => drivePage.setArmed(null), []);
 
   const runs = state.runs.filter((r) => r.test === test);
@@ -323,7 +333,13 @@ function TestCard({ step, gate, batteryV, testActive }: { step: GatedStep; gate:
               {fieldProblem}
             </p>
           )}
-          {kineticFeedback && <GainInputs targets={feedbackTargets} gains={gains} onChange={setGains} sendLive testActive={testActive} />}
+          {gainInputs && <GainInputs targets={feedbackTargets} gains={gains} onChange={setGains} sendLive testActive={testActive} />}
+          {gainProblems.map((g) => (
+            <p key={g} className="dt-inline-note dt-note-warn" data-gain-problem>
+              <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={14} />
+              {`${g} Kinetic leaves it out of the run, so your drive keeps its own.`}
+            </p>
+          ))}
           <SpaceCard
             test={test}
             variant={variant}
