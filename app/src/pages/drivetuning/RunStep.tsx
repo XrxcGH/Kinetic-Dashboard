@@ -25,6 +25,9 @@ import { driveStartBlocked, hasSpaceAck, type DriveGate } from './pageState';
 import { baseParams, hardwareCheck, localizerKnowns, setupProblem } from './setupModel';
 import { SpaceCard } from './SpaceCard';
 import { isFullPower, isPowered, requiredVariants, TEST_INFO, testParams, variantsFor } from './testPlan';
+// --- d2-ui (item 10 S41) ---
+import { BRIDGE_PROFILE, BridgeOffer } from './BridgePanel';
+// --- end d2-ui ---
 
 const STATE_ICON: Record<GatedStep['state'], string> = {
   done: LINE_ICONS.check,
@@ -62,6 +65,9 @@ export function RunStep({ gate, batteryV, testActive }: { gate: DriveGate; batte
   const listId = useId();
   const fallback = steps.find((st) => st.state === 'ready' || st.state === 'manual') ?? steps.find((st) => st.state !== 'done') ?? steps[0];
   const selected = steps.find((st) => st.test === selectedTest) ?? fallback;
+  // --- d2-ui (item 10 S41): the Pedro AutoTune bridge is offered for Pedro Pathing 3 only ---
+  const offerBridge = useDrivePage((s) => s.profile) === BRIDGE_PROFILE;
+  // --- end d2-ui ---
 
   // Arrow keys move through the list (one tab stop).
   const onKeyDown = (e: React.KeyboardEvent<HTMLOListElement>) => {
@@ -84,6 +90,9 @@ export function RunStep({ gate, batteryV, testActive }: { gate: DriveGate; batte
     <div className="dt-step-body fade-in" data-step-body="run">
       <h2 className="dt-body-title">Run tests</h2>
       <p className="dt-body-hint">Run the tests in order; each one says what it needs and how much space. Start and STOP are in the safety column.</p>
+      {/* --- d2-ui (item 10 S41) --- */}
+      {offerBridge && <BridgeOffer testActive={testActive} />}
+      {/* --- end d2-ui --- */}
       <div className="dt-run">
         <nav className="dt-testlist" aria-labelledby={`${listId}-t`}>
           <h3 id={`${listId}-t`} className="dt-sub-title">

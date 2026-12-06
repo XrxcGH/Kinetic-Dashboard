@@ -1589,6 +1589,58 @@ async function visitDriveTuning(page, combo, p) {
 }
 
 /**
+ * Drive Tuning: the Pedro AutoTune bridge panel (item 10 S41; d2-ui).  The browser audit has no IPC, so the dev-only seed
+ * (src/pages/drivetuning/bridgeAuditSeed.dev.ts, window.__kineticDriveBridgeSeed) lays out each state from made-up Pedro
+ * server messages folded through the S40 page model, as a preview that sends nothing: confirm (with the drift warning),
+ * inputs with an out-of-bounds value, the red card before a step Kinetic cannot stop, running with STOP, complete with
+ * results and Pedro's generated code, error, already connected, and the desktop-app-only line.  It also checks the Run
+ * tests offer for Pedro Pathing 3, then closes the bridge again.
+ */
+async function visitDriveBridge(page, combo, p) {
+  const seeded = await page.evaluate(() => typeof window.__kineticDriveBridgeSeed === 'function');
+  if (!seeded) {
+    errors.push({ combo: combo.label, where: `${p.label} › bridge seed`, message: 'window.__kineticDriveBridgeSeed is missing (a production build?): the Pedro AutoTune bridge states were not laid out' });
+    return;
+  }
+  const seed = async (s) => {
+    const res = await page.evaluate((x) => window.__kineticDriveBridgeSeed(x), s);
+    if (res !== 'ok') throw new Error(`The Pedro AutoTune bridge seed failed for ${s}: ${res}`);
+  };
+  await step(combo, p, 'Run tests: Pedro AutoTune offer', async () => {
+    await seed('reset');
+    await seed('desktopOnly');
+    // The offer: close the bridge the seed opened, so Run tests shows with its offer for Pedro Pathing 3.
+    await page.evaluate(() => document.querySelector('[data-bridge-close]')?.click());
+    await page.waitForSelector('[data-step-body="run"] [data-bridge-offer]', { timeout: 4000 });
+    await settle(page, 300);
+    await capture(page, combo, p, 'Run tests: Pedro AutoTune offer', { shotAlways: true });
+  });
+  const screens = [
+    ['desktopOnly', 'Bridge: desktop app only', '[data-bridge-blocked="desktop"]'],
+    ['confirm', 'Bridge: step card', '[data-bridge-card="confirm"] [data-bridge-continue]'],
+    ['inputs', 'Bridge: inputs with an error', '[data-bridge-card="inputs"] [data-bridge-field-error]'],
+    ['noStop', 'Bridge: cannot stop card', '[data-bridge-card="noStop"] [data-bridge-nostop] [data-bridge-ack]'],
+    ['running', 'Bridge: running with STOP', '[data-bridge-card="running"]'],
+    ['complete', 'Bridge: results and code', '[data-bridge-card="complete"] [data-bridge-code]'],
+    ['error', 'Bridge: error', '[data-bridge-card="error"]'],
+    ['alreadyConnected', 'Bridge: already connected', '[data-bridge-card="alreadyConnected"]'],
+  ];
+  for (const [s, state, sel] of screens) {
+    await step(combo, p, state, async () => {
+      await seed(s);
+      await page.waitForSelector('[data-step-body="bridge"]', { timeout: 4000 });
+      await page.waitForSelector(sel, { timeout: 4000 });
+      if (s === 'running' && !(await page.$('[data-bridge-stop]'))) throw new Error('The running state has no STOP button');
+      if (s === 'complete' && !(await page.$('[data-bridge-row="unknown"] [data-bridge-bind]'))) throw new Error('The unknown result key has no "Bind to a field" choice');
+      await settle(page, 350);
+      await capture(page, combo, p, state, { shotAlways: true });
+    });
+  }
+  await page.evaluate(() => window.__kineticDriveBridgeSeed('reset')).catch(() => {});
+  await closeDialogs(page);
+}
+
+/**
  * Mechanisms (item 7a plan A3b): New mechanism (the Type step with its six type cards), Lift, Create, the Devices step
  * empty and with two motors, then each step of the rail (Type with units and gravity, Calibrate, Check, Tune, Save),
  * and the Remove setup dialog, which removes the lift again so later pages see the project unchanged.  No test is
@@ -2771,6 +2823,7 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'autobuilder') await visitAutoBuilder(page, combo, p);
   if (p.id === 'controllers') await visitControllers(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
+  if (p.id === 'drivetuning') await visitDriveBridge(page, combo, p);
   if (p.id === 'mechanisms') await visitMechanisms(page, combo, p);
   if (p.id === 'practice') await visitPractice(page, combo, p);
   if (p.id === 'code') await visitCodeDeploy(page, combo, p);

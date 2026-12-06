@@ -998,3 +998,265 @@ rect.dt-dg-loc {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+
+/* --- d2-ui (item 10 S41): the Pedro AutoTune bridge (BridgePanel.tsx) --- */
+.dt-bridge-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--accent-soft);
+}
+.dt-bridge-offer > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.dt-bridge-offer-text {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dt-bridge-offer-text > .dt-sub-title {
+  margin: 0;
+}
+/* Even rhythm under the offer: the step body's gap alone separates it from the test list's title. */
+.dt-bridge-offer + .dt-run .dt-testlist > .dt-sub-title:first-child {
+  margin-top: 0;
+}
+.dt-bridge {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.dt-bridge-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.dt-bridge-head > .dt-body-title {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dt-note-block > svg {
+  color: var(--stop);
+}
+.dt-bridge-phase {
+  margin: 0;
+}
+.dt-bridge-host {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.dt-bridge-host > .dt-field {
+  flex: 1 1 220px;
+}
+.dt-bridge-tuners {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dt-bridge-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--warn);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--warn-soft);
+}
+.dt-bridge-alert > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
+.dt-bridge-alert > div {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dt-bridge-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.dt-bridge-error > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--stop);
+}
+.dt-bridge-error > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dt-bridge-stop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.dt-bridge-stop > .dt-small-note {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.dt-bridge-message {
+  font-size: 13.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dt-bridge-danger {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--stop);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--stop-soft);
+}
+.dt-bridge-danger-ok {
+  border-left-color: var(--go);
+  background: var(--go-soft);
+}
+.dt-bridge-danger-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.dt-bridge-danger-head > svg {
+  flex: none;
+  color: var(--stop);
+}
+.dt-bridge-danger-ok .dt-bridge-danger-head > svg {
+  color: var(--go);
+}
+.dt-bridge-danger-text {
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.dt-bridge-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-3);
+  min-width: 0;
+}
+.dt-bridge-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+}
+.dt-bridge-field > .input,
+.dt-bridge-field > .select {
+  width: 100%;
+  min-width: 0;
+}
+.dt-bridge-label {
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.dt-bridge-field-err {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.dt-bridge-field-err > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--stop);
+}
+.dt-bridge-running-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.dt-bridge-running-head > svg {
+  flex: none;
+  color: var(--go);
+}
+.dt-bridge-running-head > .dt-card-title {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.dt-bridge-steps ol {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dt-bridge-results .dt-table select {
+  width: 100%;
+  min-width: 9em;
+  max-width: 15em;
+}
+/* Pedro's result keys are long single words (maxAchievableForwardVelocity): they may break anywhere, so the table fits. */
+.dt-bridge-results .dt-table .dt-bridge-key {
+  overflow-wrap: anywhere;
+}
+.dt-bridge-code {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.dt-bridge-code > pre {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dt-bridge-code > pre:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* --- end d2-ui --- */
