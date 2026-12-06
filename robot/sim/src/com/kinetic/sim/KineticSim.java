@@ -31,6 +31,7 @@ import com.kinetic.core.PowerGuard;
 import com.kinetic.core.ServerConfig;
 import com.kinetic.core.SimHandler;
 import com.kinetic.core.KineticCore;
+import com.kinetic.core.LimelightApi; // v1-simll
 import com.kinetic.core.TestHandler;
 import com.kinetic.core.Topic;
 import com.kinetic.sim.BioBuzzConstants.Hardware;
@@ -93,7 +94,8 @@ import java.util.zip.ZipOutputStream;
  *
  * <p>Usage: java -cp out com.kinetic.sim.KineticSim [--port 5810] [--fallback-port 5812] [--port-busy] [--source DIR]
  * [--storage DIR] [--examples DIR] [--demo-gamepad] [--coexist ID,ID,...] [--profile demo|drive|mechanisms]
- * [--motor-catalog FILE] [--seed N] [--hubs N] [--faults all|NAME,NAME,...] [--sim-camera]
+ * [--motor-catalog FILE] [--seed N] [--hubs N] [--faults all|NAME,NAME,...] [--sim-camera] [--tag-layout FILE]
+ * [--no-fake-limelight]
  *
  * <p>Simulated camera ({@link SimCamera}, the "Limelight 3A (estimate)" preset): through the Limelight handle it adds
  * {@code Limelight/det/*}, {@code stdDevs}, {@code captureAgeMs}, {@code pipeline}, {@code imageW}, {@code imageH}, and
@@ -102,6 +104,12 @@ import java.util.zip.ZipOutputStream;
  * only while the Limelight block reports a valid target; with it, the camera's own visibility test (frustum, incidence,
  * every corner in the image, range, and area) decides. Its noise has its own generator, so older topics keep their
  * values.
+ *
+ * <p>Fake Limelight ({@link FakeLimelightApi}): a local REST server on an ephemeral port answers the endpoints
+ * Kinetic's Limelight proxy allows, and the proxy at {@code /limelight/api} points at it, so the app's Limelight tools
+ * work against the simulator; {@code --no-fake-limelight} turns it off. --tag-layout (with --sim-camera) replaces the
+ * demo tags with the posed tags of a tag layout file ({@code app/src/field/tagLayouts/*.json}), and the fake stream
+ * draws every tag the camera reports as its projected outline and id.
  *
  * <p>Robot health ({@link SimHubs}): the configured hubs ("Control Hub", "Expansion Hub 2", and with --hubs up to 4 the
  * extra "Expansion Hub 3" and "Expansion Hub 4 (long name for layout checks)") report identity in the devices message
@@ -406,6 +414,10 @@ public final class KineticSim {
         // --- v1-simcam ---
         boolean simCameraArg = false;
         // --- end v1-simcam ---
+        // --- v1-simll ---
+        boolean noFakeLimelight = false;
+        String tagLayoutArg = null;
+        // --- end v1-simll ---
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
             if ((a.equals("--port") || a.equals("-p")) && i + 1 < args.length) port = Integer.parseInt(args[++i]);
@@ -421,6 +433,16 @@ public final class KineticSim {
             // --- v1-simcam ---
             else if (a.equals("--sim-camera")) simCameraArg = true;
             // --- end v1-simcam ---
+            // --- v1-simll ---
+            else if (a.equals(NO_FAKE_LIMELIGHT)) noFakeLimelight = true;
+            else if (a.equals("--tag-layout")) {
+                if (i + 1 >= args.length) {
+                    System.err.println(TAG_LAYOUT_USAGE);
+                    System.exit(2);
+                }
+                tagLayoutArg = args[++i];
+            }
+            // --- end v1-simll ---
             else if (a.equals("--seed") && i + 1 < args.length) {
                 String s = args[++i];
                 try {
@@ -453,6 +475,9 @@ public final class KineticSim {
                         // --- v1-simcam ---
                         + " [--sim-camera]"
                         // --- end v1-simcam ---
+                        // --- v1-simll ---
+                        + " [--tag-layout FILE] [--no-fake-limelight]"
+                        // --- end v1-simll ---
                 );
                 usage("--fallback-port N", "the port to use when --port is in use (default "
                         + KineticCore.FALLBACK_PORT + ")");
@@ -483,6 +508,12 @@ public final class KineticSim {
                         + " the camera's detections, std devs, and MegaTag 1 pose follow the Limelight's own target"
                         + " check");
                 // --- end v1-simcam ---
+                // --- v1-simll ---
+                usage("--tag-layout F", "with --sim-camera: a tag layout file (app/src/field/tagLayouts/*.json) whose"
+                        + " posed tags replace the demo tags; tags with no field pose are skipped");
+                usage("--no-fake-limelight", "do not start the fake Limelight REST server (the app's Limelight tools"
+                        + " then report that the robot has no Limelight proxy)");
+                // --- end v1-simll ---
                 System.out.println("  Fault toggles (Sim/Fault/...) and the \"" + SimHubs.LOOP_DELAY + "\" number can"
                         + " also be changed from the app while the simulator runs.");
                 return;
@@ -535,6 +566,18 @@ public final class KineticSim {
                     + SimCamera.limelight3A() + ")");
         }
         // --- end v1-simcam ---
+        // --- v1-simll ---
+        sim.fakeLimelightOn = !noFakeLimelight;
+        if (tagLayoutArg != null) {
+            if (!simCameraArg) {
+                System.err.println("--tag-layout needs --sim-camera: the simulated camera decides which of the"
+                        + " layout's tags are seen.");
+                System.err.println(TAG_LAYOUT_USAGE);
+                System.exit(2);
+            }
+            sim.simLayoutTags = loadTagLayout(new File(tagLayoutArg));
+        }
+        // --- end v1-simll ---
         sim.run(port, source, storage);
     }
 
@@ -682,6 +725,10 @@ public final class KineticSim {
         // --- v1-simcam ---
         setUpSimCamera(); // the simulated camera's outputs and the Sim/odometryDrift number
         // --- end v1-simcam ---
+        // --- v1-simll ---
+        if (simLayoutTags != null) useTagLayout(simLayoutTags);
+        if (fakeLimelightOn) startFakeLimelight();
+        // --- end v1-simll ---
         if (mechRig != null) mechRig.setUpTopics(); // Lift and Arm gains and targets (new names only)
         simHubs.readToggles(); // the Sim/Fault/* toggles (on with --faults)
         loopDelayMs();
@@ -1427,10 +1474,28 @@ public final class KineticSim {
             if (simCameraGate) llValid = simVisibleCount > 0; // --sim-camera: the camera's visibility replaces the gate
         }
         // --- end v1-simcam ---
+        // --- v1-simll ---
+        SimCamera.Obs layoutNearest = null;
+        if (simLayoutTags != null && llValid && simVisibleCount > 0) {
+            // --tag-layout: the Limelight block's angles and distances come from the nearest layout tag in view
+            layoutNearest = simObs[simVisible[0]];
+            tx = layoutNearest.txDeg;
+            ty = layoutNearest.tyDeg;
+            bearing = layoutNearest.fieldBearingRad;
+            lookN = layoutNearest.range;
+            incidence = layoutNearest.incidenceDeg;
+        }
+        // --- end v1-simll ---
         llTx = llValid ? tx + rnd.nextGaussian() * 0.15 : 0;
         llTy = llValid ? ty + rnd.nextGaussian() * 0.1 : 0;
         llTa = llValid ? clamp(2400.0 / (range * range), 0.01, 10) : 0;
         llRange = range;
+        // --- v1-simll ---
+        if (layoutNearest != null) {
+            // --tag-layout: ta is the share of the image the nearest layout tag covers (percent), as on a Limelight
+            llTa = clamp(100 * layoutNearest.areaPx / ((double) simCamera.widthPx * simCamera.heightPx), 0.01, 100);
+        }
+        // --- end v1-simll ---
         int tagCount = llValid ? visibleTags(range, tx, incidence) : 0;
         // the UP cell at match start (manual 9.9 and the field CAD): RED audience cell, tags 34..37; BLUE far cell, 42..45
         int[] ids = new int[tagCount];
@@ -1461,10 +1526,14 @@ public final class KineticSim {
         // bearing (+ = left, FTC SDK) and yaw of the nearest tag, from the true geometry (before the 180-degree roll flip)
         double bearingDeg = Math.toDegrees(wrap(bearing - camH));
         double tagYawDeg = Math.toDegrees(wrap(Math.atan2(lookY, lookX) - (blue ? Math.PI / 2 : -Math.PI / 2)));
+        // --- v1-simll ---
+        if (layoutNearest != null) tagYawDeg = layoutNearest.yawDeg;
+        // --- end v1-simll ---
         limelight.valid(llValid).target(llTx, llTy, llTa).tagCount(tagCount).status("OK").fps(Math.round(1.0 / DT))
                 .latencyMs(Math.round((20 + 4 * Math.sin(simTime * 1.3)) * 10) / 10.0);
         if (llValid) {
-            limelight.tag(ids[0], range, bearingDeg, tagYawDeg);
+            // v1-simll: with --tag-layout, the range is the nearest layout tag's
+            limelight.tag(ids[0], layoutNearest != null ? layoutNearest.range : range, bearingDeg, tagYawDeg);
             sendVisionPose(lookN, bearing, tagCount);
         }
         // --- v1-simcam ---
@@ -1473,6 +1542,9 @@ public final class KineticSim {
         limelight.send();
         if (!llValid) llRangeTopic.put(0.0); // as before: rangeIn reads 0 without a target (tagId, bearing, yaw keep the last)
         llTagsTopic.put(idNames);
+        // --- v1-simll ---
+        if (simCamera != null) llView = limelightSnapshot(ids); // for the fake Limelight and the fake stream
+        // --- end v1-simll ---
         headingTopic.put(Math.toDegrees(heading));
         // "Field/Robot": 4th element = AprilTags the pose is checked against now (0 = odometry only)
         // --- v1-simcam ---
@@ -1824,9 +1896,9 @@ public final class KineticSim {
     static final double SIM_TAG_SIZE_IN = 3.25, SIM_TAG_SPACING_IN = 4.5;
     SimCamera.Tag[] simTagsRed, simTagsBlue;
     /** What the camera saw of each tag of the alliance's cell this loop (reused). */
-    final SimCamera.Obs[] simObs = {new SimCamera.Obs(), new SimCamera.Obs(), new SimCamera.Obs(), new SimCamera.Obs()};
+    SimCamera.Obs[] simObs = {new SimCamera.Obs(), new SimCamera.Obs(), new SimCamera.Obs(), new SimCamera.Obs()};
     /** Indexes into {@link #simObs} of the tags the camera sees, nearest first, and how many. */
-    final int[] simVisible = new int[4];
+    int[] simVisible = new int[4]; // v1-simll: both resized by useTagLayout
     int simVisibleCount;
     final double[] simMeas = new double[7], simPose = new double[3], simXy = new double[2];
     /** The MegaTag 1 pose is this many times noisier than the main pose, plus this much heading noise (1 sigma). */
@@ -1881,7 +1953,7 @@ public final class KineticSim {
      */
     void stageSimCamera(boolean valid, int[] ids, int tagCount, double tagDistIn, double bearingRad) {
         SimCamera cam = simCamera;
-        limelight.pipeline(0).imageSize(cam.widthPx, cam.heightPx);
+        limelight.pipeline(simPipeline()).imageSize(cam.widthPx, cam.heightPx); // v1-simll: the fake's pipeline
         if (!valid || tagCount <= 0 || !cam.newFrame(simTime)) return;
         Random r = simCameraRnd;
         double[] m = simMeas;
@@ -1960,6 +2032,124 @@ public final class KineticSim {
         driftY += stepIn * Math.sin(driftDir);
     }
     // --- end v1-simcam ---
+
+    // --- v1-simll ---
+    static final String TAG_LAYOUT_USAGE = "Usage: KineticSim --sim-camera --tag-layout FILE (a tag layout JSON file,"
+            + " such as app/src/field/tagLayouts/decode.json)";
+    static final String NO_FAKE_LIMELIGHT = "--no-fake-limelight";
+    /** False with {@link #NO_FAKE_LIMELIGHT}. */
+    boolean fakeLimelightOn = true;
+    /** The fake Limelight REST server, or null (off, not started yet, or in tests). */
+    FakeLimelightApi fakeLimelight;
+    /** --tag-layout: the layout's posed tags (Pedro frame) that replace the demo tags, or null. */
+    SimCamera.Tag[] simLayoutTags;
+    /** What the Limelight reported on the last loop (made on the sim thread, read by the fake server and stream). */
+    volatile FakeLimelightApi.Snapshot llView;
+
+    /**
+     * The tags of a --tag-layout file, or null when none has a field pose (one line says so, and the demo tags stay).
+     * Stops the simulator with a clear message when the file cannot be read.
+     */
+    static SimCamera.Tag[] loadTagLayout(File f) {
+        SimCamera.Layout layout;
+        try {
+            layout = SimCamera.loadLayout(f, FIELD);
+        } catch (IOException | IllegalArgumentException e) {
+            System.err.println("--tag-layout: cannot use " + f.getPath() + ": " + e.getMessage() + ".");
+            System.err.println(TAG_LAYOUT_USAGE);
+            System.exit(2);
+            return null;
+        }
+        if (layout.tags.length == 0) {
+            System.out.println("--tag-layout: " + layout.name + " has no tag with a field pose, so the simulated camera"
+                    + " keeps the demo tags.");
+            return null;
+        }
+        StringBuilder ids = new StringBuilder();
+        for (SimCamera.Tag t : layout.tags) ids.append(ids.length() == 0 ? "" : ", ").append(t.id);
+        System.out.println("--tag-layout: the simulated camera uses " + layout.tags.length
+                + (layout.tags.length == 1 ? " tag" : " tags") + " from " + layout.name + " (" + ids + ") instead of"
+                + " the demo tags"
+                + (layout.skipped > 0 ? "; " + layout.skipped + " with no field pose skipped" : "")
+                + (layout.turned ? "; turned 180 degrees into Kinetic's FTC frame (the DECODE frame)" : ""));
+        return layout.tags;
+    }
+
+    /** Replaces the demo tags of both alliances with a layout's tags (after {@link #setUpSimCamera}). */
+    void useTagLayout(SimCamera.Tag[] tags) {
+        simLayoutTags = tags;
+        simTagsRed = tags;
+        simTagsBlue = tags;
+        SimCamera.Obs[] obs = new SimCamera.Obs[tags.length];
+        for (int i = 0; i < obs.length; i++) obs[i] = new SimCamera.Obs();
+        simObs = obs;
+        simVisible = new int[tags.length];
+        simVisibleCount = 0;
+    }
+
+    /**
+     * Starts the fake Limelight REST server and points a Limelight proxy at it ({@code /limelight/api} on Kinetic's
+     * port). The sim keeps running without it when no port can be bound.
+     */
+    void startFakeLimelight() {
+        try {
+            fakeLimelight = new FakeLimelightApi(new FakeLimelightApi.Source() {
+                @Override
+                public FakeLimelightApi.Snapshot snapshot() {
+                    return llView;
+                }
+            });
+        } catch (IOException e) {
+            System.err.println("The fake Limelight REST server did not start (" + e.getMessage() + "), so"
+                    + " /limelight/api answers that the robot has no Limelight proxy.");
+            return;
+        }
+        LimelightApi api = new LimelightApi(core, fakeLimelight.port());
+        api.setHost("127.0.0.1");
+        api.register();
+        System.out.println("Fake Limelight REST server on 127.0.0.1:" + fakeLimelight.port() + ", forwarded at "
+                + LimelightApi.ROUTE + " (turn it off with " + NO_FAKE_LIMELIGHT + ")");
+    }
+
+    /** The pipeline the Limelight publishes: the fake Limelight's (one volatile read), or 0 without it. */
+    int simPipeline() {
+        FakeLimelightApi f = fakeLimelight;
+        return f != null ? f.pipeline() : 0;
+    }
+
+    /**
+     * What the Limelight reported this loop, for the fake REST server and the fake stream: the target, the reported
+     * tags ({@code ids}, the same as the published detections) with what the camera measured of each (true geometry,
+     * no random draws), and the last vision pose. A new object every loop, never changed afterward.
+     */
+    FakeLimelightApi.Snapshot limelightSnapshot(int[] ids) {
+        boolean valid = llValid;
+        double[][] rows = new double[ids.length][];
+        for (int i = 0; i < ids.length; i++) {
+            SimCamera.Obs o = simObsFor(ids[i]);
+            if (o == null || !o.inFront) continue;
+            double[] r = new double[FakeLimelightApi.ROW_LENGTH];
+            r[FakeLimelightApi.ROW_TX] = o.txDeg;
+            r[FakeLimelightApi.ROW_TY] = o.tyDeg;
+            r[FakeLimelightApi.ROW_AREA_PX] = o.areaPx;
+            r[FakeLimelightApi.ROW_X] = o.x;
+            r[FakeLimelightApi.ROW_Y] = o.y;
+            r[FakeLimelightApi.ROW_Z] = o.z;
+            r[FakeLimelightApi.ROW_YAW] = o.yawDeg;
+            r[FakeLimelightApi.ROW_PITCH] = o.pitchDeg;
+            r[FakeLimelightApi.ROW_ROLL] = o.rollDeg;
+            System.arraycopy(o.corners, 0, r, FakeLimelightApi.ROW_CORNERS, 8);
+            rows[i] = r;
+        }
+        // no pose until the first vision frame that was not dropped (visionPedro starts at 0, 0, 0)
+        boolean posed = visionPedro[0] != 0 || visionPedro[1] != 0 || visionPedro[2] != 0;
+        double[] pose = valid && posed
+                ? new double[]{visionXy[0], visionXy[1], Math.toDegrees(wrap(visionPedro[2] + Math.PI / 2))} : null;
+        double latency = Math.round((20 + 4 * Math.sin(simTime * 1.3)) * 10) / 10.0;
+        return new FakeLimelightApi.Snapshot(Math.round(simTime * 1000), valid, llTx, llTy, llTa, latency,
+                simCamera.widthPx, simCamera.heightPx, ids.clone(), rows, pose);
+    }
+    // --- end v1-simll ---
 
     static double shotTable(double range) {
         double[][] t = Shooter.SHOT_TABLE;

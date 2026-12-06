@@ -1,7 +1,15 @@
 package com.kinetic.sim;
 
+import com.kinetic.core.KineticCore;
+import com.kinetic.core.TopicStore;
+import com.kinetic.sim.BioBuzzConstants.Hardware;
+import com.kinetic.sim.BioBuzzConstants.Vision;
+
 import org.junit.Test;
 
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
 import java.util.Random;
 
 import static org.junit.Assert.assertEquals;
@@ -13,7 +21,8 @@ import static org.junit.Assert.assertTrue;
 /**
  * The simulated camera ({@link SimCamera}, VISION-TOOLS-SPEC §5): presets, the frame-rate guard, the pinhole projection,
  * the visibility test (frustum, incidence below 65 degrees, every corner in the image, range, and area), noisy
- * measurements, and the demo robot's tags. Run by robot/sim/run-sim-tests.ps1 (or .sh).
+ * measurements, and the demo robot's tags; and (7c S10b) tag layouts in the sim and the tag outlines the fake stream
+ * draws. Run by robot/sim/run-sim-tests.ps1 (or .sh).
  */
 public class SimCameraTest {
     private static final double EPS = 1e-9;
@@ -341,5 +350,357 @@ public class SimCameraTest {
         sim.observeSimTags(KineticSim.FIELD - camX, KineticSim.FIELD - camY, camH + Math.PI);
         assertEquals(4, sim.simVisibleCount);
         assertNotNull(sim.simObsFor(45));
+    }
+
+    // ------------------------------------------------------------------------ tag layouts and tag outlines (7c S10b)
+
+    /** decode.json's two goal tags and one obelisk tag (SDK values in the DECODE frame; the obelisk has no pose). */
+    static final String DECODE_GOALS = "{\"format\":\"kinetic.tagLayout/1\",\"id\":\"decode\",\"name\":\"DECODE\","
+            + "\"units\":\"inches\",\"frame\":{\"id\":\"ftc\",\"convention\":\"decode\"},\"tags\":["
+            + "{\"id\":20,\"size\":6.5,\"pose\":{\"x\":-58.3727,\"y\":-55.6425,\"z\":29.5,\"qw\":0.2182149,"
+            + "\"qx\":-0.2182149,\"qy\":-0.6725937,\"qz\":0.6725937}},"
+            + "{\"id\":21,\"size\":6.5,\"pose\":null},"
+            + "{\"id\":24,\"size\":6.5,\"pose\":{\"x\":-58.3727,\"y\":55.6425,\"z\":29.5,\"qw\":0.6725937,"
+            + "\"qx\":-0.6725937,\"qy\":-0.2182149,\"qz\":0.2182149}}]}";
+
+    private static SimCamera.Tag byId(SimCamera.Tag[] tags, int id) {
+        for (SimCamera.Tag t : tags) {
+            if (t.id == id) return t;
+        }
+        return null;
+    }
+
+    @Test
+    public void tagNormalsFollowTheSdkTagFrame() {
+        // the SDK tag frame: x right, y down, z into the tag, so the tag faces along its -z axis
+        double[] n = SimCamera.tagNormal(1, 0, 0, 0);
+        assertEquals(0, n[0], EPS);
+        assertEquals(0, n[1], EPS);
+        assertEquals(-1, n[2], EPS);
+        // CENTERSTAGE tag 1 (backdrop at +X, tilted back 30 degrees): faces -X and 30 degrees up
+        n = SimCamera.tagNormal(0.3535534, -0.6123724, 0.6123724, -0.3535534);
+        assertEquals(-Math.cos(Math.toRadians(30)), n[0], 1e-6);
+        assertEquals(0, n[1], 1e-6);
+        assertEquals(0.5, n[2], 1e-6);
+        // CENTERSTAGE tag 7 (audience wall at -X) faces +X; INTO THE DEEP tag 12 (wall at +Y) faces -Y
+        n = SimCamera.tagNormal(0.5, -0.5, -0.5, 0.5);
+        assertEquals(1, n[0], 1e-6);
+        n = SimCamera.tagNormal(0.7071067, -0.7071067, 0, 0);
+        assertEquals(-1, n[1], 1e-6);
+        // DECODE tag 20 (blue goal at -X, -Y) faces the field center and stands upright
+        n = SimCamera.tagNormal(0.2182149, -0.2182149, -0.6725937, 0.6725937);
+        assertTrue(n[0] > 0.5 && n[1] > 0.7);
+        assertEquals(0, n[2], 1e-6);
+        assertEquals(1, Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]), 1e-6);
+    }
+
+    @Test
+    public void kineticsFtcFrameIsTheDecodeFrame() {
+        assertFalse(SimCamera.turnsLayout(SimCamera.DECODE_CONVENTION));
+        assertTrue(SimCamera.turnsLayout(null));
+        assertTrue(SimCamera.turnsLayout("other"));
+        // Kinetic's ftc frame: +X toward the audience wall (Pedro y = 0), so a pose at x = 60 is near the audience
+        double[] p = com.kinetic.auto.KineticFrames.toPedro("ftc", KineticSim.FIELD, 60, 0);
+        assertTrue(p[1] < 20);
+    }
+
+    @Test
+    public void decodeGoalTagsLandAtTheFarWallFacingTheField() {
+        double S = KineticSim.FIELD, c = S / 2;
+        SimCamera.Layout layout = SimCamera.parseLayout(DECODE_GOALS, S, "file");
+        assertEquals("DECODE", layout.name);
+        assertEquals(2, layout.tags.length);
+        assertEquals(1, layout.skipped);
+        assertFalse("DECODE poses are already in Kinetic's ftc frame", layout.turned);
+        SimCamera.Tag blue = byId(layout.tags, 20), red = byId(layout.tags, 24);
+        assertNotNull(blue);
+        assertNotNull(red);
+        assertNull(byId(layout.tags, 21));
+        // KineticFrames.toPedro("ftc", S, x, y) = (y + S/2, S/2 - x)
+        assertEquals(-55.6425 + c, blue.c[0], 1e-9);
+        assertEquals(c + 58.3727, blue.c[1], 1e-9);
+        assertEquals(29.5, blue.c[2], 1e-9);
+        assertEquals(6.5, blue.size, 0);
+        // both goals are at the far wall (away from the audience at Pedro y = 0), blue on the left and red on the
+        // right, mirror images of each other
+        assertTrue(blue.c[1] > S - 15 && red.c[1] > S - 15);
+        assertTrue(blue.c[0] < 20 && red.c[0] > S - 20);
+        assertEquals(S - blue.c[0], red.c[0], 1e-9);
+        assertEquals(blue.c[1], red.c[1], 1e-9);
+        // each faces the field center, level
+        for (SimCamera.Tag t : layout.tags) {
+            double toCenterX = c - t.c[0], toCenterY = c - t.c[1];
+            double cos = (t.n[0] * toCenterX + t.n[1] * toCenterY) / Math.hypot(toCenterX, toCenterY);
+            assertTrue("tag " + t.id + " faces the center: " + cos, cos > 0.95);
+            assertEquals(0, t.n[2], 1e-6);
+        }
+        assertEquals(-blue.n[0], red.n[0], 1e-6);
+        assertEquals(blue.n[1], red.n[1], 1e-6);
+    }
+
+    @Test
+    public void earlierSeasonsAreTurnedIntoTheDecodeFrame() {
+        double S = KineticSim.FIELD, c = S / 2;
+        String json = "{\"format\":\"kinetic.tagLayout/1\",\"name\":\"older\",\"units\":\"inches\","
+                + "\"frame\":{\"id\":\"ftc\"},\"tags\":["
+                + "{\"id\":7,\"size\":5,\"pose\":{\"x\":-70.25,\"y\":-40.625,\"z\":5.5,\"qw\":0.5,\"qx\":-0.5,"
+                + "\"qy\":-0.5,\"qz\":0.5}},"
+                + "{\"id\":12,\"size\":4,\"pose\":{\"x\":0,\"y\":70.25,\"z\":5.75,\"qw\":0.7071067,"
+                + "\"qx\":-0.7071067,\"qy\":0,\"qz\":0}}]}";
+        SimCamera.Layout layout = SimCamera.parseLayout(json, S, "file");
+        assertTrue(layout.turned);
+        assertEquals(0, layout.skipped);
+        // the audience wall tag lands at the audience wall (Pedro y near 0), facing into the field (+y)
+        SimCamera.Tag audience = byId(layout.tags, 7);
+        assertEquals(40.625 + c, audience.c[0], 1e-9);
+        assertEquals(c - 70.25, audience.c[1], 1e-9);
+        assertEquals(0, audience.n[0], 1e-6);
+        assertEquals(1, audience.n[1], 1e-6);
+        // the blue alliance wall tag lands on the left wall, facing +x, as DECODE's blue goal is on the left
+        SimCamera.Tag wall = byId(layout.tags, 12);
+        assertEquals(c - 70.25, wall.c[0], 1e-9);
+        assertEquals(c, wall.c[1], 1e-9);
+        assertEquals(1, wall.n[0], 1e-6);
+        assertEquals(0, wall.n[1], 1e-6);
+    }
+
+    @Test
+    public void aLayoutWithNoPosedTagGivesNoTags() {
+        SimCamera.Layout layout = SimCamera.parseLayout("{\"format\":\"kinetic.tagLayout/1\",\"id\":\"clusters\","
+                + "\"tags\":[{\"id\":30,\"size\":3.25,\"pose\":null},{\"id\":31,\"size\":3.25}]}", 141, "file");
+        assertEquals("clusters", layout.name);
+        assertEquals(0, layout.tags.length);
+        assertEquals(2, layout.skipped);
+        assertEquals("fallback", SimCamera.parseLayout("{\"format\":\"kinetic.tagLayout/1\",\"tags\":[]}", 141,
+                "fallback").name);
+    }
+
+    @Test
+    public void badLayoutsSayWhy() {
+        String[][] cases = {
+                {"not json", "not JSON"},
+                {"{\"format\":\"other\",\"tags\":[]}", "format"},
+                {"{\"format\":\"kinetic.tagLayout/1\",\"units\":\"meters\",\"tags\":[]}", "units"},
+                {"{\"format\":\"kinetic.tagLayout/1\"}", "tags"},
+                {"{\"format\":\"kinetic.tagLayout/1\",\"tags\":[{\"id\":1,\"pose\":null}]}", "size"},
+                {"{\"format\":\"kinetic.tagLayout/1\",\"tags\":[{\"id\":1,\"size\":2,\"pose\":{\"x\":0}}]}",
+                        "tag 1 has no pose y"},
+        };
+        for (String[] c : cases) {
+            try {
+                SimCamera.parseLayout(c[0], 141, "file");
+                throw new AssertionError("accepted " + c[0]);
+            } catch (IllegalArgumentException e) {
+                assertTrue(e.getMessage() + " names " + c[1], e.getMessage().contains(c[1]));
+            }
+        }
+        try {
+            SimCamera.loadLayout(new File("no-such-layout.json"), 141);
+            throw new AssertionError("read a missing file");
+        } catch (IOException e) {
+            assertTrue(e.getMessage().contains("no-such-layout.json"));
+        }
+    }
+
+    /** The repo's app/src/field/tagLayouts folder, found from the working folder, or null. */
+    private static File layoutsDir() {
+        for (File d = new File(System.getProperty("user.dir")).getAbsoluteFile(); d != null; d = d.getParentFile()) {
+            File f = new File(d, "app/src/field/tagLayouts");
+            if (f.isDirectory()) return f;
+        }
+        return null;
+    }
+
+    @Test
+    public void theShippedLayoutsLoad() throws IOException {
+        File dir = layoutsDir();
+        if (dir == null) return; // run outside the repo: the inline copies above cover the math
+        SimCamera.Layout decode = SimCamera.loadLayout(new File(dir, "decode.json"), KineticSim.FIELD);
+        assertEquals(2, decode.tags.length);
+        assertEquals(3, decode.skipped);
+        assertFalse(decode.turned);
+        SimCamera.Layout inline = SimCamera.parseLayout(DECODE_GOALS, KineticSim.FIELD, "x");
+        for (SimCamera.Tag t : decode.tags) {
+            SimCamera.Tag u = byId(inline.tags, t.id);
+            for (int i = 0; i < 3; i++) {
+                assertEquals(u.c[i], t.c[i], 1e-9);
+                assertEquals(u.n[i], t.n[i], 1e-9);
+            }
+        }
+        SimCamera.Layout cs = SimCamera.loadLayout(new File(dir, "centerstage.json"), KineticSim.FIELD);
+        assertEquals(10, cs.tags.length);
+        assertTrue(cs.turned);
+        SimCamera.Layout itd = SimCamera.loadLayout(new File(dir, "intothedeep.json"), KineticSim.FIELD);
+        assertEquals(6, itd.tags.length);
+        // every posed tag of every season lands inside the field and faces into it
+        for (SimCamera.Layout l : new SimCamera.Layout[]{decode, cs, itd}) {
+            for (SimCamera.Tag t : l.tags) {
+                assertTrue(l.name + " " + t.id, t.c[0] > -1 && t.c[0] < KineticSim.FIELD + 1);
+                assertTrue(l.name + " " + t.id, t.c[1] > -1 && t.c[1] < KineticSim.FIELD + 1);
+                double toCenterX = KineticSim.FIELD / 2 - t.c[0], toCenterY = KineticSim.FIELD / 2 - t.c[1];
+                assertTrue(l.name + " " + t.id + " faces the field", t.n[0] * toCenterX + t.n[1] * toCenterY > 0);
+            }
+        }
+        assertEquals(0, SimCamera.loadLayout(new File(dir, "biobuzz.json"), KineticSim.FIELD).tags.length);
+        assertEquals(0, SimCamera.loadLayout(new File(dir, "sample.json"), KineticSim.FIELD).tags.length);
+    }
+
+    /** {camX, camY, camH}: the camera 25 in in front of a tag (along its normal), looking at it. */
+    private static double[] cameraFacing(SimCamera.Tag t) {
+        double flat = Math.hypot(t.n[0], t.n[1]);
+        double camX = t.c[0] + 25 * t.n[0] / flat, camY = t.c[1] + 25 * t.n[1] / flat;
+        return new double[]{camX, camY, Math.atan2(t.c[1] - camY, t.c[0] - camX)};
+    }
+
+    /** A sim with the simulated camera and decode.json's goal tags. */
+    private static KineticSim decodeSim() {
+        KineticSim sim = new KineticSim();
+        sim.setUpSimCamera();
+        sim.useTagLayout(SimCamera.parseLayout(DECODE_GOALS, KineticSim.FIELD, "x").tags);
+        return sim;
+    }
+
+    @Test
+    public void aLayoutReplacesTheDemoTagsForBothAlliances() {
+        KineticSim sim = decodeSim();
+        assertEquals(2, sim.simObs.length);
+        assertEquals(2, sim.simVisible.length);
+        assertTrue(sim.simTagsRed == sim.simTagsBlue);
+        SimCamera.Tag blueGoal = byId(sim.simLayoutTags, 20);
+        double[] cam = cameraFacing(blueGoal);
+        for (boolean blue : new boolean[]{false, true}) {
+            sim.blue = blue;
+            sim.observeSimTags(cam[0], cam[1], cam[2]);
+            assertEquals(1, sim.simVisibleCount);
+            assertEquals(20, sim.simObs[sim.simVisible[0]].id);
+            assertNull("no demo tag is left", sim.simObsFor(34));
+        }
+        // the outline in the fake stream's 320 x 240 frame: inside it, around the image center column
+        SimCamera.Obs o = sim.simObsFor(20);
+        int[] xs = new int[4], ys = new int[4];
+        assertTrue(sim.simCamera.quadInFrame(o.corners, FakeCamera.W, FakeCamera.H, xs, ys));
+        for (int k = 0; k < 4; k++) {
+            assertTrue(xs[k] >= 0 && xs[k] <= FakeCamera.W && ys[k] >= 0 && ys[k] <= FakeCamera.H);
+            assertEquals(o.corners[2 * k] / 2, xs[k], 0.5);
+            assertEquals(o.corners[2 * k + 1] / 2, ys[k], 0.5);
+        }
+        double mx = (xs[0] + xs[1] + xs[2] + xs[3]) / 4.0;
+        assertEquals(FakeCamera.W / 2.0, mx, 2);
+        // a corner behind the camera: no outline
+        double[] behind = o.corners.clone();
+        behind[3] = Double.NaN;
+        assertFalse(sim.simCamera.quadInFrame(behind, FakeCamera.W, FakeCamera.H, xs, ys));
+        // a quad entirely outside the frame (in front of the camera, but off to the side): no outline and no id
+        double[] aside = o.corners.clone();
+        for (int k = 0; k < 4; k++) aside[2 * k] += 2 * sim.simCamera.widthPx;
+        assertFalse(sim.simCamera.quadInFrame(aside, FakeCamera.W, FakeCamera.H, xs, ys));
+        // partly in the frame: still drawn (the frame clips it)
+        double[] edge = o.corners.clone();
+        for (int k = 0; k < 4; k++) edge[2 * k] += sim.simCamera.widthPx / 2.0 + 1;
+        assertTrue(sim.simCamera.quadInFrame(edge, FakeCamera.W, FakeCamera.H, xs, ys));
+    }
+
+    private static int countColor(BufferedImage img, int rgb) {
+        int n = 0;
+        for (int y = 0; y < img.getHeight(); y++) {
+            for (int x = 0; x < img.getWidth(); x++) {
+                if ((img.getRGB(x, y) & 0xFFFFFF) == rgb) n++;
+            }
+        }
+        return n;
+    }
+
+    @Test
+    public void theFakeStreamDrawsTheReportedTagsOutlines() {
+        KineticSim sim = decodeSim();
+        SimCamera.Tag blueGoal = byId(sim.simLayoutTags, 20);
+        double[] cam = cameraFacing(blueGoal);
+        sim.observeSimTags(cam[0], cam[1], cam[2]);
+        FakeCamera fake = new FakeCamera(sim);
+        int outline = FakeCamera.OUTLINE.getRGB() & 0xFFFFFF;
+
+        // no tag reported: the frame has no outline (as before)
+        sim.llValid = false;
+        sim.llView = sim.limelightSnapshot(new int[0]);
+        BufferedImage none = new BufferedImage(FakeCamera.W, FakeCamera.H, BufferedImage.TYPE_INT_RGB);
+        fake.paint(none, "00:00:00.000");
+        assertEquals(0, countColor(none, outline));
+
+        // tag 20 reported: its outline is drawn around the projected quad, with a light center
+        sim.llValid = true;
+        sim.llView = sim.limelightSnapshot(new int[]{20});
+        assertNull("no robot pose before the first vision frame", sim.llView.robotPose);
+        BufferedImage img = new BufferedImage(FakeCamera.W, FakeCamera.H, BufferedImage.TYPE_INT_RGB);
+        fake.paint(img, "00:00:00.000");
+        assertTrue(countColor(img, outline) > 20);
+        int[] xs = new int[4], ys = new int[4];
+        assertTrue(sim.simCamera.quadInFrame(sim.simObsFor(20).corners, FakeCamera.W, FakeCamera.H, xs, ys));
+        int mx = (xs[0] + xs[1] + xs[2] + xs[3]) / 4, my = (ys[0] + ys[1] + ys[2] + ys[3]) / 4;
+        assertEquals(235, (img.getRGB(mx, my) >> 16) & 0xFF);
+        // every outline pixel is near the quad's edges (within the 2 px stroke)
+        int minX = Math.min(Math.min(xs[0], xs[1]), Math.min(xs[2], xs[3])) - 2;
+        int maxX = Math.max(Math.max(xs[0], xs[1]), Math.max(xs[2], xs[3])) + 2;
+        int minY = Math.min(Math.min(ys[0], ys[1]), Math.min(ys[2], ys[3])) - 2;
+        int maxY = Math.max(Math.max(ys[0], ys[1]), Math.max(ys[2], ys[3])) + 2;
+        int inBox = 0, all = 0;
+        for (int y = 0; y < FakeCamera.H; y++) {
+            for (int x = 0; x < FakeCamera.W; x++) {
+                if ((img.getRGB(x, y) & 0xFFFFFF) != outline) continue;
+                all++;
+                if (x >= minX && x <= maxX && y >= minY - 16 && y <= maxY + 16) inBox++; // the id: above or below
+            }
+        }
+        assertEquals(all, inBox);
+    }
+
+    /** A demo robot as KineticSim.run sets it up, with the simulated camera's gate on and decode.json's goal tags. */
+    private static KineticSim decodeDemo() {
+        KineticSim s = new KineticSim();
+        s.applySeed(KineticSim.defaultSeed(KineticSim.PROFILE_DEMO));
+        for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
+                Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
+            s.motors.put(m, new double[3]);
+        }
+        for (String c : new String[]{Hardware.FEEDER, Hardware.LEFT_INTAKE_SERVO, Hardware.RIGHT_INTAKE_SERVO}) {
+            s.crServos.put(c, new double[3]);
+        }
+        s.setUpRoleTopics();
+        s.simCameraGate = true;
+        s.setUpSimCamera();
+        s.useTagLayout(SimCamera.parseLayout(DECODE_GOALS, KineticSim.FIELD, "x").tags);
+        return s;
+    }
+
+    @Test
+    public void theSimPublishesDetectionsForTheLayoutsTagsInView() {
+        KineticSim s = decodeDemo();
+        KineticSim.alliance();
+        TopicStore store = KineticCore.get().topics();
+        double[] cam = cameraFacing(byId(s.simLayoutTags, 24));
+        // the robot pose that puts the camera there (it looks backward from behind the robot's center)
+        double h = KineticSim.wrap(cam[2] - Math.toRadians(Vision.CAMERA_YAW_DEG));
+        s.poseX = cam[0] - Vision.CAMERA_FORWARD_IN * Math.cos(h) + Vision.CAMERA_LEFT_IN * Math.sin(h);
+        s.poseY = cam[1] - Vision.CAMERA_FORWARD_IN * Math.sin(h) - Vision.CAMERA_LEFT_IN * Math.cos(h);
+        s.heading = h;
+        s.step(0);
+        assertEquals(Boolean.TRUE, store.get("Limelight/valid").value());
+        assertEquals("24", ((String[]) store.get("Limelight/tags").value())[0]);
+        assertEquals(24, ((double[]) store.get("Limelight/det/id").value())[0], 0);
+        // the Limelight block's angles come from the layout tag: centered left to right
+        assertEquals(0, (Double) store.get("Limelight/tx").value(), 1);
+        FakeLimelightApi.Snapshot view = s.llView;
+        assertNotNull(view);
+        assertTrue(view.valid);
+        assertEquals(24, view.ids[0]);
+        assertNotNull(view.tags[0]);
+        // ta is the share of the image the layout tag covers, in percent
+        SimCamera.Obs seen = s.simObsFor(24);
+        assertEquals(100 * seen.areaPx / (640.0 * 480), view.ta, 1e-9);
+        assertEquals(view.ta, (Double) store.get("Limelight/ta").value(), 1e-9);
+        // turned away: nothing in view, and the fake stream draws nothing
+        s.heading = KineticSim.wrap(h + Math.PI);
+        s.step(1);
+        assertEquals(Boolean.FALSE, store.get("Limelight/valid").value());
+        assertFalse(s.llView.valid);
     }
 }
