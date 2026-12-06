@@ -2,7 +2,7 @@
 # Builds and runs the Kinetic robot simulator (no Gradle; plain javac).
 # Usage: ./run-sim.sh [--port 5810] [--fallback-port 5812] [--port-busy] [--coexist ID,ID,...] [--source <TeamCode dir>]
 #          [--storage <dir>] [--examples <dir>] [--demo-gamepad] [--profile demo|drive|mechanisms] [--motor-catalog <file>]
-#          [--seed <n>] [--hubs 1-4] [--faults all|NAME,NAME,...]
+#          [--seed <n>] [--hubs 1-4] [--faults all|NAME,NAME,...] [--sim-camera]
 # The first run copies the example Auto Builder files (robot/sim/assets/kinetic, or --examples) into <storage>/autos.
 # --demo-gamepad starts with the "Sim/Demo gamepad" toggle on: the Controllers page shows moving demo input (the robot does not move).
 # --fallback-port is the port used when --port is in use; --port-busy holds --port with a stand-in server that answers 404
@@ -21,6 +21,8 @@
 # oldFirmware, hubWarning) and repeats the brownout, for UI audits; the toggles and the "Sim/Loop delay ms" number can
 # also be changed from the app.
 # <storage>/FIRST/matchlogs gets one synthetic match log the first time (for the Logs page).
+# --sim-camera lets the simulated camera ("Limelight 3A (estimate)") decide which tags the Limelight sees; without it,
+# the camera's detections, std devs, and MegaTag 1 pose follow the Limelight's own target check.
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROBOT="$(dirname "$HERE")"
