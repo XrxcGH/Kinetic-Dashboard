@@ -311,6 +311,8 @@ robot\sim\run-sim.ps1 --coexist ftcDashboard,panels,nextFtc   # report these too
 robot\sim\run-sim.ps1 --profile drive        # a mecanum drive with the "Kinetic Drive Tuning" OpMode
 robot\sim\run-sim.ps1 --hubs 4 --faults all   # four hubs, every robot health fault on
 robot\sim\run-sim.ps1 --interop-demo         # stand-ins for FTC Dashboard, Road Runner, FTCLib, and their commands
+robot\sim\run-sim.ps1 --physics-flywheel     # the flywheel on a motor plant with a game-piece load
+robot\sim\run-sim.ps1 --headless --speed max # simulated time, as fast as the laptop runs
 ```
 
 `--interop-demo` adds synthetic stand-ins for other FTC libraries, driven through Kinetic's real adapters, so the app shows
@@ -353,6 +355,19 @@ OpMode on a simulated mecanum drive, so every Drive Tuning test runs end to end 
 described below. `--seed` seeds every noise source (the demo keeps its fixed seed by default; the other profiles start
 from 1).
 
+**Headless and physics options.** `--headless` makes every timer read simulated time instead of the laptop's clock, so
+a run with the same `--seed` gives the same output. `--speed S` sets how fast the main loop runs: `max` skips the pacing
+sleep so the simulator runs as fast as the laptop can, and a number from 0.1 to 100 runs at that many times real time
+(1 is the default); timers read simulated time whenever S is not 1. `--headless --speed max` together is the way to run
+a long scripted session in seconds. `--physics-flywheel` puts the demo flywheel on a motor plant, from the motor
+catalog, whose game pieces take energy from it on the simulated battery. `KineticMechanismControl` holds its speed with
+the live gains `Kinetic.gains("Flywheel")` in RUN_WITHOUT_ENCODER (the simulator has no hub velocity loop, so the motor
+stays stopped in any other run mode). It adds a hood servo named `hood`, which the demo's code sets from the range, and
+the topics `Sim/Shooter/ExitSpeed` (the exit speed in meters per second of the last game piece launched) and
+`Sim/Shooter/Hits` (game pieces since INIT that left at the shot table's speed with the hood set right). With
+`--profile mechanisms` the launcher gets the same load, so a burst shows speed dips. All of it is synthetic physics, no
+team's robot.
+
 **Mechanisms profile.** `--profile mechanisms` adds the "Kinetic Mechanism Tuning" OpMode on top of the demo robot
 (and starts with three hubs, because it has more motors than two hubs have ports), so every Mechanisms page step runs
 end to end on the laptop. Everything in it is synthetic physics, no team's robot:
@@ -362,13 +377,16 @@ end to end on the laptop. Everything in it is synthetic physics, no team's robot
 | Lift | motors `liftLeft` and `liftRight` on one spool, limit switch `liftDown` | Constant gravity, hard stops, and slide friction that just beats gravity, so it holds in BRAKE. `liftRight` is mounted mirrored, so code that runs it REVERSE is right and the Check step can find a wrong one. The switch reads pressed near the bottom stop. |
 | Arm | motor `arm` on a 2:1 chain | Cosine gravity, resting on its lower stop (-45 degrees from horizontal-forward) with an upper stop at 80 degrees. |
 | Wrist | positional servo `wrist` | Holds 0.5 until the Device Tester sets its position. |
-| Launcher | motor `launcher` | A flywheel plant. The demo's own `flywheel` is unchanged. |
+| Launcher | motor `launcher` | A flywheel plant. The demo's own `flywheel` is unchanged. With `--physics-flywheel` it also carries a game-piece load, so a burst shows speed dips. |
+| Turret | motor `turret` through a 4:1 ring gear | A turntable on a slip ring: no end stops and no gravity, so it turns freely past one turn. |
 | Any other motor | the demo's motors | A default roller plant, created the first time a mechanism test names the motor. Its readings replace the demo's only while Mechanism Tuning is active. |
 
 While Mechanism Tuning is in INIT or running, the simulator's plants answer the tests with the same runner the robot
 library uses. While any other TeleOp runs, it holds the lift and arm with `KineticMechanismControl` and the live
 `Kinetic.gains("Lift")` and `Kinetic.gains("Arm")` gains (targets `Lift/Target in` and `Arm/Target deg`), so a gain
-edit on the Mechanisms page shows in the plants. The battery does not drain in this profile.
+edit on the Mechanisms page shows in the plants. It also holds the turret at `Turret/Target deg` (degrees from facing
+forward, any angle) with `KineticMechanismControl.continuous(360)` and the live `Kinetic.gains("Turret")` gains, so a
+move always takes the shortest way around. The battery does not drain in this profile.
 
 The app's `simFault` command turns on a fault flag (the app lists them; each has a plain-language description). The
 mechanism flags are `reversedMotor`, `reversedEncoder`, `swappedMotors`, `followerReversed`,

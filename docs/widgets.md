@@ -52,6 +52,7 @@ Inputs control a **robot input** (from `Kinetic.number`, `toggle`, `text`, `choo
 |---|---|
 | **Robot status** | The connection, the OpMode, the loop time, Kinetic's link to the laptop, and the robot's status line in one card, with the one next step to take. On the default tabs it also counts the data they found ("Dashboard data: 9 of 13 found") and offers **What's missing?**. |
 | **Mechanisms** | A dial for each mechanism the robot sends (`Kinetic.mechanism`): its measured value, a notch at its target, and **✓ At target** or **… Moving**. As many dials as fit, with a pager for the rest. |
+| **Mechanism view** | Draws each mechanism the robot sends: a lift bar, an arm angle, a turret pointer, a flywheel speed arc, a roller arrow, or a servo, with the target as a dashed ghost, the error in units, and the soft limits hatched. **✓ At target** or **… Moving** is in words, not just color. A standard servo reports the position it was told to go to, so it carries a **Commanded** badge. A mechanism drawing your robot code makes with `KineticMechanismView` (a lift with a wrist on it, for example) is drawn too. See [Mechanism view settings](#mechanism-view). |
 | **Robot speed** | How fast the robot drives and turns, from its velocities or worked out from its pose, on a dial with round numbers. |
 | **Match timer** | Three modes. **Match countdown** counts down the Autonomous or TeleOp period from START, with the lengths of the [season rules](settings.md#season-rules) (0:30 and 2:00 for BIOBUZZ and for **None**); it turns amber in the endgame (the season's endgame cue, such as **Final 20 seconds**, or **Endgame** at 20 s with **None**) and red in the last 10 seconds. **Stopwatch** counts up while an OpMode runs. **Practice match** shows the whole [practice match](practice-match.md) clock (AUTO, the transition, and TELEOP) and, while it is on screen, starts the match when an Autonomous OpMode starts (with **Follow the robot** on, its default), unless competition mode is on. In the settings, the **Autonomous**, **TeleOp**, and **Endgame** numbers override the season; leave one empty to follow it (a timer saved with the old 30, 120, and 20 follows the season too). |
 | **OpMode control** | Choose an OpMode, then INIT, START, and STOP. |
@@ -103,10 +104,23 @@ The field stays usable at the smallest widget size: when there is no room, it hi
 | **Tunables** | Every tunable constant in one card: search, **Changed only**, edit, **Revert** a row or **Revert all**, and a button to open the **Tunables** page. The default **Testing** tab has one. |
 | **PID tuner** | Setpoint vs. measurement vs. error, step-response numbers (rise time, overshoot, settling time, steady-state error), gain editors with quick ×0.5, ×2, and ±10% buttons, and a history of gain sets. **Mechanism** (in its settings) picks any mechanism group your robot sends, such as an arm or a lift, and its topics and gains follow; **None: choose the topics below** is the default. |
 | **Flywheel tuner** | Target vs. measured speed with the at-speed band, the dip when a ball is fed, and the flywheel PIDF gains. **Mechanism** is **Automatic** (your shooter group, by name, such as one named shooter, flywheel, or launcher) or any other mechanism group. It reads the group's topics by role, then `Shooter/TargetTps`, `Shooter/VelocityTps`, and `Shooter/AtSpeed`, and, while connected, guesses shooter or flywheel topics by name and says **Found automatically**. A name you type yourself is never replaced. |
-| **Shot table** | For a `double[][]` tunable of `{distance, speed}` rows (found by itself when it is named `SHOT_TABLE`, or named like a shooter's, such as `FLYWHEEL_TABLE`). Edit the distance and speed rows, see the curve the robot interpolates, record a row from the live range and speed, send it to the robot, save it, and write it into the code. |
+| **Shot table** | For a `double[][]` tunable of `{distance, speed}` rows (found by itself when it is named `SHOT_TABLE`, or named like a shooter's, such as `FLYWHEEL_TABLE`). Edit the distance and speed rows, see the curve the robot interpolates, record a row from the live range and speed, send it to the robot, save it, and write it into the code. Each row shows how many shots near it scored (**Shots**) and a **Stale** tag when it was captured on an older hardware setup (**Setup**). **Fit** draws a **Line** or a **Curve** over the rows as a guide, and a battery spread of more than 1.0 V between rows gets a warning. On the Shooter & Vision page, **Shot log by distance** turns a distance that scores into a row. See [Shot table](shooter-vision.md#shot-table). |
 | **Trajectory** | An estimate of the ball's path from wheel speed, angle, and heights; finds the speed needed for a distance. The shot table measured on the field is the truth. |
 
-The tuners use the live gains your code sends with `Kinetic.pidf` for the chosen mechanism; **Back to automatic** returns to them after you pick gains yourself.
+The tuners use the live gains your code sends with `Kinetic.pidf` for the chosen mechanism; **Back to automatic** returns to them after you pick gains yourself. Each tuner also has **More stats** and **Remember** (see [Step response numbers](tuning.md#step-response-numbers)), and the Flywheel tuner has **Suggest kV and kA**.
+
+### Mechanism view
+
+| Setting | Default | Does |
+|---|---|---|
+| **Show** | **Every mechanism** | **Every mechanism** follows the robot: a new mechanism or view in the robot code is drawn by itself. **Chosen ones** lets you hide, reorder, or remove them in the list below. |
+| **Mechanisms** | Every one the robot sends | The list: an eye to show or hide each, arrows to move it, and a button to remove it. |
+| **Add a drawn bar** | None | Draws any number topic in this card only, as topic × scale + offset. Nothing is sent to the robot. |
+| **Details strip** | On | The value, target, error, and **At target**, an error histogram, and the mean, RMS, and maximum error, when the card is big enough. Pick a mechanism with **Details for**. |
+| **Error statistics over** | **Visible** | **Visible** (since the card came on screen), **AUTO** (the last autonomous run), **TELEOP** (the last driver run), **10 s**, or **30 s**. |
+| **Java** (**Copy as Java**) | | Copies `KineticMechanismView` builder code that draws these mechanisms, to paste into your OpMode, with comments where you set the live values. |
+
+A card with more mechanisms than fit has a pager. Dragging a lift, arm, or turret in the drawing to move it, as a hand would, works on the simulator only. The Mechanisms page's Calibrate step shows one mechanism in a **Live view** card. To draw your own mechanism from robot code, see [Drawing a mechanism](robot-api.md#drawing-a-mechanism).
 
 ## Layout
 

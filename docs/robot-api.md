@@ -548,6 +548,26 @@ KineticGains armGains = Kinetic.gains("Arm", new KineticGains().pid(0.04, 0, 0.0
 arm.useGains(armGains);   // a KineticMechanismControl; its update() copies the app's edits in
 ```
 
+### Speed and turret controls
+
+Four more setup calls on `KineticMechanismControl` shape a turret or a flywheel. Each returns the controller, so they chain with the setup above, and each is configuration: call it once, not every loop.
+
+| Setup (once) | Does |
+|---|---|
+| `continuous(periodUnits)` | Makes positions wrap every `periodUnits` (`360` for a turret in degrees on a slip ring), so a `goTo` takes the shortest way around: from 350 to 10 it moves 20 forward, not 340 back. The error and `atTarget()` use the wrapped distance, while `position()` keeps counting past one turn. Soft limits do not apply while it is on (a slip ring has no end stops). Meant for a turret. `0` or less, or `NaN`, turns it off. |
+| `velocityRamp(maxAccel)` | Limits how fast a `velocity(...)` target changes, in units per second squared. The reference starts from the measured speed and moves toward the target at most this fast, its rate goes into the kA feedforward, and `atTarget()` waits until the reference reaches the target. Meant for a flywheel or roller; it keeps the battery from sagging at spin-up. `0` or less, or `NaN`, turns it off, and the reference jumps to the target. |
+| `bangBang(on, feedforwardScale)` | Bang-bang speed control, for a flywheel only (ignored, with a one-time warning, on other types): full power (up to `maxPower`) while the speed is below the reference, otherwise `feedforwardScale` times the feedforward volts (`NaN` uses 0.9; below 0 uses 0). It never sends reverse power, and a target of 0 or less sends 0. P, I, and D are not used while it is on. Set the motors' zero-power behavior to `FLOAT` first: with `BRAKE` the motor brakes between pulses and fights the controller. The [Check step](mechanisms.md#check)'s **Zero-power FLOAT** check looks for it. |
+| `atSpeedBand(belowFrac, aboveFrac, floor)` | A flywheel's `atTarget()` band, which can differ between the sides under and over the target. It is true when the speed is short of the target by at most max(`belowFrac` × \|target\|, `floor`) and over it by at most max(`aboveFrac` × \|target\|, `floor`), with `floor` in units per second. `atSpeedBand(0.05, 0.10, 20)` at 1000 ticks/s accepts 950 to 1100. It replaces `tolerance` for speed targets, and a negative or `NaN` argument turns it off. The flywheel [burst](mechanisms.md#flywheel-tools) suggests the numbers. |
+
+```java
+KineticMechanismControl turret = Kinetic.mechanismControl("Turret", KineticMechanismControl.Type.TURRET)
+        .units("deg").ticksPerUnit(TICKS_PER_DEG).continuous(360).maxPower(0.6).tolerance(1.0);          // once
+KineticMechanismControl shooter = Kinetic.mechanismControl("Shooter", KineticMechanismControl.Type.FLYWHEEL)
+        .units("ticks/s").velocityRamp(4000).atSpeedBand(0.05, 0.10, 20);                                 // once
+shooter.velocity(targetTps);                                                                              // every loop
+if (shooter.atTarget()) feeder.setPower(1.0);                                                             // feed only at speed
+```
+
 ### Motion profiles
 
 `KineticProfile(maxVelocity, maxAcceleration)` is the trapezoid profile the controller uses (a triangle on short moves), for your own loops. It publishes nothing and works the same in competition mode.
@@ -561,6 +581,37 @@ double reference = profile.position(), velocityRef = profile.velocity();
 ```
 
 `step` always moves on from the profile's own reference, never from the measured state, so a mechanism that lags behind does not drag the reference back; seed it with `reset(position, velocity)` once. The time step is clamped to 0 to 0.1 s. A maximum velocity of 0 or less means no velocity limit; a maximum acceleration of 0 or less makes the reference jump to the goal. Also `constraints(maxV, maxA)`, `acceleration()`, `finished()`, and `timeLeft()`.
+
+### Drawing a mechanism
+
+`KineticMechanismView` draws a mechanism for the Dashboard's **Mechanism view** widget, in the style of WPILib's Mechanism2d: a canvas, **roots** placed on it, **ligaments** (straight segments) chained from them, and **wheels**. Build the tree once, then set the live lengths, angles, and targets each loop and call `send()`.
+
+```java
+KineticMechanismView v = Kinetic.mechanismView("Lift", 24, 40);      // once: canvas in inches, origin bottom left
+KineticMechanismView.Ligament stage = v.root("Base", 12, 2).ligament("Stage", 6, 90).weight(6);
+KineticMechanismView.Ligament wrist = stage.ligament("Wrist", 8, -90);
+// every loop:
+stage.length(liftIn).targetLength(liftTargetIn);
+wrist.angle(wristDeg).targetAngle(wristTargetDeg);
+v.send();
+```
+
+| Call | Does |
+|---|---|
+| `Kinetic.mechanismView(name, width, height)` | The view for a name (cached: a later call returns the same view with the new canvas size). A size that is not positive is logged once and ignored. The default canvas is 18 by 18. |
+| `units(u)` | The units of the canvas, positions, lengths, and radii: `"in"` (the default), `"cm"`, or `"mm"`. |
+| `root(name, x, y)` | A fixed point at (`x`, `y`) from the canvas's bottom left. Ligaments and wheels hang from it. |
+| `ligament(name, length, angleDeg)` (on a root or ligament) | A segment that starts at the end of its parent. The angle is in degrees counterclockwise relative to the parent's direction (relative to the canvas's +x axis on a root). |
+| `wheel(name, radius)` | A wheel at the end of its parent. |
+| `length(v)`, `angle(deg)` | The live length and angle of a ligament. |
+| `targetLength(v)`, `targetAngle(deg)` | The target, drawn as a ghost. `NaN` hides it. |
+| `minLength(v)`, `color("#RRGGBB")`, `weight(px)` | A ligament's shortest drawn length (a lift stage's retracted length), line color, and line width. Configuration, not every loop. |
+| `speed(v)`, `targetSpeed(v)`, `color(...)`, `weight(px)` | A wheel's live and target speed, and its look. |
+| `send()` | Publishes the live values (and the structure, once after it changed). |
+
+Node names are unique in a view, and calling `root`, `ligament`, or `wheel` again with a name already in the view returns that node (updating its position, length, or angle), so an OpMode can build the view in every `init`. Values stay until changed. Use one instance per name, from one thread. The setters and `send()` allocate nothing when the values are unchanged, never throw, and do nothing in competition mode.
+
+The view is one topic, `<name>/State`, with the `mechanismView` role (see [Protocol](protocol.md#mechanism-views)). The widget's **Copy as Java** button writes builder code like the above for the mechanisms it shows.
 
 ### The Kinetic Mechanism Tuning OpMode
 
@@ -599,6 +650,17 @@ drive.wheels(fl.getPower(), fr.getPower(), bl.getPower(), br.getPower())
 | `Kinetic.selectTab("Autonomous")` | Switches the dashboard to that tab (case-insensitive). |
 
 Every log line also goes to the robot's own log (`robotControllerLog.txt`), in competition mode too.
+
+### Marks
+
+`Kinetic.mark(label)` marks this moment in the app's recordings and live graphs: a game piece taken in, a state machine step, a path segment starting. It is one log line with the source `mark` (no new message type), which the app draws as a labeled tick of kind **Robot mark** on the Logs & Recordings plots and on live tuning graphs (see [Marks from your robot code](logs-replay.md#marks-from-your-robot-code)).
+
+```java
+if (pieceJustTakenIn) Kinetic.mark("Piece in");      // on an event, not every loop
+Kinetic.mark("Shoot from the far zone");
+```
+
+Call it when something happens, not every loop: each call is one log line. Keep the label short (the graphs show about 32 characters). A `null` label is sent empty. In competition mode it does nothing: nothing is logged or sent, and nothing is allocated.
 
 ## Loop time and robot health topics
 
@@ -832,7 +894,7 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `gain` (`GAIN`) | writable number | `pidf(n, ...)` → `n/kP` ... (`meta.gain`); `gains(n, ...)` → `n/kP` ... `n/kG`; `@KineticTunable(role = GAIN)` | Gain lists of the PID and flywheel tuners, the Mechanisms page |
 | `appliedVolts` (`APPLIED_VOLTS`) | number, V | `mechanism(n).appliedVolts` → `n/AppliedVolts`; `mechanismControl(n, ...)` | Mechanisms page, graphs |
 | `goal` (`GOAL`) | number, your units | `mechanism(n).goal` → `n/Goal`; `mechanismControl(n, ...)` during a profiled move | Mechanisms page, graphs (the setpoint is the moving reference) |
-| `mechanismView` (`MECHANISM_VIEW`) | reserved | nothing yet | A future mechanism drawing |
+| `mechanismView` (`MECHANISM_VIEW`) | `double[]` of live values, with the drawing's structure in `meta.mech` and `meta.kind` `mechanism2d` | `mechanismView(n)` → `n/State` (see [Drawing a mechanism](#drawing-a-mechanism)) | The **Mechanism view** widget |
 | `wheelPower` (`WHEEL_POWER`) | number, power (`meta.wheel`) | `drive(n).wheels` | Mecanum widget |
 | `wheelVelocity` (`WHEEL_VELOCITY`) | number, ticks/s (`meta.wheel`) | `drive(n).wheelVelocities` | Mecanum widget |
 | `chassisSpeeds` (`CHASSIS_SPEEDS`) | `[vx, vy, omega]`, in/s and rad/s (`meta.relative`) | `odometry(n)` → `n/Velocity`; `drive(n).chassis` → `n/Chassis` | Speed readouts, velocity arrows |
