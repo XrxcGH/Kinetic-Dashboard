@@ -1,5 +1,6 @@
-// "Write to code": puts tuned values back into the team's Java source (desktop app only).
+// "Write to code": puts tuned values back into the team's Java or Kotlin source (desktop app only).
 // Dry run first, shows the diff, then applies.  Usage: const wc = useWriteToCode(); ... wc.start([...]); {wc.dialog}
+// The file language shown beside each change comes from the file's extension (fileLanguage, INTEROP-SPEC §6.8).
 import { useState, type ReactNode } from 'react';
 import type { TunableField } from '@shared/protocol';
 import type { SourceEdit, TunableChange } from '@shared/ipc';
@@ -9,6 +10,20 @@ import { notify } from '../components/toast';
 import { chooseProjectDir, getAppSetting } from '../lib/appSettings';
 import { errorText, plural } from '../lib/text';
 import { baseName } from '../lib/paths';
+
+/** The language of a source file, from its extension: "Java", "Kotlin", or null for anything else. */
+export function fileLanguage(file: string): 'Java' | 'Kotlin' | null {
+  const ext = /\.([A-Za-z]+)$/.exec(file)?.[1]?.toLowerCase();
+  return ext === 'java' ? 'Java' : ext === 'kt' ? 'Kotlin' : null;
+}
+
+/** The file's language as a small label (nothing for a file of another kind). */
+export function FileLanguage({ file }: { file: string }) {
+  const lang = fileLanguage(file);
+  if (!lang) return null;
+  // No "Written as" tooltip: the label also shows on changes that cannot be written.
+  return <span className="badge">{lang}</span>;
+}
 
 export interface CodeChange {
   field: TunableField;
@@ -21,7 +36,7 @@ export function useWriteToCode(): { start(changes: CodeChange[]): Promise<void>;
 
   async function start(changes: CodeChange[]) {
     if (!isElectron) {
-      notify('Writing to your code needs the Kinetic desktop app, because it edits the .java files in your project folder.', 'warn');
+      notify('Writing to your code needs the Kinetic desktop app, because it edits the .java and .kt files in your project folder.', 'warn');
       return;
     }
     if (!changes.length) return;
@@ -90,6 +105,7 @@ export function useWriteToCode(): { start(changes: CodeChange[]): Promise<void>;
               <span className="muted sp-ellipsis" title={e.file}>
                 {baseName(e.file)}:{e.line}
               </span>
+              <FileLanguage file={e.file} />
             </div>
             {e.error && <div className="hint text-stop">{e.error}</div>}
             {e.ok && (

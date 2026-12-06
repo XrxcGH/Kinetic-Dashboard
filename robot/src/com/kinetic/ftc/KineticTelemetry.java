@@ -2,6 +2,7 @@ package com.kinetic.ftc;
 
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.LoopTimer;
+import com.kinetic.core.TelemetryLines;
 
 import org.firstinspires.ftc.robotcore.external.Func;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
@@ -19,6 +20,10 @@ import java.util.List;
  * on every update(): one TelemetryMsg snapshot plus one "Telemetry/&lt;caption&gt;" topic per caption. In competition
  * mode ({@link KineticCore#off()}) update() and tryUpdateIfDirty() only update the Driver Station: no snapshot is built,
  * so value producers are not evaluated a second time and nothing is handed to the core.
+ *
+ * <p>A bare {@code addLine} text of the form {@code name: number} (how Panels' telemetry reaches the SDK) also becomes
+ * the numeric topic {@code Telemetry/<name>}, for at most {@value TelemetryLines#MAX_NAMES} names per OpMode (see
+ * {@link TelemetryLines}); this is on by default and {@link #setNumberLines(boolean)} turns it off.
  */
 public final class KineticTelemetry implements Telemetry, TelemetryInternal {
     private static final int MAX_LINES = 255;
@@ -36,6 +41,47 @@ public final class KineticTelemetry implements Telemetry, TelemetryInternal {
     private volatile boolean initPhase = true;
     private boolean noticeChecked;
     private Item noticeItem;
+
+    // --- i2-tun3 --- bare "name: number" lines become Telemetry/<name> (INTEROP-SPEC §4.6, Q4)
+    private static volatile boolean numberLinesOn = true;
+    private final TelemetryLines numberLines = new TelemetryLines();
+
+    /**
+     * Turns the {@code name: number} line topics on or off for every OpMode (on by default). Off, such a line still
+     * shows as text on the Driver Station and in the app's telemetry list; it just gets no {@code Telemetry/<name>}
+     * topic. Never throws.
+     *
+     * @param on true to publish the topics
+     */
+    public static void setNumberLines(boolean on) {
+        numberLinesOn = on;
+    }
+
+    /** True while the {@code name: number} line topics are on (the default). */
+    public static boolean numberLines() {
+        return numberLinesOn;
+    }
+
+    /**
+     * A bare line's text: when it is a {@code name: number} line, its number is added to the caption topics as
+     * {@code Telemetry/<name>}. The name is the tracker's cached String, so a name already seen parses without
+     * allocating. Logs once per OpMode when the name cap is hit.
+     */
+    private void numberLineLocked(String text, List<Object[]> captions) {
+        if (!numberLinesOn || text.isEmpty()) return;
+        int slot = numberLines.offer(text);
+        if (slot >= 0) {
+            captions.add(new Object[]{numberLines.name(slot), numberLines.value()});
+        } else if (slot == TelemetryLines.CAPPED && numberLines.takeCapNotice()) {
+            try {
+                core.logInternal("warn", "Only the first " + TelemetryLines.MAX_NAMES + " names from \"name: number\""
+                        + " telemetry lines in " + opModeName + " became graphable topics; later names show as text"
+                        + " only");
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+    // --- end i2-tun3 ---
 
     // ------------------------------------------------------------------------------------------------ model
 
@@ -225,6 +271,7 @@ public final class KineticTelemetry implements Telemetry, TelemetryInternal {
                         captions.add(new Object[]{m.caption, e[1]});
                     }
                     items.add(new String[]{null, sb.toString()});
+                    if (l.items.isEmpty()) numberLineLocked(lc, captions); // i2-tun3
                 }
             }
         }
@@ -541,6 +588,7 @@ public final class KineticTelemetry implements Telemetry, TelemetryInternal {
             clearOnAdd = false;
             noticeItem = null;
             noticeChecked = false;
+            numberLines.reset(); // i2-tun3
         }
     }
 

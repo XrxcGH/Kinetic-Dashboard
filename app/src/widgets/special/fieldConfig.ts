@@ -1,8 +1,8 @@
 // The Field widget's config: its shape and defaults, the app defaults filled in, the frame of a topic and of the
 // readouts, the robot footprint to draw (with its settings hint), and the Auto Builder project's no-go areas (which
 // alliance, whether they fit the field, and their settings hint), and the vision ghost (which topic, by role, and how
-// old it is).  No React components or DOM drawing, so it has a node test (tests/fieldConfig.test.mjs), and its relative
-// imports keep their .ts extension for that.
+// old it is), and the overlay layers (one toggle per overlay prefix).  No React components or DOM drawing, so it has a
+// node test (tests/fieldConfig.test.mjs), and its relative imports keep their .ts extension for that.
 import type { TopicInfo } from '@shared/protocol';
 import { AUTO_TOPICS, findTopicByRole } from '../../../shared/protocol.ts';
 import { autoCompareTopic } from '../../robot/poseRank.ts';
@@ -72,6 +72,73 @@ export interface FieldConfig {
   tagsTopic: string;
   /** The Auto Builder project's no-go areas (field/projectInfo.ts), hatched and named; also the "No-go areas" tool chip. */
   showKeepOuts: boolean;
+  /**
+   * Overlay layers turned off in the "Overlays" menu, by layer key (overlayLayerKey: one per overlay prefix, the
+   * meta.group of topics with role fieldOverlay).  Absent or empty = every overlay shows.
+   */
+  hiddenOverlays?: string[];
+}
+
+// ------------------------------------------------------------------------------------------------ overlay layers
+
+/** The roles whose topics get a layer toggle each (useRoleGroups discovers their prefixes). */
+export const OVERLAY_LAYER_ROLES = ['fieldOverlay'] as const;
+
+/** The layer key of an overlay prefix (case does not matter: "Dash" and "dash" are one layer). */
+export function overlayLayerKey(prefix: string): string {
+  return `overlay:${prefix.trim().toLowerCase()}`;
+}
+
+/** The overlay prefix of a topic: its meta.group when its role is fieldOverlay, else undefined (no layer of its own). */
+export function overlayPrefixOf(topic: TopicInfo | undefined): string | undefined {
+  const m = topic?.meta;
+  return m && m.role === 'fieldOverlay' && typeof m.group === 'string' && m.group.trim() ? m.group.trim() : undefined;
+}
+
+/** Whether a prefix's layer is on (a saved value that is not a list hides nothing). */
+export function overlayLayerShown(hidden: readonly string[] | undefined, prefix: string): boolean {
+  return !Array.isArray(hidden) || !hidden.includes(overlayLayerKey(prefix));
+}
+
+/** Whether an overlay topic draws: always, unless its prefix's layer is turned off. */
+export function overlayTopicShown(topic: TopicInfo | undefined, hidden: readonly string[] | undefined): boolean {
+  const prefix = overlayPrefixOf(topic);
+  return !prefix || overlayLayerShown(hidden, prefix);
+}
+
+/** The hidden list with the prefix's layer turned on or off (a new list; the order of the others is kept). */
+export function toggleOverlayLayer(hidden: readonly string[] | undefined, prefix: string): string[] {
+  const key = overlayLayerKey(prefix);
+  const list = Array.isArray(hidden) ? hidden.filter((k): k is string => typeof k === 'string') : [];
+  return list.includes(key) ? list.filter((k) => k !== key) : [...list, key];
+}
+
+/** The overlay prefixes that get a toggle: blank ones dropped, one per layer key (the first spelling kept). */
+export function overlayLayerPrefixes(groups: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const g of groups) {
+    const key = overlayLayerKey(g);
+    if (!g.trim() || seen.has(key)) continue;
+    seen.add(key);
+    out.push(g.trim());
+  }
+  return out;
+}
+
+/**
+ * The overlay topics a field draws: the configured or automatic list, plus every topic with an overlay layer (role
+ * fieldOverlay) that it leaves out, so each layer's toggle always has its drawing.  Order kept, no repeats.
+ */
+export function fieldOverlayTopics(picked: readonly string[], layerTopics: readonly string[]): string[] {
+  const out = [...picked];
+  for (const n of layerTopics) if (!out.includes(n)) out.push(n);
+  return out;
+}
+
+/** The menu label of an overlay layer: the default "Dash" prefix is FTC Dashboard's drawing, any other its own name. */
+export function overlayLayerLabel(prefix: string): string {
+  return prefix.trim().toLowerCase() === 'dash' ? 'FTC Dashboard drawing' : `${prefix.trim()} drawing`;
 }
 
 // ------------------------------------------------------------------------------------------------ vision ghost
