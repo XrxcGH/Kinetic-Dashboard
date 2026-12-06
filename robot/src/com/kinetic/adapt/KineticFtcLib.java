@@ -4,10 +4,19 @@ import com.kinetic.Kinetic;
 import com.kinetic.KineticDoubleGetter;
 import com.kinetic.KineticDoubleSetter;
 import com.kinetic.KineticRoles;
+import com.kinetic.core.KineticCore;
+import com.kinetic.core.Topic;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -781,6 +790,414 @@ public final class KineticFtcLib {
             RADIANS.putIfAbsent(c, m);
         }
         return m == NO_METHOD ? null : m;
+    }
+
+    // ================================================================================================ commandScheduler
+
+    /** The topic of the latest command event. */
+    static final String COMMAND_EVENT_TOPIC = "Commands/Event";
+    /** The topic of the names of the commands running now. */
+    static final String COMMANDS_RUNNING_TOPIC = "Commands/Running";
+
+    /** The four hook registrars, in {@link #HOOK_VERBS} order. */
+    private static final String[] HOOK_METHODS = {"onCommandInitialize", "onCommandExecute", "onCommandInterrupt",
+            "onCommandFinish"};
+    /** The event word of each hook ({@code null} for execute, which only keeps the running list). */
+    private static final String[] HOOK_VERBS = {"start", null, "interrupt", "finish"};
+    private static final int HOOK_START = 0, HOOK_EXECUTE = 1;
+
+    private static final Out.Slot COMMAND_EVENT = Out.stringSlot(COMMAND_EVENT_TOPIC,
+            Out.meta("role", KineticRoles.COMMAND_EVENT, "group", "Commands"));
+    private static final Out.Slot COMMANDS_RUNNING = new Out.Slot(COMMANDS_RUNNING_TOPIC, Topic.STRING_ARR,
+            "value", Out.meta("role", KineticRoles.COMMANDS_RUNNING, "group", "Commands"));
+
+    /** A scheduler class's members: the hook registrars (with their {@code Consumer} types) and the running list. */
+    private static final class SchedulerAccess {
+        final String key;
+        /** Per hook: the registrar taking one interface-typed argument, or null. */
+        final Method[] hooks = new Method[HOOK_METHODS.length];
+        /** {@code getScheduledCommands()} (SolversLib), or null (FTCLib: the running list comes from the events). */
+        final Method scheduled;
+
+        SchedulerAccess(Class<?> c) {
+            key = "Kinetic.commandScheduler: " + c.getName();
+            boolean any = false;
+            for (int i = 0; i < hooks.length; i++) {
+                hooks[i] = hookRegistrar(c, HOOK_METHODS[i]);
+                any |= hooks[i] != null;
+            }
+            scheduled = Reflect.method(c, "getScheduledCommands", 0);
+            if (!any && scheduled == null) {
+                Reflect.note(key, key + " has no onCommandInitialize(...), onCommandExecute(...), "
+                        + "onCommandInterrupt(...), onCommandFinish(...), or getScheduledCommands(); nothing published");
+            } else if (hooks[HOOK_START] == null) {
+                Reflect.note(key + ":hooks", key + " has no onCommandInitialize(...), so Commands/Event shows no "
+                        + "command starts");
+            }
+        }
+    }
+
+    /**
+     * A public method named {@code name} with one parameter whose type is an interface (FTCLib's
+     * {@code Consumer<Command>}), whatever it returns, made accessible; null when absent.
+     */
+    private static Method hookRegistrar(Class<?> c, String name) {
+        try {
+            for (Method m : c.getMethods()) {
+                if (!m.getName().equals(name)) continue;
+                Class<?>[] p = m.getParameterTypes();
+                if (p.length != 1 || !p[0].isInterface()) continue;
+                try {
+                    m.setAccessible(true);
+                } catch (Throwable ignored) {
+                    // a public method of a public class works without it
+                }
+                return m;
+            }
+        } catch (Throwable ignored) {
+            // no such registrar
+        }
+        return null;
+    }
+
+    /**
+     * One scheduler instance Kinetic hooked: a weak reference to it (so a scheduler dropped by {@code reset()} can be
+     * collected) and its running commands. The hooks hold this object, never the scheduler. Guarded by itself.
+     */
+    private static final class Sched {
+        final WeakReference<Object> ref;
+        final SchedulerAccess access;
+        /** The running commands (by identity) and their names: from the events, or the last poll. */
+        Object[] cmds = new Object[8];
+        String[] names = new String[8];
+        int n;
+        /** True when {@link #names} changed since the last publish. */
+        boolean dirty = true;
+
+        Sched(Object scheduler, SchedulerAccess access) {
+            ref = new WeakReference<Object>(scheduler);
+            this.access = access;
+        }
+
+        int indexOf(Object cmd) {
+            for (int i = 0; i < n; i++) {
+                if (cmds[i] == cmd) return i;
+            }
+            return -1;
+        }
+
+        /** Adds a command and its name (the caller names it once) unless it is in the list already. */
+        void add(Object cmd, String name) {
+            if (indexOf(cmd) >= 0) return;
+            if (n == cmds.length) {
+                cmds = Arrays.copyOf(cmds, n * 2);
+                names = Arrays.copyOf(names, n * 2);
+            }
+            cmds[n] = cmd;
+            names[n] = name;
+            n++;
+            dirty = true;
+        }
+
+        /**
+         * Empties the list, dropping every command reference (called when another scheduler becomes the current one, so
+         * Kinetic never keeps an old run's commands, or anything they hold, alive). If this scheduler is passed again,
+         * its list fills again from its next execute (FTCLib) or its next poll (SolversLib).
+         */
+        void clear() {
+            Arrays.fill(cmds, 0, n, null);
+            Arrays.fill(names, 0, n, null);
+            n = 0;
+            dirty = true;
+        }
+
+        void remove(Object cmd) {
+            int i = indexOf(cmd);
+            if (i < 0) return;
+            System.arraycopy(cmds, i + 1, cmds, i, n - i - 1);
+            System.arraycopy(names, i + 1, names, i, n - i - 1);
+            n--;
+            cmds[n] = null;
+            names[n] = null;
+            dirty = true;
+        }
+    }
+
+    /** One hook: a {@code java.lang.reflect.Proxy} handler for one {@code onCommand*} registrar of one scheduler. */
+    private static final class Hook implements InvocationHandler {
+        private final Sched sched;
+        private final int kind;
+
+        Hook(Sched sched, int kind) {
+            this.sched = sched;
+            this.kind = kind;
+        }
+
+        @Override
+        public Object invoke(Object proxy, Method m, Object[] args) {
+            if (m.getDeclaringClass() == Object.class) {
+                String n = m.getName();
+                if (n.equals("equals")) return args != null && args.length == 1 && args[0] == proxy;
+                if (n.equals("hashCode")) return System.identityHashCode(proxy);
+                return "Kinetic command hook";
+            }
+            if (args == null || args.length != 1 || !Modifier.isAbstract(m.getModifiers())) return null;
+            if (Reflect.off()) return null;
+            try {
+                commandHook(sched, kind, args[0]);
+            } catch (Throwable t) {
+                Reflect.fail(sched.access.key, t);
+            }
+            return null;
+        }
+    }
+
+    /** One hook call: keeps the running list (FTCLib) and publishes the event of a start, interrupt, or finish. */
+    private static void commandHook(Sched s, int kind, Object cmd) {
+        if (cmd == null) return;
+        String verb = HOOK_VERBS[kind];
+        String name = null;
+        boolean events = s.access.scheduled == null;
+        synchronized (s) {
+            if (kind == HOOK_START || kind == HOOK_EXECUTE) {
+                if (events && s.indexOf(cmd) < 0) {
+                    name = commandName(cmd);
+                    s.add(cmd, name);
+                }
+            } else if (events) {
+                int i = s.indexOf(cmd);
+                if (i >= 0) name = s.names[i];
+                s.remove(cmd);
+            }
+        }
+        if (verb == null) return;
+        if (name == null) name = commandName(cmd);
+        COMMAND_EVENT.put(verb + " " + name);
+    }
+
+    /** {@code getName()} or {@code name()} per command class, or {@link #NO_METHOD} for neither. */
+    private static final ConcurrentHashMap<Class<?>, Method> COMMAND_NAMES = new ConcurrentHashMap<Class<?>, Method>();
+
+    /** A command's name: {@code getName()}, else {@code name()}, else its simple class name. Allocates; events only. */
+    private static String commandName(Object cmd) {
+        Class<?> c = cmd.getClass();
+        Method m = COMMAND_NAMES.get(c);
+        if (m == null) {
+            Method found = Reflect.method(c, "getName", 0);
+            if (found == null || found.getReturnType() != String.class) found = Reflect.method(c, "name", 0);
+            if (found != null && found.getReturnType() != String.class) found = null;
+            m = found != null ? found : NO_METHOD;
+            COMMAND_NAMES.putIfAbsent(c, m);
+        }
+        if (m != NO_METHOD) {
+            Object r = Reflect.invoke(cmd, m, NO_ARGS, "Kinetic.commandScheduler: " + c.getName());
+            if (r instanceof String && !((String) r).isEmpty()) return (String) r;
+        }
+        String simple = c.getSimpleName();
+        if (!simple.isEmpty()) return simple;
+        String full = c.getName();
+        return full.substring(full.lastIndexOf('.') + 1); // an anonymous class: Outer$1
+    }
+
+    private static final ConcurrentHashMap<Class<?>, SchedulerAccess> SCHEDULER_ACCESS =
+            new ConcurrentHashMap<Class<?>, SchedulerAccess>();
+    /** Every scheduler instance hooked so far (identity, weak); cleared references are dropped at the next new one. */
+    private static final ArrayList<Sched> SCHEDULERS = new ArrayList<Sched>();
+    /** The scheduler passed in the last call. */
+    private static volatile Sched currentScheduler;
+
+    /**
+     * Shows an FTCLib or SolversLib {@code CommandScheduler}'s commands in Kinetic: {@code Commands/Running} (role
+     * {@code commandsRunning}, a string array of the names of the commands running now) and {@code Commands/Event}
+     * (role {@code commandEvent}, the latest event: {@code "start <Name>"}, {@code "finish <Name>"}, or
+     * {@code "interrupt <Name>"}). Call it every loop, after the scheduler runs, with the scheduler instance of that
+     * moment:
+     *
+     * <pre>
+     *   CommandScheduler.getInstance().run();
+     *   KineticFtcLib.commandScheduler(CommandScheduler.getInstance());
+     * </pre>
+     *
+     * <p>Call it every loop, not once in {@code init}: {@code CommandOpMode} resets the scheduler when each run ends,
+     * and the next {@code getInstance()} is a new scheduler, which Kinetic notices and hooks. The first call for each
+     * scheduler instance registers hooks through its {@code onCommandInitialize}, {@code onCommandExecute},
+     * {@code onCommandInterrupt}, and {@code onCommandFinish} (a scheduler keeps hooks until it is reset, so each instance
+     * is hooked once). When the scheduler has {@code getScheduledCommands()} (SolversLib), the running list is read from
+     * it each call, and {@code onCommandExecute} is not hooked because the list does not need it. Otherwise (FTCLib) the
+     * list is kept from the events, and a command already running when the hooks are added shows at its next execute,
+     * without a start event. A command's name is its {@code getName()}, else its {@code name()}, else its class name.
+     *
+     * <p>Cost: a call allocates nothing while the running list is unchanged (one call to {@code getScheduledCommands()}
+     * when present; a list or an array is read by index, any other collection costs one iterator). Each event publishes
+     * at once, so when several happen in one loop the app may show only the last; {@code Commands/Running} always has the
+     * full list. Does nothing in competition mode, and hooks added earlier do nothing while it lasts. Never throws: a
+     * null argument or a class without these members logs once and returns.
+     *
+     * @param scheduler the scheduler, {@code CommandScheduler.getInstance()}; null logs once and returns
+     */
+    public static void commandScheduler(Object scheduler) {
+        if (Reflect.off()) return;
+        try {
+            if (scheduler == null) {
+                Reflect.note("commandScheduler:null", "Kinetic.commandScheduler: the scheduler is null; nothing published");
+                return;
+            }
+            Sched s = currentScheduler;
+            if (s == null || s.ref.get() != scheduler) s = attach(scheduler);
+            if (s.access.scheduled != null) poll(scheduler, s);
+            String[] snapshot = null;
+            synchronized (s) {
+                if (s.dirty) {
+                    s.dirty = false;
+                    snapshot = new String[s.n];
+                    System.arraycopy(s.names, 0, snapshot, 0, s.n);
+                }
+            }
+            if (snapshot != null) {
+                Out.store().setValue(COMMANDS_RUNNING.topic(), snapshot, KineticCore.now());
+            }
+        } catch (Throwable t) {
+            Reflect.fail("Kinetic.commandScheduler", t);
+        }
+    }
+
+    /**
+     * The state of a scheduler seen for the first time in a while: an instance hooked before (found by identity), or a
+     * new one, which gets its hooks now. Either way it becomes the current scheduler and its list is published again.
+     * The scheduler that was current before forgets its commands (see {@link Sched#clear()}).
+     */
+    private static Sched attach(Object scheduler) {
+        synchronized (SCHEDULERS) {
+            Sched found = null;
+            for (int i = SCHEDULERS.size() - 1; i >= 0; i--) {
+                Sched s = SCHEDULERS.get(i);
+                Object o = s.ref.get();
+                if (o == null) {
+                    SCHEDULERS.remove(i);
+                } else if (o == scheduler) {
+                    found = s;
+                }
+            }
+            if (found == null) {
+                Class<?> c = scheduler.getClass();
+                SchedulerAccess a = SCHEDULER_ACCESS.get(c);
+                if (a == null) {
+                    a = new SchedulerAccess(c);
+                    SCHEDULER_ACCESS.putIfAbsent(c, a);
+                }
+                found = new Sched(scheduler, a);
+                SCHEDULERS.add(found);
+                hook(scheduler, found);
+            }
+            Sched prev = currentScheduler;
+            if (prev != null && prev != found) {
+                synchronized (prev) {
+                    prev.clear();
+                }
+            }
+            synchronized (found) {
+                found.dirty = true;
+            }
+            currentScheduler = found;
+            return found;
+        }
+    }
+
+    /**
+     * Registers one {@code Proxy} per {@code onCommand*} registrar the scheduler has (once per instance). The execute hook
+     * is skipped when {@code getScheduledCommands()} gives the list: it would do nothing there, and each hook call
+     * allocates its argument array, once per running command per loop.
+     */
+    private static void hook(Object scheduler, Sched s) {
+        SchedulerAccess a = s.access;
+        for (int i = 0; i < a.hooks.length; i++) {
+            Method reg = a.hooks[i];
+            if (reg == null || (i == HOOK_EXECUTE && a.scheduled != null)) continue;
+            try {
+                Class<?> type = reg.getParameterTypes()[0];
+                ClassLoader loader = type.getClassLoader();
+                if (loader == null) loader = KineticFtcLib.class.getClassLoader();
+                Object proxy = Proxy.newProxyInstance(loader, new Class<?>[]{type}, new Hook(s, i));
+                Reflect.invoke(scheduler, reg, new Object[]{proxy}, a.key);
+            } catch (Throwable t) {
+                Reflect.fail(a.key, t);
+            }
+        }
+    }
+
+    /**
+     * Reads {@code getScheduledCommands()} into the running list; compares by identity and names commands only when the
+     * list changed (a command seen before keeps its name), so an unchanged list allocates nothing.
+     */
+    private static void poll(Object scheduler, Sched s) {
+        Object r = Reflect.invoke(scheduler, s.access.scheduled, NO_ARGS, s.access.key);
+        if (r == null) return;
+        Object src = r instanceof Map ? ((Map<?, ?>) r).keySet() : r;
+        synchronized (s) {
+            int count = polledCount(src);
+            if (count < 0) {
+                Reflect.note(s.access.key + ":scheduled", s.access.key + ": getScheduledCommands() returned "
+                        + r.getClass().getName() + ", which is not a list, a set, or an array; Commands/Running is empty");
+                return;
+            }
+            boolean indexed = src instanceof List || src instanceof Object[];
+            boolean same = count == s.n;
+            if (same && indexed) {
+                for (int i = 0; same && i < count; i++) same = polledAt(src, i) == s.cmds[i];
+            } else if (same) {
+                same = sameIterated(src, s);
+            }
+            if (same) return;
+            Object[] cmds = new Object[Math.max(8, count)];
+            String[] names = new String[cmds.length];
+            int k = 0;
+            if (indexed) {
+                for (int i = 0; i < count; i++) cmds[k++] = polledAt(src, i);
+            } else {
+                for (Object o : (Iterable<?>) src) {
+                    if (k == cmds.length) break;
+                    cmds[k++] = o;
+                }
+            }
+            for (int i = 0; i < k; i++) {
+                int j = s.indexOf(cmds[i]);
+                names[i] = cmds[i] == null ? "" : j >= 0 ? s.names[j] : commandName(cmds[i]);
+            }
+            s.cmds = cmds;
+            s.names = names;
+            s.n = k;
+            s.dirty = true;
+        }
+    }
+
+    /** The element count of a polled list, set, or array; -1 for anything else. */
+    private static int polledCount(Object src) {
+        if (src instanceof Collection) return ((Collection<?>) src).size();
+        if (src instanceof Object[]) return ((Object[]) src).length;
+        return -1;
+    }
+
+    /** Element {@code i} of a polled list or array, read by index (no iterator). */
+    private static Object polledAt(Object src, int i) {
+        return src instanceof List ? ((List<?>) src).get(i) : ((Object[]) src)[i];
+    }
+
+    /** True when an iterable (a set) holds the same commands in the same order as the list (one iterator). */
+    private static boolean sameIterated(Object src, Sched s) {
+        int i = 0;
+        for (Object o : (Iterable<?>) src) {
+            if (i >= s.n || o != s.cmds[i]) return false;
+            i++;
+        }
+        return i == s.n;
+    }
+
+    /** Forgets every hooked scheduler and the running list (tests only; hooks already registered stay registered). */
+    static void resetSchedulerForTests() {
+        synchronized (SCHEDULERS) {
+            SCHEDULERS.clear();
+            currentScheduler = null;
+        }
     }
 
     // ================================================================================================ tests
