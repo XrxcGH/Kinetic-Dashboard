@@ -42,6 +42,7 @@ import {
   type PlantModel,
   type RecordedMechanism,
   type SessionR2,
+  type TimeGap,
   type TopicLike,
   recordedMechanisms,
 } from '../../tuning/plant';
@@ -102,6 +103,22 @@ function sig3(x: number): string {
 /** "Jan 5" for a session's start. */
 function dayText(ms: number): string {
   return new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+/**
+ * What was left out, in words.  Only a link lost and back or a slow round trip is a Wi-Fi gap; a stretch with no
+ * samples (the time between OpMode runs, or a mechanism that sat still, since the robot sends a value only when it
+ * changes) is said apart, so idle time between runs never reads as a Wi-Fi problem.
+ */
+export function gapText(gaps: readonly TimeGap[]): string {
+  const link = gaps.filter((g) => g.why !== 'samples');
+  const quiet = gaps.filter((g) => g.why === 'samples');
+  const secs = (list: readonly TimeGap[]) => list.reduce((sum, g) => sum + (g.end - g.start), 0).toFixed(1);
+  const parts: string[] = [];
+  if (link.length) parts.push(`${plural(link.length, 'Wi-Fi gap', 'Wi-Fi gaps')} (${secs(link)} s)`);
+  if (quiet.length) parts.push(`${plural(quiet.length, 'stretch', 'stretches')} with no samples, such as between OpMode runs (${secs(quiet)} s)`);
+  if (!parts.length) return 'No Wi-Fi gaps.';
+  return `Left out ${parts.join(' and ')}.${link.length ? '' : ' No Wi-Fi gaps.'}`;
 }
 
 function plural(n: number, one: string, many: string): string {
@@ -308,9 +325,7 @@ function ModelRow({ check, earlier }: { check: MechCheck; earlier: SessionR2[] }
       {result?.ok && (
         <p className="hint" style={{ margin: 0 }}>
           Compared {plural(result.n, 'sample', 'samples')} while it moved, in {plural(result.segments, 'stretch', 'stretches')}.{' '}
-          {result.gaps.length
-            ? `Left out ${plural(result.gaps.length, 'Wi-Fi gap', 'Wi-Fi gaps')} (${result.gapSeconds.toFixed(1)} s).`
-            : 'No Wi-Fi gaps.'}
+          {gapText(result.gaps)}
         </p>
       )}
       {model && (

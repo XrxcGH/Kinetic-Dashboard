@@ -4,6 +4,7 @@ import { ipcMain } from 'electron';
 import type { KineticNativeApi } from '../../shared/ipc';
 import { adbHandlers } from './adb';
 import { autosHandlers } from './autos';
+import { cadHandlers } from './cad';
 import { apkPath, startBuild } from './build';
 import { controlsHandlers } from './controls';
 import { fileHandlers } from './files';
@@ -38,6 +39,7 @@ const handlers: Record<Channel, Handler> = {
   ...windowHandlers,
   ...pedroAutoTuneHandlers,
   ...rrTuningHandlers,
+  ...cadHandlers,
   ...PENDING_HANDLERS, // typed but not built yet; see pending.ts for the rule
   'tools.detect': () => detectTools(true),
   'tools.openInAndroidStudio': openInAndroidStudio,

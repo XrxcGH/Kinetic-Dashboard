@@ -1,20 +1,25 @@
 // The Mechanisms card (DEFAULT-TABS-SPEC §6.5): one dial per mechanism the robot sends (role measured or setpoint, by
-// meta.group, then the older Shooter/... names), with the measured value, a notch at the setpoint, and "✓ At target" or
-// "… Moving" when the mechanism sends atTarget.  As many dials as fit at about 150 px each; a pager for the rest.
-// Also the growing nice range that the Robot speed card (DriveWidgets.tsx) shares.
-import { useMemo, useRef, useState } from 'react';
+// meta.group, then the older Shooter/... names), with the measured value, a notch at the setpoint, and the status the
+// Mechanism view card shows (mechanismView.ts mechStatus: "✓ At target", "… Moving", "– Idle", or "⏸ No new values for
+// 12 s"), on the range it uses (groupRange: meta.min and meta.max, else the soft limits in meta.mech).  As many dials as
+// fit at about 150 px each; a pager for the rest.  Also the growing nice range that the Robot speed card
+// (DriveWidgets.tsx) shares.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ROLE_FALLBACK_NAMES, findTopicByRole, roleGroups, roleMetaOf, type RoleName, type TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { BIND_HELP } from '../../dashboard/slotHelp';
 import { useTopicValues } from '../../dashboard/widgetEnv';
-import { useRobot } from '../../robot/store';
+import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
+import { latestTime } from '../../robot/history';
+import { isTestActive, testSession } from '../../robot/testSession';
 import { WidgetState, useOpModeSeen } from '../basic/common';
 import { GaugeDial } from '../basic/graphs';
 import { niceTicks } from '../basic/ticks';
 import { formatNumber } from '../../lib/format';
 import { Row, Seg } from '../../components/pickers';
 import { Switch } from '../../components/Switch';
+import { ageOf, groupItemId, groupRange, growRange as growSeen, mechStatus, resolveItem, type MechStatus, type Range, type ViewKind } from './mechanismView';
 import '../../components/panelKit.css';
 
 type TopicMap = Record<string, TopicInfo>;
@@ -74,8 +79,15 @@ export interface MechanismTopics {
   setpoint?: string;
   atTarget?: string;
   units?: string;
-  /** The measured topic's meta.min and meta.max, when both are set and max > min. */
+  /**
+   * The fixed range (max > min), as the Mechanism view card draws it: groupRange (the measured topic's meta.min and
+   * meta.max, else the soft limits in meta.mech), else meta.min and meta.max of an older name.
+   */
   range?: { min: number; max: number };
+  /** How the Mechanism view card draws it (meta.mech type, else a flywheel for speed units, else a lift bar). */
+  kind: ViewKind;
+  /** The group's error topic (not drawn: its changes count toward the status's age, as on the Mechanism view card). */
+  error?: string;
 }
 
 function folderOf(name: string): string {
@@ -113,8 +125,37 @@ export function mechanismTopics(topics: TopicMap, group: string): MechanismTopic
   const setpoint = find('setpoint');
   const atTarget = find('atTarget');
   const m = roleMetaOf(topics[measured ?? setpoint ?? '']);
-  const range = typeof m.min === 'number' && typeof m.max === 'number' && Number.isFinite(m.min) && Number.isFinite(m.max) && m.max > m.min ? { min: m.min, max: m.max } : undefined;
-  return { group, measured, setpoint, atTarget, units: typeof m.units === 'string' && m.units ? m.units : undefined, range };
+  const fixed = groupRange(topics, group);
+  const range = fixed
+    ? { min: fixed.min, max: fixed.max }
+    : typeof m.min === 'number' && typeof m.max === 'number' && Number.isFinite(m.min) && Number.isFinite(m.max) && m.max > m.min
+      ? { min: m.min, max: m.max }
+      : undefined;
+  const r = resolveItem(topics, { id: groupItemId(group), source: 'group', ref: group });
+  const kind: ViewKind = r.kind === 'tree' ? 'lift' : r.kind;
+  return { group, measured, setpoint, atTarget, units: typeof m.units === 'string' && m.units ? m.units : undefined, range, kind, error: r.error };
+}
+
+/** The range a dial starts from before any value arrives, when the mechanism has no fixed range (it then grows). */
+export const DIAL_START_RANGE: GrowingRange = { lo: 0, hi: 1 };
+
+/**
+ * A dial's range: the mechanism's fixed range, else the range grown from `prev` (DIAL_START_RANGE when none) to hold
+ * the measured value and the target.
+ */
+export function dialRange(m: Pick<MechanismTopics, 'range'>, prev: GrowingRange | undefined, values: readonly (number | undefined)[]): GrowingRange {
+  if (m.range) return { lo: m.range.min, hi: m.range.max };
+  return growRange(prev ?? DIAL_START_RANGE, values);
+}
+
+/**
+ * A dial's status, the same one the Mechanism view card shows (mechStatus): "At target", "Moving", "Idle", or "No new
+ * values for 12 s"; null when there is nothing to say.  `seen` is the range the values have grown (mechanismView.ts
+ * growRange, as that card keeps it: a wheel under 2% of it is stopped); `ageS` the seconds since any of its topics
+ * changed (null: not known, as in a replay).
+ */
+export function dialStatus(m: Pick<MechanismTopics, 'kind'>, at: boolean | undefined, measured: number | undefined, target: number | undefined, seen: GrowingRange, ageS: number | null): MechStatus | null {
+  return mechStatus({ kind: m.kind, at: at ?? null, value: measured ?? null, target: target ?? null, hi: Math.max(Math.abs(seen.lo), Math.abs(seen.hi)), ageS });
 }
 
 /** An atTarget value as yes, no, or not known. */
@@ -163,7 +204,21 @@ function MechanismsWidget({ config: raw, width, height, updatePeriodMs }: Widget
   const values = useTopicValues(names);
   // The automatic ranges only grow during a session (per card), so the dials do not rescale back and forth.
   const ranges = useRef(new Map<string, GrowingRange>());
+  // The range each mechanism's values have grown, as the Mechanism view card keeps it (its status's stopped rule).
+  const seenRanges = useRef(new Map<string, Range>());
   const [page, setPage] = useState(0);
+  // How long since each mechanism's topics changed (live only: a replay's history runs ahead of its cursor; and not
+  // while a tuning test runs), as the Mechanism view card does.  A tick every second keeps the age moving while nothing
+  // arrives.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!live) return;
+    const h = window.setInterval(() => setTick((t) => t + 1), 1000);
+    return () => clearInterval(h);
+  }, [live]);
+  const st = useRobot.getState();
+  const ageLive = st.source === 'live' && st.status === 'connected' && !isTestActive(testSession.getState());
+  const now = ageLive ? Math.max(latestTime(), robotNowMs() / 1000) : 0;
 
   if (!mechs.length) {
     const help = BIND_HELP.mechanism;
@@ -178,20 +233,16 @@ function MechanismsWidget({ config: raw, width, height, updatePeriodMs }: Widget
     const measured = numberOf(values[i * 3]);
     const target = numberOf(values[i * 3 + 1]);
     const at = truthy(values[i * 3 + 2]);
-    let lo: number;
-    let hi: number;
-    if (m.range) {
-      lo = m.range.min;
-      hi = m.range.max;
-    } else {
-      const key = m.group.toLowerCase();
-      const prev = ranges.current.get(key) ?? { lo: 0, hi: 100 };
-      const next = growRange(prev, [measured, target]);
-      if (next !== prev || !ranges.current.has(key)) ranges.current.set(key, next);
-      lo = next.lo;
-      hi = next.hi;
-    }
-    return { m, measured, target, at, lo, hi };
+    const key = m.group.toLowerCase();
+    const prev = ranges.current.get(key);
+    const range = dialRange(m, prev, [measured, target]);
+    if (!m.range && range !== prev) ranges.current.set(key, range);
+    const prevSeen = seenRanges.current.get(key) ?? null;
+    const seen = growSeen(prevSeen, [measured, target]);
+    if (seen !== prevSeen) seenRanges.current.set(key, seen);
+    const ageS = ageLive ? ageOf(st.valueTs, [m.measured, m.setpoint, m.atTarget, m.error], now) : null;
+    const status = dialStatus(m, at, measured, target, seen, ageS);
+    return { m, measured, target, status, lo: range.lo, hi: range.hi };
   });
   if (!live && rows.every((r) => r.measured === undefined && r.target === undefined))
     return <WidgetState kind="offline" icon="gauge" hint="Connect to the robot, or replay a recording, to see your mechanisms." />;
@@ -200,7 +251,8 @@ function MechanismsWidget({ config: raw, width, height, updatePeriodMs }: Widget
   const pages = Math.max(1, Math.ceil(rows.length / lay.perPage));
   const p = Math.min(page, pages - 1);
   const shown = rows.slice(p * lay.perPage, (p + 1) * lay.perPage);
-  const withStatus = shown.some((r) => !!r.m.atTarget);
+  // a status line for a mechanism that sends AtTarget, or a wheel (Idle and the stale line need no AtTarget)
+  const withStatus = shown.some((r) => !!r.m.atTarget || r.m.kind === 'flywheel' || r.m.kind === 'roller');
   const bodyH = height - (lay.pager ? PAGER_H : 0);
   const cellW = (width - GAP * (lay.cols - 1)) / lay.cols;
   const cellH = (bodyH - GAP * (lay.rows - 1)) / lay.rows;
@@ -225,11 +277,20 @@ function MechanismsWidget({ config: raw, width, height, updatePeriodMs }: Widget
           minHeight: 0,
         }}
       >
-        {shown.map(({ m, measured, target, at, lo, hi }) => {
+        {shown.map(({ m, measured, target, status, lo, hi }) => {
           const units = m.units ?? '';
           const precision = dialPrecision(lo, hi);
-          const status = m.atTarget ? (at === undefined ? '' : at ? 'at target' : 'moving') : '';
-          const label = `${m.group}: ${measured === undefined ? 'no data' : `${formatNumber(measured, precision)}${units ? ` ${units}` : ''}`}${target !== undefined ? `, target ${formatNumber(target, precision)}` : ''}${status ? `, ${status}` : ''}`;
+          const label = `${m.group}: ${measured === undefined ? 'no data' : `${formatNumber(measured, precision)}${units ? ` ${units}` : ''}`}${target !== undefined ? `, target ${formatNumber(target, precision)}` : ''}${status ? `, ${status.text}` : ''}`;
+          const isAt = status?.kind === 'at';
+          // icon plus words (never color alone); the dash holds the line for a mechanism with nothing to say yet
+          const statusText = status ? (
+            <>
+              <span aria-hidden="true">{status.icon}</span> {status.text}
+            </>
+          ) : (
+            '–'
+          );
+          const statusTitle = status?.text;
           return (
             <div key={m.group} className="sp-col" tabIndex={0} role="group" aria-label={label} style={{ gap: 4, alignItems: 'center', minWidth: 0, minHeight: 0 }}>
               <GaugeDial
@@ -245,19 +306,19 @@ function MechanismsWidget({ config: raw, width, height, updatePeriodMs }: Widget
                 smooth={(updatePeriodMs ?? 50) >= 50}
               />
               <div style={{ width: '100%', minWidth: 0, textAlign: 'center', lineHeight: `${LINE_H}px`, fontSize: 12.5 }}>
-                <div className="sp-ellipsis" title={units ? `${m.group} (${units})` : m.group}>
+                <div className="sp-ellipsis" title={`${units ? `${m.group} (${units})` : m.group}${oneLine && status ? ` · ${status.text}` : ''}`}>
                   <span>{m.group}</span>
                   {units && !oneLine && <span className="muted"> ({units})</span>}
-                  {oneLine && m.atTarget && (
-                    <span className={at ? '' : 'muted'} style={at ? { color: 'var(--go)' } : undefined}>
+                  {oneLine && (m.atTarget || status) && (
+                    <span className={isAt ? '' : 'muted'} style={isAt ? { color: 'var(--go)' } : undefined} data-mech-dial-status={status?.kind ?? 'none'}>
                       {' · '}
-                      {at === undefined ? '–' : at ? '✓ At target' : '… Moving'}
+                      {statusText}
                     </span>
                   )}
                 </div>
-                {m.atTarget && !oneLine && (
-                  <div className={`sp-ellipsis ${at ? '' : 'muted'}`} style={at ? { color: 'var(--go)' } : undefined}>
-                    {at === undefined ? '–' : at ? '✓ At target' : '… Moving'}
+                {(m.atTarget || status) && !oneLine && (
+                  <div className={`sp-ellipsis ${isAt ? '' : 'muted'}`} style={isAt ? { color: 'var(--go)' } : undefined} title={statusTitle} data-mech-dial-status={status?.kind ?? 'none'}>
+                    {statusText}
                   </div>
                 )}
               </div>

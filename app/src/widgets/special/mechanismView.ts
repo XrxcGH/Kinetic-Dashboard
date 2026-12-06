@@ -601,6 +601,90 @@ export function rollerDirection(v: number | null, hi: number): -1 | 0 | 1 {
   return v > 0 ? 1 : -1;
 }
 
+// ------------------------------------------------------------------------------------------------ status
+
+/**
+ * A mechanism whose values claimed motion (a wheel turning, or Moving toward a target) and then did not change for
+ * this long (s) is stale: the robot stopped sending it (a test ended, an OpMode stopped calling update).  The robot
+ * sends a value only when it changes, so a lift or an arm resting at its target, or a stopped wheel, is never stale; a
+ * spinning wheel's speed reading always jitters, so a turning wheel whose speed stops changing is.
+ */
+export const STALE_AFTER_S = 3;
+
+export type MechStatusKind = 'at' | 'moving' | 'idle' | 'stale';
+
+/** A mechanism's status as an icon plus words (never color alone). */
+export interface MechStatus {
+  kind: MechStatusKind;
+  icon: string;
+  text: string;
+}
+
+/** A duration in words: "4 s", "2 min 5 s", "12 min", "1 h 3 min". */
+export function ageWords(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return 'a while';
+  if (seconds < 60) return `${Math.max(1, Math.round(seconds))} s`;
+  const min = Math.floor(seconds / 60);
+  if (min < 60) {
+    const s = Math.floor(seconds - min * 60);
+    return min < 10 && s > 0 ? `${min} min ${s} s` : `${min} min`;
+  }
+  const h = Math.floor(min / 60);
+  const m = min - h * 60;
+  return m > 0 ? `${h} h ${m} min` : `${h} h`;
+}
+
+/**
+ * The status of one mechanism (not a tree), in this order:
+ *   stale: its values claimed motion and have not changed for STALE_AFTER_S ("No new values for 12 s");
+ *   idle: no target, or a wheel with a zero target that is stopped (under 2% of `hi`, the roller rule), whatever AtTarget
+ *     says (many robots send AtTarget false while idle);
+ *   at target or moving: from AtTarget; null when the robot sends no AtTarget and there is no target.
+ * `ageS` is the seconds since any of its topics last changed (null: not known); `hi` the largest speed seen.
+ */
+export function mechStatus(o: { kind: ViewKind | 'tree'; at: boolean | null; value: number | null; target: number | null; hi: number; ageS: number | null }): MechStatus | null {
+  const speed = o.kind === 'flywheel' || o.kind === 'roller';
+  const stopped = speed && rollerDirection(o.value, o.hi) === 0;
+  const claimsMotion = o.value != null && (speed ? !stopped : o.at === false && o.target != null);
+  if (claimsMotion && o.ageS != null && o.ageS >= STALE_AFTER_S) return { kind: 'stale', icon: '⏸', text: `No new values for ${ageWords(o.ageS)}` };
+  if (o.target == null) return o.at == null ? null : { kind: 'idle', icon: '–', text: 'Idle' };
+  if (speed && stopped && rollerDirection(o.target, o.hi) === 0) return { kind: 'idle', icon: '–', text: 'Idle' };
+  if (o.at == null) return null;
+  return o.at ? { kind: 'at', icon: '✓', text: 'At target' } : { kind: 'moving', icon: '…', text: 'Moving' };
+}
+
+/**
+ * The seconds since any of `names` last changed, against `now` (both robot seconds); null when none has a time.
+ * (`valueTs` is the robot store's ms per topic.)
+ */
+export function ageOf(valueTs: Readonly<Record<string, number>>, names: readonly (string | undefined)[], now: number): number | null {
+  let last = -Infinity;
+  for (const n of names) {
+    const t = n ? valueTs[n] : undefined;
+    if (typeof t === 'number' && Number.isFinite(t) && t / 1000 > last) last = t / 1000;
+  }
+  return Number.isFinite(last) && now > 0 ? Math.max(0, now - last) : null;
+}
+
+/**
+ * The fixed range of a mechanism group for a dial or a drawing: the measured topic's meta.min and meta.max, else the
+ * soft limits in meta.mech for a lift, arm, turret, or servo (Kinetic.mechanism sends them), with the units of the same
+ * meta; null without either (the range then grows from the values).
+ */
+export function groupRange(topics: TopicMap, group: string): { min: number; max: number; units: string } | null {
+  const mech = groupMech(topics, group);
+  const measured = findTopicByRole(topics, 'measured', group);
+  const m = roleMetaOf(topics[measured ?? '']);
+  const unitsOf = (u: unknown) => (typeof u === 'string' ? u : '');
+  if (typeof m.min === 'number' && typeof m.max === 'number' && Number.isFinite(m.min) && Number.isFinite(m.max) && m.max > m.min) {
+    return { min: m.min, max: m.max, units: unitsOf(m.units) || unitsOf(mech?.units) };
+  }
+  // a wheel's meta.mech min and max are position limits, not a speed range
+  const spins = kindOfType(mech?.type) === 'flywheel' || kindOfType(mech?.type) === 'roller';
+  if (mech && !spins && Number.isFinite(mech.min) && Number.isFinite(mech.max) && mech.max > mech.min) return { min: mech.min, max: mech.max, units: unitsOf(mech.units) || unitsOf(m.units) };
+  return null;
+}
+
 // ------------------------------------------------------------------------------------------------ trees
 
 export interface TreePart {
@@ -916,19 +1000,35 @@ export const STRIP_HEADER_H = 34;
 /** Height of one row of the details strip's numbers. */
 export const STRIP_ROW_H = 38;
 
+/** The cells keep at least this much height (s) before the details strip takes any: their words and a drawing, plus a pager row when several mechanisms share the card. */
+export const MIN_CELLS_H = 150;
+export const MIN_CELLS_H_MULTI = 190;
+/** The details strip's numbers, in the order they are shown (a short strip shows the first ones). */
+export const STRIP_STATS = 8;
+
 /**
  * The details strip in a card of this size: hidden when too small, else its height, its header rows (two when the
- * window switch, the mechanism choice, and Copy as Java do not fit on one line), whether the histogram fits, and how
- * many of its eight numbers sit on a row.
+ * window switch, the mechanism choice, and Copy as Java do not fit on one line), whether the histogram fits, how many of
+ * its eight numbers sit on a row, its rows, and how many numbers it shows.  The drawing gets its space first: in a card
+ * where the full strip would leave the cells less than MIN_CELLS_H (MIN_CELLS_H_MULTI with several mechanisms), the
+ * strip keeps only the rows of numbers that fit, and hides when not one row fits.
  */
-export function stripLayout(W: number, H: number, multi = false): { show: boolean; h: number; histogram: boolean; cols: number; headerRows: number } {
-  if (H < 300 || W < 300) return { show: false, h: 0, histogram: false, cols: 0, headerRows: 1 };
+export function stripLayout(
+  W: number,
+  H: number,
+  multi = false,
+): { show: boolean; h: number; histogram: boolean; cols: number; headerRows: number; rows: number; count: number } {
+  const hidden = { show: false, h: 0, histogram: false, cols: 0, headerRows: 1, rows: 0, count: 0 };
+  if (H < 300 || W < 300) return hidden;
   const headerRows = W < (multi ? 600 : 420) ? 2 : 1;
   const histogram = W >= 600;
   // about 100 px a number, so "✓ At target" and "-1500 ticks/s" fit their column
   const cols = Math.max(2, Math.min(8, Math.floor((W - (histogram ? 132 : 0)) / 100)));
-  const rows = Math.ceil(8 / cols);
-  return { show: true, h: headerRows * STRIP_HEADER_H + 6 + rows * STRIP_ROW_H + 6, histogram, cols, headerRows };
+  const fixed = headerRows * STRIP_HEADER_H + 12;
+  const room = H - (multi ? MIN_CELLS_H_MULTI : MIN_CELLS_H) - fixed;
+  const rows = Math.min(Math.ceil(STRIP_STATS / cols), Math.floor(room / STRIP_ROW_H));
+  if (rows < 1) return hidden;
+  return { show: true, h: fixed + rows * STRIP_ROW_H, histogram, cols, headerRows, rows, count: Math.min(STRIP_STATS, rows * cols) };
 }
 
 // ------------------------------------------------------------------------------------------------ Copy as Java

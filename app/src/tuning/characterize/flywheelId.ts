@@ -200,7 +200,7 @@ export function flywheelKp(fo: Pick<FlyFirstOrder, 'ok' | 'tau' | 'K'>, alpha: n
 
 // ------------------------------------------------------------------------------------------------ coast-down
 
-export type FlyCoastRefusal = 'no-samples' | 'too-few' | 'fit' | 'speeds-up';
+export type FlyCoastRefusal = 'no-samples' | 'too-few' | 'fit' | 'speeds-up' | 'no-drag';
 
 export interface FlyCoast {
   ok: boolean;
@@ -306,6 +306,15 @@ export function flywheelCoast(run: FlyRun, opts: { tpu: number | null }): FlyCoa
   if (!Number.isFinite(modelTenthS) || !Number.isFinite(modelHalfS)) {
     return coastRefused(more, 'speeds-up', 'The fitted model does not slow the wheel down. Check the encoder, then run it again.');
   }
+  // b is the squared (air drag) term.  At or below 0 the wheel slowed at a nearly steady rate (rubbing friction), which
+  // a·v + b·v² cannot describe: its times and turns are not a result, whatever the R² says.
+  if (!(b > 0)) {
+    return coastRefused(
+      more,
+      'no-drag',
+      'The wheel slowed at an almost steady rate, so the fit found no air drag (b, the drag that grows with the square of the speed, came out at or below 0) and its times would not be trustworthy. Spin it up faster (more spin-up volts) and coast longer, then run it again. If it still happens, look for a rubbing part or a tight belt. The speed-up card does not need these values.',
+    );
+  }
   return {
     ...more,
     ok: true,
@@ -315,6 +324,23 @@ export function flywheelCoast(run: FlyRun, opts: { tpu: number | null }): FlyCoa
     modelTenthS,
     modelTenthUnits: coastDistance(a, b, cutSpeed, cutSpeed / 10),
   };
+}
+
+/**
+ * The spin-down distance in words: turns when the turns per unit are known (units rev or deg, or ticks with the encoder
+ * ticks per wheel turn), else the mechanism's own units said plainly ("encoder ticks", "inches").
+ */
+export function coastDistanceText(distance: number, units: string, ticksPerTurn: number | null): string {
+  if (!Number.isFinite(distance) || distance < 0) return 'an unknown distance';
+  const turnsPerUnit = units === 'rev' ? 1 : units === 'deg' ? 1 / 360 : units === 'ticks' && ticksPerTurn != null && ticksPerTurn > 0 ? 1 / ticksPerTurn : null;
+  if (turnsPerUnit != null) {
+    const turns = distance * turnsPerUnit;
+    const shown = turns < 10 ? Math.round(turns * 10) / 10 : Math.round(turns);
+    return `about ${shown.toLocaleString('en-US')} ${shown === 1 ? 'turn' : 'turns'}`;
+  }
+  const word = units === 'ticks' ? 'encoder ticks' : units === 'in' ? 'inches' : units;
+  const shown = distance < 10 ? Math.round(distance * 10) / 10 : Math.round(distance);
+  return `about ${shown.toLocaleString('en-US')} ${word}`;
 }
 
 // ------------------------------------------------------------------------------------------------ picking runs

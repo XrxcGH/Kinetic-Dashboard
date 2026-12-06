@@ -18,6 +18,7 @@ import {
   COAST_PHASE,
   DRIVE_PHASE,
   KP_ALPHA,
+  coastDistanceText,
   coastSpeed,
   crossingTime,
   flywheelCoast,
@@ -165,24 +166,59 @@ test('guards: volts not above kS, no ticks per unit, and no spin-up rows are ref
 
 // ------------------------------------------------------------------------------------------------ coast-down
 
-test('COAST: a·v + b·v² through the origin, and a spin-down readout near the plant and the measured times', () => {
-  const f = fixture('flywheel-coast-dt20.json');
-  const c = flywheelCoast(cardRun(f), { tpu: null });
+/** A COAST run of a wheel that slows by a·v + b·v² from v0 (units/s), as raw ticks/s at `tpu` ticks per unit. */
+function dragCoast(a, b, v0, tpu = 1, seconds = 12, dt = 0.02) {
+  const rows = [];
+  for (let t = 0; t <= seconds + 1e-9; t += dt) rows.push([t, 0, coastSpeed(a, b, v0, t) * tpu, COAST_PHASE]);
+  return synth(rows, 'COAST');
+}
+
+test('COAST: a·v + b·v² through the origin, and a spin-down readout near the model and the measured times', () => {
+  const [a, b, v0] = [0.3, 0.004, 100];
+  const c = flywheelCoast(dragCoast(a, b, v0), { tpu: null });
   assert.equal(c.ok, true, c.reason ?? '');
-  const tpu = f.params.ticksPerUnit;
-  near(c.cutSpeed, f.result.values.cutTps / tpu, 0.02, 'cut speed');
-  assert.ok(c.a > 0 && c.n >= 5 && c.n <= c.samples);
+  near(c.cutSpeed, v0, 0.001, 'cut speed');
+  near(c.a, a, 0.05, 'a');
+  near(c.b, b, 0.05, 'b');
+  assert.ok(c.n >= 5 && c.n <= c.samples);
   assert.ok(c.speedR2 > 0.95, `speed R² ${c.speedR2}`);
-  // the plant slows by viscous·v + coulomb (no squared term): its time to half speed, against the model
-  const { viscousPerS: kv, coulombRevPerS2: kc } = f.truth.coast;
-  const v0 = c.cutSpeed;
-  const truthTo = (v) => Math.log((kc + kv * v0) / (kc + kv * v)) / kv;
-  near(c.modelHalfS, truthTo(v0 / 2), 0.05, 'time to half speed');
-  near(c.modelTenthS, truthTo(v0 / 10), 0.1, 'time to a tenth');
+  near(c.modelHalfS, coastTime(a, b, v0, v0 / 2), 0.05, 'time to half speed');
+  near(c.modelTenthS, coastTime(a, b, v0, v0 / 10), 0.05, 'time to a tenth');
   assert.ok(c.measuredHalfS != null && c.measuredTenthS != null, 'the run coasted below a tenth');
   near(c.modelHalfS, c.measuredHalfS, 0.05, 'model against measured half');
   near(c.modelTenthS, c.measuredTenthS, 0.1, 'model against measured tenth');
   assert.ok(c.modelTenthUnits > 0);
+});
+
+test('COAST: a fitted b at or below 0 (rubbing friction, no drag) is refused with a reason and a next step, not shown', () => {
+  // the simulator's plant slows by viscous·v + coulomb (no squared term), so its fit comes out with b below 0
+  const f = fixture('flywheel-coast-dt20.json');
+  const c = flywheelCoast(cardRun(f), { tpu: null });
+  assert.equal(c.ok, false);
+  assert.equal(c.code, 'no-drag');
+  assert.ok(c.b <= 0, `b ${c.b}`);
+  assert.match(c.reason, /came out at or below 0/);
+  assert.match(c.reason, /Spin it up faster/);
+  const tpu = f.params.ticksPerUnit;
+  near(c.cutSpeed, f.result.values.cutTps / tpu, 0.02, 'cut speed (the measured times stay)');
+  assert.ok(c.measuredHalfS != null && c.measuredTenthS != null, 'the run coasted below a tenth');
+  // a wheel that slows at a steady rate (rubbing friction only): refused the same way
+  const rows = [];
+  for (let t = 0; t <= 9; t += 0.02) rows.push([t, 0, Math.max(0, 100 - 10 * t), COAST_PHASE]);
+  const rub = flywheelCoast(synth(rows, 'COAST'), { tpu: null });
+  assert.equal(rub.ok, false);
+  assert.equal(rub.code, 'no-drag');
+});
+
+test('the spin-down distance reads in turns when the turns per unit are known, else in plain units', () => {
+  assert.equal(coastDistanceText(260.7, 'rev', null), 'about 261 turns');
+  assert.equal(coastDistanceText(3.42, 'rev', null), 'about 3.4 turns');
+  assert.equal(coastDistanceText(1, 'rev', null), 'about 1 turn');
+  assert.equal(coastDistanceText(7200, 'deg', null), 'about 20 turns');
+  assert.equal(coastDistanceText(56000, 'ticks', 28), 'about 2,000 turns');
+  assert.equal(coastDistanceText(56000, 'ticks', null), 'about 56,000 encoder ticks');
+  assert.equal(coastDistanceText(52.4, 'in', null), 'about 52 inches');
+  assert.equal(coastDistanceText(NaN, 'rev', null), 'an unknown distance');
 });
 
 test('coastSpeed inverts coastTime, and crossingTime interpolates between samples', () => {
@@ -365,7 +401,8 @@ test('a lift has no flywheel card', () => {
 
 test('after a step and a coast: the values, verdicts as icon plus words, Use kV and kA, the heuristic kP card, and the spin-down', () => {
   const step = cardRun(fixture('flywheel-step-first-order-dt20.json'));
-  const coast = cardRun(fixture('flywheel-coast-dt20.json'));
+  // a wheel with drag (b > 0), in ticks/s at the flywheel's 28 ticks per turn
+  const coast = dragCoast(0.3, 0.004, 100, 28);
   const html = render(flywheel(), { [M.cardKey(NAME, 'charDynF')]: step, [M.cardKey(NAME, 'flyCoast')]: coast });
   assert.match(html, /From run 2: quick step forward\./);
   assert.match(html, /K \(steady speed per volt\)/);
@@ -380,8 +417,22 @@ test('after a step and a coast: the values, verdicts as icon plus words, Use kV 
   assert.match(html, /Heuristic kP: [\d.]+ V\/\(rev\/s\)\./);
   assert.match(html, /Use this kP/);
   assert.match(html, /data-mech-flyid-coast/);
-  assert.match(html, /slows to half speed in [\d.]+ s and to a tenth in [\d.]+ s, turning [\d.]+ rev on the way\. Measured: half speed in [\d.]+ s and a tenth in [\d.]+ s\./);
+  assert.match(html, /slows to half speed in [\d.]+ s and to a tenth in [\d.]+ s, making about [\d,.]+ turns on the way\. Measured: half speed in [\d.]+ s and a tenth in [\d.]+ s\./);
+  assert.doesNotMatch(html, /turning [\d.]+ (rev|ticks)/, 'turns, never "turning N ticks"');
   assert.match(html, /The model follows the measured spin-down: R²/);
+});
+
+test('a spin-down whose fit finds no drag shows no values: the reason as a Fail verdict, and the measured times', () => {
+  const coast = cardRun(fixture('flywheel-coast-dt20.json'));
+  const html = render(flywheel(), { [M.cardKey(NAME, 'flyCoast')]: coast });
+  assert.match(html, /data-mech-flyid-coast/);
+  assert.doesNotMatch(html, /data-mech-flyid-coast-values/, 'no a and b');
+  assert.doesNotMatch(html, /the model says/, 'no model times');
+  assert.match(html, /data-mech-flyid-readout="true" data-mech-flyid-measured/, 'the measured times are the readout');
+  assert.match(html, /role="img" aria-label="Fail:"/);
+  assert.match(html, /No spin-down values: The wheel slowed at an almost steady rate/);
+  assert.match(html, /data-mech-flyid-measured/);
+  assert.match(html, /Measured from [\d.]+ rev\/s with the power off: half speed in [\d.]+ s and a tenth in [\d.]+ s\./);
 });
 
 test('two sources get a picker named "Run to read"; the steady one is the default; values in use read In use', () => {

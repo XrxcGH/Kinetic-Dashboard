@@ -22,6 +22,7 @@ import {
   type TestClock,
   type TestSession,
   type TestSessionState,
+  type TestStartSpec,
   type TestTransport,
 } from './testSessionCore';
 
@@ -91,9 +92,30 @@ export function markGainChange(name: string, before: unknown, after: unknown, da
 
 const core: TestSession = createTestSession(transport, browserClock);
 
+/** CHECKS that only read the robot (nothing moves, nothing is tested): the Check step's Run mode read. */
+const READ_ONLY_CHECKS: ReadonlySet<string> = new Set(['runMode']);
+
+/**
+ * True for a start that only reads the robot (a CHECKS run whose checks are all read-only, such as the Run mode read):
+ * it is not a test, so it makes no "Test start" or end mark.
+ */
+export function isReadOnlyRun(spec: Pick<TestStartSpec, 'test' | 'params'>): boolean {
+  if (spec.test !== 'CHECKS') return false;
+  const checks = (spec.params as Record<string, unknown> | undefined)?.checks;
+  return Array.isArray(checks) && checks.length > 0 && checks.every((c) => typeof c === 'string' && READ_ONLY_CHECKS.has(c));
+}
+
+/** Whether the start being sent, and the run now (or last) under way, only read the robot. */
+let startingRead = false;
+let runIsRead = false;
+
 /** The session (actions and getSamples()); read its state with useTestSession. */
 export const testSession: TestSession = {
   ...core,
+  start(spec, opts) {
+    startingRead = isReadOnlyRun(spec);
+    return core.start(spec, opts);
+  },
   apply(target, value, kind) {
     const lt = performance.now();
     return core.apply(target, value, kind).then((r) => {
@@ -118,7 +140,13 @@ testSession.subscribe((s) => {
   // Test start and end marks from this session's own state changes (start commands and run ends).
   const prevRun = lastRun;
   lastRun = s;
-  for (const m of testMarksBetween(prevRun, s, performance.now(), testNameOf)) writeTuningMark(m, m.lt);
+  // A read (isReadOnlyRun) is not a test: its start and end write no mark; only a test start makes "Test start".
+  const prevRead = runIsRead;
+  if (s.phase === 'starting' && s.startedAt != null && s.startedAt !== prevRun.startedAt) runIsRead = startingRead;
+  for (const m of testMarksBetween(prevRun, s, performance.now(), testNameOf)) {
+    const read = m.data?.event === 'start' ? runIsRead : prevRead;
+    if (!read) writeTuningMark(m, m.lt);
+  }
   useTestSession.setState(s, true);
   const drive = isDriveTestActive(s);
   if (useRobot.getState().driveTuningActive !== drive) useRobot.getState().setDriveTuningActive(drive);

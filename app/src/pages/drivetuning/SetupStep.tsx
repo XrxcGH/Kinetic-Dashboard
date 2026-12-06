@@ -13,13 +13,15 @@ import { PathText } from '../../components/pageKit';
 import { errorText, listText, plural } from '../../lib/text';
 import { APPLIES_SHORT, factoryProblem, followerFactory, isProjectJson, TEAM_FOLLOWER_PROFILES, targetKey, valueText } from './applyModel';
 import { notify } from '../../components/toast';
+import { askConfirm } from '../../components/Modal';
 import { testSession, useTestSession } from '../../robot/testSession';
 import { pedro2Map, type Pedro2Mode } from '../../tuning/drive/profiles';
 import { CornerDiagram } from './CornerDiagram';
 import { initialSetup, previewCode, readProject, resolvedTargets, useDevices } from './driveData';
 import { drivePage, useDrivePage } from './pageStore';
 import type { DriveGate } from './pageState';
-import { ProfilePicker } from './ProfilePicker';
+import { ProfilePicker, profileLabel, profileSwitchLosses } from './ProfilePicker';
+import type { ProfileId } from '../../tuning/drive/targetMap';
 import { SafetyCard } from './SafetyCard';
 import {
   CORNER_LABELS,
@@ -106,6 +108,38 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
     } finally {
       setReading(false);
     }
+  };
+
+  // A pick by hand clears the old library's results and apply log (pageStore PROFILE_WORK): ask first when there is
+  // any.  The radio stays on the old library until the answer (it is controlled by the store).  The automatic choice in
+  // read() above does not ask: it runs only before a library is chosen or for another project folder.
+  const pickProfile = async (id: ProfileId) => {
+    const s = useDrivePage.getState();
+    if (s.profile === id) return;
+    const losses = profileSwitchLosses(s);
+    if (losses.length > 0) {
+      const ok = await askConfirm({
+        title: 'Switch the drive library?',
+        message: (
+          <>
+            <p>
+              Switching from {profileLabel(s.profile)} to {profileLabel(id)} clears this session's work for the old library:
+            </p>
+            <ul>
+              {losses.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+            <p>Values already saved in your code stay there.</p>
+          </>
+        ),
+        okLabel: 'Switch and clear',
+        danger: true,
+        focusCancel: true,
+      });
+      if (!ok) return;
+    }
+    drivePage.chooseProfile(id, testActive);
   };
 
   // Read the project once when the page opens with a folder set (desktop app).
@@ -211,7 +245,7 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
       </section>
 
       <section className="dt-card" aria-label="Drive library">
-        <ProfilePicker value={profile} detect={project?.detect ?? null} disabled={testActive} onPick={(id) => drivePage.chooseProfile(id, testActive)} />
+        <ProfilePicker value={profile} detect={project?.detect ?? null} disabled={testActive} onPick={(id) => void pickProfile(id)} />
       </section>
 
       {pedro2 && (

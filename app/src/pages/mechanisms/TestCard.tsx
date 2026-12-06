@@ -293,6 +293,13 @@ export function TestCard(p: TestCardProps) {
   const session = useTestSession((s) => s);
   const anyActive = isTestActive(session);
   const live = owner && anyActive;
+  // A card shows only its own run's status.  The status line (TestControls) reads the one shared session, so a card that
+  // did not run the last test, opened after it ended ("Finished coasting", "Stopped with Esc"), puts the session back to
+  // Ready; the run itself stays with the card that ran it (useMechCards.runs).  A latched fault stays until cleared.
+  const ended = session.phase === 'done' || session.phase === 'stopped';
+  useEffect(() => {
+    if (open && !owner && ended) testSession.reset();
+  }, [open, owner, ended]);
   const [text, setText] = useState<Record<string, string>>({});
   const inputs = p.inputs ?? [];
   const { values, problem } = readInputs(inputs, text);

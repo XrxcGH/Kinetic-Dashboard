@@ -9,6 +9,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { noSharp } from '../../scripts/esbuild-no-sharp.mjs';
 import { occtWasmPath, runSelfTest, unpackedPath, OCCT_FUNCTIONS } from '../../electron/cad/cadWorker.ts';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -199,9 +200,13 @@ test('the bundled CAD worker answers --selftest as Node', async (t) => {
     external: ['electron', 'occt-import-js'],
     logLevel: 'silent',
     logOverride: { 'empty-import-meta': 'silent' },
+    plugins: [noSharp],
   });
-  // occt-import-js's own JavaScript is about 95 KB; the worker alone is a few KB.
-  assert.ok(fs.statSync(outfile).size < 30_000, 'occt-import-js is not inlined into the bundle');
+  // The worker bundles its CAD code (about 1 MB with three and gltf-transform), but occt-import-js stays a require.
+  const text = fs.readFileSync(outfile, 'utf8');
+  assert.match(text, /\("occt-import-js"\)/, 'occt-import-js is required at run time');
+  assert.ok(!text.includes('var occtimportjs'), 'occt-import-js is not inlined into the bundle');
+  assert.ok(!/node_modules[\\/]sharp[\\/]/.test(text), 'sharp is replaced by the no-sharp stub');
   const r = spawnSync(process.execPath, [outfile, '--selftest'], {
     encoding: 'utf8',
     env: { ...process.env, NODE_PATH: path.join(APP, 'node_modules') },

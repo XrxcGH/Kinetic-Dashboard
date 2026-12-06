@@ -2,6 +2,7 @@
 // target). occt-import-js stays external: it is LGPL-2.1, so it ships as a separate, replaceable module, and its wasm
 // is listed in build.asarUnpack in package.json.
 import { build } from 'esbuild';
+import { noSharp } from './esbuild-no-sharp.mjs';
 
 const common = {
   bundle: true,
@@ -22,4 +23,5 @@ await build({
   entryPoints: ['electron/cad/cadWorker.ts'],
   outfile: 'dist-electron/cadWorker.js',
   logOverride: { 'empty-import-meta': 'silent' },
+  plugins: [noSharp],
 });

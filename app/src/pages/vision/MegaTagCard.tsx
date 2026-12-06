@@ -3,7 +3,7 @@
 // time chart of each pose's position error against odometry.  It says "MegaTag 2 needs the robot heading every frame"
 // when MegaTag 2 is missing while MegaTag 1 publishes.  The topics, frames, the stale rule, and the error math live in
 // megaTag.ts (pure); the error lines are laptop series in robot/history.ts, added while the card is on screen.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { pushSample } from '../../robot/history';
 import { useThrottledRobot } from '../../dashboard/widgetEnv';
@@ -200,6 +200,28 @@ function stateIcon(p: PoseReading): string {
   return '✕';
 }
 
+/**
+ * A topic name that wraps after each "/" when the row is narrow ("Field/" then "Limelight MT1"), and anywhere inside a
+ * part longer than the row, so it never clips.
+ */
+function TopicName({ name }: { name: string }) {
+  const parts = name.split('/');
+  return (
+    <>
+      {parts.map((part, i) => (
+        <Fragment key={i}>
+          {part}
+          {i < parts.length - 1 && (
+            <>
+              /<wbr />
+            </>
+          )}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 function LegendRow({ p }: { p: PoseReading }) {
   const stale = p.state === 'stale';
   return (
@@ -218,7 +240,7 @@ function LegendRow({ p }: { p: PoseReading }) {
           </span>
         </span>
         <span className="mono muted mt-topic" title={p.topic}>
-          {p.topic}
+          <TopicName name={p.topic} />
         </span>
       </span>
       <span className={`mt-state ${p.state}`}>

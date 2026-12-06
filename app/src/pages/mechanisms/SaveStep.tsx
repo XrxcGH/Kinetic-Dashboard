@@ -1530,7 +1530,9 @@ function AfterSave({
             ) : appliedAtSave.length ? (
               `${listText(appliedAtSave)} ${appliedAtSave.length === 1 ? 'was' : 'were'} applied live, then saved.`
             ) : (
-              'Nothing was applied live from this page this session.'
+              // Use these values and the fits change the setup's gains, which the Tune step sends to the robot without a
+              // live row (TuneStep useLoadedGains): say only what this line can know, the live rows.
+              'No gain was changed in a live gain row this session. Gains set with Use these values or a fit go to the robot while the Tune step is open with Mechanism Tuning running, and Save writes them to your code.'
             )}
           </Line>
           <Line level={anyWritten ? (changedSince ? 'warn' : 'ok') : 'todo'}>

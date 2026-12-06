@@ -144,7 +144,7 @@ A lift, arm, turret, or flywheel also gets **Measure automatically** and a flywh
 | Run | What moves | What it gives |
 |---|---|---|
 | **Run 1 of 3: slow ramp each way (quasistatic)** | The volts rise slowly in one direction, the mechanism coasts, then they rise slowly the other way. **Ramp rate** is 1 V/s by default (0.25 to 4). It stops near a soft limit or at the power cap. | Speed at each volt: kS and kV, and gravity gives kG. |
-| **Run 2 of 3: quick step up (dynamic)** | A sudden constant push. **Volts** (2 V by default, 4 V for a flywheel) and **Duration** (1 s, 2 s for a flywheel). On a lift, arm, or turret, Kinetic lowers the volts so it travels less than 40% of the way to the soft limit. | How fast it gathers speed: kA. |
+| **Run 2 of 3: quick step up (dynamic)** | A sudden constant push. **Volts** (4 V for a flywheel, 3.5 V for a lift or an arm, and 2 V for a turret) and **Duration** (1 s, 2 s for a flywheel). On a lift, arm, or turret, Kinetic lowers the volts so it travels less than 40% of the way to the soft limit. | How fast it gathers speed: kA. |
 | **Run 3 of 3: quick step down (dynamic)** | The same push the other way. A turret or flywheel says "forward" and "in reverse". | Both directions in the fit, so friction and gravity can be told apart. |
 
 Hold the button through each run; letting go, **Esc**, or **STOP** ends it, and every [safety guard](#safety) applies. Each run waits for the one before it ("Run the slow ramp first."), and each runs once until you press **Reset**, which forgets the runs so each can run again. The list under the title says, for each of the four parts, **Not run yet**, how many samples were used ("120 of 150 samples used"), or **No usable samples**.
