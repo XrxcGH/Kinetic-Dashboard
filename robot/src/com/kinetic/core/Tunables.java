@@ -38,6 +38,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * <p>Fields and classes may carry {@link KineticTunable}: its label, units, range, step, description, role, and
  * whileRunning flag are published with the field, and the range and whileRunning rules are enforced here (a set, save,
  * or revert that breaks them is refused with a readable message; a saved value outside the range is ignored at start).
+ *
+ * <p>An OpenCV {@code Scalar} field is published as {@code double[]} and a {@code Rect} as {@code int[]} (x, y, width,
+ * height), both with {@code fixedLength} 4; they are recognized by class name (Kinetic never depends on OpenCV), and a
+ * write replaces the field's object (VISION-TOOLS-SPEC §3.7).
  */
 public final class Tunables {
     public static final String FILE_NAME = "tunables.json";
@@ -872,9 +876,82 @@ public final class Tunables {
         if (t == String[].class) return "string[]";
         if (t == double[][].class) return "double[][]";
         if (t == int[][].class) return "int[][]";
+        // --- v2-ocv --- OpenCV Scalar and Rect, by class name, before the platform skip of isPlainClass (C10)
+        String n = t.getName();
+        if (OPENCV_SCALAR.equals(n)) return "double[]";
+        if (OPENCV_RECT.equals(n)) return "int[]";
+        // --- end v2-ocv ---
         if (isPlainClass(t)) return OBJECT;
         return null;
     }
+
+    // --- v2-ocv --- OpenCV Scalar and Rect tunables (VISION-TOOLS-SPEC §3.7): edited as fixed-length arrays
+    /** OpenCV's {@code Scalar}, matched by name (Kinetic never depends on OpenCV): edited as its {@code val}. */
+    static final String OPENCV_SCALAR = "org.opencv.core.Scalar";
+    /** OpenCV's {@code Rect}, matched by name: edited as {@code int[]} x, y, width, and height. */
+    static final String OPENCV_RECT = "org.opencv.core.Rect";
+    /** How many values a Scalar or a Rect has. */
+    static final int OPENCV_LENGTH = 4;
+
+    /**
+     * The fixed array length a field of type {@code t} is edited with: {@value #OPENCV_LENGTH} for an OpenCV Scalar or
+     * Rect, else 0 (any length). Allocates nothing.
+     */
+    static int fixedLength(Class<?> t) {
+        if (t == null) return 0;
+        String n = t.getName();
+        return OPENCV_SCALAR.equals(n) || OPENCV_RECT.equals(n) ? OPENCV_LENGTH : 0;
+    }
+
+    /**
+     * An OpenCV Scalar or Rect as the array it is edited as: a copy of the Scalar's {@code val}, or the Rect's
+     * {@code {x, y, width, height}}. Null when a member cannot be read.
+     */
+    private static Object openCvToArray(Object v) {
+        try {
+            Class<?> c = v.getClass();
+            if (OPENCV_SCALAR.equals(c.getName())) {
+                Object val = c.getField("val").get(v);
+                return val instanceof double[] ? ((double[]) val).clone() : null;
+            }
+            return new int[]{c.getField("x").getInt(v), c.getField("y").getInt(v), c.getField("width").getInt(v),
+                    c.getField("height").getInt(v)};
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
+     * Converts a JSON array to a new OpenCV Scalar or Rect (the write replaces the field's object). A length other than
+     * {@value #OPENCV_LENGTH} is refused. Throws IllegalArgumentException with a readable message.
+     */
+    private static Object openCvFromJson(Class<?> t, Object v, String id) {
+        boolean scalar = OPENCV_SCALAR.equals(t.getName());
+        if (!(v instanceof List)) throw new IllegalArgumentException(id + " needs an array, not " + describe(v));
+        int n = ((List<?>) v).size();
+        if (n != OPENCV_LENGTH) {
+            throw new IllegalArgumentException(id + " needs exactly " + OPENCV_LENGTH + " values ("
+                    + (scalar ? "an OpenCV Scalar" : "x, y, width, and height of an OpenCV Rect") + "), not " + n);
+        }
+        Object arr = convert(scalar ? double[].class : int[].class, v, id);
+        try {
+            Object o;
+            if (scalar) {
+                o = t.getConstructor(double[].class).newInstance(new Object[]{arr}); // copies the 4 values into val
+            } else {
+                int[] a = (int[]) arr;
+                o = t.getConstructor().newInstance();
+                t.getField("x").setInt(o, a[0]);
+                t.getField("y").setInt(o, a[1]);
+                t.getField("width").setInt(o, a[2]);
+                t.getField("height").setInt(o, a[3]);
+            }
+            return o;
+        } catch (Throwable ex) {
+            throw new IllegalArgumentException("Cannot write " + id + ": " + ex);
+        }
+    }
+    // --- end v2-ocv ---
 
     /**
      * True for a class whose public fields can be walked as a nested group: not a primitive, array, enum, interface,
@@ -946,6 +1023,7 @@ public final class Tunables {
     /** The first number in v (a number or a nested array of numbers) outside [min, max], formatted; null if none. */
     static String firstOutside(Object v, double min, double max) {
         if (v == null) return null;
+        if (fixedLength(v.getClass()) > 0) return firstOutside(openCvToArray(v), min, max); // v2-ocv
         if (v instanceof Number) {
             double d = ((Number) v).doubleValue();
             return d < min || d > max ? fmt(d) : null;
@@ -1003,6 +1081,7 @@ public final class Tunables {
     }
 
     static Object deepCopy(Object v) {
+        if (v != null && fixedLength(v.getClass()) > 0) return openCvToArray(v); // v2-ocv: as its array
         if (v == null || !v.getClass().isArray()) return v;
         int n = Array.getLength(v);
         Object out = Array.newInstance(v.getClass().getComponentType(), n);
@@ -1114,6 +1193,8 @@ public final class Tunables {
                 "type", e.type, "value", new Json.Raw(curJson), "defaultValue", new Json.Raw(e.defaultJson),
                 "saved", saved.containsKey(e.id), "modified", !curJson.equals(e.defaultJson), "source", e.source);
         if (e.enumValues != null) m.put("enumValues", e.enumValues);
+        int fixed = fixedLength(e.field.getType()); // v2-ocv
+        if (fixed > 0) m.put("fixedLength", fixed);
         if (e.readOnly) {
             m.put("readOnly", true);
             m.put("readOnlyReason", e.readOnlyReason);
@@ -1244,6 +1325,7 @@ public final class Tunables {
             }
             throw new IllegalArgumentException(id + " needs one of " + names + ", not " + describe(v));
         }
+        if (fixedLength(t) > 0) return openCvFromJson(t, v, id); // v2-ocv: a new Scalar or Rect
         if (t.isArray()) {
             if (!(v instanceof List)) throw new IllegalArgumentException(id + " needs an array, not " + describe(v));
             List<Object> l = (List<Object>) v;
