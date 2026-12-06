@@ -10,6 +10,9 @@
 //   - "You changed this in code": the code differs from lastWritten and from the new value, so it is kept by default.
 // Pure (no fs, no Electron): electron/ipc/source.ts reads and writes the files; tests/javaPatterns.test.mjs runs this
 // module directly with Node's type stripping (so runtime imports carry the .ts suffix, and shared types are type-only).
+// Kotlin files (INTEROP-SPEC §6.8, T25): applyTargetEdits(..., { language: 'kotlin' }) locates properties through
+// kotlinSource.ts and writes the field, constructor or factory argument, enum, and call shapes; the FTCLib and
+// SolversLib patterns of INTEROP-SPEC §4.7 are entries at the end of this file (FTCLIB_PATTERNS, ftclibTarget).
 import type { ArgStep, TargetEdit, TargetEditResult, TargetShape, ValueSite } from '../../shared/ipc';
 import { plural } from '../../shared/plural.ts';
 import {
@@ -28,6 +31,20 @@ import {
   tokenize,
 } from './javaSource.ts';
 import type { Body, FieldDecl, Tok } from './javaSource.ts';
+import {
+  constValMessage,
+  findKotlinChain,
+  findStaticProp,
+  formatKotlinScalar,
+  hasKotlinTemplate,
+  instancePropMessage,
+  kotlinFileBase,
+  kotlinJvmName,
+  kotlinString,
+  listKotlinProps,
+  tokenizeKotlin,
+} from './kotlinSource.ts';
+import type { KotlinBody, KotlinProp } from './kotlinSource.ts';
 
 /** The marker of the dated comment line Kinetic keeps above a value it wrote (rule 8). */
 export const KINETIC_COMMENT = '// Kinetic: ';
@@ -39,6 +56,21 @@ const DEFAULT_DIRECTION_ENUM = 'DcMotorSimple.Direction';
 type Status = TargetEditResult['status'];
 type Value = TargetEdit['value'];
 type Base = ReturnType<typeof classifyType>['base'];
+
+/**
+ * Picks one call among several of the same name: the call whose argument `index` is `value` (a number compares by
+ * value, so 24 matches 24.0; text compares as code).  The FTCLib `lut.add(x, y)` rows are found by their x this way.
+ * An optional property of the callArgs shape and of a call site; a shape without it behaves exactly as before.
+ */
+export interface CallMatch {
+  index: number;
+  value: number | string;
+}
+type CallSite = Extract<ValueSite, { at: 'call' }> & { match?: CallMatch };
+type CallArgsShape = Extract<TargetShape, { kind: 'callArgs' }> & { match?: CallMatch };
+
+/** The language of the file a writer edits. */
+export type SourceLanguage = 'java' | 'kotlin';
 
 // ------------------------------------------------------------------------------------------------
 // Input checks (the renderer's arguments; a bad request throws, so the page shows one clear error)
@@ -95,11 +127,23 @@ function checkSite(v: unknown, what: string): ValueSite {
       return o.configType === undefined ? { at: 'configVar' } : { at: 'configVar', configType: checkQualified(o.configType, `${what}.configType`) };
     case 'assignment':
       return { at: 'assignment', method: checkOptIdent(o.method, `${what}.method`) };
-    case 'call':
-      return { at: 'call', receiver: checkOptIdent(o.receiver, `${what}.receiver`), index: checkIndex(o.index, `${what}.index`) };
+    case 'call': {
+      const site: CallSite = { at: 'call', receiver: checkOptIdent(o.receiver, `${what}.receiver`), index: checkIndex(o.index, `${what}.index`) };
+      if (o.match !== undefined) site.match = checkMatch(o.match, `${what}.match`);
+      return site;
+    }
     default:
       fail(`${what}.at`, 'must be field, configVar, assignment, or call');
   }
+}
+
+function checkMatch(v: unknown, what: string): CallMatch {
+  if (!v || typeof v !== 'object') fail(what, 'is not an object');
+  const o = v as Record<string, unknown>;
+  const index = checkIndex(o.index, `${what}.index`);
+  if (typeof o.value === 'number' && Number.isFinite(o.value)) return { index, value: o.value };
+  if (typeof o.value === 'string' && o.value.trim() && !/[\r\n;]/.test(o.value)) return { index, value: o.value.trim() };
+  fail(`${what}.value`, 'must be a finite number or one line of code');
 }
 
 function checkShape(v: unknown, what: string): TargetShape {
@@ -141,8 +185,11 @@ function checkShape(v: unknown, what: string): TargetShape {
       };
     case 'lineReplace':
       return { kind, site: checkSite(o.site, `${what}.site`) };
-    case 'callArgs':
-      return { kind, receiver: checkOptIdent(o.receiver, `${what}.receiver`), index: checkIndex(o.index, `${what}.index`), path: checkPath(o.path, `${what}.path`) };
+    case 'callArgs': {
+      const shape: CallArgsShape = { kind, receiver: checkOptIdent(o.receiver, `${what}.receiver`), index: checkIndex(o.index, `${what}.index`), path: checkPath(o.path, `${what}.path`) };
+      if (o.match !== undefined) shape.match = checkMatch(o.match, `${what}.match`);
+      return shape;
+    }
     case 'getterSet':
       return { kind, getter: checkIdent(o.getter, `${what}.getter`) };
     case 'builderCall':
@@ -199,6 +246,10 @@ interface Ctx {
   src: string;
   toks: Tok[];
   eol: string;
+  /** A Kotlin file: tokens from tokenizeKotlin, properties from kotlinSource.ts, calls without `new`. */
+  kotlin?: boolean;
+  fileBase?: string;
+  jvmName?: string;
 }
 
 function nextCode(toks: Tok[], i: number): number {
@@ -325,9 +376,9 @@ function callAt(toks: Tok[], a: number, b: number): CallInfo | null {
   return { isNew, segs: q.segs, open, close };
 }
 
-function callMatches(c: CallInfo, want: string): boolean {
+function callMatches(c: CallInfo, want: string, kotlin = false): boolean {
   const w = callSegs(want);
-  return c.isNew === w.isNew && suffixMatch(c.segs, w.segs);
+  return (kotlin || c.isNew === w.isNew) && suffixMatch(c.segs, w.segs);
 }
 
 type Kind = 'literal' | 'name' | 'expr';
@@ -599,9 +650,25 @@ function locateAssignment(ctx: Ctx, body: Body, chain: string[], member: string,
 
 const NOT_A_DECL_BEFORE = new Set(['return', 'new', 'throw', 'else', 'case', 'yield', 'assert']);
 
-function locateCall(ctx: Ctx, body: Body, member: string, receiver: string | undefined, index: number, cls: string): Loc | Miss {
+/** The argument at match.index of the call open..close is match.value. */
+function argMatches(ctx: Ctx, open: number, close: number, match: CallMatch): boolean {
+  const args = splitArgs(ctx.toks, open, close);
+  if (match.index >= args.length) return false;
+  const text = rangeText(ctx, args[match.index][0], args[match.index][1]);
+  if (typeof match.value === 'number') {
+    const n = parseJavaNumber(text);
+    return !Number.isNaN(n) && sameValue(n, match.value);
+  }
+  return squash(text) === squash(match.value);
+}
+
+function matchText(match: CallMatch): string {
+  return typeof match.value === 'number' ? formatUntyped(match.value).replace(/\.0$/, '') : match.value;
+}
+
+function locateCall(ctx: Ctx, body: Body, member: string, receiver: string | undefined, index: number, cls: string, match?: CallMatch): Loc | Miss {
   const { toks } = ctx;
-  const hits: { anchor: number; open: number; close: number }[] = [];
+  let hits: { anchor: number; open: number; close: number }[] = [];
   for (let i = body.open + 1; i < body.close; i++) {
     if (toks[i].k !== 'id' || toks[i].v !== member) continue;
     const open = nextCode(toks, i);
@@ -616,12 +683,18 @@ function locateCall(ctx: Ctx, body: Body, member: string, receiver: string | und
       while (tv(toks, prevCode(toks, anchor)) === '.') anchor = prevCode(toks, prevCode(toks, anchor));
     } else {
       if (receiver) continue;
-      if (toks[p]?.k === 'id' && !NOT_A_DECL_BEFORE.has(toks[p].v)) continue; // a declaration: void member(...)
+      if (ctx.kotlin) {
+        if (tv(toks, p) === 'fun') continue; // a declaration: fun member(...)
+      } else if (toks[p]?.k === 'id' && !NOT_A_DECL_BEFORE.has(toks[p].v)) continue; // a declaration: void member(...)
       if (tv(toks, p) === '>' || tv(toks, p) === ']') continue;
     }
     hits.push({ anchor, open, close: matchBracket(toks, open) });
   }
-  const name = `${receiver ? receiver + '.' : ''}${member}(...)`;
+  let name = `${receiver ? receiver + '.' : ''}${member}(...)`;
+  if (match) {
+    hits = hits.filter((h) => argMatches(ctx, h.open, h.close, match));
+    name = `${name} with argument ${match.index + 1} = ${matchText(match)}`;
+  }
   if (!hits.length) return { status: 'missing', error: `No call ${name} in class ${cls}` };
   if (hits.length > 1) return { status: 'manual', error: `${name} is called ${hits.length} times in class ${cls}; Kinetic cannot tell which one counts` };
   const h = hits[0];
@@ -630,8 +703,38 @@ function locateCall(ctx: Ctx, body: Body, member: string, receiver: string | und
   return { a: args[index][0], b: args[index][1], anchor: h.anchor, end: statementEnd(toks, h.close) };
 }
 
+/** A KotlinProp in the FieldDecl form finish() and modeFor() read (type '' = unknown: written as an untyped literal). */
+function propAsField(p: KotlinProp): FieldDecl {
+  return {
+    name: p.name, nameTok: p.nameTok, stmtStart: p.stmtStart, stmtEnd: p.stmtEnd, modifiers: p.modifiers, type: p.type,
+    eqTok: p.eqTok, initStart: p.initStart, initEnd: p.initEnd,
+  };
+}
+
+/** A Kotlin property: static = in an object, a companion object, or the top of the file; instance = in a class. */
+function locateKotlinField(ctx: Ctx, body: KotlinBody, member: string, wantStatic: boolean | undefined, cls: string): Loc | Miss {
+  const { src, toks } = ctx;
+  const inClass = body.kind === 'class' ? listKotlinProps(src, toks, body).find((p) => p.name === member) : undefined;
+  const stat = findStaticProp(src, toks, body, member);
+  const staticProp = stat && !stat.instance ? stat.prop : undefined;
+  let prop: KotlinProp | undefined;
+  if (wantStatic === true) {
+    if (!staticProp && inClass) return { status: 'missing', error: instancePropMessage(member, cls) };
+    prop = staticProp;
+  } else if (wantStatic === false) {
+    if (!inClass && staticProp) return { status: 'missing', error: `${member} in ${cls} is in an object or a companion object, not an instance property` };
+    prop = inClass;
+  } else prop = inClass ?? staticProp;
+  if (!prop) return { status: 'missing', error: `No property ${member} in ${cls}` };
+  // A val is written like Java's static final (source only, DRIVE-TUNING-SPEC §5.6); a const val never is (INTEROP §6.8).
+  if (prop.modifiers.includes('const')) return { status: 'manual', error: constValMessage(member) };
+  if (prop.eqTok < 0) return { status: 'missing', error: `${member} in ${cls} has no value (= ...) to change` };
+  return { a: prop.initStart, b: prevCode(toks, prop.initEnd), anchor: prop.stmtStart, end: prop.stmtEnd, field: propAsField(prop) };
+}
+
 function locateSite(ctx: Ctx, body: Body, chain: string[], member: string, site: ValueSite): Loc | Miss {
   const cls = chain.join('.');
+  if (ctx.kotlin && site.at === 'field') return locateKotlinField(ctx, body as KotlinBody, member, site.static, cls);
   switch (site.at) {
     case 'field':
       return locateField(ctx, body, member, site.static, cls);
@@ -640,7 +743,7 @@ function locateSite(ctx: Ctx, body: Body, chain: string[], member: string, site:
     case 'assignment':
       return locateAssignment(ctx, body, chain, member, site.method, cls);
     case 'call':
-      return locateCall(ctx, body, member, site.receiver, site.index, cls);
+      return locateCall(ctx, body, member, site.receiver, site.index, cls, (site as CallSite).match);
   }
 }
 
@@ -650,7 +753,7 @@ function drill(ctx: Ctx, loc: Loc, path: ArgStep[] | undefined): Loc | Miss {
   for (const step of path ?? []) {
     const c = callAt(ctx.toks, a, b);
     const current = rangeText(ctx, a, b);
-    if (!c || !callMatches(c, step.call)) {
+    if (!c || !callMatches(c, step.call, ctx.kotlin)) {
       const k = kindOf(ctx, a, b);
       return {
         status: k === 'name' ? 'reference' : 'manual',
@@ -723,8 +826,14 @@ function decide(ctx: Ctx, loc: Loc, mode: Mode, value: Value, defaults: string[]
   }
 
   checkValueType(mode, kind === 'literal' ? literalValue(curText) : null, value);
-  const format = (orig?: string) => (mode.m === 'typed' ? formatScalar(mode.base, value, orig, mode.typeName) : formatUntyped(value, orig));
-  const literal = mode.m === 'typed' ? isLiteral(mode.base, curText) && kind !== 'name' : kind === 'literal';
+  const format = (orig?: string) =>
+    mode.m === 'typed'
+      ? (ctx.kotlin ? formatKotlinScalar : formatScalar)(mode.base, value, orig, mode.typeName)
+      : ctx.kotlin && typeof value === 'string'
+        ? kotlinString(value)
+        : formatUntyped(value, orig);
+  const literal =
+    (mode.m === 'typed' ? isLiteral(mode.base, curText) && kind !== 'name' : kind === 'literal') && !(ctx.kotlin && hasKotlinTemplate(curText));
   if (literal) return { kind: 'write', text: format(curText), cur: literalValue(curText) };
   if (isDefault) return { kind: 'write', text: format(), cur: null, warning: replacedDefault };
   if (kind === 'name') return { kind: 'reference', error: `The code uses the constant ${curText.trim()} here; Kinetic never writes over a reference` };
@@ -777,6 +886,7 @@ function modeFor(shape: TargetShape, loc: Loc): Mode {
     case 'staticField':
     case 'instanceField':
       if (!shape.path?.length && loc.field) {
+        if (loc.field.type === '') return { m: 'literal' }; // a Kotlin property with no type and no literal value
         const { base, dims, typeName } = classifyType(loc.field.type);
         if (dims > 0) throw new Error(`${loc.field.name} is an array; write it from the Tunables page`);
         return base === 'enum' ? { m: 'enum', enumType: typeName } : { m: 'typed', base, typeName };
@@ -815,8 +925,12 @@ function siteOf(shape: TargetShape): ValueSite | null {
       return { at: 'configVar', configType: shape.configType };
     case 'constructorAssignment':
       return { at: 'assignment', method: shape.method };
-    case 'callArgs':
-      return { at: 'call', receiver: shape.receiver, index: shape.index };
+    case 'callArgs': {
+      const site: CallSite = { at: 'call', receiver: shape.receiver, index: shape.index };
+      const match = (shape as CallArgsShape).match;
+      if (match) site.match = match;
+      return site;
+    }
     case 'constructorArgs':
     case 'factoryArgs':
     case 'piecewiseLocal':
@@ -1139,7 +1253,12 @@ function planEdit(ctx: Ctx, file: string, original: TargetEdit): Plan {
       res.manualText = shape.kind === 'getterSet' ? `${shape.getter}().set(${previewValue(edit)});` : `.${edit.member}(${previewValue(edit)})`;
       return { result: res, repls: [], region: [0, 0] };
     }
-    const body = findClassChain(ctx.toks, edit.classChain);
+    if (ctx.kotlin && !kotlinWrites(shape)) {
+      res.status = 'manual';
+      res.error = 'Kinetic does not write this kind of value in Kotlin files yet; edit it by hand';
+      return { result: res, repls: [], region: [0, 0] };
+    }
+    const body = ctx.kotlin ? findKotlinChain(ctx.toks, edit.classChain, ctx.fileBase, ctx.jvmName) : findClassChain(ctx.toks, edit.classChain);
     if (!body) return missPlan(ctx, res, { status: 'missing', error: `No class ${edit.classChain.join('.')} in this file` });
     if (shape.kind === 'setDirection') return planSetDirection(ctx, edit, res, body, shape);
     const site = siteOf(shape)!;
@@ -1154,6 +1273,23 @@ function planEdit(ctx: Ctx, file: string, original: TargetEdit): Plan {
     res.ok = false;
     res.error = e instanceof Error ? e.message : String(e);
     return { result: res, repls: [], region: [0, 0] };
+  }
+}
+
+/** The shapes the Kotlin mode writes: fields, constructor and factory arguments, enums, and calls (field or call sites). */
+function kotlinWrites(shape: TargetShape): boolean {
+  switch (shape.kind) {
+    case 'staticField':
+    case 'instanceField':
+    case 'callArgs':
+      return true;
+    case 'constructorArgs':
+    case 'factoryArgs':
+    case 'enumConstant':
+    case 'encoderConstant':
+      return shape.site.at === 'field' || shape.site.at === 'call';
+    default:
+      return false;
   }
 }
 
@@ -1174,9 +1310,13 @@ const sameRepl = (x: Repl, y: Repl) => x.s === y.s && x.e === y.e && x.text === 
  * Applies target edits to one Java file's text (every edit's `file` is this file).  Returns the new text and one result
  * per edit, in order (`file` = the given path, baseHash '' for the caller to fill).  Pure; never throws for a target
  * problem (that is the result's status), only for a malformed edit the input check would have refused.
+ * opts.language 'kotlin': the file is Kotlin (INTEROP-SPEC §6.8); shapes the Kotlin mode does not write are manual.
  */
-export function applyTargetEdits(src: string, file: string, edits: TargetEdit[]): { text: string; results: TargetEditResult[] } {
-  const ctx: Ctx = { src, toks: tokenize(src), eol: detectEol(src) };
+export function applyTargetEdits(src: string, file: string, edits: TargetEdit[], opts: { language?: SourceLanguage } = {}): { text: string; results: TargetEditResult[] } {
+  const kotlin = opts.language === 'kotlin';
+  const ctx: Ctx = kotlin
+    ? { src, toks: tokenizeKotlin(src), eol: detectEol(src), kotlin, fileBase: kotlinFileBase(file), jvmName: kotlinJvmName(src) }
+    : { src, toks: tokenize(src), eol: detectEol(src) };
   const lastOf = new Map<string, number>();
   edits.forEach((e, i) => lastOf.set(targetKey(e), i));
   const plans: Plan[] = [];
@@ -1231,4 +1371,96 @@ export function applyTargetEdits(src: string, file: string, edits: TargetEdit[])
     res.after = out.slice(a, b);
   }
   return { text: out, results: plans.map((p) => p.result) };
+}
+
+// ------------------------------------------------------------------------------------------------
+// FTCLib and SolversLib patterns (INTEROP-SPEC §4.7 "Write to code" row and §6.8, T25)
+// ------------------------------------------------------------------------------------------------
+// The two libraries share these member names (packages com.arcrobotics.ftclib and com.seattlesolvers.solverslib), so
+// one entry serves both.  Each entry is a writer shape above, never a second copy of the engine: Drive Tuning and
+// Mechanisms (MECHANISM-TOOLS-SPEC T34, path C) build their TargetEdits with ftclibTarget and send them through
+// source.writeTargets unchanged.  InterpLUT's get() throws at the table ends, so Kinetic only writes lut.add rows and
+// never calls get().
+
+/** The ids of the FTCLib and SolversLib writer patterns. */
+export type FtcLibPatternId = 'setVeloCoefficients' | 'setFeedforwardCoefficients' | 'setPositionCoefficient' | 'pidfController' | 'lutAdd';
+
+export interface FtcLibPattern {
+  id: FtcLibPatternId;
+  /** How the code reads (Java; Kotlin drops `new`). */
+  form: string;
+  /** The libraries whose classes use these names. */
+  libraries: readonly ('ftclib' | 'solverslib')[];
+  /** The value names in argument order; lutAdd's x is the row key (opts.key), and only y is written. */
+  args: readonly string[];
+}
+
+const BOTH = ['ftclib', 'solverslib'] as const;
+
+export const FTCLIB_PATTERNS: readonly FtcLibPattern[] = [
+  { id: 'setVeloCoefficients', form: 'motor.setVeloCoefficients(kP, kI, kD)', libraries: BOTH, args: ['kP', 'kI', 'kD'] },
+  { id: 'setFeedforwardCoefficients', form: 'motor.setFeedforwardCoefficients(kS, kV, kA)', libraries: BOTH, args: ['kS', 'kV', 'kA'] },
+  { id: 'setPositionCoefficient', form: 'motor.setPositionCoefficient(kP)', libraries: BOTH, args: ['kP'] },
+  { id: 'pidfController', form: 'new PIDFController(kP, kI, kD, kF)', libraries: BOTH, args: ['kP', 'kI', 'kD', 'kF'] },
+  { id: 'lutAdd', form: 'lut.add(x, y)', libraries: BOTH, args: ['x', 'y'] },
+];
+
+/** Where an FTCLib value is and what to write there. */
+export interface FtcLibTargetOptions {
+  /** The .java or .kt file, relative to the project folder or absolute inside it. */
+  file: string;
+  /** Outer class first. */
+  classChain: string[];
+  /** Which value of the pattern (one of its args; lutAdd writes only y). */
+  arg: string;
+  value: number;
+  /** The motor variable of a setter, or the table variable of lut.add (absent: a call with no receiver). */
+  receiver?: string;
+  /** pidfController: the field (or the variable assigned in `method`) that holds the controller. */
+  holder?: string;
+  /** pidfController: the method or constructor that assigns the holder (absent: the field's own initializer). */
+  method?: string;
+  /** lutAdd: the row's x, which picks the one lut.add(x, ...) call to change. */
+  key?: number;
+  id?: string;
+  lastWritten?: number;
+  comment?: string;
+  ownership?: TargetEdit['ownership'];
+}
+
+/** The pattern entry with this id. */
+export function ftclibPattern(id: FtcLibPatternId): FtcLibPattern {
+  const p = FTCLIB_PATTERNS.find((x) => x.id === id);
+  if (!p) throw new Error(`No FTCLib pattern ${JSON.stringify(id)}`);
+  return p;
+}
+
+/** A TargetEdit for one value of an FTCLib or SolversLib pattern (for source.writeTargets). */
+export function ftclibTarget(id: FtcLibPatternId, o: FtcLibTargetOptions): TargetEdit {
+  const p = ftclibPattern(id);
+  const index = p.args.indexOf(o.arg);
+  if (index < 0 || (id === 'lutAdd' && o.arg !== 'y')) {
+    throw new Error(`${p.form}: the value must be ${id === 'lutAdd' ? 'y (x is the row key)' : p.args.join(', ')}`);
+  }
+  let member: string;
+  let shape: TargetShape;
+  if (id === 'pidfController') {
+    if (!o.holder) throw new Error(`${p.form}: holder (the field or variable that holds the controller) is required`);
+    member = o.holder;
+    shape = { kind: 'constructorArgs', site: o.method ? { at: 'assignment', method: o.method } : { at: 'field' }, path: [{ call: 'new PIDFController', index }] };
+  } else if (id === 'lutAdd') {
+    if (o.key === undefined || !Number.isFinite(o.key)) throw new Error(`${p.form}: key (the row's x) is required`);
+    member = 'add';
+    const s: CallArgsShape = { kind: 'callArgs', receiver: o.receiver, index, match: { index: 0, value: o.key } };
+    shape = s;
+  } else {
+    member = id;
+    shape = { kind: 'callArgs', receiver: o.receiver, index };
+  }
+  const edit: TargetEdit = { file: o.file, classChain: [...o.classChain], member, shape, value: o.value };
+  if (o.id !== undefined) edit.id = o.id;
+  if (o.lastWritten !== undefined) edit.lastWritten = o.lastWritten;
+  if (o.comment !== undefined) edit.comment = o.comment;
+  if (o.ownership !== undefined) edit.ownership = o.ownership;
+  return edit;
 }

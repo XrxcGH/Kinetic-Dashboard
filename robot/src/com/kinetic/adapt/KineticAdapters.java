@@ -166,6 +166,10 @@ public final class KineticAdapters {
     /** Members of one Follower class. Pedro 3: pose(), velocity(), currentPath(); Pedro 1/2: getPose(), ... */
     private static final class PedroAccess {
         final Method pose, velocity, angularVelocity, path;
+        /** The target pose: Pedro 3 {@code closestPose()}, Pedro 1/2 {@code getClosestPose()} (a Pose or a PathPoint). */
+        final Method target;
+        /** Pedro 2 {@code getClosestPointHeadingGoal()}: the heading the follower drives to at the closest point. */
+        final Method targetHeading;
         final String key;
 
         PedroAccess(Class<?> c) {
@@ -174,9 +178,82 @@ public final class KineticAdapters {
             velocity = Reflect.method(c, 0, "velocity", "getVelocity");
             angularVelocity = Reflect.method(c, "getAngularVelocity", 0);
             path = Reflect.method(c, 0, "currentPath", "getCurrentPath");
+            Method t = Reflect.method(c, 0, PEDRO_TARGET);
+            target = t != null && !t.getReturnType().isPrimitive() ? t : null;
+            Method th = Reflect.method(c, 0, PEDRO_TARGET_HEADING);
+            targetHeading = th != null && th.getReturnType() == double.class ? th : null;
             if (pose == null) Reflect.note(key, key + " has no pose() or getPose(); nothing published");
+            else if (target == null) {
+                Reflect.note(key + ":target", key + " has no closestPose() or getClosestPose(); the target pose is not"
+                        + " published");
+            }
         }
     }
+
+    // --- i2-dash2 --- Pedro target pose (INTEROP-SPEC §4.4)
+    /** Follower members probed in order for the target pose: Pedro 3, then Pedro 1.x and 2.x. */
+    private static final String[] PEDRO_TARGET = {"closestPose", "getClosestPose"};
+    /** Follower members probed for the heading goal at the closest point (Pedro 2.x). */
+    private static final String[] PEDRO_TARGET_HEADING = {"getClosestPointHeadingGoal"};
+    /** Inner pose of a closest-point object without x and y (Pedro 2.x {@code PathPoint.getPose()}); NO_METHOD = none. */
+    private static final ConcurrentHashMap<Class<?>, Method> PEDRO_TARGET_POSES = new ConcurrentHashMap<Class<?>, Method>();
+
+    /** {@code Field/<poseName>Target} (role targetPose, frame pedro) and its reused value buffer. */
+    private static final class PedroTarget {
+        final Out.Slot slot;
+        final double[] v = new double[3];
+
+        PedroTarget(String poseName) {
+            slot = Out.arraySlot(Out.FIELD_PREFIX + poseName + "Target", "pose",
+                    Out.meta("role", com.kinetic.KineticRoles.TARGET_POSE, "group", poseName, "frame", "pedro"));
+        }
+    }
+
+    private static final ConcurrentHashMap<String, PedroTarget> PEDRO_TARGETS = new ConcurrentHashMap<String, PedroTarget>();
+
+    /**
+     * Publishes the follower's target pose (the closest point on its current path) as {@code Field/<poseName>Target}.
+     * Called only while the follower has a path. A closest-point object without x and y is read through its own
+     * {@code getPose()} or {@code pose()}; the heading is Pedro 2's heading goal when the follower has one, else the
+     * target's own heading. Allocates nothing when the target did not move (the follower's own getters may).
+     */
+    private static void publishPedroTarget(Object follower, PedroAccess a, String poseName) {
+        Object r = Reflect.invoke(follower, a.target, NO_ARGS, a.key);
+        if (r == null) return;
+        Triple t = pose(r.getClass());
+        if (!t.hasXY()) {
+            Class<?> rc = r.getClass();
+            Method inner = PEDRO_TARGET_POSES.get(rc);
+            if (inner == null) {
+                inner = Reflect.method(rc, 0, "getPose", "pose");
+                if (inner == null || inner.getReturnType().isPrimitive()) {
+                    inner = NO_METHOD;
+                    Reflect.note(a.key + ":target-pose", a.key + ": " + rc.getName() + " has no x, y, getPose(), or"
+                            + " pose(); the target pose is not published");
+                }
+                PEDRO_TARGET_POSES.putIfAbsent(rc, inner);
+            }
+            if (inner == NO_METHOD) return;
+            r = Reflect.invoke(r, inner, NO_ARGS, a.key);
+            if (r == null) return;
+            t = pose(r.getClass());
+            if (!t.hasXY()) return;
+        }
+        double x = t.x(r), y = t.y(r);
+        double h = a.targetHeading != null ? Reflect.invokeDouble(follower, a.targetHeading, a.key) : t.h(r);
+        if (Double.isNaN(x) || Double.isNaN(y) || Double.isNaN(h)) return;
+        PedroTarget out = PEDRO_TARGETS.get(poseName);
+        if (out == null) {
+            PedroTarget n = new PedroTarget(poseName);
+            out = PEDRO_TARGETS.putIfAbsent(poseName, n);
+            if (out == null) out = n;
+        }
+        out.v[0] = x;
+        out.v[1] = y;
+        out.v[2] = h;
+        out.slot.put(out.v, 3);
+    }
+    // --- end i2-dash2 ---
 
     private static final ConcurrentHashMap<Class<?>, PedroAccess> PEDRO = new ConcurrentHashMap<Class<?>, PedroAccess>();
     /** Pedro paths: Pedro 3 {@code get(double t)}, Pedro 1/2 {@code getPoint(double t)}. */
@@ -206,6 +283,14 @@ public final class KineticAdapters {
      * {@code getYComponent()}, with {@code getAngularVelocity()} on 2.x); {@code currentPath()} with {@code get(t)} /
      * {@code getCurrentPath()} with {@code getPoint(t)}. Velocity is published as field-relative: true for Pedro 3 with
      * the Pinpoint localizer; other localizers are assumed to match. Never calls {@code update()}.
+     *
+     * <p><b>Target pose.</b> While the follower has a current path, the point it drives toward (the closest point on
+     * the path) is published as {@code Field/<poseName>Target} (kind {@code pose}, {@code meta.role = "targetPose"},
+     * {@code meta.group = <poseName>}, {@code meta.frame = "pedro"}), which the dashboard draws as a dashed outline
+     * labeled "Target". Members read: {@code closestPose()} (Pedro 3) or {@code getClosestPose()} (Pedro 1.x and 2.x;
+     * a 2.x {@code PathPoint} is read through its {@code getPose()}), with the heading from
+     * {@code getClosestPointHeadingGoal()} when the follower has it. A follower without these members logs once and
+     * publishes no target; the last target stays drawn when the follower is idle.
      *
      * @param follower the team's Follower; null logs once and returns
      * @param poseName odometry name (null = "Robot")
@@ -244,12 +329,13 @@ public final class KineticAdapters {
                 }
             }
 
-            if (pathName != null && a.path != null) {
+            if (a.path != null && (pathName != null || a.target != null)) {
                 Object path = Reflect.invoke(follower, a.path, NO_ARGS, a.key);
-                if (path != null && path != o.lastPath) {
+                if (pathName != null && path != null && path != o.lastPath) {
                     o.lastPath = path;
                     publishPedroPath(path, pathName);
                 }
+                if (path != null && a.target != null) publishPedroTarget(follower, a, o.name);
             }
         } catch (Throwable t) {
             Reflect.fail("Kinetic.pedro", t);
@@ -520,6 +606,156 @@ public final class KineticAdapters {
         Triple t = pose(lin.getClass());
         o.velocity(t.x(lin), t.y(lin), w, false);
     }
+
+    // --- i2-dash2 --- Road Runner FollowTrajectoryAction keys (INTEROP-SPEC §4.4)
+
+    /** The keys Road Runner 1.0's quickstart {@code FollowTrajectoryAction} puts into its packet each loop. */
+    static final String RR_X = "x", RR_Y = "y", RR_HEADING_DEG = "heading (deg)", RR_X_ERROR = "xError",
+            RR_Y_ERROR = "yError", RR_HEADING_ERROR_DEG = "headingError (deg)";
+
+    /** One prefix's Road Runner topics and reused value buffers. */
+    private static final class RrKeys {
+        final Out.Slot pose, error, target;
+        final double[] p = new double[3], e = new double[3], t = new double[3];
+
+        RrKeys(String group) {
+            pose = Out.arraySlot(Out.FIELD_PREFIX + group + "/Pose", "pose", Out.meta("frame", "ftc", "group", group));
+            error = Out.arraySlot(group + "/Error", "value", Out.meta("role", com.kinetic.KineticRoles.POSE_ERROR,
+                    "group", group, "units", "in, in, rad", "relative", "robot"));
+            target = Out.arraySlot(Out.FIELD_PREFIX + group + "/Target", "pose", Out.meta("role",
+                    com.kinetic.KineticRoles.TARGET_POSE, "group", group, "frame", "ftc"));
+        }
+    }
+
+    /** Road Runner topics by the prefix as passed (null = ""): one lookup, no allocation per call. */
+    private static final ConcurrentHashMap<String, RrKeys> RR_KEYS = new ConcurrentHashMap<String, RrKeys>();
+
+    /**
+     * Publishes the pose, error, and target of a Road Runner 1.0 trajectory from the team's FTC Dashboard
+     * {@code TelemetryPacket}. Same as {@code roadRunnerPacket(telemetryPacket, null)}: the topics use the group
+     * {@code Dash}, the same group as {@code ftcDashboardPacket}'s field drawing.
+     *
+     * @param telemetryPacket the packet the team passed to its action's {@code run}; null logs once and returns
+     */
+    public static void roadRunnerPacket(Object telemetryPacket) {
+        roadRunnerPacket(telemetryPacket, null);
+    }
+
+    /**
+     * Publishes the pose, error, and target of a Road Runner 1.0 trajectory from the team's FTC Dashboard
+     * {@code TelemetryPacket}, so the dashboard can draw where the robot is and where it is trying to be. Call it each
+     * loop after the action's {@code run(packet)}, next to (or instead of) {@code ftcDashboardPacket}:
+     *
+     * <pre>
+     *   TelemetryPacket packet = new TelemetryPacket();
+     *   boolean running = action.run(packet);
+     *   KineticAdapters.roadRunnerPacket(packet, "Drive");
+     * </pre>
+     *
+     * <p>The quickstart's {@code FollowTrajectoryAction} puts {@code x}, {@code y}, and {@code heading (deg)} (the
+     * localizer's current pose) and {@code xError}, {@code yError}, and {@code headingError (deg)} (the trajectory's
+     * target as seen from the robot: target minus pose, in the robot's frame). From those keys this publishes
+     * <ul>
+     *   <li>{@code Field/<group>/Pose}: {@code [x, y, heading]} (kind {@code pose}, inches and radians,
+     *   {@code meta.frame = "ftc"}), when the three pose keys are present;</li>
+     *   <li>{@code <group>/Error}: {@code [xError, yError, headingError]} (inches, inches, radians,
+     *   {@code meta.role = "poseError"}), when the three error keys are present too;</li>
+     *   <li>{@code Field/<group>/Target}: the pose composed with that error (kind {@code pose},
+     *   {@code meta.role = "targetPose"}), which the dashboard draws as a dashed outline labeled "Target".</li>
+     * </ul>
+     * Each topic carries {@code meta.group = <group>}. A packet without these keys (a turn, or no trajectory running)
+     * publishes nothing, so the last values stay. Values may be text (what {@code put} stores) or numbers.
+     *
+     * <p>Reads only the packet's private {@code data} map (or {@code getData()}); calls nothing on the packet and never
+     * sends it. Cost: six map lookups and up to six number parses per call; an unchanged value allocates nothing in
+     * Kinetic. Does nothing in competition mode.
+     *
+     * @param telemetryPacket the packet the team passed to its action's {@code run}; null logs once and returns
+     * @param prefix          the group (for example "Drive"); null or empty = "Dash"; a trailing "/" is ignored
+     */
+    public static void roadRunnerPacket(Object telemetryPacket, String prefix) {
+        if (Reflect.off()) return;
+        try {
+            if (telemetryPacket == null) {
+                Reflect.note("rrPacket:null", "Kinetic.roadRunnerPacket: the packet is null; nothing published");
+                return;
+            }
+            Class<?> c = telemetryPacket.getClass();
+            PacketAccess a = PACKETS.get(c);
+            if (a == null) {
+                a = new PacketAccess(c);
+                PACKETS.putIfAbsent(c, a);
+            }
+            Object data = a.data != null ? Reflect.get(telemetryPacket, a.data, a.key)
+                    : Reflect.invoke(telemetryPacket, a.getData, NO_ARGS, a.key);
+            if (data instanceof Map) roadRunnerKeys((Map<?, ?>) data, prefix);
+        } catch (Throwable t) {
+            Reflect.fail("Kinetic.roadRunnerPacket", t);
+        }
+    }
+
+    /**
+     * The Road Runner key mapping of {@link #roadRunnerPacket(Object, String)} on a packet's data map (package-private,
+     * so {@code ftcDashboardPacket} can share it). Never throws.
+     */
+    static void roadRunnerKeys(Map<?, ?> data, String prefix) {
+        try {
+            double x = rrNum(data.get(RR_X)), y = rrNum(data.get(RR_Y)), hDeg = rrNum(data.get(RR_HEADING_DEG));
+            if (!finite(x) || !finite(y) || !finite(hDeg)) return;
+            String px = prefix == null ? "" : prefix;
+            RrKeys k = RR_KEYS.get(px);
+            if (k == null) {
+                String g = px.endsWith("/") ? px.substring(0, px.length() - 1) : px;
+                RrKeys n = new RrKeys(g.isEmpty() ? "Dash" : g);
+                k = RR_KEYS.putIfAbsent(px, n);
+                if (k == null) k = n;
+            }
+            double h = Math.toRadians(hDeg);
+            k.p[0] = x;
+            k.p[1] = y;
+            k.p[2] = h;
+            k.pose.put(k.p, 3);
+
+            double ex = rrNum(data.get(RR_X_ERROR)), ey = rrNum(data.get(RR_Y_ERROR));
+            double ehDeg = rrNum(data.get(RR_HEADING_ERROR_DEG));
+            if (!finite(ex) || !finite(ey) || !finite(ehDeg)) return;
+            double eh = Math.toRadians(ehDeg);
+            k.e[0] = ex;
+            k.e[1] = ey;
+            k.e[2] = eh;
+            k.error.put(k.e, 3);
+            rrTarget(x, y, h, ex, ey, eh, k.t);
+            k.target.put(k.t, 3);
+        } catch (Throwable t) {
+            Reflect.fail("Kinetic.roadRunnerPacket", t);
+        }
+    }
+
+    /**
+     * The target pose from Road Runner's error ({@code error = target.minusExp(pose) = pose.inverse() * target}, the
+     * target in the robot's frame): {@code target = pose * error}. The heading is wrapped to (-pi, pi].
+     */
+    static void rrTarget(double x, double y, double h, double ex, double ey, double eh, double[] out) {
+        double c = Math.cos(h), s = Math.sin(h);
+        out[0] = x + c * ex - s * ey;
+        out[1] = y + s * ex + c * ey;
+        double th = h + eh;
+        th = Math.IEEEremainder(th, 2 * Math.PI);
+        if (th <= -Math.PI) th += 2 * Math.PI;
+        out[2] = th;
+    }
+
+    /** A packet value as a number: a Number as is, text through {@code parseNumber}, anything else NaN. */
+    private static double rrNum(Object v) {
+        if (v instanceof Number) return ((Number) v).doubleValue();
+        if (v instanceof String) return parseNumber((String) v);
+        return Double.NaN;
+    }
+
+    private static boolean finite(double d) {
+        return !Double.isNaN(d) && !Double.isInfinite(d);
+    }
+    // --- end i2-dash2 ---
 
     // ================================================================================================ goBILDA Pinpoint
 
@@ -1888,9 +2124,12 @@ public final class KineticAdapters {
 
     // ================================================================================================ FTC Dashboard packet
 
-    /** One TelemetryPacket class: private {@code data} map (or {@code getData()}), {@code log} list, overlay ops. */
+    /**
+     * One TelemetryPacket class: private {@code data} map (or {@code getData()}), {@code log} list, and the two canvases
+     * ({@code field}, then {@code fieldOverlay}).
+     */
     private static final class PacketAccess {
-        final Field data, log, overlay;
+        final Field data, log, overlay, fieldCanvas;
         final Method getData;
         final String key;
 
@@ -1902,20 +2141,33 @@ public final class KineticAdapters {
             Field l = Reflect.field(c, "log");
             log = l != null && List.class.isAssignableFrom(l.getType()) ? l : null;
             overlay = Reflect.field(c, "fieldOverlay");
+            fieldCanvas = Reflect.field(c, "field");
             if (data == null && getData == null) {
                 Reflect.note(key, key + " has no data map; nothing published");
             }
         }
     }
 
-    /** Per-prefix state: key to topic name cache and the last log lines seen. */
+    /** Per-prefix state: key to topic name cache, the last log lines seen, and the overlay mirror's state. */
     private static final class PacketState {
         final String prefix;
         final ConcurrentHashMap<String, String> names = new ConcurrentHashMap<String, String>();
         List<String> lastLog = new ArrayList<String>();
+        /** The overlay's group: the prefix without its trailing "/", or "Dash" when there is none. */
+        final String group;
+        /** {@code Field/<group>/Overlay}, made at the first non-empty overlay. */
+        Out.Slot overlaySlot;
+        /** When the overlay was last converted ({@code overlayNowNs()}), and whether it ever was. */
+        long overlayAtNs;
+        boolean overlayDone;
+        /** The reused JSON builder and the value last published from it. */
+        final StringBuilder overlayJson = new StringBuilder(512);
+        com.kinetic.core.Json.Raw overlayLast;
 
         PacketState(String prefix) {
             this.prefix = prefix;
+            String g = prefix.isEmpty() ? "" : prefix.substring(0, prefix.length() - 1);
+            group = g.isEmpty() ? "Dash" : g;
         }
 
         String name(String key) {
@@ -1935,30 +2187,56 @@ public final class KineticAdapters {
     /** Packet state by normalized prefix ("Dash/"). */
     private static final ConcurrentHashMap<String, PacketState> PACKET_STATES_BY_PREFIX = new ConcurrentHashMap<String, PacketState>();
 
-    /** Mirrors an FTC Dashboard {@code TelemetryPacket} with its keys as topic names. */
+    /** Mirrors an FTC Dashboard {@code TelemetryPacket}: its keys as topic names, its drawing as Field/Dash/Overlay. */
     public static void ftcDashboardPacket(Object telemetryPacket) {
-        ftcDashboardPacket(telemetryPacket, null);
+        ftcDashboardPacket(telemetryPacket, null, null);
     }
 
     /**
-     * Mirrors an FTC Dashboard {@code TelemetryPacket} ({@code com.acmerobotics.dashboard.telemetry}) into Kinetic
-     * topics, so a team can keep its {@code packet.put(...)} calls: each key becomes a topic (under {@code prefix + "/"}
-     * when a prefix is given). {@code put} has already turned every value into text, so each one is published as a
-     * number when it parses as one ({@code NaN} and {@code Infinity} included, so a value never flips type), as a
-     * boolean for {@code true}/{@code false}, and as text otherwise. Lines added with {@code addLine} go to the Kinetic
-     * log ({@code info}, source {@code dashboard}) when they change. The field overlay ({@code fieldOverlay()}) is not
-     * converted (its translate, rotate, and scale operations need a full transform stack); a non-empty overlay is
-     * logged once as not supported; draw with {@code Kinetic.field(...)} instead.
-     *
-     * <p>Reads the packet's private {@code data} map (a {@code SortedMap<String, String>}), else a {@code getData()}
-     * method. Names come from the FTC Dashboard 0.4.x sources (the jar was not on the machine that verified the other
-     * adapters). Cost: one string parse per key per call; call it where you call {@code sendTelemetryPacket}. Does not
-     * send the packet to FTC Dashboard.
+     * Same as {@code ftcDashboardPacket(telemetryPacket, prefix, "ftc")}: the packet's field drawing is in FTC
+     * Dashboard's own coordinates.
      *
      * @param telemetryPacket the packet; null logs once and returns
      * @param prefix          topic prefix (for example "Dash"), or null for none
      */
     public static void ftcDashboardPacket(Object telemetryPacket, String prefix) {
+        ftcDashboardPacket(telemetryPacket, prefix, null);
+    }
+
+    /**
+     * Mirrors an FTC Dashboard {@code TelemetryPacket} ({@code com.acmerobotics.dashboard.telemetry}) into Kinetic
+     * topics, so a team can keep its {@code packet.put(...)} calls and its {@code packet.fieldOverlay()} drawing.
+     *
+     * <p><b>Values.</b> Each key becomes a topic (under {@code prefix + "/"} when a prefix is given). {@code put} has
+     * already turned every value into text, so each one is published as a number when it parses as one ({@code NaN}
+     * and {@code Infinity} included, so a value never flips type), as a boolean for {@code true}/{@code false}, and as
+     * text otherwise. Lines added with {@code addLine} go to the Kinetic log ({@code info}, source {@code dashboard})
+     * when they change.
+     *
+     * <p><b>Field drawing.</b> The packet's {@code field} canvas, then its {@code fieldOverlay()} canvas, is published
+     * as topic {@code Field/<prefix>/Overlay} ({@code Field/Dash/Overlay} without a prefix): kind {@code field}, a
+     * field overlay whose {@code canvas} list holds FTC Dashboard's own operations (circle, polygon, polyline, stroke,
+     * fill, stroke width, alpha, translate, rotation, scale, text, grid, and spline) with {@code meta.role}
+     * {@code fieldOverlay} and {@code meta.group} = the prefix. The Field widget draws it with FTC Dashboard's rules.
+     * FTC Dashboard's default field (its season image and grid) is left out, because Kinetic draws its own field;
+     * other images are skipped too, since they point at files FTC Dashboard hosts. The drawing is converted at most
+     * every 100 ms per prefix (FTC Dashboard's own batching) and only when it is not empty, so the latest drawing
+     * stays up; at most 2,000 operations are kept (the rest are skipped and logged once). Within those 100 ms a call
+     * reads nothing from the canvases and allocates nothing for the drawing.
+     *
+     * <p>Reads the packet's private {@code data} map (a {@code SortedMap<String, String>}, else a {@code getData()}
+     * method), its {@code log} list, and the private {@code ops} list of each canvas, by reflection; it calls nothing
+     * else on the packet and nothing on its canvases. Operation types are matched by the {@code SerializedName} names FTC Dashboard
+     * sends to its own page. Cost: one string parse per key per call; call it where you call
+     * {@code sendTelemetryPacket}. Does not send the packet to FTC Dashboard. Does nothing in competition mode.
+     *
+     * @param telemetryPacket the packet; null logs once and returns
+     * @param prefix          topic prefix (for example "Dash"), or null for none
+     * @param frame           the coordinates the drawing uses: "ftc" (FTC Dashboard's own, the default; null means
+     *                        the same) or "pedro" (Pedro Pathing coordinates, as Pedro Pathing 1.x {@code Drawing}
+     *                        draws on FTC Dashboard)
+     */
+    public static void ftcDashboardPacket(Object telemetryPacket, String prefix, String frame) {
         if (Reflect.off()) return;
         try {
             if (telemetryPacket == null) {
@@ -1985,6 +2263,7 @@ public final class KineticAdapters {
             Object data = a.data != null ? Reflect.get(telemetryPacket, a.data, a.key)
                     : Reflect.invoke(telemetryPacket, a.getData, NO_ARGS, a.key);
             if (data instanceof Map) {
+                roadRunnerKeys((Map<?, ?>) data, prefix);
                 for (Map.Entry<?, ?> e : ((Map<?, ?>) data).entrySet()) {
                     Object k = e.getKey();
                     if (k == null) continue;
@@ -2018,20 +2297,434 @@ public final class KineticAdapters {
                 }
             }
 
-            if (a.overlay != null) {
-                Object ov = Reflect.get(telemetryPacket, a.overlay, a.key);
-                if (ov != null) {
-                    Field ops = Reflect.field(ov.getClass(), "ops");
-                    Object list = Reflect.get(ov, ops, a.key);
-                    if (list instanceof List && !((List<?>) list).isEmpty()) {
-                        Reflect.note("packet-overlay", "Kinetic.ftcDashboardPacket: the field overlay is not converted; "
-                                + "draw with Kinetic.field(...) to see it on Kinetic's field");
-                    }
-                }
-            }
+            if (a.overlay != null || a.fieldCanvas != null) overlay(telemetryPacket, a, st, frame);
         } catch (Throwable t) {
             Reflect.fail("Kinetic.ftcDashboardPacket", t);
         }
+    }
+
+    // ------------------------------------------------------------------------------------------------ FTC Dashboard overlay
+
+    /** The field drawing is converted at most this often per prefix (FTC Dashboard's own batching). */
+    static final long OVERLAY_PERIOD_NS = 100000000L;
+    /** At most this many operations per drawing; the rest are skipped and logged once. */
+    static final int OVERLAY_MAX_OPS = 2000;
+    /** A fixed clock for the drawing's rate limit (a test seam); {@code Long.MIN_VALUE} = {@code System.nanoTime()}. */
+    static volatile long overlayTestNowNs = Long.MIN_VALUE;
+    /** Counter seams (tests only read them): non-empty drawings converted, and drawing values published. */
+    static volatile int overlayConversions, overlayPublishes;
+
+    private static long overlayNowNs() {
+        long t = overlayTestNowNs;
+        return t != Long.MIN_VALUE ? t : System.nanoTime();
+    }
+
+    /** The operation names and fields FTC Dashboard sends to its page (INTEROP-SPEC §4.3), with prebuilt JSON keys. */
+    private static final class DashOps {
+        private DashOps() {
+        }
+
+        /** The JSON names; an operation's type below is its index here. */
+        static final String[] TYPES = {"circle", "polygon", "polyline", "stroke", "fill", "strokeWidth", "alpha",
+                "translate", "rotation", "scale", "text", "image", "grid", "spline"};
+        static final int ALPHA = 6, IMAGE = 11, GRID = 12;
+        static final String[][] FIELDS = {
+                {"x", "y", "radius", "stroke"},
+                {"xPoints", "yPoints", "stroke"},
+                {"xPoints", "yPoints"},
+                {"color"},
+                {"color"},
+                {"width"},
+                {"alpha"},
+                {"x", "y"},
+                {"rotation"},
+                {"scaleX", "scaleY"},
+                {"text", "x", "y", "font", "theta", "stroke", "usePageFrame"},
+                {"path", "x", "y", "width", "height", "theta", "pivotX", "pivotY", "usePageFrame"},
+                {"x", "y", "width", "height", "numTicksX", "numTicksY", "theta", "pivotX", "pivotY", "usePageFrame"},
+                {"ax", "bx", "cx", "dx", "ex", "fx", "ay", "by", "cy", "dy", "ey", "fy"}};
+        /** Field kinds: a number, a boolean, text, or a list of numbers. */
+        static final int NUM = 0, BOOL = 1, STR = 2, ARR = 3;
+        static final int[][] KINDS = new int[TYPES.length][];
+        /** {@code {"type":"circle"} per type and {@code ,"x":} per field. */
+        static final String[] HEADS = new String[TYPES.length];
+        static final String[][] KEYS = new String[TYPES.length][];
+
+        static {
+            for (int t = 0; t < TYPES.length; t++) {
+                HEADS[t] = "{\"type\":\"" + TYPES[t] + "\"";
+                String[] f = FIELDS[t];
+                KINDS[t] = new int[f.length];
+                KEYS[t] = new String[f.length];
+                for (int j = 0; j < f.length; j++) {
+                    KEYS[t][j] = ",\"" + f[j] + "\":";
+                    String n = f[j];
+                    KINDS[t][j] = n.equals("stroke") || n.equals("usePageFrame") ? BOOL
+                            : n.equals("color") || n.equals("text") || n.equals("font") || n.equals("path") ? STR
+                            : n.equals("xPoints") || n.equals("yPoints") ? ARR : NUM;
+                }
+            }
+        }
+
+        /** The type whose JSON name is {@code s} exactly, or -1. */
+        static int exact(String s) {
+            for (int t = 0; t < TYPES.length; t++) {
+                if (TYPES[t].equals(s)) return t;
+            }
+            return -1;
+        }
+
+        /** The type whose JSON name matches {@code s} with underscores removed and case ignored, or -1. */
+        static int loose(String s) {
+            String n = s.replace("_", "");
+            for (int t = 0; t < TYPES.length; t++) {
+                if (TYPES[t].equalsIgnoreCase(n)) return t;
+            }
+            return -1;
+        }
+    }
+
+    /** One operation-type enum: each constant's type by ordinal (-1 = unknown), with its prebuilt log note. */
+    private static final class DashEnum {
+        final int[] type;
+        final String[] noteKey, noteMsg;
+
+        DashEnum(Class<?> ec) {
+            Object[] all = ec.getEnumConstants();
+            int n = all == null ? 0 : all.length;
+            type = new int[n];
+            noteKey = new String[n];
+            noteMsg = new String[n];
+            for (int i = 0; i < n; i++) {
+                Enum<?> c = (Enum<?>) all[i];
+                type[i] = dashEnumType(ec, c);
+                if (type[i] < 0) {
+                    noteKey[i] = "dash-type:" + ec.getName() + "." + c.name();
+                    noteMsg[i] = "Kinetic.ftcDashboardPacket: field overlay operations of type " + c.name()
+                            + " are not supported; they are skipped";
+                }
+            }
+        }
+    }
+
+    /**
+     * The type of one enum constant: the {@code value} of an annotation named {@code SerializedName} on the constant's
+     * field when there is one (Gson's, as FTC Dashboard uses), else the constant's name with underscores removed and
+     * case ignored.
+     */
+    private static int dashEnumType(Class<?> ec, Enum<?> c) {
+        try {
+            Field f = null;
+            try {
+                f = ec.getDeclaredField(c.name());
+            } catch (Throwable ignored) {
+            }
+            if (f != null) {
+                for (java.lang.annotation.Annotation an : f.getAnnotations()) {
+                    Class<?> at = an.annotationType();
+                    if (!at.getSimpleName().equals("SerializedName")) continue;
+                    Method v = at.getMethod("value");
+                    try {
+                        v.setAccessible(true);
+                    } catch (Throwable ignored) {
+                    }
+                    Object s = v.invoke(an);
+                    if (s instanceof String) return DashOps.exact((String) s);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return DashOps.loose(c.name());
+    }
+
+    /** One operation class: its {@code type} field and, per type, its fields in {@link DashOps#FIELDS} order. */
+    private static final class DashOpClass {
+        final Class<?> c;
+        final Field type;
+        final Field[][] fields = new Field[DashOps.TYPES.length][];
+        final String noTypeKey, noTypeMsg;
+
+        DashOpClass(Class<?> c) {
+            this.c = c;
+            type = Reflect.field(c, "type");
+            noTypeKey = "dash-op:" + c.getName();
+            noTypeMsg = "Kinetic.ftcDashboardPacket: part of the field overlay is not converted: operations of class "
+                    + c.getSimpleName() + " have no type field";
+        }
+
+        /** The fields for type {@code t}, looked up once (a missing one is logged once and sent as its default). */
+        Field[] fields(int t) {
+            Field[] f = fields[t];
+            if (f == null) {
+                String[] names = DashOps.FIELDS[t];
+                f = new Field[names.length];
+                StringBuilder missing = null;
+                for (int j = 0; j < names.length; j++) {
+                    f[j] = Reflect.field(c, names[j]);
+                    if (f[j] == null) {
+                        missing = missing == null ? new StringBuilder() : missing.append(", ");
+                        missing.append(names[j]);
+                    }
+                }
+                if (missing != null) {
+                    Reflect.note("dash-fields:" + c.getName() + "." + t, "Kinetic.ftcDashboardPacket: field overlay "
+                            + "operations of class " + c.getName() + " are missing " + missing + "; 0, false, empty "
+                            + "text, or an empty list is sent instead");
+                }
+                fields[t] = f;
+            }
+            return f;
+        }
+    }
+
+    private static final ConcurrentHashMap<Class<?>, DashEnum> DASH_ENUMS = new ConcurrentHashMap<Class<?>, DashEnum>();
+    private static final ConcurrentHashMap<Class<?>, DashOpClass> DASH_OPS = new ConcurrentHashMap<Class<?>, DashOpClass>();
+    /** Canvas class to its {@code ops} field (one element, null when the class has no list named {@code ops}). */
+    private static final ConcurrentHashMap<Class<?>, Field[]> DASH_CANVASES = new ConcurrentHashMap<Class<?>, Field[]>();
+
+    private static final String DASH_IMAGE_KEY = "dash-image";
+    private static final String DASH_IMAGE_MSG = "Kinetic.ftcDashboardPacket: field overlay images are skipped; they "
+            + "point at files FTC Dashboard hosts";
+
+    /** A canvas's private {@code ops} list, or null. */
+    private static List<?> dashCanvasOps(Object canvas, String key) {
+        if (canvas == null) return null;
+        Class<?> cc = canvas.getClass();
+        Field[] h = DASH_CANVASES.get(cc);
+        if (h == null) {
+            Field f = Reflect.field(cc, "ops");
+            h = new Field[]{f != null && List.class.isAssignableFrom(f.getType()) ? f : null};
+            DASH_CANVASES.putIfAbsent(cc, h);
+        }
+        Object l = Reflect.get(canvas, h[0], key);
+        return l instanceof List ? (List<?>) l : null;
+    }
+
+    private static DashOpClass dashOpClass(Class<?> oc) {
+        DashOpClass a = DASH_OPS.get(oc);
+        if (a == null) {
+            a = new DashOpClass(oc);
+            DashOpClass prev = DASH_OPS.putIfAbsent(oc, a);
+            if (prev != null) a = prev;
+        }
+        return a;
+    }
+
+    /**
+     * The type of one operation ({@link DashOps#TYPES} index), or -1 when it has none or an unknown one (logged once
+     * per class or type). Allocates nothing once its classes are cached.
+     */
+    private static int dashTypeOf(Object op, DashOpClass oa, String key) {
+        if (oa.type == null) {
+            Reflect.note(oa.noTypeKey, oa.noTypeMsg);
+            return -1;
+        }
+        Object tv = Reflect.get(op, oa.type, key);
+        if (tv instanceof Enum) {
+            Enum<?> e = (Enum<?>) tv;
+            Class<?> ec = e.getDeclaringClass();
+            DashEnum m = DASH_ENUMS.get(ec);
+            if (m == null) {
+                m = new DashEnum(ec);
+                DashEnum prev = DASH_ENUMS.putIfAbsent(ec, m);
+                if (prev != null) m = prev;
+            }
+            int o = e.ordinal();
+            if (o >= m.type.length) return -1;
+            if (m.type[o] < 0) Reflect.note(m.noteKey[o], m.noteMsg[o]);
+            return m.type[o];
+        }
+        if (tv instanceof CharSequence) {
+            String s = tv.toString();
+            int t = DashOps.exact(s);
+            if (t < 0) t = DashOps.loose(s);
+            if (t < 0) {
+                Reflect.note("dash-type:" + s, "Kinetic.ftcDashboardPacket: field overlay operations of type " + s
+                        + " are not supported; they are skipped");
+            }
+            return t;
+        }
+        Reflect.note(oa.noTypeKey, oa.noTypeMsg);
+        return -1;
+    }
+
+    /** A numeric field ({@code boolean} as 0 or 1); 0 when the field is missing, NaN when it holds no number. */
+    private static double dashNum(Object op, Field f, String key) {
+        if (f == null) return 0;
+        if (f.getType() == boolean.class) return dashBool(op, f, key) ? 1 : 0;
+        return Reflect.getDouble(op, f, key);
+    }
+
+    /** A boolean field; false when it is missing or holds no boolean. */
+    private static boolean dashBool(Object op, Field f, String key) {
+        if (f == null) return false;
+        try {
+            if (f.getType() == boolean.class) return f.getBoolean(op);
+            Object o = f.get(op);
+            return o instanceof Boolean && (Boolean) o;
+        } catch (Throwable t) {
+            Reflect.fail(key, t);
+            return false;
+        }
+    }
+
+    /** Writes a list of numbers (a primitive array, an object array, or a List); [] when there is none. */
+    private static void dashNumbers(StringBuilder sb, Object v) {
+        sb.append('[');
+        if (v instanceof double[]) {
+            double[] a = (double[]) v;
+            for (int i = 0; i < a.length; i++) {
+                if (i > 0) sb.append(',');
+                com.kinetic.core.Json.writeDouble(sb, a[i]);
+            }
+        } else if (v instanceof Object[]) {
+            Object[] a = (Object[]) v;
+            for (int i = 0; i < a.length; i++) {
+                if (i > 0) sb.append(',');
+                com.kinetic.core.Json.writeDouble(sb, Reflect.num(a[i]));
+            }
+        } else if (v != null && v.getClass().isArray()) {
+            int n = java.lang.reflect.Array.getLength(v);
+            for (int i = 0; i < n; i++) {
+                if (i > 0) sb.append(',');
+                com.kinetic.core.Json.writeDouble(sb, java.lang.reflect.Array.getDouble(v, i));
+            }
+        } else if (v instanceof List) {
+            List<?> l = (List<?>) v;
+            for (int i = 0; i < l.size(); i++) {
+                if (i > 0) sb.append(',');
+                com.kinetic.core.Json.writeDouble(sb, Reflect.num(l.get(i)));
+            }
+        }
+        sb.append(']');
+    }
+
+    /** Writes one operation as {@code {"type":..., <fields>}} with FTC Dashboard's JSON names. */
+    private static void dashWrite(StringBuilder sb, Object op, int t, Field[] fs, String key) {
+        sb.append(DashOps.HEADS[t]);
+        String[] keys = DashOps.KEYS[t];
+        int[] kinds = DashOps.KINDS[t];
+        for (int j = 0; j < fs.length; j++) {
+            sb.append(keys[j]);
+            Field f = fs[j];
+            switch (kinds[j]) {
+                case DashOps.BOOL:
+                    sb.append(dashBool(op, f, key) ? "true" : "false");
+                    break;
+                case DashOps.STR: {
+                    Object o = Reflect.get(op, f, key);
+                    com.kinetic.core.Json.writeString(sb, o == null ? "" : o.toString());
+                    break;
+                }
+                case DashOps.ARR:
+                    dashNumbers(sb, Reflect.get(op, f, key));
+                    break;
+                default:
+                    com.kinetic.core.Json.writeDouble(sb, dashNum(op, f, key));
+            }
+        }
+        sb.append('}');
+    }
+
+    /** The {@code k}-th operation of the field canvas followed by the overlay canvas. */
+    private static Object dashOpAt(List<?> base, int nb, List<?> over, int k) {
+        return k < nb ? base.get(k) : over.get(k - nb);
+    }
+
+    /** True when {@code op} is an alpha operation with value {@code v}. */
+    private static boolean dashIsAlpha(Object op, double v, String key) {
+        if (op == null) return false;
+        DashOpClass oa = dashOpClass(op.getClass());
+        if (dashTypeOf(op, oa, key) != DashOps.ALPHA) return false;
+        return Math.abs(dashNum(op, oa.fields(DashOps.ALPHA)[0], key) - v) < 1e-6;
+    }
+
+    /**
+     * 4 when the drawing starts with FTC Dashboard's {@code DEFAULT_FIELD} (alpha 0.4, the season image, alpha 1.0,
+     * and the 7 by 7 grid), else 0. Kinetic draws its own field, so those four are dropped.
+     */
+    private static int dashDefaultField(List<?> base, int nb, List<?> over, int n, String key) {
+        if (n < 4) return 0;
+        if (!dashIsAlpha(dashOpAt(base, nb, over, 0), 0.4, key)) return 0;
+        Object img = dashOpAt(base, nb, over, 1);
+        if (img == null || dashTypeOf(img, dashOpClass(img.getClass()), key) != DashOps.IMAGE) return 0;
+        if (!dashIsAlpha(dashOpAt(base, nb, over, 2), 1.0, key)) return 0;
+        Object grid = dashOpAt(base, nb, over, 3);
+        if (grid == null) return 0;
+        DashOpClass ga = dashOpClass(grid.getClass());
+        if (dashTypeOf(grid, ga, key) != DashOps.GRID) return 0;
+        Field[] gf = ga.fields(DashOps.GRID);
+        return dashNum(grid, gf[4], key) == 7 && dashNum(grid, gf[5], key) == 7 ? 4 : 0;
+    }
+
+    /** "ftc" or "pedro" (null and any other value: "ftc", the second logged once). */
+    private static String dashFrame(String frame) {
+        if (frame == null || frame.equalsIgnoreCase("ftc")) return "ftc";
+        if (frame.equalsIgnoreCase("pedro")) return "pedro";
+        Reflect.note("dash-frame", "Kinetic.ftcDashboardPacket: the frame must be \"ftc\" or \"pedro\"; \"ftc\" is used");
+        return "ftc";
+    }
+
+    /**
+     * Converts the packet's field drawing (INTEROP-SPEC §4.3) into {@code Field/<group>/Overlay}: at most every
+     * {@link #OVERLAY_PERIOD_NS} per prefix, only when it is not empty, at most {@link #OVERLAY_MAX_OPS} operations.
+     * The JSON is built into the prefix's reused builder and published only when it differs from the last value.
+     */
+    private static void overlay(Object packet, PacketAccess a, PacketState st, String frame) {
+        long now = overlayNowNs();
+        if (st.overlayDone && now - st.overlayAtNs < OVERLAY_PERIOD_NS) return;
+        List<?> base = dashCanvasOps(Reflect.get(packet, a.fieldCanvas, a.key), a.key);
+        List<?> over = dashCanvasOps(Reflect.get(packet, a.overlay, a.key), a.key);
+        int nb = base == null ? 0 : base.size();
+        int n = nb + (over == null ? 0 : over.size());
+        if (n == 0) return;
+
+        StringBuilder sb = st.overlayJson;
+        sb.setLength(0);
+        sb.append("{\"frame\":\"").append(dashFrame(frame)).append("\",\"ops\":[],\"canvas\":[");
+        int written = 0;
+        boolean capped = false;
+        for (int k = dashDefaultField(base, nb, over, n, a.key); k < n; k++) {
+            Object op = dashOpAt(base, nb, over, k);
+            if (op == null) continue;
+            DashOpClass oa = dashOpClass(op.getClass());
+            int t = dashTypeOf(op, oa, a.key);
+            if (t < 0) continue;
+            if (t == DashOps.IMAGE) {
+                Reflect.note(DASH_IMAGE_KEY, DASH_IMAGE_MSG);
+                continue;
+            }
+            if (written == OVERLAY_MAX_OPS) {
+                capped = true;
+                break;
+            }
+            if (written > 0) sb.append(',');
+            dashWrite(sb, op, t, oa.fields(t), a.key);
+            written++;
+        }
+        if (written == 0) return; // empty: ignored, so the last drawing stays up
+        sb.append("]}");
+        if (capped) {
+            Reflect.note("dash-cap:" + st.group, "Kinetic.ftcDashboardPacket: the field overlay for " + st.group
+                    + " has more than 2,000 operations; the rest are skipped");
+        }
+        st.overlayAtNs = now;
+        st.overlayDone = true;
+        overlayConversions++;
+
+        Out.Slot slot = st.overlaySlot;
+        if (slot == null) {
+            slot = new Out.Slot(Out.FIELD_PREFIX + st.group + "/Overlay", com.kinetic.core.Topic.JSON, "field",
+                    Out.meta("role", com.kinetic.KineticRoles.FIELD_OVERLAY, "group", st.group));
+            st.overlaySlot = slot;
+        }
+        com.kinetic.core.Topic tp = slot.topic();
+        com.kinetic.core.Json.Raw last = st.overlayLast;
+        if (last != null && tp.value() == last && last.json.contentEquals(sb)) return;
+        com.kinetic.core.Json.Raw r = new com.kinetic.core.Json.Raw(sb.toString());
+        Out.store().setValue(tp, r, com.kinetic.core.KineticCore.now());
+        st.overlayLast = r;
+        overlayPublishes++;
     }
 
     /**
@@ -2145,5 +2838,7 @@ public final class KineticAdapters {
         PACKET_STATES.clear();
         PACKET_STATES_BY_PREFIX.clear();
         TAG_METAS.clear();
+        RR_KEYS.clear(); // i2-dash2
+        PEDRO_TARGETS.clear(); // i2-dash2
     }
 }

@@ -171,3 +171,36 @@ export function tunableSnapshot(groups: readonly { fields: readonly Pick<Tunable
     ...lines,
   ].join('\n') + '\n';
 }
+
+// ------------------------------------------------------------------------------------------------ source badge
+
+/** Where a tunable field was found (the field's `source` key, INTEROP-SPEC §4.5 and §6.4). */
+export type TunableSource = 'kinetic' | 'ftcDashboard' | 'panels';
+
+/** The badge text of each source. */
+export const SOURCE_LABEL: Record<TunableSource, string> = {
+  kinetic: 'Kinetic',
+  ftcDashboard: 'FTC Dashboard @Config',
+  panels: 'Panels @Configurable',
+};
+
+/** The badge tooltip of each source: where the robot found the field. */
+export const SOURCE_HINT: Record<TunableSource, string> = {
+  kinetic: 'Registered with Kinetic in your robot code.',
+  ftcDashboard: 'Found in a class with the FTC Dashboard @Config annotation.',
+  panels: 'Found in a class with the Panels @Configurable annotation.',
+};
+
+/** The note under a field that FTC Dashboard can change too. */
+export const FTC_DASHBOARD_NOTE = 'Also editable in FTC Dashboard. The last change wins.';
+
+/** The field's source: 'ftcDashboard' or 'panels' as sent, anything else (absent included) 'kinetic'. */
+export function tunableSource(f: Pick<TunableField, 'source'>): TunableSource {
+  const s = f.source as unknown;
+  return s === 'ftcDashboard' || s === 'panels' ? s : 'kinetic';
+}
+
+/** The note for a field ("Also editable in FTC Dashboard. The last change wins."), or '' when it needs none. */
+export function sourceNote(f: Pick<TunableField, 'source'>): string {
+  return tunableSource(f) === 'ftcDashboard' ? FTC_DASHBOARD_NOTE : '';
+}

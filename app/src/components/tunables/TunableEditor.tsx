@@ -8,6 +8,8 @@
 // refuses a typed value outside it before anything is sent, units follow the number, and a declared field with both
 // bounds gets a range slider in the full editor.  The editor is locked (with the reason) while the robot code locks
 // live tuning, and while an OpMode runs for a field declared with whileRunning = false.
+// TunableSourceBadge and TunableSourceNote: where the field was found (Kinetic, FTC Dashboard @Config, or Panels
+// @Configurable), in words, and the note on a field that FTC Dashboard can change too (INTEROP-SPEC §6.4).
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
 import { LIVE_TUNING_TOPIC, type TopicInfo, type TunableField } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
@@ -35,8 +37,12 @@ import {
   LOCK_REASON,
   liveTuningLocked,
   rangeError,
+  SOURCE_HINT,
+  SOURCE_LABEL,
   sliderRange,
+  sourceNote,
   tunableLockReason,
+  tunableSource,
   tunableRange,
   tunableTitle,
   unitsOf,
@@ -600,6 +606,30 @@ export function TunableEditor({ field, compact }: { field: TunableField; compact
         </span>
       )}
       {pending && <span className="spinner tn-pending" role="status" aria-label="Sending to the robot" />}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ source badge
+
+/** The field's source in words ("Kinetic", "FTC Dashboard @Config", "Panels @Configurable"); never color alone. */
+export function TunableSourceBadge({ field }: { field: Pick<TunableField, 'source'> }): JSX.Element {
+  const src = tunableSource(field);
+  return (
+    <span className="chip tn-meta-chip tn-source" title={SOURCE_HINT[src]} data-source={src}>
+      <span className="sr-only">Source: </span>
+      {SOURCE_LABEL[src]}
+    </span>
+  );
+}
+
+/** "Also editable in FTC Dashboard. The last change wins." under a field from an FTC Dashboard @Config class, else nothing. */
+export function TunableSourceNote({ field }: { field: Pick<TunableField, 'source'> }): JSX.Element | null {
+  const note = sourceNote(field);
+  if (!note) return null;
+  return (
+    <div className="tn-lock-note tn-source-note">
+      <LineIcon d={LINE_ICONS.info} size={12} className="tn-ic" /> {note}
     </div>
   );
 }

@@ -87,6 +87,21 @@ The recording viewer plots any numeric topics of a recording over time. Drag acr
 
 **Show in robot log** opens the **Robot log** tab at the time the recording started. It needs a robot library that sends the robot's clock time (see [Device clocks](#device-clocks)).
 
+### WPILOG export and import
+
+A WPILOG file is the data log format of WPILib. **Export to WPILOG…**, beside **Export CSV**, saves the open recording (its topics and its marks) as a `.wpilog` file for tools that read the format. Opening the exported file in AdvantageScope has not been checked yet.
+
+In the export dialog, **Pose units** is **Meters** (the default, what WPILib tools expect) or **Inches** (the units Kinetic uses); headings are in radians either way. The dialog counts the topics, marks, and records, and lists any topic it leaves out with the reason. Then **Save WPILOG…** saves the file.
+
+| In the file | From the recording |
+|---|---|
+| An entry named `/` plus the topic name (`/Shooter/Velocity`) | Each topic. Numbers become numbers, true/false values booleans, text text, lists lists of the same kind, and JSON topics (field drawings and routes) JSON. A topic whose values have no WPILOG type is left out, with the reason. |
+| `[x, y, heading]` | Each pose topic, in the units you picked and in radians. The fourth number (AprilTags in view) is not exported. |
+| The entry **Kinetic/Marks** | Every mark, one record each at its time, as the mark's JSON (`kind`, `label`, and `data`). |
+| Entry metadata | A small JSON object: `source` is `kinetic`, plus the topic's kind, role, group, units, and frame when it has them. |
+
+**Opening a WPILOG file.** **Open file…** on the **Recordings** tab takes a `.jsonl` recording or a `.wpilog` file. A file that Kinetic exported comes back as it was: poses in inches again, and the marks as marks. A file from another tool is read as well as it can be: each entry becomes a topic, with one leading `/` taken off its name. Entries of a type Kinetic does not read (raw data and structs, for example) are skipped. The viewer then shows a button such as **12 entries kept, 2 skipped**, which opens the full list with the reason for each skipped entry. A file that ends partway through a record opens up to its last complete record, and the import details say so.
+
 ### Events
 
 Under the plot, the **Events** list shows what happened during the recording, in time order, each with its time, an icon, and words:

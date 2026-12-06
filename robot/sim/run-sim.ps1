@@ -7,6 +7,9 @@
 # --demo-gamepad starts with the "Sim/Demo gamepad" toggle on: the Controllers page shows moving demo input (the robot does not move).
 # --fallback-port is the port used when --port is in use; --port-busy holds --port with a stand-in server that answers 404
 # (to try the fallback); --coexist reports these tool ids (for example ftcDashboard,panels) in hello.coexist.
+# --interop-demo adds synthetic stand-ins for other FTC libraries, mirrored through Kinetic's adapters (com.kinetic.adapt,
+# compiled in): an FTC Dashboard-style packet and field drawing (Dash/* and Field/Dash/Overlay), and an autoTransition
+# ("Manual TeleOp") on "Auto Route Picker"; without it every default topic stays as it was.
 # --profile demo (the default) is the demo robot; drive adds the "Kinetic Drive Tuning" OpMode on a simulated mecanum
 # drive (Drive Tuning tests end to end, the drive simulator faults); mechanisms adds "Kinetic Mechanism Tuning" with a
 # simulated lift (liftLeft, liftRight, limit switch liftDown), arm, wrist servo, and launcher on three hubs (the
@@ -96,6 +99,7 @@ $sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic') -Filter *.java -F
 $sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic\core') -Filter *.java -File -Recurse
 $sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic\auto') -Filter *.java -File -Recurse
 $sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic\tuning') -Filter *.java -File -Recurse
+$sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic\adapt') -Filter *.java -File -Recurse
 $sources += Get-ChildItem (Join-Path $here 'src') -Filter *.java -File -Recurse
 $fakes = Join-Path $here 'test\com\kinetic\sim\fakes'
 if (Test-Path $fakes) { $sources += Get-ChildItem $fakes -Filter *.java -File -Recurse }

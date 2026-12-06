@@ -4,8 +4,9 @@
 // into `appSeries` as "Laptop link (ms)"; link lost and back, and latched faults, are `diag` marks).
 // Lines of any other kind (a newer Kinetic's) are skipped without counting as unreadable, so files from older and newer
 // versions load.
+// WPILOG files (INTEROP-SPEC §6.6, item 10 S16) are read into the same in-memory recording by wpilogToRecording.
 // Node-importable (node --test): type-only imports from @shared and the robot store, runtime imports with the .ts suffix.
-import type { ServerMsg, TopicInfo, BuildInfo } from '@shared/protocol';
+import type { ServerMsg, TopicInfo, BuildInfo, TopicValue, ValuesMsg } from '@shared/protocol';
 import { DIAG_TOPICS, roleMetaOf } from '../../../shared/protocol.ts';
 import type { ReplayEntry } from '../../robot/store';
 import { toNumber } from '../../robot/history.ts';
@@ -15,6 +16,8 @@ import { LINK_LATENCY_KEY, LINK_LATENCY_LABEL } from '../../robot/linkStats.ts';
 import { isBrownoutMin } from '../../robot/hubs.ts';
 import { matchWarning, newWarnings } from '../../robot/hubWarnings.ts';
 import { BROWNOUT_V } from '../../robot/powerLimits.ts';
+import { readWpilog } from '../../lib/wpilog.ts';
+import { wpilogToKinetic } from '../../lib/wpilogMap.ts';
 
 export type { RecordingMark } from '../../robot/events.ts';
 
@@ -50,6 +53,22 @@ export interface ParsedRecording {
   /** Lines that could not be read (not JSON, no time, or a broken message). Mark lines and unknown line kinds are not counted. */
   badLines: number;
   durationMs: number;
+  /** Set when the recording was imported from a WPILOG file: what the import kept and left out. */
+  wpilog?: WpilogImportInfo;
+}
+
+/** What a WPILOG import kept and left out (wpilogToRecording), for the viewer's import summary. */
+export interface WpilogImportInfo {
+  /** The file's extra header text (the tool that wrote it, often). */
+  extraHeader: string;
+  /** Entry names kept (topics, and Kinetic/Marks when the file has it). */
+  kept: string[];
+  /** Entries left out, with the reason in plain words. */
+  skipped: { name: string; reason: string }[];
+  /** Records left out: unreadable ones, poses that are not [x, y, θ], and marks of a kind this version does not know. */
+  skippedRecords: number;
+  /** The file ends in the middle of a record (a log cut off by a power loss, for example). */
+  truncated: boolean;
 }
 
 export function parseRecording(name: string, text: string): ParsedRecording {
@@ -112,6 +131,61 @@ export function parseRecording(name: string, text: string): ParsedRecording {
     appSeries.push({ ...info, lt: list.map((x) => x.lt), v: list.map((x) => x.v) });
   }
   return { name, entries, appSeries, marks, badLines: bad, durationMs };
+}
+
+// ------------------------------------------------------------------------------------------------ WPILOG import
+
+/** true when the bytes start with the WPILOG header (the file is WPILOG whatever its name). */
+export function isWpilogBytes(b: Uint8Array): boolean {
+  return b.length >= 6 && b[0] === 0x57 && b[1] === 0x50 && b[2] === 0x49 && b[3] === 0x4c && b[4] === 0x4f && b[5] === 0x47;
+}
+
+/** true when the file name ends in .wpilog (any case). */
+export function isWpilogName(name: string): boolean {
+  return /\.wpilog$/i.test(name);
+}
+
+/**
+ * A WPILOG file as an in-memory recording, the same shape parseRecording gives, so the viewer, the CSV export, and
+ * Replay work on it unchanged. The file is read by lib/wpilog.ts and mapped by lib/wpilogMap.ts (Kinetic's own
+ * exports come back exactly: poses in inches, marks from Kinetic/Marks; other tools' files as well as their types
+ * allow). The recording is one `topics` message with every kept entry, then one `values` message per file timestamp
+ * (`lt` and `ts` = the file's microseconds as milliseconds), starting at the earliest sample or mark. Throws a
+ * WpilogError, with a message for people, for a file that is not WPILOG or is another version.
+ */
+export function wpilogToRecording(name: string, data: Uint8Array | ArrayBuffer): ParsedRecording {
+  const imp = wpilogToKinetic(readWpilog(data));
+  const samples: { us: number; name: string; value: TopicValue }[] = [];
+  for (const t of imp.topics) for (const s of t.samples) samples.push({ us: s.us, name: t.topic.name, value: s.value });
+  // Stable sort: samples at the same time keep the file's entry order.
+  samples.sort((a, b) => a.us - b.us);
+  let t0Us = samples.length ? samples[0].us : imp.marks.length ? imp.marks[0].us : 0;
+  if (imp.marks.length && imp.marks[0].us < t0Us) t0Us = imp.marks[0].us;
+  const entries: ReplayEntry[] = [];
+  if (imp.topics.length) entries.push({ lt: t0Us / 1000, m: { t: 'topics', topics: imp.topics.map((t) => t.topic) } });
+  let cur: ValuesMsg | null = null;
+  let curUs = -1;
+  for (const s of samples) {
+    // A second value of one topic at the same time goes in a message of its own, so neither is lost.
+    if (!cur || s.us !== curUs || Object.hasOwn(cur.v, s.name)) {
+      cur = { t: 'values', ts: s.us / 1000, v: {} };
+      curUs = s.us;
+      entries.push({ lt: s.us / 1000, m: cur });
+    }
+    cur.v[s.name] = s.value;
+  }
+  const t0 = entries.length ? entries[0].lt : t0Us / 1000;
+  const marks: RecordingMark[] = imp.marks.map(({ us, ...mark }) => ({ ...mark, lt: us / 1000, t: (us / 1000 - t0) / 1000 }));
+  const durationMs = entries.length ? entries[entries.length - 1].lt - entries[0].lt : 0;
+  return {
+    name,
+    entries,
+    appSeries: [],
+    marks,
+    badLines: 0,
+    durationMs,
+    wpilog: { extraHeader: imp.extraHeader, kept: imp.kept, skipped: imp.skipped, skippedRecords: imp.skippedRecords, truncated: imp.truncated },
+  };
 }
 
 // robot/selectors.ts buildLabel, repeated here because selectors.ts imports the robot store (not node-importable).
