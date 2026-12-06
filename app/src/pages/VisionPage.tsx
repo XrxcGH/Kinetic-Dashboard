@@ -31,8 +31,9 @@ const CARDS: VisionCardDef[] = [
   { id: 'limelight', show: (s) => s.limelight || s.blocked, Component: LimelightCard, wide: true },
   { id: 'megatag', show: (s) => s.limelight, Component: MegaTagCard, wide: true },
   { id: 'cameras', show: (s) => s.cameras, Component: StreamCard },
-  { id: 'detections', show: (s) => s.detections, Component: DetectionsCard, wide: true },
+  // Cameras and Health share a row (both show for any camera); Detections spans the next one.
   { id: 'health', show: (s) => s.cameras, Component: HealthCard },
+  { id: 'detections', show: (s) => s.detections, Component: DetectionsCard, wide: true },
 ];
 
 function ToolsCard() {
