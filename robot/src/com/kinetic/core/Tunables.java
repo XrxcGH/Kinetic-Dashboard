@@ -41,7 +41,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *
  * <p>An OpenCV {@code Scalar} field is published as {@code double[]} and a {@code Rect} as {@code int[]} (x, y, width,
  * height), both with {@code fixedLength} 4; they are recognized by class name (Kinetic never depends on OpenCV), and a
- * write replaces the field's object (VISION-TOOLS-SPEC §3.7).
+ * write replaces the field's object (VISION-TOOLS-SPEC §3.7). A final 1-D array field ({@code public static final
+ * double[] LOWER = {0, 0, 0};}) is published with {@code fixedLength} equal to its length: a final field keeps its array
+ * object, so a write lands in place and a value of another length is refused.
  */
 public final class Tunables {
     public static final String FILE_NAME = "tunables.json";
@@ -904,6 +906,22 @@ public final class Tunables {
     }
 
     /**
+     * The length of a final 1-D array field's array (written in place, so its length never changes), else 0 (any length:
+     * not final, not an array, a table, or no array to read now). Allocates nothing.
+     */
+    private static int finalArrayLength(Entry e) {
+        if (!e.finalArray || e.field.getType().getComponentType().isArray()) return 0;
+        try {
+            Object h = e.holder();
+            if (h == null && !e.isStatic) return 0;
+            Object a = e.field.get(h);
+            return a == null ? 0 : Array.getLength(a);
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    /**
      * An OpenCV Scalar or Rect as the array it is edited as: a copy of the Scalar's {@code val}, or the Rect's
      * {@code {x, y, width, height}}. Null when a member cannot be read.
      */
@@ -1194,6 +1212,7 @@ public final class Tunables {
                 "saved", saved.containsKey(e.id), "modified", !curJson.equals(e.defaultJson), "source", e.source);
         if (e.enumValues != null) m.put("enumValues", e.enumValues);
         int fixed = fixedLength(e.field.getType()); // v2-ocv
+        if (fixed == 0) fixed = finalArrayLength(e); // v2-fcard: a final 1-D array keeps its length
         if (fixed > 0) m.put("fixedLength", fixed);
         if (e.readOnly) {
             m.put("readOnly", true);

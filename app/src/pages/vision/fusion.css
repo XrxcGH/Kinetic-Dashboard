@@ -1,0 +1,216 @@
+/* The Vision page's Fusion card (pages/vision/FusionCard.tsx): fu- prefix.  No transitions or animation (the counts
+   change many times a second, and reduced motion needs nothing extra). */
+
+.fu-body {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+.fu-est {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.fu-est + .fu-est {
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.fu-name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.fu-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.fu-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.fu-shadow {
+  margin: 0;
+}
+.fu-stats .sp-stat .v {
+  overflow-wrap: anywhere;
+}
+.fu-decision {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 4px;
+}
+.fu-decision.ok {
+  color: var(--go);
+}
+.fu-decision.rej {
+  color: var(--stop);
+}
+
+.fu-grid {
+  display: grid;
+  gap: 16px 22px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  align-items: start;
+}
+.fu-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.fu-glyph {
+  display: inline-block;
+  width: 1.1em;
+  text-align: center;
+}
+
+/* Frames per reason: label, bar, and number on one row (the label and number carry the meaning, never the color). */
+.fu-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fu-bar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 11em) minmax(40px, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.fu-bar-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fu-bar-track {
+  position: relative;
+  height: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--panel-2);
+  overflow: hidden;
+}
+.fu-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  min-width: 0;
+}
+.fu-bar-fill.ok {
+  background: var(--go);
+}
+.fu-bar-fill.rej {
+  background: var(--accent);
+}
+.fu-bar-num {
+  min-width: 3ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Std devs */
+.fu-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.fu-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.fu-table th,
+.fu-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.fu-table thead th {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.fu-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Timeline: a row of accepted marks and a row of rejected marks, one per bucket, each with its number. */
+.fu-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.fu-tl-grid {
+  display: grid;
+  grid-template-columns: auto repeat(15, minmax(0, 1fr));
+  gap: 4px 3px;
+  align-items: stretch;
+  min-width: 0;
+}
+.fu-tl-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.fu-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 22px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  color: var(--text);
+}
+/* Accepted marks are solid-edged, rejected marks dashed: the row label and the shape say which, not the color. */
+.fu-mark.acc {
+  border: 1px solid var(--go);
+  background: var(--go-soft);
+}
+.fu-mark.rej {
+  border: 1px dashed var(--stop);
+  background: var(--stop-soft);
+}
+.fu-mark.none {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--muted);
+}
+.fu-tl-from,
+.fu-tl-now {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.fu-tl-from {
+  grid-column: 2 / span 7;
+  justify-self: start;
+}
+.fu-tl-now {
+  grid-column: 9 / -1;
+  justify-self: end;
+}
