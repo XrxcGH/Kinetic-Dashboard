@@ -18,6 +18,7 @@ import { Icon } from '../../components/panelKit';
 import { CARD_HELP } from '../../dashboard/slotHelp';
 import { WidgetState, measureEm } from '../basic/common';
 import { cameraTargetTopics, isLimelightName, targetOnCamera, type TargetTopics } from './visionTopics';
+import { intrinsicsFromFov, txTyToPixel, type CameraPose } from '../../field/cameraModel';
 import '../../components/panelKit.css';
 import './camera.css';
 
@@ -431,10 +432,19 @@ function TargetMarker({ config, topics, ox, oy, dw, dh }: { config: CameraConfig
   const tx = num(txRaw);
   const ty = num(tyRaw);
   if (tx == null || ty == null || valid === false) return null;
-  const cx = ox + dw / 2;
-  const cy = oy + dh / 2;
-  const x = cx + (tx / (config.hfov / 2)) * (dw / 2);
-  const y = cy - (ty / (config.vfov / 2)) * (dh / 2);
+  // The shared camera model (field/cameraModel.ts) places the marker: a camera with the widget's field of view and the
+  // drawn picture's size. The mapping stays `linear` (tx as a fraction of the half FOV) until VISION V2(g)'s bench part
+  // (7c S2) settles whether a real Limelight is pinhole or linear and the ty sign; its desk part confirmed degrees only.
+  // Only the intrinsics matter to txTyToPixel, so the pose is the origin.
+  const deg = Math.PI / 180;
+  const pose: CameraPose = { x: 0, y: 0, z: 0, yawRad: 0, pitchRad: 0, rollRad: 0 };
+  const camera = { pose, intrinsics: intrinsicsFromFov(config.hfov * deg, config.vfov * deg, dw, dh) };
+  const p = txTyToPixel(camera, tx, ty, 'linear');
+  if (!p) return null;
+  const cx = ox + camera.intrinsics.cx;
+  const cy = oy + camera.intrinsics.cy;
+  const x = ox + p.px;
+  const y = oy + p.py;
   // The readout always stays inside the picture: beside the marker (right, else left) when it fits there, otherwise
   // above or below it, on one line or, in a narrow picture, two (tx over ty).  12 px mono semibold (camera.css).
   const parts = [`tx ${tx.toFixed(1)}°`, `ty ${ty.toFixed(1)}°`];
