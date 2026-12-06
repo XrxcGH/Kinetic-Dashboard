@@ -366,4 +366,63 @@ public class CompetitionModeTest {
             s.close();
         }
     }
+
+    @Test
+    public void limelightProxyIsOffInCompetitionMode() throws Exception {
+        // a stand-in Limelight REST server that answers every request with 200 and counts them
+        final java.net.ServerSocket fake = new java.net.ServerSocket(0);
+        final java.util.concurrent.atomic.AtomicInteger seen = new java.util.concurrent.atomic.AtomicInteger();
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                while (!fake.isClosed()) {
+                    try {
+                        Socket s = fake.accept();
+                        try {
+                            HttpUtil.readRequest(s.getInputStream());
+                            seen.incrementAndGet();
+                            HttpUtil.sendText(s.getOutputStream(), 200, "{}");
+                        } finally {
+                            s.close();
+                        }
+                    } catch (java.io.IOException e) {
+                        return;
+                    }
+                }
+            }
+        }, "fake-limelight");
+        t.setDaemon(true);
+        t.start();
+        try {
+            core.start(0, dir);
+            LimelightLink link = new LimelightLink(core, 0, 1, 0, 1, fake.getLocalPort());
+            link.update("127.0.0.1", null);
+            assertEquals("200", LimelightApiTest.http(core.port(), "GET", "/limelight/api/status", null, null)[0]);
+            assertEquals(1, seen.get());
+            // the vote turns the proxy off at once, even before the server stops and before LimelightLink hears of it
+            core.setCompetitionVote(KineticCore.VOTE_CODE, true);
+            HttpUtil.Request req = new HttpUtil.Request();
+            req.method = "GET";
+            req.path = "/limelight/api/status";
+            req.query = "";
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            link.api().handle(req, out);
+            String answer = new String(out.toByteArray(), "UTF-8");
+            assertTrue(answer, answer.startsWith("HTTP/1.1 503"));
+            assertTrue(answer, answer.contains("Competition mode is on"));
+            // what the FTC glue does in competition mode: LimelightLink.update(null, false) turns the proxy's host off
+            link.update(null, false);
+            assertFalse(link.isOn());
+            assertEquals(null, link.api().host());
+            assertEquals(1, seen.get()); // nothing reached the Limelight during competition mode
+            waitFor("server stop", new Check() {
+                @Override
+                public boolean ok() {
+                    return !core.isRunning();
+                }
+            });
+        } finally {
+            fake.close();
+        }
+    }
 }

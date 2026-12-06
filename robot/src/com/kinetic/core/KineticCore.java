@@ -1493,6 +1493,13 @@ public final class KineticCore {
         }
         String p = req.path;
         if (p.length() > 1 && p.endsWith("/")) p = p.substring(0, p.length() - 1);
+        if (p.equals(LimelightApi.ROUTE) || p.startsWith(LimelightApi.ROUTE + "/")) {
+            // the Limelight REST proxy (GET and POST; LimelightApi applies its own allow-list and limits)
+            HttpHandler ll = routes.get(LimelightApi.ROUTE);
+            if (ll != null) ll.handle(req, out);
+            else HttpUtil.sendText(out, 404, "This robot has no Limelight proxy");
+            return;
+        }
         boolean read = "GET".equals(req.method) || "HEAD".equals(req.method);
         boolean autoWrite = p.equals("/api/autos/file") && ("PUT".equals(req.method) || "DELETE".equals(req.method));
         if (!read && !autoWrite) {
