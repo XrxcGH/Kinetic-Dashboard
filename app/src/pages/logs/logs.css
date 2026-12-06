@@ -1196,3 +1196,45 @@
     grid-column: 1 / -1;
   }
 }
+/* The recorder's "Record camera video" switch (item 7c S32): label and switch on one line, the hint under it. */
+.rec-video {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px var(--space-3, 12px);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  min-width: 0;
+}
+.rec-video-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.rec-video-row > .kicon {
+  color: var(--accent);
+  flex: none;
+}
+.rec-video-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.rec-video-row > .switch {
+  flex: none;
+}
+.rec-video-hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.rec-list .table td.rec-name > .rec-video-badge {
+  margin-left: 8px;
+  gap: 4px;
+}

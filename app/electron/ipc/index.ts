@@ -18,6 +18,7 @@ import { createFile, fieldDocs, scanControls, writeTargets, writeTunables } from
 import { storageHandlers } from './storage';
 import { detectTools, openInAndroidStudio, openInVSCode, openRevHardwareClient } from './tools';
 import { str, type Handler } from './util';
+import { videoHandlers } from './video';
 import { windowHandlers } from './window';
 import { updateHandlers } from '../updater';
 
@@ -34,6 +35,7 @@ const handlers: Record<Channel, Handler> = {
   ...seasonsHandlers,
   ...updateHandlers,
   ...windowHandlers,
+  ...videoHandlers,
   ...PENDING_HANDLERS, // typed but not built yet; see pending.ts for the rule
   'tools.detect': () => detectTools(true),
   'tools.openInAndroidStudio': openInAndroidStudio,
