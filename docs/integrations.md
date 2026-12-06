@@ -34,7 +34,7 @@ Kinetic can share the robot code with other dashboards and libraries. Each tool 
 | **Panels** | 8001 and 8002. Its LimelightProxy plugin uses 5800, 5801, 5805, and 5807. | Leaves 5800 and 5801 to Panels while the LimelightProxy plugin is enabled. | Turn Panels off [before an event](#before-an-event). |
 | **NextFTC** (v2 telemetry) | 5810 | Starts on 5812 instead, so NextFTC's telemetry server gets 5810. | Nothing. |
 | **NextFTC commands, NextControl, and Ivy** | None | Lists them. | Nothing. |
-| **FTCLib and SolversLib** | None | Reads their motors with `Kinetic.motor` and drives them in Kinetic autos. | Nothing. |
+| **FTCLib and SolversLib** | None | Reads their motors with `Kinetic.motor`, shows their controllers, odometry, and command scheduler with `KineticFtcLib`, and runs their commands in Kinetic autos. | Nothing, or one line per loop (see [FTCLib and SolversLib](#ftclib-and-solverslib)). |
 | **Pedro Pathing AutoTune** | 10158 and 12649, only while its AutoTune OpMode runs | Lists it, and opens its page on **Robot Web Apps**. | Nothing. |
 | **REV Hardware Client** | None (an app on the laptop) | Starts it from **Desktop tools**. Both use adb. | Close it before you deploy from Kinetic. |
 
@@ -42,7 +42,7 @@ The Robot Controller's own web server uses 8080 the whole time, and the Limeligh
 
 None of this has been measured on a Control Hub yet. The Panels and NextFTC behavior below follows those tools' published source code and is not yet tested on a real robot. If something does not work, see [Troubleshooting](troubleshooting.md).
 
-**FTC Dashboard.** Both run at the same time with no setup. Kinetic does not read FTC Dashboard's data by itself; if your code builds FTC Dashboard packets, `KineticAdapters.ftcDashboardPacket(packet)` also sends their values to Kinetic (see [Adapters for libraries you already use](robot-api.md#adapters-for-libraries-you-already-use)). FTC Dashboard 0.6 and Kinetic both forward the Limelight; whichever starts first serves it, so pick one address for the Limelight UI.
+**FTC Dashboard.** Both run at the same time with no setup. Kinetic does not read FTC Dashboard's data by itself; if your code builds FTC Dashboard packets, `KineticAdapters.ftcDashboardPacket(packet)` also sends their values and their field drawing to Kinetic (see [Connecting other libraries](#connecting-other-libraries)). FTC Dashboard 0.6 and Kinetic both forward the Limelight; whichever starts first serves it, so pick one address for the Limelight UI.
 
 **Panels.** If Panels' LimelightProxy plugin cannot open its ports, Panels stops loading the rest of its plugins, so Kinetic does not open 5800 and 5801 while that plugin is enabled. The Limelight camera still shows in Kinetic, because Kinetic reads the camera through its own server (`/camera/limelight`). At start-up, Kinetic waits up to 10 seconds for Panels to start before it opens those two ports. If Kinetic cannot tell whether the plugin is on, it opens them after the wait and writes a warning in the robot log. With the plugin turned off in Panels' configuration, Kinetic forwards the Limelight as usual. If Panels' plugins do not load, see [Panels' plugins did not load](troubleshooting.md#panels-plugins-did-not-load).
 
@@ -53,6 +53,59 @@ None of this has been measured on a Control Hub yet. The Panels and NextFTC beha
 **Pedro Pathing AutoTune.** Pedro's AutoTune pages answer on 10158 and 12649 only while its AutoTune OpMode runs, so the **Pedro Pathing tuner** on **Robot Web Apps** opens only then. No port is shared with Kinetic.
 
 **REV Hardware Client.** Kinetic only starts it (see [Tools and docs](#tools-and-docs)); it never updates firmware or changes hub settings itself. REV Hardware Client and Kinetic's deploy both use adb, so close the client before you deploy.
+
+## Connecting other libraries
+
+If your code already uses another library, add one line and Kinetic shows what it has. Every call below uses reflection only (Kinetic builds with or without the other library), never throws into your robot code, and does nothing in competition mode. Kinetic reads the other library's objects, and writes back only a value you change in the app (a gain or a tunable). The full signatures and Java 8 examples are in the [Robot API](robot-api.md#adapters-for-libraries-you-already-use).
+
+None of the parts below has been tested on a Control Hub yet. Where a name or a behavior depends on the other library's own code and is not confirmed, this page says **not yet hub-tested** or **unverified**.
+
+### FTC Dashboard
+
+- **Packets and drawings.** Add `KineticAdapters.ftcDashboardPacket(packet)` next to `sendTelemetryPacket(packet)`. Each key shows as a topic, and what your code draws on `packet.fieldOverlay()` shows on the Field widget as an **FTC Dashboard drawing** layer that you can turn off in the **Overlays** tool.
+- **`@Config` classes as tunables.** Call `Kinetic.tunablesFromAnnotations()` once at init. One background scan finds every `@Config` class in your app, skips a class that also has `@Disabled`, and lists the fields on the **Tunables** page with an **FTC Dashboard @Config** badge. Whether the scan finds the classes on Robot Controller SDK 11 and 12 is **not yet hub-tested**.
+- **The last change wins.** FTC Dashboard and Kinetic can both change the same value, and nothing arbitrates between them. Tune in one tool at a time.
+
+### Road Runner and Pedro Pathing
+
+- **Road Runner 1.0.** Call `KineticAdapters.roadRunnerPacket(packet, "Drive")` after your action's `run(packet)`. The Field widget shows the pose, and a dashed **Target** outline with a pose error row while a trajectory runs.
+- **Pedro Pathing.** `KineticAdapters.pedro(follower)` also shows the point the follower is driving toward as a dashed **Target** outline while it has a path.
+- **Constants objects.** A `PARAMS`-style object (as in a Road Runner drive class) is tunable too: `Kinetic.tunables(MyDrive.class)` walks it as a nested group.
+
+### Panels
+
+Call `KineticPanels.configurables()` from `init` (not from a hook), after Panels has started. Panels' `@Configurable` fields show on the **Tunables** page with a **Panels @Configurable** badge, and Kinetic asks Panels to re-read a class after Kinetic changes one of its fields. This is **not yet hub-tested**: Panels' member names and the time its search finishes are still to be confirmed. The last change wins here too, so tune in one tool at a time. A number you graph in Panels (a `name: number` telemetry line) also shows in Kinetic as `Telemetry/<name>`.
+
+### FTCLib and SolversLib
+
+`KineticFtcLib` shows your `MotorEx` (with its gains), your PID controllers (with their gains), your odometry, and your command scheduler. Call these every loop:
+
+- `ftclibMotor("Flywheel", flywheel)` and `pidController("Lift", liftPid)` publish their values and make their gains editable in the app. An edit lasts until the robot app restarts, so type the tuned values into your code to keep them.
+- `ftclib(odometry, "Robot", "in")` draws the pose on the Field widget.
+- `commandScheduler(scheduler)` shows `Commands/Running` and `Commands/Event`. Call it every loop, **after** `scheduler.run()`, because a run that ends resets the scheduler and the next one is a new instance. When several events happen in one loop, `Commands/Event` shows only the last. A command that was already running before your first call shows from its next `execute`. SolversLib's `getScheduledCommands()` name is **unverified**; without it Kinetic builds the running list from events, as for FTCLib.
+
+### Commands from other libraries
+
+Commands from FTCLib, SolversLib, NextFTC 1, and Pedro Pathing's Ivy run in Kinetic autos. You choose how:
+
+- **Direct mode** (`KineticNamedCommands.registerForeign`): Kinetic calls the command's own lifecycle and never touches the other library's scheduler. Use it for commands inside Kinetic groups.
+- **Proxy mode** (`KineticNamedCommands.registerForeignScheduled`): Kinetic calls `schedule()` and waits for the command to stop, so your scheduler must run every loop. Use it where your scheduler runs the command.
+
+Register a supplier (an object with `get()`) to get a fresh command on every run. The Auto Builder shows an **FTCLib**, **SolversLib**, **Ivy**, or **NextFTC 1** badge next to each name that comes from another library. `KineticCommands.foreign`, `foreignScheduled`, `fromIvy`, `toIvy`, and `fromNextFtcV1` do the same inside your own code. Ivy's API is **unverified**: Kinetic reads it by member name from its published source.
+
+### NextFTC
+
+`KineticNextFtc` is **experimental and not yet hub-tested**: NextFTC v2 is before 1.0, so the names Kinetic looks up in it may change.
+
+- `KineticNextFtc.telemetry()` shows NextFTC's telemetry keys as `Telemetry/<key>` topics. A key that NextFTC and a `name: number` line both write shares one topic, and the last write wins.
+- `KineticNextFtc.hook(sources...)` is a NextFTC OpMode hook that does the same, and also publishes a Pedro `Follower`, a Pinpoint, an OTOS, or a Limelight 3A each loop. `KineticNextFtc.hook()` takes no sources.
+- `KineticNextFtc.present()` says whether NextFTC is in the app.
+
+It does nothing in competition mode, and Kinetic changes no NextFTC setting (see [Before an event](#before-an-event)).
+
+### Cameras
+
+View a camera in one tool at a time: if FTC Dashboard and Kinetic both show the same camera, the picture can freeze in one or both.
 
 ## Before an event
 

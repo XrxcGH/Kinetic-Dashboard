@@ -310,7 +310,24 @@ robot\sim\run-sim.ps1 --port-busy             # 5810 answers 404, so the simulat
 robot\sim\run-sim.ps1 --coexist ftcDashboard,panels,nextFtc   # report these tools in hello.coexist
 robot\sim\run-sim.ps1 --profile drive        # a mecanum drive with the "Kinetic Drive Tuning" OpMode
 robot\sim\run-sim.ps1 --hubs 4 --faults all   # four hubs, every robot health fault on
+robot\sim\run-sim.ps1 --interop-demo         # stand-ins for FTC Dashboard, Road Runner, FTCLib, and their commands
 ```
+
+`--interop-demo` adds synthetic stand-ins for other FTC libraries, driven through Kinetic's real adapters, so the app shows
+their values, drawings, gains, and command events with no robot. Each library is one optional part class in
+`com.kinetic.sim.interop`, loaded by class name when the flag is on: a part that is not compiled in is skipped without an
+error, and a part that fails to start or throws is logged once and left out while the simulator keeps running. The startup
+line lists the parts that started. Without the flag nothing is loaded and every default topic stays as it was. The parts:
+an FTC Dashboard-style packet and field drawing (`Dash/x`, `Dash/y`, `Dash/heading (deg)`, `Dash/lap`, and
+`Field/Dash/Overlay`); a Road Runner trajectory (`Field/RoadRunner/Pose`, `RoadRunner/Error`, and `Field/RoadRunner/Target`);
+a `PARAMS`-style constants object (the Tunables groups `DemoParams.PARAMS` and its nested groups, and
+`DemoParams.Lift.kG` added with `Kinetic.tunableField`); an FTCLib-shaped flywheel and lift under `FTCLib/` whose gains
+change the simulated mechanism when you edit them in the app; a command scheduler that cycles through commands
+(`Commands/Running` and `Commands/Event`); and two FTCLib-shaped named commands (one in direct mode, one in proxy mode)
+with the auto "Interop demo" that runs both from the "Kinetic Auto" OpMode, written once into the Auto Builder files and
+never replaced. The Auto Builder shows both commands with an FTCLib badge. The flag also gives the Autonomous "Auto Route
+Picker" an `autoTransition` of "Manual TeleOp", so the OpMode runner shows "then TeleOp: Manual TeleOp". The classes are
+written from scratch for the simulator: they copy nothing from the real libraries and use no team, robot, or season names.
 
 Then connect the desktop app to `localhost:5810`. `--fallback-port` (default 5812) is the port the simulator uses when
 `--port` is in use; the startup line prints the port and the reason. `--port-busy` first holds `--port` with a stand-in
