@@ -1,7 +1,8 @@
 // Drive Tuning test order and gating (DRIVE-TUNING-SPEC §3.4, §3.7).  The wizard blocks a step until its inputs exist
 // and says which result is missing and which test gives it.  Road Runner 1.0's FEEDBACK is a manual step in Phase 1
 // (RR's ManualFeedbackTuner; Kinetic shows the current gains and writes what the student types), refused while the
-// localizer's wheel positions are all still at Road Runner's defaults.
+// localizer's wheel positions are all still at Road Runner's defaults.  Pedro Pathing 2.x has two sub-modes: PIDF (the
+// translational, heading, and drive loops) or Predictive Braking, which replaces those loop steps.
 // Pure module (node tests import it): `import type` only from @shared.
 import type { DriveLocalizerKind, DriveTestKind } from '@shared/protocol';
 import { listWords, type DriveKind, type ProfileId } from './targetMap.ts';
@@ -27,6 +28,9 @@ export type ResultKey =
   | 'brake'
   | 'translationalId'
   | 'feedback'
+  | 'pidf'
+  | 'predictiveBraking'
+  | 'centripetal'
   | 'odometryCheck'
   | 'localization'
   | 'validation';
@@ -51,6 +55,9 @@ export const RESULT_LABELS: Record<ResultKey, string> = {
   brake: 'the braking curves',
   translationalId: 'the translational gains',
   feedback: 'the feedback gains',
+  pidf: 'the PIDF gains',
+  predictiveBraking: 'the predictive braking curve',
+  centripetal: 'the centripetal scaling',
   odometryCheck: 'the odometry check',
   localization: 'the localization check',
   validation: 'a validation run',
@@ -107,6 +114,8 @@ export interface OrderContext {
    * and for Pedro 3's three-wheel IMU config; Road Runner always has it, and Pedro 3's two-wheel config always needs it.
    */
   usesImu?: boolean;
+  /** Pedro Pathing 2.x sub-mode (detect.ts DetectResult.pedro2Mode); null or absent: PIDF. */
+  pedro2Mode?: 'pidf' | 'predictiveBraking' | null;
 }
 
 const s = (test: DriveTestKind, needs: ResultKey[], produces: ResultKey[], extra: Partial<OrderStep> = {}): OrderStep => ({ test, needs, produces, ...extra });
@@ -208,6 +217,36 @@ function pedro3Order(ctx: OrderContext): OrderStep[] {
   ];
 }
 
+/**
+ * Pedro 2.x localizer steps: as Pedro 3's (two- or three-wheel, OTOS, drive encoders), except that a Pinpoint takes its
+ * pod type or resolution as set (no push) and there is no OctoQuad localizer.
+ */
+function pedro2Localizer(loc: DriveLocalizerKind | null, usesImu: boolean): OrderStep[] {
+  if (loc === 'pinpoint') return [s('SPIN_OFFSETS', ['directions'], ['podOffsets'])];
+  return pedro3Localizer(loc === 'octoquad' ? null : loc, usesImu);
+}
+
+/**
+ * Pedro 2.x (§3.4): Setup (mass in kg and the motors: DIRECTIONS) → localizer → VMAX (xVelocity, yVelocity) → ZPA
+ * (DECEL, the zero-power accelerations) → the PIDF loops (translational, heading, and drive, in one PIDF_LOOP step) or
+ * Predictive Braking → centripetal → validation.  The robot mass is typed on the Setup step, not measured.
+ */
+function pedro2Order(ctx: OrderContext): OrderStep[] {
+  const localizer = pedro2Localizer(ctx.localizer, Boolean(ctx.usesImu));
+  const done: ResultKey[] = ['directions', 'podOffsets'];
+  const braking = ctx.pedro2Mode === 'predictiveBraking';
+  return [
+    s('DIRECTIONS', [], ['directions']),
+    ...localizer,
+    ...checks(done),
+    s('VMAX', done, ['vmax']),
+    s('DECEL', ['vmax'], ['decel']),
+    braking ? s('PREDICTIVE_BRAKE', ['decel'], ['predictiveBraking']) : s('PIDF_LOOP', ['decel'], ['pidf']),
+    s('CENTRIPETAL', [braking ? 'predictiveBraking' : 'pidf'], ['centripetal']),
+    s('VALIDATE', ['centripetal'], ['validation']),
+  ];
+}
+
 function kineticOrder(ctx: OrderContext): OrderStep[] {
   const imu = ctx.usesImu ? [s('IMU', [], ['imu'])] : [];
   const loc = ctx.localizer;
@@ -266,6 +305,8 @@ export function testOrder(ctx: OrderContext): OrderStep[] {
       return rr1Order(ctx);
     case 'pedro3':
       return pedro3Order(ctx);
+    case 'pedro2':
+      return pedro2Order(ctx);
     case 'kinetic':
       return kineticOrder(ctx);
     default:
