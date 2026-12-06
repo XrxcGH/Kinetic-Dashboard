@@ -1423,6 +1423,83 @@ public final class Kinetic {
         });
     }
 
+    // --- i2-tun1 --- tunableField, static fields (INTEROP-SPEC §4.5)
+    /**
+     * Registers one static field for live tuning as {@code <group>.<field name>}, for a field outside the classes given
+     * to {@link #tunables(Class[])} (a private field works too). A field whose type is a plain class (a
+     * {@code PARAMS}-style object) is walked as the nested group {@code <group>.<field name>}, its public non-final
+     * fields up to three levels deep. A field registered twice (here and by a class walk, say) is registered once, under
+     * its first name. Saved overrides apply now. Call it once at init; it works in competition mode too and never
+     * throws (a problem is logged once).
+     *
+     * <pre>Kinetic.tunableField("Arm", ArmConstants.class.getDeclaredField("kP"));</pre>
+     *
+     * @param group the group shown in the app (null or empty: the field's class name)
+     * @param field a static field
+     */
+    public static void tunableField(String group, java.lang.reflect.Field field) {
+        try {
+            core().tunables().registerField(group, null, field, null, Tunables.SOURCE_KINETIC);
+        } catch (Throwable t) {
+            failOnce("tunableField", group == null ? "" : group, t);
+        }
+    }
+    // --- end i2-tun1 ---
+
+    // --- i2-tun1 --- tunableField, a field on an object (INTEROP-SPEC §4.5)
+    /**
+     * Registers one field of {@code owner} for live tuning as {@code <group>.<field name>}: the app reads and writes
+     * that field on that object. A static field ignores {@code owner}. Call it again with a new object under the same
+     * group (the next OpMode's subsystem, say) and the tunable moves to the new object, with any saved value applied to
+     * it. Otherwise the same as {@link #tunableField(String, java.lang.reflect.Field)}.
+     *
+     * <pre>Kinetic.tunableField("Lift", lift, Lift.class.getField("kG"));</pre>
+     *
+     * @param group the group shown in the app (null or empty: the field's class name)
+     * @param owner the object that holds the field
+     * @param field a field of {@code owner}'s class
+     */
+    public static void tunableField(String group, Object owner, java.lang.reflect.Field field) {
+        try {
+            core().tunables().registerField(group, null, field, owner, Tunables.SOURCE_KINETIC);
+        } catch (Throwable t) {
+            failOnce("tunableField", group == null ? "" : group, t);
+        }
+    }
+    // --- end i2-tun1 ---
+
+    // --- i2-tun2 --- tunablesFromAnnotations, FTC Dashboard @Config classes (INTEROP-SPEC §4.5)
+    /**
+     * Adds the fields of every FTC Dashboard {@code @Config} class in the app as tunables, so values a team already
+     * tunes in FTC Dashboard show in Kinetic too, without registering each class. The search runs once per app
+     * process, on a background thread (never the loop), and reads only the app's own classes; calling this again does
+     * nothing. It matches the annotation {@code com.acmerobotics.dashboard.config.Config} by name, so Kinetic never
+     * needs FTC Dashboard to build. Each class is read the way FTC Dashboard reads it: the group is the
+     * {@code @Config} value or the class's simple name, its public static non-final fields become tunables, and a
+     * field whose type is a plain class is walked as a nested group. A field of a type Kinetic cannot tune yet is
+     * skipped with one warning. A class that also has {@code @Disabled} is skipped. Panels' {@code @Configurable}
+     * classes are not searched here. A field already registered (by {@link #tunables(Class[])} or
+     * {@link #tunableField(String, java.lang.reflect.Field)}) keeps its first name, and each new field records that it
+     * came from FTC Dashboard (source {@code ftcDashboard}). Saved overrides apply as each field is added. FTC
+     * Dashboard and Kinetic can both change the same value and the last change wins, so tune in one tool at a time.
+     *
+     * <p>Call it once at init (an OpMode's {@code init}, say). It works in competition mode too and never throws. On
+     * the simulator nothing is listed, so register those classes with {@link #tunables(Class[])} instead.
+     *
+     * <p>Not yet hub-tested: how the app's classes are listed on Robot Controller SDK 11 and 12 is still to be
+     * confirmed on a Control Hub. If the listing fails, one warning is logged and nothing is added.
+     *
+     * <pre>Kinetic.tunablesFromAnnotations();</pre>
+     */
+    public static void tunablesFromAnnotations() {
+        try {
+            core().tunables().scanAnnotationsAsync();
+        } catch (Throwable t) {
+            failOnce("tunablesFromAnnotations", "", t);
+        }
+    }
+    // --- end i2-tun2 ---
+
     // ------------------------------------------------------------------------------------------------ status and power
 
     /** One line of robot status for the app's status bar: topic "Robot/Status" (role status). The level is unchanged. */

@@ -55,6 +55,19 @@ Notes:
 - `Kinetic.put(name, null)` does not compile (it matches more than one overload). Write `Kinetic.put(name, (String) null)`.
 - A topic that changes type (a number written as text) is announced again with the new type.
 
+### Telemetry lines that are numbers
+
+A bare `telemetry.addLine("name: number")` line also becomes the number topic `Telemetry/<name>`. This is how Panels' telemetry reaches the Robot Controller, so a number you graph in Panels shows in Kinetic as a number too. A line matches only when it is exactly a name, a colon, and a number. The name is 1 to 40 characters: letters, digits, spaces, `/`, `.`, `_`, and `-`. At most `TelemetryLines.MAX_NAMES` (64) names per OpMode become topics; a later new name stays text on the Driver Station, and one log line says so. A `/` in the name becomes a division slash (`∕`) in the topic name, as it does for a caption, so `"Lift/ticks: 512"` is the topic `Telemetry/Lift∕ticks`. The topics are on by default and clear when a different OpMode starts INIT.
+
+```java
+import com.kinetic.ftc.KineticTelemetry;
+
+KineticTelemetry.setNumberLines(false);        // keep "name: number" lines as text only, for every OpMode
+boolean on = KineticTelemetry.numberLines();   // true by default
+```
+
+If a caption and a `name: number` line (or a key from [NextFTC](#nextftc-experimental)) use the same name, they share one topic (the last write wins).
+
 ### Topic handles and groups
 
 `Kinetic.topic(name)` returns a `KineticTopic`: one topic with its metadata, and writes that allocate nothing when the value is unchanged (arrays included). The same instance comes back for the same name, so keeping it in a field and calling `Kinetic.topic(name)` every loop cost the same.
@@ -99,7 +112,7 @@ Inches and radians (counter-clockwise, 0 along the frame's +x). Tell Kinetic whi
 | `Kinetic.odometry("Robot")...send()` | The same pose plus velocity and heading, with unit conversion. See [Odometry](#odometry). |
 | `Kinetic.path("Path", new double[]{x0, y0, x1, y1, ...})` | A line through the points (topic `Field/Path`). |
 | `Kinetic.pathPoints("Path", listOfXy)` | The same from a `List<double[]>` of `{x, y}`. |
-| `Kinetic.field("Overlay").rect(x, y, w, h, "#ef4444").circle(x, y, r, color).line(pts, color).poly(pts, color, fill).text(x, y, "HIVE", color).robot(x, y, h, w, l, color).send()` | Shapes (zones, obstacles, targets). `rect` starts at its minimum corner; `poly` closes the shape and `fill` may be `null`. Send static drawings once. |
+| `Kinetic.field("Overlay").rect(x, y, w, h, "#ef4444").circle(x, y, r, color).line(pts, color).poly(pts, color, fill).text(x, y, "HIVE", color).robot(x, y, h, w, l, color).send()` | Shapes (zones, obstacles, targets). `rect` starts at its minimum corner; `poly` closes the shape and `fill` may be `null`. Send static drawings once. Styles: `width(px)` sets the line width in screen pixels for the shapes added after it; `circle(x, y, r, color, fill)` and `rect(x, y, w, h, color, fill)` take a fill (`null` for an outline only); `line(pts, color, width, dash)` draws a solid or dashed line; `text(x, y, text, color, size)` sets the text size in pixels. |
 | `Kinetic.route("Auto")...send()` | A planned autonomous route with a shape for each step (topic `Field/Auto`). See [Planned autonomous routes](#planned-autonomous-routes). |
 | `Kinetic.routeStep("Auto", index)` | The step of that route the robot is doing now (topic `Field/AutoStep`); `-1` when it is not running. |
 
@@ -110,7 +123,7 @@ Count only tags from a fresh camera frame for `tagsInView` (for example frames a
 | Frame | Coordinates | Used by | Call |
 |---|---|---|---|
 | `"pedro"` | 0 to 144 in, origin in the corner where the red alliance wall meets the audience side, +x from the red wall toward blue, +y away from the audience | Pedro Pathing | `Kinetic.setFieldFrame("pedro")` |
-| `"ftc"` | The official FTC field coordinate system: −72 to 72 in, origin at the field center, +y from the red wall toward blue | Road Runner, SparkFun OTOS, the SDK's AprilTag localization, the Limelight's botpose, and most other code | `Kinetic.setFieldFrame("ftc")` |
+| `"ftc"` | The FTC field coordinate system of the DECODE season: −72 to 72 in, origin at the field center, +y from the red wall toward blue, +x toward the audience wall. Poses from the CENTERSTAGE and INTO THE DEEP seasons are turned 180 degrees from it. | Road Runner, SparkFun OTOS, the SDK's AprilTag localization, the Limelight's botpose, and most other code that uses this system | `Kinetic.setFieldFrame("ftc")` |
 
 The two frames are turned 90 degrees from each other, not only shifted: Kinetic converts positions and headings the same way Pedro Pathing's `FTCCoordinates` does: x<sub>pedro</sub> = y<sub>ftc</sub> + 72, y<sub>pedro</sub> = 72 − x<sub>ftc</sub>, and heading<sub>pedro</sub> = heading<sub>ftc</sub> − 90° (with half the field size for 72). For example, an FTC-frame robot at (0, 0) with heading 0 is drawn at the field center, facing the audience wall.
 
@@ -331,6 +344,47 @@ public static class MyConstants {
 On a class, only `label`, `description`, and `exclude` are used. An invalid annotation (min above max, a negative step, a range on a field that is not a number, or a code value outside the range) never throws: it is logged once and the field is listed without its range.
 
 `Kinetic.addTunableListener((id, value) -> { ... })` runs your code after a field changed (from the laptop, a revert, or a saved value); `id` is `"Group.FIELD"`. It runs on a Kinetic thread: prefer reading the field in your loop.
+
+### Objects, single fields, and other tools' annotations
+
+These calls add tunables that `Kinetic.tunables(...)` would not find by itself. Each tunable keeps a **source**, and the Tunables page shows it as a badge (see [Tuning](tuning.md#where-a-value-comes-from)).
+
+| Call | Adds |
+|---|---|
+| `Kinetic.tunables(MyConstants.class)` | Also a `public static` field whose type is a plain class (a `PARAMS`-style object): its public non-static, non-final fields become the group `Owner.FIELD` (for example `MyDrive.PARAMS.inPerTick`), up to 3 levels deep. Arrays of objects and cycles are skipped. Kinetic reads the object again on every read and write, so an object your code replaces is followed. |
+| `Kinetic.tunableField(String group, java.lang.reflect.Field field)` | One static field (a private field works too) as `<group>.<field name>`, for a field outside the classes you registered. A plain-class field is walked as a nested group. |
+| `Kinetic.tunableField(String group, Object owner, java.lang.reflect.Field field)` | One field of `owner`. Call it again with a new object under the same group (the next OpMode's subsystem, say) and the tunable moves to the new object, with any saved value applied to it. |
+| `Kinetic.tunablesFromAnnotations()` | Every FTC Dashboard `@Config` class in your app, with no registration of each class. |
+| `KineticPanels.configurables()` | Every field Panels lists from its `@Configurable` classes. |
+
+```java
+import com.kinetic.Kinetic;
+import com.kinetic.adapt.KineticPanels;
+
+public class ArmConstants {
+    public static double kP = 0.02;
+    private static double kG = 0.1;
+}
+
+@Override
+public void init() {
+    try {
+        Kinetic.tunableField("Arm", ArmConstants.class.getDeclaredField("kG"));
+    } catch (NoSuchFieldException e) {
+        // the field was renamed: nothing to tune
+    }
+    Kinetic.tunablesFromAnnotations();   // FTC Dashboard @Config classes, found once in the background
+    KineticPanels.configurables();       // Panels @Configurable classes
+}
+```
+
+How they behave:
+
+- **`tunablesFromAnnotations()` runs once per app process**, on a background thread (never your loop), and reads only your app's own classes. A second call does nothing. It matches `com.acmerobotics.dashboard.config.Config` by name, so Kinetic builds without FTC Dashboard. The group is the `@Config` value or the class's simple name; public static non-final fields become tunables, and a plain-class field is a nested group. A class that also has `@Disabled` is skipped, and `@Configurable` classes are not searched (they go through `KineticPanels`). A field of a type Kinetic cannot tune yet is skipped with one warning. **Not yet hub-tested:** how the app's classes are listed on Robot Controller SDK 11 and 12 is still to be confirmed on a Control Hub. If the listing fails, one warning goes to the robot log and nothing is added. The simulator lists none, so register those classes with `Kinetic.tunables(...)` there.
+- **`KineticPanels.configurables()` reads Panels' own list**, one tunable per field, with the group the field's class name and the id `<Class>.<field>` (private fields included). Call it from `init`, not from a static block or a hook, so Panels has found its classes first; calling it again adds only new fields. A field Kinetic cannot tune yet (a boxed number, a `List`, a `Map`, or a library object) is skipped with one warning. When the app changes one of these values, Kinetic asks Panels to re-read that class so Panels shows it too. **Not yet hub-tested:** Panels' member names and the time its search finishes are still to be confirmed on a Control Hub. If they differ, one warning is logged and nothing is added.
+- **A field is listed once.** A field already registered by `Kinetic.tunables`, `tunableField`, `tunablesFromAnnotations`, or `KineticPanels.configurables` keeps its first name. Saved values are applied as each field is added.
+- **The last change wins.** FTC Dashboard, Panels, and Kinetic each write the same field, and nothing arbitrates between them, so tune in one tool at a time.
+- **Competition mode.** `tunableField` and `tunablesFromAnnotations` work in competition mode too (they read local files only); `KineticPanels.configurables()` returns at once. None of them throws.
 
 ### Live gains
 
@@ -588,13 +642,14 @@ KineticAdapters.motor("Shooter", flywheel);          // Shooter/power, Shooter/p
 
 | Call | Takes | Publishes |
 |---|---|---|
-| `pedro(follower)`, `pedro(follower, poseName, pathName)` | A Pedro Pathing `Follower`: 3.x (`pose()`, `velocity()`, `currentPath()`), or 1.x and 2.x (`getPose()`, `getVelocity()`, `getCurrentPath()`). Ivy teams pass the same `Follower`. | `Field/<poseName>` (default `Robot`, frame `pedro`), `<poseName>/Velocity` (field-relative), `<poseName>/HeadingDeg`, and the current path as `Field/<pathName>` (default `Path`; `null` for none), sent again only when the path changes |
+| `pedro(follower)`, `pedro(follower, poseName, pathName)` | A Pedro Pathing `Follower`: 3.x (`pose()`, `velocity()`, `currentPath()`), or 1.x and 2.x (`getPose()`, `getVelocity()`, `getCurrentPath()`). Ivy teams pass the same `Follower`. | `Field/<poseName>` (default `Robot`, frame `pedro`), `<poseName>/Velocity` (field-relative), `<poseName>/HeadingDeg`, and the current path as `Field/<pathName>` (default `Path`; `null` for none), sent again only when the path changes; while the follower has a path, the point it drives toward as `Field/<poseName>Target` (role `targetPose`, frame `pedro`), which the Field widget draws as a dashed outline labeled Target (read from `closestPose()` on Pedro 3, or `getClosestPose()` on 1.x and 2.x; a follower without it logs once and publishes no target) |
 | `roadRunner(poseSource)`, `roadRunner(poseSource, poseVelocity, poseName)` | A Road Runner 1.0 `Pose2d`, a localizer with `getPose()`, or a quickstart drive with a `localizer` or `pose` field (Road Runner 0.5 drives and poses too); optionally the `PoseVelocity2d` your `updatePoseEstimate()` returned | `Field/<poseName>` (default `Robot`, frame `ftc`), `<poseName>/HeadingDeg`, and `<poseName>/Velocity` (robot-relative) when you pass the velocity |
 | `pinpoint(driver)`, `pinpoint(driver, poseName)` | A `GoBildaPinpointDriver` (SDK 10 and later, and the older goBILDA driver) | `Field/<poseName>` (default `Pinpoint`, in your `setFieldFrame` frame), `<poseName>/Velocity`, `<poseName>/HeadingDeg`, `<poseName>/Status` |
 | `otos(sensor)`, `otos(sensor, poseName)` | A `SparkFunOTOS` | `Field/<poseName>` (default `OTOS`, in your `setFieldFrame` frame), `<poseName>/Velocity`, `<poseName>/HeadingDeg`. One I2C read (about 1 ms) per call. |
 | `limelight(ll, name)`, `limelight(ll, name, megaTag2)` | A `Limelight3A` | The [vision](#vision) leaves under `<name>/` (default `Limelight`): `valid`, `tx`, `ty`, `ta`, `tags`, `tagCount`, the nearest tag's `tagId`, `rangeIn`, `bearingDeg`, `yawDeg`, `latencyMs`, `fps`, and `status` (`OK`, `STALE` after 1 s without a new result, `NO_RESULT`, `DISCONNECTED`, `STOPPED`); with tags in view, the robot pose (`getBotpose()`, or `getBotpose_MT2()` with `megaTag2 = true`) as `Field/<name>` (frame `ftc`) |
 | `aprilTags(src, name)`, `aprilTags(src, name, anglesInRadians)`, `aprilTags(src, name, anglesInRadians, visionPortal)` | An `AprilTagProcessor` or a `List` of `AprilTagDetection`; optionally the `VisionPortal` for fps and camera state | The vision leaves under `<name>/` (default `AprilTags`): `valid`, `tags`, `tagCount`, the nearest tag's `tagId`, `rangeIn`, `bearingDeg`, `yawDeg`, `tx` (= −bearing), `ty` (= elevation), `latencyMs`, `fps`, `status`; the robot pose as `Field/<name>` (frame `ftc`) when the SDK computed one (a camera pose set on the processor). The pose comes from the best detection that has a place on the field: a tag group (cluster) before a single tag, and among groups the one with more tags found; then the closest; then the larger decision margin. Tags with no field position (such as a season's obelisk tags) never move the robot pose. `tagCount` counts each tag of a group that was found. |
-| `ftcDashboardPacket(packet)`, `ftcDashboardPacket(packet, prefix)` | An FTC Dashboard `TelemetryPacket` | Each key as a topic (under `<prefix>/` when given), as a number, boolean, or text; `addLine` lines go to the Kinetic log. The field overlay is not converted: draw it with `Kinetic.field`. It does not send the packet to FTC Dashboard. |
+| `ftcDashboardPacket(packet)`, `ftcDashboardPacket(packet, prefix)`, `ftcDashboardPacket(packet, prefix, frame)` | An FTC Dashboard `TelemetryPacket` | Each key as a topic (under `<prefix>/` when given), as a number, boolean, or text; `addLine` lines go to the Kinetic log; and the packet's field drawing as `Field/<prefix>/Overlay` (`Field/Dash/Overlay` with no prefix). `frame` is `"ftc"` (the default) or `"pedro"`, for a drawing in Pedro Pathing's coordinates. It does not send the packet to FTC Dashboard. See [FTC Dashboard packets and Road Runner](#ftc-dashboard-packets-and-road-runner). |
+| `roadRunnerPacket(packet)`, `roadRunnerPacket(packet, prefix)` | The `TelemetryPacket` your Road Runner 1.0 action filled in `run(packet)` | `Field/<group>/Pose`, `<group>/Error`, and `Field/<group>/Target` (the group is the prefix, `Dash` by default), in the `ftc` frame |
 | `motor(name, m)`, `motor(name, m, current)` | A `DcMotor`, `DcMotorEx`, `Servo`, or `CRServo` | The same as [`Kinetic.motor`](#mechanisms-and-motors) |
 
 How every adapter behaves:
@@ -605,6 +660,138 @@ How every adapter behaves:
 - **Cheap.** Members are looked up once per class. Reflection boxes each number it reads (a few small objects per call), and some vendor getters allocate (`getDetections()` copies its list).
 - **Frames.** When the adapter's frame matches `Kinetic.setFieldFrame`, the pose goes through `Kinetic.pose`, so `setRobotSize` applies; otherwise the topic carries its own frame.
 - **Verified against** FTC SDK 12.0 (Pinpoint, OTOS, Limelight 3A, VisionPortal AprilTags, motors) and Pedro Pathing 3.0.1. The Pedro 1.x/2.x, Road Runner, and FTC Dashboard member names come from their published sources; a name that differs in your version only skips that value.
+
+### FTC Dashboard packets and Road Runner
+
+If your code already builds FTC Dashboard packets, keep them and add one line where you send them. The values show in Kinetic as topics, and the field drawing shows on the Field widget:
+
+```java
+TelemetryPacket packet = new TelemetryPacket();
+packet.put("flywheel rpm", rpm);
+packet.fieldOverlay().setStroke("#3f51b5").strokeCircle(x, y, 9);
+KineticAdapters.ftcDashboardPacket(packet, "Dash");          // topics Dash/flywheel rpm and Field/Dash/Overlay
+FtcDashboard.getInstance().sendTelemetryPacket(packet);
+```
+
+- **Values.** `put` already turned every value into text, so each one is published as a number when it parses as one (`NaN` and `Infinity` too, so a value never changes type), as a boolean for `true` and `false`, and as text otherwise.
+- **The drawing.** The packet's `field` canvas, then its `fieldOverlay()` canvas, is published as a `field` topic with the role `fieldOverlay`, whose `canvas` list holds FTC Dashboard's own operations: circle, polygon, polyline, stroke, fill, stroke width, alpha, translate, rotation, scale, text, grid, and spline. The Field widget draws them with FTC Dashboard's rules, in the `ftc` frame unless you pass `"pedro"`. FTC Dashboard's default field (its season image and grid) is left out because Kinetic draws its own field, and other images are skipped. The drawing is converted at most every 100 ms per prefix, and only when it is not empty, so the latest drawing stays up. At most 2,000 operations are kept; the rest are skipped, and one log line says so.
+- **Cost.** One string parse per key per call. Within 100 ms of the last conversion, a call reads nothing from the canvases.
+- **Road Runner.** The Road Runner 1.0 quickstart's `FollowTrajectoryAction` puts the robot's pose and the trajectory's error into the packet each loop. Call `roadRunnerPacket` after `run(packet)`:
+
+```java
+TelemetryPacket packet = new TelemetryPacket();
+boolean running = action.run(packet);
+KineticAdapters.roadRunnerPacket(packet, "Drive");           // Field/Drive/Pose, Drive/Error, Field/Drive/Target
+FtcDashboard.getInstance().sendTelemetryPacket(packet);
+```
+
+It reads the keys `x`, `y`, `heading (deg)`, `xError`, `yError`, and `headingError (deg)`. `Field/<group>/Pose` is the pose; `<group>/Error` is the error (role `poseError`, relative to the robot, in inches, inches, and radians); and `Field/<group>/Target` is the pose composed with that error (role `targetPose`), which the Field widget draws as a dashed outline labeled Target. A packet without these keys (a turn, or no trajectory running) publishes nothing, so the last values stay. Both calls read only the packet's private `data` map, call nothing on the packet, and never send it. They do nothing in competition mode.
+
+### FTCLib and SolversLib
+
+`com.kinetic.adapt.KineticFtcLib` shows your FTCLib or SolversLib motors, controllers, odometry, and command scheduler in Kinetic, and applies gain edits from the app. Like the other adapters it uses reflection only, so nothing from FTCLib or SolversLib is imported, and it never throws (a `null` argument, or a class without the expected members, logs once and returns). Call each method every loop. The class description in its source says it only reads, which is no longer true: `commandScheduler` registers hooks on your scheduler, and a gain edit from the app is written back through the library's own setter.
+
+```java
+import com.kinetic.adapt.KineticFtcLib;
+
+flywheel.set(1.0);                                    // your MotorEx in velocity control
+KineticFtcLib.ftclibMotor("Flywheel", flywheel);
+
+double power = liftPid.calculate(lift.getCurrentPosition());
+KineticFtcLib.pidController("Lift", liftPid);
+
+odometry.updatePose();
+KineticFtcLib.ftclib(odometry, "Robot", "in");
+
+CommandScheduler.getInstance().run();
+KineticFtcLib.commandScheduler(CommandScheduler.getInstance());
+```
+
+| Call | Publishes |
+|---|---|
+| `ftclibMotor(String name, Object motorEx)` | The motor as `Kinetic.motor` publishes it (`<name>/power`, `position`, `velocity`), `<name>/Setpoint` (in velocity control the velocity setpoint in ticks per second; in position control the position setpoint; nothing in raw power mode), and the gains as writable tunables: `kP`, `kI`, and `kD` (velocity controller), `kS`, `kV`, and `kA` (feedforward), and `<name>/Position/kP`. Call it after `set(...)`. A motor group shows its leader. |
+| `pidController(String name, Object controller)` | `<name>/Setpoint`, `Measured`, `Error`, `AtTarget`, and, for a profiled controller, `Goal`, plus `kP`, `kI`, `kD`, and `kF` as writable tunables. Call it after `calculate(...)`. Values the controller updates only in `calculate` (the error and at-target) are as of the last `calculate`. |
+| `ftclib(Object poseOrOdometry, String poseName, String units)` | `Field/<poseName>` (in your `setFieldFrame` frame, in inches and radians) and `<poseName>/HeadingDeg`. Pass an odometry object or a `Pose2d`. `units` is `"in"` or `"m"` (`"cm"`, `"mm"`, and `"ft"` work too); `null` means meters for `getPoseMeters()` and inches otherwise. Call it after `updatePose()`. |
+| `commandScheduler(Object scheduler)` | `Commands/Running` (the names of the commands running now) and `Commands/Event` (`start <Name>`, `finish <Name>`, or `interrupt <Name>`). Call it every loop, after `scheduler.run()`, with `CommandScheduler.getInstance()` of that moment. |
+
+Things to know:
+
+- **Gains.** An edit in the app is written back on the thread that calls the publisher, never on a network thread, and lasts until the robot app restarts; type the tuned values into your code to keep them. A gain that can be read but not written is left out, and one log line says so. Do not use the same name for `Kinetic.pidf` or `Kinetic.gains`, because both publish `<name>/kP`. Drive each name from one thread. These methods never call `get()`, `calculate`, or `reset`.
+- **`commandScheduler` every loop, not once.** `CommandOpMode` resets the scheduler when each run ends, and the next `getInstance()` is a new one, which Kinetic notices and hooks. The first call for each scheduler instance registers hooks (`onCommandInitialize`, `onCommandInterrupt`, and `onCommandFinish`). An FTCLib command that was already running when the hooks were added shows from its next `execute`, without a start event.
+- **Several events in one loop collapse to the last.** Each event is published at once, so when several happen in one loop the app shows only the last on `Commands/Event`, and the store drops a repeat of the same text. `Commands/Running` always has the full list.
+- **SolversLib's `getScheduledCommands()` name is unverified.** When the scheduler has `getScheduledCommands()`, Kinetic reads the running list from it each call. Whether SolversLib's method has that name and type is not confirmed, and without it the list is kept from the events, as for FTCLib.
+- **Cost.** A call allocates nothing in Kinetic while the running list is unchanged. The motor reads are hub transactions unless you turned on bulk caching. Every method returns at once in competition mode.
+
+### Panels
+
+Panels needs no adapter for its values: [`KineticPanels.configurables()`](#objects-single-fields-and-other-tools-annotations) adds its `@Configurable` fields as tunables, and a bare `telemetry.addLine("name: number")` line is already a number topic (see [Telemetry lines that are numbers](#telemetry-lines-that-are-numbers)).
+
+### Commands from other libraries
+
+Commands from FTCLib, SolversLib, NextFTC 1, and Pedro Pathing's Ivy run inside Kinetic autos and groups. Kinetic can run one in two modes, and you choose the mode: Kinetic never guesses it from the object, because every FTCLib and SolversLib command has both the lifecycle methods and `schedule()`.
+
+| Mode | Kinetic does | Use it for |
+|---|---|---|
+| **Direct** (the default) | Calls the command's own lifecycle itself, the way it runs its own commands, and never touches the other library's scheduler. Interrupting it calls `end(true)` (NextFTC 1: `stop(true)`). The library's requirements and default commands do not apply. | Commands inside Kinetic groups, and code that runs no scheduler |
+| **Proxy** (scheduled) | Calls the command's `schedule()` when it starts, counts it as finished when `isScheduled()` turns false, and calls `cancel()` when it is interrupted. Your scheduler runs it, so requirements and default commands stay correct. | Code that calls its library's `CommandScheduler.run()` every loop. Not for a command that belongs to one of the library's own groups: scheduling it throws, so Kinetic logs a warning and counts the step as finished. |
+
+Direct mode matches these shapes by member name: FTCLib and SolversLib (`initialize()`, `execute()`, `isFinished()`, `end(boolean)`), NextFTC 1 (`start()`, `update()`, `isDone()`, `stop(boolean)`), and Ivy (`start()`, `execute()`, `done()`, `end(EndCondition)`). None of these calls throws: an exception from the command is a warning and the command counts as finished, and an object of no known shape (or `null`) becomes a command that warns once and ends.
+
+| Call | What it makes |
+|---|---|
+| `KineticCommands.foreign(Object command)` | A `KineticCommand` that runs an FTCLib, SolversLib, NextFTC 1, or Ivy command in direct mode. A `KineticCommand` is returned as is. |
+| `KineticCommands.foreignScheduled(Object command)` | The same in proxy mode, for an FTCLib, SolversLib, or Ivy command. |
+| `KineticCommands.fromIvy(Object ivyCommand)` | An Ivy command in direct mode (`start()`, `execute()` until `done()`, then `end(EndCondition)`, with the end condition found by name). Use `foreignScheduled` for Ivy's scheduled mode. |
+| `KineticCommands.toIvy(KineticCommand command, Object... requirements)` | A Kinetic command as an Ivy command, so an Ivy scheduler or group can run it. It returns `null` and logs once when Ivy is not in the project. |
+| `KineticCommands.fromNextFtcV1(Object command)` | A NextFTC 1 command in direct mode (`start()`, `update()` until `isDone()`, then `stop(boolean)`). |
+| `KineticNamedCommands.registerForeign(String name, Object commandOrSupplier)` | Registers the command under a name your autos use, in direct mode. |
+| `KineticNamedCommands.registerForeignScheduled(String name, Object commandOrSupplier)` | The same in proxy mode: call your library's `CommandScheduler.run()` every loop. |
+
+Register a **supplier** (any object with a public `get()` that returns the command, such as `java.util.function.Supplier`) to make a fresh command each time an auto runs the name. A command object is reused on every run, so do not use it twice at the same time. A `KineticCommand`, `Runnable`, or `KineticCommandFactory` registers as with `register`, and a second registration of the same name replaces the first. Neither method throws.
+
+```java
+import com.kinetic.auto.KineticCommands;
+import com.kinetic.auto.KineticNamedCommands;
+
+import java.util.function.Supplier;
+
+// in registerCommands(), or before KineticAuto.configure in your own OpMode
+KineticNamedCommands.registerForeign("intake", new Supplier<Object>() {
+    @Override
+    public Object get() {
+        return new IntakeCommand(intake);          // your own FTCLib command class
+    }
+});
+KineticNamedCommands.registerForeignScheduled("score", scoreCommand);   // runs on your scheduler
+
+// inside a Kinetic group:
+KineticCommands.sequential(KineticCommands.foreign(new LiftCommand(lift)), KineticCommands.waitSeconds(0.5));
+```
+
+The Auto Builder shows a library badge next to each registered name that comes from another library (see [Auto Builder](auto-builder.md)). The library is found from the command's package (for a supplier, from the return type of `get()`, or else from one call to `get()` when you register, whose command is not run). Ivy's API is unverified: the names Kinetic reads on Ivy's `Command` interface and its end conditions come from its published source, and are not yet checked on a robot.
+
+### NextFTC (experimental)
+
+`com.kinetic.adapt.KineticNextFtc` is **experimental and not yet hub-tested**. NextFTC v2 is before 1.0, so every NextFTC class and member name it looks up may change, and whether NextFTC keeps Kinetic's telemetry backend across OpModes is still to be confirmed on a Control Hub. It uses reflection and `java.lang.reflect.Proxy` only, so Kinetic builds without NextFTC. Kinetic changes no NextFTC setting: it never calls `setServerEnabled` and never touches NextFTC's server, port, or log files. Every method returns at once in competition mode, and none throws (a missing class or member logs one line and does nothing).
+
+| Call | Does |
+|---|---|
+| `KineticNextFtc.telemetry()` | Registers one Kinetic backend with NextFTC's telemetry, so each NextFTC telemetry key becomes the topic `Telemetry/<key>` (the leading `/` dropped, and each further `/` shown as a division slash). Numbers become number topics, booleans boolean topics, number arrays number-array topics, and other values text topics; structs are not shown yet. It registers once per app process, so calling it in every OpMode's `init` is safe. At most `KineticNextFtc.MAX_KEYS` (64) keys per OpMode become topics, with one log line at the cap. |
+| `KineticNextFtc.hook()` | A NextFTC v2 `OpModeHook` that calls `telemetry()` and restarts the cap on new keys when an OpMode is built. Cast it to `OpModeHook`. Every call returns the same hook; it returns `null` when NextFTC v2 is not in the app. |
+| `KineticNextFtc.hook(Object... sources)` | The same hook, and after every loop (during INIT and after START) it publishes each source with the adapter that fits it: a Pedro Pathing `Follower` (`KineticAdapters.pedro`), a goBILDA Pinpoint (`pinpoint`), a SparkFun OTOS (`otos`), or a Limelight 3A (`limelight`, named `"Limelight"`). A `Runnable` source is run, for any other publishing code. Any other source is skipped with one log line. |
+| `KineticNextFtc.present()` | `true` when NextFTC's telemetry, command library, or v2 OpMode base class is in the app. Cheap, and it answers the same in competition mode. |
+
+```java
+import com.kinetic.adapt.KineticNextFtc;
+
+// in a NextFTC v2 OpMode's constructor
+super(robot, (OpModeHook) KineticNextFtc.hook(follower, pinpoint));
+
+// or, from any OpMode's init, for the telemetry alone
+KineticNextFtc.telemetry();
+```
+
+A key that NextFTC and a `name: number` line both write shares one `Telemetry/` topic, and the last write wins.
 
 ## Competition mode
 
@@ -664,6 +851,11 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `fps` (`FPS`) | frames/s | `vision(n).fps` | Vision card |
 | `visionStatus` (`VISION_STATUS`) | text | `vision(n).status` → `n/status` | Vision card status line |
 | `visionPose` (`VISION_POSE`) | pose, in inches and radians | `vision(n).robotPose` → `Field/<n>` | Field widget's vision ghost (never its main pose unless it is the only pose) |
+| `targetPose` (`TARGET_POSE`) | pose, in inches and radians, with `meta.frame` | `roadRunnerPacket` → `Field/<group>/Target`; `pedro(follower)` → `Field/<poseName>Target` | Field widget: a dashed outline labeled Target |
+| `poseError` (`POSE_ERROR`) | `[x, y, heading]`, inches, inches, and radians, the target relative to the robot | `roadRunnerPacket` → `<group>/Error` | Field widget: an error readout beside the target |
+| `fieldOverlay` (`FIELD_OVERLAY`) | JSON, a field overlay with a `canvas` list (`meta.group` names the source) | `ftcDashboardPacket` → `Field/<prefix>/Overlay` | Field widget: one **Overlays** layer per group |
+| `commandsRunning` (`COMMANDS_RUNNING`) | text list, the commands running now | `KineticFtcLib.commandScheduler` → `Commands/Running` | Any text-list or graph widget; no widget looks for this role yet |
+| `commandEvent` (`COMMAND_EVENT`) | text, the latest event (`start Name`) | `KineticFtcLib.commandScheduler` → `Commands/Event` | Any text widget; no widget looks for this role yet |
 | `batteryVolts` (`BATTERY_VOLTS`) | V | `Kinetic.battery`, and the hub reading → `Robot/Battery` | Connection bar, status bar, Test Day, battery widgets |
 | `status` (`STATUS`) | text | `Kinetic.status` → `Robot/Status` | Status bar, **Robot status** card |
 | `statusLevel` (`STATUS_LEVEL`) | `ok`, `info`, `warn`, `error` | `Kinetic.status(level, text)` → `Robot/StatusLevel` | Status bar color |
@@ -1433,7 +1625,7 @@ Register every name your autos and event markers use, in `registerCommands()` (o
 | `KineticNamedCommands.register("intake", KineticCommandFactory)` | A fresh command from `create()` each time the name is used. Best for anything with state or timing. |
 | `KineticNamedCommands.register("spinUp", KineticCommand)` | The same command object every time. Do not use the name twice at the same time. |
 
-Also: `has(name)`, `create(name)`, `names()` (sorted), `unregister(name)`, and `clear()`.
+Also: `has(name)`, `create(name)`, `names()` (sorted), `unregister(name)`, and `clear()`. Commands from other libraries register with `registerForeign` and `registerForeignScheduled` (see [Commands from other libraries](#commands-from-other-libraries)).
 
 A `KineticCommand` has four methods, like a WPILib command: `initialize()` once, `execute()` every loop until `isFinished()` returns `true`, then `end(false)`; a command that is cut short (by a race, a deadline, a zoned marker, the end of its path, or STOP) gets `end(true)`. Build them with `KineticCommands`:
 
@@ -1448,6 +1640,7 @@ A `KineticCommand` has four methods, like a WPILib command: `initialize()` once,
 | `waitUntil(KineticCondition)` | Waits until the condition is true. |
 | `sequential(...)`, `parallel(...)`, `race(...)`, `deadline(first, ...)` | Groups, the same as in the Auto Builder. |
 | `named("score")` | The registered command of that name, looked up when it starts. |
+| `foreign(command)`, `foreignScheduled(command)`, `fromIvy(command)`, `fromNextFtcV1(command)` | A command from FTCLib, SolversLib, NextFTC 1, or Ivy, in direct or proxy mode (see [Commands from other libraries](#commands-from-other-libraries)). |
 | `safe(cmd)` | Catches exceptions: a command that throws is logged and counts as finished. Commands in groups and autos are wrapped for you. |
 | `nowS()` | The command clock in seconds (use it for timeouts, as above). |
 

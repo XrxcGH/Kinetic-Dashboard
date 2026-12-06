@@ -1,8 +1,9 @@
 // An Auto Builder project as the field layer sees it (field/projectInfo.ts): the robot size with bumpers and the
-// no-go areas in Pedro inches.  Pure and node-tested (tests/autobuilder/fieldProject.test.mjs), so relative runtime
-// imports keep their .ts extension and the rest is import type.
-import type { KProject } from '@shared/protocol';
-import type { FieldKeepOut, FieldProject, FieldProjectSource } from '../field/projectInfo.ts';
+// no-go areas in Pedro inches, plus the frame, bumpers, tracking offset, and mechanism points for the 3D field.  Pure
+// and node-tested (tests/autobuilder/fieldProject.test.mjs), so relative runtime imports keep their .ts extension and
+// the rest is import type.
+import type { KMechanism, KProject } from '@shared/protocol';
+import type { FieldKeepOut, FieldMechanism, FieldProject, FieldProjectSource } from '../field/projectInfo.ts';
 import { shapeToPedro } from './math/collision.ts';
 
 /** The project's robot and no-go areas for the Field widget.  Off areas are kept with enabled false. */
@@ -24,12 +25,25 @@ export function projectToField(project: KProject, source: FieldProjectSource, la
       enabled: !!k.enabled,
     });
   }
-  return {
+  const out: FieldProject = {
     source,
     label,
     robot: { w: r.widthIn + 2 * bumper, l: r.lengthIn + 2 * bumper },
     keepOuts,
     defaultAlliance: project.defaultAlliance,
     fieldSizeIn: S,
+    // the robot configuration in more detail, for the 3D field (item 8 C11)
+    frameIn: { w: r.widthIn, l: r.lengthIn },
+    bumperIn: bumper,
   };
+  // A robot object built by hand (not through the parser) may lack these: they are left out then.
+  const to = r.trackingOffset as KProject['robot']['trackingOffset'] | undefined;
+  if (to && Number.isFinite(to.xIn) && Number.isFinite(to.yIn)) out.trackingOffset = { xIn: to.xIn, yIn: to.yIn };
+  if (Array.isArray(r.mechanisms)) out.mechanisms = r.mechanisms.map(toFieldMechanism);
+  return out;
+}
+
+/** A mechanism point without its `kinetic` block (the field layer never reads mechanism configs). */
+function toFieldMechanism(m: KMechanism): FieldMechanism {
+  return { name: m.name, xIn: m.xIn, yIn: m.yIn, headingDeg: m.headingDeg };
 }

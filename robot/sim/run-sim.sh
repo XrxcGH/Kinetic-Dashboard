@@ -8,6 +8,9 @@
 # --demo-gamepad starts with the "Sim/Demo gamepad" toggle on: the Controllers page shows moving demo input (the robot does not move).
 # --fallback-port is the port used when --port is in use; --port-busy holds --port with a stand-in server that answers 404
 # (to try the fallback); --coexist reports these tool ids (for example ftcDashboard,panels) in hello.coexist.
+# --interop-demo adds synthetic stand-ins for other FTC libraries, mirrored through Kinetic's adapters (com.kinetic.adapt,
+# compiled in): an FTC Dashboard-style packet and field drawing (Dash/* and Field/Dash/Overlay), and an autoTransition
+# ("Manual TeleOp") on "Auto Route Picker"; without it every default topic stays as it was.
 # --profile demo (the default) is the demo robot; drive adds the "Kinetic Drive Tuning" OpMode on a simulated mecanum
 # drive (Drive Tuning tests end to end, the drive simulator faults); mechanisms adds "Kinetic Mechanism Tuning" with a
 # simulated lift (liftLeft, liftRight, limit switch liftDown), arm, wrist servo, and launcher on three hubs (the
@@ -95,7 +98,8 @@ echo "Using Java $(jdk_major "$BEST") from $BEST"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 find "$ROBOT/src/com/kinetic" -maxdepth 1 -name '*.java' > "$OUT/sources.txt"
-find "$ROBOT/src/com/kinetic/core" "$ROBOT/src/com/kinetic/auto" "$ROBOT/src/com/kinetic/tuning" "$HERE/src" \
+find "$ROBOT/src/com/kinetic/core" "$ROBOT/src/com/kinetic/auto" "$ROBOT/src/com/kinetic/tuning" \
+  "$ROBOT/src/com/kinetic/adapt" "$HERE/src" \
   -name '*.java' >> "$OUT/sources.txt"
 if [ -d "$HERE/test/com/kinetic/sim/fakes" ]; then
   find "$HERE/test/com/kinetic/sim/fakes" -name '*.java' >> "$OUT/sources.txt"

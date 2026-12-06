@@ -199,12 +199,16 @@
 }
 
 /* ---------------------------------------------------------------------------------- Readouts */
+/* The card scrolls as a whole only for the moment after a resize (the dashboard packing a 3×4 card down to 3×2), before
+   ReadoutsWidget.tsx moves the footer in with the rows: the footer is never cut off, even for that frame.  Once it
+   settles, the rows and the footer fit (footSqueezesRows), so this never shows a second scroll bar. */
 .rdout {
   height: 100%;
   min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  overflow-y: auto;
   font-size: 13px;
   line-height: 1.35;
 }

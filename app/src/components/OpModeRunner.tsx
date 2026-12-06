@@ -1,7 +1,8 @@
 // OpMode controls used by the ready-made pages: a list of OpModes (filtered by flavor) with INIT -> START -> STOP,
 // the run state, and a countdown for autonomous (`countdownSec`, the season's AUTO period from the caller).  Also a
-// one-line quick runner for a named OpMode.
-import { useEffect, useMemo, useRef, useState } from 'react';
+// one-line quick runner for a named OpMode.  Under an Autonomous with an `autoTransition` (the TeleOp the robot
+// queues when it ends), the runner says "then TeleOp: <name>" (INTEROP-SPEC §6.4).
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { OpModeFlavor, OpModeInfo } from '@shared/protocol';
 import { robotNowMs, useRobot } from '../robot/store';
 import { notify } from './toast';
@@ -9,9 +10,36 @@ import { useInterval } from '../lib/hooks';
 import { usePersistentState } from '../lib/storage';
 import { errorText } from '../lib/text';
 import { Icon, InlineState } from './panelKit';
+import { LINE_ICONS, LineIcon } from './LineIcon';
 import './panelKit.css';
 
 type Busy = '' | 'init' | 'start' | 'stop';
+
+/** The TeleOp an Autonomous queues when it ends (its `autoTransition`, trimmed), or null (not an Autonomous, or none). */
+export function autoTransitionOf(info: Pick<OpModeInfo, 'flavor' | 'autoTransition'> | null | undefined): string | null {
+  if (!info || info.flavor !== 'AUTONOMOUS') return null;
+  const t = typeof info.autoTransition === 'string' ? info.autoTransition.trim() : '';
+  return t || null;
+}
+
+/** "then TeleOp: <name>" under an Autonomous that queues a TeleOp, in words with an arrow icon; nothing otherwise. */
+export function AutoTransitionLine({ info, id }: { info: Pick<OpModeInfo, 'flavor' | 'autoTransition'> | null | undefined; id?: string }) {
+  const next = autoTransitionOf(info);
+  if (!next) return null;
+  return (
+    <span
+      id={id}
+      className="hint sp-auto-transition"
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 0, overflowWrap: 'anywhere' }}
+      title={`When this Autonomous ends, the robot queues ${next} as the next TeleOp.`}
+    >
+      <span style={{ display: 'inline-flex', flex: 'none' }}>
+        <LineIcon d={LINE_ICONS.chevron} size={12} className="sp-auto-transition-ic" />
+      </span>
+      <span>then TeleOp: {next}</span>
+    </span>
+  );
+}
 
 export function useOpModeActions() {
   const [busy, setBusy] = useState<Busy>('');
@@ -89,6 +117,10 @@ export function OpModeRunner({
   }, [remaining, stopAtZero, countdownSec]);
 
   const sel = selected && list.some((o) => o.name === selected) ? selected : '';
+  const selInfo = sel ? list.find((o) => o.name === sel) : undefined;
+  const activeInfo = active ? opModes.find((o) => o.name === active.name) : undefined;
+  const transitionId = useId();
+  const selTransition = autoTransitionOf(selInfo);
   const initSel = active?.state === 'INIT' && active.name === sel;
 
   const timeTone = remaining == null ? 'muted' : remaining <= 5 ? 'text-stop' : remaining <= 10 ? 'text-warn' : 'text-go';
@@ -109,6 +141,7 @@ export function OpModeRunner({
               <span className="badge off">■ Stopped</span>
             )}
           </span>
+          {active && active.name !== sel && <AutoTransitionLine info={activeInfo} />}
         </div>
         {countdownSec != null && (
           <div className="col" style={{ alignItems: 'flex-end', gap: 2, flex: 'none' }} role="timer" aria-label="Autonomous time left">
@@ -124,6 +157,7 @@ export function OpModeRunner({
           value={sel}
           onChange={(e) => setSelected(e.target.value)}
           aria-label="OpMode to run"
+          aria-describedby={selTransition ? transitionId : undefined}
           disabled={!list.length}
           title={sel || (connected ? 'Choose an OpMode' : 'Connect to the robot to choose an OpMode')}
           style={{ width: '100%', minWidth: 0, textOverflow: 'ellipsis' }}
@@ -139,6 +173,7 @@ export function OpModeRunner({
             </optgroup>
           ))}
         </select>
+        <AutoTransitionLine info={selInfo} id={transitionId} />
       </label>
       <div className="sp-runner-step">
         <span className="sp-step-num">Step 2 · INIT, then START</span>
