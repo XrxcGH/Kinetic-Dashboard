@@ -14,10 +14,13 @@
 //   written only when they change, and hidden behind the camera.
 // - The camera is `cameraControls.ts`; the toolbar is ViewToolbar.tsx; the side panels are panels.ts's registry after
 //   the Robot model card. Saved views, the layer switches, and the robot choice are kept on this computer.
+// - The official field CAD (item 8 S29): when the user imported it on this computer and turned it on for the preset,
+//   `field/3d/officialFieldMesh.ts` hands the scene its GLB, drawn by the Field layer in place of the field meshes;
+//   when it is off or fails to load, the field meshes come back (the dialog says why).
 // - Everything is freed on unmount: the controls, the layers, the meshes, the renderer and its context.
 // - While the UI audit runs, auditStates.ts gets this step's states and a frame sampler.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Box3, Group, type PerspectiveCamera } from 'three';
+import { Box3, Group, type Object3D, type PerspectiveCamera } from 'three';
 import demoGlbUrl from '../../assets/robot3d/demo-robot.glb?url';
 import demoSidecar from '../../assets/robot3d/demo-robot3d.json';
 import { parseRobot3d, type Poi } from '../../../shared/robot3d';
@@ -27,9 +30,10 @@ import { createCameraControls, type CameraControls, type CameraControlsState } f
 import { createFieldMesh, fieldColors, type FieldMesh } from '../../field/3d/fieldMesh';
 import { layoutLabels, placedKey, poseLabels, viewProjection, type PlacedLabel, type SceneLabel } from '../../field/3d/labels';
 import { LayerRegistry, parseLayerVisibility, type LayerId, type LayerImpl, type LayerRow } from '../../field/3d/layers';
+import { bindOfficialField, type OfficialFieldBinding } from '../../field/3d/officialFieldMesh';
 import { PLAN_LAYER_IMPLS, planColorsFrom, planLayerLabels } from '../../field/3d/planObjects';
 import { PoseObjects, poseColorsFrom, type PoseColors, type PoseObjectSpec } from '../../field/3d/poseObjects';
-import { createFieldRenderer, type FieldRenderer, type RendererFailure } from '../../field/3d/renderer';
+import { createFieldRenderer, disposeObject, type FieldRenderer, type RendererFailure } from '../../field/3d/renderer';
 import { buildRobotBox, createRobotMesh, robotBoxDims, robotColorsFrom, type RobotAlliance, type RobotBoxDims, type RobotMesh } from '../../field/3d/robotMesh';
 import { SceneBinding, useScene, type Field3dCtx, type SceneSettings, type SceneStatus } from '../../field/3d/useScene';
 import { parseSavedViews, savedViewsToJson, VIEW_PRESETS, type DriverStationChoice, type SavedView, type ViewKind } from '../../field/3d/views';
@@ -140,6 +144,9 @@ export class Field3dScene {
   private readonly cb: SceneCallbacks;
   private readonly labelsEl: HTMLElement;
   private mesh: FieldMesh;
+  /** The official field CAD drawn in place of `mesh.field`, or null (officialFieldMesh.ts). */
+  private official: Object3D | null = null;
+  private readonly officialBinding: OfficialFieldBinding;
   private readonly registry: LayerRegistry<Field3dCtx>;
   private readonly objects: PoseObjects;
   private field: FieldChoice;
@@ -200,6 +207,11 @@ export class Field3dScene {
     // Labels are DOM chips (C14): the layer draws nothing in WebGL; its switch shows or hides the chips.
     this.registry.register('labels', { build: () => Object.assign(new Group(), { name: 'field3d.labels' }) });
     renderer.scene.add(this.registry.root);
+    this.officialBinding = bindOfficialField({
+      presetId: () => this.field.presetId,
+      size: () => this.S,
+      onObject: (o) => this.setOfficialField(o),
+    });
 
     const canvas = renderer.canvas;
     canvas.classList.add('f3-canvas');
@@ -273,10 +285,15 @@ export class Field3dScene {
       this.mesh.applyProfile(this.renderer.profile);
       this.S = this.mesh.scene.size;
       this.renderer.scene.add(this.mesh.root);
+      // the official field of the old preset goes; the binding brings the new preset's when it is on
+      const oldOfficial = this.official;
+      this.official = null;
       this.registry.register('field', this.fieldImpl());
+      if (oldOfficial) disposeObject(oldOfficial);
       old.root.add(old.field);
       old.dispose();
       this.controls.setFieldSize(this.S);
+      this.officialBinding.reset();
     }
     this.binding.setSettings(this.settings());
     this.invalidate();
@@ -366,13 +383,27 @@ export class Field3dScene {
   // --- layers --------------------------------------------------------------------------------------------------
 
   private fieldImpl(): LayerImpl<Field3dCtx> {
-    const mesh = this.mesh;
+    const object = this.official ?? this.mesh.field;
     return {
-      build: () => mesh.field,
+      build: () => object,
       dispose: () => {
-        /* the FieldMesh owns its geometry; setField and dispose free it */
+        /* the FieldMesh owns its geometry and the scene owns the official field; setField, setOfficialField, and dispose free them */
       },
     };
+  }
+
+  /** The official field CAD in place of the field meshes, or null for the meshes (the binding of officialFieldMesh.ts). */
+  private setOfficialField(object: Object3D | null): void {
+    if (this.disposed) {
+      if (object) disposeObject(object);
+      return;
+    }
+    const old = this.official;
+    if (old === object) return;
+    this.official = object;
+    this.registry.register('field', this.fieldImpl());
+    if (old) disposeObject(old);
+    this.invalidate();
   }
 
   private poseImpls(): Record<'robot' | 'ghosts' | 'trails', LayerImpl<Field3dCtx>> {
@@ -526,11 +557,14 @@ export class Field3dScene {
     if (this.disposed) return;
     this.disposed = true;
     this.robotToken++;
+    this.officialBinding.dispose();
     this.offFrame();
     this.resizeObs?.disconnect();
     this.controls.dispose();
     this.registry.dispose();
     this.objects.dispose();
+    if (this.official) disposeObject(this.official);
+    this.official = null;
     this.mesh.root.add(this.mesh.field);
     this.mesh.dispose();
     this.renderer.dispose();

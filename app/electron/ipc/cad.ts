@@ -4,10 +4,16 @@
 // <userData>/cad-cache/<key>/ (electron/cad/cadCache.ts), and writes exports itself: bytes never cross IPC, only paths,
 // summaries, and progress.  Progress goes to every window as 'cad.progress' events (events.ts broadcast) with the
 // caller's jobId.  The import dialog that calls these is item 8 S15.
+//
+// The official field CAD (item 8 S29, ROBOT3D-SPEC §3c): cad.importOfficialField runs electron/cad/officialField.ts,
+// which takes the STEP file out of FIRST's zip and sends it through the same worker (an import, then an export) into
+// <userData>/field-cad, never into a project or a repository; cad.officialFieldInfo and cad.officialFieldClear list
+// and delete it.  Kinetic never ships that CAD.
 import { app, utilityProcess, type UtilityProcess } from 'electron';
 import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import path from 'node:path';
-import type { CadExportResult, CadJobResult, CadProgressEvent } from '../../shared/ipc';
+import type { CadExportResult, CadJobResult, CadProgressEvent, OfficialFieldImportOptions } from '../../shared/ipc';
 import {
   cacheInfo,
   cacheKeyArg,
@@ -17,6 +23,7 @@ import {
   checkImportFile,
   clearCache,
 } from '../cad/cadCache';
+import { clearOfficialField, importOfficialField, officialFieldInfo, presetIdArg } from '../cad/officialField';
 import { broadcast } from './events';
 import type { Handler } from './util';
 
@@ -27,6 +34,11 @@ const ENGINE_MISSING = 'The CAD import engine is missing from this copy of Kinet
 const WORKER_STOPPED =
   'The CAD import stopped unexpectedly. Export the robot without fasteners, or export it as STL, and try again.';
 const CLEAR_WHILE_RUNNING = 'Wait for the CAD import to finish, then clear the cache.';
+const OFFICIAL_RUNNING = 'The official field is already being imported. Wait for it to finish.';
+const OFFICIAL_CLEAR_WHILE_RUNNING = 'Wait for the official field import to finish, then clear it.';
+
+/** How long a canceled export waits for its killed worker to exit before removing its temporary file anyway. */
+const EXIT_WAIT_MS = 5000;
 
 /** The worker's file name next to main.js in dist-electron/ (scripts/build-main.mjs). */
 export const CAD_WORKER_FILE = 'cadWorker.js';
@@ -39,6 +51,9 @@ interface Job {
 }
 
 const jobs = new Map<string, Job>();
+
+/** Official field imports by jobId: canceled stops the steps between worker jobs too. */
+const officialJobs = new Map<string, { presetId: string; canceled: boolean }>();
 
 const cacheDir = () => cadCacheDir(app.getPath('userData'));
 
@@ -61,11 +76,32 @@ type WorkerReply =
   | { type: 'result'; result: CadJobResult | CadExportResult }
   | { type: 'error'; message: string };
 
+/** The temporary file name of the worker's atomic write: <name>.<pid>.<random>.tmp (electron/lib/atomicWrite.ts). */
+export function isWorkerTempFile(name: string, pid: number): boolean {
+  const m = /^(.+)\.(\d+)\.[a-z0-9]{1,12}\.tmp$/.exec(name);
+  return !!m && Number(m[2]) === pid && (/\.glb$/i.test(m[1]) || m[1] === 'robot3d.json');
+}
+
+/**
+ * After an export was canceled (its worker killed), removes the temporary GLB or robot3d.json the worker may have been
+ * writing into the export folder.  Only that worker's files (its process id) go.
+ */
+export async function removeWorkerTemps(destDir: string, pid: number): Promise<void> {
+  for (const name of await fsp.readdir(destDir).catch((): string[] => [])) {
+    if (isWorkerTempFile(name, pid)) await fsp.rm(path.join(destDir, name), { force: true }).catch(() => undefined);
+  }
+}
+
 /**
  * Forks a worker for one job, relays its progress, and settles with its result.  A canceled job (killed) resolves with
- * status 'canceled'; a worker that exits without an answer (a crash, out of memory) rejects with next steps.
+ * status 'canceled'; a worker that exits without an answer (a crash, out of memory) rejects with next steps.  `relay`
+ * may change or drop a progress event before it goes out (the official field import joins two jobs into one).
  */
-function runJob<T extends CadJobResult | CadExportResult>(jobId: string, request: Record<string, unknown>): Promise<T> {
+function runJob<T extends CadJobResult | CadExportResult>(
+  jobId: string,
+  request: Record<string, unknown>,
+  relay: (e: CadProgressEvent) => CadProgressEvent | null = (e) => e,
+): Promise<T> {
   if (jobs.has(jobId)) return Promise.reject(new Error(JOB_RUNNING));
   let child: UtilityProcess;
   try {
@@ -77,6 +113,9 @@ function runJob<T extends CadJobResult | CadExportResult>(jobId: string, request
   jobs.set(jobId, job);
   return new Promise<T>((resolve, reject) => {
     let settled = false;
+    // The worker's process id (Electron clears child.pid once it exits) and its exit.
+    let pid: number | undefined;
+    const exited = new Promise<void>((r) => child.once('exit', () => r()));
     const finish = (fn: () => void) => {
       if (settled) return;
       settled = true;
@@ -89,9 +128,20 @@ function runJob<T extends CadJobResult | CadExportResult>(jobId: string, request
         /* already gone */
       }
     };
-    const canceled = () => resolve({ status: 'canceled' } as T);
+    const canceled = () => {
+      // A canceled export may leave the worker's temporary file in the folder (killed during the final write): once the
+      // process is gone, that file goes too.
+      const destDir = request.type === 'export' && typeof request.destDir === 'string' ? request.destDir : null;
+      const workerPid = pid;
+      if (destDir && workerPid) {
+        // a worker that does not exit never holds the call open
+        const gone = Promise.race([exited, new Promise<void>((r) => setTimeout(r, EXIT_WAIT_MS))]);
+        void gone.then(() => removeWorkerTemps(destDir, workerPid)).finally(() => resolve({ status: 'canceled' } as T));
+      } else resolve({ status: 'canceled' } as T);
+    };
     child.on('spawn', () => {
       job.spawned = true;
+      pid = child.pid;
       if (job.canceled) child.kill();
     });
     child.on('message', (raw: unknown) => {
@@ -102,8 +152,10 @@ function runJob<T extends CadJobResult | CadExportResult>(jobId: string, request
         if (msg.type !== 'progress') finish(canceled);
         return;
       }
-      if (msg.type === 'progress') broadcast('cad.progress', { ...msg.event, jobId });
-      else if (msg.type === 'result') finish(() => resolve(msg.result as T));
+      if (msg.type === 'progress') {
+        const event = relay({ ...msg.event, jobId });
+        if (event) broadcast('cad.progress', event);
+      } else if (msg.type === 'result') finish(() => resolve(msg.result as T));
       else if (msg.type === 'error') finish(() => reject(new Error(msg.message)));
     });
     child.on('exit', () => {
@@ -118,6 +170,8 @@ function runJob<T extends CadJobResult | CadExportResult>(jobId: string, request
  * soon as it starts.  An unknown or finished job is a no-op.
  */
 export function cancelJob(jobId: string): void {
+  const official = officialJobs.get(jobId);
+  if (official) official.canceled = true;
   const job = jobs.get(jobId);
   if (!job) return;
   job.canceled = true;
@@ -151,7 +205,42 @@ export const cadHandlers = {
   },
   'cad.cacheInfo': () => cacheInfo(cacheDir(), CAD_CACHE_CAP_BYTES),
   'cad.cacheClear': async () => {
-    if (jobs.size) throw new Error(CLEAR_WHILE_RUNNING);
+    if (jobs.size || officialJobs.size) throw new Error(CLEAR_WHILE_RUNNING);
     await clearCache(cacheDir());
+  },
+  'cad.importOfficialField': async (filePath, presetId, options) => {
+    const file = checkImportFile(filePath);
+    const preset = presetIdArg(presetId);
+    const jobId = jobIdArg(options);
+    if (officialJobs.has(jobId) || [...officialJobs.values()].some((j) => j.presetId === preset)) throw new Error(OFFICIAL_RUNNING);
+    const job = { presetId: preset, canceled: false };
+    officialJobs.set(jobId, job);
+    const started = Date.now();
+    const send = (stage: CadProgressEvent['stage']) => broadcast('cad.progress', { jobId, stage, elapsedMs: Date.now() - started });
+    try {
+      return await importOfficialField({
+        source: file,
+        presetId: preset,
+        userData: app.getPath('userData'),
+        cacheDir: cacheDir(),
+        capBytes: CAD_CACHE_CAP_BYTES,
+        allowLowMemory: (options as OfficialFieldImportOptions | undefined)?.allowLowMemory === true,
+        isCanceled: () => job.canceled,
+        // Two worker jobs make one import: their own 'done' stays back, and the time counts from the start.
+        run: (request) =>
+          runJob<CadJobResult | CadExportResult>(jobId, request, (e) => (e.stage === 'done' ? null : { ...e, elapsedMs: Date.now() - started })),
+        progress: send,
+        // A development copy runs from the Kinetic repository: its app folder is never a destination.
+        roots: app.isPackaged ? [] : [app.getAppPath()],
+      });
+    } finally {
+      officialJobs.delete(jobId);
+    }
+  },
+  'cad.officialFieldInfo': (presetId) => officialFieldInfo(app.getPath('userData'), presetIdArg(presetId)),
+  'cad.officialFieldClear': async (presetId) => {
+    const preset = presetIdArg(presetId);
+    if ([...officialJobs.values()].some((j) => j.presetId === preset)) throw new Error(OFFICIAL_CLEAR_WHILE_RUNNING);
+    await clearOfficialField(app.getPath('userData'), preset);
   },
 } satisfies Record<string, Handler>;
