@@ -2,6 +2,7 @@
 // helper, tag map, color tuner, and calibration check each add one entry here, so no tool step edits VisionPage.tsx.
 // The Tools card lists them in this order and hides while the list is empty.
 import { ACCURACY_TEST_TOOL, openAccuracyTest } from './AccuracyTest';
+import { COLOR_TUNER_TOOL, openColorTuner } from './ColorTuner';
 import { FRAME_LIBRARY_TOOL, openFrameLibrary } from './FrameLibrary';
 import { TAG_MAP_TOOL, openTagMapEditor } from './TagMapEditor';
 
@@ -20,4 +21,5 @@ export const VISION_TOOLS: VisionTool[] = [
   { ...TAG_MAP_TOOL, open: openTagMapEditor },
   { ...ACCURACY_TEST_TOOL, open: openAccuracyTest },
   { ...FRAME_LIBRARY_TOOL, open: openFrameLibrary },
+  { ...COLOR_TUNER_TOOL, open: openColorTuner },
 ];

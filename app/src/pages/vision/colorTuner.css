@@ -1,0 +1,233 @@
+/* Color tuner dialog (pages/vision/ColorTuner.tsx, item 7c S30).  A top row (camera, what a click does, freeze), then
+   the pictures (the camera picture with the region and the picks drawn on it, and the mask preview) beside the bounds
+   and the tunables they go to (stacked when narrow).  Text wraps instead of clipping; every state has an icon and
+   words, and the selected buttons show a check or a filled look plus aria-checked. */
+.vp-ct {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.vp-ct-top,
+.vp-ct-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.vp-ct-main {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1.25fr) minmax(min(100%, 320px), 1fr);
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .vp-ct-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.vp-ct-pics {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  min-width: 0;
+}
+.vp-ct-fig {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.vp-ct-cap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.vp-ct-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  overflow: hidden;
+}
+.vp-ct-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  cursor: crosshair;
+  touch-action: none;
+}
+.vp-ct-canvas[role='img'] {
+  cursor: default;
+}
+.vp-ct-canvas:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.vp-ct-empty {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 16px;
+}
+.vp-ct-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.vp-ct-note .kicon,
+.vp-ct-approx .kicon {
+  vertical-align: -2px;
+}
+.vp-ct-approx {
+  color: var(--text);
+}
+.vp-ct-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.vp-ct-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+}
+.vp-ct-title {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.vp-ct-row .vp-ct-title {
+  margin-right: auto;
+}
+.vp-ct-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.vp-ct-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.vp-ct-field .select {
+  max-width: 100%;
+  min-width: 0;
+}
+.vp-ct-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+.vp-ct-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.vp-ct-seg .btn {
+  gap: 5px;
+}
+.vp-ct-seg .btn.on {
+  background: var(--accent-soft, var(--panel));
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+.vp-ct-top > .btn {
+  gap: 5px;
+}
+.vp-ct-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.vp-ct-range {
+  margin: 0;
+  padding: 8px 10px 10px;
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vp-ct-legend {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.vp-ct-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+.vp-ct-table th,
+.vp-ct-table td {
+  padding: 3px 6px 3px 0;
+  text-align: left;
+  vertical-align: middle;
+}
+.vp-ct-table thead th {
+  font-weight: 600;
+  color: var(--muted);
+}
+.vp-ct-table tbody th {
+  font-weight: 500;
+}
+.vp-ct-num {
+  width: 72px;
+  max-width: 100%;
+}
+.vp-ct-binds {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+}
+.vp-ct-bind {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.vp-ct-bind .select {
+  width: 100%;
+  min-width: 0;
+}
+.vp-ct-now {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.vp-ct-line {
+  display: block;
+  overflow-wrap: anywhere;
+}

@@ -4808,6 +4808,68 @@ async function visitVisionFrameLibraryTool(page, combo, p, kit) {
 }
 // --- end v2-play ---
 
+// --- v2-color: the color tuner visit (item 7c plan S30) ---
+VISION_TOOL_VISITS.push({ id: 'colorTuner', state: 'Tool: Color tuner (made-up frame, red in two ranges)', run: visitVisionColorTunerTool });
+
+/**
+ * The color tuner (S30, V23): opened from the Tools card, then filled by ColorTuner.tsx's seed
+ * (window.__kineticColorTunerSeed, dev builds while the audit runs) with a made-up picture, made-up tunables, and picks
+ * on its red piece, so the picture with its region, the mask preview, and red's two ranges are laid out; captured.  Then
+ * Send to robot (the seeded dialog writes its made-up tunables only, and the visit presses it only while the dialog
+ * says so) and the YCrCb color space (one range), captured again, and closed.  Nothing is sent to a robot.
+ */
+async function visitVisionColorTunerTool(page, combo, p, kit) {
+  const state = 'Tool: Color tuner (made-up frame, red in two ranges)';
+  await openVisionTool(page, 'Color tuner', kit);
+  const seeded = await page.evaluate(() => (typeof window.__kineticColorTunerSeed === 'function' ? window.__kineticColorTunerSeed() : null));
+  if (!seeded) throw new Error('window.__kineticColorTunerSeed is missing (a production build?): the color tuner was not laid out');
+  const M = '.modal[aria-modal="true"] [data-vp="color-tuner"]';
+  await page
+    .waitForFunction(
+      (m) =>
+        !!document.querySelector(`${m} canvas[role="application"]`) &&
+        !!document.querySelector(`${m} canvas[role="img"]`) &&
+        document.querySelectorAll(`${m} [data-vp="color-range"]`).length === 2 &&
+        /Made-up picture and tunables/.test(document.querySelector(m)?.textContent || ''),
+      { timeout: 5000 },
+      M,
+    )
+    .catch(() => {
+      throw new Error('The color tuner did not show the made-up picture, its mask, and two red ranges');
+    });
+  await kit.settle(page, 400);
+  const seen = () =>
+    page.evaluate((m) => {
+      const el = document.querySelector(m);
+      const text = (s) => (el.querySelector(s)?.textContent || '').replace(/\s+/g, ' ').trim();
+      return { ranges: el.querySelectorAll('[data-vp="color-range"]').length, picks: text('[data-vp="color-picks"]'), pass: text('[data-vp="color-pass"]'), roi: text('[data-vp="color-roi"]'), approx: text('[data-vp="color-approx"]') };
+    }, M);
+  const a = await seen();
+  log(`Vision: Color tuner in ${combo.label}: ${a.ranges} ranges; ${a.picks}; ${a.pass} region ${a.roi}; "${a.approx}"`);
+  await kit.captureHere(page, combo, p, state);
+  // Send to robot, only while the dialog shows its made-up tunables (the seeded dialog never calls the robot)
+  const sent = await page.evaluate((m) => {
+    const el = document.querySelector(m);
+    if (!/Made-up picture and tunables/.test(el?.textContent || '')) return false;
+    const b = [...document.querySelectorAll('.modal[aria-modal="true"] button')].find((x) => (x.textContent || '').trim() === 'Send to robot' && !x.disabled);
+    b?.click();
+    return !!b;
+  }, M);
+  if (!sent) throw new Error('The seeded color tuner has no enabled Send to robot button');
+  await page.evaluate((m) => [...document.querySelectorAll(`${m} [role="radio"]`)].find((b) => (b.textContent || '').trim() === 'YCrCb')?.click(), M);
+  await page
+    .waitForFunction((m) => document.querySelectorAll(`${m} [data-vp="color-range"]`).length === 1 && /Sent /.test(document.querySelector(m)?.textContent || ''), { timeout: 5000 }, M)
+    .catch(() => {
+      throw new Error('The color tuner did not switch to YCrCb with one range, or did not say what it sent');
+    });
+  await kit.settle(page, 400);
+  const b = await seen();
+  log(`Vision: Color tuner (YCrCb) in ${combo.label}: ${b.ranges} range; ${b.pass}`);
+  await kit.captureHere(page, combo, p, 'Tool: Color tuner (YCrCb, made-up frame, sent)');
+  await closeVisionTool(page);
+}
+// --- end v2-color ---
+
 /**
  * Vision page (item 7c plan S13).  In the connected, idle combos: the Limelight card with the fake Limelight's status,
  * pipelines, and results (the default simulator runs FakeLimelightApi behind Kinetic's /limelight/api proxy), then the
