@@ -250,6 +250,40 @@ public class KineticModelTest {
     }
 
     @Test
+    public void practiceKeysLoadWithNoWarning() {
+        // item 10 S49 (PRACTICE-MATCH-SPEC 4.11 and 4.14): the app's TypeScript-only keys, named-command pieces, scores,
+        // and mechanismGoal, robot.preload, and robot.envelope, load with no warning (app/tests/autobuilder/
+        // practiceKeys.test.mjs has the same synthetic keys).  The robot reads previewSeconds and description only.
+        String json = "{\"version\":1,"
+                + "\"robot\":{\"mechanisms\":[{\"name\":\"Lift\",\"xIn\":0,\"yIn\":0,\"headingDeg\":0}],\"preload\":3,"
+                + "\"envelope\":{\"longAxis\":\"length\",\"heightIn\":16,\"extensions\":["
+                + "{\"name\":\"Lift\",\"side\":\"up\",\"mechanism\":\"Lift\",\"inPerUnit\":1,\"baseIn\":16},"
+                + "{\"name\":\"Intake\",\"side\":\"front\",\"mechanicalMaxIn\":6,\"softwareMaxIn\":5}]}},"
+                + "\"namedCommands\":{"
+                + "\"intake\":{\"previewSeconds\":1.5,\"description\":\"Runs the intake\","
+                + "\"pieces\":{\"in\":\"fill\",\"element\":\"pieceA\"}},"
+                + "\"score\":{\"previewSeconds\":0.8,\"pieces\":{\"out\":2},"
+                + "\"scores\":{\"achievement\":\"goalTip\",\"target\":\"goal\"},"
+                + "\"mechanismGoal\":{\"mechanism\":\"Lift\",\"goal\":{\"kind\":\"preset\",\"preset\":\"HIGH\"},"
+                + "\"waitAtGoal\":true}},"
+                + "\"spinUp\":{\"mechanismGoal\":{\"mechanism\":\"Lift\",\"goal\":{\"kind\":\"velocity\",\"value\":1800,"
+                + "\"units\":\"ticks/s\"},\"waitAtGoal\":false}}}}";
+        List<String> warnings = new ArrayList<String>();
+        KineticProject p = KineticProject.parse(json, warnings);
+        assertTrue(warnings.toString(), warnings.isEmpty());
+        assertEquals(1.5, p.namedCommands.get("intake").previewSeconds, 0);
+        assertEquals("Runs the intake", p.namedCommands.get("intake").description);
+        assertEquals(0.8, p.namedCommands.get("score").previewSeconds, 0);
+        assertTrue(Double.isNaN(p.namedCommands.get("spinUp").previewSeconds));
+        assertEquals("[intake, score, spinUp]", p.namedCommands.keySet().toString());
+        // robot.preload and robot.envelope ride along as unknown robot keys
+        assertEquals("[preload, envelope]", p.robot.extras.keySet().toString());
+        assertEquals(3L, ((Number) p.robot.extras.get("preload")).longValue());
+        assertEquals(1, p.robot.mechanisms.size());
+        assertEquals(KineticProject.defaults().physicalVelIn(), p.physicalVelIn(), 1e-12);
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     public void unknownKeysAreCopies() {
         Map<String, Object> raw = Json.parseObject("{\"version\":1,\"extra\":{\"a\":[1]},"
