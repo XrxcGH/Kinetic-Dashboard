@@ -1,0 +1,292 @@
+/* 3D Field page, Import CAD panel and dialog (item 8 plan S15; ImportDialog.tsx). Theme tokens only, so both modes and
+   custom theme colors follow; long file names and messages wrap (never clipped) in the side column and the dialog.
+   States are an icon and words; color is never the only sign. The spinner is the theme's (it stops under reduced
+   motion). */
+.imp-panel,
+.imp {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.imp-panel p,
+.imp p {
+  margin: 0;
+}
+.imp-wrap {
+  overflow-wrap: anywhere;
+}
+.imp-panel-actions,
+.imp-apply {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.imp-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.imp-line > svg,
+.imp-line > .spinner {
+  flex: none;
+  margin-top: 1px;
+}
+.imp-line.imp-ok {
+  color: var(--text);
+}
+.imp-line.imp-ok > svg {
+  color: var(--go);
+}
+.imp-section-title {
+  font-weight: 600;
+  color: var(--text);
+}
+.imp-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* ---------------------------------------------------------------- formats */
+.imp-formats {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 2px;
+  padding: 0;
+  list-style: none;
+}
+.imp-formats li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  line-height: 1.4;
+}
+.imp-formats li > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--go);
+}
+.imp-formats li.is-off > svg {
+  color: var(--text-2);
+}
+.imp-format-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.imp-formats .badge {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- quality */
+.imp-quality {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.imp-quality .seg {
+  flex-wrap: wrap;
+  align-self: flex-start;
+}
+
+/* ---------------------------------------------------------------- how to export */
+.imp-howto {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 4px 12px;
+}
+.imp-howto summary::before {
+  content: '';
+  flex: none;
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 6px solid currentColor;
+  transition: transform var(--dur-fast) var(--ease);
+}
+.imp-howto[open] summary::before {
+  transform: rotate(90deg);
+}
+.imp-howto summary::-webkit-details-marker {
+  display: none;
+}
+.imp-howto summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  list-style: none;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text);
+}
+.imp-howto-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+  padding-bottom: 8px;
+}
+.imp-howto h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.imp-howto ol {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-2);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------- progress */
+.imp-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.imp-file,
+.imp-time {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text);
+}
+.imp-file > svg,
+.imp-time > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.imp-stages {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.imp-stage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  min-width: 0;
+}
+.imp-stage > svg,
+.imp-stage > .spinner {
+  flex: none;
+}
+.imp-stage.is-done > svg {
+  color: var(--go);
+}
+.imp-stage.is-current {
+  background: var(--bg-2);
+  box-shadow: inset 3px 0 0 var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+.imp-stage-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.imp-stage-state {
+  flex: none;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- boxes: the memory question and errors */
+.imp-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.imp-box-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 600;
+}
+.imp-box-title > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.imp-warn {
+  border-left-color: var(--warn);
+}
+.imp-warn .imp-box-title > svg {
+  color: var(--warn);
+}
+.imp-error {
+  border-left-color: var(--stop);
+}
+.imp-error .imp-box-title > svg {
+  color: var(--stop);
+}
+
+/* ---------------------------------------------------------------- the summary */
+.imp-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.imp-kv {
+  margin: 0;
+}
+.imp-kv dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.imp-warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.imp-warnings li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.imp-warnings li > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warn);
+}
