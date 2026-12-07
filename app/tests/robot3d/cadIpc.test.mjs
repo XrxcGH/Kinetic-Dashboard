@@ -1,4 +1,4 @@
-// Tests for the cad IPC (item 8 S9): electron/ipc/cad.ts builds the six cad channels of shared/ipc.ts (none left in
+// Tests for the cad IPC (item 8 S9): electron/ipc/cad.ts builds the nine cad channels of shared/ipc.ts (none left in
 // electron/ipc/pending.ts), electron/ipc/index.ts spreads its handlers before the pending stubs, every job goes to a
 // utility process with progress through broadcast and no file bytes in the main process, and the path rules
 // (electron/cad/cadCache.ts checkImportFile and checkExportFolder) hold against a temp folder. cad.ts imports electron,
@@ -15,7 +15,10 @@ import { PENDING_HANDLERS } from '../../electron/ipc/pending.ts';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel) => fs.readFileSync(path.join(APP, rel), 'utf8');
-const CAD_CHANNELS = ['cad.import', 'cad.reprocess', 'cad.export', 'cad.cancel', 'cad.cacheInfo', 'cad.cacheClear'];
+const CAD_CHANNELS = [
+  'cad.import', 'cad.reprocess', 'cad.export', 'cad.cancel', 'cad.cacheInfo', 'cad.cacheClear',
+  'cad.importOfficialField', 'cad.officialFieldInfo', 'cad.officialFieldClear',
+];
 
 /** The methods of the cad block of KineticNativeApi in shared/ipc.ts. */
 function contractCadChannels() {
@@ -26,7 +29,7 @@ function contractCadChannels() {
   return [...src.slice(start, end).matchAll(/^ {4}(\w+)\s*\(/gm)].map((m) => `cad.${m[1]}`);
 }
 
-test('the six cad channels of the contract are real handlers in electron/ipc/cad.ts', () => {
+test('the nine cad channels of the contract are real handlers in electron/ipc/cad.ts', () => {
   assert.deepEqual(contractCadChannels().sort(), [...CAD_CHANNELS].sort());
   const src = read('electron/ipc/cad.ts');
   // The same quoted-key form app/tests/ipcPending.test.mjs's realChannels reads.

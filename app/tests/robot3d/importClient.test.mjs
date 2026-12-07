@@ -309,13 +309,15 @@ test('the browser worker refuses STEP before reading, and maps a reader error to
 
 // ------------------------------------------------------------------------------------------------ wiring
 
-test('panels.ts gets one Import CAD line at the end of FIELD3D_PANELS and its import line', () => {
+test('panels.ts has one Import CAD line in FIELD3D_PANELS, right after Points of interest, and its import line', () => {
   const src = read('src/pages/field3d/panels.ts');
   assert.match(src, /\nimport ImportCadPanel from '\.\/ImportDialog';\n/);
   const body = src.slice(src.indexOf('export const FIELD3D_PANELS'));
   const lines = body.slice(body.indexOf('[\n') + 2, body.indexOf('\n];')).split('\n');
   assert.equal(lines.filter((l) => /ImportCadPanel/.test(l)).length, 1);
-  assert.match(lines.at(-1) ?? '', /^ {2}\{ id: 'importCad', title: 'Import CAD', icon: 'upload', component: ImportCadPanel \},$/);
+  const at = lines.findIndex((l) => /ImportCadPanel/.test(l));
+  assert.match(lines[at - 1] ?? '', /id: 'poi'/, 'the Import CAD line follows Points of interest (later steps append after it)');
+  assert.match(lines[at], /^ {2}\{ id: 'importCad', title: 'Import CAD', icon: 'upload', component: ImportCadPanel \},$/);
 });
 
 test('the dialog registers its audit states through addField3dAuditStates, gated on canvasAuditOn, with made-up progress', () => {

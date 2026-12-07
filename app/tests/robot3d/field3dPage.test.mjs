@@ -135,7 +135,7 @@ test('pages/field3d/panels.ts keeps its append-only shape: one panel per line, u
   }
   assert.equal(ids[0], 'layers');
   assert.equal(new Set(ids).size, ids.length, 'ids are unique');
-  assert.ok(!ids.includes('import'), 'no Import CAD panel yet (S15 adds it)');
+  assert.deepEqual(ids.slice(0, 4), ['layers', 'poi', 'importCad', 'officialField'], 'S17 points of interest, S15 Import CAD, then S29 the official field');
 });
 
 test('the UI audit: SwiftShader for WebGL and one visitField3d, called for the field3d page', () => {

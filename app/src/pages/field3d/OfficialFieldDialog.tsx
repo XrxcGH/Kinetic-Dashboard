@@ -4,7 +4,7 @@
 // cad.importOfficialField). The dialog says how long it takes and how much memory it needs, shows the progress with
 // Cancel, turns the official field on or off for the 3D view, and clears it.
 //
-// OFFICIAL_FIELD_PANEL is a Field3dPanelDef for panels.ts (registered there by one line; S3W15 amendment W15-a). The
+// OfficialFieldPanel is registered in panels.ts by one line (S3W15 amendment W15-a). The
 // import job lives in this module, not in the dialog, so closing the dialog keeps it running and opening it again shows
 // its progress. The view reads the same store (field/3d/officialFieldMesh.ts).
 //
@@ -26,7 +26,7 @@ import { useFieldAppDefaults } from '../../lib/appSettings';
 import { formatBytes } from '../../lib/format';
 import { ipcErrorText, isElectron, native, onNative, openExternal } from '../../lib/ipc';
 import { addField3dAuditStates, type Field3dAuditState } from './auditStates';
-import type { Field3dPanelContext, Field3dPanelDef } from './panels';
+import type { Field3dPanelContext } from './panels';
 import './officialField.css';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -261,7 +261,7 @@ function StatusLine({ line }: { line: ReturnType<typeof officialStatusLine> }) {
 // The panel
 // ---------------------------------------------------------------------------------------------------------------
 
-function OfficialFieldPanel(_props: { ctx: Field3dPanelContext }) {
+export function OfficialFieldPanel(_props: { ctx: Field3dPanelContext }) {
   const presetId = usePresetId();
   const available = officialFieldAvailable(presetId);
   const st = usePresetState(presetId);
@@ -526,11 +526,3 @@ export function addOfficialFieldAuditStates(presetId: string): () => void {
     off?.();
   };
 }
-
-/** The panel for panels.ts (one line there: S3W15 amendment W15-a). */
-export const OFFICIAL_FIELD_PANEL: Field3dPanelDef = {
-  id: 'officialField',
-  title: OFFICIAL_FIELD_TEXT.panelTitle,
-  icon: 'globe',
-  component: OfficialFieldPanel,
-};
