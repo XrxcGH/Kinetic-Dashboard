@@ -1,0 +1,120 @@
+/* 3D Field page, Official field panel and dialog (item 8 plan S29; OfficialFieldDialog.tsx). Theme tokens only, so both
+   modes and custom theme colors follow; long text wraps (never clipped) in the side column and in the dialog. States are
+   an icon and words: only the icon takes the status color, and the words keep the text colors. */
+.of,
+.of-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.of p,
+.of-dialog p {
+  margin: 0;
+}
+.of-notice {
+  color: var(--text);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.of-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.of-line svg {
+  flex: none;
+  margin-top: 1px;
+}
+.of-line[data-kind='ok'] svg {
+  color: var(--go);
+}
+.of-line[data-kind='alert'] svg {
+  color: var(--warn);
+}
+.of-line[data-kind='alert'] {
+  color: var(--text);
+}
+.of-download {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.of-download .hint {
+  overflow-wrap: anywhere;
+}
+.of-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  gap: 6px;
+  align-self: flex-start;
+  max-width: 100%;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+.of-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.of-status {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.of-status:empty {
+  display: none;
+}
+.of-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.of-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.of-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.4s linear;
+}
+.of-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.of-use {
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.of-use .switch {
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
+.of-spacer {
+  flex: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .of-bar-fill {
+    transition: none;
+  }
+}

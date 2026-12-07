@@ -734,6 +734,17 @@ export interface KineticNativeApi {
     cacheInfo(): Promise<CadCacheInfo>;
     /** Deletes every cached import. */
     cacheClear(): Promise<void>;
+    /**
+     * Imports FIRST's official field CAD for a season preset (item 8 S29, ROBOT3D-SPEC §3c), on this computer only: the
+     * zip from FIRST's download page or the STEP file inside it (absolute path) goes through the same utility process
+     * as cad.import and lands in <userData>/field-cad/official-field-<presetId>-<sha8>.glb and .json.  Kinetic never
+     * ships the CAD.  Progress arrives as 'cad.progress' events with options.jobId; cad.cancel(jobId) stops it.
+     */
+    importOfficialField(path: string, presetId: string, options: OfficialFieldImportOptions): Promise<OfficialFieldImportResult>;
+    /** Whether a preset's official field is imported on this computer, with its size and date. */
+    officialFieldInfo(presetId: string): Promise<OfficialFieldInfo>;
+    /** Deletes a preset's imported official field (its GLB and .json). */
+    officialFieldClear(presetId: string): Promise<void>;
   };
 
   // --- template --- (item 9 S14 contract; item 9 S14 builds electron/ipc/template.ts and electron/lib/templateCreate.ts)
@@ -906,7 +917,7 @@ export interface KineticNativeEvents {
   /** The client's connection state changed. */
   'pedroAutoTune.state': PedroAutoTuneState;
   // --- cad --- (events; item 8 S9)
-  /** A stage of a cad.import, cad.reprocess, or cad.export job. */
+  /** A stage of a cad.import, cad.reprocess, cad.export, or cad.importOfficialField job. */
   'cad.progress': CadProgressEvent;
 }
 
@@ -1137,6 +1148,38 @@ export interface CadProgressEvent {
   estimateMs?: number;
   /** Simplifying: which try. */
   attempt?: number;
+}
+/** cad.importOfficialField's options. */
+export interface OfficialFieldImportOptions {
+  /** The caller's id for this import: cad.cancel(jobId) and the 'cad.progress' events use it. */
+  jobId: string;
+  /** The user accepted the memory warning of an earlier 'confirmMemory' result. */
+  allowLowMemory?: boolean;
+}
+/**
+ * The end of cad.importOfficialField.  confirmMemory: as for cad.import (nothing ran; call again with allowLowMemory).
+ * Refusals (not a field CAD zip or STEP file, a destination inside a project or repository) are thrown errors.
+ */
+export type OfficialFieldImportResult =
+  | { status: 'ok'; info: OfficialFieldInfo }
+  | { status: 'confirmMemory'; estimateBytes: number; freeBytes: number }
+  | { status: 'canceled' };
+/** A preset's official field on this computer (cad.officialFieldInfo). */
+export interface OfficialFieldInfo {
+  presetId: string;
+  /** True when the GLB and its .json are in <userData>/field-cad. */
+  cached: boolean;
+  /** The GLB (meters, in the official CAD's own frame; the renderer places it with the preset's officialCad map). */
+  glbPath?: string;
+  /** The GLB and the .json together. */
+  bytes?: number;
+  /** When it was imported (ms since the epoch). */
+  modified?: number;
+  triangles?: number;
+  /** The imported file's name (the zip or the STEP file). */
+  sourceName?: string;
+  /** The first 8 hex digits of the STEP file's sha256. */
+  sha8?: string;
 }
 
 // --- template --- (types; item 9 S14)
