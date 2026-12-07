@@ -386,8 +386,8 @@ export interface TunableField extends TunableFieldMeta {
   readOnly?: boolean;
   readOnlyReason?: string;
   /**
-   * A 1-D array field whose length never changes (an OpenCV Scalar as double[4], a Rect as int[4] x, y, width, height):
-   * the editor edits the elements but offers no add or remove.  Absent = any length.
+   * A 1-D array field whose length never changes (an OpenCV Scalar as double[4], a Rect as int[4] x, y, width, height,
+   * or a final 1-D array, at its length): the editor edits the elements but offers no add or remove.  Absent = any length.
    */
   fixedLength?: number;
 }
