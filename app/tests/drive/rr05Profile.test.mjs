@@ -9,6 +9,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyTargetEdits } from '../../electron/lib/javaPatterns.ts';
+import { analyzeRun } from '../../src/pages/drivetuning/analyze.ts';
 import { parseCurrent, previewValue, targetEdit, targetsForKey, targetKey, writerShape } from '../../src/pages/drivetuning/applyModel.ts';
 import { detectProfile, GRADLE_FILES } from '../../src/tuning/drive/detect.ts';
 import { PROFILES, TARGET_MAPS } from '../../src/tuning/drive/profiles/index.ts';
@@ -22,7 +23,8 @@ import {
   rr05Values,
 } from '../../src/tuning/drive/profiles/rr05.ts';
 import { checkValue, resolveTargets, targetProblems, targetsFor, toTestValueTarget, USABLE_PROFILES } from '../../src/tuning/drive/targetMap.ts';
-import { rr05LateralMultiplier } from '../../src/tuning/drive/units.ts';
+import { NOMINAL_VOLTS, rr05LateralMultiplier } from '../../src/tuning/drive/units.ts';
+import { loadDriveFixture } from './driveFixtures.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const DRIVE = join(HERE, '..', 'fixtures', 'drive');
@@ -363,3 +365,31 @@ test('the existing profiles are unchanged: the picker list, the built maps, and 
   }
 });
 
+// ------------------------------------------------------------------------------------------------ analysis
+
+test('analysis: a run on a Road Runner 0.5.x project fills the rr05 targets it measures, in power units', () => {
+  const runOf = (f) => ({ test: f.test, ok: f.result?.ok ?? true, message: f.result?.message ?? null, values: f.result?.values ?? {}, columns: f.columns, rows: f.rows });
+  const ctxOf = (f, profile, known = {}) => ({ profile, drive: f.truth.drive, localizer: f.truth.localizer, params: f.params, known });
+  const fwd = loadDriveFixture('drive-ramp-forward-dt20.json');
+  const a = analyzeRun(runOf(fwd), ctxOf(fwd, 'rr05'));
+  assert.ok(a.ok, a.reason ?? '');
+  const byKey = Object.fromEntries(a.values.map((v) => [v.key, v]));
+  assert.ok(Math.abs(byKey['rr05.DriveConstants.kV'].value - a.canon['kV.Vin'] / NOMINAL_VOLTS) < 1e-12);
+  assert.ok(Math.abs(byKey['rr05.DriveConstants.kStatic'].value - a.canon['kS.V'] / NOMINAL_VOLTS) < 1e-12);
+  assert.equal(byKey['rr05.DriveConstants.kV'].units, 'power per in/s');
+  // Only the targets this test measures: no track width or kA from a forward ramp.
+  assert.equal(byKey['rr05.DriveConstants.TRACK_WIDTH'], undefined);
+  assert.equal(byKey['rr05.DriveConstants.kA'], undefined);
+  // Every rr05 key is a target's result key.
+  const results = new Set(rr05Targets.map((t) => t.result));
+  for (const v of a.values.filter((x) => x.key.startsWith('rr05.'))) assert.ok(results.has(v.key), v.key);
+  // Another profile gets no rr05 keys from the same run.
+  assert.ok(!analyzeRun(runOf(fwd), ctxOf(fwd, 'rr1', { inPerTick: 0.01 })).values.some((v) => v.key.startsWith('rr05.')));
+
+  const ang = loadDriveFixture('drive-ramp-angular-dt20.json');
+  const b = analyzeRun(runOf(ang), ctxOf(ang, 'rr05', { 'kS.V': a.canon['kS.V'], 'kV.Vin': a.canon['kV.Vin'] }));
+  assert.ok(b.ok, b.reason ?? '');
+  const tw = b.values.find((v) => v.key === 'rr05.DriveConstants.TRACK_WIDTH');
+  assert.ok(tw && tw.value > 0, 'RAMP_ANGULAR gives the rr05 track width');
+  assert.ok(Math.abs(tw.value - b.canon.turnRadiusIn * (ang.truth.drive === 'tank' ? 2 : 1)) < 1e-9);
+});

@@ -22,6 +22,7 @@ import type { ResultKey } from '../../tuning/drive/order.ts';
 import { fitLine, fitThroughOrigin, type LineFit } from '../../tuning/characterize/fit.ts';
 import { brakingCurve, foresightHeadingId, foresightTranslationalId, maxVelocity, naturalDeceleration, trialStats } from '../../tuning/drive/estimators.ts';
 import { angularScalar, otosLinearScalar, pedroForwardPodSign, pedroPodOffsets, rrLateralTicks, spinAccepted, spinPodOffsets, spinSolvable, trackedPointFromSpin } from '../../tuning/drive/push.ts';
+import { rr05Targets, rr05Values } from '../../tuning/drive/profiles/rr05.ts';
 import { rr1Targets } from '../../tuning/drive/profiles/rr1.ts';
 import { deadWheelTrackFactor } from '../../tuning/drive/rrFits.ts';
 import { NOMINAL_VOLTS } from '../../tuning/drive/units.ts';
@@ -769,6 +770,9 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
     if (tank) {
       tw = 2 * radius;
       kineticNotes.push('Kinetic turns a tank robot with track width / 2, so the track width is twice the turn radius.');
+    } else if (ctx.profile === 'rr05' && !(num(ctx.known?.wheelbaseIn) > 0)) {
+      // Road Runner 0.5.x's TRACK_WIDTH is the turn radius itself (withRr05Values), so it needs no wheelbase.
+      tw = NaN;
     } else {
       const wb = num(ctx.known?.wheelbaseIn);
       if (!(wb > 0))
@@ -781,11 +785,11 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
     canon.turnRadiusIn = radius;
     kineticNotes.unshift(radiusNote);
   }
-  canon.trackWidthIn = tw;
+  if (finite(tw)) canon.trackWidthIn = tw;
   produces.push('trackWidth');
   if (rr) {
     if (ipt > 0) values.push({ key: 'trackWidthTicks', label: 'Track width', value: tw / ipt, units: 'ticks', estimator: RR, r2: fit.r2, n: fit.n, inches: `${fmtValue(tw, 4)} in` });
-  } else {
+  } else if (finite(tw)) {
     values.push({ key: 'trackWidthIn', label: 'Track width', value: tw, units: 'in', estimator: KINETIC, r2: fit.r2, n: fit.n, inches: `turn radius ${fmtValue(fit.slope, 4)} in` });
   }
   // Three dead wheels, any profile: the parallel pods' lateral separation, which the robot's heading without the IMU
@@ -855,7 +859,7 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
       ? [`Road Runner's own tuning page shows ${tank ? 'half' : 'twice'} this track width for dead wheels; Kinetic's value matches how Road Runner turns the robot.`]
       : [];
   if (rr) notes.unshift(`Track width ${fmtValue(tw, 4)} in (R² ${fmtValue(fit.r2, 4)}).`, ...rrPage);
-  else notes.unshift(...kineticNotes, `Track width ${fmtValue(tw, 4)} in.`);
+  else notes.unshift(...kineticNotes, ...(finite(tw) ? [`Track width ${fmtValue(tw, 4)} in.`] : []));
   return analysis('RAMP_ANGULAR', { values, produces, notes, scatter, canon });
 }
 
@@ -1390,6 +1394,31 @@ export const BRAKE_ROOM_HINT =
  * run again with it whenever it changes.  Never throws: a refusal says why in words.
  */
 export function analyzeRun(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLike<boolean>): TestAnalysis {
+  const a = analyzeTest(run, ctx, exclude);
+  return ctx.profile === 'rr05' ? withRr05Values(a, ctx) : a;
+}
+
+/**
+ * Road Runner 0.5.x keeps its own units (power, inches, LATERAL_MULTIPLIER), so its targets take the values rr05Values
+ * works out from this run's canonical values, plus the inches per tick accepted earlier for LATERAL_MULTIPLIER.  Only the
+ * targets this test measures (their measuredBy) are added.
+ */
+function withRr05Values(a: TestAnalysis, ctx: AnalyzeContext): TestAnalysis {
+  if (!a.ok) return a;
+  const known: Record<string, number> = {};
+  if (num(ctx.known?.inPerTick) > 0) known.inPerTick = num(ctx.known?.inPerTick);
+  const out = rr05Values({ ...known, ...a.canon }, { drive: ctx.drive });
+  const values: MeasuredValue[] = [];
+  for (const t of rr05Targets) {
+    const v = t.result ? out[t.result] : undefined;
+    if (v === undefined || !t.measuredBy?.includes(a.test)) continue;
+    values.push({ key: t.result as string, label: t.label ?? t.member, value: v, units: t.units, estimator: t.suggestion ? KINETIC_SUGGEST : KINETIC, suggestion: t.suggestion || undefined });
+  }
+  if (values.length === 0) return a;
+  return { ...a, values: [...a.values, ...values], notes: a.notes.filter((n) => n !== NO_TARGET_NOTE) };
+}
+
+function analyzeTest(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLike<boolean>): TestAnalysis {
   try {
     const failed = runFailed(run);
     // A test the student ends with STOP may still have usable data (LOCALIZATION, OTOS hand turns, a partial ramp).
