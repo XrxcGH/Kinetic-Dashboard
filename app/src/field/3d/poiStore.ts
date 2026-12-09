@@ -295,6 +295,31 @@ export function poiPatchProblems(poi: Poi, patch: PoiPatch, others: readonly Poi
 /** Undo keeps this many steps. */
 export const POI_UNDO_LIMIT = 100;
 
+/**
+ * "Place on the model" (item 8 S18, amendment W17-e): the Points of interest panel turns it on and picks the point it
+ * places; the 3D view (Field3dView.tsx, field/3d/picking.ts) then places and aims that point with the pointer and the
+ * keys, through `edit` (a drag is one undo step: its edits share one `coalesce` key), and writes what it did in `note`.
+ */
+export interface PoiPlaceState {
+  /** The view's pointer places and aims a point (off: the pointer moves the camera, as always). */
+  on: boolean;
+  /** The point it places (null, or an id no longer in the list: the first point). */
+  id: string | null;
+  /** Snap without holding Shift (for touch and pen). */
+  snap: boolean;
+  /** The last placement in words, for the panel's status line ('' = none). */
+  note: string;
+}
+
+/** Place mode off, nothing chosen. */
+export const POI_PLACE_OFF: Readonly<PoiPlaceState> = { on: false, id: null, snap: false, note: '' };
+
+/** The point "Place on the model" places: the chosen one while it is in the list, else the first point, else null. */
+export function placeTargetId(s: { pois: readonly Pick<Poi, 'id'>[]; place: Pick<PoiPlaceState, 'id'> }): string | null {
+  if (s.place.id && s.pois.some((p) => p.id === s.place.id)) return s.place.id;
+  return s.pois[0]?.id ?? null;
+}
+
 interface Snapshot {
   pois: Poi[];
   selectedId: string | null;
@@ -328,6 +353,10 @@ export interface PoiStoreState {
   remove(id: string): boolean;
   /** Goes back one step; false when there is nothing to undo. */
   undo(): boolean;
+  /** "Place on the model" (8 S18): on or off, the point it places, snapping, and its status line. */
+  place: PoiPlaceState;
+  /** Changes the place state (only the fields given). */
+  setPlace(patch: Partial<PoiPlaceState>): void;
 }
 
 /** A deep copy of a POI (its arrays and camera too). */
@@ -499,6 +528,15 @@ export const usePoiStore = create<PoiStoreState>((set, get) => {
       const selectedId = prev.selectedId && prev.pois.some((p) => p.id === prev.selectedId) ? prev.selectedId : null;
       set({ pois: prev.pois, selectedId, past: s.past.slice(0, -1), saveError: save(s.modelKey, prev.pois) });
       return true;
+    },
+
+    place: { ...POI_PLACE_OFF },
+
+    setPlace(patch) {
+      const cur = get().place;
+      const next = { ...cur, ...patch };
+      if (next.on === cur.on && next.id === cur.id && next.snap === cur.snap && next.note === cur.note) return;
+      set({ place: next });
     },
   };
 });

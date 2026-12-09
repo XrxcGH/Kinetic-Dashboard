@@ -19,22 +19,33 @@
 //   when it is off or fails to load, the field meshes come back (the dialog says why).
 // - Everything is freed on unmount: the controls, the layers, the meshes, the renderer and its context.
 // - While the UI audit runs, auditStates.ts gets this step's states and a frame sampler.
+// - Points of interest (item 8 S18, amendment W17-e): the reserved 'pois' layer draws them (`field/3d/poiObjects.ts`:
+//   markers by type, rays, camera view cones, DOM labels) from `usePoiStore` while the store holds the POIs of the robot
+//   shown, else from the model's robot3d.json; the page's scene seeds the store with those (the panel's edits then show
+//   at once, and the Robot camera view and the shot arc read the same list). While the panel's "Place on the model" is on,
+//   the page's canvas hands left-button presses on the robot, and on the direction arrow's tip, to the placing code
+//   (`field/3d/picking.ts`; Shift snaps), and the arrow keys and Page Up and Page Down move the point; a press anywhere
+//   else, and every press while it is off, moves the camera as always.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box3, Group, type Object3D, type PerspectiveCamera } from 'three';
 import demoGlbUrl from '../../assets/robot3d/demo-robot.glb?url';
 import demoSidecar from '../../assets/robot3d/demo-robot3d.json';
-import { parseRobot3d, type Poi } from '../../../shared/robot3d';
+import { parseRobot3d, type Poi, type Vec3 } from '../../../shared/robot3d';
 import { PanelCard, InlineState } from '../../components/panelKit';
 import { Icon } from '../../components/icons';
 import { createCameraControls, type CameraControls, type CameraControlsState } from '../../field/3d/cameraControls';
 import { createFieldMesh, fieldColors, type FieldMesh } from '../../field/3d/fieldMesh';
-import { layoutLabels, placedKey, poseLabels, viewProjection, type PlacedLabel, type SceneLabel } from '../../field/3d/labels';
+import { layoutLabels, placedKey, poseLabels, projectPoint, viewProjection, type PlacedLabel, type SceneLabel } from '../../field/3d/labels';
 import { LayerRegistry, parseLayerVisibility, type LayerId, type LayerImpl, type LayerRow } from '../../field/3d/layers';
 import { bindOfficialField, type OfficialFieldBinding } from '../../field/3d/officialFieldMesh';
 import { PLAN_LAYER_IMPLS, planColorsFrom, planLayerLabels } from '../../field/3d/planObjects';
+import { GIZMO_GRAB_PX, ModelPicker, SNAP_KIND_PHRASE, aimOf, dragOnSurface, gizmoDirection, nudgeDelta, nudged, placeFromHit, round3Vec, type SnapKind } from '../../field/3d/picking';
+import { createPoiLayer, gizmoTip, poiLayerLabels, type PoiLayerColors, type PoiSnapMarker } from '../../field/3d/poiObjects';
+import { placeTargetId, poiModelKey, usePoiStore, type PoiModelRef, type PoiStoreState } from '../../field/3d/poiStore';
 import { PoseObjects, poseColorsFrom, type PoseColors, type PoseObjectSpec } from '../../field/3d/poseObjects';
 import { createFieldRenderer, disposeObject, type FieldRenderer, type RendererFailure } from '../../field/3d/renderer';
 import { buildRobotBox, createRobotMesh, robotBoxDims, robotColorsFrom, type RobotAlliance, type RobotBoxDims, type RobotMesh } from '../../field/3d/robotMesh';
+import { transformPoint } from '../../field/3d/sceneFrame';
 import { SceneBinding, useScene, type Field3dCtx, type SceneSettings, type SceneStatus } from '../../field/3d/useScene';
 import { parseSavedViews, savedViewsToJson, VIEW_PRESETS, type DriverStationChoice, type SavedView, type ViewKind } from '../../field/3d/views';
 import type { FieldFrame } from '../../field/3d/sceneFrame';
@@ -53,6 +64,7 @@ import { robotNowMs } from '../../robot/store';
 import { ghostState as fieldGhostState, keepOutAlliance } from '../../widgets/special/fieldConfig';
 import { addField3dAuditStates, setField3dSampler, type Field3dAuditState, type Field3dSample } from './auditStates';
 import { FIELD3D_PANELS, type Field3dPanelContext, type RobotModelInput, type RobotModelKind, type RobotModelState } from './panels';
+import { closeOfficialFieldDialog } from './OfficialFieldDialog';
 import ViewToolbar from './ViewToolbar';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -78,6 +90,12 @@ export const FIELD3D_TEXT = {
     'Every other page works without the 3D view.',
   ],
   canvasName: '3D field. Drag to turn, right-drag to pan, and scroll to zoom. W, A, S, and D move, Q and E go down and up, and I, J, K, and L look around.',
+  canvasPlaceName: (name: string) =>
+    `3D field, placing ${name}. Click the robot to put the point there (Shift snaps), drag along the robot to slide it, drag the arrow tip to aim it, and use the arrow keys and Page Up or Page Down to move it. Other drags move the camera.`,
+  placed: (name: string, p: Vec3, snap: SnapKind | null) =>
+    `Placed ${name} at X ${p[0]}, Y ${p[1]}, Z ${p[2]} in${snap ? `, snapped to ${SNAP_KIND_PHRASE[snap]}` : ''}.`,
+  aimed: (name: string, yaw: number, pitch: number) => `Aimed ${name}: yaw ${yaw}°, pitch ${pitch}°.`,
+  moved: (name: string, x: number, y: number, z: number) => `Moved ${name} to X ${x}, Y ${y}, Z ${z} in.`,
 } as const;
 
 const ROBOT_KEY = 'kinetic.field3d.robot';
@@ -176,11 +194,29 @@ export class Field3dScene {
   private readonly resizeObs: ResizeObserver | null;
   private readonly offFrame: () => void;
   private disposed = false;
+  // --- points of interest (8 S18, W17-e) ---
+  /** The page's scene: it seeds usePoiStore with the model's POIs and places points on the model. */
+  private readonly page: boolean;
+  /** The POIs of the robot's robot3d.json, and which model they belong to (poiStore's key). */
+  private sidecarPois: readonly Poi[] = [];
+  private poiRef: PoiModelRef = { kind: 'box', name: '' };
+  private poiColors: PoiLayerColors = { highlight: '#000000', snap: '#000000' };
+  private readonly offPoiStore: () => void;
+  private readonly picker = new ModelPicker();
+  private placeOn = false;
+  private snapMarker: PoiSnapMarker | null = null;
+  private drag: { kind: 'place' | 'aim'; pointerId: number; id: string; key: string; point: Vec3; snap: SnapKind | null; moved: boolean } | null = null;
+  private dragCount = 0;
+  private hover: { x: number; y: number; shift: boolean } | null = null;
+  private hoverFrame = 0;
+  private readonly vpPick: number[] = new Array<number>(16).fill(0);
+  private readonly placeRemovers: (() => void)[] = [];
 
-  constructor(renderer: FieldRenderer, labelsEl: HTMLElement, field: FieldChoice, project: FieldProject | null, layersSaved: unknown, cb: SceneCallbacks) {
+  constructor(renderer: FieldRenderer, labelsEl: HTMLElement, field: FieldChoice, project: FieldProject | null, layersSaved: unknown, cb: SceneCallbacks, opts: { page?: boolean } = {}) {
     this.renderer = renderer;
     this.labelsEl = labelsEl;
     this.cb = cb;
+    this.page = !!opts.page;
     this.invalidate = () => renderer.invalidate();
     this.field = field;
     const fc = fieldColors();
@@ -204,6 +240,16 @@ export class Field3dScene {
     this.registry.register('trails', pose.trails);
     this.registry.register('trajectories', PLAN_LAYER_IMPLS.trajectories);
     this.registry.register('keepOuts', PLAN_LAYER_IMPLS.keepOuts);
+    this.registry.register(
+      'pois',
+      createPoiLayer<Field3dCtx>({
+        pois: () => this.pois,
+        robotMatrix: () => this.objects.robot?.root.matrix.elements ?? null,
+        selectedId: () => this.highlightId(),
+        snap: () => this.snapMarker,
+        colors: () => this.poiColors,
+      }),
+    );
     // Labels are DOM chips (C14): the layer draws nothing in WebGL; its switch shows or hides the chips.
     this.registry.register('labels', { build: () => Object.assign(new Group(), { name: 'field3d.labels' }) });
     renderer.scene.add(this.registry.root);
@@ -240,6 +286,9 @@ export class Field3dScene {
     this.measureView();
     // after the controls' own callback, so the labels see this frame's camera
     this.offFrame = renderer.onFrame((_dt, now) => this.frame(now));
+    this.offPoiStore = usePoiStore.subscribe((s, prev) => this.onPoiStore(s, prev));
+    if (this.page) this.listenPlace(canvas);
+    this.onPlaceState();
     cb.onLayers(this.layerRows());
     this.invalidate();
   }
@@ -270,6 +319,7 @@ export class Field3dScene {
     const P = palette();
     this.labelBg = P.panel;
     this.labelInk = P.text;
+    this.poiColors = { highlight: P.text, snap: P.accent };
     this.labelFont = uiFont(LABEL_PX, 600);
     this.sizeCache.clear();
   }
@@ -334,7 +384,7 @@ export class Field3dScene {
     const colors = robotColorsFrom(fieldColors());
     if (kind === 'box' || (kind === 'model' && !model)) {
       this.robotKind = 'box';
-      this.useMesh(buildRobotBox(this.dims, colors, this.alliance), []);
+      this.useMesh(buildRobotBox(this.dims, colors, this.alliance), [], { kind: 'box', name: '' }, '');
       this.cb.onRobot({ kind: 'box', name: '', loading: false, fallback: '' });
       return;
     }
@@ -345,7 +395,7 @@ export class Field3dScene {
     } catch {
       if (token !== this.robotToken || this.disposed) return;
       this.robotKind = 'box';
-      this.useMesh(buildRobotBox(this.dims, colors, this.alliance), []);
+      this.useMesh(buildRobotBox(this.dims, colors, this.alliance), [], { kind: 'box', name: '' }, '');
       this.cb.onRobot({ kind: 'box', name: '', loading: false, fallback: FIELD3D_TEXT.demoFailed });
       return;
     }
@@ -362,12 +412,20 @@ export class Field3dScene {
       return;
     }
     this.robotKind = res.fallback ? 'box' : kind;
-    this.useMesh(res.mesh, res.fallback ? [] : sidecar?.pois ?? []);
+    const ref: PoiModelRef = res.fallback ? { kind: 'box', name: '' } : { kind, name: src.name };
+    const fileName = res.fallback ? '' : kind === 'demo' ? sidecar?.name ?? '' : src.name;
+    this.useMesh(res.mesh, res.fallback ? [] : sidecar?.pois ?? [], ref, fileName);
     this.cb.onRobot({ kind: this.robotKind, name: res.fallback ? '' : src.name, loading: false, fallback: res.fallback ?? '' });
   }
 
-  private useMesh(mesh: RobotMesh, pois: readonly Poi[]) {
-    this.pois = pois;
+  private useMesh(mesh: RobotMesh, pois: readonly Poi[], ref: PoiModelRef, fileName: string) {
+    this.sidecarPois = pois;
+    this.poiRef = ref;
+    this.endDrag();
+    this.snapMarker = null;
+    // the page's scene seeds the store with the model's POIs (the panel's loadModel for the same model then keeps them)
+    if (this.page) usePoiStore.getState().loadModel(ref, fileName, pois);
+    this.pois = this.currentPois();
     this.robotHeightIn = this.dims.heightIn;
     if (mesh.kind === 'model') {
       // the model's top (robot inches, z up) lifts its label clear of it; the root is not placed yet (identity)
@@ -504,11 +562,19 @@ export class Field3dScene {
     const robotOn = this.registry.isOn('robot');
     const ghostsOn = this.registry.isOn('ghosts');
     const shown = this.specs.filter((s) => (s.id === 'robot' ? robotOn : ghostsOn));
-    for (const l of poseLabels(shown, this.robotHeightIn, this.colorOf)) out.push(l);
+    const pose = poseLabels(shown, this.robotHeightIn, this.colorOf);
+    // the placer places in this order, so the robot's label goes first, then the points of interest (the one being
+    // placed and the snap marker first), then the ghosts and the plan labels; a POI label never forces its way in
+    for (const l of pose) if (l.keep) out.push(l);
     if (this.previewing && robotOn) {
       const at = this.objects.robot?.root.matrix.elements;
       if (at) out.push({ id: 'pose:robot', kind: 'pose', text: FIELD3D_TEXT.previewLabel, at: [at[12], at[13] + (this.robotHeightIn + 3) * 0.0254, at[14]], color: this.labelInk, prio: 100, keep: true });
     }
+    if (this.registry.isOn('pois')) {
+      const pois = poiLayerLabels(this.registry.object('pois'));
+      for (const l of [...pois].sort((a, b) => b.prio - a.prio)) out.push(l);
+    }
+    for (const l of pose) if (!l.keep) out.push(l);
     if (this.registry.isOn('trajectories')) for (const l of planLayerLabels(this.registry.object('trajectories'))) out.push(l);
     if (this.registry.isOn('keepOuts')) for (const l of planLayerLabels(this.registry.object('keepOuts'))) out.push(l);
     return out;
@@ -530,6 +596,266 @@ export class Field3dScene {
     if (key === this.labelsKey) return;
     this.labelsKey = key;
     writeLabels(this.labelsEl, placed);
+  }
+
+  // --- points of interest (8 S18, W17-e) -------------------------------------------------------------------------
+
+  /** The POIs drawn: the store's while it holds this robot's (the panel edits them), else the robot3d.json ones. */
+  private currentPois(): readonly Poi[] {
+    const s = usePoiStore.getState();
+    return s.modelKey && s.modelKey === poiModelKey(this.poiRef) ? s.pois : this.sidecarPois;
+  }
+
+  private onPoiStore(s: PoiStoreState, prev: PoiStoreState) {
+    if (this.disposed) return;
+    if (s.pois !== prev.pois || s.modelKey !== prev.modelKey || s.selectedId !== prev.selectedId) {
+      const next = this.currentPois();
+      if (next !== this.pois) {
+        this.pois = next;
+        // the Robot camera view and the shot arc read the same list
+        this.binding.setSettings(this.settings());
+      }
+      this.binding.markDirty();
+      this.invalidate();
+    }
+    // the canvas's cursor and name follow the place state and the point placed (a rename, or the last point deleted)
+    if (s.place !== prev.place || s.pois !== prev.pois || s.modelKey !== prev.modelKey) this.onPlaceState();
+  }
+
+  /** The point drawn larger with its direction arrow: the one being placed, else the one open in the editor. */
+  private highlightId(): string | null {
+    const s = usePoiStore.getState();
+    if (s.modelKey !== poiModelKey(this.poiRef)) return null;
+    return this.placeOn ? placeTargetId(s) : s.selectedId;
+  }
+
+  /** The POI being placed (on the robot shown), or null. */
+  private placeTarget(): Poi | null {
+    const s = usePoiStore.getState();
+    if (!this.placeOn || s.modelKey !== poiModelKey(this.poiRef)) return null;
+    const id = placeTargetId(s);
+    return s.pois.find((p) => p.id === id) ?? null;
+  }
+
+  /** "Place on the model" turned on or off, or another point chosen: the canvas's cursor and name follow. */
+  private onPlaceState() {
+    const on = this.page && usePoiStore.getState().place.on;
+    const canvas = this.renderer.canvas;
+    if (on !== this.placeOn) {
+      this.placeOn = on;
+      if (!on) {
+        this.endDrag();
+        this.hover = null;
+        this.snapMarker = null;
+      }
+    }
+    const target = this.placeTarget();
+    const placing = on && !!target;
+    const label = placing ? FIELD3D_TEXT.canvasPlaceName(target.name) : FIELD3D_TEXT.canvasName;
+    if (canvas.getAttribute('aria-label') !== label) canvas.setAttribute('aria-label', label);
+    canvas.style.cursor = placing ? 'crosshair' : '';
+    canvas.dataset.f3Placing = placing ? 'on' : 'off';
+    this.binding.markDirty();
+    this.invalidate();
+  }
+
+  /** The page's canvas: pointer presses on the robot and the arrow tip, and the nudge keys, while placing (capture phase, before the camera). */
+  private listenPlace(canvas: HTMLCanvasElement) {
+    const on = (type: string, fn: EventListener) => {
+      canvas.addEventListener(type, fn, { capture: true });
+      this.placeRemovers.push(() => canvas.removeEventListener(type, fn, { capture: true }));
+    };
+    on('pointerdown', this.onPlaceDown as EventListener);
+    on('pointermove', this.onPlaceMove as EventListener);
+    on('pointerup', this.onPlaceUp as EventListener);
+    on('pointercancel', this.onPlaceUp as EventListener);
+    on('pointerleave', this.onPlaceLeave as EventListener);
+    on('keydown', this.onPlaceKey as EventListener);
+  }
+
+  /** Normalized device x and y (-1 to 1) of a pointer event on the canvas, and its CSS px offset. */
+  private ndcOf(e: { clientX: number; clientY: number }) {
+    const r = this.renderer.canvas.getBoundingClientRect();
+    const w = r.width || 1;
+    const h = r.height || 1;
+    const px = e.clientX - r.left;
+    const py = e.clientY - r.top;
+    return { x: (px / w) * 2 - 1, y: 1 - (py / h) * 2, px, py, w, h };
+  }
+
+  /** The robot to place on: shown (its layer on), or null. */
+  private pickRoot(): Object3D | null {
+    const robot = this.objects.robot;
+    return robot && this.registry.isOn('robot') ? robot.root : null;
+  }
+
+  /** True when the pointer is on the direction arrow's tip of `poi`. */
+  private nearGizmo(poi: Poi, at: { px: number; py: number; w: number; h: number }): boolean {
+    const root = this.objects.robot?.root;
+    if (!root || !this.registry.isOn('pois')) return false;
+    const cam = this.renderer.camera;
+    cam.updateMatrixWorld();
+    viewProjection(cam.projectionMatrix.elements, cam.matrixWorldInverse.elements, this.vpPick);
+    const tip = projectPoint(this.vpPick, transformPoint(root.matrix.elements, gizmoTip(poi)), at.w, at.h, 0);
+    return !!tip && Math.hypot(tip.x - at.px, tip.y - at.py) <= GIZMO_GRAB_PX;
+  }
+
+  private snapping(shift: boolean): boolean {
+    return shift || usePoiStore.getState().place.snap;
+  }
+
+  private setSnapMarker(m: PoiSnapMarker | null) {
+    const a = this.snapMarker;
+    if (a === m || (a && m && a.kind === m.kind && a.point.every((v, i) => v === m.point[i]))) return;
+    this.snapMarker = m;
+    this.binding.markDirty();
+    this.invalidate();
+  }
+
+  private readonly onPlaceDown = (e: PointerEvent): void => {
+    // a second finger while one drags goes to the camera (a pinch), as do the other buttons and modified presses
+    if (this.disposed || !this.placeOn || this.drag || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey) return;
+    const target = this.placeTarget();
+    const root = this.pickRoot();
+    if (!target || !root) return;
+    const at = this.ndcOf(e);
+    const cam = this.renderer.camera;
+    const key = `place:${++this.dragCount}`;
+    const point: Vec3 = [target.xIn, target.yIn, target.zIn];
+    if (this.nearGizmo(target, at)) {
+      this.drag = { kind: 'aim', pointerId: e.pointerId, id: target.id, key, point, snap: null, moved: false };
+    } else {
+      const hit = this.picker.pick(root, cam, at.x, at.y);
+      // a press off the robot moves the camera, as always
+      if (!hit) return;
+      const r = placeFromHit(hit, this.snapping(e.shiftKey));
+      const p = round3Vec(r.point);
+      usePoiStore.getState().edit(target.id, { xIn: p[0], yIn: p[1], zIn: p[2] }, key);
+      this.drag = { kind: 'place', pointerId: e.pointerId, id: target.id, key, point: p, snap: r.snap, moved: true };
+      this.setSnapMarker({ point: p, kind: r.snap });
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    try {
+      this.renderer.canvas.focus({ preventScroll: true });
+      this.renderer.canvas.setPointerCapture(e.pointerId);
+    } catch {
+      /* the pointer is already gone */
+    }
+  };
+
+  private readonly onPlaceMove = (e: PointerEvent): void => {
+    if (this.disposed || !this.placeOn) return;
+    const d = this.drag;
+    if (!d) {
+      // hover: show where a click would put the point (and what Shift snaps to), once a frame
+      this.hover = { x: e.clientX, y: e.clientY, shift: e.shiftKey };
+      if (!this.hoverFrame) this.hoverFrame = requestAnimationFrame(() => this.runHover());
+      return;
+    }
+    if (e.pointerId !== d.pointerId) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const root = this.objects.robot?.root;
+    if (!root) return;
+    const at = this.ndcOf(e);
+    const cam = this.renderer.camera;
+    if (d.kind === 'aim') {
+      const ray = this.picker.robotRay(root, cam, at.x, at.y);
+      const dir = ray && gizmoDirection(d.point, ray.origin, ray.dir);
+      if (!dir) return;
+      const aim = aimOf(dir);
+      const r = usePoiStore.getState().edit(d.id, aim, d.key);
+      if (r.ok) d.moved = true;
+      return;
+    }
+    const hit = this.pickRoot() ? this.picker.pick(root, cam, at.x, at.y) : null;
+    const step = dragOnSurface(d.point, hit, this.snapping(e.shiftKey));
+    if (!step.onModel) return;
+    const p = round3Vec(step.point);
+    if (p.every((v, i) => v === d.point[i])) return;
+    d.point = p;
+    d.snap = step.snap;
+    usePoiStore.getState().edit(d.id, { xIn: p[0], yIn: p[1], zIn: p[2] }, d.key);
+    this.setSnapMarker({ point: p, kind: step.snap });
+  };
+
+  private readonly onPlaceUp = (e: PointerEvent): void => {
+    const d = this.drag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    this.endDrag();
+    const poi = usePoiStore.getState().pois.find((p) => p.id === d.id);
+    if (!poi || !d.moved) return;
+    const note = d.kind === 'aim' ? FIELD3D_TEXT.aimed(poi.name, poi.yawDeg, poi.pitchDeg) : FIELD3D_TEXT.placed(poi.name, d.point, d.snap);
+    usePoiStore.getState().setPlace({ note });
+  };
+
+  private readonly onPlaceLeave = (): void => {
+    if (this.drag) return;
+    this.hover = null;
+    this.setSnapMarker(null);
+  };
+
+  private readonly onPlaceKey = (e: KeyboardEvent): void => {
+    if (this.disposed || !this.placeOn || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    const delta = nudgeDelta(e.key, e.shiftKey);
+    const target = this.placeTarget();
+    if (!delta || !target) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const next = nudged(target, delta);
+    const r = usePoiStore.getState().edit(target.id, next);
+    if (r.ok) usePoiStore.getState().setPlace({ note: FIELD3D_TEXT.moved(target.name, next.xIn, next.yIn, next.zIn) });
+  };
+
+  private runHover() {
+    this.hoverFrame = 0;
+    const h = this.hover;
+    const root = this.pickRoot();
+    if (this.disposed || !h || !root || this.drag || !this.placeTarget()) return this.setSnapMarker(null);
+    const at = this.ndcOf({ clientX: h.x, clientY: h.y });
+    const hit = this.picker.pick(root, this.renderer.camera, at.x, at.y);
+    if (!hit) return this.setSnapMarker(null);
+    const r = placeFromHit(hit, this.snapping(h.shift));
+    this.setSnapMarker({ point: round3Vec(r.point), kind: r.snap });
+  }
+
+  private endDrag() {
+    const d = this.drag;
+    if (!d) return;
+    this.drag = null;
+    try {
+      this.renderer.canvas.releasePointerCapture(d.pointerId);
+    } catch {
+      /* already released */
+    }
+  }
+
+  /** The audit's snap state: the snap marker where the pointer would be over the middle of the robot. */
+  auditSnap(): boolean {
+    const root = this.pickRoot();
+    if (!root) return false;
+    const cam = this.renderer.camera;
+    cam.updateMatrixWorld();
+    root.updateWorldMatrix(true, true);
+    viewProjection(cam.projectionMatrix.elements, cam.matrixWorldInverse.elements, this.vpPick);
+    const box = new Box3().setFromObject(root);
+    if (box.isEmpty()) return false;
+    const c = box.getCenter(box.min.clone());
+    const w = this.renderer.canvas.clientWidth || 1;
+    const h = this.renderer.canvas.clientHeight || 1;
+    const at = projectPoint(this.vpPick, [c.x, c.y, c.z], w, h, 0);
+    if (!at) return false;
+    for (const [dx, dy] of [[0, 0], [0, -0.02], [0.02, 0], [-0.02, 0], [0, 0.02]]) {
+      const hit = this.picker.pick(root, cam, (at.x / w) * 2 - 1 + dx, 1 - (at.y / h) * 2 + dy);
+      if (!hit) continue;
+      const r = placeFromHit(hit, true);
+      this.setSnapMarker({ point: round3Vec(r.point), kind: r.snap });
+      return true;
+    }
+    return false;
   }
 
   /** Draws a frame now and reads back a grid of pixels (the audit's rendered-frame check). */
@@ -557,6 +883,10 @@ export class Field3dScene {
     if (this.disposed) return;
     this.disposed = true;
     this.robotToken++;
+    this.offPoiStore();
+    this.endDrag();
+    if (this.hoverFrame) cancelAnimationFrame(this.hoverFrame);
+    for (const off of this.placeRemovers.splice(0)) off();
     this.officialBinding.dispose();
     this.offFrame();
     this.resizeObs?.disconnect();
@@ -654,6 +984,60 @@ function field3dAuditStates(scene: Field3dScene, rows: () => LayerRow[]): Field3
   return states;
 }
 
+/** The names of the 8 S18 audit states (place mode, the placed point's ray, a camera's view cone, a snap marker, off). */
+export const PLACE_AUDIT_STATES = [
+  'Place on the model: on',
+  'Place on the model: selected point and its ray',
+  'Place on the model: camera view cone',
+  'Place on the model: snap marker',
+  'Place on the model: off',
+] as const;
+
+/**
+ * 8 S18's audit states (only while the audit runs): each shows the demo robot, every layer, no editor, and a view of
+ * the robot, then turns "Place on the model" on for a point; the last turns it off again, so later states read as before.
+ */
+function placeAuditStates(scene: Field3dScene, rows: () => LayerRow[]): Field3dAuditState[] {
+  const frames = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+  const prepare = async (pick: 'other' | 'camera' | 'first') => {
+    // the same page whichever state ran before: the official field dialog closes first
+    closeOfficialFieldDialog();
+    await scene.setRobot('demo');
+    for (const r of rows()) if (!r.on) scene.setLayer(r.id, true);
+    const st = usePoiStore.getState();
+    st.select(null);
+    const list = st.pois;
+    const poi = pick === 'camera' ? list.find((p) => p.type === 'camera') : pick === 'other' ? list.find((p) => p.type === 'shooterExit') ?? list.find((p) => p.type !== 'camera') : list[0];
+    st.setPlace({ on: true, id: poi?.id ?? null, snap: false, note: '' });
+    if (!scene.controls.setView('orbitRobot').ok) scene.controls.reset();
+    scene.invalidate();
+    await frames();
+    document.querySelector('[data-poi-place]')?.scrollIntoView({ block: 'nearest' });
+    await frames();
+  };
+  return [
+    { name: PLACE_AUDIT_STATES[0], enter: () => prepare('first') },
+    { name: PLACE_AUDIT_STATES[1], enter: () => prepare('other') },
+    { name: PLACE_AUDIT_STATES[2], enter: () => prepare('camera') },
+    {
+      name: PLACE_AUDIT_STATES[3],
+      enter: async () => {
+        await prepare('other');
+        scene.auditSnap();
+        await frames();
+      },
+    },
+    {
+      name: PLACE_AUDIT_STATES[4],
+      enter: async () => {
+        usePoiStore.getState().setPlace({ on: false, note: '' });
+        scene.controls.reset();
+        await frames();
+      },
+    },
+  ];
+}
+
 export default function Field3dView() {
   const viewRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
@@ -690,7 +1074,7 @@ export default function Field3dView() {
       onStatus: setStatus,
       onRobot: setRobot,
       onLayers: setLayers,
-    });
+    }, { page: true });
     setScene(s);
     void s.setRobot(savedRobotKind());
     const offSampler = setField3dSampler(() => s.sample());
@@ -714,6 +1098,10 @@ export default function Field3dView() {
   useEffect(() => {
     if (!scene) return;
     return addField3dAuditStates('s14', field3dAuditStates(scene, () => scene.layerRows()));
+  }, [scene]);
+  useEffect(() => {
+    if (!scene) return;
+    return addField3dAuditStates('s18-place', placeAuditStates(scene, () => scene.layerRows()));
   }, [scene]);
 
   const chooseRobot = useCallback(
