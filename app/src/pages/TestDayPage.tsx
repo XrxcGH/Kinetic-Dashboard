@@ -5,8 +5,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseChecklist, type Checklist, type ChecklistItem } from './testday/parse';
 import {
-  appendCapture, clearSession, emptyResult, loadSession, reportMarkdown, saveSession, type ItemResult, type ItemStatus, type Session,
+  acceptSuggestion, appendCapture, clearSession, emptyResult, loadSession, reportMarkdown, saveSession, suggestionCaptureText, type ItemResult, type ItemStatus,
+  type Session,
 } from './testday/session';
+import { acceptAllIds, keepSameSuggestions, suggestionsFor, wantsHubReading, type Suggestion } from './testday/suggest';
+import { useCheckInput } from './testday/useCheckInput';
 import { useRobot } from '../robot/store';
 import { batteryTopic, useBatteryVolts } from '../robot/selectors';
 import { toNumber } from '../robot/history';
@@ -334,6 +337,57 @@ export default function TestDayPage() {
     [session, list],
   );
 
+  // Kinetic's suggestions for the steps with auto-checks (DIAGNOSTICS-SPEC §4.8).  Accept, one step or all of them,
+  // sets the status and saves the evidence as a capture through appendCapture, the way addEvidence does (the open
+  // session is written first, then read again); nothing is marked without a click (Q6).
+  const checkIds = useMemo(() => [...new Set(items.flatMap((it) => it.checks ?? []))], [items]);
+  const checkState = useCheckInput(checkIds);
+  const lastSuggestions = useRef<Record<string, Suggestion>>({});
+  const suggestions = useMemo(() => (lastSuggestions.current = keepSameSuggestions(lastSuggestions.current, suggestionsFor(items, checkState.input))), [items, checkState.input]);
+  const acceptable = useMemo(() => (session ? acceptAllIds(items, session.results, suggestions) : []), [items, session, suggestions]);
+  const accept = useCallback(
+    (picks: { id: string; s: Suggestion }[]): number => {
+      if (!session || !list) return 0;
+      const key = session.file;
+      const at = new Date().toISOString();
+      saveSession(session);
+      const kept: { id: string; status: 'pass' | 'fail'; text: string }[] = [];
+      for (const { id, s } of picks) {
+        if (!s.status) continue;
+        if (!acceptSuggestion(key, id, s.status, s.evidence, at, list.title)) kept.push({ id, status: s.status, text: suggestionCaptureText(s.status, s.evidence) });
+      }
+      setSession(loadSession(key, list));
+      if (kept.length) {
+        // the browser storage is full: keep the results in this session (written again when storage has room)
+        setSession((cur) => {
+          if (!cur) return cur;
+          const results = { ...cur.results };
+          for (const k of kept) {
+            const r = results[k.id];
+            if (r) results[k.id] = { ...r, status: k.status, doneAt: at, captures: [...r.captures.filter((c) => c.at !== at || c.text !== k.text), { at, text: k.text }] };
+          }
+          return { ...cur, results };
+        });
+        notify('The results are kept in this session only: the browser storage is full. Export the report to save them.', 'warn');
+      }
+      return picks.filter((p) => p.s.status).length;
+    },
+    [session, list],
+  );
+  const acceptOne = useCallback((id: string, s: Suggestion) => void accept([{ id, s }]), [accept]);
+  const acceptAll = () => {
+    const n = accept(acceptable.map((id) => ({ id, s: suggestions[id] })));
+    notify(n ? `Accepted ${plural(n, 'suggestion')}. Each one is saved as a capture of its step.` : 'No suggestions to accept.', n ? 'ok' : 'info');
+    // the button goes away with nothing left to accept: keep the focus in the progress panel (next open step) or on
+    // the first accepted step, never lost to the page
+    const first = acceptable[0];
+    requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      const to = document.querySelector<HTMLElement>('.td-next-btn') ?? (first ? document.getElementById(`td-${first}`) : null);
+      to?.focus({ preventScroll: true });
+    });
+  };
+
   // A finished mechanism checks report fills the "____ passed, ____ failed" blanks of its step in the open checklist
   // (the bring-up starter's step 4) when it arrives, as a new starter does.  Typed blanks are kept; blanks an earlier
   // report filled follow the new one (kept by session file, then by step id).
@@ -602,6 +656,15 @@ export default function TestDayPage() {
                 <span className={`badge ${counts.fail ? 'err' : 'off'}`}>✕ {counts.fail} failed</span>
                 <span className="badge off">– {counts.skip} skipped</span>
               </div>
+              {acceptable.length > 0 && (
+                <button
+                  className="btn small td-accept-all"
+                  onClick={acceptAll}
+                  title="Marks every step that is not done yet and has a Pass, Warning, or Fail suggestion, and saves each one's evidence as a capture"
+                >
+                  <Icon name="check" size={14} /> Accept all suggestions ({acceptable.length})
+                </button>
+              )}
               {nextTodo ? (
                 <button className="btn primary small td-next-btn" onClick={goToNext} title="Scroll to the next step that is not done yet">
                   Next open step <Icon name="arrowDown" size={14} />
@@ -725,6 +788,11 @@ export default function TestDayPage() {
                   onStatus={setStatus}
                   onUpdate={update}
                   onCapture={capture}
+                  suggestion={suggestions[block.id] ?? null}
+                  offerRead={!!suggestions[block.id] && checkState.canRead && wantsHubReading(suggestions[block.id], checkState.input)}
+                  reading={checkState.reading}
+                  onAccept={acceptOne}
+                  onReadNow={checkState.readNow}
                 />
               );
             })}
