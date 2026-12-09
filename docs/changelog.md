@@ -5,6 +5,11 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 ## 1.8.1
 
 - **Hardware** page: on a real Control Hub, the configured devices and the hub readings now show as soon as the robot starts. Before, the list stayed empty until an OpMode's INIT, because the robot library read it before the Robot Controller had loaded the active configuration. The library now reads the list again whenever the configuration loads or changes (checked once a second, never in your OpMode's loop, and with no hub reads in competition mode).
+- **Drive Tuning**: picking another drive library asks first when it would clear finished results or the apply log that **Revert** needs.
+- **Mechanisms**: the Mechanism dial shows the same status as the **Mechanism view** card (At target, Moving, Idle, or No new values for 12 s) on the same range (the soft limits when the topic sets no minimum and maximum). The spin-down fit, the test names, and the view's fit are fixed too.
+- **Test Day**: a finished mechanism checks run fills the "passed" and "failed" blanks of its step in the open checklist. Values you typed are kept.
+- **Logs & Recordings**: the Model check no longer counts idle time between OpMode runs as Wi-Fi gaps.
+- **Vision**: long MegaTag topic names wrap instead of running off the card.
 
 ## 1.8.0
 
