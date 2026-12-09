@@ -19,16 +19,17 @@ import { drawFieldScene, LABEL_FIELD, makeFramePlacer, sceneView, SMALL_FIELD, t
 import { fieldPreset } from '../../field/presets';
 import { requestFieldProject, useFieldProject } from '../../field/projectInfo';
 import { opModeKind } from '../../robot/opMode';
-import { clearTrails, getStartPose, getTrail, trackPose, trailVersion } from '../../robot/poseTrail';
+import { clearTrails, getStartPose, getTrail, getTravel, trackPose, trailVersion } from '../../robot/poseTrail';
 import { palette, prepCanvas, resolveColorWith, uiFont, useCanvasLoop, useElementSize, withAlpha } from '../../lib/canvas';
 import { useInterval } from '../../lib/hooks';
 import { deg, fx, num, numArray, wrapDeg } from '../../lib/num';
 import { Icon, Tool } from '../../components/panelKit';
 import { prefersReducedMotion } from '../../lib/a11y';
 import {
-  asFieldFrame, boxCenterAt, fmt1, footprintReach, OdoUncertainty, parseRoutePlan, planSummary, poseSourceOf, poseTags, progressTopicName, resolveTagsTopic,
+  asFieldFrame, boxCenterAt, fmt1, footprintReach, fusedDecisionOf, fusedDecisionTopic, OdoUncertainty, parseRoutePlan, planSummary, poseSourceOf, poseTags, progressTopicName, resolveTagsTopic,
   tagsFromValue, type PoseSource,
 } from '../../field/routePlan';
+import { fusedLabel, fusedMarker, fusedReadoutRow, fusedTraceSegments, fusedTraceTopics } from './fusedTrace'; // v2-fuse
 import { drawLegend, mixColor, routeColors, tagGlyph, type RouteDrawInput, type RouteHit } from '../../field/routeDraw';
 import { useFieldAppDefaults } from '../../lib/appSettings';
 import { useOpModeSeen, WidgetState, type StateIconName, type WidgetStateKind } from '../basic/common';
@@ -90,10 +91,10 @@ const INFO_BAND_INSET = 12;
  * tags topic when that value is absent), else the tags topic (setting, else Limelight/tagCount, else
  * Limelight/valid); undefined = unknown.
  */
-function readTags(st: { topics: Record<string, TopicInfo>; values: Record<string, unknown> }, pose: readonly number[], setting: string): number | undefined {
+function readTags(st: { topics: Record<string, TopicInfo>; values: Record<string, unknown> }, pose: readonly number[], setting: string, main?: string): number | undefined {
   const t = poseTags(pose);
   if (t != null) return t;
-  const topic = resolveTagsTopic(st.topics, setting);
+  const topic = resolveTagsTopic(st.topics, setting, main);
   return topic ? tagsFromValue(st.values[topic]) : undefined;
 }
 
@@ -248,7 +249,7 @@ function viewSheetSources(c: ResolvedFieldConfig, t: ViewTopics): { sources: Rou
     const frame = frameOfTopic(main);
     const [px, py] = fromFrame(frame, S, pose[0], pose[1]);
     const h = frameHeadingToPedro(frame, pose[2] ?? 0);
-    const source = c.poseSource === 'off' ? 'unknown' : poseSourceOf(readTags(st, pose, c.tagsTopic));
+    const source = c.poseSource === 'off' ? 'unknown' : poseSourceOf(readTags(st, pose, c.tagsTopic, main), fusedDecisionOf(st, main));
     // the sheet draws a centered box at (x, y): pass the box center, as the live Field does (off-center turning point)
     const [x, y] = boxCenterAt(px, py, h, rs.center);
     robot = { x, y, h, source };
@@ -451,6 +452,17 @@ export function FieldView({
   useEffect(() => {
     if (compareTopic) trackPose(compareTopic);
   }, [compareTopic]);
+
+  // --- v2-fuse --- fused poses (7c S23): the estimators' outputs this view does not draw as a robot or the ghost, each
+  // drawn as its own labeled trace and marker (fusedTrace.ts); trailed even when a robot sends one without kind 'pose'
+  const fusedTopics = fusedTraceTopics(topicMap, poseTopics, compareTopic);
+  const fusedKey = fusedTopics.join();
+  const fusedRef = useRef(fusedTopics);
+  fusedRef.current = fusedTopics;
+  useEffect(() => {
+    for (const n of fusedRef.current) trackPose(n);
+  }, [fusedKey]);
+  // --- end v2-fuse ---
 
   const mainTopic = poseTopics[0];
 
@@ -806,8 +818,8 @@ export function FieldView({
 
       // Pose source of the main robot: tag fix (green, solid, tag glyph) vs odometry only (amber, dashed, ring).
       const ps = poseSrc.current;
-      const tags = c.poseSource === 'off' ? undefined : readTags(st, pose, c.tagsTopic);
-      const src = poseSourceOf(tags);
+      const tags = c.poseSource === 'off' ? undefined : readTags(st, pose, c.tagsTopic, name);
+      const src = c.poseSource === 'off' ? 'unknown' : poseSourceOf(tags, fusedDecisionOf(st, name));
       mainSource = src;
       const robotNow = robotNowMs();
       const clock = robotNow > 0 ? 'robot' : 'local';
@@ -897,6 +909,81 @@ export function FieldView({
       if (line && fieldPx >= INFO_POSE_FIELD) info.push({ text: line, color: target });
     });
     if (!mainShown) poseSrc.current.text = '';
+
+    // --- v2-fuse --- fused poses (7c S23, VISION §3.4): each estimator output as a dotted trace (the robots' trail
+    // window and fade) and a diamond marker with a heading tick, labeled "Fused" ("Fused (<name>)" when more than one),
+    // so line style, shape, and words tell it from the robots, the ghost, and targets, not color alone.  Text ink by
+    // default (a topic's meta.color wins, as for robots); each topic's meta.frame converts it like every other pose.
+    const fusedNames = fusedRef.current;
+    fusedNames.forEach((name) => {
+      const topic = st.topics[name];
+      const frame = frameOf(topic);
+      const col = resolveColorWith(read, topic?.meta?.color, P.text);
+      if (trailMs > 0) {
+        const trail = getTrail(name);
+        const ref = now > 0 ? now : trail.length ? trail[trail.length - 1].t : 0;
+        ctx.save();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        ctx.setLineDash([1, 5]);
+        // the dots run on from piece to piece and stay put on the field (a short piece would start each one over)
+        for (const sg of fusedTraceSegments(trail, frame, S, ref, trailMs, getTravel(name))) {
+          const [s0x, s0y] = toScreen(v, sg.x0, sg.y0);
+          const [s1x, s1y] = toScreen(v, sg.x1, sg.y1);
+          ctx.globalAlpha = sg.alpha;
+          ctx.lineDashOffset = sg.along * v.scale;
+          ctx.beginPath();
+          ctx.moveTo(s0x, s0y);
+          ctx.lineTo(s1x, s1y);
+          ctx.stroke();
+          placer.line(s0x, s0y, s1x, s1y, 0.2);
+        }
+        ctx.restore();
+      }
+      const m = fusedMarker(st.values[name], frame, S);
+      if (!m) return;
+      const [mx, my] = toScreen(v, m.x, m.y);
+      const [hx, hy] = toScreen(v, m.x + Math.cos(m.h), m.y + Math.sin(m.h));
+      const hl = Math.hypot(hx - mx, hy - my) || 1;
+      const r = small ? 5 : 7;
+      ctx.save();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = col;
+      ctx.fillStyle = withAlpha(P.panel, 0.85);
+      ctx.beginPath();
+      ctx.moveTo(mx, my - r);
+      ctx.lineTo(mx + r, my);
+      ctx.lineTo(mx, my + r);
+      ctx.lineTo(mx - r, my);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(mx, my);
+      ctx.lineTo(mx + ((hx - mx) / hl) * r * 2, my + ((hy - my) / hl) * r * 2);
+      ctx.stroke();
+      ctx.restore();
+      placer.block(mx, my, r + 2);
+      if (c.showLabels) {
+        const font = uiFont(LABEL_MIN_PX, 600);
+        const text = fusedLabel(name, fusedNames.length);
+        const cb = chipBox(ctx, font, text, 5, 2);
+        placer.label({
+          prio: 85,
+          w: cb.w,
+          h: cb.h,
+          text: cb.text,
+          em: LABEL_MIN_PX,
+          group: 'robot',
+          cands: aroundCands(mx, my, r + 2, cb.w, cb.h, 3, placer),
+          lineCost: 0.2,
+          keep: false,
+          draw: (box) => drawChipText(ctx, text, box, { font, color: P.text, bg: P.panel, border: withAlpha(col, 0.9), padX: 5, padY: 2, radius: 6, src: 'field:fused' }),
+        });
+      }
+    });
+    // --- end v2-fuse ---
 
     // the vision ghost (VISION V3): the vision pose, dashed, with its distance to the main robot.  It fades with its age
     // and hides 1 s after the last pose, or at once when its camera says it sees no target (ghostState).
@@ -1171,9 +1258,12 @@ export function FieldView({
           const cap = ghostCaptureAgeTopic(s.topics, cmp);
           if (cap && s.values[cap] !== p.values[cap]) return markDirty();
         }
+        for (const n of fusedRef.current) if (s.values[n] !== p.values[n]) return markDirty(); // v2-fuse: fused traces
         if (cfgRef.current.poseSource !== 'off') {
-          const tt = resolveTagsTopic(s.topics, cfgRef.current.tagsTopic);
+          const tt = resolveTagsTopic(s.topics, cfgRef.current.tagsTopic, listsRef.current.poseTopics[0]);
           if (tt && s.values[tt] !== p.values[tt]) markDirty();
+          const fd = fusedDecisionTopic(s.topics, listsRef.current.poseTopics[0]); // v2-fuse: a fused main pose's decision
+          if (fd && s.values[fd] !== p.values[fd]) markDirty();
         }
       }),
     [markDirty],
@@ -1235,6 +1325,18 @@ export function FieldView({
     const cmp = listsRef.current.compareTopic;
     if (ghostText.current) rows.push(`Vision ghost: ${ghostText.current}`);
     else if (cmp && (numArray(st.values[cmp])?.length ?? 0) >= 2) rows.push(`Vision ghost: ${poseLabel(cmp)}, hidden (no fresh pose)`);
+    // --- v2-fuse --- up to two fused poses, with their distance to the main robot (fusedTrace.ts)
+    {
+      const S = fieldSizeOf(cfgRef.current);
+      const mainName = listsRef.current.poseTopics[0];
+      const mp = mainName ? fusedMarker(st.values[mainName], frameOf(st.topics[mainName]), S) : null;
+      const fused = fusedRef.current;
+      for (const name of fused.slice(0, 2)) {
+        const row = fusedReadoutRow(fusedLabel(name, fused.length), fusedMarker(st.values[name], frameOf(st.topics[name]), S), disp, S, mp && mainName ? { label: poseLabel(mainName), pose: mp } : null);
+        if (row) rows.push(row);
+      }
+    }
+    // --- end v2-fuse ---
     full.push(...rows);
     for (const name of listsRef.current.routeTopics.slice(0, 2)) {
       const plan = parseRoutePlan(st.values[name]);
@@ -1362,7 +1464,7 @@ export function FieldView({
   const poseSourceAvail = useRobot((s) => {
     if (config.poseSource === 'off' || !mainTopic) return false;
     const p = s.values[mainTopic];
-    return (Array.isArray(p) && p.length >= 4) || !!resolveTagsTopic(s.topics, config.tagsTopic);
+    return (Array.isArray(p) && p.length >= 4) || !!resolveTagsTopic(s.topics, config.tagsTopic, mainTopic) || !!fusedDecisionTopic(s.topics, mainTopic);
   });
 
   const tools: ToolSpec[] = [

@@ -137,6 +137,7 @@ A topic's `meta` (in `topics`, `announce`, and `/api/topics`) can carry these ke
 | Mechanism (`Kinetic.mechanism`, `motor`, `pidf`) | `setpoint`, `measured`, `output`, `atTarget`, `error`, `position`, `velocity`, `current`, `gain`, `appliedVolts` (the volts the controller applies, V), `goal` (the final target of a profiled move; equals the setpoint without a profile), `mechanismView` (a `double[]` of live values for a mechanism drawing; see [Mechanism views](#mechanism-views)) |
 | Drive and odometry (`Kinetic.drive`, `odometry`) | `wheelPower`, `wheelVelocity`, `chassisSpeeds`, `chassisCommand`, `heading`, `poseSource`, `robotSize` (`Kinetic/RobotSize`, the robot's size without a pose) |
 | Vision (`Kinetic.vision`) | `visionValid`, `tx`, `ty`, `ta`, `tagIds`, `tagCount`, `tagId`, `targetRange`, `bearing`, `tagYaw`, `latencyMs`, `fps`, `visionStatus`, `visionPose` (a `pose` topic), and the optional details `visionStdDevs` (`[x, y, heading]`), `visionCaptureAge` (ms), `pipelineIndex`, and `visionPoseAlt` (a second `pose` topic) |
+| Pose estimator (`KineticPoseEstimator`) | `fusedPose` (a `pose` topic, with `meta.frame`: the fused robot pose) and `visionDecision` (text: `accepted`, or the reason the estimator refused the latest vision frame) |
 | Path following, drawings, and commands (the adapters for other FTC libraries) | `targetPose` (a `pose` topic: the pose a follower drives to), `poseError` (`[x, y, heading]`, the target relative to the robot), `fieldOverlay` (a `field` topic with a `canvas` list), `commandsRunning` (a list of text), `commandEvent` (text such as `start ScoreHigh`) |
 | Power and status (`Kinetic.battery`, `status`) | `batteryVolts`, `status`, `statusLevel`, `loopTime` (one OpMode loop, ms), `hubWarnings` (the hubs' current warnings, a list of text) |
 | Game pieces | `gamePiece` (true while the robot holds one) |
@@ -182,6 +183,19 @@ The adapters in `com.kinetic.adapt` (and `KineticTelemetry`) publish these topic
 | `<name>/imageW`, `<name>/imageH` | numbers (px), no role | The camera image size. |
 | `<name>/det/id`, `x`, `y`, `z`, `yaw`, `pitch`, `roll`, `margin`, `rx`, `ry`, `rh` | `double[]`, no role, `meta.group` `<name>/detections` | One entry per detection, the same index in every array, at most 16. `id` is -1 for a cluster. `x`, `y`, `z` are inches in the camera frame the sender chose (the adapter sends the SDK's `rawPose`: x right, y down, z forward; the simulator sends x right, y forward, z up). `yaw`, `pitch`, and `roll` are degrees. `rx`, `ry` (inches) and `rh` (degrees) are that detection's own robot pose, NaN when it has none, with `meta.frame` when the sender set one. |
 | `<name>/box/cx`, `cy`, `w`, `h`, `angle` | `double[]`, no role, `meta.group` `<name>/detections` | One entry per 2D target (a color blob), at most 16: pixels in the camera image, and degrees. |
+
+**Pose estimator topics.** `KineticPoseEstimator("<name>").send()` publishes these. `<name>` is the estimator's name (`Fused` by default), which must differ from every camera's name. In competition mode nothing is published.
+
+| Topic | Kind, type, and role | Value |
+|---|---|---|
+| `Field/<name>` | kind `pose`, role `fusedPose`, `meta.frame` the estimator's frame | The fused robot pose, in inches and radians. |
+| `<name>/decision` | text, role `visionDecision` | `accepted`, or the reason the latest vision frame was refused: `noTags`, `stale`, `tooOldForBuffer`, `outOfOrder`, `jump`, `spinning`, `moving`, `lowArea`, `tagNotAllowed`, `highStdDev`, `outOfField`, `rateLimit`, or `disabled`. |
+| `<name>/counts` | `double[14]`, no role | Frames per decision, in the order above with `accepted` first. |
+| `<name>/correction` | `double[3]`, no role | `[dx, dy, dHeading]` of this loop in inches and radians, in both modes. |
+| `<name>/mode` | text, no role | `shadow` or `apply`. |
+| `<name>/stdDevs` | `double[6]`, no role | `[vision x, y, heading, odometry x, y, heading]`, in inches and radians. |
+
+An app that does not know the two roles ignores them, and a robot library older than the topics `<name>/mode` and `<name>/stdDevs` does not send them: the Fusion card then says **Not reported**.
 
 The `det/` and `box/` arrays keep their last values when the camera sees nothing, so the app hides them while `<name>/valid` is false or the camera's `captureAgeMs` is more than a second old.
 
@@ -455,6 +469,8 @@ When the user types no port, the app tries the port that worked last time for th
 ## Tunables
 
 `tunables` lists every group with its fields (`id` is `<Group>.<FIELD>`, plus `type`, `value`, `defaultValue`, `saved`, `modified`, and `readOnly`). A field with `@KineticTunable` also carries these keys, flat on the field (not nested under `meta`): `label`, `units`, `min`, `max`, `step`, `description`, `role` (such as `gain` or `setpoint`), `declared` (true when the annotation is present and its range is valid), and `whileRunning` (false: the robot refuses a change while an OpMode is running). Every field also carries `source`, where the robot found it: `kinetic` (absent means the same), `ftcDashboard` (an FTC Dashboard `@Config` class, from `Kinetic.tunablesFromAnnotations()`), or `panels` (a Panels `@Configurable` class, from `KineticPanels.configurables()`). The app shows it as a badge, and a value from FTC Dashboard also carries the note that FTC Dashboard can change it too. The app shows a `source` it does not know as Kinetic's. A class with `@KineticTunable` carries `label` and `description` on its group. The robot enforces `min` and `max`: a `tune` or a saved value outside them gets a `result` with a readable `error`.
+
+`fixedLength` (a number, on an array field, absent for most) says a 1-D array keeps its length, so an editor offers no add or remove. The robot sets it for an OpenCV `Scalar` (published as `double[]`) and `Rect` (published as `int[]`: x, y, width, and height), both 4, and for a `public static final` 1-D array, at the array's length (an empty one has none). A `tune` of another length gets a `result` with a readable `error` that names the length. A write to an OpenCV field replaces its object; a write to a final array lands in the same array.
 
 The `tunables` message and `GET /api/tunables` also carry `protocol` (`kinetic-tuning/1`), `overrides` (how many fields differ from the code), and `snapshot`: one line per such field, `<id> = <value>   (code <default>)`, with `, saved on the robot` inside the parentheses when it is saved there (after two comment lines that start with `#`). The app's **Snapshot…** shows it.
 

@@ -344,7 +344,7 @@ Kinetic offers three ways to tune, from most permanent to least:
 Kinetic.tunables(MyConstants.class);   // nested classes included; repeated calls are ignored
 ```
 
-Tunable fields are `public static` (not `final`) of these types: `double`, `float`, `int`, `long`, `short`, `byte`, `boolean`, `char`, `String`, any enum, and arrays (`double[]`, `float[]`, `int[]`, `long[]`, `boolean[]`, `String[]`, `double[][]`, `int[][]`). `static final` fields are listed as read-only. Values saved from the laptop are applied when the class is registered. See [Tuning](tuning.md) for the Tunables page, saving, and **Write to code**.
+Tunable fields are `public static` (not `final`) of these types: `double`, `float`, `int`, `long`, `short`, `byte`, `boolean`, `char`, `String`, any enum, arrays (`double[]`, `float[]`, `int[]`, `long[]`, `boolean[]`, `String[]`, `double[][]`, `int[][]`), and OpenCV's `Scalar` and `Rect` (see [OpenCV values and fixed-length arrays](#opencv-values-and-fixed-length-arrays)). `static final` fields are listed as read-only, except a 1-D array, whose elements stay editable. Values saved from the laptop are applied when the class is registered. See [Tuning](tuning.md) for the Tunables page, saving, and **Write to code**.
 
 `@KineticTunable` (a plain runtime annotation, `com.kinetic.KineticTunable`) adds a label, units, a range the **robot** enforces, a step, a sentence of help, and a role:
 
@@ -375,6 +375,18 @@ public static class MyConstants {
 On a class, only `label`, `description`, and `exclude` are used. An invalid annotation (min above max, a negative step, a range on a field that is not a number, or a code value outside the range) never throws: it is logged once and the field is listed without its range.
 
 `Kinetic.addTunableListener((id, value) -> { ... })` runs your code after a field changed (from the laptop, a revert, or a saved value); `id` is `"Group.FIELD"`. It runs on a Kinetic thread: prefer reading the field in your loop.
+
+### OpenCV values and fixed-length arrays
+
+Some tunables keep the same number of values, so the app edits the values and offers no **Add** or **Remove**. These are published with `fixedLength`:
+
+| Field | The app sees | Length |
+|---|---|---|
+| `public static Scalar LOWER = new Scalar(100, 120, 60);` (`org.opencv.core.Scalar`) | `double[]` of its four values | 4 |
+| `public static Rect REGION = new Rect(0, 0, 320, 240);` (`org.opencv.core.Rect`) | `int[]` of `x`, `y`, `width`, and `height` | 4 |
+| `public static final double[] LOWER = {0, 0, 0};` (any public static final 1-D array) | The array itself | Its length |
+
+Kinetic recognizes `Scalar` and `Rect` by class name, so the library never depends on OpenCV. A write from the app replaces the field's object with a new `Scalar` or `Rect`, so code that compares references can tell the value changed (see [Color tuner](vision.md#color-tuner), which sends bounds this way). A final array keeps its array object: a write lands in the same array. In every case the robot refuses a value of another length with a message that names the length. An empty final array gets no fixed length. A `Scalar` or `Rect` that is `final` is read-only like any other final field, and a range from `@KineticTunable` is checked on every value.
 
 ### Objects, single fields, and other tools' annotations
 
@@ -490,6 +502,50 @@ cam.status(limelight.isConnected() ? "OK" : "DISCONNECTED").send();
 Setup calls: `inInches()` (default), `inMeters()`, or `inMillimeters()` for the range, robot poses, detections, and std devs; `poseDegrees(true)` when the robot-pose heading is in degrees; `frame("ftc")` for the robot poses' field frame (it applies to `robotPose`, `robotPoseAlt`, and `det/rx`, `ry`, and `rh`); and `leaf(role, leafName)` to keep a name you already use, for example `leaf(KineticRoles.LATENCY_MS, "ageMs")` (call it before the first `send()`; the arrays and the `cluster`, `clusterPct`, `imageW`, and `imageH` leaves keep their names).
 
 `tx` follows the Limelight convention (+ = right) and `bearing` the FTC SDK's (+ = left). Send whichever your camera gives you. Which axes `detection` uses is up to you: the Detections card shows the values as sent. See [AprilTag frames](vision.md#apriltag-frames).
+
+### Pose estimator
+
+`KineticPoseEstimator` fuses your localizer's odometry with the vision poses from `Kinetic.vision(...)` or an adapter. It is plain Java (no vendor types), so it works with Pedro Pathing, Road Runner, or your own odometry. The [Vision guide](vision.md#fusing-vision-with-odometry) explains what it does and how to read the Fusion card.
+
+```java
+KineticPoseEstimator fused = new KineticPoseEstimator("Fused").frame("pedro").visionFrame("ftc");
+fused.reset(startX, startY, startHeading);
+
+// every loop
+fused.addOdometry(x, y, heading, System.nanoTime());
+if (newVisionFrame) fused.addVision(vx, vy, vHeading, captureNanoTime, tagCount, avgRangeIn, targetAreaPct);
+fused.send();
+```
+
+| Call | Does |
+|---|---|
+| `new KineticPoseEstimator(name)` | An estimator named `name` (`null` or empty: `"Fused"`). **The name must differ from every vision name** (`"Limelight"`, `"Webcam"`): a name is one set of topics, and two sources would share their leaves. |
+| `mode(KineticPoseEstimator.SHADOW)` or `APPLY` | **SHADOW** (the default) runs every gate and publishes the fused pose, but `correctionX()`, `correctionY()`, and `correctionHeading()` read 0 and `correctedThisLoop()` is false. **APPLY** gives the real corrections. Other values are ignored. |
+| `frame("pedro")` or `("ftc")`, `visionFrame(...)` | The frame of the odometry poses and the output (`null`: the frame from `Kinetic.setFieldFrame`), and of the vision poses (default `"ftc"`, what the adapters publish). Vision poses are converted before any gate runs. |
+| `reset(x, y, heading)` | Sets the fused pose and clears the buffer. Call it with your start pose before the first loop. |
+| `addOdometry(x, y, heading, nanoTime)` | The localizer's pose this loop (inches and radians, counterclockwise), read at `System.nanoTime()`. Call it first each loop. A pose that is not a number is ignored. |
+| `addVision(x, y, heading, captureNanoTime, tagCount, avgRangeIn, area)` | A vision pose taken at `captureNanoTime` (the same clock: now minus the frame's age), with the tag count, the average range in inches, and the target area in percent. Returns the decision (`ACCEPTED` or a reason). A second form adds your own std devs (`sxIn, syIn, sHeadingRad`), used as they are. |
+| `visionTags(ids, count)` | The tag ids in view, for `allowedTags`. Call it before `addVision`. |
+| `x()`, `y()`, `heading()` | The fused pose, in the estimator's frame. |
+| `correctedThisLoop()`, `correctionX()`, `correctionY()`, `correctionHeading()` | In APPLY, whether a frame was accepted since the last `addOdometry`, and how far vision moved the pose this loop. **Your code applies it**, in the loop it was made: `if (est.correctedThisLoop()) follower.setPose(new Pose(est.x(), est.y(), est.heading()));` for Pedro Pathing, or `localizer.setPose(...)` for Road Runner. Kinetic never calls a localizer. |
+| `lastDecision()`, `count(reason)`, `KineticPoseEstimator.reasonName(reason)` | The latest decision, how many frames got each one, and its name (`"accepted"`, `"jump"`, and so on). |
+| `odometryStdDevs(x, y, heading)`, `visionStdDevs(x, y, heading)`, `multiTagScale(f)`, `distanceScaleIn2(kd)`, `bufferSeconds(s)` | How much to trust each source (inches and radians), how much two or more tags shrink the vision std devs (default 0.25), how fast distance grows them (default 46,500 in squared), and how much odometry the estimator keeps (default 1.5 s). |
+| `maxAgeMs`, `maxRangeIn`, `maxJumpIn(in, recoverFrames)`, `maxSpinDegPerSec`, `maxSpeedInPerSec`, `minArea`, `allowedTags(ids)`, `fieldBounds(halfWidthIn, halfLengthIn, marginIn)`, `minIntervalMs`, `enabled(boolean)` | The gates. Each is described, with its default, in the table of decisions in the [Vision guide](vision.md#fusing-vision-with-odometry). |
+| `tunable(true)` | Publishes the gates and weights as tunables under `<name>/` so the Tunables page can change them. Off by default. |
+| `send()` | Publishes the topics below. Call it once per loop. In competition mode the math runs and nothing is published. |
+
+`send()` publishes these topics (`<name>` is the estimator's name):
+
+| Topic | Role | Value |
+|---|---|---|
+| `Field/<name>` | `fusedPose` (a `pose` topic, with `meta.frame`) | The fused pose, in the estimator's frame. The Field widget draws it as its own trace, never as the main pose. |
+| `<name>/decision` | `visionDecision` | The decision for the latest frame: `accepted`, or a reason (`noTags`, `stale`, `tooOldForBuffer`, `outOfOrder`, `jump`, `spinning`, `moving`, `lowArea`, `tagNotAllowed`, `highStdDev`, `outOfField`, `rateLimit`, `disabled`). |
+| `<name>/counts` | none | One count per decision, in the order above, `accepted` first. |
+| `<name>/correction` | none | `[dx, dy, dHeading]`: the correction of this loop, in inches and radians. It is published in both modes: in SHADOW it is what APPLY would have given. |
+| `<name>/mode` | none | `shadow` or `apply`. |
+| `<name>/stdDevs` | none | `[vision x, y, heading, odometry x, y, heading]`, in inches and radians: the vision std devs of the latest accepted frame (the base ones before any), then the odometry std devs. |
+
+The estimator allocates nothing per loop and never throws. Use one instance per name, from one thread.
 
 ## Mechanisms and motors
 
@@ -982,6 +1038,8 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `visionStdDevs` (`VISION_STDDEVS`) | `[x, y, heading]`, inches, inches, and radians | `vision(n).stdDevs` → `n/stdDevs` | Limelight widget's std devs row |
 | `visionCaptureAge` (`VISION_CAPTURE_AGE`) | ms | `vision(n).captureAgeMs` → `n/captureAgeMs` | Field widget's vision ghost (fades by it); Camera widget overlays and Vision page (stale rule); Vision page's Health card |
 | `pipelineIndex` (`PIPELINE_INDEX`) | number | `vision(n).pipeline` → `n/pipeline` | Vision page's Limelight card |
+| `fusedPose` (`FUSED_POSE`) | pose, in inches and radians, with `meta.frame` | `KineticPoseEstimator.send()` → `Field/<name>` | Field widget: its own labeled trace and marker, never the main pose; Vision page's Fusion card |
+| `visionDecision` (`VISION_DECISION`) | text: `accepted`, or the reason a vision frame was refused | `KineticPoseEstimator.send()` → `<name>/decision` | Vision page's Fusion card; Field widget (what the pose source says) |
 | `targetPose` (`TARGET_POSE`) | pose, in inches and radians, with `meta.frame` | `Kinetic.targetPose` → `Field/Target` (or `Field/<name>`); `roadRunnerPacket` → `Field/<group>/Target`; `pedro(follower)` → `Field/<poseName>Target` | Field widget: a dashed outline labeled Target |
 | `poseError` (`POSE_ERROR`) | `[x, y, heading]`, inches, inches, and radians, the target relative to the robot | `roadRunnerPacket` → `<group>/Error` | Field widget: an error readout beside the target |
 | `fieldOverlay` (`FIELD_OVERLAY`) | JSON, a field overlay with a `canvas` list (`meta.group` names the source) | `ftcDashboardPacket` → `Field/<prefix>/Overlay` | Field widget: one **Overlays** layer per group |

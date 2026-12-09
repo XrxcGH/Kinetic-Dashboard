@@ -608,6 +608,11 @@ public final class KineticSim {
                         + " the camera's detections, std devs, and MegaTag 1 pose follow the Limelight's own target"
                         + " check");
                 // --- end v1-simcam ---
+                // --- v2-simest ---
+                usage("", "with --sim-camera, a second camera, \"" + SimColorTarget.CAMERA + "\" (" + SimCamera.WEBCAM_640
+                        + "), shows game pieces of three colors and publishes " + SimColorTarget.CAMERA + "/box/* for"
+                        + " the ones inside the " + SimColorTarget.GROUP + " thresholds");
+                // --- end v2-simest ---
                 // --- v1-simll ---
                 usage("--tag-layout F", "with --sim-camera: a tag layout file (app/src/field/tagLayouts/*.json) whose"
                         + " posed tags replace the demo tags; tags with no field pose are skipped");
@@ -867,6 +872,10 @@ public final class KineticSim {
         if (simLayoutTags != null) useTagLayout(simLayoutTags);
         if (fakeLimelightOn) startFakeLimelight();
         // --- end v1-simll ---
+        // --- v2-simest ---
+        setUpSimFusion(); // every profile: the pose estimator in SHADOW ("Field/Fused" and "Fused/...")
+        if (simCameraGate) setUpSimColor(); // --sim-camera: the "Webcam" camera and its Sim/Color tunables
+        // --- end v2-simest ---
         if (mechRig != null) mechRig.setUpTopics(); // Lift and Arm gains and targets (new names only)
         if (physicsFlywheel != null) physicsFlywheel.setUpTopics(); // --- m2-sim --- (Flywheel gains, Sim/Shooter/*)
         simHubs.readToggles(); // the Sim/Fault/* toggles (on with --faults)
@@ -1725,6 +1734,9 @@ public final class KineticSim {
         // --- v1-simll ---
         if (simCamera != null) llView = limelightSnapshot(ids); // for the fake Limelight and the fake stream
         // --- end v1-simll ---
+        // --- v2-simest ---
+        if (simColor != null) simColor.step(simTime); // --sim-camera: the Webcam's color blobs (no random draws)
+        // --- end v2-simest ---
         headingTopic.put(Math.toDegrees(heading));
         // "Field/Robot": 4th element = AprilTags the pose is checked against now (0 = odometry only)
         // --- v1-simcam ---
@@ -1743,6 +1755,9 @@ public final class KineticSim {
             odometry.velocity((poseX - prevPoseX) / DT, (poseY - prevPoseY) / DT, wrap(heading - prevHeading) / DT);
         }
         odometry.send();
+        // --- v2-simest ---
+        if (simFusion != null) simFusion.step(simTime, odoX, odoY, heading); // after the odometry and vision updates
+        // --- end v2-simest ---
         prevPoseX = poseX;
         prevPoseY = poseY;
         prevHeading = heading;
@@ -2043,6 +2058,12 @@ public final class KineticSim {
         if (!visionPose(poseX, poseY, heading, tagDistIn, bearingRad, tagCount, visionRnd, p)) return; // dropped frame
         KineticFrames.fromPedroInto(KineticFrames.FTC, FIELD, p[0], p[1], visionXy, 0);
         limelight.robotPose(visionXy[0], visionXy[1], wrap(p[2] + Math.PI / 2)); // FTC heading = Pedro heading + 90 deg
+        // --- v2-simest ---
+        // the estimator gets the pose exactly as published (FTC frame) and converts it itself
+        if (simFusion != null) {
+            simFusion.vision(visionXy[0], visionXy[1], wrap(p[2] + Math.PI / 2), tagCount, tagDistIn, llTa);
+        }
+        // --- end v2-simest ---
     }
 
     /**
@@ -2337,6 +2358,31 @@ public final class KineticSim {
                 simCamera.widthPx, simCamera.heightPx, ids.clone(), rows, pose);
     }
     // --- end v1-simll ---
+
+    // --- v2-simest ---
+    /** The pose estimator in SHADOW ({@link SimFusion}): null until {@link #setUpSimFusion} (run() calls it). */
+    SimFusion simFusion;
+    /** --sim-camera: the "Webcam" camera's color target ({@link SimColorTarget}), or null. */
+    SimColorTarget simColor;
+
+    /**
+     * Creates the pose estimator (every profile): from the next loop it is fed the published odometry and vision poses
+     * and publishes "Field/Fused" and "Fused/...". It draws no random numbers and applies nothing (SHADOW).
+     */
+    void setUpSimFusion() {
+        simFusion = new SimFusion(FIELD);
+    }
+
+    /**
+     * Creates the color target, registers its Sim/Color tunables, and adds the "Webcam" camera stream (before the
+     * server starts, so hello and /api/info list it).
+     */
+    void setUpSimColor() {
+        simColor = new SimColorTarget();
+        simColor.registerTunables();
+        core.camera(SimColorTarget.CAMERA, new FakeCamera(this, simColor));
+    }
+    // --- end v2-simest ---
 
     static double shotTable(double range) {
         double[][] t = Shooter.SHOT_TABLE;

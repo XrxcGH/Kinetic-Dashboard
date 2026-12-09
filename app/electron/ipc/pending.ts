@@ -11,7 +11,6 @@
 //            stats.fetch, stats.cacheClear -> item 11 S22; stats.eventsKey* -> item 11 S24 (stats.ts)
 //            cad.* -> item 8 S9 (cad.ts)
 //            template.* -> item 9 S14 (template.ts)
-//            recorderVideo.* -> item 7c S32 (video.ts)
 import type { Handler } from './util';
 
 /** What every pending channel rejects with. */
@@ -33,10 +32,4 @@ export const PENDING_HANDLERS = {
   // --- template ---
   'template.info': pending,
   'template.create': pending,
-  // --- recorderVideo ---
-  'recorderVideo.append': pending,
-  'recorderVideo.close': pending,
-  'recorderVideo.list': pending,
-  'recorderVideo.readIndex': pending,
-  'recorderVideo.readFrame': pending,
 } satisfies Record<string, Handler>;

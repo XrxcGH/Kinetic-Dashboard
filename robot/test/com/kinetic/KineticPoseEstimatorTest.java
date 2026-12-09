@@ -1,0 +1,836 @@
+package com.kinetic;
+
+import com.kinetic.core.CoreTestAccess;
+import com.kinetic.core.Json;
+import com.kinetic.core.KineticCore;
+
+import org.junit.After;
+import org.junit.Assume;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.io.File;
+import java.io.IOException;
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
+import java.net.URISyntaxException;
+import java.nio.charset.Charset;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static com.kinetic.KineticTestSupport.meta;
+import static com.kinetic.KineticTestSupport.store;
+import static com.kinetic.KineticTestSupport.value;
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+/**
+ * KineticPoseEstimator (item 7c S22, VISION-TOOLS-SPEC §3.4 and the §7 row): the nine S21 fixtures replayed as their
+ * README says (every frame with an intent gets that decision, all 14 across the set), the fused error on drift, Pedro
+ * odometry with FTC vision, the distance factor at 60 in, the gain, SHADOW vs APPLY, JUMP recovery, DISABLED, tunables
+ * only after tunable(true), non-finite inputs, and an unchanged loop that allocates nothing.
+ */
+public class KineticPoseEstimatorTest {
+    static final String[] FIXTURES = {"truth", "drift", "latency", "bump", "spin", "out-of-order", "out-of-field",
+            "pedro-ftc", "gates"};
+    static final String[] REASONS = {"ACCEPTED", "NO_TAGS", "STALE", "TOO_OLD_FOR_BUFFER", "OUT_OF_ORDER", "JUMP",
+            "SPINNING", "MOVING", "LOW_AREA", "TAG_NOT_ALLOWED", "HIGH_STDDEV", "OUT_OF_FIELD", "RATE_LIMIT",
+            "DISABLED"};
+
+    @Before
+    public void setUp() {
+        KineticTestSupport.reset();
+        Kinetic.competitionMode(false);
+    }
+
+    @After
+    public void tearDown() {
+        Kinetic.competitionMode(false);
+        KineticTestSupport.reset();
+    }
+
+    // ------------------------------------------------------------------------------------------------ fixtures
+
+    /** robot/test/fixtures/vision, found from the compiled classes (robot/test/out) or the working directory. */
+    static File fixtureDir() {
+        String prop = System.getProperty("kinetic.visionFixtures");
+        if (prop != null) return new File(prop);
+        try {
+            File out = new File(KineticPoseEstimatorTest.class.getProtectionDomain().getCodeSource().getLocation()
+                    .toURI());
+            File f = new File(out.getParentFile(), "fixtures/vision");
+            if (f.isDirectory()) return f;
+        } catch (URISyntaxException | RuntimeException ignored) {
+            // fall through
+        }
+        String[] tries = {"robot/test/fixtures/vision", "test/fixtures/vision", "fixtures/vision"};
+        for (String t : tries) {
+            File f = new File(t);
+            if (f.isDirectory()) return f;
+        }
+        throw new IllegalStateException("robot/test/fixtures/vision not found");
+    }
+
+    static Map<String, Object> load(String name) throws IOException {
+        byte[] bytes = Files.readAllBytes(new File(fixtureDir(), name + ".json").toPath());
+        return Json.parseObject(new String(bytes, Charset.forName("UTF-8")));
+    }
+
+    /** The result of one replay: a decision per vision frame and the fused pose after each loop. */
+    static final class Replay {
+        final int[] decisions;
+        final double[][] fused;
+        final KineticPoseEstimator est;
+
+        Replay(int frames, int loops, KineticPoseEstimator est) {
+            decisions = new int[frames];
+            fused = new double[loops][];
+            this.est = est;
+        }
+    }
+
+    /** Configures the estimator from the file (README "Replay"). */
+    @SuppressWarnings("unchecked")
+    static KineticPoseEstimator configure(KineticPoseEstimator est, Map<String, Object> f, String visionFrameOverride) {
+        Map<String, Object> g = (Map<String, Object>) f.get("gates");
+        Map<String, Object> w = (Map<String, Object>) f.get("weights");
+        est.frame((String) f.get("frame"));
+        est.visionFrame(visionFrameOverride != null ? visionFrameOverride : (String) f.get("visionFrame"));
+        est.bufferSeconds(dbl(g, "bufferSeconds"));
+        est.maxAgeMs(dbl(g, "maxAgeMs"));
+        est.maxRangeIn(dbl(g, "maxRangeIn"));
+        est.maxJumpIn(dbl(g, "maxJumpIn"), (int) lng(g, "recoverFrames"));
+        est.maxSpinDegPerSec(dbl(g, "maxSpinDegPerSec"));
+        est.maxSpeedInPerSec(dbl(g, "maxSpeedInPerSec"));
+        est.minArea(dbl(g, "minArea"));
+        est.allowedTags(g.get("allowedTags") == null ? null : ints(g.get("allowedTags")));
+        if (g.get("fieldBounds") != null) {
+            double[] b = nums(g.get("fieldBounds"));
+            est.fieldBounds(b[0], b[1], b[2]);
+        }
+        est.minIntervalMs(dbl(g, "minIntervalMs"));
+        double[] o = nums(w.get("odometryStdDevs"));
+        double[] v = nums(w.get("visionStdDevs"));
+        est.odometryStdDevs(o[0], o[1], o[2]);
+        est.visionStdDevs(v[0], v[1], v[2]);
+        est.multiTagScale(dbl(w, "multiTagScale"));
+        est.distanceScaleIn2(dbl(w, "distanceScaleIn2"));
+        return est;
+    }
+
+    static Replay replay(Map<String, Object> f, int mode, String visionFrameOverride) {
+        return replay(f, mode, visionFrameOverride, false);
+    }
+
+    /** Replays a fixture (README "Replay"); teamApplies = the team calls setPose(fused) when corrected (APPLY). */
+    static Replay replay(Map<String, Object> f, int mode, String visionFrameOverride, boolean teamApplies) {
+        KineticPoseEstimator est = configure(new KineticPoseEstimator("Fused"), f, visionFrameOverride).mode(mode);
+        double[] start = nums(f.get("start"));
+        est.reset(start[0], start[1], start[2]);
+        double[][] odo = rows(f, "odometry");
+        List<Map<String, Object>> frames = vision(f);
+        Replay r = new Replay(frames.size(), odo.length, est);
+        double sx = 0, sy = 0, sh = 0; // what the team applied to its localizer
+        int next = 0;
+        for (int i = 0; i < odo.length; i++) {
+            long t = (long) odo[i][0];
+            est.addOdometry(odo[i][1] + sx, odo[i][2] + sy, KineticPoseEstimator.wrap(odo[i][3] + sh), t);
+            while (next < frames.size() && lng(frames.get(next), "t") == t) {
+                Map<String, Object> v = frames.get(next);
+                est.enabled(Boolean.TRUE.equals(v.get("enabled")));
+                int[] tags = ints(v.get("tags"));
+                est.visionTags(tags, (int) lng(v, "tagCount"));
+                long c = lng(v, "capture");
+                int tc = (int) lng(v, "tagCount");
+                if (v.get("std") == null) {
+                    r.decisions[next] = est.addVision(dbl(v, "x"), dbl(v, "y"), dbl(v, "heading"), c, tc,
+                            dbl(v, "rangeIn"), dbl(v, "area"));
+                } else {
+                    double[] s = nums(v.get("std"));
+                    r.decisions[next] = est.addVision(dbl(v, "x"), dbl(v, "y"), dbl(v, "heading"), c, tc,
+                            dbl(v, "rangeIn"), dbl(v, "area"), s[0], s[1], s[2]);
+                }
+                next++;
+            }
+            if (teamApplies && est.correctedThisLoop()) {
+                // follower.setPose(new Pose(est.x(), est.y(), est.heading())): the localizer jumps to the fused pose
+                double lx = odo[i][1] + sx, ly = odo[i][2] + sy, lh = odo[i][3] + sh;
+                sx += est.x() - lx;
+                sy += est.y() - ly;
+                sh += KineticPoseEstimator.wrap(est.heading() - lh);
+            }
+            r.fused[i] = new double[]{est.x(), est.y(), est.heading()};
+        }
+        assertEquals("every frame replayed", frames.size(), next);
+        return r;
+    }
+
+    @Test
+    public void everyIntentGetsItsDecisionAcrossAllNineFixtures() throws IOException {
+        Set<String> seen = new LinkedHashSet<String>();
+        List<String> problems = new ArrayList<String>();
+        for (String name : FIXTURES) {
+            Map<String, Object> f = load(name);
+            List<Map<String, Object>> frames = vision(f);
+            for (int mode = KineticPoseEstimator.SHADOW; mode <= KineticPoseEstimator.APPLY; mode++) {
+                Replay r = replay(f, mode, null);
+                for (int i = 0; i < frames.size(); i++) {
+                    Object intent = frames.get(i).get("intent");
+                    if (intent == null) continue;
+                    String got = REASONS[r.decisions[i]];
+                    if (!intent.equals(got)) {
+                        problems.add(name + " frame " + i + " (mode " + mode + "): want " + intent + ", got " + got);
+                    }
+                    seen.add(got);
+                }
+            }
+        }
+        if (!problems.isEmpty()) {
+            StringBuilder sb = new StringBuilder(problems.size() + " decisions differ from their intent:");
+            for (int i = 0; i < Math.min(40, problems.size()); i++) sb.append("\n  ").append(problems.get(i));
+            fail(sb.toString());
+        }
+        assertEquals("all 14 decisions fire on their fixtures", REASONS.length, seen.size());
+    }
+
+    @Test
+    public void countsAndLastDecisionFollowTheReplay() throws IOException {
+        Map<String, Object> f = load("gates");
+        Replay r = replay(f, KineticPoseEstimator.SHADOW, null);
+        long[] want = new long[REASONS.length];
+        for (int d : r.decisions) want[d]++;
+        for (int i = 0; i < want.length; i++) assertEquals(REASONS[i], want[i], r.est.count(i));
+        assertEquals(r.decisions[r.decisions.length - 1], r.est.lastDecision());
+        assertEquals(0, r.est.count(-1));
+        assertEquals(0, r.est.count(14));
+    }
+
+    @Test
+    public void shadowAndApplyGiveTheSameFusedPoseOnEveryReplay() throws IOException {
+        for (String name : FIXTURES) {
+            Map<String, Object> f = load(name);
+            Replay s = replay(f, KineticPoseEstimator.SHADOW, null);
+            Replay a = replay(f, KineticPoseEstimator.APPLY, null);
+            assertArrayEquals(name, s.decisions, a.decisions);
+            for (int i = 0; i < s.fused.length; i++) assertArrayEquals(name + " loop " + i, s.fused[i], a.fused[i], 0);
+        }
+    }
+
+    @Test
+    public void fusedErrorOnDriftStaysUnderOdometryOnly() throws IOException {
+        for (String name : new String[]{"drift", "bump", "spin", "latency", "pedro-ftc"}) {
+            Map<String, Object> f = load(name);
+            Replay r = replay(f, KineticPoseEstimator.SHADOW, null);
+            double[] e = errors(rows(f, "truth"), r.fused);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> stats = (Map<String, Object>) f.get("stats");
+            assertTrue(name + " fused RMS " + e[0] + " vs odometry " + dbl(stats, "odometryRmsErrorIn"),
+                    e[0] < dbl(stats, "odometryRmsErrorIn"));
+            assertTrue(name + " fused final " + e[2] + " vs odometry " + dbl(stats, "odometryFinalErrorIn"),
+                    e[2] < dbl(stats, "odometryFinalErrorIn"));
+            if ("drift".equals(name)) {
+                assertTrue("drift fused max " + e[1], e[1] < dbl(stats, "odometryMaxErrorIn"));
+                assertTrue("drift fused RMS well under odometry: " + e[0], e[0] < 0.5 * dbl(stats, "odometryRmsErrorIn"));
+                assertTrue("drift fused heading fixed: " + e[3], e[3] < dbl(stats, "odometryFinalHeadingErrorRad"));
+            }
+        }
+    }
+
+    @Test
+    public void pedroOdometryWithFtcVisionPassesOnlyWithTheConversion() throws IOException {
+        Map<String, Object> f = load("pedro-ftc");
+        List<Map<String, Object>> frames = vision(f);
+        Replay converted = replay(f, KineticPoseEstimator.SHADOW, null);
+        Replay raw = replay(f, KineticPoseEstimator.SHADOW, "pedro");
+        int checked = 0;
+        for (int i = 0; i < frames.size(); i++) {
+            if (!"ACCEPTED".equals(frames.get(i).get("intent"))) continue;
+            assertEquals("converted frame " + i, KineticPoseEstimator.ACCEPTED, converted.decisions[i]);
+            assertEquals("unconverted frame " + i, KineticPoseEstimator.OUT_OF_FIELD, raw.decisions[i]);
+            checked++;
+        }
+        assertTrue(checked > 80);
+        // the output carries the estimator's frame
+        converted.est.send();
+        assertEquals("pedro", meta("Field/Fused", "frame"));
+        assertEquals(KineticRoles.FUSED_POSE, meta("Field/Fused", "role"));
+        assertEquals("Fused", meta("Field/Fused", "group"));
+    }
+
+    @Test
+    public void teamThatAppliesEveryCorrectionIsNotCorrectedTwice() throws IOException {
+        for (String name : FIXTURES) {
+            Map<String, Object> f = load(name);
+            Replay shadow = replay(f, KineticPoseEstimator.SHADOW, null);
+            Replay applied = replay(f, KineticPoseEstimator.APPLY, null, true);
+            List<Map<String, Object>> frames = vision(f);
+            for (int i = 0; i < frames.size(); i++) {
+                Object intent = frames.get(i).get("intent");
+                if (intent != null) assertEquals(name + " frame " + i, intent, REASONS[applied.decisions[i]]);
+            }
+            double worst = 0;
+            for (int i = 0; i < shadow.fused.length; i++) {
+                worst = Math.max(worst, Math.hypot(shadow.fused[i][0] - applied.fused[i][0],
+                        shadow.fused[i][1] - applied.fused[i][1]));
+            }
+            double[][] truth = rows(f, "truth");
+            double rmsShadow = errors(truth, shadow.fused)[0], rmsApplied = errors(truth, applied.fused)[0];
+            // the same pose, except where the robot started or stopped sharply in the loop the team applied a
+            // correction (gates: a dash starts then): that one correction counts twice until the next frames remove it
+            assertTrue(name + ": applying setPose moved the fused pose by " + worst + " in", worst < 0.4);
+            assertTrue(name + ": fused RMS " + rmsApplied + " vs " + rmsShadow, rmsApplied < rmsShadow + 0.1);
+            if (!"gates".equals(name) && !"spin".equals(name)) assertTrue(name + " worst " + worst, worst < 0.1);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ §7 row
+
+    @Test
+    public void distanceFactorAtSixtyInches() {
+        KineticPoseEstimator est = new KineticPoseEstimator("Fused");
+        assertEquals(1 + 3600.0 / 46500.0, est.distanceFactor(60), 1e-12);
+        assertEquals(1.0774, est.distanceFactor(60), 1e-4);
+        assertEquals(1.53, est.distanceFactor(157), 0.01);
+        est.distanceScaleIn2(3600);
+        assertEquals(2, est.distanceFactor(60), 1e-12);
+        est.distanceScaleIn2(0); // ignored
+        est.distanceScaleIn2(Double.NaN); // ignored
+        assertEquals(2, est.distanceFactor(60), 1e-12);
+    }
+
+    @Test
+    public void gainMath() {
+        assertEquals(1.0 / 3.0, KineticPoseEstimator.gain(1, 4), 1e-12);
+        assertEquals(0.5, KineticPoseEstimator.gain(4, 4), 1e-12);
+        assertEquals(1, KineticPoseEstimator.gain(1, 0), 0);
+        assertEquals(0, KineticPoseEstimator.gain(0, 4), 0);
+        // one accepted frame: q = 1^2 x (1 + 0.5 s), r = 2^2, e = 6 in on x and -3 in on y, 0.2 rad on heading
+        KineticPoseEstimator est = new KineticPoseEstimator("G").frame("pedro").visionFrame("pedro");
+        est.odometryStdDevs(1, 1, 0.1).maxJumpIn(0, 3);
+        est.reset(50, 50, 0);
+        est.addOdometry(50, 50, 0, 1000000000L);
+        est.addOdometry(50, 50, 0, 1500000000L);
+        assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(56, 47, 0.2, 1500000000L, 2, 30, 1, 2, 2, 0.1));
+        double g = KineticPoseEstimator.gain(1.5, 4);
+        double gh = KineticPoseEstimator.gain(0.01 * 1.5, 0.01);
+        assertEquals(50 + 6 * g, est.x(), 1e-12);
+        assertEquals(50 - 3 * g, est.y(), 1e-12);
+        assertEquals(0.2 * gh, est.heading(), 1e-12);
+        // the seven-argument form scales the base std devs by the distance factor and the multi-tag scale
+        KineticPoseEstimator e2 = new KineticPoseEstimator("G2").frame("pedro").visionFrame("pedro").maxJumpIn(0, 3);
+        e2.reset(50, 50, 0);
+        e2.addOdometry(50, 50, 0, 1000000000L);
+        assertEquals(KineticPoseEstimator.ACCEPTED, e2.addVision(54, 50, 0, 1000000000L, 2, 60, 1));
+        double std = 8 * (1 + 3600.0 / 46500.0) * 0.25;
+        assertEquals(50 + 4 * KineticPoseEstimator.gain(1, std * std), e2.x(), 1e-12);
+    }
+
+    @Test
+    public void latencyCompensationUsesTheOdometryPoseAtCapture() {
+        KineticPoseEstimator est = new KineticPoseEstimator("L").frame("pedro").visionFrame("pedro");
+        est.maxSpinDegPerSec(0).maxJumpIn(0, 3);
+        est.reset(-2, 0, 0);
+        // driving +x at 40 in/s, 50 Hz; odometry reads 2 in short of the truth
+        long t = 0;
+        for (int i = 0; i <= 50; i++) {
+            t = 1000000000L + i * 20000000L;
+            est.addOdometry(-2 + 40 * i * 0.02, 0, 0, t);
+        }
+        // a frame captured 100 ms ago (between loops) sees the truth there: 2 in ahead of the odometry at capture
+        long capture = t - 110000000L;
+        double truthAtCapture = 40 * (capture - 1000000000L) / 1e9;
+        double before = est.x();
+        assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(truthAtCapture, 0, 0, capture, 2, 20, 1, 1, 1, 0.1));
+        double q = 1 + (capture - 1000000000L) / 1e9;
+        double g = KineticPoseEstimator.gain(q, 1);
+        assertEquals(before + 2 * g, est.x(), 1e-9);
+        assertEquals(0, est.y(), 1e-12);
+    }
+
+    @Test
+    public void headingCorrectionWrapsThroughPi() {
+        KineticPoseEstimator est = new KineticPoseEstimator("W").frame("pedro").visionFrame("pedro").maxJumpIn(0, 3);
+        est.reset(10, 10, Math.PI - 0.05);
+        est.addOdometry(10, 10, Math.PI - 0.05, 1000000000L);
+        est.addOdometry(10, 10, Math.PI - 0.05, 2000000000L);
+        // vision says -pi + 0.05: 0.1 rad counter-clockwise, not 2 pi - 0.1 clockwise
+        assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(10, 10, -Math.PI + 0.05, 2000000000L, 2, 10, 1, 1,
+                1, 0));
+        assertEquals(KineticPoseEstimator.wrap(Math.PI + 0.05), est.heading(), 1e-12);
+        assertTrue(est.heading() < 0);
+    }
+
+    @Test
+    public void shadowPublishesTheWouldBeCorrectionButReturnsZero() {
+        KineticPoseEstimator est = new KineticPoseEstimator("S").frame("pedro").visionFrame("pedro").maxJumpIn(0, 3);
+        est.reset(20, 20, 0);
+        est.addOdometry(20, 20, 0, 1000000000L);
+        est.addOdometry(20, 20, 0, 2000000000L);
+        assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(23, 20, 0, 2000000000L, 2, 10, 1, 1, 1, 0.1));
+        assertTrue("the fused pose moved in SHADOW", est.x() > 20);
+        assertEquals(0, est.correctionX(), 0);
+        assertEquals(0, est.correctionY(), 0);
+        assertEquals(0, est.correctionHeading(), 0);
+        assertFalse(est.correctedThisLoop());
+        est.send();
+        double[] c = (double[]) value("S/correction");
+        assertEquals(est.x() - 20, c[0], 1e-12);
+        assertEquals("accepted", value("S/decision"));
+        assertEquals(KineticRoles.VISION_DECISION, meta("S/decision", "role"));
+        assertEquals("in, in, rad", meta("S/correction", "units"));
+        double[] counts = (double[]) value("S/counts");
+        assertEquals(14, counts.length);
+        assertEquals(1, counts[KineticPoseEstimator.ACCEPTED], 0);
+        double[] p = (double[]) value("Field/S");
+        assertEquals(est.x(), p[0], 0);
+        assertEquals(KineticRoles.FUSED_POSE, meta("Field/S", "role"));
+
+        // APPLY: the same frame gives real values, which reset at the next addOdometry
+        KineticPoseEstimator ap = new KineticPoseEstimator("A").frame("pedro").visionFrame("pedro").maxJumpIn(0, 3)
+                .mode(KineticPoseEstimator.APPLY);
+        ap.reset(20, 20, 0);
+        ap.addOdometry(20, 20, 0, 1000000000L);
+        ap.addOdometry(20, 20, 0, 2000000000L);
+        assertEquals(KineticPoseEstimator.ACCEPTED, ap.addVision(23, 20, 0, 2000000000L, 2, 10, 1, 1, 1, 0.1));
+        assertTrue(ap.correctedThisLoop());
+        assertEquals(est.x() - 20, ap.correctionX(), 1e-12);
+        assertEquals(est.x(), ap.x(), 0);
+        ap.addOdometry(20, 20, 0, 2020000000L); // the team did not apply it: the offset stays
+        assertFalse(ap.correctedThisLoop());
+        assertEquals(0, ap.correctionX(), 0);
+        assertEquals(est.x(), ap.x(), 1e-12);
+    }
+
+    @Test
+    public void applyNoticesTheTeamsSetPose() {
+        KineticPoseEstimator est = new KineticPoseEstimator("P").frame("pedro").visionFrame("pedro").maxJumpIn(0, 3)
+                .mode(KineticPoseEstimator.APPLY);
+        est.reset(20, 20, 0);
+        est.addOdometry(20, 20, 0, 1000000000L);
+        est.addOdometry(20, 20, 0, 2000000000L);
+        est.addVision(30, 20, 0, 2000000000L, 2, 10, 1, 1, 1, 0.1);
+        double fused = est.x();
+        assertTrue(fused > 21);
+        // follower.setPose(est.x(), ...): the next odometry pose is the fused pose
+        est.addOdometry(fused, 20, 0, 2020000000L);
+        assertEquals(fused, est.x(), 1e-12);
+        est.addOdometry(fused, 20, 0, 2040000000L);
+        assertEquals(fused, est.x(), 1e-12);
+    }
+
+    @Test
+    public void jumpRecoversAfterAgreeingFrames() {
+        KineticPoseEstimator est = new KineticPoseEstimator("J").frame("pedro").visionFrame("pedro")
+                .maxJumpIn(6, 3).odometryStdDevs(1, 1, 0.05);
+        est.reset(30, 30, 0);
+        long t = 1000000000L;
+        est.addOdometry(30, 30, 0, t);
+        int[] want = {KineticPoseEstimator.JUMP, KineticPoseEstimator.JUMP, KineticPoseEstimator.JUMP,
+                KineticPoseEstimator.ACCEPTED};
+        for (int i = 0; i < want.length; i++) {
+            t += 80000000L;
+            est.addOdometry(30, 30, 0, t);
+            assertEquals("frame " + i, want[i], est.addVision(40 + 0.2 * i, 38, 0, t, 2, 20, 1, 0.5, 0.5, 0.05));
+        }
+        assertTrue("recovered toward vision", est.x() > 31);
+        assertEquals(3, est.count(KineticPoseEstimator.JUMP));
+        // frames that disagree with each other never recover
+        KineticPoseEstimator e2 = new KineticPoseEstimator("J2").frame("pedro").visionFrame("pedro").maxJumpIn(6, 3);
+        e2.reset(30, 30, 0);
+        t = 1000000000L;
+        e2.addOdometry(30, 30, 0, t);
+        for (int i = 0; i < 8; i++) {
+            t += 80000000L;
+            e2.addOdometry(30, 30, 0, t);
+            double side = i % 2 == 0 ? 20 : -20;
+            assertEquals(KineticPoseEstimator.JUMP, e2.addVision(30 + side, 30, 0, t, 2, 20, 1, 1, 1, 0.1));
+        }
+        assertEquals(30, e2.x(), 0);
+    }
+
+    @Test
+    public void disabledRefusesEveryFrameAndShadowIsNotDisabled() {
+        KineticPoseEstimator est = new KineticPoseEstimator("D").frame("pedro").visionFrame("pedro");
+        est.reset(20, 20, 0);
+        est.addOdometry(20, 20, 0, 1000000000L);
+        est.addOdometry(20, 20, 0, 1100000000L);
+        est.enabled(false);
+        assertEquals(KineticPoseEstimator.DISABLED, est.addVision(21, 20, 0, 1100000000L, 2, 10, 1));
+        assertEquals(20, est.x(), 0);
+        est.enabled(true);
+        // SHADOW (the default mode) still accepts frames: it is not DISABLED
+        assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(21, 20, 0, 1100000000L, 2, 10, 1));
+        assertTrue(est.x() > 20);
+        assertFalse(est.correctedThisLoop());
+        assertEquals("disabled", KineticPoseEstimator.reasonName(KineticPoseEstimator.DISABLED));
+        assertEquals("accepted", KineticPoseEstimator.reasonName(KineticPoseEstimator.ACCEPTED));
+        assertNull(KineticPoseEstimator.reasonName(14));
+        assertNull(KineticPoseEstimator.reasonName(-1));
+    }
+
+    @Test
+    public void tunablesAppearOnlyAfterTunableTrue() {
+        KineticPoseEstimator est = new KineticPoseEstimator("T").frame("pedro");
+        est.reset(10, 10, 0);
+        est.addOdometry(10, 10, 0, 1000000000L);
+        est.send();
+        assertNull("no tunables by default", store().get("T/maxAgeMs"));
+        assertNull(store().get("T/maxJumpIn"));
+        est.tunable(true);
+        est.send();
+        assertEquals("number", store().get("T/maxAgeMs").kind());
+        assertEquals(250, (Double) value("T/maxAgeMs"), 0);
+        assertEquals(12, (Double) value("T/maxJumpIn"), 0);
+        assertEquals(46500, (Double) value("T/distanceScaleIn2"), 0);
+        assertEquals("ms", meta("T/maxAgeMs", "units"));
+        assertEquals("T", meta("T/maxAgeMs", "group"));
+        // the app sets a gate: it applies on the robot thread at the next send
+        CoreTestAccess.set(KineticCore.get(), "T/maxAgeMs", 100.0);
+        est.send();
+        est.addOdometry(10, 10, 0, 1200000000L);
+        assertEquals(KineticPoseEstimator.STALE, est.addVision(10, 10, 0, 1050000000L, 2, 10, 1));
+        // tunable(false): the app's sets are no longer read
+        est.tunable(false);
+        CoreTestAccess.set(KineticCore.get(), "T/maxAgeMs", 1000.0);
+        est.send();
+        assertEquals(KineticPoseEstimator.STALE, est.addVision(10, 10, 0, 1050000000L, 2, 10, 1));
+    }
+
+    @Test
+    public void nonFiniteInputsNeverCorruptTheState() {
+        KineticPoseEstimator est = new KineticPoseEstimator("N").frame("pedro").visionFrame("pedro");
+        est.reset(20, 20, 0);
+        est.addOdometry(20, 20, 0, 1000000000L);
+        est.addOdometry(Double.NaN, 20, 0, 1010000000L); // ignored
+        est.addOdometry(20, Double.POSITIVE_INFINITY, 0, 1020000000L); // ignored
+        est.addOdometry(20, 20, 0, 1100000000L);
+        assertEquals(KineticPoseEstimator.OUT_OF_FIELD, est.addVision(Double.NaN, 20, 0, 1100000000L, 2, 10, 1));
+        assertEquals(KineticPoseEstimator.OUT_OF_FIELD, est.addVision(20, 20, Double.NaN, 1100000000L, 2, 10, 1));
+        assertEquals(KineticPoseEstimator.HIGH_STDDEV, est.addVision(21, 20, 0, 1100000000L, 2, Double.NaN, 1));
+        assertEquals(KineticPoseEstimator.HIGH_STDDEV, est.addVision(21, 20, 0, 1100000000L, 2, 10, 1, Double.NaN, 1,
+                0.1));
+        assertEquals(KineticPoseEstimator.HIGH_STDDEV, est.addVision(21, 20, 0, 1100000000L, 2, 10, 1, -1, 1, 0.1));
+        // a range that is not a number is HIGH_STDDEV with caller std devs too (a single tag cannot skip maxRangeIn)
+        assertEquals(KineticPoseEstimator.HIGH_STDDEV, est.addVision(21, 20, 0, 1100000000L, 1, Double.NaN, 1, 1, 1,
+                0.1));
+        assertEquals(KineticPoseEstimator.HIGH_STDDEV, est.addVision(21, 20, 0, 1100000000L, 2,
+                Double.POSITIVE_INFINITY, 1, 1, 1, 0.1));
+        est.minArea(0.5);
+        assertEquals(KineticPoseEstimator.LOW_AREA, est.addVision(21, 20, 0, 1100000000L, 2, 10, Double.NaN));
+        est.minArea(Double.NaN); // ignored: still 0.5
+        assertEquals(KineticPoseEstimator.LOW_AREA, est.addVision(21, 20, 0, 1100000000L, 2, 10, 0.1));
+        assertEquals(20, est.x(), 0);
+        assertEquals(20, est.y(), 0);
+        assertEquals(0, est.heading(), 0);
+        est.reset(Double.NaN, 1, 1); // ignored
+        assertEquals(20, est.x(), 0);
+        // configuration that is not a number is ignored
+        est.maxAgeMs(Double.NaN).maxJumpIn(Double.NaN, -1).bufferSeconds(Double.NaN).bufferSeconds(-1)
+                .odometryStdDevs(Double.NaN, 1, 1).visionStdDevs(1, Double.NaN, 1).multiTagScale(Double.NaN)
+                .fieldBounds(Double.NaN, 72, 6);
+        est.minArea(0);
+        assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(21, 20, 0, 1100000000L, 2, 10, 1));
+        assertTrue(est.x() > 20 && est.x() < 21);
+    }
+
+    @Test
+    public void captureOnAnotherClockIsRefusedAndDoesNotBlockLaterFrames() {
+        KineticPoseEstimator est = new KineticPoseEstimator("C").frame("pedro").visionFrame("pedro").maxJumpIn(0, 3);
+        est.reset(20, 20, 0);
+        est.addOdometry(20, 20, 0, 1000000000L);
+        est.addOdometry(20, 20, 0, 1020000000L);
+        // a capture a few milliseconds after the newest odometry pose is fine (read later in the same loop)
+        assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(21, 20, 0, 1025000000L, 2, 10, 1, 1, 1, 0.1));
+        // a capture far in the future (another clock) is refused, so it cannot make every later frame OUT_OF_ORDER
+        assertEquals(KineticPoseEstimator.TOO_OLD_FOR_BUFFER, est.addVision(21, 20, 0, Long.MAX_VALUE, 2, 10, 1, 1,
+                1, 0.1));
+        assertEquals(KineticPoseEstimator.TOO_OLD_FOR_BUFFER, est.addVision(21, 20, 0, 1020000000L + 2000000000L,
+                2, 10, 1, 1, 1, 0.1));
+        assertEquals(KineticPoseEstimator.TOO_OLD_FOR_BUFFER, est.addVision(21, 20, 0, Long.MIN_VALUE, 2, 10, 1, 1,
+                1, 0.1));
+        est.addOdometry(20, 20, 0, 1040000000L);
+        assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(21, 20, 0, 1035000000L, 2, 10, 1, 1, 1, 0.1));
+    }
+
+    @Test
+    public void outputAlwaysCarriesItsFrame() {
+        // frame(null) with no setFieldFrame: the estimator works in pedro and says so in meta.frame
+        KineticPoseEstimator est = new KineticPoseEstimator("M");
+        est.reset(10, 10, 0);
+        est.addOdometry(10, 10, 0, 1000000000L);
+        est.send();
+        assertEquals("pedro", meta("Field/M", "frame"));
+        try {
+            Kinetic.setFieldFrame("ftc");
+            est.send();
+            assertEquals("ftc", meta("Field/M", "frame"));
+            est.frame("pedro");
+            est.send();
+            assertEquals("pedro", meta("Field/M", "frame"));
+        } finally {
+            Kinetic.setFieldFrame("pedro");
+        }
+    }
+
+    @Test
+    public void frameFollowsSetFieldFrameWhenNull() {
+        try {
+            Kinetic.setFieldFrame("ftc");
+            KineticPoseEstimator est = new KineticPoseEstimator("F").visionFrame("pedro");
+            est.reset(0, 0, 0);
+            est.addOdometry(0, 0, 0, 1000000000L);
+            // pedro (72, 80) is ftc (-8, 0): the estimator follows the global ftc frame
+            assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(72, 80, Math.PI / 2, 1000000000L, 2, 10, 1, 0, 0,
+                    0));
+            assertEquals(-8, est.x(), 0.01);
+            assertEquals(0, est.y(), 0.01);
+            assertEquals(Math.PI, Math.abs(est.heading()), 0.01);
+        } finally {
+            Kinetic.setFieldFrame("pedro");
+        }
+    }
+
+    @Test
+    public void bufferSecondsKeepsTheNewestPoses() {
+        KineticPoseEstimator est = new KineticPoseEstimator("B").frame("pedro").visionFrame("pedro").maxAgeMs(0)
+                .maxSpinDegPerSec(0).maxJumpIn(0, 3);
+        est.reset(0, 0, 0);
+        for (int i = 0; i <= 100; i++) est.addOdometry(i, 0, 0, 1000000000L + i * 10000000L);
+        // 1.5 s buffer: a frame 0.9 s old is fine; shrink to 0.5 s (50 entries) and it is too old
+        long now = 2000000000L;
+        assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(10, 0, 0, now - 900000000L, 2, 10, 1, 1, 1, 0.1));
+        est.bufferSeconds(0.5);
+        assertEquals(KineticPoseEstimator.TOO_OLD_FOR_BUFFER, est.addVision(10, 0, 0, now - 600000000L, 2, 10, 1));
+        double x = est.x();
+        assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(65, 0, 0, now - 400000000L, 2, 10, 1, 1, 1, 0.1));
+        assertNotEquals(x, est.x());
+    }
+
+    @Test
+    public void defaultNameIsFused() {
+        assertEquals("Fused", new KineticPoseEstimator(null).name());
+        assertEquals("Fused", new KineticPoseEstimator("").name());
+        assertEquals(-1, new KineticPoseEstimator("X").lastDecision());
+    }
+
+    // ------------------------------------------------------------------------------------------------ allocation
+
+    static com.sun.management.ThreadMXBean allocationBean() {
+        ThreadMXBean b = ManagementFactory.getThreadMXBean();
+        if (!(b instanceof com.sun.management.ThreadMXBean)) return null;
+        com.sun.management.ThreadMXBean sb = (com.sun.management.ThreadMXBean) b;
+        if (!sb.isThreadAllocatedMemorySupported()) return null;
+        if (!sb.isThreadAllocatedMemoryEnabled()) sb.setThreadAllocatedMemoryEnabled(true);
+        return sb;
+    }
+
+    /** Bytes the runnable allocates over {@code loops} calls, best of three, after a warm-up. */
+    static long allocated(com.sun.management.ThreadMXBean bean, Runnable r, int loops) {
+        long id = Thread.currentThread().getId();
+        for (int i = 0; i < 20000; i++) r.run();
+        long b0 = bean.getThreadAllocatedBytes(id);
+        long b1 = bean.getThreadAllocatedBytes(id);
+        long overhead = b1 - b0;
+        long used = Long.MAX_VALUE;
+        for (int run = 0; run < 3 && used >= 1024; run++) {
+            long before = bean.getThreadAllocatedBytes(id);
+            for (int i = 0; i < loops; i++) r.run();
+            used = Math.min(used, bean.getThreadAllocatedBytes(id) - before - overhead);
+        }
+        return used;
+    }
+
+    @Test
+    public void unchangedLoopAllocatesNothing() {
+        com.sun.management.ThreadMXBean bean = allocationBean();
+        Assume.assumeTrue("per-thread allocation counter unavailable", bean != null);
+        final KineticPoseEstimator est = new KineticPoseEstimator("Alloc").frame("pedro").visionFrame("ftc")
+                .tunable(true).allowedTags(new int[]{1, 2, 3});
+        est.reset(40, 40, 0);
+        final long[] t = {1000000000L};
+        Runnable loop = new Runnable() {
+            @Override
+            public void run() {
+                t[0] += 20000000L;
+                est.addOdometry(40, 40, 0, t[0]);
+                est.send();
+            }
+        };
+        long used = allocated(bean, loop, 100000);
+        assertTrue("100 000 unchanged loops allocated " + used + " bytes", used < 1024);
+    }
+
+    @Test
+    public void ignoredOdometryAllocatesNothing() {
+        com.sun.management.ThreadMXBean bean = allocationBean();
+        Assume.assumeTrue("per-thread allocation counter unavailable", bean != null);
+        final KineticPoseEstimator est = new KineticPoseEstimator("AllocN").frame("pedro");
+        est.reset(40, 40, 0);
+        est.addOdometry(40, 40, 0, 5000000000L);
+        final long[] t = {1000000000L};
+        Runnable loop = new Runnable() {
+            @Override
+            public void run() {
+                t[0] += 20000000L;
+                est.addOdometry(Double.NaN, 40, 0, t[0]); // not a number: warned once, then ignored
+                est.addOdometry(40, 40, 0, t[0] % 1000000000L); // before the newest pose: warned once, then ignored
+            }
+        };
+        long used = allocated(bean, loop, 100000);
+        assertTrue("100 000 loops of ignored odometry allocated " + used + " bytes", used < 1024);
+        assertEquals(40, est.x(), 0);
+    }
+
+    @Test
+    public void visionMathAllocatesNothing() {
+        com.sun.management.ThreadMXBean bean = allocationBean();
+        Assume.assumeTrue("per-thread allocation counter unavailable", bean != null);
+        final KineticPoseEstimator est = new KineticPoseEstimator("AllocV").frame("pedro").visionFrame("ftc")
+                .fieldBounds(72, 72, 6).allowedTags(new int[]{1, 2, 3}).minIntervalMs(10);
+        est.reset(40, 40, 0);
+        final int[] tags = {1, 2};
+        final long[] t = {1000000000L};
+        final int[] i = {0};
+        Runnable loop = new Runnable() {
+            @Override
+            public void run() {
+                t[0] += 20000000L;
+                i[0]++;
+                double wobble = (i[0] % 7) * 0.01;
+                est.addOdometry(40 + wobble, 40, 0.01 * wobble, t[0]);
+                est.visionTags(tags, 2);
+                // ftc (-32, -32) = pedro (40, 40): accepted, then counted
+                est.addVision(-32 + wobble, -32, -Math.PI / 2, t[0] - 30000000L, 2, 40, 1);
+                est.addVision(-32, -32, -Math.PI / 2, t[0] - 1000000000L, 2, 40, 1); // stale
+                est.x();
+                est.correctionX();
+                est.correctedThisLoop();
+            }
+        };
+        long used = allocated(bean, loop, 100000);
+        assertTrue("100 000 loops of vision math allocated " + used + " bytes", used < 1024);
+    }
+
+    @Test
+    public void sendPublishesTheModeAndStdDevs() {
+        // W14-e: the Vision page's Fusion card reads <name>/mode and <name>/stdDevs
+        KineticPoseEstimator est = new KineticPoseEstimator("S").frame("pedro").visionFrame("pedro")
+                .odometryStdDevs(1.5, 2, 0.04).visionStdDevs(6, 7, 0.4);
+        est.reset(20, 20, 0);
+        est.addOdometry(20, 20, 0, 1000000000L);
+        est.send();
+        assertEquals("shadow", value("S/mode"));
+        assertEquals("S", meta("S/mode", "group"));
+        assertEquals("in, in, rad, in, in, rad", meta("S/stdDevs", "units"));
+        // before an accepted frame: the base vision std devs, then the odometry ones
+        assertArrayEquals(new double[]{6, 7, 0.4, 1.5, 2, 0.04}, (double[]) value("S/stdDevs"), 1e-12);
+        // an unchanged send keeps the same value (sent only on change)
+        Object before = value("S/stdDevs");
+        est.send();
+        assertTrue("an unchanged stdDevs is not replaced", before == value("S/stdDevs"));
+        // an accepted multi-tag frame at 60 in: base x factor(60 in) x multiTagScale
+        assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(21, 20, 0, 1000000000L, 2, 60, 1));
+        est.send();
+        double f = est.distanceFactor(60) * 0.25;
+        assertArrayEquals(new double[]{6 * f, 7 * f, 0.4 * f, 1.5, 2, 0.04}, (double[]) value("S/stdDevs"), 1e-12);
+        // caller-supplied std devs are what the frame used
+        est.addOdometry(20, 20, 0, 1100000000L);
+        assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(20.5, 20, 0, 1100000000L, 1, 20, 1, 3, 4, 0.2));
+        est.send();
+        assertArrayEquals(new double[]{3, 4, 0.2, 1.5, 2, 0.04}, (double[]) value("S/stdDevs"), 1e-12);
+        // a rejected frame keeps the last accepted std devs
+        assertEquals(KineticPoseEstimator.NO_TAGS, est.addVision(20.5, 20, 0, 1100000000L, 0, 20, 1));
+        est.send();
+        assertArrayEquals(new double[]{3, 4, 0.2, 1.5, 2, 0.04}, (double[]) value("S/stdDevs"), 1e-12);
+        // the mode follows mode(...)
+        est.mode(KineticPoseEstimator.APPLY);
+        est.send();
+        assertEquals("apply", value("S/mode"));
+        est.mode(7); // ignored
+        est.send();
+        assertEquals("apply", value("S/mode"));
+        est.mode(KineticPoseEstimator.SHADOW);
+        est.send();
+        assertEquals("shadow", value("S/mode"));
+        // reset: back to the base vision std devs
+        est.reset(20, 20, 0);
+        est.send();
+        assertArrayEquals(new double[]{6, 7, 0.4, 1.5, 2, 0.04}, (double[]) value("S/stdDevs"), 1e-12);
+    }
+
+    @Test
+    public void modeAndStdDevsAreNotPublishedInCompetitionMode() {
+        Kinetic.competitionMode(true);
+        KineticPoseEstimator est = new KineticPoseEstimator("SC").frame("pedro");
+        est.reset(20, 20, 0);
+        est.addOdometry(20, 20, 0, 1000000000L);
+        est.send();
+        assertNull(store().get("SC/mode"));
+        assertNull(store().get("SC/stdDevs"));
+    }
+
+    // ------------------------------------------------------------------------------------------------ helpers
+
+    /** {RMS, max, final position error, final heading error} of the fused poses against the truth rows. */
+    static double[] errors(double[][] truth, double[][] fused) {
+        double sum = 0, max = 0, last = 0;
+        for (int i = 0; i < truth.length; i++) {
+            last = Math.hypot(fused[i][0] - truth[i][1], fused[i][1] - truth[i][2]);
+            max = Math.max(max, last);
+            sum += last * last;
+        }
+        int n = truth.length - 1;
+        return new double[]{Math.sqrt(sum / truth.length), max, last,
+                Math.abs(KineticPoseEstimator.wrap(fused[n][2] - truth[n][3]))};
+    }
+
+    static double[][] rows(Map<String, Object> f, String key) {
+        List<Object> l = list(f.get(key));
+        double[][] out = new double[l.size()][];
+        for (int i = 0; i < out.length; i++) out[i] = nums(l.get(i));
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    static List<Map<String, Object>> vision(Map<String, Object> f) {
+        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
+        for (Object o : list(f.get("vision"))) out.add((Map<String, Object>) o);
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    static List<Object> list(Object o) {
+        return (List<Object>) o;
+    }
+
+    static double[] nums(Object o) {
+        List<Object> l = list(o);
+        double[] out = new double[l.size()];
+        for (int i = 0; i < out.length; i++) out[i] = ((Number) l.get(i)).doubleValue();
+        return out;
+    }
+
+    static int[] ints(Object o) {
+        List<Object> l = list(o);
+        int[] out = new int[l.size()];
+        for (int i = 0; i < out.length; i++) out[i] = ((Number) l.get(i)).intValue();
+        return out;
+    }
+
+    static double dbl(Map<String, Object> m, String k) {
+        return ((Number) m.get(k)).doubleValue();
+    }
+
+    static long lng(Map<String, Object> m, String k) {
+        return ((Number) m.get(k)).longValue();
+    }
+}

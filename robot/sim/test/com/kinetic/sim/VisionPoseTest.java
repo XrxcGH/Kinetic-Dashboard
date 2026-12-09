@@ -176,6 +176,11 @@ public class VisionPoseTest {
 
     /** A demo robot, as KineticSim.run maps and registers it before the server starts; optionally with the camera. */
     private static KineticSim demo(boolean camera, boolean gate) {
+        return demo(camera, gate, false);
+    }
+
+    /** The same, optionally with the pose estimator (7c S24), which KineticSim.run sets up after the camera. */
+    private static KineticSim demo(boolean camera, boolean gate, boolean fusion) {
         KineticSim s = new KineticSim();
         s.applySeed(KineticSim.defaultSeed(KineticSim.PROFILE_DEMO));
         for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
@@ -190,6 +195,7 @@ public class VisionPoseTest {
             s.simCameraGate = gate;
             s.setUpSimCamera();
         }
+        if (fusion) s.setUpSimFusion();
         return s;
     }
 
@@ -313,6 +319,64 @@ public class VisionPoseTest {
                 "Limelight/pipeline", "Limelight/imageW", "Limelight/imageH", "Field/Limelight MT1", "Field/Truth"}) {
             assertNotNull(n, last.get(n));
         }
+    }
+
+    // ------------------------------------------------------------------------ the pose estimator (7c S24)
+
+    /** The topics {@link SimFusion} adds (its estimator's own): with no drift, every other topic keeps its values. */
+    private static boolean isFusedTopic(String name) {
+        return name.equals("Field/" + SimFusion.NAME) || name.startsWith(SimFusion.NAME + "/");
+    }
+
+    @Test
+    public void theDefaultRunWithTheEstimatorKeepsEveryOlderTopicBitIdentical() throws Exception {
+        // the default run: KineticSim.run always sets up the camera (its flag off) and now the estimator after it
+        run(demo(true, false)); // warm-up: both recorded runs start from the same topic values
+        KineticSim cam = demo(true, false);
+        List<Map<String, Object[]>> before = run(cam);
+        KineticSim fused = demo(true, false, true);
+        assertEquals(0, KineticSim.odometryDrift(), 0);
+        List<Map<String, Object[]>> after = run(fused);
+
+        int compared = 0, decided = 0;
+        Set<String> names = new HashSet<String>();
+        for (int k = 0; k < TICKS; k++) {
+            Map<String, Object[]> b = before.get(k), a = after.get(k);
+            for (Map.Entry<String, Object[]> e : b.entrySet()) {
+                String name = e.getKey();
+                if (isFusedTopic(name)) continue;
+                Object[] was = e.getValue(), now = a.get(name);
+                assertNotNull("tick " + k + ": " + name + " is missing", now);
+                assertTrue("tick " + k + ": " + name + " changed from " + Arrays.deepToString(new Object[]{was[0]})
+                        + " to " + Arrays.deepToString(new Object[]{now[0]}), Objects.deepEquals(was[0], now[0]));
+                assertEquals("tick " + k + ": writes of " + name, was[1], now[1]);
+                if ((Long) was[1] > 0) names.add(name);
+                compared++;
+            }
+            // only the estimator's topics are new
+            for (String name : a.keySet()) {
+                assertTrue("tick " + k + ": new topic " + name, b.containsKey(name) || isFusedTopic(name));
+            }
+            if (writes(a, "Fused/decision") > 0) decided++;
+        }
+        for (String n : new String[]{"Field/Limelight", "Field/Robot", "Field/Truth", "Limelight/det/id",
+                "Limelight/stdDevs", "Field/Limelight MT1", "Robot/Velocity"}) {
+            assertTrue(n + " was written", names.contains(n));
+        }
+        assertTrue(compared > TICKS * 40);
+        assertTrue("decisions on " + decided + " loops", decided > 0);
+        // the generators drew exactly the same sequences
+        assertEquals(cam.rnd.nextLong(), fused.rnd.nextLong());
+        assertEquals(cam.visionRnd.nextLong(), fused.visionRnd.nextLong());
+        assertEquals(cam.simCameraRnd.nextLong(), fused.simCameraRnd.nextLong());
+        // and the estimator published, with no drift close to the odometry
+        Map<String, Object[]> last = after.get(TICKS - 1);
+        for (String n : new String[]{"Field/Fused", "Fused/decision", "Fused/correction", "Fused/counts"}) {
+            assertNotNull(n, last.get(n));
+        }
+        double[] robot = (double[]) last.get("Field/Robot")[0], fusedPose = (double[]) last.get("Field/Fused")[0];
+        assertTrue(Math.hypot(robot[0] - fusedPose[0], robot[1] - fusedPose[1]) < 6);
+        assertFalse(fused.simFusion.applied());
     }
 
     @Test

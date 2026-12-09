@@ -560,18 +560,96 @@ function firstTopicWithRole(topics: Record<string, TopicInfo>, role: string): st
   return best?.name;
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Fused pose (VISION-TOOLS-SPEC §3.4: KineticPoseEstimator publishes Field/<name> with role fusedPose and meta.frame,
+// and <name>/decision with role visionDecision).  A fused pose is a pose source the Field widget draws as its own
+// trace; it is never the main pose while an odometry pose exists (robot/poseRank.ts, VISION_POSE_ROLES).
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The estimator output's role and its fallback name (protocol.ts ROLE_FALLBACK_NAMES.fusedPose). */
+export const FUSED_POSE_ROLE = 'fusedPose';
+export const FUSED_POSE_FALLBACK = 'Field/Fused';
+/** The decision value of a frame the estimator used; every other non-empty value is a reason it refused the frame. */
+export const FUSED_ACCEPTED = 'accepted';
+
+function roleOf(topics: Record<string, TopicInfo>, name: string): string | undefined {
+  const role = (topics[name]?.meta as { role?: unknown } | undefined)?.role;
+  return typeof role === 'string' && role ? role : undefined;
+}
+
+/** True for a pose estimator's output: role fusedPose, or the name Field/Fused when it has no role of its own. */
+export function isFusedPoseTopic(topics: Record<string, TopicInfo>, name: string | undefined | null): boolean {
+  if (!name || !topics[name]) return false;
+  const role = roleOf(topics, name);
+  return role === FUSED_POSE_ROLE || (role === undefined && name === FUSED_POSE_FALLBACK);
+}
+
+/**
+ * Every fused pose topic, best first: the topics with role fusedPose (by group name, no group last, then shorter
+ * names, then A-Z), else Field/Fused when the robot has it with no other role; [] when there is none.
+ */
+export function resolveFusedPoseTopics(topics: Record<string, TopicInfo>): string[] {
+  const rows: { name: string; group: string }[] = [];
+  for (const name in topics) {
+    if (roleOf(topics, name) !== FUSED_POSE_ROLE) continue;
+    const g = (topics[name]?.meta as { group?: unknown } | undefined)?.group;
+    rows.push({ name, group: typeof g === 'string' && g.trim() ? g.trim().toLowerCase() : NO_GROUP });
+  }
+  if (!rows.length) return isFusedPoseTopic(topics, FUSED_POSE_FALLBACK) ? [FUSED_POSE_FALLBACK] : [];
+  rows.sort(
+    (a, b) =>
+      (a.group < b.group ? -1 : a.group > b.group ? 1 : 0) ||
+      a.name.length - b.name.length ||
+      (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+  );
+  return rows.map((r) => r.name);
+}
+
+/**
+ * The decision topic of a fused pose: the topic with role visionDecision in the pose's meta.group, else
+ * "<group>/decision" (with no meta.group, the leaf of "Field/<name>", the estimator's name); undefined when `pose` is
+ * not a fused pose or the robot has no such topic.
+ */
+export function fusedDecisionTopic(topics: Record<string, TopicInfo>, pose: string | undefined | null): string | undefined {
+  if (!pose || !isFusedPoseTopic(topics, pose)) return undefined;
+  const g = (topics[pose]?.meta as { group?: unknown } | undefined)?.group;
+  const group = typeof g === 'string' && g.trim() ? g.trim() : pose.slice(pose.lastIndexOf('/') + 1);
+  if (!group) return undefined;
+  const lg = group.toLowerCase();
+  for (const name in topics) {
+    const m = topics[name]?.meta as { role?: unknown; group?: unknown } | undefined;
+    if (m?.role === 'visionDecision' && typeof m.group === 'string' && m.group.trim().toLowerCase() === lg) return name;
+  }
+  const byName = `${group}/decision`;
+  return topics[byName] ? byName : undefined;
+}
+
+/** The latest decision of a fused pose's estimator ("accepted" or a reason), or undefined (not fused, none yet). */
+export function fusedDecisionOf(
+  st: { topics: Record<string, TopicInfo>; values: Record<string, unknown> },
+  pose: string | undefined | null,
+): string | undefined {
+  const t = fusedDecisionTopic(st.topics, pose);
+  const v = t ? st.values[t] : undefined;
+  return typeof v === 'string' && v ? v : undefined;
+}
+
 /**
  * The topic to read tag counts from: the setting when set; else the topic with role poseSource (the odometry's tag
  * count), then role tagCount, then Limelight/tagCount, then role visionValid, then Limelight/valid; else ''.
+ * When `mainPose` is a fused pose, the camera's count comes before poseSource: the estimator takes its fixes from
+ * vision frames, so the tags a camera saw say what the fused pose used, not the odometry localizer's own count.
  */
-export function resolveTagsTopic(topics: Record<string, TopicInfo>, setting: string): string {
+export function resolveTagsTopic(topics: Record<string, TopicInfo>, setting: string, mainPose?: string | null): string {
   const s = (setting ?? '').trim();
   if (s) return s;
+  const fused = isFusedPoseTopic(topics, mainPose);
   const poseSource = firstTopicWithRole(topics, 'poseSource');
-  if (poseSource) return poseSource;
+  if (poseSource && !fused) return poseSource;
   const tagCount = firstTopicWithRole(topics, 'tagCount');
   if (tagCount) return tagCount;
   if (topics['Limelight/tagCount']) return 'Limelight/tagCount';
+  if (poseSource) return poseSource;
   const valid = firstTopicWithRole(topics, 'visionValid');
   if (valid) return valid;
   if (topics['Limelight/valid']) return 'Limelight/valid';
@@ -586,10 +664,20 @@ export function tagsFromValue(v: unknown): number | undefined {
   return undefined;
 }
 
-/** >= 1 tag -> 'fix'; a finite count below 1 -> 'odometry'; undefined -> 'unknown'. */
-export function poseSourceOf(tags: number | undefined | null): PoseSource {
-  if (tags == null || !Number.isFinite(tags)) return 'unknown';
-  return tags >= 1 ? 'fix' : 'odometry';
+/**
+ * >= 1 tag -> 'fix'; a finite count below 1 -> 'odometry'; undefined -> 'unknown'.
+ * A fused pose also passes its estimator's latest decision (fusedDecisionOf): a refused frame (any reason) ->
+ * 'odometry', since the estimator only dead-reckons until it accepts one; "accepted" -> 'fix', unless a known count
+ * says no tag is in view now (the decision holds until the next frame).
+ */
+export function poseSourceOf(tags: number | undefined | null, decision?: string | null): PoseSource {
+  const known = tags != null && Number.isFinite(tags);
+  if (decision) {
+    if (decision !== FUSED_ACCEPTED) return 'odometry';
+    return known && (tags as number) < 1 ? 'odometry' : 'fix';
+  }
+  if (!known) return 'unknown';
+  return (tags as number) >= 1 ? 'fix' : 'odometry';
 }
 
 /** Uncertainty ring constants: r = base + perIn * distance + perSec * seconds since the last fix, capped at max. */
