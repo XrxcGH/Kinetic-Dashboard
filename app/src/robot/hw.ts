@@ -63,6 +63,24 @@ interface HwMonitorState {
 
 // one hwMonitor command at a time, in order
 let chain: Promise<unknown> = Promise.resolve();
+
+/**
+ * true after a hwMonitor command failed: the robot may or may not have applied it (one that timed out often was), so
+ * `sent` cannot be trusted and the next push sends even when the merged request looks unchanged.  Without this, a
+ * request dropped while the window was hidden (a timed-out "off") left the app sure the robot still sampled, and the
+ * same request made again when the window showed was never sent: no hub readings for the rest of the session.
+ */
+let unsure = false;
+/** Retries of a failed quiet sync on this connection (a few, a few seconds apart). */
+let retries = 0;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+export const SYNC_RETRY_MS = 3000;
+const SYNC_RETRY_MAX = 5;
+
+function clearRetry() {
+  if (retryTimer != null) clearTimeout(retryTimer);
+  retryTimer = null;
+}
 function enqueue<T>(fn: () => Promise<T>): Promise<T> {
   const p = chain.then(fn, fn);
   chain = p.catch(() => undefined);
@@ -82,9 +100,17 @@ async function push(user: MonitorRequest | null, force: boolean): Promise<Merged
   const diag = !!robot.hello?.features.diag;
   const st = useHwMonitor.getState();
   const merged = mergeMonitorRequests([user, ...Object.values(st.requests)], diag);
-  if (!force && (st.sent ? sameMonitor(st.sent, merged) : !merged.enabled)) return merged;
-  const r = await robot.request(monitorCmd(merged, diag));
-  if (!r.ok) throw new Error(r.error || 'refused');
+  if (!force && !unsure && (st.sent ? sameMonitor(st.sent, merged) : !merged.enabled)) return merged;
+  try {
+    const r = await robot.request(monitorCmd(merged, diag));
+    if (!r.ok) throw new Error(r.error || 'refused');
+  } catch (e) {
+    unsure = true;
+    throw e;
+  }
+  unsure = false;
+  retries = 0;
+  clearRetry();
   useHwMonitor.setState({ sent: merged });
   return merged;
 }
@@ -98,7 +124,14 @@ function sync(): Promise<void> {
     try {
       await push(userRequest(st.enabled, st.hz), false);
     } catch {
-      // quiet: the user's switch reports its own errors, and the next change or connection tries again
+      // quiet: the user's switch reports its own errors; tried again a few times, and at the next change or connection
+      if (retryTimer == null && retries < SYNC_RETRY_MAX) {
+        retries++;
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          void sync();
+        }, SYNC_RETRY_MS);
+      }
     }
   });
 }
@@ -135,7 +168,12 @@ export const useHwMonitor = create<HwMonitorState>((setState, get) => ({
 
 useRobot.subscribe((s, p) => {
   // forget the monitor state when the connection drops (the robot turns it off on disconnect)
-  if (s.status !== p.status && s.status !== 'connected') useHwMonitor.setState({ enabled: false, sent: null });
+  if (s.status !== p.status && s.status !== 'connected') {
+    useHwMonitor.setState({ enabled: false, sent: null });
+    unsure = false;
+    retries = 0;
+    clearRetry();
+  }
   // a new hello (a new connection): send the other consumers' requests again
   else if (s.hello !== p.hello && s.hello && s.status === 'connected' && Object.keys(useHwMonitor.getState().requests).length) {
     void sync();
