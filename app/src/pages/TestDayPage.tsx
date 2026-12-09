@@ -19,13 +19,15 @@ import { navigate } from '../lib/nav';
 import { plural } from '../lib/text';
 import { notify, notifyError } from '../components/toast';
 import { askConfirm } from '../components/Modal';
+import { COMPETITION_SETTINGS_PLACE } from '../components/notConnected';
 import { browserDownload, fileStamp } from '../lib/files';
 import { Icon, type IconName } from '../components/icons';
 import { rovingKeyDown, rovingTabIndex, scrollBehavior } from '../lib/a11y';
 import { blockHtml, dirOf, handleLink, inlineHtml, joinPath } from './testday/markdown';
 import {
-  AUTO_NAMES, HAS_BOX, MECH_CHECKS_STEP_RE, PRACTICE_STEP_RE, mechanismBringUpChecklist, starterChecklist, starterFile, type StarterId,
+  AUTO_NAMES, HAS_BOX, MECH_CHECKS_STEP_RE, PRACTICE_STEP_RE, STARTERS, mechanismBringUpChecklist, starterChecklist, starterFile, type StarterId,
 } from './testday/starter';
+import { COMPETITION_STEP_RE, selfCheckChecklist } from './testday/selfCheck';
 import { MechanismChecks, checksBlankIndexes, checksBlankPatches, newChecksReports, setUpMechanisms } from './testday/MechanismChecks';
 import { useMechCards } from './mechanisms/TestCard';
 import { ItemCard } from './testday/ItemCard';
@@ -144,14 +146,15 @@ export default function TestDayPage() {
     };
   }, [projectDir]);
 
-  // A starter checklist (the test day one, or the mechanism bring-up one with a section per set-up mechanism): written
-  // to its file in the project's docs folder (never over an existing file), or, with no project folder, saved where
-  // the user picks (or opened unsaved when they cancel).
+  // A starter checklist (the test day one, the mechanism bring-up one with a section per set-up mechanism, or the
+  // pre-match self-check with Kinetic's checks on its steps): written to its file in the project's docs folder (never
+  // over an existing file), or, with no project folder, saved where the user picks (or opened unsaved when they cancel).
   const createStarter = async (kind: StarterId = 'testday') => {
     const st = useRobot.getState();
     const live = st.status === 'connected' && st.source === 'live';
     const config = live ? st.devices?.configName : undefined;
-    const text = kind === 'mechanisms' ? mechanismBringUpChecklist(setUpMechanisms(), config) : starterChecklist(live ? st.opModes : [], config);
+    const text =
+      kind === 'mechanisms' ? mechanismBringUpChecklist(setUpMechanisms(), config) : kind === 'selfCheck' ? selfCheckChecklist() : starterChecklist(live ? st.opModes : [], config);
     const name = starterFile(kind);
     const openUnsaved = () => {
       setSource(text);
@@ -473,6 +476,59 @@ export default function TestDayPage() {
   // ------------------------------------------------------------------ render
   if (!list || !session) {
     const connected = robotConnected;
+    /** The project's docs/ already has this starter's file (the file createStarter would open). */
+    const hasStarterFile = (id: StarterId) =>
+      candidates.some((c) => c.slice(projectDir.length + 1).replace(/\\/g, '/').toLowerCase() === `docs/${starterFile(id)}`.toLowerCase());
+    // The starter picker (DIAGNOSTICS-SPEC §4.8, C5): one labeled group with a button per starter in STARTERS, each
+    // hidden when the project already has it (the generic one when the project has any checklist).
+    const starterPicker = STARTERS.some((st) => (st.id === 'testday' ? candidates.length === 0 : !hasStarterFile(st.id))) && (
+      <div className="col td-starters" role="group" aria-labelledby="td-starters-label">
+        <span className="label" id="td-starters-label">
+          Starter checklists
+        </span>
+        <div className="row td-welcome-actions">
+          {candidates.length === 0 && (
+            <button
+              className="btn primary"
+              onClick={() => void createStarter()}
+              title={
+                projectDir
+                  ? `Writes a generic checklist to docs/${AUTO_NAMES[0]} in your project, ready to edit`
+                  : 'Opens a generic checklist: the battery, hardware names, driving, mechanisms, and autonomous'
+              }
+            >
+              <Icon name="plus" /> Create a starter checklist
+            </button>
+          )}
+          {/* hidden only when the project's docs/ already has it (the file createStarter would open) */}
+          {!candidates.some((c) => c.slice(projectDir.length + 1).replace(/\\/g, '/').toLowerCase() === `docs/${starterFile('mechanisms')}`.toLowerCase()) && (
+            <button
+              className="btn"
+              onClick={() => void createStarter('mechanisms')}
+              title={`A checklist for bringing up each mechanism: devices, calibrate, directions, the mechanism checks, tuning, and saving${
+                projectDir ? `, written to docs/${starterFile('mechanisms')}` : ''
+              }`}
+              data-testday-starter="mechanisms"
+            >
+              <Icon name="plus" /> Create a mechanism bring-up checklist
+            </button>
+          )}
+          {/* the pre-match self-check (DIAGNOSTICS-SPEC §4.8), hidden the same way when docs/ already has it */}
+          {!hasStarterFile('selfCheck') && (
+            <button
+              className="btn"
+              onClick={() => void createStarter('selfCheck')}
+              title={`The checks before a match: the steps Kinetic can check from the live robot, the Driver Station, the robot, and competition mode${
+                projectDir ? `, written to docs/${starterFile('selfCheck')}` : ''
+              }`}
+              data-testday-starter="selfCheck"
+            >
+              <Icon name="plus" /> Create a pre-match self-check
+            </button>
+          )}
+        </div>
+      </div>
+    );
     return (
       <div className="testday-empty fade-in">
         <div className="page-header">
@@ -506,33 +562,8 @@ export default function TestDayPage() {
               <span>{loadError}</span>
             </div>
           )}
+          {candidates.length === 0 && starterPicker}
           <div className="row td-welcome-actions">
-            {candidates.length === 0 && (
-              <button
-                className="btn primary"
-                onClick={() => void createStarter()}
-                title={
-                  projectDir
-                    ? `Writes a generic checklist to docs/${AUTO_NAMES[0]} in your project, ready to edit`
-                    : 'Opens a generic checklist: the battery, hardware names, driving, mechanisms, and autonomous'
-                }
-              >
-                <Icon name="plus" /> Create a starter checklist
-              </button>
-            )}
-            {/* hidden only when the project's docs/ already has it (the file createStarter would open) */}
-            {!candidates.some((c) => c.slice(projectDir.length + 1).replace(/\\/g, '/').toLowerCase() === `docs/${starterFile('mechanisms')}`.toLowerCase()) && (
-              <button
-                className="btn"
-                onClick={() => void createStarter('mechanisms')}
-                title={`A checklist for bringing up each mechanism: devices, calibrate, directions, the mechanism checks, tuning, and saving${
-                  projectDir ? `, written to docs/${starterFile('mechanisms')}` : ''
-                }`}
-                data-testday-starter="mechanisms"
-              >
-                <Icon name="plus" /> Create a mechanism bring-up checklist
-              </button>
-            )}
             <button className={`btn ${candidates.length === 0 ? '' : 'primary'}`} onClick={openFile}>
               <Icon name="folder" /> Open a checklist…
             </button>
@@ -557,6 +588,7 @@ export default function TestDayPage() {
                 : 'The starter covers the battery, hardware names, driving, mechanisms, and autonomous. Choose the project folder to keep it in docs/TEST_DAY.md.'}
             </p>
           )}
+          {candidates.length > 0 && starterPicker}
           {candidates.length > 0 && (
             <div className="col">
               <span className="label">Checklists in your project</span>
@@ -638,6 +670,17 @@ export default function TestDayPage() {
               >
                 <Icon name="clock" /> Practice Match
               </button>
+              {/* the self-check's last step (DIAGNOSTICS-SPEC §4.8): Settings' competition mode switch and its confirmation */}
+              {items.some((it) => COMPETITION_STEP_RE.test(it.text)) && (
+                <button
+                  className="btn"
+                  onClick={() => navigate('settings', { section: 'competition' })}
+                  title={`${COMPETITION_SETTINGS_PLACE}: turn competition mode on before the match. Kinetic then disconnects from the robot, by design.`}
+                  data-testday-competition
+                >
+                  <Icon name="wifi" /> Open competition mode
+                </button>
+              )}
               <button className="btn primary" onClick={exportReport} title="Write a Markdown report with every result, note, and capture">
                 <Icon name="download" /> Export report
               </button>
