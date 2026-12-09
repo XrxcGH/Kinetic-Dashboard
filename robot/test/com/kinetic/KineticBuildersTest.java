@@ -370,7 +370,7 @@ public class KineticBuildersTest {
      */
     static void resetFieldMeta() {
         try {
-            for (String f : new String[]{"fieldFrame", "robotSize", "frameMeta"}) {
+            for (String f : new String[]{"fieldFrame", "robotSize", "robotSizeSent", "frameMeta"}) {
                 java.lang.reflect.Field fld = Kinetic.class.getDeclaredField(f);
                 fld.setAccessible(true);
                 fld.set(null, null);
@@ -423,6 +423,7 @@ public class KineticBuildersTest {
 
             Kinetic.setRobotSize(16, 17);
             List<String> b = CoreTestAccess.drainAnnouncedNames(store());
+            assertEquals("the size on its own, once", 1, count(b, Kinetic.ROBOT_SIZE_TOPIC));
             for (String n : field) {
                 assertEquals(n + " announced once", 1, count(b, n));
                 @SuppressWarnings("unchecked")
@@ -431,7 +432,7 @@ public class KineticBuildersTest {
                 assertEquals(17.0, robot.get("l"));
                 assertEquals("ftc", meta(n, "frame"));
             }
-            assertEquals(b.toString(), field.length, b.size());
+            assertEquals(b.toString(), field.length + 1, b.size());
             Kinetic.setRobotSize(16, 17);
             Kinetic.odometry("Odo").pose(3, 4, 0).send();
             Kinetic.pose("Bot", 1, 2, 0.5);

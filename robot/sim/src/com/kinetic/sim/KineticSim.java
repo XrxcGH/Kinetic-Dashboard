@@ -14,6 +14,7 @@ import com.kinetic.RoutePlan;
 import com.kinetic.auto.KineticFrames;
 import com.kinetic.core.AssetProvider;
 import com.kinetic.core.DeviceInfo;
+import com.kinetic.core.DeviceLinks;
 import com.kinetic.core.DeviceProvider;
 import com.kinetic.core.GamepadSink;
 import com.kinetic.core.GamepadSnapshot;
@@ -2456,7 +2457,14 @@ public final class KineticSim {
         SimHubs h = simHubs;
         List<DeviceInfo> l = profileDevices();
         for (DeviceInfo d : l) {
-            if (SimHubs.isActuator(d)) d.hubName = h.hubOfConnection(d.connection);
+            if (SimHubs.isActuator(d)) {
+                d.hubName = h.hubOfConnection(d.connection);
+            } else if (d.connection != null) {
+                // as the library does: an I2C device's hub and bus, a network or USB device's link
+                d.hubName = h.hubOfConnection(d.connection);
+                if (d.hubName != null) d.bus = DeviceLinks.i2cBus(d.connection);
+                else d.link = DeviceLinks.link(d.connection);
+            }
         }
         l.addAll(h.hubDevices());
         l.add(new DeviceInfo("Control Hub voltage", "VoltageSensor", "com.qualcomm.hardware.lynx.LynxVoltageSensor",
@@ -2563,7 +2571,11 @@ public final class KineticSim {
         static final String[] HUB_NAMES = {CONTROL_HUB, EXPANSION_HUB, "Expansion Hub 3",
                 "Expansion Hub 4 (long name for layout checks)"};
         static final int[] HUB_ADDRESSES = {173, 2, 3, 4};
-        static final String[] HUB_SERIALS = {"SIM-CH-0001", "SIM-EH-0002", "SIM-EH-0003", "SIM-EH-0004"};
+        /**
+         * Hub serials as the SDK reports them: the Control Hub's built-in module says "(embedded)", like a real Control
+         * Hub, so the app shows "Built into the Control Hub"; a child on RS485 reports a serial the library drops.
+         */
+        static final String[] HUB_SERIALS = {"(embedded)", "SIM-EH-0002", "SIM-EH-0003", "SIM-EH-0004"};
         static final String HUB_FIRMWARE = "1.8.2", OLD_HUB_FIRMWARE = "1.8.0";
         /** Resistance of a hub's power wiring in the model, ohms. */
         static final double HUB_WIRE_OHMS = 0.02;
@@ -2707,7 +2719,8 @@ public final class KineticSim {
                 id.put("parent", parent);
                 id.put("firmware", firmware(name));
                 id.put("serial", HUB_SERIALS[i]);
-                d.hub = Collections.unmodifiableMap(id);
+                // as the library does: a child on RS485 names its parent hub instead of a serial
+                d.hub = DeviceLinks.hubIdentity(id, parent ? null : names.get(0));
                 l.add(d);
             }
             return l;

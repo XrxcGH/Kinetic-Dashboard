@@ -95,17 +95,20 @@ export function legalityRobotOf(fp: RobotFootprint): LegalityRobot {
 
 /**
  * The robot outline to use, first found wins: the pose topic's meta (`Kinetic.setRobotSize`, or
- * `Kinetic.setRobotExtents` with its off-center turning point), the project's robot (around its tracking point), then
- * the app settings (around the per-side distances of Settings > Project > Field and robot, when given and they add up
- * to its size). Null when none gives a positive size.
+ * `Kinetic.setRobotExtents` with its off-center turning point), the size the robot code publishes without a pose
+ * (`published`: Kinetic/RobotSize, read with fieldConfig's publishedRobotSize), the project's robot (around its tracking
+ * point), then the app settings (around the per-side distances of Settings > Project > Field and robot, when given and
+ * they add up to its size). Null when none gives a positive size.
  */
 export function robotForLegality(
   meta: Record<string, unknown> | null | undefined,
   project?: Pick<KRobotConfig, 'widthIn' | 'lengthIn' | 'bumperIn' | 'trackingOffset'> | null,
   settings?: { widthIn: number; lengthIn: number; extents?: RobotExtents | null } | null,
+  published?: RobotFootprint | null,
 ): LegalityRobot | null {
   const m = robotSizeFromMeta(meta);
   if (m) return legalityRobotOf(m);
+  if (published && published.w > 0 && published.l > 0) return legalityRobotOf(published);
   const ok = (r: { widthIn: number; lengthIn: number } | null | undefined) =>
     !!r && Number.isFinite(r.widthIn) && Number.isFinite(r.lengthIn) && r.widthIn > 0 && r.lengthIn > 0;
   if (project && ok(project)) return { widthIn: project.widthIn, lengthIn: project.lengthIn, bumperIn: project.bumperIn, trackingOffset: project.trackingOffset };

@@ -1,6 +1,7 @@
 package com.kinetic;
 
 import com.kinetic.core.CoreTestAccess;
+import com.kinetic.core.Topic;
 
 import org.junit.After;
 import org.junit.Before;
@@ -102,7 +103,8 @@ public class KineticFieldGeometryTest {
         CoreTestAccess.drainAnnouncedNames(store());
         Kinetic.setRobotExtents(10.5, 7.5, 9, 9);
         List<String> a = CoreTestAccess.drainAnnouncedNames(store());
-        assertEquals(a.toString(), 3, a.size());
+        assertEquals(a.toString(), 4, a.size());
+        assertTrue(a.contains(Kinetic.ROBOT_SIZE_TOPIC));
         for (String n : new String[]{"Field/Bot", "Field/Line", "Field/Target"}) {
             assertTrue(n, a.contains(n));
             assertEquals(10.5, robot(n).get("front"));
@@ -114,6 +116,83 @@ public class KineticFieldGeometryTest {
         Kinetic.pose("Bot", 2, 2, 0.5);
         Kinetic.targetPose(5, 4, 0);
         assertTrue(CoreTestAccess.drainAnnouncedNames(store()).isEmpty());
+    }
+
+    // ------------------------------------------------------------------------------------------------ Kinetic/RobotSize
+
+    @Test
+    public void robotSizeIsPublishedWithoutAPose() {
+        Kinetic.setRobotExtents(10.5, 7.5, 9, 9);
+        Topic t = topic(Kinetic.ROBOT_SIZE_TOPIC);
+        assertEquals(Topic.DOUBLE_ARR, t.type());
+        assertEquals(KineticRoles.ROBOT_SIZE, meta(Kinetic.ROBOT_SIZE_TOPIC, "role"));
+        assertEquals("robotSize", KineticRoles.ROBOT_SIZE);
+        assertEquals("in", meta(Kinetic.ROBOT_SIZE_TOPIC, "units"));
+        assertArrayEquals(new double[]{18, 18, 10.5, 7.5, 9, 9}, (double[]) value(Kinetic.ROBOT_SIZE_TOPIC), 1e-12);
+        assertNull("no pose topic is made", store().get("Field/Robot"));
+        // setRobotSize: a centered box, equal halves
+        Kinetic.setRobotSize(16, 17);
+        assertArrayEquals(new double[]{16, 17, 8.5, 8.5, 8, 8}, (double[]) value(Kinetic.ROBOT_SIZE_TOPIC), 1e-12);
+        assertEquals("[16,17,8.5,8.5,8,8]", KineticTestSupport.wire(Kinetic.ROBOT_SIZE_TOPIC));
+    }
+
+    @Test
+    public void robotSizeIsPublishedOnlyWhenItChanges() {
+        Kinetic.setRobotSize(16, 17);
+        Topic t = topic(Kinetic.ROBOT_SIZE_TOPIC);
+        Object first = t.value();
+        long writes = t.writeCount();
+        CoreTestAccess.drainAnnouncedNames(store());
+        // the same size on every loop: no announce, no write, no new value
+        for (int i = 0; i < 10; i++) Kinetic.setRobotSize(16, 17);
+        assertTrue(CoreTestAccess.drainAnnouncedNames(store()).isEmpty());
+        assertEquals(writes, t.writeCount());
+        assertSame(first, t.value());
+        // extents that make the same box as setRobotSize: the same value, nothing sent
+        Kinetic.setRobotExtents(8.5, 8.5, 8, 8);
+        assertEquals(writes, t.writeCount());
+        for (int i = 0; i < 10; i++) Kinetic.setRobotExtents(8.5, 8.5, 8, 8);
+        assertEquals(writes, t.writeCount());
+        // a new size: written once, the declaration stays
+        Kinetic.setRobotExtents(10.5, 7.5, 9, 9);
+        assertEquals(writes + 1, t.writeCount());
+        assertTrue(CoreTestAccess.drainAnnouncedNames(store()).isEmpty());
+        // a bad value changes nothing
+        Kinetic.setRobotSize(-1, 17);
+        Kinetic.setRobotExtents(Double.NaN, 1, 1, 1);
+        assertEquals(writes + 1, t.writeCount());
+    }
+
+    @Test
+    public void robotSizeComesBackAfterTheTopicsAreCleared() {
+        Kinetic.setRobotSize(16, 17);
+        KineticTestSupport.reset(); // the store is cleared, the size stays set
+        assertNull(store().get(Kinetic.ROBOT_SIZE_TOPIC));
+        Kinetic.setRobotSize(16, 17);
+        assertArrayEquals(new double[]{16, 17, 8.5, 8.5, 8, 8}, (double[]) value(Kinetic.ROBOT_SIZE_TOPIC), 1e-12);
+    }
+
+    @Test
+    public void robotSizeSendsNothingInCompetitionMode() {
+        Kinetic.competitionMode(true);
+        Kinetic.setRobotSize(16, 17);
+        Kinetic.setRobotExtents(10.5, 7.5, 9, 9);
+        assertEquals("no topic created", 0, store().size());
+        // the next call after competition mode is off publishes it
+        Kinetic.competitionMode(false);
+        Kinetic.setRobotExtents(10.5, 7.5, 9, 9);
+        assertArrayEquals(new double[]{18, 18, 10.5, 7.5, 9, 9}, (double[]) value(Kinetic.ROBOT_SIZE_TOPIC), 1e-12);
+    }
+
+    @Test
+    public void poseMetaRobotIsUnchanged() {
+        Kinetic.setRobotSize(16, 17);
+        Kinetic.pose("Robot", 1, 2, 0);
+        Map<String, Object> r = robot("Field/Robot");
+        assertEquals(2, r.size());
+        assertEquals(16.0, r.get("w"));
+        assertEquals(17.0, r.get("l"));
+        assertNull("the size topic is not a field topic", meta(Kinetic.ROBOT_SIZE_TOPIC, "robot"));
     }
 
     // ------------------------------------------------------------------------------------------------ target pose

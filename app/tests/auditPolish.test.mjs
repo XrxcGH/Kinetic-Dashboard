@@ -38,10 +38,15 @@ test('Drive Station: the OpMode chip ellipsizes inside, with the full name in it
   assert.match(rule(src('pages/driver/driver.css'), '.ds-tel-head'), /flex-wrap:\s*wrap/, 'a long name moves to its own row first');
 });
 
-test('Dashboard: a widget title that does not fit is an intended ellipsis with the full title as its tooltip', () => {
+test('Dashboard: a widget title that does not fit wraps to two lines, with the full title as its tooltip', () => {
   const tsx = src('dashboard/WidgetFrame.tsx');
-  const at = tsx.indexOf('className="wf-name truncate"');
-  assert.ok(at >= 0);
+  const at = tsx.indexOf('className="wf-name"');
+  assert.ok(at >= 0, 'no one-line ellipsis class on the title');
+  const name = rule(src('dashboard/dashboard.css'), '.wf-name');
+  assert.match(name, /-webkit-line-clamp:\s*2/, 'two lines before an ellipsis');
+  assert.match(name, /white-space:\s*normal/);
+  assert.match(name, /line-height:\s*1\.15/, 'two lines fit the 36 px title bar');
+  assert.doesNotMatch(rule(src('dashboard/dashboard.css'), '.wf-title'), /min-height/, 'the bar keeps one height on every card');
   const span = tsx.slice(at, tsx.indexOf('>', tsx.indexOf('data-audit-allow-truncate', at)));
   assert.match(span, /title=\{titleHint\}/);
   assert.match(span, /data-audit-allow-truncate/);
@@ -52,6 +57,23 @@ test('Dashboard: a widget title that does not fit is an intended ellipsis with t
   assert.ok(literals.length >= 2);
   for (const l of literals) assert.ok(l.startsWith('`${title}'), `titleHint starts with the title: ${l.slice(0, 40)}`);
   assert.match(tsx, /aria-label=\{`\$\{title\} widget/);
+});
+
+test('Dashboard: a nested widget title stays on one line inside its 28 px bar, with the full title as its tooltip', () => {
+  const css = src('dashboard/dashboard.css');
+  const bar = rule(css, '.wf.wf-nested > .wf-title');
+  const height = Number(/height:\s*(\d+(?:\.\d+)?)px/.exec(bar)?.[1]);
+  const font = Number(/font-size:\s*(\d+(?:\.\d+)?)px/.exec(bar)?.[1]);
+  const lineHeight = Number(/line-height:\s*(\d+(?:\.\d+)?)/.exec(rule(css, '.wf-name'))?.[1]);
+  assert.ok(height && font && lineHeight);
+  assert.ok(2 * font * lineHeight > height, 'two lines would not fit the nested bar, so it must hold one');
+  assert.ok(font * lineHeight <= height, 'one line fits the nested bar');
+  const name = rule(css, '.wf.wf-nested > .wf-title .wf-name');
+  assert.match(name, /white-space:\s*nowrap/);
+  assert.match(name, /text-overflow:\s*ellipsis/);
+  assert.match(name, /overflow:\s*hidden/);
+  assert.match(name, /-webkit-line-clamp:\s*none/);
+  assert.match(name, /display:\s*block/, 'the two-line box is turned off, so the ellipsis shows on the first line');
 });
 
 test('Logs: the hovered info pill drops its tint and draws an outline in --info', () => {

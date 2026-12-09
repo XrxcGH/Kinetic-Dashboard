@@ -5,14 +5,14 @@
 import { useMemo } from 'react';
 import { DIAG_TOPICS, type DeviceInfo } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
-import { useRobotLive } from '../../robot/selectors';
+import { activeOpModeName, useRobotLive } from '../../robot/selectors';
 import { useHwMonitor } from '../../robot/hw';
 import { hubRows } from '../../robot/hubs';
 import { useTopicValues } from '../../dashboard/widgetEnv';
 import { useBoxSize } from '../../components/diag/useBoxSize';
 import { InlineState, PanelCard, Stat } from '../../components/panelKit';
 import { TimeChart } from '../../widgets/basic/TimeChart';
-import { bulkSummary, hubTopicNames, hzText, LOOP_TOPICS, loopReadings, monitorText, msText, valuesOf } from '../../components/diag/diagSample';
+import { bulkModeActive, bulkSummary, hubTopicNames, hzText, LOOP_TOPICS, loopReadings, monitorText, msText, valuesOf } from '../../components/diag/diagSample';
 import '../../components/diag/diag.css';
 
 const NO_DEVICES: DeviceInfo[] = [];
@@ -62,7 +62,9 @@ export function LoopCard() {
   const raw = useTopicValues(names);
   const values = useMemo(() => valuesOf(names, raw), [names, raw]);
   const r = loopReadings(values);
-  const bulk = bulkSummary(hubRows(devices, values));
+  const opActive = useRobot((s) => activeOpModeName(s.opModeState) != null);
+  // each OpMode sets its own bulk read mode: with none in INIT or running there is nothing to report
+  const bulk = bulkModeActive(opActive) ? bulkSummary(hubRows(devices, values)) : null;
   const monitor = monitorText(r.monitorMs, monitorHz);
   const [heapUsed, heapMax] = useTopicValues(HEAP_TOPICS);
   const heap = heapText(heapUsed, heapMax);

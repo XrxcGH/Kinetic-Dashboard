@@ -75,6 +75,8 @@ public class LegacyTopicsTest {
             {"Field/Robot", "double[]"},
             {"Field/Trail", "double[]"},
             {"Kinetic/Controls/Default", "json"},
+            // the demo robot's setRobotSize, published on its own as well (role robotSize)
+            {"Kinetic/RobotSize", "double[]"},
             {"Limelight/ageMs", "double"},
             {"Limelight/bearingDeg", "double"},
             {"Limelight/fps", "double"},
@@ -262,6 +264,18 @@ public class LegacyTopicsTest {
         assertTrue("new topics: " + extra, extra.isEmpty());
         assertTrue("missing topics: " + missing, missing.isEmpty());
         assertEquals(want, now);
+    }
+
+    @Test
+    public void demoRobotPublishesItsSizeWithoutAPose() {
+        Topic t = KineticCore.get().topics().get(Kinetic.ROBOT_SIZE_TOPIC);
+        assertNotNull(t);
+        assertEquals("robotSize", t.meta().get("role"));
+        double w = DemoConstants.Robot.WIDTH_IN, l = DemoConstants.Robot.LENGTH_IN;
+        double[] v = (double[]) t.value();
+        assertEquals(6, v.length);
+        double[] want = {w, l, l / 2, l / 2, w / 2, w / 2};
+        for (int i = 0; i < 6; i++) assertEquals("entry " + i, want[i], v[i], 1e-12);
     }
 
     @Test

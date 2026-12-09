@@ -66,6 +66,20 @@ export function robotSizeFromMeta(meta: Record<string, unknown> | undefined | nu
   return readSize(r && typeof r === 'object' ? r : { w: meta.robotW, l: meta.robotL });
 }
 
+/**
+ * A robot footprint (in) from the value of Kinetic/RobotSize (role robotSize): [w, l, front, rear, left, right], sent by
+ * Kinetic.setRobotSize (equal halves: a centered box) and Kinetic.setRobotExtents (an off-center `center`).  Valid
+ * extents win over w and l, as in meta.robot.  undefined when absent or not positive.
+ */
+export function robotSizeFromValue(v: unknown): RobotFootprint | undefined {
+  if (!Array.isArray(v) || v.length < 2) return undefined;
+  if (v.length >= 6) {
+    const e = readExtents({ front: v[2], rear: v[3], left: v[4], right: v[5] });
+    if (e) return footprintFromExtents(e);
+  }
+  return readSize({ w: v[0], l: v[1] });
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Robot footprint around the pose point (setRobotSize: centered; setRobotExtents: any point inside the box)
 // ---------------------------------------------------------------------------------------------------------------

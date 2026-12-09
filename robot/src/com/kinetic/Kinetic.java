@@ -9,6 +9,7 @@ import com.kinetic.core.Tunables;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -78,6 +79,11 @@ public final class Kinetic {
      * setRobotExtents (width = left + right, length = front + rear); null until set.
      */
     private static volatile double[] robotSize = null;
+    /**
+     * The value last published on {@link #ROBOT_SIZE_TOPIC} ({w, l, front, rear, left, right}); null until then. Only
+     * the synchronized {@link #publishRobotSize()} reads and writes it.
+     */
+    private static double[] robotSizeSent = null;
     /** Meta of the Field/ topics: only what the robot code set (null = none, so the dashboard's own settings apply). */
     private static volatile Map<String, Object> frameMeta = null;
     /**
@@ -573,12 +579,17 @@ public final class Kinetic {
      * pose topic and drawn by the dashboard's Field widgets unless a field overrides it. Without this call the dashboard
      * uses a route's robot size, its own setting, or 18 x 18 in. Field/ topics that already exist are re-announced with
      * the new size right away (once, and only when it changes). The box is centered on the pose; for a robot that turns
-     * about another point, use {@link #setRobotExtents(double, double, double, double)}.
+     * about another point, use {@link #setRobotExtents(double, double, double, double)}. The size is also published on
+     * its own as {@link #ROBOT_SIZE_TOPIC}, so the dashboard knows it before the robot code sends any pose.
      */
     public static void setRobotSize(double widthIn, double lengthIn) {
         if (!(widthIn > 0) || !(lengthIn > 0) || Double.isInfinite(widthIn) || Double.isInfinite(lengthIn)) return;
-        robotSize = new double[]{widthIn, lengthIn};
-        updateFieldMeta();
+        double[] cur = robotSize;
+        if (cur == null || cur.length != 2 || cur[0] != widthIn || cur[1] != lengthIn) {
+            robotSize = new double[]{widthIn, lengthIn};
+            updateFieldMeta();
+        }
+        publishRobotSize();
     }
 
     /**
@@ -590,14 +601,60 @@ public final class Kinetic {
      * rear, left, right} with w = left + right and l = front + rear, so a dashboard that does not know the extents
      * still draws a centered box of the right size. Each distance must be 0 or more and finite, and front + rear and
      * left + right must be more than 0; other values are ignored. Like setRobotSize, Field/ topics that already exist
-     * are re-announced right away (once, and only when it changes), and the last call of the two wins.
+     * are re-announced right away (once, and only when it changes), {@link #ROBOT_SIZE_TOPIC} is published, and the
+     * last call of the two wins.
      */
     public static void setRobotExtents(double frontIn, double rearIn, double leftIn, double rightIn) {
         if (!okExtent(frontIn) || !okExtent(rearIn) || !okExtent(leftIn) || !okExtent(rightIn)) return;
         double w = leftIn + rightIn, l = frontIn + rearIn;
         if (!(w > 0) || !(l > 0) || Double.isInfinite(w) || Double.isInfinite(l)) return;
-        robotSize = new double[]{w, l, frontIn, rearIn, leftIn, rightIn};
-        updateFieldMeta();
+        double[] cur = robotSize;
+        if (cur == null || cur.length != 6 || cur[2] != frontIn || cur[3] != rearIn || cur[4] != leftIn
+                || cur[5] != rightIn) {
+            robotSize = new double[]{w, l, frontIn, rearIn, leftIn, rightIn};
+            updateFieldMeta();
+        }
+        publishRobotSize();
+    }
+
+    /**
+     * The robot's size on its own, without a pose: topic "Kinetic/RobotSize" = {w, l, front, rear, left, right}
+     * (double[], inches; setRobotSize sends equal halves), role {@link KineticRoles#ROBOT_SIZE}. Published by
+     * setRobotSize and setRobotExtents, so a robot whose code sends no pose yet still shows its size. Like every topic,
+     * it reaches each app that connects later. The Field/ topics' {@code meta.robot} is unchanged and wins over it.
+     */
+    public static final String ROBOT_SIZE_TOPIC = "Kinetic/RobotSize";
+    private static final Map<String, Object> ROBOT_SIZE_META = Collections.unmodifiableMap(
+            Json.obj(KineticRoles.META_ROLE, KineticRoles.ROBOT_SIZE, KineticRoles.META_UNITS, "in"));
+
+    /**
+     * Publishes {@link #ROBOT_SIZE_TOPIC} when its value changed or the topic is missing (a cleared store); otherwise
+     * nothing, and nothing is allocated. Nothing in competition mode: the next setRobotSize or setRobotExtents after it
+     * publishes. Never throws.
+     */
+    private static synchronized void publishRobotSize() {
+        double[] r = robotSize;
+        if (r == null || off()) return;
+        try {
+            double w = r[0], l = r[1];
+            double front = r.length >= 6 ? r[2] : l / 2, rear = r.length >= 6 ? r[3] : l / 2;
+            double left = r.length >= 6 ? r[4] : w / 2, right = r.length >= 6 ? r[5] : w / 2;
+            TopicStore s = store();
+            Topic t = s.get(ROBOT_SIZE_TOPIC);
+            double[] sent = robotSizeSent;
+            if (t != null && sent != null && sent[0] == w && sent[1] == l && sent[2] == front && sent[3] == rear
+                    && sent[4] == left && sent[5] == right && t.value() != null) {
+                return; // the same size: nothing to send
+            }
+            double[] v = {w, l, front, rear, left, right};
+            if (t == null || !Topic.DOUBLE_ARR.equals(t.type()) || !TopicStore.metaEquals(ROBOT_SIZE_META, t.meta())) {
+                t = s.define(ROBOT_SIZE_TOPIC, Topic.DOUBLE_ARR, null, false, ROBOT_SIZE_META, null);
+            }
+            s.setValue(t, v.clone(), KineticCore.now());
+            robotSizeSent = v;
+        } catch (Throwable e) {
+            failOnce("setRobotSize", ROBOT_SIZE_TOPIC, e);
+        }
     }
 
     private static boolean okExtent(double v) {
