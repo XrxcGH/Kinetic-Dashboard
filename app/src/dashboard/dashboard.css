@@ -1010,9 +1010,20 @@
   height: 16px;
   margin-right: 4px;
 }
+/* A long title wraps to a second line in the same 36 px bar (two lines of 13.5 px at 1.15 are 31 px); past two lines it
+   ends in an ellipsis, with the full title in its tooltip. */
 .wf-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  min-width: 0;
   padding: 0 2px;
+  line-height: 1.15;
   text-align: center;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .wf-rename {
   width: 100%;
@@ -1267,6 +1278,16 @@
   background: var(--accent-soft);
   color: var(--text);
   font-size: 12.5px;
+}
+/* A nested widget's 28 px bar holds one line of its 12.5 px title (two lines at 1.15 would be 29 px, past the bar): a
+   long title ends in an ellipsis on one line, with the full title in its tooltip and aria-label. */
+.wf.wf-nested > .wf-title .wf-name {
+  display: block;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .wf.wf-nested:hover > .wf-title,
 .wf.wf-nested:focus-within > .wf-title,

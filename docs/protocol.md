@@ -36,7 +36,8 @@ Every HTTP answer carries `Access-Control-Allow-Origin: *`, so any page can read
 Topics under `Field/` carry a `kind` that tells the Field widget how to draw them. Units are inches and radians (counter-clockwise, 0 along the frame's +x). Their `meta` carries only what the robot code set:
 
 - `meta.frame`, after `Kinetic.setFieldFrame(...)`: `pedro` (Pedro Pathing: origin at the corner of the red alliance wall and the audience side, +x toward blue, +y away from the audience, 0 to 144 in) or `ftc` (the FTC field frame of the DECODE season: origin at the field center, +y from the red wall toward blue, +x toward the audience wall, -72 to 72 in; poses from the CENTERSTAGE and INTO THE DEEP seasons are turned 180 degrees from it). The two are turned 90 degrees apart: x<sub>pedro</sub> = y<sub>ftc</sub> + 72, y<sub>pedro</sub> = 72 − x<sub>ftc</sub>, heading<sub>pedro</sub> = heading<sub>ftc</sub> − 90° (with half the field size for 72), like Pedro Pathing's `FTCCoordinates`. Without `meta.frame` the Field widget uses its **Frame** setting (**Automatic** = Pedro). See [Field frames](robot-api.md#field-frames).
-- `meta.robot`, after `Kinetic.setRobotSize(width, length)`: the robot footprint `{ "w": 18, "l": 18 }` in inches, centered on the pose, which the Field widget draws unless the user set a size. After `Kinetic.setRobotExtents(front, rear, left, right)` it also carries the distances from the pose point (the point the robot turns about) to each side: `{ "w": 18, "l": 18, "front": 10.5, "rear": 7.5, "left": 9, "right": 9 }`, with `w` = `left` + `right` and `l` = `front` + `rear`. The Field widget then draws the box off-center around the pose; an older app reads only `w` and `l` and draws a centered box of the same size.
+- `meta.robot`, after `Kinetic.setRobotSize(width, length)`: the robot footprint `{ "w": 18, "l": 18 }` in inches, centered on the pose, which the Field widget draws unless the user set a size. After `Kinetic.setRobotExtents(front, rear, left, right)` it also carries the distances from the pose point (the point the robot turns about) to each side: `{ "w": 18, "l": 18, "front": 10.5, "rear": 7.5, "left": 9, "right": 9 }`, with `w` = `left` + `right` and `l` = `front` + `rear`. The Field widget then draws the box off-center around the pose; an older app reads only `w` and `l` and draws a centered box of the same size. Libraries after 1.8.2 also publish the size on its own as `Kinetic/RobotSize` (see below), unchanged on these topics.
+- `Kinetic/RobotSize` (not a `Field/` topic; libraries after 1.8.2): the same size without a pose, a `double[]` `[w, l, front, rear, left, right]` in inches with `meta.role` = `robotSize` and `meta.units` = `in`. `setRobotSize(w, l)` sends equal halves (`[w, l, l/2, l/2, w/2, w/2]`). It is sent when the size changes and is in every app's first sync, never on every loop, and not in competition mode. The app reads a pose topic's `meta.robot` first, then this topic, then a route's `robot`, the user's settings, and 18 × 18 in.
 - `meta.role` = `targetPose` on a `pose` topic, after `Kinetic.targetPose(x, y, heading)` (topic `Field/Target`) or from an adapter (see [Topics from other libraries](#topics-from-other-libraries)): the pose the robot is driving to, drawn as a long-dashed outline labeled Target instead of a robot.
 
 | Kind | Type | Value |
@@ -80,7 +81,7 @@ While it runs, `Field/AutoStep` counts up through the step indexes (0, 1, ...); 
 | `frame` | `pedro` or `ftc`; when absent or `null` (the code named no frame): the topic's `meta.frame`, else the widget's frame. |
 | `alliance` | `red` or `blue`: the path color. |
 | `color` | A CSS color that replaces the alliance color. |
-| `robot` | Footprint `{ w, l }` in inches of the route's shapes; default: the field's robot size. When neither the field's settings nor `meta.robot` give a size, the field also draws the live robot at this size. |
+| `robot` | Footprint `{ w, l }` in inches of the route's shapes; default: the field's robot size. When neither the field's settings, `meta.robot`, nor `Kinetic/RobotSize` give a size, the field also draws the live robot at this size. |
 | `totalSec` | Planned length of the route, in seconds. |
 | `steps` | The steps, in order. |
 
@@ -134,8 +135,9 @@ A topic's `meta` (in `topics`, `announce`, and `/api/topics`) can carry these ke
 | Group | Roles |
 |---|---|
 | Mechanism (`Kinetic.mechanism`, `motor`, `pidf`) | `setpoint`, `measured`, `output`, `atTarget`, `error`, `position`, `velocity`, `current`, `gain`, `appliedVolts` (the volts the controller applies, V), `goal` (the final target of a profiled move; equals the setpoint without a profile), `mechanismView` (a `double[]` of live values for a mechanism drawing; see [Mechanism views](#mechanism-views)) |
-| Drive and odometry (`Kinetic.drive`, `odometry`) | `wheelPower`, `wheelVelocity`, `chassisSpeeds`, `chassisCommand`, `heading`, `poseSource` |
+| Drive and odometry (`Kinetic.drive`, `odometry`) | `wheelPower`, `wheelVelocity`, `chassisSpeeds`, `chassisCommand`, `heading`, `poseSource`, `robotSize` (`Kinetic/RobotSize`, the robot's size without a pose) |
 | Vision (`Kinetic.vision`) | `visionValid`, `tx`, `ty`, `ta`, `tagIds`, `tagCount`, `tagId`, `targetRange`, `bearing`, `tagYaw`, `latencyMs`, `fps`, `visionStatus`, `visionPose` (a `pose` topic), and the optional details `visionStdDevs` (`[x, y, heading]`), `visionCaptureAge` (ms), `pipelineIndex`, and `visionPoseAlt` (a second `pose` topic) |
+| Pose estimator (`KineticPoseEstimator`) | `fusedPose` (a `pose` topic, with `meta.frame`: the fused robot pose) and `visionDecision` (text: `accepted`, or the reason the estimator refused the latest vision frame) |
 | Path following, drawings, and commands (the adapters for other FTC libraries) | `targetPose` (a `pose` topic: the pose a follower drives to), `poseError` (`[x, y, heading]`, the target relative to the robot), `fieldOverlay` (a `field` topic with a `canvas` list), `commandsRunning` (a list of text), `commandEvent` (text such as `start ScoreHigh`) |
 | Power and status (`Kinetic.battery`, `status`) | `batteryVolts`, `status`, `statusLevel`, `loopTime` (one OpMode loop, ms), `hubWarnings` (the hubs' current warnings, a list of text) |
 | Game pieces | `gamePiece` (true while the robot holds one) |
@@ -144,7 +146,7 @@ A topic's `meta` (in `topics`, `announce`, and `/api/topics`) can carry these ke
 
 What each role means, and which call sends it, is in [Roles](robot-api.md#roles).
 
-**How the app finds a topic.** For each value a widget needs and the user has not chosen: the topics with the role, within the widget's `group` when it has one (read-only topics before writable ones except for `gain`, then shorter names, then A to Z); then the older names in `ROLE_FALLBACK_NAMES` (`Robot/Battery`, `Robot/LoopMs`, `Robot/Status`, `Robot/StatusLevel`, `Drive/HeadingDeg`, `Field/Vision`, the `Shooter/` names `TargetTps`, `VelocityTps`, `AtSpeed`, and `RangeIn`, `Shooter/Shots` for `launchCount`, and the `Limelight/` leaves `valid`, `tx`, `ty`, `ta`, `tags`, `tagCount`, `tagId`, `rangeIn`, `fps`, `ageMs` for `latencyMs`, and `status`); then, for a few widgets, a name pattern or the main pose. A user's choice always wins. See [How widgets find your data](robot-api.md#how-widgets-find-your-data).
+**How the app finds a topic.** For each value a widget needs and the user has not chosen: the topics with the role, within the widget's `group` when it has one (read-only topics before writable ones except for `gain`, then shorter names, then A to Z); then the older names in `ROLE_FALLBACK_NAMES` (`Robot/Battery`, `Robot/LoopMs`, `Robot/Status`, `Robot/StatusLevel`, `Drive/HeadingDeg`, `Field/Vision`, the `Shooter/` names `TargetTps`, `VelocityTps`, `AtSpeed`, and `RangeIn`, `Shooter/Shots` for `launchCount`, `Kinetic/RobotSize` for `robotSize`, and the `Limelight/` leaves `valid`, `tx`, `ty`, `ta`, `tags`, `tagCount`, `tagId`, `rangeIn`, `fps`, `ageMs` for `latencyMs`, and `status`); then, for a few widgets, a name pattern or the main pose. A user's choice always wins. See [How widgets find your data](robot-api.md#how-widgets-find-your-data).
 
 ## Topics from other libraries
 
@@ -181,6 +183,19 @@ The adapters in `com.kinetic.adapt` (and `KineticTelemetry`) publish these topic
 | `<name>/imageW`, `<name>/imageH` | numbers (px), no role | The camera image size. |
 | `<name>/det/id`, `x`, `y`, `z`, `yaw`, `pitch`, `roll`, `margin`, `rx`, `ry`, `rh` | `double[]`, no role, `meta.group` `<name>/detections` | One entry per detection, the same index in every array, at most 16. `id` is -1 for a cluster. `x`, `y`, `z` are inches in the camera frame the sender chose (the adapter sends the SDK's `rawPose`: x right, y down, z forward; the simulator sends x right, y forward, z up). `yaw`, `pitch`, and `roll` are degrees. `rx`, `ry` (inches) and `rh` (degrees) are that detection's own robot pose, NaN when it has none, with `meta.frame` when the sender set one. |
 | `<name>/box/cx`, `cy`, `w`, `h`, `angle` | `double[]`, no role, `meta.group` `<name>/detections` | One entry per 2D target (a color blob), at most 16: pixels in the camera image, and degrees. |
+
+**Pose estimator topics.** `KineticPoseEstimator("<name>").send()` publishes these. `<name>` is the estimator's name (`Fused` by default), which must differ from every camera's name. In competition mode nothing is published.
+
+| Topic | Kind, type, and role | Value |
+|---|---|---|
+| `Field/<name>` | kind `pose`, role `fusedPose`, `meta.frame` the estimator's frame | The fused robot pose, in inches and radians. |
+| `<name>/decision` | text, role `visionDecision` | `accepted`, or the reason the latest vision frame was refused: `noTags`, `stale`, `tooOldForBuffer`, `outOfOrder`, `jump`, `spinning`, `moving`, `lowArea`, `tagNotAllowed`, `highStdDev`, `outOfField`, `rateLimit`, or `disabled`. |
+| `<name>/counts` | `double[14]`, no role | Frames per decision, in the order above with `accepted` first. |
+| `<name>/correction` | `double[3]`, no role | `[dx, dy, dHeading]` of this loop in inches and radians, in both modes. |
+| `<name>/mode` | text, no role | `shadow` or `apply`. |
+| `<name>/stdDevs` | `double[6]`, no role | `[vision x, y, heading, odometry x, y, heading]`, in inches and radians. |
+
+An app that does not know the two roles ignores them, and a robot library older than the topics `<name>/mode` and `<name>/stdDevs` does not send them: the Fusion card then says **Not reported**.
 
 The `det/` and `box/` arrays keep their last values when the camera sees nothing, so the app hides them while `<name>/valid` is false or the camera's `captureAgeMs` is more than a second old.
 
@@ -228,7 +243,7 @@ On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics
 
 `hello` also carries `serverPort` (the port the server is on and why; see [Server port](#server-port)) and `coexist` (other dashboards and libraries found in the robot code: a list of `{id, version?, ports?, note?}`, with `id` one of `COEXIST_IDS` in `protocol.ts`, such as `ftcDashboard`, `panels`, `nextFtc`, or `pedroAutoTune`). Both are absent on older robots, and `coexist` is absent when the robot did not check. `hello` also lists the robot's `cameras` (see [Vision topics](#vision-topics)). `hello.robot.wallMs` is the robot's wall clock (`System.currentTimeMillis()`) when the `hello` was built, so the app can match a recording's times to the robot log's times: the robot time of a moment in a recording is `wallMs` plus the laptop time since that `hello` was recorded, read in the laptop's time zone (log stamps are the robot's local time; see [Device clocks](logs-replay.md#device-clocks)). It is absent on older robots.
 
-With `hello.features.diag`, each `LynxModule` entry of `devices` carries `hub`: `{address, parent, firmware, serial}` (`address` is the RS485 module address, `parent` is true for the hub the Robot Controller talks to directly, and `firmware` and `serial` are `null` when unknown). Motors and servos carry `hubName`, the configured name of the hub they are plugged into.
+With `hello.features.diag`, each `LynxModule` entry of `devices` carries `hub`: `{address, parent, firmware, serial}` (`address` is the RS485 module address, `parent` is true for the hub the Robot Controller talks to directly, and `firmware` and `serial` are `null` when unknown). Motors and servos carry `hubName`, the configured name of the hub they are plugged into. Libraries after 1.8.2 also send, all optional: on a hub, `embedded: true` (the Control Hub's built-in module) or `via` (the parent hub of a child on RS485), both with a `null` serial; on an I2C, analog, or digital device, `hubName` and, for I2C, `bus`; and on a device that is not on a hub, `link`: `usb-network` (a network device on a USB port, such as a Limelight 3A), `ethernet` (only when the SDK's text says Ethernet and not USB), or `usb` (a webcam).
 
 ## App to robot
 
@@ -454,6 +469,8 @@ When the user types no port, the app tries the port that worked last time for th
 ## Tunables
 
 `tunables` lists every group with its fields (`id` is `<Group>.<FIELD>`, plus `type`, `value`, `defaultValue`, `saved`, `modified`, and `readOnly`). A field with `@KineticTunable` also carries these keys, flat on the field (not nested under `meta`): `label`, `units`, `min`, `max`, `step`, `description`, `role` (such as `gain` or `setpoint`), `declared` (true when the annotation is present and its range is valid), and `whileRunning` (false: the robot refuses a change while an OpMode is running). Every field also carries `source`, where the robot found it: `kinetic` (absent means the same), `ftcDashboard` (an FTC Dashboard `@Config` class, from `Kinetic.tunablesFromAnnotations()`), or `panels` (a Panels `@Configurable` class, from `KineticPanels.configurables()`). The app shows it as a badge, and a value from FTC Dashboard also carries the note that FTC Dashboard can change it too. The app shows a `source` it does not know as Kinetic's. A class with `@KineticTunable` carries `label` and `description` on its group. The robot enforces `min` and `max`: a `tune` or a saved value outside them gets a `result` with a readable `error`.
+
+`fixedLength` (a number, on an array field, absent for most) says a 1-D array keeps its length, so an editor offers no add or remove. The robot sets it for an OpenCV `Scalar` (published as `double[]`) and `Rect` (published as `int[]`: x, y, width, and height), both 4, and for a `public static final` 1-D array, at the array's length (an empty one has none). A `tune` of another length gets a `result` with a readable `error` that names the length. A write to an OpenCV field replaces its object; a write to a final array lands in the same array.
 
 The `tunables` message and `GET /api/tunables` also carry `protocol` (`kinetic-tuning/1`), `overrides` (how many fields differ from the code), and `snapshot`: one line per such field, `<id> = <value>   (code <default>)`, with `, saved on the robot` inside the parentheses when it is saved there (after two comment lines that start with `#`). The app's **Snapshot…** shows it.
 

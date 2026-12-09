@@ -72,7 +72,8 @@ public class SimHubsTest {
         assertEquals(173, ch.get("address"));
         assertEquals(true, ch.get("parent"));
         assertEquals("1.8.2", ch.get("firmware"));
-        assertEquals("SIM-CH-0001", ch.get("serial"));
+        assertNull("the Control Hub's own module is built in, like a real Control Hub", ch.get("serial"));
+        assertEquals(Boolean.TRUE, ch.get("embedded"));
         Map<String, Object> eh = find(l, EH).hub;
         assertEquals(2, eh.get("address"));
         assertEquals(false, eh.get("parent"));
@@ -82,7 +83,13 @@ public class SimHubsTest {
         assertEquals(EH, find(l, "flywheel").hubName);
         assertEquals(EH, find(l, Hardware.INTAKE_MOTOR).hubName);
         assertEquals(CH, find(l, Hardware.FEEDER).hubName);
-        assertNull("sensors carry no hubName", find(l, "imu").hubName);
+        assertEquals("an I2C device names its hub", CH, find(l, "imu").hubName);
+        assertEquals(Integer.valueOf(0), find(l, "imu").bus);
+        assertEquals(Integer.valueOf(1), find(l, "pinpoint").bus);
+        assertNull(find(l, "limelight").hubName);
+        assertEquals("a Limelight is a network device on USB", "usb-network", find(l, "limelight").link);
+        assertNull("a child names its parent, not a serial", eh.get("serial"));
+        assertEquals(CH, eh.get("via"));
         assertNull(find(l, "Control Hub voltage").hub);
         // the JSON carries both new fields
         StringBuilder sb = new StringBuilder();

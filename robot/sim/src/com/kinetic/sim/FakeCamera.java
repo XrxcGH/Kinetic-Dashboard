@@ -35,6 +35,20 @@ final class FakeCamera implements HttpHandler {
         this.sim = sim;
     }
 
+    // --- v2-simest ---
+    /** The "Webcam" variant's color target, or null for the Limelight stream. */
+    private SimColorTarget color;
+
+    /**
+     * The "Webcam" stream (--sim-camera): the color target's game pieces at its last camera frame, the same drawing
+     * the sim thresholds, scaled to this 320 x 240 frame.
+     */
+    FakeCamera(KineticSim sim, SimColorTarget color) {
+        this.sim = sim;
+        this.color = color;
+    }
+    // --- end v2-simest ---
+
     @Override
     public void handle(HttpUtil.Request req, OutputStream out) throws IOException {
         HttpUtil.writeHead(out, 200, "multipart/x-mixed-replace; boundary=" + BOUNDARY, -1, null);
@@ -65,6 +79,12 @@ final class FakeCamera implements HttpHandler {
 
     /** Draws one frame into {@code img} (320 x 240), with {@code clock} in the top line. */
     void paint(BufferedImage img, String clock) {
+        // --- v2-simest ---
+        if (color != null) {
+            paintWebcam(img, clock);
+            return;
+        }
+        // --- end v2-simest ---
         Graphics2D g = img.createGraphics();
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -192,4 +212,45 @@ final class FakeCamera implements HttpHandler {
         return Math.max(Math.max(v[0], v[1]), Math.max(v[2], v[3]));
     }
     // --- end v1-simll ---
+
+    // --- v2-simest ---
+    /** Draws one "Webcam" frame into {@code img} (320 x 240): the scene, then {@code clock} and the blob count. */
+    void paintWebcam(BufferedImage img, String clock) {
+        Graphics2D g = img.createGraphics();
+        try {
+            double t = color.sceneTime();
+            paintWebcamScene(g, W, H, t < 0 ? 0 : t, W / (double) color.width);
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
+            g.setColor(new Color(220, 220, 220));
+            g.drawString("WEBCAM (SIM) " + clock, 6, 14);
+            int n = color.boxesPublished();
+            g.drawString(n == 0 ? "no game piece in range"
+                    : n + (n == 1 ? " game piece" : " game pieces") + " in range", 6, 232);
+        } finally {
+            g.dispose();
+        }
+    }
+
+    /**
+     * Draws the color target's scene at sim time {@code t}: the wall, the floor, and each game piece as a flat oval in
+     * its color, without antialiasing (so every pixel of a piece has exactly its color), on a {@code w} x {@code h}
+     * image. {@code scale} is image pixels per camera pixel (1 for the image the sim thresholds).
+     */
+    static void paintWebcamScene(Graphics2D g, int w, int h, double t, double scale) {
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+        g.setColor(new Color(SimColorTarget.WALL_RGB));
+        g.fillRect(0, 0, w, h);
+        int floor = (int) Math.round(SimColorTarget.FLOOR_Y * scale);
+        g.setColor(new Color(SimColorTarget.FLOOR_RGB));
+        g.fillRect(0, floor, w, h - floor);
+        int[] r = new int[4];
+        for (int i = 0; i < SimColorTarget.PIECES; i++) {
+            SimColorTarget.pieceRect(i, t, r);
+            g.setColor(new Color(SimColorTarget.PIECE_RGB[i]));
+            g.fillOval((int) Math.round(r[0] * scale), (int) Math.round(r[1] * scale),
+                    (int) Math.round(r[2] * scale), (int) Math.round(r[3] * scale));
+        }
+    }
+    // --- end v2-simest ---
 }

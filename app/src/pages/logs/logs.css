@@ -1196,3 +1196,151 @@
     grid-column: 1 / -1;
   }
 }
+/* The recorder's "Record camera video" switch (item 7c S32): label and switch on one line, the hint under it. */
+.rec-video {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px var(--space-3, 12px);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  min-width: 0;
+}
+.rec-video-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.rec-video-row > .kicon {
+  color: var(--accent);
+  flex: none;
+}
+.rec-video-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.rec-video-row > .switch {
+  flex: none;
+}
+.rec-video-hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.rec-list .table td.rec-name > .rec-video-badge {
+  margin-left: 8px;
+  gap: 4px;
+}
+/* The recording viewer's camera video (item 7c S33): the frame nearest the plot's cursor beside its controls (Time, the
+   sync offset, the camera when several were recorded); stacked when the viewer is narrow.  A recording without video
+   keeps only the heading and one line. */
+.rec-vid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.rec-vid-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2, 8px);
+  row-gap: 2px;
+  min-width: 0;
+}
+.rec-vid-head h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.rec-vid-head .hint {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rec-vid-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: var(--space-3, 12px) var(--space-4, 16px);
+  align-items: start;
+  min-width: 0;
+}
+.rec-vid-frame {
+  max-width: 520px;
+  aspect-ratio: 4 / 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  overflow: hidden;
+  padding: 4px;
+  min-width: 0;
+}
+.rec-vid-frame img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.rec-vid-frame .hint {
+  padding: 8px;
+  text-align: center;
+}
+.rec-vid-ctl {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.rec-vid-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.rec-vid-label {
+  flex: 0 0 auto;
+  min-width: 88px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.rec-vid-range {
+  flex: 1 1 140px;
+  min-width: 120px;
+  accent-color: var(--accent);
+}
+.rec-vid-value {
+  flex: 0 0 auto;
+  min-width: 64px;
+  text-align: right;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.rec-vid-hint,
+.rec-vid-status {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.rec-vid-status {
+  color: var(--text-2);
+  min-height: 1.4em;
+}
+.rec-vid-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rec-vid-actions .btn {
+  gap: 6px;
+}

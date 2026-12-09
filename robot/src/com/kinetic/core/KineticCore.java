@@ -47,7 +47,7 @@ public final class KineticCore {
      * in use, or the fallback because NextFTC's telemetry server is in the robot code and the policy is "yield". */
     public static final String REASON_CONFIGURED = "configured", REASON_FALLBACK_BUSY = "fallback-busy",
             REASON_FALLBACK_NEXTFTC = "fallback-nextftc";
-    public static final String VERSION = "1.8.2";
+    public static final String VERSION = "1.8.3";
     public static final String DEVICE_TESTER_OPMODE = "Kinetic Device Tester";
     /** The built-in drive tuning OpMode (protocol.ts {@code DRIVE_TUNING_OPMODE}); it registers the drive TestHandler. */
     public static final String DRIVE_TUNING_OPMODE = "Kinetic Drive Tuning";

@@ -279,6 +279,108 @@
   overflow-wrap: anywhere;
 }
 
+/* Accuracy test dialog (item 7c S26; AccuracyTest.tsx) */
+.vp-acc {
+  display: flex;
+  flex-direction: column;
+  gap: 14px; /* 14 between groups, 8 inside them: one even rhythm */
+  min-width: 0;
+}
+.vp-acc-setup {
+  display: grid;
+  gap: 10px 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  align-items: start;
+}
+.vp-acc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.vp-acc-field .select,
+.vp-acc-field .input {
+  width: 100%;
+  min-width: 0;
+}
+.vp-acc-topic {
+  font-size: 13px;
+  line-height: var(--control-h-sm, 28px);
+  overflow-wrap: anywhere;
+}
+.vp-acc-problems,
+.vp-acc-live,
+.vp-acc-suggest {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.vp-acc-problems .hint {
+  margin: 0;
+}
+.vp-acc-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.vp-acc-state .badge {
+  white-space: normal;
+}
+.vp-acc-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.vp-acc-title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.vp-acc-tagpos {
+  font-size: 13px;
+  font-weight: 400;
+}
+.vp-acc-table {
+  max-height: 300px;
+}
+.vp-acc-grid th,
+.vp-acc-grid td {
+  padding: 6px 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.vp-acc-grid th {
+  letter-spacing: 0.06em;
+  overflow-wrap: normal;
+}
+.vp-acc-grid .vp-acc-nowrap {
+  white-space: nowrap;
+}
+.vp-acc-current td {
+  background: var(--panel-2);
+}
+.vp-acc-here {
+  display: inline-flex;
+  margin-right: 4px;
+  vertical-align: -1px;
+  color: var(--text-2);
+}
+.vp-acc-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.vp-acc-code code {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
 /* The Switch dialog: the question, then the restore checkbox. */
 .vp-switch-ask {
   display: flex;
