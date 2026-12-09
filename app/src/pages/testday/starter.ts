@@ -101,6 +101,7 @@ export function starterChecklist(opModes: OpModeInfo[], configName: string | und
 export const STARTERS = [
   { id: 'testday', label: 'Test day', file: AUTO_NAMES[0] },
   { id: 'mechanisms', label: 'Mechanism bring-up', file: 'MECHANISM_BRING_UP.md' },
+  { id: 'selfCheck', label: 'Pre-match self-check', file: 'PRE_MATCH_SELF_CHECK.md' },
 ] as const;
 export type StarterId = (typeof STARTERS)[number]['id'];
 export const starterFile = (id: StarterId): string => STARTERS.find((s) => s.id === id)?.file ?? AUTO_NAMES[0];

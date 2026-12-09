@@ -1222,3 +1222,10 @@
   }
 }
 /* --- end dg-chips --- */
+
+/* --- dg-starter (item 11 S16): the starter picker on the welcome screen (DIAGNOSTICS-SPEC §4.8, C5) --- */
+.td-starters {
+  gap: var(--space-2, 8px);
+  min-width: 0;
+}
+/* --- end dg-starter --- */
