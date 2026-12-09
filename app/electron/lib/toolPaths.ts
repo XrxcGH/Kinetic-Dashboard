@@ -275,6 +275,24 @@ export function findAdb(probe: ToolProbe, sdk: string | null): string | null {
   return which(probe, 'adb');
 }
 
+/**
+ * Where Kinetic looks for adb and how to get it, in one paragraph (Settings > Network > Connect over, and the USB
+ * connection's error when adb is missing).  The same order as findAdb: the SDK's platform-tools, then PATH.
+ */
+export function adbHelpText(platform: string): string {
+  const sdk =
+    platform === 'win32'
+      ? 'ANDROID_HOME, ANDROID_SDK_ROOT, or %LOCALAPPDATA%\\Android\\Sdk'
+      : platform === 'darwin'
+        ? 'ANDROID_HOME, ANDROID_SDK_ROOT, or ~/Library/Android/sdk'
+        : 'ANDROID_HOME, ANDROID_SDK_ROOT, or ~/Android/Sdk';
+  const get =
+    platform === 'darwin'
+      ? 'Install Android Studio and open it once (it installs the platform-tools), or run brew install --cask android-platform-tools.'
+      : "Install Android Studio and open it once (it installs the platform-tools), or download Google's SDK Platform-Tools and add its folder to PATH.";
+  return `Kinetic looks for adb in the Android SDK's platform-tools folder (${sdk}), then on PATH. ${get} Then press Refresh in Settings > Network (restart Kinetic after changing PATH).`;
+}
+
 // ---------------------------------------------------------------- git
 
 /** Shown when the only git on a Mac is Apple's stub (running it would open the Command Line Tools installer). */

@@ -16,7 +16,7 @@
 //        [--browser PATH] [--capture FILE] [--compare FILE] [--parity] [--route NAME] [--settle MS]
 //
 // With neither --capture nor --compare, the capture runs and only prints its totals.  The capture sets the sim's
-// "Auto/Route" chooser to --route (default self_anchor_shoot_park) and "Auto/Alliance" to RED first, so the planned
+// "Auto/Route" chooser to --route (default shoot_and_park) and "Auto/Alliance" to RED first, so the planned
 // route is the same in every run; start the simulator fresh with no OpMode running (the robot then stands still).
 // Exit code 0 = equal (or capture only), 1 = a difference, 2 = could not run.
 import fs from 'node:fs';
@@ -44,7 +44,7 @@ const SIM = opt('sim', process.env.UI_AUDIT_SIM || 'ws://localhost:5810/ws');
 const CAPTURE = opt('capture', '');
 const COMPARE = opt('compare', '');
 const PARITY = flag('parity');
-const ROUTE = opt('route', 'self_anchor_shoot_park');
+const ROUTE = opt('route', 'shoot_and_park');
 const SETTLE_MS = parseInt(opt('settle', '900'), 10);
 const DO_CAPTURE = !!CAPTURE || !!COMPARE || !PARITY;
 const BROWSERS = [

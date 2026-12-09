@@ -22,8 +22,9 @@ export const MODEL_DEFAULTS: ShooterModel = {
   ticksPerRev: 28,
   gearRatio: 1,
   efficiency: 0.5,
-  launchAngleDeg: 68.5,
-  exitHeightIn: 5.975,
+  // Launch angle and exit height are placeholders: measure your own launcher.
+  launchAngleDeg: 60,
+  exitHeightIn: 12,
   targetHeightIn: 58.254,
   openingIn: 14.03,
   opening: 'vertical',

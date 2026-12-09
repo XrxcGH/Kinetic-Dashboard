@@ -39,8 +39,8 @@ A good place to set up and tune each mechanism before test day is the [Mechanism
 ## Work through it
 
 1. Click a step (or press **J** / **K** to move). The selected step has a purple outline; the next open step has a **next** badge.
-2. When a step names an OpMode in quotes or bold (for example **"Manual TeleOp"**), the step shows **INIT**, **START**, and **STOP** buttons for it.
-3. When a step quotes a telemetry caption (for example "Heading / pitch / roll (deg)"), the selected step shows its **live value**.
+2. When a step names an OpMode in quotes or bold (for example **"Driver TeleOp"**), the step shows **INIT**, **START**, and **STOP** buttons for it.
+3. When a step quotes a telemetry caption (for example "IMU yaw / pitch / roll (deg)"), the selected step shows its **live value**.
 4. Click **Capture values** to save the matching telemetry (or the whole telemetry screen) inside the step, with the time.
 5. Mark the result: **P** pass, **F** fail, **S** skip, **U** undo. After a pass or skip, the next open step is selected.
 6. Click **Add a note** for anything worth writing down.

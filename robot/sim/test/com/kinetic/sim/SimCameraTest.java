@@ -2,8 +2,8 @@ package com.kinetic.sim;
 
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.TopicStore;
-import com.kinetic.sim.BioBuzzConstants.Hardware;
-import com.kinetic.sim.BioBuzzConstants.Vision;
+import com.kinetic.sim.DemoConstants.Hardware;
+import com.kinetic.sim.DemoConstants.Vision;
 
 import org.junit.Test;
 
@@ -325,9 +325,9 @@ public class SimCameraTest {
         KineticSim sim = new KineticSim();
         sim.setUpSimCamera();
         // the RED start pose: the camera looks backward (+y) at the RED cell's four tags
-        double h = KineticSim.RED_START_H, camH = h + Math.toRadians(BioBuzzConstants.Vision.CAMERA_YAW_DEG);
-        double camX = KineticSim.RED_START_X + BioBuzzConstants.Vision.CAMERA_FORWARD_IN * Math.cos(h);
-        double camY = KineticSim.RED_START_Y + BioBuzzConstants.Vision.CAMERA_FORWARD_IN * Math.sin(h);
+        double h = KineticSim.RED_START_H, camH = h + Math.toRadians(DemoConstants.Vision.CAMERA_YAW_DEG);
+        double camX = KineticSim.RED_START_X + DemoConstants.Vision.CAMERA_FORWARD_IN * Math.cos(h);
+        double camY = KineticSim.RED_START_Y + DemoConstants.Vision.CAMERA_FORWARD_IN * Math.sin(h);
         sim.observeSimTags(camX, camY, camH);
         assertEquals(4, sim.simVisibleCount);
         boolean[] seen = new boolean[4];

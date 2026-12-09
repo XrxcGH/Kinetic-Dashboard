@@ -41,13 +41,13 @@ public final class RoutePlan {
 
     // ------------------------------------------------------------------------------------------------ plan
 
-    /** Title shown by the dashboard, for example "Self anchor, shoot, park". */
+    /** Title shown by the dashboard, for example "Shoot and park". */
     public RoutePlan name(String name) {
         this.name = name;
         return this;
     }
 
-    /** Machine id, for example "self_anchor_shoot_park". */
+    /** Machine id, for example "shoot_and_park". */
     public RoutePlan id(String id) {
         this.id = id;
         return this;

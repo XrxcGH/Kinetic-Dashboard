@@ -5,7 +5,7 @@ import com.kinetic.core.HubReader;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.PowerGuard;
 import com.kinetic.core.Topic;
-import com.kinetic.sim.BioBuzzConstants.Hardware;
+import com.kinetic.sim.DemoConstants.Hardware;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -121,9 +121,9 @@ public class SimTesterGuardTest {
     @Test
     public void powerVelocityAndStopRepliesAreTheRobotTesters() {
         // KineticDeviceTester's texts: "<name> <prop> = <value to 3 decimals>", and its stop reply
-        assertEquals("intakeMotor power = 0.500", cmd(Hardware.INTAKE_MOTOR, "power", 0.5));
-        assertEquals("intakeMotor power = -0.250", cmd(Hardware.INTAKE_MOTOR, "power", -0.25));
-        assertEquals("the reply echoes the value; the power sent is clamped", "intakeMotor power = 1.500",
+        assertEquals(Hardware.INTAKE_MOTOR + " power = 0.500", cmd(Hardware.INTAKE_MOTOR, "power", 0.5));
+        assertEquals(Hardware.INTAKE_MOTOR + " power = -0.250", cmd(Hardware.INTAKE_MOTOR, "power", -0.25));
+        assertEquals("the reply echoes the value; the power sent is clamped", Hardware.INTAKE_MOTOR + " power = 1.500",
                 cmd(Hardware.INTAKE_MOTOR, "power", 1.5));
         step(1);
         assertEquals(1.0, s.motors.get(Hardware.INTAKE_MOTOR)[0], 0);
@@ -196,7 +196,7 @@ public class SimTesterGuardTest {
         assertTrue(s.testerDisabled.contains(Hardware.INTAKE_MOTOR));
         assertEquals("the other motor keeps its command", 0.4, s.motors.get(Hardware.FLYWHEEL)[0], 0);
         assertEquals(t.message, topic("Tester/Fault"));
-        assertTrue(t.message, t.message.startsWith("Stopped intakeMotor: the hub flagged its current alert (8.0 A)."));
+        assertTrue(t.message, t.message.startsWith("Stopped " + Hardware.INTAKE_MOTOR + ": the hub flagged its current alert (8.0 A)."));
 
         assertEquals("refused while latched", t.message, refusal(Hardware.INTAKE_MOTOR, "power", 0.5));
         assertEquals(t.message, refusal(Hardware.FLYWHEEL, "velocity", 1000));
@@ -204,7 +204,7 @@ public class SimTesterGuardTest {
 
         s.simHubs.overCurrent = false;
         assertEquals("Clearing the fault", cmd(null, "clearFault", 0));
-        assertEquals("accepted while the clear is queued", "intakeMotor power = 0.500",
+        assertEquals("accepted while the clear is queued", Hardware.INTAKE_MOTOR + " power = 0.500",
                 cmd(Hardware.INTAKE_MOTOR, "power", 0.5));
         step(1);
         assertNull(trip());
@@ -236,8 +236,8 @@ public class SimTesterGuardTest {
         step(30);
         assertNull(trip());
         assertTrue(s.testerAlertArmed.isEmpty());
-        assertEquals(12.0, ((Number) topic("Tester/intakeMotor/peakA")).doubleValue(), 0);
-        assertEquals(12.0, ((Number) topic("Tester/intakeMotor/meanA")).doubleValue(), 0);
+        assertEquals(12.0, ((Number) topic("Tester/" + Hardware.INTAKE_MOTOR + "/peakA")).doubleValue(), 0);
+        assertEquals(12.0, ((Number) topic("Tester/" + Hardware.INTAKE_MOTOR + "/meanA")).doubleValue(), 0);
     }
 
     @Test

@@ -26,7 +26,7 @@ import { deg, fx, num, numArray, wrapDeg } from '../../lib/num';
 import { Icon, Tool } from '../../components/panelKit';
 import { prefersReducedMotion } from '../../lib/a11y';
 import {
-  asFieldFrame, fmt1, OdoUncertainty, parseRoutePlan, planSummary, poseSourceOf, poseTags, progressTopicName, resolveTagsTopic,
+  asFieldFrame, boxCenterAt, fmt1, footprintReach, OdoUncertainty, parseRoutePlan, planSummary, poseSourceOf, poseTags, progressTopicName, resolveTagsTopic,
   tagsFromValue, type PoseSource,
 } from '../../field/routePlan';
 import { drawLegend, mixColor, routeColors, tagGlyph, type RouteDrawInput, type RouteHit } from '../../field/routeDraw';
@@ -43,11 +43,11 @@ import { makeRouteSheetAdapter, type RouteSheetSource } from '../../components/e
 import type { SheetAdapter } from '../../components/export/types';
 import {
   displayFrameOf, FIELD_DEFAULTS, fieldOverlayTopics, fieldPoseTopics, fieldSizeOf, ghostCaptureAgeTopic, ghostReadoutText, ghostState, ghostValidTopic, keepOutAlliance,
-  keepOutsFit, inchesText, OVERLAY_LAYER_ROLES, overlayLayerLabel, overlayLayerPrefixes, overlayLayerShown, overlayPrefixOf, overlayTopicShown, resolveFieldConfig, robotSizeOf, tilesOf,
+  keepOutsFit, inchesText, OVERLAY_LAYER_ROLES, overlayLayerLabel, overlayLayerPrefixes, overlayLayerShown, overlayPrefixOf, overlayTopicShown, projectFootprint, resolveFieldConfig, robotSizeOf, tilesOf,
   toggleOverlayLayer, topicFrameOf, type FieldConfig, type ResolvedFieldConfig,
 } from './fieldConfig';
 import { CHIP, splitTools, type ToolSpec } from './fieldToolbar';
-import { FieldSettings, useCompareTopic } from './FieldSettings';
+import { FieldSettings, useAppRobotExtents, useCompareTopic } from './FieldSettings';
 import '../../components/panelKit.css';
 import './field.css';
 
@@ -246,9 +246,12 @@ function viewSheetSources(c: ResolvedFieldConfig, t: ViewTopics): { sources: Rou
   const pose = main ? numArray(st.values[main]) : undefined;
   if (main && pose && pose.length >= 2) {
     const frame = frameOfTopic(main);
-    const [x, y] = fromFrame(frame, S, pose[0], pose[1]);
+    const [px, py] = fromFrame(frame, S, pose[0], pose[1]);
+    const h = frameHeadingToPedro(frame, pose[2] ?? 0);
     const source = c.poseSource === 'off' ? 'unknown' : poseSourceOf(readTags(st, pose, c.tagsTopic));
-    robot = { x, y, h: frameHeadingToPedro(frame, pose[2] ?? 0), source };
+    // the sheet draws a centered box at (x, y): pass the box center, as the live Field does (off-center turning point)
+    const [x, y] = boxCenterAt(px, py, h, rs.center);
+    robot = { x, y, h, source };
   }
   // the same rule as the scene FieldView draws (keepOuts there)
   const project = useFieldProject.getState().project;
@@ -291,7 +294,8 @@ export function useFieldSheetExport(raw: FieldConfig): {
 } {
   const [appDefaults] = useFieldAppDefaults();
   const fp = useFieldProject();
-  const config = resolveFieldConfig(raw, appDefaults, fp.project?.robot);
+  const appExtents = useAppRobotExtents();
+  const config = resolveFieldConfig(raw, appDefaults, projectFootprint(fp.project), appExtents);
   const compareTopic = useCompareTopic(config.compareTopic, config.poseTopics);
   const rankedPoses = useRankedPoseTopics();
   const topicMap = useRobot((s) => s.topics);
@@ -346,7 +350,8 @@ export function FieldView({
   const [appDefaults] = useFieldAppDefaults();
   // The Auto Builder project (robot size and no-go areas), published by autobuilder/fieldBridge.ts
   const fp = useFieldProject();
-  const config = resolveFieldConfig(raw, appDefaults, fp.project?.robot);
+  const appExtents = useAppRobotExtents();
+  const config = resolveFieldConfig(raw, appDefaults, projectFootprint(fp.project), appExtents);
   // Every size below is in CSS px.  useElementSize measures screen px, which differ from CSS px only under the CSS
   // zoom fallback of the UI scale (a plain browser; the desktop app zooms the page itself and cssZoom is 1).  Dividing
   // it out keeps the layout thresholds, the drawing, and the label sizes the same as in the desktop app, where the
@@ -478,6 +483,10 @@ export function FieldView({
     const { read, RC, series } = colors;
     const disp = displayFrame();
     const rs = robotSizeOf(c, st, poses, allRouteTopics);
+    // Every robot-sized shape below is drawn at its pose point with rs.center (drawRobot's center): the box is shifted
+    // when the robot turns about an off-center point (Kinetic.setRobotExtents, or the project's tracking point), and
+    // the dot and the heading arrow stay on the pose.  Pedro inches and radians.
+    const center = rs.center;
     const tiles = tilesOf(c);
 
     // overlays (JSON text is parsed once per new value, not on every redraw)
@@ -705,6 +714,7 @@ export function FieldView({
         w: rs.w,
         l: rs.l,
         label: c.showLabels ? (g ? `${g} target` : 'Target') : undefined,
+        center,
         labelBelow: true,
         placer,
         labelPrio: 60,
@@ -761,6 +771,7 @@ export function FieldView({
             P,
             w: rs.w,
             l: rs.l,
+            center,
             ghost: true,
             label: c.showLabels ? 'start' : undefined,
             labelBelow: true,
@@ -788,7 +799,7 @@ export function FieldView({
       }
       shown.current.set(name, sh);
       if (i !== 0) {
-        drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, label: c.showLabels ? poseLabel(name) : undefined, placer, labelPrio: 90 });
+        drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, center, label: c.showLabels ? poseLabel(name) : undefined, placer, labelPrio: 90 });
         return;
       }
       mainShown = sh;
@@ -826,7 +837,8 @@ export function FieldView({
       if (k < 1 && !reduceMotion) animating = true;
       const drawColor = reduceMotion ? target : mixColor(ps.from, ps.to, k);
       const [rsx, rsy] = toScreen(v, sh.x, sh.y);
-      const halfDiag = Math.hypot(rs.w, rs.l) / 2;
+      // from the pose point to the farthest corner (half the diagonal for a centered box)
+      const halfDiag = footprintReach(rs);
       if (src === 'odometry') {
         // The ring sits outside the footprint by the uncertainty, so it is visible from the first inch.
         const rr = (halfDiag + odo.current.radiusIn(clk)) * v.scale;
@@ -869,6 +881,7 @@ export function FieldView({
         P,
         w: rs.w,
         l: rs.l,
+        center,
         dash: src === 'odometry' ? [6, 4] : undefined,
         fillAlpha: src === 'odometry' ? 0.12 : undefined,
         label: c.showLabels ? poseLabel(name) + (small ? '' : suffix) : undefined,
@@ -903,6 +916,7 @@ export function FieldView({
           P,
           w: rs.w,
           l: rs.l,
+          center,
           ghost: true,
           alpha: gs.alpha,
           label: c.showLabels ? poseLabel(cmpTopic) : undefined,

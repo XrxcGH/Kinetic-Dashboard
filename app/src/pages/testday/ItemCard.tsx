@@ -38,7 +38,7 @@ export const ItemCard = memo(function ItemCard({ item, result, selected, isNext,
     const own = phrases.map((p) => p.toLowerCase());
     const ownMatch = opModes.filter((o) => o.name.length >= 3 && own.includes(o.name.toLowerCase()));
     if (ownMatch.length) return ownMatch;
-    // The section heading names the OpMode for all its steps, quoted or not (e.g. "2.2 Manual TeleOp: drive ...").
+    // The section heading names the OpMode for all its steps, quoted or not (e.g. "2.2 Driver TeleOp: drive ...").
     const lower = quotedPhrases(context).map((p) => p.toLowerCase());
     const heading = context.toLowerCase();
     return opModes.filter(

@@ -42,7 +42,7 @@ function readChunks(bytes) {
 
 test('addPngText: tEXt chunks before IEND with valid CRCs; the image data is untouched', () => {
   const { png, raw } = samplePng();
-  const out = addPngText(png, { Title: 'Manual TeleOp controls', 'Creation Time': 'Tue, 01 Dec 2026 12:00:00 GMT' });
+  const out = addPngText(png, { Title: 'Driver TeleOp controls', 'Creation Time': 'Tue, 01 Dec 2026 12:00:00 GMT' });
   const chunks = readChunks(out);
   assert.deepEqual(
     chunks.map((c) => c.type),
@@ -60,7 +60,7 @@ test('addPngText: tEXt chunks before IEND with valid CRCs; the image data is unt
         return [c.data.subarray(0, i).toString('latin1'), c.data.subarray(i + 1).toString('latin1')];
       }),
   );
-  assert.deepEqual(texts, { Software: 'Kinetic', Title: 'Manual TeleOp controls', 'Creation Time': 'Tue, 01 Dec 2026 12:00:00 GMT' });
+  assert.deepEqual(texts, { Software: 'Kinetic', Title: 'Driver TeleOp controls', 'Creation Time': 'Tue, 01 Dec 2026 12:00:00 GMT' });
   // the pixels still decode to the same bytes, and the original prefix is unchanged
   const idat = chunks.find((c) => c.type === 'IDAT').data;
   assert.deepEqual(inflateSync(idat), raw);
@@ -89,7 +89,7 @@ test('addPngText: refuses bytes that are not a PNG', () => {
 });
 
 test('exportFileName: sanitized, joined with " - ", Windows-safe, and at most 120 characters', () => {
-  assert.equal(exportFileName(['Manual TeleOp controls', 'Team 12345'], 'png'), 'Manual TeleOp controls - Team 12345.png');
+  assert.equal(exportFileName(['Driver TeleOp controls', 'Team 12345'], 'png'), 'Driver TeleOp controls - Team 12345.png');
   assert.equal(exportFileName(['Red: left/right?', '', '  '], 'png'), 'Red left right.png');
   assert.equal(exportFileName(['..', '../../etc/passwd'], 'png'), 'etc passwd.png');
   assert.equal(exportFileName(['a..b...c'], 'csv'), 'a.b.c.csv');

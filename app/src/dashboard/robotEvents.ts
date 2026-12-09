@@ -32,8 +32,8 @@ export const TESTING_PATTERNS_KEY = 'testingPatterns';
 
 /**
  * Words that mark a test, tuning, or diagnostic OpMode.  They match whole words only, so "Contest Auto", "Fastest
- * Auto", "Deliver TeleOp", and "Checkpoint Auto" stay competition OpModes, while "Shooter Tuner", "00 Robot Check",
- * "Pinpoint Live", "DriveTest", and "Arm_Tests" are tests.
+ * Auto", "Deliver TeleOp", and "Checkpoint Auto" stay competition OpModes, while "Flywheel Tuner", "Hardware Check",
+ * "Odometry Live", "DriveTest", and "Arm_Tests" are tests.
  */
 export const DEFAULT_TESTING_PATTERNS: TestingPatterns = {
   groups: ['Test', 'Testing', 'Diagnostic', 'Tuning', 'Kinetic'],

@@ -14,7 +14,7 @@ import type { AllianceId, LaunchRule, ResultVocab, SeasonPack } from '@shared/se
 import { parseZoneRef } from '../../shared/season.ts';
 import { footprintCorners, pointInPolygon, pointPolyDist, polyPolyDist, segDist, shapePolygon } from '../autobuilder/math/collision.ts';
 import { resolveZone, type FieldZone } from '../field/presets/index.ts';
-import { robotSizeFromMeta, type FieldFrame } from '../field/routePlan.ts';
+import { footprintFromExtents, robotSizeFromMeta, type FieldFrame, type RobotExtents, type RobotFootprint } from '../field/routePlan.ts';
 
 /** Inches. Touching a zone's edge counts as in (tape lines belong to their zone). */
 const EDGE_EPS_IN = 1e-6;
@@ -82,20 +82,39 @@ export function launchRuleFor(pack: SeasonPack | null | undefined, achievement: 
 }
 
 /**
- * The robot outline to use, first found wins: the pose topic's meta (`Kinetic.setRobotSize`), the project's robot, then
- * the app settings. Null when none gives a positive size.
+ * A legality robot from a box around the pose point (routePlan's RobotFootprint: `center` = the box center from the pose
+ * point, forward and left): the same box with the pose point as the tracking offset (the pose point from the box
+ * center, which is minus `center`).
+ */
+export function legalityRobotOf(fp: RobotFootprint): LegalityRobot {
+  const out: LegalityRobot = { widthIn: fp.w, lengthIn: fp.l };
+  if (fp.center) out.trackingOffset = { xIn: 0 - fp.center[0], yIn: 0 - fp.center[1] };
+  return out;
+}
+
+/**
+ * The robot outline to use, first found wins: the pose topic's meta (`Kinetic.setRobotSize`, or
+ * `Kinetic.setRobotExtents` with its off-center turning point), the project's robot (around its tracking point), then
+ * the app settings (around the per-side distances of Settings > Project > Field and robot, when given and they add up
+ * to its size). Null when none gives a positive size.
  */
 export function robotForLegality(
   meta: Record<string, unknown> | null | undefined,
   project?: Pick<KRobotConfig, 'widthIn' | 'lengthIn' | 'bumperIn' | 'trackingOffset'> | null,
-  settings?: { widthIn: number; lengthIn: number } | null,
+  settings?: { widthIn: number; lengthIn: number; extents?: RobotExtents | null } | null,
 ): LegalityRobot | null {
   const m = robotSizeFromMeta(meta);
-  if (m) return { widthIn: m.w, lengthIn: m.l };
+  if (m) return legalityRobotOf(m);
   const ok = (r: { widthIn: number; lengthIn: number } | null | undefined) =>
     !!r && Number.isFinite(r.widthIn) && Number.isFinite(r.lengthIn) && r.widthIn > 0 && r.lengthIn > 0;
   if (project && ok(project)) return { widthIn: project.widthIn, lengthIn: project.lengthIn, bumperIn: project.bumperIn, trackingOffset: project.trackingOffset };
-  if (settings && ok(settings)) return { widthIn: settings.widthIn, lengthIn: settings.lengthIn };
+  if (settings && ok(settings)) {
+    const e = settings.extents;
+    if (e && Math.abs(e.left + e.right - settings.widthIn) < 0.01 && Math.abs(e.front + e.rear - settings.lengthIn) < 0.01) {
+      return legalityRobotOf({ ...footprintFromExtents(e), w: settings.widthIn, l: settings.lengthIn });
+    }
+    return { widthIn: settings.widthIn, lengthIn: settings.lengthIn };
+  }
   return null;
 }
 

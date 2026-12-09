@@ -33,7 +33,7 @@ let M = null;
 /** Stand-ins for the desktop-only modules (the IPC bridge, the robot store, toasts, and the project readers). */
 const STUBS = [
   [/[\\/]lib[\\/]ipc(\.ts)?$/, "export const isElectron = false; export const native = {}; export function onNative() { return () => {}; } export function ipcErrorText(e) { return String(e && e.message || e); }"],
-  [/[\\/]robot[\\/]store(\.ts)?$/, 'export function useRobot() { return undefined; } export function robotRequestsBlocked() { return false; }'],
+  [/[\\/]robot[\\/]store(\.ts)?$/, 'export function useRobot() { return undefined; } export function robotRequestsBlocked() { return false; } export function robotEndpointAt(host, port) { return { host: host.trim(), port }; }'],
   [/[\\/]components[\\/]toast(\.tsx)?$/, 'export const toasts = []; export function notify(text, kind) { toasts.push({ text, kind }); return toasts.length; }'],
   [/^\.[\\/]driveData$/, 'export function useTargets() { return []; }'],
 ];

@@ -150,3 +150,19 @@ span.mt-line {
   text-align: right;
   white-space: nowrap;
 }
+
+/* No camera pose from the robot: the state and Show me how, side by side while they fit, else stacked. */
+.mt-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  min-width: 0;
+}
+.mt-empty > .sp-inline-state {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.mt-empty > .btn {
+  flex: none;
+}

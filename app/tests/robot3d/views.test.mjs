@@ -63,12 +63,12 @@ test('driver-station view: looks at the field middle on the tile top; Auto takes
 
 // --- robot views --------------------------------------------------------------------------------------------------
 
-// The red start pose of verified.md (Pedro 57.924, 9.77, heading -90 deg: facing the audience, world +Z), and the same
+// The red start pose (Pedro 57.924, 9.0, heading -90 deg: facing the audience, world +Z), and the same
 // pose in ftc numbers from routePlan.
-const RED_START_PEDRO = { x: 57.924, y: 9.77, heading: -Math.PI / 2 };
+const RED_START_PEDRO = { x: 57.924, y: 9.0, heading: -Math.PI / 2 };
 const [fx, fy] = pedroPointToFrame('ftc', S, RED_START_PEDRO.x, RED_START_PEDRO.y);
 const RED_START_FTC = { x: fx, y: fy, heading: pedroHeadingToFrame('ftc', RED_START_PEDRO.heading) };
-const ROBOT_WORLD = [-0.32385, 0, 1.5469616];
+const ROBOT_WORLD = [-0.32385, 0, 1.5665196];
 
 test('Follow: behind the robot and turning with it, the same in both frames', () => {
   const o = { distance: 1.5, azimuth: 0, elevation: 20 * DEG };
@@ -93,11 +93,11 @@ test('Orbit robot: centered 6 in up on the robot, not turning with it', () => {
 test('Robot camera: the camera POI on the robot, its FOV, in both frames; the field override wins', () => {
   const poi = { ...newPoi('cam1', 'camera'), xIn: 6, yIn: 0, zIn: 10, yawDeg: 0, pitchDeg: 0, rollDeg: 0 };
   poi.camera = { hfovDeg: 54.5, vfovDeg: 42, resolution: [640, 480] };
-  // Hand: 6 in ahead of the red start pose is Pedro (57.924, 3.77), 10 in up: world (-0.32385, 0.254, 1.6993616), facing +Z.
+  // Hand: 6 in ahead of the red start pose is Pedro (57.924, 3.0), 10 in up: world (-0.32385, 0.254, 1.7189196), facing +Z.
   for (const robot of [{ pose: RED_START_PEDRO, frame: 'pedro' }, { pose: RED_START_FTC, frame: 'ftc' }]) {
     const p = fixedCameraPose(S, { robot, poi }, 50);
-    nearVec(p.eye, [-0.32385, 0.254, 1.6993616], 1e-9, `${robot.frame} eye`);
-    nearVec(p.target, [-0.32385, 0.254, 2.6993616], 1e-9, `${robot.frame} look`);
+    nearVec(p.eye, [-0.32385, 0.254, 1.7189196], 1e-9, `${robot.frame} eye`);
+    nearVec(p.target, [-0.32385, 0.254, 2.7189196], 1e-9, `${robot.frame} look`);
     nearVec(p.up, [0, 1, 0], 1e-9, `${robot.frame} up`);
     assert.equal(p.fovDeg, 42);
   }

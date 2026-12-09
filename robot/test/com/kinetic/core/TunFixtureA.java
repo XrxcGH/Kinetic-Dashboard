@@ -22,7 +22,7 @@ public class TunFixtureA {
     public static long[] LA = {1L};
     public static boolean[] BA = {true};
     public static String[] SA = {"a"};
-    public static final double[][] TABLE = {{30, 1150}, {39, 1200}};
+    public static final double[][] TABLE = {{24, 1000}, {36, 1150}};
     public static int[][] IT = {{1, 2}};
     public static final int CONST = 7;
     public static final String NAME = "motor";

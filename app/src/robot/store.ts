@@ -30,6 +30,9 @@ import {
   rememberHost,
 } from './competitionStatus';
 import { HELLO_WAIT_MS, isKineticHello, portCandidates, portsText, rememberedPort, rememberPort, ROBOT_PORTS_KEY } from './portProbe';
+import type { ConnectOver } from '../../shared/ipc.ts';
+import { autoNeedsStatus, chooseLink, robotUrlVia, routeRobot, usbForwardPorts, usbLinkTip, wifiFailureHint, type RobotLink } from './link';
+import { usbBridge, usbLinkAvailable } from './usbBridge';
 
 export type ConnStatus = 'disconnected' | 'connecting' | 'connected';
 
@@ -60,11 +63,16 @@ export const RC_CONSOLE_PORT = 8080;
 function whereText(h: string, ports: number[]) {
   return ports.length === 1 ? `ws://${h}:${ports[0]}/ws` : `${h} (${portsText(ports)})`;
 }
-function unreachableText(h: string, ports: number[]) {
+/**
+ * Why nothing answered.  Over USB: the device and the ports.  On Wi-Fi: `netHint` (robot/link.ts wifiFailureHint: which
+ * laptop adapter is on the robot network, or that none is) replaces the question about the robot Wi-Fi when known.
+ */
+function unreachableText(h: string, ports: number[], link?: RobotLink | null, netHint?: string | null) {
+  const lib = 'The robot also needs the Kinetic robot library in its code (Help: Put Kinetic in your robot code).';
+  if (link?.kind === 'usb') return `Cannot reach Kinetic ${usbLinkTip(link)} on ${portsText(ports)}. Is the robot app running? ${lib}`;
   return isLocalHost(h)
     ? `Cannot reach ${whereText(h, ports)}. Is the simulator running on this laptop?`
-    : `Cannot reach ${whereText(h, ports)}. Is the laptop on the robot Wi-Fi and the robot app running? ` +
-        'The robot also needs the Kinetic robot library in its code (Help: Put Kinetic in your robot code).';
+    : `Cannot reach ${whereText(h, ports)}. ${netHint ?? 'Is the laptop on the robot Wi-Fi and the robot app running?'} ${lib}`;
 }
 function noLibraryText(h: string, ports: number[]) {
   return (
@@ -97,6 +105,15 @@ export interface RobotStore {
    * "connect".  Reset by a successful connection or a new address.
    */
   noLibrary: boolean;
+  /** Settings > Network > Connect over (saved with the connection). */
+  connectOver: ConnectOver;
+  /** The USB device picked for Connect over: USB cable; null = the only one plugged in. */
+  usbSerial: string | null;
+  /**
+   * The route of the current (or last) connection attempt: Wi-Fi at `host`, or USB through adb forwards to 127.0.0.1.
+   * null before the first attempt.  Robot URLs go through it (robotUrl, robotEndpoint, robotHttpUrl).
+   */
+  link: RobotLink | null;
   latencyMs: number | null;
   connectedSince: number | null;
   hello: HelloMsg | null;
@@ -146,6 +163,12 @@ export interface RobotStore {
   connect(host?: string, port?: number | null): void;
   /** Saves the robot server's port settings on the robot (the serverConfig command); used after the robot app restarts. */
   setServerConfig(cfg: ServerConfigInfo): Promise<ResultMsg>;
+  /**
+   * Settings > Network > Connect over: Automatic (USB when exactly one Control Hub is plugged in, else the address),
+   * Wi-Fi, or USB cable (`usbSerial`: the device picked, null = the only one).  Saved with the connection; reconnects
+   * when connected or connecting.  Leaving USB removes Kinetic's adb forwards.
+   */
+  setConnectOver(over: ConnectOver, usbSerial?: string | null): void;
   disconnect(): void;
   setAutoReconnect(on: boolean): void;
   send(msg: ClientMsg): boolean;
@@ -283,10 +306,90 @@ export function rememberCompetitionHost(host: string): void {
   writeJSON(COMPETITION_HOSTS_KEY, rememberHost(readJSON<unknown>(COMPETITION_HOSTS_KEY, []), host));
 }
 
+/** A URL on the Kinetic server (the connected port), over the current route (USB forwards or the robot address). */
 export function robotHttpUrl(path: string): string {
-  const { host, port } = useRobot.getState();
-  if (/^https?:\/\//.test(path)) return path;
-  return `http://${host}:${port}${path.startsWith('/') ? '' : '/'}${path}`;
+  const s = useRobot.getState();
+  if (/^https?:\/\//.test(path)) return routeRobotUrl(path, s);
+  return robotUrlVia(s.link, s.host, s.port, path);
+}
+
+/**
+ * A full URL as reached now: one on the robot address (a camera URL the robot sent, a custom URL typed with the
+ * robot's address) goes through the USB forward of its port; any other URL is returned as it is.
+ */
+export function routeRobotUrl(url: string, s: Pick<RobotStore, 'host' | 'link'> = useRobot.getState()): string {
+  if (s.link?.kind !== 'usb') return url;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return url;
+  }
+  if (u.hostname.replace(/^\[|\]$/g, '') !== s.host.replace(/^\[|\]$/g, '')) return url;
+  const port = u.port ? Number(u.port) : u.protocol === 'https:' ? 443 : 80;
+  return robotUrl(port, `${u.pathname}${u.search}${u.hash}`, u.protocol.replace(/:$/, ''), s);
+}
+
+/**
+ * A URL on any robot port ("http://192.168.43.1:8080/", or "http://127.0.0.1:53121/" over USB).  Every page that opens
+ * a robot web page, stream, or REST endpoint builds it here.  Over USB a port with no forward yet gets one (ensureRobotPort)
+ * and the URL is the robot address until it exists; the store change re-renders useRobotUrl readers.
+ */
+export function robotUrl(port: number, path = '/', scheme = 'http', s: Pick<RobotStore, 'host' | 'link'> = useRobot.getState()): string {
+  ensureRobotPort(port, s);
+  return robotUrlVia(s.link, s.host, port, path, scheme);
+}
+
+/** Where robot port `port` is reached now, for main-process calls that take a host and a port (downloads, tuners). */
+export function robotEndpoint(port: number, s: Pick<RobotStore, 'host' | 'link'> = useRobot.getState()): { host: string; port: number } {
+  ensureRobotPort(port, s);
+  const r = routeRobot(s.link, s.host, port);
+  return { host: r.host, port: r.port };
+}
+
+/**
+ * robotEndpoint for an address typed on a page (Drive Tuning's Road Runner import and Pedro bridge): the robot address
+ * goes through the route (the USB forward of `port`); any other address is used as typed.
+ */
+export function robotEndpointAt(host: string, port: number, s: Pick<RobotStore, 'host' | 'link'> = useRobot.getState()): { host: string; port: number } {
+  const h = host.trim();
+  return h === s.host.trim() ? robotEndpoint(port, s) : { host: h, port };
+}
+
+/**
+ * The Kinetic server for main-process downloads (robot code, log files): its host and port over the current route, and
+ * rcPort, where the same host reaches the Robot Controller console (the "library is missing" check after a failed
+ * download), or 0 when it does not (the console's port has no forward yet), so that check is skipped.
+ */
+export function robotServerEndpoint(s: Pick<RobotStore, 'host' | 'link' | 'port'> = useRobot.getState()): { host: string; port: number; rcPort: number } {
+  const ep = robotEndpoint(s.port, s);
+  const rc = robotEndpoint(RC_CONSOLE_PORT, s);
+  return { ...ep, rcPort: rc.host === ep.host ? rc.port : 0 };
+}
+
+/** robotUrl as a hook: re-renders when the address or the route changes. */
+export function useRobotUrl(port: number, path = '/', scheme = 'http'): string {
+  const host = useRobot((s) => s.host);
+  const link = useRobot((s) => s.link);
+  return robotUrl(port, path, scheme, { host, link });
+}
+
+const ensuring = new Set<string>();
+/** Over a USB link, forwards robot port `port` when it has no forward yet (a camera's custom port, say). */
+export function ensureRobotPort(port: number, s: Pick<RobotStore, 'link'> = useRobot.getState()): void {
+  const link = s.link;
+  if (link?.kind !== 'usb' || link.ports[port] != null || !Number.isInteger(port) || port < 1 || port > 65535) return;
+  const key = `${link.serial}:${port}`;
+  if (ensuring.has(key)) return;
+  ensuring.add(key);
+  void usbBridge
+    .open(link.serial, [port], false)
+    .then((info) => {
+      const now = useRobot.getState().link;
+      if (now?.kind === 'usb' && now.serial === info.serial) useRobot.setState({ link: { ...now, ports: { ...now.ports, ...info.ports } } });
+    })
+    .catch(() => undefined)
+    .finally(() => setTimeout(() => ensuring.delete(key), 5000));
 }
 
 const MAX_LOGS = 3000;
@@ -328,18 +431,26 @@ const CONNECTION_KEY = 'kinetic.connection';
  * The saved connection, {host, port, auto}.  A record from before the fallback port has no `auto`: it is automatic
  * when its port is DEFAULT_PORT (the user typed none) and a typed port otherwise.
  */
-function loadSaved(): { host: string; port: number; auto: boolean } {
+function loadSaved(): { host: string; port: number; auto: boolean; over: ConnectOver; serial: string | null } {
   const s = readJSON<Record<string, unknown> | null>(CONNECTION_KEY, null);
-  if (!s || typeof s !== 'object') return { host: DEFAULT_ROBOT_HOST, port: DEFAULT_PORT, auto: true };
+  if (!s || typeof s !== 'object') return { host: DEFAULT_ROBOT_HOST, port: DEFAULT_PORT, auto: true, over: 'auto', serial: null };
   const port = typeof s.port === 'number' && Number.isInteger(s.port) && s.port > 0 && s.port < 65536 ? s.port : DEFAULT_PORT;
   return {
     host: typeof s.host === 'string' && s.host.trim() ? s.host : DEFAULT_ROBOT_HOST,
     port,
     auto: typeof s.auto === 'boolean' ? s.auto : port === DEFAULT_PORT,
+    // A record from before Connect over: Automatic.
+    over: s.over === 'wifi' || s.over === 'usb' ? s.over : 'auto',
+    serial: typeof s.serial === 'string' && s.serial ? s.serial : null,
   };
 }
 
 export const useRobot = create<RobotStore>((set, get) => {
+  function saveConnection(h: string, p: number, auto: boolean) {
+    const s = get();
+    writeJSON(CONNECTION_KEY, { host: h, port: p, auto, over: s.connectOver, serial: s.usbSerial });
+  }
+
   function flushValues() {
     flushScheduled = false;
     if (!pendingValues) return;
@@ -545,15 +656,18 @@ export const useRobot = create<RobotStore>((set, get) => {
       return;
     }
     const s = get();
+    const link = s.link;
     const known = s.noLibrary && probeHost === h;
-    set({ lastError: known ? noLibraryText(h, ports) : unreachableText(h, ports) });
+    set({ lastError: known ? noLibraryText(h, ports) : unreachableText(h, ports, link, netHintFor(h, link)) });
+    // On Wi-Fi in the desktop app: which laptop adapter is on the robot network (or that none is), for the message.
+    if (!known && link?.kind !== 'usb') refreshNetHint(h, ports);
     // The simulator and other local servers are not Robot Controllers (and port 8080 may be anything there).
     if (isLocalHost(h) || probing || robotRequestsBlocked(s) || (probeHost === h && Date.now() - probeAt < 10_000)) return;
     if (probeHost !== h) rcUpSince = null;
     probing = true;
     probeHost = h;
     probeAt = Date.now();
-    void fetch(`http://${h}:${RC_CONSOLE_PORT}/`, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(2500) })
+    void fetch(robotUrlVia(link, h, RC_CONSOLE_PORT, '/'), { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(2500) })
       .then(
         () => true, // an opaque response still means something answered
         () => false,
@@ -566,8 +680,78 @@ export const useRobot = create<RobotStore>((set, get) => {
         else rcUpSince ??= Date.now();
         const settle = connectedHosts.has(h) ? 60_000 : 20_000;
         const noLib = up && rcUpSince != null && Date.now() - rcUpSince >= settle;
-        set({ noLibrary: noLib, lastError: noLib ? noLibraryText(h, ports) : unreachableText(h, ports) });
+        const l = get().link;
+        set({ noLibrary: noLib, lastError: noLib ? noLibraryText(h, ports) : unreachableText(h, ports, l, netHintFor(h, l)) });
       });
+  }
+
+  // ---- The robot network (two networks at once): the laptop adapters, read at most every 5 s while Wi-Fi fails.
+  let netAdapters: { at: number; host: string; hint: string | null } | null = null;
+  let netReading = false;
+  function netHintFor(h: string, link: RobotLink | null): string | null {
+    if (link?.kind === 'usb' || !netAdapters || netAdapters.host !== h) return null;
+    return netAdapters.hint;
+  }
+  function refreshNetHint(h: string, ports: number[]) {
+    if (!usbLinkAvailable() || isLocalHost(h) || netReading || (netAdapters?.host === h && Date.now() - netAdapters.at < 5000)) return;
+    netReading = true;
+    void usbBridge
+      .adapters()
+      .then((list) => {
+        const hint = wifiFailureHint(list, h);
+        const changed = netAdapters?.host !== h || netAdapters.hint !== hint;
+        netAdapters = { at: Date.now(), host: h, hint };
+        const now = get();
+        if (!changed || now.status === 'connected' || now.host !== h || now.noLibrary || now.link?.kind === 'usb') return;
+        if (now.lastError && now.lastError.startsWith('Cannot reach')) set({ lastError: unreachableText(h, ports, now.link, hint) });
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        netReading = false;
+      });
+  }
+
+  // ---- The route (Settings > Network > Connect over).  Each connect() bumps linkGen; an answer for an older one is dropped.
+  let linkGen = 0;
+  /** Picks the route, then opens the socket on it.  Synchronous when no adb answer is needed (Wi-Fi, the browser build). */
+  function startLink(h: string, ports: number[]) {
+    const gen = ++linkGen;
+    const s = get();
+    const desktop = usbLinkAvailable();
+    const stale = () => gen !== linkGen || replayActive || get().competitionLocal;
+    const fail = (message: string) => {
+      if (stale()) return;
+      set({ status: 'disconnected', lastError: message, connectedSince: null });
+      // A USB cable plugged in again is found by the next attempt, a few seconds later.
+      scheduleReconnect();
+    };
+    const go = (link: RobotLink) => {
+      if (stale()) return;
+      if (link.kind === 'wifi' && s.link?.kind === 'usb') void usbBridge.close().catch(() => undefined);
+      set({ link });
+      openSocket(h, ports, 0);
+    };
+    const openUsb = (serial: string | null, hubOnly: boolean, orWifi: boolean) =>
+      usbBridge.open(serial, usbForwardPorts(ports), hubOnly).then(
+        (info) => go({ kind: 'usb', serial: info.serial, model: info.model, ports: info.ports }),
+        (e) => (orWifi ? go({ kind: 'wifi' }) : fail(e instanceof Error ? e.message : String(e))),
+      );
+    if (autoNeedsStatus(s.connectOver, desktop, h)) {
+      void usbBridge.status().then(
+        (status) => {
+          if (stale()) return;
+          const plan = chooseLink('auto', { desktop, host: h, status });
+          if (plan.kind === 'usb') void openUsb(plan.serial, true, true);
+          else go({ kind: 'wifi' });
+        },
+        () => go({ kind: 'wifi' }),
+      );
+      return;
+    }
+    const plan = chooseLink(s.connectOver, { desktop, host: h, serial: s.usbSerial });
+    if (plan.kind === 'error') fail(plan.message);
+    else if (plan.kind === 'usb') void openUsb(plan.serial, plan.hubOnly, false);
+    else go({ kind: 'wifi' });
   }
 
   function scheduleReconnect() {
@@ -685,7 +869,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     let kinetic = false;
     let sock: WebSocket;
     try {
-      sock = new WebSocket(`ws://${h}:${p}/ws`);
+      sock = new WebSocket(robotUrlVia(get().link, h, p, '/ws', 'ws'));
     } catch (e) {
       if (!last) {
         openSocket(h, ports, i + 1);
@@ -737,7 +921,7 @@ export const useRobot = create<RobotStore>((set, get) => {
           kinetic = true;
           // The port that answered for this address is tried first next time.
           writeJSON(ROBOT_PORTS_KEY, rememberPort(readJSON<unknown>(ROBOT_PORTS_KEY, {}), h, p));
-          writeJSON(CONNECTION_KEY, { host: h, port: p, auto: get().portAuto });
+          saveConnection(h, p, get().portAuto);
           if (!last) {
             clearHelloTimer();
             markConnected(h);
@@ -870,6 +1054,9 @@ export const useRobot = create<RobotStore>((set, get) => {
     host: saved.host,
     port: saved.port,
     portAuto: saved.auto,
+    connectOver: saved.over,
+    usbSerial: saved.serial,
+    link: null,
     status: 'disconnected',
     autoReconnect: true,
     lastError: null,
@@ -909,7 +1096,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       const p = ports[0];
       // Competition mode (the app setting): no robot connection at all.  The address is kept; no reconnect is scheduled.
       if (get().competitionLocal) {
-        writeJSON(CONNECTION_KEY, { host: h, port: p, auto });
+        saveConnection(h, p, auto);
         if (h !== get().host) set({ noLibrary: false, competitionRobot: null });
         set({ host: h, port: p, portAuto: auto });
         if (!replayActive) {
@@ -920,7 +1107,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       }
       // Connecting to a robot ends any replay.
       if (replayActive) stopReplay(false);
-      writeJSON(CONNECTION_KEY, { host: h, port: p, auto });
+      saveConnection(h, p, auto);
       if (ws) {
         ws.onclose = null;
         ws.close();
@@ -930,7 +1117,21 @@ export const useRobot = create<RobotStore>((set, get) => {
       if (h !== get().host) set({ noLibrary: false });
       // Every connect() is the user's (the reconnect loop pauses after the robot's competition message), so it clears it.
       set({ host: h, port: p, portAuto: auto, status: 'connecting', autoReconnect: true, topicsListed: false, competitionRobot: null });
-      openSocket(h, ports, 0);
+      startLink(h, ports);
+    },
+
+    setConnectOver(over, usbSerial) {
+      const s = get();
+      const serial = usbSerial === undefined ? s.usbSerial : usbSerial || null;
+      if (over === s.connectOver && serial === s.usbSerial) return;
+      set({ connectOver: over, usbSerial: serial });
+      saveConnection(s.host, s.port, s.portAuto);
+      // Leaving USB: Kinetic's forwards go now (other programs' forwards stay).
+      if (over === 'wifi' && s.link?.kind === 'usb') {
+        void usbBridge.close().catch(() => undefined);
+        set({ link: { kind: 'wifi' } });
+      }
+      if (!replayActive && !s.competitionLocal && (s.status !== 'disconnected' || s.autoReconnect)) get().connect();
     },
 
     setServerConfig(cfg) {
@@ -939,6 +1140,7 @@ export const useRobot = create<RobotStore>((set, get) => {
 
     disconnect() {
       if (replayActive) stopReplay(false);
+      linkGen++;
       set({ autoReconnect: false });
       if (reconnectTimer != null) {
         clearTimeout(reconnectTimer);
@@ -1013,7 +1215,12 @@ export const useRobot = create<RobotStore>((set, get) => {
       if (v === get().competitionLocal) return;
       set({ competitionLocal: v });
       if (v) {
-        // On: drop the robot connection now (a replay reads a file and keeps going).
+        // On: drop the robot connection now (a replay reads a file and keeps going), and Kinetic's USB forwards with it.
+        linkGen++;
+        if (get().link?.kind === 'usb') {
+          void usbBridge.close().catch(() => undefined);
+          set({ link: null });
+        }
         if (!replayActive) {
           closeSocketQuietly();
           set({ status: 'disconnected', connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false, lastError: COMPETITION_LOCAL_ERROR });

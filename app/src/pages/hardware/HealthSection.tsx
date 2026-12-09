@@ -6,7 +6,7 @@
 // data-slot="r503" is for PRACTICE-MATCH-SPEC's R503 actuator note.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DIAG_TOPICS } from '@shared/protocol';
-import { RC_CONSOLE_PORT, useRobot } from '../../robot/store';
+import { RC_CONSOLE_PORT, robotUrl, useRobot } from '../../robot/store';
 import { activeOpModeName } from '../../robot/selectors';
 import { isLocalHost } from '../../robot/competitionStatus';
 import { useDiagFaults } from '../../robot/diagFaults';
@@ -103,7 +103,8 @@ function HubsCard() {
   const off = bulkOffHubs(rows);
   const connected = status === 'connected' && source === 'live';
   const diag = !!hello?.features.diag;
-  const wifi = connected && !isLocalHost(host) && !hello?.robot.sim;
+  // A real robot (not the simulator): over Wi-Fi or a USB cable, robotUrl reaches its console.
+  const realRobot = connected && !isLocalHost(host) && !hello?.robot.sim;
   const parts = versionParts(hello, configName);
 
   return (
@@ -120,8 +121,8 @@ function HubsCard() {
                 label="Live hub readings"
                 title="Read the hubs once a second while this card is on screen (about three hub commands per hub each second)"
               />
-              {wifi && (
-                <button type="button" className="btn small" onClick={() => openExternal(`http://${host}:${RC_CONSOLE_PORT}`, (e) => notify(String(e), 'err'))}>
+              {realRobot && (
+                <button type="button" className="btn small" onClick={() => openExternal(robotUrl(RC_CONSOLE_PORT), (e) => notify(String(e), 'err'))}>
                   <Icon name="external" size={14} /> Open Robot Controller console
                 </button>
               )}

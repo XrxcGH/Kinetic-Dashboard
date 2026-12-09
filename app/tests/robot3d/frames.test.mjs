@@ -54,47 +54,47 @@ function nearVec(actual, expected, eps = 1e-9, msg = '') {
   expected.forEach((e, i) => near(actual[i], e, eps, `${msg}[${i}]`));
 }
 
-// A back-mounted camera: 3.655 in behind the tracking point, centered, 14.25 in up, facing backward (yaw 180), tilted
-// 40 degrees up. The red start pose (57.924, 9.77, -90 deg) faces the audience wall, so the camera looks at the red goal.
-const camera = { name: 'Camera', xIn: -3.655, yIn: 0, zIn: 14.25, yawDeg: 180, pitchDeg: 40, rollDeg: 0 };
-const redStart = { x: 57.924, y: 9.77, headingRad: -90 * D };
+// A back-mounted camera: 4 in behind the tracking point, centered, 12 in up, facing backward (yaw 180), tilted
+// 30 degrees up. The red start pose (57.924, 9.0, -90 deg) faces the audience wall, so the camera looks at the red goal.
+const camera = { name: 'Camera', xIn: -4, yIn: 0, zIn: 12, yawDeg: 180, pitchDeg: 30, rollDeg: 0 };
+const redStart = { x: 57.924, y: 9.0, headingRad: -90 * D };
 
-test('hand case: the back camera at the red start pose lands at (57.924, 13.425, 14.25) in pedro', () => {
+test('hand case: the back camera at the red start pose lands at (57.924, 13.0, 12) in pedro', () => {
   const f = poiToField(camera, redStart, pedroCtx);
   near(f.xIn, 57.924, 1e-9, 'x');
-  near(f.yIn, 13.425, 1e-9, 'y');
-  near(f.zIn, 14.25, 1e-12, 'z');
+  near(f.yIn, 13.0, 1e-9, 'y');
+  near(f.zIn, 12, 1e-12, 'z');
   near(f.yawDeg, 90, 1e-9, 'field yaw (-90 + 180)');
-  near(f.pitchDeg, 40, 1e-9, 'pitch');
+  near(f.pitchDeg, 30, 1e-9, 'pitch');
   near(f.rollDeg, 0, 1e-9, 'roll');
-  // It looks along +y (toward the goal) and up: (0, cos 40, sin 40).
-  nearVec(f.direction, [0, Math.cos(40 * D), Math.sin(40 * D)], 1e-9, 'direction');
+  // It looks along +y (toward the goal) and up: (0, cos 30, sin 30).
+  nearVec(f.direction, [0, Math.cos(30 * D), Math.sin(30 * D)], 1e-9, 'direction');
   // The plain point helper agrees.
-  nearVec(robotPointToField([camera.xIn, camera.yIn, camera.zIn], redStart, pedroCtx), [57.924, 13.425, 14.25], 1e-9);
+  nearVec(robotPointToField([camera.xIn, camera.yIn, camera.zIn], redStart, pedroCtx), [57.924, 13.0, 12], 1e-9);
 });
 
 test('hand case in the ftc frame (C13): the same pose given in ftc lands on the same pedro point', () => {
-  // pedro (57.924, 9.77, -90 deg) in ftc with S = 144: x = 72 - 9.77 = 62.23, y = 57.924 - 72 = -14.076, heading 0.
-  const ftcPose = { x: 62.23, y: -14.076, headingRad: 0 };
-  const [px, py] = routePlan.pedroPointToFrame('ftc', S, 57.924, 9.77);
-  near(px, 62.23, 1e-9);
+  // pedro (57.924, 9.0, -90 deg) in ftc with S = 144: x = 72 - 9.0 = 63.0, y = 57.924 - 72 = -14.076, heading 0.
+  const ftcPose = { x: 63.0, y: -14.076, headingRad: 0 };
+  const [px, py] = routePlan.pedroPointToFrame('ftc', S, 57.924, 9.0);
+  near(px, 63.0, 1e-9);
   near(py, -14.076, 1e-9);
   const ftcCtx = { frame: 'ftc', fieldSizeIn: S, helpers };
   const inPedro = poiToField(camera, ftcPose, ftcCtx);
   near(inPedro.xIn, 57.924, 1e-9);
-  near(inPedro.yIn, 13.425, 1e-9);
+  near(inPedro.yIn, 13.0, 1e-9);
   near(inPedro.yawDeg, 90, 1e-9);
-  // Results in ftc: heading 0 faces +x, so the camera 3.655 in behind sits at x 62.23 - 3.655 = 58.575, and it faces
-  // -x (yaw 180); its direction is (-cos 40, 0, sin 40).
+  // Results in ftc: heading 0 faces +x, so the camera 4 in behind sits at x 63.0 - 4 = 59.0, and it faces
+  // -x (yaw 180); its direction is (-cos 30, 0, sin 30).
   const inFtc = poiToField(camera, ftcPose, { ...ftcCtx, outFrame: 'ftc' });
-  near(inFtc.xIn, 58.575, 1e-9, 'ftc x');
+  near(inFtc.xIn, 59.0, 1e-9, 'ftc x');
   near(inFtc.yIn, -14.076, 1e-9, 'ftc y');
-  near(inFtc.zIn, 14.25, 1e-12, 'ftc z');
+  near(inFtc.zIn, 12, 1e-12, 'ftc z');
   near(Math.abs(inFtc.yawDeg), 180, 1e-9, 'ftc yaw');
-  nearVec(inFtc.direction, [-Math.cos(40 * D), 0, Math.sin(40 * D)], 1e-9, 'ftc direction');
+  nearVec(inFtc.direction, [-Math.cos(30 * D), 0, Math.sin(30 * D)], 1e-9, 'ftc direction');
   // And a pedro pose with an ftc output matches too.
   const pedroToFtc = poiToField(camera, redStart, { ...pedroCtx, outFrame: 'ftc' });
-  nearVec([pedroToFtc.xIn, pedroToFtc.yIn, pedroToFtc.zIn], [58.575, -14.076, 14.25], 1e-9);
+  nearVec([pedroToFtc.xIn, pedroToFtc.yIn, pedroToFtc.zIn], [59.0, -14.076, 12], 1e-9);
 });
 
 test('fieldPointToRobot inverts robotPointToField in both frames', () => {
@@ -119,7 +119,7 @@ test('mechanism point = POI + trackingOffset (C10), heading = POI yaw, and back'
   assert.deepEqual(m, { name: 'Intake', xIn: 9.5, yIn: 1.25, headingDeg: 10 });
   assert.deepEqual(mechanismToPoi(m, offset), { xIn: 8, yIn: 2, yawDeg: 10 });
   // The back camera with no offset is unchanged.
-  assert.deepEqual(poiToMechanism(camera, { xIn: 0, yIn: 0 }), { name: 'Camera', xIn: -3.655, yIn: 0, headingDeg: 180 });
+  assert.deepEqual(poiToMechanism(camera, { xIn: 0, yIn: 0 }), { name: 'Camera', xIn: -4, yIn: 0, headingDeg: 180 });
 });
 
 test('directions: yaw and pitch to a vector and back; an explicit direction wins', () => {

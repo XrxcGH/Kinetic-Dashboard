@@ -18,6 +18,8 @@ import {
   todayIso, useActiveSeason, useSeason, useSeasonParams, type SeasonEntry,
 } from '../../lib/season';
 import { Card, IC, Icon, Row } from './blocks';
+import { inchesText, normalizeRobotExtents, ROBOT_EXTENTS_SETTING } from '../../widgets/special/fieldConfig';
+import type { RobotExtents } from '../../field/routePlan';
 
 export function ProjectTab() {
   const [dir, setDir] = useProjectDir();
@@ -74,13 +76,25 @@ const FIELD_FRAME_TEXT: Record<FieldFrameSetting, { label: string; title: string
 };
 const SIZE_MODES = ['auto', 'custom'] as const;
 
-/** Robot size input: a number field that commits on blur or Enter (an empty or bad value goes back). */
-function InchInput({ id, value, onCommit, label }: { id: string; value: number; onCommit(v: number): void; label: string }) {
+/**
+ * Robot size input: a number field that commits on blur or Enter (an empty or bad value, or one `ok` refuses, goes
+ * back).  A visible label (`labelledBy`) wins over the `label` text.
+ */
+function InchInput({ id, value, onCommit, label, labelledBy, min = 1, max = 40, ok }: {
+  id: string;
+  value: number;
+  onCommit(v: number): void;
+  label?: string;
+  labelledBy?: string;
+  min?: number;
+  max?: number;
+  ok?(v: number): boolean;
+}) {
   const [text, setText] = useState(String(value));
   useEffect(() => setText(String(value)), [value]);
   const commit = () => {
-    const v = parseFloat(text);
-    if (Number.isFinite(v) && v >= 1 && v <= 40) onCommit(Math.round(v * 100) / 100);
+    const v = Math.round(parseFloat(text) * 1000) / 1000;
+    if (Number.isFinite(v) && v >= min && v <= max && (!ok || ok(v))) onCommit(v);
     else setText(String(value));
   };
   return (
@@ -88,11 +102,12 @@ function InchInput({ id, value, onCommit, label }: { id: string; value: number; 
       id={id}
       className="input mono"
       type="number"
-      min={1}
-      max={40}
+      min={min}
+      max={max}
       step={0.1}
       value={text}
-      aria-label={label}
+      aria-label={labelledBy ? undefined : label}
+      aria-labelledby={labelledBy}
       style={{ width: 88 }}
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}
@@ -103,12 +118,71 @@ function InchInput({ id, value, onCommit, label }: { id: string; value: number; 
   );
 }
 
+const EXTENT_SIDES: readonly { key: keyof RobotExtents; label: string }[] = [
+  { key: 'front', label: 'Front' },
+  { key: 'rear', label: 'Rear' },
+  { key: 'left', label: 'Left' },
+  { key: 'right', label: 'Right' },
+];
+
+/**
+ * The default robot's per-side distances from its turning point: four inputs (front, rear, left, and right, in inches).
+ * The width and length are their sums.
+ */
+function ExtentInputs({ ext, onChange }: { ext: RobotExtents; onChange(e: RobotExtents): void }) {
+  return (
+    <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'center' }} role="group" aria-labelledby="set-robot-ext-label">
+      {EXTENT_SIDES.map(({ key, label }) => {
+        const other = key === 'front' ? ext.rear : key === 'rear' ? ext.front : key === 'left' ? ext.right : ext.left;
+        return (
+          <span key={key} className="row" style={{ gap: 6, alignItems: 'center' }}>
+            <label id={`set-robot-ext-${key}-label`} htmlFor={`set-robot-ext-${key}`}>
+              {label}
+            </label>
+            <InchInput
+              id={`set-robot-ext-${key}`}
+              value={ext[key]}
+              labelledBy={`set-robot-ext-${key}-label set-robot-ext-unit`}
+              min={0}
+              max={30}
+              // the two sides of an axis must add up to 1 to 40 in, like the width and the length
+              ok={(v) => v + other >= 1 && v + other <= 40}
+              onCommit={(v) => onChange({ ...ext, [key]: v })}
+            />
+          </span>
+        );
+      })}
+      <span className="hint" id="set-robot-ext-unit">
+        in
+      </span>
+    </div>
+  );
+}
+
 function FieldDefaultsCard() {
   const [fd, setFd] = useFieldAppDefaults();
+  const [rawExt, setRawExt] = useAppSetting<unknown>(ROBOT_EXTENTS_SETTING, null);
   const frame = fd.frame ?? 'auto';
   const sizeMode = fd.robotW && fd.robotL ? 'custom' : 'auto';
   const w = fd.robotW ?? DEFAULT_ROBOT_SIZE_IN;
   const l = fd.robotL ?? DEFAULT_ROBOT_SIZE_IN;
+  // Per-side distances: used only while they add up to the custom size (appRobotOf reads them the same way), so the
+  // box is on while they are stored, also as equal halves.
+  const stored = normalizeRobotExtents(rawExt);
+  const ext = sizeMode === 'custom' && stored && Math.abs(stored.left + stored.right - w) < 0.01 && Math.abs(stored.front + stored.rear - l) < 0.01 ? stored : undefined;
+  const offCenter = !!ext;
+  const setSize = (patch: { robotW?: number; robotL?: number }) => {
+    if (rawExt != null) setRawExt(null); // a new width or length is a centered box again
+    setFd(patch);
+  };
+  const setExtents = (e: RobotExtents) => {
+    setRawExt(e);
+    setFd({ robotW: Math.round((e.left + e.right) * 1000) / 1000, robotL: Math.round((e.front + e.rear) * 1000) / 1000 });
+  };
+  const toggleOffCenter = (on: boolean) => {
+    if (on) setExtents({ front: l / 2, rear: l / 2, left: w / 2, right: w / 2 });
+    else setRawExt(null);
+  };
   const isDefault = !fd.preset && !fd.frame && sizeMode === 'auto';
   return (
     <Card
@@ -158,45 +232,63 @@ function FieldDefaultsCard() {
           label="Robot size"
           hint={
             sizeMode === 'auto'
-              ? `The size the robot code publishes (Kinetic.setRobotSize, or a route's robot size), else the Auto Builder project's robot (with bumpers), else ${DEFAULT_ROBOT_SIZE_IN} × ${DEFAULT_ROBOT_SIZE_IN} in, the FTC maximum.`
-              : 'Width (side to side) by length (front to back), in inches. Used when the robot code does not publish its size and there is no Auto Builder project.'
+              ? `The size the robot code publishes (Kinetic.setRobotSize or Kinetic.setRobotExtents, or a route's robot size), else the Auto Builder project's robot (with bumpers), else ${DEFAULT_ROBOT_SIZE_IN} × ${DEFAULT_ROBOT_SIZE_IN} in, the FTC maximum.`
+              : offCenter
+                ? `Distances in inches from the point the robot turns about (its pose point) to each side; the robot is ${inchesText(w)} × ${inchesText(l)} in. Used when the robot code does not publish its size and there is no Auto Builder project.`
+                : 'Width (side to side) by length (front to back), in inches, centered on the pose. Used when the robot code does not publish its size and there is no Auto Builder project.'
           }
           labelId="set-robot-size-label"
           stack
         >
-          <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-            <div
-              className="seg settings-seg"
-              role="radiogroup"
-              aria-labelledby="set-robot-size-label"
-              onKeyDown={(e) => rovingKeyDown(e, SIZE_MODES, sizeMode, (m) => setFd(m === 'auto' ? { robotW: undefined, robotL: undefined } : { robotW: w, robotL: l }))}
-            >
-              {SIZE_MODES.map((m, i) => (
-                <button
-                  key={m}
-                  role="radio"
-                  aria-checked={sizeMode === m}
-                  tabIndex={rovingTabIndex(SIZE_MODES, sizeMode, i)}
-                  className={sizeMode === m ? 'active' : ''}
-                  onClick={() => setFd(m === 'auto' ? { robotW: undefined, robotL: undefined } : { robotW: w, robotL: l })}
-                >
-                  {m === 'auto' ? 'Automatic' : 'Custom'}
-                </button>
-              ))}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 10, minWidth: 0 }}>
+            <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              <div
+                className="seg settings-seg"
+                role="radiogroup"
+                aria-labelledby="set-robot-size-label"
+                onKeyDown={(e) => rovingKeyDown(e, SIZE_MODES, sizeMode, (m) => setSize(m === 'auto' ? { robotW: undefined, robotL: undefined } : { robotW: w, robotL: l }))}
+              >
+                {SIZE_MODES.map((m, i) => (
+                  <button
+                    key={m}
+                    role="radio"
+                    aria-checked={sizeMode === m}
+                    tabIndex={rovingTabIndex(SIZE_MODES, sizeMode, i)}
+                    className={sizeMode === m ? 'active' : ''}
+                    onClick={() => setSize(m === 'auto' ? { robotW: undefined, robotL: undefined } : { robotW: w, robotL: l })}
+                  >
+                    {m === 'auto' ? 'Automatic' : 'Custom'}
+                  </button>
+                ))}
+              </div>
+              {sizeMode === 'custom' && !offCenter && (
+                <span className="row" style={{ gap: 6, alignItems: 'center' }}>
+                  <InchInput id="set-robot-w" value={w} label="Robot width (in)" onCommit={(v) => setSize({ robotW: v, robotL: l })} />
+                  <span aria-hidden="true">×</span>
+                  <InchInput id="set-robot-l" value={l} label="Robot length (in)" onCommit={(v) => setSize({ robotW: w, robotL: v })} />
+                  <span className="hint">in</span>
+                </span>
+              )}
             </div>
             {sizeMode === 'custom' && (
-              <span className="row" style={{ gap: 6, alignItems: 'center' }}>
-                <InchInput id="set-robot-w" value={w} label="Robot width (in)" onCommit={(v) => setFd({ robotW: v, robotL: l })} />
-                <span aria-hidden="true">×</span>
-                <InchInput id="set-robot-l" value={l} label="Robot length (in)" onCommit={(v) => setFd({ robotW: w, robotL: v })} />
-                <span className="hint">in</span>
-              </span>
+              <label className="checkbox" id="set-robot-ext-label">
+                <input type="checkbox" checked={offCenter} onChange={(e) => toggleOffCenter(e.target.checked)} />
+                The robot turns about a point off its center
+              </label>
             )}
+            {ext && <ExtentInputs ext={ext} onChange={setExtents} />}
           </div>
         </Row>
       </div>
       <div className="toolbar settings-actions">
-        <button className="btn ghost" disabled={isDefault} onClick={() => setFd({ preset: undefined, frame: undefined, robotW: undefined, robotL: undefined })}>
+        <button
+          className="btn ghost"
+          disabled={isDefault}
+          onClick={() => {
+            if (rawExt != null) setRawExt(null);
+            setFd({ preset: undefined, frame: undefined, robotW: undefined, robotL: undefined });
+          }}
+        >
           Reset field and robot defaults
         </button>
       </div>

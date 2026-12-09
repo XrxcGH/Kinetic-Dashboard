@@ -22,12 +22,12 @@
 import { useEffect, useId, useState } from 'react';
 import { create } from 'zustand';
 import type { DriveLocalizerKind, DriveTestKind } from '@shared/protocol';
-import type { PedroInputField, PedroRequestId, PedroTuner } from '@shared/ipc';
+import { PEDRO_DEFAULT_PORTS, type PedroInputField, type PedroRequestId, type PedroTuner } from '@shared/ipc';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import { notify } from '../../components/toast';
 import { ipcErrorText, isElectron, native, onNative } from '../../lib/ipc';
 import { joinPath } from '../../lib/paths';
-import { robotRequestsBlocked, useRobot } from '../../robot/store';
+import { robotEndpointAt, robotRequestsBlocked, useRobot } from '../../robot/store';
 import { testOrder, TEST_LABELS } from '../../tuning/drive/order';
 import {
   checkPedroProcedure,
@@ -428,6 +428,18 @@ function phaseText(s: PedroSession): string {
   }
 }
 
+/**
+ * Where Pedro's tuning server is reached for the typed address: the robot address goes through the route (over USB, the
+ * forwards of 10158 and 12649 on 127.0.0.1); any other address uses Pedro's own ports.
+ */
+export function pedroEndpoint(host: string): { host: string; ports: { tuners: number; socket: number } } {
+  const pages = robotEndpointAt(host, PEDRO_DEFAULT_PORTS.tuners);
+  const socket = robotEndpointAt(host, PEDRO_DEFAULT_PORTS.socket);
+  // Both ports must be on the same host (the USB forward of one is not ready yet: use the robot address for both).
+  if (pages.host !== socket.host) return { host: host.trim(), ports: { ...PEDRO_DEFAULT_PORTS } };
+  return { host: pages.host, ports: { tuners: pages.port, socket: socket.port } };
+}
+
 export function BridgePanel({ gate, testActive }: { gate: DriveGate; testActive: boolean }) {
   const s = useBridge();
   const robotHost = useRobot((r) => r.host);
@@ -474,7 +486,8 @@ export function BridgePanel({ gate, testActive }: { gate: DriveGate; testActive:
     if (blocked || s.preview) return;
     useBridge.setState({ tunersError: null, busy: 'tuners' });
     try {
-      const tuners = await native.pedroAutoTune.tuners(host);
+      const at = pedroEndpoint(host);
+      const tuners = await native.pedroAutoTune.tuners(at.host, at.ports);
       const known = tuners.find((t) => pedroProcedureFor(t.name));
       useBridge.setState((st) => ({ tuners, picked: st.picked && tuners.some((t) => t.name === st.picked) ? st.picked : (known ?? tuners[0])?.name ?? null }));
     } catch (e) {
@@ -485,7 +498,9 @@ export function BridgePanel({ gate, testActive }: { gate: DriveGate; testActive:
   };
 
   const start = () => {
-    if (s.picked) void send((api) => api.start(host, s.picked as string), 'start');
+    if (!s.picked) return;
+    const at = pedroEndpoint(host);
+    void send((api) => api.start(at.host, s.picked as string, at.ports), 'start');
   };
   const stop = () => void send((api) => bridgeStop(useBridge.getState().session, api));
   const pickKineticTest = (test: DriveTestKind) => {

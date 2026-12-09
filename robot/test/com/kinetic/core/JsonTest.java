@@ -59,7 +59,7 @@ public class JsonTest {
 
     @Test
     public void arraysAndEnums() {
-        assertEquals("[[30,1150],[39,1200]]", Json.write(new double[][]{{30, 1150}, {39, 1200}}));
+        assertEquals("[[24,1000],[36,1150]]", Json.write(new double[][]{{24, 1000}, {36, 1150}}));
         assertEquals("[1,2]", Json.write(new int[]{1, 2}));
         assertEquals("[true,false]", Json.write(new boolean[]{true, false}));
         assertEquals("[\"a\",null]", Json.write(new String[]{"a", null}));
