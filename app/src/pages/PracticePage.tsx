@@ -60,6 +60,7 @@ import { EventsList } from '../practice/EventsList';
 import { SaveExportPanel, SessionView, setPracticeLogSample, type TestDayLink } from '../practice/SessionView';
 import { RobotEventChips, setRobotReportsSample, useRobotLaunchFeeds } from '../practice/RobotEventChips';
 import { practiceSummaryText, type PracticeMatch } from '../practice/record';
+import { GameValueCard } from '../practice/GameValueCard';
 import { appendCapture } from './testday/session';
 import '../components/pageKit.css';
 import '../practice/practice.css';
@@ -365,6 +366,7 @@ export default function PracticePage() {
           <ReservePanel pack={pack} reserve={reserve} assist={assist} />
           <EventsList doc={doc} notes={notes} />
           <SaveExportPanel pack={pack} params={params} testday={testday} ended={ended} onSaved={(rec) => attachToTestDay(testday, rec)} />
+          <GameValueCard pack={pack} />
         </div>
       </div>
 
