@@ -56,23 +56,23 @@ For example, the simulator's shortest route (shoot 4 from the start, no drive):
 
 ```json
 {
-  "name": "Self: shoot 4 from the start, no drive",
-  "id": "self_shoot_only",
+  "name": "Shoot 4 from the start, no drive",
+  "id": "shoot_only",
   "frame": "pedro",
   "alliance": "red",
   "robot": { "w": 16, "l": 17.5 },
   "totalSec": 2.6,
   "steps": [
-    { "kind": "start", "pose": [57.924, 9.77, -1.5708], "t0": 0, "t1": 0 },
-    { "kind": "score", "label": "Shoot 4 at the UP cell", "pose": [57.924, 9.77, -1.5708],
+    { "kind": "start", "pose": [57.924, 9.0, -1.5708], "t0": 0, "t1": 0 },
+    { "kind": "score", "label": "Shoot 4 at the UP cell", "pose": [57.924, 9.0, -1.5708],
       "target": [57.924, 54.156], "count": 4, "t0": 0, "t1": 2.6 },
-    { "kind": "end", "pose": [57.924, 9.77, -1.5708], "t0": 2.6, "t1": 2.6,
-      "note": "Stays on the anchor start (no drive)." }
+    { "kind": "end", "pose": [57.924, 9.0, -1.5708], "t0": 2.6, "t1": 2.6,
+      "note": "Stays at the start (no drive)." }
   ]
 }
 ```
 
-While it runs, `Field/AutoStep` counts up through the step indexes (0, 1, ...); before START and after STOP it is `-1`. The robot's pose `Field/Robot` reads, for example, `[57.924, 9.77, -1.5708, 4]`: four tags in view, a tag fix.
+While it runs, `Field/AutoStep` counts up through the step indexes (0, 1, ...); before START and after STOP it is `-1`. The robot's pose `Field/Robot` reads, for example, `[57.924, 9.0, -1.5708, 4]`: four tags in view, a tag fix.
 
 | Field | Meaning |
 |---|---|
