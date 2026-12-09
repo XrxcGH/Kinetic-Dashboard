@@ -2,6 +2,10 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## 1.8.1
+
+- **Hardware** page: on a real Control Hub, the configured devices and the hub readings now show as soon as the robot starts. Before, the list stayed empty until an OpMode's INIT, because the robot library read it before the Robot Controller had loaded the active configuration. The library now reads the list again whenever the configuration loads or changes (checked once a second, never in your OpMode's loop, and with no hub reads in competition mode).
+
 ## 1.8.0
 
 Ecosystem adapters and interop
