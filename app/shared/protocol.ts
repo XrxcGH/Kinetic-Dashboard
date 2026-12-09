@@ -424,11 +424,18 @@ export interface DeviceInfo {
   port?: number;
   /**
    * LynxModule entries only: hub identity (it changes only when the configuration loads).  address = the RS-485 module
-   * address; parent = the hub the Robot Controller talks to directly; firmware and serial = null when unknown.
+   * address; parent = the hub the Robot Controller talks to directly; firmware and serial = null when unknown.  Libraries
+   * after 1.8.2: embedded = the Control Hub's built-in module and via = the parent hub of a child on RS485 (both
+   * with a null serial).  Older libraries send the SDK's serial as is: "(embedded)" for the built-in module, and the
+   * parent's serial for a child (robot/deviceLinks.ts hubLinkText reads both).
    */
-  hub?: { address: number; parent: boolean; firmware: string | null; serial: string | null };
-  /** Motors and servos: the configured name of the hub the device is plugged into. */
+  hub?: { address: number; parent: boolean; firmware: string | null; serial: string | null; embedded?: boolean; via?: string };
+  /** Devices on a hub (motors and servos; libraries after 1.8.2 also I2C, analog, and digital devices): its hub's name. */
   hubName?: string;
+  /** I2C devices (libraries after 1.8.2): the hub's I2C bus. */
+  bus?: number;
+  /** Devices that are not on a hub (libraries after 1.8.2): an Ethernet device such as a Limelight, or a USB one. */
+  link?: 'ethernet' | 'usb';
 }
 export interface DevicesMsg {
   t: 'devices';

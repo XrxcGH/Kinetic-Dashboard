@@ -33,6 +33,7 @@ import { HELLO_WAIT_MS, isKineticHello, portCandidates, portsText, rememberedPor
 import type { ConnectOver } from '../../shared/ipc.ts';
 import { autoNeedsStatus, chooseLink, robotUrlVia, routeRobot, usbForwardPorts, usbLinkTip, wifiFailureHint, type RobotLink } from './link';
 import { usbBridge, usbLinkAvailable } from './usbBridge';
+import { isSdkPortal, userDevices } from './deviceLinks';
 
 export type ConnStatus = 'disconnected' | 'connecting' | 'connected';
 
@@ -588,7 +589,8 @@ export const useRobot = create<RobotStore>((set, get) => {
         });
         break;
       case 'devices':
-        apply({ devices: msg });
+        // without the SDK's "Control Hub Portal" entries that older libraries list (robot/deviceLinks.ts)
+        apply({ devices: msg.devices.some(isSdkPortal) ? { ...msg, devices: userDevices(msg.devices) } : msg });
         break;
       case 'gamepadStatus':
         apply({ gamepadStatus: msg });

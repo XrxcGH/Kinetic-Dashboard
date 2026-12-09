@@ -29,6 +29,7 @@ import { Switch } from '../components/Switch';
 import { Seg } from '../components/pickers';
 import { notify, notifyError } from '../components/toast';
 import { expectedDeviceNames, useNamesWithPrefix } from '../robot/discover';
+import { connectionText } from '../robot/deviceLinks';
 import { groupHwNames, HW_PREFIX, sortProps, useHwMonitor } from '../robot/hw';
 import { HwMonitorSwitch, HwValue } from '../widgets/special/HardwareMonitorWidget';
 import { useOpModeActions } from '../components/OpModeRunner';
@@ -343,7 +344,9 @@ function DevicesTable({ devices, connected }: { devices: DeviceInfo[]; connected
                       <td className="muted sp-ellipsis" style={{ maxWidth: 240 }} title={d.className}>
                         {d.className.split('.').pop()}
                       </td>
-                      <td className="muted">{d.connection ?? (d.port != null ? `port ${d.port}` : '')}</td>
+                      <td className="muted" title={d.connection ? `SDK: ${d.connection}` : undefined}>
+                        {connectionText(d, devices)}
+                      </td>
                       {props.map((p) => (
                         <td key={p} style={{ textAlign: 'right' }}>
                           {hw.get(d.name)?.includes(p) ? <HwValue name={`${HW_PREFIX}${d.name}/${p}`} /> : <span className="muted">·</span>}

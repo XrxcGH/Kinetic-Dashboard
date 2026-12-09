@@ -1,7 +1,7 @@
 // Hub health (DIAGNOSTICS-SPEC §4.2, §4.10): one row per REV hub with its input voltage and verdict, current, 5 V rail,
-// temperature, bulk read mode, firmware, and serial (HubTable), and the Motor current bars (MotorCurrentTable).  The
-// Hardware page's Hubs card uses both; the Hub health widget shows the compact list (name, input, current,
-// temperature, state) and, when chosen, the motor current.  A visible card or widget asks for hub readings at 1 Hz
+// temperature, bulk read mode, firmware, and how it is connected (HubTable), and the Motor current bars
+// (MotorCurrentTable).  The Hardware page's Hubs card uses both; the Hub health widget shows the compact list (name,
+// input, current, temperature, state) and, when chosen, the motor current.  A visible card or widget asks for hub readings at 1 Hz
 // (components/diag/useHubSampling.ts).  Every state is an icon and words, never color alone.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { hubTopic, type DeviceInfo, type HubTopicProp } from '@shared/protocol';
@@ -22,6 +22,7 @@ import { InlineState } from '../../components/panelKit';
 import { WidgetState } from '../basic/common';
 import { HUB_LIMITS_TITLE, HubLedHelpButton } from '../../components/diag/HubLedHelp';
 import { useHubSampling } from '../../components/diag/useHubSampling';
+import { hubLinkText } from '../../robot/deviceLinks';
 import {
   BULK_SET_BY_OPMODE,
   bulkModeActive,
@@ -247,15 +248,17 @@ function HubGrid({ rows, status, opRunning, brownoutAt, missing }: HubGridProps)
   const firmwareCell = (r: HubRow) => {
     const fw = status.hubs.find((h) => h.name === r.name);
     const note = firmwareNote(status, r.name);
+    const link = hubLinkText(r, rows);
     return (
       <div className="diag-stack">
         <span className="mono">{fw?.version?.text ?? r.firmware ?? '—'}</span>
         {note && <Verdict v={note} />}
-        {r.serial && (
+        {link?.kind === 'serial' && (
           <span className="hint">
-            Serial <span className="mono diag-serial">{r.serial}</span>
+            Serial <span className="mono diag-serial">{link.serial}</span>
           </span>
         )}
+        {link?.kind === 'text' && <span className="hint">{link.text}</span>}
       </div>
     );
   };
