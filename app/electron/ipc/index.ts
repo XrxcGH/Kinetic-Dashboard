@@ -22,6 +22,7 @@ import { storageHandlers } from './storage';
 import { usbLinkHandlers } from './usbLink';
 import { detectTools, openInAndroidStudio, openInVSCode, openRevHardwareClient } from './tools';
 import { str, type Handler } from './util';
+import { videoHandlers } from './video';
 import { windowHandlers } from './window';
 import { updateHandlers } from '../updater';
 
@@ -39,6 +40,7 @@ const handlers: Record<Channel, Handler> = {
   ...seasonsHandlers,
   ...updateHandlers,
   ...windowHandlers,
+  ...videoHandlers,
   ...pedroAutoTuneHandlers,
   ...rrTuningHandlers,
   ...cadHandlers,

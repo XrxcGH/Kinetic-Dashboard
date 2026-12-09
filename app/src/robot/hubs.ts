@@ -64,6 +64,10 @@ export interface HubRow {
   parent: boolean | null;
   firmware: string | null;
   serial: string | null;
+  /** The Control Hub's built-in module (libraries after 1.8.2; older ones send the serial "(embedded)"). */
+  embedded: boolean;
+  /** A child on RS485: its parent hub's name (libraries after 1.8.2), else null. */
+  via: string | null;
   inputV: number | null;
   minInputV: number | null;
   currentA: number | null;
@@ -100,6 +104,8 @@ export function hubRows(devices: readonly DeviceInfo[] | null | undefined, value
       parent: d.hub ? !!d.hub.parent : null,
       firmware: d.hub?.firmware ?? null,
       serial: d.hub?.serial ?? null,
+      embedded: !!d.hub?.embedded,
+      via: d.hub?.via ?? null,
       inputV: num(v('inputV')),
       minInputV: num(v('minInputV')),
       currentA: num(v('currentA')),
@@ -323,14 +329,14 @@ export function barFrac(amps: number | null | undefined): number {
 }
 
 /**
- * The hub of a motor or servo: DeviceInfo.hubName; else the hub its connection text names, either by name at the start
- * (the simulator's "Control Hub, port 2") or by the SDK's module address ("USB DQ12AB; module 2; port 0", when exactly
- * one listed hub has that address); else null.
+ * The hub of a device: DeviceInfo.hubName; else the hub its connection text names, either by name at the start (the
+ * simulator's "Control Hub, port 2" or "Control Hub, I2C bus 1") or by the SDK's module address ("USB DQ12AB; module 2;
+ * port 0", when exactly one listed hub has that address); else null.
  */
 export function deviceHub(d: DeviceInfo, hubs: readonly DeviceInfo[]): string | null {
   if (d.hubName) return d.hubName;
   const conn = d.connection ?? '';
-  const byName = /^(.+?),\s*(?:servo\s+)?port\b/i.exec(conn);
+  const byName = /^([^,;]+),/.exec(conn);
   if (byName && hubs.some((h) => h.name === byName[1].trim())) return byName[1].trim();
   const byModule = /\bmodule\s+(\d+)\b/i.exec(conn);
   if (byModule) {

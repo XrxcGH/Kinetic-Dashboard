@@ -32,7 +32,7 @@ import { usePersistentState } from '../../lib/storage';
 import { useFieldAppDefaults } from '../../lib/appSettings';
 import { requestFieldProject, useFieldProject } from '../../field/projectInfo';
 import { asFieldFrame, type FieldFrame } from '../../field/routePlan';
-import { topicFrameOf } from '../../widgets/special/fieldConfig';
+import { publishedRobotSize, topicFrameOf } from '../../widgets/special/fieldConfig';
 import { resultAchievement, robotForLegality, shotLegality, shotStatus, type LegalityInput, type LegalityRobot, type ShotLegality, type ShotStatus } from '../../practice/legality';
 import { makeRates, rateText, resolveResult } from '../../practice/shotStats';
 import { diffRobotCounts, discoverRobotCounts, newRobotCountState, resetRobotCounts, type RobotCountTopic } from '../../practice/robotEvents';
@@ -410,7 +410,7 @@ export function shotContext(
   // The project's robot size already includes its bumpers.
   const project = opts.project && opts.project.w > 0 && opts.project.l > 0 ? { widthIn: opts.project.w, lengthIn: opts.project.l, bumperIn: 0, trackingOffset: { xIn: 0, yIn: 0 } } : null;
   const app = opts.app?.w && opts.app?.l ? { widthIn: opts.app.w, lengthIn: opts.app.l } : null;
-  const robot = robotForLegality(poseTopic ? map[poseTopic]?.meta : null, project, app);
+  const robot = robotForLegality(poseTopic ? map[poseTopic]?.meta : null, project, app, publishedRobotSize({ topics: map, values }));
   return { pose, ...(pose && frame ? { frame, poseTopic } : {}), batteryV, robot, alliance: opts.alliance ?? null };
 }
 

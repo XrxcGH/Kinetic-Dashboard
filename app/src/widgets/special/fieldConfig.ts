@@ -4,12 +4,12 @@
 // old it is), and the overlay layers (one toggle per overlay prefix).  No React components or DOM drawing, so it has a
 // node test (tests/fieldConfig.test.mjs), and its relative imports keep their .ts extension for that.
 import type { TopicInfo } from '@shared/protocol';
-import { AUTO_TOPICS, findTopicByRole } from '../../../shared/protocol.ts';
+import { AUTO_TOPICS, findTopicByRole, resolveRoleTopic } from '../../../shared/protocol.ts';
 import { autoCompareTopic } from '../../robot/poseRank.ts';
 import { topicGroup, VISION_POSE_ROLES } from '../../robot/roles.ts';
 import type { Frame, Rotation } from '../../field/fieldView.ts';
 import { DEFAULT_FIELD_PRESET, fieldPreset } from '../../field/presets/index.ts';
-import { asFieldFrame, centerFromTrackingOffset, footprintFromExtents, parseRoutePlan, readExtents, robotSizeFromMeta, type RobotExtents, type RobotFootprint } from '../../field/routePlan.ts';
+import { asFieldFrame, centerFromTrackingOffset, footprintFromExtents, parseRoutePlan, readExtents, robotSizeFromMeta, robotSizeFromValue, type RobotExtents, type RobotFootprint } from '../../field/routePlan.ts';
 import { DEFAULT_ROBOT_SIZE_IN, type FieldAppDefaults, type FieldFrameSetting } from '../../lib/fieldDefaults.ts';
 import type { FieldProject, FieldProjectState } from '../../field/projectInfo.ts';
 
@@ -394,10 +394,19 @@ export type RobotSizeSource = 'widget' | 'robot' | 'route' | 'project' | 'app' |
 export type SourcedFootprint = RobotFootprint & { source: RobotSizeSource };
 
 /**
+ * The size the robot code publishes on its own (Kinetic/RobotSize, role robotSize), which reaches the app before any
+ * pose does: from Kinetic.setRobotSize or Kinetic.setRobotExtents.  undefined when the robot sends none.
+ */
+export function publishedRobotSize(st: { topics: Readonly<Record<string, TopicInfo>>; values: Readonly<Record<string, unknown>> }): RobotFootprint | undefined {
+  const name = resolveRoleTopic(st.topics, 'robotSize');
+  return name ? robotSizeFromValue(st.values[name]) : undefined;
+}
+
+/**
  * The robot footprint to draw: the widget's own size when set (centered), else the size the robot code publishes (the
- * main pose topic's meta, with its off-center turning point from Kinetic.setRobotExtents, then the first route plan
- * with a robot), else the Auto Builder project's robot (bumpers included, around its tracking point), else the app
- * default, else 18 × 18 in (the FTC maximum).
+ * main pose topic's meta, with its off-center turning point from Kinetic.setRobotExtents, then Kinetic/RobotSize, which
+ * a robot sends before any pose, then the first route plan with a robot), else the Auto Builder project's robot
+ * (bumpers included, around its tracking point), else the app default, else 18 × 18 in (the FTC maximum).
  */
 export function robotSizeOf(
   c: Pick<ResolvedFieldConfig, 'robotW' | 'robotL' | 'appRobot' | 'projectRobot'>,
@@ -410,6 +419,8 @@ export function robotSizeOf(
     const r = robotSizeFromMeta(st.topics[name]?.meta);
     if (r) return { ...r, source: 'robot' };
   }
+  const own = publishedRobotSize(st);
+  if (own) return { ...own, source: 'robot' };
   for (const name of routeTopics) {
     const r = parseRoutePlan(st.values[name])?.robot;
     if (r) return { ...r, source: 'route' };

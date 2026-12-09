@@ -1,7 +1,8 @@
 // Per-type inline editor for one tunable field (used by the Tunables page and the dashboard "tunable" widget).
 //   <TunableEditor field={field} />            commits with useRobot.getState().tune(field.id, value)
 // Numbers: typed entry (Enter / leaving the box commits, Esc cancels) and step buttons (Shift = x10, Alt = /10).
-// Booleans: switch.  Strings / chars: text box.  Enums: dropdown.  1-D arrays: one box per element (+ / x).
+// Booleans: switch.  Strings / chars: text box.  Enums: dropdown.  1-D arrays: one box per element (+ / x; a field with
+// fixedLength offers neither and says "Fixed length: N values" instead).
 // double[][] / int[][]: editable table with add / remove row.  Read-only fields are grayed out with the reason.
 // `compact` (dashboard widget): shorter controls that fill the width of a 12 px padded card.
 // @KineticTunable metadata (tunableMeta.ts): a declared step drives the step buttons, a declared range clamps them and
@@ -430,9 +431,23 @@ function EnumEditor({ field, disabled, commit }: EditorProps) {
   );
 }
 
+// ------------------------------------------------------------------------------------------------ fixed length
+
+/**
+ * Whether a 1-D array field offers add and remove (item 7c C10, S30): a field with `fixedLength` (an OpenCV Scalar or
+ * Rect, or a final 1-D array) keeps its length, so it offers neither and says why in words where the add control was;
+ * every other array keeps both.  Pure (tests/vision/tunableFixedLength.test.mjs).
+ */
+export function arrayLengthRule(field: Pick<TunableField, 'fixedLength'>): { resizable: boolean; note: string | null } {
+  const n = field.fixedLength;
+  if (typeof n !== 'number' || !Number.isInteger(n) || n <= 0) return { resizable: true, note: null };
+  return { resizable: false, note: `Fixed length: ${n} ${n === 1 ? 'value' : 'values'}` };
+}
+
 function ArrayEditor({ field, disabled, compact, commit }: EditorProps) {
   const arr: unknown[] = Array.isArray(field.value) ? field.value : [];
   const el = tunableElementType(field.type);
+  const { resizable, note } = arrayLengthRule(field);
   const parse = useRangedParser(field, el);
   const setAt = (i: number, v: unknown) => {
     const next = arr.slice();
@@ -442,7 +457,7 @@ function ArrayEditor({ field, disabled, compact, commit }: EditorProps) {
   return (
     <div className={`tn-array ${compact ? 'compact' : ''}`}>
       {arr.map((x, i) => (
-        <span className="tn-array-item" key={i}>
+        <span className="tn-array-item" key={i} style={resizable ? undefined : { paddingRight: 9 }}>
           <span className="tn-idx">{i}</span>
           {el === 'boolean' ? (
             <input type="checkbox" checked={x === true} disabled={disabled} onChange={(e) => void setAt(i, e.target.checked)} aria-label={`${field.name}[${i}]`} />
@@ -458,28 +473,36 @@ function ArrayEditor({ field, disabled, compact, commit }: EditorProps) {
               ariaLabel={`${field.name}[${i}]`}
             />
           )}
-          <button
-            type="button"
-            className="tn-x"
-            disabled={disabled}
-            onClick={() => void commit(arr.filter((_, j) => j !== i))}
-            title={`Remove element ${i}`}
-            aria-label={`Remove element ${i}`}
-          >
-            ×
-          </button>
+          {resizable && (
+            <button
+              type="button"
+              className="tn-x"
+              disabled={disabled}
+              onClick={() => void commit(arr.filter((_, j) => j !== i))}
+              title={`Remove element ${i}`}
+              aria-label={`Remove element ${i}`}
+            >
+              ×
+            </button>
+          )}
         </span>
       ))}
       {!arr.length && <span className="tn-array-empty">Empty list</span>}
-      <button
-        type="button"
-        className="tn-add"
-        disabled={disabled}
-        onClick={() => void commit([...arr, defaultElement(el, arr[arr.length - 1])])}
-        title="Add an element at the end"
-      >
-        + Add
-      </button>
+      {resizable ? (
+        <button
+          type="button"
+          className="tn-add"
+          disabled={disabled}
+          onClick={() => void commit([...arr, defaultElement(el, arr[arr.length - 1])])}
+          title="Add an element at the end"
+        >
+          + Add
+        </button>
+      ) : (
+        <span className="tn-array-empty tn-fixed-note" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }} title="The robot keeps this array at its length: edit the values, not how many there are.">
+          <LineIcon d={LINE_ICONS.info} size={12} className="tn-ic" /> {note}
+        </span>
+      )}
     </div>
   );
 }

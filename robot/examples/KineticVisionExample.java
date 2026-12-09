@@ -10,16 +10,25 @@ package org.firstinspires.ftc.teamcode;
 //   "Webcam"      AprilTags from a VisionPortal webcam: Webcam/valid, tags, ..., Webcam/det/* (one entry per tag),
 //                 and Field/Webcam when the processor knows the camera's pose on the robot
 //   "ColorBlobs"  color blobs from the same webcam: ColorBlobs/box/* (one entry per blob)
+//   "Fused"       KineticPoseEstimator: odometry plus the Limelight's MegaTag 2 pose, in SHADOW (Field/Fused, Fused/mode,
+//                 Fused/decision, Fused/counts, Fused/correction, and Fused/stdDevs); the Vision page's Fusion card shows it
 //
 // The hardware names ("limelight", "imu", and "Webcam 1") are the SDK samples' names: change them to match your robot
 // configuration. Nothing here drives the robot. The webcam's picture itself does not reach Kinetic yet (the values do),
 // so use the Driver Station's camera preview to see it. The adapters only read: they never switch the Limelight's
 // pipeline or start it, and they do nothing in competition mode.
+//
+// The estimator starts in SHADOW: it publishes what it would do and your robot's pose is never changed. readOdometry()
+// is a stand-in for your localizer (Pedro Pathing, Road Runner, or your own): replace it, and keep every pose in the
+// frame the estimator was given. When the Fusion card shows the fused pose tracking the robot, switch to APPLY and call
+// your localizer's setPose where the example shows (Pedro: follower.setPose, Road Runner: localizer.setPose).
 
 import android.util.Size;
 
 import com.kinetic.Kinetic;
+import com.kinetic.KineticPoseEstimator;
 import com.kinetic.adapt.KineticAdapters;
+import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
@@ -28,6 +37,8 @@ import com.qualcomm.robotcore.hardware.IMU;
 
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 import org.firstinspires.ftc.vision.VisionPortal;
 import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
 import org.firstinspires.ftc.vision.opencv.ColorBlobLocatorProcessor;
@@ -41,6 +52,10 @@ public class KineticVisionExample extends LinearOpMode {
     // The webcam image size. The color blob adapter needs it to scale the boxes over a camera picture.
     static final int IMAGE_WIDTH = 640;
     static final int IMAGE_HEIGHT = 480;
+
+    // The estimator's name. It must differ from every vision name above, or their topics would share a prefix.
+    static final String FUSED_NAME = "Fused";
+    static final double METERS_TO_INCHES = 39.3701;
 
     @Override
     public void runOpMode() {
@@ -75,6 +90,13 @@ public class KineticVisionExample extends LinearOpMode {
         // The blob list has no image size: tell Kinetic once. Boxes are in these pixels.
         Kinetic.vision("ColorBlobs").imageSize(IMAGE_WIDTH, IMAGE_HEIGHT).send();
 
+        // Fusion in SHADOW (the default): odometry and vision poses both in the FTC frame here. Use frame("pedro") when
+        // your localizer reports Pedro Pathing's frame; vision stays "ftc" for the Limelight and the AprilTag adapters.
+        KineticPoseEstimator fused = new KineticPoseEstimator(FUSED_NAME).frame("ftc").visionFrame("ftc");
+        double[] start = readOdometry();
+        fused.reset(start[0], start[1], start[2]);
+        double lastFrameStamp = -1;
+
         telemetry.addLine("Ready. Open the Vision page in Kinetic.");
         telemetry.update();
 
@@ -88,11 +110,42 @@ public class KineticVisionExample extends LinearOpMode {
             KineticAdapters.aprilTags(aprilTag, "Webcam", false, portal);
             KineticAdapters.colorBlobs(colorLocator.getBlobs(), "ColorBlobs");
 
+            // Fusion: the localizer's pose first, then a vision pose only when the Limelight made a new one. The capture
+            // time is now minus the frame's age, on System.nanoTime(), the clock addOdometry uses.
+            double[] odo = readOdometry();
+            fused.addOdometry(odo[0], odo[1], odo[2], System.nanoTime());
+            LLResult result = limelight.getLatestResult();
+            if (result != null && result.isValid() && result.getBotposeTagCount() > 0
+                    && result.getControlHubTimeStamp() != lastFrameStamp) {
+                lastFrameStamp = result.getControlHubTimeStamp();
+                Pose3D pose = result.getBotpose_MT2();
+                double ageMs = result.getStaleness() + result.getCaptureLatency() + result.getTargetingLatency();
+                fused.addVision(pose.getPosition().toUnit(DistanceUnit.INCH).x,
+                        pose.getPosition().toUnit(DistanceUnit.INCH).y,
+                        pose.getOrientation().getYaw(AngleUnit.RADIANS),
+                        System.nanoTime() - (long) (ageMs * 1e6),
+                        result.getBotposeTagCount(), result.getBotposeAvgDist() * METERS_TO_INCHES, result.getTa());
+            }
+            // APPLY only (not used in SHADOW): hand the correction to your localizer in the loop it was made, for
+            // example follower.setPose(new Pose(fused.x(), fused.y(), fused.heading())) with Pedro Pathing, or
+            // localizer.setPose(...) with Road Runner. Kinetic never calls your localizer itself.
+            //   if (fused.correctedThisLoop()) { ... }
+            fused.send();
+
             Kinetic.loop(); // optional: loop timing on the app's Robot/LoopMs graph
             sleep(20);
         }
 
         limelight.stop();
         portal.close();
+    }
+
+    /**
+     * Stand-in for your localizer: x and y in inches and the heading in radians (counterclockwise), in the frame given to
+     * the estimator's frame(...). It returns a fixed pose here, so replace it with your localizer's pose before you
+     * trust the Fusion card.
+     */
+    private double[] readOdometry() {
+        return new double[] {0, 0, 0};
     }
 }

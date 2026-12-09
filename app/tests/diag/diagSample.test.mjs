@@ -4,6 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  BULK_SET_BY_OPMODE,
+  bulkModeActive,
   bulkOffHubs,
   bulkSummary,
   firmwareNote,
@@ -144,14 +146,19 @@ test('loopReadings, msText, hzText, and monitorText', () => {
   assert.equal(monitorText(null, 5), null);
 });
 
-test('bulkSummary groups hubs by mode; bulkOffHubs lists the OFF ones', () => {
+test('bulkSummary groups hubs by mode; bulkOffHubs lists the OFF ones while an OpMode is in INIT or running', () => {
   const rows = hubRows([...devices, hub('Hub C', 3, false)], {
     'HW/Hub A/bulkMode': 'AUTO',
     'HW/Hub B/bulkMode': 'off',
     'HW/Hub C/bulkMode': 'OFF',
   });
   assert.equal(bulkSummary(rows), 'AUTO on Hub A; OFF on Hub B and Hub C');
-  assert.deepEqual(bulkOffHubs(rows), ['Hub B', 'Hub C']);
+  assert.deepEqual(bulkOffHubs(rows, true), ['Hub B', 'Hub C']);
+  // with no OpMode, OFF is the SDK's normal state (each OpMode sets its own mode): no warning
+  assert.deepEqual(bulkOffHubs(rows, false), []);
+  assert.equal(bulkModeActive(false), false);
+  assert.equal(bulkModeActive(true), true);
+  assert.equal(BULK_SET_BY_OPMODE, 'Set by the OpMode');
   assert.equal(bulkSummary(hubRows(devices, {})), null);
 });
 

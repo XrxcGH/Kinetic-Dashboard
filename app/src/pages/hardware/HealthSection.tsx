@@ -100,7 +100,7 @@ function HubsCard() {
   const raw = useTopicValues(names);
   const rows = useMemo(() => hubRows(devices, valuesOf(names, raw)), [devices, names, raw]);
   const gap = gapVerdict(rows, opRunning);
-  const off = bulkOffHubs(rows);
+  const off = bulkOffHubs(rows, opRunning);
   const connected = status === 'connected' && source === 'live';
   const diag = !!hello?.features.diag;
   // A real robot (not the simulator): over Wi-Fi or a USB cable, robotUrl reaches its console.

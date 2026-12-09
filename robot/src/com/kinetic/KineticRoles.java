@@ -54,6 +54,12 @@ public final class KineticRoles {
     public static final String HEADING = "heading";
     /** Number of AprilTags the pose is checked against (0 = odometry only). */
     public static final String POSE_SOURCE = "poseSource";
+    /**
+     * The robot's footprint without a pose: {w, l, front, rear, left, right} (double[], inches; front, rear, left, and
+     * right are the distances from the pose point to each side), {@code Kinetic/RobotSize} from
+     * {@link Kinetic#setRobotSize} and {@link Kinetic#setRobotExtents}. A pose topic's {@code meta.robot} wins over it.
+     */
+    public static final String ROBOT_SIZE = "robotSize";
 
     // ---- vision
 

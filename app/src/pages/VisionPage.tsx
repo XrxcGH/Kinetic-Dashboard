@@ -1,25 +1,33 @@
 // The Vision page (VISION-TOOLS-SPEC §4.5; item 7c plan S13): an optional page, listed when the robot has a camera or
 // vision topics (pages/vision/visionSources.ts).  Its cards are panelKit panels in one column below 1280 px and two
 // above (vision.css).  The card list is the CARDS array: each later card adds one import and one line there.  The
-// Tools card lists pages/vision/tools.ts and hides while that list is empty.
+// Tools card lists pages/vision/tools.ts and hides while that list is empty.  With no card for this robot, the page
+// shows its state panel (not connected, or no camera or vision) with the Tools card below it, since the tools work
+// offline (visionPageLayout in pages/vision/fusionTopics.ts, amendment W14-b).
 import type { ComponentType } from 'react';
 import { Empty, PanelCard } from '../components/panelKit';
 import { Icon } from '../components/icons';
 import { NotConnected } from '../components/notConnected';
 import { useVisionSources, type VisionSources } from './vision/visionSources';
+import { useRobot, type RobotStore } from '../robot/store';
+import { hasEstimator, visionPageLayout } from './vision/fusionTopics';
 import { VISION_TOOLS } from './vision/tools';
 import LimelightCard from './vision/LimelightCard';
 import MegaTagCard from './vision/MegaTagCard';
 import StreamCard from './vision/StreamCard';
 import DetectionsCard from './vision/DetectionsCard';
 import HealthCard from './vision/HealthCard';
+import FusionCard from './vision/FusionCard';
 import '../components/panelKit.css';
 import './vision/vision.css';
+
+/** What the cards' rules read: the page's sources, and whether the robot runs a pose estimator (live only). */
+type CardSources = VisionSources & { estimator: boolean };
 
 interface VisionCardDef {
   id: string;
   /** Whether the card applies to this robot. */
-  show(src: VisionSources): boolean;
+  show(src: CardSources): boolean;
   Component: ComponentType;
   /** Spans both columns. */
   wide?: boolean;
@@ -34,7 +42,17 @@ const CARDS: VisionCardDef[] = [
   { id: 'cameras', show: (s) => s.cameras, Component: StreamCard },
   { id: 'health', show: (s) => s.cameras, Component: HealthCard },
   { id: 'detections', show: (s) => s.detections, Component: DetectionsCard, wide: true },
+  { id: 'fusion', show: (s) => s.estimator, Component: FusionCard, wide: true },
 ];
+
+// The estimator check runs on the topic list, which changes far less often than the values: cached per topic map.
+const estimatorMemo = new WeakMap<object, boolean>();
+function estimatorOf(s: RobotStore): boolean {
+  if (s.status !== 'connected' || s.source !== 'live' || !s.topicsListed) return false;
+  let hit = estimatorMemo.get(s.topics);
+  if (hit === undefined) estimatorMemo.set(s.topics, (hit = hasEstimator(s.topics)));
+  return hit;
+}
 
 function ToolsCard() {
   return (
@@ -55,10 +73,11 @@ function ToolsCard() {
 
 export default function VisionPage() {
   const src = useVisionSources(true);
-  const cards = CARDS.filter((c) => c.show(src));
+  const estimator = useRobot(estimatorOf);
+  const cards = CARDS.filter((c) => c.show({ ...src, estimator }));
   // Live, the Cameras card's rule (s.cameras) is the page's relevance itself, so a relevant robot always has a card:
-  // only a robot that is off, or one with no camera or vision at all, leaves the page empty.
-  const nothing = cards.length === 0 && VISION_TOOLS.length === 0;
+  // only a robot that is off, or one with no camera or vision at all, shows the state panel (the Tools card stays).
+  const layout = visionPageLayout(src.live, cards.length, VISION_TOOLS.length);
 
   return (
     <div className="sp-page">
@@ -67,9 +86,9 @@ export default function VisionPage() {
         <span className="page-sub">Cameras, Limelight pipelines, detections, and vision health, for robots that have them.</span>
       </div>
 
-      {nothing ? (
+      {layout.state && (
         <section className="panel sp-panel slide-up" aria-label="Vision">
-          {!src.live ? (
+          {layout.state === 'notConnected' ? (
             <NotConnected icon="eye" what="its cameras, Limelight, and detections" />
           ) : (
             <Empty page icon={<Icon name="eye" size={24} />} title="No camera or vision on this robot">
@@ -77,14 +96,15 @@ export default function VisionPage() {
             </Empty>
           )}
         </section>
-      ) : (
+      )}
+      {layout.grid && (
         <div className="vp-grid">
           {cards.map(({ id, Component, wide }) => (
             <div key={id} className={`vp-cell ${wide ? 'vp-wide' : ''}`}>
               <Component />
             </div>
           ))}
-          {VISION_TOOLS.length > 0 && (
+          {layout.tools && (
             <div className="vp-cell">
               <ToolsCard />
             </div>

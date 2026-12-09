@@ -2,8 +2,10 @@
 // hardware readings as plain text for the clipboard, to paste into a message to a mentor or a forum post.  Nothing is
 // sent anywhere.  The text is stable: the same devices and readings give the same text, in a fixed order (device type,
 // then name), whatever order they arrived in, with no clock time in it.  Every reading carries its unit.
-// Pure module (node tests load it by type stripping): the page passes the store's values in.
+// Pure module (node tests load it by type stripping): the page passes the store's values in.  The only runtime import
+// is robot/deviceLinks.ts (with its .ts suffix, so node tests can load this file).
 import type { DeviceInfo, DeviceType } from '@shared/protocol';
+import { hubLinkRow, hubLinkRows, hubLinkText, type HubLinkRow } from '../../robot/deviceLinks.ts';
 
 /** The order the Hardware page lists device types in. */
 export const DEVICE_TYPE_ORDER: DeviceType[] = [
@@ -101,7 +103,7 @@ function joinList(items: string[]): string {
 }
 
 /** The text after the colon of one device line (who it is, then its readings). */
-function deviceLine(d: DeviceInfo, readings: Record<string, unknown>): string {
+function deviceLine(d: DeviceInfo, readings: Record<string, unknown>, hubRows: readonly HubLinkRow[]): string {
   const who: string[] = [];
   const cls = d.className ? d.className.split('.').pop() : '';
   if (cls) who.push(cls);
@@ -109,7 +111,11 @@ function deviceLine(d: DeviceInfo, readings: Record<string, unknown>): string {
     who.push(`address ${d.hub.address}`);
     if (d.hub.parent) who.push('parent hub');
     who.push(`firmware ${d.hub.firmware ?? 'unknown'}`);
-    who.push(`serial ${d.hub.serial ?? 'unknown'}`);
+    // How the hub is connected, as the Hubs card says it: "Built into the Control Hub", "Through <parent> (RS485)",
+    // or the serial of a hub on USB.
+    const link = hubLinkText(hubRows.find((r) => r.name === d.name) ?? hubLinkRow(d), hubRows);
+    // Lowercase inside the comma list ("firmware 1.8.2, built into the Control Hub").
+    who.push(link ? (link.kind === 'text' ? link.text.charAt(0).toLowerCase() + link.text.slice(1) : `serial ${link.serial}`) : 'serial unknown');
   }
   const where = d.connection ?? (d.port != null ? `port ${d.port}` : '');
   if (where) who.push(d.hubName && !where.includes(d.hubName) ? `${d.hubName}, ${where}` : where);
@@ -167,11 +173,12 @@ export function deviceReportText(devices: DeviceInfo[], readings: Record<string,
     lines.push('', 'No devices: the robot has not listed its active configuration, or the configuration is empty.');
     return lines.join('\n') + '\n';
   }
+  const hubRows = hubLinkRows(devices);
   for (const t of types) {
     const list = [...byType.get(t)!].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     lines.push('', `${DEVICE_TYPE_LABEL[t] ?? t} (${list.length})`);
     for (const d of list) {
-      const rest = deviceLine(d, readings);
+      const rest = deviceLine(d, readings, hubRows);
       lines.push(`- ${d.name}${rest ? `: ${rest}` : ''}`);
     }
   }

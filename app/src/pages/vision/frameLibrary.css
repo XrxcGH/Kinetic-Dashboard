@@ -1,0 +1,267 @@
+/* Frame library dialog (pages/vision/FrameLibrary.tsx, item 7c S33).  Two groups of ways to add frames side by side
+   (stacked when narrow), then the index (thumbnails in time order, scrolls) beside the selected frame (picture, facts,
+   telemetry).  Text wraps instead of clipping; every state has an icon and words. */
+.vp-fl {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.vp-fl-add {
+  display: grid;
+  gap: 10px 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  align-items: start;
+}
+.vp-fl-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+}
+.vp-fl-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.vp-fl-subtitle {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.vp-fl-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.vp-fl-row .select {
+  max-width: 100%;
+  min-width: 0;
+}
+.vp-fl-row .btn {
+  gap: 6px;
+}
+.vp-fl-grow {
+  flex: 1 1 180px;
+}
+.vp-fl-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.vp-fl-count {
+  width: 64px;
+}
+.vp-fl-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.vp-fl-bad {
+  color: var(--text);
+}
+.vp-fl-main {
+  display: grid;
+  gap: 14px 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  align-items: start;
+  min-width: 0;
+}
+.vp-fl-index,
+.vp-fl-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.vp-fl-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-2);
+}
+.vp-fl-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-xs, 6px);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.vp-fl-item:hover {
+  background: var(--panel-hover);
+}
+.vp-fl-item.on {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+/* An inset ring: the list scrolls (it would clip an outside ring). */
+.vp-fl-item:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.vp-fl-thumb {
+  flex: none;
+  width: 56px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel-2);
+  color: var(--text-2);
+  overflow: hidden;
+}
+.vp-fl-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.vp-fl-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.vp-fl-item-kind {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.vp-fl-item-meta {
+  font-size: 12px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.vp-fl-picture {
+  aspect-ratio: 4 / 3;
+  max-height: 300px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.vp-fl-picture img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.vp-fl-picture .hint {
+  padding: 8px;
+  text-align: center;
+}
+.vp-fl-facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 12px;
+  font-size: 13px;
+}
+.vp-fl-facts dt {
+  color: var(--text-2);
+}
+.vp-fl-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vp-fl-telemetry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.vp-fl-values {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12.5px;
+}
+.vp-fl-all .vp-fl-values {
+  max-height: 200px;
+  margin-top: 6px;
+}
+.vp-fl-all summary {
+  min-height: 28px;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs, 6px);
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.vp-fl-all summary::before {
+  content: '▸';
+  flex: none;
+}
+.vp-fl-all[open] summary::before {
+  content: '▾';
+}
+.vp-fl-all summary::-webkit-details-marker {
+  display: none;
+}
+.vp-fl-all summary:hover {
+  background: var(--panel-hover);
+}
+.vp-fl-value {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  min-width: 0;
+}
+.vp-fl-value:nth-child(odd) {
+  background: var(--panel-2);
+}
+.vp-fl-value dt,
+.vp-fl-value dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vp-fl-value dt {
+  color: var(--text-2);
+}
+.vp-fl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.vp-fl-actions .btn {
+  gap: 6px;
+}
