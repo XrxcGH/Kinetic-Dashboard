@@ -81,7 +81,7 @@ While it runs, `Field/AutoStep` counts up through the step indexes (0, 1, ...); 
 | `frame` | `pedro` or `ftc`; when absent or `null` (the code named no frame): the topic's `meta.frame`, else the widget's frame. |
 | `alliance` | `red` or `blue`: the path color. |
 | `color` | A CSS color that replaces the alliance color. |
-| `robot` | Footprint `{ w, l }` in inches of the route's shapes; default: the field's robot size. When neither the field's settings nor `meta.robot` give a size, the field also draws the live robot at this size. |
+| `robot` | Footprint `{ w, l }` in inches of the route's shapes; default: the field's robot size. When neither the field's settings, `meta.robot`, nor `Kinetic/RobotSize` give a size, the field also draws the live robot at this size. |
 | `totalSec` | Planned length of the route, in seconds. |
 | `steps` | The steps, in order. |
 

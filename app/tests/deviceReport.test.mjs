@@ -61,7 +61,7 @@ IMU (1)
 - imu: RevHubImu
 
 Hubs (1)
-- Control Hub: LynxModule, address 173, parent hub, firmware 1.8.2, Built into the Control Hub; input 12.60 V, current 2.50 A, temperature 31.3 °C, not responding no, bulk caching AUTO
+- Control Hub: LynxModule, address 173, parent hub, firmware 1.8.2, built into the Control Hub; input 12.60 V, current 2.50 A, temperature 31.3 °C, not responding no, bulk caching AUTO
 `;
 
 test('the report is the exact text: header, summary with the Oxford comma, then each type in the page order', () => {
@@ -110,8 +110,8 @@ test('each hub says how it is connected, as the Hubs card does: built in, throug
     { name: 'Expansion Hub 3', type: 'LynxModule', hub: { address: 3, parent: true, firmware: '1.8.2', serial: 'DQ1234AB' } },
   ];
   const text = deviceReportText(hubs, {}, {});
-  assert.match(text, /^- Control Hub: address 173, parent hub, firmware 1\.8\.2, Built into the Control Hub$/m);
-  assert.match(text, /^- Expansion Hub 2: address 2, firmware 1\.8\.2, Through Control Hub \(RS485\)$/m);
+  assert.match(text, /^- Control Hub: address 173, parent hub, firmware 1\.8\.2, built into the Control Hub$/m);
+  assert.match(text, /^- Expansion Hub 2: address 2, firmware 1\.8\.2, through Control Hub \(RS485\)$/m);
   assert.match(text, /^- Expansion Hub 3: address 3, parent hub, firmware 1\.8\.2, serial DQ1234AB$/m);
   assert.doesNotMatch(text, /serial unknown|serial null/);
   // An older library: the Control Hub's "(embedded)" serial, and a child that reports its parent's serial.
@@ -123,8 +123,8 @@ test('each hub says how it is connected, as the Hubs card does: built in, throug
     {},
     {},
   );
-  assert.match(older, /^- Control Hub: .*Built into the Control Hub$/m);
-  assert.match(older, /^- Expansion Hub 2: .*Through Control Hub \(RS485\)$/m);
+  assert.match(older, /^- Control Hub: .*built into the Control Hub$/m);
+  assert.match(older, /^- Expansion Hub 2: .*through Control Hub \(RS485\)$/m);
   // Nothing known about the link: the report says so.
   const unknown = deviceReportText([{ name: 'Hub', type: 'LynxModule', hub: { address: 1, parent: true, firmware: null, serial: null } }], {}, {});
   assert.match(unknown, /^- Hub: address 1, parent hub, firmware unknown, serial unknown$/m);
@@ -155,7 +155,7 @@ test('nothing about one team: no team numbers or names in the module or its text
   const words = text.match(/[A-Za-z][A-Za-z0-9-]+/g) ?? [];
   const fixture = new Set(JSON.stringify({ DEVICES, READINGS, ROBOT }).match(/[A-Za-z][A-Za-z0-9-]+/g));
   const own = new Set([
-    ...'Kinetic device report Configuration Robot library FTC SDK Controller app Devices motor motors servo servos continuous IMU hub hubs and Live readings on the latest values Motors Servos Continuous Hubs ticks commanded power position velocity current input temperature not responding no bulk caching address parent firmware Built into port Running simulator'.split(' '),
+    ...'Kinetic device report Configuration Robot library FTC SDK Controller app Devices motor motors servo servos continuous IMU hub hubs and Live readings on the latest values Motors Servos Continuous Hubs ticks commanded power position velocity current input temperature not responding no bulk caching address parent firmware built into port Running simulator'.split(' '),
   ]);
   const strange = words.filter((w) => !fixture.has(w) && !own.has(w) && !/^[A-Z]$/.test(w));
   assert.deepEqual(strange, [], 'every word is the fixture’s or the report’s own');

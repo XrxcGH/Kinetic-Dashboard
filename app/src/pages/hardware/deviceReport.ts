@@ -114,7 +114,8 @@ function deviceLine(d: DeviceInfo, readings: Record<string, unknown>, hubRows: r
     // How the hub is connected, as the Hubs card says it: "Built into the Control Hub", "Through <parent> (RS485)",
     // or the serial of a hub on USB.
     const link = hubLinkText(hubRows.find((r) => r.name === d.name) ?? hubLinkRow(d), hubRows);
-    who.push(link ? (link.kind === 'text' ? link.text : `serial ${link.serial}`) : 'serial unknown');
+    // Lowercase inside the comma list ("firmware 1.8.2, built into the Control Hub").
+    who.push(link ? (link.kind === 'text' ? link.text.charAt(0).toLowerCase() + link.text.slice(1) : `serial ${link.serial}`) : 'serial unknown');
   }
   const where = d.connection ?? (d.port != null ? `port ${d.port}` : '');
   if (where) who.push(d.hubName && !where.includes(d.hubName) ? `${d.hubName}, ${where}` : where);
