@@ -4,6 +4,7 @@
 #          [--seed <n>] [--hubs 1-4] [--faults all|NAME,NAME,...] [--sim-camera] [--tag-layout <file>]
 #          [--no-fake-limelight]
 #          [--headless] [--speed max|<n>] [--physics-flywheel]
+#          [--season <file>|none] [--season-param <name>=<value>]
 # The first run copies the example Auto Builder files (robot/sim/assets/kinetic, or --examples) into <storage>/autos.
 # --demo-gamepad starts with the "Sim/Demo gamepad" toggle on: the Controllers page shows moving demo input (the robot does not move).
 # --fallback-port is the port used when --port is in use; --port-busy holds --port with a stand-in server that answers 404
@@ -36,6 +37,13 @@
 # app/src/field/tagLayouts/decode.json; the fake stream draws each tag the camera reports as its outline and id.
 # A fake Limelight REST server starts on a free local port, and Kinetic's /limelight/api proxy points at it (status,
 # results, hwreport, pipeline-atindex, pipeline-switch, and capture-snapshot); --no-fake-limelight turns it off.
+# --season <file> reads a season pack (kinetic.season/1): the AUTO notices and auto-stop use its AUTO seconds, the
+# Kinetic Auto robot holds at most its possession max and starts with its preload, Sim/Held is published, and
+# Shooter/Shots gets the launchCount role. --season-param <name>=<value> sets a pack param (repeatable; a later one
+# wins): tipThreshold turns on the demo CELL model (Sim/Score/Tips and Sim/Score/CellCount, labeled "demo model"), and
+# firstTipLaunches sets the pieces for the first tip. Unless --season is given, this script passes
+# app/shared/seasons/ftc-2026-biobuzz.season.json with the demo model's made-up tip counts (firstTipLaunches=5,
+# tipThreshold=10; a --season-param of yours wins); --season none runs without a pack.
 # Every other argument is passed through to the simulator as it is.
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -118,6 +126,12 @@ $sources | ForEach-Object { '"' + ($_.FullName -replace '\\', '/') + '"' } | Set
 if ($LASTEXITCODE -ne 0) { throw "javac failed" }
 
 $simArgs = @($args)
+# the season pack (one file, read in place) and the demo model's made-up tip counts, unless --season is given; they go
+# first, so a --season-param of the caller's wins
+$season = Join-Path (Split-Path -Parent $robot) 'app\shared\seasons\ftc-2026-biobuzz.season.json'
+if ((-not ($simArgs -contains '--season')) -and (Test-Path $season)) {
+    $simArgs = @('--season', $season, '--season-param', 'firstTipLaunches=5', '--season-param', 'tipThreshold=10') + $simArgs
+}
 if (-not ($simArgs -contains '--storage')) { $simArgs += @('--storage', (Join-Path $here 'data')) }
 $catalog = Join-Path (Split-Path -Parent $robot) 'app\shared\motorCatalog.json'
 if ((-not ($simArgs -contains '--motor-catalog')) -and (Test-Path $catalog)) { $simArgs += @('--motor-catalog', $catalog) }
