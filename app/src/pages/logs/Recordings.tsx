@@ -1,8 +1,10 @@
 // The Recordings tab: the recorder, the list of recordings, and the recording viewer. "Open file…" opens a Kinetic
 // recording (.jsonl) or a WPILOG file (.wpilog, item 10 S16), which is read into an in-memory recording.
+// The recorder's "Record camera video" switch (item 7c S32, off by default) and the list's Video badges read the
+// recording's camera video sidecar (robot/videoSidecar.ts, recorderVideo.*); the list hides the sidecar index files.
 import { useEffect, useState } from 'react';
-import type { RecordingInfo } from '@shared/ipc';
-import { useRobot } from '../../robot/store';
+import { VIDEO_SIDECAR_MAX_FPS, VIDEO_SIDECAR_MAX_WIDTH, type RecordingInfo } from '@shared/ipc';
+import { robotRequestsBlocked, useRobot } from '../../robot/store';
 import { isElectron, native } from '../../lib/ipc';
 import { navigate } from '../../lib/nav';
 import { notify, notifyError } from '../../components/toast';
@@ -10,7 +12,9 @@ import { openBinaryFile } from '../../lib/files';
 import { formatBytes, formatDuration } from '../../lib/format';
 import { baseName } from '../../lib/paths';
 import { useNow } from '../../lib/hooks';
-import { stopRecording, useRecordToggle, useRecorder } from '../../robot/recorder';
+import { setRecordVideo, stopRecording, useRecordToggle, useRecorder } from '../../robot/recorder';
+import { isSidecarIndexName, sidecarAtCap, VIDEO_CAP_MB } from '../../robot/videoSidecar';
+import { Switch } from '../../components/Switch';
 import { clearReplayMarks, setReplayMarks } from '../../robot/events';
 import { isWpilogBytes, isWpilogName, parseRecording, wpilogToRecording, type ParsedRecording } from './recording';
 import { importSummaryText } from './WpilogExport';
@@ -208,12 +212,14 @@ function RecorderPanel() {
               'Kept in memory; it downloads when you stop.'
             )}
           </div>
+          <VideoLive />
           {status !== 'connected' && (
             <Callout kind="warn">Not connected: nothing is captured until the robot connects.</Callout>
           )}
         </>
       ) : (
         <>
+          <VideoOption />
           <ul className="rec-steps">
             <li>
               <Icon name="record" size={14} />
@@ -235,6 +241,108 @@ function RecorderPanel() {
   );
 }
 
+/** Why camera video cannot be recorded right now, or null when it can. */
+function useVideoBlocker(): string | null {
+  const cameras = useRobot((s) => s.hello?.cameras?.length ?? 0);
+  const blocked = useRobot(robotRequestsBlocked);
+  if (!isElectron) return 'Camera video needs the Kinetic desktop app.';
+  if (blocked) return 'Competition mode blocks camera streams from the robot.';
+  if (!cameras) return 'No camera is listed. Connect to a robot that streams a camera.';
+  return null;
+}
+
+/** The "Record camera video" switch (off by default): it applies to the next recording. */
+function VideoOption() {
+  const option = useRecorder((s) => s.videoOption);
+  const why = useVideoBlocker();
+  const on = option && !why;
+  return (
+    <div className="rec-video">
+      <div className="rec-video-row">
+        <Icon name="video" size={14} />
+        <span className="rec-video-label">Record camera video</span>
+        <Switch
+          checked={on}
+          onChange={setRecordVideo}
+          disabled={!!why}
+          ariaLabel="Record camera video"
+          label={on ? 'On' : 'Off'}
+          title={why ?? 'Also record each robot camera with the next recording'}
+        />
+      </div>
+      <p className="rec-video-hint">
+        {why ?? `Frames stay on this laptop. Limits: ${VIDEO_SIDECAR_MAX_FPS} frames a second, ${VIDEO_SIDECAR_MAX_WIDTH} px wide, and ${VIDEO_CAP_MB} MB per recording.`}
+      </p>
+    </div>
+  );
+}
+
+/** The camera video of the running recording: frames so far, or why it stopped. */
+function VideoLive() {
+  const video = useRecorder((s) => s.video);
+  if (!video) return null;
+  if (video.capped) {
+    return (
+      <Callout kind="warn" role="status">
+        Camera video stopped at the {VIDEO_CAP_MB} MB cap. The recording goes on without video.
+      </Callout>
+    );
+  }
+  if (video.error) {
+    return (
+      <Callout kind="warn" role="status">
+        {video.error}
+      </Callout>
+    );
+  }
+  return (
+    <div className="rec-note">
+      <Icon name="video" size={14} />
+      <span>
+        Camera video: {video.frames.toLocaleString()} {video.frames === 1 ? 'frame' : 'frames'} from {video.cameras.join(', ') || 'no camera'}
+      </span>
+    </div>
+  );
+}
+
+/** A recording's camera video, from recorderVideo.list. */
+interface VideoSummary {
+  bytes: number;
+  frames: number;
+  cameras: string[];
+}
+
+/** The camera video of each listed recording file (desktop app only; recordings without video are left out). */
+async function listVideos(files: RecordingInfo[]): Promise<Map<string, VideoSummary>> {
+  const out = new Map<string, VideoSummary>();
+  await Promise.all(
+    files.slice(0, 200).map(async (f) => {
+      const list = await native.recorderVideo.list(f.file).catch(() => []);
+      if (!Array.isArray(list) || !list.length) return;
+      out.set(f.file, {
+        bytes: list.reduce((n, v) => n + v.bytes, 0),
+        frames: list.reduce((n, v) => n + v.frames, 0),
+        cameras: list.map((v) => v.camera),
+      });
+    }),
+  );
+  return out;
+}
+
+/** The list's Video badge: the cameras and size, and whether the video stopped at the cap. */
+function VideoBadge({ v }: { v: VideoSummary }) {
+  const capped = sidecarAtCap(v.bytes);
+  const title = `Camera video of ${v.cameras.join(', ')}: ${v.frames.toLocaleString()} ${v.frames === 1 ? 'frame' : 'frames'}, ${formatBytes(v.bytes)}${
+    capped ? `. It stopped at the ${VIDEO_CAP_MB} MB cap.` : ''
+  }`;
+  return (
+    <span className={`badge ${capped ? 'warn' : 'off'} rec-video-badge`} title={title}>
+      <Icon name="video" size={12} /> {capped ? 'Video (cap reached)' : 'Video'}
+      <span className="sr-only">. {title}</span>
+    </span>
+  );
+}
+
 function RecordingsList({
   loadingKey,
   onOpen,
@@ -249,6 +357,7 @@ function RecordingsList({
   const memory = useRecorder((s) => s.memory);
   const savedCount = useRecorder((s) => s.savedCount);
   const [files, setFiles] = useState<RecordingInfo[]>([]);
+  const [videos, setVideos] = useState<Map<string, VideoSummary>>(new Map());
   const [listError, setListError] = useState<string | null>(null);
   const [listing, setListing] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -262,8 +371,13 @@ function RecordingsList({
       .then(
         (l) => {
           if (!alive) return;
-          setFiles(Array.isArray(l) ? l : []);
+          const all = Array.isArray(l) ? l : [];
+          // A camera video's index (<recording>.<camera>.frames.jsonl) sits next to its recording: not a recording itself.
+          const names = new Set(all.map((f) => f.name));
+          const recs = all.filter((f) => !isSidecarIndexName(f.name, names));
+          setFiles(recs);
           setListError(null);
+          void listVideos(recs).then((v) => alive && setVideos(v));
         },
         (e) => alive && setListError(e instanceof Error ? e.message : String(e)),
       )
@@ -330,6 +444,7 @@ function RecordingsList({
                         In memory
                       </span>
                     )}
+                    {it.file && videos.has(it.file) && <VideoBadge v={videos.get(it.file)!} />}
                   </td>
                   <td className="muted">{new Date(it.modified).toLocaleString()}</td>
                   <td className="muted mono">{formatBytes(it.size)}</td>

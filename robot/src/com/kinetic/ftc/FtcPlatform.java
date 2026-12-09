@@ -2,6 +2,7 @@ package com.kinetic.ftc;
 
 import com.kinetic.core.AnalogReadings;
 import com.kinetic.core.DeviceInfo;
+import com.kinetic.core.DeviceLinks;
 import com.kinetic.core.DeviceProvider;
 import com.kinetic.core.GamepadSink;
 import com.kinetic.core.GamepadSnapshot;
@@ -16,6 +17,7 @@ import com.kinetic.core.Tunables;
 import com.qualcomm.ftccommon.configuration.RobotConfigFile;
 import com.qualcomm.ftccommon.configuration.RobotConfigFileManager;
 import com.qualcomm.hardware.lynx.LynxModule;
+import com.qualcomm.hardware.lynx.LynxUsbDevice;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerNotifier;
@@ -402,6 +404,8 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
         if (hm == null) return new ArrayList<DeviceInfo>();
         for (HardwareDevice d : devicesOf(hm)) {
             try {
+                // the SDK's own entry for a hub's USB connection ("Control Hub Portal"): not a device anyone's code uses
+                if (d instanceof LynxUsbDevice || DeviceLinks.sdkPortal(d.getClass().getName())) continue;
                 String name = nameOf(hm, d);
                 if (name == null) continue;
                 String type = typeOf(d);
@@ -425,6 +429,14 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
                     info.hub = hubs.identity(d, !core.off());
                 } else if (d instanceof DcMotor || d instanceof Servo || d instanceof CRServo) {
                     info.hubName = hubs.hubOf(d);
+                } else {
+                    // I2C, analog, and digital devices: their hub (and I2C bus) from the connection text; a network
+                    // device on USB (a Limelight 3A), an Ethernet device, or a USB device says so
+                    info.link = DeviceLinks.link(conn);
+                    if (info.link == null && DeviceLinks.module(conn) != null) {
+                        info.hubName = hubs.hubOf(d);
+                        info.bus = DeviceLinks.i2cBus(conn);
+                    }
                 }
                 byName.put(name, info);
             } catch (Throwable ignored) {

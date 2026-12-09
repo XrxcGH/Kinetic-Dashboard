@@ -9,6 +9,7 @@ import { create } from 'zustand';
 import { useRobot } from '../../robot/store';
 import { useHwMonitor } from '../../robot/hw';
 import { useDiagSettings } from '../../lib/appSettings';
+import { isPageVisible, watchPageVisible } from './pageVisible';
 
 /** The rate a visible health view asks for (hub readings are at most 2 Hz on the robot). */
 export const HUB_SAMPLING_HZ = 1;
@@ -35,7 +36,7 @@ export function useHubLiveSwitch(): { live: boolean; setLive(on: boolean): void 
 /** true while the element is on screen (any part of it intersects the viewport) and the window is visible. */
 export function useOnScreen(ref: RefObject<Element | null>): boolean {
   const [inView, setInView] = useState(false);
-  const [pageVisible, setPageVisible] = useState(() => typeof document === 'undefined' || document.visibilityState !== 'hidden');
+  const [pageVisible, setPageVisible] = useState(() => typeof document === 'undefined' || isPageVisible(document));
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof IntersectionObserver === 'undefined') {
@@ -48,11 +49,8 @@ export function useOnScreen(ref: RefObject<Element | null>): boolean {
     io.observe(el);
     return () => io.disconnect();
   }, [ref]);
-  useEffect(() => {
-    const onVis = () => setPageVisible(document.visibilityState !== 'hidden');
-    document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
-  }, []);
+  // reads the visibility again once subscribed: a change since the first render is not missed
+  useEffect(() => (typeof document === 'undefined' ? undefined : watchPageVisible(document, setPageVisible)), []);
   return inView && pageVisible;
 }
 

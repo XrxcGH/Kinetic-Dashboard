@@ -24,6 +24,8 @@ Kinetic lists every registered constants class (see [Put Kinetic in your robot c
 
 Every type works: numbers, true/false switches, text, enum dropdowns, lists, and tables (for example a shot table with one row per distance).
 
+A list that must keep its length shows **Fixed length: N values** where the add and remove buttons would be, and you edit its values only. The robot says a list has a fixed length for an OpenCV `Scalar` (4 values) or `Rect` (x, y, width, and height: 4 values), and for a `public static final` array, at its length. A `final` array stays editable for that reason, though other `static final` values are read-only. A value of another length is refused with a message that names the length. To change the length, remove `final` in your code. See [OpenCV values and fixed-length arrays](robot-api.md#opencv-values-and-fixed-length-arrays) and the [Color tuner](vision.md#color-tuner), which writes bounds and regions to such fields.
+
 Use the search box and the filters (**Changed**, **Saved on robot**, **Read-only**) to find values fast.
 
 When the robot code locks live tuning (`Kinetic.liveTuning(false)`), the page still shows the values, and a note says the robot refuses changes until its code unlocks them. See [Tunable constants](robot-api.md#tunable-constants) for `@KineticTunable`.

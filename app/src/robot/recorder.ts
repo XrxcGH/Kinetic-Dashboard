@@ -7,15 +7,28 @@
 // process cannot record) they are kept in memory, downloaded on stop, and listed for this session.
 //   const recording = useRecorder((s) => s.recording);  startRecording();  stopRecording();  useRecordToggle()
 //   addMark({ kind: 'note', label: 'Swapped the left battery' })
+// Camera video (item 7c S32, VISION-TOOLS-SPEC §4.7): off by default (Q4).  startRecording(name, { video: true }) also
+// records each robot camera into a sidecar next to the JSONL (robot/videoSidecar.ts); the Recordings tab's switch sets
+// videoOption, which useRecordToggle passes.  The JSONL format does not change (one note line when the video stops early).
 import { useState } from 'react';
 import { create } from 'zustand';
 import type { ServerMsg } from '@shared/protocol';
-import { isReplaying, linkStats, onRobotMessage, robotNowMs, useRobot } from './store';
+import { isReplaying, linkStats, onRobotMessage, robotHttpUrl, robotNowMs, robotRequestsBlocked, useRobot } from './store';
 import { isElectron, native } from '../lib/ipc';
 import { notify, notifyError } from '../components/toast';
 import { browserDownload, fileStamp } from '../lib/files';
 import { formatBytes } from '../lib/format';
 import { isMarkKind, type Mark } from './events';
+import {
+  captureFps,
+  startSidecarLoop,
+  streamSource,
+  uniqueCameraNames,
+  VIDEO_CAP_MB,
+  VIDEO_COMPETITION_NOTE,
+  VideoSidecar,
+  type SidecarStatus,
+} from './videoSidecar';
 
 /** "1 message", "2,048 messages" (the count with thousands separators). */
 const messagesText = (n: number): string => `${n.toLocaleString()} ${n === 1 ? 'message' : 'messages'}`;
@@ -44,6 +57,10 @@ export interface RecorderState {
   memory: MemoryRecording[];
   /** Increments every time a recording is finished, so lists know to refresh. */
   savedCount: number;
+  /** The "Record camera video" switch: whether the next recording started with useRecordToggle records camera video (off by default, not saved). */
+  videoOption: boolean;
+  /** The camera video of the recording running now (null when it records no video). */
+  video: SidecarStatus | null;
 }
 
 export const useRecorder = create<RecorderState>(() => ({
@@ -56,7 +73,14 @@ export const useRecorder = create<RecorderState>(() => ({
   mode: null,
   memory: [],
   savedCount: 0,
+  videoOption: false,
+  video: null,
 }));
+
+/** Sets the "Record camera video" switch for the next recording. */
+export function setRecordVideo(on: boolean): void {
+  useRecorder.setState({ videoOption: on });
+}
 
 let unsubscribe: (() => void) | null = null;
 let flushTimer: number | null = null;
@@ -66,6 +90,63 @@ let msgCount = 0;
 let byteCount = 0;
 let chain: Promise<void> = Promise.resolve();
 let starting = false;
+/** The camera video of the running recording: its capture loop and the .jsonl it belongs to. */
+let video: { sidecar: VideoSidecar; stopLoop: () => void; file: string } | null = null;
+
+/**
+ * Starts the camera video of a native recording: every robot camera of the hello, unless competition mode blocks
+ * requests to the robot or no camera is listed; it stops with a note if competition mode turns on mid-recording.  A
+ * failure only skips the video (the recording goes on).
+ */
+function startVideo(file: string) {
+  const cams = useRobot.getState().hello?.cameras ?? [];
+  // The switch already reads Off, with the reason, in both cases.
+  if (!cams.length || robotRequestsBlocked()) return;
+  const sources: ReturnType<typeof streamSource>[] = [];
+  try {
+    const names = uniqueCameraNames(cams.map((c) => c.name));
+    cams.forEach((c, i) => sources.push(streamSource(names[i], robotHttpUrl(c.url), captureFps(c.stream?.maxFps))));
+    const sidecar = new VideoSidecar(sources, {
+      append: (camera, lt, jpeg) => native.recorderVideo.append(file, camera, lt, jpeg),
+      note: (label, lt) => void addMark({ kind: 'note', label }, lt),
+      now: () => performance.now(),
+      onChange: (s) => useRecorder.setState({ video: s }),
+    });
+    const stopTicks = startSidecarLoop(sidecar);
+    // Competition mode turned on mid-recording: no more camera requests to the robot (the recording goes on).
+    const unwatch = useRobot.subscribe((s) => {
+      if (robotRequestsBlocked(s)) sidecar.halt(VIDEO_COMPETITION_NOTE);
+    });
+    const stopLoop = () => {
+      stopTicks();
+      unwatch();
+    };
+    video = { sidecar, stopLoop, file };
+    useRecorder.setState({ video: sidecar.status });
+  } catch (e) {
+    // Release any stream already opened (its hidden <img>), so a failed start leaves nothing behind.
+    for (const s of sources) s.close();
+    notify(`Could not start the camera video (${e instanceof Error ? e.message : String(e)}). Recording without video.`, 'warn');
+  }
+}
+
+/** Stops the camera video, waits for its last frames, and closes its files.  Returns its final status. */
+async function stopVideo(): Promise<SidecarStatus | null> {
+  const v = video;
+  video = null;
+  if (!v) return null;
+  v.stopLoop();
+  await v.sidecar.stop().catch(() => undefined);
+  await native.recorderVideo.close(v.file).catch(() => undefined);
+  return v.sidecar.status;
+}
+
+/** The saved message's video part: " Camera video: 1,234 frames." or the cap. */
+function videoText(s: SidecarStatus | null): string {
+  if (!s) return '';
+  if (s.capped) return ` Camera video stopped at the ${VIDEO_CAP_MB} MB cap.`;
+  return ` Camera video: ${s.frames.toLocaleString()} ${s.frames === 1 ? 'frame' : 'frames'}.`;
+}
 
 /** Adds one message to the buffer as a JSONL line and counts it. */
 function capture(lt: number, m: ServerMsg) {
@@ -157,7 +238,12 @@ function flush() {
   if (st.messages !== msgCount || st.bytes !== byteCount) useRecorder.setState({ messages: msgCount, bytes: byteCount });
 }
 
-export async function startRecording(name?: string): Promise<void> {
+/** Options of one recording: `video` also records the robot's cameras (off by default). */
+export interface RecordingOptions {
+  video?: boolean;
+}
+
+export async function startRecording(name?: string, opts: RecordingOptions = {}): Promise<void> {
   const st = useRecorder.getState();
   if (st.recording || starting) return;
   if (isReplaying()) {
@@ -196,9 +282,11 @@ export async function startRecording(name?: string): Promise<void> {
       }
     });
     flushTimer = window.setInterval(flush, 500);
-    useRecorder.setState({ recording: true, startedAt: Date.now(), messages: msgCount, bytes: byteCount, file, name: recName, mode });
+    useRecorder.setState({ recording: true, startedAt: Date.now(), messages: msgCount, bytes: byteCount, file, name: recName, mode, video: null });
+    if (opts.video && mode === 'native' && file) startVideo(file);
   } catch (e) {
     // Undo a half-started recording (listener, timer, open native file) so the next attempt starts clean.
+    await stopVideo();
     detach();
     buffer = [];
     memLines = [];
@@ -213,16 +301,19 @@ export async function startRecording(name?: string): Promise<void> {
 export async function stopRecording(): Promise<void> {
   const st = useRecorder.getState();
   if (!st.recording) return;
+  // The video stops at once (no frame or note after this call returns); its last frames finish while the messages flush.
+  const videoDone = stopVideo();
   detach();
   flush();
   await chain.catch(() => undefined);
+  const videoStatus = await videoDone;
   const name = st.name ?? `recording-${fileStamp()}`;
   const mode = useRecorder.getState().mode;
   if (mode === 'native') {
     try {
       const r = await native.recorder.stop();
       const file = r?.file ?? st.file;
-      notify(`Saved ${formatBytes(r?.bytes ?? byteCount)} (${messagesText(msgCount)}).`, 'ok', {
+      notify(`Saved ${formatBytes(r?.bytes ?? byteCount)} (${messagesText(msgCount)}).${videoText(videoStatus)}`, 'ok', {
         title: 'Recording saved',
         action: file ? { label: 'Show in folder', onClick: () => void native.shell.showItemInFolder(file) } : undefined,
       });
@@ -253,6 +344,7 @@ export async function stopRecording(): Promise<void> {
     messages: msgCount,
     bytes: byteCount,
     savedCount: s.savedCount + 1,
+    video: null,
   }));
 }
 
@@ -269,7 +361,7 @@ export function useRecordToggle(): { busy: boolean; toggle(): Promise<void> } {
     setBusy(true);
     try {
       if (stopping) await stopRecording();
-      else await startRecording();
+      else await startRecording(undefined, { video: useRecorder.getState().videoOption });
     } catch (e) {
       notifyError(stopping ? 'Could not stop the recording' : 'Could not start the recording', e);
     } finally {

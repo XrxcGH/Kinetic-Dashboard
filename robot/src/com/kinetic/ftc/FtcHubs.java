@@ -1,5 +1,6 @@
 package com.kinetic.ftc;
 
+import com.kinetic.core.DeviceLinks;
 import com.kinetic.core.HubReader;
 import com.kinetic.core.Json;
 import com.kinetic.core.KineticCore;
@@ -18,8 +19,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Hub health over the SDK's {@code LynxModule}s (Control Hub and Expansion Hubs): identity for the devices message, the
@@ -155,8 +154,9 @@ final class FtcHubs implements HubReader {
 
     /**
      * Identity for {@code DeviceInfo.hub}: {address, parent, firmware, serial}, with null firmware or serial (and parent
-     * false) when this SDK does not report them; null when even the module address is unknown. Called when the device
-     * list is built, never from the monitor; the firmware is one hub command, so the answer is cached until the
+     * false) when this SDK does not report them; null when even the module address is unknown. The serial is made true
+     * by {@link DeviceLinks#hubIdentity} (an RS485 child names its parent hub, the built-in module says so). Called when
+     * the device list is built, never from the monitor; the firmware is one hub command, so the answer is cached until the
      * configuration loads again. With {@code withFirmware} false (competition mode) no hub command is sent: the firmware
      * is null and the answer is not cached, so the next list after competition mode reads it.
      */
@@ -168,6 +168,11 @@ final class FtcHubs implements HubReader {
             if (identityCache.containsKey(lynxModule)) return identityCache.get(lynxModule);
         }
         Map<String, Object> m = readIdentity(lynxModule, withFirmware);
+        if (m != null) {
+            // a child on RS485 reports its parent's serial, the Control Hub's own module "(embedded)": say what is true
+            String parent = Boolean.FALSE.equals(m.get("parent")) ? parentName(hm, lynxModule, m.get("serial")) : null;
+            m = DeviceLinks.hubIdentity(m, parent);
+        }
         if (!withFirmware) return m;
         synchronized (this) {
             if (hm == cacheMap) identityCache.put(lynxModule, m);
@@ -196,6 +201,21 @@ final class FtcHubs implements HubReader {
         }
     }
 
+    /** The configured name of the parent hub (on USB or built in) that an RS485 child hangs from, or null. */
+    private static String parentName(HardwareMap hm, Object child, Object childSerial) {
+        try {
+            Map<String, String> parents = new LinkedHashMap<String, String>();
+            for (Map.Entry<String, HardwareDevice> e : hubsOf(hm).entrySet()) {
+                if (e.getValue() == child || !Boolean.TRUE.equals(safeCall(e.getValue(), "isParent", null))) continue;
+                Object sn = safeCall(e.getValue(), "getSerialNumber", null);
+                parents.put(e.getKey(), sn == null ? null : String.valueOf(sn));
+            }
+            return DeviceLinks.parentOf(childSerial == null ? null : String.valueOf(childSerial), parents);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     private static boolean hasMethod(Object target, String name) {
         if (target == null) return false;
         String key = target.getClass().getName() + '#' + name + '#';
@@ -215,12 +235,10 @@ final class FtcHubs implements HubReader {
         }
     }
 
-    private static final Pattern MODULE_NUMBER = Pattern.compile("module\\s*(\\d+)", Pattern.CASE_INSENSITIVE);
-
     /**
-     * The configured name of the hub a motor or servo is plugged into: its controller's module (reflection
-     * {@code getController()} then {@code getModule()}), else the module number in its connection text matched to a hub's
-     * {@code getModuleAddress()}. Null when unknown. Cached until the configuration loads again.
+     * The configured name of the hub a device (a motor, servo, I2C, analog, or digital device) is plugged into: its
+     * controller's module (reflection {@code getController()} then {@code getModule()}), else the module number in its
+     * connection text matched to a hub's {@code getModuleAddress()}. Null when unknown. Cached until the configuration loads again.
      */
     String hubOf(Object device) {
         if (device == null) return null;
@@ -257,8 +275,8 @@ final class FtcHubs implements HubReader {
         try {
             String conn = device instanceof HardwareDevice ? ((HardwareDevice) device).getConnectionInfo() : null;
             if (conn == null) return null;
-            Matcher m = MODULE_NUMBER.matcher(conn);
-            if (m.find()) return hubAt(hubs, Integer.parseInt(m.group(1)));
+            Integer module = DeviceLinks.module(conn);
+            if (module != null) return hubAt(hubs, module);
         } catch (Throwable ignored) {
         }
         return null;

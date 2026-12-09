@@ -18,7 +18,7 @@ const DEVICES = [
     name: 'Control Hub',
     type: 'LynxModule',
     className: 'com.qualcomm.hardware.lynx.LynxModule',
-    hub: { address: 173, parent: true, firmware: '1.8.2', serial: null },
+    hub: { address: 173, parent: true, firmware: '1.8.2', serial: null, embedded: true },
   },
 ];
 const READINGS = {
@@ -61,7 +61,7 @@ IMU (1)
 - imu: RevHubImu
 
 Hubs (1)
-- Control Hub: LynxModule, address 173, parent hub, firmware 1.8.2, serial unknown; input 12.60 V, current 2.50 A, temperature 31.3 °C, not responding no, bulk caching AUTO
+- Control Hub: LynxModule, address 173, parent hub, firmware 1.8.2, built into the Control Hub; input 12.60 V, current 2.50 A, temperature 31.3 °C, not responding no, bulk caching AUTO
 `;
 
 test('the report is the exact text: header, summary with the Oxford comma, then each type in the page order', () => {
@@ -103,6 +103,33 @@ test('live readings off, and no devices: the report says so instead of printing 
   );
 });
 
+test('each hub says how it is connected, as the Hubs card does: built in, through its parent on RS485, or its USB serial', () => {
+  const hubs = [
+    { name: 'Control Hub', type: 'LynxModule', hub: { address: 173, parent: true, firmware: '1.8.2', serial: null, embedded: true } },
+    { name: 'Expansion Hub 2', type: 'LynxModule', hub: { address: 2, parent: false, firmware: '1.8.2', serial: null, via: 'Control Hub' } },
+    { name: 'Expansion Hub 3', type: 'LynxModule', hub: { address: 3, parent: true, firmware: '1.8.2', serial: 'DQ1234AB' } },
+  ];
+  const text = deviceReportText(hubs, {}, {});
+  assert.match(text, /^- Control Hub: address 173, parent hub, firmware 1\.8\.2, built into the Control Hub$/m);
+  assert.match(text, /^- Expansion Hub 2: address 2, firmware 1\.8\.2, through Control Hub \(RS485\)$/m);
+  assert.match(text, /^- Expansion Hub 3: address 3, parent hub, firmware 1\.8\.2, serial DQ1234AB$/m);
+  assert.doesNotMatch(text, /serial unknown|serial null/);
+  // An older library: the Control Hub's "(embedded)" serial, and a child that reports its parent's serial.
+  const older = deviceReportText(
+    [
+      { name: 'Control Hub', type: 'LynxModule', hub: { address: 173, parent: true, firmware: '1.8.2', serial: '(embedded)' } },
+      { name: 'Expansion Hub 2', type: 'LynxModule', hub: { address: 2, parent: false, firmware: '1.8.2', serial: '(embedded)' } },
+    ],
+    {},
+    {},
+  );
+  assert.match(older, /^- Control Hub: .*built into the Control Hub$/m);
+  assert.match(older, /^- Expansion Hub 2: .*through Control Hub \(RS485\)$/m);
+  // Nothing known about the link: the report says so.
+  const unknown = deviceReportText([{ name: 'Hub', type: 'LynxModule', hub: { address: 1, parent: true, firmware: null, serial: null } }], {}, {});
+  assert.match(unknown, /^- Hub: address 1, parent hub, firmware unknown, serial unknown$/m);
+});
+
 test('a robot that sent less gets fewer header lines; the simulator says so', () => {
   const text = deviceReportText(DEVICES.slice(0, 1), {}, { sim: true, configName: '  ', library: null });
   assert.equal(text.split('\n').slice(0, 4).join('\n'), 'Kinetic device report\nRunning on: the Kinetic simulator\nDevices: 1 (1 motor)\nLive readings: off (turn on Live readings on the Hardware page for power, position, velocity, and current)');
@@ -128,7 +155,7 @@ test('nothing about one team: no team numbers or names in the module or its text
   const words = text.match(/[A-Za-z][A-Za-z0-9-]+/g) ?? [];
   const fixture = new Set(JSON.stringify({ DEVICES, READINGS, ROBOT }).match(/[A-Za-z][A-Za-z0-9-]+/g));
   const own = new Set([
-    ...'Kinetic device report Configuration Robot library FTC SDK Controller app Devices motor motors servo servos continuous IMU hub hubs and Live readings on the latest values Motors Servos Continuous Hubs ticks commanded power position velocity current input temperature not responding no bulk caching address parent firmware serial unknown port Running simulator'.split(' '),
+    ...'Kinetic device report Configuration Robot library FTC SDK Controller app Devices motor motors servo servos continuous IMU hub hubs and Live readings on the latest values Motors Servos Continuous Hubs ticks commanded power position velocity current input temperature not responding no bulk caching address parent firmware built into port Running simulator'.split(' '),
   ]);
   const strange = words.filter((w) => !fixture.has(w) && !own.has(w) && !/^[A-Z]$/.test(w));
   assert.deepEqual(strange, [], 'every word is the fixture’s or the report’s own');

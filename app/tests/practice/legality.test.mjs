@@ -1,12 +1,15 @@
 // Shot legality (7b S9, PRACTICE-MATCH-SPEC §4.10 and §7): full vs partial containment at zone edges, null without
 // rules, pose, or robot size, pedro <-> ftc frames, own/opponent areas, the robot size sources, and the status column
-// ("Scored but penalized" with the rule and foul from the Ultimate Goal fixture). envelopeCheck is T16 (Phase 2).
+// ("Scored but penalized" with the rule and foul from the Ultimate Goal fixture). envelopeCheck (item 10 S54, §4.14):
+// inside, at, and past each limit, longAxis, height, opposite-side sums, reach from ticks and from limits.max, the
+// software stop warning, and a missing mechanism named in words (synthetic robots and mechanisms only).
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  containmentIn, footprintAt, foulText, launchRuleFor, resultAchievement, robotForLegality, shotLegality, shotStatus,
+  containmentIn, DEFAULT_ENVELOPE_BOX, envelopeBoxFor, envelopeCheck, extensionReach, footprintAt, foulText, launchRuleFor,
+  resultAchievement, robotForLegality, shotLegality, shotStatus,
 } from '../../src/practice/legality.ts';
 import { pedroPointToFrame } from '../../src/field/routePlan.ts';
 import { validateSeason } from '../../shared/season.ts';
@@ -177,4 +180,177 @@ test('robot size: pose topic meta first, then the project, then the app settings
   assert.deepEqual(robotForLegality(null, { ...project, widthIn: 0 }, settings), settings);
   assert.equal(robotForLegality(null, null, null), null);
   assert.equal(robotForLegality(undefined, undefined, { widthIn: -1, lengthIn: 18 }), null);
+});
+
+// ---- envelopeCheck (item 10 S54) ----
+
+/** A 16 x 16 in frame with 1 in bumpers: an 18 x 18 in footprint. */
+const FRAME = { widthIn: 16, lengthIn: 16, bumperIn: 1 };
+const env = (extensions = [], extra = {}) => ({ longAxis: 'length', heightIn: 16, extensions, ...extra });
+const front = (reach, name = 'Intake') => ({ name, side: 'front', mechanicalMaxIn: reach });
+/** A synthetic lift in inches: 100 ticks per inch, hard stops at 0 and `top` ticks, software max `max` in. */
+const lift = (top, max, extra = {}) => ({
+  name: 'Lift', xIn: 0, yIn: 0, headingDeg: 0,
+  kinetic: { version: 2, type: 'lift', units: 'in', ticksPerUnit: 100, calibration: { zeroTicks: 0, topTicks: top, encoderSign: 1 }, limits: { min: 0, max }, ...extra },
+});
+const noLegalWord = (r) => {
+  for (const t of [r.text, ...r.issues.map((i) => i.text), ...r.reaches.map((x) => x.note ?? '')]) assert.ok(!/\blegal\b/i.test(t), t);
+};
+
+test('envelope: no envelope is not checked; a frame inside the box is inside', () => {
+  for (const e of [null, undefined]) {
+    const r = envelopeCheck(e, FRAME, []);
+    assert.equal(r.status, 'none');
+    assert.equal(r.text, 'Not checked: the project has no robot envelope');
+  }
+  const r = envelopeCheck(env(), FRAME, []);
+  assert.equal(r.status, 'inside');
+  assert.deepEqual([r.lengthIn, r.widthIn, r.heightIn], [18, 18, 16]);
+  assert.deepEqual(r.limits, { lengthIn: 24, widthIn: 18, heightIn: 29 });
+  assert.equal(r.text, 'Inside the 18 × 24 in footprint and 29 in height');
+  assert.deepEqual(r.issues, []);
+  noLegalWord(r);
+});
+
+test('envelope: inside, at, and past the long side, with opposite sides adding', () => {
+  // 18 + 3 front + 3 back = 24: at the limit is inside.
+  const at = envelopeCheck(env([front(3), { name: 'Arm', side: 'back', mechanicalMaxIn: 3 }]), FRAME, []);
+  assert.deepEqual([at.status, at.lengthIn, at.over.length], ['inside', 24, false]);
+  assert.deepEqual(at.sides, { front: 3, back: 3, left: 0, right: 0 });
+  const past = envelopeCheck(env([front(3), { name: 'Arm', side: 'back', mechanicalMaxIn: 3.5 }]), FRAME, []);
+  assert.deepEqual([past.status, past.lengthIn, past.over.length], ['risk', 24.5, true]);
+  assert.equal(past.text, 'Risk of R105: 24.5 in front to back (limit 24 in)');
+  assert.deepEqual(past.issues, [{ kind: 'over', extension: null, text: '24.5 in front to back is over the 24 in limit: risk of R105.' }]);
+  noLegalWord(past);
+  // Two extensions on the same side do not add: the longer one counts.
+  const same = envelopeCheck(env([front(4), front(2, 'Wrist')]), FRAME, []);
+  assert.deepEqual([same.status, same.lengthIn, same.sides.front], ['inside', 22, 4]);
+});
+
+test('envelope: the short side is 18 in, and longAxis picks which side may reach 24', () => {
+  const sides = [{ name: 'Left arm', side: 'left', mechanicalMaxIn: 2 }, { name: 'Right arm', side: 'right', mechanicalMaxIn: 1 }];
+  const length = envelopeCheck(env(sides), FRAME, []);
+  assert.deepEqual([length.status, length.widthIn, length.over.width], ['risk', 21, true]);
+  assert.equal(length.text, 'Risk of R105: 21 in side to side (limit 18 in)');
+  const width = envelopeCheck(env(sides, { longAxis: 'width' }), FRAME, []);
+  assert.deepEqual([width.status, width.widthIn], ['inside', 21]);
+  assert.deepEqual(width.limits, { lengthIn: 18, widthIn: 24, heightIn: 29 });
+  // With longAxis "width", the front reach is held to 18.
+  const frontOnWidth = envelopeCheck(env([front(0.5)], { longAxis: 'width' }), FRAME, []);
+  assert.deepEqual([frontOnWidth.status, frontOnWidth.over.length], ['risk', true]);
+  // Inside, at, and past the short side.
+  const narrow = { ...FRAME, widthIn: 15 };
+  assert.equal(envelopeCheck(env([{ name: 'Arm', side: 'left', mechanicalMaxIn: 0.5 }]), narrow, []).status, 'inside');
+  assert.equal(envelopeCheck(env([{ name: 'Arm', side: 'left', mechanicalMaxIn: 1 }]), narrow, []).status, 'inside');
+  const justPast = envelopeCheck(env([{ name: 'Arm', side: 'left', mechanicalMaxIn: 1.01 }]), narrow, []);
+  assert.equal(justPast.status, 'risk');
+  // A breach smaller than the shown precision is never written as the limit itself.
+  assert.equal(justPast.text, 'Risk of R105: 18.01 in side to side (limit 18 in)');
+  assert.match(envelopeCheck(env([{ name: 'Arm', side: 'left', mechanicalMaxIn: 1.0004 }]), narrow, []).text, /^Risk of R105: 18\.001 in side to side/);
+  // Every side past the box at once: one line with the Oxford comma.
+  const all = envelopeCheck(env([front(7), { name: 'Arm', side: 'right', mechanicalMaxIn: 1 }, { name: 'Mast', side: 'up', mechanicalMaxIn: 30 }]), FRAME, []);
+  assert.equal(all.text, 'Risk of R105: 25 in front to back (limit 24 in), 19 in side to side (limit 18 in), and 30 in tall (limit 29 in)');
+});
+
+test('envelope: height inside, at, and past 29 in, from the robot or an up extension', () => {
+  assert.equal(envelopeCheck(env([], { heightIn: 28 }), FRAME, []).status, 'inside');
+  assert.equal(envelopeCheck(env([], { heightIn: 29 }), FRAME, []).status, 'inside');
+  const tall = envelopeCheck(env([], { heightIn: 29.2 }), FRAME, []);
+  assert.deepEqual([tall.status, tall.over.height, tall.text], ['risk', true, 'Risk of R105: 29.2 in tall (limit 29 in)']);
+  // An up reach is a height from the floor; a lower one does not shrink the robot.
+  const mast = (h) => envelopeCheck(env([{ name: 'Mast', side: 'up', mechanicalMaxIn: h }]), FRAME, []);
+  assert.deepEqual([mast(10).heightIn, mast(10).status], [16, 'inside']);
+  assert.deepEqual([mast(29).heightIn, mast(29).status], [29, 'inside']);
+  assert.deepEqual([mast(29.5).heightIn, mast(29.5).status], [29.5, 'risk']);
+  // Up reaches never count toward the footprint.
+  assert.deepEqual([mast(29.5).lengthIn, mast(29.5).widthIn], [18, 18]);
+});
+
+test('envelope: a mechanism reach comes from its calibrated travel, never from a copy', () => {
+  // 1300 ticks / 100 per in = 13 in of travel above a 16 in base: 29 in, at the limit.
+  const ext = { name: 'Lift', side: 'up', mechanism: 'Lift', inPerUnit: 1, baseIn: 16 };
+  const at = envelopeCheck(env([ext]), FRAME, [lift(1300, 12)]);
+  assert.deepEqual([at.status, at.heightIn], ['inside', 29]);
+  assert.deepEqual(at.reaches[0], { name: 'Lift', side: 'up', mechanism: 'Lift', mechanicalIn: 29, softwareIn: 28, reachIn: 29, source: 'mechanical', note: null });
+  // The hard stop 10 ticks higher is past the box, though the software max (12 in) would stop it at 28 in.
+  const past = envelopeCheck(env([ext]), FRAME, [lift(1310, 12)]);
+  assert.deepEqual([past.status, past.heightIn, past.text], ['risk', 29.1, 'Risk of R105: 29.1 in tall (limit 29 in)']);
+  assert.ok(!past.issues.some((i) => i.kind === 'software'), 'a calibrated mechanism has a mechanical reach');
+  // The envelope keeps no reach of its own: changing the calibration changes the answer.
+  assert.equal(ext.mechanicalMaxIn, undefined);
+  // A reversed encoder (top below zero) gives the same travel.
+  assert.equal(envelopeCheck(env([ext]), FRAME, [lift(-1300, 12, { calibration: { zeroTicks: 0, topTicks: -1300, encoderSign: -1 } })]).heightIn, 29);
+  // Units of "in" need no inPerUnit; baseIn defaults to 0.
+  assert.equal(extensionReach({ name: 'Slide', side: 'front', mechanism: 'Lift' }, [lift(500, 4)]).reachIn, 5);
+  // Another unit maps through inPerUnit: an arm swinging 90 degrees, 0.05 in past the bumpers per degree, from 1 in.
+  const arm = { name: 'Arm', xIn: 0, yIn: 0, headingDeg: 0, kinetic: { type: 'arm', units: 'deg', ticksPerUnit: 10, calibration: { zeroTicks: 100, topTicks: 1000 }, limits: { max: 80 } } };
+  const r = extensionReach({ name: 'Arm', side: 'front', mechanism: 'Arm', inPerUnit: 0.05, baseIn: 1 }, [arm]);
+  assert.deepEqual([r.mechanicalIn, r.softwareIn, r.source], [5.5, 5, 'mechanical']);
+  // Ticks as the unit: travel is the tick span.
+  const ticks = { name: 'Arm', xIn: 0, yIn: 0, headingDeg: 0, kinetic: { units: 'ticks', calibration: { zeroTicks: 0, topTicks: 400 } } };
+  assert.equal(extensionReach({ name: 'Arm', side: 'back', mechanism: 'Arm', inPerUnit: 0.01 }, [ticks]).reachIn, 4);
+});
+
+test('envelope: a reach from limits.max alone warns that software stops do not count', () => {
+  // No calibration yet: the software max (10 in above a 16 in base) is the only reach known.
+  const uncal = lift(0, 10, { calibration: null });
+  const r = envelopeCheck(env([{ name: 'Lift', side: 'up', mechanism: 'Lift', baseIn: 16 }]), FRAME, [uncal]);
+  assert.deepEqual([r.status, r.heightIn, r.reaches[0].source], ['inside', 26, 'software']);
+  assert.deepEqual(r.issues, [{ kind: 'software', extension: 'Lift', text: 'Lift: only a software stop limits it (26 in). Software stops do not count for R105; calibrate Lift between its hard stops.' }]);
+  assert.match(r.issues[0].text, /Software stops do not count for R105/);
+  // A typed extension with only softwareMaxIn warns the same way, and still flags a breach.
+  const typed = envelopeCheck(env([{ name: 'Intake', side: 'front', softwareMaxIn: 7 }]), FRAME, []);
+  assert.equal(typed.status, 'risk');
+  assert.deepEqual(typed.issues.map((i) => i.kind), ['software', 'over']);
+  assert.equal(typed.issues[0].text, 'Intake: only a software stop limits it (7 in). Software stops do not count for R105; set its mechanical reach.');
+  // A typed mechanical max wins over the software max, with no warning.
+  const both = envelopeCheck(env([{ name: 'Intake', side: 'front', mechanicalMaxIn: 6, softwareMaxIn: 5 }]), FRAME, []);
+  assert.deepEqual([both.status, both.lengthIn, both.issues], ['inside', 24, []]);
+  // A rule where software stops count uses the shorter one, with no warning.
+  const soft = { ...DEFAULT_ENVELOPE_BOX, rule: 'T9', softwareLimitsCount: true };
+  const counted = envelopeCheck(env([{ name: 'Intake', side: 'front', mechanicalMaxIn: 8, softwareMaxIn: 5 }]), FRAME, [], soft);
+  assert.deepEqual([counted.status, counted.lengthIn, counted.reaches[0].source, counted.issues], ['inside', 23, 'software', []]);
+  noLegalWord(r);
+  noLegalWord(typed);
+});
+
+test('envelope: an unknown reach is named in words and never hides a breach', () => {
+  const ext = { name: 'Lift', side: 'up', mechanism: 'Lift', inPerUnit: 1, baseIn: 16 };
+  const missing = envelopeCheck(env([ext]), FRAME, [{ name: 'Shooter', xIn: 0, yIn: 0, headingDeg: 0 }]);
+  assert.equal(missing.status, 'unknown');
+  assert.equal(missing.text, 'Not fully checked: the reach of Lift is not known');
+  assert.deepEqual(missing.issues, [{ kind: 'unknown', extension: 'Lift', text: 'Lift: the robot has no mechanism named "Lift", so its reach is not known.' }]);
+  assert.equal(envelopeCheck(env([ext]), FRAME, null).status, 'unknown');
+  // A mechanism with no calibration and no limits, or units with no inPerUnit.
+  const bare = extensionReach(ext, [{ name: 'Lift', xIn: 0, yIn: 0, headingDeg: 0, kinetic: { units: 'in' } }]);
+  assert.deepEqual([bare.reachIn, bare.note], [null, 'Lift: Lift is not calibrated and has no software limit, so its reach is not known.']);
+  const arm = { name: 'Arm', xIn: 0, yIn: 0, headingDeg: 0, kinetic: { units: 'deg', ticksPerUnit: 10, calibration: { zeroTicks: 0, topTicks: 900 } } };
+  assert.equal(extensionReach({ name: 'Arm', side: 'front', mechanism: 'Arm' }, [arm]).note, 'Arm: set its inches per degree so the travel of Arm can be read in inches.');
+  const tickArm = { ...arm, kinetic: { units: 'ticks', calibration: { zeroTicks: 0, topTicks: 900 } } };
+  assert.equal(extensionReach({ name: 'Arm', side: 'front', mechanism: 'Arm' }, [tickArm]).note, 'Arm: set its inches per tick so the travel of Arm can be read in inches.');
+  assert.equal(extensionReach({ name: 'Wrist', side: 'front' }, []).note, 'Wrist: no reach is set, so it is not checked.');
+  // Three unknown names in one line; a known breach still reads as a risk.
+  const three = envelopeCheck(env([{ name: 'A', side: 'front' }, { name: 'B', side: 'back' }, { name: 'C', side: 'up' }]), FRAME, []);
+  assert.equal(three.text, 'Not fully checked: the reach of A, B, and C is not known');
+  const breach = envelopeCheck(env([ext, front(7)]), FRAME, []);
+  assert.deepEqual([breach.status, breach.lengthIn], ['risk', 25]);
+  // No robot size: the footprint is not checked, but a height breach still shows.
+  assert.equal(envelopeCheck(env(), null, []).text, 'Not fully checked: no robot size');
+  assert.equal(envelopeCheck(env(), { widthIn: 0, lengthIn: 18, bumperIn: 0 }, []).status, 'unknown');
+  assert.equal(envelopeCheck(env([], { heightIn: 30 }), null, []).status, 'risk');
+  noLegalWord(missing);
+  noLegalWord(three);
+});
+
+test('envelope box: from the season pack, else the R105 default', () => {
+  assert.deepEqual(envelopeBoxFor(shipped), { shortIn: 18, longIn: 24, heightIn: 29, rule: 'R105', softwareLimitsCount: false });
+  assert.deepEqual(envelopeBoxFor(null), DEFAULT_ENVELOPE_BOX);
+  // A pack limit with a fraction is shown as it is, so a size past it never reads as equal to it.
+  const fine = { shortIn: 18.25, longIn: 24, heightIn: 29, rule: 'X2', softwareLimitsCount: false };
+  const fineR = envelopeCheck(env([{ name: 'Arm', side: 'left', mechanicalMaxIn: 0.26 }]), FRAME, [], fine);
+  assert.equal(fineR.text, 'Risk of X2: 18.3 in side to side (limit 18.25 in)');
+  assert.equal(envelopeCheck(env(), FRAME, [], fine).text, 'Inside the 18.25 × 24 in footprint and 29 in height');
+  assert.deepEqual(envelopeBoxFor({ rules: [{ id: 'X1', headline: 'x', penalty: 'x', check: [{ kind: 'preload' }, { kind: 'expansionBox', in: [30, 20, 40], softwareLimitsCount: true }] }] }), {
+    shortIn: 20, longIn: 30, heightIn: 40, rule: 'X1', softwareLimitsCount: true,
+  });
 });

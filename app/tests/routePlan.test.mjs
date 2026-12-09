@@ -6,6 +6,10 @@ import {
   asFieldFrame,
   frameHeadingToPedro,
   framePointToPedro,
+  FUSED_POSE_FALLBACK,
+  fusedDecisionOf,
+  fusedDecisionTopic,
+  isFusedPoseTopic,
   OdoUncertainty,
   ODO_RING,
   pedroHeadingToFrame,
@@ -17,11 +21,13 @@ import {
   poseSourceOf,
   poseTags,
   progressTopicName,
+  resolveFusedPoseTopics,
   resolveTagsTopic,
   stepState,
   stepTimeText,
   tagsFromValue,
 } from '../src/field/routePlan.ts';
+import { mainPoseTopic, rankPoseTopics } from '../src/robot/poseRank.ts';
 
 const H = -Math.PI / 2;
 const plan = () => ({
@@ -373,4 +379,98 @@ test('asFieldFrame and robotSizeFromMeta', () => {
   assert.equal(robotSizeFromMeta({ robot: { w: 0, l: 18 } }), undefined);
   assert.equal(robotSizeFromMeta({ frame: 'ftc' }), undefined);
   assert.equal(robotSizeFromMeta(undefined), undefined);
+});
+
+// --- fused pose (7c S23, VISION-TOOLS-SPEC §3.4): KineticPoseEstimator publishes Field/<name> (role fusedPose,
+// meta.frame, meta.group <name>) and <name>/decision (role visionDecision, group <name>).  Synthetic topics only.
+const fpose = (name, meta) => ({ name, type: 'double[]', writable: false, kind: 'pose', ...(meta ? { meta } : {}) });
+const fvalue = (name, type, meta) => ({ name, type, writable: false, kind: 'value', ...(meta ? { meta } : {}) });
+const fmap = (...list) => Object.fromEntries(list.map((t) => [t.name, t]));
+/** An odometry pose Field/<g> with the heading topic that makes it one (poseRank's rule). */
+const odometry = (g) => [fpose(`Field/${g}`, { group: g, frame: 'pedro' }), fvalue(`${g}/HeadingDeg`, 'double', { role: 'heading', group: g })];
+/** What KineticPoseEstimator("<n>") sends. */
+const estimator = (n, frame = 'pedro') => [
+  fpose(`Field/${n}`, { role: 'fusedPose', group: n, frame }),
+  fvalue(`${n}/decision`, 'string', { role: 'visionDecision', group: n }),
+  fvalue(`${n}/correction`, 'double[]', { group: n }),
+  fvalue(`${n}/counts`, 'double[]', { group: n }),
+];
+
+test('fused pose: resolved as a pose source by role, any estimator name, and the Field/Fused fallback', () => {
+  const topics = fmap(...odometry('Drive'), ...estimator('Fused'), ...estimator('Back'));
+  assert.deepEqual(resolveFusedPoseTopics(topics), ['Field/Back', 'Field/Fused']); // by group name, A-Z
+  assert.equal(isFusedPoseTopic(topics, 'Field/Fused'), true);
+  assert.equal(isFusedPoseTopic(topics, 'Field/Drive'), false);
+  assert.equal(isFusedPoseTopic(topics, 'Field/Missing'), false);
+  assert.equal(isFusedPoseTopic(topics, undefined), false);
+  // the fallback name: only when no topic has the role, and only when Field/Fused has no other role of its own
+  assert.equal(FUSED_POSE_FALLBACK, 'Field/Fused');
+  assert.deepEqual(resolveFusedPoseTopics(fmap(...odometry('Drive'), fpose('Field/Fused'))), ['Field/Fused']);
+  assert.deepEqual(resolveFusedPoseTopics(fmap(fpose('Field/Fused', { role: 'visionPose' }))), []);
+  assert.deepEqual(resolveFusedPoseTopics(fmap(fpose('Field/Fused'), ...estimator('Est'))), ['Field/Est']);
+  assert.deepEqual(resolveFusedPoseTopics(fmap(...odometry('Drive'))), []);
+  assert.deepEqual(resolveFusedPoseTopics({}), []);
+  // shorter names, then A-Z, inside one group; no group last
+  const same = fmap(fpose('Field/Bb', { role: 'fusedPose', group: 'G' }), fpose('Field/A', { role: 'fusedPose', group: 'G' }), fpose('Field/Z', { role: 'fusedPose' }));
+  assert.deepEqual(resolveFusedPoseTopics(same), ['Field/A', 'Field/Bb', 'Field/Z']);
+});
+
+test('fused pose: never the main pose while an odometry pose exists; the only pose otherwise', () => {
+  const both = fmap(...estimator('Fused'), ...odometry('Drive'));
+  assert.equal(mainPoseTopic(both), 'Field/Drive');
+  assert.deepEqual(rankPoseTopics(both), ['Field/Drive', 'Field/Fused']);
+  // a short odometry name and Field/Robot do not change that either
+  assert.equal(mainPoseTopic(fmap(...estimator('A'), fpose('Field/Robot'))), 'Field/Robot');
+  // a robot that publishes only the estimator's output still gets a main pose
+  assert.equal(mainPoseTopic(fmap(...estimator('Fused'))), 'Field/Fused');
+});
+
+test('fused pose: its decision topic, by role in its group, else <name>/decision', () => {
+  const topics = fmap(...odometry('Drive'), ...estimator('Fused'));
+  assert.equal(fusedDecisionTopic(topics, 'Field/Fused'), 'Fused/decision');
+  assert.equal(fusedDecisionTopic(topics, 'Field/Drive'), undefined); // not a fused pose
+  assert.equal(fusedDecisionTopic(topics, undefined), undefined);
+  // by role in the group, whatever its name
+  const renamed = fmap(fpose('Field/Est', { role: 'fusedPose', group: 'Est' }), fvalue('Est/why', 'string', { role: 'visionDecision', group: 'est' }));
+  assert.equal(fusedDecisionTopic(renamed, 'Field/Est'), 'Est/why');
+  // the fallback pose with no meta: the leaf is the estimator's name
+  const old = fmap(fpose('Field/Fused'), fvalue('Fused/decision', 'string'));
+  assert.equal(fusedDecisionTopic(old, 'Field/Fused'), 'Fused/decision');
+  assert.equal(fusedDecisionTopic(fmap(fpose('Field/Fused')), 'Field/Fused'), undefined);
+  // the value
+  const st = { topics, values: { 'Fused/decision': 'jump' } };
+  assert.equal(fusedDecisionOf(st, 'Field/Fused'), 'jump');
+  assert.equal(fusedDecisionOf({ topics, values: {} }, 'Field/Fused'), undefined);
+  assert.equal(fusedDecisionOf({ topics, values: { 'Fused/decision': '' } }, 'Field/Fused'), undefined);
+  assert.equal(fusedDecisionOf(st, 'Field/Drive'), undefined);
+});
+
+test('fused pose: the tags topic and the pose source of a fused main pose', () => {
+  const role = (name, type, meta) => fvalue(name, type, meta);
+  const cams = fmap(
+    role('Robot/Tags', 'double', { role: 'poseSource', group: 'Robot' }),
+    role('Limelight/tagCount', 'double', { role: 'tagCount', group: 'Limelight' }),
+    ...estimator('Fused'),
+  );
+  // an odometry main pose keeps the odometry's own count first; a fused main pose reads the camera's count first
+  assert.equal(resolveTagsTopic(cams, '', 'Field/Robot'), 'Robot/Tags');
+  assert.equal(resolveTagsTopic(cams, ''), 'Robot/Tags');
+  assert.equal(resolveTagsTopic(cams, '', 'Field/Fused'), 'Limelight/tagCount');
+  assert.equal(resolveTagsTopic(cams, 'My/Tags', 'Field/Fused'), 'My/Tags'); // the setting still wins
+  // no camera count: poseSource, then visionValid
+  const noCam = fmap(role('Robot/Tags', 'double', { role: 'poseSource', group: 'Robot' }), ...estimator('Fused'));
+  assert.equal(resolveTagsTopic(noCam, '', 'Field/Fused'), 'Robot/Tags');
+  assert.equal(resolveTagsTopic(fmap(fvalue('Limelight/valid', 'boolean'), ...estimator('Fused')), '', 'Field/Fused'), 'Limelight/valid');
+  assert.equal(resolveTagsTopic(fmap(...estimator('Fused')), '', 'Field/Fused'), '');
+
+  // the estimator's decision: a refused frame is odometry, an accepted one a fix (unless a count says no tag now)
+  assert.equal(poseSourceOf(2, 'accepted'), 'fix');
+  assert.equal(poseSourceOf(undefined, 'accepted'), 'fix');
+  assert.equal(poseSourceOf(0, 'accepted'), 'odometry');
+  for (const reason of ['noTags', 'stale', 'tooOldForBuffer', 'outOfOrder', 'jump', 'spinning', 'moving', 'lowArea', 'tagNotAllowed', 'highStdDev', 'outOfField', 'rateLimit', 'disabled'])
+    assert.equal(poseSourceOf(2, reason), 'odometry', reason);
+  // no decision: the count alone, as before
+  assert.equal(poseSourceOf(2, undefined), 'fix');
+  assert.equal(poseSourceOf(0, null), 'odometry');
+  assert.equal(poseSourceOf(undefined, ''), 'unknown');
 });
