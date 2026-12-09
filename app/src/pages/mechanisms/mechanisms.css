@@ -1371,3 +1371,28 @@
   font-weight: 650;
   overflow-wrap: anywhere;
 }
+
+/* Save step: the hub velocity guard card (a hit's sentence over its code; the confirm checkbox wraps). */
+.mx-save-guard-hit {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.mx-save-guard-confirm {
+  align-items: flex-start;
+  min-width: 0;
+}
+.mx-save-guard-confirm > input {
+  margin-top: 3px;
+}
+.mx-save-guard-confirm > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mx-save-guard-hub {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}

@@ -14,7 +14,7 @@
 // - Then a checklist (Applied on robot, Written, Deployed) and a "Try it" card.  The browser build cannot write files:
 //   it says so and offers the clipboard.  Leaving the page with applied values that are not saved asks first (the same
 //   revert-then-confirm navigation guard Drive Tuning uses).
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import type { TargetEdit, TargetEditResult } from '@shared/ipc';
 import catalogJson from '@shared/motorCatalog.json';
@@ -85,8 +85,25 @@ import {
 } from '../../mechanisms/ownership';
 import { MECHANISM_TYPE_LABELS, UNIT_NAMES, encoderMotor, isMotorType, isPositionType, type GainKey, type HomingKind, type KineticMechanism, type MechOutput } from '../../mechanisms/types';
 import { validateMechanism, type Issue, type ValidateContext } from '../../mechanisms/validate';
-import type { MechanismAction, SessionFlags } from '../../mechanisms/mechanismStore';
+import { readChecks, type MechanismAction, type SessionFlags } from '../../mechanisms/mechanismStore';
+import {
+  HUB_SCAN_MAX_FILES,
+  hubGuardApplies,
+  hubHitMessage,
+  hubHitMotors,
+  hubPidfSavedOf,
+  isGuardSource,
+  planHubConstants,
+  robotModeHits,
+  scanSourceForHub,
+  sortHubHits,
+  withHubPidf,
+  type HubGuardHit,
+  type HubPidfSaved,
+} from '../../mechanisms/hubGuard';
+import { readMaxSpeed, type MaxSpeedResult } from '../../tuning/burst';
 import { Issues } from './DevicesStep';
+import { cardKey, useCardRun } from './TestCard';
 
 /** The motor catalog: the homing timeout uses the motor's free speed when kV is not known yet. */
 const CATALOG_MOTORS = parseMotorCatalog(catalogJson).motors;
@@ -242,6 +259,70 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
   const appliedAtSave = useSaveSession((s) => s.appliedAtSave[name] ?? []);
   const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
 
+  // ---------------------------------------------------------------- hub velocity guard (flywheel and roller)
+  const guardOn = hubGuardApplies(kinetic.type);
+  const motorNames = kinetic.motors.map((x) => x.name).filter(Boolean);
+  const scanKey = `${projectDir ?? ''}|${name}|${motorNames.join('|')}|${output?.file ?? ''}`;
+  const [codeHits, setCodeHits] = useState<{ key: string; hits: HubGuardHit[] } | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [scanNonce, setScanNonce] = useState(0);
+  const [guardChoice, setGuardChoice] = useState<'hub' | 'kinetic'>('hub');
+  const [guardConfirmed, setGuardConfirmed] = useState(false);
+  const modeRun = useCardRun(cardKey(name, 'runMode'));
+  const checksRun = useCardRun(cardKey(name, 'checks'));
+  const maxRun = useCardRun(cardKey(name, 'ftMax'));
+  const maxValues = guardOn ? maxRun?.values : undefined;
+  // memoized: the card resets its preview when this changes, so a new object each render would close it at once
+  const maxSpeed = useMemo(() => (maxValues ? readMaxSpeed(maxValues) : null), [maxValues]);
+
+  // Reads the project's code for the hub's velocity control on this mechanism's motors (Electron, with a project only).
+  useEffect(() => {
+    if (!guardOn || !projectDir || !motorNames.length) {
+      setCodeHits(null);
+      return;
+    }
+    let live = true;
+    const key = scanKey;
+    const own = output?.file ? output.file.replace(/\\/g, '/').toLowerCase() : null;
+    setScanning(true);
+    void (async () => {
+      const hits: HubGuardHit[] = [];
+      try {
+        const root = projectPath(projectDir, 'TeamCode/src/main');
+        const files = [...(await native.fs.findFiles(root, '*.java').catch(() => [] as string[])), ...(await native.fs.findFiles(root, '*.kt').catch(() => [] as string[]))];
+        let read = 0;
+        for (const f of files) {
+          if (!live || read >= HUB_SCAN_MAX_FILES) break;
+          const rel = relativeToProject(projectDir, f) ?? f;
+          if (!isGuardSource(rel) || (own && rel.replace(/\\/g, '/').toLowerCase() === own)) continue;
+          read++;
+          const text = await native.fs.readText(f).catch(() => '');
+          hits.push(...scanSourceForHub(rel, text, motorNames));
+        }
+      } finally {
+        if (live) {
+          setCodeHits({ key, hits });
+          setScanning(false);
+        }
+      }
+    })();
+    return () => {
+      live = false;
+    };
+    // motorNames and output.file are in scanKey
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guardOn, scanKey, scanNonce]);
+
+  const robotHits = guardOn
+    ? robotModeHits([...(modeRun?.values ? readChecks(modeRun.values).lines : []), ...(checksRun?.values ? readChecks(checksRun.values).lines : [])], motorNames)
+    : [];
+  const guardHits = sortHubHits([...(codeHits?.key === scanKey ? codeHits.hits : []), ...robotHits]);
+  const guardActive = guardOn && guardHits.length > 0;
+  /** The Kinetic class waits until the student picks it anyway and confirms. */
+  const guardBlocks = guardActive && !(guardChoice === 'kinetic' && guardConfirmed);
+  /** The first read of the code has not finished: creating or writing the Kinetic class waits for it. */
+  const guardPending = guardOn && !!projectDir && motorNames.length > 0 && codeHits?.key !== scanKey;
+
   // a different mechanism, or a new setup, starts the step over
   useEffect(() => {
     setPreview(null);
@@ -251,6 +332,8 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
     setChoices({});
     setBinds({});
     setPicks({});
+    setGuardChoice('hub');
+    setGuardConfirmed(false);
   }, [name]);
   // any edit of the setup, or another project folder, makes the preview stale
   useEffect(() => {
@@ -352,7 +435,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
   }
 
   async function writeCreate() {
-    if (!preview || preview.kind !== 'create' || !settleBeforeWrite()) return;
+    if (!preview || preview.kind !== 'create' || guardBlocks || guardPending || !settleBeforeWrite()) return;
     const { plan: p, abs } = preview;
     setBusy('Creating the file…');
     setError(null);
@@ -375,7 +458,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
   }
 
   async function writeUpdate() {
-    if (!projectDir || !output?.file || !preview || preview.kind !== 'update' || !settleBeforeWrite()) return;
+    if (!projectDir || !output?.file || !preview || preview.kind !== 'update' || guardBlocks || guardPending || !settleBeforeWrite()) return;
     // ask only when this write changes the file: a second run that finds every value already there writes nothing
     if (preview.git && preview.results.some((r) => r.status === 'ok')) {
       const ok = await askConfirm({ title: 'Write to a file with uncommitted changes?', message: preview.git, okLabel: 'Write the values' });
@@ -530,11 +613,59 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
                 ? `Not run on the robot this session: ${listText(notRun)}.`
                 : `Every named ${position || kinetic.type === 'servo' ? 'position' : 'speed'} ran on the robot this session.`}
           </Line>
+          {guardActive && (
+            <Line level={guardBlocks ? 'block' : 'warn'}>
+              {`Your code already runs ${listText(hubHitMotors(guardHits))} with the hub's velocity control. ${
+                guardBlocks ? 'Pick what to save below.' : `You chose to save ${className}.java anyway.`
+              }`}
+            </Line>
+          )}
         </ul>
         <Issues list={issues} />
       </section>
 
       {homingChoice}
+
+      {guardActive && (
+        <HubGuardCard
+          name={name}
+          kinetic={kinetic}
+          className={className}
+          hits={guardHits}
+          scanning={scanning}
+          choice={guardChoice}
+          confirmed={guardConfirmed}
+          onChoice={(c) => {
+            setGuardChoice(c);
+            if (c === 'hub') setGuardConfirmed(false);
+          }}
+          onConfirm={setGuardConfirmed}
+          onRescan={() => setScanNonce((n) => n + 1)}
+          projectDir={projectDir}
+          canWriteFiles={canWriteFiles}
+          folder={update && output?.file ? output.file.replace(/\\/g, '/').replace(/[^/]*$/, '') : folder}
+          maxSpeed={maxSpeed}
+          beforeWrite={async () => {
+            if (!applied.length) return true;
+            const rows = await readBack();
+            setReadBacks(rows);
+            return !rows.some((r) => r.decision === 'changed');
+          }}
+          onSaved={async (saved, cls) => {
+            if (!output || output.path === 'C' || !output.file) {
+              await finishSave(withHubPidf(output, saved) as SaveOutput, [`${cls}.java`]);
+              return;
+            }
+            notify(`Created ${cls}.java. ${className}.java stays as it was.`, 'ok');
+          }}
+        />
+      )}
+      {guardOn && !guardActive && scanning && (
+        <p className="mx-note" role="status">
+          <Icon name="search" size={14} />
+          <span>Reading your code for the hub&rsquo;s velocity control on {listText(motorNames)}…</span>
+        </p>
+      )}
 
       {!isElectron && (
         <div className="mx-callout mx-callout-warn mx-save-desktop" role="status">
@@ -696,7 +827,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
           <button
             type="button"
             className="btn primary small"
-            disabled={!!busy || blocked || (!update && !plan.ok)}
+            disabled={!!busy || blocked || guardBlocks || (!update && !plan.ok)}
             onClick={() => void (update ? previewUpdate() : previewCreate())}
             data-mech-preview
           >
@@ -704,7 +835,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
           </button>
         )}
         {canWriteFiles && preview?.kind === 'create' && !preview.exists && (
-          <button type="button" className="btn primary small" disabled={!!busy || blocked} onClick={() => void writeCreate()} data-mech-write>
+          <button type="button" className="btn primary small" disabled={!!busy || blocked || guardBlocks || guardPending} onClick={() => void writeCreate()} data-mech-write>
             <Icon name="file" size={14} /> Create {preview.plan.className}.java
           </button>
         )}
@@ -712,7 +843,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
           <button
             type="button"
             className="btn primary small"
-            disabled={!!busy || blocked || !preview.rows.some((r) => r.status === 'ok' || r.status === 'unchanged')}
+            disabled={!!busy || blocked || guardBlocks || guardPending || !preview.rows.some((r) => r.status === 'ok' || r.status === 'unchanged')}
             onClick={() => void writeUpdate()}
             data-mech-write
           >
@@ -724,7 +855,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
             Cancel
           </button>
         )}
-        <button type="button" className="btn small" disabled={!plan.ok || directionsBlock} onClick={() => plan.ok && void copyText(plan.text, `${plan.className}.java`)} data-mech-copy>
+        <button type="button" className="btn small" disabled={!plan.ok || directionsBlock || guardBlocks} onClick={() => plan.ok && void copyText(plan.text, `${plan.className}.java`)} data-mech-copy>
           <Icon name="copy" size={14} /> Copy the class
         </button>
         <button type="button" className="btn small" disabled={blocked} onClick={() => void copyText(valuesText(name, kinetic), `the values of ${name}`)}>
@@ -782,6 +913,235 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
 
       <div className="mx-actions mx-actions-end">{footer}</div>
     </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ hub velocity guard
+
+/** The most hits the card lists (the rest are counted). */
+const GUARD_SHOWN = 6;
+
+/**
+ * The warning card for a flywheel or roller whose motors the team's code already runs with the hub's velocity control
+ * (mechanisms/hubGuard.ts).  Two choices: save the measured values as constants for the hub's PIDF (a new file,
+ * created exclusively, after the same robot read-back as the other writes), or save the Kinetic class anyway after a
+ * confirm checkbox (the Save step's own buttons wait for it).
+ */
+function HubGuardCard({
+  name,
+  kinetic,
+  className,
+  hits,
+  scanning,
+  choice,
+  confirmed,
+  onChoice,
+  onConfirm,
+  onRescan,
+  projectDir,
+  canWriteFiles,
+  folder,
+  maxSpeed,
+  beforeWrite,
+  onSaved,
+}: {
+  name: string;
+  kinetic: KineticMechanism;
+  className: string;
+  hits: HubGuardHit[];
+  scanning: boolean;
+  choice: 'hub' | 'kinetic';
+  confirmed: boolean;
+  onChoice: (c: 'hub' | 'kinetic') => void;
+  onConfirm: (v: boolean) => void;
+  onRescan: () => void;
+  projectDir: string | null;
+  canWriteFiles: boolean;
+  folder: string;
+  maxSpeed: MaxSpeedResult | null;
+  beforeWrite: () => Promise<boolean>;
+  onSaved: (saved: HubPidfSaved, className: string) => Promise<void>;
+}) {
+  const id = useId();
+  const motors = hubHitMotors(hits);
+  const motorsText = listText(motors);
+  const plan = planHubConstants(name, kinetic, folder, { maxSpeed, motors });
+  const [shown, setShown] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const type = MECHANISM_TYPE_LABELS[kinetic.type].toLowerCase();
+  const more = hits.length - GUARD_SHOWN;
+
+  // a different file (a new setup, folder, or Max speed run) makes the shown file and the result stale; saving the file
+  // changes only the output, so the result stays
+  const planKey = plan.ok ? `${plan.file}|${plan.text}` : plan.errors.join(' ');
+  useEffect(() => {
+    setShown(false);
+    setDone(null);
+    setError(null);
+  }, [planKey]);
+
+  async function create() {
+    if (!projectDir || !plan.ok) return;
+    if (!(await beforeWrite())) {
+      setError('A value changed on the robot since Kinetic applied it. Pick which one to write under Read back from the robot, then create the file.');
+      return;
+    }
+    setBusy('Creating the file…');
+    setError(null);
+    try {
+      const res = await native.source.createFile(projectPath(projectDir, plan.file), plan.text);
+      if (!res.created) {
+        setError(`${plan.className}.java already exists in that folder. Kinetic never replaces a file: rename or delete yours, or copy the values instead.`);
+        return;
+      }
+      setDone(`Created ${plan.file} (${addedLines(plan.text).length} lines). Your velocity code did not change: use the values from there.`);
+      setShown(false);
+      await onSaved({ file: plan.file, values: plan.values }, plan.className);
+    } catch (e) {
+      setError(`Could not create the file: ${errText(e)}`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section className="mx-card mx-save-guard" aria-labelledby={`${id}-title`} data-mech-hub-guard>
+      <h3 className="mx-card-title" id={`${id}-title`}>
+        Your code already uses the hub&rsquo;s velocity control
+      </h3>
+      <ul className="mx-checks">
+        {hits.slice(0, GUARD_SHOWN).map((h) => (
+          <Line key={h.kind === 'code' ? `${h.motor}|${h.file}|${h.line}|${h.call}` : `${h.motor}|robot`} level="warn">
+            <span className="mx-save-guard-hit">
+              <span>{hubHitMessage(h, kinetic.type)}</span>
+              {h.kind === 'code' && (
+                <span className="mono mx-save-path" title={h.file}>
+                  {h.text}
+                </span>
+              )}
+            </span>
+          </Line>
+        ))}
+        {more > 0 && <Line level="warn">{`${plural(more, 'more place')} in your code ${more === 1 ? 'does' : 'do'} the same.`}</Line>}
+      </ul>
+      <p className="mx-note">
+        <Icon name="info" size={14} />
+        <span>
+          The hub&rsquo;s velocity loop and Kinetic&rsquo;s {type} class each set the motor&rsquo;s power, so they pull against each other. Pick one.
+        </span>
+      </p>
+
+      <div className="mx-save-options" role="radiogroup" aria-label="What to save">
+        <label className="mx-save-option">
+          <input type="radio" name={`${id}-choice`} checked={choice === 'hub'} onChange={() => onChoice('hub')} data-mech-guard="hub" />
+          <span className="mx-save-option-text">
+            <span className="mx-save-option-label">
+              Save the values for the hub&rsquo;s PIDF
+              <span className="mx-tag">recommended</span>
+            </span>
+            <span className="mx-save-option-hint">
+              A small class, {plan.ok ? plan.className : 'HubPidf'}.java, with {plan.ok && plan.hub ? 'the hub’s F, P, I, and D starting values from Max speed, ' : ''}the named speeds in ticks per
+              second, and Kinetic&rsquo;s measured gains with their units. Your velocity code stays as it is.
+            </span>
+          </span>
+        </label>
+        <label className="mx-save-option">
+          <input type="radio" name={`${id}-choice`} checked={choice === 'kinetic'} onChange={() => onChoice('kinetic')} data-mech-guard="kinetic" />
+          <span className="mx-save-option-text">
+            <span className="mx-save-option-label">Save {className}.java anyway</span>
+            <span className="mx-save-option-hint">
+              Only if you take the hub&rsquo;s velocity control off {motorsText} first: no setVelocity, no velocity PIDF, and RUN_WITHOUT_ENCODER.
+            </span>
+          </span>
+        </label>
+      </div>
+
+      {choice === 'kinetic' && (
+        <label className="mx-check mx-save-guard-confirm">
+          <input type="checkbox" checked={confirmed} onChange={(e) => onConfirm(e.target.checked)} data-mech-guard-confirm />
+          <span>
+            I will take the hub&rsquo;s velocity control off {motorsText} before I use {className}.
+          </span>
+        </label>
+      )}
+
+      {choice === 'hub' && (
+        <div className="mx-save-guard-hub">
+          {!plan.ok ? (
+            <p className="mx-callout mx-callout-warn" role="status">
+              <Icon name="alert" size={16} />
+              <span>{plan.errors.join(' ')}</span>
+            </p>
+          ) : (
+            <>
+              <ul className="mx-checks">
+                <Line level={plan.hub ? 'ok' : 'todo'}>
+                  {plan.hub
+                    ? `Hub PIDF starting values (hub units): F ${javaNumber(plan.values.HUB_F)}, P ${javaNumber(plan.values.HUB_P)}, I ${javaNumber(plan.values.HUB_I)}, D 0, from Max speed at ${javaNumber(plan.values.MAX_TICKS_PER_SECOND)} ticks/s.`
+                    : 'No hub PIDF values yet: run Max speed in Tune (Flywheel tools) for the hub’s F and P starting values, then come back. Without it, the file has the speeds and gains only.'}
+                </Line>
+                {plan.speedsLeftOut && <Line level="warn">The named speeds are left out: set the ticks per unit in Devices to convert them to ticks per second.</Line>}
+                <Line level="ok">Kinetic&rsquo;s gains go in as volts gains with their units, for reference. Kinetic does not convert them into the hub&rsquo;s units.</Line>
+              </ul>
+              {canWriteFiles && (
+                <p className="mx-save-file">
+                  <Icon name="file" size={14} />
+                  <span className="mono mx-save-path">{plan.file}</span>
+                </p>
+              )}
+              {shown && (
+                <pre className="mx-save-code" tabIndex={0} aria-label={`${plan.className}.java`} data-mech-guard-code>
+                  {plan.text}
+                </pre>
+              )}
+              <div className="mx-actions">
+                {canWriteFiles && !shown && (
+                  <button type="button" className="btn small" onClick={() => setShown(true)} disabled={!!busy}>
+                    <Icon name="eye" size={14} /> Preview {plan.className}.java
+                  </button>
+                )}
+                {canWriteFiles && shown && (
+                  <button type="button" className="btn primary small" onClick={() => void create()} disabled={!!busy} data-mech-guard-write>
+                    <Icon name="file" size={14} /> Create {plan.className}.java
+                  </button>
+                )}
+                <button type="button" className="btn small" onClick={() => void copyText(plan.text, `${plan.className}.java`)} disabled={!!busy}>
+                  <Icon name="copy" size={14} /> Copy the values class
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {canWriteFiles && (
+        <div className="mx-actions">
+          <button type="button" className="btn ghost small" onClick={onRescan} disabled={scanning}>
+            <Icon name="search" size={14} /> Read my code again
+          </button>
+        </div>
+      )}
+      {(busy || scanning) && (
+        <p className="mx-note" role="status">
+          <Icon name="clock" size={14} />
+          <span>{busy ?? 'Reading your code…'}</span>
+        </p>
+      )}
+      {done && (
+        <p className="mx-note" role="status">
+          <Icon name="check" size={14} />
+          <span>{done}</span>
+        </p>
+      )}
+      {error && (
+        <p className="mx-note mx-note-err" role="alert">
+          <Icon name="stopSign" size={14} />
+          <span>{error}</span>
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -1191,7 +1551,9 @@ function PathCCard({
         file: preview.file,
         lastWritten: w.lastWritten,
       };
-      const next = { path: 'C', file: null, lastWritten: {}, pathC: keep } as SaveOutput;
+      // a hub PIDF values file saved before (the hub velocity guard) stays on the Written line
+      const hubPidf = hubPidfSavedOf(kinetic.output);
+      const next = { path: 'C', file: null, lastWritten: {}, pathC: keep, ...(hubPidf ? { hubPidf } : {}) } as SaveOutput;
       await onWritten(next, w.written.length ? [`${plural(w.written.length, 'value')} in ${preview.file.split('/').pop()}`] : []);
     } catch (e) {
       setError(`Could not write the values: ${errText(e)}`);
@@ -1512,8 +1874,14 @@ function AfterSave({
   const cls = kinetic.output?.file ? classOfFile(kinetic.output.file) : mechanismClassName(name);
   // path C wrote values into the team's own file: a Written line and the deploy box, but no Try it (not Kinetic's class)
   const pathCFile = written ? undefined : pathCSavedOf(kinetic.output).file;
-  const wroteValues = !!pathCFile && !!kinetic.savedAt;
+  // the hub PIDF values file of the hub velocity guard: a Written line too, and no Try it (the team's own code runs it)
+  const hubFile = written ? undefined : hubPidfSavedOf(kinetic.output)?.file;
+  const wroteValues = (!!pathCFile || !!hubFile) && !!kinetic.savedAt;
   const anyWritten = written || wroteValues;
+  const baseName = (f: string) => f.split('/').pop() ?? f;
+  const writtenWhat = written
+    ? `${cls}.java`
+    : listText([...(pathCFile ? [`the values in ${baseName(pathCFile)}`] : []), ...(hubFile ? [`the hub PIDF values in ${baseName(hubFile)}`] : [])]);
   const servo = kinetic.type === 'servo';
   const changedSince = anyWritten && !!kinetic.editedAt && Date.parse(kinetic.editedAt) > Date.parse(kinetic.savedAt as string);
   return (
@@ -1538,7 +1906,7 @@ function AfterSave({
           <Line level={anyWritten ? (changedSince ? 'warn' : 'ok') : 'todo'}>
             <strong>Written:</strong>{' '}
             {anyWritten
-              ? `${written ? `${cls}.java` : `the values in ${(pathCFile as string).split('/').pop()}`}, ${fmtDate(kinetic.savedAt)}${changedSince ? '. The setup changed since: save again to write it.' : '.'}`
+              ? `${writtenWhat}, ${fmtDate(kinetic.savedAt)}${changedSince ? '. The setup changed since: save again to write it.' : '.'}`
               : 'not yet.'}
           </Line>
           <li className={`mx-check-line mx-save-deploy-line mx-save-${deployed ? 'ok' : 'todo'}`}>
