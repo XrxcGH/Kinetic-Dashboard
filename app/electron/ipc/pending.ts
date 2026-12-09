@@ -10,7 +10,6 @@
 // Built by:  fs.writeTemp, tools.findAdvantageScope -> item 11 S11 (files.ts, tools.ts)
 //            stats.fetch, stats.cacheClear -> item 11 S22; stats.eventsKey* -> item 11 S24 (stats.ts)
 //            cad.* -> item 8 S9 (cad.ts)
-//            template.* -> item 9 S14 (template.ts)
 import type { Handler } from './util';
 
 /** What every pending channel rejects with. */
@@ -29,7 +28,4 @@ export const PENDING_HANDLERS = {
   'stats.eventsKeyStatus': pending,
   'stats.eventsKeySet': pending,
   'stats.eventsKeyRemove': pending,
-  // --- template ---
-  'template.info': pending,
-  'template.create': pending,
 } satisfies Record<string, Handler>;
