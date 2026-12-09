@@ -202,7 +202,19 @@ export function firmwareNote(status: HubFirmwareStatus, hub: string): FirmwareNo
   return { tone: 'warn', icon: '!', text: `Differs from ${listText(onNewest)} (${newest.text})` };
 }
 
-/** The hubs whose bulk reads are OFF (for the gm0 hint under the table). */
-export function bulkOffHubs(rows: readonly HubRow[]): string[] {
+/**
+ * Whether the hubs' bulk read mode means anything now: an OpMode is in INIT or running.  Each OpMode sets its own mode
+ * (gm0's bulk reads), and with no OpMode the SDK leaves the hubs OFF, which is normal.
+ */
+export function bulkModeActive(opModeActive: boolean): boolean {
+  return opModeActive;
+}
+
+/** The Bulk reads value with no OpMode in INIT or running (in place of the hub's mode, which no OpMode chose yet). */
+export const BULK_SET_BY_OPMODE = 'Set by the OpMode';
+
+/** The hubs whose bulk reads are OFF while an OpMode is in INIT or running (for the gm0 hint under the table). */
+export function bulkOffHubs(rows: readonly HubRow[], opModeActive: boolean): string[] {
+  if (!bulkModeActive(opModeActive)) return [];
   return rows.filter((r) => r.bulkMode === 'OFF').map((r) => r.name);
 }

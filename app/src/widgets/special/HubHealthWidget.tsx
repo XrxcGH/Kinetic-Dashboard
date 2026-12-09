@@ -23,6 +23,8 @@ import { WidgetState } from '../basic/common';
 import { HUB_LIMITS_TITLE, HubLedHelpButton } from '../../components/diag/HubLedHelp';
 import { useHubSampling } from '../../components/diag/useHubSampling';
 import {
+  BULK_SET_BY_OPMODE,
+  bulkModeActive,
   firmwareNote,
   hubTopicNames,
   motorCurrentTopics,
@@ -222,9 +224,15 @@ function HubGrid({ rows, status, opRunning, brownoutAt, missing }: HubGridProps)
       {r.i2cA != null && <span className="hint diag-nowrap">I2C {smallAmps(r.i2cA)}</span>}
     </div>
   );
+  // Each OpMode sets its own bulk read mode (the SDK resets the hubs to OFF for every OpMode): OFF is only worth a warning
+  // while an OpMode is in INIT or running.
   const bulkCell = (r: HubRow) =>
     r.bulkMode ? (
-      r.bulkMode === 'OFF' ? (
+      !bulkModeActive(opRunning) ? (
+        <span className="hint" title={`Now ${r.bulkMode}. Each OpMode sets its own bulk read mode when it starts.`}>
+          {BULK_SET_BY_OPMODE}
+        </span>
+      ) : r.bulkMode === 'OFF' ? (
         <span className="badge warn diag-badge" title="Each read costs one hub command. gm0 recommends AUTO.">
           <span aria-hidden>!</span> OFF
         </span>
