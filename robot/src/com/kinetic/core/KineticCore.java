@@ -47,7 +47,7 @@ public final class KineticCore {
      * in use, or the fallback because NextFTC's telemetry server is in the robot code and the policy is "yield". */
     public static final String REASON_CONFIGURED = "configured", REASON_FALLBACK_BUSY = "fallback-busy",
             REASON_FALLBACK_NEXTFTC = "fallback-nextftc";
-    public static final String VERSION = "1.8.0";
+    public static final String VERSION = "1.8.1";
     public static final String DEVICE_TESTER_OPMODE = "Kinetic Device Tester";
     /** The built-in drive tuning OpMode (protocol.ts {@code DRIVE_TUNING_OPMODE}); it registers the drive TestHandler. */
     public static final String DRIVE_TUNING_OPMODE = "Kinetic Drive Tuning";
@@ -198,6 +198,9 @@ public final class KineticCore {
     private volatile double opTs;
     private volatile List<DeviceInfo> devices;
     private volatile String configName;
+    /** The hardware map (or other configuration token) and device count the device list was last read for. */
+    private Object deviceMapToken;
+    private int deviceMapCount = -1;
     private volatile String telemetryJson;
     private volatile boolean telemetryDirty;
     private volatile boolean tunablesDirty;
@@ -1129,6 +1132,25 @@ public final class KineticCore {
         store.put("Robot/OpModeState", Topic.STRING, opState);
     }
 
+    /**
+     * Re-reads and broadcasts the device list when the platform's configuration changed since the last read: a different
+     * hardware map object ({@code mapToken}) or a different device count. The FTC platform calls this once a second from
+     * its battery thread (never from the OpMode loop), because the SDK loads the active configuration only after Kinetic
+     * attaches to the event loop, and loads it again on every configuration change or robot restart: without this the
+     * list stays as first read (empty) until an OpMode's INIT. Cheap when nothing changed (two compares). Returns true
+     * when it re-read the list.
+     */
+    public boolean refreshDevicesIfChanged(Object mapToken, int deviceCount) {
+        if (deviceProvider == null) return false;
+        synchronized (this) {
+            if (mapToken == deviceMapToken && deviceCount == deviceMapCount) return false;
+            deviceMapToken = mapToken;
+            deviceMapCount = deviceCount;
+        }
+        refreshDevices();
+        return true;
+    }
+
     /** Re-reads the device list from the provider and broadcasts it. */
     public void refreshDevices() {
         DeviceProvider p = deviceProvider;
@@ -1427,7 +1449,9 @@ public final class KineticCore {
 
     private void doSync(WsClient c, boolean initial) {
         if (c.isClosed()) return;
-        if (devices == null && deviceProvider != null) refreshDevicesQuiet();
+        // an empty list may be from before the configuration loaded: read it again (a sync is rare and never in a match)
+        List<DeviceInfo> known = devices;
+        if ((known == null || known.isEmpty()) && deviceProvider != null) refreshDevicesQuiet();
         c.send(helloJson(), false);
         c.send(opModesJson(), false);
         c.send(opModeStateJson(), false);
