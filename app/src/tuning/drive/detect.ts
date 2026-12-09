@@ -362,7 +362,7 @@ function buildAnchors(sources: readonly SourceIndex[]): { anchors: AnchorMap; am
 // ------------------------------------------------------------------------------------------------ detection
 
 const PRIORITY: ProfileId[] = ['template', 'pedro3', 'rr1', 'pedro2', 'rr05', 'nextftc', 'kinetic', 'measure'];
-const PHASE: Record<ProfileId, 1 | 2 | 3> = { pedro3: 1, rr1: 1, kinetic: 1, measure: 1, pedro2: 2, template: 3, rr05: 3, nextftc: 3 };
+const PHASE: Record<ProfileId, 1 | 2 | 3> = { pedro3: 1, rr1: 1, kinetic: 1, measure: 1, pedro2: 2, template: 3, rr05: 1, nextftc: 3 };
 const NAMES: Record<ProfileId, string> = {
   pedro3: 'Pedro Pathing 3',
   pedro2: 'Pedro Pathing 2.x',
