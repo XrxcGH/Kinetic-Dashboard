@@ -12,7 +12,7 @@
 // bench check records the Limelight map frame (FMAP_FRAME_CONFIRMED; fmapActions() is empty while it is false).
 //
 // Registration: the Vision page's tools list (pages/vision/tools.ts on the vision train) adds
-// `{ ...TAG_MAP_TOOL, open: openTagMapEditor }`. Until then nothing opens the editor. openTagMapEditor mounts its own
+// `{ ...TAG_MAP_TOOL, open: openTagMapEditor }`. openTagMapEditor mounts its own
 // small host (like components/Modal.tsx's dialog queue, but without needing a host in App).
 import { useEffect, useId, useMemo, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';

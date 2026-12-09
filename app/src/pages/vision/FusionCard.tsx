@@ -205,8 +205,8 @@ function StdDevTable({ reading, sent }: { reading: FusionReading; sent: boolean 
           </tr>
         </thead>
         <tbody>
-          {row('Vision', 'The latest accepted frame’s std devs (the base ones before a frame is accepted)', sd.vision)}
-          {sd.odometry && row('Odometry', 'One second after a correction; they grow with the time since the last accepted frame', sd.odometry)}
+          {row('Vision', "The latest accepted frame's std devs (the base ones before a frame is accepted)", sd.vision)}
+          {sd.odometry && row('Odometry', 'Odometry std devs one second after a correction; they grow with the time since the last accepted frame', sd.odometry)}
         </tbody>
       </table>
     </div>
