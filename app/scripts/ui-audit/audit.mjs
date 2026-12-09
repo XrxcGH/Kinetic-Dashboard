@@ -3230,6 +3230,7 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'mechanisms') await visitCharacterize(page, combo, p);
   if (p.id === 'mechanisms') await visitFlywheelId(page, combo, p);
   if (p.id === 'mechanisms') await visitFlywheelTools(page, combo, p);
+  if (p.id === 'mechanisms') await visitHubGuard(page, combo, p);
   if (p.id === 'mechanisms') await visitPathCForms(page, combo, p);
   if (p.id === 'shooter' || p.id === 'dashboard') await visitShotTable(page, combo, p);
   if (p.id === 'practice') await visitPractice(page, combo, p);
@@ -3565,7 +3566,7 @@ async function main() {
       const ops = st?.opmodes || [];
       const pick =
         kind === 'teleop'
-          ? ops.find((o) => o.name === 'Manual TeleOp') || ops.find((o) => o.flavor === 'TELEOP')
+          ? ops.find((o) => o.name === 'Driver TeleOp') || ops.find((o) => o.flavor === 'TELEOP')
           : ops.find((o) => o.flavor === 'AUTONOMOUS');
       if (!pick) {
         notes.push(`No ${kind} OpMode on the simulator; skipped those passes.`);
@@ -4056,11 +4057,11 @@ async function visitShotTable(page, combo, p) {
         const shots = [];
         // [distance in, target ticks/s, hits, misses, minutes ago, battery V]
         const groups = [
-          [38.5, 1190, 9, 1, 30, 12.6], // ready: 9 of 10 since the setup change
-          [30.5, 1150, 9, 1, 40, 12.8], // in the table already (row 1 has 1150 ticks/s)
+          [36.5, 1140, 9, 1, 30, 12.6], // ready: 9 of 10 since the setup change
+          [24.5, 1000, 9, 1, 40, 12.8], // in the table already (row 1 has 1000 ticks/s)
           [45.0, 1265, 3, 2, 20, 12.4], // needs more shots
-          [50.0, 1300, 5, 5, 10, 12.2], // scores too low
-          [26.0, 1100, 4, 2, 300, 13.1], // only before the setup changed: stale
+          [50.0, 1350, 5, 5, 10, 12.2], // scores too low
+          [20.0, 950, 4, 2, 300, 13.1], // only before the setup changed: stale
         ];
         for (const [d, v, hits, misses, ago, volts] of groups) {
           for (let i = 0; i < hits + misses; i++) {
@@ -4077,8 +4078,8 @@ async function visitShotTable(page, combo, p) {
               setup,
               setupAt: now - 120 * 60000,
               rows: {
-                '30.0': { batteryV: 11.9, setup: { ...setup, wheel: 'green 60A' }, at: now - 400 * 60000 },
-                '39.0': { batteryV: 13.1, setup, at: now - 60 * 60000 },
+                '24.0': { batteryV: 11.9, setup: { ...setup, wheel: 'green 60A' }, at: now - 400 * 60000 },
+                '36.0': { batteryV: 13.1, setup, at: now - 60 * 60000 },
               },
             },
           }),
@@ -4128,7 +4129,7 @@ async function visitShotTable(page, combo, p) {
  * view" tab is added through the prelude's audit tab (the same reload visitTextInput uses) with three cards: every
  * mechanism the robot sends with the details strip, one mechanism at the minimum size, and app-only bars (scale and
  * offset, a servo track, a turret with a target topic, and a roller).  With the simulator
- * connected (sim started with --profile mechanisms), "Manual TeleOp" is started under the OpMode lock so the cards draw
+ * connected (sim started with --profile mechanisms), "Driver TeleOp" is started under the OpMode lock so the cards draw
  * the simulator's real lift and arm with their targets, error, AtTarget, and soft limits; the strip is checked with its
  * TELEOP window and another mechanism chosen, then the settings dialog.  Mechanisms: with the same OpMode running, a new
  * lift's Calibrate step shows the live view of the simulator's Lift.  Each state keeps a screenshot, and one log line
@@ -4178,7 +4179,7 @@ async function visitMechanismView(page, combo, p) {
         runNotes.add('The mechanism view steps (S32) with real mechanisms need a simulator started with --profile mechanisms; this simulator has none, so they run in the separate mechanisms run (README, "Once with the mechanisms simulator").');
         return;
       }
-      const op = (st?.opmodes || []).find((o) => o.name === 'Manual TeleOp') || (st?.opmodes || []).find((o) => o.flavor === 'TELEOP' && !/tester|tuning/i.test(o.name));
+      const op = (st?.opmodes || []).find((o) => o.name === 'Driver TeleOp') || (st?.opmodes || []).find((o) => o.flavor === 'TELEOP' && !/tester|tuning/i.test(o.name));
       if (!op || activeName(st?.state)) {
         runNotes.add('The mechanism view steps (S32) with real mechanisms ran only where the simulator was idle and has a TeleOp OpMode.');
         return;
@@ -4579,6 +4580,122 @@ async function visitFlywheelTools(page, combo, p) {
   await closeDialogs(page);
   const missed = ['burst setup', 'burst results', 'counted versus fed', 'exercise', 'hub PIDF'].filter((s) => !reached.some((r) => r.startsWith(s)));
   log(`${combo.label}: Flywheel tools visited: ${reached.join('; ')}${missed.length ? `; MISSED: ${missed.join(', ')} (see the errors)` : ''}`);
+}
+
+/**
+ * The Save step's hub velocity guard (pages/mechanisms/SaveStep.tsx HubGuardCard, mechanisms/hubGuard.ts): a new flywheel
+ * with one motor ("flywheel", the simulator's), then two sample runs loaded through the dev-only hook
+ * window.__kineticCharacterize on the Tune step (only while the audit runs; never sent to the robot): the Check step's Run
+ * mode card with that motor in RUN_USING_ENCODER, as the robot reports it, and the simulator's known-truth MAX SPEED run,
+ * so the card has hub PIDF values.  The browser build reads no project code, so the Run mode reading is what raises the
+ * card.  The card is captured for both choices: Save the values for the hub's PIDF, then Save the class anyway before and
+ * after the confirm box is ticked.  Nothing is written; the flywheel is removed at the end.  One log line per combo names
+ * the states reached.
+ */
+async function visitHubGuard(page, combo, p) {
+  const MOTOR = 'flywheel';
+  const body = (id) => page.waitForSelector(`[data-mech-body="${id}"]`, { timeout: 5000 });
+  const click = (sel) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (!el || el.disabled) return false;
+      el.click();
+      return true;
+    }, sel);
+  const reached = [];
+  const shoot = async (state) => {
+    await page.evaluate(() => document.querySelector('[data-mech-hub-guard]')?.scrollIntoView({ block: 'start' }));
+    await settle(page, 300);
+    await capture(page, combo, p, state, { shotAlways: true });
+    reached.push(state.replace(/^Flywheel: Save, hub guard, /, ''));
+  };
+  const made = await step(combo, p, 'Flywheel: Save, hub guard, hub PIDF values', async () => {
+    if (!(await click('[data-mech-new]'))) throw new Error('No "New mechanism" card on the Mechanisms page');
+    await body('type');
+    if (!(await click('[data-mech-type="flywheel"] input'))) throw new Error('No Flywheel type card in the Type step');
+    await settle(page, 150);
+    if (!(await click('[data-mech-create]'))) throw new Error('"Create flywheel" is missing or disabled after picking Flywheel');
+    await body('devices');
+    if (!(await click('[data-mech-add-motor]'))) throw new Error('No "Add a motor" button in the Devices step');
+    await page.waitForSelector('[data-mech-motor="0"] input.input', { timeout: 3000 });
+    // React listens for input on a text field; set the value through the native setter first
+    const named = await page.evaluate((name) => {
+      const el = document.querySelector('[data-mech-motor="0"] input.input');
+      if (!el) return false;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, name);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    }, MOTOR);
+    if (!named) throw new Error('No name field for the first motor in the Devices step');
+    await page.waitForFunction((name) => document.querySelector('[data-mech-motor="0"] input.input')?.value === name, { timeout: 3000 }, MOTOR);
+    if (!(await click('[data-mech-step="tune"]'))) throw new Error('No "tune" step in the Mechanisms rail');
+    await body('tune');
+    const dir = path.join(HERE, '..', '..', 'tests', 'fixtures', 'characterize');
+    const max = JSON.parse(fs.readFileSync(path.join(dir, 'flywheel-max-speed-dt20.json'), 'utf8'));
+    const runs = [
+      {
+        card: 'runMode',
+        test: 'CHECKS',
+        columns: [],
+        rows: [],
+        params: { checks: ['runMode'] },
+        values: {
+          checks: [
+            {
+              id: 'runMode',
+              result: 'warn',
+              message: `Your code left ${MOTOR} (RUN_USING_ENCODER). Kinetic's gains need RUN_WITHOUT_ENCODER: set it in init, or the hub's own loop stacks with Kinetic's.`,
+              modes: { [MOTOR]: 'RUN_USING_ENCODER' },
+            },
+          ],
+        },
+      },
+      { card: 'ftMax', test: max.test, columns: max.columns, rows: max.rows, params: max.params, values: max.result?.values ?? {} },
+    ];
+    // the hook loads into the mechanism whose Measure automatically panel is mounted
+    await page.waitForSelector('[data-mech-body="tune"] [data-mech-char]', { timeout: 3000 });
+    const ok = await page.evaluate((r) => globalThis.__kineticCharacterize?.load(r) ?? false, runs);
+    if (!ok) throw new Error('window.__kineticCharacterize is missing (the audit flag is not set) or no panel is mounted');
+    if (!(await click('[data-mech-step="save"]'))) throw new Error('No "save" step in the Mechanisms rail');
+    await body('save');
+    await page.waitForSelector('[data-mech-body="save"] [data-mech-hub-guard]', { timeout: 3000 }).catch(() => {
+      throw new Error('The hub guard card did not show on the Save step after a RUN_USING_ENCODER Run mode reading');
+    });
+    await page.waitForFunction(() => /Hub PIDF starting values/.test(document.querySelector('[data-mech-hub-guard]')?.textContent ?? ''), { timeout: 3000 }).catch(() => {
+      throw new Error('The hub guard card has no hub PIDF values after the MAX SPEED sample run');
+    });
+    await shoot('Flywheel: Save, hub guard, hub PIDF values');
+  });
+  if (made) {
+    const anyway = await step(combo, p, 'Flywheel: Save, hub guard, save the class anyway', async () => {
+      if (!(await click('[data-mech-guard="kinetic"]'))) throw new Error('No "Save the class anyway" choice on the hub guard card');
+      await page.waitForSelector('[data-mech-guard-confirm]', { timeout: 3000 });
+      await shoot('Flywheel: Save, hub guard, save the class anyway');
+    });
+    if (anyway) {
+      await step(combo, p, 'Flywheel: Save, hub guard, save the class anyway, confirmed', async () => {
+        if (!(await click('[data-mech-guard-confirm]'))) throw new Error('No confirm box on the hub guard card');
+        await page.waitForFunction(() => document.querySelector('[data-mech-guard-confirm]')?.checked === true, { timeout: 3000 });
+        await shoot('Flywheel: Save, hub guard, save the class anyway, confirmed');
+      });
+    }
+  }
+  await step(combo, p, 'Flywheel: Save, hub guard, remove', async () => {
+    await click('[data-mech-step="type"]');
+    await body('type');
+    if (!(await click('[data-mech-remove]'))) throw new Error('No "Remove setup" button in the Type step');
+    await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+    const ok = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('[aria-modal="true"] button')].find((x) => x.textContent.trim() === 'Remove setup');
+      b?.click();
+      return !!b;
+    });
+    if (!ok) throw new Error('The Remove setup dialog has no "Remove setup" button');
+    await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 3000 });
+  });
+  await closeDialogs(page);
+  const missed = ['hub PIDF values', 'save the class anyway', 'save the class anyway, confirmed'].filter((s) => !reached.includes(s));
+  log(`${combo.label}: hub guard card visited: ${reached.join('; ') || 'none'}${missed.length ? `; MISSED: ${missed.join(', ')} (see the errors)` : ''}`);
 }
 
 /**

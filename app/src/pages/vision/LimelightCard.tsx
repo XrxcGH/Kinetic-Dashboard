@@ -1,10 +1,12 @@
 // The Vision page's Limelight card (VISION-TOOLS-SPEC §4.5; item 7c plan S13): status (temperature, CPU, fps, and the
-// pipeline), the pipeline list from pipeline-atindex with Switch (practice only, confirmed first), Capture snapshot,
+// pipeline), the pipeline list from pipeline-atindex with Switch (practice only, confirmed first; while an OpMode is in
+// INIT or running the question names the pipeline it may expect, and the card switches back when the user leaves the
+// page or the OpMode stops: pipelineGuard.ts), Capture snapshot,
 // the live results table, and links to the Limelight web pages the robot forwards.  Every request goes through the
 // robot's Limelight proxy (limelightApi.ts); while competition mode is on the card says the proxy is off and sends
 // nothing.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../../robot/store';
+import { robotHttpUrl, robotRequestsBlocked, robotUrl, useRobot } from '../../robot/store';
 import { HeadButton, InlineState, PanelCard, Stat } from '../../components/panelKit';
 import { Callout } from '../../components/pageKit';
 import { COMPETITION_SETTINGS_PLACE } from '../../components/notConnected';
@@ -24,6 +26,24 @@ import {
   type LimelightFailure,
   type LimelightPipeline,
 } from './limelightApi';
+import {
+  NO_GUARD,
+  afterRestore,
+  afterSwitch,
+  expectedPipeline,
+  observeActive,
+  offersRestore,
+  opModeActive,
+  opModeStopped,
+  pendingNote,
+  readRestoreSetting,
+  restoreLabel,
+  restoreTarget,
+  restoredText,
+  switchQuestion,
+  writeRestoreSetting,
+  type PipelineGuard,
+} from './pipelineGuard';
 import './vision.css';
 
 /** How often the card reads the status and the results while it is on screen, milliseconds. */
@@ -83,8 +103,33 @@ const STATE_TITLE: Partial<Record<LimelightFailure, string>> = {
 
 const fmt = (v: number | null | undefined, digits = 1, unit = '') => (v == null ? '–' : `${v.toFixed(digits)}${unit}`);
 
+function storage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** The switch dialog's checkbox: switch back to the pipeline the OpMode may expect (remembered on this laptop). */
+function RestoreCheck({ pipeline, initial, onChange }: { pipeline: number; initial: boolean; onChange(on: boolean): void }) {
+  const [on, setOn] = useState(initial);
+  return (
+    <label className="checkbox vp-restore-check">
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(e) => {
+          setOn(e.target.checked);
+          onChange(e.target.checked);
+        }}
+      />
+      {restoreLabel(pipeline)}
+    </label>
+  );
+}
+
 export default function LimelightCard() {
-  const host = useRobot((s) => s.host);
   const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
   const blocked = useRobot(robotRequestsBlocked);
   const on = connected && !blocked;
@@ -116,26 +161,93 @@ export default function LimelightCard() {
 
   const [busy, setBusy] = useState<'switch' | 'snapshot' | null>(null);
 
+  // The pipeline guard (pipelineGuard.ts): the pipeline to restore, and the one Kinetic switched to.
+  const active = status?.pipelineIndex ?? null;
+  const [guard, setGuard] = useState<PipelineGuard>(NO_GUARD);
+  const guardRef = useRef<PipelineGuard>(NO_GUARD);
+  const setGuardBoth = useCallback((g: PipelineGuard) => {
+    guardRef.current = g;
+    setGuard(g);
+  }, []);
+  const activeRef = useRef<number | null>(null);
+  const restoreOn = useRef(readRestoreSetting(storage()));
+  useEffect(() => {
+    if (active == null) return;
+    activeRef.current = active;
+    const next = observeActive(guardRef.current, active);
+    if (next !== guardRef.current) setGuardBoth(next);
+  }, [active, setGuardBoth]);
+
+  // Switch back to the remembered pipeline (when the page is left, or the OpMode stops), with a toast.
+  const mounted = useRef(true);
+  const restore = useCallback(async () => {
+    const g = guardRef.current;
+    const target = restoreTarget(g, { restoreOn: restoreOn.current, blocked: robotRequestsBlocked(), active: activeRef.current });
+    if (g.switchedTo == null) return;
+    setGuardBoth(afterRestore(g));
+    // Not connected (the robot restarted or left): nothing can reach the Limelight, and the robot code sets its own
+    // pipeline when it starts again.
+    const st = useRobot.getState();
+    if (target == null || st.status !== 'connected' || st.source !== 'live') return;
+    const a = await client().post('pipeline-switch', { index: target });
+    if (a.ok) {
+      activeRef.current = target;
+      notify(restoredText(target), 'ok');
+    } else notify(`Could not restore pipeline ${target}. ${a.message}`, 'err');
+    if (mounted.current) refreshStatus();
+  }, [refreshStatus, setGuardBoth]);
+  const restoreRef = useRef(restore);
+  restoreRef.current = restore;
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      void restoreRef.current();
+    };
+  }, []);
+  const opRunning = useRobot((s) => opModeActive(s.opModeState));
+  const wasRunning = useRef(opRunning);
+  useEffect(() => {
+    if (opModeStopped(wasRunning.current, opRunning)) void restoreRef.current();
+    wasRunning.current = opRunning;
+  }, [opRunning]);
+
   const switchTo = async (p: LimelightPipeline) => {
+    if (robotRequestsBlocked()) return;
+    const running = opModeActive(useRobot.getState().opModeState);
+    const expected = expectedPipeline(guardRef.current, activeRef.current);
+    const q = switchQuestion(p.index, expected, running, p.desc || undefined);
+    let keep = restoreOn.current;
+    const offer = offersRestore(p.index, expected);
     const ok = await askConfirm({
-      title: `Switch the Limelight to pipeline ${p.index}?`,
+      title: q.title,
       message: (
-        <>
-          Practice only. The Limelight switches to pipeline {p.index}
-          {p.desc ? ` (${p.desc})` : ''} now. Robot code may switch it back.
-        </>
+        <div className="vp-switch-ask">
+          <p>{q.message}</p>
+          {offer && <RestoreCheck pipeline={expected} initial={keep} onChange={(on) => (keep = on)} />}
+        </div>
       ),
       okLabel: 'Switch',
       focusCancel: true,
     });
-    if (!ok) return;
+    if (!ok || robotRequestsBlocked()) return;
+    if (offer && keep !== restoreOn.current) {
+      restoreOn.current = keep;
+      writeRestoreSetting(storage(), keep);
+    }
+    const from = activeRef.current;
     setBusy('switch');
     const a = await client().post('pipeline-switch', { index: p.index });
     setBusy(null);
-    if (a.ok) notify(`The Limelight switched to pipeline ${p.index}.`, 'ok');
-    else notify(a.message, 'err');
+    if (a.ok) {
+      setGuardBoth(afterSwitch(guardRef.current, from, p.index));
+      activeRef.current = p.index;
+      notify(`The Limelight switched to pipeline ${p.index}.`, 'ok');
+    } else notify(a.message, 'err');
     refreshStatus();
   };
+  // The pipeline a restore would go back to now (none once the robot code has moved the pipeline itself).
+  const pending = restoreTarget(guard, { restoreOn: restoreOn.current, blocked, active });
 
   const snapshot = async () => {
     setBusy('snapshot');
@@ -202,6 +314,11 @@ export default function LimelightCard() {
               Pipelines
             </h3>
             <p className="hint vp-ll-note">Switching is for practice only. Robot code may switch it back.</p>
+            {pending != null && (
+              <p className="hint vp-ll-note" role="status">
+                {pendingNote(pending)}
+              </p>
+            )}
             {pipes == null ? (
               <InlineState kind="waiting" title="Reading the pipelines" hint="One at a time, through the robot." />
             ) : !pipes.ok ? (
@@ -313,7 +430,7 @@ export default function LimelightCard() {
           <button
             type="button"
             className="btn ghost"
-            onClick={() => openExternal(`http://${host}:${WEB_UI_PORT}`, (e) => notify(String(e), 'err'))}
+            onClick={() => openExternal(robotUrl(WEB_UI_PORT), (e) => notify(String(e), 'err'))}
             title="The Limelight’s own settings pages, forwarded by the robot, in your browser"
           >
             <Icon name="external" size={15} /> Limelight web pages
@@ -321,7 +438,7 @@ export default function LimelightCard() {
           <button
             type="button"
             className="btn ghost"
-            onClick={() => openExternal(`http://${host}:${STREAM_PORT}`, (e) => notify(String(e), 'err'))}
+            onClick={() => openExternal(robotUrl(STREAM_PORT), (e) => notify(String(e), 'err'))}
             title="The Limelight’s camera stream, forwarded by the robot, in your browser"
           >
             <Icon name="video" size={15} /> Camera stream

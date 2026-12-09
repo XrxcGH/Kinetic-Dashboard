@@ -118,8 +118,8 @@ function scenes() {
   add('head-on', [0, 0, 10, 0, 0, false], simTag(20, 60, 0, 10, -1, 0, 0, 6.5));
   // off-axis right and above, the tag turned 30 degrees
   add('off-axis', [0, 0, 10, 0, 0, false], simTag(24, 50, -14, 18, -Math.cos(30 * D), Math.sin(30 * D), 0, 6.5));
-  // the demo robot's camera: 14.25 in up, pitched up 40 degrees, upside down; a tag facing down and outward
-  add('sim robot, rolled 180', [0, 0, 14.25, Math.PI / 2, 40 * D, true], simTag(34, 6, 40, 40, 0, -0.5, -0.866, 3.25));
+  // the demo robot's camera: 12 in up, pitched up 30 degrees, upside down; a tag facing down and outward
+  add('sim robot, rolled 180', [0, 0, 12, Math.PI / 2, 30 * D, true], simTag(34, 6, 40, 40, 0, -0.5, -0.866, 3.25));
   // near the left edge, yawed camera
   add('near the edge', [10, 5, 12, 20 * D, 5 * D, false], simTag(11, 70, 40, 16, -1, -0.3, 0.1, 4));
   return out;

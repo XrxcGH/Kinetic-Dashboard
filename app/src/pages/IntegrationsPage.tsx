@@ -11,7 +11,7 @@ import { isElectron, native, openExternal } from '../lib/ipc';
 import { joinPath } from '../lib/paths';
 import { useProjectDir } from '../lib/appSettings';
 import { notify } from '../components/toast';
-import { robotRequestsBlocked, useRobot, type RobotStore } from '../robot/store';
+import { robotRequestsBlocked, robotUrl, useRobot, type RobotStore } from '../robot/store';
 import { githubPage } from './code/logic';
 import { GRADLE_FILES, GRADLE_LIB_PATTERNS } from '../tuning/drive/detect';
 import { PRODUCT } from '@shared/names';
@@ -30,7 +30,11 @@ interface WebApp {
   name: string;
   icon: IconName;
   desc: string;
-  url(host: string): string;
+  /**
+   * The page's address.  `at(port, path)` is a robot port's URL over the current route (the robot address on Wi-Fi, or
+   * the forwarded 127.0.0.1 port over USB: robot/store.ts robotUrl).
+   */
+  url(at: RobotAt): string;
   /** MJPEG streams and similar: open in the browser only. */
   noEmbed?: boolean;
   /** Listed first only when the project or robot uses this library (or the app answers); none = always listed. */
@@ -47,16 +51,19 @@ interface WebApp {
   onlyWhenUp?: boolean;
 }
 
+/** A robot port's URL over the current route. */
+type RobotAt = (port: number, path?: string) => string;
+
 /** A library a robot project can use; it decides which apps and docs are listed first. */
 type Lib = 'dash' | 'panels' | 'pedro' | 'rr' | 'limelight';
 
 const APPS: WebApp[] = [
-  { id: 'rc', name: 'Robot Controller console', icon: 'cpu', desc: 'The Control Hub’s own pages: configuration, OpMode list, logs, OnBot Java, and updates.', url: (h) => `http://${h}:8080` },
-  { id: 'dash', name: 'FTC Dashboard', icon: 'chart', desc: 'ACME Robotics FTC Dashboard, when the project includes it.', url: (h) => `http://${h}:8080/dash`, lib: 'dash', onRcServer: true },
-  { id: 'panels', name: 'Panels', icon: 'grid', desc: 'FTControl Panels, when the project includes it.', url: (h) => `http://${h}:8001`, lib: 'panels' },
-  { id: 'pedro', name: 'Pedro Pathing tuner', icon: 'route', desc: 'Pedro Pathing’s tuning pages. They answer only while its AutoTune OpMode runs, on ports 10158 and 12649.', url: (h) => `http://${h}:10158`, lib: 'pedro' },
-  { id: 'll', name: 'Limelight (through the robot)', icon: 'eye', desc: `Limelight settings and pipelines over the robot Wi-Fi: forwarded by ${PRODUCT}, or by Panels’ or FTC Dashboard’s Limelight proxy when those run.`, url: (h) => `http://${h}:5801`, lib: 'limelight' },
-  { id: 'llstream', name: 'Limelight camera stream', icon: 'video', desc: 'The raw Limelight video stream (MJPEG), forwarded over the robot Wi-Fi like the Limelight settings.', url: (h) => `http://${h}:5800`, noEmbed: true, lib: 'limelight' },
+  { id: 'rc', name: 'Robot Controller console', icon: 'cpu', desc: 'The Control Hub’s own pages: configuration, OpMode list, logs, OnBot Java, and updates.', url: (at) => at(8080) },
+  { id: 'dash', name: 'FTC Dashboard', icon: 'chart', desc: 'ACME Robotics FTC Dashboard, when the project includes it.', url: (at) => at(8080, '/dash'), lib: 'dash', onRcServer: true },
+  { id: 'panels', name: 'Panels', icon: 'grid', desc: 'FTControl Panels, when the project includes it.', url: (at) => at(8001), lib: 'panels' },
+  { id: 'pedro', name: 'Pedro Pathing tuner', icon: 'route', desc: 'Pedro Pathing’s tuning pages. They answer only while its AutoTune OpMode runs, on ports 10158 and 12649.', url: (at) => at(10158), lib: 'pedro' },
+  { id: 'll', name: 'Limelight (through the robot)', icon: 'eye', desc: `Limelight settings and pipelines through the robot (Wi-Fi or USB): forwarded by ${PRODUCT}, or by Panels’ or FTC Dashboard’s Limelight proxy when those run.`, url: (at) => at(5801), lib: 'limelight' },
+  { id: 'llstream', name: 'Limelight camera stream', icon: 'video', desc: 'The raw Limelight video stream (MJPEG), forwarded through the robot like the Limelight settings.', url: (at) => at(5800), noEmbed: true, lib: 'limelight' },
   { id: 'llusb', name: 'Limelight (USB, direct)', icon: 'usb', desc: 'When the Limelight is plugged straight into this laptop by USB.', url: () => 'http://172.29.0.1:5801', lib: 'limelight', onlyWhenUp: true },
   { id: 'lllocal', name: 'Limelight (limelight.local)', icon: 'wifi', desc: 'When the Limelight is on the same network as this laptop.', url: () => 'http://limelight.local:5801', lib: 'limelight', onlyWhenUp: true },
 ];
@@ -170,6 +177,10 @@ function openPage(url: string) {
 
 export default function IntegrationsPage() {
   const host = useRobot((s) => s.host);
+  const link = useRobot((s) => s.link);
+  const usb = link?.kind === 'usb';
+  // Over USB every robot port goes through its adb forward on 127.0.0.1 (robot/link.ts).
+  const at = useCallback<RobotAt>((port, path = '/') => robotUrl(port, path, 'http', { host, link }), [host, link]);
   const [dir] = useProjectDir();
   const projectLibs = useProjectLibs(dir);
   const limelight = useRobot(robotHasLimelight);
@@ -196,14 +207,14 @@ export default function IntegrationsPage() {
     setReach(Object.fromEntries(APPS.map((a) => [a.id, 'checking' as Reach])));
     await Promise.all(
       APPS.map(async (a) => {
-        const ok = await probe(a.url(host));
+        const ok = await probe(a.url(at));
         if (ok) wasUp.current.add(a.id);
         else wasUp.current.delete(a.id);
         setReach((r) => ({ ...r, [a.id]: ok ? 'up' : 'down' }));
       }),
     );
     setCheckedAt(Date.now());
-  }, [host, blocked]);
+  }, [at, blocked]);
 
   useEffect(() => {
     void check();
@@ -231,7 +242,7 @@ export default function IntegrationsPage() {
       <header className="page-header">
         <h1>Robot Web Apps</h1>
         <span className="page-sub">
-          Pages served by the robot at <span className="mono">{host}</span>, and your desktop tools.
+          Pages served by the robot {usb ? 'over USB' : <>at <span className="mono">{host}</span></>}, and your desktop tools.
         </span>
         <div className="toolbar">
           <div
@@ -292,13 +303,14 @@ export default function IntegrationsPage() {
             )}
             {!blocked && checkedAt != null && upCount === 0 && (
               <Callout kind="warn">
-                No robot page answers at <span className="mono">{host}</span>. Join the robot Wi-Fi and make sure the Control Hub is on. You can still
-                open a page; it loads once the robot answers.
+                No robot page answers {usb ? 'over USB' : <>at <span className="mono">{host}</span></>}.{' '}
+                {usb ? 'Make sure the robot is on and its USB cable is plugged in.' : 'Join the robot Wi-Fi, or connect over USB, and make sure the Control Hub is on.'} You can
+                still open a page; it loads once the robot answers.
               </Callout>
             )}
             <div className="wa-grid stagger">
               {shown.map((a) => (
-                <AppCard key={a.id} app={a} url={a.url(host)} reach={reach[a.id] ?? 'checking'} expected={expected(a)} />
+                <AppCard key={a.id} app={a} url={a.url(at)} reach={reach[a.id] ?? 'checking'} expected={expected(a)} />
               ))}
             </div>
             {others.length > 0 && (
@@ -314,7 +326,7 @@ export default function IntegrationsPage() {
                   </p>
                   <div className="wa-grid">
                     {others.map((a) => (
-                      <AppCard key={a.id} app={a} url={a.url(host)} reach={reach[a.id] ?? 'checking'} expected={false} />
+                      <AppCard key={a.id} app={a} url={a.url(at)} reach={reach[a.id] ?? 'checking'} expected={false} />
                     ))}
                   </div>
                 </div>

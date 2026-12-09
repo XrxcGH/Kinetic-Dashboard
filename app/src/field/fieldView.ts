@@ -13,7 +13,7 @@ import type { DashCanvasOp, FieldOp } from '@shared/protocol';
 import { auditDot, auditFrame, auditPath, auditText, canvasAuditOn } from '../lib/canvasAudit';
 import { blendOver, parseCanvasColor, resolveCanvasOps, type CanvasPrim } from './canvasOps';
 import { monoFont, resolveColorWith, uiFont, withAlpha, type Palette, type TokenReader } from '../lib/canvas';
-import { frameHeadingToPedro, framePointToPedro, pedroHeadingToFrame, pedroPointToFrame, pedroVectorToFrame, type FieldFrame } from './routePlan';
+import { frameHeadingToPedro, framePointToPedro, pedroHeadingToFrame, pedroPointToFrame, pedroVectorToFrame, robotMarksAt, type FieldFrame, type XY } from './routePlan';
 
 export type Frame = FieldFrame;
 export { frameHeadingToPedro, pedroHeadingToFrame, pedroVectorToFrame };
@@ -1252,6 +1252,13 @@ export interface RobotStyle {
   P: Palette;
   w: number; // side to side (in)
   l: number; // front to back (in)
+  /**
+   * Where the box center is from (x, y) in the robot frame, [forward, left] in inches (RobotFootprint.center: a robot
+   * that turns about an off-center point, Kinetic.setRobotExtents or a project's tracking offset).  With it, (x, y) is
+   * the pose point: the dot (or the target's cross) and the heading arrow start there, and the box is shifted by it.
+   * Absent: the box is centered on (x, y).
+   */
+  center?: XY;
   label?: string;
   ghost?: boolean; // dashed outline, no fill
   alpha?: number;
@@ -1280,14 +1287,13 @@ export interface RobotStyle {
 /** The dash of a target pose's outline (drawRobot's `target`); the legend glyph uses about half of it, [4, 2.5]. */
 export const TARGET_DASH: readonly number[] = [8, 4];
 
-/** Robot outline (pose in pedro inches, heading in radians, 0 = +x). */
+/**
+ * Robot outline (pose in pedro inches, heading in radians, 0 = +x).  The box is centered on (x, y), or shifted by
+ * `st.center` for an off-center turning point; the dot and the heading arrow always start at (x, y).
+ */
 export function drawRobot(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, h: number, st: RobotStyle) {
-  const c = Math.cos(h);
-  const s = Math.sin(h);
-  const hl = st.l / 2;
-  const hw = st.w / 2;
-  const corner = (f: number, l: number): [number, number] => [x + f * c - l * s, y + f * s + l * c];
-  const pts = [corner(hl, hw), corner(hl, -hw), corner(-hl, -hw), corner(-hl, hw)];
+  const marks = robotMarksAt(x, y, h, st);
+  const pts = marks.corners;
   ctx.save();
   ctx.globalAlpha = st.alpha ?? 1;
   ctx.lineJoin = 'round';
@@ -1336,9 +1342,11 @@ export function drawRobot(ctx: CanvasRenderingContext2D, v: View, x: number, y: 
     ctx.lineTo(f1x, f1y);
     ctx.stroke();
   }
-  // heading arrow
+  // heading arrow, from the pose point
   const [sx, sy] = toScreen(v, x, y);
-  const [ex, ey] = toScreen(v, x + c * hl * 0.9, y + s * hl * 0.9);
+  const [ex, ey] = toScreen(v, ...marks.arrowEnd);
+  // the box center (the pose point unless st.center): the footprint and the label go around it
+  const [bx, by] = toScreen(v, ...marks.box);
   ctx.lineWidth = 2;
   arrow(ctx, sx, sy, ex, ey, st.color, 6);
   if (st.target) {
@@ -1359,7 +1367,7 @@ export function drawRobot(ctx: CanvasRenderingContext2D, v: View, x: number, y: 
   const pl = st.placer;
   if (pl) {
     const reach = (Math.hypot(st.w, st.l) / 2) * v.scale;
-    pl.soft(sx, sy, reach, st.ghost || st.target ? 2 : 5);
+    pl.soft(bx, by, reach, st.ghost || st.target ? 2 : 5);
     pl.block(sx, sy, 3);
     pl.block(ex, ey, 4);
   }
@@ -1370,7 +1378,7 @@ export function drawRobot(ctx: CanvasRenderingContext2D, v: View, x: number, y: 
     if (!label) return;
     const b = chipBox(ctx, font, label, 5, 2);
     const cands = pl.list();
-    const n = aroundInto(cands, 0, sx, sy, r, b.w, b.h, 3);
+    const n = aroundInto(cands, 0, bx, by, r, b.w, b.h, 3);
     if (st.labelBelow) {
       // below first
       const t = cands[0];
@@ -1404,12 +1412,12 @@ export function drawRobot(ctx: CanvasRenderingContext2D, v: View, x: number, y: 
     const [cw, ch] = canvasCss(ctx);
     const label = fitText(ctx, st.label, cw - 8);
     const tw = ctx.measureText(label).width;
-    const lx = Math.min(Math.max(sx, tw / 2 + 4), cw - tw / 2 - 4);
+    const lx = Math.min(Math.max(bx, tw / 2 + 4), cw - tw / 2 - 4);
     let below = !!st.labelBelow;
-    if (!below && sy - r - 2 - 13 < 0) below = true;
-    else if (below && sy + r + 2 + 13 > ch) below = false;
+    if (!below && by - r - 2 - 13 < 0) below = true;
+    else if (below && by + r + 2 + 13 > ch) below = false;
     ctx.textBaseline = below ? 'top' : 'bottom';
-    const ly = below ? sy + r + 2 : sy - r - 2;
+    const ly = below ? by + r + 2 : by - r - 2;
     ctx.lineWidth = 3;
     ctx.strokeStyle = st.P.bg;
     ctx.strokeText(label, lx, ly);

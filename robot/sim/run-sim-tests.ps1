@@ -44,7 +44,7 @@ $m2 = Join-Path $env:USERPROFILE '.gradle\caches\modules-2\files-2.1'
 $junit = Get-ChildItem (Join-Path $m2 'junit\junit\4.13.2') -Recurse -Filter 'junit-4.13.2.jar' -ErrorAction SilentlyContinue | Select-Object -First 1
 $hamcrest = Get-ChildItem (Join-Path $m2 'org.hamcrest\hamcrest-core\1.3') -Recurse -Filter 'hamcrest-core-1.3.jar' -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $junit -or -not $hamcrest) {
-    throw "JUnit 4.13.2 and hamcrest-core 1.3 were not found under $m2. Build the team project once with Gradle (it downloads them), then run this again."
+    throw "JUnit 4.13.2 and hamcrest-core 1.3 were not found under $m2. Build any FTC robot project (for example the FTC SDK quickstart) once with Gradle (it downloads them), then run this again."
 }
 $cp = "$($junit.FullName);$($hamcrest.FullName)"
 

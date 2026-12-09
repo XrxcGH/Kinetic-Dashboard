@@ -4,7 +4,7 @@
   "folder": "Examples",
   "frame": "pedro",
   "waypoints": [
-    { "anchor": { "x": 57.924, "y": 9.77 }, "prevControl": null, "nextControl": { "x": 57.924, "y": 20 } },
+    { "anchor": { "x": 57.924, "y": 9.0 }, "prevControl": null, "nextControl": { "x": 57.924, "y": 20 } },
     { "anchor": { "x": 36, "y": 30 }, "prevControl": { "x": 46, "y": 26 }, "nextControl": { "x": 28, "y": 33.2 } },
     { "anchor": { "x": 16, "y": 47.281 }, "prevControl": { "x": 22, "y": 40 }, "nextControl": null }
   ],

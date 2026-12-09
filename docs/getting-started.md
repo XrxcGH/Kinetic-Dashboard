@@ -118,7 +118,7 @@ A card can name a topic your robot does not send, for example a card from a layo
 
 ## 5. Try it without a robot
 
-The simulator plays a demo shooter robot for the 2026-27 BIOBUZZ season, so every page has something to show. It has that robot's OpModes, telemetry, a flywheel and shot table, a moving robot with its planned autonomous route on the BIOBUZZ field, a fake Limelight that sees AprilTags only when facing the goal, the `BioBuzzConstants` tunables, and a hardware list.
+The simulator plays a demo shooter robot for the 2026-27 BIOBUZZ season, so every page has something to show. It has that robot's OpModes, telemetry, a flywheel and shot table, a moving robot with its planned autonomous route on the BIOBUZZ field, a fake Limelight that sees AprilTags only when facing the goal, the `DemoConstants` tunables, and a hardware list.
 
 ```powershell
 cd Kinetic-Dashboard/robot/sim
@@ -127,7 +127,7 @@ cd Kinetic-Dashboard/robot/sim
 
 Then type `localhost` in the address box and press **Enter**. The simulator needs a JDK, preferably 17 (what FTC builds with). It looks in `JAVA_HOME`, your `PATH`, and the usual install folders (Eclipse Temurin, Microsoft, Azul Zulu, Amazon Corretto, Oracle, and the JDK inside Android Studio), prefers 17 and then 21, and prints the one it uses. With no JDK it stops and says what to install.
 
-Your robot does not need any of the demo's parts. Kinetic does not expect a class named `BioBuzzConstants`, a shooter, a Limelight, Pedro Pathing, or the demo's topic names: they belong to one robot's code. [Example: team 38063's robot](examples/team-38063.md) shows what one team added, as a worked example.
+Your robot does not need any of the demo's parts. Kinetic does not expect a particular constants class, a shooter, a Limelight, Pedro Pathing, or the demo's topic names. For one real team's integration, see [Example: team 38063's robot](examples/team-38063.md).
 
 ## Without the Kinetic library
 

@@ -16,7 +16,7 @@ object ShooterConstants {
     @JvmField var USE_VOLTAGE_COMP = true
     @JvmField var LABEL = "near"
     @JvmField var GAINS = doubleArrayOf(0.1, 0.0, 0.002)
-    @JvmField var MODE: ShotMode = ShotMode.HYBRID
+    @JvmField var MODE: FeedMode = FeedMode.ONE_AT_A_TIME
     @JvmField var COMPUTED = 48.0 / 2000
     const val MAX_RPM = 6000
     val WHEEL_DIAMETER_IN = 4.0
@@ -33,4 +33,4 @@ object ShooterConstants {
     }
 }
 
-enum class ShotMode { TIMED, HYBRID }
+enum class FeedMode { CONTINUOUS, ONE_AT_A_TIME }

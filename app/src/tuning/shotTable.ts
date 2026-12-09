@@ -112,7 +112,7 @@ export function recordRow(rows: ShotRow[], d: number, v: number, replaceWithin: 
   return { rows: next, index: next.indexOf(row), replaced };
 }
 
-/** Rows as Java source: {30.0, 1150.0}, ... */
+/** Rows as Java source: {24.0, 1000.0}, ... */
 export function rowsToJava(rows: ShotRow[]): string {
   return rows.map((r) => `{${r.d.toFixed(1)}, ${r.v.toFixed(1)}}`).join(',\n');
 }

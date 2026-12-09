@@ -326,14 +326,14 @@ public final class DemoFtcLib {
         lastT = tS;
         boolean high = ((long) Math.floor(tS / HOLD_S)) % 2 == 1;
 
-        // flywheel: the team's code sets a speed; the plant has friction and a 0.25 s time constant
+        // flywheel: the robot code sets a speed; the plant has friction and a 0.25 s time constant
         flywheel.set(high ? HIGH : LOW, dt);
         DcMotor fm = flywheel.motorEx;
         double drive = Math.signum(fm.power) * Math.max(0, Math.abs(fm.power) - 0.03);
         fm.velocity += (drive * MAX_TICKS_PER_S * 1.05 - fm.velocity) * Math.min(1, dt / 0.25);
         fm.position += fm.velocity * dt;
 
-        // lift: the team's PIDF holds one of two heights against gravity
+        // lift: the robot code's PIDF holds one of two heights against gravity
         lift.setPeriod(dt);
         LIFT_MOTOR.setPower(lift.calculate(LIFT_MOTOR.position, high ? LIFT_HIGH : LIFT_LOW));
         double accel = (LIFT_MOTOR.power - 0.12) * 9000 - 6 * LIFT_MOTOR.velocity;

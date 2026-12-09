@@ -47,7 +47,7 @@ M2="$HOME/.gradle/caches/modules-2/files-2.1"
 JUNIT="$(find "$M2/junit/junit/4.13.2" -name 'junit-4.13.2.jar' 2>/dev/null | head -n 1)"
 HAMCREST="$(find "$M2/org.hamcrest/hamcrest-core/1.3" -name 'hamcrest-core-1.3.jar' 2>/dev/null | head -n 1)"
 if [ -z "$JUNIT" ] || [ -z "$HAMCREST" ]; then
-  echo "JUnit 4.13.2 and hamcrest-core 1.3 were not found under $M2. Build the team project once with Gradle (it downloads them), then run this again." >&2
+  echo "JUnit 4.13.2 and hamcrest-core 1.3 were not found under $M2. Build any FTC robot project (for example the FTC SDK quickstart) once with Gradle (it downloads them), then run this again." >&2
   exit 1
 fi
 # a Windows JDK (Git Bash, MSYS, Cygwin) needs ';' and Windows paths; elsewhere ':'

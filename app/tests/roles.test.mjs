@@ -711,7 +711,7 @@ test('any team: the Tuning tab gets the Flywheel tuner for a launcher found by r
       assert.ok(tuning, 'a Tuning tab');
       return tuning.widgets.map((w) => w.type);
     };
-    // Kinetic.mechanism("Launcher") (the 18233-shaped robot after the snippet): the Flywheel tuner, not the PID tuner.
+    // Kinetic.mechanism("Launcher") (the robot shape from the snippet): the Flywheel tuner, not the PID tuner.
     const launcher = tuningTypes(PEDRO_LAUNCHER_MECHANISM);
     assert.ok(launcher.includes('flywheelTuner'), launcher.join());
     assert.ok(!launcher.includes('pidTuner'), launcher.join());

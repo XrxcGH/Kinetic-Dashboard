@@ -381,3 +381,15 @@
   overflow-wrap: anywhere;
   min-width: 0;
 }
+/* The Switch dialog: the question, then the restore checkbox. */
+.vp-switch-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.vp-switch-ask > p {
+  margin: 0;
+}
+.vp-restore-check {
+  color: var(--text);
+}

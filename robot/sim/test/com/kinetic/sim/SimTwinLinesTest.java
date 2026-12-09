@@ -1,7 +1,7 @@
 package com.kinetic.sim;
 
 import com.kinetic.core.KineticCore;
-import com.kinetic.sim.BioBuzzConstants.Hardware;
+import com.kinetic.sim.DemoConstants.Hardware;
 import com.kinetic.sim.physics.DrivePlant;
 
 import org.junit.Test;

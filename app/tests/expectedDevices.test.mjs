@@ -54,7 +54,7 @@ test('a tag family in a HardwareNames group is not an expected device; the devic
         str(g, 'IMU', 'imu'),
         str(g, 'CAMERA_ID', 'Webcam 1'),
         str(g, 'LIMELIGHT', 'limelight'),
-        str(g, 'EXPECTED_TAG_FAMILY', '36H11C'),
+        str(g, 'TAG_FAMILY', '36h11'),
       ],
     },
   ];

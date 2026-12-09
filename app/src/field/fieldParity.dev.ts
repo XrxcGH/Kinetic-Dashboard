@@ -31,9 +31,9 @@ const FIXTURE_ROUTE = {
   robot: { w: 16, l: 17.5 },
   totalSec: 8.4,
   steps: [
-    { kind: 'start', pose: [57.924, 9.77, H], t0: 0, t1: 0 },
-    { kind: 'score', label: 'Shoot 3 at the UP cell', pose: [57.924, 9.77, H], target: [57.924, 54.156], count: 3, t0: 0, t1: 2.6 },
-    { kind: 'drive', path: [57.924, 9.77, 40, 60, 22, 120.5], t0: 2.6, t1: 6.2 },
+    { kind: 'start', pose: [57.924, 9.0, H], t0: 0, t1: 0 },
+    { kind: 'score', label: 'Shoot 3 at the UP cell', pose: [57.924, 9.0, H], target: [57.924, 54.156], count: 3, t0: 0, t1: 2.6 },
+    { kind: 'drive', path: [57.924, 9.0, 40, 60, 22, 120.5], t0: 2.6, t1: 6.2 },
     { kind: 'intake', label: 'Intake 3 from the loading zone', pose: [22, 120.5, 0.5], count: 3, t0: 6.2, t1: 7.4 },
     { kind: 'wait', pose: [22, 120.5, 0.5], seconds: 0.4 },
     { kind: 'marker', label: 'Gate', pose: [30, 100, 0] },

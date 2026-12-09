@@ -19,6 +19,7 @@ import { seasonsHandlers } from './seasons';
 import { settingsHandlers } from './settings';
 import { createFile, fieldDocs, scanControls, writeTargets, writeTunables } from './source';
 import { storageHandlers } from './storage';
+import { usbLinkHandlers } from './usbLink';
 import { detectTools, openInAndroidStudio, openInVSCode, openRevHardwareClient } from './tools';
 import { str, type Handler } from './util';
 import { videoHandlers } from './video';
@@ -33,6 +34,7 @@ const handlers: Record<Channel, Handler> = {
   ...storageHandlers,
   ...gitHandlers,
   ...adbHandlers,
+  ...usbLinkHandlers,
   ...autosHandlers,
   ...controlsHandlers,
   ...seasonsHandlers,

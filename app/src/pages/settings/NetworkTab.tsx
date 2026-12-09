@@ -1,4 +1,5 @@
-// Settings > Network: the team (number and name), the robot address and port, auto-reconnect, the robot's own server
+// Settings > Network: the team (number and name), the robot address and port, Connect over (Wi-Fi or a USB cable,
+// ConnectOver.tsx) and the laptop adapter on the robot network, auto-reconnect, the robot's own server
 // port settings (ServerPortCard.tsx, while connected), competition mode (CompetitionCard.tsx), robot health (hub
 // readings, the motor current warning, and the Device Tester's starting current limit), and the widget and graph update
 // periods.
@@ -13,6 +14,8 @@ import { DEFAULT_GRAPH_PERIOD_KEY, DEFAULT_GRAPH_PERIOD_MS, DEFAULT_UPDATE_PERIO
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
 import { Card, IC, Icon, num, Row, Toggle } from './blocks';
 import { CompetitionCard } from './CompetitionCard';
+import { ConnectOverRows } from './ConnectOver';
+import { usbLinkTip } from '../../robot/link';
 import { ServerPortCard } from './ServerPortCard';
 
 export function NetworkTab() {
@@ -140,6 +143,7 @@ function ConnectionCard() {
   const autoReconnect = useRobot((s) => s.autoReconnect);
   const lastError = useRobot((s) => s.lastError);
   const source = useRobot((s) => s.source);
+  const link = useRobot((s) => s.link);
   // An empty Port field is automatic: Kinetic tries 5810, then 5812 (robot/portProbe.ts).
   const shownPort = portAuto ? '' : String(port);
   const [h, setH] = useState(host);
@@ -162,7 +166,7 @@ function ConnectionCard() {
   const dirty = wantHost !== host || (wantPort == null ? !portAuto : portAuto || wantPort !== port);
 
   return (
-    <Card id="connection" title="Robot connection" sub="The laptop talks to the robot over its Wi-Fi." icon={IC.network} wide>
+    <Card id="connection" title="Robot connection" sub="The laptop talks to the robot over Wi-Fi or a USB cable." icon={IC.network} wide>
       <div
         className="settings-presets"
         role="radiogroup"
@@ -218,7 +222,7 @@ function ConnectionCard() {
       </div>
 
       <div className="settings-rows">
-        <Row label="Robot address" hint="An IP address or a host name." htmlFor="set-host">
+        <Row label="Robot address" hint="An IP address or a host name. Over USB, Kinetic reaches the robot through the cable instead." htmlFor="set-host">
           <input
             id="set-host"
             ref={hostRef}
@@ -247,6 +251,7 @@ function ConnectionCard() {
             onKeyDown={(e) => e.key === 'Enter' && connect()}
           />
         </Row>
+        <ConnectOverRows />
         <Row label="Reconnect automatically" hint="Keep trying when the connection drops, for example after a robot restart.">
           <Toggle name="Reconnect automatically" checked={autoReconnect} onChange={(v) => useRobot.getState().setAutoReconnect(v)} />
         </Row>
@@ -255,10 +260,12 @@ function ConnectionCard() {
             {source === 'replay' ? (
               <span className="badge info">⟲ Replaying a recording</span>
             ) : status === 'connected' ? (
-              <span className="badge ok">✓ Connected</span>
+              <span className="badge ok" title={link?.kind === 'usb' ? `Connected ${usbLinkTip(link)}` : undefined}>
+                ✓ Connected{link?.kind === 'usb' ? ' over USB' : ''}
+              </span>
             ) : status === 'connecting' ? (
               <span className="badge warn">
-                <span className="spinner" /> Connecting
+                <span className="spinner" /> Connecting{link?.kind === 'usb' ? ' over USB' : ''}
               </span>
             ) : (
               <span className="badge err">✕ Not connected</span>

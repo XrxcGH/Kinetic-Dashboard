@@ -21,18 +21,17 @@ const C = (inner) => `${PKG}.RobotConstants${inner ? '$' + inner : ''}`;
 // A realistic constants file of a shooter robot (CRLF line endings, as Windows editors save it).
 const SRC = `package org.firstinspires.ftc.teamcode;
 
-import org.firstinspires.ftc.teamcode.util.HubFacing;
+import org.firstinspires.ftc.teamcode.util.HubOrientation;
 
 /**
- * All robot constants in one file: retune here, not in the logic classes. RED frame; BLUE = RED turned 180 degrees.
- * Markers: FIXED (from the game manual), ADD (measure), VERIFY (check), TUNE (adjust).
+ * All robot constants in one file: retune here, not in the logic classes.
  */
 public final class RobotConstants {
     private RobotConstants() {
     }
 
     /** "Group.NAME" of each constant still marked ADD, listed at startup until measured. */
-    public static final String[] PLACEHOLDERS = {
+    public static final String[] TODO_FIELDS = {
             "Robot.INTAKE_REACH_IN",
             "Shooter.SHOT_TABLE",
             "Auto.SETTLE_SEC"};
@@ -46,7 +45,7 @@ public final class RobotConstants {
         public static final String BACK_LEFT_MOTOR = "backLeft";
 
         /** VERIFY: the direction the hub's logo faces on the robot; a wrong value gives a wrong heading. */
-        public static final HubFacing HUB_LOGO_FACING = HubFacing.LEFT;
+        public static final HubOrientation HUB_LOGO_FACING = HubOrientation.UP;
         /** The camera (a device named in the robot configuration). */
         public static final String LIMELIGHT = Vision.DEVICE_NAME;
     }
@@ -58,45 +57,45 @@ public final class RobotConstants {
         private Shooter() {
         }
 
-        /** How the number of balls fired is counted. */
-        public enum ShotCountMode {
-            /** Feed each ball for a fixed time, at most {@link #MAX_SHOTS_PER_VOLLEY} balls. Never faults. */
-            TIMED,
-            /** Detect each ball by the dip in flywheel speed. */
-            DIP,
-            HYBRID
+        /** How the feeder sends balls. */
+        public enum FeedMode {
+            /** Run the feeder for the whole volley. Never faults. */
+            CONTINUOUS,
+            /** Feed one ball each time the flywheel is back at speed. */
+            ONE_AT_A_TIME,
+            OFF
         }
 
         /** TUNE: flywheel speed for the manual shot button (ticks/s). */
-        public static final int MANUAL_TARGET_TPS = 1200;
+        public static final int MANUAL_TARGET_TPS = 1150;
 
         /**
          * ADD: flywheel speed (ticks/s) by distance (in) to the aim point: {distance_in, velocity_tps}, sorted. Other rows are estimates.
-         * 39.0 = anchor (the measured row): re-check its distance with a tape after any change.
+         * 36.0 = the measured row: re-check its distance with a tape after any change.
          */
         public static final double[][] SHOT_TABLE = {
-                {30.0, 1150.0},
-                // Anchor shot: the measured row. Re-check it with a tape after any change.
-                {39.0, 1200.0},
-                {44.0, 1250.0}};
+                {24.0, 1000.0},
+                // The measured row. Re-check it with a tape after any change.
+                {36.0, 1150.0},
+                {48.0, 1300.0}};
 
         /** TUNE: tuner speed steps (ticks/s): normal, then big (with a modifier held). */
-        public static final double TUNER_SPEED_STEP_TPS = 10.0;
-        public static final double TUNER_SPEED_BIG_STEP_TPS = 50.0;
+        public static final double TUNER_SPEED_STEP_TPS = 25.0;
+        public static final double TUNER_SPEED_BIG_STEP_TPS = 100.0;
 
         /** VERIFY: apply the PIDF values below at init (example values for a 6000 rpm motor, about 2800 ticks/s at most). */
         public static final boolean FLYWHEEL_APPLY_PIDF = true;
-        public static final double FLYWHEEL_PIDF_P = 40.0;
+        public static final double FLYWHEEL_PIDF_P = 30.0;
         public static final double FLYWHEEL_PIDF_I = 0.0;
         public static final double FLYWHEEL_PIDF_D = 0.0;
-        public static final double FLYWHEEL_PIDF_F = 12.5;
+        public static final double FLYWHEEL_PIDF_F = 14.0;
         /** TUNE: the flywheel is "at speed" within this fraction BELOW its target. */
-        public static double AT_SPEED_BELOW_FRAC = 0.06;
+        public static double AT_SPEED_BELOW_FRAC = 0.05;
         public static float FEEDER_GAIN = 0.5f;
         public static long FEED_TIMEOUT_MS = 1200L;
         public static char MODE_KEY = 'a';
 
-        public static ShotCountMode SHOT_COUNT_MODE = ShotCountMode.HYBRID;
+        public static FeedMode FEED_MODE = FeedMode.ONE_AT_A_TIME;
 
         public static double[] WEIGHTS = {1.0, 2.0, 3.5};
 
@@ -165,29 +164,29 @@ test('tokenizer skips comments, strings and chars when matching braces', () => {
   const fields = listFields(toks, shooter);
   // locals inside helper() and enum constants are not fields
   assert.equal(fields.filter((f) => f.name === 'AT_SPEED_BELOW_FRAC').length, 1);
-  assert.ok(!fields.some((f) => f.name === 'TIMED'));
+  assert.ok(!fields.some((f) => f.name === 'CONTINUOUS'));
   assert.equal(fields.find((f) => f.name === 'SHOT_TABLE').type, 'double[][]');
 });
 
 test('double: public static final, keeps a decimal point', () => {
-  const { text, edit } = one(C('Shooter'), 'FLYWHEEL_PIDF_P', 'double', 42);
+  const { text, edit } = one(C('Shooter'), 'FLYWHEEL_PIDF_P', 'double', 32);
   assert.ok(edit.ok, edit.error);
-  assertOnlyChange(text, 'FLYWHEEL_PIDF_P = 40.0;', 'FLYWHEEL_PIDF_P = 42.0;');
+  assertOnlyChange(text, 'FLYWHEEL_PIDF_P = 30.0;', 'FLYWHEEL_PIDF_P = 32.0;');
   assert.equal(edit.line, SRC.slice(0, SRC.indexOf('FLYWHEEL_PIDF_P')).split('\n').length);
-  assert.equal(edit.before.trim(), 'public static final double FLYWHEEL_PIDF_P = 40.0;');
-  assert.equal(edit.after.trim(), 'public static final double FLYWHEEL_PIDF_P = 42.0;');
+  assert.equal(edit.before.trim(), 'public static final double FLYWHEEL_PIDF_P = 30.0;');
+  assert.equal(edit.after.trim(), 'public static final double FLYWHEEL_PIDF_P = 32.0;');
 });
 
 test('double: public static (non-final), fraction value', () => {
   const { text, edit } = one(C('Shooter'), 'AT_SPEED_BELOW_FRAC', 'double', 0.075);
   assert.ok(edit.ok);
-  assertOnlyChange(text, 'AT_SPEED_BELOW_FRAC = 0.06;', 'AT_SPEED_BELOW_FRAC = 0.075;');
+  assertOnlyChange(text, 'AT_SPEED_BELOW_FRAC = 0.05;', 'AT_SPEED_BELOW_FRAC = 0.075;');
   // the local variable in helper() is untouched
   assert.ok(text.includes('double AT_SPEED_BELOW_FRAC = 5; // a local'));
 });
 
 test('unchanged value keeps the original spelling and writes nothing', () => {
-  const { text, edit } = one(C('Shooter'), 'FLYWHEEL_PIDF_F', 'double', 12.5);
+  const { text, edit } = one(C('Shooter'), 'FLYWHEEL_PIDF_F', 'double', 14);
   assert.ok(edit.ok);
   assert.equal(edit.unchanged, true);
   assert.equal(text, SRC);
@@ -195,7 +194,7 @@ test('unchanged value keeps the original spelling and writes nothing', () => {
 
 test('int, long, float, boolean, char', () => {
   let r = one(C('Shooter'), 'MANUAL_TARGET_TPS', 'int', 1250);
-  assertOnlyChange(r.text, 'MANUAL_TARGET_TPS = 1200;', 'MANUAL_TARGET_TPS = 1250;');
+  assertOnlyChange(r.text, 'MANUAL_TARGET_TPS = 1150;', 'MANUAL_TARGET_TPS = 1250;');
   r = one(C('Shooter'), 'FEED_TIMEOUT_MS', 'long', 900);
   assertOnlyChange(r.text, 'FEED_TIMEOUT_MS = 1200L;', 'FEED_TIMEOUT_MS = 900L;');
   r = one(C('Shooter'), 'FEEDER_GAIN', 'float', 0.35);
@@ -217,10 +216,10 @@ test('String with escapes, in a class whose comments contain braces and quotes',
 });
 
 test('enum keeps the qualifier used in the original', () => {
-  let r = one(C('Shooter'), 'SHOT_COUNT_MODE', 'enum', 'TIMED');
-  assertOnlyChange(r.text, 'SHOT_COUNT_MODE = ShotCountMode.HYBRID;', 'SHOT_COUNT_MODE = ShotCountMode.TIMED;');
-  r = one(C('Hardware'), 'HUB_LOGO_FACING', 'enum', 'RIGHT');
-  assertOnlyChange(r.text, 'HUB_LOGO_FACING = HubFacing.LEFT;', 'HUB_LOGO_FACING = HubFacing.RIGHT;');
+  let r = one(C('Shooter'), 'FEED_MODE', 'enum', 'CONTINUOUS');
+  assertOnlyChange(r.text, 'FEED_MODE = FeedMode.ONE_AT_A_TIME;', 'FEED_MODE = FeedMode.CONTINUOUS;');
+  r = one(C('Hardware'), 'HUB_LOGO_FACING', 'enum', 'DOWN');
+  assertOnlyChange(r.text, 'HUB_LOGO_FACING = HubOrientation.UP;', 'HUB_LOGO_FACING = HubOrientation.DOWN;');
 });
 
 test('an expression replaced by a literal is reported as a warning', () => {
@@ -241,7 +240,7 @@ test('1-D array, new length: rebuilt on one line', () => {
 });
 
 test('multi-line String[] with a new element stays one element per line', () => {
-  const r = one(C(''), 'PLACEHOLDERS', 'string[]', ['Robot.INTAKE_REACH_IN', 'Auto.SETTLE_SEC']);
+  const r = one(C(''), 'TODO_FIELDS', 'string[]', ['Robot.INTAKE_REACH_IN', 'Auto.SETTLE_SEC']);
   assert.ok(r.edit.ok, r.edit.error);
   assertOnlyChange(
     r.text,
@@ -252,45 +251,45 @@ test('multi-line String[] with a new element stays one element per line', () => 
 
 test('2-D SHOT_TABLE, same rows: values replaced in place, comment and CRLF kept', () => {
   const r = one(C('Shooter'), 'SHOT_TABLE', 'double[][]', [
-    [30, 1150],
-    [39, 1185],
-    [44, 1250],
+    [24, 1000],
+    [36, 1135],
+    [48, 1300],
   ]);
   assert.ok(r.edit.ok, r.edit.error);
   assert.equal(r.edit.warning, undefined);
-  assertOnlyChange(r.text, '{39.0, 1200.0}', '{39.0, 1185.0}');
-  assert.ok(r.edit.after.includes('// Anchor shot'));
+  assertOnlyChange(r.text, '{36.0, 1150.0}', '{36.0, 1135.0}');
+  assert.ok(r.edit.after.includes('// The measured row'));
   assert.ok(!/[^\r]\n/.test(r.text), 'all line endings are still CRLF');
 });
 
 test('2-D SHOT_TABLE, a row added: one row per line, comment travels with its row', () => {
   const r = one(C('Shooter'), 'SHOT_TABLE', 'double[][]', [
-    [24, 1100],
-    [30, 1150],
-    [39, 1200],
-    [44, 1250],
+    [18, 900],
+    [24, 1000],
+    [36, 1150],
+    [48, 1300],
   ]);
   assert.ok(r.edit.ok, r.edit.error);
   assert.equal(r.edit.warning, undefined);
   const expected =
     '{\r\n' +
-    '                {24.0, 1100.0},\r\n' +
-    '                {30.0, 1150.0},\r\n' +
-    '                // Anchor shot: the measured row. Re-check it with a tape after any change.\r\n' +
-    '                {39.0, 1200.0},\r\n' +
-    '                {44.0, 1250.0}};';
-  const from = SRC.slice(SRC.indexOf('SHOT_TABLE = ') + 'SHOT_TABLE = '.length, SRC.indexOf('1250.0}};') + '1250.0}};'.length);
+    '                {18.0, 900.0},\r\n' +
+    '                {24.0, 1000.0},\r\n' +
+    '                // The measured row. Re-check it with a tape after any change.\r\n' +
+    '                {36.0, 1150.0},\r\n' +
+    '                {48.0, 1300.0}};';
+  const from = SRC.slice(SRC.indexOf('SHOT_TABLE = ') + 'SHOT_TABLE = '.length, SRC.indexOf('1300.0}};') + '1300.0}};'.length);
   assertOnlyChange(r.text, from, expected);
 });
 
 test('2-D SHOT_TABLE, the commented row removed: warning about the dropped comment', () => {
   const r = one(C('Shooter'), 'SHOT_TABLE', 'double[][]', [
-    [30, 1150],
-    [44, 1250],
+    [24, 1000],
+    [48, 1300],
   ]);
   assert.ok(r.edit.ok);
   assert.match(r.edit.warning, /1 comment between rows was dropped/);
-  assert.ok(r.text.includes('{\r\n                {30.0, 1150.0},\r\n                {44.0, 1250.0}};'));
+  assert.ok(r.text.includes('{\r\n                {24.0, 1000.0},\r\n                {48.0, 1300.0}};'));
 });
 
 test('several changes in one file, dry-run style result', () => {
@@ -313,7 +312,7 @@ test('field docs: Javadoc, markers, grouped fields share one comment, line comme
   const by = Object.fromEntries(docs.map((d) => [d.field, d]));
   assert.equal(by.MANUAL_TARGET_TPS.marker, 'TUNE');
   assert.equal(by.SHOT_TABLE.marker, 'ADD');
-  assert.ok(by.SHOT_TABLE.doc.includes('39.0 = anchor'));
+  assert.ok(by.SHOT_TABLE.doc.includes('36.0 = the measured row'));
   assert.equal(by.FLYWHEEL_APPLY_PIDF.marker, 'VERIFY');
   for (const f of ['FLYWHEEL_PIDF_P', 'FLYWHEEL_PIDF_I', 'FLYWHEEL_PIDF_D', 'FLYWHEEL_PIDF_F']) {
     assert.equal(by[f].marker, 'VERIFY', f);
@@ -324,19 +323,19 @@ test('field docs: Javadoc, markers, grouped fields share one comment, line comme
   // declared on the line right after a documented field: same group, same comment
   assert.equal(by.FEEDER_GAIN.doc, by.AT_SPEED_BELOW_FRAC.doc);
   // a blank line ends a group
-  assert.equal(by.SHOT_COUNT_MODE, undefined);
+  assert.equal(by.FEED_MODE, undefined);
   const hw = Object.fromEntries(fieldDocsInSource(SRC, 'F.java', C('Hardware')).map((d) => [d.field, d]));
   assert.match(hw.FRONT_LEFT_MOTOR.doc, /Mecanum drive motors/);
   assert.equal(hw.BACK_LEFT_MOTOR.doc, hw.FRONT_LEFT_MOTOR.doc);
   assert.equal(hw.HUB_LOGO_FACING.marker, 'VERIFY');
-  const enumDoc = fieldDocsInSource(SRC, 'F.java', C('Shooter$ShotCountMode'));
+  const enumDoc = fieldDocsInSource(SRC, 'F.java', C('Shooter$FeedMode'));
   assert.deepEqual(enumDoc, []);
 });
 
 test('LF files stay LF', () => {
   const lf = SRC.replace(/\r\n/g, '\n');
   const r = applyTunablesToSource(lf, 'x', [
-    { className: C('Shooter'), field: 'SHOT_TABLE', type: 'double[][]', value: [[30, 1], [39, 2], [44, 3], [50, 4]] },
+    { className: C('Shooter'), field: 'SHOT_TABLE', type: 'double[][]', value: [[24, 1], [36, 2], [48, 3], [60, 4]] },
   ]);
   assert.ok(r.edits[0].ok);
   assert.ok(!r.text.includes('\r'));

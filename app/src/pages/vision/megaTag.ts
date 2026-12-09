@@ -383,3 +383,42 @@ export function placeMapLabels(items: readonly LabelItem[], side: number): (Plac
     return null;
   });
 }
+
+// ------------------------------------------------------------------------------------------------ empty state
+
+/** The card's state while the robot sends no camera pose (megaTagTopics found no main or other pose). */
+export interface MegaTagEmpty {
+  /** true while the robot sends what the camera sees (tx, ty, a target flag, or tags) but no pose. */
+  aimOnly: boolean;
+  title: string;
+  /** Why the card is empty and what sends the pose (the Show me how button gives the code). */
+  hint: string;
+}
+
+/** The roles of a camera's aim values: a robot that sends these aims from the camera without a field pose. */
+const AIM_ROLES: readonly string[] = ['tx', 'ty', 'ta', 'visionValid', 'tagIds', 'tagCount', 'tagId'];
+
+/** Whether the robot sends what a camera sees (by role, else the Limelight's older names) but no pose. */
+export function sendsAimOnly(topics: TopicMap): boolean {
+  for (const name in topics) {
+    const role = roleMetaOf(topics[name]).role;
+    if (typeof role === 'string' && AIM_ROLES.includes(role)) return true;
+  }
+  return ['Limelight/tx', 'Limelight/ty', 'Limelight/valid'].some((n) => topics[n] !== undefined);
+}
+
+/**
+ * The empty state's words: the card needs the camera's pose on the field (role visionPose), which the Limelight adapter
+ * sends only while the camera sees AprilTags.  A robot that aims from tx and ty alone sends none, so it is told so.
+ */
+export function megaTagEmptyState(topics: TopicMap): MegaTagEmpty {
+  const aimOnly = sendsAimOnly(topics);
+  const needs = "This card needs the camera's pose on the field (role visionPose), which the Limelight adapter sends while the camera sees AprilTags.";
+  return {
+    aimOnly,
+    title: 'No MegaTag pose from the robot',
+    hint: aimOnly
+      ? `The robot sends what the camera sees, such as tx and ty, but no camera pose. ${needs} Code that aims from tx and ty alone sends no pose.`
+      : `${needs} Start an OpMode that sends it.`,
+  };
+}

@@ -101,14 +101,14 @@ test('Kotlin literals keep their kind: Float f, Long L, Boolean, enum qualifier,
     change('HOOD_ANGLE', 'double', 0.4),
     change('SPIN_UP_MS', 'int', 1200),
     change('USE_VOLTAGE_COMP', 'boolean', false),
-    change('MODE', 'enum', 'TIMED'),
+    change('MODE', 'enum', 'CONTINUOUS'),
     change('LABEL', 'string', 'far $side'),
   ]);
   assert.ok(r.edits.every((e) => e.ok), JSON.stringify(r.edits.map((e) => e.error)));
   assert.ok(r.text.includes('@JvmField var HOOD_ANGLE = 0.4f'));
   assert.ok(r.text.includes('@JvmField var SPIN_UP_MS = 1200L'));
   assert.ok(r.text.includes('@JvmField var USE_VOLTAGE_COMP = false'));
-  assert.ok(r.text.includes('@JvmField var MODE: ShotMode = ShotMode.TIMED'));
+  assert.ok(r.text.includes('@JvmField var MODE: FeedMode = FeedMode.CONTINUOUS'));
   assert.ok(r.text.includes('@JvmField var LABEL = "far \\$side"'), 'a dollar sign is escaped, so it is never a template');
 });
 
@@ -224,7 +224,7 @@ test('type helpers: Kotlin type names and literal inference', () => {
   assert.equal(kotlinTypeToJava('Int?'), 'int');
   assert.equal(kotlinTypeToJava('DoubleArray'), 'double[]');
   assert.equal(kotlinTypeToJava('Array<out Double>'), 'double[]');
-  assert.equal(kotlinTypeToJava('ShotMode'), 'ShotMode');
+  assert.equal(kotlinTypeToJava('FeedMode'), 'FeedMode');
   assert.equal(inferKotlinType('0.5'), 'double');
   assert.equal(inferKotlinType('-3'), 'int');
   assert.equal(inferKotlinType('1_000L'), 'long');

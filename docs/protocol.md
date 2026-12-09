@@ -36,7 +36,8 @@ Every HTTP answer carries `Access-Control-Allow-Origin: *`, so any page can read
 Topics under `Field/` carry a `kind` that tells the Field widget how to draw them. Units are inches and radians (counter-clockwise, 0 along the frame's +x). Their `meta` carries only what the robot code set:
 
 - `meta.frame`, after `Kinetic.setFieldFrame(...)`: `pedro` (Pedro Pathing: origin at the corner of the red alliance wall and the audience side, +x toward blue, +y away from the audience, 0 to 144 in) or `ftc` (the FTC field frame of the DECODE season: origin at the field center, +y from the red wall toward blue, +x toward the audience wall, -72 to 72 in; poses from the CENTERSTAGE and INTO THE DEEP seasons are turned 180 degrees from it). The two are turned 90 degrees apart: x<sub>pedro</sub> = y<sub>ftc</sub> + 72, y<sub>pedro</sub> = 72 − x<sub>ftc</sub>, heading<sub>pedro</sub> = heading<sub>ftc</sub> − 90° (with half the field size for 72), like Pedro Pathing's `FTCCoordinates`. Without `meta.frame` the Field widget uses its **Frame** setting (**Automatic** = Pedro). See [Field frames](robot-api.md#field-frames).
-- `meta.robot`, after `Kinetic.setRobotSize(width, length)`: the robot footprint `{ "w": 17.62, "l": 17.8 }` in inches, which the Field widget draws unless the user set a size.
+- `meta.robot`, after `Kinetic.setRobotSize(width, length)`: the robot footprint `{ "w": 18, "l": 18 }` in inches, centered on the pose, which the Field widget draws unless the user set a size. After `Kinetic.setRobotExtents(front, rear, left, right)` it also carries the distances from the pose point (the point the robot turns about) to each side: `{ "w": 18, "l": 18, "front": 10.5, "rear": 7.5, "left": 9, "right": 9 }`, with `w` = `left` + `right` and `l` = `front` + `rear`. The Field widget then draws the box off-center around the pose; an older app reads only `w` and `l` and draws a centered box of the same size.
+- `meta.role` = `targetPose` on a `pose` topic, after `Kinetic.targetPose(x, y, heading)` (topic `Field/Target`) or from an adapter (see [Topics from other libraries](#topics-from-other-libraries)): the pose the robot is driving to, drawn as a long-dashed outline labeled Target instead of a robot.
 
 | Kind | Type | Value |
 |---|---|---|
@@ -55,23 +56,23 @@ For example, the simulator's shortest route (shoot 4 from the start, no drive):
 
 ```json
 {
-  "name": "Self: shoot 4 from the start, no drive",
-  "id": "self_shoot_only",
+  "name": "Shoot 4 from the start, no drive",
+  "id": "shoot_only",
   "frame": "pedro",
   "alliance": "red",
   "robot": { "w": 16, "l": 17.5 },
   "totalSec": 2.6,
   "steps": [
-    { "kind": "start", "pose": [57.924, 9.77, -1.5708], "t0": 0, "t1": 0 },
-    { "kind": "score", "label": "Shoot 4 at the UP cell", "pose": [57.924, 9.77, -1.5708],
+    { "kind": "start", "pose": [57.924, 9.0, -1.5708], "t0": 0, "t1": 0 },
+    { "kind": "score", "label": "Shoot 4 at the UP cell", "pose": [57.924, 9.0, -1.5708],
       "target": [57.924, 54.156], "count": 4, "t0": 0, "t1": 2.6 },
-    { "kind": "end", "pose": [57.924, 9.77, -1.5708], "t0": 2.6, "t1": 2.6,
-      "note": "Stays on the anchor start (no drive)." }
+    { "kind": "end", "pose": [57.924, 9.0, -1.5708], "t0": 2.6, "t1": 2.6,
+      "note": "Stays at the start (no drive)." }
   ]
 }
 ```
 
-While it runs, `Field/AutoStep` counts up through the step indexes (0, 1, ...); before START and after STOP it is `-1`. The robot's pose `Field/Robot` reads, for example, `[57.924, 9.77, -1.5708, 4]`: four tags in view, a tag fix.
+While it runs, `Field/AutoStep` counts up through the step indexes (0, 1, ...); before START and after STOP it is `-1`. The robot's pose `Field/Robot` reads, for example, `[57.924, 9.0, -1.5708, 4]`: four tags in view, a tag fix.
 
 | Field | Meaning |
 |---|---|

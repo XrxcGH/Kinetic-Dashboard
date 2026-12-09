@@ -643,7 +643,7 @@ export function ShotTableEditor({
                     () => notify('Could not copy.', 'err'),
                   );
                 }}
-                title="Copy the rows as Java ({30.0, 1150.0}, …)"
+                title="Copy the rows as Java ({24.0, 1000.0}, …)"
               >
                 <Icon name="copy" size={14} /> Copy as Java
               </button>
@@ -967,7 +967,12 @@ function ShotLive({ config, rows, narrow }: { config: ShotTableConfig; rows: Sho
       <span className="kv1">
         Actual <b>{fx(actual, 0)}</b> ticks/s
       </span>
-      {inside != null && <span className={`badge ${inside ? 'ok' : 'warn'}`}>{inside ? '✓ Inside table' : '▲ Outside table (clamped)'}</span>}
+      {/* At the right edge, like the tuner's at-speed badge, so a one-line strip has even inner space on both sides. */}
+      {inside != null && (
+        <span className={`badge ${inside ? 'ok' : 'warn'}`} style={{ marginLeft: 'auto' }}>
+          {inside ? '✓ Inside table' : '▲ Outside table (clamped)'}
+        </span>
+      )}
     </div>
   );
 }

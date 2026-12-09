@@ -34,9 +34,9 @@ app.whenReady().then(async () => {
     log('build.apkPath:', await invoke('build.apkPath', projectDir));
     const P = process.env.SMOKE_CONSTANTS || 'org.firstinspires.ftc.teamcode.RobotConstants';
     const edits = (await invoke('source.writeTunables', projectDir, [
-      { className: `${P}$Shooter`, field: 'SHOT_TABLE', type: 'double[][]', value: [[30, 1150], [39, 1190], [44, 1250]] },
+      { className: `${P}$Shooter`, field: 'SHOT_TABLE', type: 'double[][]', value: [[24, 1000], [36, 1150], [48, 1300]] },
       { className: `${P}$Shooter`, field: 'FLYWHEEL_PIDF_P', type: 'double', value: 41 },
-      { className: `${P}$Shooter`, field: 'SHOT_COUNT_MODE', type: 'enum', value: 'TIMED' },
+      { className: `${P}$Shooter`, field: 'FEED_MODE', type: 'enum', value: 'CONTINUOUS' },
       { className: `${P}$Nope`, field: 'X', type: 'double', value: 1 },
     ], true)) as { field: string; ok: boolean; error?: string; after: string; file: string; line: number }[];
     for (const e of edits) log('dryRun', e.ok ? 'OK ' : 'ERR', e.field, `${path.basename(e.file)}:${e.line}`, e.error ?? e.after.trim().replace(/\s+/g, ' '));

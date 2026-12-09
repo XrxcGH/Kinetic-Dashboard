@@ -267,7 +267,7 @@ missing is skipped (with a note in the report where it says so), never reported 
 | Theme colors | default; custom linked `#f5e56b` (1366x768 light); custom `#2f6f8f` / `#e0a040` (1000x640 light, Hardware and Settings) | default; Slate (1366x768) and custom linked `#f5e56b` (1920x1080), both modes; custom `#2f6f8f` / `#e0a040` (1000x640 light Hardware and Settings, and both `titlebarLevel=4` runs) | the theme sweep: every preset, plus two custom themes, at 1024x640 x 125 % (`--sweep` alone adds just this) |
 | Robot | connected to the simulator, disconnected | the same, at 1024, 1366, and 1920 (disconnected) | |
 | Competition mode | 1366x768, both themes: Dashboard, Drive Station, Settings, Logs & Recordings, and Robot Web Apps, with `competitionMode: true` (no robot connection on purpose) | the same at 1024x640 and 1366x768 | |
-| OpMode running | "Manual TeleOp", then the first autonomous | the same, at two sizes | |
+| OpMode running | the simulator's TeleOp ("Driver TeleOp"), then the first autonomous | the same, at two sizes | |
 | Title bar | `?titlebar=desktop` | the same, plus one plain-browser run (1024x640 x 100 % x dark, Dashboard with the side panel open, no reserve and no team number) and one forced `?titlebarLevel=4` run (1024x640 x 125 %, both themes, Dashboard and Settings, every menu opened: the single Menu button) | |
 | Text inputs | dark: `textInputSendButton: false`; light: the default | the same, in every deep combo | |
 | Fault chip | 1000x640, both themes, also narrowed until it says "Fault" | the same, plus 1024x640, both themes | |

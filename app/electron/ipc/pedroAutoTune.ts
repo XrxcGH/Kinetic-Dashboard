@@ -179,6 +179,18 @@ export function pedroHost(v: unknown): string {
   return host;
 }
 
+/** The ports a caller passed ({tuners, socket}: the USB forwards of 10158 and 12649); anything missing keeps the default. */
+export function pedroPorts(v: unknown, defaults: { tuners: number; socket: number }): { tuners: number; socket: number } {
+  if (v === undefined || v === null) return defaults;
+  if (!isObj(v)) throw new Error('ports must be an object');
+  const one = (x: unknown, name: string, d: number): number => {
+    if (x === undefined || x === null) return d;
+    if (typeof x === 'number' && Number.isInteger(x) && x > 0 && x < 65536) return x;
+    throw new Error(`ports.${name} must be a TCP port`);
+  };
+  return { tuners: one(v.tuners, 'tuners', defaults.tuners), socket: one(v.socket, 'socket', defaults.socket) };
+}
+
 function requestIdArg(v: unknown): PedroRequestId {
   if ((typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v !== '')) return v;
   throw new Error('requestId must be a number or a string');
@@ -207,8 +219,7 @@ export function createPedroClient(opts: PedroClientOptions = {}) {
   const emit = opts.emit ?? (() => {});
   const openSocket = opts.socket ?? defaultSocketFactory();
   const doFetch = opts.fetch ?? fetch;
-  const tunersPort = opts.tunersPort ?? PEDRO_TUNERS_PORT;
-  const socketPort = opts.socketPort ?? PEDRO_SOCKET_PORT;
+  const defaultPorts = { tuners: opts.tunersPort ?? PEDRO_TUNERS_PORT, socket: opts.socketPort ?? PEDRO_SOCKET_PORT };
   const startTimeoutMs = opts.startTimeoutMs ?? START_TIMEOUT_MS;
 
   let state: PedroAutoTuneState = { phase: 'idle' };
@@ -243,16 +254,16 @@ export function createPedroClient(opts: PedroClientOptions = {}) {
     socket.send(JSON.stringify(msg));
   };
 
-  async function tuners(hostArg: unknown): Promise<PedroTuner[]> {
+  async function tuners(hostArg: unknown, portsArg?: unknown): Promise<PedroTuner[]> {
     const host = pedroHost(hostArg);
-    const url = `http://${host}:${tunersPort}/api/tuners`;
+    const url = `http://${host}:${pedroPorts(portsArg, defaultPorts).tuners}/api/tuners`;
     let r: Response;
     try {
       r = await doFetch(url, { signal: AbortSignal.timeout(TUNERS_TIMEOUT_MS) });
     } catch (e) {
       const why = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError') ? 'timed out' : e instanceof Error ? e.message : String(e);
       throw new Error(
-        `Cannot reach Pedro's tuning server at ${url} (${why}): check that the laptop is on the robot Wi-Fi and that robot code with Pedro's tuning library is running.`,
+        `Cannot reach Pedro's tuning server at ${url} (${why}): check that the robot is connected (robot Wi-Fi or USB cable) and that robot code with Pedro's tuning library is running.`,
       );
     }
     if (!r.ok) throw new Error(`Pedro's tuning server answered ${url} with HTTP ${r.status}.`);
@@ -268,8 +279,10 @@ export function createPedroClient(opts: PedroClientOptions = {}) {
       .map((t) => (typeof t.description === 'string' ? { id: t.id as string, name: t.name as string, description: t.description } : { id: t.id as string, name: t.name as string }));
   }
 
-  async function start(hostArg: unknown, procedureArg: unknown): Promise<PedroAutoTuneState> {
+  async function start(hostArg: unknown, procedureArg: unknown, portsArg?: unknown): Promise<PedroAutoTuneState> {
     const host = pedroHost(hostArg);
+    const ports = pedroPorts(portsArg, defaultPorts);
+    const socketPort = ports.socket;
     if (typeof procedureArg !== 'string' || !procedureArg.trim()) throw new Error('procedure must be a procedure name');
     const procedure = procedureArg.trim();
     if (state.phase === 'connecting' || state.phase === 'running') {
@@ -281,7 +294,7 @@ export function createPedroClient(opts: PedroClientOptions = {}) {
 
     let list: PedroTuner[];
     try {
-      list = await tuners(host);
+      list = await tuners(host, ports);
     } catch (e) {
       if (gen === generation) fail(e instanceof Error ? e.message : String(e));
       return { ...state };
@@ -457,8 +470,8 @@ const CH = {
 } as const;
 
 export const pedroAutoTuneHandlers = {
-  [CH.tuners]: (host) => theClient().tuners(host),
-  [CH.start]: (host, procedure) => theClient().start(host, procedure),
+  [CH.tuners]: (host, ports) => theClient().tuners(host, ports),
+  [CH.start]: (host, procedure, ports) => theClient().start(host, procedure, ports),
   [CH.confirm]: (requestId) => theClient().confirm(requestId),
   [CH.inputs]: (requestId, values) => theClient().inputs(requestId, values),
   [CH.stopOpMode]: (requestId) => theClient().stopOpMode(requestId),

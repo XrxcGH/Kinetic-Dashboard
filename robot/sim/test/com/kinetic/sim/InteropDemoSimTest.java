@@ -3,7 +3,7 @@ package com.kinetic.sim;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.OpModeInfo;
 import com.kinetic.core.Topic;
-import com.kinetic.sim.BioBuzzConstants.Hardware;
+import com.kinetic.sim.DemoConstants.Hardware;
 import com.kinetic.sim.interop.InteropDemo;
 
 import org.junit.After;

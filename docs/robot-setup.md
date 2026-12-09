@@ -57,7 +57,7 @@ Telemetry captions are the easiest way to feed widgets: `telemetry.addData("Arm 
 
 ## Recommended: make your constants tunable
 
-Kinetic can change `public static` fields of your constants classes while the robot runs. Register the classes once, for example in a new file `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/DashboardSetup.java`:
+Kinetic can change `public static` fields of your constants classes while the robot runs. Register the classes once, for example in a new file `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/KineticSetup.java`:
 
 ```java
 package org.firstinspires.ftc.teamcode;
@@ -67,7 +67,7 @@ import com.kinetic.Kinetic;
 import com.qualcomm.ftccommon.FtcEventLoop;
 import org.firstinspires.ftc.ftccommon.external.OnCreateEventLoop;
 
-public final class DashboardSetup {
+public final class KineticSetup {
     @OnCreateEventLoop
     public static void register(Context context, FtcEventLoop eventLoop) {
         Kinetic.tunables(Constants.class);     // your constants class(es); nested classes are included

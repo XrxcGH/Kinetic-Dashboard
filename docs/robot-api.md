@@ -107,9 +107,10 @@ Inches and radians (counter-clockwise, 0 along the frame's +x). Tell Kinetic whi
 
 | Call | Draws |
 |---|---|
-| `Kinetic.pose("Robot", x, y, heading)` | A robot with a heading arrow (topic `Field/Robot`). Use other names for more poses, for example `"Vision"` or `"Target"`. |
+| `Kinetic.pose("Robot", x, y, heading)` | A robot with a heading arrow (topic `Field/Robot`). Use other names for more poses, for example `"Vision"`. |
 | `Kinetic.pose("Robot", x, y, heading, tagsInView)` | The same, plus where the pose comes from: the number of AprilTags it is checked against right now. `1` or more draws a green, solid **tag fix**; `0` an amber, dashed **odometry estimate** with an uncertainty ring; a negative number sends the plain 3-number pose (source unknown). See [Pose source](autos-field.md#pose-source-tag-fix-or-odometry). |
 | `Kinetic.odometry("Robot")...send()` | The same pose plus velocity and heading, with unit conversion. See [Odometry](#odometry). |
+| `Kinetic.targetPose(x, y, heading)` | Where the robot is driving to: a long-dashed outline labeled Target (topic `Field/Target`). See [Target pose](#target-pose). |
 | `Kinetic.path("Path", new double[]{x0, y0, x1, y1, ...})` | A line through the points (topic `Field/Path`). |
 | `Kinetic.pathPoints("Path", listOfXy)` | The same from a `List<double[]>` of `{x, y}`. |
 | `Kinetic.field("Overlay").rect(x, y, w, h, "#ef4444").circle(x, y, r, color).line(pts, color).poly(pts, color, fill).text(x, y, "HIVE", color).robot(x, y, h, w, l, color).send()` | Shapes (zones, obstacles, targets). `rect` starts at its minimum corner; `poly` closes the shape and `fill` may be `null`. Send static drawings once. Styles: `width(px)` sets the line width in screen pixels for the shapes added after it; `circle(x, y, r, color, fill)` and `rect(x, y, w, h, color, fill)` take a fill (`null` for an outline only); `line(pts, color, width, dash)` draws a solid or dashed line; `text(x, y, text, color, size)` sets the text size in pixels. |
@@ -146,11 +147,39 @@ One topic can also carry its own frame, and it wins over `setFieldFrame`. Use it
 
 The adapters set it on their own topics too (Pedro poses are `pedro`; Road Runner, Limelight, and AprilTag poses are `ftc`). A frame of `null`, or a later call without a frame, follows `setFieldFrame` again.
 
-`setFieldFrame` and `setRobotSize` can be called at any time: the poses, paths, drawings, and routes already on the field are sent again with the new frame or size right away, so the Field widget redraws them without a restart.
+`setFieldFrame`, `setRobotSize`, and `setRobotExtents` can be called at any time: the poses, paths, drawings, and routes already on the field are sent again with the new frame or size right away, so the Field widget redraws them without a restart.
 
 ### Robot size
 
-`Kinetic.setRobotSize(widthIn, lengthIn)` (width side to side, length front to back) sets the outline the Field widget draws for every pose. Without it, Kinetic uses a route's `.robot(w, l)`, the size in **Settings > Project > Field and robot** or the widget's own setting, and otherwise 18 × 18 in, the largest robot the rules allow.
+`Kinetic.setRobotSize(widthIn, lengthIn)` (width side to side, length front to back) sets the outline the Field widget draws for every pose, centered on the pose. Without it, Kinetic uses a route's `.robot(w, l)`, the size in **Settings > Project > Field and robot** or the widget's own setting, and otherwise 18 × 18 in, the largest robot the rules allow.
+
+Many robots do not turn about the center of their box: the point your pose names (usually the drivetrain or odometry center, the point the robot turns about) is closer to one end or one side, so the box reaches farther forward than back, or farther to one side. Give the distances from that point to each side instead:
+
+```java
+// In init, once: an 18 x 18 in box whose turning point is 1.5 in behind its center:
+// 10.5 in to the front, 7.5 in to the rear, and 9 in to the left and to the right.
+Kinetic.setRobotExtents(10.5, 7.5, 9, 9);   // front, rear, left, right (inches)
+```
+
+The Field widget then draws the outline, its front edge, and its heading arrow where the robot really is around the pose: the live robot, the start ghost, the vision ghost, and the target pose, in either field frame. `setRobotSize(w, l)` is the same as `setRobotExtents(l / 2, l / 2, w / 2, w / 2)`, and the last call of the two wins. Each distance must be 0 or more, and the two of each axis must add up to more than 0; other values are ignored. The topics carry `meta.robot` = `{w, l, front, rear, left, right}` with `w` = left + right and `l` = front + rear, so an older Kinetic app still draws a box of the right size, centered on the pose. The same per-side distances can be set for a robot whose code does not send them in **Settings > Project > Field and robot** (**Custom**, then **The robot turns about a point off its center**), and an Auto Builder project's tracking offset does the same for its robot.
+
+### Target pose
+
+`Kinetic.targetPose(x, y, heading)` publishes where the robot is driving to now (a path follower's target or a point-to-point goal) as `Field/Target`, a `pose` topic with the role `targetPose`. The Field widget draws it under the robots as a long-dashed outline with a heavier dashed front edge and a cross at its center, labeled Target, with a **Target** legend entry, so the shape and the words say which outline is the target, never color alone.
+
+```java
+// Every loop while driving to a point (inches and radians, in your setFieldFrame frame):
+Kinetic.pose("Robot", pose.x, pose.y, pose.heading);
+Kinetic.targetPose(goal.x, goal.y, goal.heading);
+```
+
+| Call | Publishes |
+|---|---|
+| `Kinetic.targetPose(x, y, heading)` | `Field/Target` in the frame named with `Kinetic.setFieldFrame`. |
+| `Kinetic.targetPose(x, y, heading, "ftc")` | The same in a named frame (`"pedro"` or `"ftc"`), which wins over `setFieldFrame`; `null` follows it again. |
+| `Kinetic.targetPose(name, x, y, heading)` and `Kinetic.targetPose(name, x, y, heading, frame)` | `Field/<name>`, for a robot with more than one goal. The Field widget colors a target like the pose of the same group: its `meta.group`, else its name without a `Target` ending, so `targetPose("RobotTarget", ...)` matches `pose("Robot", ...)`. |
+
+It costs about as much as `Kinetic.pose`: no allocation while the target does not change, and nothing at all in competition mode. The Road Runner and Pedro Pathing adapters publish their followers' targets with the same role (see [Adapters for libraries you already use](#adapters-for-libraries-you-already-use)). Code that sent its target with `Kinetic.pose("Target", ...)` draws it as a second robot; switch to `targetPose` to draw it as a target.
 
 ### Odometry
 
@@ -1008,7 +1037,7 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 | `pipelineIndex` (`PIPELINE_INDEX`) | number | `vision(n).pipeline` → `n/pipeline` | Vision page's Limelight card |
 | `fusedPose` (`FUSED_POSE`) | pose, in inches and radians, with `meta.frame` | `KineticPoseEstimator.send()` → `Field/<name>` | Field widget: its own labeled trace and marker, never the main pose; Vision page's Fusion card |
 | `visionDecision` (`VISION_DECISION`) | text: `accepted`, or the reason a vision frame was refused | `KineticPoseEstimator.send()` → `<name>/decision` | Vision page's Fusion card; Field widget (what the pose source says) |
-| `targetPose` (`TARGET_POSE`) | pose, in inches and radians, with `meta.frame` | `roadRunnerPacket` → `Field/<group>/Target`; `pedro(follower)` → `Field/<poseName>Target` | Field widget: a dashed outline labeled Target |
+| `targetPose` (`TARGET_POSE`) | pose, in inches and radians, with `meta.frame` | `Kinetic.targetPose` → `Field/Target` (or `Field/<name>`); `roadRunnerPacket` → `Field/<group>/Target`; `pedro(follower)` → `Field/<poseName>Target` | Field widget: a dashed outline labeled Target |
 | `poseError` (`POSE_ERROR`) | `[x, y, heading]`, inches, inches, and radians, the target relative to the robot | `roadRunnerPacket` → `<group>/Error` | Field widget: an error readout beside the target |
 | `fieldOverlay` (`FIELD_OVERLAY`) | JSON, a field overlay with a `canvas` list (`meta.group` names the source) | `ftcDashboardPacket` → `Field/<prefix>/Overlay` | Field widget: one **Overlays** layer per group |
 | `commandsRunning` (`COMMANDS_RUNNING`) | text list, the commands running now | `KineticFtcLib.commandScheduler` → `Commands/Running` | Any text-list or graph widget; no widget looks for this role yet |
@@ -1478,7 +1507,7 @@ Older code that sends the usual names keeps working: `Kinetic.vision("Limelight"
 
 Other defaults that are names, not topics:
 
-- **Shooter & Vision quick-run buttons**: the OpModes named **Shooter Tuner** and **Limelight Diagnostic**, else the first OpMode whose name fits (change them with **Quick-run OpModes** on that page).
+- **Shooter & Vision quick-run buttons**: the first OpMode whose name fits (a shooter or flywheel tuner, and a vision or Limelight check or diagnostic); change them with **Quick-run OpModes** on that page.
 - **Hardware name check**: the string fields of a tunables group named `Hardware` (or `HardwareNames`, `HardwareMap`, or `HardwareConfig`), for example `MyConstants.Hardware`, or a list you type on the Hardware page.
 - **Shot table record button**: `Shooter/Record row`, when the Shot table's **Record row** is set to press the robot's button.
 

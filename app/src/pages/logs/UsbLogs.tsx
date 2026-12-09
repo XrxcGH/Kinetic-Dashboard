@@ -11,7 +11,7 @@ import { HTTP_ENDPOINTS } from '@shared/protocol';
 import { PRODUCT } from '@shared/names';
 import { USB_LOG_DIRS, usbCandidates, usbLocalName, type AdbDevice, type UsbFileKind } from '@shared/ipc';
 import { ipcErrorText, isElectron, native } from '../../lib/ipc';
-import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../../robot/store';
+import { robotHttpUrl, robotRequestsBlocked, robotServerEndpoint, useRobot } from '../../robot/store';
 import { browserDownload } from '../../lib/files';
 import { formatBytes } from '../../lib/format';
 import { notify, notifyError } from '../../components/toast';
@@ -484,8 +484,8 @@ export function WifiLogFiles({ reload, hasLog, listOpen, onListOpen, onOpen }: P
         if (!dest) return;
         setBusy(`save:${f.id}`);
         if (robotRequestsBlocked()) throw new Error('Competition mode is on');
-        const { host, port } = useRobot.getState();
-        const written = (await native.robot.downloadRobotFile(host, port, f.name, dest)) || dest;
+        const ep = robotServerEndpoint();
+        const written = (await native.robot.downloadRobotFile(ep.host, ep.port, f.name, dest, ep.rcPort)) || dest;
         notify(`Saved ${f.name} to ${written}.`, 'ok', { action: { label: 'Show in folder', onClick: () => void native.shell.showItemInFolder(written) } });
       } else {
         setBusy(`save:${f.id}`);

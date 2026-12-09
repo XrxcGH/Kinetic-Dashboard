@@ -152,7 +152,7 @@ The uncertainty ring is a rough guide, not a measurement. It sits outside the ro
 
 When the pose has no 4th number, the widget reads the tag count from the tags topic in its **Pose source** setting. Left empty ("Tags topic: automatic"), it uses a topic with the `poseSource` or `tagCount` role, else `Limelight/tagCount`, else a topic with the `visionValid` role, else `Limelight/valid` (true counts as one tag). A pose that has a 4th number always wins. Set **Pose source** to **Off** to draw the robot in its usual color always.
 
-Screen readers hear the pose source and the route too. After the robot's position, the field's description says, for example, "Pose: odometry only, 4.2 s since tags" and "Route Self anchor, shoot, park: 7 steps, about 8.4 s, ends at x 22.0, y 120.5." While the auto runs, it adds the current step ("Now on step 3: …"), and it names any steps the checker flagged.
+Screen readers hear the pose source and the route too. After the robot's position, the field's description says, for example, "Pose: odometry only, 4.2 s since tags." For the route, it says "Route Shoot and park: 7 steps, about 8.4 s, ends at x 22.0, y 120.5." While the auto runs, it adds the current step ("Now on step 3: …"), and it names any steps the checker flagged.
 
 ## Check odometry
 

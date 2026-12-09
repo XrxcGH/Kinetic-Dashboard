@@ -182,6 +182,29 @@ For a lift, arm, or turret, **How it finds zero** picks the homing (see [Homing 
 
 Kinetic never commits, never deletes a file, and never adds code to a file you wrote. Then the checklist shows **Applied on robot**, **Written**, and **Deployed**, with a link to **Code & Deploy**, and **Try it** lists each `goTo(<Name>Mechanism.Setpoint.<NAME>)` to try. Leaving the page with applied values that are not saved asks first.
 
+### When your code already uses the hub's velocity control
+
+A flywheel or roller class from Kinetic runs its motors in RUN_WITHOUT_ENCODER with volts gains. If your code already runs one of those motors with the hub's own velocity loop, the two controllers pull against each other. Before you save a flywheel or roller, the desktop app reads the Java and Kotlin files under `TeamCode/src/main` (not the Kinetic library copy in `com/kinetic`, and not the class Kinetic saved before) and looks for these calls on the mechanism's motors:
+
+| Call | Counts when |
+|---|---|
+| `setVelocity(...)` | Always: it is the hub's velocity control. |
+| `setVelocityPIDFCoefficients(...)` | Always. |
+| `setPIDFCoefficients(RunMode.RUN_USING_ENCODER, ...)` | The run mode is RUN_USING_ENCODER (RUN_TO_POSITION does not count). |
+| `setMode(RunMode.RUN_USING_ENCODER)` | The run mode is RUN_USING_ENCODER. |
+
+A call counts for a motor when the variable it is on was assigned from `hardwareMap.get(DcMotorEx.class, "<name>")` or `hardwareMap.dcMotor.get("<name>")` in the same file (a `String` constant for the name works too), when the variable has the motor's name, or when the call is right on such a `get(...)`. When the variable cannot be tied to a name (for example, the motor came in as a constructor parameter), the call counts if the same file names the motor in a string, and the card says "may already use". Comments and strings are ignored, and a variable assigned to a different device never counts. The **Run mode** card of the [Check step](#check) counts too: a motor your code left in RUN_USING_ENCODER. Kinetic reads nothing new from the robot for this. Kotlin property forms such as `motor.velocity = ...`, motors held in arrays or lists, and names built while the code runs are not recognized. Creating the mechanism class or writing its values waits until the read finishes.
+
+When it finds one, **Ready to save** says so, and the card **Your code already uses the hub's velocity control** lists each place, such as "shooter already uses the hub's velocity control in Shooter.java:42. A Kinetic flywheel class would fight it.", with the call as written. **Read my code again** reads the files again after you change them. Pick one:
+
+- **Save the values for the hub's PIDF** (recommended): a small class, `<Name>HubPidf.java`, in the same folder as the mechanism class. Your velocity code does not change. It holds:
+  - `HUB_P`, `HUB_I`, `HUB_D`, and `HUB_F`: the hub PIDF starting values in hub units from this session's **Max speed** run (F = 32,767 ÷ the max ticks per second, P = F ÷ 10, I = P ÷ 10, and D = 0, with the caveats under [Flywheel tools](#flywheel-tools)), and `MAX_TICKS_PER_SECOND` with that run's power and battery volts. Without a Max speed run, the class leaves them out and says to run it.
+  - `SPEED_<NAME>`: each named speed in ticks per second, for `setVelocity` (left out when the ticks per unit are not known).
+  - `KS`, `KV`, `KA`, `KP`, `KI`, and `KD`: Kinetic's volts gains with their units (V, V per (tick/s), and so on), for reference. Kinetic does not convert volts gains into the hub's units, because the hub's units and loop rate are not measured.
+
+  **Preview `<Name>HubPidf.java`** shows the whole file, and **Create `<Name>HubPidf.java`** writes it only when no file of that name exists (the robot's values are read back first, as for the other saves). **Copy the values class** puts the same text on the clipboard. The checklist's **Written** line names the file.
+- **Save `<Name>Mechanism.java` anyway**: only if you take the hub's velocity control off those motors first (no `setVelocity`, no velocity PIDF, and RUN_WITHOUT_ENCODER). The preview, create, write, and **Copy the class** buttons wait until you tick "I will take the hub's velocity control off ... before I use ...".
+
 ### Values only, in your library's form
 
 For teams with their own mechanism code, the Save step also has **Values only, in your library's form** (every type except servo positions). Kinetic writes numbers only, in the form your code already uses, and never adds code to your file. For `@KineticTunable` fields, use **Copy the values** above.
@@ -262,7 +285,7 @@ Homing drives at 1.5 V; stall homing stops when the encoder moves no faster than
 - **Ramp, band, and bang-bang**: `KineticMechanismControl` can limit how fast the speed target climbs (`velocityRamp`), define "at speed" as a band that is wider above the target than below it (`atSpeedBand`), and run bang-bang control (`bangBang`, which needs FLOAT). See [Speed controls](robot-api.md#speed-and-turret-controls). The burst below suggests the band.
 - **Shot tables**: the [Shooter & Vision](shooter-vision.md) page builds a table of speeds by distance.
 
-**Hub PIDF (legacy).** Many flywheels use the hub's own velocity loop: `setVelocity` in RUN_USING_ENCODER with `setVelocityPIDFCoefficients`. That keeps working, and the **Flywheel tuner** widget tunes it (see [Tuning](tuning.md#tuning-widgets-on-the-dashboard)). Kinetic's flywheel path uses volt gains in RUN_WITHOUT_ENCODER instead: its units are known and it is compensated for the battery. Do not mix the two on one motor.
+**Hub PIDF (legacy).** Many flywheels use the hub's own velocity loop: `setVelocity` in RUN_USING_ENCODER with `setVelocityPIDFCoefficients`. That keeps working, and the **Flywheel tuner** widget tunes it (see [Tuning](tuning.md#tuning-widgets-on-the-dashboard)). Kinetic's flywheel path uses volt gains in RUN_WITHOUT_ENCODER instead: its units are known and it is compensated for the battery. Do not mix the two on one motor: the Save step warns when your code already uses the hub's loop (see [When your code already uses the hub's velocity control](#when-your-code-already-uses-the-hubs-velocity-control)).
 
 ## Flywheel tools
 

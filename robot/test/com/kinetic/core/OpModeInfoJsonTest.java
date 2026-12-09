@@ -31,13 +31,13 @@ public class OpModeInfoJsonTest {
 
     @Test
     public void absentKeyUnchanged() {
-        String before = "{\"name\":\"Manual TeleOp\",\"group\":\"\",\"flavor\":\"TELEOP\",\"source\":\"ANDROID_STUDIO\"}";
-        OpModeInfo four = new OpModeInfo("Manual TeleOp", null, "TELEOP", "ANDROID_STUDIO");
+        String before = "{\"name\":\"Driver TeleOp\",\"group\":\"\",\"flavor\":\"TELEOP\",\"source\":\"ANDROID_STUDIO\"}";
+        OpModeInfo four = new OpModeInfo("Driver TeleOp", null, "TELEOP", "ANDROID_STUDIO");
         assertNull(four.autoTransition);
         assertEquals(before, json(four));
         // null and empty mean "none": the key stays out
-        assertEquals(before, json(new OpModeInfo("Manual TeleOp", null, "TELEOP", "ANDROID_STUDIO", null)));
-        assertEquals(before, json(new OpModeInfo("Manual TeleOp", null, "TELEOP", "ANDROID_STUDIO", "")));
+        assertEquals(before, json(new OpModeInfo("Driver TeleOp", null, "TELEOP", "ANDROID_STUDIO", null)));
+        assertEquals(before, json(new OpModeInfo("Driver TeleOp", null, "TELEOP", "ANDROID_STUDIO", "")));
         assertFalse(Json.parseObject(json(four)).containsKey("autoTransition"));
         // no source: still no autoTransition key
         assertEquals("{\"name\":\"A\",\"group\":\"G\",\"flavor\":\"AUTONOMOUS\"}",
