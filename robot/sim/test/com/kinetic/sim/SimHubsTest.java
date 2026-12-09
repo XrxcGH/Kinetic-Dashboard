@@ -67,7 +67,8 @@ public class SimHubsTest {
     public void defaultDevicesKeepTheirOrderAndGainHubIdentity() {
         List<DeviceInfo> l = sim(2).devices();
         assertEquals(Arrays.asList("frontLeft", "backLeft", "frontRight", "backRight", "flywheel", "intake", "feedServo",
-                "intakeLeft", "intakeRight", "pinpoint", "limelight", "imu", CH, EH, "Control Hub voltage"), names(l));
+                "intakeLeft", "intakeRight", "pinpoint", "limelight", "imu", "touchSensor", "distanceSensor", CH, EH,
+                "Control Hub voltage"), names(l));
         Map<String, Object> ch = find(l, CH).hub;
         assertEquals(173, ch.get("address"));
         assertEquals(true, ch.get("parent"));

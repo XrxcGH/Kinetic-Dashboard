@@ -318,6 +318,9 @@ public final class KineticSim {
     final Map<String, double[]> testerSavedPwm = new LinkedHashMap<String, double[]>();
     /** The tester's last result or refusal on the sim thread (the robot's "Last" telemetry line), or null. */
     volatile String testerLast;
+    // --- dg-robot --- (DIAGNOSTICS-SPEC §4.11 and §5: the Robot Check's sensor watch and the simulated sensors)
+    final SimTesterSensors testerSensors = new SimTesterSensors(this);
+    // --- end dg-robot ---
     /** The hubs, their readings, and the fault toggles (the hardware monitor the core calls); --hubs replaces it. */
     SimHubs simHubs = new SimHubs(this, SimHubs.DEFAULT_HUBS);
     /** --profile drive: the drive plant, its IO, faults, and the Drive Tuning runner (null for the demo). */
@@ -637,6 +640,11 @@ public final class KineticSim {
                 // --- end i2-sim ---
                 System.out.println("  Fault toggles (Sim/Fault/...) and the \"" + SimHubs.LOOP_DELAY + "\" number can"
                         + " also be changed from the app while the simulator runs.");
+                // --- dg-robot ---
+                System.out.println("  The Robot Check's sensors: \"" + SimTesterSensors.TOUCH_TOGGLE + "\" presses \""
+                        + SimTesterSensors.TOUCH + "\", and \"" + SimTesterSensors.DISTANCE_NUMBER + "\" sets what \""
+                        + SimTesterSensors.DISTANCE + "\" reads.");
+                // --- end dg-robot ---
                 return;
             } else {
                 System.err.println("Unknown argument: " + a);
@@ -1033,6 +1041,7 @@ public final class KineticSim {
             core.setHwSetHandler(null);
             testerCmds.clear();
             testerRestore();
+            testerSensors.clear(); // --- dg-robot --- (every watch ends with the OpMode)
             // the latch ends with this run (the next INIT has a new guard), and Clear is refused once the OpMode stops
             testerFaultSent = "";
             Kinetic.put("Tester/Fault", "");
@@ -1795,6 +1804,9 @@ public final class KineticSim {
         // --- i2-sim ---
         if (interopDemo) com.kinetic.sim.interop.InteropDemo.loop(simTime);
         // --- end i2-sim ---
+        // --- dg-robot --- (the Robot Check's sim sensors: inputs every step, watched sensors while the tester runs)
+        testerSensors.step(tester && active_ && !core.off(), heading, clockMs());
+        // --- end dg-robot ---
 
         // ---- telemetry (like telemetry.update() in the OpMode loop)
         if (active_) publishTelemetry(g1, range, route, alliance);
@@ -2550,6 +2562,9 @@ public final class KineticSim {
                 "Ethernet over USB, 172.29.0.1", null));
         l.add(new DeviceInfo(Hardware.IMU, "IMU", "com.qualcomm.hardware.rev.RevHubImuImpl",
                 "Control Hub, I2C bus 0, address 0x28", null));
+        // --- dg-robot --- (the Robot Check's touch and distance sensors, after every other device)
+        l.addAll(SimTesterSensors.devices());
+        // --- end dg-robot ---
         return l;
     }
 
@@ -3019,10 +3034,10 @@ public final class KineticSim {
     static final String TESTER_COMPETITION = "Competition mode is on: the Device Tester sends no device commands (R704)";
     /** Every hwSet prop the Device Tester takes, for the unknown-prop error. */
     static final String TESTER_PROPS = "power, position, velocity, stop, currentLimit, clearFault, signCheck, pairNudge,"
-            + " servoMin, servoMax, pwmLow, pwmHigh, or pwmEnable";
+            + " servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, or watch"; // --- dg-robot ---
     /** The props that name a device. */
     static final Set<String> TESTER_DEVICE_PROPS = new HashSet<String>(Arrays.asList("power", "position", "velocity",
-            "signCheck", "pairNudge", "servoMin", "servoMax", "pwmLow", "pwmHigh", "pwmEnable"));
+            "signCheck", "pairNudge", "servoMin", "servoMax", "pwmLow", "pwmHigh", "pwmEnable", "watch")); // --- dg-robot ---
 
     /** A sign check ({@code b} null) or a pair nudge in progress: its motors, power, and start (sim thread). */
     static final class TesterRun {
@@ -3096,6 +3111,9 @@ public final class KineticSim {
             throw new IllegalArgumentException("Unknown property '" + prop + "' (use " + TESTER_PROPS + ")");
         }
         if (Double.isNaN(value) || Double.isInfinite(value)) throw new IllegalArgumentException("Value must be finite");
+        // --- dg-robot --- (watch: reads a sensor, drives nothing)
+        if ("watch".equals(prop)) return testerSensors.watchCommand(name, value, clockMs());
+        // --- end dg-robot ---
         if ("signCheck".equals(prop)) return testerSignCheckCommand(name, value);
         if ("pairNudge".equals(prop)) return testerPairNudgeCommand(name, value);
         if ("servoMin".equals(prop) || "servoMax".equals(prop)) return testerClampCommand(name, prop, value);

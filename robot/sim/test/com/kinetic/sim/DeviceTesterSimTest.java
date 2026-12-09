@@ -446,9 +446,9 @@ public class DeviceTesterSimTest {
 
     @Test
     public void theUnknownPropertyListsEveryProp() {
-        assertEquals("Unknown property 'watch' (use power, position, velocity, stop, currentLimit, clearFault,"
-                + " signCheck, pairNudge, servoMin, servoMax, pwmLow, pwmHigh, or pwmEnable)",
-                refusal(LAUNCHER, "watch", 1));
+        assertEquals("Unknown property 'brightness' (use power, position, velocity, stop, currentLimit, clearFault,"
+                + " signCheck, pairNudge, servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, or watch)",
+                refusal(LAUNCHER, "brightness", 1));
     }
 
     /** The limits equal {@code DEVICE_TESTER_CHECKS} in app/shared/protocol.ts (skipped when no app folder is above). */
