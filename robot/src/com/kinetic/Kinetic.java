@@ -23,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   Kinetic.put("Shooter/Velocity", flywheel.getVelocity(), "ticks/s");   // with units
  *   Kinetic.pose("Robot", x, y, heading);              // or pose("Robot", x, y, heading, tagsInView)
  *   Kinetic.path("Target", xy, "ftc");                 // a frame on one topic wins over setFieldFrame
+ *   Kinetic.targetPose(tx, ty, th);                    // where the robot is driving to: a dashed "Target" outline
  *   Kinetic.route("Auto").start(x0, y0, h0).drive(path).park(x1, y1, h1).send();
  *   double kP = Kinetic.number("Tuning/kP", 0.02);
  *   String route = Kinetic.chooser("Auto/Route", new String[]{"Near", "Far"}, "Near");
@@ -72,7 +73,10 @@ public final class Kinetic {
 
     /** The frame named with setFieldFrame; null until the robot code names one. */
     private static volatile String fieldFrame = null;
-    /** Robot footprint {width, length} (in) from setRobotSize; null until set. */
+    /**
+     * Robot footprint (in): {width, length} from setRobotSize, or {width, length, front, rear, left, right} from
+     * setRobotExtents (width = left + right, length = front + rear); null until set.
+     */
     private static volatile double[] robotSize = null;
     /** Meta of the Field/ topics: only what the robot code set (null = none, so the dashboard's own settings apply). */
     private static volatile Map<String, Object> frameMeta = null;
@@ -84,6 +88,8 @@ public final class Kinetic {
 
     // handle registries (one instance per name)
     private static final ConcurrentHashMap<String, KineticTopic> TOPICS = new ConcurrentHashMap<String, KineticTopic>();
+    /** targetPose topics by name: "Field/&lt;name&gt;" with role targetPose (one cached topic each, no per-loop names). */
+    private static final ConcurrentHashMap<String, FieldPose> TARGETS = new ConcurrentHashMap<String, FieldPose>();
     private static final ConcurrentHashMap<String, KineticGroup> GROUPS = new ConcurrentHashMap<String, KineticGroup>();
     private static final ConcurrentHashMap<String, KineticPidf> PIDFS = new ConcurrentHashMap<String, KineticPidf>();
     private static final ConcurrentHashMap<String, KineticOdometry> ODOMETRY =
@@ -566,12 +572,36 @@ public final class Kinetic {
      * The robot's footprint in inches (width = side to side, length = front to back), sent as {@code meta.robot} on every
      * pose topic and drawn by the dashboard's Field widgets unless a field overrides it. Without this call the dashboard
      * uses a route's robot size, its own setting, or 18 x 18 in. Field/ topics that already exist are re-announced with
-     * the new size right away (once, and only when it changes).
+     * the new size right away (once, and only when it changes). The box is centered on the pose; for a robot that turns
+     * about another point, use {@link #setRobotExtents(double, double, double, double)}.
      */
     public static void setRobotSize(double widthIn, double lengthIn) {
         if (!(widthIn > 0) || !(lengthIn > 0) || Double.isInfinite(widthIn) || Double.isInfinite(lengthIn)) return;
         robotSize = new double[]{widthIn, lengthIn};
         updateFieldMeta();
+    }
+
+    /**
+     * The robot's footprint as distances in inches from the point it turns about (the point its pose names, usually
+     * the odometry or drivetrain center) to each side of the box: front, rear, left, and right. Use it when that point
+     * is not the center of the box, so the Field widgets draw the box where the robot really is; for example
+     * {@code setRobotExtents(10.5, 7.5, 9, 9)} for an 18 x 18 in box whose turning point is 1.5 in behind its center.
+     * {@link #setRobotSize(double, double)} is the same with equal halves. Sent as {@code meta.robot} = {w, l, front,
+     * rear, left, right} with w = left + right and l = front + rear, so a dashboard that does not know the extents
+     * still draws a centered box of the right size. Each distance must be 0 or more and finite, and front + rear and
+     * left + right must be more than 0; other values are ignored. Like setRobotSize, Field/ topics that already exist
+     * are re-announced right away (once, and only when it changes), and the last call of the two wins.
+     */
+    public static void setRobotExtents(double frontIn, double rearIn, double leftIn, double rightIn) {
+        if (!okExtent(frontIn) || !okExtent(rearIn) || !okExtent(leftIn) || !okExtent(rightIn)) return;
+        double w = leftIn + rightIn, l = frontIn + rearIn;
+        if (!(w > 0) || !(l > 0) || Double.isInfinite(w) || Double.isInfinite(l)) return;
+        robotSize = new double[]{w, l, frontIn, rearIn, leftIn, rightIn};
+        updateFieldMeta();
+    }
+
+    private static boolean okExtent(double v) {
+        return v >= 0 && !Double.isInfinite(v); // false for NaN
     }
 
     /** Rebuilds the global field meta; when it changed, re-announces the existing Field/ topics. */
@@ -652,7 +682,11 @@ public final class Kinetic {
         if (f == null && r == null) return null;
         Map<String, Object> m = Json.obj();
         if (f != null) m.put("frame", f);
-        if (r != null) m.put("robot", Json.obj("w", r[0], "l", r[1]));
+        if (r != null && r.length >= 6) {
+            m.put("robot", Json.obj("w", r[0], "l", r[1], "front", r[2], "rear", r[3], "left", r[4], "right", r[5]));
+        } else if (r != null) {
+            m.put("robot", Json.obj("w", r[0], "l", r[1]));
+        }
         return m;
     }
 
@@ -741,6 +775,57 @@ public final class Kinetic {
             store().setValue(t, v, KineticCore.now());
         } catch (Throwable e) {
             failOnce("pose", name, e);
+        }
+    }
+
+    /** The name of {@link #targetPose(double, double, double)}'s topic: "Field/Target". */
+    public static final String TARGET_POSE_NAME = "Target";
+
+    /**
+     * Where the robot is driving to now (a path follower's target, a point-to-point goal): topic "Field/Target" = [x, y,
+     * headingRad] (inches), kind pose, {@code meta.role = "targetPose"} ({@link KineticRoles#TARGET_POSE}). The Field
+     * widget draws it as a long-dashed robot outline with a cross at its center, labeled Target, in the frame named with
+     * {@link #setFieldFrame}. Call it every loop while the robot drives to a target, like {@link #pose}; no allocation
+     * when the target did not change. Does nothing in competition mode.
+     */
+    public static void targetPose(double xIn, double yIn, double headingRad) {
+        targetPose(TARGET_POSE_NAME, xIn, yIn, headingRad, null);
+    }
+
+    /**
+     * {@link #targetPose(double, double, double)} in a named frame ("pedro" or "ftc"; null = follow
+     * {@link #setFieldFrame}), which wins over setFieldFrame like the frame overloads of {@link #pose}.
+     */
+    public static void targetPose(double xIn, double yIn, double headingRad, String frame) {
+        targetPose(TARGET_POSE_NAME, xIn, yIn, headingRad, frame);
+    }
+
+    /**
+     * A named target pose: topic "Field/&lt;name&gt;", for a robot with more than one follower or goal. The Field widget
+     * colors it like the pose of the same group ({@code meta.group}, else the name without a "Target" ending), so
+     * {@code targetPose("RobotTarget", ...)} sits next to {@code pose("Robot", ...)}.
+     */
+    public static void targetPose(String name, double xIn, double yIn, double headingRad) {
+        targetPose(name, xIn, yIn, headingRad, null);
+    }
+
+    /** A named target pose ({@link #targetPose(String, double, double, double)}) in a named frame. */
+    public static void targetPose(String name, double xIn, double yIn, double headingRad, String frame) {
+        if (off()) return;
+        String n = name == null ? TARGET_POSE_NAME : name;
+        try {
+            FieldPose p = TARGETS.get(n);
+            if (p == null) {
+                FieldPose np = new FieldPose(n, KineticRoles.TARGET_POSE, null);
+                p = TARGETS.putIfAbsent(n, np);
+                if (p == null) p = np;
+            }
+            synchronized (p) {
+                if (p.frame(frame)) topicFrame(p.name(), frame);
+                p.send(xIn, yIn, headingRad, -1);
+            }
+        } catch (Throwable e) {
+            failOnce("targetPose", n, e);
         }
     }
 

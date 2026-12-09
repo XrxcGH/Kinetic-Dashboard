@@ -145,8 +145,9 @@ public final class KineticRoles {
 
     /**
      * The pose a path follower is driving to now (double[] kind "pose", inches and radians, with meta.frame), for
-     * example {@code Field/<group>/Target} from Road Runner or {@code Field/<poseName>Target} from Pedro Pathing. The
-     * app draws it as a dashed robot outline labeled "Target".
+     * example {@code Field/Target} from {@link Kinetic#targetPose(double, double, double)}, {@code Field/<group>/Target}
+     * from Road Runner, or {@code Field/<poseName>Target} from Pedro Pathing. The app draws it as a dashed robot outline
+     * labeled "Target".
      */
     public static final String TARGET_POSE = "targetPose";
     /**
