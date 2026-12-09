@@ -303,6 +303,18 @@ function measureOrder(ctx: OrderContext): OrderStep[] {
   return kinds.map((k) => s(k, [], [], { optional: true }));
 }
 
+/**
+ * Road Runner 0.5.x: the Measure-only list plus the feedforward check, which is the only test that fits its kA
+ * (DriveConstants.kA, measuredBy FF_CHECK), right after the ramps, as the Kinetic follower and Road Runner 1.0 run it.
+ * The forward ramp names kS and kV so a blocked check says where they come from.
+ */
+function rr05Order(ctx: OrderContext): OrderStep[] {
+  const steps = measureOrder(ctx).map((st) => (st.test === 'RAMP_FORWARD' ? { ...st, produces: ['kS', 'kV'] as ResultKey[] } : st));
+  const at = steps.findIndex((st) => st.test === 'RAMP_ANGULAR') + 1;
+  steps.splice(at, 0, s('FF_CHECK', ['kS', 'kV'], ['kA'], { optional: true }));
+  return steps;
+}
+
 /** The ordered steps for a profile, drive, and localizer (§3.4).  Later-phase profiles get the Measure-only list. */
 export function testOrder(ctx: OrderContext): OrderStep[] {
   switch (ctx.profile) {
@@ -314,6 +326,8 @@ export function testOrder(ctx: OrderContext): OrderStep[] {
       return pedro2Order(ctx);
     case 'kinetic':
       return kineticOrder(ctx);
+    case 'rr05':
+      return rr05Order(ctx);
     default:
       return measureOrder(ctx);
   }

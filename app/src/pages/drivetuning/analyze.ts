@@ -17,12 +17,12 @@
 // Works for any team and any drive library: nothing here names a team or a robot.
 // Pure module (node tests import it): `import type` only from @shared; runtime imports use .ts suffixes.
 import type { DriveLocalizerKind, DriveTestKind, HubFacing } from '@shared/protocol';
-import type { DriveKind, ProfileId } from '../../tuning/drive/targetMap.ts';
+import { targetsFor, type DriveKind, type ProfileId } from '../../tuning/drive/targetMap.ts';
 import type { ResultKey } from '../../tuning/drive/order.ts';
 import { fitLine, fitThroughOrigin, type LineFit } from '../../tuning/characterize/fit.ts';
 import { brakingCurve, foresightHeadingId, foresightTranslationalId, maxVelocity, naturalDeceleration, trialStats } from '../../tuning/drive/estimators.ts';
 import { angularScalar, otosLinearScalar, pedroForwardPodSign, pedroPodOffsets, rrLateralTicks, spinAccepted, spinPodOffsets, spinSolvable, trackedPointFromSpin } from '../../tuning/drive/push.ts';
-import { rr05Targets, rr05Values } from '../../tuning/drive/profiles/rr05.ts';
+import { rr05ResultKey, rr05Targets, rr05Values } from '../../tuning/drive/profiles/rr05.ts';
 import { rr1Targets } from '../../tuning/drive/profiles/rr1.ts';
 import { deadWheelTrackFactor } from '../../tuning/drive/rrFits.ts';
 import { NOMINAL_VOLTS } from '../../tuning/drive/units.ts';
@@ -671,6 +671,8 @@ function rampValues(test: DriveTestKind, fit: LineFit, ctx: AnalyzeContext, scat
   } else if (ctx.profile === 'kinetic' || ctx.profile === 'measure') {
     values.push({ key: 'kS', label: 'kStatic', value: kineticFf(kS, ctx.ffUnits), units: kineticFfUnits('', ctx.ffUnits), estimator: KINETIC, r2: fit.r2, n: fit.n, inches });
     values.push({ key: 'kV', label: 'kV (velocity)', value: kineticFf(kV, ctx.ffUnits), units: kineticFfUnits('per in/s', ctx.ffUnits), estimator: KINETIC, r2: fit.r2, n: fit.n, inches });
+  } else if (ctx.profile === 'rr05') {
+    // Road Runner 0.5.x keeps the feedforward in power units: withRr05Values adds kStatic and kV from the canonical volts.
   } else {
     values.push({ key: 'kS', label: 'kS (static)', value: kS, units: 'V', estimator: KINETIC, r2: fit.r2, n: fit.n });
     values.push({ key: 'kV', label: 'kV (velocity)', value: kV, units: 'V per in/s', estimator: KINETIC, r2: fit.r2, n: fit.n });
@@ -767,12 +769,13 @@ function analyzeRampAngular(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLi
   if (!rr) {
     const radius = fit.slope;
     const radiusNote = `Turn radius ${fmtValue(radius, 4)} in (R² ${fmtValue(fit.r2, 4)}).`;
-    if (tank) {
+    if (ctx.profile === 'rr05') {
+      // Road Runner 0.5.x's TRACK_WIDTH comes from the turn radius itself (× 1 mecanum, × 2 tank; withRr05Values), so it
+      // needs no wheelbase, whatever the project states, and the Kinetic track width is not shown beside it.
+      tw = NaN;
+    } else if (tank) {
       tw = 2 * radius;
       kineticNotes.push('Kinetic turns a tank robot with track width / 2, so the track width is twice the turn radius.');
-    } else if (ctx.profile === 'rr05' && !(num(ctx.known?.wheelbaseIn) > 0)) {
-      // Road Runner 0.5.x's TRACK_WIDTH is the turn radius itself (withRr05Values), so it needs no wheelbase.
-      tw = NaN;
     } else {
       const wb = num(ctx.known?.wheelbaseIn);
       if (!(wb > 0))
@@ -893,6 +896,8 @@ function analyzeFfCheck(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLike<b
     values.push({ key: 'kA', label: 'kA (acceleration)', value: kA * ipt, units: 'V per tick/s²', estimator: "Kinetic's residual fit, written", r2: fit.r2, n: fit.n, inches });
   } else if (ctx.profile === 'kinetic' || ctx.profile === 'measure') {
     values.push({ key: 'kA', label: 'kA (acceleration)', value: kineticFf(kA, ctx.ffUnits), units: kineticFfUnits('per in/s²', ctx.ffUnits), estimator: "Kinetic's residual fit, written", r2: fit.r2, n: fit.n, inches });
+  } else if (ctx.profile === 'rr05') {
+    // Road Runner 0.5.x: withRr05Values adds kA in power units from the canonical volts.
   } else {
     values.push({ key: 'kA', label: 'kA (acceleration)', value: kA, units: 'V per in/s²', estimator: KINETIC, r2: fit.r2, n: fit.n });
   }
@@ -1408,11 +1413,20 @@ function withRr05Values(a: TestAnalysis, ctx: AnalyzeContext): TestAnalysis {
   const known: Record<string, number> = {};
   if (num(ctx.known?.inPerTick) > 0) known.inPerTick = num(ctx.known?.inPerTick);
   const out = rr05Values({ ...known, ...a.canon }, { drive: ctx.drive });
+  // The feedforward in volts beside its power-unit value, so the two units are never mixed up.
+  const volts: Record<string, string | undefined> = {
+    [rr05ResultKey('DriveConstants.kStatic')]: finite(a.canon['kS.V']) ? `${fmtValue(a.canon['kS.V'], 3)} V at ${NOMINAL_VOLTS} V` : undefined,
+    [rr05ResultKey('DriveConstants.kV')]: finite(a.canon['kV.Vin']) ? `${fmtValue(a.canon['kV.Vin'], 4)} V per in/s at ${NOMINAL_VOLTS} V` : undefined,
+    [rr05ResultKey('DriveConstants.kA')]: finite(a.canon['kA.Vin2']) ? `${fmtValue(a.canon['kA.Vin2'], 4)} V per in/s² at ${NOMINAL_VOLTS} V` : undefined,
+  };
   const values: MeasuredValue[] = [];
-  for (const t of rr05Targets) {
+  // Only the targets this robot has (their `when`: the dead-wheel geometry for three dead wheels, SampleMecanumDrive's
+  // values for mecanum).
+  for (const t of targetsFor(rr05Targets, { drive: ctx.drive, localizer: ctx.localizer ?? undefined })) {
     const v = t.result ? out[t.result] : undefined;
     if (v === undefined || !t.measuredBy?.includes(a.test)) continue;
-    values.push({ key: t.result as string, label: t.label ?? t.member, value: v, units: t.units, estimator: t.suggestion ? KINETIC_SUGGEST : KINETIC, suggestion: t.suggestion || undefined });
+    const inches = volts[t.result as string];
+    values.push({ key: t.result as string, label: t.label ?? t.member, value: v, units: t.units, ...(inches ? { inches } : {}), estimator: t.suggestion ? KINETIC_SUGGEST : KINETIC, suggestion: t.suggestion || undefined });
   }
   if (values.length === 0) return a;
   return { ...a, values: [...a.values, ...values], notes: a.notes.filter((n) => n !== NO_TARGET_NOTE) };

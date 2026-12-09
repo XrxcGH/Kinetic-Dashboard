@@ -127,7 +127,7 @@ export const rr05Targets: DriveTarget[] = [
     libraryDefault: '1.0 / rpmToVelocity(MAX_RPM)',
     replaceableDefaults: ['1.0 / rpmToVelocity(MAX_RPM)'],
     valid: { sign: 'positive' },
-    measuredBy: ['RAMP_FORWARD', 'RAMP_ANGULAR'],
+    measuredBy: ['RAMP_FORWARD'],
     note: FF_NOTE,
   }),
   field('DriveConstants', 'kA', 'power per in/s²', 'nextInit', {
@@ -141,7 +141,7 @@ export const rr05Targets: DriveTarget[] = [
     label: 'kStatic',
     libraryDefault: 0,
     valid: { min: 0, max: 1 },
-    measuredBy: ['RAMP_FORWARD', 'RAMP_ANGULAR'],
+    measuredBy: ['RAMP_FORWARD'],
     note: FF_NOTE,
   }),
 

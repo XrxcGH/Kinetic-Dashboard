@@ -393,3 +393,53 @@ test('analysis: a run on a Road Runner 0.5.x project fills the rr05 targets it m
   assert.ok(tw && tw.value > 0, 'RAMP_ANGULAR gives the rr05 track width');
   assert.ok(Math.abs(tw.value - b.canon.turnRadiusIn * (ang.truth.drive === 'tank' ? 2 : 1)) < 1e-9);
 });
+
+test('analysis: one value per Road Runner 0.5.x setting, in its own units (no volts duplicate, no Kinetic track width)', () => {
+  const runOf = (f) => ({ test: f.test, ok: f.result?.ok ?? true, message: f.result?.message ?? null, values: f.result?.values ?? {}, columns: f.columns, rows: f.rows });
+  const ctxOf = (f, known = {}) => ({ profile: 'rr05', drive: f.truth.drive, localizer: f.truth.localizer, params: f.params, known });
+  const labels = (a) => a.values.map((v) => v.label);
+  const fwd = loadDriveFixture('drive-ramp-forward-dt20.json');
+  const a = analyzeRun(runOf(fwd), ctxOf(fwd));
+  assert.ok(a.ok, a.reason ?? '');
+  assert.deepEqual(a.values.map((v) => v.key).sort(), ['rr05.DriveConstants.kStatic', 'rr05.DriveConstants.kV']);
+  assert.equal(labels(a).filter((l) => /^kV/.test(l)).length, 1, 'one kV');
+  const kV = a.values.find((v) => v.key === 'rr05.DriveConstants.kV');
+  assert.equal(kV.units, 'power per in/s');
+  assert.match(kV.inches, /V per in\/s at 12 V$/, 'the volts beside the power value');
+  const ff = { 'kS.V': a.canon['kS.V'], 'kV.Vin': a.canon['kV.Vin'] };
+
+  // RAMP_ANGULAR: the rr05 track width only, whatever wheelbase the project states (none, plausible, or too long for
+  // the Kinetic track width), and no kV or kStatic (only the forward ramp fits them on rr05).
+  for (const name of ['drive-ramp-angular-dt20.json', 'drive-ramp-angular-tank-dt20.json']) {
+    const ang = loadDriveFixture(name);
+    for (const wheelbaseIn of [undefined, 13, 40]) {
+      const b = analyzeRun(runOf(ang), ctxOf(ang, { ...ff, ...(wheelbaseIn ? { wheelbaseIn } : {}) }));
+      assert.ok(b.ok, `${name} ${wheelbaseIn}: ${b.reason}`);
+      assert.deepEqual(b.values.map((v) => v.key), ['rr05.DriveConstants.TRACK_WIDTH'], `${name} ${wheelbaseIn}`);
+      assert.equal(b.values[0].value, b.canon.turnRadiusIn * (ang.truth.drive === 'tank' ? 2 : 1));
+    }
+  }
+  for (const t of rr05Targets.filter((x) => x.member === 'kV' || x.member === 'kStatic')) assert.deepEqual(t.measuredBy, ['RAMP_FORWARD'], t.id);
+
+  // FF_CHECK: one kA, in power units.
+  const chk = loadDriveFixture('drive-ff-check-dt20.json');
+  const c = analyzeRun(runOf(chk), ctxOf(chk, ff));
+  assert.ok(c.ok, c.reason ?? '');
+  assert.deepEqual(c.values.map((v) => v.key), ['rr05.DriveConstants.kA']);
+  assert.ok(Math.abs(c.values[0].value - c.canon['kA.Vin2'] / NOMINAL_VOLTS) < 1e-12);
+  assert.equal(c.values[0].units, 'power per in/s²');
+});
+
+test("analysis: a test fills only the rr05 targets this robot has (the targets' drive and localizer filter)", () => {
+  const spin = loadDriveFixture('drive-spin-offsets-dt20.json');
+  const run = { test: spin.test, ok: true, message: null, values: spin.result.values, columns: spin.columns, rows: spin.rows };
+  const keys = (localizer, drive = 'mecanum') => analyzeRun(run, { profile: 'rr05', drive, localizer, params: spin.params, known: {} }).values.map((v) => v.key).filter((k) => k.startsWith('rr05.'));
+  for (const localizer of ['pinpoint', 'deadWheels2', 'driveEncoders', 'otos']) assert.deepEqual(keys(localizer), [], localizer);
+  assert.deepEqual(keys('deadWheels3'), ['rr05.StandardTrackingWheelLocalizer.FORWARD_OFFSET']);
+  // LATERAL_MULTIPLIER is SampleMecanumDrive's: never on a tank robot.
+  const push = loadDriveFixture('drive-push-lateral-dt20.json');
+  const pushRun = { test: push.test, ok: true, message: null, values: push.result.values, columns: push.columns, rows: push.rows };
+  const at = (drive) => analyzeRun(pushRun, { profile: 'rr05', drive, localizer: push.truth.localizer, params: push.params, known: { inPerTick: push.truth.wheelInPerTick } }).values.map((v) => v.key);
+  assert.ok(at('mecanum').includes('rr05.SampleMecanumDrive.LATERAL_MULTIPLIER'));
+  assert.ok(!at('tank').includes('rr05.SampleMecanumDrive.LATERAL_MULTIPLIER'));
+});
