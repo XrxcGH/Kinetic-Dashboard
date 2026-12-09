@@ -13,6 +13,7 @@ import LayersPanel from './LayersPanel';
 import PoiPanel from './PoiPanel';
 import ImportCadPanel from './ImportDialog';
 import { OfficialFieldPanel } from './OfficialFieldDialog';
+import AlignSavePanel from './AlignStep';
 
 /** Which robot the view draws: the box from the robot configuration, the demo robot, or a model shown by a panel. */
 export type RobotModelKind = 'box' | 'demo' | 'model';
@@ -60,4 +61,5 @@ export const FIELD3D_PANELS: readonly Field3dPanelDef[] = [
   { id: 'poi', title: 'Points of interest', icon: 'list', component: PoiPanel },
   { id: 'importCad', title: 'Import CAD', icon: 'upload', component: ImportCadPanel },
   { id: 'officialField', title: 'Official field', icon: 'globe', component: OfficialFieldPanel },
+  { id: 'alignSave', title: 'Align and save', icon: 'robot', component: AlignSavePanel },
 ];

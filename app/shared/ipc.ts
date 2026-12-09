@@ -1116,7 +1116,16 @@ export interface CadExportOptions {
   compression?: 'meshopt' | 'none';
   /** The GLB file name (default robot.glb); robot3d.json is written next to it. */
   fileName?: string;
+  /**
+   * The align step's choices (item 8 S16, W16-e): the worker runs shared/cad/align.ts alignModel with them on the cached
+   * import.  Absent: the default alignment (the file's units or a guess, its up axis, +X forward, the lowest point as
+   * the floor, and the frame center at the origin).
+   */
+  alignment?: CadExportAlignment;
 }
+/** CadExportOptions.alignment: alignModel's input (shared/cad/align.ts AlignInput) without the geometry the worker reads. */
+export type CadExportAlignment = Partial<Pick<import('./cad/align').AlignInput, 'units' | 'upAxis'>> &
+  Pick<import('./cad/align').AlignInput, 'forward' | 'floorOffsetIn' | 'trackingOffset' | 'centerIn'>;
 export interface CadExportResult {
   status: 'ok' | 'canceled';
   glbPath?: string;

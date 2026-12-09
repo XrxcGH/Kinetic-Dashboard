@@ -2,8 +2,12 @@
 // store with the POIs in shared/robot3d.ts's `Poi` and `PoiCamera` shapes (keys exactly as `robot3dToJson` writes
 // them), add, edit, delete, and undo, and `updatePoi(name, patch)` for the camera-pose helper (VISION V21) to call.
 //
-// Persistence (PARALLEL-SCHEDULE-3 amendment W14-g): the model store of 8 S16 does not exist yet, so each robot model
-// (the box, the demo robot, or a model by its name) keeps its POIs in localStorage under `kinetic.robot3d.pois.<model>`.
+// Persistence (amendments W14-g and W16-f): while a model is shown that the model store (modelStore.ts, item 8 S16)
+// holds, its POIs live in that model's sidecar (robot3d.json): they load from it and each change goes back into it, and
+// once the model is saved they are written into the saved robot3d.json. Until the model is first saved they are also
+// kept in localStorage, as every other model's are, so a reload loses nothing; a model's points from localStorage come
+// into its sidecar once, when its sidecar has none, and leave localStorage when the model is saved. The box, the demo
+// robot, and a model the model store does not hold keep their POIs in localStorage under `kinetic.robot3d.pois.<model>`.
 // The demo robot starts from the POIs of its own robot3d.json (the panel passes them as the seed). "Export robot3d.json"
 // writes a `kinetic.robot3d/1` file through `robot3dToJson`, and `POI_EXPORT_PLACES` says where it goes: the project's
 // assets folder (KineticRobot.ASSET_PATH, built into the robot app) or the robot's Kinetic folder
@@ -24,6 +28,7 @@ import {
   CAMERA_PRESETS, POI_TYPES, POI_TYPE_COLOR, POI_TYPE_LABEL, ROBOT3D_FORMAT, cameraFromPreset, cameraPreset, emptyRobot3d, findPoi, newPoi, parseRobot3d,
   robot3dToJson, uniquePoiId, type Poi, type PoiCamera, type PoiType, type Robot3d,
 } from '../../../shared/robot3d.ts';
+import { useModelStore } from './modelStore.ts';
 
 // ------------------------------------------------------------------------------------------------ storage and export
 
@@ -353,9 +358,38 @@ function idBase(name: string): string {
 
 let lastCoalesce: string | null = null;
 
+/** Where the current POIs live: localStorage, or the model store's sidecar (W16-f). */
+let source: 'local' | 'sidecar' = 'local';
+
+/** The model store's POIs when it holds the model with this storage key (`model:<name>`), else null. */
+function sidecarPois(key: string): Poi[] | null {
+  if (!key.startsWith('model:')) return null;
+  const m = useModelStore.getState();
+  return m.model && m.sidecar && `model:${m.model.name.trim()}` === key ? m.sidecar.pois : null;
+}
+
+function readLocal(key: string): Poi[] | null {
+  try {
+    return readStoredPois(storage()?.getItem(POI_STORAGE_PREFIX + key) ?? null);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The POIs of a model the model store holds: its sidecar's, or, when the sidecar has none, the ones localStorage kept
+ * for it, which then go into the sidecar (the one-time import).
+ */
+function adoptSidecarPois(key: string, fromSidecar: Poi[]): Poi[] {
+  if (fromSidecar.length) return fromSidecar.map(clonePoi);
+  const local = readLocal(key);
+  if (!local?.length) return [];
+  useModelStore.getState().setPois(local);
+  return local.map(clonePoi);
+}
+
 export const usePoiStore = create<PoiStoreState>((set, get) => {
-  const save = (key: string, pois: readonly Poi[]): string => {
-    if (!key) return '';
+  const saveLocal = (key: string, pois: readonly Poi[]): string => {
     const ls = storage();
     if (!ls) return '';
     try {
@@ -364,6 +398,15 @@ export const usePoiStore = create<PoiStoreState>((set, get) => {
     } catch {
       return SAVE_FAILED;
     }
+  };
+  const save = (key: string, pois: readonly Poi[]): string => {
+    if (!key) return '';
+    if (source === 'sidecar' && sidecarPois(key)) {
+      useModelStore.getState().setPois(pois);
+      // a saved model's points are written into its robot3d.json; until then localStorage keeps them too
+      return useModelStore.getState().saved ? '' : saveLocal(key, pois);
+    }
+    return saveLocal(key, pois);
   };
   /** Records the current state for undo, then applies the change and saves it. */
   const commit = (pois: Poi[], selectedId: string | null, coalesce: string | null) => {
@@ -383,18 +426,19 @@ export const usePoiStore = create<PoiStoreState>((set, get) => {
 
     loadModel(ref, name, seed) {
       const key = poiModelKey(ref);
-      if (key === get().modelKey) {
+      const fromSidecar = sidecarPois(key);
+      if (key === get().modelKey && (fromSidecar !== null) === (source === 'sidecar')) {
         if (name !== get().modelName) set({ modelName: name });
         return;
       }
-      let text: string | null = null;
-      try {
-        text = storage()?.getItem(POI_STORAGE_PREFIX + key) ?? null;
-      } catch {
-        text = null;
-      }
-      const stored = readStoredPois(text);
       lastCoalesce = null;
+      if (fromSidecar) {
+        source = 'sidecar';
+        set({ modelKey: key, modelName: name, pois: adoptSidecarPois(key, fromSidecar), selectedId: null, past: [], saveError: '' });
+        return;
+      }
+      source = 'local';
+      const stored = readLocal(key);
       set({ modelKey: key, modelName: name, pois: stored ?? (seed ?? []).map(clonePoi), selectedId: null, past: [], saveError: '' });
     },
 
@@ -457,4 +501,32 @@ export const usePoiStore = create<PoiStoreState>((set, get) => {
       return true;
     },
   };
+});
+
+// The model store's model changes (a model is taken or opened, or a save brought points from the folder): the POIs of
+// the model shown follow its sidecar. Once that model is saved, its localStorage copy goes (the import was one time).
+useModelStore.subscribe((m, prev) => {
+  const s = usePoiStore.getState();
+  const key = s.modelKey;
+  if (!key.startsWith('model:')) return;
+  if (m.saved && !prev.saved && source === 'sidecar' && sidecarPois(key)) {
+    try {
+      storage()?.removeItem(POI_STORAGE_PREFIX + key);
+    } catch {
+      /* storage turned off: nothing to remove */
+    }
+  }
+  if (m.poisRev === prev.poisRev && m.modelId === prev.modelId) return;
+  const fromSidecar = sidecarPois(key);
+  lastCoalesce = null;
+  if (fromSidecar) {
+    source = 'sidecar';
+    const pois = adoptSidecarPois(key, fromSidecar);
+    const selectedId = s.selectedId && pois.some((p) => p.id === s.selectedId) ? s.selectedId : null;
+    usePoiStore.setState({ pois, selectedId, past: [], saveError: '' });
+  } else if (source === 'sidecar') {
+    // the model store let go of this model: back to the copy localStorage keeps
+    source = 'local';
+    usePoiStore.setState({ pois: readLocal(key) ?? s.pois, past: [], saveError: '' });
+  }
 });
