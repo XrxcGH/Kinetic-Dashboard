@@ -22,6 +22,9 @@
 # Dry run (tests the pipeline from a branch: builds both platforms and keeps their files as workflow artifacts, skips
 # the tag checks, and creates no release):
 #   gh workflow run release.yml --ref <branch> -f dry_run=true -f tag=v<version>
+#
+# Mac runner busy (the job is "not acquired by Runner of type hosted"): build an existing tag again on an Intel Mac:
+#   gh workflow run release.yml --ref main -f tag=v<version> -f mac_runner=macos-15-intel
 name: Release
 
 on:
@@ -36,6 +39,10 @@ on:
         description: Dry run. Build the branch this runs on and keep the files as artifacts only (no tag checks, no release)
         type: boolean
         default: false
+      mac_runner:
+        description: Runner label for the Mac build, for example macos-15-intel when Apple Silicon runners are busy (the build is universal either way)
+        required: false
+        default: macos-latest
 
 permissions:
   contents: read
@@ -177,7 +184,7 @@ jobs:
   build-mac:
     name: Mac app
     needs: test
-    runs-on: macos-latest
+    runs-on: ${{ inputs.mac_runner || 'macos-latest' }}
     timeout-minutes: 60
     defaults:
       run:
