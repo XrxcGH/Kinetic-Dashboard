@@ -83,8 +83,9 @@ function run(targets, valueOf) {
 
 test('detection: the quickstart-shaped fixture is Road Runner 0.5.x, with the evidence in words and every anchor', () => {
   assert.equal(detected.detected, 'rr05');
-  // Until rr05 is one of the profiles this version can tune (targetMap.ts USABLE_PROFILES), the page starts in Measure only.
-  assert.equal(detected.profile, USABLE_PROFILES.includes('rr05') ? 'rr05' : 'measure');
+  // rr05 is one of the profiles this version can tune (targetMap.ts USABLE_PROFILES), so the page starts in it.
+  assert.ok(USABLE_PROFILES.includes('rr05'));
+  assert.equal(detected.profile, 'rr05');
   const rr05 = detected.candidates.find((c) => c.profile === 'rr05');
   assert.equal(rr05.phase, 1, 'detect.ts PHASE: built in this version');
   assert.deepEqual(rr05.evidence, [
@@ -348,8 +349,8 @@ test('the existing profiles are unchanged: the picker list, the built maps, and 
   assert.deepEqual(PROFILES.find((p) => p.id === 'rr05'), { id: 'rr05', label: 'Road Runner 0.5.x (legacy)', phase: 1 });
   // The picker lists it with the other followers, ahead of the Kinetic follower and Measure only.
   assert.deepEqual(PROFILES.filter((p) => p.phase === 1).map((p) => p.id), ['pedro3', 'pedro2', 'rr1', 'rr05', 'kinetic', 'measure']);
-  // targetMap.ts's USABLE_PROFILES gains rr05 with its owner's line (reported); the map set is the same either way.
-  assert.deepEqual(Object.keys(TARGET_MAPS).sort(), [...new Set([...USABLE_PROFILES, 'rr05'])].sort());
+  // Every profile this version can tune has a map, rr05 included.
+  assert.deepEqual(Object.keys(TARGET_MAPS).sort(), [...USABLE_PROFILES].sort());
   const ids = new Set(rr05Targets.map((t) => t.id));
   for (const [profile, map] of Object.entries(TARGET_MAPS)) {
     if (profile === 'rr05') continue;
@@ -361,3 +362,4 @@ test('the existing profiles are unchanged: the picker list, the built maps, and 
     assert.ok(!d.candidates.some((c) => c.profile === 'rr05'), `${name} is not taken for Road Runner 0.5.x`);
   }
 });
+

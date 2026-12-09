@@ -183,7 +183,7 @@ test('Pedro 1.x is Measure only with a note', () => {
 test('Road Runner 0.5.x from DriveConstants.java', () => {
   const r = detectProfile({ gradle: [], sources: [src('drive/DriveConstants', 'package p; public class DriveConstants { public static double kV = 0.01; }')] });
   assert.equal(r.detected, 'rr05');
-  assert.equal(r.profile, 'measure');
+  assert.equal(r.profile, 'rr05');
 });
 
 const PROJECT = JSON.stringify({ version: 1, robot: { drivetrain: 'mecanum' }, controller: { translation: { kP: 1, kI: 0, kD: 0 } } });

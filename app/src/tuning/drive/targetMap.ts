@@ -25,10 +25,10 @@ export type ProfileId = 'pedro3' | 'pedro2' | 'rr1' | 'rr05' | 'kinetic' | 'temp
 export const PROFILE_IDS: readonly ProfileId[] = ['pedro3', 'pedro2', 'rr1', 'rr05', 'kinetic', 'template', 'nextftc', 'measure'];
 
 /**
- * Profiles this version can tune: Phase 1 plus Pedro Pathing 2.x (Phase 2).  Others are detected and named, then run as
- * Measure only.
+ * Profiles this version can tune: Phase 1 plus Pedro Pathing 2.x (Phase 2) and Road Runner 0.5.x.  Others are detected
+ * and named, then run as Measure only.
  */
-export const USABLE_PROFILES: readonly ProfileId[] = ['pedro3', 'pedro2', 'rr1', 'kinetic', 'measure'];
+export const USABLE_PROFILES: readonly ProfileId[] = ['pedro3', 'pedro2', 'rr1', 'rr05', 'kinetic', 'measure'];
 
 /** Mecanum (holonomic) or tank (differential). */
 export type DriveKind = 'mecanum' | 'tank';
