@@ -6,6 +6,7 @@ import { kineticMap } from './kinetic.ts';
 import { measureMap } from './measure.ts';
 import { pedro2Map } from './pedro2.ts';
 import { pedro3Map } from './pedro3.ts';
+import { rr05Map } from './rr05.ts';
 import { rr1Map } from './rr1.ts';
 
 export interface ProfileInfo {
@@ -21,10 +22,10 @@ export const PROFILES: readonly ProfileInfo[] = [
   { id: 'pedro3', label: 'Pedro Pathing 3 (Foresight)', phase: 1 },
   { id: 'pedro2', label: 'Pedro Pathing 2.x', phase: 1 },
   { id: 'rr1', label: 'Road Runner 1.0', phase: 1 },
+  { id: 'rr05', label: 'Road Runner 0.5.x (legacy)', phase: 1 },
   { id: 'kinetic', label: 'Kinetic follower', phase: 1 },
   { id: 'measure', label: 'Measure only', phase: 1 },
   { id: 'template', label: 'Kinetic starter template', phase: 3 },
-  { id: 'rr05', label: 'Road Runner 0.5.x (legacy)', phase: 3 },
   { id: 'nextftc', label: 'NextFTC drive config', phase: 3 },
 ];
 
@@ -38,10 +39,11 @@ export const TARGET_MAPS: Partial<Record<ProfileId, TargetMap>> = {
   pedro3: pedro3Map,
   pedro2: pedro2Map,
   rr1: rr1Map,
+  rr05: rr05Map,
   kinetic: kineticMap,
   measure: measureMap,
 };
 
-export { kineticMap, measureMap, pedro2Map, pedro3Map, rr1Map };
+export { kineticMap, measureMap, pedro2Map, pedro3Map, rr05Map, rr1Map };
 export { pedro2TargetsForMode, pedro2ModesOf, type Pedro2Mode } from './pedro2.ts';
 export { RR_WHEEL_POSITION_DEFAULTS } from './rr1.ts';
