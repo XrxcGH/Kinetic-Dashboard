@@ -11,12 +11,15 @@ import {
   chassisResultant,
   growLargest,
   missingNote,
+  POWER_ONLY_ADVICE,
+  POWER_ONLY_NOTE,
   resultantText,
   reversedAdvice,
   reversedHint,
   reversedWheels,
   scaleValues,
   sustain,
+  vectorMode,
   velocityScale,
   wheelName,
   wheelVector,
@@ -256,4 +259,51 @@ test('missing wheels note: a whole side, or the wheel topics by name with the Ox
     missingNote('mecanum', ['fl'], ['fr', 'bl', 'br']),
     'Some wheels are not sent: front left power, front right velocity, back left velocity, and more.',
   );
+});
+
+// ------------------------------------------------------------------------------------------------ power mode
+
+test('power mode: wheel powers by role and no wheel speed draw the commanded power alone', () => {
+  const found = wheelVectorTopics(topics(mecRows('Drive', { velocity: false })));
+  assert.equal(found.via, 'role');
+  assert.deepEqual(found.commanded, { fl: 'Drive/frontLeft/power', fr: 'Drive/frontRight/power', bl: 'Drive/backLeft/power', br: 'Drive/backRight/power' });
+  assert.equal(vectorMode(found, false), 'power');
+  // a tank drive that sends only its two side powers
+  const tank = wheelVectorTopics(topics(tankRows('Drive').filter(([n]) => n.endsWith('/power'))));
+  assert.equal(tank.kind, 'tank');
+  assert.equal(vectorMode(tank, false), 'power');
+});
+
+test('power mode: measured topics that have no value yet still draw the commanded power', () => {
+  const found = wheelVectorTopics(topics(mecRows('Drive')));
+  assert.equal(found.measured.fl, 'Drive/frontLeft/velocity');
+  assert.equal(vectorMode(found, false), 'power');
+});
+
+test('speed mode as soon as a measured value arrives', () => {
+  const found = wheelVectorTopics(topics(mecRows('Drive')));
+  assert.equal(vectorMode(found, true), 'speed');
+  const velOnly = wheelVectorTopics(topics(mecRows('Drive', { power: false })));
+  assert.equal(vectorMode(velOnly, false), 'speed', 'no commanded topic: the speed card and its states');
+  assert.equal(vectorMode(velOnly, true), 'speed');
+});
+
+test('power mode from the hardware monitor: wheel powers and no velocity topic', () => {
+  const hwNames = ['HW/frontLeft/power', 'HW/frontRight/power', 'HW/backLeft/power', 'HW/backRight/power'];
+  const groups = new Map(['frontLeft', 'frontRight', 'backLeft', 'backRight'].map((m) => [m, ['power']]));
+  const found = wheelVectorTopics(topics(hwNames.map((n) => [n, 'double'])), hwNames, groups);
+  assert.equal(found.via, 'monitor');
+  assert.deepEqual(found.measured, {});
+  assert.equal(vectorMode(found, false), 'power');
+});
+
+test('nothing found: the speed card and its empty states', () => {
+  assert.equal(vectorMode(null, false), 'speed');
+  assert.equal(vectorMode({ kind: 'mecanum', via: 'role', group: undefined, commanded: {}, measured: {} }, false), 'speed');
+});
+
+test('the power mode note says it is commanded power and why, in one sentence each', () => {
+  assert.match(POWER_ONLY_NOTE, /^Commanded power only: .*no wheel speed\.$/);
+  assert.match(POWER_ONLY_ADVICE, /^[A-Z][^.]*\.$/);
+  for (const t of [POWER_ONLY_NOTE, POWER_ONLY_ADVICE]) assert.doesNotMatch(t, /[–—]|\b\d{4,5}\b/);
 });

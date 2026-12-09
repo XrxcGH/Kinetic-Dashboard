@@ -4,6 +4,8 @@
 //   measured, one topic per meta.wheel in one meta.group, read with mecanumTopics.ts's helpers (the Mecanum card's
 //   rules, imported read-only).  Only when neither role is published does the widget read the hardware monitor's
 //   HW/<motor>/power and HW/<motor>/velocity topics, matched by motor name, the same fallback the Mecanum card uses.
+//   Mode: a robot that sends wheel powers but no wheel speed gets the power mode (vectorMode): the commanded power
+//   alone, labeled as such, until a measured value arrives.
 //   Frame: robot-relative, x forward, y to the left, turn counterclockwise positive (the KineticDrive chassis frame).
 // Pure: runtime imports are relative and .ts-suffixed, so node tests can load this file; WheelVectorsWidget.tsx imports it.
 import { roleMetaOf, type TopicInfo } from '../../../shared/protocol.ts';
@@ -110,6 +112,30 @@ export function wheelVectorTopics(
   if (!Object.keys(commanded).length && !Object.keys(measured).length) return null;
   return { kind: 'mecanum', via: 'monitor', group: undefined, commanded, measured };
 }
+
+// ------------------------------------------------------------------------------------------------ mode
+
+/**
+ * What the card draws.  'speed': commanded power against measured speed (the robot sends wheel speeds).  'power':
+ * commanded power alone, for a robot that sends each wheel's power (role wheelPower, or the hardware monitor's power)
+ * but no wheel speed.
+ */
+export type VectorMode = 'speed' | 'power';
+
+/**
+ * The card's mode.  'speed' as soon as any measured wheel value arrives (so a robot that starts sending speeds switches
+ * back at once), and whenever no commanded topic was found (the speed card's empty states then apply).  Otherwise
+ * 'power': commanded topics, and no measured topic or none with a value yet.
+ */
+export function vectorMode(found: WheelVectorTopics | null, hasMeasuredValue: boolean): VectorMode {
+  if (!found || hasMeasuredValue) return 'speed';
+  return Object.values(found.commanded).some((t) => !!t) ? 'power' : 'speed';
+}
+
+/** The note of the power mode: why there is no measured arrow... */
+export const POWER_ONLY_NOTE = 'Commanded power only: the robot sends no wheel speed.';
+/** ...and how to get one (shown after the note when the card has room, and as its tooltip otherwise). */
+export const POWER_ONLY_ADVICE = 'Send the wheel velocities too, to see what each wheel really does.';
 
 // ------------------------------------------------------------------------------------------------ vectors
 
