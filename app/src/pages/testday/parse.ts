@@ -1,6 +1,8 @@
 // Parses a markdown checklist (like docs/TEST_DAY.md) into sections, check items, STOP callouts, and free text.
 // Works for any team's checklist: "- [ ] text" lines are items, "## / ###" are sections, indented lines after an item
-// belong to it, and indented "> ..." lines are callouts (STOP boxes).
+// belong to it, indented "> ..." lines are callouts (STOP boxes), and indented "<!-- kinetic-check: <id> -->" lines name
+// the item's auto-checks (DIAGNOSTICS-SPEC §4.8; the ids live in autoChecks.ts, and an unknown id is kept for the page
+// to flag).  A check line is invisible in other Markdown viewers and never lands in the item's body.
 
 export interface ChecklistItem {
   kind: 'item';
@@ -11,6 +13,7 @@ export interface ChecklistItem {
   callouts: string[]; // indented "> ..." lines (markdown), e.g. "**STOP** if ..."
   section: string; // id of the enclosing heading
   blanks: number; // number of "____" fill-in blanks in text + body
+  checks: string[]; // ids from indented "<!-- kinetic-check: <id> -->" lines, in order, each once ([] for none)
 }
 export interface ChecklistHeading {
   kind: 'heading';
@@ -30,6 +33,12 @@ export interface Checklist {
   blocks: ChecklistBlock[];
   items: ChecklistItem[];
 }
+
+/**
+ * An auto-check line (trimmed): "<!-- kinetic-check: battery-rest -->".  The id is one word of letters, digits, dots,
+ * underscores, or hyphens; any other comment stays a body line as before.
+ */
+export const CHECK_LINE = /^<!--\s*kinetic-check:\s*([A-Za-z0-9][\w.-]*)\s*-->$/i;
 
 /** A fill-in blank: three or more underscores (global; use with match or replace only). */
 export const BLANK = /_{3,}/g;
@@ -90,14 +99,17 @@ export function parseChecklist(markdown: string): Checklist {
       const num = numMatch ? numMatch[1] : null;
       const itemText = numMatch ? numMatch[2] : rest;
       const id = uniqueId(num ? `i-${num}` : `i-${section}-${++generated}`);
-      current = { kind: 'item', id, num, text: itemText, body: [], callouts: [], section, blanks: countBlanks(itemText) };
+      current = { kind: 'item', id, num, text: itemText, body: [], callouts: [], section, blanks: countBlanks(itemText), checks: [] };
       blocks.push(current);
       items.push(current);
       continue;
     }
     if (current && /^\s{2,}\S/.test(raw)) {
       const t = raw.trim();
-      if (t.startsWith('>')) current.callouts.push(t.replace(/^>\s?/, ''));
+      const check = CHECK_LINE.exec(t);
+      if (check) {
+        if (!current.checks.includes(check[1])) current.checks.push(check[1]);
+      } else if (t.startsWith('>')) current.callouts.push(t.replace(/^>\s?/, ''));
       else {
         current.body.push(t);
         current.blanks += countBlanks(t);
