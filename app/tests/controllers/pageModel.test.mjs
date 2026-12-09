@@ -9,7 +9,7 @@ import {
 import { rovingTarget } from '../../src/controllers/ui/roving.ts';
 import { ALL_TELEOPS, emptySettings, newMap, newProfile } from '../../src/controllers/bindingsModel.ts';
 
-const hit = (o = {}) => ({ opMode: 'Manual TeleOp', file: 'C:/team/TeamCode/src/main/java/Drive.java', line: 12, snippet: 'if (gamepad2.a) intake.reverse();', pad: 2, control: 'a', mode: 'hold', action: 'Intake reverse', ...o });
+const hit = (o = {}) => ({ opMode: 'Driver TeleOp', file: 'C:/team/TeamCode/src/main/java/Drive.java', line: 12, snippet: 'if (gamepad2.a) intake.reverse();', pad: 2, control: 'a', mode: 'hold', action: 'Intake reverse', ...o });
 
 test('page state: the key, the defaults, and damaged storage', () => {
   assert.equal(UI_KEY, 'kinetic.controllers.ui');
@@ -61,10 +61,10 @@ test('edit target: creates the profile and its All TeleOps map on the first edit
   assert.equal(t2.settings.profiles[0].maps.length, 1);
   // the running OpMode's map wins over All TeleOps; an explicit map id wins over both
   const p = newProfile('P', 1);
-  const op = newMap(1, 'Manual TeleOp');
+  const op = newMap(1, 'Driver TeleOp');
   const withOp = { ...emptySettings(), profiles: [{ ...p, maps: [...p.maps, op] }], activeProfileId: p.id };
-  assert.equal(editTarget(withOp, null, 'Manual TeleOp', null, 3).map.id, op.id);
-  assert.equal(editTarget(withOp, null, 'Manual TeleOp', p.maps[0].id, 3).map.id, p.maps[0].id);
+  assert.equal(editTarget(withOp, null, 'Driver TeleOp', null, 3).map.id, op.id);
+  assert.equal(editTarget(withOp, null, 'Driver TeleOp', p.maps[0].id, 3).map.id, p.maps[0].id);
 });
 
 test('replaceMap swaps one map and touches its profile', () => {
@@ -99,7 +99,7 @@ test('scan hits become unconfirmed guesses with their source line', () => {
 });
 
 test('scan import skips slots that already have a label and duplicate hits', () => {
-  const m = newMap(1, 'Manual TeleOp');
+  const m = newMap(1, 'Driver TeleOp');
   m.pads[2].bindings.push({ id: 'b1', pad: 2, control: 'b', action: 'Mine', mode: 'press', source: 'user', confirmed: true });
   const r = importScanHits(m, [hit(), hit({ line: 40 }), hit({ control: 'b' }), hit({ control: 'x', pad: 1 })], 99);
   assert.equal(r.added, 2);
@@ -114,10 +114,10 @@ test('scan import skips slots that already have a label and duplicate hits', () 
 });
 
 test('scan groups: the preferred OpMode first, then by name', () => {
-  const g = scanGroups([hit({ opMode: 'B' }), hit({ opMode: 'A' }), hit({ opMode: 'Manual TeleOp' }), hit({ opMode: '' })], 'Manual TeleOp');
+  const g = scanGroups([hit({ opMode: 'B' }), hit({ opMode: 'A' }), hit({ opMode: 'Driver TeleOp' }), hit({ opMode: '' })], 'Driver TeleOp');
   assert.deepEqual(
     g.map((x) => x.opMode),
-    ['Manual TeleOp', 'A', 'B', 'Unknown OpMode'],
+    ['Driver TeleOp', 'A', 'B', 'Unknown OpMode'],
   );
 });
 

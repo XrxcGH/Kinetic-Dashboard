@@ -14,8 +14,8 @@ import type { BindId } from './roleBind.ts';
  */
 export const KINETIC_LOOP_SHIPPED = true;
 
-/** Cards that list what the robot sends (no role binds), keyed for their help. */
-export type CardHelpId = 'robotButtons' | 'commands' | 'setpoints' | 'autoChoices' | 'camera' | 'drive' | 'tunables';
+/** Cards that list what the robot sends (no role binds), keyed for their help; megaTag is the Vision page's MegaTag card. */
+export type CardHelpId = 'robotButtons' | 'commands' | 'setpoints' | 'autoChoices' | 'camera' | 'drive' | 'tunables' | 'megaTag';
 export type HelpId = BindId | CardHelpId;
 
 export interface SlotHelpEntry {
@@ -232,6 +232,18 @@ export const CARD_HELP: Readonly<Record<CardHelpId, SlotHelpEntry>> = {
     snippet: '@KineticTunable(min = 0, max = 1)\npublic static double ARM_KP = 0.02;',
     imports: ['import com.kinetic.KineticTunable;'],
     doc: { page: 'tuning.md', anchor: 'tunables-page' },
+  },
+  megaTag: {
+    id: 'megaTag',
+    label: "the camera's field pose",
+    notFound: 'No MegaTag pose from the robot',
+    hint: "Send the Limelight's robot pose with the Limelight adapter, or your own camera pose with KineticVision.",
+    why: 'The MegaTag card draws where the camera puts the robot on the field and compares it with odometry.',
+    snippet:
+      '// MegaTag 2 needs the robot heading every loop:\nlimelight.updateRobotOrientation(headingDeg);\nKineticAdapters.limelight(limelight, "Limelight", true);\n// or, from your own vision code:\nKinetic.vision("Limelight").robotPose(x, y, heading).send();',
+    imports: [KINETIC_IMPORT, 'import com.kinetic.adapt.KineticAdapters;'],
+    note: 'The adapter sends the pose only while the camera sees AprilTags. Pass false instead of true for MegaTag 1, which needs no heading.',
+    doc: { page: 'vision.md', anchor: 'megatag-1-and-megatag-2' },
   },
 };
 

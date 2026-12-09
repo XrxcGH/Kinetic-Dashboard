@@ -206,7 +206,7 @@ export interface FieldDecl {
   stmtStart: number; // token index of the first token of the declaration statement (modifier/annotation/type)
   stmtEnd: number; // token index of the ';'
   modifiers: string[];
-  type: string; // e.g. "double[][]", "ShotCountMode", "String"
+  type: string; // e.g. "double[][]", "FeedMode", "String"
   eqTok: number; // '=' token index, -1 if no initializer
   initStart: number; // first token of the initializer
   initEnd: number; // token index of the ',' or ';' ending the initializer
@@ -569,7 +569,7 @@ export function formatScalar(base: Base, v: unknown, orig: string | undefined, t
       if (!/^[A-Za-z_$][\w$]*$/.test(name)) throw new Error(`${JSON.stringify(v)} is not an enum constant name`);
       const o = (orig ?? '').trim();
       const m = /^((?:[A-Za-z_$][\w$]*\s*\.\s*)*)([A-Za-z_$][\w$]*)$/.exec(o);
-      if (m && o !== 'null') return m[1] + name; // keep the qualifier used in the original (ShotCountMode.HYBRID -> ShotCountMode.TIMED)
+      if (m && o !== 'null') return m[1] + name; // keep the qualifier used in the original (FeedMode.ONE_AT_A_TIME -> FeedMode.CONTINUOUS)
       return `${typeName}.${name}`;
     }
   }

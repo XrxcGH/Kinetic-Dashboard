@@ -280,15 +280,15 @@ public class SimTuneIOTest {
     public void theDevicesAParamsNamesAreFoundOrRefusedPlainly() throws Exception {
         KineticSim.MechanismRig rig = rig();
         Map<String, Object> roller = Json.obj("type", "roller", "name", "Intake", "motors",
-                Arrays.asList(Json.obj("name", "intakeMotor", "direction", "FORWARD", "encoder", true)));
+                Arrays.asList(Json.obj("name", DemoConstants.Hardware.INTAKE_MOTOR, "direction", "FORWARD", "encoder", true)));
         SimTuneIO io = (SimTuneIO) rig.devices.bind(MechanismTests.channels(roller));
-        assertEquals("a demo motor gets a default plant", "intakeMotor", io.motor(0).name());
+        assertEquals("a demo motor gets a default plant", DemoConstants.Hardware.INTAKE_MOTOR, io.motor(0).name());
         assertTrue(io.motor(0) == ((SimTuneIO) rig.devices.bind(MechanismTests.channels(roller))).motor(0));
         String[][] bad = {
                 {"noSuchMotor", null, "No motor named noSuchMotor in the configuration."},
                 {"liftDown", null, "liftDown is a digital channel (a limit switch), not a motor."},
                 {"wrist", null, "wrist is a servo, not a motor."},
-                {"feeder", null, "feeder is a CRServo, not a motor."},
+                {"feedServo", null, "feedServo is a CRServo, not a motor."},
                 {"liftLeft", "arm", "arm is a motor, not a digital channel or touch sensor."},
                 {"liftLeft", "nothing", "No digital channel or touch sensor named nothing in the configuration."}};
         for (String[] b : bad) {

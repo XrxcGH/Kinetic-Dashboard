@@ -47,7 +47,7 @@ public class MechanismBurstLoadTest {
         p.put("bandFrac", 0.08);
         p.put("setpoint", 40.0);
         p.put("balls", 3.0);
-        p.put("feeder", Json.obj("kind", "motor", "name", "intakeMotor"));
+        p.put("feeder", Json.obj("kind", "motor", "name", DemoConstants.Hardware.INTAKE_MOTOR));
         return p;
     }
 

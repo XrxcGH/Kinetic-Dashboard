@@ -623,7 +623,7 @@ function render(config, values, extra = {}) {
     source: 'live',
     status: 'connected',
     hello: { t: 'hello', features: { simDrag: true } },
-    opModeState: { t: 'opmodeState', name: 'Manual TeleOp', state: 'RUNNING' },
+    opModeState: { t: 'opmodeState', name: 'Driver TeleOp', state: 'RUNNING' },
     ...extra,
   });
   const def = M.mechanismViewWidget;

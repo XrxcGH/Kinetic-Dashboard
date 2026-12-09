@@ -100,7 +100,7 @@ Right-click a tab and choose under **Open this tab automatically** when it opens
 | A test, tuner, or diagnostic OpMode is in INIT or running (see below) | The tab set to Testing |
 | No OpMode | The tab set to **Setup (no OpMode)**, which is the **Setup** tab in the default layout |
 
-An OpMode counts as a test when its name has one of the words Test, Testing, Tester, Check, Tuner, Tuning, Diagnostic, Calibration, or Live, or its group has Test, Testing, Diagnostic, Tuning, or Kinetic. Kinetic matches whole words only (a plural "s" is fine, and `camelCase` and `under_scores` split words), so **Shooter Tuner**, **00 Robot Check**, **DriveTest**, and **Arm_Tests** are tests, but **Contest Auto**, **Fastest Auto**, and **Deliver TeleOp** are not. System OpModes count as tests too. Change the words in **Settings > Developer**.
+An OpMode counts as a test when its name has one of the words Test, Testing, Tester, Check, Tuner, Tuning, Diagnostic, Calibration, or Live, or its group has Test, Testing, Diagnostic, Tuning, or Kinetic. Kinetic matches whole words only (a plural "s" is fine, and `camelCase` and `under_scores` split words), so **Flywheel Tuner**, **Hardware Check**, **DriveTest**, and **Arm_Tests** are tests, but **Contest Auto**, **Fastest Auto**, and **Deliver TeleOp** are not. System OpModes count as tests too. Change the words in **Settings > Developer**.
 
 Clicking a tab yourself pauses the switching until the next OpMode starts or stops (the switch then reads **Auto tabs · paused**). Turn switching off with the **Auto tabs** switch at the right end of the tab strip (or **View > Auto tabs**). Robot code can also switch tabs with `Kinetic.selectTab("Name")`.
 

@@ -42,23 +42,23 @@ test('every key map target is a Pedro 3 target, and procedure kinds, names, and 
 
 test('Foresight results map all 17 numbers, including the label keys with spaces', () => {
   const results = {
-    maxAchievableForwardVelocity: '62.97',
-    maxAchievableStrafeVelocity: '52.77',
-    naturalForwardDeceleration: '31.24',
-    naturalStrafeDeceleration: '61.53',
-    headingBrakingLinearCoefficient: '0.0440',
-    headingBrakingQuadraticCoefficient: '0.00506',
-    'heading kP': '4.363',
-    forwardBrakingLinearCoefficient: '0.0855',
-    forwardBrakingQuadraticCoefficient: '7.87E-4',
-    strafeBrakingLinearCoefficient: '0.0378',
-    strafeBrakingQuadraticCoefficient: '0.00167',
-    'forwardTranslational Primary kP': '0.2195',
-    'forwardTranslational Secondary kP': '0.0811',
-    'strafeTranslational Primary kP': '0.2626',
-    'strafeTranslational Secondary kP': '0.0970',
-    'coast kV': '0.01709',
-    'brake kV': '0.01453',
+    maxAchievableForwardVelocity: '60.0',
+    maxAchievableStrafeVelocity: '50.0',
+    naturalForwardDeceleration: '30.0',
+    naturalStrafeDeceleration: '55.0',
+    headingBrakingLinearCoefficient: '0.05',
+    headingBrakingQuadraticCoefficient: '0.004',
+    'heading kP': '3.5',
+    forwardBrakingLinearCoefficient: '0.08',
+    forwardBrakingQuadraticCoefficient: '8.0E-4',
+    strafeBrakingLinearCoefficient: '0.04',
+    strafeBrakingQuadraticCoefficient: '0.002',
+    'forwardTranslational Primary kP': '0.2',
+    'forwardTranslational Secondary kP': '0.08',
+    'strafeTranslational Primary kP': '0.25',
+    'strafeTranslational Secondary kP': '0.1',
+    'coast kV': '0.02',
+    'brake kV': '0.015',
   };
   const r = mapPedroResults('Foresight Tuner', results);
   assert.equal(r.procedure?.kind, 'foresight');
@@ -67,10 +67,10 @@ test('Foresight results map all 17 numbers, including the label keys with spaces
   assert.deepEqual(r.invalid, []);
   const by = Object.fromEntries(r.mapped.map((m) => [m.key, m]));
   assert.equal(by['heading kP'].targetId, 'ForesightConfig.headingFeedback.kP');
-  assert.equal(by['heading kP'].value, 4.363);
+  assert.equal(by['heading kP'].value, 3.5);
   assert.equal(by['coast kV'].targetId, 'ForesightConfig.coast.kV');
   assert.equal(by['forwardTranslational Secondary kP'].targetId, 'ForesightConfig.forwardTranslational.secondary');
-  assert.equal(by.forwardBrakingQuadraticCoefficient.value, 7.87e-4);
+  assert.equal(by.forwardBrakingQuadraticCoefficient.value, 8.0e-4);
   assert.equal(by.forwardBrakingQuadraticCoefficient.target.call, 'Matrix.diag');
 });
 

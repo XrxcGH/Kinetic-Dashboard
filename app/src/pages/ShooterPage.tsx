@@ -139,7 +139,7 @@ function QuickRunSettings({
   const field = (label: string, value: string, set: (v: string) => void, hint: string) => (
     <label className="col" style={{ gap: 4 }}>
       <span className="label">{label}</span>
-      <input className="input" list={listId} value={value} onChange={(e) => set(e.target.value)} spellCheck={false} aria-label={label} />
+      <input className="input" list={listId} value={value} placeholder="First match" onChange={(e) => set(e.target.value)} spellCheck={false} aria-label={label} />
       <span className="hint">{hint}</span>
     </label>
   );
@@ -215,8 +215,8 @@ export default function ShooterPage() {
   const [table, setTable] = usePersistentConfig<ShotTableWidgetConfig>('kinetic.shooter.shotTable', SHOT_TABLE_DEFAULTS);
   const [tuner, setTuner] = usePersistentConfig<TunerConfig>('kinetic.shooter.flywheel', FLYWHEEL_DEFAULTS);
   const [traj, setTraj] = usePersistentConfig<TrajectoryConfig>('kinetic.shooter.trajectory', TRAJECTORY_DEFAULTS);
-  const [tunerOpMode, setTunerOpMode] = usePersistentState<string>('kinetic.shooter.tunerOpMode', 'Shooter Tuner');
-  const [diagOpMode, setDiagOpMode] = usePersistentState<string>('kinetic.shooter.diagOpMode', 'Limelight Diagnostic');
+  const [tunerOpMode, setTunerOpMode] = usePersistentState<string>('kinetic.shooter.tunerOpMode', '');
+  const [diagOpMode, setDiagOpMode] = usePersistentState<string>('kinetic.shooter.diagOpMode', '');
   const [showAll, setShowAll] = usePersistentState<boolean>(SHOW_ALL_KEY, false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [readoutOpen, setReadoutOpen] = useState(false);
@@ -365,7 +365,7 @@ export default function ShooterPage() {
 
             {showTable && (
               <Panel icon="clipboard" title="Shot session" sub="Record, tape, and export the shots of the day" className="sp-span-all">
-                <ShotSession tableConfig={table} pack={seasonPack} match={practiceLink} alliance={practiceAlliance ?? undefined} />
+                <ShotSession tableConfig={table} dipBand={{ frac: tuner.bandFrac, floor: tuner.bandFloor }} pack={seasonPack} match={practiceLink} alliance={practiceAlliance ?? undefined} />
               </Panel>
             )}
 

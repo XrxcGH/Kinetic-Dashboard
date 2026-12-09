@@ -20,12 +20,12 @@ const nearVec = (a, b, tol = EPS, msg = '') => {
 };
 const angleNear = (a, b, tol = EPS, msg = '') => near(wrapRad(a - b), 0, tol, msg);
 
-// Hand values: the red start pose of verified.md (Pedro 57.924, 9.77, heading -90 deg), as also used by frames.test.mjs.
-// World X = (57.924 - 70.674) * 0.0254 = -0.32385; Z = -(9.77 - 70.674) * 0.0254 = 1.5469616; yaw = -pi/2.
-// The same pose in the ftc frame: (S/2 - y, x - S/2) = (60.904, -12.75), heading -90 + 90 = 0 deg.
-const RED_START_PEDRO = { x: 57.924, y: 9.77, heading: -Math.PI / 2 };
-const RED_START_FTC = { x: 60.904, y: -12.75, heading: 0 };
-const RED_START_WORLD = [-0.32385, 0, 1.5469616];
+// Hand values: the red start pose (Pedro 57.924, 9.0, heading -90 deg), as also used by frames.test.mjs.
+// World X = (57.924 - 70.674) * 0.0254 = -0.32385; Z = -(9.0 - 70.674) * 0.0254 = 1.5665196; yaw = -pi/2.
+// The same pose in the ftc frame: (S/2 - y, x - S/2) = (61.674, -12.75), heading -90 + 90 = 0 deg.
+const RED_START_PEDRO = { x: 57.924, y: 9.0, heading: -Math.PI / 2 };
+const RED_START_FTC = { x: 61.674, y: -12.75, heading: 0 };
+const RED_START_WORLD = [-0.32385, 0, 1.5665196];
 
 test('units: inches to meters and back', () => {
   assert.equal(WORLD_PER_INCH, 0.0254);
@@ -60,11 +60,11 @@ test('ftc frame: the same physical pose, given in ftc numbers, lands at the same
   near(w.yaw, -Math.PI / 2, 1e-12, 'yaw');
 });
 
-test('a raised point: the camera of frames.test.mjs (Pedro 57.924, 13.425, 14.25) in the world', () => {
-  // X = -12.75 * 0.0254; Y = 14.25 * 0.0254 = 0.36195; Z = 57.249 * 0.0254 = 1.4541246.
-  nearVec(pedroToWorld(S, [57.924, 13.425, 14.25]), [-0.32385, 0.36195, 1.4541246], 1e-9);
-  const [fx, fy] = pedroPointToFrame('ftc', S, 57.924, 13.425);
-  nearVec(frameToWorld('ftc', S, [fx, fy, 14.25]), [-0.32385, 0.36195, 1.4541246], 1e-9);
+test('a raised point: the camera of frames.test.mjs (Pedro 57.924, 13.0, 12) in the world', () => {
+  // X = -12.75 * 0.0254; Y = 12 * 0.0254 = 0.3048; Z = 57.674 * 0.0254 = 1.4649196.
+  nearVec(pedroToWorld(S, [57.924, 13.0, 12]), [-0.32385, 0.3048, 1.4649196], 1e-9);
+  const [fx, fy] = pedroPointToFrame('ftc', S, 57.924, 13.0);
+  nearVec(frameToWorld('ftc', S, [fx, fy, 12]), [-0.32385, 0.3048, 1.4649196], 1e-9);
 });
 
 test('axes: Pedro +x is world +X, Pedro +y is world -Z (away from the audience), z is world +Y', () => {
@@ -95,7 +95,7 @@ test('a heading of h in Pedro faces world (cos h, 0, -sin h); worldYawOf reads i
 // Deterministic sample poses and points (no Math.random, so a failure always reproduces).
 const SAMPLES = [
   { x: 0, y: 0, heading: 0, z: 0 },
-  { x: 57.924, y: 9.77, heading: -Math.PI / 2, z: 0 },
+  { x: 57.924, y: 9.0, heading: -Math.PI / 2, z: 0 },
   { x: 120.5, y: 33.25, heading: 2.75, z: 14.25 },
   { x: -40.1, y: 61.3, heading: -3.1, z: 4 },
   { x: 70.674, y: 70.674, heading: Math.PI, z: 43.95 },

@@ -8,8 +8,10 @@ import {
   MEGATAG_STALE_MS,
   cameraPoseStale,
   isZeroPose,
+  megaTagEmptyState,
   megaTagTopics,
   LABEL_H,
+  sendsAimOnly,
   newErrorSamples,
   placeMapLabels,
   poseErrorIn,
@@ -298,4 +300,51 @@ test('map labels: next to their markers, inside the map, never over another labe
   assert.ok(edge.left + 40 <= 398);
   // no room at all: left out
   assert.deepEqual(placeMapLabels([{ x: 10, y: 10, w: 500, prefer: 0 }], 40), [null]);
+});
+
+// ------------------------------------------------------------------------------------------------ empty state
+
+test('no camera pose, but the robot aims from tx and ty: the empty state says so', () => {
+  const aim = topics([
+    ['Field/Robot', 'pose', { frame: 'pedro' }],
+    ['Limelight/tx', 'double', { role: 'tx', group: 'Limelight' }],
+    ['Limelight/ty', 'double', { role: 'ty', group: 'Limelight' }],
+    ['Limelight/valid', 'boolean', { role: 'visionValid', group: 'Limelight' }],
+  ]);
+  const found = megaTagTopics(aim);
+  assert.equal(found.main, undefined);
+  assert.deepEqual(found.alts, []);
+  assert.ok(sendsAimOnly(aim));
+  const e = megaTagEmptyState(aim);
+  assert.equal(e.aimOnly, true);
+  assert.equal(e.title, 'No MegaTag pose from the robot');
+  assert.match(e.hint, /tx and ty/);
+  assert.match(e.hint, /role visionPose/);
+  assert.match(e.hint, /Limelight adapter/);
+});
+
+test('older robot code with plain Limelight names (no roles) also counts as aiming only', () => {
+  const old = topics([
+    ['Limelight/tx', 'double'],
+    ['Limelight/ty', 'double'],
+  ]);
+  assert.ok(sendsAimOnly(old));
+  assert.equal(megaTagEmptyState(old).aimOnly, true);
+});
+
+test('no camera values at all: the empty state waits for an OpMode that sends the pose', () => {
+  const none = topics([['Field/Robot', 'pose', { frame: 'pedro' }]]);
+  assert.equal(sendsAimOnly(none), false);
+  const e = megaTagEmptyState(none);
+  assert.equal(e.aimOnly, false);
+  assert.match(e.hint, /Start an OpMode/);
+  assert.doesNotMatch(e.hint, /tx and ty/);
+});
+
+test('the empty-state copy: sentence case, American English, no dashes or team names', () => {
+  for (const t of [megaTagEmptyState({}), megaTagEmptyState(topics([['Limelight/tx', 'double']]))]) {
+    assert.match(t.title, /^[A-Z][^.]*[a-z]$/);
+    assert.match(t.hint, /^[A-Z].*\.$/);
+    assert.doesNotMatch(`${t.title} ${t.hint}`, /[–—]|colour|centre|team \d+/i);
+  }
 });

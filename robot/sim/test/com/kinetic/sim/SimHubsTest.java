@@ -4,7 +4,7 @@ import com.kinetic.core.DeviceInfo;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.Topic;
 import com.kinetic.core.TopicStore;
-import com.kinetic.sim.BioBuzzConstants.Hardware;
+import com.kinetic.sim.DemoConstants.Hardware;
 
 import org.junit.Test;
 
@@ -66,8 +66,8 @@ public class SimHubsTest {
     @Test
     public void defaultDevicesKeepTheirOrderAndGainHubIdentity() {
         List<DeviceInfo> l = sim(2).devices();
-        assertEquals(Arrays.asList("frontLeft", "backLeft", "frontRight", "backRight", "flywheel", "intakeMotor", "feeder",
-                "servoLeft", "servoRight", "pinpoint", "limelight", "imu", CH, EH, "Control Hub voltage"), names(l));
+        assertEquals(Arrays.asList("frontLeft", "backLeft", "frontRight", "backRight", "flywheel", "intake", "feedServo",
+                "intakeLeft", "intakeRight", "pinpoint", "limelight", "imu", CH, EH, "Control Hub voltage"), names(l));
         Map<String, Object> ch = find(l, CH).hub;
         assertEquals(173, ch.get("address"));
         assertEquals(true, ch.get("parent"));
@@ -80,8 +80,8 @@ public class SimHubsTest {
         assertEquals("RS485; module 2", find(l, EH).connection);
         assertEquals(CH, find(l, "frontLeft").hubName);
         assertEquals(EH, find(l, "flywheel").hubName);
-        assertEquals(EH, find(l, "intakeMotor").hubName);
-        assertEquals(CH, find(l, "feeder").hubName);
+        assertEquals(EH, find(l, Hardware.INTAKE_MOTOR).hubName);
+        assertEquals(CH, find(l, Hardware.FEEDER).hubName);
         assertNull("sensors carry no hubName", find(l, "imu").hubName);
         assertNull(find(l, "Control Hub voltage").hub);
         // the JSON carries both new fields
@@ -221,7 +221,7 @@ public class SimHubsTest {
         assertEquals(12.05, h.readings[1][KineticSim.SimHubs.CUR_A], 1e-3);
         // the per-device monitor reads 12 A too
         s.sampleHardware(KineticCore.get(), true);
-        Object v = topic("HW/intakeMotor/current").value();
+        Object v = topic("HW/" + Hardware.INTAKE_MOTOR + "/current").value();
         assertEquals(12, (Double) v, 0.1);
     }
 
@@ -342,9 +342,9 @@ public class SimHubsTest {
             assertEquals(1, files.length);
             assertEquals(KineticSim.MATCH_LOG_NAME, files[0].getName());
             String text = new String(Files.readAllBytes(files[0].toPath()), "UTF-8");
-            assertTrue(text, text.contains(" I/opmode: Manual TeleOp: INIT\n"));
-            assertTrue(text, text.contains(" I/opmode: Manual TeleOp: RUNNING\n"));
-            assertTrue(text, text.contains(" I/opmode: Manual TeleOp: STOPPED\n"));
+            assertTrue(text, text.contains(" I/opmode: " + KineticSim.TELEOP + ": INIT\n"));
+            assertTrue(text, text.contains(" I/opmode: " + KineticSim.TELEOP + ": RUNNING\n"));
+            assertTrue(text, text.contains(" I/opmode: " + KineticSim.TELEOP + ": STOPPED\n"));
             assertTrue(text, text.contains("made up by the Kinetic simulator"));
             // a second run keeps what is there
             FileOutputStream o = new FileOutputStream(files[0]);

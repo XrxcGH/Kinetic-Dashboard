@@ -5,7 +5,9 @@
 // (forward, left, and turn, from the wheels) is an arrow from the center and a small table.  Commanded is a solid line
 // with a filled head and Measured a dashed line with an open head, each named in the text legend, so the two never
 // differ by color alone.  A wheel that keeps turning against its command gets a mark and a "risk of a reversed motor"
-// hint (never a verdict).  Wheels are found by role first and then through the hardware monitor, like the Mecanum card
+// hint (never a verdict).  A robot that sends wheel powers but no wheel speed gets the power mode: the commanded arrows
+// alone, centered on each wheel, one legend row, the Commanded column only, and a note that says why (vectorMode); the
+// card switches back as soon as a measured value arrives.  Wheels are found by role first and then through the hardware monitor, like the Mecanum card
 // (wheelVectors.ts, which uses mecanumTopics.ts read-only).  Reduced motion: nothing here animates; the drawing only
 // redraws at the widget's update period.  It sends nothing to the robot (competition mode, R704).
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -23,12 +25,15 @@ import {
   chassisResultant,
   growLargest,
   missingNote,
+  POWER_ONLY_ADVICE,
+  POWER_ONLY_NOTE,
   resultantText,
   reversedAdvice,
   reversedHint,
   reversedWheels,
   scaleValues,
   sustain,
+  vectorMode,
   velocityScale,
   wheelName,
   wheelsOf,
@@ -144,7 +149,7 @@ type Resultant = ReturnType<typeof chassisResultant>;
 
 /** The chassis resultant as a small table: one row per component, Commanded and Measured side by side (narrow enough
  * for the 4-column card). */
-function ResultantTable({ commanded, measured }: { commanded: Resultant; measured: Resultant }) {
+function ResultantTable({ commanded, measured, powerOnly }: { commanded: Resultant; measured: Resultant; powerOnly: boolean }) {
   const rows: { label: string; title?: string; pick(r: NonNullable<Resultant>): number }[] = [
     { label: 'Forward', pick: (r) => r.vx },
     { label: 'Left', title: 'Positive = to the left', pick: (r) => r.vy },
@@ -154,7 +159,9 @@ function ResultantTable({ commanded, measured }: { commanded: Resultant; measure
   return (
     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, lineHeight: 1.35, color: 'var(--text, #f5f1fb)' }}>
       <caption className="sr-only">
-        Chassis resultant from the wheels: forward, left, and turn left (counterclockwise). Commanded is in power; measured is a share of full length.
+        {powerOnly
+          ? 'Chassis resultant from the commanded wheel powers: forward, left, and turn left (counterclockwise).'
+          : 'Chassis resultant from the wheels: forward, left, and turn left (counterclockwise). Commanded is in power; measured is a share of full length.'}
       </caption>
       <thead>
         <tr>
@@ -164,9 +171,11 @@ function ResultantTable({ commanded, measured }: { commanded: Resultant; measure
           <th scope="col" style={headStyle}>
             Commanded
           </th>
-          <th scope="col" style={headStyle}>
-            Measured
-          </th>
+          {!powerOnly && (
+            <th scope="col" style={headStyle}>
+              Measured
+            </th>
+          )}
         </tr>
       </thead>
       <tbody>
@@ -176,7 +185,7 @@ function ResultantTable({ commanded, measured }: { commanded: Resultant; measure
               {row.label}
             </th>
             {cell(commanded, row.pick)}
-            {cell(measured, row.pick)}
+            {!powerOnly && cell(measured, row.pick)}
           </tr>
         ))}
       </tbody>
@@ -240,12 +249,14 @@ export function WheelVectorsView({ width, height }: { width?: number; height?: n
   const hasCmd = ids.some((w) => cmd[w] != null);
   const hasMeas = ids.some((w) => meas[w] != null);
   const known = hasCmd || hasMeas;
+  // No wheel speed from the robot: the commanded power alone, labeled as such (switches back when a speed arrives).
+  const powerOnly = vectorMode(found, hasMeas) === 'power';
   const cmdR = chassisResultant(kind, cmd);
   const measR = chassisResultant(kind, measScaled);
   const missing = missingNote(
     kind,
     ids.filter((w) => !found?.commanded[w]),
-    ids.filter((w) => !found?.measured[w]),
+    powerOnly ? [] : ids.filter((w) => !found?.measured[w]),
   );
 
   // Layout: the picture takes what is left after the legend, the table, and the hint (the extras go first when short).
@@ -259,11 +270,17 @@ export function WheelVectorsView({ width, height }: { width?: number; height?: n
       ? `full length ${speedText(scale, units)} (${rule === 'unitsMax' ? "the units' max" : 'fastest seen'})`
       : 'full length = the fastest wheel seen (none moving yet)';
 
-  const label = known
-    ? `${kind === 'tank' ? 'Tank' : 'Mecanum'} drive wheel vectors. ${ids
-        .map((w) => `${wheelName(w)}: commanded ${cmd[w] == null ? 'unknown' : cmd[w]!.toFixed(2)}, measured ${meas[w] == null ? 'unknown' : speedText(meas[w]!, units)}`)
-        .join('; ')}. Chassis commanded ${resultantText(cmdR)}; measured, scaled, ${resultantText(measR)}.`
-    : 'Wheel vectors: no wheel data yet.';
+  const drive = kind === 'tank' ? 'Tank' : 'Mecanum';
+  const cmdWord = (w: WheelId) => (cmd[w] == null ? 'unknown' : cmd[w]!.toFixed(2));
+  const label = !known
+    ? 'Wheel vectors: no wheel data yet.'
+    : powerOnly
+      ? `${drive} drive wheel vectors from commanded power; the robot sends no wheel speed. ${ids
+          .map((w) => `${wheelName(w)}: commanded ${cmdWord(w)}`)
+          .join('; ')}. Chassis commanded ${resultantText(cmdR)}.`
+      : `${drive} drive wheel vectors. ${ids
+          .map((w) => `${wheelName(w)}: commanded ${cmdWord(w)}, measured ${meas[w] == null ? 'unknown' : speedText(meas[w]!, units)}`)
+          .join('; ')}. Chassis commanded ${resultantText(cmdR)}; measured, scaled, ${resultantText(measR)}.`;
 
   // Why there is no picture yet (drawn over the faint robot outline): the Mecanum card's states.
   let state: ReactNode = null;
@@ -330,7 +347,7 @@ export function WheelVectorsView({ width, height }: { width?: number; height?: n
             <line x1={CX} y1={CY} x2={CX + cmdChassis[0]} y2={CY + cmdChassis[1]} className="sp-mec-halo" />
           )}
           {known && cmdChassis && <Arrow x={CX} y={CY} dx={cmdChassis[0]} dy={cmdChassis[1]} measured={false} width={7} />}
-          {known && measChassis && <Arrow x={CX} y={CY} dx={measChassis[0]} dy={measChassis[1]} measured width={3.5} />}
+          {known && !powerOnly && measChassis && <Arrow x={CX} y={CY} dx={measChassis[0]} dy={measChassis[1]} measured width={3.5} />}
           {/* wheel arrows: commanded under measured */}
           {known &&
             ids.map((w) => {
@@ -341,16 +358,21 @@ export function WheelVectorsView({ width, height }: { width?: number; height?: n
               const [mdx, mdy] = m == null ? [0, 0] : toScreen(wheelVector(kind, w, m), wheelLen);
               // the wheel's axis on screen, and its normal: commanded on one side of the axis, measured on the other
               const [ax, ay] = toScreen(wheelVector(kind, w, 1), 1);
-              const nx = -ay * SPLIT;
-              const ny = ax * SPLIT;
+              // power mode: the commanded arrow alone, on the axis
+              const nx = powerOnly ? 0 : -ay * SPLIT;
+              const ny = powerOnly ? 0 : ax * SPLIT;
               const bad = flagged.includes(w);
               const left = w === 'fl' || w === 'bl' || w === 'l';
               const markX = kind === 'tank' ? (left ? x - 18 : x + 18) : left ? x - 25 : x + 25;
               return (
                 <g key={`a-${w}`}>
-                  <title>{`${wheelName(w)}: commanded ${c == null ? 'unknown' : c.toFixed(2)}, measured ${meas[w] == null ? 'unknown' : speedText(meas[w]!, units)}`}</title>
+                  <title>
+                    {powerOnly
+                      ? `${wheelName(w)}: commanded power ${cmdWord(w)}`
+                      : `${wheelName(w)}: commanded ${cmdWord(w)}, measured ${meas[w] == null ? 'unknown' : speedText(meas[w]!, units)}`}
+                  </title>
                   <Arrow x={x - nx} y={y - ny} dx={cdx} dy={cdy} measured={false} width={6} />
-                  <Arrow x={x + nx} y={y + ny} dx={mdx} dy={mdy} measured width={3} />
+                  {!powerOnly && <Arrow x={x + nx} y={y + ny} dx={mdx} dy={mdy} measured width={3} />}
                   {bad && (
                     <text className="sp-mec-value bad" x={markX} y={y + 6} textAnchor={left ? 'end' : 'start'}>
                       ✕
@@ -376,21 +398,32 @@ export function WheelVectorsView({ width, height }: { width?: number; height?: n
               )}
             </span>
           </div>
-          <div style={legendRow}>
-            <LineSample measured />
-            <span style={legendText} title={fullLegend ? undefined : `Measured velocity, ${scaleWords}`}>
-              {fullLegend ? (
-                `Measured velocity, ${scaleWords}`
-              ) : (
-                <>
-                  Measured<span className="sr-only"> velocity, {scaleWords}</span>
-                </>
-              )}
-            </span>
-          </div>
+          {!powerOnly && (
+            <div style={legendRow}>
+              <LineSample measured />
+              <span style={legendText} title={fullLegend ? undefined : `Measured velocity, ${scaleWords}`}>
+                {fullLegend ? (
+                  `Measured velocity, ${scaleWords}`
+                ) : (
+                  <>
+                    Measured<span className="sr-only"> velocity, {scaleWords}</span>
+                  </>
+                )}
+              </span>
+            </div>
+          )}
         </div>
       )}
-      {known && showTable && <ResultantTable commanded={cmdR} measured={measR} />}
+      {known && powerOnly && (
+        <div className="sp-note" title={showAdvice ? undefined : POWER_ONLY_ADVICE}>
+          <span aria-hidden>ⓘ</span>
+          <span>
+            {POWER_ONLY_NOTE}
+            {showAdvice ? ` ${POWER_ONLY_ADVICE}` : <span className="sr-only"> {POWER_ONLY_ADVICE}</span>}
+          </span>
+        </div>
+      )}
+      {known && showTable && <ResultantTable commanded={cmdR} measured={measR} powerOnly={powerOnly} />}
       {known && hint && (
         <div className="sp-warn" role="status" title={showAdvice ? undefined : reversedAdvice(flagged.length)}>
           <span aria-hidden>⚠</span>
@@ -419,7 +452,7 @@ export const wheelVectorsWidget: WidgetDefinition<Record<string, never>> = {
   name: 'Wheel vectors',
   category: 'Robot',
   description:
-    "Commanded and measured wheel vectors on a robot outline (mecanum or tank) with the chassis resultant, and a hint when a wheel turns against its command.",
+    'Commanded and measured wheel vectors on a robot outline (mecanum or tank) with the chassis resultant, and a hint when a wheel turns against its command; commanded power alone when the robot sends no wheel speed.',
   defaultSize: { w: 4, h: 7 },
   minSize: { w: 4, h: 4 },
   icon: '🧭',

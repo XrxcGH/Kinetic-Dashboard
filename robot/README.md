@@ -38,7 +38,7 @@ robot/
 4. Optional: register your constants classes for live tuning. Every Kinetic call works before the server starts, so
    any of these places is fine:
    ```java
-   public final class DashboardSetup {
+   public final class KineticSetup {
        @OnCreateEventLoop
        public static void setup(Context context, FtcEventLoop eventLoop) {
            Kinetic.tunables(MyConstants.class);   // nested classes are included
@@ -297,9 +297,9 @@ code reads. See "The gamepad monitor" in [`docs/robot-api.md`](../docs/robot-api
 
 Runs the same server on your laptop with fake OpModes, physics, telemetry, a fake Limelight stream, tunables, and
 devices, so the desktop app can be tested without a robot. It plays a demo shooter robot for the 2026-27 BIOBUZZ season
-(its OpModes, the `BioBuzzConstants` tunables, a shooter, a Limelight, Pedro Pathing autos, and the Pedro field frame;
-[Example: team 38063's robot](../docs/examples/team-38063.md) shows the real robot code it is modeled on). None of that
-is required on your robot.
+(its demo OpModes, the `DemoConstants` tunables, a shooter, a Limelight, Pedro Pathing autos, and the Pedro field
+frame). None of that is required on your robot. For one real team's integration, see
+[Example: team 38063's robot](../docs/examples/team-38063.md).
 
 ```powershell
 robot\sim\run-sim.ps1                       # Windows
@@ -330,9 +330,10 @@ a `PARAMS`-style constants object (the Tunables groups `DemoParams.PARAMS` and i
 change the simulated mechanism when you edit them in the app; a command scheduler that cycles through commands
 (`Commands/Running` and `Commands/Event`); and two FTCLib-shaped named commands (one in direct mode, one in proxy mode)
 with the auto "Interop demo" that runs both from the "Kinetic Auto" OpMode, written once into the Auto Builder files and
-never replaced. The Auto Builder shows both commands with an FTCLib badge. The flag also gives the Autonomous "Auto Route
-Picker" an `autoTransition` of "Manual TeleOp", so the OpMode runner shows "then TeleOp: Manual TeleOp". The classes are
-written from scratch for the simulator: they copy nothing from the real libraries and use no team, robot, or season names.
+never replaced. The Auto Builder shows both commands with an FTCLib badge. The flag also gives the Autonomous "Route
+Chooser Auto" an `autoTransition` of "Driver TeleOp", so the OpMode runner shows "then TeleOp: Driver TeleOp". The
+classes are written from scratch for the simulator: they copy nothing from the real libraries and use no team, robot, or
+season names.
 
 **Simulated camera.** The demo Limelight always publishes more than the basic Limelight values: through its vision handle it
 sends the per-detection arrays under `Limelight/det/` (`id`, `x`, `y`, `z`, `yaw`, `pitch`, `roll`, and `margin`, in the

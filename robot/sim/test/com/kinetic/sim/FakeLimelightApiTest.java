@@ -4,7 +4,7 @@ import com.kinetic.core.Json;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.LimelightApi;
 import com.kinetic.core.TopicStore;
-import com.kinetic.sim.BioBuzzConstants.Hardware;
+import com.kinetic.sim.DemoConstants.Hardware;
 
 import org.junit.After;
 import org.junit.Before;

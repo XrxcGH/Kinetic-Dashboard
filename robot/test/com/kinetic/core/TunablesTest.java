@@ -139,7 +139,7 @@ public class TunablesTest {
 
         Map<String, Object> f = t.fieldJson("TunFixtureA.TABLE");
         assertEquals(true, f.get("modified"));
-        assertEquals("[[30,1150],[39,1200]]", Json.write(f.get("defaultValue")));
+        assertEquals("[[24,1000],[36,1150]]", Json.write(f.get("defaultValue")));
     }
 
     private static void expectError(Tunables t, String id, Object v, String fragment) {
@@ -184,23 +184,23 @@ public class TunablesTest {
         assertEquals(false, t.fieldJson("TunFixtureB.KP").get("saved"));
 
         // "restart": put compiled defaults back, register again in a new core -> saved overrides are applied
-        TunFixtureB.SPEED = 1200;
-        TunFixtureB.TABLE[0][0] = 30;
-        TunFixtureB.TABLE[0][1] = 1150;
+        TunFixtureB.SPEED = 1150;
+        TunFixtureB.TABLE[0][0] = 24;
+        TunFixtureB.TABLE[0][1] = 1000;
         KineticCore core2 = new KineticCore();
         core2.tunables().setStorageDir(dir);
         core2.tunables().register(TunFixtureB.class);
         assertEquals(1500, TunFixtureB.SPEED);
         assertArrayEquals(new double[]{1, 9}, TunFixtureB.TABLE[0], 0);
         Map<String, Object> f = core2.tunables().fieldJson("TunFixtureB.SPEED");
-        assertEquals(1200L, Json.parse(Json.write(f.get("defaultValue"))));
+        assertEquals(1150L, Json.parse(Json.write(f.get("defaultValue"))));
         assertEquals(true, f.get("saved"));
         assertEquals(true, f.get("modified"));
 
         // revert all
         core2.tunables().revert(null);
-        assertEquals(1200, TunFixtureB.SPEED);
-        assertArrayEquals(new double[]{30, 1150}, TunFixtureB.TABLE[0], 0);
+        assertEquals(1150, TunFixtureB.SPEED);
+        assertArrayEquals(new double[]{24, 1000}, TunFixtureB.TABLE[0], 0);
         assertTrue(Json.parseObject(Tunables.readFile(new File(dir, Tunables.FILE_NAME))).isEmpty());
         assertEquals(0, core2.tunables().savedActiveCount());
     }

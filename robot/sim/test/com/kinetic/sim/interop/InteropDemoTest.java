@@ -195,8 +195,8 @@ public class InteropDemoTest {
 
     @Test
     public void oneDemoAutonomousGetsTheAutoTransition() {
-        OpModeInfo tele = new OpModeInfo(InteropDemo.THEN_TELEOP, "0 Competition", "TELEOP", "ANDROID_STUDIO");
-        OpModeInfo auto = new OpModeInfo(InteropDemo.AUTO, "2 Autonomous", "AUTONOMOUS", "ANDROID_STUDIO");
+        OpModeInfo tele = new OpModeInfo(InteropDemo.THEN_TELEOP, "Competition", "TELEOP", "ANDROID_STUDIO");
+        OpModeInfo auto = new OpModeInfo(InteropDemo.AUTO, "Autonomous", "AUTONOMOUS", "ANDROID_STUDIO");
         OpModeInfo other = new OpModeInfo("Other Auto", "", "AUTONOMOUS", "ANDROID_STUDIO");
         List<OpModeInfo> in = Arrays.asList(tele, auto, other);
         List<OpModeInfo> out = InteropDemo.withAutoTransition(in);
@@ -205,14 +205,14 @@ public class InteropDemoTest {
         assertSame(other, out.get(2));
         OpModeInfo a = out.get(1);
         assertEquals(InteropDemo.AUTO, a.name);
-        assertEquals("2 Autonomous", a.group);
+        assertEquals("Autonomous", a.group);
         assertEquals("AUTONOMOUS", a.flavor);
         assertEquals("ANDROID_STUDIO", a.source);
         assertEquals(InteropDemo.THEN_TELEOP, a.autoTransition);
         assertNull("the input list is not changed", in.get(1).autoTransition);
         StringBuilder sb = new StringBuilder();
         a.writeJson(sb);
-        assertTrue(sb.toString(), sb.toString().contains("\"autoTransition\":\"Manual TeleOp\""));
+        assertTrue(sb.toString(), sb.toString().contains("\"autoTransition\":\"" + InteropDemo.THEN_TELEOP + "\""));
     }
 
     // ------------------------------------------------------------------------------------------------ DemoPacket

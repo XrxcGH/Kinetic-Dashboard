@@ -860,3 +860,18 @@
   flex: none;
   margin-top: 2px;
 }
+
+/* ------------------------------------------------------------------ connect over: USB devices (ConnectOver.tsx) */
+.settings-usb {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  width: 100%;
+  min-width: 0;
+}
+.settings-usb-devices .settings-preset-addr {
+  overflow-wrap: anywhere;
+}
+.settings-usb-devices .settings-preset[aria-disabled='true'] {
+  cursor: not-allowed;
+}
