@@ -19,7 +19,9 @@
 // the file size is above 70 percent of the free memory, the job answers confirmMemory and reads nothing until the
 // caller sends allowLowMemory. The raw mesh goes into the cache; the answer is the prepared and simplified model's
 // summary. Reprocess simplifies a cached raw mesh again. Export simplifies it, writes the GLB (shared/cad/glbWrite.ts)
-// and robot3d.json into destDir (an existing robot3d.json keeps its POIs and components), and answers the paths. The
+// and robot3d.json into destDir (an existing robot3d.json keeps its POIs and components), and answers the paths. Its
+// alignment is alignModel's (shared/cad/align.ts) on the cached model: with the align step's choices when the options
+// carry them (CadExportOptions.alignment, item 8 S16), else the default (exportAlignInput). The
 // alignment and GLB modules load only for an export: glTF Transform's functions pull in sharp (through ndarray-pixels),
 // whose node build cannot load in this CommonJS bundle, so import and reprocess must never evaluate them.
 //
@@ -42,7 +44,9 @@ import { colorToHex, docBBox, docTriangles, MeshFormatError, prepareMeshDoc } fr
 import type { MeshDoc, ResourceMap } from '../../shared/cad/meshDoc.ts';
 import { simplifyDoc } from '../../shared/cad/simplify.ts';
 import type { SimplifyResult } from '../../shared/cad/simplify.ts';
+import type { AlignInput } from '../../shared/cad/align.ts';
 import type {
+  CadExportAlignment,
   CadExportOptions,
   CadExportResult,
   CadImportOptions,
@@ -50,8 +54,8 @@ import type {
   CadProgressEvent,
   CadQuality,
 } from '../../shared/ipc.ts';
-import { emptyRobot3d, parseRobot3d, QUALITY_PRESETS, robot3dToJson } from '../../shared/robot3d.ts';
-import type { PartInfo, Robot3d } from '../../shared/robot3d.ts';
+import { emptyRobot3d, LENGTH_UNITS, parseRobot3d, QUALITY_PRESETS, robot3dToJson, UP_AXES } from '../../shared/robot3d.ts';
+import type { LengthUnits, PartInfo, Robot3d, UpAxis } from '../../shared/robot3d.ts';
 import { INCHES_PER } from '../../shared/robot3dFrames.ts';
 import { writeAtomic } from '../lib/atomicWrite.ts';
 import {
@@ -78,6 +82,7 @@ const BAD_QUALITY = 'Choose Low, Medium, High, or Original quality.';
 const BAD_TRIANGLES = 'The triangle budget must be a whole number of at least 1,000.';
 const IMPORT_FAILED = 'Kinetic could not import this file. Export it again from the CAD program and try again.';
 const EXPORT_FAILED = 'Kinetic could not save the model. Try again, or choose another folder.';
+const BAD_ALIGNMENT = 'The model alignment has a value Kinetic cannot use. Set the alignment again, then save.';
 
 /** The occt-import-js functions this worker relies on. */
 export const OCCT_FUNCTIONS = ['ReadStepFile', 'ReadIgesFile', 'ReadBrepFile'] as const;
@@ -275,6 +280,80 @@ export function checkGlbName(v: unknown): string {
   const name = v.trim();
   if (!/\.glb$/i.test(name) || name.length <= 4 || /[\\/:*?"<>|\0]/.test(name) || name.startsWith('.')) throw new Error(BAD_FILE_NAME);
   return name;
+}
+
+/** The largest floor offset or origin shift an alignment may carry (inches): far past any FTC robot. */
+export const MAX_ALIGN_SHIFT_IN = 1000;
+
+const finiteIn = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= MAX_ALIGN_SHIFT_IN;
+
+function planOffsetArg(v: unknown): { xIn: number; yIn: number } | null | undefined {
+  if (v === undefined || v === null) return v;
+  const o = v as { xIn?: unknown; yIn?: unknown };
+  if (typeof v !== 'object' || !finiteIn(o.xIn) || !finiteIn(o.yIn)) throw new Error(BAD_ALIGNMENT);
+  return { xIn: o.xIn, yIn: o.yIn };
+}
+
+/**
+ * CadExportOptions.alignment, checked (it comes from the renderer): undefined when none was given, else a copy with only
+ * the known choices. A sentence is thrown for a bad value: a unit or up axis Kinetic does not know, a forward that is
+ * neither an axis (+x, -x, +y, -y, +z, -z) nor three numbers that are not all 0, or a shift that is not a number or is
+ * past MAX_ALIGN_SHIFT_IN.
+ */
+export function checkExportAlignment(v: unknown): CadExportAlignment | undefined {
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== 'object' || Array.isArray(v)) throw new Error(BAD_ALIGNMENT);
+  const o = v as Record<string, unknown>;
+  const out: CadExportAlignment = {};
+  if (o.units !== undefined) {
+    if (!(LENGTH_UNITS as readonly unknown[]).includes(o.units)) throw new Error(BAD_ALIGNMENT);
+    out.units = o.units as LengthUnits;
+  }
+  if (o.upAxis !== undefined) {
+    if (!(UP_AXES as readonly unknown[]).includes(o.upAxis)) throw new Error(BAD_ALIGNMENT);
+    out.upAxis = o.upAxis as UpAxis;
+  }
+  if (o.forward !== undefined) {
+    const f = o.forward;
+    if (typeof f === 'string') {
+      if (!/^[+-][xyz]$/.test(f)) throw new Error(BAD_ALIGNMENT);
+      out.forward = f as Extract<AlignInput['forward'], string>;
+    } else if (Array.isArray(f) && f.length === 3 && f.every((n) => typeof n === 'number' && Number.isFinite(n)) && f.some((n) => n !== 0)) {
+      out.forward = [f[0], f[1], f[2]];
+    } else throw new Error(BAD_ALIGNMENT);
+  }
+  if (o.floorOffsetIn !== undefined) {
+    if (!finiteIn(o.floorOffsetIn)) throw new Error(BAD_ALIGNMENT);
+    out.floorOffsetIn = o.floorOffsetIn;
+  }
+  const tracking = planOffsetArg(o.trackingOffset);
+  if (tracking !== undefined) out.trackingOffset = tracking;
+  const center = planOffsetArg(o.centerIn);
+  if (center !== undefined) out.centerIn = center;
+  return out;
+}
+
+/** The parts of shared/cad/align.ts an export's alignment input needs (the module loads only for an export). */
+export type AlignHelpers = Pick<typeof import('../../shared/cad/align.ts'), 'guessUnits' | 'resolveUpAxis'>;
+
+/**
+ * alignModel's input for an export of `raw` (the cached model). With no choices, the default as before: the file's units
+ * (or the size guess against an 18 in frame), the file's up axis (Z when it states none), +X forward, the lowest point
+ * as the floor, and the frame center at the origin. With choices, each one given replaces its default; a forward that
+ * is a direction (a picked face) brings the vertices too, so the box after the turn is exact.
+ */
+export function exportAlignInput(raw: MeshDoc, choice: CadExportAlignment | undefined, align: AlignHelpers): AlignInput {
+  const bbox = docBBox(raw);
+  const upAxis = choice?.upAxis ?? align.resolveUpAxis(raw.upAxis);
+  const units = choice?.units ?? raw.units ?? align.guessUnits(bbox, null, { upAxis }).units;
+  if (!choice) return { bbox, units, upAxis };
+  const input: AlignInput = { bbox, units, upAxis };
+  if (choice.forward !== undefined) input.forward = choice.forward;
+  if (Array.isArray(choice.forward)) input.positions = raw.parts.map((p) => p.positions);
+  if (choice.floorOffsetIn !== undefined) input.floorOffsetIn = choice.floorOffsetIn;
+  if (choice.trackingOffset !== undefined) input.trackingOffset = choice.trackingOffset;
+  if (choice.centerIn !== undefined) input.centerIn = choice.centerIn;
+  return input;
 }
 
 /** A thrown value as one sentence for the import dialog (`kind` picks the fallback sentence). */
@@ -483,6 +562,7 @@ async function exportJob(request: ExportRequest, progress: Progress): Promise<Ca
   const key = cacheKeyArg(request.key);
   const destDir = checkExportFolder(request.destDir);
   const fileName = checkGlbName(exportOptions.fileName);
+  const alignChoice = checkExportAlignment(exportOptions.alignment);
   const glbPath = path.join(destDir, fileName);
   const jsonPath = path.join(destDir, SIDECAR_NAME);
   // An existing sidecar keeps its POIs, components, and name; a damaged one is never overwritten.
@@ -503,10 +583,7 @@ async function exportJob(request: ExportRequest, progress: Progress): Promise<Ca
   // Loaded only for an export: glTF Transform's functions (and what they pull in) stay out of import and reprocess.
   const { alignModel, glbScaleFor, guessUnits, resolveUpAxis } = await import('../../shared/cad/align.ts');
   const { writeGlb } = await import('../../shared/cad/glbWrite.ts');
-  const bbox = docBBox(raw);
-  const upAxis = resolveUpAxis(raw.upAxis);
-  const units = raw.units ?? guessUnits(bbox, null, { upAxis }).units;
-  const { alignment } = alignModel({ bbox, units, upAxis });
+  const { alignment } = alignModel(exportAlignInput(raw, alignChoice, { guessUnits, resolveUpAxis }));
   const glb = await writeGlb(simplified.doc, { compress: exportOptions.compression !== 'none', scale: glbScaleFor(alignment) });
   const parts: PartInfo[] = glb.nodes.map((n) => ({
     name: n.name,
