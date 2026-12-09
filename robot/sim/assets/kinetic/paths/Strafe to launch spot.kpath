@@ -4,7 +4,7 @@
   "folder": "Examples",
   "frame": "pedro",
   "waypoints": [
-    { "anchor": { "x": 57.924, "y": 9.77 }, "prevControl": null, "nextControl": { "x": 57.924, "y": 20 } },
+    { "anchor": { "x": 57.924, "y": 9.0 }, "prevControl": null, "nextControl": { "x": 57.924, "y": 20 } },
     { "anchor": { "x": 30, "y": 30 }, "prevControl": { "x": 42, "y": 30 }, "nextControl": null }
   ],
   "rotationTargets": [],

@@ -42,8 +42,8 @@ const SETS = {
 };
 
 const data = (f1, b1, f2 = f1, b2 = []) => ({
-  mapName: 'Manual TeleOp',
-  opMode: 'Manual TeleOp',
+  mapName: 'Driver TeleOp',
+  opMode: 'Driver TeleOp',
   robotName: 'Test robot',
   pads: { 1: { role: 'Driver', family: f1, bindings: b1 }, 2: { role: 'Operator', family: f2, bindings: b2 } },
 });
@@ -167,8 +167,8 @@ test('sheetSlots and shownBindings: auto shows pad 2 only when it has a label sh
 test('sheetInput: title and subtitle parts, joined with " · " and optional', () => {
   const d = data(FAMILIES.xboxone, [bind('a', 'Shoot')], FAMILIES.dualsense, [bind('b', 'Intake')]);
   const full = sheetInput(opts(), d, CTX);
-  assert.equal(full.title, 'Manual TeleOp controls');
-  assert.equal(full.subtitle, 'Team 12345 Robo Rangers · Test robot · Manual TeleOp · Xbox One / Series and PlayStation DualSense · December 1, 2026');
+  assert.equal(full.title, 'Driver TeleOp controls');
+  assert.equal(full.subtitle, 'Team 12345 Robo Rangers · Test robot · Driver TeleOp · Xbox One / Series and PlayStation DualSense · December 1, 2026');
   const bare = sheetInput(opts({ date: false, familyInSubtitle: false, title: '  Match  day ', robotLine: 'Practice bot' }), { ...d, robotName: null }, { team: '', date: CTX.date });
   assert.equal(bare.title, 'Match day');
   assert.equal(bare.subtitle, 'Practice bot');
@@ -199,8 +199,8 @@ test('modeText, legendText, and tableOrder', () => {
 });
 
 test('file names are sanitized', () => {
-  assert.equal(sheetFileName('Manual TeleOp controls', 'Team 12345 Robo Rangers'), 'Manual TeleOp controls - Team 12345 Robo Rangers.png');
-  assert.equal(sheetFileName('Manual TeleOp controls', ''), 'Manual TeleOp controls.png');
+  assert.equal(sheetFileName('Driver TeleOp controls', 'Team 12345 Robo Rangers'), 'Driver TeleOp controls - Team 12345 Robo Rangers.png');
+  assert.equal(sheetFileName('Driver TeleOp controls', ''), 'Driver TeleOp controls.png');
   const odd = sheetFileName('a/b:c*?"<>|..\\d', 'Team 1');
   assert.ok(!/[<>:"/\\|?*]/.test(odd), odd);
   assert.ok(!odd.includes('..'), odd);

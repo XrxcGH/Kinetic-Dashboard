@@ -371,7 +371,7 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
   );
 }
 
-/** A route plan's short value text ("7 steps · Self anchor, shoot, park") instead of its JSON (parse is cached). */
+/** A route plan's short value text ("7 steps · Shoot and park") instead of its JSON (parse is cached). */
 function routeValueText(value: unknown): string {
   const plan = parseRoutePlan(value);
   if (!plan) return 'No plan';

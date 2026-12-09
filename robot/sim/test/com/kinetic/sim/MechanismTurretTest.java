@@ -4,7 +4,7 @@ import com.kinetic.Kinetic;
 import com.kinetic.core.DeviceInfo;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.Topic;
-import com.kinetic.sim.BioBuzzConstants.Hardware;
+import com.kinetic.sim.DemoConstants.Hardware;
 import com.kinetic.sim.physics.MotorModel;
 import com.kinetic.sim.physics.SimMotor;
 
@@ -163,7 +163,7 @@ public class MechanismTurretTest {
         mech.mechRig.setUpTopics();
         mech.simHubs.readToggles();
         KineticSim.SimOpModeControl ops = mech.new SimOpModeControl();
-        ops.init("Manual TeleOp");
+        ops.init(KineticSim.TELEOP);
         mech.step(0);
         ops.start();
         for (int tick = 1; tick < 100; tick++) mech.step(tick);

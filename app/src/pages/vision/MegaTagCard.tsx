@@ -1,7 +1,9 @@
 // The Vision page's MegaTag card (VISION-TOOLS-SPEC §4.5; item 7c plan S14): a field mini-map with the MegaTag 1,
 // MegaTag 2, odometry, and (when the robot has one) fused poses, each with a text label and its own marker shape, and a
 // time chart of each pose's position error against odometry.  It says "MegaTag 2 needs the robot heading every frame"
-// when MegaTag 2 is missing while MegaTag 1 publishes.  The topics, frames, the stale rule, and the error math live in
+// when MegaTag 2 is missing while MegaTag 1 publishes.  With no camera pose from the robot (for example robot code that
+// aims from tx and ty alone), the card says why and what sends one, with Show me how (slotHelp.ts CARD_HELP.megaTag,
+// megaTag.ts megaTagEmptyState).  The topics, frames, the stale rule, and the error math live in
 // megaTag.ts (pure); the error lines are laptop series in robot/history.ts, added while the card is on screen.
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { robotNowMs, useRobot } from '../../robot/store';
@@ -11,6 +13,7 @@ import { useFieldAppDefaults } from '../../lib/appSettings';
 import { useBoxSize } from '../../components/diag/useBoxSize';
 import { InlineState, PanelCard } from '../../components/panelKit';
 import { Callout } from '../../components/pageKit';
+import { SlotHelpDialog } from '../../dashboard/SlotHelpDialog';
 import { TimeChart, type ChartSeries } from '../../widgets/basic/TimeChart';
 import { fieldSizeOf, resolveFieldConfig, tilesOf } from '../../widgets/special/fieldConfig';
 import {
@@ -18,6 +21,7 @@ import {
   LABEL_BASELINE,
   MEGATAG_STALE_MS,
   SLOT_SHORT,
+  megaTagEmptyState,
   megaTagTopics,
   newErrorSamples,
   placeMapLabels,
@@ -267,6 +271,7 @@ export default function MegaTagCard() {
   const tiles = tilesOf(field);
   const frame = field.frame;
   const [near, setNear] = useState(true);
+  const [help, setHelp] = useState(false);
 
   const read = useRef((s: Parameters<typeof readMegaTag>[0]) => readMegaTag(s, found, robotNowMs(), frame, S));
   read.current = (s) => readMegaTag(s, found, robotNowMs(), frame, S);
@@ -290,12 +295,16 @@ export default function MegaTagCard() {
   // The page shows this card only while the robot is connected and has a Limelight (VisionSources.limelight).
   let body;
   if (!hasCamera) {
+    // No camera pose: say why (a robot that aims from tx and ty alone sends none) and what sends one.
+    const empty = megaTagEmptyState(topics);
     body = (
-      <InlineState
-        kind="waiting"
-        title="No MegaTag poses yet"
-        hint="The card fills in when the robot publishes the Limelight's robot pose (role visionPose) and its other MegaTag pose (role visionPoseAlt), as KineticAdapters.limelight does while the camera sees AprilTags."
-      />
+      <div className="mt-empty" data-mt="empty" data-aim-only={empty.aimOnly ? '1' : undefined}>
+        <InlineState kind={empty.aimOnly ? 'missing' : 'waiting'} icon="camera" title={empty.title} hint={empty.hint} />
+        <button type="button" className="btn small" onClick={() => setHelp(true)} aria-label="Show me how to send the camera's field pose">
+          Show me how
+        </button>
+        {help && <SlotHelpDialog help="megaTag" onClose={() => setHelp(false)} />}
+      </div>
     );
   } else {
     const lines = reading.poses.filter((p): p is PoseReading & { slot: Exclude<PoseSlot, 'odometry'> } => p.slot !== 'odometry' && !p.leftover);

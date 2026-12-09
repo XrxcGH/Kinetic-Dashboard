@@ -61,7 +61,7 @@ export interface SheetPadData {
 
 /** What the Controllers page hands the sheet (setControllerSheetSource in renderSheet.ts). */
 export interface ControllerSheetData {
-  /** The map shown ("All TeleOps", "Manual TeleOp"). */
+  /** The map shown ("All TeleOps", "Driver TeleOp"). */
   mapName: string;
   /** The map's OpMode, or the running one. */
   opMode?: string | null;
@@ -110,7 +110,7 @@ export function sheetSlots(pads: SheetPads, pad2Count: number): (1 | 2)[] {
   return pad2Count > 0 ? [1, 2] : [1];
 }
 
-/** The sheet's file name: the title and the team line ("Manual TeleOp controls - Team 12345 Robo Rangers.png"). */
+/** The sheet's file name: the title and the team line ("Driver TeleOp controls - Team 12345 Robo Rangers.png"). */
 export function sheetFileName(title: string, team: string): string {
   return exportFileName([title, team], 'png');
 }

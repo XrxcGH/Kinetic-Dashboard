@@ -4,7 +4,7 @@ import type { BuildInfo } from '@shared/protocol';
 import { ipcErrorText, native } from '../../lib/ipc';
 import { useAppSetting } from '../../lib/appSettings';
 import { notify } from '../../components/toast';
-import { useRobot } from '../../robot/store';
+import { robotServerEndpoint, useRobot, useRobotUrl } from '../../robot/store';
 import { runJob } from './codeStore';
 import { compareRobotCode, formatWhen, githubPage, repoFolderName } from './logic';
 import { dirName, joinPath } from '../../lib/paths';
@@ -171,6 +171,9 @@ export function RobotTab({ ctx }: { ctx: Ctx }) {
   const status = useRobot((s) => s.status);
   const host = useRobot((s) => s.host);
   const port = useRobot((s) => s.port);
+  const overUsb = useRobot((s) => s.link?.kind === 'usb');
+  // The real address of the download: the USB forward on 127.0.0.1 over a USB link, else the robot address.
+  const sourceUrl = useRobotUrl(port, '/api/source.zip');
   const source = useRobot((s) => s.source);
   const noLibrary = useRobot((s) => s.noLibrary);
   const build = useRobot((s) => s.hello?.build ?? null) as BuildInfo | null;
@@ -186,11 +189,12 @@ export function RobotTab({ ctx }: { ctx: Ctx }) {
     if (!dest) return;
     setDownloadDir(dest);
     try {
+      const ep = robotServerEndpoint();
       if (ctx.info?.isFtcProject) {
-        const r = await native.robot.downloadSourceAsProject(host, port, dest, ctx.dir);
+        const r = await native.robot.downloadSourceAsProject(ep.host, ep.port, dest, ctx.dir, ep.rcPort);
         setResult({ dir: r.dir, buildable: r.buildable });
       } else {
-        const r = await native.robot.downloadSource(host, port, dest);
+        const r = await native.robot.downloadSource(ep.host, ep.port, dest, ep.rcPort);
         const info = await native.project.info(r.dir).catch(() => null);
         setResult({ dir: r.dir, buildable: !!info?.isFtcProject });
       }
@@ -204,7 +208,11 @@ export function RobotTab({ ctx }: { ctx: Ctx }) {
     <>
       <div className="cd-actions">
         <span className={`badge ${status === 'connected' ? 'ok' : status === 'connecting' ? 'warn' : 'off'}`}>
-          {status === 'connected' ? `✓ Connected to ${host}` : status === 'connecting' ? `… Connecting to ${host}` : `✕ Not connected (${host})`}
+          {status === 'connected'
+            ? `✓ Connected to ${host}${overUsb ? ' over USB' : ''}`
+            : status === 'connecting'
+              ? `… Connecting to ${host}${overUsb ? ' over USB' : ''}`
+              : `✕ Not connected (${host})`}
         </span>
       </div>
       {status === 'connected' ? (
@@ -248,7 +256,7 @@ export function RobotTab({ ctx }: { ctx: Ctx }) {
               ? `Connect to the robot first (its code needs the ${PRODUCT} robot library)`
               : !build
                 ? `The robot keeps no copy of its code: apply ${LIB_GRADLE} in TeamCode/build.gradle, then build and deploy once`
-                : `Downloads http://${host}:${port}/api/source.zip`
+                : `Downloads ${sourceUrl}`
           }
         >
           <Icon name="download" /> Download the robot’s code…

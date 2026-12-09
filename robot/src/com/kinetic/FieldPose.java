@@ -9,9 +9,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * One pose topic "Field/&lt;name&gt;" (kind pose) written by a builder (odometry, vision): the global field meta
- * (setFieldFrame, setRobotSize) plus an optional per-topic frame, role, and group. Re-defined only when that meta
- * changes; a write allocates one array only when the pose changed. One thread per instance (the builder's).
+ * One pose topic "Field/&lt;name&gt;" (kind pose) written by a builder (odometry, vision) or Kinetic.targetPose: the
+ * global field meta (setFieldFrame, setRobotSize, setRobotExtents) plus an optional per-topic frame, role, and group.
+ * Re-defined only when that meta changes; a write allocates one array only when the pose changed. One thread per
+ * instance (the builder's; targetPose locks it).
  */
 final class FieldPose {
     private final String role, group;
@@ -41,13 +42,15 @@ final class FieldPose {
         }
     }
 
-    /** Per-topic frame ("pedro" or "ftc"); null follows setFieldFrame. */
-    void frame(String f) {
+    /** Per-topic frame ("pedro" or "ftc"); null follows setFieldFrame. True when it changed. */
+    boolean frame(String f) {
         String nf = f == null ? null : ("ftc".equalsIgnoreCase(f) ? "ftc" : "pedro");
         if (nf == null ? frame != null : !nf.equals(frame)) {
             frame = nf;
             dirty = true;
+            return true;
         }
+        return false;
     }
 
     /** Writes [x, y, h] (tags &lt; 0) or [x, y, h, tags]; no allocation when unchanged. */
@@ -77,7 +80,9 @@ final class FieldPose {
         if (existing != null && existing.meta() != null) {
             for (Map.Entry<String, Object> e : existing.meta().entrySet()) {
                 String k = e.getKey();
-                if (!"frame".equals(k) && !"robot".equals(k) && !"role".equals(k) && !"group".equals(k)) {
+                // role and group are replaced only when this pose sets them (a target pose keeps a group set elsewhere)
+                if (!"frame".equals(k) && !"robot".equals(k) && !("role".equals(k) && role != null)
+                        && !("group".equals(k) && group != null)) {
                     m.put(k, e.getValue());
                 }
             }

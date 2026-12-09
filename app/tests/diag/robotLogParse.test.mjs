@@ -42,11 +42,11 @@ const sev = (...s) => new Set(s);
 
 // The simulator's own log form (KineticSim's LogSink and its synthetic match log, installMatchLog).
 const SIM_LOG = [
-  '11-30 23:59:58.000 I/opmode: Manual TeleOp: INIT',
+  '11-30 23:59:58.000 I/opmode: Driver TeleOp: INIT',
   '11-30 23:59:58.350 I/telemetry: Simulated match log: made up by the Kinetic simulator, not from a robot',
-  '12-01 00:00:00.100 I/opmode: Manual TeleOp: RUNNING',
+  '12-01 00:00:00.100 I/opmode: Driver TeleOp: RUNNING',
   '12-01 00:00:45.800 W/notify: Low battery: 12.38 V (simulated)',
-  '12-01 00:02:00.100 I/opmode: Manual TeleOp: STOPPED',
+  '12-01 00:02:00.100 I/opmode: Driver TeleOp: STOPPED',
   '12-01 00:02:00.100 I/opmode: $Stop$Robot$: STOPPED',
   '12-01 00:02:05.000 I/opmode: Odd: Name: INIT',
 ].join('\n');
@@ -111,7 +111,7 @@ test('times keep increasing across midnight and New Year', () => {
   assert.equal(sim[2].ms - sim[0].ms, 2100, '11-30 23:59:58.000 to 12-01 00:00:00.100');
   const crlf = parseRobotLog(SIM_LOG.replace(/\n/g, '\r\n') + '\r\n');
   assert.equal(crlf.length, 7, 'CRLF and a final newline');
-  assert.equal(crlf[0].msg, 'Manual TeleOp: INIT');
+  assert.equal(crlf[0].msg, 'Driver TeleOp: INIT');
 });
 
 // ------------------------------------------------------------------------------------------------ runs
@@ -137,7 +137,7 @@ test("runs split on the simulator's I/opmode lines; the idle OpMode is not a run
   assert.deepEqual(
     runs.map((r) => [r.name, r.start, r.end, r.stopped, r.form]),
     [
-      ['Manual TeleOp', 0, 4, 4, 'sim'],
+      ['Driver TeleOp', 0, 4, 4, 'sim'],
       ['Odd: Name', 6, 6, null, 'sim'],
     ],
   );

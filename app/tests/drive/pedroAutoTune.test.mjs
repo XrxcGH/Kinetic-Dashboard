@@ -76,7 +76,7 @@ async function fakePedro({ tuners = TUNERS, tunersStatus = 200, canStop = true, 
     } else if (m.type === 'stopOpMode') {
       send(s, {
         type: 'complete',
-        results: { frontLeftDirection: 'REVERSE', 'heading kP': '4.363' },
+        results: { frontLeftDirection: 'REVERSE', 'heading kP': '3.5' },
         resultCode: { JAVA: 'public static MecanumConfig drivetrainConfig = ...;', KOTLIN: 'val x = 1' },
       });
     } else if (m.type === 'abort') {
@@ -279,7 +279,7 @@ for (const kind of ['ws', 'global']) {
       const done = messages().find((m) => m.type === 'complete');
       assert.deepEqual(done, {
         type: 'complete',
-        results: { frontLeftDirection: 'REVERSE', 'heading kP': '4.363' },
+        results: { frontLeftDirection: 'REVERSE', 'heading kP': '3.5' },
         resultCode: 'public static MecanumConfig drivetrainConfig = ...;',
       });
       assert.deepEqual(await c.state(), { phase: 'complete', host: '127.0.0.1', procedure: 'Foresight Tuner' });

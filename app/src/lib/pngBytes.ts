@@ -1,6 +1,6 @@
 // PNG bytes and export file names for image exports (pure: no DOM, no imports, so node tests load it).
 //   addPngText      writes text chunks (Title, Software, Creation Time, …) into a PNG
-//   exportFileName  a safe file name from parts ("Manual TeleOp controls - Team 12345.png")
+//   exportFileName  a safe file name from parts ("Driver TeleOp controls - Team 12345.png")
 //   fitScale        lowers an export scale until the image stays under MAX_EXPORT_PIXELS
 
 /** Largest exported image, in pixels (width x height at the chosen scale). */

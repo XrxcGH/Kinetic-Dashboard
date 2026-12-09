@@ -215,7 +215,7 @@ const ROOTS = {
 };
 const BUILDERS = {
   odometry: ['KineticOdometry', ['pose', 'velocity', 'send']],
-  vision: ['KineticVision', ['valid', 'target', 'tagCount', 'send']],
+  vision: ['KineticVision', ['valid', 'target', 'tagCount', 'robotPose', 'send']],
   mechanism: ['KineticMechanism', ['setpoint', 'measured', 'send']],
   drive: ['KineticDrive', ['wheels', 'send']],
   topic: ['KineticTopic', ['role', 'group', 'units', 'put']],

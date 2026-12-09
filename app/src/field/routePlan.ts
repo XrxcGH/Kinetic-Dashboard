@@ -52,13 +52,140 @@ export function asFieldFrame(v: unknown): FieldFrame | undefined {
 }
 
 /**
- * A robot footprint {w, l} (in) from a topic's meta: meta.robot = {w, l} (Kinetic.setRobotSize) or meta.robotW and
- * meta.robotL.  undefined when absent or not positive.
+ * A robot footprint (in) from a topic's meta: meta.robot = {w, l} (Kinetic.setRobotSize), or {w, l, front, rear, left,
+ * right} (Kinetic.setRobotExtents: the distances from the pose point to each side, which win over w and l and give the
+ * box an off-center `center`), or meta.robotW and meta.robotL.  undefined when absent or not positive.
  */
-export function robotSizeFromMeta(meta: Record<string, unknown> | undefined | null): { w: number; l: number } | undefined {
+export function robotSizeFromMeta(meta: Record<string, unknown> | undefined | null): RobotFootprint | undefined {
   if (!meta) return undefined;
   const r = meta.robot;
+  if (r && typeof r === 'object') {
+    const e = readExtents(r as Record<string, unknown>);
+    if (e) return footprintFromExtents(e);
+  }
   return readSize(r && typeof r === 'object' ? r : { w: meta.robotW, l: meta.robotL });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Robot footprint around the pose point (setRobotSize: centered; setRobotExtents: any point inside the box)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Distances (in) from the point the robot turns about (its pose point) to the front, rear, left, and right sides. */
+export interface RobotExtents {
+  front: number;
+  rear: number;
+  left: number;
+  right: number;
+}
+
+/**
+ * A robot box: width w (side to side) and length l (front to back), in inches, and where its center is from the pose
+ * point in the robot frame (`center` = [forward, left] in inches; absent = the box is centered on the pose).
+ */
+export interface RobotFootprint {
+  w: number;
+  l: number;
+  center?: XY;
+}
+
+/**
+ * Extents from an object's front, rear, left, and right: each finite and 0 or more, with front + rear and left + right
+ * more than 0.  undefined otherwise (a meta without them, or a bad value).
+ */
+export function readExtents(o: Record<string, unknown> | null | undefined): RobotExtents | undefined {
+  if (!o) return undefined;
+  const { front, rear, left, right } = o;
+  if (!fin(front) || !fin(rear) || !fin(left) || !fin(right)) return undefined;
+  if (front < 0 || rear < 0 || left < 0 || right < 0 || !(front + rear > 0) || !(left + right > 0)) return undefined;
+  return { front, rear, left, right };
+}
+
+/** The box of some extents: w = left + right, l = front + rear, and its center when that is not the pose point. */
+export function footprintFromExtents(e: RobotExtents): RobotFootprint {
+  const fp: RobotFootprint = { w: e.left + e.right, l: e.front + e.rear };
+  const cx = (e.front - e.rear) / 2;
+  const cy = (e.left - e.right) / 2;
+  if (Math.abs(cx) > 1e-9 || Math.abs(cy) > 1e-9) fp.center = [cx, cy];
+  return fp;
+}
+
+/** The extents of a box (the inverse of footprintFromExtents; equal halves without a center). */
+export function extentsOfFootprint(fp: RobotFootprint): RobotExtents {
+  const [cx, cy] = fp.center ?? [0, 0];
+  return { front: fp.l / 2 + cx, rear: fp.l / 2 - cx, left: fp.w / 2 + cy, right: fp.w / 2 - cy };
+}
+
+/**
+ * The box center for an Auto Builder tracking offset (KRobotConfig.trackingOffset: the pose point from the frame center,
+ * x forward and y left), or undefined for none.
+ */
+export function centerFromTrackingOffset(to: { xIn: number; yIn: number } | null | undefined): XY | undefined {
+  if (!to || !fin(to.xIn) || !fin(to.yIn) || (to.xIn === 0 && to.yIn === 0)) return undefined;
+  return [0 - to.xIn, 0 - to.yIn];
+}
+
+/**
+ * Where to draw the center of a robot box whose pose point is (x, y) with heading h (radians, 0 = +x), in the same
+ * frame as x and y: the pose itself for a centered box, else the pose moved by `center` turned by the heading.
+ * Frame-independent: the same robot-frame offset works in pedro and in ftc coordinates (with that frame's heading).
+ */
+export function boxCenterAt(x: number, y: number, h: number, center: XY | undefined): XY {
+  if (!center) return [x, y];
+  const c = Math.cos(h);
+  const s = Math.sin(h);
+  return [x + center[0] * c - center[1] * s, y + center[0] * s + center[1] * c];
+}
+
+/**
+ * The four corners of a robot box at pose (x, y, h), in the same frame: front-left, front-right, rear-right, rear-left
+ * (left = the robot's +y).  The order and the math of fieldView's drawRobot, around the box center.
+ */
+export function footprintCornersAt(x: number, y: number, h: number, fp: RobotFootprint): XY[] {
+  const [bx, by] = boxCenterAt(x, y, h, fp.center);
+  const c = Math.cos(h);
+  const s = Math.sin(h);
+  const hl = fp.l / 2;
+  const hw = fp.w / 2;
+  const corner = (f: number, l: number): XY => [bx + f * c - l * s, by + f * s + l * c];
+  return [corner(hl, hw), corner(hl, -hw), corner(-hl, -hw), corner(-hl, hw)];
+}
+
+/** How far the box reaches from the pose point: the distance to its farthest corner (half the diagonal when centered). */
+export function footprintReach(fp: RobotFootprint): number {
+  const e = extentsOfFootprint(fp);
+  return Math.hypot(Math.max(e.front, e.rear), Math.max(e.left, e.right));
+}
+
+/** What fieldView's drawRobot draws for a robot box, in the frame of its pose (see robotMarksAt). */
+export interface RobotMarks {
+  /** The box center. */
+  box: XY;
+  /** front-left, front-right, rear-right, rear-left (footprintCornersAt). */
+  corners: XY[];
+  /** The center dot (a target's cross): the pose point, the point the robot turns about. */
+  dot: XY;
+  /** The tip of the heading arrow, which starts at the dot. */
+  arrowEnd: XY;
+}
+
+/**
+ * The marks of a robot box at pose (x, y, h): the box around its center (shifted by `fp.center` for an off-center
+ * turning point), the dot at the pose point itself, and a heading arrow from the dot to 90% of the way to the front
+ * edge (never shorter than a quarter of the length, so a pose point on the front edge still shows its heading).  For a
+ * centered box these are the box, dot, and arrow drawRobot always drew.
+ */
+export function robotMarksAt(x: number, y: number, h: number, fp: RobotFootprint): RobotMarks {
+  const c = Math.cos(h);
+  const s = Math.sin(h);
+  // from the pose point to the front edge, along the heading
+  const front = fp.l / 2 + (fp.center ? fp.center[0] : 0);
+  const len = Math.max(front * 0.9, fp.l * 0.25);
+  return {
+    box: boxCenterAt(x, y, h, fp.center),
+    corners: footprintCornersAt(x, y, h, fp),
+    dot: [x, y],
+    arrowEnd: [x + c * len, y + s * len],
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -356,7 +483,7 @@ export function planDurationSec(plan: RoutePlanView): number | undefined {
   return max;
 }
 
-/** One sentence for screen readers: "Route Self anchor, shoot, park: 7 steps, about 8.4 s, ends at x 22.0, y 120.5."
+/** One sentence for screen readers: "Route Shoot and park: 7 steps, about 8.4 s, ends at x 22.0, y 120.5."
  *  opts.end false: without where it ends (a short form where the end flag and the route card show it). */
 export function planSummary(plan: RoutePlanView, opts: { end?: boolean } = {}): string {
   const title = (plan.name ?? plan.id ?? '').replace(/[.\s]+$/, '');

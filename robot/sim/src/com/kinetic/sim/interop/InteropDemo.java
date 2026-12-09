@@ -2,6 +2,7 @@ package com.kinetic.sim.interop;
 
 import com.kinetic.Kinetic;
 import com.kinetic.core.OpModeInfo;
+import com.kinetic.sim.KineticSim;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -33,9 +34,9 @@ public final class InteropDemo {
             "DemoCommands", "DemoNextFtc"};
 
     /** The demo Autonomous that {@code --interop-demo} gives an {@code autoTransition}. */
-    public static final String AUTO = "Auto Route Picker";
+    public static final String AUTO = KineticSim.ROUTE_AUTO;
     /** Its {@code autoTransition}: the TeleOp it preselects when it ends (as the SDK's OpMode metadata would say). */
-    public static final String THEN_TELEOP = "Manual TeleOp";
+    public static final String THEN_TELEOP = KineticSim.TELEOP;
 
     private static final String PACKAGE = InteropDemo.class.getPackage().getName() + ".";
 

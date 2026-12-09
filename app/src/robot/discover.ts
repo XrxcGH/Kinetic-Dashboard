@@ -193,7 +193,7 @@ export function gainScore(f: TunableField): number {
 }
 
 /**
- * Last words of a field name that mark a setting, not a device: EXPECTED_TAG_FAMILY = "36H11C", LIMELIGHT_PIPELINE,
+ * Last words of a field name that mark a setting, not a device: TAG_FAMILY = "36h11", LIMELIGHT_PIPELINE,
  * IMAGE_FORMAT, DRIVE_MODE, LEFT_FRONT_DIRECTION = "REVERSE", LOG_PATH, and so on.  Words a device's key often ends with
  * (NAME, ID, CAMERA, SENSOR, MOTOR, and so on) are not here, so CAMERA_ID = "Webcam 1" still counts as a device.
  */

@@ -200,7 +200,7 @@ export function OpModeRunner({
   );
 }
 
-/** Compact INIT / START / STOP for one named OpMode (e.g. "Shooter Tuner"), shown only if the robot has it. */
+/** Compact INIT / START / STOP for one named OpMode (e.g. "Flywheel Tuner"), shown only if the robot has it. */
 export function OpModeQuick({ name, label }: { name: string; label?: string }) {
   const exists = useRobot((s) => s.opModes.some((o) => o.name === name));
   const state = useRobot((s) => s.opModeState);

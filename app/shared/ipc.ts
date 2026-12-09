@@ -76,6 +76,117 @@ export interface BuildOptions {
   extraArgs?: string[];
 }
 export interface AdbDevice { serial: string; state: string; model?: string; transport: 'usb' | 'wifi' }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Robot link over a USB cable (usbLink.*): adb forwards the robot ports Kinetic uses to free ports on this laptop, so
+// the app reaches the robot at 127.0.0.1 while the laptop's Wi-Fi stays on another network.  Host-side adb commands
+// only (devices, forward, forward --list, forward --remove): nothing on the robot changes.  The helpers below are pure,
+// so tests/usbLink.test.mjs imports this file directly.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** How the app reaches the robot: Automatic (USB when exactly one Control Hub is plugged in), Wi-Fi, or a USB cable. */
+export type ConnectOver = 'auto' | 'wifi' | 'usb';
+export const CONNECT_OVER: readonly ConnectOver[] = ['auto', 'wifi', 'usb'];
+
+/** A USB device adb lists, with whether it looks like a REV Control Hub. */
+export interface UsbRobotDevice extends AdbDevice {
+  controlHub: boolean;
+}
+
+/** What usbLink.status() found: adb (or where Kinetic looked for it) and the USB devices. */
+export interface UsbLinkStatus {
+  /** The adb Kinetic runs, or null when it was not found. */
+  adb: string | null;
+  /** Where Kinetic looks for adb, and how to get it (shown when adb is null). */
+  adbHelp: string;
+  /** The USB devices adb lists (Wi-Fi adb devices are left out). */
+  devices: UsbRobotDevice[];
+  /** adb failed to list devices (its message); the list is empty then. */
+  error?: string;
+}
+
+/** The forwards of one device: robot port -> laptop port on 127.0.0.1. */
+export interface UsbLinkInfo {
+  serial: string;
+  model?: string;
+  ports: Record<number, number>;
+}
+
+/** One IPv4 address of a laptop network adapter (os.networkInterfaces). */
+export interface NetAdapter {
+  /** The adapter's name as the system shows it ("Wi-Fi 2", "en0"). */
+  name: string;
+  address: string;
+  netmask: string;
+  internal: boolean;
+}
+
+/**
+ * A REV Control Hub by what `adb devices -l` says (its model or product names a Control Hub, or a REV hub).  Every REV
+ * Control Hub v1.0 reports "product:ch_v1_box model:Control_Hub_v1_0 device:rk3328_box": either the model or the
+ * product (ch_v<n>) is enough, and the device word (the board's chip) is not used.  A phone used as a Robot Controller
+ * is not one: pick it by serial (Connect over: USB cable).
+ */
+export function isControlHub(d: { model?: string; product?: string }): boolean {
+  const s = `${d.model ?? ''} ${d.product ?? ''}`;
+  if (/control[\s_-]*hub|\brev[\s_-]*ch\b|\brev\b.*\bhub\b/i.test(s)) return true;
+  return /^ch_v\d+(?:_|$)/i.test((d.product ?? '').trim());
+}
+
+/** Why there is no USB device to use. */
+export type UsbPickError = 'none' | 'several' | 'missing' | 'unauthorized' | 'offline';
+
+/**
+ * The USB device to use, or why there is none.  serial: the one the user picked (it must be listed and ready).  No
+ * serial: in `controlHubOnly` mode (Automatic) exactly one ready Control Hub; else exactly one ready Control Hub, or
+ * the only ready USB device.
+ */
+export function pickUsbDevice(
+  devices: readonly UsbRobotDevice[],
+  serial: string | null | undefined,
+  controlHubOnly: boolean,
+): { device: UsbRobotDevice; error?: undefined } | { device?: undefined; error: UsbPickError } {
+  const usb = devices.filter((d) => d.transport === 'usb');
+  if (serial) {
+    const d = usb.find((x) => x.serial === serial);
+    if (!d) return { error: 'missing' };
+    if (d.state === 'unauthorized') return { error: 'unauthorized' };
+    if (d.state !== 'device') return { error: 'offline' };
+    return { device: d };
+  }
+  const ready = usb.filter((d) => d.state === 'device');
+  const hubs = ready.filter((d) => d.controlHub);
+  if (hubs.length === 1) return { device: hubs[0] };
+  if (hubs.length > 1) return { error: 'several' };
+  if (controlHubOnly) return { error: 'none' };
+  if (ready.length === 1) return { device: ready[0] };
+  if (ready.length > 1) return { error: 'several' };
+  if (usb.some((d) => d.state === 'unauthorized')) return { error: 'unauthorized' };
+  if (usb.length) return { error: 'offline' };
+  return { error: 'none' };
+}
+
+/** A device as the user knows it: "REV Control Hub (serial 1234ABCD)". */
+export function usbDeviceLabel(d: { serial: string; model?: string }): string {
+  return d.model ? `${d.model} (serial ${d.serial})` : `Serial ${d.serial}`;
+}
+
+/** The sentence for a pickUsbDevice error (the serial when the user picked one). */
+export function usbPickErrorText(error: UsbPickError, serial?: string | null): string {
+  switch (error) {
+    case 'missing':
+      return `The USB device ${serial ? `${serial} ` : ''}is not plugged in. Plug in the robot's USB cable, or pick another device in Settings > Network.`;
+    case 'several':
+      return 'Several USB devices are plugged in. Pick the robot in Settings > Network > Connect over.';
+    case 'unauthorized':
+      return 'The USB device has not allowed USB debugging from this laptop. Allow it on the device (a phone asks on its screen), then try again.';
+    case 'offline':
+      return 'The USB device is still starting or offline. Wait for the robot to finish starting, or plug the cable in again.';
+    default:
+      return 'No robot is plugged into this laptop by USB. Connect the Control Hub with a USB-C cable (a data cable, not a charge-only one).';
+  }
+}
+
 /** One regular file on an Android device, from `ls -l` (adb.listFiles). */
 export interface AdbFile {
   /** Full device path, e.g. /sdcard/robotControllerLog.txt. */
@@ -495,12 +606,32 @@ export interface KineticNativeApi {
      */
     pullLog(remote: string, serial?: string, destFile?: string): Promise<string>;
   };
+  usbLink: {
+    /** adb (or where Kinetic looks for it) and the USB devices it lists.  Never throws; host-side adb only. */
+    status(): Promise<UsbLinkStatus>;
+    /**
+     * Forwards each robot port of `robotPorts` on the device (serial, or pickUsbDevice without one) to a free port on
+     * 127.0.0.1 (adb forward tcp:0 tcp:<port>), keeps the forwards that are still there, re-creates the ones adb dropped
+     * (unplug), and removes Kinetic's forwards to any other device.  Resolves with every forward of the device.
+     * Throws a sentence when there is no adb or no usable device.
+     */
+    open(serial: string | null, robotPorts: number[], controlHubOnly?: boolean): Promise<UsbLinkInfo>;
+    /** Removes Kinetic's own forwards (adb forward --remove for each); other programs' forwards stay. */
+    close(): Promise<void>;
+    /** The laptop's IPv4 addresses, one per adapter address (os.networkInterfaces). */
+    adapters(): Promise<NetAdapter[]>;
+  };
   proc: {
     kill(id: string): Promise<void>;
   };
   robot: {
-    /** Downloads http://host:port/api/source.zip and extracts it into destDir; returns the folder written. */
-    downloadSource(host: string, port: number, destDir: string): Promise<{ dir: string; build: unknown }>;
+    /**
+     * Downloads http://host:port/api/source.zip and extracts it into destDir; returns the folder written.  host and port
+     * come from robotServerEndpoint (robot/store.ts), so a USB link uses its forward.  rcPort (every download here):
+     * where the same host reaches the Robot Controller console, checked after a failed download to say the robot
+     * library is missing; 0 skips that check, and leaving it out means 8080.
+     */
+    downloadSource(host: string, port: number, destDir: string, rcPort?: number): Promise<{ dir: string; build: unknown }>;
     /**
      * downloadSource, then makes the folder buildable when the zip holds only TeamCode sources: copies the Gradle
      * wrapper, settings, FtcRobotController, and the rest of templateProjectDir (not .git, build outputs, or TeamCode/src/main).
@@ -510,15 +641,16 @@ export interface KineticNativeApi {
       port: number,
       destDir: string,
       templateProjectDir: string,
+      rcPort?: number,
     ): Promise<{ dir: string; build: unknown; buildable: boolean }>;
     /**
      * Saves the robot log to destFile and returns its path: the tail (HTTP_ENDPOINTS.robotLog, last 512 KB), or with
      * `full` (pass hello.features.logsFull) the whole log (robotLogFull, at most its last 32 MB); a robot that answers
      * 404 for the whole log gets the tail.
      */
-    downloadRobotLog(host: string, port: number, destFile: string, full?: boolean): Promise<string>;
+    downloadRobotLog(host: string, port: number, destFile: string, full?: boolean, rcPort?: number): Promise<string>;
     /** Saves one file of HTTP_ENDPOINTS.logsList (by its listed name: no folder, no "..") to destFile; returns destFile. */
-    downloadRobotFile(host: string, port: number, name: string, destFile: string): Promise<string>;
+    downloadRobotFile(host: string, port: number, name: string, destFile: string, rcPort?: number): Promise<string>;
   };
   source: {
     /**
@@ -685,16 +817,17 @@ export interface KineticNativeApi {
   /**
    * The Pedro Pathing 3 AutoTune client in the main process: GET http://<host>:10158/api/tuners, then the one-client
    * WebSocket ws://<host>:12649.  Server messages arrive as 'pedroAutoTune.message' events and the connection state as
-   * 'pedroAutoTune.state' events.
+   * 'pedroAutoTune.state' events.  `ports` replaces 10158 and 12649 (robotEndpointAt in robot/store.ts: the USB forwards
+   * on 127.0.0.1 over a USB link).
    */
   pedroAutoTune: {
     /** The procedures the robot's tuning server lists now (ids change on every scan, so resolve by name). */
-    tuners(host: string): Promise<PedroTuner[]>;
+    tuners(host: string, ports?: PedroPorts): Promise<PedroTuner[]>;
     /**
      * Resolves `procedure` by name, opens the WebSocket, and sends init {id}.  When another client holds the one
      * connection, the state's phase is alreadyConnected.
      */
-    start(host: string, procedure: string): Promise<PedroAutoTuneState>;
+    start(host: string, procedure: string, ports?: PedroPorts): Promise<PedroAutoTuneState>;
     /** Client confirm {requestId}: the step's OpMode starts by itself after it. */
     confirm(requestId: PedroRequestId): Promise<void>;
     /** Client inputs {requestId, values}. */
@@ -710,10 +843,11 @@ export interface KineticNativeApi {
   // --- rrTuning --- (item 10 S42a contract; DRIVE-TUNING-SPEC §5.4; item 10 S42a builds electron/ipc/rrTuning.ts)
   rrTuning: {
     /**
-     * GET http://<host>:8080/tuning/<kind>/latest.json (road-runner-ftc FileServing).  Fails soft: ok false with
-     * "Download the file from the robot's /tuning page and open it here", never a thrown error.
+     * GET http://<host>:8080/tuning/<kind>/latest.json (road-runner-ftc FileServing), or `port` instead of 8080 (the USB
+     * forward of 8080 from robotEndpointAt).  Fails soft: ok false with "Download the file from the robot's /tuning page
+     * and open it here", never a thrown error.
      */
-    fetch(host: string, kind: RrTuningKind): Promise<RrTuningFetchResult>;
+    fetch(host: string, kind: RrTuningKind, port?: number): Promise<RrTuningFetchResult>;
   };
 
   // --- cad --- (item 8 S9 contract; item 8 S9 builds electron/ipc/cad.ts over the utility process electron/cad/cadWorker.ts)
@@ -1001,6 +1135,14 @@ export interface StatsEventsKeyStatus {
 }
 
 // --- pedroAutoTune --- (types; item 10 S40, DRIVE-TUNING-SPEC §5.3)
+
+/** Where Pedro's tuning server is reached: the tuners page port (10158) and the socket port (12649), or their USB forwards. */
+export interface PedroPorts {
+  tuners?: number;
+  socket?: number;
+}
+/** Pedro's own ports (the same as PEDRO_TUNERS_PORT and PEDRO_SOCKET_PORT in electron/ipc/pedroAutoTune.ts). */
+export const PEDRO_DEFAULT_PORTS = { tuners: 10158, socket: 12649 } as const;
 
 /** One entry of GET /api/tuners. */
 export interface PedroTuner {

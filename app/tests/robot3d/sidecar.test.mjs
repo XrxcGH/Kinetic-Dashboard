@@ -44,15 +44,15 @@ function sample() {
         type: 'camera',
         color: '#2f80ed',
         label: 'Rear camera',
-        xIn: -3.655,
+        xIn: -4,
         yIn: 0,
-        zIn: 14.25,
+        zIn: 12,
         yawDeg: 180,
-        pitchDeg: 40,
+        pitchDeg: 30,
         rollDeg: 0,
         camera: { hfovDeg: 54.5, vfovDeg: 42, resolution: [640, 480], preset: 'limelight3a' },
         visible: true,
-        notes: 'Measured from CAD.',
+        notes: 'Example mount.',
       },
       {
         id: 'intake',
@@ -171,7 +171,7 @@ test('bad values are listed with their paths and replaced by defaults; the rest 
   assert.equal(value.pois[0].pitchDeg, 0);
   assert.equal(value.pois[0].camera.hfovDeg, LIMELIGHT_3A.hfovDeg);
   assert.deepEqual(value.pois[0].camera.resolution, [640, 480]);
-  assert.equal(value.pois[0].zIn, 14.25);
+  assert.equal(value.pois[0].zIn, 12);
   assert.equal(value.pois[1].xIn, 0);
   assert.equal(value.pois[1].direction, undefined);
   assert.equal(value.pois[1].visible, true);

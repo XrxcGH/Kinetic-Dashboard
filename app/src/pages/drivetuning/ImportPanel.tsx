@@ -21,7 +21,7 @@ import { notify } from '../../components/toast';
 import { openTextFile } from '../../lib/files';
 import { isElectron, native } from '../../lib/ipc';
 import { errorText } from '../../lib/text';
-import { robotRequestsBlocked, useRobot } from '../../robot/store';
+import { RC_CONSOLE_PORT, robotEndpointAt, robotRequestsBlocked, useRobot } from '../../robot/store';
 import { ScatterFit } from '../../tuning/ScatterFit';
 import type { RrAngularRampFile, RrForwardRampFile, RrLateralRampFile } from '../../tuning/drive/rrImport';
 import { fmtValue, type TestAnalysis } from './analyze';
@@ -212,7 +212,9 @@ export function ImportPanel({ gate, testActive }: { gate: DriveGate; testActive:
     useImport.setState({ busy: 'fetch' });
     let result: unknown = null;
     try {
-      result = await native.rrTuning.fetch(host.trim(), asked);
+      // Road Runner serves its files on the RC console port; the robot address goes through the route (its USB forward).
+      const ep = robotEndpointAt(host, RC_CONSOLE_PORT);
+      result = await native.rrTuning.fetch(ep.host, asked, ep.port);
     } catch {
       result = null;
     }

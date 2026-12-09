@@ -170,7 +170,7 @@ export function javaString(s: string): string {
 const JAVA_MODE: Record<string, string> = { press: '.press()', hold: '.hold()', toggle: '.toggle()', axis: '.axis()' };
 
 /**
- * Kinetic.controls("Manual TeleOp")
+ * Kinetic.controls("Driver TeleOp")
  *     .driver("left_stick", "Drive").axis()
  *     .operator("dpad_left", "Red alliance").press().initOnly();
  */

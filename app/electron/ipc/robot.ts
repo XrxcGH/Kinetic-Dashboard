@@ -17,36 +17,47 @@ function base(hostArg: unknown, portArg: unknown): string {
 /** The FTC Robot Controller app's own web server (the RC console).  It answers whether or not the Kinetic library is in the code. */
 const RC_CONSOLE_PORT = 8080;
 
-/** true when something answers at http://host:8080 within a short timeout. */
-async function rcConsoleAnswers(url: string): Promise<boolean> {
+/**
+ * Where the RC console is on the download's host: the renderer passes the port (robotServerEndpoint: over USB, the
+ * forward of 8080 on 127.0.0.1), or 0 when that host has no route to it; nothing passed means 8080.  null = do not check.
+ */
+export function rcPortArg(v: unknown): number | null {
+  if (v === undefined || v === null) return RC_CONSOLE_PORT;
+  if (typeof v === 'number' && Number.isInteger(v) && v > 0 && v < 65536) return v;
+  return null;
+}
+
+/** true when something answers at http://host:<rcPort> within a short timeout (never checked when rcPort is null). */
+async function rcConsoleAnswers(url: string, rcPort: number | null): Promise<boolean> {
+  if (rcPort == null) return false;
   try {
     const u = new URL(url);
-    await fetch(`http://${u.hostname}:${RC_CONSOLE_PORT}/`, { signal: AbortSignal.timeout(2500) });
+    await fetch(`http://${u.hostname}:${rcPort}/`, { signal: AbortSignal.timeout(2500) });
     return true; // any HTTP answer (even an error status) means the Robot Controller app is running
   } catch {
     return false;
   }
 }
 
-async function get(url: string, timeoutMs: number): Promise<Response> {
+async function get(url: string, timeoutMs: number, rcPort: number | null): Promise<Response> {
   try {
     return await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
   } catch (e) {
     const why = e instanceof Error && e.name === 'TimeoutError' ? 'timed out' : e instanceof Error ? e.message : String(e);
-    if (await rcConsoleAnswers(url)) {
+    if (await rcConsoleAnswers(url, rcPort)) {
       throw new Error(
         `The robot app is running, but the ${PRODUCT} robot library is not in its code, so there is nothing to download from ${url} (${why}). ` +
           `Install ${PRODUCT} into the project (Code & Deploy page), apply kinetic.gradle, then build and deploy once. ` +
           'Code made in Blocks or OnBot Java is on the Robot Controller console (Robot Web Apps page).',
       );
     }
-    throw new Error(`Cannot reach ${url} (${why}). Is the laptop on the robot Wi-Fi and the robot app running?`);
+    throw new Error(`Cannot reach ${url} (${why}). Is the robot connected (robot Wi-Fi or USB cable) and the robot app running?`);
   }
 }
 
 async function fetchBuild(b: string): Promise<BuildInfo | null> {
   try {
-    const r = await get(b + HTTP_ENDPOINTS.build, 8000);
+    const r = await get(b + HTTP_ENDPOINTS.build, 8000, null);
     return r.ok ? ((await r.json()) as BuildInfo) : null;
   } catch {
     return null;
@@ -58,11 +69,11 @@ function uniqueDir(dir: string): string {
   for (let i = 2; ; i++) if (!exists(`${dir}-${i}`)) return `${dir}-${i}`;
 }
 
-export async function downloadSource(hostArg: unknown, portArg: unknown, destArg: unknown): Promise<{ dir: string; build: BuildInfo | null }> {
+export async function downloadSource(hostArg: unknown, portArg: unknown, destArg: unknown, rcPortRaw?: unknown): Promise<{ dir: string; build: BuildInfo | null }> {
   const b = base(hostArg, portArg);
   const dest = absPath(destArg, 'destDir');
   const build = await fetchBuild(b);
-  const r = await get(b + HTTP_ENDPOINTS.sourceZip, 60_000);
+  const r = await get(b + HTTP_ENDPOINTS.sourceZip, 60_000, rcPortArg(rcPortRaw));
   if (r.status === 404) {
     throw new Error(`The code on this robot has no source snapshot. Install ${PRODUCT} into the project (Code & Deploy page), then build and deploy once.`);
   }
@@ -105,9 +116,9 @@ async function copySkeleton(from: string, to: string, rel = ''): Promise<void> {
   }
 }
 
-export async function downloadSourceAsProject(host: unknown, port: unknown, dest: unknown, templateArg: unknown) {
+export async function downloadSourceAsProject(host: unknown, port: unknown, dest: unknown, templateArg: unknown, rcPortRaw?: unknown) {
   const template = absPath(templateArg, 'templateProjectDir');
-  const res = await downloadSource(host, port, dest);
+  const res = await downloadSource(host, port, dest, rcPortRaw);
   if (!isFtcProject(res.dir)) {
     if (!isFtcProject(template)) throw new Error(`${template} is not an FTC project, so it cannot provide the Gradle files.`);
     await copySkeleton(template, res.dir);
@@ -126,15 +137,16 @@ async function writeResponse(r: Response, file: string): Promise<string> {
  * (robotLogFull, capped at 32 MB by the robot). The renderer passes `full` from hello.features.logsFull; an older robot
  * that answers 404 gets the tail instead.
  */
-export async function downloadRobotLog(hostArg: unknown, portArg: unknown, fileArg: unknown, fullArg?: unknown): Promise<string> {
+export async function downloadRobotLog(hostArg: unknown, portArg: unknown, fileArg: unknown, fullArg?: unknown, rcPortRaw?: unknown): Promise<string> {
   const b = base(hostArg, portArg);
   const file = absPath(fileArg, 'destFile');
+  const rcPort = rcPortArg(rcPortRaw);
   if (fullArg === true) {
-    const r = await get(b + HTTP_ENDPOINTS.robotLogFull, 120_000);
+    const r = await get(b + HTTP_ENDPOINTS.robotLogFull, 120_000, rcPort);
     if (r.ok) return writeResponse(r, file);
     if (r.status !== 404) throw new Error(`${b}${HTTP_ENDPOINTS.robotLogFull}: HTTP ${r.status}`);
   }
-  const r = await get(b + HTTP_ENDPOINTS.robotLog, 30_000);
+  const r = await get(b + HTTP_ENDPOINTS.robotLog, 30_000, rcPort);
   if (!r.ok) throw new Error(`${b}${HTTP_ENDPOINTS.robotLog}: HTTP ${r.status}`);
   return writeResponse(r, file);
 }
@@ -147,12 +159,12 @@ function robotFileName(v: unknown): string {
 }
 
 /** Saves one file of HTTP_ENDPOINTS.logsList (an RC log or a match log) to destFile; returns destFile. */
-export async function downloadRobotFile(hostArg: unknown, portArg: unknown, nameArg: unknown, fileArg: unknown): Promise<string> {
+export async function downloadRobotFile(hostArg: unknown, portArg: unknown, nameArg: unknown, fileArg: unknown, rcPortRaw?: unknown): Promise<string> {
   const b = base(hostArg, portArg);
   const name = robotFileName(nameArg);
   const file = absPath(fileArg, 'destFile');
   const url = b + HTTP_ENDPOINTS.logFile + encodeURIComponent(name);
-  const r = await get(url, 120_000);
+  const r = await get(url, 120_000, rcPortArg(rcPortRaw));
   if (r.status === 404) throw new Error(`The robot has no log file named ${name}, or its ${PRODUCT} library is too old to list its log files.`);
   if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
   return writeResponse(r, file);
